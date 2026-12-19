@@ -72,6 +72,9 @@ export class TouchControls {
     el.addEventListener('contextmenu', (e) => e.preventDefault());
     for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, (e) => e.preventDefault());
     // leaving the app (a call, the home button) pauses the game
+    // back from another app the browser has dropped out of full screen: any tap anywhere takes it back
+    // (pointerup and touchend, as those are what a browser counts as a real tap for this)
+    for (const t of ['pointerup', 'touchend']) document.addEventListener(t, () => this.fullscreen(), { capture: true, passive: true });
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.g.state === 'play' && this.g.input.locked) this.pause(); });
   }
 
