@@ -114,7 +114,7 @@ export class Player extends Actor {
     this.bodyYaw = 0; this.ready = 0; this.bank = 0;
     this.vault = null; this.landT = 0; this.dip = 0; this.knifeT = 0;
     this.lag = new THREE.Vector3(); // the camera trails a little behind the body
-    this.suppressor = true; this.hurtAt = -99;
+    this.hurtAt = -99;
     this.camYawDeath = 0;
     this.sens = 1;
     this.adsSens = 0.7;
@@ -369,8 +369,8 @@ export class Player extends Actor {
   eye(out) { return out.set(this.pos.x + Math.cos(this.yaw) * this.leanOff, this.pos.y + this.eyeCur - Math.abs(this.leanOff) * 0.12, this.pos.z - Math.sin(this.yaw) * this.leanOff); }
 
   held() { return this.inv[this.sel - 1]; }
-  // the rifle suppressor is switched with V; the pistol's can is always on
-  get suppressed() { const h = this.held(); return this.suppressor || !!(h && h.kind === 'weapon' && WEAPONS[h.id].silenced); }
+  // special forces kit: every gun carries its suppressor, always on
+  get suppressed() { return true; }
   get armed() { return this.inv.some((it) => it && it.kind === 'weapon'); }
 
   select(i) {
@@ -635,7 +635,6 @@ export class Player extends Actor {
     // ---- inventory / mode selection ----
     if (free) {
       if (input.hit('KeyB')) this.summonBike();
-      if (input.hit('KeyV')) { this.suppressor = !this.suppressor; g.audio.magIn(); g.hud.toast(`Suppressor ${this.suppressor ? 'on' : 'off'}`); }
       SLOT_KEYS.forEach((k, i) => { if (input.hit(k)) this.select(i + 1); });
       // dev testing: 0 five times in quick succession toggles invincibility
       if (input.hit('Digit0')) {

@@ -35,7 +35,7 @@ export const WEAPONS = {
   },
 };
 
-// (sniper above) ...and a sidearm with its suppressor built on: always quiet, whatever V is set to.
+// (sniper above) ...and a sidearm with its suppressor built on.
 Object.assign(WEAPONS, {
   pistol: {
     name: 'M9 Silenced', short: 'PISTOL', dmg: 40, headMul: 2.2, rate: 6, mag: 15,
