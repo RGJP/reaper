@@ -308,7 +308,7 @@ export class HUD {
     setHTML(this.el.bikeAb, bikeTxt);
     this.el.bikeAb.classList.toggle('ready', pl.bikeCd <= 0);
     if (pl.riding) {
-      setHTML(this.el.ammo, `<span class="mag">${Math.round(Math.abs(pl.ride.speed) * 3.6)}</span><span class="res">km/h</span><div class="wname">${pl.ride.heli ? (TOUCH ? 'UH-1 Huey · ▲ climb · ▼ descend' : 'UH-1 Huey · Space climb · C descend') : TOUCH ? `${pl.ride.name} · stick out to boost · ▲ brake` : `${pl.ride.name} · Shift boost · Space brake`}</div>`);
+      setHTML(this.el.ammo, `<span class="mag">${Math.round(Math.abs(pl.ride.speed) * 3.6)}</span><span class="res">km/h</span><div class="wname">${pl.ride.heli ? (TOUCH ? '' : 'UH-1 Huey · Space climb · C descend') : TOUCH ? `${pl.ride.name} · stick out to boost · ▲ brake` : `${pl.ride.name} · Shift boost · Space brake`}</div>`);
     } else if (held && held.kind === 'weapon') {
       const low = held.mag <= Math.ceil(WEAPONS[held.id].mag * 0.25) ? ' low' : '';
       const fm = `<em class="fm">${CALIBRES[WEAPONS[held.id].cal].name}${WEAPONS[held.id].auto ? ' · ' + (held.semi ? 'SEMI' : 'AUTO') : ''}</em>`;

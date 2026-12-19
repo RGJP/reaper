@@ -24,6 +24,8 @@ export function missileMesh() {
   return g;
 }
 
+const SAMS_ON = false; // the SAM sites hold fire (to be reworked): flying is free
+
 export class AirDefence {
   constructor(game, campaign) {
     this.g = game; this.c = campaign;
@@ -79,6 +81,7 @@ export class AirDefence {
 
   update(dt) {
     const g = this.g, h = this.target();
+    if (!SAMS_ON) { if (h) h.warn = 0; return; } // switched off for now: the sky is free to fly
     let warn = 0;
     for (const s of this.sites) {
       if (s.t.done || s.base.cleared) continue;
