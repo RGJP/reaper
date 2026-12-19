@@ -1044,7 +1044,7 @@ export class Player extends Actor {
     // consumables
     if (held && held.kind === 'heal') {
       const h = HEALS[held.id];
-      const can = held.count > 0 && (h.type === 'hp' ? this.health < h.cap || (h.stop && this.wounds > 0) : this.shield < h.cap);
+      const can = held.count > 0 && (h.type === 'hp' ? this.health < h.cap || (h.stop && this.wounds > 0) || this.legT > 0 : this.shield < h.cap);
       if (input.mouse.l && can) {
         // a rustle of cloth or a gulp at a steady beat
         const beat = Math.floor(this.useT / 0.45);
