@@ -569,39 +569,47 @@ export class Audio {
   breath() { if (this.ctx) for (let i = 0; i < 3; i++) this._noise(this.master, this.ctx.currentTime + i * 0.75, 0.45, 900, 0.7, 0.12); }
   ping() { if (this.ctx) { const t = this.ctx.currentTime; this._tone(this.master, t, 0.05, 1500, 1480, 0.1); this._tone(this.master, t + 0.07, 0.07, 1950, 1930, 0.1); } }
   spotted() { if (this.ctx) { const t = this.ctx.currentTime; this._tone(this.master, t, 0.35, 300, 210, 0.14, 'sawtooth'); this._noise(this.master, t, 0.1, 700, 1, 0.2); } }
-  // "!": a soldier has spotted you. A short, bright stinger, built here from oscillators (so it plays
-  // though the rest of the synthesis is off): a ringing tritone with a hard attack and two quick echoes.
+  // "!": a soldier has spotted you. A dramatic stab, built here from oscillators (so it plays though the
+  // rest of the synthesis is off): a brassy, dissonant chord that hits hard and snaps shut, a high ring
+  // over it, a thump under it, and a short room for it all to hang in.
   alert() {
     const c = this.ctx; if (!c) return;
     const t = c.currentTime + 0.01;
     if (t - (this._alertAt ?? -99) < 4) return; // once for the moment it all goes wrong, not once a soldier
     this._alertAt = t;
-    const hit = (at, vol) => {
-      const out = c.createGain(); out.gain.value = vol; out.connect(this.master);
-      for (const [f, a] of [[1046.5, 1], [1480, 0.8], [523.25, 0.55]]) {
-        // the body: a struck, bell-like tone that flicks down onto its pitch
-        for (const [m, k, dur] of [[1, 1, 0.75], [2.76, 0.28, 0.22], [5.4, 0.12, 0.09]]) {
-          const o = c.createOscillator(), g = c.createGain();
-          o.frequency.setValueAtTime(f * m * 1.04, at); o.frequency.exponentialRampToValueAtTime(f * m, at + 0.035);
-          g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(a * k * 0.32, at + 0.004);
-          g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-          o.connect(g).connect(out); o.start(at); o.stop(at + dur + 0.05);
-        }
-        // the bite: a buzzy edge on the attack only
-        const o = c.createOscillator(), lp = c.createBiquadFilter(), g = c.createGain();
-        o.type = 'sawtooth'; o.frequency.value = f; lp.type = 'lowpass'; lp.frequency.setValueAtTime(5200, at); lp.frequency.exponentialRampToValueAtTime(700, at + 0.14);
-        g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(a * 0.07, at + 0.003); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.16);
-        o.connect(lp).connect(g).connect(out); o.start(at); o.stop(at + 0.2);
-      }
-      // a crisp click to start it
-      if (this.noise) {
-        const n = c.createBufferSource(), hp = c.createBiquadFilter(), g = c.createGain();
-        n.buffer = this.noise; hp.type = 'highpass'; hp.frequency.value = 3500;
-        g.gain.setValueAtTime(0.5, at); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.03);
-        n.connect(hp).connect(g).connect(out); n.start(at, Math.random() * 0.5); n.stop(at + 0.05);
-      }
-    };
-    hit(t, 0.42); hit(t + 0.13, 0.13); hit(t + 0.26, 0.05);
+    // the room: a second of decaying noise as an impulse, made once
+    if (!this._alertVerb) {
+      const n = Math.floor(c.sampleRate * 1.3), ir = c.createBuffer(2, n, c.sampleRate);
+      for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let k = 0; k < n; k++) d[k] = (Math.random() * 2 - 1) * Math.pow(1 - k / n, 3.2); }
+      this._alertVerb = c.createConvolver(); this._alertVerb.buffer = ir;
+      const wet = c.createGain(); wet.gain.value = 0.32; this._alertVerb.connect(wet).connect(this.master);
+    }
+    const out = c.createGain(); out.gain.value = 0.55; out.connect(this.master); out.connect(this._alertVerb);
+    const env = (g, peak, atk, dur) => { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + atk); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); };
+    // the stab: stacked tritones, each a bunch of slightly detuned saws scooping up onto pitch,
+    // through a filter that bursts open and closes again, as a brass section would
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 2.5;
+    lp.frequency.setValueAtTime(9000, t); lp.frequency.exponentialRampToValueAtTime(1300, t + 0.3);
+    const stab = c.createGain(); env(stab, 0.07, 0.004, 0.5); lp.connect(stab).connect(out);
+    for (const f of [587.3, 830.6, 1174.7, 1661.2]) for (const cents of [-9, 0, 9]) {
+      const o = c.createOscillator(); o.type = 'sawtooth'; o.detune.value = cents;
+      o.frequency.setValueAtTime(f * 0.94, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.03);
+      o.connect(lp); o.start(t); o.stop(t + 0.55);
+    }
+    // the ring on top: two bright partials that hang on after the stab
+    for (const [f, v, d] of [[2349.3, 0.09, 0.9], [3322.4, 0.04, 0.6]]) {
+      const o = c.createOscillator(), g = c.createGain(); o.type = 'triangle'; o.frequency.value = f;
+      env(g, v, 0.003, d); o.connect(g).connect(out); o.start(t); o.stop(t + d + 0.05);
+    }
+    // the thump underneath
+    { const o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.18);
+      env(g, 0.5, 0.004, 0.22); o.connect(g).connect(out); o.start(t); o.stop(t + 0.25); }
+    // and the crack of the attack
+    if (this.noise) {
+      const n = c.createBufferSource(), bp = c.createBiquadFilter(), g = c.createGain();
+      n.buffer = this.noise; bp.type = 'bandpass'; bp.frequency.value = 3200; bp.Q.value = 0.8;
+      env(g, 0.6, 0.002, 0.06); n.connect(bp).connect(g).connect(out); n.start(t, Math.random() * 0.5); n.stop(t + 0.08);
+    }
   }
   drone(on) { if (this.ctx) { const t = this.ctx.currentTime; this._tone(this.master, t, 0.5, on ? 140 : 320, on ? 340 : 120, 0.1, 'sawtooth'); this._noise(this.master, t, 0.5, 1600, 2, 0.12); } }
   pickup() { if (this.ctx) { const t = this.ctx.currentTime; this._tone(this.master, t, 0.08, 700, 1100, 0.2); this._tone(this.master, t + 0.07, 0.1, 1100, 1400, 0.15); } }
