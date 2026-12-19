@@ -355,6 +355,8 @@ export class CharacterModel {
     const kneel = onFeet && !air && s.use && s.use.kind === 'plant', captive = onFeet && !!s.captive;
     if (captive) { hipsY = 0.47; hipsZ = 0.14; hipsRX = 0.12; hipsRY = 0; torsoRX = -0.22 + breath * 0.015; torsoRY = 0; torsoRZ = 0.04; headX = -0.4; }
     if (kneel) { hipsY = 0.52; hipsZ = 0.06; hipsRX = 0.05; hipsRY = 0; torsoRX = -0.55; torsoRY = 0; torsoRZ = 0; }
+    const sit = onFeet && !air && s.use && s.use.kind === 'rest'; // sat on the ground, knees up, forearms on them
+    if (sit) { hipsY = 0.2 + breath * 0.004; hipsZ = 0.2; hipsRX = 0.12; hipsRY = 0; hipsRZ = 0; torsoRX = -0.32 + breath * 0.02; torsoRY = 0; torsoRZ = 0; }
     if (s.held) { hipsY = 0.9; hipsRX = 0.08; hipsRY = torsoRY = 0; torsoRX = 0.16; headX = 0.35; }
     if (s.grab) { hipsY = 0.93; hipsRX = 0; hipsRY = 0.2; torsoRX = -0.14; torsoRY = -0.1; }
     if (onFeet && !slide && !vault && !air) hipsY += Math.min(0, this.gy[0], this.gy[1]) - drop * 0.35 * (low ? 0.4 : 1);
@@ -482,6 +484,7 @@ export class CharacterModel {
     else if (air) { this.plant(0, -0.13, hp.y - 0.64, -0.28, -0.25); this.plant(1, 0.13, hp.y - 0.78, 0.12, -0.6); }
     else if (captive) for (const i of [0, 1]) { const o = i ? 1 : -1; this.plant(i, o * 0.13, 0.03, 0.46, -1.35); }
     else if (kneel) { this.plant(0, -0.15, 0, -0.36, 0); this.plant(1, 0.15, 0.02, 0.5, -1.25); }
+    else if (sit) { this.plant(0, -0.19, 0, -0.42, 0.15); this.plant(1, 0.21, 0, -0.34, 0.15); }
     else if (s.held) { this.plant(0, -0.16, 0, -0.2, 0); this.plant(1, 0.14, 0, 0.12, -0.4); }
     else if (s.grab) { this.plant(0, -0.14, 0, -0.3, 0); this.plant(1, 0.16, 0, 0.2, -0.3); }
     else this.stride(dt, s, low);

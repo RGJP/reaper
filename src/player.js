@@ -16,6 +16,8 @@ const SPEED = { jog: 4.5, sprint: 7.1, crouch: 2.6, prone: 1.1, ads: 2.7, heal: 
 const ACCEL = { start: 21, sprint: 8, stop: 25, air: 4 };
 const ADS_RATE = { pistol: 16, smg: 14, ar: 11.5, shotgun: 11, sniper: 8.5 }; // heavier guns come up slower
 const COIN = { kind: 'coin', id: 'coin' };
+const REST_INPUT = { down: () => false, hit: () => false, mouse: { l: false, r: false }, mPressed: { l: false, r: false }, dx: 0, dy: 0, wheel: 0 };
+const REST_TIME = 5; // seconds sat at a bivouac
 // Everything is carried, always on the hotbar: every gun, dressings, spare plates, an IFAK, the grenades
 // and the coin. Every gun keeps the best fit it has been given (the armoury).
 const MEDS = [{ kind: 'heal', id: 'bandage', count: 4 }, { kind: 'heal', id: 'shield_s', count: 2 }, { kind: 'heal', id: 'shield_l', count: 1 }];
@@ -153,7 +155,7 @@ export class Player extends Actor {
     this.chute = null; if (this.canopy) this.canopy.visible = false;
     this.alive = true; this.mode = 'ground'; this.health = 100; this.shield = 100; this.wounds = 0; this.legT = 0; this.deadT = 0; this.stamina = 100; this.winded = false;
     this.crouch = this.prone = this.sliding = false; this.vault = null; this.reloadT = this.useT = this.adsT = 0; this.bloom = 0; this.camYawDeath = 0; this.hurtAt = this.attackedAt = -99;
-    this.finisher = null; this.climb = null; this.drag = null; this.coinAim = this.fragAim = false;
+    this.finisher = null; this.climb = null; this.drag = null; this.coinAim = this.fragAim = false; this.rest = null; this.restReload = false;
     // every gun, in the best fit the armoury has for it; meds topped up to issue; the gun in hand stays in hand
     const h = this.held(), want = h && h.kind === 'weapon' ? h.id : 'ar';
     this.inv = this.buildInv(this.inv);
@@ -174,6 +176,18 @@ export class Player extends Actor {
     ];
   }
   throwCount(id) { return id === 'smoke' ? this.smokes : id === 'flash' ? this.flashes : this.grenades; }
+  // Sit down at a bivouac for a few seconds; `done` (the healing and resupply) runs once he is back up.
+  startRest(done) {
+    if (this.rest) return;
+    this.rest = { t: 0, dur: REST_TIME, done, yaw: this.yaw };
+    this.adsT = 0; this.crouch = this.prone = this.sprinting = false; this.coinAim = this.fragAim = false; this.vel.x = this.vel.z = 0;
+  }
+  endRest(r) {
+    r.done();
+    // and on his feet, a fresh magazine into the gun in hand
+    const h = this.held();
+    if (h && h.kind === 'weapon') { const cal = WEAPONS[h.id].cal; this.res[cal] += h.mag; h.mag = 0; this.restReload = true; }
+  }
   // The kit as it goes into the save.
   kitSave() {
     const h = this.held();
@@ -573,6 +587,12 @@ export class Player extends Actor {
     this.updateNods(dt);
     if (input.hit('KeyL')) this.toggleNods(); // flip down onto night vision, a button for thermal, flip up for bare eyes
     input = g.recon.update(dt, input, this);
+    // resting at a bivouac: sat down, hands off everything, until it is done or someone opens fire
+    if (this.rest) {
+      const r = this.rest; r.t += dt; input = REST_INPUT; g.hud.prompt(null);
+      if (!this.alive || g.time - this.attackedAt < 0.3) { this.rest = null; if (this.alive) g.hud.toast('Rest interrupted', 2); }
+      else if (r.t >= r.dur) { this.rest = null; this.endRest(r); }
+    }
     if (!this.alive) { if (this.drag) this.dropBody(); this.finisher = null; this.climb = null; this.animState.climb = null; this.animState.grab = 0; this.prone = this.animState.prone = false; this.vault = null; this.model.body.rotation.z = 0; if (this.riding) this.dismount(); this.vel.set(0, 0, 0); this.updateModel(dt); this.updateCamera(dt); return; }
 
     // the tactical map open: the mouse moves its cursor instead of the view
@@ -694,7 +714,9 @@ export class Player extends Actor {
     if (this.drag) this.updateDrag(dt);
     const lc = this.climb;
     this.animState.climb = lc && free ? { base: lc.l.rung0 - this.pos.y, gap: LADDER.gap, d: LADDER.d, move: lc.move ? lc.move.t : 1 } : null;
-    if (free && !this.finisher && !this.chute && !this.climb) this.handleActions(dt, input);
+    if (free && !this.finisher && !this.chute && !this.climb && !this.rest) this.handleActions(dt, input);
+    // sat down for the rest: down a moment after it starts, back on his feet for the last stretch
+    if (this.rest) this.task = this.rest.t > 0.05 && this.rest.t < this.rest.dur - 0.8 ? { kind: 'rest', t: this.rest.t / this.rest.dur, time: this.rest.t } : null;
     else if (!this.chute) { g.hud.prompt(null); g.hud.progress(null); }
 
     this.animState.grab = this.finisher ? (this.finisher.talk ? Math.min(this.finisher.t, 0.3) : this.finisher.t) / TAKEDOWN : 0;
@@ -1006,7 +1028,8 @@ export class Player extends Actor {
         } else this.reloadSounds = reloadSounds(held.id, empty);
       };
       const left = this.res[def.cal];
-      if (input.hit('KeyR') && held.mag < def.mag && left > 0 && this.reloadT <= 0) startReload();
+      if ((input.hit('KeyR') || this.restReload) && held.mag < def.mag && left > 0 && this.reloadT <= 0) startReload();
+      this.restReload = false;
       // Z: the fire selector, on the guns that have one
       if (input.hit('KeyZ') && def.auto) { held.semi = !held.semi; g.audio.click(); g.hud.toast(held.semi ? 'Semi-automatic' : 'Full auto'); }
       // Automatic weapons fire while held; the shotgun and the DMR need a fresh click.
@@ -1219,6 +1242,11 @@ export class Player extends Actor {
       dist = lerp(this.prone ? 2.2 : 2.6, 0.9, k);
       shoulder = lerp(0.6, 0.3, k) * this.sideCur;
       height = lerp(Math.max(0.7, this.eyeY + 0.03), this.eyeY, k);
+    }
+    if (this.rest) { // resting: the view lifts off and drifts slowly round him, pulling out as it goes
+      const r = this.rest, u = clamp(r.t / r.dur, 0, 1), s = u * u * (3 - 2 * u), wk = clamp(Math.min(r.t / 0.9, (r.dur - r.t) / 0.9), 0, 1), w = wk * wk * (3 - 2 * wk);
+      yaw = lerp(yaw, r.yaw + 0.5 + 1.3 * s, w); pitch = lerp(pitch, -0.28 - 0.17 * s, w);
+      dist = lerp(dist, 3.4 + 3.6 * s, w); shoulder = lerp(shoulder, 0, w); height = lerp(height, 1.0 + 0.5 * s, w);
     }
     if (this.finisher) { // swing out to the side for a takedown
       // held for as long as the interrogation lasts; clamped, since t runs well past TAKEDOWN while he talks

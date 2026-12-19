@@ -73,13 +73,22 @@ export class HealAnim {
   // use: null, or { kind: 'wrap' | 'drink', t: 0..1, big, time (seconds elapsed) }
   update(dt, use) {
     if (this.keepT > 0) this.keepT -= dt;
-    const turn = !use ? 0 : use.kind === 'wrap' ? 0.9 : use.kind === 'plant' ? 0.55 : use.kind === 'phone' ? -0.75 : use.kind === 'drone' ? -0.45 : use.kind === 'cut' ? 0.3 : use.kind === 'plate' ? 0.6 : -0.9; // a little side-on, so the camera sees it
+    const turn = !use ? 0 : use.kind === 'wrap' ? 0.9 : use.kind === 'plant' ? 0.55 : use.kind === 'phone' ? -0.75 : use.kind === 'drone' ? -0.45 : use.kind === 'cut' ? 0.3 : use.kind === 'plate' ? 0.6 : use.kind === 'rest' ? 0 : -0.9; // a little side-on, so the camera sees it
     this.turn += (turn - this.turn) * (1 - Math.exp(-9 * dt));
     this.hide();
     if (!use) return;
     const k = 1 - Math.exp(-20 * dt);
     this.inv.copy(this.m.hips.quaternion).multiply(this.m.torso.quaternion).invert();
-    if (use.kind === 'wrap') this.wrap(use, k); else if (use.kind === 'plant') this.plant(use, k); else if (use.kind === 'phone') this.call(use, k); else if (use.kind === 'drone') this.fly(use, k); else if (use.kind === 'cut') this.cut(use, k); else if (use.kind === 'plate') this.plate(use, k); else this.drink(use, k);
+    if (use.kind === 'wrap') this.wrap(use, k); else if (use.kind === 'plant') this.plant(use, k); else if (use.kind === 'phone') this.call(use, k); else if (use.kind === 'drone') this.fly(use, k); else if (use.kind === 'cut') this.cut(use, k); else if (use.kind === 'plate') this.plate(use, k); else if (use.kind === 'rest') this.rest(use, k); else this.drink(use, k);
+  }
+
+  // Sat at a bivouac: forearms resting on the knees, hands hanging loose over them.
+  rest(use, k) {
+    for (const i of [0, 1]) {
+      this.m.kn[i].getWorldPosition(_t); this.m.torso.worldToLocal(_t);
+      _t.y += 0.06; _t.z -= 0.08; _t.x *= 0.85; // just past the knee, over the shin
+      this.reach(i, _t, i ? 1 : -1, -0.6, 0.3, k * 0.5);
+    }
   }
 
   wrap(use, k) {
