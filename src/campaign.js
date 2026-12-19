@@ -71,7 +71,11 @@ class Group {
     const ch = this.check;
     if (ch && ch.by === by) by.checking = false;
     this.check = null; this.radioAt = Math.max(this.radioAt ?? 0, t + 60);
-    this.c.radioLine(this, by, pick2([`Man down! ${b.callsign} is dead. Checking the area.`, `Found ${b.callsign}. He's dead. Looking around.`, `Control, ${b.callsign} is down. Searching his position.`]));
+    // he went down just now, right in front of him: that is an attack, not a body turning up
+    const fresh = b.diedAt !== undefined && t - b.diedAt < 10;
+    this.c.radioLine(this, by, pick2(fresh
+      ? [`${b.callsign} is down! We're under attack!`, `Contact! ${b.callsign} is hit! Man down!`, `They got ${b.callsign}! Shooter somewhere close!`, `Man down! ${b.callsign} is down! Find the shooter!`]
+      : [`Man down! ${b.callsign} is dead. Checking the area.`, `Found ${b.callsign}. He's dead. Looking around.`, `Control, ${b.callsign} is down. Searching his position.`]));
     by.searchAlone(b.pos, 35 + Math.random() * 15, 10);
   }
   update(t) {
