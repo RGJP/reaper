@@ -183,11 +183,14 @@ export class Campaign {
     const dot = document.createElement('canvas'); dot.width = dot.height = 32;
     const dx = dot.getContext('2d');
     for (const [r, col] of [[15, 'rgba(20,14,4,0.85)'], [11, '#ffd257']]) { dx.fillStyle = col; dx.beginPath(); dx.arc(16, 16, r, 0, 7); dx.fill(); }
-    void dot;
-    this.arc = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(ARC * 3), 3)), new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.55, depthWrite: false, depthTest: false, fog: false, toneMapped: false }));
+    // the throw arc: a line with bright dots strung along it (a bare line is a single pixel wide on most
+    // screens, too faint to follow), and a bold ring where it comes down
+    this.arc = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(ARC * 3), 3)), new THREE.LineBasicMaterial({ color: '#ffd257', transparent: true, opacity: 0.9, depthWrite: false, depthTest: false, fog: false, toneMapped: false }));
     this.arc.renderOrder = 5;
-    this.ringGeo = new THREE.RingGeometry(0.27, 0.3, 48);
-    this.ringMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false, depthTest: false, fog: false, toneMapped: false });
+    this.arcDotMat = new THREE.PointsMaterial({ map: new THREE.CanvasTexture(dot), size: 9, sizeAttenuation: false, transparent: true, alphaTest: 0.05, depthWrite: false, depthTest: false, fog: false, toneMapped: false });
+    this.arcDots = new THREE.Points(this.arc.geometry, this.arcDotMat); this.arcDots.renderOrder = 5; this.arcDots.frustumCulled = false; this.arc.add(this.arcDots);
+    this.ringGeo = new THREE.RingGeometry(0.2, 0.32, 48);
+    this.ringMat = new THREE.MeshBasicMaterial({ color: '#ffd257', transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false, depthTest: false, fog: false, toneMapped: false });
     this.arcEnd = new THREE.Mesh(this.ringGeo, this.ringMat);
     this.arcEnd.renderOrder = 5;
     // a pin that hangs over the spot, the same size on screen however far it is
@@ -690,13 +693,14 @@ export class Campaign {
     const on = this.arc.visible = (pl.fragAim || pl.coinAim && !!held && (held.kind === 'coin' || held.kind === 'throw')) && pl.alive && pl.mode === 'ground' && !pl.riding && !pl.vault && !pl.finisher && !g.recon.drone.on;
     this.arcEnd.visible = this.pin.visible = false;
     if (!on) return;
+    this.arcDotMat.size = 9 * g.renderer.getPixelRatio(); // in screen pixels, whatever the render scale
     const at = this.arc.geometry.attributes.position, p = _arcP, v = _arcV, dt = 0.03;
     this.throwStart(pl, p, v);
     let n = 0;
     while (n < ARC) {
       v.y -= 16 * dt;
       const sp = v.length(), hit = g.physics.raycast(p, _d.copy(v).divideScalar(sp), sp * dt + 0.05);
-      if (hit) { this.arcEnd.visible = true; this.pin.position.copy(hit.point); this.arcEnd.position.copy(hit.point).addScaledVector(hit.normal, 0.04); this.arcEnd.quaternion.setFromUnitVectors(_fwd, hit.normal); this.arcEnd.scale.setScalar(Math.max(1, hit.point.distanceTo(g.camera.position) / 20)); break; }
+      if (hit) { this.arcEnd.visible = this.pin.visible = true; this.pin.position.copy(hit.point); this.arcEnd.position.copy(hit.point).addScaledVector(hit.normal, 0.04); this.arcEnd.quaternion.setFromUnitVectors(_fwd, hit.normal); this.arcEnd.scale.setScalar(Math.max(1, hit.point.distanceTo(g.camera.position) / 20)); break; }
       p.addScaledVector(v, dt); at.setXYZ(n++, p.x, p.y, p.z);
     }
     at.needsUpdate = true; this.arc.geometry.setDrawRange(Math.min(2, n), Math.max(0, n - 2));

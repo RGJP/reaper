@@ -109,7 +109,13 @@ export class TouchControls {
       this.ptr.set(e.pointerId, { kind: 'stick', ox: x, oy: y });
       this.stick.style.transform = `translate(${x - R}px, ${y - R}px)`; this.stick.classList.add('on');
       this.knob.style.transform = '';
-    } else this.ptr.set(e.pointerId, { kind: 'look', lx: x, ly: y, sx: x, sy: y, t: performance.now(), ads: this.aimOn && this.g.player.fp && !hud.mapOpen });
+    } else {
+      const p = { kind: 'look', lx: x, ly: y, sx: x, sy: y, t: performance.now(), ads: this.aimOn && this.g.player.fp && !hud.mapOpen };
+      this.ptr.set(e.pointerId, p);
+      // a grenade or the coin in hand: a finger held on the screen draws the arc (dragging turns it), and
+      // letting go throws. A brief touch is only a touch, so nothing flies by accident.
+      if (this.throwing()) p.timer = setTimeout(() => { if (this.ptr.get(e.pointerId) === p && this.throwing()) { p.throw = true; this.input.mouse.l = true; this.input.mPressed.l = true; } }, 160);
+    }
   }
 
   button(e, name) {
@@ -176,6 +182,8 @@ export class TouchControls {
     if (p.kind === 'card') { if (!p.moved) this.tap('KeyJ'); return; }
     if (p.kind === 'stick') { p.d = 0; this.applyStick(p); this.stick.classList.remove('on', 'run'); this.knob.style.transform = ''; return; }
     if (p.kind === 'look') {
+      clearTimeout(p.timer);
+      if (p.throw) { setTimeout(() => { if (![...this.ptr.values()].some((q) => q.name === 'fire' || q.heal || q.throw)) i.mouse.l = false; }, 30); return; }
       // a tap on the open map drops a waypoint where the finger was
       const hud = this.g.hud;
       if (hud.mapOpen && performance.now() - p.t < 350 && Math.hypot(p.lx - p.sx, p.ly - p.sy) < 12) {
@@ -193,8 +201,13 @@ export class TouchControls {
     clearTimeout(p.timer);
     // a quick tap still has to last one frame, or a full-auto trigger never sees it
     const later = (f) => { const w = 60 - (performance.now() - p.t); if (w > 0) setTimeout(f, w); else f(); };
-    if (a.mouse || p.heal) later(() => { if (![...this.ptr.values()].some((q) => q.name === 'fire' || q.heal)) i.mouse.l = false; });
+    if (a.mouse || p.heal) later(() => { if (![...this.ptr.values()].some((q) => q.name === 'fire' || q.heal || q.throw)) i.mouse.l = false; });
     else if (a.hold) later(() => this.release(a.hold));
+  }
+
+  throwing() {
+    const pl = this.g.player, h = pl.held();
+    return !!h && (h.kind === 'throw' || h.kind === 'coin') && pl.mode === 'ground' && !pl.riding && !this.g.recon.drone.on && !this.g.hud.mapOpen;
   }
 
   healing() {
