@@ -62,8 +62,8 @@ export function ammoFor(id, rng = Math.random, n = 0) {
 }
 
 export const HEALS = {
-  // a pressure dressing stops the bleeding (and binds a leg wound); a plate goes into the carrier
-  bandage: { name: 'Field Dressing', verb: 'Applying field dressing', time: 3.0, max: 6, amount: 10, cap: 100, type: 'hp', stop: true },
+  // a dressing puts you back to full health, whatever the damage; a plate goes into the carrier
+  bandage: { name: 'Field Dressing', verb: 'Applying field dressing', time: 3.0, max: 6, amount: 100, cap: 100, type: 'hp' },
   shield_s: { name: 'Armour Plate', verb: 'Inserting armour plate', time: 3.6, max: 4, amount: 50, cap: 100, type: 'sh' },
 };
 
@@ -286,7 +286,7 @@ function flyRound(game, r, dt) {
     hitA.limbHit = limb;
     const h = hitA.takeDamage(dmg, shooter, head, r.start);
     hitA.limbHit = false;
-    if (limb && !h.killed) hitA.legT = Math.max(hitA.legT || 0, 8);
+    if (limb && !h.killed && !hitA.isPlayer) hitA.legT = Math.max(hitA.legT || 0, 8);
     res.total += dmg;
     if (dmg > res.best) { res.best = dmg; res.actor = hitA; res.head = head; res.damage = dmg; res.shield = h.shield; res.point = point; }
     res.killed = res.killed || h.killed;

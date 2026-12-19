@@ -213,21 +213,10 @@ export class Player extends Actor {
     if (this.god) { if (attacker && attacker !== this) this.attackedAt = this.game.time; return { shield: false, killed: false }; } // dev: invincible
     // in the helicopter the airframe stops most of what is fired at it
     if (this.riding && this.ride.heli) { this.ride.hit(amount * 0.5); amount *= 0.25; }
-    const before = this.health, r = super.takeDamage(amount * (attacker && attacker.prof ? attacker.prof.hurt : 1), attacker, head, origin, cause);
-    // a round that gets through opens a wound that keeps bleeding until it is dressed
-    if (this.alive && cause === 'gun' && before - this.health >= 5 && Math.random() < (head ? 0.9 : 0.55)) {
-      if (!this.wounds) this.game.hud.toast('Bleeding injury: use a bandage', 2.5);
-      this.wounds = Math.min(3, (this.wounds || 0) + 1);
-    }
-    return r;
+    // damage is only damage: no bleeding, no limp. A field dressing puts it all back.
+    return super.takeDamage(amount * (attacker && attacker.prof ? attacker.prof.hurt : 1), attacker, head, origin, cause);
   }
-  // Blood loss: slow, but it does not stop on its own.
-  bleed(dt) {
-    if (!this.wounds || !this.alive || this.god) return;
-    this.health -= dt * (0.3 + 0.25 * this.wounds);
-    if ((this.dripT = (this.dripT || 0) - dt) <= 0 && this.model.root.visible) { this.dripT = 1.4 / this.wounds; this.game.effects.burst(_o.set(this.pos.x, this.pos.y + 0.9, this.pos.z), null, 0xa33a30, 2, 1); }
-    if (this.health <= 0) { this.health = 0; this.die(this.lastAttacker && this.game.time - this.attackedAt < 60 ? this.lastAttacker : null, 'bleed'); }
-  }
+
 
   // ---- motorbike ----
   summonBike() {
@@ -763,7 +752,7 @@ export class Player extends Actor {
   updateStance(dt, input, forward) {
     const g = this.game, hs = Math.hypot(this.vel.x, this.vel.z);
     const busy = this.adsT > 0.3 || this.useT > 0 || this.vault || g.time - this.lastShot < 0.3;
-    const sprint = input.down('ShiftLeft') && forward && !busy && !this.winded && this.landT <= 0 && !(this.legT > 0);
+    const sprint = input.down('ShiftLeft') && forward && !busy && !this.winded && this.landT <= 0;
     if (input.hit('KeyC') || input.hit('ControlLeft')) {
       if (this.sliding) this.endSlide();
       else if (this.prone) { this.prone = false; this.crouch = true; }
@@ -788,9 +777,6 @@ export class Player extends Actor {
     if (this.stamina <= 0 && !this.winded) { this.winded = true; g.audio.breath(); }
     if (this.stamina > TIRED) this.winded = false;
 
-    // patch yourself up out of combat, but only to the end of the current quarter, and not while bleeding
-    this.bleed(dt);
-    if (g.time - this.hurtAt > 7 && !this.wounds) this.health = Math.min(Math.max(this.health, Math.ceil(this.health / 25 - 1e-6) * 25), this.health + 3 * dt);
   }
   tire(n) { this.stamina = Math.max(0, this.stamina - n); this.restT = 0.7; }
 
@@ -802,8 +788,6 @@ export class Player extends Actor {
     if (this.task) speed = this.task.kind === 'plant' ? 0 : Math.min(speed, SPEED.heal);
     if (f < 0) speed *= 0.8;
     if (inWater) speed *= 0.6;
-    if (this.health < 30) speed *= 0.82; // limping
-    if (this.legT > 0) { this.legT -= dt; speed *= 0.72; } // shot in the leg
     if (this.landT > 0) speed *= 0.45;
     if (this.touchT > 0) speed = 0; // still taking the parachute landing
     if (moving && this.onGround) { // hills are work
@@ -1047,7 +1031,7 @@ export class Player extends Actor {
     // consumables
     if (held && held.kind === 'heal') {
       const h = HEALS[held.id];
-      const can = held.count > 0 && (h.type === 'hp' ? this.health < h.cap || (h.stop && this.wounds > 0) || this.legT > 0 : this.shield < h.cap);
+      const can = held.count > 0 && (h.type === 'hp' ? this.health < h.cap : this.shield < h.cap);
       if (input.mouse.l && can) {
         // a rustle of cloth or a gulp at a steady beat
         const beat = Math.floor(this.useT / 0.45);
@@ -1059,16 +1043,14 @@ export class Player extends Actor {
         g.hud.progress('', this.useT / h.time); // the hands show what is being done
         if (this.useT >= h.time) {
           if (h.type === 'hp') this.model.heal.keepT = 15; // the bandage stays on for a while
-          if (h.type === 'hp') this.health = Math.min(h.cap, this.health + h.amount);
-          if (h.type === 'hp') this.legT = 0; // the dressing binds a leg wound too: walking again
-          if (h.stop && this.wounds) { this.wounds = 0; g.hud.toast('Bleeding stopped'); }
+          if (h.type === 'hp') this.health = h.cap; // one dressing, back to full health
           else this.shield = Math.min(h.cap, this.shield + h.amount);
           held.count--;
           this.useT = 0;
           g.audio.heal();
         }
       } else {
-        if (input.mPressed.l && !can) g.hud.toast(held.count <= 0 ? `No ${h.name.toLowerCase()} left` : h.type === 'hp' ? 'No wounds to treat' : 'Your plates are intact');
+        if (input.mPressed.l && !can) g.hud.toast(held.count <= 0 ? `No ${h.name.toLowerCase()} left` : h.type === 'hp' ? 'Already at full health' : 'Your plates are intact');
         this.useT = 0;
       }
     } else this.useT = 0;

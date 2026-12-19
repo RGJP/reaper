@@ -202,7 +202,7 @@ const TIPS = [
   ['Press = for the coin. Throw it to draw a guard away, then finish them quietly with the middle mouse button.', 'Pick the coin on the hotbar and throw it to draw a guard away, then finish them quietly with the KNIFE button.'],
   ['Sprint, then press C to slide into cover.', 'Sprint, then tap ▼ to slide into cover.'],
   'Rounds take time to fly and drop with range: lead a running man, and aim a touch high far off.',
-  'Bleeding does not stop on its own. Put a field dressing on it.',
+  'Hurt? A field dressing puts you back to full health.',
   'Your plates stop most of a hit to the chest, but they crack. Slide a fresh one in from the hotbar.',
   'The last three rounds in each magazine are tracers. When you see them, reload.',
   'Lie still in long grass and a patrol can walk right past you.',
