@@ -87,7 +87,7 @@ function todAt(h) {
   o.night = (o.light ?? 1) < 0.45;
   return o;
 }
-const DEFAULTS = { hud: 'full', weather: 'clear', tod: 'day', sens: 1, ads: 0.7, raw: true, quality: 'balanced', fps: false, fov: 78, volume: 0.7, difficulty: 'normal', touchSens: 1 };
+const DEFAULTS = { hud: 'full', weather: 'clear', tod: 'day', sens: 1, ads: 0.7, raw: true, quality: 'balanced', fps: false, fov: 78, volume: 0.7, difficulty: 'easy', touchSens: 1 };
 // phones and tablets start on the lightest graphics preset
 if (TOUCH) DEFAULTS.quality = 'performance';
 function loadSettings() {
