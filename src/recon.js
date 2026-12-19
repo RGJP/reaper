@@ -405,7 +405,6 @@ export class Recon {
       if (vis) {
         const far = Math.hypot(b.pos.x - cam.position.x, b.pos.y - cam.position.y, b.pos.z - cam.position.z), sc = clamp(H * (b.crouch ? 1.3 : 1.8) / (far * 2 * Math.tan(cam.fov * Math.PI / 360)) / 44, 0.6, 3);
         style(tag, 'transform', `translate3d(${((_v.x * 0.5 + 0.5) * W).toFixed(1)}px,${((-_v.y * 0.5 + 0.5) * H).toFixed(1)}px,0) scale(${sc.toFixed(2)})`);
-        html(tag.lastChild, `${dist}m`);
       }
     }
     for (; i < MARK_MAX; i++) { style(this.tags[i], 'display', 'none'); style(this.pips[i], 'display', 'none'); }

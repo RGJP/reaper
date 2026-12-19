@@ -1195,7 +1195,7 @@ export class Player extends Actor {
       if (res.shield) g.audio.shieldHit(); // no hit-confirm ding
     }
     // Recoil scales with the weapon: a firm DMR kick, a gentle SMG patter.
-    const kick = (this.adsT > 0.5 ? 0.55 : 1) * (this.rested || this.prone ? 0.6 : 1) * (0.004 + def.recoil * 0.004) + Math.random() * 0.003;
+    const kick = ((this.adsT > 0.5 ? 0.55 : 1) * (this.rested || this.prone ? 0.6 : 1) * (0.004 + def.recoil * 0.004) + Math.random() * 0.003) * (def.climb ?? 1); // climb: how hard this gun rides up
     this.pitch += kick;
     this.recoilPitch = Math.min(0.2, this.recoilPitch + kick * 0.7);
     this.yaw += (Math.random() - 0.5) * 0.006 * def.recoil;

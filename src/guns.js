@@ -346,29 +346,61 @@ const BUILD = {
     box(bolt, 0.018, 0.012, 0.1, 0, 0, -0.03, S); box(bolt, 0.075, 0.013, 0.018, 0, 0, 0.018, S);
     return { mag, bolt, sight: [0, 0.168, -0.04], relief: 0.27, butt: 0.48, muzzle: [0, 0.055, -0.87], port: [0.04, 0.066, -0.05], R: [0, -0.1, 0.135], L: [0, 0.045, -0.4], magHold: [0, -0.2, -0.1], boltHold: [-0.03, 0.088, 0.19], boltTravel: 0.085 };
   },
-  smg(b, p, rc) {
-    plate(b, 0.06, [[-0.2, 0.075], [0.14, 0.075], [0.15, 0.04], [0.14, -0.02], [0.02, -0.04], [-0.03, -0.04], [-0.04, -0.075], [-0.11, -0.075], [-0.12, -0.02], [-0.2, 0.0]], D);
-    tube(b, 0.034, 0.034, 0.34, 0, 0.058, -0.03, K, 14);
-    tube(b, 0.02, 0.02, 0.22, 0, 0.1, -0.29, K, 10); // cocking tube
-    plate(b, 0.066, [[-0.4, 0.085], [-0.19, 0.085], [-0.19, -0.005], [-0.36, 0.0], [-0.4, 0.03]], K);
-    for (let i = 0; i < 4; i++) box(b, 0.072, 0.006, 0.15, 0, 0.012 + i * 0.016, -0.29, i === 1 ? rc : P);
-    tube(b, 0.014, 0.014, 0.1, 0, 0.055, -0.44, ST); tube(b, 0.024, 0.024, 0.11, 0, 0.055, -0.46, K); ring(b, 0.03, 0.005, 0, 0.11, -0.39, K, 16);
-    box(b, 0.004, 0.028, 0.07, 0.033, 0.06, -0.05, '#0c0d0e'); box(b, 0.008, 0.02, 0.02, -0.034, -0.002, 0.06, rc);
-    for (const sx of [-1, 1]) box(b, 0.01, 0.018, 0.26, sx * 0.028, 0.045, 0.24, S); // telescoping stock
-    plate(b, 0.05, [[0.36, 0.085], [0.385, 0.085], [0.385, -0.09], [0.36, -0.08]], K);
-    pistolGrip(b, 0.085, -0.02); guard(b, -0.01, 0.075, -0.02);
-    rail(b, 0.098, -0.15, 0.13);
+  smg(b, p, rc) { // MP7: a squared-off polymer block with a rail along its whole top, the magazine up the grip
+    const PK = '#2a2c2f', PD = '#1d1f21', SL = '#0b0c0d';
+    // the receiver: the rear half a little wider than the front, the front dropping into a nose for the foregrip
+    plate(b, 0.056, [[-0.03, 0.084], [0.125, 0.084], [0.125, 0.004], [0.108, -0.012], [0.03, -0.012], [-0.03, -0.004]], PK);
+    plate(b, 0.048, [[-0.236, 0.084], [-0.02, 0.084], [-0.02, -0.004], [-0.196, -0.004], [-0.206, -0.03], [-0.236, -0.03], [-0.25, -0.006], [-0.25, 0.064]], PK);
+    for (const sx of [-1, 1]) {
+      // the long slots and cut-outs along the front half
+      for (const [z, y, l] of [[-0.2, 0.058, 0.034], [-0.15, 0.058, 0.03], [-0.098, 0.06, 0.05], [-0.2, 0.028, 0.02], [-0.16, 0.028, 0.026]]) box(b, 0.004, 0.009, l, sx * 0.0232, y, z, SL);
+      box(b, 0.003, 0.003, 0.2, sx * 0.0236, 0.044, -0.13, PD); // a moulded rib
+      // screws: two at the front, one at the back
+      for (const [z, y] of [[-0.222, 0.028], [-0.068, 0.028], [0.106, 0.012]]) { tube(b, 0.0048, 0.0048, 0.003, sx * (z > 0 ? 0.0285 : 0.0245), y, z, '#3d4043', 12, 0, 0, Math.PI / 2); box(b, 0.001, 0.001, 0.006, sx * (z > 0 ? 0.0302 : 0.0262), y, z, SL); }
+      // the ambidextrous selector over the grip, with its red markings behind it
+      box(b, 0.004, 0.011, 0.026, sx * 0.0295, 0.03, 0.045, PD, 0.5);
+      box(b, 0.0012, 0.005, 0.012, sx * 0.0284, 0.016, 0.078, rc); box(b, 0.0012, 0.006, 0.006, sx * 0.0284, 0.03, 0.08, '#d9dcd8');
+    }
+    box(b, 0.003, 0.018, 0.046, 0.0258, 0.05, -0.0, SL); // the ejection port, right
+    box(b, 0.01, 0.006, 0.016, -0.03, 0.002, 0.012, PD); // bolt release, left
+    // the top rail the full length, and the folding iron sights, down, at each end
+    rail(b, 0.091, -0.236, 0.122, 0.04);
+    box(b, 0.032, 0.012, 0.026, 0, 0.106, -0.218, PD); box(b, 0.006, 0.006, 0.02, 0, 0.114, -0.214, PD, -0.3);
+    box(b, 0.032, 0.012, 0.026, 0, 0.106, 0.1, PD); box(b, 0.022, 0.005, 0.02, 0, 0.113, 0.104, PD, 0.3);
+    // a stubby barrel and its flash hider
+    tube(b, 0.0125, 0.0125, 0.014, 0, 0.045, -0.257, PD, 16); tube(b, 0.0085, 0.0085, 0.03, 0, 0.045, -0.276, '#3a3d40', 14);
+    tube(b, 0.0115, 0.0115, 0.034, 0, 0.045, -0.305, PD, 16);
+    for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2 + 0.4; box(b, 0.004, 0.004, 0.018, Math.cos(a) * 0.0112, 0.045 + Math.sin(a) * 0.0112, -0.312, SL, 0, 0, a); }
+    tube(b, 0.006, 0.006, 0.002, 0, 0.045, -0.3225, '#050505', 12);
+    // the pistol grip, raked a little, with its ribbed panels and the flared mouth of the magazine well
+    plate(b, 0.036, [[0.036, -0.01], [0.1, -0.01], [0.116, -0.124], [0.054, -0.128], [0.046, -0.07], [0.038, -0.05]], PK);
+    for (const sx of [-1, 1]) for (let k = 0; k < 5; k++) box(b, 0.002, 0.08, 0.004, sx * 0.0182, -0.065, 0.06 + k * 0.009, PD, -0.13);
+    box(b, 0.04, 0.008, 0.066, 0, -0.126, 0.086, PD, -0.06);
+    guard(b, -0.046, 0.036, 0.0);
+    // the folding foregrip, swung down under the nose
+    tube(b, 0.006, 0.006, 0.032, 0, -0.028, -0.212, '#3d4043', 12, 0, 0, Math.PI / 2);
+    plate(b, 0.026, [[-0.226, -0.026], [-0.198, -0.026], [-0.196, -0.13], [-0.224, -0.136]], PK);
+    for (let k = 0; k < 5; k++) box(b, 0.028, 0.0035, 0.024, 0, -0.06 - k * 0.014, -0.21, PD);
+    box(b, 0.03, 0.01, 0.03, 0, -0.136, -0.21, PD);
+    // the stock: two thin rods out to a narrow butt plate
+    for (const sx of [-1, 1]) tube(b, 0.0048, 0.0048, 0.22, sx * 0.016, 0.052, 0.235, '#303235', 10);
+    box(b, 0.05, 0.03, 0.012, 0, 0.05, 0.128, PD); // where they go in
+    plate(b, 0.044, [[0.33, 0.082], [0.352, 0.082], [0.36, -0.058], [0.346, -0.072], [0.33, -0.03]], PK);
+    box(b, 0.046, 0.15, 0.008, 0, 0.004, 0.359, '#181a1b'); // rubber pad
     // micro red dot on a riser
-    box(b, 0.04, 0.034, 0.05, 0, 0.12, -0.02, K);
+    box(b, 0.04, 0.036, 0.05, 0, 0.118, -0.02, K);
     pipe(b, 0.035, 0.004, 0.07, 0, 0.168, -0.02, K);
     tube(b, 0.013, 0.013, 0.02, 0.043, 0.168, -0.02, S, 12, 0, 0, Math.PI / 2); box(b, 0.02, 0.016, 0.02, 0, 0.208, -0.02, K);
     lens(p, 'tube', 0.062, 0.062, 0, 0.168, -0.035);
-    const mag = new THREE.Group(); mag.position.set(0, -0.06, -0.075);
-    for (let i = 0; i < 4; i++) box(mag, 0.036, 0.056, 0.052, 0, -i * 0.05, -i * i * 0.003, i % 2 ? '#565c63' : '#4b5157', i * 0.06);
-    box(mag, 0.042, 0.012, 0.06, 0, -0.185, -0.032, P, 0.2);
-    const bolt = new THREE.Group(); bolt.position.set(-0.03, 0.1, -0.33);
-    box(bolt, 0.05, 0.014, 0.016, -0.012, 0, 0, S); tube(bolt, 0.011, 0.011, 0.03, -0.036, 0, 0, ST, 10, 0.2);
-    return { mag, bolt, sight: [0, 0.168, -0.035], relief: 0.32, butt: 0.385, muzzle: [0, 0.055, -0.52], port: [0.04, 0.06, -0.05], R: [0, -0.09, 0.12], L: [0, 0.035, -0.29], magHold: [0, -0.19, -0.09], boltHold: [-0.065, 0.1, -0.33], boltTravel: 0.11 };
+    // 40 rounds of 4.6 mm, up inside the grip: only the lower half shows
+    const mag = new THREE.Group(); mag.position.set(0, -0.03, 0.074);
+    box(mag, 0.028, 0.2, 0.04, 0, -0.1, 0.013, '#2e3134', -0.13);
+    box(mag, 0.032, 0.012, 0.048, 0, -0.205, 0.027, PD, -0.13);
+    for (let k = 0; k < 3; k++) box(mag, 0.0302, 0.003, 0.03, 0, -0.13 - k * 0.022, 0.017 + k * 0.003, '#24272a', -0.13);
+    // the T-shaped charging handle, at the back under the rail
+    const bolt = new THREE.Group(); bolt.position.set(0, 0.07, 0.128);
+    box(bolt, 0.072, 0.01, 0.014, 0, 0, 0.004, PD); box(bolt, 0.016, 0.01, 0.03, 0, 0, -0.01, PD);
+    return { mag, bolt, sight: [0, 0.168, -0.035], relief: 0.32, butt: 0.36, muzzle: [0, 0.045, -0.323], port: [0.04, 0.05, 0.0], R: [0, -0.066, 0.08], L: [0, -0.08, -0.21], Lg: VERT, magHold: [0, -0.23, 0.1], boltHold: [-0.04, 0.07, 0.132], boltTravel: 0.05 };
   },
   shotgun(b, p, rc) {
     plate(b, 0.062, [[-0.15, 0.08], [0.14, 0.08], [0.18, 0.05], [0.16, -0.03], [-0.15, -0.045]], D);
