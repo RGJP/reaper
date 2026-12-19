@@ -438,7 +438,14 @@ export class Campaign {
       if (Math.hypot(b.poi.x - pl.pos.x, b.poi.z - pl.pos.z) > b.poi.half + 8) continue;
       for (const t of b.tasks) if (!t.done && !t.armed && t.kind !== 'boss' && Math.hypot(t.pos.x - pl.pos.x, t.pos.z - pl.pos.z) < t.reach && Math.abs(t.pos.y - pl.pos.y) < 2.5) job = { t, b, label: t.plant ? 'Plant charge' : t.kind === 'rescue' ? 'Cut the padlock' : t.label, time: t.plant ? 1.6 : t.kind === 'rescue' ? 2.6 : 4 };
     }
-    if (!job && !this.groups.some((x) => x.hot)) for (const c of this.camps) if (Math.hypot(c.x - pl.pos.x, c.z - pl.pos.z) < 3.6) job = { camp: c, label: 'Rest at the bivouac', time: 2 };
+    if (!job) for (const c of this.camps) {
+      if (Math.hypot(c.x - pl.pos.x, c.z - pl.pos.z) >= 3.6) continue;
+      // no rest with a fight on here: shot at lately, or a hunting party out within reach of the camp
+      // (a fight across the island does not count)
+      const hunted = g.time - pl.attackedAt < 20 || this.groups.some((gr) => gr.hot && gr.members.some((m) => m.alive && !m.reserve && m.mode === 'ground' && Math.hypot(m.pos.x - c.x, m.pos.z - c.z) < 150));
+      if (hunted) { this.hold = 0; this.holdTask = null; g.hud.prompt('Cannot rest: enemies are hunting you nearby'); return true; }
+      job = { camp: c, label: 'Rest at the bivouac', time: 2 };
+    }
     if (!job) { this.hold = 0; this.holdTask = null; return false; }
     if (job.t && this.hold > 0) pl.task = { kind: job.t.plant ? 'plant' : job.t.kind === 'rescue' ? 'cut' : 'phone', t: Math.min(1, this.hold / job.time), time: this.hold };
     g.hud.prompt(`<b>Hold E</b> ${job.label}`);
