@@ -460,50 +460,69 @@ const BUILD = {
     tube(mag, 0.0135, 0.0135, 0.056, 0, 0, -0.01, '#b8322a', 10); tube(mag, 0.0145, 0.0145, 0.018, 0, 0, 0.026, '#c9a253', 10);
     return { mag, bolt, sight: [0, 0.112, 0.0], relief: 0.22, butt: 0.525, muzzle: [0, 0.05, -0.88], port: [0.04, 0.05, -0.04], R: [0, -0.055, 0.19], L: [0, -0.004, -0.4], boltHold: [0, -0.01, -0.4], boltTravel: 0.13 };
   },
-  sniper(b, p, rc) { // MK14 EBR: an M14 action in an aluminium chassis
-    const T = '#8b8064', TD = '#6f664f'; // tan chassis
-    // chassis, magazine well and the old M14 receiver on top of it
-    plate(b, 0.064, [[-0.26, 0.035], [0.15, 0.035], [0.18, 0.0], [0.14, -0.045], [-0.03, -0.045], [-0.04, -0.075], [-0.17, -0.075], [-0.18, -0.045], [-0.26, -0.03]], T);
-    plate(b, 0.05, [[-0.26, 0.035], [0.15, 0.035], [0.16, 0.06], [0.1, 0.082], [-0.26, 0.082]], K);
-    box(b, 0.004, 0.026, 0.1, 0.0265, 0.064, -0.05, '#0c0d0e');
-    for (const z of [-0.2, 0.0, 0.1]) for (const sx of [-1, 1]) tube(b, 0.006, 0.006, 0.004, sx * 0.0335, -0.005, z, ST, 8, 0, 0, Math.PI / 2);
-    box(b, 0.006, 0.02, 0.04, 0.034, -0.02, 0.04, S);
-    // handguard, railed on every side
-    plate(b, 0.066, [[-0.6, 0.066], [-0.26, 0.066], [-0.26, -0.03], [-0.6, -0.02]], T);
-    for (let i = 0; i < 6; i++) for (const sx of [-1, 1]) box(b, 0.005, 0.02, 0.034, sx * 0.0325, 0.043, -0.3 - i * 0.053, P);
-    for (const sx of [-1, 1]) for (let z = -0.58; z < -0.28; z += 0.024) box(b, 0.008, 0.026, 0.013, sx * 0.036, 0.006, z, TD);
-    for (let z = -0.58; z < -0.28; z += 0.024) box(b, 0.034, 0.008, 0.013, 0, -0.033, z, TD);
-    box(b, 0.072, 0.006, 0.28, 0, -0.012, -0.43, rc);
-    // barrel, gas cylinder underneath, front sight, slotted flash hider
-    tube(b, 0.0135, 0.016, 0.44, 0, 0.05, -0.72, ST, 14);
-    tube(b, 0.015, 0.015, 0.16, 0, 0.018, -0.67, K, 12); box(b, 0.026, 0.052, 0.022, 0, 0.034, -0.745, K);
-    box(b, 0.02, 0.03, 0.03, 0, 0.075, -0.83, K); box(b, 0.004, 0.03, 0.008, 0, 0.1, -0.83, S); for (const sx of [-1, 1]) box(b, 0.003, 0.034, 0.014, sx * 0.011, 0.102, -0.83, K, 0, 0, -sx * 0.2);
-    tube(b, 0.021, 0.018, 0.1, 0, 0.05, -0.92, K, 12);
-    for (let i = 0; i < 3; i++) { box(b, 0.044, 0.006, 0.02, 0, 0.05, -0.89 - i * 0.027, P); box(b, 0.006, 0.044, 0.02, 0, 0.05, -0.89 - i * 0.027, P); }
-    // telescoping stock with an adjustable cheek rest
-    for (const sx of [-1, 1]) tube(b, 0.0105, 0.0105, 0.26, sx * 0.018, 0.03, 0.28, ST, 10);
-    box(b, 0.056, 0.06, 0.03, 0, 0.02, 0.17, TD);
-    plate(b, 0.052, [[0.3, 0.06], [0.46, 0.06], [0.475, -0.11], [0.43, -0.11], [0.38, -0.02], [0.3, 0.0]], T);
-    box(b, 0.05, 0.03, 0.13, 0, 0.084, 0.36, K); for (const z of [0.32, 0.4]) tube(b, 0.006, 0.006, 0.04, 0, 0.065, z, ST, 8, 0);
-    box(b, 0.054, 0.19, 0.018, 0, -0.02, 0.482, P);
+  sniper(b, p, rc) { // MK14 EBR: the M14 action bedded in a long silver aluminium chassis, a big scope on top
+    const AL = '#a3a6a4', ALD = '#878a88', BK = '#2a2c2e', B2 = '#1d1f21', H = '#0c0d0e';
+    // the chassis: it wraps the action's lower half, carries the magazine well and runs on as the handguard
+    plate(b, 0.066, [[-0.25, 0.042], [0.12, 0.042], [0.16, 0.004], [0.14, -0.045], [-0.03, -0.045], [-0.04, -0.075], [-0.17, -0.075], [-0.18, -0.045], [-0.25, -0.038]], AL);
+    plate(b, 0.07, [[-0.63, 0.084], [-0.25, 0.084], [-0.25, -0.038], [-0.6, -0.034], [-0.63, -0.02]], AL);
+    // the handguard's oval cut-outs in two rows, and short side rails at the front
+    for (const sx of [-1, 1]) {
+      for (let k = 0; k < 6; k++) { const z = -0.29 - k * 0.05; box(b, 0.004, 0.012, 0.034, sx * 0.0352, 0.058, z, H); if (k < 4) box(b, 0.004, 0.012, 0.03, sx * 0.0352, 0.024, z - 0.02, H); }
+      for (let z = -0.6; z < -0.47; z += 0.024) box(b, 0.009, 0.022, 0.013, sx * 0.039, 0.004, z, ALD);
+      box(b, 0.006, 0.016, 0.14, sx * 0.0362, 0.004, -0.535, ALD);
+      for (const [z, y] of [[-0.22, 0.0], [0.04, 0.012], [0.11, 0.0], [-0.6, 0.068]]) { tube(b, 0.006, 0.006, 0.003, sx * 0.0345, y, z, '#c9cbc6', 10, 0, 0, Math.PI / 2); box(b, 0.001, 0.0012, 0.006, sx * 0.0362, y, z, H); }
+    }
+    for (let z = -0.6; z < -0.3; z += 0.024) box(b, 0.03, 0.008, 0.013, 0, -0.042, z, ALD); // the bottom rail
+    // the M14 action on top, black: the receiver, the op rod channel down the right and its handle (see bolt)
+    plate(b, 0.05, [[-0.25, 0.042], [0.12, 0.042], [0.13, 0.062], [0.1, 0.086], [-0.25, 0.086]], BK);
+    box(b, 0.004, 0.026, 0.11, 0.0262, 0.064, -0.045, H);
+    box(b, 0.006, 0.016, 0.16, 0.034, 0.05, -0.2, B2); // the op rod, forward of the handle
+    box(b, 0.006, 0.02, 0.04, -0.035, -0.02, 0.04, S); // the magazine release
+    rail(b, 0.098, -0.63, 0.12);
+    // the long barrel: a gas block and the front sight's tall ears at the end of the handguard, then a muzzle brake
+    tube(b, 0.0135, 0.0155, 0.24, 0, 0.05, -0.73, '#55585b', 14);
+    tube(b, 0.012, 0.012, 0.07, 0, 0.016, -0.665, BK, 12); box(b, 0.028, 0.058, 0.03, 0, 0.034, -0.66, BK);
+    box(b, 0.022, 0.03, 0.024, 0, 0.078, -0.66, BK); box(b, 0.004, 0.028, 0.008, 0, 0.104, -0.66, S);
+    for (const sx of [-1, 1]) box(b, 0.004, 0.036, 0.016, sx * 0.012, 0.104, -0.66, BK, 0, 0, -sx * 0.22);
+    tube(b, 0.02, 0.02, 0.07, 0, 0.05, -0.865, B2, 16);
+    for (let k = 0; k < 3; k++) for (const sx of [-1, 1]) box(b, 0.004, 0.012, 0.012, sx * 0.019, 0.05, -0.845 - k * 0.018, H);
+    // the bipod, folded forward under the front, legs and springs
+    box(b, 0.04, 0.016, 0.04, 0, -0.05, -0.58, BK);
+    for (const sx of [-1, 1]) { tube(b, 0.0075, 0.0075, 0.2, sx * 0.016, -0.06, -0.69, B2, 10); tube(b, 0.0055, 0.0055, 0.12, sx * 0.016, -0.06, -0.81, '#55585b', 10); tube(b, 0.0045, 0.0045, 0.08, sx * 0.016, -0.048, -0.63, '#6a6d70', 8); box(b, 0.014, 0.01, 0.02, sx * 0.016, -0.062, -0.875, B2); }
+    // the stock: a buffer tube out of the back of the chassis, a skeletal adjustable stock with holes through
+    // it, the cheek riser on two posts, and a butt plate that adjusts up and down
+    tube(b, 0.021, 0.021, 0.3, 0, 0.044, 0.27, B2, 16);
+    plate(b, 0.05, [[0.29, 0.066], [0.465, 0.066], [0.478, -0.1], [0.44, -0.112], [0.39, -0.03], [0.29, 0.016]], ALD);
+    for (const [z, y] of [[0.33, 0.04], [0.37, 0.04], [0.41, 0.04], [0.44, 0.0], [0.45, -0.05], [0.415, 0.0]]) tube(b, 0.0085, 0.0085, 0.054, 0, y, z, H, 12, 0, 0, Math.PI / 2);
+    for (const z of [0.32, 0.42]) tube(b, 0.005, 0.005, 0.03, 0, 0.078, z, S, 8, 0);
+    box(b, 0.038, 0.016, 0.17, 0, 0.098, 0.37, B2); box(b, 0.04, 0.008, 0.16, 0, 0.108, 0.37, '#252729'); // cheek riser
+    box(b, 0.052, 0.2, 0.016, 0, -0.022, 0.484, B2); box(b, 0.054, 0.05, 0.02, 0, -0.1, 0.48, BK);
     pistolGrip(b, 0.1, -0.04); guard(b, -0.01, 0.085, -0.04);
-    rail(b, 0.093, -0.3, 0.11);
-    // the optic
-    for (const z of [-0.15, 0.03]) { box(b, 0.03, 0.04, 0.03, 0, 0.115, z, K); ring(b, 0.03, 0.007, 0, 0.145, z, K); }
-    tube(b, 0.026, 0.026, 0.36, 0, 0.145, -0.06, D, 16);
-    // the objective bell and the eyepiece, open at their ends so the glass shows
-    put(b, new THREE.CylinderGeometry(0.027, 0.045, 0.12, 40, 1, true), K, 0, 0.145, -0.28, Math.PI / 2); put(b, new THREE.CylinderGeometry(0.037, 0.028, 0.1, 40, 1, true), K, 0, 0.145, 0.13, Math.PI / 2);
-    tube(b, 0.018, 0.018, 0.03, 0, 0.18, -0.06, S, 12, 0); tube(b, 0.018, 0.018, 0.03, 0.035, 0.145, -0.06, S, 12, 0, 0, Math.PI / 2);
-    scopeGlass(b, p, 0.045, 0, 0.145, -0.34, -1); scopeGlass(b, p, 0.037, 0, 0.145, 0.18, 1); // objective and eyepiece
-    for (const sx of [-1, 1]) { tube(b, 0.008, 0.008, 0.24, sx * 0.024, -0.05, -0.46, S, 8); box(b, 0.014, 0.014, 0.02, sx * 0.024, -0.05, -0.34, P); } // folded bipod
+    box(b, 0.052, 0.006, 0.1, 0, -0.04, -0.43, rc); // a painted band under the handguard
+    // the scope: rings on the rail, a 30 mm tube, turrets, a big objective bell, and the eyepiece with its
+    // power ring, open at both ends with the glass inside
+    const SY = 0.165, SC = '#2b2d30';
+    for (const z of [-0.1, 0.06]) { box(b, 0.032, 0.05, 0.026, 0, 0.13, z, BK); ring(b, 0.0175, 0.006, 0, SY, z, BK, 28); tube(b, 0.004, 0.004, 0.008, 0.022, 0.123, z, S, 8, 0, 0, Math.PI / 2); }
+    tube(b, 0.016, 0.016, 0.28, 0, SY, -0.03, SC, 24);
+    box(b, 0.036, 0.034, 0.05, 0, SY, -0.02, SC); // the turret saddle
+    tube(b, 0.017, 0.017, 0.03, 0, SY + 0.03, -0.02, '#3a3d40', 24, 0); for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2; box(b, 0.0025, 0.026, 0.0025, Math.cos(a) * 0.0172, SY + 0.03, -0.02 + Math.sin(a) * 0.0172, B2); }
+    tube(b, 0.015, 0.015, 0.026, 0.03, SY, -0.02, '#3a3d40', 22, 0, 0, Math.PI / 2); tube(b, 0.012, 0.012, 0.018, -0.026, SY, -0.02, '#3a3d40', 20, 0, 0, Math.PI / 2); // windage, parallax
+    put(b, new THREE.CylinderGeometry(0.016, 0.046, 0.15, 40, 1, true), SC, 0, SY, -0.245, Math.PI / 2); // objective bell
+    put(b, new THREE.CylinderGeometry(0.046, 0.046, 0.08, 40, 1, true), SC, 0, SY, -0.36, Math.PI / 2);
+    ring(b, 0.046, 0.0025, 0, SY, -0.33, '#3a3d40', 40);
+    put(b, new THREE.CylinderGeometry(0.023, 0.016, 0.05, 32, 1, true), SC, 0, SY, 0.135, Math.PI / 2); // eyepiece
+    put(b, new THREE.CylinderGeometry(0.024, 0.024, 0.07, 32, 1, true), SC, 0, SY, 0.195, Math.PI / 2);
+    for (let k = 0; k < 18; k++) { const a = k / 18 * Math.PI * 2; box(b, 0.003, 0.003, 0.02, Math.cos(a) * 0.0245, SY + Math.sin(a) * 0.0245, 0.125, B2, 0, 0, a); } // the power ring
+    scopeGlass(b, p, 0.046, 0, SY, -0.4, -1); scopeGlass(b, p, 0.024, 0, SY, 0.23, 1); // objective and eyepiece
     // 20-round box magazine
     const mag = new THREE.Group(); mag.position.set(0, -0.06, -0.105);
-    for (let i = 0; i < 4; i++) box(mag, 0.044, 0.046, 0.094, 0, -0.01 - i * 0.04, -i * 0.004, i % 2 ? '#3a3e43' : '#41464c', 0.04);
-    box(mag, 0.05, 0.012, 0.1, 0, -0.158, -0.014, P, 0.04);
+    box(mag, 0.044, 0.15, 0.094, 0, -0.07, -0.006, '#2e3134', 0.04);
+    for (let k = 0; k < 2; k++) box(mag, 0.0455, 0.004, 0.07, 0, -0.06 - k * 0.04, -0.006, '#24272a', 0.04);
+    box(mag, 0.05, 0.012, 0.1, 0, -0.152, -0.014, P, 0.04);
     // bolt and the operating rod's handle, on the right
     const bolt = new THREE.Group(); bolt.position.set(0.03, 0.064, -0.045);
     box(bolt, 0.006, 0.02, 0.1, -0.002, 0, 0, ST); box(bolt, 0.03, 0.012, 0.016, 0.014, 0, -0.03, S); box(bolt, 0.01, 0.022, 0.02, 0.028, 0, -0.03, S);
-    return { mag, bolt, sight: [0, 0.145, 0.17], relief: 0.2, butt: 0.49, muzzle: [0, 0.05, -0.97], port: [0.04, 0.07, -0.06], R: [0, -0.11, 0.135], L: [0, 0.015, -0.42], magHold: [0, -0.16, -0.11], boltHold: [0.07, 0.05, -0.07], boltTravel: 0.085 };
+    return { mag, bolt, sight: [0, 0.165, 0.17], relief: 0.2, butt: 0.49, muzzle: [0, 0.05, -0.9], port: [0.04, 0.07, -0.06], R: [0, -0.11, 0.135], L: [0, 0.015, -0.42], magHold: [0, -0.16, -0.11], boltHold: [0.07, 0.05, -0.07], boltTravel: 0.085 };
   },
   pistol(b, p, rc) { // Beretta M9 with a threaded barrel, a can, and suppressor-height iron sights
     const W = '#e9e6da', C = '#2a2c2e', CK = '#1f2123'; // white sight dots, the can
