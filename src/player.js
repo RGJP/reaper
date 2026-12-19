@@ -16,10 +16,8 @@ const SPEED = { jog: 4.5, sprint: 7.1, crouch: 2.6, prone: 1.1, ads: 2.7, heal: 
 const ACCEL = { start: 21, sprint: 8, stop: 25, air: 4 };
 const ADS_RATE = { pistol: 16, smg: 14, ar: 11.5, shotgun: 11, sniper: 8.5 }; // heavier guns come up slower
 const COIN = { kind: 'coin', id: 'coin' };
-// What an operator really carries: one primary weapon and a sidearm, dressings, spare plates, an IFAK,
-// and the coin. The primary is chosen before deploying (Settings: Primary weapon); one picked up in the
-// field takes its place. Every gun keeps the best fit it has been given (the armoury).
-export const PRIMARIES = ['ar', 'smg', 'shotgun', 'sniper'];
+// Everything is carried, always on the hotbar: every gun, dressings, spare plates, an IFAK, the grenades
+// and the coin. Every gun keeps the best fit it has been given (the armoury).
 const MEDS = [{ kind: 'heal', id: 'bandage', count: 4 }, { kind: 'heal', id: 'shield_s', count: 2 }, { kind: 'heal', id: 'shield_l', count: 1 }];
 const GUNS = ['ar', 'smg', 'shotgun', 'sniper', 'pistol'];
 export const THROWN = { frag: 'Frag grenade', smoke: 'Smoke grenade', flash: 'Flashbang' };
@@ -156,8 +154,8 @@ export class Player extends Actor {
     this.alive = true; this.mode = 'ground'; this.health = 100; this.shield = 100; this.wounds = 0; this.legT = 0; this.deadT = 0; this.stamina = 100; this.winded = false;
     this.crouch = this.prone = this.sliding = false; this.vault = null; this.reloadT = this.useT = this.adsT = 0; this.bloom = 0; this.camYawDeath = 0; this.hurtAt = this.attackedAt = -99;
     this.finisher = null; this.climb = null; this.drag = null; this.coinAim = this.fragAim = false;
-    // the chosen primary and the sidearm, in the best fit the armoury has for them; meds topped up to issue
-    const want = PRIMARIES.includes(this.game.settings.primary) ? this.game.settings.primary : 'ar';
+    // every gun, in the best fit the armoury has for it; meds topped up to issue; the gun in hand stays in hand
+    const h = this.held(), want = h && h.kind === 'weapon' ? h.id : 'ar';
     this.inv = this.buildInv(this.inv);
     this.resupply(); this.grenades = Math.max(this.grenades, 3); this.smokes = Math.max(this.smokes, 2); this.flashes = Math.max(this.flashes, 2);
     this.sel = this.inv.findIndex((x) => x.kind === 'weapon' && x.id === want) + 1 || 1;
@@ -176,13 +174,6 @@ export class Player extends Actor {
     ];
   }
   throwCount(id) { return id === 'smoke' ? this.smokes : id === 'flash' ? this.flashes : this.grenades; }
-  // At a bivouac's cache: take up the primary chosen in the settings.
-  rearm() {
-    const want = this.game.settings.primary, i = this.inv.findIndex((x) => x && x.kind === 'weapon' && x.id === want);
-    if (!PRIMARIES.includes(want) || i < 0 || this.sel === i + 1) return false;
-    this.select(i + 1);
-    return true;
-  }
   // The kit as it goes into the save.
   kitSave() {
     const h = this.held();

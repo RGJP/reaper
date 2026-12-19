@@ -87,7 +87,7 @@ function todAt(h) {
   o.night = (o.light ?? 1) < 0.45;
   return o;
 }
-const DEFAULTS = { primary: 'ar', hud: 'full', weather: 'clear', tod: 'day', sens: 1, ads: 0.7, raw: true, quality: 'balanced', fps: false, fov: 78, volume: 0.7, difficulty: 'normal', touchSens: 1 };
+const DEFAULTS = { hud: 'full', weather: 'clear', tod: 'day', sens: 1, ads: 0.7, raw: true, quality: 'balanced', fps: false, fov: 78, volume: 0.7, difficulty: 'normal', touchSens: 1 };
 // phones and tablets start on the lightest graphics preset
 if (TOUCH) DEFAULTS.quality = 'performance';
 function loadSettings() {
@@ -96,7 +96,6 @@ function loadSettings() {
 // One spec drives both the main-menu and the pause-menu settings panels.
 const SETTINGS = [
   { k: 'difficulty', group: 'Gameplay', label: 'Difficulty', type: 'select', opts: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard'], ['realistic', 'Realistic (few hits kill, both ways)']] },
-  { k: 'primary', group: 'Gameplay', label: 'Primary weapon (at deployment or a bivouac)', type: 'select', opts: [['ar', 'M4A1 carbine'], ['smg', 'MP7 SMG'], ['shotgun', 'M870 shotgun'], ['sniper', 'MK14 DMR']] },
   { k: 'touchSens', group: 'Mouse & aim', only: 'touch', label: 'Look sensitivity', type: 'range', min: 0.2, max: 3, step: 0.01, fmt: (v) => v.toFixed(2) },
   { k: 'sens', group: 'Mouse & aim', only: 'mouse', label: 'Mouse sensitivity', type: 'range', min: 0.1, max: 3, step: 0.01, fmt: (v) => v.toFixed(2) },
   { k: 'ads', group: 'Mouse & aim', label: 'Aim-down-sights sensitivity', type: 'range', min: 0.2, max: 1.5, step: 0.01, fmt: (v) => v.toFixed(2) },

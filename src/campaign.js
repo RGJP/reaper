@@ -443,8 +443,8 @@ export class Campaign {
     if (this.hold >= job.time) {
       this.hold = 0; g.hud.progress(null);
       if (job.camp) {
-        pl.health = 100; pl.stamina = 100; pl.wounds = 0; pl.legT = 0; pl.shield = 100; const swapped = pl.rearm(); pl.resupply(); pl.grenades = Math.max(pl.grenades, 4); pl.smokes = Math.max(pl.smokes, 2); pl.flashes = Math.max(pl.flashes, 2);
-        g.hud.toast(`Rested: wounds treated, plates replaced, ammunition and grenades resupplied${swapped ? ', primary weapon changed' : ''}`, 3); g.audio.heal(); this.store();
+        pl.health = 100; pl.stamina = 100; pl.wounds = 0; pl.legT = 0; pl.shield = 100; pl.resupply(); pl.grenades = Math.max(pl.grenades, 4); pl.smokes = Math.max(pl.smokes, 2); pl.flashes = Math.max(pl.flashes, 2);
+        g.hud.toast(`Rested: wounds treated, plates replaced, ammunition and grenades resupplied`, 3); g.audio.heal(); this.store();
       } else if (job.t.plant) {
         job.t.armed = true;
         // the charge stays where the hands left it, its light blinking with every beep
