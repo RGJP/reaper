@@ -62,10 +62,9 @@ export function ammoFor(id, rng = Math.random, n = 0) {
 }
 
 export const HEALS = {
-  // a pressure dressing stops the bleeding; a plate goes into the carrier; the IFAK is a proper patch-up
+  // a pressure dressing stops the bleeding (and binds a leg wound); a plate goes into the carrier
   bandage: { name: 'Field Dressing', verb: 'Applying field dressing', time: 3.0, max: 6, amount: 10, cap: 100, type: 'hp', stop: true },
   shield_s: { name: 'Armour Plate', verb: 'Inserting armour plate', time: 3.6, max: 4, amount: 50, cap: 100, type: 'sh' },
-  shield_l: { name: 'IFAK', verb: 'Treating wounds', time: 6, max: 2, amount: 45, cap: 100, type: 'hp', stop: true },
 };
 
 export function itemRarity(it) {
@@ -134,14 +133,12 @@ function buildItemModel(item) {
     case 'frag': for (const x of [-0.1, 0.1]) { cyl(g, 0.07, 0.07, 0.12, x, 0, 0, mat('#3d4630'), 0, 0, 10); cyl(g, 0.03, 0.03, 0.06, x, 0.09, 0, mat('#8b8f86'), 0, 0, 6); } break;
     case 'heal': {
       if (item.id === 'bandage') {
-        // a field dressing: its olive packet, and a roll of gauze half out of it
-        box(g, 0.17, 0.03, 0.12, 0, -0.105, 0, mat('#767a58', 0.9, 0)); box(g, 0.11, 0.004, 0.07, 0.01, -0.088, 0, mat('#4a4d37', 0.9, 0));
+        // a field dressing: its olive packet marked with a red cross, and a roll of gauze half out of it
+        box(g, 0.17, 0.03, 0.12, 0, -0.105, 0, mat('#767a58', 0.9, 0)); box(g, 0.068, 0.003, 0.068, 0.03, -0.0885, -0.012, mat('#e6e1d3', 0.9, 0));
+        box(g, 0.05, 0.004, 0.016, 0.03, -0.0868, -0.012, mat('#c8231b', 0.7, 0)); box(g, 0.016, 0.004, 0.05, 0.03, -0.0868, -0.012, mat('#c8231b', 0.7, 0));
         cyl(g, 0.028, 0.028, 0.075, -0.035, -0.062, 0.065, mat('#cfc7b2', 0.95, 0), 0, Math.PI / 2, 10); box(g, 0.075, 0.003, 0.06, -0.035, -0.089, 0.1, mat('#cfc7b2', 0.95, 0));
-      } else if (item.id === 'shield_s') { // an armour plate in its cover, lying flat
+      } else { // an armour plate in its cover, lying flat
         box(g, 0.25, 0.024, 0.31, 0, -0.108, 0, mat('#4c5240', 0.9, 0)); box(g, 0.2, 0.026, 0.05, 0, -0.107, -0.11, mat('#2e3128', 0.9, 0));
-      } else { // an IFAK: an olive pouch with a red cross, its tear-off handle on top
-        box(g, 0.2, 0.09, 0.13, 0, -0.075, 0, mat('#5d6345', 0.9, 0)); box(g, 0.07, 0.004, 0.02, 0, -0.028, 0, mat('#a8322a', 0.8, 0)); box(g, 0.02, 0.004, 0.07, 0, -0.028, 0, mat('#a8322a', 0.8, 0));
-        box(g, 0.08, 0.02, 0.025, 0, -0.02, -0.06, mat('#2e3128', 0.9, 0));
       }
       break;
     }

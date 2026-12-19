@@ -125,7 +125,7 @@ export class TouchControls {
     btn.classList.add('dn');
     const p = { kind: 'btn', name, lx: e.clientX, ly: e.clientY, t: performance.now() };
     this.ptr.set(e.pointerId, p);
-    // a dressing, a plate or the IFAK in hand: USE puts it on (held down, like the trigger on a desktop),
+    // a dressing or a plate in hand: USE puts it on (held down, like the trigger on a desktop),
     // unless there is something right here to pick up or open
     if (name === 'use' && this.healing()) { p.heal = true; i.mouse.l = true; i.mPressed.l = true; return; }
     if (a.mouse) { i.mouse.l = true; i.mPressed.l = true; }

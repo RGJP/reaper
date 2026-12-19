@@ -9,7 +9,7 @@ export function rollWeapon(rng, boost = 0) {
   return { kind: 'weapon', id, rarity: 0, mag: WEAPONS[id].mag };
 }
 export function rollHeal(rng) {
-  return { kind: 'heal', id: pick(rng, ['bandage', 'bandage', 'bandage', 'shield_s', 'shield_s', 'shield_l']), count: 1 };
+  return { kind: 'heal', id: pick(rng, ['bandage', 'bandage', 'bandage', 'shield_s', 'shield_s']), count: 1 };
 }
 function healCount(id, rng) { return id === 'bandage' ? 2 + (rng() * 2 | 0) : id === 'shield_s' ? 1 + (rng() < 0.3 ? 1 : 0) : 1; }
 

@@ -18,13 +18,13 @@ const ADS_RATE = { pistol: 16, smg: 14, ar: 11.5, shotgun: 11, sniper: 8.5 }; //
 const COIN = { kind: 'coin', id: 'coin' };
 const REST_INPUT = { down: () => false, hit: () => false, mouse: { l: false, r: false }, mPressed: { l: false, r: false }, dx: 0, dy: 0, wheel: 0 };
 const REST_TIME = 5; // seconds sat at a bivouac
-// Everything is carried, always on the hotbar: every gun, dressings, spare plates, an IFAK, the grenades
+// Everything is carried, always on the hotbar: every gun, dressings, spare plates, the grenades
 // and the coin. Every gun keeps the best fit it has been given (the armoury).
-const MEDS = [{ kind: 'heal', id: 'bandage', count: 4 }, { kind: 'heal', id: 'shield_s', count: 2 }, { kind: 'heal', id: 'shield_l', count: 1 }];
+const MEDS = [{ kind: 'heal', id: 'bandage', count: 4 }, { kind: 'heal', id: 'shield_s', count: 2 }];
 const GUNS = ['ar', 'smg', 'shotgun', 'sniper', 'pistol'];
 export const THROWN = { frag: 'Frag grenade', smoke: 'Smoke grenade', flash: 'Flashbang' };
 // everything is carried: every gun, the medical kit, the three grenades and the coin, one key each
-export const SLOTS = 12;
+export const SLOTS = 11;
 const SLOT_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus', 'Equal'];
 const ISSUE = { ar: 2, smg: 1, shotgun: 1, sniper: 1, pistol: 1 }; // the fit each gun is issued in
 const TAKEDOWN = 1.15, STAB = 0.42, INTERRO = 3.4; // seconds a takedown lasts, and when the knife goes in
@@ -738,7 +738,7 @@ export class Player extends Actor {
     // nothing hangs on his back but the pack: the hotbar is a bottomless kit, and a gun shows only in his hands
     // healing: the animation brings its own props, so the held one is put away meanwhile
     const using = this.mode === 'ground' && this.useT > 0 && held && held.kind === 'heal' ? HEALS[held.id] : null;
-    this.animState.use = task ? { ...task, task: true } : using ? { kind: using.type === 'hp' ? 'wrap' : 'plate', t: this.useT / using.time, time: this.useT, big: held.id === 'shield_l' } : null;
+    this.animState.use = task ? { ...task, task: true } : using ? { kind: using.type === 'hp' ? 'wrap' : 'plate', t: this.useT / using.time, time: this.useT, big: false } : null;
     if (this.heldObj) this.heldObj.visible = !using;
     if (this.gun) {
       this.gun.pose(gs.reload, gs.shells, gs.shot, gs.empty); this.gun.setSuppressed(this.suppressed);
@@ -1057,7 +1057,7 @@ export class Player extends Actor {
         if (this.useT >= h.time) {
           if (h.type === 'hp') this.model.heal.keepT = 15; // the bandage stays on for a while
           if (h.type === 'hp') this.health = Math.min(h.cap, this.health + h.amount);
-          if (h.id === 'shield_l') this.legT = 0; // a splint and a tourniquet: walking again
+          if (h.type === 'hp') this.legT = 0; // the dressing binds a leg wound too: walking again
           if (h.stop && this.wounds) { this.wounds = 0; g.hud.toast('Bleeding stopped'); }
           else this.shield = Math.min(h.cap, this.shield + h.amount);
           held.count--;
