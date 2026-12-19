@@ -140,7 +140,8 @@ export function buildLakeLife(world, { SNOW, DESERT }) {
   };
   inst(reedGeo(false), reeds, true); inst(reedGeo(true), dryReeds, true);
   inst(padGeo(false), pads); inst(padGeo(true), flowers);
-  inst(rockGeo(), rocks, true); inst(heronGeo(), herons, true);
+  const rg = rockGeo(); inst(rg, rocks, true);
+  world.shoreRocks = { geo: rg, list: rocks }; // solid: the world gives them colliders once physics is up (populate) inst(heronGeo(), herons, true);
 
   // ducks paddle in a loose line, round and about the open water, bobbing
   const ducks = [];

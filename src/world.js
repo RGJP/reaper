@@ -1058,6 +1058,11 @@ export class World {
 
   populate(physics) {
     this.physics = physics;
+    // the rocks along the lake shores are solid too
+    if (this.shoreRocks) {
+      const q = new THREE.Quaternion(), e = new THREE.Euler(), m = new THREE.Matrix4(), p = new THREE.Vector3(), s = new THREE.Vector3();
+      for (const [x, y, z, ry, sc] of this.shoreRocks.list) this.rockColliders(this.shoreRocks.geo, m.compose(p.set(x, y, z), q.setFromEuler(e.set(0, ry, 0)), s.setScalar(sc)), x, z, y);
+    }
     const M = this.mats;
     for (const p of this.pois) {
       const { x, z } = p;
@@ -1203,10 +1208,38 @@ export class World {
       const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(sc * (0.9 + rng() * 0.4), sy, sc * (0.9 + rng() * 0.4)));
       const cols = BIOMES[this.dominantBiome(x, z)].cRocks;
       entries.push({ m, c: cols[Math.floor(rng() * cols.length)], x, z });
-      this.physics.add({ type: 'cyl', x, z, r: sc * 0.85, minY: y - 2, maxY: y + sy * 0.68, kind: 'static' });
+      this.rockColliders(g, m, x, z, y);
       if (sc > 1.5 && rng() < 0.02) this.chestSpots.push({ pos: new THREE.Vector3(x + sc + 0.8, this.heightAt(x + sc + 0.8, z), z), rot: -Math.PI / 2 });
     }
     this.instanced(g, mat, entries);
+  }
+
+  // Colliders that really fit a boulder: worked out from its own shape as placed (scaled, stretched and
+  // turned), so nobody walks into the stone. A round one gets one cylinder as wide as its widest point
+  // above the ground; a long one gets a row of overlapping ones down its length, each as wide as the
+  // part of the rock it covers, so its sides are not padded out with air. The top is its highest point.
+  rockColliders(g, m, x, z, y) {
+    const P = g.attributes.position, v = this._rv || (this._rv = new THREE.Vector3()), ground = this.heightAt(x, z) - 0.3;
+    const pts = []; let top = -Infinity;
+    for (let i = 0; i < P.count; i++) {
+      v.fromBufferAttribute(P, i).applyMatrix4(m);
+      if (v.y < ground) continue; // buried: nothing to bump into
+      pts.push(v.x - x, v.z - z); top = Math.max(top, v.y);
+    }
+    if (!pts.length) return;
+    // the long way across, from the stretch and turn in the matrix
+    const e = m.elements, lx = Math.hypot(e[0], e[2]), lz = Math.hypot(e[8], e[10]);
+    const ux = lx >= lz ? e[0] / lx : e[8] / lz, uz = lx >= lz ? e[2] / lx : e[10] / lz;
+    let along = 0, across = 0;
+    for (let i = 0; i < pts.length; i += 2) { along = Math.max(along, Math.abs(pts[i] * ux + pts[i + 1] * uz)); across = Math.max(across, Math.abs(-pts[i] * uz + pts[i + 1] * ux)); }
+    const off = along - across, centres = off > across * 0.15 ? [-off, 0, off] : [0];
+    const r = centres.map(() => 0);
+    for (let i = 0; i < pts.length; i += 2) {
+      let best = 0, bd = Infinity;
+      centres.forEach((c, k) => { const d = Math.hypot(pts[i] - ux * c, pts[i + 1] - uz * c); if (d < bd) { bd = d; best = k; } });
+      r[best] = Math.max(r[best], bd);
+    }
+    centres.forEach((c, k) => { if (r[k] > 0.05) this.physics.add({ type: 'cyl', x: x + ux * c, z: z + uz * c, r: r[k], minY: y - 2, maxY: top, kind: 'static' }); });
   }
 
   treeGeometries() {
