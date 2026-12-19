@@ -304,7 +304,6 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font
 @keyframes nvgrain2 { 0% { transform: translate(0, 0); } 33% { transform: translate(9px, -6px); } 66% { transform: translate(-5px, 11px); } }
 @keyframes nvgrain { 0% { transform: translate(0, 0); } 33% { transform: translate(-7px, 5px); } 66% { transform: translate(6px, -8px); } }
 .compass .wpip { position: absolute; left: -5px; top: 0; width: 10px; height: 10px; background: #7fd0ff; clip-path: polygon(50% 100%, 0 0, 100% 0); display: none; }
-#hud.minimal #topright, #hud.minimal .pin { visibility: hidden; }
 .heliret { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; display: none; border: 1.5px solid rgba(230, 240, 220, 0.75); border-radius: 50%; box-shadow: 0 0 2px #000; }
 .heliret::after { content: ''; position: absolute; left: 50%; top: 50%; width: 3px; height: 3px; margin: -1.5px 0 0 -1.5px; background: rgba(230, 240, 220, 0.9); border-radius: 50%; }
 #prompt.low { top: auto; bottom: 120px; }
@@ -360,7 +359,6 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font
 @keyframes bleedp { 50% { opacity: 0.45; } }
 #bleed i { font-style: normal; font-weight: normal; letter-spacing: 0.04em; color: #e9d6cf; opacity: 0.8; margin-left: 6px; }
 #ammo .wname em.fm { font-style: normal; opacity: 0.65; font-size: 0.85em; margin-left: 6px; letter-spacing: 0.04em; }
-#hud.immersive .alert { display: none !important; }
 #radio .rline.shout { border-left-color: #d8812f; font-style: italic; color: #efe2cf; }
 #radio .rline.shout b { color: #f0a860; } #radio .rline.shout b::before { content: '\201C  '; color: #f0a860; }
 .card.show ~ #radio { left: 440px; }

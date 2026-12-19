@@ -87,7 +87,7 @@ function todAt(h) {
   o.night = (o.light ?? 1) < 0.45;
   return o;
 }
-const DEFAULTS = { hud: 'full', weather: 'clear', tod: 'day', sens: 1, ads: 0.7, raw: true, quality: 'high', fps: false, fov: 78, volume: 0.7, difficulty: 'easy', touchSens: 1 };
+const DEFAULTS = { weather: 'clear', tod: 'day', sens: 1, ads: 0.7, raw: true, quality: 'high', fps: false, fov: 78, volume: 0.7, difficulty: 'easy', touchSens: 1 };
 // Bumped when the defaults change in a way every player should get once: saved settings from before
 // are moved onto the new defaults for those keys (choices made afterwards are kept).
 const SETTINGS_REV = 2, REV_KEYS = { 2: { difficulty: 'easy', quality: 'high' } };
@@ -111,7 +111,6 @@ const SETTINGS = [
   { k: 'weather', group: 'World', label: 'Weather', type: 'select', opts: [['clear', 'Clear'], ['overcast', 'Overcast'], ['rain', 'Rain']] },
   { k: 'tod', group: 'World', label: 'Time of day', type: 'select', opts: [['dawn', 'Dawn'], ['day', 'Midday'], ['dusk', 'Dusk'], ['night', 'Night (L: nods, thermal)'], ['cycle', 'Day and night cycle']] },
   { k: 'quality', group: 'Display & sound', label: 'Graphics', type: 'select', opts: [['high', 'High'], ['balanced', 'Balanced'], ['performance', 'Performance']] },
-  { k: 'hud', group: 'Gameplay', label: 'HUD', type: 'select', opts: [['full', 'Full'], ['minimal', 'Minimal (no minimap or markers)'], ['immersive', 'Immersive (no markers, alerts or enemy icons)']] },
   { k: 'fps', group: 'Display & sound', label: 'Show FPS', type: 'check' },
 ];
 const GROUPS = ['Gameplay', 'World', 'Mouse & aim', 'Display & sound'];
@@ -358,8 +357,6 @@ class Game {
       if (sh.map) { sh.map.dispose(); sh.map = null; }
     }
     document.getElementById('fps').style.display = st.fps ? 'block' : 'none';
-    document.getElementById('hud').classList.toggle('minimal', st.hud !== 'full');
-    document.getElementById('hud').classList.toggle('immersive', st.hud === 'immersive');
     // the hour: sun, sky and haze
     this.cycle = st.tod === 'cycle';
     const wx = WX[st.weather] || WX.clear, t = this.cycle ? todAt(this.clock()) : TOD[st.tod] || TOD.day;
