@@ -17,7 +17,10 @@ const ACCEL = { start: 21, sprint: 8, stop: 25, air: 4 };
 const ADS_RATE = { pistol: 16, smg: 14, ar: 11.5, shotgun: 11, sniper: 8.5 }; // heavier guns come up slower
 const COIN = { kind: 'coin', id: 'coin' };
 const REST_INPUT = { down: () => false, hit: () => false, mouse: { l: false, r: false }, mPressed: { l: false, r: false }, dx: 0, dy: 0, wheel: 0 };
-const REST_TIME = 5; // seconds sat at a bivouac
+// a rest at a bivouac: the camera drifts round him for a while, the screen goes to black (a hint that time
+// has passed, though none has) and comes back on him up and ready
+const REST = { orbit: 8, fade: 1.0, black: 1.0, back: 1.1 };
+const REST_TIME = REST.orbit + REST.fade + REST.black;
 // Everything is carried, always on the hotbar: every gun, dressings, spare plates, the grenades
 // and the coin. Every gun keeps the best fit it has been given (the armoury).
 const MEDS = [{ kind: 'heal', id: 'bandage', count: 4 }, { kind: 'heal', id: 'shield_s', count: 2 }];
@@ -592,8 +595,9 @@ export class Player extends Actor {
     // resting at a bivouac: sat down, hands off everything, until it is done or someone opens fire
     if (this.rest) {
       const r = this.rest; r.t += dt; input = REST_INPUT; g.hud.prompt(null);
-      if (!this.alive || g.time - this.attackedAt < 0.3) { this.rest = null; if (this.alive) g.hud.toast('Rest interrupted', 2); }
-      else if (r.t >= r.dur) { this.rest = null; this.endRest(r); }
+      if (!this.alive || g.time - this.attackedAt < 0.3) { this.rest = null; g.hud.unblack(0.3); if (this.alive) g.hud.toast('Rest interrupted', 2); }
+      else if (r.t >= r.dur) { this.rest = null; this.endRest(r); g.hud.unblack(REST.back); }
+      else { const k = clamp((r.t - REST.orbit) / REST.fade, 0, 1); g.hud.blackout(k * k * (3 - 2 * k)); }
     }
     if (!this.alive) { if (this.drag) this.dropBody(); this.finisher = null; this.climb = null; this.animState.climb = null; this.animState.grab = 0; this.prone = this.animState.prone = false; this.vault = null; this.model.body.rotation.z = 0; if (this.riding) this.dismount(); this.vel.set(0, 0, 0); this.updateModel(dt); this.updateCamera(dt); return; }
 
@@ -719,8 +723,8 @@ export class Player extends Actor {
     this.animState.climb = lc && free ? { base: lc.l.rung0 - this.pos.y, gap: LADDER.gap, d: LADDER.d, move: lc.move ? lc.move.t : 1 } : null;
     if (free && !this.finisher && !this.chute && !this.climb && !this.rest) this.handleActions(dt, input);
     else if (!this.chute) { g.hud.prompt(null); g.hud.progress(null); }
-    // sat down for the rest: down a moment after it starts, back on his feet for the last stretch
-    if (this.rest) this.task = this.rest.t > 0.05 && this.rest.t < this.rest.dur - 0.8 ? { kind: 'rest', t: this.rest.t / this.rest.dur, time: this.rest.t } : null;
+    // sat down for the rest: down a moment after it starts, and back on his feet while the screen is black
+    if (this.rest) this.task = this.rest.t > 0.05 && this.rest.t < REST.orbit + REST.fade ? { kind: 'rest', t: this.rest.t / this.rest.dur, time: this.rest.t } : null;
 
     this.animState.grab = this.finisher ? (this.finisher.talk ? Math.min(this.finisher.t, 0.3) : this.finisher.t) / TAKEDOWN : 0;
     this.animState.weapon = this.finisher ? 'none' : (this.held() ? (this.held().kind === 'weapon' ? 'rifle' : 'item') : 'none');
@@ -1239,7 +1243,8 @@ export class Player extends Actor {
       height = lerp(Math.max(0.7, this.eyeY + 0.03), this.eyeY, k);
     }
     if (this.rest) { // resting: the view lifts off and drifts slowly round him, pulling out as it goes
-      const r = this.rest, u = clamp(r.t / r.dur, 0, 1), s = u * u * (3 - 2 * u), wk = clamp(Math.min(r.t / 0.9, (r.dur - r.t) / 0.9), 0, 1), w = wk * wk * (3 - 2 * wk);
+      // (no swing back at the end: the screen is black by then, and it comes back on the usual view)
+      const r = this.rest, u = clamp(r.t / (REST.orbit + REST.fade), 0, 1), s = u * u * (3 - 2 * u), wk = clamp(r.t / 0.9, 0, 1), w = wk * wk * (3 - 2 * wk);
       yaw = lerp(yaw, r.yaw + 0.5 + 1.3 * s, w); pitch = lerp(pitch, -0.28 - 0.17 * s, w);
       dist = lerp(dist, 3.4 + 3.6 * s, w); shoulder = lerp(shoulder, 0, w); height = lerp(height, 1.0 + 0.5 * s, w);
     }

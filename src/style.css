@@ -566,3 +566,6 @@ html.touch #menu, html.touch #pause .pz-main, html.touch #endscreen { touch-acti
   #endscreen .story { max-height: 38vh; overflow-y: auto; font-size: 12.5px; }
   #endscreen { justify-content: flex-start; padding: 4vh 16px; overflow-y: auto; }
 }
+
+/* a rest at a bivouac ends on a fade through black */
+#blackout { position: fixed; inset: 0; z-index: 45; background: #000; opacity: 0; pointer-events: none; }

@@ -233,6 +233,9 @@ export class HUD {
     slot.x = fromPos.x; slot.z = fromPos.z; slot.t = 1.4;
   }
   hurtFlash() { this.vigT = 0.5; }
+  // the whole screen to black (0 to 1), held there by whoever calls it each frame; unblack fades it off
+  blackout(v) { this.blackV = v; this.blackRate = 0; }
+  unblack(sec) { this.blackRate = 1 / sec; }
 
 
   banner(text, color = '#fff') {
@@ -339,6 +342,10 @@ export class HUD {
     }
     this.el.hud.classList.toggle('over', g.state === 'over' || !pl.alive);
     if (this.vigT > 0) { this.vigT -= dt; }
+    if (!pl.rest && !(this.blackRate > 0) && this.blackV > 0) this.blackRate = 3; // the rest was cut short some other way
+    if (this.blackRate > 0) this.blackV = Math.max(0, (this.blackV || 0) - this.blackRate * dt);
+    if (!this.el.black) { this.el.black = document.createElement('div'); this.el.black.id = 'blackout'; document.body.appendChild(this.el.black); }
+    setStyle(this.el.black, 'opacity', String(Math.round((this.blackV || 0) * 100) / 100));
     setStyle(this.el.suppress || (this.el.suppress = document.getElementById('suppress')), 'opacity', String(Math.round(Math.min(0.85, (pl.suppr || 0) * 0.9) * 20) / 20));
     setStyle(this.el.vignette, 'opacity', String(Math.round((Math.max(0, this.vigT * 1.6) + (pl.health < 30 && pl.alive ? 0.35 : 0)) * 20) / 20));
     // maps
