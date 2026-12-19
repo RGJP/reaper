@@ -45,6 +45,7 @@ const DRAWER = [
 ];
 
 const R = 54; // stick radius, CSS pixels
+const TAP_SLOP = 10; // how far a finger can wander and still be a tap, CSS pixels
 
 export class TouchControls {
   constructor(game) {
@@ -108,7 +109,7 @@ export class TouchControls {
       this.ptr.set(e.pointerId, { kind: 'stick', ox: x, oy: y });
       this.stick.style.transform = `translate(${x - R}px, ${y - R}px)`; this.stick.classList.add('on');
       this.knob.style.transform = '';
-    } else this.ptr.set(e.pointerId, { kind: 'look', lx: x, ly: y, sx: x, sy: y, t: performance.now() });
+    } else this.ptr.set(e.pointerId, { kind: 'look', lx: x, ly: y, sx: x, sy: y, t: performance.now(), ads: this.aimOn && this.g.player.fp && !hud.mapOpen });
   }
 
   button(e, name) {
@@ -141,6 +142,9 @@ export class TouchControls {
       this.knob.style.transform = `translate(${dx * kd}px, ${dy * kd}px)`;
       this.applyStick(p);
     } else if (p.kind === 'look' || (p.kind === 'btn' && ACT[p.name].look)) {
+      // in the sights a finger has to travel a little before it turns the view, so a tap that fires
+      // (see up) never nudges the aim first; once it is a drag, the whole way it has come is applied
+      if (p.ads && !p.drag) { if (Math.hypot(x - p.sx, y - p.sy) < TAP_SLOP) return; p.drag = true; }
       const st = this.g.settings, pl = this.g.player, now = performance.now();
       let k = 2.4 * (st.touchSens ?? 1) / (pl.sens || 1);
       // through a magnified optic: a little quicker overall, and a quick swipe carries the view much further
@@ -178,6 +182,8 @@ export class TouchControls {
           i.mPressed.l = true;
         }
       }
+      // in the sights, a tap anywhere on the look side fires one shot
+      else if (p.ads && !p.drag && performance.now() - p.t < 300 && this.aimOn && this.g.player.fp) this.tapFire();
       return;
     }
     const a = ACT[p.name]; this.btn[p.name].classList.remove('dn');
@@ -186,6 +192,12 @@ export class TouchControls {
     const later = (f) => { const w = 60 - (performance.now() - p.t); if (w > 0) setTimeout(f, w); else f(); };
     if (a.mouse) later(() => { if (![...this.ptr.values()].some((q) => q.name === p.name)) i.mouse.l = false; });
     else if (a.hold) later(() => this.release(a.hold));
+  }
+
+  tapFire() {
+    const i = this.input;
+    i.mouse.l = true; i.mPressed.l = true;
+    setTimeout(() => { if (![...this.ptr.values()].some((q) => q.name === 'fire')) i.mouse.l = false; }, 60); // held one frame or so: a single round, even on full auto
   }
 
   toggleDrawer(on = this.drawer.classList.contains('hidden')) { this.drawer.classList.toggle('hidden', !on); this.btn.more.classList.toggle('on', on); }
