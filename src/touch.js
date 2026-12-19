@@ -119,6 +119,9 @@ export class TouchControls {
     btn.classList.add('dn');
     const p = { kind: 'btn', name, lx: e.clientX, ly: e.clientY, t: performance.now() };
     this.ptr.set(e.pointerId, p);
+    // a dressing, a plate or the IFAK in hand: USE puts it on (held down, like the trigger on a desktop),
+    // unless there is something right here to pick up or open
+    if (name === 'use' && this.healing()) { p.heal = true; i.mouse.l = true; i.mPressed.l = true; return; }
     if (a.mouse) { i.mouse.l = true; i.mPressed.l = true; }
     else if (a.aim) { this.aimOn = !this.aimOn; if (this.aimOn) i.mPressed.r = true; }
     else if (a.tap) this.tap(a.tap);
@@ -190,8 +193,13 @@ export class TouchControls {
     clearTimeout(p.timer);
     // a quick tap still has to last one frame, or a full-auto trigger never sees it
     const later = (f) => { const w = 60 - (performance.now() - p.t); if (w > 0) setTimeout(f, w); else f(); };
-    if (a.mouse) later(() => { if (![...this.ptr.values()].some((q) => q.name === p.name)) i.mouse.l = false; });
+    if (a.mouse || p.heal) later(() => { if (![...this.ptr.values()].some((q) => q.name === 'fire' || q.heal)) i.mouse.l = false; });
     else if (a.hold) later(() => this.release(a.hold));
+  }
+
+  healing() {
+    const pl = this.g.player, h = pl.held();
+    return !!h && h.kind === 'heal' && !pl.riding && !this.g.recon.drone.on && !this.ctx.includes('can-use');
   }
 
   tapFire() {
@@ -232,7 +240,7 @@ export class TouchControls {
     const raw = g.hud.promptRaw || '';
     const ctx = (map ? 'map ' : drone ? 'drone ' : ride ? (pl.ride.heli ? 'ride heli ' : 'ride ') : 'foot ')
       + (/<b>(Hold )?E<\/b>/.test(raw) ? 'can-use ' : '') + (/<b>G<\/b>/.test(raw) ? 'can-grab ' : '') + (/Middle mouse/.test(raw) ? 'can-knife ' : '')
-      + (g.optic && g.optic !== 'off' ? 'nods-on ' : '') + (this.aimOn ? 'aiming ' : '') + (pl.prone ? 'prone ' : pl.crouch ? 'low ' : '');
+      + (g.optic && g.optic !== 'off' ? 'nods-on ' : '') + (held && held.kind === 'heal' ? 'heal ' : '') + (this.aimOn ? 'aiming ' : '') + (pl.prone ? 'prone ' : pl.crouch ? 'low ' : '');
     if (ctx !== this.ctx) { this.ctx = ctx; this.el.className = ctx; }
   }
 }

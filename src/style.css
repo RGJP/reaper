@@ -466,7 +466,7 @@ html.touch #app { touch-action: none; }
 #touch .t-recall { right: calc(24px + var(--sr)); bottom: 92px; width: 80px; height: 80px; display: none; border-color: rgba(224, 166, 58, 0.55); }
 #touch.aiming .t-aim, #touch.low .t-crouch, #touch.prone .t-crouch { background: rgba(224, 166, 58, 0.22); border-color: #e0a63a; color: #fff; }
 #touch.prone .t-crouch svg { transform: translateY(2px); }
-#touch.can-use .t-use, #touch.ride .t-use { opacity: 1; border-color: rgba(224, 166, 58, 0.7); }
+#touch.can-use .t-use, #touch.ride .t-use, #touch.foot.heal .t-use { opacity: 1; border-color: rgba(224, 166, 58, 0.7); }
 #touch.foot.can-knife .t-knife, #touch.foot.can-grab .t-grab { display: flex; }
 /* riding, flying, the drone's camera, the map: only what makes sense there */
 #touch.ride .t-aim, #touch.ride .t-reload { display: none; }
