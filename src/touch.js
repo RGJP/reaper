@@ -131,8 +131,11 @@ export class TouchControls {
     // a dressing or a plate in hand: USE puts it on (held down, like the trigger on a desktop),
     // unless there is something right here to pick up or open
     if (name === 'use' && this.healing()) { p.heal = true; i.mouse.l = true; i.mPressed.l = true; return; }
+    // FIRE or AIM with a coin, a grenade or a dressing in hand: back to the last gun, and straight on with it
+    const swapped = (a.mouse || a.aim) && this.onFoot() && this.g.player.toGun();
+    if (swapped && a.mouse) this.g.player.fireCd = 0; // no equip pause: the round goes when the button is pressed
     if (a.mouse) { i.mouse.l = true; i.mPressed.l = true; }
-    else if (a.aim) { this.aimOn = !this.aimOn; if (this.aimOn) i.mPressed.r = true; }
+    else if (a.aim) { this.aimOn = swapped || !this.aimOn; if (this.aimOn) i.mPressed.r = true; }
     else if (a.tap) this.tap(a.tap);
     else if (a.cycle && !this.g.player.riding && !this.g.recon.drone.on) {
       // on foot the down button steps through the stances: standing, crouched, prone, and up again
@@ -210,6 +213,11 @@ export class TouchControls {
     const later = (f) => { const w = 60 - (performance.now() - p.t); if (w > 0) setTimeout(f, w); else f(); };
     if (a.mouse || p.heal) later(() => { if (![...this.ptr.values()].some((q) => q.name === 'fire' || q.heal || q.throw)) i.mouse.l = false; });
     else if (a.hold) later(() => this.release(a.hold));
+  }
+
+  onFoot() {
+    const pl = this.g.player;
+    return pl.alive && pl.mode === 'ground' && !pl.riding && !pl.finisher && !this.g.recon.drone.on && !this.g.hud.mapOpen;
   }
 
   throwing() {

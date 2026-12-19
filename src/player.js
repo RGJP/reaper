@@ -378,6 +378,16 @@ export class Player extends Actor {
     this.fireCd = 0.28;
   }
 
+  // Something other than a gun in hand: back to the gun last used (or the first one carried).
+  // Returns true if it had to swap.
+  toGun() {
+    const h = this.held(); if (h && h.kind === 'weapon') return false;
+    const last = this.inv[(this.lastGun || 0) - 1];
+    const i = last && last.kind === 'weapon' ? this.lastGun : this.inv.findIndex((x) => x && x.kind === 'weapon') + 1;
+    if (i > 0) this.select(i);
+    return i > 0;
+  }
+
   onDamaged(amount, attacker) {
     const hud = this.game.hud;
     hud.hurtFlash();
@@ -646,6 +656,7 @@ export class Player extends Actor {
       }
       if (input.wheel) this.select((this.sel - 1 + (input.wheel > 0 ? 1 : -1) + SLOTS) % SLOTS + 1);
     }
+    { const h = this.held(); if (h && h.kind === 'weapon') this.lastGun = this.sel; } // the gun to go back to
 
     // ---- movement ----
     const f = (input.down('KeyW') ? 1 : 0) - (input.down('KeyS') ? 1 : 0);
