@@ -72,14 +72,14 @@ export class Recon {
     // the drone's camera feed: sensor read-outs round the edge, a reticle in the middle
     this.ui = el('droneui', hud, `<div class="scan"></div><i></i><i></i><i></i><i></i>
       <div class="ret"><s></s><s></s><s></s><s></s><u></u></div>
-      <div class="tl"><b class="rec">&#9679; REC</b> <span class="clock">00:00</span><br>EO &middot; WFOV &middot; 4K<br><span class="mode">MANUAL</span></div>
+      <div class="tl"><span class="clock">00:00</span><br>EO &middot; WFOV &middot; 4K<br><span class="mode">MANUAL</span></div>
       <div class="tr"><span class="bat"><i></i></span> <span class="batp">100%</span><br><span class="sig"><i></i><i></i><i></i><i></i></span> LINK <span class="lnk">STRONG</span></div>
       <div class="ladder"></div><div class="tgt"></div>
       <div class="bot"><span class="grid"></span> &nbsp; HDG <span class="hdg"></span> &nbsp; RNG OP <span class="rng"></span> &nbsp; MARKED <span class="mk"></span></div>
       <p></p><div class="off"><span>LINK TERMINATED</span></div>`);
     const q = (s) => this.ui.querySelector(s);
     this.uiText = q('p'); this.uiOff = q('.off');
-    this.ux = { clock: q('.clock'), mode: q('.mode'), bat: q('.bat i'), batp: q('.batp'), sig: [...q('.sig').children], lnk: q('.lnk'), ladder: q('.ladder'), tgt: q('.tgt'), grid: q('.grid'), hdg: q('.hdg'), rng: q('.rng'), mk: q('.mk'), rec: q('.rec') };
+    this.ux = { clock: q('.clock'), mode: q('.mode'), bat: q('.bat i'), batp: q('.batp'), sig: [...q('.sig').children], lnk: q('.lnk'), ladder: q('.ladder'), tgt: q('.tgt'), grid: q('.grid'), hdg: q('.hdg'), rng: q('.rng'), mk: q('.mk') };
     this.ux.ladder.innerHTML = [-30, -20, -10, 0, 10, 20].map((d) => `<div style="top:${-d * 6}px"><span>${d}</span><hr><span>${d}</span></div>`).join('');
     this.tick = 0;
   }
@@ -442,7 +442,7 @@ export class Recon {
       + item('F', 'FRAG', pl.grenades > 0, String(pl.grenades))
       + item('N', 'DRONE', true, ''));
     if (!dr.on && feed) html(this.uiText, '<b>RTB</b> &nbsp; AUTOPILOT RETURNING TO OPERATOR');
-    if (dr.on) html(this.uiText, TOUCH ? 'enemies in view are marked &nbsp; <b>RECALL</b> bring it home' : 'enemies in view are marked &nbsp; <b>N</b> RECALL');
+    if (dr.on) html(this.uiText, ''); // what the feed shows says it all
   }
 
   // the live read-outs on the drone feed
@@ -459,7 +459,6 @@ export class Recon {
     if (this.tick % 8) return;
     const fl = dr.on ? DRONE.battery - dr.battery : dr.t, s = Math.floor(fl);
     html(u.clock, `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`);
-    u.rec.classList.toggle('off', (s & 1) === 1);
     html(u.mode, dr.on ? (this.fast ? 'MANUAL &middot; SPORT' : 'MANUAL') : 'RTB &middot; AUTO');
     const bat = clamp(dr.battery / DRONE.battery, 0, 1);
     style(u.bat, 'width', `${Math.round(bat * 100)}%`); u.bat.classList.toggle('low', bat < 0.25);
