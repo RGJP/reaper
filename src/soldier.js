@@ -482,7 +482,7 @@ export class Soldier extends Actor {
     if (!this.called && (this.callT -= dt) <= 0) { this.called = true; this.group.contact(this.point, this); }
     const dx = this.point.x - this.pos.x, dz = this.point.z - this.pos.z, d = Math.hypot(dx, dz) || 1;
     this.face = Math.atan2(-dx, -dz);
-    if (this.visible) this.shoot(dt, pl, d);
+    if (this.visible) { this.sawAt = g.time; this.shoot(dt, pl, d); }
     else if (g.time - this.group.seenAt < 6 && this.stateT > 2 && d > 12 && d < 140 && (this.cover || this.tact === 'hold' || post)) this.suppressFire(dt, d);
     if (post) return;
     this.tactT -= dt;
@@ -522,9 +522,13 @@ export class Soldier extends Actor {
     if (this.role === 'heavy') { this.tact = 'push'; this.cover = null; this.tactT = 3 + r * 3; }
     else if (this.reloadT > 0 || this.health < 45) { const c = inCover ? this.cover : this.findCover(); if (c) toCover(c, 6 + r * 4); else { this.tact = 'hold'; this.cover = null; this.tactT = 3; } }
     else if (inCover) {
-      // been here a while: stay, or bound forward to the next cover
-      const c = r < 0.45 && d > 14 ? this.findCover(true) : null;
-      if (c) toCover(c, 7 + this.rng() * 5); else this.tactT = 5 + this.rng() * 5;
+      // been here a while: stay, or bound forward to the next cover; and if he cannot even see him
+      // from here when he comes up, it is no use, so he moves up
+      const blind = this.game.time - (this.sawAt ?? -99) > 6;
+      const c = (blind || r < 0.45) && d > 14 ? this.findCover(true) : null;
+      if (c) toCover(c, 7 + this.rng() * 5);
+      else if (blind) { this.tact = 'push'; this.cover = null; this.tactT = 4 + this.rng() * 3; }
+      else this.tactT = 5 + this.rng() * 5;
     } else if (this.tact === 'hold' || r < 0.7) {
       const c = this.findCover();
       if (c) toCover(c, 7 + this.rng() * 5); else { this.tact = 'hold'; this.cover = null; this.tactT = 3 + this.rng() * 3; }
