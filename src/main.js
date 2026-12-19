@@ -135,7 +135,7 @@ const CONTROL_GROUPS = [
 ];
 // The same, for a touch screen.
 const TOUCH_GROUPS = [
-  ['Movement', [['Left thumb', 'move: touch anywhere on the left'], ['Push out', 'past the ring to sprint'], ['▲', 'jump · vault · climb'], ['▼', 'crouch · hold for prone']]],
+  ['Movement', [['Left thumb', 'move: touch anywhere on the left'], ['Push out', 'past the ring to sprint'], ['▲', 'jump · vault · climb'], ['▼', 'crouch · again for prone · again to stand']]],
   ['Combat', [['Right thumb', 'look: drag anywhere on the right'], ['Fire', 'hold to fire, drag to aim'], ['Aim', 'aim down sights on / off'], ['Reload', 'reload'], ['Knife', 'shows when a takedown is on']]],
   ['Kit', [['Hotbar', 'tap a slot to switch'], ['Use', 'pick up · drive · hold to open · hold to apply a dressing or plate'], ['Grab', 'drag a body · interrogate'], ['Nods / Drone', 'under the minimap'], ['⋯', 'bike, fire mode and the rest']]],
   ['Interface', [['Minimap', 'tap for the map'], ['Map', 'tap to set a waypoint'], ['Objective', 'tap for the briefing'], ['II', 'pause']]],

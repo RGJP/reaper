@@ -33,14 +33,14 @@ const BUTTONS = [
   ['recall', 'RECALL', 'recall'], ['flares', 'FLARES', 'flares'],
 ];
 const ACT = {
-  fire: { mouse: true, look: true }, aim: { aim: true }, jump: { hold: 'Space' }, crouch: { hold: 'KeyC', long: 'KeyX' },
+  fire: { mouse: true, look: true }, aim: { aim: true }, jump: { hold: 'Space' }, crouch: { hold: 'KeyC', cycle: true },
   reload: { tap: 'KeyR' }, use: { hold: 'KeyE' }, knife: { tap: 'MouseMiddle' }, grab: { tap: 'KeyG' },
   recall: { tap: 'KeyN' }, flares: { tap: 'KeyF' }, map: { tap: 'KeyM' }, pause: { pause: true }, more: { more: true },
   nods: { tap: 'KeyL' }, drone: { tap: 'KeyN' },
 };
 // The drawer: everything used now and then.
 const DRAWER = [
-  ['KeyB', 'Motorbike'], ['KeyZ', 'Fire mode'], ['KeyX', 'Prone'],
+  ['KeyB', 'Motorbike'], ['KeyZ', 'Fire mode'],
   ['KeyQ', 'Shoulder'], ['Tab', 'Next base'], ['KeyJ', 'Briefing'],
 ];
 
@@ -131,11 +131,13 @@ export class TouchControls {
     if (a.mouse) { i.mouse.l = true; i.mPressed.l = true; }
     else if (a.aim) { this.aimOn = !this.aimOn; if (this.aimOn) i.mPressed.r = true; }
     else if (a.tap) this.tap(a.tap);
-    else if (a.hold) {
-      this.press(a.hold);
-      // held on foot, crouch goes all the way down to prone
-      if (a.long) p.timer = setTimeout(() => { const pl = this.g.player; if (!pl.riding && !this.g.recon.drone.on && !pl.prone) this.tap(a.long); }, 420);
+    else if (a.cycle && !this.g.player.riding && !this.g.recon.drone.on) {
+      // on foot the down button steps through the stances: standing, crouched, prone, and up again
+      // (a press out of a sprint still slides, and a press during the slide drops flat)
+      const pl = this.g.player;
+      this.tap(pl.prone || pl.crouch ? 'KeyX' : 'KeyC');
     }
+    else if (a.hold) this.press(a.hold); // flying, the button is held to sink
   }
 
   move(e) {
