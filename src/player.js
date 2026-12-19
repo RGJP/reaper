@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Actor, GRAV } from './actor.js';
 import { PLAYER_OUTFIT } from './character.js';
 import { reloadSounds, SHELLS } from './guns.js';
-import { WEAPONS, HEALS, CALIBRES, ZEROS, fireWeapon, itemName, RARITY, itemRarity } from './weapons.js';
+import { WEAPONS, HEALS, CALIBRES, fireWeapon, itemName, RARITY, itemRarity } from './weapons.js';
 import { seeThrough } from './physics.js';
 import { angleWrap, clamp, damp, dampAngle, lerp } from './util.js';
 import { Motorbike, BIKE_COOLDOWN, placeRider } from './vehicle.js';
@@ -1016,12 +1016,6 @@ export class Player extends Actor {
       };
       const left = this.res[def.cal];
       if (input.hit('KeyR') && held.mag < def.mag && left > 0 && this.reloadT <= 0) startReload();
-      // PageUp / PageDown: dial the sight in for a longer or shorter range
-      const zs = ZEROS[held.id];
-      if (zs && (input.hit('PageUp') || input.hit('PageDown'))) {
-        const i = zs.indexOf(held.zero || def.zero), n = Math.max(0, Math.min(zs.length - 1, (i < 0 ? zs.indexOf(def.zero) : i) + (input.hit('PageUp') ? 1 : -1)));
-        held.zero = zs[n]; g.audio.click(); g.hud.toast(`Zeroed at ${held.zero} m`);
-      }
       // Z: the fire selector, on the guns that have one
       if (input.hit('KeyZ') && def.auto) { held.semi = !held.semi; g.audio.click(); g.hud.toast(held.semi ? 'Semi-automatic' : 'Full auto'); }
       // Automatic weapons fire while held; the shotgun and the DMR need a fresh click.
@@ -1179,7 +1173,7 @@ export class Player extends Actor {
     if (dir.length() < 1.5) dir.copy(_d); else dir.normalize();
 
     // the last rounds in each magazine are tracers: when they start to show, it is time to change it
-    const res = fireWeapon(g, this, _o, dir, held, { zero: held.zero || def.zero, tracer: !def.pellets && held.id !== 'pistol' && held.mag < 3 });
+    const res = fireWeapon(g, this, _o, dir, held, { zero: def.zero, tracer: !def.pellets && held.id !== 'pistol' && held.mag < 3 });
     this.alertNearby(held.id);
     this.shotsFired++;
     if (res.hits.length) this.shotsHit++;

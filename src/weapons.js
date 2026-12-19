@@ -45,8 +45,6 @@ Object.assign(WEAPONS, {
 });
 
 export const WEAPON_IDS = Object.keys(WEAPONS);
-// the ranges each rifle's sight can be zeroed for (PageUp / PageDown)
-export const ZEROS = { ar: [100, 200, 300, 400, 500], sniper: [100, 200, 300, 400, 500, 600, 700, 800] };
 // Each gun takes its own round. What the operator can carry of each, and what is issued at insertion.
 export const CALIBRES = {
   '5.56': { name: '5.56 mm', max: 300, issue: 180, box: 30 },

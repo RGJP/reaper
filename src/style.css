@@ -487,6 +487,12 @@ html.touch #app { touch-action: none; }
 #touch .t-top [data-b="more"] { right: calc(168px + var(--sr)); }
 #touch .t-top [data-b="map"] { right: calc(214px + var(--sr)); }
 #touch .t-top [data-b="more"].on { background: rgba(230, 232, 225, 0.26); }
+/* under the minimap: nods and the drone */
+#touch .t-side button { top: 116px; width: 40px; height: 40px; }
+#touch .t-side [data-b="nods"] { right: calc(62px + var(--sr)); }
+#touch .t-side [data-b="drone"] { right: calc(14px + var(--sr)); }
+#touch.nods-on [data-b="nods"], #touch.drone [data-b="drone"] { background: rgba(224, 166, 58, 0.22); border-color: #e0a63a; color: #fff; }
+#touch.map .t-side { display: none; }
 #touch .t-drawer { position: absolute; left: 50%; top: 58px; transform: translateX(-50%); display: grid; grid-template-columns: repeat(4, 112px); gap: 6px;
   padding: 10px; background: rgba(12, 15, 14, 0.82); border: 1px solid rgba(255, 255, 255, 0.08); }
 #touch .t-drawer.hidden { display: none; }

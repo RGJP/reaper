@@ -104,7 +104,7 @@ const SETTINGS = [
   { k: 'volume', group: 'Display & sound', label: 'Volume', type: 'range', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
   { k: 'raw', group: 'Mouse & aim', only: 'mouse', label: 'Raw mouse input (no OS acceleration)', type: 'check' },
   { k: 'weather', group: 'World', label: 'Weather', type: 'select', opts: [['clear', 'Clear'], ['overcast', 'Overcast'], ['rain', 'Rain']] },
-  { k: 'tod', group: 'World', label: 'Time of day', type: 'select', opts: [['dawn', 'Dawn'], ['day', 'Midday'], ['dusk', 'Dusk'], ['night', 'Night (L: night vision, thermal)'], ['cycle', 'Day and night cycle']] },
+  { k: 'tod', group: 'World', label: 'Time of day', type: 'select', opts: [['dawn', 'Dawn'], ['day', 'Midday'], ['dusk', 'Dusk'], ['night', 'Night (L: nods, thermal)'], ['cycle', 'Day and night cycle']] },
   { k: 'quality', group: 'Display & sound', label: 'Graphics', type: 'select', opts: [['high', 'High'], ['balanced', 'Balanced'], ['performance', 'Performance']] },
   { k: 'hud', group: 'Gameplay', label: 'HUD', type: 'select', opts: [['full', 'Full'], ['minimal', 'Minimal (no minimap or markers)'], ['immersive', 'Immersive (no markers, alerts or enemy icons)']] },
   { k: 'fps', group: 'Display & sound', label: 'Show FPS', type: 'check' },
@@ -124,8 +124,8 @@ function settingsHTML() {
 // Controls by what they are for, drawn as key caps.
 const CONTROL_GROUPS = [
   ['Movement', [['W A S D', 'move'], ['Space', 'jump · vault · climb'], ['Shift', 'sprint'], ['C / Ctrl', 'crouch · slide from a sprint'], ['X', 'prone'], ['Q', 'swap shoulder']]],
-  ['Combat', [['LMB', 'fire · use item'], ['RMB', 'aim down sights'], ['Q / E', 'lean while aiming'], ['Shift', 'hold breath while aiming'], ['R', 'reload'], ['Z', 'semi / full auto'], ['PgUp / PgDn', 'sight zero'], ['F', 'frag: hold to aim, release'], ['Mouse 3', 'knife takedown'], ['G', 'interrogate from behind · drag body']]],
-  ['Recon & kit', [['T', 'mark enemy'], ['N', 'recon drone'], ['L', 'night vision · thermal'], ['V', 'suppressor'], ['1 – 5', 'rifle · SMG · shotgun · sniper · pistol'], ['6 – 8', 'dressing · plate · IFAK'], ['9 0 −', 'frag · smoke · flashbang'], ['=', 'coin']]],
+  ['Combat', [['LMB', 'fire · use item'], ['RMB', 'aim down sights'], ['Q / E', 'lean while aiming'], ['Shift', 'hold breath while aiming'], ['R', 'reload'], ['Z', 'semi / full auto'], ['F', 'frag: hold to aim, release'], ['Mouse 3', 'knife takedown'], ['G', 'interrogate from behind · drag body']]],
+  ['Recon & kit', [['T', 'mark enemy'], ['N', 'recon drone'], ['L', 'nods · thermal'], ['V', 'suppressor'], ['1 – 5', 'rifle · SMG · shotgun · sniper · pistol'], ['6 – 8', 'dressing · plate · IFAK'], ['9 0 −', 'frag · smoke · flashbang'], ['=', 'coin']]],
   ['Vehicles', [['E', 'interact · drive · fly'], ['B', 'call the motorbike'], ['Heli', 'mouse heading · Space / C up, down · F flares'], ['Chute', 'Space opens · A / D steer · S flare']]],
   ['Interface', [['M', 'map · click for a waypoint'], ['Tab', 'track another base'], ['J', 'mission briefing'], ['Esc', 'pause']]],
 ];
@@ -133,7 +133,7 @@ const CONTROL_GROUPS = [
 const TOUCH_GROUPS = [
   ['Movement', [['Left thumb', 'move: touch anywhere on the left'], ['Push out', 'past the ring to sprint'], ['▲', 'jump · vault · climb'], ['▼', 'crouch · hold for prone']]],
   ['Combat', [['Right thumb', 'look: drag anywhere on the right'], ['Fire', 'hold to fire, drag to aim'], ['Aim', 'aim down sights on / off'], ['Reload', 'reload'], ['Frag', 'hold to aim, release to throw'], ['Knife', 'shows when a takedown is on']]],
-  ['Kit', [['Hotbar', 'tap a slot to switch'], ['Use', 'pick up · drive · hold to open'], ['Grab', 'drag a body · interrogate'], ['⋯', 'drone, night vision, mark, bike and the rest']]],
+  ['Kit', [['Hotbar', 'tap a slot to switch'], ['Use', 'pick up · drive · hold to open'], ['Grab', 'drag a body · interrogate'], ['Nods / Drone', 'under the minimap'], ['⋯', 'mark, bike, suppressor and the rest']]],
   ['Interface', [['Minimap', 'tap for the map'], ['Map', 'tap to set a waypoint'], ['Objective', 'tap for the briefing'], ['II', 'pause']]],
 ];
 function controlsHTML() {
@@ -197,7 +197,7 @@ const TIPS = [
   'Press N to scout a base from the air before you go in.',
   'Press 6 for the coin. Throw it to draw a guard away, then finish them quietly with the middle mouse button.',
   'Sprint, then press C to slide into cover.',
-  'Rounds take time to fly and drop with range: lead a running man, aim a touch high far off, or dial the sight in with PageUp.',
+  'Rounds take time to fly and drop with range: lead a running man, and aim a touch high far off.',
   'Bleeding does not stop on its own. Slot 3 is a field dressing.',
   'Your plates stop most of a hit to the chest, but they crack. Slot 4 slides a fresh one in.',
   'Rest the rifle on a wall or a sandbag while aiming: the sights steady right down.',
@@ -379,7 +379,7 @@ class Game {
     const u = this.world.skyUniforms; u.sunDir.value.copy(this.sunDir); u.top.value.set(t.top); u.mid.value.set(t.mid);
     this.exposure = t.exp * (wx.exp || 1); this.setOptic(this.optic === 'nvg' && !t.night ? 'off' : this.optic); this.sun.shadow.needsUpdate = true;
     const light = (t.light ?? 1) * (wx.cover ? 1 - wx.cover * 0.3 : 1); u.uLight.value = light; this.weather.setLight(light); this.effects.light = light;
-    if (night !== !!t.night && this.state === 'play' && this.hud) this.hud.toast(t.night ? 'Night falls: L for night vision' : 'First light', 3);
+    if (night !== !!t.night && this.state === 'play' && this.hud) this.hud.toast(t.night ? 'Night falls: L for nods' : 'First light', 3);
   }
   // The campaign's clock, in hours: 40 minutes of play make a day.
   clock() { return this.save.clock ?? (this.save.clock = 6.2); }

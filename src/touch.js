@@ -24,6 +24,8 @@ const I = {
   pause: '<svg viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></svg>',
   more: '<svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.3" class="f"/><circle cx="12" cy="12" r="1.3" class="f"/><circle cx="18" cy="12" r="1.3" class="f"/></svg>',
   map: '<svg viewBox="0 0 24 24"><path d="M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2z"/><path d="M9 4v14M15 6v14"/></svg>',
+  nods: '<svg viewBox="0 0 24 24"><path d="M9 6h6"/><circle cx="7.5" cy="13" r="4"/><circle cx="16.5" cy="13" r="4"/><circle cx="7.5" cy="13" r="1.2" class="f"/><circle cx="16.5" cy="13" r="1.2" class="f"/></svg>',
+  drone: '<svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/><circle cx="6" cy="6" r="2.6"/><circle cx="18" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><circle cx="18" cy="18" r="2.6"/><rect x="10" y="10" width="4" height="4" class="f"/></svg>',
 };
 // Buttons: what each one presses, and how. hold = down while the finger is; tap = one press; toggle = on and off.
 const BUTTONS = [
@@ -35,12 +37,12 @@ const ACT = {
   fire: { mouse: true, look: true }, aim: { aim: true }, jump: { hold: 'Space' }, crouch: { hold: 'KeyC', long: 'KeyX' },
   reload: { tap: 'KeyR' }, use: { hold: 'KeyE' }, frag: { hold: 'KeyF' }, knife: { tap: 'MouseMiddle' }, grab: { tap: 'KeyG' },
   mark: { tap: 'MouseMiddle' }, recall: { tap: 'KeyN' }, map: { tap: 'KeyM' }, pause: { pause: true }, more: { more: true },
+  nods: { tap: 'KeyL' }, drone: { tap: 'KeyN' },
 };
 // The drawer: everything used now and then.
 const DRAWER = [
-  ['KeyN', 'Drone'], ['KeyL', 'Night vision'], ['KeyT', 'Mark'], ['KeyB', 'Motorbike'],
-  ['KeyV', 'Suppressor'], ['KeyZ', 'Fire mode'], ['KeyX', 'Prone'], ['KeyQ', 'Shoulder'],
-  ['PageUp', 'Zero +'], ['PageDown', 'Zero −'], ['Tab', 'Next base'], ['KeyJ', 'Briefing'],
+  ['KeyT', 'Mark'], ['KeyB', 'Motorbike'], ['KeyV', 'Suppressor'], ['KeyZ', 'Fire mode'],
+  ['KeyX', 'Prone'], ['KeyQ', 'Shoulder'], ['Tab', 'Next base'], ['KeyJ', 'Briefing'],
 ];
 
 const R = 54; // stick radius, CSS pixels
@@ -54,6 +56,7 @@ export class TouchControls {
     el.id = 'touch'; el.className = 'hidden';
     el.innerHTML = `<div class="t-stick"><i></i></div>
       <div class="t-top">${['map', 'more', 'pause'].map((b) => `<button data-b="${b}" aria-label="${b}">${I[b]}</button>`).join('')}</div>
+      <div class="t-side">${['nods', 'drone'].map((b) => `<button data-b="${b}" aria-label="${b}">${I[b]}</button>`).join('')}</div>
       <div class="t-drawer hidden">${DRAWER.map(([k, l]) => `<button data-k="${k}">${l}</button>`).join('')}</div>
       ${BUTTONS.map(([b, label, cls]) => `<button class="tb t-${cls}" data-b="${b}" aria-label="${b}">${I[b] || ''}${label ? `<span>${label}</span>` : ''}</button>`).join('')}`;
     document.getElementById('bigmap').after(el);
@@ -205,7 +208,7 @@ export class TouchControls {
     const raw = g.hud.promptRaw || '';
     const ctx = (map ? 'map ' : drone ? 'drone ' : ride ? 'ride ' : 'foot ')
       + (/<b>(Hold )?E<\/b>/.test(raw) ? 'can-use ' : '') + (/<b>G<\/b>/.test(raw) ? 'can-grab ' : '') + (/Middle mouse/.test(raw) ? 'can-knife ' : '')
-      + (this.aimOn ? 'aiming ' : '') + (pl.prone ? 'prone ' : pl.crouch ? 'low ' : '');
+      + (g.optic && g.optic !== 'off' ? 'nods-on ' : '') + (this.aimOn ? 'aiming ' : '') + (pl.prone ? 'prone ' : pl.crouch ? 'low ' : '');
     if (ctx !== this.ctx) { this.ctx = ctx; this.el.className = ctx; }
   }
 }

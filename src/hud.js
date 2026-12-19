@@ -308,7 +308,7 @@ export class HUD {
       const low = held.mag <= Math.ceil(WEAPONS[held.id].mag * 0.25) ? ' low' : '';
       // immersive: no exact count, only what a hand on the magazine would tell you, and mags in the pouches
       const D = WEAPONS[held.id], f = held.mag / D.mag, feel = held.mag === 0 ? 'EMPTY' : f > 0.9 ? 'FULL' : f > 0.6 ? 'MOST' : f > 0.35 ? 'HALF' : 'LOW';
-      const fm = `<em class="fm">${CALIBRES[WEAPONS[held.id].cal].name}${WEAPONS[held.id].auto ? ' · ' + (held.semi ? 'SEMI' : 'AUTO') : ''}${WEAPONS[held.id].zero >= 100 ? ` · ${held.zero || WEAPONS[held.id].zero} m` : ''}</em>`;
+      const fm = `<em class="fm">${CALIBRES[WEAPONS[held.id].cal].name}${WEAPONS[held.id].auto ? ' · ' + (held.semi ? 'SEMI' : 'AUTO') : ''}</em>`;
       const imm = g.settings.hud === 'immersive', mags = Math.floor(pl.res[D.cal] / D.mag), odd = pl.res[D.cal] % D.mag;
       setHTML(this.el.ammo, imm ? `<span class="mag${low}" style="font-size:22px">${feel}</span><span class="res">${D.pellets ? `${pl.res[D.cal]} shells` : `${mags} mag${mags === 1 ? '' : 's'}${odd ? ' +' : ''}`}</span><div class="wname" style="color:${RARITY[0].color}">${itemName(held)} ${fm}</div>`
         : `<span class="mag${low}">${held.mag}</span><span class="res">/ ${pl.res[WEAPONS[held.id].cal]}</span><div class="wname" style="color:${RARITY[0].color}">${itemName(held)} ${fm}</div>`);
