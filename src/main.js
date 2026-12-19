@@ -123,7 +123,7 @@ function settingsHTML() {
 // Controls by what they are for, drawn as key caps.
 const CONTROL_GROUPS = [
   ['Movement', [['W A S D', 'move'], ['Space', 'jump · vault · climb'], ['Shift', 'sprint'], ['C / Ctrl', 'crouch · slide from a sprint'], ['X', 'prone'], ['Q', 'swap shoulder']]],
-  ['Combat', [['LMB', 'fire · use item'], ['RMB', 'aim down sights'], ['Q / E', 'lean while aiming'], ['Shift', 'hold breath while aiming'], ['R', 'reload'], ['Z', 'semi / full auto'], ['F', 'frag: hold to aim, release'], ['Mouse 3', 'knife takedown'], ['G', 'interrogate from behind · drag body']]],
+  ['Combat', [['LMB', 'fire · use item'], ['RMB', 'aim down sights'], ['Q / E', 'lean while aiming'], ['Shift', 'zoom in while aiming'], ['R', 'reload'], ['Z', 'semi / full auto'], ['F', 'frag: hold to aim, release'], ['Mouse 3', 'knife takedown'], ['G', 'interrogate from behind · drag body']]],
   ['Recon & kit', [['Aim / drone', 'enemies get marked on the map'], ['N', 'recon drone'], ['L', 'nods · thermal'], ['1 – 5', 'rifle · SMG · shotgun · sniper · pistol'], ['6 – 8', 'dressing · plate · IFAK'], ['9 0 −', 'frag · smoke · flashbang'], ['=', 'coin']]],
   ['Vehicles', [['E', 'interact · drive · fly'], ['B', 'call the motorbike'], ['Heli', 'mouse heading · Space / C up, down · F flares'], ['Chute', 'Space opens · A / D steer · S flare']]],
   ['Interface', [['M', 'map · click for a waypoint'], ['Tab', 'track another base'], ['J', 'mission briefing'], ['Esc', 'pause']]],
@@ -191,7 +191,7 @@ class Input {
 const TIPS = [
   'Crouch to halve the noise you make. Go prone and patrols may walk right past.',
   'Hold the crosshair on an enemy, or catch him in the drone\'s camera, and he stays marked on the map until he is dead.',
-  ['Hold Shift while aiming to hold your breath and zoom in.', 'Rest the rifle on cover while aiming and the sights steady right down.'],
+  ['Hold Shift while aiming to zoom in a little further.', 'Aimed in, a quick tap anywhere on the right fires; a drag moves the sights.'],
   'Raise the alarm and reinforcements will come up the road.',
   ['Press N to scout a base from the air before you go in.', 'Tap the drone button under the minimap to scout a base from the air before you go in.'],
   ['Press = for the coin. Throw it to draw a guard away, then finish them quietly with the middle mouse button.', 'Pick the coin on the hotbar and throw it to draw a guard away, then finish them quietly with the KNIFE button.'],
@@ -199,7 +199,6 @@ const TIPS = [
   'Rounds take time to fly and drop with range: lead a running man, and aim a touch high far off.',
   'Bleeding does not stop on its own. Put a field dressing on it.',
   'Your plates stop most of a hit to the chest, but they crack. Slide a fresh one in from the hotbar.',
-  'Rest the rifle on a wall or a sandbag while aiming: the sights steady right down.',
   'The last three rounds in each magazine are tracers. When you see them, reload.',
   'Lie still in long grass and a patrol can walk right past you.',
   'Hide the body, but the blood stays where he fell. Guards notice it.',

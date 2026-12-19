@@ -1227,21 +1227,10 @@ export class Player extends Actor {
     }
     // Hide our own body in first person, but keep the ragdoll on death.
     this.model.root.visible = !fp && !(this.riding && this.ride.car);
-    // Down the sights the muzzle is never quite still: a slow drift, the rise and fall of breathing,
-    // worse when blown or hurt, far steadier crouched or prone, and almost gone while the breath is held.
-    if (fp && this.alive) {
-      const T = (this.swayT = (this.swayT || 0) + dt), tired = 1 - this.stamina / 100;
-      if ((this.restT2 = (this.restT2 || 0) - dt) <= 0) { this.restT2 = 0.15; this.rested = !this.prone && this.restCheck(); }
-      let amp = this.prone ? 0.0011 : this.rested ? 0.0012 : this.crouch ? 0.0024 : 0.0038;
-      amp *= 1 + tired * 1.6 + (this.health < 50 ? 0.6 : 0) + Math.min(1, Math.hypot(this.vel.x, this.vel.z) / 2.5) * 1.5;
-      this.holdK = damp(this.holdK || 0, this.steady ? 1 : 0, 6, dt);
-      amp *= 1 - 0.85 * this.holdK;
-      const br = 1.4 + tired * 2.2; // breaths quicken when winded
-      this.breathPh = (this.breathPh || 0) + dt * br;
-      const sy = amp * (Math.sin(T * 0.83) + 0.4 * Math.sin(T * 2.1 + 1.3)), sp = amp * (0.55 * Math.sin(T * 1.66 + 0.5) + 0.8 * Math.sin(this.breathPh));
-      this.swayK = damp(this.swayK || 0, 1, 4, dt);
-      yaw += sy * this.swayK; pitch += sp * this.swayK;
-    } else { this.swayK = 0; this.rested = false; }
+    // Down the sights the view holds exactly where it is pointed: no drift, no breathing sway (easier to
+    // play). Whether the rifle is rested on cover is still worked out, for the stance readout.
+    if (fp && this.alive) { if ((this.restT2 = (this.restT2 || 0) - dt) <= 0) { this.restT2 = 0.15; this.rested = !this.prone && this.restCheck(); } }
+    else this.rested = false;
     const cp = Math.cos(pitch);
     const dx = -Math.sin(yaw) * cp, dy = Math.sin(pitch), dz = -Math.cos(yaw) * cp;
     const rx = Math.cos(yaw), rz = -Math.sin(yaw);
