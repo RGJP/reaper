@@ -74,13 +74,12 @@ export class Recon {
       <div class="ret"><s></s><s></s><s></s><s></s><u></u></div>
       <div class="tl"><b class="rec">&#9679; REC</b> <span class="clock">00:00</span><br>EO &middot; WFOV &middot; 4K<br><span class="mode">MANUAL</span></div>
       <div class="tr"><span class="bat"><i></i></span> <span class="batp">100%</span><br><span class="sig"><i></i><i></i><i></i><i></i></span> LINK <span class="lnk">STRONG</span></div>
-      <div class="alt"><em>ALT AGL</em><b>0</b><em>m</em></div><div class="spd"><em>GS</em><b>0</b><em>km/h</em></div>
       <div class="ladder"></div><div class="tgt"></div>
       <div class="bot"><span class="grid"></span> &nbsp; HDG <span class="hdg"></span> &nbsp; RNG OP <span class="rng"></span> &nbsp; MARKED <span class="mk"></span></div>
       <p></p><div class="off"><span>LINK TERMINATED</span></div>`);
     const q = (s) => this.ui.querySelector(s);
     this.uiText = q('p'); this.uiOff = q('.off');
-    this.ux = { clock: q('.clock'), mode: q('.mode'), bat: q('.bat i'), batp: q('.batp'), sig: [...q('.sig').children], lnk: q('.lnk'), alt: q('.alt b'), spd: q('.spd b'), ladder: q('.ladder'), tgt: q('.tgt'), grid: q('.grid'), hdg: q('.hdg'), rng: q('.rng'), mk: q('.mk'), rec: q('.rec') };
+    this.ux = { clock: q('.clock'), mode: q('.mode'), bat: q('.bat i'), batp: q('.batp'), sig: [...q('.sig').children], lnk: q('.lnk'), ladder: q('.ladder'), tgt: q('.tgt'), grid: q('.grid'), hdg: q('.hdg'), rng: q('.rng'), mk: q('.mk'), rec: q('.rec') };
     this.ux.ladder.innerHTML = [-30, -20, -10, 0, 10, 20].map((d) => `<div style="top:${-d * 6}px"><span>${d}</span><hr><span>${d}</span></div>`).join('');
     this.tick = 0;
   }
@@ -450,9 +449,6 @@ export class Recon {
   feedHud(pl, dr) {
     const u = this.ux, g = this.g;
     style(u.ladder, 'transform', `translateY(${(dr.pitch * 180 / Math.PI * 6).toFixed(0)}px)`);
-    const agl = dr.pos.y - g.world.heightAt(dr.pos.x, dr.pos.z), gs = Math.hypot(dr.vel.x, dr.vel.z) * 3.6;
-    html(u.alt, String(Math.max(0, Math.round(agl))));
-    html(u.spd, String(Math.round(gs)));
     // laser range finder on whoever is under the reticle
     if ((this.tick & 3) === 0) {
       const b = this.lookedAt(0.03, 260);
