@@ -290,10 +290,20 @@ class Game {
     this.timer = new THREE.Timer();
     this.menuT = 0;
 
-    addEventListener('resize', () => {
-      this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix();
-      r.setSize(innerWidth, innerHeight);
-    });
+    // Fit the canvas to the window. Phones turning to landscape fire 'resize' before the new size is
+    // known (or not at all, in some in-app browsers), which left the scene drawn at portrait size with
+    // a black band beside it: so every frame also checks that the canvas still matches the window.
+    this.fit = () => {
+      const w = innerWidth, h = innerHeight;
+      if (w === this.fitW && h === this.fitH) return;
+      this.fitW = w; this.fitH = h;
+      this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+      r.setSize(w, h);
+    };
+    this.fitW = innerWidth; this.fitH = innerHeight;
+    addEventListener('resize', this.fit);
+    addEventListener('orientationchange', () => setTimeout(this.fit, 250));
+    if (window.visualViewport) visualViewport.addEventListener('resize', this.fit);
     this.fogBase = new THREE.Color('#cfe7fa');
     this.perf = new Perf(() => this.applyDetail());
     this.perf.off = true; // detail always comes first: the frame rate may drop, the grass and the view never do
@@ -595,6 +605,7 @@ class Game {
 
   frame() {
     this.timer.update(); const rawDt = this.timer.getDelta(); const dt = Math.min(0.05, rawDt);
+    this.fit();
     if (this.settings.fps) {
       this.fpsAcc = (this.fpsAcc || 0) + rawDt; this.fpsN = (this.fpsN || 0) + 1;
       if (this.fpsAcc > 0.5) { document.getElementById('fps').textContent = Math.round(this.fpsN / this.fpsAcc) + ' FPS'; this.fpsAcc = 0; this.fpsN = 0; }
