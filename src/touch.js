@@ -141,7 +141,13 @@ export class TouchControls {
       this.knob.style.transform = `translate(${dx * kd}px, ${dy * kd}px)`;
       this.applyStick(p);
     } else if (p.kind === 'look' || (p.kind === 'btn' && ACT[p.name].look)) {
-      const st = this.g.settings, k = 2.4 * (st.touchSens ?? 1) / (this.g.player.sens || 1);
+      const st = this.g.settings, pl = this.g.player, now = performance.now();
+      let k = 2.4 * (st.touchSens ?? 1) / (pl.sens || 1);
+      // through a magnified optic: a little quicker overall, and a quick swipe carries the view much further
+      // than a slow drag, which stays as fine as before for the last few pixels onto a target
+      const v = Math.hypot(x - p.lx, y - p.ly) / Math.max(8, now - (p.lt || now - 16)); // px per ms
+      p.v = (p.v || 0) * 0.6 + v * 0.4; p.lt = now;
+      if (pl.scoped) k *= 1.35 * (1 + Math.min(2.2, Math.max(0, (p.v - 0.2) * 2)));
       this.input.dx += (x - p.lx) * k; this.input.dy += (y - p.ly) * k;
       p.lx = x; p.ly = y;
     }
