@@ -12,7 +12,7 @@ export const INTRO = {
     `Nineteen days ago Ironclad Group, the private military company hired to guard Arden Dynamics' weapons test range on Kestrel, turned on its client. They cut the island's links to the outside, confined its 600 residents to their villages and took control of the range.`,
     `In Arden's hangars were 300 airframes of WREN, a prototype swarm of autonomous loitering munitions. Ironclad's commander, Colonel Marcus Voss, means to sell it.`,
     `A surface-to-air missile umbrella keeps aircraft out, and there are civilians everywhere, so an air strike is out of the question. A team would be seen. One operator might not.`,
-    `You are REAPER, Task Force SCYTHE, delivered ashore by swimmer vehicle before dawn. Your handler is LANTERN. Take Ironclad's bases apart one at a time, find out who is buying WREN, and make sure it never leaves the island.`,
+    `You are REAPER, Task Force SCYTHE, dropped in by a night parachute jump before dawn. Your handler is LANTERN. Take Ironclad's bases apart one at a time, find out who is buying WREN, and make sure it never leaves the island.`,
   ],
   sign: 'LANTERN: No backup and no extraction until the SAMs are down. Make every round count.',
 };
@@ -22,7 +22,7 @@ const WHY = {
   boss: 'An Ironclad officer runs this site. Take them out and the garrison loses its head.',
   hack: 'The site terminal holds what we need: rotas, radio keys, records. Copy it onto your phone.',
   heli: 'The attack helicopter hunts anything moving in the open. Ground it for good.',
-  radar: 'The radar watches the sea and the sky for Ironclad.',
+  radar: 'The radar watches the sky over Kestrel for Ironclad.',
   sam: 'The SAM launcher keeps coalition aircraft away from Kestrel.',
   ammo: 'The munitions here resupply the patrols. Blow them and the patrols go short.',
   fuel: 'The tanks hold aviation fuel and diesel for the whole island.',
@@ -36,17 +36,17 @@ export const BASES = {
     why: {
       boss: 'Brandt plans every patrol and checkpoint on the island. Without her the garrisons stop working together.',
       hack: `The HQ terminal holds the patrol schedules and today's radio keys.`,
-      heli: 'Halberd\'s attack helicopter flies the coast at dawn. Ground it before it finds you.',
+      heli: 'Halberd\'s attack helicopter sweeps the southern valleys at dawn. Ground it before it finds you.',
       rescue: 'Arden\'s security staff who refused to join Ironclad are caged behind the HQ. Get them out.',
     },
-    lantern: 'Halberd is close to your landing beach. Hit it first and they will be chasing shadows for days.',
+    lantern: 'Halberd is closest to your drop zone. Hit it first and they will be chasing shadows for days.',
   },
   'Timberline Depot': {
     tag: 'LOGISTICS DEPOT // GREENWOOD',
-    sit: `The island's supply yard. Everything Ironclad eats, shoots or ships goes through these containers, and Arden's freight manifests were moved here after the takeover.`,
+    sit: `The island's supply yard. Everything Ironclad eats, shoots or sends out goes through these containers, and Arden's freight manifests were moved here after the takeover.`,
     why: {
       ammo: 'This is the munitions store for every garrison in the north. Without it they will soon be short.',
-      hack: 'The shipping records will show how WREN is being crated and who is coming to collect it.',
+      hack: 'The freight records will show how WREN is being crated and who is coming to collect it.',
     },
     lantern: 'Follow the paperwork. Someone is paying for those crates.',
   },
@@ -61,21 +61,21 @@ export const BASES = {
   },
   'Station Whiteout': {
     tag: 'EARLY-WARNING RADAR // FROSTPEAKS',
-    sit: `Arden's long-range radar, now Ironclad's eyes over the sea and sky. While it turns, nothing comes near Kestrel without Voss knowing.`,
+    sit: `Arden's long-range radar, now Ironclad's eyes on the sky. While it turns, nothing flies near Kestrel without Voss knowing.`,
     why: {
-      radar: 'Blind it and the coalition can bring ships and aircraft within range unseen.',
-      hack: 'Its contact logs will show which ship or aircraft Ironclad has been watching for.',
+      radar: 'Blind it and the coalition can bring aircraft within range unseen.',
+      hack: 'Its contact logs will show which aircraft Ironclad has been watching for.',
     },
-    lantern: 'Blind that radar and the sea is ours. Cold up there, REAPER. Keep moving.',
+    lantern: 'Blind that radar and the sky is ours. Cold up there, REAPER. Keep moving.',
   },
   'Glacier Outpost': {
     tag: 'OBSERVATION POST // FROSTPEAKS',
-    sit: 'It overlooks the northern pass and the only cliffs where a landing party could come ashore. Voss put it there to stop exactly what we are planning.',
+    sit: 'It overlooks the northern pass, the only road through the mountains into the valleys below. Voss put it there to stop exactly what we are planning.',
     why: {
       hack: 'Take the sentry logs and the rota for the high ground. They will show any gaps in their watch.',
       ammo: 'The stockpile here keeps the snow patrols armed.',
     },
-    lantern: 'Clear the pass and a relief force has somewhere to land once this is over.',
+    lantern: 'Clear the pass and a relief column has a way in once this is over.',
   },
   'Dustline Airfield': {
     tag: 'AIRFIELD // SUNSCAR DESERT',
@@ -97,7 +97,7 @@ export const BASES = {
   },
   'Fort Copper Ridge': {
     tag: 'COMMAND FORT // EMBERWOOD',
-    sit: 'Voss\'s stronghold, the old coastal fort above Emberwood, guarded by his most loyal men and the island\'s SAM battery.',
+    sit: 'Voss\'s stronghold, the old hill fort above Emberwood, guarded by his most loyal men and the island\'s SAM battery.',
     why: {
       boss: 'Colonel Marcus Voss. Kill him and Ironclad has no one left to give orders, or to close the sale.',
       rescue: 'Voss keeps his most valuable hostages close: Arden engineers he means to sell along with WREN.',
@@ -121,9 +121,9 @@ export const BASES = {
 // gone(name) says whether that base has fallen already.
 const BEATS = [
   (gone) => `The intel confirms it: Voss cancelled Arden's security contract the day before the takeover. This was planned months in advance, not a contract dispute.`,
-  (gone) => `We followed the payment. Forty million euros sit in escrow with Meridian Maritime, a shell company. The buyer is a broker, which means WREN could be sold on to anyone.`,
+  (gone) => `We followed the payment. Forty million euros sit in escrow with Meridian Logistics, a shell company. The buyer is a broker, which means WREN could be sold on to anyone.`,
   (gone) => `Not all of WREN is still crated. Ironclad technicians are reflashing the swarm's control nodes with their own keys. Once that is finished, Arden can no longer shut it down remotely.`,
-  (gone) => `Radio traffic keeps mentioning TIDEWATER, a cargo ship due off the coast within days. ${gone('Station Whiteout') ? 'With the radar down, Voss will be handing over blind.' : 'Voss needs the radar at Station Whiteout watching the sea for the handover.'}`,
+  (gone) => `Radio traffic keeps mentioning TIDEWATER, a chartered cargo plane due within days to collect the first batch. ${gone('Station Whiteout') ? 'With the radar down, Voss will have to bring it in blind.' : 'Voss needs the radar at Station Whiteout to bring it in safely.'}`,
   (gone) => `Ironclad is cracking. We are picking up desertions and arguments on their nets. ${gone('Fort Copper Ridge') ? 'With Voss dead, his officers are fighting over who gets paid.' : 'Voss has pulled his most loyal men in close at Fort Copper Ridge.'}`,
   (gone) => `We have a friendly on the inside. Dr. Nadia Okafor, Arden's lead engineer, is alive and being forced to work on the nodes. She has been slipping corrupted keys into every batch. WREN is useless to the buyer if we keep up the pace.`,
   (gone) => `TIDEWATER has turned back. ${gone('Dustline Airfield') ? 'With the airfield shut and' : 'With'} Ironclad bleeding, the buyer has got cold feet. The money has gone and Ironclad's remaining men know it. Expect them to fight like they have nothing to lose.`,
@@ -133,8 +133,8 @@ const BEATS = [
 export const FINALE = {
   title: 'Kestrel Liberated',
   body: [
-    'The last Ironclad garrison has fallen. Coalition helicopters are crossing the coast now that the SAM umbrella is gone, and the residents are coming out of their villages.',
-    'Every WREN airframe and control node has been accounted for. Dr. Okafor is safe and on her way home. Voss is dead, and the Meridian Maritime money trail is with the investigators.',
+    'The last Ironclad garrison has fallen. Coalition helicopters are crossing the mountains now that the SAM umbrella is gone, and the residents are coming out of their villages.',
+    'Every WREN airframe and control node has been accounted for. Dr. Okafor is safe and on her way home. Voss is dead, and the Meridian Logistics money trail is with the investigators.',
     'Officially, Task Force SCYTHE was never here.',
   ],
   sign: 'LANTERN: Good work, REAPER. Bird inbound to the airfield. Go home.',

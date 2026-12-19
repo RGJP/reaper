@@ -639,7 +639,7 @@ export class Campaign {
     for (let i = 0; i < 18; i++) {
       if (i % 2) { x.fillStyle = '#e9edf1'; x.fillRect(326, 34 + i * 14, 172, 14); }
       x.fillStyle = i === 0 ? '#1f7244' : '#333';
-      x.fillText(i === 0 ? 'TIME  UNIT    ROUTE' : `${String(i + 5).padStart(2, '0')}:${R() < 0.5 ? '00' : '30'}  ${['ALPHA', 'BRAVO', 'CHARLIE', 'DELTA'][Math.floor(R() * 4)].padEnd(8)}${['N-GATE', 'RIDGE', 'COAST', 'DEPOT', 'MAST'][Math.floor(R() * 5)]}`, 330, 45 + i * 14);
+      x.fillText(i === 0 ? 'TIME  UNIT    ROUTE' : `${String(i + 5).padStart(2, '0')}:${R() < 0.5 ? '00' : '30'}  ${['ALPHA', 'BRAVO', 'CHARLIE', 'DELTA'][Math.floor(R() * 4)].padEnd(8)}${['N-GATE', 'RIDGE', 'PASS', 'DEPOT', 'MAST'][Math.floor(R() * 5)]}`, 330, 45 + i * 14);
     }
     x.fillStyle = '#b3261e'; x.font = 'bold 11px Arial'; x.fillText('SECRET // IRONCLAD', 352, 296);
     it.docs.tex.needsUpdate = true;
