@@ -620,7 +620,8 @@ export class Player extends Actor {
     // Scoped weapons zoom the view, so slow the mouse by the same factor to keep
     // tracking natural instead of twitchy through the optic.
     const lookDef = heldLook && heldLook.kind === 'weapon' ? WEAPONS[heldLook.id] : null;
-    const zoom = lookDef && lookDef.scoped ? (lookDef.adsFov || 55) / 78 * 0.65 : lookDef && lookDef.mag3 && this.magOn ? 0.62 : 1; // ADS FOV scales with the base FOV, so the zoom ratio is fixed
+    const pipMag = lookDef ? (lookDef.pip || (lookDef.mag3 && this.magOn ? 3 : 0)) : 0; // looking through a magnifying eyepiece
+    const zoom = lookDef && lookDef.scoped && !lookDef.pip ? (lookDef.adsFov || 55) / 78 * 0.65 : pipMag ? 1.1 / Math.sqrt(pipMag) : 1; // ADS FOV scales with the base FOV, so the zoom ratio is fixed
     const sens = 0.0022 * lerp(1, this.adsSens * zoom, this.adsT) * this.sens;
     this.yaw -= input.dx * sens;
     this.pitch = clamp(this.pitch - input.dy * sens, -1.45, 1.4);
@@ -1171,7 +1172,7 @@ export class Player extends Actor {
     held.mag--;
     this.fireCd = Math.max(this.fireCd, -0.02) + 1 / def.rate; // carries the fraction of a frame over, so the rate is true at any frame rate
     let spread = this.currentSpread();
-    if (this.scoped && this.onGround) spread = 0; // through the optic the bullet goes exactly where the chevron points
+    if ((this.scoped || (def.pip && this.adsT > 0.6)) && this.onGround) spread = 0; // through the optic the bullet goes exactly where the chevron points
     if (g.time - this.lastShot > 0.4 && Math.hypot(this.vel.x, this.vel.z) < 0.6 && this.onGround) spread *= 0.2;
     this.lastShot = g.time; this.shotWith = held;
     if (this.fp) g.view.fire(def, held.id);
@@ -1239,7 +1240,7 @@ export class Player extends Actor {
     let dist, shoulder, height, yaw = this.yaw, pitch = this.pitch;
     const pivotBase = _p.copy(this.pos);
     const heldW = this.held();
-    const scoped = this.scoped = this.alive && this.mode === 'ground' && !this.riding && heldW && heldW.kind === 'weapon' && WEAPONS[heldW.id].scoped && this.adsT > 0.55 && this.reloadT <= 0 && !this.vault;
+    const scoped = this.scoped = this.alive && this.mode === 'ground' && !this.riding && heldW && heldW.kind === 'weapon' && WEAPONS[heldW.id].scoped && !WEAPONS[heldW.id].pip && this.adsT > 0.55 && this.reloadT <= 0 && !this.vault;
     // aiming down the sights is first person with every gun
     const fp = this.fp = this.alive && this.mode === 'ground' && !this.riding && !this.vault && !!heldW && heldW.kind === 'weapon' && this.adsT > 0.42;
     if (!this.alive) {
@@ -1311,7 +1312,7 @@ export class Player extends Actor {
     const held = this.held();
     const heldDef = held && held.kind === 'weapon' ? WEAPONS[held.id] : null;
     // A scope magnifies only what is inside its lens (see scope.js); the view around it barely zooms.
-    const adsFov = heldDef && heldDef.scoped ? 66 : (heldDef && heldDef.adsFov) || 55;
+    const adsFov = heldDef && heldDef.scoped && !heldDef.pip ? 66 : (heldDef && heldDef.adsFov) || 55;
     const adsT = this.alive ? this.adsT : 0;
     const base = this.baseFov;
     if (scoped) this.scopeFov = heldDef.adsFov * base / 78;

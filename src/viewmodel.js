@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { Gun, RETICLE_NV } from './guns.js';
 import { WRIST, clothMaterial, handGeometry, sleeveGeometry } from './body.js';
 import { clamp } from './util.js';
+import { WEAPONS } from './weapons.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const FOV = 50;
@@ -16,10 +17,10 @@ const MAG = 3; // the MK18's magnifier
 // magnified with it and the eyepiece's dark edge. Everything round the magnifier stays as it was.
 function pipMaterial(map) {
   return new THREE.ShaderMaterial({
-    uniforms: { map: { value: map }, box: { value: new THREE.Vector4(0, 0, 1, 1) }, ring: { value: 30 }, px: { value: 1 }, gain: { value: 1 }, nv: RETICLE_NV },
+    uniforms: { map: { value: map }, box: { value: new THREE.Vector4(0, 0, 1, 1) }, ring: { value: 30 }, px: { value: 1 }, gain: { value: 1 }, acog: { value: 0 }, nv: RETICLE_NV },
     vertexShader: `varying vec2 vQ; void main() { vQ = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `#include <common>
-      uniform sampler2D map; uniform vec4 box; uniform float ring, px, gain, nv; varying vec2 vQ;
+      uniform sampler2D map; uniform vec4 box; uniform float ring, px, gain, acog, nv; varying vec2 vQ;
       void main() {
         vec3 c = texture2D(map, (gl_FragCoord.xy - box.xy) / box.zw).rgb * gain;
         float r = length(vQ);
@@ -29,11 +30,25 @@ function pipMaterial(map) {
         float line = 1.0 - smoothstep(lw, lw + px, abs(dl - ring));
         float tick = (1.0 - smoothstep(lw, lw + px, min(abs(d.x), abs(d.y)))) * smoothstep(ring - px, ring, dl) * (1.0 - smoothstep(ring * 1.3, ring * 1.3 + px, dl));
         float dotc = 1.0 - smoothstep(1.6 * px, 2.6 * px, dl);
-        float on = max(max(line, tick), dotc);
+        float on = max(max(line, tick), dotc), ink = 0.0;
+        if (acog > 0.5) {
+          // an ACOG-style reticle, sized to the eyepiece (R its radius): red bars out from a gap either side,
+          // a red chevron at the centre, and below it a black post with the bullet-drop marks across it
+          float R = box.z * 0.5, ax = abs(d.x), th = max(1.2 * px, R * 0.007);
+          float bars = (1.0 - smoothstep(th, th + px, abs(d.y))) * step(R * 0.06, ax) * step(ax, R * 0.42);
+          float cv = abs(d.y + ax * 0.9 + R * 0.006) ; // the chevron: an upside-down V, its tip on the aim point
+          float chev = (1.0 - smoothstep(th, th + px, cv)) * step(ax, R * 0.035) * step(-R * 0.035, d.y);
+          float post = (1.0 - smoothstep(th, th + px, ax)) * step(d.y, -R * 0.05);
+          float drop = 0.0;
+          for (int k = 1; k <= 4; k++) { float y = -R * (0.07 + 0.11 * float(k)), w = R * (0.07 - 0.012 * float(k));
+            drop = max(drop, (1.0 - smoothstep(th, th + px, abs(d.y - y))) * step(ax, w)); }
+          on = max(bars, chev); ink = max(post, drop);
+        }
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
-        // the reticle on top, in the screen's own colours: laser red, never washed out
+        // the reticle on top, in the screen's own colours: lit red, never washed out; the etched marks black
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.02), ink * (1.0 - nv));
         gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(vec3(1.0, 0.1, 0.06), vec3(1.0, 0.94, 0.9), nv), on);
       }`,
   });
@@ -123,20 +138,26 @@ export class ViewModel {
     if (gun !== this.gun) { if (this.gun) this.gun.group.visible = false; this.gun = gun; gun.group.visible = true; for (const h of this.hands) h.fresh = true; }
     const s = gun.spec, st = pl.gunState;
     gun.magState = pl.magState(); gun.pose(st.reload, st.shells, st.shot, st.empty);
-    if (gun.flipper && !gun.pipDisc) { // a disc in the eyepiece that shows the magnified world
-      const e = s.flipEye, d = (gun.pipDisc = new THREE.Mesh(new THREE.CircleGeometry(1, 48), this.pipMat));
-      d.position.set(e[0], e[1], e[2]); d.scale.setScalar(e[3]); d.renderOrder = 5; gun.flipper.add(d);
+    const def = WEAPONS[held.id];
+    if ((s.flipEye || s.pipEye) && !gun.pipDisc) { // a disc in the eyepiece that shows the magnified world
+      const e = s.flipEye || s.pipEye, d = (gun.pipDisc = new THREE.Mesh(new THREE.CircleGeometry(1, 48), this.pipMat));
+      d.position.set(e[0], e[1], e[2]); d.scale.setScalar(e[3]); d.renderOrder = 5; (s.flipEye ? gun.flipper : gun.pivot).add(d);
     }
-    if (gun.pipDisc) gun.pipDisc.visible = pl.magOn && !pl.flip && pl.adsT > 0.6 && st.reload < 0;
+    // the MK18's magnifier when it is swung in; a scope's eyepiece whenever it is up at the eye
+    if (gun.pipDisc) gun.pipDisc.visible = (def.pip || (pl.magOn && !pl.flip)) && pl.adsT > 0.6 && st.reload < 0;
+    this.pipZoom = def.pip || MAG; this.pipAcog = def.acog ? 1 : 0;
     gun.setSuppressed(pl.suppressed);
 
     // The sight sits exactly on the view axis; sway only shifts it, so the dot stays true.
     const up = clamp((pl.adsT - 0.4) / 0.55, 0, 1), low = 1 - up * up * (3 - 2 * up);
-    const amp = 0.0012 + Math.min(speed, 6) * 0.0007;
+    // aimed and standing still the gun is dead steady: no breathing bob and no lag from turning; walking
+    // brings the sway back
+    const still = up * clamp(1 - speed / 1.5, 0, 1), loose = 1 - still;
+    const amp = (0.0012 * (1 - up) + Math.min(speed, 6) * 0.0007) * loose;
     const bx = Math.sin(this.bob) * amp, by = -Math.abs(Math.cos(this.bob)) * amp;
     // reloading drops the gun into the "workspace" below eye level, at arm's length
     const r = st.reload < 0 ? 0 : clamp(Math.min(st.reload / 0.12, (1 - st.reload) / 0.12), 0, 1), work = r * r * (3 - 2 * r);
-    gun.group.position.set(-s.sight[0] - this.swayX * 0.5 + bx + low * 0.07, -s.sight[1] + this.swayY * 0.4 + by - low * 0.2 + work * 0.07, -s.sight[2] - s.relief + this.kick * 0.45 + low * 0.1 - work * 0.24);
+    gun.group.position.set(-s.sight[0] - this.swayX * 0.5 * loose + bx + low * 0.07, -s.sight[1] + this.swayY * 0.4 * loose + by - low * 0.2 + work * 0.07, -s.sight[2] - s.relief + this.kick * 0.45 + low * 0.1 - work * 0.24);
     const ch = gun.charging || 0; // cocking: the rifle comes down and over to the right so the arm clears the eye
     gun.group.position.x += ch * 0.03; gun.group.position.y -= ch * 0.07; gun.group.position.z -= ch * 0.05;
     gun.group.rotation.set(this.kick * 0.22 + low * 0.35 + ch * 0.12, low * 0.25 + ch * 0.06, low * 0.2 + ch * 0.32);
@@ -227,7 +248,7 @@ export class ViewModel {
     const n = Math.min(1024, Math.ceil(rad * 2 * Math.min(1, 900 / (rad * 2))));
     if (this.pipRT.width !== n) this.pipRT.setSize(n, n);
     const half = Math.tan(cam.fov * Math.PI / 360);
-    pc.fov = Math.atan(half / MAG) * 360 / Math.PI; pc.aspect = W / H; pc.near = cam.near; pc.far = cam.far;
+    pc.fov = Math.atan(half / this.pipZoom) * 360 / Math.PI; pc.aspect = W / H; pc.near = cam.near; pc.far = cam.far;
     pc.setViewOffset(W, H, cx - rad, H - cy - rad, rad * 2, rad * 2);
     pc.position.copy(cam.position); pc.quaternion.copy(cam.quaternion); pc.updateProjectionMatrix(); pc.updateMatrixWorld();
     pc.layers.mask = cam.layers.mask;
@@ -236,6 +257,7 @@ export class ViewModel {
     r.shadowMap.autoUpdate = sh;
     u.box.value.set(cx - rad, cy - rad, rad * 2, rad * 2);
     u.ring.value = Math.tan(0.0115 * MAG) / half * H / 2; // the holo's ring, three times larger
+    u.acog.value = this.pipAcog;
     u.px.value = Math.max(1, H / 900);
     u.gain.value = exposure / r.toneMappingExposure; // the picture keeps the world's exposure, not the gun's
   }

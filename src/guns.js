@@ -525,7 +525,7 @@ const BUILD = {
     // bolt and the operating rod's handle, on the right
     const bolt = new THREE.Group(); bolt.position.set(0.03, 0.064, -0.045);
     box(bolt, 0.006, 0.02, 0.1, -0.002, 0, 0, ST); box(bolt, 0.03, 0.012, 0.016, 0.014, 0, -0.03, S); box(bolt, 0.01, 0.022, 0.02, 0.028, 0, -0.03, S);
-    return { mag, bolt, sight: [0, 0.165, 0.17], relief: 0.2, butt: 0.49, muzzle: [0, 0.05, -0.9], port: [0.04, 0.07, -0.06], R: [0, -0.11, 0.135], L: [0, 0.015, -0.42], magHold: [0, -0.16, -0.11], boltHold: [0.07, 0.05, -0.07], boltTravel: 0.085 };
+    return { mag, bolt, pipEye: [0, 0.165, 0.2335, 0.023], sight: [0, 0.165, 0.17], relief: 0.135, butt: 0.49, muzzle: [0, 0.05, -0.9], port: [0.04, 0.07, -0.06], R: [0, -0.11, 0.135], L: [0, 0.015, -0.42], magHold: [0, -0.16, -0.11], boltHold: [0.07, 0.05, -0.07], boltTravel: 0.085 };
   },
   pistol(b, p, rc) { // Beretta M9 with a threaded barrel, a can, and suppressor-height iron sights
     const W = '#e9e6da', C = '#2a2c2e', CK = '#1f2123'; // white sight dots, the can

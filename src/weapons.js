@@ -31,7 +31,7 @@ export const WEAPONS = {
   sniper: {
     name: 'MK14 DMR', short: 'DMR', dmg: 72, headMul: 2.0, rate: 7, aiRate: 1, mag: 20,
     reload: 3.1, spreadHip: 0.055, spreadAds: 0.0012, range: 800, falloffStart: 250, falloffMin: 0.8,
-    auto: false, recoil: 1.4, aiSpread: 0.012, adsFov: 11, scoped: true, mv: 850, zero: 200,
+    auto: false, recoil: 1.4, aiSpread: 0.012, adsFov: 50, scoped: true, pip: 6, acog: true, mv: 850, zero: 200,
   },
 };
 
