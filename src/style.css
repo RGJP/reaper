@@ -229,7 +229,6 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font
 .detect .d u { position: absolute; left: 50%; top: 0; width: 84px; height: 22px; border-top: 4px solid #f1efe4; border-radius: 50% 50% 0 0 / 100% 100% 0 0; } .detect .d.hot u { border-color: #d8402c; }
 .kit { position: absolute; left: 24px; bottom: 58px; display: none; gap: 4px; font-size: 11px; letter-spacing: 0.8px; }
 .kit span { background: rgba(12, 15, 14, 0.62); padding: 2px 7px; opacity: 0.55; } .kit .on { opacity: 1; } .kit b { color: #e0a63a; margin-right: 5px; } .kit em { font-style: normal; opacity: 0.75; } .kit em.inj { color: #e0703a; opacity: 1; }
-.stamina { position: absolute; left: 50%; bottom: 40px; width: 150px; height: 3px; margin-left: -75px; background: rgba(12, 15, 14, 0.62); opacity: 0; transition: opacity 0.3s; } .stamina i { display: block; height: 100%; background: #e6e8e1; transform-origin: 50% 50%; } .stamina.winded i { background: #d5452f; }
 .droneui { position: absolute; inset: 0; display: none; pointer-events: none; font: 600 12px/1.45 'Consolas', 'Courier New', monospace; letter-spacing: 1px; color: rgba(236, 240, 230, 0.92); text-shadow: 0 0 2px #000, 0 1px 2px #000; }
 .droneui .scan { position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.1) 0 1px, transparent 1px 3px), radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.45) 100%); }
 .droneui > i { position: absolute; width: 46px; height: 46px; border: 2px solid rgba(236, 240, 230, 0.8); }

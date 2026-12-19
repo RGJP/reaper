@@ -82,7 +82,6 @@ export class Recon {
     this.uiText = q('p'); this.uiOff = q('.off');
     this.ux = { clock: q('.clock'), mode: q('.mode'), bat: q('.bat i'), batp: q('.batp'), sig: [...q('.sig').children], lnk: q('.lnk'), alt: q('.alt b'), spd: q('.spd b'), ladder: q('.ladder'), tgt: q('.tgt'), grid: q('.grid'), hdg: q('.hdg'), rng: q('.rng'), mk: q('.mk'), rec: q('.rec') };
     this.ux.ladder.innerHTML = [-30, -20, -10, 0, 10, 20].map((d) => `<div style="top:${-d * 6}px"><span>${d}</span><hr><span>${d}</span></div>`).join('');
-    this.staminaEl = el('stamina', hud, '<i></i>');
     this.tick = 0;
   }
 
@@ -426,10 +425,7 @@ export class Recon {
     }
     for (; n < this.arcs.length; n++) style(this.arcs[n], 'opacity', '0');
 
-    // stamina shows only while it is not full
-    const low = show && pl.mode === 'ground' && pl.stamina < 99;
-    style(this.staminaEl, 'opacity', low ? '1' : '0');
-    if (low) { style(this.staminaEl.firstChild, 'transform', `scaleX(${(pl.stamina / 100).toFixed(2)})`); this.staminaEl.classList.toggle('winded', pl.winded); }
+    // stamina is not shown: running out is felt, not read off a bar
 
     // status strip and drone overlay, a few times a second
     const feed = dr.on || ((dr.phase === 'return' || dr.phase === 'stow') && this.camMix > 0.9);
