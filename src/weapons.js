@@ -16,7 +16,7 @@ export const WEAPONS = {
   ar: {
     name: 'M4A1', short: 'AR', dmg: 32, headMul: 1.6, rate: 13.3, aiRate: 5.5, mag: 30,
     reload: 2.65, spreadHip: 0.03, spreadAds: 0.0035, range: 550, falloffStart: 100, falloffMin: 0.6,
-    auto: true, recoil: 0.5, aiSpread: 0.028, adsFov: 55, mv: 910, zero: 100,
+    auto: true, recoil: 0.5, aiSpread: 0.028, adsFov: 44, mv: 910, zero: 100,
   },
   smg: {
     name: 'MP7 SMG', short: 'SMG', dmg: 21, headMul: 1.5, rate: 11, mag: 30,

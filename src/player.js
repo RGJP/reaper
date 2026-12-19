@@ -785,8 +785,7 @@ export class Player extends Actor {
 
     // holding your breath while aiming uses the same lungs
     if (!input.down('ShiftLeft')) this.spent = false; else if (this.winded) this.spent = true; // run out of breath and the key has to be pressed again
-    this.steady = this.fp && input.down('ShiftLeft') && !this.spent;
-    if (this.sprinting && hs > SPEED.jog) this.tire(8 * dt); else if (this.steady) this.tire(11 * dt);
+    if (this.sprinting && hs > SPEED.jog) this.tire(8 * dt);
     this.restT -= dt;
     if (this.restT <= 0) this.stamina = Math.min(100, this.stamina + (hs > 1 ? 13 : 22) * dt);
     if (this.stamina <= 0 && !this.winded) { this.winded = true; g.audio.breath(); }
@@ -1299,9 +1298,8 @@ export class Player extends Actor {
     const adsFov = heldDef && heldDef.scoped ? 66 : (heldDef && heldDef.adsFov) || 55;
     const adsT = this.alive ? this.adsT : 0;
     const base = this.baseFov;
-    this.zoomT = damp(this.zoomT || 0, this.steady ? 1 : 0, 8, dt); // holding breath leans into the sights
-    if (scoped) this.scopeFov = heldDef.adsFov * base / 78 * (1 - 0.18 * this.zoomT);
-    const fov = lerp(base + speedKick, adsFov * base / 78 * (scoped ? 1 : 1 - 0.12 * this.zoomT), adsT);
+    if (scoped) this.scopeFov = heldDef.adsFov * base / 78;
+    const fov = lerp(base + speedKick, adsFov * base / 78, adsT);
     if (Math.abs(cam.fov - fov) > 0.05) { cam.fov = damp(cam.fov, fov, 10, dt); cam.updateProjectionMatrix(); }
     if (g.recon.camMix > 0) g.recon.blendCamera(cam);
     g.audio.setListener(this.pos, yaw);

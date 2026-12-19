@@ -36,7 +36,8 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font
 /* sniper optic: black all round the magnified lens drawn by scope.js.
    46vmin is the lens radius (LENS_R there). */
 /* kept as a ready-made layer (opacity, not display) so scoping in never has to draw it first */
-#scope { position: absolute; inset: 0; opacity: 0; will-change: opacity; background: radial-gradient(circle at center, transparent 45.6vmin, #000 46vmin); }
+/* the eye is right up to the eyepiece: the picture fills nearly the whole view, only its far edges go dark */
+#scope { position: absolute; inset: 0; opacity: 0; will-change: opacity; background: radial-gradient(circle at center, transparent 36vmax, rgba(0, 0, 0, 0.35) 42vmax, rgba(0, 0, 0, 0.85) 47vmax, #000 50vmax); }
 #scope svg { position: absolute; left: 50%; top: 50%; width: 100vmin; height: 100vmin; transform: translate(-50%, -50%); overflow: visible; }
 #scope .chev { fill: #ff2a1a; }
 
