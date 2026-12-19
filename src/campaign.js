@@ -5,6 +5,9 @@ import { Alarms } from './alarms.js';
 import { AirDefence } from './airdefence.js';
 import { Helicopter } from './heli.js';
 import * as THREE from 'three';
+import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 const mulberry = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 import { HALF } from './world.js';
 import { Soldier, DIFFICULTY } from './soldier.js';
@@ -183,13 +186,15 @@ export class Campaign {
     const dot = document.createElement('canvas'); dot.width = dot.height = 32;
     const dx = dot.getContext('2d');
     for (const [r, col] of [[15, 'rgba(20,14,4,0.85)'], [11, '#ffd257']]) { dx.fillStyle = col; dx.beginPath(); dx.arc(16, 16, r, 0, 7); dx.fill(); }
-    // the throw arc: a line with bright dots strung along it (a bare line is a single pixel wide on most
-    // screens, too faint to follow), and a bold ring where it comes down
-    this.arc = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(ARC * 3), 3)), new THREE.LineBasicMaterial({ color: '#ffd257', transparent: true, opacity: 0.9, depthWrite: false, depthTest: false, fog: false, toneMapped: false }));
-    this.arc.renderOrder = 5;
-    this.arcDotMat = new THREE.PointsMaterial({ map: new THREE.CanvasTexture(dot), size: 9, sizeAttenuation: false, transparent: true, alphaTest: 0.05, depthWrite: false, depthTest: false, fog: false, toneMapped: false });
-    this.arcDots = new THREE.Points(this.arc.geometry, this.arcDotMat); this.arcDots.renderOrder = 5; this.arcDots.frustumCulled = false; this.arc.add(this.arcDots);
-    this.ringGeo = new THREE.RingGeometry(0.2, 0.32, 48);
+    // the throw arc: one thin, crisp line of constant width on screen (a plain GL line is a single device
+    // pixel, too faint on a phone), over a soft dark edge so it reads against sky and sand alike
+    this.arcPts = new Float32Array((ARC + 1) * 3);
+    this.arcSeg = new LineSegmentsGeometry(); this.arcSeg.setPositions(new Float32Array(ARC * 6));
+    const lineMat = (color, linewidth, opacity) => { const m = new LineMaterial({ color, linewidth, transparent: true, opacity, depthWrite: false, depthTest: false }); m.fog = false; m.toneMapped = false; return m; };
+    this.arcMats = [lineMat('#14100a', 4, 0.35), lineMat('#ffd257', 2, 0.95)];
+    this.arc = new THREE.Group();
+    this.arcMats.forEach((m, k) => { const l = new LineSegments2(this.arcSeg, m); l.renderOrder = 5 + k * 0.1; l.frustumCulled = false; this.arc.add(l); });
+    this.ringGeo = new THREE.RingGeometry(0.26, 0.3, 64);
     this.ringMat = new THREE.MeshBasicMaterial({ color: '#ffd257', transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false, depthTest: false, fog: false, toneMapped: false });
     this.arcEnd = new THREE.Mesh(this.ringGeo, this.ringMat);
     this.arcEnd.renderOrder = 5;
@@ -693,17 +698,24 @@ export class Campaign {
     const on = this.arc.visible = (pl.fragAim || pl.coinAim && !!held && (held.kind === 'coin' || held.kind === 'throw')) && pl.alive && pl.mode === 'ground' && !pl.riding && !pl.vault && !pl.finisher && !g.recon.drone.on;
     this.arcEnd.visible = this.pin.visible = false;
     if (!on) return;
-    this.arcDotMat.size = 9 * g.renderer.getPixelRatio(); // in screen pixels, whatever the render scale
-    const at = this.arc.geometry.attributes.position, p = _arcP, v = _arcV, dt = 0.03;
+    for (const m of this.arcMats) m.resolution.set(innerWidth, innerHeight); // line widths in CSS pixels
+    const pts = this.arcPts, p = _arcP, v = _arcV, dt = 0.03;
     this.throwStart(pl, p, v);
     let n = 0;
     while (n < ARC) {
       v.y -= 16 * dt;
       const sp = v.length(), hit = g.physics.raycast(p, _d.copy(v).divideScalar(sp), sp * dt + 0.05);
-      if (hit) { this.arcEnd.visible = this.pin.visible = true; this.pin.position.copy(hit.point); this.arcEnd.position.copy(hit.point).addScaledVector(hit.normal, 0.04); this.arcEnd.quaternion.setFromUnitVectors(_fwd, hit.normal); this.arcEnd.scale.setScalar(Math.max(1, hit.point.distanceTo(g.camera.position) / 20)); break; }
-      p.addScaledVector(v, dt); at.setXYZ(n++, p.x, p.y, p.z);
+      if (hit) {
+        this.arcEnd.visible = this.pin.visible = true; this.pin.position.copy(hit.point); this.arcEnd.position.copy(hit.point).addScaledVector(hit.normal, 0.04); this.arcEnd.quaternion.setFromUnitVectors(_fwd, hit.normal); this.arcEnd.scale.setScalar(Math.max(1, hit.point.distanceTo(g.camera.position) / 20));
+        pts[n * 3] = hit.point.x; pts[n * 3 + 1] = hit.point.y; pts[n * 3 + 2] = hit.point.z; n++; // the line runs right into the ring
+        break;
+      }
+      p.addScaledVector(v, dt); pts[n * 3] = p.x; pts[n * 3 + 1] = p.y; pts[n * 3 + 2] = p.z; n++;
     }
-    at.needsUpdate = true; this.arc.geometry.setDrawRange(Math.min(2, n), Math.max(0, n - 2));
+    // one segment between each pair of points, leaving out the first two right at the hand
+    const buf = this.arcSeg.attributes.instanceStart.data, a = buf.array; let k = 0;
+    for (let j = 2; j < n - 1; j++) for (let e = 0; e < 6; e++) a[k++] = pts[(j + (e >= 3 ? 1 : 0)) * 3 + (e % 3)];
+    buf.needsUpdate = true; this.arcSeg.instanceCount = Math.max(0, n - 3);
   }
   // A live grenade on the ground: a small red circle round it, with a ring pulsing out from it, faster
   // as the fuse burns down. Drawn over everything so it shows through grass, cover and walls.
