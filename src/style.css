@@ -38,6 +38,9 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font
 /* kept as a ready-made layer (opacity, not display) so scoping in never has to draw it first */
 /* the eye up to the eyepiece: a wide circle of picture, a little clipped top and bottom, dark at the sides */
 #scope { position: absolute; inset: 0; opacity: 0; will-change: opacity; background: radial-gradient(circle at center, transparent 54vmin, rgba(0, 0, 0, 0.45) 61vmin, rgba(0, 0, 0, 0.9) 66vmin, #000 68vmin); }
+#scope.mag { background: radial-gradient(circle at center, transparent 38vmin, rgba(0, 0, 0, 0.6) 43vmin, #000 46vmin); }
+#scope .holo, #scope.mag .sniper { display: none; } #scope.mag .holo { display: block; }
+#scope .holo g, #scope .holo circle { filter: drop-shadow(0 0 0.5px #ff2a1a); }
 #scope svg { position: absolute; left: 50%; top: 50%; width: 100vmin; height: 100vmin; transform: translate(-50%, -50%); overflow: visible; }
 #scope .chev { fill: #ff2a1a; }
 
@@ -464,6 +467,11 @@ html.touch #app { touch-action: none; }
 #touch.prone .t-crouch svg { transform: translateY(2px); }
 #touch.can-use .t-use, #touch.ride .t-use, #touch.foot.heal .t-use { opacity: 1; border-color: rgba(224, 166, 58, 0.7); }
 #touch.foot.can-knife .t-knife, #touch.foot.can-grab .t-grab { display: flex; }
+/* the MK18's magnifier: swing it in or out, above the aim button */
+#touch .t-mag { right: calc(122px + var(--sr)); bottom: 232px; width: 46px; height: 46px; display: none; }
+#touch .t-mag span { font-size: 13px; letter-spacing: 0.5px; }
+#touch.foot.has-mag .t-mag { display: flex; }
+#touch.mag-on .t-mag { background: rgba(224, 166, 58, 0.22); border-color: #e0a63a; color: #fff; }
 /* behind an unaware man: knife or interrogate, side by side */
 #touch.can-talk .t-grab { right: calc(250px + var(--sr)); width: 108px; border-radius: 28px; }
 #touch.can-talk .t-grab span { font-size: 10px; letter-spacing: 1.2px; }

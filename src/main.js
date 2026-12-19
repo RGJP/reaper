@@ -129,7 +129,7 @@ function settingsHTML() {
 const CONTROL_GROUPS = [
   ['Movement', [['W A S D', 'move'], ['Space', 'jump · vault · climb'], ['Shift', 'sprint'], ['C / Ctrl', 'crouch · slide from a sprint'], ['X', 'prone'], ['Q', 'swap shoulder']]],
   ['Combat', [['LMB', 'fire · use item'], ['RMB', 'aim down sights'], ['Q / E', 'lean while aiming'], ['Shift', 'zoom in while aiming'], ['R', 'reload'], ['Z', 'semi / full auto'], ['F', 'frag: hold to aim, release'], ['Mouse 3', 'knife takedown'], ['G', 'interrogate from behind · drag body']]],
-  ['Recon & kit', [['Aim / drone', 'enemies get marked on the map'], ['N', 'recon drone'], ['L', 'nods · thermal'], ['1 – 5', 'rifle · SMG · shotgun · sniper · pistol'], ['6 – 7', 'dressing · plate'], ['8 9 0', 'frag · smoke · flashbang'], ['−', 'coin']]],
+  ['Recon & kit', [['Aim / drone', 'enemies get marked on the map'], ['N', 'recon drone'], ['L', 'nods · thermal'], ['1 – 5', 'rifle · SMG · shotgun · sniper · pistol'], ['V', 'MK18 magnifier in / out'], ['6 – 7', 'dressing · plate'], ['8 9 0', 'frag · smoke · flashbang'], ['−', 'coin']]],
   ['Vehicles', [['E', 'interact · drive · fly'], ['B', 'call the motorbike'], ['Heli', 'mouse heading · Space / C up, down · F flares'], ['Chute', 'Space opens · A / D steer · S flare']]],
   ['Interface', [['M', 'map · click for a waypoint'], ['Tab', 'track another base'], ['J', 'mission briefing'], ['Esc', 'pause']]],
 ];
@@ -137,7 +137,7 @@ const CONTROL_GROUPS = [
 const TOUCH_GROUPS = [
   ['Movement', [['Left thumb', 'move: touch anywhere on the left'], ['Push out', 'past the ring to sprint'], ['▲', 'jump · vault · climb'], ['▼', 'crouch · again for prone · again to stand']]],
   ['Combat', [['Right thumb', 'look: drag anywhere on the right'], ['Fire', 'hold to fire, drag to aim'], ['Aim', 'aim down sights on / off'], ['Reload', 'reload'], ['Knife', 'shows when a takedown is on']]],
-  ['Kit', [['Hotbar', 'tap a slot to switch'], ['Use', 'pick up · drive · hold to open · hold to apply a dressing or plate'], ['Grab', 'drag a body · interrogate'], ['Nods / Drone', 'under the minimap'], ['⋯', 'bike, fire mode and the rest']]],
+  ['Kit', [['Hotbar', 'tap a slot to switch'], ['Use', 'pick up · drive · hold to open · hold to apply a dressing or plate'], ['Grab', 'drag a body · interrogate'], ['3×', 'MK18 magnifier in / out'], ['Nods / Drone', 'under the minimap'], ['⋯', 'bike, fire mode and the rest']]],
   ['Interface', [['Minimap', 'tap for the map'], ['Map', 'tap to set a waypoint'], ['Objective', 'tap for the briefing'], ['II', 'pause']]],
 ];
 function controlsHTML() {

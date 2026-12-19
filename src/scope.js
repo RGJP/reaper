@@ -21,5 +21,6 @@ export class Scope {
     aim.updateProjectionMatrix(); aim.updateMatrixWorld();
   }
 
-  render() { this.g.renderer.render(this.g.scene, this.aim); }
+  // (the same layers as the main camera at this moment: our own body is left out, as it is in first person)
+  render() { this.aim.layers.mask = this.g.camera.layers.mask; this.g.renderer.render(this.g.scene, this.aim); }
 }

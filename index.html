@@ -31,7 +31,12 @@
     <div id="suppress"></div>
     <div id="vignette"></div>
     <div id="scope">
-      <svg viewBox="-50 -50 100 100">
+      <!-- the holo's reticle seen through the 3x magnifier: the ring with its four ticks, and the dot -->
+      <svg class="holo" viewBox="-50 -50 100 100">
+        <g stroke="#ff3a24" stroke-width="0.34" fill="none" stroke-linecap="round"><circle r="3.85"/><path d="M0 -3.85V-5M0 3.85V5M-3.85 0H-5M3.85 0H5"/></g>
+        <circle r="0.42" fill="#ff5a40"/>
+      </svg>
+      <svg class="sniper" viewBox="-50 -50 100 100">
         <!-- chevron reticle: the tip is the point of aim, zeroed at 200 m; the ticks on the right are
              the holds for 300, 400 and 500 m at the optic's base magnification -->
         <g stroke="#0a0a0a" stroke-opacity="0.85" stroke-width="0.12" fill="none">

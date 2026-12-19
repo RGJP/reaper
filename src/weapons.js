@@ -14,7 +14,7 @@ export const RARITY = [{ name: '', color: '#d4d8d0' }];
 // fire more deliberately, at aiRate.
 export const WEAPONS = {
   ar: {
-    name: 'M4A1', short: 'AR', dmg: 32, headMul: 1.6, rate: 13.3, aiRate: 5.5, mag: 30,
+    name: 'MK18', short: 'AR', mag3: true, dmg: 32, headMul: 1.6, rate: 13.3, aiRate: 5.5, mag: 30,
     reload: 2.65, spreadHip: 0.03, spreadAds: 0.0035, range: 550, falloffStart: 100, falloffMin: 0.6,
     auto: true, recoil: 0.5, climb: 0.6, aiSpread: 0.028, adsFov: 44, mv: 910, zero: 100,
   },

@@ -89,7 +89,7 @@ export class ViewModel {
     const gun = this.get(held.id, held.rarity);
     if (gun !== this.gun) { if (this.gun) this.gun.group.visible = false; this.gun = gun; gun.group.visible = true; for (const h of this.hands) h.fresh = true; }
     const s = gun.spec, st = pl.gunState;
-    gun.pose(st.reload, st.shells, st.shot, st.empty);
+    gun.magState = pl.magState(); gun.pose(st.reload, st.shells, st.shot, st.empty);
     gun.setSuppressed(pl.suppressed);
 
     // The sight sits exactly on the view axis; sway only shifts it, so the dot stays true.

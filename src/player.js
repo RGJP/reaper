@@ -19,6 +19,8 @@ const COIN = { kind: 'coin', id: 'coin' };
 const REST_INPUT = { down: () => false, hit: () => false, mouse: { l: false, r: false }, mPressed: { l: false, r: false }, dx: 0, dy: 0, wheel: 0 };
 // a rest at a bivouac: the camera drifts round him for a while, the screen goes to black (a hint that time
 // has passed, though none has) and comes back on him up and ready
+const MAG_FOV = 17; // through the 3x magnifier behind the holo (the MK18's)
+const FLIP_TIME = 0.75; // seconds to reach up and swing it in or out
 const REST = { orbit: 8, fade: 1.0, black: 1.0, back: 1.1 };
 const REST_TIME = REST.orbit + REST.fade + REST.black;
 // Everything is carried, always on the hotbar: every gun, dressings, spare plates, the grenades
@@ -126,6 +128,7 @@ export class Player extends Actor {
     this.gunState = { reload: -1, shells: 0, shot: 9, empty: true }; // drives the gun's animation
     this.reloadSounds = [];
     this.scoped = false; this.scopeFov = 26; // looking through a magnified optic
+    this.magOn = false; this.flip = null; // the MK18's magnifier: swung in behind the holo, and a flip of it under way
     this.recoilPitch = 0; // part of the recoil kick that drifts back once you stop firing
     this.shakeT = 0;
     this.shotsFired = 0; this.shotsHit = 0; this.damageDealt = 0;
@@ -366,6 +369,17 @@ export class Player extends Actor {
   eye(out) { return out.set(this.pos.x + Math.cos(this.yaw) * this.leanOff, this.pos.y + this.eyeCur - Math.abs(this.leanOff) * 0.12, this.pos.z - Math.sin(this.yaw) * this.leanOff); }
 
   held() { return this.inv[this.sel - 1]; }
+  // where the magnifier is, for the gun models (in the hands, and in first person)
+  magState() { return { on: this.magOn, flip: this.flip }; }
+  // the flip of the magnifier, run on: it clicks into place partway through, and is done when the hand is back
+  stepFlip(dt) {
+    const f = this.flip; if (!f) return;
+    const h = this.held();
+    if (!h || h.kind !== 'weapon' || !WEAPONS[h.id].mag3 || this.reloadT > 0) { this.flip = null; return; }
+    f.t += dt / FLIP_TIME;
+    if (!f.clicked && f.t > 0.72) { f.clicked = true; this.game.audio.seat(); }
+    if (f.t >= 1) { this.magOn = f.to; this.flip = null; }
+  }
   // special forces kit: every gun carries its suppressor, always on
   get suppressed() { return true; }
   get armed() { return this.inv.some((it) => it && it.kind === 'weapon'); }
@@ -606,8 +620,8 @@ export class Player extends Actor {
     const heldLook = this.held();
     // Scoped weapons zoom the view, so slow the mouse by the same factor to keep
     // tracking natural instead of twitchy through the optic.
-    const zoom = heldLook && heldLook.kind === 'weapon' && WEAPONS[heldLook.id].scoped
-      ? (WEAPONS[heldLook.id].adsFov || 55) / 78 * 0.65 : 1; // ADS FOV scales with the base FOV, so the zoom ratio is fixed
+    const lookDef = heldLook && heldLook.kind === 'weapon' ? WEAPONS[heldLook.id] : null;
+    const zoom = lookDef && lookDef.scoped ? (lookDef.adsFov || 55) / 78 * 0.65 : lookDef && lookDef.mag3 && this.magOn ? MAG_FOV / 78 * 0.65 : 1; // ADS FOV scales with the base FOV, so the zoom ratio is fixed
     const sens = 0.0022 * lerp(1, this.adsSens * zoom, this.adsT) * this.sens;
     this.yaw -= input.dx * sens;
     this.pitch = clamp(this.pitch - input.dy * sens, -1.45, 1.4);
@@ -724,6 +738,7 @@ export class Player extends Actor {
     if (free && !this.finisher && !this.chute && !this.climb && !this.rest) this.handleActions(dt, input);
     else if (!this.chute) { g.hud.prompt(null); g.hud.progress(null); }
     // sat down for the rest: down a moment after it starts, and back on his feet while the screen is black
+    this.stepFlip(dt);
     if (this.rest) this.task = this.rest.t > 0.05 && this.rest.t < REST.orbit + REST.fade ? { kind: 'rest', t: this.rest.t / this.rest.dur, time: this.rest.t } : null;
 
     this.animState.grab = this.finisher ? (this.finisher.talk ? Math.min(this.finisher.t, 0.3) : this.finisher.t) / TAKEDOWN : 0;
@@ -748,7 +763,7 @@ export class Player extends Actor {
     this.animState.use = task ? { ...task, task: true } : using ? { kind: using.type === 'hp' ? 'wrap' : 'plate', t: this.useT / using.time, time: this.useT, big: false } : null;
     if (this.heldObj) this.heldObj.visible = !using;
     if (this.gun) {
-      this.gun.pose(gs.reload, gs.shells, gs.shot, gs.empty); this.gun.setSuppressed(this.suppressed);
+      this.gun.magState = this.magState(); this.gun.pose(gs.reload, gs.shells, gs.shot, gs.empty); this.gun.setSuppressed(this.suppressed);
       const drop = this.gun.takeDrop();
       if (drop) g.effects.dropMag(drop, g.physics.groundAt(drop.pos.x, drop.pos.z, this.pos.y + 1, 0.1));
     }
@@ -1032,6 +1047,8 @@ export class Player extends Actor {
       this.restReload = false;
       // Z: the fire selector, on the guns that have one
       if (input.hit('KeyZ') && def.auto) { held.semi = !held.semi; g.audio.click(); g.hud.toast(held.semi ? 'Semi-automatic' : 'Full auto'); }
+      // V: reach up and swing the magnifier in behind the holo, or out to the side
+      if (input.hit('KeyV') && def.mag3 && !this.flip && this.reloadT <= 0) this.flip = { t: 0, to: !this.magOn, clicked: false };
       // Automatic weapons fire while held; the shotgun and the DMR need a fresh click.
       const trigger = def.auto && !held.semi ? input.mouse.l : input.mPressed.l;
       if (trigger && this.fireCd <= 0 && this.reloadT <= 0 && !this.fragAim) {
@@ -1223,7 +1240,9 @@ export class Player extends Actor {
     let dist, shoulder, height, yaw = this.yaw, pitch = this.pitch;
     const pivotBase = _p.copy(this.pos);
     const heldW = this.held();
-    const scoped = this.scoped = this.alive && this.mode === 'ground' && !this.riding && heldW && heldW.kind === 'weapon' && WEAPONS[heldW.id].scoped && this.adsT > 0.55 && this.reloadT <= 0 && !this.vault;
+    // a magnifier swung in works like a scope: the view through its eyepiece, zoomed
+    const optic = heldW && heldW.kind === 'weapon' && (WEAPONS[heldW.id].scoped || (WEAPONS[heldW.id].mag3 && this.magOn && !this.flip));
+    const scoped = this.scoped = this.alive && this.mode === 'ground' && !this.riding && optic && this.adsT > 0.55 && this.reloadT <= 0 && !this.vault;
     // aiming down the sights is first person with every gun
     const fp = this.fp = this.alive && this.mode === 'ground' && !this.riding && !this.vault && !!heldW && heldW.kind === 'weapon' && this.adsT > 0.42;
     if (!this.alive) {
@@ -1295,10 +1314,10 @@ export class Player extends Actor {
     const held = this.held();
     const heldDef = held && held.kind === 'weapon' ? WEAPONS[held.id] : null;
     // A scope magnifies only what is inside its lens (see scope.js); the view around it barely zooms.
-    const adsFov = heldDef && heldDef.scoped ? 66 : (heldDef && heldDef.adsFov) || 55;
+    const adsFov = heldDef && (heldDef.scoped || (heldDef.mag3 && this.magOn && !this.flip)) ? 66 : (heldDef && heldDef.adsFov) || 55;
     const adsT = this.alive ? this.adsT : 0;
     const base = this.baseFov;
-    if (scoped) this.scopeFov = heldDef.adsFov * base / 78;
+    if (scoped) this.scopeFov = (heldDef.scoped ? heldDef.adsFov : MAG_FOV) * base / 78;
     const fov = lerp(base + speedKick, adsFov * base / 78, adsT);
     if (Math.abs(cam.fov - fov) > 0.05) { cam.fov = damp(cam.fov, fov, 10, dt); cam.updateProjectionMatrix(); }
     if (g.recon.camMix > 0) g.recon.blendCamera(cam);
