@@ -216,7 +216,7 @@ export class Player extends Actor {
     const before = this.health, r = super.takeDamage(amount * (attacker && attacker.prof ? attacker.prof.hurt : 1), attacker, head, origin, cause);
     // a round that gets through opens a wound that keeps bleeding until it is dressed
     if (this.alive && cause === 'gun' && before - this.health >= 5 && Math.random() < (head ? 0.9 : 0.55)) {
-      if (!this.wounds) this.game.hud.toast('You are bleeding: use a field dressing', 2.5);
+      if (!this.wounds) this.game.hud.toast('Bleeding injury: use a bandage', 2.5);
       this.wounds = Math.min(3, (this.wounds || 0) + 1);
     }
     return r;
