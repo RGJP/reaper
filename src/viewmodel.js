@@ -154,10 +154,13 @@ export class ViewModel {
     // brings the sway back
     const still = up * clamp(1 - speed / 1.5, 0, 1), loose = 1 - still;
     const amp = (0.0012 * (1 - up) + Math.min(speed, 6) * 0.0007) * loose;
+    // with the magnifier swung in the eye sits back from it, so its eyepiece fills the view as a scope's does
+    this.magK = (this.magK || 0) + ((s.magRelief && pl.magOn && !pl.flip ? 1 : 0) - (this.magK || 0)) * (1 - Math.exp(-10 * dt));
+    const relief = s.magRelief ? s.relief + (s.magRelief - s.relief) * this.magK : s.relief;
     const bx = Math.sin(this.bob) * amp, by = -Math.abs(Math.cos(this.bob)) * amp;
     // reloading drops the gun into the "workspace" below eye level, at arm's length
     const r = st.reload < 0 ? 0 : clamp(Math.min(st.reload / 0.12, (1 - st.reload) / 0.12), 0, 1), work = r * r * (3 - 2 * r);
-    gun.group.position.set(-s.sight[0] - this.swayX * 0.5 * loose + bx + low * 0.07, -s.sight[1] + this.swayY * 0.4 * loose + by - low * 0.2 + work * 0.07, -s.sight[2] - s.relief + this.kick * 0.45 + low * 0.1 - work * 0.24);
+    gun.group.position.set(-s.sight[0] - this.swayX * 0.5 * loose + bx + low * 0.07, -s.sight[1] + this.swayY * 0.4 * loose + by - low * 0.2 + work * 0.07, -s.sight[2] - relief + this.kick * 0.45 + low * 0.1 - work * 0.24);
     const ch = gun.charging || 0; // cocking: the rifle comes down and over to the right so the arm clears the eye
     gun.group.position.x += ch * 0.03; gun.group.position.y -= ch * 0.07; gun.group.position.z -= ch * 0.05;
     gun.group.rotation.set(this.kick * 0.22 + low * 0.35 + ch * 0.12, low * 0.25 + ch * 0.06, low * 0.2 + ch * 0.32);
