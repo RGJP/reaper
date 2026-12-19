@@ -154,17 +154,14 @@ export class Recon {
       this.use = dr.home ? { kind: 'drone', stage: 'catch', time: 0, t: 0 } : null; // a hand up for it
       return IDLE;
     }
-    if (input.hit('KeyT') || (dr.on && input.hit('MouseMiddle'))) {
-      const b = this.lookedAt(dr.on ? 0.14 : 0.07, 220);
-      if (b) this.mark(b); else g.hud.toast('No target');
-    }
-    // holding the sights on someone marks them too
+    // no marking by hand: an enemy held in the crosshair a moment is marked on the map for good (sooner
+    // through the sights), as is everyone the drone's camera picks out (see fly)
     this.scanT -= dt;
-    if (!dr.on && pl.fp && this.scanT <= 0) {
+    if (!dr.on && this.scanT <= 0) {
       this.scanT = 0.15;
-      const b = this.lookedAt(0.02, 220);
+      const b = this.lookedAt(pl.fp ? 0.03 : 0.035, 220);
       this.aimT = b && b === this.aimBot ? this.aimT + 0.15 : 0; this.aimBot = b;
-      if (b && this.aimT >= 0.45) this.mark(b);
+      if (b && this.aimT >= (pl.fp ? 0.3 : 0.6)) this.mark(b);
     }
     if (!dr.on) return input;
     this.fly(dt, input, pl);
@@ -339,7 +336,7 @@ export class Recon {
     dr.pos.y = clamp(dr.pos.y, g.world.heightAt(dr.pos.x, dr.pos.z) + 1.2, pl.pos.y + 70);
     const rx = dr.pos.x - pl.pos.x, rz = dr.pos.z - pl.pos.z, r = Math.hypot(rx, rz);
     if (r > DRONE.range) { dr.pos.x = pl.pos.x + rx / r * DRONE.range; dr.pos.z = pl.pos.z + rz / r * DRONE.range; }
-    // everything in the middle of the picture gets marked
+    // everyone the camera picks out, well into the picture and in the open, is boxed and marked
     dr.scan -= dt;
     if (dr.scan <= 0) {
       dr.scan = 0.2;
@@ -349,7 +346,7 @@ export class Recon {
         if (!b.alive || b.mode !== 'ground' || this.marks.has(b)) continue;
         b.chest(_o).sub(dr.pos);
         const l = _o.length();
-        if (l < 120 && _o.dot(ahead) / l > 0.95 && this.clearLine(dr.pos, b)) this.mark(b);
+        if (l < 150 && _o.dot(ahead) / l > 0.88 && this.clearLine(dr.pos, b)) this.mark(b);
       }
     }
   }
@@ -451,7 +448,7 @@ export class Recon {
       + item('F', 'FRAG', pl.grenades > 0, String(pl.grenades))
       + item('N', 'DRONE', true, ''));
     if (!dr.on && feed) html(this.uiText, '<b>RTB</b> &nbsp; AUTOPILOT RETURNING TO OPERATOR');
-    if (dr.on) html(this.uiText, TOUCH ? '<b>MARK</b> tag the enemy in the reticle &nbsp; <b>RECALL</b> bring it home' : '<b>T</b> / <b>MMB</b> MARK &nbsp; <b>N</b> RECALL');
+    if (dr.on) html(this.uiText, TOUCH ? 'enemies in view are marked &nbsp; <b>RECALL</b> bring it home' : 'enemies in view are marked &nbsp; <b>N</b> RECALL');
   }
 
   // the live read-outs on the drone feed
@@ -467,7 +464,7 @@ export class Recon {
       this.rngBot = b;
     }
     const b = this.rngBot;
-    html(u.tgt, b && b.alive ? `LRF <b>${Math.round(b.pos.distanceTo(dr.pos))} m</b> &nbsp; ${this.marks.has(b) ? 'MARKED' : '<em>T TO MARK</em>'}` : 'LRF ----');
+    html(u.tgt, b && b.alive ? `LRF <b>${Math.round(b.pos.distanceTo(dr.pos))} m</b> &nbsp; ${this.marks.has(b) ? 'MARKED' : ''}` : 'LRF ----');
     if (this.tick % 8) return;
     const fl = dr.on ? DRONE.battery - dr.battery : dr.t, s = Math.floor(fl);
     html(u.clock, `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`);

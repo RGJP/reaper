@@ -30,18 +30,18 @@ const I = {
 const BUTTONS = [
   ['fire', '', 'fire'], ['aim', '', 'aim'], ['jump', '', 'jump'], ['crouch', '', 'crouch'], ['reload', '', 'reload'],
   ['use', 'USE', 'use'], ['knife', 'KNIFE', 'knife'], ['grab', 'GRAB', 'grab'],
-  ['mark', 'MARK', 'mark'], ['recall', 'RECALL', 'recall'],
+  ['recall', 'RECALL', 'recall'],
 ];
 const ACT = {
   fire: { mouse: true, look: true }, aim: { aim: true }, jump: { hold: 'Space' }, crouch: { hold: 'KeyC', long: 'KeyX' },
   reload: { tap: 'KeyR' }, use: { hold: 'KeyE' }, knife: { tap: 'MouseMiddle' }, grab: { tap: 'KeyG' },
-  mark: { tap: 'MouseMiddle' }, recall: { tap: 'KeyN' }, map: { tap: 'KeyM' }, pause: { pause: true }, more: { more: true },
+  recall: { tap: 'KeyN' }, map: { tap: 'KeyM' }, pause: { pause: true }, more: { more: true },
   nods: { tap: 'KeyL' }, drone: { tap: 'KeyN' },
 };
 // The drawer: everything used now and then.
 const DRAWER = [
-  ['KeyT', 'Mark'], ['KeyB', 'Motorbike'], ['KeyV', 'Suppressor'], ['KeyZ', 'Fire mode'],
-  ['KeyX', 'Prone'], ['KeyQ', 'Shoulder'], ['Tab', 'Next base'], ['KeyJ', 'Briefing'],
+  ['KeyB', 'Motorbike'], ['KeyV', 'Suppressor'], ['KeyZ', 'Fire mode'], ['KeyX', 'Prone'],
+  ['KeyQ', 'Shoulder'], ['Tab', 'Next base'], ['KeyJ', 'Briefing'],
 ];
 
 const R = 54; // stick radius, CSS pixels

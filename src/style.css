@@ -463,8 +463,8 @@ html.touch #app { touch-action: none; }
 #touch .t-crouch { right: calc(98px + var(--sr)); bottom: 18px; }
 #touch .t-use { right: calc(172px + var(--sr)); bottom: 18px; opacity: 0.4; }
 #touch .t-knife, #touch .t-grab { right: calc(184px + var(--sr)); bottom: 162px; display: none; border-color: rgba(224, 166, 58, 0.7); }
-#touch .t-mark { right: calc(24px + var(--sr)); bottom: 92px; width: 80px; height: 80px; display: none; border-color: rgba(232, 65, 43, 0.6); }
-#touch .t-recall { right: calc(114px + var(--sr)); bottom: 166px; display: none; }
+/* flying the drone: recall takes the fire button's place, clear of the feed's read-outs */
+#touch .t-recall { right: calc(24px + var(--sr)); bottom: 92px; width: 80px; height: 80px; display: none; border-color: rgba(224, 166, 58, 0.55); }
 #touch.aiming .t-aim, #touch.low .t-crouch, #touch.prone .t-crouch { background: rgba(224, 166, 58, 0.22); border-color: #e0a63a; color: #fff; }
 #touch.prone .t-crouch svg { transform: translateY(2px); }
 #touch.can-use .t-use, #touch.ride .t-use { opacity: 1; border-color: rgba(224, 166, 58, 0.7); }
@@ -472,7 +472,7 @@ html.touch #app { touch-action: none; }
 /* riding, flying, the drone's camera, the map: only what makes sense there */
 #touch.ride .t-aim, #touch.ride .t-reload { display: none; }
 #touch.drone .tb { display: none; }
-#touch.drone .t-jump, #touch.drone .t-crouch, #touch.drone .t-mark, #touch.drone .t-recall { display: flex; }
+#touch.drone .t-jump, #touch.drone .t-crouch, #touch.drone .t-recall { display: flex; }
 #touch.map .tb, #touch.map .t-stick { display: none; }
 #touch.map [data-b="map"] { background: rgba(224, 166, 58, 0.3); border-color: #e0a63a; }
 /* the stick: resting faintly bottom left, then wherever the left thumb lands */
