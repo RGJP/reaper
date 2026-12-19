@@ -569,6 +569,40 @@ export class Audio {
   breath() { if (this.ctx) for (let i = 0; i < 3; i++) this._noise(this.master, this.ctx.currentTime + i * 0.75, 0.45, 900, 0.7, 0.12); }
   ping() { if (this.ctx) { const t = this.ctx.currentTime; this._tone(this.master, t, 0.05, 1500, 1480, 0.1); this._tone(this.master, t + 0.07, 0.07, 1950, 1930, 0.1); } }
   spotted() { if (this.ctx) { const t = this.ctx.currentTime; this._tone(this.master, t, 0.35, 300, 210, 0.14, 'sawtooth'); this._noise(this.master, t, 0.1, 700, 1, 0.2); } }
+  // "!": a soldier has spotted you. A short, bright stinger, built here from oscillators (so it plays
+  // though the rest of the synthesis is off): a ringing tritone with a hard attack and two quick echoes.
+  alert() {
+    const c = this.ctx; if (!c) return;
+    const t = c.currentTime + 0.01;
+    if (t - (this._alertAt ?? -99) < 4) return; // once for the moment it all goes wrong, not once a soldier
+    this._alertAt = t;
+    const hit = (at, vol) => {
+      const out = c.createGain(); out.gain.value = vol; out.connect(this.master);
+      for (const [f, a] of [[1046.5, 1], [1480, 0.8], [523.25, 0.55]]) {
+        // the body: a struck, bell-like tone that flicks down onto its pitch
+        for (const [m, k, dur] of [[1, 1, 0.75], [2.76, 0.28, 0.22], [5.4, 0.12, 0.09]]) {
+          const o = c.createOscillator(), g = c.createGain();
+          o.frequency.setValueAtTime(f * m * 1.04, at); o.frequency.exponentialRampToValueAtTime(f * m, at + 0.035);
+          g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(a * k * 0.32, at + 0.004);
+          g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+          o.connect(g).connect(out); o.start(at); o.stop(at + dur + 0.05);
+        }
+        // the bite: a buzzy edge on the attack only
+        const o = c.createOscillator(), lp = c.createBiquadFilter(), g = c.createGain();
+        o.type = 'sawtooth'; o.frequency.value = f; lp.type = 'lowpass'; lp.frequency.setValueAtTime(5200, at); lp.frequency.exponentialRampToValueAtTime(700, at + 0.14);
+        g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(a * 0.07, at + 0.003); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.16);
+        o.connect(lp).connect(g).connect(out); o.start(at); o.stop(at + 0.2);
+      }
+      // a crisp click to start it
+      if (this.noise) {
+        const n = c.createBufferSource(), hp = c.createBiquadFilter(), g = c.createGain();
+        n.buffer = this.noise; hp.type = 'highpass'; hp.frequency.value = 3500;
+        g.gain.setValueAtTime(0.5, at); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.03);
+        n.connect(hp).connect(g).connect(out); n.start(at, Math.random() * 0.5); n.stop(at + 0.05);
+      }
+    };
+    hit(t, 0.42); hit(t + 0.13, 0.13); hit(t + 0.26, 0.05);
+  }
   drone(on) { if (this.ctx) { const t = this.ctx.currentTime; this._tone(this.master, t, 0.5, on ? 140 : 320, on ? 340 : 120, 0.1, 'sawtooth'); this._noise(this.master, t, 0.5, 1600, 2, 0.12); } }
   pickup() { if (this.ctx) { const t = this.ctx.currentTime; this._tone(this.master, t, 0.08, 700, 1100, 0.2); this._tone(this.master, t + 0.07, 0.1, 1100, 1400, 0.15); } }
   swing() { if (this.ctx) this._noise(this.master, this.ctx.currentTime, 0.18, 900, 0.8, 0.25); }

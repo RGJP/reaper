@@ -251,6 +251,8 @@ export class Soldier extends Actor {
   engage(p, first = false) {
     this.target = this.game.player; this.point.copy(p);
     if (this.state === 'combat') return;
+    // he has the player: the "!" sting, if this is where the quiet ends (nobody was already fighting)
+    if (first && this.game.player.alive && !this.game.campaign.groups.some((gr) => gr.hot) && !this.game.bots.some((b) => b !== this && b.alive && b.state === 'combat')) this.game.audio.alert();
     this.state = 'combat'; this.stateT = 0; this.path = null; this.cover = null; this.tactT = 0;
     this.called = !first; this.callT = 1.5;
     this.reactT = Math.max(this.reactT, (0.5 + this.rng() * 0.5) * this.prof.react);
