@@ -378,6 +378,9 @@ export class Player extends Actor {
   get suppressed() { return true; }
   get armed() { return this.inv.some((it) => it && it.kind === 'weapon'); }
 
+  // grabbed from behind while he has no idea: he can be made to talk
+  canInterrogate(b) { return b.state !== 'combat' && Math.cos(Math.atan2(-(b.pos.x - this.pos.x), -(b.pos.z - this.pos.z)) - b.yaw) > -0.3; }
+
   select(i) {
     if (i === this.sel || i < 1 || i > SLOTS) return;
     this.sel = i; this.reloadT = 0; this.useT = 0;
@@ -987,7 +990,7 @@ export class Player extends Actor {
     if (input.hit('KeyG')) {
       if (this.drag) { this.dropBody(); return; }
       const b = this.takedownTarget();
-      if (b && b.state !== 'combat' && Math.cos(Math.atan2(-(b.pos.x - this.pos.x), -(b.pos.z - this.pos.z)) - b.yaw) > -0.3) { this.takedown(b, true); return; }
+      if (b && this.canInterrogate(b)) { this.takedown(b, true); return; }
       const c = !b && this.corpseNear();
       if (c) { this.grabBody(c); return; }
       g.hud.toast(b ? 'He has to be unaware, taken from behind' : 'No enemy within reach');
@@ -1083,7 +1086,7 @@ export class Player extends Actor {
     }
     const victim = this.takedownTarget();
     if (victim) {
-      g.hud.prompt('<b>Middle mouse</b> Takedown');
+      g.hud.prompt(this.canInterrogate(victim) ? '<b>Middle mouse</b> Takedown · <b>G</b> Interrogate' : '<b>Middle mouse</b> Takedown');
       g.loot.autoPickup(this);
       return;
     }

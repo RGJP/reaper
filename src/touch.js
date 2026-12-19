@@ -252,8 +252,12 @@ export class TouchControls {
     i.mouse.r = this.aimOn;
     const raw = g.hud.promptRaw || '';
     const ctx = (map ? 'map ' : drone ? 'drone ' : ride ? (pl.ride.heli ? 'ride heli ' : 'ride ') : 'foot ')
-      + (/<b>(Hold )?E<\/b>/.test(raw) ? 'can-use ' : '') + (/<b>G<\/b>/.test(raw) ? 'can-grab ' : '') + (/Middle mouse/.test(raw) ? 'can-knife ' : '')
+      + (/<b>(Hold )?E<\/b>/.test(raw) ? 'can-use ' : '') + (/<b>G<\/b>/.test(raw) ? 'can-grab ' : '') + (/Interrogate/.test(raw) ? 'can-talk ' : '') + (/Middle mouse/.test(raw) ? 'can-knife ' : '')
       + (g.optic && g.optic !== 'off' ? 'nods-on ' : '') + (held && held.kind === 'heal' ? 'heal ' : '') + (this.aimOn ? 'aiming ' : '') + (pl.prone ? 'prone ' : pl.crouch ? 'low ' : '');
-    if (ctx !== this.ctx) { this.ctx = ctx; this.el.className = ctx; }
+    if (ctx !== this.ctx) {
+      this.ctx = ctx; this.el.className = ctx;
+      // the same button grabs a man to question him, or drags a body: it says which
+      const gs = this.el.querySelector('.t-grab span'); if (gs) gs.textContent = ctx.includes('can-talk') ? 'INTERROGATE' : 'GRAB';
+    }
   }
 }

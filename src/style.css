@@ -464,6 +464,9 @@ html.touch #app { touch-action: none; }
 #touch.prone .t-crouch svg { transform: translateY(2px); }
 #touch.can-use .t-use, #touch.ride .t-use, #touch.foot.heal .t-use { opacity: 1; border-color: rgba(224, 166, 58, 0.7); }
 #touch.foot.can-knife .t-knife, #touch.foot.can-grab .t-grab { display: flex; }
+/* behind an unaware man: knife or interrogate, side by side */
+#touch.can-talk .t-grab { right: calc(250px + var(--sr)); width: 108px; border-radius: 28px; }
+#touch.can-talk .t-grab span { font-size: 10px; letter-spacing: 1.2px; }
 /* riding, flying, the drone's camera, the map: only what makes sense there */
 #touch.ride .t-aim, #touch.ride .t-reload { display: none; }
 #touch .t-flares { right: calc(116px + var(--sr)); bottom: 100px; display: none; border-color: rgba(224, 166, 58, 0.55); }
