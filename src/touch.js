@@ -20,7 +20,6 @@ const I = {
   jump: '<svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg>',
   crouch: '<svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg>',
   reload: '<svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.1-5"/><path d="M19 4v4h-4"/></svg>',
-  frag: '<svg viewBox="0 0 24 24"><circle cx="12" cy="14" r="6"/><path d="M10 7h4M12 7V5h4"/></svg>',
   pause: '<svg viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></svg>',
   more: '<svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.3" class="f"/><circle cx="12" cy="12" r="1.3" class="f"/><circle cx="18" cy="12" r="1.3" class="f"/></svg>',
   map: '<svg viewBox="0 0 24 24"><path d="M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2z"/><path d="M9 4v14M15 6v14"/></svg>',
@@ -30,12 +29,12 @@ const I = {
 // Buttons: what each one presses, and how. hold = down while the finger is; tap = one press; toggle = on and off.
 const BUTTONS = [
   ['fire', '', 'fire'], ['aim', '', 'aim'], ['jump', '', 'jump'], ['crouch', '', 'crouch'], ['reload', '', 'reload'],
-  ['use', 'USE', 'use'], ['frag', '', 'frag'], ['knife', 'KNIFE', 'knife'], ['grab', 'GRAB', 'grab'],
+  ['use', 'USE', 'use'], ['knife', 'KNIFE', 'knife'], ['grab', 'GRAB', 'grab'],
   ['mark', 'MARK', 'mark'], ['recall', 'RECALL', 'recall'],
 ];
 const ACT = {
   fire: { mouse: true, look: true }, aim: { aim: true }, jump: { hold: 'Space' }, crouch: { hold: 'KeyC', long: 'KeyX' },
-  reload: { tap: 'KeyR' }, use: { hold: 'KeyE' }, frag: { hold: 'KeyF' }, knife: { tap: 'MouseMiddle' }, grab: { tap: 'KeyG' },
+  reload: { tap: 'KeyR' }, use: { hold: 'KeyE' }, knife: { tap: 'MouseMiddle' }, grab: { tap: 'KeyG' },
   mark: { tap: 'MouseMiddle' }, recall: { tap: 'KeyN' }, map: { tap: 'KeyM' }, pause: { pause: true }, more: { more: true },
   nods: { tap: 'KeyL' }, drone: { tap: 'KeyN' },
 };

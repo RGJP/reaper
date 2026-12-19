@@ -459,7 +459,6 @@ html.touch #app { touch-action: none; }
 #touch .t-fire.dn { background: rgba(224, 166, 58, 0.3); border-color: #e0a63a; }
 #touch .t-aim { right: calc(114px + var(--sr)); bottom: 166px; }
 #touch .t-reload { right: calc(120px + var(--sr)); bottom: 100px; width: 48px; height: 48px; }
-#touch .t-frag { right: calc(184px + var(--sr)); bottom: 100px; width: 48px; height: 48px; }
 #touch .t-jump { right: calc(24px + var(--sr)); bottom: 18px; }
 #touch .t-crouch { right: calc(98px + var(--sr)); bottom: 18px; }
 #touch .t-use { right: calc(172px + var(--sr)); bottom: 18px; opacity: 0.4; }
