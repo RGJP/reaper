@@ -420,13 +420,13 @@ const BUILD = {
     box(b, 0.05, 0.03, 0.012, 0, 0.05, 0.128, PD); // where they go in
     plate(b, 0.044, [[0.33, 0.082], [0.352, 0.082], [0.36, -0.058], [0.346, -0.072], [0.33, -0.03]], PK);
     box(b, 0.046, 0.15, 0.008, 0, 0.004, 0.359, '#181a1b'); // rubber pad
-    // a tube red dot (Aimpoint style) on a riser: slim and long, flared a little at each end
-    box(b, 0.03, 0.056, 0.05, 0, 0.122, -0.02, K); box(b, 0.04, 0.01, 0.062, 0, 0.098, -0.02, D); // the riser, clamped on the rail
-    for (const z of [-0.04, 0.0]) ring(b, 0.0215, 0.0035, 0, 0.168, z, D, 28); // its rings round the tube
-    pipe(b, 0.0195, 0.0035, 0.1, 0, 0.168, -0.02, K);
-    pipe(b, 0.022, 0.004, 0.018, 0, 0.168, -0.072, K); pipe(b, 0.0215, 0.004, 0.014, 0, 0.168, 0.032, K); // objective and eyepiece ends
-    tube(b, 0.0095, 0.0095, 0.016, 0.026, 0.168, -0.01, S, 12, 0, 0, Math.PI / 2); tube(b, 0.0095, 0.0095, 0.016, 0, 0.192, -0.01, S, 12, 0); // turrets
-    lens(p, 'tube', 0.038, 0.038, 0, 0.168, -0.035);
+    // a red dot (Aimpoint style) on a riser: a wide, short tube, so through it the view is one clean circle
+    box(b, 0.03, 0.056, 0.044, 0, 0.122, -0.02, K); box(b, 0.04, 0.01, 0.058, 0, 0.098, -0.02, D); // the riser, clamped on the rail
+    pipe(b, 0.027, 0.002, 0.03, 0, 0.168, -0.02, K);
+    pipe(b, 0.0285, 0.0025, 0.006, 0, 0.168, -0.036, K); pipe(b, 0.0285, 0.0025, 0.006, 0, 0.168, -0.004, K); // objective and eyepiece ends
+    for (const z of [-0.028, -0.012]) ring(b, 0.0278, 0.0025, 0, 0.168, z, D, 32); // its rings
+    tube(b, 0.009, 0.009, 0.012, 0.032, 0.168, -0.02, S, 12, 0, 0, Math.PI / 2); tube(b, 0.009, 0.009, 0.012, 0, 0.198, -0.02, S, 12, 0); // turrets
+    lens(p, 'tube', 0.05, 0.05, 0, 0.168, -0.03);
     // 40 rounds of 4.6 mm, up inside the grip: only the lower half shows
     const mag = new THREE.Group(); mag.position.set(0, -0.03, 0.074);
     box(mag, 0.028, 0.2, 0.04, 0, -0.1, 0.013, '#2e3134', -0.13);
@@ -435,7 +435,7 @@ const BUILD = {
     // the T-shaped charging handle, at the back under the rail
     const bolt = new THREE.Group(); bolt.position.set(0, 0.07, 0.128);
     box(bolt, 0.072, 0.01, 0.014, 0, 0, 0.004, PD); box(bolt, 0.016, 0.01, 0.03, 0, 0, -0.01, PD);
-    return { mag, bolt, sight: [0, 0.168, -0.035], relief: 0.32, butt: 0.36, muzzle: [0, 0.045, -0.323], port: [0.04, 0.05, 0.0], R: [0, -0.066, 0.08], L: [0, -0.08, -0.21], Lg: VERT, magHold: [0, -0.23, 0.1], boltHold: [-0.04, 0.07, 0.132], boltTravel: 0.05 };
+    return { mag, bolt, sight: [0, 0.168, -0.035], relief: 0.25, butt: 0.36, muzzle: [0, 0.045, -0.323], port: [0.04, 0.05, 0.0], R: [0, -0.066, 0.08], L: [0, -0.08, -0.21], Lg: VERT, magHold: [0, -0.23, 0.1], boltHold: [-0.04, 0.07, 0.132], boltTravel: 0.05 };
   },
   shotgun(b, p, rc) {
     plate(b, 0.062, [[-0.15, 0.08], [0.14, 0.08], [0.18, 0.05], [0.16, -0.03], [-0.15, -0.045]], D);
@@ -525,7 +525,7 @@ const BUILD = {
     // bolt and the operating rod's handle, on the right
     const bolt = new THREE.Group(); bolt.position.set(0.03, 0.064, -0.045);
     box(bolt, 0.006, 0.02, 0.1, -0.002, 0, 0, ST); box(bolt, 0.03, 0.012, 0.016, 0.014, 0, -0.03, S); box(bolt, 0.01, 0.022, 0.02, 0.028, 0, -0.03, S);
-    return { mag, bolt, pipEye: [0, 0.165, 0.2335, 0.023], sight: [0, 0.165, 0.17], relief: 0.135, butt: 0.49, muzzle: [0, 0.05, -0.9], port: [0.04, 0.07, -0.06], R: [0, -0.11, 0.135], L: [0, 0.015, -0.42], magHold: [0, -0.16, -0.11], boltHold: [0.07, 0.05, -0.07], boltTravel: 0.085 };
+    return { mag, bolt, pipEye: [0, 0.165, 0.2335, 0.023], sight: [0, 0.165, 0.17], relief: 0.118, butt: 0.49, muzzle: [0, 0.05, -0.9], port: [0.04, 0.07, -0.06], R: [0, -0.11, 0.135], L: [0, 0.015, -0.42], magHold: [0, -0.16, -0.11], boltHold: [0.07, 0.05, -0.07], boltTravel: 0.085 };
   },
   pistol(b, p, rc) { // Beretta M9 with a threaded barrel, a can, and suppressor-height iron sights
     const W = '#e9e6da', C = '#2a2c2e', CK = '#1f2123'; // white sight dots, the can

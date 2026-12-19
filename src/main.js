@@ -130,7 +130,7 @@ function settingsHTML() {
 const CONTROL_GROUPS = [
   ['Movement', [['W A S D', 'move'], ['Space', 'jump · vault · climb'], ['Shift', 'sprint'], ['C / Ctrl', 'crouch · slide from a sprint'], ['X', 'prone'], ['Q', 'swap shoulder']]],
   ['Combat', [['LMB', 'fire · use item'], ['RMB', 'aim down sights'], ['Q / E', 'lean while aiming'], ['Shift', 'zoom in while aiming'], ['R', 'reload'], ['Z', 'semi / full auto'], ['F', 'frag: hold to aim, release'], ['Mouse 3', 'knife takedown'], ['G', 'interrogate from behind · drag body']]],
-  ['Recon & kit', [['Aim / drone', 'enemies get marked on the map'], ['N', 'recon drone'], ['L', 'nods · thermal'], ['1 – 5', 'rifle · SMG · shotgun · sniper · pistol'], ['V', 'MK18 magnifier in / out'], ['6 – 7', 'dressing · plate'], ['8 9 0', 'frag · smoke · flashbang'], ['−', 'coin']]],
+  ['Recon & kit', [['Aim / drone', 'enemies get marked on the map'], ['N', 'recon drone'], ['L', 'nods · thermal'], ['1 – 5', 'rifle · SMG · shotgun · sniper · pistol'], ['V', 'MK18 magnifier in / out'], ['H', 'helicopter beside you'], ['6 – 7', 'dressing · plate'], ['8 9 0', 'frag · smoke · flashbang'], ['−', 'coin']]],
   ['Vehicles', [['E', 'interact · drive · fly'], ['B', 'call the motorbike'], ['Heli', 'mouse heading · Space / C up, down · F flares'], ['Chute', 'Space opens · A / D steer · S flare']]],
   ['Interface', [['M', 'map · click for a waypoint'], ['Tab', 'track another base'], ['J', 'mission briefing'], ['Esc', 'pause']]],
 ];
@@ -491,7 +491,8 @@ class Game {
       this.lock();
     });
     // dev testing: a flyable helicopter of your own, set down side-on a good way off so its rotor clears you
-    document.getElementById('heliSpawnBtn').addEventListener('click', () => {
+    document.getElementById('heliSpawnBtn').addEventListener('click', () => { this.spawnHeli(); this.lock(); });
+    this.spawnHeli = () => {
       const C = this.campaign, pl = this.player, W = this.world, P = this.physics;
       if (pl.riding) pl.dismount();
       // try ahead first, then round the player, on level dry ground with nothing in the way
@@ -507,7 +508,7 @@ class Game {
         }
         if (ok) spot = { x, z, a };
       }
-      if (!spot) { this.hud.toast('No clear ground for a helicopter here'); this.lock(); return; }
+      if (!spot) { this.hud.toast('No clear ground for a helicopter here'); return; }
       // the last one spawned goes, unless someone is in it
       if (this.devHeli && !this.devHeli.rider && !this.devHeli.dead) { const o = this.devHeli; o.dispose(); C.helis = C.helis.filter((h) => h !== o); C.vehicles = C.vehicles.filter((v) => v !== o); }
       const pos = new THREE.Vector3(spot.x, P.groundAt(spot.x, spot.z, W.heightAt(spot.x, spot.z) + 6, 0.5), spot.z);
@@ -515,8 +516,7 @@ class Game {
       const h = new Helicopter(this, task); h.park();
       C.helis.push(h); C.vehicles.push(h); this.devHeli = h;
       this.hud.toast(TOUCH ? 'Helicopter ready: walk up and tap USE to fly' : 'Helicopter ready: walk up and press E to fly', 3);
-      this.lock();
-    });
+    };
     // ---- dev: invincibility, and a drop near any place on the map ----
     const devPane = document.getElementById('devPane');
     this.renderDev = () => {

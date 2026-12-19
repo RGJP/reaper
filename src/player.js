@@ -666,6 +666,7 @@ export class Player extends Actor {
     // ---- inventory / mode selection ----
     if (free) {
       if (input.hit('KeyB')) this.summonBike();
+      if (input.hit('KeyH') && !this.riding) this.game.spawnHeli(); // a helicopter of your own, set down beside you
       SLOT_KEYS.forEach((k, i) => { if (input.hit(k)) this.select(i + 1); });
       // dev testing: 0 five times in quick succession toggles invincibility
       if (input.hit('Digit0')) {
