@@ -87,11 +87,17 @@ function todAt(h) {
   o.night = (o.light ?? 1) < 0.45;
   return o;
 }
-const DEFAULTS = { hud: 'full', weather: 'clear', tod: 'day', sens: 1, ads: 0.7, raw: true, quality: 'balanced', fps: false, fov: 78, volume: 0.7, difficulty: 'easy', touchSens: 1 };
-// phones and tablets start on the lightest graphics preset
-if (TOUCH) DEFAULTS.quality = 'performance';
+const DEFAULTS = { hud: 'full', weather: 'clear', tod: 'day', sens: 1, ads: 0.7, raw: true, quality: 'high', fps: false, fov: 78, volume: 0.7, difficulty: 'easy', touchSens: 1 };
+// Bumped when the defaults change in a way every player should get once: saved settings from before
+// are moved onto the new defaults for those keys (choices made afterwards are kept).
+const SETTINGS_REV = 2, REV_KEYS = { 2: { difficulty: 'easy', quality: 'high' } };
 function loadSettings() {
-  try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem('reaper-settings') || '{}') }; } catch (e) { return { ...DEFAULTS }; }
+  try {
+    const saved = JSON.parse(localStorage.getItem('reaper-settings') || '{}'), rev = saved.rev || 1;
+    for (let r = rev + 1; r <= SETTINGS_REV; r++) Object.assign(saved, REV_KEYS[r] || {});
+    saved.rev = SETTINGS_REV;
+    return { ...DEFAULTS, ...saved };
+  } catch (e) { return { ...DEFAULTS, rev: SETTINGS_REV }; }
 }
 // One spec drives both the main-menu and the pause-menu settings panels.
 const SETTINGS = [
