@@ -326,8 +326,6 @@ export class HUD {
     const scoped = pl.scoped;
     // drawn all but invisibly at first, so the first scope-in has it ready
     setStyle(this.el.scope, 'opacity', scoped ? '1' : g.time < 2 ? '0.01' : '0');
-    // through the MK18's magnifier: the holo's own ring and dot, magnified, in a tighter eyepiece
-    { const h = pl.held(), mag = scoped && !!h && h.kind === 'weapon' && !WEAPONS[h.id].scoped; if (this.el.scope._mag !== mag) { this.el.scope._mag = mag; this.el.scope.classList.toggle('mag', mag); } }
     const spreadPx = pl.currentSpread() / (cam.fov * Math.PI / 180) * window.innerHeight;
     const heli = pl.alive && pl.riding && pl.ride.heli && !pl.ride.landed && !pl.ride.dead && pl.pos.y - g.world.heightAt(pl.pos.x, pl.pos.z) > 4, gap = heli ? 6 : Math.max(4, spreadPx);
     const gs = `${gap.toFixed(1)}px`; if (this.el.cross._gap !== gs) { this.el.cross._gap = gs; this.el.cross.style.setProperty('--gap', gs); }

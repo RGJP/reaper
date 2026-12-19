@@ -19,8 +19,7 @@ const COIN = { kind: 'coin', id: 'coin' };
 const REST_INPUT = { down: () => false, hit: () => false, mouse: { l: false, r: false }, mPressed: { l: false, r: false }, dx: 0, dy: 0, wheel: 0 };
 // a rest at a bivouac: the camera drifts round him for a while, the screen goes to black (a hint that time
 // has passed, though none has) and comes back on him up and ready
-const MAG_FOV = 17; // through the 3x magnifier behind the holo (the MK18's)
-const FLIP_TIME = 0.75; // seconds to reach up and swing it in or out
+const FLIP_TIME = 0.3; // seconds for the MK18's magnifier to swing in or out on its hinge
 const REST = { orbit: 8, fade: 1.0, black: 1.0, back: 1.1 };
 const REST_TIME = REST.orbit + REST.fade + REST.black;
 // Everything is carried, always on the hotbar: every gun, dressings, spare plates, the grenades
@@ -377,7 +376,7 @@ export class Player extends Actor {
     const h = this.held();
     if (!h || h.kind !== 'weapon' || !WEAPONS[h.id].mag3 || this.reloadT > 0) { this.flip = null; return; }
     f.t += dt / FLIP_TIME;
-    if (!f.clicked && f.t > 0.72) { f.clicked = true; this.game.audio.seat(); }
+    if (!f.clicked && f.t > 0.85) { f.clicked = true; this.game.audio.seat(); }
     if (f.t >= 1) { this.magOn = f.to; this.flip = null; }
   }
   // special forces kit: every gun carries its suppressor, always on
@@ -621,7 +620,7 @@ export class Player extends Actor {
     // Scoped weapons zoom the view, so slow the mouse by the same factor to keep
     // tracking natural instead of twitchy through the optic.
     const lookDef = heldLook && heldLook.kind === 'weapon' ? WEAPONS[heldLook.id] : null;
-    const zoom = lookDef && lookDef.scoped ? (lookDef.adsFov || 55) / 78 * 0.65 : lookDef && lookDef.mag3 && this.magOn ? MAG_FOV / 78 * 0.65 : 1; // ADS FOV scales with the base FOV, so the zoom ratio is fixed
+    const zoom = lookDef && lookDef.scoped ? (lookDef.adsFov || 55) / 78 * 0.65 : lookDef && lookDef.mag3 && this.magOn ? 0.62 : 1; // ADS FOV scales with the base FOV, so the zoom ratio is fixed
     const sens = 0.0022 * lerp(1, this.adsSens * zoom, this.adsT) * this.sens;
     this.yaw -= input.dx * sens;
     this.pitch = clamp(this.pitch - input.dy * sens, -1.45, 1.4);
@@ -1240,9 +1239,7 @@ export class Player extends Actor {
     let dist, shoulder, height, yaw = this.yaw, pitch = this.pitch;
     const pivotBase = _p.copy(this.pos);
     const heldW = this.held();
-    // a magnifier swung in works like a scope: the view through its eyepiece, zoomed
-    const optic = heldW && heldW.kind === 'weapon' && (WEAPONS[heldW.id].scoped || (WEAPONS[heldW.id].mag3 && this.magOn && !this.flip));
-    const scoped = this.scoped = this.alive && this.mode === 'ground' && !this.riding && optic && this.adsT > 0.55 && this.reloadT <= 0 && !this.vault;
+    const scoped = this.scoped = this.alive && this.mode === 'ground' && !this.riding && heldW && heldW.kind === 'weapon' && WEAPONS[heldW.id].scoped && this.adsT > 0.55 && this.reloadT <= 0 && !this.vault;
     // aiming down the sights is first person with every gun
     const fp = this.fp = this.alive && this.mode === 'ground' && !this.riding && !this.vault && !!heldW && heldW.kind === 'weapon' && this.adsT > 0.42;
     if (!this.alive) {
@@ -1314,10 +1311,10 @@ export class Player extends Actor {
     const held = this.held();
     const heldDef = held && held.kind === 'weapon' ? WEAPONS[held.id] : null;
     // A scope magnifies only what is inside its lens (see scope.js); the view around it barely zooms.
-    const adsFov = heldDef && (heldDef.scoped || (heldDef.mag3 && this.magOn && !this.flip)) ? 66 : (heldDef && heldDef.adsFov) || 55;
+    const adsFov = heldDef && heldDef.scoped ? 66 : (heldDef && heldDef.adsFov) || 55;
     const adsT = this.alive ? this.adsT : 0;
     const base = this.baseFov;
-    if (scoped) this.scopeFov = (heldDef.scoped ? heldDef.adsFov : MAG_FOV) * base / 78;
+    if (scoped) this.scopeFov = heldDef.adsFov * base / 78;
     const fov = lerp(base + speedKick, adsFov * base / 78, adsT);
     if (Math.abs(cam.fov - fov) > 0.05) { cam.fov = damp(cam.fov, fov, 10, dt); cam.updateProjectionMatrix(); }
     if (g.recon.camMix > 0) g.recon.blendCamera(cam);

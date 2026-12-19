@@ -8,7 +8,36 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const FOV = 50;
 const Y = new THREE.Vector3(0, 1, 0);
-const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _q = new THREE.Quaternion();
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _q = new THREE.Quaternion(), _sz = new THREE.Vector2();
+const MAG = 3; // the MK18's magnifier
+
+// What the magnifier's eyepiece shows: the world drawn again at three times the zoom, only inside the
+// lens (gl_FragCoord picks the same spot of that picture as of the screen), with the holo's ring and dot
+// magnified with it and the eyepiece's dark edge. Everything round the magnifier stays as it was.
+function pipMaterial(map) {
+  return new THREE.ShaderMaterial({
+    uniforms: { map: { value: map }, box: { value: new THREE.Vector4(0, 0, 1, 1) }, ring: { value: 30 }, px: { value: 1 }, gain: { value: 1 }, nv: RETICLE_NV },
+    vertexShader: `varying vec2 vQ; void main() { vQ = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `#include <common>
+      uniform sampler2D map; uniform vec4 box; uniform float ring, px, gain, nv; varying vec2 vQ;
+      void main() {
+        vec3 c = texture2D(map, (gl_FragCoord.xy - box.xy) / box.zw).rgb * gain;
+        float r = length(vQ);
+        c *= 1.0 - smoothstep(0.8, 1.0, r); // the edge of the eyepiece falls off into its dark rim
+        c += vec3(0.0, 0.012, 0.03) * smoothstep(0.55, 0.92, r) * (1.0 - smoothstep(0.92, 1.0, r)); // its blue coating
+        vec2 d = gl_FragCoord.xy - (box.xy + box.zw * 0.5); float dl = length(d), lw = 1.1 * px;
+        float line = 1.0 - smoothstep(lw, lw + px, abs(dl - ring));
+        float tick = (1.0 - smoothstep(lw, lw + px, min(abs(d.x), abs(d.y)))) * smoothstep(ring - px, ring, dl) * (1.0 - smoothstep(ring * 1.3, ring * 1.3 + px, dl));
+        float dotc = 1.0 - smoothstep(1.6 * px, 2.6 * px, dl);
+        float on = max(max(line, tick), dotc);
+        gl_FragColor = vec4(c, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        // the reticle on top, in the screen's own colours: laser red, never washed out
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(vec3(1.0, 0.1, 0.06), vec3(1.0, 0.94, 0.9), nv), on);
+      }`,
+  });
+}
 
 export class ViewModel {
   constructor(game) {
@@ -49,6 +78,10 @@ export class ViewModel {
     this.ci = 0;
 
     this.kick = 0; this.kickV = 0; this.swayX = 0; this.swayY = 0; this.bob = 0; this.ejectIn = -1;
+    // the magnifier's picture: a camera at three times the zoom, drawn into a small square behind the lens
+    this.pipCam = new THREE.PerspectiveCamera(20, 1, 0.1, 3000);
+    this.pipRT = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType });
+    this.pipMat = pipMaterial(this.pipRT.texture);
   }
 
   get active() { return this.g.player.fp && !this.g.player.scoped; }
@@ -90,6 +123,11 @@ export class ViewModel {
     if (gun !== this.gun) { if (this.gun) this.gun.group.visible = false; this.gun = gun; gun.group.visible = true; for (const h of this.hands) h.fresh = true; }
     const s = gun.spec, st = pl.gunState;
     gun.magState = pl.magState(); gun.pose(st.reload, st.shells, st.shot, st.empty);
+    if (gun.flipper && !gun.pipDisc) { // a disc in the eyepiece that shows the magnified world
+      const e = s.flipEye, d = (gun.pipDisc = new THREE.Mesh(new THREE.CircleGeometry(1, 48), this.pipMat));
+      d.position.set(e[0], e[1], e[2]); d.scale.setScalar(e[3]); d.renderOrder = 5; gun.flipper.add(d);
+    }
+    if (gun.pipDisc) gun.pipDisc.visible = pl.magOn && !pl.flip && pl.adsT > 0.6 && st.reload < 0;
     gun.setSuppressed(pl.suppressed);
 
     // The sight sits exactly on the view axis; sway only shifts it, so the dot stays true.
@@ -166,10 +204,39 @@ export class ViewModel {
     RETICLE_NV.value = optic === 'off' ? 0 : 1;
     if (optic === 'nvg') r.toneMappingExposure = base * 1.6;
     else if (optic === 'thermal') r.toneMappingExposure = base * 0.35;
+    const disc = this.gun && this.gun.pipDisc;
+    if (disc && disc.visible) this.renderPip(disc, ex);
     r.autoClear = false;
     r.clearDepth();
     r.render(this.scene, this.cam);
     r.autoClear = true;
     r.toneMappingExposure = ex;
+  }
+
+  // Draw the world at the magnifier's zoom, only the square the lens covers on screen.
+  renderPip(disc, exposure) {
+    const r = this.g.renderer, cam = this.g.camera, pc = this.pipCam, u = this.pipMat.uniforms;
+    if (this.cam.aspect !== cam.aspect) { this.cam.aspect = cam.aspect; this.cam.updateProjectionMatrix(); }
+    this.root.updateMatrixWorld(true); this.cam.updateMatrixWorld();
+    r.getDrawingBufferSize(_sz); const W = _sz.x, H = _sz.y;
+    disc.getWorldPosition(_a); disc.getWorldScale(_b);
+    _c.set(1, 0, 0).applyQuaternion(this.cam.quaternion).multiplyScalar(_b.x).add(_a);
+    _a.project(this.cam); _c.project(this.cam);
+    const cx = (_a.x * 0.5 + 0.5) * W, cy = (_a.y * 0.5 + 0.5) * H, rad = Math.max(8, Math.abs(_c.x - _a.x) * 0.5 * W);
+    // the picture's resolution: as sharp as the screen, within reason on a phone
+    const n = Math.min(1024, Math.ceil(rad * 2 * Math.min(1, 900 / (rad * 2))));
+    if (this.pipRT.width !== n) this.pipRT.setSize(n, n);
+    const half = Math.tan(cam.fov * Math.PI / 360);
+    pc.fov = Math.atan(half / MAG) * 360 / Math.PI; pc.aspect = W / H; pc.near = cam.near; pc.far = cam.far;
+    pc.setViewOffset(W, H, cx - rad, H - cy - rad, rad * 2, rad * 2);
+    pc.position.copy(cam.position); pc.quaternion.copy(cam.quaternion); pc.updateProjectionMatrix(); pc.updateMatrixWorld();
+    pc.layers.mask = cam.layers.mask;
+    const sh = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false; // the shadows from this frame will do
+    r.setRenderTarget(this.pipRT); r.clear(); r.render(this.g.scene, pc); r.setRenderTarget(null);
+    r.shadowMap.autoUpdate = sh;
+    u.box.value.set(cx - rad, cy - rad, rad * 2, rad * 2);
+    u.ring.value = Math.tan(0.0115 * MAG) / half * H / 2; // the holo's ring, three times larger
+    u.px.value = Math.max(1, H / 900);
+    u.gain.value = exposure / r.toneMappingExposure; // the picture keeps the world's exposure, not the gun's
   }
 }

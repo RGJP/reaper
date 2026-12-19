@@ -376,7 +376,7 @@ const BUILD = {
     box(mag, 0.05, 0.014, 0.088, 0, -0.222, -0.052, P, 0.36);
     const bolt = new THREE.Group(); bolt.position.set(0, 0.088, 0.16);
     box(bolt, 0.018, 0.012, 0.1, 0, 0, -0.03, S); box(bolt, 0.075, 0.013, 0.018, 0, 0, 0.018, S);
-    return { mag, bolt, flip, flipGlass, flipOff: -1.9, flipHand: [-0.03, 0.19, 0.085], sight: [0, 0.168, -0.04], relief: 0.27, butt: 0.48, muzzle: [0, 0.055, -0.528], port: [0.04, 0.066, -0.05], R: [0, -0.1, 0.135], L: [0, 0.045, -0.34], magHold: [0, -0.2, -0.1], boltHold: [-0.03, 0.088, 0.19], boltTravel: 0.085 };
+    return { mag, bolt, flip, flipGlass, flipOff: -1.9, flipEye: [-0.026, 0.026, 0.0795, 0.0215], sight: [0, 0.168, -0.04], relief: 0.27, butt: 0.48, muzzle: [0, 0.055, -0.528], port: [0.04, 0.066, -0.05], R: [0, -0.1, 0.135], L: [0, 0.045, -0.34], magHold: [0, -0.2, -0.1], boltHold: [-0.03, 0.088, 0.19], boltTravel: 0.085 };
   },
   smg(b, p, rc) { // MP7: a squared-off polymer block with a rail along its whole top, the magazine up the grip
     const PK = '#2a2c2f', PD = '#1d1f21', SL = '#0b0c0d';
@@ -814,17 +814,11 @@ export class Gun {
     this.charging = E && this.id === 'ar' && reload >= 0 ? ramp(0.58, 0.68, reload) * (1 - ramp(0.78, 0.9, reload)) : 0;
     const hand = (x, y, z, g) => { this.left.position.set(x, y, z); if (g <= 1) this.left.quaternion.copy(FORE_GRIP).slerp(MAG_GRIP, g < 0 ? 0 : g); else this.left.quaternion.copy(MAG_GRIP).slerp(CH_GRIP, Math.min(1, g - 1)); };
     hand(L[0], L[1], L[2], s.Lg || 0);
-    // the magnifier: in line or swung away; flipping it, the left hand comes off the rail, pushes it
-    // over (or pulls it back in) and goes back
+    // the magnifier: in line behind the holo or swung away to the side, snapping over on its hinge
     if (this.flipper) {
       const ms = this.magState || {}, f = ms.flip, ang = (on) => (on ? 0 : s.flipOff);
-      this.flipper.rotation.z = f ? ang(!f.to) + (ang(f.to) - ang(!f.to)) * ramp(0.3, 0.72, f.t) : ang(!!ms.on);
-      if (f && reload < 0) {
-        const reach = ramp(0, 0.28, f.t) * (1 - ramp(0.8, 1, f.t)), a = this.flipper.rotation.z, c = Math.cos(a), sn = Math.sin(a);
-        // the hand rides on the magnifier's body as it swings
-        const hx = s.flipAt.x + (-0.026 * c - 0.03 * sn) - 0.006, hy = s.flipAt.y + (-0.026 * sn + 0.03 * c) + 0.012, hz = s.flipAt.z - 0.01;
-        hand(L[0] + (hx - L[0]) * reach, L[1] + (hy - L[1]) * reach, L[2] + (hz - L[2]) * reach, reach * 2);
-      }
+      const k = f ? ramp(0, 1, f.t) : 0, e = k * k * (3 - 2 * k);
+      this.flipper.rotation.z = f ? ang(!f.to) + (ang(f.to) - ang(!f.to)) * e : ang(!!ms.on);
     }
     this.reloading = reload >= 0 && reload < 0.94;
     this.right.position.set(...s.R); this.right.quaternion.copy(PISTOL_GRIP);
