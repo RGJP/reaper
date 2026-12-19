@@ -177,7 +177,7 @@ export class Player extends Actor {
       ...GUNS.map((id) => had('weapon', id) || this.gunItem(id)),
       ...MEDS.map((k) => { const h = had(k.kind, k.id); if (!h) return { ...k }; h.count = Math.max(h.count, k.count); return h; }),
       ...Object.keys(THROWN).map((id) => ({ kind: 'throw', id })),
-      COIN,
+      had('weapon', 'lure') || this.gunItem('lure'), // the lure dart pistol, where the coin was
     ];
   }
   throwCount(id) { return id === 'smoke' ? this.smokes : id === 'flash' ? this.flashes : this.grenades; }
@@ -1015,10 +1015,10 @@ export class Player extends Actor {
       return;
     }
     // coin or a grenade in hand: hold to aim, let go to throw; the right button puts it away again
-    const thrown = held === COIN || (held && held.kind === 'throw');
+    const thrown = held && held.kind === 'throw';
     if (!thrown || this.vault || input.mouse.r || this.fragAim) this.coinAim = false;
     else if (input.mPressed.l && this.fireCd <= 0) { if (held.kind === 'throw' && this.throwCount(held.id) <= 0) g.hud.toast(`No ${THROWN[held.id].toLowerCase()}s left`); else this.coinAim = true; }
-    else if (this.coinAim && !input.mouse.l) { this.coinAim = false; if (held === COIN) g.campaign.throwCoin(this); else g.campaign.throwFrag(this, held.id); }
+    else if (this.coinAim && !input.mouse.l) { this.coinAim = false; g.campaign.throwFrag(this, held.id); }
 
     // weapon
     if (held && held.kind === 'weapon') {
@@ -1032,6 +1032,7 @@ export class Player extends Actor {
           // one stays in the chamber when a magazine is changed before it runs dry
           const take = Math.min(def.mag + (this.plusOne ? 1 : 0) - held.mag, this.res[def.cal]);
           held.mag += take; this.res[def.cal] -= take;
+          if (def.dart) this.res[def.cal] = CALIBRES.dart.max; // darts never run out
         }
       }
       const startReload = () => {
@@ -1177,6 +1178,14 @@ export class Player extends Actor {
     if (g.time - this.lastShot > 0.4 && Math.hypot(this.vel.x, this.vel.z) < 0.6 && this.onGround) spread *= 0.2;
     this.lastShot = g.time; this.shotWith = held;
     if (this.fp) g.view.fire(def, held.id);
+    // the lure pistol: a puff of gas and a dart on its way, nothing anyone would take for a shot
+    if (def.dart) {
+      if (this.fp) g.view.flameT = 0;
+      cam.getWorldDirection(_d); this.eye(_o);
+      g.campaign.fireDart(_o, _d); g.audio.dart();
+      held.mag = def.mag; // darts without end: it never needs reloading
+      return;
+    }
     if (held.mag > 0 && held.id === 'shotgun') g.audio.pump();
     this.bloom = Math.min(2.2, this.bloom + 0.3);
 

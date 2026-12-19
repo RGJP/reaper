@@ -702,6 +702,20 @@ export class Audio {
     this._noise(node, t, 1.1, 130, 0.5, 2.6); this._noise(node, t, 0.35, 700, 0.5, 1.4); this._noise(node, t + 0.1, 2.0, 260, 0.6, 0.7);
     this._tone(node, t, 0.7, 75, 24, 1.6, 'sine');
   }
+  // the lure pistol: a sharp puff of gas and the dart's hiss, nothing like a shot
+  dart() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this._noise(this.master, t, 0.06, 2600, 1.2, 0.35); this._noise(this.master, t + 0.01, 0.16, 5200, 2.5, 0.12);
+    this._tone(this.master, t, 0.05, 320, 140, 0.18, 'triangle');
+  }
+  // a planted dart: a sonar ping, a clean tone that rings and fades, with a softer echo after it
+  ping(pos) {
+    if (!this.ctx) return;
+    const { node } = this._out(pos), t = this.ctx.currentTime;
+    this._tone(node, t, 0.45, 1480, 1460, 0.42, 'sine'); this._tone(node, t, 0.2, 2960, 2940, 0.08, 'sine');
+    this._tone(node, t + 0.22, 0.35, 1480, 1470, 0.12, 'sine');
+  }
   // a coin ringing on the ground: three bright bounces, each quicker and softer
   coin(pos) {
     if (!this.ctx) return;

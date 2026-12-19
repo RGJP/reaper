@@ -14,6 +14,8 @@ export const ICONS = {
   shotgun: '<svg viewBox="0 0 96 40"><path d="M2 15h58v4H2z" fill="currentColor"/><path d="M4 19h8v10H4zM26 19h8v7h-8zM46 19h26v6H46z" fill="currentColor"/><rect x="60" y="13" width="34" height="5" rx="1" fill="currentColor"/><rect x="60" y="19" width="34" height="4" rx="1" fill="currentColor"/></svg>',
   sniper: '<svg viewBox="0 0 96 40"><path d="M2 16h6v12H2zM8 17h14v3H8zM22 15h50v7H22zM30 22h6l-3 10h-6zM42 22h10v11H42z" fill="currentColor"/><rect x="72" y="16" width="22" height="3" rx="1" fill="currentColor"/><rect x="34" y="8" width="22" height="6" rx="2" fill="currentColor"/><rect x="40" y="14" width="4" height="4" fill="currentColor"/></svg>',
   pistol: '<svg viewBox="0 0 96 40"><path d="M4 12h34v7H4zM38 9h40v10H38zM62 19h17l7 18H70z" fill="currentColor"/><path d="M48 19v8h14" fill="none" stroke="currentColor" stroke-width="3"/></svg>',
+  // a squat pistol with the sonar mark beside it
+  lure: '<svg viewBox="0 0 96 40"><path d="M10 9h44v12H10zM2 12h8v6H2zM32 21h14l6 17H38z" fill="currentColor"/><circle cx="66" cy="15" r="2.6" fill="currentColor"/><path d="M71 9a9 9 0 0 1 0 12M76 5a15 15 0 0 1 0 20M81 1a21 21 0 0 1 0 28" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>',
   coin: '<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="23" fill="none" stroke="currentColor" stroke-width="5"/><path d="M32 18 L42 32 L32 46 L22 32Z" fill="currentColor"/></svg>',
   // a bandage strip with its pad, and a red medical cross on it
   bandage: '<svg viewBox="0 0 64 64"><g transform="rotate(-45 32 32)"><rect x="3" y="19" width="58" height="26" rx="13" fill="currentColor"/><rect x="19.5" y="21.5" width="25" height="21" rx="3" fill="#123" opacity=".22"/><g fill="#123" opacity=".55"><circle cx="10" cy="28" r="1.8"/><circle cx="10" cy="36" r="1.8"/><circle cx="15" cy="32" r="1.8"/><circle cx="54" cy="28" r="1.8"/><circle cx="54" cy="36" r="1.8"/><circle cx="49" cy="32" r="1.8"/></g></g><path d="M28.5 21h7v7.5h7.5v7h-7.5v7.5h-7v-7.5h-7.5v-7h7.5z" fill="#e0281e" stroke="#123" stroke-width="1.2" stroke-linejoin="round"/></svg>',
@@ -312,7 +314,8 @@ export class HUD {
     } else if (held && held.kind === 'weapon') {
       const low = held.mag <= Math.ceil(WEAPONS[held.id].mag * 0.25) ? ' low' : '';
       const fm = `<em class="fm">${CALIBRES[WEAPONS[held.id].cal].name}${WEAPONS[held.id].auto ? ' · ' + (held.semi ? 'SEMI' : 'AUTO') : ''}</em>`;
-      setHTML(this.el.ammo, `<span class="mag${low}">${held.mag}</span><span class="res">/ ${pl.res[WEAPONS[held.id].cal]}</span><div class="wname" style="color:${RARITY[0].color}">${itemName(held)} ${fm}</div>`);
+      const dart = WEAPONS[held.id].dart;
+      setHTML(this.el.ammo, `<span class="mag${low}">${held.mag}</span><span class="res">/ ${dart ? '∞' : pl.res[WEAPONS[held.id].cal]}</span><div class="wname" style="color:${RARITY[0].color}">${dart ? `${itemName(held)} · fire a beeping dart to lure a guard away` : `${itemName(held)} ${fm}`}</div>`);
     } else if (held && held.kind === 'heal') {
       setHTML(this.el.ammo, `<span class="mag">${held.count}</span><div class="wname" style="color:${RARITY[itemRarity(held)].color}">${HEALS[held.id].name}</div>`);
     } else if (held && held.kind === 'throw') {

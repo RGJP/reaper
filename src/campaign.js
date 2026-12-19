@@ -692,6 +692,26 @@ export class Campaign {
     this.frags.push({ m, v, t: 10, coin: true, rang: false }); g.audio.swing();
     pl.knifeT = 0.45; pl.fireCd = 0.8;
   }
+  // The lure pistol's dart: off fast and nearly flat; where it strikes it sticks, and pings (see updateFrags).
+  fireDart(o, d) {
+    const g = this.g;
+    if (!this.dartMesh) {
+      // a slim dark dart, tip forward (+z): a needle, the body with its little beacon, and three fins
+      const grp = new THREE.Group(), dk = new THREE.MeshStandardMaterial({ color: '#2a2c2f', metalness: 0.6, roughness: 0.45 });
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.07, 10).rotateX(Math.PI / 2), dk);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.007, 0.03, 10).rotateX(Math.PI / 2), dk); tip.position.z = 0.05;
+      grp.add(body, tip);
+      for (let k = 0; k < 3; k++) { const f = new THREE.Mesh(new THREE.BoxGeometry(0.002, 0.018, 0.025), dk); const a = k / 3 * Math.PI * 2; f.position.set(Math.sin(a) * 0.009, Math.cos(a) * 0.009, -0.03); f.rotation.z = -a; grp.add(f); }
+      this.dartLedOn = new THREE.MeshBasicMaterial({ color: '#7dffd8', toneMapped: false }); this.dartLedOff = new THREE.MeshBasicMaterial({ color: '#0d2a24' });
+      const led = new THREE.Mesh(new THREE.SphereGeometry(0.0055, 8, 6), this.dartLedOff); led.name = 'led'; led.position.set(0, 0.006, -0.008); grp.add(led);
+      this.dartMesh = grp;
+    }
+    const m = this.dartMesh.clone(); m.getObjectByName('led').material = this.dartLedOff;
+    m.position.copy(o).addScaledVector(d, 0.5);
+    const v = d.clone().multiplyScalar(48);
+    m.lookAt(_d.copy(m.position).add(v)); g.scene.add(m);
+    this.frags.push({ m, v, t: 150, coin: true, dart: true, grav: 5, beepT: 0.4 });
+  }
   // A coin rings out: only the closest guard on foot comes over to see what it was, so one can be
   // drawn away from the others. (Tower guards stay at their posts.)
   lure(p, coin = null) {
@@ -702,6 +722,7 @@ export class Campaign {
       if (d < bd) { bd = d; best = b; }
     }
     if (best) best.lure(p, coin);
+    return best;
   }
   showArc() {
     const g = this.g, pl = g.player, held = pl.held();
@@ -756,12 +777,25 @@ export class Campaign {
     r.zone.scale.setScalar(R); r.zone.material.opacity = 0.88 + 0.12 * Math.cos(r.ph * Math.PI * 2);
     r.ripple.scale.setScalar((0.3 + 0.7 * r.ph) * R); r.ripple.material.opacity = 0.85 * (1 - r.ph);
   }
+  // A planted dart: a sonar ping and a blink every second or so; until a guard is on his way to it, each
+  // ping calls the nearest one over.
+  dartPing(f, dt) {
+    const led = f.m.getObjectByName('led');
+    if ((f.beepT -= dt) > 0) { if (f.beepT < 0.97 && led) led.material = this.dartLedOff; return; }
+    f.beepT = 1.1; if (led) led.material = this.dartLedOn;
+    const p = f.m.position;
+    this.g.audio.ping(p);
+    const L = f.lurer;
+    if (!(L && L.alive && L.coin === f && L.state === 'suspect')) f.lurer = this.lure(p, f);
+  }
   dropRing(f) { if (!f.ring) return; f.ring.grp.removeFromParent(); f.ring.zone.material.dispose(); f.ring.ripple.material.dispose(); f.ring = null; }
   updateFrags(dt) {
     const g = this.g;
     for (let i = this.frags.length - 1; i >= 0; i--) {
       const f = this.frags[i], p = f.m.position;
-      f.t -= dt; f.v.y -= 16 * dt; if (f.coin && !f.still) f.m.rotation.x += dt * 14;
+      f.t -= dt; f.v.y -= (f.grav ?? 16) * dt; if (f.coin && !f.dart && !f.still) f.m.rotation.x += dt * 14;
+      if (f.dart && !f.still && f.v.lengthSq() > 1) f.m.lookAt(_arcP.copy(p).add(f.v)); // nose first
+      if (f.dart && f.still && !f.taken) this.dartPing(f, dt);
       const sp = f.v.length();
       if (sp > 0.3 && !f.still) {
         _d.copy(f.v).divideScalar(sp);
@@ -774,7 +808,11 @@ export class Campaign {
             if (hit.normal.y > 0.6) { f.still = true; f.v.set(0, 0, 0); p.copy(hit.point).addScaledVector(hit.normal, 0.05); }
             else f.v.set(0, Math.min(0, f.v.y), 0);
           }
-          if (f.coin) {
+          if (f.dart) { // it sticks, a little way in, where it struck
+            f.still = true; f.v.set(0, 0, 0); p.copy(hit.point).addScaledVector(_d, 0.02);
+            if (hit.normal.y > 0.6) { f.landed = true; this.dangerRing(f); }
+            g.audio.clink(p);
+          } else if (f.coin) {
             if (hit.normal.y > 0.6) { f.landed = true; if (!f.ring) this.dangerRing(f); f.v.multiplyScalar(0.7); if (sp < 2.5) { f.still = true; f.m.rotation.x = 0; p.copy(hit.point).addScaledVector(hit.normal, 0.02); } }
             if (!f.rang) { f.rang = true; f.rt = 9; f.t = 120; g.audio.coin(p); this.lure(p, f); } // lies there until someone picks it up
           } else {

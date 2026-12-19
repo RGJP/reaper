@@ -42,6 +42,12 @@ Object.assign(WEAPONS, {
     reload: 2.1, spreadHip: 0.022, spreadAds: 0.005, range: 120, falloffStart: 25, falloffMin: 0.45,
     auto: false, recoil: 0.9, aiSpread: 0.04, adsFov: 66, mv: 300, zero: 25, silenced: true,
   },
+  // not a weapon: a gas pistol that plants a beeping dart, to draw a guard over to it (see campaign.fireDart)
+  lure: {
+    name: 'Lure Dart Pistol', short: 'LURE', dart: true, dmg: 0, headMul: 1, rate: 1.4, mag: 3,
+    reload: 2.0, spreadHip: 0.01, spreadAds: 0.002, range: 120, falloffStart: 120, falloffMin: 1,
+    auto: false, recoil: 0.35, aiSpread: 0.04, adsFov: 66, mv: 60, zero: 25, silenced: true,
+  },
 });
 
 export const WEAPON_IDS = Object.keys(WEAPONS);
@@ -52,8 +58,9 @@ export const CALIBRES = {
   '12g': { name: '12 gauge', max: 48, issue: 24, box: 8 },
   '7.62': { name: '7.62 mm', max: 120, issue: 60, box: 20 },
   '9mm': { name: '9 mm', max: 90, issue: 45, box: 15 },
+  dart: { name: 'Lure darts', max: 99, issue: 99, box: 3 }, // never runs out (see the reload)
 };
-const CAL_OF = { ar: '5.56', smg: '4.6', shotgun: '12g', sniper: '7.62', pistol: '9mm' };
+const CAL_OF = { ar: '5.56', smg: '4.6', shotgun: '12g', sniper: '7.62', pistol: '9mm', lure: 'dart' };
 for (const id of WEAPON_IDS) WEAPONS[id].cal = CAL_OF[id];
 // a box of rounds for a gun, or of a random calibre (weighted towards the common rifle round)
 export function ammoFor(id, rng = Math.random, n = 0) {

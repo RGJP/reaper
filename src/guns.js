@@ -580,7 +580,60 @@ const BUILD = {
     box(mag, 0.046, 0.012, 0.072, 0, -0.011, 0, P, -0.24); // floorplate
     return { mag, bolt: slide, sight: [0, 0.0562, 0.1], relief: 0.42, butt: 0.7, muzzle: [0, 0, -0.49], port: [0.03, 0.03, -0.04], R: [0, -0.093, 0.098], L: [-0.008, -0.115, 0.08], Lg: 1, magHold: [0, -0.175, 0.11], boltHold: [0, 0.03, 0.08], boltTravel: 0.06, integral: true, pistol: true };
   },
+  // The lure dart pistol: the M9's frame and grip, but a tall squared launcher housing on top, a fat short
+  // dart barrel, a gas cylinder under it, and the sonar mark on its back and side.
+  lure(b, p) {
+    const W = '#e9e6da';
+    // frame: shorter than the M9's at the front, where the gas cylinder takes over; the guard and trigger
+    plate(b, 0.036, [[-0.09, -0.012], [0.11, -0.012], [0.125, -0.03], [0.112, -0.05], [0.028, -0.05], [0.02, -0.038], [-0.08, -0.04], [-0.09, -0.03]], K);
+    box(b, 0.014, 0.011, 0.112, 0, -0.1, -0.025, K);
+    box(b, 0.014, 0.06, 0.011, 0, -0.07, -0.08, K, 0.12); box(b, 0.014, 0.012, 0.014, 0, -0.097, -0.076, K, 0.7);
+    box(b, 0.009, 0.022, 0.008, 0, -0.058, -0.018, ST, -0.15); box(b, 0.009, 0.018, 0.008, 0, -0.078, -0.014, ST, 0.35);
+    // grip: the M9's rake, with deep horizontal ribs instead of checkering
+    plate(b, 0.04, [[0.024, -0.048], [0.112, -0.046], [0.145, -0.172], [0.078, -0.177], [0.064, -0.135], [0.032, -0.09]], K);
+    plate(b, 0.05, [[0.04, -0.056], [0.104, -0.056], [0.134, -0.165], [0.084, -0.168], [0.072, -0.135], [0.044, -0.096]], P);
+    for (let i = 0; i < 7; i++) box(b, 0.054, 0.004, 0.05 - i * 0.002, 0, -0.068 - i * 0.014, 0.075 + i * 0.0048, '#18191b', -0.24);
+    // the gas cylinder under the barrel, a knurled cap at its front
+    tube(b, 0.012, 0.012, 0.15, 0, -0.026, -0.155, D, 16);
+    tube(b, 0.0128, 0.0128, 0.02, 0, -0.026, -0.235, S, 16); for (let i = 0; i < 4; i++) tube(b, 0.0132, 0.0132, 0.003, 0, -0.026, -0.229 - i * 0.004, P, 16);
+    // the launcher housing: squared and tall, a vent strip along each side, a flat top
+    plate(b, 0.046, [[-0.2, -0.012], [0.118, -0.012], [0.126, 0.028], [0.114, 0.044], [-0.19, 0.044], [-0.2, 0.034]], K);
+    for (const sx of [-1, 1]) {
+      box(b, 0.002, 0.03, 0.16, sx * 0.0232, 0.016, -0.075, D); // a raised side panel
+      for (let i = 0; i < 6; i++) box(b, 0.0025, 0.004, 0.018, sx * 0.0242, 0.006 + (i % 2) * 0.016, -0.14 + Math.floor(i / 2) * 0.03, '#101113'); // its vents
+      for (let i = 0; i < 6; i++) box(b, 0.002, 0.03, 0.004, sx * 0.0238, 0.017, 0.07 + i * 0.006, P); // grip serrations at the back
+    }
+    box(b, 0.03, 0.004, 0.25, 0, 0.046, -0.06, P); // the flat top strip
+    // the dart barrel: fat and short, flared at the muzzle, the dart's needle just inside it
+    tube(b, 0.0165, 0.0165, 0.06, 0, 0.016, -0.225, D, 22);
+    tube(b, 0.0195, 0.0168, 0.014, 0, 0.016, -0.258, S, 22); tube(b, 0.0125, 0.0125, 0.003, 0, 0.016, -0.2655, '#050505', 16);
+    tube(b, 0.0022, 0.0022, 0.012, 0, 0.016, -0.258, ST, 8);
+    // sights on the top strip: a rear notch with two dots, a post at the front
+    box(b, 0.034, 0.006, 0.016, 0, 0.051, 0.096, P);
+    for (const sx of [-1, 1]) { box(b, 0.0125, 0.014, 0.016, sx * 0.01025, 0.06, 0.096, P); tube(b, 0.0018, 0.0018, 0.001, sx * 0.0103, 0.062, 0.1042, W, 8); }
+    box(b, 0.012, 0.006, 0.016, 0, 0.051, -0.18, K); box(b, 0.0055, 0.016, 0.01, 0, 0.059, -0.18, P); tube(b, 0.0018, 0.0018, 0.001, 0, 0.0635, -0.1745, W, 8);
+    // the sonar mark: a dot and three arcs, pale on the dark finish, on the back where the eye sees it and on the left side
+    if (!lureDecal) {
+      const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d');
+      x.strokeStyle = x.fillStyle = '#c9e8e2'; x.lineCap = 'round';
+      x.beginPath(); x.arc(30, 64, 10, 0, 7); x.fill();
+      for (const [r, w] of [[28, 8], [50, 8], [72, 8]]) { x.lineWidth = w; x.beginPath(); x.arc(30, 64, r, -0.75, 0.75); x.stroke(); }
+      const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+      lureDecal = new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.6, metalness: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    }
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(0.028, 0.028), lureDecal); back.position.set(0, 0.009, 0.1312); back.rotation.x = 0.2; back.renderOrder = 4; p.add(back); // on the sloped back face
+    const side = new THREE.Mesh(new THREE.PlaneGeometry(0.034, 0.034), lureDecal); side.position.set(-0.0245, 0.016, -0.03); side.rotation.y = -Math.PI / 2; side.renderOrder = 4; p.add(side);
+    // the cocking knob at the back of the housing (moves when it fires)
+    const slide = new THREE.Group(); slide.position.set(0, 0.037, 0.128);
+    box(slide, 0.016, 0.01, 0.01, 0, 0, 0, S); box(slide, 0.026, 0.006, 0.007, 0, 0, 0.004, P);
+    // the dart magazine in the grip: a short case with three dart tails showing at its lips
+    const mag = new THREE.Group(); mag.position.set(0, -0.168, 0.11);
+    box(mag, 0.03, 0.13, 0.05, 0, 0.064, -0.016, '#303236', -0.24); box(mag, 0.012, 0.006, 0.04, 0, 0.128, -0.034, '#45484d', -0.24);
+    box(mag, 0.046, 0.012, 0.072, 0, -0.011, 0, P, -0.24);
+    return { mag, bolt: slide, sight: [0, 0.0705, 0.1], relief: 0.42, butt: 0.7, muzzle: [0, 0.016, -0.266], port: [0.03, 0.03, -0.04], R: [0, -0.093, 0.098], L: [-0.008, -0.115, 0.08], Lg: 1, magHold: [0, -0.175, 0.11], boltHold: [0, 0.03, 0.12], boltTravel: 0.03, integral: true, pistol: true };
+  },
 };
+let lureDecal = null;
 
 // The mark's colour, worn down to something that belongs on a gun.
 const MARK = '#ff00fe'; // stands in for a mark's colour in a shared build
@@ -785,7 +838,7 @@ export class Gun {
         hidden: empty ? [DROP_AT.smg, 0.32] : null,
       };
     }
-    if (this.id === 'pistol') {
+    if (this.spec.pistol) {
       // canted in, thumb the release, the old magazine falls (or is stripped and stowed), a fresh one
       // from the pouch is pushed up the grip and slapped home; empty, the locked slide is then sent
       const off = [POUCH[0] - M[0], POUCH[1] - M[1], POUCH[2] - M[2], 0.3];
@@ -881,7 +934,7 @@ export class Gun {
       }
     } else if (this.id === 'sniper' && shot < 0.09) bolt = Math.sin((shot / 0.09) * Math.PI) * T;
     else if (this.id === 'smg' && shot < 0.07) bolt = Math.sin((shot / 0.07) * Math.PI) * 0.03;
-    else if (this.id === 'pistol' && shot < 0.08) bolt = Math.sin((shot / 0.08) * Math.PI) * T;
+    else if (this.spec.pistol && shot < 0.08) bolt = Math.sin((shot / 0.08) * Math.PI) * T;
 
     this.bolt.position.set(this.boltPos.x, this.boltPos.y, this.boltPos.z + bolt);
     // turn about the pistol grip, which is where the gun is held
