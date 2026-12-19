@@ -164,9 +164,6 @@ export class TouchControls {
     } else if (p.kind === 'look' || (p.kind === 'btn' && ACT[p.name].look)) {
       // still waiting to become a throw, and the finger is on the move: this is a look round, not a throw
       if (p.timer && !p.throw && !p.drag && Math.hypot(x - p.sx, y - p.sy) >= TAP_SLOP) { clearTimeout(p.timer); p.timer = null; }
-      // in the sights a finger has to travel a little before it turns the view, so a tap that fires
-      // (see up) never nudges the aim first; once it is a drag, the whole way it has come is applied
-      if (p.ads && !p.drag) { if (Math.hypot(x - p.sx, y - p.sy) < TAP_SLOP) return; p.drag = true; }
       const st = this.g.settings, pl = this.g.player, now = performance.now();
       let k = 2.4 * (st.touchSens ?? 1) / (pl.sens || 1);
       // through a magnified optic: a little quicker overall, and a quick swipe carries the view much further
@@ -174,7 +171,12 @@ export class TouchControls {
       const v = Math.hypot(x - p.lx, y - p.ly) / Math.max(8, now - (p.lt || now - 16)); // px per ms
       p.v = (p.v || 0) * 0.6 + v * 0.4; p.lt = now;
       if (pl.scoped) k *= 1.35 * (1 + Math.min(2.2, Math.max(0, (p.v - 0.2) * 2)));
-      this.input.dx += (x - p.lx) * k; this.input.dy += (y - p.ly) * k;
+      const mx = (x - p.lx) * k, my = (y - p.ly) * k;
+      this.input.dx += mx; this.input.dy += my;
+      // in the sights the view follows the finger from the first pixel, for the finest corrections; what it
+      // moved is noted until the finger has gone far enough to be a drag, so that a touch that turns out to be
+      // a tap that fires (see up) can take it back and the shot goes exactly where the sights were
+      if (p.ads && !p.drag) { p.ax = (p.ax || 0) + mx; p.ay = (p.ay || 0) + my; if (Math.hypot(x - p.sx, y - p.sy) >= TAP_SLOP) p.drag = true; }
       p.lx = x; p.ly = y;
     }
   }
@@ -209,7 +211,7 @@ export class TouchControls {
         }
       }
       // in the sights, a tap anywhere on the look side fires one shot
-      else if (p.ads && !p.drag && performance.now() - p.t < 300 && this.aimOn && this.g.player.fp) this.tapFire();
+      else if (p.ads && !p.drag && performance.now() - p.t < 300 && this.aimOn && this.g.player.fp) { i.dx -= p.ax || 0; i.dy -= p.ay || 0; this.tapFire(); }
       return;
     }
     const a = ACT[p.name]; this.btn[p.name].classList.remove('dn');
