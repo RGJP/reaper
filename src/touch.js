@@ -45,6 +45,7 @@ const DRAWER = [
 ];
 
 const R = 54; // stick radius, CSS pixels
+const THROW_HOLD = 380; // ms a finger has to rest on the screen, still, before a grenade or the coin is readied
 const TAP_SLOP = 10; // how far a finger can wander and still be a tap, CSS pixels
 
 export class TouchControls {
@@ -115,9 +116,10 @@ export class TouchControls {
     } else {
       const p = { kind: 'look', lx: x, ly: y, sx: x, sy: y, t: performance.now(), ads: this.aimOn && this.g.player.fp && !hud.mapOpen };
       this.ptr.set(e.pointerId, p);
-      // a grenade or the coin in hand: a finger held on the screen draws the arc (dragging turns it), and
-      // letting go throws. A brief touch is only a touch, so nothing flies by accident.
-      if (this.throwing()) p.timer = setTimeout(() => { if (this.ptr.get(e.pointerId) === p && this.throwing()) { p.throw = true; this.input.mouse.l = true; this.input.mPressed.l = true; } }, 160);
+      // a grenade or the coin in hand: a finger held still on the screen for a moment draws the arc (after that,
+      // dragging turns it) and letting go throws. A finger that starts sliding first is only turning the view
+      // (see move), and a brief touch is only a touch, so nothing flies by accident.
+      if (this.throwing()) p.timer = setTimeout(() => { if (this.ptr.get(e.pointerId) === p && !p.drag && this.throwing()) { p.throw = true; this.input.mouse.l = true; this.input.mPressed.l = true; } }, THROW_HOLD);
     }
   }
 
@@ -159,6 +161,8 @@ export class TouchControls {
       this.knob.style.transform = `translate(${dx * kd}px, ${dy * kd}px)`;
       this.applyStick(p);
     } else if (p.kind === 'look' || (p.kind === 'btn' && ACT[p.name].look)) {
+      // still waiting to become a throw, and the finger is on the move: this is a look round, not a throw
+      if (p.timer && !p.throw && !p.drag && Math.hypot(x - p.sx, y - p.sy) >= TAP_SLOP) { clearTimeout(p.timer); p.timer = null; }
       // in the sights a finger has to travel a little before it turns the view, so a tap that fires
       // (see up) never nudges the aim first; once it is a drag, the whole way it has come is applied
       if (p.ads && !p.drag) { if (Math.hypot(x - p.sx, y - p.sy) < TAP_SLOP) return; p.drag = true; }
