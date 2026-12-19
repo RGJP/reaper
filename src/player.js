@@ -715,9 +715,9 @@ export class Player extends Actor {
     const lc = this.climb;
     this.animState.climb = lc && free ? { base: lc.l.rung0 - this.pos.y, gap: LADDER.gap, d: LADDER.d, move: lc.move ? lc.move.t : 1 } : null;
     if (free && !this.finisher && !this.chute && !this.climb && !this.rest) this.handleActions(dt, input);
+    else if (!this.chute) { g.hud.prompt(null); g.hud.progress(null); }
     // sat down for the rest: down a moment after it starts, back on his feet for the last stretch
     if (this.rest) this.task = this.rest.t > 0.05 && this.rest.t < this.rest.dur - 0.8 ? { kind: 'rest', t: this.rest.t / this.rest.dur, time: this.rest.t } : null;
-    else if (!this.chute) { g.hud.prompt(null); g.hud.progress(null); }
 
     this.animState.grab = this.finisher ? (this.finisher.talk ? Math.min(this.finisher.t, 0.3) : this.finisher.t) / TAKEDOWN : 0;
     this.animState.weapon = this.finisher ? 'none' : (this.held() ? (this.held().kind === 'weapon' ? 'rifle' : 'item') : 'none');
