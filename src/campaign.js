@@ -742,6 +742,11 @@ export class Campaign {
         if (hit) {
           p.copy(hit.point).addScaledVector(hit.normal, 0.08);
           f.v.addScaledVector(hit.normal, -2 * f.v.dot(hit.normal)).multiplyScalar(hit.normal.y > 0.6 ? 0.42 : 0.5);
+          // the player's own grenades land dead where the arc showed: no bounce, no roll; off a wall they drop straight down
+          if (f.kind && !f.enemy) {
+            if (hit.normal.y > 0.6) { f.still = true; f.v.set(0, 0, 0); p.copy(hit.point).addScaledVector(hit.normal, 0.05); }
+            else f.v.set(0, Math.min(0, f.v.y), 0);
+          }
           if (f.coin) {
             if (hit.normal.y > 0.6) { f.landed = true; if (!f.ring) this.dangerRing(f); f.v.multiplyScalar(0.7); if (sp < 2.5) { f.still = true; f.m.rotation.x = 0; p.copy(hit.point).addScaledVector(hit.normal, 0.02); } }
             if (!f.rang) { f.rang = true; f.rt = 9; f.t = 120; g.audio.coin(p); this.lure(p, f); } // lies there until someone picks it up
@@ -752,7 +757,7 @@ export class Campaign {
           }
         } else p.addScaledVector(f.v, dt);
       }
-      if (f.kind !== 'frag' && f.kind && !f.coin && sp > 0.3) f.m.rotation.z += dt * sp; // a canister tumbles
+      if (f.kind !== 'frag' && f.kind && !f.coin && !f.still && sp > 0.3) f.m.rotation.z += dt * sp; // a canister tumbles in flight
       if (!f.ring && !f.coin && f.kind !== 'smoke' && f.t < 1) this.dangerRing(f); // about to go off in the air: mark the ground under it
       if (f.ring) this.updateRing(f, dt);
       if (f.t <= 0 || f.taken) {
