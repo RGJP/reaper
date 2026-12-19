@@ -359,7 +359,7 @@ export class Player extends Actor {
     g.loot.autoPickup(this);
     this.animState.riding = true; this.animState.steer = b.steer;
     this.animState.weapon = 'none';
-    this.setHeld(null); this.setSlung(this.inv.find((it) => it && it.kind === 'weapon'));
+    this.setHeld(null);
     this.updateModel(dt);
     if (!b.car) placeRider(b, this.model);
     this.updateCamera(dt);
@@ -735,8 +735,7 @@ export class Player extends Actor {
     else if (held && held.kind === 'weapon') this.setHeld('rifle', held);
     else if (held) this.setHeld('item', held);
     else this.setHeld(null);
-    // the weapon not in use hangs across the back
-    this.setSlung(task && held && held.kind === 'weapon' ? held : this.inv.find((it) => it && it.kind === 'weapon' && !(this.mode === 'ground' && !this.finisher && it === held)));
+    // nothing hangs on his back but the pack: the hotbar is a bottomless kit, and a gun shows only in his hands
     // healing: the animation brings its own props, so the held one is put away meanwhile
     const using = this.mode === 'ground' && this.useT > 0 && held && held.kind === 'heal' ? HEALS[held.id] : null;
     this.animState.use = task ? { ...task, task: true } : using ? { kind: using.type === 'hp' ? 'wrap' : 'plate', t: this.useT / using.time, time: this.useT, big: held.id === 'shield_l' } : null;

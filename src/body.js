@@ -451,16 +451,28 @@ export function buildSoldier(o, fine = true) {
 
   }
   if (oper) {
-    // assault pack: flat, close to the back, with a rolled poncho under it
-    S.chunk(0.255, 0.33, 0.1, 0, 1.35, 0.228, '#cfc6a8', 'torso', { cam: 0.9, cut: 0.35, top: 0.86 });
-    S.chunk(0.2, 0.15, 0.05, 0, 1.295, 0.29, '#c3b998', 'torso', { cam: 0.9, cut: 0.4 });
-    S.chunk(0.23, 0.05, 0.095, 0, 1.502, 0.222, '#b9b08f', 'torso', { cam: 0.9, cut: 0.4 });
-    S.add(new THREE.CapsuleGeometry(0.045, 0.2, 3, fine ? 10 : 6), '#77704f', 'torso', { m: new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(0, 1.158, 0.215) });
+    // special-forces assault pack (Crye style): a slim, tall main bag riding high and tight on the back,
+    // a zip-on front panel of laser-cut webbing, side compression straps and a grab handle on top
+    const PK = '#cfc6a8', PD = '#c3b998', WB = '#4a4c3a';
+    S.chunk(0.3, 0.42, 0.14, 0, 1.33, 0.238, PK, 'torso', { cam: 0.9, cut: 0.3, top: 0.88 }); // main bag
+    S.chunk(0.262, 0.07, 0.13, 0, 1.55, 0.235, PD, 'torso', { cam: 0.9, cut: 0.5 }); // rounded top
+    S.chunk(0.24, 0.27, 0.045, 0, 1.3, 0.324, PK, 'torso', { cam: 0.9, cut: 0.4, top: 0.92 }); // front panel
+    S.chunk(0.27, 0.05, 0.12, 0, 1.13, 0.236, PD, 'torso', { cam: 0.9, cut: 0.45 }); // reinforced base
+    S.chunk(0.1, 0.018, 0.028, 0, 1.592, 0.223, WB, 'torso', { cut: 0.4 }); // grab handle
+    for (const s of [-1, 1]) {
+      S.chunk(0.05, 0.022, 0.15, s * 0.098, 1.555, 0.115, C.strap, 'torso', { cut: 0.4, rx: -0.5 }); // shoulder straps, curving down over the shoulders
+      for (const y of [1.22, 1.42]) { // compression straps and their buckles
+        S.box(0.006, 0.022, 0.13, s * 0.151, y, 0.238, WB, 'torso');
+        S.chunk(0.01, 0.03, 0.026, s * 0.154, y, 0.288, C.black, 'torso', { cut: 0.3 });
+      }
+    }
     if (fine) {
-      for (const s of [-1, 1]) { S.box(0.022, 0.3, 0.004, s * 0.082, 1.36, 0.281, C.strap, 'torso'); }
-      S.chunk(0.06, 0.04, 0.008, 0, 1.41, 0.282, '#474a39', 'torso');
+      for (let r = 0; r < 5; r++) for (const x of [-0.075, -0.025, 0.025, 0.075]) S.box(0.036, 0.007, 0.003, x, 1.2 + r * 0.04, 0.347, '#3b3d30', 'torso'); // laser-cut slots
+      S.box(0.26, 0.006, 0.004, 0, 1.508, 0.309, '#2b2c27', 'torso'); // zip
+      for (const x of [-0.11, 0.11]) S.chunk(0.012, 0.03, 0.006, x, 1.49, 0.312, '#2b2c27', 'torso', { cut: 0.3 });
+      S.box(0.085, 0.05, 0.004, 0, 1.4, 0.348, '#5d5b46', 'torso'); // velcro patch
       S.bar([0.1, 1.5, 0.2], [0.14, 1.58, 0.06], 0.011, 0.011, '#3b3a2e', 'torso'); S.bar([0.14, 1.58, 0.06], [0.145, 1.44, -0.135], 0.011, 0.009, '#3b3a2e', 'torso'); // drinking tube
-      S.bar([-0.085, 1.48, 0.23], [-0.095, 1.82, 0.28], 0.007, 0.004, C.black, 'torso', { seg: 5 });
+      S.bar([-0.11, 1.5, 0.24], [-0.12, 1.84, 0.29], 0.007, 0.004, C.black, 'torso', { seg: 5 }); // radio whip
     }
     // shemagh wrapped round the neck
     const sc = '#7d7657', sd = '#69634a';
