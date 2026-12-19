@@ -341,7 +341,7 @@ const BUILD = {
     // weapon light on the right rail, at the front: head, body, tail cap, and its switch cable
     box(b, 0.014, 0.018, 0.04, 0.044, 0.056, -0.385, K);
     tube(b, 0.0175, 0.0175, 0.03, 0.06, 0.06, -0.42, D, 18); tube(b, 0.0125, 0.0125, 0.075, 0.06, 0.06, -0.367, K, 16); tube(b, 0.0135, 0.0135, 0.014, 0.06, 0.06, -0.325, D, 16);
-    tube(b, 0.015, 0.015, 0.002, 0.06, 0.06, -0.4355, '#e4e6dc', 18); // its lens
+    tube(b, 0.015, 0.015, 0.002, 0.06, 0.06, -0.4355, '#5d6166', 18); // its lens
     tube(b, 0.0025, 0.0025, 0.12, 0.05, 0.04, -0.27, P, 6);
     // a tan laser box on the left rail
     box(b, 0.026, 0.038, 0.075, -0.052, 0.062, -0.38, TAN); box(b, 0.014, 0.016, 0.03, -0.04, 0.058, -0.38, TD);
@@ -377,7 +377,7 @@ const BUILD = {
     box(mag, 0.05, 0.014, 0.088, 0, -0.222, -0.052, P, 0.36);
     const bolt = new THREE.Group(); bolt.position.set(0, 0.088, 0.16);
     box(bolt, 0.018, 0.012, 0.1, 0, 0, -0.03, S); box(bolt, 0.075, 0.013, 0.018, 0, 0, 0.018, S);
-    return { mag, bolt, flip, flipGlass, flipOff: -1.9, flipEye: [-0.026, 0.026, 0.0795, 0.0215], sight: [0, 0.168, -0.04], relief: 0.27, butt: 0.48, muzzle: [0, 0.055, -0.528], port: [0.04, 0.066, -0.05], R: [0, -0.1, 0.135], L: [0, 0.045, -0.34], magHold: [0, -0.2, -0.1], boltHold: [-0.03, 0.088, 0.19], boltTravel: 0.085 };
+    return { mag, bolt, flip, flipGlass, flipOff: -3.4, flipEye: [-0.026, 0.026, 0.0795, 0.0215], sight: [0, 0.168, -0.04], relief: 0.27, butt: 0.48, muzzle: [0, 0.055, -0.528], port: [0.04, 0.066, -0.05], R: [0, -0.1, 0.135], L: [0, 0.045, -0.34], magHold: [0, -0.2, -0.1], boltHold: [-0.03, 0.088, 0.19], boltTravel: 0.085 };
   },
   smg(b, p, rc) { // MP7: a squared-off polymer block with a rail along its whole top, the magazine up the grip
     const PK = '#2a2c2f', PD = '#1d1f21', SL = '#0b0c0d';
@@ -392,7 +392,7 @@ const BUILD = {
       for (const [z, y] of [[-0.222, 0.028], [-0.068, 0.028], [0.106, 0.012]]) { tube(b, 0.0048, 0.0048, 0.003, sx * (z > 0 ? 0.0285 : 0.0245), y, z, '#3d4043', 12, 0, 0, Math.PI / 2); box(b, 0.001, 0.001, 0.006, sx * (z > 0 ? 0.0302 : 0.0262), y, z, SL); }
       // the ambidextrous selector over the grip, with its red markings behind it
       box(b, 0.004, 0.011, 0.026, sx * 0.0295, 0.03, 0.045, PD, 0.5);
-      box(b, 0.0012, 0.005, 0.012, sx * 0.0284, 0.016, 0.078, rc); box(b, 0.0012, 0.006, 0.006, sx * 0.0284, 0.03, 0.08, '#d9dcd8');
+      box(b, 0.0012, 0.005, 0.012, sx * 0.0284, 0.016, 0.078, rc); box(b, 0.0012, 0.006, 0.006, sx * 0.0284, 0.03, 0.08, '#45484c');
     }
     box(b, 0.003, 0.018, 0.046, 0.0258, 0.05, -0.0, SL); // the ejection port, right
     box(b, 0.01, 0.006, 0.016, -0.03, 0.002, 0.012, PD); // bolt release, left
@@ -420,11 +420,13 @@ const BUILD = {
     box(b, 0.05, 0.03, 0.012, 0, 0.05, 0.128, PD); // where they go in
     plate(b, 0.044, [[0.33, 0.082], [0.352, 0.082], [0.36, -0.058], [0.346, -0.072], [0.33, -0.03]], PK);
     box(b, 0.046, 0.15, 0.008, 0, 0.004, 0.359, '#181a1b'); // rubber pad
-    // micro red dot on a riser
-    box(b, 0.04, 0.036, 0.05, 0, 0.118, -0.02, K);
-    pipe(b, 0.035, 0.004, 0.07, 0, 0.168, -0.02, K);
-    tube(b, 0.013, 0.013, 0.02, 0.043, 0.168, -0.02, S, 12, 0, 0, Math.PI / 2); box(b, 0.02, 0.016, 0.02, 0, 0.208, -0.02, K);
-    lens(p, 'tube', 0.062, 0.062, 0, 0.168, -0.035);
+    // a tube red dot (Aimpoint style) on a riser: slim and long, flared a little at each end
+    box(b, 0.03, 0.056, 0.05, 0, 0.122, -0.02, K); box(b, 0.04, 0.01, 0.062, 0, 0.098, -0.02, D); // the riser, clamped on the rail
+    for (const z of [-0.04, 0.0]) ring(b, 0.0215, 0.0035, 0, 0.168, z, D, 28); // its rings round the tube
+    pipe(b, 0.0195, 0.0035, 0.1, 0, 0.168, -0.02, K);
+    pipe(b, 0.022, 0.004, 0.018, 0, 0.168, -0.072, K); pipe(b, 0.0215, 0.004, 0.014, 0, 0.168, 0.032, K); // objective and eyepiece ends
+    tube(b, 0.0095, 0.0095, 0.016, 0.026, 0.168, -0.01, S, 12, 0, 0, Math.PI / 2); tube(b, 0.0095, 0.0095, 0.016, 0, 0.192, -0.01, S, 12, 0); // turrets
+    lens(p, 'tube', 0.038, 0.038, 0, 0.168, -0.035);
     // 40 rounds of 4.6 mm, up inside the grip: only the lower half shows
     const mag = new THREE.Group(); mag.position.set(0, -0.03, 0.074);
     box(mag, 0.028, 0.2, 0.04, 0, -0.1, 0.013, '#2e3134', -0.13);
@@ -447,7 +449,7 @@ const BUILD = {
     box(b, 0.054, 0.15, 0.02, 0, -0.045, 0.515, P); box(b, 0.056, 0.014, 0.16, 0, 0.0, 0.38, rc);
     guard(b, 0.02, 0.11, -0.03);
     for (let i = 0; i < 4; i++) { // spare shells on the receiver
-      tube(b, 0.0115, 0.0115, 0.055, -0.042, 0.03, -0.07 + i * 0.03, '#9c2a22', 8, 0); tube(b, 0.012, 0.012, 0.014, -0.042, -0.003, -0.07 + i * 0.03, '#b08d4a', 8, 0);
+      tube(b, 0.0115, 0.0115, 0.055, -0.042, 0.03, -0.07 + i * 0.03, '#26282b', 8, 0); tube(b, 0.012, 0.012, 0.014, -0.042, -0.003, -0.07 + i * 0.03, '#45484d', 8, 0);
     }
     // iron sights: a ghost ring on the receiver, between two protective ears, and a front blade with a dot
     box(b, 0.034, 0.014, 0.06, 0, 0.087, 0.01, K); box(b, 0.026, 0.006, 0.02, 0, 0.097, 0.0, D);
@@ -582,7 +584,7 @@ const BUILD = {
 
 // The mark's colour, worn down to something that belongs on a gun.
 const MARK = '#ff00fe'; // stands in for a mark's colour in a shared build
-const paint = () => '#3b3d3f'; // no marks: the band that showed one is the gun's own finish
+const paint = () => '#2c2e31'; // no marks: the band that showed one is the gun's own finish
 // Leave out the parts too small to see on somebody else's gun.
 function trim(g) {
   const size = new THREE.Vector3();
@@ -643,6 +645,21 @@ const canGeo = (() => {
   return bakeGeometry(g);
 })();
 
+// The guns are built to a common sketch and then drawn out lengthwise to their real proportions (an MP7
+// is small, but still long and slim, not stubby): the model and every point on it that hands, eye and
+// muzzle use.
+const LONG = { smg: 1.3, ar: 1.1, shotgun: 1.1 };
+function stretch(id, body, glass, spec) {
+  const k = LONG[id] || 1;
+  if (k === 1) return spec;
+  const wrap = (g) => { if (!g) return; const w = new THREE.Group(); w.scale.z = k; for (const c of [...g.children]) w.add(c); g.add(w); };
+  for (const g of [body, glass, spec.mag, spec.bolt, spec.flip, spec.flipGlass]) wrap(g);
+  for (const g of [spec.mag, spec.bolt, spec.flip]) if (g) g.position.z *= k;
+  for (const key of ['sight', 'muzzle', 'port', 'R', 'L', 'magHold', 'boltHold', 'flipEye']) if (spec[key]) spec[key][2] *= k;
+  spec.butt *= k; spec.boltTravel *= k;
+  return spec;
+}
+
 export class Gun {
   constructor(id, rarity, thirdPerson = false, plain = false) {
     rarity = 0; // one version of every gun
@@ -657,7 +674,7 @@ export class Gun {
       if (!base) {
         const body = new THREE.Group(), glass = new THREE.Group();
         FINE = true;
-        const spec = BUILD[id](body, glass, MARK);
+        const spec = stretch(id, body, glass, BUILD[id](body, glass, MARK));
         FINE = false;
         spec.magAt = spec.mag.position.clone(); spec.boltAt = spec.bolt.position.clone(); if (spec.flip) spec.flipAt = spec.flip.position.clone();
         base = { spec, body: bakeGeometry(body), glass, mag: bakeGeometry(spec.mag), bolt: bakeGeometry(spec.bolt), flip: spec.flip ? bakeGeometry(spec.flip) : null };
@@ -679,7 +696,7 @@ export class Gun {
     if (!b) {
       const body = new THREE.Group(), glass = new THREE.Group();
       FINE = fine;
-      const spec = BUILD[id](body, glass, paint(rarity));
+      const spec = stretch(id, body, glass, BUILD[id](body, glass, paint(rarity)));
       FINE = false;
       spec.magAt = spec.mag.position.clone(); spec.boltAt = spec.bolt.position.clone(); if (spec.flip) spec.flipAt = spec.flip.position.clone();
       if (plain) { body.add(spec.bolt); if (spec.flip) { spec.flip.rotation.z = spec.flipOff; body.add(spec.flip); } trim(body); glass.clear(); }
