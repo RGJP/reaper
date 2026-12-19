@@ -493,15 +493,24 @@ html.touch #app { touch-action: none; }
 #touch .t-drawer button { position: static; height: 38px; border-radius: 0; font-size: 12px; letter-spacing: 1.4px; text-transform: uppercase; }
 
 /* a smaller HUD that keeps clear of the thumbs */
-html.touch #topright { right: calc(12px + env(safe-area-inset-right, 0px)); top: 12px; width: 96px; }
-html.touch #minimap { width: 96px; height: 96px; }
+/* the minimap: #topright and #minimap were both at 60%, so it showed at a washed-out 36% */
+html.touch #topright { right: calc(12px + env(safe-area-inset-right, 0px)); top: 12px; width: 96px; opacity: 1; }
+html.touch #minimap { width: 96px; height: 96px; opacity: 0.9; border-color: rgba(230, 232, 225, 0.5); box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45); }
 html.touch #loc { font-size: 9px; }
-html.touch #rightbottom { right: auto; left: 50%; bottom: 24px; transform: translateX(-50%); flex-direction: row; align-items: flex-end; gap: 10px; }
+/* bottom: ammo over the hotbar over the vitals, centred in the free lane between the resting stick
+   (left, out to ~150px) and the thumb cluster (right, in to ~230px), so the buttons never cover them */
+html.touch #rightbottom { left: calc(152px + env(safe-area-inset-left, 0px)); right: calc(236px + env(safe-area-inset-right, 0px)); bottom: 26px;
+  transform: none; flex-direction: column; align-items: center; gap: 3px; opacity: 0.85; }
 html.touch #rightbottom .rb-row { display: none; }
-html.touch #ammo { order: 2; } html.touch #hotbar { order: 1; }
-html.touch .slot { width: 40px; height: 34px; } html.touch .slot .ic { width: 34px; height: 22px; }
+html.touch #ammo { order: 1; max-width: 100%; display: flex; align-items: baseline; justify-content: center; gap: 4px; white-space: nowrap; text-align: center; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9); }
+html.touch #ammo .mag { font-size: 20px !important; line-height: 1; } html.touch #ammo .res { font-size: 11px; margin-left: 0; }
+html.touch #ammo .wname { margin-left: 6px; font-size: 10px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+html.touch #hotbar { order: 2; max-width: 100%; }
+html.touch .slot { flex: 0 1 38px; min-width: 26px; width: auto; height: 32px; }
+html.touch .slot .ic { width: 88%; max-width: 32px; height: 20px; }
 html.touch .slot.empty, html.touch .slot .k { display: none; }
-html.touch #vitals { left: 50%; bottom: 8px; width: 170px; transform: translateX(-50%); }
+html.touch #vitals { left: calc(152px + env(safe-area-inset-left, 0px)); right: calc(236px + env(safe-area-inset-right, 0px)); margin: 0 auto; bottom: 8px; width: 170px; transform: none; opacity: 0.85; }
+html.touch #bleed { top: -92px; }
 html.touch .kit { display: none !important; }
 html.touch .objective { left: calc(12px + env(safe-area-inset-left, 0px)); top: 10px; transform: scale(0.82); transform-origin: top left; }
 html.touch .objective small, html.touch .card small { display: none; }
