@@ -110,14 +110,14 @@ function sightMaterial(kind) {
       // Laser-lit hologram: a ring with a hash mark on each side and a fine dot in the middle,
       // grainy like real laser light, behind a wide coated window with rounded corners.
       void holographic(vec2 a, float d, float w) {
-        const float R = 0.0099; // a 68 MOA ring (1.13 degrees across)
+        const float R = 0.0115; // the ring (a touch larger than the real 68 MOA, to read at a glance)
         vec2 half_ = vec2(0.033, 0.025), q = abs(vQ * half_) - half_ + 0.007;
         float rim = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.007; // distance outside the window's edge
         if (rim > 0.0) discard;
         float lw = max(0.00032, w * 0.75); // about a minute of angle thick, never thinner than a pixel
         float line = 1.0 - smoothstep(lw, lw + w, abs(d - R));
-        // four short hash marks on the ring at the cardinal points, on its inside
-        float tick = (1.0 - smoothstep(lw, lw + w, min(abs(a.x), abs(a.y)))) * smoothstep(R - 0.0021 - w, R - 0.0021, d) * (1.0 - smoothstep(R, R + w, d));
+        // four short hash marks standing out from the ring at the cardinal points
+        float tick = (1.0 - smoothstep(lw, lw + w, min(abs(a.x), abs(a.y)))) * smoothstep(R - w, R, d) * (1.0 - smoothstep(R + 0.0034, R + 0.0034 + w, d));
         float dr = max(0.00016, w * 0.9); // the 1 MOA dot
         float dotc = 1.0 - smoothstep(dr, dr + w, d);
         float ret = max(max(line, tick), dotc);
@@ -213,38 +213,50 @@ function guard(g, z0, z1, y) { // trigger guard and trigger
   box(g, 0.01, 0.034, 0.008, 0, y - 0.018, z0 + (z1 - z0) * 0.55, ST, -0.25);
 }
 
-// Holographic weapon sight: a low base with the battery across the front and two buttons at the
-// back, and a thick wrap-round hood protecting a wide window.
+// Holographic weapon sight: a squared-off body in black anodised aluminium, the battery across the
+// front, the brightness buttons on the back face where the thumb finds them, and a thick hood with
+// rounded corners protecting a wide window.
 function holoSight(b, p) {
-  const Y = 0.168, H = '#2f3338', E = '#3a3f45', R = '#17191b';
-  // base, with the back sloping down behind the window
-  plate(b, 0.06, [[-0.088, 0.117], [0.052, 0.117], [0.052, 0.132], [0.018, 0.1405], [-0.088, 0.1405]], H);
-  box(b, 0.05, 0.012, 0.12, 0, 0.11, -0.02, E);
+  const Y = 0.168, H = '#1d2023', E = '#272b2f', R = '#0e0f10', B = '#151617';
+  // the body: no taller than the bottom of the window, running back past the hood to a flat rear face
+  box(b, 0.078, 0.0285, 0.12, 0, 0.12625, -0.029, H);
+  box(b, 0.05, 0.012, 0.12, 0, 0.108, -0.02, E); // the rail clamp under it
   // the CR123 lies across the front; its knurled cap with a coin slot is on the right
   tube(b, 0.0165, 0.0165, 0.07, 0, 0.1285, -0.092, H, 16, 0, 0, Math.PI / 2);
   tube(b, 0.0178, 0.0178, 0.007, 0.0385, 0.1285, -0.092, E, 24, 0, 0, Math.PI / 2);
   for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; box(b, 0.006, 0.0016, 0.0024, 0.0385, 0.1285 + Math.sin(a) * 0.0178, -0.092 + Math.cos(a) * 0.0178, R, a); } // knurling
   box(b, 0.0012, 0.0016, 0.016, 0.0422, 0.1285, -0.092, R); // coin slot
   // the QD lever and its throw lever on the left; the cross bolt nut on the right
-  box(b, 0.006, 0.018, 0.05, -0.0335, 0.112, -0.03, E); // clamp jaw
-  plate(b, 0.005, [[-0.054, 0.105], [-0.006, 0.108], [0.004, 0.117], [-0.006, 0.122], [-0.054, 0.119]], R, -0.0385); // the lever, closed along the base
-  tube(b, 0.0055, 0.0055, 0.006, -0.038, 0.113, -0.004, ST, 14, 0, 0, Math.PI / 2); // its pivot
-  tube(b, 0.0062, 0.0062, 0.006, 0.0335, 0.111, -0.03, S, 6, 0, 0, Math.PI / 2); // the nut
-  // the EXPS buttons on the left side: up, down and the night-vision switch
-  for (const [z, c] of [[0.008, R], [0.024, R], [0.04, '#2c3a2e']]) { box(b, 0.004, 0.0115, 0.0115, -0.0322, 0.127, z, c); box(b, 0.0012, 0.006, 0.006, -0.0346, 0.127, z, '#4f555b'); }
-  // the back is a plain sloped face with the serial plate
-  box(b, 0.034, 0.01, 0.0015, 0, 0.126, 0.0528, '#4d5257', -0.35);
+  box(b, 0.006, 0.016, 0.05, -0.0415, 0.109, -0.03, E); // clamp jaw
+  plate(b, 0.005, [[-0.054, 0.103], [-0.006, 0.106], [0.004, 0.114], [-0.006, 0.119], [-0.054, 0.117]], R, -0.0445); // the lever, closed along the base
+  tube(b, 0.0055, 0.0055, 0.006, -0.044, 0.111, -0.004, '#5b5e61', 14, 0, 0, Math.PI / 2); // its pivot
+  tube(b, 0.0062, 0.0062, 0.006, 0.0415, 0.109, -0.03, '#3a3d40', 6, 0, 0, Math.PI / 2); // the nut
   // windage and elevation screws on the right side
-  for (const z of [-0.012, 0.012]) { tube(b, 0.0062, 0.0062, 0.005, 0.031, 0.129, z, E, 14, 0, 0, Math.PI / 2); box(b, 0.002, 0.0016, 0.009, 0.034, 0.129, z, R); }
+  for (const z of [0.012, 0.022]) { tube(b, 0.0045, 0.0045, 0.004, 0.0405, 0.1295, z, E, 14, 0, 0, Math.PI / 2); box(b, 0.0016, 0.0014, 0.0065, 0.0428, 0.1295, z, R); }
+  // the back face: a recessed panel, the two square rubber buttons (up on the left, down on the right)
+  // with their arrows raised, a round boss between them and a screw at each corner
+  box(b, 0.066, 0.02, 0.002, 0, 0.1265, 0.0308, B);
+  const arrow = (x, up) => {
+    const sh = new THREE.Shape(); const k = up ? 1 : -1;
+    sh.moveTo(-0.0036, -0.0022 * k); sh.lineTo(0.0036, -0.0022 * k); sh.lineTo(0, 0.0026 * k); sh.closePath();
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.0008, bevelEnabled: false });
+    put(b, geo, '#3c4146', x, 0.1265, 0.0352);
+  };
+  for (const [x, up] of [[-0.019, true], [0.019, false]]) { box(b, 0.0145, 0.0135, 0.0034, x, 0.1265, 0.0333, '#1a1b1c'); arrow(x, up); }
+  tube(b, 0.0058, 0.0058, 0.0026, 0, 0.1265, 0.0322, E, 20); // the boss
+  tube(b, 0.0034, 0.0034, 0.0008, 0, 0.1265, 0.0338, '#3c4146', 16);
+  for (const sx of [-1, 1]) for (const y of [0.1175, 0.1355]) tube(b, 0.0019, 0.0019, 0.0012, sx * 0.0335, y, 0.0313, '#4a4e52', 10);
 
   // a frame round the window: an outline with chamfered shoulders, hollowed out, swept back along the barrel
   const frame = (w, y0, y1, cut, z0, z1, slant, hw, hh, c) => {
-    const s = new THREE.Shape([[-w, y0], [w, y0], [w, y1 - cut], [w - cut * 0.85, y1], [-w + cut * 0.85, y1], [-w, y1 - cut]].map(([x, y]) => new THREE.Vector2(x, y)));
+    const s = new THREE.Shape(); // rounded over the top, square where it meets the body
+    s.moveTo(-w, y0); s.lineTo(w, y0); s.lineTo(w, y1 - cut); s.quadraticCurveTo(w, y1, w - cut, y1);
+    s.lineTo(-w + cut, y1); s.quadraticCurveTo(-w, y1, -w, y1 - cut); s.closePath();
     const h = new THREE.Path(), r = 0.007, t = Y + hh, u = Y - hh;
     h.moveTo(-hw + r, u); h.lineTo(hw - r, u); h.quadraticCurveTo(hw, u, hw, u + r); h.lineTo(hw, t - r); h.quadraticCurveTo(hw, t, hw - r, t);
     h.lineTo(-hw + r, t); h.quadraticCurveTo(-hw, t, -hw, t - r); h.lineTo(-hw, u + r); h.quadraticCurveTo(-hw, u, -hw + r, u);
     s.holes.push(h);
-    const geo = new THREE.ExtrudeGeometry(s, { depth: z1 - z0, curveSegments: 6, bevelEnabled: true, bevelThickness: 0.0015, bevelSize: 0.0012, bevelSegments: 1 });
+    const geo = new THREE.ExtrudeGeometry(s, { depth: z1 - z0, curveSegments: 8, bevelEnabled: true, bevelThickness: 0.0015, bevelSize: 0.0012, bevelSegments: 1 });
     const pos = geo.attributes.position, mid = (z1 - z0) / 2;
     for (let i = 0; i < pos.count; i++) { // the top is shorter than the bottom, from both ends
       const z = pos.getZ(i), k = Math.max(0, pos.getY(i) - y0);
@@ -253,9 +265,9 @@ function holoSight(b, p) {
     geo.computeVertexNormals();
     put(b, geo, c, 0, 0, 0);
   };
-  frame(0.0435, 0.132, 0.2045, 0.012, -0.084, 0.004, 0.42, 0.0355, 0.0275, H); // hood
+  frame(0.0435, 0.13, 0.2045, 0.011, -0.084, 0.006, 0.3, 0.0355, 0.0275, H); // hood
   frame(0.0385, 0.139, 0.1975, 0.008, -0.046, -0.034, 0, 0.0328, 0.0248, R); // window frame inside it
-  for (const sx of [-1, 1]) for (const z of [-0.068, -0.018]) { tube(b, 0.0042, 0.0042, 0.003, sx * 0.0455, 0.1425, z, ST, 12, 0, 0, Math.PI / 2); box(b, 0.001, 0.0012, 0.005, sx * 0.0472, 0.1425, z, R); }
+  for (const sx of [-1, 1]) for (const z of [-0.066, -0.016]) { tube(b, 0.0036, 0.0036, 0.003, sx * 0.0455, 0.1425, z, '#4a4e52', 12, 0, 0, Math.PI / 2); box(b, 0.001, 0.0012, 0.0045, sx * 0.0472, 0.1425, z, R); }
   lens(p, 'holo', 0.066, 0.05, 0, Y, -0.04);
   // the name, engraved and filled in pale grey, along both sides of the hood
   if (FINE) {
