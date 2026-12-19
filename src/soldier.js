@@ -486,16 +486,7 @@ export class Soldier extends Actor {
     else if (g.time - this.group.seenAt < 6 && this.stateT > 2 && d > 12 && d < 140 && (this.cover || this.tact === 'hold' || post)) this.suppressFire(dt, d);
     if (post) return;
     this.tactT -= dt;
-    if (this.tactT <= 0) {
-      this.tactT = 2.5 + this.rng() * 3;
-      this.strafe = this.rng() < 0.35 ? 0 : this.rng() < 0.5 ? -1 : 1;
-      const r = this.rng();
-      this.tact = this.role === 'heavy' ? 'push' : r < 0.5 || this.reloadT > 0 || this.health < 45 ? 'cover' : r < 0.75 ? 'hold' : 'push';
-      this.cover = this.tact === 'cover' ? this.findCover() : null;
-      // some of them swing round the side
-      const f = this.rng() < 0.4 ? (this.rng() < 0.5 ? -1 : 1) * 14 : 0;
-      this.flank = { x: this.point.x - dz / d * f, z: this.point.z + dx / d * f };
-    }
+    if (this.tactT <= 0) this.decide(d, dx, dz);
     // dug in out of sight close by: smoke them out with a grenade, one man at a time
     if (!this.visible && this.nades > 0 && this.stateT > 5 && d > 8 && d < 30 && this.reloadT <= 0 && (this.nadeT -= dt) <= 0) {
       this.nadeT = 2 + this.rng() * 3;
@@ -505,8 +496,10 @@ export class Soldier extends Actor {
     if (this.supp > 0.55 && !this.cover) { this.wantCrouch = true; if (this.supp > 0.8) return; } // pinned down
     if (this.cover) {
       const c = this.cover, cd = Math.hypot(c.x - this.pos.x, c.z - this.pos.z);
-      if (cd > 1.1) { this.go = { x: c.x, z: c.z, speed: this.R.run }; return; }
-      this.wantCrouch = !this.visible || this.reloadT > 0 || this.tactT > 2.5; // down behind it, up to shoot
+      if (cd > 1.1) { this.go = { x: c.x, z: c.z, speed: this.R.run }; return; } // a dash, head down
+      // behind it: down for a breath, up over it for a burst or two, and down again
+      if ((this.peekT = (this.peekT ?? 0) - dt) <= 0) { this.peek = !this.peek; this.peekT = this.peek ? 1.6 + this.rng() * 1.8 : 1.4 + this.rng() * 2.2; }
+      this.wantCrouch = !this.peek || this.reloadT > 0 || this.supp > 0.6;
       return;
     }
     if (!this.visible) {
@@ -514,21 +507,43 @@ export class Soldier extends Actor {
       if (d > 3) this.go = { x: this.flank ? this.flank.x : this.point.x, z: this.flank ? this.flank.z : this.point.z, speed: d > 30 ? this.R.run : 3.6 };
       return;
     }
+    // out in the open with him in sight: no sidestepping about, he plants his feet (or a knee) and
+    // shoots, and before long goes for cover (see decide)
     const want = this.R.range;
     if (d > want + 10 && this.tact !== 'hold') this.go = { x: this.point.x, z: this.point.z, speed: 3.6 };
-    else if (this.strafe && this.tact !== 'hold') {
-      const back = d < want * 0.45 ? -1 : 0;
-      this.go = { x: this.pos.x + (-dz / d * this.strafe + dx / d * back) * 3, z: this.pos.z + (dx / d * this.strafe + dz / d * back) * 3, speed: 2.4, direct: true };
-    } else this.wantCrouch = d > 12;
+    else this.wantCrouch = d > 12 && this.role !== 'heavy';
   }
 
-  // Somewhere close that the player cannot see.
-  findCover() {
+  // What next, in a fight. A man fights from cover: a few seconds in the open at most, then behind
+  // something; from there he pops up to shoot, and now and then bounds up to the next cover nearer.
+  decide(d, dx, dz) {
+    const r = this.rng(), inCover = !!this.cover && Math.hypot(this.cover.x - this.pos.x, this.cover.z - this.pos.z) < 1.5;
+    const toCover = (c, t) => { this.tact = 'cover'; this.cover = c; this.tactT = t; this.peek = false; this.peekT = 0.6 + this.rng() * 0.8; };
+    if (this.role === 'heavy') { this.tact = 'push'; this.cover = null; this.tactT = 3 + r * 3; }
+    else if (this.reloadT > 0 || this.health < 45) { const c = inCover ? this.cover : this.findCover(); if (c) toCover(c, 6 + r * 4); else { this.tact = 'hold'; this.cover = null; this.tactT = 3; } }
+    else if (inCover) {
+      // been here a while: stay, or bound forward to the next cover
+      const c = r < 0.45 && d > 14 ? this.findCover(true) : null;
+      if (c) toCover(c, 7 + this.rng() * 5); else this.tactT = 5 + this.rng() * 5;
+    } else if (this.tact === 'hold' || r < 0.7) {
+      const c = this.findCover();
+      if (c) toCover(c, 7 + this.rng() * 5); else { this.tact = 'hold'; this.cover = null; this.tactT = 3 + this.rng() * 3; }
+    } else { this.tact = 'hold'; this.cover = null; this.tactT = 2.5 + this.rng() * 2.5; } // return fire first
+    // out of sight of him, some swing round the side
+    const f = this.rng() < 0.35 ? (this.rng() < 0.5 ? -1 : 1) * 14 : 0;
+    this.flank = { x: this.point.x - dz / d * f, z: this.point.z + dx / d * f };
+  }
+
+  // Somewhere close that the player cannot see. advance: somewhere further up, nearer him.
+  findCover(advance = false) {
     const g = this.game, P = g.physics, pl = g.player;
     let best = null, bs = 1e9;
     pl.eye(_e);
-    for (let i = 0; i < 10; i++) {
-      const a = this.rng() * Math.PI * 2, r = 2 + this.rng() * 9, x = this.pos.x + Math.cos(a) * r, z = this.pos.z + Math.sin(a) * r, y = g.world.heightAt(x, z);
+    const toward = Math.atan2(this.point.z - this.pos.z, this.point.x - this.pos.x), d0 = Math.hypot(this.point.x - this.pos.x, this.point.z - this.pos.z);
+    for (let i = 0; i < (advance ? 14 : 10); i++) {
+      const a = advance ? toward + (this.rng() - 0.5) * 1.8 : this.rng() * Math.PI * 2, r = advance ? 5 + this.rng() * 10 : 2 + this.rng() * 9;
+      const x = this.pos.x + Math.cos(a) * r, z = this.pos.z + Math.sin(a) * r, y = g.world.heightAt(x, z);
+      if (advance && Math.hypot(this.point.x - x, this.point.z - z) > d0 - 4) continue; // has to gain ground
       if (Math.abs(y - this.pos.y) > 2 || P.blockedAt(x, z, y, 0.45)) continue;
       _d.set(x - _e.x, y + 0.8 - _e.y, z - _e.z);
       const l = _d.length(); _d.divideScalar(l);
@@ -543,6 +558,7 @@ export class Soldier extends Actor {
 
   shoot(dt, pl, d) {
     if (this.reactT > 0 || this.reloadT > 0 || this.fireCd > 0) return;
+    if (this.role !== 'heavy' && Math.hypot(this.vel.x, this.vel.z) > 3.2) return; // running for cover: no firing from the hip on the move
     const g = this.game, w = this.weapon, def = WEAPONS[w.id];
     if (w.mag <= 0) { this.reloadT = def.reload + 0.4; if (this.rng() < 0.5) this.shout(['Reloading!', 'Changing mags!', 'Cover me, reloading!']); return; }
     if (Math.abs(angleWrap(this.face - this.yaw)) > 0.35) return;
