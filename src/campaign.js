@@ -723,11 +723,11 @@ export class Campaign {
     if (!this.ringTex) {
       const mk = (draw) => { const c = document.createElement('canvas'); c.width = c.height = 128; draw(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
       this.ringTex = mk((x) => {
-        const gr = x.createRadialGradient(64, 64, 0, 64, 64, 60); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(255,255,255,0.22)');
+        const gr = x.createRadialGradient(64, 64, 0, 64, 64, 60); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.55, 'rgba(255,255,255,0.08)'); gr.addColorStop(1, 'rgba(255,255,255,0.38)');
         x.fillStyle = gr; x.beginPath(); x.arc(64, 64, 60, 0, 7); x.fill();
-        x.strokeStyle = '#fff'; x.lineWidth = 5; x.beginPath(); x.arc(64, 64, 59, 0, 7); x.stroke();
+        x.strokeStyle = '#fff'; x.lineWidth = 7; x.beginPath(); x.arc(64, 64, 58, 0, 7); x.stroke();
       });
-      this.rippleTex = mk((x) => { x.strokeStyle = '#fff'; x.lineWidth = 6; x.beginPath(); x.arc(64, 64, 58, 0, 7); x.stroke(); });
+      this.rippleTex = mk((x) => { x.strokeStyle = '#fff'; x.lineWidth = 7; x.beginPath(); x.arc(64, 64, 58, 0, 7); x.stroke(); });
       this.ringGeo = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
     }
     const color = f.coin ? '#ffc93a' : '#ff2d1e'; // a coin gets a calm yellow beacon, a grenade a red warning
@@ -738,12 +738,13 @@ export class Campaign {
     f.ring = { grp, zone, ripple, R: (f.coin ? 0.55 : f.kind === 'flash' ? 1.4 : 1.7) / 0.93, ph: 0 };
   }
   updateRing(f, dt) {
-    const r = f.ring, p = f.m.position, near = r.grp.visible = p.distanceToSquared(this.g.camera.position) < 90 * 90;
+    const r = f.ring, p = f.m.position, d = p.distanceTo(this.g.camera.position), near = r.grp.visible = d < 110;
     if (!near) return;
     const urgent = f.coin ? 0 : clamp(1 - f.t / 3, 0, 1); r.ph = (r.ph + dt * (f.coin ? 0.7 : 1.4 + 3.6 * urgent)) % 1; // a grenade: one ripple a second at first, five at the end; a coin: a slow, steady pulse
     r.grp.position.set(p.x, f.landed ? p.y - 0.05 : Math.min(p.y, this.g.world.heightAt(p.x, p.z) + 0.05), p.z);
-    r.zone.scale.setScalar(r.R); r.zone.material.opacity = 0.5 + 0.15 * Math.cos(r.ph * Math.PI * 2);
-    r.ripple.scale.setScalar((0.3 + 0.7 * r.ph) * r.R); r.ripple.material.opacity = 0.55 * (1 - r.ph);
+    const R = r.R * Math.max(1, d / 22); // further off it grows, so it never shrinks to a speck on a small screen
+    r.zone.scale.setScalar(R); r.zone.material.opacity = 0.88 + 0.12 * Math.cos(r.ph * Math.PI * 2);
+    r.ripple.scale.setScalar((0.3 + 0.7 * r.ph) * R); r.ripple.material.opacity = 0.85 * (1 - r.ph);
   }
   dropRing(f) { if (!f.ring) return; f.ring.grp.removeFromParent(); f.ring.zone.material.dispose(); f.ring.ripple.material.dispose(); f.ring = null; }
   updateFrags(dt) {
