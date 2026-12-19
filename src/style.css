@@ -514,6 +514,10 @@ html.touch #ammo .wname { margin-left: 6px; font-size: 10px; min-width: 0; overf
 html.touch #hotbar { order: 2; max-width: 100%; }
 html.touch .slot { flex: 0 1 38px; min-width: 26px; width: auto; height: 32px; }
 html.touch .slot .ic { width: 88%; max-width: 32px; height: 20px; }
+/* counts (grenades, meds): a small dark badge in the corner, the icon moved up and aside to make room */
+html.touch .slot .cnt { right: 2px; bottom: 3px; min-width: 9px; padding: 0 3px; font-size: 10px; line-height: 12px; font-weight: 600; text-align: center;
+  color: #fff; background: rgba(8, 10, 9, 0.88); border-radius: 2px; }
+html.touch .slot:has(.cnt) .ic { width: 66%; max-width: 24px; height: 17px; transform: translate(-5px, -4px); }
 html.touch .slot.empty, html.touch .slot .k { display: none; }
 html.touch #vitals { left: calc(152px + env(safe-area-inset-left, 0px)); right: calc(236px + env(safe-area-inset-right, 0px)); margin: 0 auto; bottom: 8px; width: 170px; transform: none; opacity: 0.85; }
 html.touch #bleed { top: -92px; }
