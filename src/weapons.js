@@ -283,9 +283,9 @@ function flyRound(game, r, dt) {
     let dmg = def.dmg * (head ? def.headMul * (mine ? 1.5 : 1) : limb ? 0.7 : 1);
     if (travelled > def.falloffStart) dmg *= lerp(1, def.falloffMin, clamp((travelled - def.falloffStart) / (def.range - def.falloffStart), 0, 1));
     dmg = Math.round(dmg);
-    hitA.limbHit = limb;
+    hitA.limbHit = limb; hitA.hitAt = point;
     const h = hitA.takeDamage(dmg, shooter, head, r.start);
-    hitA.limbHit = false;
+    hitA.limbHit = false; hitA.hitAt = null;
     if (limb && !h.killed && !hitA.isPlayer) hitA.legT = Math.max(hitA.legT || 0, 8);
     res.total += dmg;
     if (dmg > res.best) { res.best = dmg; res.actor = hitA; res.head = head; res.damage = dmg; res.shield = h.shield; res.point = point; }

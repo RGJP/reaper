@@ -112,6 +112,7 @@ export class Actor {
       this.shield = Math.max(0, this.shield - sh * (this.isPlayer ? 1.15 : 1)); rem -= sh;
     }
     this.health -= rem;
+    this.lastHit = { head, limb: !!this.limbHit, cause, ox: origin ? origin.x : null, oz: origin ? origin.z : null, hx: this.hitAt ? this.hitAt.x : null, hz: this.hitAt ? this.hitAt.z : null };
     if (attacker && attacker !== this) { this.lastAttacker = attacker; this.attackedAt = this.game.time; }
     this.onDamaged(amount, attacker);
     if (this.health <= 0) { this.health = 0; this.die(attacker, cause); return { shield: sh > rem, killed: true }; }
@@ -135,14 +136,53 @@ export class Actor {
     this.mode = 'dead';
     this.deadT = 0;
     this.crouch = false;
+    this.fallPlan = this.planFall(cause); this.deadTwist = 0; this.fallSlid = 0; this.slideStop = false;
+    this.animState.fallPlan = this.fallPlan; this.animState.slide = 0; this.animState.fallK = 0;
     this.game.onKill(killer, this);
+  }
+
+  // How he goes down, from where the killing round struck and where it came from (see CharacterModel.topple).
+  planFall(cause) {
+    const h = this.lastHit, R = Math.random, yaw = this.bodyYaw ?? this.yaw;
+    if (this.isPlayer || !h || h.cause === 'knife' || this.animState.faceDown != null || this.crouch && R() < 0.3 && !h.head) return null;
+    const bx = Math.sin(yaw), bz = Math.cos(yaw); // the way his back faces
+    let dx = h.ox == null ? -bx : this.pos.x - h.ox, dz = h.oz == null ? -bz : this.pos.z - h.oz; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
+    const fromFront = dx * bx + dz * bz > 0; // the round travels towards his back
+    let down, hx = dx, hz = dz, P;
+    if (h.cause === 'blast') { down = !fromFront; P = { kick: 2.6, buckle: 0, sag: 0, snap: 1 }; }
+    else if (h.head) { down = !fromFront; P = { kick: 1.3 + R() * 0.4, buckle: 0, sag: 0, snap: R() < 0.5 ? 1 : -1 }; }
+    else if (h.limb) { // the leg it hit gives way and he goes down on that side
+      const rx = Math.cos(yaw), rz = -Math.sin(yaw), side = h.hx == null ? (R() < 0.5 ? 1 : -1) : Math.sign((h.hx - this.pos.x) * rx + (h.hz - this.pos.z) * rz) || 1;
+      down = R() < 0.5; hx = rx * side; hz = rz * side;
+      P = { kick: 0.65, buckle: 0.32, sag: 0.3, lean: -side * 0.35, leg: side > 0 ? 1 : 0 };
+    } else if (fromFront && R() < 0.6) { // the gut: he folds over it and pitches forward, towards the shooter
+      down = true; hx = -dx; hz = -dz;
+      P = { kick: 0.6, buckle: 0.42, sag: 0.4, hunch: 0.55, clutch: true };
+    } else { down = !fromFront; P = { kick: 0.7 + R() * 0.3, buckle: 0.12, sag: 0.12, hunch: 0.25, clutch: R() < 0.5 }; }
+    // turn him (over the fall) so the head ends up the way the body was going
+    const want = down ? Math.atan2(-hx, -hz) : Math.atan2(hx, hz);
+    let tw = want - yaw; tw = Math.atan2(Math.sin(tw), Math.cos(tw));
+    P.twist = Math.max(-1.3, Math.min(1.3, tw)); P.down = down;
+    return P;
   }
 
   updateModel(dt) {
     const m = this.model;
+    // falling: turning as he goes, and sliding along so the hips stay over the origin while the feet stay put
+    const fp = !this.alive && this.fallPlan, as = this.animState;
+    if (fp && !as.hauled) {
+      const k = Math.sqrt(Math.min(1, as.fallK || 0));
+      this.deadTwist = fp.twist * k;
+      const r = (this.bodyYaw ?? this.yaw) + this.deadTwist, up = fp.down ? -1 : 1, d = (as.slide || 0) - this.fallSlid;
+      if (d > 0 && !this.slideStop) {
+        const nx = this.pos.x + Math.sin(r) * up * d, nz = this.pos.z + Math.cos(r) * up * d;
+        if (this.game.physics.blockedAt(nx, nz, this.pos.y + 0.3, 0.25)) this.slideStop = true;
+        else { this.pos.x = nx; this.pos.z = nz; this.fallSlid = as.slide; }
+      }
+    }
     m.root.position.copy(this.pos);
     const face = this.bodyYaw ?? this.yaw;
-    m.root.rotation.y = face + (m.heal ? m.heal.turn : 0);
+    m.root.rotation.y = face + (m.heal ? m.heal.turn : 0) + (this.alive ? 0 : this.deadTwist || 0);
     if (!this.isPlayer) {
       const c = this.game.camera.position, dx = this.pos.x - c.x, dy = this.pos.y - c.y, dz = this.pos.z - c.z;
       const d2 = dx * dx + dy * dy + dz * dz; m.setDetail(m.detailOn ? d2 < 48 * 48 : d2 < 42 * 42); // well out, and with some slack so it never flickers this.close = d2 < 24 * 24;

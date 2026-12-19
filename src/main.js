@@ -4,6 +4,7 @@ import { missileMesh } from './airdefence.js';
 import { beam } from './soldier.js';
 import { glow, LIGHT_MATS } from './lamps.js';
 import * as THREE from 'three';
+import { Helicopter } from './heli.js';
 import { HEAT } from './body.js';
 import { mulberry32, lerp } from './util.js';
 import { World } from './world.js';
@@ -487,6 +488,33 @@ class Game {
       pl.pos.set(x, this.physics.groundAt(x, z, h.pos.y + 2, 0.3), z); pl.vel.set(0, 0, 0);
       pl.yaw = pl.bodyYaw = h.yaw + Math.PI / 2;
       this.hud.toast(TOUCH ? 'Beside the helicopter: tap USE to fly' : 'Beside the helicopter: press E to fly', 3);
+      this.lock();
+    });
+    // dev testing: a flyable helicopter of your own, set down side-on a good way off so its rotor clears you
+    document.getElementById('heliSpawnBtn').addEventListener('click', () => {
+      const C = this.campaign, pl = this.player, W = this.world, P = this.physics;
+      if (pl.riding) pl.dismount();
+      // try ahead first, then round the player, on level dry ground with nothing in the way
+      let spot = null;
+      for (let ring = 0; ring < 3 && !spot; ring++) for (let i = 0; i < 12 && !spot; i++) {
+        const a = pl.yaw + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 6), r = 14 + ring * 6;
+        const x = pl.pos.x - Math.sin(a) * r, z = pl.pos.z - Math.cos(a) * r, y = W.heightAt(x, z);
+        if (W.inWater(x, z, y + 0.5)) continue;
+        let ok = true;
+        for (const [ox, oz] of [[0, 0], [5, 0], [-5, 0], [0, 5], [0, -5], [8, 0], [-8, 0]]) {
+          const gy = P.groundAt(x + ox, z + oz, y + 6, 0.3);
+          if (Math.abs(gy - y) > 1.2 || P.blockedAt(x + ox, z + oz, gy + 0.5, 1.2) || P.blockedAt(x + ox, z + oz, gy + 2.5, 1.2)) { ok = false; break; }
+        }
+        if (ok) spot = { x, z, a };
+      }
+      if (!spot) { this.hud.toast('No clear ground for a helicopter here'); this.lock(); return; }
+      // the last one spawned goes, unless someone is in it
+      if (this.devHeli && !this.devHeli.rider && !this.devHeli.dead) { const o = this.devHeli; o.dispose(); C.helis = C.helis.filter((h) => h !== o); C.vehicles = C.vehicles.filter((v) => v !== o); }
+      const pos = new THREE.Vector3(spot.x, P.groundAt(spot.x, spot.z, W.heightAt(spot.x, spot.z) + 6, 0.5), spot.z);
+      const task = { kind: 'heli', done: true, dev: true, pos, yaw: spot.a + Math.PI / 2, mesh: new THREE.Group(), solids: [] }; // done already: not an objective
+      const h = new Helicopter(this, task); h.park();
+      C.helis.push(h); C.vehicles.push(h); this.devHeli = h;
+      this.hud.toast(TOUCH ? 'Helicopter ready: walk up and tap USE to fly' : 'Helicopter ready: walk up and press E to fly', 3);
       this.lock();
     });
     // ---- dev: invincibility, and a drop near any place on the map ----

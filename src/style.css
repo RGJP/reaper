@@ -470,7 +470,7 @@ html.touch #app { touch-action: none; }
 /* the MK18's magnifier: swing it in or out, above the aim button */
 #touch .t-mag { right: calc(122px + var(--sr)); bottom: 232px; width: 46px; height: 46px; display: none; }
 #touch .t-mag span { font-size: 13px; letter-spacing: 0.5px; }
-#touch.foot.has-mag .t-mag { display: flex; }
+#touch.foot.has-mag.aiming .t-mag { display: flex; } /* only while aiming down the sights */
 #touch.mag-on .t-mag { background: rgba(224, 166, 58, 0.22); border-color: #e0a63a; color: #fff; }
 /* behind an unaware man: knife or interrogate, side by side */
 #touch.can-talk .t-grab { right: calc(250px + var(--sr)); width: 108px; border-radius: 28px; }

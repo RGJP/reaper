@@ -148,8 +148,13 @@ export class CharacterModel {
     if (!this.fall) {
       this.fall = { down: s.faceDown ?? rnd() < 0.4, pose: REST[Math.floor(rnd() * REST.length)], flip: rnd() < 0.5, roll: (rnd() - 0.5) * 0.46, twist: (rnd() - 0.5) * 0.4, look: (rnd() < 0.5 ? -1 : 1) * (0.5 + rnd() * 0.5), stray: [0, 1, 2, 3].map(() => (rnd() - 0.5) * 0.12) };
       if (this.heal) { this.heal.update(dt, null); if (this.knife) this.knife.visible = false; }
+      const P = s.fallPlan;
+      if (P && !haul) { this.fall.down = P.down; this.fall.th = 0.05; this.fall.om = P.kick; this.fall.h0 = Math.max(0.45, this.hips.position.y - (s.ground ? s.ground(0, 0) / SC : 0)); this.fall.plan = P; }
     }
+    if (haul) this.fall.landed = true;
+    if (this.fall.plan && !this.fall.landed && !haul && this.topple(dt, s, this.fall)) return;
     const F = this.fall, up = F.down ? -1 : 1; // which way along z the head lies
+    if (haul) F.landed = true;
     if (haul) { F.pose = HAULED; F.flip = false; F.roll = 0; F.twist = 0; F.hauled = true; }
     else if (F.hauled) { F.hauled = false; F.pose = LET_GO; }
     // on the end of his arm: the shoulder of that arm hauled up off the ground and the chest with it,
@@ -197,6 +202,45 @@ export class CharacterModel {
       this.limb(this.hp[i], this.kn[i], THIGH, SHIN, -1, _v, _gv, k);
       turn(this.an[i].rotation, 'x', -0.55);
     }
+  }
+
+  // Going down: what the round did to him decides how. A head shot snaps the head back and he goes over
+  // stiff, away from the shot; a round in the gut folds him over it, knees giving, and he pitches forward;
+  // a leg goes from under him and he drops to that side. He pivots on his feet like a falling post,
+  // slow at first and faster all the way to the ground; then everything goes limp (lieDown takes over).
+  topple(dt, s, F) {
+    const P = F.plan, t = s.deadT || 0, up = F.down ? -1 : 1, SC = SIZE;
+    const g = (x, z) => (s.ground ? s.ground(x * SC, z * SC) / SC : 0);
+    const bk = P.buckle ? Math.min(1, t / P.buckle) : 1, kf = 1 - Math.exp(-14 * dt), ks = 1 - Math.exp(-30 * dt);
+    if (t >= P.buckle) { F.om += 7.5 * Math.sin(F.th + 0.06) * dt; F.th += F.om * dt; } else F.th += F.om * dt * 0.35;
+    const a = Math.min(F.th, Math.PI / 2);
+    s.fallK = a / (Math.PI / 2);
+    if (F.th >= 1.5) { F.landed = true; s.fallK = 1; return false; } // down: the limp settle from here
+    // the knees give as he sags (a gut or leg wound), and his height over his feet with them
+    const sag = P.sag * (bk * bk * (3 - 2 * bk)), h = F.h0 * (1 - sag), ca = Math.cos(a), sa = Math.sin(a);
+    s.slide = h * sa * SC; // the actor slides the body along so the hips stay over its origin
+    const g0 = g(0, 0);
+    _qt.setFromEuler(_eu.set(up * a + (P.hunch || 0) * bk * 0.3, 0, (P.lean || 0) * bk));
+    this.hips.quaternion.slerp(_qt, ks);
+    this.hips.position.set(0, g0 + 0.185 + (h - 0.185) * ca, 0);
+    const T = this.torso.rotation, H = this.head.rotation, turn = (o, p, v, k) => { o[p] += (v - o[p]) * k; };
+    turn(T, 'x', P.snap ? 0.25 * up : -(P.hunch || 0) * bk, kf); turn(T, 'y', 0, kf); turn(T, 'z', (P.lean || 0) * -0.6 * bk, kf);
+    if (P.snap) { turn(H, 'x', 0.75 * up, ks); turn(H, 'y', 0, kf); turn(H, 'z', P.snap * 0.25, kf); } // the head whips with the hit
+    else { turn(H, 'x', -0.35 * bk + 0.2 * up * s.fallK, kf); turn(H, 'y', 0, kf); turn(H, 'z', 0, kf); }
+    // the feet stay where they stood; with the body over, they are behind it
+    const hi = _qi.copy(this.hips.quaternion).invert();
+    for (const i of [0, 1]) {
+      const side = i ? 1 : -1, bent = P.leg === i ? 1 : 0;
+      _v.set(side * 0.11, g(side * 0.11, -up * h * sa) + 0.1 + bent * 0.18 * bk, -up * h * sa - bent * 0.12 * bk).sub(this.hips.position).applyQuaternion(hi);
+      _gv.set(side * 0.15, 0.1, -1).applyQuaternion(hi);
+      this.limb(this.hp[i], this.kn[i], THIGH, SHIN, -1, _v, _gv, kf);
+      turn(this.an[i].rotation, 'x', 0, kf);
+      // the arms: hands to the wound while he sags, then thrown out by the fall, trailing it
+      const clutch = P.clutch ? bk * (1 - s.fallK) : 0, fl = s.fallK;
+      _fv.set(side * (0.24 + 0.12 * fl) * (1 - clutch) + side * 0.07 * clutch, -0.5 + 0.38 * fl - 0.05 * clutch, -0.06 - up * 0.3 * fl - 0.16 * clutch).add(SHOULDER[i]);
+      this.arm(i, _fv, side, -0.4, 0.4, kf); this.hand(i, null, kf);
+    }
+    return true;
   }
 
   // The weapon slips out of a dead fighter's hands and settles on its side, flat on the ground.
@@ -550,4 +594,4 @@ export class CharacterModel {
     this.hand(0, _qh, ka);
   }
 }
-const _pole = V3();
+const _pole = V3(), _fv = V3();
