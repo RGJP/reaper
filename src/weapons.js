@@ -1,0 +1,340 @@
+// Item definitions, item/weapon models and the shared hitscan firing routine.
+import * as THREE from 'three';
+import { clamp, lerp } from './util.js';
+import { bakeGeometry, vertexMat } from './merge.js';
+import { seeThrough } from './physics.js';
+import { plainGun } from './guns.js';
+
+// One version of each weapon, as issued. (RARITY stays as a single neutral entry for the code that
+// still colours items by it.)
+export const RARITY = [{ name: '', color: '#d4d8d0' }];
+
+// Every weapon shares the same ammo pool so the inventory stays readable, but each
+// one has its own damage curve, cadence and role at range. rate is rounds a second; soldiers
+// fire more deliberately, at aiRate.
+export const WEAPONS = {
+  ar: {
+    name: 'M4A1', short: 'AR', dmg: 32, headMul: 1.6, rate: 13.3, aiRate: 5.5, mag: 30,
+    reload: 2.65, spreadHip: 0.03, spreadAds: 0.0035, range: 550, falloffStart: 100, falloffMin: 0.6,
+    auto: true, recoil: 0.5, aiSpread: 0.028, adsFov: 55, mv: 910, zero: 100,
+  },
+  smg: {
+    name: 'MP7 SMG', short: 'SMG', dmg: 21, headMul: 1.5, rate: 11, mag: 30,
+    reload: 2.2, spreadHip: 0.045, spreadAds: 0.007, range: 250, falloffStart: 50, falloffMin: 0.45,
+    auto: true, recoil: 0.62, aiSpread: 0.045, adsFov: 60, mv: 735, zero: 50,
+  },
+  shotgun: {
+    name: 'M870 Shotgun', short: 'SHOTGUN', dmg: 13, headMul: 1.35, rate: 0.95, mag: 6,
+    reload: 2.9, spreadHip: 0.055, spreadAds: 0.042, range: 75, falloffStart: 12, falloffMin: 0.25,
+    auto: false, recoil: 2.0, aiSpread: 0.05, adsFov: 62, pellets: 8, pelletSpread: 0.075, mv: 400,
+  },
+  sniper: {
+    name: 'MK14 DMR', short: 'DMR', dmg: 72, headMul: 2.0, rate: 7, aiRate: 1, mag: 20,
+    reload: 3.1, spreadHip: 0.055, spreadAds: 0.0012, range: 800, falloffStart: 250, falloffMin: 0.8,
+    auto: false, recoil: 1.4, aiSpread: 0.012, adsFov: 11, scoped: true, mv: 850, zero: 200,
+  },
+};
+
+// (sniper above) ...and a sidearm with its suppressor built on: always quiet, whatever V is set to.
+Object.assign(WEAPONS, {
+  pistol: {
+    name: 'M9 Silenced', short: 'PISTOL', dmg: 40, headMul: 2.2, rate: 6, mag: 15,
+    reload: 2.1, spreadHip: 0.022, spreadAds: 0.005, range: 120, falloffStart: 25, falloffMin: 0.45,
+    auto: false, recoil: 0.9, aiSpread: 0.04, adsFov: 66, mv: 300, zero: 25, silenced: true,
+  },
+});
+
+export const WEAPON_IDS = Object.keys(WEAPONS);
+// the ranges each rifle's sight can be zeroed for (PageUp / PageDown)
+export const ZEROS = { ar: [100, 200, 300, 400, 500], sniper: [100, 200, 300, 400, 500, 600, 700, 800] };
+// Each gun takes its own round. What the operator can carry of each, and what is issued at insertion.
+export const CALIBRES = {
+  '5.56': { name: '5.56 mm', max: 300, issue: 180, box: 30 },
+  '4.6': { name: '4.6 mm', max: 240, issue: 120, box: 40 },
+  '12g': { name: '12 gauge', max: 48, issue: 24, box: 8 },
+  '7.62': { name: '7.62 mm', max: 120, issue: 60, box: 20 },
+  '9mm': { name: '9 mm', max: 90, issue: 45, box: 15 },
+};
+const CAL_OF = { ar: '5.56', smg: '4.6', shotgun: '12g', sniper: '7.62', pistol: '9mm' };
+for (const id of WEAPON_IDS) WEAPONS[id].cal = CAL_OF[id];
+// a box of rounds for a gun, or of a random calibre (weighted towards the common rifle round)
+export function ammoFor(id, rng = Math.random, n = 0) {
+  const cal = id ? WEAPONS[id].cal : ['5.56', '5.56', '5.56', '4.6', '4.6', '7.62', '12g', '9mm'][(rng() * 8) | 0];
+  return { kind: 'ammo', cal, amount: n || CALIBRES[cal].box };
+}
+
+export const HEALS = {
+  // a pressure dressing stops the bleeding; a plate goes into the carrier; the IFAK is a proper patch-up
+  bandage: { name: 'Field Dressing', verb: 'Applying field dressing', time: 3.0, max: 6, amount: 10, cap: 100, type: 'hp', stop: true },
+  shield_s: { name: 'Armour Plate', verb: 'Inserting armour plate', time: 3.6, max: 4, amount: 50, cap: 100, type: 'sh' },
+  shield_l: { name: 'IFAK', verb: 'Treating wounds', time: 6, max: 2, amount: 45, cap: 100, type: 'hp', stop: true },
+};
+
+export function itemRarity(it) {
+  return 0;
+}
+export function itemName(it) {
+  if (it.kind === 'weapon') return WEAPONS[it.id].name;
+  if (it.kind === 'heal') return `${HEALS[it.id].name}${it.count > 1 ? ' x' + it.count : ''}`;
+  if (it.kind === 'ammo') return `${CALIBRES[it.cal || '5.56'].name} ×${it.amount}`;
+  if (it.kind === 'coin') return 'Coin';
+  if (it.kind === 'throw') return { frag: 'Frag grenade', smoke: 'Smoke grenade', flash: 'Flashbang' }[it.id];
+  return '?';
+}
+
+const mats = new Map();
+function mat(color, rough = 0.6, metal = 0.2, emissive = null, ei = 0) {
+  const k = [color, rough, metal, emissive, ei].join('|');
+  let m = mats.get(k);
+  if (!m) {
+    m = new THREE.MeshLambertMaterial({ color });
+    if (emissive) { m.emissive = new THREE.Color(emissive); m.emissiveIntensity = ei; }
+    mats.set(k, m);
+  }
+  return m;
+}
+function box(parent, w, h, d, x, y, z, m, rx = 0) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+  mesh.position.set(x, y, z); mesh.rotation.x = rx; mesh.castShadow = true; parent.add(mesh); return mesh;
+}
+function cyl(parent, r1, r2, h, x, y, z, m, rx = 0, rz = 0, seg = 10) {
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, h, seg), m);
+  mesh.position.set(x, y, z); mesh.rotation.x = rx; mesh.rotation.z = rz; mesh.castShadow = true; parent.add(mesh); return mesh;
+}
+
+function buildItemModel(item) {
+  const g = new THREE.Group();
+  switch (item.kind) {
+    case 'weapon': {
+      const r = plainGun(item.id, 0);
+      r.rotation.y = Math.PI / 2; r.scale.setScalar(0.8);
+      g.add(r); break;
+    }
+    case 'ammo': { // a steel ammo can: lid with a rim, carry handle, latch and a stencilled band
+      const od = mat('#6b7149', 0.8, 0.2), dk = mat('#51573a', 0.8, 0.2), y = mat('#c9a838', 0.7, 0.1);
+      box(g, 0.29, 0.18, 0.15, 0, 0, 0, od); box(g, 0.3, 0.035, 0.16, 0, 0.1, 0, dk);
+      box(g, 0.14, 0.015, 0.025, 0, 0.125, 0, dk); for (const x of [-0.06, 0.06]) box(g, 0.015, 0.025, 0.02, x, 0.115, 0, dk);
+      box(g, 0.03, 0.09, 0.02, 0.15, 0.04, 0, dk); box(g, 0.2, 0.02, 0.152, 0, -0.02, 0, y);
+      break;
+    }
+    case 'throw': {
+      if (item.id === 'frag') { // an M67: the round body, the spoon down its side, the pin ring
+        const b = new THREE.Mesh(new THREE.SphereGeometry(0.032, 14, 10), mat('#3f4834', 0.7, 0.1)); b.scale.y = 1.15; b.castShadow = true; g.add(b);
+        cyl(g, 0.012, 0.014, 0.022, 0, 0.042, 0, mat('#7c7f76', 0.4, 0.7), 0, 0, 8);
+        box(g, 0.008, 0.06, 0.012, 0.03, 0.02, 0, mat('#7c7f76', 0.4, 0.7));
+        cyl(g, 0.011, 0.011, 0.002, -0.018, 0.05, 0, mat('#a9aca3', 0.3, 0.9), Math.PI / 2, 0, 10);
+      } else { // smoke: an olive can with a band; flashbang: a black perforated tube
+        const smoke = item.id === 'smoke';
+        cyl(g, 0.03, 0.03, 0.12, 0, 0, 0, mat(smoke ? '#5c6350' : '#2d3135', 0.6, smoke ? 0.1 : 0.5), 0, 0, 14);
+        cyl(g, 0.0305, 0.0305, 0.02, 0, smoke ? 0.025 : 0, 0, mat(smoke ? '#c9c4b0' : '#1a1c1e', 0.8, 0.1), 0, 0, 14);
+        cyl(g, 0.012, 0.014, 0.02, 0, 0.07, 0, mat('#7c7f76', 0.4, 0.7), 0, 0, 8);
+        box(g, 0.008, 0.07, 0.012, 0.028, 0.02, 0, mat('#7c7f76', 0.4, 0.7));
+      }
+      break;
+    }
+    case 'coin': cyl(g, 0.045, 0.045, 0.012, 0, 0, 0, mat('#d9b04c', 0.3, 0.6), 0, 0, 18); break;
+    case 'frag': for (const x of [-0.1, 0.1]) { cyl(g, 0.07, 0.07, 0.12, x, 0, 0, mat('#3d4630'), 0, 0, 10); cyl(g, 0.03, 0.03, 0.06, x, 0.09, 0, mat('#8b8f86'), 0, 0, 6); } break;
+    case 'heal': {
+      if (item.id === 'bandage') {
+        // a field dressing: its olive packet, and a roll of gauze half out of it
+        box(g, 0.17, 0.03, 0.12, 0, -0.105, 0, mat('#767a58', 0.9, 0)); box(g, 0.11, 0.004, 0.07, 0.01, -0.088, 0, mat('#4a4d37', 0.9, 0));
+        cyl(g, 0.028, 0.028, 0.075, -0.035, -0.062, 0.065, mat('#cfc7b2', 0.95, 0), 0, Math.PI / 2, 10); box(g, 0.075, 0.003, 0.06, -0.035, -0.089, 0.1, mat('#cfc7b2', 0.95, 0));
+      } else if (item.id === 'shield_s') { // an armour plate in its cover, lying flat
+        box(g, 0.25, 0.024, 0.31, 0, -0.108, 0, mat('#4c5240', 0.9, 0)); box(g, 0.2, 0.026, 0.05, 0, -0.107, -0.11, mat('#2e3128', 0.9, 0));
+      } else { // an IFAK: an olive pouch with a red cross, its tear-off handle on top
+        box(g, 0.2, 0.09, 0.13, 0, -0.075, 0, mat('#5d6345', 0.9, 0)); box(g, 0.07, 0.004, 0.02, 0, -0.028, 0, mat('#a8322a', 0.8, 0)); box(g, 0.02, 0.004, 0.07, 0, -0.028, 0, mat('#a8322a', 0.8, 0));
+        box(g, 0.08, 0.02, 0.025, 0, -0.02, -0.06, mat('#2e3128', 0.9, 0));
+      }
+      break;
+    }
+    default: break;
+  }
+  return g;
+}
+
+// Every model is baked into a single mesh once and shared by all its copies.
+const baked = new Map();
+function bakedModel(key, build) {
+  let b = baked.get(key);
+  if (!b) {
+    const r = build(), group = r.group || r;
+    b = { geo: bakeGeometry(group), muzzle: r.muzzle ? r.muzzle.position.clone() : null };
+    baked.set(key, b);
+  }
+  return b;
+}
+function bakedGroup(b, castShadow) {
+  const g = new THREE.Group(), m = new THREE.Mesh(b.geo, vertexMat);
+  m.castShadow = castShadow; g.add(m);
+  return g;
+}
+export function createItemModel(item) {
+  return bakedGroup(bakedModel(`item:${item.kind}:${item.id}`, () => buildItemModel(item)), false);
+}
+
+const _muz = new THREE.Vector3();
+const _fd = new THREE.Vector3(), _fr = new THREE.Vector3(), _fu = new THREE.Vector3(), _a = new THREE.Vector3(), _q = new THREE.Vector3();
+const G = 9.81;
+const FIRST = 0.03; // the first 30 ms of a round's flight (25 m or so) are worked out on the spot
+const CRACK = 343;  // faster than sound, a passing round cracks; slower, it only whispers by
+
+// Rounds in flight. Every shot is a real projectile: it takes time to get there, falls as it goes,
+// loses punch with distance, and can be dodged at long range by a target that keeps moving.
+export const rounds = [];
+
+// Shared by the player and the soldiers. Pellets are rounds of their own. Hits close enough to land
+// within the first few hundredths of a second are settled at once and reported in the result.
+// opts.zero: the range the shot is sighted for (the player's rifle is zeroed; a soldier holds over
+// for the range he judges); opts.tracer: a visible tracer round (machine guns).
+export function fireWeapon(game, shooter, origin, dir, item, opts = {}) {
+  const def = WEAPONS[item.id];
+  const pellets = def.pellets || 1, mv = def.mv || 400;
+  const res = { hits: [], actor: null, head: false, damage: 0, total: 0, shield: false, killed: false, env: null, point: new THREE.Vector3().copy(origin), best: 0 };
+  shooter.muzzle(_muz);
+  // While scoped the player's model is hidden and shots leave from the eye: no flash or
+  // trail then, as either would cover the optic. Fights nobody is near enough to see need no effects either.
+  const seen = shooter.isPlayer || origin.distanceToSquared(game.camera.position) < 250 * 250;
+  const gunVisible = seen && shooter.model.muzzle && shooter.model.root.visible;
+  const zero = opts.zero ?? (shooter.isPlayer ? def.zero : null);
+  for (let p = 0; p < pellets; p++) {
+    _fd.copy(dir);
+    if (pellets > 1) {
+      _fr.set(-_fd.z, 0, _fd.x);
+      if (_fr.lengthSq() < 1e-8) _fr.set(1, 0, 0);
+      _fr.normalize();
+      _fu.crossVectors(_fr, _fd).normalize();
+      const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * (def.pelletSpread || 0);
+      _fd.addScaledVector(_fr, Math.cos(a) * r).addScaledVector(_fu, Math.sin(a) * r).normalize();
+    }
+    // sighted in: the bore points a touch above the line of sight, so the falling round crosses it at the zero
+    if (zero) { _fd.y += G * zero / (2 * mv * mv); _fd.normalize(); }
+    const r = {
+      shooter, item, def, res, seen, tracer: !!opts.tracer, pellets,
+      start: origin.clone(), pos: origin.clone(), vel: _fd.clone().multiplyScalar(mv), dist: 0, near: null, born: game.time,
+    };
+    if (!flyRound(game, r, FIRST)) { if (rounds.length < 300) rounds.push(r); }
+  }
+  if (gunVisible) game.effects.flash(shooter, (def.pellets || def.scoped ? 1.35 : 1) * (shooter.suppressed ? 0.4 : 1));
+  game.audio.shot(_muz, shooter.isPlayer, item.id, !!shooter.suppressed);
+  return res;
+}
+
+// Move every round in flight on by a frame.
+export function updateRounds(game, dt) {
+  game.effects.beginStreaks();
+  for (let i = rounds.length - 1; i >= 0; i--) {
+    const r = rounds[i];
+    if (flyRound(game, r, dt) || !r.shooter) rounds.splice(i, 1);
+  }
+  game.effects.endStreaks();
+}
+export function clearRounds() { rounds.length = 0; }
+
+// One leg of a round's flight. Returns true once it has struck something or run out of range.
+function flyRound(game, r, dt) {
+  const def = r.def, v = r.vel;
+  _a.copy(r.pos);
+  _fd.set(v.x * dt, v.y * dt - 0.5 * G * dt * dt, v.z * dt);
+  let len = _fd.length();
+  if (len < 1e-6) return true;
+  _fd.divideScalar(len);
+  let spent = false;
+  if (r.dist + len >= def.range) { len = Math.max(0, def.range - r.dist); spent = true; }
+  const shooter = r.shooter, mine = shooter.isPlayer;
+  const env = game.physics.raycast(_a, _fd, len, seeThrough);
+  let maxT = env ? env.t : len, hitA = null, head = false, limb = false;
+  for (const a of game.actors) {
+    if (a === shooter || !a.alive) continue;
+    if (!mine && !a.isPlayer) continue; // soldiers never hit one another
+    const h = a.rayHit(_a, _fd, maxT);
+    if (h) { maxT = h.t; hitA = a; head = h.head; limb = h.limb; }
+  }
+  // a helicopter in the way: rounds go into its airframe
+  let heliHit = null;
+  if (mine && game.campaign) for (const h of game.campaign.helis || []) {
+    if (h.dead || h.rider === shooter) continue;
+    _fu.copy(h.pos).setY(h.pos.y + 1.8).sub(_a);
+    const t = _fu.dot(_fd); if (t < 0 || t > maxT) continue;
+    if (_fu.lengthSq() - t * t < 2.3 * 2.3) { maxT = Math.max(0, t - 0.5); heliHit = h; hitA = null; }
+  }
+  // the alarm post's horn and beacon can be shot out
+  let alarmHit = null;
+  if (mine && game.campaign && game.campaign.alarms) {
+    const h = game.campaign.alarms.rayHit(_a, _fd, maxT);
+    if (h) { maxT = h.t; alarmHit = h.a; hitA = null; heliHit = null; }
+  }
+  const struck = !!(env || hitA || heliHit || alarmHit);
+  // what the round passes close to on the way: the crack overhead, and heads going down
+  passBy(game, r, _a, _fd, maxT, hitA);
+  // a faint streak of the round's path, never right at the muzzle
+  const camD = _q.copy(_a).sub(game.camera.position).lengthSq();
+  if ((r.seen || r.tracer) && camD < 300 * 300 && r.dist + maxT > 9) {
+    const from = Math.max(0, maxT - (r.tracer ? 12 : 6), 9 - r.dist);
+    if (maxT - from > 0.3) game.effects.streak(_q.copy(_a).addScaledVector(_fd, from), _fu.copy(_a).addScaledVector(_fd, maxT), r.tracer);
+  }
+  if (!struck) {
+    r.pos.addScaledVector(_fd, len); v.y -= G * dt; r.dist += len;
+    if (spent && mine && game.campaign) game.campaign.noise(r.pos, 4); // it lands somewhere out there
+    return spent;
+  }
+  const point = new THREE.Vector3().copy(_a).addScaledVector(_fd, maxT), travelled = r.dist + maxT, res = r.res, seen = camD < 250 * 250;
+  if (alarmHit) game.campaign.alarms.hit(alarmHit, point);
+  else if (heliHit) {
+    heliHit.hit(def.dmg * 0.3);
+    if (seen) game.effects.burst(point, null, 0x8a8a84, 5);
+    game.audio.metal(point);
+  } else if (hitA) {
+    // legs: no plate there, but nothing vital either: it slows a man down rather than drops him
+    let dmg = def.dmg * (head ? def.headMul * (mine ? 1.5 : 1) : limb ? 0.7 : 1);
+    if (travelled > def.falloffStart) dmg *= lerp(1, def.falloffMin, clamp((travelled - def.falloffStart) / (def.range - def.falloffStart), 0, 1));
+    dmg = Math.round(dmg);
+    hitA.limbHit = limb;
+    const h = hitA.takeDamage(dmg, shooter, head, r.start);
+    hitA.limbHit = false;
+    if (limb && !h.killed) hitA.legT = Math.max(hitA.legT || 0, 8);
+    res.total += dmg;
+    if (dmg > res.best) { res.best = dmg; res.actor = hitA; res.head = head; res.damage = dmg; res.shield = h.shield; res.point = point; }
+    res.killed = res.killed || h.killed;
+    res.hits.push({ actor: hitA, damage: dmg, head, shield: h.shield, killed: h.killed, point });
+    if (mine && shooter.onRoundHit) shooter.onRoundHit(hitA, dmg, head, h, travelled);
+    if (seen) game.effects.burst(point, null, h.shield ? 0x8a8a84 : 0xa33a30, r.pellets > 1 ? 4 : 8);
+  } else if (env) {
+    const c = env.c;
+    const col = !c ? 0x8a6a45 : c.kind === 'tree' ? 0x7a5230 : 0x857f76;
+    if (seen) game.effects.burst(point, env.normal, col, r.pellets > 1 ? 3 : 6);
+    if (seen && c && c.kind !== 'tree') game.effects.hole(point, env.normal);
+    if (seen && travelled > 12) game.audio.impact && game.audio.impact(point, c ? c.kind : 'ground');
+    if (!res.env) res.env = env;
+    // a round smacking into the wall beside a guard makes him look
+    if (mine && game.campaign) game.campaign.noise(point, r.pellets > 1 ? 3 : 6);
+  }
+  if (res.point.equals(r.start) || !res.actor) res.point.copy(point);
+  return true;
+}
+
+// The supersonic crack of a near miss: an enemy round past the player's head makes them flinch and
+// want to get down; the player's rounds past a soldier put him on his guard, or behind cover.
+function passBy(game, r, a, d, len, hit) {
+  const shooter = r.shooter, sonic = r.def.mv > CRACK;
+  if (!shooter.isPlayer) {
+    const pl = game.player;
+    if (!pl.alive || hit === pl || r.near) return;
+    _fr.set(pl.pos.x, pl.pos.y + (pl.prone ? 0.4 : 1.3), pl.pos.z).sub(a);
+    const t = clamp(_fr.dot(d), 0, len);
+    const miss = Math.sqrt(Math.max(0, _fr.lengthSq() - 2 * t * _fr.dot(d) + t * t));
+    if (miss < (sonic ? 3.2 : 1.2) && r.dist + t > 4) { r.near = true; pl.nearMiss(_fu.copy(a).addScaledVector(d, t), miss); }
+    return;
+  }
+  for (const b of game.bots) {
+    if (!b.alive || b === hit || b.mode !== 'ground' || !b.underFire) continue;
+    _fr.set(b.pos.x - a.x, b.pos.y + 1.4 - a.y, b.pos.z - a.z);
+    const along = _fr.dot(d);
+    if (along < -3 || along > len + 3) continue;
+    const t = clamp(along, 0, len), miss = Math.sqrt(Math.max(0, _fr.lengthSq() - 2 * t * along + t * t));
+    if (miss > (sonic ? 4 : 1.5)) continue;
+    if (!r.near) r.near = [];
+    if (r.near.includes(b)) continue;
+    r.near.push(b);
+    b.underFire(r.start, miss, sonic);
+  }
+}

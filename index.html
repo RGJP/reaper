@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>REAPER</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0a0d11" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <script>
+    // touch controls on phones and tablets (?touch=1 forces them on, ?touch=0 off); see src/touch.js
+    (function () {
+      var q = location.search, on = /[?&]touch=1/.test(q) || (!/[?&]touch=0/.test(q) && matchMedia('(pointer: coarse)').matches);
+      if (on) document.documentElement.classList.add('touch');
+    })();
+  </script>
+  <meta name="description" content="REAPER: an open-world tactical stealth shooter. One operator against an occupying army." />
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="./src/style.css" />
+</head>
+<body>
+  <div id="app"></div>
+
+  <div id="hud" class="hidden">
+    <div id="crosshair"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><b class="dot"></b></div>
+    <div id="hitmarker"><i></i><i></i><i></i><i></i></div>
+    <div id="dmgdir"></div>
+    <div id="nvg"><i></i></div>
+    <div id="suppress"></div>
+    <div id="vignette"></div>
+    <div id="scope">
+      <svg viewBox="-50 -50 100 100">
+        <defs>
+          <radialGradient id="scShade"><stop offset="0.8" stop-color="#000" stop-opacity="0"/><stop offset="0.94" stop-color="#000" stop-opacity="0.28"/><stop offset="1" stop-color="#000" stop-opacity="0.75"/></radialGradient>
+        </defs>
+        <circle r="46.4" fill="url(#scShade)"/>
+        <!-- chevron reticle: the tip is the point of aim, zeroed at 200 m; the ticks on the right are
+             the holds for 300, 400 and 500 m at the optic's base magnification -->
+        <g stroke="#0a0a0a" stroke-opacity="0.85" stroke-width="0.12" fill="none">
+          <path d="M0 3.4 V15 M1.9 0 H4.2 M-1.9 0 H-4.2 M1.9 0.35 H2.9 M1.9 0.71 H3.3 M1.9 1.06 H2.9"/>
+        </g>
+        <g fill="#0a0a0a" fill-opacity="0.85" font-family="Arial, sans-serif" font-size="0.55"><text x="3.1" y="0.55">3</text><text x="3.5" y="0.9">4</text><text x="3.1" y="1.27">5</text></g>
+        <path class="chev" d="M0 0 L1.4 2.3 H0.85 L0 0.9 L-0.85 2.3 H-1.4Z"/>
+      </svg>
+    </div>
+
+    <div id="topright">
+      <canvas id="minimap" width="210" height="210"></canvas>
+      <div id="loc"></div>
+    </div>
+
+    <div id="banner"></div>
+    <div id="centerMsg"></div>
+    <div id="toasts"></div>
+    <div id="prompt"></div>
+    <div id="progress"><div class="label"></div><div class="bar"><i></i></div></div>
+
+    <div id="vitals">
+      <div class="bar shield"><b></b><i></i><span></span></div>
+      <div class="bar health"><b></b><i></i><span></span></div>
+    </div>
+
+    <div id="rightbottom">
+      <div class="rb-row"><div id="bikeAb"></div></div>
+      <div id="ammo"></div>
+      <div id="hotbar"></div>
+    </div>
+  </div>
+
+  <div id="bigmap" class="hidden"><canvas width="760" height="760"></canvas><div class="hint">Move the mouse and click to set a waypoint · right click to clear · M to close</div></div>
+
+  <!-- shown until the island is built and the game runs smoothly, see boot() in main.js -->
+  <div id="loading">
+    <svg class="sight" viewBox="-100 -100 200 200" aria-hidden="true">
+      <g class="ring"><circle r="92" /><path d="M0 -98 V-80 M0 98 V80 M-98 0 H-80 M98 0 H80" /></g>
+      <g class="ring rev"><circle r="70" /></g>
+    </svg>
+    <div class="logo">REAPER</div>
+    <div class="track"><i id="loadBar"></i></div>
+    <div class="stage" id="loadStage" role="status">Starting up</div>
+    <div class="tip" id="loadTip"></div>
+  </div>
+
+  <div id="menu" class="hidden">
+    <div class="logo">REAPER</div>
+    <div class="tag">Behind enemy lines. No backup. No extraction.</div>
+    <div class="career" id="career"></div>
+    <button id="playBtn">DEPLOY</button>
+    <button id="newBtn" class="hidden">Start a new campaign</button>
+    <div class="menu-row">
+      <div class="settings" data-settings></div>
+      <div class="controls" data-controls></div>
+    </div>
+  </div>
+
+  <div id="pause" class="hidden">
+    <div class="pz">
+      <aside class="pz-side">
+        <div class="pz-title">PAUSED</div>
+        <div class="pz-op" id="pzOp"></div>
+        <nav class="pz-nav">
+          <button id="resumeBtn" class="pz-btn pz-primary">Resume <kbd>Esc</kbd></button>
+          <button class="pz-btn pz-tab on" data-tab="settings">Settings</button>
+          <button class="pz-btn pz-tab" data-tab="controls">Controls</button>
+          <button class="pz-btn pz-tab" data-tab="dev">Dev</button>
+        </nav>
+        <div class="pz-foot">
+          <button id="quitBtn" class="pz-btn pz-quit">Save and quit to menu</button>
+        </div>
+      </aside>
+      <section class="pz-main">
+        <div class="pz-pane" data-pane="settings"><div class="settings" data-settings></div></div>
+        <div class="pz-pane hidden" data-pane="controls"><div class="controls" data-controls></div></div>
+        <div class="pz-pane hidden" data-pane="dev"><div class="dev" id="devPane"></div>
+          <div class="sgroup dev-g"><h4>Vehicles</h4><button id="heliBtn" class="pz-btn pz-dev">Beside the helicopter at Camp Halberd</button></div></div>
+      </section>
+    </div>
+  </div>
+  <div id="fps"></div>
+  <div id="endscreen" class="hidden"></div>
+  <div id="rotate"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="16" y="6" width="16" height="30" rx="2.5"/><path d="M10 38a14 14 0 0 0 24 4M34 42l1-5-5 1"/></svg><span>Turn your device sideways</span></div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

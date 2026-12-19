@@ -1,0 +1,263 @@
+// Things the player can drive (E to get in or out): a dirt motorbike, summoned with B, and the
+// armoured 4x4s parked around the island. Either can run soldiers over.
+import * as THREE from 'three';
+import { GRAV } from './actor.js';
+import { bakeGeometry, vertexMat } from './merge.js';
+import { jeepBody, wheel, JEEP, COL, paint, box, cyl, side } from './props.js';
+import { clamp, damp } from './util.js';
+
+export const BIKE_COOLDOWN = 20;
+const MAX_SPEED = 24, BOOST_SPEED = 32, REVERSE = 6;
+export const BIKE_SCALE = 0.86; // the model is drawn oversize: this brings it to a real enduro's (21-inch front wheel, seat at 0.9 m)
+
+// An enduro bike in army trim: frame, fork and one wheel, each baked into a single mesh.
+let parts = null;
+function bikeParts() {
+  if (parts) return parts;
+  const C = { tyre: '#1c1c1b', steel: '#8d9296', alloy: '#6d7276', dark: '#24272a', black: '#151617', paint: '#6a7150', paintDark: '#4a5138', seat: '#1d1c1a', rubber: '#141414', kit: '#75694c' };
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  const tube = (g, c, r, ...pts) => { for (let i = 1; i < pts.length; i++) { // a pipe through some points
+    a.set(...pts[i - 1]); b.set(...pts[i]); const l = a.distanceTo(b), m = cyl(g, c, r, r, l + r * 0.6, 0, 0, 0, 0, 0, 0, 7);
+    m.position.copy(a).add(b).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(up, b.clone().sub(a).normalize());
+  } };
+  const disc = (g, c, r, w, x, y, z, seg = 14) => cyl(g, c, r, r, w, x, y, z, 0, 0, Math.PI / 2, seg);
+
+  const wh = new THREE.Group();
+  const ring = (c, R, t, sx) => { const m = new THREE.Mesh(new THREE.TorusGeometry(R, t, 7, 24), paint(c)); m.rotation.y = Math.PI / 2; m.scale.z = sx; wh.add(m); };
+  ring(C.tyre, 0.37, 0.062, 0.95); ring(C.alloy, 0.305, 0.02, 1.5);
+  for (let i = 0; i < 26; i++) { const t = (i / 26) * Math.PI * 2; for (const s of i % 2 ? [0] : [-1, 1]) box(wh, C.tyre, 0.034, 0.028, 0.05, s * 0.036, Math.cos(t) * (0.432 - Math.abs(s) * 0.012), Math.sin(t) * (0.432 - Math.abs(s) * 0.012), t); } // knobbles
+  disc(wh, C.dark, 0.045, 0.14, 0, 0, 0, 10);
+  for (let i = 0; i < 14; i++) { const t = (i / 14) * Math.PI * 2, s = i % 2 ? 1 : -1, u = t + s * 0.3; tube(wh, C.steel, 0.0045, [s * 0.045, Math.cos(t) * 0.04, Math.sin(t) * 0.04], [0, Math.cos(u) * 0.3, Math.sin(u) * 0.3]); }
+  for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.RingGeometry(0.085, 0.13, 18), paint(C.steel)); m.position.x = s * 0.07; m.rotation.y = s * Math.PI / 2; wh.add(m); }
+
+  const fk = new THREE.Group(); // its origin is the front axle; the legs rake back
+  for (const s of [-1, 1]) {
+    const leg = (t) => [s * 0.1, t * 0.76, t * 0.27];
+    tube(fk, C.dark, 0.034, leg(-0.03), leg(0.5)); tube(fk, C.steel, 0.026, leg(0.5), leg(1.0)); cyl(fk, C.black, 0.039, 0.039, 0.05, ...leg(0.5), -0.34, 0, 0, 8);
+    tube(fk, C.dark, 0.016, [s * 0.04, 0.86, 0.3], [s * 0.1, 0.93, 0.29], [s * 0.2, 0.94, 0.3], [s * 0.39, 0.945, 0.355]); // handlebar
+    tube(fk, C.rubber, 0.022, [s * 0.275, 0.942, 0.32], [s * 0.4, 0.947, 0.358]); tube(fk, C.dark, 0.006, [s * 0.27, 0.94, 0.28], [s * 0.4, 0.935, 0.285]); // grip and lever
+    side(fk, C.paintDark, [[0.2, 0.9], [0.21, 1.02], [0.26, 0.99], [0.27, 0.88]], 0.13, 0.01, s * 0.335); // hand guard
+  }
+  tube(fk, C.dark, 0.016, [-0.11, 0.93, 0.29], [0.11, 0.93, 0.29]); tube(fk, C.alloy, 0.014, [-0.1, 0, 0], [0.1, 0, 0]);
+  for (const t of [0.8, 1]) box(fk, C.dark, 0.28, 0.045, 0.1, 0, t * 0.76, t * 0.27 + 0.02, -0.34);
+  side(fk, C.paint, [[-0.36, 0.5], [-0.2, 0.555], [0.1, 0.55], [0.3, 0.47], [0.3, 0.45], [0.1, 0.52], [-0.2, 0.525], [-0.36, 0.48]], 0.15, 0.01); // mudguard
+  side(fk, C.paint, [[0.06, 0.62], [0.11, 0.84], [0.19, 0.88], [0.22, 0.62]], 0.22, 0.04); // lamp cowl
+  cyl(fk, C.black, 0.082, 0.082, 0.04, 0, 0.73, 0.09, Math.PI / 2 - 0.2, 0, 0, 14); cyl(fk, '#f3edd2', 0.067, 0.067, 0.04, 0, 0.728, 0.078, Math.PI / 2 - 0.2, 0, 0, 14);
+  box(fk, C.black, 0.12, 0.05, 0.07, 0, 0.88, 0.2, 0.5);
+
+  const bd = new THREE.Group();
+  tube(bd, C.dark, 0.034, [0, 1.16, -0.45], [0, 0.93, -0.37]); // steering head, then the cradle
+  for (const s of [-1, 1]) {
+    tube(bd, C.dark, 0.02, [s * 0.02, 0.98, -0.39], [s * 0.1, 0.42, -0.25], [s * 0.1, 0.33, -0.1], [s * 0.1, 0.35, 0.2], [s * 0.1, 0.8, 0.25]);
+    tube(bd, C.dark, 0.018, [s * 0.1, 0.8, 0.2], [s * 0.08, 0.9, 0.88]); tube(bd, C.dark, 0.016, [s * 0.1, 0.52, 0.24], [s * 0.08, 0.88, 0.7]);
+    side(bd, C.alloy, [[0.16, 0.51], [0.2, 0.56], [0.78, 0.475], [0.78, 0.425], [0.2, 0.44]], 0.04, 0.008, s * 0.115); // swingarm
+    tube(bd, C.black, 0.02, [s * 0.11, 0.42, -0.04], [s * 0.29, 0.41, -0.04]); // foot pegs
+    side(bd, C.paint, [[-0.44, 0.98], [-0.2, 1.0], [-0.02, 0.86], [-0.2, 0.66], [-0.36, 0.64]], 0.06, 0.02, s * 0.14); // shrouds
+    side(bd, C.paintDark, [[0.02, 0.88], [0.6, 0.93], [0.52, 0.74], [0.18, 0.62]], 0.03, 0.01, s * 0.125); // side panels
+  }
+  tube(bd, C.alloy, 0.014, [-0.13, 0.45, 0.72], [0.13, 0.45, 0.72]);
+  side(bd, C.paint, [[-0.44, 1.0], [-0.3, 1.1], [-0.12, 1.08], [0.04, 0.97], [0.04, 0.86], [-0.36, 0.84]], 0.25, 0.06); cyl(bd, C.black, 0.04, 0.045, 0.03, 0, 1.1, -0.26, 0.1);
+  side(bd, C.seat, [[-0.1, 1.03], [0.06, 0.965], [0.35, 0.95], [0.72, 1.0], [0.76, 0.95], [0.4, 0.87], [0, 0.87]], 0.21, 0.035);
+  side(bd, C.paint, [[0.5, 0.92], [0.95, 0.99], [1.08, 0.97], [1.06, 0.94], [0.9, 0.945], [0.55, 0.87]], 0.16, 0.012); // tail
+  box(bd, C.black, 0.15, 0.2, 0.015, 0, 0.83, 1.02, -0.3); box(bd, '#a0281f', 0.12, 0.045, 0.04, 0, 0.945, 1.06);
+  // rack and bedroll
+  for (const s of [-1, 1]) tube(bd, C.dark, 0.01, [s * 0.11, 1.02, 0.66], [s * 0.11, 1.03, 0.98]);
+  cyl(bd, C.kit, 0.09, 0.09, 0.46, 0, 1.12, 0.84, 0, 0, Math.PI / 2, 10); for (const s of [-1, 1]) cyl(bd, C.black, 0.093, 0.093, 0.025, s * 0.12, 1.12, 0.84, 0, 0, Math.PI / 2, 10);
+  // engine: crankcase, covers, finned barrel, sump guard, radiators
+  side(bd, C.alloy, [[-0.2, 0.4], [-0.18, 0.6], [0.14, 0.62], [0.2, 0.46], [0.1, 0.36], [-0.14, 0.35]], 0.22, 0.03);
+  disc(bd, C.dark, 0.1, 0.27, 0, 0.47, 0.02); disc(bd, C.steel, 0.065, 0.285, 0, 0.47, 0.02); disc(bd, C.dark, 0.065, 0.25, 0, 0.5, -0.12);
+  const brl = new THREE.Group(); brl.position.set(0, 0.6, -0.1); brl.rotation.x = -0.2; bd.add(brl);
+  box(brl, C.dark, 0.15, 0.26, 0.16, 0, 0.1, 0); for (let i = 0; i < 5; i++) box(brl, C.alloy, 0.19, 0.012, 0.2, 0, 0.03 + i * 0.036, 0); box(brl, C.alloy, 0.16, 0.07, 0.18, 0, 0.235, 0);
+  side(bd, C.alloy, [[-0.3, 0.5], [-0.2, 0.32], [0.16, 0.31], [0.16, 0.33], [-0.18, 0.34], [-0.28, 0.5]], 0.24, 0);
+  for (const s of [-1, 1]) box(bd, C.black, 0.09, 0.3, 0.04, s * 0.1, 0.8, -0.38, -0.2);
+  tube(bd, '#6b5a4a', 0.021, [0.04, 0.72, -0.22], [0.09, 0.6, -0.31], [0.13, 0.44, -0.26], [0.145, 0.5, -0.05], [0.15, 0.62, 0.2]); // exhaust
+  tube(bd, C.dark, 0.024, [0.15, 0.62, 0.2], [0.16, 0.7, 0.4]); const can = cyl(bd, C.steel, 0.052, 0.05, 0.42, 0.165, 0.8, 0.6, 1.17, 0, 0, 10); cyl(bd, C.black, 0.035, 0.04, 0.03, 0.165, 0.885, 0.8, 1.17, 0, 0, 10); can.updateMatrix();
+  // rear shock, chain
+  tube(bd, C.steel, 0.02, [0, 0.85, 0.16], [0, 0.5, 0.28]); for (let i = 0; i < 6; i++) { const t = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.009, 5, 10), paint('#8a3a22')); t.position.set(0, 0.6 + i * 0.036, 0.246 - i * 0.012); t.rotation.x = Math.PI / 2 - 0.32; bd.add(t); }
+  disc(bd, C.alloy, 0.1, 0.012, -0.085, 0.45, 0.72, 16); for (const y of [0.1, -0.1]) tube(bd, C.black, 0.009, [-0.085, 0.45 + y, 0.72], [-0.085, 0.47 + y * 0.35, 0.16]);
+  return (parts = { wheel: bakeGeometry(wh), fork: bakeGeometry(fk), body: bakeGeometry(bd) });
+}
+
+export function buildBikeMesh() {
+  const P = bikeParts(), root = new THREE.Group(), body = new THREE.Group(), fork = new THREE.Group(); // body: pitched and leaned as one piece
+  const part = (geo, to) => { const m = new THREE.Mesh(geo, vertexMat); m.castShadow = m.receiveShadow = true; to.add(m); return m; };
+  root.add(body); body.add(fork); fork.position.set(0, 0.45, -0.74); root.scale.setScalar(BIKE_SCALE);
+  part(P.body, body); part(P.fork, fork);
+  const front = part(P.wheel, fork), rear = part(P.wheel, body); rear.position.set(0, 0.45, 0.72);
+  return { root, body, front, rear, fork };
+}
+
+export class Motorbike {
+  constructor(game, pos, yaw, mesh = buildBikeMesh()) {
+    this.game = game;
+    this.name = 'Motorbike'; this.max = MAX_SPEED; this.boost = BOOST_SPEED; this.power = 11; this.grip = 2.6; this.reach = 1.3;
+    this.pos = pos.clone();
+    this.vel = new THREE.Vector3();
+    this.yaw = yaw; this.speed = 0;
+    this.radius = 0.55; this.height = 1.3; this.onGround = true;
+    this.rider = null;
+    this.lean = 0; this.tilt = 0; this.steer = 0; this.spin = 0;
+    this.hitCd = new Map();
+    this.spawnT = 0;
+    this.mesh = mesh;
+    this.mesh.root.position.copy(this.pos);
+    this.mesh.root.rotation.y = yaw;
+    game.scene.add(this.mesh.root);
+  }
+
+  dispose() { this.mesh.root.removeFromParent(); }
+
+  // Seat position, used to place the rider.
+  seat(out) { return out.copy(this.pos); }
+
+  update(dt, input) {
+    const g = this.game, ph = g.physics;
+    const riding = !!this.rider && input;
+    const fwdX = -Math.sin(this.yaw), fwdZ = -Math.cos(this.yaw);
+    const thr = riding ? (input.down('KeyW') ? 1 : 0) - (input.down('KeyS') ? 1 : 0) : 0;
+    const steerIn = riding ? (input.down('KeyA') ? 1 : 0) - (input.down('KeyD') ? 1 : 0) : 0;
+    const boost = riding && input.down('ShiftLeft') && thr > 0;
+    const inWater = g.world.inWater(this.pos.x, this.pos.z, this.pos.y + 0.3);
+    const cap = inWater ? 6 : boost ? this.boost : this.max;
+
+    if (this.onGround) {
+      if (thr > 0) this.speed += (this.speed < cap ? this.power * (boost ? 1.35 : 1) : -6) * dt;
+      else if (thr < 0) this.speed -= (this.speed > 0.5 ? 26 : 7) * dt;
+      else this.speed = damp(this.speed, 0, riding ? 0.5 : 2.5, dt);
+      if (riding && input.down('Space')) this.speed = damp(this.speed, 0, 4, dt); // hand brake
+      this.speed = clamp(this.speed, -REVERSE, Math.max(cap, this.speed - 10 * dt));
+      // gravity along the slope: slower uphill, faster downhill
+      const hHere = g.world.heightAt(this.pos.x, this.pos.z), hAhead = g.world.heightAt(this.pos.x + fwdX * 1.5, this.pos.z + fwdZ * 1.5);
+      this.speed -= clamp((hAhead - hHere) / 1.5, -1, 1) * GRAV * 0.55 * dt;
+    }
+    // steering is sharper at low speed and gentler when fast; it reverses when backing up
+    this.steer = damp(this.steer, steerIn, 8, dt);
+    const sp = Math.abs(this.speed);
+    const turn = this.steer * this.grip * Math.min(1, sp / 4) / (1 + sp / 22) * Math.sign(this.speed || 1);
+    if (this.onGround) this.yaw += turn * dt;
+
+    const prevX = this.pos.x, prevZ = this.pos.z;
+    this.vel.x = -Math.sin(this.yaw) * this.speed;
+    this.vel.z = -Math.cos(this.yaw) * this.speed;
+    this.vel.y -= GRAV * dt;
+    const wasGround = this.onGround, vyBefore = this.vel.y;
+    ph.moveCharacter(this, dt);
+    // hitting a wall or a tree: lose most of the speed
+    const moved = ((this.pos.x - prevX) * -Math.sin(this.yaw) + (this.pos.z - prevZ) * -Math.cos(this.yaw)) / dt;
+    if (sp > 3 && Math.abs(moved) < sp * 0.45) {
+      const impact = sp - Math.abs(moved);
+      this.speed = moved * 0.3;
+      if (impact > 6) {
+        g.audio.bump(this.pos, impact);
+        if (this.rider && this.rider.isPlayer) this.rider.shakeT = Math.min(0.4, impact * 0.02);
+      }
+    }
+    if (this.onGround && !wasGround && vyBefore < -9 && this.rider) g.audio.land();
+
+    if (this.rider) this.runOver(dt);
+
+    this.pose(dt, sp, fwdX, fwdZ);
+  }
+
+  pose(dt, sp, fwdX, fwdZ) {
+    const g = this.game;
+    // visuals: pitch to the terrain, lean into turns, spin the wheels
+    const m = this.mesh;
+    const hF = g.world.heightAt(this.pos.x + fwdX * 0.75, this.pos.z + fwdZ * 0.75);
+    const hB = g.world.heightAt(this.pos.x - fwdX * 0.75, this.pos.z - fwdZ * 0.75);
+    const tiltT = this.onGround ? Math.atan2(hF - hB, 1.5) : clamp(this.vel.y * 0.03, -0.4, 0.4);
+    this.tilt = damp(this.tilt, tiltT, 10, dt);
+    this.lean = damp(this.lean, this.rider ? -this.steer * Math.min(1, sp / 12) * 0.38 : 0.18, 6, dt);
+    this.spin += (this.speed / (0.45 * BIKE_SCALE)) * dt;
+    m.root.position.copy(this.pos);
+    m.root.rotation.set(0, this.yaw, 0);
+    m.body.rotation.set(this.tilt, 0, this.lean);
+    m.front.rotation.x = -this.spin; m.rear.rotation.x = -this.spin;
+    m.fork.rotation.y = this.steer * 0.35;
+    if (this.spawnT < 1) { this.spawnT = Math.min(1, this.spawnT + dt * 4); const s = 0.4 + 0.6 * this.spawnT; m.root.scale.setScalar(s * BIKE_SCALE); }
+  }
+
+  // Ride into a bot to knock it down: damage scales with speed.
+  runOver() {
+    const g = this.game, sp = Math.abs(this.speed);
+    if (sp < (this.car ? 5 : 9)) return;
+    for (const b of g.bots) {
+      if (!b.alive || b.mode !== 'ground') continue;
+      const dx = b.pos.x - this.pos.x, dz = b.pos.z - this.pos.z, dy = b.pos.y - this.pos.y;
+      if (dx * dx + dz * dz > this.reach * this.reach || Math.abs(dy) > 1.5) continue;
+      const last = this.hitCd.get(b) || -9;
+      if (g.time - last < 1) continue;
+      this.hitCd.set(b, g.time);
+      const dmg = Math.round(sp * (this.car ? 9 : 4));
+      const res = b.takeDamage(dmg, this.rider, false, null, 'bike');
+      if (this.rider.isPlayer) {
+        this.rider.damageDealt += dmg;
+        g.hud.hitmarker(false, res.killed);
+      }
+      const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
+      b.vel.x += fx * sp * 0.5; b.vel.z += fz * sp * 0.5; b.vel.y = 5;
+      g.effects.burst(b.pos.clone().setY(b.pos.y + 1), new THREE.Vector3(fx, 0.5, fz), 0xffffff, 8);
+      g.audio.bump(this.pos, 14);
+      this.speed *= 0.75;
+    }
+  }
+}
+
+// Riding pose helper: rider follows the bike's orientation.
+export function placeRider(bike, model) {
+  const r = model.root;
+  r.position.copy(bike.pos);
+  r.rotation.set(0, bike.yaw, 0);
+  model.body.rotation.set(bike.tilt, 0, bike.lean);
+}
+
+
+// Armoured 4x4. The hull is one baked mesh shared by every copy; the four wheels are separate.
+const hulls = new Map();
+let tyre = null;
+function carMesh(paint) {
+  if (!hulls.has(paint)) hulls.set(paint, bakeGeometry(paint === 'tan' ? jeepBody(COL.tan, COL.tanDark) : jeepBody(COL.olive, COL.oliveDark)));
+  if (!tyre) { const t = new THREE.Group(); wheel(t, JEEP.wheelR, 0.36, 0, 0, 0); tyre = bakeGeometry(t); }
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  const hull = new THREE.Mesh(hulls.get(paint), vertexMat); hull.castShadow = hull.receiveShadow = true; body.add(hull);
+  const wheels = JEEP.wheels.map(([x, z]) => { const m = new THREE.Mesh(tyre, vertexMat); m.position.set(x, JEEP.wheelR, z); m.rotation.order = 'YXZ'; m.castShadow = true; body.add(m); return m; });
+  return { root, body, wheels };
+}
+
+export class Car extends Motorbike {
+  constructor(game, pos, yaw, paint) {
+    super(game, pos, yaw, carMesh(paint));
+    this.name = 'Armoured 4x4'; this.car = true;
+    this.max = 19; this.boost = 25; this.power = 7.5; this.grip = 1.5; this.reach = 2.2;
+    this.radius = 1.2; this.height = 2.1; this.spawnT = 1; this.roll = 0;
+    this.colliders = [];
+  }
+  // Parked, it is solid; driven, it must not collide with itself.
+  park() {
+    this.unpark();
+    const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
+    for (const k of [-1.5, 0, 1.5]) this.colliders.push(this.game.physics.add({ type: 'cyl', kind: 'vehicle', x: this.pos.x + fx * k, z: this.pos.z + fz * k, r: 1.15, minY: this.pos.y - 0.5, maxY: this.pos.y + 2.1 }));
+    this.parked = true; this.settle = 1;
+  }
+  unpark() { for (const c of this.colliders) this.game.physics.remove(c); this.colliders.length = 0; this.parked = false; }
+  // Left alone: roll to a stop, then just sit there.
+  idle(dt) {
+    const c = this.game.camera.position, dx = this.pos.x - c.x, dz = this.pos.z - c.z;
+    this.mesh.root.visible = dx * dx + dz * dz < Math.min(240, this.game.scene.fog.far) ** 2;
+    if (this.parked) { if (this.settle > 0 && this.mesh.root.visible) { this.settle -= dt; this.pose(dt, 0, -Math.sin(this.yaw), -Math.cos(this.yaw)); } return; }
+    this.update(dt, null);
+    if (Math.abs(this.speed) < 0.3 && this.onGround) { this.speed = 0; this.vel.set(0, 0, 0); this.park(); }
+  }
+  pose(dt, sp, fwdX, fwdZ) {
+    const W = this.game.world, m = this.mesh, { x, y, z } = this.pos, rx = -fwdZ, rz = fwdX;
+    const at = (a, b) => { const h = W.heightAt(x + fwdX * a + rx * b, z + fwdZ * a + rz * b); return Math.abs(h - y) < 1.8 ? h : y; };
+    const tilt = this.onGround ? Math.atan2((at(1.6, 0.9) + at(1.6, -0.9) - at(-1.6, 0.9) - at(-1.6, -0.9)) / 2, 3.2) : clamp(this.vel.y * 0.02, -0.25, 0.25);
+    const roll = this.onGround ? Math.atan2((at(1.6, 0.9) + at(-1.6, 0.9) - at(1.6, -0.9) - at(-1.6, -0.9)) / 2, 1.8) : 0;
+    this.tilt = damp(this.tilt, tilt, 8, dt);
+    this.roll = damp(this.roll, roll + this.steer * Math.min(1, sp / 15) * -0.05, 7, dt);
+    this.spin += (this.speed / JEEP.wheelR) * dt;
+    m.root.position.copy(this.pos); m.root.rotation.set(0, this.yaw, 0);
+    m.body.rotation.set(this.tilt, 0, this.roll);
+    m.wheels.forEach((w, i) => { w.rotation.x = -this.spin; w.rotation.y = i < 2 ? this.steer * 0.45 : 0; });
+  }
+}

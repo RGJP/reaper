@@ -1,0 +1,277 @@
+// Tracers, muzzle flashes, debris, smoke and bullet holes (all pooled).
+import * as THREE from 'three';
+import { noiseMap } from './surface.js';
+
+const _d = new THREE.Vector3(), _s = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1), _one = new THREE.Vector3(1, 1, 1), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
+
+export class Effects {
+  constructor(scene) {
+    this.scene = scene;
+    const tg = new THREE.BoxGeometry(1, 1, 1); tg.translate(0, 0, 0.5);
+    // faint bullet trails: plain blending so they never glow
+    this.tracerMat = new THREE.MeshBasicMaterial({ color: 0xd8cdb0, transparent: true, opacity: 0.35, depthWrite: false });
+    this.tracers = [];
+    for (let i = 0; i < 60; i++) {
+      const m = new THREE.Mesh(tg, this.tracerMat); m.visible = false; m.frustumCulled = false; scene.add(m);
+      this.tracers.push({ mesh: m, from: new THREE.Vector3(), dir: new THREE.Vector3(), dist: 0, t: 0, active: false });
+    }
+    this.ti = 0;
+    // the streaks of rounds in flight, placed afresh every frame (see updateRounds in weapons.js)
+    this.tracerHot = new THREE.MeshBasicMaterial({ color: 0xffb070, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending });
+    this.streaks = [];
+    for (let i = 0; i < 48; i++) { const m = new THREE.Mesh(tg, this.tracerMat); m.visible = false; m.frustumCulled = false; scene.add(m); this.streaks.push(m); }
+    this.sn = 0;
+
+    const pg = new THREE.TetrahedronGeometry(0.05);
+    this.particles = [];
+    const N = 260;
+    for (let i = 0; i < N; i++) this.particles.push({ pos: new THREE.Vector3(), color: new THREE.Color(), size: 1, vel: new THREE.Vector3(), life: 0, max: 1 });
+    // all particles are one instanced draw call
+    this.bits = new THREE.InstancedMesh(pg, new THREE.MeshLambertMaterial({ color: 0xffffff }), N);
+    this.bits.setColorAt(0, new THREE.Color());
+    this.bits.frustumCulled = false; this.bits.visible = false; scene.add(this.bits);
+    this.pi = 0;
+
+    // smoke, dust, fire and blood: soft round sprites that swell and fade, one draw call
+    const M = 220;
+    this.soft = []; for (let i = 0; i < M; i++) this.soft.push({ pos: new THREE.Vector3(), vel: new THREE.Vector3(), color: new THREE.Color(), size: 1, grow: 1, life: 0, max: 1, rise: 0, alpha: 1, roll: 0, d: 0 });
+    this.si = 0;
+    const q = new THREE.PlaneGeometry(1, 1), sg = new THREE.InstancedBufferGeometry();
+    sg.index = q.index; sg.setAttribute('position', q.attributes.position); sg.setAttribute('uv', q.attributes.uv);
+    const attr = (k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(M * 4), 4); a.setUsage(THREE.DynamicDrawUsage); sg.setAttribute(k, a); return a; };
+    this.softA = attr('place'); this.softB = attr('tint'); this.softC = attr('spin');
+    this.puffs = new THREE.Mesh(sg, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms: { uNoise: { value: noiseMap } },
+      vertexShader: `attribute vec4 place; attribute vec4 tint; attribute vec4 spin; varying vec2 vQ; varying vec4 vT; varying float vS;
+        void main() {
+          vQ = uv * 2.0 - 1.0; vT = tint; vS = spin.x;
+          vec4 mv = viewMatrix * vec4(place.xyz, 1.0);
+          float a = vS * 6.28 + spin.y; mv.xy += mat2(cos(a), sin(a), -sin(a), cos(a)) * position.xy * place.w;
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: `uniform sampler2D uNoise; varying vec2 vQ; varying vec4 vT; varying float vS;
+        void main() {
+          float n = texture2D(uNoise, vQ * 0.13 + vS * 5.0).r * 0.65 + texture2D(uNoise, vQ * 0.4 + vS * 3.0).r * 0.35, d = length(vQ);
+          float a = smoothstep(0.0, 0.45, (1.0 - d) * 1.1 - (n - 0.4) * 1.3 * d) * (1.0 - smoothstep(0.8, 1.0, d)) * vT.a;
+          if (a < 0.01) discard;
+          gl_FragColor = vec4(vT.rgb * (0.45 + 1.0 * n), a);
+          #include <colorspace_fragment>
+        }`,
+    }));
+    this.puffs.frustumCulled = false; this.puffs.visible = false; this.puffs.renderOrder = 60; scene.add(this.puffs);
+
+    // bullet holes
+    const hg = new THREE.CircleGeometry(0.035, 7), H = 60;
+    this.holes = new THREE.InstancedMesh(hg, new THREE.MeshBasicMaterial({ color: '#191715', transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), H);
+    this.holes.frustumCulled = false; this.holes.renderOrder = 25; for (let i = 0; i < H; i++) this.holes.setMatrixAt(i, _m.makeScale(0, 0, 0)); scene.add(this.holes);
+    this.hi = 0;
+
+    // blood pooling under the fallen: dark, irregular, spreading for a while
+    const pg2 = new THREE.CircleGeometry(1, 11); pg2.rotateX(-Math.PI / 2);
+    { const a = pg2.attributes.position; for (let i = 1; i < a.count; i++) { const k = 0.75 + Math.random() * 0.4; a.setX(i, a.getX(i) * k); a.setZ(i, a.getZ(i) * k); } }
+    this.pools = new THREE.InstancedMesh(pg2, new THREE.MeshLambertMaterial({ color: '#3a0906', transparent: true, opacity: 0.88, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 32);
+    this.pools.frustumCulled = false; this.pools.renderOrder = 24; this.pools.count = 0; scene.add(this.pools);
+    this.poolList = [];
+
+    // Muzzle flash: a small flame that sits on the barrel's exit. It is only a mesh and
+    // casts no light, so firing never brightens the surroundings.
+    const flame = new THREE.LatheGeometry([[0, 0], [0.035, 0.03], [0.05, 0.08], [0.03, 0.16], [0, 0.27]].map(([x, y]) => new THREE.Vector2(x, y)), 7);
+    flame.rotateX(-Math.PI / 2); // points down the barrel (-Z)
+    const flameMat = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false });
+    const outer = flameMat(0xff9a3c, 0.6), inner = flameMat(0xffe9b0, 0.9);
+    this.flashes = [];
+    for (let i = 0; i < 16; i++) {
+      const m = new THREE.Mesh(flame, outer), core = new THREE.Mesh(flame, inner);
+      core.scale.set(0.55, 0.55, 0.65); m.add(core);
+      m.visible = false; scene.add(m);
+      this.flashes.push({ mesh: m, life: 0, shooter: null, muzzle: null, roll: 0, fresh: false });
+    }
+    this.fi = 0;
+  }
+
+  // Trails only show on long shots, and start well clear of the barrel, so nothing
+  // streaks across the view in a firefight indoors.
+  tracer(from, to) {
+    const tr = this.tracers[this.ti++ % this.tracers.length];
+    tr.from.copy(from);
+    tr.dir.copy(to).sub(from);
+    tr.dist = tr.dir.length();
+    if (tr.dist < 25) { tr.active = false; tr.mesh.visible = false; return; }
+    tr.dir.divideScalar(tr.dist);
+    tr.from.addScaledVector(tr.dir, 8); tr.dist -= 8;
+    tr.t = 0; tr.active = true;
+    tr.mesh.quaternion.setFromUnitVectors(Z, tr.dir);
+    tr.mesh.visible = true;
+    tr.update = true;
+  }
+
+  // A body has come to rest here: blood spreads out under it over the next several seconds.
+  bloodPool(p, y) {
+    if (this.poolList.length >= 32) this.poolList.shift();
+    this.poolList.push({ x: p.x + (Math.random() - 0.5) * 0.3, y: y + 0.035, z: p.z + (Math.random() - 0.5) * 0.3, r: 0, max: 0.65 + Math.random() * 0.35, rot: Math.random() * 6, t: -1.5 });
+  }
+  updatePools(dt) {
+    const L = this.poolList;
+    if (!L.length) return;
+    L.forEach((b, i) => {
+      if (b.r < b.max) { b.t += dt; b.r = b.max * Math.min(1, Math.max(0, b.t) / 9) ** 0.6; }
+      this.pools.setMatrixAt(i, _m.makeRotationY(b.rot).scale(_s.set(Math.max(0.001, b.r), 1, Math.max(0.001, b.r) * 0.8)).setPosition(b.x, b.y, b.z));
+    });
+    this.pools.count = L.length; this.pools.instanceMatrix.needsUpdate = true;
+  }
+  beginStreaks() { this.sn = 0; }
+  streak(a, b, hot = false) {
+    if (this.sn >= this.streaks.length) return;
+    const m = this.streaks[this.sn++];
+    _d.copy(b).sub(a); const l = _d.length(); if (l < 1e-3) { m.visible = false; return; }
+    m.position.copy(a); m.quaternion.setFromUnitVectors(Z, _d.divideScalar(l));
+    const w = hot ? 0.05 : 0.018; m.scale.set(w, w, l); m.material = hot ? this.tracerHot : this.tracerMat; m.visible = true;
+  }
+  endStreaks() { for (let i = this.sn; i < this.streaks.length; i++) if (this.streaks[i].visible) this.streaks[i].visible = false; }
+
+  flash(shooter, size = 1) {
+    const f = this.flashes[this.fi++ % this.flashes.length];
+    f.shooter = shooter; f.muzzle = shooter.model.muzzle;
+    f.roll = Math.random() * 6;
+    f.mesh.scale.setScalar(size * (0.85 + Math.random() * 0.3));
+    f.life = 0.04; f.fresh = f.born = true;
+  }
+
+  // Something struck: chips fly off and a little dust, or blood, hangs in the air.
+  burst(pos, normal, color, count = 6, speed = 4) {
+    const blood = color === 0xa33a30;
+    for (let i = 0; i < count; i++) {
+      const p = this.particles[this.pi++ % this.particles.length];
+      p.pos.copy(pos); p.grav = 14;
+      p.color.setHex(blood ? 0x5c1410 : color).multiplyScalar(0.6 + Math.random() * 0.5);
+      p.vel.set(Math.random() - 0.5, Math.random() * 0.8 + 0.2, Math.random() - 0.5).multiplyScalar(speed * (blood ? 0.6 : 1));
+      if (normal) p.vel.addScaledVector(normal, speed * 0.6);
+      p.life = p.max = 0.35 + Math.random() * 0.35;
+      p.size = 0.35 + Math.random() * 0.7;
+    }
+    for (let i = 0; i < 3; i++) {
+      const s = this.soften(pos.x, pos.y, pos.z, color, blood ? 0.12 + Math.random() * 0.12 : 0.15 + Math.random() * 0.15, blood ? 0.35 : 0.5 + Math.random() * 0.4);
+      s.vel.set(Math.random() - 0.5, Math.random() * 0.6, Math.random() - 0.5).multiplyScalar(0.8);
+      if (normal) s.vel.addScaledVector(normal, 0.6 + i * 0.7);
+      s.grow = blood ? 1.6 : 2.4; s.alpha = blood ? 0.7 : 0.45;
+      if (blood) s.color.setHex(0x6a1712);
+    }
+  }
+  // A spent magazine let go of: it falls, bounces once and lies on its side for a while.
+  dropMag(d, floor) {
+    this.mags = this.mags || [];
+    if (this.mags.length >= 12) { const o = this.mags.shift(); o.m.removeFromParent(); }
+    const m = new THREE.Mesh(d.geo, d.mat); m.position.copy(d.pos); m.quaternion.copy(d.quat); m.scale.setScalar(d.scale); m.castShadow = true;
+    this.scene.add(m);
+    this.mags.push({ m, v: new THREE.Vector3((Math.random() - 0.5) * 0.4, -0.6, (Math.random() - 0.5) * 0.4), spin: new THREE.Vector3((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 6), floor, t: 0, rest: false, bounced: false });
+  }
+  hole(pos, normal) {
+    if (Math.abs(normal.y) > 0.97 && Math.random() < 0.5) return;
+    _m.compose(pos, _q.setFromUnitVectors(Z, normal), _one);
+    this.holes.setMatrixAt(this.hi++ % this.holes.count, _m); this.holes.instanceMatrix.needsUpdate = true;
+  }
+  soften(x, y, z, color, size, life) {
+    const s = this.soft[this.si++ % this.soft.length];
+    s.pos.set(x, y, z); s.vel.set(0, 0, 0); s.color.setHex(color); s.size = size; s.grow = 2; s.life = s.max = life; s.rise = 0.3; s.alpha = 0.6; s.drag = 2.5; s.roll = Math.random(); s.fire = false;
+    return s;
+  }
+  // Fire, dirt and smoke. No light and no screen flash.
+  explosion(at, k = 1) {
+    const R = () => Math.random() - 0.5, pick = (a, i) => a[i % a.length];
+    for (let i = 0; i < 16; i++) { const s = this.soften(at.x + R() * k, at.y + 0.3 + Math.random() * k, at.z + R() * k, pick([0xfff0b0, 0xffb84e, 0xf08a2c, 0xb8501c], i), (1.6 + Math.random() * 1.4) * k, 0.3 + Math.random() * 0.35); s.vel.set(R() * 9, Math.random() * 7, R() * 9).multiplyScalar(k); s.grow = 2; s.alpha = 0.95; s.drag = 5; s.fire = true; }
+    for (let i = 0; i < 34; i++) { const s = this.soften(at.x + R() * 2.5 * k, at.y + 0.2 + Math.random() * k, at.z + R() * 1.5 * k, pick([0x2c2926, 0x45403a, 0x6a6052, 0x565049], i), (1.5 + Math.random() * 1.6) * k, 1.6 + Math.random() * 2.2); s.vel.set(R() * 13 * k, 1 + Math.random() * 9, R() * 13 * k); s.grow = 2.4; s.alpha = 0.55; s.rise = 0.9; }
+    for (let i = 0; i < 34; i++) {
+      const p = this.particles[this.pi++ % this.particles.length];
+      p.pos.copy(at); p.vel.set(R() * 16 * k, 4 + Math.random() * 10, R() * 16 * k); p.color.setHex(0x4a3d2e); p.size = 0.7 + Math.random() * 1.8; p.life = p.max = 0.7 + Math.random() * 0.8; p.grav = 16;
+    }
+  }
+  smoke(at) {
+    const R = () => Math.random() - 0.5, ember = Math.random() < 0.15;
+    const s = this.soften(at.x + R() * 1.6, at.y, at.z + R() * 1.6, ember ? 0xd8742a : 0x2e2b28, ember ? 0.8 : 1.2 + Math.random(), ember ? 0.6 : 4);
+    s.vel.set(R() * 0.6 + 0.6, 2.2, R() * 0.6); s.grow = ember ? 0.8 : 3.2; s.alpha = 0.6; s.rise = 1.4; s.drag = 0.3;
+  }
+  updateMags(dt) {
+    for (const o of this.mags || []) {
+      o.t += dt;
+      if (o.rest) continue;
+      o.v.y -= 14 * dt; o.m.position.addScaledVector(o.v, dt);
+      o.m.rotation.x += o.spin.x * dt; o.m.rotation.y += o.spin.y * dt; o.m.rotation.z += o.spin.z * dt;
+      if (o.m.position.y <= o.floor + 0.025) {
+        o.m.position.y = o.floor + 0.025;
+        if (!o.bounced && o.v.y < -2) { o.bounced = true; o.v.multiplyScalar(0.25); o.v.y = -o.v.y; o.spin.multiplyScalar(0.4); }
+        else { o.rest = true; o.m.rotation.set(0, o.m.rotation.y, Math.PI / 2); o.m.position.y = o.floor + 0.022; } // flat on its side
+      }
+    }
+    if (this.mags) for (let i = this.mags.length - 1; i >= 0; i--) if (this.mags[i].t > 60) { this.mags[i].m.removeFromParent(); this.mags.splice(i, 1); }
+  }
+  update(dt) {
+    this.updateMags(dt); this.updatePools(dt);
+    const SPEED = 520, MAX_LIFE = 2; // a tracer can never live longer than 2 seconds
+    for (const tr of this.tracers) {
+      if (!tr.active) continue;
+      tr.t += dt;
+      const len = Math.min(7, tr.dist);
+      const head = Math.min(tr.dist, tr.t * SPEED);
+      // the tail keeps moving until it reaches the impact point, so short shots also finish
+      const tail = Math.max(0, tr.t * SPEED - len);
+      if (tail >= tr.dist - 0.01 || tr.t >= MAX_LIFE) { tr.active = false; tr.mesh.visible = false; continue; }
+      tr.mesh.position.copy(tr.from).addScaledVector(tr.dir, tail);
+      tr.mesh.scale.set(0.02, 0.02, Math.max(0.01, head - tail));
+    }
+    for (const f of this.flashes) {
+      if (!f.muzzle) continue;
+      // always drawn for at least one frame, then glued to the barrel until it dies
+      if (!f.fresh) f.life -= dt;
+      f.fresh = false;
+      const model = f.shooter.model;
+      if (f.life <= 0 || model.muzzle !== f.muzzle || !model.root.visible) { f.mesh.visible = false; f.muzzle = null; f.shooter = null; continue; }
+      f.muzzle.updateWorldMatrix(true, false);
+      f.muzzle.getWorldPosition(f.mesh.position);
+      f.muzzle.getWorldQuaternion(f.mesh.quaternion);
+      if (f.born) { // the spent case, and a breath of smoke
+        f.born = false;
+        const p = this.particles[this.pi++ % this.particles.length];
+        p.vel.set(1.6 + Math.random(), 1.4 + Math.random(), 0.4).applyQuaternion(f.mesh.quaternion); p.pos.set(0, 0, 0.45).applyQuaternion(f.mesh.quaternion).add(f.mesh.position);
+        p.color.setHex(0xb08a3c); p.size = 0.45; p.life = p.max = 0.7; p.grav = 14;
+        const s = this.soften(f.mesh.position.x, f.mesh.position.y, f.mesh.position.z, 0x9a968e, 0.08, 0.5);
+        s.vel.set(0, 0, -2).applyQuaternion(f.mesh.quaternion); s.grow = 4; s.alpha = 0.22;
+      }
+      f.mesh.rotateZ(f.roll);
+      f.mesh.visible = true;
+    }
+    let n = 0;
+    for (const p of this.particles) {
+      if (p.life <= 0) continue;
+      p.life -= dt;
+      if (p.life <= 0) continue;
+      p.vel.y -= (p.grav ?? 14) * dt;
+      p.pos.addScaledVector(p.vel, dt);
+      const s = p.size * (p.life / p.max);
+      this.bits.setMatrixAt(n, _m.makeScale(s, s, s).setPosition(p.pos));
+      this.bits.setColorAt(n, p.color);
+      n++;
+    }
+    // soft sprites, the far ones first
+    const eye = this.eye, live = this.live || (this.live = []);
+    live.length = 0;
+    for (const s of this.soft) {
+      if (s.life <= 0 || (s.life -= dt) <= 0) continue;
+      s.vel.multiplyScalar(Math.exp(-s.drag * dt)); s.vel.y += s.rise * dt; s.pos.addScaledVector(s.vel, dt);
+      s.d = eye ? s.pos.distanceToSquared(eye) : 0; live.push(s);
+    }
+    this.puffs.visible = live.length > 0;
+    if (live.length) {
+      live.sort((a, b) => b.d - a.d);
+      const A = this.softA.array, B = this.softB.array, D = this.softC.array;
+      live.forEach((s, i) => {
+        const t = 1 - s.life / s.max, j = i * 4, dim = s.fire ? 1 - t * 0.7 : (this.light ?? 1);
+        A[j] = s.pos.x; A[j + 1] = s.pos.y; A[j + 2] = s.pos.z; A[j + 3] = s.size * (1 + (s.grow - 1) * Math.sqrt(t)) * 1.3;
+        D[j] = s.roll; D[j + 1] = t * (s.roll - 0.5) * 1.5;
+        B[j] = s.color.r * dim; B[j + 1] = s.color.g * dim * (s.fire ? 1 - t * 0.4 : 1); B[j + 2] = s.color.b * dim; B[j + 3] = s.alpha * Math.min(1, t * 12) * (1 - t) ** 1.2;
+      });
+      this.softA.needsUpdate = this.softB.needsUpdate = this.softC.needsUpdate = true; this.puffs.geometry.instanceCount = live.length;
+    }
+    this.bits.visible = n > 0; this.bits.count = n;
+    if (n) { this.bits.instanceMatrix.needsUpdate = true; this.bits.instanceColor.needsUpdate = true; }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "name": "REAPER",
+  "short_name": "REAPER",
+  "description": "An open-world tactical stealth shooter in the browser.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0a0d11",
+  "theme_color": "#0a0d11"
+}

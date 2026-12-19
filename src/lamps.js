@@ -1,0 +1,51 @@
+// The bases' floodlights at night. Real lights would cost too much, so each one is drawn: a glare at
+// the lamp, a beam through the air and a pool of light where it falls. Standing in that pool, the
+// guards see you as well as by day.
+import * as THREE from 'three';
+import { beam } from './soldier.js';
+
+let glowTex = null;
+export function glow() {
+  if (!glowTex) {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,250,232,1)'); gr.addColorStop(0.2, 'rgba(255,236,190,0.55)'); gr.addColorStop(1, 'rgba(255,220,160,0)');
+    x.fillStyle = gr; x.fillRect(0, 0, 64, 64); glowTex = new THREE.CanvasTexture(c);
+  }
+  return glowTex;
+}
+
+// visible light only: glows, pools and beams, which a thermal sight does not see
+export const LIGHT_MATS = new Set();
+export class Lamps {
+  constructor(game) {
+    this.g = game; this.list = game.world.lamps || []; this.built = false; this.t = 0;
+  }
+  build() {
+    const g = this.g, W = g.world;
+    const spriteMat = new THREE.SpriteMaterial({ map: glow(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+    const poolMat = new THREE.MeshBasicMaterial({ map: glow(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.75, color: '#ffe3b0', polygonOffset: true, polygonOffsetFactor: -4 });
+    const disc = new THREE.PlaneGeometry(1, 1); disc.rotateX(-Math.PI / 2);
+    LIGHT_MATS.add(spriteMat); LIGHT_MATS.add(poolMat);
+    this.group = new THREE.Group(); g.scene.add(this.group);
+    for (const l of this.list) {
+      const fx = -Math.sin(l.yaw), fz = -Math.cos(l.yaw), reach = (l.y - W.heightAt(l.x, l.z)) * 1.3;
+      const s = new THREE.Sprite(spriteMat); s.position.set(l.x, l.y, l.z); s.scale.setScalar(2.6); s.renderOrder = 64; this.group.add(s);
+      const b = beam(); b.position.set(l.x, l.y, l.z); b.scale.set(1.3, 1.3, 0.75); b.lookAt(l.x + fx * reach, W.heightAt(l.x + fx * reach, l.z + fz * reach), l.z + fz * reach); b.rotateY(Math.PI); this.group.add(b);
+      l.px = l.x + fx * reach; l.pz = l.z + fz * reach; l.pr = 7.5;
+      const p = new THREE.Mesh(disc, poolMat); p.position.set(l.px, W.heightAt(l.px, l.pz) + 0.06, l.pz); p.scale.setScalar(l.pr * 2.4); p.renderOrder = 61; this.group.add(p);
+    }
+    this.built = true;
+  }
+  update(dt) {
+    const g = this.g, night = g.tod && g.tod.night;
+    if (night && !this.built) this.build();
+    if (this.group) this.group.visible = !!night;
+    if (!night) { g.player.lit = false; return; }
+    if ((this.t -= dt) > 0) return;
+    this.t = 0.25;
+    const p = g.player.pos; let lit = false;
+    for (const l of this.list) if (Math.hypot(p.x - l.px, p.z - l.pz) < l.pr) { lit = true; break; }
+    g.player.lit = lit;
+  }
+}

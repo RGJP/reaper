@@ -1,0 +1,114 @@
+# REAPER
+
+A single-player, open-world tactical stealth shooter in the browser. You are dropped at a
+random spot on a 1.1 km island held by a private army. Scout its nine bases, get in quietly
+or loudly, complete the objectives and liberate the island. Soldiers only ever fight you.
+
+## Realism
+
+- **Ballistics**: every round is a projectile with its own muzzle velocity. It takes time to arrive, drops
+  as it flies, and loses energy with range. Lead moving targets, and dial the sight in for range
+  (PageUp / PageDown on the M4A1 and MK14). The crack of a near miss, and the report of a distant shot,
+  arrive at the speed of sound.
+- **Armour and wounds**: a plate carrier stops most of a round to the chest and cracks as it does.
+  Rounds that get through can open bleeding wounds that only a field dressing or an IFAK stops.
+  Swap in spare plates (slot 4). Plates cover the torso only: a leg hit does less damage but gets
+  through, and leaves you unable to sprint until an IFAK splints it. A nearby blast leaves you dazed
+  and deafened for a few seconds. The fallen leave blood on the ground, and guards who find it search.
+- **Loadout**: one primary (chosen in Settings, or swapped at a bivouac) and a sidearm. Pick up an
+  enemy's weapon to swap. Each calibre has its own ammo (5.56, 4.6, 12 gauge, 7.62 and 9 mm).
+  Changing a magazine early keeps a round in the chamber. Z switches between semi and full auto.
+- **Aim**: the sights sway with breathing, fatigue, wounds and stance. Hold Shift to hold your breath,
+  or rest the rifle on a wall or sandbag (the kit row shows RESTED) to steady it and soften recoil.
+  The last three rounds in each rifle magazine are tracers.
+- **Enemies** react to rounds snapping past them: they take cover, shoot worse, and put suppressive
+  fire on your last known position. They lead moving targets, shout callouts you can hear
+  ("Contact, north-east!", "Reloading!", "Frag out!"), and can only guess where a long, quiet shot
+  came from. Prone in long grass you are very hard to spot.
+- **Day and night cycle** (Settings, Time of day), and an **Immersive HUD** with no markers, alerts or
+  enemy icons, where the ammo counter only tells you how full the magazine feels. At night an alarm
+  sends parachute flares up over the base, lighting the ground for half a minute.
+- **Realistic difficulty**: sharper, quicker enemies, and both sides go down in a few hits.
+- Your kit (ammo, weapons unlocked, medical supplies) is saved with the campaign.
+
+Built with [three.js](https://threejs.org/) and [Vite](https://vite.dev/). Every model,
+texture and sound is generated in code, so there are no asset files.
+
+## Running
+
+```sh
+npm install
+npm run dev      # dev server with hot reload
+npm run build    # production build into dist/
+npm run preview  # serve the production build
+```
+
+## Controls
+
+| Key | Action |
+| --- | --- |
+| WASD / Mouse | move / look |
+| 1 / 2 / 3–5 / 6 | primary / sidearm / dressing, plate, IFAK / coin |
+| Z | fire selector (semi / full auto) |
+| PageUp / PageDown | sight zero for range (rifle and DMR) |
+| L | night vision / thermal / off |
+| LMB / RMB | fire or use item / aim (Q and E lean, Shift steadies) |
+| Space / Shift | jump, vault, climb / sprint |
+| C / X | crouch / prone |
+| Middle mouse | silent knife takedown on an unaware enemy |
+| G | interrogate an unaware enemy from behind; near a body: drag it (G again to let go) |
+| W / S on a ladder | climb up / down (Shift hurries, Space lets go) |
+| 6 (coin) | hold LMB to aim and release to throw; the sound lures enemies |
+| E | drive; hold to plant a charge, hack or rest |
+| F | frag grenade: hold to aim, release to throw (right click cancels) |
+| T | mark an enemy |
+| N / V | recon drone / suppressor |
+| R, 1-6, wheel | reload, switch slot |
+| B | summon motorbike |
+| M / Tab | map / track another base |
+| Esc | pause and settings |
+
+## Phones and tablets
+
+On a touch screen the game shows its own controls (turn the device sideways):
+
+| Control | Action |
+| --- | --- |
+| Left thumb, anywhere on the left | move; push out past the ring to sprint |
+| Right thumb, anywhere on the right | look |
+| Fire (big button) | hold to fire; drag it to aim while firing |
+| Aim / Reload / Frag | sights on and off / reload / hold to aim a grenade, release to throw |
+| ▲ / ▼ | jump, vault, climb / crouch (hold for prone) |
+| Use | pick up, drive, hold to open (lights up when there is something to use) |
+| Knife, Grab | appear when a takedown or a body is in reach |
+| Hotbar, minimap, objective | tap a slot to switch, the minimap for the map, the objective for the briefing |
+| ⋯ | drone, night vision, mark, motorbike, suppressor, fire mode, prone, shoulder, sight zero, next base, briefing |
+
+Phones start on the Performance graphics preset. Add `?touch=1` to the URL to try the touch controls on a
+desktop, or `?touch=0` to turn them off.
+
+## Publishing on GitHub Pages
+
+The build uses relative paths, so `dist/` works from any sub-folder. `.github/workflows/pages.yml` builds
+and publishes on every push to `main`: in the repository, open Settings > Pages and set Source to
+"GitHub Actions".
+
+## Saving
+
+The campaign (island seed, liberated bases, totals) is kept in `localStorage` as `reaper-save`.
+
+## Code map
+
+| File | Responsibility |
+| --- | --- |
+| `src/main.js` | game loop, input, settings, day and night cycle, death and victory screens |
+| `src/weapons.js` | weapons, calibres, medical items, projectile ballistics |
+| `src/campaign.js` | garrisons, alarms, reinforcements, objectives, grenades, vehicles, save |
+| `src/soldier.js` | enemy AI and difficulty numbers (`DIFFICULTY`) |
+| `src/nav.js` | pathfinding inside bases |
+| `src/bases.js` / `src/props.js` | base layouts / military models |
+| `src/world.js` | biomes, terrain, locations, roads |
+| `src/player.js` | movement, camera, loadout, wounds, aim sway, combat |
+| `src/vehicle.js` | motorbike and armoured 4x4 |
+| `src/recon.js` | drone, marking, compass |
+| `src/perf.js` | 60 fps guard |

@@ -1,0 +1,244 @@
+// Healing animations for the player: winding a bandage round the left forearm, and
+// uncorking and drinking from a canteen. Everything is posed in torso space with a
+// small two-bone arm solver, on top of the normal character animation.
+import * as THREE from 'three';
+import { UPPER, LOWER } from './body.js';
+import { makeC4, makePhone } from './gear.js';
+
+const WRAPS = 7;                 // rings of bandage
+const TURNS = 6;                 // times the roll goes round the arm
+const V = () => new THREE.Vector3();
+const _d = V(), _p = V(), _w = V(), _t = V(), _e = V(), _h = V(), _ax = V(), _e1 = V(), _e2 = V(), _c = V(), _tail = V();
+const _A = new THREE.Matrix4(), _B = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
+const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
+const ease = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+
+export class HealAnim {
+  constructor(model) {
+    this.m = model;
+    const lambert = (color, o = {}) => new THREE.MeshLambertMaterial({ color, ...o });
+    const mesh = (geo, mat, parent) => { const o = new THREE.Mesh(geo, mat); parent.add(o); return o; };
+    const cloth = lambert('#f1e8d6', { side: THREE.DoubleSide });
+
+    // bandage: the roll, the loose strip running to the arm, and the rings already wound
+    this.roll = new THREE.Group(); model.torso.add(this.roll);
+    mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.07, 16), cloth, this.roll);
+    mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.073, 10), lambert('#b9a98a'), this.roll);
+    const strip = new THREE.BoxGeometry(0.05, 0.004, 1); strip.translate(0, 0, 0.5);
+    this.strip = mesh(strip, cloth, model.torso);
+    this.wraps = [];
+    for (let i = 0; i < WRAPS; i++) {
+      const r = mesh(new THREE.CylinderGeometry(0.0555 - i * 0.0012, 0.057 - i * 0.0012, 0.04, 14, 1, true), i % 2 ? lambert('#e4d9c3', { side: THREE.DoubleSide }) : cloth, model.el[0]);
+      r.position.y = -0.04 - i * 0.031; r.rotation.set(i % 2 ? 0.12 : -0.1, 0, 0.16);
+      this.wraps.push(r);
+    }
+
+    // canteen: steel flask in a cloth cover, and its cap
+    this.bottle = new THREE.Group(); model.torso.add(this.bottle);
+    const glass = lambert('#4d5239'), steel = lambert('#7f8487');
+    mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.02, 14), lambert('#33372a'), this.bottle).position.y = -0.05;
+    mesh(new THREE.CapsuleGeometry(0.055, 0.1, 4, 14), glass, this.bottle).scale.z = 0.75;
+    mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.07, 12), steel, this.bottle).position.y = 0.12;
+    this.cork = mesh(new THREE.CylinderGeometry(0.027, 0.027, 0.035, 10), lambert('#232521'), model.torso);
+
+    // the jobs at an objective: a charge to plant, a phone to download onto
+    this.c4 = makeC4(); model.torso.add(this.c4.group);
+    this.phone = makePhone(); model.torso.add(this.phone.group);
+    this.inv = new THREE.Quaternion();
+    // an armour plate: a ceramic insert in its olive cover, slid into the carrier
+    this.plateM = new THREE.Group(); model.torso.add(this.plateM);
+    mesh(new THREE.BoxGeometry(0.25, 0.31, 0.024), lambert('#4c5240'), this.plateM);
+    mesh(new THREE.BoxGeometry(0.2, 0.05, 0.026), lambert('#2e3128'), this.plateM).position.y = 0.11;
+
+    this.keepT = 0; // how long a finished bandage stays on the arm
+    this.turn = 0;  // the body turns side-on while healing, so the camera sees it
+    this.hide();
+  }
+
+  hide() {
+    this.roll.visible = this.strip.visible = this.bottle.visible = this.cork.visible = this.c4.group.visible = this.phone.group.visible = this.plateM.visible = false;
+    for (const w of this.wraps) w.visible = this.keepT > 0;
+  }
+
+  // Put one hand (0 left, 1 right) at a point, elbow towards `pole`.
+  reach(side, target, px, py, pz, k) { this.m.arm(side, target, px, py, pz, k); this.m.hand(side, null, k); }
+
+  // Current elbow and hand positions of an arm.
+  joints(side, elbow, hand) {
+    const sh = this.m.sh[side];
+    elbow.set(0, -UPPER, 0).applyQuaternion(sh.quaternion).add(sh.position);
+    hand.set(0, -LOWER, 0).applyQuaternion(_q2.copy(sh.quaternion).multiply(this.m.el[side].quaternion)).add(elbow);
+  }
+
+  // use: null, or { kind: 'wrap' | 'drink', t: 0..1, big, time (seconds elapsed) }
+  update(dt, use) {
+    if (this.keepT > 0) this.keepT -= dt;
+    const turn = !use ? 0 : use.kind === 'wrap' ? 0.9 : use.kind === 'plant' ? 0.55 : use.kind === 'phone' ? -0.75 : use.kind === 'drone' ? -0.45 : use.kind === 'cut' ? 0.3 : use.kind === 'plate' ? 0.6 : -0.9; // a little side-on, so the camera sees it
+    this.turn += (turn - this.turn) * (1 - Math.exp(-9 * dt));
+    this.hide();
+    if (!use) return;
+    const k = 1 - Math.exp(-20 * dt);
+    this.inv.copy(this.m.hips.quaternion).multiply(this.m.torso.quaternion).invert();
+    if (use.kind === 'wrap') this.wrap(use, k); else if (use.kind === 'plant') this.plant(use, k); else if (use.kind === 'phone') this.call(use, k); else if (use.kind === 'drone') this.fly(use, k); else if (use.kind === 'cut') this.cut(use, k); else if (use.kind === 'plate') this.plate(use, k); else this.drink(use, k);
+  }
+
+  wrap(use, k) {
+    const m = this.m, t = use.t;
+    // left forearm held up across the chest
+    this.reach(0, _t.set(-0.06, 0.44, -0.4), -1, -0.7, -0.1, k);
+    this.joints(0, _e, _h);
+    _ax.copy(_h).sub(_e).normalize();
+    _e1.crossVectors(_ax, Y).normalize(); _e2.crossVectors(_ax, _e1);
+    // the roll circles the forearm while working its way towards the wrist
+    const go = ease(0.04, 0.1, t), w = Math.min(1, Math.max(0, (t - 0.06) / 0.88));
+    const a = w * TURNS * Math.PI * 2, along = 0.04 + w * (WRAPS - 1) * 0.031;
+    _c.copy(_e).addScaledVector(_ax, along);
+    _t.copy(_c).addScaledVector(_e1, Math.cos(a) * 0.13 * go).addScaledVector(_e2, Math.sin(a) * 0.13 * go);
+    this.roll.visible = this.strip.visible = true;
+    this.roll.position.copy(_t);
+    this.roll.quaternion.setFromUnitVectors(Y, _ax).multiply(_q.setFromAxisAngle(Y, -a * 1.5));
+    this.roll.scale.setScalar(1 - 0.5 * w); // it gets used up
+    // strip from the arm's surface to the roll
+    _tail.copy(_c).addScaledVector(_e1, Math.cos(a - 0.7) * 0.056).addScaledVector(_e2, Math.sin(a - 0.7) * 0.056);
+    _d.copy(_t).sub(_tail);
+    const len = _d.length();
+    _d.divideScalar(Math.max(1e-4, len));
+    _p.crossVectors(_d, _ax).normalize();
+    _w.crossVectors(_p, _d);
+    this.strip.position.copy(_tail);
+    this.strip.quaternion.setFromRotationMatrix(_A.makeBasis(_w, _p, _d));
+    this.strip.scale.set(1, 1, len);
+    // right hand follows the roll from the outside
+    _t.addScaledVector(_e1, Math.cos(a) * 0.03).addScaledVector(_e2, Math.sin(a) * 0.03);
+    this.reach(1, _t, 1, -0.8, 0.1, k);
+    for (let i = 0; i < WRAPS; i++) this.wraps[i].visible = w * WRAPS > i + 0.4;
+    m.head.rotation.x += (-0.45 - m.head.rotation.x) * k; // eyes on the work
+    m.head.rotation.y += (0.25 - m.head.rotation.y) * k;
+  }
+
+  // Kneel, take the charge from the vest, set it on the ground, press it down and arm the detonator.
+  plant(use, k) {
+    const m = this.m, t = use.t, c = this.c4;
+    const out = ease(0.1, 0.2, t), down = ease(0.2, 0.5, t), arm = ease(0.62, 0.72, t) * (1 - ease(0.9, 1, t));
+    const press = Math.sin(Math.min(1, Math.max(0, (t - 0.5) / 0.12)) * Math.PI) * 0.025;
+    // where the charge is, in the body's space: in the vest, at the chest, then on the ground
+    _p.set(0.16, 0.72, -0.22).lerp(_e.set(0.02, 0.62, -0.42), out).lerp(_h.set(0.0, 0.03 - press, -0.52), down);
+    c.group.visible = t > 0.1;
+    c.group.position.copy(m.toTorso(_c.copy(_p)));
+    c.group.quaternion.copy(this.inv);
+    c.group.quaternion.multiply(_q.setFromAxisAngle(Y, 0.1 * (1 - down)));
+    c.group.scale.setScalar(1 / 0.92);
+    const blink = t > 0.82 && (use.time * 4) % 1 < 0.35;
+    c.led.material = blink ? c.on : c.off;
+    // hands either side of it; the right goes to the detonator to arm it, and to the vest first
+    const k2 = Math.min(1, k * 1.4);
+    if (t < 0.1) this.reach(1, m.toTorso(_t.set(0.17, 0.72 + 0.03 * Math.sin(t * 60), -0.2)), 1, -0.7, 0.3, k2);
+    else this.reach(1, m.toTorso(_t.copy(_p).add(_w.set(0.12 - 0.11 * arm, 0.035 + 0.06 * arm, 0.01 - 0.03 * arm))), 1, -0.6, 0.4, k2);
+    this.reach(0, m.toTorso(_t.copy(_p).add(_w.set(-0.13, 0.03 + 0.3 * (1 - out), 0.02))), -1, -0.6, 0.4, k2);
+    m.head.rotation.x += (-0.55 - m.head.rotation.x) * k;
+    m.head.rotation.y += (0.1 - m.head.rotation.y) * k;
+  }
+
+  // A fresh plate: out of the pouch at the hip, up in front of the chest, and pushed down into the
+  // carrier while the left hand holds its flap open.
+  plate(use, k) {
+    const m = this.m, t = use.t, p = this.plateM;
+    const draw = ease(0.05, 0.35, t), slide = ease(0.45, 0.85, t), back = ease(0.88, 1, t);
+    _p.set(0.22, 0.42, -0.12).lerp(_e.set(0.02, 0.68, -0.42), draw).lerp(_h.set(0.0, 0.6, -0.24), slide);
+    p.visible = t > 0.04 && t < 0.86;
+    p.position.copy(m.toTorso(_c.copy(_p)));
+    p.quaternion.copy(this.inv).multiply(_q.setFromAxisAngle(X, -0.25 * (1 - slide)));
+    p.scale.setScalar(1 / 0.92);
+    const k2 = Math.min(1, k * 1.4);
+    this.reach(1, m.toTorso(_t.copy(_p).add(_w.set(0.09, -0.12 + 0.1 * back, 0.02))), 1, -0.7, 0.3, k2);
+    this.reach(0, m.toTorso(_t.set(-0.1, 0.66 - 0.04 * slide, -0.3 + 0.06 * slide)), -1, -0.6, 0.3, k2);
+    m.head.rotation.x += (-0.5 - m.head.rotation.x) * k;
+    m.head.rotation.y += (0.05 - m.head.rotation.y) * k;
+  }
+
+  // Working a padlock open: both hands on it, the right twisting and levering with a small tool.
+  cut(use, k) {
+    const m = this.m, t = use.time, j = Math.sin(t * 13) * 0.015, lever = Math.max(0, Math.sin(t * 2.4)) * 0.03;
+    this.reach(0, _t.set(-0.02, 0.2, -0.5), -1, -0.6, 0.3, k);
+    this.reach(1, _t.set(0.07 + j, 0.21 - lever, -0.49), 1, -0.7, 0.3, k);
+    m.head.rotation.x += (-0.35 - m.head.rotation.x) * k;
+    m.head.rotation.y += (-0.1 - m.head.rotation.y) * k;
+  }
+
+  // The recon drone: out of the pouch onto the right palm, the left hand swings each arm out,
+  // a toss upwards; and back again: caught, arms folded in, into the pouch.
+  fly(use, k) {
+    const m = this.m, t = use.time, H = _c.set(0.1, 0.32, -0.38), hip = _w.set(0.24, -0.05, -0.08);
+    const k2 = Math.min(1, k * 1.5);
+    const ARM = [[-0.11, -0.13], [0.11, -0.13], [-0.11, 0.05], [0.11, 0.05]];
+    let r = _t, l = _p, look = -0.45, armI = -1;
+    if (use.stage === 'deploy') {
+      if (t < 0.35) r.copy(hip).lerp(H, ease(0, 0.35, t));
+      else if (t < 1.15) r.copy(H);
+      else if (t < 1.3) r.copy(H).lerp(_e.set(0.12, 0.66, -0.46), ease(1.15, 1.3, t));
+      else r.set(0.12, 0.66, -0.46).lerp(hip, ease(1.3, 1.75, t));
+      const f = (t - 0.4) / 0.7;
+      if (t > 0.3 && f < 1.02) armI = Math.min(3, Math.max(0, Math.floor(f / 0.1875)));
+      look = t < 1.15 ? -0.5 : 0.25 + 0.3 * ease(1.3, 2.0, t);
+    } else {
+      if (t < 0.25) r.set(0.12, 0.55, -0.44).lerp(H, ease(0, 0.25, t));
+      else if (t < 0.8) r.copy(H);
+      else r.copy(H).lerp(hip, ease(0.8, 0.95, t));
+      const f = (t - 0.25) / 0.55;
+      if (f > -0.05 && f < 1) armI = 3 - Math.min(3, Math.max(0, Math.floor(f / 0.25)));
+      look = t < 0.2 ? 0.1 : -0.5;
+    }
+    this.reach(1, r, 1, -0.8, 0.3, k2);
+    if (armI >= 0) { const a = ARM[armI]; l.copy(H).add(_e.set(a[0] - 0.02, 0.07, a[1])); }
+    else l.set(-0.24, -0.08, -0.06);
+    this.reach(0, l, -1, -0.7, 0.3, k2);
+    m.head.rotation.x += (look - m.head.rotation.x) * k;
+    m.head.rotation.y += (0 - m.head.rotation.y) * k;
+  }
+
+  // Take the phone off the chest plate, hold it in both hands and watch the download.
+  call(use, k) {
+    const m = this.m, t = use.t, p = this.phone;
+    const up = ease(0.0, 0.12, t) * (1 - ease(0.94, 1, t));
+    p.group.visible = true;
+    p.group.position.set(0.02, 0.27, -0.19).lerp(_e.set(0.0, 0.37, -0.4), up);
+    p.group.quaternion.setFromAxisAngle(X, -0.2 - 0.6 * up);
+    p.group.scale.setScalar(1.3);
+    p.bar.scale.x = Math.max(0.02, Math.min(1, (t - 0.08) / 0.9));
+    // a thumb taps now and then
+    const tap = Math.max(0, Math.sin(use.time * 7)) ** 4 * 0.015 * up;
+    for (const i of [0, 1]) {
+      const o = i ? 1 : -1;
+      _t.set(o * 0.06, -0.12, -0.02).applyQuaternion(p.group.quaternion).add(p.group.position);
+      if (i) _t.y -= tap;
+      this.reach(i, _t, o * 0.9, -0.8, 0.2, k);
+    }
+    m.head.rotation.x += (-0.5 - m.head.rotation.x) * k;
+    m.head.rotation.y += (0 - m.head.rotation.y) * k;
+  }
+
+  drink(use, k) {
+    const m = this.m, t = use.t, s = use.big ? 1.35 : 1;
+    const up = ease(0.16, 0.3, t) * (1 - ease(0.9, 1, t));      // bottle at the mouth
+    const gulp = Math.sin(use.time * Math.PI * 2 / 0.45) * up;
+    const tip = up * (0.5 + 0.5 * ease(0.3, 0.8, t));
+    m.head.rotation.x += (0.1 + tip * 0.4 + gulp * 0.025 - m.head.rotation.x) * k;
+    m.head.rotation.y += (0 - m.head.rotation.y) * k;
+    // the mouth moves as the head tips back
+    const mouth = _c.set(0, 0.125, -0.115).applyQuaternion(m.head.quaternion).add(m.head.position);
+    const tilt = up * (1.15 + 0.85 * ease(0.3, 0.8, t)) + gulp * 0.05;
+    _q.setFromAxisAngle(X, tilt);
+    const axis = _ax.set(0, 1, 0).applyQuaternion(_q);
+    // chest height while uncorking, then the neck of the bottle against the lips
+    const pos = _e.set(0.08, 0.42, -0.42).lerp(_h.copy(mouth).addScaledVector(axis, -0.16 * s), up);
+    this.bottle.visible = true;
+    this.bottle.position.copy(pos); this.bottle.quaternion.copy(_q); this.bottle.scale.setScalar(s);
+    // right hand round the bottle, left hand pulls the cork off and drops away with it
+    this.reach(1, _t.copy(pos).addScaledVector(axis, 0.02).add(_p.set(0.09 * s, 0, 0)), 1, -0.5, -0.1, k);
+    const pull = ease(0.06, 0.15, t), away = ease(0.15, 0.28, t);
+    _t.copy(_p.set(0.08, 0.42 + 0.17 * s, -0.42)).add(_p.set(-0.1 * pull, 0.08 * pull, 0.02));
+    this.cork.visible = t < 0.26;
+    this.cork.position.copy(_t).lerp(_p.set(-0.36, 0.05, -0.25), away); this.cork.scale.setScalar(s);
+    this.reach(0, _t.copy(this.cork.position).add(_p.set(-0.04, 0.04, 0)), -1, -0.6, 0, k);
+  }
+}

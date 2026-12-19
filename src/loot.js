@@ -1,0 +1,214 @@
+// Floor loot, supply chests, and pickups.
+import * as THREE from 'three';
+import { createItemModel, HEALS, WEAPONS, ammoFor, CALIBRES } from './weapons.js';
+import { bakeGeometry, vertexMat } from './merge.js';
+import { weightedIndex, pick } from './util.js';
+
+export function rollWeapon(rng, boost = 0) {
+  const id = ['ar', 'smg', 'shotgun', 'sniper', 'pistol'][weightedIndex(rng, [40, 26, 18, 9, 12])];
+  return { kind: 'weapon', id, rarity: 0, mag: WEAPONS[id].mag };
+}
+export function rollHeal(rng) {
+  return { kind: 'heal', id: pick(rng, ['bandage', 'bandage', 'bandage', 'shield_s', 'shield_s', 'shield_l']), count: 1 };
+}
+function healCount(id, rng) { return id === 'bandage' ? 2 + (rng() * 2 | 0) : id === 'shield_s' ? 1 + (rng() < 0.3 ? 1 : 0) : 1; }
+
+const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3();
+
+export class Loot {
+  constructor(game) {
+    this.g = game;
+    this.items = [];
+    this.chests = [];
+    this.shown = []; this.shownChests = []; this.tick = 0;
+    this.makeChestAssets();
+  }
+
+  makeChestAssets() {
+    const wood = new THREE.MeshLambertMaterial({ color: '#4a5136' });
+    const gold = new THREE.MeshLambertMaterial({ color: '#2b2e22' });
+    const g = new THREE.Group();
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.5, 0.6), wood); base.position.y = 0.25; base.castShadow = true; g.add(base);
+    for (const x of [-0.4, 0.4]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.52, 0.62), gold); b.position.set(x, 0.25, 0); g.add(b); }
+    const lid = new THREE.Group();
+    const lm = new THREE.Mesh(new THREE.BoxGeometry(0.97, 0.12, 0.62), wood);
+    lm.position.set(0, 0.06, -0.3); lm.castShadow = true; lid.add(lm);
+    const lock = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.06), gold); lock.position.set(0, -0.02, -0.62); lid.add(lock);
+    this.chestGeos = { body: bakeGeometry(g), top: bakeGeometry(lid) };
+  }
+
+  // Is there a clear line between two points (walls, trees and build pieces block it)?
+  clearLine(a, b) {
+    const d = _d.copy(b).sub(a), len = d.length();
+    if (len < 1e-3) return true;
+    d.divideScalar(len);
+    return !this.g.physics.raycast(a, d, len, null, false);
+  }
+
+  // Drop spot near pos: either scattered randomly, or fanned out in a given direction.
+  // The item is never pushed through a wall: the ray from the source stops it short.
+  spawnItem(item, pos, scatter = 0, dir = null) {
+    const rng = this.g.rng, ph = this.g.physics;
+    const p = pos.clone();
+    if (scatter || dir) {
+      let ox, oz;
+      if (dir) { const a = Math.atan2(dir.x, dir.z) + (rng() - 0.5) * 1.6, r = 0.9 + rng() * 0.7; ox = Math.sin(a) * r; oz = Math.cos(a) * r; }
+      else { ox = (rng() - 0.5) * scatter; oz = (rng() - 0.5) * scatter; }
+      const o = _o.set(pos.x, pos.y + 0.5, pos.z), len = Math.hypot(ox, oz);
+      if (len > 1e-3) {
+        const d = _d.set(ox / len, 0, oz / len);
+        const hit = ph.raycast(o, d, len + 0.35, null, false);
+        const k = hit ? Math.max(0, hit.t - 0.35) : len;
+        p.x += d.x * k; p.z += d.z * k;
+      }
+    }
+    p.y = ph.groundAt(p.x, p.z, pos.y + 1.2, 0.1);
+    const mesh = createItemModel(item);
+    const holder = new THREE.Group();
+    holder.add(mesh);
+    holder.position.copy(p);
+    let beam = null;
+    mesh.position.y = item.kind === 'weapon' ? 0.06 : item.kind === 'ammo' ? 0.09 : 0.12; mesh.rotation.order = 'YXZ'; mesh.rotation.y = rng() * 6; if (item.kind === 'weapon') mesh.rotation.x = Math.PI / 2; // a gun lies on its side
+    this.g.scene.add(holder);
+    const gi = { item, pos: p, holder, mesh, beam, phase: rng() * 6, age: 0 };
+    this.items.push(gi);
+    return gi;
+  }
+
+  remove(gi) {
+    gi.gone = true;
+    const i = this.items.indexOf(gi);
+    if (i >= 0) this.items.splice(i, 1);
+    gi.holder.removeFromParent();
+  }
+
+  rollFloorItem(rng) {
+    const r = rng();
+    if (r < 0.38) return rollWeapon(rng);
+    if (r < 0.7) { const h = rollHeal(rng); h.count = healCount(h.id, rng); return h; }
+    return ammoFor(null, rng);
+  }
+
+  spawnInitial() {
+    const rng = this.g.rng, W = this.g.world;
+    for (const s of W.lootSpots) {
+      if (rng() > 0.6) continue;
+      const it = this.rollFloorItem(rng);
+      this.spawnItem(it, s, 0.4);
+      if (it.kind === 'weapon') this.spawnItem(ammoFor(it.id), s, 1.4);
+    }
+    for (const c of W.chestSpots) if (c.sure || rng() < 0.75) this.addChest(c.pos, c.rot);
+  }
+
+  addChest(pos, rot) {
+    const { body, top } = this.chestGeos;
+    const g = new THREE.Group();
+    const base = new THREE.Mesh(body, vertexMat); base.castShadow = true; g.add(base);
+    const lid = new THREE.Group(); lid.position.set(0, 0.5, 0.3); g.add(lid);
+    lid.add(new THREE.Mesh(top, vertexMat));
+    g.position.copy(pos); g.rotation.y = rot;
+    this.g.scene.add(g);
+    this.chests.push({ group: g, lid, pos: pos.clone(), rot, opened: false, openT: 0 });
+  }
+
+  openChest(ch, opener = null) {
+    if (ch.opened) return;
+    ch.opened = true;
+    const rng = this.g.rng;
+    // loot spills out of the open front of the chest
+    const p = ch.pos.clone(); p.y += 0.3;
+    const front = new THREE.Vector3(-Math.sin(ch.rot), 0, -Math.cos(ch.rot));
+    p.addScaledVector(front, 0.35);
+    const w = rollWeapon(rng, 1);
+    this.spawnItem(w, p, 0, front);
+    this.spawnItem(ammoFor(w.id, rng, CALIBRES[WEAPONS[w.id].cal].box * 2), p, 0, front);
+    this.spawnItem(ammoFor(null, rng), p, 0, front);
+    const h = rollHeal(rng); h.count = healCount(h.id, rng);
+    this.spawnItem(h, p, 0, front);
+    this.spawnItem({ kind: 'frag', amount: 2 }, p, 0, front);
+    this.g.audio.chest(opener && !opener.isPlayer ? ch.pos : null);
+  }
+
+  dropFrom(actor, items) {
+    for (const it of items) this.spawnItem(it, actor.pos.clone().setY(actor.pos.y + 0.5), 2.0);
+  }
+
+  findInteract(actor) {
+    let best = null, bestD = 2.4;
+    const p = actor.pos, fx = -Math.sin(actor.yaw), fz = -Math.cos(actor.yaw);
+    for (const gi of this.items) {
+      if (gi.item.kind === 'ammo' || gi.item.kind === 'frag') continue;
+      const dx = gi.pos.x - p.x, dz = gi.pos.z - p.z, dy = gi.pos.y - p.y;
+      if (Math.abs(dy) > 2) continue;
+      let d = Math.hypot(dx, dz);
+      if (d > 2.4) continue;
+      const facing = d > 0.01 ? (dx * fx + dz * fz) / d : 1;
+      d -= facing * 0.6;
+      if (d < bestD && this.reachable(actor, gi.pos, 0.35)) { bestD = d; best = { type: 'item', obj: gi }; }
+    }
+    for (const ch of this.chests) {
+      if (ch.opened) continue;
+      const d = Math.hypot(ch.pos.x - p.x, ch.pos.z - p.z);
+      if (d < 2.6 && Math.abs(ch.pos.y - p.y) < 2 && d - 0.3 < bestD && this.reachable(actor, ch.pos, 0.45)) { bestD = d - 0.3; best = { type: 'chest', obj: ch }; }
+    }
+    return best;
+  }
+
+  // You can only reach things you could actually touch: no grabbing through walls.
+  reachable(actor, pos, up) {
+    _a.set(actor.pos.x, actor.pos.y + 1.0, actor.pos.z);
+    _b.set(pos.x, pos.y + up, pos.z);
+    return this.clearLine(_a, _b);
+  }
+
+  autoPickup(player) {
+    for (let i = this.items.length - 1; i >= 0; i--) {
+      const gi = this.items[i];
+      if (gi.item.kind !== 'ammo' && gi.item.kind !== 'frag') continue;
+      if (gi.age < 0.6) continue;
+      const dx = gi.pos.x - player.pos.x, dz = gi.pos.z - player.pos.z;
+      if (dx * dx + dz * dz > 2.6 || Math.abs(gi.pos.y - player.pos.y) > 1.8) continue;
+      if (!this.reachable(player, gi.pos, 0.35)) continue;
+      if (gi.item.kind === 'ammo') {
+        const cal = gi.item.cal || '5.56', C = CALIBRES[cal];
+        if (player.res[cal] >= C.max) continue;
+        const add = Math.min(gi.item.amount, C.max - player.res[cal]); player.res[cal] += add;
+        this.g.hud.toast(`+${add} ${C.name}`);
+      } else {
+        if (player.grenades >= 6) continue; player.grenades = Math.min(6, player.grenades + gi.item.amount);
+        this.g.hud.toast(`+${gi.item.amount} Grenades`);
+      }
+      this.g.audio.pickup();
+      this.remove(gi);
+    }
+  }
+
+  update(dt, viewPos) {
+    // Hundreds of items lie around the island: only now and then work out which are close
+    // enough to draw, and keep the others out of the scene altogether.
+    this.lag = (this.lag || 0) + dt;
+    if (this.tick++ % 12 === 0) {
+      const scene = this.g.scene;
+      const near = (p, r) => { const dx = p.x - viewPos.x, dz = p.z - viewPos.z; return dx * dx + dz * dz < r * r; };
+      const show = (obj, on) => { if (on) { if (!obj.parent) scene.add(obj); } else if (obj.parent) scene.remove(obj); };
+      this.shown.length = 0; this.shownChests.length = 0;
+      for (const gi of this.items) {
+        gi.age += this.lag;
+        const on = near(gi.pos, 90);
+        show(gi.holder, on);
+        if (on) this.shown.push(gi);
+      }
+      for (const ch of this.chests) {
+        const on = near(ch.pos, 100);
+        show(ch.group, on);
+        if (on) this.shownChests.push(ch);
+      }
+      this.lag = 0;
+    }
+    for (const ch of this.shownChests) {
+      if (ch.opened && ch.openT < 1) { ch.openT = Math.min(1, ch.openT + dt * 3); ch.lid.rotation.x = -ch.openT * 1.9; }
+    }
+  }
+}
+
+export { HEALS };

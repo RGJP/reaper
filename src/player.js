@@ -1,0 +1,1307 @@
+// The player's operator: movement, third-person camera, inventory and combat.
+import * as THREE from 'three';
+import { Actor, GRAV } from './actor.js';
+import { PLAYER_OUTFIT } from './character.js';
+import { reloadSounds, SHELLS } from './guns.js';
+import { WEAPONS, HEALS, CALIBRES, ZEROS, fireWeapon, itemName, RARITY, itemRarity } from './weapons.js';
+import { seeThrough } from './physics.js';
+import { angleWrap, clamp, damp, dampAngle, lerp } from './util.js';
+import { Motorbike, BIKE_COOLDOWN, placeRider } from './vehicle.js';
+
+// Metres per second: a loaded soldier, but a fit one.
+const SPEED = { jog: 4.5, sprint: 7.1, crouch: 2.6, prone: 1.1, ads: 2.7, heal: 2.0 };
+// Metres per second gained or lost each second. Getting going is quick, reaching a full
+// sprint and turning back on yourself take weight.
+const ACCEL = { start: 21, sprint: 8, stop: 25, air: 4 };
+const ADS_RATE = { pistol: 16, smg: 14, ar: 11.5, shotgun: 11, sniper: 8.5 }; // heavier guns come up slower
+const COIN = { kind: 'coin', id: 'coin' };
+// What an operator really carries: one primary weapon and a sidearm, dressings, spare plates, an IFAK,
+// and the coin. The primary is chosen before deploying (Settings: Primary weapon); one picked up in the
+// field takes its place. Every gun keeps the best fit it has been given (the armoury).
+export const PRIMARIES = ['ar', 'smg', 'shotgun', 'sniper'];
+const MEDS = [{ kind: 'heal', id: 'bandage', count: 4 }, { kind: 'heal', id: 'shield_s', count: 2 }, { kind: 'heal', id: 'shield_l', count: 1 }];
+const GUNS = ['ar', 'smg', 'shotgun', 'sniper', 'pistol'];
+export const THROWN = { frag: 'Frag grenade', smoke: 'Smoke grenade', flash: 'Flashbang' };
+// everything is carried: every gun, the medical kit, the three grenades and the coin, one key each
+export const SLOTS = 12;
+const SLOT_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus', 'Equal'];
+const ISSUE = { ar: 2, smg: 1, shotgun: 1, sniper: 1, pistol: 1 }; // the fit each gun is issued in
+const TAKEDOWN = 1.15, STAB = 0.42, INTERRO = 3.4; // seconds a takedown lasts, and when the knife goes in
+// dragging a body by the wrist: walking speeds; how far the dead man's chest stays from the hand that holds
+// him (his arm, pulled taut), and from his chest to his hips
+const DRAG = { walk: 1.7, crouch: 1.15, reach: 0.42, back: 0.5 };
+const LADDER = { d: 0.42, gap: 0.4, speed: 0.95, fast: 1.6 }; // stand-off from the rungs, rung spacing, climb speeds
+const JUMP = 5.4, TIRED = 30; // stamina to get back before sprinting again
+
+const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3(), _t = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0), _ro = new THREE.Vector3(), _rd = new THREE.Vector3();
+
+// A square ram-air canopy: nine cells in a shallow arc, olive drab, on suspension lines to the harness.
+export function makeCanopy() {
+  const g = new THREE.Group(), R = 5.4, top = 5.8, cells = 9, pts = [];
+  const mats = [new THREE.MeshLambertMaterial({ color: '#3b4632', side: THREE.DoubleSide }), new THREE.MeshLambertMaterial({ color: '#4a5640', side: THREE.DoubleSide })];
+  for (let i = 0; i < cells; i++) {
+    const a = (i - (cells - 1) / 2) * 0.16, x = Math.sin(a) * R, y = top - R + Math.cos(a) * R;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.36, 2.8), mats[i % 2]);
+    m.position.set(x, y, 0); m.rotation.z = -a; m.castShadow = true; g.add(m);
+    // the leading edge is open: ribs show where the cells take in air
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.32, 2.8), mats[(i + 1) % 2]); rib.position.set(x + Math.cos(a) * 0.44, y - Math.sin(a) * 0.44, 0); rib.rotation.z = -a; g.add(rib);
+    const bx = x - Math.sin(a) * 0.17, by = y - Math.cos(a) * 0.17;
+    if (i % 2 === 0) for (const z of [-1.25, 0, 1.25]) pts.push(Math.sign(x) * 0.18, 1.55, 0.05, bx, by, z);
+  }
+  const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  g.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: '#1c1d1a' })));
+  return g;
+}
+
+// Dual-tube night vision on the helmet's front shroud: a mount, a hinged arm and the binocular housing with
+// its two tubes. Built in the head bone's frame (the head pivot at the origin, -z forward); the group's
+// origin is the hinge, so turning it about x flips the tubes up off the eyes (NODS_UP) or down onto them (0).
+const NODS_UP = 1.75, NODS_FLIP = 0.32; // radians, seconds
+function buildNods() {
+  const hinge = new THREE.Group(); hinge.position.set(0, 0.292, -0.152);
+  const body = new THREE.MeshStandardMaterial({ color: '#232526', roughness: 0.62, metalness: 0.25 });
+  const rub = new THREE.MeshStandardMaterial({ color: '#141515', roughness: 0.95 });
+  const glass = new THREE.MeshStandardMaterial({ color: '#0d2a22', roughness: 0.08, metalness: 0.9, emissive: '#06140f' });
+  const add = (geo, mat, x, y, z, rx = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.x = rx; m.castShadow = true; hinge.add(m); return m; };
+  add(new THREE.BoxGeometry(0.04, 0.03, 0.022), body, 0, -0.004, -0.004); // the mount on the shroud
+  add(new THREE.BoxGeometry(0.022, 0.07, 0.014), body, 0, -0.045, -0.014); // the arm down
+  add(new THREE.BoxGeometry(0.078, 0.03, 0.05), body, 0, -0.085, -0.02); // bridge housing, battery and controls
+  add(new THREE.CylinderGeometry(0.006, 0.006, 0.012, 10), body, 0.03, -0.067, -0.03); // the switch
+  for (const s of [-1, 1]) {
+    const tube = new THREE.CylinderGeometry(0.0175, 0.0185, 0.078, 16), x = s * 0.032;
+    add(tube, body, x, -0.093, -0.012, Math.PI / 2);
+    add(new THREE.CylinderGeometry(0.02, 0.0185, 0.014, 16), rub, x, -0.093, 0.032, Math.PI / 2); // eyecup
+    add(new THREE.CylinderGeometry(0.0195, 0.0195, 0.016, 16), rub, x, -0.093, -0.048, Math.PI / 2); // focus ring
+    add(new THREE.CircleGeometry(0.015, 16), glass, x, -0.093, -0.0565, Math.PI); // objective lens
+  }
+  hinge.rotation.x = NODS_UP;
+  return hinge;
+}
+
+export class Player extends Actor {
+  constructor(game) {
+    super(game, { name: 'You', outfit: PLAYER_OUTFIT, isPlayer: true });
+    this.res = Object.fromEntries(Object.keys(CALIBRES).map((c) => [c, 0])); this.grenades = 0; // rounds carried, by calibre
+    this.armory = { ...ISSUE };
+    this.smokes = 0; this.flashes = 0;
+    this.inv = this.buildInv([]);
+    // what was carried when the campaign was last saved
+    const kit = game.save && game.save.kit;
+    if (kit) {
+      Object.assign(this.armory, kit.armory || {});
+      for (const [c, n] of Object.entries(kit.res || {})) if (c in this.res) this.res[c] = n;
+      this.grenades = kit.grenades ?? 0; this.smokes = kit.smokes ?? 0; this.flashes = kit.flashes ?? 0;
+      for (const it of this.inv) if (it.kind === 'heal' && kit.meds && kit.meds[it.id] != null) it.count = kit.meds[it.id];
+    }
+    this.coinAim = this.fragAim = false; // ready to throw the coin, or a grenade
+    this.nods = buildNods(); this.model.head.add(this.nods); this.nodT = 0; this.nodWant = 0; this.nodNext = null;
+    this.finisher = null; // the takedown in progress
+    this.sel = 1;
+    if (kit && kit.primary) { const i = this.inv.findIndex((x) => x.kind === 'weapon' && x.id === kit.primary); if (i >= 0) this.sel = i + 1; }
+    this.ads = false; this.adsT = 0;
+    this.fireCd = 0; this.reloadT = 0; this.bloom = 0; this.lastShot = -9;
+    this.useT = 0; this.interactT = 0;
+    this.stepT = 0;
+    this.sliding = false; this.slideT = 0; this.slideCd = 0; this.slideSpeed = 0;
+    this.slideDir = new THREE.Vector3();
+    this.sprinting = false;
+    this.stamina = 100; this.winded = false; this.restT = 0;
+    this.prone = false; this.eyeCur = 1.65;
+    this.lean = 0; this.leanWant = 0; this.leanOff = 0;
+    this.side = 1; this.sideCur = 1; // which shoulder the camera looks over
+    this.bodyYaw = 0; this.ready = 0; this.bank = 0;
+    this.vault = null; this.landT = 0; this.dip = 0; this.knifeT = 0;
+    this.lag = new THREE.Vector3(); // the camera trails a little behind the body
+    this.suppressor = true; this.hurtAt = -99;
+    this.camYawDeath = 0;
+    this.sens = 1;
+    this.adsSens = 0.7;
+    this.baseFov = 78;
+    this.fp = false; // first person, aiming down the sights
+    this.gunState = { reload: -1, shells: 0, shot: 9, empty: true }; // drives the gun's animation
+    this.reloadSounds = [];
+    this.scoped = false; this.scopeFov = 26; // looking through a magnified optic
+    this.recoilPitch = 0; // part of the recoil kick that drifts back once you stop firing
+    this.shakeT = 0;
+    this.shotsFired = 0; this.shotsHit = 0; this.damageDealt = 0;
+    this.bike = null; this.ride = null; this.riding = false; this.bikeCd = 0; // the summoned bike; whatever is being driven
+  }
+
+  // L: the nods come down over the eyes (night vision at night, otherwise straight to thermal); down, a
+  // touch of the button switches to thermal; from thermal they flip back up and the eyes are bare again.
+  toggleNods() {
+    const g = this.game, night = !!(g.tod && g.tod.night), cur = g.optic || 'off';
+    if (this.nodNext) return; // still moving
+    if (cur === 'off') { this.nodWant = 1; this.nodNext = night ? 'nvg' : 'thermal'; g.audio.click(); }
+    else if (cur === 'nvg') { g.setOptic('thermal'); g.audio.click(); }
+    else { g.setOptic('off'); this.nodWant = 0; g.audio.click(); } // the picture goes as they lift off the eyes
+  }
+  updateNods(dt) {
+    const g = this.game;
+    if (!this.alive && this.nodWant) { this.nodWant = 0; this.nodNext = null; if (g.optic && g.optic !== 'off') g.setOptic('off'); }
+    if (this.nodWant && g.optic === 'off' && !this.nodNext) this.nodWant = 0; // switched off from elsewhere (daybreak)
+    this.nodT = this.nodWant ? Math.min(1, this.nodT + dt / NODS_FLIP) : Math.max(0, this.nodT - dt / NODS_FLIP);
+    if (this.nodNext && this.nodT >= 1) { g.setOptic(this.nodNext); this.nodNext = null; g.audio.click(); } // locked down: the tubes come on
+    const e = this.nodT * this.nodT * (3 - 2 * this.nodT);
+    this.nods.rotation.x = NODS_UP * (1 - e) - Math.sin(Math.PI * this.nodT) * 0.08; // a little overshoot as it snaps
+  }
+  // Arrive on the island: standard kit, full health.
+  deploy(x, z, y, yaw) {
+    if (this.riding) this.dismount();
+    this.pos.set(x, y, z); this.vel.set(0, 0, 0);
+    this.yaw = this.bodyYaw = yaw; this.pitch = -0.05;
+    this.chute = null; if (this.canopy) this.canopy.visible = false;
+    this.alive = true; this.mode = 'ground'; this.health = 100; this.shield = 100; this.wounds = 0; this.legT = 0; this.deadT = 0; this.stamina = 100; this.winded = false;
+    this.crouch = this.prone = this.sliding = false; this.vault = null; this.reloadT = this.useT = this.adsT = 0; this.bloom = 0; this.camYawDeath = 0; this.hurtAt = this.attackedAt = -99;
+    this.finisher = null; this.climb = null; this.drag = null; this.coinAim = this.fragAim = false;
+    // the chosen primary and the sidearm, in the best fit the armoury has for them; meds topped up to issue
+    const want = PRIMARIES.includes(this.game.settings.primary) ? this.game.settings.primary : 'ar';
+    this.inv = this.buildInv(this.inv);
+    this.resupply(); this.grenades = Math.max(this.grenades, 3); this.smokes = Math.max(this.smokes, 2); this.flashes = Math.max(this.flashes, 2);
+    this.sel = this.inv.findIndex((x) => x.kind === 'weapon' && x.id === want) + 1 || 1;
+    this.model.root.visible = true;
+  }
+
+  // The whole kit in slot order: every gun (keeping what is in their magazines), the medical kit topped
+  // up to issue, the three grenades and the coin.
+  buildInv(prev) {
+    const had = (kind, id) => prev.find((x) => x && x.kind === kind && x.id === id);
+    return [
+      ...GUNS.map((id) => had('weapon', id) || this.gunItem(id)),
+      ...MEDS.map((k) => { const h = had(k.kind, k.id); if (!h) return { ...k }; h.count = Math.max(h.count, k.count); return h; }),
+      ...Object.keys(THROWN).map((id) => ({ kind: 'throw', id })),
+      COIN,
+    ];
+  }
+  throwCount(id) { return id === 'smoke' ? this.smokes : id === 'flash' ? this.flashes : this.grenades; }
+  // At a bivouac's cache: take up the primary chosen in the settings.
+  rearm() {
+    const want = this.game.settings.primary, i = this.inv.findIndex((x) => x && x.kind === 'weapon' && x.id === want);
+    if (!PRIMARIES.includes(want) || i < 0 || this.sel === i + 1) return false;
+    this.select(i + 1);
+    return true;
+  }
+  // The kit as it goes into the save.
+  kitSave() {
+    const h = this.held();
+    return { armory: { ...this.armory }, res: { ...this.res }, grenades: this.grenades, smokes: this.smokes, flashes: this.flashes, primary: h && h.kind === 'weapon' ? h.id : 'ar', meds: Object.fromEntries(this.inv.filter((x) => x && x.kind === 'heal').map((x) => [x.id, x.count])) };
+  }
+  gunItem(id) { return { kind: 'weapon', id, rarity: 0, mag: WEAPONS[id].mag }; }
+  // The handguard rests on something: a wall top, a sandbag, a sill just under the line of the barrel,
+  // with nothing in front of the muzzle itself.
+  restCheck() {
+    const P = this.game.physics, fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), y = this.pos.y + this.eyeCur;
+    const o = _ro.set(this.pos.x, 0, this.pos.z), d = _rd.set(fx, 0, fz);
+    let support = false;
+    for (const k of [0.2, 0.35, 0.5]) { o.y = y - k; if (P.raycast(o, d, 0.8, null, false)) { support = true; break; } }
+    if (!support) return false;
+    o.y = y - 0.04;
+    return !P.raycast(o, d, 1.1, null, false);
+  }
+  // Topped up to the issue load of every calibre (never taken away).
+  resupply() { for (const [c, C] of Object.entries(CALIBRES)) this.res[c] = Math.max(this.res[c] || 0, C.issue); }
+
+  // Enemy fire is toned down by the difficulty setting.
+  takeDamage(amount, attacker, head, origin, cause) {
+    if (this.god) { if (attacker && attacker !== this) this.attackedAt = this.game.time; return { shield: false, killed: false }; } // dev: invincible
+    // in the helicopter the airframe stops most of what is fired at it
+    if (this.riding && this.ride.heli) { this.ride.hit(amount * 0.5); amount *= 0.25; }
+    const before = this.health, r = super.takeDamage(amount * (attacker && attacker.prof ? attacker.prof.hurt : 1), attacker, head, origin, cause);
+    // a round that gets through opens a wound that keeps bleeding until it is dressed
+    if (this.alive && cause === 'gun' && before - this.health >= 5 && Math.random() < (head ? 0.9 : 0.55)) {
+      if (!this.wounds) this.game.hud.toast('You are bleeding: use a field dressing', 2.5);
+      this.wounds = Math.min(3, (this.wounds || 0) + 1);
+    }
+    return r;
+  }
+  // Blood loss: slow, but it does not stop on its own.
+  bleed(dt) {
+    if (!this.wounds || !this.alive || this.god) return;
+    this.health -= dt * (0.3 + 0.25 * this.wounds);
+    if ((this.dripT = (this.dripT || 0) - dt) <= 0 && this.model.root.visible) { this.dripT = 1.4 / this.wounds; this.game.effects.burst(_o.set(this.pos.x, this.pos.y + 0.9, this.pos.z), null, 0xa33a30, 2, 1); }
+    if (this.health <= 0) { this.health = 0; this.die(this.lastAttacker && this.game.time - this.attackedAt < 60 ? this.lastAttacker : null, 'bleed'); }
+  }
+
+  // ---- motorbike ----
+  summonBike() {
+    const g = this.game;
+    if (this.bikeCd > 0) { g.hud.toast(`Motorbike ready in ${Math.ceil(this.bikeCd)}s`); return; }
+    const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
+    for (const [a, b] of [[2.6, 0], [2.2, 1.6], [2.2, -1.6], [0, 2.2], [0, -2.2], [-2.4, 0]]) {
+      const x = this.pos.x + fx * a + rx * b, z = this.pos.z + fz * a + rz * b;
+      const y = g.physics.groundAt(x, z, this.pos.y + 1.2, 0.5);
+      if (Math.abs(y - this.pos.y) > 1.4 || g.world.inWater(x, z, y + 0.3)) continue;
+      if (g.physics.blockedAt(x, z, y, 0.75)) continue;
+      // nothing between us and the spot (so it never appears on the far side of a wall)
+      const o = new THREE.Vector3(this.pos.x, this.pos.y + 0.8, this.pos.z), d = new THREE.Vector3(x - o.x, y + 0.8 - o.y, z - o.z);
+      const len = d.length(); d.divideScalar(len);
+      if (g.physics.raycast(o, d, len, null, false)) continue;
+      if (this.bike) { g.effects.burst(this.bike.pos.clone().setY(this.bike.pos.y + 0.6), new THREE.Vector3(0, 1, 0), 0xdddddd, 10); this.bike.dispose(); }
+      this.bike = new Motorbike(g, new THREE.Vector3(x, y, z), this.yaw);
+      this.bikeCd = BIKE_COOLDOWN;
+      g.effects.burst(new THREE.Vector3(x, y + 0.6, z), new THREE.Vector3(0, 1, 0), 0xdddddd, 14);
+      g.audio.bikeSpawn();
+      g.hud.toast('Motorbike ready: press E to ride');
+      return;
+    }
+    g.hud.toast('No room for the motorbike here');
+  }
+  mount(b) {
+    this.ride = b; if (b.unpark) b.unpark();
+    if (this.drag) this.dropBody();
+    this.riding = true; b.rider = this; this.climb = null;
+    this.crouch = this.prone = false; this.vault = null; this.reloadT = 0; this.useT = 0; this.interactT = 0;
+    if (this.sliding) this.endSlide(false);
+    this.game.audio.bikeSpawn(true, !!(b.car || b.heli));
+  }
+  dismount() {
+    const g = this.game, b = this.ride;
+    this.riding = false; b.rider = null; this.ride = null;
+    const rx = Math.cos(b.yaw), rz = -Math.sin(b.yaw);
+    let placed = false;
+    for (const s of [1, -1]) {
+      const off = b.heli ? 2.4 : b.car ? 1.9 : 1.1, x = b.pos.x - rx * s * off, z = b.pos.z - rz * s * off;
+      const y = g.physics.groundAt(x, z, b.pos.y + 1.2, 0.3);
+      if (Math.abs(y - b.pos.y) < 1.5 && !g.physics.blockedAt(x, z, y, this.radius)) { this.pos.set(x, y, z); placed = true; break; }
+    }
+    if (!placed) this.pos.copy(b.pos).setY(b.pos.y + (b.car ? 2.3 : 1.2));
+    this.vel.set(b.vel.x * 0.3, 0, b.vel.z * 0.3);
+    this.model.body.rotation.set(0, 0, 0);
+    this.animState.riding = false;
+    g.audio.setEngine(0, 0);
+  }
+  // Out of the door of a flying helicopter: free fall, and the aircraft goes down on its own.
+  bail() {
+    const g = this.game, b = this.ride, rx = Math.cos(b.yaw), rz = -Math.sin(b.yaw);
+    this.riding = false; b.rider = null; this.ride = null;
+    this.pos.set(b.pos.x - rx * 2.6, b.pos.y + 0.4, b.pos.z - rz * 2.6);
+    this.vel.copy(b.vel); this.vel.x -= rx * 2.5; this.vel.z -= rz * 2.5; this.vel.y = Math.min(this.vel.y, 0);
+    this.model.body.rotation.set(0, 0, 0); this.animState.riding = false;
+    this.onGround = false; this.chute = 'fall'; this.chuteYaw = this.bodyYaw = this.yaw; this.chuteBank = 0;
+    b.abandon();
+    g.audio.gear();
+  }
+  // Free fall, belly to earth, tracking where you look; then under a steerable ram-air canopy.
+  updateChute(dt, input) {
+    const g = this.game, W = g.world, P = g.physics, k = (c) => input.down(c);
+    this.crouch = this.prone = this.sprinting = false; if (this.sliding) this.endSlide(); this.height = 1.8; this.task = null;
+    this.adsT = damp(this.adsT, 0, 14, dt);
+    const alt = Math.max(0, this.pos.y - W.heightAt(this.pos.x, this.pos.z)), f = (k('KeyW') ? 1 : 0) - (k('KeyS') ? 1 : 0), s = (k('KeyD') ? 1 : 0) - (k('KeyA') ? 1 : 0);
+    const toward = (vx, vz, a) => { const dx = vx - this.vel.x, dz = vz - this.vel.z, d = Math.hypot(dx, dz), m = Math.min(1, a * dt / (d || 1)); this.vel.x += dx * m; this.vel.z += dz * m; };
+    if (this.chute === 'fall') {
+      // terminal velocity about 200 km/h; pushing forward tracks across the sky
+      this.vel.y -= GRAV * dt; this.vel.y += 0.0066 * this.vel.y * this.vel.y * dt;
+      const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = -fz, rz = fx, sp = f > 0 ? 15 : f < 0 ? 0 : 3;
+      toward(fx * sp + rx * s * 5, fz * sp + rz * s * 5, 4);
+      this.chuteYaw = this.bodyYaw;
+      if (input.hit('Space')) { this.chute = 'open'; this.chuteT = 0; this.chuteBank = 0; this.chuteYaw = this.yaw; g.audio.chute(); }
+      g.hud.prompt(`<b>Space</b> Open parachute &nbsp; <b>${Math.round(alt)}</b> m`, true);
+    } else {
+      // canopy: A/D pull a toggle and turn, W lets it run fast and steep, S brakes; S near the ground flares
+      this.chuteT += dt;
+      const o = Math.min(1, this.chuteT / 1.4), flare = f < 0 && alt < 8;
+      this.chuteYaw -= s * 0.95 * dt * o;
+      const fx = -Math.sin(this.chuteYaw), fz = -Math.cos(this.chuteYaw);
+      const run = flare ? 3 : f > 0 ? 15 : f < 0 ? 5 : 10, sink = flare ? 1.6 : f > 0 ? 7.5 : f < 0 ? 3.8 : 5 + Math.abs(s) * 1.5;
+      toward(fx * run, fz * run, 2 + 10 * o * o);
+      this.vel.y += clamp(-sink - this.vel.y, -30 * dt, 32 * dt * o); // the opening shock, then a steady descent
+      this.chuteBank = damp(this.chuteBank, -s * 0.38, 3, dt);
+      g.hud.prompt(`<b>A/D</b> steer &nbsp; <b>W</b> dive &nbsp; <b>S</b> brake / flare &nbsp; <b>${Math.round(alt)}</b> m`, true);
+    }
+    g.audio.setWind(this.chute === 'fall' ? Math.min(1, -this.vel.y / 50) : Math.min(0.35, Math.hypot(this.vel.x, this.vel.z, this.vel.y) / 40));
+    const vy = this.vel.y;
+    this.onGround = false;
+    P.moveCharacter(this, dt);
+    const wet = W.inWater(this.pos.x, this.pos.z, this.pos.y);
+    if (this.onGround || wet) {
+      if (this.chute === 'fall') { if (vy < -15 && !wet) this.takeRaw(Math.round((-vy - 15) * 7), 'fall'); }
+      else this.dropCanopy();
+      g.audio.land(); this.landT = Math.min(0.45, -vy * 0.04); this.dip = Math.min(0.28, -vy * 0.03);
+      this.chute = null; g.audio.setWind(0); g.hud.prompt(null);
+      this.touchT = 1; this.vel.x = this.vel.z = 0; // down into a crouch to take the landing: a second before anything else
+    }
+  }
+  dropCanopy() { if (this.canopy) this.canopy.drop = 0; }
+  // the canopy over the head, opening out; on landing it sags forward to the ground and is left there
+  updateCanopy(dt) {
+    if (!this.canopy && this.chute !== 'open') return;
+    if (!this.canopy) { this.canopy = makeCanopy(); this.game.scene.add(this.canopy); }
+    const c = this.canopy;
+    if (this.chute === 'open') {
+      const o = Math.min(1, this.chuteT / 1.4), e = 1 - (1 - o) ** 3;
+      c.visible = true; c.drop = undefined; c.position.copy(this.pos);
+      c.rotation.set(0, this.chuteYaw, this.chuteBank, 'YXZ');
+      c.scale.set(0.15 + 0.85 * e, 0.3 + 0.7 * o, 0.3 + 0.7 * e);
+    } else if (c.drop !== undefined && c.visible) {
+      c.drop += dt;
+      const t = Math.min(1, c.drop / 1.6);
+      c.rotation.x = -1.45 * t * t; c.scale.y = 1 - 0.75 * t; c.position.y -= dt * 0.4 * (1 - t);
+      if (c.drop > 40) c.visible = false;
+    } else if (!this.chute) c.visible = false;
+  }
+  updateRiding(dt, input) {
+    const g = this.game, b = this.ride;
+    b.update(dt, input);
+    if (this.ride !== b) return; // the vehicle threw us out (a wreck): we are on foot again
+    this.pos.copy(b.pos); this.vel.copy(b.vel); this.onGround = b.onGround;
+    this.adsT = damp(this.adsT, 0, 14, dt);
+    this.sprinting = false; this.crouch = this.prone = false; this.height = 1.8; this.bodyYaw = this.yaw; this.lag.set(0, 0, 0); this.lean = this.leanOff = 0; this.eyeCur = 1.65;
+    g.hud.prompt(b.heli ? null : Math.abs(b.speed) < 4 ? `<b>E</b> Get ${b.car ? 'out' : 'off'}` : null);
+    g.hud.progress(null);
+    if (!b.heli) g.audio.setEngine(Math.abs(b.speed) / 32, input.down('KeyW') ? 1 : 0, b.car ? 'car' : 'bike');
+    g.loot.autoPickup(this);
+    this.animState.riding = true; this.animState.steer = b.steer;
+    this.animState.weapon = 'none';
+    this.setHeld(null); this.setSlung(this.inv.find((it) => it && it.kind === 'weapon'));
+    this.updateModel(dt);
+    if (!b.car) placeRider(b, this.model);
+    this.updateCamera(dt);
+    if (input.hit('KeyE')) {
+      if (b.heli && !b.landed && b.pos.y - g.world.heightAt(b.pos.x, b.pos.z) > 2) this.bail();
+      else this.dismount(); // at speed too: bailing out of a bike or a car is allowed
+    }
+  }
+
+  // Eye height, easing between standing, crouched and prone, and shifted by leaning.
+  get eyeY() { return this.eyeCur; }
+  eye(out) { return out.set(this.pos.x + Math.cos(this.yaw) * this.leanOff, this.pos.y + this.eyeCur - Math.abs(this.leanOff) * 0.12, this.pos.z - Math.sin(this.yaw) * this.leanOff); }
+
+  held() { return this.inv[this.sel - 1]; }
+  // the rifle suppressor is switched with V; the pistol's can is always on
+  get suppressed() { const h = this.held(); return this.suppressor || !!(h && h.kind === 'weapon' && WEAPONS[h.id].silenced); }
+  get armed() { return this.inv.some((it) => it && it.kind === 'weapon'); }
+
+  select(i) {
+    if (i === this.sel || i < 1 || i > SLOTS) return;
+    this.sel = i; this.reloadT = 0; this.useT = 0;
+    // Swapping costs a short equip delay rather than inheriting the previous
+    // weapon's cooldown (a pumped shotgun should not lock the rifle).
+    this.fireCd = 0.28;
+  }
+
+  onDamaged(amount, attacker) {
+    const hud = this.game.hud;
+    hud.hurtFlash();
+    if (attacker) hud.damageFrom(attacker.pos);
+    this.game.audio.hurt();
+    this.useT = 0; this.hurtAt = this.game.time;
+    this.shakeT = Math.min(0.3, 0.12 + amount * 0.004);
+    // aim punch: the hit knocks the muzzle off, through the sights too
+    const k = Math.min(1, amount / 40);
+    this.pitch += (0.012 + Math.random() * 0.02) * k; this.yaw += (Math.random() - 0.5) * 0.035 * k;
+  }
+
+  // A body close enough to take hold of.
+  corpseNear() {
+    if (this.prone || this.vault || this.climb || this.riding) return null;
+    let best = null, bd = 1.9;
+    for (const b of this.game.campaign.bodies) {
+      if (b.mode !== 'dead' || b.deadT > b.corpseTime || Math.abs(b.pos.y - this.pos.y) > 1.2) continue;
+      const d = Math.hypot(b.pos.x - this.pos.x, b.pos.z - this.pos.z);
+      if (d < bd) { bd = d; best = b; }
+    }
+    return best;
+  }
+  // Take him by the wrist. His chest and hips become two points sliding over the ground, so he
+  // trails behind on his arm, swings wide round corners and comes to a stop a little after you do.
+  grabBody(b) {
+    const g = this.game, F = b.model.fall, up = F && F.down ? -1 : 1;
+    const hx = Math.sin(b.yaw) * up, hz = Math.cos(b.yaw) * up; // from his hips towards his head
+    const C = { x: b.pos.x + hx * DRAG.back, z: b.pos.z + hz * DRAG.back }, P = { x: b.pos.x, z: b.pos.z };
+    C.px = C.x; C.pz = C.z; P.px = P.x; P.pz = P.z;
+    this.drag = { b, scuff: 0, C, P, hand: new THREE.Vector3(), swing: 0, speed: 0, dist: 0, yawWas: b.yaw };
+    b.dragged = true; b.deadT = Math.min(b.deadT, 2.5);
+    // his rifle stays where it fell: taken off the body into the world, just as it lies
+    if (b.heldObj && b.heldObj.parent) { g.scene.attach(b.heldObj); b.heldObj = null; b.gun = null; b.model.muzzle = null; }
+    b.animState.hauled = { hand: this.drag.hand, swing: 0, speed: 0, dist: 0 };
+    this.sprinting = false; this.adsT = 0; this.reloadT = 0; this.useT = 0; this.coinAim = this.fragAim = false;
+    g.audio.cloth(); g.audio.gear();
+  }
+  dropBody() {
+    const d = this.drag; this.drag = null;
+    if (!d) return;
+    d.b.dragged = false; d.b.animState.hauled = null;
+    d.b.deadT = 1.35; // a moment more of settling: the arm let go of falls to the ground
+    this.game.audio.land();
+  }
+  // Whether the hold is lost, and the scrape of a body over the ground.
+  updateDrag(dt) {
+    const g = this.game, d = this.drag, b = d.b;
+    if (b.mode !== 'dead' || !this.alive || this.riding || this.climb || this.vault || this.finisher || this.prone || this.chute || this.mode !== 'ground') { this.dropBody(); return; }
+    this.sprinting = false;
+    // boots and a body scraping over the ground: quiet, but not silent
+    const sp = Math.hypot(this.vel.x, this.vel.z);
+    if (sp > 0.4 && (d.scuff -= dt * sp) <= 0) { d.scuff = 1.6; g.campaign.noise(this.pos, this.crouch ? 2.5 : 4); g.audio.drag && g.audio.drag(); }
+  }
+  // After the operator's own pose: the body follows the hand that holds it. Ground friction takes
+  // the slide out of it, his arm hauls the chest after the hand, and the hips follow the chest at the
+  // length of his back, so he swings in behind like a dead weight rather than sliding on a rail.
+  haulBody(dt) {
+    const g = this.game, d = this.drag, b = d.b, P = g.physics, H = this.model.handR.getWorldPosition(d.hand);
+    const y = b.pos.y + 0.3, fr = Math.exp(-dt * 8);
+    for (const p of [d.C, d.P]) {
+      const vx = (p.x - p.px) * fr, vz = (p.z - p.pz) * fr;
+      p.px = p.x; p.pz = p.z; p.x += vx; p.z += vz;
+    }
+    let dx = d.C.x - H.x, dz = d.C.z - H.z, l = Math.hypot(dx, dz) || 1e-4;
+    if (l > DRAG.reach) { d.C.x = H.x + dx / l * DRAG.reach; d.C.z = H.z + dz / l * DRAG.reach; }
+    const wall = (p) => { // a point that would go into a wall slides along it, or stays put
+      if (!P.blockedAt(p.x, p.z, y, 0.2)) return;
+      if (!P.blockedAt(p.x, p.pz, y, 0.2)) p.z = p.pz; else if (!P.blockedAt(p.px, p.z, y, 0.2)) p.x = p.px; else { p.x = p.px; p.z = p.pz; }
+    };
+    wall(d.C);
+    dx = d.C.x - H.x; dz = d.C.z - H.z; l = Math.hypot(dx, dz) || 1e-4;
+    if (l > DRAG.reach + 0.8) { d.C.x = H.x + dx / l * 0.3; d.C.z = H.z + dz / l * 0.3; d.C.px = d.C.x; d.C.pz = d.C.z; } // snagged: pulled round it
+    dx = d.P.x - d.C.x; dz = d.P.z - d.C.z; l = Math.hypot(dx, dz) || 1e-4;
+    d.P.x = d.C.x + dx / l * DRAG.back; d.P.z = d.C.z + dz / l * DRAG.back;
+    wall(d.P);
+    dx = d.P.x - d.C.x; dz = d.P.z - d.C.z; l = Math.hypot(dx, dz) || 1e-4;
+    if (l > DRAG.back + 0.5) { d.P.x = d.C.x + dx / l * DRAG.back; d.P.z = d.C.z + dz / l * DRAG.back; d.P.px = d.P.x; d.P.pz = d.P.z; }
+    // the model: hips on the rear point, head towards the front one
+    const sp = dt > 0 ? Math.hypot(d.P.x - b.pos.x, d.P.z - b.pos.z) / dt : 0;
+    b.pos.x = d.P.x; b.pos.z = d.P.z;
+    b.pos.y = P.groundAt(b.pos.x, b.pos.z, this.pos.y + 0.8, 0.2);
+    const up = b.model.fall && b.model.fall.down ? -1 : 1, hx = d.C.x - d.P.x, hz = d.C.z - d.P.z;
+    b.yaw = Math.atan2(up * hx, up * hz);
+    // what the limbs need to flop about: how fast he is turning and going, and how far he has come
+    const turn = dt > 0 ? angleWrap(b.yaw - d.yawWas) / dt : 0; d.yawWas = b.yaw;
+    d.swing = damp(d.swing, clamp(turn, -4, 4), 5, dt); d.speed = damp(d.speed, Math.min(sp, 4), 6, dt); d.dist += sp * dt;
+    const s = b.animState.hauled; s.swing = d.swing; s.speed = d.speed; s.dist = d.dist;
+    b.deadT = 2.5; b.model.root.visible = true;
+    b.updateModel(dt);
+  }
+  // A ladder to get on: walking into the foot of one, facing it, or stepping off the top towards it.
+  ladderToMount(mx, mz, moving) {
+    if (this.climbCd > 0 || this.drag || this.prone || this.sliding || this.vault || !moving) return null;
+    const P = this.game.physics;
+    for (const l of this.game.world.ladders) {
+      if (l.nx === undefined) continue;
+      const ax = l.x + l.nx * LADDER.d, az = l.z + l.nz * LADDER.d;
+      const dx = this.pos.x - ax, dz = this.pos.z - az, along = dx * l.nx + dz * l.nz, side = Math.abs(dx * l.nz - dz * l.nx);
+      const into = -(mx * l.nx + mz * l.nz); // >0 walking towards the rungs
+      // the foot: in front of it, facing it
+      if (side < 0.55 && along > -0.25 && along < 0.85 && into > 0.55 && this.pos.y < l.top - 1.3 && this.pos.y > l.rung0 - 1.4) {
+        const y = Math.max(this.pos.y, P.groundAt(ax, az, this.pos.y + 0.6, 0.15));
+        return { l, from: 'bottom', y };
+      }
+      // the top: on the deck or roof behind it, walking out over the edge towards it
+      const tx = this.pos.x - l.x, tz = this.pos.z - l.z, back = -(tx * l.nx + tz * l.nz), tside = Math.abs(tx * l.nz - tz * l.nx);
+      if (tside < 0.6 && back > 0.15 && back < 1.3 && Math.abs(this.pos.y - l.top) < 0.5 && -into > 0.6 && this.onGround) return { l, from: 'top' };
+    }
+    return null;
+  }
+  // Get on: ease onto the rungs, from below facing them, or from the top turning round to go down.
+  mountLadder(m) {
+    const l = m.l, ax = l.x + l.nx * LADDER.d, az = l.z + l.nz * LADDER.d, g = this.game;
+    const fromTop = m.from === 'top';
+    const to = new THREE.Vector3(ax, fromTop ? l.top - 1.25 : Math.max(m.y, l.rung0 - 0.36), az);
+    this.climb = { l, v: 0, ri: null, metal: l.nx !== 0, move: { from: this.pos.clone(), to, t: 0, dur: fromTop ? 0.85 : 0.35, top: fromTop } };
+    if (this.sliding) this.endSlide();
+    this.crouch = this.prone = this.sprinting = false; this.reloadT = this.useT = 0;
+    this.coinAim = this.fragAim = false; this.adsT = 0;
+    this.vel.set(0, 0, 0);
+    g.audio.gear(); g.audio.cloth();
+  }
+  // On a ladder: locked to it. W climbs, S goes down, Shift hurries, Space lets go and drops off.
+  // The body moves in pulls, one rung at a time: slow while a hand reaches, quick as it hauls.
+  updateClimb(dt, input, f) {
+    const c = this.climb, l = c.l, g = this.game;
+    const ax = l.x + l.nx * LADDER.d, az = l.z + l.nz * LADDER.d, face = Math.atan2(l.nx, l.nz);
+    this.vel.set(0, 0, 0); this.onGround = false; this.sprinting = false; this.crouch = this.prone = false; this.height = 1.8;
+    this.bodyYaw = dampAngle(this.bodyYaw, face, c.move ? 9 : 16, dt);
+    if (c.move) {
+      const m = c.move; m.t = Math.min(1, m.t + dt / m.dur);
+      const e = m.t * m.t * (3 - 2 * m.t);
+      if (m.top) { // swing round and down over the edge: out first, then down onto the rungs
+        const out = clamp(m.t / 0.55, 0, 1), down = clamp((m.t - 0.3) / 0.7, 0, 1);
+        const eo = out * out * (3 - 2 * out), ed = down * down * (3 - 2 * down);
+        this.pos.set(m.from.x + (m.to.x - m.from.x) * eo, m.from.y + (m.to.y - m.from.y) * ed, m.from.z + (m.to.z - m.from.z) * eo);
+      } else this.pos.lerpVectors(m.from, m.to, e);
+      if (m.t >= 1) { c.move = null; g.audio.rung(c.metal); }
+      return;
+    }
+    this.pos.x = ax; this.pos.z = az;
+    if (input.hit('Space')) { // let go and push off backwards
+      this.climb = null; this.climbCd = 0.7;
+      this.vel.set(l.nx * 2.6, 2.2, l.nz * 2.6); g.audio.cloth();
+      return;
+    }
+    const fast = (input.down('ShiftLeft') || input.down('ShiftRight')) && !this.winded && this.stamina > 4;
+    const want = f * (fast ? LADDER.fast : LADDER.speed);
+    c.v = damp(c.v, want, want ? 7 : 14, dt);
+    // weight: each pull is a surge, each reach a near stop
+    const half = ((this.pos.y - l.rung0) / (LADDER.gap / 2)) % 1, pulse = 0.35 + 1.3 * Math.sin(Math.PI * (half < 0 ? half + 1 : half)) ** 2;
+    this.pos.y += c.v * pulse * dt;
+    if (fast && f) this.tire(dt * 14);
+    const gy = g.physics.groundAt(ax, az, this.pos.y + 0.3, 0.15);
+    // a knock on every rung: boots going up, hands too
+    const ri = Math.floor((this.pos.y - l.rung0) / (LADDER.gap / 2));
+    if (c.ri !== null && ri !== c.ri) { g.audio.rung(c.metal, ri % 2 === 0); if (fast) g.campaign.noise(this.pos, 4); }
+    c.ri = ri;
+    // over the top: haul up and step onto the deck or roof
+    if (this.pos.y > l.top - 1.15 && c.v > 0) {
+      const tx = l.x - l.nx * 0.75, tz = l.z - l.nz * 0.75, ty = g.physics.groundAt(tx, tz, l.top + 1, 0.2);
+      this.climb = null; this.climbCd = 0.5;
+      this.vault = { t: 0, dur: 0.95, from: this.pos.clone(), to: new THREE.Vector3(tx, ty, tz), top: ty, over: false, dx: -l.nx * 0.2, dz: -l.nz * 0.2 };
+      g.audio.gear(); g.audio.cloth();
+      return;
+    }
+    // down at the foot: step off
+    if (this.pos.y <= gy + 0.02) {
+      this.pos.y = gy;
+      if (c.v < 0 || f < 0) { this.climb = null; this.climbCd = 0.6; this.onGround = true; this.dip = 0.06; g.audio.land(); }
+    }
+  }
+
+  // a near miss: the crack of a round going past, a flinch, and the urge to get down
+  nearMiss(p, miss) {
+    if (this.riding && this.ride.heli) return;
+    const k = 1 - miss / 3.2;
+    this.suppr = Math.min(1, (this.suppr || 0) + 0.12 + k * 0.3);
+    this.game.audio.crack(p, k);
+    if (!this.fp) this.shakeT = Math.max(this.shakeT, 0.08 + k * 0.1);
+  }
+  currentSpread() {
+    const held = this.held();
+    if (!held || held.kind !== 'weapon') return 0.01;
+    const def = WEAPONS[held.id];
+    let base = lerp(def.spreadHip, def.spreadAds, this.adsT);
+    const sp = Math.hypot(this.vel.x, this.vel.z);
+    if (!this.onGround) base *= 2.6;
+    else if (sp > 0.6) base *= 1.6;
+    if (this.prone) base *= 0.5; else if (this.crouch) base *= 0.7;
+    base *= 1 + (this.suppr || 0) * 1.1; // hard to hold steady with rounds snapping past
+    return base * (1 + this.bloom);
+  }
+
+  update(dt, input) {
+    const g = this.game;
+    // night vision first: L works on foot, on the bike and through the drone's camera alike
+    this.updateNods(dt);
+    if (input.hit('KeyL')) this.toggleNods(); // flip down onto night vision, a button for thermal, flip up for bare eyes
+    input = g.recon.update(dt, input, this);
+    if (!this.alive) { if (this.drag) this.dropBody(); this.finisher = null; this.climb = null; this.animState.climb = null; this.animState.grab = 0; this.prone = this.animState.prone = false; this.vault = null; this.model.body.rotation.z = 0; if (this.riding) this.dismount(); this.vel.set(0, 0, 0); this.updateModel(dt); this.updateCamera(dt); return; }
+
+    // the tactical map open: the mouse moves its cursor instead of the view
+    if (this.game.hud.mapOpen) { this.game.hud.mapCursor(input); input.dx = input.dy = 0; input.mouse.l = input.mouse.r = false; input.mPressed.l = input.mPressed.r = false; }
+    const heldLook = this.held();
+    // Scoped weapons zoom the view, so slow the mouse by the same factor to keep
+    // tracking natural instead of twitchy through the optic.
+    const zoom = heldLook && heldLook.kind === 'weapon' && WEAPONS[heldLook.id].scoped
+      ? (WEAPONS[heldLook.id].adsFov || 55) / 78 * 0.65 : 1; // ADS FOV scales with the base FOV, so the zoom ratio is fixed
+    const sens = 0.0022 * lerp(1, this.adsSens * zoom, this.adsT) * this.sens;
+    this.yaw -= input.dx * sens;
+    this.pitch = clamp(this.pitch - input.dy * sens, -1.45, 1.4);
+    // pulling down against recoil uses up the pending recovery, so it never over-corrects
+    if (input.dy > 0) this.recoilPitch = Math.max(0, this.recoilPitch - input.dy * sens);
+    if (this.recoilPitch > 0 && g.time - this.lastShot > 0.22) { // only once the trigger is released (automatics fire faster than this)
+      const r = Math.min(this.recoilPitch, dt * (0.35 + this.recoilPitch * 6));
+      this.pitch -= r; this.recoilPitch -= r;
+    }
+
+    if (input.hit('KeyM')) g.hud.toggleMap();
+    // leaning round corners while aiming; otherwise Q swaps shoulders
+    const aiming = this.adsT > 0.4 && this.mode === 'ground' && !this.vault;
+    if (input.hit('KeyQ') && !aiming && this.mode === 'ground') this.side *= -1;
+    this.leanWant = aiming && !this.prone ? (input.down('KeyE') ? 1 : 0) - (input.down('KeyQ') ? 1 : 0) : 0;
+    this.lean = damp(this.lean, this.leanWant, 11, dt);
+    let off = this.lean * 0.45;
+    if (Math.abs(off) > 0.02) { // not through walls
+      const s = Math.sign(off), hit = g.physics.raycast(_o.set(this.pos.x, this.pos.y + this.eyeCur, this.pos.z), _d.set(Math.cos(this.yaw) * s, 0, -Math.sin(this.yaw) * s), Math.abs(off) + 0.2, null, false);
+      if (hit) off = s * Math.max(0, hit.t - 0.2);
+    }
+    this.leanOff = off;
+    this.sideCur = damp(this.sideCur, this.side, 9, dt);
+    this.eyeCur = damp(this.eyeCur, this.prone ? 0.45 : this.crouch ? 1.25 : 1.65, 9, dt);
+
+    this.bikeCd = Math.max(0, this.bikeCd - dt);
+    if (this.riding || g.recon.drone.on) this.coinAim = this.fragAim = false;
+    this.updateCanopy(dt);
+    this.suppr = Math.max(0, (this.suppr || 0) - dt * (g.time - this.attackedAt < 1 ? 0.15 : 0.45));
+    // dazed by a blast: the view swims and blurs, clearing over a few seconds
+    if (this.dazeT > 0 || this.dazeShown) {
+      this.dazeT = Math.max(0, (this.dazeT || 0) - dt);
+      const b = Math.min(4, this.dazeT * 1.2), c = g.renderer.domElement, base = c.style.filter.replace(/ ?blur\([^)]*\) brightness\([^)]*\)$/, '');
+      c.style.filter = b > 0.05 ? `${base} blur(${b.toFixed(1)}px) brightness(${(1 + b * 0.05).toFixed(2)})`.trim() : base;
+      this.dazeShown = b > 0.05;
+      if (b > 0.05) { this.yaw += Math.sin(g.time * 1.7) * dt * 0.06 * b; this.pitch += Math.sin(g.time * 1.3 + 1) * dt * 0.04 * b; }
+    }
+    if (this.riding) { this.updateRiding(dt, input); return; }
+
+    if (this.finisher) this.updateFinisher(dt);
+    const free = this.mode === 'ground' && !this.finisher;
+    // ---- inventory / mode selection ----
+    if (free) {
+      if (input.hit('KeyB')) this.summonBike();
+      if (input.hit('KeyV')) { this.suppressor = !this.suppressor; g.audio.magIn(); g.hud.toast(`Suppressor ${this.suppressor ? 'on' : 'off'}`); }
+      SLOT_KEYS.forEach((k, i) => { if (input.hit(k)) this.select(i + 1); });
+      // dev testing: 0 five times in quick succession toggles invincibility
+      if (input.hit('Digit0')) {
+        this.zeroTaps = g.time - (this.zeroAt || -9) < 1.2 ? (this.zeroTaps || 0) + 1 : 1; this.zeroAt = g.time;
+        if (this.zeroTaps >= 5) { this.zeroTaps = 0; this.god = !this.god; if (this.god) this.health = 100; g.hud.toast(this.god ? 'DEV: invincible ON' : 'DEV: invincible OFF', 2.5); }
+      }
+      if (input.wheel) this.select((this.sel - 1 + (input.wheel > 0 ? 1 : -1) + SLOTS) % SLOTS + 1);
+    }
+
+    // ---- movement ----
+    const f = (input.down('KeyW') ? 1 : 0) - (input.down('KeyS') ? 1 : 0);
+    const s = (input.down('KeyD') ? 1 : 0) - (input.down('KeyA') ? 1 : 0);
+    const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
+    let mx = fx * f + rx * s, mz = fz * f + rz * s;
+    const ml = Math.hypot(mx, mz);
+    if (ml > 0) { mx /= ml; mz /= ml; }
+
+    if (free && this.chute) this.updateChute(dt, input);
+    else if (free) {
+      if (!this.climb) this.updateStance(dt, input, f > 0 && ml > 0);
+      const inWater = g.world.inWater(this.pos.x, this.pos.z, this.pos.y);
+      const lad = this.climb ? null : !this.vault && this.ladderToMount(mx, mz, f > 0 && ml > 0);
+      if (lad) this.mountLadder(lad);
+      if (this.climb) this.updateClimb(dt, input, f);
+      else if (this.vault) this.updateVault(dt);
+      else {
+        if (this.sliding) this.updateSlide(dt, inWater);
+        else this.steer(dt, mx, mz, ml > 0, f, inWater);
+        this.vel.y -= GRAV * dt;
+        // Buoyancy: the lake is deep enough to swim, so float back to the surface
+        // instead of walking along the bottom.
+        if (inWater && this.pos.y < g.world.waterLevel(this.pos.x, this.pos.z) - 0.5) this.vel.y = Math.min(this.vel.y + GRAV * 1.25 * dt, 4.2);
+        if (input.hit('Space') && !(this.touchT > 0)) {
+          const climb = ml > 0 ? this.tryVault(mx, mz) : this.tryVault(fx, fz);
+          if (climb) { /* on our way up */ }
+          else if (this.prone || (this.crouch && !this.sliding && !inWater)) { this.prone = this.crouch = false; } // first get up
+          else if (this.drag) this.dropBody();
+          else if (this.onGround || inWater) {
+            if (this.sliding) this.endSlide();
+            this.vel.y = inWater ? 6 : this.stamina > 8 ? JUMP : JUMP * 0.75;
+            this.tire(8); g.audio.jump();
+          }
+        }
+        this.height = this.prone ? 0.8 : this.crouch ? 1.3 : 1.8;
+        const vyBefore = this.vel.y, wasG = this.onGround;
+        g.physics.moveCharacter(this, dt);
+        if (this.onGround && !wasG) {
+          if (vyBefore < -15) this.takeRaw(Math.round((-vyBefore - 15) * 7), 'fall');
+          if (vyBefore < -8) g.campaign.noise(this.pos, 10);
+          if (vyBefore < -5) { g.audio.land(); this.landT = Math.min(0.45, -vyBefore * 0.03); this.dip = Math.min(0.28, -vyBefore * 0.02); }
+        }
+      }
+      // footsteps, with kit rattling at a run
+      const hs = Math.hypot(this.vel.x, this.vel.z);
+      if (this.onGround && hs > 1 && !this.crouch) {
+        this.stepT -= dt * hs;
+        if (this.stepT <= 0) {
+          this.stepT = this.sprinting ? 2.1 : 1.6; g.audio.step(null); if (this.sprinting && (this.stepN = !this.stepN)) g.audio.gear();
+          // footfalls carry: a sprint can be heard round a corner, a careful jog only close by
+          if (hs > 2.5) g.campaign.noise(this.pos, this.sprinting ? 13 : 5.5);
+        }
+      }
+    }
+
+    this.climbCd = Math.max(0, (this.climbCd || 0) - dt);
+    if (this.drag) this.updateDrag(dt);
+    const lc = this.climb;
+    this.animState.climb = lc && free ? { base: lc.l.rung0 - this.pos.y, gap: LADDER.gap, d: LADDER.d, move: lc.move ? lc.move.t : 1 } : null;
+    if (free && !this.finisher && !this.chute && !this.climb) this.handleActions(dt, input);
+    else if (!this.chute) { g.hud.prompt(null); g.hud.progress(null); }
+
+    this.animState.grab = this.finisher ? (this.finisher.talk ? Math.min(this.finisher.t, 0.3) : this.finisher.t) / TAKEDOWN : 0;
+    this.animState.weapon = this.finisher ? 'none' : (this.held() ? (this.held().kind === 'weapon' ? 'rifle' : 'item') : 'none');
+    this.animState.slide = this.sliding;
+    const held = this.held();
+    const gs = this.gunState;
+    gs.shot = this.shotWith === held ? g.time - this.lastShot : 9;
+    gs.reload = this.reloadT > 0 && held && held.kind === 'weapon' ? clamp(1 - this.reloadT / WEAPONS[held.id].reload, 0, 1) : -1;
+    const task = this.mode === 'ground' && !this.finisher ? (this.task || g.recon.use) : null;
+    if (task) this.animState.weapon = 'none';
+    this.animState.chute = this.chute;
+    if (this.climb || this.drag) this.animState.weapon = 'none';
+    this.animState.drag = this.drag ? 1 : 0;
+    if (this.mode !== 'ground' || this.finisher || task || this.chute || this.climb || this.drag) this.setHeld(null);
+    else if (held && held.kind === 'weapon') this.setHeld('rifle', held);
+    else if (held) this.setHeld('item', held);
+    else this.setHeld(null);
+    // the weapon not in use hangs across the back
+    this.setSlung(task && held && held.kind === 'weapon' ? held : this.inv.find((it) => it && it.kind === 'weapon' && !(this.mode === 'ground' && !this.finisher && it === held)));
+    // healing: the animation brings its own props, so the held one is put away meanwhile
+    const using = this.mode === 'ground' && this.useT > 0 && held && held.kind === 'heal' ? HEALS[held.id] : null;
+    this.animState.use = task ? { ...task, task: true } : using ? { kind: using.type === 'hp' ? 'wrap' : 'plate', t: this.useT / using.time, time: this.useT, big: held.id === 'shield_l' } : null;
+    if (this.heldObj) this.heldObj.visible = !using;
+    if (this.gun) {
+      this.gun.pose(gs.reload, gs.shells, gs.shot, gs.empty); this.gun.setSuppressed(this.suppressed);
+      const drop = this.gun.takeDrop();
+      if (drop) g.effects.dropMag(drop, g.physics.groundAt(drop.pos.x, drop.pos.z, this.pos.y + 1, 0.1));
+    }
+    if (!this.finisher && !this.climb) this.turnBody(dt);
+    this.animState.ready = this.ready; this.animState.sprint = this.sprinting; this.animState.prone = this.prone; this.animState.knife = this.knifeT / 0.45;
+    this.animState.turn = this.turnRate; this.animState.land = this.dip; this.animState.touchdown = this.touchT || 0; this.animState.vault = this.vault; this.animState.throwing = this.coinAim || this.fragAim;
+    if (this.swapOf !== held) { this.swapOf = held; this.equip = 0; }
+    this.animState.equip = this.equip = Math.min(1, this.equip + dt / 0.38);
+    this.look = angleWrap(this.yaw - this.bodyYaw);
+    this.updateModel(dt);
+    if (this.drag) this.haulBody(dt);
+    this.updateCamera(dt);
+  }
+
+  // Crouch, prone, sprint and the stamina that pays for it.
+  updateStance(dt, input, forward) {
+    const g = this.game, hs = Math.hypot(this.vel.x, this.vel.z);
+    const busy = this.adsT > 0.3 || this.useT > 0 || this.vault || g.time - this.lastShot < 0.3;
+    const sprint = input.down('ShiftLeft') && forward && !busy && !this.winded && this.landT <= 0 && !(this.legT > 0);
+    if (input.hit('KeyC') || input.hit('ControlLeft')) {
+      if (this.sliding) this.endSlide();
+      else if (this.prone) { this.prone = false; this.crouch = true; }
+      else if (this.sprinting && this.onGround && hs > 5.5) this.startSlide(hs);
+      else this.crouch = !this.crouch;
+    }
+    if (input.hit('KeyX') && this.onGround && !this.vault && !(this.touchT > 0)) {
+      if (this.sliding) this.endSlide();
+      this.prone = !this.prone; this.crouch = this.prone;
+      g.audio.cloth(); if (this.prone) g.audio.land();
+    }
+    if (sprint && !this.sliding && (this.crouch || this.prone)) this.crouch = this.prone = false;
+    this.sprinting = sprint && !this.sliding;
+    this.landT = Math.max(0, this.landT - dt); this.knifeT = Math.max(0, this.knifeT - dt); this.touchT = Math.max(0, (this.touchT || 0) - dt);
+
+    // holding your breath while aiming uses the same lungs
+    if (!input.down('ShiftLeft')) this.spent = false; else if (this.winded) this.spent = true; // run out of breath and the key has to be pressed again
+    this.steady = this.fp && input.down('ShiftLeft') && !this.spent;
+    if (this.sprinting && hs > SPEED.jog) this.tire(8 * dt); else if (this.steady) this.tire(11 * dt);
+    this.restT -= dt;
+    if (this.restT <= 0) this.stamina = Math.min(100, this.stamina + (hs > 1 ? 13 : 22) * dt);
+    if (this.stamina <= 0 && !this.winded) { this.winded = true; g.audio.breath(); }
+    if (this.stamina > TIRED) this.winded = false;
+
+    // patch yourself up out of combat, but only to the end of the current quarter, and not while bleeding
+    this.bleed(dt);
+    if (g.time - this.hurtAt > 7 && !this.wounds) this.health = Math.min(Math.max(this.health, Math.ceil(this.health / 25 - 1e-6) * 25), this.health + 3 * dt);
+  }
+  tire(n) { this.stamina = Math.max(0, this.stamina - n); this.restT = 0.7; }
+
+  // Push the velocity towards where the player wants to go, no faster than legs allow.
+  steer(dt, mx, mz, moving, f, inWater) {
+    let speed = this.prone ? SPEED.prone : this.adsT > 0.5 ? (this.crouch ? 1.9 : SPEED.ads) : this.crouch ? SPEED.crouch : this.sprinting ? SPEED.sprint : SPEED.jog;
+    if (this.useT > 0) speed = Math.min(speed, SPEED.heal);
+    if (this.drag) speed = Math.min(speed, this.crouch ? DRAG.crouch : DRAG.walk); // hauling a dead weight
+    if (this.task) speed = this.task.kind === 'plant' ? 0 : Math.min(speed, SPEED.heal);
+    if (f < 0) speed *= 0.8;
+    if (inWater) speed *= 0.6;
+    if (this.health < 30) speed *= 0.82; // limping
+    if (this.legT > 0) { this.legT -= dt; speed *= 0.72; } // shot in the leg
+    if (this.landT > 0) speed *= 0.45;
+    if (this.touchT > 0) speed = 0; // still taking the parachute landing
+    if (moving && this.onGround) { // hills are work
+      const W = this.game.world, rise = W.heightAt(this.pos.x + mx, this.pos.z + mz) - W.heightAt(this.pos.x, this.pos.z);
+      speed *= clamp(1 - rise * 0.35, 0.62, 1.06);
+    }
+    const dx = (moving ? mx * speed : 0) - this.vel.x, dz = (moving ? mz * speed : 0) - this.vel.z, d = Math.hypot(dx, dz);
+    if (d < 1e-4) return;
+    const hs = Math.hypot(this.vel.x, this.vel.z);
+    const a = !this.onGround ? (inWater ? 9 : ACCEL.air) : !moving ? ACCEL.stop : this.sprinting && hs > SPEED.jog - 0.5 && d < 4 ? ACCEL.sprint : ACCEL.start;
+    const k = Math.min(1, (a * dt) / d);
+    this.vel.x += dx * k; this.vel.z += dz * k;
+  }
+
+  // Scramble over, or up onto, whatever is in front: up to a little above head height.
+  tryVault(dx, dz) {
+    if (this.vault || this.prone) return false;
+    const P = this.game.physics, p = this.pos;
+    for (const d of [0.6, 0.85, 1.1]) {
+      const x = p.x + dx * d, z = p.z + dz * d, top = P.groundAt(x, z, p.y + 2.3, 0.12), rise = top - p.y;
+      if (rise < 0.6 || rise > 2.3) continue;
+      if (top - this.game.world.heightAt(x, z) < 0.3) continue; // just a steep slope
+      if (P.blockedAt(x, z, top, 0.3) || P.raycast(_o.set(p.x, p.y + 1, p.z), UP, rise + 0.9, null, false)) return false;
+      let to = new THREE.Vector3(p.x + dx * (d + 0.15), top, p.z + dz * (d + 0.15)), over = false;
+      if (rise < 1.35) { // low and thin: straight over the top
+        const ox = p.x + dx * (d + 1), oz = p.z + dz * (d + 1), og = P.groundAt(ox, oz, top, 0.12);
+        if (top - og > 0.45 && top - og < 2.6 && !P.blockedAt(ox, oz, og, 0.38)) { to = new THREE.Vector3(ox, og, oz); over = true; }
+      }
+      this.vault = { t: 0, dur: over ? 0.6 : 0.3 + rise * 0.27, from: p.clone(), to, top, over, dx, dz };
+      this.sliding = false; this.crouch = false; this.reloadT = 0; this.useT = 0;
+      this.vel.set(0, 0, 0); this.tire(7);
+      this.game.audio.gear(); this.game.audio.cloth();
+      return true;
+    }
+    return false;
+  }
+  updateVault(dt) {
+    const v = this.vault, ease = (k) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
+    v.t += dt / v.dur;
+    const up = ease(v.t / (v.over ? 0.42 : 0.65)), along = v.over ? ease(v.t) : ease((v.t - 0.35) / 0.65);
+    this.pos.x = v.from.x + (v.to.x - v.from.x) * along; this.pos.z = v.from.z + (v.to.z - v.from.z) * along;
+    this.pos.y = v.from.y + (v.top - v.from.y) * up;
+    if (v.over) this.pos.y += (v.to.y - v.top) * ease((v.t - 0.6) / 0.4);
+    this.vel.set(0, 0, 0); this.onGround = false; this.fireCd = Math.max(this.fireCd, 0.2);
+    if (v.t >= 1) {
+      this.vault = null; this.onGround = true; this.dip = 0.1;
+      this.vel.set(v.dx * 2.5, 0, v.dz * 2.5);
+      this.game.audio.land();
+    }
+  }
+
+  // A short skid into a crouch at the end of a sprint.
+  startSlide(hs) {
+    this.sliding = true; this.sprinting = false;
+    this.slideSpeed = hs + 0.3;
+    this.crouch = true;
+    this.slideDir.set(this.vel.x, 0, this.vel.z).normalize();
+    this.game.audio.slide();
+  }
+  endSlide() { this.sliding = false; }
+  updateSlide(dt, inWater) {
+    this.slideSpeed -= (inWater ? 18 : 8.5) * dt;
+    this.vel.x = this.slideDir.x * this.slideSpeed;
+    this.vel.z = this.slideDir.z * this.slideSpeed;
+    if (this.slideSpeed < 2.6 || !this.onGround) this.endSlide();
+  }
+
+  // Which way the body faces: along its path when running, at the target when fighting.
+  turnBody(dt) {
+    const g = this.game, held = this.held();
+    const fighting = this.adsT > 0.15 || g.time - this.lastShot < 1.2 || this.knifeT > 0 || this.coinAim || this.fragAim;
+    const gun = held && held.kind === 'weapon';
+    this.ready = damp(this.ready, fighting || (this.reloadT > 0 && gun) ? 1 : 0, 10, dt);
+    const was = this.bodyYaw, hs = Math.hypot(this.vel.x, this.vel.z);
+    if (this.mode !== 'ground') { this.bodyYaw = this.yaw; return; }
+    if (this.chute) {
+      this.bodyYaw = this.chute === 'open' ? this.chuteYaw : dampAngle(was, this.yaw, 5, dt);
+      this.bank = damp(this.bank, this.chute === 'open' ? this.chuteBank * 0.6 : 0, 5, dt); this.model.body.rotation.z = this.bank; return;
+    }
+    if (fighting || this.reloadT > 0 || this.useT > 0 || this.lean) this.bodyYaw = dampAngle(was, this.yaw, 18, dt);
+    else if (hs > 0.6) this.bodyYaw = dampAngle(was, Math.atan2(-this.vel.x, -this.vel.z), this.prone ? 4 : 9, dt);
+    else if (Math.abs(angleWrap(this.yaw - was)) > 1.2) this.bodyYaw = dampAngle(was, this.yaw, 4, dt);
+    // lean into turns
+    const rate = dt > 0 ? angleWrap(this.bodyYaw - was) / dt : 0;
+    this.turnRate = rate;
+    this.bank = damp(this.bank, clamp(rate * hs * 0.012, -0.22, 0.22), 7, dt);
+    this.model.body.rotation.z = this.bank;
+  }
+
+  // The closest enemy with no idea we are right behind (or beside) them.
+  takedownTarget() {
+    if (this.prone || this.vault) return null;
+    const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
+    for (const b of this.game.bots) {
+      if (!b.alive || b.mode !== 'ground') continue;
+      // stealthy or not: an unaware man can be reached from a couple of steps; one who is on to you
+      // has to be right at arm's length
+      const dx = b.pos.x - this.pos.x, dz = b.pos.z - this.pos.z, d = Math.hypot(dx, dz), aware = b.target === this && b.visible;
+      if (d > (aware ? 1.7 : 2.4) || Math.abs(b.pos.y - this.pos.y) > 1 || (dx * fx + dz * fz) / (d || 1) < 0.5) continue;
+      if (!this.game.physics.blockedAt(this.pos.x + dx / 2, this.pos.z + dz / 2, this.pos.y, 0.1)) return b;
+    }
+    return null;
+  }
+  // Seize an enemy, put the knife in, and let them down quietly.
+  takedown(b, talk = false) {
+    const dx = b.pos.x - this.pos.x, dz = b.pos.z - this.pos.z, yaw = Math.atan2(-dx, -dz);
+    const behind = Math.cos(yaw - b.yaw) > -0.3; // unless they are face to face, they are turned away and taken from behind
+    if (this.sliding) this.endSlide();
+    this.crouch = this.prone = this.sprinting = false; this.reloadT = this.useT = 0; this.fireCd = 0.4;
+    this.coinAim = this.fragAim = false;
+    this.finisher = { b, t: 0, yaw, behind, from: this.pos.clone(), done: false, talk: talk ? INTERRO : 0, said: 0 };
+    b.grab = this.finisher;
+    this.game.hud.prompt(null); this.game.hud.progress(null);
+    this.game.audio.cloth(); this.game.audio.gear();
+  }
+  updateFinisher(dt) {
+    const g = this.game, f = this.finisher, b = f.b, was = f.t;
+    f.t += dt;
+    this.vel.set(0, 0, 0); this.adsT = damp(this.adsT, 0, 16, dt); this.height = 1.8;
+    // step in close
+    const k = clamp(f.t / 0.2, 0, 1), e = k * k * (3 - 2 * k), sx = -Math.sin(f.yaw), sz = -Math.cos(f.yaw);
+    if (k < 1 || was < 0.2) {
+      const x = f.from.x + (b.pos.x - sx * 0.5 - f.from.x) * e, z = f.from.z + (b.pos.z - sz * 0.5 - f.from.z) * e;
+      this.pos.set(x, g.physics.groundAt(x, z, Math.max(this.pos.y, b.pos.y) + 0.6, 0.25), z);
+    }
+    this.bodyYaw = dampAngle(this.bodyYaw, f.yaw, 20, dt); this.model.body.rotation.z = this.bank = 0;
+    if (!f.done) b.yaw = dampAngle(b.yaw, f.behind ? f.yaw : f.yaw + Math.PI, 18, dt);
+    if (!f.done && !b.alive) { this.finisher = null; return; }
+    if (was < 0.3 && f.t >= 0.3) g.audio.swing();
+    // interrogation: held in a choke while he talks; the knife only goes in once he has
+    if (f.talk && !f.done) {
+      // one line at a time, each said in full, then a breath (a second) before the next; after the last,
+      // a moment more, then the knife
+      const LINES = ['"Wait — wait! Don\'t!"', '"Okay! There\'s more of us, I\'ll show you where…"', '"…that\'s all of them, I swear!"'];
+      if (f.said < 3 && f.t >= (f.next ?? 0.5)) {
+        const s = LINES[f.said++], spoken = g.audio.voice(s.replace(/—/g, ','), b.callsign, { pos: b.pos });
+        const dur = spoken > 0 ? spoken : 0.45 + s.split(' ').length * 0.32; // no voice: about as long as it takes to say
+        g.hud.toast(s, dur + 0.8);
+        f.next = f.t + dur + 1.0;
+        if (f.said === 3) f.talk = f.next;
+      }
+      if (f.said === 3 && !f.told) {
+        f.told = true;
+        let n = 0;
+        for (const o of g.bots) if (o !== b && o.alive && !o.reserve && o.pos.distanceTo(b.pos) < 110) { g.recon.mark(o); n++; }
+        for (const base of g.campaign.bases) if (!base.known && Math.hypot(base.poi.x - b.pos.x, base.poi.z - b.pos.z) < 700) { base.known = true; g.hud.banner(`${base.name.toUpperCase()} REVEALED`, '#e6e8e1'); break; }
+        g.hud.toast(`Intel: ${n} enemies marked`, 3);
+      }
+      if (f.said < 3 || f.t < f.talk) { this.vel.set(0, 0, 0); b.vel.set(0, 0, 0); return; }
+      f.talk = 0; f.t = STAB - 0.15; // now the knife
+    }
+    if (!f.done && f.t >= STAB) {
+      f.done = true; this.knifeT = 0.45; // silent: see Campaign.onKill
+      g.audio.stab();
+      b.animState.faceDown = f.behind; b.grab = null; b.animState.held = 0;
+      g.effects.burst(new THREE.Vector3(b.pos.x - Math.sin(f.yaw) * 0.12, b.pos.y + 1.5, b.pos.z - Math.cos(f.yaw) * 0.12), new THREE.Vector3(Math.cos(f.yaw), 0.2, -Math.sin(f.yaw)), 0xa33a30, 8); // from the throat, out along the cut
+      b.takeDamage(999, this, false, null, 'knife');
+      g.hud.hitmarker(false, true);
+    }
+    if (f.t >= TAKEDOWN) this.finisher = null;
+  }
+
+  handleActions(dt, input) {
+    this.task = null; // the campaign sets it while E is held at an objective
+    const g = this.game;
+    this.fireCd -= dt;
+    this.bloom = Math.max(0, this.bloom - dt * 2.4);
+    const held = this.held();
+    // grenade: the same way with F, whatever is in hand; the right button puts it away again
+    if (this.vault || input.mPressed.r) this.fragAim = false;
+    else if (input.hit('KeyF')) { if (this.grenades > 0) { this.fragAim = true; this.useT = 0; } else g.hud.toast('No grenades'); }
+    else if (this.fragAim && !input.down('KeyF')) { this.fragAim = false; g.campaign.throwFrag(this); }
+    const adsWanted = input.mouse.r && held && held.kind === 'weapon' && !this.fragAim && !this.drag;
+    if (this.sprinting && input.mouse.l) this.fireCd = Math.max(this.fireCd, 0.16); // bring the gun up first
+    this.adsT = damp(this.adsT, adsWanted && !this.vault ? 1 : 0, held && ADS_RATE[held.id] || 12, dt);
+
+    if (input.hit('MouseMiddle')) {
+      const b = this.takedownTarget();
+      if (b) { this.takedown(b); return; }
+      g.hud.toast('No enemy within reach');
+    }
+    // G: grab an unaware man from behind and make him talk, then finish it
+    // ...or, with nobody alive in reach, take a body by the collar and drag it somewhere out of sight
+    if (input.hit('KeyG')) {
+      if (this.drag) { this.dropBody(); return; }
+      const b = this.takedownTarget();
+      if (b && b.state !== 'combat' && Math.cos(Math.atan2(-(b.pos.x - this.pos.x), -(b.pos.z - this.pos.z)) - b.yaw) > -0.3) { this.takedown(b, true); return; }
+      const c = !b && this.corpseNear();
+      if (c) { this.grabBody(c); return; }
+      g.hud.toast(b ? 'He has to be unaware, taken from behind' : 'No enemy within reach');
+    }
+    if (this.drag) { // both hands on him: no shooting
+      g.hud.prompt('<b>G</b> Let go of the body');
+      if (input.mPressed.l) this.dropBody();
+      return;
+    }
+    // coin or a grenade in hand: hold to aim, let go to throw; the right button puts it away again
+    const thrown = held === COIN || (held && held.kind === 'throw');
+    if (!thrown || this.vault || input.mouse.r || this.fragAim) this.coinAim = false;
+    else if (input.mPressed.l && this.fireCd <= 0) { if (held.kind === 'throw' && this.throwCount(held.id) <= 0) g.hud.toast(`No ${THROWN[held.id].toLowerCase()}s left`); else this.coinAim = true; }
+    else if (this.coinAim && !input.mouse.l) { this.coinAim = false; if (held === COIN) g.campaign.throwCoin(this); else g.campaign.throwFrag(this, held.id); }
+
+    // weapon
+    if (held && held.kind === 'weapon') {
+      const def = WEAPONS[held.id];
+      if (this.reloadT > 0) {
+        const total = def.reload, was = 1 - this.reloadT / total;
+        this.reloadT -= dt;
+        const now = 1 - this.reloadT / total;
+        for (const [t, sound] of this.reloadSounds) if (was < t && now >= t) g.audio[sound]();
+        if (this.reloadT <= 0) {
+          // one stays in the chamber when a magazine is changed before it runs dry
+          const take = Math.min(def.mag + (this.plusOne ? 1 : 0) - held.mag, this.res[def.cal]);
+          held.mag += take; this.res[def.cal] -= take;
+        }
+      }
+      const startReload = () => {
+        this.reloadT = def.reload;
+        const n = this.gunState.shells = Math.min(def.mag - held.mag, this.res[def.cal]), empty = this.gunState.empty = held.mag === 0;
+        this.plusOne = !empty && !def.pellets;
+        if (held.id === 'shotgun') {
+          this.reloadSounds = empty ? [[SHELLS.pump, 'rackBack'], [SHELLS.pump + 0.05, 'rackFwd']] : [];
+          for (let i = 0; i < n; i++) this.reloadSounds.push([SHELLS.from + (SHELLS.to - SHELLS.from) * (i + 0.7) / n, 'shell']);
+        } else this.reloadSounds = reloadSounds(held.id, empty);
+      };
+      const left = this.res[def.cal];
+      if (input.hit('KeyR') && held.mag < def.mag && left > 0 && this.reloadT <= 0) startReload();
+      // PageUp / PageDown: dial the sight in for a longer or shorter range
+      const zs = ZEROS[held.id];
+      if (zs && (input.hit('PageUp') || input.hit('PageDown'))) {
+        const i = zs.indexOf(held.zero || def.zero), n = Math.max(0, Math.min(zs.length - 1, (i < 0 ? zs.indexOf(def.zero) : i) + (input.hit('PageUp') ? 1 : -1)));
+        held.zero = zs[n]; g.audio.click(); g.hud.toast(`Zeroed at ${held.zero} m`);
+      }
+      // Z: the fire selector, on the guns that have one
+      if (input.hit('KeyZ') && def.auto) { held.semi = !held.semi; g.audio.click(); g.hud.toast(held.semi ? 'Semi-automatic' : 'Full auto'); }
+      // Automatic weapons fire while held; the shotgun and the DMR need a fresh click.
+      const trigger = def.auto && !held.semi ? input.mouse.l : input.mPressed.l;
+      if (trigger && this.fireCd <= 0 && this.reloadT <= 0 && !this.fragAim) {
+        if (held.mag > 0) this.shoot(held, def);
+        else if (left > 0) startReload();
+        else if (input.mPressed.l) { g.audio.click(); g.hud.toast('Out of ammo'); }
+      } else if (held.mag === 0 && left > 0 && this.reloadT <= 0) startReload();
+      // (no spinner for a reload: the hands say it all)
+    }
+
+    // consumables
+    if (held && held.kind === 'heal') {
+      const h = HEALS[held.id];
+      const can = held.count > 0 && (h.type === 'hp' ? this.health < h.cap || (h.stop && this.wounds > 0) : this.shield < h.cap);
+      if (input.mouse.l && can) {
+        // a rustle of cloth or a gulp at a steady beat
+        const beat = Math.floor(this.useT / 0.45);
+        this.useT += dt;
+        if (Math.floor(this.useT / 0.45) !== beat) {
+          if (h.type === 'hp') g.audio.cloth();
+          else if (this.useT / h.time > 0.28 && this.useT / h.time < 0.9) g.audio.gulp();
+        }
+        g.hud.progress('', this.useT / h.time); // the hands show what is being done
+        if (this.useT >= h.time) {
+          if (h.type === 'hp') this.model.heal.keepT = 15; // the bandage stays on for a while
+          if (h.type === 'hp') this.health = Math.min(h.cap, this.health + h.amount);
+          if (h.id === 'shield_l') this.legT = 0; // a splint and a tourniquet: walking again
+          if (h.stop && this.wounds) { this.wounds = 0; g.hud.toast('Bleeding stopped'); }
+          else this.shield = Math.min(h.cap, this.shield + h.amount);
+          held.count--;
+          this.useT = 0;
+          g.audio.heal();
+        }
+      } else {
+        if (input.mPressed.l && !can) g.hud.toast(held.count <= 0 ? `No ${h.name.toLowerCase()} left` : h.type === 'hp' ? 'No wounds to treat' : 'Your plates are intact');
+        this.useT = 0;
+      }
+    } else this.useT = 0;
+
+    if (this.useT <= 0) g.hud.progress(null);
+
+    // interaction: whatever we could drive takes priority when we're standing right next to it
+    const bk = this.bike && Math.hypot(this.bike.pos.x - this.pos.x, this.bike.pos.z - this.pos.z) < 3 && Math.abs(this.bike.pos.y - this.pos.y) < 1.5 ? this.bike : g.campaign.nearestVehicle(this.pos);
+    if (bk && this.adsT < 0.4) {
+      g.hud.prompt(`<b>E</b> ${bk.heli ? 'Fly' : 'Drive'} ${bk.name.toLowerCase()}`);
+      if (input.hit('KeyE')) this.mount(bk);
+      this.interactT = 0;
+      g.loot.autoPickup(this);
+      return;
+    }
+    const victim = this.takedownTarget();
+    if (victim) {
+      g.hud.prompt('<b>Middle mouse</b> Takedown');
+      g.loot.autoPickup(this);
+      return;
+    }
+    if (this.adsT > 0.4) { g.hud.prompt(null); g.loot.autoPickup(this); return; } // E leans while aiming
+    if (g.campaign.interact(this, dt, input)) { g.loot.autoPickup(this); return; }
+    const near = g.loot.findInteract(this);
+    if (!near && this.corpseNear()) { g.hud.prompt('<b>G</b> Drag body'); this.interactT = 0; g.loot.autoPickup(this); return; }
+    if (near) {
+      if (near.type === 'item') {
+        const it = near.obj.item;
+        const mine = it.kind === 'weapon' && this.inv.find((x) => x && x.kind === 'weapon' && x.id === it.id);
+        const swapTxt = it.kind !== 'weapon' ? '' : mine ? ' <i>(for ammo)</i>' : ` <i>(swap for your ${WEAPONS[this.inv[it.id === 'pistol' ? 1 : 0]?.id || 'ar'].name})</i>`;
+        g.hud.prompt(`<b>E</b> Pick up <span style="color:${RARITY[itemRarity(it)].color}">${itemName(it)}</span>${swapTxt}`);
+        if (input.hit('KeyE')) this.pickup(near.obj);
+        this.interactT = 0;
+      } else {
+        g.hud.prompt('<b>Hold E</b> Open supply crate');
+        if (input.down('KeyE')) {
+          this.interactT += dt;
+          g.hud.progress('', this.interactT / 0.5);
+          if (this.interactT >= 0.5) { g.loot.openChest(near.obj); this.interactT = 0; g.hud.progress(null); }
+        } else this.interactT = 0;
+      }
+    } else { g.hud.prompt(null); this.interactT = 0; }
+    g.loot.autoPickup(this);
+  }
+
+  pickup(gi) {
+    const g = this.game, it = gi.item;
+    // a gun we already carry: a better one replaces it, a worse one is stripped of its rounds;
+    // any other gun takes the place of the one in the same slot (primary or sidearm), which is left on the ground
+    if (it.kind === 'weapon') {
+      const mine = this.inv.find((x) => x && x.kind === 'weapon' && x.id === it.id);
+      if (!mine) {
+        const slot = it.id === 'pistol' ? 1 : 0, old = this.inv[slot];
+        this.inv[slot] = it; it.rarity = 0;
+        g.loot.remove(gi); g.audio.pickup(); g.audio.magIn();
+        if (old) { const p = this.pos.clone(); p.x += -Math.sin(this.yaw) * 1.1; p.z += -Math.cos(this.yaw) * 1.1; p.y += 0.5; g.loot.spawnItem(old, p, 0.3); }
+        if (this.sel === slot + 1) { this.reloadT = 0; this.fireCd = 0.5; }
+        g.hud.toast(`${itemName(it)} taken${old ? `, ${WEAPONS[old.id].name} left behind` : ''}`, 2.4);
+        return;
+      }
+      if (mine) {
+        { const C = CALIBRES[WEAPONS[it.id].cal], cal = WEAPONS[it.id].cal, n = Math.min(Math.max(5, it.mag || 0), C.max - this.res[cal]); this.res[cal] += n; g.hud.toast(n > 0 ? `+${n} ${C.name}` : `${C.name}: carrying all you can`); }
+        g.loot.remove(gi); g.audio.pickup();
+        return;
+      }
+    }
+    if (it.kind === 'heal') {
+      const ex = this.inv.find((x) => x && x.kind === 'heal' && x.id === it.id);
+      if (ex) {
+        const add = Math.min(HEALS[it.id].max - ex.count, it.count);
+        if (add <= 0) { g.hud.toast('Stack is full'); return; }
+        ex.count += add; it.count -= add;
+        if (it.count <= 0) g.loot.remove(gi);
+        g.audio.pickup();
+        return;
+      }
+    }
+    const idx = this.inv.indexOf(null);
+    if (idx < 0) { g.hud.toast('Already carried'); return; } // the kit is fixed: everything has its slot
+    this.inv[idx] = it;
+    g.loot.remove(gi);
+    g.audio.pickup();
+    if (this.sel === idx + 1) { this.reloadT = 0; }
+  }
+
+  shoot(held, def) {
+    const g = this.game, cam = g.camera;
+    held.mag--;
+    this.fireCd = Math.max(this.fireCd, -0.02) + 1 / def.rate; // carries the fraction of a frame over, so the rate is true at any frame rate
+    let spread = this.currentSpread();
+    if (this.scoped && this.onGround) spread = 0; // through the optic the bullet goes exactly where the chevron points
+    if (g.time - this.lastShot > 0.4 && Math.hypot(this.vel.x, this.vel.z) < 0.6 && this.onGround) spread *= 0.2;
+    this.lastShot = g.time; this.shotWith = held;
+    if (this.fp) g.view.fire(def, held.id);
+    if (held.mag > 0 && held.id === 'shotgun') g.audio.pump();
+    this.bloom = Math.min(2.2, this.bloom + 0.3);
+
+    cam.getWorldDirection(_d);
+    // random cone
+    const right = _t.crossVectors(_d, UP).normalize();
+    const up = _p.crossVectors(right, _d).normalize();
+    const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * spread;
+    _d.addScaledVector(right, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r).normalize();
+
+    // find what is under the crosshair
+    const camPos = cam.position;
+    const env = g.physics.raycast(camPos, _d, 800, seeThrough);
+    let t = env ? env.t : 800;
+    for (const act of g.actors) {
+      if (act === this || !act.alive) continue;
+      const h = act.rayHit(camPos, _d, t);
+      if (h) t = h.t;
+    }
+    const target = _t.copy(camPos).addScaledVector(_d, t);
+    // Fire from the eye so the shot matches the crosshair without parallax.
+    this.eye(_o);
+    const dir = _p.copy(target).sub(_o);
+    if (dir.length() < 1.5) dir.copy(_d); else dir.normalize();
+
+    // the last rounds in each magazine are tracers: when they start to show, it is time to change it
+    const res = fireWeapon(g, this, _o, dir, held, { zero: held.zero || def.zero, tracer: !def.pellets && held.id !== 'pistol' && held.mag < 3 });
+    this.alertNearby(held.id);
+    this.shotsFired++;
+    if (res.hits.length) this.shotsHit++;
+    this.damageDealt += res.total;
+    if (res.actor) {
+      g.hud.hitmarker(res.head, res.killed);
+      if (res.shield) g.audio.shieldHit(); // no hit-confirm ding
+    }
+    // Recoil scales with the weapon: a firm DMR kick, a gentle SMG patter.
+    const kick = (this.adsT > 0.5 ? 0.55 : 1) * (this.rested || this.prone ? 0.6 : 1) * (0.004 + def.recoil * 0.004) + Math.random() * 0.003;
+    this.pitch += kick;
+    this.recoilPitch = Math.min(0.2, this.recoilPitch + kick * 0.7);
+    this.yaw += (Math.random() - 0.5) * 0.006 * def.recoil;
+    this.recoil = 0.1;
+  }
+
+  // Gunfire carries: a suppressed shot turns heads close by, a loud one brings the whole base.
+  alertNearby(id) {
+    const g = this.game;
+    if (g.time < (this.alertT || 0)) return;
+    this.alertT = g.time + 0.8;
+    // a suppressed pistol firing subsonic rounds is the quietest of all: a cough and the slide
+    g.campaign.noise(this.pos, this.suppressed ? (id === 'sniper' ? 24 : id === 'pistol' ? 9 : 17) : id === 'sniper' ? 150 : 110, !this.suppressed);
+  }
+
+  updateCamera(dt) {
+    const g = this.game, cam = g.camera;
+    g.recon.pose(this, dt);
+    if (g.recon.drone.on && g.recon.camMix >= 1) {
+      this.fp = this.scoped = false; this.model.root.visible = true;
+      g.recon.placeCamera(cam, dt);
+      g.audio.setListener(this.pos, g.recon.drone.yaw);
+      return;
+    }
+    let dist, shoulder, height, yaw = this.yaw, pitch = this.pitch;
+    const pivotBase = _p.copy(this.pos);
+    const heldW = this.held();
+    const scoped = this.scoped = this.alive && this.mode === 'ground' && !this.riding && heldW && heldW.kind === 'weapon' && WEAPONS[heldW.id].scoped && this.adsT > 0.55 && this.reloadT <= 0 && !this.vault;
+    // aiming down the sights is first person with every gun
+    const fp = this.fp = this.alive && this.mode === 'ground' && !this.riding && !this.vault && !!heldW && heldW.kind === 'weapon' && this.adsT > 0.42;
+    if (!this.alive) {
+      this.camYawDeath += dt * 0.25;
+      yaw = this.yaw + this.camYawDeath; pitch = -0.35; dist = 6; shoulder = 0; height = 1.2;
+    } else if (this.chute) { dist = this.chute === 'open' ? 8.5 : 6; shoulder = 0; height = this.chute === 'open' ? 2.6 : 1.4; }
+    else if (this.riding) { dist = this.ride.heli ? 17 : this.ride.car ? 8 : 5.4; shoulder = 0; height = this.ride.heli ? 4.6 : this.ride.car ? 2.6 : 2.0; }
+    else if (fp) {
+      // straight down the sights: no shoulder offset
+      dist = 0.02; shoulder = 0; height = this.eyeY;
+    } else {
+      // raising the gun pulls the camera in towards the eye
+      const k = clamp(this.adsT / 0.42, 0, 1);
+      dist = lerp(this.prone ? 2.2 : 2.6, 0.9, k);
+      shoulder = lerp(0.6, 0.3, k) * this.sideCur;
+      height = lerp(Math.max(0.7, this.eyeY + 0.03), this.eyeY, k);
+    }
+    if (this.finisher) { // swing out to the side for a takedown
+      // held for as long as the interrogation lasts; clamped, since t runs well past TAKEDOWN while he talks
+      const t = this.finisher.t, s = clamp(Math.min(t / 0.25, this.finisher.talk ? 1 : (TAKEDOWN - t) / 0.25), 0, 1), e = s * s * (3 - 2 * s);
+      yaw += 0.75 * this.side * e; pitch = lerp(pitch, -0.12, e); shoulder *= 1 - 0.6 * e; dist = lerp(dist, 2.5, e);
+    }
+    // Hide our own body in first person, but keep the ragdoll on death.
+    this.model.root.visible = !fp && !(this.riding && this.ride.car);
+    // Down the sights the muzzle is never quite still: a slow drift, the rise and fall of breathing,
+    // worse when blown or hurt, far steadier crouched or prone, and almost gone while the breath is held.
+    if (fp && this.alive) {
+      const T = (this.swayT = (this.swayT || 0) + dt), tired = 1 - this.stamina / 100;
+      if ((this.restT2 = (this.restT2 || 0) - dt) <= 0) { this.restT2 = 0.15; this.rested = !this.prone && this.restCheck(); }
+      let amp = this.prone ? 0.0011 : this.rested ? 0.0012 : this.crouch ? 0.0024 : 0.0038;
+      amp *= 1 + tired * 1.6 + (this.health < 50 ? 0.6 : 0) + Math.min(1, Math.hypot(this.vel.x, this.vel.z) / 2.5) * 1.5;
+      this.holdK = damp(this.holdK || 0, this.steady ? 1 : 0, 6, dt);
+      amp *= 1 - 0.85 * this.holdK;
+      const br = 1.4 + tired * 2.2; // breaths quicken when winded
+      this.breathPh = (this.breathPh || 0) + dt * br;
+      const sy = amp * (Math.sin(T * 0.83) + 0.4 * Math.sin(T * 2.1 + 1.3)), sp = amp * (0.55 * Math.sin(T * 1.66 + 0.5) + 0.8 * Math.sin(this.breathPh));
+      this.swayK = damp(this.swayK || 0, 1, 4, dt);
+      yaw += sy * this.swayK; pitch += sp * this.swayK;
+    } else { this.swayK = 0; this.rested = false; }
+    const cp = Math.cos(pitch);
+    const dx = -Math.sin(yaw) * cp, dy = Math.sin(pitch), dz = -Math.cos(yaw) * cp;
+    const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    const start = _o.set(pivotBase.x, pivotBase.y + height, pivotBase.z);
+    // weight: the camera trails the body, sinks on landing and bobs with a run
+    this.dip = damp(this.dip, 0, 7, dt);
+    if (this.alive && this.mode === 'ground' && !this.riding) {
+      _d.set(this.vel.x, 0, this.vel.z).multiplyScalar(fp ? 0 : -0.045);
+      this.lag.lerp(_d, 1 - Math.exp(-6 * dt));
+      if (fp) { start.x += rx * this.leanOff; start.z += rz * this.leanOff; start.y -= Math.abs(this.leanOff) * 0.12; }
+      else { start.add(this.lag); if (this.onGround) start.y += Math.sin(this.model.phase * 2) * (this.sprinting ? 0.028 : 0.008) * Math.min(1, Math.hypot(this.vel.x, this.vel.z) / 4); }
+      start.y -= this.dip;
+    }
+    const desired = _t.set(start.x + rx * shoulder - dx * dist, start.y - dy * dist + (fp ? 0 : 0.15), start.z + rz * shoulder - dz * dist);
+    const dir = _d.copy(desired).sub(start);
+    let len = dir.length();
+    dir.divideScalar(len);
+    if (!fp) {
+      const hit = g.physics.raycast(start, dir, len + 0.3);
+      if (hit) len = Math.max(0.25, hit.t - 0.3);
+      // squeezed right up against the head by a wall behind: see past the body rather than through the helmet
+      if (len < 0.75 && this.alive && !this.riding) this.model.root.visible = false;
+    }
+    cam.position.copy(start).addScaledVector(dir, len);
+    cam.lookAt(cam.position.x + dx, cam.position.y + dy, cam.position.z + dz);
+    if (fp) {
+      if (this.lean) cam.rotateZ(-this.lean * 0.16);
+    }
+    if (this.shakeT > 0 && this.alive) {
+      this.shakeT -= dt;
+      const k = fp ? 0 : Math.max(0, this.shakeT) * 0.06; // sights always hold still
+      cam.rotation.x += (Math.random() - 0.5) * k; cam.rotation.y += (Math.random() - 0.5) * k;
+    }
+    const speedKick = this.riding ? Math.min(12, Math.abs(this.ride.speed) * 0.35) : this.sliding ? 2 : this.sprinting ? 3 : 0;
+    const held = this.held();
+    const heldDef = held && held.kind === 'weapon' ? WEAPONS[held.id] : null;
+    // A scope magnifies only what is inside its lens (see scope.js); the view around it barely zooms.
+    const adsFov = heldDef && heldDef.scoped ? 66 : (heldDef && heldDef.adsFov) || 55;
+    const adsT = this.alive ? this.adsT : 0;
+    const base = this.baseFov;
+    this.zoomT = damp(this.zoomT || 0, this.steady ? 1 : 0, 8, dt); // holding breath leans into the sights
+    if (scoped) this.scopeFov = heldDef.adsFov * base / 78 * (1 - 0.18 * this.zoomT);
+    const fov = lerp(base + speedKick, adsFov * base / 78 * (scoped ? 1 : 1 - 0.12 * this.zoomT), adsT);
+    if (Math.abs(cam.fov - fov) > 0.05) { cam.fov = damp(cam.fov, fov, 10, dt); cam.updateProjectionMatrix(); }
+    if (g.recon.camMix > 0) g.recon.blendCamera(cam);
+    g.audio.setListener(this.pos, yaw);
+  }
+}

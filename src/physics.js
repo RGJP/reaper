@@ -1,0 +1,357 @@
+// Lightweight collision world: a uniform grid of colliders (vertical cylinders,
+// axis-aligned boxes and ramps) plus the terrain heightfield.
+import * as THREE from 'three';
+import { clamp } from './util.js';
+import { HALF } from './world.js';
+
+export const CELL = 8;
+export const STEP = 0.5;
+const BOUND = HALF - 3;
+// chain-link fences and window panes stop people, not eyes or bullets
+export const seeThrough = (c) => c.kind === 'fence' || c.kind === 'glass';
+
+export function rampH(c, x, z) {
+  return clamp(c.A + c.kx * x + c.kz * z, c.minY, c.maxY);
+}
+
+export class Physics {
+  constructor(world) {
+    this.world = world;
+    this.grid = new Map();
+    this.leaves = new Map(); // foliage: nothing collides with it, but it can't be seen through
+    this.stamp = 1;
+    this._q = [];
+  }
+
+  _key(cx, cz) { return (cx + 500) * 2000 + (cz + 500); }
+
+  add(c) {
+    if (c.type === 'cyl') { c.minX = c.x - c.r; c.maxX = c.x + c.r; c.minZ = c.z - c.r; c.maxZ = c.z + c.r; }
+    if (c.type === 'ramp') {
+      const dy = c.maxY - c.minY, w = c.maxX - c.minX, d = c.maxZ - c.minZ;
+      c.kx = 0; c.kz = 0;
+      switch (c.dir) {
+        case 0: c.kx = dy / w; c.A = c.minY - c.kx * c.minX; break;
+        case 1: c.kx = -dy / w; c.A = c.minY + (dy / w) * c.maxX; break;
+        case 2: c.kz = dy / d; c.A = c.minY - c.kz * c.minZ; break;
+        default: c.kz = -dy / d; c.A = c.minY + (dy / d) * c.maxZ; break;
+      }
+    }
+    c.keys = []; c.alive = true; c._s = 0;
+    const x0 = Math.floor(c.minX / CELL), x1 = Math.floor(c.maxX / CELL);
+    const z0 = Math.floor(c.minZ / CELL), z1 = Math.floor(c.maxZ / CELL);
+    for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) {
+      const k = this._key(cx, cz);
+      let a = this.grid.get(k);
+      if (!a) { a = []; this.grid.set(k, a); }
+      a.push(c); c.keys.push(k);
+    }
+    return c;
+  }
+
+  // A blob of leaves: an ellipsoid round (x, y, z), or a cone with its base at y and height ry.
+  addLeaves(x, y, z, r, ry, cone = false) {
+    const L = { x, y, z, r, ry, cone };
+    const k = this._key(Math.floor(x / CELL), Math.floor(z / CELL)), a = this.leaves.get(k);
+    if (a) a.push(L); else this.leaves.set(k, [L]);
+  }
+  // How many metres of leaves lie between two points. Blobs around the viewer's own head don't count.
+  leavesBetween(o, p) {
+    const dx = p.x - o.x, dy = p.y - o.y, dz = p.z - o.z, len = Math.hypot(dx, dy, dz), flat = dx * dx + dz * dz;
+    if (flat < 0.01) return 0;
+    const M = 4; // no blob is wider than this
+    const x0 = Math.floor((Math.min(o.x, p.x) - M) / CELL), x1 = Math.floor((Math.max(o.x, p.x) + M) / CELL);
+    const z0 = Math.floor((Math.min(o.z, p.z) - M) / CELL), z1 = Math.floor((Math.max(o.z, p.z) + M) / CELL);
+    let sum = 0;
+    for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) {
+      // skip cells well off the line
+      const mx = (cx + 0.5) * CELL - o.x, mz = (cz + 0.5) * CELL - o.z, off = mx * dz - mz * dx;
+      if (off * off > (CELL * 0.71 + M) ** 2 * flat) continue;
+      const a = this.leaves.get(this._key(cx, cz));
+      if (!a) continue;
+      for (const L of a) {
+        // as if it were a ball (or, for a cone, an upright pillar) of radius r
+        const sy = L.cone ? 0 : L.r / L.ry;
+        const ox = o.x - L.x, oy = (o.y - L.y) * sy, oz = o.z - L.z, vy = dy * sy;
+        const A = flat + vy * vy, B = ox * dx + oy * vy + oz * dz, C = ox * ox + oy * oy + oz * oz - L.r * L.r, D = B * B - A * C;
+        if (D <= 0) continue;
+        const q = Math.sqrt(D), t0 = Math.max(0, (-B - q) / A), t1 = Math.min(1, (-B + q) / A);
+        if (t1 <= t0) continue;
+        if (!L.cone) { if (C > 0) sum += (t1 - t0) * len; continue; }
+        const inside = (t) => { const h = o.y + dy * t - L.y; return h > 0 && h < L.ry && Math.hypot(ox + dx * t, oz + dz * t) < L.r * (1 - h / L.ry); };
+        if (inside(0)) continue;
+        for (let i = 0; i < 8; i++) if (inside(t0 + (t1 - t0) * (i + 0.5) / 8)) sum += (t1 - t0) * len / 8;
+      }
+    }
+    return sum;
+  }
+
+  remove(c) {
+    if (!c.alive) return;
+    c.alive = false;
+    for (const k of c.keys) {
+      const a = this.grid.get(k);
+      if (!a) continue;
+      const i = a.indexOf(c);
+      if (i >= 0) { a[i] = a[a.length - 1]; a.pop(); }
+    }
+  }
+
+  // NOTE: returns a shared array; do not nest calls.
+  query(minX, minZ, maxX, maxZ) {
+    const out = this._q; out.length = 0;
+    const s = ++this.stamp;
+    const x0 = Math.floor(minX / CELL), x1 = Math.floor(maxX / CELL);
+    const z0 = Math.floor(minZ / CELL), z1 = Math.floor(maxZ / CELL);
+    for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) {
+      const a = this.grid.get(this._key(cx, cz));
+      if (!a) continue;
+      for (const c of a) if (c._s !== s) { c._s = s; out.push(c); }
+    }
+    return out;
+  }
+
+  groundAt(x, z, maxTop, fr = 0.25) {
+    let h = this.world.heightAt(x, z);
+    const list = this.query(x - fr, z - fr, x + fr, z + fr);
+    for (const c of list) {
+      if (!c.alive) continue;
+      if (c.type === 'cyl') {
+        if (c.maxY > maxTop || c.maxY <= h) continue;
+        const dx = x - c.x, dz = z - c.z, rr = c.r + fr * 0.5;
+        if (dx * dx + dz * dz <= rr * rr) h = c.maxY;
+      } else if (c.type === 'box') {
+        if (c.maxY > maxTop || c.maxY <= h) continue;
+        if (x >= c.minX - fr && x <= c.maxX + fr && z >= c.minZ - fr && z <= c.maxZ + fr) h = c.maxY;
+      } else if (c.type === 'ramp') {
+        if (x >= c.minX && x <= c.maxX && z >= c.minZ && z <= c.maxZ) {
+          const s = rampH(c, x, z);
+          if (s <= maxTop && s > h) h = s;
+        }
+      }
+    }
+    return h;
+  }
+
+  resolveH(ch) {
+    const r = ch.radius, feet = ch.pos.y, head = feet + ch.height;
+    const list = this.query(ch.pos.x - r - 0.5, ch.pos.z - r - 0.5, ch.pos.x + r + 0.5, ch.pos.z + r + 0.5);
+    for (let it = 0; it < 2; it++) {
+      for (const c of list) {
+        if (!c.alive || c.minY >= head || c.maxY <= feet + STEP) continue;
+        const px = ch.pos.x, pz = ch.pos.z;
+        if (c.type === 'cyl') {
+          let dx = px - c.x, dz = pz - c.z;
+          const rr = r + c.r, d2 = dx * dx + dz * dz;
+          if (d2 >= rr * rr) continue;
+          let d = Math.sqrt(d2);
+          if (d < 1e-4) { dx = 1; dz = 0; d = 1; ch.pos.x += rr; continue; }
+          ch.pos.x += (dx / d) * (rr - d); ch.pos.z += (dz / d) * (rr - d);
+        } else {
+          const cx = clamp(px, c.minX, c.maxX), cz = clamp(pz, c.minZ, c.maxZ);
+          if (c.type === 'ramp') {
+            const s = rampH(c, cx, cz);
+            if (s <= feet + STEP || s - 0.3 >= head) continue;
+          }
+          const dx = px - cx, dz = pz - cz, d2 = dx * dx + dz * dz;
+          if (d2 >= r * r) continue;
+          if (d2 > 1e-10) {
+            const d = Math.sqrt(d2);
+            ch.pos.x += (dx / d) * (r - d); ch.pos.z += (dz / d) * (r - d);
+          } else {
+            const l = px - c.minX, rt = c.maxX - px, b = pz - c.minZ, f = c.maxZ - pz;
+            const m = Math.min(l, rt, b, f);
+            if (m === l) ch.pos.x = c.minX - r;
+            else if (m === rt) ch.pos.x = c.maxX + r;
+            else if (m === b) ch.pos.z = c.minZ - r;
+            else ch.pos.z = c.maxZ + r;
+          }
+        }
+      }
+    }
+  }
+
+  ceiling(ch, prevY) {
+    const head = ch.pos.y + ch.height, prevHead = prevY + ch.height, r = ch.radius * 0.8;
+    const list = this.query(ch.pos.x - r, ch.pos.z - r, ch.pos.x + r, ch.pos.z + r);
+    for (const c of list) {
+      if (!c.alive || c.type !== 'box') continue;
+      if (c.minY < prevHead - 0.05 || c.minY > head) continue;
+      const cx = clamp(ch.pos.x, c.minX, c.maxX), cz = clamp(ch.pos.z, c.minZ, c.maxZ);
+      const dx = ch.pos.x - cx, dz = ch.pos.z - cz;
+      if (dx * dx + dz * dz < r * r) { ch.pos.y = c.minY - ch.height; ch.vel.y = 0; }
+    }
+  }
+
+  // ch: { pos, vel, radius, height, onGround }
+  moveCharacter(ch, dt) {
+    const v = ch.vel;
+    const dist = Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)) * dt;
+    const n = Math.min(10, Math.max(1, Math.ceil(dist / 0.3)));
+    const h = dt / n;
+    let grounded = false;
+    for (let i = 0; i < n; i++) {
+      ch.pos.x += v.x * h; ch.pos.z += v.z * h;
+      this.resolveH(ch);
+      const prevY = ch.pos.y;
+      ch.pos.y += v.y * h;
+      if (v.y > 0) this.ceiling(ch, prevY);
+      const g = this.groundAt(ch.pos.x, ch.pos.z, Math.max(prevY, ch.pos.y) + STEP, ch.radius * 0.6);
+      if (ch.pos.y <= g) {
+        ch.pos.y = g; if (v.y < 0) v.y = 0; grounded = true;
+      } else if ((ch.onGround || grounded) && v.y <= 0 && ch.pos.y - g < 0.45) {
+        ch.pos.y = g; v.y = 0; grounded = true;
+      }
+    }
+    ch.onGround = grounded;
+    ch.pos.x = clamp(ch.pos.x, -BOUND, BOUND);
+    ch.pos.z = clamp(ch.pos.z, -BOUND, BOUND);
+  }
+
+  // Probe whether a character standing at feetY would be blocked at (x,z).
+  blockedAt(x, z, feetY, r = 0.5) {
+    const list = this.query(x - r, z - r, x + r, z + r);
+    for (const c of list) {
+      if (!c.alive || c.type === 'ramp') continue;
+      if (c.maxY <= feetY + STEP || c.minY >= feetY + 1.7) continue;
+      if (c.type === 'cyl') {
+        const dx = x - c.x, dz = z - c.z, rr = r + c.r;
+        if (dx * dx + dz * dz < rr * rr) return c;
+      } else {
+        const cx = clamp(x, c.minX, c.maxX), cz = clamp(z, c.minZ, c.maxZ);
+        const dx = x - cx, dz = z - cz;
+        if (dx * dx + dz * dz < r * r) return c;
+      }
+    }
+    return null;
+  }
+
+  // ---------- ray casting ----------
+  raycast(o, d, maxDist, ignore = null, terrain = true) {
+    let best = maxDist, hitC = null, isTerrain = false;
+    const n = new THREE.Vector3(0, 1, 0), tmpN = this._tmpN || (this._tmpN = new THREE.Vector3());
+    const s = ++this.stamp;
+    let cx = Math.floor(o.x / CELL), cz = Math.floor(o.z / CELL);
+    const stepX = d.x > 0 ? 1 : -1, stepZ = d.z > 0 ? 1 : -1;
+    const adx = Math.abs(d.x), adz = Math.abs(d.z);
+    const tDX = adx > 1e-9 ? CELL / adx : Infinity, tDZ = adz > 1e-9 ? CELL / adz : Infinity;
+    let tMX = adx > 1e-9 ? (d.x > 0 ? (cx + 1) * CELL - o.x : o.x - cx * CELL) / adx : Infinity;
+    let tMZ = adz > 1e-9 ? (d.z > 0 ? (cz + 1) * CELL - o.z : o.z - cz * CELL) / adz : Infinity;
+    let t = 0, guard = 0;
+    while (t <= best && guard++ < 400) {
+      const a = this.grid.get(this._key(cx, cz));
+      if (a) {
+        for (const c of a) {
+          if (c._s === s || !c.alive) continue;
+          c._s = s;
+          if (ignore && ignore(c)) continue;
+          let th;
+          if (c.type === 'cyl') th = this._rayCyl(c, o, d, best, tmpN);
+          else if (c.type === 'box') th = this._rayBox(c, o, d, best, tmpN);
+          else th = this._rayRamp(c, o, d, best, tmpN);
+          if (th >= 0 && th < best) { best = th; hitC = c; n.copy(tmpN); }
+        }
+      }
+      if (tMX < tMZ) { t = tMX; tMX += tDX; cx += stepX; } else { t = tMZ; tMZ += tDZ; cz += stepZ; }
+      if (t > maxDist) break;
+    }
+    if (terrain) {
+      const tt = this._rayTerrain(o, d, best);
+      if (tt >= 0 && tt < best) {
+        best = tt; hitC = null; isTerrain = true;
+        this.world.normalAt(o.x + d.x * tt, o.z + d.z * tt, n);
+      }
+    }
+    if (!hitC && !isTerrain) return null;
+    return {
+      t: best, c: hitC, terrain: isTerrain, normal: n,
+      point: new THREE.Vector3(o.x + d.x * best, o.y + d.y * best, o.z + d.z * best),
+    };
+  }
+
+  _rayCyl(c, o, d, maxT, n) {
+    const ox = o.x - c.x, oz = o.z - c.z;
+    let best = -1;
+    const a = d.x * d.x + d.z * d.z;
+    if (a > 1e-9) {
+      const b = ox * d.x + oz * d.z, cc = ox * ox + oz * oz - c.r * c.r;
+      const disc = b * b - a * cc;
+      if (disc >= 0 && cc > 0) {
+        const t = (-b - Math.sqrt(disc)) / a;
+        if (t >= 0 && t < maxT) {
+          const y = o.y + d.y * t;
+          if (y >= c.minY && y <= c.maxY) { best = t; n.set((ox + d.x * t) / c.r, 0, (oz + d.z * t) / c.r); }
+        }
+      }
+    }
+    if (d.y < 0 && o.y > c.maxY) {
+      const t = (c.maxY - o.y) / d.y;
+      if (t >= 0 && t < maxT && (best < 0 || t < best)) {
+        const px = ox + d.x * t, pz = oz + d.z * t;
+        if (px * px + pz * pz <= c.r * c.r) { best = t; n.set(0, 1, 0); }
+      }
+    }
+    return best;
+  }
+
+  _rayBox(c, o, d, maxT, n) {
+    let tmin = 0, tmax = maxT, axis = -1, sign = 0;
+    const O = [o.x, o.y, o.z], D = [d.x, d.y, d.z];
+    const MN = [c.minX, c.minY, c.minZ], MX = [c.maxX, c.maxY, c.maxZ];
+    for (let i = 0; i < 3; i++) {
+      if (Math.abs(D[i]) < 1e-9) {
+        if (O[i] < MN[i] || O[i] > MX[i]) return -1;
+      } else {
+        let t1 = (MN[i] - O[i]) / D[i], t2 = (MX[i] - O[i]) / D[i], s = -1;
+        if (t1 > t2) { const tt = t1; t1 = t2; t2 = tt; s = 1; }
+        if (t1 > tmin) { tmin = t1; axis = i; sign = s; }
+        if (t2 < tmax) tmax = t2;
+        if (tmin > tmax) return -1;
+      }
+    }
+    if (axis < 0) return -1;
+    n.set(0, 0, 0);
+    if (axis === 0) n.x = sign; else if (axis === 1) n.y = sign; else n.z = sign;
+    return tmin;
+  }
+
+  _rayRamp(c, o, d, maxT, n) {
+    const f0 = o.y - (c.A + c.kx * o.x + c.kz * o.z);
+    const den = d.y - c.kx * d.x - c.kz * d.z;
+    if (Math.abs(den) < 1e-9) return -1;
+    const t = -f0 / den;
+    if (t < 0 || t >= maxT) return -1;
+    const x = o.x + d.x * t, z = o.z + d.z * t;
+    if (x < c.minX || x > c.maxX || z < c.minZ || z > c.maxZ) return -1;
+    n.set(-c.kx, 1, -c.kz).normalize();
+    return t;
+  }
+
+  _rayTerrain(o, d, maxT) {
+    const W = this.world;
+    if (d.y >= 0 && o.y > W.maxH) return -1;
+    let prevT = 0;
+    let f = o.y - W.heightAt(o.x, o.z);
+    if (f < 0) return -1;
+    let t = 0, guard = 0;
+    while (guard++ < 600) {
+      const step = clamp(f * 0.6, 0.35, 6);
+      t = Math.min(t + step, maxT);
+      const y = o.y + d.y * t;
+      f = y - W.heightAt(o.x + d.x * t, o.z + d.z * t);
+      if (f < 0) {
+        let a = prevT, b = t;
+        for (let i = 0; i < 7; i++) {
+          const m = (a + b) * 0.5;
+          const fm = o.y + d.y * m - W.heightAt(o.x + d.x * m, o.z + d.z * m);
+          if (fm < 0) b = m; else a = m;
+        }
+        return b;
+      }
+      if (t >= maxT) return -1;
+      if (d.y > 0 && y > W.maxH) return -1;
+      prevT = t;
+    }
+    return -1;
+  }
+}

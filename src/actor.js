@@ -1,0 +1,181 @@
+// Base class for every combatant (player and bots).
+import * as THREE from 'three';
+import { CharacterModel, GUN_DROP, GUN_SIZE } from './character.js';
+import { clamp as lim } from './util.js';
+import { Gun } from './guns.js';
+import { createItemModel } from './weapons.js';
+
+export const GRAV = 20;
+
+export class Actor {
+  constructor(game, opts) {
+    this.game = game;
+    this.name = opts.name;
+    this.isPlayer = !!opts.isPlayer;
+    this.pos = new THREE.Vector3();
+    this.vel = new THREE.Vector3();
+    this.radius = 0.4; this.height = 1.8;
+    this.onGround = false; this.crouch = false;
+    this.yaw = 0; this.pitch = 0;
+    this.health = 100; this.shield = 0;
+    this.alive = true; this.kills = 0;
+    this.mode = 'ground';
+    this.model = new CharacterModel(opts.outfit);
+    this.model.root.visible = false;
+    game.scene.add(this.model.root);
+    this.heldKey = ''; this.heldObj = null;
+    this.lastAttacker = null; this.attackedAt = -99;
+    this.deadT = 0; this.recoil = 0;
+    this.animState = { speed: 0, back: false, crouch: false, onGround: true, mode: 'ground', pitch: 0, weapon: 'none', recoil: 0, using: false };
+  }
+
+  setHeld(kind, item) {
+    const key = kind + (item ? ':' + item.id + ':' + (item.rarity ?? '') : '');
+    if (key === this.heldKey) return;
+    this.heldKey = key;
+    if (this.heldObj) { this.heldObj.removeFromParent(); this.heldObj = null; }
+    this.model.muzzle = null; this.gun = null;
+    if (kind === 'rifle') {
+      // the player's has every moving part
+      const r = (this.gun = new Gun(item.id, item.rarity, true, !this.isPlayer));
+      r.group.scale.setScalar(GUN_SIZE);
+      this.model.weaponMount.add(r.group);
+      this.heldObj = r.group; this.model.muzzle = r.muzzle;
+    } else if (kind === 'item' && item) {
+      const m = createItemModel(item);
+      m.scale.setScalar(0.7);
+      this.model.handR.add(m); this.heldObj = m;
+    }
+  }
+
+  // A weapon slung across the back, muzzle down.
+  setSlung(item) {
+    const key = item ? item.id + item.rarity : '';
+    if (key === this.slungKey) return;
+    this.slungKey = key;
+    if (this.slung) { this.slung.removeFromParent(); this.slung = null; }
+    if (!item) return;
+    const m = (this.slung = createItemModel(item));
+    m.scale.setScalar(GUN_SIZE / 0.8); m.position.set(0.06, 0.2, 0.345); m.rotation.set(0, 0, 1.08);
+    m.traverse((o) => { o.castShadow = o.isMesh; });
+    this.model.torso.add(m);
+  }
+
+  get eyeY() { return this.crouch ? 1.3 : 1.65; }
+  eye(out) { return out.set(this.pos.x, this.pos.y + this.eyeY, this.pos.z); }
+  chest(out) { return out.set(this.pos.x, this.pos.y + (this.prone ? 0.3 : this.crouch ? 0.95 : 1.2), this.pos.z); }
+  muzzle(out) {
+    if (this.model.muzzle && this.model.root.visible) { this.model.root.updateMatrixWorld(true); return this.model.muzzle.getWorldPosition(out); }
+    return this.eye(out);
+  }
+
+  // Analytic hit test: head sphere + body cylinder.
+  rayHit(o, d, maxT) {
+    const p = this.pos;
+    const lying = this.prone;
+    const headY = p.y + (this.prone ? 0.42 : this.crouch ? 1.36 : 1.72), bodyTop = p.y + (this.prone ? 0.55 : this.crouch ? 1.2 : 1.52);
+    let best = maxT, head = false, hit = false, limb = false;
+    // head sphere
+    {
+      const ox = o.x - p.x, oy = o.y - headY, oz = o.z - p.z, r = 0.24;
+      const b = ox * d.x + oy * d.y + oz * d.z, c = ox * ox + oy * oy + oz * oz - r * r;
+      const disc = b * b - c;
+      if (disc >= 0) { const t = -b - Math.sqrt(disc); if (t > 0 && t < best) { best = t; head = true; hit = true; } }
+    }
+    // body cylinder
+    {
+      const r = lying ? 0.6 : 0.38;
+      const ox = o.x - p.x, oz = o.z - p.z;
+      const a = d.x * d.x + d.z * d.z;
+      if (a > 1e-9) {
+        const b = ox * d.x + oz * d.z, c = ox * ox + oz * oz - r * r;
+        const disc = b * b - a * c;
+        if (disc >= 0) {
+          const t = (-b - Math.sqrt(disc)) / a;
+          if (t > 0 && t < best) {
+            const y = o.y + d.y * t;
+            if (y >= p.y && y <= bodyTop) { best = t; head = false; hit = true; limb = !lying && y < p.y + (this.crouch ? 0.45 : 0.82); }
+          }
+        }
+      }
+    }
+    return hit ? { t: best, head, limb: head ? false : limb } : null;
+  }
+
+  takeDamage(amount, attacker, head = false, origin = null, cause = 'gun') {
+    if (!this.alive) return { shield: false, killed: false };
+    let rem = amount, sh = 0;
+    // body armour: a plate stops most of a round to the chest and cracks doing it; it does nothing
+    // for the head, and a blast gets round it
+    if (this.shield > 0 && !head && cause === 'gun' && !this.limbHit) {
+      sh = Math.min(this.shield, rem * (this.isPlayer ? 0.75 : 0.65));
+      this.shield = Math.max(0, this.shield - sh * (this.isPlayer ? 1.15 : 1)); rem -= sh;
+    }
+    this.health -= rem;
+    if (attacker && attacker !== this) { this.lastAttacker = attacker; this.attackedAt = this.game.time; }
+    this.onDamaged(amount, attacker);
+    if (this.health <= 0) { this.health = 0; this.die(attacker, cause); return { shield: sh > rem, killed: true }; }
+    return { shield: sh > rem, killed: false };
+  }
+
+  takeRaw(amount, cause) {
+    if (!this.alive || this.god) return;
+    this.health -= amount;
+    this.onDamaged(amount, null);
+    if (this.health <= 0) { this.health = 0; this.die(null, cause); }
+  }
+
+  onDamaged() {}
+
+  die(killer, cause) {
+    if (!this.alive || this.god) { if (this.god) this.health = Math.max(this.health, 1); return; } // dev: invincible, whatever it was
+    this.deathCause = cause;
+    this.alive = false;
+    if (this.callsign && this.game.audio && this.game.audio.hush) this.game.audio.hush(this.callsign); // cut off mid-sentence
+    this.mode = 'dead';
+    this.deadT = 0;
+    this.crouch = false;
+    this.game.onKill(killer, this);
+  }
+
+  updateModel(dt) {
+    const m = this.model;
+    m.root.position.copy(this.pos);
+    const face = this.bodyYaw ?? this.yaw;
+    m.root.rotation.y = face + (m.heal ? m.heal.turn : 0);
+    if (!this.isPlayer) {
+      const c = this.game.camera.position, dx = this.pos.x - c.x, dy = this.pos.y - c.y, dz = this.pos.z - c.z;
+      const d2 = dx * dx + dy * dy + dz * dz; m.setDetail(m.detailOn ? d2 < 48 * 48 : d2 < 42 * 42); // well out, and with some slack so it never flickers this.close = d2 < 24 * 24;
+    }
+    // nobody can see a hidden bot's pose, so skip animating it
+    if (!this.isPlayer && !m.root.visible && this.alive) return;
+    const s = this.animState;
+    s.speed = Math.hypot(this.vel.x, this.vel.z);
+    const fx = -Math.sin(face), fz = -Math.cos(face);
+    s.back = this.vel.x * fx + this.vel.z * fz < -0.3;
+    // the same velocity as the body sees it, for feet that step where it is really going
+    const turned = m.root.rotation.y, c = Math.cos(turned), n = Math.sin(turned);
+    s.fwd = -this.vel.x * n - this.vel.z * c; s.side = this.vel.x * c - this.vel.z * n;
+    s.crouch = this.crouch; s.onGround = this.onGround; s.mode = this.mode; s.pitch = this.pitch;
+    this.recoil *= Math.exp(-14 * dt);
+    s.recoil = this.recoil;
+    s.ground = null;
+    s.gun = this.gun; s.look = this.isPlayer ? this.look : 0;
+    if (!this.isPlayer) { s.turn = dt > 0 ? (face - (this.yawWas ?? face)) / dt : 0; this.yawWas = face; }
+    if (!this.alive || this.isPlayer || this.close) { // a body settles on the ground it falls on; this gives that ground's height, from the body's point of view
+      const P = this.game.physics, p = this.pos;
+      s.deadT = this.deadT;
+      s.ground = (x, z) => lim(P.groundAt(p.x + x * c + z * n, p.z - x * n + z * c, p.y + 0.7, 0.05) - p.y, -0.7, 0.7);
+      s.dropY = s.ground(GUN_DROP.grip.x, GUN_DROP.grip.z); s.dropTip = s.ground(GUN_DROP.tip.x, GUN_DROP.tip.z);
+    }
+    m.update(dt, s);
+    if (!this.alive) {
+      this.deadT += dt;
+      const t0 = this.corpseTime ?? 4;
+      if (this.deadT > t0) {
+        m.root.position.y -= (this.deadT - t0) * 0.5;
+        if (this.deadT > t0 + 2) m.root.visible = false;
+      }
+    }
+  }
+}

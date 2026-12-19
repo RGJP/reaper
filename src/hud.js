@@ -1,0 +1,370 @@
+// DOM heads-up display: vitals, hotbar, minimap, prompts, damage numbers.
+import * as THREE from 'three';
+import { RARITY, WEAPONS, HEALS, CALIBRES, itemRarity, itemName } from './weapons.js';
+import { HALF } from './world.js';
+import { clamp } from './util.js';
+import { touchKeys } from './touch.js';
+
+export const ICONS = {
+  frag: '<svg viewBox="0 0 96 40"><ellipse cx="48" cy="24" rx="12" ry="14" fill="currentColor"/><rect x="43" y="5" width="10" height="7" fill="currentColor"/><path d="M53 7h6v24h-4V11h-2z" fill="currentColor"/><circle cx="38" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
+  smoke: '<svg viewBox="0 0 96 40"><rect x="38" y="9" width="20" height="30" rx="2" fill="currentColor"/><rect x="43" y="3" width="10" height="7" fill="currentColor"/><rect x="38" y="20" width="20" height="4" fill="#000" opacity=".35"/><path d="M62 6c6-4 12 2 18-2M64 13c6-4 11 2 17-2" stroke="currentColor" stroke-width="2" fill="none" opacity=".7"/></svg>',
+  flash: '<svg viewBox="0 0 96 40"><rect x="38" y="9" width="20" height="30" rx="2" fill="currentColor"/><rect x="43" y="3" width="10" height="7" fill="currentColor"/><g fill="#000" opacity=".4"><circle cx="43" cy="17" r="2"/><circle cx="53" cy="17" r="2"/><circle cx="43" cy="28" r="2"/><circle cx="53" cy="28" r="2"/></g><path d="M66 20h10M65 11l8-4M65 29l8 4" stroke="currentColor" stroke-width="2.4"/></svg>',
+  ar: '<svg viewBox="0 0 96 40"><path d="M2 14h50l3-4h14v5h20v6H70l-4 3H52l-3 14h-8l1-12H30l-6 9h-9l5-10H8v-4H2z" fill="currentColor"/></svg>',
+  smg: '<svg viewBox="0 0 96 40"><path d="M14 13h40l3-3h9v4h26v6H68l-4 4H52l-2 12h-8l1-12H32l-5 9h-9l4-9h-8z" fill="currentColor"/></svg>',
+  shotgun: '<svg viewBox="0 0 96 40"><path d="M2 15h58v4H2z" fill="currentColor"/><path d="M4 19h8v10H4zM26 19h8v7h-8zM46 19h26v6H46z" fill="currentColor"/><rect x="60" y="13" width="34" height="5" rx="1" fill="currentColor"/><rect x="60" y="19" width="34" height="4" rx="1" fill="currentColor"/></svg>',
+  sniper: '<svg viewBox="0 0 96 40"><path d="M2 16h6v12H2zM8 17h14v3H8zM22 15h50v7H22zM30 22h6l-3 10h-6zM42 22h10v11H42z" fill="currentColor"/><rect x="72" y="16" width="22" height="3" rx="1" fill="currentColor"/><rect x="34" y="8" width="22" height="6" rx="2" fill="currentColor"/><rect x="40" y="14" width="4" height="4" fill="currentColor"/></svg>',
+  pistol: '<svg viewBox="0 0 96 40"><path d="M4 12h34v7H4zM38 9h40v10H38zM62 19h17l7 18H70z" fill="currentColor"/><path d="M48 19v8h14" fill="none" stroke="currentColor" stroke-width="3"/></svg>',
+  coin: '<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="23" fill="none" stroke="currentColor" stroke-width="5"/><path d="M32 18 L42 32 L32 46 L22 32Z" fill="currentColor"/></svg>',
+  bandage: '<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="20" fill="none" stroke="currentColor" stroke-width="8"/><circle cx="32" cy="32" r="6" fill="currentColor"/></svg>',
+  shield_s: '<svg viewBox="0 0 64 64"><path d="M18 8h28l6 8v40H12V16z" fill="currentColor"/><path d="M22 20h20" stroke="#123" stroke-width="4"/></svg>',
+  shield_l: '<svg viewBox="0 0 64 64"><rect x="8" y="16" width="48" height="36" rx="4" fill="currentColor"/><path d="M32 22v24M20 34h24" stroke="#123" stroke-width="7"/></svg>',
+  wood: '<svg viewBox="0 0 64 64"><rect x="6" y="14" width="52" height="10" rx="2" fill="currentColor"/><rect x="10" y="28" width="48" height="10" rx="2" fill="currentColor"/><rect x="6" y="42" width="52" height="10" rx="2" fill="currentColor"/></svg>',
+  wall: '<svg viewBox="0 0 64 64"><rect x="10" y="8" width="44" height="48" fill="none" stroke="currentColor" stroke-width="6"/></svg>',
+  floor: '<svg viewBox="0 0 64 64"><path d="M4 40 L32 26 L60 40 L32 54Z" fill="none" stroke="currentColor" stroke-width="6"/></svg>',
+  ramp: '<svg viewBox="0 0 64 64"><path d="M6 56 L58 10 L58 56Z" fill="none" stroke="currentColor" stroke-width="6"/></svg>',
+};
+
+const $ = (id) => document.getElementById(id);
+// only touch the DOM when a value actually changed (avoids per-frame layout work / stutter)
+const setHTML = (el, v) => { if (el._v !== v) { el._v = v; el.innerHTML = v; } };
+const setText = (el, v) => { v = String(v); if (el._v !== v) { el._v = v; el.textContent = v; } };
+const setStyle = (el, k, v) => { const key = '_s' + k; if (el[key] !== v) { el[key] = v; el.style[k] = v; } };
+
+export class HUD {
+  constructor(game) {
+    this.g = game;
+    this.el = {
+      hud: $('hud'), cross: $('crosshair'), hit: $('hitmarker'), dmgdir: $('dmgdir'), vignette: $('vignette'), scope: $('scope'),
+      mini: $('minimap'), loc: $('loc'), banner: $('banner'),
+      prompt: $('prompt'), progress: $('progress'), shieldBar: document.querySelector('#vitals .shield i'), shieldTxt: document.querySelector('#vitals .shield span'),
+      healthBar: document.querySelector('#vitals .health i'), healthTxt: document.querySelector('#vitals .health span'),
+      ammo: $('ammo'), hotbar: $('hotbar'), bikeAb: $('bikeAb'),
+      bigmap: $('bigmap'), toasts: $('toasts'), center: $('centerMsg'),
+      shieldTrail: document.querySelector('#vitals .shield b'), healthTrail: document.querySelector('#vitals .health b'),
+      healthWrap: document.querySelector('#vitals .health'),
+    };
+    // a small pool of damage-direction arcs so hits from two sides both show up
+    this.dirs = [];
+    for (let i = 0; i < 4; i++) {
+      const d = document.createElement('div'); d.className = 'ind'; d.innerHTML = '<div class="arc"></div>';
+      this.el.dmgdir.appendChild(d);
+      this.dirs.push({ el: d, x: 0, z: 0, t: 0 });
+    }
+    // start the bars at their real values so nothing animates in when the HUD first appears
+    for (const [el, w] of [[this.el.shieldBar, '0%'], [this.el.shieldTrail, '0%'], [this.el.healthBar, '100%'], [this.el.healthTrail, '100%']]) setStyle(el, 'width', w);
+    this.miniCtx = this.el.mini.getContext('2d');
+    this.bigCanvas = this.el.bigmap.querySelector('canvas');
+    this.bigCtx = this.bigCanvas.getContext('2d');
+    this.hitT = 0; this.vigT = 0;
+    this.hotbarSig = '';
+    this._v = new THREE.Vector3();
+    this.mapOpen = false;
+  }
+
+  renderMapImage() {
+    const W = this.g.world, N = 900, M = 2 * HALF;
+    const c = document.createElement('canvas'); c.width = N; c.height = N;
+    const x = c.getContext('2d');
+    const img = x.createImageData(N, N);
+    const col = new THREE.Color();
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const wx = -HALF + (i + 0.5) * (M / N), wz = -HALF + (j + 0.5) * (M / N);
+      const h = W.heightAt(wx, wz);
+      // hill shading lit from the north-west
+      const hx = W.heightAt(wx + 1.5, wz) - W.heightAt(wx - 1.5, wz), hz = W.heightAt(wx, wz + 1.5) - W.heightAt(wx, wz - 1.5);
+      W.colorAt(wx, wz, col);
+      col.convertLinearToSRGB();
+      const shade = clamp(0.92 - (hx + hz) * 0.06 + h * 0.0025, 0.6, 1.25);
+      let r = col.r * shade, g = col.g * shade, b = col.b * shade;
+      const L = W.lakeAt(wx, wz, 0.95);
+      if (L && h < L.level) { if (L.murky) { r = 0.3; g = 0.45; b = 0.33; } else { r = 0.25; g = 0.62; b = 0.85; } }
+      const k = (j * N + i) * 4;
+      img.data[k] = r * 255; img.data[k + 1] = g * 255; img.data[k + 2] = b * 255; img.data[k + 3] = 255;
+    }
+    x.putImageData(img, 0, 0);
+    const s = N / M;
+    x.fillStyle = 'rgba(25,60,25,0.45)';
+    x.strokeStyle = 'rgba(206,190,150,0.8)'; x.lineWidth = 2.2; x.lineCap = 'round'; for (const p of W.paths) { x.beginPath(); x.moveTo((p[0] + HALF) * s, (p[1] + HALF) * s); x.lineTo((p[2] + HALF) * s, (p[3] + HALF) * s); x.stroke(); }
+    for (const t of W.trees) x.fillRect((t.x + HALF) * s - 0.7, (t.z + HALF) * s - 0.7, 1.4, 1.4);
+    x.fillStyle = '#e9e2d0';
+    for (const f of W.footprints) x.fillRect((f.minX + 1 + HALF) * s, (f.minZ + 1 + HALF) * s, (f.maxX - f.minX - 2) * s, (f.maxZ - f.minZ - 2) * s);
+    this.mapImg = c;
+  }
+
+  drawMap(ctx, size, centerX, centerZ, viewM, full, focus) {
+    const g = this.g, s = size / viewM;
+    const toX = (wx) => (wx - centerX) * s + size / 2, toY = (wz) => (wz - centerZ) * s + size / 2;
+    ctx.save();
+    ctx.clearRect(0, 0, size, size);
+    ctx.fillStyle = '#56663d'; ctx.fillRect(0, 0, size, size);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(this.mapImg, toX(-HALF), toY(-HALF), 2 * HALF * s, 2 * HALF * s);
+    if (full) {
+      // region names, large and faint, under the location labels
+      ctx.font = 'italic bold 20px Arial, sans-serif'; ctx.textAlign = 'center';
+      for (const r of g.world.regionLabels()) {
+        ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillText(r.name.toUpperCase(), toX(r.x) + 1, toY(r.z) + 1);
+        ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillText(r.name.toUpperCase(), toX(r.x), toY(r.z));
+      }
+      ctx.font = 'bold 11px "Arial Black", Arial, sans-serif';
+      for (const p of g.world.pois) {
+        if (p.type === 'base') continue;
+        ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillText(p.name.toUpperCase(), toX(p.x) + 1, toY(p.z) + 1);
+        ctx.fillStyle = '#fff'; ctx.fillText(p.name.toUpperCase(), toX(p.x), toY(p.z));
+      }
+    }
+    // bases: a red diamond while hostile, green once liberated, a question mark until found
+    ctx.textAlign = 'center';
+    for (const b of g.campaign.bases) {
+      const x = toX(b.poi.x), y = toY(b.poi.z), r = full ? 9 : 7;
+      if (b.known && !b.cleared) { const h = (b.poi.half + 4) * s; ctx.fillStyle = 'rgba(200,50,35,0.16)'; ctx.fillRect(x - h, y - h, h * 2, h * 2); ctx.strokeStyle = 'rgba(220,60,40,0.55)'; ctx.lineWidth = 1; ctx.strokeRect(x - h, y - h, h * 2, h * 2); }
+      ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath();
+      ctx.fillStyle = b.cleared ? '#5f9a5a' : b.known ? '#c8402c' : '#3a3f3d'; ctx.fill(); ctx.strokeStyle = g.campaign.tracked === b ? '#e0a63a' : '#f1efe4'; ctx.lineWidth = g.campaign.tracked === b ? 3 : 1.5; ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 10px Arial'; if (!b.known) ctx.fillText('?', x, y + 3.5);
+      if (full && b.known) { ctx.font = 'bold 11px Bahnschrift, Arial, sans-serif'; ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillText(b.name.toUpperCase(), x + 1, y + 24); ctx.fillStyle = b.cleared ? '#bfe0b4' : '#ffb9a8'; ctx.fillText(b.name.toUpperCase(), x, y + 23); }
+    }
+    for (const c of g.campaign.camps) { const x = toX(c.x), y = toY(c.z); ctx.fillStyle = '#e0a63a'; ctx.beginPath(); ctx.moveTo(x, y - 6); ctx.lineTo(x + 6, y + 5); ctx.lineTo(x - 6, y + 5); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#14181a'; ctx.lineWidth = 1; ctx.stroke(); }
+    // vehicles nearby, and every enemy that has been marked
+    for (const v of g.campaign.vehicles) if (v !== g.player.ride) { ctx.fillStyle = '#d9dccf'; ctx.fillRect(toX(v.pos.x) - 2.5, toY(v.pos.z) - 2.5, 5, 5); }
+    // marked enemies stay on the map until they are dead: a red dot with a little wedge showing which
+    // way he faces, brighter while he is on to you
+    for (const b of g.recon.marks.keys()) if (b.alive) {
+      const x = toX(b.pos.x), y = toY(b.pos.z), r = full ? 3.2 : 3.6, hot = b.state === 'combat';
+      const fx = -Math.sin(b.yaw), fz = -Math.cos(b.yaw), ax = fx * s / (Math.hypot(fx * s, fz * s) || 1), az = fz * s / (Math.hypot(fx * s, fz * s) || 1);
+      ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.beginPath(); ctx.arc(x, y, r + 1.3, 0, 7); ctx.fill();
+      ctx.fillStyle = hot ? '#ff5a3c' : b.state === 'calm' ? '#d8452f' : '#f0a030';
+      ctx.beginPath(); ctx.moveTo(x + ax * (r + 4.5), y + az * (r + 4.5)); ctx.lineTo(x - az * r, y + ax * r); ctx.lineTo(x + az * r, y - ax * r); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+    }
+    // alarm posts of the bases found so far: a red bell while it works, struck through once shot out
+    if (g.campaign.alarms) for (const a of g.campaign.alarms.list) {
+      if (!a.base.known || a.base.cleared) continue;
+      const x = toX(a.pos.x), y = toY(a.pos.z);
+      ctx.fillStyle = a.dead ? '#6b6f6a' : '#ff3b26'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(x - 4, y + 3); ctx.quadraticCurveTo(x - 4, y - 5, x, y - 5); ctx.quadraticCurveTo(x + 4, y - 5, x + 4, y + 3); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(x, y + 4, 1.4, 0, 7); ctx.fill();
+      if (a.dead) { ctx.strokeStyle = '#ff3b26'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(x - 5, y - 5); ctx.lineTo(x + 5, y + 5); ctx.stroke(); }
+    }
+    // parked motorbike
+    const bk = g.player.bike;
+    if (bk && bk !== g.player.ride && g.player.alive) {
+      const bx = toX(bk.pos.x), by = toY(bk.pos.z);
+      ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(bx, by, 5, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#000'; ctx.font = 'bold 8px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('B', bx, by + 0.5);
+      ctx.textBaseline = 'alphabetic';
+    }
+    // the waypoint, and on the open map the cursor
+    const wp = g.campaign.waypoint;
+    if (wp) {
+      const x = toX(wp.x), y = toY(wp.z);
+      ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 16); ctx.stroke();
+      ctx.strokeStyle = '#7fd0ff'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 16); ctx.stroke();
+      ctx.fillStyle = '#7fd0ff'; ctx.beginPath(); ctx.moveTo(x, y - 16); ctx.lineTo(x + 9, y - 12.5); ctx.lineTo(x, y - 9); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.stroke();
+      if (full) { const d = Math.round(Math.hypot(wp.x - focus.pos.x, wp.z - focus.pos.z)); ctx.font = 'bold 11px Bahnschrift, Arial, sans-serif'; ctx.fillStyle = '#000'; ctx.fillText(`${d} m`, x + 1, y + 13); ctx.fillStyle = '#bfe6ff'; ctx.fillText(`${d} m`, x, y + 12); }
+    }
+    // the objectives: the tracked base from afar, each task left to do once there. Off the edge of the
+    // minimap, held at the rim with a notch pointing the way.
+    const C = g.campaign, tb = C.tracked && !C.tracked.cleared ? C.tracked : C.nearestBase(focus.pos, false);
+    if (tb && g.player.alive) {
+      const there = C.dist(tb) < tb.poi.half + 25, pulse = 0.5 + 0.5 * Math.sin(performance.now() / 260);
+      const marks = there ? tb.tasks.filter((t) => !t.done).map((t) => (t.kind === 'boss' ? tb.boss : t.pos)) : [tb.poi];
+      for (const p of marks) {
+        let x = toX(p.x), y = toY(p.z); const m = 11, cx = size / 2, cy = size / 2;
+        const out = !full && (x < m || y < m || x > size - m || y > size - m);
+        if (out) { const dx = x - cx, dy = y - cy, k = Math.min((cx - m) / Math.abs(dx || 1e-6), (cy - m) / Math.abs(dy || 1e-6)); x = cx + dx * k; y = cy + dy * k; }
+        ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.beginPath(); ctx.arc(x, y, 7, 0, 7); ctx.stroke();
+        ctx.lineWidth = 2.2; ctx.strokeStyle = '#ffd257'; ctx.beginPath(); ctx.arc(x, y, 7, 0, 7); ctx.stroke();
+        ctx.fillStyle = '#ffd257'; ctx.beginPath(); ctx.arc(x, y, 2.4, 0, 7); ctx.fill();
+        ctx.globalAlpha = 0.6 * (1 - pulse); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, 7 + pulse * 7, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
+        if (out) { const a = Math.atan2(y - cy, x - cx); ctx.fillStyle = '#ffd257'; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * 12, y + Math.sin(a) * 12); ctx.lineTo(x + Math.cos(a + 0.5) * 8.5, y + Math.sin(a + 0.5) * 8.5); ctx.lineTo(x + Math.cos(a - 0.5) * 8.5, y + Math.sin(a - 0.5) * 8.5); ctx.closePath(); ctx.fill(); }
+      }
+    }
+    if (full && this.cur) {
+      const x = toX(this.cur.x), y = toY(this.cur.z);
+      ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(x - 12, y); ctx.lineTo(x - 4, y); ctx.moveTo(x + 4, y); ctx.lineTo(x + 12, y); ctx.moveTo(x, y - 12); ctx.lineTo(x, y - 4); ctx.moveTo(x, y + 4); ctx.lineTo(x, y + 12); ctx.stroke();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.4; ctx.stroke();
+    }
+    // player arrow, blue; on the big map a square blinks round it now and then so it is found at a glance
+    const pl = focus;
+    const ax = toX(pl.pos.x), ay = toY(pl.pos.z);
+    if (full) {
+      const t = (performance.now() / 1000) % 1.6; // a blink every 1.6 s: the square snaps in and fades as it opens out
+      if (t < 0.9) {
+        const k = t / 0.9, h = 11 + k * 9, a = (1 - k) * 0.95;
+        ctx.lineWidth = 3.5; ctx.strokeStyle = `rgba(0,0,0,${(a * 0.6).toFixed(3)})`; ctx.strokeRect(ax - h, ay - h, h * 2, h * 2);
+        ctx.lineWidth = 2; ctx.strokeStyle = `rgba(120,200,255,${a.toFixed(3)})`; ctx.strokeRect(ax - h, ay - h, h * 2, h * 2);
+      }
+    }
+    ctx.translate(ax, ay); ctx.rotate(-pl.yaw);
+    ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(6, 7); ctx.lineTo(0, 3); ctx.lineTo(-6, 7); ctx.closePath();
+    ctx.fillStyle = '#2f8dff'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.restore();
+  }
+
+  // a cursor on the open map; a click drops a waypoint there, or picks one up again
+  mapCursor(input) {
+    const g = this.g, k = (2 * HALF + 30) / 760 * 0.9, c = this.cur;
+    c.x = clamp(c.x + input.dx * k, -HALF, HALF); c.z = clamp(c.z + input.dy * k, -HALF, HALF);
+    const C = g.campaign, w = C.waypoint;
+    if (input.mPressed.l) {
+      if (w && Math.hypot(w.x - c.x, w.z - c.z) < 45) { C.waypoint = null; g.audio.click(); }
+      else { C.waypoint = { x: c.x, z: c.z }; g.audio.click(); }
+    } else if (input.mPressed.r && w) { C.waypoint = null; g.audio.click(); }
+  }
+  // how many metres the open map spans, edge to edge
+  mapSpan() { return 2 * HALF + 30; }
+  toggleMap() {
+    this.mapOpen = !this.mapOpen;
+    if (this.mapOpen) { const p = this.g.player.pos; this.cur = { x: p.x, z: p.z }; }
+    this.el.bigmap.classList.toggle('hidden', !this.mapOpen);
+  }
+
+  // no hit markers: whether a round told is for the eye to judge, from how the enemy reacts
+  hitmarker() {}
+
+  // Remember where the hit came from; the arc keeps pointing there as you turn.
+  // no direction arc: where the fire comes from is for the ears (the shot is panned) and the eyes
+  damageFrom(fromPos) {
+    return;
+    let slot = this.dirs.find((d) => d.t > 0 && Math.hypot(d.x - fromPos.x, d.z - fromPos.z) < 4);
+    if (!slot) slot = this.dirs.reduce((a, b) => (b.t < a.t ? b : a));
+    slot.x = fromPos.x; slot.z = fromPos.z; slot.t = 1.4;
+  }
+  hurtFlash() { this.vigT = 0.5; }
+
+
+  banner(text, color = '#fff') {
+    const b = this.el.banner;
+    b.textContent = text; b.style.color = color;
+    b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
+  }
+
+  center(text, sub = '') {
+    const c = this.el.center;
+    c.innerHTML = `<div class="big">${text}</div>${sub ? `<div class="sub">${sub}</div>` : ''}`;
+    c.classList.remove('show'); void c.offsetWidth; c.classList.add('show');
+  }
+
+  // intercepted enemy radio: subtitles down the left, the newest at the bottom
+  radio(who, line, cls = '') {
+    if (!this.radioEl) { this.radioEl = document.createElement('div'); this.radioEl.id = 'radio'; document.getElementById('hud').appendChild(this.radioEl); }
+    const d = document.createElement('div'); d.className = 'rline' + (cls ? ' ' + cls : '');
+    const b = document.createElement('b'); b.textContent = who; d.appendChild(b); d.appendChild(document.createTextNode(' ' + line));
+    this.radioEl.appendChild(d);
+    while (this.radioEl.children.length > 4) this.radioEl.firstChild.remove();
+    setTimeout(() => d.remove(), 6500);
+  }
+  toast(text, secs = 1.8) {
+    const d = document.createElement('div'); d.className = 'toast'; d.textContent = text;
+    this.el.toasts.appendChild(d);
+    while (this.el.toasts.children.length > 4) this.el.toasts.firstChild.remove();
+    setTimeout(() => d.remove(), secs * 1000);
+  }
+
+  renderHotbar(pl) {
+    const sig = pl.inv.map((it) => (it ? `${it.kind}${it.id}${it.count}` : '-')).join('|') + pl.sel + `|${pl.grenades}|${pl.smokes}|${pl.flashes}`;
+    if (sig === this.hotbarSig) return;
+    this.hotbarSig = sig;
+    let html = '';
+    pl.inv.forEach((it, i) => {
+      const sel = pl.sel === i + 1 ? 'sel' : '';
+      if (!it) { html += `<div class="slot empty ${sel}" data-i="${i}"><span class="k">${i + 1}</span></div>`; return; }
+      const r = it.kind === 'coin' ? { color: '#e0a63a' } : RARITY[itemRarity(it)];
+      const icon = it.kind === 'weapon' ? (ICONS[it.id] || ICONS.ar) : ICONS[it.id];
+      const n = it.kind === 'heal' ? it.count : it.kind === 'throw' ? pl.throwCount(it.id) : null;
+      const cnt = n != null ? `<span class="cnt">${n}</span>` : '';
+      const key = i < 9 ? i + 1 : ['0', '-', '='][i - 9];
+      html += `<div class="slot ${sel}${n === 0 ? ' out' : ''}" data-i="${i}" style="--rc:${r.color}"><span class="k">${key}</span><div class="ic">${icon}</div>${cnt}</div>`;
+    });
+    this.el.hotbar.innerHTML = html;
+  }
+
+  update(dt) {
+    const g = this.g, pl = g.player, cam = pl.scoped ? g.scope.aim : g.camera;
+    // vitals
+    setStyle(this.el.healthBar, 'width', `${pl.health}%`);
+    setStyle(this.el.healthTrail, 'width', `${pl.health}%`);
+    this.el.healthWrap.classList.toggle('low', pl.alive && pl.health < 30);
+    setText(this.el.healthTxt, Math.ceil(pl.health));
+    setStyle(this.el.shieldBar, 'width', `${pl.shield}%`);
+    setStyle(this.el.shieldTrail, 'width', `${pl.shield}%`);
+    setText(this.el.shieldTxt, Math.ceil(pl.shield));
+    // bleeding: a pulsing red tag beside the bars until a dressing goes on
+    if (!this.el.bleed) { this.el.bleed = document.createElement('div'); this.el.bleed.id = 'bleed'; document.getElementById('vitals').appendChild(this.el.bleed); }
+    const bl = !pl.alive ? '' : pl.wounds > 0 ? `BLEEDING${pl.wounds > 1 ? ' ×' + pl.wounds : ''}${pl.legT > 0 ? ' · LEG' : ''} <i>dress the wound</i>` : pl.legT > 0 ? 'LEG HIT <i>no sprinting</i>' : '';
+    setHTML(this.el.bleed, bl); setStyle(this.el.bleed, 'display', bl ? 'block' : 'none');
+
+    this.renderHotbar(pl);
+    const held = pl.held();
+    // motorbike ability: cooldown badge, and a speedometer while riding
+    const bikeTxt = pl.bikeCd > 0 ? `<b>B</b> Motorbike <i>${Math.ceil(pl.bikeCd)}s</i>` : '<b>B</b> Motorbike';
+    setHTML(this.el.bikeAb, bikeTxt);
+    this.el.bikeAb.classList.toggle('ready', pl.bikeCd <= 0);
+    if (pl.riding) {
+      setHTML(this.el.ammo, `<span class="mag">${Math.round(Math.abs(pl.ride.speed) * 3.6)}</span><span class="res">km/h</span><div class="wname">${pl.ride.heli ? 'UH-1 Huey · Space climb · C descend' : `${pl.ride.name} · Shift boost · Space brake`}</div>`);
+    } else if (held && held.kind === 'weapon') {
+      const low = held.mag <= Math.ceil(WEAPONS[held.id].mag * 0.25) ? ' low' : '';
+      // immersive: no exact count, only what a hand on the magazine would tell you, and mags in the pouches
+      const D = WEAPONS[held.id], f = held.mag / D.mag, feel = held.mag === 0 ? 'EMPTY' : f > 0.9 ? 'FULL' : f > 0.6 ? 'MOST' : f > 0.35 ? 'HALF' : 'LOW';
+      const fm = `<em class="fm">${CALIBRES[WEAPONS[held.id].cal].name}${WEAPONS[held.id].auto ? ' · ' + (held.semi ? 'SEMI' : 'AUTO') : ''}${WEAPONS[held.id].zero >= 100 ? ` · ${held.zero || WEAPONS[held.id].zero} m` : ''}</em>`;
+      const imm = g.settings.hud === 'immersive', mags = Math.floor(pl.res[D.cal] / D.mag), odd = pl.res[D.cal] % D.mag;
+      setHTML(this.el.ammo, imm ? `<span class="mag${low}" style="font-size:22px">${feel}</span><span class="res">${D.pellets ? `${pl.res[D.cal]} shells` : `${mags} mag${mags === 1 ? '' : 's'}${odd ? ' +' : ''}`}</span><div class="wname" style="color:${RARITY[0].color}">${itemName(held)} ${fm}</div>`
+        : `<span class="mag${low}">${held.mag}</span><span class="res">/ ${pl.res[WEAPONS[held.id].cal]}</span><div class="wname" style="color:${RARITY[0].color}">${itemName(held)} ${fm}</div>`);
+    } else if (held && held.kind === 'heal') {
+      setHTML(this.el.ammo, `<span class="mag">${held.count}</span><div class="wname" style="color:${RARITY[itemRarity(held)].color}">${HEALS[held.id].name}</div>`);
+    } else if (held && held.kind === 'throw') {
+      setHTML(this.el.ammo, `<span class="mag">${pl.throwCount(held.id)}</span><div class="wname">${itemName(held)} · hold to aim, release to throw</div>`);
+    } else if (held && held.kind === 'coin') {
+      setHTML(this.el.ammo, `<span class="mag">∞</span><div class="wname" style="color:#e0a63a">Coin · hold to aim, release to throw</div>`);
+    } else {
+      setHTML(this.el.ammo, `<div class="wname">Combat knife</div>`);
+    }
+    // crosshair
+    const scoped = pl.scoped;
+    // drawn all but invisibly at first, so the first scope-in has it ready
+    setStyle(this.el.scope, 'opacity', scoped ? '1' : g.time < 2 ? '0.01' : '0');
+    const spreadPx = pl.currentSpread() / (cam.fov * Math.PI / 180) * window.innerHeight;
+    const heli = pl.alive && pl.riding && pl.ride.heli && !pl.ride.landed && !pl.ride.dead && pl.pos.y - g.world.heightAt(pl.pos.x, pl.pos.z) > 4, gap = heli ? 6 : Math.max(4, spreadPx);
+    const gs = `${gap.toFixed(1)}px`; if (this.el.cross._gap !== gs) { this.el.cross._gap = gs; this.el.cross.style.setProperty('--gap', gs); }
+    setStyle(this.el.cross, 'display', heli ? 'block' : 'none'); if (this.el.cross._box !== heli) { this.el.cross._box = heli; this.el.cross.classList.toggle('box', !!heli); } // on foot no crosshair (aim down the sights); flying, the helicopter's gun sight
+
+    g.recon.hud(cam);
+    g.campaign.hud(cam);
+
+    if (this.hitT > 0) { this.hitT -= dt; if (this.hitT <= 0) this.el.hit.className = ''; }
+    for (const d of this.dirs) {
+      if (d.t <= 0) continue;
+      d.t -= dt;
+      const ang = Math.atan2(d.x - pl.pos.x, -(d.z - pl.pos.z)) + pl.yaw;
+      d.el.style.transform = `rotate(${ang.toFixed(3)}rad)`;
+      d.el.style.opacity = d.t > 0 ? Math.min(1, d.t).toFixed(2) : '0';
+    }
+    this.el.hud.classList.toggle('over', g.state === 'over' || !pl.alive);
+    if (this.vigT > 0) { this.vigT -= dt; }
+    setStyle(this.el.suppress || (this.el.suppress = document.getElementById('suppress')), 'opacity', String(Math.round(Math.min(0.85, (pl.suppr || 0) * 0.9) * 20) / 20));
+    setStyle(this.el.vignette, 'opacity', String(Math.round((Math.max(0, this.vigT * 1.6) + (pl.health < 30 && pl.alive ? 0.35 : 0)) * 20) / 20));
+    // maps
+    this.mapTick = (this.mapTick || 0) + 1;
+    const focus = pl;
+    if (this.mapTick % 4 === 0) this.drawMap(this.miniCtx, this.el.mini.width, focus.pos.x, focus.pos.z, 190, false, focus);
+    if (this.el.loc && this.el.loc.style.display !== 'none') this.el.loc.style.display = 'none'; // no place name under the minimap
+    if (this.mapOpen) this.drawMap(this.bigCtx, this.bigCanvas.width, 0, 0, 2 * HALF + 30, true, focus);
+  }
+
+  progress(label, frac) {
+    const p = this.el.progress;
+    if (frac == null) { setStyle(p, 'display', 'none'); return; }
+    setStyle(p, 'display', 'block');
+    setText(p.querySelector('.label'), label === 'Reloading' ? '' : label || ''); // the hands show what is being done
+    const w = `${(Math.min(1, frac) * 100).toFixed(1)}%`;
+    if (p._w !== w) { p._w = w; p.querySelector('.bar i').style.width = w; }
+  }
+  prompt(html, low = false) {
+    if (this.el.prompt._low !== low) { this.el.prompt._low = low; this.el.prompt.classList.toggle('low', low); }
+    if (this.promptRaw !== html) { this.promptRaw = html; this.promptShown = touchKeys(html); }
+    setHTML(this.el.prompt, this.promptShown || '');
+    setStyle(this.el.prompt, 'display', html ? 'block' : 'none');
+  }
+}

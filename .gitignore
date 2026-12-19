@@ -1,0 +1,23 @@
+# Only what is needed to build and play the game is uploaded:
+#   index.html, src/, public/, package.json, package-lock.json, vite.config.js,
+#   .github/ (the GitHub Pages deploy) and README.md.
+
+# installed packages and build output: recreated by npm ci / npm run build (the deploy does both)
+node_modules/
+dist/
+
+# local-only files, not part of the game
+PlayTheGame.cmd
+prompt.txt
+tools/
+
+# editor, OS and tooling junk
+.claude/
+.vscode/
+.idea/
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
+.env
+.env.*

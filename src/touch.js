@@ -1,0 +1,211 @@
+// Touch controls for phones and tablets: a floating stick on the left, a look pad over the rest of the
+// screen and a small thumb cluster on the right. They drive the same Input the keyboard and mouse do,
+// so the game itself never needs to know which one is in use.
+// index.html decides whether this is a touch device (it sets html.touch before anything loads, so the
+// CSS is right from the first frame); ?touch=1 forces it on a desktop, ?touch=0 turns it off.
+export const TOUCH = document.documentElement.classList.contains('touch');
+
+const SLOT_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus', 'Equal'];
+
+// What the keyboard prompts read as on a touch screen.
+const NAMES = {
+  E: 'USE', 'Hold E': 'HOLD USE', G: 'GRAB', 'Middle mouse': 'KNIFE', MMB: 'MARK', T: 'MARK', N: 'RECALL', Space: 'JUMP',
+  'A/D': '◀ ▶', W: '▲', S: '▼', 'W/S': '▲ ▼', 'Space/C': 'JUMP / CROUCH', Shift: 'STICK OUT', LMB: 'FIRE', F: 'FRAG',
+};
+export const touchKeys = (html) => (TOUCH && html ? html.replace(/<b>([^<]{1,14})<\/b>/g, (m, k) => (NAMES[k] ? `<b>${NAMES[k]}</b>` : m)) : html);
+
+const I = {
+  fire: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg>',
+  aim: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="1.6" class="f"/></svg>',
+  jump: '<svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg>',
+  crouch: '<svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg>',
+  reload: '<svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.1-5"/><path d="M19 4v4h-4"/></svg>',
+  frag: '<svg viewBox="0 0 24 24"><circle cx="12" cy="14" r="6"/><path d="M10 7h4M12 7V5h4"/></svg>',
+  pause: '<svg viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></svg>',
+  more: '<svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.3" class="f"/><circle cx="12" cy="12" r="1.3" class="f"/><circle cx="18" cy="12" r="1.3" class="f"/></svg>',
+  map: '<svg viewBox="0 0 24 24"><path d="M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2z"/><path d="M9 4v14M15 6v14"/></svg>',
+};
+// Buttons: what each one presses, and how. hold = down while the finger is; tap = one press; toggle = on and off.
+const BUTTONS = [
+  ['fire', '', 'fire'], ['aim', '', 'aim'], ['jump', '', 'jump'], ['crouch', '', 'crouch'], ['reload', '', 'reload'],
+  ['use', 'USE', 'use'], ['frag', '', 'frag'], ['knife', 'KNIFE', 'knife'], ['grab', 'GRAB', 'grab'],
+  ['mark', 'MARK', 'mark'], ['recall', 'RECALL', 'recall'],
+];
+const ACT = {
+  fire: { mouse: true, look: true }, aim: { aim: true }, jump: { hold: 'Space' }, crouch: { hold: 'KeyC', long: 'KeyX' },
+  reload: { tap: 'KeyR' }, use: { hold: 'KeyE' }, frag: { hold: 'KeyF' }, knife: { tap: 'MouseMiddle' }, grab: { tap: 'KeyG' },
+  mark: { tap: 'MouseMiddle' }, recall: { tap: 'KeyN' }, map: { tap: 'KeyM' }, pause: { pause: true }, more: { more: true },
+};
+// The drawer: everything used now and then.
+const DRAWER = [
+  ['KeyN', 'Drone'], ['KeyL', 'Night vision'], ['KeyT', 'Mark'], ['KeyB', 'Motorbike'],
+  ['KeyV', 'Suppressor'], ['KeyZ', 'Fire mode'], ['KeyX', 'Prone'], ['KeyQ', 'Shoulder'],
+  ['PageUp', 'Zero +'], ['PageDown', 'Zero −'], ['Tab', 'Next base'], ['KeyJ', 'Briefing'],
+];
+
+const R = 54; // stick radius, CSS pixels
+
+export class TouchControls {
+  constructor(game) {
+    this.g = game;
+    this.ptr = new Map(); // pointer id -> what that finger is doing
+    this.aimOn = false; this.shown = false; this.ctx = '';
+    const el = (this.el = document.createElement('div'));
+    el.id = 'touch'; el.className = 'hidden';
+    el.innerHTML = `<div class="t-stick"><i></i></div>
+      <div class="t-top">${['map', 'more', 'pause'].map((b) => `<button data-b="${b}" aria-label="${b}">${I[b]}</button>`).join('')}</div>
+      <div class="t-drawer hidden">${DRAWER.map(([k, l]) => `<button data-k="${k}">${l}</button>`).join('')}</div>
+      ${BUTTONS.map(([b, label, cls]) => `<button class="tb t-${cls}" data-b="${b}" aria-label="${b}">${I[b] || ''}${label ? `<span>${label}</span>` : ''}</button>`).join('')}`;
+    document.getElementById('bigmap').after(el);
+    this.stick = el.querySelector('.t-stick'); this.knob = this.stick.querySelector('i');
+    this.drawer = el.querySelector('.t-drawer');
+    this.btn = {}; for (const b of el.querySelectorAll('[data-b]')) this.btn[b.dataset.b] = b;
+    const hint = document.querySelector('#bigmap .hint'); if (hint) hint.textContent = 'Tap the map to set a waypoint · tap it again to clear';
+
+    el.addEventListener('pointerdown', (e) => this.down(e));
+    el.addEventListener('pointermove', (e) => this.move(e));
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, (e) => this.up(e));
+    el.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false }); // no zoom, no magnifier, no text callout
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+    for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, (e) => e.preventDefault());
+    // leaving the app (a call, the home button) pauses the game
+    document.addEventListener('visibilitychange', () => { if (document.hidden && this.g.state === 'play' && this.g.input.locked) this.pause(); });
+  }
+
+  get input() { return this.g.input; }
+  press(code) { const i = this.input; if (code === 'MouseMiddle') { i.pressed.add(code); return; } if (!i.keys.has(code)) i.pressed.add(code); i.keys.add(code); }
+  release(code) { this.input.keys.delete(code); }
+  tap(code) { this.input.pressed.add(code); }
+
+  down(e) {
+    e.preventDefault();
+    const x = e.clientX, y = e.clientY, b = e.target.closest('[data-b],[data-k]');
+    try { this.el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    if (b && b.dataset.k) { this.tap(b.dataset.k); this.toggleDrawer(false); return; }
+    if (!this.drawer.classList.contains('hidden')) this.toggleDrawer(false); // a tap anywhere else closes the drawer
+    if (b) return this.button(e, b.dataset.b);
+    const hud = this.g.hud;
+    // the HUD under the finger: hotbar slots, the minimap, the motorbike badge, the objective panel
+    if (!hud.mapOpen && !this.g.recon.drone.on) {
+      const hit = (q) => {
+        const r = q && q.getBoundingClientRect();
+        return r && r.width && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom && getComputedStyle(q).visibility !== 'hidden';
+      };
+      for (const s of document.querySelectorAll('#hotbar .slot[data-i]')) if (hit(s)) { this.tap(SLOT_KEYS[+s.dataset.i]); return; }
+      if (hit(document.getElementById('minimap'))) { this.tap('KeyM'); return; }
+      if (hit(document.getElementById('bikeAb'))) { this.tap('KeyB'); return; }
+      if (hit(document.querySelector('.objective'))) { this.tap('KeyJ'); return; }
+    }
+    // the left of the screen is the stick, the rest is for looking round
+    if (x < innerWidth * 0.42 && !hud.mapOpen) {
+      this.ptr.set(e.pointerId, { kind: 'stick', ox: x, oy: y });
+      this.stick.style.transform = `translate(${x - R}px, ${y - R}px)`; this.stick.classList.add('on');
+      this.knob.style.transform = '';
+    } else this.ptr.set(e.pointerId, { kind: 'look', lx: x, ly: y, sx: x, sy: y, t: performance.now() });
+  }
+
+  button(e, name) {
+    const a = ACT[name], i = this.input, btn = this.btn[name];
+    if (a.pause) { this.pause(); return; }
+    if (a.more) { this.toggleDrawer(); return; }
+    btn.classList.add('dn');
+    const p = { kind: 'btn', name, lx: e.clientX, ly: e.clientY, t: performance.now() };
+    this.ptr.set(e.pointerId, p);
+    if (a.mouse) { i.mouse.l = true; i.mPressed.l = true; }
+    else if (a.aim) { this.aimOn = !this.aimOn; if (this.aimOn) i.mPressed.r = true; }
+    else if (a.tap) this.tap(a.tap);
+    else if (a.hold) {
+      this.press(a.hold);
+      // held on foot, crouch goes all the way down to prone
+      if (a.long) p.timer = setTimeout(() => { const pl = this.g.player; if (!pl.riding && !this.g.recon.drone.on && !pl.prone) this.tap(a.long); }, 420);
+    }
+  }
+
+  move(e) {
+    const p = this.ptr.get(e.pointerId); if (!p) return;
+    e.preventDefault();
+    const x = e.clientX, y = e.clientY;
+    if (p.kind === 'stick') {
+      let dx = x - p.ox, dy = y - p.oy, d = Math.hypot(dx, dy);
+      if (d > R * 2) { const k = (d - R * 2) / d; p.ox += dx * k; p.oy += dy * k; dx = x - p.ox; dy = y - p.oy; d = R * 2; this.stick.style.transform = `translate(${p.ox - R}px, ${p.oy - R}px)`; } // the stick follows a finger that wanders off
+      p.vx = dx / R; p.vy = dy / R; p.d = d / R;
+      const kd = Math.min(d, R) / (d || 1);
+      this.knob.style.transform = `translate(${dx * kd}px, ${dy * kd}px)`;
+      this.applyStick(p);
+    } else if (p.kind === 'look' || (p.kind === 'btn' && ACT[p.name].look)) {
+      const st = this.g.settings, k = 2.4 * (st.touchSens ?? 1) / (this.g.player.sens || 1);
+      this.input.dx += (x - p.lx) * k; this.input.dy += (y - p.ly) * k;
+      p.lx = x; p.ly = y;
+    }
+  }
+
+  // eight ways round, a dead zone in the middle, and a run when the thumb is pushed out past the ring
+  applyStick(p) {
+    const d = p.d || 0, nx = d ? p.vx / d : 0, ny = d ? p.vy / d : 0, on = d > 0.25;
+    const set = (code, v) => (v ? this.press(code) : this.release(code));
+    set('KeyW', on && ny < -0.38); set('KeyS', on && ny > 0.38); set('KeyA', on && nx < -0.38); set('KeyD', on && nx > 0.38);
+    const run = on && d > 1.3 && ny < -0.38;
+    set('ShiftLeft', run); this.stick.classList.toggle('run', run);
+  }
+
+  up(e) {
+    const p = this.ptr.get(e.pointerId); if (!p) return;
+    this.ptr.delete(e.pointerId);
+    const i = this.input;
+    if (p.kind === 'stick') { p.d = 0; this.applyStick(p); this.stick.classList.remove('on', 'run'); this.knob.style.transform = ''; return; }
+    if (p.kind === 'look') {
+      // a tap on the open map drops a waypoint where the finger was
+      const hud = this.g.hud;
+      if (hud.mapOpen && performance.now() - p.t < 350 && Math.hypot(p.lx - p.sx, p.ly - p.sy) < 12) {
+        const c = hud.bigCanvas.getBoundingClientRect();
+        if (p.sx >= c.left && p.sx <= c.right && p.sy >= c.top && p.sy <= c.bottom) {
+          const m = hud.mapSpan(); hud.cur = { x: ((p.sx - c.left) / c.width - 0.5) * m, z: ((p.sy - c.top) / c.height - 0.5) * m };
+          i.mPressed.l = true;
+        }
+      }
+      return;
+    }
+    const a = ACT[p.name]; this.btn[p.name].classList.remove('dn');
+    clearTimeout(p.timer);
+    // a quick tap still has to last one frame, or a full-auto trigger never sees it
+    const later = (f) => { const w = 60 - (performance.now() - p.t); if (w > 0) setTimeout(f, w); else f(); };
+    if (a.mouse) later(() => { if (![...this.ptr.values()].some((q) => q.name === p.name)) i.mouse.l = false; });
+    else if (a.hold) later(() => this.release(a.hold));
+  }
+
+  toggleDrawer(on = this.drawer.classList.contains('hidden')) { this.drawer.classList.toggle('hidden', !on); this.btn.more.classList.toggle('on', on); }
+
+  releaseAll() {
+    for (const p of this.ptr.values()) clearTimeout(p.timer);
+    this.ptr.clear(); this.aimOn = false;
+    const i = this.input; i.keys.clear(); i.mouse.l = i.mouse.r = i.mouse.m = false;
+    this.stick.classList.remove('on', 'run'); this.knob.style.transform = '';
+    for (const b of Object.values(this.btn)) b.classList.remove('dn');
+    this.toggleDrawer(false);
+  }
+
+  pause() { this.releaseAll(); this.input.locked = false; this.g.syncPause(); }
+
+  // Full screen and landscape where the browser allows it (it has to come from a tap).
+  fullscreen() {
+    const d = document.documentElement;
+    if (document.fullscreenElement || !d.requestFullscreen) return;
+    d.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {})).catch(() => {});
+  }
+
+  // Every frame: show the controls while playing, and only the ones that fit what the player is doing.
+  update() {
+    const g = this.g, i = this.input, show = g.state === 'play' && i.locked && g.player.alive;
+    if (show !== this.shown) { this.shown = show; this.el.classList.toggle('hidden', !show); if (!show) this.releaseAll(); }
+    if (!show) return;
+    const pl = g.player, map = g.hud.mapOpen, drone = g.recon.drone.on, ride = !!pl.riding;
+    const held = pl.held();
+    if (map || drone || ride || !held || held.kind !== 'weapon') this.aimOn = false; // sights are for guns: a coin or a dressing in hand drops them
+    i.mouse.r = this.aimOn;
+    const raw = g.hud.promptRaw || '';
+    const ctx = (map ? 'map ' : drone ? 'drone ' : ride ? 'ride ' : 'foot ')
+      + (/<b>(Hold )?E<\/b>/.test(raw) ? 'can-use ' : '') + (/<b>G<\/b>/.test(raw) ? 'can-grab ' : '') + (/Middle mouse/.test(raw) ? 'can-knife ' : '')
+      + (this.aimOn ? 'aiming ' : '') + (pl.prone ? 'prone ' : pl.crouch ? 'low ' : '');
+    if (ctx !== this.ctx) { this.ctx = ctx; this.el.className = ctx; }
+  }
+}
