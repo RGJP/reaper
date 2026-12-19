@@ -732,6 +732,35 @@ export class Campaign {
     }
     at.needsUpdate = true; this.arc.geometry.setDrawRange(Math.min(2, n), Math.max(0, n - 2));
   }
+  // A live grenade on the ground: a red zone as wide as its blast, with rings pulsing out from it, faster
+  // as the fuse burns down. Drawn over everything so it shows through grass, cover and walls.
+  dangerRing(f) {
+    if (!this.ringTex) {
+      const mk = (draw) => { const c = document.createElement('canvas'); c.width = c.height = 128; draw(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
+      this.ringTex = mk((x) => {
+        const gr = x.createRadialGradient(64, 64, 0, 64, 64, 60); gr.addColorStop(0, 'rgba(255,40,25,0.05)'); gr.addColorStop(1, 'rgba(255,40,25,0.3)');
+        x.fillStyle = gr; x.beginPath(); x.arc(64, 64, 60, 0, 7); x.fill();
+        x.strokeStyle = 'rgba(255,45,30,1)'; x.lineWidth = 5; x.beginPath(); x.arc(64, 64, 59, 0, 7); x.stroke();
+        x.fillStyle = 'rgba(255,45,30,1)'; x.beginPath(); x.arc(64, 64, 4, 0, 7); x.fill();
+      });
+      this.rippleTex = mk((x) => { x.strokeStyle = 'rgba(255,60,40,1)'; x.lineWidth = 6; x.beginPath(); x.arc(64, 64, 58, 0, 7); x.stroke(); });
+      this.ringGeo = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+    }
+    const mat = (map) => new THREE.MeshBasicMaterial({ map, transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false });
+    const zone = new THREE.Mesh(this.ringGeo, mat(this.ringTex)), ripple = new THREE.Mesh(this.ringGeo, mat(this.rippleTex));
+    zone.renderOrder = ripple.renderOrder = 999; zone.frustumCulled = ripple.frustumCulled = false;
+    const grp = new THREE.Group(); grp.add(zone, ripple); this.g.scene.add(grp);
+    f.ring = { grp, zone, ripple, R: (f.kind === 'flash' ? 6 : 8) / 0.93, ph: 0 };
+  }
+  updateRing(f, dt) {
+    const r = f.ring, p = f.m.position, near = r.grp.visible = p.distanceToSquared(this.g.camera.position) < 90 * 90;
+    if (!near) return;
+    const urgent = clamp(1 - f.t / 3, 0, 1); r.ph = (r.ph + dt * (1.4 + 3.6 * urgent)) % 1; // one ripple a second at first, five at the end
+    r.grp.position.set(p.x, f.landed ? p.y - 0.05 : Math.min(p.y, this.g.world.heightAt(p.x, p.z) + 0.05), p.z);
+    r.zone.scale.setScalar(r.R); r.zone.material.opacity = 0.75 + 0.25 * Math.cos(r.ph * Math.PI * 2);
+    r.ripple.scale.setScalar(Math.max(0.05, r.ph) * r.R); r.ripple.material.opacity = 0.9 * (1 - r.ph);
+  }
+  dropRing(f) { if (!f.ring) return; f.ring.grp.removeFromParent(); f.ring.zone.material.dispose(); f.ring.ripple.material.dispose(); f.ring = null; }
   updateFrags(dt) {
     const g = this.g;
     for (let i = this.frags.length - 1; i >= 0; i--) {
@@ -747,15 +776,18 @@ export class Campaign {
           if (f.coin) {
             if (hit.normal.y > 0.6) { f.v.multiplyScalar(0.7); if (sp < 2.5) { f.still = true; f.m.rotation.x = 0; p.copy(hit.point).addScaledVector(hit.normal, 0.02); } }
             if (!f.rang) { f.rang = true; f.rt = 9; f.t = 120; g.audio.coin(p); this.lure(p, f); } // lies there until someone picks it up
-          } else if (sp > 2.5) {
-            g.audio.clink(p);
+          } else {
+            if (f.kind !== 'smoke' && hit.normal.y > 0.6) { f.landed = true; if (!f.ring) this.dangerRing(f); } // down: mark where it will go off
+            if (sp > 2.5) g.audio.clink(p);
             if (f.enemy && !f.warned && p.distanceTo(g.player.pos) < 10 && g.player.alive) { f.warned = true; g.hud.toast('GRENADE!', 1.5); }
           }
         } else p.addScaledVector(f.v, dt);
       }
       if (f.kind !== 'frag' && f.kind && !f.coin && sp > 0.3) f.m.rotation.z += dt * sp; // a canister tumbles
+      if (!f.ring && !f.coin && f.kind !== 'smoke' && f.t < 1) this.dangerRing(f); // about to go off in the air: mark the ground under it
+      if (f.ring) this.updateRing(f, dt);
       if (f.t <= 0 || f.taken) {
-        f.m.removeFromParent(); this.frags.splice(i, 1);
+        f.m.removeFromParent(); this.frags.splice(i, 1); this.dropRing(f);
         if (f.coin) continue;
         if (f.kind === 'smoke') this.smoke(p.clone()); else if (f.kind === 'flash') this.flash(p.clone()); else this.explode(p.clone(), 8, 170);
       }
