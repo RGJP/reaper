@@ -10,7 +10,7 @@ const SLOT_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', '
 // What the keyboard prompts read as on a touch screen.
 const NAMES = {
   E: 'USE', 'Hold E': 'HOLD USE', G: 'GRAB', 'Middle mouse': 'KNIFE', MMB: 'MARK', T: 'MARK', N: 'RECALL', Space: 'JUMP',
-  'A/D': '◀ ▶', W: '▲', S: '▼', 'W/S': '▲ ▼', 'Space/C': 'JUMP / CROUCH', Shift: 'STICK OUT', LMB: 'FIRE', F: 'FRAG',
+  'A/D': '◀ ▶', W: '▲', S: '▼', 'W/S': '▲ ▼', 'Space/C': 'JUMP / CROUCH', Shift: 'STICK OUT', LMB: 'FIRE', F: 'FLARES',
 };
 export const touchKeys = (html) => (TOUCH && html ? html.replace(/<b>([^<]{1,14})<\/b>/g, (m, k) => (NAMES[k] ? `<b>${NAMES[k]}</b>` : m)) : html);
 
@@ -30,12 +30,12 @@ const I = {
 const BUTTONS = [
   ['fire', '', 'fire'], ['aim', '', 'aim'], ['jump', '', 'jump'], ['crouch', '', 'crouch'], ['reload', '', 'reload'],
   ['use', 'USE', 'use'], ['knife', 'KNIFE', 'knife'], ['grab', 'GRAB', 'grab'],
-  ['recall', 'RECALL', 'recall'],
+  ['recall', 'RECALL', 'recall'], ['flares', 'FLARES', 'flares'],
 ];
 const ACT = {
   fire: { mouse: true, look: true }, aim: { aim: true }, jump: { hold: 'Space' }, crouch: { hold: 'KeyC', long: 'KeyX' },
   reload: { tap: 'KeyR' }, use: { hold: 'KeyE' }, knife: { tap: 'MouseMiddle' }, grab: { tap: 'KeyG' },
-  recall: { tap: 'KeyN' }, map: { tap: 'KeyM' }, pause: { pause: true }, more: { more: true },
+  recall: { tap: 'KeyN' }, flares: { tap: 'KeyF' }, map: { tap: 'KeyM' }, pause: { pause: true }, more: { more: true },
   nods: { tap: 'KeyL' }, drone: { tap: 'KeyN' },
 };
 // The drawer: everything used now and then.
@@ -87,6 +87,11 @@ export class TouchControls {
     if (!this.drawer.classList.contains('hidden')) this.toggleDrawer(false); // a tap anywhere else closes the drawer
     if (b) return this.button(e, b.dataset.b);
     const hud = this.g.hud;
+    // the briefing card: drag to scroll it, tap to close it
+    const card = document.querySelector('.card.show'), cr = card && card.getBoundingClientRect();
+    if (cr && cr.width && x >= cr.left && x <= cr.right && y >= cr.top && y <= cr.bottom) {
+      this.ptr.set(e.pointerId, { kind: 'card', card, y0: y, st: card.scrollTop, moved: false }); return;
+    }
     // the HUD under the finger: hotbar slots, the minimap, the motorbike badge, the objective panel
     if (!hud.mapOpen && !this.g.recon.drone.on) {
       const hit = (q) => {
@@ -127,6 +132,7 @@ export class TouchControls {
     const p = this.ptr.get(e.pointerId); if (!p) return;
     e.preventDefault();
     const x = e.clientX, y = e.clientY;
+    if (p.kind === 'card') { if (Math.abs(y - p.y0) > 8) p.moved = true; if (p.moved) p.card.scrollTop = p.st - (y - p.y0); return; }
     if (p.kind === 'stick') {
       let dx = x - p.ox, dy = y - p.oy, d = Math.hypot(dx, dy);
       if (d > R * 2) { const k = (d - R * 2) / d; p.ox += dx * k; p.oy += dy * k; dx = x - p.ox; dy = y - p.oy; d = R * 2; this.stick.style.transform = `translate(${p.ox - R}px, ${p.oy - R}px)`; } // the stick follows a finger that wanders off
@@ -154,6 +160,7 @@ export class TouchControls {
     const p = this.ptr.get(e.pointerId); if (!p) return;
     this.ptr.delete(e.pointerId);
     const i = this.input;
+    if (p.kind === 'card') { if (!p.moved) this.tap('KeyJ'); return; }
     if (p.kind === 'stick') { p.d = 0; this.applyStick(p); this.stick.classList.remove('on', 'run'); this.knob.style.transform = ''; return; }
     if (p.kind === 'look') {
       // a tap on the open map drops a waypoint where the finger was
@@ -205,7 +212,7 @@ export class TouchControls {
     if (map || drone || ride || !held || held.kind !== 'weapon') this.aimOn = false; // sights are for guns: a coin or a dressing in hand drops them
     i.mouse.r = this.aimOn;
     const raw = g.hud.promptRaw || '';
-    const ctx = (map ? 'map ' : drone ? 'drone ' : ride ? 'ride ' : 'foot ')
+    const ctx = (map ? 'map ' : drone ? 'drone ' : ride ? (pl.ride.heli ? 'ride heli ' : 'ride ') : 'foot ')
       + (/<b>(Hold )?E<\/b>/.test(raw) ? 'can-use ' : '') + (/<b>G<\/b>/.test(raw) ? 'can-grab ' : '') + (/Middle mouse/.test(raw) ? 'can-knife ' : '')
       + (g.optic && g.optic !== 'off' ? 'nods-on ' : '') + (this.aimOn ? 'aiming ' : '') + (pl.prone ? 'prone ' : pl.crouch ? 'low ' : '');
     if (ctx !== this.ctx) { this.ctx = ctx; this.el.className = ctx; }

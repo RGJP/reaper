@@ -471,6 +471,8 @@ html.touch #app { touch-action: none; }
 #touch.foot.can-knife .t-knife, #touch.foot.can-grab .t-grab { display: flex; }
 /* riding, flying, the drone's camera, the map: only what makes sense there */
 #touch.ride .t-aim, #touch.ride .t-reload { display: none; }
+#touch .t-flares { right: calc(116px + var(--sr)); bottom: 100px; display: none; border-color: rgba(224, 166, 58, 0.55); }
+#touch.heli .t-flares { display: flex; }
 #touch.drone .tb { display: none; }
 #touch.drone .t-jump, #touch.drone .t-crouch, #touch.drone .t-recall { display: flex; }
 #touch.map .tb, #touch.map .t-stick { display: none; }
@@ -518,8 +520,15 @@ html.touch #vitals { left: calc(152px + env(safe-area-inset-left, 0px)); right: 
 html.touch #bleed { top: -92px; }
 html.touch .kit { display: none !important; }
 html.touch .objective { left: calc(12px + env(safe-area-inset-left, 0px)); top: 10px; transform: scale(0.82); transform-origin: top left; }
-html.touch .objective small, html.touch .card small { display: none; }
-html.touch .card { left: calc(12px + env(safe-area-inset-left, 0px)); top: 112px; width: 300px; max-height: calc(100vh - 210px); }
+/* the briefing: centred under the compass, smaller type, and it scrolls (touch.js drags it; a tap closes it) */
+html.touch .card { left: 50%; top: 50px; width: min(470px, 60vw); max-height: calc(100vh - 150px); overflow-y: auto; overscroll-behavior: contain;
+  padding: 10px 14px 8px; transform: translate(-50%, 8px); background: rgba(10, 13, 12, 0.88); }
+html.touch .card.show { transform: translate(-50%, 0); }
+html.touch .card.onmap { left: calc(12px + env(safe-area-inset-left, 0px)); top: 50%; width: min(270px, calc((100vw - 92vh) / 2 - 20px)); max-height: 86vh; transform: translateY(-50%); }
+html.touch .card .tag { font-size: 9px; letter-spacing: 1.2px; } html.touch .card h3 { font-size: 15px; margin-bottom: 4px; }
+html.touch .card h5 { font-size: 9px; margin: 6px 0 1px; } html.touch .card p { font-size: 11.5px; line-height: 1.38; margin-bottom: 4px; }
+html.touch .card li { font-size: 11px; line-height: 1.32; margin-bottom: 4px; padding-left: 15px; } html.touch .card li::before { top: 4px; width: 5px; height: 5px; }
+html.touch .card small { position: sticky; bottom: 0; margin: 6px -14px -8px; padding: 5px 14px; font-size: 9.5px; letter-spacing: 1px; text-transform: uppercase; opacity: 1; color: rgba(230, 232, 225, 0.6); background: rgba(10, 13, 12, 0.95); }
 html.touch .helihud { left: calc(12px + env(safe-area-inset-left, 0px)); bottom: auto; top: 112px; }
 html.touch #toasts { bottom: 120px; }
 html.touch #prompt.low { bottom: 96px; }

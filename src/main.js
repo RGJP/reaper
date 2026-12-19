@@ -191,15 +191,15 @@ class Input {
 // Hints on the loading screen.
 const TIPS = [
   'Crouch to halve the noise you make. Go prone and patrols may walk right past.',
-  'Mark enemies with T, then press H to take them down together.',
-  'Hold Shift while aiming to hold your breath and zoom in.',
+  'Hold the crosshair on an enemy, or catch him in the drone\'s camera, and he stays marked on the map until he is dead.',
+  ['Hold Shift while aiming to hold your breath and zoom in.', 'Rest the rifle on cover while aiming and the sights steady right down.'],
   'Raise the alarm and reinforcements will come up the road.',
-  'Press N to scout a base from the air before you go in.',
-  'Press 6 for the coin. Throw it to draw a guard away, then finish them quietly with the middle mouse button.',
-  'Sprint, then press C to slide into cover.',
+  ['Press N to scout a base from the air before you go in.', 'Tap the drone button under the minimap to scout a base from the air before you go in.'],
+  ['Press = for the coin. Throw it to draw a guard away, then finish them quietly with the middle mouse button.', 'Pick the coin on the hotbar and throw it to draw a guard away, then finish them quietly with the KNIFE button.'],
+  ['Sprint, then press C to slide into cover.', 'Sprint, then tap ▼ to slide into cover.'],
   'Rounds take time to fly and drop with range: lead a running man, and aim a touch high far off.',
-  'Bleeding does not stop on its own. Slot 3 is a field dressing.',
-  'Your plates stop most of a hit to the chest, but they crack. Slot 4 slides a fresh one in.',
+  'Bleeding does not stop on its own. Put a field dressing on it.',
+  'Your plates stop most of a hit to the chest, but they crack. Slide a fresh one in from the hotbar.',
   'Rest the rifle on a wall or a sandbag while aiming: the sights steady right down.',
   'The last three rounds in each magazine are tracers. When you see them, reload.',
   'Lie still in long grass and a patrol can walk right past you.',
@@ -216,7 +216,8 @@ function loading(part, stage) {
 class Game {
   // Build everything a piece at a time, so the loading screen can show how far along it is.
   async boot() {
-    document.getElementById('loadTip').textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
+    const tip = TIPS[Math.floor(Math.random() * TIPS.length)];
+    document.getElementById('loadTip').textContent = Array.isArray(tip) ? tip[TOUCH ? 1 : 0] : tip;
     await loading(0.08, 'Charting the island');
     this.save = loadSave(); // the island is generated from the saved seed, so a campaign keeps its map
     this.rng = mulberry32(this.save.seed);
@@ -379,7 +380,7 @@ class Game {
     const u = this.world.skyUniforms; u.sunDir.value.copy(this.sunDir); u.top.value.set(t.top); u.mid.value.set(t.mid);
     this.exposure = t.exp * (wx.exp || 1); this.setOptic(this.optic === 'nvg' && !t.night ? 'off' : this.optic); this.sun.shadow.needsUpdate = true;
     const light = (t.light ?? 1) * (wx.cover ? 1 - wx.cover * 0.3 : 1); u.uLight.value = light; this.weather.setLight(light); this.effects.light = light;
-    if (night !== !!t.night && this.state === 'play' && this.hud) this.hud.toast(t.night ? 'Night falls: L for nods' : 'First light', 3);
+    if (night !== !!t.night && this.state === 'play' && this.hud) this.hud.toast(t.night ? (TOUCH ? 'Night falls: nods button under the minimap' : 'Night falls: L for nods') : 'First light', 3);
   }
   // The campaign's clock, in hours: 40 minutes of play make a day.
   clock() { return this.save.clock ?? (this.save.clock = 6.2); }
@@ -471,7 +472,7 @@ class Game {
       const rx = Math.cos(h.yaw), rz = -Math.sin(h.yaw), x = h.pos.x + rx * 3, z = h.pos.z + rz * 3;
       pl.pos.set(x, this.physics.groundAt(x, z, h.pos.y + 2, 0.3), z); pl.vel.set(0, 0, 0);
       pl.yaw = pl.bodyYaw = h.yaw + Math.PI / 2;
-      this.hud.toast('Beside the helicopter: press E to fly', 3);
+      this.hud.toast(TOUCH ? 'Beside the helicopter: tap USE to fly' : 'Beside the helicopter: press E to fly', 3);
       this.lock();
     });
     // ---- dev: invincibility, and a drop near any place on the map ----

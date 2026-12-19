@@ -17,6 +17,7 @@ import { OP, INTRO, BASES, beat, why } from './story.js';
 import { SIZE } from './character.js';
 import { seeThrough } from './physics.js';
 import { clamp } from './util.js';
+import { TOUCH } from './touch.js';
 
 const KEY = 'reaper-save';
 const SLEEP = 260;     // metres beyond which soldiers stop thinking
@@ -320,7 +321,6 @@ export class Campaign {
     if (!this.alarms.canSound(b)) return; // the post is wrecked: nobody can raise the alarm
     g.audio.siren(b.alarm ? { x: b.alarm.c.x, y: b.alarm.c.y, z: b.alarm.c.z, key: b.poi } : b.poi);
     g.hud.banner('ALARM RAISED — REINFORCEMENTS INBOUND', '#e0a63a');
-    if (g.tod && g.tod.night) this.launchFlares(b.poi);
     // and the helicopter on the pad is crewed and sent up to hunt
     for (const h of this.helis) if (b.tasks.includes(h.task) && h.landed && !h.rider) h.scramble(g.player.pos);
     if (R.members.some((s) => s.alive)) return;
@@ -337,41 +337,6 @@ export class Campaign {
       s.called = true; s.engage(group.at);
     });
     R.hot = true; R.seenAt = g.time + 20; R.hotSince = g.time; R.at.copy(group.at);
-  }
-
-  // Night illumination: parachute flares fired up over a base on alarm. They hang and drift down for
-  // half a minute, light the ground like a dull day and take away the cover of the dark.
-  launchFlares(poi) {
-    const g = this.g; this.flares = this.flares || [];
-    if (!this.flareMat) { this.flareMat = new THREE.SpriteMaterial({ map: glow(), color: '#fff1d2', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }); LIGHT_MATS.add(this.flareMat); }
-    for (let i = 0; i < 2; i++) {
-      const s = new THREE.Sprite(this.flareMat); s.renderOrder = 64; g.scene.add(s);
-      const x = poi.x + (Math.random() - 0.5) * 50, z = poi.z + (Math.random() - 0.5) * 50;
-      this.flares.push({ s, p: new THREE.Vector3(x, poi.h + 2, z), t: -i * 6, vx: (Math.random() - 0.5) * 1.5, vz: (Math.random() - 0.5) * 1.5 });
-    }
-    g.audio.flare && g.audio.flare(poi);
-  }
-  updateFlares(dt) {
-    const g = this.g, F = this.flares, pl = g.player;
-    let boost = 0, lit = false;
-    if (F && F.length) for (let i = F.length - 1; i >= 0; i--) {
-      const f = F[i]; f.t += dt;
-      if (f.t < 0) { f.s.visible = false; continue; }
-      if (f.t > 32 || !(g.tod && g.tod.night)) { f.s.removeFromParent(); F.splice(i, 1); continue; }
-      // up on its rocket for two seconds, then down slowly under its parachute
-      if (f.t < 2) f.p.y += dt * 45; else { f.p.y -= dt * 2.6; f.p.x += f.vx * dt; f.p.z += f.vz * dt; }
-      const k = f.t < 2 ? 0 : Math.min(1, (f.t - 2) * 2, (32 - f.t) / 3) * (0.85 + Math.random() * 0.15); // it flickers as it burns
-      f.s.visible = k > 0; f.s.position.copy(f.p); f.s.scale.setScalar(5 + 3 * k);
-      const d = Math.hypot(pl.pos.x - f.p.x, pl.pos.z - f.p.z);
-      boost += 1.1 * k * Math.max(0, 1 - d / 260);
-      if (d < 130 && k > 0.2) lit = true;
-    }
-    if (g.hemiBase !== undefined && (boost > 0 || this.flareOn)) {
-      g.hemi.intensity = g.hemiBase + Math.min(1.4, boost);
-      g.hemi.color.copy(g.hemiCol).lerp(this.warm || (this.warm = new THREE.Color('#ffe7c2')), Math.min(0.7, boost * 0.6));
-      this.flareOn = boost > 0;
-    }
-    if (lit) pl.lit = true;
   }
 
   onKill(killer, victim) {
@@ -426,7 +391,7 @@ export class Campaign {
       }
     }
     if (this.traffic) for (const v of this.traffic.list) this.traffic.reset(v);
-    this.bodies.length = 0; this.tokens.clear(); if (this.flares) { for (const f of this.flares) f.s.removeFromParent(); this.flares.length = 0; } this.g.effects.poolList.length = 0; this.g.effects.pools.count = 0;
+    this.bodies.length = 0; this.tokens.clear(); this.g.effects.poolList.length = 0; this.g.effects.pools.count = 0;
     this.insert(); this.store();
   }
   store() { try { if (this.g.player) this.save.kit = this.g.player.kitSave(); localStorage.setItem(KEY, JSON.stringify(this.save)); } catch (e) { /* storage full or blocked */ } }
@@ -877,7 +842,7 @@ export class Campaign {
       const a = gr.members[0].slot.at; if (Math.hypot(a.x - cam.x, a.z - cam.z) > 230) for (const s of gr.members) this.muster(s);
     }
     for (const v of this.vehicles) if (v !== pl.ride) v.idle(dt);
-    this.air.update(dt); this.lamps.update(dt); this.updateFlares(dt); this.alarms.update(dt);
+    this.air.update(dt); this.lamps.update(dt); this.alarms.update(dt);
     // the loudest rotor about
     let hb = null, hk = 0;
     for (const h of this.helis) { if (h.rpm <= 0) continue; const k = h.rpm / (1 + h.pos.distanceTo(pl.pos) / 60); if (k > hk) { hk = k; hb = h; } }
@@ -904,7 +869,7 @@ export class Campaign {
   notify(key) {
     this.pending = key;
     const what = key === 'intro' ? 'Mission briefing' : key.startsWith('debrief') ? 'New intel' : 'Base briefing';
-    setTimeout(() => this.g.hud.toast(`${what}: press J to read`, 5), key === 'intro' ? 2500 : 900);
+    setTimeout(() => this.g.hud.toast(TOUCH ? `${what}: tap the objective to read` : `${what}: press J to read`, 5), key === 'intro' ? 2500 : 900);
   }
   showCard(key) {
     const h = this.cardHTML(key);
@@ -914,7 +879,7 @@ export class Campaign {
     this.cardT = Infinity; // open until J is pressed again
   }
   cardHTML(key) {
-    const [kind, name] = key.split(':'), done = this.bases.filter((x) => x.cleared).length, foot = '<small><b>J</b> close</small>';
+    const [kind, name] = key.split(':'), done = this.bases.filter((x) => x.cleared).length, foot = TOUCH ? '<small>Drag to scroll &nbsp;·&nbsp; tap to close</small>' : '<small><b>J</b> close</small>';
     const par = (a) => a.map((t) => `<p>${t}</p>`).join('');
     if (kind === 'intro') return `<em class="tag">${INTRO.tag}</em><h3>${INTRO.title}</h3>${par(INTRO.body)}<p class="sign">${INTRO.sign}</p>${foot}`;
     const b = this.bases.find((x) => x.name === name), s = BASES[name];
@@ -973,7 +938,7 @@ export class Campaign {
     if (this.cardEl.parentNode !== host) host.appendChild(this.cardEl);
     if (show && b) {
       const inside = this.dist(b) < 130 || b.known;
-      html(this.panel, `<h4>${b.known ? b.name : 'Unknown base'}<em>${this.bases.filter((x) => x.cleared).length}/${this.bases.length} liberated</em></h4>` + (inside ? b.tasks.map((t) => `<p class="${t.done ? 'done' : ''}">${t.label}${t.armed && !t.done ? ' <em>charge set</em>' : ''}</p>`).join('') : '<p>Find and scout the base</p>') + `<small><b>Tab</b> track another &nbsp; <b>J</b> ${this.pending ? '<span class="new">new intel</span>' : 'briefing'}</small>`);
+      html(this.panel, `<h4>${b.known ? b.name : 'Unknown base'}<em>${this.bases.filter((x) => x.cleared).length}/${this.bases.length} liberated</em></h4>` + (inside ? b.tasks.map((t) => `<p class="${t.done ? 'done' : ''}">${t.label}${t.armed && !t.done ? ' <em>charge set</em>' : ''}</p>`).join('') : '<p>Find and scout the base</p>') + (TOUCH ? (this.pending ? '<small><span class="new">New intel</span> · tap to read</small>' : '') : `<small><b>Tab</b> track another &nbsp; <b>J</b> ${this.pending ? '<span class="new">new intel</span>' : 'briefing'}</small>`));
     }
     let lvl = 0;
     if (show) for (const gr of this.groups) { if (gr.state <= lvl) continue; const m = gr.members.find((s) => s.alive); if (m && Math.hypot(m.pos.x - pl.pos.x, m.pos.z - pl.pos.z) < 220) lvl = gr.state; }

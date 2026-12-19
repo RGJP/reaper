@@ -5,6 +5,7 @@ import { PLAYER_OUTFIT } from './character.js';
 import { reloadSounds, SHELLS } from './guns.js';
 import { WEAPONS, HEALS, CALIBRES, fireWeapon, itemName, RARITY, itemRarity } from './weapons.js';
 import { seeThrough } from './physics.js';
+import { TOUCH } from './touch.js';
 import { angleWrap, clamp, damp, dampAngle, lerp } from './util.js';
 import { Motorbike, BIKE_COOLDOWN, placeRider } from './vehicle.js';
 
@@ -242,7 +243,7 @@ export class Player extends Actor {
       this.bikeCd = BIKE_COOLDOWN;
       g.effects.burst(new THREE.Vector3(x, y + 0.6, z), new THREE.Vector3(0, 1, 0), 0xdddddd, 14);
       g.audio.bikeSpawn();
-      g.hud.toast('Motorbike ready: press E to ride');
+      g.hud.toast(TOUCH ? 'Motorbike ready: tap USE to ride' : 'Motorbike ready: press E to ride');
       return;
     }
     g.hud.toast('No room for the motorbike here');

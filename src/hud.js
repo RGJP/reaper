@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RARITY, WEAPONS, HEALS, CALIBRES, itemRarity, itemName } from './weapons.js';
 import { HALF } from './world.js';
 import { clamp } from './util.js';
-import { touchKeys } from './touch.js';
+import { touchKeys, TOUCH } from './touch.js';
 
 export const ICONS = {
   frag: '<svg viewBox="0 0 96 40"><ellipse cx="48" cy="24" rx="12" ry="14" fill="currentColor"/><rect x="43" y="5" width="10" height="7" fill="currentColor"/><path d="M53 7h6v24h-4V11h-2z" fill="currentColor"/><circle cx="38" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
@@ -303,7 +303,7 @@ export class HUD {
     setHTML(this.el.bikeAb, bikeTxt);
     this.el.bikeAb.classList.toggle('ready', pl.bikeCd <= 0);
     if (pl.riding) {
-      setHTML(this.el.ammo, `<span class="mag">${Math.round(Math.abs(pl.ride.speed) * 3.6)}</span><span class="res">km/h</span><div class="wname">${pl.ride.heli ? 'UH-1 Huey · Space climb · C descend' : `${pl.ride.name} · Shift boost · Space brake`}</div>`);
+      setHTML(this.el.ammo, `<span class="mag">${Math.round(Math.abs(pl.ride.speed) * 3.6)}</span><span class="res">km/h</span><div class="wname">${pl.ride.heli ? (TOUCH ? 'UH-1 Huey · ▲ climb · ▼ descend' : 'UH-1 Huey · Space climb · C descend') : TOUCH ? `${pl.ride.name} · stick out to boost · ▲ brake` : `${pl.ride.name} · Shift boost · Space brake`}</div>`);
     } else if (held && held.kind === 'weapon') {
       const low = held.mag <= Math.ceil(WEAPONS[held.id].mag * 0.25) ? ' low' : '';
       // immersive: no exact count, only what a hand on the magazine would tell you, and mags in the pouches
