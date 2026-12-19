@@ -23,6 +23,7 @@ const discMat = new THREE.MeshBasicMaterial({ color: '#161718', transparent: tru
 let hullGeo = null;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const _v = new THREE.Vector3(), _d = new THREE.Vector3(), _w = new THREE.Vector3();
+const _b = new THREE.Vector3(); // for blast() alone, so the point it is handed is never its own scratch
 
 function heliMesh() {
   if (!hullGeo) hullGeo = bakeGeometry(helicopter('#42473a', '#2e3229', false));
@@ -113,7 +114,7 @@ export class Helicopter {
     if (this.hp <= 0) this.fail();
   }
   blast(p, radius, power) {
-    const d = _v.copy(this.pos).setY(this.pos.y + 1.8).distanceTo(p);
+    const d = _b.copy(this.pos).setY(this.pos.y + 1.8).distanceTo(p);
     if (d < radius + 3) this.hit(power * 1.6 * (1 - Math.min(1, d / (radius + 3))));
   }
   // lost: on the ground it simply goes up; in the air it spins and falls first
@@ -132,7 +133,7 @@ export class Helicopter {
     m.hull.material = burnt; m.disc.visible = m.tdisc.visible = false;
     for (const b of m.blades) b.rotation.z = -0.12;
     if (pl.ride === this) { pl.dismount(); if (explode) pl.takeRaw(250, 'crash'); }
-    if (explode) g.campaign.explode(_v.copy(this.pos).setY(this.pos.y + 1.5), 14, 160);
+    if (explode) g.campaign.explode(this.pos.clone().setY(this.pos.y + 1.5), 14, 160); // its own vector: blast() below reuses _v
     this.vel.set(0, 0, 0); this.onGround = this.landed = true;
     this.pos.y = g.physics.groundAt(this.pos.x, this.pos.z, this.pos.y + 2, 1);
     this.pitch = 0.05; this.roll = 0.25;
