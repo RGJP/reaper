@@ -287,6 +287,23 @@ function holoSight(b, p) {
 }
 let holoDecal = null;
 
+// The end of a scope tube, open: a rim, a dark wall going in, and the lens set well back inside it,
+// dark coated glass that picks up the sky. `dir` is -1 at the front (objective), 1 at the eyepiece.
+let lensGlass = null;
+function scopeGlass(b, p, r, x, y, z, dir) {
+  const depth = 0.014, zl = z - dir * depth; // the lens sits this far in from the mouth
+  ring(b, r - 0.002, 0.0028, x, y, z, '#2b2d30', 32); // the rim
+  const wall = new THREE.CylinderGeometry(r - 0.003, r - 0.003, depth, 32, 1, true), ix = wall.index.array;
+  for (let i = 0; i < ix.length; i += 3) { const t = ix[i]; ix[i] = ix[i + 1]; ix[i + 1] = t; } // seen from inside
+  wall.attributes.normal.array.forEach((v, i, arr) => { arr[i] = -v; });
+  put(b, wall, '#101214', x, y, (z + zl) / 2, Math.PI / 2);
+  put(b, new THREE.CircleGeometry(r - 0.003, 32), '#06080a', x, y, zl - dir * 0.0006, 0, dir > 0 ? 0 : Math.PI); // dark behind the glass
+  if (!lensGlass) lensGlass = new THREE.MeshPhysicalMaterial({ color: '#16303c', metalness: 0, roughness: 0.04, clearcoat: 1, clearcoatRoughness: 0.03, transparent: true, opacity: 0.78, envMapIntensity: 2.2, sheen: 0.6, sheenColor: new THREE.Color('#5a3c8c') });
+  const g = new THREE.Mesh(new THREE.SphereGeometry(r * 2.6, 32, 8, 0, Math.PI * 2, 0, Math.asin(Math.min(1, (r - 0.003) / (r * 2.6)))), lensGlass); // a shallow dome of glass
+  g.rotation.x = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+  g.position.set(x, y, zl - dir * r * 2.6 * Math.cos(Math.asin(Math.min(1, (r - 0.003) / (r * 2.6))))); g.renderOrder = 4; p.add(g);
+}
+
 // Each builder fills `b` (the fixed parts) and `p` (glass) and returns the moving parts
 // plus the points everything else lines up with: sight (eye line), muzzle, hands...
 const BUILD = {
@@ -409,9 +426,11 @@ const BUILD = {
     rail(b, 0.093, -0.3, 0.11);
     // the optic
     for (const z of [-0.15, 0.03]) { box(b, 0.03, 0.04, 0.03, 0, 0.115, z, K); ring(b, 0.03, 0.007, 0, 0.145, z, K); }
-    tube(b, 0.026, 0.026, 0.36, 0, 0.145, -0.06, D, 16); tube(b, 0.045, 0.027, 0.12, 0, 0.145, -0.28, K, 20); tube(b, 0.028, 0.037, 0.1, 0, 0.145, 0.13, K, 20);
+    tube(b, 0.026, 0.026, 0.36, 0, 0.145, -0.06, D, 16);
+    // the objective bell and the eyepiece, open at their ends so the glass shows
+    put(b, new THREE.CylinderGeometry(0.027, 0.045, 0.12, 40, 1, true), K, 0, 0.145, -0.28, Math.PI / 2); put(b, new THREE.CylinderGeometry(0.037, 0.028, 0.1, 40, 1, true), K, 0, 0.145, 0.13, Math.PI / 2);
     tube(b, 0.018, 0.018, 0.03, 0, 0.18, -0.06, S, 12, 0); tube(b, 0.018, 0.018, 0.03, 0.035, 0.145, -0.06, S, 12, 0, 0, Math.PI / 2);
-    tube(b, 0.032, 0.032, 0.002, 0, 0.145, 0.182, '#33566f', 20); tube(b, 0.04, 0.04, 0.002, 0, 0.145, -0.341, '#2a5a7a', 20);
+    scopeGlass(b, p, 0.045, 0, 0.145, -0.34, -1); scopeGlass(b, p, 0.037, 0, 0.145, 0.18, 1); // objective and eyepiece
     for (const sx of [-1, 1]) { tube(b, 0.008, 0.008, 0.24, sx * 0.024, -0.05, -0.46, S, 8); box(b, 0.014, 0.014, 0.02, sx * 0.024, -0.05, -0.34, P); } // folded bipod
     // 20-round box magazine
     const mag = new THREE.Group(); mag.position.set(0, -0.06, -0.105);

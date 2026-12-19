@@ -16,7 +16,7 @@ export class Scope {
   // Line the optic camera up with the player's view.
   sync() {
     const cam = this.g.camera, aim = this.aim;
-    aim.fov = this.g.player.scopeFov; aim.aspect = innerWidth / innerHeight;
+    aim.fov = this.g.player.scopeFov; aim.aspect = this.g.camera.aspect; // the same shape as the canvas (see fit in main.js)
     aim.position.copy(cam.position); aim.quaternion.copy(cam.quaternion);
     aim.updateProjectionMatrix(); aim.updateMatrixWorld();
   }

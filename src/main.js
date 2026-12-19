@@ -293,12 +293,15 @@ class Game {
     // Fit the canvas to the window. Phones turning to landscape fire 'resize' before the new size is
     // known (or not at all, in some in-app browsers), which left the scene drawn at portrait size with
     // a black band beside it: so every frame also checks that the canvas still matches the window.
+    // The canvas itself is stretched over the whole screen by CSS (style.css), and its size on the page
+    // is what is read here, not innerWidth: Chrome on Android can go on reporting the portrait width
+    // for innerWidth after the phone is turned, while the page itself is laid out in landscape.
     this.fit = () => {
-      const w = innerWidth, h = innerHeight;
+      const c = r.domElement, w = c.clientWidth || innerWidth, h = c.clientHeight || innerHeight;
       if (w === this.fitW && h === this.fitH) return;
       this.fitW = w; this.fitH = h;
       this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
-      r.setSize(w, h);
+      r.setSize(w, h, false);
     };
     this.fitW = innerWidth; this.fitH = innerHeight;
     addEventListener('resize', this.fit);
