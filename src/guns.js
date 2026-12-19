@@ -201,7 +201,8 @@ const plate = (g, w, pts, c, x = 0) => {
   put(g, geo, c, x, 0, 0);
 };
 
-const K = '#383a3c', D = '#434547', S = '#5b5e61', ST = '#84888b', P = '#222426';
+// gunmetal: near-black steel with a cold blue-grey cast, the lighter shades for worn edges and bare steel
+const K = '#2a2c2f', D = '#313337', S = '#43464b', ST = '#575b61', P = '#1b1c1f';
 
 function pistolGrip(g, z, y) {
   plate(g, 0.046, [[z - 0.03, y], [z + 0.035, y], [z + 0.075, y - 0.15], [z + 0.015, y - 0.16]], K);
@@ -322,7 +323,7 @@ const BUILD = {
     for (const [y, z] of [[0.02, 0.145], [0.02, -0.14], [-0.01, 0.055], [-0.008, 0.02]]) tube(b, 0.0055, 0.0055, 0.051, 0, y, z, ST, 8, 0, 0, Math.PI / 2);
     // MK18: a 10.3-inch barrel under a quad rail; a weapon light on the right, a laser on the left, both
     // well clear of the sight picture; a tan stock
-    const TAN = '#9a8862', TD = '#7f704f', RB = '#2a2d31', RT = '#43484e';
+    const TAN = '#2d2f33', TD = '#24262a', RB = '#2a2d31', RT = '#43484e';
     rail(b, 0.105, -0.43, 0.155);
     // the quad rail: a squared body, a rail down each side and underneath, vents between them
     box(b, 0.058, 0.062, 0.235, 0, 0.056, -0.308, K);
@@ -372,7 +373,7 @@ const BUILD = {
     }
     // magazine (30 rounds, curved) and charging handle
     const mag = new THREE.Group(); mag.position.set(0, -0.06, -0.08);
-    for (let i = 0; i < 5; i++) box(mag, 0.044, 0.056, 0.078, 0, -i * 0.047, -i * i * 0.0032, i % 2 ? '#565c63' : '#4b5157', i * 0.075);
+    for (let i = 0; i < 5; i++) box(mag, 0.044, 0.056, 0.078, 0, -i * 0.047, -i * i * 0.0032, i % 2 ? '#35383d' : '#2e3135', i * 0.075);
     box(mag, 0.05, 0.014, 0.088, 0, -0.222, -0.052, P, 0.36);
     const bolt = new THREE.Group(); bolt.position.set(0, 0.088, 0.16);
     box(bolt, 0.018, 0.012, 0.1, 0, 0, -0.03, S); box(bolt, 0.075, 0.013, 0.018, 0, 0, 0.018, S);
@@ -461,7 +462,7 @@ const BUILD = {
     return { mag, bolt, sight: [0, 0.112, 0.0], relief: 0.22, butt: 0.525, muzzle: [0, 0.05, -0.88], port: [0.04, 0.05, -0.04], R: [0, -0.055, 0.19], L: [0, -0.004, -0.4], boltHold: [0, -0.01, -0.4], boltTravel: 0.13 };
   },
   sniper(b, p, rc) { // MK14 EBR: the M14 action bedded in a long silver aluminium chassis, a big scope on top
-    const AL = '#a3a6a4', ALD = '#878a88', BK = '#2a2c2e', B2 = '#1d1f21', H = '#0c0d0e';
+    const AL = '#33363a', ALD = '#2a2c30', BK = '#2a2c2e', B2 = '#1d1f21', H = '#0c0d0e';
     // the chassis: it wraps the action's lower half, carries the magazine well and runs on as the handguard
     plate(b, 0.066, [[-0.25, 0.042], [0.12, 0.042], [0.16, 0.004], [0.14, -0.045], [-0.03, -0.045], [-0.04, -0.075], [-0.17, -0.075], [-0.18, -0.045], [-0.25, -0.038]], AL);
     plate(b, 0.07, [[-0.63, 0.084], [-0.25, 0.084], [-0.25, -0.038], [-0.6, -0.034], [-0.63, -0.02]], AL);
@@ -470,7 +471,7 @@ const BUILD = {
       for (let k = 0; k < 6; k++) { const z = -0.29 - k * 0.05; box(b, 0.004, 0.012, 0.034, sx * 0.0352, 0.058, z, H); if (k < 4) box(b, 0.004, 0.012, 0.03, sx * 0.0352, 0.024, z - 0.02, H); }
       for (let z = -0.6; z < -0.47; z += 0.024) box(b, 0.009, 0.022, 0.013, sx * 0.039, 0.004, z, ALD);
       box(b, 0.006, 0.016, 0.14, sx * 0.0362, 0.004, -0.535, ALD);
-      for (const [z, y] of [[-0.22, 0.0], [0.04, 0.012], [0.11, 0.0], [-0.6, 0.068]]) { tube(b, 0.006, 0.006, 0.003, sx * 0.0345, y, z, '#c9cbc6', 10, 0, 0, Math.PI / 2); box(b, 0.001, 0.0012, 0.006, sx * 0.0362, y, z, H); }
+      for (const [z, y] of [[-0.22, 0.0], [0.04, 0.012], [0.11, 0.0], [-0.6, 0.068]]) { tube(b, 0.006, 0.006, 0.003, sx * 0.0345, y, z, '#4e5257', 10, 0, 0, Math.PI / 2); box(b, 0.001, 0.0012, 0.006, sx * 0.0362, y, z, H); }
     }
     for (let z = -0.6; z < -0.3; z += 0.024) box(b, 0.03, 0.008, 0.013, 0, -0.042, z, ALD); // the bottom rail
     // the M14 action on top, black: the receiver, the op rod channel down the right and its handle (see bolt)
@@ -480,7 +481,7 @@ const BUILD = {
     box(b, 0.006, 0.02, 0.04, -0.035, -0.02, 0.04, S); // the magazine release
     rail(b, 0.098, -0.63, 0.12);
     // the long barrel: a gas block and the front sight's tall ears at the end of the handguard, then a muzzle brake
-    tube(b, 0.0135, 0.0155, 0.24, 0, 0.05, -0.73, '#55585b', 14);
+    tube(b, 0.0135, 0.0155, 0.24, 0, 0.05, -0.73, '#3a3d42', 14);
     tube(b, 0.012, 0.012, 0.07, 0, 0.016, -0.665, BK, 12); box(b, 0.028, 0.058, 0.03, 0, 0.034, -0.66, BK);
     box(b, 0.022, 0.03, 0.024, 0, 0.078, -0.66, BK); box(b, 0.004, 0.028, 0.008, 0, 0.104, -0.66, S);
     for (const sx of [-1, 1]) box(b, 0.004, 0.036, 0.016, sx * 0.012, 0.104, -0.66, BK, 0, 0, -sx * 0.22);
@@ -488,7 +489,7 @@ const BUILD = {
     for (let k = 0; k < 3; k++) for (const sx of [-1, 1]) box(b, 0.004, 0.012, 0.012, sx * 0.019, 0.05, -0.845 - k * 0.018, H);
     // the bipod, folded forward under the front, legs and springs
     box(b, 0.04, 0.016, 0.04, 0, -0.05, -0.58, BK);
-    for (const sx of [-1, 1]) { tube(b, 0.0075, 0.0075, 0.2, sx * 0.016, -0.06, -0.69, B2, 10); tube(b, 0.0055, 0.0055, 0.12, sx * 0.016, -0.06, -0.81, '#55585b', 10); tube(b, 0.0045, 0.0045, 0.08, sx * 0.016, -0.048, -0.63, '#6a6d70', 8); box(b, 0.014, 0.01, 0.02, sx * 0.016, -0.062, -0.875, B2); }
+    for (const sx of [-1, 1]) { tube(b, 0.0075, 0.0075, 0.2, sx * 0.016, -0.06, -0.69, B2, 10); tube(b, 0.0055, 0.0055, 0.12, sx * 0.016, -0.06, -0.81, '#3a3d42', 10); tube(b, 0.0045, 0.0045, 0.08, sx * 0.016, -0.048, -0.63, '#45484d', 8); box(b, 0.014, 0.01, 0.02, sx * 0.016, -0.062, -0.875, B2); }
     // the stock: a buffer tube out of the back of the chassis, a skeletal adjustable stock with holes through
     // it, the cheek riser on two posts, and a butt plate that adjusts up and down
     tube(b, 0.021, 0.021, 0.3, 0, 0.044, 0.27, B2, 16);

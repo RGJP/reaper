@@ -297,9 +297,9 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font
 /* night vision: a quad-tube panoramic view (two overlapping round fields), white phosphor, a fine grain */
 #nvg { position: absolute; inset: 0; pointer-events: none; display: none; overflow: hidden; background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 90' preserveAspectRatio='xMidYMid slice'><defs><filter id='b'><feGaussianBlur stdDeviation='3'/></filter><mask id='m'><rect width='160' height='90' fill='white'/><g filter='url(%23b)'><circle cx='57' cy='45' r='54' fill='black'/><circle cx='103' cy='45' r='54' fill='black'/></g></mask></defs><rect width='160' height='90' fill='%23000' fill-opacity='0.8' mask='url(%23m)'/></svg>") center / cover no-repeat; }
 #nvg.on { display: block; }
-#nvg i { position: absolute; inset: -20px; opacity: 0.2; mix-blend-mode: screen; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.95' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1.4 -0.35'/></filter><rect width='180' height='180' filter='url(%23n)'/></svg>"); background-size: 180px 180px; animation: nvgrain 0.12s steps(4) infinite; }
+#nvg i { position: absolute; inset: -20px; opacity: 0.09; mix-blend-mode: screen; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.95' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1.4 -0.35'/></filter><rect width='180' height='180' filter='url(%23n)'/></svg>"); background-size: 180px 180px; animation: nvgrain 0.12s steps(4) infinite; }
 /* a second, coarser and darker grain: the speckle of an intensifier tube working hard */
-#nvg::after { content: ''; position: absolute; inset: -30px; opacity: 0.22; mix-blend-mode: multiply; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='256' height='256'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.6' numOctaves='1' seed='7' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 2.2 -0.9'/></filter><rect width='256' height='256' filter='url(%23n)'/></svg>"); background-size: 256px 256px; animation: nvgrain2 0.1s steps(3) infinite; }
+#nvg::after { content: ''; position: absolute; inset: -30px; opacity: 0.09; mix-blend-mode: multiply; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='256' height='256'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.6' numOctaves='1' seed='7' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 2.2 -0.9'/></filter><rect width='256' height='256' filter='url(%23n)'/></svg>"); background-size: 256px 256px; animation: nvgrain2 0.1s steps(3) infinite; }
 @keyframes nvgrain2 { 0% { transform: translate(0, 0); } 33% { transform: translate(9px, -6px); } 66% { transform: translate(-5px, 11px); } }
 @keyframes nvgrain { 0% { transform: translate(0, 0); } 33% { transform: translate(-7px, 5px); } 66% { transform: translate(6px, -8px); } }
 .compass .wpip { position: absolute; left: -5px; top: 0; width: 10px; height: 10px; background: #7fd0ff; clip-path: polygon(50% 100%, 0 0, 100% 0); display: none; }
@@ -343,9 +343,9 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font
 /* through the drone's camera night vision is its low-light sensor: the grain, but no goggle tubes */
 #hud.dronecam #nvg { background: none; }
 /* thermal: the same eyepiece vignette as the goggles, and a heavier, blotchier sensor noise */
-#nvg.thermal i { opacity: 0.26; }
-#nvg.thermal::after { opacity: 0.3; }
-#hud.dronecam #nvg::after { opacity: 0.12; }
+#nvg.thermal i { opacity: 0.11; }
+#nvg.thermal::after { opacity: 0.12; }
+#hud.dronecam #nvg::after { opacity: 0.06; }
 
 /* intercepted enemy radio */
 #radio { position: absolute; left: calc(14px + env(safe-area-inset-left, 0px)); top: 40%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: flex-start; gap: 2px; pointer-events: none; max-width: min(250px, 34vw); }
