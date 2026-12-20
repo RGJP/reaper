@@ -1,7 +1,7 @@
 // Aim assist for touch screens, down the sights only. A thumb on glass can't make the last pixel of a
 // correction, so with the sights up close to an enemy it all but locks on: inside a zone round him the
 // view is drawn steadily onto his chest and follows him as he moves. Every part fades out towards the
-// edge of the zone, so swinging away from him is never fought.
+// edge of the zone, and the instant the player turns away from him it all lets go.
 //  - slowdown: the view turns more slowly over an enemy, so the sights stay on him more easily
 //  - pull: some of the player's own turning is bent towards the enemy (none at all if the view is still)
 //  - tracking: with a finger down, the view follows part of an enemy's movement across the screen
@@ -24,6 +24,8 @@ const AA = {
   settle: 0.9,             // the settle closes this share of the gap...
   settleT: 0.18,           // ...over this many seconds
   settleCd: 0.6,           // seconds before raising the sights settles again
+  still: 0.0006,           // radians a frame below which the thumb counts as still
+  free: 0.7,               // seconds all help stays off after the player turns away from a target
 };
 const _v = new THREE.Vector3(), _dir = new THREE.Vector3();
 
@@ -92,12 +94,16 @@ export class AimAssist {
     const w = smoothstep(1, AA.full, k); // full help over the middle of his zone, none at its edge
     const cp = Math.max(0.2, Math.cos(pl.pitch));
     let dy = 0, dp = 0;
+    // The player always wins: the moment the thumb turns the view away from him (or across, off to
+    // the side), all help lets go at once and stays off a moment, so it can't catch the view again
+    // on the way out. Only turning towards him, or holding still, is helped.
+    const m = Math.hypot(turnYaw * cp, turnPitch), e = Math.hypot(ey, ep), moving = m > AA.still;
+    if (moving && turnYaw * cp * ey + turnPitch * ep <= 0.2 * m * e) { this.freeUntil = g.time + AA.free; this.settleT = 0; }
+    if (g.time < (this.freeUntil ?? -1)) { this.bot = null; return [turnYaw, turnPitch]; }
     // slowdown
     const s = 1 - AA.slow * w;
     turnYaw *= s; turnPitch *= s;
     // pull, in proportion to the player's own turning and never past the target
-    const m = Math.hypot(turnYaw * cp, turnPitch);
-    const e = Math.hypot(ey, ep);
     if (m > 0 && e > 1e-5) {
       const p = Math.min(e, m * AA.pull * w);
       dy += (ey / e) * p / cp; dp += (ep / e) * p * AA.vert;
@@ -108,7 +114,7 @@ export class AimAssist {
       dy += my * AA.track * w; dp += mp * AA.track * AA.vert * w;
     }
     // the magnet: drawn onto him steadily, hardest near the middle of the zone
-    if (dt > 0) { const f = (1 - Math.exp(-AA.magnet * dt)) * w * w; dy += ry * f; dp += ep * f * AA.vert; }
+    if (dt > 0 && !moving) { const f = (1 - Math.exp(-AA.magnet * dt)) * w * w; dy += ry * f; dp += ep * f * AA.vert; }
     // settle on raising the sights
     if (rising && g.time - this.settleAt > AA.settleCd) { this.settleT = AA.settleT; this.settleAt = g.time; }
     if (this.settleT > 0) {

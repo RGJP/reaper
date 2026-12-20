@@ -792,7 +792,7 @@ export class Audio {
     }
     const [forest, snow, desert, swamp, autumn] = m.w, day = m.night ? 0 : 1, wild = Math.max(0, 1 - snow - desert);
     const want = {
-      amb_wind: (0.35 + 0.65 * m.gust) * (0.6 + 0.6 * snow + 0.3 * desert),
+      amb_wind: (0.25 + 0.5 * m.gust) * (0.6 + 0.5 * snow + 0.3 * desert),
       amb_birds: day * Math.min(1, forest + autumn + swamp * 0.4) * wild * 0.8,
       amb_night: (1 - day) * Math.min(1, forest + autumn + swamp + desert * 0.5) * (1 - snow) * 0.7,
       amb_swamp: swamp * 0.8,
@@ -807,7 +807,7 @@ export class Audio {
       if (L) L.g.gain.setTargetAtTime(want[k], t, k === 'amb_wind' ? 0.6 : 2.5);
     }
     const duck = t - (this.loudAt ?? -99) < 6 ? 0.4 : 1;
-    this.ambBus.gain.setTargetAtTime((this.ambVol ?? 0.5) * 0.55 * duck * (m.indoor ? 0.45 : 1), t, duck < 1 ? 0.15 : 1.8);
+    this.ambBus.gain.setTargetAtTime((this.ambVol ?? 0.5) * 0.2 * duck * (m.indoor ? 0.45 : 1), t, duck < 1 ? 0.15 : 1.8);
     this.ambLp.frequency.setTargetAtTime(m.indoor ? 650 : 16000, t, 0.3);
   }
   // Base alarm: a recording of a real motor siren winding up and down (public domain, Wikimedia
