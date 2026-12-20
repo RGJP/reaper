@@ -126,7 +126,7 @@ function sightMaterial(kind) {
         float glow = exp(-abs(d - R) / 0.0012) * 0.1 + exp(-d * d / 0.0000012) * 0.22;
         // glass: slightly smoky, darker at the edge, with a soft slanted reflection
         float edge = smoothstep(-0.0035, 0.0, rim), s = vQ.x * 0.8 + vQ.y;
-        float sheen = (smoothstep(0.15, 0.6, s) - smoothstep(0.6, 1.25, s)) * 0.05;
+        float sheen = (smoothstep(0.15, 0.6, s) - smoothstep(0.6, 1.25, s)) * 0.02;
         // the window's coating: a faint blue-green cast, more of it towards the edges
         vec3 glass = mix(vec3(0.16, 0.24, 0.24), vec3(0.02), edge) + sheen * 7.0 + vec3(0.03, 0.05, 0.03) * smoothstep(0.4, 1.0, length(vQ));
         float ga = 0.06 + sheen + edge * 0.45 + 0.03 * smoothstep(0.5, 1.0, length(vQ));
@@ -143,7 +143,7 @@ function sightMaterial(kind) {
         if (holo > 0.5) { holographic(a, d, w); return; }
         // coated glass: a faint tint, stronger towards the rim
         float edge = tube > 0.5 ? dot(vQ, vQ) : max(abs(vQ.x), abs(vQ.y));
-        float g = 0.05 + 0.1 * smoothstep(0.7, 1.0, edge), on = min(1.0, lit + halo);
+        float g = 0.03 + 0.06 * smoothstep(0.7, 1.0, edge), on = min(1.0, lit + halo);
         gl_FragColor = vec4(mix(vec3(0.35, 0.5, 0.62), mix(vec3(1.0, 0.07, 0.04), vec3(1.0, 0.94, 0.9), nv), on), max(g, on));
       }`,
   });

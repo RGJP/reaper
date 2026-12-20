@@ -25,7 +25,7 @@ function pipMaterial(map) {
         vec3 c = texture2D(map, (gl_FragCoord.xy - box.xy) / box.zw).rgb * gain;
         float r = length(vQ);
         c *= 1.0 - smoothstep(0.8, 1.0, r); // the edge of the eyepiece falls off into its dark rim
-        c += vec3(0.0, 0.012, 0.03) * smoothstep(0.55, 0.92, r) * (1.0 - smoothstep(0.92, 1.0, r)); // its blue coating
+        c *= mix(vec3(1.0), vec3(0.95, 0.98, 1.03), smoothstep(0.6, 0.95, r)); // its coating: a faint cool cast towards the edge, never light of its own (a dark night stays dark)
         vec2 d = gl_FragCoord.xy - (box.xy + box.zw * 0.5); float dl = length(d), lw = 1.1 * px;
         float line = 1.0 - smoothstep(lw, lw + px, abs(dl - ring));
         float tick = (1.0 - smoothstep(lw, lw + px, min(abs(d.x), abs(d.y)))) * smoothstep(ring - px, ring, dl) * (1.0 - smoothstep(ring * 1.3, ring * 1.3 + px, dl));
@@ -48,8 +48,9 @@ function pipMaterial(map) {
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
-        // the reticle on top, in the screen's own colours: lit red, never washed out; the etched marks black
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.02), ink * (1.0 - nv));
+        // the reticle on top, in the screen's own colours: lit red, never washed out; the etched marks black,
+        // through night vision and thermal too (dark lines on a bright picture)
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.02), ink);
         gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(vec3(1.0, 0.1, 0.06), vec3(1.0, 0.94, 0.9), nv), on);
       }`,
   });
