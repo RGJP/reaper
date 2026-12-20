@@ -496,6 +496,21 @@ export class Player extends Actor {
     const s = b.animState.hauled; s.swing = d.swing; s.speed = d.speed; s.dist = d.dist;
     b.deadT = 2.5; b.model.root.visible = true;
     b.updateModel(dt);
+    // his arm, pulled taut, is only so long: if his shoulder has been left further behind than that (the
+    // chest point is not quite his shoulder, and his limbs settle after it), he comes along the rest of the way
+    b.model.root.updateMatrixWorld(true);
+    const sh = b.model.sh[1].getWorldPosition(_ro), dy = Math.min(Math.abs(H.y - sh.y), 0.45), ex = Math.hypot(H.x - sh.x, H.z - sh.z) - Math.sqrt(0.5 * 0.5 - dy * dy);
+    if (ex > 0.01) {
+      const l = Math.hypot(H.x - sh.x, H.z - sh.z), mx = (H.x - sh.x) / l * ex, mz = (H.z - sh.z) / l * ex;
+      for (const q of [d.C, d.P]) { q.x += mx; q.z += mz; q.px += mx; q.pz += mz; }
+      b.pos.x += mx; b.pos.z += mz; b.updateModel(1e-4);
+    }
+    // his arm only reaches so far: the operator's own hand closes the rest of the gap, round his wrist
+    const M = this.model, wr = b.model.ha[1].getWorldPosition(_t), grip = M.handR.getWorldPosition(_p).sub(M.ha[1].getWorldPosition(_d));
+    M.root.updateMatrixWorld(true);
+    M.body.worldToLocal(wr.sub(grip));
+    M.arm(1, M.toTorso(wr), 1, -0.3, 0.6, 1); M.hand(1, null, 1);
+    M.root.updateMatrixWorld(true);
   }
   // A ladder to get on: walking into the foot of one, facing it, or stepping off the top towards it.
   ladderToMount(mx, mz, moving) {
