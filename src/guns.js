@@ -694,20 +694,17 @@ const BUILD = {
     for (const sx of [-1, 1]) {
       // cocking serrations behind the port, leaning forward at the top
       for (let i = 0; i < 18; i++) { const [z] = px(380 + i * 11.4, 290); box(slide, 0.0016, SLIDE_TOP - PY(253) + (PY(253) - SLIDE_BOT), 0.0014, sx * 0.0191, (PY(253) + SLIDE_BOT) / 2, z, '#141517', -0.144); }
-      // the ambidextrous safety-decocker: a drum through the slide, the lever lying forward along the side
-      plate(slide, 0.009, pxs([[282, 214], [330, 226], [362, 238], [375, 252], [368, 267], [345, 269], [300, 252], [279, 240]]), S, sx * 0.0215, null, 0.0012);
-      { const [z, y] = px(286, 228); tube(slide, 0.0043, 0.0043, 0.003, sx * 0.0255, y, z, S, 16, 0, 0, Math.PI / 2); }
       { const [z, y] = px(302, 299); tube(slide, 0.0013, 0.0013, 0.0008, sx * 0.0192, y, z, '#c4231c', 10, 0, 0, Math.PI / 2); } // the red "fire" dot
     }
-    // sights: the front a blade on the nose, rounded off to the front, one white dot; the rear a plain block in
-    // a dovetail, a square notch in its top. The post's top sits level with the block's, centred in the notch.
+    // sights, three white dots as on the dart pistol: a broad front post rounded off to the front, and a wide
+    // rear block with a square notch. Tops level, and the dots in one row as the eye sees them.
     const SIGHT = 0.0275, ft = PZ(1153), fl = PZ(1153) - PZ(1206), h = SIGHT - SLIDE_TOP;
-    prism(slide, [[-0.00225, SLIDE_TOP - 0.001], [0.00225, SLIDE_TOP - 0.001], [0.00225, SIGHT - 0.0012], [0.0012, SIGHT], [-0.0012, SIGHT], [-0.00225, SIGHT - 0.0012]], P, ft, ft - fl,
+    prism(slide, [[-0.0034, SLIDE_TOP - 0.001], [0.0034, SLIDE_TOP - 0.001], [0.0034, SIGHT - 0.0008], [0.0027, SIGHT], [-0.0027, SIGHT], [-0.0034, SIGHT - 0.0008]], P, ft, ft - fl,
       { front: (y) => ft - Math.max(0.0018, fl * Math.sqrt(Math.max(0, 1 - Math.max(0, (y - SLIDE_TOP) / h) ** 2))) });
-    tube(slide, 0.0016, 0.0016, 0.0008, 0, SIGHT - 0.002, ft + 0.0003, W, 12);
-    const rt = SIGHT, notch = 0.0036;
-    prism(slide, [[-0.0073, SLIDE_TOP - 0.0012], [0.0073, SLIDE_TOP - 0.0012], [0.0068, rt], [0.0025, rt], [0.0025, rt - notch], [-0.0025, rt - notch], [-0.0025, rt], [-0.0068, rt]], P, PZ(292), PZ(336),
-      { rear: interp([[SLIDE_TOP, PZ(292)], [rt, PZ(299)]]), front: interp([[SLIDE_TOP, PZ(336)], [rt, PZ(326)]]) });
+    tube(slide, 0.003, 0.003, 0.0008, 0, SIGHT - 0.0048, ft + 0.0003, W, 14);
+    const rz = PZ(292), notch = 0.008, gap = 0.0042;
+    prism(slide, [[-0.0168, SLIDE_TOP - 0.0012], [0.0168, SLIDE_TOP - 0.0012], [0.0165, SIGHT], [gap, SIGHT], [gap, SIGHT - notch], [-gap, SIGHT - notch], [-gap, SIGHT], [-0.0165, SIGHT]], P, rz, PZ(336));
+    for (const sx of [-1, 1]) tube(slide, 0.002, 0.002, 0.0008, sx * 0.0104, SIGHT - 0.003, rz + 0.0003, W, 14);
     box(slide, 0.019, 0.003, PZ(290) - PZ(338), 0, SLIDE_TOP - 0.0005, (PZ(290) + PZ(338)) / 2, P); // the dovetail's base
     // magazine: 15 rounds, steel body inside the grip, its floorplate below
     const mag = new THREE.Group(); mag.position.set(0, -0.182, 0.099);
