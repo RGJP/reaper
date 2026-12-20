@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu';
 import {
   attribute, texture, uv, vertexColor, mix, vec2, vec3, vec4, float, floor, fract, dot, screenCoordinate, uniform, sin, cos, positionLocal,
-  positionGeometry, normalViewGeometry, varying, smoothstep, length, cameraPosition, positionView, Fn, textureLoad, ivec2, clamp, step, transformNormalToView,
+  positionGeometry, normalViewGeometry, varying, smoothstep, length, cameraPosition, positionView, Fn, textureLoad, ivec2, clamp, step, transformNormalToView, select, diffuseColor,
 } from 'three/tsl';
 import { canopyCover } from './canopy.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -177,8 +177,17 @@ export const LEAF_TIME = uniform(0);
 // Their one material: wood keeps its colour, leaves take the plant's (from iorig, when `tinted`). With
 // `fade`, the plant dissolves in or out with distance over the last `band` metres before `reach`; the
 // near (real) plant and the far (flat picture) one use complementary halves of the same pattern.
+// 1 when the world is drawn multisampled (the graphics setting): plants then cross-fade through
+// coverage, smooth within each pixel, rather than through the dither pattern
+export const LEAF_MSAA = uniform(0);
+class LeafMaterial extends THREE.MeshStandardNodeMaterial {
+  setupDiffuseColor(builder) {
+    super.setupDiffuseColor(builder);
+    if (this.fadeAlpha) diffuseColor.a.mulAssign(this.fadeAlpha); // after the alpha test: coverage, not cut-off
+  }
+}
 export function leafMaterial({ tinted = false, fade = null } = {}) {
-  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.78, metalness: 0 });
+  const m = new LeafMaterial({ side: THREE.DoubleSide, roughness: 0.78, metalness: 0 });
   const leaf = attribute('leaf', 'float'), io = tinted || fade ? attribute('iorig', 'vec4') : null;
   const tx = texture(leafAtlas(), uv());
   const tint = tinted ? mix(vec3(1), unpackTint(io.w), leaf) : vec3(1);
@@ -196,10 +205,12 @@ export function leafMaterial({ tinted = false, fade = null } = {}) {
   m.maskNode = Fn(() => {
     const d = dither();
     // leaves right in front of the eye melt away
-    const ok = leaf.greaterThan(0).and(eye.lessThan(d.mul(0.9).add(1.3))).not().toVar();
-    if (fade) ok.assign(ok.and(fade.near ? d.greaterThanEqual(fadeK) : d.lessThan(fadeK)));
+    const ok = LEAF_MSAA.greaterThan(0.5).or(leaf.greaterThan(0).and(eye.lessThan(d.mul(0.9).add(1.3))).not()).toVar();
+    if (fade) ok.assign(ok.and(LEAF_MSAA.greaterThan(0.5).or(fade.near ? d.greaterThanEqual(fadeK) : d.lessThan(fadeK))));
     return ok;
   })();
+  const melt = mix(float(1), smoothstep(1.3, 2.2, eye), step(0.001, leaf));
+  m.fadeAlpha = select(LEAF_MSAA.greaterThan(0.5), fade ? (fade.near ? fadeK.oneMinus() : fadeK).mul(melt) : melt, float(1));
   m.userData.time = LEAF_TIME;
   return m;
 }

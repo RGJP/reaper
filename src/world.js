@@ -9,7 +9,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { painted, vertexMat } from './merge.js';
 import { buildBase } from './bases.js';
 import { noiseMap, noise, weathered } from './surface.js';
-import { Grass, bushFar, bushGeometry, firFar, firGeometry, leafMaterial, leafyFar, leafyGeometry, packTint, LEAF_TIME } from './flora.js';
+import { Grass, bushFar, bushGeometry, firFar, firGeometry, leafMaterial, leafyFar, leafyGeometry, packTint, LEAF_TIME, LEAF_MSAA } from './flora.js';
 import { Noise2D, fbm, smoothstep, clamp, lerp, mulberry32 } from './util.js';
 import { buildLakeLife } from './lakelife.js';
 import { terrainMaterial } from './terrainmat.js';
@@ -679,7 +679,7 @@ export class World {
   }
   setGrass(on) { this.grassOn = on; }
   // the graphics setting (gfx.js): how much grass, and how far out
-  setTier(q) { this.tier = q; if (this.grass) this.grass.setDetail(q.grass, q.grassSpan); }
+  setTier(q) { this.tier = q; LEAF_MSAA.value = q.msaa > 1 ? 1 : 0; if (this.grass) this.grass.setDetail(q.grass, q.grassSpan); }
   chunkOf(x, z) { return `${Math.floor(x / CHUNK)}:${Math.floor(z / CHUNK)}`; }
   // Spread instances over per-chunk InstancedMeshes. entries: { m: Matrix4, c?: Color, x, z }
   instanced(geo, mat, entries, { cast = true, receive = true, maxDist = null, origins = false } = {}) {
