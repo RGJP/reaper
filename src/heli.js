@@ -26,22 +26,22 @@ const _v = new THREE.Vector3(), _d = new THREE.Vector3(), _w = new THREE.Vector3
 const _b = new THREE.Vector3(); // for blast() alone, so the point it is handed is never its own scratch
 
 function heliMesh() {
-  if (!hullGeo) hullGeo = bakeGeometry(helicopter('#42473a', '#2e3229', false));
+  if (!hullGeo) hullGeo = bakeGeometry(helicopter(undefined, undefined, false));
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   body.position.y = 1.8; // it pitches and rolls about its middle
   const hull = new THREE.Mesh(hullGeo, vertexMat); hull.position.y = -1.8; hull.castShadow = hull.receiveShadow = true; body.add(hull);
-  const main = new THREE.Group(); main.position.y = 3.75 - 1.8; body.add(main);
+  const main = new THREE.Group(); main.position.set(0, 2.82 - 1.8, 0.05); body.add(main);
   const blades = [];
-  for (let i = 0; i < 4; i++) {
-    const b = new THREE.Group(); b.rotation.y = i * Math.PI / 2; main.add(b);
-    box(b, '#26282a', 7.3, 0.05, 0.38, 3.85, 0, 0);
+  for (let i = 0; i < 6; i++) { // the MH-6M's six-blade rotor
+    const b = new THREE.Group(); b.rotation.y = i * Math.PI / 3; main.add(b);
+    box(b, '#26282a', 4.0, 0.04, 0.22, 2.2, 0, 0);
     b.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     blades.push(b);
   }
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(7.6, 40), discMat); disc.rotation.x = -Math.PI / 2; main.add(disc);
-  const tail = new THREE.Group(); tail.position.set(0.32, 4.0 - 1.8, 10.2); body.add(tail);
-  for (let i = 0; i < 2; i++) box(tail, '#26282a', 0.05, 2.6, 0.2, 0, 0, 0, i * Math.PI / 2);
-  const tdisc = new THREE.Mesh(new THREE.CircleGeometry(1.3, 20), discMat); tdisc.rotation.y = Math.PI / 2; tail.add(tdisc);
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(4.25, 40), discMat); disc.rotation.x = -Math.PI / 2; main.add(disc);
+  const tail = new THREE.Group(); tail.position.set(-0.24, 1.95 - 1.8, 6.05); body.add(tail); // on the left of the tail
+  box(tail, '#26282a', 0.04, 1.5, 0.14, 0, 0, 0);
+  const tdisc = new THREE.Mesh(new THREE.CircleGeometry(0.76, 20), discMat); tdisc.rotation.y = Math.PI / 2; tail.add(tdisc);
   return { root, body, hull, main, blades, disc, tail, tdisc };
 }
 
@@ -55,11 +55,11 @@ function hud() {
 export class Helicopter {
   constructor(game, task) {
     this.game = game; this.task = task;
-    this.name = 'Helicopter'; this.heli = true; // a UH-1 style utility helicopter, armed for the attack role
+    this.name = 'Helicopter'; this.heli = true; // an MH-6M Little Bird with a minigun each side
     this.car = true; this.enterR = 4.6;
     this.pos = task.pos.clone(); this.vel = new THREE.Vector3();
     this.yaw = task.yaw || 0; this.yawRate = 0; this.pitch = 0; this.roll = 0;
-    this.radius = 2.0; this.height = 3.2; this.onGround = true; this.landed = true;
+    this.radius = 1.8; this.height = 2.8; this.onGround = true; this.landed = true;
     this.speed = 0; this.steer = 0; this.tilt = 0; this.lean = 0;
     this.rpm = 0; this.spin = 0; this.hp = H.hp; this.dead = false; this.falling = false;
     this.rider = null; this.colliders = []; this.washT = 0; this.smokeT = 0;
@@ -79,8 +79,8 @@ export class Helicopter {
   park() {
     this.unpark();
     const P = this.game.physics, fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
-    for (const k of [-3.2, -0.6, 2.0]) this.colliders.push(P.add({ type: 'cyl', kind: 'vehicle', x: this.pos.x + fx * k, z: this.pos.z + fz * k, r: 1.25, minY: this.pos.y - 0.3, maxY: this.pos.y + 3.2 }));
-    for (const k of [-5.5, -8.5]) this.colliders.push(P.add({ type: 'cyl', kind: 'vehicle', x: this.pos.x + fx * k, z: this.pos.z + fz * k, r: 0.45, minY: this.pos.y + 1.4, maxY: this.pos.y + 2.6 }));
+    for (const k of [1.2, -0.5]) this.colliders.push(P.add({ type: 'cyl', kind: 'vehicle', x: this.pos.x + fx * k, z: this.pos.z + fz * k, r: 1.05, minY: this.pos.y - 0.3, maxY: this.pos.y + 2.6 }));
+    for (const k of [-2.6, -4.4, -5.9]) this.colliders.push(P.add({ type: 'cyl', kind: 'vehicle', x: this.pos.x + fx * k, z: this.pos.z + fz * k, r: 0.35, minY: this.pos.y + 1.3, maxY: this.pos.y + 2.5 }));
     this.parked = true;
   }
   unpark() {
@@ -343,7 +343,7 @@ export class Helicopter {
     if (firing && this.gunT <= 0) {
       this.gunT = Math.max(this.gunT + 0.025, -0.05); this.heat += 0.025 / 7;
       if (this.heat >= 1) { this.over = true; g.hud.toast('Gun overheated'); }
-      const cam = g.camera, o = _v.set(this.pos.x - Math.sin(this.yaw) * 4.2, this.pos.y + 1.0, this.pos.z - Math.cos(this.yaw) * 4.2);
+      const cam = g.camera, o = _v.set(this.pos.x - Math.sin(this.yaw) * 2.2, this.pos.y + 0.95, this.pos.z - Math.cos(this.yaw) * 2.2);
       cam.getWorldDirection(_d);
       const hitT = g.physics.raycast(cam.position, _d, 900, seeThrough);
       const aim = _w.copy(cam.position).addScaledVector(_d, hitT ? hitT.t : 900);

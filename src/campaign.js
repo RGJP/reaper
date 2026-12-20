@@ -157,6 +157,7 @@ function doing(label) {
   return [v, ...rest].join(' ');
 }
 
+const _sight = new THREE.Vector3(), _sightD = new THREE.Vector3();
 export class Campaign {
   constructor(game, save) {
     this.g = game; this.save = save;
@@ -833,8 +834,21 @@ export class Campaign {
     const grp = new THREE.Group(); grp.add(zone, ripple); this.g.scene.add(grp);
     f.ring = { grp, zone, ripple, R: (f.coin ? 0.55 : f.kind === 'flash' ? 1.4 : 1.7) / 0.93, ph: 0 };
   }
+  // is there a clear line from this point (a grenade) to the player's body or eyes? The same test a blast
+  // makes before it hurts him (see explode)
+  inSight(p) {
+    const g = this.g, o = _sight.copy(p); o.y += 0.25;
+    for (const t of [g.player.pos.clone().setY(g.player.pos.y + 1.1), g.camera.position]) {
+      const dir = _sightD.copy(t).sub(o), d = dir.length(); if (d < 1) return true;
+      if (!g.physics.raycast(o, dir.multiplyScalar(1 / d), d - 0.3, seeThrough, false)) return true;
+    }
+    return false;
+  }
   updateRing(f, dt) {
-    const r = f.ring, p = f.m.position, d = p.distanceTo(this.g.camera.position), near = r.grp.visible = d < 110;
+    const r = f.ring, p = f.m.position, d = p.distanceTo(this.g.camera.position);
+    // a grenade behind a wall can't hurt you, so you get no magic warning of it through the wall
+    if ((r.losT = (r.losT || 0) - dt) <= 0) { r.losT = 0.15; r.seen = f.coin || this.inSight(p); }
+    const near = r.grp.visible = d < 110 && r.seen;
     if (!near) return;
     const urgent = f.coin ? 0 : clamp(1 - f.t / 3, 0, 1); r.ph = (r.ph + dt * (f.coin ? 0.7 : 1.4 + 3.6 * urgent)) % 1; // a grenade: one ripple a second at first, five at the end; a coin: a slow, steady pulse
     r.grp.position.set(p.x, f.landed ? p.y - 0.05 : Math.min(p.y, this.g.world.heightAt(p.x, p.z) + 0.05), p.z);
@@ -884,7 +898,7 @@ export class Campaign {
           } else {
             if (f.kind !== 'smoke' && hit.normal.y > 0.6) { f.landed = true; if (!f.ring) this.dangerRing(f); } // down: mark where it will go off
             if (sp > 2.5) g.audio.clink(p);
-            if (f.enemy && !f.warned && p.distanceTo(g.player.pos) < 10 && g.player.alive) { f.warned = true; g.hud.toast('GRENADE!', 1.5); }
+            if (f.enemy && !f.warned && p.distanceTo(g.player.pos) < 10 && g.player.alive && this.inSight(p)) { f.warned = true; g.hud.toast('GRENADE!', 1.5); }
           }
         } else p.addScaledVector(f.v, dt);
       }

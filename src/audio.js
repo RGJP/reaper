@@ -434,7 +434,7 @@ export class Audio {
   }
   _alarmMix(a, now) {
     const L = this.listener, d = Math.hypot(a.at.x - L.x, a.at.y - L.y, a.at.z - L.z), t = this.ctx.currentTime;
-    const gain = 0.7 / (1 + d / 120), cut = Math.max(900, 9000 / (1 + d / 90));
+    const gain = 0.28 / (1 + d / 120), cut = Math.max(900, 9000 / (1 + d / 90));
     const rx = Math.cos(L.yaw), rz = -Math.sin(L.yaw), pan = d > 1 ? Math.max(-1, Math.min(1, ((a.at.x - L.x) * rx + (a.at.z - L.z) * rz) / d)) * 0.7 : 0;
     if (now) { a.g.gain.value = gain; a.f.frequency.value = cut; a.p.pan.value = pan; return; }
     a.g.gain.setTargetAtTime(gain, t, 0.15); a.f.frequency.setTargetAtTime(cut, t, 0.15); a.p.pan.setTargetAtTime(pan, t, 0.15);

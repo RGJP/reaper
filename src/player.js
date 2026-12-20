@@ -1274,7 +1274,7 @@ export class Player extends Actor {
       this.camYawDeath += dt * 0.25;
       yaw = this.yaw + this.camYawDeath; pitch = -0.35; dist = 6; shoulder = 0; height = 1.2;
     } else if (this.chute) { dist = this.chute === 'open' ? 8.5 : 6; shoulder = 0; height = this.chute === 'open' ? 2.6 : 1.4; }
-    else if (this.riding) { dist = this.ride.heli ? 17 : this.ride.car ? 8 : 5.4; shoulder = 0; height = this.ride.heli ? 4.6 : this.ride.car ? 2.6 : 2.0; }
+    else if (this.riding) { dist = this.ride.heli ? 12 : this.ride.car ? 8 : 5.4; shoulder = 0; height = this.ride.heli ? 3.6 : this.ride.car ? 2.6 : 2.0; }
     else if (fp) {
       // straight down the sights: no shoulder offset
       dist = 0.02; shoulder = 0; height = this.eyeY;
