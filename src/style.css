@@ -471,7 +471,6 @@ html.touch #app { touch-action: none; }
 #touch.drone .tb { display: none; }
 #touch.drone .t-jump, #touch.drone .t-crouch, #touch.drone .t-recall { display: flex; }
 #touch.map .tb, #touch.map .t-stick { display: none; }
-#touch.map [data-b="map"] { background: rgba(224, 166, 58, 0.3); border-color: #e0a63a; }
 /* the stick: resting faintly bottom left, then wherever the left thumb lands */
 #touch .t-stick { position: absolute; left: 0; top: 0; width: 108px; height: 108px; border-radius: 50%; border: 1px solid rgba(230, 232, 225, 0.3); background: rgba(12, 15, 14, 0.18); pointer-events: none; }
 #touch .t-stick:not(.on) { left: calc(40px + var(--sl)); top: auto; bottom: 34px; transform: none !important; opacity: 0.4; }
@@ -481,7 +480,6 @@ html.touch #app { touch-action: none; }
 #touch .t-top button { top: 12px; width: 40px; height: 40px; }
 #touch .t-top [data-b="pause"] { right: calc(122px + var(--sr)); }
 #touch .t-top [data-b="more"] { right: calc(168px + var(--sr)); }
-#touch .t-top [data-b="map"] { right: calc(214px + var(--sr)); }
 #touch .t-top [data-b="more"].on { background: rgba(230, 232, 225, 0.26); }
 /* under the minimap: nods and the drone */
 #touch .t-side button { top: 116px; width: 40px; height: 40px; }
@@ -496,7 +494,7 @@ html.touch #app { touch-action: none; }
 
 /* a smaller HUD that keeps clear of the thumbs */
 /* the minimap: #topright and #minimap were both at 60%, so it showed at a washed-out 36% */
-html.touch #topright { right: calc(12px + env(safe-area-inset-right, 0px)); top: 12px; width: 96px; opacity: 1; }
+html.touch #topright { right: calc(12px + env(safe-area-inset-right, 0px)); top: 12px; width: 96px; opacity: 1; z-index: 2; } /* above the open map: a tap on it closes the map */
 html.touch #minimap { width: 96px; height: 96px; opacity: 0.9; border-color: rgba(230, 232, 225, 0.5); box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45); }
 html.touch #loc { font-size: 9px; }
 /* bottom: ammo over the hotbar over the vitals, centred in the free lane between the resting stick

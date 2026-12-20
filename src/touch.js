@@ -23,7 +23,6 @@ const I = {
   reload: '<svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.1-5"/><path d="M19 4v4h-4"/></svg>',
   pause: '<svg viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></svg>',
   more: '<svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.3" class="f"/><circle cx="12" cy="12" r="1.3" class="f"/><circle cx="18" cy="12" r="1.3" class="f"/></svg>',
-  map: '<svg viewBox="0 0 24 24"><path d="M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2z"/><path d="M9 4v14M15 6v14"/></svg>',
   nods: '<svg viewBox="0 0 24 24"><path d="M9 6h6"/><circle cx="7.5" cy="13" r="4"/><circle cx="16.5" cy="13" r="4"/><circle cx="7.5" cy="13" r="1.2" class="f"/><circle cx="16.5" cy="13" r="1.2" class="f"/></svg>',
   drone: '<svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/><circle cx="6" cy="6" r="2.6"/><circle cx="18" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><circle cx="18" cy="18" r="2.6"/><rect x="10" y="10" width="4" height="4" class="f"/></svg>',
 };
@@ -36,7 +35,7 @@ const BUTTONS = [
 const ACT = {
   fire: { mouse: true, look: true }, aim: { aim: true }, jump: { hold: 'Space' }, crouch: { hold: 'KeyC', cycle: true },
   reload: { tap: 'KeyR' }, use: { hold: 'KeyE' }, knife: { tap: 'MouseMiddle' }, grab: { tap: 'KeyG' },
-  recall: { tap: 'KeyN' }, flares: { tap: 'KeyF' }, map: { tap: 'KeyM' }, pause: { pause: true }, more: { more: true },
+  recall: { tap: 'KeyN' }, flares: { tap: 'KeyF' }, pause: { pause: true }, more: { more: true },
   nods: { tap: 'KeyL' }, drone: { tap: 'KeyN' }, mag: { tap: 'KeyV' },
 };
 // The drawer: everything used now and then.
@@ -57,7 +56,7 @@ export class TouchControls {
     const el = (this.el = document.createElement('div'));
     el.id = 'touch'; el.className = 'hidden';
     el.innerHTML = `<div class="t-stick"><i></i></div>
-      <div class="t-top">${['map', 'more', 'pause'].map((b) => `<button data-b="${b}" aria-label="${b}">${I[b]}</button>`).join('')}</div>
+      <div class="t-top">${['more', 'pause'].map((b) => `<button data-b="${b}" aria-label="${b}">${I[b]}</button>`).join('')}</div>
       <div class="t-side">${['nods', 'drone'].map((b) => `<button data-b="${b}" aria-label="${b}">${I[b]}</button>`).join('')}</div>
       <div class="t-drawer hidden">${DRAWER.map(([k, l]) => `<button data-k="${k}">${l}</button>`).join('')}</div>
       ${BUTTONS.map(([b, label, cls]) => `<button class="tb t-${cls}" data-b="${b}" aria-label="${b}">${I[b] || ''}${label ? `<span>${label}</span>` : ''}</button>`).join('')}`;
@@ -65,7 +64,7 @@ export class TouchControls {
     this.stick = el.querySelector('.t-stick'); this.knob = this.stick.querySelector('i');
     this.drawer = el.querySelector('.t-drawer');
     this.btn = {}; for (const b of el.querySelectorAll('[data-b]')) this.btn[b.dataset.b] = b;
-    const hint = document.querySelector('#bigmap .hint'); if (hint) hint.textContent = 'Tap the map to set a waypoint · tap it again to clear';
+    const hint = document.querySelector('#bigmap .hint'); if (hint) hint.textContent = 'Tap the map to set a waypoint · tap it again to clear · tap the minimap to close';
 
     el.addEventListener('pointerdown', (e) => this.down(e));
     el.addEventListener('pointermove', (e) => this.move(e));
@@ -99,13 +98,14 @@ export class TouchControls {
       this.ptr.set(e.pointerId, { kind: 'card', card, y0: y, st: card.scrollTop, moved: false }); return;
     }
     // the HUD under the finger: hotbar slots, the minimap, the motorbike badge, the objective panel
+    const hit = (q) => {
+      const r = q && q.getBoundingClientRect();
+      return r && r.width && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom && getComputedStyle(q).visibility !== 'hidden';
+    };
+    // the minimap opens the map and, still showing above it, closes it again: there is no map button
+    if (!this.g.recon.drone.on && hit(document.getElementById('minimap'))) { this.tap('KeyM'); return; }
     if (!hud.mapOpen && !this.g.recon.drone.on) {
-      const hit = (q) => {
-        const r = q && q.getBoundingClientRect();
-        return r && r.width && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom && getComputedStyle(q).visibility !== 'hidden';
-      };
       for (const s of document.querySelectorAll('#hotbar .slot[data-i]')) if (hit(s)) { this.tap(SLOT_KEYS[+s.dataset.i]); return; }
-      if (hit(document.getElementById('minimap'))) { this.tap('KeyM'); return; }
       if (hit(document.getElementById('bikeAb'))) { this.tap('KeyB'); return; }
       if (hit(document.querySelector('.objective'))) { this.tap('KeyJ'); return; }
     }
