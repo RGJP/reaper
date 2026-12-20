@@ -996,9 +996,9 @@ export class Campaign {
     }
     let lvl = 0;
     if (show) for (const gr of this.groups) { if (gr.state <= lvl) continue; const m = gr.members.find((s) => s.alive); if (m && Math.hypot(m.pos.x - pl.pos.x, m.pos.z - pl.pos.z) < 220) lvl = gr.state; }
-    const area = show && this.bases.some((x) => !x.cleared && this.dist(x) < x.poi.half * 1.3);
-    const txt = ['RESTRICTED AREA', 'ENEMY SUSPICIOUS', 'ENEMY SEARCHING', 'COMBAT'][lvl];
-    style(this.alertEl, 'display', show && (lvl || area) ? 'block' : 'none');
+    // only when they are on to something: being inside a base is plain enough without a banner
+    const txt = ['', 'ENEMY SUSPICIOUS', 'ENEMY SEARCHING', 'COMBAT'][lvl];
+    style(this.alertEl, 'display', show && lvl ? 'block' : 'none');
     html(this.alertEl, txt); this.alertEl.className = 'alert l' + lvl;
   }
 }
