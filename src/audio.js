@@ -562,18 +562,18 @@ export class Audio {
   gear() { if (this.ctx) { const t = this.ctx.currentTime; this._noise(this.master, t, 0.05, 3200, 2, 0.05); this._noise(this.master, t + 0.05, 0.04, 1800, 2, 0.05); } }
   breath() { if (this.ctx) for (let i = 0; i < 3; i++) this._noise(this.master, this.ctx.currentTime + i * 0.75, 0.45, 900, 0.7, 0.12); }
   // an objective done: two soft notes, a fifth apart, on the radio in the ear
-  done() { if (this.ctx) { const t = this.ctx.currentTime; this._tone(this.master, t, 0.16, 784, 784, 0.07, 'triangle'); this._tone(this.master, t + 0.13, 0.3, 1175, 1175, 0.07, 'triangle'); } }
+  done() { if (this.ctx) { const t = this.ctx.currentTime; this._zt(this.master, t, 0.16, 784, 784, 0.1, 'triangle'); this._zt(this.master, t + 0.13, 0.3, 1175, 1175, 0.1, 'triangle'); } }
   // a computer at work: a quiet burst of data chirps, a few short random tones close together
   chirp(pos) {
     if (!this.ctx) return;
     const { node } = this._out(pos), t = this.ctx.currentTime;
-    for (let i = 0, n = 3 + (Math.random() * 3 | 0); i < n; i++) { const f = 1800 + Math.random() * 2600; this._tone(node, t + i * 0.045 + Math.random() * 0.02, 0.025, f, f, 0.035, 'square'); }
+    for (let i = 0, n = 3 + (Math.random() * 3 | 0); i < n; i++) { const f = 1800 + Math.random() * 2600; this._zt(node, t + i * 0.045 + Math.random() * 0.02, 0.025, f, f, 0.05, 'square'); }
   }
   // bolt cutters biting into a hasp: a short steel creak and a dull click
   creak(pos) {
     if (!this.ctx) return;
     const { node } = this._out(pos), t = this.ctx.currentTime;
-    this._noise(node, t, 0.16, 2400 + Math.random() * 600, 9, 0.12); this._tone(node, t + 0.12, 0.04, 620, 380, 0.12, 'triangle');
+    this._zn(node, t, 0.16, 2400 + Math.random() * 600, 9, 0.12); this._zt(node, t + 0.12, 0.04, 620, 380, 0.12, 'triangle');
   }
   spotted() { if (this.ctx) { const t = this.ctx.currentTime; this._tone(this.master, t, 0.35, 300, 210, 0.14, 'sawtooth'); this._noise(this.master, t, 0.1, 700, 1, 0.2); } }
   // "!": a soldier has spotted you. A dramatic stab, built here from oscillators (so it plays though the
@@ -757,9 +757,9 @@ export class Audio {
     this._noise(this.master, t + 0.05, 0.3, 480, 2.5, 0.28);
   }
   clink(pos) { if (this.ctx) { const { node } = this._out(pos), t = this.ctx.currentTime; this._tone(node, t, 0.05, 1900, 1500, 0.2, 'triangle'); this._noise(node, t, 0.04, 2600, 2, 0.2); } }
-  beep(pos, f = 1750, dur = 0.07, vol = 0.5) { if (this.ctx) { const { node } = this._out(pos), t = this.ctx.currentTime; this._tone(node, t, dur, f, f, vol, 'square'); } }
+  beep(pos, f = 1750, dur = 0.07, vol = 0.22) { if (this.ctx) { const { node } = this._out(pos), t = this.ctx.currentTime; this._zt(node, t, dur, f, f, vol, 'square'); } }
   // the last moment before a charge goes: one solid, rising tone
-  armed(pos, dur) { if (this.ctx) { const { node } = this._out(pos), t = this.ctx.currentTime; this._tone(node, t, dur, 2100, 3000, 0.45, 'square'); } }
+  armed(pos, dur) { if (this.ctx) { const { node } = this._out(pos), t = this.ctx.currentTime; this._zt(node, t, dur, 2100, 3000, 0.2, 'square'); } }
   sirenOn(key) { return !!(this.alarms && this.alarms.some((a) => a.key === key)); }
   // the siren's horn shot out: it dies away with a falling whine
   stopSiren(key) {

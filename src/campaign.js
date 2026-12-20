@@ -508,7 +508,7 @@ export class Campaign {
     this.holdTask = job.t || null;
     const beat = Math.floor(this.hold / 0.5);
     this.hold += dt;
-    if (job.t && job.t.plant && Math.floor(this.hold / 0.3) !== Math.floor((this.hold - dt) / 0.3)) g.audio.beep(pl.pos, 1250 + (Math.floor(this.hold / 0.3) % 3) * 180, 0.045, 0.22); // arming it: keypad chirps
+    if (job.t && job.t.plant && Math.floor(this.hold / 0.3) !== Math.floor((this.hold - dt) / 0.3)) g.audio.beep(pl.pos, 1250 + (Math.floor(this.hold / 0.3) % 3) * 180, 0.045, 0.1); // arming it: keypad chirps
     if (Math.floor(this.hold / 0.5) !== beat) job.camp ? g.audio.cloth() : job.t.plant ? null : job.t.kind === 'rescue' ? g.audio.creak(job.t.pos) : null;
     if (job.t && !job.t.plant && job.t.kind !== 'rescue' && Math.floor(this.hold / 0.35) !== Math.floor((this.hold - dt) / 0.35)) g.audio.chirp(job.t.pos); // the download ticking over
     g.hud.progress(job.label, this.hold / job.time);
@@ -899,7 +899,7 @@ export class Campaign {
       else if (!c.tone && g.time > c.beep) {
         const f = Math.max(0, left / FUSE); // 1 when set, 0 when it goes
         c.beep = g.time + 0.07 + 0.93 * f ** 1.8;
-        g.audio.beep(at, 1700 + 600 * (1 - f), 0.07, 0.42 + 0.18 * (1 - f)); c.lit = g.time + 0.06;
+        g.audio.beep(at, 1700 + 600 * (1 - f), 0.07, 0.16 + 0.1 * (1 - f)); c.lit = g.time + 0.06;
       }
       if (c.c4) { c.c4.led.material = g.time < c.lit ? c.c4.on : c.c4.off; c.c4.halo.visible = g.time < c.lit; }
       if (g.time < c.at) continue;
