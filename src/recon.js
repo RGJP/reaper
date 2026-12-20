@@ -145,10 +145,15 @@ export class Recon {
     // Flying home: the operator stands still with the controller, looking through its camera until it is
     // close, then up from the screen to catch it, and only takes the rifle back once it is folded away.
     // Under fire the feed is dropped at once: the drone is left to put itself down and is lost.
+    // Spotted while flying, or shot at: the feed is cut at once and the operator has his rifle back; the
+    // drone is let go (a fresh one can go up straight away). A fight that was already on when it took off
+    // doesn't count, only one that starts, or a round that comes his way.
+    if (dr.phase === 'fly' || dr.phase === 'return') {
+      const hot = this.combat(pl), cut = g.time - pl.attackedAt < 0.3 || (hot && !this.wasHot);
+      this.wasHot = hot;
+      if (cut) { this.cutFeed(); return input; }
+    }
     if (dr.phase === 'return') {
-      if (g.time - pl.attackedAt < 0.3) dr.abort = true;
-      if (dr.abort) this.camMix = Math.max(0, this.camMix - dt / 0.7); // otherwise the feed stays up until it is caught
-      if (dr.abort) { if (this.camMix <= 0) this.putAway(); return this.camMix > 0 ? IDLE : input; }
       this.use = dr.home ? { kind: 'drone', stage: 'catch', time: 0, t: 0 } : null; // a hand up for it
       return IDLE;
     }
@@ -177,13 +182,27 @@ export class Recon {
   // the view has gone over to the drone: the operator's hands are on the controller now
   takeOff(pl) {
     const dr = this.drone;
-    dr.phase = 'fly'; dr.on = true; dr.battery = DRONE.battery; this.camMix = 1; this.use = null;
+    dr.phase = 'fly'; dr.on = true; dr.battery = DRONE.battery; this.camMix = 1; this.use = null; this.wasHot = this.combat(pl);
     dr.pitch = -0.2;
   }
   recall() {
     const dr = this.drone;
     if (!dr.on) return;
     dr.on = false; dr.phase = 'return'; dr.t = 0; dr.home = false; dr.abort = false; dr.land = false;
+  }
+  // is a fight on round the operator: a group near him that has gone to combat
+  combat(pl) {
+    for (const gr of this.g.campaign.groups || []) {
+      if (gr.state < 3) continue;
+      const m = gr.members.find((s) => s.alive);
+      if (m && Math.hypot(m.pos.x - pl.pos.x, m.pos.z - pl.pos.z) < 220) return true;
+    }
+    return false;
+  }
+  // the feed dropped: a blink of black, the view back on the operator, the drone gone
+  cutFeed() {
+    this.putAway(); this.fade = 0.55;
+    this.g.hud.toast('Drone feed cut');
   }
   // into the pouch, or gone for good if its operator could not catch it
   putAway() {
