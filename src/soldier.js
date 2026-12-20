@@ -283,7 +283,6 @@ export class Soldier extends Actor {
     C.shoutAt = this.shoutAt = g.time;
     let line = typeof lines === 'string' ? lines : lines[(this.rng() * lines.length) | 0];
     line = line.replace('{dir}', this.bearingTo(pl.pos));
-    g.hud.radio(this.callsign.toUpperCase(), line, 'shout');
     g.audio.voice(line, this.callsign, { pos: this.pos });
   }
   // Which way something is from him, as he would call it.

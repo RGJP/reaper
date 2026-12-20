@@ -22,9 +22,8 @@ or loudly, complete the objectives and liberate the island. Soldiers only ever f
   or rest the rifle on a wall or sandbag (the kit row shows RESTED) to steady it and soften recoil.
   The last three rounds in each rifle magazine are tracers.
 - **Enemies** react to rounds snapping past them: they take cover, shoot worse, and put suppressive
-  fire on your last known position. They lead moving targets, shout callouts you can hear
-  ("Contact, north-east!", "Reloading!", "Frag out!"), and can only guess where a long, quiet shot
-  came from. Prone in long grass you are very hard to spot.
+  fire on your last known position. They lead moving targets, and can only guess where a long, quiet
+  shot came from. Prone in long grass you are very hard to spot.
 - **Day and night cycle** (Settings, Time of day), and an **Immersive HUD** with no markers, alerts or
   enemy icons, where the ammo counter only tells you how full the magazine feels. At night an alarm
   sends parachute flares up over the base, lighting the ground for half a minute.

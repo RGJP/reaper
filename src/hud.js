@@ -252,17 +252,6 @@ export class HUD {
     c.classList.remove('show'); void c.offsetWidth; c.classList.add('show');
   }
 
-  // intercepted enemy radio: small lines at the middle of the left edge, the newest at the bottom
-  radio(who, line, cls = '') {
-    if (!this.radioEl) { this.radioEl = document.createElement('div'); this.radioEl.id = 'radio'; document.getElementById('hud').appendChild(this.radioEl); }
-    const d = document.createElement('div'); d.className = 'rline' + (cls ? ' ' + cls : '');
-    // a little handset for what comes over their net (a shout heard in the open gets none)
-    if (!cls) d.innerHTML = '<svg class="ri" viewBox="0 0 12 16"><path d="M3 5V0.8"/><rect x="1.5" y="5" width="9" height="10.2" rx="1.6"/><path d="M4 8.2h4M4 10.2h4M4 12.2h4"/></svg>';
-    const b = document.createElement('b'); b.textContent = who; d.appendChild(b); d.appendChild(document.createTextNode(' ' + line));
-    this.radioEl.appendChild(d);
-    while (this.radioEl.children.length > 3) this.radioEl.firstChild.remove();
-    setTimeout(() => d.remove(), 6500);
-  }
   toast(text, secs = 1.8) {
     const d = document.createElement('div'); d.className = 'toast'; d.textContent = text;
     this.el.toasts.appendChild(d);

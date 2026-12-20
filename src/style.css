@@ -348,20 +348,11 @@ html.touch .helihud { display: none !important; } /* on a phone the panel covers
 #nvg.thermal::after { opacity: 0.12; }
 #hud.dronecam #nvg::after { opacity: 0.06; }
 
-/* intercepted enemy radio */
-#radio { position: absolute; left: calc(14px + env(safe-area-inset-left, 0px)); top: 40%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: flex-start; gap: 2px; pointer-events: none; max-width: min(250px, 34vw); }
-#radio .rline { background: rgba(12, 15, 14, 0.42); color: #cfd4c4; padding: 2px 7px 2px 5px; font-size: 10.5px; line-height: 1.3; border-radius: 2px; animation: rline 6.5s forwards; }
-#radio .rline b { color: #a9c072; font-weight: 700; font-size: 9.5px; letter-spacing: 0.06em; margin-right: 3px; }
-#radio .ri { width: 8px; height: 11px; margin-right: 4px; vertical-align: -1px; fill: none; stroke: #a9c072; stroke-width: 1.4; stroke-linecap: round; }
-@keyframes rline { 0% { opacity: 0; transform: translateX(-8px); } 5% { opacity: 1; transform: none; } 85% { opacity: 1; } 100% { opacity: 0; } }
 /* bleeding */
 #bleed { position: absolute; left: 0; top: -48px; white-space: nowrap; background: rgba(36, 8, 6, 0.75); padding: 4px 8px; font: bold 12px/1 Bahnschrift, Arial, sans-serif; letter-spacing: 0.12em; color: #ff5a44; text-shadow: 0 1px 2px #000; animation: bleedp 1.1s ease-in-out infinite; }
 @keyframes bleedp { 50% { opacity: 0.45; } }
 #bleed i { font-style: normal; font-weight: normal; letter-spacing: 0.04em; color: #e9d6cf; opacity: 0.8; margin-left: 6px; }
 #ammo .wname em.fm { font-style: normal; opacity: 0.65; font-size: 0.85em; margin-left: 6px; letter-spacing: 0.04em; }
-#radio .rline.shout { font-style: italic; color: #efe2cf; }
-.card.show ~ #radio { left: 440px; }
-#radio .rline.shout b { color: #f0a860; } #radio .rline.shout b::before { content: '\201C  '; color: #f0a860; }
 
 
 
@@ -415,7 +406,7 @@ html.touch .helihud { display: none !important; } /* on a phone the panel covers
 /* the readouts sit back at 60%: less in the way, still all there (screen effects such as the scope,
    night vision, vignette and damage flashes keep their full strength) */
 #crosshair, #topright, #minimap, #banner, #centerMsg, #toasts, #prompt, #progress, #vitals, #rightbottom, #bikeAb,
-#hud .objective, #hud .alert, #radio, #hud .pin, #dmgdir { opacity: 0.6; }
+#hud .objective, #hud .alert, #hud .pin, #dmgdir { opacity: 0.6; }
 #hitmarker.show { opacity: 0.6; } /* hidden until something is hit */
 
 /* dev pane */

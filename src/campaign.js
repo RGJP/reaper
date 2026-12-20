@@ -74,11 +74,6 @@ class Group {
     const ch = this.check;
     if (ch && ch.by === by) by.checking = false;
     this.check = null; this.radioAt = Math.max(this.radioAt ?? 0, t + 60);
-    // he went down just now, right in front of him: that is an attack, not a body turning up
-    const fresh = b.diedAt !== undefined && t - b.diedAt < 10;
-    this.c.radioLine(this, by, pick2(fresh
-      ? [`${b.callsign} is down! We're under attack!`, `Contact! ${b.callsign} is hit! Man down!`, `They got ${b.callsign}! Shooter somewhere close!`, `Man down! ${b.callsign} is down! Find the shooter!`]
-      : [`Man down! ${b.callsign} is dead. Checking the area.`, `Found ${b.callsign}. He's dead. Looking around.`, `Control, ${b.callsign} is down. Searching his position.`]));
     by.searchAlone(b.pos, 35 + Math.random() * 15, 10);
   }
   update(t) {
@@ -108,21 +103,19 @@ class Group {
     if (this.radioAt === undefined) this.radioAt = t + 50 + Math.random() * 40;
     if (!live.length) { this.check = null; return; }
     if (this.hot || (this.searchUntil > 0 && t < this.searchUntil)) { this.check = null; this.radioAt = Math.max(this.radioAt, t + 40); return; }
-    const say = (who, line) => this.c.radioLine(this, who, line);
     const ch = this.check;
     if (ch) {
       const s = ch.by;
-      if (ch.stage === 0 && t > ch.t) { ch.stage = 1; ch.t = t + 3.5; say('net', `${ch.names}, radio check. Respond.`); }
+      if (ch.stage === 0 && t > ch.t) { ch.stage = 1; ch.t = t + 3.5; }
       else if (ch.stage === 1 && t > ch.t) {
         ch.stage = 2; ch.t = t + 3;
         // the closest man still on his feet goes to look
         let best = null, bd = 1e9;
         for (const m of live) { if (m.state !== 'calm' || m.orders.type === 'tower') continue; const d = m.pos.distanceTo(ch.at); if (d < bd) { bd = d; best = m; } }
         if (!best) { this.check = null; this.waryUntil = t + 90; return; }
-        ch.by = best; say('net', `${best.callsign}, go check on ${ch.first}. Last position by you.`);
+        ch.by = best;
       } else if (ch.stage === 2 && t > ch.t) {
         if (!s || !s.alive) { this.check = null; this.radioAt = t + 25; return; } // the checker went quiet too: the next call will pick that up
-        say(s, 'Copy, moving.');
         ch.stage = 3; ch.t = t; s.investigate(ch.at, 0.6); s.checking = true; s.stateT = 0;
       } else if (ch.stage === 3) {
         if (!s || !s.alive) { this.check = null; this.radioAt = t + 25; return; }
@@ -133,9 +126,8 @@ class Group {
           for (const m of ch.missing) m.missed = true;
           this.misses = (this.misses || 0) + 1;
           if (this.misses >= 2) { // still the one man: he has a proper look round while the rest keep their eyes open
-            say(s, `Nothing here. That's two men gone. Something's wrong. Searching the area.`);
             s.searchAlone(ch.at, 40 + Math.random() * 15, 12); this.waryUntil = t + 180;
-          } else { say(s, `Nothing here. No sign of ${ch.first}. Stay sharp.`); this.waryUntil = t + 150; }
+          } else this.waryUntil = t + 150;
           this.check = null; this.radioAt = t + 60 + Math.random() * 30;
         }
       }
@@ -144,15 +136,13 @@ class Group {
     if (t < this.radioAt) return;
     this.radioAt = t + 70 + Math.random() * 40;
     const missing = this.members.filter((m) => !m.alive && !m.reserve && !m.missed && !m.found && m.diedAt !== undefined);
-    if (!missing.length) { if (Math.random() < 0.5) say(live[(Math.random() * live.length) | 0], pick2(['Post two, all quiet.', 'Nothing moving out here.', 'All clear on my side.', 'Quiet. Too quiet.'])); return; }
+    if (!missing.length) return;
     const first = missing[0];
-    this.check = { stage: 0, t: t + 2, missing, first: first.callsign, names: missing.map((m) => m.callsign).slice(0, 3).join(', '), at: (first.postAt || first.deathPos || first.pos).clone(), by: null };
-    say('net', 'All stations, radio check.');
+    this.check = { stage: 0, t: t + 2, missing, at: (first.postAt || first.deathPos || first.pos).clone(), by: null };
   }
   get state() { return this.hot ? 3 : this.searchUntil > 0 ? 2 : this.members.some((b) => b.alive && (b.state === 'suspect' || b.state === 'combat')) ? 1 : 0; }
 }
 
-const pick2 = (a) => a[(Math.random() * a.length) | 0];
 const _arcP = new THREE.Vector3(), _arcV = new THREE.Vector3(), _fwd = new THREE.Vector3(0, 0, 1);
 const ARC = 140; // dots in the coin's arc
 const LURE = { range: 22 }; // how far a coin is heard
@@ -314,18 +304,6 @@ export class Campaign {
       const d = Math.hypot(b.pos.x - p.x, b.pos.z - p.z);
       if (d < range) b.hear(p, loud);
     }
-  }
-
-  // A line on a garrison's radio net. Close enough to the base, the player's scanner picks it up.
-  radioLine(group, who, line) {
-    const g = this.g, b = group.base, pl = g.player;
-    if (!b || !pl.alive) return;
-    const d = Math.hypot(b.poi.x - pl.pos.x, b.poi.z - pl.pos.z);
-    if (d > b.poi.half + 110) return;
-    const name = who === 'net' ? `${b.name} CONTROL` : `${who.callsign.toUpperCase()}`;
-    g.hud.radio(name, line);
-    g.audio.radio(who !== 'net' && who.pos ? who.pos : null);
-    g.audio.voice(line, who === 'net' ? 'net' : who.callsign, { radio: true });
   }
 
   siren(group) {

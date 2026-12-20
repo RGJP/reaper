@@ -654,15 +654,6 @@ export class Audio {
   }
   // a body scraping over the ground
   drag() { if (this.ctx) { const t = this.ctx.currentTime; this._noise(this.master, t, 0.45, 380, 0.7, 0.09); this._noise(this.master, t + 0.1, 0.3, 1100, 1, 0.03); } }
-  // a radio keying up: a squelch, a burst of static, and the click as it closes
-  radio(pos) {
-    if (!this.ctx) return;
-    const t = this.ctx.currentTime, near = pos ? this._spatial(pos) : null;
-    const v = near ? Math.min(0.5, near.gain * 1.4) : 0.12;
-    this._tone(this.master, t, 0.06, 1250, 1250, 0.05 * v * 4, 'square');
-    this._noise(this.master, t + 0.05, 0.5, 1800, 1.4, 0.09 * v * 4);
-    this._noise(this.master, t + 2.6, 0.12, 2200, 1.4, 0.07 * v * 4);
-  }
   // a boot or a glove on a ladder rung: a dull knock, with a ring to it on a steel one
   rung(metal = false, hand = false) {
     if (!this.ctx) return;
