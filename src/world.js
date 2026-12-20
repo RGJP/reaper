@@ -17,6 +17,7 @@ const AREA = (HALF / 250) ** 2;
 // props are bucketed into squares this size so whole buckets can be culled at once
 const CHUNK = 80;
 const TILE = 64; // terrain tile size in grid cells (RES must be a multiple)
+const f1 = (v) => v.toFixed(6); // a number written into a shader
 
 // ---------------- biomes ----------------
 export const BIOME_IDS = ['forest', 'snow', 'desert', 'swamp', 'autumn'];
@@ -641,17 +642,26 @@ export class World {
   }
   setSkyHorizon(color) { this.skyUniforms.bottom.value.copy(color); }
 
+  // Lakes: see-through in the shallows, dark where deep, mirroring the sky overhead and the dark line of
+  // the far shore low down, a wet lapping line where the water meets the bank, and the sun's glitter.
   buildWater() {
     this.waterUniforms = [];
-    const mk = (color, opacity) => {
+    const hTex = new THREE.DataTexture(this.heights, W1, W1, THREE.RedFormat, THREE.FloatType); hTex.needsUpdate = true;
+    const S = this.skyUniforms;
+    const mk = (color, opacity, shoreCol, bedCol, foam) => {
       const mat = new THREE.MeshLambertMaterial({ color, transparent: true, opacity });
       // cheap animated ripples: perturb the shading normal with a few travelling sine waves
       mat.onBeforeCompile = (sh) => {
-        sh.uniforms.uTime = { value: 0 }; sh.uniforms.uNoise = { value: noiseMap };
+        sh.uniforms.uTime = { value: 0 }; sh.uniforms.uNoise = { value: noiseMap }; sh.uniforms.uH = { value: hTex };
+        Object.assign(sh.uniforms, { uTop: S.top, uMid: S.mid, uBot: S.bottom, uCover: S.uCover, uThermal: S.uThermal, uShore: { value: new THREE.Color(shoreCol) }, uBed: { value: new THREE.Color(bedCol) } });
         this.waterUniforms.push(sh.uniforms.uTime);
         sh.vertexShader = 'varying vec3 vWPos;\n' + sh.vertexShader.replace('#include <worldpos_vertex>',
           '#include <worldpos_vertex>\n vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-        sh.fragmentShader = 'uniform float uTime; uniform sampler2D uNoise; varying vec3 vWPos;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>',
+        sh.fragmentShader = `uniform float uTime, uCover, uThermal; uniform sampler2D uNoise, uH; uniform vec3 uTop, uMid, uBot, uShore, uBed; varying vec3 vWPos;
+          float bedAt(vec2 p) { // the ground under the water, from the height grid
+            vec2 f = clamp((p + ${f1(HALF)}) / ${f1(CS)}, 0.0, ${f1(W1 - 1.001)}); ivec2 i = ivec2(f); f -= vec2(i);
+            return mix(mix(texelFetch(uH, i, 0).r, texelFetch(uH, i + ivec2(1, 0), 0).r, f.x), mix(texelFetch(uH, i + ivec2(0, 1), 0).r, texelFetch(uH, i + ivec2(1, 1), 0).r, f.x), f.y);
+          }\n` + sh.fragmentShader.replace('#include <normal_fragment_maps>',
           `#include <normal_fragment_maps>
            vec2 wp = vWPos.xz;
            float dx = cos(wp.x * 0.9 + uTime * 1.3) * 0.5 + cos((wp.x + wp.y) * 1.7 - uTime * 2.1) * 0.35;
@@ -660,17 +670,32 @@ export class World {
            normal = normalize(normal + (viewMatrix * vec4(dx * 0.035 + fine.x * 0.16, 0.0, dz * 0.035 + fine.y * 0.16, 0.0)).xyz);`)
           .replace('#include <opaque_fragment>', `
            vec3 eyeW = normalize(vViewPosition);
-           float slant = pow(1.0 - clamp(dot(normal, eyeW), 0.0, 1.0), 3.0);
-           #ifdef USE_FOG
-           outgoingLight = mix(outgoingLight, mix(fogColor, vec3(0.28, 0.45, 0.62) * clamp(dot(fogColor, vec3(0.3, 0.59, 0.11)) * 1.25, 0.0, 1.0), 0.45) * 0.9, 0.12 + 0.75 * slant); // the sky it mirrors: as dark as the haze at night
-           #endif
+           float facing = clamp(dot(normal, eyeW), 0.0, 1.0), slant = pow(1.0 - facing, 3.0);
+           float depth = vWPos.y - bedAt(vWPos.xz), deep = smoothstep(0.05, 1.6, depth);
+           // what the surface mirrors: the sky by the angle the reflected ray leaves at, and low down the far shore
+           vec3 nW = normalize(mix(vec3(0.0, 1.0, 0.0), normalize((vec4(normal, 0.0) * viewMatrix).xyz), 0.3)), rW = reflect(normalize(vWPos - cameraPosition), nW);
+           float up = max(rW.y, 0.0);
+           vec3 sky = mix(mix(uBot, uMid, smoothstep(0.0, 0.25, up)), uTop, smoothstep(0.2, 0.8, up));
+           sky = mix(sky, vec3(0.5, 0.53, 0.56) * dot(uMid, vec3(0.4)), uCover * 0.6);
+           float far = clamp(length(vWPos - cameraPosition) / 260.0, 0.0, 1.0);
+           vec3 shore = mix(uShore * (0.35 + 0.65 * dot(uMid, vec3(0.45))), uBot, far * 0.7);
+           vec3 mirror = mix(shore, sky, smoothstep(0.06, 0.2 + 0.12 * texture2D(uNoise, vWPos.xz * 0.012).r, up)); // trees and banks stand up round the far side
+           // shallows show the bed through a thin, warm-tinted water; deep water is dark and holds the light
+           vec3 irr = outgoingLight / max(diffuseColor.rgb, vec3(0.05)); // the light falling on it
+           vec3 body = mix(uBed * irr * 0.3, outgoingLight, deep);
+           float fres = 0.03 + 0.97 * pow(1.0 - facing, 5.0); // Schlick: little at a steep look, a mirror at a grazing one
+           outgoingLight = mix(body, mirror, fres * (0.6 + 0.4 * deep)) * (1.0 - uThermal * 0.85);
            outgoingLight += vec3(1.0, 0.9, 0.7) * pow(max(dot(normal, normalize(eyeW + directionalLights[0].direction)), 0.0), 180.0) * 1.6;
-           diffuseColor.a = mix(diffuseColor.a, 0.97, slant);
+           diffuseColor.a = mix(mix(0.18, diffuseColor.a, deep), 0.97, slant * (0.4 + 0.6 * deep));
+           // the lapping edge: a thin pale line that comes and goes along the bank
+           float lap = ${foam.toFixed(2)} * (1.0 - smoothstep(0.0, 0.07 + 0.05 * sin(uTime * 1.4 + texture2D(uNoise, vWPos.xz * 0.05).r * 12.0), depth)) * smoothstep(-0.02, 0.01, depth);
+           outgoingLight = mix(outgoingLight, vec3(0.3) * irr, lap * 0.5);
+           diffuseColor.a = max(diffuseColor.a, lap * 0.45);
            #include <opaque_fragment>`);
       };
       return mat;
     };
-    const clear = mk('#1d4a55', 0.86), murky = mk('#39452f', 0.92), icy = mk('#2f5f70', 0.86);
+    const clear = mk('#1a4550', 0.88, '#25331f', '#8b7a55', 1), murky = mk('#39452f', 0.93, '#1f2617', '#4e4a33', 0.25), icy = mk('#2c5a6b', 0.88, '#9aa6ad', '#7d8a8c', 0.7);
     for (const L of this.lakes) {
       // the surface follows the lake's outline (a little past the shore: the banks hide the rest)
       const pts = [];
