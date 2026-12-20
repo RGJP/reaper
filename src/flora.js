@@ -151,6 +151,16 @@ export function bushGeometry() {
 }
 export const firFar = () => crossed(2, 2.95, 10, 2), leafyFar = () => crossed(3, 4.1, 8.7, 2), bushFar = () => crossed(1, 1.1, 1.0, 2, -0.8);
 
+// Gusts: wide bands of stronger wind rolling over the island, about 6 m/s from the south-west, each
+// one bending the grass and leaning the plants as it passes. The same in every shader that sways.
+export const GUST_GLSL = `
+  const vec2 WIND = vec2(0.8, 0.6);
+  float gust(vec2 p, float t) {
+    float ph = dot(p, WIND) * 0.09 - t * 0.55 + sin(dot(p, vec2(-0.6, 0.8)) * 0.045 + t * 0.1) * 1.6;
+    float g = 0.5 + 0.5 * sin(ph); g *= g; return g * g;
+  }
+`;
+
 // Their one material: wood keeps its colour, leaves take the plant's.
 export function leafMaterial() {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, map: atlas(), alphaTest: 0.42, side: THREE.DoubleSide });
@@ -158,7 +168,7 @@ export function leafMaterial() {
   m.userData.time = time;
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = time;
-    sh.vertexShader = 'attribute float leaf; varying float vLeaf; uniform float uTime;\n' + sh.vertexShader
+    sh.vertexShader = 'attribute float leaf; varying float vLeaf; uniform float uTime;\n' + GUST_GLSL + sh.vertexShader
       .replace('#include <color_vertex>', `#include <color_vertex>
         vLeaf = leaf;
         #ifdef USE_INSTANCING_COLOR
@@ -168,6 +178,10 @@ export function leafMaterial() {
         #ifdef USE_INSTANCING
         float sway = leaf * 0.012 * position.y;
         transformed.xz += sway * vec2(sin(uTime * 1.3 + instanceMatrix[3].x + position.y * 0.6), cos(uTime * 1.1 + instanceMatrix[3].z + position.x));
+        // a gust leans the whole crown downwind (the wind's way turned into the plant's own frame)
+        float gs = gust(instanceMatrix[3].xz, uTime);
+        float sc = length(instanceMatrix[0].xyz); vec3 lw = transpose(mat3(instanceMatrix)) * vec3(WIND.x, 0.0, WIND.y) / max(1e-4, sc * sc);
+        transformed.xz += lw.xz * gs * leaf * 0.022 * position.y * (1.0 + 0.25 * sin(uTime * 4.0 + instanceMatrix[3].x));
         #endif`);
     sh.fragmentShader = 'varying float vLeaf;\n' + sh.fragmentShader
       .replace('#include <map_fragment>', 'vec4 tx = texture2D(map, vMapUv); diffuseColor.rgb *= mix(vec3(1.0), tx.rgb * 2.7, vLeaf); diffuseColor.a *= mix(1.0, tx.a, vLeaf);\n if (vLeaf * vViewPosition.z > 0.0 && vViewPosition.z < 1.3 + 0.9 * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584))))) discard; // leaves right in front of the eye melt away')
@@ -201,7 +215,7 @@ export class Grass {
     this.time = { value: 0 }; this.eye = { value: new THREE.Vector2() };
     mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, { uTime: this.time, uEye: this.eye, uH: { value: hTex }, uG: { value: gTex } });
-      sh.vertexShader = `attribute vec4 seed; uniform float uTime; uniform vec2 uEye; uniform sampler2D uH, uG; varying vec3 vGround;
+      sh.vertexShader = `attribute vec4 seed; uniform float uTime; uniform vec2 uEye; uniform sampler2D uH, uG; varying vec3 vGround;${GUST_GLSL}
         float ground(vec2 p) { // exactly on the terrain's triangles
           vec2 f = clamp((p + ${f1(half)}) / ${f1((half * 2) / (W1 - 1))}, 0.0, ${f1(W1 - 1.001)}); ivec2 i = ivec2(f); f -= vec2(i);
           float b = texelFetch(uH, i + ivec2(0, 1), 0).r, d = texelFetch(uH, i + ivec2(1, 0), 0).r;
@@ -219,6 +233,11 @@ export class Grass {
           float sa = sin(seed.z * 6.283), ca = cos(seed.z * 6.283);
           vec3 transformed = vec3(position.x * ca + position.z * sa, position.y, position.z * ca - position.x * sa) * size;
           transformed.xz += vec2(sin(uTime * 1.9 + spot.x * 0.35), cos(uTime * 1.6 + spot.y * 0.3)) * uv.y * 0.06 * size;
+          // a gust flattens it downwind and sets it shivering; the bent blades catch the light
+          float gs = gust(spot, uTime);
+          transformed.xz += (WIND * (0.2 + 0.03 * sin(uTime * 9.0 + seed.z * 40.0)) * gs) * uv.y * size;
+          transformed.y -= gs * 0.05 * uv.y * size;
+          vGround *= 1.0 + 0.4 * gs * uv.y;
           transformed += vec3(spot.x, ground(spot) - 0.02, spot.y);`);
       sh.fragmentShader = 'varying vec3 vGround;\n' + sh.fragmentShader
         .replace('#include <color_fragment>', 'diffuseColor.rgb *= vGround * 1.5;')

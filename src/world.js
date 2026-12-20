@@ -5,7 +5,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { painted, vertexMat } from './merge.js';
 import { buildBase } from './bases.js';
 import { noiseMap, weathered } from './surface.js';
-import { Grass, bushFar, bushGeometry, firFar, firGeometry, leafMaterial, leafyFar, leafyGeometry } from './flora.js';
+import { GUST_GLSL, Grass, bushFar, bushGeometry, firFar, firGeometry, leafMaterial, leafyFar, leafyGeometry } from './flora.js';
 import { Noise2D, fbm, smoothstep, clamp, lerp, mulberry32 } from './util.js';
 import { buildLakeLife } from './lakelife.js';
 import { buildLitter } from './litter.js';
@@ -556,9 +556,9 @@ export class World {
     this.colors = col; // reused by the HUD map
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
     mat.onBeforeCompile = (sh) => { // soil and grass up close, broad patches far off, bedding in the rock of steep slopes
-      sh.uniforms.uNoise = { value: noiseMap };
+      sh.uniforms.uNoise = { value: noiseMap }; sh.uniforms.uTime = this.skyUniforms.uTime;
       sh.vertexShader = 'varying vec3 vOp; varying float vFlat; varying float vSide;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vOp = position; vFlat = normal.y; vSide = abs(normal.x) - abs(normal.z);');
-      sh.fragmentShader = 'uniform sampler2D uNoise; varying vec3 vOp; varying float vFlat; varying float vSide;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      sh.fragmentShader = 'uniform sampler2D uNoise; uniform float uTime; varying vec3 vOp; varying float vFlat; varying float vSide;\n' + GUST_GLSL + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
         // slopes are textured from the side as well as from above, so neither stretches
         float side = 1.0 - smoothstep(0.6, 0.85, vFlat); vec2 sq = vec2(vSide > 0.0 ? vOp.z : vOp.x, vOp.y);
         vec3 near = mix(texture2D(uNoise, vOp.xz * 0.37).rgb, texture2D(uNoise, sq * 0.37).rgb, side), mid = mix(texture2D(uNoise, vOp.zx * 0.061 + 0.3).rgb, texture2D(uNoise, sq.yx * 0.061 + 0.3).rgb, side);
@@ -568,7 +568,10 @@ export class World {
         float snowy = smoothstep(0.5, 0.75, dot(diffuseColor.rgb, vec3(0.333))); // snow lies smooth over the rock
         float shade = mix(soil, bed, steep * (1.0 - snowy));
         diffuseColor.rgb *= 0.6 + shade * 0.62 + (broad - 0.5) * 0.35;
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.22, 1.02, 0.78), smoothstep(0.45, 0.75, broad * 0.6 + mid.r * 0.4) * (1.0 - steep) * 0.6);`);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.22, 1.02, 0.78), smoothstep(0.45, 0.75, broad * 0.6 + mid.r * 0.4) * (1.0 - steep) * 0.6);
+        // gusts going over the grassland: a paler sheen rolling across it, as the blades bend and show their undersides
+        float grassy = smoothstep(0.0, 0.06, vColor.g - max(vColor.r, vColor.b) * 0.92) * (1.0 - steep) * (1.0 - snowy);
+        diffuseColor.rgb *= 1.0 + 0.17 * gust(vOp.xz, uTime) * grassy;`);
     };
     const T1 = TILE + 1;
     for (let tz = 0; tz < RES; tz += TILE) for (let tx = 0; tx < RES; tx += TILE) {
