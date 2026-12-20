@@ -97,7 +97,9 @@ export class CharacterModel {
   // pitch tips the foot: negative lifts the heel, positive the toes.
   plant(i, x, y, z, pitch) {
     const h = this.hp[i], leg = this.legs[i], c = Math.cos(pitch), n = Math.sin(pitch);
-    _v.set(x, y + ANKLE * c - BALL * n, z + ANKLE * n + BALL * c); // the ankle, from the ball of the foot
+    // the ankle, from the ball of the foot: behind it along the way the foot points, which is the way the hips face
+    const back = ANKLE * n + BALL * c, ty = this.hips.rotation.y;
+    _v.set(x + Math.sin(ty) * back, y + ANKLE * c - BALL * n, z + Math.cos(ty) * back);
     _v.sub(this.hips.position).applyQuaternion(_q.copy(this.hips.quaternion).invert()).sub(h.position);
     const D = lim(_v.length(), 0.25, THIGH + SHIN - 0.004);
     _v.setLength(D);
@@ -259,7 +261,11 @@ export class CharacterModel {
   // Both feet, whatever the legs are up to: standing braced, walking, running, creeping or kneeling.
   // A foot on the ground travels back exactly as fast as the body goes forward, so it does not skate.
   stride(dt, s, low) {
-    const f = s.fwd ?? s.speed, r = s.side ?? 0, sp = Math.hypot(f, r), ux = sp > 0.05 ? r / sp : 0, uz = sp > 0.05 ? -f / sp : 0, ax = Math.abs(ux);
+    // in the frame the legs face (turned towards where he is going; see legTurn)
+    const f0 = s.fwd ?? s.speed, r0 = s.side ?? 0, sp0 = Math.hypot(f0, r0), run0 = low ? 0 : ease(2.0, 5, sp0);
+    // (the hips' own turn into a bladed stance counts too, once he is under way)
+    const t = (this.legTurn || 0) + lim(sp0 / 0.8, 0, 1) * (this.bladeT || 0), ct = Math.cos(t), st = Math.sin(t);
+    const f = f0 * ct + r0 * st, r = r0 * ct - f0 * st, sp = Math.hypot(f, r), ux = sp > 0.05 ? r / sp : 0, uz = sp > 0.05 ? -f / sp : 0, ax = Math.abs(ux);
     const run = low ? 0 : ease(2.0, 5, sp), fast = low ? 0 : ease(5, 7.2, sp);
     const ON = low ? 0.56 : lerp(lerp(0.6, 0.31, run), 0.25, fast), A = low ? 0.48 - 0.24 * ax : lerp(lerp(0.36, 0.45, run), 0.52, fast) * (1 - 0.38 * ax);
     const turning = sp < 0.4 && Math.abs(s.turn || 0) > 0.7 ? 1 : 0;
@@ -283,10 +289,10 @@ export class CharacterModel {
       }
       pitch *= -uz > 0 ? -uz : 0.3 * uz; // heel and toe only roll like that going forwards
       let x, z0, gx, gz, rest;
-      if (low) { x = o * 0.14; z0 = left ? -0.36 : 0.27; gx = x * 0.9 + ux * along; gz = -0.12 + uz * along - o * 0.13 * -ax; rest = left ? 0 : -0.95; } // kneeling, the back foot is up on its toes
-      else { x = o * lerp(0.115, 0.135, brace); z0 = lerp(left ? -0.1 : -0.02, left ? -0.28 : 0.1, brace); gx = o * lerp(0.1, 0.07, run) + ux * along; gz = -0.1 + 0.09 * run + uz * along + o * 0.08 * ax; rest = 0; }
+      if (low) { x = o * 0.14; z0 = left ? -0.36 : 0.27; gx = x * 0.9 + o * 0.04 * ax + ux * along; gz = -0.12 + uz * along - o * 0.13 * -ax; rest = left ? 0 : -0.95; } // kneeling, the back foot is up on its toes
+      else { x = o * lerp(0.115, 0.135, brace); z0 = lerp(left ? -0.1 : -0.02, left ? -0.28 : 0.1, brace); gx = o * (lerp(0.1, 0.07, run) + 0.04 * ax) + ux * along; gz = -0.1 + 0.09 * run + uz * along + o * 0.08 * ax; rest = 0; }
       const step = turning || this.shuffle > 0.05 ? this.shuffle * Math.max(0, Math.sin(u * Math.PI * 2)) * 0.07 * (low ? 0 : 1) : 0;
-      const X = lerp(x, gx, go), Z = lerp(z0, gz, go);
+      const Xl = lerp(x, gx, go), Zl = lerp(z0, gz, go), X = Xl * ct - Zl * st, Z = Xl * st + Zl * ct;
       const G = s.ground ? lim(s.ground(X * SIZE, Z * SIZE) / SIZE, -0.45, 0.45) : 0;
       this.gy[i] += (G - this.gy[i]) * (1 - Math.exp(-18 * dt));
       this.plant(i, X, y * go + step + this.gy[i] + lerp(rest < 0 ? 0.012 : 0, 0, go), Z, lerp(rest, pitch, go));
@@ -398,6 +404,23 @@ export class CharacterModel {
       hipsX += Math.sin(this.clock * 0.37) * 0.012 * (1 - go); hipsRZ += Math.sin(this.clock * 0.37) * 0.015 * (1 - go);
       torsoRX += -0.04 * run * go * (1 - rdy * 0.5); // the run leans into it
     }
+    // Moving sideways or on a diagonal, the hips turn towards where he is going (backwards, away from it)
+    // and the chest twists back to keep the gun on its mark: the legs then stride along their own line and
+    // never sweep through each other. Upper body, head and gun are where they would have been.
+    // Of the two ways to face (into the motion, or away from it walking backwards) he takes the one nearer
+    // to how the hips already stand: bladed to the right with a rifle up, so a right-hander moving left
+    // backs away to the left, hips still open to the right, rather than wrenching them round.
+    const blade = this.rdy * (low ? 0.2 : 0.3 * (1 - 0.5 * run)); // the hips' own turn to the right, aiming
+    let lt = 0;
+    if (onFeet && !slide && !vault && !s.use && !s.drag && !s.grab && !s.held && sp > 0.3) {
+      const a = Math.atan2(s.side ?? 0, s.fwd ?? sp), rb = a - Math.sign(a) * Math.PI;
+      const df = Math.abs(a - blade), db = Math.abs(rb - blade);
+      this.legBack = this.legBack ? db < df + 0.3 : db < df - 0.3;
+      lt = (lim(this.legBack ? rb : a, -Math.PI / 2, Math.PI / 2) - blade) * lim((sp - 0.3) / 0.7, 0, 1);
+    }
+    this.legTurn = (this.legTurn || 0) + (lt - (this.legTurn || 0)) * fade(7);
+    this.bladeT = blade;
+    hipsRY -= this.legTurn; torsoRY += this.legTurn * 0.8; // the chest comes round a little with the hips; the arms do the rest
     const kneel = onFeet && !air && s.use && s.use.kind === 'plant', captive = onFeet && !!s.captive;
     if (captive) { hipsY = 0.47; hipsZ = 0.14; hipsRX = 0.12; hipsRY = 0; torsoRX = -0.22 + breath * 0.015; torsoRY = 0; torsoRZ = 0.04; headX = -0.4; }
     if (kneel) { hipsY = 0.52; hipsZ = 0.06; hipsRX = 0.05; hipsRY = 0; torsoRX = -0.55; torsoRY = 0; torsoRZ = 0; }
