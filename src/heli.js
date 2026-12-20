@@ -13,6 +13,7 @@ import { fireWeapon } from './weapons.js';
 import { DIFFICULTY, beam } from './soldier.js';
 import { seeThrough } from './physics.js';
 import { touchKeys, TOUCH } from './touch.js';
+import { shatter } from './debris.js';
 
 const H = {
   fwd: 42, boost: 60, back: 10, side: 14, climb: 9, sink: 7, // m/s
@@ -130,14 +131,15 @@ export class Helicopter {
     if (this.search) this.search.visible = false;
     this.dead = true; this.falling = false; this.rpm = 0;
     const g = this.game, pl = g.player, m = this.mesh;
-    m.hull.material = burnt; m.disc.visible = m.tdisc.visible = false;
-    for (const b of m.blades) b.rotation.z = -0.12;
+    m.disc.visible = m.tdisc.visible = false;
+    shatter(m.root, _b.copy(this.pos).setY(this.pos.y + 1.2), { keep: 0.35, pieces: 38, force: 1.2 }); // blown to pieces (see debris.js)
+    this.shattered = true; m.root.visible = false;
     if (pl.ride === this) { pl.dismount(); if (explode) pl.takeRaw(250, 'crash'); }
     if (explode) g.campaign.explode(this.pos.clone().setY(this.pos.y + 1.5), 14, 160); // its own vector: blast() below reuses _v
     this.vel.set(0, 0, 0); this.onGround = this.landed = true;
     this.pos.y = g.physics.groundAt(this.pos.x, this.pos.z, this.pos.y + 2, 1);
     this.pitch = 0.05; this.roll = 0.25;
-    this.pose(0); this.park();
+    this.pose(0); if (!this.shattered) this.park();
     if (!this.task.done) g.campaign.finish(this.task);
   }
 
@@ -393,6 +395,7 @@ export class Helicopter {
     const blur = clamp((this.rpm - 0.35) * 1.6, 0, 1);
     for (const b of m.blades) { b.visible = blur < 0.75; b.rotation.z = (1 - this.rpm) * -0.05 + (this.landed ? 0 : 0.03); }
     discMat.opacity = 0.28 * blur; m.disc.visible = m.tdisc.visible = blur > 0.02 && !this.dead;
+    if (this.shattered) m.root.visible = false;
     this.tilt = this.pitch; this.lean = this.roll;
   }
 
@@ -410,7 +413,7 @@ export class Helicopter {
   // left alone: wind the rotor down, settle, sit there solid
   idle(dt) {
     const c = this.game.camera.position, dx = this.pos.x - c.x, dz = this.pos.z - c.z;
-    this.mesh.root.visible = dx * dx + dz * dz < Math.min(600, this.game.scene.fog.far + 60) ** 2;
+    this.mesh.root.visible = !this.shattered && dx * dx + dz * dz < Math.min(600, this.game.scene.fog.far + 60) ** 2;
     if (this.parked && this.rpm <= 0 && !this.dead && !this.ai) return;
     this.update(dt, null);
     if (!this.dead && this.landed && !this.parked && !this.ai) this.park();

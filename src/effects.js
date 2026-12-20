@@ -60,7 +60,7 @@ export class Effects {
 
     const pg = new THREE.TetrahedronGeometry(0.05);
     this.particles = [];
-    const N = 260;
+    const N = 400;
     for (let i = 0; i < N; i++) this.particles.push({ pos: new THREE.Vector3(), color: new THREE.Color(), size: 1, vel: new THREE.Vector3(), life: 0, max: 1 });
     // all particles are one instanced draw call
     this.bits = new THREE.InstancedMesh(pg, new THREE.MeshLambertMaterial({ color: 0xffffff }), N);
@@ -69,7 +69,7 @@ export class Effects {
     this.pi = 0;
 
     // smoke, dust, fire and blood: soft round sprites that swell and fade, one draw call
-    const M = 220;
+    const M = 420;
     this.soft = []; for (let i = 0; i < M; i++) this.soft.push({ pos: new THREE.Vector3(), vel: new THREE.Vector3(), color: new THREE.Color(), size: 1, grow: 1, life: 0, max: 1, rise: 0, alpha: 1, roll: 0, d: 0 });
     this.si = 0;
     const q = new THREE.PlaneGeometry(1, 1), sg = new THREE.InstancedBufferGeometry();

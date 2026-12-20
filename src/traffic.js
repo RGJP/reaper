@@ -1,6 +1,7 @@
 // Life on the roads: armoured 4x4s and cargo trucks driving between the bases and the villages,
 // in through the gate, a wait, and out again. Each carries a crew who jump out and fight when
 // the vehicle runs into the player or a fight; blown up, it stays a burnt-out wreck.
+import { shatter } from './debris.js';
 import * as THREE from 'three';
 import { bakeGeometry, vertexMat } from './merge.js';
 import { jeepBody, truckBody, wheel, JEEP, TRUCK, COL } from './props.js';
@@ -223,7 +224,7 @@ export class Traffic {
     v.group.hot = false; v.group.searchUntil = v.group.waryUntil = -1;
     if (v.car && v.car !== g.player.ride) { const i = this.c.vehicles.indexOf(v.car); if (i >= 0) { v.car.unpark(); v.car.mesh.root.removeFromParent(); this.c.vehicles.splice(i, 1); } }
     v.car = null;
-    v.mesh.hull.material = vertexMat; for (const w of v.mesh.wheels) w.visible = true;
+    v.mesh.hull.material = vertexMat; v.mesh.hull.visible = true; for (const w of v.mesh.wheels) w.visible = true;
     v.mesh.body.position.y = 0;
     if (!v.mesh.root.parent) g.scene.add(v.mesh.root);
     this.collide(v, false);
@@ -237,9 +238,9 @@ export class Traffic {
       if (v.pos.distanceTo(p) > radius * 0.7 + 2) continue;
       const inside = v.state === 'drive';
       v.state = 'wreck'; v.speed = 0; v.since = this.g.time;
-      v.mesh.hull.material = burnt; for (const w of v.mesh.wheels) w.visible = false;
-      v.mesh.body.position.y = -0.35; v.mesh.body.rotation.z += 0.06;
-      this.collide(v, true);
+      shatter(v.mesh.body, _e.copy(v.pos).setY(v.pos.y + 0.9), { keep: 0.55, pieces: 30 }); // blown to pieces (see debris.js)
+      v.mesh.hull.visible = false; for (const w of v.mesh.wheels) w.visible = false;
+      this.collide(v, false);
       this.c.burning.push({ p: v.pos.clone().setY(v.pos.y + 1.5), until: this.g.time + 120, t: 0 });
       if (inside) for (const b of v.crew) { b.reserve = false; b.alive = false; b.mode = 'off'; }
     }

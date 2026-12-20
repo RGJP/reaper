@@ -466,7 +466,7 @@ export class Campaign {
   finish(t, silent = false) {
     if (t.done) return;
     t.done = true;
-    if (t.wreck && !t.stolen) t.wreck();
+    if (t.wreck && !t.stolen) t.wreck(silent); // silent: restored from the save, no blast
     if (silent) return;
     const g = this.g, b = this.bases.find((x) => x.tasks.includes(t));
     (this.save.done || (this.save.done = [])).push(`${b.name}:${t.kind}`); this.store();

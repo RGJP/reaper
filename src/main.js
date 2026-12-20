@@ -14,6 +14,7 @@ import { ViewModel } from './viewmodel.js';
 import { Perf } from './perf.js';
 import { Scope } from './scope.js';
 import { Effects } from './effects.js';
+import { Debris } from './debris.js';
 import { Audio } from './audio.js';
 import { HUD } from './hud.js';
 import { Loot } from './loot.js';
@@ -273,7 +274,7 @@ class Game {
     this.physics = new Physics(this.world);
     this.world.populate(this.physics);
     await loading(0.52, 'Stocking supplies');
-    this.effects = new Effects(this.scene);
+    this.effects = new Effects(this.scene); this.debris = new Debris(this);
     this.audio = new Audio(); this.audio.game = this;
     this.loot = new Loot(this);
     this.hud = new HUD(this);
@@ -754,7 +755,7 @@ class Game {
       this.wildlife.update(dt);
       this.loot.update(dt, this.player.pos);
       updateRounds(this, dt);
-      this.effects.eye = this.camera.position; this.effects.update(dt);
+      this.effects.eye = this.camera.position; this.effects.update(dt); this.debris.update(dt);
       this.audio.ambience(dt, this.player);
       { // the soundscape round the camera
         const c = this.camera.position, inside = this.world.houses.some((h) => h.top !== undefined && c.x > h.minX && c.x < h.maxX && c.z > h.minZ && c.z < h.maxZ && c.y < h.top);

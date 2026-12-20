@@ -2,6 +2,7 @@
 // the roads come in, a cross of clear lanes, and a module (headquarters, barracks, motor pool,
 // helipad...) in each quarter. Building one also records what the campaign needs to run it:
 // guard posts, patrol loops, objectives and parked vehicles.
+import { shatter } from './debris.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeGeometry, vertexMat } from './merge.js';
@@ -119,7 +120,17 @@ export function buildBase(W, p) {
     m.castShadow = m.receiveShadow = true; m.position.set(p.x + lx, y0, p.z + lz); m.rotation.y = yaw; W.scene.add(m);
     W.cull(m, p.x + lx, p.z + lz, 10);
     const t = { kind, label, plant: true, pos: new THREE.Vector3(p.x + lx, y0, p.z + lz), reach: 4.5, blast, done: false, mesh: m, yaw,
-      wreck() { m.material = burnt; m.rotation.z = 0.03; m.position.y -= 0.12; m.updateMatrix(); } };
+      // blown up: the model comes apart (see debris.js); what's left is a low burnt stump, so the blocks
+      // that stood for it come down to its height
+      wreck(quiet = false) {
+        shatter(m, new THREE.Vector3(p.x + lx, y0 + 1.0, p.z + lz), { keep: 0.45, quiet });
+        const ci = W.culled.findIndex((c) => c.obj === m); if (ci >= 0) W.culled.splice(ci, 1);
+        const bb = new THREE.Box3().setFromObject(m); m.removeFromParent();
+        for (const c of [...W.physics.query(bb.min.x - 0.6, bb.min.z - 0.6, bb.max.x + 0.6, bb.max.z + 0.6)]) {
+          if (c.type !== 'box' || c.kind !== 'static' || c.minX < bb.min.x - 0.6 || c.maxX > bb.max.x + 0.6 || c.minZ < bb.min.z - 0.6 || c.maxZ > bb.max.z + 0.6) continue;
+          if (c.minY < y0 + 0.4 && c.maxY > y0 + 0.6) c.maxY = y0 + 0.5;
+        }
+      } };
     base.tasks.push(t);
     return t;
   };
