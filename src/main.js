@@ -209,7 +209,7 @@ class Game {
     await loading(0.08, 'Charting the island');
     this.save = loadSave(); // the island is generated from the saved seed, so a campaign keeps its map
     this.rng = mulberry32(this.save.seed);
-    this.time = 0;
+    this.time = 0; this.gpuFrames = 0; this.gpuPending = false;
     this.state = 'menu';
 
     this.settings = loadSettings();
@@ -638,6 +638,11 @@ class Game {
       if (this.fpsAcc > 0.5) { document.getElementById('fps').textContent = Math.round(this.fpsN / this.fpsAcc) + ' FPS'; this.fpsAcc = 0; this.fpsN = 0; }
     }
     if (this.state !== 'menu') { this.gov.frame(rawDt); this.perf.frame(rawDt); }
+    // the GPU's time per frame, read back every 20 frames where the device can measure it
+    if (this.renderer.backend.trackTimestamp && ++this.gpuFrames >= 20 && !this.gpuPending) {
+      const n = this.gpuFrames; this.gpuFrames = 0; this.gpuPending = true;
+      this.renderer.resolveTimestampsAsync('render').then((ms) => { if (ms > 0) this.gov.gpu(ms / n); }, () => {}).finally(() => { this.gpuPending = false; });
+    }
     this.frameN = (this.frameN || 0) + 1;
     if (this.frameN % Math.max(this.quality.shadowEvery, this.perf.cur.shadow - 1) === 0) this.sun.shadow.needsUpdate = true;
     this.post.u.time.value += dt;

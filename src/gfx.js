@@ -34,7 +34,7 @@ export const tierOf = (k) => TIERS[{ performance: 'low', balanced: 'medium' }[k]
 export async function createRenderer() {
   // ?webgl=1 forces the WebGL 2 path (what browsers without WebGPU get) for testing
   const forceWebGL = /[?&]webgl=1/.test(location.search);
-  const r = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'high-performance', outputBufferType: THREE.HalfFloatType, forceWebGL });
+  const r = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'high-performance', outputBufferType: THREE.HalfFloatType, forceWebGL, trackTimestamp: true });
   await r.init();
   r.setSize(innerWidth, innerHeight);
   r.shadowMap.enabled = true;
@@ -140,19 +140,41 @@ export class Post {
 // going back up when there is room. It looks at the time between frames, which on a phone is set by the GPU.
 export class Governor {
   constructor(onScale) { this.onScale = onScale; this.reset(1, 0.6); }
-  reset(scale, min) { this.scale = scale; this.min = min; this.acc = 0; this.n = -30; this.calm = 0; }
+  reset(scale, min) {
+    this.scale = scale; this.min = min; this.acc = 0; this.n = -30; this.calm = 0;
+    this.gpuMs = 0; this.gpuAt = 0; this.wait = 6; this.quiet = 0; this.probe = null;
+  }
+  // the GPU's own time per frame, when the device can measure it (see Game.frame)
+  gpu(ms) { this.gpuMs = ms; this.gpuAt = performance.now(); }
+  set(s) { s = Math.round(Math.min(1, Math.max(this.min, s)) * 40) / 40; if (s !== this.scale) { this.scale = s; this.n = -20; this.onScale(s); } }
   frame(dt) {
     if (dt > 0.1) return; // hitches and tab switches
     if (++this.n <= 0) return;
     this.acc += dt;
     if (this.n < 30) return;
-    const avg = this.acc / this.n; this.acc = 0; this.n = 0;
-    let s = this.scale;
-    if (avg > 0.0175) { s = Math.max(this.min, s * Math.sqrt(0.0162 / avg) * 0.98); this.calm = 0; } // pixels scale with the square
-    else if (avg < 0.0135) { if (++this.calm >= 3) { s = Math.min(1, s + 0.05); this.calm = 0; } }
-    else this.calm = 0;
-    s = Math.round(s * 40) / 40;
-    if (s !== this.scale) { this.scale = s; this.n = -20; this.onScale(s); }
+    const avg = this.acc / this.n, win = this.acc; this.acc = 0; this.n = 0;
+    const s = this.scale;
+    // the GPU's time, if known (a frame paced by the display says nothing of how much is to spare)
+    if (performance.now() - this.gpuAt < 1500 && this.gpuMs > 0) {
+      const g = this.gpuMs;
+      if (g > 14.5 || avg > 0.0185) { this.calm = 0; return this.set(s * Math.sqrt(12.5 / Math.max(g, avg * 1000 * 0.8)) * 0.98); }
+      if (g < 10 && avg < 0.0175) { if (++this.calm >= 3) { this.calm = 0; this.set(s + 0.05); } } else this.calm = 0;
+      return;
+    }
+    // otherwise by the frame time alone: down at once when slow
+    if (avg > 0.0175) {
+      this.calm = 0; this.quiet = 0;
+      // a step up that did not hold: back to where it was, and wait longer before the next try
+      if (this.probe) { const back = this.probe; this.probe = null; this.wait = Math.min(120, this.wait * 2); return this.set(back); }
+      return this.set(s * Math.sqrt(0.0162 / avg) * 0.98);
+    }
+    if (this.probe) { if (++this.calm >= 2) { this.probe = null; this.calm = 0; this.wait = 6; } return; }
+    // a display faster than 60 Hz shows the room to spare directly
+    if (avg < 0.0135) { if (++this.calm >= 3) { this.calm = 0; this.set(s + 0.05); } return; }
+    this.calm = 0;
+    // at 60 Hz the frame time sits on the display's beat whatever the load: now and then try a
+    // little more resolution, and keep it only if the frames still come on time
+    if (s < 1 && (this.quiet += win) > this.wait) { this.quiet = 0; this.probe = s; this.set(s + 0.05); }
   }
 }
 export { convertToTexture };
