@@ -222,6 +222,12 @@ export class TouchControls {
     else if (a.hold) later(() => this.release(a.hold));
   }
 
+  // a finger turning the view: on the look side of the screen, or on FIRE (which also aims)
+  lookHeld() {
+    for (const p of this.ptr.values()) if ((p.kind === 'look' && !p.throw) || (p.kind === 'btn' && ACT[p.name].look)) return true;
+    return false;
+  }
+
   onFoot() {
     const pl = this.g.player;
     return pl.alive && pl.mode === 'ground' && !pl.riding && !pl.finisher && !this.g.recon.drone.on && !this.g.hud.mapOpen;

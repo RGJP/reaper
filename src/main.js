@@ -24,6 +24,7 @@ import { Gun } from './guns.js';
 import { buildBikeMesh } from './vehicle.js';
 import { Weather } from './weather.js';
 import { Campaign, loadSave, clearSave } from './campaign.js';
+import { AimAssist } from './aimassist.js';
 import { FINALE } from './story.js';
 import { TOUCH, TouchControls } from './touch.js';
 
@@ -88,7 +89,7 @@ function todAt(h) {
   o.night = (o.light ?? 1) < 0.45;
   return o;
 }
-const DEFAULTS = { weather: 'clear', tod: 'day', sens: 1, ads: 0.7, raw: true, quality: 'high', fps: false, fov: 78, volume: 0.7, difficulty: 'easy', touchSens: 1 };
+const DEFAULTS = { weather: 'clear', tod: 'day', sens: 1, ads: 0.7, raw: true, quality: 'high', fps: false, fov: 78, volume: 0.7, difficulty: 'easy', touchSens: 1, aimAssist: true };
 // Bumped when the defaults change in a way every player should get once: saved settings from before
 // are moved onto the new defaults for those keys (choices made afterwards are kept).
 const SETTINGS_REV = 2, REV_KEYS = { 2: { difficulty: 'easy', quality: 'high' } };
@@ -106,6 +107,7 @@ const SETTINGS = [
   { k: 'touchSens', group: 'Mouse & aim', only: 'touch', label: 'Look sensitivity', type: 'range', min: 0.2, max: 3, step: 0.01, fmt: (v) => v.toFixed(2) },
   { k: 'sens', group: 'Mouse & aim', only: 'mouse', label: 'Mouse sensitivity', type: 'range', min: 0.1, max: 3, step: 0.01, fmt: (v) => v.toFixed(2) },
   { k: 'ads', group: 'Mouse & aim', label: 'Aim-down-sights sensitivity', type: 'range', min: 0.2, max: 1.5, step: 0.01, fmt: (v) => v.toFixed(2) },
+  { k: 'aimAssist', group: 'Mouse & aim', only: 'touch', label: 'Aim assist (down the sights)', type: 'check' },
   { k: 'fov', group: 'Mouse & aim', label: 'Field of view', type: 'range', min: 60, max: 100, step: 1, fmt: (v) => `${Math.round(v)}°` },
   { k: 'volume', group: 'Display & sound', label: 'Volume', type: 'range', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
   { k: 'raw', group: 'Mouse & aim', only: 'mouse', label: 'Raw mouse input (no OS acceleration)', type: 'check' },
@@ -288,6 +290,7 @@ class Game {
 
     this.input = new Input(r.domElement);
     this.touch = TOUCH ? new TouchControls(this) : null;
+    this.aimAssist = TOUCH ? new AimAssist(this) : null;
     this.timer = new THREE.Timer();
     this.menuT = 0;
 
@@ -361,6 +364,7 @@ class Game {
     const st = this.settings;
     this.player.sens = st.sens;
     this.player.adsSens = st.ads;
+    if (this.aimAssist) this.aimAssist.on = !!st.aimAssist;
     this.player.baseFov = st.fov;
     this.audio.setVolume(st.volume);
     const q = QUALITY[st.quality] || QUALITY.balanced;
