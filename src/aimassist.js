@@ -7,6 +7,7 @@
 //  - tracking: with a finger down, the view follows part of an enemy's movement across the screen
 //  - settle: raising the sights close to an enemy eases them part of the way onto him, at most
 //    once every so often, so tapping AIM over and over doesn't work as a lock-on
+import * as THREE from 'three';
 import { angleWrap, clamp, smoothstep } from './util.js';
 import { seeThrough } from './physics.js';
 
@@ -22,7 +23,7 @@ const AA = {
   settleT: 0.2,            // ...over this many seconds
   settleCd: 1.5,           // seconds before raising the sights settles again
 };
-const _v = { x: 0, y: 0, z: 0 };
+const _v = new THREE.Vector3(), _dir = new THREE.Vector3();
 
 export class AimAssist {
   constructor(game) {
@@ -60,15 +61,24 @@ export class AimAssist {
     const t = this.g.time;
     if (b._aaT !== undefined && t - b._aaT < 0.12) return b._aaClear;
     b._aaT = t;
-    const dir = this._d || (this._d = eye.clone());
-    dir.set(x / d, y / d, z / d);
-    b._aaClear = !this.g.physics.raycast(eye, dir, d - 0.6, seeThrough);
+    _dir.set(x / d, y / d, z / d);
+    b._aaClear = !this.g.physics.raycast(eye, _dir, d - 0.6, seeThrough);
     return b._aaClear;
   }
 
   // Called with the turn the player asked for this frame (radians, already scaled by sensitivity).
   // Returns the turn to apply.
+  // A fault in here must never stop the game: it turns the assist off and the look carries on unassisted.
   apply(pl, dt, turnYaw, turnPitch, fingerDown) {
+    if (this.broken) return [turnYaw, turnPitch];
+    try {
+      const r = this.assist(pl, dt, turnYaw, turnPitch, fingerDown);
+      return Number.isFinite(r[0]) && Number.isFinite(r[1]) ? r : [turnYaw, turnPitch];
+    }
+    catch (e) { this.broken = true; console.error('aim assist turned off:', e); return [turnYaw, turnPitch]; }
+  }
+
+  assist(pl, dt, turnYaw, turnPitch, fingerDown) {
     const g = this.g;
     const ads = this.on && pl.fp && pl.alive && pl.mode === 'ground' && !pl.riding && !g.recon.drone.on && !g.hud.mapOpen;
     const rising = ads && !this.wasAds; this.wasAds = ads;
