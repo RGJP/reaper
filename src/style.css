@@ -584,3 +584,6 @@ html.touch #menu, html.touch #pause .pz-main, html.touch #endscreen { touch-acti
 #clock24 { position: absolute; left: 10px; bottom: 6px; font-size: 13px; letter-spacing: 1.5px; color: rgba(236, 240, 230, 0.8); text-shadow: 0 1px 2px #000; font-variant-numeric: tabular-nums; pointer-events: none; }
 html.touch #clock24 { left: calc(10px + env(safe-area-inset-left)); bottom: calc(4px + env(safe-area-inset-bottom)); font-size: 12px; }
 #hud.dronecam #clock24 { display: none; }
+
+/* start screen: the build is a prototype */
+#menu .proto { display: inline-block; background: #1f5fbf; color: #fff; font-size: 13px; font-weight: 600; letter-spacing: 4px; padding: 5px 16px; margin-bottom: 10px; text-transform: uppercase; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45); }
