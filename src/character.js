@@ -666,9 +666,10 @@ export class CharacterModel {
     mt.updateMatrix(); gun.group.updateMatrix(); gun.pivot.updateMatrix();
     _gun.multiplyMatrices(mt.matrix, gun.group.matrix).multiply(gun.pivot.matrix);
     const turn = _qj.copy(mt.quaternion).multiply(gun.pivot.quaternion);
-    // a reload fetches its magazine from the pouches on the chest
+    // a reload fetches its magazine from the pouches on the front of the chest (the hand out at the pouch's face:
+    // a pistol's magazine, standing up in the hand, sits further out still)
     // (lying down the belly is on the ground: the hand goes to one higher up, under the raised chest)
-    gun.pouch.set(lerp(-0.07, -0.13, s.prone ? this.flatK ?? 1 : 0), lerp(0.17, 0.3, s.prone ? this.flatK ?? 1 : 0), lerp(-0.24, -0.2, s.prone ? this.flatK ?? 1 : 0)).applyMatrix4(_mb.copy(_gun).invert());
+    gun.pouch.set(lerp(-0.07, -0.13, s.prone ? this.flatK ?? 1 : 0), lerp(0.17, 0.3, s.prone ? this.flatK ?? 1 : 0), lerp(gun.spec.pistol ? -0.29 : -0.265, -0.2, s.prone ? this.flatK ?? 1 : 0)).applyMatrix4(_mb.copy(_gun).invert());
     const spot = (i, o) => { const a = i ? gun.right : gun.left; o.copy(a.position).applyMatrix4(_gun); _q2.copy(turn).multiply(a.quaternion); return o.add(_t2.copy(WRISTS[i]).applyQuaternion(_q2)); };
     // right hand
     if (cock > 0.02) { this.throwArm(cock, toss, 1 - Math.exp(-24 * dt)); this.hand(1, null, 0.3); this.cocked = 0.25; }
