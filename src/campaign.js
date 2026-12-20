@@ -461,7 +461,7 @@ export class Campaign {
     if (silent) return;
     const g = this.g, b = this.bases.find((x) => x.tasks.includes(t));
     (this.save.done || (this.save.done = [])).push(`${b.name}:${t.kind}`); this.store();
-    g.hud.toast(b === this.current() ? `Objective complete: ${t.label}` : `${b.name}: ${t.label} (done ahead of orders)`); g.audio.ping();
+    g.hud.toast(b === this.current() ? `Objective complete: ${t.label}` : `${b.name}: ${t.label} (done ahead of orders)`); g.audio.done();
     this.advance();
   }
   // Clear the site in hand once everything there is done, and move on to the next (which may be done
@@ -509,7 +509,8 @@ export class Campaign {
     const beat = Math.floor(this.hold / 0.5);
     this.hold += dt;
     if (job.t && job.t.plant && Math.floor(this.hold / 0.3) !== Math.floor((this.hold - dt) / 0.3)) g.audio.beep(pl.pos, 1250 + (Math.floor(this.hold / 0.3) % 3) * 180, 0.045, 0.22); // arming it: keypad chirps
-    if (Math.floor(this.hold / 0.5) !== beat) job.camp ? g.audio.cloth() : job.t.plant ? null : g.audio.ping();
+    if (Math.floor(this.hold / 0.5) !== beat) job.camp ? g.audio.cloth() : job.t.plant ? null : job.t.kind === 'rescue' ? g.audio.creak(job.t.pos) : null;
+    if (job.t && !job.t.plant && job.t.kind !== 'rescue' && Math.floor(this.hold / 0.35) !== Math.floor((this.hold - dt) / 0.35)) g.audio.chirp(job.t.pos); // the download ticking over
     g.hud.progress(job.label, this.hold / job.time);
     if (this.hold >= job.time) {
       this.hold = 0; g.hud.progress(null);
@@ -840,7 +841,7 @@ export class Campaign {
     if ((f.beepT -= dt) > 0) { if (f.beepT < 2.05 && led) led.material = this.dartLedOff; return; }
     f.beepT = 2.2; if (led) led.material = this.dartLedOn;
     const p = f.m.position;
-    this.g.audio.ping(p);
+    this.g.audio.dartPing(p);
     const L = f.lurer;
     if (!(L && L.alive && L.coin === f && L.state === 'suspect')) f.lurer = this.lure(p, f);
   }

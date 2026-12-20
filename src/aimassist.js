@@ -1,7 +1,7 @@
 // Aim assist for touch screens, down the sights only. A thumb on glass can't make the last pixel of a
-// correction, so this helps with that and nothing more. It never locks on: every part of it fades out
-// towards the edge of a small zone round each enemy, and all of it but the settle works only while
-// the player is turning the view themselves.
+// correction, so with the sights up close to an enemy it all but locks on: inside a zone round him the
+// view is drawn steadily onto his chest and follows him as he moves. Every part fades out towards the
+// edge of the zone, so swinging away from him is never fought.
 //  - slowdown: the view turns more slowly over an enemy, so the sights stay on him more easily
 //  - pull: some of the player's own turning is bent towards the enemy (none at all if the view is still)
 //  - tracking: with a finger down, the view follows part of an enemy's movement across the screen
@@ -12,17 +12,18 @@ import { angleWrap, clamp, smoothstep } from './util.js';
 import { seeThrough } from './physics.js';
 
 const AA = {
-  radius: 1.4,             // metres round the chest where help starts...
-  minA: 0.016, maxA: 0.1,  // ...as an angle: about 0.9° far off up to 5.7° close in
+  radius: 2.2,             // metres round the chest where help starts...
+  minA: 0.03, maxA: 0.16,  // ...as an angle: about 1.7° far off up to 9° close in
   range: 150,              // metres
   full: 0.55,              // full strength inside this share of the zone, fading to none at its edge
-  slow: 0.55,              // the look slows by up to this much over the target
-  pull: 0.4,               // up to this share of the player's own turning goes towards the target
-  track: 0.65,             // share of the target's movement across the view that the view follows
-  vert: 0.7,               // the vertical part of the pull, tracking and settle is weaker
-  settle: 0.6,             // the settle closes this share of the gap...
-  settleT: 0.2,            // ...over this many seconds
-  settleCd: 1.5,           // seconds before raising the sights settles again
+  slow: 0.7,               // the look slows by up to this much over the target
+  pull: 0.8,               // up to this share of the player's own turning goes towards the target
+  magnet: 7,               // the steady draw onto him, a rate per second (fades with the zone)
+  track: 1,                // share of the target's movement across the view that the view follows
+  vert: 0.85,              // the vertical part of the pull, tracking and settle is weaker
+  settle: 0.9,             // the settle closes this share of the gap...
+  settleT: 0.18,           // ...over this many seconds
+  settleCd: 0.6,           // seconds before raising the sights settles again
 };
 const _v = new THREE.Vector3(), _dir = new THREE.Vector3();
 
@@ -102,10 +103,12 @@ export class AimAssist {
       dy += (ey / e) * p / cp; dp += (ep / e) * p * AA.vert;
     }
     // tracking: follow part of the target's own drift across the view (his walking, and our strafing)
-    if (fingerDown && this.bot === b && dt > 0) {
+    if (this.bot === b && dt > 0) {
       const my = clamp(angleWrap(ty - this.ty), -0.03, 0.03), mp = clamp(tp - this.tp, -0.03, 0.03);
       dy += my * AA.track * w; dp += mp * AA.track * AA.vert * w;
     }
+    // the magnet: drawn onto him steadily, hardest near the middle of the zone
+    if (dt > 0) { const f = (1 - Math.exp(-AA.magnet * dt)) * w * w; dy += ry * f; dp += ep * f * AA.vert; }
     // settle on raising the sights
     if (rising && g.time - this.settleAt > AA.settleCd) { this.settleT = AA.settleT; this.settleAt = g.time; }
     if (this.settleT > 0) {

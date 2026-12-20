@@ -3,7 +3,9 @@
 // place in a box that wraps round the camera, so nothing is ever spawned or moved on the CPU.
 import * as THREE from 'three';
 
-const N = 2600, SPAN = 30, TALL = 14;
+const N = 2600, SPAN = 30, TALL = 14, ROOMS = 8;
+// the nearest buildings round the camera, shared by snow and rain: x0,z0,x1,z1 and floor, roof
+const roomA = Array.from({ length: ROOMS }, () => new THREE.Vector4(0, 0, 0, 0)), roomB = Array.from({ length: ROOMS }, () => new THREE.Vector2(0, 0));
 
 export class Weather {
   constructor(scene) {
@@ -14,11 +16,11 @@ export class Weather {
     geo.setAttribute('seed', new THREE.BufferAttribute(seed, 4));
     this.u = {
       uTime: { value: 0 }, uEye: { value: new THREE.Vector3() }, uAmt: { value: new THREE.Vector4() }, uScale: { value: 400 },
-      uFog: { value: new THREE.Color() }, uFogFar: { value: 400 }, uLight: { value: 1 },
+      uFog: { value: new THREE.Color() }, uFogFar: { value: 400 }, uLight: { value: 1 }, uRoomA: { value: roomA }, uRoomB: { value: roomB },
     };
     this.mesh = new THREE.Points(geo, new THREE.ShaderMaterial({
       uniforms: this.u, transparent: true, depthWrite: false,
-      vertexShader: `attribute vec4 seed; uniform float uTime, uScale, uLight; uniform vec3 uEye; uniform vec4 uAmt; varying vec4 vC; varying float vRot;
+      vertexShader: `attribute vec4 seed; uniform float uTime, uScale, uLight; uniform vec3 uEye; uniform vec4 uAmt; uniform vec4 uRoomA[8]; uniform vec2 uRoomB[8]; varying vec4 vC; varying float vRot;
         void main() {
           // x: snow, y: leaves, z: dust, w: seeds; each flake is one of them
           // which kind it is follows the local mix; how many are out follows how much of it there is
@@ -33,6 +35,11 @@ export class Weather {
                         seed.z * ${SPAN.toFixed(1)} + sin(t * 0.7 + seed.x * 7.0) * drift * 0.8);
           vec3 box = vec3(${SPAN.toFixed(1)}, ${TALL.toFixed(1)}, ${SPAN.toFixed(1)});
           p = uEye + mod(p - uEye + box * 0.5, box) - box * 0.5;
+          // nothing falls indoors: a flake inside any of the nearest buildings is not drawn
+          float outside = 1.0;
+          for (int i = 0; i < 8; i++) { vec4 r = uRoomA[i]; vec2 h = uRoomB[i];
+            if (p.x > r.x && p.x < r.z && p.z > r.y && p.z < r.w && p.y > h.x && p.y < h.y) outside = 0.0; }
+          amt *= outside;
           vec4 mv = viewMatrix * vec4(p, 1.0);
           float d = -mv.z, near = smoothstep(0.4, 1.5, d), edge = 1.0 - smoothstep(${(SPAN * 0.32).toFixed(1)}, ${(SPAN * 0.5).toFixed(1)}, length(p.xz - uEye.xz));
           float size = dot(kind, vec4(0.11, 0.12, 0.03, 0.04)) * (0.7 + 0.6 * seed.x);
@@ -58,9 +65,25 @@ export class Weather {
     this.amt = new THREE.Vector4();
   }
 
+  // the nearest buildings, for keeping the snow and rain out of them
+  rooms(eye, houses) {
+    const near = [];
+    for (const h of houses) {
+      if (h.top === undefined) continue;
+      const dx = Math.max(h.minX - eye.x, 0, eye.x - h.maxX), dz = Math.max(h.minZ - eye.z, 0, eye.z - h.maxZ), d = dx * dx + dz * dz;
+      if (d > 26 * 26) continue;
+      if (near.length < ROOMS) near.push([d, h]); else { let m = 0; for (let i = 1; i < ROOMS; i++) if (near[i][0] > near[m][0]) m = i; if (d < near[m][0]) near[m] = [d, h]; }
+    }
+    for (let i = 0; i < ROOMS; i++) {
+      const h = near[i] && near[i][1];
+      if (h) { roomA[i].set(h.minX, h.minZ, h.maxX, h.maxZ); roomB[i].set(h.y0, h.top); } else { roomA[i].set(0, 0, 0, 0); roomB[i].set(0, 0); }
+    }
+  }
+
   setLight(k) { this.u.uLight.value = k; this.light = k; if (this.rain) this.rain.u.uLight.value = k; }
   // w: the biome weights where the camera is [forest, snow, desert, swamp, autumn]
-  update(dt, eye, w, height, rain = 0) {
+  update(dt, eye, w, height, rain = 0, houses = null) {
+    if (houses) this.rooms(eye, houses);
     if (rain > 0 && !this.rain) { this.rain = new Rain(this.mesh.parent); this.rain.u.uLight.value = this.light ?? 1; }
     if (this.rain) this.rain.update(dt, eye, rain * (1 - w[1]) * (1 - w[2] * 0.85));
     w = rain > 0 ? [w[0], Math.min(1, w[1] * (1 + rain * 1.5)), w[2], w[3], w[4]] : w; // up in the snow, the same front brings a blizzard
@@ -85,10 +108,10 @@ class Rain {
     for (let i = 0; i < RN; i++) { const a = Math.random(), b = Math.random(), c = Math.random(), d = Math.random(); for (let e = 0; e < 2; e++) seed.set([a, b, c, e], (i * 2 + e) * 4); void d; }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('seed', new THREE.BufferAttribute(seed, 4));
-    this.u = { uTime: { value: 0 }, uEye: { value: new THREE.Vector3() }, uAmt: { value: 0 }, uLight: { value: 1 } };
+    this.u = { uTime: { value: 0 }, uEye: { value: new THREE.Vector3() }, uAmt: { value: 0 }, uLight: { value: 1 }, uRoomA: { value: roomA }, uRoomB: { value: roomB } };
     this.mesh = new THREE.LineSegments(geo, new THREE.ShaderMaterial({
       uniforms: this.u, transparent: true, depthWrite: false,
-      vertexShader: `attribute vec4 seed; uniform float uTime, uAmt; uniform vec3 uEye; varying float vA;
+      vertexShader: `attribute vec4 seed; uniform float uTime, uAmt; uniform vec3 uEye; uniform vec4 uRoomA[8]; uniform vec2 uRoomB[8]; varying float vA;
         void main() {
           float t = uTime + seed.z * 20.0, fall = 13.0 + seed.x * 4.0;
           vec3 vel = vec3(2.2, -fall, 0.9);
@@ -96,7 +119,11 @@ class Rain {
           vec3 box = vec3(${RS.toFixed(1)}, ${RT.toFixed(1)}, ${RS.toFixed(1)});
           p = uEye + mod(p - uEye + box * 0.5, box) - box * 0.5;
           p -= vel * 0.03 * seed.w; // the streak a drop draws in the eye
-          float on = step(fract(seed.x * 17.3 + seed.y * 5.1), uAmt);
+          // nothing falls indoors: a flake inside any of the nearest buildings is not drawn
+          float outside = 1.0;
+          for (int i = 0; i < 8; i++) { vec4 r = uRoomA[i]; vec2 h = uRoomB[i];
+            if (p.x > r.x && p.x < r.z && p.z > r.y && p.z < r.w && p.y > h.x && p.y < h.y) outside = 0.0; }
+          float on = step(fract(seed.x * 17.3 + seed.y * 5.1), uAmt) * outside;
           float edge = 1.0 - smoothstep(${(RS * 0.3).toFixed(1)}, ${(RS * 0.5).toFixed(1)}, length(p.xz - uEye.xz));
           vec4 mv = viewMatrix * vec4(p, 1.0);
           vA = on * edge * smoothstep(0.5, 2.0, -mv.z) * 0.3;

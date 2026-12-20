@@ -940,7 +940,7 @@ export class World {
     const odd = f.rot & 1, hw = (odd ? d : w) / 2, hd = (odd ? w : d) / 2;
     const [ox, oz] = rotXZ(0, 1, f.rot), [sx, sz] = rotXZ(1, 0, f.rot);
     const dc = this.wpos(f, 0, 0, d / 2);
-    this.houses.push({ minX: f.x - hw, maxX: f.x + hw, minZ: f.z - hd, maxZ: f.z + hd, door: { x: dc.x, z: dc.z, ox, oz, sx, sz, w: door } });
+    this.houses.push({ minX: f.x - hw, maxX: f.x + hw, minZ: f.z - hd, maxZ: f.z + hd, y0: f.y - 1, top: f.y + fy + H + 0.3, door: { x: dc.x, z: dc.z, ox, oz, sx, sz, w: door } });
     return f;
   }
 

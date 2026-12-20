@@ -561,7 +561,20 @@ export class Audio {
   rackFwd() { if (!this._foley('boltfwd')) { this._clack(0, 2900, 0.6, 0.05); this._clack(0.03, 1100, 0.4, 0.07); } }
   gear() { if (this.ctx) { const t = this.ctx.currentTime; this._noise(this.master, t, 0.05, 3200, 2, 0.05); this._noise(this.master, t + 0.05, 0.04, 1800, 2, 0.05); } }
   breath() { if (this.ctx) for (let i = 0; i < 3; i++) this._noise(this.master, this.ctx.currentTime + i * 0.75, 0.45, 900, 0.7, 0.12); }
-  ping() { if (this.ctx) { const t = this.ctx.currentTime; this._tone(this.master, t, 0.05, 1500, 1480, 0.1); this._tone(this.master, t + 0.07, 0.07, 1950, 1930, 0.1); } }
+  // an objective done: two soft notes, a fifth apart, on the radio in the ear
+  done() { if (this.ctx) { const t = this.ctx.currentTime; this._tone(this.master, t, 0.16, 784, 784, 0.07, 'triangle'); this._tone(this.master, t + 0.13, 0.3, 1175, 1175, 0.07, 'triangle'); } }
+  // a computer at work: a quiet burst of data chirps, a few short random tones close together
+  chirp(pos) {
+    if (!this.ctx) return;
+    const { node } = this._out(pos), t = this.ctx.currentTime;
+    for (let i = 0, n = 3 + (Math.random() * 3 | 0); i < n; i++) { const f = 1800 + Math.random() * 2600; this._tone(node, t + i * 0.045 + Math.random() * 0.02, 0.025, f, f, 0.035, 'square'); }
+  }
+  // bolt cutters biting into a hasp: a short steel creak and a dull click
+  creak(pos) {
+    if (!this.ctx) return;
+    const { node } = this._out(pos), t = this.ctx.currentTime;
+    this._noise(node, t, 0.16, 2400 + Math.random() * 600, 9, 0.12); this._tone(node, t + 0.12, 0.04, 620, 380, 0.12, 'triangle');
+  }
   spotted() { if (this.ctx) { const t = this.ctx.currentTime; this._tone(this.master, t, 0.35, 300, 210, 0.14, 'sawtooth'); this._noise(this.master, t, 0.1, 700, 1, 0.2); } }
   // "!": a soldier has spotted you. A dramatic stab, built here from oscillators (so it plays though the
   // rest of the synthesis is off): a brassy, dissonant chord that hits hard and snaps shut, a high ring
@@ -706,7 +719,7 @@ export class Audio {
   // sparks crackling over it, and the thin whine of the dart leaving.
   dart() {
     const c = this.ctx; if (!c || !this.noise) return;
-    const t = c.currentTime + 0.005, out = c.createGain(); out.gain.value = 0.7; out.connect(this.master);
+    const t = c.currentTime + 0.005, out = c.createGain(); out.gain.value = 0.32; out.connect(this.master);
     // the buzz: a sawtooth, its pitch shaken by a square wave, through a band that gives it bite
     const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1700; bp.Q.value = 0.9; bp.connect(out);
     const buzz = this._zt(bp, t, 0.2, 140, 70, 0.9, 'sawtooth');
@@ -720,12 +733,12 @@ export class Audio {
     // the dart away: a falling whistle
     this._zt(out, t + 0.03, 0.14, 3400, 1300, 0.08, 'sine');
   }
-  // a planted dart: a sonar ping, a clean tone that rings and fades, with a softer echo after it
-  ping(pos) {
+  // a planted dart: a quiet sonar ping, a clean tone that rings and fades, with a softer echo after it
+  dartPing(pos) {
     if (!this.ctx) return;
     const { node } = this._out(pos), t = this.ctx.currentTime + 0.005;
-    this._zt(node, t, 0.45, 1480, 1460, 0.42, 'sine'); this._zt(node, t, 0.2, 2960, 2940, 0.08, 'sine');
-    this._zt(node, t + 0.22, 0.35, 1480, 1470, 0.12, 'sine');
+    this._zt(node, t, 0.4, 1480, 1460, 0.15, 'sine'); this._zt(node, t, 0.16, 2960, 2940, 0.025, 'sine');
+    this._zt(node, t + 0.22, 0.3, 1480, 1470, 0.04, 'sine');
   }
   // a coin ringing on the ground: three bright bounces, each quicker and softer
   coin(pos) {

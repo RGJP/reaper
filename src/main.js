@@ -720,7 +720,7 @@ class Game {
       fog.color.lerp(wc, wx.fk); fog.near *= wx.near; fog.far *= wx.far;
     }
     this.world.setSkyHorizon(fog.color);
-    this.weather.update(dt, cam, this.world.biomeAt(cam.x, cam.z), this.renderer.domElement.height, wx ? wx.rain : 0);
+    this.weather.update(dt, cam, this.world.biomeAt(cam.x, cam.z), this.renderer.domElement.height, wx ? wx.rain : 0, this.world.houses);
     // rain hiss (audio.setRain) is off for now: the white noise sounded bad
   }
 
