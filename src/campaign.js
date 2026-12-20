@@ -336,7 +336,13 @@ export class Campaign {
     const g = this.g;
     this.bodies.push(victim); if (this.bodies.length > 24) this.bodies.shift();
     victim.diedAt = g.time; victim.deathPos = victim.pos.clone(); victim.missed = false;
-    if (victim.pos.distanceToSquared(g.camera.position) < 150 * 150) g.effects.bloodPool(victim.pos, g.physics.groundAt(victim.pos.x, victim.pos.z, victim.pos.y + 0.5, 0.1));
+    if (victim.pos.distanceToSquared(g.camera.position) < 150 * 150) {
+      const { x, z } = victim.pos, top = victim.pos.y + 0.5, G = (a, b) => g.physics.groundAt(x + a, z + b, top, 0.1), e = 0.45;
+      const y = G(0, 0), dx = G(e, 0) - G(-e, 0), dz = G(0, e) - G(0, -e);
+      // the slope under him, unless a step or a kerb is in it (then the pool lies flat)
+      const n = Math.abs(dx) < 0.5 && Math.abs(dz) < 0.5 ? new THREE.Vector3(-dx, 2 * e, -dz).normalize() : null;
+      g.effects.bloodPool(victim.pos, y, n);
+    }
     if (killer && killer.isPlayer) this.save.kills++;
     victim.group.wipedAt = g.time;
     for (const b of this.bases) if (b.commander === victim) { const t = b.tasks.find((x) => x.kind === 'boss'); if (t) this.finish(t); }

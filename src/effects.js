@@ -3,6 +3,42 @@ import * as THREE from 'three';
 import { noiseMap } from './surface.js';
 
 const _d = new THREE.Vector3(), _s = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1), _one = new THREE.Vector3(1, 1, 1), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
+const _m2 = new THREE.Matrix4(), _pq = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0);
+
+// Four pools of blood, drawn once: a field of overlapping blobs (one big body, lobes pushing out of its
+// edge, a few drops off to the side) cut at a level, so the edge comes out rounded and irregular. The
+// colour runs from near-black where it is deep to a brighter, thinner red at the rim.
+function bloodTexture() {
+  const N = 256, S = N * 2, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const x = cv.getContext('2d'), img = x.createImageData(S, S), D = img.data;
+  let seed = 11; const R = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let t = 0; t < 4; t++) {
+    const ox = (t & 1) * N, oy = (1 - (t >> 1)) * N, balls = [];
+    // the body of it: a few overlapping pools that ran together, not one round one
+    const core = 2 + Math.floor(R() * 3);
+    for (let i = 0; i < core; i++) { const a = R() * 6.283, d = i ? 0.05 + R() * 0.1 : 0; balls.push([0.5 + Math.cos(a) * d, 0.5 + Math.sin(a) * d, (i ? 0.08 : 0.12) + R() * 0.05]); }
+    // small lobes all round the edge, and a few runs that crept further over the ground
+    const lobes = 14 + Math.floor(R() * 8);
+    for (let i = 0; i < lobes; i++) {
+      const a = R() * 6.283, d = 0.14 + R() * 0.1, r = 0.018 + R() * 0.04; balls.push([0.5 + Math.cos(a) * d, 0.5 + Math.sin(a) * d, r]);
+      if (R() < 0.25) for (let k = 1; k < 5; k++) balls.push([0.5 + Math.cos(a + k * 0.04) * (d + k * r * 0.8), 0.5 + Math.sin(a + k * 0.04) * (d + k * r * 0.8), r * (1 - k * 0.17)]);
+    }
+    for (let i = 0; i < 7; i++) { const a = R() * 6.283, d = 0.33 + R() * 0.12; balls.push([0.5 + Math.cos(a) * d, 0.5 + Math.sin(a) * d, 0.007 + R() * 0.014]); }
+    for (let py = 0; py < N; py++) for (let px = 0; px < N; px++) {
+      const u = (px + 0.5) / N, v = (py + 0.5) / N;
+      let f = 0;
+      for (const [bx, by, r] of balls) { const dd = (u - bx) ** 2 + (v - by) ** 2; f += (r * r) / (dd + 1e-6); }
+      // a crisp edge (a pixel or two of anti-aliasing), a thin darker rim where it has started to dry,
+      // and a faint mottling over the rest
+      const edge = Math.min(1, Math.max(0, (f - 1) / 0.06)), rim = Math.max(0, 1 - (f - 1) / 0.35), mot = 0.96 + 0.04 * Math.sin(u * 9 + Math.sin(v * 7) * 2) * Math.sin(v * 8 + Math.sin(u * 6) * 2);
+      const o = ((oy + py) * S + ox + px) * 4, c = mot * (1 - 0.5 * rim);
+      D[o] = 74 * c; D[o + 1] = 5 * c; D[o + 2] = 5 * c; D[o + 3] = edge * 238;
+    }
+  }
+  x.putImageData(img, 0, 0);
+  const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
+  return tx;
+}
 
 export class Effects {
   constructor(scene) {
@@ -66,10 +102,15 @@ export class Effects {
     this.holes.frustumCulled = false; this.holes.renderOrder = 25; for (let i = 0; i < H; i++) this.holes.setMatrixAt(i, _m.makeScale(0, 0, 0)); scene.add(this.holes);
     this.hi = 0;
 
-    // blood pooling under the fallen: dark, irregular, spreading for a while
-    const pg2 = new THREE.CircleGeometry(1, 11); pg2.rotateX(-Math.PI / 2);
-    { const a = pg2.attributes.position; for (let i = 1; i < a.count; i++) { const k = 0.75 + Math.random() * 0.4; a.setX(i, a.getX(i) * k); a.setZ(i, a.getZ(i) * k); } }
-    this.pools = new THREE.InstancedMesh(pg2, new THREE.MeshLambertMaterial({ color: '#3a0906', transparent: true, opacity: 0.88, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 32);
+    // blood pooling under the fallen: dark, wet, with an organic lobed edge that thins out to brighter red,
+    // a few drops thrown clear; four different shapes in one texture, each pool takes one of them
+    const pg2 = new THREE.PlaneGeometry(2, 2); pg2.rotateX(-Math.PI / 2);
+    const pm = new THREE.MeshPhongMaterial({ map: bloodTexture(), transparent: true, depthWrite: false, shininess: 90, specular: '#0e0606', polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+    pm.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 tile;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = vMapUv * 0.5 + tile;');
+    };
+    this.pools = new THREE.InstancedMesh(pg2, pm, 32);
+    this.poolTile = new THREE.InstancedBufferAttribute(new Float32Array(64), 2); pg2.setAttribute('tile', this.poolTile);
     this.pools.frustumCulled = false; this.pools.renderOrder = 24; this.pools.count = 0; scene.add(this.pools);
     this.poolList = [];
 
@@ -106,18 +147,21 @@ export class Effects {
   }
 
   // A body has come to rest here: blood spreads out under it over the next several seconds.
-  bloodPool(p, y) {
+  bloodPool(p, y, n = null) { // n: the ground's normal there, so the pool lies on a slope instead of cutting into it
     if (this.poolList.length >= 32) this.poolList.shift();
-    this.poolList.push({ x: p.x + (Math.random() - 0.5) * 0.3, y: y + 0.035, z: p.z + (Math.random() - 0.5) * 0.3, r: 0, max: 0.65 + Math.random() * 0.35, rot: Math.random() * 6, t: -1.5 });
+    this.poolList.push({ x: p.x + (Math.random() - 0.5) * 0.3, y: y + 0.03, n: n ? n.clone() : null, z: p.z + (Math.random() - 0.5) * 0.3, r: 0, max: 0.65 + Math.random() * 0.35, rot: Math.random() * 6, t: -1.5, tile: Math.floor(Math.random() * 4), sq: 0.8 + Math.random() * 0.25 });
   }
   updatePools(dt) {
     const L = this.poolList;
     if (!L.length) return;
     L.forEach((b, i) => {
       if (b.r < b.max) { b.t += dt; b.r = b.max * Math.min(1, Math.max(0, b.t) / 9) ** 0.6; }
-      this.pools.setMatrixAt(i, _m.makeRotationY(b.rot).scale(_s.set(Math.max(0.001, b.r), 1, Math.max(0.001, b.r) * 0.8)).setPosition(b.x, b.y, b.z));
+      _m.makeRotationY(b.rot).scale(_s.set(Math.max(0.001, b.r), 1, Math.max(0.001, b.r) * b.sq));
+      if (b.n) _m.premultiply(_m2.makeRotationFromQuaternion(_pq.setFromUnitVectors(_up, b.n)));
+      this.pools.setMatrixAt(i, _m.setPosition(b.x, b.y, b.z));
+      this.poolTile.setXY(i, (b.tile & 1) * 0.5, (b.tile >> 1) * 0.5);
     });
-    this.pools.count = L.length; this.pools.instanceMatrix.needsUpdate = true;
+    this.pools.count = L.length; this.pools.instanceMatrix.needsUpdate = true; this.poolTile.needsUpdate = true;
   }
   beginStreaks() { this.sn = 0; }
   streak(a, b, hot = false) {
