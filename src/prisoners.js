@@ -1,4 +1,4 @@
-// Prisoners in the detention cells: residents and Arden staff Ironclad has locked up. They kneel
+// Prisoners in the detention cells: islanders and inspectors Corvane has locked up. They kneel
 // with their hands tied until REAPER cuts the padlock; then they are told to stay down until the
 // prisoners cut loose get to their feet and run for it: out of the cell, through the nearest gate and
 // off into the wild, each their own way, and are gone once the player can no longer see them.
@@ -23,7 +23,7 @@ export class Prisoners {
       const t = b.tasks.find((x) => x.kind === 'rescue');
       if (t) t.wreck = () => this.free(cell);
       cell.people = [];
-      if (b.cleared) { this.swing(cell, 1.4); continue; }
+      if (b.cleared || (t && t.done)) { this.swing(cell, 1.4); continue; } // already freed
       for (const s of cell.spots) {
         const m = new CharacterModel(OUTFITS[n++ % OUTFITS.length]);
         m.root.position.set(s.x, s.y, s.z); m.root.rotation.y = s.yaw;

@@ -357,7 +357,7 @@ export function buildSoldier(o, fine = true) {
         S.box(0.004, 0.036, 0.055, x + s * 0.0915, 1.437, z, '#39402f', sh); // patch
         S.loft([[x, 1.012, z, 0.0435, 0.047, el, C.strap], [x, 0.99, z, 0.042, 0.046, el, C.strap]], { seg: 10 });
         if (!right) S.chunk(0.04, 0.02, 0.04, x - s * -0.04, 0.998, z, '#151716', el, { cut: 0.25, rz: Math.PI / 2 }); // watch
-      } else S.box(0.006, 0.05, 0.065, x + s * 0.083, 1.45, z, o.band || '#6e2a24', sh); // Ironclad arm patch
+      } else S.box(0.006, 0.05, 0.065, x + s * 0.083, 1.45, z, o.band || '#6e2a24', sh); // Corvane arm patch
     }
   }
 

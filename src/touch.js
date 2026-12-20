@@ -41,7 +41,7 @@ const ACT = {
 // The drawer: everything used now and then.
 const DRAWER = [
   ['KeyB', 'Motorbike'], ['KeyH', 'Helicopter'], ['KeyZ', 'Fire mode'],
-  ['KeyQ', 'Shoulder'], ['Tab', 'Next base'], ['KeyJ', 'Briefing'],
+  ['KeyQ', 'Shoulder'], ['KeyJ', 'Briefing'],
 ];
 
 const R = 54; // stick radius, CSS pixels

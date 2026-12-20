@@ -135,7 +135,7 @@ const CONTROL_GROUPS = [
   ['Combat', [['LMB', 'fire · use item'], ['RMB', 'aim down sights'], ['Q / E', 'lean while aiming'], ['Shift', 'zoom in while aiming'], ['R', 'reload'], ['Z', 'semi / full auto'], ['F', 'frag: hold to aim, release'], ['Mouse 3', 'knife takedown'], ['G', 'interrogate from behind · drag body']]],
   ['Recon & kit', [['Aim / drone', 'enemies get marked on the map'], ['N', 'recon drone'], ['L', 'nods · thermal'], ['1 – 4', 'rifle · SMG · DMR · pistol'], ['V', 'MK18 magnifier in / out'], ['H', 'helicopter beside you'], ['5 – 6', 'dressing · plate'], ['7 8 9', 'frag · smoke · flashbang'], ['0', 'lure dart pistol']]],
   ['Vehicles', [['E', 'interact · drive · fly'], ['B', 'call the motorbike'], ['Heli', 'mouse heading · Space / C up, down · F flares'], ['Chute', 'Space opens · A / D steer · S flare']]],
-  ['Interface', [['M', 'map · click for a waypoint'], ['Tab', 'track another base'], ['J', 'mission briefing'], ['Esc', 'pause']]],
+  ['Interface', [['M', 'map · click for a waypoint'], ['J', 'mission briefing'], ['Esc', 'pause']]],
 ];
 // The same, for a touch screen.
 const TOUCH_GROUPS = [
@@ -460,7 +460,7 @@ class Game {
     document.getElementById('playBtn').textContent = begun ? 'CONTINUE' : 'DEPLOY';
     document.getElementById('newBtn').classList.toggle('hidden', !begun);
     el.style.display = begun ? '' : 'none';
-    const rows = [[`${c.cleared.length}/${n}`, 'Bases liberated'], [c.kills, 'Kills'], [c.deaths, 'Deaths'], [`${Math.floor(c.time / 60)} min`, 'In the field']];
+    const rows = [[`${c.cleared.length}/${n}`, 'Sites cleared'], [c.kills, 'Kills'], [c.deaths, 'Deaths'], [`${Math.floor(c.time / 60)} min`, 'In the field']];
     el.innerHTML = rows.map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('');
   }
 
@@ -557,8 +557,7 @@ class Game {
       if (pl.drag) pl.dropBody();
       pl.pos.set(spot.x, this.physics.groundAt(spot.x, spot.z, spot.y + 30, 0.3), spot.z); pl.vel.set(0, 0, 0);
       pl.yaw = pl.bodyYaw = Math.atan2(-(poi.x - spot.x), -(poi.z - spot.z)); pl.pitch = 0;
-      if (b) C.tracked = b;
-      this.hud.toast(`${b ? b.name : poi.name}: ${Math.round(Math.hypot(poi.x - spot.x, poi.z - spot.z))} m ahead`, 3);
+            this.hud.toast(`${b ? b.name : poi.name}: ${Math.round(Math.hypot(poi.x - spot.x, poi.z - spot.z))} m ahead`, 3);
       this.lock();
     });
     document.querySelector('#pause .pz-tab[data-tab="dev"]').addEventListener('click', () => this.renderDev());
@@ -570,7 +569,7 @@ class Game {
       if (paused) {
         const c = this.campaign, n = c.bases.length, sv = this.save, h = sv.clock ?? 0;
         const clock = this.settings.tod === 'cycle' ? `<div><b>${String(Math.floor(h) % 24).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}</b><span>Local time</span></div>` : '';
-        document.getElementById('pzOp').innerHTML = `<div><b>${c.save.cleared.length}/${n}</b><span>Bases liberated</span></div><div><b>${c.save.kills || 0}</b><span>Kills</span></div>${clock}`;
+        document.getElementById('pzOp').innerHTML = `<div><b>${c.save.cleared.length}/${n}</b><span>Sites cleared</span></div><div><b>${c.save.kills || 0}</b><span>Kills</span></div>${clock}`;
       }
     };
     this.syncPause = syncPause;
@@ -616,9 +615,9 @@ class Game {
     this.overlay('lose', `
       <div class="title">KILLED IN ACTION</div>
       <div class="sub">${this.player.deathCause === 'bleed' ? 'bled out' : killer ? `by a ${killer.name.toLowerCase()}` : this.player.deathCause === 'fall' ? 'killed by a fall' : this.player.deathCause === 'blast' ? 'caught in a blast' : 'by your own hand'}</div>
-      <div class="stats"><div><b>${c.bases.filter((b) => b.cleared).length}/${c.bases.length}</b><span>Bases liberated</span></div><div><b>${this.player.kills}</b><span>Kills this session</span></div></div>
+      <div class="stats"><div><b>${c.bases.filter((b) => b.cleared).length}/${c.bases.length}</b><span>Sites cleared</span></div><div><b>${this.player.kills}</b><span>Kills this session</span></div></div>
       <div class="btns"><button id="againBtn">REDEPLOY</button></div>
-      <div class="career-line">You keep your gear and completed objectives. Garrisons will be back at full strength.</div>`);
+      <div class="career-line">You keep your gear and everything done so far. You come to a short way off, out of their reach; the men you took down stay down, the rest are back at their posts and on edge.</div>`);
   }
   finishCampaign() {
     setTimeout(() => {
@@ -626,8 +625,8 @@ class Game {
       this.audio.victory();
       const c = this.save;
       this.overlay('win', `
-        <div class="title">KESTREL LIBERATED</div>
-        <div class="sub">Ironclad has been driven out</div>
+        <div class="title">KESTREL SECURED</div>
+        <div class="sub">Corvane is finished, and every missile is accounted for</div>
         <div class="story">${FINALE.body.map((t) => `<p>${t}</p>`).join('')}<p class="sign">${FINALE.sign}</p></div>
         <div class="stats"><div><b>${c.kills}</b><span>Kills</span></div><div><b>${c.deaths}</b><span>Deaths</span></div><div><b>${Math.floor(c.time / 60)} min</b><span>In the field</span></div></div>
         <div class="btns"><button id="againBtn">KEEP PLAYING</button></div>`);
@@ -655,7 +654,7 @@ class Game {
     if (this.state === 'menu') {
       this.menuT += dt;
       const a = this.menuT * 0.05;
-      const hq = this.campaign.bases[0].poi; // circling Camp Halberd
+      const hq = (this.campaign.current() || this.campaign.bases[0]).poi; // circling the site in hand
       this.camera.position.set(hq.x + Math.cos(a) * 62, hq.h + 24, hq.z + Math.sin(a) * 62);
       this.camera.lookAt(hq.x, hq.h + 2, hq.z);
       this.updateAtmosphere(dt, true);

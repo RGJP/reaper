@@ -120,7 +120,7 @@ export class HUD {
       const x = toX(b.poi.x), y = toY(b.poi.z), r = full ? 9 : 7;
       if (b.known && !b.cleared) { const h = (b.poi.half + 4) * s; ctx.fillStyle = 'rgba(200,50,35,0.16)'; ctx.fillRect(x - h, y - h, h * 2, h * 2); ctx.strokeStyle = 'rgba(220,60,40,0.55)'; ctx.lineWidth = 1; ctx.strokeRect(x - h, y - h, h * 2, h * 2); }
       ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath();
-      ctx.fillStyle = b.cleared ? '#5f9a5a' : b.known ? '#c8402c' : '#3a3f3d'; ctx.fill(); ctx.strokeStyle = g.campaign.tracked === b ? '#e0a63a' : '#f1efe4'; ctx.lineWidth = g.campaign.tracked === b ? 3 : 1.5; ctx.stroke();
+      ctx.fillStyle = b.cleared ? '#5f9a5a' : b.known ? '#c8402c' : '#3a3f3d'; ctx.fill(); ctx.strokeStyle = g.campaign.current() === b ? '#e0a63a' : '#f1efe4'; ctx.lineWidth = g.campaign.current() === b ? 3 : 1.5; ctx.stroke();
       ctx.fillStyle = '#fff'; ctx.font = 'bold 10px Arial'; if (!b.known) ctx.fillText('?', x, y + 3.5);
       if (full && b.known) { ctx.font = 'bold 11px Bahnschrift, Arial, sans-serif'; ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillText(b.name.toUpperCase(), x + 1, y + 24); ctx.fillStyle = b.cleared ? '#bfe0b4' : '#ffb9a8'; ctx.fillText(b.name.toUpperCase(), x, y + 23); }
     }
@@ -164,9 +164,9 @@ export class HUD {
       ctx.fillStyle = '#7fd0ff'; ctx.beginPath(); ctx.moveTo(x, y - 16); ctx.lineTo(x + 9, y - 12.5); ctx.lineTo(x, y - 9); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.stroke();
       if (full) { const d = Math.round(Math.hypot(wp.x - focus.pos.x, wp.z - focus.pos.z)); ctx.font = 'bold 11px Bahnschrift, Arial, sans-serif'; ctx.fillStyle = '#000'; ctx.fillText(`${d} m`, x + 1, y + 13); ctx.fillStyle = '#bfe6ff'; ctx.fillText(`${d} m`, x, y + 12); }
     }
-    // the objectives: the tracked base from afar, each task left to do once there. Off the edge of the
+    // the objectives: the site in hand from afar, each task left to do once there. Off the edge of the
     // minimap, held at the rim with a notch pointing the way.
-    const C = g.campaign, tb = C.tracked && !C.tracked.cleared ? C.tracked : C.nearestBase(focus.pos, false);
+    const C = g.campaign, tb = C.current();
     if (tb && g.player.alive) {
       const there = C.dist(tb) < tb.poi.half + 25, pulse = 0.5 + 0.5 * Math.sin(performance.now() / 260);
       const marks = there ? tb.tasks.filter((t) => !t.done).map((t) => (t.kind === 'boss' ? tb.boss : t.pos)) : [tb.poi];

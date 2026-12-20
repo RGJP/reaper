@@ -20,6 +20,15 @@ const KINDS = {
   fuel: { wall: 'fence', mods: ['fuel', 'barracks', 'fuel', 'motor'], towers: 1, tasks: ['fuel'] },
   outpost: { wall: 'hesco', mods: ['hq', 'ammo', 'tents', 'mast'], towers: 1, tasks: ['hack', 'ammo', 'rescue'] },
 };
+// What each site of the operation is for: its own objectives, and at the airstrip the last missiles
+// stacked where one hangar would be. (The story behind them is in story.js.)
+const SITE = {
+  'Amberleaf Checkpoint': { tasks: ['rescue', 'hack'] },
+  'Ridgeway Relay': { tasks: ['hack', 'relay', 'ammo'] },
+  'Glacier Outpost': { tasks: ['rescue', 'ammo'] },
+  'Fort Copper Ridge': { tasks: ['sam', 'rescue'] },
+  'Dustline Airfield': { mods: ['hangar', 'heli', 'hq', 'ammo'], tasks: ['boss', 'ammo', 'heli'] },
+};
 const SIDE = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 // chain-link, drawn once and repeated along every fence
@@ -34,7 +43,7 @@ function chainlink() {
 }
 
 export function buildBase(W, p) {
-  const def = KINDS[p.kind], H = p.half, y0 = p.h, f0 = { x: p.x, z: p.z, y: y0, rot: 0 };
+  const def = { ...KINDS[p.kind], ...SITE[p.name] }, H = p.half, y0 = p.h, f0 = { x: p.x, z: p.z, y: y0, rot: 0 };
   const base = (p.base = { poi: p, posts: [], loops: [], tasks: [], vehicles: [], gates: [] });
   const desert = W.biomeId(p.x, p.z) === 'desert', snow = W.biomeId(p.x, p.z) === 'snow';
   const paints = desert ? [COL.tan, COL.tanDark, COL.canvasTan] : [COL.olive, COL.oliveDark, COL.canvas];
@@ -314,7 +323,7 @@ export function buildBase(W, p) {
     mast(qx, qz) {
       const cx = qx * C, cz = qz * C;
       put(P.mast(26), cx + qx * 2, cz + qz * 2, 0.2); round(cx + qx * 2, cz + qz * 2, 0.9, 24);
-      box(wallHex(desert), cx - qx * 2, -0.2, cz - qz * 2, 3, 2.6, 2.4); box(COL.greyDark, cx - qx * 2, 2.4, cz - qz * 2, 3.3, 0.15, 2.7, false); put(P.dish(), cx - qx * 2, cz + qz * 3.4, qx * 0.5); solid(cx - qx * 2, cz + qz * 3.4, 2.6, 1.5, 3);
+      box(wallHex(desert), cx - qx * 2, -0.2, cz - qz * 2, 3, 2.6, 2.4); box(COL.greyDark, cx - qx * 2, 2.4, cz - qz * 2, 3.3, 0.15, 2.7, false); target('relay', 'Destroy the relay transmitter', P.dish(), cx - qx * 2, cz + qz * 3.4, qx * 0.5, 9); solid(cx - qx * 2, cz + qz * 3.4, 2.6, 1.5, 3); // the transmitter dish
       base.vehicles.push({ kind: 'jeep', x: p.x + qx * (LANE - 1.5), z: p.z + qz * (H * 0.5), yaw: qz > 0 ? Math.PI : 0 });
     },
   };
@@ -375,7 +384,7 @@ export function buildBase(W, p) {
   const k = H - 2.6, o = H + 7, wpt = (a) => a.map(([x, z]) => ({ x: p.x + x, z: p.z + z }));
   base.loops.push(wpt([[k, -LANE - 1], [LANE - 1, -LANE + 1], [LANE - 1, -k], [-LANE + 1, -k], [-LANE + 1, -LANE + 1], [-k, -LANE + 1], [-k, LANE - 1], [-LANE + 1, LANE - 1], [-LANE + 1, k], [LANE - 1, k], [LANE - 1, LANE - 1], [k, LANE - 1]]));
   base.loops.push(wpt([[o, 0], [o, o], [0, o], [-o, o], [-o, 0], [-o, -o], [0, -o], [o, -o]]));
-  base.tasks = base.tasks.filter((t) => def.tasks.includes(t.kind));
+  base.tasks = base.tasks.filter((t) => def.tasks.includes(t.kind)).sort((a, b) => def.tasks.indexOf(a.kind) - def.tasks.indexOf(b.kind)); // in the order the site lists them
   if (def.tasks.includes('boss')) base.tasks.unshift({ kind: 'boss', label: 'Eliminate the commander', done: false, pos: new THREE.Vector3(base.boss.x, base.boss.y, base.boss.z) });
 }
 const wallHex = (desert) => (desert ? '#b39c74' : '#7f8274');

@@ -1,4 +1,4 @@
-// The enemy: Ironclad, the private army occupying the island. Soldiers stand guard or walk
+// The enemy: Corvane, the private security company holding the island. Soldiers stand guard or walk
 // patrols, react to what they see and hear, and fight only the player. A soldier is
 //   calm     on post or on patrol
 //   suspect  heard or half-saw something: stops, looks, goes to check
@@ -31,7 +31,7 @@ const ROLES = {
 };
 const SURNAMES = ['Varga', 'Kolt', 'Dressler', 'Marsh', 'Okafor', 'Reyes', 'Lindqvist', 'Brandt', 'Sato', 'Kessler', 'Moreau', 'Haddad',
   'Novak', 'Petrov', 'Hale', 'Duarte', 'Mbeki', 'Fischer', 'Rourke', 'Castillo', 'Weiss', 'Tanaka', 'Bishop', 'Kowalski', 'Ferro', 'Ivanov',
-  'Lund', 'Garza', 'Pryce', 'Adeyemi', 'Voss', 'Carver', 'Sokolov', 'Quinn', 'Albrecht', 'Mercer', 'Ruiz', 'Hollis', 'Stavros', 'Nyberg'];
+  'Lund', 'Garza', 'Pryce', 'Adeyemi', 'Vance', 'Carver', 'Sokolov', 'Quinn', 'Albrecht', 'Mercer', 'Ruiz', 'Hollis', 'Stavros', 'Nyberg'];
 
 const _e = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3();
 const LEAVES = 0.4; // metres of foliage that hide whatever is behind

@@ -1,5 +1,6 @@
 // The open-world campaign: garrisons and patrols, what each group of soldiers knows, base
-// objectives, vehicles, explosives, random deployment and the saved progress.
+// objectives (one site after another, in the order of the story), vehicles, explosives, where the
+// player is put down and the saved progress.
 import { Lamps, glow, LIGHT_MATS } from './lamps.js';
 import { Alarms } from './alarms.js';
 import { AirDefence } from './airdefence.js';
@@ -16,7 +17,7 @@ import { Car } from './vehicle.js';
 import { makeC4 } from './gear.js';
 import { Traffic } from './traffic.js';
 import { Prisoners } from './prisoners.js';
-import { OP, INTRO, BASES, beat, why } from './story.js';
+import { OP, HANDLER, CHAIN, INTRO, site, label, why } from './story.js';
 import { SIZE } from './character.js';
 import { seeThrough } from './physics.js';
 import { clamp } from './util.js';
@@ -153,11 +154,19 @@ export class Campaign {
     this.bodies = []; this.groups = []; this.burning = []; this.frags = []; this.charges = [];
     this.pathBudget = 2; this.tokens = new Map();
     const W = game.world;
-    this.bases = W.pois.filter((p) => p.base).map((p) => p.base);
-    for (const b of this.bases) { b.name = b.poi.name; b.cleared = save.cleared.includes(b.name); b.known = b.cleared; if (b.cleared) for (const t of b.tasks) this.finish(t, true); }
+    // the sites in the order the operation takes them
+    this.bases = W.pois.filter((p) => p.base).map((p) => p.base).sort((a, b) => CHAIN.indexOf(a.poi.name) - CHAIN.indexOf(b.poi.name));
+    for (const b of this.bases) {
+      b.name = b.poi.name; b.cleared = save.cleared.includes(b.name);
+      const s = site(b.name);
+      for (const t of b.tasks) { t.label = label(b.name, t.kind) || t.label; const first = s && s.after && s.after[t.kind]; if (first) t.after = b.tasks.find((x) => x.kind === first); }
+      // what was done before (a whole site, or single objectives of one not finished yet) stays done
+      for (const t of b.tasks) if (b.cleared || (save.done || []).includes(`${b.name}:${t.kind}`)) this.finish(t, true);
+    }
+    for (const b of this.bases) b.known = b.cleared || b === this.current(); // the handler says where the next one is
     this.grids = this.bases.map((b) => (b.grid = new NavGrid(W, game.physics, b.poi)));
     this.camps = W.pois.filter((p) => p.type === 'camp');
-    this.tracked = null; this.hold = 0; this.saveT = 0;
+    this.hold = 0; this.saveT = 0;
     this.garrison();
     this.spawnVehicles();
     this.prisoners = new Prisoners(game, this);
@@ -228,7 +237,7 @@ export class Campaign {
       }
       if (small) { const at = b.loops[1][0]; add('rifle', { ...at, yaw: 0 }, { type: 'patrol', points: b.loops[1], i: 1 }); }
       if (b.boss) {
-        if (b.tasks.some((t) => t.kind === 'boss')) b.commander = add('boss', b.boss, { type: 'post', x: b.boss.x, z: b.boss.z, yaw: b.boss.yaw });
+        if (b.tasks.some((t) => t.kind === 'boss' && !t.done)) b.commander = add('boss', b.boss, { type: 'post', x: b.boss.x, z: b.boss.z, yaw: b.boss.yaw });
         if (!small) { const lane = b.loops[0][4]; add('heavy', { x: lane.x, z: lane.z, yaw: 0 }, { type: 'post', x: lane.x, z: lane.z, yaw: rng() * 6 }); }
       }
     }
@@ -312,10 +321,19 @@ export class Campaign {
     const g = this.g, b = group.base, R = this.response;
     if (!this.alarms.canSound(b)) return; // the post is wrecked: nobody can raise the alarm
     g.audio.siren(b.alarm ? { x: b.alarm.c.x, y: b.alarm.c.y, z: b.alarm.c.z, key: b.poi } : b.poi);
-    g.hud.banner('ALARM RAISED — REINFORCEMENTS INBOUND', '#e0a63a');
-    // and the helicopter on the pad is crewed and sent up to hunt
-    for (const h of this.helis) if (b.tasks.includes(h.task) && h.landed && !h.rider) h.scramble(g.player.pos);
-    if (R.members.some((s) => s.alive)) return;
+    const slow = this.done('Ridgeway Relay', 'relay'), dry = this.done('Murkwater Fuel Depot', 'fuel');
+    g.hud.banner(slow ? 'ALARM RAISED — NO RELAY: HELP IS SLOW TO COME' : 'ALARM RAISED — REINFORCEMENTS INBOUND', '#e0a63a');
+    // and the helicopter on the pad is crewed and sent up to hunt, if there is fuel to fly it
+    for (const h of this.helis) if (b.tasks.includes(h.task) && h.landed && !h.rider && !dry) h.scramble(g.player.pos);
+    if (dry && this.helis.some((h) => b.tasks.includes(h.task) && h.landed && !h.dead)) g.hud.toast('Their helicopter has no fuel: it stays on the pad', 3);
+    if (R.members.some((s) => s.alive) || this.response.due) return;
+    // with the relay down, the call goes out by whatever radio is left and the team is a minute coming
+    if (slow) { this.response.due = { t: g.time + 55, group }; return; }
+    this.sendResponse(group);
+  }
+  sendResponse(group) {
+    const g = this.g, b = group.base, R = this.response;
+    R.due = null;
     // they come up the road, from well away from the player
     let best = null, bd = -1;
     for (const gate of b.gates) {
@@ -330,6 +348,9 @@ export class Campaign {
     });
     R.hot = true; R.seenAt = g.time + 20; R.hotSince = g.time; R.at.copy(group.at);
   }
+
+  // has that objective been done (whether or not its site is cleared yet)
+  done(name, kind) { const b = this.bases.find((x) => x.name === name), t = b && b.tasks.find((x) => x.kind === kind); return !!(t && t.done); }
 
   onKill(killer, victim) {
     if (victim.isPlayer) return;
@@ -355,42 +376,74 @@ export class Campaign {
   }
 
   // ---------------- deployment ----------------
-  // A random quiet spot: dry, level, clear, and outside every hostile base.
-  spawnPoint() {
-    const g = this.g, W = g.world;
-    for (let i = 0; i < 4000; i++) {
-      const x = (Math.random() - 0.5) * 2 * (HALF - 70), z = (Math.random() - 0.5) * 2 * (HALF - 70), y = W.heightAt(x, z), slack = i / 4000;
-      if (!W.isClear(x, z, 2) || W.lakeAt(x, z, 1.4) || g.physics.blockedAt(x, z, y, 1.5)) continue;
-      if (Math.abs(W.heightAt(x + 3, z) - y) + Math.abs(W.heightAt(x, z + 3) - y) > 1.6) continue;
-      const near = Math.min(...this.bases.map((b) => Math.hypot(x - b.poi.x, z - b.poi.z) - b.poi.half));
-      if (near < 85 * (1 - slack) || near > 260) continue;
-      if (g.bots.some((b) => b.alive && Math.hypot(b.pos.x - x, b.pos.z - z) < 75 * (1 - slack))) continue;
-      return { x, z, y };
+  // A safe spot as near the ring (rMin..rMax round cx, cz) as can be found, trying the side `a0` first:
+  // dry, level and clear, off the roads, well outside every site still held, and far from every
+  // soldier on his feet and from the routes the patrols walk.
+  safeSpot(cx, cz, rMin, rMax, a0) {
+    const g = this.g, W = g.world, P = g.physics;
+    const men = g.bots.filter((b) => b.alive && !b.reserve && b.mode !== 'off');
+    const routes = this.routes || (this.routes = g.bots.flatMap((b) => (b.slot && b.slot.orders.points) || []));
+    const held = this.bases.filter((b) => !b.cleared);
+    for (let r = rMin; r <= rMax; r += 15) for (let i = 0; i < 24; i++) {
+      const a = a0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 12), x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
+      if (Math.abs(x) > HALF - 25 || Math.abs(z) > HALF - 25) continue;
+      const y = W.heightAt(x, z);
+      if (!W.isClear(x, z, 2) || W.lakeAt(x, z, 1.4) || W.inWater(x, z, y + 0.3) || P.blockedAt(x, z, y, 1.5) || W.pathDist(x, z) < 8) continue;
+      if (Math.abs(W.heightAt(x + 3, z) - y) + Math.abs(W.heightAt(x, z + 3) - y) > 1.4) continue;
+      if (held.some((b) => Math.max(Math.abs(x - b.poi.x), Math.abs(z - b.poi.z)) < b.poi.half + 75)) continue;
+      if (men.some((b) => Math.hypot(b.pos.x - x, b.pos.z - z) < 90)) continue;
+      if (routes.some((q) => Math.hypot(q.x - x, q.z - z) < 40)) continue;
+      return { x, z, y: P.groundAt(x, z, y + 2, 0.3) };
     }
-    return { x: 0, z: 150, y: W.heightAt(0, 150) };
+    return null;
   }
+  // The current site: the first in the chain not yet cleared.
+  current() { return this.bases.find((b) => !b.cleared) || null; }
+  // Where the player starts out for a site: outside it, on the side they come from (the coast for the
+  // first, the last site cleared for the rest), out of sight of its guards.
+  staging(b) {
+    const k = this.bases.indexOf(b), prev = this.bases[k - 1], p = b.poi;
+    const a0 = prev ? Math.atan2(prev.poi.z - p.z, prev.poi.x - p.x) : Math.atan2(p.z, p.x); // (from the middle of the island outwards: the shore)
+    return this.safeSpot(p.x, p.z, p.half + 85, p.half + 330, a0);
+  }
+  put(p, face, banner) {
+    const g = this.g;
+    if (g.player.riding) g.player.dismount();
+    g.player.deploy(p.x, p.z, p.y, Math.atan2(-(face.x - p.x), -(face.z - p.z)));
+    g.hud.banner(banner, '#e6e8e1');
+  }
+  // Starting (or continuing) the operation: at the staging point for the site in hand.
   insert() {
-    const g = this.g, p = this.spawnPoint(), b = this.nearestBase(p, false) || this.bases[0];
-    g.player.deploy(p.x, p.z, p.y, Math.atan2(-(b.poi.x - p.x), -(b.poi.z - p.z)));
-    this.tracked = null;
-    g.hud.banner(g.world.locationName(p.x, p.z).toUpperCase(), '#e6e8e1');
+    const g = this.g, b = this.current() || this.bases[this.bases.length - 1], p = this.staging(b) || this.fallback(b);
+    this.put(p, b.poi, g.world.locationName(p.x, p.z).toUpperCase());
+    setTimeout(() => g.hud.toast(`${b.name}: ${Math.round(Math.hypot(b.poi.x - p.x, b.poi.z - p.z))} m ahead`, 4), 1800);
     if (!this.save.intro) { this.save.intro = true; this.store(); this.notify('intro'); }
   }
-  // After the player is killed: the garrisons stand down and replace their losses.
+  fallback(b) { const x = b.poi.x + b.poi.half + 120, z = b.poi.z; return { x, z, y: this.g.world.heightAt(x, z) }; }
+  // After the player is killed. The men who are down stay down, so the progress made holds; the rest
+  // stand down and go back to their posts, on edge. REAPER comes to again a little way off, out of
+  // their reach, as near as is safe to where it happened.
   redeploy() {
+    const g = this.g, at = g.player.pos.clone(), b = this.current();
     this.save.deaths++;
     for (const gr of this.groups) {
-      gr.hot = false; gr.searchUntil = gr.waryUntil = -1; gr.sirenAt = -999;
+      gr.hot = false; gr.searchUntil = -1; gr.sirenAt = -999; gr.check = null;
+      gr.waryUntil = gr.base ? g.time + 150 : -1;
       for (const s of gr.members) {
         if (gr.crew) continue;
         if (s.reserve) { s.alive = false; s.mode = 'off'; s.model.root.visible = false; continue; }
-        if (s === (gr.base && gr.base.commander) && !s.alive) continue;
+        if (!s.alive) continue;
         if (!gr.base || !gr.base.cleared) this.muster(s);
       }
     }
+    this.response.due = null;
     if (this.traffic) for (const v of this.traffic.list) this.traffic.reset(v);
-    this.bodies.length = 0; this.tokens.clear(); this.g.effects.poolList.length = 0; this.g.effects.pools.count = 0;
-    this.insert(); this.store();
+    this.tokens.clear();
+    const away = b ? Math.atan2(at.z - b.poi.z, at.x - b.poi.x) : 0;
+    const p = this.safeSpot(at.x, at.z, 30, 420, away) || (b && this.staging(b)) || this.fallback(b || this.bases[0]);
+    this.put(p, b ? b.poi : at, 'REDEPLOYED');
+    if (b) setTimeout(() => g.hud.toast(`${b.name}: ${Math.round(Math.hypot(b.poi.x - p.x, b.poi.z - p.z))} m. The guards are on edge.`, 4), 1800);
+    this.store();
   }
   store() { try { if (this.g.player) this.save.kit = this.g.player.kitSave(); localStorage.setItem(KEY, JSON.stringify(this.save)); } catch (e) { /* storage full or blocked */ } }
 
@@ -406,24 +459,39 @@ export class Campaign {
     if (t.wreck && !t.stolen) t.wreck();
     if (silent) return;
     const g = this.g, b = this.bases.find((x) => x.tasks.includes(t));
-    g.hud.toast(`Objective complete: ${t.label}`); g.audio.ping();
-    if (b.tasks.every((x) => x.done)) {
-      b.cleared = true; this.save.cleared.push(b.name); this.store();
-      const left = this.bases.filter((x) => !x.cleared).length;
-      g.hud.banner(`${b.name.toUpperCase()} LIBERATED`, '#e6e8e1'); g.hud.center('OBJECTIVE COMPLETE', left ? `${left} base${left === 1 ? '' : 's'} remain` : 'The island is free');
-      g.audio.kill(); g.player.resupply(); this.tracked = null;
-      if (left) this.notify('debrief:' + b.name);
-      if (!left) g.finishCampaign();
+    (this.save.done || (this.save.done = [])).push(`${b.name}:${t.kind}`); this.store();
+    g.hud.toast(b === this.current() ? `Objective complete: ${t.label}` : `${b.name}: ${t.label} (done ahead of orders)`); g.audio.ping();
+    this.advance();
+  }
+  // Clear the site in hand once everything there is done, and move on to the next (which may be done
+  // already, if the player got ahead of the plan).
+  advance() {
+    const g = this.g;
+    for (let b = this.current(); b && b.tasks.every((x) => x.done); b = this.current()) {
+      b.cleared = true; this.save.cleared.push(b.name);
+      const next = this.current();
+      g.hud.banner(`${b.name.toUpperCase()} CLEARED`, '#e6e8e1');
+      g.hud.center('SITE CLEARED', next ? `Next: ${next.name}` : 'Kestrel is secure');
+      g.audio.kill(); g.player.resupply();
+      if (next) { next.known = true; this.notify('debrief:' + b.name); } else g.finishCampaign();
+      this.store();
     }
   }
   // What can the player do with E here? Returns true when it has taken over the prompt.
   interact(pl, dt, input) {
     const g = this.g;
     let job = null;
+    let wait = null;
     for (const b of this.bases) {
       if (Math.hypot(b.poi.x - pl.pos.x, b.poi.z - pl.pos.z) > b.poi.half + 8) continue;
-      for (const t of b.tasks) if (!t.done && !t.armed && t.kind !== 'boss' && Math.hypot(t.pos.x - pl.pos.x, t.pos.z - pl.pos.z) < t.reach && Math.abs(t.pos.y - pl.pos.y) < 2.5) job = { t, b, label: t.plant ? 'Plant charge' : t.kind === 'rescue' ? 'Cut the padlock' : t.label, time: t.plant ? 1.6 : t.kind === 'rescue' ? 2.6 : 4 };
+      for (const t of b.tasks) if (!t.done && !t.armed && t.kind !== 'boss' && Math.hypot(t.pos.x - pl.pos.x, t.pos.z - pl.pos.z) < t.reach && Math.abs(t.pos.y - pl.pos.y) < 2.5) {
+        // one site at a time, and at each its objectives in the order that makes sense
+        if (b !== this.current()) wait = `${HANDLER} has no orders for this site yet`;
+        else if (t.after && !t.after.done) wait = `${t.after.label} first`;
+        else job = { t, b, label: t.plant ? 'Plant charge' : t.kind === 'rescue' ? 'Cut the padlock' : t.label, time: t.plant ? 1.6 : t.kind === 'rescue' ? 2.6 : 4 };
+      }
     }
+    if (!job && wait) { if (this.hold) g.hud.progress(null); this.hold = 0; this.holdTask = null; g.hud.prompt(wait); return true; }
     if (!job) for (const c of this.camps) {
       if (Math.hypot(c.x - pl.pos.x, c.z - pl.pos.z) >= 3.6) continue;
       // no rest with a fight on here: shot at lately, or a hunting party out within reach of the camp
@@ -914,16 +982,13 @@ export class Campaign {
     // an engine carries
     if (pl.riding && (Math.abs(pl.ride.speed) > 2 || pl.ride.heli && pl.ride.rpm > 0.5) && (this.engT = (this.engT || 0) - dt) <= 0) { this.engT = 1.2; this.noise(pl.pos, pl.ride.heli ? 160 : 32); }
     this.updateFrags(dt); this.showArc(); this.updateClouds(dt); this.updateFlash(dt); this.updateIntel();
-    for (const b of this.bases) if (!b.known && Math.hypot(b.poi.x - cam.x, b.poi.z - cam.z) < b.poi.half + 70) { b.known = true; g.hud.banner(`${b.name.toUpperCase()} DISCOVERED`, '#e6e8e1'); if (!b.cleared) this.notify('brief:' + b.name); }
-    if (g.input.hit('Tab')) this.cycleTracked();
-    // J: the briefing for the base being tracked, or hide whatever card is up
-    // J opens the card (news first, otherwise the briefing for the base being tracked) and closes it again
-    if (g.input.hit('KeyJ')) { if (this.cardT > 0) this.cardT = 0; else { const b = this.tracked && !this.tracked.cleared ? this.tracked : this.nearestBase(pl.pos, false); this.showCard(this.pending || (b ? 'brief:' + b.name : 'intro')); this.pending = null; } }
+    // a site further along the chain, come across early: its name, nothing more yet
+    for (const b of this.bases) if (!b.known && Math.hypot(b.poi.x - cam.x, b.poi.z - cam.z) < b.poi.half + 70) { b.known = true; g.hud.banner(`${b.name.toUpperCase()} — CORVANE SITE`, '#e6e8e1'); }
+    // the reinforcements called without the relay, arriving at last
+    const due = this.response.due; if (due && t >= due.t) this.sendResponse(due.group);
+    // J opens the card (news first, otherwise the briefing for the site in hand) and closes it again
+    if (g.input.hit('KeyJ')) { if (this.cardT > 0) this.cardT = 0; else { const b = this.current(); this.showCard(this.pending || (b ? 'brief:' + b.name : 'intro')); this.pending = null; } }
     if (!pl.alive) this.cardT = 0;
-  }
-  cycleTracked() {
-    const list = this.bases.filter((b) => !b.cleared).sort((a, b) => this.dist(a) - this.dist(b));
-    if (list.length) { this.tracked = list[(list.indexOf(this.tracked || list[0]) + 1) % list.length]; this.g.hud.toast(`Tracking ${this.tracked.name}`); if (this.cardT > 0) this.showCard('brief:' + this.tracked.name); }
   }
   // ---------------- story cards ----------------
   // key: 'intro', 'brief:<base>' or 'debrief:<base>'; stays up long enough to read
@@ -944,15 +1009,14 @@ export class Campaign {
     const [kind, name] = key.split(':'), done = this.bases.filter((x) => x.cleared).length, foot = TOUCH ? '<small>Drag to scroll &nbsp;·&nbsp; tap to close</small>' : '<small><b>J</b> close</small>';
     const par = (a) => a.map((t) => `<p>${t}</p>`).join('');
     if (kind === 'intro') return `<em class="tag">${INTRO.tag}</em><h3>${INTRO.title}</h3>${par(INTRO.body)}<p class="sign">${INTRO.sign}</p>${foot}`;
-    const b = this.bases.find((x) => x.name === name), s = BASES[name];
+    const b = this.bases.find((x) => x.name === name), s = site(name), k = this.bases.indexOf(b) + 1, n = this.bases.length;
     if (!b || !s) return '';
     if (kind === 'debrief') {
-      const gone = (n) => this.bases.some((x) => x.name === n && x.cleared);
-      return `<em class="tag">${OP} // DEBRIEF ${done}/${this.bases.length}</em><h3>${b.name} liberated</h3><h5>What the intel shows</h5><p>${beat(done, gone)}</p>${foot}`;
+      const next = this.bases[k];
+      return `<em class="tag">${OP} // DEBRIEF ${k}/${n}</em><h3>${b.name} cleared</h3><h5>What we learned</h5>${par(s.debrief || [])}${next ? `<h5>Next</h5><p><b>${next.name}</b>. Its briefing is under ${TOUCH ? 'the objective panel' : '<b>J</b>'} once this is closed.</p>` : ''}${foot}`;
     }
-    if (!b.known) return `<em class="tag">${OP} // UNCONFIRMED SITE</em><h3>Unknown base</h3><p>Ironclad traffic keeps going to and from this spot. Scout it and find out what they are guarding.</p>${foot}`;
     const tasks = b.tasks.map((t) => `<li class="${t.done ? 'done' : ''}"><b>${t.label}</b>${why(b.name, t.kind)}</li>`).join('');
-    return `<em class="tag">${OP} // ${s.tag}</em><h3>${b.name}</h3><h5>Situation</h5><p>${s.sit}</p><h5>Objectives</h5><ul>${tasks}</ul><p class="sign">LANTERN: ${s.lantern}</p>${foot}`;
+    return `<em class="tag">${OP} // SITE ${k} OF ${n} // ${s.tag}</em><h3>${b.name}</h3><h5>Situation</h5><p>${s.sit}</p><h5>Objectives</h5><ul>${tasks}</ul><p class="sign">${HANDLER}: ${s.kite}</p>${foot}`;
   }
 
   dist(b) { const p = this.g.player.pos; return Math.hypot(b.poi.x - p.x, b.poi.z - p.z); }
@@ -960,7 +1024,7 @@ export class Campaign {
   // ---------------- HUD ----------------
   hud(cam) {
     const g = this.g, pl = g.player, W = innerWidth, H = innerHeight, show = pl.alive && g.state === 'play';
-    const b = this.tracked && !this.tracked.cleared ? this.tracked : this.nearestBase(pl.pos, false);
+    const b = this.current();
     let n = 0;
     const pin = (x, y, z, cls, text, edge) => {
       if (n >= this.pins.length) return;
@@ -999,8 +1063,8 @@ export class Campaign {
     const host = g.hud.mapOpen ? g.hud.el.bigmap : document.getElementById('hud');
     if (this.cardEl.parentNode !== host) host.appendChild(this.cardEl);
     if (show && b) {
-      const inside = this.dist(b) < 130 || b.known;
-      html(this.panel, `<h4>${b.known ? b.name : 'Unknown base'}<em>${this.bases.filter((x) => x.cleared).length}/${this.bases.length} liberated</em></h4>` + (inside ? b.tasks.map((t) => `<p class="${t.done ? 'done' : ''}">${t.label}${t.armed && !t.done ? ' <em>charge set</em>' : ''}</p>`).join('') : '<p>Find and scout the base</p>') + (TOUCH ? (this.pending ? '<small><span class="new">New intel</span> · tap to read</small>' : '') : `<small><b>Tab</b> track another &nbsp; <b>J</b> ${this.pending ? '<span class="new">new intel</span>' : 'briefing'}</small>`));
+      const k = this.bases.indexOf(b) + 1, wait = (t) => (t.after && !t.after.done ? ' <em>after the keys</em>' : '');
+      html(this.panel, `<h4>${b.name}<em>Site ${k} of ${this.bases.length}</em></h4>` + b.tasks.map((t) => `<p class="${t.done ? 'done' : ''}">${t.label}${t.armed && !t.done ? ' <em>charge set</em>' : wait(t)}</p>`).join('') + (TOUCH ? (this.pending ? '<small><span class="new">New intel</span> · tap to read</small>' : '') : `<small><b>J</b> ${this.pending ? '<span class="new">new intel</span>' : 'briefing'}</small>`));
     }
     let lvl = 0;
     if (show) for (const gr of this.groups) { if (gr.state <= lvl) continue; const m = gr.members.find((s) => s.alive); if (m && Math.hypot(m.pos.x - pl.pos.x, m.pos.z - pl.pos.z) < 220) lvl = gr.state; }

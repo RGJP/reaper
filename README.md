@@ -1,8 +1,15 @@
 # REAPER
 
-A single-player, open-world tactical stealth shooter in the browser. You are dropped at a
-random spot on a 1.1 km island held by a private army. Scout its nine bases, get in quietly
-or loudly, complete the objectives and liberate the island. Soldiers only ever fight you.
+A single-player, open-world tactical stealth shooter in the browser. Operation Kingfisher: a
+private security company, Corvane, has taken a team of arms inspectors hostage on a 1.1 km island
+and is smuggling out stolen anti-aircraft missiles. You come ashore alone and work inland through
+nine Corvane sites, one after the other: each one turns up what leads to the next. The island is
+open, but you always start at the staging point for the site in hand, and if you are killed you
+come to a short way off, out of reach, with everything done so far kept. Soldiers only ever fight you.
+
+What you do at one site changes the next: hacking a terminal marks its garrison on the map, taking
+the relay down at Ridgeway makes reinforcements slow to come, and burning the fuel at Murkwater keeps
+Corvane's helicopters on the ground.
 
 ## Realism
 
@@ -64,7 +71,7 @@ npm run preview  # serve the production build
 | N / V | recon drone / suppressor |
 | R, 1-9 and 0, wheel | reload, switch slot |
 | B | summon motorbike |
-| M / Tab | map / track another base |
+| M | map |
 | Esc | pause and settings |
 
 ## Phones and tablets
@@ -98,7 +105,7 @@ and publishes on every push to `main`: in the repository, open Settings > Pages 
 
 ## Saving
 
-The campaign (island seed, liberated bases, totals) is kept in `localStorage` as `reaper-save`.
+The campaign (island seed, sites cleared, single objectives done, totals) is kept in `localStorage` as `reaper-save`.
 
 ## Code map
 
