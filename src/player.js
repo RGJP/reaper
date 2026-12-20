@@ -15,6 +15,8 @@ const SPEED = { jog: 4.5, sprint: 7.1, crouch: 2.6, prone: 1.1, ads: 2.7, heal: 
 // sprint and turning back on yourself take weight.
 const ACCEL = { start: 21, sprint: 8, stop: 25, air: 4 };
 const ADS_RATE = { pistol: 16, smg: 14, ar: 11.5, shotgun: 11, sniper: 8.5 }; // heavier guns come up slower
+// walking pace down the sights, m/s, by how heavy the gun is (jogging is 4.5); crouched, 30% less
+const ADS_SPEED = { pistol: 4.0, lure: 4.0, smg: 3.6, ar: 2.9, shotgun: 2.9, sniper: 2.2 };
 const COIN = { kind: 'coin', id: 'coin' };
 const REST_INPUT = { down: () => false, hit: () => false, mouse: { l: false, r: false }, mPressed: { l: false, r: false }, dx: 0, dy: 0, wheel: 0 };
 // a rest at a bivouac: the camera drifts round him for a while, the screen goes to black (a hint that time
@@ -815,7 +817,8 @@ export class Player extends Actor {
 
   // Push the velocity towards where the player wants to go, no faster than legs allow.
   steer(dt, mx, mz, moving, f, inWater) {
-    let speed = this.prone ? SPEED.prone : this.adsT > 0.5 ? (this.crouch ? 1.9 : SPEED.ads) : this.crouch ? SPEED.crouch : this.sprinting ? SPEED.sprint : SPEED.jog;
+    const held = this.held(), ads = held && ADS_SPEED[held.id] || SPEED.ads;
+    let speed = this.prone ? SPEED.prone : this.adsT > 0.5 ? (this.crouch ? Math.min(SPEED.crouch, ads * 0.7) : ads) : this.crouch ? SPEED.crouch : this.sprinting ? SPEED.sprint : SPEED.jog;
     if (this.useT > 0) speed = Math.min(speed, SPEED.heal);
     if (this.drag) speed = Math.min(speed, this.crouch ? DRAG.crouch : DRAG.walk); // hauling a dead weight
     if (this.task) speed = this.task.kind === 'plant' ? 0 : Math.min(speed, SPEED.heal);
