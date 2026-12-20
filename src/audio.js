@@ -5,8 +5,8 @@ const SYNTH = false; // procedural sound is off: only recordings play. true brin
 const VOICE_CLIPS = false; // spoken lines are off: text only until real lines are recorded. true brings the TTS clips back (move tools/voice-tts to public/voice).
 const SFX = {
   ar: ['ar'], ar_far: ['ar_far'], smg: ['smg'], smg_far: ['smg_far'], sniper: ['sniper'], sniper_far: ['sniper_far'],
-  shotgun: ['shotgun'], shotgun_far: ['shotgun_far'], ak: ['ak'], ak_far: ['ak_far'], alarm: ['alarm'],
-  magout: ['magout'], magin: ['magin'], seat: ['seat'], chback: ['chback'], chfwd: ['chfwd'], boltback: ['boltback'], boltfwd: ['boltfwd'], shell: ['shell'], pump: ['pump'],
+  ak: ['ak'], ak_far: ['ak_far'], alarm: ['alarm'],
+  magout: ['magout'], magin: ['magin'], seat: ['seat'], chback: ['chback'], chfwd: ['chfwd'], boltback: ['boltback'], boltfwd: ['boltfwd'],
   explosion: ['explosion'], explosion_far: ['explosion_far'],
   hit_plate: ['hit_plate0', 'hit_plate1', 'hit_plate2'], hit_metal: ['hit_metal0', 'hit_metal1', 'hit_metal2'],
   drone_loop: ['drone_loop.wav'], drone_up: ['drone_up'], // a quadcopter: a seamless loop of it flying, and its rotors spinning up
@@ -501,7 +501,7 @@ export class Audio {
         // unsuppressed: the full report, a low punch under it, and the slap of it coming back off the land
         this._sample(distant && this.has(key + '_far') ? key + '_far' : key, node, t + delay, isPlayer ? 2.8 : 3.4, { lp, rate });
         if (!distant) {
-          const big = id === 'sniper' || id === 'shotgun' ? 1.4 : id === 'pistol' ? 0.7 : 1;
+          const big = id === 'sniper' ? 1.4 : id === 'pistol' ? 0.7 : 1;
           this._tone(node, t + delay, 0.16, 95, 34, (isPlayer ? 0.9 : 0.6) * big, 'sine');
           if (isPlayer) this._noise(node, t, 0.03, 5200, 0.8, 0.35 * big, 'highpass');
           this._sample(key, node, t + delay + 0.11 + Math.random() * 0.05, (isPlayer ? 0.45 : 0.5) * big, { lp: 1400, rate: rate * 0.96 });
@@ -510,7 +510,7 @@ export class Audio {
       return;
     }
     if (suppressed) { // a flat cough and the action cycling
-      const v = id === 'sniper' || id === 'shotgun' ? 1.1 : 0.9;
+      const v = id === 'sniper' ? 1.1 : 0.9;
       this._noise(node, t, 0.1, 1300, 0.6, v); this._noise(node, t, 0.16, 420, 0.8, v * 0.8);
       this._noise(node, t + 0.035, 0.03, 3200, 2, v * 0.3);
       this._tone(node, t, 0.08, 150, 55, v * 0.45, 'triangle');
@@ -520,10 +520,6 @@ export class Audio {
       this._noise(node, t, far ? 0.4 : 0.28, far ? 600 : 1100, 0.5, isPlayer ? 1.0 : 1.0);
       this._tone(node, t, 0.3, 110, 38, isPlayer ? 0.85 : 0.6, 'sawtooth');
       if (!far) this._noise(node, t, 0.09, 3400, 1, 0.4, 'highpass');
-    } else if (id === 'shotgun') {
-      this._noise(node, t, far ? 0.34 : 0.24, far ? 650 : 1100, 0.7, isPlayer ? 1.0 : 1.0);
-      this._tone(node, t, 0.2, 120, 42, isPlayer ? 0.8 : 0.55, 'triangle');
-      if (!far) this._noise(node, t, 0.06, 2600, 1, 0.35, 'highpass');
     } else if (id === 'smg') {
       this._noise(node, t, far ? 0.18 : 0.09, far ? 900 : 2100, 0.6, isPlayer ? 0.75 : 0.9);
       this._tone(node, t, 0.08, 190, 70, isPlayer ? 0.5 : 0.4, 'triangle');
@@ -563,8 +559,6 @@ export class Audio {
   chFwd() { if (!this._foley('chfwd')) this._clack(0, 2900, 0.6, 0.05); }
   rackBack() { if (!this._foley('boltback')) this._clack(0, 1900, 0.5, 0.09); }
   rackFwd() { if (!this._foley('boltfwd')) { this._clack(0, 2900, 0.6, 0.05); this._clack(0.03, 1100, 0.4, 0.07); } }
-  shell() { if (!this._foley('shell', 0.6)) { this._clack(0, 1600, 0.4, 0.05); this._clack(0.06, 2500, 0.25, 0.04); } }
-  pump() { if (!this._foley('pump', 0.28, 0.25)) { this._clack(0.25, 1700, 0.5, 0.09); this._clack(0.48, 2500, 0.55, 0.06); } }
   gear() { if (this.ctx) { const t = this.ctx.currentTime; this._noise(this.master, t, 0.05, 3200, 2, 0.05); this._noise(this.master, t + 0.05, 0.04, 1800, 2, 0.05); } }
   breath() { if (this.ctx) for (let i = 0; i < 3; i++) this._noise(this.master, this.ctx.currentTime + i * 0.75, 0.45, 900, 0.7, 0.12); }
   ping() { if (this.ctx) { const t = this.ctx.currentTime; this._tone(this.master, t, 0.05, 1500, 1480, 0.1); this._tone(this.master, t + 0.07, 0.07, 1950, 1930, 0.1); } }

@@ -132,7 +132,7 @@ function settingsHTML() {
 const CONTROL_GROUPS = [
   ['Movement', [['W A S D', 'move'], ['Space', 'jump · vault · climb'], ['Shift', 'sprint'], ['C / Ctrl', 'crouch · slide from a sprint'], ['X', 'prone'], ['Q', 'swap shoulder']]],
   ['Combat', [['LMB', 'fire · use item'], ['RMB', 'aim down sights'], ['Q / E', 'lean while aiming'], ['Shift', 'zoom in while aiming'], ['R', 'reload'], ['Z', 'semi / full auto'], ['F', 'frag: hold to aim, release'], ['Mouse 3', 'knife takedown'], ['G', 'interrogate from behind · drag body']]],
-  ['Recon & kit', [['Aim / drone', 'enemies get marked on the map'], ['N', 'recon drone'], ['L', 'nods · thermal'], ['1 – 5', 'rifle · SMG · shotgun · sniper · pistol'], ['V', 'MK18 magnifier in / out'], ['H', 'helicopter beside you'], ['6 – 7', 'dressing · plate'], ['8 9 0', 'frag · smoke · flashbang'], ['−', 'lure dart pistol']]],
+  ['Recon & kit', [['Aim / drone', 'enemies get marked on the map'], ['N', 'recon drone'], ['L', 'nods · thermal'], ['1 – 4', 'rifle · SMG · DMR · pistol'], ['V', 'MK18 magnifier in / out'], ['H', 'helicopter beside you'], ['5 – 6', 'dressing · plate'], ['7 8 9', 'frag · smoke · flashbang'], ['0', 'lure dart pistol']]],
   ['Vehicles', [['E', 'interact · drive · fly'], ['B', 'call the motorbike'], ['Heli', 'mouse heading · Space / C up, down · F flares'], ['Chute', 'Space opens · A / D steer · S flare']]],
   ['Interface', [['M', 'map · click for a waypoint'], ['Tab', 'track another base'], ['J', 'mission briefing'], ['Esc', 'pause']]],
 ];

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Actor, GRAV } from './actor.js';
 import { PLAYER_OUTFIT } from './character.js';
-import { reloadSounds, SHELLS } from './guns.js';
+import { reloadSounds } from './guns.js';
 import { WEAPONS, HEALS, CALIBRES, fireWeapon, itemName, RARITY, itemRarity } from './weapons.js';
 import { seeThrough } from './physics.js';
 import { TOUCH } from './touch.js';
@@ -14,9 +14,9 @@ const SPEED = { jog: 4.5, sprint: 7.1, crouch: 2.6, prone: 1.1, ads: 2.7, heal: 
 // Metres per second gained or lost each second. Getting going is quick, reaching a full
 // sprint and turning back on yourself take weight.
 const ACCEL = { start: 21, sprint: 8, stop: 25, air: 4 };
-const ADS_RATE = { pistol: 16, smg: 14, ar: 11.5, shotgun: 11, sniper: 8.5 }; // heavier guns come up slower
+const ADS_RATE = { pistol: 16, smg: 14, ar: 11.5, sniper: 8.5 }; // heavier guns come up slower
 // walking pace down the sights, m/s, by how heavy the gun is (jogging is 4.5); crouched, 30% less
-const ADS_SPEED = { pistol: 4.0, lure: 4.0, smg: 3.6, ar: 2.9, shotgun: 2.9, sniper: 2.2 };
+const ADS_SPEED = { pistol: 4.0, lure: 4.0, smg: 3.6, ar: 2.9, sniper: 2.2 };
 const COIN = { kind: 'coin', id: 'coin' };
 const REST_INPUT = { down: () => false, hit: () => false, mouse: { l: false, r: false }, mPressed: { l: false, r: false }, dx: 0, dy: 0, wheel: 0 };
 // a rest at a bivouac: the camera drifts round him for a while, the screen goes to black (a hint that time
@@ -27,12 +27,12 @@ const REST_TIME = REST.orbit + REST.fade + REST.black;
 // Everything is carried, always on the hotbar: every gun, dressings, spare plates, the grenades
 // and the coin. Every gun keeps the best fit it has been given (the armoury).
 const MEDS = [{ kind: 'heal', id: 'bandage', count: 4 }, { kind: 'heal', id: 'shield_s', count: 2 }];
-const GUNS = ['ar', 'smg', 'shotgun', 'sniper', 'pistol'];
+const GUNS = ['ar', 'smg', 'sniper', 'pistol'];
 export const THROWN = { frag: 'Frag grenade', smoke: 'Smoke grenade', flash: 'Flashbang' };
 // everything is carried: every gun, the medical kit, the three grenades and the coin, one key each
-export const SLOTS = 11;
+export const SLOTS = 10;
 const SLOT_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus', 'Equal'];
-const ISSUE = { ar: 2, smg: 1, shotgun: 1, sniper: 1, pistol: 1 }; // the fit each gun is issued in
+const ISSUE = { ar: 2, smg: 1, sniper: 1, pistol: 1 }; // the fit each gun is issued in
 const TAKEDOWN = 1.15, STAB = 0.42, INTERRO = 3.4; // seconds a takedown lasts, and when the knife goes in
 // dragging a body by the wrist: walking speeds; how far the dead man's chest stays from the hand that holds
 // him (his arm, pulled taut), and from his chest to his hips
@@ -126,7 +126,7 @@ export class Player extends Actor {
     this.adsSens = 0.7;
     this.baseFov = 78;
     this.fp = false; // first person, aiming down the sights
-    this.gunState = { reload: -1, shells: 0, shot: 9, empty: true }; // drives the gun's animation
+    this.gunState = { reload: -1, shot: 9, empty: true }; // drives the gun's animation
     this.reloadSounds = [];
     this.scoped = false; this.scopeFov = 26; // looking through a magnified optic
     this.magOn = false; this.flip = null; // the MK18's magnifier: swung in behind the holo, and a flip of it under way
@@ -392,7 +392,7 @@ export class Player extends Actor {
     if (i === this.sel || i < 1 || i > SLOTS) return;
     this.sel = i; this.reloadT = 0; this.useT = 0;
     // Swapping costs a short equip delay rather than inheriting the previous
-    // weapon's cooldown (a pumped shotgun should not lock the rifle).
+    // weapon's cooldown (a slow gun should not lock the rifle).
     this.fireCd = 0.28;
   }
 
@@ -769,7 +769,7 @@ export class Player extends Actor {
     this.animState.use = task ? { ...task, task: true } : using ? { kind: using.type === 'hp' ? 'wrap' : 'plate', t: this.useT / using.time, time: this.useT, big: false } : null;
     if (this.heldObj) this.heldObj.visible = !using;
     if (this.gun) {
-      this.gun.magState = this.magState(); this.gun.pose(gs.reload, gs.shells, gs.shot, gs.empty); this.gun.setSuppressed(this.suppressed);
+      this.gun.magState = this.magState(); this.gun.pose(gs.reload, gs.shot, gs.empty); this.gun.setSuppressed(this.suppressed);
       const drop = this.gun.takeDrop();
       if (drop) g.effects.dropMag(drop, g.physics.groundAt(drop.pos.x, drop.pos.z, this.pos.y + 1, 0.1));
     }
@@ -1043,12 +1043,9 @@ export class Player extends Actor {
       }
       const startReload = () => {
         this.reloadT = def.reload;
-        const n = this.gunState.shells = Math.min(def.mag - held.mag, this.res[def.cal]), empty = this.gunState.empty = held.mag === 0;
-        this.plusOne = !empty && !def.pellets;
-        if (held.id === 'shotgun') {
-          this.reloadSounds = empty ? [[SHELLS.pump, 'rackBack'], [SHELLS.pump + 0.05, 'rackFwd']] : [];
-          for (let i = 0; i < n; i++) this.reloadSounds.push([SHELLS.from + (SHELLS.to - SHELLS.from) * (i + 0.7) / n, 'shell']);
-        } else this.reloadSounds = reloadSounds(held.id, empty);
+        const empty = this.gunState.empty = held.mag === 0;
+        this.plusOne = !empty;
+        this.reloadSounds = reloadSounds(held.id, empty);
       };
       const left = this.res[def.cal];
       if ((input.hit('KeyR') || this.restReload) && held.mag < def.mag && left > 0 && this.reloadT <= 0) startReload();
@@ -1057,7 +1054,7 @@ export class Player extends Actor {
       if (input.hit('KeyZ') && def.auto) { held.semi = !held.semi; g.audio.click(); g.hud.toast(held.semi ? 'Semi-automatic' : 'Full auto'); }
       // V: reach up and swing the magnifier in behind the holo, or out to the side
       if (input.hit('KeyV') && def.mag3 && !this.flip && this.reloadT <= 0) this.flip = { t: 0, to: !this.magOn, clicked: false };
-      // Automatic weapons fire while held; the shotgun and the DMR need a fresh click.
+      // Automatic weapons fire while held; the pistol and the DMR need a fresh click.
       const trigger = def.auto && !held.semi ? input.mouse.l : input.mPressed.l;
       if (trigger && this.fireCd <= 0 && this.reloadT <= 0 && !this.fragAim) {
         if (held.mag > 0) this.shoot(held, def);
@@ -1192,7 +1189,6 @@ export class Player extends Actor {
       held.mag = def.mag; // darts without end: it never needs reloading
       return;
     }
-    if (held.mag > 0 && held.id === 'shotgun') g.audio.pump();
     this.bloom = Math.min(2.2, this.bloom + 0.3);
 
     cam.getWorldDirection(_d);
@@ -1218,7 +1214,7 @@ export class Player extends Actor {
     if (dir.length() < 1.5) dir.copy(_d); else dir.normalize();
 
     // the last rounds in each magazine are tracers: when they start to show, it is time to change it
-    const res = fireWeapon(g, this, _o, dir, held, { zero: def.zero, tracer: !def.pellets && held.id !== 'pistol' && held.mag < 3 });
+    const res = fireWeapon(g, this, _o, dir, held, { zero: def.zero, tracer: held.id !== 'pistol' && held.mag < 3 });
     this.alertNearby(held.id);
     this.shotsFired++;
     if (res.hits.length) this.shotsHit++;

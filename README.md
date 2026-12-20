@@ -12,11 +12,11 @@ or loudly, complete the objectives and liberate the island. Soldiers only ever f
   arrive at the speed of sound.
 - **Armour and wounds**: a plate carrier stops most of a round to the chest and cracks as it does.
   Rounds that get through can open bleeding wounds that only a field dressing or an IFAK stops.
-  Swap in spare plates (slot 4). Plates cover the torso only: a leg hit does less damage but gets
+  Swap in spare plates (slot 6). Plates cover the torso only: a leg hit does less damage but gets
   through, and leaves you unable to sprint until an IFAK splints it. A nearby blast leaves you dazed
   and deafened for a few seconds. The fallen leave blood on the ground, and guards who find it search.
 - **Loadout**: one primary (chosen in Settings, or swapped at a bivouac) and a sidearm. Pick up an
-  enemy's weapon to swap. Each calibre has its own ammo (5.56, 4.6, 12 gauge, 7.62 and 9 mm).
+  enemy's weapon to swap. Each calibre has its own ammo (5.56, 4.6, 7.62 and 9 mm).
   Changing a magazine early keeps a round in the chamber. Z switches between semi and full auto.
 - **Aim**: the sights sway with breathing, fatigue, wounds and stance. Hold Shift to hold your breath,
   or rest the rifle on a wall or sandbag (the kit row shows RESTED) to steady it and soften recoil.
@@ -62,7 +62,7 @@ npm run preview  # serve the production build
 | F | frag grenade: hold to aim, release to throw (right click cancels) |
 | T | mark an enemy |
 | N / V | recon drone / suppressor |
-| R, 1-6, wheel | reload, switch slot |
+| R, 1-9 and 0, wheel | reload, switch slot |
 | B | summon motorbike |
 | M / Tab | map / track another base |
 | Esc | pause and settings |

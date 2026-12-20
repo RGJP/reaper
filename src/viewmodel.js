@@ -96,7 +96,6 @@ export class ViewModel {
     // ejected cases
     const casing = new THREE.CylinderGeometry(0.007, 0.007, 0.035, 8); casing.rotateX(Math.PI / 2);
     this.brass = new THREE.MeshPhongMaterial({ color: '#c9a253', specular: 0x998855, shininess: 60 });
-    this.red = new THREE.MeshPhongMaterial({ color: '#b8322a', specular: 0x222222 });
     this.cases = [0, 1, 2, 3, 4].map(() => { const m = new THREE.Mesh(casing, this.brass); m.visible = false; this.scene.add(m); return { m, v: new THREE.Vector3(), t: 0 }; });
     this.ci = 0;
 
@@ -121,12 +120,11 @@ export class ViewModel {
   fire(def, id) {
     this.kickV += 1.5 + def.recoil * 0.55;
     const quiet = this.g.player.suppressed;
-    this.flameT = quiet ? 0.02 : 0.035; this.flame.rotation.z = Math.random() * 6; this.flame.scale.setScalar((def.pellets ? 2 : 1.5) * (0.85 + Math.random() * 0.3) * (quiet ? 0.45 : 1));
-    this.ejectIn = id === 'shotgun' ? 0.36 : 0.02;
+    this.flameT = quiet ? 0.02 : 0.035; this.flame.rotation.z = Math.random() * 6; this.flame.scale.setScalar(1.5 * (0.85 + Math.random() * 0.3) * (quiet ? 0.45 : 1));
+    this.ejectIn = 0.02;
   }
-  eject(gun, shotgun) {
+  eject(gun) {
     const c = this.cases[this.ci++ % this.cases.length];
-    c.m.material = shotgun ? this.red : this.brass; c.m.scale.setScalar(shotgun ? 1.8 : 1);
     c.m.position.copy(gun.pivot.localToWorld(_a.set(...gun.spec.port)));
     c.v.set(1.5 + Math.random() * 0.6, 0.8 + Math.random() * 0.5, -0.15 - Math.random() * 0.25); c.t = 0.4; // out to the right and a little forward, never into the eye c.m.visible = true;
   }
@@ -145,7 +143,7 @@ export class ViewModel {
     const gun = this.get(held.id, held.rarity);
     if (gun !== this.gun) { if (this.gun) this.gun.group.visible = false; this.gun = gun; gun.group.visible = true; for (const h of this.hands) h.fresh = true; }
     const s = gun.spec, st = pl.gunState;
-    gun.magState = pl.magState(); gun.pose(st.reload, st.shells, st.shot, st.empty);
+    gun.magState = pl.magState(); gun.pose(st.reload, st.shot, st.empty);
     const def = WEAPONS[held.id];
     if ((s.flipEye || s.pipEye) && !gun.pipDisc) { // a disc in the eyepiece that shows the magnified world
       const e = s.flipEye || s.pipEye, d = (gun.pipDisc = new THREE.Mesh(new THREE.CircleGeometry(1, 48), this.pipMat));
@@ -195,7 +193,7 @@ export class ViewModel {
     // muzzle flash and cases
     this.flame.visible = this.flameT > 0;
     if (this.flame.visible) gun.muzzle.getWorldPosition(this.flame.position);
-    if (this.ejectIn >= 0) { this.ejectIn -= dt; if (this.ejectIn < 0) { this.ejectIn = -1; this.eject(gun, held.id === 'shotgun'); } }
+    if (this.ejectIn >= 0) { this.ejectIn -= dt; if (this.ejectIn < 0) { this.ejectIn = -1; this.eject(gun); } }
     for (const c of this.cases) {
       if (c.t <= 0) { c.m.visible = false; continue; }
       c.t -= dt; c.v.y -= 6 * dt; c.m.position.addScaledVector(c.v, dt); c.m.rotation.x += dt * 14; c.m.rotation.y += dt * 9;

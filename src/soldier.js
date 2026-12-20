@@ -567,7 +567,7 @@ export class Soldier extends Actor {
     if (Math.abs(angleWrap(this.face - this.yaw)) > 0.35) return;
     if (this.burst <= 0) {
       if (this.pauseT > 0 || !g.campaign.mayFire(this)) return;
-      this.burst = def.pellets || def.scoped ? 1 : 2 + Math.floor(this.rng() * (d < 20 ? 4 : 3));
+      this.burst = def.scoped ? 1 : 2 + Math.floor(this.rng() * (d < 20 ? 4 : 3));
       if (this.role === 'heavy') this.burst += 5;
     }
     this.eye(_e); pl.chest(_c);

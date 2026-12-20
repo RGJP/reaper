@@ -573,32 +573,6 @@ const BUILD = {
     box(bolt, 0.072, 0.01, 0.014, 0, 0, 0.004, PD); box(bolt, 0.016, 0.01, 0.03, 0, 0, -0.01, PD);
     return { mag, bolt, sight: [0, 0.168, -0.035], relief: 0.25, butt: 0.36, muzzle: [0, 0.045, -0.323], port: [0.04, 0.05, 0.0], R: [0, -0.066, 0.08], L: [0, -0.08, -0.21], Lg: VERT, magHold: [0, -0.23, 0.1], boltHold: [-0.04, 0.07, 0.132], boltTravel: 0.05 };
   },
-  shotgun(b, p, rc) {
-    plate(b, 0.062, [[-0.15, 0.08], [0.14, 0.08], [0.18, 0.05], [0.16, -0.03], [-0.15, -0.045]], D);
-    box(b, 0.004, 0.034, 0.09, 0.0325, 0.048, -0.04, '#0c0d0e'); box(b, 0.04, 0.004, 0.1, 0, -0.048, -0.05, '#0b0c0d');
-    tube(b, 0.024, 0.025, 0.72, 0, 0.05, -0.5, K, 16); tube(b, 0.018, 0.018, 0.006, 0, 0.05, -0.862, '#050505');
-    tube(b, 0.0235, 0.0235, 0.56, 0, -0.008, -0.42, D, 14); tube(b, 0.027, 0.027, 0.03, 0, -0.008, -0.7, S, 14);
-    box(b, 0.03, 0.06, 0.02, 0, 0.02, -0.66, S);
-    for (let i = 0; i < 12; i++) box(b, 0.012, 0.012, 0.012, 0, 0.081, -0.2 - i * 0.052, K); // vented rib
-    box(b, 0.009, 0.005, 0.64, 0, 0.089, -0.5, D);
-    plate(b, 0.052, [[0.14, 0.05], [0.24, 0.02], [0.5, 0.03], [0.51, -0.12], [0.46, -0.125], [0.26, -0.06], [0.2, -0.11], [0.15, -0.11], [0.16, -0.03]], K);
-    box(b, 0.054, 0.15, 0.02, 0, -0.045, 0.515, P); box(b, 0.056, 0.014, 0.16, 0, 0.0, 0.38, rc);
-    guard(b, 0.02, 0.11, -0.03);
-    for (let i = 0; i < 4; i++) { // spare shells on the receiver
-      tube(b, 0.0115, 0.0115, 0.055, -0.042, 0.03, -0.07 + i * 0.03, '#26282b', 8, 0); tube(b, 0.012, 0.012, 0.014, -0.042, -0.003, -0.07 + i * 0.03, '#45484d', 8, 0);
-    }
-    // iron sights: a ghost ring on the receiver, between two protective ears, and a front blade with a dot
-    box(b, 0.034, 0.014, 0.06, 0, 0.087, 0.01, K); box(b, 0.026, 0.006, 0.02, 0, 0.097, 0.0, D);
-    ring(b, 0.0105, 0.0022, 0, 0.112, 0.0, P, 24);
-    for (const sx of [-1, 1]) { box(b, 0.005, 0.032, 0.02, sx * 0.019, 0.111, 0.0, K); box(b, 0.006, 0.006, 0.02, sx * 0.0155, 0.126, 0.0, K, 0, 0, -sx * 0.5); }
-    box(b, 0.018, 0.016, 0.03, 0, 0.096, -0.845, K); // front sight base on the rib
-    box(b, 0.0035, 0.018, 0.012, 0, 0.1085, -0.845, P); box(b, 0.0042, 0.0042, 0.004, 0, 0.1155, -0.8392, '#e9e6d8');
-    const bolt = new THREE.Group(); bolt.position.set(0, -0.004, -0.4); // the pump
-    tube(bolt, 0.037, 0.039, 0.19, 0, 0, 0, K, 12); for (let i = 0; i < 7; i++) tube(bolt, 0.0405, 0.0405, 0.011, 0, 0, -0.075 + i * 0.025, i === 3 ? rc : D, 12);
-    const mag = new THREE.Group(); // one loose shell
-    tube(mag, 0.0135, 0.0135, 0.056, 0, 0, -0.01, '#b8322a', 10); tube(mag, 0.0145, 0.0145, 0.018, 0, 0, 0.026, '#c9a253', 10);
-    return { mag, bolt, sight: [0, 0.112, 0.0], relief: 0.22, butt: 0.525, muzzle: [0, 0.05, -0.88], port: [0.04, 0.05, -0.04], R: [0, -0.055, 0.19], L: [0, -0.004, -0.4], boltHold: [0, -0.01, -0.4], boltTravel: 0.13 };
-  },
   sniper(b, p, rc) { // MK14 EBR: the M14 action bedded in a long silver aluminium chassis, a big scope on top
     const AL = '#33363a', ALD = '#2a2c30', BK = '#2a2c2e', B2 = '#1d1f21', H = '#0c0d0e';
     // the chassis: it wraps the action's lower half, carries the magazine well and runs on as the handguard
@@ -770,7 +744,7 @@ function trim(g) {
 // A whole gun in one piece, for lying on the ground.
 export function plainGun(id, rarity) {
   const g = new THREE.Group(), spec = BUILD[id](g, new THREE.Group(), paint(rarity));
-  g.add(spec.bolt); trim(g); if (id !== 'shotgun') g.add(spec.mag);
+  g.add(spec.bolt); trim(g); g.add(spec.mag);
   return g;
 }
 
@@ -815,9 +789,6 @@ const SOUNDS = {
 export const reloadSounds = (id, empty) => SOUNDS[id + (empty ? 'E' : '')] || [];
 // when the spent magazine leaves the gun, on an empty reload
 const DROP_AT = { ar: 0.2, smg: 0.2, sniper: 0.3, pistol: 0.2 };
-// shotgun: shells go in one by one between these, then the pump is worked
-export const SHELLS = { from: 0.12, to: 0.82, pump: 0.88 };
-
 const cache = new Map();
 const canGeo = (() => {
   const g = new THREE.Group();
@@ -828,7 +799,7 @@ const canGeo = (() => {
 // The guns are built to a common sketch and then drawn out lengthwise to their real proportions (an MP7
 // is small, but still long and slim, not stubby): the model and every point on it that hands, eye and
 // muzzle use.
-const LONG = { smg: 1.3, ar: 1.1, shotgun: 1.1 };
+const LONG = { smg: 1.3, ar: 1.1 };
 function stretch(id, body, glass, spec) {
   const k = LONG[id] || 1;
   if (k === 1) return spec;
@@ -989,16 +960,13 @@ export class Gun {
         hidden: empty ? [DROP_AT.sniper, 0.4] : null,
       };
     }
-    {
-      return { gun: [[0, ...Z6], [0.1, 0.05, 0.04, -0.12, 0.34, 0.22, -0.62], [0.82, 0.05, 0.04, -0.12, 0.34, 0.22, -0.62], [0.88, 0.02, -0.02, -0.04, 0.08, 0.04, 0.05], [0.95, 0.01, -0.01, -0.02, 0.04, 0.02, 0.02], [1, ...Z6]] };
-    }
   }
 
   setSuppressed(on) { if (this.spec.integral) return; this.can.visible = on; this.muzzle.position.z = this.spec.muzzle[2] - (on ? 0.17 : 0); }
 
-  // reload: 0..1 or -1; shells: how many are being loaded; shot: seconds since firing
+  // reload: 0..1 or -1; shot: seconds since firing
   // empty: the magazine ran dry (so it is dropped, and the gun cocked afterwards)
-  pose(reload, shells, shot, empty = true) {
+  pose(reload, shot, empty = true) {
     const s = this.spec, T = s.boltTravel, v = this.v, gun = this.gunV, L = s.L;
     let bolt = 0;
     gun.fill(0);
@@ -1022,43 +990,19 @@ export class Gun {
     this.right.position.set(...s.R); this.right.quaternion.copy(PISTOL_GRIP);
     const far = [this.pouch.x - POUCH[0], this.pouch.y - POUCH[1], this.pouch.z - POUCH[2]];
     this.mag.position.copy(this.magPos); this.mag.rotation.x = 0;
-    this.mag.visible = this.id !== 'shotgun';
+    this.mag.visible = true;
 
     if (reload >= 0) {
       at(this.tr.gun, reload, gun);
-      if (this.id === 'shotgun') {
-        const n = Math.max(1, shells), u = (reload - SHELLS.from) / ((SHELLS.to - SHELLS.from) / n);
-        const low = [this.pouch.x + (this.tp ? 0.06 : 0.06), this.pouch.y + (this.tp ? 0 : 0.12), this.pouch.z], py = -0.075, pz = -0.02;
-        const mix = (k, dz = 0, rx = 0) => hand(L[0] + (low[0] - L[0]) * k, L[1] + (low[1] - L[1]) * k, L[2] + (low[2] - L[2]) * k + dz, rx);
-        if (u < 0) mix(ramp(0, SHELLS.from, reload));
-        else if (u < n) {
-          // fetch a shell, offer it up to the port, thumb it home
-          const f = u % 1;
-          at([[0, ...low], [0.45, 0, py - 0.04, pz + 0.04], [0.6, 0, py, pz + 0.02], [0.78, 0, py + 0.02, pz - 0.05], [1, ...low]], f, v);
-          hand(v[0] - 0.012, v[1] + 0.008, v[2] + 0.03, 0.1);
-          this.mag.visible = f > 0.05 && f < 0.76;
-          this.mag.position.set(v[0], v[1], v[2]);
-        } else {
-          const k = E ? (reload - SHELLS.pump + 0.01) / 0.09 : -1; // a round still in the chamber: no need to pump
-          bolt = k > 0 && k < 1 ? Math.sin(k * Math.PI) * T : 0;
-          mix(1 - ramp(SHELLS.to, SHELLS.to + 0.05, reload), bolt);
-        }
-      } else {
-        const go = at(this.tr.away, reload, v)[0];
-        at(this.tr.mag, reload, v);
-        this.mag.position.set(this.magPos.x + v[0] + far[0] * go, this.magPos.y + v[1] + far[1] * go, this.magPos.z + v[2] + far[2] * go); this.mag.rotation.x = v[3];
-        const hid = this.tr.hidden;
-        if (hid) for (const h of Array.isArray(hid[0]) ? hid : [hid]) if (reload >= h[0] && reload < h[1]) this.mag.visible = false;
-        at(this.tr.left, reload, v); hand(v[0] + far[0] * go, v[1] + far[1] * go, v[2] + far[2] * go, v[3]);
-        bolt = at(this.tr.bolt, reload, v)[0];
-        // the right hand leaves the grip to haul the operating rod back, and lets it fly
-        if (this.id === 'sniper' && E) this.boltHand(ramp(0.66, 0.74, reload) * (1 - ramp(0.83, 0.92, reload)), bolt);
-      }
-    } else if (this.id === 'shotgun') {
-      if (shot > 0.22 && shot < 0.66) { // rack the pump after every shot
-        const k = Math.sin(((shot - 0.22) / 0.44) * Math.PI);
-        bolt = k * T; this.left.position.z += bolt; gun[3] = k * 0.05; gun[2] = k * 0.015;
-      }
+      const go = at(this.tr.away, reload, v)[0];
+      at(this.tr.mag, reload, v);
+      this.mag.position.set(this.magPos.x + v[0] + far[0] * go, this.magPos.y + v[1] + far[1] * go, this.magPos.z + v[2] + far[2] * go); this.mag.rotation.x = v[3];
+      const hid = this.tr.hidden;
+      if (hid) for (const h of Array.isArray(hid[0]) ? hid : [hid]) if (reload >= h[0] && reload < h[1]) this.mag.visible = false;
+      at(this.tr.left, reload, v); hand(v[0] + far[0] * go, v[1] + far[1] * go, v[2] + far[2] * go, v[3]);
+      bolt = at(this.tr.bolt, reload, v)[0];
+      // the right hand leaves the grip to haul the operating rod back, and lets it fly
+      if (this.id === 'sniper' && E) this.boltHand(ramp(0.66, 0.74, reload) * (1 - ramp(0.83, 0.92, reload)), bolt);
     } else if (this.id === 'sniper' && shot < 0.09) bolt = Math.sin((shot / 0.09) * Math.PI) * T;
     else if (this.id === 'smg' && shot < 0.07) bolt = Math.sin((shot / 0.07) * Math.PI) * 0.03;
     else if (this.spec.pistol && shot < 0.08) bolt = Math.sin((shot / 0.08) * Math.PI) * T;

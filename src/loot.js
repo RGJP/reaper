@@ -5,7 +5,7 @@ import { bakeGeometry, vertexMat } from './merge.js';
 import { weightedIndex, pick } from './util.js';
 
 export function rollWeapon(rng, boost = 0) {
-  const id = ['ar', 'smg', 'shotgun', 'sniper', 'pistol'][weightedIndex(rng, [40, 26, 18, 9, 12])];
+  const id = ['ar', 'smg', 'sniper', 'pistol'][weightedIndex(rng, [40, 26, 9, 12])];
   return { kind: 'weapon', id, rarity: 0, mag: WEAPONS[id].mag };
 }
 export function rollHeal(rng) {

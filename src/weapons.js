@@ -23,11 +23,6 @@ export const WEAPONS = {
     reload: 2.2, spreadHip: 0.045, spreadAds: 0.007, range: 250, falloffStart: 50, falloffMin: 0.45,
     auto: true, recoil: 0.62, aiSpread: 0.045, adsFov: 60, mv: 735, zero: 50,
   },
-  shotgun: {
-    name: 'M870 Shotgun', short: 'SHOTGUN', dmg: 13, headMul: 1.35, rate: 0.95, mag: 6,
-    reload: 2.9, spreadHip: 0.055, spreadAds: 0.042, range: 75, falloffStart: 12, falloffMin: 0.25,
-    auto: false, recoil: 2.0, aiSpread: 0.05, adsFov: 62, pellets: 8, pelletSpread: 0.075, mv: 400,
-  },
   sniper: {
     name: 'MK14 DMR', short: 'DMR', dmg: 72, headMul: 2.0, rate: 7, aiRate: 1, mag: 20,
     reload: 3.1, spreadHip: 0.055, spreadAds: 0.0012, range: 800, falloffStart: 250, falloffMin: 0.8,
@@ -55,16 +50,15 @@ export const WEAPON_IDS = Object.keys(WEAPONS);
 export const CALIBRES = {
   '5.56': { name: '5.56 mm', max: 300, issue: 180, box: 30 },
   '4.6': { name: '4.6 mm', max: 240, issue: 120, box: 40 },
-  '12g': { name: '12 gauge', max: 48, issue: 24, box: 8 },
   '7.62': { name: '7.62 mm', max: 120, issue: 60, box: 20 },
   '9mm': { name: '9 mm', max: 90, issue: 45, box: 15 },
   dart: { name: 'Lure darts', max: 99, issue: 99, box: 3 }, // never runs out (see the reload)
 };
-const CAL_OF = { ar: '5.56', smg: '4.6', shotgun: '12g', sniper: '7.62', pistol: '9mm', lure: 'dart' };
+const CAL_OF = { ar: '5.56', smg: '4.6', sniper: '7.62', pistol: '9mm', lure: 'dart' };
 for (const id of WEAPON_IDS) WEAPONS[id].cal = CAL_OF[id];
 // a box of rounds for a gun, or of a random calibre (weighted towards the common rifle round)
 export function ammoFor(id, rng = Math.random, n = 0) {
-  const cal = id ? WEAPONS[id].cal : ['5.56', '5.56', '5.56', '4.6', '4.6', '7.62', '12g', '9mm'][(rng() * 8) | 0];
+  const cal = id ? WEAPONS[id].cal : ['5.56', '5.56', '5.56', '4.6', '4.6', '7.62', '9mm'][(rng() * 7) | 0];
   return { kind: 'ammo', cal, amount: n || CALIBRES[cal].box };
 }
 
@@ -184,13 +178,13 @@ const CRACK = 343;  // faster than sound, a passing round cracks; slower, it onl
 // loses punch with distance, and can be dodged at long range by a target that keeps moving.
 export const rounds = [];
 
-// Shared by the player and the soldiers. Pellets are rounds of their own. Hits close enough to land
+// Shared by the player and the soldiers. Hits close enough to land
 // within the first few hundredths of a second are settled at once and reported in the result.
 // opts.zero: the range the shot is sighted for (the player's rifle is zeroed; a soldier holds over
 // for the range he judges); opts.tracer: a visible tracer round (machine guns).
 export function fireWeapon(game, shooter, origin, dir, item, opts = {}) {
   const def = WEAPONS[item.id];
-  const pellets = def.pellets || 1, mv = def.mv || 400;
+  const mv = def.mv || 400;
   const res = { hits: [], actor: null, head: false, damage: 0, total: 0, shield: false, killed: false, env: null, point: new THREE.Vector3().copy(origin), best: 0 };
   shooter.muzzle(_muz);
   // While scoped the player's model is hidden and shots leave from the eye: no flash or
@@ -198,25 +192,15 @@ export function fireWeapon(game, shooter, origin, dir, item, opts = {}) {
   const seen = shooter.isPlayer || origin.distanceToSquared(game.camera.position) < 250 * 250;
   const gunVisible = seen && shooter.model.muzzle && shooter.model.root.visible;
   const zero = opts.zero ?? (shooter.isPlayer ? def.zero : null);
-  for (let p = 0; p < pellets; p++) {
-    _fd.copy(dir);
-    if (pellets > 1) {
-      _fr.set(-_fd.z, 0, _fd.x);
-      if (_fr.lengthSq() < 1e-8) _fr.set(1, 0, 0);
-      _fr.normalize();
-      _fu.crossVectors(_fr, _fd).normalize();
-      const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * (def.pelletSpread || 0);
-      _fd.addScaledVector(_fr, Math.cos(a) * r).addScaledVector(_fu, Math.sin(a) * r).normalize();
-    }
-    // sighted in: the bore points a touch above the line of sight, so the falling round crosses it at the zero
-    if (zero) { _fd.y += G * zero / (2 * mv * mv); _fd.normalize(); }
-    const r = {
-      shooter, item, def, res, seen, tracer: !!opts.tracer, pellets,
-      start: origin.clone(), pos: origin.clone(), vel: _fd.clone().multiplyScalar(mv), dist: 0, near: null, born: game.time,
-    };
-    if (!flyRound(game, r, FIRST)) { if (rounds.length < 300) rounds.push(r); }
-  }
-  if (gunVisible) game.effects.flash(shooter, (def.pellets || def.scoped ? 1.35 : 1) * (shooter.suppressed ? 0.4 : 1));
+  _fd.copy(dir);
+  // sighted in: the bore points a touch above the line of sight, so the falling round crosses it at the zero
+  if (zero) { _fd.y += G * zero / (2 * mv * mv); _fd.normalize(); }
+  const r = {
+    shooter, item, def, res, seen, tracer: !!opts.tracer,
+    start: origin.clone(), pos: origin.clone(), vel: _fd.clone().multiplyScalar(mv), dist: 0, near: null, born: game.time,
+  };
+  if (!flyRound(game, r, FIRST)) { if (rounds.length < 300) rounds.push(r); }
+  if (gunVisible) game.effects.flash(shooter, (def.scoped ? 1.35 : 1) * (shooter.suppressed ? 0.4 : 1));
   game.audio.shot(_muz, shooter.isPlayer, item.id, !!shooter.suppressed);
   return res;
 }
@@ -299,16 +283,16 @@ function flyRound(game, r, dt) {
     res.killed = res.killed || h.killed;
     res.hits.push({ actor: hitA, damage: dmg, head, shield: h.shield, killed: h.killed, point });
     if (mine && shooter.onRoundHit) shooter.onRoundHit(hitA, dmg, head, h, travelled);
-    if (seen) game.effects.burst(point, null, h.shield ? 0x8a8a84 : 0xa33a30, r.pellets > 1 ? 4 : 8);
+    if (seen) game.effects.burst(point, null, h.shield ? 0x8a8a84 : 0xa33a30, 8);
   } else if (env) {
     const c = env.c;
     const col = !c ? 0x8a6a45 : c.kind === 'tree' ? 0x7a5230 : 0x857f76;
-    if (seen) game.effects.burst(point, env.normal, col, r.pellets > 1 ? 3 : 6);
+    if (seen) game.effects.burst(point, env.normal, col, 6);
     if (seen && c && c.kind !== 'tree') game.effects.hole(point, env.normal);
     if (seen && travelled > 12) game.audio.impact && game.audio.impact(point, c ? c.kind : 'ground');
     if (!res.env) res.env = env;
     // a round smacking into the wall beside a guard makes him look
-    if (mine && game.campaign) game.campaign.noise(point, r.pellets > 1 ? 3 : 6);
+    if (mine && game.campaign) game.campaign.noise(point, 6);
   }
   if (res.point.equals(r.start) || !res.actor) res.point.copy(point);
   return true;
