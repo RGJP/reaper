@@ -15,6 +15,7 @@ const ease = (a, b, x) => { const k = lim((x - a) / (b - a), 0, 1); return k * k
 const V3 = () => new THREE.Vector3(), Q4 = () => new THREE.Quaternion();
 const _v = V3(), _gv = V3(), _u = V3(), _pl = V3(), _wl = V3(), _w = V3(), _t1 = V3(), _t2 = V3(), _t3 = V3(), _t4 = V3();
 const _ma = new THREE.Matrix4(), _mb = new THREE.Matrix4(), _gun = new THREE.Matrix4();
+const _lq = Q4(), _lq2 = Q4(), _lq3 = Q4(), _lv = V3(), _lp = { knee: V3(), ankle: V3(), ball: V3(), heel: V3() }, X_AXIS = new THREE.Vector3(1, 0, 0);
 const _ey2 = new THREE.Euler(0, 0, 0, 'ZYX'); // a leg: swung out, after rolling on its own axis
 const _qi = Q4(), _qj = Q4(), _q = Q4(), _qt = Q4(), _qg = Q4(), _qh = Q4(), _q1 = Q4(), _q2 = Q4(), _eu = new THREE.Euler(), _ey = new THREE.Euler(0, 0, 0, 'YXZ');
 // Where a dead fighter's weapon comes to rest beside them: its grip and muzzle.
@@ -336,6 +337,7 @@ export class CharacterModel {
   }
 
   update(dt, s) {
+    this.unfixLegs();
     if (s.mode === 'dead') { this.lieDown(dt, s); this.dropGun(dt, s); return; }
     if (s.climb) { this.fall = null; this.clock += dt; this.climbPose(dt, s); return; }
     this.climbAge = 0; if (this.clb) this.clb = null;
@@ -540,6 +542,69 @@ export class CharacterModel {
       this.kn[i].rotation.x += (leg.knee - this.kn[i].rotation.x) * kl;
       this.an[i].rotation.x += (leg.ankle - this.an[i].rotation.x) * kl;
     }
+    this.groundLegs(s);
+  }
+
+  // Where leg i's knee, ankle, ball of the foot and heel are, in the body's space, as its bones stand now
+  // (thigh, knee and ankle angles as given, so a correction can be tried before it is made).
+  legPoints(i, hq, knee, ankle, out) {
+    const H = this.hips, h = this.hp[i];
+    _lq.copy(H.quaternion).multiply(hq);
+    out.knee.set(0, -THIGH, 0).applyQuaternion(_lq).add(_lv.copy(h.position).applyQuaternion(H.quaternion)).add(H.position);
+    _lq.multiply(_lq2.setFromAxisAngle(X_AXIS, knee));
+    out.ankle.set(0, -SHIN, 0).applyQuaternion(_lq).add(out.knee);
+    _lq.multiply(_lq2.setFromAxisAngle(X_AXIS, ankle));
+    out.ball.set(0, -ANKLE, -BALL).applyQuaternion(_lq).add(out.ankle);
+    out.heel.set(0, -ANKLE, 0.06).applyQuaternion(_lq).add(out.ankle);
+    return out;
+  }
+
+  // Nothing of a leg goes into the ground: a knee that would is lifted by turning the thigh, a foot by
+  // bending the knee (or failing that, the ankle), each by the least that clears it. However the pose was
+  // arrived at (a blend between two stances, a slope, a transition), the ground stays solid.
+  // The legs as they were before groundLegs moved them: the smoothing carries on from these, so a correction
+  // only ever shows for the frame it is made in and never builds on itself.
+  unfixLegs() {
+    const r = this.legRaw; if (!r) return;
+    for (const i of [0, 1]) { this.hp[i].quaternion.copy(r[i].q); this.kn[i].rotation.x = r[i].k; this.an[i].rotation.x = r[i].a; }
+    this.legRaw = null;
+  }
+  groundLegs(s) {
+    if (!s.ground || s.riding || s.chute || s.climb) return;
+    const r = this.legStore || (this.legStore = [0, 1].map(() => ({ q: Q4(), k: 0, a: 0 })));
+    for (const i of [0, 1]) { r[i].q.copy(this.hp[i].quaternion); r[i].k = this.kn[i].rotation.x; r[i].a = this.an[i].rotation.x; }
+    this.legRaw = r;
+    const gb = (p) => s.ground(p.x * SIZE, p.z * SIZE) / SIZE;
+    const P = _lp, KNEE = 0.045, ANK = 0.04, OK = 0.004; // how far knee and ankle stand off the ground at the least (a leg lying flat on it)
+    // the joints (thigh and knee put these right) and the sole (the ankle does)
+    const jointIn = (p) => Math.max(KNEE - (p.knee.y - gb(p.knee)), ANK - (p.ankle.y - gb(p.ankle)));
+    const soleIn = (p) => Math.max(-(p.ball.y - gb(p.ball)), -(p.heel.y - gb(p.heel)));
+    for (const i of [0, 1]) {
+      const hq = this.hp[i].quaternion, kn = this.kn[i].rotation, an = this.an[i].rotation;
+      this.legPoints(i, hq, kn.x, an.x, P);
+      if (jointIn(P) > OK) {
+        // the least turn of the thigh, and for it the least change of the knee, that lifts both joints clear
+        let found = false;
+        for (let n = 0; n <= 24 && !found; n++) for (const sg of n ? [1, -1] : [1]) {
+          const d = sg * n * 0.05; _lq3.copy(hq).multiply(_lq2.setFromAxisAngle(X_AXIS, d));
+          for (let m = 0; m <= 40 && !found; m++) for (const sk of m ? [-1, 1] : [1]) {
+            const k2 = kn.x + sk * m * 0.05; if (k2 > 0 || k2 < -2.7) continue;
+            if (jointIn(this.legPoints(i, _lq3, k2, an.x, P)) <= OK) { hq.copy(_lq3); kn.x = k2; found = true; break; }
+          }
+        }
+        this.legPoints(i, hq, kn.x, an.x, P);
+      }
+      if (soleIn(P) > OK) {
+        for (let n = 1; n <= 30; n++) {
+          let done = false;
+          for (const sg of [1, -1]) {
+            const a2 = an.x + sg * n * 0.04; if (a2 > 0.9 || a2 < -1.6) continue;
+            if (soleIn(this.legPoints(i, hq, kn.x, a2, P)) <= OK) { an.x = a2; done = true; break; }
+          }
+          if (done) break;
+        }
+      }
+    }
   }
 
   // Wind up by the ear, then over the shoulder and away.
@@ -573,7 +638,8 @@ export class CharacterModel {
     _gun.multiplyMatrices(mt.matrix, gun.group.matrix).multiply(gun.pivot.matrix);
     const turn = _qj.copy(mt.quaternion).multiply(gun.pivot.quaternion);
     // a reload fetches its magazine from the pouches on the chest
-    gun.pouch.set(-0.07, 0.17, -0.24).applyMatrix4(_mb.copy(_gun).invert());
+    // (lying down the belly is on the ground: the hand goes to one higher up, under the raised chest)
+    gun.pouch.set(lerp(-0.07, -0.13, s.prone ? this.flatK ?? 1 : 0), lerp(0.17, 0.3, s.prone ? this.flatK ?? 1 : 0), lerp(-0.24, -0.2, s.prone ? this.flatK ?? 1 : 0)).applyMatrix4(_mb.copy(_gun).invert());
     const spot = (i, o) => { const a = i ? gun.right : gun.left; o.copy(a.position).applyMatrix4(_gun); _q2.copy(turn).multiply(a.quaternion); return o.add(_t2.copy(WRISTS[i]).applyQuaternion(_q2)); };
     // right hand
     if (cock > 0.02) { this.throwArm(cock, toss, 1 - Math.exp(-24 * dt)); this.hand(1, null, 0.3); this.cocked = 0.25; }
