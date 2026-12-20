@@ -704,7 +704,7 @@ const BUILD = {
     tube(slide, 0.003, 0.003, 0.0008, 0, SIGHT - 0.0048, ft + 0.0003, W, 14);
     const rz = PZ(292), notch = 0.008, gap = 0.0042;
     prism(slide, [[-0.0168, SLIDE_TOP - 0.0012], [0.0168, SLIDE_TOP - 0.0012], [0.0165, SIGHT], [gap, SIGHT], [gap, SIGHT - notch], [-gap, SIGHT - notch], [-gap, SIGHT], [-0.0165, SIGHT]], P, rz, PZ(336));
-    for (const sx of [-1, 1]) tube(slide, 0.002, 0.002, 0.0008, sx * 0.0104, SIGHT - 0.003, rz + 0.0003, W, 14);
+    for (const sx of [-1, 1]) tube(slide, 0.002, 0.002, 0.0008, sx * 0.0104, SIGHT - 0.003, rz + 0.0003, '#55544f', 14); // dimmer than the front dot, so the eye goes to the middle
     box(slide, 0.019, 0.003, PZ(290) - PZ(338), 0, SLIDE_TOP - 0.0005, (PZ(290) + PZ(338)) / 2, P); // the dovetail's base
     // magazine: 15 rounds, steel body inside the grip, its floorplate below
     const mag = new THREE.Group(); mag.position.set(0, -0.182, 0.099);
