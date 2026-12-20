@@ -777,12 +777,12 @@ export class Campaign {
     r.zone.scale.setScalar(R); r.zone.material.opacity = 0.88 + 0.12 * Math.cos(r.ph * Math.PI * 2);
     r.ripple.scale.setScalar((0.3 + 0.7 * r.ph) * R); r.ripple.material.opacity = 0.85 * (1 - r.ph);
   }
-  // A planted dart: a sonar ping and a blink every second or so; until a guard is on his way to it, each
+  // A planted dart: a sonar ping and a blink every couple of seconds; until a guard is on his way to it, each
   // ping calls the nearest one over.
   dartPing(f, dt) {
     const led = f.m.getObjectByName('led');
-    if ((f.beepT -= dt) > 0) { if (f.beepT < 0.97 && led) led.material = this.dartLedOff; return; }
-    f.beepT = 1.1; if (led) led.material = this.dartLedOn;
+    if ((f.beepT -= dt) > 0) { if (f.beepT < 2.05 && led) led.material = this.dartLedOff; return; }
+    f.beepT = 2.2; if (led) led.material = this.dartLedOn;
     const p = f.m.position;
     this.g.audio.ping(p);
     const L = f.lurer;
@@ -810,6 +810,7 @@ export class Campaign {
           }
           if (f.dart) { // it sticks, a little way in, where it struck
             f.still = true; f.v.set(0, 0, 0); p.copy(hit.point).addScaledVector(_d, 0.02);
+            f.t = 10; // it beeps for ten seconds, then its battery is done and it is gone
             if (hit.normal.y > 0.6) { f.landed = true; this.dangerRing(f); }
             g.audio.clink(p);
           } else if (f.coin) {
@@ -827,6 +828,7 @@ export class Campaign {
       if (f.ring) this.updateRing(f, dt);
       if (f.t <= 0 || f.taken) {
         f.m.removeFromParent(); this.frags.splice(i, 1); this.dropRing(f);
+        if (f.dart) f.taken = true; // gone: a guard on his way finds nothing there
         if (f.coin) continue;
         if (f.kind === 'smoke') this.smoke(p.clone()); else if (f.kind === 'flash') this.flash(p.clone()); else this.explode(p.clone(), 8, 170);
       }
