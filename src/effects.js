@@ -28,7 +28,7 @@ export class Effects {
     const N = 260;
     for (let i = 0; i < N; i++) this.particles.push({ pos: new THREE.Vector3(), color: new THREE.Color(), size: 1, vel: new THREE.Vector3(), life: 0, max: 1 });
     // all particles are one instanced draw call
-    this.bits = new THREE.InstancedMesh(pg, new THREE.MeshLambertMaterial({ color: 0xffffff }), N);
+    this.bits = new THREE.InstancedMesh(pg, new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, color: 0xffffff }), N);
     this.bits.setColorAt(0, new THREE.Color());
     this.bits.frustumCulled = false; this.bits.visible = false; scene.add(this.bits);
     this.pi = 0;
@@ -53,7 +53,7 @@ export class Effects {
     // blood pooling under the fallen: dark, irregular, spreading for a while
     const pg2 = new THREE.CircleGeometry(1, 11); pg2.rotateX(-Math.PI / 2);
     { const a = pg2.attributes.position; for (let i = 1; i < a.count; i++) { const k = 0.75 + Math.random() * 0.4; a.setX(i, a.getX(i) * k); a.setZ(i, a.getZ(i) * k); } }
-    this.pools = new THREE.InstancedMesh(pg2, new THREE.MeshLambertMaterial({ color: '#3a0906', transparent: true, opacity: 0.88, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 32);
+    this.pools = new THREE.InstancedMesh(pg2, new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, color: '#3a0906', transparent: true, opacity: 0.88, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 32);
     this.pools.frustumCulled = false; this.pools.renderOrder = 24; this.pools.count = 0; scene.add(this.pools);
     this.poolList = [];
 

@@ -7,7 +7,7 @@ import * as THREE from 'three/webgpu';
 const RANGE = 1150, LOW = 18, LOCK = 3.2, REARM = 9;
 const SPEED = 240, TURN = 1.25, FUSE = 7, LIFE = 13;
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), FWD = new THREE.Vector3(0, 1, 0);
-const bodyMat = new THREE.MeshLambertMaterial({ color: '#d8dad2' });
+const bodyMat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, color: '#d8dad2' });
 const hotMat = new THREE.MeshBasicMaterial({ color: '#fff1c4' });
 const flareMat = new THREE.MeshBasicMaterial({ color: '#fff8e0' });
 let missileGeo = null, plumeGeo = null, flareGeo = null;

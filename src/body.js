@@ -85,7 +85,7 @@ export function soldierMaterial(kind) {
   return (mats[kind] = m);
 }
 // The same cloth for things without a skeleton (the first-person sleeves).
-export const clothMaterial = () => mats.cloth || (mats.cloth = new THREE.MeshLambertMaterial({ map: camoMap('multicam') }));
+export const clothMaterial = () => mats.cloth || (mats.cloth = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, map: camoMap('multicam') }));
 
 // ---------------- sculpting tools ----------------
 const V = (x, y, z) => new THREE.Vector3(x, y, z);

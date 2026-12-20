@@ -18,7 +18,7 @@ const H = {
   fwd: 42, boost: 60, back: 10, side: 14, climb: 9, sink: 7, // m/s
   acc: 9, brake: 12, vacc: 7, yawRate: 1.15, spool: 6, hp: 100,
 };
-const burnt = new THREE.MeshLambertMaterial({ color: '#2b2826' });
+const burnt = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, color: '#2b2826' });
 const discMat = new THREE.MeshBasicMaterial({ color: '#161718', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
 let hullGeo = null;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));

@@ -6,7 +6,7 @@ import { bakeGeometry, vertexMat } from './merge.js';
 import { mulberry32 } from './util.js';
 
 const lam = new Map();
-const col = (c) => { let m = lam.get(c); if (!m) lam.set(c, (m = new THREE.MeshLambertMaterial({ color: c }))); return m; };
+const col = (c) => { let m = lam.get(c); if (!m) lam.set(c, (m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, color: c }))); return m; };
 const add = (g, geo, c, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(geo, col(c)); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.scale.set(sx, sy, sz); g.add(m); return m; };
 
 // A clump of reeds: thin blades of different heights, leaning out, a few cattails among them.
@@ -149,7 +149,7 @@ export function buildLakeLife(world, { SNOW, DESERT }) {
   if (duckMesh) { duckMesh.frustumCulled = false; duckMesh.castShadow = true; scene.add(duckMesh); }
   // gulls wheel high over the bigger lakes, now and then a few wingbeats
   const gullMesh = gulls.length ? new THREE.InstancedMesh(gullGeo(), vertexMat, gulls.length) : null;
-  const wingMesh = gulls.length ? [1, -1].map((s) => new THREE.InstancedMesh(wingGeo(s), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), gulls.length)) : [];
+  const wingMesh = gulls.length ? [1, -1].map((s) => new THREE.InstancedMesh(wingGeo(s), new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, vertexColors: true, side: THREE.DoubleSide }), gulls.length)) : [];
   for (const m of [gullMesh, ...wingMesh]) if (m) { m.frustumCulled = false; scene.add(m); }
 
   let tick = 0, last = 0;

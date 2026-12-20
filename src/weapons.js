@@ -91,7 +91,7 @@ function mat(color, rough = 0.6, metal = 0.2, emissive = null, ei = 0) {
   const k = [color, rough, metal, emissive, ei].join('|');
   let m = mats.get(k);
   if (!m) {
-    m = new THREE.MeshLambertMaterial({ color });
+    m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, color });
     if (emissive) { m.emissive = new THREE.Color(emissive); m.emissiveIntensity = ei; }
     mats.set(k, m);
   }

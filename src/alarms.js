@@ -11,10 +11,10 @@ let mats = null;
 function materials() {
   if (mats) return mats;
   mats = {
-    pole: new THREE.MeshLambertMaterial({ color: '#5d6266' }),
-    box: new THREE.MeshLambertMaterial({ color: '#8a8f78' }),
-    horn: new THREE.MeshLambertMaterial({ color: '#3a3d3f' }),
-    lensOff: new THREE.MeshLambertMaterial({ color: '#4a1410' }),
+    pole: new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, color: '#5d6266' }),
+    box: new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, color: '#8a8f78' }),
+    horn: new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, color: '#3a3d3f' }),
+    lensOff: new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, color: '#4a1410' }),
     glow: new THREE.SpriteMaterial({ map: glow(), color: '#ff2a12', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }),
   };
   LIGHT_MATS.add(mats.glow);

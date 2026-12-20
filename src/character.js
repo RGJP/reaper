@@ -496,7 +496,7 @@ export class CharacterModel {
     if (this.heal) {
       if (s.grab && !this.knife) { // made the first time it is drawn
         this.knife = new THREE.Group(); this.handR.add(this.knife);
-        const bit = (w, h, d, z, c) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: c })); m.position.z = z; m.castShadow = true; this.knife.add(m); };
+        const bit = (w, h, d, z, c) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, color: c })); m.position.z = z; m.castShadow = true; this.knife.add(m); };
         bit(0.028, 0.04, 0.12, 0, '#22231f'); bit(0.02, 0.075, 0.016, -0.068, '#3b3a31'); bit(0.007, 0.034, 0.17, -0.155, '#aab2b8');
       }
       if (this.knife) this.knife.visible = !!s.grab;

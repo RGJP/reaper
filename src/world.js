@@ -1151,7 +1151,7 @@ export class World {
       if (rng() > rocky) continue;
       list.push([x, z, 0.5 + Math.pow(rng(), 2.2) * (3.2 + w[DESERT] * 2.5)]);
     }
-    const mat = weathered(new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true }), { scale: 0.3, amount: 0.75 });
+    const mat = weathered(new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, color: '#ffffff', flatShading: true }), { scale: 0.3, amount: 0.75 });
     const entries = [];
     const q = new THREE.Quaternion(), e = new THREE.Euler();
     for (const [x, z, sc] of list) {
@@ -1387,7 +1387,7 @@ export class World {
       const a = i * 2.4, x = Math.cos(a) * 0.16 * Math.sqrt(i / 5), z = Math.sin(a) * 0.16 * Math.sqrt(i / 5), h = 0.2 + (i % 3) * 0.06;
       bloom.push(painted(new THREE.ConeGeometry(0.035, 0.02, 5).rotateX(Math.PI + (i - 2) * 0.2).translate(x, h, z), { color: new THREE.Color(1, 1, 1) }), painted(new THREE.ConeGeometry(0.008, h, 3, 1, true).translate(x, h / 2, z), { color: new THREE.Color('#3f4a22') }));
     }
-    this.instanced(mergeGeometries(bloom), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), flowers, { cast: false, receive: false, maxDist: 45 });
+    this.instanced(mergeGeometries(bloom), new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, vertexColors: true, side: THREE.DoubleSide }), flowers, { cast: false, receive: false, maxDist: 45 });
   }
 
   finalizeParts() {

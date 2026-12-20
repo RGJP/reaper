@@ -44,7 +44,7 @@ const UP = new THREE.Vector3(0, 1, 0), _ro = new THREE.Vector3(), _rd = new THRE
 // A square ram-air canopy: nine cells in a shallow arc, olive drab, on suspension lines to the harness.
 export function makeCanopy() {
   const g = new THREE.Group(), R = 5.4, top = 5.8, cells = 9, pts = [];
-  const mats = [new THREE.MeshLambertMaterial({ color: '#3b4632', side: THREE.DoubleSide }), new THREE.MeshLambertMaterial({ color: '#4a5640', side: THREE.DoubleSide })];
+  const mats = [new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, color: '#3b4632', side: THREE.DoubleSide }), new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, color: '#4a5640', side: THREE.DoubleSide })];
   for (let i = 0; i < cells; i++) {
     const a = (i - (cells - 1) / 2) * 0.16, x = Math.sin(a) * R, y = top - R + Math.cos(a) * R;
     const m = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.36, 2.8), mats[i % 2]);

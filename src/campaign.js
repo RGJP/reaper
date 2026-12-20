@@ -176,7 +176,7 @@ export class Campaign {
     this.spawnVehicles();
     this.prisoners = new Prisoners(game, this);
     this.traffic = new Traffic(game, this, () => { const gr = new Group(this); this.groups.push(gr); return gr; }, save.seed || 1);
-    this.fragGeo = new THREE.SphereGeometry(0.07, 8, 6); this.fragMat = new THREE.MeshLambertMaterial({ color: '#3d4630' });
+    this.fragGeo = new THREE.SphereGeometry(0.07, 8, 6); this.fragMat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, color: '#3d4630' });
 
     // the coin, and the dotted arc that shows where it would land
     this.coinGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.014, 18); this.coinMat = new THREE.MeshStandardMaterial({ color: '#b89a52', metalness: 0.85, roughness: 0.35 });

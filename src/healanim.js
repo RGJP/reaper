@@ -16,7 +16,7 @@ const ease = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))
 export class HealAnim {
   constructor(model) {
     this.m = model;
-    const lambert = (color, o = {}) => new THREE.MeshLambertMaterial({ color, ...o });
+    const lambert = (color, o = {}) => new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, color, ...o });
     const mesh = (geo, mat, parent) => { const o = new THREE.Mesh(geo, mat); parent.add(o); return o; };
     const cloth = lambert('#f1e8d6', { side: THREE.DoubleSide });
 
