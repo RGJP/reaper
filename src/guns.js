@@ -487,7 +487,7 @@ const BUILD = {
     pistolGrip(b, 0.1, -0.03); guard(b, 0, 0.09, -0.03);
     box(b, 0.034, 0.012, 0.04, 0, 0.116, 0.145, K); // folded rear sight, behind the magnifier
     holoSight(b, p);
-    // the 3x magnifier on its swing-to-side mount: the base on the rail, the hinge on the right; the
+    // the 2x magnifier on its swing-to-side mount: the base on the rail, the hinge on the right; the
     // magnifier itself swings about the hinge (see Gun.pose), in line behind the holo or folded away
     box(b, 0.042, 0.022, 0.052, 0, 0.125, 0.085, K); box(b, 0.014, 0.024, 0.044, 0.025, 0.14, 0.085, K);
     tube(b, 0.006, 0.006, 0.05, 0.026, 0.142, 0.085, S, 12);

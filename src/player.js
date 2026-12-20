@@ -637,7 +637,7 @@ export class Player extends Actor {
     // Scoped weapons zoom the view, so slow the mouse by the same factor to keep
     // tracking natural instead of twitchy through the optic.
     const lookDef = heldLook && heldLook.kind === 'weapon' ? WEAPONS[heldLook.id] : null;
-    const pipMag = lookDef ? (lookDef.pip || (lookDef.mag3 && this.magOn ? 3 : 0)) : 0; // looking through a magnifying eyepiece
+    const pipMag = lookDef ? (lookDef.pip || (lookDef.mag3 && this.magOn ? 2 : 0)) : 0; // looking through a magnifying eyepiece
     const zoom = lookDef && lookDef.scoped && !lookDef.pip ? (lookDef.adsFov || 55) / 78 * 0.65 : pipMag ? 1.1 / Math.sqrt(pipMag) : 1; // ADS FOV scales with the base FOV, so the zoom ratio is fixed
     const sens = 0.0022 * lerp(1, this.adsSens * zoom, this.adsT) * this.sens;
     let turnYaw = -input.dx * sens, turnPitch = -input.dy * sens;

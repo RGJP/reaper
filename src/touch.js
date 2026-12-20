@@ -30,7 +30,7 @@ const I = {
 const BUTTONS = [
   ['fire', '', 'fire'], ['aim', '', 'aim'], ['jump', '', 'jump'], ['crouch', '', 'crouch'], ['reload', '', 'reload'],
   ['use', 'USE', 'use'], ['knife', 'KNIFE', 'knife'], ['grab', 'GRAB', 'grab'],
-  ['recall', 'RECALL', 'recall'], ['flares', 'FLARES', 'flares'], ['mag', '3×', 'mag'],
+  ['recall', 'RECALL', 'recall'], ['flares', 'FLARES', 'flares'], ['mag', '2×', 'mag'],
 ];
 const ACT = {
   fire: { mouse: true, look: true }, aim: { aim: true }, jump: { hold: 'Space' }, crouch: { hold: 'KeyC', cycle: true },
