@@ -13,7 +13,11 @@ const SFX = {
   heli_loop: ['heli_loop.wav'], minigun_loop: ['minigun_loop.wav'], minigun_stop: ['minigun_stop'], // a Huey gunship; an M134 firing and spinning down
   truck_idle: ['truck_idle.wav'], truck_drive: ['truck_drive.wav'], // a Humvee's diesel, ticking over and under way
   moto_loop: ['moto_loop.wav'], moto_rev: ['moto_rev'], // a Yamaha YZ250 two-stroke: steady running, and a rev
+  // the land itself, looped quietly under everything (CC0, OpenGameArt: "park ambiences" for the wind,
+  // the birdsong and the river with its frogs; Wolfgang_'s "Crickets Ambient Noise - loopable" for the night)
+  amb_wind: ['amb_wind'], amb_birds: ['amb_birds'], amb_night: ['amb_night'], amb_swamp: ['amb_swamp'],
 };
+const LOUD = new Set(['ar', 'smg', 'sniper', 'ak', 'explosion', 'minigun_loop']); // what the ambience ducks under
 for (const s of ['grass', 'concrete', 'wood', 'snow']) SFX['step_' + s] = [0, 1, 2, 3, 4].map((i) => `step_${s}${i}`);
 const SPEED_OF_SOUND = 343;
 export class Audio {
@@ -158,6 +162,7 @@ export class Audio {
   // lp: a low-pass for distance or a suppressor; dur: cut it short with a quick fade.
   _sample(k, out, t, vol = 1, { rate = 1, vary = 0.04, lp = 0, dur = 0 } = {}) {
     if (!this.has(k)) return false;
+    if (LOUD.has(k)) this.loudAt = this.ctx.currentTime;
     if ((this.live || 0) > 40) return true; // enough going on already: the old machine has its limits
     const list = this.buf[k], c = this.ctx, s = c.createBufferSource();
     this.live = (this.live || 0) + 1; s.onended = () => { this.live--; };
@@ -771,6 +776,39 @@ export class Audio {
       a.g.gain.cancelScheduledValues(t); a.g.gain.setValueAtTime(a.g.gain.value, t); a.g.gain.linearRampToValueAtTime(0, t + 1.3);
       a.s.stop(t + 1.35); this.alarms.splice(this.alarms.indexOf(a), 1);
     }
+  }
+  // The soundscape: wind that rises and falls with the gusts you can see, birds by day in the woods,
+  // insects at night, frogs in the swamp. Kept low, dipped further for a few seconds after any gunfire
+  // or explosion, and muffled indoors. m: { w: biome weights [forest, snow, desert, swamp, autumn],
+  // night, gust 0..1, indoor }
+  setAmbience(v) { this.ambVol = v; }
+  scape(dt, m) {
+    if (!this.ctx || !this.buf) return;
+    const c = this.ctx, t = c.currentTime;
+    if (!this.amb) {
+      this.amb = {}; this.ambBus = c.createGain(); this.ambBus.gain.value = 0;
+      this.ambLp = c.createBiquadFilter(); this.ambLp.type = 'lowpass'; this.ambLp.frequency.value = 16000; this.ambLp.Q.value = 0.5;
+      this.ambBus.connect(this.ambLp).connect(this.master);
+    }
+    const [forest, snow, desert, swamp, autumn] = m.w, day = m.night ? 0 : 1, wild = Math.max(0, 1 - snow - desert);
+    const want = {
+      amb_wind: (0.35 + 0.65 * m.gust) * (0.6 + 0.6 * snow + 0.3 * desert),
+      amb_birds: day * Math.min(1, forest + autumn + swamp * 0.4) * wild * 0.8,
+      amb_night: (1 - day) * Math.min(1, forest + autumn + swamp + desert * 0.5) * (1 - snow) * 0.7,
+      amb_swamp: swamp * 0.8,
+    };
+    for (const k in want) {
+      if (!this.has(k)) continue;
+      let L = this.amb[k];
+      if (!L && want[k] > 0.01) {
+        const s = c.createBufferSource(), g = c.createGain(); s.buffer = this.buf[k][0]; s.loop = true; g.gain.value = 0;
+        s.connect(g).connect(this.ambBus); s.start(t, Math.random() * s.buffer.duration); L = this.amb[k] = { s, g };
+      }
+      if (L) L.g.gain.setTargetAtTime(want[k], t, k === 'amb_wind' ? 0.6 : 2.5);
+    }
+    const duck = t - (this.loudAt ?? -99) < 6 ? 0.4 : 1;
+    this.ambBus.gain.setTargetAtTime((this.ambVol ?? 0.5) * 0.55 * duck * (m.indoor ? 0.45 : 1), t, duck < 1 ? 0.15 : 1.8);
+    this.ambLp.frequency.setTargetAtTime(m.indoor ? 650 : 16000, t, 0.3);
   }
   // Base alarm: a recording of a real motor siren winding up and down (public domain, Wikimedia
   // Commons, "Civil-defense-siren-waver.ogg"). It carries a long way, duller and quieter with distance,

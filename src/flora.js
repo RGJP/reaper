@@ -161,6 +161,12 @@ export const GUST_GLSL = `
   }
 `;
 
+// the same gust, read on the CPU (for the sound of the wind)
+export function gustAt(x, z, t) {
+  const ph = (x * 0.8 + z * 0.6) * 0.09 - t * 0.55 + Math.sin((-x * 0.6 + z * 0.8) * 0.045 + t * 0.1) * 1.6;
+  const g = 0.5 + 0.5 * Math.sin(ph); return g * g * g * g;
+}
+
 // Their one material: wood keeps its colour, leaves take the plant's.
 export function leafMaterial() {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, map: atlas(), alphaTest: 0.42, side: THREE.DoubleSide });
