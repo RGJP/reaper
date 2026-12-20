@@ -4,6 +4,7 @@
 import * as THREE from 'three/webgpu';
 import { vec2, vec3, float, select, smoothstep, dot, abs, mix, clamp, vertexColor, positionGeometry, normalGeometry, positionView, bumpMap } from 'three/tsl';
 import { noise } from './surface.js';
+import { canopyCover, canopyShade } from './canopy.js';
 
 export function terrainMaterial() {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
@@ -22,7 +23,9 @@ export function terrainMaterial() {
   const shade = mix(soil, bed, steep.mul(snowy.oneMinus()));
   let c = base.mul(shade.mul(0.62).add(0.6).add(broad.sub(0.5).mul(0.35)));
   c = mix(c, c.mul(vec3(1.22, 1.02, 0.78)), smoothstep(0.45, 0.75, broad.mul(0.6).add(mid.r.mul(0.4))).mul(steep.oneMinus()).mul(0.6));
-  m.colorNode = c;
+  // under the trees: less of the sky's light, and far off (past the shadow map) the crowns' shade
+  m.colorNode = c.mul(float(1).sub(canopyShade().mul(0.42)));
+  m.aoNode = float(1).sub(canopyCover().mul(0.45));
   m.roughnessNode = clamp(float(0.96).sub(snowy.mul(0.3)).sub(near.b.mul(0.08)), 0.4, 1);
   const fade = smoothstep(8, 40, positionView.z.negate()).oneMinus();
   m.normalNode = bumpMap(noise(op.xz.mul(0.37)).g, fade.mul(side.oneMinus()).mul(0.02));

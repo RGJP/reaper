@@ -28,6 +28,7 @@ import { FINALE } from './story.js';
 import { TOUCH, TouchControls } from './touch.js';
 import { TIERS, tierOf, createRenderer, Post, Governor, isWebGPU } from './gfx.js';
 import { Atmosphere } from './atmos.js';
+import { CANOPY_U } from './canopy.js';
 
 const OWN = 2; // render layer of the player and what they ride
 // Ambient light comes mostly from the sky's environment map; the hemisphere light only tops it up a little.
@@ -683,6 +684,10 @@ class Game {
     const px = (sun.shadow.camera.right - sun.shadow.camera.left) / sun.shadow.mapSize.x, x = focus.dot(_sx), y = focus.dot(_sy);
     sun.target.position.copy(focus).addScaledVector(_sx, Math.round(x / px) * px - x).addScaledVector(_sy, Math.round(y / px) * px - y);
     sun.position.copy(sun.target.position).addScaledVector(dir, 150);
+    // far tree shade: the ground looks up the sun's slant; it starts where the shadow map gives out
+    const k = 1 / Math.max(dir.y, 0.2);
+    CANOPY_U.slant.value.set(dir.x * k, dir.z * k); CANOPY_U.from.value = this.quality.shadowSpan * 0.42;
+    CANOPY_U.day.value = Math.min(1, this.world.skyUniforms.uLight.value * this.sun.intensity / 2.2);
     const mine = (o) => o.layers.set(OWN), back = (o) => o.layers.set(0), ride = pl.riding && pl.ride ? pl.ride.mesh.root : null;
     pl.model.root.traverse(mine);
     if (this.ownRide && this.ownRide !== ride) this.ownRide.traverse(back);

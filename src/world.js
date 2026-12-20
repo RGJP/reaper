@@ -13,6 +13,7 @@ import { Grass, bushFar, bushGeometry, firFar, firGeometry, leafMaterial, leafyF
 import { Noise2D, fbm, smoothstep, clamp, lerp, mulberry32 } from './util.js';
 import { buildLakeLife } from './lakelife.js';
 import { terrainMaterial } from './terrainmat.js';
+import { bakeCanopy } from './canopy.js';
 import { Sky } from './sky.js';
 import { Interiors } from './interiors.js';
 
@@ -1242,7 +1243,8 @@ export class World {
       treeMat.colorNode = select(c.r.add(c.g).add(c.b).greaterThan(2.99), vec3(r, gg, b).div(255).pow(2), c);
     }
     this.leafMat = leafMaterial();
-    const m4 = new THREE.Matrix4();
+    const m4 = new THREE.Matrix4(), crowns = [];
+    const crownOf = (geo) => Math.max(0.6, ...(geo.cones || []).map(([r]) => r), ...(geo.balls || []).map(([r, bx, , bz]) => Math.hypot(bx, bz) + r));
     for (const kind of Object.keys(lists)) {
       const list = lists[kind], geo = G[kind];
       if (!list.length) continue;
@@ -1253,11 +1255,13 @@ export class World {
       for (const t of list) {
         this.physics.add({ type: 'cyl', x: t.x, z: t.z, r: geo.r * t.s, minY: t.y - 1, maxY: t.y + geo.h * t.s, kind: 'tree' });
         this.trees.push(t);
+        crowns.push({ x: t.x, z: t.z, r: crownOf(geo) * t.s });
         const s = t.s, sy = s * geo.sy, y = t.y - 0.25, co = Math.cos(t.rot), si = Math.sin(t.rot);
         for (const [r, h, cy] of geo.cones || []) this.physics.addLeaves(t.x, y + (cy - h / 2) * sy, t.z, r * s * 0.95, h * sy, true);
         for (const [r, bx, by, bz] of geo.balls || []) this.physics.addLeaves(t.x + (bx * co + bz * si) * s, y + by * sy, t.z + (bz * co - bx * si) * s, r * s * 0.93, r * sy * 0.93);
       }
     }
+    bakeCanopy(crowns);
 
     // scattered world loot and chests between the named places
     let tries = 0, n = 0;

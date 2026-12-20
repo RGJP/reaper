@@ -53,7 +53,7 @@ export class Post {
     this.g = game; this.r = game.renderer;
     // grading and optics, all live uniforms
     this.u = {
-      sat: uniform(0.86), contrast: uniform(1.06), warm: uniform(new THREE.Vector3(1.0, 0.985, 0.97)), cool: uniform(new THREE.Vector3(0.97, 0.99, 1.03)),
+      sat: uniform(0.98), contrast: uniform(1.08), warm: uniform(new THREE.Vector3(1.0, 0.985, 0.97)), cool: uniform(new THREE.Vector3(0.97, 0.99, 1.03)),
       vignette: uniform(0.22), nvg: uniform(0), thermal: uniform(0), vmGain: uniform(1), sharpen: uniform(0), texel: uniform(new THREE.Vector2(1, 1)),
       grain: uniform(0), time: uniform(0),
     };

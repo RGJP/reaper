@@ -4,6 +4,7 @@ import {
   attribute, texture, uv, vertexColor, mix, vec2, vec3, vec4, float, floor, fract, dot, screenCoordinate, uniform, sin, cos, positionLocal,
   positionGeometry, normalViewGeometry, varying, smoothstep, length, cameraPosition, positionView, Fn, textureLoad, ivec2, clamp, step, transformNormalToView,
 } from 'three/tsl';
+import { canopyCover } from './canopy.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32 } from './util.js';
 
@@ -113,7 +114,7 @@ function crossed(cell, half, h, n, y0 = 0) {
 export function firGeometry() {
   const P = new Pile(), r = mulberry32(3);
   P.solid(new THREE.CylinderGeometry(0.04, 0.24, 9, 6, 1, true).translate(0, 4.2, 0), BARK);
-  P.solid(new THREE.ConeGeometry(0.5, 6.0, 6, 1, true).translate(0, 5.8, 0), '#363636', 1);
+  P.solid(new THREE.ConeGeometry(0.5, 6.0, 6, 1, true).translate(0, 5.8, 0), '#4c4c4c', 1);
   const T = 8;
   for (let t = 0; t < T; t++) {
     const f = t / (T - 1), y = 2.1 + f * 6.7, R = 2.55 * (1 - f) ** 0.9 + 0.4, n = f > 0.8 ? 4 : f > 0.4 ? 5 : 6, turn = r() * 6;
@@ -134,7 +135,7 @@ export function leafyGeometry(balls) {
   for (const [R, x, y, z] of balls) {
     const c = V(x, y, z), b = c.clone().sub(V(0, 2.9, 0)), l = b.length();
     P.solid(new THREE.CylinderGeometry(0.05, 0.13, l, 4, 1, true).translate(0, l / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, b.normalize())).translate(0, 2.9, 0), BARK);
-    P.solid(new THREE.IcosahedronGeometry(R * 0.55, 0).translate(x, y, z), '#5a5a5a', 1);
+    P.solid(new THREE.IcosahedronGeometry(R * 0.55, 0).translate(x, y, z), '#7a7a7a', 1);
     const n = Math.round(R * 4.3);
     for (let i = 0; i < n; i++) {
       const h = 1 - (2 * (i + 0.5)) / n, a = i * 2.4 + r(), s = Math.sqrt(1 - h * h), o = V(Math.cos(a) * s, h, Math.sin(a) * s), at = o.clone().multiplyScalar(R * 0.74).add(c);
@@ -146,7 +147,7 @@ export function leafyGeometry(balls) {
 }
 export function bushGeometry() {
   const P = new Pile(), r = mulberry32(21);
-  P.solid(new THREE.IcosahedronGeometry(0.7, 0), '#505050', 1);
+  P.solid(new THREE.IcosahedronGeometry(0.7, 0), '#6e6e6e', 1);
   for (let i = 0; i < 15; i++) {
     const h = 1 - (i + 0.3) / 13, a = i * 2.4, s = Math.sqrt(Math.max(0, 1 - h * h)), o = V(Math.cos(a) * s, h, Math.sin(a) * s);
     spray(P, o.clone().multiplyScalar(0.72), o, 0.95, o.clone().addScaledVector(UP, 0.6).normalize(), 0.6 + 0.4 * Math.max(0, h), r);
@@ -250,6 +251,7 @@ export class Grass {
     mat.colorNode = t.rgb.mul(vGround).mul(1.5);
     mat.opacityNode = t.a; mat.alphaTest = 0.4; mat.alphaToCoverage = true;
     mat.normalNode = transformNormalToView(vec3(0, 1, 0));
+    mat.aoNode = float(1).sub(canopyCover().mul(0.45)); // shut in under the trees, like the ground
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 5; this.mesh.receiveShadow = true; this.mesh.matrixAutoUpdate = false;
   }
