@@ -852,7 +852,7 @@ export class Player extends Actor {
         const ox = p.x + dx * (d + 1), oz = p.z + dz * (d + 1), og = P.groundAt(ox, oz, top, 0.12);
         if (top - og > 0.45 && top - og < 2.6 && !P.blockedAt(ox, oz, og, 0.38)) { to = new THREE.Vector3(ox, og, oz); over = true; }
       }
-      this.vault = { t: 0, dur: over ? 0.6 : 0.3 + rise * 0.27, from: p.clone(), to, top, over, dx, dz };
+      this.vault = { t: 0, dur: over ? 0.6 : 0.3 + rise * 0.27, from: p.clone(), to, top, over, dx, dz, edge: d - 0.12 }; // edge: how far ahead its near face is
       this.sliding = false; this.crouch = false; this.reloadT = 0; this.useT = 0;
       this.vel.set(0, 0, 0); this.tire(7);
       this.game.audio.gear(); this.game.audio.cloth();

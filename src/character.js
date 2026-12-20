@@ -384,7 +384,7 @@ export class CharacterModel {
       hipsRY = c * 0.1 * cw; hipsRZ = c * 0.13 * cw; hipsX = c * 0.035 * cw; // rolled up on the side of the drawn-up knee
       torsoRX = lerp(lerp(0, -0.62, kneelK), 0.2 + breath * 0.012, flatK); torsoRY = -c * 0.09 * cw; torsoRZ = -c * 0.06 * cw;
       headX = -0.08 * cw;
-    } else if (vault) { hipsY = 0.9; hipsRX = -0.35; torsoRX = -0.35; torsoRZ = -0.15; }
+    } else if (vault) { const P = this.vaultPlan(vault); hipsY = P.hipsY; hipsZ = P.hipsZ; hipsRX = P.hipsRX; torsoRX = P.torsoRX; torsoRZ = P.torsoRZ; headX = P.headX; }
     else if (air) { hipsY = 0.96; hipsRX = -0.08; torsoRX = -0.14; }
     else if (low) { // hunched over bent legs, weight rolling from foot to foot
       const w = W - 0.56 * Math.PI, roll = Math.cos(w);
@@ -509,7 +509,7 @@ export class CharacterModel {
           if (this.flatK < 1) _v.lerp(_t1.set(o * 0.24, 0.42, -0.42), (1 - this.flatK) * ease(0.2, 0.6, this.proneT)); // hands out to the ground as he goes down
           this.arm(i, _v, o * 0.9, -0.2, -0.8, k);
         }
-        else if (vault && !i) this.arm(0, _v.set(-0.2, -0.05, -0.4), -1, 0.2, 0.6, k);
+        else if (vault && !i) this.vaultHand(k);
         else if (i && cock > 0.05) this.throwArm(cock, toss, k);
         else if (i && item) this.arm(1, _v.set(0.2, 0.12, -0.34 + c * 0.04), 1, -0.8, 0.3, k);
         else { _v.set(o * (0.27 - 0.05 * run), low ? 0.0 : -0.12 + 0.18 * run + Math.abs(c) * 0.06 * run, -0.06 - 0.12 * run + o * c * lerp(0.17, 0.26, run) - (low ? 0.16 : 0)); this.arm(i, _v, o * 0.6, -0.1, 1, k * (bend > 0 ? 1 : 1)); }
@@ -549,7 +549,7 @@ export class CharacterModel {
         this.plant(0, -0.15, 0, -0.36, 0); this.plant(1, 0.15, 0.02, 0.5, -1.25);
         for (const i of [0, 1]) { const leg = this.legs[i]; leg.q.slerp(kq[i], this.flatK); leg.knee = lerp(leg.knee, kn[i][0], this.flatK); leg.ankle = lerp(leg.ankle, kn[i][1], this.flatK); }
       }
-    } else if (vault) { const t = vault.t; this.plant(0, -0.16, hp.y - 0.5 - 0.25 * t, -0.28 + 0.1 * t, -0.3); this.plant(1, 0.16, hp.y - 0.62 + 0.2 * Math.sin(t * 3), 0.1 - 0.25 * t, -0.6); }
+    } else if (vault) { const F = this.vp.feet; for (const i of [0, 1]) this.plant(i, F[i].x, F[i].y, F[i].z, F[i].w); }
     else if (air) { this.plant(0, -0.13, hp.y - 0.64, -0.28, -0.25); this.plant(1, 0.13, hp.y - 0.78, 0.12, -0.6); }
     else if (captive) for (const i of [0, 1]) { const o = i ? 1 : -1; this.plant(i, o * 0.13, 0.03, 0.46, -1.35); }
     else if (kneel) { this.plant(0, -0.15, 0, -0.36, 0); this.plant(1, 0.15, 0.02, 0.5, -1.25); }
@@ -637,6 +637,56 @@ export class CharacterModel {
     this.arm(1, _v, 1, -0.3, 0.6, k);
   }
 
+  // Over a wall or up onto something, worked out against the real obstacle: its near edge and its top.
+  // Low and thin (over): a step vault, the left hand planted on the top and the right foot stepping up onto
+  // it, the left leg tucked through, then down on the far side. Higher (up): a mantle, the left hand on the
+  // edge, a foot scrabbling at the face, the right knee brought up onto the top, the body hauled over it,
+  // and up to stand. (The right hand keeps hold of the gun throughout.)
+  // Everything is fixed in the world and turned into the body's space, so a hand or a foot put on the
+  // obstacle stays there while the body rises past it.
+  vaultPlan(v) {
+    const t = lim(v.t, 0, 1), P = (this.vp ||= { feet: [V3(), V3()], hand: V3() }), F = P.feet;
+    let wx = v.to.x - v.from.x, wz = v.to.z - v.from.z, l = Math.hypot(wx, wz);
+    if (l < 0.05) { wx = v.dx; wz = v.dz; l = Math.hypot(wx, wz) || 1; }
+    wx /= l; wz /= l;
+    const edge = v.edge ?? Math.max(0.3, v.over ? l - 1 : l - 0.15), ex = v.from.x + wx * edge, ez = v.from.z + wz * edge, rx = -wz, rz = wx; // rx,rz: to his right
+    this.root.updateMatrix(); this.body.updateMatrix();
+    const M = _mb.multiplyMatrices(this.root.matrix, this.body.matrix).invert();
+    const at = (o, a, side, y) => o.set(ex + wx * a + rx * side, y, ez + wz * a + rz * side).applyMatrix4(M); // a point 'a' past the edge
+    const bump = (a, b, c, d) => ease(a, b, t) * (1 - ease(c, d, t)), stand = (i, o) => o.set(i ? 0.14 : -0.13, 0, i ? 0.06 : -0.05);
+    const top = v.top, gy = v.from.y, rise = top - gy;
+    if (v.over) {
+      P.handK = bump(0.02, 0.16, 0.5, 0.66); at(P.hand, 0.14, -0.16, top + 0.03);
+      const step = bump(0.12, 0.3, 0.55, 0.72), tuck = bump(0.12, 0.35, 0.6, 0.85);
+      P.hipsY = 0.9 - 0.14 * step - 0.16 * ease(0.82, 0.92, t) * (1 - ease(0.92, 1, t)); P.hipsZ = 0;
+      P.hipsRX = -0.25 * tuck; P.torsoRX = -0.35 * bump(0.05, 0.3, 0.6, 0.9); P.torsoRZ = -0.22 * P.handK; P.headX = 0.25 * P.handK;
+      // right foot: up onto the top and off it again; left: tucked up under him, passing over
+      at(F[1], 0.12, 0.1, top + 0.01); F[1].w = 0; stand(1, _t1);
+      if (t < 0.3) F[1].lerp(_t1.set(0.16, 0.3 * Math.sin(t / 0.3 * Math.PI), -0.15), 1 - ease(0.12, 0.3, t));
+      else if (t > 0.55) F[1].lerp(_t1, ease(0.55, 0.95, t));
+      stand(0, F[0]).lerp(_t1.set(-0.1, 0.55, -0.22), tuck); F[0].w = -0.6 * tuck;
+    } else {
+      const hold = bump(0.02, 0.14, 0.7, 0.86), knee = ease(0.2, 0.5, t), over = ease(0.55, 0.95, t);
+      P.handK = hold; at(P.hand, 0.1, -0.2, top + 0.03);
+      P.hipsY = 0.9 - 0.4 * knee * (1 - over); P.hipsZ = 0.06 * knee * (1 - over);
+      P.hipsRX = -0.35 * bump(0.08, 0.35, 0.6, 0.95); P.torsoRX = -0.6 * bump(0.05, 0.3, 0.6, 0.95); P.torsoRZ = -0.15 * hold; P.headX = 0.45 * bump(0.05, 0.3, 0.6, 0.95);
+      // right knee up and the foot onto the top; left toe on the face of it, pushing, then brought up
+      at(F[1], 0.14, 0.12, top + 0.01); F[1].w = 0;
+      if (t < 0.45) { const k = ease(0.1, 0.45, t); F[1].lerp(at(_t1, -0.35, 0.14, gy + 0.6 * rise * Math.sin(Math.min(1, t / 0.45) * Math.PI * 0.5)), 1 - k); }
+      if (t > 0.7) F[1].lerp(stand(1, _t1), ease(0.7, 0.95, t));
+      at(F[0], -0.08, -0.12, gy + Math.min(0.55, 0.45 * rise)); F[0].w = -0.7;
+      if (t < 0.15) F[0].lerp(stand(0, _t1), 1 - ease(0, 0.15, t));
+      if (t > 0.55) { F[0].lerp(stand(0, _t1), ease(0.55, 0.9, t)); F[0].w *= 1 - ease(0.55, 0.9, t); }
+    }
+    return P;
+  }
+  // the left hand on the obstacle, or reaching for it / coming back off it
+  vaultHand(k) {
+    const P = this.vp;
+    _t3.set(-0.22, 0.0, -0.4).lerp(this.toTorso(_t1.copy(P.hand)), P.handK);
+    this.arm(0, _t3, -0.8, 0.4 * P.handK, 0.6 + 0.4 * P.handK, Math.max(k, P.handK > 0.05 ? 0.5 : 0));
+  }
+
   // The gun: braced in the shoulder and pointed at the target, or carried low across the chest.
   holdGun(dt, s, gun, inv, ka, { cock, toss, vault, slide, look, breath, low }) {
     const mt = this.weaponMount, W = this.step * Math.PI * 2, rel = this.rel, spr = this.spr, run = ease(2, 5, s.speed);
@@ -682,7 +732,7 @@ export class CharacterModel {
     }
     // left hand
     if (slide && this.rdy < 0.5) { this.arm(0, this.toTorso(_t3.set(-0.5, 0.1, 0.3)), -1, -0.2, 0.8, 0.2); this.hand(0, null, 0.2); this.armAge = 0.1; return; }
-    if (vault) { this.arm(0, _t3.set(-0.22, 0.0, -0.4), -1, 0.1, 0.6, 0.3); this.hand(0, null, 0.2); this.armAge = 0.1; return; }
+    if (vault) { this.vaultHand(0.35); this.hand(0, null, 0.2); this.armAge = 0.1; return; }
     spot(0, _t3); _qh.copy(_q2);
     // as far along the gun as the arm will go
     if (!rel) { _t1.copy(gun.right.position).applyMatrix4(_gun).add(_t2.copy(WRISTS[0]).applyQuaternion(_qh)); for (let n = 0; n < 5 && _t3.distanceTo(SHOULDER[0]) > UPPER + LOWER + 0.06; n++) _t3.lerp(_t1, 0.08); }
