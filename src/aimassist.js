@@ -12,14 +12,15 @@ import { angleWrap, clamp, smoothstep } from './util.js';
 import { seeThrough } from './physics.js';
 
 const AA = {
-  radius: 1.0,             // metres round the chest where help starts...
-  minA: 0.012, maxA: 0.08, // ...as an angle: about 0.7° far off up to 4.5° close in
+  radius: 1.4,             // metres round the chest where help starts...
+  minA: 0.016, maxA: 0.1,  // ...as an angle: about 0.9° far off up to 5.7° close in
   range: 150,              // metres
-  slow: 0.4,               // the look slows by up to this much over the target
-  pull: 0.25,              // up to this share of the player's own turning goes towards the target
-  track: 0.4,              // share of the target's movement across the view that the view follows
-  vert: 0.6,               // the vertical part of the pull, tracking and settle is weaker
-  settle: 0.45,            // the settle closes this share of the gap...
+  full: 0.55,              // full strength inside this share of the zone, fading to none at its edge
+  slow: 0.55,              // the look slows by up to this much over the target
+  pull: 0.4,               // up to this share of the player's own turning goes towards the target
+  track: 0.65,             // share of the target's movement across the view that the view follows
+  vert: 0.7,               // the vertical part of the pull, tracking and settle is weaker
+  settle: 0.6,             // the settle closes this share of the gap...
   settleT: 0.2,            // ...over this many seconds
   settleCd: 1.5,           // seconds before raising the sights settles again
 };
@@ -87,7 +88,7 @@ export class AimAssist {
     const b = this.find(eye, pl.yaw, pl.pitch);
     if (!b) { this.bot = null; this.settleT = 0; return [turnYaw, turnPitch]; }
     const { ty, tp, ry, ey, ep, k } = b._aa;
-    const w = smoothstep(1, 0.35, k); // full help over the middle of his zone, none at its edge
+    const w = smoothstep(1, AA.full, k); // full help over the middle of his zone, none at its edge
     const cp = Math.max(0.2, Math.cos(pl.pitch));
     let dy = 0, dp = 0;
     // slowdown
