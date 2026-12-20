@@ -73,13 +73,13 @@ export class Recon {
     this.ui = el('droneui', hud, `<div class="scan"></div><i></i><i></i><i></i><i></i>
       <div class="ret"><s></s><s></s><s></s><s></s><u></u></div>
       <div class="tl"><span class="clock">00:00</span><br>EO &middot; WFOV &middot; 4K<br><span class="mode">MANUAL</span></div>
-      <div class="tr"><span class="bat"><i></i></span> <span class="batp">100%</span><br><span class="sig"><i></i><i></i><i></i><i></i></span> LINK <span class="lnk">STRONG</span></div>
-      <div class="ladder"></div><div class="tgt"></div>
+      <div class="tr"><span class="bat"><i></i></span><br><span class="sig"><i></i><i></i><i></i><i></i></span></div>
+      <div class="ladder"></div>
       <div class="bot"><span class="grid"></span> &nbsp; HDG <span class="hdg"></span> &nbsp; RNG OP <span class="rng"></span> &nbsp; MARKED <span class="mk"></span></div>
       <p></p><div class="off"><span>LINK TERMINATED</span></div>`);
     const q = (s) => this.ui.querySelector(s);
     this.uiText = q('p'); this.uiOff = q('.off');
-    this.ux = { clock: q('.clock'), mode: q('.mode'), bat: q('.bat i'), batp: q('.batp'), sig: [...q('.sig').children], lnk: q('.lnk'), ladder: q('.ladder'), tgt: q('.tgt'), grid: q('.grid'), hdg: q('.hdg'), rng: q('.rng'), mk: q('.mk') };
+    this.ux = { clock: q('.clock'), mode: q('.mode'), bat: q('.bat i'), sig: [...q('.sig').children], ladder: q('.ladder'), grid: q('.grid'), hdg: q('.hdg'), rng: q('.rng'), mk: q('.mk') };
     this.ux.ladder.innerHTML = [-30, -20, -10, 0, 10, 20].map((d) => `<div style="top:${-d * 6}px"><span>${d}</span><hr><span>${d}</span></div>`).join('');
     this.tick = 0;
   }
@@ -448,23 +448,14 @@ export class Recon {
   feedHud(pl, dr) {
     const u = this.ux, g = this.g;
     style(u.ladder, 'transform', `translateY(${(dr.pitch * 180 / Math.PI * 6).toFixed(0)}px)`);
-    // laser range finder on whoever is under the reticle
-    if ((this.tick & 3) === 0) {
-      const b = this.lookedAt(0.03, 260);
-      this.rngBot = b;
-    }
-    const b = this.rngBot;
-    html(u.tgt, b && b.alive ? `LRF <b>${Math.round(b.pos.distanceTo(dr.pos))} m</b> &nbsp; ${this.marks.has(b) ? 'MARKED' : ''}` : 'LRF ----');
     if (this.tick % 8) return;
     const fl = dr.on ? DRONE.battery - dr.battery : dr.t, s = Math.floor(fl);
     html(u.clock, `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`);
-    html(u.mode, dr.on ? (this.fast ? 'MANUAL &middot; SPORT' : 'MANUAL') : 'RTB &middot; AUTO');
+    html(u.mode, dr.on ? 'MANUAL' : 'RTB &middot; AUTO');
     const bat = clamp(dr.battery / DRONE.battery, 0, 1);
     style(u.bat, 'width', `${Math.round(bat * 100)}%`); u.bat.classList.toggle('low', bat < 0.25);
-    html(u.batp, `${Math.ceil(bat * 100)}%`);
     const d = Math.hypot(dr.pos.x - pl.pos.x, dr.pos.z - pl.pos.z), link = clamp(1 - d / (DRONE.range * 1.1), 0, 1);
     u.sig.forEach((e, i) => e.classList.toggle('on', link > i * 0.25));
-    html(u.lnk, link > 0.6 ? 'STRONG' : link > 0.3 ? 'FAIR' : '<em>WEAK</em>');
     const deg = (((-dr.yaw * 180 / Math.PI) % 360) + 360) % 360;
     html(u.hdg, String(Math.round(deg) % 360).padStart(3, '0') + '&deg;');
     // a made-up grid reference: square letters from the map, then a five-figure easting and northing
