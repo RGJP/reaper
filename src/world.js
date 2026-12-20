@@ -72,30 +72,30 @@ const REGION_LABELS = [
 const base = (name, kind, x, z, half) => ({ name, kind, x, z, half, type: 'base', flat: half * 1.42 + 3, r: half * 1.42 + 27 });
 export const POIS = [
   // Greenwood
-  base('Camp Halberd', 'fob', -10, 25, 36),
-  base('Timberline Depot', 'depot', 185, 165, 32),
-  base('Ridgeway Relay', 'outpost', -150, -130, 25),
+  base('Camp Halberd', 'fob', -10, 25, 40),
+  base('Timberline Depot', 'depot', 185, 165, 38),
+  base('Ridgeway Relay', 'outpost', -150, -130, 23),
   { name: 'Pinecrest Lodge', x: -170, z: 150, r: 44, type: 'lodge' },
   { name: 'Fogwood Cabins', x: 30, z: 235, r: 34, type: 'cabins' },
   { name: 'Stonebrook', x: -285, z: -20, r: 36, type: 'rocks' },
   // Frostpeaks
-  base('Station Whiteout', 'radar', -260, -410, 32),
-  base('Glacier Outpost', 'outpost', 40, -430, 25),
+  base('Station Whiteout', 'radar', -260, -410, 30),
+  base('Glacier Outpost', 'outpost', 40, -430, 22),
   { name: 'Icefall Cabins', x: 300, z: -395, r: 34, type: 'cabins' },
   { name: 'Summit Bivouac', x: -60, z: -300, r: 30, type: 'camp' },
   // Sunscar Desert
-  base('Dustline Airfield', 'airfield', 215, 440, 46),
+  base('Dustline Airfield', 'airfield', 215, 440, 52),
   { name: 'Dusty Gulch', x: 420, z: 330, r: 34, type: 'cabins' },
   { name: 'Mirage Bivouac', x: 310, z: 285, r: 30, type: 'camp' },
   { name: 'Sunbaked Farm', x: 455, z: 160, r: 46, type: 'farm' },
   { name: 'Redrock Spires', x: 110, z: 320, r: 34, type: 'rocks' },
   // Murkmire
-  base('Murkwater Fuel Depot', 'fuel', -450, 400, 30),
+  base('Murkwater Fuel Depot', 'fuel', -450, 400, 32),
   { name: 'Bogwater', x: -430, z: 120, r: 34, type: 'cabins' },
   { name: 'Murkhollow Bivouac', x: -300, z: 360, r: 30, type: 'camp' },
   // Emberwood
-  base('Fort Copper Ridge', 'fort', 255, -205, 36),
-  base('Amberleaf Checkpoint', 'outpost', -430, -215, 25),
+  base('Fort Copper Ridge', 'fort', 255, -205, 42),
+  base('Amberleaf Checkpoint', 'outpost', -430, -215, 20),
   { name: 'Mossy Farm', x: 420, z: -140, r: 46, type: 'farm' },
 ];
 

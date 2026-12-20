@@ -22,12 +22,27 @@ const KINDS = {
 };
 // What each site of the operation is for: its own objectives, and at the airstrip the last missiles
 // stacked where one hangar would be. (The story behind them is in story.js.)
+// Every site is laid out for what it does, so no two look alike: its own size (set in world.js), its
+// own wall, towers and sections. A section given as a pair splits its quarter in two.
 const SITE = {
-  'Amberleaf Checkpoint': { tasks: ['rescue', 'hack'] },
-  'Ridgeway Relay': { tasks: ['hack', 'relay', 'ammo'] },
-  'Glacier Outpost': { tasks: ['rescue', 'ammo'] },
-  'Fort Copper Ridge': { tasks: ['sam', 'rescue'] },
-  'Dustline Airfield': { mods: ['hangar', 'heli', 'hq', 'ammo'], tasks: ['boss', 'ammo', 'heli'] },
+  // a roadside checkpoint: a search bay, the cage, a tent line and the generators
+  'Amberleaf Checkpoint': { wall: 'block', towers: 1, mods: ['booth', 'prison', 'tents', 'gens'], tasks: ['rescue', 'hack'] },
+  // a hilltop relay: the equipment shelter and its masts, the big transmitter, missiles, a bunker
+  'Ridgeway Relay': { wall: 'hesco', towers: 1, mods: ['comms', 'mast', 'ammo', 'bunker'], tasks: ['hack', 'relay', 'ammo'] },
+  // a radar station in the snow: the radome, its headquarters, power and water, quarters
+  'Station Whiteout': { wall: 'hesco', towers: 2, mods: ['radar', 'hq', ['gens', 'water'], ['barracks', 'bunker']] },
+  // a cramped mountain outpost behind T-walls: bunker, cage, missile crates, a water tower to watch from
+  'Glacier Outpost': { wall: 'twall', towers: 2, mods: ['bunker', 'prison', 'ammo', 'water'], tasks: ['rescue', 'ammo'] },
+  // the fort: the launcher with the hostages held across the lane from it, a mess, a range
+  'Fort Copper Ridge': { wall: 'twall', towers: 4, mods: [['sam', 'water'], ['hq', 'barracks'], ['prison', 'bunker', 'gens'], ['mess', 'range']], tasks: ['sam', 'rescue'] },
+  // a logging yard turned depot: containers, the warehouse, the saw shed, the netted missiles
+  'Timberline Depot': { wall: 'fence', towers: 2, mods: ['containers', ['warehouse', 'gens'], ['sawmill', 'workshop'], ['ammo', 'bunker']] },
+  // the main camp: Strand's headquarters with the cage behind it, the helipad, aid station and quarters, mess, workshop
+  'Camp Halberd': { wall: 'hesco', towers: 3, mods: [['hq', 'prison'], 'heli', ['clinic', 'barracks'], ['mess', 'workshop', 'gens']] },
+  // the fuel farm in the swamp: the tanks, the pumps, a motor pool, a bunker and the generators
+  'Murkwater Fuel Depot': { wall: 'block', towers: 2, mods: ['fuel', 'pumps', 'motor', ['bunker', 'gens']] },
+  // the airstrip: a hangar with the last missiles crated beside it, the helipad, the tower office
+  'Dustline Airfield': { wall: 'fence', towers: 3, mods: ['hangar', ['heli', 'water'], ['ammo', 'gens', 'bunker'], ['hq', 'barracks']], tasks: ['boss', 'ammo', 'heli'] },
 };
 const SIDE = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
@@ -155,6 +170,14 @@ export function buildBase(W, p) {
       for (const o of [-0.16, 0.16]) bx(COL.steel, mid, 3.4 + Math.abs(o), len, 0.03, 0.03, o);
       for (let t = a; t < b; t += 0.6) bx(COL.steel, t, 3.2, 0.03, 0.45, 0.4);
       const [x, z] = at(mid); solid(x, z, sx ? 0.6 : len, 3.4, sx ? len : 0.6);
+    } else if (def.wall === 'block') {
+      // rendered blockwork between pilasters, a coping, and a coil of razor wire along the top
+      const n = Math.max(1, Math.round(len / 3)), w = len / n, c = desert ? '#b8a684' : snow ? '#a3a7a6' : '#9a978c';
+      bx(c, mid, -0.4, len, 3.0, 0.3); bx('#7d7a71', mid, 2.6, len, 0.12, 0.42);
+      for (let i = 0; i <= n; i++) bx('#8b887f', a + i * w, -0.4, 0.45, 3.05, 0.45);
+      for (let i = 0; i < n; i++) if (rnd() < 0.6) bx(desert ? '#a8977a' : '#86837a', a + (i + 0.5) * w, -0.4, w * (0.5 + rnd() * 0.4), 0.5 + rnd() * 0.5, 0.32); // grime splashed up the base
+      for (let t = a + 0.2, k = 0; t < b - 0.1; t += 0.42, k++) { bx(COL.steel, t, 2.72, 0.03, 0.36, 0.03, k % 2 ? 0.12 : -0.12); bx(COL.steel, t, 2.72 + (k % 2 ? 0.34 : 0.0), 0.44, 0.025, 0.025, 0); }
+      const [x, z] = at(mid); solid(x, z, sx ? 0.45 : len, 3.0, sx ? len : 0.45);
     } else {
       const n = Math.max(1, Math.round(len / 3)), w = len / n;
       for (let i = 0; i <= n; i++) { bx(COL.greyDark, a + i * w, -0.4, 0.1, 2.75, 0.1); bx(COL.greyDark, a + i * w, 2.3, 0.06, 0.4, 0.06, 0.12); }
@@ -201,8 +224,8 @@ export function buildBase(W, p) {
   const quads = [[1, -1], [-1, -1], [1, 1], [-1, 1]];
   const C = (LANE + H - 2) / 2, S = H - 2 - LANE; // centre and size of a quarter
   const MOD = {
-    hq(qx, qz) {
-      const w = Math.min(13, S - 3), d = Math.min(9.5, S - 4), cx = qx * (LANE + 2 + d / 2), cz = qz * Math.max(C, LANE + 1.5 + w / 2), r = laneRot(qx);
+    hq(qx, qz, R) {
+      const w = Math.min(13, R.sz - 5), d = Math.min(9.5, R.sx - 6), cx = qx * (LANE + 2 + d / 2), cz = R.cz, r = laneRot(qx);
       const f = house(cx, cz, r, w, d, { H: 3.6, door: 2.2, use: 'office' });
       const top = f.y - y0 + 4.02, back = cx + qx * (d / 2 + 0.35);
       W.ladders.push({ x: p.x + back, z: p.z + cz, nx: qx, nz: 0, rung0: y0 + 0.38, top: f.y + 4.02, r: 0.85, minY: y0 - 0.5, maxY: y0 + top + 0.2 }); // up the back wall
@@ -217,27 +240,27 @@ export function buildBase(W, p) {
       post(cx - qx * (d / 2 + 2.3), cz + 1.4, laneYaw(qx), 'guard');
       base.boss = { x: p.x + cx - qx * 1.5, z: p.z + cz, y: y0 + 0.2, yaw: laneYaw(qx) };
     },
-    barracks(qx, qz) {
-      const n = S > 24 ? 2 : 1, d = 6.4, w = Math.min(11.5, S / n - 2);
+    barracks(qx, qz, R) {
+      const n = R.sz > 24 ? 2 : 1, d = 6.4, w = Math.min(11.5, R.sz / n - 2);
       for (let i = 0; i < n; i++) {
-        const cz = qz * (n > 1 ? LANE + 1.5 + w / 2 + i * (w + 2) : C), cx = qx * (LANE + 3 + d / 2); house(cx, cz, laneRot(qx), w, d, { H: 3.0, chest: i === 0, use: 'barracks' });
+        const cz = R.cz + qz * (n > 1 ? (i - 0.5) * (w + 2) : 0), cx = qx * (LANE + 3 + d / 2); house(cx, cz, laneRot(qx), w, d, { H: 3.0, chest: i === 0, use: 'barracks' });
         put(P.campTable(), cx - qx * (d / 2 + 1.8), cz + w / 3); solid(cx - qx * (d / 2 + 1.8), cz + w / 3, 1.9, 0.85, 1.8);
       }
-      const x = qx * (LANE + 3 + 6.4 + 3.5); for (let i = 0; i < 3 && Math.abs(x) < H - 5; i++) { box('#5a6b4a', x, 0, qz * (LANE + 5 + i * 3.2), 1.3, 2.4, 1.3); box('#49573c', x, 2.4, qz * (LANE + 5 + i * 3.2), 1.4, 0.15, 1.4, false); } // latrines
-      post(qx * (LANE + 1.4), qz * (LANE + 2), laneYaw(qx), 'guard');
+      const x = qx * (LANE + 3 + 6.4 + 3.5); for (let i = 0; i < 3 && Math.abs(x) < H - 5 && i * 3.2 + 2.6 < R.sz; i++) { const z = R.cz + qz * (-R.sz / 2 + 1.3 + i * 3.2); box('#5a6b4a', x, 0, z, 1.3, 2.4, 1.3); box('#49573c', x, 2.4, z, 1.4, 0.15, 1.4, false); } // latrines
+      post(qx * (LANE + 1.4), R.cz - qz * (R.sz / 2 - 2), laneYaw(qx), 'guard');
     },
-    warehouse(qx, qz) {
-      const w = Math.min(17, S - 2), d = Math.min(11, S - 5), cx = qx * (LANE + 3 + d / 2);
-      house(cx, qz * C, laneRot(qx), w, d, { H: 5, door: 4.4, wall: P.paint('#6f7a80'), parapet: false, use: 'storage' });
-      for (let i = -3; i <= 3; i++) box('#667077', cx - qx * (d / 2 + 0.08), 0.2, qz * C + (i + Math.sign(i || 1) * 0.6) * (w / 9), 0.06, 4.9, 0.12, false);
-      put(P.ammoPile(), cx + qx * (d / 2 - 2), qz * C + 3, 0.2, 0.2); W.interiors.clear(p.x + cx + qx * (d / 2 - 2), p.z + qz * C + 3, 1.8); put(P.barrels(4), cx - qx * (d / 2 + 1.3), qz * C + w / 2 - 1.2); solid(cx - qx * (d / 2 + 1.3), qz * C + w / 2 - 1.2, 1.3, 0.9, 1.3);
-      put(P.console3(), cx + qx * 2, qz * C - w / 2 + 1.2, 0, 0.2); solid(cx + qx * 2, qz * C - w / 2 + 1.2, 1.8, 1.1, 0.8);
-      base.tasks.push({ kind: 'hack', label: 'Copy the shipping records', pos: new THREE.Vector3(p.x + cx + qx * 2, y0, p.z + qz * C - w / 2 + 2), reach: 2.4, done: false, screen: { x: p.x + cx + qx * 2, y: y0 + 0.2, z: p.z + qz * C - w / 2 + 1.2, yaw: 0 } });
-      base.boss = base.boss || { x: p.x + cx, z: p.z + qz * C, y: y0 + 0.2, yaw: laneYaw(qx) };
-      post(cx - qx * (d / 2 + 2), qz * C + 1, laneYaw(qx), 'guard');
+    warehouse(qx, qz, R) {
+      const w = Math.min(17, R.sz - 2), d = Math.min(11, R.sx - 5), cx = qx * (LANE + 3 + d / 2);
+      house(cx, R.cz, laneRot(qx), w, d, { H: 5, door: 4.4, wall: P.paint('#6f7a80'), parapet: false, use: 'storage' });
+      for (let i = -3; i <= 3; i++) box('#667077', cx - qx * (d / 2 + 0.08), 0.2, R.cz + (i + Math.sign(i || 1) * 0.6) * (w / 9), 0.06, 4.9, 0.12, false);
+      put(P.ammoPile(), cx + qx * (d / 2 - 2), R.cz + 3, 0.2, 0.2); W.interiors.clear(p.x + cx + qx * (d / 2 - 2), p.z + R.cz + 3, 1.8); put(P.barrels(4), cx - qx * (d / 2 + 1.3), R.cz + w / 2 - 1.2); solid(cx - qx * (d / 2 + 1.3), R.cz + w / 2 - 1.2, 1.3, 0.9, 1.3);
+      put(P.console3(), cx + qx * 2, R.cz - w / 2 + 1.2, 0, 0.2); solid(cx + qx * 2, R.cz - w / 2 + 1.2, 1.8, 1.1, 0.8);
+      base.tasks.push({ kind: 'hack', label: 'Copy the shipping records', pos: new THREE.Vector3(p.x + cx + qx * 2, y0, p.z + R.cz - w / 2 + 2), reach: 2.4, done: false, screen: { x: p.x + cx + qx * 2, y: y0 + 0.2, z: p.z + R.cz - w / 2 + 1.2, yaw: 0 } });
+      base.boss = base.boss || { x: p.x + cx, z: p.z + R.cz, y: y0 + 0.2, yaw: laneYaw(qx) };
+      post(cx - qx * (d / 2 + 2), R.cz + 1, laneYaw(qx), 'guard');
     },
-    hangar(qx, qz) {
-      const w = 18, d = 16, cx = qx * (LANE + 5 + d / 2), cz = qz * C, r = laneRot(qx);
+    hangar(qx, qz, R) {
+      const w = 18, d = 16, cx = qx * (LANE + 5 + d / 2), cz = R.cz, r = laneRot(qx);
       const f = house(cx, cz, r, w, d, { H: 5.6, door: 10, wall: P.paint('#78807f'), parapet: false, chest: qz < 0, use: 'hangar' });
       // barrel roof on ribs
       const geo = new THREE.CylinderGeometry(w / 2 + 0.3, w / 2 + 0.3, d + 0.6, 24, 1, true, -Math.PI / 2, Math.PI); geo.rotateX(-Math.PI / 2); geo.scale(1, 0.42, 1);
@@ -249,9 +272,9 @@ export function buildBase(W, p) {
       put(P.barrels(4, COL.yellow), cx + qx * 5, cz + w / 2 - 2, 0, 0.15); solid(cx + qx * 5, cz + w / 2 - 2, 1.3, 1.1, 1.3); loot(cx + qx * 5, cz - w / 2 + 3, 0.2);
       post(cx - qx * (d / 2 + 2), cz + 3, laneYaw(qx), 'guard');
     },
-    motor(qx, qz) {
+    motor(qx, qz, R) {
       // open-sided vehicle shed
-      const w = Math.min(16, S - 2), d = 7.5, cx = qx * (LANE + 3 + d / 2), cz = qz * C;
+      const w = Math.min(16, R.sz - 2), d = 7.5, cx = qx * (LANE + 3 + d / 2), cz = R.cz;
       for (const a of [-1, 0, 1]) for (const b of [-1, 1]) { box(COL.greyDark, cx + b * (d / 2 - 0.3), -0.3, cz + a * (w / 2 - 0.3), 0.25, b === qx ? 3.6 : 4.3, 0.25); }
       const roof = new THREE.BoxGeometry(d + 1.2, 0.14, w + 1); roof.rotateZ(qx * -0.09); W.fmesh(f0, roof, cx, 3.85, cz, P.paint(snow ? '#d5dcdf' : '#5f6668'));
       for (let i = 0; i <= 8; i++) { const g = new THREE.BoxGeometry(d + 1.2, 0.08, 0.1); g.rotateZ(qx * -0.09); W.fmesh(f0, g, cx, 3.96, cz - w / 2 + (i / 8) * w, P.paint('#535a5c')); }
@@ -261,12 +284,12 @@ export function buildBase(W, p) {
       put(P.barrels(4), cx + qx * (d / 2 + 2), cz); solid(cx + qx * (d / 2 + 2), cz, 1.3, 0.9, 1.3);
       for (let i = 0; i < 3; i++) { const g = new THREE.Group(); for (let k = 0; k < 3; k++) P.cyl(g, COL.tire, 0.5, 0.5, 0.3, 0, 0.15 + k * 0.3, 0); put(g, cx + qx * (d / 2 - 0.6), cz + (i - 1) * 1.2 + w / 2 - 2); }
       loot(cx - qx * 2.6, cz + w / 2 - 1);
-      if (S > 22) { const x = qx * (H - 7), z = cz; parked(P.apc(...paints), { w: 2.8, l: 7, h: 2.8 }, x, z, qz > 0 ? 0 : Math.PI); }
+      if (R.sx > 22 && R.sz > 9) { const x = qx * (H - 7), z = cz; parked(P.apc(...paints), { w: 2.8, l: 7, h: 2.8 }, x, z, qz > 0 ? 0 : Math.PI); }
       base.vehicles.push({ kind: 'jeep', x: p.x + qx * (LANE - 1.4), z: p.z + qz * (H * 0.45), yaw: qz > 0 ? Math.PI : 0 });
       post(qx * (LANE + 1.2), cz + 4, laneYaw(qx), 'guard');
     },
-    heli(qx, qz) {
-      const cx = qx * C, cz = qz * C, r = Math.min(9, S / 2 - 1);
+    heli(qx, qz, R) {
+      const cx = R.cx, cz = R.cz, r = Math.min(9, Math.min(R.sx, R.sz) / 2 - 1);
       box(COL.asphalt, cx, -0.4, cz, r * 2, 0.45, r * 2, true);
       for (let i = 0; i < 28; i++) { const a = i / 28 * Math.PI * 2, g = new THREE.BoxGeometry(r * 0.2, 0.02, 0.3); g.rotateY(-a + Math.PI / 2); W.fmesh(f0, g, cx + Math.cos(a) * r * 0.8, 0.07, cz + Math.sin(a) * r * 0.8, P.paint(COL.white)); }
       // the helicopter on the pad: blow it up, or steal it and fly it off
@@ -275,22 +298,22 @@ export function buildBase(W, p) {
       for (const [a, b] of [[-1, -1], [1, 1]]) { const x = cx + a * (r - 0.5), z = cz + b * (r - 0.5); box(COL.yellow, x, 0, z, 0.2, 0.3, 0.2, false); }
       post(cx - qx * (r + 1.5), cz, laneYaw(qx), 'guard');
     },
-    radar(qx, qz) {
-      const cx = qx * C, cz = qz * C;
+    radar(qx, qz, R) {
+      const cx = R.cx, cz = R.cz;
       target('radar', 'Destroy the radar', P.radome(), cx, cz, laneYaw(qx) + Math.PI, 14); round(cx, cz, 3, 7.5);
       put(P.mast(24), cx + qx * 6.5, cz + qz * 5, 0.4); round(cx + qx * 6.5, cz + qz * 5, 0.9, 20);
       put(P.dish(), cx - qx * 5, cz - qz * 6, 0.6); solid(cx - qx * 5, cz - qz * 6, 2.8, 1.5, 2.8); put(P.generator(), cx + qx * 5, cz - qz * 4); solid(cx + qx * 5, cz - qz * 4, 2.2, 1.3, 1.2);
       post(cx - qx * 5, cz + 2, laneYaw(qx), 'guard');
     },
-    sam(qx, qz) {
-      const cx = qx * C, cz = qz * C;
+    sam(qx, qz, R) {
+      const cx = R.cx, cz = R.cz;
       target('sam', 'Destroy the SAM launcher', P.sam(), cx, cz, qz > 0 ? 0 : Math.PI, 14); solid(cx, cz, 2.6, 2.8, 7.4);
       for (const e of [-1, 1]) { bags(cx + e * 5, cz, 9, Math.PI / 2); bags(cx, cz + e * 7, 5, 0); }
       put(P.dish(), cx + qx * 9, cz, 0.3); solid(cx + qx * 9, cz, 2.8, 1.5, 3);
       post(cx - qx * 3.2, cz + 3, laneYaw(qx), 'guard');
     },
-    ammo(qx, qz) {
-      const cx = qx * C, cz = qz * C, r = 4.2;
+    ammo(qx, qz, R) {
+      const cx = R.cx, cz = R.cz, r = 4.2;
       target('ammo', 'Destroy the munitions', P.ammoPile(), cx, cz, 0.3, 13); solid(cx, cz, 2.6, 1.3, 2.4);
       // camouflage net on poles
       const g = new THREE.PlaneGeometry(r * 2 + 2, r * 2 + 2, 6, 6), a = g.attributes.position; for (let i = 0; i < a.count; i++) a.setZ(i, Math.cos(a.getX(i) * 0.9) * Math.cos(a.getY(i) * 0.9) * -0.35 + rnd() * 0.12);
@@ -300,36 +323,240 @@ export function buildBase(W, p) {
       W.crate(p.x + cx + 2.8, p.z + cz - 2.6, 1.0, 2); W.crate(p.x + cx - 2.9, p.z + cz + 2.4, 1.1); chest(cx + qx * 2.8, cz + 2.6, laneYaw(qx)); bags(cx - qx * 4.8, cz, 4, Math.PI / 2);
       post(cx - qx * 6, cz + 2.5 * qz, laneYaw(qx), 'guard');
     },
-    fuel(qx, qz) {
-      const cx = qx * C, cz = qz * C;
+    fuel(qx, qz, R) {
+      const cx = R.cx, cz = R.cz;
       target('fuel', 'Destroy the fuel tanks', P.fuelTank(), cx + qx * 1.5, cz - 3.2, qx > 0 ? 0 : Math.PI, 15); round(cx + qx * 1.5, cz - 3.2, 2.35, 4.6);
       put(P.fuelTank(), cx + qx * 1.5, cz + 3.4, qx > 0 ? 0 : Math.PI); round(cx + qx * 1.5, cz + 3.4, 2.35, 4.6);
       for (const e of [-1, 1]) bags(cx + qx * 1.5, cz + e * 7.2, 7, 0, 3);
       put(P.barrels(4, COL.red), cx - qx * 5, cz + 1); solid(cx - qx * 5, cz + 1, 1.3, 0.9, 1.3);
       post(cx - qx * 6, cz - 2, laneYaw(qx), 'guard');
     },
-    containers(qx, qz) {
-      const cols = ['#5f6f7c', '#7b4436', '#5d6446', '#8a7650', '#4c5b66'], cx = qx * C, cz = qz * C;
+    containers(qx, qz, R) {
+      const cols = ['#5f6f7c', '#7b4436', '#5d6446', '#8a7650', '#4c5b66'], cx = R.cx, cz = R.cz;
       const spots = [[-5, -5, 0], [-1.9, -5.4, 0], [1.2, -4.8, 0], [-1.9, -5.4, 2.6], [6.5, -4, 0], [6.5, 4.2, 0], [-5, 5.5, 0], [-1.8, 6, 0], [6.5, 4.2, 2.6]];
       spots.forEach(([x, z, y], i) => { put(P.container(cols[i % 5]), cx + x, cz + z, i % 2 ? Math.PI : 0, y); solid(cx + x, cz + z, 2.44, 2.6, 6.06, y); });
       W.crate(p.x + cx + 1.5, p.z + cz + 1.4, 1.2, 1); W.crate(p.x + cx + 2.8, p.z + cz + 1.6, 1.2, 2); chest(cx - 4.6, cz + 0.6, 0); loot(cx + 1, cz + 4.5);
       post(cx - qx * 8, cz + 1, laneYaw(qx), 'guard');
     },
-    tents(qx, qz) {
-      const cx = qx * C, cz = qz * C, n = S > 22 ? 3 : 2;
+    tents(qx, qz, R) {
+      const cx = R.cx, cz = R.cz, n = R.sz > 22 ? 3 : 2;
       for (let i = 0; i < n; i++) { const z = cz + (i - (n - 1) / 2) * 7; put(P.tent(5, 7, paints[2]), cx + qx, z, Math.PI / 2); solid(cx + qx, z, 7, 2.2, 5); }
       put(P.campTable(), cx - qx * 4.6, cz + 2, Math.PI / 2); solid(cx - qx * 4.6, cz + 2, 1.8, 0.85, 1.9); loot(cx - qx * 4.2, cz - 2.2);
-      put(P.generatorLight(), cx - qx * 4.5, cz - qz * (S / 2 - 2)); lamp(cx - qx * 4.5, cz - qz * (S / 2 - 2), 0, 5, 1.08); solid(cx - qx * 4.5, cz - qz * (S / 2 - 2), 2.2, 1.3, 1.2);
+      put(P.generatorLight(), cx - qx * 4.5, cz - qz * (R.sz / 2 - 2)); lamp(cx - qx * 4.5, cz - qz * (R.sz / 2 - 2), 0, 5, 1.08); solid(cx - qx * 4.5, cz - qz * (R.sz / 2 - 2), 2.2, 1.3, 1.2);
       post(cx - qx * 6, cz, laneYaw(qx), 'guard');
     },
-    mast(qx, qz) {
-      const cx = qx * C, cz = qz * C;
+    mast(qx, qz, R) {
+      const cx = R.cx, cz = R.cz;
       put(P.mast(26), cx + qx * 2, cz + qz * 2, 0.2); round(cx + qx * 2, cz + qz * 2, 0.9, 24);
       box(wallHex(desert), cx - qx * 2, -0.2, cz - qz * 2, 3, 2.6, 2.4); box(COL.greyDark, cx - qx * 2, 2.4, cz - qz * 2, 3.3, 0.15, 2.7, false); target('relay', 'Destroy the relay transmitter', P.dish(), cx - qx * 2, cz + qz * 3.4, qx * 0.5, 9); solid(cx - qx * 2, cz + qz * 3.4, 2.6, 1.5, 3); // the transmitter dish
       base.vehicles.push({ kind: 'jeep', x: p.x + qx * (LANE - 1.5), z: p.z + qz * (H * 0.5), yaw: qz > 0 ? Math.PI : 0 });
     },
   };
-  def.mods.forEach((m, i) => MOD[m](...quads[i]));
+  // ---- sections that fit any space: a whole quarter, or half of one on the bigger sites ----
+  // R: its centre (cx, cz), its size across (sx) and along (sz), and the quarter's signs (qx, qz).
+  // u runs away from the lane down the middle (towards the outer wall), v away from the cross lane.
+  const U = (R, u) => R.cx + R.qx * u, V = (R, v) => R.cz + R.qz * v;
+  const grp = () => new THREE.Group();
+  // a laptop rig on a desk inside a building, as an objective; the screens face back into the room
+  const hackAt = (tx, tz, qx, label) => {
+    put(P.console3(), tx, tz, laneYaw(-qx), 0.2); solid(tx, tz, 0.8, 1.1, 1.8);
+    base.tasks.push({ kind: 'hack', label, pos: new THREE.Vector3(p.x + tx - qx * 0.7, y0, p.z + tz), reach: 2.4, done: false, screen: { x: p.x + tx, y: y0 + 0.2, z: p.z + tz, yaw: laneYaw(-qx) } });
+  };
+  // a steel-framed open shelter: posts, a tin roof sloping one way, purlins under it
+  const shelter = (lx, lz, w, d, h, roofC = snow ? '#d7dde0' : '#5f6668') => {
+    const g = grp();
+    for (const a of [-1, 1]) for (const b of [-1, 1]) { P.box(g, COL.greyDark, 0.16, h + (a > 0 ? 0.3 : 0), 0.16, a * (w / 2 - 0.2), (h + (a > 0 ? 0.3 : 0)) / 2, b * (d / 2 - 0.2)); round(lx + a * (w / 2 - 0.2), lz + b * (d / 2 - 0.2), 0.12, h); }
+    P.box(g, roofC, w + 0.8, 0.08, d + 0.8, 0, h + 0.2, 0, 0, 0, -0.06);
+    for (let i = -2; i <= 2; i++) P.box(g, '#4d5355', w + 0.6, 0.08, 0.08, 0, h + 0.1, i * d / 5, 0, 0, -0.06);
+    put(g, lx, lz);
+  };
+  const crossBox = (g, x, y, z, s = 0.6) => { P.box(g, '#d8d6cf', s, s * 0.6, s * 0.8, x, y + s * 0.3, z); P.box(g, '#b52a24', s * 0.36, s * 0.1, s * 0.012, x, y + s * 0.32, z + s * 0.41); P.box(g, '#b52a24', s * 0.1, s * 0.36, s * 0.012, x, y + s * 0.32, z + s * 0.41); };
+  const logs = (lx, lz, len, n, yaw) => { // a pile of felled trunks, the bottom row wider
+    const g = grp(); let k = 0;
+    for (let row = 0; row < 3 && k < n; row++) for (let i = 0; i < 4 - row && k < n; i++, k++) { const r = 0.27 + rnd() * 0.07; P.cyl(g, rnd() < 0.5 ? '#6b4a32' : '#5d4030', r, r, len + rnd() * 0.6, (i - (3 - row) / 2) * 0.6, 0.3 + row * 0.5, 0, Math.PI / 2, 0, 0, 8); P.cyl(g, '#b89466', r * 0.9, r * 0.9, len + rnd() * 0.6 + 0.02, (i - (3 - row) / 2) * 0.6, 0.3 + row * 0.5, 0, Math.PI / 2, 0, 0, 8); }
+    put(g, lx, lz, yaw); const t = odd(yaw); solid(lx, lz, t ? len : 2.6, 1.5, t ? 2.6 : len);
+  };
+  Object.assign(MOD, {
+    // The detention cage in a sandbagged yard, a guard's table and a lamp on it all night.
+    prison(qx, qz, R) {
+      const hu = R.sx / 2, hv = R.sz / 2, yaw = qx > 0 ? Math.PI / 2 : -Math.PI / 2, cu = Math.min(1.2, hu - 2.4);
+      cell(U(R, cu), V(R, 0), yaw);
+      bags(U(R, cu + 2.4), V(R, 0), Math.min(6.5, R.sz - 1), Math.PI / 2, 3); // behind the block wall
+      if (hv > 3.4) for (const s of [-1, 1]) bags(U(R, cu + 0.3), V(R, s * (hv - 0.45)), 3.6, 0, 3);
+      if (hu > 4.5) { const tx = U(R, -hu + 1.4), tz = V(R, hv - 1.4); put(P.campTable(), tx, tz, Math.PI / 2); solid(tx, tz, 1.8, 0.85, 1.9); post(U(R, -hu + 1.2), V(R, -Math.min(hv - 1, 2.8)), laneYaw(-qx), 'guard'); }
+      { const x = U(R, hu - 0.7), z = V(R, -hv + 0.7), a = laneYaw(qx); put(P.floodlight(5), x, z, a); round(x, z, 0.3, 5); lamp(x, z, a, 5); }
+      const g = grp(); for (let i = 0; i < 6; i++) P.box(g, '#2f6db0', 0.09, 0.3, 0.09, (i % 3) * 0.11, 0.15, (i / 3 | 0) * 0.11); put(g, U(R, cu + 1.9), V(R, hv - 0.9)); // a crate of water bottles
+    },
+    // A vehicle search bay on the way in: a canopy over the inspection lane with a car stopped under it,
+    // and the checkpoint office where every vehicle is logged.
+    booth(qx, qz, R) {
+      const hu = R.sx / 2, hv = R.sz / 2, d = Math.min(5.6, R.sx - 7.4), w = Math.min(7.5, R.sz - 3);
+      const ox = U(R, hu - d / 2 - 0.4), oz = V(R, -hv + w / 2 + 0.6);
+      house(ox, oz, laneRot(qx), w, d, { H: 2.8, door: 1.8, use: 'office', chest: true });
+      hackAt(ox + qx * (d / 2 - 0.95), oz + qz * (w / 4 - 0.4), qx, 'Download the checkpoint log');
+      const su = -hu + 2.9; shelter(U(R, su), V(R, 0.5), 5.2, Math.min(9, R.sz - 1.5), 4.2);
+      parked(P.jeep('#6f7275', '#4f5254'), P.JEEP, U(R, su), V(R, 0.8), 0); // a car pulled over and being searched
+      for (const t of [-1, 1]) { const g = grp(); P.cyl(g, '#d2561e', 0.03, 0.16, 0.6, 0, 0.3, 0); P.box(g, COL.white, 0.2, 0.06, 0.2, 0, 0.36, 0); put(g, U(R, su + t * 2), V(R, -hv + 1.3)); }
+      { const g = grp(); P.box(g, COL.greyDark, 0.07, 2.2, 0.07, 0, 1.1, 0); P.cyl(g, '#b8231d', 0.36, 0.36, 0.03, 0, 2.2, 0.04, Math.PI / 2, 0, 0, 8); put(g, U(R, su - 2.9), V(R, -hv + 1)); }
+      { const tx = U(R, su + 0.2), tz = V(R, hv - 1.6); put(P.campTable(), tx, tz); solid(tx, tz, 1.9, 0.85, 1.8); const g = grp(); for (let i = 0; i < 4; i++) P.box(g, ['#3b3f45', '#6a4b33', '#2d4a2a', '#555'][i], 0.4, 0.25, 0.3, (i - 1.5) * 0.42, 0.98, 0); put(g, tx, tz); } // whatever was taken off the last car
+      post(U(R, su - 1.2), V(R, -1.6), laneYaw(qx), 'guard');
+    },
+    // A low concrete bunker, half-dug in, sandbags round its roof and a blast wall across its door.
+    bunker(qx, qz, R) {
+      const hu = R.sx / 2, w = Math.min(10, R.sz - 2), d = Math.min(6.5, R.sx - 6), bu = hu - d / 2 - 0.6, bx = U(R, bu), bz = V(R, 0);
+      const f = house(bx, bz, laneRot(qx), w, d, { H: 2.6, door: 1.4, wall: P.paint(desert ? '#a99a80' : snow ? '#9aa0a2' : '#85857e'), parapet: false, use: rnd() < 0.5 ? 'barracks' : 'storage', chest: true });
+      const top = f.y - y0 + 0.2 + 2.6 + 0.52;
+      { const g = P.sandbags(w, 2); put(g, bx + qx * (d / 2 - 0.3), bz, Math.PI / 2, top); const h = P.sandbags(w, 2); put(h, bx - qx * (d / 2 - 0.3), bz, Math.PI / 2, top); }
+      for (const s of [-1, 1]) put(P.sandbags(d - 1, 2), bx, bz + s * (w / 2 - 0.3), 0, top);
+      for (const s of [-1, 1]) for (const k of [-0.25, 0.25]) box('#1a1b1a', bx + qx * k * d, 1.6, bz + s * (w / 2 + 0.02), 0.9, 0.16, 0.06, false); // firing slits
+      const wx = U(R, bu - d / 2 - 2.2); for (const s of [-1.05, 1.05]) { box('#8f8d86', wx, -0.3, bz + s, 0.4, 3.2, 1.9); box('#85837c', wx, -0.3, bz + s, 1.0, 0.8, 1.9, false); }
+      const mx = U(R, -hu + 1.8), mz = V(R, R.sz / 2 - 2); // a sandbagged fighting position at the corner
+      for (const [a, b, l, y] of [[0, -1.2, 3, 0], [-1.2, 0, 2.2, 1], [1.2, 0, 2.2, 1]]) bags(mx + qx * a, mz + qz * b, l, y ? Math.PI / 2 : 0, 3);
+      post(mx, mz + qz * 0.2, laneYaw(qx), 'guard');
+    },
+    // The equipment shelter that runs the masts: radios and racks inside, cable trays out to the masts.
+    comms(qx, qz, R) {
+      const hu = R.sx / 2, hv = R.sz / 2, w = Math.min(8, R.sz - 3), d = 5, su = -hu + d / 2 + 1.2, sx = U(R, su), sz = V(R, -hv + w / 2 + 0.8);
+      house(sx, sz, laneRot(qx), w, d, { H: 2.9, door: 1.6, use: 'office', wall: P.paint(snow ? '#c9cfd2' : '#a8aca4') });
+      hackAt(sx + qx * (d / 2 - 0.95), sz + qz * 1.1, qx, 'Copy the radio keys');
+      const masts = [[hu - 1.6, hv - 1.6, 15], [hu - 1.6, -hv + 1.6, 11]];
+      for (const [u, v, h] of masts) { put(P.mast(h), U(R, u), V(R, v), rnd()); round(U(R, u), V(R, v), 0.8, h); }
+      put(P.dish(), U(R, hu - 2.2), V(R, 0.3), qx > 0 ? 0.8 : -0.8); solid(U(R, hu - 2.2), V(R, 0.3), 2.6, 1.5, 2.6);
+      const ty = 2.5; for (const [u, v] of masts) { const ax = sx + qx * d / 2, l = Math.abs(U(R, u) - ax); box('#5c6062', (ax + U(R, u)) / 2, ty, V(R, v), l, 0.08, 0.35, false); } // cable trays
+      put(P.generator(), sx, sz + qz * (w / 2 + 1.3)); solid(sx, sz + qz * (w / 2 + 1.3), 2.2, 1.3, 1.2);
+      post(U(R, 0.5), V(R, hv - 2.5), laneYaw(qx), 'guard');
+    },
+    // The mess hall: long tables inside; outside, a covered smoking area, bins and a water bowser.
+    mess(qx, qz, R) {
+      const hu = R.sx / 2, hv = R.sz / 2, w = Math.min(14, R.sz - 2), d = Math.min(7.5, R.sx - 7), mu = hu - d / 2 - 0.6, mx = U(R, mu), mz = V(R, 0);
+      const f = house(mx, mz, laneRot(qx), w, d, { H: 3.2, door: 2, use: 'mess' });
+      box(COL.steel, mx + qx * 1.2, f.y - y0 + 3.9, mz + qz * w / 3, 0.35, 1.6, 0.35, false); // the kitchen flue
+      const pu = -hu + 2.4, px = U(R, pu), pz = V(R, -hv + 3.2); shelter(px, pz, 4, 5, 2.7, desert ? '#a08a62' : '#59613f');
+      for (const k of [-1, 1]) { put(P.campTable(), px, pz + k * 1.1); solid(px, pz + k * 1.1, 1.9, 0.85, 1.8); }
+      { const g = grp(); for (const s of [-1, 1]) P.cyl(g, '#3f5a3a', 0.32, 0.3, 0.95, s * 0.75, 0.48, 0); put(g, U(R, pu), V(R, hv - 0.8)); }
+      { const g = grp(), bx = U(R, -hu + 1.6), bz = V(R, hv - 3.2); P.cyl(g, '#4f5a3c', 0.65, 0.65, 2.6, 0, 1.15, 0, Math.PI / 2, 0, 0, 12); P.box(g, COL.greyDark, 1.1, 0.12, 3, 0, 0.45, 0); for (const s of [-1, 1]) P.cyl(g, COL.tire, 0.32, 0.32, 0.2, s * 0.6, 0.32, 0.5, 0, 0, Math.PI / 2); P.box(g, COL.greyDark, 0.06, 0.06, 1, 0, 0.45, -1.9); put(g, bx, bz, 0); solid(bx, bz, 1.4, 1.8, 3.2); }
+      post(U(R, pu + 0.4), V(R, -hv + 1), laneYaw(qx), 'guard');
+    },
+    // The aid station: two tents marked with red crosses, stretchers, supplies, its own generator.
+    clinic(qx, qz, R) {
+      const hu = R.sx / 2, hv = R.sz / 2, n = R.sz > 13 ? 2 : 1;
+      for (let i = 0; i < n; i++) {
+        const tz = V(R, n > 1 ? (i ? 1 : -1) * Math.min(3.3, hv - 2.6) : 0), tx = U(R, hu - 3);
+        put(P.tent(5, 6, '#c9c4b2'), tx, tz, Math.PI / 2); solid(tx, tz, 6, 2.2, 5);
+        const g = grp(); P.box(g, COL.white, 1.3, 1.3, 0.02, 0, 0, 0); P.box(g, '#b52a24', 0.95, 0.3, 0.03, 0, 0, 0); P.box(g, '#b52a24', 0.3, 0.95, 0.03, 0, 0, 0);
+        put(g, tx - qx * 3.02, tz, qx > 0 ? -Math.PI / 2 : Math.PI / 2, 1.5);
+      }
+      const g = grp(); for (const z of [-1, 1]) { P.box(g, '#3e4a3a', 0.6, 0.06, 2, 0, 0.5, z * 0.9); for (const a of [-1, 1]) for (const b of [-1, 1]) P.box(g, COL.greyDark, 0.04, 0.5, 0.04, a * 0.26, 0.25, z * 0.9 + b * 0.9); }
+      crossBox(g, 1.4, 0, -1); crossBox(g, 1.4, 0.36, -1, 0.5); crossBox(g, 1.5, 0, 0.3);
+      put(g, U(R, -hu + 2.5), V(R, 0)); solid(U(R, -hu + 2.5), V(R, 0), 1.2, 0.6, 3.8);
+      put(P.generatorLight(), U(R, -hu + 1.8), V(R, hv - 1.4)); lamp(U(R, -hu + 1.8), V(R, hv - 1.4), 0, 5, 1.08); solid(U(R, -hu + 1.8), V(R, hv - 1.4), 2.2, 1.3, 1.2);
+    },
+    // The vehicle workshop: a tin shed with a wide door; outside, a jeep under a chain-hoist gantry with
+    // its engine out on a stand, tyres and drums of oil.
+    workshop(qx, qz, R) {
+      const hu = R.sx / 2, hv = R.sz / 2, w = Math.min(12, R.sz - 2), d = Math.min(8, R.sx - 8), wu = hu - d / 2 - 0.5;
+      house(U(R, wu), V(R, 0), laneRot(qx), w, d, { H: 4.4, door: 4, wall: P.paint('#7b8286'), parapet: false, use: 'workshop', chest: true });
+      const gu = -hu + 3, gx = U(R, gu), gz = V(R, 0.5);
+      parked(P.jeep(...paints), P.JEEP, gx, gz, 0);
+      const g = grp(); for (const s of [-1, 1]) { P.box(g, COL.yellow, 0.14, 3.9, 0.14, -1.6, 1.9, s * 1.2, 0, 0, 0.2); P.box(g, COL.yellow, 0.14, 3.9, 0.14, 1.6, 1.9, s * 1.2, 0, 0, -0.2); }
+      P.box(g, COL.yellow, 0.2, 0.2, 3.2, 0, 3.75, 0); P.box(g, '#2b2b2b', 0.03, 1.2, 0.03, 0, 3.1, 0); P.box(g, '#3a3a3a', 0.25, 0.3, 0.2, 0, 2.4, 0);
+      put(g, gx, gz, Math.PI / 2);
+      { const e = grp(); P.box(e, '#3d3f40', 0.7, 0.6, 0.9, 0, 1.05, 0); P.box(e, '#555', 0.5, 0.25, 0.7, 0, 1.45, 0); P.box(e, COL.red, 0.08, 0.75, 0.08, 0, 0.375, 0); P.box(e, COL.red, 0.9, 0.06, 0.08, 0, 0.03, 0); put(e, U(R, gu + 2.6), V(R, -hv + 1.6)); solid(U(R, gu + 2.6), V(R, -hv + 1.6), 0.9, 1.6, 0.9); }
+      put(P.barrels(4, COL.rust), U(R, -hu + 1.2), V(R, -hv + 1.3)); solid(U(R, -hu + 1.2), V(R, -hv + 1.3), 1.3, 0.9, 1.3);
+      { const t = grp(); for (let k = 0; k < 4; k++) P.cyl(t, COL.tire, 0.5, 0.5, 0.3, 0, 0.15 + k * 0.3, 0); put(t, U(R, -hu + 1.2), V(R, hv - 1.2)); round(U(R, -hu + 1.2), V(R, hv - 1.2), 0.5, 1.2); }
+      post(U(R, gu + 1.8), V(R, hv - 1.5), laneYaw(qx), 'guard');
+    },
+    // A firing range: an earth backstop, a row of targets in front of it, a sandbagged firing line.
+    range(qx, qz, R) {
+      const hu = R.sx / 2, hv = R.sz / 2, len = R.sz - 1.5;
+      { const g = grp(); P.box(g, desert ? '#a88f62' : snow ? '#d9dee0' : '#6d5f45', 2.8, 2.4, len, 0, 0.9, 0, 0, 0, qx * 0.25); put(g, U(R, hu - 1.3), V(R, 0)); solid(U(R, hu - 1.3), V(R, 0), 2.6, 2.2, len); }
+      const n = Math.max(2, Math.floor(len / 2.6));
+      for (let i = 0; i < n; i++) { const g = grp(), v = (i - (n - 1) / 2) * (len / n); P.box(g, COL.woodDark, 0.08, 1.6, 0.08, 0, 0.8, -0.35); P.box(g, COL.woodDark, 0.08, 1.6, 0.08, 0, 0.8, 0.35); P.box(g, '#e8e3d2', 0.03, 0.95, 0.65, 0, 1.45, 0); P.box(g, '#222', 0.035, 0.42, 0.28, 0, 1.55, 0); P.box(g, '#b52a24', 0.04, 0.08, 0.08, 0, 1.6, 0); put(g, U(R, hu - 4), V(R, v), rnd() * 0.15); }
+      bags(U(R, -hu + 2.2), V(R, 0), len - 1, Math.PI / 2, 2);
+      shelter(U(R, -hu + 1.2), V(R, 0), 2.2, Math.min(8, len - 1), 2.6);
+      { const g = grp(); P.box(g, COL.steel, 0.06, 5, 0.06, 0, 2.5, 0); P.box(g, '#c0281f', 0.02, 0.6, 0.9, 0, 4.6, 0.45); put(g, U(R, hu - 0.4), V(R, hv - 0.5)); }
+      post(U(R, -hu + 1.2), V(R, hv - 1.2), laneYaw(-qx), 'guard');
+    },
+    // A water tower to climb: a tank on four legs, a platform round it with a man on watch.
+    water(qx, qz, R) {
+      const hu = R.sx / 2, tx = U(R, Math.min(1, hu - 3)), tz = V(R, 0), Ht = 8;
+      for (const a of [-1, 1]) for (const b of [-1, 1]) { box(COL.greyDark, tx + a * 1.5, -0.3, tz + b * 1.5, 0.22, Ht + 0.3, 0.22, false); round(tx + a * 1.5, tz + b * 1.5, 0.16, Ht); }
+      for (const y of [2.8, 5.6]) for (const s of [-1, 1]) { box(COL.steel, tx + s * 1.5, y, tz, 0.08, 0.08, 3, false); box(COL.steel, tx, y, tz + s * 1.5, 3, 0.08, 0.08, false); }
+      box('#55595a', tx, Ht, tz, 4.4, 0.2, 4.4); // the deck
+      for (const s of [-1, 1]) { box(COL.steel, tx + s * 2.15, Ht + 0.2, tz, 0.06, 1, 4.4, false); box(COL.steel, tx, Ht + 0.2, tz - s * 2.15, 4.4, 1, 0.06, false); }
+      const g = grp(); P.cyl(g, snow ? '#b9c3c8' : desert ? '#c2b089' : '#7d8a7c', 1.75, 1.75, 3, 0, 1.7, 0, 0, 0, 0, 16); P.cyl(g, '#5c6662', 1.85, 0.2, 0.7, 0, 3.55, 0, 0, 0, 0, 16); P.cyl(g, COL.steel, 0.12, 0.12, Ht, 0.9, -Ht / 2 + 0.2, 0.9, 0, 0, 0, 6);
+      put(g, tx, tz, 0, Ht + 0.2); round(tx, tz, 1.8, Ht + 4);
+      const lz = tz + 2.35; // ladder on the +z face, up to the deck
+      for (const s of [-0.3, 0.3]) box(COL.greyDark, tx + s, 0, lz, 0.06, Ht + 1.2, 0.06, false); for (let y = 0.35; y < Ht + 1; y += 0.4) box(COL.greyDark, tx, y, lz, 0.6, 0.05, 0.05, false);
+      W.ladders.push({ x: p.x + tx, z: p.z + lz, nx: 0, nz: 1, rung0: y0 + 0.38, top: y0 + Ht + 0.2, r: 0.8, minY: y0 - 0.5, maxY: y0 + Ht + 0.5 });
+      post(tx - qx * 1.4, tz - 1.4, laneYaw(qx), 'sniper', Ht + 0.2);
+      { const hx = U(R, -R.sx / 2 + 1.8), hz = V(R, -R.sz / 2 + 1.8); box(wallHex(desert), hx, -0.2, hz, 2.2, 2.3, 2.2); box(COL.greyDark, hx, 2.1, hz, 2.5, 0.12, 2.5, false); box(COL.steel, (hx + tx) / 2, 0.3, hz, Math.abs(tx - hx), 0.2, 0.2, false); } // the pump hut
+    },
+    // A generator farm: three sets on a slab, a fuel bladder, cables in trays, a blast wall of sandbags.
+    gens(qx, qz, R) {
+      const hu = R.sx / 2, hv = R.sz / 2;
+      box(COL.concreteDark, R.cx, -0.25, R.cz, R.sx - 1.5, 0.32, R.sz - 1.5, false);
+      const n = Math.max(1, Math.min(3, Math.floor((R.sz - 2) / 2.6)));
+      for (let i = 0; i < n; i++) { const z = V(R, (i - (n - 1) / 2) * 2.6); put(P.generator(), U(R, 0), z, Math.PI / 2); solid(U(R, 0), z, 1.2, 1.3, 2.2); box('#222', U(R, -0.9), 0.05, z, 1.8, 0.06, 0.12, false); }
+      { const g = grp(); P.cyl(g, '#2a2d28', 1.3, 1.4, 0.7, 0, 0.35, 0, 0, 0, 0, 14); P.cyl(g, '#33362f', 1.0, 1.3, 0.25, 0, 0.8, 0, 0, 0, 0, 14); put(g, U(R, hu - 2), V(R, 0)); round(U(R, hu - 2), V(R, 0), 1.35, 0.9); }
+      bags(U(R, -hu + 1.2), V(R, 0), Math.min(6, R.sz - 2), Math.PI / 2, 3);
+      put(P.floodlight(6), U(R, hu - 0.8), V(R, hv - 0.8), qx > 0 ? Math.PI / 2 : -Math.PI / 2); round(U(R, hu - 0.8), V(R, hv - 0.8), 0.3, 6); lamp(U(R, hu - 0.8), V(R, hv - 0.8), qx > 0 ? Math.PI / 2 : -Math.PI / 2, 6);
+    },
+    // Timberline is a logging yard: an open saw shed, trunks piled to dry and sawn planks in stacks.
+    sawmill(qx, qz, R) {
+      const hu = R.sx / 2, hv = R.sz / 2, sd = Math.min(10, R.sz - 3);
+      shelter(U(R, hu - 3.2), V(R, 0), 5.5, sd, 4.2, '#6a5d48');
+      { const g = grp(); P.box(g, '#5a4a38', 1.2, 0.85, sd - 2, 0, 0.42, 0); P.cyl(g, '#9aa3a6', 0.55, 0.55, 0.03, 0, 0.95, 0, Math.PI / 2, 0, 0, 16); P.cyl(g, '#6b4a32', 0.28, 0.28, sd - 3, 0, 1.15, 0, Math.PI / 2, 0, 0, 8); put(g, U(R, hu - 3.2), V(R, 0)); solid(U(R, hu - 3.2), V(R, 0), 1.2, 0.9, sd - 2); }
+      logs(U(R, -hu + 2), V(R, -hv / 2), Math.min(6, hv - 0.5), 9, 0);
+      logs(U(R, -hu + 2), V(R, hv / 2), Math.min(6, hv - 0.5), 7, 0);
+      for (const v of [-1, 1]) { const g = grp(); for (let k = 0; k < 6; k++) P.box(g, k % 2 ? '#c4a173' : '#b8956a', 1.2, 0.14, 3.6, 0, 0.1 + k * 0.17, 0); for (const z of [-1.4, 0, 1.4]) P.box(g, '#4d3d2c', 1.3, 0.06, 0.08, 0, 1.15, z); put(g, U(R, 0.5), V(R, v * Math.min(3.5, hv - 2))); solid(U(R, 0.5), V(R, v * Math.min(3.5, hv - 2)), 1.3, 1.2, 3.6); }
+      post(U(R, 0), V(R, 0), laneYaw(qx), 'guard');
+    },
+    // Pumps for the fuel tanks: a pump house, overhead pipes on a rack, valves and a tanker waiting.
+    pumps(qx, qz, R) {
+      const hu = R.sx / 2, hv = R.sz / 2, w = Math.min(7, R.sz - 6), d = 5, pu = hu - d / 2 - 0.5;
+      house(U(R, pu), V(R, -hv + w / 2 + 0.8), laneRot(qx), w, d, { H: 3.4, door: 2, wall: P.paint('#7a8076'), parapet: false, use: 'workshop' });
+      const rz0 = -hv + w + 2, rz1 = hv - 1; // the pipe rack, from the pump house out along the quarter
+      for (let v = rz0; v <= rz1 + 0.01; v += Math.max(2.5, (rz1 - rz0) / 3)) { box(COL.greyDark, U(R, pu - 1.4), -0.2, V(R, v), 0.16, 2.8, 0.16); box(COL.greyDark, U(R, pu + 1.4), -0.2, V(R, v), 0.16, 2.8, 0.16, false); box(COL.greyDark, U(R, pu), 2.4, V(R, v), 3, 0.14, 0.16, false); }
+      { const g = grp(), l = rz1 + hv - 0.8; for (const [o, c, r] of [[-0.9, '#8a7a3a', 0.18], [-0.3, '#606a6e', 0.13], [0.4, '#8a3a2a', 0.2], [1.0, '#606a6e', 0.11]]) P.cyl(g, c, r, r, l, o, 2.75, 0, Math.PI / 2, 0, 0, 8); put(g, U(R, pu), V(R, (rz1 - hv + 0.8) / 2)); }
+      for (const v of [rz0 + 0.8, rz1 - 0.6]) { const g = grp(); P.cyl(g, '#606a6e', 0.16, 0.16, 1.1, 0, 0.55, 0, 0, 0, 0, 8); P.cyl(g, '#b8231d', 0.25, 0.25, 0.04, 0, 1.2, 0, 0, 0, 0, 10); put(g, U(R, pu - 0.9), V(R, v)); }
+      parked(P.truck('#8a8f92', '#5b6064', '#9aa0a3'), P.TRUCK, U(R, -hu + 2.2), V(R, 0), 0);
+      post(U(R, -hu + 4.4), V(R, hv - 2), laneYaw(qx), 'guard');
+    },
+  });
+  // a quarter holds one module, or two (a list) side by side along it, the first nearer the cross lane
+  const rectOf = (qx, qz, j, n) => ({ qx, qz, cx: qx * C, cz: qz * (LANE + S * (j + 0.5) / n), sx: S, sz: S / n - (n > 1 ? 0.5 : 0) });
+  // Each section stands on its own ground (gravel, concrete, packed earth...), and the ones that hold
+  // something worth guarding are fenced on three sides, open to the lane.
+  const GROUND = { prison: 'gravel', ammo: 'gravel', clinic: 'gravel', containers: 'gravel', booth: 'asphalt', workshop: 'oil', motor: 'oil', pumps: 'oil', fuel: 'concrete', mess: 'paving', comms: 'concrete', water: 'earth', range: 'earth', sawmill: 'sawdust', bunker: 'earth', barracks: 'paving', hq: 'paving', tents: 'earth' };
+  const TONE = {
+    gravel: desert ? '#a8977a' : snow ? '#c3c8c9' : '#8a867c', asphalt: '#3f4144', oil: snow ? '#8e9396' : '#5d5c57', concrete: snow ? '#b7bdbf' : desert ? '#b0a283' : '#86847c',
+    paving: snow ? '#a7adb0' : desert ? '#a69676' : '#7b7a74', earth: desert ? '#a08458' : snow ? '#d4d9db' : '#6e5e45', sawdust: '#a48a62',
+  };
+  const FENCED = { prison: 1, ammo: 1, gens: 1, fuel: 1, pumps: 1, containers: 1 };
+  const inner = [];
+  const fenceLine = (x0, z0, x1, z1) => { // chain-link between posts, merged into one mesh with the rest
+    const len = Math.hypot(x1 - x0, z1 - z0), along = Math.abs(x1 - x0) > Math.abs(z1 - z0), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+    const g = new THREE.PlaneGeometry(len, 2.0); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * len * 3.2, uv.getY(i) * 6.2);
+    if (!along) g.rotateY(Math.PI / 2); g.translate(p.x + mx, y0 + 1.0, p.z + mz); inner.push(g);
+    for (let t = 0, n = Math.max(1, Math.round(len / 3)); t <= n; t++) box(COL.greyDark, x0 + (x1 - x0) * t / n, -0.3, z0 + (z1 - z0) * t / n, 0.08, 2.45, 0.08, false);
+    box(COL.greyDark, mx, 2.05, mz, along ? len : 0.05, 0.05, along ? 0.05 : len, false);
+    solid(mx, mz, along ? len : 0.12, 2.0, along ? 0.12 : len, 0, 'fence');
+  };
+  def.mods.forEach((m, i) => {
+    const [qx, qz] = quads[i], list = Array.isArray(m) ? m : [m];
+    list.forEach((k, j) => {
+      const R = rectOf(qx, qz, j, list.length), gr = GROUND[k];
+      if (gr) box(TONE[gr], R.cx, -0.28, R.cz, R.sx - 0.8, 0.31, R.sz - 0.8, false);
+      if (FENCED[k]) {
+        const hu = R.sx / 2 - 0.25, hv = R.sz / 2 - 0.15;
+        fenceLine(R.cx + qx * hu, R.cz - hv, R.cx + qx * hu, R.cz + hv);
+        for (const s of [-1, 1]) fenceLine(R.cx - qx * (hu - 3), R.cz + s * hv, R.cx + qx * hu, R.cz + s * hv); // the last 3 m by the lane left open
+      }
+      MOD[k](qx, qz, R);
+    });
+  });
+  if (inner.length) { const m = new THREE.Mesh(mergeGeometries(inner), chainlink()); W.scene.add(m); W.cull(m, p.x, p.z, H * 1.4); }
 
   // ---- corner towers and lights ----
   const corners = [[1, -1], [-1, 1], [-1, -1], [1, 1]];
@@ -346,7 +573,7 @@ export function buildBase(W, p) {
   if (p.kind === 'airfield') for (let i = -4; i <= 4; i++) if (i) { box(COL.white, 0, 0.02, i * 9, 0.4, 0.03, 4, false); box(COL.white, i * 9, 0.02, 0, 4, 0.03, 0.4, false); }
 
   // ---- detention cell: a barred cage on a slab, with prisoners inside ----
-  if (def.tasks.includes('rescue')) {
+  if (def.tasks.includes('rescue') && !base.cell) {
     let s2 = Math.abs(p.x * 13 + p.z * 7) | 1; const r2 = () => (s2 = (s2 * 16807) % 2147483647) / 2147483647; // its own numbers, so the rest stays put
     for (let i = 0; i < 300; i++) {
       const x = (r2() * 2 - 1) * (H - 7), z = (r2() * 2 - 1) * (H - 7);
@@ -355,7 +582,7 @@ export function buildBase(W, p) {
       for (const [a, b] of [[0, 0], [2.2, 1.8], [-2.2, 1.8], [2.2, -1.8], [-2.2, -1.8], [0, -3]]) if (W.physics.blockedAt(p.x + x + a, p.z + z + b, y0, 0.9) || W.inFootprint(p.x + x + a, p.z + z + b, 0.6)) ok = false;
       if (!ok || base.posts.some((q) => Math.hypot(q.x - p.x - x, q.z - p.z - z) < 3.5)) continue;
       // door towards the nearer lane
-      const yaw = Math.abs(x) < Math.abs(z) ? (x > 0 ? -Math.PI / 2 : Math.PI / 2) : (z > 0 ? 0 : Math.PI);
+      const yaw = Math.abs(x) < Math.abs(z) ? (x > 0 ? Math.PI / 2 : -Math.PI / 2) : (z > 0 ? 0 : Math.PI);
       cell(x, z, yaw); break;
     }
   }

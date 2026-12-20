@@ -531,6 +531,8 @@ const KITS = {
     centre: [pallet, crateStack], decor: [noticeBoard, clock, firstAid, poster, acUnit, calendar], clutter: L('boxes', 'jerry', 'extinguisher', 'ammoCan', 'boxes', 'bin', 'sack', 'boxes', 'ammoCan') },
   hangar: { wall: [workbench, toolChest, desk(SCR.graphs), workbench, tyres, rack, drums, toolChest, workbench, crateStack, tyres, generator, jerrycans, shelfUnit, ammoStack, jerrycans],
     centre: [], decor: [poster, clock, noticeBoard, firstAid, wallShelf, poster, flag], clutter: L('jerry', 'bucket', 'boxes', 'extinguisher', 'jerry', 'bin', 'boxes', 'ammoCan') },
+  mess: { wall: [kitchen, fridge, stove, kitchen, cooler, shelfUnit, fridge, tvStand, shelfUnit, stove, cooler, drums, sacks, shelfUnit],
+    centre: [messTable, messTable, messTable], decor: [noticeBoard, clock, poster, calendar, acUnit, firstAid, flag, wallShelf, poster], clutter: L('bin', 'boxes', 'sack', 'bin', 'extinguisher', 'bucket', 'boxes') },
   home: { wall: [kitchen, bed, fridge, sofa, wardrobe, bookshelf, homeDesk, tvStand, stove, dresser, armchair, plant, washer, shelfUnit, plant, armchair],
     centre: [dining, coffeeTable], decor: [picture, clock, picture, wallShelf, calendar, coatHooks, picture, wallShelf, picture], clutter: L('shoes', 'boxes', 'bin', 'bottles', 'backpack', 'bucket', 'papers', 'shoes') },
   workshop: { wall: [workbench, toolChest, workbench, tyres, rack, drums, desk(SCR.lock), crateStack, toolChest, generator, jerrycans, shelfUnit, wheelbarrow],
