@@ -559,32 +559,48 @@ export class World {
     }
     this.colors = col; // reused by the HUD map
     const mat = (this.terrainMat = terrainMaterial());
-    const T1 = TILE + 1;
-    for (let tz = 0; tz < RES; tz += TILE) for (let tx = 0; tx < RES; tx += TILE) {
-      const pos = new Float32Array(T1 * T1 * 3), tc = new Float32Array(T1 * T1 * 3), tn = new Float32Array(T1 * T1 * 3);
-      for (let j = 0; j <= TILE; j++) for (let i = 0; i <= TILE; i++) {
-        const gi = (tz + j) * W1 + (tx + i), li = j * T1 + i;
-        pos[li * 3] = -HALF + (tx + i) * CS; pos[li * 3 + 1] = H[gi]; pos[li * 3 + 2] = -HALF + (tz + j) * CS;
+    // Each tile at three densities (every grid point, every 2nd, every 4th), picked by distance in
+    // update(). A short skirt hangs from every tile's edges so the seams where a fine tile meets a
+    // coarser one never open onto the sky.
+    const tileGeo = (tx, tz, st) => {
+      const n = TILE / st, T1 = n + 1, edge = 4 * T1, SK = 6;
+      const pos = new Float32Array((T1 * T1 + edge) * 3), tc = new Float32Array(pos.length), tn = new Float32Array(pos.length);
+      const put = (li, gi, drop) => {
+        pos[li * 3] = -HALF + (gi % W1) * CS; pos[li * 3 + 1] = H[gi] - drop; pos[li * 3 + 2] = -HALF + Math.floor(gi / W1) * CS;
         for (let k = 0; k < 3; k++) { tc[li * 3 + k] = col[gi * 3 + k]; tn[li * 3 + k] = nrm[gi * 3 + k]; }
-      }
-      const idx = new Uint16Array(TILE * TILE * 6);
-      let k = 0;
-      for (let j = 0; j < TILE; j++) for (let i = 0; i < TILE; i++) {
+      };
+      const G = (i, j) => (tz + j * st) * W1 + (tx + i * st);
+      for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) put(j * T1 + i, G(i, j), 0);
+      const idx = [];
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
         const a = j * T1 + i, b = a + T1, cc = b + 1, d = a + 1;
-        idx[k++] = a; idx[k++] = b; idx[k++] = d;
-        idx[k++] = b; idx[k++] = cc; idx[k++] = d;
+        idx.push(a, b, d, b, cc, d);
+      }
+      let at = T1 * T1;
+      for (const side of [(k) => [k, 0], (k) => [n, k], (k) => [n - k, n], (k) => [0, n - k]]) {
+        for (let k = 0; k <= n; k++) {
+          const [i, j] = side(k); put(at + k, G(i, j), SK);
+          if (k) { const t0 = j * T1 + i, [pi, pj] = side(k - 1), t1 = pj * T1 + pi, b0 = at + k, b1 = at + k - 1; idx.push(t1, b1, t0, t0, b1, b0, t1, t0, b1, t0, b0, b1); }
+        }
+        at += T1;
       }
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       geo.setAttribute('color', new THREE.BufferAttribute(tc, 3));
       geo.setAttribute('normal', new THREE.BufferAttribute(tn, 3));
-      geo.setIndex(new THREE.BufferAttribute(idx, 1));
+      geo.setIndex(idx);
       geo.computeBoundingSphere();
-      const mesh = new THREE.Mesh(geo, mat);
+      return geo;
+    };
+    this.terrainTiles = [];
+    for (let tz = 0; tz < RES; tz += TILE) for (let tx = 0; tx < RES; tx += TILE) {
+      const geos = [1, 2, 4].map((st) => tileGeo(tx, tz, st));
+      const mesh = new THREE.Mesh(geos[0], mat);
       mesh.receiveShadow = true; mesh.renderOrder = 20; // after what stands on it, which hides much of it
       this.scene.add(mesh);
-      const half = (TILE * CS) / 2;
-      this.cull(mesh, -HALF + tx * CS + half, -HALF + tz * CS + half, half * 1.42);
+      const half = (TILE * CS) / 2, cx = -HALF + tx * CS + half, cz = -HALF + tz * CS + half;
+      this.cull(mesh, cx, cz, half * 1.42);
+      this.terrainTiles.push({ mesh, geos, x: cx, z: cz, r: half * 1.42 });
     }
 
     // distant skirt so the horizon is never empty
@@ -1391,6 +1407,12 @@ export class World {
       const on = d2 < lim * lim;
       c.obj.visible = on;
       if (on) { if (!c.obj.parent) this.scene.add(c.obj); } else if (c.obj.parent) this.scene.remove(c.obj);
+    }
+    // the ground's density by distance (the near tiles always full, for the grass that stands on them)
+    const v = this.tier ? this.tier.view : 1;
+    for (const t of this.terrainTiles) {
+      const d = Math.max(0, Math.hypot(t.x - camPos.x, t.z - camPos.z) - t.r);
+      t.mesh.geometry = t.geos[d < 70 * v ? 0 : d < 190 * v ? 1 : 2];
     } }
   }
 }
