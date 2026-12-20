@@ -288,9 +288,38 @@ function holoSight(b, p) {
 }
 let holoDecal = null;
 
-// The end of a scope tube, open: a rim, a dark wall going in, and the lens set well back inside it,
-// dark coated glass that picks up the sky. `dir` is -1 at the front (objective), 1 at the eyepiece.
+// Coated optical glass: nearly clear looked at straight on, so the world shows through the tube, and more
+// and more of a mirror towards a grazing angle (Fresnel), picking up sky above and ground below, with the
+// coating's faint blue-violet cast and a glint of the sun. Cheap: no extra render pass.
 let lensGlass = null;
+function glassMaterial() {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+    vertexShader: `varying vec3 vN, vV;
+      void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `varying vec3 vN, vV;
+      void main() {
+        vec3 n = normalize(vN), v = normalize(vV);
+        if (dot(n, v) < 0.0) n = -n; // the inner face, seen from inside the tube
+        float f = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0);
+        vec3 r = reflect(-v, n);
+        vec3 env = mix(vec3(0.16, 0.17, 0.16), vec3(0.58, 0.68, 0.78), smoothstep(-0.25, 0.55, r.y));
+        float glint = pow(max(0.0, dot(r, normalize(vec3(0.35, 0.85, 0.4)))), 80.0);
+        float soft = pow(max(0.0, dot(r, normalize(vec3(-0.3, 0.75, 0.6)))), 5.0); // a broad, soft window of sky across it
+        vec3 c = mix(vec3(0.10, 0.14, 0.26), env, 0.3 + 0.7 * f) + soft * vec3(0.35, 0.4, 0.45) + glint;
+        gl_FragColor = vec4(c, 0.17 + 0.6 * f + 0.22 * soft + 0.7 * glint);
+      }`,
+  });
+}
+// the inside of a scope's tube, seen through its glass: a dark wall facing in. r1 is the front end's radius.
+function liner(g, r1, r2, len, x, y, z) {
+  const geo = new THREE.CylinderGeometry(r2, r1, len, 32, 1, true), ix = geo.index.array;
+  for (let i = 0; i < ix.length; i += 3) { const t = ix[i]; ix[i] = ix[i + 1]; ix[i + 1] = t; }
+  geo.attributes.normal.array.forEach((v, i, arr) => { arr[i] = -v; });
+  put(g, geo, '#0b0c0d', x, y, z, Math.PI / 2);
+}
+// The end of a scope tube, open: a rim, a dark wall going in, and the lens set back inside it.
+// `dir` is -1 at the front (objective), 1 at the eyepiece.
 function scopeGlass(b, p, r, x, y, z, dir) {
   const depth = 0.014, zl = z - dir * depth; // the lens sits this far in from the mouth
   ring(b, r - 0.002, 0.0028, x, y, z, '#2b2d30', 32); // the rim
@@ -298,8 +327,7 @@ function scopeGlass(b, p, r, x, y, z, dir) {
   for (let i = 0; i < ix.length; i += 3) { const t = ix[i]; ix[i] = ix[i + 1]; ix[i + 1] = t; } // seen from inside
   wall.attributes.normal.array.forEach((v, i, arr) => { arr[i] = -v; });
   put(b, wall, '#101214', x, y, (z + zl) / 2, Math.PI / 2);
-  put(b, new THREE.CircleGeometry(r - 0.003, 32), '#06080a', x, y, zl - dir * 0.0006, 0, dir > 0 ? 0 : Math.PI); // dark behind the glass
-  if (!lensGlass) lensGlass = new THREE.MeshPhysicalMaterial({ color: '#16303c', metalness: 0, roughness: 0.04, clearcoat: 1, clearcoatRoughness: 0.03, transparent: true, opacity: 0.78, envMapIntensity: 2.2, sheen: 0.6, sheenColor: new THREE.Color('#5a3c8c') });
+  if (!lensGlass) lensGlass = glassMaterial();
   const g = new THREE.Mesh(new THREE.SphereGeometry(r * 2.6, 32, 8, 0, Math.PI * 2, 0, Math.asin(Math.min(1, (r - 0.003) / (r * 2.6)))), lensGlass); // a shallow dome of glass
   g.rotation.x = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
   g.position.set(x, y, zl - dir * r * 2.6 * Math.cos(Math.asin(Math.min(1, (r - 0.003) / (r * 2.6))))); g.renderOrder = 4; p.add(g);
@@ -366,9 +394,10 @@ const BUILD = {
       put(flip, new THREE.CylinderGeometry(0.0215, 0.019, 0.022, 32, 1, true), K, cx, cy, -0.044, Math.PI / 2); // objective
       put(flip, new THREE.CylinderGeometry(0.019, 0.0225, 0.03, 32, 1, true), K, cx, cy, 0.05, Math.PI / 2); // eyepiece
       put(flip, new THREE.CylinderGeometry(0.0232, 0.0232, 0.012, 32, 1, true), '#1a1b1c', cx, cy, 0.068, Math.PI / 2); // rubber eyecup
-      ring(flip, 0.0195, 0.0024, cx, cy, -0.012, D, 32); ring(flip, 0.0195, 0.0024, cx, cy, 0.022, D, 32); // the mount's rings
-      box(flip, 0.012, 0.016, 0.018, cx, cy + 0.023, 0.005, K); box(flip, 0.012, 0.016, 0.018, cx + 0.02, cy - 0.006, 0.005, K); // elevation and windage turrets
-      box(flip, 0.026, 0.01, 0.04, -0.012, 0.008, 0.004, K, 0, 0, -0.6); // the arm to the hinge
+      liner(flip, 0.0182, 0.0182, 0.101, cx, cy, 0.0095); // hollow from one lens to the other: it can be seen through
+      ring(flip, 0.0207, 0.0024, cx, cy, -0.012, D, 32); ring(flip, 0.0207, 0.0024, cx, cy, 0.022, D, 32); // the mount's rings
+      box(flip, 0.012, 0.016, 0.018, cx, cy + 0.0265, 0.005, K); box(flip, 0.012, 0.016, 0.018, cx + 0.0245, cy - 0.006, 0.005, K); // elevation and windage turrets
+      box(flip, 0.019, 0.01, 0.04, -0.006, 0.006, 0.004, K, 0, 0, -Math.PI / 4); // the arm to the hinge, stopping at the tube
       scopeGlass(flip, flipGlass, 0.0215, cx, cy, -0.055, -1); scopeGlass(flip, flipGlass, 0.0232, cx, cy, 0.074, 1);
     }
     // magazine (30 rounds, curved) and charging handle
@@ -508,9 +537,12 @@ const BUILD = {
     // the scope: rings on the rail, a 30 mm tube, turrets, a big objective bell, and the eyepiece with its
     // power ring, open at both ends with the glass inside
     const SY = 0.165, SC = '#2b2d30';
-    for (const z of [-0.1, 0.06]) { box(b, 0.032, 0.05, 0.026, 0, 0.13, z, BK); ring(b, 0.0175, 0.006, 0, SY, z, BK, 28); tube(b, 0.004, 0.004, 0.008, 0.022, 0.123, z, S, 8, 0, 0, Math.PI / 2); }
-    tube(b, 0.016, 0.016, 0.28, 0, SY, -0.03, SC, 24);
-    box(b, 0.036, 0.034, 0.05, 0, SY, -0.02, SC); // the turret saddle
+    for (const z of [-0.1, 0.06]) { box(b, 0.032, 0.044, 0.026, 0, 0.127, z, BK); ring(b, 0.0215, 0.0055, 0, SY, z, BK, 28); tube(b, 0.004, 0.004, 0.008, 0.022, 0.123, z, S, 8, 0, 0, Math.PI / 2); }
+    // the tube is hollow, lens to lens, with nothing across the bore: the world shows through it
+    put(b, new THREE.CylinderGeometry(0.016, 0.016, 0.28, 48, 1, true), SC, 0, SY, -0.03, Math.PI / 2);
+    put(b, new THREE.CylinderGeometry(0.019, 0.019, 0.05, 40, 1, true), SC, 0, SY, -0.02, Math.PI / 2); // the turret saddle
+    liner(b, 0.045, 0.045, 0.066, 0, SY, -0.353); liner(b, 0.0452, 0.0152, 0.15, 0, SY, -0.245); liner(b, 0.0152, 0.0152, 0.28, 0, SY, -0.03);
+    liner(b, 0.0152, 0.0222, 0.05, 0, SY, 0.135); liner(b, 0.0232, 0.0232, 0.056, 0, SY, 0.188);
     tube(b, 0.017, 0.017, 0.03, 0, SY + 0.03, -0.02, '#3a3d40', 24, 0); for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2; box(b, 0.0025, 0.026, 0.0025, Math.cos(a) * 0.0172, SY + 0.03, -0.02 + Math.sin(a) * 0.0172, B2); }
     tube(b, 0.015, 0.015, 0.026, 0.03, SY, -0.02, '#3a3d40', 22, 0, 0, Math.PI / 2); tube(b, 0.012, 0.012, 0.018, -0.026, SY, -0.02, '#3a3d40', 20, 0, 0, Math.PI / 2); // windage, parallax
     put(b, new THREE.CylinderGeometry(0.016, 0.046, 0.15, 40, 1, true), SC, 0, SY, -0.245, Math.PI / 2); // objective bell
