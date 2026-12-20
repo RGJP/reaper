@@ -432,7 +432,7 @@ export class Campaign {
       if (hunted) { this.hold = 0; this.holdTask = null; g.hud.prompt('Cannot rest: enemies are hunting you nearby'); return true; }
       job = { camp: c, label: 'Rest at the bivouac', time: 2 };
     }
-    if (!job) { this.hold = 0; this.holdTask = null; return false; }
+    if (!job) { if (this.hold) g.hud.progress(null); this.hold = 0; this.holdTask = null; return false; }
     if (job.t && this.hold > 0) pl.task = { kind: job.t.plant ? 'plant' : job.t.kind === 'rescue' ? 'cut' : 'phone', t: Math.min(1, this.hold / job.time), time: this.hold };
     g.hud.prompt(`<b>Hold E</b> ${job.label}`);
     if (!input.down('KeyE')) { if (this.hold) g.hud.progress(null); this.hold = 0; this.holdTask = null; return true; }

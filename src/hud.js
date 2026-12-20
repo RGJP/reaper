@@ -351,7 +351,9 @@ export class HUD {
 
   progress(label, frac) {
     const p = this.el.progress;
-    if (frac == null) { setStyle(p, 'display', 'none'); return; }
+    const busy = frac != null;
+    if (this._busy !== busy) { this._busy = busy; document.getElementById('hud').classList.toggle('busy', busy); }
+    if (!busy) { setStyle(p, 'display', 'none'); return; }
     setStyle(p, 'display', 'block');
     setText(p.querySelector('.label'), label === 'Reloading' ? '' : label || ''); // the hands show what is being done
     const w = `${(Math.min(1, frac) * 100).toFixed(1)}%`;
