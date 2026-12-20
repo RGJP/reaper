@@ -3,6 +3,9 @@
 import * as THREE from 'three';
 import { Gun, RETICLE_NV } from './guns.js';
 import { WRIST, clothMaterial, handGeometry, sleeveGeometry } from './body.js';
+// thumbs laid forward along the left of the pistol's frame (points in each hand's own frame, see body.js handPart)
+const THUMB_R = [[-0.042, -0.05, -0.014], [-0.04, -0.005, -0.045], [-0.007, 0.042, -0.071], [0.022, 0.069, -0.089]];
+const THUMB_L = [[-0.042, -0.05, -0.014], [-0.004, -0.042, -0.057], [0.027, -0.035, -0.09]];
 import { clamp } from './util.js';
 import { WEAPONS } from './weapons.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -71,7 +74,10 @@ export class ViewModel {
     const hm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 }); // nylon and leather gloves
     const ag = sleeveGeometry(); // wrist at the origin, elbow at -1
     const cg = new THREE.CylinderGeometry(0.036, 0.04, 0.06, 14), cm = new THREE.MeshPhongMaterial({ color: '#2b2b26', shininess: 10 });
-    this.pullGeo = handGeometry(true, true); // right hand, index finger on the trigger (pistol)
+    // a pistol in both hands, thumbs forward: the right hand high on the grip, index finger on the trigger, its thumb
+    // along the left of the frame; the left hand's palm in the gap the right leaves, its thumb under the right's
+    this.pullGeo = handGeometry(true, true, THUMB_R);
+    this.supportGeo = handGeometry(false, false, THUMB_L);
     this.hands = [0, 1].map((i) => {
       const hand = new THREE.Mesh(handGeometry(!!i), hm), arm = new THREE.Mesh(ag, clothMaterial()), cuff = new THREE.Mesh(cg, cm);
       this.scene.add(hand, arm, cuff);
@@ -175,6 +181,7 @@ export class ViewModel {
     for (let i = 0; i < 2; i++) {
       const h = this.hands[i], anchor = i ? gun.right : gun.left;
       if (i) h.hand.geometry = s.pistol ? this.pullGeo : h.geo;
+      else h.hand.geometry = s.pistol && gun.support > 0.5 ? this.supportGeo : h.geo;
       anchor.getWorldPosition(h.hand.position); anchor.getWorldQuaternion(_q);
       if (h.fresh) { h.hand.quaternion.copy(_q); h.fresh = false; } else h.hand.quaternion.slerp(_q, 1 - Math.exp(-22 * dt));
       _a.set(i ? -WRIST[0] : WRIST[0], WRIST[1], WRIST[2]).applyQuaternion(h.hand.quaternion).add(h.hand.position); // wrist

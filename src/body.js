@@ -226,7 +226,7 @@ export function chamfer(w, h, d, c, top = 1) {
 // finger towards -z. The wrist is at WRIST. `hand` mirrors it for the right.
 export const WRIST = [-0.07, -0.082, 0.035];
 export const HAND_SIZE = 0.84; // for a whole soldier; the first-person view uses it full size
-function handPart(S, bone, { glove, pad, right = false, trigger = false, pull = false, scale = 1, at = [0, 0, 0], fine = true }) {
+function handPart(S, bone, { glove, pad, right = false, trigger = false, pull = false, thumb = null, scale = 1, at = [0, 0, 0], fine = true }) {
   const sx = right ? -1 : 1;
   const M = (x, y, z, q = new THREE.Quaternion(), s = V(1, 1, 1)) => new THREE.Matrix4().makeTranslation(...at).multiply(new THREE.Matrix4().makeScale(sx * scale, scale, scale)).multiply(new THREE.Matrix4().compose(V(x, y, z), q, s));
   const bone2 = (a, b, r, seg) => {
@@ -248,12 +248,14 @@ function handPart(S, bone, { glove, pad, right = false, trigger = false, pull = 
     bone2([0.059 * k, -0.02, z - 0.002], [0.055 * k, 0.015, z], r * 0.97, seg);
     bone2([0.055 * k, 0.015, z], [0.036, 0.036, z + 0.001], r * 0.9, seg);
   }
-  bone2([-0.042, -0.05, -0.014], [-0.056, -0.014, -0.034], 0.0158, seg); bone2([-0.056, -0.014, -0.034], [-0.05, 0.022, -0.05], 0.0138, seg);
+  // the thumb: by default wrapped round the grip; `thumb` lays it along a path of its own (from its root at the heel of the hand)
+  const th = thumb || [[-0.042, -0.05, -0.014], [-0.056, -0.014, -0.034], [-0.05, 0.022, -0.05]];
+  for (let i = 0; i < th.length - 1; i++) bone2(th[i], th[i + 1], 0.0158 - (0.002 * i) / Math.max(1, th.length - 2), seg);
 }
 // On its own, for the first-person view: the grip at the origin.
-export function handGeometry(right, pull = false) {
+export function handGeometry(right, pull = false, thumb = null) {
   const S = new Sculpt({ x: 0 });
-  handPart(S, 'x', { glove: '#56533f', pad: '#2f2f2a', right, trigger: right, pull });
+  handPart(S, 'x', { glove: '#56533f', pad: '#2f2f2a', right, trigger: right, pull, thumb });
   // close to the eye: a glove is soft, so its shading flows over the knuckles instead of breaking at every facet
   const g = S.geometry();
   for (const a of ['normal', 'uv', 'cam', 'skinIndex', 'skinWeight']) g.deleteAttribute(a);

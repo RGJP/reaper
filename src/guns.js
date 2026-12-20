@@ -194,10 +194,12 @@ const rail = (g, y, z0, z1, w = 0.042) => {
   for (let z = z0 + 0.01; z < z1; z += 0.024) box(g, w, 0.01, 0.013, 0, y + 0.004, z, '#43484e');
 };
 // side-profile plate: an outline in the gun's (z, y) plane, `w` thick
-const plate = (g, w, pts, c, x = 0) => {
+const plate = (g, w, pts, c, x = 0, holes = null, bev = 0.004) => {
   const s = new THREE.Shape(); pts.forEach(([z, y], i) => (i ? s.lineTo(z, y) : s.moveTo(z, y))); s.closePath();
-  const geo = new THREE.ExtrudeGeometry(s, { depth: Math.max(0.001, w - 0.008), bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: FINE ? 4 : 1 });
-  geo.translate(0, 0, -Math.max(0.001, w - 0.008) / 2); geo.rotateY(-Math.PI / 2);
+  if (holes) for (const h of holes) { const q = new THREE.Path(); h.forEach(([z, y], i) => (i ? q.lineTo(z, y) : q.moveTo(z, y))); q.closePath(); s.holes.push(q); }
+  const d = Math.max(0.001, w - 2 * bev);
+  const geo = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: FINE ? 4 : 1 });
+  geo.translate(0, 0, -d / 2); geo.rotateY(-Math.PI / 2);
   put(g, geo, c, x, 0, 0);
 };
 
@@ -331,6 +333,108 @@ function scopeGlass(b, p, r, x, y, z, dir) {
   const g = new THREE.Mesh(new THREE.SphereGeometry(r * 2.6, 32, 8, 0, Math.PI * 2, 0, Math.asin(Math.min(1, (r - 0.003) / (r * 2.6)))), lensGlass); // a shallow dome of glass
   g.rotation.x = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
   g.position.set(x, y, zl - dir * r * 2.6 * Math.cos(Math.asin(Math.min(1, (r - 0.003) / (r * 2.6))))); g.renderOrder = 4; p.add(g);
+}
+
+// ---------------- the M9, traced off a photograph ----------------
+// Points are in pixels of a straightened side photograph of the right side (about 5.35 px to the mm, the bore
+// level, a slight tilt left in it corrected by px()). They map into the model, which, like every gun in first
+// person, is drawn half as large again as life. Cross-sections across the slide come from a photograph of its back.
+const PXK = 0.000286;
+const px = (x, y) => [(633 - x) * PXK, (236 - y + (x - 300) * 0.0115) * PXK];
+const pxs = (pts) => pts.map(([x, y]) => px(x, y));
+const PZ = (x) => (633 - x) * PXK, PY = (y) => (236 - y) * PXK; // a length along the bore; a height read at the slide
+const densify = (loop, d = 0.0022) => {
+  const out = [];
+  for (let i = 0; i < loop.length; i++) {
+    const a = loop[i], b = loop[(i + 1) % loop.length], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / d));
+    for (let k = 0; k < n; k++) out.push([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]);
+  }
+  return out;
+};
+// linear lookup through [[key, value], ...] sorted by key
+const interp = (tab) => (v) => {
+  if (v <= tab[0][0]) return tab[0][1];
+  for (let i = 1; i < tab.length; i++) if (v <= tab[i][0]) { const [a, A] = tab[i - 1], [b, B] = tab[i]; return A + ((B - A) * (v - a)) / (b - a); }
+  return tab[tab.length - 1][1];
+};
+// A solid drawn as a cross-section (x, y) carried along the bore from zRear to zFront. Its end faces can lean
+// (rear(y), front(y) give each end's z at height y) and `taper` narrows the front end. Its sides are smooth
+// where the section turns gently and sharp at corners.
+function prism(g, section, c, zRear, zFront, { holes = [], rear = null, front = null, taper = 1 } = {}) {
+  const V2 = (p) => new THREE.Vector2(p[0], p[1]);
+  const outer = densify(section); if (THREE.ShapeUtils.isClockWise(outer.map(V2))) outer.reverse();
+  const hs = holes.map((h) => { const d = densify(h); if (!THREE.ShapeUtils.isClockWise(d.map(V2))) d.reverse(); return d; });
+  const R = (p) => new THREE.Vector3(p[0], p[1], rear ? rear(p[1]) : zRear), F = (p) => new THREE.Vector3(p[0] * taper, p[1], front ? front(p[1]) : zFront);
+  const pos = [], nor = [], _n = new THREE.Vector3(), _e = new THREE.Vector3();
+  const tri = (a, b, d, want, na = null, nb = null, nd = null) => {
+    _n.subVectors(b, a).cross(_e.subVectors(d, a));
+    if (_n.lengthSq() < 1e-16) return;
+    if (_n.dot(want) < 0) { [b, d] = [d, b]; [nb, nd] = [nd, nb]; _n.negate(); }
+    _n.normalize();
+    for (const v of [a, b, d]) pos.push(v.x, v.y, v.z);
+    for (const m of [na || _n, nb || _n, nd || _n]) nor.push(m.x, m.y, m.z);
+  };
+  for (const loop of [outer, ...hs]) {
+    const n = loop.length, en = [];
+    for (let i = 0; i < n; i++) { const a = loop[i], b = loop[(i + 1) % n]; en.push(new THREE.Vector2(b[1] - a[1], a[0] - b[0]).normalize()); }
+    const at = (j, k) => { const a = en[j], b = en[(k + n) % n], v = a.dot(b) > 0.7 ? a.clone().add(b).normalize() : a; return new THREE.Vector3(v.x, v.y, 0); };
+    for (let j = 0; j < n; j++) {
+      const a = loop[j], b = loop[(j + 1) % n], na = at(j, j - 1), nb = at(j, j + 1), want = new THREE.Vector3(en[j].x, en[j].y, 0);
+      tri(R(a), R(b), F(b), want, na, nb, nb); tri(R(a), F(b), F(a), want, na, nb, na);
+    }
+  }
+  const all = [...outer, ...hs.flat()], Z = new THREE.Vector3(0, 0, 1), NZ = new THREE.Vector3(0, 0, -1);
+  for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(outer.map(V2), hs.map((h) => h.map(V2)))) {
+    tri(R(all[i]), R(all[j]), R(all[k]), Z); tri(F(all[i]), F(all[j]), F(all[k]), NZ);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  return put(g, geo, c, 0, 0, 0);
+}
+const mirrorX = (half) => [...half, ...half.slice().reverse().map(([x, y]) => [-x, y])];
+// the slide's section: flat sides, a flat top and well-rounded shoulders, as it is seen from behind
+const SLIDE_TOP = PY(200), SLIDE_BOT = PY(322);
+const SHOULDER = [[0.019, -0.002], [0.0187, 0.0015], [0.0178, 0.0047], [0.0163, 0.0073], [0.0143, 0.009], [0.012, 0.01], [0.0095, SLIDE_TOP]];
+const SLIDE_SECTION = mirrorX([[0.019, SLIDE_BOT], ...SHOULDER]);
+// the walls either side of the open top: the shoulder cut off where the slot for the barrel begins
+const WALL = [[0.0115, SLIDE_BOT], [0.019, SLIDE_BOT], ...SHOULDER.slice(0, 6), [0.0115, 0.0098]];
+
+// The M9's frame, for the pistol and the dart pistol: the dust cover (ending at photo x `front`), the trigger
+// guard, trigger, ring hammer, the levers and buttons, the checkered grip panels and the lanyard loop.
+function m9Lower(b, front = 1131) {
+  const top = (x) => 322 + (x - 300) * 0.0115; // the slide's lower edge in the photograph
+  const frame = [
+    [183, top(183)], [160, 342], [128, 362], [104, 376], [95, 388], [99, 398], [140, 403], [175, 416], [198, 440], [206, 466], // the tang over the web of the hand
+    [200, 520], [186, 580], [170, 640], [150, 710], [128, 780], [110, 840], [100, 870], [104, 893], [405, 893], // the back strap and the foot
+    [404, 850], [406, 762], [418, 700], [432, 640], [440, 612], [462, 603], // the front strap, up to the guard
+    [520, 605], [600, 607], [680, 598], [740, 579], [766, 563], [773, 540], [776, 500], [783, 460], [796, 425], [812, 406], // round the guard
+    [front - 6, 403], [front, 395], [front, top(front)],
+  ];
+  const guard = [[490, 500], [493, 462], [510, 433], [545, 424], [700, 424], [735, 437], [752, 470], [756, 510], [745, 550], [720, 575], [680, 587], [600, 591], [530, 586], [500, 566], [488, 535]];
+  plate(b, 0.034, pxs(frame), K, 0, [pxs(guard)], 0.0015);
+  // trigger: its tip curls forward
+  plate(b, 0.0095, pxs([[562, 428], [575, 428], [590, 455], [605, 490], [620, 520], [640, 545], [668, 556], [662, 564], [635, 561], [612, 546], [595, 521], [583, 491], [572, 460]]), P, 0, null, 0.0012);
+  // the ring hammer, cocked, its spur serrated
+  plate(b, 0.011, pxs([[172, 228], [176, 212], [190, 204], [208, 207], [220, 222], [228, 250], [232, 282], [226, 300], [200, 300], [186, 272], [177, 248]]), P, 0, [pxs([[186, 222], [198, 222], [200, 231], [186, 232]])], 0.0012);
+  for (let i = 0; i < 4; i++) { const [z, y] = px(176 + i * 3.5, 214 - i * 2.5); box(b, 0.009, 0.0011, 0.0016, 0, y, z, '#0b0c0d', -0.6); }
+  for (const sx of [-1, 1]) {
+    // the grip panels, checkered, with a screw high and low
+    const panel = [[245, 405], [440, 405], [428, 470], [416, 560], [404, 660], [392, 760], [384, 846], [136, 848], [139, 770], [152, 690], [176, 605], [205, 525], [230, 455]];
+    plate(b, 0.009, pxs(panel), P, sx * 0.0205, null, 0.0012);
+    const poly = pxs(panel), inside = (z, y) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [zi, yi] = poly[i], [zj, yj] = poly[j]; if ((yi > y) !== (yj > y) && z < ((zj - zi) * (y - yi)) / (yj - yi) + zi) c = !c; } return c; };
+    const dia = new THREE.BoxGeometry(0.0012, 0.0024, 0.0024); dia.rotateX(Math.PI / 4);
+    for (let y = -0.04; y > -0.2; y -= 0.0034) for (let z = 0.02; z < 0.16; z += 0.0034) {
+      const zz = z + ((Math.round(y / 0.0034) & 1) ? 0.0017 : 0), m = 0.004;
+      if (inside(zz - m, y) && inside(zz + m, y) && inside(zz, y - m) && inside(zz, y + m)) put(b, dia, '#2b2d31', sx * 0.0252, y, zz);
+    }
+    for (const [x, y] of [[345, 465], [257, 790]]) { const [z, yy] = px(x, y); tube(b, 0.0051, 0.0051, 0.0024, sx * 0.0254, yy, z, '#202124', 16, 0, 0, Math.PI / 2); box(b, 0.0012, 0.0008, 0.006, sx * 0.0266, yy, z, '#0b0c0d', 0.6); }
+    // the magazine release behind the guard, the slide stop above the trigger, the takedown button and lever in front of it
+    { const [z, y] = px(455, 548); tube(b, 0.0063, 0.0063, 0.004, sx * 0.0185, y, z, K, 16, 0, 0, Math.PI / 2); }
+    plate(b, 0.009, pxs([[505, 345], [560, 333], [625, 333], [638, 348], [632, 372], [600, 380], [560, 375], [505, 360]]), D, sx * 0.0165, null, 0.0012);
+    { const [z, y] = px(728, 350); tube(b, 0.0057, 0.0057, 0.004, sx * 0.0185, y, z, D, 16, 0, 0, Math.PI / 2); }
+    plate(b, 0.009, pxs([[730, 380], [778, 380], [784, 390], [778, 402], [730, 402], [726, 391]]), D, sx * 0.0165, null, 0.0012);
+  }
+  { const [z, y] = px(135, 906); ring(b, 0.0046, 0.0013, 0, y, z, S, 12).rotation.y = Math.PI / 2; } // the lanyard loop
 }
 
 // Each builder fills `b` (the fixed parts) and `p` (glass) and returns the moving parts
@@ -562,77 +666,65 @@ const BUILD = {
     box(bolt, 0.006, 0.02, 0.1, -0.002, 0, 0, ST); box(bolt, 0.03, 0.012, 0.016, 0.014, 0, -0.03, S); box(bolt, 0.01, 0.022, 0.02, 0.028, 0, -0.03, S);
     return { mag, bolt, pipEye: [0, 0.165, 0.2335, 0.023], sight: [0, 0.165, 0.17], relief: 0.118, butt: 0.49, muzzle: [0, 0.05, -0.9], port: [0.04, 0.07, -0.06], R: [0, -0.11, 0.135], L: [0, 0.015, -0.42], magHold: [0, -0.16, -0.11], boltHold: [0.07, 0.05, -0.07], boltTravel: 0.085 };
   },
-  pistol(b, p, rc) { // Beretta M9 with a threaded barrel, a can, and suppressor-height iron sights
-    const W = '#e9e6da', C = '#2a2c2e', CK = '#1f2123'; // white sight dots, the can
-    // frame: dust cover under the slide's nose, the trigger guard, and the tang under the hammer
-    plate(b, 0.036, [[-0.185, -0.012], [0.11, -0.012], [0.125, -0.03], [0.112, -0.05], [0.028, -0.05], [0.02, -0.038], [-0.17, -0.036], [-0.185, -0.028]], K);
-    box(b, 0.014, 0.011, 0.112, 0, -0.1, -0.025, K); // guard: bottom bar
-    box(b, 0.014, 0.06, 0.011, 0, -0.07, -0.08, K, 0.12); box(b, 0.014, 0.012, 0.014, 0, -0.097, -0.076, K, 0.7); // squared front with its hook
-    box(b, 0.006, 0.004, 0.02, 0, -0.106, -0.088, K);
-    for (let i = 0; i < 5; i++) box(b, 0.0145, 0.002, 0.004, 0, -0.06 - i * 0.008, -0.088, P); // serrated front of the guard
-    // trigger: a curved blade
-    box(b, 0.009, 0.022, 0.008, 0, -0.058, -0.018, ST, -0.15); box(b, 0.009, 0.018, 0.008, 0, -0.078, -0.014, ST, 0.35);
-    // grip: frame straps, then the checkered panels proud of them, the screw and the lanyard loop
-    plate(b, 0.04, [[0.024, -0.048], [0.112, -0.046], [0.145, -0.172], [0.078, -0.177], [0.064, -0.135], [0.032, -0.09]], K);
-    plate(b, 0.052, [[0.04, -0.056], [0.104, -0.056], [0.134, -0.165], [0.084, -0.168], [0.072, -0.135], [0.044, -0.096]], P);
-    for (const sx of [-1, 1]) {
-      for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) box(b, 0.002, 0.008, 0.008, sx * 0.0265, -0.075 - i * 0.017, 0.07 + j * 0.016 + i * 0.0045, '#191a1c');
-      tube(b, 0.006, 0.006, 0.003, sx * 0.027, -0.15, 0.108, S, 10, 0, 0, Math.PI / 2);
-    }
-    box(b, 0.008, 0.016, 0.045, -0.0195, -0.012, -0.012, S); // slide stop, left side
-    ring(b, 0.009, 0.0025, 0.0, -0.178, 0.146, S, 12);
-    box(b, 0.008, 0.014, 0.016, -0.0225, -0.06, 0.036, S); // magazine release, left side
-    box(b, 0.006, 0.01, 0.016, -0.0205, -0.026, -0.058, S); // takedown lever
-    // hammer, cocked back over the tang: a ring spur
-    box(b, 0.011, 0.026, 0.01, 0, 0.004, 0.122, P, -0.55); box(b, 0.011, 0.007, 0.016, 0, 0.014, 0.134, P, -0.2);
-    // barrel: bare under the open top of the slide, threads out front, and the can
-    tube(b, 0.0105, 0.0105, 0.215, 0, 0, -0.1, ST, 14);
-    tube(b, 0.0085, 0.0085, 0.022, 0, 0, -0.218, S, 12);
-    tube(b, 0.024, 0.024, 0.23, 0, 0, -0.36, C, 22);
-    tube(b, 0.0222, 0.024, 0.012, 0, 0, -0.481, C, 22); tube(b, 0.006, 0.006, 0.004, 0, 0, -0.487, '#050505', 10);
-    tube(b, 0.023, 0.024, 0.012, 0, 0, -0.239, C, 22);
-    for (let i = 0; i < 6; i++) tube(b, 0.0246, 0.0246, 0.006, 0, 0, -0.26 - i * 0.01, CK, 22); // knurled grip on the can
-    box(b, 0.0015, 0.008, 0.06, 0.0245, 0, -0.4, rc); // a band of print on the can
-    // the slide (moves): full height at the back, open on top in front, a bridge at the muzzle
+  pistol(b, p, rc) { // Beretta M9, traced off photographs, with a can on a threaded barrel and suppressor-height sights
+    const W = '#e9e6da', C = '#2a2c2e', CK = '#1f2123', SL = '#26282b'; // the front dot, the can, the slide
+    m9Lower(b);
+    // barrel: bare from the chamber to the crown, a short threaded stub, and the can
+    tube(b, 0.0107, 0.0107, PZ(414) - PZ(1256), 0, 0, (PZ(414) + PZ(1256)) / 2, ST, 22);
+    tube(b, 0.0042, 0.0042, 0.001, 0, 0, PZ(1256) - 0.0003, '#050505', 12);
+    tube(b, 0.0085, 0.0085, 0.013, 0, 0, PZ(1256) - 0.006, S, 14); for (let i = 0; i < 3; i++) ring(b, 0.0086, 0.0011, 0, 0, PZ(1256) - 0.003 - i * 0.0035, P, 14);
+    const c0 = PZ(1256) - 0.012, c1 = c0 - 0.235; // the can, rear to front
+    tube(b, 0.021, 0.021, c0 - c1, 0, 0, (c0 + c1) / 2, C, 28);
+    tube(b, 0.0195, 0.021, 0.01, 0, 0, c1 - 0.005, C, 28); tube(b, 0.0055, 0.0055, 0.004, 0, 0, c1 - 0.009, '#050505', 10);
+    tube(b, 0.02, 0.021, 0.01, 0, 0, c0 + 0.004, C, 28);
+    for (let i = 0; i < 6; i++) tube(b, 0.0216, 0.0216, 0.005, 0, 0, c0 - 0.018 - i * 0.009, CK, 28); // knurled band
+    box(b, 0.0015, 0.008, 0.06, 0.0212, 0, c0 - 0.13, rc); // a band of print on the can
+    // the slide (moves): closed at the back, its rear face leaning forward over the hammer; the ejection port on
+    // the right; open on top from there to the nose, where the barrel lies flush between the walls
     const slide = new THREE.Group();
-    plate(slide, 0.04, [[-0.03, -0.012], [0.112, -0.012], [0.118, 0.024], [0.108, 0.034], [-0.03, 0.034]], K);
+    const back = interp([[PY(322), PZ(180)], [PY(300), PZ(183)], [PY(290), PZ(190)], [PY(250), PZ(218)], [PY(210), PZ(241)], [PY(200), PZ(250)]]);
+    prism(slide, SLIDE_SECTION, SL, 0, PZ(414), { rear: back });
+    prism(slide, WALL.map(([x, y]) => [-x, y]), SL, PZ(414), PZ(1131)); // left wall, unbroken
+    prism(slide, [[0.0115, SLIDE_BOT], [0.019, SLIDE_BOT], [0.019, PY(230)], [0.0115, PY(230)]], SL, PZ(414), PZ(602)); // right wall under the port
+    prism(slide, WALL, SL, PZ(602), PZ(1131));
+    // the nose: closed round the barrel, reaching down over the recoil spring, narrowing a little at the front
+    const NOSE = mirrorX([[0.019, PY(381)], [0.019, -0.002], ...SHOULDER.slice(1)]).map(([x, y], i, a) => (y < PY(372) ? [x * 0.96, y] : [x, y]));
+    const hole = []; for (let i = 0; i < 20; i++) { const a = (i / 20) * Math.PI * 2; hole.push([Math.cos(a) * 0.0109, Math.sin(a) * 0.0109]); }
+    prism(slide, NOSE, SL, PZ(1131), PZ(1216), { holes: [hole], taper: 0.88 });
     for (const sx of [-1, 1]) {
-      box(slide, 0.008, 0.046, 0.165, sx * 0.0165, 0.011, -0.112, K); // walls either side of the bare barrel
-      for (let i = 0; i < 9; i++) box(slide, 0.002, 0.03, 0.004, sx * 0.0205, 0.011, 0.068 + i * 0.0055, P); // cocking serrations
-      box(slide, 0.006, 0.01, 0.03, sx * 0.022, 0.02, 0.09, S, 0, 0, 0); box(slide, 0.006, 0.008, 0.012, sx * 0.025, 0.014, 0.1, S); // safety-decocker levers
+      // cocking serrations behind the port, leaning forward at the top
+      for (let i = 0; i < 18; i++) { const [z] = px(380 + i * 11.4, 290); box(slide, 0.0016, SLIDE_TOP - PY(253) + (PY(253) - SLIDE_BOT), 0.0014, sx * 0.0191, (PY(253) + SLIDE_BOT) / 2, z, '#141517', -0.144); }
+      // the ambidextrous safety-decocker: a drum through the slide, the lever lying forward along the side
+      plate(slide, 0.009, pxs([[282, 214], [330, 226], [362, 238], [375, 252], [368, 267], [345, 269], [300, 252], [279, 240]]), S, sx * 0.0215, null, 0.0012);
+      { const [z, y] = px(286, 228); tube(slide, 0.0043, 0.0043, 0.003, sx * 0.0255, y, z, S, 16, 0, 0, Math.PI / 2); }
+      { const [z, y] = px(302, 299); tube(slide, 0.0013, 0.0013, 0.0008, sx * 0.0192, y, z, '#c4231c', 10, 0, 0, Math.PI / 2); } // the red "fire" dot
     }
-    plate(slide, 0.04, [[-0.212, -0.012], [-0.193, -0.012], [-0.193, 0.034], [-0.206, 0.034], [-0.212, 0.024]], K); // muzzle bridge
-    box(slide, 0.036, 0.004, 0.02, 0, 0.022, -0.02, K); // the top's rear edge at the cut-out
-    // front post on its base, raised to clear the can
-    box(slide, 0.012, 0.006, 0.02, 0, 0.036, -0.2, K); box(slide, 0.0055, 0.02, 0.01, 0, 0.046, -0.199, P);
-    tube(slide, 0.0018, 0.0018, 0.001, 0, 0.049, -0.1935, W, 8);
-    // rear sight: a dovetailed block with a square notch and a dot each side
-    box(slide, 0.036, 0.007, 0.016, 0, 0.0375, 0.088, P);
-    for (const sx of [-1, 1]) { box(slide, 0.0125, 0.016, 0.016, sx * 0.01025, 0.0485, 0.088, P); tube(slide, 0.0018, 0.0018, 0.001, sx * 0.0103, 0.049, 0.0963, W, 8); }
+    // sights: the front a blade on the nose, rounded off to the front, one white dot; the rear a plain block in
+    // a dovetail, a square notch in its top. The post's top sits level with the block's, centred in the notch.
+    const SIGHT = 0.0275, ft = PZ(1153), fl = PZ(1153) - PZ(1206), h = SIGHT - SLIDE_TOP;
+    prism(slide, [[-0.00225, SLIDE_TOP - 0.001], [0.00225, SLIDE_TOP - 0.001], [0.00225, SIGHT - 0.0012], [0.0012, SIGHT], [-0.0012, SIGHT], [-0.00225, SIGHT - 0.0012]], P, ft, ft - fl,
+      { front: (y) => ft - Math.max(0.0018, fl * Math.sqrt(Math.max(0, 1 - Math.max(0, (y - SLIDE_TOP) / h) ** 2))) });
+    tube(slide, 0.0016, 0.0016, 0.0008, 0, SIGHT - 0.002, ft + 0.0003, W, 12);
+    const rt = SIGHT, notch = 0.0036;
+    prism(slide, [[-0.0073, SLIDE_TOP - 0.0012], [0.0073, SLIDE_TOP - 0.0012], [0.0068, rt], [0.0025, rt], [0.0025, rt - notch], [-0.0025, rt - notch], [-0.0025, rt], [-0.0068, rt]], P, PZ(292), PZ(336),
+      { rear: interp([[SLIDE_TOP, PZ(292)], [rt, PZ(299)]]), front: interp([[SLIDE_TOP, PZ(336)], [rt, PZ(326)]]) });
+    box(slide, 0.019, 0.003, PZ(290) - PZ(338), 0, SLIDE_TOP - 0.0005, (PZ(290) + PZ(338)) / 2, P); // the dovetail's base
     // magazine: 15 rounds, steel body inside the grip, its floorplate below
-    const mag = new THREE.Group(); mag.position.set(0, -0.168, 0.11);
-    box(mag, 0.03, 0.13, 0.05, 0, 0.064, -0.016, '#3c3f43', -0.24); box(mag, 0.018, 0.006, 0.04, 0, 0.128, -0.034, '#b08d4a', -0.24);
-    box(mag, 0.046, 0.012, 0.072, 0, -0.011, 0, P, -0.24); // floorplate
-    return { mag, bolt: slide, sight: [0, 0.0562, 0.1], relief: 0.42, butt: 0.7, muzzle: [0, 0, -0.49], port: [0.03, 0.03, -0.04], R: [0, -0.093, 0.098], L: [-0.008, -0.115, 0.08], Lg: 1, magHold: [0, -0.175, 0.11], boltHold: [0, 0.03, 0.08], boltTravel: 0.06, integral: true, pistol: true };
+    const mag = new THREE.Group(); mag.position.set(0, -0.182, 0.099);
+    box(mag, 0.028, 0.13, 0.05, 0, 0.064, -0.012, '#3c3f43', -0.24); box(mag, 0.016, 0.006, 0.04, 0, 0.128, -0.03, '#b08d4a', -0.24);
+    box(mag, 0.04, 0.011, 0.066, 0, -0.0115, 0, P); // floorplate
+    return { mag, bolt: slide, sight: [0, SIGHT, PZ(314)], relief: 0.42, butt: 0.7, muzzle: [0, 0, c1 - 0.011], port: [0.02, 0.008, 0.035], R: [0, -0.093, 0.095], L: [0, -0.11, 0.072], Lg: 0, magHold: [0, -0.19, 0.1], boltHold: [0, 0.015, 0.075], boltTravel: 0.06, integral: true, pistol: true };
   },
   // The lure dart pistol: the M9's frame and grip, but a tall squared launcher housing on top, a fat short
   // dart barrel, a gas cylinder under it, and the sonar mark on its back and side.
   lure(b, p) {
     const W = '#e9e6da';
-    // frame: shorter than the M9's at the front, where the gas cylinder takes over; the guard and trigger
-    plate(b, 0.036, [[-0.09, -0.012], [0.11, -0.012], [0.125, -0.03], [0.112, -0.05], [0.028, -0.05], [0.02, -0.038], [-0.08, -0.04], [-0.09, -0.03]], K);
-    box(b, 0.014, 0.011, 0.112, 0, -0.1, -0.025, K);
-    box(b, 0.014, 0.06, 0.011, 0, -0.07, -0.08, K, 0.12); box(b, 0.014, 0.012, 0.014, 0, -0.097, -0.076, K, 0.7);
-    box(b, 0.009, 0.022, 0.008, 0, -0.058, -0.018, ST, -0.15); box(b, 0.009, 0.018, 0.008, 0, -0.078, -0.014, ST, 0.35);
-    // grip: the M9's rake, with deep horizontal ribs instead of checkering
-    plate(b, 0.04, [[0.024, -0.048], [0.112, -0.046], [0.145, -0.172], [0.078, -0.177], [0.064, -0.135], [0.032, -0.09]], K);
-    plate(b, 0.05, [[0.04, -0.056], [0.104, -0.056], [0.134, -0.165], [0.084, -0.168], [0.072, -0.135], [0.044, -0.096]], P);
-    for (let i = 0; i < 7; i++) box(b, 0.054, 0.004, 0.05 - i * 0.002, 0, -0.068 - i * 0.014, 0.075 + i * 0.0048, '#18191b', -0.24);
+    m9Lower(b, 948); // the M9's frame, guard, trigger, hammer and grip, the frame stopping short where the gas cylinder takes over
     // the gas cylinder under the barrel, a knurled cap at its front
     tube(b, 0.012, 0.012, 0.15, 0, -0.026, -0.155, D, 16);
     tube(b, 0.0128, 0.0128, 0.02, 0, -0.026, -0.235, S, 16); for (let i = 0; i < 4; i++) tube(b, 0.0132, 0.0132, 0.003, 0, -0.026, -0.229 - i * 0.004, P, 16);
     // the launcher housing: squared and tall, a vent strip along each side, a flat top
-    plate(b, 0.046, [[-0.2, -0.012], [0.118, -0.012], [0.126, 0.028], [0.114, 0.044], [-0.19, 0.044], [-0.2, 0.034]], K);
+    plate(b, 0.046, [[-0.2, -0.025], [0.118, -0.025], [0.126, 0.028], [0.114, 0.044], [-0.19, 0.044], [-0.2, 0.034]], K);
     for (const sx of [-1, 1]) {
       box(b, 0.002, 0.03, 0.16, sx * 0.0232, 0.016, -0.075, D); // a raised side panel
       for (let i = 0; i < 6; i++) box(b, 0.0025, 0.004, 0.018, sx * 0.0242, 0.006 + (i % 2) * 0.016, -0.14 + Math.floor(i / 2) * 0.03, '#101113'); // its vents
@@ -662,10 +754,10 @@ const BUILD = {
     const slide = new THREE.Group(); slide.position.set(0, 0.037, 0.128);
     box(slide, 0.016, 0.01, 0.01, 0, 0, 0, S); box(slide, 0.026, 0.006, 0.007, 0, 0, 0.004, P);
     // the dart magazine in the grip: a short case with three dart tails showing at its lips
-    const mag = new THREE.Group(); mag.position.set(0, -0.168, 0.11);
-    box(mag, 0.03, 0.13, 0.05, 0, 0.064, -0.016, '#303236', -0.24); box(mag, 0.012, 0.006, 0.04, 0, 0.128, -0.034, '#45484d', -0.24);
-    box(mag, 0.046, 0.012, 0.072, 0, -0.011, 0, P, -0.24);
-    return { mag, bolt: slide, sight: [0, 0.0705, 0.1], relief: 0.42, butt: 0.7, muzzle: [0, 0.016, -0.266], port: [0.03, 0.03, -0.04], R: [0, -0.093, 0.098], L: [-0.008, -0.115, 0.08], Lg: 1, magHold: [0, -0.175, 0.11], boltHold: [0, 0.03, 0.12], boltTravel: 0.03, integral: true, pistol: true };
+    const mag = new THREE.Group(); mag.position.set(0, -0.182, 0.099);
+    box(mag, 0.028, 0.13, 0.05, 0, 0.064, -0.012, '#303236', -0.24); box(mag, 0.012, 0.006, 0.04, 0, 0.128, -0.03, '#45484d', -0.24);
+    box(mag, 0.04, 0.011, 0.066, 0, -0.0115, 0, P);
+    return { mag, bolt: slide, sight: [0, 0.0705, 0.1], relief: 0.42, butt: 0.7, muzzle: [0, 0.016, -0.266], port: [0.03, 0.03, -0.04], R: [0, -0.093, 0.095], L: [0, -0.11, 0.072], Lg: 0, magHold: [0, -0.19, 0.1], boltHold: [0, 0.03, 0.12], boltTravel: 0.03, integral: true, pistol: true };
   },
 };
 let lureDecal = null;
@@ -708,6 +800,9 @@ const MAG_GRIP = turned(0.12, 0.15, 0).multiply(basis([0, 0, -1], [1, 0, 0], [0,
 // palm behind and right of the pistol grip, fingers round the front, index finger up by the trigger
 const PISTOL_GRIP = turned(-0.3, 0, 0).multiply(turned(0, -0.8, 0)).multiply(basis([0, 0, 1], [-1, 0, 0], [0, -1, 0]));
 const FORE_GRIP = turned(0.0, -0.12, 0.25);
+// a pistol's support hand: palm on the left of the grip, fingers wrapped over the right hand's under the guard,
+// the hand canted forward so its thumb lies along the frame, pointing at the target
+const SUPPORT_GRIP = basis([0, -0.66, -0.75], [1, 0, 0], [0, -0.75, 0.66]);
 // over the top of the receiver, palm down, two fingers hooked round the charging handle's latch
 const CH_GRIP = turned(0, 0, Math.PI * 0.92).multiply(turned(0.25, 0.3, 0));
 const Z6 = [0, 0, 0, 0, 0, 0];
@@ -918,7 +1013,7 @@ export class Gun {
     this.lastReload = reload;
     // how far into cocking over the top of the receiver (first person holds the gun lower and canted for it)
     this.charging = E && this.id === 'ar' && reload >= 0 ? ramp(0.58, 0.68, reload) * (1 - ramp(0.78, 0.9, reload)) : 0;
-    const hand = (x, y, z, g) => { this.left.position.set(x, y, z); if (g <= 1) this.left.quaternion.copy(FORE_GRIP).slerp(MAG_GRIP, g < 0 ? 0 : g); else this.left.quaternion.copy(MAG_GRIP).slerp(CH_GRIP, Math.min(1, g - 1)); };
+    const hand = (x, y, z, g) => { this.left.position.set(x, y, z); if (s.pistol) { const k = Math.min(1, Math.max(0, g)); this.left.quaternion.copy(SUPPORT_GRIP).slerp(MAG_GRIP, k); this.support = 1 - k; } else if (g <= 1) this.left.quaternion.copy(FORE_GRIP).slerp(MAG_GRIP, g < 0 ? 0 : g); else this.left.quaternion.copy(MAG_GRIP).slerp(CH_GRIP, Math.min(1, g - 1)); };
     hand(L[0], L[1], L[2], s.Lg || 0);
     // the magnifier: in line behind the holo or swung away to the side, snapping over on its hinge
     if (this.flipper) {
