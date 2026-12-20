@@ -129,19 +129,18 @@ export function buildLakeLife(world, { SNOW, DESERT }) {
     if (L.name && L.r >= 22) for (let i = 0; i < 2 + Math.floor(r() * 2); i++) gulls.push({ L, rad: L.r * (0.5 + r() * 0.6), h: 16 + r() * 16, w: (0.18 + r() * 0.1) * (r() < 0.5 ? -1 : 1), ph: r() * 6.28, fl: r() * 6.28 });
   }
 
-  // one instanced mesh per kind, all of it drawn with the shared vertex-colour material
-  const meshes = [];
-  const inst = (geo, list, shadow = false) => {
+  // each kind drawn with the shared vertex-colour material, split by the world's squares so the far
+  // ones (and those out of view) are skipped; reeds and pads only near at hand
+  const inst = (geo, list, shadow = false, maxDist = null) => {
     if (!list.length) return null;
-    const m = new THREE.InstancedMesh(geo, vertexMat, list.length);
-    list.forEach(([x, y, z, ry, s], i) => { _q.setFromEuler(_e.set(0, ry, 0)); m.setMatrixAt(i, _m.compose(_p.set(x, y, z), _q, _s.set(s, s, s))); });
-    m.instanceMatrix.needsUpdate = true; m.castShadow = shadow; m.receiveShadow = true; m.computeBoundingSphere(); m.frustumCulled = true;
-    scene.add(m); meshes.push(m); return m;
+    const entries = list.map(([x, y, z, ry, s]) => { _q.setFromEuler(_e.set(0, ry, 0)); return { x, z, m: new THREE.Matrix4().compose(_p.set(x, y, z), _q, _s.set(s, s, s)) }; });
+    return world.instanced(geo, vertexMat, entries, { cast: shadow, receive: true, maxDist });
   };
-  inst(reedGeo(false), reeds, true); inst(reedGeo(true), dryReeds, true);
-  inst(padGeo(false), pads); inst(padGeo(true), flowers);
+  inst(reedGeo(false), reeds, true, 120); inst(reedGeo(true), dryReeds, true, 120);
+  inst(padGeo(false), pads, false, 90); inst(padGeo(true), flowers, false, 90);
   const rg = rockGeo(); inst(rg, rocks, true);
-  world.shoreRocks = { geo: rg, list: rocks }; // solid: the world gives them colliders once physics is up (populate) inst(heronGeo(), herons, true);
+  world.shoreRocks = { geo: rg, list: rocks }; // solid: the world gives them colliders once physics is up (populate)
+  inst(heronGeo(), herons, true, 150);
 
   // ducks paddle in a loose line, round and about the open water, bobbing
   const ducks = [];
