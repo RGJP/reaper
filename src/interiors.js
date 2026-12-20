@@ -16,6 +16,7 @@ const C = {
   white: '#d8d8d2', cream: '#d9cfb4', tile: '#9da3a0', crate: '#8d7350', hay: '#b89d55', screenOff: '#0d1012', led: '#59d16a',
 };
 const mat = (c) => paint(c);
+const GLOW = new THREE.MeshBasicMaterial({ color: '#fff3d2' }); // a lit tube or bulb: the same in every building, so it merges
 
 // ---------------- screens: one atlas of desktops, maps and camera feeds ----------------
 const TW = 256, TH = 160, COLS = 4, AW = TW * COLS, AH = 512;
@@ -359,19 +360,188 @@ const sacks = { w: 1.3, d: 1.1, h: 0.75, build(p) {
   for (let i = 0; i < 5; i++) p.box(-0.35 + (i % 3) * 0.35, i < 3 ? 0 : 0.3, 0.5 + (i % 2) * 0.1, 0.32, 0.3, 0.55, '#c8b88e', i === 0, 0.7);
 } };
 
+// ---- more furniture ----
+const armchair = { w: 0.95, d: 0.95, h: 0.9, build(p) {
+  const c = [C.sofa, '#5a6a5a', '#6a4a3a', '#4a5262'][Math.floor(p.rnd() * 4)];
+  p.box(0, 0, 0.5, 0.88, 0.42, 0.82, c, true, 0.9); p.box(0, 0.42, 0.15, 0.88, 0.48, 0.2, c);
+  for (const s of [-1, 1]) p.box(s * 0.37, 0.42, 0.52, 0.14, 0.2, 0.8, c);
+  p.box(0, 0.42, 0.56, 0.6, 0.1, 0.6, '#6b5a4e'); if (p.rnd() < 0.5) p.box(0.15, 0.52, 0.3, 0.32, 0.28, 0.1, ['#8e5a3a', '#c9c5b6'][Math.floor(p.rnd() * 2)]);
+} };
+const coffeeTable = { w: 1.2, d: 0.7, h: 0.45, centre: true, build(p) {
+  p.box(0, 0.4, 0, 1.1, 0.04, 0.6, C.woodLight, true, 0.45); for (const i of [-1, 1]) for (const j of [-1, 1]) p.box(i * 0.5, 0, j * 0.25, 0.05, 0.4, 0.05, C.woodDark);
+  p.box(0, 0.1, 0, 1.0, 0.02, 0.5, C.wood); p.box(-0.25, 0.44, 0.05, 0.3, 0.015, 0.22, ['#a33a30', '#3e5a78', '#c4692a'][Math.floor(p.rnd() * 3)]); // a magazine
+  p.cyl(0.3, 0.44, -0.1, 0.04, 0.09, C.white); p.box(0.05, 0.12, 0.1, 0.3, 0.06, 0.2, C.paper);
+  p.box(0, 0, 0, 2.0, 0.008, 1.5, ['#7a3f34', '#4a5f6a', '#8a7a5a'][Math.floor(p.rnd() * 3)]); // the rug it stands on
+} };
+const dresser = { w: 1.1, d: 0.52, h: 0.9, tall: true, build(p) {
+  p.box(0, 0, 0.25, 1.05, 0.85, 0.48, C.wood, true);
+  for (let r = 0; r < 3; r++) for (const s of [-1, 1]) { p.box(s * 0.255, 0.06 + r * 0.26, 0.495, 0.49, 0.22, 0.01, C.woodLight); p.box(s * 0.255, 0.17 + r * 0.26, 0.505, 0.1, 0.02, 0.02, C.steel); }
+  p.box(0, 0.85, 0.25, 1.08, 0.03, 0.5, C.woodDark);
+  p.cyl(-0.38, 0.88, 0.22, 0.06, 0.3, C.beige); p.cyl(-0.38, 1.18, 0.22, 0.13, 0.16, C.cream); // a lamp
+  p.box(0.1, 0.88, 0.12, 0.16, 0.2, 0.02, C.woodDark, false, 0, -0.2); p.box(0.1, 0.9, 0.13, 0.12, 0.15, 0.005, ['#7fa3c0', '#9fb07a'][Math.floor(p.rnd() * 2)], false, 0, -0.2); // a photo
+  p.box(0.38, 0.88, 0.25, 0.18, 0.08, 0.14, C.woodLight); // a jewellery box
+  p.box(0, 1.15, 0.025, 0.62, 0.75, 0.04, C.woodDark); p.box(0, 1.19, 0.048, 0.54, 0.67, 0.005, '#a9bcc4'); // the mirror over it
+} };
+function leafy(p, a, b, y, r) { // a houseplant's leaves: a few overlapping clumps
+  const g = ['#4f7a3a', '#5f8a45', '#3f6a32'];
+  for (let i = 0; i < 4; i++) p.ball(a + (p.rnd() - 0.5) * r, y + i * r * 0.35, b + (p.rnd() - 0.5) * r, r * (0.9 - i * 0.15), g[i % 3]);
+}
+const plant = { w: 0.55, d: 0.55, h: 1.2, build(p) {
+  p.cyl(0, 0, 0.27, 0.17, 0.38, ['#9a5a3a', '#d8d2c4', '#4a4a48'][Math.floor(p.rnd() * 3)]); p.cyl(0, 0.37, 0.27, 0.15, 0.02, '#3a2a1c');
+  leafy(p, 0, 0.27, 0.55 + p.rnd() * 0.2, 0.26);
+} };
+const shelfUnit = { w: 1.0, d: 0.46, h: 1.9, tall: true, build(p) {
+  for (const i of [-1, 1]) for (const j of [0.03, 0.42]) p.box(i * 0.48, 0, j, 0.035, 1.9, 0.035, C.steelDark);
+  p.box(0, 0, 0.22, 0.98, 1.9, 0.44, C.steel, true, 0, 0, true);
+  for (let k = 0; k < 5; k++) {
+    const y = 0.08 + k * 0.44; p.box(0, y, 0.22, 0.96, 0.025, 0.42, C.steel);
+    if (k === 4) break;
+    let a = -0.42;
+    while (a < 0.36) {
+      const r = p.rnd(), y1 = y + 0.025;
+      if (r < 0.3) { const bw = 0.2 + p.rnd() * 0.15; p.box(a + bw / 2, y1, 0.22, bw, 0.14 + p.rnd() * 0.15, 0.3, ['#a99c7c', '#c8b88e', '#8d7350'][Math.floor(p.rnd() * 3)]); a += bw + 0.03; }
+      else if (r < 0.55) { for (let m = 0; m < 4; m++) p.box(a + 0.03 + m * 0.055, y1, 0.22, 0.05, 0.3, 0.26, ['#2f4a6a', '#7a2f28', '#2a2c2e', '#5d6446'][m]); a += 0.25; } // binders
+      else if (r < 0.75) { for (let m = 0; m < 3; m++) p.cyl(a + 0.05 + m * 0.09, y1, 0.2, 0.04, 0.12, [C.olive, C.red, C.white][m]); a += 0.3; } // tins
+      else a += 0.15 + p.rnd() * 0.2;
+    }
+  }
+} };
+const gunSafe = { w: 0.75, d: 0.62, h: 1.6, tall: true, build(p) {
+  p.box(0, 0, 0.3, 0.72, 1.6, 0.58, '#2c3330', true); p.box(0, 0.05, 0.595, 0.66, 1.5, 0.01, '#3a433f');
+  p.cyl(0.18, 0.85, 0.6, 0.08, 0.04, C.steel, Math.PI / 2); p.box(-0.15, 1.1, 0.605, 0.12, 0.16, 0.02, C.black); p.box(-0.15, 1.15, 0.616, 0.08, 0.04, 0.005, C.led);
+} };
+const washer = { w: 0.65, d: 0.65, h: 0.9, build(p) {
+  p.box(0, 0, 0.32, 0.6, 0.88, 0.6, C.white, true); p.box(0, 0.75, 0.625, 0.56, 0.1, 0.01, '#c8c8c2');
+  p.cyl(0, 0.4, 0.63, 0.19, 0.03, '#6a7a82', Math.PI / 2); p.cyl(0, 0.4, 0.64, 0.14, 0.03, '#2a3238', Math.PI / 2); p.cyl(0.18, 0.79, 0.635, 0.03, 0.02, C.steel, Math.PI / 2);
+  if (p.rnd() < 0.6) p.box(0, 0.88, 0.3, 0.4, 0.22, 0.35, ['#c9b48a', '#8aa0b0'][Math.floor(p.rnd() * 2)]); // a laundry basket on top
+} };
+const stove = { w: 0.65, d: 0.65, h: 0.95, build(p) {
+  p.box(0, 0, 0.32, 0.6, 0.9, 0.6, C.cream, true); p.box(0, 0.9, 0.32, 0.6, 0.02, 0.6, C.black);
+  for (const i of [-1, 1]) for (const j of [-1, 1]) p.cyl(i * 0.14, 0.92, 0.32 + j * 0.13, 0.08, 0.01, '#333');
+  p.box(0, 0.15, 0.625, 0.5, 0.5, 0.01, '#3a3a38'); p.box(0, 0.25, 0.632, 0.36, 0.26, 0.005, '#1a1a18'); p.box(0, 0.68, 0.64, 0.42, 0.02, 0.03, C.steel);
+  p.cyl(0.14, 0.93, 0.45, 0.1, 0.14, C.steel); p.cyl(-0.14, 0.93, 0.2, 0.13, 0.05, C.black); // a pot and a pan
+} };
+const ammoStack = { w: 0.95, d: 0.62, h: 0.75, build(p) {
+  for (let i = 0; i < 6; i++) { const a = -0.3 + (i % 3) * 0.3, y = i < 3 ? 0 : 0.2, b = 0.3; if (i >= 3 && p.rnd() < 0.3) continue; p.box(a, y, b, 0.28, 0.19, 0.48, C.olive, i < 3, 0.4); p.box(a, y + 0.19, b, 0.12, 0.015, 0.04, C.oliveDark); p.box(a, y + 0.08, b + 0.245, 0.15, 0.05, 0.005, '#c9b96a'); }
+} };
+function jerry(p, a, b, c) { p.box(a, 0, b, 0.17, 0.45, 0.34, c); p.box(a, 0.45, b - 0.05, 0.12, 0.04, 0.16, c); p.box(a, 0.45, b + 0.11, 0.05, 0.06, 0.05, C.black); }
+const jerrycans = { w: 0.75, d: 0.45, h: 0.5, build(p) { for (let i = 0; i < 3; i++) jerry(p, -0.22 + i * 0.22, 0.22, [C.olive, C.oliveDark, C.red][Math.floor(p.rnd() * 3)]); p.box(0, 0, 0.22, 0.7, 0.45, 0.36, C.olive, true, 0, 0, true); } };
+const generator = { w: 1.05, d: 0.75, h: 0.85, build(p) {
+  p.box(0, 0.08, 0.37, 0.95, 0.06, 0.65, C.steelDark, true, 0.85); for (const i of [-1, 1]) for (const j of [0.06, 0.68]) p.box(i * 0.46, 0.08, j, 0.04, 0.75, 0.04, C.steelDark);
+  p.box(-0.15, 0.14, 0.37, 0.5, 0.42, 0.5, '#c9a227'); p.box(0.3, 0.14, 0.37, 0.3, 0.35, 0.45, '#3a3a38'); p.box(0, 0.6, 0.37, 0.8, 0.2, 0.5, '#c9a227');
+  p.cyl(-0.1, 0.8, 0.37, 0.05, 0.05, C.black); for (const i of [-1, 1]) p.cyl(i * 0.4, 0, 0.37, 0.09, 0.06, C.black, Math.PI / 2);
+} };
+const coatStand = { w: 0.55, d: 0.55, h: 1.85, tall: true, build(p) {
+  p.cyl(0, 0, 0.27, 0.2, 0.03, C.woodDark); p.cyl(0, 0, 0.27, 0.025, 1.8, C.woodDark);
+  p.box(0, 1.1, 0.33, 0.38, 0.62, 0.14, ['#4a5238', '#2f3a4a', '#6a5a4a'][Math.floor(p.rnd() * 3)]); // a coat hung on it
+  if (p.rnd() < 0.5) p.ball(0.1, 1.78, 0.27, 0.1, C.olive, 0.5);
+} };
+const printerTable = { w: 0.9, d: 0.65, h: 1.1, build(p) {
+  p.box(0, 0.68, 0.32, 0.85, 0.04, 0.6, C.deskTop, true, 0.72); for (const i of [-1, 1]) p.box(i * 0.4, 0, 0.32, 0.04, 0.68, 0.56, C.desk);
+  p.box(0, 0.72, 0.3, 0.5, 0.3, 0.42, C.beige); p.box(0, 0.88, 0.48, 0.4, 0.02, 0.12, C.paper); p.box(0.18, 0.98, 0.18, 0.08, 0.02, 0.04, C.led);
+  p.box(0, 0.2, 0.32, 0.5, 0.25, 0.35, C.paper); // reams of paper
+} };
+const trough = { w: 1.7, d: 0.65, h: 0.55, build(p) {
+  p.box(0, 0, 0.32, 1.6, 0.5, 0.55, C.woodDark, true); p.box(0, 0.38, 0.32, 1.45, 0.12, 0.4, C.hay);
+} };
+const wheelbarrow = { w: 0.75, d: 1.4, h: 0.75, build(p) {
+  p.box(0, 0.35, 0.75, 0.62, 0.3, 0.7, '#5d6446', false, 0, 0.08); p.cyl(0, 0.2, 1.2, 0.2, 0.06, C.black, Math.PI / 2);
+  for (const s of [-1, 1]) { p.box(s * 0.25, 0.42, 0.25, 0.04, 0.04, 0.8, C.wood); p.box(s * 0.25, 0, 0.55, 0.03, 0.4, 0.03, C.steelDark); }
+} };
+
+// ---- on the walls (decor: drawn on the wall face, from y0 up; nothing taller than y0 may stand in front) ----
+const picture = { w: 0.8, h: 0.6, y0: 1.35, decor: true, build(p) {
+  const w = 0.5 + p.rnd() * 0.35, h = 0.4 + p.rnd() * 0.25;
+  p.box(0, 0, 0.02, w, h, 0.03, [C.woodDark, C.black, '#b89a5a'][Math.floor(p.rnd() * 3)]);
+  const sky = ['#9db8cc', '#d9b88a', '#a8b4b8'][Math.floor(p.rnd() * 3)], land = ['#6a8a4a', '#8a7a4a', '#4a6a7a'][Math.floor(p.rnd() * 3)];
+  p.box(0, 0.04 + (h - 0.08) * 0.45, 0.037, w - 0.08, (h - 0.08) * 0.55, 0.004, sky); p.box(0, 0.04, 0.037, w - 0.08, (h - 0.08) * 0.45, 0.004, land);
+  if (p.rnd() < 0.6) p.box((p.rnd() - 0.5) * w * 0.4, 0.04 + (h - 0.08) * 0.45, 0.04, w * 0.25, h * 0.22, 0.004, '#5a5048'); // a hill, a house
+} };
+const clock = { w: 0.36, h: 0.36, y0: 1.85, decor: true, build(p) {
+  p.cyl(0, 0.18, 0.02, 0.17, 0.04, C.black, Math.PI / 2); p.cyl(0, 0.18, 0.035, 0.15, 0.01, C.white, Math.PI / 2);
+  p.box(0, 0.18, 0.043, 0.012, 0.1, 0.004, C.black); p.box(0.03, 0.17, 0.045, 0.07, 0.012, 0.004, C.black);
+} };
+const calendar = { w: 0.36, h: 0.5, y0: 1.4, decor: true, build(p) {
+  p.box(0, 0, 0.012, 0.32, 0.48, 0.01, C.paper); p.box(0, 0.38, 0.02, 0.32, 0.1, 0.004, C.red); p.box(0, 0.24, 0.02, 0.26, 0.11, 0.003, ['#7fa3c0', '#9fb07a'][Math.floor(p.rnd() * 2)]);
+  for (let r = 0; r < 4; r++) p.box(0, 0.04 + r * 0.045, 0.019, 0.26, 0.006, 0.003, '#999');
+} };
+const poster = { w: 0.7, h: 0.95, y0: 1.15, decor: true, build(p) {
+  const c = [['#e6c84a', '#222'], ['#2a5fc0', '#e6e2d4'], ['#a33a30', '#e6e2d4'], ['#5d6446', '#e6e2d4']][Math.floor(p.rnd() * 4)];
+  p.box(0, 0, 0.01, 0.6, 0.85, 0.008, c[0]); p.box(0, 0.62, 0.016, 0.5, 0.12, 0.004, c[1]); p.box(0, 0.2, 0.016, 0.4, 0.35, 0.004, c[1]);
+  for (let r = 0; r < 3; r++) p.box(0, 0.07 + r * 0.04, 0.016, 0.46, 0.012, 0.003, c[1]);
+} };
+const noticeBoard = { w: 1.2, h: 0.8, y0: 1.2, decor: true, build(p) {
+  p.box(0, 0, 0.02, 1.15, 0.78, 0.03, C.woodDark); p.box(0, 0.03, 0.036, 1.07, 0.72, 0.004, '#a5794e');
+  for (let i = 0; i < 7; i++) { const w = 0.14 + p.rnd() * 0.12, h = 0.12 + p.rnd() * 0.16; p.box(-0.45 + p.rnd() * 0.9, 0.06 + p.rnd() * (0.66 - h), 0.04, w, h, 0.003, [C.paper, C.white, '#e6d87a', '#f0c8b0'][i % 4]); }
+} };
+const wallShelf = { w: 1.0, h: 0.4, y0: 1.5, decor: true, build(p) {
+  p.box(0, 0, 0.12, 0.95, 0.03, 0.24, C.wood); for (const s of [-1, 1]) p.box(s * 0.38, -0.15, 0.03, 0.03, 0.15, 0.04, C.steelDark);
+  let a = -0.42;
+  while (a < 0.35) {
+    const r = p.rnd();
+    if (r < 0.4) { const n = 3 + Math.floor(p.rnd() * 5); for (let m = 0; m < n; m++) p.box(a + m * 0.045, 0.03, 0.12, 0.04, 0.17 + p.rnd() * 0.07, 0.17, ['#7a2f28', '#2f4a6a', '#5d6446', '#c8b88e', '#3a3a38'][Math.floor(p.rnd() * 5)]); a += n * 0.045 + 0.05; }
+    else if (r < 0.7) { p.cyl(a + 0.05, 0.03, 0.12, 0.045, 0.14, [C.white, '#8aa0b0', C.olive][Math.floor(p.rnd() * 3)]); a += 0.13; }
+    else { p.box(a + 0.07, 0.03, 0.12, 0.14, 0.1, 0.14, C.crate); a += 0.2; }
+  }
+} };
+const firstAid = { w: 0.42, h: 0.4, y0: 1.3, decor: true, build(p) {
+  p.box(0, 0, 0.07, 0.4, 0.4, 0.14, C.white); p.box(0, 0.16, 0.145, 0.06, 0.18, 0.005, '#c0302a'); p.box(0, 0.22, 0.145, 0.18, 0.06, 0.005, '#c0302a');
+} };
+const acUnit = { w: 0.95, h: 0.32, y0: 2.3, decor: true, high: true, build(p) {
+  p.box(0, 0, 0.11, 0.9, 0.3, 0.22, '#e8e6de'); p.box(0, 0.03, 0.222, 0.8, 0.05, 0.005, '#8a8a84'); p.box(0.38, 0.24, 0.222, 0.04, 0.02, 0.004, C.led);
+} };
+const flag = { w: 1.0, h: 0.6, y0: 1.55, decor: true, build(p) {
+  const st = [['#5d6446', '#c9b96a', '#5d6446'], ['#2a3a5a', '#a33a30', '#e6e2d4'], ['#3a3a38', '#8a8a84', '#3a3a38']][Math.floor(p.rnd() * 3)];
+  for (let i = 0; i < 3; i++) p.box(0, i * 0.18, 0.01, 0.9, 0.18, 0.006, st[i]);
+  p.box(-0.3, 0.2, 0.016, 0.18, 0.18, 0.004, '#e6c84a');
+} };
+const coatHooks = { w: 1.0, h: 0.9, y0: 0.95, decor: true, build(p) {
+  p.box(0, 0.75, 0.02, 0.95, 0.08, 0.03, C.woodDark);
+  for (let i = 0; i < 4; i++) {
+    const a = -0.36 + i * 0.24; p.box(a, 0.78, 0.06, 0.02, 0.02, 0.06, C.steel);
+    const r = p.rnd(); if (r < 0.45) p.box(a, 0.05, 0.08, 0.3, 0.72, 0.1, ['#4a5238', '#2f3a4a', '#6a5a4a', '#5d6446'][i]); else if (r < 0.7) p.box(a, 0.45, 0.07, 0.24, 0.35, 0.1, C.olive); // a coat, a bag
+  }
+} };
+
+// ---- on the floor: small things, along the walls in whatever gaps are left (no collision) ----
+const clutter = {
+  duffel: { w: 0.85, d: 0.42, build(p) { p.box(0, 0, 0.21, 0.8, 0.3, 0.36, [C.olive, C.oliveDark, '#3a3a38'][Math.floor(p.rnd() * 3)]); p.box(0, 0.3, 0.21, 0.35, 0.03, 0.06, C.black); } },
+  boots: { w: 0.4, d: 0.36, build(p) { for (const s of [-1, 1]) { p.box(s * 0.08, 0, 0.18, 0.11, 0.08, 0.3, '#2a221c'); p.box(s * 0.08, 0.08, 0.12, 0.11, 0.16, 0.12, '#2a221c'); } } },
+  bin: { w: 0.4, d: 0.4, build(p) { p.cyl(0, 0, 0.2, 0.15, 0.4, ['#4a4a48', '#3e5a78', '#5d6446'][Math.floor(p.rnd() * 3)]); if (p.rnd() < 0.6) p.box(0.02, 0.38, 0.2, 0.12, 0.06, 0.1, C.paper); } },
+  boxes: { w: 0.7, d: 0.6, build(p) { const n = 1 + Math.floor(p.rnd() * 3); for (let i = 0; i < n; i++) { const s = 0.5 - i * 0.07; p.box((p.rnd() - 0.5) * 0.08, [0, 0.4, 0.74][i], 0.3, s, 0.4 - i * 0.06, s * 0.9, ['#a99c7c', '#b8ab88', '#8d7350'][i]); } } },
+  bottles: { w: 0.35, d: 0.3, build(p) { for (let i = 0; i < 3; i++) { const c = ['#3a6a3a', '#6a4a2a', '#c9c5b6'][Math.floor(p.rnd() * 3)]; p.cyl(-0.1 + i * 0.1, 0, 0.15, 0.035, 0.22, c); p.cyl(-0.1 + i * 0.1, 0.22, 0.15, 0.013, 0.07, c); } } },
+  extinguisher: { w: 0.3, d: 0.25, build(p) { p.cyl(0, 0, 0.12, 0.08, 0.48, '#b8261e'); p.box(0, 0.48, 0.12, 0.06, 0.08, 0.06, C.black); p.box(0, 0.5, 0.17, 0.02, 0.02, 0.1, C.black); } },
+  jerry: { w: 0.3, d: 0.42, build(p) { jerry(p, 0, 0.2, [C.olive, C.red][Math.floor(p.rnd() * 2)]); } },
+  ammoCan: { w: 0.45, d: 0.3, build(p) { p.box(0, 0, 0.15, 0.3, 0.19, 0.18, C.olive); p.box(0, 0.19, 0.15, 0.12, 0.015, 0.04, C.oliveDark); } },
+  backpack: { w: 0.45, d: 0.35, build(p) { p.box(0, 0, 0.16, 0.36, 0.5, 0.25, [C.olive, '#6b5a4a', '#3e5a78'][Math.floor(p.rnd() * 3)]); p.box(0, 0.1, 0.3, 0.28, 0.22, 0.06, C.oliveDark); } },
+  helmet: { w: 0.35, d: 0.35, build(p) { p.ball(0, 0, 0.17, 0.14, '#5d6446', 0.75); } },
+  bucket: { w: 0.4, d: 0.35, build(p) { p.cyl(0, 0, 0.17, 0.14, 0.3, ['#8a8a84', '#3e5a78', '#c4692a'][Math.floor(p.rnd() * 3)]); p.cyl(0.15, 0, 0.12, 0.015, 1.2, C.wood); } },
+  shoes: { w: 0.35, d: 0.32, build(p) { for (const s of [-1, 1]) p.box(s * 0.07, 0, 0.16, 0.1, 0.09, 0.27, ['#3a2a1c', '#6a6a6a', '#8e2f28'][Math.floor(p.rnd() * 3)]); } },
+  papers: { w: 0.5, d: 0.45, build(p) { for (let i = 0; i < 3; i++) p.box((p.rnd() - 0.5) * 0.2, 0, 0.2 + (p.rnd() - 0.5) * 0.15, 0.22, 0.004 + i * 0.002, 0.3, i % 2 ? C.paper : C.white); } },
+  sack: { w: 0.5, d: 0.4, build(p) { p.box(0, 0, 0.2, 0.42, 0.55, 0.32, '#c8b88e'); p.box(0, 0.55, 0.2, 0.2, 0.08, 0.14, '#b8a87e'); } },
+};
+const L = (...names) => names.map((n) => clutter[n]);
+
 const KITS = {
-  office: { wall: [desk(SCR.desktop), desk(SCR.map), serverRack, radioDesk, desk(SCR.cctv), filing, filing, board('map'), board('white'), desk(SCR.mail, { laptop: true }), cooler, filing], centre: [meeting] },
-  barracks: { wall: [bunk, bunk, bunk, bunk, lockers, bunk, lockers, tvStand, bunk, rifleRack, lockers, bunk], centre: [messTable] },
-  storage: { wall: [rack, rack, rack, desk(SCR.stock), rack, crateStack, pallet, drums, crateStack, pallet, rack, filing, crateStack], centre: [pallet, crateStack] },
-  hangar: { wall: [workbench, toolChest, desk(SCR.graphs), workbench, tyres, rack, drums, toolChest, workbench, crateStack, tyres], centre: [] },
-  home: { wall: [kitchen, bed, fridge, sofa, wardrobe, bookshelf, homeDesk, tvStand], centre: [dining] },
-  workshop: { wall: [workbench, toolChest, workbench, tyres, rack, drums, desk(SCR.lock), crateStack, toolChest], centre: [pallet] },
-  barn: { wall: [hayBales, hayBales, workbench, sacks, crateStack, hayBales, drums, sacks], centre: [hayBales] },
+  office: { wall: [desk(SCR.desktop), desk(SCR.map), serverRack, radioDesk, desk(SCR.cctv), filing, filing, board('map'), board('white'), desk(SCR.mail, { laptop: true }), cooler, printerTable, plant, shelfUnit, coatStand, filing, gunSafe, plant, armchair, shelfUnit],
+    centre: [meeting], decor: [clock, flag, noticeBoard, calendar, poster, acUnit, firstAid, picture, wallShelf, poster, calendar, picture], clutter: L('bin', 'boxes', 'extinguisher', 'papers', 'bin', 'boxes', 'bottles', 'backpack') },
+  barracks: { wall: [bunk, bunk, bunk, bunk, lockers, bunk, lockers, tvStand, bunk, rifleRack, lockers, bunk, gunSafe, fridge, armchair, ammoStack, shelfUnit, lockers],
+    centre: [messTable], decor: [noticeBoard, clock, flag, poster, coatHooks, firstAid, acUnit, calendar, coatHooks, wallShelf, poster, picture], clutter: L('duffel', 'boots', 'boots', 'duffel', 'helmet', 'bin', 'ammoCan', 'backpack', 'boots', 'bottles', 'duffel', 'extinguisher') },
+  storage: { wall: [rack, rack, rack, desk(SCR.stock), rack, crateStack, pallet, drums, crateStack, pallet, rack, filing, crateStack, ammoStack, jerrycans, shelfUnit, ammoStack, generator, shelfUnit],
+    centre: [pallet, crateStack], decor: [noticeBoard, clock, firstAid, poster, acUnit, calendar], clutter: L('boxes', 'jerry', 'extinguisher', 'ammoCan', 'boxes', 'bin', 'sack', 'boxes', 'ammoCan') },
+  hangar: { wall: [workbench, toolChest, desk(SCR.graphs), workbench, tyres, rack, drums, toolChest, workbench, crateStack, tyres, generator, jerrycans, shelfUnit, ammoStack, jerrycans],
+    centre: [], decor: [poster, clock, noticeBoard, firstAid, wallShelf, poster, flag], clutter: L('jerry', 'bucket', 'boxes', 'extinguisher', 'jerry', 'bin', 'boxes', 'ammoCan') },
+  home: { wall: [kitchen, bed, fridge, sofa, wardrobe, bookshelf, homeDesk, tvStand, stove, dresser, armchair, plant, washer, shelfUnit, plant, armchair],
+    centre: [dining, coffeeTable], decor: [picture, clock, picture, wallShelf, calendar, coatHooks, picture, wallShelf, picture], clutter: L('shoes', 'boxes', 'bin', 'bottles', 'backpack', 'bucket', 'papers', 'shoes') },
+  workshop: { wall: [workbench, toolChest, workbench, tyres, rack, drums, desk(SCR.lock), crateStack, toolChest, generator, jerrycans, shelfUnit, wheelbarrow],
+    centre: [pallet], decor: [poster, wallShelf, clock, noticeBoard, calendar], clutter: L('jerry', 'bucket', 'boxes', 'bin', 'extinguisher', 'sack', 'boxes') },
+  barn: { wall: [hayBales, hayBales, workbench, sacks, crateStack, hayBales, drums, sacks, trough, wheelbarrow, jerrycans, generator, hayBales, trough, toolChest, sacks, hayBales, pallet, crateStack, tyres],
+    centre: [hayBales, pallet], decor: [wallShelf, coatHooks, calendar, wallShelf, poster, coatHooks], clutter: L('bucket', 'sack', 'sack', 'boxes', 'jerry', 'bucket', 'sack', 'boots', 'bin', 'bucket') },
 };
 
 // ---------------- placing it ----------------
 export class Interiors {
-  constructor(world) { this.W = world; this.jobs = []; this.keep = []; }
+  constructor(world) { this.W = world; this.jobs = []; this.keep = []; this.rooms = []; }
   // World.house hands each building over; it is furnished once the place around it is built.
   add(f, w, d, H, door, front, use) { this.jobs.push({ f, w, d, H, door, front, use }); }
   // somewhere that must stay clear: x, z, radius
@@ -393,6 +563,7 @@ export class Interiors {
 
   furnish({ f, w, d, H, door, front, use }) {
     const W = this.W, kit = KITS[use] || KITS.home;
+    this.rooms.push({ x: f.x, y: f.y, z: f.z, rot: f.rot, w, d, H, use }); // (where each furnished room is)
     let seed = (Math.abs(Math.round(f.x * 73 + f.z * 151)) % 2147483646) + 1;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const iw = w / 2 - T - 0.03, id = d / 2 - T - 0.03; // inner half sizes, with a hair of gap
@@ -430,10 +601,15 @@ export class Interiors {
       }
       return true;
     };
-    const put = (item, F) => {
+    const put = (item, F, yoff = 0) => {
       const p = {
         rnd,
+        // a round thing (sy squashes it): a houseplant's leaves, a helmet
+        ball: (a, y, b, r, color, sy = 1) => { const [x, z] = toRoom(F, a, b); W.fmesh(f, new THREE.SphereGeometry(r, 7, 5).scale(1, sy, 1), x, FY + y + yoff + r * sy * 0.5, z, mat(color), 0, F.phi, 0); },
+        glow: (a, y, b, wa, h, wb) => { const [x, z] = toRoom(F, a, b), alongX = F.ux !== 0; W.fbox(f, x, FY + y + yoff, z, alongX ? wa : wb, h, alongX ? wb : wa, GLOW, false); },
+        shade: (a, y, b, r0, r1, h, color) => { const [x, z] = toRoom(F, a, b); W.fmesh(f, new THREE.CylinderGeometry(r0, r1, h, 10, 1, true).translate(0, h / 2, 0), x, FY + y + yoff, z, mat(color), 0, 0, 0); },
         box: (a, y, b, wa, h, wb, color, collide = false, colH = 0, tiltX = 0, hidden = false) => {
+          y += yoff;
           const [x, z] = toRoom(F, a, b), alongX = F.ux !== 0;
           if (tiltX || hidden) { // leaning panels go in as meshes; a hidden box is only there to be bumped into
             if (!hidden) W.fmesh(f, new THREE.BoxGeometry(wa, h, wb).translate(0, h / 2, 0), x, FY + y, z, mat(color), tiltX, F.phi, 0);
@@ -447,10 +623,12 @@ export class Interiors {
           } else W.fbox(f, x, FY + y, z, alongX ? wa : wb, h, alongX ? wb : wa, mat(color), collide);
         },
         cyl: (a, y, b, r, h, color, rx = 0) => {
+          y += yoff;
           const [x, z] = toRoom(F, a, b);
           W.fmesh(f, new THREE.CylinderGeometry(r, r, h, 10).translate(0, rx ? 0 : h / 2, 0), x, FY + y, z, mat(color), rx, F.phi, 0);
         },
         screen: (a, y, b, sw, sh, tile, tilt = 0, back = false) => {
+          y += yoff;
           const [x, z] = toRoom(F, a, b), g = new THREE.PlaneGeometry(sw, sh), [u0, v0, u1, v1] = tileUV(tile), uv = g.attributes.uv;
           for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) ? u1 : u0, uv.getY(i) ? v1 : v0);
           const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(tilt, F.phi + (back ? Math.PI : 0) + f.rot * Math.PI / 2, 0, 'YXZ'));
@@ -474,7 +652,7 @@ export class Interiors {
           const at = start * a;
           const R = rectOf(F, at - item.w / 2, at + item.w / 2, 0, item.d);
           if (!fits(R, item.h, item.tall)) continue;
-          put(item, frame(...toRoom(F, at, 0), wl.phi)); placed.push(R); done = true; break;
+          put(item, frame(...toRoom(F, at, 0), wl.phi)); R.h = item.h; placed.push(R); done = true; break;
         }
       }
     }
@@ -484,7 +662,60 @@ export class Interiors {
         const R = { x0: cx - item.w / 2, x1: cx + item.w / 2, z0: cz - item.d / 2, z1: cz + item.d / 2 };
         const pad = { x0: R.x0 - 0.75, x1: R.x1 + 0.75, z0: R.z0 - 0.75, z1: R.z1 + 0.75 };
         if (pad.x0 < -iw || pad.x1 > iw || pad.z0 < -id || pad.z1 > id || placed.some((q) => hit(pad, q)) || !fits(R, item.h, false)) continue;
-        const F = frame(cx, cz, 0); put(item, F); placed.push(R); break;
+        const F = frame(cx, cz, 0); put(item, F); R.h = item.h; placed.push(R); break;
+      }
+    }
+    // each wall in a random order, and along it from a random end: so small things spread round the room
+    const along = (item, step, test) => {
+      const order = walls.map((wl) => [rnd(), wl]).sort((a, b) => a[0] - b[0]).map((e) => e[1]);
+      for (const wl of order) {
+        const F = frame(wl.ox, wl.oz, wl.phi), half = wl.len / 2 - item.w / 2;
+        if (half < 0) continue;
+        const n = Math.floor(half * 2 / step), k0 = Math.floor(rnd() * (n + 1));
+        for (let k = 0; k <= n; k++) {
+          const at = -half + ((k + k0) % (n + 1)) * step, R = test(F, at);
+          if (R) return [F, at, R];
+        }
+      }
+      return null;
+    };
+    // on the walls: pictures, clocks, notice boards, shelves... above whatever is lower than them, off the windows
+    const hung = [];
+    for (const item of kit.decor || []) {
+      const y0 = item.y0, y1 = item.y0 + item.h;
+      const got = along(item, 0.2, (F, at) => {
+        const R = rectOf(F, at - item.w / 2, at + item.w / 2, 0, 0.14);
+        if (R.x0 < -iw - 0.01 || R.x1 > iw + 0.01 || R.z0 < -id - 0.01 || R.z1 > id + 0.01) return null;
+        if (!item.high) {
+          if (hit(R, doorway)) return null;
+          for (const wn of wins) { const band = wn.axis === 'z' ? { x0: wn.c - 0.8, x1: wn.c + 0.8, z0: wn.at - 0.3, z1: wn.at + 0.3 } : { x0: wn.at - 0.3, x1: wn.at + 0.3, z0: wn.c - 0.8, z1: wn.c + 0.8 }; if (hit(R, band)) return null; }
+        }
+        if (y1 > H - 0.05) return null;
+        for (const q of placed) if (hit(R, q) && q.h > y0 - 0.05) return null;
+        for (const q of hung) if (hit(R, q) && q.y0 < y1 + 0.05 && q.y1 > y0 - 0.05) return null;
+        const B = worldBox(R);
+        for (const c of W.physics.query(B.minX, B.minZ, B.maxX, B.maxZ)) {
+          if (!c.alive || c.maxY <= floor + y0 || c.minY >= floor + y1) continue;
+          if (c.minX < B.maxX - 0.02 && c.maxX > B.minX + 0.02 && c.minZ < B.maxZ - 0.02 && c.maxZ > B.minZ + 0.02) return null;
+        }
+        return R;
+      });
+      if (got) { const [F, at, R] = got; put(item, frame(...toRoom(F, at, 0), F.phi), y0); R.y0 = y0; R.y1 = y1; hung.push(R); }
+    }
+    // on the floor along the walls, in the gaps: bags, boots, bins, boxes...
+    for (const item of kit.clutter || []) {
+      const got = along(item, 0.3, (F, at) => { const R = rectOf(F, at - item.w / 2, at + item.w / 2, 0.02, item.d + 0.02); return fits(R, 0.6, false) ? R : null; });
+      if (got) { const [F, at, R] = got; put(item, frame(...toRoom(F, at, 0), F.phi)); R.h = 0.6; placed.push(R); }
+    }
+    // lights on the ceiling: tubes in a base's buildings, a lamp with a shade in a house, a bare bulb in a barn
+    {
+      const longX = iw >= id, L = (longX ? iw : id) * 2, n = Math.max(1, Math.round(L / 4.5));
+      for (let k = 0; k < n; k++) {
+        const t = (k + 0.5) / n * L - L / 2, F = frame(longX ? t : 0, longX ? 0 : t, longX ? 0 : Math.PI / 2);
+        const P = (item) => put({ build: item }, F);
+        if (use === 'home') P((q) => { q.cyl(0, H - 0.55, 0, 0.008, 0.55, C.black); q.shade(0, H - 0.75, 0, 0.07, 0.24, 0.2, ['#d9cfb4', '#8e5a3a', '#4a6a5a'][Math.floor(rnd() * 3)]); q.ball(0, H - 0.78, 0, 0.06, C.cream); });
+        else if (use === 'barn') P((q) => { q.cyl(0, H - 0.7, 0, 0.008, 0.7, C.black); q.ball(0, H - 0.78, 0, 0.05, C.cream); });
+        else P((q) => { for (const s of [-1, 1]) q.cyl(s * 0.5, H - 0.45, 0, 0.006, 0.45, C.steelDark); q.box(0, H - 0.5, 0, 1.3, 0.06, 0.24, C.steel); q.glow(0, H - 0.53, 0, 1.2, 0.03, 0.08); });
       }
     }
     if (screens.length) {
