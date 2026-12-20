@@ -702,19 +702,45 @@ export class Audio {
     this._noise(node, t, 1.1, 130, 0.5, 2.6); this._noise(node, t, 0.35, 700, 0.5, 1.4); this._noise(node, t + 0.1, 2.0, 260, 0.6, 0.7);
     this._tone(node, t, 0.7, 75, 24, 1.6, 'sine');
   }
-  // the lure pistol: a sharp puff of gas and the dart's hiss, nothing like a shot
+  // Always-on voices for the few sounds there is no recording of (the general synthesis above is off).
+  _zt(out, t, dur, f0, f1, vol, type = 'sine') {
+    const o = this.ctx.createOscillator(); o.type = type;
+    o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), t + dur);
+    const g = this.ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(out); o.start(t); o.stop(t + dur + 0.03);
+    return o;
+  }
+  _zn(out, t, dur, freq, q, vol, type = 'bandpass') {
+    const s = this.ctx.createBufferSource(); s.buffer = this.noise;
+    const f = this.ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+    const g = this.ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f).connect(g).connect(out); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.03);
+    return g;
+  }
+  // the lure pistol: an electric zap as the coil throws the dart. A harsh buzz that shudders, a spray of
+  // sparks crackling over it, and the thin whine of the dart leaving.
   dart() {
-    if (!this.ctx) return;
-    const t = this.ctx.currentTime;
-    this._noise(this.master, t, 0.06, 2600, 1.2, 0.35); this._noise(this.master, t + 0.01, 0.16, 5200, 2.5, 0.12);
-    this._tone(this.master, t, 0.05, 320, 140, 0.18, 'triangle');
+    const c = this.ctx; if (!c || !this.noise) return;
+    const t = c.currentTime + 0.005, out = c.createGain(); out.gain.value = 0.7; out.connect(this.master);
+    // the buzz: a sawtooth, its pitch shaken by a square wave, through a band that gives it bite
+    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1700; bp.Q.value = 0.9; bp.connect(out);
+    const buzz = this._zt(bp, t, 0.2, 140, 70, 0.9, 'sawtooth');
+    const lfo = c.createOscillator(), lg = c.createGain(); lfo.type = 'square'; lfo.frequency.value = 62; lg.gain.value = 90;
+    lfo.connect(lg).connect(buzz.frequency); lfo.start(t); lfo.stop(t + 0.24);
+    this._zt(bp, t, 0.12, 2200, 900, 0.35, 'square');
+    // the sparks: bright noise snapped on and off at random
+    const sp = this._zn(out, t, 0.18, 4200, 0.7, 0.55, 'highpass');
+    for (let k = 0, at = t; k < 9; k++) { at += 0.008 + Math.random() * 0.018; sp.gain.setValueAtTime(Math.random() < 0.5 ? 0.02 : 0.5 * (1 - k / 10), at); }
+    this._zn(out, t, 0.05, 900, 1.2, 0.4); // the snap at the start
+    // the dart away: a falling whistle
+    this._zt(out, t + 0.03, 0.14, 3400, 1300, 0.08, 'sine');
   }
   // a planted dart: a sonar ping, a clean tone that rings and fades, with a softer echo after it
   ping(pos) {
     if (!this.ctx) return;
-    const { node } = this._out(pos), t = this.ctx.currentTime;
-    this._tone(node, t, 0.45, 1480, 1460, 0.42, 'sine'); this._tone(node, t, 0.2, 2960, 2940, 0.08, 'sine');
-    this._tone(node, t + 0.22, 0.35, 1480, 1470, 0.12, 'sine');
+    const { node } = this._out(pos), t = this.ctx.currentTime + 0.005;
+    this._zt(node, t, 0.45, 1480, 1460, 0.42, 'sine'); this._zt(node, t, 0.2, 2960, 2940, 0.08, 'sine');
+    this._zt(node, t + 0.22, 0.35, 1480, 1470, 0.12, 'sine');
   }
   // a coin ringing on the ground: three bright bounces, each quicker and softer
   coin(pos) {
