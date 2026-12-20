@@ -127,15 +127,18 @@ export class HUD {
     for (const c of g.campaign.camps) { const x = toX(c.x), y = toY(c.z); ctx.fillStyle = '#e0a63a'; ctx.beginPath(); ctx.moveTo(x, y - 6); ctx.lineTo(x + 6, y + 5); ctx.lineTo(x - 6, y + 5); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#14181a'; ctx.lineWidth = 1; ctx.stroke(); }
     // vehicles nearby, and every enemy that has been marked
     for (const v of g.campaign.vehicles) if (v !== g.player.ride) { ctx.fillStyle = '#d9dccf'; ctx.fillRect(toX(v.pos.x) - 2.5, toY(v.pos.z) - 2.5, 5, 5); }
-    // marked enemies stay on the map until they are dead: a red dot with a little wedge showing which
-    // way he faces, brighter while he is on to you
+    // marked enemies stay on the map until they are dead: a dot with a little wedge showing which way he
+    // faces. Steady red: an enemy going about his business. Yellow: investigating something. Red and slowly
+    // flashing: alerted, in the fight.
+    const flashOn = (performance.now() % 1200) < 700;
     for (const b of g.recon.marks.keys()) if (b.alive) {
       const x = toX(b.pos.x), y = toY(b.pos.z), r = full ? 3.2 : 3.6, hot = b.state === 'combat';
       const fx = -Math.sin(b.yaw), fz = -Math.cos(b.yaw), ax = fx * s / (Math.hypot(fx * s, fz * s) || 1), az = fz * s / (Math.hypot(fx * s, fz * s) || 1);
       ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.beginPath(); ctx.arc(x, y, r + 1.3, 0, 7); ctx.fill();
-      ctx.fillStyle = hot ? '#ff5a3c' : b.state === 'calm' ? '#d8452f' : '#f0a030';
+      ctx.fillStyle = b.state === 'calm' || hot ? '#e0402a' : '#f0b030';
+      ctx.globalAlpha = hot && !flashOn ? 0.22 : 1;
       ctx.beginPath(); ctx.moveTo(x + ax * (r + 4.5), y + az * (r + 4.5)); ctx.lineTo(x - az * r, y + ax * r); ctx.lineTo(x + az * r, y - ax * r); ctx.closePath(); ctx.fill();
-      ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
     }
     // alarm posts of the bases found so far: a red bell while it works, struck through once shot out
     if (g.campaign.alarms) for (const a of g.campaign.alarms.list) {
