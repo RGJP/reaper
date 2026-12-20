@@ -1,6 +1,6 @@
 // Special-forces kit: the recon drone, enemy marking, and the parts of the HUD
 // that go with them (compass, markers, detection arcs, status strip).
-import * as THREE from 'three/webgpu';
+import * as THREE from 'three';
 import { seeThrough } from './physics.js';
 import { clamp, damp } from './util.js';
 import { makeDrone } from './gear.js';
@@ -9,7 +9,7 @@ import { TOUCH } from './touch.js';
 // A gloved right hand held out flat, palm up: the launch pad and landing pad for the drone.
 // The heel of the hand at the origin, fingers together along -z, the thumb out to the left.
 function makePalm(glove) {
-  const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, color: glove }), grp = new THREE.Group();
+  const mat = new THREE.MeshLambertMaterial({ color: glove }), grp = new THREE.Group();
   const box = (w, h, l, x, y, z, ry = 0, rx = 0) => {
     const g = new THREE.BoxGeometry(w, h, l); const m = new THREE.Mesh(g, mat);
     m.position.set(x, y, z); m.rotation.set(rx, ry, 0, 'YXZ'); m.castShadow = true; grp.add(m);

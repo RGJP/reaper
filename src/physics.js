@@ -1,6 +1,6 @@
 // Lightweight collision world: a uniform grid of colliders (vertical cylinders,
 // axis-aligned boxes and ramps) plus the terrain heightfield.
-import * as THREE from 'three/webgpu';
+import * as THREE from 'three';
 import { clamp } from './util.js';
 import { HALF } from './world.js';
 

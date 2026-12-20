@@ -1,7 +1,7 @@
 // Healing animations for the player: winding a bandage round the left forearm, and
 // uncorking and drinking from a canteen. Everything is posed in torso space with a
 // small two-bone arm solver, on top of the normal character animation.
-import * as THREE from 'three/webgpu';
+import * as THREE from 'three';
 import { UPPER, LOWER } from './body.js';
 import { makeC4, makePhone } from './gear.js';
 
@@ -16,7 +16,7 @@ const ease = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))
 export class HealAnim {
   constructor(model) {
     this.m = model;
-    const lambert = (color, o = {}) => new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, color, ...o });
+    const lambert = (color, o = {}) => new THREE.MeshLambertMaterial({ color, ...o });
     const mesh = (geo, mat, parent) => { const o = new THREE.Mesh(geo, mat); parent.add(o); return o; };
     const cloth = lambert('#f1e8d6', { side: THREE.DoubleSide });
 

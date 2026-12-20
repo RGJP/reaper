@@ -1,12 +1,12 @@
 // What makes a lake look like a lake and not a puddle of paint: reed beds and cattails in the
 // shallows, lily pads out on the calm water, rocks along the waterline, a heron fishing in the
 // reeds, ducks paddling about, and a few birds wheeling over the bigger ones.
-import * as THREE from 'three/webgpu';
+import * as THREE from 'three';
 import { bakeGeometry, vertexMat } from './merge.js';
 import { mulberry32 } from './util.js';
 
 const lam = new Map();
-const col = (c) => { let m = lam.get(c); if (!m) lam.set(c, (m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, color: c }))); return m; };
+const col = (c) => { let m = lam.get(c); if (!m) lam.set(c, (m = new THREE.MeshLambertMaterial({ color: c }))); return m; };
 const add = (g, geo, c, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(geo, col(c)); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.scale.set(sx, sy, sz); g.add(m); return m; };
 
 // A clump of reeds: thin blades of different heights, leaning out, a few cattails among them.
@@ -129,18 +129,19 @@ export function buildLakeLife(world, { SNOW, DESERT }) {
     if (L.name && L.r >= 22) for (let i = 0; i < 2 + Math.floor(r() * 2); i++) gulls.push({ L, rad: L.r * (0.5 + r() * 0.6), h: 16 + r() * 16, w: (0.18 + r() * 0.1) * (r() < 0.5 ? -1 : 1), ph: r() * 6.28, fl: r() * 6.28 });
   }
 
-  // each kind drawn with the shared vertex-colour material, split by the world's squares so the far
-  // ones (and those out of view) are skipped; reeds and pads only near at hand
-  const inst = (geo, list, shadow = false, maxDist = null) => {
+  // one instanced mesh per kind, all of it drawn with the shared vertex-colour material
+  const meshes = [];
+  const inst = (geo, list, shadow = false) => {
     if (!list.length) return null;
-    const entries = list.map(([x, y, z, ry, s]) => { _q.setFromEuler(_e.set(0, ry, 0)); return { x, z, m: new THREE.Matrix4().compose(_p.set(x, y, z), _q, _s.set(s, s, s)) }; });
-    return world.instanced(geo, vertexMat, entries, { cast: shadow, receive: true, maxDist });
+    const m = new THREE.InstancedMesh(geo, vertexMat, list.length);
+    list.forEach(([x, y, z, ry, s], i) => { _q.setFromEuler(_e.set(0, ry, 0)); m.setMatrixAt(i, _m.compose(_p.set(x, y, z), _q, _s.set(s, s, s))); });
+    m.instanceMatrix.needsUpdate = true; m.castShadow = shadow; m.receiveShadow = true; m.computeBoundingSphere(); m.frustumCulled = true;
+    scene.add(m); meshes.push(m); return m;
   };
-  inst(reedGeo(false), reeds, true, 120); inst(reedGeo(true), dryReeds, true, 120);
-  inst(padGeo(false), pads, false, 90); inst(padGeo(true), flowers, false, 90);
+  inst(reedGeo(false), reeds, true); inst(reedGeo(true), dryReeds, true);
+  inst(padGeo(false), pads); inst(padGeo(true), flowers);
   const rg = rockGeo(); inst(rg, rocks, true);
-  world.shoreRocks = { geo: rg, list: rocks }; // solid: the world gives them colliders once physics is up (populate)
-  inst(heronGeo(), herons, true, 150);
+  world.shoreRocks = { geo: rg, list: rocks }; // solid: the world gives them colliders once physics is up (populate) inst(heronGeo(), herons, true);
 
   // ducks paddle in a loose line, round and about the open water, bobbing
   const ducks = [];
@@ -149,7 +150,7 @@ export function buildLakeLife(world, { SNOW, DESERT }) {
   if (duckMesh) { duckMesh.frustumCulled = false; duckMesh.castShadow = true; scene.add(duckMesh); }
   // gulls wheel high over the bigger lakes, now and then a few wingbeats
   const gullMesh = gulls.length ? new THREE.InstancedMesh(gullGeo(), vertexMat, gulls.length) : null;
-  const wingMesh = gulls.length ? [1, -1].map((s) => new THREE.InstancedMesh(wingGeo(s), new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, vertexColors: true, side: THREE.DoubleSide }), gulls.length)) : [];
+  const wingMesh = gulls.length ? [1, -1].map((s) => new THREE.InstancedMesh(wingGeo(s), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), gulls.length)) : [];
   for (const m of [gullMesh, ...wingMesh]) if (m) { m.frustumCulled = false; scene.add(m); }
 
   let tick = 0, last = 0;

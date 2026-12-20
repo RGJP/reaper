@@ -4,14 +4,10 @@ import { Lamps, glow, LIGHT_MATS } from './lamps.js';
 import { Alarms } from './alarms.js';
 import { AirDefence } from './airdefence.js';
 import { Helicopter } from './heli.js';
-import * as THREE from 'three/webgpu';
-import { LineSegments2 } from 'three/addons/lines/webgpu/LineSegments2.js';
+import * as THREE from 'three';
+import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
-// Wide lines, blended the ordinary way: the stock material blends against a copy of the picture taken
-// in the middle of drawing it, which costs a whole extra pass (and a phone's on-chip multisampling).
-class ArcLineMaterial extends THREE.Line2NodeMaterial {
-  setupDiffuseColor(builder) { THREE.NodeMaterial.prototype.setupDiffuseColor.call(this, builder); }
-}
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 const mulberry = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 import { HALF } from './world.js';
 import { Soldier, DIFFICULTY } from './soldier.js';
@@ -176,7 +172,7 @@ export class Campaign {
     this.spawnVehicles();
     this.prisoners = new Prisoners(game, this);
     this.traffic = new Traffic(game, this, () => { const gr = new Group(this); this.groups.push(gr); return gr; }, save.seed || 1);
-    this.fragGeo = new THREE.SphereGeometry(0.07, 8, 6); this.fragMat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, color: '#3d4630' });
+    this.fragGeo = new THREE.SphereGeometry(0.07, 8, 6); this.fragMat = new THREE.MeshLambertMaterial({ color: '#3d4630' });
 
     // the coin, and the dotted arc that shows where it would land
     this.coinGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.014, 18); this.coinMat = new THREE.MeshStandardMaterial({ color: '#b89a52', metalness: 0.85, roughness: 0.35 });
@@ -194,7 +190,7 @@ export class Campaign {
     // pixel, too faint on a phone), over a soft dark edge so it reads against sky and sand alike
     this.arcPts = new Float32Array((ARC + 1) * 3);
     this.arcSeg = new LineSegmentsGeometry(); this.arcSeg.setPositions(new Float32Array(ARC * 6));
-    const lineMat = (color, linewidth, opacity) => { const m = new ArcLineMaterial({ color, linewidth: linewidth * Math.min(2, devicePixelRatio), transparent: true, opacity, depthWrite: false, depthTest: false }); m.fog = false; m.toneMapped = false; return m; };
+    const lineMat = (color, linewidth, opacity) => { const m = new LineMaterial({ color, linewidth, transparent: true, opacity, depthWrite: false, depthTest: false }); m.fog = false; m.toneMapped = false; return m; };
     this.arcMats = [lineMat('#14100a', 4, 0.35), lineMat('#ffd257', 2, 0.95)];
     this.arc = new THREE.Group();
     this.arcMats.forEach((m, k) => { const l = new LineSegments2(this.arcSeg, m); l.renderOrder = 5 + k * 0.1; l.frustumCulled = false; this.arc.add(l); });
@@ -527,7 +523,7 @@ export class Campaign {
   }
   updateClouds(dt) {
     if (!this.clouds || !this.clouds.length) return;
-    const g = this.g, lit = THREE.MathUtils.clamp((g.hemiBase ?? 1.5) / 1.55, 0.06, 1);
+    const g = this.g, lit = THREE.MathUtils.clamp((g.hemi ? g.hemi.intensity : 1.5) / 1.55, 0.06, 1);
     for (let i = this.clouds.length - 1; i >= 0; i--) {
       const c = this.clouds[i]; c.t += dt;
       const grow = 1 - Math.exp(-c.t / 2.8), fade = THREE.MathUtils.clamp((c.life - c.t) / 12, 0, 1);
@@ -733,6 +729,7 @@ export class Campaign {
     const on = this.arc.visible = (pl.fragAim || pl.coinAim && !!held && (held.kind === 'coin' || held.kind === 'throw')) && pl.alive && pl.mode === 'ground' && !pl.riding && !pl.vault && !pl.finisher && !g.recon.drone.on;
     this.arcEnd.visible = this.pin.visible = false;
     if (!on) return;
+    for (const m of this.arcMats) m.resolution.set(innerWidth, innerHeight); // line widths in CSS pixels
     const pts = this.arcPts, p = _arcP, v = _arcV, dt = 0.03;
     this.throwStart(pl, p, v);
     let n = 0;

@@ -1,7 +1,7 @@
 // The soldiers' skeleton and how it moves. Nothing is canned: feet are planted on the ground,
 // the gun is braced against the shoulder and pointed where its owner aims, and the arms are
 // solved so that both hands are always exactly on it.
-import * as THREE from 'three/webgpu';
+import * as THREE from 'three';
 import { HealAnim } from './healanim.js';
 import { BONES, UPPER, LOWER, WRIST, HAND_SIZE, bindMatrices, buildSoldier, soldierMaterial } from './body.js';
 
@@ -496,7 +496,7 @@ export class CharacterModel {
     if (this.heal) {
       if (s.grab && !this.knife) { // made the first time it is drawn
         this.knife = new THREE.Group(); this.handR.add(this.knife);
-        const bit = (w, h, d, z, c) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, color: c })); m.position.z = z; m.castShadow = true; this.knife.add(m); };
+        const bit = (w, h, d, z, c) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: c })); m.position.z = z; m.castShadow = true; this.knife.add(m); };
         bit(0.028, 0.04, 0.12, 0, '#22231f'); bit(0.02, 0.075, 0.016, -0.068, '#3b3a31'); bit(0.007, 0.034, 0.17, -0.155, '#aab2b8');
       }
       if (this.knife) this.knife.visible = !!s.grab;

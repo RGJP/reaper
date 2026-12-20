@@ -1,10 +1,10 @@
 // Military hardware: trucks, armour, helicopters, radar and base furniture. Every builder
 // returns a Group of plain meshes facing -Z, which is either baked into the base's merged
 // geometry (parked scenery) or into a single mesh (things that move or blow up).
-import * as THREE from 'three/webgpu';
+import * as THREE from 'three';
 
 const mats = new Map();
-export const paint = (color) => { let m = mats.get(color); if (!m) mats.set(color, (m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, color }))); return m; };
+export const paint = (color) => { let m = mats.get(color); if (!m) mats.set(color, (m = new THREE.MeshLambertMaterial({ color }))); return m; };
 
 export const COL = {
   olive: '#666c4a', oliveDark: '#4d5338', tan: '#9a8a66', tanDark: '#7d6f51', grey: '#70757a', greyDark: '#4a4f54', white: '#d3d6d4', black: '#1d1e1f',
@@ -107,7 +107,7 @@ export function truckBody(c = COL.olive, dark = COL.oliveDark, cover = COL.canva
   box(g, dark, 2.35, 0.14, 4.3, 0, 1.16, 1.35);
   for (const s of [-1, 1]) { box(g, c, 0.08, 0.6, 4.3, s * 1.14, 1.5, 1.35); for (let k = 0; k < 5; k++) box(g, dark, 0.06, 0.62, 0.1, s * 1.19, 1.5, -0.65 + k); }
   box(g, c, 2.3, 0.6, 0.08, 0, 1.5, -0.8); box(g, c, 2.3, 0.6, 0.08, 0, 1.5, 3.5);
-  const arch = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 4.25, 14, 1, true, -Math.PI / 2, Math.PI), new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, color: cover }));
+  const arch = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 4.25, 14, 1, true, -Math.PI / 2, Math.PI), new THREE.MeshLambertMaterial({ color: cover }));
   arch.rotation.x = -Math.PI / 2; arch.scale.set(1, 1, 0.55); arch.position.set(0, 2.3, 1.35); g.add(arch);
   for (const s of [-1, 1]) box(g, cover, 0.05, 0.6, 4.25, s * 1.18, 2.05, 1.35);
   for (let k = 0; k < 5; k++) { const r = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.035, 5, 12, Math.PI), paint(dark)); r.scale.y = 0.55; r.position.set(0, 2.3, -0.6 + k * 0.98); g.add(r); }
@@ -233,7 +233,7 @@ export function dish() {
   const g = new THREE.Group();
   box(g, COL.olive, 2.0, 0.8, 3.4, 0, 0.9, 0); for (const s of [-1, 1]) for (const z of [-0.9, 0.9]) wheel(g, 0.42, 0.26, s * 1.05, 0.42, z);
   cyl(g, COL.greyDark, 0.2, 0.3, 1.2, 0, 1.9, 0); const d = new THREE.Group(); d.position.set(0, 2.9, 0); d.rotation.set(-0.6, 0, 0); g.add(d);
-  const b = new THREE.Mesh(new THREE.SphereGeometry(1.7, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.33), new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, color: '#c6c8c2' }));
+  const b = new THREE.Mesh(new THREE.SphereGeometry(1.7, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.33), new THREE.MeshLambertMaterial({ color: '#c6c8c2' }));
   b.rotation.x = Math.PI / 2; b.position.z = 1.1; b.scale.y = 0.7; d.add(b);
   const b2 = b.clone(); b2.scale.set(-0.98, 0.69, 0.98); d.add(b2);
   cyl(d, COL.greyDark, 0.04, 0.04, 1.6, 0, 0, -0.5, Math.PI / 2); box(d, COL.black, 0.2, 0.2, 0.3, 0, 0, -1.3);

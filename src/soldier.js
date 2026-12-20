@@ -5,8 +5,7 @@
 //   combat   has been told, or can see, where the player is
 //   search   lost the player, combing the area
 // What one soldier knows reaches the others through their group (see campaign.js).
-import * as THREE from 'three/webgpu';
-import { vec3, pow, uv } from 'three/tsl';
+import * as THREE from 'three';
 import { Actor, GRAV } from './actor.js';
 import { WEAPONS, fireWeapon, ammoFor } from './weapons.js';
 import { seeThrough } from './physics.js';
@@ -50,8 +49,11 @@ let beamGeo = null, beamMat = null, lensGeo = null, lensMat = null;
 export function beam() {
   if (!beamGeo) {
     beamGeo = new THREE.ConeGeometry(2.2, 15, 16, 1, true); beamGeo.rotateX(Math.PI / 2); beamGeo.translate(0, 0, -7.5);
-    beamMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
-    beamMat.colorNode = vec3(1.0, 0.96, 0.85).mul(pow(uv().y, 1.6)).mul(0.13);
+    beamMat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      vertexShader: 'varying float vK; void main(){ vK = uv.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: 'varying float vK; void main(){ gl_FragColor = vec4(vec3(1.0, 0.96, 0.85) * pow(vK, 1.6) * 0.13, 1.0); }',
+    });
   }
   LIGHT_MATS.add(beamMat);
   const m = new THREE.Mesh(beamGeo, beamMat); m.renderOrder = 63; m.frustumCulled = false;

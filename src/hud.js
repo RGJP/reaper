@@ -1,5 +1,5 @@
 // DOM heads-up display: vitals, hotbar, minimap, prompts, damage numbers.
-import * as THREE from 'three/webgpu';
+import * as THREE from 'three';
 import { RARITY, WEAPONS, HEALS, CALIBRES, itemRarity, itemName } from './weapons.js';
 import { HALF } from './world.js';
 import { clamp } from './util.js';

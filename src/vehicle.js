@@ -1,6 +1,6 @@
 // Things the player can drive (E to get in or out): a dirt motorbike, summoned with B, and the
 // armoured 4x4s parked around the island. Either can run soldiers over.
-import * as THREE from 'three/webgpu';
+import * as THREE from 'three';
 import { GRAV } from './actor.js';
 import { bakeGeometry, vertexMat } from './merge.js';
 import { jeepBody, wheel, JEEP, COL, paint, box, cyl, side } from './props.js';

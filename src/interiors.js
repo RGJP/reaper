@@ -4,7 +4,7 @@
 // clear of the doorway, the windows, loot, chests and whatever a base has already put inside
 // (consoles, vehicles, the commander's spot), and go into the world's merged geometry; screens
 // share one glowing texture atlas, one mesh per building.
-import * as THREE from 'three/webgpu';
+import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { paint } from './props.js';
 

@@ -1,7 +1,7 @@
 // Small kit the operator takes out for a job: a demolition charge and a rugged tactical phone.
-import * as THREE from 'three/webgpu';
+import * as THREE from 'three';
 
-const lambert = (color, o = {}) => new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, color, ...o });
+const lambert = (color, o = {}) => new THREE.MeshLambertMaterial({ color, ...o });
 const box = (g, w, h, d, x, y, z, mat) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
 const cyl = (g, r, h, x, y, z, mat, seg = 8) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, seg), mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
 

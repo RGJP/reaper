@@ -2,7 +2,7 @@
 // with their hands tied until REAPER cuts the padlock; then they are told to stay down until the
 // prisoners cut loose get to their feet and run for it: out of the cell, through the nearest gate and
 // off into the wild, each their own way, and are gone once the player can no longer see them.
-import * as THREE from 'three/webgpu';
+import * as THREE from 'three';
 import { CharacterModel } from './character.js';
 
 const JOG = 3.3, _v = new THREE.Vector3(), _f = new THREE.Vector3();

@@ -3,7 +3,7 @@ import { makeCanopy } from './player.js';
 import { missileMesh } from './airdefence.js';
 import { beam } from './soldier.js';
 import { glow, LIGHT_MATS } from './lamps.js';
-import * as THREE from 'three/webgpu';
+import * as THREE from 'three';
 import { Helicopter } from './heli.js';
 import { HEAT } from './body.js';
 import { mulberry32, lerp } from './util.js';
@@ -26,13 +26,24 @@ import { Weather } from './weather.js';
 import { Campaign, loadSave, clearSave } from './campaign.js';
 import { FINALE } from './story.js';
 import { TOUCH, TouchControls } from './touch.js';
-import { TIERS, tierOf, createRenderer, Post, Governor, isWebGPU } from './gfx.js';
-import { Atmosphere } from './atmos.js';
-import { CANOPY_U } from './canopy.js';
 
+// Muted, slightly cool film grade, done inside every material's own shader so it costs no extra pass.
+THREE.ShaderChunk.tonemapping_fragment = `#if defined( TONE_MAPPING )
+  gl_FragColor.rgb = toneMapping( gl_FragColor.rgb );
+  gl_FragColor.rgb = mix( vec3( dot( gl_FragColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ), gl_FragColor.rgb, 0.68 ) * vec3( 0.98, 0.985, 1.0 );
+#endif`;
+
+// The player has a small, sharp shadow map of their own (see shadows()); it darkens the sunlight too.
+const SHADOW = 'directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ]';
+if (!THREE.ShaderChunk.lights_fragment_begin.includes(SHADOW)) console.error('player shadow: three.js shader changed');
+THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(SHADOW, `#if NUM_DIR_LIGHT_SHADOWS > 1 && UNROLLED_LOOP_INDEX == 0
+		if ( receiveShadow ) directLight.color *= getShadow( directionalShadowMap[ 1 ], directionalLightShadows[ 1 ].shadowMapSize, 1.0, directionalLightShadows[ 1 ].shadowBias, directionalLightShadows[ 1 ].shadowRadius, vDirectionalShadowCoord[ 1 ] );
+		#endif
+		${SHADOW}`);
+// Two steady, filtered samples per shadow instead of five scattered ones: cleaner edges, and far cheaper.
+THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace(/\/\/ Use IGN to rotate[\s\S]*?\) \* 0\.2;/,
+  'shadow = ( texture( shadowMap, vec3( shadowCoord.xy + vec2( 0.6, 0.25 ) * radius, shadowCoord.z ) ) + texture( shadowMap, vec3( shadowCoord.xy - vec2( 0.6, 0.25 ) * radius, shadowCoord.z ) ) ) * 0.5;');
 const OWN = 2; // render layer of the player and what they ride
-// Ambient light comes mostly from the sky's environment map; the hemisphere light only tops it up a little.
-const AMBIENT_HEMI = 0.3, ENV_INTENSITY = 0.85;
 const _sx = new THREE.Vector3(), _sy = new THREE.Vector3();
 
 // Hidden objects keep stale matrices until they are shown again; with thousands of props,
@@ -40,6 +51,11 @@ const _sx = new THREE.Vector3(), _sy = new THREE.Vector3();
 const updateMatrixWorld = THREE.Object3D.prototype.updateMatrixWorld;
 THREE.Object3D.prototype.updateMatrixWorld = function (force) { if (this.visible) updateMatrixWorld.call(this, force); };
 
+const QUALITY = {
+  high: { ratio: 2, shadow: 2048, grass: true, view: 1 },
+  balanced: { ratio: 1.5, shadow: 2048, grass: true, view: 1 },
+  performance: { ratio: 1, shadow: 1024, grass: true, view: 0.8 },
+};
 // The hour the operation runs at: where the sun stands, its colour, and the tint of the sky and haze.
 const TOD = {
   dawn: { dir: [0.8, 0.3, 0.52], sun: '#ffc690', si: 2.7, sky: '#c4cede', ground: '#6a604c', hi: 1.75, fog: '#f0c6a2', fk: 0.38, top: '#4b6c97', mid: '#d6b49d', exp: 1.08 },
@@ -75,7 +91,7 @@ function todAt(h) {
 const DEFAULTS = { weather: 'clear', tod: 'day', sens: 1, ads: 0.7, raw: true, quality: 'high', fps: false, fov: 78, volume: 0.7, difficulty: 'easy', touchSens: 1 };
 // Bumped when the defaults change in a way every player should get once: saved settings from before
 // are moved onto the new defaults for those keys (choices made afterwards are kept).
-const SETTINGS_REV = 3, REV_KEYS = { 2: { difficulty: 'easy', quality: 'high' }, 3: { quality: 'high' } };
+const SETTINGS_REV = 2, REV_KEYS = { 2: { difficulty: 'easy', quality: 'high' } };
 function loadSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem('reaper-settings') || '{}'), rev = saved.rev || 1;
@@ -95,7 +111,7 @@ const SETTINGS = [
   { k: 'raw', group: 'Mouse & aim', only: 'mouse', label: 'Raw mouse input (no OS acceleration)', type: 'check' },
   { k: 'weather', group: 'World', label: 'Weather', type: 'select', opts: [['clear', 'Clear'], ['overcast', 'Overcast'], ['rain', 'Rain']] },
   { k: 'tod', group: 'World', label: 'Time of day', type: 'select', opts: [['dawn', 'Dawn'], ['day', 'Midday'], ['dusk', 'Dusk'], ['night', 'Night (L: nods, thermal)'], ['cycle', 'Day and night cycle']] },
-  { k: 'quality', group: 'Display & sound', label: 'Graphics', type: 'select', opts: [['high', 'High'], ['medium', 'Medium'], ['low', 'Low']] },
+  { k: 'quality', group: 'Display & sound', label: 'Graphics', type: 'select', opts: [['high', 'High'], ['balanced', 'Balanced'], ['performance', 'Performance']] },
   { k: 'fps', group: 'Display & sound', label: 'Show FPS', type: 'check' },
 ];
 const GROUPS = ['Gameplay', 'World', 'Mouse & aim', 'Display & sound'];
@@ -209,17 +225,21 @@ class Game {
     await loading(0.08, 'Charting the island');
     this.save = loadSave(); // the island is generated from the saved seed, so a campaign keeps its map
     this.rng = mulberry32(this.save.seed);
-    this.time = 0; this.gpuFrames = 0; this.gpuPending = false;
+    this.time = 0;
     this.state = 'menu';
 
     this.settings = loadSettings();
-    const r = (this.renderer = await createRenderer());
-    this.webgpu = isWebGPU(r);
+    const r = (this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }));
+    r.setSize(innerWidth, innerHeight);
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = THREE.PCFShadowMap;
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.toneMappingExposure = 1.05;
+    r.outputColorSpace = THREE.SRGBColorSpace;
     document.getElementById('app').appendChild(r.domElement);
 
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.Fog('#cfe7fa', 90, 420); // its colour and range drive the aerial perspective:
-    this.atmos = new Atmosphere(); this.scene.fogNode = this.atmos.node;
+    this.scene.fog = new THREE.Fog('#cfe7fa', 90, 420);
     this.camera = new THREE.PerspectiveCamera(78, innerWidth / innerHeight, 0.1, 3000);
 
     const hemi = (this.hemi = new THREE.HemisphereLight('#cfe0f0', '#6d6a4c', 1.55));
@@ -233,8 +253,14 @@ class Game {
     sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.05;
     this.sunDir = new THREE.Vector3(0.45, 0.75, 0.35).normalize();
     this.scene.add(sun); this.scene.add(sun.target);
+    // a second, lightless sun draws only the player's shadow, every frame
+    const own = (this.ownSun = new THREE.DirectionalLight('#fff', 0)), oc = own.shadow.camera;
+    own.castShadow = true; own.shadow.mapSize.set(512, 512);
+    oc.left = oc.bottom = -4; oc.right = oc.top = 4; oc.near = 1; oc.far = 60;
+    own.shadow.bias = -0.0005; own.shadow.normalBias = 0.02;
     sc.layers.enable(3); // (a shadow camera only uses its own layers when it has more than the default one)
-    sc.layers.enable(OWN); this.camera.layers.enable(OWN);
+    oc.layers.set(OWN); this.camera.layers.enable(OWN);
+    this.scene.add(own); this.scene.add(own.target);
 
     this.world = new World(this.scene, this.rng);
     this.weather = new Weather(this.scene);
@@ -284,15 +310,11 @@ class Game {
     if (window.visualViewport) visualViewport.addEventListener('resize', this.fit);
     this.fogBase = new THREE.Color('#cfe7fa');
     this.perf = new Perf(() => this.applyDetail());
-    // 60 frames a second first: the resolution governor gives up pixels, and only once it is down to its
-    // floor does the frame-rate guard start shortening the view and thinning the grass
-    this.post = new Post(this);
-    this.gov = new Governor((s) => this.post.setScale(s));
-    this.perf.canLower = () => this.gov.scale <= this.gov.min + 1e-3;
+    this.perf.off = true; // detail always comes first: the frame rate may drop, the grass and the view never do
     this.setupUI();
     this.applySettings();
     await loading(0.92, 'Final checks');
-    await this.warmUp();
+    this.warmUp();
     this.renderCareer();
     r.setAnimationLoop(() => this.frame());
     window.__game = this; window.__W = WEAPONS_MOD;
@@ -341,8 +363,13 @@ class Game {
     this.player.adsSens = st.ads;
     this.player.baseFov = st.fov;
     this.audio.setVolume(st.volume);
-    const q = tierOf(st.quality);
-    if (this.quality !== q) this.setTier(q);
+    const q = QUALITY[st.quality] || QUALITY.balanced;
+    if (this.quality !== q) { this.quality = q; this.perf.reset(); this.applyDetail(); }
+    const sh = this.sun.shadow;
+    if (sh.mapSize.x !== q.shadow) {
+      sh.mapSize.set(q.shadow, q.shadow);
+      if (sh.map) { sh.map.dispose(); sh.map = null; }
+    }
     document.getElementById('fps').style.display = st.fps ? 'block' : 'none';
     // the hour: sun, sky and haze
     this.cycle = st.tod === 'cycle';
@@ -368,17 +395,7 @@ class Game {
     const u = this.world.skyUniforms; u.sunDir.value.copy(this.sunDir); u.top.value.set(t.top); u.mid.value.set(t.mid);
     this.exposure = t.exp * (wx.exp || 1); this.setOptic(this.optic === 'nvg' && !t.night ? 'off' : this.optic); this.sun.shadow.needsUpdate = true;
     const light = (t.light ?? 1) * (wx.cover ? 1 - wx.cover * 0.3 : 1); u.uLight.value = light; this.weather.setLight(light); this.effects.light = light;
-    // the sky's light on the world (image-based lighting): redrawn now, or for the passing hours of the
-    // day-and-night cycle at most every few seconds
-    this.hemi.intensity = this.hemiBase * AMBIENT_HEMI;
-    this.envDirty = true;
     if (night !== !!t.night && this.state === 'play' && this.hud) this.hud.toast(t.night ? (TOUCH ? 'Night falls: nods button under the minimap' : 'Night falls: L for nods') : 'First light', 3);
-  }
-  updateEnvironment() {
-    this.envDirty = false; this.envAt = performance.now();
-    const ground = (this._envG || (this._envG = new THREE.Color())).copy(this.hemi.groundColor).multiplyScalar(0.35 * (this.world.skyUniforms.uLight.value));
-    this.scene.environment = this.world.skyObj.environment(this.renderer, ground, this.quality.envSize);
-    this.scene.environmentIntensity = ENV_INTENSITY;
   }
   // The campaign's clock, in hours: 40 minutes of play make a day.
   clock() { return this.save.clock ?? (this.save.clock = 6.2); }
@@ -390,35 +407,23 @@ class Game {
     this.optic = mode; this.nvg = mode === 'nvg';
     const th = mode === 'thermal', night = !!(this.tod && this.tod.night);
     this.renderer.toneMappingExposure = (this.exposure || 1) * (this.nvg ? 7 : th ? (night ? 3.4 : 0.5) : 1);
-    this.post.u.nvg.value = this.nvg ? 1 : 0; this.post.u.thermal.value = th ? 1 : 0; // tinted in the post pass (gfx.js)
+    this.renderer.domElement.style.filter = this.nvg ? 'grayscale(1) sepia(0.12) hue-rotate(160deg) saturate(1.4) contrast(1.12) brightness(1.05)'
+      : th ? 'grayscale(1) contrast(1.08) blur(0.35px)' : '';
     HEAT.value = th ? 1 : 0;
     for (const m of LIGHT_MATS) m.visible = !th;
     if (this.world.skyUniforms) this.world.skyUniforms.uThermal.value = th ? 1 : 0;
     const el = document.getElementById('nvg'); el.classList.toggle('on', mode !== 'off'); el.classList.toggle('thermal', th);
   }
-  // A graphics setting: resolution, multisampling and post effects, shadows, and how much grass and
-  // foliage the world draws (see TIERS in gfx.js).
-  setTier(q) {
-    this.quality = q;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, q.ratio));
-    this.post.build(q, this.view);
-    this.gov.reset(1, q.minScale); this.post.setScale(1);
-    const sh = this.sun.shadow, span = q.shadowSpan / 2, sc = sh.camera;
-    if (sh.mapSize.x !== q.shadow) { sh.mapSize.set(q.shadow, q.shadow); if (sh.map) { sh.map.dispose(); sh.map = null; } }
-    sc.left = sc.bottom = -span; sc.right = sc.top = span; sc.updateProjectionMatrix();
-    sh.radius = q.softShadow; sh.needsUpdate = true;
-    this.world.setTier(q);
-    this.perf.reset(); this.applyDetail();
-  }
-  // The frame-rate guard (perf.js) may shorten the view and take the grass away.
+  // Resolution comes from the quality preset alone; the frame-rate guard may shorten the view.
   applyDetail() {
-    this.world.setGrass(this.perf.cur.grass);
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.quality.ratio));
+    this.world.setGrass(this.quality.grass && this.perf.cur.grass);
     this.viewScale = this.quality.view * this.perf.cur.view;
   }
 
   // Draw everything once while the menu loads, so no shader compile or geometry upload
   // interrupts the match the first time something comes into view.
-  async warmUp() {
+  warmUp() {
     const hidden = [], culled = [], r = this.renderer;
     // the player's guns, the motorbike and grenades do not exist yet, so add stand-ins
     const piece = new THREE.Mesh(this.campaign.fragGeo, this.campaign.fragMat);
@@ -434,11 +439,10 @@ class Game {
     });
     this.camera.position.set(0, 80, 0);
     this.sun.shadow.needsUpdate = true;
+    r.render(this.scene, this.camera);
     const vm = this.view;
     vm.scene.traverse((o) => { if (!o.visible) { o.visible = true; hidden.push(o); } if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
-    // pipelines are built in the background first (WebGPU), then everything is drawn once as in play
-    try { await this.post.world.compileAsync(r); if (this.post.vmPass) await this.post.vmPass.compileAsync(r); } catch (e) { console.warn('warm-up compile', e); }
-    this.post.render(this.camera, true);
+    r.autoClear = false; r.render(vm.scene, vm.cam); r.autoClear = true;
     this.scene.remove(piece);
     for (const o of hidden) o.visible = false;
     for (const o of culled) o.frustumCulled = true;
@@ -637,16 +641,9 @@ class Game {
       this.fpsAcc = (this.fpsAcc || 0) + rawDt; this.fpsN = (this.fpsN || 0) + 1;
       if (this.fpsAcc > 0.5) { document.getElementById('fps').textContent = Math.round(this.fpsN / this.fpsAcc) + ' FPS'; this.fpsAcc = 0; this.fpsN = 0; }
     }
-    if (this.state !== 'menu') { this.gov.frame(rawDt); this.perf.frame(rawDt); }
-    // the GPU's time per frame, read back every 20 frames where the device can measure it
-    if (this.renderer.backend.trackTimestamp && ++this.gpuFrames >= 20 && !this.gpuPending) {
-      const n = this.gpuFrames; this.gpuFrames = 0; this.gpuPending = true;
-      this.renderer.resolveTimestampsAsync('render').then((ms) => { if (ms > 0) this.gov.gpu(ms / n); }, () => {}).finally(() => { this.gpuPending = false; });
-    }
+    if (this.state !== 'menu') this.perf.frame(rawDt);
     this.frameN = (this.frameN || 0) + 1;
-    if (this.frameN % Math.max(this.quality.shadowEvery, this.perf.cur.shadow - 1) === 0) this.sun.shadow.needsUpdate = true;
-    this.post.u.time.value += dt;
-    if (this.envDirty && (!this.envAt || performance.now() - this.envAt > (this.cycle ? 8000 : 0))) this.updateEnvironment();
+    if (this.frameN % this.perf.cur.shadow === 0) this.sun.shadow.needsUpdate = true;
     const input = this.input;
     if (this.touch) this.touch.update();
     if (this.state === 'menu') {
@@ -658,7 +655,7 @@ class Game {
       this.updateAtmosphere(dt, true);
       this.world.update(dt, this.camera.position, this.scene.fog.far);
       this.shadows(this.sun.target.position.set(hq.x, hq.h, hq.z));
-      this.post.render(this.camera, false);
+      this.renderer.render(this.scene, this.camera);
       input.endFrame();
       return;
     }
@@ -675,24 +672,20 @@ class Game {
     // down the sights our body is out of view, but it still casts its shadow
     const root = this.player.model.root, unseen = this.player.fp && !root.visible;
     if (unseen) { root.visible = true; this.camera.layers.disable(OWN); }
-    const gun = !scoped && this.view.active && this.view.gun;
-    if (gun) this.view.render();
-    this.post.render(scoped ? this.scope.aimCamera() : this.camera, !!gun);
+    if (scoped) this.scope.render();
+    else { this.renderer.render(this.scene, this.camera); if (this.view.active && this.view.gun) this.view.render(); }
     if (unseen) { root.visible = false; this.camera.layers.enable(OWN); }
     input.endFrame();
   }
 
   // Point the sun's shadow at a place. It moves in whole shadow-map pixels, so still shadows never crawl.
   shadows(focus) {
-    const dir = this.sunDir, sun = this.sun, pl = this.player;
+    const dir = this.sunDir, sun = this.sun, own = this.ownSun, pl = this.player;
     _sx.set(0, 1, 0).cross(dir).normalize(); _sy.crossVectors(dir, _sx);
-    const px = (sun.shadow.camera.right - sun.shadow.camera.left) / sun.shadow.mapSize.x, x = focus.dot(_sx), y = focus.dot(_sy);
+    const px = 100 / sun.shadow.mapSize.x, x = focus.dot(_sx), y = focus.dot(_sy);
     sun.target.position.copy(focus).addScaledVector(_sx, Math.round(x / px) * px - x).addScaledVector(_sy, Math.round(y / px) * px - y);
     sun.position.copy(sun.target.position).addScaledVector(dir, 150);
-    // far tree shade: the ground looks up the sun's slant; it starts where the shadow map gives out
-    const k = 1 / Math.max(dir.y, 0.2);
-    CANOPY_U.slant.value.set(dir.x * k, dir.z * k); CANOPY_U.from.value = this.quality.shadowSpan * 0.42;
-    CANOPY_U.day.value = Math.min(1, this.world.skyUniforms.uLight.value * this.sun.intensity / 2.2);
+    own.target.position.copy(pl.pos); own.position.copy(pl.pos).addScaledVector(dir, 30);
     const mine = (o) => o.layers.set(OWN), back = (o) => o.layers.set(0), ride = pl.riding && pl.ride ? pl.ride.mesh.root : null;
     pl.model.root.traverse(mine);
     if (this.ownRide && this.ownRide !== ride) this.ownRide.traverse(back);
@@ -722,11 +715,7 @@ class Game {
       fog.color.lerp(wc, wx.fk); fog.near *= wx.near; fog.far *= wx.far;
     }
     this.world.setSkyHorizon(fog.color);
-    // the sun's glow in the haze, matched on the sky's horizon (none by night or under cloud)
-    const light = this.world.skyUniforms.uLight.value, glow = 0.38 * Math.max(0, light - 0.2) * (1 - (wx ? wx.cover : 0) * 0.85);
-    this.atmos.sync(fog, this.sunDir, this.sun.color, glow, this.world.heightAt(cam.x, cam.z));
-    this.world.skyUniforms.sunCol.value.copy(this.sun.color); this.world.skyUniforms.glow.value = glow;
-    this.weather.update(dt, cam, this.world.biomeAt(cam.x, cam.z), wx ? wx.rain : 0);
+    this.weather.update(dt, cam, this.world.biomeAt(cam.x, cam.z), this.renderer.domElement.height, wx ? wx.rain : 0);
     // rain hiss (audio.setRain) is off for now: the white noise sounded bad
   }
 
@@ -764,5 +753,5 @@ try {
   const m = document.getElementById('menu');
   m.classList.remove('hidden');
   m.innerHTML = `<div class="logo">REAPER</div><div class="tag" style="max-width:520px;text-align:center;margin-top:18px">
-    The game could not start. It needs WebGPU or WebGL 2 — check that hardware acceleration is enabled in your browser settings, then reload.</div>`;
+    The game could not start. It needs WebGL — check that hardware acceleration is enabled in your browser settings, then reload.</div>`;
 }

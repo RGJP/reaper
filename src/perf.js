@@ -1,6 +1,6 @@
 // Frame-rate guard. The normal level already leaves headroom at 60 fps; whenever the game
 // cannot hold it, this gives up view distance, shadow updates and then grass until it can.
-// It only steps in once the resolution governor (gfx.js) has given up all the pixels it may.
+// Resolution is never touched: the picture always stays sharp.
 const LEVELS = [
   { view: 1, shadow: 2, grass: true },
   { view: 0.7, shadow: 5, grass: true },
@@ -30,7 +30,7 @@ export class Perf {
     this.sum = 0; this.n = 0;
     if (avg > SLOW) {
       this.good = 0;
-      if (this.level >= LEVELS.length - 1 || (this.canLower && !this.canLower())) return;
+      if (this.level >= LEVELS.length - 1) return;
       // dropping back soon after a raise means that level is out of reach
       if (this.raisedAt >= 0 && this.clock - this.raisedAt < 10) this.best = this.level + 1;
       this.set(this.level + 1);

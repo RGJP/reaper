@@ -1,8 +1,7 @@
 // Sculpts the soldiers: one smooth-skinned mesh per kind of fighter, made of lofted limbs and
 // chamfered kit. Vertices follow one or two bones, so elbows, knees and hips bend without gaps.
 // Everything is modelled standing straight, arms at the sides, facing -Z, feet at y = 0.
-import * as THREE from 'three/webgpu';
-import { attribute, texture, uv, vertexColor, mix as tmix, vec3, float, uniform, normalView } from 'three/tsl';
+import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // The skeleton: [name, parent, offset from the parent]. `an` is the ankle, `ha` the wrist.
@@ -70,22 +69,21 @@ export function camoMap(kind) {
 // Camouflage only where the `cam` attribute says so: one material, one draw call per soldier.
 const mats = {};
 // 1 while the thermal sight is on: every body renders white-hot
-export const HEAT = uniform(0);
+export const HEAT = { value: 0 };
 export function soldierMaterial(kind) {
   if (mats[kind]) return mats[kind];
-  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.86, metalness: 0 });
-  const cam = attribute('cam', 'float'), tx = texture(camoMap(kind), uv());
-  const base = vertexColor().rgb.mul(tmix(vec3(1), tx.rgb, cam));
-  m.colorNode = base;
-  // cloth is matt, skin and kit less so
-  m.roughnessNode = tmix(float(0.62), float(0.9), cam);
-  // through a thermal sight a body glows white whatever the light: bare skin hottest, then clothing
-  m.emissiveNode = vec3(tmix(float(1.0), float(0.8), cam)).mul(normalView.z.mul(0.07).add(0.93)).mul(HEAT).mul(3.0);
-  m.colorNode = base.mul(HEAT.oneMinus());
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, map: camoMap(kind) });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uHeat = HEAT;
+    sh.vertexShader = 'attribute float cam; varying float vCam;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCam = cam;');
+    sh.fragmentShader = 'varying float vCam; uniform float uHeat;\n' + sh.fragmentShader.replace('#include <map_fragment>', 'diffuseColor.rgb *= mix(vec3(1.0), texture2D(map, vMapUv).rgb, vCam);')
+      // through a thermal sight a body glows white whatever the light: bare skin hottest, then clothing
+      .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(mix(1.0, 0.8, vCam)) * (0.93 + 0.07 * vNormal.z), uHeat);');
+  };
   return (mats[kind] = m);
 }
 // The same cloth for things without a skeleton (the first-person sleeves).
-export const clothMaterial = () => mats.cloth || (mats.cloth = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, map: camoMap('multicam') }));
+export const clothMaterial = () => mats.cloth || (mats.cloth = new THREE.MeshLambertMaterial({ map: camoMap('multicam') }));
 
 // ---------------- sculpting tools ----------------
 const V = (x, y, z) => new THREE.Vector3(x, y, z);

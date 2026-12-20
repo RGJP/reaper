@@ -1,5 +1,5 @@
 // Floor loot, supply chests, and pickups.
-import * as THREE from 'three/webgpu';
+import * as THREE from 'three';
 import { createItemModel, HEALS, WEAPONS, ammoFor, CALIBRES } from './weapons.js';
 import { bakeGeometry, vertexMat } from './merge.js';
 import { weightedIndex, pick } from './util.js';
@@ -25,8 +25,8 @@ export class Loot {
   }
 
   makeChestAssets() {
-    const wood = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, color: '#4a5136' });
-    const gold = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, color: '#2b2e22' });
+    const wood = new THREE.MeshLambertMaterial({ color: '#4a5136' });
+    const gold = new THREE.MeshLambertMaterial({ color: '#2b2e22' });
     const g = new THREE.Group();
     const base = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.5, 0.6), wood); base.position.y = 0.25; base.castShadow = true; g.add(base);
     for (const x of [-0.4, 0.4]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.52, 0.62), gold); b.position.set(x, 0.25, 0); g.add(b); }

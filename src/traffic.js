@@ -1,7 +1,7 @@
 // Life on the roads: armoured 4x4s and cargo trucks driving between the bases and the villages,
 // in through the gate, a wait, and out again. Each carries a crew who jump out and fight when
 // the vehicle runs into the player or a fight; blown up, it stays a burnt-out wreck.
-import * as THREE from 'three/webgpu';
+import * as THREE from 'three';
 import { bakeGeometry, vertexMat } from './merge.js';
 import { jeepBody, truckBody, wheel, JEEP, TRUCK, COL } from './props.js';
 import { Car } from './vehicle.js';
@@ -11,7 +11,7 @@ const KINDS = {
   jeep: { spec: JEEP, crew: ['rifle', 'scout'], cruise: 10.5, axle: 1.6, len: 2.7, colliders: [-1.5, 0, 1.5] },
   truck: { spec: TRUCK, crew: ['rifle', 'rifle', 'scout'], cruise: 8.5, axle: 2.45, len: 3.6, colliders: [-2.4, -0.8, 0.8, 2.4] },
 };
-const burnt = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, color: '#2f2b28' });
+const burnt = new THREE.MeshLambertMaterial({ color: '#2f2b28' });
 const hulls = new Map(); const tyres = new Map();
 function vehicleMesh(kind, desert) {
   const key = kind + desert, K = KINDS[kind];

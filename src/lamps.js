@@ -1,7 +1,7 @@
 // The bases' floodlights at night. Real lights would cost too much, so each one is drawn: a glare at
 // the lamp, a beam through the air and a pool of light where it falls. Standing in that pool, the
 // guards see you as well as by day.
-import * as THREE from 'three/webgpu';
+import * as THREE from 'three';
 import { beam } from './soldier.js';
 
 let glowTex = null;

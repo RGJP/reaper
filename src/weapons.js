@@ -1,5 +1,5 @@
 // Item definitions, item/weapon models and the shared hitscan firing routine.
-import * as THREE from 'three/webgpu';
+import * as THREE from 'three';
 import { clamp, lerp } from './util.js';
 import { bakeGeometry, vertexMat } from './merge.js';
 import { seeThrough } from './physics.js';
@@ -91,7 +91,7 @@ function mat(color, rough = 0.6, metal = 0.2, emissive = null, ei = 0) {
   const k = [color, rough, metal, emissive, ei].join('|');
   let m = mats.get(k);
   if (!m) {
-    m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, color });
+    m = new THREE.MeshLambertMaterial({ color });
     if (emissive) { m.emissive = new THREE.Color(emissive); m.emissiveIntensity = ei; }
     mats.set(k, m);
   }

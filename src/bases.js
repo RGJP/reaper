@@ -2,14 +2,14 @@
 // the roads come in, a cross of clear lanes, and a module (headquarters, barracks, motor pool,
 // helipad...) in each quarter. Building one also records what the campaign needs to run it:
 // guard posts, patrol loops, objectives and parked vehicles.
-import * as THREE from 'three/webgpu';
+import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeGeometry, vertexMat } from './merge.js';
 import * as P from './props.js';
 
 const { COL } = P;
 export const LANE = 5; // half-width of the clear lanes
-const burnt = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, color: '#3a3531' }); // what is left of a blown-up target
+const burnt = new THREE.MeshLambertMaterial({ color: '#3a3531' }); // what is left of a blown-up target
 
 const KINDS = {
   fob: { wall: 'hesco', mods: ['hq', 'barracks', 'motor', 'heli'], towers: 2, tasks: ['boss', 'hack', 'heli', 'rescue'] },
@@ -30,7 +30,7 @@ function chainlink() {
   const x = c.getContext('2d'); x.strokeStyle = '#9aa0a3'; x.lineWidth = 5;
   for (let i = -64; i <= 128; i += 32) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + 64, 64); x.moveTo(i + 64, 0); x.lineTo(i, 64); x.stroke(); }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  return (linkMat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, map: t, transparent: true, alphaTest: 0.12, side: THREE.DoubleSide, depthWrite: true }));
+  return (linkMat = new THREE.MeshLambertMaterial({ map: t, transparent: true, alphaTest: 0.12, side: THREE.DoubleSide, depthWrite: true }));
 }
 
 export function buildBase(W, p) {
