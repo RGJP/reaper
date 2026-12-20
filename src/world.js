@@ -627,7 +627,13 @@ export class World {
     this.waterUniforms = [];
     this.waterTime = uniform(0); this.waterUniforms.push(this.waterTime);
     const T = this.waterTime;
-    const mk = (color, opacity) => {
+    // the ground's height under the water (half floats, so the GPU may filter it): how deep it is
+    // at each spot, for the clear shallows, the soft edge and the foam along the shore
+    const hh = new Uint16Array(W1 * W1);
+    for (let i = 0; i < hh.length; i++) hh[i] = THREE.DataUtils.toHalfFloat(this.heights[i]);
+    const hTex = new THREE.DataTexture(hh, W1, W1, THREE.RedFormat, THREE.HalfFloatType);
+    hTex.magFilter = hTex.minFilter = THREE.LinearFilter; hTex.needsUpdate = true;
+    const mk = (color, opacity, shallowTint) => {
       // animated ripples: the shading normal is tilted by a few travelling waves and two drifting
       // layers of fine noise; at a slant it mirrors the sky (Fresnel, from the sky's environment map)
       const mat = new THREE.MeshStandardNodeMaterial({ color, transparent: true, opacity, roughness: 0.05, metalness: 0 });
@@ -638,10 +644,18 @@ export class World {
       const nW = normalize(vec3(dx.mul(0.035).add(fine.x.mul(0.16)), 1, dz.mul(0.035).add(fine.y.mul(0.16))));
       mat.normalNode = transformNormalToView(nW);
       const slant = pow(float(1).sub(nclamp(dot(nW, normalize(cameraPosition.sub(positionWorld))), 0, 1)), 3);
-      mat.opacityNode = mix(float(opacity), float(0.97), slant);
+      const ground = texture(hTex, wp.div(HALF * 2).add(0.5).mul((W1 - 1) / W1).add(0.5 / W1)).r;
+      const depth = positionWorld.y.sub(ground), deep = sstep(0.0, 2.6, depth);
+      // foam: a broken, slowly breathing line where the water meets the bank
+      const fn = noise(wp.mul(0.45).add(vec2(T.mul(0.05), T.mul(-0.04)))).g;
+      const foam = sstep(0.0, 0.03, depth.sub(0.04).sub(fn.mul(0.07)).sub(sin(T.mul(1.1).add(fn.mul(9))).mul(0.015))).oneMinus().mul(sstep(-0.02, 0.03, depth)).mul(sstep(0.35, 0.6, fn).mul(0.6).add(0.4));
+      const deepCol = vec3(new THREE.Color(color)), shallowCol = vec3(new THREE.Color(shallowTint));
+      mat.colorNode = mix(mix(shallowCol, deepCol, deep), vec3(0.62, 0.66, 0.64), foam.mul(0.55));
+      mat.roughnessNode = mix(float(0.05), float(0.5), foam);
+      mat.opacityNode = nclamp(mix(float(opacity), float(0.97), slant).mul(sstep(0.0, 0.4, depth).mul(0.8).add(0.2)).add(foam.mul(0.3)), 0, 1);
       return mat;
     };
-    const clear = mk('#1d4a55', 0.86), murky = mk('#39452f', 0.92), icy = mk('#2f5f70', 0.86);
+    const clear = mk('#1d4a55', 0.86, '#4f8a82'), murky = mk('#39452f', 0.92, '#5b6440'), icy = mk('#2f5f70', 0.86, '#6fa3ad');
     for (const L of this.lakes) {
       // the surface follows the lake's outline (a little past the shore: the banks hide the rest)
       const pts = [];
