@@ -390,16 +390,15 @@ const BUILD = {
     box(b, 0.01, 0.012, 0.014, -0.025, 0.128, 0.104, S); // the throw lever
     const flip = new THREE.Group(), flipGlass = new THREE.Group(); flip.position.set(0.026, 0.142, 0.085);
     { const cx = -0.026, cy = 0.026; // the magnifier's axis, from the hinge
-      // no wider than the holo's window it sits behind, the way a real one is
-      put(flip, new THREE.CylinderGeometry(0.016, 0.016, 0.07, 32, 1, true), K, cx, cy, 0.0, Math.PI / 2);
-      put(flip, new THREE.CylinderGeometry(0.018, 0.016, 0.022, 32, 1, true), K, cx, cy, -0.044, Math.PI / 2); // objective
-      put(flip, new THREE.CylinderGeometry(0.016, 0.019, 0.03, 32, 1, true), K, cx, cy, 0.05, Math.PI / 2); // eyepiece
-      put(flip, new THREE.CylinderGeometry(0.0195, 0.0195, 0.012, 32, 1, true), '#1a1b1c', cx, cy, 0.068, Math.PI / 2); // rubber eyecup
-      liner(flip, 0.0152, 0.0152, 0.101, cx, cy, 0.0095); // hollow from one lens to the other: it can be seen through
-      ring(flip, 0.0176, 0.0022, cx, cy, -0.012, D, 32); ring(flip, 0.0176, 0.0022, cx, cy, 0.022, D, 32); // the mount's rings
-      box(flip, 0.011, 0.014, 0.018, cx, cy + 0.0225, 0.005, K); box(flip, 0.014, 0.011, 0.018, cx + 0.0225, cy - 0.005, 0.005, K); // elevation and windage turrets
-      box(flip, 0.0215, 0.01, 0.04, -0.0069, 0.0069, 0.004, K, 0, 0, -Math.PI / 4); // the arm to the hinge, stopping at the tube
-      scopeGlass(flip, flipGlass, 0.018, cx, cy, -0.055, -1); scopeGlass(flip, flipGlass, 0.0195, cx, cy, 0.074, 1);
+      put(flip, new THREE.CylinderGeometry(0.019, 0.019, 0.07, 32, 1, true), K, cx, cy, 0.0, Math.PI / 2);
+      put(flip, new THREE.CylinderGeometry(0.0215, 0.019, 0.022, 32, 1, true), K, cx, cy, -0.044, Math.PI / 2); // objective
+      put(flip, new THREE.CylinderGeometry(0.019, 0.0225, 0.03, 32, 1, true), K, cx, cy, 0.05, Math.PI / 2); // eyepiece
+      put(flip, new THREE.CylinderGeometry(0.0232, 0.0232, 0.012, 32, 1, true), '#1a1b1c', cx, cy, 0.068, Math.PI / 2); // rubber eyecup
+      liner(flip, 0.0182, 0.0182, 0.101, cx, cy, 0.0095); // hollow from one lens to the other: it can be seen through
+      ring(flip, 0.0207, 0.0024, cx, cy, -0.012, D, 32); ring(flip, 0.0207, 0.0024, cx, cy, 0.022, D, 32); // the mount's rings
+      box(flip, 0.012, 0.016, 0.018, cx, cy + 0.0265, 0.005, K); box(flip, 0.012, 0.016, 0.018, cx + 0.0245, cy - 0.006, 0.005, K); // elevation and windage turrets
+      box(flip, 0.019, 0.01, 0.04, -0.006, 0.006, 0.004, K, 0, 0, -Math.PI / 4); // the arm to the hinge, stopping at the tube
+      scopeGlass(flip, flipGlass, 0.0215, cx, cy, -0.055, -1); scopeGlass(flip, flipGlass, 0.0232, cx, cy, 0.074, 1);
     }
     // magazine (30 rounds, curved) and charging handle
     const mag = new THREE.Group(); mag.position.set(0, -0.06, -0.08);
@@ -407,7 +406,7 @@ const BUILD = {
     box(mag, 0.05, 0.014, 0.088, 0, -0.222, -0.052, P, 0.36);
     const bolt = new THREE.Group(); bolt.position.set(0, 0.088, 0.16);
     box(bolt, 0.018, 0.012, 0.1, 0, 0, -0.03, S); box(bolt, 0.075, 0.013, 0.018, 0, 0, 0.018, S);
-    return { mag, bolt, flip, flipGlass, flipOff: -3.4, flipEye: [-0.026, 0.026, 0.0795, 0.018], sight: [0, 0.168, -0.04], relief: 0.27, magRelief: 0.36, butt: 0.48, muzzle: [0, 0.055, -0.528], port: [0.04, 0.066, -0.05], R: [0, -0.1, 0.135], L: [0, 0.045, -0.34], magHold: [0, -0.2, -0.1], boltHold: [-0.03, 0.088, 0.19], boltTravel: 0.085 };
+    return { mag, bolt, flip, flipGlass, flipOff: -3.4, flipEye: [-0.026, 0.026, 0.0795, 0.0215], sight: [0, 0.168, -0.04], relief: 0.27, magRelief: 0.295, butt: 0.48, muzzle: [0, 0.055, -0.528], port: [0.04, 0.066, -0.05], R: [0, -0.1, 0.135], L: [0, 0.045, -0.34], magHold: [0, -0.2, -0.1], boltHold: [-0.03, 0.088, 0.19], boltTravel: 0.085 };
   },
   smg(b, p, rc) { // MP7: a squared-off polymer block with a rail along its whole top, the magazine up the grip
     const PK = '#2a2c2f', PD = '#1d1f21', SL = '#0b0c0d';
