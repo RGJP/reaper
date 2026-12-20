@@ -17,10 +17,10 @@ const MAG = 3; // the MK18's magnifier
 // magnified with it and the eyepiece's dark edge. Everything round the magnifier stays as it was.
 function pipMaterial(map) {
   return new THREE.ShaderMaterial({
-    uniforms: { map: { value: map }, box: { value: new THREE.Vector4(0, 0, 1, 1) }, ring: { value: 30 }, px: { value: 1 }, gain: { value: 1 }, acog: { value: 0 }, nv: RETICLE_NV },
+    uniforms: { map: { value: map }, box: { value: new THREE.Vector4(0, 0, 1, 1) }, ring: { value: 30 }, px: { value: 1 }, gain: { value: 1 }, acog: { value: 0 }, retK: { value: 1 }, nv: RETICLE_NV },
     vertexShader: `varying vec2 vQ; void main() { vQ = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `#include <common>
-      uniform sampler2D map; uniform vec4 box; uniform float ring, px, gain, acog, nv; varying vec2 vQ;
+      uniform sampler2D map; uniform vec4 box; uniform float ring, px, gain, acog, retK, nv; varying vec2 vQ;
       void main() {
         vec3 c = texture2D(map, (gl_FragCoord.xy - box.xy) / box.zw).rgb * gain;
         float r = length(vQ);
@@ -44,6 +44,7 @@ function pipMaterial(map) {
             drop = max(drop, (1.0 - smoothstep(th, th + px, abs(d.y - y))) * step(ax, w)); }
           on = max(bars, chev); ink = max(post, drop);
         }
+        on *= retK; ink *= retK; // the holo's ring only shows through the magnifier once the two line up
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -144,8 +145,10 @@ export class ViewModel {
       d.position.set(e[0], e[1], e[2]); d.scale.setScalar(e[3]); d.renderOrder = 5; (s.flipEye ? gun.flipper : gun.pivot).add(d);
     }
     // the MK18's magnifier when it is swung in; a scope's eyepiece whenever it is up at the eye
-    if (gun.pipDisc) gun.pipDisc.visible = (def.pip || (pl.magOn && !pl.flip)) && pl.adsT > 0.6 && st.reload < 0;
+    // (the magnifier's glass shows the zoomed world all the way through its swing, never a blank lens)
+    if (gun.pipDisc) gun.pipDisc.visible = (def.pip || pl.magOn || pl.flip) && pl.adsT > 0.6 && st.reload < 0;
     this.pipZoom = def.pip || MAG; this.pipAcog = def.acog ? 1 : 0;
+    this.pipRet = def.pip || !gun.flipper ? 1 : clamp(1 - Math.abs(gun.flipper.rotation.z) / 0.14, 0, 1);
     gun.setSuppressed(pl.suppressed);
 
     // The sight sits exactly on the view axis; sway only shifts it, so the dot stays true.
@@ -155,7 +158,8 @@ export class ViewModel {
     const still = up * clamp(1 - speed / 1.5, 0, 1), loose = 1 - still;
     const amp = (0.0012 * (1 - up) + Math.min(speed, 6) * 0.0007) * loose;
     // with the magnifier swung in the eye sits back from it, so its eyepiece fills the view as a scope's does
-    this.magK = (this.magK || 0) + ((s.magRelief && pl.magOn && !pl.flip ? 1 : 0) - (this.magK || 0)) * (1 - Math.exp(-10 * dt));
+    const magTo = pl.flip ? pl.flip.to : pl.magOn; // eased from the moment it starts to swing
+    this.magK = (this.magK || 0) + ((s.magRelief && magTo ? 1 : 0) - (this.magK || 0)) * (1 - Math.exp(-12 * dt));
     const relief = s.magRelief ? s.relief + (s.magRelief - s.relief) * this.magK : s.relief;
     const bx = Math.sin(this.bob) * amp, by = -Math.abs(Math.cos(this.bob)) * amp;
     // reloading drops the gun into the "workspace" below eye level, at arm's length
@@ -260,7 +264,7 @@ export class ViewModel {
     r.shadowMap.autoUpdate = sh;
     u.box.value.set(cx - rad, cy - rad, rad * 2, rad * 2);
     u.ring.value = Math.tan(0.0115 * MAG) / half * H / 2; // the holo's ring, three times larger
-    u.acog.value = this.pipAcog;
+    u.acog.value = this.pipAcog; u.retK.value = this.pipRet;
     u.px.value = Math.max(1, H / 900);
     u.gain.value = exposure / r.toneMappingExposure; // the picture keeps the world's exposure, not the gun's
   }
