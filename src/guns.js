@@ -326,7 +326,7 @@ const BUILD = {
     const TAN = '#2d2f33', TD = '#24262a', RB = '#2a2d31', RT = '#43484e';
     rail(b, 0.105, -0.43, 0.155);
     // the quad rail: a squared body, a rail down each side and underneath, vents between them
-    box(b, 0.058, 0.062, 0.235, 0, 0.056, -0.308, K);
+    box(b, 0.058, 0.068, 0.235, 0, 0.059, -0.308, K); // up to the top rail's base, no gap under it
     for (const sx of [-1, 1]) {
       box(b, 0.008, 0.016, 0.235, sx * 0.031, 0.056, -0.308, RB);
       for (let z = -0.2; z > -0.425; z -= 0.024) box(b, 0.009, 0.022, 0.013, sx * 0.036, 0.056, z, RT);
@@ -334,7 +334,7 @@ const BUILD = {
     }
     box(b, 0.016, 0.008, 0.235, 0, 0.023, -0.308, RB);
     for (let z = -0.2; z > -0.425; z -= 0.024) box(b, 0.022, 0.009, 0.013, 0, 0.018, z, RT);
-    box(b, 0.062, 0.066, 0.012, 0, 0.056, -0.186, D); // the barrel nut's collar where it meets the receiver
+    box(b, 0.062, 0.072, 0.012, 0, 0.058, -0.186, D); // the barrel nut's collar where it meets the receiver
     // the short barrel out of the front, and the muzzle device the suppressor locks onto
     tube(b, 0.012, 0.012, 0.06, 0, 0.055, -0.455, ST, 12); tube(b, 0.017, 0.016, 0.045, 0, 0.055, -0.505, K, 14);
     for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; box(b, 0.003, 0.003, 0.02, Math.cos(a) * 0.0168, 0.055 + Math.sin(a) * 0.0168, -0.512, P, 0, 0, a); }
