@@ -400,9 +400,12 @@ class Game {
     this.hemi.color.set(t.sky); (this.hemiCol || (this.hemiCol = new THREE.Color())).copy(this.hemi.color); this.hemi.groundColor.set(t.ground); this.hemi.intensity = this.hemiBase = t.hi * wx.hemi; this.world.skyUniforms.uCover.value = wx.cover;
     const u = this.world.skyUniforms; u.sunDir.value.copy(this.sunDir); u.top.value.set(t.top); u.mid.value.set(t.mid);
     this.exposure = t.exp * (wx.exp || 1); this.setOptic(this.optic === 'nvg' && !t.night ? 'off' : this.optic); this.sun.shadow.needsUpdate = true;
+    this.windowsLit(); // lit windows after dark
     const light = (t.light ?? 1) * (wx.cover ? 1 - wx.cover * 0.3 : 1); u.uLight.value = light; this.weather.setLight(light); this.effects.light = light;
     if (night !== !!t.night && this.state === 'play' && this.hud) this.hud.toast(t.night ? (TOUCH ? 'Night falls: nods button under the minimap' : 'Night falls: L for nods') : 'First light', 3);
   }
+  // rooms lit behind the windows: only after dark, and not to a thermal sight
+  windowsLit() { const on = !!(this.tod && this.tod.night) && this.optic !== 'thermal'; const M = this.world.mats; for (const m of [M.winWarm, M.winCool, M.winHaloWarm, M.winHaloCool]) m.visible = on; }
   // The campaign's clock, in hours: 40 minutes of play make a day.
   clock() { return this.save.clock ?? (this.save.clock = 6.2); }
 
@@ -416,7 +419,7 @@ class Game {
     this.renderer.domElement.style.filter = this.nvg ? 'grayscale(1) sepia(0.12) hue-rotate(160deg) saturate(1.4) contrast(1.12) brightness(1.05)'
       : th ? 'grayscale(1) contrast(1.08) blur(0.35px)' : '';
     HEAT.value = th ? 1 : 0;
-    for (const m of LIGHT_MATS) m.visible = !th;
+    for (const m of LIGHT_MATS) m.visible = !th; this.windowsLit();
     if (this.world.skyUniforms) this.world.skyUniforms.uThermal.value = th ? 1 : 0;
     const el = document.getElementById('nvg'); el.classList.toggle('on', mode !== 'off'); el.classList.toggle('thermal', th);
   }

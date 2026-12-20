@@ -140,6 +140,18 @@ function glassMaterial() {
   return m;
 }
 
+// the light a lit window throws on the wall round it: a soft additive patch, shown only after dark
+let haloTex = null;
+function haloMaterial(color) {
+  if (!haloTex) {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 4, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = gr; x.fillRect(0, 0, 64, 64); haloTex = new THREE.CanvasTexture(c);
+  }
+  return new THREE.MeshBasicMaterial({ map: haloTex, color, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false, visible: false });
+}
+
 const NOWHERE = new THREE.Matrix4().makeScale(0, 0, 0);
 
 export class World {
@@ -192,6 +204,9 @@ export class World {
 
     this.mats = {
       stone: std('#8d9096'), trim: std('#b9b4a6'), glass: glassMaterial(),
+      // a room lit behind a window at night: lamplight in homes, tubes in the bases (shown only after dark)
+      winWarm: new THREE.MeshBasicMaterial({ color: '#f2b25c', visible: false }), winCool: new THREE.MeshBasicMaterial({ color: '#c9d8e6', visible: false }),
+      winHaloWarm: haloMaterial('#ffb35a'), winHaloCool: haloMaterial('#bcd2ff'),
       wood: std('#8a5a3b'), woodDark: std('#5e3b26'), plank: std('#8d7350'),
       wallCream: std('#c4b797'), wallBlue: std('#8d9ba3'), wallOrange: std('#a98a68'),
       wallMint: std('#9aa58e'), wallLog: std('#9b6a42'), wallPink: std('#b39e93'),
@@ -830,7 +845,7 @@ export class World {
     const key = (lit ? '' : mat.uuid) + '|' + this.chunkOf(cx, cz);
     let e = this.parts.get(key);
     if (!e) { e = { mat: lit ? vertexMat : mat, geos: [], k: this.chunkOf(cx, cz) }; this.parts.set(key, e); }
-    e.geos.push(painted(geo, mat));
+    e.geos.push(painted(geo, mat, null, !!mat.map)); // a textured material keeps its uv
   }
   fbox(f, lx, ly, lz, w, h, d, mat, collide = true, kind = 'static') {
     const [wx, wz] = rotXZ(lx, lz, f.rot);
@@ -879,6 +894,15 @@ export class World {
       block(a, a + F, SILL, top, deep, M.trim, false); block(b - F, b, SILL, top, deep, M.trim, false);
       block(c - 0.02, c + 0.02, SILL, top, 0.05, M.trim, false); block(a, b, SILL + WH * 0.62 - 0.02, SILL + WH * 0.62 + 0.02, 0.05, M.trim, false);
       block(a + F, b - F, SILL, top - F, 0.02, M.glass, false);
+      // a lit room behind it at night, on some windows: a pane facing out, just inside the glass, so
+      // it is never seen from within (outward is the side of the house the wall stands on)
+      const out = Math.sign(alongX ? lz : lx), lit = this._winLit || 0;
+      if (out && lit && Math.abs(Math.sin(f.x * 12.9898 + f.z * 78.233 + c * 37.719 + lx * 3.1 + lz * 5.3) * 43758.5) % 1 < lit) {
+        const pg = new THREE.PlaneGeometry(WW - 2 * F, WH - F), py = fy + SILL + (WH - F) / 2;
+        const hg = new THREE.PlaneGeometry(WW * 2.3, WH * 2.6), halo = this._winMat === M.winCool ? M.winHaloCool : M.winHaloWarm, ho = t / 2 + 0.11;
+        if (alongX) { this.fmesh(f, pg, lx + c, py, lz - out * 0.015, this._winMat, 0, out > 0 ? 0 : Math.PI, 0); this.fmesh(f, hg, lx + c, py, lz + out * ho, halo, 0, out > 0 ? 0 : Math.PI, 0); }
+        else { this.fmesh(f, pg, lx - out * 0.015, py, lz + c, this._winMat, 0, out > 0 ? Math.PI / 2 : -Math.PI / 2, 0); this.fmesh(f, hg, lx + out * ho, py, lz + c, halo, 0, out > 0 ? Math.PI / 2 : -Math.PI / 2, 0); }
+      }
       const [wx, wz] = rotXZ(alongX ? lx + c : lx, alongX ? lz : lz + c, f.rot), across = alongX !== !!(f.rot & 1), hx = across ? WW / 2 : t / 2, hz = across ? t / 2 : WW / 2;
       this.physics.add({ type: 'box', kind: 'glass', minX: f.x + wx - hx, maxX: f.x + wx + hx, minY: f.y + fy + SILL, maxY: f.y + fy + top, minZ: f.z + wz - hz, maxZ: f.z + wz + hz });
       at = b;
@@ -893,6 +917,8 @@ export class World {
     if (S.roof) roofM = M[S.roof];
     const flat = o.flat || S.flat;
     const H = o.H || 3.3, door = o.door || 1.8, t = 0.25, fy = 0.2;
+    // after dark: nearly every window of a base building lit, about half of a home's, few of a barn's
+    this._winMat = flat ? M.winCool : M.winWarm; this._winLit = o.lit ?? (flat ? 0.85 : wallM === M.barn ? 0.2 : 0.5);
     const f = { x, z, rot, y: this.siteY(x, z, Math.max(w, d)) - 0.05 };
     this.fbox(f, 0, -1.6, 0, w + 0.3, 1.8, d + 0.3, M.stone);
     const seg = (w - door) / 2, mid = w / 2 - seg / 2; // the wall either side of the door
@@ -931,6 +957,7 @@ export class World {
     if (door < 3) this.fbox(f, door / 2 - 0.04, fy, d / 2 - t - door / 2 + 0.05, 0.05, lintel - 0.04, door - 0.12, M.woodDark || M.wood, false);
     this.fbox(f, 0, fy - 0.4, d / 2 + 0.45, door + 0.6, 0.4, 0.7, M.stone, false);
     // interior: furnished for what the building is used for, once everything round it is built
+    this._winLit = 0;
     this.interiors.add(f, w, d, H, door, front, o.use || (wallM === M.metal ? 'workshop' : wallM === M.barn ? 'barn' : 'home'));
     this.addLoot(f, w / 4 - 0.5, fy, d / 6);
     if (w * d > 50) this.addLoot(f, -w / 4, fy, -d / 6);
