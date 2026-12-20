@@ -421,7 +421,10 @@ const BUILD = {
     plate(b, 0.044, [[0.33, 0.082], [0.352, 0.082], [0.36, -0.058], [0.346, -0.072], [0.33, -0.03]], PK);
     box(b, 0.046, 0.15, 0.008, 0, 0.004, 0.359, '#181a1b'); // rubber pad
     // a red dot (Aimpoint style) on a riser: a wide, short tube, so through it the view is one clean circle
-    box(b, 0.03, 0.056, 0.044, 0, 0.122, -0.02, K); box(b, 0.04, 0.01, 0.058, 0, 0.098, -0.02, D); // the riser, clamped on the rail
+    // the riser, clamped on the rail: it stops under the tube, and only a narrow neck reaches up into the
+    // tube's wall (never past it), so nothing shows inside the circle
+    box(b, 0.03, 0.0445, 0.044, 0, 0.1163, -0.02, K); box(b, 0.014, 0.006, 0.03, 0, 0.1395, -0.02, K);
+    box(b, 0.04, 0.01, 0.058, 0, 0.098, -0.02, D);
     pipe(b, 0.027, 0.002, 0.03, 0, 0.168, -0.02, K);
     pipe(b, 0.0285, 0.0025, 0.006, 0, 0.168, -0.036, K); pipe(b, 0.0285, 0.0025, 0.006, 0, 0.168, -0.004, K); // objective and eyepiece ends
     for (const z of [-0.028, -0.012]) ring(b, 0.0278, 0.0025, 0, 0.168, z, D, 32); // its rings
