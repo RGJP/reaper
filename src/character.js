@@ -449,7 +449,7 @@ export class CharacterModel {
     const inv = _qi.copy(this.hips.quaternion).multiply(this.torso.quaternion).invert(); // turns the body's space into the torso's
 
     // ---- head: looks where its owner does, however the body is bent; cheek down on the stock to aim ----
-    const aimed = gun ? rdy * (1 - this.rel) : 0, look = lim(s.look || 0, -1.25, 1.25);
+    const aimed = gun ? rdy * (1 - this.rel) * (1 - (this.blk || 0)) : 0, look = lim(s.look || 0, -1.25, 1.25);
     if (!s.use) {
       _qh.setFromEuler(_ey.set(s.pitch * 0.75 - 0.2 * aimed + headX - this.rel * 0.3, look * (0.85 + 0.15 * rdy) + 0.05 * aimed + this.rel * 0.12, headZ - 0.2 * aimed));
       _q2.copy(inv).multiply(_qh);
@@ -647,6 +647,11 @@ export class CharacterModel {
     const crawling = s.prone ? (this.crawlW || 0) : 0;
     _qg.setFromEuler(_ey.set(lerp((s.prone ? Math.max(-0.12, s.pitch) : s.pitch) + (s.recoil || 0) * 0.35 - rel * (s.prone ? 0.05 : 0.22), -0.06, crawling), lerp(look * this.rdy + (slide ? 0.3 : 0), Math.sin(this.crawl || 0) * 0.08, crawling), -rel * 0.1 + crawling * 0.35));
     _qg.copy(_q1.slerp(_qg, up));
+    // up against a wall the gun comes back off the shoulder, muzzle up beside the head (high port), so it
+    // never goes through the wall; it comes down again as soon as there is room
+    this.blk = (this.blk || 0) + ((s.block || 0) - (this.blk || 0)) * (1 - Math.exp(-((s.block || 0) > this.blk ? 14 : 8) * dt));
+    const bk = this.blk * this.blk * (3 - 2 * this.blk);
+    if (bk > 0.005) _qg.slerp(_q1.setFromEuler(_ey.set(1.15, look * this.rdy * 0.5 + 0.2, -0.45)), bk);
     if (away > 0.01) _qg.slerp(_q1.setFromEuler(_ey.set(-0.95, 0.75, 0.3)), away * 0.85);
     mt.quaternion.copy(inv).multiply(_qg);
     // where the butt sits: in the pocket of the shoulder, or tucked under the arm
@@ -656,6 +661,7 @@ export class CharacterModel {
       P.lerp(_t2.set(0.11 - 0.02 * cw, 0.53 - 0.1 * cw + 0.05 * c * cw, -0.1 - 0.05 * cw), fk); // cradled across the forearms, rocking with each pull
     }
     if (gun.spec.pistol) { P.x = lerp(0.12, 0.03, up); P.y -= 0.03 * up; } // a pistol: held out in both hands, on the centre line
+    if (bk > 0.005) P.lerp(_t2.set(gun.spec.pistol ? 0.04 : 0.1, gun.spec.pistol ? 0.36 : 0.2, gun.spec.pistol ? -0.3 : -0.27), bk); // (a pistol: in close to the chest, muzzle up)
     mt.position.copy(P).sub(_t2.set(0, -0.005, gun.spec.butt * GUN_SIZE).applyQuaternion(mt.quaternion));
     mt.updateMatrix(); gun.group.updateMatrix(); gun.pivot.updateMatrix();
     _gun.multiplyMatrices(mt.matrix, gun.group.matrix).multiply(gun.pivot.matrix);

@@ -4,6 +4,7 @@ import { CharacterModel, GUN_DROP, GUN_SIZE } from './character.js';
 import { clamp as lim } from './util.js';
 import { Gun } from './guns.js';
 import { createItemModel } from './weapons.js';
+const _bs = new THREE.Vector3(), _bm = new THREE.Vector3(), _bd = new THREE.Vector3(); // the gun-against-a-wall check
 
 export const GRAV = 20;
 
@@ -207,6 +208,14 @@ export class Actor {
       s.deadT = this.deadT;
       s.ground = (x, z) => lim(P.groundAt(p.x + x * c + z * n, p.z - x * n + z * c, p.y + 0.7, 0.05) - p.y, -0.7, 0.7);
       s.dropY = s.ground(GUN_DROP.grip.x, GUN_DROP.grip.z); s.dropTip = s.ground(GUN_DROP.tip.x, GUN_DROP.tip.z);
+    }
+    // a wall right in front: how far the gun would go into it, were it held where it is pointed
+    s.block = 0;
+    if (this.alive && s.weapon === 'rifle' && this.gun && m.muzzle && s.mode === 'ground' && !s.riding && !this.prone && (this.isPlayer || this.close)) {
+      const sh = m.sh[1].getWorldPosition(_bs), reach = sh.distanceTo(m.muzzle.getWorldPosition(_bm)) + 0.06;
+      const yaw = this.yaw, pt = (m.rdy ?? 1) * this.pitch - (1 - (m.rdy ?? 1)) * 0.6, cp = Math.cos(pt);
+      const hit = this.game.physics.raycast(sh, _bd.set(-Math.sin(yaw) * cp, Math.sin(pt), -Math.cos(yaw) * cp), reach, null, false);
+      if (hit) s.block = Math.min(1, (reach - hit.t) / 0.4);
     }
     m.update(dt, s);
     if (!this.alive) {
