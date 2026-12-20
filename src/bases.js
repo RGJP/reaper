@@ -92,8 +92,10 @@ export function buildBase(W, p) {
     const [hx, hz] = at(DOOR[0] + 0.03, -D2);
     door.position.set(p.x + hx, y0, p.z + hz); door.rotation.y = yaw; W.scene.add(door);
     const [ox, oz] = at((DOOR[0] + DOOR[1]) / 2, -D2 - 1.0), spots = [[-1.3, 0.45, 0.2], [-0.3, 0.95, -0.15], [1.2, 0.3, 0.35]].map(([x, z, r]) => { const [X, Z] = at(x, z); return { x: p.x + X, z: p.z + Z, y: y0 + 0.12, yaw: yaw + r }; });
-    base.cell = { door, lock, doorC, yaw, spots, open: 0 };
-    base.tasks.push({ kind: 'rescue', label: 'Free the prisoners', pos: new THREE.Vector3(p.x + ox, y0, p.z + oz), reach: 2.2, done: false, cell: base.cell });
+    // the padlock hangs on the door's free edge: cut it standing right at it
+    const [kx, kz] = at(DOOR[1] - 0.1, -D2 - 0.45);
+    base.cell = { door, lock, doorC, yaw, spots, open: 0, exit: { x: p.x + ox, z: p.z + oz } };
+    base.tasks.push({ kind: 'rescue', label: 'Free the prisoners', pos: new THREE.Vector3(p.x + kx, y0, p.z + kz), reach: 0.95, done: false, cell: base.cell });
   };
   const parked = (g, spec, lx, lz, yaw) => { put(g, lx, lz, yaw); const t = odd(yaw); solid(lx, lz, t ? spec.l : spec.w, spec.h, t ? spec.w : spec.l); };
   // an objective that can be destroyed is its own mesh, so it can burn

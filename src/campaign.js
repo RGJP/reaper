@@ -147,6 +147,7 @@ class Group {
 const _arcP = new THREE.Vector3(), _arcV = new THREE.Vector3(), _fwd = new THREE.Vector3(0, 0, 1);
 const ARC = 140; // dots in the coin's arc
 const LURE = { range: 22 }; // how far a coin is heard
+const FUSE = 9; // seconds from a charge being set to its going off
 
 export class Campaign {
   constructor(game, save) {
@@ -507,7 +508,8 @@ export class Campaign {
     this.holdTask = job.t || null;
     const beat = Math.floor(this.hold / 0.5);
     this.hold += dt;
-    if (Math.floor(this.hold / 0.5) !== beat) job.camp || job.t.plant ? g.audio.cloth() : g.audio.ping();
+    if (job.t && job.t.plant && Math.floor(this.hold / 0.3) !== Math.floor((this.hold - dt) / 0.3)) g.audio.beep(pl.pos, 1250 + (Math.floor(this.hold / 0.3) % 3) * 180, 0.045, 0.22); // arming it: keypad chirps
+    if (Math.floor(this.hold / 0.5) !== beat) job.camp ? g.audio.cloth() : job.t.plant ? null : g.audio.ping();
     g.hud.progress(job.label, this.hold / job.time);
     if (this.hold >= job.time) {
       this.hold = 0; g.hud.progress(null);
@@ -525,7 +527,7 @@ export class Campaign {
         else { c4.group.position.copy(pl.pos); }
         g.scene.add(c4.group);
         const halo = new THREE.Sprite(this.glowMat.clone()); halo.material.color.set('#ff2a12'); halo.scale.setScalar(0.18); c4.led.add(halo); c4.halo = halo;
-        this.charges.push({ t: job.t, at: g.time + 9, beep: 0, c4 });
+        this.charges.push({ t: job.t, at: g.time + FUSE, beep: 0, c4 });
         g.hud.toast('Charge set: 9 seconds, get clear'); g.audio.magIn();
       } else if (job.t.kind === 'rescue') {
         g.audio.clink(job.t.pos); this.finish(job.t);
@@ -889,7 +891,15 @@ export class Campaign {
     }
     for (let i = this.charges.length - 1; i >= 0; i--) {
       const c = this.charges[i];
-      if (g.time > c.beep) { c.beep = g.time + Math.max(0.12, (c.at - g.time) * 0.12); g.audio.beep(c.c4 ? c.c4.group.position : c.t.pos); c.lit = g.time + 0.06; }
+      // the countdown you can hear: slow beeps at first, then quicker and quicker and higher, and at
+      // the very end one solid tone
+      const left = c.at - g.time, at = c.c4 ? c.c4.group.position : c.t.pos;
+      if (left < 0.45 && !c.tone) { c.tone = true; g.audio.armed(at, left); c.lit = c.at; }
+      else if (!c.tone && g.time > c.beep) {
+        const f = Math.max(0, left / FUSE); // 1 when set, 0 when it goes
+        c.beep = g.time + 0.07 + 0.93 * f ** 1.8;
+        g.audio.beep(at, 1700 + 600 * (1 - f), 0.07, 0.42 + 0.18 * (1 - f)); c.lit = g.time + 0.06;
+      }
       if (c.c4) { c.c4.led.material = g.time < c.lit ? c.c4.on : c.c4.off; c.c4.halo.visible = g.time < c.lit; }
       if (g.time < c.at) continue;
       this.charges.splice(i, 1);

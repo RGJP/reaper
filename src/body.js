@@ -501,9 +501,9 @@ export function buildSoldier(o, fine = true) {
     if (fine) S.chunk(0.03, 0.034, 0.008, -0.04, H + 0.272, Hz - 0.112, '#b79a4a', 'head', { ry: 0.3 });
   }
   if (!oper) {
-    // rucksack, or just a radio pack
-    S.chunk(0.22, 0.26, 0.09, 0, 1.35, 0.22, C.pouch, 'torso', { cam: C.poc, cut: 0.35, top: 0.88 });
-    if (fine) { S.box(0.2, 0.014, 0.004, 0, 1.4, 0.267, C.web, 'torso'); S.box(0.2, 0.014, 0.004, 0, 1.32, 0.267, C.web, 'torso'); }
+    // rucksack, or just a radio pack (not on prisoners and civilians: theirs were taken off them)
+    if (!o.civ) S.chunk(0.22, 0.26, 0.09, 0, 1.35, 0.22, C.pouch, 'torso', { cam: C.poc, cut: 0.35, top: 0.88 });
+    if (fine && !o.civ) { S.box(0.2, 0.014, 0.004, 0, 1.4, 0.267, C.web, 'torso'); S.box(0.2, 0.014, 0.004, 0, 1.32, 0.267, C.web, 'torso'); }
     S.loft([[0, 1.6, 0.004, 0.098, 0.094, 'torso', C.shirt, C.sc, { k: 0.85 }], [0, 1.655, 0.006, 0.083, 0.084, mix('torso', 'head', 0.4), C.shirt, C.sc, { k: 0.85 }]], { seg: fine ? 12 : 7, cap0: false, cap1: false }); // collar
     if (heavy) {
       for (const s of [-1, 1]) { const b = s < 0 ? 'shL' : 'shR'; S.chunk(0.07, 0.15, 0.17, s * 0.287, 1.49, 0.01, C.vest, b, { cut: 0.4, rz: s * 0.12, top: 0.8 }); }

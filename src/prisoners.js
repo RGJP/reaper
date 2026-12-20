@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { CharacterModel } from './character.js';
 
-const JOG = 3.3, _v = new THREE.Vector3(), _f = new THREE.Vector3();
+const JOG = 4.2, _v = new THREE.Vector3(), _f = new THREE.Vector3();
 
 const OUTFITS = [
   { key: 'pow-arden', civ: true, shirt: '#56677a', pants: '#6b6450', shoes: '#2b2722', skin: '#c99a76', hair: '#2a1d14' },
@@ -29,7 +29,7 @@ export class Prisoners {
         m.root.position.set(s.x, s.y, s.z); m.root.rotation.y = s.yaw;
         m.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
         game.scene.add(m.root);
-        const st = { speed: 0, mode: 'ground', onGround: true, crouch: false, captive: true, pitch: 0, weapon: 'none', look: 0, ground: () => 0 };
+        const st = { speed: 0, fwd: 0, side: 0, ready: 0, sprint: false, mode: 'ground', onGround: true, crouch: false, captive: true, pitch: 0, weapon: 'none', look: 0, ground: () => 0 }; // unarmed and running: no gun-ready stance
         cell.people.push({ m, st, base: b, yaw: s.yaw });
       }
       this.list.push({ cell, base: b });
@@ -49,7 +49,7 @@ export class Prisoners {
     const g = this.g, C = this.c, pos = p.m.root.position, poi = base.poi;
     const gate = base.gates.reduce((a, b) => (Math.hypot(b.x - pos.x, b.z - pos.z) < Math.hypot(a.x - pos.x, a.z - pos.z) ? b : a), base.gates[0]);
     // out of the open door first, then on through the compound
-    const t = base.tasks.find((x) => x.kind === 'rescue'), door = t ? { x: t.pos.x, z: t.pos.z } : { x: pos.x, z: pos.z };
+    const door = base.cell && base.cell.exit ? base.cell.exit : { x: pos.x, z: pos.z };
     const pts = [door];
     const grid = C.gridAt(door.x, door.z);
     if (gate) {
@@ -80,7 +80,7 @@ export class Prisoners {
     const r = p.m.root, want = Math.atan2(-b.vel.x, -b.vel.z), hs = Math.hypot(b.vel.x, b.vel.z);
     if (hs > 0.3) r.rotation.y += Math.atan2(Math.sin(want - r.rotation.y), Math.cos(want - r.rotation.y)) * (1 - Math.exp(-dt * 8));
     r.position.copy(b.pos);
-    p.st.speed = hs;
+    p.st.speed = hs; p.st.fwd = hs; p.st.onGround = b.onGround;
     // gone: far off, or out of the player's view and not close
     const cam = g.camera, d = cam.position.distanceTo(b.pos);
     cam.getWorldDirection(_f); _v.copy(b.pos).setY(b.pos.y + 1).sub(cam.position).normalize();

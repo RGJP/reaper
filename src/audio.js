@@ -744,7 +744,9 @@ export class Audio {
     this._noise(this.master, t + 0.05, 0.3, 480, 2.5, 0.28);
   }
   clink(pos) { if (this.ctx) { const { node } = this._out(pos), t = this.ctx.currentTime; this._tone(node, t, 0.05, 1900, 1500, 0.2, 'triangle'); this._noise(node, t, 0.04, 2600, 2, 0.2); } }
-  beep(pos) { if (this.ctx) { const { node } = this._out(pos), t = this.ctx.currentTime; this._tone(node, t, 0.07, 1750, 1750, 0.5, 'square'); } }
+  beep(pos, f = 1750, dur = 0.07, vol = 0.5) { if (this.ctx) { const { node } = this._out(pos), t = this.ctx.currentTime; this._tone(node, t, dur, f, f, vol, 'square'); } }
+  // the last moment before a charge goes: one solid, rising tone
+  armed(pos, dur) { if (this.ctx) { const { node } = this._out(pos), t = this.ctx.currentTime; this._tone(node, t, dur, 2100, 3000, 0.45, 'square'); } }
   sirenOn(key) { return !!(this.alarms && this.alarms.some((a) => a.key === key)); }
   // the siren's horn shot out: it dies away with a falling whine
   stopSiren(key) {
