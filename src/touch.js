@@ -134,7 +134,10 @@ export class TouchControls {
     // a dressing or a plate in hand: USE puts it on (held down, like the trigger on a desktop),
     // unless there is something right here to pick up or open
     if (name === 'use' && this.healing()) { p.heal = true; i.mouse.l = true; i.mPressed.l = true; return; }
-    // FIRE or AIM with a coin, a grenade or a dressing in hand: back to the last gun, and straight on with it
+    // FIRE with a grenade or the coin in hand throws it, the same as holding a finger on the screen: held
+    // down it draws the arc (and dragging turns it), let go it flies. The hotbar is for going back to a gun.
+    if (a.mouse && this.throwing()) { p.throw = true; i.mouse.l = true; i.mPressed.l = true; return; }
+    // FIRE or AIM with a dressing in hand, AIM with a grenade: back to the last gun, and straight on with it
     const swapped = (a.mouse || a.aim) && this.onFoot() && this.g.player.toGun();
     if (swapped && a.mouse) this.g.player.fireCd = 0; // no equip pause: the round goes when the button is pressed
     if (a.mouse) { i.mouse.l = true; i.mPressed.l = true; }
