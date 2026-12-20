@@ -229,14 +229,63 @@ export function mast(h = 22) {
   box(g, COL.concreteDark, 2.2, 0.3, 2.2, 0, 0.1, 0);
   return g;
 }
+// A rod from point a to point b (THREE.Vector3s), for struts and braces.
+function rod(g, c, r, a, b, seg = 6) {
+  const d = b.clone().sub(a), m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), seg), paint(c));
+  m.position.copy(a).add(b).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); g.add(m); return m;
+}
+// A satellite-communications trailer: a single-axle trailer on its levelling jacks, the equipment
+// cabinet at the back, and a 2.6 m parabolic dish on a turntable and yoke, raised 35 degrees and held
+// with its feed horn out at the focus on three struts.
 export function dish() {
-  const g = new THREE.Group();
-  box(g, COL.olive, 2.0, 0.8, 3.4, 0, 0.9, 0); for (const s of [-1, 1]) for (const z of [-0.9, 0.9]) wheel(g, 0.42, 0.26, s * 1.05, 0.42, z);
-  cyl(g, COL.greyDark, 0.2, 0.3, 1.2, 0, 1.9, 0); const d = new THREE.Group(); d.position.set(0, 2.9, 0); d.rotation.set(-0.6, 0, 0); g.add(d);
-  const b = new THREE.Mesh(new THREE.SphereGeometry(1.7, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.33), new THREE.MeshLambertMaterial({ color: '#c6c8c2' }));
-  b.rotation.x = Math.PI / 2; b.position.z = 1.1; b.scale.y = 0.7; d.add(b);
-  const b2 = b.clone(); b2.scale.set(-0.98, 0.69, 0.98); d.add(b2);
-  cyl(d, COL.greyDark, 0.04, 0.04, 1.6, 0, 0, -0.5, Math.PI / 2); box(d, COL.black, 0.2, 0.2, 0.3, 0, 0, -1.3);
+  const g = new THREE.Group(), V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+  // trailer: rails, deck, drawbar and hitch, axle, wheels and mudguards, jacks
+  for (const s of [-1, 1]) box(g, COL.black, 0.12, 0.16, 3.4, s * 0.7, 0.72, 0.2);
+  box(g, COL.oliveDark, 1.95, 0.1, 3.3, 0, 0.85, 0.2);
+  for (const s of [-1, 1]) box(g, COL.olive, 0.05, 0.22, 3.3, s * 0.97, 0.9, 0.2); // deck edge
+  for (const s of [-1, 1]) rod(g, COL.black, 0.045, V3(s * 0.7, 0.72, -1.4), V3(0, 0.62, -2.75));
+  box(g, COL.greyDark, 0.16, 0.12, 0.3, 0, 0.6, -2.85); cyl(g, COL.steel, 0.07, 0.07, 0.08, 0, 0.6, -2.97, Math.PI / 2, 0, 0, 10);
+  cyl(g, COL.greyDark, 0.04, 0.04, 0.6, 0.12, 0.45, -2.35, 0, 0, 0, 6); cyl(g, COL.tire, 0.09, 0.09, 0.06, 0.12, 0.12, -2.35, 0, 0, Math.PI / 2, 10); // jockey wheel
+  box(g, COL.black, 1.7, 0.1, 0.1, 0, 0.42, 0.5);
+  for (const s of [-1, 1]) {
+    wheel(g, 0.4, 0.26, s * 1.1, 0.4, 0.5);
+    box(g, COL.black, 0.32, 0.04, 1.0, s * 1.1, 0.88, 0.5); box(g, COL.black, 0.32, 0.3, 0.04, s * 1.1, 0.74, 0.0); box(g, COL.black, 0.32, 0.3, 0.04, s * 1.1, 0.74, 1.0);
+    for (const z of [-1.3, 1.7]) { // levelling jacks, wound down onto their pads
+      box(g, COL.yellow, 0.1, 0.1, 0.34, s * 0.82, 0.74, z); cyl(g, COL.steel, 0.035, 0.035, 0.7, s * 0.82, 0.38, z, 0, 0, 0, 6);
+      box(g, COL.greyDark, 0.22, 0.04, 0.22, s * 0.82, 0.02, z); cyl(g, COL.black, 0.02, 0.02, 0.14, s * 0.82, 0.86, z, 0, 0, 0, 5);
+    }
+  }
+  // the equipment cabinet: doors, louvres, an air conditioner, a cable to the pedestal
+  box(g, COL.olive, 1.7, 1.05, 0.9, 0, 1.425, 1.35);
+  box(g, COL.oliveDark, 1.76, 0.06, 0.96, 0, 1.98, 1.35);
+  box(g, COL.black, 0.02, 0.9, 0.02, 0, 1.42, 1.81);
+  for (const x of [-0.42, 0.42]) { box(g, COL.greyDark, 0.06, 0.12, 0.04, x * 0.2 + (x > 0 ? 0.06 : -0.06), 1.45, 1.82); for (let i = 0; i < 5; i++) box(g, COL.black, 0.5, 0.025, 0.02, x, 1.12 + i * 0.07, 1.81); }
+  box(g, '#c9c6bd', 0.6, 0.42, 0.3, 0.45, 1.5, 0.75); box(g, COL.greyDark, 0.5, 0.3, 0.02, 0.45, 1.5, 0.59); cyl(g, COL.black, 0.13, 0.13, 0.03, 0.45, 1.5, 0.585, Math.PI / 2, 0, 0, 12);
+  rod(g, COL.black, 0.03, V3(-0.5, 0.92, 0.9), V3(-0.25, 0.92, -0.1));
+  // pedestal, turntable and yoke
+  cyl(g, COL.greyDark, 0.42, 0.48, 0.18, 0, 0.99, -0.3, 0, 0, 0, 16);
+  cyl(g, '#bdbfb9', 0.3, 0.34, 0.75, 0, 1.45, -0.3, 0, 0, 0, 14);
+  cyl(g, COL.greyDark, 0.44, 0.44, 0.1, 0, 1.87, -0.3, 0, 0, 0, 16);
+  for (const s of [-1, 1]) { box(g, '#bdbfb9', 0.1, 0.55, 0.36, s * 0.36, 2.18, -0.3); cyl(g, COL.greyDark, 0.1, 0.1, 0.06, s * 0.43, 2.36, -0.3, 0, 0, Math.PI / 2, 10); }
+  // the antenna, raised 35 degrees towards -Z about the yoke's axis
+  const el = new THREE.Group(); el.position.set(0, 2.36, -0.3); el.rotation.x = -(Math.PI / 2 - 0.61); g.add(el);
+  cyl(el, '#bdbfb9', 0.08, 0.08, 0.76, 0, 0, 0, 0, 0, Math.PI / 2, 10); // elevation shaft
+  box(el, '#bdbfb9', 0.5, 0.28, 0.5, 0, 0.16, 0); // the hub mount
+  const R = 1.3, F = 0.78, D = R * R / (4 * F), y0 = 0.32, rims = 18, pts = [];
+  for (let i = 0; i <= rims; i++) { const r = (i / rims) * R; pts.push(new THREE.Vector2(r, r * r / (4 * F))); } // the reflecting face
+  pts.push(new THREE.Vector2(R + 0.04, D - 0.01), new THREE.Vector2(R + 0.04, D - 0.07)); // the rolled rim
+  for (let i = rims; i >= 0; i--) { const r = (i / rims) * R; pts.push(new THREE.Vector2(Math.max(r, 0.001), r * r / (4 * F) - 0.05)); } // the back skin
+  const face = new THREE.Mesh(new THREE.LatheGeometry(pts, 40), new THREE.MeshLambertMaterial({ color: '#d4d5d0', side: THREE.DoubleSide }));
+  face.position.y = y0; el.add(face);
+  cyl(el, '#bdbfb9', 0.3, 0.22, 0.12, 0, y0 - 0.1, 0, 0, 0, 0, 14); // hub behind the vertex
+  for (let k = 0; k < 8; k++) { // back ribs from the hub out to near the rim
+    const a = (k / 8) * Math.PI * 2, c = Math.cos(a), s2 = Math.sin(a), r1 = 0.28, r2 = R - 0.08;
+    rod(el, '#a9aba5', 0.025, V3(c * r1, y0 - 0.14, s2 * r1), V3(c * r2, y0 + r2 * r2 / (4 * F) - 0.08, s2 * r2), 4);
+  }
+  const focus = V3(0, y0 + F, 0);
+  for (const a of [Math.PI / 2, Math.PI / 2 + 2.094, Math.PI / 2 + 4.189]) rod(el, '#a9aba5', 0.022, V3(Math.cos(a) * (R - 0.05), y0 + D, Math.sin(a) * (R - 0.05)), focus.clone().add(V3(0, 0.06, 0)), 5);
+  cyl(el, COL.greyDark, 0.05, 0.13, 0.22, 0, y0 + F - 0.05, 0, 0, 0, 0, 10); // feed horn, mouth to the dish
+  box(el, COL.white, 0.12, 0.2, 0.12, 0, y0 + F + 0.15, 0); // the LNB / transceiver behind it
   return g;
 }
 // Surface-to-air launcher: a truck bed with four raised tubes.
