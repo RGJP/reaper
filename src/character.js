@@ -19,8 +19,6 @@ const _lq = Q4(), _lq2 = Q4(), _lq3 = Q4(), _lv = V3(), _lp = { knee: V3(), ankl
 const _ey2 = new THREE.Euler(0, 0, 0, 'ZYX'); // a leg: swung out, after rolling on its own axis
 const _qi = Q4(), _qj = Q4(), _q = Q4(), _qt = Q4(), _qg = Q4(), _qh = Q4(), _q1 = Q4(), _q2 = Q4(), _eu = new THREE.Euler(), _ey = new THREE.Euler(0, 0, 0, 'YXZ');
 // Where a dead fighter's weapon comes to rest beside them: its grip and muzzle.
-const DROP_YAW = -0.3;
-export const GUN_DROP = { grip: new THREE.Vector3(0.52, 0, 0.3), tip: new THREE.Vector3(0.52 - Math.sin(DROP_YAW) * 0.6, 0, 0.3 - Math.cos(DROP_YAW) * 0.6) };
 // Ways a body can come to rest. Hands and feet are [x, distance from the hips towards the head]
 // for the body's left then right side; some are mirrored at random. `bend` curls the spine sideways.
 const REST = [
@@ -232,30 +230,52 @@ export class CharacterModel {
     else { turn(H, 'x', -0.35 * bk + 0.2 * up * s.fallK, kf); turn(H, 'y', 0, kf); turn(H, 'z', 0, kf); }
     // the feet stay where they stood; with the body over, they are behind it
     const hi = _qi.copy(this.hips.quaternion).invert();
+    // straight down and the way the body faces, in the torso's space; the arms follow a little late
+    this.torso.updateMatrix(); _q2.copy(this.hips.quaternion).multiply(this.torso.quaternion).invert();
+    const down = _dn.set(0, -1, 0).applyQuaternion(_q2), fwd = _df.set(0, 0, -1).applyQuaternion(_q2).sub(_t2.copy(down).multiplyScalar(-down.z)).normalize(), ka = 1 - Math.exp(-9 * dt);
     for (const i of [0, 1]) {
       const side = i ? 1 : -1, bent = P.leg === i ? 1 : 0;
       _v.set(side * 0.11, g(side * 0.11, -up * h * sa) + 0.1 + bent * 0.18 * bk, -up * h * sa - bent * 0.12 * bk).sub(this.hips.position).applyQuaternion(hi);
       _gv.set(side * 0.15, 0.1, -1).applyQuaternion(hi);
       this.limb(this.hp[i], this.kn[i], THIGH, SHIN, -1, _v, _gv, kf);
       turn(this.an[i].rotation, 'x', 0, kf);
-      // the arms: hands to the wound while he sags, then thrown out by the fall, trailing it
+      // the arms: the gun let go, they hang dead from the shoulders, straight down whichever way the body
+      // is tipping and trailing the fall (a hand to the wound first, if it is in the gut)
       const clutch = P.clutch ? bk * (1 - s.fallK) : 0, fl = s.fallK;
-      _fv.set(side * (0.24 + 0.12 * fl) * (1 - clutch) + side * 0.07 * clutch, -0.5 + 0.38 * fl - 0.05 * clutch, -0.06 - up * 0.3 * fl - 0.16 * clutch).add(SHOULDER[i]);
-      this.arm(i, _fv, side, -0.4, 0.4, kf); this.hand(i, null, kf);
+      _fv.copy(down).multiplyScalar(0.55).addScaledVector(fwd, up * 0.15 * fl).add(_t1.set(side * 0.05, 0, 0));
+      _fv.lerp(_t1.set(side * 0.07, -0.55, -0.22), clutch).add(SHOULDER[i]);
+      this.arm(i, _fv, side * 0.3, -0.2, 1, ka); this.hand(i, null, ka);
     }
     return true;
   }
 
-  // The weapon slips out of a dead fighter's hands and settles on its side, flat on the ground.
+  // The weapon is let go: from where it was in his hands it drops, turning over as it goes, and comes to
+  // rest flat on its side where it hits the ground, pointing the way it fell.
   dropGun(dt, s) {
-    const mt = this.weaponMount, k = 1 - Math.exp(-9 * dt), y0 = s.dropY || 0, y1 = s.dropTip ?? y0;
+    const mt = this.weaponMount, R = Math.random;
     this.dropped = true;
-    _qt.copy(this.hips.quaternion).multiply(this.torso.quaternion).invert(); // from the body's space to the torso's
-    _v.copy(GUN_DROP.grip); _v.y = y0 + 0.04;
-    _v.divideScalar(SIZE).sub(this.hips.position).applyQuaternion(_q.copy(this.hips.quaternion).invert()).sub(this.torso.position).applyQuaternion(_q.copy(this.torso.quaternion).invert());
-    mt.position.lerp(_v, k);
-    mt.quaternion.slerp(_qt.multiply(_q.setFromEuler(_eu.set(Math.atan2(y1 - y0, 0.8), DROP_YAW, Math.PI / 2, 'YXZ'))), k);
-    _eu.order = 'XYZ';
+    this.torso.updateWorldMatrix(true, false);
+    let D = this.gunFall;
+    if (!D) {
+      mt.updateMatrix(); _ma.multiplyMatrices(this.torso.matrixWorld, mt.matrix);
+      D = this.gunFall = { p: V3(), q: Q4(), sc: V3(), v: V3(), axis: V3(), spin: 0, down: false };
+      _ma.decompose(D.p, D.q, D.sc);
+      _v.set(R() - 0.5, 0, R() - 0.5).normalize().multiplyScalar(0.4 + R() * 0.5); D.v.set(_v.x, 0.4 + R() * 0.6, _v.z); // a little toss as the hands open
+      D.axis.set(1, 0, (R() - 0.5) * 0.8).normalize().applyQuaternion(D.q); D.spin = (R() < 0.5 ? -1 : 1) * (2 + R() * 2.5);
+    }
+    const gnd = (x, z) => (s.groundW ? s.groundW(x, z) : this.root.position.y);
+    if (!D.down) {
+      D.v.y -= 9.8 * dt; D.p.addScaledVector(D.v, dt);
+      D.q.premultiply(_q.setFromAxisAngle(D.axis, D.spin * dt));
+      const gy = gnd(D.p.x, D.p.z);
+      if (D.p.y < gy + 0.06) { // down: flat on its side, along the way the barrel was pointing
+        D.down = true; D.p.y = gy + 0.04;
+        _v.set(0, 0, -1).applyQuaternion(D.q); const yaw = Math.atan2(-_v.x, -_v.z), tx = D.p.x - Math.sin(yaw) * 0.6, tz = D.p.z - Math.cos(yaw) * 0.6;
+        D.rest = Q4().setFromEuler(_eu.set(Math.atan2(gnd(tx, tz) - gy, 0.6), yaw, Math.PI / 2, 'YXZ')); _eu.order = 'XYZ';
+      }
+    } else D.q.slerp(D.rest, 1 - Math.exp(-14 * dt));
+    _ma.compose(D.p, D.q, D.sc); _mb.copy(this.torso.matrixWorld).invert().multiply(_ma);
+    _mb.decompose(mt.position, mt.quaternion, _v);
   }
 
   // Both feet, whatever the legs are up to: standing braced, walking, running, creeping or kneeling.
@@ -345,6 +365,7 @@ export class CharacterModel {
   update(dt, s) {
     this.unfixLegs();
     if (s.mode === 'dead') { this.lieDown(dt, s); this.dropGun(dt, s); return; }
+    this.gunFall = null;
     if (s.climb) { this.fall = null; this.clock += dt; this.climbPose(dt, s); return; }
     this.climbAge = 0; if (this.clb) this.clb = null;
     this.fall = null; this.clock += dt;
@@ -740,4 +761,4 @@ export class CharacterModel {
     this.hand(0, _qh, ka);
   }
 }
-const _pole = V3(), _fv = V3();
+const _pole = V3(), _fv = V3(), _dn = V3(), _df = V3(); // (_dn, _df: a falling body's down and forward, kept apart from what the arm solver uses)

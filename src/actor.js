@@ -1,6 +1,6 @@
 // Base class for every combatant (player and bots).
 import * as THREE from 'three';
-import { CharacterModel, GUN_DROP, GUN_SIZE } from './character.js';
+import { CharacterModel, GUN_SIZE } from './character.js';
 import { clamp as lim } from './util.js';
 import { Gun } from './guns.js';
 import { createItemModel } from './weapons.js';
@@ -207,7 +207,7 @@ export class Actor {
       const P = this.game.physics, p = this.pos;
       s.deadT = this.deadT;
       s.ground = (x, z) => lim(P.groundAt(p.x + x * c + z * n, p.z - x * n + z * c, p.y + 0.7, 0.05) - p.y, -0.7, 0.7);
-      s.dropY = s.ground(GUN_DROP.grip.x, GUN_DROP.grip.z); s.dropTip = s.ground(GUN_DROP.tip.x, GUN_DROP.tip.z);
+      s.groundW = (x, z) => P.groundAt(x, z, p.y + 1.5, 0.05); // the same, at a point in the world (where a dropped gun lands)
     }
     // a wall right in front: how far the gun would go into it, were it held where it is pointed
     s.block = 0;
