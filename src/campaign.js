@@ -149,6 +149,14 @@ const ARC = 140; // dots in the coin's arc
 const LURE = { range: 22 }; // how far a coin is heard
 const FUSE = 9; // seconds from a charge being set to its going off
 
+// what is being done, said as it is being done: "Copy the radio keys" becomes "Copying the radio keys"
+const ING = { Copy: 'Copying', Download: 'Downloading', Cut: 'Cutting', Set: 'Setting', Rest: 'Resting', Free: 'Freeing', Destroy: 'Destroying', Plant: 'Planting', Hack: 'Hacking' };
+function doing(label) {
+  const [w, ...rest] = String(label).split(' ');
+  const v = ING[w] || (/[^aeiou]e$/.test(w) ? w.slice(0, -1) + 'ing' : w + 'ing');
+  return [v, ...rest].join(' ');
+}
+
 export class Campaign {
   constructor(game, save) {
     this.g = game; this.save = save;
@@ -489,7 +497,7 @@ export class Campaign {
         // one site at a time, and at each its objectives in the order that makes sense
         if (b !== this.current()) wait = `${HANDLER} has no orders for this site yet`;
         else if (t.after && !t.after.done) wait = `${t.after.label} first`;
-        else job = { t, b, label: t.plant ? 'Plant charge' : t.kind === 'rescue' ? 'Cut the padlock' : t.label, time: t.plant ? 1.6 : t.kind === 'rescue' ? 2.6 : 4 };
+        else job = { t, b, label: t.plant ? 'Set the charge' : t.kind === 'rescue' ? 'Cut the padlock' : t.label, time: t.plant ? 1.6 : t.kind === 'rescue' ? 2.6 : 4 };
       }
     }
     if (!job && wait) { if (this.hold) g.hud.progress(null); this.hold = 0; this.holdTask = null; g.hud.prompt(wait); return true; }
@@ -511,7 +519,7 @@ export class Campaign {
     if (job.t && job.t.plant && Math.floor(this.hold / 0.3) !== Math.floor((this.hold - dt) / 0.3)) g.audio.beep(pl.pos, 1250 + (Math.floor(this.hold / 0.3) % 3) * 180, 0.045, 0.1); // arming it: keypad chirps
     if (Math.floor(this.hold / 0.5) !== beat) job.camp ? g.audio.cloth() : job.t.plant ? null : job.t.kind === 'rescue' ? g.audio.creak(job.t.pos) : null;
     if (job.t && !job.t.plant && job.t.kind !== 'rescue' && Math.floor(this.hold / 0.35) !== Math.floor((this.hold - dt) / 0.35)) g.audio.chirp(job.t.pos); // the download ticking over
-    g.hud.progress(job.label, this.hold / job.time);
+    g.hud.progress(doing(job.label), this.hold / job.time);
     if (this.hold >= job.time) {
       this.hold = 0; g.hud.progress(null);
       if (job.camp) {
@@ -1077,11 +1085,7 @@ export class Campaign {
       const k = this.bases.indexOf(b) + 1, wait = (t) => (t.after && !t.after.done ? ' <em>after the keys</em>' : '');
       html(this.panel, `<h4>${b.name}<em>Site ${k} of ${this.bases.length}</em></h4>` + b.tasks.map((t) => `<p class="${t.done ? 'done' : ''}">${t.label}${t.armed && !t.done ? ' <em>charge set</em>' : wait(t)}</p>`).join('') + (TOUCH ? (this.pending ? '<small><span class="new">New intel</span> · tap to read</small>' : '') : `<small><b>J</b> ${this.pending ? '<span class="new">new intel</span>' : 'briefing'}</small>`));
     }
-    let lvl = 0;
-    if (show) for (const gr of this.groups) { if (gr.state <= lvl) continue; const m = gr.members.find((s) => s.alive); if (m && Math.hypot(m.pos.x - pl.pos.x, m.pos.z - pl.pos.z) < 220) lvl = gr.state; }
-    // only when they are on to something: being inside a base is plain enough without a banner
-    const txt = ['', 'ENEMY SUSPICIOUS', 'ENEMY SEARCHING', 'COMBAT'][lvl];
-    style(this.alertEl, 'display', show && lvl ? 'block' : 'none');
-    html(this.alertEl, txt); this.alertEl.className = 'alert l' + lvl;
+    // no words for how alert they are: the map's markers say it (and the shooting does), as in life
+    style(this.alertEl, 'display', 'none');
   }
 }

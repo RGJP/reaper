@@ -239,23 +239,35 @@ export class HUD {
   unblack(sec) { this.blackRate = 1 / sec; }
 
 
-  banner(text, color = '#fff') {
-    const b = this.el.banner;
-    b.textContent = text; b.style.color = color;
-    b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
+  // Messages: one at a time, in one place high on the screen, each long enough to read. Banners, centre
+  // messages and toasts all wait their turn; the same message twice is shown once, and if small notes pile
+  // up the oldest of them are skipped (the big ones never are).
+  banner(text, color = '#fff') { this._say('banner', [text, color], 3.0, true); }
+  center(text, sub = '') { this._say('center', [text, sub], sub ? 3.2 : 2.6, true); }
+  toast(text, secs = 1.8) { this._say('toast', [text], Math.max(2.3, secs), false); }
+  _say(kind, args, dur, big) {
+    const q = this.msgQ || (this.msgQ = []), key = kind + '|' + args.join('|');
+    if (this.msgNow === key || q.some((m) => m.key === key)) return;
+    if (!big) { const small = q.filter((m) => !m.big); if (small.length >= 3) q.splice(q.indexOf(small[0]), 1); }
+    q.push({ kind, args, dur, key, big });
+    if (!this.msgBusy) this._nextMsg();
   }
-
-  center(text, sub = '') {
-    const c = this.el.center;
-    c.innerHTML = `<div class="big">${text}</div>${sub ? `<div class="sub">${sub}</div>` : ''}`;
-    c.classList.remove('show'); void c.offsetWidth; c.classList.add('show');
-  }
-
-  toast(text, secs = 1.8) {
-    const d = document.createElement('div'); d.className = 'toast'; d.textContent = text;
-    this.el.toasts.appendChild(d);
-    while (this.el.toasts.children.length > 4) this.el.toasts.firstChild.remove();
-    setTimeout(() => d.remove(), secs * 1000);
+  _nextMsg() {
+    const m = this.msgQ.shift();
+    if (!m) { this.msgBusy = false; this.msgNow = null; return; }
+    this.msgBusy = true; this.msgNow = m.key;
+    const d = this.msgQ.length >= 2 ? Math.max(1.8, m.dur * 0.75) : m.dur; // a little quicker when more are waiting
+    if (m.kind === 'banner') {
+      const b = this.el.banner; b.textContent = m.args[0]; b.style.color = m.args[1]; b.style.animationDuration = d + 's';
+      b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
+    } else if (m.kind === 'center') {
+      const c = this.el.center; c.innerHTML = `<div class="big">${m.args[0]}</div>${m.args[1] ? `<div class="sub">${m.args[1]}</div>` : ''}`; c.style.animationDuration = d + 's';
+      c.classList.remove('show'); void c.offsetWidth; c.classList.add('show');
+    } else {
+      const t = document.createElement('div'); t.className = 'toast'; t.textContent = m.args[0]; t.style.animationDuration = d + 's';
+      this.el.toasts.replaceChildren(t); setTimeout(() => t.remove(), d * 1000);
+    }
+    setTimeout(() => this._nextMsg(), d * 1000 + 180);
   }
 
   renderHotbar(pl) {
@@ -355,7 +367,11 @@ export class HUD {
     if (this._busy !== busy) { this._busy = busy; document.getElementById('hud').classList.toggle('busy', busy); }
     if (!busy) { setStyle(p, 'display', 'none'); return; }
     setStyle(p, 'display', 'block');
-    setText(p.querySelector('.label'), label === 'Reloading' ? '' : label || ''); // the hands show what is being done
+    // a task (copying, cutting, setting a charge) gets a solid panel saying what is going on and how far along
+    // it is; reloading and healing just the thin bar, as the hands show what is being done
+    const task = !!label && label !== 'Reloading', txt = task ? `<span>${label}…</span><em>${Math.floor(Math.min(1, frac) * 100)}%</em>` : '';
+    if (p._task !== task) { p._task = task; p.classList.toggle('task', task); }
+    if (p._txt !== txt) { p._txt = txt; p.querySelector('.label').innerHTML = txt; }
     const w = `${(Math.min(1, frac) * 100).toFixed(1)}%`;
     if (p._w !== w) { p._w = w; p.querySelector('.bar i').style.width = w; }
   }

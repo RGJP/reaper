@@ -569,3 +569,13 @@ html.touch #menu, html.touch #pause .pz-main, html.touch #endscreen { touch-acti
 
 /* a rest at a bivouac ends on a fade through black */
 #blackout { position: fixed; inset: 0; z-index: 45; background: #000; opacity: 0; pointer-events: none; }
+
+/* ---------- messages: one slot, high up, one at a time (see hud._say) ---------- */
+#banner, #centerMsg { top: 19%; }
+#toasts, html.touch #toasts { top: 19%; bottom: auto; }
+.toast { font-size: 15px; padding: 6px 14px; background: rgba(12, 15, 14, 0.8); }
+/* a task in progress: a solid panel, what is being done and how far along */
+#progress.task { width: auto; min-width: 230px; padding: 9px 14px 11px; background: rgba(12, 15, 14, 0.85); }
+#progress.task .label { position: static; text-shadow: none; display: flex; justify-content: space-between; gap: 16px; font-size: 15px; letter-spacing: 0.4px; opacity: 1; color: #f2f3ee; margin-bottom: 8px; text-transform: none; }
+#progress.task .label em { font-style: normal; color: #c9cdbf; font-variant-numeric: tabular-nums; }
+#progress.task .bar { height: 5px; background: rgba(255, 255, 255, 0.2); }
