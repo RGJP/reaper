@@ -8,6 +8,7 @@ import { noiseMap, weathered } from './surface.js';
 import { Grass, bushFar, bushGeometry, firFar, firGeometry, leafMaterial, leafyFar, leafyGeometry } from './flora.js';
 import { Noise2D, fbm, smoothstep, clamp, lerp, mulberry32 } from './util.js';
 import { buildLakeLife } from './lakelife.js';
+import { buildLitter } from './litter.js';
 import { Interiors } from './interiors.js';
 
 export const HALF = 560;
@@ -1156,6 +1157,7 @@ export class World {
     this.buildRocks();
     this.buildTrees();
     this.buildUnderbrush();
+    buildLitter(this, { FOREST, SNOW, DESERT, SWAMP, AUTUMN });
     this.finalizeParts();
   }
 
