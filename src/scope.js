@@ -2,7 +2,7 @@
 // view: the scene is drawn across the window at the optic's magnification, and only the far edges
 // fall away into the dark of the tube. That shading and the reticle are an overlay (#scope in
 // index.html and style.css).
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 
 export class Scope {
   constructor(game) {
@@ -21,6 +21,7 @@ export class Scope {
     aim.updateProjectionMatrix(); aim.updateMatrixWorld();
   }
 
-  // (the same layers as the main camera at this moment: our own body is left out, as it is in first person)
-  render() { this.aim.layers.mask = this.g.camera.layers.mask; this.g.renderer.render(this.g.scene, this.aim); }
+  // The camera the world is drawn with (by the post pass, gfx.js), with the same layers as the main
+  // camera at this moment: our own body is left out, as it is in first person.
+  aimCamera() { this.aim.layers.mask = this.g.camera.layers.mask; return this.aim; }
 }

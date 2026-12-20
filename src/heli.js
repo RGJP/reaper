@@ -5,7 +5,7 @@
 // spool up before it will lift, the nose dips to gather speed and rises to brake, it banks into
 // turns and sideslips, settles softly on the skids and blows dust and snow about near the ground.
 // Fly it into something, drop it in, or take too much fire, and it comes down in pieces.
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { helicopter, box } from './props.js';
 import { bakeGeometry, vertexMat } from './merge.js';
 import { clamp, damp } from './util.js';

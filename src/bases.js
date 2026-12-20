@@ -2,7 +2,7 @@
 // the roads come in, a cross of clear lanes, and a module (headquarters, barracks, motor pool,
 // helipad...) in each quarter. Building one also records what the campaign needs to run it:
 // guard posts, patrol loops, objectives and parked vehicles.
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeGeometry, vertexMat } from './merge.js';
 import * as P from './props.js';

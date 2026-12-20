@@ -1,7 +1,7 @@
 // Life on the roads: armoured 4x4s and cargo trucks driving between the bases and the villages,
 // in through the gate, a wait, and out again. Each carries a crew who jump out and fight when
 // the vehicle runs into the player or a fight; blown up, it stays a burnt-out wreck.
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { bakeGeometry, vertexMat } from './merge.js';
 import { jeepBody, truckBody, wheel, JEEP, TRUCK, COL } from './props.js';
 import { Car } from './vehicle.js';

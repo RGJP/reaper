@@ -1,6 +1,6 @@
 // Special-forces kit: the recon drone, enemy marking, and the parts of the HUD
 // that go with them (compass, markers, detection arcs, status strip).
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { seeThrough } from './physics.js';
 import { clamp, damp } from './util.js';
 import { makeDrone } from './gear.js';

@@ -1,5 +1,5 @@
 // Base class for every combatant (player and bots).
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { CharacterModel, GUN_DROP, GUN_SIZE } from './character.js';
 import { clamp as lim } from './util.js';
 import { Gun } from './guns.js';

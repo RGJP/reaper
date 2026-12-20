@@ -1,7 +1,7 @@
 // Military hardware: trucks, armour, helicopters, radar and base furniture. Every builder
 // returns a Group of plain meshes facing -Z, which is either baked into the base's merged
 // geometry (parked scenery) or into a single mesh (things that move or blow up).
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 
 const mats = new Map();
 export const paint = (color) => { let m = mats.get(color); if (!m) mats.set(color, (m = new THREE.MeshLambertMaterial({ color }))); return m; };

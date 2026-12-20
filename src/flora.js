@@ -1,5 +1,9 @@
 // Everything that grows: trees and bushes out of leafy cards, and the grass round the camera.
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
+import {
+  attribute, texture, uv, vertexColor, mix, vec2, vec3, vec4, float, floor, fract, dot, screenCoordinate, uniform, sin, cos, positionLocal,
+  positionGeometry, normalViewGeometry, varying, smoothstep, length, cameraPosition, positionView, Fn, textureLoad, ivec2, clamp, step, transformNormalToView,
+} from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32 } from './util.js';
 
@@ -151,28 +155,51 @@ export function bushGeometry() {
 }
 export const firFar = () => crossed(2, 2.95, 10, 2), leafyFar = () => crossed(3, 4.1, 8.7, 2), bushFar = () => crossed(1, 1.1, 1.0, 2, -0.8);
 
-// Their one material: wood keeps its colour, leaves take the plant's.
-export function leafMaterial() {
-  const m = new THREE.MeshLambertMaterial({ vertexColors: true, map: atlas(), alphaTest: 0.42, side: THREE.DoubleSide });
-  const time = { value: 0 };
-  m.userData.time = time;
-  m.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = time;
-    sh.vertexShader = 'attribute float leaf; varying float vLeaf; uniform float uTime;\n' + sh.vertexShader
-      .replace('#include <color_vertex>', `#include <color_vertex>
-        vLeaf = leaf;
-        #ifdef USE_INSTANCING_COLOR
-        vColor.rgb = color.rgb * mix(vec3(1.0), instanceColor.rgb, leaf);
-        #endif`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        #ifdef USE_INSTANCING
-        float sway = leaf * 0.012 * position.y;
-        transformed.xz += sway * vec2(sin(uTime * 1.3 + instanceMatrix[3].x + position.y * 0.6), cos(uTime * 1.1 + instanceMatrix[3].z + position.x));
-        #endif`);
-    sh.fragmentShader = 'varying float vLeaf;\n' + sh.fragmentShader
-      .replace('#include <map_fragment>', 'vec4 tx = texture2D(map, vMapUv); diffuseColor.rgb *= mix(vec3(1.0), tx.rgb * 2.7, vLeaf); diffuseColor.a *= mix(1.0, tx.a, vLeaf);\n if (vLeaf * vViewPosition.z > 0.0 && vViewPosition.z < 1.3 + 0.9 * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584))))) discard; // leaves right in front of the eye melt away')
-      .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
-  };
+// Per-instance data for plants: where the plant stands (xyz) and its leaf colour packed into w (each
+// channel square-rooted to 8 bits). One instanced attribute instead of instanceColor, which would tint
+// the bark as well.
+export function packTint(c) {
+  const q = (v) => Math.round(Math.sqrt(Math.min(1, Math.max(0, v))) * 255);
+  return q(c.r) * 65536 + q(c.g) * 256 + q(c.b);
+}
+const unpackTint = (w) => {
+  const r = floor(w.div(65536)), g = floor(w.sub(r.mul(65536)).div(256)), b = w.sub(r.mul(65536)).sub(g.mul(256));
+  return vec3(r, g, b).div(255).pow(2);
+};
+// the fixed fine pattern leaves dissolve in (interleaved gradient noise, per pixel)
+export const dither = () => fract(fract(dot(floor(screenCoordinate.xy), vec2(0.06711056, 0.00583715))).mul(52.9829189));
+
+let atlasTex = null;
+export const leafAtlas = () => atlasTex || (atlasTex = atlas());
+export const LEAF_TIME = uniform(0);
+
+// Their one material: wood keeps its colour, leaves take the plant's (from iorig, when `tinted`). With
+// `fade`, the plant dissolves in or out with distance over the last `band` metres before `reach`; the
+// near (real) plant and the far (flat picture) one use complementary halves of the same pattern.
+export function leafMaterial({ tinted = false, fade = null } = {}) {
+  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.78, metalness: 0 });
+  const leaf = attribute('leaf', 'float'), io = tinted || fade ? attribute('iorig', 'vec4') : null;
+  const tx = texture(leafAtlas(), uv());
+  const tint = tinted ? mix(vec3(1), unpackTint(io.w), leaf) : vec3(1);
+  m.colorNode = vertexColor().rgb.mul(tint).mul(mix(vec3(1), tx.rgb.mul(2.7), leaf));
+  m.opacityNode = mix(float(1), tx.a, leaf);
+  m.alphaTest = 0.42; m.alphaToCoverage = true;
+  // the wind: leaves sway, more of them the higher up the plant
+  const ph = io ? io.xz : positionLocal.xz.mul(0.15);
+  const sway = leaf.mul(0.012).mul(positionGeometry.y);
+  m.positionNode = positionLocal.add(vec3(sin(LEAF_TIME.mul(1.3).add(ph.x).add(positionGeometry.y.mul(0.6))), 0, cos(LEAF_TIME.mul(1.1).add(ph.y).add(positionGeometry.x))).mul(sway));
+  // lit the same from either side of a card (no flipped normals at the back)
+  m.normalNode = normalViewGeometry;
+  const fadeK = fade ? varying(smoothstep(fade.reach - fade.band, fade.reach, length(io.xyz.sub(cameraPosition)))) : null;
+  const eye = positionView.z.negate();
+  m.maskNode = Fn(() => {
+    const d = dither();
+    // leaves right in front of the eye melt away
+    const ok = leaf.greaterThan(0).and(eye.lessThan(d.mul(0.9).add(1.3))).not().toVar();
+    if (fade) ok.assign(ok.and(fade.near ? d.greaterThanEqual(fadeK) : d.lessThan(fadeK)));
+    return ok;
+  })();
+  m.userData.time = LEAF_TIME;
   return m;
 }
 
@@ -180,9 +207,8 @@ export function leafMaterial() {
 // A square of tufts that stays round the camera; each tuft has its fixed place in the world, and
 // reads the ground's height and colour there from two small textures. One draw call.
 const SPAN = 56;
-const f1 = (v) => v.toFixed(6);
 export class Grass {
-  constructor(heights, ground, W1, half, count = 7000) {
+  constructor(heights, ground, W1, half, count = 9000) {
     const tex = cutout(128, 64, (x) => {
       const r = mulberry32(2);
       for (let i = 0; i < 34; i++) {
@@ -197,34 +223,36 @@ export class Grass {
     const geo = new THREE.InstancedBufferGeometry(); geo.index = base.index; for (const k of ['position', 'normal', 'uv']) geo.setAttribute(k, base.attributes[k]);
     const r = mulberry32(77), seed = new Float32Array(count * 4); for (let i = 0; i < seed.length; i++) seed[i] = r();
     geo.setAttribute('seed', new THREE.InstancedBufferAttribute(seed, 4)); geo.instanceCount = count;
-    const mat = new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.4, side: THREE.DoubleSide });
-    this.time = { value: 0 }; this.eye = { value: new THREE.Vector2() };
-    mat.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, { uTime: this.time, uEye: this.eye, uH: { value: hTex }, uG: { value: gTex } });
-      sh.vertexShader = `attribute vec4 seed; uniform float uTime; uniform vec2 uEye; uniform sampler2D uH, uG; varying vec3 vGround;
-        float ground(vec2 p) { // exactly on the terrain's triangles
-          vec2 f = clamp((p + ${f1(half)}) / ${f1((half * 2) / (W1 - 1))}, 0.0, ${f1(W1 - 1.001)}); ivec2 i = ivec2(f); f -= vec2(i);
-          float b = texelFetch(uH, i + ivec2(0, 1), 0).r, d = texelFetch(uH, i + ivec2(1, 0), 0).r;
-          float lower = step(f.x + f.y, 1.0), a = texelFetch(uH, i + ivec2(1.0 - lower), 0).r; // the triangle's third corner
-          vec2 k = mix(1.0 - f, f, lower);
-          return a + mix((b - a) * k.x + (d - a) * k.y, (d - a) * k.x + (b - a) * k.y, lower);
-        }\n` + sh.vertexShader
-        .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
-        .replace('#include <begin_vertex>', `
-          vec2 spot = uEye + (fract(seed.xy - uEye / ${f1(SPAN)}) - 0.5) * ${f1(SPAN)};
-          float far = length(spot - uEye);
-          vec4 gr = texture2D(uG, (spot + ${f1(half)}) / ${f1(half * 2)} * ${f1((W1 - 1) / W1)} + ${f1(0.5 / W1)});
-          float rnd = fract(seed.z * 7.13 + seed.w * 3.71), size = (1.0 - smoothstep(${f1(SPAN * 0.3)}, ${f1(SPAN * 0.5)}, far)) * step(seed.w, gr.a * 1.1) * (0.6 + 0.8 * rnd);
-          vGround = gr.rgb * gr.rgb * (0.55 + 0.75 * uv.y) * (0.85 + 0.4 * seed.z);
-          float sa = sin(seed.z * 6.283), ca = cos(seed.z * 6.283);
-          vec3 transformed = vec3(position.x * ca + position.z * sa, position.y, position.z * ca - position.x * sa) * size;
-          transformed.xz += vec2(sin(uTime * 1.9 + spot.x * 0.35), cos(uTime * 1.6 + spot.y * 0.3)) * uv.y * 0.06 * size;
-          transformed += vec3(spot.x, ground(spot) - 0.02, spot.y);`);
-      sh.fragmentShader = 'varying vec3 vGround;\n' + sh.fragmentShader
-        .replace('#include <color_fragment>', 'diffuseColor.rgb *= vGround * 1.5;')
-        .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
+    this.max = count; this.geo = geo;
+    this.time = uniform(0); this.eye = uniform(new THREE.Vector2()); this.span = uniform(SPAN);
+    const sd = attribute('seed', 'vec4'), eye = this.eye, span = this.span, cs = (half * 2) / (W1 - 1);
+    // exactly on the terrain's triangles
+    const H = (i) => textureLoad(hTex, i).r;
+    const groundAt = (p) => {
+      const f0 = clamp(p.add(half).div(cs), 0, W1 - 1.001), i = ivec2(f0), f = f0.sub(vec2(i));
+      const b = H(i.add(ivec2(0, 1))), d = H(i.add(ivec2(1, 0)));
+      const lower = step(f.x.add(f.y), 1), o = ivec2(float(1).sub(lower)), a = H(i.add(o));
+      const k = mix(f.oneMinus(), f, lower);
+      return a.add(mix(b.sub(a).mul(k.x).add(d.sub(a).mul(k.y)), d.sub(a).mul(k.x).add(b.sub(a).mul(k.y)), lower));
     };
+    const spot = eye.add(fract(sd.xy.sub(eye.div(span))).sub(0.5).mul(span));
+    const far = length(spot.sub(eye));
+    const gr = texture(gTex, spot.add(half).div(half * 2).mul((W1 - 1) / W1).add(0.5 / W1)).level(0);
+    const rnd = fract(sd.z.mul(7.13).add(sd.w.mul(3.71)));
+    const size = smoothstep(span.mul(0.3), span.mul(0.5), far).oneMinus().mul(step(sd.w, gr.a.mul(1.1))).mul(rnd.mul(0.8).add(0.6));
+    const vGround = varying(gr.rgb.mul(gr.rgb).mul(uv().y.mul(0.75).add(0.55)).mul(sd.z.mul(0.4).add(0.85)));
+    const sa = sin(sd.z.mul(6.283)), ca = cos(sd.z.mul(6.283)), P = positionGeometry;
+    const rot = vec3(P.x.mul(ca).add(P.z.mul(sa)), P.y, P.z.mul(ca).sub(P.x.mul(sa))).mul(size);
+    const sway = vec2(sin(this.time.mul(1.9).add(spot.x.mul(0.35))), cos(this.time.mul(1.6).add(spot.y.mul(0.3)))).mul(uv().y.mul(0.06).mul(size));
+    const mat = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.85, metalness: 0 });
+    mat.positionNode = rot.add(vec3(sway.x, 0, sway.y)).add(vec3(spot.x, groundAt(spot).sub(0.02), spot.y));
+    const t = texture(tex, uv());
+    mat.colorNode = t.rgb.mul(vGround).mul(1.5);
+    mat.opacityNode = t.a; mat.alphaTest = 0.4; mat.alphaToCoverage = true;
+    mat.normalNode = transformNormalToView(vec3(0, 1, 0));
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 5; this.mesh.receiveShadow = true; this.mesh.matrixAutoUpdate = false;
   }
+  // how much of it is drawn and how far out it reaches (the graphics setting)
+  setDetail(share, span) { this.geo.instanceCount = Math.round(this.max * share); this.span.value = span; }
 }

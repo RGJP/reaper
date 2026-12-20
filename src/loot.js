@@ -1,5 +1,5 @@
 // Floor loot, supply chests, and pickups.
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { createItemModel, HEALS, WEAPONS, ammoFor, CALIBRES } from './weapons.js';
 import { bakeGeometry, vertexMat } from './merge.js';
 import { weightedIndex, pick } from './util.js';

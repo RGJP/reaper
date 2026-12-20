@@ -1,5 +1,5 @@
 // Item definitions, item/weapon models and the shared hitscan firing routine.
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { clamp, lerp } from './util.js';
 import { bakeGeometry, vertexMat } from './merge.js';
 import { seeThrough } from './physics.js';

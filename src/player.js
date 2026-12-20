@@ -1,5 +1,5 @@
 // The player's operator: movement, third-person camera, inventory and combat.
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { Actor, GRAV } from './actor.js';
 import { PLAYER_OUTFIT } from './character.js';
 import { reloadSounds, SHELLS } from './guns.js';

@@ -2,7 +2,7 @@
 // Their radar looks for a stolen helicopter: within range, in the clear and high enough to be
 // seen over the ground clutter, it is tracked, locked and a missile goes up. Fly low and
 // let the hills hide you, or put out flares when the warning goes solid.
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 
 const RANGE = 1150, LOW = 18, LOCK = 3.2, REARM = 9;
 const SPEED = 240, TURN = 1.25, FUSE = 7, LIFE = 13;

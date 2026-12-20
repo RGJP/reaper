@@ -1,7 +1,7 @@
 // The soldiers' skeleton and how it moves. Nothing is canned: feet are planted on the ground,
 // the gun is braced against the shoulder and pointed where its owner aims, and the arms are
 // solved so that both hands are always exactly on it.
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { HealAnim } from './healanim.js';
 import { BONES, UPPER, LOWER, WRIST, HAND_SIZE, bindMatrices, buildSoldier, soldierMaterial } from './body.js';
 

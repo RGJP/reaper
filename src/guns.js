@@ -1,152 +1,111 @@
 // Detailed guns for the player: real proportions, working sights and moving parts. The
 // same model is used in first person (viewmodel.js) and in the character's hands, and
 // `pose()` plays firing and reloading on it, including where both hands have to be.
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
+import {
+  vertexColor, positionGeometry, normalGeometry, positionView, modelViewMatrix, uv, vec2, vec3, vec4, float, max, min, dot, step, smoothstep, mix, clamp, normalize,
+  length, fwidth, bumpMap, texture, uniform, varying, abs, floor, fract, sin, Fn, If, Discard,
+} from 'three/tsl';
+import { vnoise3 } from './surface.js';
+import { mulberry32 } from './util.js';
 import { bakeGeometry } from './merge.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
-const gunMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 42, specular: 0x3a3d40 });
 // A finish, not plastic: a fine stipple that roughens the light, mottling in the paint and
 // parkerizing, and the bare spots where hands and holsters wear it. All of it is noise in the gun's own
-// space, so it sticks to the metal; the bump fades out when the gun is small on screen.
-gunMat.onBeforeCompile = (sh) => {
-  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGP;')
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGP = position;');
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vGP;
-float gh(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-float gn(vec3 x) {
-  vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(gh(i), gh(i + vec3(1, 0, 0)), f.x), mix(gh(i + vec3(0, 1, 0)), gh(i + vec3(1, 1, 0)), f.x), f.y),
-             mix(mix(gh(i + vec3(0, 0, 1)), gh(i + vec3(1, 0, 1)), f.x), mix(gh(i + vec3(0, 1, 1)), gh(i + vec3(1, 1, 1)), f.x), f.y), f.z);
-}`)
-    .replace('#include <color_fragment>', `#include <color_fragment>
-  float gGrain = gn(vGP * 520.0), gMot = gn(vGP * 38.0) * 0.6 + gn(vGP * 95.0) * 0.4;
-  float gWear = smoothstep(0.68, 0.86, gn(vGP * 24.0 + 7.0) * 0.7 + gGrain * 0.3);
-  diffuseColor.rgb *= 0.95 + 0.07 * gMot + 0.03 * (gGrain - 0.5);
-  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.15 + 0.012, gWear * 0.35);`)
-    .replace('#include <specularmap_fragment>', `#include <specularmap_fragment>
-  specularStrength *= 0.8 + 0.3 * gMot + gWear * 0.4;`)
-    .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-  {
-    float gk = clamp(1.6 - length(fwidth(vGP)) * 520.0, 0.0, 1.0); // only where the stipple is bigger than a pixel
-    float h = gGrain * gk;
-    vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition), r1 = cross(dpy, normal), r2 = cross(normal, dpx);
-    float det = dot(dpx, r1);
-    vec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
-    normal = normalize(abs(det) * normal - grad * 0.00008); // the faintest stipple: it only breaks up the highlights
-  }`);
-};
-
-// First person: physically based. Each part's paint says what it is made of: the light greys are bare
-// and parkerised steel, the middle greys anodised aluminium, the near-blacks polymer and rubber, and
-// anything coloured is paint, tape or furniture. Metal takes the colour into its reflections, which
-// come from the view model's environment map; the stipple and wear above roughen it in places.
-export const gunMatFP = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 1, roughness: 1, envMapIntensity: 1 });
-gunMatFP.onBeforeCompile = (sh) => {
-  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGP, vON;')
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGP = position; vON = normal;');
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vGP, vON;
-float gh(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-float gn(vec3 x) {
-  vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(gh(i), gh(i + vec3(1, 0, 0)), f.x), mix(gh(i + vec3(0, 1, 0)), gh(i + vec3(1, 1, 0)), f.x), f.y),
-             mix(mix(gh(i + vec3(0, 0, 1)), gh(i + vec3(1, 0, 1)), f.x), mix(gh(i + vec3(0, 1, 1)), gh(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+// space, so it sticks to the metal; the stipple's relief fades out when the gun is small on screen.
+//
+// Physically based. Each part's paint says what it is made of: the light greys are bare and parkerised
+// steel, the middle greys anodised aluminium, the near-blacks polymer and rubber, and anything coloured
+// is paint, tape or furniture. Metal takes the colour into its reflections, which come from the
+// environment map; the stipple and wear roughen it in places. `fp` is the first-person build, held right
+// in front of the eye, where the finer work shows.
+function gunFinish(fp) {
+  const m = new THREE.MeshStandardNodeMaterial({ vertexColors: false, metalness: 1, roughness: 1 });
+  const gp = positionGeometry, c = vertexColor().rgb;
+  const mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b)), lum = dot(c, vec3(0.299, 0.587, 0.114));
+  const sat = mx.sub(mn).div(max(mx, 1e-4));
+  const grey = smoothstep(0.08, 0.22, sat).oneMinus();
+  const brass = step(0.25, sat).mul(step(c.b.mul(1.6), c.r)).mul(smoothstep(0.12, 0.3, lum)); // cartridge brass
+  const metal = max(smoothstep(0.012, 0.14, lum).mul(0.92).mul(grey), brass);
+  const grain = vnoise3(gp.mul(520.0)), mot = vnoise3(gp.mul(38.0)).mul(0.6).add(vnoise3(gp.mul(95.0)).mul(0.4));
+  const wear = smoothstep(0.7, 0.88, vnoise3(gp.mul(24.0).add(7.0)).mul(0.7).add(grain.mul(0.3)));
+  // metal shows its own colour in the reflection: lift the darkest steel so it is not black
+  let col = mix(c, c.mul(1.35).add(0.008), metal.mul(brass.oneMinus()));
+  col = col.mul(mot.mul(0.08).add(0.95).add(grain.sub(0.5).mul(0.04)));
+  col = mix(col, col.mul(1.25).add(0.02), wear.mul(0.4).mul(metal.add(0.4)));
+  // sky light from above: undersides and the faces that look down into the gun sit in shade
+  if (fp) col = col.mul(smoothstep(-0.9, 0.7, normalize(normalGeometry).y).mul(0.32).add(0.68));
+  m.colorNode = col;
+  m.roughnessNode = clamp(mix(float(0.78), float(0.42), metal).sub(brass.mul(0.15)).add(mot.sub(0.5).mul(0.12)).add(grain.sub(0.5).mul(0.06)).sub(wear.mul(0.18)), 0.08, 1.0);
+  m.metalnessNode = clamp(metal.add(wear.mul(0.25).mul(metal.oneMinus()).mul(step(0.004, metal))), 0.0, 1.0);
+  if (fp) {
+    // the faintest stipple: it only breaks up the highlights, and only where it is bigger than a pixel
+    const gk = clamp(float(1.6).sub(length(fwidth(gp)).mul(520.0)), 0.0, 1.0);
+    m.normalNode = bumpMap(texture(stippleTex, gp.xy.add(gp.z.mul(0.37)).mul(40.0)).r, gk.mul(0.0012));
+  }
+  return m;
 }
-float gMetal, gRough, gGrain, gMot, gWear;`)
-    .replace('#include <color_fragment>', `#include <color_fragment>
-  {
-    vec3 c = diffuseColor.rgb;
-    float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b)), lum = dot(c, vec3(0.299, 0.587, 0.114));
-    float sat = (mx - mn) / max(mx, 1e-4);
-    float grey = 1.0 - smoothstep(0.08, 0.22, sat);
-    float brass = step(0.25, sat) * step(c.b * 1.6, c.r) * smoothstep(0.12, 0.3, lum); // cartridge brass
-    gMetal = max(smoothstep(0.012, 0.14, lum) * 0.92 * grey, brass);
-    gRough = mix(0.78, 0.42, gMetal) - brass * 0.15;
-    gGrain = gn(vGP * 520.0); gMot = gn(vGP * 38.0) * 0.6 + gn(vGP * 95.0) * 0.4;
-    gWear = smoothstep(0.7, 0.88, gn(vGP * 24.0 + 7.0) * 0.7 + gGrain * 0.3);
-    // metal shows its own colour in the reflection: lift the darkest steel so it is not black
-    diffuseColor.rgb = mix(c, c * 1.35 + 0.008, gMetal * (1.0 - brass));
-    diffuseColor.rgb *= 0.95 + 0.08 * gMot + 0.04 * (gGrain - 0.5);
-    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.25 + 0.02, gWear * 0.4 * (0.4 + gMetal));
-    // sky light from above: undersides and the faces that look down into the gun sit in shade
-    diffuseColor.rgb *= 0.68 + 0.32 * smoothstep(-0.9, 0.7, normalize(vON).y);
-  }`)
-    .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-  roughnessFactor = clamp(gRough + (gMot - 0.5) * 0.12 + (gGrain - 0.5) * 0.06 - gWear * 0.18, 0.08, 1.0);`)
-    .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-  metalnessFactor = clamp(gMetal + gWear * 0.25 * (1.0 - gMetal) * step(0.004, gMetal), 0.0, 1.0);`)
-    .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-  {
-    float gk = clamp(1.6 - length(fwidth(vGP)) * 520.0, 0.0, 1.0);
-    float h = gGrain * gk;
-    vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition), r1 = cross(dpy, normal), r2 = cross(normal, dpx);
-    float det = dot(dpx, r1);
-    vec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
-    normal = normalize(abs(det) * normal - grad * 0.00012);
-  }`);
-};
+// the stipple as a texture: bumpMap differentiates its input by sampling it again at offsets
+const stippleTex = (() => {
+  const N = 128, d = new Uint8Array(N * N * 4), r = mulberry32(31);
+  for (let i = 0; i < N * N; i++) { const v = r() * 255; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v; d[i * 4 + 3] = 255; }
+  const t = new THREE.DataTexture(d, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
+  return t;
+})();
+const gunMat = gunFinish(false);
+export const gunMatFP = gunFinish(true);
 
 // ---------------- sights ----------------
 // A collimated reticle: it is drawn where the barrel points at infinity, not painted on
 // the glass, so (as on a real red dot) it stays on target even if the eye is off-centre.
 // 1 while looking through night vision or thermal: the reticle is lit to show bright in a monochrome picture
-export const RETICLE_NV = { value: 0 };
+export const RETICLE_NV = uniform(0);
 function sightMaterial(kind) {
-  return new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
-    uniforms: { nv: RETICLE_NV, holo: { value: kind === 'holo' ? 1 : 0 }, dotR: { value: kind === 'reflex' ? 0.0042 : 0.0034 }, tube: { value: kind === 'tube' ? 1 : 0 } },
-    vertexShader: `varying vec3 vP, vF, vR, vU; varying vec2 vQ;
-      void main() {
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        mat3 m = mat3(modelViewMatrix);
-        vP = mv.xyz; vF = normalize(m * vec3(0.0, 0.0, -1.0)); vR = normalize(m * vec3(1.0, 0.0, 0.0)); vU = normalize(m * vec3(0.0, 1.0, 0.0));
-        vQ = uv * 2.0 - 1.0;
-        gl_Position = projectionMatrix * mv;
-      }`,
-    fragmentShader: `uniform float holo, dotR, tube, nv; varying vec3 vP, vF, vR, vU; varying vec2 vQ;
-      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  const holo = kind === 'holo', dotR = kind === 'reflex' ? 0.0042 : 0.0034, tube = kind === 'tube';
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  // the direction through the glass to infinity, in the sight's own frame: where the barrel points
+  const vF = varying(modelViewMatrix.mul(vec4(0, 0, -1, 0)).xyz.normalize()), vR = varying(modelViewMatrix.mul(vec4(1, 0, 0, 0)).xyz.normalize()), vU = varying(modelViewMatrix.mul(vec4(0, 1, 0, 0)).xyz.normalize());
+  const vQ = uv().mul(2).sub(1), nv = RETICLE_NV;
+  const hash = (p) => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453));
+  const RED = 3.2; // lit, so it stays red through the tone mapping
+  m.colorNode = Fn(() => {
+    const v = normalize(positionView);
+    const a = vec2(dot(v, vR), dot(v, vU)).div(max(0.001, dot(v, vF)));
+    const d = length(a), w = fwidth(d).mul(0.8);
+    const out = vec4(0).toVar();
+    if (holo) {
       // Laser-lit hologram: a ring with a hash mark on each side and a fine dot in the middle,
       // grainy like real laser light, behind a wide coated window with rounded corners.
-      void holographic(vec2 a, float d, float w) {
-        const float R = 0.0115; // the ring (a touch larger than the real 68 MOA, to read at a glance)
-        vec2 half_ = vec2(0.033, 0.025), q = abs(vQ * half_) - half_ + 0.007;
-        float rim = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.007; // distance outside the window's edge
-        if (rim > 0.0) discard;
-        float lw = max(0.00032, w * 0.75); // about a minute of angle thick, never thinner than a pixel
-        float line = 1.0 - smoothstep(lw, lw + w, abs(d - R));
-        // four short hash marks standing out from the ring at the cardinal points
-        float tick = (1.0 - smoothstep(lw, lw + w, min(abs(a.x), abs(a.y)))) * smoothstep(R - w, R, d) * (1.0 - smoothstep(R + 0.0034, R + 0.0034 + w, d));
-        float dr = max(0.00016, w * 0.9); // the 1 MOA dot
-        float dotc = 1.0 - smoothstep(dr, dr + w, d);
-        float ret = max(max(line, tick), dotc);
-        // the speckle crawls as the eye moves behind the window
-        float grain = mix(0.55, 1.0, hash(floor(a * 2600.0) + floor(vP.xy * 140.0)));
-        float glow = exp(-abs(d - R) / 0.0012) * 0.1 + exp(-d * d / 0.0000012) * 0.22;
-        // glass: slightly smoky, darker at the edge, with a soft slanted reflection
-        float edge = smoothstep(-0.0035, 0.0, rim), s = vQ.x * 0.8 + vQ.y;
-        float sheen = (smoothstep(0.15, 0.6, s) - smoothstep(0.6, 1.25, s)) * 0.05;
-        // the window's coating: a faint blue-green cast, more of it towards the edges
-        vec3 glass = mix(vec3(0.16, 0.24, 0.24), vec3(0.02), edge) + sheen * 7.0 + vec3(0.03, 0.05, 0.03) * smoothstep(0.4, 1.0, length(vQ));
-        float ga = 0.06 + sheen + edge * 0.45 + 0.03 * smoothstep(0.5, 1.0, length(vQ));
-        float on = min(1.0, ret * grain + glow);
-        vec3 red = mix(mix(vec3(1.0, 0.03, 0.02), vec3(1.0, 0.3, 0.24), dotc * 0.6), vec3(1.0, 0.94, 0.9), nv); // night-vision setting: bright through the tubes
-        gl_FragColor = vec4(mix(glass, red, on), max(ga, on));
-      }
-      void main() {
-        vec3 v = normalize(vP);
-        vec2 a = vec2(dot(v, vR), dot(v, vU)) / max(0.001, dot(v, vF));
-        float d = length(a), w = fwidth(d) * 0.8;
-        float lit = 1.0 - smoothstep(dotR - w, dotR + w, d);
-        float halo = exp(-d * d / (dotR * dotR * 7.0)) * 0.22;
-        if (holo > 0.5) { holographic(a, d, w); return; }
-        // coated glass: a faint tint, stronger towards the rim
-        float edge = tube > 0.5 ? dot(vQ, vQ) : max(abs(vQ.x), abs(vQ.y));
-        float g = 0.05 + 0.1 * smoothstep(0.7, 1.0, edge), on = min(1.0, lit + halo);
-        gl_FragColor = vec4(mix(vec3(0.35, 0.5, 0.62), mix(vec3(1.0, 0.07, 0.04), vec3(1.0, 0.94, 0.9), nv), on), max(g, on));
-      }`,
-  });
+      const R = 0.0115, half = vec2(0.033, 0.025), qq = abs(vQ.mul(half)).sub(half).add(0.007);
+      const rim = length(max(qq, 0.0)).add(min(max(qq.x, qq.y), 0.0)).sub(0.007); // distance outside the window's edge
+      If(rim.greaterThan(0.0), () => { Discard(); });
+      const lw = max(0.00032, w.mul(0.75));
+      const line = smoothstep(lw, lw.add(w), abs(d.sub(R))).oneMinus();
+      const tick = smoothstep(lw, lw.add(w), min(abs(a.x), abs(a.y))).oneMinus().mul(smoothstep(w.negate().add(R), float(R), d)).mul(smoothstep(float(R + 0.0034), w.add(R + 0.0034), d).oneMinus());
+      const dr = max(0.00016, w.mul(0.9));
+      const dotc = smoothstep(dr, dr.add(w), d).oneMinus();
+      const ret = max(max(line, tick), dotc);
+      const grain = mix(0.55, 1.0, hash(floor(a.mul(2600.0)).add(floor(positionView.xy.mul(140.0)))));
+      const glow = abs(d.sub(R)).div(0.0012).negate().exp().mul(0.1).add(d.mul(d).div(0.0000012).negate().exp().mul(0.22));
+      const edge = smoothstep(-0.0035, 0.0, rim), sv = vQ.x.mul(0.8).add(vQ.y);
+      const sheen = smoothstep(0.15, 0.6, sv).sub(smoothstep(0.6, 1.25, sv)).mul(0.05);
+      const glass = mix(vec3(0.16, 0.24, 0.24), vec3(0.02), edge).add(sheen.mul(7.0)).add(vec3(0.03, 0.05, 0.03).mul(smoothstep(0.4, 1.0, length(vQ))));
+      const ga = sheen.add(0.06).add(edge.mul(0.45)).add(smoothstep(0.5, 1.0, length(vQ)).mul(0.03));
+      const on = min(1.0, ret.mul(grain).add(glow));
+      const red = mix(mix(vec3(RED, 0.1, 0.06), vec3(RED, 0.9, 0.7), dotc.mul(0.6)), vec3(2.4, 2.25, 2.15), nv);
+      out.assign(vec4(mix(glass, red, on), max(ga, on)));
+    } else {
+      const lit = smoothstep(w.negate().add(dotR), w.add(dotR), d).oneMinus();
+      const halo = d.mul(d).div(dotR * dotR * 7.0).negate().exp().mul(0.22);
+      // coated glass: a faint tint, stronger towards the rim
+      const edge = tube ? dot(vQ, vQ) : max(abs(vQ.x), abs(vQ.y));
+      const g = smoothstep(0.7, 1.0, edge).mul(0.1).add(0.05), on = min(1.0, lit.add(halo));
+      out.assign(vec4(mix(vec3(0.35, 0.5, 0.62), mix(vec3(RED, 0.2, 0.12), vec3(2.4, 2.25, 2.15), nv), on), max(g, on)));
+    }
+    return out;
+  })();
+  return m;
 }
 const lensMats = {};
 function lens(parent, kind, w, h, x, y, z) {

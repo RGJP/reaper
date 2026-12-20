@@ -1,7 +1,7 @@
 // What makes a lake look like a lake and not a puddle of paint: reed beds and cattails in the
 // shallows, lily pads out on the calm water, rocks along the waterline, a heron fishing in the
 // reeds, ducks paddling about, and a few birds wheeling over the bigger ones.
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { bakeGeometry, vertexMat } from './merge.js';
 import { mulberry32 } from './util.js';
 

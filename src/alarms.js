@@ -2,7 +2,7 @@
 // blinks slowly the whole time, so the post can be found and shot out before anything starts. Once
 // it is wrecked the base cannot sound the alarm (no siren, no reinforcements, no helicopter). Shoot it
 // while it is wailing and the siren dies with it.
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { glow, LIGHT_MATS } from './lamps.js';
 import { LANE } from './bases.js';
 

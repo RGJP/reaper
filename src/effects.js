@@ -1,6 +1,7 @@
 // Tracers, muzzle flashes, debris, smoke and bullet holes (all pooled).
-import * as THREE from 'three';
-import { noiseMap } from './surface.js';
+import * as THREE from 'three/webgpu';
+import { attribute, uv, vec2, vec4, float, cos, sin, smoothstep, length, cameraViewMatrix, cameraProjectionMatrix, varying } from 'three/tsl';
+import { noise } from './surface.js';
 
 const _d = new THREE.Vector3(), _s = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1), _one = new THREE.Vector3(1, 1, 1), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
 
@@ -37,27 +38,10 @@ export class Effects {
     this.soft = []; for (let i = 0; i < M; i++) this.soft.push({ pos: new THREE.Vector3(), vel: new THREE.Vector3(), color: new THREE.Color(), size: 1, grow: 1, life: 0, max: 1, rise: 0, alpha: 1, roll: 0, d: 0 });
     this.si = 0;
     const q = new THREE.PlaneGeometry(1, 1), sg = new THREE.InstancedBufferGeometry();
-    sg.index = q.index; sg.setAttribute('position', q.attributes.position); sg.setAttribute('uv', q.attributes.uv);
+    sg.index = q.index; sg.setAttribute('position', q.attributes.position); sg.setAttribute('uv', q.attributes.uv); sg.instanceCount = 0;
     const attr = (k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(M * 4), 4); a.setUsage(THREE.DynamicDrawUsage); sg.setAttribute(k, a); return a; };
     this.softA = attr('place'); this.softB = attr('tint'); this.softC = attr('spin');
-    this.puffs = new THREE.Mesh(sg, new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, uniforms: { uNoise: { value: noiseMap } },
-      vertexShader: `attribute vec4 place; attribute vec4 tint; attribute vec4 spin; varying vec2 vQ; varying vec4 vT; varying float vS;
-        void main() {
-          vQ = uv * 2.0 - 1.0; vT = tint; vS = spin.x;
-          vec4 mv = viewMatrix * vec4(place.xyz, 1.0);
-          float a = vS * 6.28 + spin.y; mv.xy += mat2(cos(a), sin(a), -sin(a), cos(a)) * position.xy * place.w;
-          gl_Position = projectionMatrix * mv;
-        }`,
-      fragmentShader: `uniform sampler2D uNoise; varying vec2 vQ; varying vec4 vT; varying float vS;
-        void main() {
-          float n = texture2D(uNoise, vQ * 0.13 + vS * 5.0).r * 0.65 + texture2D(uNoise, vQ * 0.4 + vS * 3.0).r * 0.35, d = length(vQ);
-          float a = smoothstep(0.0, 0.45, (1.0 - d) * 1.1 - (n - 0.4) * 1.3 * d) * (1.0 - smoothstep(0.8, 1.0, d)) * vT.a;
-          if (a < 0.01) discard;
-          gl_FragColor = vec4(vT.rgb * (0.45 + 1.0 * n), a);
-          #include <colorspace_fragment>
-        }`,
-    }));
+    this.puffs = new THREE.Mesh(sg, puffMaterial());
     this.puffs.frustumCulled = false; this.puffs.visible = false; this.puffs.renderOrder = 60; scene.add(this.puffs);
 
     // bullet holes
@@ -274,4 +258,20 @@ export class Effects {
     this.bits.visible = n > 0; this.bits.count = n;
     if (n) { this.bits.instanceMatrix.needsUpdate = true; this.bits.instanceColor.needsUpdate = true; }
   }
+}
+
+// Soft round sprites that swell and fade: each faces the camera, turned by its own spin, its outline
+// eaten into by noise so no two look alike. All their state is in three instanced attributes.
+function puffMaterial() {
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false });
+  const place = attribute('place', 'vec4'), tint = attribute('tint', 'vec4'), spin = attribute('spin', 'vec4');
+  const q = uv().mul(2).sub(1), vS = varying(spin.x), vT = varying(tint);
+  const a = spin.x.mul(6.28).add(spin.y), p = attribute('position', 'vec3').xy.mul(place.w);
+  const mv = cameraViewMatrix.mul(vec4(place.xyz, 1));
+  m.vertexNode = cameraProjectionMatrix.mul(vec4(mv.xy.add(vec2(p.x.mul(cos(a)).sub(p.y.mul(sin(a))), p.x.mul(sin(a)).add(p.y.mul(cos(a))))), mv.z, 1));
+  const n = noise(q.mul(0.13).add(vS.mul(5.0))).r.mul(0.65).add(noise(q.mul(0.4).add(vS.mul(3.0))).r.mul(0.35)), d = length(q);
+  const al = smoothstep(0.0, 0.45, d.oneMinus().mul(1.1).sub(n.sub(0.4).mul(1.3).mul(d))).mul(smoothstep(0.8, 1.0, d).oneMinus()).mul(vT.a);
+  m.colorNode = vT.rgb.mul(n.add(0.45));
+  m.opacityNode = al; m.alphaTest = 0.01;
+  return m;
 }

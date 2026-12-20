@@ -1,7 +1,7 @@
 // Healing animations for the player: winding a bandage round the left forearm, and
 // uncorking and drinking from a canteen. Everything is posed in torso space with a
 // small two-bone arm solver, on top of the normal character animation.
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { UPPER, LOWER } from './body.js';
 import { makeC4, makePhone } from './gear.js';
 

@@ -1,13 +1,19 @@
 // The island: a 1.1 km landmass split into five biomes (temperate forest, alpine snow,
 // red-rock desert, swamp and autumn woods) with hills, lakes, dirt paths and named locations.
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
+import {
+  attribute, vertexColor, mix, vec2, vec3, vec4, float, floor, step, select, smoothstep as sstep, dot, abs, max, clamp as nclamp, pow, texture, uniform, positionGeometry, normalGeometry,
+  positionLocal, positionView, bumpMap, sin, cos, atan, fract, uv, normalView, transformNormalToView, positionWorld, cameraPosition, normalize, length, Fn,
+} from 'three/tsl';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { painted, vertexMat } from './merge.js';
 import { buildBase } from './bases.js';
-import { noiseMap, weathered } from './surface.js';
-import { Grass, bushFar, bushGeometry, firFar, firGeometry, leafMaterial, leafyFar, leafyGeometry } from './flora.js';
+import { noiseMap, noise, weathered } from './surface.js';
+import { Grass, bushFar, bushGeometry, firFar, firGeometry, leafMaterial, leafyFar, leafyGeometry, packTint, LEAF_TIME } from './flora.js';
 import { Noise2D, fbm, smoothstep, clamp, lerp, mulberry32 } from './util.js';
 import { buildLakeLife } from './lakelife.js';
+import { terrainMaterial } from './terrainmat.js';
+import { Sky } from './sky.js';
 import { Interiors } from './interiors.js';
 
 export const HALF = 560;
@@ -122,23 +128,38 @@ function rotXZ(x, z, r) {
   }
 }
 
+// Building and prop paint: physically based (they are merged into vertexMat, see part(), which keeps
+// each one's roughness and metalness per vertex).
 const std = (color, rough = 0.85, metal = 0, extra = {}) =>
-  new THREE.MeshLambertMaterial({ color, ...extra });
+  new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...extra });
 
-// Window glass: nearly clear face on, mirroring the sky more and more at a slant.
+// Window glass: nearly clear face on, mirroring the sky more and more at a slant (Fresnel, from the
+// environment map of the sky; see Sky in sky.js).
 function glassMaterial() {
-  const m = new THREE.MeshPhongMaterial({ color: '#6f8f98', specular: '#fff3da', shininess: 140, transparent: true, opacity: 0.13, depthWrite: false });
-  m.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
-      float slant = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0);
-      outgoingLight = mix(outgoingLight, vec3(0.6, 0.74, 0.86), 0.25 + 0.6 * slant);
-      diffuseColor.a = clamp(mix(diffuseColor.a, 0.75, slant) + dot(reflectedLight.directSpecular, vec3(0.33)), 0.0, 1.0);
-      #include <opaque_fragment>`);
-  };
+  const m = new THREE.MeshStandardNodeMaterial({ color: '#6f8f98', roughness: 0.06, metalness: 0, transparent: true, opacity: 0.13, depthWrite: false });
+  const slant = pow(float(1).sub(abs(dot(normalView, normalize(positionView).negate()))), 3);
+  m.opacityNode = nclamp(mix(float(0.13), float(0.75), slant), 0, 1);
   return m;
 }
 
 const NOWHERE = new THREE.Matrix4().makeScale(0, 0, 0);
+// A plant geometry of its own for one instanced mesh, sharing the vertex data but with room for each
+// instance's place and colour (attribute iorig: xyz and the packed colour, see flora.js).
+function plantGeometry(geo, n) {
+  const g = new THREE.BufferGeometry();
+  g.index = geo.index; for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]);
+  if (!geo.boundingSphere) geo.computeBoundingSphere();
+  g.boundingSphere = geo.boundingSphere; g.boundingBox = geo.boundingBox;
+  g.setAttribute('iorig', new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, n) * 4), 4));
+  return g;
+}
+const _o = new THREE.Vector3();
+function setOrigin(g, i, e) {
+  const a = g.attributes.iorig.array;
+  _o.setFromMatrixPosition(e.m);
+  a[i * 4] = _o.x; a[i * 4 + 1] = _o.y; a[i * 4 + 2] = _o.z; a[i * 4 + 3] = e.c ? (e.pc ?? (e.pc = packTint(e.c))) : packTint(WHITE);
+}
+const WHITE = new THREE.Color(1, 1, 1);
 
 export class World {
   constructor(scene, rng) {
@@ -207,7 +228,6 @@ export class World {
     this.buildTerrain();
     this.buildSky();
     this.buildWater();
-    this.buildSnowfall();
   }
 
   // A natural outline for each lake: a few lobes and bays round the circle it was planned as,
@@ -537,22 +557,7 @@ export class World {
       nrm[i * 3] = -hx / l; nrm[i * 3 + 1] = 1 / l; nrm[i * 3 + 2] = -hz / l;
     }
     this.colors = col; // reused by the HUD map
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-    mat.onBeforeCompile = (sh) => { // soil and grass up close, broad patches far off, bedding in the rock of steep slopes
-      sh.uniforms.uNoise = { value: noiseMap };
-      sh.vertexShader = 'varying vec3 vOp; varying float vFlat; varying float vSide;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vOp = position; vFlat = normal.y; vSide = abs(normal.x) - abs(normal.z);');
-      sh.fragmentShader = 'uniform sampler2D uNoise; varying vec3 vOp; varying float vFlat; varying float vSide;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-        // slopes are textured from the side as well as from above, so neither stretches
-        float side = 1.0 - smoothstep(0.6, 0.85, vFlat); vec2 sq = vec2(vSide > 0.0 ? vOp.z : vOp.x, vOp.y);
-        vec3 near = mix(texture2D(uNoise, vOp.xz * 0.37).rgb, texture2D(uNoise, sq * 0.37).rgb, side), mid = mix(texture2D(uNoise, vOp.zx * 0.061 + 0.3).rgb, texture2D(uNoise, sq.yx * 0.061 + 0.3).rgb, side);
-        float broad = texture2D(uNoise, vOp.xz * 0.0113).r, steep = 1.0 - smoothstep(0.5, 0.7, vFlat);
-        float bed = texture2D(uNoise, vec2((vOp.x + vOp.z) * 0.05, vOp.y * 0.22)).r * 0.6 + texture2D(uNoise, vec2((vOp.x - vOp.z) * 0.3, vOp.y * 0.12)).b * 0.4;
-        float soil = near.g * 0.45 + near.r * 0.25 + mid.r * 0.3;
-        float snowy = smoothstep(0.5, 0.75, dot(diffuseColor.rgb, vec3(0.333))); // snow lies smooth over the rock
-        float shade = mix(soil, bed, steep * (1.0 - snowy));
-        diffuseColor.rgb *= 0.6 + shade * 0.62 + (broad - 0.5) * 0.35;
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.22, 1.02, 0.78), smoothstep(0.45, 0.75, broad * 0.6 + mid.r * 0.4) * (1.0 - steep) * 0.6);`);
-    };
+    const mat = (this.terrainMat = terrainMaterial());
     const T1 = TILE + 1;
     for (let tz = 0; tz < RES; tz += TILE) for (let tx = 0; tx < RES; tx += TILE) {
       const pos = new Float32Array(T1 * T1 * 3), tc = new Float32Array(T1 * T1 * 3), tn = new Float32Array(T1 * T1 * 3);
@@ -584,7 +589,7 @@ export class World {
     // distant skirt so the horizon is never empty
     let edgeMin = 1e9;
     for (let i = 0; i <= RES; i++) edgeMin = Math.min(edgeMin, H[i], H[RES * W1 + i], H[i * W1], H[i * W1 + RES]);
-    const sk = new THREE.MeshLambertMaterial({ color: '#56663d' });
+    const sk = new THREE.MeshStandardMaterial({ color: '#56663d', roughness: 0.95 });
     const y = edgeMin - 0.6, L = 1600;
     for (const [cx, cz, w, d] of [[0, -HALF - L / 2, 2 * (HALF + L), L], [0, HALF + L / 2, 2 * (HALF + L), L], [-HALF - L / 2, 0, L, 2 * HALF], [HALF + L / 2, 0, L, 2 * HALF]]) {
       const g = new THREE.PlaneGeometry(w, d); g.rotateX(-Math.PI / 2);
@@ -593,81 +598,30 @@ export class World {
   }
 
   buildSky() {
-    const skyMat = new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: {
-        uNoise: { value: noiseMap }, uTime: { value: 0 },
-        top: { value: new THREE.Color('#3f6f9f') }, mid: { value: new THREE.Color('#93b1c8') }, bottom: { value: new THREE.Color('#dcefff') },
-        sunDir: { value: new THREE.Vector3(0.45, 0.75, 0.35).normalize() }, uCover: { value: 0 }, uLight: { value: 1 }, uThermal: { value: 0 },
-      },
-      vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: `uniform sampler2D uNoise; uniform float uTime, uCover, uLight, uThermal; uniform vec3 top; uniform vec3 mid; uniform vec3 bottom; uniform vec3 sunDir; varying vec3 vP;
-        void main(){
-          float h = vP.y;
-          vec3 c = mix(mid, top, smoothstep(0.0, 0.65, h));
-          c = mix(bottom, c, smoothstep(-0.05, 0.16, h));
-          float s = max(dot(normalize(vP), sunDir), 0.0);
-          // clouds on a flat layer overhead, lit from the sun's side
-          vec2 q = vP.xz / (max(h, 0.0) + 0.16) * 0.085 + vec2(uTime * 0.0011, uTime * 0.0004);
-          float n = texture2D(uNoise, q).r * 0.62 + texture2D(uNoise, q * 3.1).r * 0.26 + texture2D(uNoise, q * 9.0).r * 0.12;
-          float m = texture2D(uNoise, q + sunDir.xz * 0.02).r * 0.62 + texture2D(uNoise, q * 3.1 + sunDir.xz * 0.04).r * 0.26 + 0.06;
-          float cover = smoothstep(0.5 - uCover * 0.5, 0.78 - uCover * 0.4, n) * smoothstep(0.015 - uCover * 0.03, 0.22 - uCover * 0.12, h);
-          c += mix(vec3(0.75,0.8,0.9), vec3(1.0,0.9,0.68), uLight) * (pow(s, 900.0) * 3.0 * (1.0 - cover) + (pow(s, 12.0) * 0.18 + pow(s, 3.0) * 0.06) * uLight) * (1.0 - uCover * 0.85);
-          vec3 cl = mix(vec3(0.62,0.68,0.75), vec3(1.0,0.98,0.95), clamp(0.55 + (n - m) * 4.0 + s * 0.2, 0.0, 1.0));
-          cl = mix(cl, vec3(0.3, 0.32, 0.34) + (n - m) * 0.6, uCover * 0.85); // a grey, heavy deck
-          cl *= uLight;
-          // stars, where the night sky is clear
-          vec3 sq = floor(vP * 420.0); float star = step(0.9982, fract(sin(dot(sq, vec3(12.9898, 78.233, 37.719))) * 43758.5453));
-          c += star * (1.0 - uLight) * smoothstep(0.04, 0.3, h) * (0.5 + 0.5 * fract(sq.x * 0.37 + sq.z * 0.11)) * 0.9;
-          c = mix(c, cl, cover * (0.82 + uCover * 0.16));
-          // far ranges across the water, half lost in the haze (no mipmaps: the angle jumps once round)
-          float az = atan(vP.z, vP.x) * 0.1592;
-          float ridge = textureLod(uNoise, vec2(az * 2.0, 0.37), 0.0).r * 0.07 + textureLod(uNoise, vec2(az * 9.0, 0.71), 0.0).r * 0.022;
-          float ridge2 = textureLod(uNoise, vec2(az * 3.0 + 0.4, 0.13), 0.0).r * 0.05 + textureLod(uNoise, vec2(az * 14.0, 0.5), 0.0).r * 0.016;
-          c = mix(c, mix(bottom, top, 0.22), (1.0 - smoothstep(-0.002, 0.002, h - ridge)) * 0.75);
-          c = mix(c, mix(bottom, top, 0.36), (1.0 - smoothstep(-0.002, 0.002, h - ridge2)) * 0.75);
-          c = mix(bottom, c, smoothstep(-0.02, 0.05, h));
-          c = mix(c, vec3(0.035 + 0.03 * (1.0 - smoothstep(0.0, 0.4, h))), uThermal); // open sky is the coldest thing a thermal sight sees
-          gl_FragColor = vec4(c, 1.0);
-          #include <colorspace_fragment>
-        }`,
-    });
-    this.skyUniforms = skyMat.uniforms;
-    this.sky = new THREE.Mesh(new THREE.SphereGeometry(1400, 32, 16), skyMat);
-    this.sky.renderOrder = 50; // after everything solid, so only the visible sky gets shaded
+    this.skyObj = new Sky();
+    this.skyUniforms = this.skyObj.u;
+    this.sky = this.skyObj.mesh;
     this.scene.add(this.sky);
-
     for (let i = 0; i < 372; i++) this.rng(); // (clouds once drew on these numbers; every island stays as it was)
   }
   setSkyHorizon(color) { this.skyUniforms.bottom.value.copy(color); }
 
   buildWater() {
     this.waterUniforms = [];
+    this.waterTime = uniform(0); this.waterUniforms.push(this.waterTime);
+    const T = this.waterTime;
     const mk = (color, opacity) => {
-      const mat = new THREE.MeshLambertMaterial({ color, transparent: true, opacity });
-      // cheap animated ripples: perturb the shading normal with a few travelling sine waves
-      mat.onBeforeCompile = (sh) => {
-        sh.uniforms.uTime = { value: 0 }; sh.uniforms.uNoise = { value: noiseMap };
-        this.waterUniforms.push(sh.uniforms.uTime);
-        sh.vertexShader = 'varying vec3 vWPos;\n' + sh.vertexShader.replace('#include <worldpos_vertex>',
-          '#include <worldpos_vertex>\n vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-        sh.fragmentShader = 'uniform float uTime; uniform sampler2D uNoise; varying vec3 vWPos;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>',
-          `#include <normal_fragment_maps>
-           vec2 wp = vWPos.xz;
-           float dx = cos(wp.x * 0.9 + uTime * 1.3) * 0.5 + cos((wp.x + wp.y) * 1.7 - uTime * 2.1) * 0.35;
-           float dz = cos(wp.y * 1.1 - uTime * 1.1) * 0.5 + cos((wp.x - wp.y) * 1.3 + uTime * 1.7) * 0.35;
-           vec2 fine = texture2D(uNoise, wp * 0.16 + uTime * 0.02).rg + texture2D(uNoise, wp.yx * 0.21 - uTime * 0.017).gr - 1.0;
-           normal = normalize(normal + (viewMatrix * vec4(dx * 0.035 + fine.x * 0.16, 0.0, dz * 0.035 + fine.y * 0.16, 0.0)).xyz);`)
-          .replace('#include <opaque_fragment>', `
-           vec3 eyeW = normalize(vViewPosition);
-           float slant = pow(1.0 - clamp(dot(normal, eyeW), 0.0, 1.0), 3.0);
-           #ifdef USE_FOG
-           outgoingLight = mix(outgoingLight, mix(fogColor, vec3(0.28, 0.45, 0.62) * clamp(dot(fogColor, vec3(0.3, 0.59, 0.11)) * 1.25, 0.0, 1.0), 0.45) * 0.9, 0.12 + 0.75 * slant); // the sky it mirrors: as dark as the haze at night
-           #endif
-           outgoingLight += vec3(1.0, 0.9, 0.7) * pow(max(dot(normal, normalize(eyeW + directionalLights[0].direction)), 0.0), 180.0) * 1.6;
-           diffuseColor.a = mix(diffuseColor.a, 0.97, slant);
-           #include <opaque_fragment>`);
-      };
+      // animated ripples: the shading normal is tilted by a few travelling waves and two drifting
+      // layers of fine noise; at a slant it mirrors the sky (Fresnel, from the sky's environment map)
+      const mat = new THREE.MeshStandardNodeMaterial({ color, transparent: true, opacity, roughness: 0.05, metalness: 0 });
+      const wp = positionWorld.xz;
+      const dx = cos(wp.x.mul(0.9).add(T.mul(1.3))).mul(0.5).add(cos(wp.x.add(wp.y).mul(1.7).sub(T.mul(2.1))).mul(0.35));
+      const dz = cos(wp.y.mul(1.1).sub(T.mul(1.1))).mul(0.5).add(cos(wp.x.sub(wp.y).mul(1.3).add(T.mul(1.7))).mul(0.35));
+      const fine = noise(wp.mul(0.16).add(T.mul(0.02))).rg.add(noise(wp.yx.mul(0.21).sub(T.mul(0.017))).gr).sub(1);
+      const nW = normalize(vec3(dx.mul(0.035).add(fine.x.mul(0.16)), 1, dz.mul(0.035).add(fine.y.mul(0.16))));
+      mat.normalNode = transformNormalToView(nW);
+      const slant = pow(float(1).sub(nclamp(dot(nW, normalize(cameraPosition.sub(positionWorld))), 0, 1)), 3);
+      mat.opacityNode = mix(float(opacity), float(0.97), slant);
       return mat;
     };
     const clear = mk('#1d4a55', 0.86), murky = mk('#39452f', 0.92), icy = mk('#2f5f70', 0.86);
@@ -685,20 +639,6 @@ export class World {
     buildLakeLife(this, { SNOW, DESERT });
   }
 
-  // Flakes drift around the camera; their opacity follows how snowy the area is.
-  buildSnowfall() {
-    const N = 700, pos = new Float32Array(N * 3);
-    for (let i = 0; i < N; i++) { pos[i * 3] = (Math.random() - 0.5) * 70; pos[i * 3 + 1] = Math.random() * 40; pos[i * 3 + 2] = (Math.random() - 0.5) * 70; }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    this.snowMat = new THREE.PointsMaterial({ color: '#ffffff', size: 0.18, transparent: true, opacity: 0, depthWrite: false });
-    this.snow = new THREE.Points(geo, this.snowMat);
-    this.snow.frustumCulled = false;
-    this.snow.visible = false;
-    this.scene.add(this.snow);
-    this.snowAmt = 0;
-  }
-
   // ---------------- culling ----------------
   cull(obj, x, z, r, maxDist = null) {
     obj.matrixAutoUpdate = false; obj.updateMatrix(); // none of these ever move
@@ -707,9 +647,11 @@ export class World {
     return e;
   }
   setGrass(on) { this.grassOn = on; }
+  // the graphics setting (gfx.js): how much grass, and how far out
+  setTier(q) { this.tier = q; if (this.grass) this.grass.setDetail(q.grass, q.grassSpan); }
   chunkOf(x, z) { return `${Math.floor(x / CHUNK)}:${Math.floor(z / CHUNK)}`; }
   // Spread instances over per-chunk InstancedMeshes. entries: { m: Matrix4, c?: Color, x, z }
-  instanced(geo, mat, entries, { cast = true, receive = true, maxDist = null } = {}) {
+  instanced(geo, mat, entries, { cast = true, receive = true, maxDist = null, origins = false } = {}) {
     const buckets = new Map();
     for (const e of entries) {
       const k = this.chunkOf(e.x, e.z);
@@ -719,10 +661,13 @@ export class World {
     }
     const out = [];
     for (const [k, list] of buckets) {
-      const mesh = new THREE.InstancedMesh(geo, mat, list.length);
+      // plants carry where they stand and their colour in an instanced attribute of their own (see flora.js)
+      const g = origins ? plantGeometry(geo, list.length) : geo;
+      const mesh = new THREE.InstancedMesh(g, mat, list.length);
       list.forEach((e, i) => {
         mesh.setMatrixAt(i, e.m); e.mesh = mesh; e.i = i;
-        if (e.c) mesh.setColorAt(i, e.c);
+        if (origins) setOrigin(g, i, e);
+        else if (e.c) mesh.setColorAt(i, e.c);
       });
       mesh.castShadow = cast; mesh.receiveShadow = receive;
       mesh.computeBoundingSphere();
@@ -738,29 +683,13 @@ export class World {
   // A leaf material that dissolves in or out with distance over the last `band` metres before `reach`,
   // pixel by pixel in a fixed fine pattern. The real plant and its flat picture use complementary
   // halves of the same pattern, so across the band one gives way to the other with no pop and no gap.
-  fadeLeaf(nearSide, reach, band) {
-    const m = leafMaterial(), prev = m.onBeforeCompile;
-    m.onBeforeCompile = (sh, r) => {
-      prev(sh, r); sh.uniforms.uTime = this.leafMat.userData.time;
-      sh.uniforms.uReach = { value: reach }; sh.uniforms.uBand = { value: band };
-      sh.vertexShader = 'uniform float uReach, uBand; varying float vFade;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
-        #ifdef USE_INSTANCING
-        vFade = smoothstep(uReach - uBand, uReach, distance((modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz, cameraPosition));
-        #else
-        vFade = ${nearSide ? '0.0' : '1.0'};
-        #endif`);
-      sh.fragmentShader = 'varying float vFade;\n' + sh.fragmentShader.replace('void main() {', `void main() {
-        float dth = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
-        if (${nearSide ? 'dth < vFade' : 'dth >= vFade'}) discard;`);
-    };
-    m.customProgramCacheKey = () => (nearSide ? 'leafNear' : 'leafFar') + reach;
-    return m;
-  }
+  fadeLeaf(nearSide, reach, band) { return leafMaterial({ tinted: true, fade: { near: nearSide, reach, band } }); }
   plants(near, far, entries, reach, most, maxDist = null) {
     const band = reach * 0.4, nearMat = this.fadeLeaf(true, reach, band), farMat = this.fadeLeaf(false, reach, band);
-    for (const m of this.instanced(far, farMat, entries, { cast: false, receive: false, maxDist })) m.renderOrder = 8;
-    const mesh = new THREE.InstancedMesh(near, nearMat, most);
-    mesh.setColorAt(0, new THREE.Color()); mesh.count = 0;
+    for (const m of this.instanced(far, farMat, entries, { cast: false, receive: false, maxDist, origins: true })) m.renderOrder = 8;
+    const geo = plantGeometry(near, most);
+    const mesh = new THREE.InstancedMesh(geo, nearMat, most);
+    mesh.count = 0;
     mesh.castShadow = false; mesh.frustumCulled = false; mesh.renderOrder = 2;
     this.scene.add(mesh);
     // their shadows are thrown by the flat pictures, seen only by the sun (layer 3)
@@ -768,7 +697,7 @@ export class World {
     shade.instanceMatrix = mesh.instanceMatrix; shade.castShadow = true; shade.frustumCulled = false; shade.layers.set(3);
     this.scene.add(shade);
     for (const e of entries) e.up = false;
-    this.groves.push({ mesh, shade, entries, reach, band, most });
+    this.groves.push({ mesh, shade, entries, reach, band, most, geo });
   }
   // bring the real ones up to date with where the camera is
   tend(camPos) {
@@ -783,7 +712,7 @@ export class World {
       for (const e of g.entries) { const dx = e.x - camPos.x, dz = e.z - camPos.z; e.d = dx * dx + dz * dz; if (e.d < out) close.push(e); }
       close.sort((a, b) => a.d - b.d); close.length = Math.min(close.length, g.most);
       const n = close.length, set = new Set(close);
-      close.forEach((e, i) => { g.mesh.setMatrixAt(i, e.m); g.mesh.setColorAt(i, e.c); });
+      close.forEach((e, i) => { g.mesh.setMatrixAt(i, e.m); setOrigin(g.geo, i, e); });
       for (const e of g.entries) {
         const up = set.has(e) && e.d < gone;
         if (up === e.up) continue;
@@ -791,7 +720,7 @@ export class World {
         e.mesh.setMatrixAt(e.i, up ? NOWHERE : e.m); e.mesh.instanceMatrix.needsUpdate = true;
       }
       g.mesh.count = g.shade.count = n; g.shade.visible = g.mesh.visible = n > 0;
-      g.mesh.instanceMatrix.needsUpdate = g.mesh.instanceColor.needsUpdate = true;
+      g.mesh.instanceMatrix.needsUpdate = true; g.geo.attributes.iorig.needsUpdate = true;
     }
   }
 
@@ -800,7 +729,7 @@ export class World {
     geo.computeBoundingBox();
     const bb = geo.boundingBox, cx = (bb.min.x + bb.max.x) / 2, cz = (bb.min.z + bb.max.z) / 2;
     // everything with a plain lit colour shares one mesh per chunk
-    const lit = mat.isMeshLambertMaterial;
+    const lit = (mat.isMeshLambertMaterial || mat.isMeshStandardMaterial) && !mat.map && !mat.transparent && !mat.colorNode;
     const key = (lit ? '' : mat.uuid) + '|' + this.chunkOf(cx, cz);
     let e = this.parts.get(key);
     if (!e) { e = { mat: lit ? vertexMat : mat, geos: [], k: this.chunkOf(cx, cz) }; this.parts.set(key, e); }
@@ -986,20 +915,13 @@ export class World {
     for (let i = 0; i < 3; i++) this.fmesh(f, new THREE.CylinderGeometry(0.1, 0.1, 1.4, 6), 0, 0.2, 0, this.mats.woodDark, Math.PI / 2, (i * Math.PI) / 3, 0);
     // flames: three crossed cards of rising, flickering fire, drawn additively
     if (!this.flameMat) {
-      this.flameT = { value: 0 };
-      this.flameMat = new THREE.ShaderMaterial({
-        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
-        uniforms: { uNoise: { value: noiseMap }, uT: this.flameT },
-        vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-        fragmentShader: `uniform sampler2D uNoise; uniform float uT; varying vec2 vUv;
-          void main() {
-            vec2 q = vUv; float n = texture2D(uNoise, vec2(q.x * 0.35, q.y * 0.3 - uT * 0.55)).r, m = texture2D(uNoise, vec2(q.x * 0.8 + 0.3, q.y * 0.7 - uT * 1.3)).g;
-            float w = (0.5 - abs(q.x - 0.5) - (n - 0.5) * 0.35 * q.y) * 2.0, h = 1.0 - q.y;
-            float f = clamp(w * 1.6 - q.y * 1.1 + (m - 0.5) * 0.6, 0.0, 1.0) * smoothstep(0.0, 0.08, q.y);
-            vec3 c = mix(vec3(0.9, 0.22, 0.03), vec3(1.0, 0.75, 0.3), f) * f * (0.6 + h);
-            gl_FragColor = vec4(c, 1.0);
-          }`,
-      });
+      this.flameMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
+      const q = uv(), T = (this.flameT = uniform(0));
+      const n = noise(vec2(q.x.mul(0.35), q.y.mul(0.3).sub(T.mul(0.55)))).r, m = noise(vec2(q.x.mul(0.8).add(0.3), q.y.mul(0.7).sub(T.mul(1.3)))).g;
+      const w = float(0.5).sub(abs(q.x.sub(0.5))).sub(n.sub(0.5).mul(0.35).mul(q.y)).mul(2), h = q.y.oneMinus();
+      const f = nclamp(w.mul(1.6).sub(q.y.mul(1.1)).add(m.sub(0.5).mul(0.6)), 0, 1).mul(sstep(0.0, 0.08, q.y));
+      // hot enough to bloom: the core is brighter than white
+      this.flameMat.colorNode = mix(vec3(0.9, 0.22, 0.03), vec3(1.0, 0.75, 0.3), f).mul(f).mul(h.add(0.6)).mul(2.2);
     }
     for (let i = 0; i < 3; i++) {
       const fl = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.5).translate(0, 0.75, 0), this.flameMat);
@@ -1313,13 +1235,12 @@ export class World {
 
     // Trunk and leaves are one mesh: the per-tree colour only tints the (white) leaves.
     const white = new THREE.Color(1, 1, 1);
-    const treeMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-    treeMat.onBeforeCompile = (sh) => {
-      sh.vertexShader = sh.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>
-        #if defined(USE_INSTANCING_COLOR) && defined(USE_COLOR)
-        if (color.r + color.g + color.b < 2.99) vColor.rgb = color.rgb;
-        #endif`);
-    };
+    const treeMat = new THREE.MeshStandardNodeMaterial({ flatShading: true, roughness: 0.82, metalness: 0 });
+    { // the white parts take the tree's own colour
+      const c = vertexColor().rgb, io = attribute('iorig', 'vec4'), w = io.w;
+      const r = floor(w.div(65536)), gg = floor(w.sub(r.mul(65536)).div(256)), b = w.sub(r.mul(65536)).sub(gg.mul(256));
+      treeMat.colorNode = select(c.r.add(c.g).add(c.b).greaterThan(2.99), vec3(r, gg, b).div(255).pow(2), c);
+    }
     this.leafMat = leafMaterial();
     const m4 = new THREE.Matrix4();
     for (const kind of Object.keys(lists)) {
@@ -1328,7 +1249,7 @@ export class World {
       const entries = list.map((t) => ({ c: t.folCol, x: t.x, z: t.z, m: this.treeMatrix(t, m4).clone() }));
       const join = (trunk, fol) => mergeGeometries([painted(trunk, { color: trunkCol[kind] || white }), painted(fol, { color: white })]);
       if (geo.near) this.plants(geo.near(), geo.far(), entries, 36, 260);
-      else this.instanced(join(geo.trunk, geo.fol), treeMat, entries);
+      else this.instanced(join(geo.trunk, geo.fol), treeMat, entries, { origins: true });
       for (const t of list) {
         this.physics.add({ type: 'cyl', x: t.x, z: t.z, r: geo.r * t.s, minY: t.y - 1, maxY: t.y + geo.h * t.s, kind: 'tree' });
         this.trees.push(t);
@@ -1452,8 +1373,9 @@ export class World {
   update(dt, camPos, fogFar = 420) {
     this.time += dt; this.eye = camPos;
     for (const fn of this.animated) fn(this.time);
-    if (this.grass) { this.grass.time.value = this.leafMat.userData.time.value = this.time; this.grass.eye.value.set(camPos.x, camPos.z); this.grass.mesh.visible = this.grassOn; }
+    if (this.grass) { this.grass.time.value = this.time; this.grass.eye.value.set(camPos.x, camPos.z); this.grass.mesh.visible = this.grassOn; }
     this.skyUniforms.uTime.value = this.time;
+    LEAF_TIME.value = this.time;
     for (const u of this.waterUniforms) u.value = this.time;
     this.sky.position.copy(camPos);
     this.tend(camPos);
@@ -1466,21 +1388,5 @@ export class World {
       c.obj.visible = on;
       if (on) { if (!c.obj.parent) this.scene.add(c.obj); } else if (c.obj.parent) this.scene.remove(c.obj);
     } }
-    // snowfall around the camera in snowy country
-    const snowW = this.biomeAt(camPos.x, camPos.z)[SNOW];
-    this.snowAmt += (snowW - this.snowAmt) * (1 - Math.exp(-dt));
-    this.snow.visible = this.snowAmt > 0.03;
-    if (this.snow.visible) {
-      this.snowMat.opacity = this.snowAmt * 0.9;
-      const a = this.snow.geometry.attributes.position, arr = a.array;
-      for (let i = 0; i < arr.length; i += 3) {
-        arr[i + 1] -= dt * (1.6 + (i % 7) * 0.12);
-        arr[i] += Math.sin(this.time * 0.7 + i) * dt * 0.4;
-        if (arr[i + 1] < -6) arr[i + 1] += 40;
-      }
-      a.needsUpdate = true;
-      // keep the flake volume centred on the camera, wrapping horizontally
-      this.snow.position.set(Math.round(camPos.x / 70) * 70, camPos.y - 14, Math.round(camPos.z / 70) * 70);
-    }
   }
 }

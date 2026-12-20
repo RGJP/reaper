@@ -1,6 +1,11 @@
 // What things are made of: one small tiling noise texture, used to break up every flat colour
-// in the world: soil and grass on the ground, weathering on walls, grain on rock.
-import * as THREE from 'three';
+// in the world: soil and grass on the ground, weathering on walls, grain on rock. And the shading
+// that lays it over a surface (TSL node graphs: they compile to WGSL on WebGPU, GLSL on WebGL 2).
+import * as THREE from 'three/webgpu';
+import {
+  texture, attribute, positionGeometry, normalGeometry, select, vec2, vec3, float, materialColor, bumpMap, smoothstep, positionView,
+  clamp, Fn, fract, floor, mix, dot,
+} from 'three/tsl';
 import { mulberry32 } from './util.js';
 
 // r: soft clouds, g: fine speckle, b: vertical streaks. Tiles.
@@ -19,26 +24,47 @@ export const noiseMap = (() => {
   const soft = sum([layer(4, 4), 0.5], [layer(8, 8), 0.27], [layer(16, 16), 0.14], [layer(32, 32), 0.07], [layer(64, 64), 0.04]);
   const fine = sum([layer(32, 32), 0.25], [layer(64, 64), 0.35], [layer(128, 128), 0.4]);
   const streak = sum([layer(64, 4), 0.5], [layer(128, 8), 0.3], [layer(32, 32), 0.2]);
-  for (let i = 0; i < N * N; i++) { data[i * 4] = soft[i] * 255; data[i * 4 + 1] = fine[i] * 255; data[i * 4 + 2] = streak[i] * 255; data[i * 4 + 3] = 255; }
+  // a: cells (worn stone, cracked paint): distance to the nearest of a few hundred scattered points
+  const pts = Array.from({ length: 180 }, () => [r() * N, r() * N]), cell = new Float32Array(N * N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let d1 = 1e9, d2 = 1e9;
+    for (const [px, py] of pts) { let dx = Math.abs(x - px), dy = Math.abs(y - py); dx = Math.min(dx, N - dx); dy = Math.min(dy, N - dy); const d = dx * dx + dy * dy; if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
+    cell[y * N + x] = Math.min(1, (Math.sqrt(d2) - Math.sqrt(d1)) / 9);
+  }
+  for (let i = 0; i < N * N; i++) { data[i * 4] = soft[i] * 255; data[i * 4 + 1] = fine[i] * 255; data[i * 4 + 2] = streak[i] * 255; data[i * 4 + 3] = cell[i] * 255; }
   const t = new THREE.DataTexture(data, N, N);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 2; t.needsUpdate = true;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
   return t;
 })();
+export const noise = (uv) => texture(noiseMap, uv);
 
-// Weather a plain material: the noise is laid over each face in the object's own space.
-export function weathered(mat, { scale = 0.45, amount = 0.5 } = {}) {
-  mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uNoise = { value: noiseMap };
-    sh.vertexShader = 'varying vec3 vOp; varying vec3 vOn;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-      vOp = position; vOn = abs(normal);
-      #ifdef USE_INSTANCING
-      vOp *= length(instanceMatrix[0].xyz);
-      #endif`);
-    sh.fragmentShader = 'uniform sampler2D uNoise; varying vec3 vOp; varying vec3 vOn;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-      vec2 wq = (vOn.y > 0.6 ? vOp.xz : vOn.x > vOn.z ? vOp.zy : vOp.xy) * ${scale.toFixed(3)};
-      vec3 wn = texture2D(uNoise, wq).rgb, wb = texture2D(uNoise, wq * 0.19).rgb;
-      float grit = wb.r * 0.5 + wn.g * 0.28 + (vOn.y > 0.6 ? wn.r : wn.b) * 0.22;
-      diffuseColor.rgb *= 1.0 + (grit - 0.5) * ${(amount * 2).toFixed(2)};`);
-  };
+// Cheap 3D value noise (hash on the lattice): for surfaces with no good UVs, like the guns.
+const hash3 = Fn(([p0]) => { const p = fract(p0.mul(0.3183099).add(0.1)).mul(17.0); return fract(p.x.mul(p.y).mul(p.z).mul(p.x.add(p.y).add(p.z))); });
+export const vnoise3 = Fn(([x]) => {
+  const i = floor(x), f0 = fract(x), f = f0.mul(f0).mul(f0.mul(-2).add(3));
+  const h = (o) => hash3(i.add(vec3(...o)));
+  return mix(mix(mix(h([0, 0, 0]), h([1, 0, 0]), f.x), mix(h([0, 1, 0]), h([1, 1, 0]), f.x), f.y),
+    mix(mix(h([0, 0, 1]), h([1, 0, 1]), f.x), mix(h([0, 1, 1]), h([1, 1, 1]), f.x), f.y), f.z);
+});
+
+// Weather a plain material: the noise is laid over each face in the object's own space (projected from
+// whichever axis the face looks along), darkening and lightening the paint, roughening it in patches and
+// raising a fine relief that catches the low sun. The relief fades out with distance, where it would
+// only shimmer. `surf` reads roughness and metalness per vertex (see painted() in merge.js).
+export function weathered(mat, { scale = 0.45, amount = 0.5, bump = 1, surf = false } = {}) {
+  const p = positionGeometry, n = normalGeometry.abs();
+  const up = n.y.greaterThan(0.6);
+  const wq = select(up, p.xz, select(n.x.greaterThan(n.z), p.zy, p.xy)).mul(scale);
+  const wn = noise(wq), wb = noise(wq.mul(0.19));
+  const grit = wb.r.mul(0.5).add(wn.g.mul(0.28)).add(select(up, wn.r, wn.b).mul(0.22));
+  mat.colorNode = materialColor.mul(float(1).add(grit.sub(0.5).mul(amount * 2)));
+  const s = surf ? attribute('surf', 'vec2') : vec2(mat.roughness ?? 0.85, mat.metalness ?? 0);
+  mat.roughnessNode = clamp(s.x.add(grit.sub(0.5).mul(0.3)).add(wn.a.oneMinus().mul(0.08)), 0.05, 1);
+  mat.metalnessNode = s.y;
+  if (bump > 0) {
+    const fade = smoothstep(12, 45, positionView.z.negate()).oneMinus();
+    const h = wn.g.mul(0.55).add(wn.a.mul(0.45));
+    mat.normalNode = bumpMap(h, fade.mul(0.012 * bump));
+  }
   return mat;
 }

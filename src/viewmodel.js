@@ -1,6 +1,7 @@
 // First-person view while aiming down sights: the gun and the player's arms, drawn over
 // the world by their own small scene.
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
+import { uniform, uv, screenUV, texture, length, smoothstep, vec2, vec3, float, abs, min, max, step, mix } from 'three/tsl';
 import { Gun, RETICLE_NV } from './guns.js';
 import { WRIST, clothMaterial, handGeometry, sleeveGeometry } from './body.js';
 import { clamp } from './util.js';
@@ -16,43 +17,42 @@ const MAG = 3; // the MK18's magnifier
 // lens (gl_FragCoord picks the same spot of that picture as of the screen), with the holo's ring and dot
 // magnified with it and the eyepiece's dark edge. Everything round the magnifier stays as it was.
 function pipMaterial(map) {
-  return new THREE.ShaderMaterial({
-    uniforms: { map: { value: map }, box: { value: new THREE.Vector4(0, 0, 1, 1) }, ring: { value: 30 }, px: { value: 1 }, gain: { value: 1 }, acog: { value: 0 }, retK: { value: 1 }, nv: RETICLE_NV },
-    vertexShader: `varying vec2 vQ; void main() { vQ = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `#include <common>
-      uniform sampler2D map; uniform vec4 box; uniform float ring, px, gain, acog, retK, nv; varying vec2 vQ;
-      void main() {
-        vec3 c = texture2D(map, (gl_FragCoord.xy - box.xy) / box.zw).rgb * gain;
-        float r = length(vQ);
-        c *= 1.0 - smoothstep(0.8, 1.0, r); // the edge of the eyepiece falls off into its dark rim
-        c += vec3(0.0, 0.012, 0.03) * smoothstep(0.55, 0.92, r) * (1.0 - smoothstep(0.92, 1.0, r)); // its blue coating
-        vec2 d = gl_FragCoord.xy - (box.xy + box.zw * 0.5); float dl = length(d), lw = 1.1 * px;
-        float line = 1.0 - smoothstep(lw, lw + px, abs(dl - ring));
-        float tick = (1.0 - smoothstep(lw, lw + px, min(abs(d.x), abs(d.y)))) * smoothstep(ring - px, ring, dl) * (1.0 - smoothstep(ring * 1.3, ring * 1.3 + px, dl));
-        float dotc = 1.0 - smoothstep(1.6 * px, 2.6 * px, dl);
-        float on = max(max(line, tick), dotc), ink = 0.0;
-        if (acog > 0.5) {
-          // an ACOG-style reticle, sized to the eyepiece (R its radius): red bars out from a gap either side,
-          // a red chevron at the centre, and below it a black post with the bullet-drop marks across it
-          float R = box.z * 0.5, ax = abs(d.x), th = max(1.2 * px, R * 0.007);
-          float bars = (1.0 - smoothstep(th, th + px, abs(d.y))) * step(R * 0.06, ax) * step(ax, R * 0.42);
-          float cv = abs(d.y + ax * 0.9 + R * 0.006) ; // the chevron: an upside-down V, its tip on the aim point
-          float chev = (1.0 - smoothstep(th, th + px, cv)) * step(ax, R * 0.035) * step(-R * 0.035, d.y);
-          float post = (1.0 - smoothstep(th, th + px, ax)) * step(d.y, -R * 0.05);
-          float drop = 0.0;
-          for (int k = 1; k <= 4; k++) { float y = -R * (0.07 + 0.11 * float(k)), w = R * (0.07 - 0.012 * float(k));
-            drop = max(drop, (1.0 - smoothstep(th, th + px, abs(d.y - y))) * step(ax, w)); }
-          on = max(bars, chev); ink = max(post, drop);
-        }
-        on *= retK; ink *= retK; // the holo's ring only shows through the magnifier once the two line up
-        gl_FragColor = vec4(c, 1.0);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-        // the reticle on top, in the screen's own colours: lit red, never washed out; the etched marks black
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.02), ink * (1.0 - nv));
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(vec3(1.0, 0.1, 0.06), vec3(1.0, 0.94, 0.9), nv), on);
-      }`,
-  });
+  // box: the lens's square on screen as a share of it (x, y from the top left, width, height); res: the
+  // screen in pixels; ring, px: the holo's magnified ring and a pixel, in pixels
+  const u = { box: uniform(new THREE.Vector4(0, 0, 1, 1)), res: uniform(new THREE.Vector2(1, 1)), ring: uniform(30), px: uniform(1), gain: uniform(1), acog: uniform(0), retK: uniform(1) };
+  const m = new THREE.MeshBasicNodeMaterial({ fog: false });
+  const { box, res, ring, px, gain, acog, retK } = u, nv = RETICLE_NV;
+  const vQ = uv().mul(2).sub(1);
+  const local = screenUV.sub(box.xy).div(box.zw);
+  let c = texture(map, local).rgb.mul(gain);
+  const r = length(vQ);
+  c = c.mul(smoothstep(0.8, 1.0, r).oneMinus()); // the edge of the eyepiece falls off into its dark rim
+  c = c.add(vec3(0.0, 0.012, 0.03).mul(smoothstep(0.55, 0.92, r)).mul(smoothstep(0.92, 1.0, r).oneMinus())); // its blue coating
+  // pixels from the centre, y up
+  const d = screenUV.sub(box.xy.add(box.zw.mul(0.5))).mul(res).mul(vec2(1, -1)), dl = length(d), lw = px.mul(1.1);
+  const line = smoothstep(lw, lw.add(px), abs(dl.sub(ring))).oneMinus();
+  const tick = smoothstep(lw, lw.add(px), min(abs(d.x), abs(d.y))).oneMinus().mul(smoothstep(ring.sub(px), ring, dl)).mul(smoothstep(ring.mul(1.3), ring.mul(1.3).add(px), dl).oneMinus());
+  const dotc = smoothstep(px.mul(1.6), px.mul(2.6), dl).oneMinus();
+  let on = max(max(line, tick), dotc), ink = float(0);
+  {
+    // an ACOG-style reticle, sized to the eyepiece (R its radius): red bars out from a gap either side,
+    // a red chevron at the centre, and below it a black post with the bullet-drop marks across it
+    const R = box.z.mul(res.x).mul(0.5), ax = abs(d.x), th = max(px.mul(1.2), R.mul(0.007));
+    const bars = smoothstep(th, th.add(px), abs(d.y)).oneMinus().mul(step(R.mul(0.06), ax)).mul(step(ax, R.mul(0.42)));
+    const cv = abs(d.y.add(ax.mul(0.9)).add(R.mul(0.006)));
+    const chev = smoothstep(th, th.add(px), cv).oneMinus().mul(step(ax, R.mul(0.035))).mul(step(R.mul(-0.035), d.y));
+    const post = smoothstep(th, th.add(px), ax).oneMinus().mul(step(d.y, R.mul(-0.05)));
+    let drop = float(0);
+    for (let k = 1; k <= 4; k++) { const y = R.mul(-(0.07 + 0.11 * k)), w = R.mul(0.07 - 0.012 * k); drop = max(drop, smoothstep(th, th.add(px), abs(d.y.sub(y))).oneMinus().mul(step(ax, w))); }
+    on = mix(on, max(bars, chev), acog); ink = mix(ink, max(post, drop), acog);
+  }
+  on = on.mul(retK); ink = ink.mul(retK); // the holo's ring only shows through the magnifier once the two line up
+  // the reticle on top: lit red (bright enough to stay red through the tone mapping); the etched marks black
+  c = mix(c, vec3(0.002), ink.mul(nv.oneMinus()));
+  c = mix(c, mix(vec3(3.2, 0.3, 0.18), vec3(2.4, 2.25, 2.15), nv), on);
+  m.colorNode = c;
+  m.userData.u = u;
+  return m;
 }
 
 export class ViewModel {
@@ -96,7 +96,7 @@ export class ViewModel {
     this.kick = 0; this.kickV = 0; this.swayX = 0; this.swayY = 0; this.bob = 0; this.ejectIn = -1;
     // the magnifier's picture: a camera at three times the zoom, drawn into a small square behind the lens
     this.pipCam = new THREE.PerspectiveCamera(20, 1, 0.1, 3000);
-    this.pipRT = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType });
+    this.pipRT = new THREE.RenderTarget(16, 16, { type: THREE.HalfFloatType });
     this.pipMat = pipMaterial(this.pipRT.texture);
   }
 
@@ -211,10 +211,11 @@ export class ViewModel {
       this.hemi.color.lerp(g.hemi.color, dark); this.hemi.groundColor.lerp(g.hemi.groundColor, dark); this.sun.color.lerp(g.sun.color, dark);
     }
     // reflections on the metal follow the same light
-    const env = clamp((g.hemi ? g.hemi.intensity : 1) * 0.16, 0.02, 0.3);
+    const env = clamp((g.hemiBase ?? 1) * 0.16, 0.02, 0.3);
     this.scene.environmentIntensity = env + (0.25 * k - env) * dark;
   }
 
+  // Get the gun's scene ready: it is drawn by the post pass (gfx.js), over the world, with its own exposure.
   render() {
     const r = this.g.renderer, cam = this.g.camera;
     if (this.cam.aspect !== cam.aspect) { this.cam.aspect = cam.aspect; this.cam.updateProjectionMatrix(); }
@@ -230,20 +231,15 @@ export class ViewModel {
     const optic = this.g.optic || 'off', ex = r.toneMappingExposure, base = this.g.exposure || 1;
     this.light(optic);
     RETICLE_NV.value = optic === 'off' ? 0 : 1;
-    if (optic === 'nvg') r.toneMappingExposure = base * 1.6;
-    else if (optic === 'thermal') r.toneMappingExposure = base * 0.35;
+    const mine = optic === 'nvg' ? base * 1.6 : optic === 'thermal' ? base * 0.35 : ex;
+    this.g.post.u.vmGain.value = mine / ex;
     const disc = this.gun && this.gun.pipDisc;
-    if (disc && disc.visible) this.renderPip(disc, ex);
-    r.autoClear = false;
-    r.clearDepth();
-    r.render(this.scene, this.cam);
-    r.autoClear = true;
-    r.toneMappingExposure = ex;
+    if (disc && disc.visible) this.renderPip(disc, ex, mine);
   }
 
   // Draw the world at the magnifier's zoom, only the square the lens covers on screen.
-  renderPip(disc, exposure) {
-    const r = this.g.renderer, cam = this.g.camera, pc = this.pipCam, u = this.pipMat.uniforms;
+  renderPip(disc, exposure, mine) {
+    const r = this.g.renderer, cam = this.g.camera, pc = this.pipCam, u = this.pipMat.userData.u;
     if (this.cam.aspect !== cam.aspect) { this.cam.aspect = cam.aspect; this.cam.updateProjectionMatrix(); }
     this.root.updateMatrixWorld(true); this.cam.updateMatrixWorld();
     r.getDrawingBufferSize(_sz); const W = _sz.x, H = _sz.y;
@@ -259,13 +255,13 @@ export class ViewModel {
     pc.setViewOffset(W, H, cx - rad, H - cy - rad, rad * 2, rad * 2);
     pc.position.copy(cam.position); pc.quaternion.copy(cam.quaternion); pc.updateProjectionMatrix(); pc.updateMatrixWorld();
     pc.layers.mask = cam.layers.mask;
-    const sh = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false; // the shadows from this frame will do
+    const sh = this.g.sun.shadow.needsUpdate; this.g.sun.shadow.needsUpdate = false; // the shadows from this frame will do
     r.setRenderTarget(this.pipRT); r.clear(); r.render(this.g.scene, pc); r.setRenderTarget(null);
-    r.shadowMap.autoUpdate = sh;
-    u.box.value.set(cx - rad, cy - rad, rad * 2, rad * 2);
+    this.g.sun.shadow.needsUpdate = sh;
+    u.box.value.set((cx - rad) / W, (H - cy - rad) / H, rad * 2 / W, rad * 2 / H); u.res.value.set(W, H);
     u.ring.value = Math.tan(0.0115 * MAG) / half * H / 2; // the holo's ring, three times larger
     u.acog.value = this.pipAcog; u.retK.value = this.pipRet;
     u.px.value = Math.max(1, H / 900);
-    u.gain.value = exposure / r.toneMappingExposure; // the picture keeps the world's exposure, not the gun's
+    u.gain.value = exposure / mine; // the picture keeps the world's exposure, not the gun's
   }
 }
