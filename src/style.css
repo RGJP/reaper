@@ -579,3 +579,8 @@ html.touch #menu, html.touch #pause .pz-main, html.touch #endscreen { touch-acti
 #progress.task .label { position: static; text-shadow: none; display: flex; justify-content: space-between; gap: 16px; font-size: 15px; letter-spacing: 0.4px; opacity: 1; color: #f2f3ee; margin-bottom: 8px; text-transform: none; }
 #progress.task .label em { font-style: normal; color: #c9cdbf; font-variant-numeric: tabular-nums; }
 #progress.task .bar { height: 5px; background: rgba(255, 255, 255, 0.2); }
+
+/* the time, in the far bottom-left corner, 24-hour (see main.showClock) */
+#clock24 { position: absolute; left: 10px; bottom: 6px; font-size: 13px; letter-spacing: 1.5px; color: rgba(236, 240, 230, 0.8); text-shadow: 0 1px 2px #000; font-variant-numeric: tabular-nums; pointer-events: none; }
+html.touch #clock24 { left: calc(10px + env(safe-area-inset-left)); bottom: calc(4px + env(safe-area-inset-bottom)); font-size: 12px; }
+#hud.dronecam #clock24 { display: none; }

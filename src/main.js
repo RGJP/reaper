@@ -410,6 +410,14 @@ class Game {
   windowsLit() { const on = !!(this.tod && this.tod.night) && this.optic !== 'thermal'; const M = this.world.mats; for (const m of [M.winWarm, M.winCool, M.winHaloWarm, M.winHaloCool]) m.visible = on; }
   // The campaign's clock, in hours: 40 minutes of play make a day.
   clock() { return this.save.clock ?? (this.save.clock = 6.2); }
+  // the hour as the player's watch shows it: the running clock, or the hour each fixed setting stands for
+  hourNow() { return this.cycle ? this.clock() : ({ dawn: 6.25, day: 12, dusk: 19, night: 23 })[this.settings.tod] ?? 12; }
+  showClock() {
+    const el = this.clockEl || (this.clockEl = Object.assign(document.createElement('div'), { id: 'clock24' }));
+    if (!el.parentNode) document.getElementById('hud').appendChild(el);
+    const h = this.hourNow(), t = String(Math.floor(h)).padStart(2, '0') + String(Math.floor((h % 1) * 60)).padStart(2, '0');
+    if (el.textContent !== t) el.textContent = t;
+  }
 
   // Optics: bare eyes, night vision (modern white-phosphor tubes, a cool blue-white with a fine grain; only
   // worth it at night) and a white-hot thermal sight (bodies glow, the land a cool grey, the sky black).
@@ -734,6 +742,7 @@ class Game {
     const input = this.input;
     {
       this.time += dt;
+      if ((this.clockT = (this.clockT || 0) - dt) <= 0) { this.clockT = 0.5; this.showClock(); }
       if (this.cycle) {
         this.save.clock = (this.clock() + dt * 24 / (40 * 60)) % 24;
         if ((this.todT = (this.todT || 0) - dt) <= 0) { this.todT = 0.5; this.applyTod(todAt(this.save.clock), this.wx); }

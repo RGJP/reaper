@@ -436,8 +436,7 @@ export class Recon {
     style(this.kit, 'display', show && pl.mode === 'ground' ? 'flex' : 'none');
     const stance = (pl.prone ? 'PRONE' : pl.crouch ? 'CROUCHED' : 'STANDING') + (pl.rested ? ' · RESTED' : '');
     const item = (k, name, on, note = '') => `<span class="${on ? 'on' : ''}"><b>${k}</b>${name}${note ? ` <em>${note}</em>` : ''}</span>`;
-    const h = g.save.clock, watch = g.cycle && h != null ? `<span class="on">${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}</span>` : '';
-    html(this.kit, watch + `<span class="on stance">${stance}${pl.health < 30 ? ' <em class="inj">INJURED</em>' : ''}</span>`
+    html(this.kit, `<span class="on stance">${stance}${pl.health < 30 ? ' <em class="inj">INJURED</em>' : ''}</span>`
       + item('F', 'FRAG', pl.grenades > 0, String(pl.grenades))
       + item('N', 'DRONE', true, ''));
     if (!dr.on && feed) html(this.uiText, '<b>RTB</b> &nbsp; AUTOPILOT RETURNING TO OPERATOR');
