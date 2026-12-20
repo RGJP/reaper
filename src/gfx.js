@@ -32,7 +32,9 @@ export const TIERS = {
 export const tierOf = (k) => TIERS[{ performance: 'low', balanced: 'medium' }[k] || k] || TIERS.high;
 
 export async function createRenderer() {
-  const r = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'high-performance', outputBufferType: THREE.HalfFloatType });
+  // ?webgl=1 forces the WebGL 2 path (what browsers without WebGPU get) for testing
+  const forceWebGL = /[?&]webgl=1/.test(location.search);
+  const r = new THREE.WebGPURenderer({ antialias: false, powerPreference: 'high-performance', outputBufferType: THREE.HalfFloatType, forceWebGL });
   await r.init();
   r.setSize(innerWidth, innerHeight);
   r.shadowMap.enabled = true;

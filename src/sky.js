@@ -12,6 +12,7 @@ export class Sky {
     const u = (this.u = {
       uTime: uniform(0), top: uniform(new THREE.Color('#3f6f9f')), mid: uniform(new THREE.Color('#93b1c8')), bottom: uniform(new THREE.Color('#dcefff')),
       sunDir: uniform(new THREE.Vector3(0.45, 0.75, 0.35).normalize()), uCover: uniform(0), uLight: uniform(1), uThermal: uniform(0),
+      sunCol: uniform(new THREE.Color('#fff1d6')), glow: uniform(0.35),
     });
     const { top, mid, bottom, sunDir, uCover, uLight, uThermal, uTime } = u;
     const vP = normalize(positionLocal), h = vP.y;
@@ -39,6 +40,8 @@ export class Sky {
     c = mix(c, mix(bottom, top, 0.22), smoothstep(-0.002, 0.002, h.sub(ridge)).oneMinus().mul(0.75));
     c = mix(c, mix(bottom, top, 0.36), smoothstep(-0.002, 0.002, h.sub(ridge2)).oneMinus().mul(0.75));
     c = mix(bottom, c, smoothstep(-0.02, 0.05, h));
+    // the same glow round the sun as in the haze (atmos.js), so land and sky meet without a seam
+    c = c.add(u.sunCol.mul(pow(s, 6.0).mul(u.glow)).mul(smoothstep(0.02, 0.3, h).oneMinus()));
     // open sky is the coldest thing a thermal sight sees
     c = mix(c, vec3(float(0.035).add(smoothstep(0.0, 0.4, h).oneMinus().mul(0.03))), uThermal);
     const mat = (this.mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false }));

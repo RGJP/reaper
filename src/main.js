@@ -27,6 +27,7 @@ import { Campaign, loadSave, clearSave } from './campaign.js';
 import { FINALE } from './story.js';
 import { TOUCH, TouchControls } from './touch.js';
 import { TIERS, tierOf, createRenderer, Post, Governor, isWebGPU } from './gfx.js';
+import { Atmosphere } from './atmos.js';
 
 const OWN = 2; // render layer of the player and what they ride
 // Ambient light comes mostly from the sky's environment map; the hemisphere light only tops it up a little.
@@ -216,7 +217,8 @@ class Game {
     document.getElementById('app').appendChild(r.domElement);
 
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.Fog('#cfe7fa', 90, 420);
+    this.scene.fog = new THREE.Fog('#cfe7fa', 90, 420); // its colour and range drive the aerial perspective:
+    this.atmos = new Atmosphere(); this.scene.fogNode = this.atmos.node;
     this.camera = new THREE.PerspectiveCamera(78, innerWidth / innerHeight, 0.1, 3000);
 
     const hemi = (this.hemi = new THREE.HemisphereLight('#cfe0f0', '#6d6a4c', 1.55));
@@ -710,6 +712,10 @@ class Game {
       fog.color.lerp(wc, wx.fk); fog.near *= wx.near; fog.far *= wx.far;
     }
     this.world.setSkyHorizon(fog.color);
+    // the sun's glow in the haze, matched on the sky's horizon (none by night or under cloud)
+    const light = this.world.skyUniforms.uLight.value, glow = 0.38 * Math.max(0, light - 0.2) * (1 - (wx ? wx.cover : 0) * 0.85);
+    this.atmos.sync(fog, this.sunDir, this.sun.color, glow, this.world.heightAt(cam.x, cam.z));
+    this.world.skyUniforms.sunCol.value.copy(this.sun.color); this.world.skyUniforms.glow.value = glow;
     this.weather.update(dt, cam, this.world.biomeAt(cam.x, cam.z), wx ? wx.rain : 0);
     // rain hiss (audio.setRain) is off for now: the white noise sounded bad
   }
