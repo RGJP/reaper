@@ -2,8 +2,9 @@
 import * as THREE from 'three/webgpu';
 import {
   attribute, texture, uv, vertexColor, mix, vec2, vec3, vec4, float, floor, fract, dot, screenCoordinate, uniform, sin, cos, positionLocal,
-  positionGeometry, normalViewGeometry, varying, smoothstep, length, cameraPosition, positionView, Fn, textureLoad, ivec2, clamp, step, transformNormalToView, select, diffuseColor,
+  positionGeometry, normalViewGeometry, varying, smoothstep, length, cameraPosition, positionView, Fn, textureLoad, ivec2, clamp, step, transformNormalToView, select, diffuseColor, atan,
 } from 'three/tsl';
+import { noise } from './surface.js';
 import { canopyCover } from './canopy.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32 } from './util.js';
@@ -114,7 +115,7 @@ function crossed(cell, half, h, n, y0 = 0) {
 export function firGeometry() {
   const P = new Pile(), r = mulberry32(3);
   P.solid(new THREE.CylinderGeometry(0.04, 0.24, 9, 6, 1, true).translate(0, 4.2, 0), BARK);
-  P.solid(new THREE.ConeGeometry(0.5, 6.0, 6, 1, true).translate(0, 5.8, 0), '#4c4c4c', 1);
+  P.solid(new THREE.ConeGeometry(0.5, 6.0, 6, 1, true).translate(0, 5.8, 0), '#4c4c4c', 2);
   const T = 8;
   for (let t = 0; t < T; t++) {
     const f = t / (T - 1), y = 2.1 + f * 6.7, R = 2.55 * (1 - f) ** 0.9 + 0.4, n = f > 0.8 ? 4 : f > 0.4 ? 5 : 6, turn = r() * 6;
@@ -135,7 +136,7 @@ export function leafyGeometry(balls) {
   for (const [R, x, y, z] of balls) {
     const c = V(x, y, z), b = c.clone().sub(V(0, 2.9, 0)), l = b.length();
     P.solid(new THREE.CylinderGeometry(0.05, 0.13, l, 4, 1, true).translate(0, l / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, b.normalize())).translate(0, 2.9, 0), BARK);
-    P.solid(new THREE.IcosahedronGeometry(R * 0.55, 0).translate(x, y, z), '#7a7a7a', 1);
+    P.solid(new THREE.IcosahedronGeometry(R * 0.55, 0).translate(x, y, z), '#7a7a7a', 2);
     const n = Math.round(R * 4.3);
     for (let i = 0; i < n; i++) {
       const h = 1 - (2 * (i + 0.5)) / n, a = i * 2.4 + r(), s = Math.sqrt(1 - h * h), o = V(Math.cos(a) * s, h, Math.sin(a) * s), at = o.clone().multiplyScalar(R * 0.74).add(c);
@@ -147,7 +148,7 @@ export function leafyGeometry(balls) {
 }
 export function bushGeometry() {
   const P = new Pile(), r = mulberry32(21);
-  P.solid(new THREE.IcosahedronGeometry(0.7, 0), '#6e6e6e', 1);
+  P.solid(new THREE.IcosahedronGeometry(0.7, 0), '#6e6e6e', 2);
   for (let i = 0; i < 15; i++) {
     const h = 1 - (i + 0.3) / 13, a = i * 2.4, s = Math.sqrt(Math.max(0, 1 - h * h)), o = V(Math.cos(a) * s, h, Math.sin(a) * s);
     spray(P, o.clone().multiplyScalar(0.72), o, 0.95, o.clone().addScaledVector(UP, 0.6).normalize(), 0.6 + 0.4 * Math.max(0, h), r);
@@ -188,10 +189,16 @@ class LeafMaterial extends THREE.MeshStandardNodeMaterial {
 }
 export function leafMaterial({ tinted = false, fade = null } = {}) {
   const m = new LeafMaterial({ side: THREE.DoubleSide, roughness: 0.78, metalness: 0 });
-  const leaf = attribute('leaf', 'float'), io = tinted || fade ? attribute('iorig', 'vec4') : null;
+  // leaf: 0 wood, 1 leafy card, 2 the solid crown inside the cards
+  const leafRaw = attribute('leaf', 'float'), leaf = leafRaw.min(1), core = step(1.5, leafRaw), io = tinted || fade ? attribute('iorig', 'vec4') : null;
   const tx = texture(leafAtlas(), uv());
   const tint = tinted ? mix(vec3(1), unpackTint(io.w), leaf) : vec3(1);
-  m.colorNode = vertexColor().rgb.mul(tint).mul(mix(vec3(1), tx.rgb.mul(2.7), leaf));
+  // bark: ridges running up the wood, round the trunk (the wood is everything that is not leaf)
+  const P = positionGeometry, around = atan(P.z, P.x).div(Math.PI); // two whole turns of the (tiling) noise round the trunk: no seam
+  const bn = noise(vec2(around.mul(3), P.y.mul(0.5))), bk = bn.r.mul(0.6).add(bn.b.mul(0.4)); // one fetch (the leaves pay for it too)
+  const bark = mix(vec3(bk.mul(0.75).add(0.55)), vec3(1), leaf).mul(mix(float(1), bk.mul(1.1).add(0.45), core)); // and mottled crowns
+  m.colorNode = vertexColor().rgb.mul(tint).mul(mix(vec3(1), tx.rgb.mul(2.7), leaf)).mul(bark);
+  m.roughnessNode = mix(float(0.92), float(0.78), leaf);
   m.opacityNode = mix(float(1), tx.a, leaf);
   m.alphaTest = 0.42; m.alphaToCoverage = true;
   // the wind: leaves sway, more of them the higher up the plant
@@ -210,7 +217,9 @@ export function leafMaterial({ tinted = false, fade = null } = {}) {
     return ok;
   })();
   const melt = mix(float(1), smoothstep(1.3, 2.2, eye), step(0.001, leaf));
-  m.fadeAlpha = select(LEAF_MSAA.greaterThan(0.5), fade ? (fade.near ? fadeK.oneMinus() : fadeK).mul(melt) : melt, float(1));
+  // staggered: across the band one of the two is always whole while the other comes or goes (coverage
+  // patterns of a and 1 - a overlap rather than complement, so a plain cross-fade would show the sky)
+  m.fadeAlpha = select(LEAF_MSAA.greaterThan(0.5), fade ? clamp((fade.near ? fadeK.oneMinus() : fadeK).mul(2), 0, 1).mul(melt) : melt, float(1));
   m.userData.time = LEAF_TIME;
   return m;
 }
