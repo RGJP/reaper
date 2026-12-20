@@ -300,6 +300,7 @@ export class Campaign {
   // Something made a noise. Everyone within earshot goes to look; loud noises put them on a hunt.
   noise(p, range, loud = false) {
     range *= this.g.wx ? this.g.wx.hear : 1; // rain drowns out a good deal
+    if (this.g.wildlife) this.g.wildlife.noise(p, range, loud); // and the animals bolt
     for (const b of this.g.bots) {
       if (!b.alive || b.state === 'combat') continue;
       const d = Math.hypot(b.pos.x - p.x, b.pos.z - p.z);

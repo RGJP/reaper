@@ -24,6 +24,7 @@ import { Gun } from './guns.js';
 import { buildBikeMesh } from './vehicle.js';
 import { Weather } from './weather.js';
 import { Campaign, loadSave, clearSave } from './campaign.js';
+import { Wildlife } from './wildlife.js';
 import { AimAssist } from './aimassist.js';
 import { FINALE } from './story.js';
 import { TOUCH, TouchControls } from './touch.js';
@@ -286,6 +287,7 @@ class Game {
     await loading(0.8, 'Deploying enemy patrols');
     this.bots = []; // every enemy soldier
     this.campaign = new Campaign(this, this.save);
+    this.wildlife = new Wildlife(this);
     this.actors = [this.player, ...this.bots];
 
     this.input = new Input(r.domElement);
@@ -736,6 +738,7 @@ class Game {
       const bike = this.player.bike;
       if (bike && bike !== this.player.ride) bike.update(dt, null);
       this.campaign.update(dt);
+      this.wildlife.update(dt);
       this.loot.update(dt, this.player.pos);
       updateRounds(this, dt);
       this.effects.eye = this.camera.position; this.effects.update(dt);
