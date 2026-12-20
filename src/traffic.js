@@ -33,14 +33,17 @@ export class Traffic {
     this.g = game; this.c = campaign; this.list = [];
     let s = (seed * 9301 + 49297) % 233280; const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
     const W = game.world;
-    // roads that start or end at a base, and are firm, dry and gentle enough to drive along
-    const ok = W.roads.filter((r) => (r.a.type === 'base' || r.b.type === 'base') && this.drivable(r));
-    const routes = [];
-    for (const r of ok) routes.push(this.route(r));
-    const n = Math.min(routes.length, 5);
+    // every road firm, dry and gentle enough to drive along: those from a base first (supply runs), then
+    // the ones between villages (patrols checking on them); the longest base roads get a second vehicle,
+    // starting from the other end
+    const ok = W.roads.filter((r) => this.drivable(r)), base = (r) => r.a.type === 'base' || r.b.type === 'base';
+    const pick = (list) => { const out = []; while (list.length) out.push(list.splice((rnd() * list.length) | 0, 1)[0]); return out; };
+    const order = [...pick(ok.filter(base)), ...pick(ok.filter((r) => !base(r)))];
+    const twice = order.filter((r) => base(r) && Math.hypot(r.pts[0][0] - r.pts[1][0], r.pts[0][1] - r.pts[1][1]) > 180).slice(0, 3);
+    const routes = [...order, ...twice].map((r) => this.route(r));
+    const n = Math.min(routes.length, 14);
     for (let i = 0; i < n; i++) {
-      const route = routes.splice((rnd() * routes.length) | 0, 1)[0];
-      if (!route) break;
+      const route = routes[i];
       const kind = i % 2 ? 'truck' : 'jeep', mid = route.pts[1];
       const desert = W.biomeId(mid.x, mid.z) === 'desert', mesh = vehicleMesh(kind, desert);
       game.scene.add(mesh.root);

@@ -234,7 +234,7 @@ export class Campaign {
     }
     // patrols along the roads between bases
     const roads = g.world.roads.filter((r) => Math.hypot(r.pts[0][0] - r.pts[1][0], r.pts[0][1] - r.pts[1][1]) > 90);
-    for (let i = 0; i < 7 && roads.length; i++) {
+    for (let i = 0; i < 11 && roads.length; i++) {
       const r = roads.splice((rng() * roads.length) | 0, 1)[0], group = new Group(this); this.groups.push(group); group.road = r;
       const n = Math.max(2, Math.round(Math.hypot(r.pts[0][0] - r.pts[1][0], r.pts[0][1] - r.pts[1][1]) / 30)), pts = [];
       const A = r.pts[0], B = r.pts[1], at = (k) => ({ x: A[0] + (B[0] - A[0]) * k, z: A[1] + (B[1] - A[1]) * k });
@@ -250,16 +250,17 @@ export class Campaign {
     }
     // and patrols out in the wild: a loop through the woods and fields, away from roads and bases
     const W = g.world, firm = (x, z) => { const y = W.heightAt(x, z); return Math.abs(x) < HALF - 30 && Math.abs(z) < HALF - 30 && !W.inWater(x, z, y) && !W.inBase(x, z, 12) && !g.physics.blockedAt(x, z, y + 0.3, 1.2) && Math.abs(W.heightAt(x + 3, z) - y) < 1.6 && Math.abs(W.heightAt(x, z + 3) - y) < 1.6; };
-    for (let i = 0, tries = 0; i < 6 && tries < 200; tries++) {
+    const wild = []; // (spread out: no two loops within 150 m of each other)
+    for (let i = 0, tries = 0; i < 16 && tries < 600; tries++) {
       const cx = (rng() * 2 - 1) * (HALF - 120), cz = (rng() * 2 - 1) * (HALF - 120), R = 45 + rng() * 45;
-      if (!firm(cx, cz) || W.pois.some((p) => Math.hypot(p.x - cx, p.z - cz) < (p.half || p.r || 20) + R)) continue;
+      if (!firm(cx, cz) || W.pois.some((p) => Math.hypot(p.x - cx, p.z - cz) < (p.half || p.r || 20) + R) || wild.some((w) => Math.hypot(w.x - cx, w.z - cz) < 150)) continue;
       const pts = [];
       for (let k = 0; k < 6; k++) {
         const a = (k / 6) * Math.PI * 2 + rng() * 0.5, r = R * (0.7 + rng() * 0.5), x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
         if (firm(x, z)) pts.push({ x, z });
       }
       if (pts.length < 4) continue;
-      i++;
+      i++; wild.push({ x: cx, z: cz });
       const group = new Group(this); this.groups.push(group); group.road = true;
       let lead = null; const n = 2 + (rng() < 0.5 ? 1 : 0);
       for (let k = 0; k < n; k++) {
