@@ -129,19 +129,26 @@ export function buildLakeLife(world, { SNOW, DESERT }) {
     if (L.name && L.r >= 22) for (let i = 0; i < 2 + Math.floor(r() * 2); i++) gulls.push({ L, rad: L.r * (0.5 + r() * 0.6), h: 16 + r() * 16, w: (0.18 + r() * 0.1) * (r() < 0.5 ? -1 : 1), ph: r() * 6.28, fl: r() * 6.28 });
   }
 
-  // one instanced mesh per kind, all of it drawn with the shared vertex-colour material
-  const meshes = [];
-  const inst = (geo, list, shadow = false) => {
-    if (!list.length) return null;
-    const m = new THREE.InstancedMesh(geo, vertexMat, list.length);
-    list.forEach(([x, y, z, ry, s], i) => { _q.setFromEuler(_e.set(0, ry, 0)); m.setMatrixAt(i, _m.compose(_p.set(x, y, z), _q, _s.set(s, s, s))); });
-    m.instanceMatrix.needsUpdate = true; m.castShadow = shadow; m.receiveShadow = true; m.computeBoundingSphere(); m.frustumCulled = true;
-    scene.add(m); meshes.push(m); return m;
+  // one instanced mesh per kind and 80 m square, drawn with the shared vertex-colour material and left
+  // out of the scene when far off (one mesh across the whole map was drawn, reeds and all, from anywhere)
+  const meshes = [], SQ = 80;
+  const inst = (geo, list, shadow = false, far = 170) => {
+    const buckets = new Map();
+    for (const e of list) { const k = `${Math.floor(e[0] / SQ)}:${Math.floor(e[2] / SQ)}`; let b = buckets.get(k); if (!b) buckets.set(k, (b = [])); b.push(e); }
+    for (const [k, part] of buckets) {
+      const m = new THREE.InstancedMesh(geo, vertexMat, part.length);
+      part.forEach(([x, y, z, ry, s], i) => { _q.setFromEuler(_e.set(0, ry, 0)); m.setMatrixAt(i, _m.compose(_p.set(x, y, z), _q, _s.set(s, s, s))); });
+      m.instanceMatrix.needsUpdate = true; m.castShadow = shadow; m.receiveShadow = true; m.computeBoundingSphere(); m.frustumCulled = true;
+      scene.add(m); meshes.push(m);
+      const [cx, cz] = k.split(':').map(Number);
+      world.cull(m, (cx + 0.5) * SQ, (cz + 0.5) * SQ, SQ * 0.72, far);
+    }
   };
   inst(reedGeo(false), reeds, true); inst(reedGeo(true), dryReeds, true);
   inst(padGeo(false), pads); inst(padGeo(true), flowers);
   const rg = rockGeo(); inst(rg, rocks, true);
-  world.shoreRocks = { geo: rg, list: rocks }; // solid: the world gives them colliders once physics is up (populate) inst(heronGeo(), herons, true);
+  world.shoreRocks = { geo: rg, list: rocks }; // solid: the world gives them colliders once physics is up (populate)
+  inst(heronGeo(), herons, true);
 
   // ducks paddle in a loose line, round and about the open water, bobbing
   const ducks = [];
