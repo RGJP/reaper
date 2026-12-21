@@ -641,9 +641,17 @@ class Game {
       <div class="btns"><button id="againBtn">REDEPLOY</button></div>
       <div class="career-line">You keep your gear and everything done so far. You come to a short way off, out of their reach; the men you took down stay down, the rest are back at their posts and on edge.</div>`);
   }
+  // The campaign won: a few seconds of the field, then a slow fade to black, and only then the victory page
+  // (over black, not the running game). KEEP PLAYING fades the world back in.
+  fadeBlack(on, secs) {
+    let el = document.getElementById('fadeBlack');
+    if (!el) { el = Object.assign(document.createElement('div'), { id: 'fadeBlack' }); document.body.appendChild(el); }
+    el.style.transition = `opacity ${secs}s ease-in-out`; void el.offsetWidth; el.style.opacity = on ? '1' : '0';
+  }
   finishCampaign() {
+    setTimeout(() => { if (this.player.alive) this.fadeBlack(true, 2.8); }, 2500);
     setTimeout(() => {
-      if (!this.player.alive) return;
+      if (!this.player.alive) { this.fadeBlack(false, 1); return; }
       this.audio.victory();
       const c = this.save;
       this.overlay('win', `
@@ -652,10 +660,11 @@ class Game {
         <div class="story">${FINALE.body.map((t) => `<p>${t}</p>`).join('')}<p class="sign">${FINALE.sign}</p></div>
         <div class="stats"><div><b>${c.kills}</b><span>Kills</span></div><div><b>${c.deaths}</b><span>Deaths</span></div><div><b>${Math.floor(c.time / 60)} min</b><span>In the field</span></div></div>
         <div class="btns"><button id="againBtn">KEEP PLAYING</button></div>`);
-    }, 3500);
+    }, 5600);
   }
   redeploy() {
     document.getElementById('endscreen').className = 'hidden';
+    this.fadeBlack(false, 1.6);
     this.state = 'play';
     this.lock();
     if (!this.player.alive) { clearRounds(); this.campaign.redeploy(); }

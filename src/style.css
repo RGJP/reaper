@@ -602,3 +602,6 @@ html.touch #clock24 { left: calc(10px + env(safe-area-inset-left)); bottom: calc
 .toast .tt { font-weight: 700; letter-spacing: 2px; }
 .toast .ts { font-size: 12px; opacity: 0.8; margin-top: 2px; letter-spacing: 0.5px; }
 #banner, #centerMsg { display: none !important; }
+
+#fadeBlack { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 40; }
+#endscreen { z-index: 41; }
