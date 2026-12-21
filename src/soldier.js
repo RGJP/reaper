@@ -23,11 +23,11 @@ export const DIFFICULTY = {
 
 const gear = (o) => ({ guard: true, skin: '#c69a77', hair: '#2b1d14', shoes: '#25231f', gloves: '#22231f', accent: '#22231f', pack: '#2a2c27', ...o });
 const ROLES = {
-  rifle: { title: 'Rifleman', gun: 'ar', health: 62, armor: 0, sight: 58, walk: 1.45, run: 4.6, range: 22, outfit: gear({ key: 'rifle', shirt: '#73786a', pants: '#646a5b', vest: '#474b43', helmet: '#565c4e', mask: '#45484a' }) },
-  scout: { title: 'Scout', gun: 'smg', health: 58, armor: 0, sight: 55, walk: 1.6, run: 5.2, range: 12, outfit: gear({ key: 'scout', shirt: '#857f70', pants: '#6c675b', vest: '#54524a', cap: '#5f5d50', mask: '#4d4b45' }) },
+  rifle: { title: 'Rifleman', gun: 'ar', health: 62, armor: 0, sight: 58, walk: 1.45, run: 4.6, range: 22, outfit: gear({ key: 'rifle', shirt: '#73786a', pants: '#646a5b', vest: '#474b43', helmet: '#565c4e', beard: 0.7 }) },
+  scout: { title: 'Scout', gun: 'smg', health: 58, armor: 0, sight: 55, walk: 1.6, run: 5.2, range: 12, outfit: gear({ key: 'scout', shirt: '#857f70', pants: '#6c675b', vest: '#54524a', cap: '#5f5d50', mask: '#4d4b45', gaiter: true }) },
   sniper: { title: 'Sniper', gun: 'sniper', health: 58, armor: 0, sight: 95, walk: 1.4, run: 4.4, range: 60, outfit: gear({ key: 'sniper', shirt: '#7d7f60', pants: '#6c6e54', vest: '#565943', cap: '#666947', mask: '#5a5d44' }) },
   heavy: { title: 'Heavy', gun: 'ar', health: 100, armor: 110, sight: 52, walk: 1.25, run: 3.4, range: 16, outfit: gear({ key: 'heavy', heavy: true, shirt: '#595c60', pants: '#4e5154', vest: '#36383b', helmet: '#3c3f43', mask: '#2e3032' }) },
-  boss: { title: 'Commander', gun: 'ar', health: 90, armor: 40, sight: 55, walk: 1.3, run: 4.4, range: 20, outfit: gear({ key: 'boss', shirt: '#646b5c', pants: '#565c50', vest: '#42463c', beret: '#6e2420' }) },
+  boss: { title: 'Commander', gun: 'ar', health: 90, armor: 40, sight: 55, walk: 1.3, run: 4.4, range: 20, outfit: gear({ key: 'boss', shirt: '#646b5c', pants: '#565c50', vest: '#42463c', beret: '#6e2420', beard: 0.5 }) },
 };
 const SURNAMES = ['Varga', 'Kolt', 'Dressler', 'Marsh', 'Okafor', 'Reyes', 'Lindqvist', 'Brandt', 'Sato', 'Kessler', 'Moreau', 'Haddad',
   'Novak', 'Petrov', 'Hale', 'Duarte', 'Mbeki', 'Fischer', 'Rourke', 'Castillo', 'Weiss', 'Tanaka', 'Bishop', 'Kowalski', 'Ferro', 'Ivanov',

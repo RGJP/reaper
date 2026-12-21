@@ -46,7 +46,7 @@ const WRISTS = [1, -1].map((s) => new THREE.Vector3(WRIST[0] * s, WRIST[1], WRIS
 const REST_HAND = [new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -1, 0), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1)), new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1))].map((m) => new THREE.Quaternion().setFromRotationMatrix(m));
 
 // Special-forces kit: multicam, plate carrier, high-cut helmet.
-export const PLAYER_OUTFIT = { key: 'operator', military: true, skin: '#c4906b', hair: '#3a281b' };
+export const PLAYER_OUTFIT = { key: 'operator', military: true, skin: '#c08a66', hair: '#33231a', beard: 0.85 };
 
 // Soldiers of one kind share their two meshes (close up and far away).
 const bodies = new Map();

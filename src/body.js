@@ -56,6 +56,8 @@ export function camoMap(kind) {
     : camoTexture('#d9d9d4', 31, [['#b9bab2', 26, 22, 1.4], ['#f2f2ec', 18, 15, 1.6], ['#93958c', 26, 10, 1.8], ['#77786f', 22, 5, 2]]);
   return textures[kind];
 }
+// two more things a soldier is made of, after the scans: skin (the pores of fine leather) and tinted lenses
+const SKIN = 90, LENS = 91;
 // Camouflage only where the `cam` attribute says so: one material, one draw call per soldier.
 const mats = {};
 // 1 while the thermal sight is on: every body renders white-hot
@@ -65,21 +67,32 @@ export function soldierMaterial(kind) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, map: camoMap(kind) });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uHeat = HEAT; surfUniforms(sh);
-    sh.vertexShader = 'attribute float cam; attribute float lay; varying float vCam; flat varying float vLay;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCam = cam; vLay = lay;');
+    sh.vertexShader = 'attribute float cam; attribute float lay; varying float vCam, vHair; flat varying float vLay;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCam = cam; vLay = lay; vHair = lay > 89.5 && lay < 90.5 ? (lay - 90.0) * 2.5 : 0.0;'); // (skin: how much hair grows on it)
     // each part in the stuff it is made of: twill, webbing, knit, leather, rubber; and over the uniform, its folds
-    sh.fragmentShader = 'varying float vCam; flat varying float vLay; uniform float uHeat;\n' + ANY_GLSL + sh.fragmentShader.replace('#include <map_fragment>', `diffuseColor.rgb *= mix(vec3(1.0), texture2D(map, vMapUv).rgb, vCam);
-      float worn = step(0.5, vLay), li = max(0.0, vLay - 1.0), gloss = GL[int(li)] * worn, folds = (li == ${LAY.cloth}.0 ? 1.0 : li == ${LAY.knit}.0 ? 0.5 : 0.0) * worn;
-      vec2 mq = vMapUv * ${(1 / UVS).toFixed(4)}, wq = mq * (li == ${LAY.leather}.0 ? 4.0 : li == ${LAY.rubber}.0 ? 5.0 : li == ${LAY.nylon}.0 ? 8.0 : 6.0), wx = dFdx(wq), wy = dFdy(wq), fq = mq * 1.9, fx = dFdx(fq), fy = dFdy(fq);
+    sh.fragmentShader = 'varying float vCam, vHair; flat varying float vLay; uniform float uHeat;\n' + ANY_GLSL + sh.fragmentShader.replace('#include <map_fragment>', `diffuseColor.rgb *= mix(vec3(1.0), texture2D(map, vMapUv).rgb, vCam);
+      bool skin = vLay > 89.5 && vLay < 90.5, lens = vLay > 90.5;
+      float worn = lens ? 0.0 : step(0.5, vLay), li = skin ? ${LAY.leather}.0 : lens ? ${LAY.rubber}.0 : max(0.0, vLay - 1.0), gloss = lens ? 0.95 : skin ? 0.2 : GL[int(li)] * worn, folds = (li == ${LAY.cloth}.0 ? 1.0 : li == ${LAY.knit}.0 ? 0.5 : 0.0) * worn;
+      vec2 mq = vMapUv * ${(1 / UVS).toFixed(4)}, wq = mq * (skin ? 11.0 : li == ${LAY.carpet}.0 ? 9.0 : li == ${LAY.leather}.0 ? 4.0 : li == ${LAY.rubber}.0 ? 5.0 : li == ${LAY.nylon}.0 ? 8.0 : 6.0), wx = dFdx(wq), wy = dFdy(wq), fq = mq * 1.9, fx = dFdx(fq), fy = dFdy(fq);
       vec3 wr = anyR(wq, li, wx, wy), fr = anyR(fq, ${LAY.canvas}.0, fx, fy);
-      diffuseColor.rgb *= mix(vec3(1.0), anyC(wq, li, wx, wy), worn) * mix(1.0, anyC(fq, ${LAY.canvas}.0, fx, fy).g, folds * 0.55) * (1.0 + (fr.z - 0.5) * 0.35 * folds);`)
+      diffuseColor.rgb *= mix(vec3(1.0), anyC(wq, li, wx, wy), skin ? 0.3 : worn) * mix(1.0, anyC(fq, ${LAY.canvas}.0, fx, fy).g, folds * 0.55) * (1.0 + (fr.z - 0.5) * 0.35 * folds);
+      if (skin && vHair > 0.02) { // whiskers and hair: the fibres of a dark pile, thinning out to stubble at the edge
+        vec2 hq = mq * vec2(16.0, 9.0), hx = dFdx(hq), hy = dFdy(hq); vec3 hr = anyR(hq, ${LAY.carpet}.0, hx, hy); float k = smoothstep(0.95 - vHair, 1.5 - vHair * 0.75, hr.z + 0.25) * 0.88;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.07, 0.043, 0.028) * (0.35 + 1.3 * hr.z), k); wr = mix(wr, hr * 1.6, k); gloss *= 1.0 - k;
+      }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { // the cloth's own directions on the body, from how its uv runs across the screen
         vec3 e1 = dFdx(-vViewPosition), e2 = dFdy(-vViewPosition), p1 = cross(e2, normal), p2 = cross(normal, e1);
         vec3 T = p1 * dFdx(vMapUv.x) + p2 * dFdy(vMapUv.x), B = p1 * dFdx(vMapUv.y) + p2 * dFdy(vMapUv.y); float k = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-12));
-        vec2 dn = wr.xy * worn * 0.9 + fr.xy * folds * 1.7;
+        vec2 dn = wr.xy * worn * (skin ? 0.7 : 0.9) + fr.xy * folds * 1.7;
         normal = normalize(normal + (T * dn.x + B * dn.y) * k * faceDirection);
       }`)
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + SHEEN_GLSL)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      #if NUM_DIR_LIGHTS > 0
+      if (skin) { // light goes a little way into skin and comes out red: a warm edge where the sun leaves the face
+        float nl = dot(normal, directionalLights[0].direction); reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(0.065, 0.02, 0.012) * smoothstep(-0.45, 0.1, nl) * (1.0 - smoothstep(0.1, 0.6, nl));
+      }
+      #endif
+      ` + SHEEN_GLSL)
       // through a thermal sight a body glows white whatever the light: bare skin hottest, then clothing
       .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(mix(1.0, 0.8, vCam)) * (0.93 + 0.07 * vNormal.z), uHeat);');
   };
@@ -103,7 +116,7 @@ export class Sculpt {
     this.si.push(...a); this.sw.push(...b);
   }
   // what a part is made of, from its colour (this.of), or whether it is camouflaged cloth
-  _l(color, cam) { const n = (this.of && this.of[color]) || (cam > 0 ? 'cloth' : 'rubber'); return n === 'none' ? 0 : LAY[n] + 1; }
+  _l(color, cam) { const n = (this.of && this.of[color]) || (cam > 0 ? 'cloth' : 'rubber'); return n === 'none' ? 0 : n === 'skin' ? SKIN : n === 'lens' ? LENS : LAY[n] + 1; }
   // Any geometry, following one bone.
   add(geo, color, bone, { m = null, cam = 0, shade = 0 } = {}) {
     if (geo.index && geo.attributes.position.count < 200 && geo.userData.flat) geo = geo.toNonIndexed();
@@ -283,11 +296,11 @@ export function buildSoldier(o, fine = true) {
   const C = oper
     ? { shirt: '#ffffff', sc: 1, pants: '#ece6d6', pc: 1, vest: '#e9dfc4', vc: 0.85, pouch: '#d8cfb2', poc: 0.85, web: '#6a6146', strap: '#4d4836', glove: '#4b4a40', pad: '#2c2c29', boot: '#6d5a41', sole: '#2a2520', knee: '#54503c', skin: o.skin, hair: o.hair, belt: '#4a4534', black: '#1e1f1e' }
     : { shirt: o.shirt, sc: 0.85, pants: o.pants, pc: 0.85, vest: o.vest, vc: 0, pouch: o.pouch || o.pants, poc: 0.4, web: '#34352f', strap: '#2b2c28', glove: '#2b2b28', pad: '#1d1d1c', boot: o.shoes, sole: '#161513', knee: '#33342f', skin: o.skin, hair: o.hair, belt: '#2a2b27', black: '#191a19' };
-  S.of = { [C.boot]: 'leather', [C.sole]: 'rubber', [C.glove]: 'leather', [C.pad]: 'leather', [C.web]: 'nylon', [C.strap]: 'nylon', [C.belt]: 'nylon', [C.black]: 'rubber', [C.knee]: 'rubber', [C.hair]: 'knit', [C.vest]: 'nylon',
+  S.of = { [C.boot]: 'leather', [C.sole]: 'rubber', [C.glove]: 'leather', [C.pad]: 'leather', [C.web]: 'nylon', [C.strap]: 'nylon', [C.belt]: 'nylon', [C.black]: 'rubber', [C.knee]: 'rubber', [C.hair]: 'carpet', [C.vest]: 'nylon',
     '#cfc6a8': 'nylon', '#c3b998': 'nylon', '#4a4c3a': 'nylon', '#7d7657': 'knit', '#69634a': 'knit', '#d6cdbd': 'none', '#8a5a48': 'none', '#5d5b46': 'nylon', '#4b5140': 'canvas', '#3c4133': 'canvas', '#3e4434': 'paint', '#3d4233': 'paint' };
   if (C.pouch !== C.pants && C.pouch !== C.shirt) S.of[C.pouch] = 'nylon';
   if (o.mask) S.of[o.mask] = 'knit'; if (o.beret) S.of[o.beret] = 'knit';
-  S.of[C.skin] = 'none';
+  S.of[C.skin] = 'skin'; S.of['#6e4335'] = 'skin'; S.of['#cfc7ba'] = 'none';
   const face = o.mask || C.skin, H = AT.head[1], Hz = AT.head[2];
   // the operator: a broad, heavy-set man in a loose combat shirt and trousers
   const BX = oper ? 1.1 : 1, BZ = oper ? 1.12 : 1, LIMB = oper ? 1.16 : 1, LEG = oper ? 1.13 : 1;
@@ -309,44 +322,8 @@ export function buildSoldier(o, fine = true) {
     [0, 1.635, 0.012, 0.066, 0.064, mix('torso', 'head', 0.3), face],
   ], BX, BZ, 1.58), { seg: fine ? 24 : 8, cap1: false });
 
-  // ---- head: rings from the neck up; the face is pushed forward ----
-  const beard = oper ? C.hair : face;
-  const jaw = (w) => ({ bump: (x, ct) => (ct < 0 ? w * Math.max(0, 1 - Math.abs(x) * 2.4) : 0) });
-  S.loft([
-    [0, H, Hz, 0.063, 0.063, mix('torso', 'head', 0.4), face],
-    [0, H + 0.05, Hz - 0.004, 0.06, 0.062, 'head', face],
-    [0, H + 0.074, Hz - 0.012, 0.062, 0.07, 'head', beard],
-    [0, H + 0.09, Hz - 0.02, 0.063, 0.083, 'head', beard, 0, jaw(0.008)],
-    [0, H + 0.115, Hz - 0.018, 0.072, 0.093, 'head', beard, 0, jaw(0.012)],
-    [0, H + 0.14, Hz - 0.012, 0.078, 0.095, 'head', beard, 0, jaw(0.006)],
-    [0, H + 0.146, Hz - 0.012, 0.0785, 0.094, 'head', face, 0, jaw(0.006)],
-    [0, H + 0.18, Hz - 0.004, 0.081, 0.1, 'head', face, 0, jaw(0.006)],
-    [0, H + 0.205, Hz, 0.0815, 0.1, 'head', face, 0, jaw(-0.002)],
-    [0, H + 0.228, Hz, 0.083, 0.106, 'head', face, 0, jaw(0.003)],
-    [0, H + 0.262, Hz + 0.004, 0.082, 0.105, 'head', o.mask ? face : oper || o.helmet || o.cap ? C.hair : face],
-    [0, H + 0.295, Hz + 0.008, 0.07, 0.09, 'head', C.hair], [0, H + 0.318, Hz + 0.01, 0.045, 0.06, 'head', C.hair], [0, H + 0.327, Hz + 0.01, 0.012, 0.016, 'head', C.hair],
-  ], { seg: fine ? 20 : 8 });
-  if (fine) {
-    // nose, ears, eyes
-    S.add(new THREE.ConeGeometry(0.019, 0.055, 4), face, 'head', { m: new THREE.Matrix4().compose(V(0, H + 0.178, Hz - 0.107), new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.32, Math.PI / 4, 0, 'YXZ')), V(1, 1, 1.1)) });
-    if (!o.mask) for (const s of [-1, 1]) S.chunk(0.016, 0.052, 0.034, s * 0.083, H + 0.18, Hz + 0.012, face, 'head', { ry: s * 0.25 });
-    if (!oper) { // eyes in the slit of the balaclava, or under a beret's brow
-      if (o.mask) S.loft([[0, H + 0.186, Hz, 0.082, 0.104, 'head', C.skin], [0, H + 0.215, Hz, 0.083, 0.106, 'head', C.skin]], { seg: 6, from: 0.36, to: 0.64 });
-      // eyes: the white, the iris, the upper lid over them, a brow above (the balaclava's knit for a masked man)
-      const brow = o.mask ? face : o.hair || '#2a1f17', lid = o.mask ? C.skin : C.skin;
-      for (const s of [-1, 1]) {
-        S.chunk(0.026, 0.012, 0.008, s * 0.033, H + 0.2, Hz - 0.1, '#d6cdbd', 'head', { cut: 0.4, ry: s * 0.18 });
-        S.chunk(0.01, 0.01, 0.006, s * 0.031, H + 0.2, Hz - 0.105, '#2a1f17', 'head', { cut: 0.35 });
-        S.chunk(0.03, 0.006, 0.012, s * 0.033, H + 0.208, Hz - 0.102, lid, 'head', { cut: 0.3, ry: s * 0.18, rx: -0.3 });
-        if (!o.mask) S.chunk(0.036, 0.008, 0.014, s * 0.035, H + 0.222, Hz - 0.101, brow, 'head', { cut: 0.3, ry: s * 0.2, rz: s * -0.12 });
-      }
-      if (!o.mask) {
-        S.chunk(0.1, 0.016, 0.02, 0, H + 0.216, Hz - 0.094, face, 'head', { cut: 0.45 }); // brow ridge
-        S.chunk(0.036, 0.008, 0.012, 0, H + 0.137, Hz - 0.094, '#8a5a48', 'head', { cut: 0.45 }); // lips
-        S.chunk(0.042, 0.022, 0.02, 0, H + 0.105, Hz - 0.085, face, 'head', { cut: 0.45 }); // chin
-      }
-    }
-  }
+  // ---- head ----
+  headMesh(S, o, { H, Hz, fine, skin: C.skin, hair: C.hair, oper });
 
   // ---- arms ----
   for (const s of [-1, 1]) {
@@ -543,9 +520,6 @@ export function buildSoldier(o, fine = true) {
     S.chunk(0.13, 0.11, 0.03, 0.01, 1.548, -0.125, sc, 'torso', { cam: 0.5, cut: 0.4, rx: 0.5, rz: 0.12, top: 1.15 });
     if (fine) S.chunk(0.05, 0.1, 0.02, 0.05, 1.5, -0.168, sd, 'torso', { cam: 0.5, rz: 0.25, rx: 0.12, top: 1.3 });
     helmet(S, { H, Hz, fine, shell: '#e2d9bd', cam: 0.85, rail: '#3b3a31', highCut: true, ears: '#54563f', trim: true });
-    // ballistic glasses
-    S.loft([[0, H + 0.176, Hz - 0.004, 0.084, 0.11, 'head', '#101314'], [0, H + 0.198, Hz - 0.004, 0.0865, 0.116, 'head', '#1d2528'], [0, H + 0.222, Hz - 0.002, 0.086, 0.115, 'head', '#101314']], { seg: 8, from: 0.31, to: 0.69 });
-    if (fine) S.loft([[0, H + 0.206, Hz, 0.087, 0.11, 'head', '#16181a'], [0, H + 0.217, Hz, 0.087, 0.11, 'head', '#16181a']], { seg: 14 });
   } else if (o.helmet) {
     helmet(S, { H, Hz, fine, shell: o.helmet, cam: 0.5, rail: '#24262a', ears: '#26282a', goggles: true });
     if (heavy) S.loft([[0, H + 0.1, Hz - 0.006, 0.1, 0.135, 'head', '#2b3438'], [0, H + 0.17, Hz - 0.004, 0.108, 0.142, 'head', '#46555b'], [0, H + 0.25, Hz, 0.11, 0.14, 'head', '#2b3438']], { seg: 8, from: 0.3, to: 0.7 });
@@ -588,6 +562,94 @@ export function buildSoldier(o, fine = true) {
   return S.geometry();
 }
 
+// A head: one skin of points round it, close together over the face, pushed in and out into brow, sockets, nose,
+// cheekbones, lips and chin; coloured point by point into skin, beard, stubble or knitted mask. `o.beard`: how much of
+// one, 0 to 1. `o.mask`: a balaclava, or with `o.gaiter` a scarf up over the nose. Fighters all wear dark glasses.
+const RINGS = [[0, 0.063, 0.063, 0.063, 0], [0.05, 0.061, 0.062, 0.064, -0.004], [0.074, 0.062, 0.068, 0.068, -0.01], [0.09, 0.0655, 0.083, 0.076, -0.013], [0.105, 0.0695, 0.092, 0.081, -0.013], [0.125, 0.0735, 0.095, 0.086, -0.012],
+  [0.15, 0.0765, 0.0945, 0.092, -0.009], [0.18, 0.079, 0.096, 0.099, -0.005], [0.205, 0.0805, 0.099, 0.103, -0.002], [0.23, 0.081, 0.102, 0.106, 0], [0.262, 0.0795, 0.1, 0.106, 0.004], [0.295, 0.068, 0.085, 0.092, 0.008], [0.318, 0.045, 0.057, 0.062, 0.01], [0.33, 0.006, 0.008, 0.008, 0.01]];
+const G = (x, m, s) => Math.exp(-(((x - m) / s) ** 2));
+const ss = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+function headMesh(S, o, { H, Hz, fine, skin, hair, oper }) {
+  const YS = fine ? [0, 0.03, 0.055, 0.074, 0.084, 0.092, 0.099, 0.106, 0.113, 0.12, 0.126, 0.1305, 0.1345, 0.138, 0.1425, 0.148, 0.154, 0.16, 0.166, 0.173, 0.181, 0.19, 0.199, 0.208, 0.217, 0.227, 0.24, 0.258, 0.278, 0.298, 0.316, 0.33] : [0, 0.05, 0.085, 0.105, 0.135, 0.16, 0.185, 0.215, 0.25, 0.295, 0.33];
+  const N = fine ? 40 : 12, base = S.count, R = YS.length, P = [], soft = o.mask ? 0.7 : 1;
+  const cs = hex(skin), ch = hex(hair), cm = o.mask ? hex(o.mask) : null, c = new THREE.Color();
+  const ring = (y) => { let i = 0; while (i < RINGS.length - 2 && RINGS[i + 1][0] < y) i++; const a = RINGS[i], b = RINGS[i + 1], k = ss(0, 1, (y - a[0]) / (b[0] - a[0])) * 0.4 + 0.6 * (y - a[0]) / (b[0] - a[0]); return a.map((v, j) => v + (b[j] - v) * k); };
+  const beard = o.mask ? 0 : o.beard ?? 0.4;
+  for (const y of YS) {
+    const [, w, front, back, zz] = ring(y);
+    for (let i = 0; i <= N; i++) {
+      // round the head from the back, the points crowding toward the face
+      const u = i / N * 2 - 1, th = Math.PI * (Math.abs(u) ** (fine ? 1.75 : 1)) * Math.sign(u), sn = Math.sin(th), cn = Math.cos(th);
+      let x = Math.sign(sn) * Math.abs(sn) ** 0.94 * w, z = -(cn > 0 ? front * cn ** 0.9 : back * cn), f = ss(0.15, 0.75, cn); const ax = Math.abs(x);
+      if (f > 0) {
+        let d = 0;
+        d += 0.0055 * G(y, 0.217, 0.009) * (1 - ss(0.04, 0.065, ax)); // the brow
+        d -= 0.0105 * G(ax, 0.031, 0.014) * G(y, 0.197, 0.0125); // the sockets
+        d += 0.0045 * G(ax, 0.047, 0.016) * G(y, 0.172, 0.015); // cheekbones
+        d -= 0.004 * G(ax, 0.045, 0.014) * G(y, 0.137, 0.018); // the hollow under them
+        const nose = ss(0.215, 0.165, y) * ss(0.146, 0.158, y); // bridge to tip, then back under to the lip
+        d += (0.006 + 0.021 * nose) * G(ax, 0, 0.0105 + 0.0035 * nose) * ss(0.225, 0.205, y) * ss(0.146, 0.157, y);
+        d += 0.0085 * G(ax, 0.0125, 0.0055) * G(y, 0.1585, 0.0055); // the wings of the nose
+        d += 0.0065 * G(ax, 0, 0.03) * G(y, 0.138, 0.017); // the mouth stands out over the teeth
+        d += 0.0032 * (1 - ss(0.017, 0.026, ax)) * (G(y, 0.1425, 0.003) + 1.15 * G(y, 0.1305, 0.0036)) - 0.0026 * (1 - ss(0.02, 0.028, ax)) * G(y, 0.1365, 0.0018); // lips
+        d -= 0.0035 * G(ax, 0, 0.02) * G(y, 0.121, 0.0045); // under the lower lip
+        d += 0.0075 * G(ax, 0, 0.017) * G(y, 0.105, 0.011); // chin
+        z -= d * f * soft * (o.mask && y < 0.15 ? 0.6 : 1);
+      }
+      if (cn < 0.35 && cn > -0.5) x *= 1 + 0.03 * G(y, 0.112, 0.016); // the corner of the jaw
+      // what is there: skin, redder on nose, cheeks and lips; hair above; a beard along the jaw and round the mouth
+      const top = ss(0.232, 0.246, y + (cn < 0.2 ? 0.03 : 0)), jaw = 0.137 + 0.055 * ss(0.056, 0.078, ax) - 0.012 * G(ax, 0.034, 0.012), lip = (1 - ss(0.016, 0.022, ax)) * ss(0.1265, 0.129, y) * ss(0.147, 0.1445, y);
+      let hairy = cn > -0.25 ? ss(jaw + 0.013, jaw - 0.013, y) * ss(0.055, 0.085, y) * (1 - lip) : 0;
+      if (ax < 0.026 && y > 0.143 && y < 0.156) hairy = Math.max(hairy, 1 - ss(0.151, 0.156, y));
+      if (ax < 0.012 && y < 0.127 && y > 0.117) hairy *= 0.6;
+      hairy *= beard; let mat = SKIN;
+      const red = 0.5 * G(ax, 0, 0.016) * G(y, 0.162, 0.012) + 0.35 * G(ax, 0.045, 0.018) * G(y, 0.165, 0.018) + 0.8 * lip, shade = 1 - 0.32 * G(ax, 0.03, 0.014) * G(y, 0.2, 0.012) - 0.25 * (1 - ss(0.018, 0.026, ax)) * G(y, 0.1365, 0.002) - 0.3 * G(ax, 0.008, 0.004) * G(y, 0.153, 0.003) - 0.25 * ss(0.09, 0.05, y);
+      c.copy(cs); c.g *= 1 - 0.22 * red; c.b *= 1 - 0.25 * red; c.multiplyScalar(shade * (1 - 0.3 * hairy)); c.lerp(ch, top * 0.95);
+      mat = SKIN + 0.4 * Math.min(1, Math.max(hairy, top));
+      if (cm && (!o.gaiter ? !(y > 0.183 && y < 0.222 && cn > 0.25) : y < 0.176 + 0.012 * G(ax, 0, 0.012) - 0.02 * ss(0.05, 0.08, ax))) { c.copy(cm).multiplyScalar(0.85 + 0.15 * shade); mat = LAY.knit + 1; if (!o.gaiter && y > 0.176 && y < 0.229) z -= 0.002 * f; }
+      z += Hz + zz; P.push(V(x, H + y, z)); S.pos.push(x, H + y, z); S.nrm.push(0, 0, 0); S.uv.push(u * 0.26 * UVS, y * UVS);
+      S.col.push(c.r, c.g, c.b); S.cam.push(0); S.lay.push(mat); S._w(y < 0.01 ? [['torso', 0.6], ['head', 0.4]] : y < 0.04 ? [['torso', 0.2], ['head', 0.8]] : 'head');
+    }
+  }
+  const nn = P.map(() => V(0, 0, 0)), e1 = V(0, 0, 0), e2 = V(0, 0, 0), W = N + 1;
+  const tri = (a, b, d) => { S.idx.push(base + a, base + b, base + d); e1.copy(P[b]).sub(P[a]).cross(e2.copy(P[d]).sub(P[a])); nn[a].add(e1); nn[b].add(e1); nn[d].add(e1); };
+  for (let r = 0; r < R - 1; r++) for (let i = 0; i < N; i++) { const a = r * W + i, b = a + W; tri(a, a + 1, b); tri(a + 1, b + 1, b); }
+  // (facing outward whichever way round the points run)
+  let out = 0; nn.forEach((n, i) => { out += n.x * P[i].x + n.z * (P[i].z - Hz); });
+  if (out < 0) { for (let i = S.idx.length - (R - 1) * N * 6; i < S.idx.length; i += 3) { const t = S.idx[i]; S.idx[i] = S.idx[i + 1]; S.idx[i + 1] = t; } for (const n of nn) n.negate(); }
+  for (let r = 0; r < R; r++) { nn[r * W].add(nn[r * W + N]); nn[r * W + N].copy(nn[r * W]); }
+  nn.forEach((n, i) => { n.normalize(); S.nrm[(base + i) * 3] = n.x; S.nrm[(base + i) * 3 + 1] = n.y; S.nrm[(base + i) * 3 + 2] = n.z; });
+  if (!o.mask || o.gaiter) for (const s of [-1, 1]) { // ears: the rim, and the hollow in it
+    S.add(new THREE.SphereGeometry(1, fine ? 10 : 5, fine ? 7 : 4), skin, 'head', { m: new THREE.Matrix4().compose(V(s * 0.083, H + 0.182, Hz + 0.012), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.15, s * 0.35, 0)), V(0.009, 0.031, 0.0185)) });
+    if (fine) S.add(new THREE.SphereGeometry(1, 8, 6), '#6e4335', 'head', { m: new THREE.Matrix4().compose(V(s * 0.0895, H + 0.185, Hz + 0.009), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.15, s * 0.35, 0)), V(0.0045, 0.018, 0.0095)) });
+  }
+  if (o.civ) { // the islanders' eyes can be seen: white, iris, lid and brow
+    if (fine) for (const s of [-1, 1]) {
+      S.add(new THREE.SphereGeometry(0.0115, 10, 8), '#cfc7ba', 'head', { m: new THREE.Matrix4().makeTranslation(s * 0.031, H + 0.197, Hz - 0.0815) });
+      S.add(new THREE.SphereGeometry(0.0055, 8, 6), '#2a1f17', 'head', { m: new THREE.Matrix4().makeTranslation(s * 0.031, H + 0.197, Hz - 0.089) });
+      S.chunk(0.026, 0.0055, 0.009, s * 0.032, H + 0.2045, Hz - 0.089, skin, 'head', { cut: 0.4, ry: s * 0.2, rx: -0.3 });
+      S.chunk(0.032, 0.006, 0.008, s * 0.034, H + 0.219, Hz - 0.099, hair, 'head', { cut: 0.4, ry: s * 0.28, rz: s * -0.1 });
+    }
+  } else if (!o.heavy) glasses(S, { H, Hz, fine, tint: oper ? '#10180f' : '#0c0e11' });
+}
+// Wraparound shooting glasses: two dark lenses in one curve round the face, a frame along the top edge only,
+// and arms back to the ears.
+function glasses(S, { H, Hz, fine, tint }) {
+  const N = fine ? 22 : 8, at = (t, y, out = 0) => { const a = t * 1.32; return V(Math.sin(a) * (0.0855 + out), H + y, Hz - 0.004 - Math.cos(a) ** 0.85 * (0.1165 + out)); };
+  const top = (t) => 0.2135 - 0.006 * t * t, low = (t) => { const k = Math.abs(t); return 0.1725 + 0.0215 * ss(0.24, 0.04, k) + 0.026 * ss(0.5, 1, k); };
+  const p = [], n = [], ix = [], M = 3;
+  for (let i = 0; i <= N; i++) for (let j = 0; j <= M; j++) { const t = i / N * 2 - 1, k = j / M, q = at(t, low(t) + (top(t) - low(t)) * k, 0.0022 * Math.sin(k * Math.PI)); p.push(q.x, q.y, q.z); const m = V(q.x, 0, (q.z - Hz) * 0.8).normalize().addScaledVector(V(0, 1, 0), (k - 0.5) * 0.5).normalize(); n.push(m.x, m.y, m.z); }
+  for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) { const a = i * (M + 1) + j, b = a + M + 1; ix.push(a, a + 1, b, b, a + 1, b + 1, a, b, a + 1, b, b + 1, a + 1); } // both sides
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setIndex(ix);
+  S.of[tint] = 'lens'; S.add(g, tint, 'head');
+  if (!fine) return;
+  const F = '#17181a', bar = (a, b, r = 0.0024, r2 = r) => S.bar(a.toArray(), b.toArray(), r, r2, F, 'head', { seg: 5 });
+  for (let i = 0; i < 16; i++) { const t = i / 8 - 1; bar(at(t, top(t) + 0.001, 0.0008), at(t + 0.125, top(t + 0.125) + 0.001, 0.0008), 0.0029); } // the frame
+  for (const s of [-1, 1]) {
+    bar(at(s, top(1)), V(s * 0.0885, H + 0.198, Hz + 0.012), 0.0034, 0.0026); bar(at(s, low(1)), at(s, top(1)), 0.0022); // hinge and arm
+  }
+}
+
 // Ballistic helmet. High-cut ones leave the ears free for a headset.
 function helmet(S, { H, Hz, fine, shell, cam, rail, highCut = false, ears, trim, goggles }) {
   const seg = fine ? 18 : 10, z = Hz + 0.006, black = '#1c1d1c';
@@ -601,8 +663,10 @@ function helmet(S, { H, Hz, fine, shell, cam, rail, highCut = false, ears, trim,
     if (fine) {
       S.add(new THREE.CylinderGeometry(0.024, 0.026, 0.012, 10), black, 'head', { m: new THREE.Matrix4().makeRotationZ(s * -Math.PI / 2).setPosition(s * 0.124, H + 0.183, Hz + 0.012) });
       S.bar([s * 0.105, H + 0.21, Hz + 0.012], [s * 0.112, H + 0.262, Hz + 0.012], 0.007, 0.007, black, 'head', { seg: 4 });
-      // chin strap
-      S.bar([s * 0.093, H + 0.235, Hz - 0.04], [s * 0.062, H + 0.098, Hz - 0.045], 0.0055, 0.0055, black, 'head', { seg: 4 });
+      // chin strap: webbing from the helmet's rim, joined under the ear and round the chin
+      const w = '#5b5540'; S.of[w] = 'nylon'; const j = V(s * 0.0835, H + 0.128, Hz - 0.02), chin = [[0.079, 0.108, -0.048], [0.064, 0.088, -0.078], [0.036, 0.083, -0.097], [0, 0.0825, -0.103]].map(([x, y, z]) => V(s * x, H + y, Hz + z));
+      const strap = (a, b) => S.add(new THREE.BoxGeometry(0.003, a.distanceTo(b) + 0.004, 0.0125), w, 'head', { m: new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize()), V(1, 1, 1)) });
+      strap(V(s * 0.0935, H + 0.236, Hz - 0.052), j); strap(V(s * 0.0945, H + 0.225, Hz + 0.045), j); strap(j, chin[0]); for (let i = 0; i < 3; i++) strap(chin[i], chin[i + 1]);
     }
   }
   if (!fine) return;
