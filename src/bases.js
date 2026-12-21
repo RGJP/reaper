@@ -382,7 +382,7 @@ export function buildBase(W, p) {
     for (let i = -2; i <= 2; i++) P.box(g, '#4d5355', w + 0.6, 0.08, 0.08, 0, h + 0.1, i * d / 5, 0, 0, -0.06);
     put(g, lx, lz);
   };
-  const crossBox = (g, x, y, z, s = 0.6) => { P.box(g, '#d8d6cf', s, s * 0.6, s * 0.8, x, y + s * 0.3, z); P.box(g, '#b52a24', s * 0.36, s * 0.1, s * 0.012, x, y + s * 0.32, z + s * 0.41); P.box(g, '#b52a24', s * 0.1, s * 0.36, s * 0.012, x, y + s * 0.32, z + s * 0.41); };
+  const crossBox = (g, x, y, z, s = 0.6) => { P.box(g, '#d8d6cf', s, s * 0.6, s * 0.8, x, y + s * 0.3, z); P.box(g, '#b52a24', s * 0.36, s * 0.1, s * 0.03, x, y + s * 0.32, z + s * 0.42); P.box(g, '#b52a24', s * 0.1, s * 0.36, s * 0.03, x, y + s * 0.32, z + s * 0.42); };
   const logs = (lx, lz, len, n, yaw) => { // a pile of felled trunks, the bottom row wider
     const g = grp(); let k = 0;
     for (let row = 0; row < 3 && k < n; row++) for (let i = 0; i < 4 - row && k < n; i++, k++) { const r = 0.27 + rnd() * 0.07; P.cyl(g, rnd() < 0.5 ? '#6b4a32' : '#5d4030', r, r, len + rnd() * 0.6, (i - (3 - row) / 2) * 0.6, 0.3 + row * 0.5, 0, Math.PI / 2, 0, 0, 8); P.cyl(g, '#b89466', r * 0.9, r * 0.9, len + rnd() * 0.6 + 0.02, (i - (3 - row) / 2) * 0.6, 0.3 + row * 0.5, 0, Math.PI / 2, 0, 0, 8); }
@@ -455,8 +455,10 @@ export function buildBase(W, p) {
       for (let i = 0; i < n; i++) {
         const tz = V(R, n > 1 ? (i ? 1 : -1) * Math.min(3.3, hv - 2.6) : 0), tx = U(R, hu - 3);
         put(P.tent(5, 6, '#c9c4b2'), tx, tz, Math.PI / 2); solid(tx, tz, 6, 2.2, 5);
-        const g = grp(); P.box(g, COL.white, 1.3, 1.3, 0.02, 0, 0, 0); P.box(g, '#b52a24', 0.95, 0.3, 0.03, 0, 0, 0); P.box(g, '#b52a24', 0.3, 0.95, 0.03, 0, 0, 0);
-        put(g, tx - qx * 3.02, tz, qx > 0 ? -Math.PI / 2 : Math.PI / 2, 1.5);
+        // (off the tent's end by 6 cm, the red 3 cm proud of the white: the end panel and the door stand at
+        // exactly 3 m, and anything inside or level with them flickers against them)
+        const g = grp(); P.box(g, COL.white, 1.3, 1.3, 0.02, 0, 0, 0); P.box(g, '#b52a24', 0.95, 0.3, 0.03, 0, 0, 0.03); P.box(g, '#b52a24', 0.3, 0.95, 0.03, 0, 0, 0.03);
+        put(g, tx - qx * 3.06, tz, qx > 0 ? -Math.PI / 2 : Math.PI / 2, 1.5);
       }
       const g = grp(); for (const z of [-1, 1]) { P.box(g, '#3e4a3a', 0.6, 0.06, 2, 0, 0.5, z * 0.9); for (const a of [-1, 1]) for (const b of [-1, 1]) P.box(g, COL.greyDark, 0.04, 0.5, 0.04, a * 0.26, 0.25, z * 0.9 + b * 0.9); }
       crossBox(g, 1.4, 0, -1); crossBox(g, 1.4, 0.36, -1, 0.5); crossBox(g, 1.5, 0, 0.3);

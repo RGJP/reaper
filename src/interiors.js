@@ -458,21 +458,23 @@ const picture = { w: 0.8, h: 0.6, y0: 1.35, decor: true, build(p) {
   if (p.rnd() < 0.6) p.box((p.rnd() - 0.5) * w * 0.4, 0.04 + (h - 0.08) * 0.45, 0.04, w * 0.25, h * 0.22, 0.004, '#5a5048'); // a hill, a house
 } };
 const clock = { w: 0.36, h: 0.36, y0: 1.85, decor: true, build(p) {
-  p.cyl(0, 0.18, 0.02, 0.17, 0.04, C.black, Math.PI / 2); p.cyl(0, 0.18, 0.035, 0.15, 0.01, C.white, Math.PI / 2);
-  p.box(0, 0.18, 0.043, 0.012, 0.1, 0.004, C.black); p.box(0.03, 0.17, 0.045, 0.07, 0.012, 0.004, C.black);
+  // (every layer of a wall decal stands at least a centimetre in front of the one under it: closer than
+  // that and the two flicker against each other, a checkered shimmer, on a phone's depth buffer)
+  p.cyl(0, 0.18, 0.02, 0.17, 0.04, C.black, Math.PI / 2); p.cyl(0, 0.18, 0.045, 0.15, 0.014, C.white, Math.PI / 2);
+  p.box(0, 0.18, 0.064, 0.012, 0.1, 0.012, C.black); p.box(0.03, 0.17, 0.064, 0.07, 0.012, 0.012, C.black);
 } };
 const calendar = { w: 0.36, h: 0.5, y0: 1.4, decor: true, build(p) {
-  p.box(0, 0, 0.012, 0.32, 0.48, 0.01, C.paper); p.box(0, 0.38, 0.02, 0.32, 0.1, 0.004, C.red); p.box(0, 0.24, 0.02, 0.26, 0.11, 0.003, ['#7fa3c0', '#9fb07a'][Math.floor(p.rnd() * 2)]);
-  for (let r = 0; r < 4; r++) p.box(0, 0.04 + r * 0.045, 0.019, 0.26, 0.006, 0.003, '#999');
+  p.box(0, 0, 0.012, 0.32, 0.48, 0.01, C.paper); p.box(0, 0.38, 0.03, 0.32, 0.1, 0.012, C.red); p.box(0, 0.24, 0.03, 0.26, 0.11, 0.012, ['#7fa3c0', '#9fb07a'][Math.floor(p.rnd() * 2)]);
+  for (let r = 0; r < 4; r++) p.box(0, 0.04 + r * 0.045, 0.03, 0.26, 0.006, 0.012, '#999');
 } };
 const poster = { w: 0.7, h: 0.95, y0: 1.15, decor: true, build(p) {
   const c = [['#e6c84a', '#222'], ['#2a5fc0', '#e6e2d4'], ['#a33a30', '#e6e2d4'], ['#5d6446', '#e6e2d4']][Math.floor(p.rnd() * 4)];
-  p.box(0, 0, 0.01, 0.6, 0.85, 0.008, c[0]); p.box(0, 0.62, 0.016, 0.5, 0.12, 0.004, c[1]); p.box(0, 0.2, 0.016, 0.4, 0.35, 0.004, c[1]);
-  for (let r = 0; r < 3; r++) p.box(0, 0.07 + r * 0.04, 0.016, 0.46, 0.012, 0.003, c[1]);
+  p.box(0, 0, 0.01, 0.6, 0.85, 0.008, c[0]); p.box(0, 0.62, 0.026, 0.5, 0.12, 0.012, c[1]); p.box(0, 0.2, 0.026, 0.4, 0.35, 0.012, c[1]);
+  for (let r = 0; r < 3; r++) p.box(0, 0.07 + r * 0.04, 0.026, 0.46, 0.012, 0.012, c[1]);
 } };
 const noticeBoard = { w: 1.2, h: 0.8, y0: 1.2, decor: true, build(p) {
-  p.box(0, 0, 0.02, 1.15, 0.78, 0.03, C.woodDark); p.box(0, 0.03, 0.036, 1.07, 0.72, 0.004, '#a5794e');
-  for (let i = 0; i < 7; i++) { const w = 0.14 + p.rnd() * 0.12, h = 0.12 + p.rnd() * 0.16; p.box(-0.45 + p.rnd() * 0.9, 0.06 + p.rnd() * (0.66 - h), 0.04, w, h, 0.003, [C.paper, C.white, '#e6d87a', '#f0c8b0'][i % 4]); }
+  p.box(0, 0, 0.02, 1.15, 0.78, 0.03, C.woodDark); p.box(0, 0.03, 0.046, 1.07, 0.72, 0.012, '#a5794e');
+  for (let i = 0; i < 7; i++) { const w = 0.14 + p.rnd() * 0.12, h = 0.12 + p.rnd() * 0.16; p.box(-0.45 + p.rnd() * 0.9, 0.06 + p.rnd() * (0.66 - h), 0.058 + i * 0.004, w, h, 0.012, [C.paper, C.white, '#e6d87a', '#f0c8b0'][i % 4]); } // (each note a little proud of the last: they overlap)
 } };
 const wallShelf = { w: 1.0, h: 0.4, y0: 1.5, decor: true, build(p) {
   p.box(0, 0, 0.12, 0.95, 0.03, 0.24, C.wood); for (const s of [-1, 1]) p.box(s * 0.38, -0.15, 0.03, 0.03, 0.15, 0.04, C.steelDark);
@@ -485,15 +487,15 @@ const wallShelf = { w: 1.0, h: 0.4, y0: 1.5, decor: true, build(p) {
   }
 } };
 const firstAid = { w: 0.42, h: 0.4, y0: 1.3, decor: true, build(p) {
-  p.box(0, 0, 0.07, 0.4, 0.4, 0.14, C.white); p.box(0, 0.16, 0.145, 0.06, 0.18, 0.005, '#c0302a'); p.box(0, 0.22, 0.145, 0.18, 0.06, 0.005, '#c0302a');
+  p.box(0, 0, 0.07, 0.4, 0.4, 0.14, C.white); p.box(0, 0.16, 0.152, 0.06, 0.18, 0.012, '#c0302a'); p.box(0, 0.22, 0.152, 0.18, 0.06, 0.012, '#c0302a');
 } };
 const acUnit = { w: 0.95, h: 0.32, y0: 2.3, decor: true, high: true, build(p) {
-  p.box(0, 0, 0.11, 0.9, 0.3, 0.22, '#e8e6de'); p.box(0, 0.03, 0.222, 0.8, 0.05, 0.005, '#8a8a84'); p.box(0.38, 0.24, 0.222, 0.04, 0.02, 0.004, C.led);
+  p.box(0, 0, 0.11, 0.9, 0.3, 0.22, '#e8e6de'); p.box(0, 0.03, 0.23, 0.8, 0.05, 0.012, '#8a8a84'); p.box(0.38, 0.24, 0.23, 0.04, 0.02, 0.012, C.led);
 } };
 const flag = { w: 1.0, h: 0.6, y0: 1.55, decor: true, build(p) {
   const st = [['#5d6446', '#c9b96a', '#5d6446'], ['#2a3a5a', '#a33a30', '#e6e2d4'], ['#3a3a38', '#8a8a84', '#3a3a38']][Math.floor(p.rnd() * 3)];
   for (let i = 0; i < 3; i++) p.box(0, i * 0.18, 0.01, 0.9, 0.18, 0.006, st[i]);
-  p.box(-0.3, 0.2, 0.016, 0.18, 0.18, 0.004, '#e6c84a');
+  p.box(-0.3, 0.2, 0.026, 0.18, 0.18, 0.012, '#e6c84a');
 } };
 const coatHooks = { w: 1.0, h: 0.9, y0: 0.95, decor: true, build(p) {
   p.box(0, 0.75, 0.02, 0.95, 0.08, 0.03, C.woodDark);
