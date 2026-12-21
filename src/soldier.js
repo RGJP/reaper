@@ -44,22 +44,53 @@ const LURE = { hold: 8, holdVar: 2, search: 18 };
 // Never round and round on the spot.
 const SCAN = [-0.75, -0.75, 0.85, 0.85, 0.2, -1.65, -1.65, -0.25], SCAN_STEP = 1.35;
 
-// a weapon light's beam at night: an open cone, brightest at the lens, fading out ahead
-let beamGeo = null, beamMat = null, lensGeo = null, lensMat = null;
+// A light's beam at night: an open cone, brightest at the lens, fading out ahead. Each one has its own
+// cone, so it can be cut short: clipBeam casts a ray down each of its edges and ends that edge where
+// the ray meets a wall, the ground or anything solid, so no light ever shows through or past them.
+const BSEG = 14, BLEN = 15, BRAD = 2.2;
+let beamMat = null, lensGeo = null, lensMat = null;
 export function beam() {
-  if (!beamGeo) {
-    beamGeo = new THREE.ConeGeometry(2.2, 15, 16, 1, true); beamGeo.rotateX(Math.PI / 2); beamGeo.translate(0, 0, -7.5);
+  if (!beamMat) {
     beamMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-      vertexShader: 'varying float vK; void main(){ vK = uv.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: 'varying float vK; void main(){ gl_FragColor = vec4(vec3(1.0, 0.96, 0.85) * pow(vK, 1.6) * 0.13, 1.0); }',
+      vertexShader: 'attribute float k; varying float vK; void main(){ vK = k; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: 'varying float vK; void main(){ gl_FragColor = vec4(vec3(1.0, 0.96, 0.85) * pow(max(vK, 0.0), 1.6) * 0.13, 1.0); }',
     });
+    lensGeo = new THREE.SphereGeometry(0.05, 6, 4); lensMat = new THREE.MeshBasicMaterial({ color: '#fff6dc' });
   }
   LIGHT_MATS.add(beamMat);
-  const m = new THREE.Mesh(beamGeo, beamMat); m.renderOrder = 63; m.frustumCulled = false;
-  if (!lensGeo) { lensGeo = new THREE.SphereGeometry(0.05, 6, 4); lensMat = new THREE.MeshBasicMaterial({ color: '#fff6dc' }); }
+  // the lens end (one vertex per edge, all at the lens) and the far end of every edge
+  const N = BSEG + 1, pos = new Float32Array(N * 6), k = new Float32Array(N * 2), idx = [], end = [];
+  for (let j = 0; j < N; j++) {
+    const a = (j / BSEG) * Math.PI * 2; end.push(new THREE.Vector3(Math.cos(a) * BRAD, Math.sin(a) * BRAD, -BLEN));
+    k[j] = 1; const e = end[j]; pos.set([e.x, e.y, e.z], (N + j) * 3); k[N + j] = 0;
+    if (j < BSEG) idx.push(j, N + j, N + j + 1, j, N + j + 1, j + 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('k', new THREE.BufferAttribute(k, 1)); g.setIndex(idx);
+  g.userData.end = end;
+  const m = new THREE.Mesh(g, beamMat); m.renderOrder = 63; m.frustumCulled = false;
   m.add(new THREE.Mesh(lensGeo, lensMat));
   return m;
+}
+const _bo = new THREE.Vector3(), _be = new THREE.Vector3(), _bd = new THREE.Vector3();
+const _frustum = new THREE.Frustum(), _pm = new THREE.Matrix4(), _sph = new THREE.Sphere(); let _frustumAt = -1;
+// Cut a beam off at whatever it meets. Returns how far down its middle the light gets (0..1).
+export function clipBeam(m, physics) {
+  const g = m.geometry, E = g.userData.end, P = g.attributes.position, K = g.attributes.k, N = E.length;
+  m.updateWorldMatrix(true, false);
+  _bo.setFromMatrixPosition(m.matrixWorld);
+  let mid = 0;
+  for (let j = 0; j < N; j++) {
+    _be.copy(E[j]).applyMatrix4(m.matrixWorld); _bd.subVectors(_be, _bo);
+    const L = _bd.length(); _bd.divideScalar(L);
+    const h = physics.raycast(_bo, _bd, L, seeThrough), f = h ? Math.max(0, h.t / L) : 1;
+    P.setXYZ(N + j, E[j].x * f, E[j].y * f, E[j].z * f); K.setX(N + j, 1 - f);
+    mid += f / N;
+  }
+  P.needsUpdate = true; K.needsUpdate = true;
+  m.children[0].visible = mid > 0.02; // the lens itself, when the light is pressed into a wall
+  return mid;
 }
 
 export class Soldier extends Actor {
@@ -125,6 +156,15 @@ export class Soldier extends Actor {
       this.gun.muzzle.add(this.lamp); this.lamp.scale.setScalar(1 / (this.gun.group.scale.x || 1));
     }
     if (this.lamp) this.lamp.visible = !!night && this.alive && !this.grab;
+    // cut short at walls and the ground: every frame close to, a few times a second further off
+    // only while it is on screen (the whole 15 m of it); every frame close to, less often further off
+    if (this.lamp && this.lamp.visible && this.model.root.visible) {
+      const g = this.game, c = g.camera.position, d2 = (this.pos.x - c.x) ** 2 + (this.pos.z - c.z) ** 2;
+      if (_frustumAt !== g.time) { _frustumAt = g.time; g.camera.updateMatrixWorld(); _frustum.setFromProjectionMatrix(_pm.multiplyMatrices(g.camera.projectionMatrix, g.camera.matrixWorldInverse)); }
+      _sph.center.set(this.pos.x - Math.sin(this.yaw) * 7, this.pos.y + 1, this.pos.z - Math.cos(this.yaw) * 7); _sph.radius = 9;
+      if (!_frustum.intersectsSphere(_sph)) this.clipT = 0; // off screen: done as soon as it comes into view
+      else if ((this.clipT = (this.clipT || 0) - 1) <= 0) { clipBeam(this.lamp, g.physics); this.clipT = d2 < 25 * 25 ? 1 : d2 < 80 * 80 ? 3 : 8; }
+    }
   }
   // ---------------- senses ----------------
   perceive() {

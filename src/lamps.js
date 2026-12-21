@@ -2,7 +2,9 @@
 // the lamp, a beam through the air and a pool of light where it falls. Standing in that pool, the
 // guards see you as well as by day.
 import * as THREE from 'three';
-import { beam } from './soldier.js';
+import { beam, clipBeam } from './soldier.js';
+import { seeThrough } from './physics.js';
+const _a = new THREE.Vector3(), _b = new THREE.Vector3();
 
 let glowTex = null;
 export function glow() {
@@ -32,8 +34,13 @@ export class Lamps {
       const fx = -Math.sin(l.yaw), fz = -Math.cos(l.yaw), reach = (l.y - W.heightAt(l.x, l.z)) * 1.3;
       const s = new THREE.Sprite(spriteMat); s.position.set(l.x, l.y, l.z); s.scale.setScalar(2.6); s.renderOrder = 64; this.group.add(s);
       const b = beam(); b.position.set(l.x, l.y, l.z); b.scale.set(1.3, 1.3, 0.75); b.lookAt(l.x + fx * reach, W.heightAt(l.x + fx * reach, l.z + fz * reach), l.z + fz * reach); b.rotateY(Math.PI); this.group.add(b);
+      clipBeam(b, g.physics); // they never move: cut short once, at whatever is in the way
       l.px = l.x + fx * reach; l.pz = l.z + fz * reach; l.pr = 7.5;
-      const p = new THREE.Mesh(disc, poolMat); p.position.set(l.px, W.heightAt(l.px, l.pz) + 0.06, l.pz); p.scale.setScalar(l.pr * 2.4); p.renderOrder = 61; this.group.add(p);
+      // the pool of light on the ground, only if the light gets down to it (not through a roof or a wall)
+      const py = W.heightAt(l.px, l.pz); _a.set(l.x, l.y, l.z); _b.set(l.px - l.x, py - l.y, l.pz - l.z); const dl = _b.length(); _b.divideScalar(dl);
+      const h = g.physics.raycast(_a, _b, dl, seeThrough), reaches = !h || h.terrain || h.t > dl - 0.6;
+      if (!reaches) { l.pr = 0; continue; }
+      const p = new THREE.Mesh(disc, poolMat); p.position.set(l.px, py + 0.06, l.pz); p.scale.setScalar(l.pr * 2.4); p.renderOrder = 61; this.group.add(p);
     }
     this.built = true;
   }

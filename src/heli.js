@@ -10,7 +10,7 @@ import { helicopter, box } from './props.js';
 import { bakeGeometry, vertexMat } from './merge.js';
 import { clamp, damp } from './util.js';
 import { fireWeapon } from './weapons.js';
-import { DIFFICULTY, beam } from './soldier.js';
+import { DIFFICULTY, beam, clipBeam } from './soldier.js';
 import { seeThrough } from './physics.js';
 import { touchKeys, TOUCH } from './touch.js';
 import { shatter } from './debris.js';
@@ -257,6 +257,7 @@ export class Helicopter {
       sl.position.copy(this.pos).setY(this.pos.y + 0.6);
       const sway = Math.sin(g.time * 0.7) * 6;
       _w.set(A.last.x + sway, A.last.y, A.last.z + Math.cos(g.time * 0.5) * 6); sl.lookAt(_w); sl.rotateY(Math.PI);
+      if (sl.visible) clipBeam(sl, g.physics); // stopped by roofs, walls and the ground
     } else if (this.search) this.search.visible = false;
     // the door gunner: bursts at the player while they are in sight
     // An M134 like the player's, but fair: short bursts with long pauses, each one starting short of the
