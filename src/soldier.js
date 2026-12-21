@@ -310,6 +310,11 @@ export class Soldier extends Actor {
 
   onDamaged(amount, attacker) {
     this.recoil = Math.max(this.recoil, 0.22); // visible flinch
+    if (attacker && attacker !== this && this.health > 0) { // which way the round pushed him, in his own frame
+      const dx = this.pos.x - attacker.pos.x, dz = this.pos.z - attacker.pos.z, l = Math.hypot(dx, dz) || 1, f = this.bodyYaw ?? this.yaw;
+      this.hitF = (-dx * Math.sin(f) - dz * Math.cos(f)) / l; this.hitR = (dx * Math.cos(f) - dz * Math.sin(f)) / l;
+      this.hitK = Math.min(1.3, 0.55 + amount / 45); this.hitAt = this.game.time;
+    }
     if (this.health > 0 && amount < 900) { this.burst = 0; this.pauseT = Math.max(this.pauseT, 0.35 + this.rng() * 0.4); this.reactT = Math.max(this.reactT, 0.2); } // a hit throws his aim
     if (this.health > 0 && amount < 900) this.shout(["I'm hit!", "Argh! I'm hit!", 'Man hit!', 'Medic!'], true);
     if (attacker && attacker.isPlayer && this.health > 0) {

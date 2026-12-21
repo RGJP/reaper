@@ -465,6 +465,13 @@ export class CharacterModel {
     if (s.flashed && onFeet) { torsoRX -= 0.55; hipsY -= 0.08; hipsRX -= 0.15; headX += 0.5; torsoRZ += Math.sin(this.clock * 3.1) * 0.08; torsoRY += Math.sin(this.clock * 1.7) * 0.12; } // doubled over, reeling
     // a blow knocks the shoulders back
     if (s.recoil && !gun) torsoRX += s.recoil; else if (s.recoil > 0.12) { torsoRX += (s.recoil - 0.1) * 1.6; torsoRZ += (s.recoil - 0.1) * 0.8; }
+    // hit: knocked the way the round was going (back if from the front, over and twisted if from the
+    // side), in at once and settling over half a second, the hips giving a little under it
+    if (s.hitAge !== undefined && s.hitAge < 0.8 && onFeet) {
+      const e = s.hitAge, j = (e < 0.05 ? e / 0.05 : Math.exp(-(e - 0.05) * 5.5)) * (s.hitK || 1);
+      torsoRX -= s.hitF * j * 0.5; torsoRZ -= s.hitR * j * 0.42; torsoRY += s.hitR * j * 0.38; headX -= s.hitF * j * 0.25;
+      hipsZ -= s.hitF * j * 0.05; hipsX += s.hitR * j * 0.05; hipsY -= j * 0.03;
+    }
     const L = (o, p, t) => { o[p] += (t - o[p]) * k; };
     const hp = this.hips.position, hr = this.hips.rotation, tr = this.torso.rotation;
     L(hp, 'x', hipsX); L(hp, 'y', hipsY); L(hp, 'z', hipsZ); L(hr, 'x', hipsRX); L(hr, 'y', hipsRY); L(hr, 'z', hipsRZ); L(tr, 'x', torsoRX); L(tr, 'y', torsoRY); L(tr, 'z', torsoRZ);

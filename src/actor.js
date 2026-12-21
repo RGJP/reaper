@@ -200,6 +200,7 @@ export class Actor {
     s.crouch = this.crouch; s.onGround = this.onGround; s.mode = this.mode; s.pitch = this.pitch;
     this.recoil *= Math.exp(-14 * dt);
     s.recoil = this.recoil;
+    if (this.hitAt !== undefined) { s.hitAge = this.game.time - this.hitAt; s.hitF = this.hitF; s.hitR = this.hitR; s.hitK = this.hitK; }
     s.ground = null;
     s.gun = this.gun; s.look = this.isPlayer ? this.look : 0;
     if (!this.isPlayer) { s.turn = dt > 0 ? (face - (this.yawWas ?? face)) / dt : 0; this.yawWas = face; }
