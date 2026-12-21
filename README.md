@@ -37,6 +37,9 @@ Corvane's helicopters on the ground.
 - **Realistic difficulty**: sharper, quicker enemies, and both sides go down in a few hits.
 - **After action**: every site cleared gets a report (time on site, enemies down, rounds fired and
   accuracy, whether you were seen and whether the alarm went up) and a rating: GHOST, QUIET or LOUD.
+- **Rounds go through thin cover**: plank walls and barns, wooden tower railings and decks, tents and
+  tin, losing punch on the way (a DMR even gets through a log wall). Stone, brick, adobe, concrete,
+  Hesco, rock and vehicles stop them: pick your cover accordingly.
 - **Shoot out the lights**: every floodlight head, ceiling tube and bulb, guard's weapon light and
   helicopter searchlight can be shot out (or blown out by a blast), and stays dark. Guards close by
   hear the glass go.

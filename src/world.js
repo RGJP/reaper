@@ -221,6 +221,11 @@ export class World {
       adobeDark: std('#a5714a', 0.95), bogWood: std('#5d5140', 0.95), bogWood2: std('#6c6a4a', 0.95), roofMoss: std('#4d6332', 0.95),
       fire: new THREE.MeshBasicMaterial({ color: '#ffae3b' }),
     };
+    // What a round has to get through, in metres of wood, for the things built of something a rifle
+    // round goes through: plank walls and decks, logs, canvas, tin. Stone, brick, plaster and adobe are
+    // not here: those stop it (see weapons.js, flyRound).
+    { const M = this.mats; this.pen = new Map([[M.barn, 0.04], [M.plank, 0.05], [M.wood, 0.05], [M.woodDark, 0.05], [M.fence, 0.03], [M.bogWood, 0.05], [M.bogWood2, 0.05],
+      [M.tentA, 0.003], [M.tentB, 0.003], [M.tentC, 0.003], [M.metal, 0.03], [M.metalDark, 0.03], [M.towerDeck, 0.05], [M.wallLog, 0.3]]); }
 
     this.buildTerrain();
     this.buildSky();
@@ -857,7 +862,7 @@ export class World {
     const cx = f.x + wx, cz = f.z + wz, by = f.y + ly;
     const g = new THREE.BoxGeometry(W, h, D); g.translate(cx, by + h / 2, cz);
     this.part(g, mat);
-    if (collide) this.physics.add({ type: 'box', minX: cx - W / 2, maxX: cx + W / 2, minY: by, maxY: by + h, minZ: cz - D / 2, maxZ: cz + D / 2, kind });
+    if (collide) { const c = this.physics.add({ type: 'box', minX: cx - W / 2, maxX: cx + W / 2, minY: by, maxY: by + h, minZ: cz - D / 2, maxZ: cz + D / 2, kind }); const p = this.pen && this.pen.get(mat); if (p) c.pen = p; }
   }
   fmesh(f, geo, lx, ly, lz, mat, rx = 0, ry = 0, rz = 0) {
     const [wx, wz] = rotXZ(lx, lz, f.rot);

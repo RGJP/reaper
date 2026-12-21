@@ -16,17 +16,17 @@ export const WEAPONS = {
   ar: {
     name: 'MK18', short: 'AR', mag3: true, dmg: 32, headMul: 1.6, rate: 13.3, aiRate: 5.5, mag: 30,
     reload: 2.65, spreadHip: 0.03, spreadAds: 0.0035, range: 550, falloffStart: 100, falloffMin: 0.6,
-    auto: true, recoil: 0.5, climb: 0.6, aiSpread: 0.028, adsFov: 44, mv: 910, zero: 100,
+    auto: true, recoil: 0.5, climb: 0.6, aiSpread: 0.028, adsFov: 44, mv: 910, zero: 100, pen: 0.3,
   },
   smg: {
     name: 'MP7 SMG', short: 'SMG', dmg: 21, headMul: 1.5, rate: 11, mag: 30,
     reload: 2.2, spreadHip: 0.045, spreadAds: 0.007, range: 250, falloffStart: 50, falloffMin: 0.45,
-    auto: true, recoil: 0.62, aiSpread: 0.045, adsFov: 60, mv: 735, zero: 50,
+    auto: true, recoil: 0.62, aiSpread: 0.045, adsFov: 60, mv: 735, zero: 50, pen: 0.2,
   },
   sniper: {
     name: 'MK14 DMR', short: 'DMR', dmg: 72, headMul: 2.0, rate: 7, aiRate: 1, mag: 20,
     reload: 3.1, spreadHip: 0.055, spreadAds: 0.0012, range: 800, falloffStart: 250, falloffMin: 0.8,
-    auto: false, recoil: 1.4, aiSpread: 0.012, adsFov: 50, scoped: true, pip: 6, acog: true, mv: 850, zero: 200,
+    auto: false, recoil: 1.4, aiSpread: 0.012, adsFov: 50, scoped: true, pip: 6, acog: true, mv: 850, zero: 200, pen: 0.55,
   },
 };
 
@@ -35,7 +35,7 @@ Object.assign(WEAPONS, {
   pistol: {
     name: 'M9 Silenced', short: 'PISTOL', dmg: 40, headMul: 2.2, rate: 6, mag: 15,
     reload: 2.1, spreadHip: 0.022, spreadAds: 0.005, range: 120, falloffStart: 25, falloffMin: 0.45,
-    auto: false, recoil: 0.9, aiSpread: 0.04, adsFov: 66, mv: 300, zero: 25, silenced: true,
+    auto: false, recoil: 0.9, aiSpread: 0.04, adsFov: 66, mv: 300, zero: 25, silenced: true, pen: 0.12,
   },
   // not a weapon: a gas pistol that plants a beeping dart, to draw a guard over to it (see campaign.fireDart)
   lure: {
@@ -286,7 +286,7 @@ function flyRound(game, r, dt) {
     game.audio.metal(point);
   } else if (hitA) {
     // legs: no plate there, but nothing vital either: it slows a man down rather than drops him
-    let dmg = def.dmg * (head ? def.headMul * (mine ? 1.5 : 1) : limb ? 0.7 : 1);
+    let dmg = def.dmg * (head ? def.headMul * (mine ? 1.5 : 1) : limb ? 0.7 : 1) * (r.dmgK ?? 1); // (less, through a wall)
     if (travelled > def.falloffStart) dmg *= lerp(1, def.falloffMin, clamp((travelled - def.falloffStart) / (def.range - def.falloffStart), 0, 1));
     dmg = Math.round(dmg);
     hitA.limbHit = limb; hitA.hitAt = point;
@@ -308,9 +308,33 @@ function flyRound(game, r, dt) {
     if (!res.env) res.env = env;
     // a round smacking into the wall beside a guard makes him look
     if (mine && game.campaign) game.campaign.noise(point, 6);
+    // Through it, if it is thin wood, canvas or tin and the round has the energy left: on out the
+    // far side, slower, with less to hit with, and knocked a little off its line.
+    if (c && c.pen && c.type === 'box' && def.pen) {
+      const thick = boxExit(c, point, _fd), cost = c.pen * Math.min(1, thick / 0.25 + 0.4); // thicker than a board, more of it
+      const left = (r.penLeft ?? def.pen) - cost;
+      if (thick < 0.7 && left > 0) {
+        const k = cost / def.pen;
+        r.penLeft = left; r.dmgK = (r.dmgK ?? 1) * Math.max(0.3, 1 - k * 0.8);
+        r.pos.copy(point).addScaledVector(_fd, thick + 0.02); r.dist = travelled + thick;
+        const dev = k * 0.04; v.multiplyScalar(1 - k * 0.45).add(_fu.set((Math.random() - 0.5) * dev, (Math.random() - 0.5) * dev, (Math.random() - 0.5) * dev).multiplyScalar(v.length()));
+        if (seen) { game.effects.burst(r.pos, _fu.copy(_fd), col, 4); game.effects.hole(_q.copy(point).addScaledVector(_fd, thick + 0.004), _fu); } // splinters out the back
+        return false;
+      }
+    }
   }
   if (res.point.equals(r.start) || !res.actor) res.point.copy(point);
   return true;
+}
+
+// how far a ray (from point p on a box's face, along unit d) runs through the box before it is out
+function boxExit(c, p, d) {
+  let t = Infinity;
+  for (const [o, dd, mn, mx] of [[p.x, d.x, c.minX, c.maxX], [p.y, d.y, c.minY, c.maxY], [p.z, d.z, c.minZ, c.maxZ]]) {
+    if (Math.abs(dd) < 1e-9) continue;
+    const e = ((dd > 0 ? mx : mn) - o) / dd; if (e < t) t = e;
+  }
+  return Math.max(0, t);
 }
 
 // The supersonic crack of a near miss: an enemy round past the player's head makes them flinch and
