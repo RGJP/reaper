@@ -5,7 +5,9 @@ import { shatter } from './debris.js';
 import * as THREE from 'three';
 import { bakeGeometry, vertexMat } from './merge.js';
 import { jeepBody, truckBody, wheel, JEEP, TRUCK, COL } from './props.js';
-import { Car } from './vehicle.js';
+import { Car, jeepCab, sit } from './vehicle.js';
+import { CharacterModel } from './character.js';
+import { ROLES } from './soldier.js';
 import { clamp, damp } from './util.js';
 import { dress } from './surface.js';
 
@@ -26,7 +28,7 @@ function vehicleMesh(kind, desert) {
   const hull = new THREE.Mesh(hulls.get(key), vertexMat); hull.castShadow = hull.receiveShadow = true; body.add(hull);
   const wheels = K.spec.wheels.map(([x, z]) => { const m = new THREE.Mesh(tyres.get(kind), vertexMat); m.position.set(x, K.spec.wheelR, z); m.rotation.order = 'YXZ'; m.castShadow = true; body.add(m); return m; });
   // headlights, for dusk and for being seen coming
-  return { root, body, hull, wheels };
+  return { root, body, hull, wheels, cab: kind === 'jeep' ? jeepCab(body) : null };
 }
 
 export class Traffic {
@@ -140,12 +142,22 @@ export class Traffic {
       if (v.state === 'drive') this.drive(v, dt, d);
       // long after a fight, with nobody about, the road gets a fresh vehicle and crew
       else if (d > 350 && g.time - v.since > 180 && !v.group.hot) this.reset(v);
+      if (v.mesh.cab) this.ride(v, dt, cd);
       const solid = d < 70;
       if (solid && (v.state === 'drive' && v.speed > 0.05 || !v.colliders.length)) this.collide(v, true);
       else if (!solid && v.colliders.length) this.collide(v, false);
       if (v.state === 'drive' && v.speed > 1 && d < loudD) { loud = v; loudD = d; }
     }
     g.audio.setConvoy(loud ? loud.pos : null, loud ? loud.speed / loud.K.cruise : 0, loud && loud.kind === 'truck');
+  }
+
+  // The two men in a 4x4 going by, sat behind its glass: only when near enough to be made out.
+  ride(v, dt, cd) {
+    const on = v.state === 'drive' && cd < 85 && v.mesh.root.visible;
+    if (!on) { if (v.men) for (const m of v.men) m.root.visible = false; return; }
+    if (!v.men) v.men = v.K.crew.slice(0, 2).map((role) => { const m = new CharacterModel(ROLES[role].outfit); this.g.scene.add(m.root); return m; });
+    v.men.forEach((m, i) => { m.root.visible = true; RIDER.seat = i ? 'pass' : 'car'; RIDER.steer = v.steer || 0; m.update(dt, RIDER); sit(v.mesh.cab.seats[i], m); });
+    v.mesh.cab.steering.rotation.z = (v.steer || 0) * 0.9;
   }
 
   drive(v, dt, d) {
@@ -214,6 +226,7 @@ export class Traffic {
     if (v.kind === 'jeep') {
       this.collide(v, false);
       v.mesh.root.removeFromParent();
+      if (v.men) for (const m of v.men) m.root.visible = false;
       const car = (v.car = new Car(g, v.pos.clone(), v.yaw, v.desert ? 'tan' : 'olive')); car.park(); this.c.vehicles.push(car);
       v.state = 'gone';
     }
@@ -225,7 +238,7 @@ export class Traffic {
     v.group.hot = false; v.group.searchUntil = v.group.waryUntil = -1;
     if (v.car && v.car !== g.player.ride) { const i = this.c.vehicles.indexOf(v.car); if (i >= 0) { v.car.unpark(); v.car.mesh.root.removeFromParent(); this.c.vehicles.splice(i, 1); } }
     v.car = null;
-    v.mesh.hull.material = vertexMat; v.mesh.hull.visible = true; for (const w of v.mesh.wheels) w.visible = true;
+    v.mesh.hull.material = vertexMat; v.mesh.hull.visible = true; for (const w of v.mesh.wheels) w.visible = true; if (v.mesh.cab) v.mesh.cab.glass.visible = v.mesh.cab.col.visible = true;
     v.mesh.body.position.y = 0;
     if (!v.mesh.root.parent) g.scene.add(v.mesh.root);
     this.collide(v, false);
@@ -240,11 +253,12 @@ export class Traffic {
       const inside = v.state === 'drive';
       v.state = 'wreck'; v.speed = 0; v.since = this.g.time;
       shatter(v.mesh.body, _e.copy(v.pos).setY(v.pos.y + 0.9), { keep: 0.55, pieces: 30 }); // blown to pieces (see debris.js)
-      v.mesh.hull.visible = false; for (const w of v.mesh.wheels) w.visible = false;
+      v.mesh.hull.visible = false; for (const w of v.mesh.wheels) w.visible = false; if (v.mesh.cab) v.mesh.cab.glass.visible = v.mesh.cab.col.visible = false;
       this.collide(v, false);
       this.c.burning.push({ p: v.pos.clone().setY(v.pos.y + 1.5), until: this.g.time + 120, t: 0 });
       if (inside) for (const b of v.crew) { b.reserve = false; b.alive = false; b.mode = 'off'; }
     }
   }
 }
+const RIDER = { speed: 0, back: false, crouch: false, onGround: true, mode: 'ground', pitch: 0, weapon: 'none', recoil: 0, using: false, riding: true, seat: 'car', steer: 0 };
 const _at = {}, _ah = {}, _e = new THREE.Vector3(), _t = new THREE.Vector3();

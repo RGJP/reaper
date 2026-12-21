@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { GRAV } from './actor.js';
 import { bakeGeometry, vertexMat } from './merge.js';
-import { jeepBody, wheel, JEEP, COL, paint, box, cyl, side } from './props.js';
+import { jeepBody, jeepGlass, wheel, JEEP, JEEP_SEAT, JEEP_WHEEL, COL, paint, box, cyl, side } from './props.js';
 import { clamp, damp } from './util.js';
 
 export const BIKE_COOLDOWN = 20;
@@ -212,6 +212,26 @@ export function placeRider(bike, model) {
 }
 
 
+// The inside of a 4x4 that is apart from its hull: the glass, the steering wheel that turns, and where two men sit.
+let rimGeo = null;
+export function jeepCab(body) {
+  if (!rimGeo) {
+    const g = new THREE.Group(), T = (geo) => { const m = new THREE.Mesh(geo, paint(COL.black)); g.add(m); return m; };
+    T(new THREE.TorusGeometry(0.17, 0.016, 8, 24)); T(new THREE.CylinderGeometry(0.045, 0.045, 0.03, 12)).rotation.x = Math.PI / 2;
+    for (const a of [0, 2.2, -2.2]) { const m = T(new THREE.BoxGeometry(0.022, 0.15, 0.012)); m.rotation.z = a; m.position.set(-Math.sin(a) * 0.09, Math.cos(a) * 0.09, 0); }
+    rimGeo = bakeGeometry(g);
+  }
+  const glass = jeepGlass(); glass.renderOrder = 2; body.add(glass);
+  const col = new THREE.Group(); col.position.set(...JEEP_WHEEL); col.rotation.x = -0.35; body.add(col);
+  const wheelM = new THREE.Mesh(rimGeo, vertexMat); col.add(wheelM);
+  const seats = [-1, 1].map((s) => { const o = new THREE.Group(); o.position.set(s * Math.abs(JEEP_SEAT[0]), JEEP_SEAT[1], JEEP_SEAT[2]); body.add(o); return o; }); // the driver's on the left, then the passenger's
+  return { glass, steering: wheelM, col, seats };
+}
+const _sc = new THREE.Vector3();
+export function sit(seat, model) {
+  seat.updateWorldMatrix(true, false); seat.matrixWorld.decompose(model.root.position, model.root.quaternion, _sc);
+  model.body.rotation.set(0, 0, 0);
+}
 // Armoured 4x4. The hull is one baked mesh shared by every copy; the four wheels are separate.
 const hulls = new Map();
 let tyre = null;
@@ -221,7 +241,7 @@ function carMesh(paint) {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const hull = new THREE.Mesh(hulls.get(paint), vertexMat); hull.castShadow = hull.receiveShadow = true; body.add(hull);
   const wheels = JEEP.wheels.map(([x, z]) => { const m = new THREE.Mesh(tyre, vertexMat); m.position.set(x, JEEP.wheelR, z); m.rotation.order = 'YXZ'; m.castShadow = true; body.add(m); return m; });
-  return { root, body, wheels };
+  return { root, body, wheels, cab: jeepCab(body) };
 }
 
 export class Car extends Motorbike {
@@ -232,6 +252,7 @@ export class Car extends Motorbike {
     this.radius = 1.2; this.height = 2.1; this.spawnT = 1; this.roll = 0;
     this.colliders = [];
   }
+  seatRider(model) { sit(this.mesh.cab.seats[0], model); }
   // Parked, it is solid; driven, it must not collide with itself.
   park() {
     this.unpark();
@@ -257,7 +278,7 @@ export class Car extends Motorbike {
     this.roll = damp(this.roll, roll + this.steer * Math.min(1, sp / 15) * -0.05, 7, dt);
     this.spin += (this.speed / JEEP.wheelR) * dt;
     m.root.position.copy(this.pos); m.root.rotation.set(0, this.yaw, 0);
-    m.body.rotation.set(this.tilt, 0, this.roll);
+    m.body.rotation.set(this.tilt, 0, this.roll); m.cab.steering.rotation.z = this.steer * 0.9;
     m.wheels.forEach((w, i) => { w.rotation.x = -this.spin; w.rotation.y = i < 2 ? this.steer * 0.45 : 0; });
   }
 }

@@ -60,9 +60,9 @@ const updateMatrixWorld = THREE.Object3D.prototype.updateMatrixWorld;
 THREE.Object3D.prototype.updateMatrixWorld = function (force) { if (this.visible) updateMatrixWorld.call(this, force); };
 
 const QUALITY = {
-  high: { ratio: 2, shadow: 2048, grass: true, view: 1, post: true },
-  balanced: { ratio: 1.5, shadow: 2048, grass: true, view: 1, post: true },
-  performance: { ratio: 1, shadow: 1024, grass: true, view: 0.8 },
+  high: { ratio: 2, pixels: 4.2e6, shadow: 2048, grass: true, view: 1, post: true },
+  balanced: { ratio: 1.5, pixels: 2.6e6, shadow: 2048, grass: true, view: 1, post: true },
+  performance: { ratio: 1, pixels: 1.5e6, shadow: 1024, grass: true, view: 0.8 },
 };
 // The hour the operation runs at: where the sun stands, its colour, and the tint of the sky and haze.
 const TOD = {
@@ -299,12 +299,19 @@ class Game {
     // for innerWidth after the phone is turned, while the page itself is laid out in landscape.
     this.fit = () => {
       const c = r.domElement, w = c.clientWidth || innerWidth, h = c.clientHeight || innerHeight;
-      if (w === this.fitW && h === this.fitH) return;
-      this.fitW = w; this.fitH = h;
-      this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
-      r.setSize(w, h, false);
+      // Compared with what the camera and the canvas really are, never with a remembered size: a window that
+      // changed while the island was loading would otherwise stay squeezed for good. The sharpness too, as it
+      // changes with the screen (a window dragged to a TV, the browser's zoom) and is held to a sane number of
+      // pixels on a very big one.
+      const q = this.quality || {}, ratio = Math.min(devicePixelRatio || 1, q.ratio || 2, Math.sqrt((q.pixels || 4.2e6) / (w * h)));
+      if (Math.abs(r.getPixelRatio() - ratio) > 0.004) r.setPixelRatio(ratio);
+      // on a PC the read-outs and menus grow with a big screen (a 4K TV) and shrink into a small window (--ui, style.css)
+      const big = Math.min(w / 1920, h / 1080), low = Math.min(w / 1180, h / 640), ui = TOUCH ? 1 : big > 1 ? Math.min(2.5, big) : low < 1 ? Math.max(0.6, low) : 1;
+      if (this._ui !== ui) { this._ui = ui; document.documentElement.style.setProperty('--ui', ui.toFixed(3)); }
+      const s = r.getSize(this._fit || (this._fit = new THREE.Vector2()));
+      if (s.x !== w || s.y !== h) r.setSize(w, h, false);
+      if (Math.abs(this.camera.aspect - w / h) > 1e-4) { this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
     };
-    this.fitW = innerWidth; this.fitH = innerHeight;
     addEventListener('resize', this.fit);
     addEventListener('orientationchange', () => setTimeout(this.fit, 250));
     if (window.visualViewport) visualViewport.addEventListener('resize', this.fit);
@@ -443,7 +450,7 @@ class Game {
   }
   // Resolution comes from the quality preset alone; the frame-rate guard may shorten the view.
   applyDetail() {
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.quality.ratio));
+    this.fit();
     this.world.setGrass(this.quality.grass && this.perf.cur.grass);
     this.viewScale = this.quality.view * this.perf.cur.view;
   }

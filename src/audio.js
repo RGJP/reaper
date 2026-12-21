@@ -596,11 +596,19 @@ export class Audio {
   breath() { if (this.ctx) for (let i = 0; i < 3; i++) this._noise(this.master, this.ctx.currentTime + i * 0.75, 0.45, 900, 0.7, 0.12); }
   // an objective done: two soft notes, a fifth apart, on the radio in the ear
   done() { if (this.ctx) { const t = this.ctx.currentTime; this._zt(this.master, t, 0.16, 784, 784, 0.1, 'triangle'); this._zt(this.master, t + 0.13, 0.3, 1175, 1175, 0.1, 'triangle'); } }
-  // a computer at work: a quiet burst of data chirps, a few short random tones close together
-  chirp(pos) {
+  // Files copying over: one soft, steady tone, two notes a fifth apart that swell very slightly, twice a second. Called every
+  // frame while it goes on; left alone it fades out by itself, so letting go (or pausing) always ends it.
+  transfer() {
     if (!this.ctx) return;
-    const { node } = this._out(pos), t = this.ctx.currentTime;
-    for (let i = 0, n = 3 + (Math.random() * 3 | 0); i < n; i++) { const f = 1800 + Math.random() * 2600; this._zt(node, t + i * 0.045 + Math.random() * 0.02, 0.025, f, f, 0.05, 'square'); }
+    const c = this.ctx, t = c.currentTime;
+    if (!this.xfer) {
+      const out = c.createGain(), lp = c.createBiquadFilter(), sway = c.createGain(), lfo = c.createOscillator(), depth = c.createGain();
+      out.gain.value = 0; lp.type = 'lowpass'; lp.frequency.value = 900; sway.gain.value = 0.85; lfo.frequency.value = 2; depth.gain.value = 0.15;
+      for (const [f, v] of [[330, 0.6], [495, 0.28]]) { const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.value = v; o.connect(g).connect(lp); o.start(); }
+      lfo.connect(depth).connect(sway.gain); lfo.start(); lp.connect(sway).connect(out).connect(this.master);
+      this.xfer = out.gain;
+    }
+    this.xfer.cancelScheduledValues(t); this.xfer.setTargetAtTime(0.05, t, 0.08); this.xfer.setTargetAtTime(0, t + 0.15, 0.07);
   }
   // bolt cutters biting into a hasp: a short steel creak and a dull click
   creak(pos) {

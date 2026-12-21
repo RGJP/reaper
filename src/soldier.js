@@ -22,7 +22,7 @@ export const DIFFICULTY = {
 };
 
 const gear = (o) => ({ guard: true, skin: '#c69a77', hair: '#2b1d14', shoes: '#25231f', gloves: '#22231f', accent: '#22231f', pack: '#2a2c27', ...o });
-const ROLES = {
+export const ROLES = {
   rifle: { title: 'Rifleman', gun: 'ar', health: 62, armor: 0, sight: 58, walk: 1.45, run: 4.6, range: 22, outfit: gear({ key: 'rifle', shirt: '#73786a', pants: '#646a5b', vest: '#474b43', helmet: '#565c4e', beard: 0.7 }) },
   scout: { title: 'Scout', gun: 'smg', health: 58, armor: 0, sight: 55, walk: 1.6, run: 5.2, range: 12, outfit: gear({ key: 'scout', shirt: '#857f70', pants: '#6c675b', vest: '#54524a', cap: '#5f5d50', mask: '#4d4b45', gaiter: true }) },
   sniper: { title: 'Sniper', gun: 'sniper', health: 58, armor: 0, sight: 95, walk: 1.4, run: 4.4, range: 60, outfit: gear({ key: 'sniper', shirt: '#7d7f60', pants: '#6c6e54', vest: '#565943', cap: '#666947', mask: '#5a5d44' }) },

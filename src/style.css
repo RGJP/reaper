@@ -368,7 +368,7 @@ html.touch .helihud { display: none !important; } /* on a phone the panel covers
 
 /* ---- pause menu ---- */
 #pause { background: rgba(6, 9, 8, 0.62); backdrop-filter: blur(6px); align-items: center; justify-content: center; }
-#pause .pz { display: flex; width: min(1120px, 94vw); height: min(680px, 90vh); background: rgba(13, 16, 15, 0.94); border: 1px solid rgba(255, 255, 255, 0.07); box-shadow: 0 24px 80px rgba(0, 0, 0, 0.55); color: #e6e8e1; }
+#pause .pz { display: flex; width: min(1120px, calc(94vw / var(--ui, 1))); height: min(680px, calc(90vh / var(--ui, 1))); background: rgba(13, 16, 15, 0.94); border: 1px solid rgba(255, 255, 255, 0.07); box-shadow: 0 24px 80px rgba(0, 0, 0, 0.55); color: #e6e8e1; }
 #pause .pz-side { width: 250px; flex: none; display: flex; flex-direction: column; padding: 26px 20px 20px; border-right: 1px solid rgba(255, 255, 255, 0.07); background: linear-gradient(180deg, rgba(224, 166, 58, 0.07), rgba(0, 0, 0, 0) 40%); }
 #pause .pz-title { font-size: 30px; font-weight: 600; letter-spacing: 10px; color: #eceee8; }
 #pause .pz-op { display: flex; gap: 14px; margin: 14px 0 22px; padding-bottom: 18px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
@@ -614,3 +614,7 @@ html.touch #clock24 { left: calc(10px + env(safe-area-inset-left)); bottom: calc
 .gentag svg { width: 13px; height: 13px; fill: #ffd23f; }
 .gentag span { position: absolute; left: 16px; top: -8px; font: 600 10px/16px system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: #ffe9a3; white-space: nowrap; text-shadow: 0 1px 2px #000; }
 .gentag.off b { border-color: #8a8a80; } .gentag.off svg { fill: #8a8a80; } .gentag.off span { color: #b6b6ac; }
+
+/* one size of interface for every screen: main.js (fit) sets --ui from the window. Only what sits at an edge or in a
+   panel is scaled; whatever is placed over the world (marks, reticles) keeps its own coordinates */
+#topright, #toasts, #prompt, #progress, #vitals, #rightbottom, #clock24, .compass, .kit, .objective, .helihud, #fps, #pause .pz, #menu, #endscreen { zoom: var(--ui, 1); }

@@ -608,7 +608,7 @@ export class Campaign {
     if (job.t && job.t.plant && Math.floor(this.hold / 0.3) !== Math.floor((this.hold - dt) / 0.3)) g.audio.beep(pl.pos, 1250 + (Math.floor(this.hold / 0.3) % 3) * 180, 0.045, 0.1); // arming it: keypad chirps
     if (job.gen) { g.hud.progress(doing(job.label), this.hold / job.time); if (this.hold >= job.time) { this.hold = 0; g.hud.progress(null); this.cutPower(job.gen); } return true; }
     if (Math.floor(this.hold / 0.5) !== beat) job.camp ? g.audio.cloth() : job.t.plant ? null : job.t.kind === 'rescue' ? g.audio.creak(job.t.pos) : null;
-    if (job.t && !job.t.plant && job.t.kind !== 'rescue' && Math.floor(this.hold / 0.35) !== Math.floor((this.hold - dt) / 0.35)) g.audio.chirp(job.t.pos); // the download ticking over
+    if (job.t && !job.t.plant && job.t.kind !== 'rescue') g.audio.transfer(); // the download running
     g.hud.progress(doing(job.label), this.hold / job.time);
     if (this.hold >= job.time) {
       this.hold = 0; g.hud.progress(null);

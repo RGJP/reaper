@@ -89,7 +89,7 @@ export function soldierMaterial(kind) {
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       #if NUM_DIR_LIGHTS > 0
       if (skin) { // light goes a little way into skin and comes out red: a warm edge where the sun leaves the face
-        float nl = dot(normal, directionalLights[0].direction); reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(0.065, 0.02, 0.012) * smoothstep(-0.45, 0.1, nl) * (1.0 - smoothstep(0.1, 0.6, nl));
+        float nl = dot(normal, directionalLights[0].direction); reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(0.035, 0.011, 0.007) * smoothstep(-0.45, 0.1, nl) * (1.0 - smoothstep(0.1, 0.6, nl));
       }
       #endif
       ` + SHEEN_GLSL)
@@ -598,7 +598,8 @@ function headMesh(S, o, { H, Hz, fine, skin, hair, oper }) {
       }
       if (cn < 0.35 && cn > -0.5) x *= 1 + 0.03 * G(y, 0.112, 0.016); // the corner of the jaw
       // what is there: skin, redder on nose, cheeks and lips; hair above; a beard along the jaw and round the mouth
-      const top = ss(0.232, 0.246, y + (cn < 0.2 ? 0.03 : 0)), jaw = 0.137 + 0.055 * ss(0.056, 0.078, ax) - 0.012 * G(ax, 0.034, 0.012), lip = (1 - ss(0.016, 0.022, ax)) * ss(0.1265, 0.129, y) * ss(0.147, 0.1445, y);
+      const line = 0.239 - 0.045 * ss(0.3, 0, cn) - 0.085 * ss(0, -0.45, cn), top = ss(line - 0.007, line + 0.007, y), // (the hairline: over the ears, and down to the nape)
+        jaw = 0.137 + 0.055 * ss(0.056, 0.078, ax) - 0.012 * G(ax, 0.034, 0.012), lip = (1 - ss(0.016, 0.022, ax)) * ss(0.1265, 0.129, y) * ss(0.147, 0.1445, y);
       let hairy = cn > -0.25 ? ss(jaw + 0.013, jaw - 0.013, y) * ss(0.055, 0.085, y) * (1 - lip) : 0;
       if (ax < 0.026 && y > 0.143 && y < 0.156) hairy = Math.max(hairy, 1 - ss(0.151, 0.156, y));
       if (ax < 0.012 && y < 0.127 && y > 0.117) hairy *= 0.6;

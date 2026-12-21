@@ -1025,7 +1025,7 @@ export class World {
       for (const s of [-1, 1]) this.fbox(f, 0, fy + H + 0.12, s * half, w + 0.84, 0.24, 0.06, M.trim, false);
       this.fbox(f, 0, fy + H + 0.32 + rise, 0, w + 0.86, 0.12, 0.3, M.trim, false);
     } else for (const s of [-1, 1]) { this.fbox(f, 0, fy + H + 0.52, s * (d / 2 + 0.22), w + 0.5, 0.18, 0.08, M.trim, false); this.fbox(f, s * (w / 2 + 0.22), fy + H + 0.52, 0, 0.08, 0.18, d + 0.5, M.trim, false); }
-    if (door < 3) this.fbox(f, door / 2 - 0.04, fy, d / 2 - t - door / 2 + 0.05, 0.05, lintel - 0.04, door - 0.12, M.woodDark || M.wood, false);
+    if (door < 3) this.fbox(f, door / 2 - 0.04, fy, d / 2 - t - door / 2 + 0.05, 0.05, lintel - 0.04, door - 0.12, M.woodDark || M.wood); // (solid: walked round, not through)
     this.fbox(f, 0, fy - 0.4, d / 2 + 0.45, door + 0.6, 0.4, 0.7, M.stone, false);
     // interior: furnished for what the building is used for, once everything round it is built
     this._winLit = 0;

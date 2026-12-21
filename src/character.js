@@ -518,6 +518,10 @@ export class CharacterModel {
     else if (s.held) for (const i of [0, 1]) { const o = i ? 1 : -1; this.arm(i, _v.set(o * 0.07, 0.49, -0.2), o, -0.6, -0.4, k); this.hand(i, null, k); }
     else if (s.chute === 'fall') for (const i of [0, 1]) { const o = i ? 1 : -1; this.arm(i, _v.set(o * 0.62, 0.62, -0.12), o, 0.2, 0.4, k); this.hand(i, null, k); }
     else if (s.chute) for (const i of [0, 1]) { const o = i ? 1 : -1; this.arm(i, _v.set(o * 0.3, 0.98, 0.02), o, -0.2, -0.5, k); this.hand(i, null, k); } // a toggle in each hand
+    else if (s.seat === 'car') { // both hands on the steering wheel, going round with it
+      const a = (s.steer || 0) * 0.9;
+      for (const i of [0, 1]) { const o = i ? 1 : -1; this.arm(i, this.toTorso(_v.set(o * 0.18 * Math.cos(a), 0.735 + o * 0.18 * Math.sin(a), -0.4 - o * 0.05 * Math.sin(a))), o, -0.9, 0.25, k); _qh.setFromEuler(_eu.set(1.25, o * Math.PI / 2, 0)); this.hand(i, _q2.copy(inv).multiply(_qh), k); }
+    } else if (s.seat === 'pass') for (const i of [0, 1]) { const o = i ? 1 : -1; this.arm(i, this.toTorso(_v.set(o * 0.13, 0.55, -0.2)), o, -0.6, 0.5, k); this.hand(i, null, k); } // hands on his knees
     else if (s.seat) { // the cyclic in the right hand between the knees, the collective in the left
       this.arm(1, this.toTorso(_v.set(0.03, 0.59, -0.33)), 1, -0.6, 0.3, k); _qh.setFromEuler(_eu.set(1.35, Math.PI / 2, 0)); this.hand(1, _q2.copy(inv).multiply(_qh), k);
       this.arm(0, this.toTorso(_v.set(-0.24, 0.47, -0.1)), -1, -0.7, 0.2, k); _qh.setFromEuler(_eu.set(0.9, -Math.PI / 2, 0)); this.hand(0, _q2.copy(inv).multiply(_qh), k);

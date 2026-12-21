@@ -387,14 +387,6 @@ const dresser = { w: 1.1, d: 0.52, h: 0.9, tall: true, build(p) {
   p.box(0.38, 0.88, 0.25, 0.18, 0.08, 0.14, C.woodLight); // a jewellery box
   p.box(0, 1.15, 0.025, 0.62, 0.75, 0.04, C.woodDark); p.box(0, 1.19, 0.056, 0.54, 0.67, 0.005, '#a9bcc4'); // the mirror over it
 } };
-function leafy(p, a, b, y, r) { // a houseplant's leaves: a few overlapping clumps
-  const g = ['#4f7a3a', '#5f8a45', '#3f6a32'];
-  for (let i = 0; i < 4; i++) p.ball(a + (p.rnd() - 0.5) * r, y + i * r * 0.35, b + (p.rnd() - 0.5) * r, r * (0.9 - i * 0.15), g[i % 3]);
-}
-const plant = { w: 0.55, d: 0.55, h: 1.2, build(p) {
-  p.cyl(0, 0, 0.27, 0.17, 0.38, ['#9a5a3a', '#d8d2c4', '#4a4a48'][Math.floor(p.rnd() * 3)]); p.cyl(0, 0.37, 0.27, 0.15, 0.02, '#3a2a1c');
-  leafy(p, 0, 0.27, 0.55 + p.rnd() * 0.2, 0.26);
-} };
 const shelfUnit = { w: 1.0, d: 0.46, h: 1.9, tall: true, build(p) {
   for (const i of [-1, 1]) for (const j of [0.03, 0.42]) p.box(i * 0.48, 0, j, 0.035, 1.9, 0.035, C.steelDark);
   p.box(0, 0, 0.22, 0.98, 1.9, 0.44, C.steel, true, 0, 0, true);
@@ -530,7 +522,7 @@ const clutter = {
 const L = (...names) => names.map((n) => clutter[n]);
 
 const KITS = {
-  office: { wall: [desk(SCR.desktop), desk(SCR.map), serverRack, radioDesk, desk(SCR.cctv), filing, filing, board('map'), board('white'), desk(SCR.mail, { laptop: true }), cooler, printerTable, plant, shelfUnit, coatStand, filing, gunSafe, plant, armchair, shelfUnit],
+  office: { wall: [desk(SCR.desktop), desk(SCR.map), serverRack, radioDesk, desk(SCR.cctv), filing, filing, board('map'), board('white'), desk(SCR.mail, { laptop: true }), cooler, printerTable, shelfUnit, coatStand, filing, gunSafe, armchair, shelfUnit],
     centre: [meeting], decor: [clock, flag, noticeBoard, calendar, poster, acUnit, firstAid, picture, wallShelf, poster, calendar, picture], clutter: L('bin', 'boxes', 'extinguisher', 'papers', 'bin', 'boxes', 'bottles', 'backpack') },
   barracks: { wall: [bunk, bunk, bunk, bunk, lockers, bunk, lockers, tvStand, bunk, rifleRack, lockers, bunk, gunSafe, fridge, armchair, ammoStack, shelfUnit, lockers],
     centre: [messTable], decor: [noticeBoard, clock, flag, poster, coatHooks, firstAid, acUnit, calendar, coatHooks, wallShelf, poster, picture], clutter: L('duffel', 'boots', 'boots', 'duffel', 'helmet', 'bin', 'ammoCan', 'backpack', 'boots', 'bottles', 'duffel', 'extinguisher') },
@@ -540,7 +532,7 @@ const KITS = {
     centre: [], decor: [poster, clock, noticeBoard, firstAid, wallShelf, poster, flag], clutter: L('jerry', 'bucket', 'boxes', 'extinguisher', 'jerry', 'bin', 'boxes', 'ammoCan') },
   mess: { wall: [kitchen, fridge, stove, kitchen, cooler, shelfUnit, fridge, tvStand, shelfUnit, stove, cooler, drums, sacks, shelfUnit],
     centre: [messTable, messTable, messTable], decor: [noticeBoard, clock, poster, calendar, acUnit, firstAid, flag, wallShelf, poster], clutter: L('bin', 'boxes', 'sack', 'bin', 'extinguisher', 'bucket', 'boxes') },
-  home: { wall: [kitchen, bed, fridge, sofa, wardrobe, bookshelf, homeDesk, tvStand, stove, dresser, armchair, plant, washer, shelfUnit, plant, armchair],
+  home: { wall: [kitchen, bed, fridge, sofa, wardrobe, bookshelf, homeDesk, tvStand, stove, dresser, armchair, washer, shelfUnit, armchair],
     centre: [dining, coffeeTable], decor: [picture, clock, picture, wallShelf, calendar, coatHooks, picture, wallShelf, picture], clutter: L('shoes', 'boxes', 'bin', 'bottles', 'backpack', 'bucket', 'papers', 'shoes') },
   workshop: { wall: [workbench, toolChest, workbench, tyres, rack, drums, desk(SCR.lock), crateStack, toolChest, generator, jerrycans, shelfUnit, wheelbarrow],
     centre: [pallet], decor: [poster, wallShelf, clock, noticeBoard, calendar], clutter: L('jerry', 'bucket', 'boxes', 'bin', 'extinguisher', 'sack', 'boxes') },
@@ -613,7 +605,7 @@ export class Interiors {
     const put = (item, F, yoff = 0) => {
       const p = {
         rnd,
-        // a round thing (sy squashes it): a houseplant's leaves, a helmet
+        // a round thing (sy squashes it): a helmet
         ball: (a, y, b, r, color, sy = 1) => { const [x, z] = toRoom(F, a, b); W.fmesh(f, new THREE.SphereGeometry(r, 7, 5).scale(1, sy, 1), x, FY + y + yoff + r * sy * 0.5, z, mat(color), 0, F.phi, 0); },
         glow: (a, y, b, wa, h, wb) => { const [x, z] = toRoom(F, a, b), alongX = F.ux !== 0; W.fbox(f, x, FY + y + yoff, z, alongX ? wa : wb, h, alongX ? wb : wa, GLOW, false); },
         shade: (a, y, b, r0, r1, h, color) => { const [x, z] = toRoom(F, a, b); W.fmesh(f, new THREE.CylinderGeometry(r0, r1, h, 10, 1, true).translate(0, h / 2, 0), x, FY + y + yoff, z, mat(color), 0, 0, 0); },

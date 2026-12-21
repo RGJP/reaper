@@ -3,6 +3,7 @@
 // geometry (parked scenery) or into a single mesh (things that move or blow up).
 import * as THREE from 'three';
 import { LAY } from './surface.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const mats = new Map();
 export const paint = (color) => { let m = mats.get(color); if (!m) { mats.set(color, (m = new THREE.MeshLambertMaterial({ color }))); const scan = MADE[color] ?? grey(color); if (scan) m.userData.lay = LAY[scan]; } return m; };
@@ -46,14 +47,20 @@ export function side(g, c, pts, width, bevel = 0.05, x = 0) {
   geo.rotateY(-Math.PI / 2); geo.translate(width / 2 - bevel + x, 0, 0);
   const m = new THREE.Mesh(geo, paint(c)); g.add(m); return m;
 }
+// A wheel: a tyre turned from its real profile (rounded shoulders, bulging sidewalls), two staggered rows of tread
+// blocks, and a dished steel rim with its hub and nuts. Its axle runs along x.
 export function wheel(g, r, w, x, y, z) {
   const k = new THREE.Group(); k.position.set(x, y, z); g.add(k);
-  cyl(k, COL.tire, r, r, w, 0, 0, 0, 0, 0, Math.PI / 2, 16);
-  cyl(k, COL.greyDark, r * 0.55, r * 0.55, w + 0.03, 0, 0, 0, 0, 0, Math.PI / 2, 10);
-  cyl(k, COL.black, r * 0.2, r * 0.2, w + 0.08, 0, 0, 0, 0, 0, Math.PI / 2, 8);
-  for (let i = 0; i < 8; i++) { // chunky tread
-    const a = (i / 8) * Math.PI * 2;
-    box(k, '#101011', w + 0.02, 0.07, r * 0.28, 0, Math.sin(a) * r, Math.cos(a) * r, Math.PI / 2 - a, 0, 0);
+  const turned = (c, pts, seg) => { const m = new THREE.Mesh(new THREE.LatheGeometry(pts.map(([a, b]) => new THREE.Vector2(a * r, b * w / 2)), seg).rotateZ(-Math.PI / 2), paint(c)); k.add(m); };
+  turned(COL.tire, [[0.6, -0.8], [0.66, -0.95], [0.8, -1.0], [0.91, -0.93], [0.965, -0.76], [0.98, -0.4], [0.98, 0.4], [0.965, 0.76], [0.91, 0.93], [0.8, 1.0], [0.66, 0.95], [0.6, 0.8]], 28);
+  for (const s of [-1, 1]) {
+    const dish = [[0.62, 0.86], [0.585, 0.9], [0.56, 0.78], [0.5, 0.5], [0.3, 0.42], [0.24, 0.6], [0.2, 0.74], [0, 0.76]].map(([a, b]) => [a, b * s]);
+    turned(COL.greyDark, s > 0 ? dish : dish.reverse(), 22);
+    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; cyl(k, COL.steel, r * 0.035, r * 0.035, 0.03, s * w * 0.225, Math.sin(a) * r * 0.36, Math.cos(a) * r * 0.36, 0, 0, Math.PI / 2, 6); }
+    for (let i = 0; i < 24; i++) { // tread
+      const a = (i + (s > 0 ? 0.5 : 0)) / 24 * Math.PI * 2;
+      box(k, '#101011', w * 0.45, r * 0.05, r * 0.185, s * w * 0.235, Math.sin(a) * r * 0.982, Math.cos(a) * r * 0.982, Math.PI / 2 - a, 0, 0);
+    }
   }
   return k;
 }
@@ -61,17 +68,40 @@ export function wheel(g, r, w, x, y, z) {
 // ---------------- vehicles ----------------
 // Armoured 4x4, about 5.4 m long.
 export const JEEP = { wheelR: 0.52, wheels: [[-0.95, -1.62], [0.95, -1.62], [-0.95, 1.6], [0.95, 1.6]], w: 2.3, l: 5.4, h: 2.3 };
+// where its driver sits (his feet on the floor; the passenger the same, on the other side) and the wheel in front of him
+export const JEEP_SEAT = [-0.45, 0.74, -0.42], JEEP_WHEEL = [-0.45, 1.4, -0.82];
 export function jeepBody(c = COL.tan, dark = COL.tanDark) {
   const g = new THREE.Group();
-  side(g, c, [[-2.5, 0.72], [-2.68, 1.0], [-2.6, 1.3], [-1.25, 1.46], [-0.72, 2.14], [1.2, 2.18], [1.45, 1.55], [2.55, 1.5], [2.6, 0.8], [2.1, 0.62], [-2.0, 0.6]], 2.0, 0.08);
-  box(g, COL.black, 1.5, 0.3, 4.6, 0, 0.52, 0);
+  // the nose, and the bed behind; between them an open cab
+  side(g, c, [[-2.5, 0.72], [-2.68, 1.0], [-2.6, 1.3], [-1.25, 1.46], [-1.18, 1.46], [-1.18, 0.6], [-2.0, 0.6]], 2.0, 0.08);
+  side(g, c, [[1.2, 0.6], [1.2, 1.56], [1.45, 1.55], [2.55, 1.5], [2.6, 0.8], [2.1, 0.62]], 2.0, 0.08);
+  box(g, dark, 1.86, 0.12, 2.5, 0, 0.67, 0); // floor
+  box(g, c, 1.94, 0.09, 2.02, 0, 2.15, 0.25); box(g, dark, 1.7, 0.02, 1.8, 0, 2.098, 0.25); // roof and its lining
+  box(g, c, 1.94, 0.34, 0.08, 0, 1.6, 1.22); box(g, c, 1.94, 0.12, 0.08, 0, 2.06, 1.22); // the back wall, a window between
+  for (const s of [-1, 1]) {
+    box(g, c, 0.09, 0.86, 2.42, s * 0.95, 1.03, 0.02); // the doors up to the sill, armoured thick
+    box(g, dark, 0.02, 0.66, 2.2, s * 0.9, 1.05, 0.02);
+    box(g, c, 0.09, 0.82, 0.1, s * 0.94, 1.8, -0.965, 0.643); // windscreen pillar
+    box(g, c, 0.09, 0.68, 0.13, s * 0.94, 1.78, 0.22); box(g, c, 0.09, 0.68, 0.2, s * 0.94, 1.78, 1.13); // the pillars between and behind the doors
+    box(g, c, 0.09, 0.05, 2.02, s * 0.945, 2.09, 0.25);
+    // seats: cushion, back and headrest on a frame
+    for (const z of [0, 1]) {
+      const zz = z ? 0.72 : -0.36; box(g, COL.black, 0.44, 0.2, 0.42, s * 0.45, 0.83, zz);
+      box(g, COL.canvas, 0.5, 0.12, 0.5, s * 0.45, 0.96, zz); box(g, COL.canvas, 0.5, 0.62, 0.11, s * 0.45, 1.3, zz + 0.4, 0.12); box(g, COL.canvas, 0.3, 0.17, 0.09, s * 0.45, 1.72, zz + 0.45, 0.12);
+    }
+  }
+  // dash, its dials and a radio, the steering column, the gear lever, the tunnel
+  box(g, COL.black, 1.8, 0.3, 0.26, 0, 1.3, -1.06); box(g, COL.greyDark, 0.42, 0.16, 0.02, JEEP_WHEEL[0], 1.36, -0.925); box(g, COL.oliveDark, 0.34, 0.2, 0.12, 0.1, 1.32, -0.9);
+  for (const e of [-0.1, 0.1]) cyl(g, COL.white, 0.05, 0.05, 0.01, JEEP_WHEEL[0] + e, 1.37, -0.912, Math.PI / 2, 0, 0, 12);
+  cyl(g, COL.black, 0.028, 0.028, 0.32, JEEP_WHEEL[0], 1.335, -0.95, 1.2, 0, 0, 8);
+  box(g, dark, 0.24, 0.2, 1.7, 0, 0.82, -0.2); cyl(g, COL.black, 0.012, 0.016, 0.3, 0, 1.05, -0.55, -0.15, 0, 0, 6); cyl(g, COL.black, 0.03, 0.03, 0.05, 0, 1.2, -0.572, -0.15, 0, 0, 8);
+  box(g, COL.black, 1.5, 0.3, 4.6, 0, 0.45, 0);
   for (const s of [-1, 1]) {
     for (const z of [-1.62, 1.6]) { // arches
       box(g, dark, 0.34, 0.12, 1.5, s * 1.0, 1.17, z); box(g, COL.black, 0.2, 0.5, 1.2, s * 0.93, 0.88, z);
       box(g, dark, 0.34, 0.34, 0.1, s * 1.0, 1.02, z - 0.75, 0.5); box(g, dark, 0.34, 0.34, 0.1, s * 1.0, 1.02, z + 0.75, -0.5);
     }
-    box(g, COL.glass, 0.05, 0.4, 0.78, s * 1.0, 1.8, -0.22); box(g, COL.glass, 0.05, 0.4, 0.72, s * 1.0, 1.8, 0.64);
-    box(g, dark, 0.03, 1.2, 0.04, s * 1.005, 1.4, 0.22); box(g, dark, 0.03, 1.1, 0.04, s * 1.005, 1.35, -0.72); box(g, dark, 0.03, 1.2, 0.04, s * 1.005, 1.4, 1.1);
+    for (const z of [0.22, -1.1, 1.16]) box(g, dark, 0.012, 0.78, 0.022, s * 0.997, 1.06, z); // the doors' seams
     box(g, COL.black, 0.04, 0.05, 0.2, s * 1.02, 1.42, 0.02); box(g, COL.black, 0.04, 0.05, 0.2, s * 1.02, 1.42, 0.86);
     box(g, COL.black, 0.16, 0.26, 0.1, s * 1.18, 1.75, -0.78); box(g, COL.black, 0.2, 0.04, 0.04, s * 1.08, 1.65, -0.78);
     box(g, COL.lamp, 0.24, 0.14, 0.05, s * 0.72, 1.1, -2.67); box(g, COL.yellow, 0.1, 0.08, 0.05, s * 0.93, 1.1, -2.62);
@@ -79,7 +109,7 @@ export function jeepBody(c = COL.tan, dark = COL.tanDark) {
     box(g, COL.black, 0.22, 0.07, 1.5, s * 1.02, 0.55, 0); // step
     box(g, dark, 0.05, 0.05, 0.16, s * 0.6, 0.75, -2.75);
   }
-  for (const s of [-1, 1]) box(g, COL.glass, 0.82, 0.62, 0.04, s * 0.45, 1.8, -1.0, -0.66); // split windscreen
+  box(g, c, 0.05, 0.8, 0.05, 0, 1.8, -0.975, 0.643); box(g, c, 1.9, 0.05, 0.07, 0, 1.475, -1.2, 0.643); // the split windscreen's middle bar and sill
   for (let i = -3; i <= 3; i++) box(g, COL.black, 0.07, 0.36, 0.04, i * 0.14, 1.06, -2.69);
   box(g, dark, 2.0, 0.26, 0.26, 0, 0.72, -2.68); box(g, dark, 2.0, 0.24, 0.2, 0, 0.75, 2.62);
   box(g, dark, 1.4, 0.02, 0.9, 0, 1.42, -1.9, 0.11); box(g, COL.black, 0.7, 0.03, 0.3, 0, 1.45, -1.75, 0.11);
@@ -93,8 +123,25 @@ export function jeepBody(c = COL.tan, dark = COL.tanDark) {
   cyl(g, COL.tire, 0.45, 0.45, 0.28, 0, 1.25, 2.78, Math.PI / 2, 0, 0, 14); cyl(g, COL.black, 0.012, 0.02, 1.9, -0.85, 2.5, 1.3, 0.12);
   return g;
 }
+// The 4x4's windows: thick, faintly green glass you can see through. One piece, apart from the hull, as that is baked.
+export const GLASS = new THREE.MeshPhongMaterial({ color: '#5f7a74', specular: '#ffffff', shininess: 110, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide });
+let panes = null;
+export function jeepGlass() {
+  if (!panes) {
+    const at = (w, h, x, y, z, ry, rx = 0) => new THREE.PlaneGeometry(w, h).applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, 0, 'XYZ')).setPosition(x, y, z));
+    const L = [at(1.7, 0.36, 0, 1.88, 1.22, 0)];
+    for (const s of [-1, 1]) L.push(at(0.86, 0.78, s * 0.455, 1.8, -0.965, Math.PI, 0.643)); // windscreen
+    for (const s of [-1, 1]) { // the front side window follows the slope of the windscreen
+      const p = new THREE.Shape([[-1.17, 1.46], [0.16, 1.46], [0.16, 2.08], [-0.74, 2.08]].map(([z, y]) => new THREE.Vector2(z, y))), a = new THREE.ShapeGeometry(p); a.rotateY(-Math.PI / 2).translate(s * 0.95, 0, 0);
+      L.push(a, at(0.76, 0.62, s * 0.95, 1.77, 0.66, Math.PI / 2));
+    }
+    panes = mergeGeometries(L);
+  }
+  return new THREE.Mesh(panes, GLASS);
+}
 export function jeep(c, dark) {
-  const g = jeepBody(c, dark);
+  const g = jeepBody(c, dark); g.add(jeepGlass());
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.016, 6, 18), paint(COL.black)); rim.position.set(...JEEP_WHEEL); rim.rotation.x = -0.35; g.add(rim);
   for (const [x, z] of JEEP.wheels) wheel(g, JEEP.wheelR, 0.36, x, JEEP.wheelR, z);
   return g;
 }

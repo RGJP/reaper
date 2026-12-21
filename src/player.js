@@ -363,8 +363,8 @@ export class Player extends Actor {
     this.animState.weapon = 'none';
     this.setHeld(null);
     this.updateModel(dt);
-    this.animState.seat = b.heli ? 'heli' : null;
-    if (b.heli) b.seatRider(this.model); else if (!b.car) placeRider(b, this.model);
+    this.animState.seat = b.heli ? 'heli' : b.car ? 'car' : null;
+    if (b.heli || b.car) b.seatRider(this.model); else placeRider(b, this.model);
     this.updateCamera(dt);
     if (input.hit('KeyE')) {
       if (b.heli && !b.landed && b.pos.y - g.world.heightAt(b.pos.x, b.pos.z) > 2) this.bail();
@@ -1331,7 +1331,7 @@ export class Player extends Actor {
       yaw += 0.75 * this.side * e; pitch = lerp(pitch, -0.12, e); shoulder *= 1 - 0.6 * e; dist = lerp(dist, 2.5, e);
     }
     // Hide our own body in first person, but keep the ragdoll on death.
-    this.model.root.visible = !fp && !(this.riding && this.ride.car && !this.ride.heli); // a car hides its driver; the helicopter's pilot sits behind glass
+    this.model.root.visible = !fp; // (at the wheel or the controls he sits behind glass, in plain sight)
     // Down the sights the view holds exactly where it is pointed: no drift, no breathing sway (easier to
     // play). Whether the rifle is rested on cover is still worked out, for the stance readout.
     if (fp && this.alive) { if ((this.restT2 = (this.restT2 || 0) - dt) <= 0) { this.restT2 = 0.15; this.rested = !this.prone && this.restCheck(); } }
