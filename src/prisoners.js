@@ -4,6 +4,7 @@
 // off into the wild, each their own way, and are gone once the player can no longer see them.
 import * as THREE from 'three';
 import { CharacterModel } from './character.js';
+import { site } from './story.js';
 
 const JOG = 4.2, _v = new THREE.Vector3(), _f = new THREE.Vector3();
 
@@ -23,6 +24,10 @@ export class Prisoners {
       const t = b.tasks.find((x) => x.kind === 'rescue');
       if (t) t.wreck = () => this.free(cell);
       cell.people = [];
+      // as many in the cage as the objective says: three by default ("the islanders", Reyes and his two), fewer
+      // where the briefing names fewer (Lind and Obi)
+      const want = (site(b.name) && site(b.name).captives) || 3;
+      if (cell.spots.length > want) cell.spots = [cell.spots[0], ...cell.spots.slice(-(want - 1))];
       if (b.cleared || (t && t.done)) { this.swing(cell, 1.4); continue; } // already freed
       for (const s of cell.spots) {
         const m = new CharacterModel(OUTFITS[n++ % OUTFITS.length]);

@@ -82,6 +82,7 @@ export const SITES = {
     ],
   },
   'Fort Copper Ridge': {
+    captives: 2, // the cage holds as many as the objective names (see Prisoners): Lind and Obi
     tag: 'MISSILE SITE // EMBERWOOD',
     sit: 'An old hill fort above Emberwood, with the stolen launcher parked in its yard behind sandbags. Lind and Obi are in a cage nearby. The best guards on the island are here.',
     tasks: {
