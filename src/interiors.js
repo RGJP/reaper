@@ -216,7 +216,7 @@ const serverRack = { w: 0.65, d: 0.85, h: 1.95, tall: true, build(p) {
 } };
 const radioDesk = { w: 1.6, d: 1.3, h: 0.78, build(p) {
   p.box(0, 0.72, 0.4, 1.6, 0.05, 0.8, C.olive, true, 0.78); for (const s of [-1, 1]) p.box(s * 0.75, 0, 0.4, 0.05, 0.72, 0.75, C.oliveDark);
-  p.box(-0.4, 0.77, 0.3, 0.5, 0.26, 0.4, C.oliveDark); p.box(-0.4, 0.82, 0.505, 0.44, 0.16, 0.01, C.black); p.box(-0.55, 0.86, 0.51, 0.08, 0.04, 0.005, C.led);
+  p.box(-0.4, 0.77, 0.3, 0.5, 0.26, 0.4, C.oliveDark); p.box(-0.4, 0.82, 0.505, 0.44, 0.16, 0.01, C.black); p.box(-0.55, 0.86, 0.52, 0.08, 0.04, 0.005, C.led);
   p.box(0.25, 0.77, 0.3, 0.42, 0.2, 0.35, C.olive); for (let i = 0; i < 4; i++) p.cyl(0.1 + i * 0.1, 0.87, 0.48, 0.02, 0.03, C.black, Math.PI / 2);
   p.cyl(0.6, 0.77, 0.25, 0.012, 0.8, C.black); // the whip antenna
   p.box(0.25, 0.97, 0.15, 0.36, 0.24, 0.03, C.black); p.screen(0.25, 1.09, 0.17, 0.32, 0.2, SCR.radar);
@@ -235,7 +235,7 @@ const cooler = { w: 0.4, d: 0.45, h: 1.35, tall: true, build(p) {
 } };
 const meeting = { w: 2.4, d: 2.2, h: 0.78, centre: true, build(p) {
   p.box(0, 0.72, 0, 2.2, 0.05, 1.0, C.woodLight, true, 0.78); for (const i of [-1, 1]) for (const j of [-1, 1]) p.box(i * 1.0, 0, j * 0.42, 0.06, 0.72, 0.06, C.woodDark);
-  p.box(-0.3, 0.77, 0, 0.9, 0.005, 0.6, '#c9c6a6'); p.box(-0.1, 0.775, 0.05, 0.25, 0.005, 0.18, '#9fb07a'); // a map spread out
+  p.box(-0.3, 0.77, 0, 0.9, 0.008, 0.6, '#c9c6a6'); p.box(-0.1, 0.778, 0.05, 0.25, 0.006, 0.18, '#9fb07a'); // a map spread out
   p.box(0.65, 0.77, -0.15, 0.34, 0.02, 0.24, C.plastic); p.box(0.65, 0.79, -0.03, 0.34, 0.22, 0.015, C.plastic, false, 0, 0.25); p.screen(0.65, 0.897, -0.015, 0.3, 0.19, SCR.sat, -0.25, true);
   for (const a of [-0.6, 0.6]) for (const s of [-1, 1]) chairOut(p, a, s * 0.85, s);
 } };
@@ -265,7 +265,7 @@ const rifleRack = { w: 1.2, d: 0.35, h: 1.4, tall: true, build(p) {
 } };
 const messTable = { w: 2.2, d: 2.0, h: 0.78, centre: true, build(p) {
   p.box(0, 0.72, 0, 1.9, 0.05, 0.85, C.woodLight, true, 0.78); for (const i of [-1, 1]) for (const j of [-1, 1]) p.box(i * 0.85, 0, j * 0.36, 0.05, 0.72, 0.05, C.steelDark);
-  for (let i = 0; i < 4; i++) p.box(-0.5 + p.rnd(), 0.77, -0.2 + p.rnd() * 0.4, 0.06, 0.002, 0.09, C.white); // cards
+  for (let i = 0; i < 4; i++) p.box(-0.5 + p.rnd(), 0.77, -0.2 + p.rnd() * 0.4, 0.06, 0.007, 0.09, C.white); // cards
   for (let i = 0; i < 3; i++) p.cyl(-0.6 + i * 0.55, 0.82, (i % 2 ? 0.2 : -0.25), 0.04, 0.1, i === 1 ? C.olive : C.white);
   for (const a of [-0.5, 0.5]) for (const s of [-1, 1]) chairOut(p, a, s * 0.75, s);
 } };
@@ -327,7 +327,7 @@ const wardrobe = { w: 1.2, d: 0.62, h: 2.0, tall: true, build(p) {
 const kitchen = { w: 2.4, d: 0.65, h: 2.1, tall: true, build(p) {
   p.box(0, 0, 0.3, 2.4, 0.88, 0.6, C.cream, true, 0.92); p.box(0, 0.88, 0.31, 2.42, 0.04, 0.62, '#4a4a48');
   for (let i = 0; i < 4; i++) { p.box(-0.9 + i * 0.6, 0.08, 0.605, 0.56, 0.76, 0.01, '#e4dcc4'); p.box(-0.9 + i * 0.6 + 0.2, 0.7, 0.615, 0.12, 0.02, 0.02, C.steel); }
-  p.box(-0.6, 0.9, 0.32, 0.55, 0.02, 0.4, '#9aa0a2'); p.cyl(-0.6, 0.92, 0.1, 0.02, 0.25, C.steel); // sink and tap
+  p.box(-0.6, 0.9, 0.32, 0.55, 0.035, 0.4, '#9aa0a2'); p.cyl(-0.6, 0.935, 0.1, 0.02, 0.25, C.steel); // sink and tap
   p.box(0.6, 0.92, 0.32, 0.56, 0.02, 0.5, C.black); for (const i of [-1, 1]) for (const j of [-1, 1]) p.cyl(0.6 + i * 0.14, 0.93, 0.32 + j * 0.12, 0.08, 0.01, '#333');
   p.box(0, 1.45, 0.17, 2.4, 0.65, 0.34, C.cream); for (let i = 0; i < 4; i++) p.box(-0.9 + i * 0.6, 1.48, 0.345, 0.56, 0.6, 0.01, '#e4dcc4'); // wall cupboards
   p.cyl(1.0, 0.92, 0.3, 0.09, 0.22, C.red); p.box(-0.1, 0.92, 0.45, 0.3, 0.02, 0.22, C.woodLight);
@@ -337,7 +337,7 @@ const fridge = { w: 0.7, d: 0.72, h: 1.8, tall: true, build(p) {
 } };
 const dining = { w: 1.9, d: 2.0, h: 0.78, centre: true, build(p) {
   p.box(0, 0.72, 0, 1.4, 0.05, 0.85, C.wood, true, 0.78); for (const i of [-1, 1]) for (const j of [-1, 1]) p.box(i * 0.62, 0, j * 0.36, 0.06, 0.72, 0.06, C.woodDark);
-  p.box(0, 0.77, 0, 0.9, 0.003, 0.5, C.white); p.cyl(0, 0.77, 0, 0.1, 0.06, C.cream); p.cyl(-0.35, 0.77, 0.1, 0.12, 0.015, C.white); p.cyl(0.35, 0.77, -0.1, 0.12, 0.015, C.white);
+  p.box(0, 0.77, 0, 0.9, 0.007, 0.5, C.white); p.cyl(0, 0.77, 0, 0.1, 0.06, C.cream); p.cyl(-0.35, 0.77, 0.1, 0.12, 0.015, C.white); p.cyl(0.35, 0.77, -0.1, 0.12, 0.015, C.white);
   for (const a of [-0.4, 0.4]) for (const s of [-1, 1]) chair(p, a, s * 0.72, true, s);
   p.box(0, 0, 0, 1.85, 0.01, 1.7, C.rug);
 } };
@@ -380,7 +380,7 @@ const dresser = { w: 1.1, d: 0.52, h: 0.9, tall: true, build(p) {
   p.cyl(-0.38, 0.88, 0.22, 0.06, 0.3, C.beige); p.cyl(-0.38, 1.18, 0.22, 0.13, 0.16, C.cream); // a lamp
   p.box(0.1, 0.88, 0.12, 0.16, 0.2, 0.02, C.woodDark, false, 0, -0.2); p.box(0.1, 0.9, 0.13, 0.12, 0.15, 0.005, ['#7fa3c0', '#9fb07a'][Math.floor(p.rnd() * 2)], false, 0, -0.2); // a photo
   p.box(0.38, 0.88, 0.25, 0.18, 0.08, 0.14, C.woodLight); // a jewellery box
-  p.box(0, 1.15, 0.025, 0.62, 0.75, 0.04, C.woodDark); p.box(0, 1.19, 0.048, 0.54, 0.67, 0.005, '#a9bcc4'); // the mirror over it
+  p.box(0, 1.15, 0.025, 0.62, 0.75, 0.04, C.woodDark); p.box(0, 1.19, 0.056, 0.54, 0.67, 0.005, '#a9bcc4'); // the mirror over it
 } };
 function leafy(p, a, b, y, r) { // a houseplant's leaves: a few overlapping clumps
   const g = ['#4f7a3a', '#5f8a45', '#3f6a32'];
@@ -408,7 +408,7 @@ const shelfUnit = { w: 1.0, d: 0.46, h: 1.9, tall: true, build(p) {
 } };
 const gunSafe = { w: 0.75, d: 0.62, h: 1.6, tall: true, build(p) {
   p.box(0, 0, 0.3, 0.72, 1.6, 0.58, '#2c3330', true); p.box(0, 0.05, 0.595, 0.66, 1.5, 0.01, '#3a433f');
-  p.cyl(0.18, 0.85, 0.6, 0.08, 0.04, C.steel, Math.PI / 2); p.box(-0.15, 1.1, 0.605, 0.12, 0.16, 0.02, C.black); p.box(-0.15, 1.15, 0.616, 0.08, 0.04, 0.005, C.led);
+  p.cyl(0.18, 0.85, 0.6, 0.08, 0.04, C.steel, Math.PI / 2); p.box(-0.15, 1.1, 0.605, 0.12, 0.16, 0.02, C.black); p.box(-0.15, 1.15, 0.626, 0.08, 0.04, 0.005, C.led);
 } };
 const washer = { w: 0.65, d: 0.65, h: 0.9, build(p) {
   p.box(0, 0, 0.32, 0.6, 0.88, 0.6, C.white, true); p.box(0, 0.75, 0.625, 0.56, 0.1, 0.01, '#c8c8c2');
@@ -454,8 +454,8 @@ const picture = { w: 0.8, h: 0.6, y0: 1.35, decor: true, build(p) {
   const w = 0.5 + p.rnd() * 0.35, h = 0.4 + p.rnd() * 0.25;
   p.box(0, 0, 0.02, w, h, 0.03, [C.woodDark, C.black, '#b89a5a'][Math.floor(p.rnd() * 3)]);
   const sky = ['#9db8cc', '#d9b88a', '#a8b4b8'][Math.floor(p.rnd() * 3)], land = ['#6a8a4a', '#8a7a4a', '#4a6a7a'][Math.floor(p.rnd() * 3)];
-  p.box(0, 0.04 + (h - 0.08) * 0.45, 0.037, w - 0.08, (h - 0.08) * 0.55, 0.004, sky); p.box(0, 0.04, 0.037, w - 0.08, (h - 0.08) * 0.45, 0.004, land);
-  if (p.rnd() < 0.6) p.box((p.rnd() - 0.5) * w * 0.4, 0.04 + (h - 0.08) * 0.45, 0.04, w * 0.25, h * 0.22, 0.004, '#5a5048'); // a hill, a house
+  p.box(0, 0.04 + (h - 0.08) * 0.45, 0.045, w - 0.08, (h - 0.08) * 0.55, 0.004, sky); p.box(0, 0.04, 0.045, w - 0.08, (h - 0.08) * 0.45, 0.004, land);
+  if (p.rnd() < 0.6) p.box((p.rnd() - 0.5) * w * 0.4, 0.04 + (h - 0.08) * 0.45, 0.056, w * 0.25, h * 0.22, 0.004, '#5a5048'); // a hill, a house
 } };
 const clock = { w: 0.36, h: 0.36, y0: 1.85, decor: true, build(p) {
   // (every layer of a wall decal stands at least a centimetre in front of the one under it: closer than
@@ -519,7 +519,7 @@ const clutter = {
   helmet: { w: 0.35, d: 0.35, build(p) { p.ball(0, 0, 0.17, 0.14, '#5d6446', 0.75); } },
   bucket: { w: 0.4, d: 0.35, build(p) { p.cyl(0, 0, 0.17, 0.14, 0.3, ['#8a8a84', '#3e5a78', '#c4692a'][Math.floor(p.rnd() * 3)]); p.cyl(0.15, 0, 0.12, 0.015, 1.2, C.wood); } },
   shoes: { w: 0.35, d: 0.32, build(p) { for (const s of [-1, 1]) p.box(s * 0.07, 0, 0.16, 0.1, 0.09, 0.27, ['#3a2a1c', '#6a6a6a', '#8e2f28'][Math.floor(p.rnd() * 3)]); } },
-  papers: { w: 0.5, d: 0.45, build(p) { for (let i = 0; i < 3; i++) p.box((p.rnd() - 0.5) * 0.2, 0, 0.2 + (p.rnd() - 0.5) * 0.15, 0.22, 0.004 + i * 0.002, 0.3, i % 2 ? C.paper : C.white); } },
+  papers: { w: 0.5, d: 0.45, build(p) { for (let i = 0; i < 3; i++) p.box((p.rnd() - 0.5) * 0.2, i * 0.006, 0.2 + (p.rnd() - 0.5) * 0.15, 0.22, 0.006, 0.3, i % 2 ? C.paper : C.white); } },
   sack: { w: 0.5, d: 0.4, build(p) { p.box(0, 0, 0.2, 0.42, 0.55, 0.32, '#c8b88e'); p.box(0, 0.55, 0.2, 0.2, 0.08, 0.14, '#b8a87e'); } },
 };
 const L = (...names) => names.map((n) => clutter[n]);
