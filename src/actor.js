@@ -164,6 +164,22 @@ export class Actor {
     const want = down ? Math.atan2(-hx, -hz) : Math.atan2(hx, hz);
     let tw = want - yaw; tw = Math.atan2(Math.sin(tw), Math.cos(tw));
     P.twist = Math.max(-1.3, Math.min(1.3, tw)); P.down = down;
+    // he must land on something: up a tower or on a roof, a fall over the edge would leave him lying on air.
+    // Try the planned way first, then the nearest others; if there is floor under none, he crumples where he stands
+    const ph = this.game.physics, fy = this.pos.y;
+    const lies = (tw2, dn) => {
+      const r = yaw + tw2, s = dn ? -1 : 1, ux = Math.sin(r) * s, uz = Math.cos(r) * s;
+      for (const d of [0.5, 1.0, 1.5, 1.85]) if (ph.groundAt(this.pos.x + ux * d, this.pos.z + uz * d, fy + 0.4, 0.12) < fy - 0.45) return false;
+      return true;
+    };
+    if (!lies(P.twist, down)) {
+      const tries = [];
+      for (const dn of [down, !down]) for (let tw2 = -1.3; tw2 <= 1.31; tw2 += 0.325) tries.push([Math.abs(tw2 - P.twist) + (dn === down ? 0 : 1.5), tw2, dn]);
+      tries.sort((a, b) => a[0] - b[0]);
+      const ok = tries.find(([, tw2, dn]) => lies(tw2, dn));
+      if (!ok) return null;
+      P.twist = ok[1]; P.down = ok[2];
+    }
     return P;
   }
 
