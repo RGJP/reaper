@@ -424,6 +424,22 @@ export class Player extends Actor {
   }
 
   // A body close enough to take hold of.
+  // Boots in snow: a print every stride or so while on the open ground of a snowfield (not on floors, roads of
+  // packed snow or in water), left and right in turn. Guards can find the trail and follow it (soldier.js).
+  leavePrints() {
+    const g = this.game, W = g.world, p = this.pos;
+    if (this.prX === undefined) { this.prX = p.x; this.prZ = p.z; return; }
+    const lx = this.prX, lz = this.prZ, d = Math.hypot(p.x - lx, p.z - lz);
+    if (d > 3) { this.prX = p.x; this.prZ = p.z; return; } // a jump, a seat, a respawn: start over
+    if (d < (this.crouch ? 0.42 : 0.62)) return;
+    this.prX = p.x; this.prZ = p.z;
+    if (!this.alive || !this.onGround || this.riding || this.wasWet || this.climb) return;
+    const gy = W.heightAt(p.x, p.z); if (Math.abs(p.y - gy) > 0.3) return;
+    if ((W.biomeAt(p.x, p.z)[1] || 0) < 0.6 || (W.roadDist && W.roadDist(p.x, p.z) < 2.5)) return;
+    const yaw = Math.atan2(p.x - lx, p.z - lz), side = (this.prSide = -(this.prSide || 1)) * 0.11;
+    const x = p.x + Math.cos(yaw) * side, z = p.z - Math.sin(yaw) * side;
+    g.effects.print(x, W.heightAt(x, z), z, yaw);
+  }
   corpseNear() {
     if (this.prone || this.vault || this.climb || this.riding) return null;
     let best = null, bd = 1.9;
@@ -770,6 +786,7 @@ export class Player extends Actor {
       }
     }
 
+    this.leavePrints();
     this.climbCd = Math.max(0, (this.climbCd || 0) - dt);
     if (this.drag) this.updateDrag(dt);
     const lc = this.climb;

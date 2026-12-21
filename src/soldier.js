@@ -213,7 +213,7 @@ export class Soldier extends Actor {
       if (seen && this.aware > 0.35 && this.calm) this.investigate(pl.pos, 1);
       else if (seen && this.state === 'suspect' && (!this.lured || this.aware > 0.6)) { this.point.copy(pl.pos); this.lured = false; this.coin = null; }
     }
-    if (this.state !== 'combat') this.lookForBodies();
+    if (this.state !== 'combat') { this.lookForBodies(); if (this.state === 'calm') this.lookForTracks(); }
   }
   lineTo(p) {
     _d.copy(p).sub(_e);
@@ -237,6 +237,31 @@ export class Soldier extends Actor {
     const sh = mid ? 1 : 1.28;
     n += part(0.24, 0, 0, mid ? 0.92 : 1.2) + part(0.18, 0, 0, mid ? 0.6 : 0.9);
     return n + part(0.1, -0.28, 0, sh) + part(0.1, 0.28, 0, sh) + part(0.1, 0, 0, mid ? 0.28 : 0.45);
+  }
+  // Fresh boot prints in the snow that aren't theirs: a calm guard who comes across them looks down the trail,
+  // calls it in and follows it to where it leads (as far as it is fresh). The prints go on for four minutes, so
+  // a careless route across a snowfield is a trail to the player; walking where the guards walk is not.
+  lookForTracks() {
+    const E = this.game.effects, L = E.prints, t = this.game.time;
+    if (!L || !L.length || t < (this.trackT || 0)) return;
+    this.trackT = t + 0.6 + this.rng() * 0.4; // a look round now and then, not every frame
+    const night = this.game.tod && this.game.tod.night, reach = night ? (this.lamp ? 7 : 3.5) : 9;
+    let hit = null;
+    for (const p of L) {
+      if (p.seen || p.t > 150) continue;
+      const dx = p.x - this.pos.x, dz = p.z - this.pos.z, d = Math.hypot(dx, dz);
+      if (d > reach || Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw)) > 1.0) continue;
+      if (!hit || p.n > hit.n) hit = p;
+    }
+    if (!hit) return;
+    // follow the trail on from there: the newest print within about 40 strides of it, and fresh
+    let end = hit;
+    for (const p of L) if (p.n > end.n && p.n - hit.n < 40 && p.t < 150) end = p;
+    for (const p of L) if (p.n <= end.n && Math.hypot(p.x - this.pos.x, p.z - this.pos.z) < 14) p.seen = true;
+    this.trackT = t + 30;
+    this.shout(['Tracks... fresh ones.', "These aren't ours. Somebody came through here.", 'Boot prints. Checking it out.'], true);
+    this.searchAlone(_c.set(end.x, end.y, end.z), 30 + this.rng() * 15, 8);
+    this.group.waryUntil = Math.max(this.group.waryUntil, t + 120);
   }
   lookForBodies() {
     // blood on the ground where somebody fell, even with no body left beside it
