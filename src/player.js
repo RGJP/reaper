@@ -1213,20 +1213,14 @@ export class Player extends Actor {
     const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * spread;
     _d.addScaledVector(right, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r).normalize();
 
-    // find what is under the crosshair
+    // The round flies down the crosshair's own line, from level with the shooter's head: what is in
+    // the way behind him (between him and the camera) can't stop it, and what the crosshair clears it
+    // clears too. Fired from the head itself, crouched by a rock with the crosshair just over its top,
+    // it went into the stone the camera looked past.
     const camPos = cam.position;
-    const env = g.physics.raycast(camPos, _d, 800, seeThrough);
-    let t = env ? env.t : 800;
-    for (const act of g.actors) {
-      if (act === this || !act.alive) continue;
-      const h = act.rayHit(camPos, _d, t);
-      if (h) t = h.t;
-    }
-    const target = _t.copy(camPos).addScaledVector(_d, t);
-    // Fire from the eye so the shot matches the crosshair without parallax.
-    this.eye(_o);
-    const dir = _p.copy(target).sub(_o);
-    if (dir.length() < 1.5) dir.copy(_d); else dir.normalize();
+    this.eye(_t);
+    _o.copy(camPos).addScaledVector(_d, Math.max(0, _t.sub(camPos).dot(_d)));
+    const dir = _p.copy(_d);
 
     // the last rounds in each magazine are tracers: when they start to show, it is time to change it
     const res = fireWeapon(g, this, _o, dir, held, { zero: def.zero, tracer: held.id !== 'pistol' && held.mag < 3 });

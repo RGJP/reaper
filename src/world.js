@@ -154,6 +154,7 @@ function haloMaterial(color) {
 
 const NOWHERE = new THREE.Matrix4().makeScale(0, 0, 0);
 
+const BOLES = {}; // the trunks of the trees as rays see them (as drawn in flora.js)
 export class World {
   constructor(scene, rng) {
     this.scene = scene;
@@ -1296,7 +1297,8 @@ export class World {
       centres.forEach((c, k) => { const d = Math.hypot(pts[i] - ux * c, pts[i + 1] - uz * c); if (d < bd) { bd = d; best = k; } });
       r[best] = Math.max(r[best], bd);
     }
-    centres.forEach((c, k) => { if (r[k] > 0.05) this.physics.add({ type: 'cyl', x: x + ux * c, z: z + uz * c, r: r[k], minY: y - 2, maxY: top, kind: 'static' }); });
+    const shape = { geo: g, m: m.clone() }; // what rays hit: the stone itself
+    centres.forEach((c, k) => { if (r[k] > 0.05) this.physics.add({ type: 'cyl', x: x + ux * c, z: z + uz * c, r: r[k], minY: y - 2, maxY: top, kind: 'static', shape }); });
   }
 
   treeGeometries() {
@@ -1382,12 +1384,14 @@ export class World {
     for (const kind of Object.keys(lists)) {
       const list = lists[kind], geo = G[kind];
       if (!list.length) continue;
+      const bole = BOLES[kind] || (BOLES[kind] = geo.trunk || (kind === 'pine' ? new THREE.CylinderGeometry(0.04, 0.24, 9, 6).translate(0, 4.2, 0) : new THREE.CylinderGeometry(0.13, 0.3, 4.6, 7).translate(0, 2.1, 0)));
       const entries = list.map((t) => ({ c: t.folCol, x: t.x, z: t.z, m: this.treeMatrix(t, m4).clone() }));
       const join = (trunk, fol) => mergeGeometries([painted(trunk, { color: trunkCol[kind] || white }), painted(fol, { color: white })]);
       if (geo.near) this.plants(geo.near(), geo.far(), entries, 36, 260);
       else this.instanced(join(geo.trunk, geo.fol), treeMat, entries);
       for (const t of list) {
-        this.physics.add({ type: 'cyl', x: t.x, z: t.z, r: geo.r * t.s, minY: t.y - 1, maxY: t.y + geo.h * t.s, kind: 'tree' });
+        // walking: a round post a bit wider than the trunk; rays: the tapering trunk itself
+        this.physics.add({ type: 'cyl', x: t.x, z: t.z, r: geo.r * t.s, minY: t.y - 1, maxY: t.y + geo.h * t.s, kind: 'tree', shape: { geo: bole, m: this.treeMatrix(t, m4).clone() } });
         this.trees.push(t);
         const s = t.s, sy = s * geo.sy, y = t.y - 0.25, co = Math.cos(t.rot), si = Math.sin(t.rot);
         for (const [r, h, cy] of geo.cones || []) this.physics.addLeaves(t.x, y + (cy - h / 2) * sy, t.z, r * s * 0.95, h * sy, true);

@@ -10,6 +10,18 @@ const BOUND = HALF - 3;
 // chain-link fences and window panes stop people, not eyes or bullets
 export const seeThrough = (c) => c.kind === 'fence' || c.kind === 'glass';
 
+// a geometry's triangles as one flat list of corners, shared by every collider that uses it
+const _tris = new WeakMap(), _nm = new THREE.Matrix3();
+function shapeTris(g) {
+  let T = _tris.get(g);
+  if (T) return T;
+  const P = g.attributes.position, I = g.index, n = I ? I.count : P.count;
+  T = new Float32Array(n * 3);
+  for (let k = 0; k < n; k++) { const i = I ? I.getX(k) : k; T[k * 3] = P.getX(i); T[k * 3 + 1] = P.getY(i); T[k * 3 + 2] = P.getZ(i); }
+  _tris.set(g, T);
+  return T;
+}
+
 export function rampH(c, x, z) {
   return clamp(c.A + c.kx * x + c.kz * z, c.minY, c.maxY);
 }
@@ -246,7 +258,10 @@ export class Physics {
           c._s = s;
           if (ignore && ignore(c)) continue;
           let th;
-          if (c.type === 'cyl') th = this._rayCyl(c, o, d, best, tmpN);
+          // a collider padded out for walking can carry the true shape of what it stands for: rays
+          // (bullets, eyes) test that instead, so nothing is hit in the air beside a trunk or over a boulder
+          if (c.shape) th = this._rayBox(c, o, d, best, tmpN) >= 0 || this._inside(c, o) ? this._rayShape(c, o, d, best, tmpN) : -1;
+          else if (c.type === 'cyl') th = this._rayCyl(c, o, d, best, tmpN);
           else if (c.type === 'box') th = this._rayBox(c, o, d, best, tmpN);
           else th = this._rayRamp(c, o, d, best, tmpN);
           if (th >= 0 && th < best) { best = th; hitC = c; n.copy(tmpN); }
@@ -267,6 +282,35 @@ export class Physics {
       t: best, c: hitC, terrain: isTerrain, normal: n,
       point: new THREE.Vector3(o.x + d.x * best, o.y + d.y * best, o.z + d.z * best),
     };
+  }
+
+  _inside(c, o) { return o.x >= c.minX && o.x <= c.maxX && o.y >= c.minY && o.y <= c.maxY && o.z >= c.minZ && o.z <= c.maxZ; }
+  // c.shape = { geo, m }: the triangles of the mesh (its world matrix m), tested in its own space
+  _rayShape(c, o, d, maxT, n) {
+    const S = c.shape;
+    if (!S.inv) { S.inv = S.m.clone().invert(); S.tri = shapeTris(S.geo); }
+    const e = S.inv.elements;
+    const ox = e[0] * o.x + e[4] * o.y + e[8] * o.z + e[12], oy = e[1] * o.x + e[5] * o.y + e[9] * o.z + e[13], oz = e[2] * o.x + e[6] * o.y + e[10] * o.z + e[14];
+    const dx = e[0] * d.x + e[4] * d.y + e[8] * d.z, dy = e[1] * d.x + e[5] * d.y + e[9] * d.z, dz = e[2] * d.x + e[6] * d.y + e[10] * d.z;
+    const T = S.tri; let best = -1, bi = -1;
+    for (let i = 0; i < T.length; i += 9) { // Moller-Trumbore, both faces; t is the world t (the map is affine)
+      const ax = T[i], ay = T[i + 1], az = T[i + 2];
+      const e1x = T[i + 3] - ax, e1y = T[i + 4] - ay, e1z = T[i + 5] - az, e2x = T[i + 6] - ax, e2y = T[i + 7] - ay, e2z = T[i + 8] - az;
+      const px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x, det = e1x * px + e1y * py + e1z * pz;
+      if (det > -1e-12 && det < 1e-12) continue;
+      const inv = 1 / det, sx = ox - ax, sy = oy - ay, sz = oz - az, u = (sx * px + sy * py + sz * pz) * inv;
+      if (u < 0 || u > 1) continue;
+      const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x, v = (dx * qx + dy * qy + dz * qz) * inv;
+      if (v < 0 || u + v > 1) continue;
+      const t = (e2x * qx + e2y * qy + e2z * qz) * inv;
+      if (t >= 0 && t < maxT && (best < 0 || t < best)) { best = t; bi = i; }
+    }
+    if (best >= 0) { // the face's normal, in the world, towards the ray
+      const i = bi, e1x = T[i + 3] - T[i], e1y = T[i + 4] - T[i + 1], e1z = T[i + 5] - T[i + 2], e2x = T[i + 6] - T[i], e2y = T[i + 7] - T[i + 1], e2z = T[i + 8] - T[i + 2];
+      n.set(e1y * e2z - e1z * e2y, e1z * e2x - e1x * e2z, e1x * e2y - e1y * e2x).applyMatrix3(_nm.getNormalMatrix(S.m)).normalize();
+      if (n.dot(d) > 0) n.negate();
+    }
+    return best;
   }
 
   _rayCyl(c, o, d, maxT, n) {
