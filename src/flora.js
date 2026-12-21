@@ -24,17 +24,27 @@ const grey = (v) => { const k = Math.round(Math.min(1, Math.max(0, v)) * 255); r
 // Four pictures of 256 px: [0] a fir bough, [1] a spray of leaves, [2] a whole fir, [3] a whole leafy tree.
 const CELL = (i, u, v) => [((i & 1) + u) / 2, 1 - ((i >> 1) + 1 - v) / 2];
 const SOLID = [0.012, 0.988]; // a spot with no holes in it, for wood
-const atlas = () => cutout(512, 512, (x) => {
+const atlas = () => cutout(1024, 1024, (x) => {
+  x.scale(2, 2); // drawn in 256 px cells as before, at twice the detail
   const r = mulberry32(11);
+  // one leaf: pointed at both ends, a lighter half and a darker one either side of the midrib
+  const leaf = (px, py, a, l, lum) => {
+    x.save(); x.translate(px, py); x.rotate(a);
+    const w = l * 0.42;
+    x.fillStyle = grey(lum * 0.86); x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(l * 0.45, -w, l, 0); x.lineTo(0, 0); x.fill();
+    x.fillStyle = grey(Math.min(1, lum * 1.12)); x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(l * 0.45, w, l, 0); x.lineTo(0, 0); x.fill();
+    x.strokeStyle = grey(lum * 0.62); x.lineWidth = 0.6; x.beginPath(); x.moveTo(l * 0.04, 0); x.lineTo(l * 0.9, 0); x.stroke();
+    x.restore();
+  };
   const at = (i, f) => { x.save(); x.beginPath(); x.rect((i & 1) * 256, (i >> 1) * 256, 256, 256); x.clip(); x.translate((i & 1) * 256, (i >> 1) * 256); f(); x.restore(); };
   const stroke = (x0, y0, x1, y1, w, c) => { x.strokeStyle = c; x.lineWidth = w; x.beginPath(); x.moveTo(x0, y0); x.lineTo(x1, y1); x.stroke(); };
   x.lineCap = 'round';
   at(0, () => { // bough: from the trunk on the left to its tip on the right
     const twig = (x0, y0, a, l, w) => {
-      const n = Math.ceil(l / 3.2);
+      const n = Math.ceil(l / 2.4);
       for (let i = 0; i < n; i++) {
         const t = i / n, px = x0 + Math.cos(a) * l * t, py = y0 + Math.sin(a) * l * t;
-        for (const s of [-1, 1]) { const b = a + s * (0.75 + r() * 0.4), q = (9 + r() * 7) * (1 - t * 0.5) * w; stroke(px, py, px + Math.cos(b) * q, py + Math.sin(b) * q, 3, grey(0.5 + r() * 0.5)); }
+        for (const s of [-1, 1]) for (let k = 0; k < 2; k++) { const b = a + s * (0.7 + r() * 0.45), q = (8 + r() * 7) * (1 - t * 0.5) * w; stroke(px, py, px + Math.cos(b) * q, py + Math.sin(b) * q, 1.7, grey(0.42 + r() * 0.5 + (k ? 0.08 : -0.04))); }
       }
       stroke(x0, y0, x0 + Math.cos(a) * l, y0 + Math.sin(a) * l, 1.6, grey(0.48));
     };
@@ -42,13 +52,18 @@ const atlas = () => cutout(512, 512, (x) => {
     twig(4, 128, 0, 238, 1.1);
     x.fillStyle = '#fff'; x.fillRect(0, 0, 22, 22);
   });
-  at(1, () => { // spray of leaves
-    for (let i = 0; i < 10; i++) { const a = r() * 6.3; stroke(128, 128, 128 + Math.cos(a) * 85, 128 + Math.sin(a) * 85, 2.5, grey(0.3)); }
-    for (let i = 0; i < 250; i++) {
-      const a = r() * 6.3, d = Math.sqrt(r()) * (92 + 18 * Math.sin(a * 5 + 1)), l = 8 + r() * 7;
-      x.save(); x.translate(128 + Math.cos(a) * d, 128 + Math.sin(a) * d); x.rotate(a + (r() - 0.5) * 2);
-      x.fillStyle = grey(0.42 + (i / 250) * 0.38 + r() * 0.2); x.beginPath(); x.ellipse(0, 0, l, l * 0.52, 0, 0, 6.3); x.fill(); x.restore();
+  at(1, () => { // spray of leaves: twigs out from the middle, leaves along them, the back ones darker
+    const twigs = [];
+    for (let i = 0; i < 11; i++) { const a = (i / 11) * 6.28 + (r() - 0.5) * 0.4, L = 70 + r() * 34; twigs.push([a, L]); stroke(128, 128, 128 + Math.cos(a) * L, 128 + Math.sin(a) * L, 1.8, grey(0.26)); }
+    for (let pass = 0; pass < 3; pass++) for (const [a, L] of twigs) for (let t = 0.18; t < 1; t += 0.11) {
+      const bx = 128 + Math.cos(a) * L * t, by = 128 + Math.sin(a) * L * t;
+      for (const s of [-1, 1]) {
+        if (r() < 0.25) continue;
+        const la = a + s * (0.6 + r() * 0.5) + (r() - 0.5) * 0.3, l = (9 + r() * 7) * (1.1 - t * 0.35);
+        leaf(bx, by, la, l, 0.36 + pass * 0.17 + r() * 0.16);
+      }
     }
+    for (const [a, L] of twigs) leaf(128 + Math.cos(a) * L, 128 + Math.sin(a) * L, a + (r() - 0.5) * 0.4, 13 + r() * 4, 0.7 + r() * 0.2); // one at each tip
   });
   at(2, () => { // a whole fir, dark inside
     x.fillStyle = grey(0.2); x.fillRect(123, 180, 10, 76);
@@ -61,7 +76,7 @@ const atlas = () => cutout(512, 512, (x) => {
     stroke(128, 256, 128, 130, 11, grey(0.2)); stroke(128, 170, 80, 120, 6, grey(0.2)); stroke(128, 160, 180, 115, 6, grey(0.2));
     for (const [cx, cy, R] of [[128, 100, 72], [82, 118, 54], [178, 116, 56], [134, 60, 50]]) for (let i = 0; i < 260; i++) {
       const a = r() * 6.3, d = Math.sqrt(r()) * R * (1 + 0.1 * Math.sin(a * 6)), px = cx + Math.cos(a) * d, py = cy + Math.sin(a) * d;
-      x.fillStyle = grey(0.34 + 0.4 * (1 - py / 190) + r() * 0.26 + 0.1 * Math.cos(a + 2)); x.beginPath(); x.ellipse(px, py, 6 + r() * 4, 3.5 + r() * 2, r() * 3, 0, 6.3); x.fill();
+      leaf(px, py, r() * 6.3, 7 + r() * 5, 0.3 + 0.4 * (1 - py / 190) + r() * 0.22 + 0.1 * Math.cos(a + 2));
     }
   });
 });
@@ -109,7 +124,7 @@ function crossed(cell, half, h, n, y0 = 0) {
 export function firGeometry() {
   const P = new Pile(), r = mulberry32(3);
   P.solid(new THREE.CylinderGeometry(0.04, 0.24, 9, 6, 1, true).translate(0, 4.2, 0), BARK);
-  P.solid(new THREE.ConeGeometry(0.5, 6.0, 6, 1, true).translate(0, 5.8, 0), '#363636', 1);
+  P.solid(new THREE.ConeGeometry(0.42, 6.0, 8, 1, true).translate(0, 5.8, 0), '#565656', 1); // the shaded needles near the trunk
   const T = 8;
   for (let t = 0; t < T; t++) {
     const f = t / (T - 1), y = 2.1 + f * 6.7, R = 2.55 * (1 - f) ** 0.9 + 0.4, n = f > 0.8 ? 4 : f > 0.4 ? 5 : 6, turn = r() * 6;
@@ -130,12 +145,13 @@ export function leafyGeometry(balls) {
   for (const [R, x, y, z] of balls) {
     const c = V(x, y, z), b = c.clone().sub(V(0, 2.9, 0)), l = b.length();
     P.solid(new THREE.CylinderGeometry(0.05, 0.13, l, 4, 1, true).translate(0, l / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, b.normalize())).translate(0, 2.9, 0), BARK);
-    P.solid(new THREE.IcosahedronGeometry(R * 0.55, 0).translate(x, y, z), '#5a5a5a', 1);
-    const n = Math.round(R * 4.3);
+    P.solid(new THREE.IcosahedronGeometry(R * 0.4, 1).translate(x, y, z), '#4a4a4a', 1); // a dark inner mass, so the crown never shows sky through its middle
+    const n = Math.round(R * 8.5);
     for (let i = 0; i < n; i++) {
-      const h = 1 - (2 * (i + 0.5)) / n, a = i * 2.4 + r(), s = Math.sqrt(1 - h * h), o = V(Math.cos(a) * s, h, Math.sin(a) * s), at = o.clone().multiplyScalar(R * 0.74).add(c);
+      const h = 1 - (2 * (i + 0.5)) / n, a = i * 2.4 + r(), s = Math.sqrt(1 - h * h), o = V(Math.cos(a) * s, h, Math.sin(a) * s), at = o.clone().multiplyScalar(R * (0.5 + r() * 0.26)).add(c);
       const light = at.clone().sub(mid).normalize().addScaledVector(UP, 0.45).normalize();
-      spray(P, at, o, R * (1.05 + r() * 0.25), light, 0.6 + 0.4 * Math.min(1, Math.max(0, (at.y - 2.8) / 4.6)), r);
+      const deep = 0.76 + 0.24 * ((at.clone().sub(c).length() / R - 0.5) / 0.26); // the sprays further in are in the crown's own shade
+      spray(P, at, o, R * (0.95 + r() * 0.25), light, deep * (0.58 + 0.42 * Math.min(1, Math.max(0, (at.y - 2.8) / 4.6))), r);
     }
   }
   return P.geometry();
@@ -190,6 +206,12 @@ export function leafMaterial() {
         transformed.xz += lw.xz * gs * leaf * 0.022 * position.y * (1.0 + 0.25 * sin(uTime * 4.0 + instanceMatrix[3].x));
         #endif`);
     sh.fragmentShader = 'varying float vLeaf;\n' + sh.fragmentShader
+      // sun through the leaves: looking toward it, a crown glows a warm green at its edges and thin parts
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        #if NUM_DIR_LIGHTS > 0
+        { float tr = pow(1.0 - clamp(dot(normalize(vViewPosition), directionalLights[0].direction) * 0.5 + 0.5, 0.0, 1.0), 4.0);
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * tr * vLeaf * 0.55 * vec3(1.05, 1.15, 0.7); }
+        #endif`)
       .replace('#include <map_fragment>', 'vec4 tx = texture2D(map, vMapUv); diffuseColor.rgb *= mix(vec3(1.0), tx.rgb * 2.7, vLeaf); diffuseColor.a *= mix(1.0, tx.a, vLeaf);\n if (vLeaf * vViewPosition.z > 0.0 && vViewPosition.z < 1.3 + 0.9 * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584))))) discard; // leaves right in front of the eye melt away')
       .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
   };
