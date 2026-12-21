@@ -867,6 +867,19 @@ export class Campaign {
     const L = f.lurer;
     if (!(L && L.alive && L.coin === f && L.state === 'suspect')) f.lurer = this.lure(p, f);
   }
+  // The planted dart's beacon: a tiny yellow light that always faces you and stays the same small size on
+  // screen however far off it is, flashing, so you can find your dart again from a distance.
+  dartOrb(f) {
+    if (!this.orbTex) {
+      const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+      const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.95)'); gr.addColorStop(0.6, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = gr; x.fillRect(0, 0, 64, 64); this.orbTex = new THREE.CanvasTexture(c); this.orbTex.colorSpace = THREE.SRGBColorSpace;
+    }
+    const o = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.orbTex, color: '#ffd23f', transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: false, toneMapped: false, fog: false }));
+    o.scale.set(0.028, 0.028, 1); o.renderOrder = 999; o.position.copy(f.m.position); o.position.y += 0.1;
+    this.g.scene.add(o); f.orb = o;
+  }
+  dropOrb(f) { if (!f.orb) return; f.orb.removeFromParent(); f.orb.material.dispose(); f.orb = null; }
   dropRing(f) { if (!f.ring) return; f.ring.grp.removeFromParent(); f.ring.zone.material.dispose(); f.ring.ripple.material.dispose(); f.ring = null; }
   updateFrags(dt) {
     const g = this.g;
@@ -890,7 +903,7 @@ export class Campaign {
           if (f.dart) { // it sticks, a little way in, where it struck
             f.still = true; f.v.set(0, 0, 0); p.copy(hit.point).addScaledVector(_d, 0.02);
             f.t = 10; // it beeps for ten seconds, then its battery is done and it is gone
-            if (hit.normal.y > 0.6) { f.landed = true; this.dangerRing(f); }
+            f.landed = true; this.dartOrb(f); // a tiny flashing beacon on it, wherever it stuck
             g.audio.clink(p);
           } else if (f.coin) {
             if (hit.normal.y > 0.6) { f.landed = true; if (!f.ring) this.dangerRing(f); f.v.multiplyScalar(0.7); if (sp < 2.5) { f.still = true; f.m.rotation.x = 0; p.copy(hit.point).addScaledVector(hit.normal, 0.02); } }
@@ -905,8 +918,9 @@ export class Campaign {
       if (f.kind !== 'frag' && f.kind && !f.coin && !f.still && sp > 0.3) f.m.rotation.z += dt * sp; // a canister tumbles in flight
       if (!f.ring && !f.coin && f.kind !== 'smoke' && f.t < 1) this.dangerRing(f); // about to go off in the air: mark the ground under it
       if (f.ring) this.updateRing(f, dt);
+      if (f.orb) f.orb.material.opacity = (this.g.time * 1.6) % 1 < 0.55 ? 1 : 0.15; // flashing
       if (f.t <= 0 || f.taken) {
-        f.m.removeFromParent(); this.frags.splice(i, 1); this.dropRing(f);
+        f.m.removeFromParent(); this.frags.splice(i, 1); this.dropRing(f); this.dropOrb(f);
         if (f.dart) f.taken = true; // gone: a guard on his way finds nothing there
         if (f.coin) continue;
         if (f.kind === 'smoke') this.smoke(p.clone()); else if (f.kind === 'flash') this.flash(p.clone()); else this.explode(p.clone(), 8, 170);
