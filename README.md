@@ -56,6 +56,9 @@ Corvane's helicopters on the ground.
   some work there the power comes back, unless he never gets there. Or shoot it: five rounds into the housing
   and it blows apart, and that base stays dark for good (the bang brings the guards). The drone's feed marks
   the generator of the base it is over.
+- **Heat in the thermal sight**: besides the men, a running generator's engine and exhaust stack, every lit
+  floodlight head, ceiling tube and bulb glow white-hot. Cut the power and they go cold (a generator cools
+  off over a minute or so); shot out or blown up, cold at once.
 - **Tracks in the snow**: crossing open snow leaves boot prints that last about four minutes. A calm guard
   who comes across fresh ones calls it in and follows the trail to where it ends; at night he only sees them
   close, or in his weapon light. Floors, decks and water leave none.

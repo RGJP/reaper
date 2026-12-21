@@ -9,6 +9,7 @@ import { Helicopter } from './heli.js';
 import * as THREE from 'three';
 import { powerOn } from './merge.js';
 import { shatter } from './debris.js';
+import { Heat } from './heat.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
@@ -1080,7 +1081,7 @@ export class Campaign {
     // the helicopters on the pads, for as long as they are still theirs
     this.helis = [];
     this.air = new AirDefence(g, this);
-    this.lamps = new Lamps(g); this.lights = new Lights(g, this);
+    this.lamps = new Lamps(g); this.lights = new Lights(g, this); this.heat = new Heat(g);
     this.alarms = new Alarms(g, this);
     for (const b of this.bases) for (const t of b.tasks) if (t.kind === 'heli' && !t.done && t.mesh) { const h = new Helicopter(g, t); this.helis.push(h); this.vehicles.push(h); }
     for (const p of g.world.pois) { // and one by the road at each village
@@ -1102,7 +1103,7 @@ export class Campaign {
     if ((this.saveT += dt) > 20) { this.saveT = 0; this.store(); }
     this.pathBudget = 2;
     for (const gr of this.groups) gr.update(t);
-    this.updatePower(dt);
+    this.updatePower(dt); this.heat.update(dt);
     // far-off soldiers sleep; the ones in between think in longer steps
     this.n = (this.n || 0) + 1;
     const cam = pl.pos;
