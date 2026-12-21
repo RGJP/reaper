@@ -82,7 +82,7 @@ export function buildBase(W, p) {
     g.traverse((o) => { if (o.isMesh) geos.push(painted(o.geometry, o.material, o.matrixWorld)); });
     const m = new THREE.Mesh(mergeGeometries(geos), vertexMat); m.geometry.computeBoundingSphere(); m.castShadow = m.receiveShadow = true; W.scene.add(m);
     W.cull(m, p.x + lx, p.z + lz, 8);
-    slot(); (W.gens || (W.gens = [])).push({ x: p.x + lx, y: y0 + ly, z: p.z + lz, yaw, poi: p, mesh: m, hp: 4 });
+    slot(); (W.gens || (W.gens = [])).push({ x: p.x + lx, y: y0 + ly, z: p.z + lz, yaw, poi: p, mesh: m, hp: 5 });
   };
   const odd = (yaw) => Math.abs(Math.sin(yaw)) > 0.5;
   // where the floodlights are, for lighting them at night: the lamp head and the way it faces
@@ -624,6 +624,21 @@ export function buildBase(W, p) {
     (x, z) => { const t = rnd() < 0.5; parked(rnd() < 0.5 ? P.truck(...paints) : P.jeep(...paints), P.TRUCK, x, z, t ? Math.PI / 2 : 0); },
     (x, z) => { put(P.campTable(), x, z); solid(x, z, 1.9, 0.85, 1.8); },
   ];
+  // ---- the power plant: one per base, near the wall and out of the lanes; it feeds every light the base has ----
+  {
+    let best = null;
+    for (let i = 0; i < 1600 && !best; i++) {
+      const late = i > 600; // no room along the wall: anywhere in the yard, closer to the lanes
+      const s = rnd() < 0.5 ? 1 : -1, along = (rnd() * 2 - 1) * (H - 6), inset = late ? 4 + rnd() * (H - 8) : H - 4.2 - rnd() * 4, alongX = rnd() < 0.5;
+      const x = alongX ? along : s * inset, z = alongX ? s * inset : along, yaw = alongX ? 0 : Math.PI / 2;
+      if (Math.min(Math.abs(x), Math.abs(z)) < LANE + (late ? 2 : 3.5)) continue;
+      let ok = true;
+      for (const [a, b] of [[0, 0], [1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6], [1.6, 1.6], [-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6]]) if (W.physics.blockedAt(p.x + x + a, p.z + z + b, y0, 1.2) || W.inFootprint(p.x + x + a, p.z + z + b, 1)) { ok = false; break; }
+      if (ok && base.posts.some((q) => Math.hypot(q.x - p.x - x, q.z - p.z - z) < 4)) ok = false;
+      if (ok) best = { x, z, yaw };
+    }
+    if (best) { put(P.powerGen(), best.x, best.z, best.yaw); const ax = best.yaw === 0; solid(best.x, best.z, ax ? 3.6 : 1.7, 2.05, ax ? 1.7 : 3.6); }
+  }
   const wantN = Math.round((H / 36) ** 2 * 20);
   for (let n = 0, i = 0; n < wantN && i < 400; i++) {
     const x = (rnd() * 2 - 1) * (H - 5), z = (rnd() * 2 - 1) * (H - 5), j = rnd() * junk.length | 0, big = j === 4 || j === 7;

@@ -66,8 +66,8 @@ export class Lights {
     // a base's generator: its housing (enough rounds into it and it goes up: campaign.js blowGen)
     for (const gn of this.g.world.gens || []) {
       if (gn.dead) continue;
-      _l.set(gn.x, gn.y + 0.66, gn.z); _v.subVectors(_l, o); const t = _v.dot(d);
-      if (t < -2 || t > bt + 2 || _v.lengthSq() - t * t > 2.5) continue;
+      _l.set(gn.x, gn.y + 1.15, gn.z); _v.subVectors(_l, o); const t = _v.dot(d);
+      if (t < -3 || t > bt + 3 || _v.lengthSq() - t * t > 5) continue;
       const h = rayBox(o, d, _l, -(gn.yaw || 0), GEN, bt + 0.05);
       if (h >= 0 && h < bt + 0.05) { bt = h; best = { kind: 'gen', gn }; }
     }
@@ -136,4 +136,4 @@ export class Lights {
     }
   }
 }
-const GEN = new THREE.Vector3(1.13, 0.68, 0.63), LENS = new THREE.Vector3(0.07, 0.07, 0.07), SEARCH = new THREE.Vector3(0.3, 0.3, 0.3);
+const GEN = new THREE.Vector3(1.78, 0.95, 0.85), LENS = new THREE.Vector3(0.07, 0.07, 0.07), SEARCH = new THREE.Vector3(0.3, 0.3, 0.3);

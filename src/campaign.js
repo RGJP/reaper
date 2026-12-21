@@ -584,7 +584,7 @@ export class Campaign {
     }
     // a base's generator: cut its power (only while it is on)
     if (!job && !wait) for (const gn of g.world.gens || []) {
-      if (gn.dead || gn.poi.power === false || Math.hypot(gn.x - pl.pos.x, gn.z - pl.pos.z) > 2.3 || Math.abs(gn.y - pl.pos.y) > 2) continue;
+      if (gn.dead || gn.poi.power === false || Math.hypot(gn.x - pl.pos.x, gn.z - pl.pos.z) > 3 || Math.abs(gn.y - pl.pos.y) > 2) continue;
       job = { gen: gn, label: 'Cut the power', time: 2.2 }; break;
     }
     if (!job && wait) { if (this.hold) g.hud.progress(null); this.hold = 0; this.holdTask = null; g.hud.prompt(wait); return true; }

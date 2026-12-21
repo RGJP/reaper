@@ -375,7 +375,29 @@ export function generator() {
   box(g, COL.oliveDark, 2.2, 0.15, 1.2, 0, 0.1, 0); box(g, COL.olive, 2.1, 1.1, 1.1, 0, 0.75, 0);
   for (let i = 0; i < 6; i++) box(g, COL.black, 0.8, 0.05, 0.02, -0.5, 0.45 + i * 0.12, 0.56); box(g, COL.greyDark, 0.6, 0.5, 0.03, 0.6, 0.85, 0.56);
   cyl(g, COL.black, 0.06, 0.06, 0.6, 0.7, 1.5, -0.2);
-  g.userData.gen = true; // a base's power: see bases.js put, campaign.js cutPower
+  return g;
+}
+// A base's power plant: a big trailer-mounted genset in a sound-proofed enclosure, 3.4 m long and 2 m high,
+// with its exhaust stack, a fuel tank on the drawbar, the control panel door and a yellow warning plate.
+// One per base, the one that feeds it (see bases.js powerPlant, campaign.js cutPower / blowGen).
+export function powerGen() {
+  const g = new THREE.Group(), O = '#59613f', OD = '#454b31';
+  box(g, COL.greyDark, 3.5, 0.22, 1.7, 0, 0.3, 0); // the trailer bed
+  for (const s of [-1, 1]) { cyl(g, COL.tire, 0.3, 0.3, 0.2, 0.45, 0.3, s * 0.88, Math.PI / 2); cyl(g, COL.tire, 0.3, 0.3, 0.2, -0.3, 0.3, s * 0.88, Math.PI / 2); }
+  box(g, COL.greyDark, 0.9, 0.08, 0.08, 2.15, 0.32, 0); box(g, COL.black, 0.12, 0.1, 0.12, 2.6, 0.32, 0); // drawbar
+  box(g, O, 3.3, 1.55, 1.55, 0, 1.2, 0); // the enclosure
+  box(g, OD, 3.36, 0.08, 1.6, 0, 2.0, 0); box(g, OD, 3.36, 0.08, 1.6, 0, 0.44, 0); // its rails
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 7; i++) box(g, COL.black, 0.9, 0.05, 0.02, -0.95, 0.75 + i * 0.13, s * 0.785); // louvres both sides
+    box(g, OD, 1.0, 1.15, 0.02, 0.5, 1.2, s * 0.785); box(g, COL.steel, 0.04, 0.16, 0.03, 0.08, 1.2, s * 0.8); // service doors and handles
+  }
+  box(g, '#1f2326', 0.5, 0.42, 0.02, 0.5, 1.45, 0.8); box(g, '#3fae4a', 0.05, 0.05, 0.02, 0.38, 1.56, 0.812); box(g, '#c0392b', 0.05, 0.05, 0.02, 0.48, 1.56, 0.812); // control panel and lamps
+  box(g, '#d8b12a', 0.34, 0.24, 0.02, 1.3, 1.5, 0.79); box(g, COL.black, 0.12, 0.12, 0.022, 1.3, 1.5, 0.792, 0, 0, Math.PI / 4); // warning plate
+  cyl(g, COL.black, 0.09, 0.09, 1.1, -1.25, 2.55, -0.4); cyl(g, COL.black, 0.11, 0.11, 0.12, -1.25, 3.1, -0.4); // exhaust stack and rain cap
+  box(g, OD, 0.7, 0.55, 1.2, 1.85, 0.7, 0); // fuel tank
+  cyl(g, COL.black, 0.07, 0.07, 0.06, 1.85, 1.0, 0.3); // filler cap
+  for (let i = 0; i < 3; i++) cyl(g, COL.black, 0.025, 0.025, 1.4, -1.68, 0.5, -0.5 + i * 0.1, 0, 0, Math.PI / 2); // cables off the back
+  g.userData.gen = true;
   return g;
 }
 export function floodlight(h = 6) {

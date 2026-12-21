@@ -51,11 +51,11 @@ Corvane's helicopters on the ground.
   about 125 m; only marksmen with a scope reach further. Enemies that fire show up on the minimap for a few
   seconds, fading out.
 - **Water makes noise**: a splash going in, sloshing steps and strokes in it, which guards close by can hear.
-- **Cut the power**: hold E (USE) at a base's generator and its floodlights, ceiling lights and lit rooms go
+- **Cut the power**: every base has one power plant, a big trailer genset with an exhaust stack. Hold E (USE) at it and its floodlights, ceiling lights and lit rooms go
   dark. The guards call it out and turn wary, and the nearest man on his feet goes to the generator; after
-  some work there the power comes back, unless he never gets there. Or shoot it: four rounds into the housing
+  some work there the power comes back, unless he never gets there. Or shoot it: five rounds into the housing
   and it blows apart, and that base stays dark for good (the bang brings the guards). The drone's feed marks
-  the generators of the base it is over. Glacier Outpost has none.
+  the generator of the base it is over.
 - **Tracks in the snow**: crossing open snow leaves boot prints that last about four minutes. A calm guard
   who comes across fresh ones calls it in and follows the trail to where it ends; at night he only sees them
   close, or in his weapon light. Floors, decks and water leave none.
