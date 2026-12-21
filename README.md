@@ -31,7 +31,7 @@ Corvane's helicopters on the ground.
 - **Enemies** react to rounds snapping past them: they take cover, shoot worse, and put suppressive
   fire on your last known position. They lead moving targets, and can only guess where a long, quiet
   shot came from. Prone in long grass you are very hard to spot.
-- **Day and night cycle** (Settings, Time of day), and an **Immersive HUD** with no markers, alerts or
+- **Day and night cycle** (Settings, Time of day; a day lasts 20 minutes), and an **Immersive HUD** with no markers, alerts or
   enemy icons, where the ammo counter only tells you how full the magazine feels. At night an alarm
   sends parachute flares up over the base, lighting the ground for half a minute.
 - **Realistic difficulty**: sharper, quicker enemies, and both sides go down in a few hits.
@@ -46,6 +46,12 @@ Corvane's helicopters on the ground.
 - **Shoot out the lights**: every floodlight head, ceiling tube and bulb, guard's weapon light and
   helicopter searchlight can be shot out (or blown out by a blast), and stays dark. Guards close by
   hear the glass go.
+- **Losing them**: break line of sight and get away, and a guard stops shooting and searches the last place he
+  saw you: after 8 s if you are under 20 m off, down to 2.5 s past 100 m. Riflemen can't see or shoot past
+  about 125 m; only marksmen with a scope reach further. Enemies that fire show up on the minimap for a few
+  seconds, fading out.
+- **Water makes noise**: a splash going in, sloshing steps and strokes in it, which guards close by can hear.
+- **Lure dart pistol** is dark blue, never to be mistaken for a real pistol.
 - **Vibration** on phones: a tick for each shot, a thump when hit, a rumble for a blast close by.
 - Your kit (ammo, weapons unlocked, medical supplies) is saved with the campaign.
 
