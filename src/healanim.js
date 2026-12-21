@@ -13,6 +13,7 @@ const _A = new THREE.Matrix4(), _B = new THREE.Matrix4(), _q = new THREE.Quatern
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
 const ease = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
 
+const _v3 = new THREE.Vector3();
 export class HealAnim {
   constructor(model) {
     this.m = model;
@@ -148,20 +149,31 @@ export class HealAnim {
     m.head.rotation.y += (0.1 - m.head.rotation.y) * k;
   }
 
-  // A fresh plate: out of the pouch at the hip, up in front of the chest, and pushed down into the
-  // carrier while the left hand holds its flap open.
+  // A fresh plate (3 s): the right hand draws it from the pouch at the hip and brings it up in front of the
+  // chest; both hands take it by its top edge, hold it upright over the carrier's opening, and lower it in,
+  // top to bottom, until only its top edge shows; a last press seats it and the hands come away.
   plate(use, k) {
-    const m = this.m, t = use.t, p = this.plateM;
-    const draw = ease(0.05, 0.35, t), slide = ease(0.45, 0.85, t), back = ease(0.88, 1, t);
-    _p.set(0.22, 0.42, -0.12).lerp(_e.set(0.02, 0.68, -0.42), draw).lerp(_h.set(0.0, 0.6, -0.24), slide);
-    p.visible = t > 0.04 && t < 0.86;
+    const m = this.m, t = use.t, p = this.plateM, H = 0.155; // half the plate's height
+    const draw = ease(0.04, 0.24, t), up = ease(0.24, 0.4, t), lower = ease(0.42, 0.86, t), press = Math.sin(Math.min(1, Math.max(0, (t - 0.86) / 0.07)) * Math.PI), away = ease(0.93, 1, t);
+    // where the plate's middle is, in the body's space
+    const Y0 = 1.335, Z0 = -0.168, top = Y0 + 2 * H + 0.03; // seated in the front pocket (see body.js), and held just over its opening
+    _p.set(0.23, 0.95, -0.1)                                     // in the pouch at the right hip
+      .lerp(_e.set(0.06, 1.3, -0.46), draw)                      // drawn up in front of the chest
+      .lerp(_h.set(0, top, Z0 - 0.02), up);                       // upright over the carrier's opening
+    _p.y += (Y0 - top) * lower - 0.012 * press; _p.z += 0.02 * lower;
+    p.visible = t > 0.06 && t < 0.93;
     p.position.copy(m.toTorso(_c.copy(_p)));
-    p.quaternion.copy(this.inv).multiply(_q.setFromAxisAngle(X, -0.25 * (1 - slide)));
+    p.quaternion.copy(this.inv).multiply(_q.setFromAxisAngle(X, -0.35 * (1 - up) * draw)); // tipped while drawn, then upright
     p.scale.setScalar(1 / 0.92);
-    const k2 = Math.min(1, k * 1.4);
-    this.reach(1, m.toTorso(_t.copy(_p).add(_w.set(0.09, -0.12 + 0.1 * back, 0.02))), 1, -0.7, 0.3, k2);
-    this.reach(0, m.toTorso(_t.set(-0.1, 0.66 - 0.04 * slide, -0.3 + 0.06 * slide)), -1, -0.6, 0.3, k2);
-    m.head.rotation.x += (-0.5 - m.head.rotation.x) * k;
+    const k2 = Math.min(1, k * 1.6);
+    // right hand: on the plate's side to draw it, then on the top edge; left hand joins on the top edge
+    if (t < 0.24) this.reach(1, m.toTorso(_t.copy(_p).add(_w.set(0.13, 0.02, 0.01))), 1, -0.7, 0.3, k2);
+    else this.reach(1, m.toTorso(_t.copy(_p).add(_w.set(0.085, H + 0.015 + 0.08 * away, -0.015 - 0.05 * away))), 1, -0.7, 0.25, k2);
+    const join = ease(0.2, 0.34, t);
+    _w.set(-0.085, H + 0.015 + 0.08 * away, -0.015 - 0.05 * away);
+    _t.set(-0.13, 1.22, -0.3).lerp(_v3.copy(_p).add(_w), join);
+    this.reach(0, m.toTorso(_t), -1, -0.7, 0.25, k2);
+    m.head.rotation.x += (-0.55 + 0.25 * away - m.head.rotation.x) * k; // eyes on it going in
     m.head.rotation.y += (0.05 - m.head.rotation.y) * k;
   }
 
