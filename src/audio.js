@@ -6,6 +6,7 @@ const VOICE_CLIPS = false; // spoken lines are off: text only until real lines a
 const SFX = {
   // the player's guns, recorded by the developer: ar a real MK18, smg a real MP7, sniper a real MK14, pistol a real M9
   ar: ['ar'], ar_far: ['ar_far'], smg: ['smg'], smg_far: ['smg_far'], pistol: ['pistol'], sniper: ['sniper'], sniper_far: ['sniper_far'],
+  dart_fire: ['dart_fire'], // the lure dart pistol going off: a snap and a hiss of gas (recorded by the developer)
   ak: ['ak'], ak_far: ['ak_far'], alarm: ['alarm'],
   magout: ['magout'], magin: ['magin'], seat: ['seat'], chback: ['chback'], chfwd: ['chfwd'], boltback: ['boltback'], boltfwd: ['boltfwd'],
   explosion: ['explosion'], explosion_far: ['explosion_far'],
@@ -663,7 +664,7 @@ export class Audio {
       if (up > 0.25) s = up > 1.5 ? 'wood' : 'concrete';
       else if (w.biomeId(p.x, p.z) === 'snow') s = 'snow';
     }
-    if (!this._sample('step_' + s, node, this.ctx.currentTime, pos ? 0.45 : 0.1, { vary: 0.08 })) this._noise(node, this.ctx.currentTime, 0.05, 400 + Math.random() * 200, 1.5, 0.18);
+    if (!this._sample('step_' + s, node, this.ctx.currentTime, pos ? 0.25 : 0.055, { vary: 0.08 })) this._noise(node, this.ctx.currentTime, 0.05, 400 + Math.random() * 200, 1.5, 0.1);
   }
   // a body scraping over the ground
   drag() { if (this.ctx) { const t = this.ctx.currentTime; this._noise(this.master, t, 0.45, 380, 0.7, 0.09); this._noise(this.master, t + 0.1, 0.3, 1100, 1, 0.03); } }
@@ -724,7 +725,9 @@ export class Audio {
   // the lure pistol: an electric zap as the coil throws the dart. A harsh buzz that shudders, a spray of
   // sparks crackling over it, and the thin whine of the dart leaving.
   dart() {
-    const c = this.ctx; if (!c || !this.noise) return;
+    const c = this.ctx; if (!c) return;
+    if (this.has('dart_fire')) { this._sample('dart_fire', this.master, c.currentTime, 0.9, { vary: 0.03 }); return; }
+    if (!this.noise) return;
     const t = c.currentTime + 0.005, out = c.createGain(); out.gain.value = 0.32; out.connect(this.master);
     // the buzz: a sawtooth, its pitch shaken by a square wave, through a band that gives it bite
     const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1700; bp.Q.value = 0.9; bp.connect(out);
