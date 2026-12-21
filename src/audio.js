@@ -500,14 +500,18 @@ export class Audio {
     const delay = isPlayer ? 0 : Math.min(2.4, d / SPEED_OF_SOUND); // at long range the round is there well before the bang
     if (this.has(key)) {
       const lp = isPlayer ? 0 : Math.max(900, 16000 - d * 70);
+      // The player's own guns are real recordings (see SFX): played as recorded, every shot the same gun,
+      // no pitch wobble and no added echo, the room's tail cut short. Others' vary a touch, so a squad
+      // firing together doesn't sound like one copied gun.
+      const vary = isPlayer ? 0 : 0.015, tail = isPlayer ? ({ ar: 0.5, smg: 0.4, pistol: 0.45, sniper: 0.65 })[id] || 0 : 0;
       if (suppressed) {
         // a real suppressor takes the edge off, not the volume: still a hard, hearing-safe-at-best bang,
         // just without the sharpest top end and the long rolling report
-        this._sample(key, node, t + delay, isPlayer ? 1.8 : 2.2, { lp: isPlayer ? 5200 : Math.min(lp || 5200, 4200), dur: 0.55, rate: rate * 0.97 });
+        this._sample(key, node, t + delay, isPlayer ? 1.8 : 2.2, { lp: isPlayer ? 5200 : Math.min(lp || 5200, 4200), dur: 0.55, rate: rate * 0.97, vary });
       } else {
         // unsuppressed: the full report, a low punch under it, and the slap of it coming back off the land
-        this._sample(distant && this.has(key + '_far') ? key + '_far' : key, node, t + delay, isPlayer ? 2.8 : 3.4, { lp, rate });
-        if (!distant) {
+        this._sample(distant && this.has(key + '_far') ? key + '_far' : key, node, t + delay, isPlayer ? 2.8 : 3.4, { lp, rate, vary, dur: tail });
+        if (!distant && !isPlayer) {
           const big = id === 'sniper' ? 1.4 : id === 'pistol' ? 0.7 : 1;
           this._tone(node, t + delay, 0.16, 95, 34, (isPlayer ? 0.9 : 0.6) * big, 'sine');
           if (isPlayer) this._noise(node, t, 0.03, 5200, 0.8, 0.35 * big, 'highpass');
@@ -726,7 +730,7 @@ export class Audio {
   // sparks crackling over it, and the thin whine of the dart leaving.
   dart() {
     const c = this.ctx; if (!c) return;
-    if (this.has('dart_fire')) { this._sample('dart_fire', this.master, c.currentTime, 0.9, { vary: 0.03 }); return; }
+    if (this.has('dart_fire')) { this._sample('dart_fire', this.master, c.currentTime, 0.9, { vary: 0 }); return; }
     if (!this.noise) return;
     const t = c.currentTime + 0.005, out = c.createGain(); out.gain.value = 0.32; out.connect(this.master);
     // the buzz: a sawtooth, its pitch shaken by a square wave, through a band that gives it bite
