@@ -28,7 +28,7 @@ function vehicleMesh(kind, desert) {
   const hull = new THREE.Mesh(hulls.get(key), vertexMat); hull.castShadow = hull.receiveShadow = true; body.add(hull);
   const wheels = K.spec.wheels.map(([x, z]) => { const m = new THREE.Mesh(tyres.get(kind), vertexMat); m.position.set(x, K.spec.wheelR, z); m.rotation.order = 'YXZ'; m.castShadow = true; body.add(m); return m; });
   // headlights, for dusk and for being seen coming
-  return { root, body, hull, wheels, cab: kind === 'jeep' ? jeepCab(body) : null };
+  return { root, body, hull, wheels, cab: jeepCab(body, kind === 'truck') };
 }
 
 export class Traffic {
@@ -151,7 +151,7 @@ export class Traffic {
     g.audio.setConvoy(loud ? loud.pos : null, loud ? loud.speed / loud.K.cruise : 0, loud && loud.kind === 'truck');
   }
 
-  // The two men in a 4x4 going by, sat behind its glass: only when near enough to be made out.
+  // The two men in the cab of a vehicle going by, sat behind its glass: only when near enough to be made out.
   ride(v, dt, cd) {
     const on = v.state === 'drive' && cd < 85 && v.mesh.root.visible;
     if (!on) { if (v.men) for (const m of v.men) m.root.visible = false; return; }

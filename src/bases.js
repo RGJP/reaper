@@ -11,6 +11,7 @@ import { dress } from './surface.js';
 
 const { COL } = P;
 export const LANE = 5; // half-width of the clear lanes
+dress(P.paint('#3c3f40'), 'paint', { tile: 0.8 }); // the cage door's bars, which swing on their own
 const burnt = dress(new THREE.MeshLambertMaterial({ color: '#3a3531' }), 'chipped', { tile: 1.6 }); // what is left of a blown-up target
 
 const KINDS = {

@@ -80,7 +80,8 @@ trimmed, filtered and looped.
 Ground, rock, bark, buildings, trees, ferns and grass are made from photographed surfaces and plants by
 [Poly Haven](https://polyhaven.com), all CC0, baked down to about 7 MB by `scripts/bake_surfaces.py` and
 `scripts/bake_plants.py` (`public/surf`). Materials share two texture arrays (`src/surface.js`); the plants share
-one sheet (`src/flora.js`), and distant trees are pictures of the near ones taken at load. The Performance
+one sheet (`src/flora.js`), the clouds are from photographed skies (`scripts/bake_sky.py`), the animals wear
+layers of photographed fibre (`src/beasts.js`), and distant trees are pictures of the near ones taken at load. The Performance
 preset loads the surfaces at half size and leaves out the finishing pass.
 
 ## Running

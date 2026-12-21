@@ -23,7 +23,7 @@ import { Player } from './player.js';
 import * as WEAPONS_MOD from './weapons.js';
 import { roomLight } from './merge.js';
 import { Post } from './post.js';
-import { loadSurfaces } from './surface.js';
+import { loadSky, loadSurfaces } from './surface.js';
 import { WEAPON_IDS, RARITY, updateRounds, clearRounds } from './weapons.js';
 import { Gun } from './guns.js';
 import { buildBikeMesh } from './vehicle.js';
@@ -257,7 +257,7 @@ class Game {
     oc.layers.set(OWN); this.camera.layers.enable(OWN);
     this.scene.add(own); this.scene.add(own.target);
 
-    const surf = Promise.all([loadSurfaces(import.meta.env.BASE_URL, this.settings.quality === 'performance'), loadPlants(import.meta.env.BASE_URL)]); // the scanned surfaces, fetched while the island is built
+    const surf = Promise.all([loadSurfaces(import.meta.env.BASE_URL, this.settings.quality === 'performance'), loadPlants(import.meta.env.BASE_URL), loadSky(import.meta.env.BASE_URL)]); // the scanned surfaces, fetched while the island is built
     this.world = new World(this.scene, this.rng);
     this.weather = new Weather(this.scene);
     await loading(0.3, 'Building bases and roads');

@@ -4,21 +4,8 @@
 // Each kind is drawn as a few instanced meshes (body, neck and head, upper and lower legs), so all of
 // them together cost a handful of draw calls.
 import * as THREE from 'three';
-import { bakeGeometry, vertexMat } from './merge.js';
+import { BEASTS, coatMaterial, hareGeometry } from './beasts.js';
 import { HALF } from './world.js';
-
-const lam = new Map();
-const col = (c) => { let m = lam.get(c); if (!m) lam.set(c, (m = new THREE.MeshLambertMaterial({ color: c }))); return m; };
-const put = (g, geo, c, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(geo, col(c)); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.scale.set(sx, sy, sz); g.add(m); return m; };
-const SPH = new THREE.SphereGeometry(1, 10, 7), BOX = new THREE.BoxGeometry(1, 1, 1), CONE = new THREE.ConeGeometry(1, 1, 6);
-const cyl = (r0, r1, h) => { const c = new THREE.CylinderGeometry(r1, r0, h, 6); c.translate(0, -h / 2, 0); return c; }; // hangs down from its top
-
-// A leg segment, hanging from its top: L long, tapering; a hoof or paw at the bottom of a lower leg.
-function legGeo(L, r0, r1, c, foot) {
-  const g = new THREE.Group(); put(g, cyl(r0, r1, L), c, 0, 0, 0);
-  if (foot) put(g, BOX, foot, 0, -L + 0.025, -0.01, 0, 0, 0, r1 * 2.4, 0.05, r1 * 3);
-  return bakeGeometry(g);
-}
 
 // The kinds. Sizes in metres; every animal faces -z. hip: height of the tops of the legs;
 // legs: [x, z] of each (front left, front right, hind left, hind right); L1/L2 upper and lower leg.
@@ -26,70 +13,16 @@ const KINDS = {
   deer: {
     biomes: ['forest', 'autumn', 'swamp', 'snow'], herd: [3, 6], walk: 1.1, run: 11, stride: [1.5, 3.6], scare: 30, r: 0.42, hp: 1,
     hip: 0.9, legs: [[-0.12, -0.42], [0.12, -0.42], [-0.12, 0.44], [0.12, 0.44]], L1: 0.42, L2: 0.48, neckAt: [0, 1.08, -0.5], graze: -2.0, look: 0.25,
-    body() {
-      const g = new THREE.Group(), b = '#8a6441', pale = '#c9ad88';
-      put(g, SPH, b, 0, 0.98, 0.04, 0, 0, 0, 0.2, 0.25, 0.6); put(g, SPH, b, 0, 1.0, -0.36, 0, 0, 0, 0.21, 0.27, 0.3); // barrel, chest
-      put(g, SPH, pale, 0, 0.86, 0.05, 0, 0, 0, 0.15, 0.12, 0.45); // belly
-      put(g, SPH, '#f2ece0', 0, 1.06, 0.6, 0.5, 0, 0, 0.07, 0.1, 0.05); // the white flag of a tail
-      return g;
-    },
-    neck() {
-      const g = new THREE.Group(), b = '#83603f';
-      put(g, cyl(0.09, 0.13, 0.55), b, 0, 0, 0, Math.PI * 0.78, 0, 0); // up and forward from the shoulders
-      const hx = 0, hy = 0.42, hz = -0.36;
-      put(g, BOX, b, hx, hy, hz - 0.06, 0.35, 0, 0, 0.13, 0.15, 0.3); put(g, BOX, '#2a211b', hx, hy - 0.06, hz - 0.22, 0.35, 0, 0, 0.08, 0.07, 0.06); // head, muzzle
-      for (const s of [-1, 1]) put(g, CONE, b, hx + s * 0.09, hy + 0.1, hz + 0.05, 0, 0, -s * 0.9, 0.04, 0.16, 0.025); // ears
-      return g;
-    },
-    colors: ['#7d5a3a', '#2b221b'],
   },
   boar: {
     biomes: ['forest', 'autumn', 'swamp'], herd: [2, 4], walk: 0.9, run: 7.5, stride: [0.9, 2.2], scare: 22, r: 0.4, hp: 2,
     hip: 0.48, legs: [[-0.11, -0.33], [0.11, -0.33], [-0.11, 0.34], [0.11, 0.34]], L1: 0.23, L2: 0.25, neckAt: [0, 0.62, -0.42], graze: -0.55, look: 0.2,
-    body() {
-      const g = new THREE.Group(), b = '#3f342b';
-      put(g, SPH, b, 0, 0.6, 0.02, 0, 0, 0, 0.23, 0.27, 0.55); put(g, SPH, '#352b23', 0, 0.74, -0.22, 0, 0, 0, 0.2, 0.18, 0.3); // body, bristly hump
-      put(g, CONE, b, 0, 0.62, 0.58, -1.9, 0, 0, 0.02, 0.18, 0.02); // tail
-      return g;
-    },
-    neck() {
-      const g = new THREE.Group(), b = '#3a3028';
-      put(g, SPH, b, 0, -0.03, -0.12, 0, 0, 0, 0.19, 0.2, 0.22); // the big wedge of a head
-      put(g, CONE, b, 0, -0.07, -0.36, -Math.PI / 2, 0, 0, 0.11, 0.32, 0.11);
-      put(g, BOX, '#6d5a50', 0, -0.07, -0.53, 0, 0, 0, 0.09, 0.08, 0.03); // snout
-      for (const s of [-1, 1]) { put(g, CONE, '#e9e2d2', s * 0.07, -0.08, -0.42, -0.6, 0, 0, 0.012, 0.09, 0.012); put(g, CONE, b, s * 0.09, 0.13, -0.08, 0, 0, -s * 0.5, 0.045, 0.12, 0.02); } // tusks, ears
-      return g;
-    },
-    colors: ['#3a3028', '#1e1915'],
   },
   coyote: {
     biomes: ['desert'], herd: [1, 3], walk: 1.0, run: 10, stride: [1.1, 2.6], scare: 30, r: 0.3, hp: 1,
     hip: 0.47, legs: [[-0.08, -0.3], [0.08, -0.3], [-0.08, 0.32], [0.08, 0.32]], L1: 0.23, L2: 0.25, neckAt: [0, 0.62, -0.36], graze: -1.5, look: 0.25,
-    body() {
-      const g = new THREE.Group(), b = '#a08462';
-      put(g, SPH, b, 0, 0.56, 0, 0, 0, 0, 0.13, 0.16, 0.44); put(g, SPH, '#d8c7a6', 0, 0.48, -0.05, 0, 0, 0, 0.1, 0.09, 0.32);
-      put(g, SPH, '#8f7457', 0, 0.44, 0.56, 0.9, 0, 0, 0.05, 0.05, 0.18); // the bushy tail, carried low
-      return g;
-    },
-    neck() {
-      const g = new THREE.Group(), b = '#9c8060';
-      put(g, cyl(0.06, 0.08, 0.26), b, 0, 0, 0, Math.PI * 0.7, 0, 0);
-      put(g, SPH, b, 0, 0.18, -0.2, 0, 0, 0, 0.09, 0.08, 0.1); put(g, CONE, b, 0, 0.16, -0.34, -Math.PI / 2, 0, 0, 0.045, 0.18, 0.045); put(g, BOX, '#231d18', 0, 0.16, -0.43, 0, 0, 0, 0.03, 0.03, 0.02);
-      for (const s of [-1, 1]) put(g, CONE, b, s * 0.05, 0.29, -0.18, 0, 0, -s * 0.25, 0.035, 0.11, 0.015);
-      return g;
-    },
-    colors: ['#94785a', '#2a231c'],
   },
 };
-// hares: one mesh, sitting or bounding
-function hareGeo() {
-  const g = new THREE.Group(), w = '#ffffff';
-  put(g, SPH, w, 0, 0.16, 0.02, 0, 0, 0, 0.1, 0.12, 0.2); put(g, SPH, w, 0, 0.27, -0.16, 0, 0, 0, 0.07, 0.07, 0.09);
-  for (const s of [-1, 1]) { put(g, SPH, w, s * 0.03, 0.42, -0.12, -0.25, 0, s * 0.15, 0.022, 0.12, 0.012); put(g, SPH, w, s * 0.07, 0.08, 0.1, 0, 0, 0, 0.04, 0.07, 0.12); }
-  put(g, SPH, '#f4f4f4', 0, 0.2, 0.22, 0, 0, 0, 0.045, 0.045, 0.045);
-  return bakeGeometry(g);
-}
-
 const _m = new THREE.Matrix4(), _b = new THREE.Matrix4(), _h = new THREE.Matrix4(), _r = new THREE.Matrix4(), _k = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
 const _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _c = new THREE.Color(), _o = new THREE.Vector3();
 const TAU = Math.PI * 2;
@@ -98,15 +31,15 @@ const WALK = [0, 0.5, 0.75, 0.25], GALLOP = [0.1, 0.2, 0.55, 0.65]; // when each
 export class Wildlife {
   constructor(game) {
     this.g = game; this.herds = []; this.meshes = {};
-    const scene = game.scene, mk = (geo, n) => { const m = new THREE.InstancedMesh(geo, vertexMat, n); m.count = 0; m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true; scene.add(m); return m; };
+    const scene = game.scene, coat = coatMaterial(), mk = (geo, n) => { const m = new THREE.InstancedMesh(geo, coat, n); m.count = 0; m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true; scene.add(m); return m; };
     const plan = { deer: 5, boar: 3, coyote: 3 };
     for (const [id, K] of Object.entries(KINDS)) {
       const cap = plan[id] * K.herd[1];
-      const leg = (front, L, r0, r1, foot) => legGeo(L, r0, r1, front ? K.colors[0] : K.colors[0], foot ? K.colors[1] : null);
-      this.meshes[id] = { body: mk(bakeGeometry(K.body()), cap), neck: mk(bakeGeometry(K.neck()), cap), up: mk(leg(true, K.L1, K.hip * 0.085, K.hip * 0.05), cap * 4), low: mk(leg(true, K.L2, K.hip * 0.05, K.hip * 0.038, true), cap * 4) };
+      const B = BEASTS[id]();
+      this.meshes[id] = { body: mk(B.body, cap), neck: mk(B.neck, cap), upF: mk(B.front.up, cap * 2), upH: mk(B.hind.up, cap * 2), lowF: mk(B.front.low, cap * 2), lowH: mk(B.hind.low, cap * 2), ...(B.rack ? { rack: mk(B.rack, cap) } : {}) };
       for (let i = 0; i < plan[id]; i++) this.herds.push(this.herd(id));
     }
-    this.hares = mk(hareGeo(), 16);
+    this.hares = mk(hareGeometry(), 16);
     for (let i = 0; i < 8; i++) this.herds.push(this.herd('hare'));
     this.tick = 0;
   }
@@ -263,7 +196,7 @@ export class Wildlife {
   draw() {
     const g = this.g, W = g.world, cam = g.camera, eye = cam.position, far = Math.min(180, g.scene.fog ? g.scene.fog.far : 180);
     cam.getWorldDirection(_o); const lx = _o.x, lz = _o.z, ll = Math.hypot(lx, lz) || 1;
-    const cnt = {}; for (const id in this.meshes) cnt[id] = 0; let hn = 0;
+    const cnt = {}, stags = { n: 0 }; for (const id in this.meshes) cnt[id] = 0; let hn = 0;
     for (const h of this.herds) {
       if (!h.on || Math.hypot(h.cx - eye.x, h.cz - eye.z) > far + 20) continue;
       if (((h.cx - eye.x) * lx + (h.cz - eye.z) * lz) / ll < -25) continue; // behind the camera
@@ -276,7 +209,7 @@ export class Wildlife {
           const hop = m.speed > 0.3 ? Math.abs(Math.sin(m.ph * Math.PI)) : 0; m.bob = hop * Math.min(0.35, m.speed * 0.04);
           _q.setFromEuler(_e.set(m.dead ? 0 : (hop - 0.5) * 0.4 * Math.min(1, m.speed), m.yaw, m.dead ? Math.PI / 2 * m.deadK : 0));
           this.hares.setMatrixAt(hn, _m.compose(_p.set(m.x, y + m.bob + (m.dead ? 0.08 * m.deadK : 0), m.z), _q, _s.set(s, s * (1 - hop * 0.12), s)));
-          if (!m.tint) { const b = W.biomeId(m.x, m.z); m.tint = b === 'snow' ? '#f2f2ee' : b === 'desert' ? '#b59a74' : '#8b735a'; } // white in the snow
+          if (!m.tint) { const b = W.biomeId(m.x, m.z); m.tint = b === 'snow' ? '#f2f2ee' : b === 'desert' ? '#b59a74' : '#7f7465'; } // white in the snow
           this.hares.setColorAt(hn, _c.set(m.tint));
           hn++; continue;
         }
@@ -294,6 +227,7 @@ export class Wildlife {
         const n0 = K.neckAt, nk = m.dead ? 0.4 : m.head * K.graze + run * -0.35 + Math.sin(g.time * 1.3 + m.ph * 9) * 0.04 * (1 - m.head);
         _e.set(nk, m.mode === 'look' && !run ? Math.sin(g.time * 0.6 + m.ph * 5) * K.look * 2 : 0, 0); _q.setFromEuler(_e);
         M.neck.setMatrixAt(i, _m.copy(_b).multiply(_h.makeTranslation(n0[0], n0[1], n0[2])).multiply(_r.makeRotationFromQuaternion(_q)));
+        if (M.rack && h.members.indexOf(m) % 4 === 0) M.rack.setMatrixAt(stags.n++, _m); // one stag to every few hinds
         // the legs: each swings through its stride, the lower leg folding as it comes forward
         for (let k = 0; k < 4; k++) {
           const front = k < 2, off = (run > 0.5 ? GALLOP : WALK)[k], a = (m.ph + off) * TAU, go = Math.min(1, m.speed / 1.2);
@@ -302,12 +236,15 @@ export class Wildlife {
           const knee = m.dead ? 0.1 : front ? -lift * 1.4 : lift * 1.1 - 0.15;
           const [lx, lz] = K.legs[k];
           _h.copy(_b).multiply(_m.makeTranslation(lx, K.hip, lz)).multiply(_r.makeRotationX(swing + (front ? 0 : -0.12)));
-          M.up.setMatrixAt(i * 4 + k, _h);
-          M.low.setMatrixAt(i * 4 + k, _m.copy(_h).multiply(_r.makeTranslation(0, -K.L1, 0)).multiply(_k.makeRotationX(knee)));
+          (front ? M.upF : M.upH).setMatrixAt(i * 2 + (k & 1), _h);
+          (front ? M.lowF : M.lowH).setMatrixAt(i * 2 + (k & 1), _m.copy(_h).multiply(_r.makeTranslation(0, -K.L1, 0)).multiply(_k.makeRotationX(knee)));
         }
       }
     }
-    for (const id in this.meshes) { const M = this.meshes[id], c = cnt[id]; M.body.count = M.neck.count = c; M.up.count = M.low.count = c * 4; for (const k in M) M[k].instanceMatrix.needsUpdate = true; }
+    // the layers of the coats, only for a kind with one of its own near enough to see them
+    for (const id in this.meshes) { const near = this.herds.some((h) => h.on && h.id === id && Math.hypot(h.cx - eye.x, h.cz - eye.z) < 38), M = this.meshes[id]; for (const k in M) M[k].geometry.setDrawRange(0, near ? Infinity : M[k].geometry.userData.bare); }
+    this.hares.geometry.setDrawRange(0, this.herds.some((h) => h.on && h.id === 'hare' && Math.hypot(h.cx - eye.x, h.cz - eye.z) < 22) ? Infinity : this.hares.geometry.userData.bare);
+    for (const id in this.meshes) { const M = this.meshes[id], c = cnt[id]; M.body.count = M.neck.count = c; for (const k of ['upF', 'upH', 'lowF', 'lowH']) M[k].count = c * 2; if (M.rack) M.rack.count = stags.n; for (const k in M) M[k].instanceMatrix.needsUpdate = true; }
     this.hares.count = hn; this.hares.instanceMatrix.needsUpdate = true; if (this.hares.instanceColor) this.hares.instanceColor.needsUpdate = true;
   }
 }

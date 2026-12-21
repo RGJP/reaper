@@ -4,6 +4,7 @@ import { clamp, lerp } from './util.js';
 import { bakeGeometry, vertexMat } from './merge.js';
 import { seeThrough } from './physics.js';
 import { plainGun } from './guns.js';
+import { LAY } from './surface.js';
 
 // One version of each weapon, as issued. (RARITY stays as a single neutral entry for the code that
 // still colours items by it.)
@@ -87,6 +88,7 @@ function mat(color, rough = 0.6, metal = 0.2, emissive = null, ei = 0) {
   if (!m) {
     m = new THREE.MeshLambertMaterial({ color });
     if (emissive) { m.emissive = new THREE.Color(emissive); m.emissiveIntensity = ei; }
+    m.userData.lay = LAY.paint;
     mats.set(k, m);
   }
   return m;

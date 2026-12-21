@@ -38,6 +38,16 @@ const NEUTRAL = Math.round(255 * (1.055 * SURF_MEAN ** (1 / 2.4) - 0.055));
 export const surfA = { value: blank(NEUTRAL, NEUTRAL, NEUTRAL) }, surfN = { value: blank(128, 128, 128) };
 const fineA = { value: blank(NEUTRAL, NEUTRAL, NEUTRAL) }, fineN = { value: blank(128, 128, 128) };
 surfA.value.colorSpace = fineA.value.colorSpace = THREE.SRGBColorSpace;
+// the clouds (scripts/bake_sky.py); none until they have loaded
+export const cloudMap = new THREE.DataTexture(new Uint8Array([0, 0, 128, 255]), 1, 1); cloudMap.needsUpdate = true;
+export const loadSky = (base = './') => new Promise((go) => {
+  const im = new Image(); im.onerror = () => go(false); im.src = `${base}surf/sky.webp`;
+  im.onload = () => {
+    const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d', { willReadFrequently: true });
+    x.setTransform(1, 0, 0, -1, 0, im.height); x.drawImage(im, 0, 0); cloudMap.dispose(); cloudMap.image = { data: new Uint8Array(x.getImageData(0, 0, im.width, im.height).data.buffer), width: im.width, height: im.height };
+    cloudMap.wrapS = THREE.RepeatWrapping; cloudMap.magFilter = cloudMap.minFilter = THREE.LinearFilter; cloudMap.generateMipmaps = false; cloudMap.needsUpdate = true; go(true);
+  };
+});
 // Fetches the pictures and fills the arrays; until then (or if they cannot be had) everything is plain.
 export async function loadSurfaces(base = './', small = false) {
   const load = async (set, tag, suffix, size, srgb) => {

@@ -10,7 +10,7 @@ import { LAY } from './surface.js';
 
 const lam = new Map();
 // bark, moss, snow and cut wood wear their scans (surface.js)
-const SCAN = { '#4f4538': 'bark', '#4a4636': 'bark', '#55483a': 'bark', '#4b4540': 'bark', '#5a4c3a': 'bark', '#544636': 'bark', '#4a5528': 'moss', '#eef3f6': 'snow' };
+const SCAN = { '#4f4538': 'bark', '#4a4636': 'bark', '#55483a': 'bark', '#4b4540': 'bark', '#5a4c3a': 'bark', '#544636': 'bark', '#4a5528': 'moss', '#eef3f6': 'snow', '#a88a62': 'table', '#a78b62': 'table', '#6e5638': 'table', '#6c5236': 'table', '#cfc3ad': 'table' };
 const col = (c) => { let m = lam.get(c); if (!m) { lam.set(c, (m = new THREE.MeshLambertMaterial({ color: c }))); if (SCAN[c]) m.userData.lay = LAY[SCAN[c]]; } return m; };
 const add = (g, geo, c, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, col(c)); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); g.add(m); return m; };
 

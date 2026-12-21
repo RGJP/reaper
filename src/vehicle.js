@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { GRAV } from './actor.js';
 import { bakeGeometry, vertexMat } from './merge.js';
-import { jeepBody, jeepGlass, wheel, JEEP, JEEP_SEAT, JEEP_WHEEL, COL, paint, box, cyl, side } from './props.js';
+import { jeepBody, jeepGlass, truckGlass, TRUCK_SEAT, TRUCK_WHEEL, wheel, JEEP, JEEP_SEAT, JEEP_WHEEL, COL, paint, box, cyl, side } from './props.js';
 import { clamp, damp } from './util.js';
 
 export const BIKE_COOLDOWN = 20;
@@ -212,19 +212,20 @@ export function placeRider(bike, model) {
 }
 
 
-// The inside of a 4x4 that is apart from its hull: the glass, the steering wheel that turns, and where two men sit.
+// The inside of a 4x4's or a truck's cab that is apart from its hull: the glass, the steering wheel that turns, and where two men sit.
 let rimGeo = null;
-export function jeepCab(body) {
+export function jeepCab(body, truck = false) {
+  const SEAT = truck ? TRUCK_SEAT : JEEP_SEAT, WHEEL = truck ? TRUCK_WHEEL : JEEP_WHEEL;
   if (!rimGeo) {
     const g = new THREE.Group(), T = (geo) => { const m = new THREE.Mesh(geo, paint(COL.black)); g.add(m); return m; };
     T(new THREE.TorusGeometry(0.17, 0.016, 8, 24)); T(new THREE.CylinderGeometry(0.045, 0.045, 0.03, 12)).rotation.x = Math.PI / 2;
     for (const a of [0, 2.2, -2.2]) { const m = T(new THREE.BoxGeometry(0.022, 0.15, 0.012)); m.rotation.z = a; m.position.set(-Math.sin(a) * 0.09, Math.cos(a) * 0.09, 0); }
     rimGeo = bakeGeometry(g);
   }
-  const glass = jeepGlass(); glass.renderOrder = 2; body.add(glass);
-  const col = new THREE.Group(); col.position.set(...JEEP_WHEEL); col.rotation.x = -0.35; body.add(col);
+  const glass = truck ? truckGlass() : jeepGlass(); glass.renderOrder = 2; body.add(glass);
+  const col = new THREE.Group(); col.position.set(...WHEEL); col.rotation.x = -0.35; body.add(col);
   const wheelM = new THREE.Mesh(rimGeo, vertexMat); col.add(wheelM);
-  const seats = [-1, 1].map((s) => { const o = new THREE.Group(); o.position.set(s * Math.abs(JEEP_SEAT[0]), JEEP_SEAT[1], JEEP_SEAT[2]); body.add(o); return o; }); // the driver's on the left, then the passenger's
+  const seats = [-1, 1].map((s) => { const o = new THREE.Group(); o.position.set(s * Math.abs(SEAT[0]), SEAT[1], SEAT[2]); body.add(o); return o; }); // the driver's on the left, then the passenger's
   return { glass, steering: wheelM, col, seats };
 }
 const _sc = new THREE.Vector3();

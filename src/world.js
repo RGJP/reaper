@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { painted, vertexMat, roomLit } from './merge.js';
 import { buildBase } from './bases.js';
-import { ANY_GLSL, dress, noiseMap, rockMaterial, surfUniforms, SURF_GLSL, LAY } from './surface.js';
+import { ANY_GLSL, cloudMap, dress, noiseMap, rockMaterial, surfUniforms, SURF_GLSL, LAY } from './surface.js';
 import { SURF } from './surfdata.js';
 import { ROCKS } from './rockdata.js';
 import { GUST_GLSL, Grass, bushFar, bushGeometry, fernGeometry, firFar, firGeometry, leafMaterial, leafyFar, leafyGeometry, paintFar } from './flora.js';
@@ -672,30 +672,32 @@ export class World {
     const skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
       uniforms: {
-        uNoise: { value: noiseMap }, uTime: { value: 0 },
+        uNoise: { value: noiseMap }, uTime: { value: 0 }, uSky: { value: cloudMap },
         top: { value: new THREE.Color('#3f6f9f') }, mid: { value: new THREE.Color('#93b1c8') }, bottom: { value: new THREE.Color('#dcefff') },
         sunDir: { value: new THREE.Vector3(0.45, 0.75, 0.35).normalize() }, uCover: { value: 0 }, uLight: { value: 1 }, uThermal: { value: 0 },
       },
       vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: `uniform sampler2D uNoise; uniform float uTime, uCover, uLight, uThermal; uniform vec3 top; uniform vec3 mid; uniform vec3 bottom; uniform vec3 sunDir; varying vec3 vP;
+      fragmentShader: `uniform sampler2D uNoise, uSky; uniform float uTime, uCover, uLight, uThermal; uniform vec3 top; uniform vec3 mid; uniform vec3 bottom; uniform vec3 sunDir; varying vec3 vP;
         void main(){
           float h = vP.y;
           vec3 c = mix(mid, top, smoothstep(0.0, 0.65, h));
           c = mix(bottom, c, smoothstep(-0.05, 0.16, h));
           float s = max(dot(normalize(vP), sunDir), 0.0);
-          // clouds on a flat layer overhead, lit from the sun's side
-          vec2 q = vP.xz / (max(h, 0.0) + 0.16) * 0.085 + vec2(uTime * 0.0011, uTime * 0.0004);
-          float n = texture2D(uNoise, q).r * 0.62 + texture2D(uNoise, q * 3.1).r * 0.26 + texture2D(uNoise, q * 9.0).r * 0.12;
-          float m = texture2D(uNoise, q + sunDir.xz * 0.02).r * 0.62 + texture2D(uNoise, q * 3.1 + sunDir.xz * 0.04).r * 0.26 + 0.06;
-          float cover = smoothstep(0.5 - uCover * 0.5, 0.78 - uCover * 0.4, n) * smoothstep(0.015 - uCover * 0.03, 0.22 - uCover * 0.12, h);
+          // photographed clouds (scripts/bake_sky.py): how much, how brightly lit, and a heavy deck for foul weather,
+          // turning slowly overhead. (No smaller copies of the picture: the angle jumps once round.)
+          float el = asin(clamp(h, 0.0, 1.0)) * 0.63662, az0 = atan(vP.z, vP.x) * 0.159155;
+          vec3 sk = textureLod(uSky, vec2(az0 + uTime * 0.00012, 0.002 + el * 0.996), 0.0).rgb, dk = textureLod(uSky, vec2(-az0 + uTime * 0.0002, 0.002 + el * 0.996), 0.0).rgb;
+          float cover = mix(sk.r, 1.0, smoothstep(0.15, 0.85, uCover)) * smoothstep(0.0, 0.05, h) * mix(0.6 + 0.4 * uCover, 1.0, smoothstep(0.03, 0.22, h));
           c += mix(vec3(0.75,0.8,0.9), vec3(1.0,0.9,0.68), uLight) * (pow(s, 900.0) * 3.0 * (1.0 - cover) + (pow(s, 12.0) * 0.18 + pow(s, 3.0) * 0.06) * uLight) * (1.0 - uCover * 0.85);
-          vec3 cl = mix(vec3(0.62,0.68,0.75), vec3(1.0,0.98,0.95), clamp(0.55 + (n - m) * 4.0 + s * 0.2, 0.0, 1.0));
-          cl = mix(cl, vec3(0.3, 0.32, 0.34) + (n - m) * 0.6, uCover * 0.85); // a grey, heavy deck
+          // lit by the sun of the hour: its colour on the bright side, the sky's own in the shade, brighter toward the sun
+          vec3 sunC = mix(vec3(1.0, 0.98, 0.94), bottom * 1.25, 0.45 * (1.0 - smoothstep(0.1, 0.55, sunDir.y)) + 0.12);
+          vec3 cl = mix(mix(top, bottom, 0.62) * 0.82, sunC, smoothstep(0.12, 0.95, sk.g)) + sunC * pow(s, 8.0) * 0.35 * (1.0 - sk.r * 0.6);
+          cl = mix(cl, vec3(0.42, 0.45, 0.48) * (0.35 + 1.15 * dk.b), smoothstep(0.1, 0.85, uCover)); // a grey, heavy deck
           cl *= uLight;
           // stars, where the night sky is clear
           vec3 sq = floor(vP * 420.0); float star = step(0.9982, fract(sin(dot(sq, vec3(12.9898, 78.233, 37.719))) * 43758.5453));
           c += star * (1.0 - uLight) * smoothstep(0.04, 0.3, h) * (0.5 + 0.5 * fract(sq.x * 0.37 + sq.z * 0.11)) * 0.9;
-          c = mix(c, cl, cover * (0.82 + uCover * 0.16));
+          c = mix(c, cl, cover * 0.96);
           // far ranges across the water, half lost in the haze (no mipmaps: the angle jumps once round)
           float az = atan(vP.z, vP.x) * 0.1592;
           float ridge = textureLod(uNoise, vec2(az * 2.0, 0.37), 0.0).r * 0.07 + textureLod(uNoise, vec2(az * 9.0, 0.71), 0.0).r * 0.022;
@@ -1661,7 +1663,7 @@ export class World {
     this.time += dt; this.eye = camPos;
     for (const fn of this.animated) fn(this.time);
     if (this.under) for (const u of this.under) { u.time.value = this.time; u.eye.value.set(camPos.x, camPos.z); u.mesh.visible = this.grassOn; }
-    if (this.grass) { this.grass.time.value = this.leafMat.userData.time.value = this.time; this.grass.eye.value.set(camPos.x, camPos.z); this.grass.mesh.visible = this.grassOn; }
+    if (this.grass) { this.grass.time.value = (this.reedTime || {}).value = this.leafMat.userData.time.value = this.time; this.grass.eye.value.set(camPos.x, camPos.z); this.grass.mesh.visible = this.grassOn; }
     this.skyUniforms.uTime.value = this.time;
     for (const u of this.waterUniforms) u.value = this.time;
     this.sky.position.copy(camPos);

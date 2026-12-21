@@ -151,6 +151,21 @@ export function fernGeometry(broad = false) {
   return P.geometry();
 }
 
+// A clump of reeds: tall blades from the grass pictures, drawn out long, with bulrushes standing among them.
+export function reedGeometry() {
+  const P = new Pile(), r = mulberry32(5);
+  for (let i = 0; i < 9; i++) {
+    const a = i * 2.4, d = 0.06 + r() * 0.3, h = 1.25 + r() * 0.85, w = 0.34 + r() * 0.16, x = Math.cos(a) * d, z = Math.sin(a) * d, b = a + 1.2 + r(), cx = Math.cos(b) * w, cz = Math.sin(b) * w, lx = Math.cos(a) * 0.16, lz = Math.sin(a) * 0.16, v0 = i & 1 ? 0.03 : 0.53, n = V(Math.cos(a) * 0.4, 0.9, Math.sin(a) * 0.4).normalize();
+    const j = [[-1, 0], [1, 0], [1, 1], [-1, 1]].map(([s, k]) => P.vert(V(x + s * cx + lx * k, -0.35 + (h + 0.35) * k, z + s * cz + lz * k), n, 0.45 + 0.6 * k, CELL(3, s < 0 ? 0.02 : 0.98, v0 + k * 0.45), 1));
+    P.x.push(j[0], j[1], j[2], j[0], j[2], j[3]);
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = r() * 6.28, d = Math.sqrt(r()) * 0.34, h = 1.5 + r() * 0.6, x = Math.cos(a) * d, z = Math.sin(a) * d;
+    P.solid(new THREE.CylinderGeometry(0.005, 0.008, h, 4, 1, true).translate(x, h / 2 - 0.35, z), '#8a8a52'); P.solid(new THREE.CapsuleGeometry(0.021, 0.15, 3, 8).translate(x, h - 0.46, z), '#7a4f30');
+  }
+  return P.geometry();
+}
+
 // Gusts: wide bands of stronger wind rolling over the island, about 6 m/s from the south-west, each
 // one bending the grass and leaning the plants as it passes. The same in every shader that sways.
 export const GUST_GLSL = `
