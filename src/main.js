@@ -414,7 +414,7 @@ class Game {
   }
   // rooms lit behind the windows: only after dark, and not to a thermal sight
   windowsLit() { const on = !!(this.tod && this.tod.night) && this.optic !== 'thermal'; const M = this.world.mats; for (const m of [M.winWarm, M.winCool, M.winHaloWarm, M.winHaloCool]) m.visible = on; }
-  // The campaign's clock, in hours: 40 minutes of play make a day.
+  // The campaign's clock, in hours: 20 minutes of play make a day.
   clock() { return this.save.clock ?? (this.save.clock = 6.2); }
   // the hour as the player's watch shows it: the running clock, or the hour each fixed setting stands for
   hourNow() { return this.cycle ? this.clock() : ({ dawn: 6.25, day: 12, dusk: 19, night: 23 })[this.settings.tod] ?? 12; }
@@ -750,7 +750,7 @@ class Game {
       this.time += dt;
       if ((this.clockT = (this.clockT || 0) - dt) <= 0) { this.clockT = 0.5; this.showClock(); }
       if (this.cycle) {
-        this.save.clock = (this.clock() + dt * 24 / (40 * 60)) % 24;
+        this.save.clock = (this.clock() + dt * 24 / (20 * 60)) % 24;
         if ((this.todT = (this.todT || 0) - dt) <= 0) { this.todT = 0.5; this.applyTod(todAt(this.save.clock), this.wx); }
       }
       this.player.update(dt, input);
