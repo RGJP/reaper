@@ -21,6 +21,7 @@ import { HUD } from './hud.js';
 import { Loot } from './loot.js';
 import { Player } from './player.js';
 import * as WEAPONS_MOD from './weapons.js';
+import { roomLight } from './merge.js';
 import { WEAPON_IDS, RARITY, updateRounds, clearRounds } from './weapons.js';
 import { Gun } from './guns.js';
 import { buildBikeMesh } from './vehicle.js';
@@ -396,7 +397,15 @@ class Game {
     if (night !== !!t.night && this.state === 'play' && this.hud) this.hud.toast(t.night ? (TOUCH ? 'Night falls: nods button under the minimap' : 'Night falls: L for nods') : 'First light', 3);
   }
   // rooms lit behind the windows: only after dark, and not to a thermal sight
-  windowsLit() { const on = !!(this.tod && this.tod.night) && this.optic !== 'thermal'; const M = this.world.mats; for (const m of [M.winWarm, M.winCool, M.winHaloWarm, M.winHaloCool]) m.visible = on; }
+  // After dark the rooms have their lights on (the enemy has no night vision): the inside of every building is lit
+  // (roomLight), so through a window you see the room itself, and a soft glow spills out round the frame. No longer
+  // a flat glowing pane over the glass.
+  windowsLit() {
+    const on = !!(this.tod && this.tod.night) && this.optic !== 'thermal'; const M = this.world.mats;
+    M.winWarm.visible = M.winCool.visible = false;
+    for (const m of [M.winHaloWarm, M.winHaloCool]) { m.visible = on; m.opacity = 0.16; }
+    roomLight.value.setRGB(1.0, 0.9, 0.74).multiplyScalar(on ? 0.62 : 0);
+  }
   // The campaign's clock, in hours: 20 minutes of play make a day.
   clock() { return this.save.clock ?? (this.save.clock = 6.2); }
   // the hour as the player's watch shows it: the running clock, or the hour each fixed setting stands for

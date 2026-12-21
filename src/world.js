@@ -2,7 +2,7 @@
 // red-rock desert, swamp and autumn woods) with hills, lakes, dirt paths and named locations.
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { painted, vertexMat } from './merge.js';
+import { painted, vertexMat, roomLit } from './merge.js';
 import { buildBase } from './bases.js';
 import { noiseMap, weathered } from './surface.js';
 import { GUST_GLSL, Grass, bushFar, bushGeometry, firFar, firGeometry, leafMaterial, leafyFar, leafyGeometry } from './flora.js';
@@ -1565,9 +1565,33 @@ export class World {
     this.instanced(mergeGeometries(bloom), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), flowers, { cast: false, receive: false, maxDist: 45 });
   }
 
+  // Which faces are indoors: a point a few cm off the face, along its normal, inside a building's walls and
+  // under its ceiling. So a wall's inner face is in, its outer face out; floors, ceilings and furniture in.
+  // At night these are lit by the room's own lights (see roomLight in merge.js), in daylight they are as before.
+  markIndoor(geo) {
+    const n = geo.attributes.position.count, a = new Float32Array(n);
+    geo.setAttribute('indoor', new THREE.BufferAttribute(a, 1));
+    geo.computeBoundingBox(); const bb = geo.boundingBox;
+    const hs = this.houses.filter((h) => h.maxX > bb.min.x - 0.5 && h.minX < bb.max.x + 0.5 && h.maxZ > bb.min.z - 0.5 && h.minZ < bb.max.z + 0.5 && h.top > bb.min.y && h.y0 < bb.max.y);
+    if (!hs.length || !geo.attributes.normal) return;
+    // judged per triangle, at its middle: a floor or ceiling slab runs under the walls, so its corners are
+    // outside the room though the face is in it
+    const P = geo.attributes.position.array, N = geo.attributes.normal.array, e = 0.06, I = geo.index ? geo.index.array : null;
+    const tris = I ? I.length : n;
+    for (let t = 0; t < tris; t += 3) {
+      const i0 = I ? I[t] : t, i1 = I ? I[t + 1] : t + 1, i2 = I ? I[t + 2] : t + 2;
+      if (a[i0] && a[i1] && a[i2]) continue;
+      let x = 0, y = 0, z = 0;
+      for (const i of [i0, i1, i2]) { x += P[i * 3] + N[i * 3] * e; y += P[i * 3 + 1] + N[i * 3 + 1] * e; z += P[i * 3 + 2] + N[i * 3 + 2] * e; }
+      x /= 3; y /= 3; z /= 3;
+      for (const h of hs) if (x > h.minX + 0.02 && x < h.maxX - 0.02 && z > h.minZ + 0.02 && z < h.maxZ - 0.02 && y > h.y0 && y < h.top) { a[i0] = a[i1] = a[i2] = 1; break; }
+    }
+  }
   finalizeParts() {
     for (const { mat, geos, k } of this.parts.values()) {
       if (!geos.length) continue;
+      const lam = mat.isMeshLambertMaterial || mat.isMeshStandardMaterial || mat.isMeshPhongMaterial;
+      if (lam && !mat.transparent) { for (const g of geos) this.markIndoor(g); roomLit(mat); }
       const g = mergeGeometries(geos);
       g.computeBoundingSphere();
       const mesh = new THREE.Mesh(g, mat);
