@@ -38,10 +38,12 @@ export class Heat {
     if (f.kind === 'flood' && f.lamp.heads === 0) return false;
     return !p || p.power !== false;
   }
+  // built while the game loads; and works out which base each light is in
+  prime() { if (this.group) return; this.build(); const L = this.g.campaign.lights; if (L && L.power && !L.powerMap) L.power({}, true); }
   update(dt) {
     const g = this.g, on = g.optic === 'thermal';
     if (!on) { if (this.group) this.group.visible = false; return; }
-    if (!this.group) { this.build(); const L = g.campaign.lights; if (L && L.power && !L.powerMap) L.power({}, true); } // (works out which base each light is in)
+    this.prime();
     this.group.visible = true;
     if ((this.t -= dt) > 0) return;
     const step = 0.25 - this.t; this.t = 0.25;

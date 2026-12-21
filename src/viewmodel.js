@@ -114,8 +114,34 @@ export class ViewModel {
   get(id, rarity) {
     const k = id + rarity;
     let g = this.guns.get(k);
-    if (!g) { g = new Gun(id, rarity); this.guns.set(k, g); this.root.add(g.group); g.group.visible = false; }
+    if (!g) { g = new Gun(id, rarity); this.guns.set(k, g); this.root.add(g.group); g.group.visible = false; this.fit(id, g); }
     return g;
+  }
+  // What a gun has only in this view. Made with the gun, while the game loads: anything made at the moment the sights
+  // first come up is built and compiled there and then, and the picture stalls.
+  fit(id, gun) {
+    const s = gun.spec;
+    if (s.flipEye || s.pipEye) { // a disc in the eyepiece that shows the magnified world
+      const e = s.flipEye || s.pipEye, d = (gun.pipDisc = new THREE.Mesh(new THREE.CircleGeometry(1, 48), this.pipMat));
+      d.position.set(e[0], e[1], e[2]); d.scale.setScalar(e[3]); d.renderOrder = 5; (s.flipEye ? gun.flipper : gun.pivot).add(d);
+    }
+    // The MP7's red dot is a short wide tube, so that down the sights the view is one clean circle; seen from the
+    // side (reloading, running) that reads as a ring. A longer housing in front of it fills it out to a proper
+    // tube, shown only while the sights are not up, so the view through it never changes.
+    if (id === 'smg') {
+      const m = this.hoodMat || (this.hoodMat = dress(new THREE.MeshStandardMaterial({ color: '#2a2c2f', roughness: 0.55, metalness: 0.35, side: THREE.DoubleSide }), 'paint', { tile: 0.2 }));
+      const h = (gun.dotHood = new THREE.Group()), add = (geo, z) => { const t = new THREE.Mesh(geo, m); t.position.set(0, 0.168, z); h.add(t); };
+      add(new THREE.CylinderGeometry(0.0285, 0.0285, 0.044, 32, 1, true).rotateX(Math.PI / 2), -0.058);
+      add(new THREE.TorusGeometry(0.0285, 0.0026, 8, 32), -0.08); add(new THREE.TorusGeometry(0.0287, 0.0022, 8, 32), -0.05);
+      gun.pivot.add(h);
+    }
+  }
+  // Everything this view will ever draw, drawn once for real (main.js warmUp): the reflections, every gun, hand and
+  // flame, and the world through a scope's eyepiece.
+  warm() {
+    const keep = this.gun, z = this.pipZoom; this.pipZoom = this.pipZoom || 6;
+    for (const g of this.guns.values()) if (g.pipDisc) { this.gun = g; g.pipDisc.visible = true; break; }
+    this.render(); this.gun = keep; this.pipZoom = z;
   }
 
   fire(def, id) {
@@ -146,22 +172,6 @@ export class ViewModel {
     const s = gun.spec, st = pl.gunState;
     gun.magState = pl.magState(); gun.pose(st.reload, st.shot, st.empty);
     const def = WEAPONS[held.id];
-    if ((s.flipEye || s.pipEye) && !gun.pipDisc) { // a disc in the eyepiece that shows the magnified world
-      const e = s.flipEye || s.pipEye, d = (gun.pipDisc = new THREE.Mesh(new THREE.CircleGeometry(1, 48), this.pipMat));
-      d.position.set(e[0], e[1], e[2]); d.scale.setScalar(e[3]); d.renderOrder = 5; (s.flipEye ? gun.flipper : gun.pivot).add(d);
-    }
-    // The MP7's red dot is a short wide tube, so that down the sights the view is one clean circle; seen from the
-    // side (reloading, running) that reads as a ring. A longer housing in front of it fills it out to a proper
-    // tube, shown only while the sights are not up, so the view through it never changes.
-    if (held.id === 'smg' && !gun.dotHood) {
-      const m = new THREE.MeshStandardMaterial({ color: '#2a2c2f', roughness: 0.55, metalness: 0.35, side: THREE.DoubleSide });
-      const h = (gun.dotHood = new THREE.Group());
-      const tubeG = new THREE.CylinderGeometry(0.0285, 0.0285, 0.044, 32, 1, true); tubeG.rotateX(Math.PI / 2);
-      const t = new THREE.Mesh(tubeG, m); t.position.set(0, 0.168, -0.058); h.add(t);
-      const lip = new THREE.Mesh(new THREE.TorusGeometry(0.0285, 0.0026, 8, 32), m); lip.position.set(0, 0.168, -0.08); h.add(lip);
-      const band = new THREE.Mesh(new THREE.TorusGeometry(0.0287, 0.0022, 8, 32), m); band.position.set(0, 0.168, -0.05); h.add(band);
-      gun.pivot.add(h);
-    }
     if (gun.dotHood) gun.dotHood.visible = !(pl.adsT > 0.3 && st.reload < 0); // hidden only while actually sighting
     // the MK18's magnifier when it is swung in; a scope's eyepiece whenever it is up at the eye
     // (the magnifier's glass shows the zoomed world all the way through its swing, never a blank lens)

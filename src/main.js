@@ -477,12 +477,19 @@ class Game {
     // compiled on the spot froze the game half a second (more on a phone) the first time. Compile them now.
     const C = this.campaign;
     if (!C.flashLight) { C.flashLight = new THREE.PointLight('#fff6e8', 0, 40, 1.6); this.scene.add(C.flashLight); }
-    C.flashLight.visible = true;
-    r.render(this.scene, this.camera);
-    C.flashLight.visible = false;
+    C.heat.prime(); // (what a thermal sight adds to the world)
+    C.heat.group.traverse((o) => { if (!o.visible) { o.visible = true; hidden.push(o); } if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
     const vm = this.view;
     vm.scene.traverse((o) => { if (!o.visible) { o.visible = true; hidden.push(o); } if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
-    r.autoClear = false; r.render(vm.scene, vm.cam); r.autoClear = true;
+    // A shader is compiled afresh for each kind of picture it is drawn into, so draw all of it by every road the game
+    // takes: straight to the screen (night vision, thermal, the Performance preset) and through the finishing pass,
+    // with that light off and on, the gun over it and the world in its scope each time.
+    const on = this.post.on;
+    for (const post of this.quality.post ? [false, true] : [false]) for (const lit of [true, false]) {
+      C.flashLight.visible = lit; this.post.on = post;
+      this.post.begin(); r.render(this.scene, this.camera); vm.warm(); this.post.end(0);
+    }
+    this.post.on = on;
     this.scene.remove(piece);
     for (const o of hidden) o.visible = false;
     for (const o of culled) o.frustumCulled = true;
