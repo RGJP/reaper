@@ -14,6 +14,10 @@ import { DIFFICULTY, beam } from './soldier.js';
 import { seeThrough } from './physics.js';
 import { touchKeys, TOUCH } from './touch.js';
 import { shatter } from './debris.js';
+import { CharacterModel } from './character.js';
+// the enemy's pilot, seen through the glass: flight suit, plate carrier, helmet
+const PILOT = { key: 'helipilot', shirt: '#5b6150', pants: '#545a4a', vest: '#3e4236', pouch: '#4b5041', shoes: '#2b2723', skin: '#b68663', hair: '#2a2119', helmet: '#3f443a' };
+const CREW_STATE = { speed: 0, back: false, crouch: false, onGround: true, mode: 'ground', pitch: 0, weapon: 'none', recoil: 0, using: false, riding: true, seat: 'heli' };
 
 const H = {
   fwd: 42, boost: 60, back: 10, side: 14, climb: 9, sink: 7, // m/s
@@ -21,29 +25,36 @@ const H = {
 };
 const burnt = new THREE.MeshLambertMaterial({ color: '#2b2826' });
 const discMat = new THREE.MeshBasicMaterial({ color: '#161718', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
-let hullGeo = null;
+let hullGeo = null, glassGeo = null;
+// the canopy: tinted, a little shine, the pilot plain to see through it
+const glassMat = new THREE.MeshPhongMaterial({ color: '#7d939a', specular: '#ffffff', shininess: 90, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide });
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const _v = new THREE.Vector3(), _d = new THREE.Vector3(), _w = new THREE.Vector3();
-const _b = new THREE.Vector3(); // for blast() alone, so the point it is handed is never its own scratch
+const _b = new THREE.Vector3(), _sc = new THREE.Vector3(); // for blast() alone, so the point it is handed is never its own scratch
 
 function heliMesh() {
-  if (!hullGeo) hullGeo = bakeGeometry(helicopter(undefined, undefined, false));
+  if (!hullGeo) { // the canopy is kept out of the bake: it is glass, to see the pilot through
+    const h = helicopter(undefined, undefined, false), gl = h.children.find((o) => o.userData.glass);
+    h.remove(gl); hullGeo = bakeGeometry(h); glassGeo = gl.geometry;
+  }
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   body.position.y = 1.8; // it pitches and rolls about its middle
   const hull = new THREE.Mesh(hullGeo, vertexMat); hull.position.y = -1.8; hull.castShadow = hull.receiveShadow = true; body.add(hull);
-  const main = new THREE.Group(); main.position.set(0, 2.82 - 1.8, 0.05); body.add(main);
+  const glass = new THREE.Mesh(glassGeo, glassMat); glass.renderOrder = 2; hull.add(glass);
+  const seat = new THREE.Group(); seat.position.set(0.3, 0.8 - 1.8, -0.06); body.add(seat); // the pilot's, on the right: his feet on the floor
+  const main = new THREE.Group(); main.position.set(0, 2.7 - 1.8, -0.4); body.add(main);
   const blades = [];
   for (let i = 0; i < 6; i++) { // the MH-6M's six-blade rotor
     const b = new THREE.Group(); b.rotation.y = i * Math.PI / 3; main.add(b);
-    box(b, '#26282a', 3.4, 0.04, 0.2, 1.9, 0, 0);
+    box(b, '#26282a', 3.9, 0.04, 0.2, 2.15, 0, 0);
     b.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     blades.push(b);
   }
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(3.6, 40), discMat); disc.rotation.x = -Math.PI / 2; main.add(disc);
-  const tail = new THREE.Group(); tail.position.set(-0.24, 1.95 - 1.8, 4.95); body.add(tail); // on the left of the tail
-  box(tail, '#26282a', 0.04, 1.3, 0.13, 0, 0, 0);
-  const tdisc = new THREE.Mesh(new THREE.CircleGeometry(0.66, 20), discMat); tdisc.rotation.y = Math.PI / 2; tail.add(tdisc);
-  return { root, body, hull, main, blades, disc, tail, tdisc };
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(4.1, 40), discMat); disc.rotation.x = -Math.PI / 2; main.add(disc);
+  const tail = new THREE.Group(); tail.position.set(-0.22, 2.2 - 1.8, 4.8); body.add(tail); // on the left of the tail
+  box(tail, '#26282a', 0.04, 1.4, 0.13, 0, 0, 0);
+  const tdisc = new THREE.Mesh(new THREE.CircleGeometry(0.7, 20), discMat); tdisc.rotation.y = Math.PI / 2; tail.add(tdisc);
+  return { root, body, hull, main, blades, disc, tail, tdisc, seat, glass };
 }
 
 // read-outs while flying
@@ -90,7 +101,22 @@ export class Helicopter {
     for (const c of this.colliders) P.remove(c); this.colliders.length = 0; this.parked = false;
   }
   seat(out) { return out.copy(this.pos); }
-  dispose() { this.unpark(); this.mesh.root.removeFromParent(); }
+  // Put a character in the pilot's seat, sat down with his hands on the controls (see CharacterModel).
+  seatRider(model) {
+    const s = this.mesh.seat; s.updateWorldMatrix(true, false);
+    s.matrixWorld.decompose(model.root.position, model.root.quaternion, _sc);
+    model.body.rotation.set(0, 0, 0);
+  }
+  dispose() { this.unpark(); this.mesh.root.removeFromParent(); if (this.crew) this.crew.root.removeFromParent(); }
+  // An enemy machine has its own pilot at the controls, posed only when someone is near enough to see him.
+  poseCrew(dt) {
+    const near = !this.rider && !this.shattered && !this.dead && this.ai && this.ai.phase !== 'crew' && this.mesh.root.visible && this.game.camera.position.distanceToSquared(this.pos) < 160 * 160;
+    if (!near) { if (this.crew) this.crew.root.visible = false; return; }
+    if (!this.crew) { this.crew = new CharacterModel(PILOT); this.game.scene.add(this.crew.root); }
+    this.crew.root.visible = true;
+    this.crew.update(dt, CREW_STATE);
+    this.seatRider(this.crew);
+  }
 
   // taken: the objective is met by flying it away from them
   stolen() {
@@ -133,7 +159,7 @@ export class Helicopter {
     const g = this.game, pl = g.player, m = this.mesh;
     m.disc.visible = m.tdisc.visible = false;
     shatter(m.root, _b.copy(this.pos).setY(this.pos.y + 1.2), { keep: 0.35, pieces: 38, force: 1.2 }); // blown to pieces (see debris.js)
-    this.shattered = true; m.root.visible = false;
+    this.shattered = true; m.root.visible = false; if (this.crew) this.crew.root.visible = false;
     if (pl.ride === this) { pl.dismount(); if (explode) pl.takeRaw(250, 'crash'); }
     if (explode) g.campaign.explode(this.pos.clone().setY(this.pos.y + 1.5), 14, 160); // its own vector: blast() below reuses _v
     this.vel.set(0, 0, 0); this.onGround = this.landed = true;
@@ -392,6 +418,7 @@ export class Helicopter {
     m.body.rotation.set(this.pitch, 0, this.roll, 'YXZ');
     m.main.rotation.y = this.spin;
     m.tail.rotation.x = this.spin * 4.6;
+    this.poseCrew(dt);
     const blur = clamp((this.rpm - 0.35) * 1.6, 0, 1);
     for (const b of m.blades) { b.visible = blur < 0.75; b.rotation.z = (1 - this.rpm) * -0.05 + (this.landed ? 0 : 0.03); }
     discMat.opacity = 0.28 * blur; m.disc.visible = m.tdisc.visible = blur > 0.02 && !this.dead;

@@ -304,7 +304,7 @@ export function buildBase(W, p) {
       box(COL.asphalt, cx, -0.4, cz, r * 2, 0.45, r * 2, true);
       for (let i = 0; i < 28; i++) { const a = i / 28 * Math.PI * 2, g = new THREE.BoxGeometry(r * 0.2, 0.02, 0.3); g.rotateY(-a + Math.PI / 2); W.fmesh(f0, g, cx + Math.cos(a) * r * 0.8, 0.07, cz + Math.sin(a) * r * 0.8, P.paint(COL.white)); }
       // the helicopter on the pad: blow it up, or steal it and fly it off
-      const ht = target('heli', 'Destroy or steal the attack helicopter', P.helicopter(), cx, cz - 1, 0, 13); ht.solids = [solid(cx, cz - 1.2, 2.4, 2.7, 4.2), solid(cx, cz + 2.35, 0.6, 2.4, 3.7)];
+      const ht = target('heli', 'Destroy or steal the attack helicopter', P.helicopter(), cx, cz - 1, 0, 13); ht.solids = [solid(cx, cz - 1.2, 2.4, 2.7, 4.2), solid(cx, cz + 2.4, 0.6, 2.6, 3.9)];
       put(P.barrels(4, COL.red), cx - qx * (r + 1), cz + qz * (r - 1)); solid(cx - qx * (r + 1), cz + qz * (r - 1), 1.3, 0.9, 1.3);
       for (const [a, b] of [[-1, -1], [1, 1]]) { const x = cx + a * (r - 0.5), z = cz + b * (r - 0.5); box(COL.yellow, x, 0, z, 0.2, 0.3, 0.2, false); }
       post(cx - qx * (r + 1.5), cz, laneYaw(qx), 'guard');

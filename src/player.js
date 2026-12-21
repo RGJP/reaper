@@ -270,7 +270,7 @@ export class Player extends Actor {
     if (!placed) this.pos.copy(b.pos).setY(b.pos.y + (b.car ? 2.3 : 1.2));
     this.vel.set(b.vel.x * 0.3, 0, b.vel.z * 0.3);
     this.model.body.rotation.set(0, 0, 0);
-    this.animState.riding = false;
+    this.animState.riding = false; this.animState.seat = null;
     g.audio.setEngine(0, 0);
   }
   // Out of the door of a flying helicopter: free fall, and the aircraft goes down on its own.
@@ -279,7 +279,7 @@ export class Player extends Actor {
     this.riding = false; b.rider = null; this.ride = null;
     this.pos.set(b.pos.x - rx * 2.6, b.pos.y + 0.4, b.pos.z - rz * 2.6);
     this.vel.copy(b.vel); this.vel.x -= rx * 2.5; this.vel.z -= rz * 2.5; this.vel.y = Math.min(this.vel.y, 0);
-    this.model.body.rotation.set(0, 0, 0); this.animState.riding = false;
+    this.model.body.rotation.set(0, 0, 0); this.animState.riding = false; this.animState.seat = null;
     this.onGround = false; this.chute = 'fall'; this.chuteYaw = this.bodyYaw = this.yaw; this.chuteBank = 0;
     b.abandon();
     g.audio.gear();
@@ -357,7 +357,8 @@ export class Player extends Actor {
     this.animState.weapon = 'none';
     this.setHeld(null);
     this.updateModel(dt);
-    if (!b.car) placeRider(b, this.model);
+    this.animState.seat = b.heli ? 'heli' : null;
+    if (b.heli) b.seatRider(this.model); else if (!b.car) placeRider(b, this.model);
     this.updateCamera(dt);
     if (input.hit('KeyE')) {
       if (b.heli && !b.landed && b.pos.y - g.world.heightAt(b.pos.x, b.pos.z) > 2) this.bail();
@@ -1291,7 +1292,7 @@ export class Player extends Actor {
       yaw += 0.75 * this.side * e; pitch = lerp(pitch, -0.12, e); shoulder *= 1 - 0.6 * e; dist = lerp(dist, 2.5, e);
     }
     // Hide our own body in first person, but keep the ragdoll on death.
-    this.model.root.visible = !fp && !(this.riding && this.ride.car);
+    this.model.root.visible = !fp && !(this.riding && this.ride.car && !this.ride.heli); // a car hides its driver; the helicopter's pilot sits behind glass
     // Down the sights the view holds exactly where it is pointed: no drift, no breathing sway (easier to
     // play). Whether the rifle is rested on cover is still worked out, for the stance readout.
     if (fp && this.alive) { if ((this.restT2 = (this.restT2 || 0) - dt) <= 0) { this.restT2 = 0.15; this.rested = !this.prone && this.restCheck(); } }

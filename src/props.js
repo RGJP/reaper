@@ -141,42 +141,73 @@ export function apc(c = COL.olive, dark = COL.oliveDark) {
 // Utility helicopter, 15 m nose to tail.
 // An MH-6M Little Bird: the small, quick special-operations helicopter. An egg of a cabin with a wrap-round
 // canopy and the doors off, a slim boom to a T of a tail with its rotor on the left, skids, and an M134
-// minigun outboard on each side with its ammunition can. About 7.2 m from nose to tail, 2.7 m tall;
-// the six-blade main rotor, 7.2 m across, turns on a hub at 2.82 m. Faces -Z.
+// minigun outboard on each side with its ammunition can. About 7.3 m from nose to tail, 2.7 m tall;
+// the six-blade main rotor, 8.2 m across, turns on a hub at 2.7 m, over the front seats. Faces -Z.
 export function helicopter(c = '#4a4c40', dark = '#33352d', rotors = true) {
   const g = new THREE.Group(), V3 = (x, y, z) => new THREE.Vector3(x, y, z), glass = '#4a5a60';
-  // the cabin, turned on a lathe about its own length: blunt and round at the nose, tapering into the boom
-  const Z0 = -2.0, L = 3.7, R = 0.82, Y = 1.55, SX = 0.86;
-  const rad = (u) => R * Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(u, 0.72))), 0.7);
-  const shell = (u0, u1, k, col, phi0 = 0, phiL = Math.PI * 2, n = 24) => {
+  // The cabin, turned on a lathe about its own length: a blunt round nose, the fullest a little ahead of the
+  // middle, the back rounded off and swept up into the boom (each ring lifted more towards the rear), as
+  // in side-on photographs of the MH-6M.
+  const Z0 = -2.0, L = 3.75, R = 0.92, Y = 1.5, SX = 0.8;
+  const rad = (u) => R * Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(u, 0.8))), 0.5);
+  const lift = (u) => 0.6 * Math.pow(Math.max(0, (u - 0.5) / 0.5), 1.6);
+  const shell = (u0, u1, k, col, phi0 = 0, phiL = Math.PI * 2, n = 24, inside = false) => {
     const pts = [];
     for (let i = 0; i <= n; i++) { const u = u0 + (u1 - u0) * i / n; pts.push(new THREE.Vector2(Math.max(0.002, rad(u) * k), Z0 + L * u)); }
-    const geo = new THREE.LatheGeometry(pts, 28, phi0, phiL); geo.rotateX(Math.PI / 2); geo.scale(SX, 1, 1); geo.translate(0, Y, 0);
+    const geo = new THREE.LatheGeometry(pts, 28, phi0, phiL); geo.rotateX(Math.PI / 2); geo.scale(SX, 1, 1);
+    const P = geo.attributes.position;
+    for (let i = 0; i < P.count; i++) P.setY(i, P.getY(i) + Y + lift((P.getZ(i) - Z0) / L));
+    if (inside) { const I = geo.index; for (let i = 0; i < I.count; i += 3) { const t = I.getX(i); I.setX(i, I.getX(i + 1)); I.setX(i + 1, t); } }
+    geo.computeVertexNormals();
     const m = new THREE.Mesh(geo, paint(col)); g.add(m); return m;
   };
-  shell(0, 1, 1, c);
-  // (on the lathe, phi = PI is the top of the cabin, PI -/+ a quarter turn its right and left sides)
-  shell(0.03, 0.4, 1.015, glass, Math.PI - 1.95, 3.9); // the canopy, down round the chin
-  for (const s of [-1, 1]) shell(0.43, 0.66, 1.012, '#111314', Math.PI + s * 0.32 - (s < 0 ? 1.25 : 0), 1.25, 8); // the open doorways
-  box(g, dark, 0.05, 0.05, 1.5, 0, 2.33, -0.95, -0.32); // the canopy's centre frame
-  for (const s of [-1, 1]) box(g, dark, 0.05, 0.95, 0.06, s * 0.66, 1.62, -0.42, -0.1); // the door pillar
-  // engine cowling, mast and hub on the roof, the exhaust out the back
-  const cow = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), paint(dark)); cow.scale.set(0.42, 0.3, 0.95); cow.position.set(0, 2.18, 0.55); g.add(cow);
-  cyl(g, dark, 0.12, 0.16, 0.42, 0, 2.55, 0.05, 0, 0, 0, 10); cyl(g, COL.black, 0.09, 0.09, 0.3, 0, 2.2, 1.45, Math.PI / 2 + 0.3, 0, 0, 8);
-  cyl(g, dark, 0.3, 0.3, 0.12, 0, 2.82, 0.05, 0, 0, 0, 14); cyl(g, COL.black, 0.12, 0.12, 0.14, 0, 2.94, 0.05, 0, 0, 0, 10);
-  for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; box(g, dark, 0.44, 0.08, 0.1, Math.cos(a) * 0.36, 2.82, 0.05 - Math.sin(a) * 0.36, 0, a); } // the blade grips
-  // the boom and the tail: stabiliser with end plates, the upper and lower fins, a tail skid
-  cyl(g, c, 0.09, 0.24, 3.5, 0, 1.8, 3.05, Math.PI / 2, 0, 0, 12);
-  box(g, c, 1.4, 0.05, 0.32, 0, 1.86, 4.5);
-  for (const s of [-1, 1]) box(g, c, 0.04, 0.4, 0.3, s * 0.71, 1.86, 4.52, 0, 0, s * 0.15);
-  box(g, c, 0.05, 0.85, 0.46, 0, 2.26, 4.9, 0.45); box(g, c, 0.05, 0.58, 0.34, 0, 1.46, 4.85, -0.45);
-  rod(g, dark, 0.02, V3(0, 1.22, 4.95), V3(0, 1.04, 5.2), 5);
-  box(g, dark, 0.14, 0.16, 0.22, -0.12, 1.95, 4.95); // tail rotor gearbox
+  // (on the lathe, phi = PI is the top of the cabin, PI -/+ a quarter turn its sides)
+  // The skin, open where the canopy is and at both doorways (flown doors-off), and lined inside.
+  const G0 = Math.PI - 1.95, GL = 3.9, DW = 2.0;
+  shell(0, 0.03, 1, c);
+  shell(0.03, 0.4, 1, c, G0 + GL, Math.PI * 2 - GL, 16); // the belly under the canopy
+  shell(0.4, 0.43, 1.006, dark, 0, Math.PI * 2, 2); // the frame between the canopy and the doorways
+  shell(0.43, 0.64, 1, c, Math.PI - 0.32, 0.64, 8); // the roof between the doorways
+  shell(0.43, 0.64, 1, c, Math.PI + 0.32 + DW, Math.PI * 2 - 0.64 - 2 * DW, 12); // and the floor
+  shell(0.64, 1, 1, c);
+  shell(0.02, 0.64, 0.965, '#2b2d2b', 0, Math.PI * 2, 20, true); // the lining, seen from inside
+  shell(0.03, 0.4, 1.012, glass, G0, GL, 16).userData.glass = true; // the canopy
+  box(g, dark, 0.05, 0.05, 1.45, 0, 2.2, -1.05, -0.42); // its centre frame
+  // inside: floor, the bulkhead behind the seats, two seats, the instrument panel, dual controls
+  box(g, '#262826', 0.86, 0.04, 2.3, 0, 0.79, -0.7);
+  const bh = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.82, 0.03, 22), paint('#30322f')); bh.scale.x = SX; bh.rotation.x = Math.PI / 2; bh.position.set(0, Y + lift(0.64), Z0 + L * 0.64); g.add(bh);
+  for (const s of [-1, 1]) {
+    box(g, '#3b3c37', 0.42, 0.09, 0.46, s * 0.3, 1.02, 0.03); // seat pan
+    box(g, '#3b3c37', 0.42, 0.62, 0.09, s * 0.3, 1.36, 0.3, -0.12); // and back
+    box(g, '#55574c', 0.36, 0.05, 0.4, s * 0.3, 1.075, 0.03); // cushion
+    rod(g, COL.black, 0.018, V3(s * 0.33, 0.8, -0.31), V3(s * 0.33, 1.33, -0.36), 6); // cyclic
+    box(g, COL.black, 0.045, 0.09, 0.045, s * 0.33, 1.37, -0.365);
+    rod(g, COL.black, 0.016, V3(s * 0.3 - 0.22, 0.92, 0.12), V3(s * 0.3 - 0.22, 1.2, -0.14), 6); // collective
+    for (const e of [-1, 1]) box(g, '#1d1e1d', 0.08, 0.03, 0.16, s * 0.3 + e * 0.12, 0.83, -0.9); // pedals
+  }
+  box(g, '#1f2120', 0.92, 0.3, 0.08, 0, 1.3, -1.22, 0.45); // instrument panel
+  box(g, '#151615', 0.96, 0.04, 0.26, 0, 1.47, -1.13, 0.1); // glare shield
+  box(g, '#465a4c', 0.24, 0.16, 0.012, -0.2, 1.31, -1.27, 0.45); box(g, '#465a4c', 0.24, 0.16, 0.012, 0.2, 1.31, -1.27, 0.45); // the displays
+  // engine fairing along the roof into the boom, mast and hub over the front seats, the exhaust out the back
+  const cow = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 10), paint(c)); cow.scale.set(0.46, 0.4, 1.6); cow.position.set(0, 2.14, 0.75); g.add(cow);
+  box(g, c, 0.62, 0.2, 1.1, 0, 2.38, 0.15); // the flat top of the fairing under the mast
+  cyl(g, dark, 0.12, 0.16, 0.3, 0, 2.55, -0.4, 0, 0, 0, 10); cyl(g, COL.black, 0.09, 0.09, 0.3, 0, 2.1, 2.2, Math.PI / 2 + 0.35, 0, 0, 8);
+  cyl(g, dark, 0.3, 0.3, 0.12, 0, 2.7, -0.4, 0, 0, 0, 14); cyl(g, COL.black, 0.12, 0.12, 0.14, 0, 2.82, -0.4, 0, 0, 0, 10);
+  for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; box(g, dark, 0.44, 0.08, 0.1, Math.cos(a) * 0.36, 2.7, -0.4 - Math.sin(a) * 0.36, 0, a); } // the blade grips
+  // the boom, thick where it leaves the cabin; the tail: a tall swept fin with the stabiliser on top and
+  // its end plates, a short lower fin with the tail skid hooked under it, the rotor on the left
+  cyl(g, c, 0.08, 0.3, 3.4, 0, 2.17, 3.45, Math.PI / 2 - 0.03, 0, 0, 14);
+  box(g, c, 0.05, 1.2, 0.5, 0, 2.82, 4.86, 0.45); // upper fin
+  box(g, c, 1.4, 0.05, 0.36, 0, 3.38, 5.14); // stabiliser
+  for (const s of [-1, 1]) box(g, c, 0.04, 0.36, 0.3, s * 0.7, 3.27, 5.14, 0, 0, s * 0.3); // end plates, drooping
+  box(g, c, 0.05, 0.7, 0.36, 0, 1.85, 4.92, -0.55); // lower fin
+  rod(g, dark, 0.02, V3(0, 1.53, 5.06), V3(0, 1.32, 5.28), 5); rod(g, dark, 0.02, V3(0, 1.32, 5.28), V3(0, 1.4, 5.4), 5); // tail skid
+  box(g, dark, 0.14, 0.18, 0.22, -0.1, 2.2, 4.8); // tail rotor gearbox
   // skids on their bent cross tubes
   for (const s of [-1, 1]) {
-    rod(g, dark, 0.05, V3(s * 0.95, 0.07, -1.55), V3(s * 0.95, 0.07, 1.5), 8);
-    rod(g, dark, 0.05, V3(s * 0.95, 0.07, -1.55), V3(s * 0.95, 0.3, -1.95), 8);
-    for (const z of [-0.85, 0.8]) { rod(g, dark, 0.055, V3(s * 0.95, 0.07, z), V3(s * 0.62, 0.62, z), 8); rod(g, dark, 0.055, V3(s * 0.62, 0.62, z), V3(s * 0.3, 0.82, z), 8); }
+    rod(g, dark, 0.05, V3(s * 0.95, 0.07, -1.6), V3(s * 0.95, 0.07, 1.55), 8);
+    rod(g, dark, 0.05, V3(s * 0.95, 0.07, -1.6), V3(s * 0.95, 0.3, -1.98), 8);
+    for (const z of [-0.75, 0.85]) { rod(g, dark, 0.055, V3(s * 0.95, 0.07, z), V3(s * 0.62, 0.62, z), 8); rod(g, dark, 0.055, V3(s * 0.62, 0.62, z), V3(s * 0.3, 0.82, z), 8); }
   }
   // the miniguns: a pylon through the cabin floor, the six barrels forward, the ammunition can and its feed
   rod(g, dark, 0.05, V3(-1.4, 0.98, -0.2), V3(1.4, 0.98, -0.2), 8);
@@ -198,10 +229,10 @@ export function helicopter(c = '#4a4c40', dark = '#33352d', rotors = true) {
   if (!rotors) return g;
   // parked: six blades drooping on the hub, the tail rotor's two
   for (let i = 0; i < 6; i++) {
-    const b = new THREE.Group(); b.position.set(0, 2.82, 0.05); b.rotation.y = i * Math.PI / 3 + 0.3; g.add(b);
-    box(b, '#26282a', 1.7, 0.04, 0.2, 1.05, -0.03, 0, 0, 0, -0.02); box(b, '#26282a', 1.7, 0.04, 0.2, 2.72, -0.1, 0, 0, 0, -0.07);
+    const b = new THREE.Group(); b.position.set(0, 2.7, -0.4); b.rotation.y = i * Math.PI / 3 + 0.3; g.add(b);
+    box(b, '#26282a', 1.95, 0.04, 0.2, 1.17, -0.03, 0, 0, 0, -0.02); box(b, '#26282a', 1.95, 0.04, 0.2, 3.1, -0.12, 0, 0, 0, -0.07);
   }
-  box(g, '#26282a', 0.04, 1.3, 0.13, -0.24, 1.95, 4.95, 0.4);
+  box(g, '#26282a', 0.04, 1.4, 0.13, -0.22, 2.2, 4.8, 0.4);
   return g;
 }
 
