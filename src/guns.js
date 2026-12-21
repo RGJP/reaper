@@ -688,7 +688,7 @@ const BUILD = {
   },
   // The lure dart pistol: the M9's frame and grip, but a tall squared launcher housing on top, a fat short
   // dart barrel, a gas cylinder under it, and the sonar mark on its back and side.
-  lure(b, p) {
+  lureGrey(b, p) {
     const W = '#e9e6da';
     m9Lower(b, 948); // the M9's frame, guard, trigger, hammer and grip, the frame stopping short where the gas cylinder takes over
     // the gas cylinder under the barrel, a knurled cap at its front
@@ -719,7 +719,8 @@ const BUILD = {
       const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
       lureDecal = new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.6, metalness: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
     }
-    const back = new THREE.Mesh(new THREE.PlaneGeometry(0.028, 0.028), lureDecal); back.position.set(0, 0.009, 0.1312); back.rotation.x = 0.2; back.renderOrder = 4; p.add(back); // on the sloped back face
+    // the sloped back face, where the eye looks down the sights, carries no mark: a plain ribbed plate over it
+    box(b, 0.036, 0.04, 0.005, 0, 0.011, 0.1342, K, 0.2); for (let i = 0; i < 4; i++) box(b, 0.03, 0.0032, 0.003, 0, -0.003 + i * 0.0105, 0.1376 + i * 0.0021, P, 0.2);
     const side = new THREE.Mesh(new THREE.PlaneGeometry(0.034, 0.034), lureDecal); side.position.set(-0.0245, 0.016, -0.03); side.rotation.y = -Math.PI / 2; side.renderOrder = 4; p.add(side);
     // the cocking knob at the back of the housing (moves when it fires)
     const slide = new THREE.Group(); slide.position.set(0, 0.037, 0.128);
@@ -732,6 +733,16 @@ const BUILD = {
   },
 };
 let lureDecal = null;
+// The lure pistol, in dark blue: the M9's frame and the launcher are built in grey (above), then each grey of that
+// one gun is swapped for a navy of about the same lightness. The real pistol and the rest keep their gunmetal.
+const LURE_BLUE = {};
+for (const [from, to] of [[K, '#1c2c52'], [D, '#233862'], [S, '#304c86'], [ST, '#4c6ba6'], [P, '#101a36'], ['#303236', '#1f3058'], ['#45484d', '#34508a'], ['#101113', '#0a1226']]) LURE_BLUE[col(from).color.getHexString()] = to;
+BUILD.lure = (b, p) => {
+  const spec = BUILD.lureGrey(b, p);
+  const tint = (o) => o && o.traverse((m) => { if (m.isMesh && m.material && !m.material.map) { const to = LURE_BLUE[m.material.color.getHexString()]; if (to) m.material = col(to); } });
+  tint(b); tint(spec.mag); tint(spec.bolt);
+  return spec;
+};
 
 // The mark's colour, worn down to something that belongs on a gun.
 const MARK = '#ff00fe'; // stands in for a mark's colour in a shared build
