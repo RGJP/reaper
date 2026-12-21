@@ -279,7 +279,7 @@ export class ViewModel {
     pc.position.copy(cam.position); pc.quaternion.copy(cam.quaternion); pc.updateProjectionMatrix(); pc.updateMatrixWorld();
     pc.layers.mask = cam.layers.mask;
     const sh = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false; // the shadows from this frame will do
-    r.setRenderTarget(this.pipRT); r.clear(); r.render(this.g.scene, pc); r.setRenderTarget(null);
+    const prevRT = r.getRenderTarget(); r.setRenderTarget(this.pipRT); r.clear(); r.render(this.g.scene, pc); r.setRenderTarget(prevRT);
     r.shadowMap.autoUpdate = sh;
     u.box.value.set(cx - rad, cy - rad, rad * 2, rad * 2);
     u.ring.value = Math.tan(0.0115 * MAG) / half * H / 2; // the holo's ring, three times larger

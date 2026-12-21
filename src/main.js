@@ -22,6 +22,7 @@ import { Loot } from './loot.js';
 import { Player } from './player.js';
 import * as WEAPONS_MOD from './weapons.js';
 import { roomLight } from './merge.js';
+import { Post } from './post.js';
 import { WEAPON_IDS, RARITY, updateRounds, clearRounds } from './weapons.js';
 import { Gun } from './guns.js';
 import { buildBikeMesh } from './vehicle.js';
@@ -58,8 +59,8 @@ const updateMatrixWorld = THREE.Object3D.prototype.updateMatrixWorld;
 THREE.Object3D.prototype.updateMatrixWorld = function (force) { if (this.visible) updateMatrixWorld.call(this, force); };
 
 const QUALITY = {
-  high: { ratio: 2, shadow: 2048, grass: true, view: 1 },
-  balanced: { ratio: 1.5, shadow: 2048, grass: true, view: 1 },
+  high: { ratio: 2, shadow: 2048, grass: true, view: 1, post: true },
+  balanced: { ratio: 1.5, shadow: 2048, grass: true, view: 1, post: true },
   performance: { ratio: 1, shadow: 1024, grass: true, view: 0.8 },
 };
 // The hour the operation runs at: where the sun stands, its colour, and the tint of the sky and haze.
@@ -229,6 +230,7 @@ class Game {
     r.toneMappingExposure = 1.05;
     r.outputColorSpace = THREE.SRGBColorSpace;
     document.getElementById('app').appendChild(r.domElement);
+    this.post = new Post(r); // bloom, grade and finish (High and Balanced): see post.js
 
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.Fog('#cfe7fa', 90, 420);
@@ -670,6 +672,12 @@ class Game {
     if (!this.player.alive) { clearRounds(); this.campaign.redeploy(); }
   }
 
+  // the finishing pass: on the High and Balanced presets, with bare eyes (night vision and thermal keep their own look)
+  postOn() {
+    const on = !!(this.quality && this.quality.post) && (this.optic || 'off') === 'off' && this.settings.post !== false;
+    this.post.on = on;
+    if (on && ((this.postT = (this.postT || 0) - 1) <= 0)) { this.postT = 30; const p = this.player && this.player.pos; this.post.grade({ hour: this.hourNow(), night: !!(this.tod && this.tod.night) }, p ? this.world.biomeAt(p.x, p.z)[1] || 0 : 0); }
+  }
   frame() {
     this.timer.update(); const rawDt = this.timer.getDelta(); const dt = Math.min(0.05, rawDt);
     this.fit();
@@ -691,7 +699,7 @@ class Game {
       this.updateAtmosphere(dt, true);
       this.world.update(dt, this.camera.position, this.scene.fog.far);
       this.shadows(this.sun.target.position.set(hq.x, hq.h, hq.z));
-      this.renderer.render(this.scene, this.camera);
+      this.postOn(); this.post.begin(); this.renderer.render(this.scene, this.camera); this.post.end(this.menuT);
       input.endFrame();
       return;
     }
@@ -708,8 +716,10 @@ class Game {
     // down the sights our body is out of view, but it still casts its shadow
     const root = this.player.model.root, unseen = this.player.fp && !root.visible;
     if (unseen) { root.visible = true; this.camera.layers.disable(OWN); }
+    this.postOn(); this.post.begin();
     if (scoped) this.scope.render();
     else { this.renderer.render(this.scene, this.camera); if (this.view.active && this.view.gun) this.view.render(); }
+    this.post.end(this.time || 0);
     if (unseen) { root.visible = false; this.camera.layers.enable(OWN); }
     input.endFrame();
   }
