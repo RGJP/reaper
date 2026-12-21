@@ -35,6 +35,9 @@ Corvane's helicopters on the ground.
   enemy icons, where the ammo counter only tells you how full the magazine feels. At night an alarm
   sends parachute flares up over the base, lighting the ground for half a minute.
 - **Realistic difficulty**: sharper, quicker enemies, and both sides go down in a few hits.
+- **After action**: every site cleared gets a report (time on site, enemies down, rounds fired and
+  accuracy, whether you were seen and whether the alarm went up) and a rating: GHOST, QUIET or LOUD.
+- **Vibration** on phones: a tick for each shot, a thump when hit, a rumble for a blast close by.
 - Your kit (ammo, weapons unlocked, medical supplies) is saved with the campaign.
 
 Built with [three.js](https://threejs.org/) and [Vite](https://vite.dev/). Every model and
