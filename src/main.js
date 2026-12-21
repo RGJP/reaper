@@ -93,7 +93,7 @@ function todAt(h) {
   o.night = (o.light ?? 1) < 0.45;
   return o;
 }
-const DEFAULTS = { weather: 'clear', tod: 'cycle', sens: 1, ads: 0.7, raw: true, quality: 'high', fps: false, fov: 78, volume: 0.7, ambience: 0.5, difficulty: 'easy', touchSens: 1, aimAssist: true, haptics: true };
+const DEFAULTS = { weather: 'clear', tod: 'cycle', sens: 1, ads: 0.7, raw: true, quality: 'high', fps: false, fov: 78, volume: 0.7, ambience: 0.5, difficulty: 'easy', touchSens: 1, aimAssist: true, haptics: true, subtitles: false };
 // Bumped when the defaults change in a way every player should get once: saved settings from before
 // are moved onto the new defaults for those keys (choices made afterwards are kept).
 const SETTINGS_REV = 3, REV_KEYS = { 2: { difficulty: 'easy', quality: 'high' }, 3: { tod: 'cycle' } };
@@ -120,6 +120,7 @@ const SETTINGS = [
   { k: 'weather', group: 'World', label: 'Weather', type: 'select', opts: [['clear', 'Clear'], ['overcast', 'Overcast'], ['rain', 'Rain']] },
   { k: 'tod', group: 'World', label: 'Time of day', type: 'select', opts: [['dawn', 'Dawn'], ['day', 'Midday'], ['dusk', 'Dusk'], ['night', 'Night (L: nods, thermal)'], ['cycle', 'Day and night cycle']] },
   { k: 'quality', group: 'Display & sound', label: 'Graphics', type: 'select', opts: [['high', 'High'], ['balanced', 'Balanced'], ['performance', 'Performance']] },
+  { k: 'subtitles', group: 'Display & sound', label: 'Subtitles for what the guards shout', type: 'check' },
   { k: 'fps', group: 'Display & sound', label: 'Show FPS', type: 'check' },
 ];
 const GROUPS = ['Gameplay', 'World', 'Mouse & aim', 'Display & sound'];
