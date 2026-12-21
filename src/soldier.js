@@ -155,9 +155,8 @@ export class Soldier extends Actor {
       this.lamp = beam(); this.lampOn = this.gun;
       this.gun.muzzle.add(this.lamp); this.lamp.scale.setScalar(1 / (this.gun.group.scale.x || 1));
     }
-    if (this.lamp) this.lamp.visible = !!night && this.alive && !this.grab;
-    // cut short at walls and the ground: every frame close to, a few times a second further off
-    // only while it is on screen (the whole 15 m of it); every frame close to, less often further off
+    if (this.lamp) this.lamp.visible = !!night && this.alive && !this.grab && !this.lampDead; // (shot out: lights.js)
+    // cut short at walls and the ground, only while it is on screen (the whole 15 m of it); every frame close to, less often further off
     if (this.lamp && this.lamp.visible && this.model.root.visible) {
       const g = this.game, c = g.camera.position, d2 = (this.pos.x - c.x) ** 2 + (this.pos.z - c.z) ** 2;
       if (_frustumAt !== g.time) { _frustumAt = g.time; g.camera.updateMatrixWorld(); _frustum.setFromProjectionMatrix(_pm.multiplyMatrices(g.camera.projectionMatrix, g.camera.matrixWorldInverse)); }

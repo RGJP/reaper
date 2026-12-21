@@ -11,7 +11,7 @@ const SFX = {
   alarm: ['alarm'],
   magout: ['magout'], magin: ['magin'], seat: ['seat'], chback: ['chback'], chfwd: ['chfwd'], boltback: ['boltback'], boltfwd: ['boltfwd'],
   explosion: ['explosion'], explosion_far: ['explosion_far'],
-  hit_plate: ['hit_plate0', 'hit_plate1', 'hit_plate2'], hit_metal: ['hit_metal0', 'hit_metal1', 'hit_metal2'],
+  hit_plate: ['hit_plate0', 'hit_plate1', 'hit_plate2'], hit_metal: ['hit_metal0', 'hit_metal1', 'hit_metal2'], glass: ['glass0', 'glass1', 'glass2'],
   drone_loop: ['drone_loop.wav'], drone_up: ['drone_up'], // a quadcopter: a seamless loop of it flying, and its rotors spinning up
   heli_loop: ['heli_loop.wav'], minigun_loop: ['minigun_loop.wav'], minigun_stop: ['minigun_stop'], // a Huey gunship; an M134 firing and spinning down
   truck_idle: ['truck_idle.wav'], truck_drive: ['truck_drive.wav'], // a Humvee's diesel, ticking over and under way
@@ -232,6 +232,7 @@ export class Audio {
     o.connect(lp).connect(g).connect(this.master); o.start(t); o.stop(t + d + 0.03);
   }
   // a round into sheet metal
+  glass(p, vol = 0.8) { if (!this.ctx) return; const { node } = this._out(p); this._sample('glass', node, this.ctx.currentTime, vol, { vary: 0.1 }); } // a lamp shot out
   metal(p) { if (!this.ctx) return; const { node } = this._out(p); this._sample('hit_metal', node, this.ctx.currentTime, 0.9, { vary: 0.12 }); }
   // rain: a steady hiss with a patter in it
   setRain(k) {

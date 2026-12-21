@@ -715,6 +715,16 @@ export class Interiors {
       for (let k = 0; k < n; k++) {
         const t = (k + 0.5) / n * L - L / 2, F = frame(longX ? t : 0, longX ? 0 : t, longX ? 0 : Math.PI / 2);
         const P = (item) => put({ build: item }, F);
+        // where it is, for shooting it out (see lights.js): world centre, half sizes, and its cover
+        const lit = W.lights || (W.lights = []), odd = f.rot & 1, [lx, lz] = toRoom(F, 0, 0);
+        const ax = (a, c) => (longX !== !!odd ? [a, c] : [c, a]); // a size along the light, one across: in world x, z
+        if (use === 'home' || use === 'barn') {
+          const br = use === 'home' ? 0.06 : 0.05, at = W.wpos(f, lx, FY + H - 0.78 + br / 2, lz);
+          lit.push({ kind: 'bulb', yaw: 0, at, br, c: at.clone().setY(at.y + 0.03), h: new THREE.Vector3(0.09, 0.09, 0.09), r: 0.16 });
+        } else {
+          const [hx, hz] = ax(0.65, 0.12), [cx, cz] = ax(1.21, 0.09);
+          lit.push({ kind: 'tube', yaw: 0, at: W.wpos(f, lx, FY + H - 0.515, lz), cover: [cx, 0.034, cz], c: W.wpos(f, lx, FY + H - 0.485, lz), h: new THREE.Vector3(hx, 0.05, hz), r: 0.68 });
+        }
         if (use === 'home') P((q) => { q.cyl(0, H - 0.55, 0, 0.008, 0.55, C.black); q.shade(0, H - 0.75, 0, 0.07, 0.24, 0.2, ['#d9cfb4', '#8e5a3a', '#4a6a5a'][Math.floor(rnd() * 3)]); q.ball(0, H - 0.78, 0, 0.06, C.cream); });
         else if (use === 'barn') P((q) => { q.cyl(0, H - 0.7, 0, 0.008, 0.7, C.black); q.ball(0, H - 0.78, 0, 0.05, C.cream); });
         else P((q) => { for (const s of [-1, 1]) q.cyl(s * 0.5, H - 0.45, 0, 0.006, 0.45, C.steelDark); q.box(0, H - 0.5, 0, 1.3, 0.06, 0.24, C.steel); q.glow(0, H - 0.53, 0, 1.2, 0.03, 0.08); });

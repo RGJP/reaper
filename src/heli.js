@@ -253,7 +253,7 @@ export class Helicopter {
     // at night a searchlight sweeps the ground where they last saw the player
     if (g.tod && g.tod.night) {
       if (!this.search) { this.search = beam(); this.search.scale.set(3.6, 3.6, 6.5); g.scene.add(this.search); }
-      const sl = this.search; sl.visible = A.phase === 'hunt';
+      const sl = this.search; sl.visible = A.phase === 'hunt' && !this.searchDead;
       sl.position.copy(this.pos).setY(this.pos.y + 0.6);
       const sway = Math.sin(g.time * 0.7) * 6;
       _w.set(A.last.x + sway, A.last.y, A.last.z + Math.cos(g.time * 0.5) * 6); sl.lookAt(_w); sl.rotateY(Math.PI);

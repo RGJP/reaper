@@ -278,7 +278,7 @@ class Game {
     await loading(0.52, 'Stocking supplies');
     this.effects = new Effects(this.scene); this.debris = new Debris(this);
     // a blast close by is felt: harder and longer the nearer it is, nothing past 45 m
-    this.effects.onBoom = (at, k) => { const d = at.distanceTo(this.player.pos); if (d < 45) { const f = 1 - d / 45; buzz([Math.round(40 + 160 * f * Math.min(1.5, k)), 40, Math.round(30 + 90 * f)], { gap: 0.15, kind: 'boom', pri: 2 }); } };
+    this.effects.onBoom = (at, k) => { if (this.campaign && this.campaign.lights) this.campaign.lights.blast(at, k); const d = at.distanceTo(this.player.pos); if (d < 45) { const f = 1 - d / 45; buzz([Math.round(40 + 160 * f * Math.min(1.5, k)), 40, Math.round(30 + 90 * f)], { gap: 0.15, kind: 'boom', pri: 2 }); } };
     this.audio = new Audio(); this.audio.game = this;
     this.loot = new Loot(this);
     this.hud = new HUD(this);

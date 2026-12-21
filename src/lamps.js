@@ -32,17 +32,28 @@ export class Lamps {
     this.group = new THREE.Group(); g.scene.add(this.group);
     for (const l of this.list) {
       const fx = -Math.sin(l.yaw), fz = -Math.cos(l.yaw), reach = (l.y - W.heightAt(l.x, l.z)) * 1.3;
-      const s = new THREE.Sprite(spriteMat); s.position.set(l.x, l.y, l.z); s.scale.setScalar(2.6); s.renderOrder = 64; this.group.add(s);
-      const b = beam(); b.position.set(l.x, l.y, l.z); b.scale.set(1.3, 1.3, 0.75); b.lookAt(l.x + fx * reach, W.heightAt(l.x + fx * reach, l.z + fz * reach), l.z + fz * reach); b.rotateY(Math.PI); this.group.add(b);
+      const s = new THREE.Sprite(spriteMat); s.position.set(l.x, l.y, l.z); s.scale.setScalar(2.6); s.renderOrder = 64; this.group.add(s); l.sprite = s;
+      const b = beam(); b.position.set(l.x, l.y, l.z); b.scale.set(1.3, 1.3, 0.75); b.lookAt(l.x + fx * reach, W.heightAt(l.x + fx * reach, l.z + fz * reach), l.z + fz * reach); b.rotateY(Math.PI); this.group.add(b); l.beam = b;
       clipBeam(b, g.physics); // they never move: cut short once, at whatever is in the way
-      l.px = l.x + fx * reach; l.pz = l.z + fz * reach; l.pr = 7.5;
+      l.px = l.x + fx * reach; l.pz = l.z + fz * reach; l.pr = l.pr0 = 7.5;
       // the pool of light on the ground, only if the light gets down to it (not through a roof or a wall)
       const py = W.heightAt(l.px, l.pz); _a.set(l.x, l.y, l.z); _b.set(l.px - l.x, py - l.y, l.pz - l.z); const dl = _b.length(); _b.divideScalar(dl);
       const h = g.physics.raycast(_a, _b, dl, seeThrough), reaches = !h || h.terrain || h.t > dl - 0.6;
-      if (!reaches) { l.pr = 0; continue; }
-      const p = new THREE.Mesh(disc, poolMat); p.position.set(l.px, py + 0.06, l.pz); p.scale.setScalar(l.pr * 2.4); p.renderOrder = 61; this.group.add(p);
+      if (!reaches) { l.pr = l.pr0 = 0; continue; }
+      const pm = poolMat.clone(); LIGHT_MATS.add(pm); // its own, to dim as its heads are shot out
+      const p = new THREE.Mesh(disc, pm); l.pool = p; p.position.set(l.px, py + 0.06, l.pz); p.scale.setScalar(l.pr * 2.4); p.renderOrder = 61; this.group.add(p);
     }
     this.built = true;
+    for (const l of this.list) if (l.heads !== undefined && l.heads < 3) this.refresh(l);
+  }
+  // a lamp head shot out: a third less light, none with the last of them (lights.js)
+  refresh(l) {
+    if (!this.built) return; // built later, already as it is
+    const k = (l.heads ?? 3) / 3;
+    l.sprite.visible = l.beam.visible = k > 0; l.sprite.scale.setScalar(2.6 * Math.sqrt(k));
+    l.beam.scale.set(1.3 * Math.sqrt(k), 1.3 * Math.sqrt(k), 0.75); if (k > 0) clipBeam(l.beam, this.g.physics);
+    l.pr = (l.pr0 || 0) * Math.sqrt(k);
+    if (l.pool) { l.pool.visible = k > 0; l.pool.material.opacity = 0.75 * k; }
   }
   update(dt) {
     const g = this.g, night = g.tod && g.tod.night;

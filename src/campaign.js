@@ -2,6 +2,7 @@
 // objectives (one site after another, in the order of the story), vehicles, explosives, where the
 // player is put down and the saved progress.
 import { Lamps, glow, LIGHT_MATS } from './lamps.js';
+import { Lights } from './lights.js';
 import { Alarms } from './alarms.js';
 import { AirDefence } from './airdefence.js';
 import { Helicopter } from './heli.js';
@@ -988,7 +989,7 @@ export class Campaign {
     // the helicopters on the pads, for as long as they are still theirs
     this.helis = [];
     this.air = new AirDefence(g, this);
-    this.lamps = new Lamps(g);
+    this.lamps = new Lamps(g); this.lights = new Lights(g, this);
     this.alarms = new Alarms(g, this);
     for (const b of this.bases) for (const t of b.tasks) if (t.kind === 'heli' && !t.done && t.mesh) { const h = new Helicopter(g, t); this.helis.push(h); this.vehicles.push(h); }
     for (const p of g.world.pois) { // and one by the road at each village

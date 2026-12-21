@@ -252,10 +252,17 @@ function flyRound(game, r, dt) {
     const h = game.campaign.alarms.rayHit(_a, _fd, maxT);
     if (h) { maxT = h.t; alarmHit = h.a; hitA = null; heliHit = null; }
   }
+  // a light: a floodlight's lamp head, a tube or bulb indoors, a guard's weapon light, a searchlight
+  let lightHit = null;
+  if (mine && game.campaign && game.campaign.lights) {
+    // (a round into a helicopter only reaches the searchlight under it, of all lights past where it hits)
+    const h = game.campaign.lights.rayHit(_a, _fd, heliHit ? maxT + 2.6 : maxT);
+    if (h && (!heliHit || h.t <= maxT || h.L.heli === heliHit)) { maxT = h.t; lightHit = h.L; hitA = null; heliHit = null; alarmHit = null; }
+  }
   // an animal in the way
   let beast = null;
-  if (game.wildlife) { const b = game.wildlife.rayHit(_a, _fd, maxT); if (b) { maxT = b.t; beast = b; hitA = null; heliHit = null; alarmHit = null; } }
-  const struck = !!(env || hitA || heliHit || alarmHit || beast);
+  if (game.wildlife) { const b = game.wildlife.rayHit(_a, _fd, maxT); if (b) { maxT = b.t; beast = b; hitA = null; heliHit = null; alarmHit = null; lightHit = null; } }
+  const struck = !!(env || hitA || heliHit || alarmHit || lightHit || beast);
   // what the round passes close to on the way: the crack overhead, and heads going down
   passBy(game, r, _a, _fd, maxT, hitA);
   // a faint streak of the round's path, never right at the muzzle
@@ -272,6 +279,7 @@ function flyRound(game, r, dt) {
   const point = new THREE.Vector3().copy(_a).addScaledVector(_fd, maxT), travelled = r.dist + maxT, res = r.res, seen = camD < 250 * 250;
   if (beast) { game.wildlife.hit(beast, point); if (seen) game.effects.burst(point, null, 0xa33a30, 8); }
   else if (alarmHit) game.campaign.alarms.hit(alarmHit, point);
+  else if (lightHit) game.campaign.lights.hit(lightHit, point);
   else if (heliHit) {
     heliHit.hit(def.dmg * 0.3);
     if (seen) game.effects.burst(point, null, 0x8a8a84, 5);

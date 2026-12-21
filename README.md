@@ -37,13 +37,17 @@ Corvane's helicopters on the ground.
 - **Realistic difficulty**: sharper, quicker enemies, and both sides go down in a few hits.
 - **After action**: every site cleared gets a report (time on site, enemies down, rounds fired and
   accuracy, whether you were seen and whether the alarm went up) and a rating: GHOST, QUIET or LOUD.
+- **Shoot out the lights**: every floodlight head, ceiling tube and bulb, guard's weapon light and
+  helicopter searchlight can be shot out (or blown out by a blast), and stays dark. Guards close by
+  hear the glass go.
 - **Vibration** on phones: a tick for each shot, a thump when hit, a rumble for a blast close by.
 - Your kit (ammo, weapons unlocked, medical supplies) is saved with the campaign.
 
 Built with [three.js](https://threejs.org/) and [Vite](https://vite.dev/). Every model and
 texture is generated in code. The sounds in `public/sfx` are CC0 or public-domain recordings: the
 Free Firearm Sound Library, Kenney's Impact Sounds and OpenGameArt foley for the weapons; a civil
-defence siren from Wikimedia Commons; and, for the ambience, OpenGameArt's
+defence siren from Wikimedia Commons; Rubberduck's
+[75 CC0 breaking SFX](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) for lamps shot out; and, for the ambience, OpenGameArt's
 [park ambiences](https://opengameart.org/content/park-ambiences) (wind, birds, river and frogs) and
 Wolfgang_'s [Crickets Ambient Noise](https://opengameart.org/content/crickets-ambient-noise-loopable),
 trimmed, filtered and looped.
