@@ -107,7 +107,10 @@ export class Prisoners {
         p.m.root.visible = near;
         if (!near) continue;
         if (p.freed) p.m.root.rotation.y += (cell.yaw - p.m.root.rotation.y) * (1 - Math.exp(-dt * 2));
-        p.m.update(dt, p.st);
+        // tied up, they hardly move: posed every frame up close, less often further off (the time saved up
+        // and spent at once), which nobody can tell apart and costs a fraction
+        p.acc = (p.acc || 0) + dt;
+        if (p.acc >= (d < 20 ? 0 : d < 45 ? 1 / 15 : 1 / 5)) { p.m.update(p.acc, p.st); p.acc = 0; }
       }
     }
   }
