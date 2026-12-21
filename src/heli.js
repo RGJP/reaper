@@ -41,7 +41,7 @@ function heliMesh() {
   body.position.y = 1.8; // it pitches and rolls about its middle
   const hull = new THREE.Mesh(hullGeo, vertexMat); hull.position.y = -1.8; hull.castShadow = hull.receiveShadow = true; body.add(hull);
   const glass = new THREE.Mesh(glassGeo, glassMat); glass.renderOrder = 2; hull.add(glass);
-  const seat = new THREE.Group(); seat.position.set(0.3, 0.8 - 1.8, -0.06); body.add(seat); // the pilot's, on the right: his feet on the floor
+  const seat = new THREE.Group(); seat.position.set(0.3, 0.8 - 1.8, -0.83); body.add(seat); // the pilot's, on the right: his feet on the floor
   const main = new THREE.Group(); main.position.set(0, 2.7 - 1.8, -0.4); body.add(main);
   const blades = [];
   for (let i = 0; i < 6; i++) { // the MH-6M's six-blade rotor

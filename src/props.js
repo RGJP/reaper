@@ -174,20 +174,21 @@ export function helicopter(c = '#4a4c40', dark = '#33352d', rotors = true) {
   shell(0.03, 0.4, 1.012, glass, G0, GL, 16).userData.glass = true; // the canopy
   box(g, dark, 0.05, 0.05, 1.45, 0, 2.2, -1.05, -0.42); // its centre frame
   // inside: floor, the bulkhead behind the seats, two seats, the instrument panel, dual controls
-  box(g, '#262826', 0.86, 0.04, 2.3, 0, 0.79, -0.7);
+  box(g, '#262826', 0.8, 0.04, 1.65, 0, 0.8, -0.38); box(g, '#262826', 0.42, 0.04, 0.3, 0, 0.84, -1.34); // floor, narrowing into the chin
   const bh = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.82, 0.03, 22), paint('#30322f')); bh.scale.x = SX; bh.rotation.x = Math.PI / 2; bh.position.set(0, Y + lift(0.64), Z0 + L * 0.64); g.add(bh);
   for (const s of [-1, 1]) {
-    box(g, '#3b3c37', 0.42, 0.09, 0.46, s * 0.3, 1.02, 0.03); // seat pan
-    box(g, '#3b3c37', 0.42, 0.62, 0.09, s * 0.3, 1.36, 0.3, -0.12); // and back
-    box(g, '#55574c', 0.36, 0.05, 0.4, s * 0.3, 1.075, 0.03); // cushion
-    rod(g, COL.black, 0.018, V3(s * 0.33, 0.8, -0.31), V3(s * 0.33, 1.33, -0.36), 6); // cyclic
-    box(g, COL.black, 0.045, 0.09, 0.045, s * 0.33, 1.37, -0.365);
-    rod(g, COL.black, 0.016, V3(s * 0.3 - 0.22, 0.92, 0.12), V3(s * 0.3 - 0.22, 1.2, -0.14), 6); // collective
-    for (const e of [-1, 1]) box(g, '#1d1e1d', 0.08, 0.03, 0.16, s * 0.3 + e * 0.12, 0.83, -0.9); // pedals
+    // the front seats are right up in the glass bubble, as in the real thing
+    box(g, '#3b3c37', 0.42, 0.09, 0.46, s * 0.3, 1.02, -0.74); // seat pan
+    box(g, '#3b3c37', 0.42, 0.62, 0.09, s * 0.3, 1.36, -0.47, -0.12); // and back
+    box(g, '#55574c', 0.36, 0.05, 0.4, s * 0.3, 1.075, -0.74); // cushion
+    rod(g, COL.black, 0.018, V3(s * 0.33, 0.8, -1.08), V3(s * 0.33, 1.33, -1.13), 6); // cyclic
+    box(g, COL.black, 0.045, 0.09, 0.045, s * 0.33, 1.37, -1.135);
+    rod(g, COL.black, 0.016, V3(s * 0.3 - 0.22, 0.92, -0.65), V3(s * 0.3 - 0.22, 1.2, -0.91), 6); // collective
+    for (const e of [-1, 1]) box(g, '#1d1e1d', 0.08, 0.03, 0.16, s * 0.3 + e * 0.12, 0.86, -1.36); // pedals
   }
-  box(g, '#1f2120', 0.92, 0.3, 0.08, 0, 1.3, -1.22, 0.45); // instrument panel
-  box(g, '#151615', 0.96, 0.04, 0.26, 0, 1.47, -1.13, 0.1); // glare shield
-  box(g, '#465a4c', 0.24, 0.16, 0.012, -0.2, 1.31, -1.27, 0.45); box(g, '#465a4c', 0.24, 0.16, 0.012, 0.2, 1.31, -1.27, 0.45); // the displays
+  box(g, '#1f2120', 0.86, 0.28, 0.08, 0, 1.32, -1.56, 0.45); // instrument panel, low in the nose
+  box(g, '#151615', 0.88, 0.04, 0.24, 0, 1.48, -1.47, 0.1); // glare shield
+  box(g, '#465a4c', 0.22, 0.15, 0.012, -0.19, 1.33, -1.61, 0.45); box(g, '#465a4c', 0.22, 0.15, 0.012, 0.19, 1.33, -1.61, 0.45); // the displays
   // engine fairing along the roof into the boom, mast and hub over the front seats, the exhaust out the back
   const cow = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 10), paint(c)); cow.scale.set(0.46, 0.4, 1.6); cow.position.set(0, 2.14, 0.75); g.add(cow);
   box(g, c, 0.62, 0.2, 1.1, 0, 2.38, 0.15); // the flat top of the fairing under the mast
