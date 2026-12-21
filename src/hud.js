@@ -276,16 +276,16 @@ export class HUD {
     if (!m) { this.msgBusy = false; this.msgNow = null; return; }
     this.msgBusy = true; this.msgNow = m.key;
     const d = this.msgQ.length >= 2 ? Math.max(1.8, m.dur * 0.75) : m.dur; // a little quicker when more are waiting
-    if (m.kind === 'banner') {
-      const b = this.el.banner; b.textContent = m.args[0]; b.style.color = m.args[1]; b.style.animationDuration = d + 's';
-      b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
-    } else if (m.kind === 'center') {
-      const c = this.el.center; c.innerHTML = `<div class="big">${m.args[0]}</div>${m.args[1] ? `<div class="sub">${m.args[1]}</div>` : ''}`; c.style.animationDuration = d + 's';
-      c.classList.remove('show'); void c.offsetWidth; c.classList.add('show');
-    } else {
-      const t = document.createElement('div'); t.className = 'toast'; t.textContent = m.args[0]; t.style.animationDuration = d + 's';
-      this.el.toasts.replaceChildren(t); setTimeout(() => t.remove(), d * 1000);
-    }
+    // one look for every message (alarm, site cleared, objective done, hints): the toast panel. A banner may carry
+    // an accent colour, shown as a stripe down its left edge; a centre message has a second, smaller line.
+    const t = document.createElement('div'); t.className = 'toast';
+    if (m.kind === 'center') {
+      const a = document.createElement('div'); a.className = 'tt'; a.textContent = m.args[0]; t.append(a);
+      if (m.args[1]) { const s = document.createElement('div'); s.className = 'ts'; s.textContent = m.args[1]; t.append(s); }
+    } else t.textContent = m.args[0];
+    if (m.kind === 'banner' && m.args[1] && !/^#(fff|ffffff|e6e8e1)$/i.test(m.args[1])) { t.classList.add('accent'); t.style.setProperty('--accent', m.args[1]); }
+    t.style.animationDuration = d + 's';
+    this.el.toasts.replaceChildren(t); setTimeout(() => t.remove(), d * 1000);
     setTimeout(() => this._nextMsg(), d * 1000 + 180);
   }
 

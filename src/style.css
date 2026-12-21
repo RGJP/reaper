@@ -596,3 +596,9 @@ html.touch #clock24 { left: calc(10px + env(safe-area-inset-left)); bottom: calc
 
 /* start screen: the build is a prototype */
 #menu .proto { display: inline-block; background: #1f5fbf; color: #fff; font-size: 13px; font-weight: 600; letter-spacing: 4px; padding: 5px 16px; margin-bottom: 10px; text-transform: uppercase; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45); }
+
+/* every message is a toast: an accent stripe for an alarm, a second line for the big ones */
+.toast.accent { border-left: 3px solid var(--accent, #e0a63a); }
+.toast .tt { font-weight: 700; letter-spacing: 2px; }
+.toast .ts { font-size: 12px; opacity: 0.8; margin-top: 2px; letter-spacing: 0.5px; }
+#banner, #centerMsg { display: none !important; }
