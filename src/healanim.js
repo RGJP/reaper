@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { UPPER, LOWER } from './body.js';
 import { makeC4, makePhone } from './gear.js';
+import { dress } from './surface.js';
 
 const WRAPS = 7;                 // rings of bandage
 const TURNS = 6;                 // times the roll goes round the arm
@@ -17,7 +18,7 @@ const _v3 = new THREE.Vector3();
 export class HealAnim {
   constructor(model) {
     this.m = model;
-    const lambert = (color, o = {}) => new THREE.MeshLambertMaterial({ color, ...o });
+    const lambert = (color, o = {}, scan = 'cloth') => dress(new THREE.MeshLambertMaterial({ color, ...o }), scan, { tile: 0.12 });
     const mesh = (geo, mat, parent) => { const o = new THREE.Mesh(geo, mat); parent.add(o); return o; };
     const cloth = lambert('#f1e8d6', { side: THREE.DoubleSide });
 
@@ -36,7 +37,7 @@ export class HealAnim {
 
     // canteen: steel flask in a cloth cover, and its cap
     this.bottle = new THREE.Group(); model.torso.add(this.bottle);
-    const glass = lambert('#4d5239'), steel = lambert('#7f8487');
+    const glass = lambert('#4d5239', {}, 'canvas'), steel = lambert('#7f8487', {}, 'paint');
     mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.02, 14), lambert('#33372a'), this.bottle).position.y = -0.05;
     mesh(new THREE.CapsuleGeometry(0.055, 0.1, 4, 14), glass, this.bottle).scale.z = 0.75;
     mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.07, 12), steel, this.bottle).position.y = 0.12;

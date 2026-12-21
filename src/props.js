@@ -15,14 +15,21 @@ export const COL = {
 };
 // what the painted things are made of: which scan each colour gets (surface.js)
 const MADE = {};
-for (const [scan, names] of Object.entries({ paint: ['olive', 'oliveDark', 'tan', 'tanDark', 'grey', 'greyDark', 'steel', 'rust', 'red', 'yellow'], concrete: ['concrete', 'concreteDark', 'asphalt'], planks: ['wood', 'woodDark'] })) for (const n of names) MADE[COL[n]] = scan;
-for (const c of ['#6f7a80', '#78807f', '#69716f', '#5d6664', '#7b8286', '#7a8076', '#667077']) MADE[c] = 'corrugated'; // the bases' sheds and hangars
+export const made = (scans) => { for (const [scan, cols] of Object.entries(scans)) for (const c of cols) MADE[COL[c] || c] = scan; };
+made({
+  paint: ['olive', 'oliveDark', 'tan', 'tanDark', 'grey', 'greyDark', 'white', 'steel', 'red', 'yellow', '#5a6b4a', '#49573c', '#59613f', '#454b31', '#d7dad8', '#d4d5d0', 'rust'],
+  rubber: ['tire', 'black', '#101011'], canvas: ['canvas', 'canvasTan', '#8c7a52', '#4b5233', '#33382a'], burlap: ['sand', 'sandDark'], planks: ['wood', 'woodDark'],
+  concrete: ['concrete', 'concreteDark', '#b4babd', '#a9b0b3', '#bcc2c4', '#a7adb0', '#b7bdbf', '#a69676', '#b0a283'], asphalt: ['asphalt', '#3f4144'],
+  corrugated: ['#6f7a80', '#78807f', '#69716f', '#5d6664', '#7b8286', '#7a8076', '#667077'], // the bases' sheds and hangars
+  nylon: ['#8f8058', '#847650', '#b59f74', '#a89268', '#7d704c'], // the earth-filled wall baskets
+  soil: ['#a8977a', '#8a867c', '#a08458', '#6e5e45', '#a48a62'], snow: ['#dfe5e8', '#d4d9db', '#c3c8c9'],
+});
 
 export function box(g, c, w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), paint(c));
   m.position.set(x, y, z); m.rotation.set(rx, ry, rz); g.add(m); return m;
 }
-export function cyl(g, c, r1, r2, h, x, y, z, rx = 0, ry = 0, rz = 0, seg = 12) {
+export function cyl(g, c, r1, r2, h, x, y, z, rx = 0, ry = 0, rz = 0, seg = 18) {
   const m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, h, seg), paint(c));
   m.position.set(x, y, z); m.rotation.set(rx, ry, rz); g.add(m); return m;
 }
@@ -424,7 +431,7 @@ export function sandbags(len, rows = 4) {
   const g = new THREE.Group(), n = Math.max(1, Math.round(len / 0.55));
   for (let r = 0; r < rows; r++) for (let i = 0; i < n - (r % 2); i++) {
     const x = -len / 2 + (i + 0.5 + (r % 2) * 0.5) * (len / n);
-    const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.3, 2, 6), paint((i * 7 + r * 3) % 4 ? COL.sand : COL.sandDark));
+    const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.3, 3, 9), paint((i * 7 + r * 3) % 4 ? COL.sand : COL.sandDark));
     m.rotation.z = Math.PI / 2; m.scale.z = 1.45; m.position.set(x, 0.13 + r * 0.23, ((i * 13 + r) % 3 - 1) * 0.02); g.add(m);
   }
   return g;

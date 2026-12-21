@@ -7,10 +7,11 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeGeometry, vertexMat, painted } from './merge.js';
 import * as P from './props.js';
+import { dress } from './surface.js';
 
 const { COL } = P;
 export const LANE = 5; // half-width of the clear lanes
-const burnt = new THREE.MeshLambertMaterial({ color: '#3a3531' }); // what is left of a blown-up target
+const burnt = dress(new THREE.MeshLambertMaterial({ color: '#3a3531' }), 'chipped', { tile: 1.6 }); // what is left of a blown-up target
 
 const KINDS = {
   fob: { wall: 'hesco', mods: ['hq', 'barracks', 'motor', 'heli'], towers: 2, tasks: ['boss', 'hack', 'heli', 'rescue'] },

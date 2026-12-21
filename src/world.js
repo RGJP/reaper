@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { painted, vertexMat, roomLit } from './merge.js';
 import { buildBase } from './bases.js';
-import { noiseMap, rockMaterial, surfUniforms, SURF_GLSL, LAY } from './surface.js';
+import { ANY_GLSL, dress, noiseMap, rockMaterial, surfUniforms, SURF_GLSL, LAY } from './surface.js';
 import { SURF } from './surfdata.js';
 import { ROCKS } from './rockdata.js';
 import { GUST_GLSL, Grass, bushFar, bushGeometry, fernGeometry, firFar, firGeometry, leafMaterial, leafyFar, leafyGeometry, paintFar } from './flora.js';
@@ -208,7 +208,7 @@ export class World {
     this.time = 0;
 
     this.mats = {
-      stone: std('#8d9096'), trim: std('#b9b4a6'), glass: glassMaterial(),
+      stone: std('#8d9096'), trim: std('#b9b4a6'), ceiling: std('#c6c0b2'), glass: glassMaterial(),
       // a room lit behind a window at night: lamplight in homes, tubes in the bases (shown only after dark)
       winWarm: new THREE.MeshBasicMaterial({ color: '#f2b25c', visible: false }), winCool: new THREE.MeshBasicMaterial({ color: '#c9d8e6', visible: false }),
       winHaloWarm: haloMaterial('#ffb35a'), winHaloCool: haloMaterial('#bcd2ff'),
@@ -227,8 +227,8 @@ export class World {
     };
     // what each is made of: the scan its colour is laid over (surface.js)
     for (const [scan, names] of Object.entries({
-      plaster: 'wallCream wallBlue wallOrange wallMint wallPink adobe adobeRed adobeLight adobeDark', concrete: 'stone', corrugated: 'roofRed roofBlue roofGreen roofBrown roofGrey metal metalDark silo',
-      planks: 'wood woodDark plank wallLog barn fence towerDeck bogWood bogWood2', paint: 'towerSteel', snow: 'roofSnow', moss: 'roofMoss',
+      plaster: 'wallCream wallBlue wallOrange wallMint wallPink adobe adobeRed adobeLight adobeDark', concrete: 'stone', corrugated: 'metal metalDark silo', claytiles: 'roofRed roofBrown', slates: 'roofBlue roofGreen roofGrey', ceiling: 'ceiling', canvas: 'tentA tentB tentC', litter: 'hay',
+      planks: 'wood woodDark plank wallLog barn fence towerDeck bogWood bogWood2', paint: 'towerSteel trim', snow: 'roofSnow', moss: 'roofMoss',
     })) for (const n of names.split(' ')) this.mats[n].userData.lay = LAY[scan];
     // What a round has to get through, in metres of wood, for the things built of something a rifle
     // round goes through: plank walls and decks, logs, canvas, tin. Stone, brick, plaster and adobe are
@@ -727,22 +727,23 @@ export class World {
       const mat = new THREE.MeshLambertMaterial({ color, transparent: true, opacity });
       // cheap animated ripples: perturb the shading normal with a few travelling sine waves
       mat.onBeforeCompile = (sh) => {
-        sh.uniforms.uTime = { value: 0 }; sh.uniforms.uNoise = { value: noiseMap }; sh.uniforms.uH = { value: hTex };
+        sh.uniforms.uTime = { value: 0 }; sh.uniforms.uNoise = { value: noiseMap }; sh.uniforms.uH = { value: hTex }; surfUniforms(sh);
         Object.assign(sh.uniforms, { uTop: S.top, uMid: S.mid, uBot: S.bottom, uCover: S.uCover, uThermal: S.uThermal, uShore: { value: new THREE.Color(shoreCol) }, uBed: { value: new THREE.Color(bedCol) } });
         this.waterUniforms.push(sh.uniforms.uTime);
         sh.vertexShader = 'varying vec3 vWPos;\n' + sh.vertexShader.replace('#include <worldpos_vertex>',
           '#include <worldpos_vertex>\n vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-        sh.fragmentShader = `uniform float uTime, uCover, uThermal; uniform sampler2D uNoise, uH; uniform vec3 uTop, uMid, uBot, uShore, uBed; varying vec3 vWPos;
+        sh.fragmentShader = `uniform float uTime, uCover, uThermal; uniform sampler2D uNoise, uH; uniform vec3 uTop, uMid, uBot, uShore, uBed; varying vec3 vWPos;${ANY_GLSL}
           float bedAt(vec2 p) { // the ground under the water, from the height grid
             vec2 f = clamp((p + ${f1(HALF)}) / ${f1(CS)}, 0.0, ${f1(W1 - 1.001)}); ivec2 i = ivec2(f); f -= vec2(i);
             return mix(mix(texelFetch(uH, i, 0).r, texelFetch(uH, i + ivec2(1, 0), 0).r, f.x), mix(texelFetch(uH, i + ivec2(0, 1), 0).r, texelFetch(uH, i + ivec2(1, 1), 0).r, f.x), f.y);
           }\n` + sh.fragmentShader.replace('#include <normal_fragment_maps>',
           `#include <normal_fragment_maps>
            vec2 wp = vWPos.xz;
-           float dx = cos(wp.x * 0.9 + uTime * 1.3) * 0.5 + cos((wp.x + wp.y) * 1.7 - uTime * 2.1) * 0.35;
-           float dz = cos(wp.y * 1.1 - uTime * 1.1) * 0.5 + cos((wp.x - wp.y) * 1.3 + uTime * 1.7) * 0.35;
-           vec2 fine = texture2D(uNoise, wp * 0.16 + uTime * 0.02).rg + texture2D(uNoise, wp.yx * 0.21 - uTime * 0.017).gr - 1.0;
-           normal = normalize(normal + (viewMatrix * vec4(dx * 0.035 + fine.x * 0.16, 0.0, dz * 0.035 + fine.y * 0.16, 0.0)).xyz);`)
+           // ripples at three sizes running across each other, their shapes from the relief of wind-worn snow and sand
+           vec2 q1 = wp * 0.13 + vec2(0.021, 0.013) * uTime, q2 = vec2(wp.y, -wp.x) * 0.31 + vec2(-0.035, 0.024) * uTime, q3 = (wp + wp.yx * vec2(0.4, -0.4)) * 0.9 + vec2(0.06, -0.08) * uTime;
+           vec2 rip = surfR(q1, ${LAY.sand}.0).xy * 0.6 + surfR(q2, ${LAY.sand}.0).yx * 0.5 + surfR(q3, ${LAY.snow}.0).xy * 0.5;
+           float gusty = 0.45 + 0.9 * texture2D(uNoise, wp * 0.013 + uTime * 0.006).r; // cat's-paws: rougher and smoother patches drifting over it
+           normal = normalize(normal + (viewMatrix * vec4(rip.x * 0.2 * gusty, 0.0, rip.y * 0.2 * gusty, 0.0)).xyz);`)
           .replace('#include <opaque_fragment>', `
            vec3 eyeW = normalize(vViewPosition);
            float facing = clamp(dot(normal, eyeW), 0.0, 1.0), slant = pow(1.0 - facing, 3.0);
@@ -754,23 +755,27 @@ export class World {
            sky = mix(sky, vec3(0.5, 0.53, 0.56) * dot(uMid, vec3(0.4)), uCover * 0.6);
            float far = clamp(length(vWPos - cameraPosition) / 260.0, 0.0, 1.0);
            vec3 shore = mix(uShore * (0.35 + 0.65 * dot(uMid, vec3(0.45))), uBot, far * 0.7);
-           vec3 mirror = mix(shore, sky, smoothstep(0.06, 0.2 + 0.12 * texture2D(uNoise, vWPos.xz * 0.012).r, up)); // trees and banks stand up round the far side
+           vec3 mirror = mix(shore, sky, smoothstep(0.05, 0.24 + 0.2 * texture2D(uNoise, vWPos.xz * 0.012).r, up)); // trees and banks stand up round the far side
            // shallows show the bed through a thin, warm-tinted water; deep water is dark and holds the light
-           vec3 irr = outgoingLight / max(diffuseColor.rgb, vec3(0.05)); // the light falling on it
-           vec3 body = mix(uBed * irr * 0.3, outgoingLight, deep);
+           vec3 irr = outgoingLight / max(diffuseColor.rgb, vec3(0.002)); // the light falling on it
+           vec3 body = mix(uBed * irr * 0.2, outgoingLight, deep);
            float fres = 0.03 + 0.97 * pow(1.0 - facing, 5.0); // Schlick: little at a steep look, a mirror at a grazing one
            outgoingLight = mix(body, mirror, fres * (0.6 + 0.4 * deep)) * (1.0 - uThermal * 0.85);
            outgoingLight += vec3(1.0, 0.9, 0.7) * pow(max(dot(normal, normalize(eyeW + directionalLights[0].direction)), 0.0), 180.0) * 1.6;
            diffuseColor.a = mix(mix(0.18, diffuseColor.a, deep), 0.97, slant * (0.4 + 0.6 * deep));
-           // the lapping edge: a thin pale line that comes and goes along the bank
-           float lap = ${foam.toFixed(2)} * (1.0 - smoothstep(0.0, 0.07 + 0.05 * sin(uTime * 1.4 + texture2D(uNoise, vWPos.xz * 0.05).r * 12.0), depth)) * smoothstep(-0.02, 0.01, depth);
-           outgoingLight = mix(outgoingLight, vec3(0.3) * irr, lap * 0.5);
-           diffuseColor.a = max(diffuseColor.a, lap * 0.45);
+           // the lapping edge: small waves come in and leave a lace of foam that thins and breaks up as it drains back
+           float wash = sin(uTime * 0.9 + texture2D(uNoise, vWPos.xz * 0.03).r * 14.0) * 0.5 + 0.5, reach = 0.05 + 0.16 * wash;
+           vec2 fq = vWPos.xz * 0.55 + rip * 0.02; float lace = anyR(fq, ${LAY.ceiling}.0, dFdx(fq), dFdy(fq)).z * 0.6 + anyR(fq * 2.3, ${LAY.ceiling}.0, dFdx(fq * 2.3), dFdy(fq * 2.3)).z * 0.4;
+           float edge = (1.0 - smoothstep(0.0, reach, depth)) * smoothstep(-0.02, 0.012, depth);
+           float line = 1.0 - smoothstep(0.0, 0.05, abs(depth - reach)); // the front of the wave
+           float lap = ${foam.toFixed(2)} * clamp(smoothstep(0.75 - 0.5 * edge, 1.0 - 0.35 * edge, lace + edge * 0.35) * edge * 1.4 + line * smoothstep(0.35, 0.7, lace) * 0.55, 0.0, 1.0);
+           outgoingLight = mix(outgoingLight, vec3(0.55) * irr, lap);
+           diffuseColor.a = max(diffuseColor.a, lap * 0.9);
            #include <opaque_fragment>`);
       };
       return mat;
     };
-    const clear = mk('#1a4550', 0.88, '#25331f', '#8b7a55', 1), murky = mk('#39452f', 0.93, '#1f2617', '#4e4a33', 0.25), icy = mk('#2c5a6b', 0.88, '#9aa6ad', '#7d8a8c', 0.7);
+    const clear = mk('#0f3138', 0.9, '#1c2818', '#8b7a55', 1), murky = mk('#2c3622', 0.93, '#1f2617', '#4e4a33', 0.25), icy = mk('#1d4656', 0.88, '#9aa6ad', '#7d8a8c', 0.7);
     for (const L of this.lakes) {
       // the surface follows the lake's outline (a little past the shore: the banks hide the rest)
       const pts = [];
@@ -1000,7 +1005,7 @@ export class World {
     this.fbox(f, -door / 2 - 0.06, fy, d / 2 + 0.03, 0.12, lintel, 0.08, M.trim, false);
     this.fbox(f, door / 2 + 0.06, fy, d / 2 + 0.03, 0.12, lintel, 0.08, M.trim, false);
     // ceiling / roof
-    this.fbox(f, 0, fy + H, 0, w, 0.22, d, M.trim);
+    this.fbox(f, 0, fy + H, 0, w, 0.22, d, M.ceiling);
     if (flat) {
       this.fbox(f, 0, fy + H + 0.22, 0, w + 0.5, 0.3, d + 0.5, roofM, false);
     } else {
@@ -1486,6 +1491,7 @@ export class World {
         if (color.r + color.g + color.b < 2.99) vColor.rgb = color.rgb;
         #endif`);
     };
+    dress(treeMat, 'moss', { tile: 0.9, amount: 0.8 }); // the skin of a cactus
     this.leafMat = leafMaterial(true);
     const m4 = new THREE.Matrix4();
     for (const kind of Object.keys(lists)) {

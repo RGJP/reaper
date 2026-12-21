@@ -7,12 +7,13 @@ import { bakeGeometry, vertexMat } from './merge.js';
 import { jeepBody, truckBody, wheel, JEEP, TRUCK, COL } from './props.js';
 import { Car } from './vehicle.js';
 import { clamp, damp } from './util.js';
+import { dress } from './surface.js';
 
 const KINDS = {
   jeep: { spec: JEEP, crew: ['rifle', 'scout'], cruise: 10.5, axle: 1.6, len: 2.7, colliders: [-1.5, 0, 1.5] },
   truck: { spec: TRUCK, crew: ['rifle', 'rifle', 'scout'], cruise: 8.5, axle: 2.45, len: 3.6, colliders: [-2.4, -0.8, 0.8, 2.4] },
 };
-const burnt = new THREE.MeshLambertMaterial({ color: '#2f2b28' });
+const burnt = dress(new THREE.MeshLambertMaterial({ color: '#2f2b28' }), 'chipped', { tile: 1.6 });
 const hulls = new Map(); const tyres = new Map();
 function vehicleMesh(kind, desert) {
   const key = kind + desert, K = KINDS[kind];

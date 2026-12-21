@@ -3,39 +3,41 @@
 // `pose()` plays firing and reloading on it, including where both hands have to be.
 import * as THREE from 'three';
 import { bakeGeometry } from './merge.js';
+import { ANY_GLSL, LAY, surfUniforms } from './surface.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
+// The finish is photographed: worn painted steel for its scratches and chips, moulded rubber for its stipple, laid
+// over the gun from the side each face looks to. gunScan gives the relief, and by its arguments the grain, mottling and wear.
+const SCAN = `uniform mat3 normalMatrix;
+${ANY_GLSL}
+vec3 gunScan(out float grain, out float mot, out float wear) {
+  vec3 a = abs(vON); bool ay = a.y > max(a.x, a.z), ax = !ay && a.x > a.z;
+  vec2 q = ay ? vGP.xz : ax ? vGP.zy : vGP.xy, p = q * 4.2, s = q * 9.0;
+  vec3 c = surfC(p, ${LAY.paint}.0), r = surfR(p, ${LAY.paint}.0), t = anyR(s, ${LAY.rubber}.0, dFdx(s), dFdy(s));
+  vec3 b = surfC(q * 1.3 + 0.37, ${LAY.paint}.0); // broad handling marks under the fine scratches
+  mot = clamp(0.5 + (c.g - 1.0) * 1.1 + (b.g - 1.0) * 1.3, 0.0, 1.0); wear = smoothstep(1.1, 1.45, c.g * 0.6 + b.g * 0.4); grain = t.z;
+  vec2 n = r.xy * 1.6 + t.xy * 0.7;
+  return (ax ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0)) * n.x + (ay ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0)) * n.y;
+}`;
 const gunMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 42, specular: 0x3a3d40 });
 // A finish, not plastic: a fine stipple that roughens the light, mottling in the paint and
-// parkerizing, and the bare spots where hands and holsters wear it. All of it is noise in the gun's own
-// space, so it sticks to the metal; the bump fades out when the gun is small on screen.
+// parkerizing, and the bare spots where hands and holsters wear it. All of it is laid in the gun's own
+// space, so it sticks to the metal.
 gunMat.onBeforeCompile = (sh) => {
-  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGP;')
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGP = position;');
+  surfUniforms(sh);
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGP, vON;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGP = position; vON = normal;');
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vGP;
-float gh(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-float gn(vec3 x) {
-  vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(gh(i), gh(i + vec3(1, 0, 0)), f.x), mix(gh(i + vec3(0, 1, 0)), gh(i + vec3(1, 1, 0)), f.x), f.y),
-             mix(mix(gh(i + vec3(0, 0, 1)), gh(i + vec3(1, 0, 1)), f.x), mix(gh(i + vec3(0, 1, 1)), gh(i + vec3(1, 1, 1)), f.x), f.y), f.z);
-}`)
+varying vec3 vGP, vON;
+${SCAN}`)
     .replace('#include <color_fragment>', `#include <color_fragment>
-  float gGrain = gn(vGP * 520.0), gMot = gn(vGP * 38.0) * 0.6 + gn(vGP * 95.0) * 0.4;
-  float gWear = smoothstep(0.68, 0.86, gn(vGP * 24.0 + 7.0) * 0.7 + gGrain * 0.3);
-  diffuseColor.rgb *= 0.95 + 0.07 * gMot + 0.03 * (gGrain - 0.5);
-  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.15 + 0.012, gWear * 0.35);`)
+  float gGrain, gMot, gWear; vec3 gRel = gunScan(gGrain, gMot, gWear);
+  diffuseColor.rgb *= 0.82 + 0.36 * gMot + 0.08 * (gGrain - 0.5);
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.5 + 0.03, gWear * 0.6);`)
     .replace('#include <specularmap_fragment>', `#include <specularmap_fragment>
   specularStrength *= 0.8 + 0.3 * gMot + gWear * 0.4;`)
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-  {
-    float gk = clamp(1.6 - length(fwidth(vGP)) * 520.0, 0.0, 1.0); // only where the stipple is bigger than a pixel
-    float h = gGrain * gk;
-    vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition), r1 = cross(dpy, normal), r2 = cross(normal, dpx);
-    float det = dot(dpx, r1);
-    vec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
-    normal = normalize(abs(det) * normal - grad * 0.00008); // the faintest stipple: it only breaks up the highlights
-  }`);
+  normal = normalize(normal + normalMatrix * gRel * 0.5); // the scan's scratches and stipple catch the light`);
 };
 
 // First person: physically based. Each part's paint says what it is made of: the light greys are bare
@@ -44,17 +46,13 @@ float gn(vec3 x) {
 // come from the view model's environment map; the stipple and wear above roughen it in places.
 export const gunMatFP = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 1, roughness: 1, envMapIntensity: 1 });
 gunMatFP.onBeforeCompile = (sh) => {
+  surfUniforms(sh);
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGP, vON;')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGP = position; vON = normal;');
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 varying vec3 vGP, vON;
-float gh(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-float gn(vec3 x) {
-  vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(gh(i), gh(i + vec3(1, 0, 0)), f.x), mix(gh(i + vec3(0, 1, 0)), gh(i + vec3(1, 1, 0)), f.x), f.y),
-             mix(mix(gh(i + vec3(0, 0, 1)), gh(i + vec3(1, 0, 1)), f.x), mix(gh(i + vec3(0, 1, 1)), gh(i + vec3(1, 1, 1)), f.x), f.y), f.z);
-}
-float gMetal, gRough, gGrain, gMot, gWear;`)
+${SCAN}
+vec3 gRel; float gMetal, gRough, gGrain, gMot, gWear;`)
     .replace('#include <color_fragment>', `#include <color_fragment>
   {
     vec3 c = diffuseColor.rgb;
@@ -64,28 +62,20 @@ float gMetal, gRough, gGrain, gMot, gWear;`)
     float brass = step(0.25, sat) * step(c.b * 1.6, c.r) * smoothstep(0.12, 0.3, lum); // cartridge brass
     gMetal = max(smoothstep(0.012, 0.14, lum) * 0.92 * grey, brass);
     gRough = mix(0.78, 0.42, gMetal) - brass * 0.15;
-    gGrain = gn(vGP * 520.0); gMot = gn(vGP * 38.0) * 0.6 + gn(vGP * 95.0) * 0.4;
-    gWear = smoothstep(0.7, 0.88, gn(vGP * 24.0 + 7.0) * 0.7 + gGrain * 0.3);
+    gRel = gunScan(gGrain, gMot, gWear);
     // metal shows its own colour in the reflection: lift the darkest steel so it is not black
     diffuseColor.rgb = mix(c, c * 1.35 + 0.008, gMetal * (1.0 - brass));
-    diffuseColor.rgb *= 0.95 + 0.08 * gMot + 0.04 * (gGrain - 0.5);
-    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.25 + 0.02, gWear * 0.4 * (0.4 + gMetal));
+    diffuseColor.rgb *= 0.8 + 0.4 * gMot + 0.1 * (gGrain - 0.5);
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.6 + 0.05, gWear * 0.7 * (0.35 + gMetal));
     // sky light from above: undersides and the faces that look down into the gun sit in shade
     diffuseColor.rgb *= 0.68 + 0.32 * smoothstep(-0.9, 0.7, normalize(vON).y);
   }`)
     .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-  roughnessFactor = clamp(gRough + (gMot - 0.5) * 0.12 + (gGrain - 0.5) * 0.06 - gWear * 0.18, 0.08, 1.0);`)
+  roughnessFactor = clamp(gRough - (gMot - 0.5) * 0.34 + (gGrain - 0.5) * 0.12 - gWear * 0.2, 0.12, 1.0);`)
     .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
   metalnessFactor = clamp(gMetal + gWear * 0.25 * (1.0 - gMetal) * step(0.004, gMetal), 0.0, 1.0);`)
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-  {
-    float gk = clamp(1.6 - length(fwidth(vGP)) * 520.0, 0.0, 1.0);
-    float h = gGrain * gk;
-    vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition), r1 = cross(dpy, normal), r2 = cross(normal, dpx);
-    float det = dot(dpx, r1);
-    vec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
-    normal = normalize(abs(det) * normal - grad * 0.00012);
-  }`);
+  normal = normalize(normal + normalMatrix * gRel * 0.5); // the scan's scratches and stipple catch the light`);
 };
 
 // ---------------- sights ----------------

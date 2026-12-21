@@ -5,15 +5,16 @@
 import * as THREE from 'three';
 import { glow, LIGHT_MATS } from './lamps.js';
 import { LANE } from './bases.js';
+import { dress } from './surface.js';
 
 const POLE = 4.2; // height of the horn
 let mats = null;
 function materials() {
   if (mats) return mats;
   mats = {
-    pole: new THREE.MeshLambertMaterial({ color: '#5d6266' }),
-    box: new THREE.MeshLambertMaterial({ color: '#8a8f78' }),
-    horn: new THREE.MeshLambertMaterial({ color: '#3a3d3f' }),
+    pole: dress(new THREE.MeshLambertMaterial({ color: '#5d6266' }), 'paint', { tile: 0.8 }),
+    box: dress(new THREE.MeshLambertMaterial({ color: '#8a8f78' }), 'paint', { tile: 0.8 }),
+    horn: dress(new THREE.MeshLambertMaterial({ color: '#3a3d3f' }), 'paint', { tile: 0.8 }),
     lensOff: new THREE.MeshLambertMaterial({ color: '#4a1410' }),
     glow: new THREE.SpriteMaterial({ map: glow(), color: '#ff2a12', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }),
   };

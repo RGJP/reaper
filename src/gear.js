@@ -1,13 +1,14 @@
 // Small kit the operator takes out for a job: a demolition charge and a rugged tactical phone.
 import * as THREE from 'three';
+import { dress } from './surface.js';
 
-const lambert = (color, o = {}) => new THREE.MeshLambertMaterial({ color, ...o });
+const lambert = (color, scan = 'rubber') => dress(new THREE.MeshLambertMaterial({ color }), scan, { tile: 0.25 });
 const box = (g, w, h, d, x, y, z, mat) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
 const cyl = (g, r, h, x, y, z, mat, seg = 8) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, seg), mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
 
 let M = null;
 const mats = () => M || (M = {
-  wrap: lambert('#6b6a4c'), tape: lambert('#2b2c27'), det: lambert('#1d1f1c'), steel: lambert('#8c9093'),
+  wrap: lambert('#6b6a4c', 'canvas'), tape: lambert('#2b2c27', 'nylon'), det: lambert('#1d1f1c'), steel: lambert('#8c9093', 'paint'),
   wireR: lambert('#9b2a20'), wireB: lambert('#23262e'), label: lambert('#c9b98c'),
   led: new THREE.MeshBasicMaterial({ color: '#ff2a12' }), ledOff: lambert('#3a0d08'),
   phone: lambert('#1c1d1b'), bumper: lambert('#3b3e34'),

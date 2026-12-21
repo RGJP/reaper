@@ -410,7 +410,7 @@ class Game {
     const on = !!(this.tod && this.tod.night) && this.optic !== 'thermal'; const M = this.world.mats;
     M.winWarm.visible = M.winCool.visible = false;
     for (const m of [M.winHaloWarm, M.winHaloCool]) { m.visible = on; m.opacity = 0.16; }
-    roomLight.value.setRGB(1.0, 0.9, 0.74).multiplyScalar(on ? 0.62 : 0);
+    roomLight.value.setRGB(1.0, 0.9, 0.74).multiplyScalar(on ? 0.62 : this.optic === 'thermal' ? 0 : 0.2); // (by day, what comes in at the windows and doors)
   }
   // The campaign's clock, in hours: 20 minutes of play make a day.
   clock() { return this.save.clock ?? (this.save.clock = 6.2); }

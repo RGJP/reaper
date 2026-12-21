@@ -9,6 +9,7 @@ import { seeThrough } from './physics.js';
 import { TOUCH } from './touch.js';
 import { angleWrap, clamp, damp, dampAngle, lerp } from './util.js';
 import { Motorbike, BIKE_COOLDOWN, placeRider } from './vehicle.js';
+import { dress } from './surface.js';
 
 // Metres per second: a loaded soldier, but a fit one.
 const SPEED = { jog: 4.5, sprint: 7.1, crouch: 2.6, prone: 1.1, ads: 2.7, heal: 2.0 };
@@ -47,7 +48,7 @@ const UP = new THREE.Vector3(0, 1, 0), _ro = new THREE.Vector3(), _rd = new THRE
 // A square ram-air canopy: nine cells in a shallow arc, olive drab, on suspension lines to the harness.
 export function makeCanopy() {
   const g = new THREE.Group(), R = 5.4, top = 5.8, cells = 9, pts = [];
-  const mats = [new THREE.MeshLambertMaterial({ color: '#3b4632', side: THREE.DoubleSide }), new THREE.MeshLambertMaterial({ color: '#4a5640', side: THREE.DoubleSide })];
+  const mats = [new THREE.MeshLambertMaterial({ color: '#3b4632', side: THREE.DoubleSide }), new THREE.MeshLambertMaterial({ color: '#4a5640', side: THREE.DoubleSide })].map((m) => dress(m, 'canvas', { tile: 1.6 }));
   for (let i = 0; i < cells; i++) {
     const a = (i - (cells - 1) / 2) * 0.16, x = Math.sin(a) * R, y = top - R + Math.cos(a) * R;
     const m = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.36, 2.8), mats[i % 2]);
@@ -71,6 +72,7 @@ function buildNods() {
   const body = new THREE.MeshStandardMaterial({ color: '#232526', roughness: 0.62, metalness: 0.25 });
   const rub = new THREE.MeshStandardMaterial({ color: '#141515', roughness: 0.95 });
   const glass = new THREE.MeshStandardMaterial({ color: '#0d2a22', roughness: 0.08, metalness: 0.9, emissive: '#06140f' });
+  dress(body, 'paint', { tile: 0.25 }); dress(rub, 'rubber', { tile: 0.12 });
   const add = (geo, mat, x, y, z, rx = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.x = rx; m.castShadow = true; hinge.add(m); return m; };
   add(new THREE.BoxGeometry(0.04, 0.03, 0.022), body, 0, -0.004, -0.004); // the mount on the shroud
   add(new THREE.BoxGeometry(0.022, 0.07, 0.014), body, 0, -0.045, -0.014); // the arm down

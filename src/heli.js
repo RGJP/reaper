@@ -15,6 +15,7 @@ import { seeThrough } from './physics.js';
 import { touchKeys, TOUCH } from './touch.js';
 import { shatter } from './debris.js';
 import { CharacterModel } from './character.js';
+import { dress } from './surface.js';
 // the enemy's pilot, seen through the glass: flight suit, plate carrier, helmet
 const PILOT = { key: 'helipilot', shirt: '#5b6150', pants: '#545a4a', vest: '#3e4236', pouch: '#4b5041', shoes: '#2b2723', skin: '#b68663', hair: '#2a2119', helmet: '#3f443a' };
 const CREW_STATE = { speed: 0, back: false, crouch: false, onGround: true, mode: 'ground', pitch: 0, weapon: 'none', recoil: 0, using: false, riding: true, seat: 'heli' };
@@ -23,7 +24,7 @@ const H = {
   fwd: 42, boost: 60, back: 10, side: 14, climb: 9, sink: 7, // m/s
   acc: 9, brake: 12, vacc: 7, yawRate: 1.15, spool: 6, hp: 100,
 };
-const burnt = new THREE.MeshLambertMaterial({ color: '#2b2826' });
+const burnt = dress(new THREE.MeshLambertMaterial({ color: '#2b2826' }), 'chipped', { tile: 1.6 });
 const discMat = new THREE.MeshBasicMaterial({ color: '#161718', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
 let hullGeo = null, glassGeo = null;
 // the canopy: tinted, a little shine, the pilot plain to see through it

@@ -9,6 +9,7 @@ const THUMB_L = [[-0.042, -0.05, -0.014], [-0.004, -0.042, -0.057], [0.027, -0.0
 import { clamp } from './util.js';
 import { WEAPONS } from './weapons.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { dress } from './surface.js';
 
 const FOV = 50;
 const Y = new THREE.Vector3(0, 1, 0);
@@ -71,7 +72,7 @@ export class ViewModel {
     this.root = new THREE.Group(); this.scene.add(this.root);
     this.guns = new Map(); this.gun = null;
 
-    const hm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 }); // nylon and leather gloves
+    const hm = dress(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 }), 'leather', { tile: 0.2, depth: 2.2 }); // nylon and leather gloves
     const ag = sleeveGeometry(); // wrist at the origin, elbow at -1
     const cg = new THREE.CylinderGeometry(0.036, 0.04, 0.06, 14), cm = new THREE.MeshPhongMaterial({ color: '#2b2b26', shininess: 10 });
     // a pistol in both hands, thumbs forward: the right hand high on the grip, index finger on the trigger, its thumb

@@ -2,7 +2,7 @@
 // in the world: soil and grass on the ground, weathering on walls, grain on rock.
 import * as THREE from 'three';
 import { mulberry32 } from './util.js';
-import { SURF, SURF_MEAN } from './surfdata.js';
+import { FINE, SURF, SURF_MEAN } from './surfdata.js';
 
 // r: soft clouds, g: fine speckle, b: vertical streaks. Tiles.
 export const noiseMap = (() => {
@@ -30,38 +30,62 @@ export const noiseMap = (() => {
 // Real grass, soil, rock, bark, concrete, sheet metal and so on (scripts/bake_surfaces.py), all in two texture
 // arrays that every material shares: the colour of each as a ratio to its own average, so the game's palette
 // still says what colour a thing is, and its relief (red, green: the normal map; blue: height).
-export const LAY = Object.fromEntries(SURF.map((s, i) => [s.name, i]));
-const blank = (r, g, b) => { const t = new THREE.DataArrayTexture(new Uint8Array(SURF.length * 4).map((_, i) => [r, g, b, 255][i % 4]), 1, 1, SURF.length); t.needsUpdate = true; return t; };
+// (the finer ones, of cloth and kit and furniture, are in a second pair of arrays, numbered on from the first)
+const ALL = [...SURF, ...FINE];
+export const LAY = Object.fromEntries(ALL.map((s, i) => [s.name, i]));
+const blank = (r, g, b) => { const t = new THREE.DataArrayTexture(new Uint8Array(ALL.length * 4).map((_, i) => [r, g, b, 255][i % 4]), 1, 1, ALL.length); t.needsUpdate = true; return t; };
 const NEUTRAL = Math.round(255 * (1.055 * SURF_MEAN ** (1 / 2.4) - 0.055));
 export const surfA = { value: blank(NEUTRAL, NEUTRAL, NEUTRAL) }, surfN = { value: blank(128, 128, 128) };
-surfA.value.colorSpace = THREE.SRGBColorSpace;
+const fineA = { value: blank(NEUTRAL, NEUTRAL, NEUTRAL) }, fineN = { value: blank(128, 128, 128) };
+surfA.value.colorSpace = fineA.value.colorSpace = THREE.SRGBColorSpace;
 // Fetches the pictures and fills the arrays; until then (or if they cannot be had) everything is plain.
 export async function loadSurfaces(base = './', small = false) {
-  const load = async (suffix, size, srgb) => {
-    const data = new Uint8Array(size * size * 4 * SURF.length), c = document.createElement('canvas'); c.width = c.height = size;
+  const load = async (set, tag, suffix, size, srgb) => {
+    const data = new Uint8Array(size * size * 4 * set.length), c = document.createElement('canvas'); c.width = c.height = size;
     const x = c.getContext('2d', { willReadFrequently: true });
-    const imgs = await Promise.all(SURF.map((_, i) => new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = `${base}surf/${i}${suffix}.webp`; })));
+    const imgs = await Promise.all(set.map((_, i) => new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = `${base}surf/${tag}${i}${suffix}.webp`; })));
     imgs.forEach((im, i) => {
       x.setTransform(1, 0, 0, -1, 0, size); x.drawImage(im, 0, 0, size, size); // (upside down: a texture's rows run upward)
       data.set(x.getImageData(0, 0, size, size).data, i * size * size * 4);
     });
-    const t = new THREE.DataArrayTexture(data, size, size, SURF.length);
+    const t = new THREE.DataArrayTexture(data, size, size, set.length);
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = srgb ? 4 : 2;
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
     t.onUpdate = () => { t.image.data = null; t.onUpdate = null; }; // on the graphics card now: no need of a second copy
     t.needsUpdate = true;
     return t;
   };
-  try { [surfA.value, surfN.value] = await Promise.all([load('', small ? 512 : 1024, true), load('n', small ? 256 : 512, false)]); return true; } catch (e) { console.warn('surfaces', e); return false; }
+  try { [surfA.value, surfN.value, fineA.value, fineN.value] = await Promise.all([load(SURF, '', '', small ? 512 : 1024, true), load(SURF, '', 'n', small ? 256 : 512, false), load(FINE, 'f', '', small ? 256 : 512, true), load(FINE, 'f', 'n', small ? 256 : 512, false)]); return true; } catch (e) { console.warn('surfaces', e); return false; }
 }
 export const SURF_GLSL = `
   uniform mediump sampler2DArray uSA, uSN;
   vec3 surfC(vec2 uv, float l) { return texture(uSA, vec3(uv, l)).rgb * ${(1 / SURF_MEAN).toFixed(4)}; }
   vec3 surfR(vec2 uv, float l) { vec3 t = texture(uSN, vec3(uv, l)).rgb; return vec3(t.xy * 2.0 - 1.0, t.z); }
 `;
-export const surfUniforms = (sh) => { sh.uniforms.uSA = surfA; sh.uniforms.uSN = surfN; };
+export const surfUniforms = (sh) => { sh.uniforms.uSA = surfA; sh.uniforms.uSN = surfN; sh.uniforms.uFA = fineA; sh.uniforms.uFN = fineN; };
+// either set, by one number (the change of uv from pixel to pixel is worked out by the caller, outside any branch)
+const f4 = (v) => v.toFixed(4);
+const GLOSS = ALL.map((s) => ({ paint: 0.4, leather: 0.32, rubber: 0.16, tread: 0.45, chipped: 0.15, corrugated: 0.25, table: 0.3, tiles: 0.35, nylon: 0.05 }[s.name] || 0));
+export const ANY_GLSL = SURF_GLSL + `
+  uniform mediump sampler2DArray uFA, uFN;
+  const float GL[${ALL.length}] = float[](${GLOSS.map(f4).join(', ')});
+  vec3 anyC(vec2 uv, float l, vec2 dx, vec2 dy) { return (l < ${SURF.length}.0 - 0.5 ? textureGrad(uSA, vec3(uv, l), dx, dy).rgb : textureGrad(uFA, vec3(uv, l - ${SURF.length}.0), dx, dy).rgb) * ${f4(1 / SURF_MEAN)}; }
+  vec3 anyR(vec2 uv, float l, vec2 dx, vec2 dy) { vec3 t = l < ${SURF.length}.0 - 0.5 ? textureGrad(uSN, vec3(uv, l), dx, dy).rgb : textureGrad(uFN, vec3(uv, l - ${SURF.length}.0), dx, dy).rgb; return vec3(t.xy * 2.0 - 1.0, t.z); }
+`;
+// The shine of a surface under the plain lighting: the sun's glint where the sun reaches, and the sky mirrored at a slant.
+export const SHEEN_GLSL = `
+  #if NUM_DIR_LIGHTS > 0 && NUM_HEMI_LIGHTS > 0
+  if (gloss > 0.01) {
+    vec3 sV = normalize(vViewPosition), sL = directionalLights[0].direction; float sF = pow(1.0 - clamp(dot(normal, sV), 0.0, 1.0), 4.0);
+    vec3 sunIn = reflectedLight.directDiffuse / max(diffuseColor.rgb, vec3(0.004));
+    float up = dot(reflect(-sV, normal), normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
+    reflectedLight.directDiffuse += min(sunIn, vec3(2.0)) * pow(max(dot(normal, normalize(sV + sL)), 0.0), mix(14.0, 70.0, gloss)) * gloss * (0.8 + 2.0 * sF);
+    reflectedLight.indirectDiffuse += mix(hemisphereLights[0].groundColor, hemisphereLights[0].skyColor, smoothstep(-0.2, 0.5, up)) * gloss * (0.035 + 0.3 * sF);
+  }
+  #endif`;
 // how much of each scan a made thing shows, and how deep its relief is
-const TILE = SURF.map((s) => 1 / ({ sand: 3, concrete: 2.6, plaster: 2.4, corrugated: 1.6, paint: 1.4, planks: 1.5, bark: 1.1 }[s.name] || s.size));
+const SPAN = { sand: 3, concrete: 2.6, plaster: 2.4, corrugated: 1.6, paint: 1.4, planks: 1.5, bark: 1.1, cloth: 0.5, nylon: 0.4, knit: 0.4, leather: 0.7, rubber: 1.1, tread: 0.7, burlap: 0.42, canvas: 1.6, ceiling: 2.4, table: 1.2, carpet: 0.8, tiles: 2.4, claytiles: 2.4, slates: 2.8 };
+const TILE = ALL.map((s) => 1 / (SPAN[s.name] || s.size));
 
 // The surface of made things (buildings, props, vehicles): `lay` on each vertex is the scan it is made of plus
 // one, or 0 for plain paint, which gets only the noise. Laid flat over each face, from above or from the side.
@@ -74,26 +98,49 @@ export function weathered(mat, { scale = 0.45, amount = 0.5 } = {}) {
       if (lay > 0.5) { vOp = (instanceMatrix * vec4(position, 1.0)).xyz; vOn = normalize(mat3(instanceMatrix) * normal); }
       else vOp *= length(instanceMatrix[0].xyz);
       #endif`);
-    sh.fragmentShader = 'uniform sampler2D uNoise; uniform mat3 normalMatrix; flat varying float vLay; varying vec3 vOp; varying vec3 vOn;\nconst float LT[' + SURF.length + '] = float[](' + TILE.map((v) => v.toFixed(4)).join(', ') + ');\n' + SURF_GLSL + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    sh.fragmentShader = 'uniform sampler2D uNoise; uniform mat3 normalMatrix; flat varying float vLay; varying vec3 vOp; varying vec3 vOn;\nconst float LT[' + ALL.length + '] = float[](' + TILE.map(f4).join(', ') + ');\n' + ANY_GLSL + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       vec3 an = abs(vOn); int ax = an.y > max(an.x, an.z) ? 1 : an.x > an.z ? 0 : 2;
-      vec2 fp = ax == 1 ? vOp.xz : ax == 0 ? vOp.zy : vOp.xy, wq = fp * ${scale.toFixed(3)};
+      bool across = ax == 1 && an.x > an.z + 0.08; // (a roof sloping the other way: its tiles and sheets run down it too)
+      vec2 fp = ax == 1 ? (across ? vOp.zx : vOp.xz) : ax == 0 ? vOp.zy : vOp.xy, wq = fp * ${scale.toFixed(3)};
       float made = step(0.5, vLay), li = max(0.0, floor(vLay - 0.5));
       vec3 wn = texture2D(uNoise, wq).rgb, wb = texture2D(uNoise, wq * 0.19).rgb;
       float grit = wb.r * 0.5 + wn.g * 0.28 + (ax == 1 ? wn.r : wn.b) * 0.22;
       diffuseColor.rgb *= 1.0 + (grit - 0.5) * mix(${(amount * 2).toFixed(2)}, 0.7, made);
-      vec2 suv = fp * LT[int(li)];
-      vec3 sr = surfR(suv, li);
-      diffuseColor.rgb *= mix(vec3(1.0), surfC(suv, li), made * (li == ${LAY.plaster}.0 ? 0.55 : 1.0));`)
+      vec2 suv = fp * LT[int(li)], sdx = dFdx(suv), sdy = dFdy(suv);
+      vec3 sr = anyR(suv, li, sdx, sdy); float gloss = GL[int(li)] * made;
+      diffuseColor.rgb *= mix(vec3(1.0), anyC(suv, li, sdx, sdy), made * (li == ${LAY.plaster}.0 ? 0.55 : li == ${LAY.canvas}.0 ? 0.35 : 1.0));`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-      { vec3 su = ax == 0 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0), sv = ax == 1 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+      { vec3 su = ax == 0 || across ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0), sv = across ? vec3(1.0, 0.0, 0.0) : ax == 1 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
         vec3 dn = (su * sr.x + sv * sr.y) * made;
         #ifdef WORLD_SURF
         normal = normalize(normal + mat3(viewMatrix) * dn);
         #else
         normal = normalize(normal + normalMatrix * dn);
         #endif
-      }`);
+      }`)
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + SHEEN_GLSL);
   };
+  return mat;
+}
+
+// One scan over any single thing with a material of its own (gloves, goggles, cans, a canopy), in that thing's own
+// space: `tile` is the metres one repeat covers, `depth` how strong its relief is.
+export function dress(mat, name, { tile = 0.4, depth = 1, amount = 1 } = {}) {
+  const l = LAY[name], prev = mat.onBeforeCompile, lit = !mat.isMeshStandardMaterial;
+  mat.onBeforeCompile = (sh, r) => {
+    if (prev) prev(sh, r); surfUniforms(sh);
+    sh.vertexShader = 'varying vec3 vDp; varying vec3 vDn;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vDp = position; vDn = normal;');
+    sh.fragmentShader = 'uniform mat3 normalMatrix; varying vec3 vDp; varying vec3 vDn;\n' + ANY_GLSL + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      vec3 dA = abs(vDn); int dx = dA.y > max(dA.x, dA.z) ? 1 : dA.x > dA.z ? 0 : 2;
+      vec2 dq = (dx == 1 ? vDp.xz : dx == 0 ? vDp.zy : vDp.xy) * ${f4(1 / tile)}, dqx = dFdx(dq), dqy = dFdy(dq);
+      vec3 dR = anyR(dq, ${l}.0, dqx, dqy); float gloss = GL[${l}];
+      diffuseColor.rgb *= mix(vec3(1.0), anyC(dq, ${l}.0, dqx, dqy), ${f4(amount)});`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      normal = normalize(normal + normalMatrix * ((dx == 0 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0)) * dR.x + (dx == 1 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0)) * dR.y) * ${f4(depth)});`)
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + (lit ? SHEEN_GLSL : ''));
+  };
+  const key = mat.customProgramCacheKey.bind(mat), tag = `|${name}${tile}${depth}${amount}`;
+  mat.customProgramCacheKey = () => key() + tag;
   return mat;
 }
 

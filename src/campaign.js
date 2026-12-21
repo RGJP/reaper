@@ -26,6 +26,7 @@ import { SIZE } from './character.js';
 import { seeThrough } from './physics.js';
 import { clamp } from './util.js';
 import { TOUCH } from './touch.js';
+import { dress } from './surface.js';
 
 const KEY = 'reaper-save';
 const SLEEP = 260;     // metres beyond which soldiers stop thinking
@@ -200,7 +201,7 @@ export class Campaign {
     this.spawnVehicles();
     this.prisoners = new Prisoners(game, this);
     this.traffic = new Traffic(game, this, () => { const gr = new Group(this); this.groups.push(gr); return gr; }, save.seed || 1);
-    this.fragGeo = new THREE.SphereGeometry(0.07, 8, 6); this.fragMat = new THREE.MeshLambertMaterial({ color: '#3d4630' });
+    this.fragGeo = new THREE.SphereGeometry(0.07, 8, 6); this.fragMat = dress(new THREE.MeshLambertMaterial({ color: '#3d4630' }), 'paint', { tile: 0.3 });
 
     // the coin, and the dotted arc that shows where it would land
     this.coinGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.014, 18); this.coinMat = new THREE.MeshStandardMaterial({ color: '#b89a52', metalness: 0.85, roughness: 0.35 });
@@ -644,8 +645,8 @@ export class Campaign {
     pl[n]--;
     if (!this.canGeo) { // the smoke and the flashbang: plain canisters
       this.canGeo = new THREE.CylinderGeometry(0.032, 0.032, 0.13, 12);
-      this.smokeCanMat = new THREE.MeshStandardMaterial({ color: '#5c6350', roughness: 0.8 });
-      this.flashCanMat = new THREE.MeshStandardMaterial({ color: '#30353a', roughness: 0.5, metalness: 0.5 });
+      this.smokeCanMat = dress(new THREE.MeshStandardMaterial({ color: '#5c6350', roughness: 0.8 }), 'paint', { tile: 0.3 });
+      this.flashCanMat = dress(new THREE.MeshStandardMaterial({ color: '#30353a', roughness: 0.5, metalness: 0.5 }), 'paint', { tile: 0.3 });
     }
     const m = kind === 'frag' ? new THREE.Mesh(this.fragGeo, this.fragMat) : new THREE.Mesh(this.canGeo, kind === 'smoke' ? this.smokeCanMat : this.flashCanMat); m.castShadow = true;
     const v = new THREE.Vector3(); this.throwStart(pl, m.position, v); g.scene.add(m);

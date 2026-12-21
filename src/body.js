@@ -3,6 +3,7 @@
 // Everything is modelled standing straight, arms at the sides, facing -Z, feet at y = 0.
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { ANY_GLSL, LAY, SHEEN_GLSL, dress, surfUniforms } from './surface.js';
 
 // The skeleton: [name, parent, offset from the parent]. `an` is the ankle, `ha` the wrist.
 export const BONES = [
@@ -17,8 +18,9 @@ export const UPPER = 0.33, LOWER = 0.28;
 const INDEX = {}, AT = {};
 BONES.forEach(([n, p, o], i) => { INDEX[n] = i; const q = p ? AT[p] : [0, 0, 0]; AT[n] = [q[0] + o[0], q[1] + o[1], q[2] + o[2]]; });
 
+const UVS = 1.9; // camouflage repeats per metre
 // ---------------- textures ----------------
-// Camouflage, plus the weave and creases of cloth in the same image. Both tile.
+// Camouflage patterns, as printed on the cloth. They tile.
 function blotches(x, N, seed, layers) {
   let s = seed;
   const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
@@ -38,22 +40,10 @@ function blotches(x, N, seed, layers) {
   return r;
 }
 function camoTexture(base, seed, layers) {
-  const N = 256, c = document.createElement('canvas'); c.width = c.height = N;
-  const x = c.getContext('2d', { willReadFrequently: true });
+  const N = 256, c = document.createElement('canvas'); c.width = c.height = N * 2;
+  const x = c.getContext('2d'); x.scale(2, 2); // the printed pattern alone: the weave and folds of the cloth are photographed (surface.js)
   x.fillStyle = base; x.fillRect(0, 0, N, N);
-  const r = blotches(x, N, seed, layers);
-  // long soft creases, light above and dark below
-  x.lineCap = 'round';
-  for (let i = 0; i < 26; i++) {
-    const cx = r() * N, cy = r() * N, l = 12 + r() * 34, a = (r() - 0.5) * 1.1, dx = Math.cos(a) * l, dy = Math.sin(a) * l;
-    for (const [o, col] of [[0, 'rgba(20,16,8,0.16)'], [-2.2, 'rgba(255,250,230,0.1)']]) {
-      x.strokeStyle = col; x.lineWidth = 2.6;
-      for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) { x.beginPath(); x.moveTo(cx + ox, cy + oy + o); x.quadraticCurveTo(cx + ox + dx / 2, cy + oy + dy / 2 + o + 5, cx + ox + dx, cy + oy + dy + o); x.stroke(); }
-    }
-  }
-  const img = x.getImageData(0, 0, N, N), d = img.data;
-  for (let i = 0; i < d.length; i += 4) { const px = (i / 4) % N, py = (i / 4 / N) | 0, w = ((px + py) % 4 < 2 ? 4 : -4) + (r() - 0.5) * 12; d[i] += w; d[i + 1] += w; d[i + 2] += w; }
-  x.putImageData(img, 0, 0);
+  blotches(x, N, seed, layers);
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
@@ -74,25 +64,37 @@ export function soldierMaterial(kind) {
   if (mats[kind]) return mats[kind];
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, map: camoMap(kind) });
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uHeat = HEAT;
-    sh.vertexShader = 'attribute float cam; varying float vCam;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCam = cam;');
-    sh.fragmentShader = 'varying float vCam; uniform float uHeat;\n' + sh.fragmentShader.replace('#include <map_fragment>', 'diffuseColor.rgb *= mix(vec3(1.0), texture2D(map, vMapUv).rgb, vCam);')
+    sh.uniforms.uHeat = HEAT; surfUniforms(sh);
+    sh.vertexShader = 'attribute float cam; attribute float lay; varying float vCam; flat varying float vLay;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCam = cam; vLay = lay;');
+    // each part in the stuff it is made of: twill, webbing, knit, leather, rubber; and over the uniform, its folds
+    sh.fragmentShader = 'varying float vCam; flat varying float vLay; uniform float uHeat;\n' + ANY_GLSL + sh.fragmentShader.replace('#include <map_fragment>', `diffuseColor.rgb *= mix(vec3(1.0), texture2D(map, vMapUv).rgb, vCam);
+      float worn = step(0.5, vLay), li = max(0.0, vLay - 1.0), gloss = GL[int(li)] * worn, folds = (li == ${LAY.cloth}.0 ? 1.0 : li == ${LAY.knit}.0 ? 0.5 : 0.0) * worn;
+      vec2 mq = vMapUv * ${(1 / UVS).toFixed(4)}, wq = mq * (li == ${LAY.leather}.0 ? 4.0 : li == ${LAY.rubber}.0 ? 5.0 : li == ${LAY.nylon}.0 ? 8.0 : 6.0), wx = dFdx(wq), wy = dFdy(wq), fq = mq * 1.9, fx = dFdx(fq), fy = dFdy(fq);
+      vec3 wr = anyR(wq, li, wx, wy), fr = anyR(fq, ${LAY.canvas}.0, fx, fy);
+      diffuseColor.rgb *= mix(vec3(1.0), anyC(wq, li, wx, wy), worn) * mix(1.0, anyC(fq, ${LAY.canvas}.0, fx, fy).g, folds * 0.55) * (1.0 + (fr.z - 0.5) * 0.35 * folds);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { // the cloth's own directions on the body, from how its uv runs across the screen
+        vec3 e1 = dFdx(-vViewPosition), e2 = dFdy(-vViewPosition), p1 = cross(e2, normal), p2 = cross(normal, e1);
+        vec3 T = p1 * dFdx(vMapUv.x) + p2 * dFdy(vMapUv.x), B = p1 * dFdx(vMapUv.y) + p2 * dFdy(vMapUv.y); float k = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-12));
+        vec2 dn = wr.xy * worn * 0.9 + fr.xy * folds * 1.7;
+        normal = normalize(normal + (T * dn.x + B * dn.y) * k * faceDirection);
+      }`)
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + SHEEN_GLSL)
       // through a thermal sight a body glows white whatever the light: bare skin hottest, then clothing
       .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(mix(1.0, 0.8, vCam)) * (0.93 + 0.07 * vNormal.z), uHeat);');
   };
   return (mats[kind] = m);
 }
 // The same cloth for things without a skeleton (the first-person sleeves).
-export const clothMaterial = () => mats.cloth || (mats.cloth = new THREE.MeshLambertMaterial({ map: camoMap('multicam') }));
+export const clothMaterial = () => mats.cloth || (mats.cloth = dress(new THREE.MeshStandardMaterial({ map: camoMap('multicam'), roughness: 0.95 }), 'canvas', { tile: 0.5, depth: 1.2, amount: 0.7 }));
 
 // ---------------- sculpting tools ----------------
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const cols = new Map();
 const hex = (c) => { let k = cols.get(c); if (!k) cols.set(c, (k = new THREE.Color(c))); return k; };
-const UVS = 1.9; // camouflage repeats per metre
 
 export class Sculpt {
-  constructor(bones = INDEX) { this.bones = bones; this.pos = []; this.nrm = []; this.col = []; this.uv = []; this.cam = []; this.si = []; this.sw = []; this.idx = []; }
+  constructor(bones = INDEX) { this.bones = bones; this.pos = []; this.nrm = []; this.col = []; this.uv = []; this.cam = []; this.lay = []; this.of = null; this.si = []; this.sw = []; this.idx = []; }
   get count() { return this.pos.length / 3; }
   _w(w) { // 'torso' | [['torso', 0.5], ['hips', 0.5]]
     const l = typeof w === 'string' ? [[w, 1]] : w, a = [0, 0, 0, 0], b = [0, 0, 0, 0];
@@ -100,6 +102,8 @@ export class Sculpt {
     b[0] += 255 - b[0] - b[1] - b[2] - b[3];
     this.si.push(...a); this.sw.push(...b);
   }
+  // what a part is made of, from its colour (this.of), or whether it is camouflaged cloth
+  _l(color, cam) { const n = (this.of && this.of[color]) || (cam > 0 ? 'cloth' : 'rubber'); return n === 'none' ? 0 : LAY[n] + 1; }
   // Any geometry, following one bone.
   add(geo, color, bone, { m = null, cam = 0, shade = 0 } = {}) {
     if (geo.index && geo.attributes.position.count < 200 && geo.userData.flat) geo = geo.toNonIndexed();
@@ -114,7 +118,7 @@ export class Sculpt {
       const ax = Math.abs(v.x), az = Math.abs(v.z), ay = Math.abs(v.y);
       this.uv.push((ay > ax && ay > az ? vx : ax > az ? vz : vx) * UVS, (ay > ax && ay > az ? vz : vy) * UVS);
       const k = 1 - shade * Math.max(0, -v.y); // undersides a touch darker
-      this.col.push(c.r * k, c.g * k, c.b * k); this.cam.push(cam); this._w(bone);
+      this.col.push(c.r * k, c.g * k, c.b * k); this.cam.push(cam); this.lay.push(this._l(color, cam)); this._w(bone);
     }
     if (geo.index) for (let i = 0; i < geo.index.count; i++) this.idx.push(base + geo.index.getX(i));
     else for (let i = 0; i < p.count; i++) this.idx.push(base + i);
@@ -154,7 +158,7 @@ export class Sculpt {
         const last = pos[pos.length - 1];
         this.pos.push(...last); this.nrm.push(0, 0, 0);
         this.uv.push((u - 0.5) * Math.max(a, b) * 6.28 * UVS + x * 3, (along === 'y' ? last[1] : last[2]) * UVS);
-        const k = o.k || 1; this.col.push(c.r * k, c.g * k, c.b * k); this.cam.push(cam); this._w(bone);
+        const k = o.k || 1; this.col.push(c.r * k, c.g * k, c.b * k); this.cam.push(cam); this.lay.push(this._l(color, cam)); this._w(bone);
       }
     }
     const tri = [];
@@ -185,6 +189,7 @@ export class Sculpt {
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     g.setAttribute('cam', new THREE.Float32BufferAttribute(this.cam, 1));
+    g.setAttribute('lay', new THREE.Float32BufferAttribute(this.lay, 1));
     g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(this.si), 4));
     g.setAttribute('skinWeight', new THREE.BufferAttribute(new Uint8Array(this.sw), 4, true));
     g.setIndex(this.idx);
@@ -258,7 +263,7 @@ export function handGeometry(right, pull = false, thumb = null) {
   handPart(S, 'x', { glove: '#56533f', pad: '#2f2f2a', right, trigger: right, pull, thumb });
   // close to the eye: a glove is soft, so its shading flows over the knuckles instead of breaking at every facet
   const g = S.geometry();
-  for (const a of ['normal', 'uv', 'cam', 'skinIndex', 'skinWeight']) g.deleteAttribute(a);
+  for (const a of ['normal', 'uv', 'cam', 'lay', 'skinIndex', 'skinWeight']) g.deleteAttribute(a);
   const m = mergeVertices(g, 1e-4); m.computeVertexNormals();
   return m;
 }
@@ -278,6 +283,11 @@ export function buildSoldier(o, fine = true) {
   const C = oper
     ? { shirt: '#ffffff', sc: 1, pants: '#ece6d6', pc: 1, vest: '#e9dfc4', vc: 0.85, pouch: '#d8cfb2', poc: 0.85, web: '#6a6146', strap: '#4d4836', glove: '#4b4a40', pad: '#2c2c29', boot: '#6d5a41', sole: '#2a2520', knee: '#54503c', skin: o.skin, hair: o.hair, belt: '#4a4534', black: '#1e1f1e' }
     : { shirt: o.shirt, sc: 0.85, pants: o.pants, pc: 0.85, vest: o.vest, vc: 0, pouch: o.pouch || o.pants, poc: 0.4, web: '#34352f', strap: '#2b2c28', glove: '#2b2b28', pad: '#1d1d1c', boot: o.shoes, sole: '#161513', knee: '#33342f', skin: o.skin, hair: o.hair, belt: '#2a2b27', black: '#191a19' };
+  S.of = { [C.boot]: 'leather', [C.sole]: 'rubber', [C.glove]: 'leather', [C.pad]: 'leather', [C.web]: 'nylon', [C.strap]: 'nylon', [C.belt]: 'nylon', [C.black]: 'rubber', [C.knee]: 'rubber', [C.hair]: 'knit', [C.vest]: 'nylon',
+    '#cfc6a8': 'nylon', '#c3b998': 'nylon', '#4a4c3a': 'nylon', '#7d7657': 'knit', '#69634a': 'knit', '#d6cdbd': 'none', '#8a5a48': 'none', '#5d5b46': 'nylon', '#4b5140': 'canvas', '#3c4133': 'canvas', '#3e4434': 'paint', '#3d4233': 'paint' };
+  if (C.pouch !== C.pants && C.pouch !== C.shirt) S.of[C.pouch] = 'nylon';
+  if (o.mask) S.of[o.mask] = 'knit'; if (o.beret) S.of[o.beret] = 'knit';
+  S.of[C.skin] = 'none';
   const face = o.mask || C.skin, H = AT.head[1], Hz = AT.head[2];
   // the operator: a broad, heavy-set man in a loose combat shirt and trousers
   const BX = oper ? 1.1 : 1, BZ = oper ? 1.12 : 1, LIMB = oper ? 1.16 : 1, LEG = oper ? 1.13 : 1;

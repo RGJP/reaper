@@ -6,7 +6,7 @@
 // share one glowing texture atlas, one mesh per building.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { paint } from './props.js';
+import { paint, made } from './props.js';
 
 const T = 0.25, FY = 0.2; // wall thickness and floor height in a house's own frame (see World.house)
 const C = {
@@ -15,6 +15,11 @@ const C = {
   blanket: '#4a5238', pillow: '#c9c5b6', red: '#8e2f28', orange: '#c4692a', blue: '#3e5a78', fabric: '#6b5a4a', sofa: '#5b4c42', rug: '#7a3f34',
   white: '#d8d8d2', cream: '#d9cfb4', tile: '#9da3a0', crate: '#8d7350', hay: '#b89d55', screenOff: '#0d1012', led: '#59d16a',
 };
+// what the furniture is made of (surface.js)
+made({
+  paint: [C.desk, C.steel, C.steelDark, C.beige, C.olive, C.oliveDark, C.red, C.orange, C.blue, C.white, C.cream], table: [C.deskTop, C.wood, C.woodDark, C.woodLight], rubber: [C.black, C.plastic],
+  cloth: [C.mattress, C.pillow], knit: [C.blanket, C.sofa], canvas: [C.fabric], carpet: [C.rug], tiles: [C.tile], planks: [C.crate], litter: [C.hay],
+});
 const mat = (c) => paint(c);
 const GLOW = new THREE.MeshBasicMaterial({ color: '#fff3d2' }); // a lit tube or bulb: the same in every building, so it merges
 
