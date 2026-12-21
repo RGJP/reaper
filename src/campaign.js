@@ -638,12 +638,20 @@ export class Campaign {
   }
   // A flashbang: a blinding light and a deafening bang. Anyone near who sees it is blind and helpless for a
   // few seconds; looking away, or a wall in between, spares most of it. It hurts nobody.
+  // A shot fired in the dark lights up its surroundings for a blink: walls, ground, the shooter. One light, the
+  // flashbang's own (so nothing new to draw), on the latest shot near the camera, never over a flashbang.
+  muzzleLight(p) {
+    const g = this.g;
+    if (this.flashT > 0 || p.distanceToSquared(g.camera.position) > 70 * 70) return;
+    if (!this.flashLight) { this.flashLight = new THREE.PointLight('#fff6e8', 0, 40, 1.6); g.scene.add(this.flashLight); }
+    this.flashLight.position.copy(p); this.flashLight.color.set('#ffb35c'); this.flashLight.distance = 16; this.mzT = 0.06;
+  }
   flash(p) {
     const g = this.g;
     g.audio.explosion(p);
     g.effects.burst(p.clone().setY(p.y + 0.2), new THREE.Vector3(0, 1, 0), 0xdddddd, 8);
     if (!this.flashLight) { this.flashLight = new THREE.PointLight('#fff6e8', 0, 40, 1.6); g.scene.add(this.flashLight); }
-    this.flashLight.position.copy(p).setY(p.y + 0.5); this.flashT = 0.22;
+    this.flashLight.position.copy(p).setY(p.y + 0.5); this.flashT = 0.22; this.flashLight.color.set('#fff6e8'); this.flashLight.distance = 40;
     this.noise(p, 120, true);
     const seen = (eye, look, range) => {
       const d = eye.distanceTo(p); if (d > range) return 0;
@@ -668,7 +676,11 @@ export class Campaign {
     }
   }
   updateFlash(dt) {
-    if (this.flashLight) { this.flashT = Math.max(0, (this.flashT || 0) - dt); this.flashLight.intensity = this.flashT > 0 ? 900 * (this.flashT / 0.22) ** 2 : 0; this.flashLight.visible = this.flashT > 0; }
+    if (this.flashLight) {
+      this.flashT = Math.max(0, (this.flashT || 0) - dt); this.mzT = Math.max(0, (this.mzT || 0) - dt);
+      this.flashLight.intensity = this.flashT > 0 ? 900 * (this.flashT / 0.22) ** 2 : this.mzT > 0 ? 70 * (this.mzT / 0.06) : 0;
+      this.flashLight.visible = this.flashT > 0 || this.mzT > 0;
+    }
     if (!(this.whiteT > 0) && !this.whiteEl) return;
     this.whiteT = Math.max(0, (this.whiteT || 0) - dt);
     if (!this.whiteEl) { const e = (this.whiteEl = document.createElement('div')); e.style.cssText = 'position:fixed;inset:0;background:#fffdf6;pointer-events:none;z-index:5;opacity:0'; document.body.appendChild(e); }

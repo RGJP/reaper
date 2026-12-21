@@ -202,6 +202,7 @@ export function fireWeapon(game, shooter, origin, dir, item, opts = {}) {
   };
   if (!flyRound(game, r, FIRST)) { if (rounds.length < 300) rounds.push(r); }
   if (gunVisible) game.effects.flash(shooter, (def.scoped ? 1.35 : 1) * (shooter.suppressed ? 0.4 : 1));
+  if (seen && !shooter.suppressed && !def.dart && game.tod && game.tod.night && game.campaign) game.campaign.muzzleLight(_muz); // lights the dark
   if (gunVisible && !def.scoped && !def.dart && origin.distanceToSquared(game.camera.position) < 40 * 40) game.effects.casing(_muz, _fd, shooter); // the brass
   // every enemy's gun sounds like one of the real recordings (MK18, MP7 or MK14), his own for the whole fight;
   // a marksman's DMR is always the MK14
