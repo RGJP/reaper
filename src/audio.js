@@ -4,7 +4,8 @@
 const SYNTH = false; // procedural sound is off: only recordings play. true brings it back.
 const VOICE_CLIPS = false; // spoken lines are off: text only until real lines are recorded. true brings the TTS clips back (move tools/voice-tts to public/voice).
 const SFX = {
-  ar: ['ar'], ar_far: ['ar_far'], smg: ['smg'], smg_far: ['smg_far'], sniper: ['sniper'], sniper_far: ['sniper_far'],
+  // the player's guns, recorded by the developer: ar a real MK18, smg a real MP7, sniper a real MK14, pistol a real M9
+  ar: ['ar'], ar_far: ['ar_far'], smg: ['smg'], smg_far: ['smg_far'], pistol: ['pistol'], sniper: ['sniper'], sniper_far: ['sniper_far'],
   ak: ['ak'], ak_far: ['ak_far'], alarm: ['alarm'],
   magout: ['magout'], magin: ['magin'], seat: ['seat'], chback: ['chback'], chfwd: ['chfwd'], boltback: ['boltback'], boltfwd: ['boltfwd'],
   explosion: ['explosion'], explosion_far: ['explosion_far'],
@@ -493,8 +494,8 @@ export class Audio {
     const far = !isPlayer && gain < 0.25;
     // the recording: their rifles are AKs; the report arrives at the speed of sound and loses its top with distance
     // the pistol has no recording of its own: the 9 mm SMG's, a touch higher
-    const key = !isPlayer && id === 'ar' ? 'ak' : id === 'pistol' ? 'smg' : id, distant = !isPlayer && d > 70;
-    const rate = id === 'pistol' ? 1.08 : 1;
+    const key = !isPlayer && id === 'ar' ? 'ak' : id === 'pistol' ? (this.has('pistol') ? 'pistol' : 'smg') : id, distant = !isPlayer && d > 70;
+    const rate = id === 'pistol' && !this.has('pistol') ? 1.08 : 1; // (the SMG's, pitched up, if the M9's own is missing)
     const delay = isPlayer ? 0 : Math.min(2.4, d / SPEED_OF_SOUND); // at long range the round is there well before the bang
     if (this.has(key)) {
       const lp = isPlayer ? 0 : Math.max(900, 16000 - d * 70);
