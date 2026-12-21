@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { noiseMap } from './surface.js';
 
-const _d = new THREE.Vector3(), _s = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1), _one = new THREE.Vector3(1, 1, 1), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
+const _d = new THREE.Vector3(), _s = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1), _one = new THREE.Vector3(1, 1, 1), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(); const _e0 = new THREE.Euler();
 const _sv = new THREE.Vector3(), _ss = new THREE.Vector3(), _tc = new THREE.Color(), _tc2 = new THREE.Color();
 const _m2 = new THREE.Matrix4(), _pq = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0);
 
@@ -48,6 +48,12 @@ export class Effects {
     // faint bullet trails: plain blending so they never glow
     this.tracerMat = new THREE.MeshBasicMaterial({ color: 0xd8cdb0, transparent: true, opacity: 0.35, depthWrite: false });
     this.tracers = [];
+    // spent brass: a small pool of casings thrown out of the ejection port, which tumble, bounce once and lie where
+    // they land for a good while (see casing / updateCasings)
+    const cg = new THREE.CylinderGeometry(0.0056, 0.0056, 0.03, 6); cg.rotateX(Math.PI / 2);
+    this.casM = new THREE.InstancedMesh(cg, new THREE.MeshStandardMaterial({ color: '#c9a253', metalness: 0.85, roughness: 0.32 }), 56);
+    this.casM.frustumCulled = false; this.casM.count = 0; scene.add(this.casM);
+    this.cas = []; this.casI = 0; this.casRing = -9;
     for (let i = 0; i < 60; i++) {
       const m = new THREE.Mesh(tg, this.tracerMat); m.visible = false; m.frustumCulled = false; scene.add(m);
       this.tracers.push({ mesh: m, from: new THREE.Vector3(), dir: new THREE.Vector3(), dist: 0, t: 0, active: false });
@@ -254,8 +260,42 @@ export class Effects {
     }
     if (this.mags) for (let i = this.mags.length - 1; i >= 0; i--) if (this.mags[i].t > 60) { this.mags[i].m.removeFromParent(); this.mags.splice(i, 1); }
   }
+  // One case out of the port: up and to the right, a little back, spinning. Only for guns that eject at the shot.
+  casing(muz, dir, shooter) {
+    const right = _sv.set(dir.z, 0, -dir.x).normalize(), r = Math.random;
+    const c = this.cas[this.casI] || (this.cas[this.casI] = { p: new THREE.Vector3(), v: new THREE.Vector3(), q: new THREE.Quaternion(), ax: new THREE.Vector3(), w: 0, rest: false, t: 0 });
+    this.casI = (this.casI + 1) % 56;
+    c.p.copy(muz).addScaledVector(dir, -0.36).addScaledVector(right, 0.045); c.p.y -= 0.035;
+    c.v.copy(right).multiplyScalar(1.7 + r() * 0.9).addScaledVector(dir, -(0.2 + r() * 0.5)); c.v.y += 1.3 + r() * 0.9;
+    if (shooter && shooter.vel) c.v.addScaledVector(shooter.vel, 0.6);
+    c.q.setFromEuler(_e0.set(r() * 6, r() * 6, r() * 6)); c.ax.set(r() - 0.5, r() - 0.5, r() - 0.5).normalize(); c.w = 14 + r() * 18;
+    c.rest = false; c.t = 0; c.bounced = false; c.live = true;
+    if (this.casM.count < 56) this.casM.count = Math.max(this.casM.count, this.cas.length);
+  }
+  updateCasings(dt) {
+    const n = this.cas.length; if (!n) return;
+    let any = false;
+    for (let i = 0; i < n; i++) {
+      const c = this.cas[i]; if (!c.live) { _m.makeScale(0, 0, 0); this.casM.setMatrixAt(i, _m); continue; }
+      c.t += dt; any = true;
+      if (!c.rest) {
+        c.v.y -= 9.8 * dt; c.p.addScaledVector(c.v, dt);
+        c.q.premultiply(_q.setFromAxisAngle(c.ax, c.w * dt));
+        const gy = this.ground ? this.ground(c.p.x, c.p.z, c.p.y) : -1e9;
+        if (c.p.y <= gy + 0.006) {
+          c.p.y = gy + 0.006;
+          if (!c.bounced && c.v.y < -1.2) { c.bounced = true; c.v.y *= -0.38; c.v.x *= 0.5; c.v.z *= 0.5; c.w *= 0.5; this.onCasing && this.onCasing(c.p); }
+          else { c.rest = true; c.q.setFromEuler(_e0.set(0, Math.random() * 6.28, 0)); c.p.y = gy + 0.006; }
+        }
+        if (c.t > 6) c.live = false; // never landed (fell off the world)
+      } else if (c.t > 40) c.live = false;
+      const k = c.rest && c.t > 36 ? Math.max(0, (40 - c.t) / 4) : 1; // shrinks away at the end
+      _m.compose(c.p, c.q, _ss.set(k, k, k)); this.casM.setMatrixAt(i, _m);
+    }
+    this.casM.instanceMatrix.needsUpdate = true; if (!any) this.casM.count = 0; else this.casM.count = n;
+  }
   update(dt) {
-    this.updateMags(dt); this.updatePools(dt);
+    this.updateMags(dt); this.updatePools(dt); this.updateCasings(dt);
     const SPEED = 520, MAX_LIFE = 2; // a tracer can never live longer than 2 seconds
     for (const tr of this.tracers) {
       if (!tr.active) continue;
