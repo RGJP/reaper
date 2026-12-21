@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { painted, vertexMat, roomLit } from './merge.js';
+import { groundTextures } from './ground.js';
 import { buildBase } from './bases.js';
 import { noiseMap, weathered } from './surface.js';
 import { GUST_GLSL, Grass, bushFar, bushGeometry, firFar, firGeometry, leafMaterial, leafyFar, leafyGeometry } from './flora.js';
@@ -572,8 +573,15 @@ export class World {
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
     mat.onBeforeCompile = (sh) => { // soil and grass up close, broad patches far off, bedding in the rock of steep slopes
       sh.uniforms.uNoise = { value: noiseMap }; sh.uniforms.uTime = this.skyUniforms.uTime;
+      const GT = this.groundTex || (this.groundTex = groundTextures());
+      Object.assign(sh.uniforms, { uGr: { value: GT.grass }, uDi: { value: GT.dirt }, uRo: { value: GT.rock }, uSn: { value: GT.snow } });
       sh.vertexShader = 'varying vec3 vOp; varying float vFlat; varying float vSide;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vOp = position; vFlat = normal.y; vSide = abs(normal.x) - abs(normal.z);');
-      sh.fragmentShader = 'uniform sampler2D uNoise; uniform float uTime; varying vec3 vOp; varying float vFlat; varying float vSide;\n' + GUST_GLSL + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      sh.fragmentShader = 'uniform sampler2D uNoise, uGr, uDi, uRo, uSn; uniform float uTime; varying vec3 vOp; varying float vFlat; varying float vSide; float gh = 0.5, gFade = 0.0;\n' + GUST_GLSL + sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        // the close-up surface as height: the sun catches the tufts, pebbles and ledges (screen-space bump)
+        { vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition); float dhx = dFdx(gh), dhy = dFdy(gh);
+          vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx); float det = dot(dpx, r1);
+          vec3 grad = sign(det) * (dhx * r1 + dhy * r2) * 0.06 * gFade;
+          normal = normalize(abs(det) * normal - grad); }`).replace('#include <color_fragment>', `#include <color_fragment>
         // slopes are textured from the side as well as from above, so neither stretches
         float side = 1.0 - smoothstep(0.6, 0.85, vFlat); vec2 sq = vec2(vSide > 0.0 ? vOp.z : vOp.x, vOp.y);
         vec3 near = mix(texture2D(uNoise, vOp.xz * 0.37).rgb, texture2D(uNoise, sq * 0.37).rgb, side), mid = mix(texture2D(uNoise, vOp.zx * 0.061 + 0.3).rgb, texture2D(uNoise, sq.yx * 0.061 + 0.3).rgb, side);
@@ -586,7 +594,21 @@ export class World {
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.22, 1.02, 0.78), smoothstep(0.45, 0.75, broad * 0.6 + mid.r * 0.4) * (1.0 - steep) * 0.6);
         // gusts going over the grassland: a paler sheen rolling across it, as the blades bend and show their undersides
         float grassy = smoothstep(0.0, 0.06, vColor.g - max(vColor.r, vColor.b) * 0.92) * (1.0 - steep) * (1.0 - snowy);
-        diffuseColor.rgb *= 1.0 + 0.17 * gust(vOp.xz, uTime) * grassy;`);
+        diffuseColor.rgb *= 1.0 + 0.17 * gust(vOp.xz, uTime) * grassy;
+        // the ground up close (ground.js): grass, soil, rock (from the side on slopes, its strata level) and snow,
+        // each read at two sizes so no tiling shows, blended by what the ground is, fading out with distance
+        gFade = 1.0 - smoothstep(22.0, 85.0, length(vViewPosition));
+        if (gFade > 0.0) {
+          vec2 tq = vOp.xz * 0.42, tq2 = vOp.zx * 0.113 + 0.37;
+          float tGr = texture2D(uGr, tq).r * 0.65 + texture2D(uGr, tq2).r * 0.35;
+          float tDi = texture2D(uDi, tq).r * 0.65 + texture2D(uDi, tq2).r * 0.35;
+          vec2 rq = mix(vOp.xz * 0.3, vec2(sq.x * 0.3, sq.y * 0.55), side);
+          float tRo = texture2D(uRo, rq).r * 0.7 + texture2D(uRo, rq * 0.31 + 0.2).r * 0.3;
+          float tSn = texture2D(uSn, vOp.xz * 0.18).r * 0.7 + texture2D(uSn, tq2).r * 0.3;
+          float wR = steep * (1.0 - snowy), wS = snowy, wG = grassy * (1.0 - wR) * (1.0 - wS), wD = max(0.0, 1.0 - wR - wS - wG);
+          gh = (tGr * wG + tDi * wD + tRo * wR + tSn * wS) / max(1e-3, wG + wD + wR + wS);
+          diffuseColor.rgb *= mix(1.0, 0.58 + gh * 0.84, gFade * (0.85 - 0.45 * wS));
+        }`);
     };
     const T1 = TILE + 1;
     for (let tz = 0; tz < RES; tz += TILE) for (let tx = 0; tx < RES; tx += TILE) {
