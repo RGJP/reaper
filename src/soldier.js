@@ -177,6 +177,9 @@ export class Soldier extends Actor {
       const sp0 = Math.hypot(pl.vel.x, pl.vel.z), grass = pl.riding ? 0 : g.world.grassAt(pl.pos.x, pl.pos.z) * (sp0 > 0.4 ? 0.5 : 1);
       if (pl.riding) maxD = Math.max(maxD, 85); else if (pl.prone) maxD *= 0.4 * (1 - grass * 0.5); else if (pl.crouch) maxD *= 0.68 * (1 - grass * 0.2);
       if (recent) maxD = 170;
+      // a rifle is not much use past a hundred-odd metres: only a marksman with a scope keeps a man in sight, and
+      // fires, much further than that. Out beyond it, a man in the open is simply not picked out any more.
+      maxD = Math.min(maxD, this.marksman ? 210 : 125);
       if (d < maxD) {
         const ang = Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw)), sp = Math.hypot(pl.vel.x, pl.vel.z);
         // close by, it comes down to how much noise you make
@@ -297,6 +300,7 @@ export class Soldier extends Actor {
     this.reactT = Math.max(this.reactT, (0.5 + this.rng() * 0.5) * this.prof.react);
     if (first) { this.game.audio.spotted(); this.shout(['Contact, {dir}!', 'Contact! Contact {dir}!', 'Enemy {dir}!', 'There! {dir}!', 'Shooter, {dir}!'], true); }
   }
+  get marksman() { return this.role === 'sniper' || !!(this.weapon && WEAPONS[this.weapon.id] && WEAPONS[this.weapon.id].scoped); }
   startSearch(p) {
     if (this.state === 'combat' && this.visible) return;
     this.state = 'search'; this.stateT = 0; this.target = null; this.path = null; this.cover = null;
@@ -526,7 +530,15 @@ export class Soldier extends Actor {
     const dx = this.point.x - this.pos.x, dz = this.point.z - this.pos.z, d = Math.hypot(dx, dz) || 1;
     this.face = Math.atan2(-dx, -dz);
     if (this.visible) { this.sawAt = g.time; this.shoot(dt, pl, d); }
-    else if (g.time - this.group.seenAt < 6 && this.stateT > 2 && d > 12 && d < 140 && (this.cover || this.tact === 'hold' || post)) this.suppressFire(dt, d);
+    else {
+      // Lost him. The further off he has got, the sooner it is plain there is nothing to shoot at: a man who
+      // slipped out of sight 100 m away is not worth the ammunition, and the hunt goes to a search of the
+      // last place he was seen. Up close, where he may well be just behind the next thing, they hold on longer.
+      const ref = Math.max(this.sawAt ?? -99, g.time - this.stateT, this.attackedAt ?? -99), pd = Math.hypot(pl.pos.x - this.pos.x, pl.pos.z - this.pos.z);
+      const lose = pd < 20 ? 8 : pd < 50 ? 5 : pd < 100 ? 3.5 : 2.5;
+      if (pl.alive && g.time - ref > lose) { this.shout(['Lost him!', 'Where did he go?', 'Spread out, find him!', 'He\'s gone, search the area!']); this.startSearch(this.point); return; }
+      if (g.time - ref < 3.5 && this.stateT > 2 && d > 12 && d < 90 && (this.cover || this.tact === 'hold' || post)) this.suppressFire(dt, d);
+    }
     if (post) return;
     this.tactT -= dt;
     if (this.tactT <= 0) this.decide(d, dx, dz);
