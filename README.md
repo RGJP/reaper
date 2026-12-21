@@ -53,7 +53,7 @@ Corvane's helicopters on the ground.
 - **Water makes noise**: a splash going in, sloshing steps and strokes in it, which guards close by can hear.
 - **Tracks in the snow**: crossing open snow leaves boot prints that last about four minutes. A calm guard
   who comes across fresh ones calls it in and follows the trail to where it ends; at night he only sees them
-  close, or in his weapon light. Roads, floors and water leave none.
+  close, or in his weapon light. Floors, decks and water leave none.
 - **Lure dart pistol** is dark blue, never to be mistaken for a real pistol.
 - **Vibration** on phones: a tick for each shot, a thump when hit, a rumble for a blast close by.
 - Your kit (ammo, weapons unlocked, medical supplies) is saved with the campaign.
