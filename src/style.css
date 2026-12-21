@@ -579,7 +579,10 @@ html.touch #menu, html.touch #pause .pz-main, html.touch #endscreen { touch-acti
 /* ---------- messages: one slot, high up, one at a time (see hud._say) ---------- */
 #banner, #centerMsg { top: 19%; }
 #toasts, html.touch #toasts { top: 19%; bottom: auto; }
-.toast { font-size: 15px; padding: 6px 14px; background: rgba(12, 15, 14, 0.8); }
+.toast { font-size: 15px; padding: 6px 14px; background: rgba(10, 12, 11, 0.94); border: 1px solid rgba(230, 232, 225, 0.16); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45); }
+/* the big ones (a task done, prisoners freed, a site cleared): on a solid panel too, so they hold up over anything */
+#centerMsg { padding: 10px 22px 11px; background: rgba(10, 12, 11, 0.94); border: 1px solid rgba(230, 232, 225, 0.16); box-shadow: 0 2px 12px rgba(0, 0, 0, 0.5); width: max-content; max-width: 88vw; }
+#centerMsg:empty { display: none; }
 /* a task in progress: a solid panel, what is being done and how far along */
 #progress.task { width: auto; min-width: 230px; padding: 9px 14px 11px; background: rgba(12, 15, 14, 0.85); }
 #progress.task .label { position: static; text-shadow: none; display: flex; justify-content: space-between; gap: 16px; font-size: 15px; letter-spacing: 0.4px; opacity: 1; color: #f2f3ee; margin-bottom: 8px; text-transform: none; }
