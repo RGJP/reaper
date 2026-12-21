@@ -149,6 +149,19 @@ export class ViewModel {
       const e = s.flipEye || s.pipEye, d = (gun.pipDisc = new THREE.Mesh(new THREE.CircleGeometry(1, 48), this.pipMat));
       d.position.set(e[0], e[1], e[2]); d.scale.setScalar(e[3]); d.renderOrder = 5; (s.flipEye ? gun.flipper : gun.pivot).add(d);
     }
+    // The MP7's red dot is a short wide tube, so that down the sights the view is one clean circle; seen from the
+    // side (reloading, running) that reads as a ring. A longer housing in front of it fills it out to a proper
+    // tube, shown only while the sights are not up, so the view through it never changes.
+    if (held.id === 'smg' && !gun.dotHood) {
+      const m = new THREE.MeshStandardMaterial({ color: '#2a2c2f', roughness: 0.55, metalness: 0.35, side: THREE.DoubleSide });
+      const h = (gun.dotHood = new THREE.Group());
+      const tubeG = new THREE.CylinderGeometry(0.0285, 0.0285, 0.044, 32, 1, true); tubeG.rotateX(Math.PI / 2);
+      const t = new THREE.Mesh(tubeG, m); t.position.set(0, 0.168, -0.058); h.add(t);
+      const lip = new THREE.Mesh(new THREE.TorusGeometry(0.0285, 0.0026, 8, 32), m); lip.position.set(0, 0.168, -0.08); h.add(lip);
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.0287, 0.0022, 8, 32), m); band.position.set(0, 0.168, -0.05); h.add(band);
+      gun.pivot.add(h);
+    }
+    if (gun.dotHood) gun.dotHood.visible = !(pl.adsT > 0.3 && st.reload < 0); // hidden only while actually sighting
     // the MK18's magnifier when it is swung in; a scope's eyepiece whenever it is up at the eye
     // (the magnifier's glass shows the zoomed world all the way through its swing, never a blank lens)
     if (gun.pipDisc) gun.pipDisc.visible = (def.pip || pl.magOn || pl.flip) && pl.adsT > 0.6 && st.reload < 0;
