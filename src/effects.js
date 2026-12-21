@@ -221,6 +221,7 @@ export class Effects {
   }
   // Fire, dirt and smoke. No light and no screen flash.
   explosion(at, k = 1) {
+    if (this.onBoom) this.onBoom(at, k);
     const R = () => Math.random() - 0.5, pick = (a, i) => a[i % a.length];
     for (let i = 0; i < 16; i++) { const s = this.soften(at.x + R() * k, at.y + 0.3 + Math.random() * k, at.z + R() * k, pick([0xfff0b0, 0xffb84e, 0xf08a2c, 0xb8501c], i), (1.6 + Math.random() * 1.4) * k, 0.3 + Math.random() * 0.35); s.vel.set(R() * 9, Math.random() * 7, R() * 9).multiplyScalar(k); s.grow = 2; s.alpha = 0.95; s.drag = 5; s.fire = true; }
     for (let i = 0; i < 34; i++) { const s = this.soften(at.x + R() * 2.5 * k, at.y + 0.2 + Math.random() * k, at.z + R() * 1.5 * k, pick([0x2c2926, 0x45403a, 0x6a6052, 0x565049], i), (1.5 + Math.random() * 1.6) * k, 1.6 + Math.random() * 2.2); s.vel.set(R() * 13 * k, 1 + Math.random() * 9, R() * 13 * k); s.grow = 2.4; s.alpha = 0.55; s.rise = 0.9; }

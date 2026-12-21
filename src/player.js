@@ -1,4 +1,5 @@
 // The player's operator: movement, third-person camera, inventory and combat.
+import { buzz } from './haptics.js';
 import * as THREE from 'three';
 import { Actor, GRAV } from './actor.js';
 import { PLAYER_OUTFIT } from './character.js';
@@ -221,7 +222,9 @@ export class Player extends Actor {
     // in the helicopter the airframe stops most of what is fired at it
     if (this.riding && this.ride.heli) { this.ride.hit(amount * 0.5); amount *= 0.25; }
     // damage is only damage: no bleeding, no limp. A field dressing puts it all back.
-    return super.takeDamage(amount * (attacker && attacker.prof ? attacker.prof.hurt : 1), attacker, head, origin, cause);
+    const r = super.takeDamage(amount * (attacker && attacker.prof ? attacker.prof.hurt : 1), attacker, head, origin, cause);
+    if (r && r.killed) buzz([90, 60, 260], { pri: 3 }); else if (r && r.shield) buzz(40, { gap: 0.08, kind: 'hit', pri: 2 }); else if (amount > 0) buzz([60, 35, 45], { gap: 0.08, kind: 'hit', pri: 2 }); // the plate takes it: a knock; flesh: a hard double thump
+    return r;
   }
 
 
@@ -992,7 +995,7 @@ export class Player extends Actor {
       f.talk = 0; f.t = STAB - 0.15; // now the knife
     }
     if (!f.done && f.t >= STAB) {
-      f.done = true; this.knifeT = 0.45; // silent: see Campaign.onKill
+      f.done = true; this.knifeT = 0.45; buzz(50, { pri: 1 }); // silent: see Campaign.onKill
       g.audio.stab();
       b.animState.faceDown = f.behind; b.grab = null; b.animState.held = 0;
       g.effects.burst(new THREE.Vector3(b.pos.x - Math.sin(f.yaw) * 0.12, b.pos.y + 1.5, b.pos.z - Math.cos(f.yaw) * 0.12), new THREE.Vector3(Math.cos(f.yaw), 0.2, -Math.sin(f.yaw)), 0xa33a30, 8); // from the throat, out along the cut
@@ -1225,6 +1228,7 @@ export class Player extends Actor {
 
     // the last rounds in each magazine are tracers: when they start to show, it is time to change it
     const res = fireWeapon(g, this, _o, dir, held, { zero: def.zero, tracer: held.id !== 'pistol' && held.mag < 3 });
+    buzz(def.scoped ? 30 : held.id === 'pistol' ? 16 : 11, { kind: 'shot', pri: 0 });
     this.alertNearby(held.id);
     this.shotsFired++;
     if (res.hits.length) this.shotsHit++;
