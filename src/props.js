@@ -375,6 +375,7 @@ export function generator() {
   box(g, COL.oliveDark, 2.2, 0.15, 1.2, 0, 0.1, 0); box(g, COL.olive, 2.1, 1.1, 1.1, 0, 0.75, 0);
   for (let i = 0; i < 6; i++) box(g, COL.black, 0.8, 0.05, 0.02, -0.5, 0.45 + i * 0.12, 0.56); box(g, COL.greyDark, 0.6, 0.5, 0.03, 0.6, 0.85, 0.56);
   cyl(g, COL.black, 0.06, 0.06, 0.6, 0.7, 1.5, -0.2);
+  g.userData.gen = true; // a base's power: see bases.js put, campaign.js cutPower
   return g;
 }
 export function floodlight(h = 6) {

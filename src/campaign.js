@@ -7,6 +7,7 @@ import { Alarms } from './alarms.js';
 import { AirDefence } from './airdefence.js';
 import { Helicopter } from './heli.js';
 import * as THREE from 'three';
+import { powerOn } from './merge.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
@@ -507,6 +508,53 @@ export class Campaign {
     }
   }
   // What can the player do with E here? Returns true when it has taken over the prompt.
+  // Power. Each base's generators feed its floodlights and the lights in its buildings. Cut it and the whole
+  // place goes dark (at night that is cover; by day it changes little). The guards notice: someone calls it
+  // out, the base turns wary, and the nearest man on his feet is sent to the generator. If he gets there and
+  // works on it for a while, the power comes back; drop him first and it stays off until someone else goes.
+  cutPower(gn) {
+    const g = this.g, p = gn.poi; if (p.power === false) return;
+    p.power = false; p.powerGen = gn; p.fixer = null; p.fixAt = g.time + 4 + Math.random() * 3; p.fixT = 0;
+    this.setPower(p, false);
+    g.audio.creak(new THREE.Vector3(gn.x, gn.y + 1, gn.z));
+    this.noise(new THREE.Vector3(gn.x, gn.y, gn.z), 6);
+    g.hud.toast(g.tod && g.tod.night ? 'Power cut: the base is dark' : 'Power cut', 2.5);
+  }
+  setPower(p, on) {
+    const g = this.g, W = g.world;
+    p.power = on; powerOn.value[p.slot] = on ? 1 : 0;
+    for (const l of W.lamps || []) if (l.poi === p) this.lamps.refresh(l);
+    this.lights.power(p, on);
+  }
+  updatePower(dt) {
+    const g = this.g, t = g.time;
+    for (const p of g.world.powerPois || []) {
+      if (p.power !== false || t < p.fixAt) continue;
+      const gr = this.groups.find((x) => x.base && x.base.poi === p);
+      const live = gr ? gr.members.filter((m) => m.alive && !m.reserve) : [];
+      if (!live.length) continue; // nobody left to fix it: dark for good
+      const gn = p.powerGen, at = new THREE.Vector3(gn.x, gn.y, gn.z);
+      let s = p.fixer;
+      if (!s || !s.alive) {
+        // the first time, someone calls it out and they all get jumpy
+        if (!p.called) { p.called = true; const c = live[0]; if (c.shout) c.shout(["Power's out!", 'Who killed the lights?', 'Generator just died!'], true); }
+        gr.waryUntil = Math.max(gr.waryUntil || 0, t + 120);
+        let best = null, bd = 1e9;
+        for (const m of live) { if (m.state === 'combat' || m.orders.type === 'tower') continue; const d = m.pos.distanceTo(at); if (d < bd) { bd = d; best = m; } }
+        if (!best) { p.fixAt = t + 20; continue; }
+        p.fixer = s = best; p.fixT = 0; if (s.fixing === undefined) s.fixing = false;
+      }
+      if (s.state === 'combat') { p.fixAt = t + 30; p.fixer = null; continue; }
+      const d = Math.hypot(s.pos.x - gn.x, s.pos.z - gn.z);
+      if (d > 6) { if (s.state !== 'suspect' || s.point.distanceTo(at) > 2) s.investigate(at, 0.4); else if (s.stateT > 15) s.stateT = 15; continue; } // on his way (kept from giving up and going back to his post)
+      // at it: a while of work, a cough of the engine, and the lights come back
+      s.face = Math.atan2(-(gn.x - s.pos.x), -(gn.z - s.pos.z)); if (s.stateT > 15) s.stateT = 15;
+      if ((p.fixT += dt) > 9) {
+        p.fixer = null; p.called = false; this.setPower(p, true);
+        g.audio.creak(at); if (s.shout) s.shout(['Got it. Power is back.', "That's got it.", 'Power restored.'], true);
+      }
+    }
+  }
   interact(pl, dt, input) {
     const g = this.g;
     let job = null;
@@ -519,6 +567,11 @@ export class Campaign {
         else if (t.after && !t.after.done) wait = `${t.after.label} first`;
         else job = { t, b, label: t.plant ? 'Set the charge' : t.kind === 'rescue' ? 'Cut the padlock' : t.label, time: t.plant ? 1.6 : t.kind === 'rescue' ? 2.6 : 4 };
       }
+    }
+    // a base's generator: cut its power (only while it is on)
+    if (!job && !wait) for (const gn of g.world.gens || []) {
+      if (gn.poi.power === false || Math.hypot(gn.x - pl.pos.x, gn.z - pl.pos.z) > 2.3 || Math.abs(gn.y - pl.pos.y) > 2) continue;
+      job = { gen: gn, label: 'Cut the power', time: 2.2 }; break;
     }
     if (!job && wait) { if (this.hold) g.hud.progress(null); this.hold = 0; this.holdTask = null; g.hud.prompt(wait); return true; }
     if (!job) for (const c of this.camps) {
@@ -537,6 +590,7 @@ export class Campaign {
     const beat = Math.floor(this.hold / 0.5);
     this.hold += dt;
     if (job.t && job.t.plant && Math.floor(this.hold / 0.3) !== Math.floor((this.hold - dt) / 0.3)) g.audio.beep(pl.pos, 1250 + (Math.floor(this.hold / 0.3) % 3) * 180, 0.045, 0.1); // arming it: keypad chirps
+    if (job.gen) { g.hud.progress(doing(job.label), this.hold / job.time); if (this.hold >= job.time) { this.hold = 0; g.hud.progress(null); this.cutPower(job.gen); } return true; }
     if (Math.floor(this.hold / 0.5) !== beat) job.camp ? g.audio.cloth() : job.t.plant ? null : job.t.kind === 'rescue' ? g.audio.creak(job.t.pos) : null;
     if (job.t && !job.t.plant && job.t.kind !== 'rescue' && Math.floor(this.hold / 0.35) !== Math.floor((this.hold - dt) / 0.35)) g.audio.chirp(job.t.pos); // the download ticking over
     g.hud.progress(doing(job.label), this.hold / job.time);
@@ -1034,6 +1088,7 @@ export class Campaign {
     if ((this.saveT += dt) > 20) { this.saveT = 0; this.store(); }
     this.pathBudget = 2;
     for (const gr of this.groups) gr.update(t);
+    this.updatePower(dt);
     // far-off soldiers sleep; the ones in between think in longer steps
     this.n = (this.n || 0) + 1;
     const cam = pl.pos;

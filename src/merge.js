@@ -8,14 +8,16 @@ export const vertexMat = weathered(new THREE.MeshLambertMaterial({ vertexColors:
 // The light the rooms have of their own at night (tubes, bulbs, lamps): added on faces marked indoor (see
 // World.markIndoor), none by day. Set by the hour (main.js).
 export const roomLight = { value: new THREE.Color(0, 0, 0) };
+// each base's power, on (1) or cut (0), by its slot (1..15); slot 0 is everywhere else, always on
+export const powerOn = { value: new Array(16).fill(1) };
 export function roomLit(mat) {
   if (mat.userData.roomLit) return mat; mat.userData.roomLit = true;
   const base = mat.onBeforeCompile;
   mat.onBeforeCompile = (sh, r) => {
     if (base) base(sh, r);
-    sh.uniforms.uRoom = roomLight;
-    sh.vertexShader = 'attribute float indoor; varying float vIndoor;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vIndoor = indoor;');
-    sh.fragmentShader = 'uniform vec3 uRoom; varying float vIndoor;\n' + sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.indirectDiffuse += diffuseColor.rgb * uRoom * vIndoor;');
+    sh.uniforms.uRoom = roomLight; sh.uniforms.uPower = powerOn;
+    sh.vertexShader = 'attribute float indoor; flat varying float vIndoor;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vIndoor = indoor;');
+    sh.fragmentShader = 'uniform vec3 uRoom; uniform float uPower[16]; flat varying float vIndoor;\n' + sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  if (vIndoor > 0.5) reflectedLight.indirectDiffuse += diffuseColor.rgb * uRoom * uPower[int(vIndoor + 0.5) - 1];');
   };
   const key = mat.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : () => '';
   mat.customProgramCacheKey = () => key() + '|roomLit';

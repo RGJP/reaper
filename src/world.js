@@ -1569,7 +1569,7 @@ export class World {
   // under its ceiling. So a wall's inner face is in, its outer face out; floors, ceilings and furniture in.
   // At night these are lit by the room's own lights (see roomLight in merge.js), in daylight they are as before.
   markIndoor(geo) {
-    const n = geo.attributes.position.count, a = new Float32Array(n);
+    const n = geo.attributes.position.count, a = new Float32Array(n); // 0 outdoors; 1 + the base's power slot indoors
     geo.setAttribute('indoor', new THREE.BufferAttribute(a, 1));
     geo.computeBoundingBox(); const bb = geo.boundingBox;
     const hs = this.houses.filter((h) => h.maxX > bb.min.x - 0.5 && h.minX < bb.max.x + 0.5 && h.maxZ > bb.min.z - 0.5 && h.minZ < bb.max.z + 0.5 && h.top > bb.min.y && h.y0 < bb.max.y);
@@ -1584,7 +1584,7 @@ export class World {
       let x = 0, y = 0, z = 0;
       for (const i of [i0, i1, i2]) { x += P[i * 3] + N[i * 3] * e; y += P[i * 3 + 1] + N[i * 3 + 1] * e; z += P[i * 3 + 2] + N[i * 3 + 2] * e; }
       x /= 3; y /= 3; z /= 3;
-      for (const h of hs) if (x > h.minX + 0.02 && x < h.maxX - 0.02 && z > h.minZ + 0.02 && z < h.maxZ - 0.02 && y > h.y0 && y < h.top) { a[i0] = a[i1] = a[i2] = 1; break; }
+      for (const h of hs) if (x > h.minX + 0.02 && x < h.maxX - 0.02 && z > h.minZ + 0.02 && z < h.maxZ - 0.02 && y > h.y0 && y < h.top) { a[i0] = a[i1] = a[i2] = 1 + ((h.poi && h.poi.slot) || 0); break; }
     }
   }
   finalizeParts() {

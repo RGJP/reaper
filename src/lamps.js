@@ -49,7 +49,7 @@ export class Lamps {
   // a lamp head shot out: a third less light, none with the last of them (lights.js)
   refresh(l) {
     if (!this.built) return; // built later, already as it is
-    const k = (l.heads ?? 3) / 3;
+    const k = l.poi && l.poi.power === false ? 0 : (l.heads ?? 3) / 3; // the base's power cut: all dark
     l.sprite.visible = l.beam.visible = k > 0; l.sprite.scale.setScalar(2.6 * Math.sqrt(k));
     l.beam.scale.set(1.3 * Math.sqrt(k), 1.3 * Math.sqrt(k), 0.75); if (k > 0) clipBeam(l.beam, this.g.physics);
     l.pr = (l.pr0 || 0) * Math.sqrt(k);

@@ -74,11 +74,15 @@ export function buildBase(W, p) {
   // scenery: folded into the world's merged geometry
   const put = (g, lx, lz, yaw = 0, ly = 0) => {
     place(g, lx, lz, yaw, ly);
-    g.traverse((o) => { if (o.isMesh) W.part(o.geometry.clone().applyMatrix4(o.matrixWorld), o.material); });
+    let gen = false;
+    g.traverse((o) => { if (o.userData.gen) gen = true; if (o.isMesh) W.part(o.geometry.clone().applyMatrix4(o.matrixWorld), o.material); });
+    if (gen) { slot(); (W.gens || (W.gens = [])).push({ x: p.x + lx, y: y0 + ly, z: p.z + lz, poi: p }); }
   };
   const odd = (yaw) => Math.abs(Math.sin(yaw)) > 0.5;
   // where the floodlights are, for lighting them at night: the lamp head and the way it faces
-  const lamp = (lx, lz, yaw, h, back = 0.18) => (W.lamps || (W.lamps = [])).push({ x: p.x + lx - Math.sin(yaw) * back, y: y0 + h + 0.12, z: p.z + lz - Math.cos(yaw) * back, yaw });
+  const lamp = (lx, lz, yaw, h, back = 0.18) => (W.lamps || (W.lamps = [])).push({ x: p.x + lx - Math.sin(yaw) * back, y: y0 + h + 0.12, z: p.z + lz - Math.cos(yaw) * back, yaw, poi: p });
+  // the base's own power, which its generators feed (one switch per base: see merge.js roomLit, campaign.js cutPower)
+  function slot() { if (!p.slot) { const L = W.powerPois || (W.powerPois = []); if (L.length < 15) { L.push(p); p.slot = L.length; p.power = true; } } return p.slot; }
   // A cage of steel bars on a concrete slab, a block wall at the back and a tin roof. Front is -z; the
   // door is its own mesh, so it can swing open, and its own collider, so it can be taken away.
   const cell = (cx, cz, yaw) => {
@@ -140,6 +144,7 @@ export function buildBase(W, p) {
   const bags = (lx, lz, len, yaw = 0, rows = 4) => { put(P.sandbags(len, rows), lx, lz, yaw); const t = odd(yaw); solid(lx, lz, t ? 0.5 : len, rows * 0.23 + 0.08, t ? len : 0.5); };
   const house = (lx, lz, rot, w, d, o = {}) => {
     const f = W.house(p.x + lx, p.z + lz, rot, w, d, { wall: wallMat, roof: roofMat, flat: true, ...o });
+    W.houses[W.houses.length - 1].poi = p;
     const h = o.H || 3.3, top = f.y + 0.2 + h + 0.5;
     const fr = { ...f, y: top };
     // parapet, roof plant and a stained band along the wall, so it reads as a service building

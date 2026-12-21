@@ -93,6 +93,25 @@ export class Lights {
     }
   }
 
+  // a base's power cut (on false) or back: its ceiling tubes and bulbs dark, or lit again (those not shot out)
+  power(p, on) {
+    const W = this.g.world;
+    if (!this.powerMap) { // each fixed light's base, from the building it hangs in
+      this.powerMap = new Map();
+      for (const L of this.fixed) {
+        if (L.kind === 'flood') { L.poi = L.lamp.poi; continue; }
+        const h = W.houses.find((h) => L.at.x > h.minX && L.at.x < h.maxX && L.at.z > h.minZ && L.at.z < h.maxZ && L.at.y > h.y0 && L.at.y < h.top);
+        L.poi = h && h.poi;
+      }
+    }
+    for (const L of this.fixed) {
+      if (L.poi !== p || L.kind === 'flood') continue;
+      if (!on && !L.dead && !L.off) {
+        const geo = L.kind === 'bulb' ? new THREE.SphereGeometry(L.br * 1.1, 8, 6) : new THREE.BoxGeometry(...L.cover);
+        L.off = new THREE.Mesh(geo, darkMat); L.off.position.copy(L.at); this.g.scene.add(L.off);
+      } else if (on && L.off) { L.off.removeFromParent(); L.off.geometry.dispose(); L.off = null; }
+    }
+  }
   // a blast breaks the lights close to it
   blast(at, k = 1) {
     const r = 3.5 * Math.min(1.5, k), r2 = r * r;
