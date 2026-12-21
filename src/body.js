@@ -297,7 +297,7 @@ export function buildSoldier(o, fine = true) {
     [0, 1.59, 0.016, 0.145, 0.082, 'torso', C.shirt, C.sc],
     [0, 1.62, 0.014, 0.088, 0.072, 'torso', C.shirt, C.sc],
     [0, 1.635, 0.012, 0.066, 0.064, mix('torso', 'head', 0.3), face],
-  ], BX, BZ, 1.58), { seg: fine ? 16 : 8, cap1: false });
+  ], BX, BZ, 1.58), { seg: fine ? 24 : 8, cap1: false });
 
   // ---- head: rings from the neck up; the face is pushed forward ----
   const beard = oper ? C.hair : face;
@@ -315,14 +315,26 @@ export function buildSoldier(o, fine = true) {
     [0, H + 0.228, Hz, 0.083, 0.106, 'head', face, 0, jaw(0.003)],
     [0, H + 0.262, Hz + 0.004, 0.082, 0.105, 'head', o.mask ? face : oper || o.helmet || o.cap ? C.hair : face],
     [0, H + 0.295, Hz + 0.008, 0.07, 0.09, 'head', C.hair], [0, H + 0.318, Hz + 0.01, 0.045, 0.06, 'head', C.hair], [0, H + 0.327, Hz + 0.01, 0.012, 0.016, 'head', C.hair],
-  ], { seg: fine ? 14 : 8 });
+  ], { seg: fine ? 20 : 8 });
   if (fine) {
     // nose, ears, eyes
     S.add(new THREE.ConeGeometry(0.019, 0.055, 4), face, 'head', { m: new THREE.Matrix4().compose(V(0, H + 0.178, Hz - 0.107), new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.32, Math.PI / 4, 0, 'YXZ')), V(1, 1, 1.1)) });
     if (!o.mask) for (const s of [-1, 1]) S.chunk(0.016, 0.052, 0.034, s * 0.083, H + 0.18, Hz + 0.012, face, 'head', { ry: s * 0.25 });
     if (!oper) { // eyes in the slit of the balaclava, or under a beret's brow
       if (o.mask) S.loft([[0, H + 0.186, Hz, 0.082, 0.104, 'head', C.skin], [0, H + 0.215, Hz, 0.083, 0.106, 'head', C.skin]], { seg: 6, from: 0.36, to: 0.64 });
-      for (const s of [-1, 1]) S.box(0.026, 0.011, 0.01, s * 0.033, H + 0.201, Hz - 0.102, '#221a15', 'head');
+      // eyes: the white, the iris, the upper lid over them, a brow above (the balaclava's knit for a masked man)
+      const brow = o.mask ? face : o.hair || '#2a1f17', lid = o.mask ? C.skin : C.skin;
+      for (const s of [-1, 1]) {
+        S.chunk(0.026, 0.012, 0.008, s * 0.033, H + 0.2, Hz - 0.1, '#d6cdbd', 'head', { cut: 0.4, ry: s * 0.18 });
+        S.chunk(0.01, 0.01, 0.006, s * 0.031, H + 0.2, Hz - 0.105, '#2a1f17', 'head', { cut: 0.35 });
+        S.chunk(0.03, 0.006, 0.012, s * 0.033, H + 0.208, Hz - 0.102, lid, 'head', { cut: 0.3, ry: s * 0.18, rx: -0.3 });
+        if (!o.mask) S.chunk(0.036, 0.008, 0.014, s * 0.035, H + 0.222, Hz - 0.101, brow, 'head', { cut: 0.3, ry: s * 0.2, rz: s * -0.12 });
+      }
+      if (!o.mask) {
+        S.chunk(0.1, 0.016, 0.02, 0, H + 0.216, Hz - 0.094, face, 'head', { cut: 0.45 }); // brow ridge
+        S.chunk(0.036, 0.008, 0.012, 0, H + 0.137, Hz - 0.094, '#8a5a48', 'head', { cut: 0.45 }); // lips
+        S.chunk(0.042, 0.022, 0.02, 0, H + 0.105, Hz - 0.085, face, 'head', { cut: 0.45 }); // chin
+      }
     }
   }
 
@@ -346,7 +358,7 @@ export function buildSoldier(o, fine = true) {
       [x, 0.984, z, 0.036, 0.04, el, C.glove],
       [x, 0.95, z, 0.034, 0.038, mix(el, ha, 0.3), C.glove],
       [x, 0.925, z, 0.03, 0.034, ha, C.glove],
-    ], LIMB, LIMB, 0.99), { seg: fine ? 10 : 6, cap0: false });
+    ], LIMB, LIMB, 0.99), { seg: fine ? 14 : 6, cap0: false });
     const right = s > 0, w = [(right ? -1 : 1) * WRIST[0] * HAND_SIZE, WRIST[1] * HAND_SIZE, WRIST[2] * HAND_SIZE];
     // in the bind pose a hand keeps the orientation of the thing it grips, see CharacterModel.gripHand
     handPart(S, right ? 'fiR' : ha, { glove: C.glove, pad: C.pad, right, trigger: right, scale: HAND_SIZE, at: [AT[ha][0] - w[0], AT[ha][1] - w[1], AT[ha][2] - w[2]], fine });
@@ -357,7 +369,14 @@ export function buildSoldier(o, fine = true) {
         S.box(0.004, 0.036, 0.055, x + s * 0.0915, 1.437, z, '#39402f', sh); // patch
         S.loft([[x, 1.012, z, 0.0435, 0.047, el, C.strap], [x, 0.99, z, 0.042, 0.046, el, C.strap]], { seg: 10 });
         if (!right) S.chunk(0.04, 0.02, 0.04, x - s * -0.04, 0.998, z, '#151716', el, { cut: 0.25, rz: Math.PI / 2 }); // watch
-      } else S.box(0.006, 0.05, 0.065, x + s * 0.083, 1.45, z, o.band || '#6e2a24', sh); // Corvane arm patch
+      } else {
+        S.box(0.006, 0.05, 0.065, x + s * 0.083, 1.45, z, o.band || '#6e2a24', sh); // Corvane arm patch
+        // a pocket with its flap on the upper sleeve, the shoulder seam, and the cuff's tab
+        S.chunk(0.06, 0.075, 0.016, x + s * 0.03, 1.39, z - 0.066, C.shirt, sh, { cam: C.sc, cut: 0.3, ry: s * -0.35 });
+        S.chunk(0.064, 0.022, 0.02, x + s * 0.03, 1.425, z - 0.068, C.shirt, sh, { cam: C.sc, cut: 0.35, ry: s * -0.35, shade: 0.6 });
+        S.loft([[x + s * 0.012, 1.525, z, 0.077, 0.083, mix('torso', sh, 0.8), C.strap], [x + s * 0.013, 1.517, z, 0.0765, 0.0825, mix('torso', sh, 0.85), C.strap]], { seg: 12 });
+        S.chunk(0.02, 0.03, 0.012, x + s * 0.03, 0.99, z - 0.04, C.shirt, el, { cam: C.sc, cut: 0.3 });
+      }
     }
   }
 
@@ -382,10 +401,10 @@ export function buildSoldier(o, fine = true) {
       [x, 0.105, 0.004, 0.049, 0.06, mix(kn, an, 0.5), C.boot],
       [x, 0.075, -0.004, 0.048, 0.07, an, C.boot],
       [x, 0.04, -0.02, 0.046, 0.085, an, C.boot],
-    ], LEG, LEG, 0.213), { seg: fine ? 11 : 6, cap0: false });
+    ], LEG, LEG, 0.213), { seg: fine ? 15 : 6, cap0: false });
     // boot: from the heel to the toe, then the sole under it
     const st = (z, w, y, h, c = C.boot) => [x, y, z, w, h, an, c, 0, { e: 2.6 }];
-    S.loft([st(0.075, 0.028, 0.06, 0.035), st(0.06, 0.041, 0.065, 0.05), st(0.0, 0.044, 0.068, 0.053), st(-0.06, 0.047, 0.062, 0.046), st(-0.12, 0.051, 0.052, 0.037), st(-0.17, 0.049, 0.046, 0.032), st(-0.2, 0.039, 0.042, 0.026), st(-0.212, 0.02, 0.038, 0.016)], { seg: fine ? 10 : 6, along: 'z' });
+    S.loft([st(0.075, 0.028, 0.06, 0.035), st(0.06, 0.041, 0.065, 0.05), st(0.0, 0.044, 0.068, 0.053), st(-0.06, 0.047, 0.062, 0.046), st(-0.12, 0.051, 0.052, 0.037), st(-0.17, 0.049, 0.046, 0.032), st(-0.2, 0.039, 0.042, 0.026), st(-0.212, 0.02, 0.038, 0.016)], { seg: fine ? 14 : 6, along: 'z' });
     S.loft([st(0.082, 0.03, 0.013, 0.013, C.sole), st(0.06, 0.045, 0.013, 0.014, C.sole), st(-0.02, 0.043, 0.014, 0.014, C.sole), st(-0.11, 0.055, 0.014, 0.014, C.sole), st(-0.18, 0.051, 0.014, 0.014, C.sole), st(-0.216, 0.026, 0.017, 0.012, C.sole)], { seg: 6, along: 'z' });
     if (fine) {
       for (let i = 0; i < 4; i++) S.box(0.05, 0.006, 0.012, x, 0.107 + i * 0.026, -0.052 + (i === 0 ? -0.012 : 0), '#3a342a', i < 1 ? an : kn); // laces
@@ -395,6 +414,16 @@ export function buildSoldier(o, fine = true) {
       S.loft([[x, 0.434, 0.008, 0.07, 0.077, kn, C.strap], [x, 0.42, 0.009, 0.07, 0.0775, kn, C.strap]], { seg: 10 });
       S.chunk(0.04, 0.14, 0.125, x + s * 0.083, 0.685, 0.004, C.pants, hp, { cam: C.pc, cut: 0.3 }); // cargo pocket
       S.chunk(0.046, 0.035, 0.13, x + s * 0.084, 0.755, 0.004, C.pants, hp, { cam: C.pc, cut: 0.25 });
+      if (!oper) {
+        for (const y of [0.6, 0.36]) S.loft([[x, y, 0.0, 0.0745, 0.081, y > 0.5 ? hp : kn, C.pants, C.pc, { k: 0.78 }], [x, y - 0.006, 0.0, 0.0745, 0.081, y > 0.5 ? hp : kn, C.pants, C.pc, { k: 0.78 }]], { seg: 12, from: 0.25, to: 0.75 }); // the knee's reinforcing seams
+        S.chunk(0.1, 0.11, 0.016, x * 0.9, 0.93, 0.128, C.pants, mix('hips', hp, 0.4), { cam: C.pc, cut: 0.3, rx: -0.12 }); // back pocket
+        S.chunk(0.1, 0.022, 0.02, x * 0.9, 0.985, 0.13, C.pants, mix('hips', hp, 0.4), { cam: C.pc, cut: 0.3, rx: -0.12, shade: 0.6 });
+        // boots: toe cap, heel counter, pull tab, lugs along the sole
+        S.chunk(0.09, 0.05, 0.07, x, 0.04, -0.175, C.boot, an, { cut: 0.4, shade: 0.5 });
+        S.chunk(0.085, 0.06, 0.03, x, 0.05, 0.072, C.boot, an, { cut: 0.4 });
+        S.chunk(0.025, 0.04, 0.012, x, 0.225, 0.066, C.sole, kn, { cut: 0.3 });
+        for (let i = 0; i < 5; i++) for (const e of [-1, 1]) S.box(0.012, 0.01, 0.02, x + e * 0.045, 0.006, -0.18 + i * 0.06, C.sole, an);
+      }
     }
   }
 
@@ -436,6 +465,25 @@ export function buildSoldier(o, fine = true) {
     S.bar([-0.168, 1.49, -0.14], [-0.2, 1.67, -0.09], 0.006, 0.004, C.black, 'torso', { seg: 4 });
     S.chunk(0.03, 0.036, 0.02, 0.112, 1.475, -0.155, C.black, 'torso'); // light on the other strap
     S.bar([0.112, 1.49, -0.152], [0.07, 1.6, -0.06], 0.005, 0.005, C.black, 'torso', { seg: 4 });
+  }
+  if (fine && !oper) {
+    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) S.box(0.006, 0.012, 0.12, s * (0.218 * k + 0.021), 1.205 + i * 0.03, 0.01, C.web, 'torso'); // webbing on the side pouches
+    for (const i of [0, 1]) { // two grenade pouches on the left, the fuzes showing
+      S.chunk(0.05, 0.065, 0.045, -0.155 - i * 0.055, 1.16, fz - 0.005, C.pouch, 'torso', { cam: C.poc, cut: 0.35 });
+      S.add(new THREE.SphereGeometry(0.02, 8, 6), '#3d4233', 'torso', { m: new THREE.Matrix4().makeTranslation(-0.155 - i * 0.055, 1.205, fz - 0.005) });
+      S.box(0.008, 0.03, 0.006, -0.145 - i * 0.055, 1.22, fz - 0.024, '#7d7a6a', 'torso');
+    }
+    S.chunk(0.032, 0.12, 0.016, 0.105, 1.41, fz - 0.002, C.black, 'torso', { cut: 0.3, rz: 0.1 }); // knife upside down on the strap
+    S.bar([0.108, 1.35, fz - 0.004], [0.112, 1.29, fz - 0.006], 0.011, 0.012, '#2c2a26', 'torso', { seg: 6 });
+    S.chunk(0.09, 0.07, 0.04, -0.06, 1.445, fz - 0.004, C.pouch, 'torso', { cam: C.poc, cut: 0.3 }); // medical pouch
+    S.box(0.026, 0.008, 0.004, -0.06, 1.448, fz - 0.026, '#9c2a22', 'torso'); S.box(0.008, 0.026, 0.004, -0.06, 1.448, fz - 0.026, '#9c2a22', 'torso');
+    S.box(0.1, 0.022, 0.004, 0.06, 1.475, fz - 0.01, '#3a3a30', 'torso'); // name tape
+    // a canteen and its cup on the right hip, a rolled dump pouch on the left
+    S.add(new THREE.CylinderGeometry(0.048, 0.048, 0.15, 12), '#3e4434', 'hips', { m: new THREE.Matrix4().makeScale(1, 1, 0.62).setPosition(0.175, 0.98, 0.085) });
+    S.add(new THREE.CylinderGeometry(0.013, 0.013, 0.02, 8), C.black, 'hips', { m: new THREE.Matrix4().makeTranslation(0.175, 1.065, 0.085) });
+    S.chunk(0.1, 0.03, 0.06, 0.175, 0.905, 0.085, C.strap, 'hips', { cut: 0.3 });
+    S.chunk(0.11, 0.09, 0.05, -0.17, 0.98, 0.09, C.pouch, 'hips', { cam: C.poc, cut: 0.45, ry: 0.5 });
+    for (let i = 0; i < 6; i++) { const a = -2.4 + i * 0.95; S.box(0.014, 0.05, 0.01, Math.sin(a) * 0.196, 1.045, Math.cos(a) * 0.144 + 0.004, C.belt, 'hips', { ry: a }); } // belt loops
   }
   // belt with its pouches, and a holster on the thigh
   S.loft([[0, 1.02, 0.004, 0.188, 0.136, 'hips', C.belt, 0, { e: 2.6 }], [0, 1.025, 0.004, 0.195, 0.142, 'hips', C.belt, 0, { e: 2.6 }], [0, 1.064, 0.002, 0.192, 0.139, mix('hips', 'torso', 0.15), C.belt, 0, { e: 2.6 }], [0, 1.07, 0.002, 0.182, 0.13, mix('hips', 'torso', 0.15), C.belt, 0, { e: 2.6 }]], { seg: fine ? 14 : 8 });
@@ -502,8 +550,24 @@ export function buildSoldier(o, fine = true) {
   }
   if (!oper) {
     // rucksack, or just a radio pack (not on prisoners and civilians: theirs were taken off them)
-    if (!o.civ) S.chunk(0.22, 0.26, 0.09, 0, 1.35, 0.22, C.pouch, 'torso', { cam: C.poc, cut: 0.35, top: 0.88 });
-    if (fine && !o.civ) { S.box(0.2, 0.014, 0.004, 0, 1.4, 0.267, C.web, 'torso'); S.box(0.2, 0.014, 0.004, 0, 1.32, 0.267, C.web, 'torso'); }
+    if (!o.civ && !fine) S.chunk(0.24, 0.3, 0.11, 0, 1.34, 0.23, C.pouch, 'torso', { cam: C.poc, cut: 0.35, top: 0.88 });
+    if (fine && !o.civ) {
+      // a patrol pack: main bag, its lid, side and front pockets, compression straps with buckles, a rolled
+      // sleeping mat strapped on top, and the shoulder straps coming over
+      const P = C.pouch, Q = C.poc;
+      S.chunk(0.26, 0.32, 0.12, 0, 1.33, 0.235, P, 'torso', { cam: Q, cut: 0.3, top: 0.9 });
+      S.chunk(0.27, 0.07, 0.145, 0, 1.495, 0.238, P, 'torso', { cam: Q, cut: 0.45, rx: -0.08 });
+      S.chunk(0.19, 0.14, 0.05, 0, 1.25, 0.315, P, 'torso', { cam: Q, cut: 0.35 });
+      for (const e of [-1, 1]) {
+        S.chunk(0.05, 0.17, 0.09, e * 0.155, 1.28, 0.24, P, 'torso', { cam: Q, cut: 0.4 });
+        S.box(0.016, 0.2, 0.004, e * 0.07, 1.33, 0.297, C.web, 'torso');
+        S.chunk(0.026, 0.02, 0.012, e * 0.07, 1.215, 0.343, C.black, 'torso', { cut: 0.3 });
+        S.chunk(0.05, 0.022, 0.15, e * 0.098, 1.552, 0.115, C.strap, 'torso', { cut: 0.4, rx: -0.5 });
+        S.loft([[e * 0.11, 1.585, 0.24, 0.058, 0.058, 'torso', C.strap], [e * 0.1, 1.585, 0.24, 0.058, 0.058, 'torso', C.strap]].map((r) => [r[0], r[1], r[2], 0.006, 0.058, ...r.slice(5)]), { seg: 10 });
+      }
+      S.add(new THREE.CylinderGeometry(0.052, 0.052, 0.3, 14), '#4b5140', 'torso', { m: new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(0, 1.585, 0.24) });
+      for (const e of [-1, 1]) S.add(new THREE.CylinderGeometry(0.044, 0.044, 0.004, 14), '#3c4133', 'torso', { m: new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(e * 0.151, 1.585, 0.24) });
+    }
     S.loft([[0, 1.6, 0.004, 0.098, 0.094, 'torso', C.shirt, C.sc, { k: 0.85 }], [0, 1.655, 0.006, 0.083, 0.084, mix('torso', 'head', 0.4), C.shirt, C.sc, { k: 0.85 }]], { seg: fine ? 12 : 7, cap0: false, cap1: false }); // collar
     if (heavy) {
       for (const s of [-1, 1]) { const b = s < 0 ? 'shL' : 'shR'; S.chunk(0.07, 0.15, 0.17, s * 0.287, 1.49, 0.01, C.vest, b, { cut: 0.4, rz: s * 0.12, top: 0.8 }); }
@@ -534,6 +598,13 @@ function helmet(S, { H, Hz, fine, shell, cam, rail, highCut = false, ears, trim,
   if (!fine) return;
   // microphone
   S.bar([0.112, H + 0.16, Hz - 0.012], [0.088, H + 0.118, Hz - 0.095], 0.005, 0.004, black, 'head', { seg: 4 }); S.chunk(0.024, 0.016, 0.016, 0.078, H + 0.116, Hz - 0.1, black, 'head');
+  if (!highCut) {
+    for (const s of [-1, 1]) S.add(new THREE.CylinderGeometry(0.008, 0.008, 0.006, 8), black, 'head', { m: new THREE.Matrix4().makeRotationZ(s * -Math.PI / 2).setPosition(s * 0.112, H + 0.245, z) });
+    if (!goggles) {
+      S.loft([[0, H + 0.268, z, 0.1135, 0.1375, 'head', '#3b3e33'], [0, H + 0.284, z, 0.111, 0.1345, 'head', '#3b3e33']], { seg: 18, cap0: false, cap1: false });
+      for (let i = 0; i < 7; i++) { const a = -2.6 + i * 0.85; S.chunk(0.028, 0.04, 0.008, Math.sin(a) * 0.115, H + 0.292, z + Math.cos(a) * 0.139, '#5a5d43', 'head', { ry: a, rx: 0.3, cut: 0.4 }); }
+    }
+  }
   if (goggles) { // pushed up on the helmet
     S.loft([[0, H + 0.262, z, 0.114, 0.139, 'head', black], [0, H + 0.268, z, 0.116, 0.149, 'head', '#27343a'], [0, H + 0.3, z, 0.11, 0.142, 'head', '#27343a'], [0, H + 0.306, z, 0.105, 0.132, 'head', black]], { seg: 8, from: 0.36, to: 0.64 });
     S.loft([[0, H + 0.272, z, 0.1125, 0.1365, 'head', '#26282a'], [0, H + 0.292, z, 0.109, 0.1325, 'head', '#26282a']], { seg: 16, cap0: false, cap1: false });
