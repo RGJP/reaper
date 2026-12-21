@@ -37,6 +37,9 @@ export function painted(geo, mat, matrix = null, keepUv = false) {
   const col = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) { col[i * 3] = Math.min(1, c.r); col[i * 3 + 1] = Math.min(1, c.g); col[i * 3 + 2] = Math.min(1, c.b); }
   out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  // the scan it is made of (surface.js), plus one; 0 is plain paint
+  const lay = mat.userData && mat.userData.lay != null ? mat.userData.lay + 1 : 0;
+  out.setAttribute('lay', new THREE.BufferAttribute(new Float32Array(n).fill(lay), 1));
   if (geo.index) out.setIndex(geo.index.clone());
   else { const ix = []; for (let i = 0; i < n; i++) ix.push(i); out.setIndex(ix); }
   if (matrix) out.applyMatrix4(matrix);

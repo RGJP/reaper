@@ -5,9 +5,13 @@
 import * as THREE from 'three';
 import { bakeGeometry, vertexMat } from './merge.js';
 import { mulberry32 } from './util.js';
+import { fernGeometry, leafMaterial } from './flora.js';
+import { LAY } from './surface.js';
 
 const lam = new Map();
-const col = (c) => { let m = lam.get(c); if (!m) lam.set(c, (m = new THREE.MeshLambertMaterial({ color: c }))); return m; };
+// bark, moss, snow and cut wood wear their scans (surface.js)
+const SCAN = { '#4f4538': 'bark', '#4a4636': 'bark', '#55483a': 'bark', '#4b4540': 'bark', '#5a4c3a': 'bark', '#544636': 'bark', '#4a5528': 'moss', '#eef3f6': 'snow' };
+const col = (c) => { let m = lam.get(c); if (!m) { lam.set(c, (m = new THREE.MeshLambertMaterial({ color: c }))); if (SCAN[c]) m.userData.lay = LAY[SCAN[c]]; } return m; };
 const add = (g, geo, c, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, col(c)); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); g.add(m); return m; };
 
 const LOG_L = 4.6, LOG_R = 0.33;
@@ -41,33 +45,6 @@ function stumpGeo(cover) {
   else add(g, new THREE.SphereGeometry(0.25, 8, 3, 0, 6.29, 0, 1.2), '#eef3f6', 0, h - 0.2, 0);
   return bakeGeometry(g);
 }
-// A fern: fronds arching out of the crown, each a rib with leaflets down both sides that shorten
-// towards the tip. White-ish in its vertices so each clump takes its own colour.
-function fernGeo() {
-  const P = [], N = [], C = [], I = [], r = mulberry32(31);
-  const v = (p, n, c) => { P.push(p.x, p.y, p.z); N.push(n.x, n.y, n.z); C.push(c, c * 1.02, c * 0.92); return P.length / 3 - 1; };
-  const up = new THREE.Vector3(0, 1, 0), n = new THREE.Vector3();
-  const F = 7, S = 6;
-  for (let f = 0; f < F; f++) {
-    const a = (f / F) * Math.PI * 2 + r() * 0.5, len = 0.62 + r() * 0.3, rise = 0.95 + r() * 0.35;
-    const d = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), side = new THREE.Vector3(-d.z, 0, d.x);
-    // the rib: up and out, drooping at the end
-    const rib = (t) => d.clone().multiplyScalar(len * t).addScaledVector(up, len * (rise * t - 1.15 * t * t) * 0.9);
-    n.copy(d).multiplyScalar(0.35).add(up).normalize();
-    for (let s = 1; s <= S; s++) {
-      const t0 = (s - 0.5) / (S + 0.6), t1 = (s + 0.5) / (S + 0.6), w = 0.17 * Math.sin(Math.PI * Math.min(1, (s + 0.4) / (S + 0.4)) * 0.92) + 0.03;
-      const a0 = rib(t0), a1 = rib(t1), mid = a0.clone().lerp(a1, 0.5), k = 0.55 + 0.45 * (s / S);
-      for (const sg of [-1, 1]) {
-        const tip = mid.clone().addScaledVector(side, sg * w).addScaledVector(d, w * 0.5).addScaledVector(up, -w * 0.25);
-        I.push(v(a0, n, k * 0.8), v(a1, n, k * 0.9), v(tip, n, k));
-      }
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
-  g.setIndex(I);
-  return g;
-}
 // A few mushrooms, a big one and its little ones: cap, gills and a pale stem.
 function mushroomGeo() {
   const g = new THREE.Group(), r = mulberry32(17);
@@ -80,13 +57,6 @@ function mushroomGeo() {
   return bakeGeometry(g);
 }
 
-// Both sides of a leaf lit alike, as if light came through it.
-function fernMaterial() {
-  const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'); };
-  return m;
-}
-
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
 
 export function buildLitter(world, { FOREST, SNOW, DESERT, SWAMP, AUTUMN }) {
@@ -94,7 +64,7 @@ export function buildLitter(world, { FOREST, SNOW, DESERT, SWAMP, AUTUMN }) {
   const kinds = new Map(); // name -> { geo, mat, cast, maxDist, list: [{x, y, z, rx, ry, rz, s, c}] }
   // small things in small squares, so fewer of them are drawn beyond the few metres they show at
   const kind = (name, make, mat, cast, maxDist) => { let k = kinds.get(name); if (!k) kinds.set(name, (k = { make, mat, cast, maxDist, size: maxDist < 60 ? 80 : 160, list: [] })); return k; };
-  const fernMat = fernMaterial();
+  const fernMat = leafMaterial(); fernMat.userData.time = world.leafMat.userData.time;
   const free = (x, z, y, rad) => world.isClear(x, z, 0.5) && !P.blockedAt(x, z, y, rad) && !world.inBase(x, z, 4);
 
   const fernCols = {
@@ -116,8 +86,8 @@ export function buildLitter(world, { FOREST, SNOW, DESERT, SWAMP, AUTUMN }) {
       for (let i = 0; i < n; i++) {
         const a = r() * 6.3, d = 1.2 + r() * 3.5, x = t.x + Math.cos(a) * d, z = t.z + Math.sin(a) * d;
         if (!world.isClear(x, z, 0.3)) continue;
-        const c = new THREE.Color(cols[Math.floor(r() * cols.length)]).multiplyScalar(0.85 + r() * 0.3);
-        kind('fern', fernGeo, fernMat, false, 45).list.push({ x, y: world.heightAt(x, z) - 0.04, z, ry: r() * 6.3, s: 1.0 + r() * 0.9, c });
+        const c = new THREE.Color(cols[Math.floor(r() * cols.length)]).multiplyScalar(0.75 + r() * 0.3);
+        kind('fern', fernGeometry, fernMat, false, 45).list.push({ x, y: world.heightAt(x, z) - 0.04, z, ry: r() * 6.3, s: 1.0 + r() * 0.9, c });
       }
     }
     // a fallen trunk now and then, lying where it came down

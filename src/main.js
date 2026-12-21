@@ -23,13 +23,14 @@ import { Player } from './player.js';
 import * as WEAPONS_MOD from './weapons.js';
 import { roomLight } from './merge.js';
 import { Post } from './post.js';
+import { loadSurfaces } from './surface.js';
 import { WEAPON_IDS, RARITY, updateRounds, clearRounds } from './weapons.js';
 import { Gun } from './guns.js';
 import { buildBikeMesh } from './vehicle.js';
 import { Weather } from './weather.js';
 import { Campaign, loadSave, clearSave } from './campaign.js';
 import { Wildlife } from './wildlife.js';
-import { gustAt } from './flora.js';
+import { gustAt, loadPlants } from './flora.js';
 import { AimAssist } from './aimassist.js';
 import { FINALE } from './story.js';
 import { TOUCH, TouchControls } from './touch.js';
@@ -37,7 +38,7 @@ import { TOUCH, TouchControls } from './touch.js';
 // Muted, slightly cool film grade, done inside every material's own shader so it costs no extra pass.
 THREE.ShaderChunk.tonemapping_fragment = `#if defined( TONE_MAPPING )
   gl_FragColor.rgb = toneMapping( gl_FragColor.rgb );
-  gl_FragColor.rgb = mix( vec3( dot( gl_FragColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ), gl_FragColor.rgb, 0.68 ) * vec3( 0.98, 0.985, 1.0 );
+  gl_FragColor.rgb = mix( vec3( dot( gl_FragColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ), gl_FragColor.rgb, 0.84 ) * vec3( 1.0, 0.99, 0.98 );
 #endif`;
 
 // The player has a small, sharp shadow map of their own (see shadows()); it darkens the sunlight too.
@@ -65,10 +66,10 @@ const QUALITY = {
 };
 // The hour the operation runs at: where the sun stands, its colour, and the tint of the sky and haze.
 const TOD = {
-  dawn: { dir: [0.8, 0.3, 0.52], sun: '#ffc690', si: 2.7, sky: '#c4cede', ground: '#6a604c', hi: 1.75, fog: '#f0c6a2', fk: 0.38, top: '#4b6c97', mid: '#d6b49d', exp: 1.08 },
-  day: { dir: [0.45, 0.75, 0.35], sun: '#fff1d6', si: 2.6, sky: '#cfe0f0', ground: '#6d6a4c', hi: 1.55, fog: '#cfe7fa', fk: 0, top: '#3f6f9f', mid: '#93b1c8', exp: 1.05 },
+  dawn: { dir: [0.8, 0.3, 0.52], sun: '#ffbf85', si: 3.5, sky: '#b4c4de', ground: '#5c5240', hi: 1.6, fog: '#f0c6a2', fk: 0.38, top: '#4b6c97', mid: '#d6b49d', exp: 1.08 },
+  day: { dir: [0.45, 0.75, 0.35], sun: '#ffeccb', si: 3.7, sky: '#b9d2ee', ground: '#5d5640', hi: 1.2, fog: '#cfe7fa', fk: 0, top: '#3f6f9f', mid: '#93b1c8', exp: 1.05 },
   night: { dir: [-0.35, 0.62, 0.55], sun: '#a9bde0', si: 0.6, sky: '#55678a', ground: '#22282d', hi: 0.6, fog: '#0b1019', fk: 1, top: '#03070f', mid: '#0a1322', exp: 0.95, night: true, light: 0.1 },
-  dusk: { dir: [-0.78, 0.26, -0.5], sun: '#ffa868', si: 2.6, sky: '#bcc0d4', ground: '#665649', hi: 1.7, fog: '#e6a982', fk: 0.42, top: '#3c5585', mid: '#d59f84', exp: 1.08 },
+  dusk: { dir: [-0.78, 0.26, -0.5], sun: '#ffa060', si: 3.4, sky: '#adb6d4', ground: '#584a3e', hi: 1.6, fog: '#e6a982', fk: 0.42, top: '#3c5585', mid: '#d59f84', exp: 1.08 },
 };
 // The weather: how much of the sun gets through, the haze it brings in, and what it does to eyes and ears.
 const WX = {
@@ -256,6 +257,7 @@ class Game {
     oc.layers.set(OWN); this.camera.layers.enable(OWN);
     this.scene.add(own); this.scene.add(own.target);
 
+    const surf = Promise.all([loadSurfaces(import.meta.env.BASE_URL, this.settings.quality === 'performance'), loadPlants(import.meta.env.BASE_URL)]); // the scanned surfaces, fetched while the island is built
     this.world = new World(this.scene, this.rng);
     this.weather = new Weather(this.scene);
     await loading(0.3, 'Building bases and roads');
@@ -312,6 +314,7 @@ class Game {
     this.setupUI();
     this.applySettings();
     await loading(0.92, 'Final checks');
+    await surf; this.world.paintFar(r);
     this.warmUp();
     this.renderCareer();
     r.setAnimationLoop(() => this.frame());

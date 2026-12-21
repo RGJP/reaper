@@ -41,7 +41,7 @@ const FINAL = `uniform sampler2D tScene, tBloom; uniform vec2 uTexel; uniform fl
     c = c * uGain + uLift * (1.0 - smoothstep(0.0, 0.6, l));
     gl_FragColor = vec4(toneMapping(c), 1.0);
     // the game's own muted film grade (main.js: every material does this when drawn straight to the screen)
-    gl_FragColor.rgb = mix(vec3(dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722))), gl_FragColor.rgb, 0.68) * vec3(0.98, 0.985, 1.0);
+    gl_FragColor.rgb = mix(vec3(dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722))), gl_FragColor.rgb, 0.84) * vec3(1.0, 0.99, 0.98);
     gl_FragColor = linearToOutputTexel(gl_FragColor);
     // the lens: corners a little darker, and a fine grain so flat areas never band
     vec2 v = vUv - 0.5; gl_FragColor.rgb *= 1.0 - uVig * dot(v, v) * 1.6;

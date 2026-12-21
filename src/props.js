@@ -2,15 +2,21 @@
 // returns a Group of plain meshes facing -Z, which is either baked into the base's merged
 // geometry (parked scenery) or into a single mesh (things that move or blow up).
 import * as THREE from 'three';
+import { LAY } from './surface.js';
 
 const mats = new Map();
-export const paint = (color) => { let m = mats.get(color); if (!m) mats.set(color, (m = new THREE.MeshLambertMaterial({ color }))); return m; };
+export const paint = (color) => { let m = mats.get(color); if (!m) { mats.set(color, (m = new THREE.MeshLambertMaterial({ color }))); const scan = MADE[color] ?? grey(color); if (scan) m.userData.lay = LAY[scan]; } return m; };
+const _h = {}, grey = (color) => { const k = new THREE.Color(color).getHSL(_h, THREE.SRGBColorSpace); return k.s < 0.17 && k.l > 0.27 && k.l < 0.66 ? 'concrete' : null; }; // a plain mid grey: concrete
 
 export const COL = {
   olive: '#666c4a', oliveDark: '#4d5338', tan: '#9a8a66', tanDark: '#7d6f51', grey: '#70757a', greyDark: '#4a4f54', white: '#d3d6d4', black: '#1d1e1f',
   tire: '#19191a', glass: '#1b262c', steel: '#858b90', rust: '#7a4a30', red: '#8e2f28', yellow: '#c79a2c', canvas: '#757553', canvasTan: '#a3936d',
   concrete: '#908e87', concreteDark: '#6f6e69', wood: '#8a6b47', woodDark: '#5b452d', sand: '#a08d66', sandDark: '#89785a', asphalt: '#55565a', lamp: '#e9e2c4',
 };
+// what the painted things are made of: which scan each colour gets (surface.js)
+const MADE = {};
+for (const [scan, names] of Object.entries({ paint: ['olive', 'oliveDark', 'tan', 'tanDark', 'grey', 'greyDark', 'steel', 'rust', 'red', 'yellow'], concrete: ['concrete', 'concreteDark', 'asphalt'], planks: ['wood', 'woodDark'] })) for (const n of names) MADE[COL[n]] = scan;
+for (const c of ['#6f7a80', '#78807f', '#69716f', '#5d6664', '#7b8286', '#7a8076', '#667077']) MADE[c] = 'corrugated'; // the bases' sheds and hangars
 
 export function box(g, c, w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), paint(c));

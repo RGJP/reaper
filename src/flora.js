@@ -2,84 +2,49 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32 } from './util.js';
+import { LAY, SURF_GLSL, surfUniforms } from './surface.js';
 
 // ---------------- textures ----------------
-// Drawn in greys; what shows through where there is no leaf is grey too, so edges stay clean.
-function cutout(w, h, draw) {
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const x = c.getContext('2d', { willReadFrequently: true });
-  draw(x, w, h);
-  const src = x.getImageData(0, 0, w, h).data, d = new Uint8Array(w * h * 4);
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { // textures count rows from the bottom
-    const a = ((h - 1 - j) * w + i) * 4, b = (j * w + i) * 4, k = src[a + 3];
-    for (let n = 0; n < 3; n++) d[b + n] = k > 8 ? src[a + n] : 135;
-    d[b + 3] = k;
-  }
-  const t = new THREE.DataTexture(d, w, h);
-  t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
-  return t;
-}
-const grey = (v) => { const k = Math.round(Math.min(1, Math.max(0, v)) * 255); return `rgb(${k},${k},${k})`; };
-
-// Four pictures of 256 px: [0] a fir bough, [1] a spray of leaves, [2] a whole fir, [3] a whole leafy tree.
+// The sheet every plant is cut from: photographed twigs, leaves, fronds and grass (scripts/bake_plants.py), as
+// ratios to their average colour, so each plant's own colour tints them. Cells: [0] a fir bough, [1] a spray of
+// leaves, [2] a fern frond and a broad leaf, [3] two grass tufts.
 const CELL = (i, u, v) => [((i & 1) + u) / 2, 1 - ((i >> 1) + 1 - v) / 2];
-const SOLID = [0.012, 0.988]; // a spot with no holes in it, for wood
-const atlas = () => cutout(1024, 1024, (x) => {
-  x.scale(2, 2); // drawn in 256 px cells as before, at twice the detail
-  const r = mulberry32(11);
-  // one leaf: pointed at both ends, a lighter half and a darker one either side of the midrib
-  const leaf = (px, py, a, l, lum) => {
-    x.save(); x.translate(px, py); x.rotate(a);
-    const w = l * 0.42;
-    x.fillStyle = grey(lum * 0.86); x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(l * 0.45, -w, l, 0); x.lineTo(0, 0); x.fill();
-    x.fillStyle = grey(Math.min(1, lum * 1.12)); x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(l * 0.45, w, l, 0); x.lineTo(0, 0); x.fill();
-    x.strokeStyle = grey(lum * 0.62); x.lineWidth = 0.6; x.beginPath(); x.moveTo(l * 0.04, 0); x.lineTo(l * 0.9, 0); x.stroke();
-    x.restore();
-  };
-  const at = (i, f) => { x.save(); x.beginPath(); x.rect((i & 1) * 256, (i >> 1) * 256, 256, 256); x.clip(); x.translate((i & 1) * 256, (i >> 1) * 256); f(); x.restore(); };
-  const stroke = (x0, y0, x1, y1, w, c) => { x.strokeStyle = c; x.lineWidth = w; x.beginPath(); x.moveTo(x0, y0); x.lineTo(x1, y1); x.stroke(); };
-  x.lineCap = 'round';
-  at(0, () => { // bough: from the trunk on the left to its tip on the right
-    const twig = (x0, y0, a, l, w) => {
-      const n = Math.ceil(l / 2.4);
-      for (let i = 0; i < n; i++) {
-        const t = i / n, px = x0 + Math.cos(a) * l * t, py = y0 + Math.sin(a) * l * t;
-        for (const s of [-1, 1]) for (let k = 0; k < 2; k++) { const b = a + s * (0.7 + r() * 0.45), q = (8 + r() * 7) * (1 - t * 0.5) * w; stroke(px, py, px + Math.cos(b) * q, py + Math.sin(b) * q, 1.7, grey(0.42 + r() * 0.5 + (k ? 0.08 : -0.04))); }
-      }
-      stroke(x0, y0, x0 + Math.cos(a) * l, y0 + Math.sin(a) * l, 1.6, grey(0.48));
-    };
-    for (let i = 0; i < 13; i++) { const px = 8 + i * 18, l = (1 - Math.abs(px / 256 - 0.42) * 1.25) * 118; for (const s of [-1, 1]) twig(px, 128, s * (0.95 - i * 0.04 + r() * 0.15), l, 1); }
-    twig(4, 128, 0, 238, 1.1);
-    x.fillStyle = '#fff'; x.fillRect(0, 0, 22, 22);
+const SOLID = [0.752, 0.252]; // (wood takes its look from the bark scan instead)
+const still = (w, h, px) => { const t = new THREE.DataTexture(px || new Uint8Array(w * h * 4).fill(140), w, h); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t; };
+const sheet = still(2, 2);
+export async function loadPlants(base = './') {
+  try {
+    const im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = `${base}surf/plants.webp`; });
+    // read through a small shader rather than a canvas: a canvas would throw away the colour under clear pixels
+    const c = document.createElement('canvas'), gl = c.getContext('webgl2', { premultipliedAlpha: false }), w = im.width, h = im.height;
+    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im);
+    const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    const px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext();
+    sheet.dispose(); sheet.image = { data: px, width: w, height: h }; sheet.needsUpdate = true;
+    return true;
+  } catch (e) { console.warn('plants', e); return false; }
+}
+// The trees far off are flat pictures of the near ones, taken once at load: [0] a fir, [1] a leafy tree, [2] a bush.
+const FAR = new THREE.WebGLRenderTarget(1024, 1024, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 });
+FAR.texture.colorSpace = THREE.SRGBColorSpace;
+export const PLANT = { fir: { half: 2.75, h: 10.4, y: 0 }, leafy: { half: 4.3, h: 9.2, y: 0 }, bush: { half: 1.15, h: 2.0, y: -0.85 } };
+export function paintFar(renderer, geos) {
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { map: { value: sheet } }, side: THREE.DoubleSide, toneMapped: false,
+    vertexShader: 'attribute float leaf; attribute vec3 color; varying vec2 vU; varying float vL; varying vec3 vC; void main() { vU = uv; vL = leaf; float up = normal.y * 0.5 + 0.5; vC = color * mix(1.0, 0.72 + 0.42 * up, leaf); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform sampler2D map; varying vec2 vU; varying float vL; varying vec3 vC; void main() { vec4 t = texture2D(map, vU); if (vL > 0.5 && t.a < 0.4) discard; gl_FragColor = vec4(mix(vec3(0.055, 0.045, 0.036) * vC * 3.0, t.rgb * vC, vL), 1.0); }',
   });
-  at(1, () => { // spray of leaves: twigs out from the middle, leaves along them, the back ones darker
-    const twigs = [];
-    for (let i = 0; i < 11; i++) { const a = (i / 11) * 6.28 + (r() - 0.5) * 0.4, L = 70 + r() * 34; twigs.push([a, L]); stroke(128, 128, 128 + Math.cos(a) * L, 128 + Math.sin(a) * L, 1.8, grey(0.26)); }
-    for (let pass = 0; pass < 3; pass++) for (const [a, L] of twigs) for (let t = 0.18; t < 1; t += 0.11) {
-      const bx = 128 + Math.cos(a) * L * t, by = 128 + Math.sin(a) * L * t;
-      for (const s of [-1, 1]) {
-        if (r() < 0.25) continue;
-        const la = a + s * (0.6 + r() * 0.5) + (r() - 0.5) * 0.3, l = (9 + r() * 7) * (1.1 - t * 0.35);
-        leaf(bx, by, la, l, 0.36 + pass * 0.17 + r() * 0.16);
-      }
-    }
-    for (const [a, L] of twigs) leaf(128 + Math.cos(a) * L, 128 + Math.sin(a) * L, a + (r() - 0.5) * 0.4, 13 + r() * 4, 0.7 + r() * 0.2); // one at each tip
+  const old = renderer.getRenderTarget(), col = renderer.getClearColor(new THREE.Color()).clone(), al = renderer.getClearAlpha(), ac = renderer.autoClear;
+  renderer.setRenderTarget(FAR); renderer.setClearColor(0x5a5a5a, 0); renderer.clear(); renderer.autoClear = false;
+  ['fir', 'leafy', 'bush'].forEach((k, i) => {
+    const { half, h, y } = PLANT[k], cam = new THREE.OrthographicCamera(-half, half, y + h, y, -20, 20), sc = new THREE.Scene();
+    cam.updateProjectionMatrix(); sc.add(new THREE.Mesh(geos[i], mat));
+    FAR.viewport.set((i & 1) * 512 + 2, i >> 1 ? 2 : 514, 508, 508); renderer.setRenderTarget(FAR); renderer.render(sc, cam);
   });
-  at(2, () => { // a whole fir, dark inside
-    x.fillStyle = grey(0.2); x.fillRect(123, 180, 10, 76);
-    for (let t = 1; t >= 0; t -= 0.034) {
-      const y = 6 + t * 208, R = 6 + t * 106;
-      for (let i = 0; i < 26; i++) { const s = r() * 2 - 1, l = R * (0.75 + r() * 0.3), e = 128 + s * l, lum = 0.28 + 0.5 * Math.abs(s) + r() * 0.2; stroke(128 + s * l * 0.35, y - 4, e, y + 10 + Math.abs(s) * R * 0.3 + r() * 8, 4.5, grey(lum * (0.75 + 0.25 * (1 - t)))); }
-    }
-  });
-  at(3, () => { // a whole leafy tree
-    stroke(128, 256, 128, 130, 11, grey(0.2)); stroke(128, 170, 80, 120, 6, grey(0.2)); stroke(128, 160, 180, 115, 6, grey(0.2));
-    for (const [cx, cy, R] of [[128, 100, 72], [82, 118, 54], [178, 116, 56], [134, 60, 50]]) for (let i = 0; i < 260; i++) {
-      const a = r() * 6.3, d = Math.sqrt(r()) * R * (1 + 0.1 * Math.sin(a * 6)), px = cx + Math.cos(a) * d, py = cy + Math.sin(a) * d;
-      leaf(px, py, r() * 6.3, 7 + r() * 5, 0.3 + 0.4 * (1 - py / 190) + r() * 0.22 + 0.1 * Math.cos(a + 2));
-    }
-  });
-});
+  FAR.viewport.set(0, 0, 1024, 1024); renderer.setRenderTarget(old); renderer.setClearColor(col, al); renderer.autoClear = ac; mat.dispose();
+}
 
 // ---------------- geometry ----------------
 // A pile of cards and solid pieces: `leaf` is 1 where a plant's own colour and the picture apply.
@@ -103,7 +68,7 @@ class Pile {
     return g;
   }
 }
-const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), BARK = '#564f42';
+const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), BARK = '#6c5f50';
 // a leafy card facing outwards, `n` the light it catches
 function spray(P, at, out, size, n, k, r) {
   const q = new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), out).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler((r() - 0.5) * 1.1, (r() - 0.5) * 1.1, r() * 6.3)));
@@ -121,51 +86,70 @@ function crossed(cell, half, h, n, y0 = 0) {
   return P.geometry();
 }
 
+// a trunk: wider at the root, where it spreads into the ground
+const bole = (r0, r1, h, seg = 9) => { const g = new THREE.CylinderGeometry(r1, r0, h, seg, 5, true).translate(0, h / 2 - 0.3, 0), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const y = P.getY(i), k = 1 + 0.75 * Math.max(0, 1 - (y + 0.3) / 1.1) ** 2 * (1 + 0.35 * Math.sin(Math.atan2(P.getZ(i), P.getX(i)) * 4)); P.setX(i, P.getX(i) * k); P.setZ(i, P.getZ(i) * k); } g.computeVertexNormals(); return g; };
 export function firGeometry() {
   const P = new Pile(), r = mulberry32(3);
-  P.solid(new THREE.CylinderGeometry(0.04, 0.24, 9, 6, 1, true).translate(0, 4.2, 0), BARK);
-  P.solid(new THREE.ConeGeometry(0.42, 6.0, 8, 1, true).translate(0, 5.8, 0), '#565656', 1); // the shaded needles near the trunk
-  const T = 8;
+  P.solid(bole(0.24, 0.03, 9.7), BARK);
+  const T = 13;
   for (let t = 0; t < T; t++) {
-    const f = t / (T - 1), y = 2.1 + f * 6.7, R = 2.55 * (1 - f) ** 0.9 + 0.4, n = f > 0.8 ? 4 : f > 0.4 ? 5 : 6, turn = r() * 6;
+    const f = t / (T - 1), y = 1.9 + f * 7.3, R = 2.5 * (1 - f) ** 0.82 + 0.34, n = f > 0.8 ? 4 : f > 0.45 ? 5 : 6, turn = t * 2.4;
     for (let i = 0; i < n; i++) {
-      const a = turn + ((i + (r() - 0.5) * 0.4) / n) * Math.PI * 2, L = R * (0.88 + r() * 0.24), w = L * 0.55 + 0.24;
-      const d = V(Math.cos(a), 0, Math.sin(a)), s = V(-d.z, (r() - 0.5) * 0.5, d.x).normalize(), y0 = y + 0.21 * R, y1 = y - 0.3 * R;
-      const at = (l, k, yy) => { const v = d.clone().multiplyScalar(l).addScaledVector(s, k); v.y = yy + s.y * k; return v; };
-      const n0 = d.clone().multiplyScalar(0.4).addScaledVector(UP, 0.9).normalize(), n1 = d.clone().multiplyScalar(0.8).addScaledVector(UP, 0.6).normalize(), k = 0.62 + 0.38 * f;
-      P.card(0, [at(0, -w, y0), at(L, -w, y1), at(L, w, y1), at(0, w, y0)], [n0, n1, n1, n0], [k * 0.42, k, k, k * 0.42]);
+      const a = turn + ((i + (r() - 0.5) * 0.5) / n) * Math.PI * 2, L = R * (0.8 + r() * 0.34), w = L * 0.46 + 0.2, roll = (r() - 0.5) * 0.7;
+      const d = V(Math.cos(a), 0, Math.sin(a)), s = V(-d.z * Math.cos(roll), Math.sin(roll), d.x * Math.cos(roll)), lift = 0.12 * L, drop = (0.30 - 0.12 * f) * L;
+      // each bough rises a little from the trunk, then bends down under its own weight and turns up at the tip
+      const at = (l, k) => { const v = d.clone().multiplyScalar(l * L).addScaledVector(s, k); v.y += y + lift * Math.sin(l * 2.2) - drop * l * l + 0.06 * L * l ** 6; return v; };
+      const nn = (l, k) => d.clone().multiplyScalar(0.25 + 0.6 * l).addScaledVector(s, k * 0.35).addScaledVector(UP, 0.85).normalize(), k = 0.6 + 0.4 * f, dark = [0.5, 0.85, 1.15];
+      for (let q = 0; q < 2; q++) {
+        const l0 = q * 0.5, l1 = l0 + 0.5, j = [[l0, -w], [l1, -w], [l1, w], [l0, w]].map(([l, e]) => P.vert(at(l, e), nn(l, Math.sign(e)), k * dark[l * 2], CELL(0, 0.01 + l * 0.98, e > 0 ? 0.88 : 0.12), 1));
+        P.x.push(j[0], j[1], j[2], j[0], j[2], j[3]);
+      }
     }
   }
-  for (const a of [0.3, 1.9]) { const s = V(Math.cos(a), 0, Math.sin(a)), p = (y, k) => V(0, y, 0).addScaledVector(s, k); P.card(0, [p(8.2, -0.45), p(9.75, -0.3), p(9.75, 0.3), p(8.2, 0.45)], [UP, UP, UP, UP], [0.7, 1, 1, 0.7]); }
+  for (const a of [0.3, 1.87]) { const s = V(Math.cos(a), 0, Math.sin(a)), p = (y, k) => V(0, y, 0).addScaledVector(s, k); P.card(0, [p(8.5, -0.42), p(10.3, -0.36), p(10.3, 0.36), p(8.5, 0.42)], [UP, UP, UP, UP], [0.7, 1, 1, 0.7]); }
   return P.geometry();
 }
 export function leafyGeometry(balls) {
   const P = new Pile(), r = mulberry32(8), mid = V(0, 5, 0);
-  P.solid(new THREE.CylinderGeometry(0.13, 0.3, 4.6, 7, 1, true).translate(0, 2.1, 0), BARK);
+  P.solid(bole(0.3, 0.14, 4.9), BARK);
   for (const [R, x, y, z] of balls) {
     const c = V(x, y, z), b = c.clone().sub(V(0, 2.9, 0)), l = b.length();
-    P.solid(new THREE.CylinderGeometry(0.05, 0.13, l, 4, 1, true).translate(0, l / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, b.normalize())).translate(0, 2.9, 0), BARK);
-    P.solid(new THREE.IcosahedronGeometry(R * 0.4, 1).translate(x, y, z), '#4a4a4a', 1); // a dark inner mass, so the crown never shows sky through its middle
-    const n = Math.round(R * 8.5);
+    P.solid(new THREE.CylinderGeometry(0.04, 0.13, l, 5, 1, true).translate(0, l / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, b.normalize())).translate(0, 2.9, 0), BARK);
+    const n = Math.round(R * 13);
     for (let i = 0; i < n; i++) {
-      const h = 1 - (2 * (i + 0.5)) / n, a = i * 2.4 + r(), s = Math.sqrt(1 - h * h), o = V(Math.cos(a) * s, h, Math.sin(a) * s), at = o.clone().multiplyScalar(R * (0.5 + r() * 0.26)).add(c);
+      const h = 1 - (2 * (i + 0.5)) / n, a = i * 2.4 + r(), s = Math.sqrt(1 - h * h), o = V(Math.cos(a) * s, h, Math.sin(a) * s);
+      // boughs reach out unevenly, with gaps of sky between them, and the crown is open underneath
+      const lobe = 0.86 + 0.26 * Math.sin(a * 3 + x * 2 + h * 4) * Math.cos(h * 5 + z * 3), q = 0.35 + 0.7 * Math.sqrt(r()) * lobe, at = o.clone().multiplyScalar(R * q).add(c);
+      if (h < -0.35 && r() < 0.6) continue;
       const light = at.clone().sub(mid).normalize().addScaledVector(UP, 0.45).normalize();
-      const deep = 0.76 + 0.24 * ((at.clone().sub(c).length() / R - 0.5) / 0.26); // the sprays further in are in the crown's own shade
-      spray(P, at, o, R * (0.95 + r() * 0.25), light, deep * (0.58 + 0.42 * Math.min(1, Math.max(0, (at.y - 2.8) / 4.6))), r);
+      const deep = 0.5 + 0.62 * Math.min(1, Math.max(0, (q - 0.4) / 0.5)); // the sprays further in are in the crown's own shade
+      spray(P, at, o, R * (0.5 + r() * 0.3) + 0.25, light, deep * (0.55 + 0.45 * Math.min(1, Math.max(0, (at.y - 2.6) / 4.4))), r);
     }
   }
   return P.geometry();
 }
 export function bushGeometry() {
   const P = new Pile(), r = mulberry32(21);
-  P.solid(new THREE.IcosahedronGeometry(0.7, 0), '#505050', 1);
-  for (let i = 0; i < 15; i++) {
-    const h = 1 - (i + 0.3) / 13, a = i * 2.4, s = Math.sqrt(Math.max(0, 1 - h * h)), o = V(Math.cos(a) * s, h, Math.sin(a) * s);
-    spray(P, o.clone().multiplyScalar(0.72), o, 0.95, o.clone().addScaledVector(UP, 0.6).normalize(), 0.6 + 0.4 * Math.max(0, h), r);
+  for (let i = 0; i < 24; i++) {
+    const h = 1 - (i + 0.3) / 17, a = i * 2.4, s = Math.sqrt(Math.max(0, 1 - h * h)), o = V(Math.cos(a) * s, h, Math.sin(a) * s), q = 0.35 + r() * 0.38;
+    spray(P, o.clone().multiplyScalar(q), o, 0.8 + r() * 0.25, o.clone().addScaledVector(UP, 0.6).normalize(), (0.4 + 1.6 * (q - 0.35)) * (0.6 + 0.4 * Math.max(0, h)), r);
   }
   return P.geometry();
 }
-export const firFar = () => crossed(2, 2.95, 10, 2), leafyFar = () => crossed(3, 4.1, 8.7, 2), bushFar = () => crossed(1, 1.1, 1.0, 2, -0.8);
+const far = (cell, k, n = 2) => crossed(cell, PLANT[k].half, PLANT[k].y + PLANT[k].h, n, PLANT[k].y);
+export const firFar = () => far(0, 'fir', 3), leafyFar = () => far(1, 'leafy'), bushFar = () => far(2, 'bush');
+
+// Ferns: a dozen fronds arching out from the middle. Broad-leaved plants: the same, fewer, wider and flatter.
+export function fernGeometry(broad = false) {
+  const P = new Pile(), r = mulberry32(broad ? 9 : 5), n = broad ? 8 : 12;
+  for (let i = 0; i < n; i++) {
+    const a = i * 2.4 + r() * 0.4, L = (broad ? 0.42 : 0.72) * (0.75 + r() * 0.45), w = L * (broad ? 0.3 : 0.2), rise = (broad ? 0.75 : 1.05) - (i / n) * 0.55, d = V(Math.cos(a), 0, Math.sin(a)), s = V(-d.z, 0, d.x), N = broad ? 2 : 3;
+    let p = V(0, 0, 0), e = rise; const pts = [p.clone()]; for (let k = 0; k < N; k++) { p.addScaledVector(d, Math.cos(e) * L / N).addScaledVector(UP, Math.sin(e) * L / N); pts.push(p.clone()); e -= broad ? 0.6 : 0.52; }
+    const ids = pts.map((q, k) => { const t = k / N, nn = d.clone().multiplyScalar(0.35).addScaledVector(UP, 1).normalize(), b = 0.35 + 0.65 * t; return [-1, 1].map((m) => P.vert(q.clone().addScaledVector(s, m * w).addScaledVector(UP, broad ? 0.04 * L : 0), nn, b, CELL(2, (broad ? 0.75 : 0.25) + m * (broad ? 0.245 : 0.19), 0.01 + t * 0.98), 1)); });
+    for (let k = 0; k < N; k++) P.x.push(ids[k][0], ids[k][1], ids[k + 1][1], ids[k][0], ids[k + 1][1], ids[k + 1][0]);
+  }
+  return P.geometry();
+}
 
 // Gusts: wide bands of stronger wind rolling over the island, about 6 m/s from the south-west, each
 // one bending the grass and leaning the plants as it passes. The same in every shader that sways.
@@ -184,15 +168,16 @@ export function gustAt(x, z, t) {
 }
 
 // Their one material: wood keeps its colour, leaves take the plant's.
-export function leafMaterial() {
-  const m = new THREE.MeshLambertMaterial({ vertexColors: true, map: atlas(), alphaTest: 0.42, side: THREE.DoubleSide });
+const BARK_L = LAY.bark.toFixed(1);
+export function leafMaterial(distant = false) {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, map: distant ? FAR.texture : sheet, alphaTest: 0.42, side: THREE.DoubleSide });
   const time = { value: 0 };
   m.userData.time = time;
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = time;
-    sh.vertexShader = 'attribute float leaf; varying float vLeaf; uniform float uTime;\n' + GUST_GLSL + sh.vertexShader
+    sh.uniforms.uTime = time; surfUniforms(sh);
+    sh.vertexShader = 'attribute float leaf; varying float vLeaf; varying vec2 vBk; uniform float uTime;\n' + GUST_GLSL + sh.vertexShader
       .replace('#include <color_vertex>', `#include <color_vertex>
-        vLeaf = leaf;
+        vLeaf = leaf; vBk = vec2((abs(normal.x) > abs(normal.z) ? position.z : position.x) * 1.1, position.y * 0.55);
         #ifdef USE_INSTANCING_COLOR
         vColor.rgb = color.rgb * mix(vec3(1.0), instanceColor.rgb, leaf);
         #endif`)
@@ -205,14 +190,20 @@ export function leafMaterial() {
         float sc = length(instanceMatrix[0].xyz); vec3 lw = transpose(mat3(instanceMatrix)) * vec3(WIND.x, 0.0, WIND.y) / max(1e-4, sc * sc);
         transformed.xz += lw.xz * gs * leaf * 0.022 * position.y * (1.0 + 0.25 * sin(uTime * 4.0 + instanceMatrix[3].x));
         #endif`);
-    sh.fragmentShader = 'varying float vLeaf;\n' + sh.fragmentShader
+    sh.fragmentShader = 'varying float vLeaf; varying vec2 vBk;\n' + SURF_GLSL + sh.fragmentShader
       // sun through the leaves: looking toward it, a crown glows a warm green at its edges and thin parts
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         #if NUM_DIR_LIGHTS > 0
         { float tr = pow(1.0 - clamp(dot(normalize(vViewPosition), directionalLights[0].direction) * 0.5 + 0.5, 0.0, 1.0), 4.0);
-          reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * tr * vLeaf * 0.55 * vec3(1.05, 1.15, 0.7); }
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * tr * vLeaf * 0.8 * vec3(1.05, 1.15, 0.7); }
         #endif`)
-      .replace('#include <map_fragment>', 'vec4 tx = texture2D(map, vMapUv); diffuseColor.rgb *= mix(vec3(1.0), tx.rgb * 2.7, vLeaf); diffuseColor.a *= mix(1.0, tx.a, vLeaf);\n if (vLeaf * vViewPosition.z > 0.0 && vViewPosition.z < 1.3 + 0.9 * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584))))) discard; // leaves right in front of the eye melt away')
+      .replace('#include <map_fragment>', `vec4 tx = texture2D(map, vMapUv);
+        // a crown's picture thins out as it shrinks with distance: let more of its edges through, to keep it full
+        vec2 px = vMapUv * vec2(textureSize(map, 0)), ddx = dFdx(px), ddy = dFdy(px); tx.a *= 1.0 + 0.16 * max(0.0, 0.5 * log2(max(dot(ddx, ddx), dot(ddy, ddy))));
+        vec3 bk = surfC(vBk, ${BARK_L}), br = surfR(vBk, ${BARK_L});
+        diffuseColor.rgb *= mix(bk, tx.rgb * 2.7, vLeaf); diffuseColor.a *= mix(1.0, tx.a, vLeaf);
+        if (vLeaf * vViewPosition.z > 0.0 && vViewPosition.z < 1.3 + 0.9 * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584))))) discard; // leaves right in front of the eye melt away`)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(normal + (vec3(1.0, 0.0, 0.0) * br.x + mat3(viewMatrix) * vec3(0.0, 1.0, 0.0) * br.y) * 1.4 * (1.0 - vLeaf));')
       .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
   };
   return m;
@@ -224,26 +215,19 @@ export function leafMaterial() {
 const SPAN = 56;
 const f1 = (v) => v.toFixed(6);
 export class Grass {
-  constructor(heights, ground, W1, half, count = 7000) {
-    const tex = cutout(128, 64, (x) => {
-      const r = mulberry32(2);
-      for (let i = 0; i < 34; i++) {
-        const b = 8 + r() * 112, h = 24 + r() * 38, lean = (r() - 0.5) * 26, w = 1.6 + r() * 1.5, g = x.createLinearGradient(0, 64, 0, 64 - h);
-        g.addColorStop(0, grey(0.5)); g.addColorStop(1, grey(0.75 + r() * 0.25));
-        x.fillStyle = g; x.beginPath(); x.moveTo(b - w, 64); x.quadraticCurveTo(b - w + lean * 0.3, 64 - h * 0.6, b + lean, 64 - h); x.quadraticCurveTo(b + w + lean * 0.3, 64 - h * 0.6, b + w, 64); x.fill();
-      }
-    });
-    const hTex = new THREE.DataTexture(heights, W1, W1, THREE.RedFormat, THREE.FloatType); hTex.needsUpdate = true;
+  // geo, tint: another plant in place of grass, of its own colour (ferns, broad leaves); hTex: a height texture to share
+  constructor(heights, ground, W1, half, count = 7000, { geo: own = null, tint = null, hTex: shared = null, seed: dice = 77 } = {}) {
+    const hTex = shared || new THREE.DataTexture(heights, W1, W1, THREE.RedFormat, THREE.FloatType); if (!shared) hTex.needsUpdate = true; this.hTex = hTex;
     const gTex = new THREE.DataTexture(ground, W1, W1); gTex.magFilter = gTex.minFilter = THREE.LinearFilter; gTex.needsUpdate = true;
-    const one = new THREE.PlaneGeometry(0.72, 0.36).translate(0, 0.16, 0), base = mergeGeometries([one, one.clone().rotateY(1.57)]);
-    const geo = new THREE.InstancedBufferGeometry(); geo.index = base.index; for (const k of ['position', 'normal', 'uv']) geo.setAttribute(k, base.attributes[k]);
-    const r = mulberry32(77), seed = new Float32Array(count * 4); for (let i = 0; i < seed.length; i++) seed[i] = r();
+    const one = new THREE.PlaneGeometry(0.86, 0.43).translate(0, 0.195, 0), base = own || mergeGeometries([one, one.clone().rotateY(1.57)]);
+    const geo = new THREE.InstancedBufferGeometry(); geo.index = base.index; for (const k of own ? ['position', 'normal', 'uv', 'color'] : ['position', 'normal', 'uv']) geo.setAttribute(k, base.attributes[k]);
+    const r = mulberry32(dice), seed = new Float32Array(count * 4); for (let i = 0; i < seed.length; i++) seed[i] = r();
     geo.setAttribute('seed', new THREE.InstancedBufferAttribute(seed, 4)); geo.instanceCount = count;
-    const mat = new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.4, side: THREE.DoubleSide });
+    const mat = new THREE.MeshLambertMaterial({ map: sheet, alphaTest: 0.4, side: THREE.DoubleSide });
     this.time = { value: 0 }; this.eye = { value: new THREE.Vector2() };
     mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, { uTime: this.time, uEye: this.eye, uH: { value: hTex }, uG: { value: gTex } });
-      sh.vertexShader = `attribute vec4 seed; uniform float uTime; uniform vec2 uEye; uniform sampler2D uH, uG; varying vec3 vGround;${GUST_GLSL}
+      sh.vertexShader = `${own ? 'attribute vec3 color; ' : ''}attribute vec4 seed; uniform float uTime; uniform vec2 uEye; uniform sampler2D uH, uG; varying vec3 vGround;${GUST_GLSL}
         float ground(vec2 p) { // exactly on the terrain's triangles
           vec2 f = clamp((p + ${f1(half)}) / ${f1((half * 2) / (W1 - 1))}, 0.0, ${f1(W1 - 1.001)}); ivec2 i = ivec2(f); f -= vec2(i);
           float b = texelFetch(uH, i + ivec2(0, 1), 0).r, d = texelFetch(uH, i + ivec2(1, 0), 0).r;
@@ -251,24 +235,25 @@ export class Grass {
           vec2 k = mix(1.0 - f, f, lower);
           return a + mix((b - a) * k.x + (d - a) * k.y, (d - a) * k.x + (b - a) * k.y, lower);
         }\n` + sh.vertexShader
-        .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
+        .replace('#include <beginnormal_vertex>', `float sa = sin(seed.z * 6.283), ca = cos(seed.z * 6.283); vec3 objectNormal = ${own ? 'vec3(normal.x * ca + normal.z * sa, normal.y, normal.z * ca - normal.x * sa)' : 'vec3(0.0, 1.0, 0.0)'};`)
         .replace('#include <begin_vertex>', `
+          float up = ${own ? 'color.r * 0.8' : 'uv.y'};
+          ${own ? '' : 'vMapUv = vec2(0.5 + 0.5 * clamp(uv.x, 0.01, 0.99), (seed.z < 0.5 ? 0.25 : 0.0) + 0.25 * clamp(uv.y, 0.03, 0.98));'}
           vec2 spot = uEye + (fract(seed.xy - uEye / ${f1(SPAN)}) - 0.5) * ${f1(SPAN)};
           float far = length(spot - uEye);
           vec4 gr = texture2D(uG, (spot + ${f1(half)}) / ${f1(half * 2)} * ${f1((W1 - 1) / W1)} + ${f1(0.5 / W1)});
           float rnd = fract(seed.z * 7.13 + seed.w * 3.71), size = (1.0 - smoothstep(${f1(SPAN * 0.3)}, ${f1(SPAN * 0.5)}, far)) * step(seed.w, gr.a * 1.1) * (0.6 + 0.8 * rnd);
-          vGround = gr.rgb * gr.rgb * (0.55 + 0.75 * uv.y) * (0.85 + 0.4 * seed.z);
-          float sa = sin(seed.z * 6.283), ca = cos(seed.z * 6.283);
+          vGround = ${tint ? `mix(vec3(${tint.map(f1).join(', ')}), gr.rgb * gr.rgb, 0.3)` : 'gr.rgb * gr.rgb * vec3(1.12, 1.2, 0.95)'} * (0.42 + 0.95 * up) * (0.8 + 0.45 * seed.z);
           vec3 transformed = vec3(position.x * ca + position.z * sa, position.y, position.z * ca - position.x * sa) * size;
-          transformed.xz += vec2(sin(uTime * 1.9 + spot.x * 0.35), cos(uTime * 1.6 + spot.y * 0.3)) * uv.y * 0.06 * size;
+          transformed.xz += vec2(sin(uTime * 1.9 + spot.x * 0.35), cos(uTime * 1.6 + spot.y * 0.3)) * up * 0.06 * size;
           // a gust flattens it downwind and sets it shivering; the bent blades catch the light
           float gs = gust(spot, uTime);
-          transformed.xz += (WIND * (0.2 + 0.03 * sin(uTime * 9.0 + seed.z * 40.0)) * gs) * uv.y * size;
-          transformed.y -= gs * 0.05 * uv.y * size;
-          vGround *= 1.0 + 0.4 * gs * uv.y;
+          transformed.xz += (WIND * (0.2 + 0.03 * sin(uTime * 9.0 + seed.z * 40.0)) * gs) * up * size;
+          transformed.y -= gs * 0.05 * up * size;
+          vGround *= 1.0 + 0.4 * gs * up;
           transformed += vec3(spot.x, ground(spot) - 0.02, spot.y);`);
       sh.fragmentShader = 'varying vec3 vGround;\n' + sh.fragmentShader
-        .replace('#include <color_fragment>', 'diffuseColor.rgb *= vGround * 1.5;')
+        .replace('#include <color_fragment>', 'diffuseColor.rgb *= vGround * 2.5;')
         .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
     };
     this.mesh = new THREE.Mesh(geo, mat);
