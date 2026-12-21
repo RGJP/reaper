@@ -120,7 +120,7 @@ export class ViewModel {
   fire(def, id) {
     this.kickV += 1.5 + def.recoil * 0.55;
     const quiet = this.g.player.suppressed;
-    this.flameT = quiet ? 0.02 : 0.035; this.flame.rotation.z = Math.random() * 6; this.flame.scale.setScalar(1.5 * (0.85 + Math.random() * 0.3) * (quiet ? 0.45 : 1));
+    this.flameT = quiet ? 0 : 0.035; // suppressed (all the player's guns): no flame at the muzzle this.flame.rotation.z = Math.random() * 6; this.flame.scale.setScalar(1.5 * (0.85 + Math.random() * 0.3) * (quiet ? 0.45 : 1));
     this.ejectIn = 0.02;
   }
   eject(gun) {
