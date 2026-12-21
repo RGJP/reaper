@@ -203,22 +203,6 @@ class Input {
 }
 
 // Hints on the loading screen.
-const TIPS = [
-  'Crouch to halve the noise you make. Go prone and patrols may walk right past.',
-  'Hold the crosshair on an enemy, or catch him in the drone\'s camera, and he stays marked on the map until he is dead.',
-  ['Hold Shift while aiming to zoom in a little further.', 'Aimed in, a quick tap anywhere on the right fires; a drag moves the sights.'],
-  'Raise the alarm and reinforcements will come up the road.',
-  ['Press N to scout a base from the air before you go in.', 'Tap the drone button under the minimap to scout a base from the air before you go in.'],
-  ['The lure dart pistol plants a beeping dart: the nearest guard walks over to it. Then finish them quietly with the middle mouse button.', 'Fire the lure dart pistol to plant a beeping dart: the nearest guard walks over to it. Then finish them quietly with the KNIFE button.'],
-  ['Sprint, then press C to slide into cover.', 'Sprint, then tap ▼ to slide into cover.'],
-  'Rounds take time to fly and drop with range: lead a running man, and aim a touch high far off.',
-  'Hurt? A field dressing puts you back to full health.',
-  'Your plates stop most of a hit to the chest, but they crack. Slide a fresh one in from the hotbar.',
-  'The last three rounds in each magazine are tracers. When you see them, reload.',
-  'Lie still in long grass and a patrol can walk right past you.',
-  'Hide the body, but the blood stays where he fell. Guards notice it.',
-  'A suppressed shot from far away leaves them guessing where it came from. A miss that cracks past a guard does not.',
-];
 // Update the loading screen, then wait until it has been drawn. (The timer is for hidden tabs, which never draw.)
 function loading(part, stage) {
   document.getElementById('loadBar').style.transform = `scaleX(${part})`;
@@ -229,8 +213,6 @@ function loading(part, stage) {
 class Game {
   // Build everything a piece at a time, so the loading screen can show how far along it is.
   async boot() {
-    const tip = TIPS[Math.floor(Math.random() * TIPS.length)];
-    document.getElementById('loadTip').textContent = Array.isArray(tip) ? tip[TOUCH ? 1 : 0] : tip;
     await loading(0.08, 'Charting the island');
     this.save = loadSave(); // the island is generated from the saved seed, so a campaign keeps its map
     this.rng = mulberry32(this.save.seed);
