@@ -475,8 +475,6 @@ html.touch #app { touch-action: none; }
 #touch.can-talk .t-grab span { font-size: 10px; letter-spacing: 1.2px; }
 /* riding, flying, the drone's camera, the map: only what makes sense there */
 #touch.ride .t-aim, #touch.ride .t-reload { display: none; }
-#touch .t-flares { right: calc(116px + var(--sr)); bottom: 100px; display: none; border-color: rgba(224, 166, 58, 0.55); }
-#touch.heli .t-flares { display: flex; }
 #touch.drone .tb { display: none; }
 #touch.drone .t-jump, #touch.drone .t-crouch, #touch.drone .t-recall { display: flex; }
 #touch.map .tb, #touch.map .t-stick { display: none; }

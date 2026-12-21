@@ -82,7 +82,7 @@ export function buildBase(W, p) {
     g.traverse((o) => { if (o.isMesh) geos.push(painted(o.geometry, o.material, o.matrixWorld)); });
     const m = new THREE.Mesh(mergeGeometries(geos), vertexMat); m.geometry.computeBoundingSphere(); m.castShadow = m.receiveShadow = true; W.scene.add(m);
     W.cull(m, p.x + lx, p.z + lz, 8);
-    slot(); (W.gens || (W.gens = [])).push({ x: p.x + lx, y: y0 + ly, z: p.z + lz, yaw, poi: p, mesh: m, hp: 5 });
+    slot(); (W.gens || (W.gens = [])).push({ x: p.x + lx, y: y0 + ly, z: p.z + lz, yaw, poi: p, mesh: m, hp: 1 });
   };
   const odd = (yaw) => Math.abs(Math.sin(yaw)) > 0.5;
   // where the floodlights are, for lighting them at night: the lamp head and the way it faces

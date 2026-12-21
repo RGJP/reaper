@@ -53,7 +53,7 @@ Corvane's helicopters on the ground.
 - **Water makes noise**: a splash going in, sloshing steps and strokes in it, which guards close by can hear.
 - **Cut the power**: every base has one power plant, a big trailer genset with an exhaust stack. Hold E (USE) at it and its floodlights, ceiling lights and lit rooms go
   dark. The guards call it out and turn wary, and the nearest man on his feet goes to the generator; after
-  some work there the power comes back, unless he never gets there. Or shoot it: five rounds into the housing
+  some work there the power comes back, unless he never gets there. Or shoot it: one round into the housing
   and it blows apart, and that base stays dark for good (the bang brings the guards). The drone's feed marks
   the generator of the base it is over.
 - **Heat in the thermal sight**: besides the men, a running generator's engine and exhaust stack, every lit

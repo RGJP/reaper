@@ -1,7 +1,7 @@
 // The SAM launchers at the forts, alive for as long as the objective to destroy them is open.
 // Their radar looks for a stolen helicopter: within range, in the clear and high enough to be
 // seen over the ground clutter, it is tracked, locked and a missile goes up. Fly low and
-// let the hills hide you, or put out flares when the warning goes solid.
+// let the hills hide you, (there are no flares).
 import * as THREE from 'three';
 
 const RANGE = 1150, LOW = 18, LOCK = 3.2, REARM = 9;
