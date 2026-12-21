@@ -5,9 +5,10 @@ const SYNTH = false; // procedural sound is off: only recordings play. true brin
 const VOICE_CLIPS = false; // spoken lines are off: text only until real lines are recorded. true brings the TTS clips back (move tools/voice-tts to public/voice).
 const SFX = {
   // the player's guns, recorded by the developer: ar a real MK18, smg a real MP7, sniper a real MK14, pistol a real M9
-  ar: ['ar'], ar_far: ['ar_far'], smg: ['smg'], smg_far: ['smg_far'], pistol: ['pistol'], sniper: ['sniper'], sniper_far: ['sniper_far'],
+  // (enemies fire with these too, one per soldier: see fireWeapon)
+  ar: ['ar'], smg: ['smg'], pistol: ['pistol'], sniper: ['sniper'],
   dart_fire: ['dart_fire'], // the lure dart pistol going off: a snap and a hiss of gas (recorded by the developer)
-  ak: ['ak'], ak_far: ['ak_far'], alarm: ['alarm'],
+  alarm: ['alarm'],
   magout: ['magout'], magin: ['magin'], seat: ['seat'], chback: ['chback'], chfwd: ['chfwd'], boltback: ['boltback'], boltfwd: ['boltfwd'],
   explosion: ['explosion'], explosion_far: ['explosion_far'],
   hit_plate: ['hit_plate0', 'hit_plate1', 'hit_plate2'], hit_metal: ['hit_metal0', 'hit_metal1', 'hit_metal2'],
@@ -19,7 +20,7 @@ const SFX = {
   // the birdsong and the river with its frogs; Wolfgang_'s "Crickets Ambient Noise - loopable" for the night)
   amb_wind: ['amb_wind'], amb_birds: ['amb_birds'], amb_night: ['amb_night'], amb_swamp: ['amb_swamp'],
 };
-const LOUD = new Set(['ar', 'smg', 'sniper', 'ak', 'explosion', 'minigun_loop']); // what the ambience ducks under
+const LOUD = new Set(['ar', 'smg', 'sniper', 'pistol', 'explosion', 'minigun_loop']); // what the ambience ducks under
 for (const s of ['grass', 'concrete', 'wood', 'snow']) SFX['step_' + s] = [0, 1, 2, 3, 4].map((i) => `step_${s}${i}`);
 const SPEED_OF_SOUND = 343;
 export class Audio {
@@ -495,7 +496,7 @@ export class Audio {
     const far = !isPlayer && gain < 0.25;
     // the recording: their rifles are AKs; the report arrives at the speed of sound and loses its top with distance
     // the pistol has no recording of its own: the 9 mm SMG's, a touch higher
-    const key = !isPlayer && id === 'ar' ? 'ak' : id === 'pistol' ? (this.has('pistol') ? 'pistol' : 'smg') : id, distant = !isPlayer && d > 70;
+    const key = id === 'pistol' ? (this.has('pistol') ? 'pistol' : 'smg') : id, distant = !isPlayer && d > 70;
     const rate = id === 'pistol' && !this.has('pistol') ? 1.08 : 1; // (the SMG's, pitched up, if the M9's own is missing)
     const delay = isPlayer ? 0 : Math.min(2.4, d / SPEED_OF_SOUND); // at long range the round is there well before the bang
     if (this.has(key)) {
@@ -510,7 +511,7 @@ export class Audio {
         this._sample(key, node, t + delay, isPlayer ? 1.8 : 2.2, { lp: isPlayer ? 5200 : Math.min(lp || 5200, 4200), dur: 0.55, rate: rate * 0.97, vary });
       } else {
         // unsuppressed: the full report, a low punch under it, and the slap of it coming back off the land
-        this._sample(distant && this.has(key + '_far') ? key + '_far' : key, node, t + delay, isPlayer ? 2.8 : 3.4, { lp, rate, vary, dur: tail });
+        this._sample(key, node, t + delay, isPlayer ? 2.8 : 3.4, { lp, rate, vary, dur: tail });
         if (!distant && !isPlayer) {
           const big = id === 'sniper' ? 1.4 : id === 'pistol' ? 0.7 : 1;
           this._tone(node, t + delay, 0.16, 95, 34, (isPlayer ? 0.9 : 0.6) * big, 'sine');
