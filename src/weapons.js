@@ -230,8 +230,15 @@ function flyRound(game, r, dt) {
   let spent = false;
   if (r.dist + len >= def.range) { len = Math.max(0, def.range - r.dist); spent = true; }
   const shooter = r.shooter, mine = shooter.isPlayer;
-  const env = game.physics.raycast(_a, _fd, len, seeThrough);
+  let env = game.physics.raycast(_a, _fd, len, seeThrough);
   let maxT = env ? env.t : len, hitA = null, head = false, limb = false;
+  // into a lake: the round breaks up within a metre of the surface, so it stops there
+  let water = false;
+  if (_fd.y < 0) {
+    _fu.copy(_a).addScaledVector(_fd, maxT);
+    const L = game.world.lakeAt(_fu.x, _fu.z) || game.world.lakeAt(_a.x, _a.z);
+    if (L && _a.y > L.level && _fu.y < L.level) { const t = (_a.y - L.level) / -_fd.y; if (t < maxT) { maxT = t; env = null; water = true; } }
+  }
   for (const a of game.actors) {
     if (a === shooter || !a.alive) continue;
     if (!mine && !a.isPlayer) continue; // soldiers never hit one another
@@ -262,7 +269,8 @@ function flyRound(game, r, dt) {
   // an animal in the way
   let beast = null;
   if (game.wildlife) { const b = game.wildlife.rayHit(_a, _fd, maxT); if (b) { maxT = b.t; beast = b; hitA = null; heliHit = null; alarmHit = null; lightHit = null; } }
-  const struck = !!(env || hitA || heliHit || alarmHit || lightHit || beast);
+  if (water && (hitA || heliHit || alarmHit || lightHit || beast)) water = false; // (something above the water took it first)
+  const struck = !!(env || water || hitA || heliHit || alarmHit || lightHit || beast);
   // what the round passes close to on the way: the crack overhead, and heads going down
   passBy(game, r, _a, _fd, maxT, hitA);
   // a faint streak of the round's path, never right at the muzzle
@@ -277,7 +285,11 @@ function flyRound(game, r, dt) {
     return spent;
   }
   const point = new THREE.Vector3().copy(_a).addScaledVector(_fd, maxT), travelled = r.dist + maxT, res = r.res, seen = camD < 250 * 250;
-  if (beast) { game.wildlife.hit(beast, point); if (seen) game.effects.burst(point, null, 0xa33a30, 8); }
+  if (water) {
+    if (seen) game.effects.impact(point, null, 'water');
+    if (camD < 200 * 200) game.audio.splash(point);
+    if (mine && game.campaign) game.campaign.noise(point, 5);
+  } else if (beast) { game.wildlife.hit(beast, point); if (seen) game.effects.burst(point, null, 0xa33a30, 8); }
   else if (alarmHit) game.campaign.alarms.hit(alarmHit, point);
   else if (lightHit) game.campaign.lights.hit(lightHit, point);
   else if (heliHit) {
@@ -302,9 +314,12 @@ function flyRound(game, r, dt) {
   } else if (env) {
     const c = env.c;
     const col = !c ? 0x8a6a45 : c.kind === 'tree' ? 0x7a5230 : 0x857f76;
-    if (seen) game.effects.burst(point, env.normal, col, 6);
-    if (seen && c && c.kind !== 'tree') game.effects.hole(point, env.normal);
-    if (seen && travelled > 12) game.audio.impact && game.audio.impact(point, c ? c.kind : 'ground');
+    // what it struck: the ground (its own colour; snow), a tree, a vehicle, or a wall of wood, tin, canvas or stone
+    const surf = !c ? (game.world.biomeId(point.x, point.z) === 'snow' ? 'snow' : 'ground') : c.kind === 'tree' ? 'wood' : c.kind === 'vehicle' || c.kind === 'jeep' ? 'metal' : c.surf || 'stone';
+    if (seen) game.effects.impact(point, env.normal, surf, !c ? game.world.groundTint(point.x, point.z) : undefined);
+    if (seen && c && c.kind !== 'tree' && surf !== 'cloth') game.effects.hole(point, env.normal);
+    if (surf === 'metal' && camD < 150 * 150) game.audio.metal(point, 0.45); // the ping of a round off steel
+    else if (seen && travelled > 12) game.audio.impact && game.audio.impact(point, c ? (surf === 'wood' ? 'tree' : c.kind) : 'ground');
     if (!res.env) res.env = env;
     // a round smacking into the wall beside a guard makes him look
     if (mine && game.campaign) game.campaign.noise(point, 6);

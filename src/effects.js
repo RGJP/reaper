@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { noiseMap } from './surface.js';
 
 const _d = new THREE.Vector3(), _s = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1), _one = new THREE.Vector3(1, 1, 1), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
+const _sv = new THREE.Vector3(), _ss = new THREE.Vector3(), _tc = new THREE.Color(), _tc2 = new THREE.Color();
 const _m2 = new THREE.Matrix4(), _pq = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0);
 
 // Four pools of blood, drawn once: a field of overlapping blobs (one big body, lobes pushing out of its
@@ -66,6 +67,10 @@ export class Effects {
     this.bits = new THREE.InstancedMesh(pg, new THREE.MeshLambertMaterial({ color: 0xffffff }), N);
     this.bits.setColorAt(0, new THREE.Color());
     this.bits.frustumCulled = false; this.bits.visible = false; scene.add(this.bits);
+    // sparks: glowing, so they show as well by night (unlit, and not dimmed by the tone map)
+    this.sparks = []; for (let i = 0; i < 80; i++) this.sparks.push({ pos: new THREE.Vector3(), vel: new THREE.Vector3(), life: 0, max: 1, size: 1 });
+    this.sparkMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.02, 0.02, 0.16), new THREE.MeshBasicMaterial({ color: 0xffc86a, toneMapped: false }), 80);
+    this.sparkMesh.frustumCulled = false; this.sparkMesh.visible = false; scene.add(this.sparkMesh); this.ski = 0;
     this.pi = 0;
 
     // smoke, dust, fire and blood: soft round sprites that swell and fade, one draw call
@@ -318,5 +323,60 @@ export class Effects {
     }
     this.bits.visible = n > 0; this.bits.count = n;
     if (n) { this.bits.instanceMatrix.needsUpdate = true; this.bits.instanceColor.needsUpdate = true; }
+    // sparks streak along the way they fly
+    let k = 0;
+    for (const p of this.sparks) {
+      if (p.life <= 0 || (p.life -= dt) <= 0) continue;
+      p.vel.y -= 9 * dt; p.pos.addScaledVector(p.vel, dt);
+      const s = p.size * (0.4 + 0.6 * p.life / p.max);
+      _q.setFromUnitVectors(Z, _sv.copy(p.vel).normalize());
+      this.sparkMesh.setMatrixAt(k++, _m.compose(p.pos, _q, _ss.set(s, s, s * (0.6 + p.vel.length() * 0.08))));
+    }
+    this.sparkMesh.visible = k > 0; this.sparkMesh.count = k;
+    if (k) this.sparkMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  // A round striking something: what flies off depends on what it is.
+  // surf: 'metal' | 'wood' | 'cloth' | 'water' | 'ground' | 'snow' | anything else (stone, concrete)
+  // tint: the colour of the ground there, for dirt, sand and snow
+  impact(pos, normal, surf, tint) {
+    const R = () => Math.random() - 0.5;
+    if (surf === 'water') { // a white spout and a little mist, no hole
+      for (let i = 0; i < 20; i++) {
+        const p = this.particles[this.pi++ % this.particles.length];
+        p.pos.copy(pos); p.grav = 12; p.color.setHex(0xe8eef0).multiplyScalar(0.9 + Math.random() * 0.25);
+        p.vel.set(R() * 1.3, 4 + Math.random() * 4.5, R() * 1.3); p.life = p.max = 0.6 + Math.random() * 0.35; p.size = 0.6 + Math.random() * 0.8;
+      }
+      for (let i = 0; i < 4; i++) { const s = this.soften(pos.x + R() * 0.2, pos.y + 0.15 + i * 0.35, pos.z + R() * 0.2, 0xe3eaec, 0.18 + i * 0.04, 0.6 + i * 0.15); s.vel.set(R() * 0.4, 1.6 + i * 0.5, R() * 0.4); s.grow = 2.4; s.alpha = 0.55; }
+      return;
+    }
+    if (surf === 'metal') {
+      const n = 6 + ((Math.random() * 5) | 0);
+      for (let i = 0; i < n; i++) {
+        const p = this.sparks[this.ski++ % this.sparks.length];
+        p.pos.copy(pos); p.vel.set(R(), R() + 0.3, R()).normalize().multiplyScalar(5 + Math.random() * 8);
+        if (normal) p.vel.addScaledVector(normal, 4);
+        p.life = p.max = 0.12 + Math.random() * 0.22; p.size = 0.7 + Math.random() * 0.6;
+      }
+      const s = this.soften(pos.x, pos.y, pos.z, 0x9a9690, 0.1, 0.35); if (normal) s.vel.copy(normal).multiplyScalar(0.8); s.alpha = 0.3;
+      return;
+    }
+    if (surf === 'wood') { this.burst(pos, normal, 0x9c7a50, 7, 4.5); return; } // splinters
+    if (surf === 'cloth') { const s = this.soften(pos.x, pos.y, pos.z, 0x8a8470, 0.12, 0.4); if (normal) s.vel.copy(normal).multiplyScalar(0.6); s.alpha = 0.3; return; }
+    if (surf === 'ground' || surf === 'snow') { // clods and a puff the colour of the ground
+      const snow = surf === 'snow', c = snow ? (tint ?? 0xeef3f6) : _tc.setHex(tint ?? 0x7a6248).lerp(_tc2.setHex(0x7a6248), 0.5).getHex(); // dust is earth, whatever grows on it
+      for (let i = 0; i < (snow ? 5 : 8); i++) {
+        const p = this.particles[this.pi++ % this.particles.length];
+        p.pos.copy(pos); p.grav = 14; p.color.setHex(c).multiplyScalar(snow ? 0.95 + Math.random() * 0.1 : 0.55 + Math.random() * 0.4);
+        p.vel.set(R() * 2.2, 2.5 + Math.random() * 3, R() * 2.2); if (normal) p.vel.addScaledVector(normal, 1.5);
+        p.life = p.max = 0.4 + Math.random() * 0.35; p.size = 0.3 + Math.random() * 0.6;
+      }
+      for (let i = 0; i < (snow ? 4 : 3); i++) {
+        const s = this.soften(pos.x, pos.y, pos.z, c, snow ? 0.22 : 0.16, snow ? 1.0 : 0.8);
+        s.vel.set(R() * 0.8, 0.5 + i * 0.5, R() * 0.8); s.grow = snow ? 3 : 2.6; s.alpha = snow ? 0.6 : 0.45;
+      }
+      return;
+    }
+    this.burst(pos, normal, 0x857f76, 6); // stone, concrete, brick: chips and grey dust
   }
 }

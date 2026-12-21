@@ -225,7 +225,11 @@ export class World {
     // round goes through: plank walls and decks, logs, canvas, tin. Stone, brick, plaster and adobe are
     // not here: those stop it (see weapons.js, flyRound).
     { const M = this.mats; this.pen = new Map([[M.barn, 0.04], [M.plank, 0.05], [M.wood, 0.05], [M.woodDark, 0.05], [M.fence, 0.03], [M.bogWood, 0.05], [M.bogWood2, 0.05],
-      [M.tentA, 0.003], [M.tentB, 0.003], [M.tentC, 0.003], [M.metal, 0.03], [M.metalDark, 0.03], [M.towerDeck, 0.05], [M.wallLog, 0.3]]); }
+      [M.tentA, 0.003], [M.tentB, 0.003], [M.tentC, 0.003], [M.metal, 0.03], [M.metalDark, 0.03], [M.towerDeck, 0.05], [M.wallLog, 0.3]]);
+      // and what a round strikes there, for what flies off it (Effects.impact); anything else is stone
+      this.surf = new Map([[M.barn, 'wood'], [M.plank, 'wood'], [M.wood, 'wood'], [M.woodDark, 'wood'], [M.fence, 'wood'], [M.bogWood, 'wood'], [M.bogWood2, 'wood'],
+        [M.towerDeck, 'wood'], [M.wallLog, 'wood'], [M.tentA, 'cloth'], [M.tentB, 'cloth'], [M.tentC, 'cloth'], [M.metal, 'metal'], [M.metalDark, 'metal'],
+        [M.towerSteel, 'metal'], [M.silo, 'metal']]); }
 
     this.buildTerrain();
     this.buildSky();
@@ -481,6 +485,11 @@ export class World {
   inWater(x, z, y) {
     const L = this.lakeAt(x, z);
     return !!L && y < L.level - 0.2;
+  }
+  groundTint(x, z) {
+    const c = this._gt || (this._gt = new THREE.Color());
+    this.terrainColor(x, z, this.heightAt(x, z), 0, c);
+    return c.getHex();
   }
   waterLevel(x, z) {
     const L = this.lakeAt(x, z);
@@ -862,7 +871,7 @@ export class World {
     const cx = f.x + wx, cz = f.z + wz, by = f.y + ly;
     const g = new THREE.BoxGeometry(W, h, D); g.translate(cx, by + h / 2, cz);
     this.part(g, mat);
-    if (collide) { const c = this.physics.add({ type: 'box', minX: cx - W / 2, maxX: cx + W / 2, minY: by, maxY: by + h, minZ: cz - D / 2, maxZ: cz + D / 2, kind }); const p = this.pen && this.pen.get(mat); if (p) c.pen = p; }
+    if (collide) { const c = this.physics.add({ type: 'box', minX: cx - W / 2, maxX: cx + W / 2, minY: by, maxY: by + h, minZ: cz - D / 2, maxZ: cz + D / 2, kind }); const p = this.pen && this.pen.get(mat); if (p) c.pen = p; const sf = this.surf && this.surf.get(mat); if (sf) c.surf = sf; }
   }
   fmesh(f, geo, lx, ly, lz, mat, rx = 0, ry = 0, rz = 0) {
     const [wx, wz] = rotXZ(lx, lz, f.rot);

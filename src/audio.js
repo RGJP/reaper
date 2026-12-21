@@ -233,7 +233,14 @@ export class Audio {
   }
   // a round into sheet metal
   glass(p, vol = 0.8) { if (!this.ctx) return; const { node } = this._out(p); this._sample('glass', node, this.ctx.currentTime, vol, { vary: 0.1 }); } // a lamp shot out
-  metal(p) { if (!this.ctx) return; const { node } = this._out(p); this._sample('hit_metal', node, this.ctx.currentTime, 0.9, { vary: 0.12 }); }
+  metal(p, vol = 0.9) { if (!this.ctx) return; const { node } = this._out(p); this._sample('hit_metal', node, this.ctx.currentTime, vol, { vary: 0.12 }); }
+  // a round into water: a sharp slap, then the spray falling back
+  splash(p) {
+    if (!this.ctx) return;
+    const sp = this._spatial(p); if (sp.gain < 0.06) return;
+    const { node } = this._out(p), t = this.ctx.currentTime, v = 0.4 + Math.random() * 0.15;
+    this._noise(node, t, 0.05, 2600, 1.4, v); this._noise(node, t + 0.03, 0.35, 1500, 0.8, v * 0.35); this._tone(node, t, 0.08, 420, 160, v * 0.3, 'sine');
+  }
   // rain: a steady hiss with a patter in it
   setRain(k) {
     if (!this.ctx || !SYNTH || (!this.rainN && k <= 0)) return;
