@@ -185,6 +185,7 @@ export const rounds = [];
 export function fireWeapon(game, shooter, origin, dir, item, opts = {}) {
   const def = WEAPONS[item.id];
   const mv = def.mv || 400;
+  if (!shooter.isPlayer && game.recon && !def.dart) game.recon.heard(shooter); // his shots give him away (minimap)
   const res = { hits: [], actor: null, head: false, damage: 0, total: 0, shield: false, killed: false, env: null, point: new THREE.Vector3().copy(origin), best: 0 };
   shooter.muzzle(_muz);
   // While scoped the player's model is hidden and shots leave from the eye: no flash or

@@ -48,6 +48,7 @@ export class Recon {
   constructor(game) {
     this.g = game;
     this.marks = new Map(); // bot -> when it was marked; a mark lasts until the man is dead
+    this.shots = new Map(); // bot -> { x, z, yaw, t }: where he last fired from, heard; shown a while (see heard)
     this.drone = { on: false, phase: 'off', t: 0, pos: new THREE.Vector3(), vel: new THREE.Vector3(), from: new THREE.Vector3(), hover: new THREE.Vector3(), yaw: 0, pitch: 0, battery: 0, cd: 0, scan: 0, spin: 0, spinV: 0 };
     this.camMix = 0; this.use = null; this.quad = null;
     this.aimBot = null; this.aimT = 0; this.scanT = 0;
@@ -92,6 +93,15 @@ export class Recon {
     return !this.g.physics.raycast(from, _d.divideScalar(l), l - 0.6, seeThrough);
   }
 
+  // An enemy firing gives himself away: where the shots came from shows on the map, bright for a few
+  // seconds and then fading, put right again with each shot. Heard out to 250 m (60 m suppressed).
+  heard(bot) {
+    const pl = this.g.player; if (!bot || !bot.alive || !pl.alive) return;
+    const d = Math.hypot(bot.pos.x - pl.pos.x, bot.pos.z - pl.pos.z);
+    if (d > (bot.suppressed ? 60 : 250)) return;
+    let s = this.shots.get(bot); if (!s) this.shots.set(bot, (s = {}));
+    s.x = bot.pos.x; s.z = bot.pos.z; s.yaw = bot.yaw; s.t = this.g.time;
+  }
   mark(bot) {
     if (!bot || !bot.alive || this.marks.has(bot)) return;
     this.marks.set(bot, this.g.time); // for good: tracked on the map until he is dead

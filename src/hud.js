@@ -140,6 +140,22 @@ export class HUD {
       ctx.beginPath(); ctx.moveTo(x + ax * (r + 4.5), y + az * (r + 4.5)); ctx.lineTo(x - az * r, y + ax * r); ctx.lineTo(x + az * r, y - ax * r); ctx.closePath(); ctx.fill();
       ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
     }
+    // enemies heard firing and not marked: where the shots came from, a dot ringed so it reads as heard,
+    // full for 3 s, then fading out over the next 5
+    const now = g.time;
+    for (const [b, sh] of g.recon.shots) {
+      const age = now - sh.t;
+      if (!b.alive || age > 8) { g.recon.shots.delete(b); continue; }
+      if (g.recon.marks.has(b)) continue; // tracked already
+      const x = toX(sh.x), y = toY(sh.z), r = full ? 3.2 : 3.6, k = age < 3 ? 1 : 1 - (age - 3) / 5;
+      const fx = -Math.sin(sh.yaw), fz = -Math.cos(sh.yaw), ax = fx * s / (Math.hypot(fx * s, fz * s) || 1), az = fz * s / (Math.hypot(fx * s, fz * s) || 1);
+      ctx.globalAlpha = k * 0.6; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(x, y, r + 1.3, 0, 7); ctx.fill();
+      ctx.globalAlpha = k; ctx.fillStyle = '#ff3b26';
+      ctx.beginPath(); ctx.moveTo(x + ax * (r + 4.5), y + az * (r + 4.5)); ctx.lineTo(x - az * r, y + ax * r); ctx.lineTo(x + az * r, y - ax * r); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#ff3b26'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(x, y, r + 3.5 + (age < 0.4 ? (0.4 - age) * 10 : 0), 0, 7); ctx.stroke(); // a ring: heard, with a pulse as each shot lands
+      ctx.globalAlpha = 1;
+    }
     // alarm posts of the bases found so far: a red bell while it works, struck through once shot out
     if (g.campaign.alarms) for (const a of g.campaign.alarms.list) {
       if (!a.base.known || a.base.cleared) continue;
