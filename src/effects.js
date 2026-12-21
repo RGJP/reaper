@@ -289,7 +289,7 @@ export class Effects {
   }
   setPrint(i, k) {
     const p = this.prints[i];
-    _m.compose(_sv.set(p.x, p.y + 0.05, p.z), _q.setFromEuler(_e0.set(0, p.yaw, 0)), _ss.set(k * 1.15, 1, k * 1.15)); this.prM.setMatrixAt(i, _m);
+    _m.compose(_sv.set(p.x, p.y + 0.05, p.z), _q.setFromEuler(_e0.set(0, p.yaw + Math.PI, 0)), _ss.set(k * 1.15, 1, k * 1.15)); this.prM.setMatrixAt(i, _m); // (laid flat, the toe points down -z: turned round to face the way he walked)
   }
   // a print lasts four minutes, filling in with blown snow over the last one
   updatePrints(dt) {

@@ -750,7 +750,12 @@ export class World {
     for (let i = 0; i < N; i++) { pos[i * 3] = (Math.random() - 0.5) * 70; pos[i * 3 + 1] = Math.random() * 40; pos[i * 3 + 2] = (Math.random() - 0.5) * 70; }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    this.snowMat = new THREE.PointsMaterial({ color: '#ffffff', size: 0.18, transparent: true, opacity: 0, depthWrite: false });
+    // a soft round flake (points are squares unless given a shape)
+    const fc = document.createElement('canvas'); fc.width = fc.height = 32;
+    const fx = fc.getContext('2d'), fg = fx.createRadialGradient(16, 16, 0, 16, 16, 16);
+    fg.addColorStop(0, 'rgba(255,255,255,1)'); fg.addColorStop(0.45, 'rgba(255,255,255,0.85)'); fg.addColorStop(1, 'rgba(255,255,255,0)');
+    fx.fillStyle = fg; fx.fillRect(0, 0, 32, 32);
+    this.snowMat = new THREE.PointsMaterial({ color: '#ffffff', size: 0.18, map: new THREE.CanvasTexture(fc), alphaTest: 0.02, transparent: true, opacity: 0, depthWrite: false });
     this.snow = new THREE.Points(geo, this.snowMat);
     this.snow.frustumCulled = false;
     this.snow.visible = false;
