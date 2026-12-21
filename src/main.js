@@ -465,7 +465,13 @@ class Game {
     });
     this.camera.position.set(0, 80, 0);
     this.sun.shadow.needsUpdate = true;
+    // the point light of a flashbang or of enemy gunfire at night: turning it on changes every lit shader, which
+    // compiled on the spot froze the game half a second (more on a phone) the first time. Compile them now.
+    const C = this.campaign;
+    if (!C.flashLight) { C.flashLight = new THREE.PointLight('#fff6e8', 0, 40, 1.6); this.scene.add(C.flashLight); }
+    C.flashLight.visible = true;
     r.render(this.scene, this.camera);
+    C.flashLight.visible = false;
     const vm = this.view;
     vm.scene.traverse((o) => { if (!o.visible) { o.visible = true; hidden.push(o); } if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
     r.autoClear = false; r.render(vm.scene, vm.cam); r.autoClear = true;
