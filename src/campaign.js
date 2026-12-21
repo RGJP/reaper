@@ -31,7 +31,18 @@ const REINFORCE = 5;   // soldiers in a response team
 export function loadSave() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { /* unreadable: start afresh */ }
-  if (!s || !s.seed) s = { seed: (Math.random() * 1e9) | 1, cleared: [], kills: 0, deaths: 0, time: 0 };
+  if (!s || typeof s !== 'object' || Array.isArray(s) || !(s.seed > 0)) s = { seed: (Math.random() * 1e9) | 1, cleared: [], kills: 0, deaths: 0, time: 0 };
+  // Valid JSON is not yet a valid save (an old version, a hand-edited or half-written one): a field of the wrong
+  // kind would stop the game starting at all, for good, until the browser's data was cleared. Each is checked.
+  const num = (v, lo, hi, d) => (typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : d);
+  const names = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
+  const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
+  s.cleared = names(s.cleared); s.done = names(s.done);
+  s.kills = num(s.kills, 0, 1e7, 0); s.deaths = num(s.deaths, 0, 1e7, 0); s.time = num(s.time, 0, 1e9, 0);
+  if (!(typeof s.clock === 'number' && s.clock >= 0 && s.clock < 24)) delete s.clock; // (the sky takes its default hour)
+  s.intro = !!s.intro; s.aar = obj(s.aar) || {};
+  if (!(obj(s.op) && typeof s.op.name === 'string')) s.op = null;
+  if (!obj(s.kit)) delete s.kit;
   return s;
 }
 export function clearSave() { try { localStorage.removeItem(KEY); } catch (e) { /* blocked */ } }

@@ -96,12 +96,13 @@ export class Player extends Actor {
     this.inv = this.buildInv([]);
     // what was carried when the campaign was last saved
     const kit = game.save && game.save.kit;
-    if (kit) {
-      Object.assign(this.armory, kit.armory || {});
-      for (const [c, n] of Object.entries(kit.res || {})) if (c in this.res) this.res[c] = n;
-      this.grenades = kit.grenades ?? 0; this.smokes = kit.smokes ?? 0; this.flashes = kit.flashes ?? 0;
-      for (const it of this.inv) if (it.kind === 'heal' && kit.meds && kit.meds[it.id] != null) it.count = kit.meds[it.id];
-    }
+    if (kit) try { // (a kit of the wrong shape from some old save is ignored, never a reason not to start)
+      const n0 = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
+      if (kit.armory && typeof kit.armory === 'object') Object.assign(this.armory, kit.armory);
+      for (const [c, n] of Object.entries(kit.res || {})) if (c in this.res && typeof n === 'number' && Number.isFinite(n)) this.res[c] = n;
+      this.grenades = n0(kit.grenades); this.smokes = n0(kit.smokes); this.flashes = n0(kit.flashes);
+      for (const it of this.inv) if (it.kind === 'heal' && kit.meds && typeof kit.meds[it.id] === 'number') it.count = kit.meds[it.id];
+    } catch (e) { /* ignore it */ }
     this.coinAim = this.fragAim = false; // ready to throw the coin, or a grenade
     this.nods = buildNods(); this.model.head.add(this.nods); this.nodT = 0; this.nodWant = 0; this.nodNext = null;
     this.finisher = null; // the takedown in progress
