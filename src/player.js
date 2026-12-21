@@ -41,7 +41,7 @@ const DRAG = { walk: 1.7, crouch: 1.15, reach: 0.42, back: 0.5 };
 const LADDER = { d: 0.42, gap: 0.4, speed: 0.95, fast: 1.6 }; // stand-off from the rungs, rung spacing, climb speeds
 const JUMP = 5.4, TIRED = 30; // stamina to get back before sprinting again
 
-const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3(), _t = new THREE.Vector3();
+const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3(), _t = new THREE.Vector3(); const _wp = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0), _ro = new THREE.Vector3(), _rd = new THREE.Vector3();
 
 // A square ram-air canopy: nine cells in a shallow arc, olive drab, on suspension lines to the harness.
@@ -744,8 +744,21 @@ export class Player extends Actor {
           if (vyBefore < -5) { g.audio.land(); this.landT = Math.min(0.45, -vyBefore * 0.03); this.dip = Math.min(0.28, -vyBefore * 0.02); }
         }
       }
-      // footsteps, with kit rattling at a run
+      // water: a splash going in (louder the faster), then wading steps and strokes, all of which carry a little
       const hs = Math.hypot(this.vel.x, this.vel.z);
+      if (inWater !== !!this.wasWet) {
+        this.wasWet = inWater;
+        const sp = Math.hypot(hs, Math.abs(this.vel.y));
+        if (inWater && sp > 1.2) {
+          const at = _wp.set(this.pos.x, g.world.waterLevel(this.pos.x, this.pos.z), this.pos.z);
+          g.audio.splash(at); if (g.effects) g.effects.impact(at, null, 'water'); g.campaign.noise(at, sp > 6 ? 18 : 9);
+        }
+      }
+      if (inWater && hs > 0.8 && !this.crouch) {
+        this.stepT -= dt * hs;
+        if (this.stepT <= 0) { this.stepT = this.sprinting ? 2.4 : 1.9; g.audio.wade(null); g.campaign.noise(this.pos, this.sprinting ? 8 : 4); }
+      } else
+      // footsteps, with kit rattling at a run
       if (this.onGround && hs > 1 && !this.crouch) {
         this.stepT -= dt * hs;
         if (this.stepT <= 0) {

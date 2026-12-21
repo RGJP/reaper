@@ -241,6 +241,13 @@ export class Audio {
     const { node } = this._out(p), t = this.ctx.currentTime, v = 0.4 + Math.random() * 0.15;
     this._noise(node, t, 0.05, 2600, 1.4, v); this._noise(node, t + 0.03, 0.35, 1500, 0.8, v * 0.35); this._tone(node, t, 0.08, 420, 160, v * 0.3, 'sine');
   }
+  // a wading step or a stroke: a soft wet slosh, no sharp crack of a splash
+  wade(pos) {
+    if (!this.ctx) return;
+    const { node, gain } = this._out(pos); if (gain < 0.1) return;
+    const t = this.ctx.currentTime, v = (pos ? 0.2 : 0.07) * (0.8 + Math.random() * 0.4);
+    this._noise(node, t, 0.28, 900 + Math.random() * 500, 0.7, v); this._noise(node, t + 0.05, 0.2, 2200, 1, v * 0.35);
+  }
   // rain: a steady hiss with a patter in it
   setRain(k) {
     if (!this.ctx || !SYNTH || (!this.rainN && k <= 0)) return;
