@@ -35,14 +35,14 @@ function heliMesh() {
   const blades = [];
   for (let i = 0; i < 6; i++) { // the MH-6M's six-blade rotor
     const b = new THREE.Group(); b.rotation.y = i * Math.PI / 3; main.add(b);
-    box(b, '#26282a', 4.0, 0.04, 0.22, 2.2, 0, 0);
+    box(b, '#26282a', 3.4, 0.04, 0.2, 1.9, 0, 0);
     b.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     blades.push(b);
   }
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(4.25, 40), discMat); disc.rotation.x = -Math.PI / 2; main.add(disc);
-  const tail = new THREE.Group(); tail.position.set(-0.24, 1.95 - 1.8, 6.05); body.add(tail); // on the left of the tail
-  box(tail, '#26282a', 0.04, 1.5, 0.14, 0, 0, 0);
-  const tdisc = new THREE.Mesh(new THREE.CircleGeometry(0.76, 20), discMat); tdisc.rotation.y = Math.PI / 2; tail.add(tdisc);
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(3.6, 40), discMat); disc.rotation.x = -Math.PI / 2; main.add(disc);
+  const tail = new THREE.Group(); tail.position.set(-0.24, 1.95 - 1.8, 4.95); body.add(tail); // on the left of the tail
+  box(tail, '#26282a', 0.04, 1.3, 0.13, 0, 0, 0);
+  const tdisc = new THREE.Mesh(new THREE.CircleGeometry(0.66, 20), discMat); tdisc.rotation.y = Math.PI / 2; tail.add(tdisc);
   return { root, body, hull, main, blades, disc, tail, tdisc };
 }
 
@@ -81,7 +81,7 @@ export class Helicopter {
     this.unpark();
     const P = this.game.physics, fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
     for (const k of [1.2, -0.5]) this.colliders.push(P.add({ type: 'cyl', kind: 'vehicle', x: this.pos.x + fx * k, z: this.pos.z + fz * k, r: 1.05, minY: this.pos.y - 0.3, maxY: this.pos.y + 2.6 }));
-    for (const k of [-2.6, -4.4, -5.9]) this.colliders.push(P.add({ type: 'cyl', kind: 'vehicle', x: this.pos.x + fx * k, z: this.pos.z + fz * k, r: 0.35, minY: this.pos.y + 1.3, maxY: this.pos.y + 2.5 }));
+    for (const k of [-2.4, -3.6, -4.8]) this.colliders.push(P.add({ type: 'cyl', kind: 'vehicle', x: this.pos.x + fx * k, z: this.pos.z + fz * k, r: 0.35, minY: this.pos.y + 1.3, maxY: this.pos.y + 2.5 }));
     this.parked = true;
   }
   unpark() {

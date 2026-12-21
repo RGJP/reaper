@@ -141,8 +141,8 @@ export function apc(c = COL.olive, dark = COL.oliveDark) {
 // Utility helicopter, 15 m nose to tail.
 // An MH-6M Little Bird: the small, quick special-operations helicopter. An egg of a cabin with a wrap-round
 // canopy and the doors off, a slim boom to a T of a tail with its rotor on the left, skids, and an M134
-// minigun outboard on each side with its ammunition can. About 7.7 m from nose to tail, 2.7 m tall;
-// the six-blade main rotor, 8.4 m across, turns on a hub at 2.82 m. Faces -Z.
+// minigun outboard on each side with its ammunition can. About 7.2 m from nose to tail, 2.7 m tall;
+// the six-blade main rotor, 7.2 m across, turns on a hub at 2.82 m. Faces -Z.
 export function helicopter(c = '#4a4c40', dark = '#33352d', rotors = true) {
   const g = new THREE.Group(), V3 = (x, y, z) => new THREE.Vector3(x, y, z), glass = '#4a5a60';
   // the cabin, turned on a lathe about its own length: blunt and round at the nose, tapering into the boom
@@ -166,12 +166,12 @@ export function helicopter(c = '#4a4c40', dark = '#33352d', rotors = true) {
   cyl(g, dark, 0.3, 0.3, 0.12, 0, 2.82, 0.05, 0, 0, 0, 14); cyl(g, COL.black, 0.12, 0.12, 0.14, 0, 2.94, 0.05, 0, 0, 0, 10);
   for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; box(g, dark, 0.44, 0.08, 0.1, Math.cos(a) * 0.36, 2.82, 0.05 - Math.sin(a) * 0.36, 0, a); } // the blade grips
   // the boom and the tail: stabiliser with end plates, the upper and lower fins, a tail skid
-  cyl(g, c, 0.09, 0.24, 4.6, 0, 1.8, 3.6, Math.PI / 2, 0, 0, 12);
-  box(g, c, 1.5, 0.05, 0.34, 0, 1.86, 5.6);
-  for (const s of [-1, 1]) box(g, c, 0.04, 0.42, 0.32, s * 0.76, 1.86, 5.62, 0, 0, s * 0.15);
-  box(g, c, 0.05, 0.9, 0.48, 0, 2.28, 6.0, 0.45); box(g, c, 0.05, 0.62, 0.36, 0, 1.45, 5.95, -0.45);
-  rod(g, dark, 0.02, V3(0, 1.2, 6.05), V3(0, 1.02, 6.3), 5);
-  box(g, dark, 0.14, 0.16, 0.22, -0.12, 1.95, 6.05); // tail rotor gearbox
+  cyl(g, c, 0.09, 0.24, 3.5, 0, 1.8, 3.05, Math.PI / 2, 0, 0, 12);
+  box(g, c, 1.4, 0.05, 0.32, 0, 1.86, 4.5);
+  for (const s of [-1, 1]) box(g, c, 0.04, 0.4, 0.3, s * 0.71, 1.86, 4.52, 0, 0, s * 0.15);
+  box(g, c, 0.05, 0.85, 0.46, 0, 2.26, 4.9, 0.45); box(g, c, 0.05, 0.58, 0.34, 0, 1.46, 4.85, -0.45);
+  rod(g, dark, 0.02, V3(0, 1.22, 4.95), V3(0, 1.04, 5.2), 5);
+  box(g, dark, 0.14, 0.16, 0.22, -0.12, 1.95, 4.95); // tail rotor gearbox
   // skids on their bent cross tubes
   for (const s of [-1, 1]) {
     rod(g, dark, 0.05, V3(s * 0.95, 0.07, -1.55), V3(s * 0.95, 0.07, 1.5), 8);
@@ -199,9 +199,9 @@ export function helicopter(c = '#4a4c40', dark = '#33352d', rotors = true) {
   // parked: six blades drooping on the hub, the tail rotor's two
   for (let i = 0; i < 6; i++) {
     const b = new THREE.Group(); b.position.set(0, 2.82, 0.05); b.rotation.y = i * Math.PI / 3 + 0.3; g.add(b);
-    box(b, '#26282a', 2.0, 0.04, 0.22, 1.2, -0.03, 0, 0, 0, -0.02); box(b, '#26282a', 2.0, 0.04, 0.22, 3.15, -0.12, 0, 0, 0, -0.07);
+    box(b, '#26282a', 1.7, 0.04, 0.2, 1.05, -0.03, 0, 0, 0, -0.02); box(b, '#26282a', 1.7, 0.04, 0.2, 2.72, -0.1, 0, 0, 0, -0.07);
   }
-  box(g, '#26282a', 0.04, 1.5, 0.14, -0.24, 1.95, 6.05, 0.4);
+  box(g, '#26282a', 0.04, 1.3, 0.13, -0.24, 1.95, 4.95, 0.4);
   return g;
 }
 
