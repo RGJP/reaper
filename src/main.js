@@ -393,6 +393,7 @@ class Game {
     const u = this.world.skyUniforms; u.sunDir.value.copy(this.sunDir); u.top.value.set(t.top); u.mid.value.set(t.mid);
     this.exposure = t.exp * (wx.exp || 1); this.setOptic(this.optic === 'nvg' && !t.night ? 'off' : this.optic); this.sun.shadow.needsUpdate = true;
     this.windowsLit(); // lit windows after dark
+    if (this.optic === 'thermal' && this.player) { const s = this.world.biomeAt(this.player.pos.x, this.player.pos.z)[1] || 0; if (Math.abs(s - (this.thSnow || 0)) > 0.05) this.setOptic('thermal'); }
     const light = (t.light ?? 1) * (wx.cover ? 1 - wx.cover * 0.3 : 1); u.uLight.value = light; this.weather.setLight(light); this.effects.light = light;
     if (night !== !!t.night && this.state === 'play' && this.hud) this.hud.toast(t.night ? (TOUCH ? 'Night falls: nods button under the minimap' : 'Night falls: L for nods') : 'First light', 3);
   }
@@ -423,7 +424,11 @@ class Game {
   setOptic(mode = 'off') {
     this.optic = mode; this.nvg = mode === 'nvg';
     const th = mode === 'thermal', night = !!(this.tod && this.tod.night);
-    this.renderer.toneMappingExposure = (this.exposure || 1) * (this.nvg ? 7 : th ? (night ? 3.4 : 0.5) : 1);
+    // snow is ice cold: through the thermal sight a snowfield goes near black, so the men (drawn at a fixed
+    // white-hot, see body.js) stand out against it; the snow weight where the player is sets how far
+    const p = this.player && this.player.pos, snow = th && p ? this.world.biomeAt(p.x, p.z)[1] || 0 : 0;
+    this.thSnow = snow;
+    this.renderer.toneMappingExposure = (this.exposure || 1) * (this.nvg ? 7 : th ? (night ? 3.4 : 0.5) * (1 - 0.72 * snow) : 1);
     this.renderer.domElement.style.filter = this.nvg ? 'grayscale(1) sepia(0.12) hue-rotate(160deg) saturate(1.4) contrast(1.12) brightness(1.05)'
       : th ? 'grayscale(1) contrast(1.08) blur(0.35px)' : '';
     HEAT.value = th ? 1 : 0;
