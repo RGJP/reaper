@@ -481,14 +481,14 @@ class Game {
     C.heat.group.traverse((o) => { if (!o.visible) { o.visible = true; hidden.push(o); } if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
     const vm = this.view;
     vm.scene.traverse((o) => { if (!o.visible) { o.visible = true; hidden.push(o); } if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
-    // A shader is compiled afresh for each kind of picture it is drawn into, so draw all of it by every road the game
-    // takes: straight to the screen (night vision, thermal, the Performance preset) and through the finishing pass,
-    // with that light off and on, the gun over it and the world in its scope each time.
-    const on = this.post.on;
-    for (const post of this.quality.post ? [false, true] : [false]) for (const lit of [true, false]) {
-      C.flashLight.visible = lit; this.post.on = post;
-      this.post.begin(); r.render(this.scene, this.camera); vm.warm(); this.post.end(0);
-    }
+    // Each shader is made afresh for every kind of picture it is used in: with that light out or lit, on the screen or
+    // in a buffer. All are wanted, and one not made here stalls the game when it is (the first look down the sights
+    // took a second, through a scope two). Drawn to the screen both ways, with the world in a scope's eyepiece for the
+    // buffer, that is all of the world; and once by way of the finishing pass, for the gun.
+    const on = this.post.on, once = (post) => { this.post.on = post; this.post.begin(); r.render(this.scene, this.camera); vm.warm(); this.post.end(0); };
+    for (const lit of [true, false]) { C.flashLight.visible = lit; once(false); }
+    if (this.quality.post) once(true);
+    C.flashLight.visible = false;
     this.post.on = on;
     this.scene.remove(piece);
     for (const o of hidden) o.visible = false;
