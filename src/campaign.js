@@ -8,6 +8,7 @@ import { AirDefence } from './airdefence.js';
 import { Helicopter } from './heli.js';
 import * as THREE from 'three';
 import { powerOn } from './merge.js';
+import { shatter } from './debris.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
@@ -520,6 +521,19 @@ export class Campaign {
     this.noise(new THREE.Vector3(gn.x, gn.y, gn.z), 6);
     g.hud.toast(g.tod && g.tod.night ? 'Power cut: the base is dark' : 'Power cut', 2.5);
   }
+  // shot to pieces: a fuel fire and a bang the whole base hears, and the power is gone for good
+  blowGen(gn) {
+    const g = this.g, p = gn.poi, at = new THREE.Vector3(gn.x, gn.y + 0.8, gn.z);
+    gn.dead = true;
+    g.effects.explosion(at, 0.55); g.audio.explosion(at);
+    shatter(gn.mesh, at, { keep: 0.35, pieces: 26, force: 1 });
+    const ci = g.world.culled.findIndex((c) => c.obj === gn.mesh); if (ci >= 0) g.world.culled.splice(ci, 1);
+    gn.mesh.removeFromParent();
+    if (g.campaign.lights) g.campaign.lights.blast(at, 1);
+    this.noise(at, 60);
+    p.powerDead = true;
+    if (p.power !== false) { this.cutPower(gn); } else g.hud.toast('Generator destroyed', 2);
+  }
   setPower(p, on) {
     const g = this.g, W = g.world;
     p.power = on; powerOn.value[p.slot] = on ? 1 : 0;
@@ -529,7 +543,7 @@ export class Campaign {
   updatePower(dt) {
     const g = this.g, t = g.time;
     for (const p of g.world.powerPois || []) {
-      if (p.power !== false || t < p.fixAt) continue;
+      if (p.power !== false || p.powerDead || t < p.fixAt) continue;
       const gr = this.groups.find((x) => x.base && x.base.poi === p);
       const live = gr ? gr.members.filter((m) => m.alive && !m.reserve) : [];
       if (!live.length) continue; // nobody left to fix it: dark for good
@@ -570,7 +584,7 @@ export class Campaign {
     }
     // a base's generator: cut its power (only while it is on)
     if (!job && !wait) for (const gn of g.world.gens || []) {
-      if (gn.poi.power === false || Math.hypot(gn.x - pl.pos.x, gn.z - pl.pos.z) > 2.3 || Math.abs(gn.y - pl.pos.y) > 2) continue;
+      if (gn.dead || gn.poi.power === false || Math.hypot(gn.x - pl.pos.x, gn.z - pl.pos.z) > 2.3 || Math.abs(gn.y - pl.pos.y) > 2) continue;
       job = { gen: gn, label: 'Cut the power', time: 2.2 }; break;
     }
     if (!job && wait) { if (this.hold) g.hud.progress(null); this.hold = 0; this.holdTask = null; g.hud.prompt(wait); return true; }

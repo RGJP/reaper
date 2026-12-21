@@ -68,6 +68,8 @@ export class Recon {
     this.wpip = el('wpip', this.compass);
     this.pips = []; this.tags = []; this.arcs = [];
     for (let i = 0; i < MARK_MAX; i++) { this.pips.push(el('pip', this.compass)); this.tags.push(el('mark', hud, '<i></i><span></span>')); }
+    // the drone feed picks out the generators of a base it is over (cut or shoot one: campaign.js)
+    this.genTags = []; for (let i = 0; i < 12; i++) this.genTags.push(el('gentag', hud, '<b><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></b><span>Generator</span>'));
     const ring = el('detect', hud);
     for (let i = 0; i < 4; i++) this.arcs.push(el('d', ring, '<u></u>'));
     this.kit = el('kit', hud);
@@ -464,6 +466,20 @@ export class Recon {
       }
     }
     for (; i < MARK_MAX; i++) { style(this.tags[i], 'display', 'none'); style(this.pips[i], 'display', 'none'); }
+
+    // generators: those of the base the drone is over (or close to), wherever they are in the picture
+    let gi = 0;
+    if (show && dr.on) for (const gn of g.world.gens || []) {
+      if (gi >= this.genTags.length) break;
+      if (gn.dead) continue;
+      const p = gn.poi; if (Math.hypot(p.x - dr.pos.x, p.z - dr.pos.z) > p.half + 50) continue;
+      _v.set(gn.x, gn.y + 1.6, gn.z).project(cam);
+      if (!(_v.z < 1 && Math.abs(_v.x) < 1.02 && Math.abs(_v.y) < 1.02)) continue;
+      const tg = this.genTags[gi++], off = p.power === false;
+      style(tg, 'display', 'block'); tg.classList.toggle('off', off);
+      style(tg, 'transform', `translate3d(${((_v.x * 0.5 + 0.5) * W).toFixed(1)}px,${((-_v.y * 0.5 + 0.5) * H).toFixed(1)}px,0)`);
+    }
+    for (; gi < this.genTags.length; gi++) style(this.genTags[gi], 'display', 'none');
 
     // no detection meters: whether they have seen you is for your eyes and ears to judge
     let n = 0;

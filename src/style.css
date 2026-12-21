@@ -605,3 +605,9 @@ html.touch #clock24 { left: calc(10px + env(safe-area-inset-left)); bottom: calc
 
 #fadeBlack { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 40; }
 #endscreen { z-index: 41; }
+/* the drone feed: a base's generators (recon.js) */
+.gentag { position: absolute; left: 0; top: 0; display: none; pointer-events: none; }
+.gentag b { position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; border-radius: 50%; background: rgba(10, 14, 12, 0.72); border: 1.5px solid #ffd23f; display: flex; align-items: center; justify-content: center; }
+.gentag svg { width: 13px; height: 13px; fill: #ffd23f; }
+.gentag span { position: absolute; left: 16px; top: -8px; font: 600 10px/16px system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: #ffe9a3; white-space: nowrap; text-shadow: 0 1px 2px #000; }
+.gentag.off b { border-color: #8a8a80; } .gentag.off svg { fill: #8a8a80; } .gentag.off span { color: #b6b6ac; }

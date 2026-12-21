@@ -63,6 +63,14 @@ export class Lights {
       const h = rayBox(o, d, _l, 0, LENS, bt);
       if (h >= 0 && h < bt) { bt = h; best = { kind: 'torch', bot: b }; }
     }
+    // a base's generator: its housing (enough rounds into it and it goes up: campaign.js blowGen)
+    for (const gn of this.g.world.gens || []) {
+      if (gn.dead) continue;
+      _l.set(gn.x, gn.y + 0.66, gn.z); _v.subVectors(_l, o); const t = _v.dot(d);
+      if (t < -2 || t > bt + 2 || _v.lengthSq() - t * t > 2.5) continue;
+      const h = rayBox(o, d, _l, -(gn.yaw || 0), GEN, bt + 0.05);
+      if (h >= 0 && h < bt + 0.05) { bt = h; best = { kind: 'gen', gn }; }
+    }
     // a helicopter's searchlight, under its nose
     for (const hl of this.c.helis || []) {
       if (!hl.search || !hl.search.visible || hl.searchDead) continue;
@@ -75,6 +83,12 @@ export class Lights {
   // shot out (or blown out): dark for good
   hit(L, point, quiet = false) {
     const g = this.g;
+    if (L.kind === 'gen') { // sparks and a clang; the last round sets it off
+      const gn = L.gn; if (gn.dead) return;
+      if (point) { this.g.effects.burst(point, null, 0xffd27a, 7); this.g.effects.impact && this.g.effects.impact(point, null, 'metal'); }
+      if (--gn.hp <= 0) this.c.blowGen(gn); else if (point) this.c.noise(point, 9);
+      return;
+    }
     if (L.kind === 'torch') { L.bot.lampDead = true; L.bot.lamp.visible = false; if (L.bot.shout && L.bot.alive) L.bot.shout(['My light!', 'Lost my light!', 'Light\'s out!']); }
     else if (L.kind === 'search') { L.heli.searchDead = true; L.heli.search.visible = false; }
     else {
@@ -122,4 +136,4 @@ export class Lights {
     }
   }
 }
-const LENS = new THREE.Vector3(0.07, 0.07, 0.07), SEARCH = new THREE.Vector3(0.3, 0.3, 0.3);
+const GEN = new THREE.Vector3(1.13, 0.68, 0.63), LENS = new THREE.Vector3(0.07, 0.07, 0.07), SEARCH = new THREE.Vector3(0.3, 0.3, 0.3);

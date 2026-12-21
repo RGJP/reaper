@@ -5,7 +5,7 @@
 import { shatter } from './debris.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { bakeGeometry, vertexMat } from './merge.js';
+import { bakeGeometry, vertexMat, painted } from './merge.js';
 import * as P from './props.js';
 
 const { COL } = P;
@@ -75,8 +75,14 @@ export function buildBase(W, p) {
   const put = (g, lx, lz, yaw = 0, ly = 0) => {
     place(g, lx, lz, yaw, ly);
     let gen = false;
-    g.traverse((o) => { if (o.userData.gen) gen = true; if (o.isMesh) W.part(o.geometry.clone().applyMatrix4(o.matrixWorld), o.material); });
-    if (gen) { slot(); (W.gens || (W.gens = [])).push({ x: p.x + lx, y: y0 + ly, z: p.z + lz, poi: p }); }
+    g.traverse((o) => { if (o.userData.gen) gen = true; });
+    if (!gen) { g.traverse((o) => { if (o.isMesh) W.part(o.geometry.clone().applyMatrix4(o.matrixWorld), o.material); }); return; }
+    // a generator is its own mesh, so a burst of fire can blow it apart (see lights.js, campaign.js blowGen)
+    g.updateWorldMatrix(true, true); const geos = [];
+    g.traverse((o) => { if (o.isMesh) geos.push(painted(o.geometry, o.material, o.matrixWorld)); });
+    const m = new THREE.Mesh(mergeGeometries(geos), vertexMat); m.geometry.computeBoundingSphere(); m.castShadow = m.receiveShadow = true; W.scene.add(m);
+    W.cull(m, p.x + lx, p.z + lz, 8);
+    slot(); (W.gens || (W.gens = [])).push({ x: p.x + lx, y: y0 + ly, z: p.z + lz, yaw, poi: p, mesh: m, hp: 4 });
   };
   const odd = (yaw) => Math.abs(Math.sin(yaw)) > 0.5;
   // where the floodlights are, for lighting them at night: the lamp head and the way it faces
