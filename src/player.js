@@ -918,6 +918,8 @@ export class Player extends Actor {
     this.ready = damp(this.ready, fighting || (this.reloadT > 0 && gun) ? 1 : 0, 10, dt);
     const was = this.bodyYaw, hs = Math.hypot(this.vel.x, this.vel.z);
     if (this.mode !== 'ground') { this.bodyYaw = this.yaw; return; }
+    // on foot: nothing of a seat or a saddle is left on him, however he got off (a wreck, a bail-out, dying)
+    if (!this.riding) { this.animState.seat = null; this.animState.riding = false; this.model.body.rotation.x = 0; this.model.body.rotation.y = 0; }
     if (this.chute) {
       this.bodyYaw = this.chute === 'open' ? this.chuteYaw : dampAngle(was, this.yaw, 5, dt);
       this.bank = damp(this.bank, this.chute === 'open' ? this.chuteBank * 0.6 : 0, 5, dt); this.model.body.rotation.z = this.bank; return;

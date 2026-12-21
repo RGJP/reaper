@@ -183,7 +183,9 @@ export class Actor {
     }
     m.root.position.copy(this.pos);
     const face = this.bodyYaw ?? this.yaw;
-    m.root.rotation.y = face + (m.heal ? m.heal.turn : 0) + (this.alive ? 0 : this.deadTwist || 0);
+    // all of it, not just the turn: a seat sets the whole of it (Helicopter.seatRider), and a turn past
+    // 90 degrees comes back as a flip about x and z, which kept on would mirror every turn after it
+    m.root.rotation.set(0, face + (m.heal ? m.heal.turn : 0) + (this.alive ? 0 : this.deadTwist || 0), 0);
     if (!this.isPlayer) {
       const c = this.game.camera.position, dx = this.pos.x - c.x, dy = this.pos.y - c.y, dz = this.pos.z - c.z;
       const d2 = dx * dx + dy * dy + dz * dz; m.setDetail(m.detailOn ? d2 < 48 * 48 : d2 < 42 * 42); // well out, and with some slack so it never flickers this.close = d2 < 24 * 24;
