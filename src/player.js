@@ -643,7 +643,7 @@ export class Player extends Actor {
     // tracking natural instead of twitchy through the optic.
     const lookDef = heldLook && heldLook.kind === 'weapon' ? WEAPONS[heldLook.id] : null;
     const pipMag = lookDef ? (lookDef.pip || (lookDef.mag3 && this.magOn ? 2 : 0)) : 0; // looking through a magnifying eyepiece
-    const zoom = lookDef && lookDef.scoped && !lookDef.pip ? (lookDef.adsFov || 55) / 78 * 0.65 : pipMag ? 1.1 / Math.sqrt(pipMag) : 1; // ADS FOV scales with the base FOV, so the zoom ratio is fixed
+    const zoom = lookDef && lookDef.scoped && !lookDef.pip ? (lookDef.adsFov || 55) / 78 * 0.65 : lookDef && lookDef.pip ? 1.1 / lookDef.pip : pipMag ? 1.1 / Math.sqrt(pipMag) : 1; // (a magnified scope: slowed by its full power, so a pixel of finger is a few cm at 100 m, not a man's width) // ADS FOV scales with the base FOV, so the zoom ratio is fixed
     const sens = 0.0022 * lerp(1, this.adsSens * zoom, this.adsT) * this.sens;
     let turnYaw = -input.dx * sens, turnPitch = -input.dy * sens;
     // touch screens: a light aim assist down the sights (see aimassist.js)

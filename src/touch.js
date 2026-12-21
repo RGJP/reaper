@@ -173,7 +173,9 @@ export class TouchControls {
       // than a slow drag, which stays as fine as before for the last few pixels onto a target
       const v = Math.hypot(x - p.lx, y - p.ly) / Math.max(8, now - (p.lt || now - 16)); // px per ms
       p.v = (p.v || 0) * 0.6 + v * 0.4; p.lt = now;
+      const hw = pl.held && pl.held(), pipOn = hw && hw.kind === 'weapon' && WEAPONS[hw.id].pip && pl.adsT > 0.6;
       if (pl.scoped) k *= 1.35 * (1 + Math.min(2.2, Math.max(0, (p.v - 0.2) * 2)));
+      else if (pipOn) k *= 1 + Math.min(3.5, Math.max(0, (p.v - 0.25) * 2.5)); // slow drags stay fine for the last pixels; a quick swipe still swings the view
       const mx = (x - p.lx) * k, my = (y - p.ly) * k;
       this.input.dx += mx; this.input.dy += my;
       // in the sights the view follows the finger from the first pixel, for the finest corrections; what it

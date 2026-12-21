@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { angleWrap, clamp, smoothstep } from './util.js';
 import { seeThrough } from './physics.js';
+import { WEAPONS } from './weapons.js';
 
 const AA = {
   radius: 2.2,             // metres round the chest where help starts...
@@ -92,6 +93,9 @@ export class AimAssist {
     if (!b) { this.bot = null; this.settleT = 0; return [turnYaw, turnPitch]; }
     const { ty, tp, ry, ey, ep, k } = b._aa;
     const w = smoothstep(1, AA.full, k); // full help over the middle of his zone, none at its edge
+    // through a magnified scope the player is picking a spot (a head, a gap): never pulled or drawn to the chest,
+    // only a light slowdown over him
+    const held = pl.held && pl.held(), glass = pl.scoped || (held && held.kind === 'weapon' && WEAPONS[held.id] && WEAPONS[held.id].pip && pl.adsT > 0.6);
     const cp = Math.max(0.2, Math.cos(pl.pitch));
     let dy = 0, dp = 0;
     // The player always wins: the moment the thumb turns the view away from him (or across, off to
@@ -101,7 +105,8 @@ export class AimAssist {
     if (moving && turnYaw * cp * ey + turnPitch * ep <= 0.2 * m * e) { this.freeUntil = g.time + AA.free; this.settleT = 0; }
     if (g.time < (this.freeUntil ?? -1)) { this.bot = null; return [turnYaw, turnPitch]; }
     // slowdown
-    const s = 1 - AA.slow * w;
+    const s = 1 - AA.slow * w * (glass ? 0.45 : 1);
+    if (glass) { this.bot = b; this.ty = ty; this.tp = tp; this.settleT = 0; return [turnYaw * s, turnPitch * s]; }
     turnYaw *= s; turnPitch *= s;
     // pull, in proportion to the player's own turning and never past the target
     if (m > 0 && e > 1e-5) {
