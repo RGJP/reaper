@@ -163,7 +163,7 @@ export class Audio {
   has(k) { return !!(this.buf && this.buf[k] && this.buf[k].length); }
   // Play a recording into `out` at time t; rate varies it a little so repeats do not sound looped.
   // lp: a low-pass for distance or a suppressor; dur: cut it short with a quick fade.
-  _sample(k, out, t, vol = 1, { rate = 1, vary = 0.04, lp = 0, dur = 0 } = {}) {
+  _sample(k, out, t, vol = 1, { rate = 1, vary = 0.04, lp = 0, dur = 0, bright = 0 } = {}) {
     if (!this.has(k)) return false;
     if (LOUD.has(k)) this.loudAt = this.ctx.currentTime;
     if ((this.live || 0) > 40) return true; // enough going on already: the old machine has its limits
@@ -174,6 +174,11 @@ export class Audio {
     const g = c.createGain(); g.gain.value = vol;
     let node = s;
     if (lp) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; f.Q.value = 0.5; node.connect(f); node = f; }
+    if (bright) { // crisp, not boomy: the low-mid body that reads as a big room cut back, the crack and the air lifted
+      for (const [type, freq, gain, q] of [['highpass', 90, 0, 0.7], ['lowshelf', 260, -5 * bright, 0.7], ['peaking', 2800, 3 * bright, 0.9], ['highshelf', 5200, 7 * bright, 0.7]]) {
+        const f = c.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.gain.value = gain; f.Q.value = q; node.connect(f); node = f;
+      }
+    }
     node.connect(g).connect(out);
     if (dur) { g.gain.setValueAtTime(vol, t + dur * 0.6); g.gain.exponentialRampToValueAtTime(0.001, t + dur); s.start(t); s.stop(t + dur + 0.02); }
     else s.start(t);
@@ -515,23 +520,24 @@ export class Audio {
     const rate = id === 'pistol' && !this.has('pistol') ? 1.08 : 1; // (the SMG's, pitched up, if the M9's own is missing)
     const delay = isPlayer ? 0 : Math.min(2.4, d / SPEED_OF_SOUND); // at long range the round is there well before the bang
     if (this.has(key)) {
-      const lp = isPlayer ? 0 : Math.max(900, 16000 - d * 70);
+      const lp = isPlayer ? 0 : Math.max(1400, 17000 - d * 55);
       // The player's own guns are real recordings (see SFX): played as recorded, every shot the same gun,
       // no pitch wobble and no added echo, the room's tail cut short. Others' vary a touch, so a squad
       // firing together doesn't sound like one copied gun.
-      const vary = isPlayer ? 0 : 0.015, tail = isPlayer ? ({ ar: 0.5, smg: 0.4, pistol: 0.45, sniper: 0.65 })[id] || 0 : 0;
+      // (nearby, others' tails are cut short too: a bark, not a hall; far off the longer rolling report stays)
+      const vary = isPlayer ? 0 : 0.015, tail = isPlayer ? ({ ar: 0.42, smg: 0.34, pistol: 0.38, sniper: 0.6 })[id] || 0 : Math.min(1.4, (({ ar: 0.45, smg: 0.36, pistol: 0.4, sniper: 0.7 })[id] || 0.5) + d / 250);
       if (suppressed) {
         // a real suppressor takes the edge off, not the volume: still a hard, hearing-safe-at-best bang,
         // just without the sharpest top end and the long rolling report
-        this._sample(key, node, t + delay, isPlayer ? 1.8 : 2.2, { lp: isPlayer ? 5200 : Math.min(lp || 5200, 4200), dur: 0.55, rate: rate * 0.97, vary });
+        this._sample(key, node, t + delay, isPlayer ? 1.8 : 2.2, { lp: isPlayer ? 6500 : Math.min(lp || 6500, 5500), dur: 0.5, rate: rate * 0.97, vary, bright: 0.7 });
       } else {
         // unsuppressed: the full report, a low punch under it, and the slap of it coming back off the land
-        this._sample(key, node, t + delay, isPlayer ? 2.8 : 3.4, { lp, rate, vary, dur: tail });
+        this._sample(key, node, t + delay, isPlayer ? 2.5 : 3.0, { lp, rate, vary, dur: tail, bright: 1 });
         if (!distant && !isPlayer) {
           const big = id === 'sniper' ? 1.4 : id === 'pistol' ? 0.7 : 1;
           this._tone(node, t + delay, 0.16, 95, 34, (isPlayer ? 0.9 : 0.6) * big, 'sine');
           if (isPlayer) this._noise(node, t, 0.03, 5200, 0.8, 0.35 * big, 'highpass');
-          this._sample(key, node, t + delay + 0.11 + Math.random() * 0.05, (isPlayer ? 0.45 : 0.5) * big, { lp: 1400, rate: rate * 0.96 });
+          // (no delayed low-passed slap-back here any more: it was the 'cavernous' echo behind every shot)
         }
       }
       return;
