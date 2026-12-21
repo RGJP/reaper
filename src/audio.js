@@ -246,14 +246,6 @@ export class Audio {
     const { node } = this._out(p), t = this.ctx.currentTime, v = 0.4 + Math.random() * 0.15;
     this._noise(node, t, 0.05, 2600, 1.4, v); this._noise(node, t + 0.03, 0.35, 1500, 0.8, v * 0.35); this._tone(node, t, 0.08, 420, 160, v * 0.3, 'sine');
   }
-  // a spent case landing: a small bright tink, only heard close by, never more than a few a second
-  casing(p) {
-    if (!this.ctx) return;
-    const t = this.ctx.currentTime; if (t - (this.casT || 0) < 0.07) return; this.casT = t;
-    const sp = this._spatial(p); if (sp.d > 22 || sp.gain < 0.15) return;
-    const { node } = this._out(p);
-    this._sample('hit_metal', node, t + 0.02, 0.05 * (0.7 + Math.random() * 0.6), { rate: 2.3 + Math.random() * 0.8, vary: 0.1, lp: 9000, dur: 0.16 });
-  }
   // a wading step or a stroke: a soft wet slosh, no sharp crack of a splash
   wade(pos) {
     if (!this.ctx) return;
