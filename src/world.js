@@ -1251,6 +1251,7 @@ export class World {
         list.push([stone.x + Math.cos(a) * d, stone.z + Math.sin(a) * d, 2.2 + rng() * 4.5]);
       }
     }
+    this.approaches(list); // (with its own dice: the rest of the map stays as it was)
     let tries = 0;
     const target = Math.round(300 * AREA);
     while (list.length < target && tries++ < target * 14) {
@@ -1264,9 +1265,9 @@ export class World {
     const mat = weathered(new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true }), { scale: 0.3, amount: 0.75 });
     const entries = [];
     const q = new THREE.Quaternion(), e = new THREE.Euler();
-    for (const [x, z, sc] of list) {
+    for (const [x, z, sc, tall] of list) {
       const y = this.heightAt(x, z) - sc * 0.25;
-      const sy = sc * (0.7 + rng() * 0.5);
+      let sy = sc * (0.7 + rng() * 0.5); if (tall) sy = tall; // (cover by a way in: always tall enough)
       q.setFromEuler(e.set(0, rng() * 6.28, 0));
       const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(sc * (0.9 + rng() * 0.4), sy, sc * (0.9 + rng() * 0.4)));
       const cols = BIOMES[this.dominantBiome(x, z)].cRocks;
@@ -1275,6 +1276,60 @@ export class World {
       if (sc > 1.5 && rng() < 0.02) this.chestSpots.push({ pos: new THREE.Vector3(x + sc + 0.8, this.heightAt(x + sc + 0.8, z), z), rot: -Math.PI / 2 });
     }
     this.instanced(g, mat, entries);
+  }
+
+  // The way in to a base. Its ground is cleared all round, but not bare: from the treeline a line of
+  // boulders leads up to the breach in the wall (the quiet way in, for who scouts it), each a short
+  // dash from the last and off to one side or the other of it, so the guards at the wall do not see
+  // down the line; the last of them stops short of the patrol walking round outside, so the final
+  // run waits on him. The other side with no gate gets a few rocks, far apart: a harder way. The gate
+  // side keeps its open ground, as an army would want it.
+  approaches(list) {
+    const ok = (x, z, r) => Math.abs(x) < HALF - 6 && Math.abs(z) < HALF - 6 && this.pathDist(x, z) > r + 2.5 && !this.inFootprint(x, z, r * 0.6)
+      && !this.lakes.some((L) => Math.abs(x - L.x) < L.r * 2.6 && Math.abs(z - L.z) < L.r * 2.6 && this.lakeDist(L, x, z) < L.r * 1.15 + r);
+    const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (const p of this.pois) {
+      if (!p.breach) continue;
+      const H = p.half, gates = this.gatesOf(p), rng = mulberry32((Math.round(p.x * 7919) ^ Math.round(p.z * 104729) ^ 0x5bd1e995) >>> 0);
+      // the guards' posts, and whether one could see a man crouched at e if no rock were there
+      const posts = (p.base ? p.base.posts : []).map((q) => new THREE.Vector3(q.x, (q.y ?? this.heightAt(q.x, q.z)) + 1.6, q.z));
+      const _e = new THREE.Vector3(), _d = new THREE.Vector3();
+      const open = (e) => posts.filter((q) => { _d.subVectors(q, e); const L = _d.length(); if (L > 150) return false; _d.divideScalar(L); return !this.physics.raycast(e, _d, L - 0.6); });
+      // a rock (x, z, radius r, top) between e and a post?
+      const blocks = (x, z, r, top, e, q) => {
+        const dx = q.x - e.x, dz = q.z - e.z, L2 = dx * dx + dz * dz, k = ((x - e.x) * dx + (z - e.z) * dz) / L2;
+        if (k <= 0 || k >= 1) return false;
+        const cx = e.x + dx * k - x, cz = e.z + dz * k - z;
+        return cx * cx + cz * cz < r * r * 0.5 && e.y + (q.y - e.y) * k < top - 0.15;
+      };
+      const lane = (s, t, from, to, step, wide, sz) => {
+        const [nx, nz] = SIDES[s], ux = -nz, uz = nx; // out from the wall, and along it
+        let side = rng() < 0.5 ? -1 : 1;
+        for (let d = from; d <= to; d += step * (0.8 + rng() * 0.4)) {
+          // a few places for it, off to one side of the line; keep the one that hides the most
+          let best = null;
+          for (let c = 0; c < 12; c++) {
+            const off = t + side * (wide[0] + rng() * (wide[1] - wide[0]));
+            const x = p.x + nx * (H + d) + ux * off, z = p.z + nz * (H + d) + uz * off, sc = (sz[0] + rng() * (sz[1] - sz[0])) * (d < 26 ? 1.2 : 1); // bigger near the wall, where the towers look down
+            if (!ok(x, z, sc * 1.1)) continue;
+            const g = this.heightAt(x, z), tall = sc * 1.3, top = g - sc * 0.25 + tall * 0.72, r = sc * 1.05;
+            // where a man would crouch: just behind it, away from the base
+            const ax = x - p.x, az = z - p.z, al = Math.hypot(ax, az), ex = x + (ax / al) * (r + 0.6), ez = z + (az / al) * (r + 0.6);
+            _e.set(ex, this.heightAt(ex, ez) + 1.0, ez);
+            const see = open(_e), hid = see.filter((q) => blocks(x, z, r, top, _e, q)).length, score = see.length ? hid / see.length : 1;
+            if (!best || score > best.score) best = { x, z, sc, tall, score };
+          }
+          side = -side;
+          if (!best) continue;
+          list.push([best.x, best.z, best.sc, best.tall]);
+          if (rng() < 0.45) { const a = rng() * 6.28, r = best.sc * 1.3, x = best.x + Math.cos(a) * r, z = best.z + Math.sin(a) * r; if (ok(x, z, best.sc * 0.5)) list.push([x, z, best.sc * (0.45 + rng() * 0.2)]); } // a smaller one against it
+        }
+      };
+      p.breach.cover = true;
+      lane(p.breach.s, p.breach.t, 13, 46, 8, [1.5, 4.5], [1.9, 2.4]);
+      const other = [0, 1, 2, 3].find((s) => s !== p.breach.s && !gates.has(s));
+      if (other !== undefined) lane(other, (rng() - 0.5) * H, 16, 44, 13, [3, 9], [1.8, 2.2]);
+    }
   }
 
   // Colliders that really fit a boulder: worked out from its own shape as placed (scaled, stretched and

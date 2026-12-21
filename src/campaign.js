@@ -1072,7 +1072,15 @@ export class Campaign {
       return `<em class="tag">${OP} // DEBRIEF ${k}/${n}</em><h3>${b.name} cleared</h3>${this.aarHTML((this.save.aar || {})[b.name])}<h5>What we learned</h5>${par(s.debrief || [])}${next ? `<h5>Next</h5><p><b>${next.name}</b>. Its briefing is under ${TOUCH ? 'the objective panel' : '<b>J</b>'} once this is closed.</p>` : ''}${foot}`;
     }
     const tasks = b.tasks.map((t) => `<li class="${t.done ? 'done' : ''}"><b>${t.label}</b>${why(b.name, t.kind)}</li>`).join('');
-    return `<em class="tag">${OP} // SITE ${k} OF ${n} // ${s.tag}</em><h3>${b.name}</h3><h5>Situation</h5><p>${s.sit}</p><h5>Objectives</h5><ul>${tasks}</ul><p class="sign">${HANDLER}: ${s.kite}</p>${foot}`;
+    return `<em class="tag">${OP} // SITE ${k} OF ${n} // ${s.tag}</em><h3>${b.name}</h3><h5>Situation</h5><p>${s.sit}</p>${this.approachHTML(b)}<h5>Objectives</h5><ul>${tasks}</ul><p class="sign">${HANDLER}: ${s.kite}</p>${foot}`;
+  }
+
+  // what the drone pictures show of the way in: where the wall is down, and where the gate faces
+  approachHTML(b) {
+    const p = b.poi, br = p.breach; if (!br) return '';
+    const DIR = ['east', 'west', 'south', 'north'], gates = [...this.g.world.gatesOf(p)].map((s) => DIR[s]);
+    const what = br.wall === 'fence' ? 'the fence has been cut' : br.wall === 'hesco' ? 'a Hesco bastion has slumped' : br.wall === 'twall' ? 'a T-wall section is down' : 'a stretch of wall has collapsed';
+    return `<h5>Approach</h5><p>On the <b>${DIR[br.s]}</b> side ${what}. Boulders give cover most of the way to it from the trees; a patrol walks the outside of the wall. The gate${gates.length > 1 ? 's face' : ' faces'} ${gates.join(' and ')}, across open ground.</p>`;
   }
 
   dist(b) { const p = this.g.player.pos; return Math.hypot(b.poi.x - p.x, b.poi.z - p.z); }

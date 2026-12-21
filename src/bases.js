@@ -217,6 +217,7 @@ export function buildBase(W, p) {
       for (const t of [-2.6, 3.2]) { const [x, z] = at(t, t < 0 ? 1.8 : -1.2); post(x, z, yaw, 'guard'); }
     } else if (s === breach) { // the fence is cut / a section has collapsed
       const t = H * 0.55 * (rnd() < 0.5 ? -1 : 1);
+      p.breach = { s, t, wall: def.wall }; // (where it is, for the cover leading up to it: World.approaches)
       wallRun(s, -ext, t - 1.3); wallRun(s, t + 1.3, ext);
       const [x, z] = sx ? [sx * H, t] : [t, sz * H];
       if (def.wall !== 'fence') { box(COL.sandDark, x + 0.3, -0.2, z - 0.2, 1.3, 0.5, 1.1, false); box(COL.concreteDark, x - 0.4, -0.2, z + 0.5, 0.8, 0.4, 0.6, false); }
