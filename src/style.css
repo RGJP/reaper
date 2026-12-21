@@ -547,7 +547,12 @@ html.touch #menu, html.touch #pause .pz-main, html.touch #endscreen { touch-acti
 @media (orientation: portrait) {
   html.touch #rotate { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
     background: #0a0d11; color: #e6e8e1; font: 400 14px Bahnschrift, "Roboto Condensed", "Segoe UI", sans-serif; letter-spacing: 3px; text-transform: uppercase; }
-  #rotate svg { width: 64px; height: 64px; fill: none; stroke: #e0a63a; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  #rotate svg { width: 72px; height: 72px; fill: none; stroke: #e0a63a; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+  #rotate svg circle { fill: #e0a63a; stroke: none; }
+  /* the phone turns a quarter clockwise onto its side, holds, and comes back, the way the arrow says */
+  #rotate .ph { transform-origin: 24px 24px; animation: turnSide 2.6s cubic-bezier(0.6, 0, 0.3, 1) infinite; }
+  @keyframes turnSide { 0%, 18% { transform: rotate(0deg); } 50%, 78% { transform: rotate(90deg); } 100% { transform: rotate(0deg); } }
+  @media (prefers-reduced-motion: reduce) { #rotate .ph { animation: none; } }
 }
 
 /* short screens (phones on their side) */
