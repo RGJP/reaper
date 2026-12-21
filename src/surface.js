@@ -102,13 +102,13 @@ const TILE = ALL.map((s) => 1 / (SPAN[s.name] || s.size));
 export function weathered(mat, { scale = 0.45, amount = 0.5 } = {}) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uNoise = { value: noiseMap }; surfUniforms(sh);
-    sh.vertexShader = 'attribute float lay; flat varying float vLay; varying vec3 vOp; varying vec3 vOn;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-      vOp = position; vOn = normal; vLay = lay;
+    sh.vertexShader = 'attribute float lay, hgt; flat varying float vLay; varying float vHg; varying vec3 vOp; varying vec3 vOn;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vOp = position; vOn = normal; vLay = lay; vHg = hgt;
       #ifdef USE_INSTANCING
       if (lay > 0.5) { vOp = (instanceMatrix * vec4(position, 1.0)).xyz; vOn = normalize(mat3(instanceMatrix) * normal); }
       else vOp *= length(instanceMatrix[0].xyz);
       #endif`);
-    sh.fragmentShader = 'uniform sampler2D uNoise; uniform mat3 normalMatrix; flat varying float vLay; varying vec3 vOp; varying vec3 vOn;\nconst float LT[' + ALL.length + '] = float[](' + TILE.map(f4).join(', ') + ');\n' + ANY_GLSL + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    sh.fragmentShader = 'uniform sampler2D uNoise; uniform mat3 normalMatrix; flat varying float vLay; varying float vHg; varying vec3 vOp; varying vec3 vOn;\nconst float LT[' + ALL.length + '] = float[](' + TILE.map(f4).join(', ') + ');\n' + ANY_GLSL + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       vec3 an = abs(vOn); int ax = an.y > max(an.x, an.z) ? 1 : an.x > an.z ? 0 : 2;
       bool across = ax == 1 && an.x > an.z + 0.08; // (a roof sloping the other way: its tiles and sheets run down it too)
       vec2 fp = ax == 1 ? (across ? vOp.zx : vOp.xz) : ax == 0 ? vOp.zy : vOp.xy, wq = fp * ${scale.toFixed(3)};
@@ -118,7 +118,12 @@ export function weathered(mat, { scale = 0.45, amount = 0.5 } = {}) {
       diffuseColor.rgb *= 1.0 + (grit - 0.5) * mix(${(amount * 2).toFixed(2)}, 0.7, made);
       vec2 suv = fp * LT[int(li)], sdx = dFdx(suv), sdy = dFdy(suv);
       vec3 sr = anyR(suv, li, sdx, sdy); float gloss = GL[int(li)] * made;
-      diffuseColor.rgb *= mix(vec3(1.0), anyC(suv, li, sdx, sdy), made * (li == ${LAY.plaster}.0 ? 0.55 : li == ${LAY.canvas}.0 ? 0.35 : li == ${LAY.table}.0 ? 0.4 : 1.0));`)
+      diffuseColor.rgb *= mix(vec3(1.0), anyC(suv, li, sdx, sdy), made * (li == ${LAY.plaster}.0 ? 0.55 : li == ${LAY.canvas}.0 ? 0.35 : li == ${LAY.table}.0 ? 0.4 : 1.0));
+      if (vHg > 0.98 && ax != 1) { // an outside wall: splashed and damp at its foot, streaked by the rain running from the eaves
+        float hy = vHg - 1.0; vec2 sq = vec2(fp.x, 0.0); float n1 = texture2D(uNoise, sq * 0.31 + 0.2).r, n2 = texture2D(uNoise, vec2(fp.x * 1.7, fp.y * 0.045)).r, n3 = texture2D(uNoise, fp * 0.6).g;
+        float foot = 1.0 - smoothstep(0.02, 0.10 + 0.24 * n1, hy + (n3 - 0.5) * 0.07), run = smoothstep(0.52, 0.8, n2) * smoothstep(0.25, 1.0, hy);
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.50, 0.47, 0.40), foot * 0.8) * (1.0 - 0.34 * run) * (1.0 - 0.3 * smoothstep(0.93, 1.0, hy));
+      }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { vec3 su = ax == 0 || across ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0), sv = across ? vec3(1.0, 0.0, 0.0) : ax == 1 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
         vec3 dn = (su * sr.x + sv * sr.y) * made;

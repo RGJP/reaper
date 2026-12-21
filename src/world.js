@@ -7,6 +7,7 @@ import { buildBase } from './bases.js';
 import { ANY_GLSL, cloudMap, dress, noiseMap, rockMaterial, surfUniforms, SURF_GLSL, LAY } from './surface.js';
 import { SURF } from './surfdata.js';
 import { ROCKS } from './rockdata.js';
+import { dressHouse } from './facade.js';
 import { GUST_GLSL, Grass, bushFar, bushGeometry, fernGeometry, firFar, firGeometry, leafMaterial, leafyFar, leafyGeometry, paintFar } from './flora.js';
 import { Noise2D, fbm, smoothstep, clamp, lerp, mulberry32 } from './util.js';
 import { buildLakeLife } from './lakelife.js';
@@ -217,7 +218,7 @@ export class World {
       wallMint: std('#9aa58e'), wallLog: std('#9b6a42'), wallPink: std('#b39e93'),
       roofRed: std('#7d4539'), roofBlue: std('#4b5c68'), roofGreen: std('#4c5d49'),
       roofBrown: std('#6b4630'), roofGrey: std('#59636e'),
-      barn: std('#7c4034'), metal: std('#8395a5', 0.55, 0.35), metalDark: std('#4d5862', 0.6, 0.3),
+      barn: std('#8c5546'), metal: std('#8395a5', 0.55, 0.35), metalDark: std('#4d5862', 0.6, 0.3),
       tentA: std('#6b6746'), tentB: std('#5c6152'), tentC: std('#8c8060'),
       hay: std('#b89d55'), dark: std('#2c2c2c'), fence: std('#d9c7a3'),
       towerSteel: std('#5a6052'), towerDeck: std('#7d6f55'), silo: std('#a9b0b4', 0.5, 0.3), flag: std('#8e2f28'),
@@ -915,10 +916,11 @@ export class World {
     const bb = geo.boundingBox, cx = (bb.min.x + bb.max.x) / 2, cz = (bb.min.z + bb.max.z) / 2;
     // everything with a plain lit colour shares one mesh per chunk
     const lit = mat.isMeshLambertMaterial;
-    const key = (lit ? '' : mat.uuid) + '|' + this.chunkOf(cx, cz);
+    const key = (lit ? '' : mat.uuid) + '|' + this.chunkOf(cx, cz) + (this._fine ? '|fine' : '');
     let e = this.parts.get(key);
-    if (!e) { e = { mat: lit ? vertexMat : mat, geos: [], k: this.chunkOf(cx, cz) }; this.parts.set(key, e); }
-    e.geos.push(painted(geo, mat, null, !!mat.map)); // a textured material keeps its uv
+    if (!e) { e = { mat: lit ? vertexMat : mat, geos: [], k: this.chunkOf(cx, cz), fine: this._fine }; this.parts.set(key, e); }
+    const p = painted(geo, mat, null, !!mat.map); if (this._wall) p.userData.wall = this._wall;
+    e.geos.push(p); // a textured material keeps its uv
   }
   fbox(f, lx, ly, lz, w, h, d, mat, collide = true, kind = 'static') {
     const [wx, wz] = rotXZ(lx, lz, f.rot);
@@ -994,6 +996,7 @@ export class World {
     this._winMat = flat ? M.winCool : M.winWarm; this._winLit = o.lit ?? (flat ? 0.85 : wallM === M.barn ? 0.2 : 0.5);
     const f = { x, z, rot, y: this.siteY(x, z, Math.max(w, d)) - 0.05 };
     this.fbox(f, 0, -1.6, 0, w + 0.3, 1.8, d + 0.3, M.stone);
+    this._wall = { y: f.y + fy, H }; // (while its walls go up: they weather from the ground and from the eaves)
     const seg = (w - door) / 2, mid = w / 2 - seg / 2; // the wall either side of the door
     const front = w > 8 && seg > 1.9 ? [Math.max(w / 4, door / 2 + 0.85)] : [];
     this.wall(f, true, 0, fy, -d / 2 + t / 2, w, H, t, wallM, [0]);
@@ -1029,6 +1032,12 @@ export class World {
     } else for (const s of [-1, 1]) { this.fbox(f, 0, fy + H + 0.52, s * (d / 2 + 0.22), w + 0.5, 0.18, 0.08, M.trim, false); this.fbox(f, s * (w / 2 + 0.22), fy + H + 0.52, 0, 0.08, 0.18, d + 0.5, M.trim, false); }
     if (door < 3) this.fbox(f, door / 2 - 0.04, fy, d / 2 - t - door / 2 + 0.05, 0.05, lintel - 0.04, door - 0.12, M.woodDark || M.wood); // (solid: walked round, not through)
     this.fbox(f, 0, fy - 0.4, d / 2 + 0.45, door + 0.6, 0.4, 0.7, M.stone, false);
+    // how it is built and all that is fixed to it (facade.js)
+    const is = (...n) => n.some((k) => wallM === M[k]);
+    this._fine = true; // (small things: only drawn from near enough to be made out)
+    dressHouse(this, f, { w, d, H, door, lintel, front, flat, pitch: o.pitch || 0.55, wallM, roofM, hangar: o.use === 'hangar',
+      kind: is('barn') ? 'barn' : is('metal') || (o.base && wallM.userData.lay === LAY.corrugated) ? 'shed' : o.base ? 'base' : is('adobe', 'adobeRed', 'adobeLight') ? 'adobe' : is('wallLog') ? 'log' : is('bogWood', 'bogWood2') ? 'board' : 'home' });
+    this._wall = null; this._fine = false;
     // interior: furnished for what the building is used for, once everything round it is built
     this._winLit = 0;
     this.interiors.add(f, w, d, H, door, front, o.use || (wallM === M.metal ? 'workshop' : wallM === M.barn ? 'barn' : 'home'));
@@ -1624,6 +1633,12 @@ export class World {
   // Which faces are indoors: a point a few cm off the face, along its normal, inside a building's walls and
   // under its ceiling. So a wall's inner face is in, its outer face out; floors, ceilings and furniture in.
   // At night these are lit by the room's own lights (see roomLight in merge.js), in daylight they are as before.
+  // How high up its building's outside wall each point is, 1 at the foot to 2 at the eaves (0: not such a wall)
+  markWall(geo) {
+    const P = geo.attributes.position, a = new Float32Array(P.count), w = geo.userData.wall, I = geo.attributes.indoor;
+    if (w) for (let i = 0; i < P.count; i++) if (!I.getX(i)) a[i] = 1 + Math.min(1, Math.max(0, (P.getY(i) - w.y) / w.H));
+    geo.setAttribute('hgt', new THREE.BufferAttribute(a, 1));
+  }
   markIndoor(geo) {
     const n = geo.attributes.position.count, a = new Float32Array(n); // 0 outdoors; 1 + the base's power slot indoors
     geo.setAttribute('indoor', new THREE.BufferAttribute(a, 1));
@@ -1644,17 +1659,17 @@ export class World {
     }
   }
   finalizeParts() {
-    for (const { mat, geos, k } of this.parts.values()) {
+    for (const { mat, geos, k, fine } of this.parts.values()) {
       if (!geos.length) continue;
       const lam = mat.isMeshLambertMaterial || mat.isMeshStandardMaterial || mat.isMeshPhongMaterial;
-      if (lam && !mat.transparent) { for (const g of geos) this.markIndoor(g); roomLit(mat); }
+      if (lam && !mat.transparent) { for (const g of geos) { this.markIndoor(g); this.markWall(g); } roomLit(mat); }
       const g = mergeGeometries(geos);
       g.computeBoundingSphere();
       const mesh = new THREE.Mesh(g, mat);
       mesh.castShadow = mesh.receiveShadow = !mat.transparent; // sunlight comes in through glass
       this.scene.add(mesh);
       const [cx, cz] = k.split(':').map(Number);
-      this.cull(mesh, (cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK, CHUNK * 0.75);
+      if (fine) { const c = g.boundingSphere; this.cull(mesh, c.center.x, c.center.z, c.radius, 140); } else this.cull(mesh, (cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK, CHUNK * 0.75);
     }
     this.parts.clear();
   }

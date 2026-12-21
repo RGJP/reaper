@@ -151,7 +151,7 @@ export function buildBase(W, p) {
   const chest = (lx, lz, yaw = 0, ly = 0) => W.chestSpots.push({ pos: new THREE.Vector3(p.x + lx, y0 + ly, p.z + lz), rot: yaw, sure: true });
   const bags = (lx, lz, len, yaw = 0, rows = 4) => { put(P.sandbags(len, rows), lx, lz, yaw); const t = odd(yaw); solid(lx, lz, t ? 0.5 : len, rows * 0.23 + 0.08, t ? len : 0.5); };
   const house = (lx, lz, rot, w, d, o = {}) => {
-    const f = W.house(p.x + lx, p.z + lz, rot, w, d, { wall: wallMat, roof: roofMat, flat: true, ...o });
+    const f = W.house(p.x + lx, p.z + lz, rot, w, d, { wall: wallMat, roof: roofMat, flat: true, base: true, ...o });
     W.houses[W.houses.length - 1].poi = p;
     const h = o.H || 3.3, top = f.y + 0.2 + h + 0.5;
     const fr = { ...f, y: top };
@@ -277,7 +277,7 @@ export function buildBase(W, p) {
     warehouse(qx, qz, R) {
       const w = Math.min(17, R.sz - 2), d = Math.min(11, R.sx - 5), cx = qx * (LANE + 3 + d / 2);
       house(cx, R.cz, laneRot(qx), w, d, { H: 5, door: 4.4, wall: P.paint('#6f7a80'), parapet: false, use: 'storage' });
-      for (let i = -3; i <= 3; i++) box('#667077', cx - qx * (d / 2 + 0.08), 0.2, R.cz + (i + Math.sign(i || 1) * 0.6) * (w / 9), 0.06, 4.9, 0.12, false);
+      for (let i = -3; i <= 3; i++) if (Math.abs((i + Math.sign(i || 1) * 0.6) * (w / 9)) > 2.3) box('#667077', cx - qx * (d / 2 + 0.08), 0.2, R.cz + (i + Math.sign(i || 1) * 0.6) * (w / 9), 0.06, 4.9, 0.12, false);
       put(P.ammoPile(), cx + qx * (d / 2 - 2), R.cz + 3, 0.2, 0.2); W.interiors.clear(p.x + cx + qx * (d / 2 - 2), p.z + R.cz + 3, 1.8); put(P.barrels(4), cx - qx * (d / 2 + 1.3), R.cz + w / 2 - 1.2); solid(cx - qx * (d / 2 + 1.3), R.cz + w / 2 - 1.2, 1.3, 0.9, 1.3);
       put(P.console3(), cx + qx * 2, R.cz - w / 2 + 1.2, 0, 0.2); solid(cx + qx * 2, R.cz - w / 2 + 1.2, 1.8, 1.1, 0.8);
       base.tasks.push({ kind: 'hack', label: 'Copy the shipping records', pos: new THREE.Vector3(p.x + cx + qx * 2, y0, p.z + R.cz - w / 2 + 2), reach: 2.4, done: false, screen: { x: p.x + cx + qx * 2, y: y0 + 0.2, z: p.z + R.cz - w / 2 + 1.2, yaw: 0 } });
