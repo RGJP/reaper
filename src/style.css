@@ -425,11 +425,11 @@ html.touch .helihud { display: none !important; } /* on a phone the panel covers
 #pause .dev-g:nth-child(2) h4 { column-span: all; }
 #pause .dev-g:nth-child(2) .pz-btn { break-inside: avoid; }
 
-/* the helicopter's gun sight: an empty square */
+/* the helicopter's gun sight: a small white dot with a thin black edge, right where the rounds land */
 #crosshair.box i, #crosshair.box .dot { display: none; }
-#crosshair.box::before { content: ''; position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; box-sizing: border-box; border: 1.5px solid rgba(240, 244, 235, 0.9); box-shadow: 0 0 2px #000, inset 0 0 2px #000; }
+#crosshair.box::before { content: ''; position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; box-sizing: border-box; border-radius: 50%; background: #fff; border: 1px solid #000; }
 
-.heliret { display: none !important; } /* the gun sight is the square crosshair alone */
+.heliret { display: none !important; } /* the gun sight is the dot alone */
 
 /* ================= touch screens (html.touch, see src/touch.js) ================= */
 html.touch body { -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
