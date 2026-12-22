@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { LAY } from './surface.js';
 import { jeepBody, jeepGlass, truckBody, truckGlass } from './motorpool.js';
-export { NEAR, twoParts, apc, dusty, jeepBody, jeepGlass, truckBody, truckGlass } from './motorpool.js'; // (the vehicles' bodies)
+export { NEAR, twoParts, apc, dusty, doorsOf, jeepBody, jeepGlass, truckBody, truckGlass } from './motorpool.js'; // (the vehicles' bodies)
 
 const mats = new Map();
 export const paint = (color) => { let m = mats.get(color); if (!m) { mats.set(color, (m = new THREE.MeshLambertMaterial({ color }))); const scan = MADE[color] ?? grey(color) ?? rest(color); if (scan) m.userData.lay = LAY[scan]; } return m; };

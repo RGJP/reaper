@@ -570,6 +570,7 @@ export class CharacterModel {
     }
     if (this.tdk > 0.02) { this.arm(0, this.toTorso(_v.set(-0.26, 0.12, -0.42)), -1, -0.3, 0.6, this.tdk); this.hand(0, null, this.tdk); } // a hand down to the ground
     if (s.pick > 0.01 && !s.grab) { const kp = lim(s.pick, 0, 1); this.arm(0, this.toTorso(_v.set(-0.1, 0.22, -0.5)), -1, -0.2, 0.6, kp); this.hand(0, null, kp); } // reaching down to pick something up
+    if (s.touch) { this.arm(s.touch.i, this.toTorso(_v.set(s.touch.x, s.touch.y, s.touch.z)), s.touch.i ? 1 : -1, -0.5, 0.3, s.touch.k); this.hand(s.touch.i, null, s.touch.k); } // on something that is there: a vehicle's door (visit.js)
     if (this.heal) {
       if (s.grab && !this.knife) { // made the first time it is drawn
         this.knife = new THREE.Group(); this.handR.add(this.knife);

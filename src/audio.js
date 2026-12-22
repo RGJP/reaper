@@ -12,6 +12,7 @@ const SFX = {
   ar: ['ar0', 'ar1', 'ar2'], smg: ['smg0', 'smg1'], pistol: ['pistol0', 'pistol1', 'pistol2'], sniper: ['sniper0', 'sniper1', 'sniper2', 'sniper3'],
   dart_fire: ['dart_fire'], // the lure dart pistol: a quiet puff of air in a plastic shell (CC0: scripts/cut_dart.py)
   alarm: ['alarm'],
+  door_open: ['door_open'], door_shut: ['door_shut'], // a jeep's door (CC0: scripts/cut_doors.py)
   tap: ['tap0', 'tap1', 'tap2', 'tap3', 'tap4', 'tap5'], // fingertips on a phone screen (CC0)
   magout: ['magout'], magin: ['magin'], seat: ['seat'], chback: ['chback'], chfwd: ['chfwd'], boltback: ['boltback'], boltfwd: ['boltfwd'],
   explosion: ['explosion'], explosion_far: ['explosion_far'],
@@ -601,6 +602,7 @@ export class Audio {
   _foley(k, vol = 0.7, at = 0) { return this.ctx && this._sample(k, this.master, this.ctx.currentTime + at, vol, { vary: 0.03 }); }
   magOut() { if (!this._foley('magout')) { this._clack(0, 2300, 0.4); this._clack(0.07, 1200, 0.25, 0.1); } }
   magIn() { if (!this._foley('magin')) { this._clack(0, 1300, 0.6, 0.07); this._clack(0.05, 2600, 0.35); } }
+  carDoor(p, open) { if (this.ctx) { const { node } = this._out(p); this._sample(open ? 'door_open' : 'door_shut', node, this.ctx.currentTime, open ? 0.8 : 1.1, { vary: 0.05 }); } } // a 4x4's or a truck's
   seat() { if (!this._foley('seat', 0.5)) this.click(); }
   chBack() { if (!this._foley('chback')) this._clack(0, 1900, 0.5, 0.09); } // the M4's charging handle
   chFwd() { if (!this._foley('chfwd')) this._clack(0, 2900, 0.6, 0.05); }

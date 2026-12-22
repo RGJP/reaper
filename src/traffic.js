@@ -1,35 +1,40 @@
 // Life on the roads: armoured 4x4s and cargo trucks driving between the bases and the villages,
-// in through the gate, a wait, and out again. Each carries a crew who jump out and fight when
+// in through the gate, a look round on foot (visit.js), and out again in reverse. Each carries a crew who jump out and fight when
 // the vehicle runs into the player or a fight; blown up, it stays a burnt-out wreck.
 import { shatter } from './debris.js';
 import * as THREE from 'three';
 import { bakeGeometry, vertexMat } from './merge.js';
-import { NEAR, twoParts, dusty, jeepBody, truckBody, wheel, JEEP, TRUCK, COL } from './props.js';
+import { NEAR, twoParts, dusty, jeepBody, truckBody, doorsOf, wheel, JEEP, TRUCK, COL } from './props.js';
 import { Car, hullOf, jeepCab, sit } from './vehicle.js';
 import { CharacterModel } from './character.js';
 import { ROLES } from './soldier.js';
 import { clamp, damp } from './util.js';
 import { dress } from './surface.js';
 import { beam, clipBeam } from './torch.js';
+import { Visit } from './visit.js';
 
 const KINDS = {
   jeep: { spec: JEEP, crew: ['rifle', 'scout'], cruise: 10.5, axle: 1.6, len: 2.7, colliders: [-1.5, 0, 1.5] },
   truck: { spec: TRUCK, crew: ['rifle', 'rifle', 'scout'], cruise: 8.5, axle: 2.45, len: 3.6, colliders: [-2.4, -0.8, 0.8, 2.4] },
 };
 const burnt = dress(new THREE.MeshLambertMaterial({ color: '#2f2b28' }), 'chipped', { tile: 1.6 });
-const hulls = new Map(); const tyres = new Map();
+const hulls = new Map(), tyres = new Map(), doorSets = new Map();
 function vehicleMesh(kind, desert) {
   const key = kind + desert, K = KINDS[kind];
   if (!hulls.has(key)) {
     const [c, dark] = desert ? [COL.tan, COL.tanDark] : [COL.olive, COL.oliveDark];
-    hulls.set(key, twoParts(kind === 'jeep' ? jeepBody(c, dark) : truckBody(c, dark, desert ? COL.canvasTan : COL.canvas)).map((g) => dusty(bakeGeometry(g))));
+    const D = [new THREE.Group(), new THREE.Group()];
+    hulls.set(key, twoParts(kind === 'jeep' ? jeepBody(c, dark, D) : truckBody(c, dark, desert ? COL.canvasTan : COL.canvas, true, D)).map((g) => dusty(bakeGeometry(g))));
+    doorSets.set(key, doorsOf(kind, D));
   }
   if (!tyres.has(kind)) { const t = new THREE.Group(); wheel(t, K.spec.wheelR, kind === 'jeep' ? 0.36 : 0.4, 0, 0, 0); tyres.set(kind, dusty(bakeGeometry(t), -K.spec.wheelR)); }
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const hull = hullOf(hulls.get(key)); body.add(hull);
   const wheels = K.spec.wheels.map(([x, z]) => { const m = new THREE.Mesh(tyres.get(kind), vertexMat); m.position.set(x, K.spec.wheelR, z); m.rotation.order = 'YXZ'; m.castShadow = true; body.add(m); return m; });
   // headlights, for dusk and for being seen coming
-  return { root, body, hull, wheels, cab: jeepCab(body, kind === 'truck') };
+  const cab = jeepCab(body, kind === 'truck'), set = doorSets.get(key); cab.ray = cab.glass.geometry; cab.glass.geometry = set.rest; // (a round still meets all of it: rayHit)
+  const doors = set.doors.map((d) => { const g = new THREE.Group(); g.position.set(...d.at); const m = new THREE.Mesh(d.body, vertexMat), p = new THREE.Mesh(d.pane, cab.glass.material); m.castShadow = m.receiveShadow = true; p.renderOrder = 2; g.add(m, p); body.add(g); return { g, grip: d.grip }; });
+  return { root, body, hull, wheels, cab, doors };
 }
 
 export class Traffic {
@@ -53,7 +58,7 @@ export class Traffic {
       const desert = W.biomeId(mid.x, mid.z) === 'desert', mesh = vehicleMesh(kind, desert);
       game.scene.add(mesh.root);
       const v = { kind, K: KINDS[kind], mesh, route, desert, s: route.len * rnd(), dir: rnd() < 0.5 ? 1 : -1, speed: 0, wait: 0, yaw: 0, tilt: 0, roll: 0, spin: 0,
-        pos: new THREE.Vector3(), colliders: [], crew: [], state: 'drive', group: newGroup(), since: 0 };
+        pos: new THREE.Vector3(), colliders: [], crew: [], doors: [0, 0], state: 'drive', group: newGroup(), since: 0 };
       v.group.crew = true;
       for (const role of v.K.crew) { const b = campaign.recruit(role); b.reserve = true; b.group = v.group; v.group.members.push(b); v.crew.push(b); }
       this.place(v, true);
@@ -87,7 +92,7 @@ export class Traffic {
     const pts = [...inner(r.a, A[0], A[1]), ...inner(r.b, B[0], B[1]).reverse()];
     const segs = []; let len = 0;
     for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z); segs.push(l); len += l; }
-    return { pts, segs, len };
+    return { pts, segs, len, a: r.a, b: r.b };
   }
   // where along the route s metres is, and which way it runs there
   at(route, s, out) {
@@ -108,8 +113,14 @@ export class Traffic {
     const W = this.g.world, p = this.at(v.route, v.s, _at);
     // aim at a point a little ahead, so corners are taken in an arc
     const q = this.at(v.route, v.s + v.dir * 4, _ah), hx = q.x - p.x, hz = q.z - p.z;
-    const want = Math.hypot(hx, hz) > 0.2 ? Math.atan2(-hx, -hz) : Math.atan2(-p.dx * v.dir, -p.dz * v.dir);
-    if (snap) v.yaw = want; else { let d = want - v.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); v.yaw += d * (1 - Math.exp(-dt * 3)); v.steer = clamp(d * 2, -1, 1); }
+    const want = (Math.hypot(hx, hz) > 0.2 ? Math.atan2(-hx, -hz) : Math.atan2(-p.dx * v.dir, -p.dz * v.dir)) + (v.rev ? Math.PI : 0); // (backing up: tail first)
+    if (snap) v.yaw = want; else { let d = want - v.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); v.yaw += d * (1 - Math.exp(-dt * 3)); v.steer = clamp(d * (v.rev ? -2 : 2), -1, 1); }
+    if (snap) v.off = null; else if (v.off) { const k = Math.exp(-dt * 1.2); v.off.x *= k; v.off.z *= k; if (Math.abs(v.off.x) + Math.abs(v.off.z) < 0.01) v.off = null; } // (eased back onto the line of the road after a turn)
+    this.stand(v, p.x + (v.off ? v.off.x : 0), p.z + (v.off ? v.off.z : 0), snap, dt);
+  }
+  // on the ground there, the way it is turned
+  stand(v, px, pz, snap, dt) {
+    const W = this.g.world, p = { x: px, z: pz };
     v.pos.set(p.x, W.heightAt(p.x, p.z), p.z);
     const m = v.mesh, fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw), rx = -fz, rz = fx, A = v.K.axle;
     const h = (a, b) => W.heightAt(p.x + fx * a + rx * b, p.z + fz * a + rz * b);
@@ -119,7 +130,7 @@ export class Traffic {
     v.pos.y = Math.max(v.pos.y, (h(A, 0) + h(-A, 0)) / 2);
     m.root.position.copy(v.pos); m.root.rotation.set(0, v.yaw, 0);
     m.body.rotation.set(v.tilt, 0, v.roll);
-    v.spin += (v.speed / v.K.spec.wheelR) * dt;
+    v.spin += ((v.rev && !(v.turn && v.turn.leg) ? -1 : 1) * v.speed / v.K.spec.wheelR) * dt;
     m.wheels.forEach((w, i) => { w.rotation.x = -v.spin; w.rotation.y = v.K.spec.wheels[i][1] < 0 ? (v.steer || 0) * 0.4 : 0; });
   }
 
@@ -141,10 +152,12 @@ export class Traffic {
       const cd = Math.hypot(v.pos.x - cam.x, v.pos.z - cam.z);
       v.mesh.root.visible = cd < Math.min(320, fog); v.mesh.hull.userData.bits.visible = cd < NEAR;
       if (v.state === 'drive') this.drive(v, dt, d);
+      else if (v.state === 'visit') { v.visit.update(dt, d); if (v.visit && v.visit.lent) v.mesh.root.visible = false; }
       // long after a fight, with nobody about, the road gets a fresh vehicle and crew
       else if (d > 350 && g.time - v.since > 180 && !v.group.hot) this.reset(v);
       if (v.mesh.cab) this.ride(v, dt, cd); this.lights(v, cd);
-      const solid = d < 70 && v.state !== 'gone'; // (gone: left for the taking, a Car of its own now, with its own solidity)
+      for (let i = 0; i < 2; i++) { const a = v.doors[i] * (i ? 1.15 : -1.15), q = v.mesh.doors[i].g; if (q.rotation.y !== a) q.rotation.y = a; }
+      const solid = d < 70 && v.state !== 'gone' && !(v.visit && v.visit.lent); // (gone: left for the taking, a Car of its own now, with its own solidity)
       if (solid && (v.state === 'drive' && v.speed > 0.05 || !v.colliders.length)) this.collide(v, true);
       else if (!solid && v.colliders.length) this.collide(v, false);
       if (v.state === 'drive' && v.speed > 1 && d < loudD) { loud = v; loudD = d; }
@@ -154,7 +167,7 @@ export class Traffic {
 
   // Headlights after dark: two lamps in the air, and one real light between them on the road ahead.
   lights(v, cd) {
-    const g = this.g, on = !!(g.tod && g.tod.night) && v.state === 'drive' && v.mesh.root.visible && cd < 230;
+    const g = this.g, on = !!(g.tod && g.tod.night) && (v.state === 'drive' || (v.visit && v.visit.phase !== 'patrol')) && v.mesh.root.visible && cd < 230;
     if (!v.lamps) { if (!on) return; const T = v.kind === 'truck'; v.lamps = [-1, 1].map((s) => { const b = beam({ haze: 3.2, spread: 0.2, w: 0.08, range: 60, angle: 0.5, power: 75, bright: 1.1, lens: 3, real: s < 0 }); b.position.set(s * (T ? 0.86 : 0.67), T ? 1.13 : 1.06, T ? -3.74 : -2.76); b.rotation.x = -0.07; v.mesh.body.add(b); return b; }); }
     for (const b of v.lamps) b.visible = on; if (on && (v.clipT = (v.clipT || 0) - 1) <= 0) { v.clipT = cd < 60 ? 3 : 10; for (const b of v.lamps) clipBeam(b, g.physics); }
   }
@@ -162,7 +175,7 @@ export class Traffic {
   ride(v, dt, cd) {
     const on = v.state === 'drive' && cd < 85 && v.mesh.root.visible;
     if (!on) { if (v.men) for (const m of v.men) m.root.visible = false; return; }
-    if (!v.men) v.men = v.K.crew.slice(0, 2).map((role) => { const m = new CharacterModel(ROLES[role].outfit); this.g.scene.add(m.root); return m; });
+    if (!v.men) v.men = v.crew.slice(0, Math.min(2, v.aboard ?? 2)).map(({ role }) => { const m = new CharacterModel(ROLES[role].outfit); this.g.scene.add(m.root); return m; });
     v.men.forEach((m, i) => { m.root.visible = true; RIDER.seat = i ? 'pass' : 'car'; RIDER.steer = v.steer || 0; m.update(dt, RIDER); sit(v.mesh.cab.seats[i], m); if (v.down && v.down.has(i)) { v.slump = Math.min(1, (v.slump || 0) + dt * 3); m.torso.rotation.x -= 0.62 * v.slump; m.torso.rotation.z += (i ? 0.3 : -0.25) * v.slump; m.head.rotation.x -= 0.75 * v.slump; } });
     v.mesh.cab.steering.rotation.z = (v.steer || 0) * 0.9;
   }
@@ -171,10 +184,10 @@ export class Traffic {
   rayHit(o, d, maxT) {
     let best = null;
     for (const v of this.list) {
-      if (v.state !== 'drive' || !v.men || !v.men[0].root.visible || !v.mesh.cab) continue;
+      if (v.state !== 'drive' || !v.men || !v.men[0] || !v.men[0].root.visible || !v.mesh.cab) continue;
       _t.copy(v.pos).setY(v.pos.y + 1.6).sub(o); const far = _t.dot(d); if (far < -3 || far > maxT + 4 || _t.lengthSq() - far * far > 14) continue;
       const B = v.mesh.body; B.updateWorldMatrix(true, false); _im.copy(B.matrixWorld).invert(); _ray.origin.copy(o).applyMatrix4(_im); _ray.direction.copy(d).transformDirection(_im);
-      const P = v.mesh.cab.glass.geometry.attributes.position; let glass = -1;
+      const P = v.mesh.cab.ray.attributes.position; let glass = -1;
       for (let k = 0; k < P.count; k += 3) { if (!_ray.intersectTriangle(_e.fromBufferAttribute(P, k), _p1.fromBufferAttribute(P, k + 1), _p2.fromBufferAttribute(P, k + 2), false, _t)) continue; const t = _t.distanceTo(_ray.origin); if (glass < 0 || t < glass) glass = t; }
       if (glass < 0) continue;
       v.men.forEach((m, i) => {
@@ -193,18 +206,16 @@ export class Traffic {
 
   drive(v, dt, d) {
     const g = this.g, pl = g.player;
-    // at either end: engine idling a while, then turn round, unseen, and head back
+    if (v.turn) return this.turnRound(v, dt);
+    // at either end, with nobody near: a while standing there. Near enough to be seen, they get out and have a look round.
     if (v.wait > 0) {
       if (v.alarm) { v.alarm = false; v.wait = 0; return this.dismount(v, true); } // shot at where it stands
       if (v.mesh.root.position.distanceToSquared(v.pos) > 0.01) this.place(v, true); // (it got here unseen, where only its place on the road was kept)
       v.wait -= dt; v.speed = 0;
-      if (v.wait <= 0) {
-        const p = v.pos, seen = Math.hypot(p.x - g.camera.position.x, p.z - g.camera.position.z) < 90;
-        if (seen) v.wait = 3; else { v.dir = -v.dir; this.place(v, true); }
-      }
+      if (d < 180 && !v.dead) { v.wait = 0; new Visit(this, v); } else if (v.wait <= 0) this.leave(v);
       return;
     }
-    const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw);
+    const back = v.rev ? -1 : 1, fx = -Math.sin(v.yaw) * back, fz = -Math.cos(v.yaw) * back; // the way it is moving
     // trouble: someone in the road ahead, a fight nearby, or the player spotted close by
     const ox = pl.pos.x - v.pos.x, oz = pl.pos.z - v.pos.z, ahead = ox * fx + oz * fz, side = Math.abs(ox * fz - oz * fx);
     const inRoad = pl.alive && ahead > 0 && ahead < 14 && side < 2.6 && Math.abs(pl.pos.y - v.pos.y) < 3;
@@ -214,21 +225,76 @@ export class Traffic {
     const left = v.dir > 0 ? v.route.len - v.s : v.s;
     let target = left < 18 ? Math.max(2.5, left * 0.35) : v.K.cruise;
     if (Math.abs(v.steer || 0) > 0.4) target = Math.min(target, 5);
+    if (v.rev) target = 2.6;
     if (inRoad || v.alarm || this.blocked(v, fx, fz)) target = 0;
     v.speed = damp(v.speed, target, v.dead ? 1.1 : v.alarm ? 5 : target < v.speed ? 3 : 0.8, dt);
     v.s += v.speed * v.dir * dt;
-    if (left < 0.6) { v.s = v.dir > 0 ? v.route.len : 0; v.speed = 0; v.wait = 25 + Math.random() * 35; }
+    if (left < 0.6) { v.speed = 0; v.rev = false; if (d < 180 && !v.dead) return void new Visit(this, v); v.wait = 25 + Math.random() * 35; }
+    if (v.rev) { // out through the gate backwards, until there is room to turn round, or nobody looking
+      if (!this.watched(v, d)) { v.rev = false; this.place(v, true); return; }
+      if ((v.lookT = (v.lookT || 0) - dt) <= 0 && Math.abs(v.s - v.revAt) > 4 && !g.world.inBase(v.pos.x, v.pos.z, 4)) { v.lookT = 0.4; v.turn = this.planTurn(v); if (v.turn) return; }
+    }
     if (v.mesh.root.visible || d < 300) this.place(v, false, dt);
     else { const p = this.at(v.route, v.s, _at); v.pos.set(p.x, g.world.heightAt(p.x, p.z), p.z); }
   }
+  // is anybody there to see it swing round on the spot?
+  watched(v, d) {
+    const c = this.g.camera; if (d > 230) return false; if (d < 30) return true;
+    _t.copy(v.pos).setY(v.pos.y + 1).sub(c.position); const l = _t.length(); c.getWorldDirection(_e); return _e.dot(_t) / l > Math.cos((c.fov * c.aspect / 2 + 12) * Math.PI / 180) || d < 60;
+  }
+  // off again, the way it came: tail first out of a gate, or simply turned about if nobody can see
+  leave(v) {
+    const p = this.g.player.pos, d = Math.hypot(v.pos.x - p.x, v.pos.z - p.z);
+    v.dir = -v.dir; v.wait = 0; v.speed = 0; v.turn = null; v.lookT = 0; v.revAt = v.s; v.rev = this.watched(v, d); if (!v.rev) this.place(v, true);
+  }
+  // Turning round in three moves: back into the side of the road on full lock, then forward out of it the other way. p: where it
+  // starts, h: the way it faces, n: the side it backs into, R: how tight it turns. Null if there is something in the way.
+  planTurn(v) {
+    const g = this.g, W = g.world, P = g.physics, hx = -Math.sin(v.yaw), hz = -Math.cos(v.yaw), R = v.kind === 'jeep' ? 5.6 : 7.2, L = v.K.len;
+    const ns = v.s + v.dir * 2 * R; if (ns < 3 || ns > v.route.len - 3) return null;
+    const e = this.at(v.route, ns, {}); if (Math.hypot(e.x - v.pos.x + hx * 2 * R, e.z - v.pos.z + hz * 2 * R) > 1.2) return null; // the road bends here
+    this.collide(v, false);
+    for (const s of Math.random() < 0.5 ? [1, -1] : [-1, 1]) {
+      const t = { p: v.pos.clone(), yaw: v.yaw, hx, hz, nx: -hz * s, nz: hx * s, R, a: 0, leg: 0, hold: 0.35, s }; let ok = true;
+      for (let k = 0; k <= 12 && ok; k++) {
+        const q = this.turnAt(t, k < 6 ? 0 : 1, (k % 6) / 6 * Math.PI / 2, _tq), fx = -Math.sin(q.yaw), fz = -Math.cos(q.yaw); let y0 = null;
+        for (const m of [-L, 0, L]) { const x = q.x + fx * m, z = q.z + fz * m, y = W.heightAt(x, z); if (P.blockedAt(x, z, y + 0.3, 1.25) || W.inWater(x, z, y) || W.inBase(x, z, 1.5) || (y0 !== null && Math.abs(y - y0) > 1.3)) { ok = false; break; } y0 = y; }
+      }
+      if (ok) return t;
+    }
+    return null;
+  }
+  turnAt(t, leg, a, out) {
+    const c = Math.cos(a), n = Math.sin(a), { p, R, hx, hz, nx, nz } = t; let fx, fz;
+    if (!leg) { out.x = p.x + nx * R - R * (nx * c + hx * n); out.z = p.z + nz * R - R * (nz * c + hz * n); fx = hx * c - nx * n; fz = hz * c - nz * n; }
+    else { out.x = p.x + nx * R - hx * 2 * R + R * (hx * c - nx * n); out.z = p.z + nz * R - hz * 2 * R + R * (hz * c - nz * n); fx = -(nx * c + hx * n); fz = -(nz * c + hz * n); }
+    out.yaw = Math.atan2(-fx, -fz); return out;
+  }
+  turnRound(v, dt) {
+    const t = v.turn, g = this.g, pl = g.player;
+    if (v.alarm && v.speed < 0.6) { v.alarm = false; v.turn = null; v.rev = false; return this.dismount(v, true); }
+    const way = t.leg ? 1 : -1, fx = -Math.sin(v.yaw) * way, fz = -Math.cos(v.yaw) * way, ox = pl.pos.x - v.pos.x, oz = pl.pos.z - v.pos.z, ah = ox * fx + oz * fz;
+    const stop = v.alarm || (t.hold -= dt) > 0 || (ah > 0 && ah < 7 && Math.abs(ox * fz - oz * fx) < 2.2) || this.blocked(v, fx, fz, 6);
+    v.speed = damp(v.speed, stop ? 0 : t.leg ? 2.6 : 2.0, stop ? 6 : 2, dt); t.a += v.speed / t.R * dt;
+    v.steer = damp(v.steer || 0, t.hold > 0 && t.leg ? 0 : (t.leg ? -1 : 1) * t.s, 5, dt);
+    if (t.a >= Math.PI / 2) {
+      if (!t.leg) { t.leg = 1; t.a = 0; t.hold = 0.7; v.speed = 0; } // into first
+      else { v.s += v.dir * 2 * t.R; v.turn = null; v.rev = false; const e = this.at(v.route, v.s, _tq); v.off = { x: v.pos.x - e.x, z: v.pos.z - e.z }; this.place(v, false, dt); return; }
+    }
+    const q = this.turnAt(t, t.leg, t.a, _tq); v.yaw = q.yaw; this.stand(v, q.x, q.z, false, dt);
+  }
   // one of their own walking in the road ahead
-  blocked(v, fx, fz) {
+  blocked(v, fx, fz, far = 11) {
+    if (v.speed > 2) v.heldT = 0;
     for (const b of this.g.bots) {
       if (!b.alive || b.mode !== 'ground') continue;
       const ox = b.pos.x - v.pos.x, oz = b.pos.z - v.pos.z;
       if (Math.abs(ox) > 16 || Math.abs(oz) > 16) continue;
       const a = ox * fx + oz * fz;
-      if (a > 0 && a < 11 && Math.abs(ox * fz - oz * fx) < 2.4) return true;
+      const side = ox * fz - oz * fx; if (!(a > -2 && a < far + 5) || Math.abs(side) > 2.4) continue;
+      // he sees it coming and gets out of the road: a gate guard's post may be all but on it
+      if (b.state === 'calm' && !b.script && !b.grab && b.orders && b.orders.type !== 'tower') { const s = side < 0 ? -1 : 1, w = 2.7 - Math.abs(side); b.aside = { x: b.pos.x + fz * s * w, z: b.pos.z - fx * s * w, t: this.g.time + 2.5, v }; }
+      if (a > 0 && a < far && Math.abs(side) < 1.7 && (v.heldT = (v.heldT || 0) + 1) < 900) return true; // (not for ever, if he is stuck there)
     }
     return false;
   }
@@ -249,7 +315,8 @@ export class Traffic {
     v.state = 'stopped'; v.speed = 0; v.since = this.g.time;
     this.collide(v, true);
     const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw), rx = -fz, rz = fx;
-    v.crew.forEach((b, i) => {
+    v.rev = false; v.turn = null;
+    v.crew.slice(0, v.aboard ?? v.crew.length).forEach((b, i) => {
       const o = i % 2 ? 1 : -1, back = 0.5 - i * 1.2, x = v.pos.x + rx * o * 2.1 + fx * back, z = v.pos.z + rz * o * 2.1 + fz * back;
       b.deploy(x, z, g.physics.groundAt(x, z, g.world.heightAt(x, z) + 1, 0.3), v.yaw, v.group, { type: 'post', x, z, yaw: v.yaw + o * 1.2 });
       b.reserve = false;
@@ -258,18 +325,21 @@ export class Traffic {
     });
     if (hot) { v.group.hot = true; v.group.hotSince = v.group.seenAt = g.time; v.group.at.copy(g.player.pos); }
     // a 4x4 left by the roadside can be taken
-    if (v.kind === 'jeep') {
-      this.collide(v, false);
-      v.mesh.root.removeFromParent();
-      if (v.men) for (const m of v.men) m.root.visible = false;
-      const car = (v.car = new Car(g, v.pos.clone(), v.yaw, v.desert ? 'tan' : 'olive')); car.park(); this.c.vehicles.push(car);
-      v.state = 'gone';
-    }
+    if (v.kind === 'jeep') this.hand(v);
+  }
+  hand(v) {
+    const g = this.g; this.collide(v, false);
+    v.mesh.root.removeFromParent();
+    if (v.men) for (const m of v.men) m.root.visible = false;
+    const car = (v.car = new Car(g, v.pos.clone(), v.yaw, v.desert ? 'tan' : 'olive')); car.park(); this.c.vehicles.push(car);
+    v.state = 'gone';
   }
   // back on the road as new, crew inside
   reset(v) {
     const g = this.g;
-    for (const b of v.crew) { b.alive = false; b.mode = 'off'; b.model.root.visible = false; b.reserve = true; }
+    if (v.visit) { if (v.visit.lent) v.visit.takeBack(); v.visit = null; } v.aboard = undefined; v.doors[0] = v.doors[1] = 0; v.rev = false; v.turn = null;
+    for (const d of v.mesh.doors) d.g.visible = true; if (v.men) { for (const m of v.men) m.root.removeFromParent(); v.men = null; }
+    for (const b of v.crew) { b.script = null; b.animState.riding = false; b.animState.seat = null; b.animState.touch = null; b.alive = false; b.mode = 'off'; b.model.root.visible = false; b.reserve = true; }
     v.group.hot = false; v.group.searchUntil = v.group.waryUntil = -1;
     if (v.car && v.car !== g.player.ride) { const i = this.c.vehicles.indexOf(v.car); if (i >= 0) { v.car.unpark(); v.car.mesh.root.removeFromParent(); this.c.vehicles.splice(i, 1); } }
     v.car = null; v.down = null; v.hurt = null; v.dead = false; v.slump = 0;
@@ -285,7 +355,7 @@ export class Traffic {
     for (const v of this.list) {
       if (v.state === 'wreck' || v.state === 'gone') continue;
       if (v.pos.distanceTo(p) > radius * 0.7 + 2) continue;
-      const inside = v.state === 'drive';
+      const inside = v.state === 'drive'; if (v.visit) { if (v.visit.lent) continue; for (const b of v.crew) if (b.script) b.script.abort(); v.visit = null; } for (const d of v.mesh.doors) d.g.visible = false; v.doors[0] = v.doors[1] = 0;
       v.state = 'wreck'; v.speed = 0; v.since = this.g.time;
       shatter(v.mesh.body, _e.copy(v.pos).setY(v.pos.y + 0.9), { keep: 0.55, pieces: 30 }); // blown to pieces (see debris.js)
       v.mesh.hull.visible = false; for (const w of v.mesh.wheels) w.visible = false; if (v.mesh.cab) v.mesh.cab.glass.visible = v.mesh.cab.col.visible = false;
@@ -296,4 +366,4 @@ export class Traffic {
   }
 }
 const RIDER = { speed: 0, back: false, crouch: false, onGround: true, mode: 'ground', pitch: 0, weapon: 'none', recoil: 0, using: false, riding: true, seat: 'car', steer: 0 };
-const _at = {}, _ah = {}, _e = new THREE.Vector3(), _t = new THREE.Vector3(), _p1 = new THREE.Vector3(), _p2 = new THREE.Vector3(), _im = new THREE.Matrix4(), _ray = new THREE.Ray();
+const _at = {}, _ah = {}, _tq = {}, _e = new THREE.Vector3(), _t = new THREE.Vector3(), _p1 = new THREE.Vector3(), _p2 = new THREE.Vector3(), _im = new THREE.Matrix4(), _ray = new THREE.Ray();

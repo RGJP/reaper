@@ -71,7 +71,7 @@ export class Soldier extends Actor {
     this.crouch = false; this.found = false; this.missed = false; this.diedAt = undefined; this.checking = false; this.dragged = false; this.grab = null; this.animState.held = 0; this.animState.faceDown = null; this.animState.hauled = null; this.lastAttacker = null; this.attackedAt = -99; this.kills = 0; this.supp = 0;
     this.weapon.mag = WEAPONS[this.weapon.id].mag;
     this.yawV = 0; this.duckT = 0; this.shock = null; this.hurtBack = false; this.look = this.leanF = this.leanR = 0; this.stride = 0.93 + this.rng() * 0.14; // (no two men walk alike)
-    this.nades = this.role === 'sniper' ? 0 : this.role === 'heavy' ? 2 : 1; this.throwT = 0; this.nadeT = 3;
+    this.script = null; this.nades = this.role === 'sniper' ? 0 : this.role === 'heavy' ? 2 : 1; this.throwT = 0; this.nadeT = 3;
     this.stand();
     this.thinkT = this.rng() * 0.4; this.stuckT = 0; this.detourT = 0; this.side = this.rng() < 0.5 ? 1 : -1;
     this.lastPos = this.pos.clone(); this.stepT = 0; this.senseAt = this.game.time;
@@ -418,6 +418,11 @@ export class Soldier extends Actor {
     if (this.grab) { // in the player's hands
       if (g.player.finisher !== this.grab) { this.grab = null; this.animState.held = 0; } else { this.vel.set(0, 0, 0); this.model.root.visible = true; this.animState.held = this.grab.t > 0.12 ? 1 : 0; this.updateModel(dt); return; }
     }
+    if (this.script) { // getting into a vehicle or out of it (visit.js), with his eyes open
+      if ((this.thinkT -= dt) <= 0) { this.thinkT = 0.25; this.perceive(); }
+      if (this.state === 'calm' && !this.shock && !(this.flashT > 0) && !(this.duckT > 0) && !this.flee) { this.script.run(dt); return; }
+      if (this.script) this.script.abort();
+    }
     if (this.throwT > 0) { this.throwT -= dt; this.animState.knife = Math.max(0, this.throwT / 0.45); }
     this.thinkT -= dt;
     if (this.thinkT <= 0) {
@@ -478,6 +483,9 @@ export class Soldier extends Actor {
 
   doCalm(dt) {
     const o = this.orders;
+    if (this.aside) { // out of the way of a vehicle, and a look at who is in it
+      const q = this.aside; if (this.game.time > q.t) { this.aside = null; this.path = null; } else { if (Math.hypot(q.x - this.pos.x, q.z - this.pos.z) > 0.35) this.go = { x: q.x, z: q.z, speed: 1.7, direct: true, near: true }; else this.face = Math.atan2(-(q.v.pos.x - this.pos.x), -(q.v.pos.z - this.pos.z)); return; }
+    }
     if (o.type === 'patrol') {
       const lead = o.lead;
       if (lead && lead !== this && lead.alive && lead.calm) { // second man: keep a couple of paces back

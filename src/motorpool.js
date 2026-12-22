@@ -4,6 +4,7 @@
 // props.js has (they import each other), so there are only functions at the top level.
 import * as THREE from 'three';
 import { chamfer } from './body.js';
+import { bakeGeometry } from './merge.js';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, COL, cyl, paint, wheel } from './props.js';
 
@@ -82,7 +83,8 @@ const flap = (g, x, y, z) => { box(g, COL.black, 0.36, 0.34, 0.014, x, y, z, 0.0
 
 // ---------------- the armoured 4x4, about 5.4 m long ----------------
 const LEAN = (y) => 0.985 - Math.max(0, y - 1.46) * 0.17; // its cabin leans in toward the roof
-export function jeepBody(c = COL.tan, dark = COL.tanDark) {
+// doors: two groups for the front doors, left and right, to be drawn apart so that they can open (see doorsOf)
+export function jeepBody(c = COL.tan, dark = COL.tanDark, doors = null) {
   const g = new THREE.Group(), WX = -0.45, R = 0.61, AY = 0.5;
   chassis(g, -2.45, 2.5, 0.62, 0.95, [-1.62, 1.6], 0.52);
   // the engine under a crowned bonnet, wings either side of it cut round the wheels, a flared lip over each
@@ -112,9 +114,10 @@ export function jeepBody(c = COL.tan, dark = COL.tanDark) {
     beam(g, c, 0.075, 0.1, [s * 0.935, 1.455, -1.2], [s * 0.845, 2.13, -0.715]); beam(g, COL.black, 0.03, 0.03, [s * 0.885, 1.47, -1.2], [s * 0.8, 2.1, -0.735]);
     beam(g, c, 0.07, 0.13, P(1.45, 0.225), P(2.12, 0.225)); beam(g, c, 0.07, 0.17, P(1.45, 1.17), P(2.12, 1.17)); beam(g, c, 0.07, 0.06, P(2.08, -0.72), P(2.08, 1.25)); rod(g, dark, 0.013, [s * 0.885, 2.13, -0.74], [s * 0.885, 2.13, 1.28], 6);
     for (const [z0, z1] of [[-0.97, 0.205], [0.24, 0.975]]) { // each door: its skin with a pressed panel, inner trim, hinges, handle, a seal round the glass
-      slab(g, c, [[z0, 0.66], [z1, 0.66], [z1, 1.465], [z0, 1.465]], s * 0.91, s * 0.995, 0.018); slab(g, c, [[z0 + 0.12, 0.8], [z1 - 0.12, 0.8], [z1 - 0.12, 1.24], [z0 + 0.12, 1.24]], s * 0.98, s * 1.012, 0.012); slab(g, dark, [[z0 + 0.04, 0.74], [z1 - 0.04, 0.74], [z1 - 0.04, 1.4], [z0 + 0.04, 1.4]], s * 0.88, s * 0.912, 0.01);
-      for (const y of [0.82, 1.32]) { cyl(g, dark, 0.02, 0.02, 0.12, s * 1.012, y, z0 + 0.012, 0, 0, 0, 8); soft(g, dark, 0.016, 0.07, 0.11, s * 1.0, y, z0 + 0.07, 0.006); }
-      soft(g, COL.black, 0.02, 0.08, 0.2, s * 1.0, 1.345, z1 - 0.16, 0.008); rod(g, COL.black, 0.011, [s * 1.03, 1.35, z1 - 0.24], [s * 1.03, 1.35, z1 - 0.09], 6); rod(g, COL.black, 0.012, [s * 0.87, 1.22, z0 + 0.3], [s * 0.87, 1.22, z1 - 0.2], 6); beam(g, COL.black, 0.02, 0.018, P(1.478, z0 + 0.02), P(1.478, z1 - 0.02));
+      const D = doors && z0 < 0 ? doors[s < 0 ? 0 : 1] : g;
+      slab(D, c, [[z0, 0.66], [z1, 0.66], [z1, 1.465], [z0, 1.465]], s * 0.91, s * 0.995, 0.018); slab(D, c, [[z0 + 0.12, 0.8], [z1 - 0.12, 0.8], [z1 - 0.12, 1.24], [z0 + 0.12, 1.24]], s * 0.98, s * 1.012, 0.012); slab(D, dark, [[z0 + 0.04, 0.74], [z1 - 0.04, 0.74], [z1 - 0.04, 1.4], [z0 + 0.04, 1.4]], s * 0.88, s * 0.912, 0.01);
+      for (const y of [0.82, 1.32]) { cyl(D, dark, 0.02, 0.02, 0.12, s * 1.012, y, z0 + 0.012, 0, 0, 0, 8); soft(D, dark, 0.016, 0.07, 0.11, s * 1.0, y, z0 + 0.07, 0.006); }
+      soft(D, COL.black, 0.02, 0.08, 0.2, s * 1.0, 1.345, z1 - 0.16, 0.008); rod(D, COL.black, 0.011, [s * 1.03, 1.35, z1 - 0.24], [s * 1.03, 1.35, z1 - 0.09], 6); rod(D, COL.black, 0.012, [s * 0.87, 1.22, z0 + 0.3], [s * 0.87, 1.22, z1 - 0.2], 6); beam(D, COL.black, 0.02, 0.018, P(1.478, z0 + 0.02), P(1.478, z1 - 0.02));
     }
     mirror(g, s, 0.97, 1.72, -0.92); seat(g, s * 0.45, 0.96, -0.36); seat(g, s * 0.45, 0.96, 0.7);
     // running board on its brackets, treads across it; a can or a shovel strapped to the back
@@ -154,7 +157,7 @@ export function jeepGlass() {
 // ---------------- the 6x6 cargo truck, about 7.2 m long ----------------
 const LEANT = (y) => 1.075 - Math.max(0, y - 1.88) * 0.11;
 // load: false leaves the bed bare, for what is built on the chassis
-export function truckBody(c = COL.olive, dark = COL.oliveDark, cover = COL.canvas, load = true) {
+export function truckBody(c = COL.olive, dark = COL.oliveDark, cover = COL.canvas, load = true, doors = null) {
   const g = new THREE.Group(), WX = -0.5, AY = 0.56, R = 0.68;
   chassis(g, -3.5, 3.5, 0.86, 0.98, [-2.45, 1.2, 2.45], 0.56);
   // bonnet and wings
@@ -181,8 +184,9 @@ export function truckBody(c = COL.olive, dark = COL.oliveDark, cover = COL.canva
   cyl(g, dark, 0.33, 0.35, 0.05, 0.42, 2.735, -1.6, 0, 0, 0, 22); cyl(g, c, 0.3, 0.3, 0.03, 0.42, 2.77, -1.6, 0, 0, 0, 22); rod(g, COL.black, 0.012, [0.34, 2.8, -1.44], [0.5, 2.8, -1.44], 6); // roof hatch
   for (const s of [-1, 1]) {
     const P = (y, z) => [s * (LEANT(y) - 0.035), y, z]; beam(g, c, 0.075, 0.1, [s * 1.03, 1.86, -2.74], [s * 0.955, 2.6, -2.4]); beam(g, c, 0.07, 0.17, P(1.85, -1.08), P(2.6, -1.08)); beam(g, c, 0.07, 0.06, P(2.56, -2.42), P(2.56, -1.02)); rod(g, dark, 0.014, [s * 1.0, 2.6, -2.42], [s * 1.0, 2.6, -1.0], 6);
-    slab(g, c, [[-2.7, 1.3], [-1.72, 1.3], [-1.72, 1.0], [-1.17, 1.0], [-1.17, 1.875], [-2.7, 1.875]], s * 1.0, s * 1.09, 0.018); slab(g, c, [[-2.52, 1.4], [-1.36, 1.4], [-1.36, 1.68], [-2.52, 1.68]], s * 1.075, s * 1.106, 0.012); slab(g, dark, [[-2.6, 1.24], [-1.24, 1.24], [-1.24, 1.8], [-2.6, 1.8]], s * 0.97, s * 1.004, 0.01);
-    for (const y of [1.42, 1.76]) { cyl(g, dark, 0.022, 0.022, 0.13, s * 1.106, y, -2.685, 0, 0, 0, 8); soft(g, dark, 0.016, 0.08, 0.13, s * 1.093, y, -2.61, 0.006); } soft(g, COL.black, 0.02, 0.09, 0.22, s * 1.093, 1.76, -1.34, 0.008); rod(g, COL.black, 0.012, [s * 1.125, 1.765, -1.43], [s * 1.125, 1.765, -1.27], 6); rod(g, COL.black, 0.014, [s * 1.13, 1.95, -1.05], [s * 1.12, 2.45, -1.05], 7); beam(g, COL.black, 0.02, 0.018, P(1.888, -2.68), P(1.888, -1.18));
+    const D = doors ? doors[s < 0 ? 0 : 1] : g;
+    slab(D, c, [[-2.7, 1.3], [-1.72, 1.3], [-1.72, 1.0], [-1.17, 1.0], [-1.17, 1.875], [-2.7, 1.875]], s * 1.0, s * 1.09, 0.018); slab(D, c, [[-2.52, 1.4], [-1.36, 1.4], [-1.36, 1.68], [-2.52, 1.68]], s * 1.075, s * 1.106, 0.012); slab(D, dark, [[-2.6, 1.24], [-1.24, 1.24], [-1.24, 1.8], [-2.6, 1.8]], s * 0.97, s * 1.004, 0.01);
+    for (const y of [1.42, 1.76]) { cyl(D, dark, 0.022, 0.022, 0.13, s * 1.106, y, -2.685, 0, 0, 0, 8); soft(D, dark, 0.016, 0.08, 0.13, s * 1.093, y, -2.61, 0.006); } soft(D, COL.black, 0.02, 0.09, 0.22, s * 1.093, 1.76, -1.34, 0.008); rod(D, COL.black, 0.012, [s * 1.125, 1.765, -1.43], [s * 1.125, 1.765, -1.27], 6); rod(g, COL.black, 0.014, [s * 1.13, 1.95, -1.05], [s * 1.12, 2.45, -1.05], 7); beam(D, COL.black, 0.02, 0.018, P(1.888, -2.68), P(1.888, -1.18));
     seat(g, s * 0.5, 1.4, -1.68, 0.54);
   }
   beam(g, c, 2.02, 0.06, [0, 1.85, -2.755], [0, 1.9, -2.73]); beam(g, c, 0.05, 0.06, [0, 1.88, -2.74], [0, 2.6, -2.41]); beam(g, c, 1.86, 0.07, [0, 2.55, -2.44], [0, 2.62, -2.4]); for (const x of [-0.6, 0.36]) { rod(g, COL.black, 0.009, [x, 1.92, -2.76], [x + 0.2, 2.25, -2.61], 5); beam(g, COL.black, 0.012, 0.02, [x + 0.05, 2.06, -2.7], [x + 0.32, 2.36, -2.56]); }
@@ -225,6 +229,16 @@ export function truckGlass() {
     panesT = GLASS_POLY(L);
   }
   return new THREE.Mesh(panesT, glassMat());
+}
+
+// The two front doors of a vehicle's cab as pieces of their own: each hung from its hinge, with its window. grip: where a hand
+// takes hold of it, from the hinge. rest: the cab's glass without those two windows.
+const HINGE = { jeep: [0.95, 0, -0.97], truck: [1.04, 0, -2.69] }, GRIP = { jeep: [0.02, 1.35, 1.1], truck: [0.03, 1.77, 1.42] };
+export function doorsOf(kind, groups) {
+  const T = kind === 'truck', H = HINGE[kind], all = (T ? truckGlass() : jeepGlass()).geometry.attributes, V = T ? [[6, 12], [18, 24]] : [[12, 18], [30, 36]]; // (which corners are theirs, in the order the panes are made)
+  const cut = (from) => { const g = new THREE.BufferGeometry(); for (const k of ['position', 'normal']) { const a = []; for (const [i, j] of from) a.push(...all[k].array.slice(i * 3, j * 3)); g.setAttribute(k, new THREE.Float32BufferAttribute(a, 3)); } return g; };
+  const n = all.position.count, rest = cut([[0, V[0][0]], [V[0][1], V[1][0]], [V[1][1], n]]);
+  return { rest, doors: groups.map((q, i) => { const s = i ? 1 : -1, at = [s * H[0], H[1], H[2]], body = dusty(bakeGeometry(q)).translate(-at[0], -at[1], -at[2]), pane = cut([V[i]]).translate(-at[0], -at[1], -at[2]); return { at, body, pane, grip: new THREE.Vector3(s * GRIP[kind][0], GRIP[kind][1], GRIP[kind][2]) }; }) };
 }
 
 // ---------------- the eight-wheeled carrier, about 7 m long ----------------
