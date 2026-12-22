@@ -2,7 +2,7 @@
 // same model is used in first person (viewmodel.js) and in the character's hands, and
 // `pose()` plays firing and reloading on it, including where both hands have to be.
 import * as THREE from 'three';
-import { bakeGeometry } from './merge.js';
+import { bakeGeometry, roomLit } from './merge.js';
 import { ANY_GLSL, LAY, surfUniforms } from './surface.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
@@ -39,6 +39,8 @@ ${SCAN}`)
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
   normal = normalize(normal + normalMatrix * gRel * 0.5); // the scan's scratches and stipple catch the light`);
 };
+
+roomLit(gunMat);
 
 // First person: physically based. Each part's paint says what it is made of: the light greys are bare
 // and parkerised steel, the middle greys anodised aluminium, the near-blacks polymer and rubber, and

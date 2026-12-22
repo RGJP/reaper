@@ -440,7 +440,9 @@ export class Player extends Actor {
     if ((W.biomeAt(p.x, p.z)[1] || 0) < 0.6) return;
     const yaw = Math.atan2(p.x - lx, p.z - lz), side = (this.prSide = -(this.prSide || 1)) * 0.11;
     const x = p.x + Math.cos(yaw) * side, z = p.z - Math.sin(yaw) * side;
-    g.effects.print(x, W.heightAt(x, z), z, yaw);
+    const e = 0.15, nx = W.heightAt(x - e, z) - W.heightAt(x + e, z), nz = W.heightAt(x, z - e) - W.heightAt(x, z + e), nl = Math.hypot(nx, 2 * e, nz);
+    if (2 * e / nl < 0.86) return; // too steep for snow to lie: bare rock takes no print
+    g.effects.print(x, W.heightAt(x, z), z, yaw, side > 0 ? -1 : 1, nx / nl, 2 * e / nl, nz / nl);
   }
   corpseNear() {
     if (this.prone || this.vault || this.climb || this.riding) return null;

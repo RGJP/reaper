@@ -3,7 +3,8 @@
 // geometry (parked scenery) or into a single mesh (things that move or blow up).
 import * as THREE from 'three';
 import { LAY } from './surface.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { jeepBody, jeepGlass, truckBody, truckGlass } from './motorpool.js';
+export { NEAR, twoParts, apc, dusty, jeepBody, jeepGlass, truckBody, truckGlass } from './motorpool.js'; // (the vehicles' bodies)
 
 const mats = new Map();
 export const paint = (color) => { let m = mats.get(color); if (!m) { mats.set(color, (m = new THREE.MeshLambertMaterial({ color }))); const scan = MADE[color] ?? grey(color) ?? rest(color); if (scan) m.userData.lay = LAY[scan]; } return m; };
@@ -72,88 +73,8 @@ export function wheel(g, r, w, x, y, z) {
 export const JEEP = { wheelR: 0.52, wheels: [[-0.95, -1.62], [0.95, -1.62], [-0.95, 1.6], [0.95, 1.6]], w: 2.3, l: 5.4, h: 2.3 };
 // where its driver sits (his feet on the floor; the passenger the same, on the other side) and the wheel in front of him
 export const JEEP_SEAT = [-0.45, 0.74, -0.42], JEEP_WHEEL = [-0.45, 1.4, -0.82];
-export function jeepBody(c = COL.tan, dark = COL.tanDark) {
-  const g = new THREE.Group();
-  // the nose, and the bed behind; between them an open cab
-  side(g, c, [[-2.5, 0.72], [-2.68, 1.0], [-2.6, 1.3], [-1.25, 1.46], [-1.18, 1.46], [-1.18, 0.6], [-2.0, 0.6]], 2.0, 0.08);
-  side(g, c, [[1.2, 0.6], [1.2, 1.56], [1.45, 1.55], [2.55, 1.5], [2.6, 0.8], [2.1, 0.62]], 2.0, 0.08);
-  box(g, dark, 1.86, 0.12, 2.5, 0, 0.67, 0); // floor
-  box(g, c, 1.94, 0.09, 2.02, 0, 2.15, 0.25); box(g, dark, 1.7, 0.02, 1.8, 0, 2.098, 0.25); // roof and its lining
-  box(g, c, 1.94, 0.34, 0.08, 0, 1.6, 1.22); box(g, c, 1.94, 0.12, 0.08, 0, 2.06, 1.22); // the back wall, a window between
-  for (const s of [-1, 1]) {
-    box(g, c, 0.09, 0.86, 2.42, s * 0.95, 1.03, 0.02); // the doors up to the sill, armoured thick
-    box(g, dark, 0.02, 0.66, 2.2, s * 0.9, 1.05, 0.02);
-    box(g, c, 0.09, 0.82, 0.1, s * 0.94, 1.8, -0.965, 0.643); // windscreen pillar
-    box(g, c, 0.09, 0.68, 0.13, s * 0.94, 1.78, 0.22); box(g, c, 0.09, 0.68, 0.2, s * 0.94, 1.78, 1.13); // the pillars between and behind the doors
-    box(g, c, 0.09, 0.05, 2.02, s * 0.945, 2.09, 0.25);
-    // seats: cushion, back and headrest on a frame
-    for (const z of [0, 1]) {
-      const zz = z ? 0.72 : -0.36; box(g, COL.black, 0.44, 0.2, 0.42, s * 0.45, 0.83, zz);
-      box(g, COL.canvas, 0.5, 0.12, 0.5, s * 0.45, 0.96, zz); box(g, COL.canvas, 0.5, 0.62, 0.11, s * 0.45, 1.3, zz + 0.4, 0.12); box(g, COL.canvas, 0.3, 0.17, 0.09, s * 0.45, 1.72, zz + 0.45, 0.12);
-    }
-  }
-  // dash, its dials and a radio, the steering column, the gear lever, the tunnel
-  box(g, COL.black, 1.8, 0.3, 0.26, 0, 1.3, -1.06); box(g, COL.greyDark, 0.42, 0.16, 0.02, JEEP_WHEEL[0], 1.36, -0.925); box(g, COL.oliveDark, 0.34, 0.2, 0.12, 0.1, 1.32, -0.9);
-  for (const e of [-0.1, 0.1]) cyl(g, COL.white, 0.05, 0.05, 0.01, JEEP_WHEEL[0] + e, 1.37, -0.912, Math.PI / 2, 0, 0, 12);
-  cyl(g, COL.black, 0.028, 0.028, 0.32, JEEP_WHEEL[0], 1.335, -0.95, 1.2, 0, 0, 8);
-  box(g, dark, 0.24, 0.2, 1.7, 0, 0.82, -0.2); cyl(g, COL.black, 0.012, 0.016, 0.3, 0, 1.05, -0.55, -0.15, 0, 0, 6); cyl(g, COL.black, 0.03, 0.03, 0.05, 0, 1.2, -0.572, -0.15, 0, 0, 8);
-  box(g, COL.black, 1.5, 0.3, 4.6, 0, 0.45, 0);
-  for (const s of [-1, 1]) {
-    for (const z of [-1.62, 1.6]) { // arches
-      box(g, dark, 0.34, 0.12, 1.5, s * 1.0, 1.17, z); box(g, COL.black, 0.2, 0.5, 1.2, s * 0.93, 0.88, z);
-      box(g, dark, 0.34, 0.34, 0.1, s * 1.0, 1.02, z - 0.75, 0.5); box(g, dark, 0.34, 0.34, 0.1, s * 1.0, 1.02, z + 0.75, -0.5);
-    }
-    for (const z of [0.22, -1.1, 1.16]) box(g, dark, 0.012, 0.78, 0.022, s * 0.997, 1.06, z); // the doors' seams
-    box(g, COL.black, 0.04, 0.05, 0.2, s * 1.02, 1.42, 0.02); box(g, COL.black, 0.04, 0.05, 0.2, s * 1.02, 1.42, 0.86);
-    box(g, COL.black, 0.16, 0.26, 0.1, s * 1.18, 1.75, -0.78); box(g, COL.black, 0.2, 0.04, 0.04, s * 1.08, 1.65, -0.78);
-    box(g, COL.lamp, 0.24, 0.14, 0.05, s * 0.72, 1.1, -2.67); box(g, COL.yellow, 0.1, 0.08, 0.05, s * 0.93, 1.1, -2.62);
-    box(g, COL.red, 0.12, 0.2, 0.05, s * 0.85, 1.2, 2.62);
-    box(g, COL.black, 0.22, 0.07, 1.5, s * 1.02, 0.55, 0); // step
-    box(g, dark, 0.05, 0.05, 0.16, s * 0.6, 0.75, -2.75);
-  }
-  box(g, c, 0.05, 0.8, 0.05, 0, 1.8, -0.975, 0.643); box(g, c, 1.9, 0.05, 0.07, 0, 1.475, -1.2, 0.643); // the split windscreen's middle bar and sill
-  for (let i = -3; i <= 3; i++) box(g, COL.black, 0.07, 0.36, 0.04, i * 0.14, 1.06, -2.69);
-  box(g, dark, 2.0, 0.26, 0.26, 0, 0.72, -2.68); box(g, dark, 2.0, 0.24, 0.2, 0, 0.75, 2.62);
-  box(g, dark, 1.4, 0.02, 0.9, 0, 1.42, -1.9, 0.11); box(g, COL.black, 0.7, 0.03, 0.3, 0, 1.45, -1.75, 0.11);
-  // roof ring and machine gun
-  cyl(g, dark, 0.48, 0.5, 0.14, 0, 2.23, 0.2, 0, 0, 0, 16);
-  for (const s of [-1, 1]) box(g, c, 0.06, 0.4, 0.7, s * 0.46, 2.5, 0.2);
-  box(g, c, 0.4, 0.45, 0.06, -0.28, 2.5, -0.2); box(g, c, 0.4, 0.45, 0.06, 0.28, 2.5, -0.2);
-  box(g, COL.black, 0.12, 0.16, 0.8, 0, 2.5, -0.1); cyl(g, COL.black, 0.025, 0.03, 1.1, 0, 2.53, -0.95, Math.PI / 2); box(g, COL.oliveDark, 0.14, 0.18, 0.24, 0.16, 2.45, -0.05);
-  // load bed: jerry cans, kit bags, spare wheel, antenna
-  box(g, COL.oliveDark, 0.5, 0.36, 0.5, -0.6, 1.7, 1.95); box(g, COL.canvas, 0.8, 0.3, 0.5, 0.3, 1.66, 1.95, 0, 0.2); box(g, COL.olive, 0.2, 0.42, 0.3, 0.85, 1.7, 2.3);
-  cyl(g, COL.tire, 0.45, 0.45, 0.28, 0, 1.25, 2.78, Math.PI / 2, 0, 0, 14); cyl(g, COL.black, 0.012, 0.02, 1.9, -0.85, 2.5, 1.3, 0.12);
-  return g;
-}
-// The 4x4's windows: thick, faintly green glass you can see through. One piece, apart from the hull, as that is baked.
-export const GLASS = new THREE.MeshPhongMaterial({ color: '#5f7a74', specular: '#ffffff', shininess: 110, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide });
-let panes = null, panesT = null;
-const at = (w, h, x, y, z, ry, rx = 0) => new THREE.PlaneGeometry(w, h).applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, 0, 'XYZ')).setPosition(x, y, z));
-export function truckGlass() {
-  if (!panesT) {
-    const L = [];
-    for (const s of [-1, 1]) {
-      const p = new THREE.Shape([[-2.72, 1.88], [-1.17, 1.88], [-1.17, 2.59], [-2.4, 2.59]].map(([z, y]) => new THREE.Vector2(z, y))), a = new THREE.ShapeGeometry(p); a.rotateY(-Math.PI / 2).translate(s * 1.055, 0, 0);
-      L.push(a, at(0.98, 0.82, s * 0.515, 2.235, -2.565, Math.PI, 0.427));
-    }
-    panesT = mergeGeometries(L);
-  }
-  return new THREE.Mesh(panesT, GLASS);
-}
-export function jeepGlass() {
-  if (!panes) {
-    const L = [at(1.7, 0.36, 0, 1.88, 1.22, 0)];
-    for (const s of [-1, 1]) L.push(at(0.86, 0.78, s * 0.455, 1.8, -0.965, Math.PI, 0.643)); // windscreen
-    for (const s of [-1, 1]) { // the front side window follows the slope of the windscreen
-      const p = new THREE.Shape([[-1.17, 1.46], [0.16, 1.46], [0.16, 2.08], [-0.74, 2.08]].map(([z, y]) => new THREE.Vector2(z, y))), a = new THREE.ShapeGeometry(p); a.rotateY(-Math.PI / 2).translate(s * 0.95, 0, 0);
-      L.push(a, at(0.76, 0.62, s * 0.95, 1.77, 0.66, Math.PI / 2));
-    }
-    panes = mergeGeometries(L);
-  }
-  return new THREE.Mesh(panes, GLASS);
-}
 export function jeep(c, dark) {
-  const g = jeepBody(c, dark); g.add(jeepGlass());
+  const g = jeepBody(c, dark); g.add(jeepGlass()); g.userData.vehicle = true;
   const rim = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.016, 6, 18), paint(COL.black)); rim.position.set(...JEEP_WHEEL); rim.rotation.x = -0.35; g.add(rim);
   for (const [x, z] of JEEP.wheels) wheel(g, JEEP.wheelR, 0.36, x, JEEP.wheelR, z);
   return g;
@@ -162,63 +83,10 @@ export function jeep(c, dark) {
 // 6x6 cargo truck with a canvas tilt, about 7 m long.
 export const TRUCK = { wheelR: 0.56, wheels: [[-0.98, -2.45], [0.98, -2.45], [-0.98, 1.2], [0.98, 1.2], [-0.98, 2.45], [0.98, 2.45]], w: 2.4, l: 7.2, h: 2.9 };
 export const TRUCK_SEAT = [-0.5, 1.18, -1.78], TRUCK_WHEEL = [-0.5, 1.84, -2.18];
-export function truckBody(c = COL.olive, dark = COL.oliveDark, cover = COL.canvas) {
-  const g = new THREE.Group();
-  box(g, COL.black, 0.9, 0.24, 6.8, 0, 0.78, 0);
-  // the nose, and behind it an open cab: floor, doors, back wall, pillars, roof
-  side(g, c, [[-3.55, 0.8], [-3.6, 1.5], [-3.5, 1.72], [-2.75, 1.87], [-2.66, 1.87], [-2.66, 0.8]], 2.2, 0.07);
-  box(g, dark, 2.06, 0.1, 1.7, 0, 1.11, -1.83); box(g, c, 2.14, 1.86, 0.09, 0, 1.75, -1.02); box(g, c, 2.14, 0.09, 1.42, 0, 2.63, -1.7); box(g, dark, 1.9, 0.02, 1.3, 0, 2.578, -1.7);
-  box(g, c, 0.05, 0.84, 0.05, 0, 2.235, -2.575, 0.427); box(g, c, 2.1, 0.06, 0.08, 0, 1.885, -2.73, 0.427);
-  for (const s of [-1, 1]) {
-    box(g, c, 0.09, 1.0, 1.7, s * 1.05, 1.36, -1.84); box(g, dark, 0.02, 0.6, 1.5, s * 0.995, 1.5, -1.84);
-    box(g, c, 0.09, 0.88, 0.1, s * 1.045, 2.235, -2.565, 0.427); box(g, c, 0.09, 0.76, 0.16, s * 1.05, 2.24, -1.09);
-    const zz = -1.68; box(g, COL.black, 0.46, 0.2, 0.44, s * 0.5, 1.27, zz); box(g, COL.canvas, 0.54, 0.12, 0.5, s * 0.5, 1.4, zz); box(g, COL.canvas, 0.54, 0.6, 0.1, s * 0.5, 1.75, zz + 0.44, 0.1); box(g, COL.canvas, 0.3, 0.16, 0.08, s * 0.5, 2.15, zz + 0.49, 0.1);
-  }
-  box(g, COL.black, 2.0, 0.32, 0.3, 0, 1.72, -2.5); box(g, COL.greyDark, 0.44, 0.16, 0.02, TRUCK_WHEEL[0], 1.79, -2.34); for (const e of [-0.1, 0.1]) cyl(g, COL.white, 0.05, 0.05, 0.01, TRUCK_WHEEL[0] + e, 1.8, -2.327, Math.PI / 2, 0, 0, 12);
-  cyl(g, COL.black, 0.028, 0.028, 0.3, TRUCK_WHEEL[0], 1.78, -2.3, 1.2, 0, 0, 8); cyl(g, COL.black, 0.012, 0.016, 0.36, 0, 1.34, -2.0, -0.15, 0, 0, 6); cyl(g, COL.black, 0.03, 0.03, 0.05, 0, 1.52, -2.027, -0.15, 0, 0, 8);
-  for (const s of [-1, 1]) {
-    for (const z of [-1.2, -2.6]) box(g, dark, 0.012, 0.95, 0.022, s * 1.098, 1.36, z); // the doors' seams
-    box(g, COL.black, 0.04, 0.05, 0.2, s * 1.12, 1.62, -1.35); box(g, COL.black, 0.14, 0.4, 0.2, s * 1.3, 2.1, -2.45);
-    box(g, dark, 0.5, 0.1, 1.4, s * 0.98, 1.34, -2.5, 0.06); box(g, COL.lamp, 0.26, 0.2, 0.05, s * 0.78, 1.28, -3.62); box(g, COL.yellow, 0.1, 0.1, 0.05, s * 1.0, 1.28, -3.6);
-    cyl(g, dark, 0.28, 0.28, 0.9, s * 0.85, 0.75, -0.4, Math.PI / 2, 0, 0, 10); // tanks
-    box(g, dark, 0.5, 0.06, 2.6, s * 0.98, 1.2, 1.85); box(g, COL.red, 0.2, 0.1, 0.04, s * 0.9, 0.95, 3.5);
-  }
-  for (let i = -4; i <= 4; i++) box(g, COL.black, 0.07, 0.5, 0.05, i * 0.12, 1.3, -3.62);
-  box(g, dark, 2.3, 0.28, 0.24, 0, 0.75, -3.68); box(g, dark, 2.3, 0.1, 1.2, 0, 2.7, -1.75);
-  cyl(g, COL.black, 0.07, 0.07, 1.7, 0.95, 2.3, -0.82); // snorkel exhaust
-  // bed and canvas
-  box(g, dark, 2.35, 0.14, 4.3, 0, 1.16, 1.35);
-  for (const s of [-1, 1]) { box(g, c, 0.08, 0.6, 4.3, s * 1.14, 1.5, 1.35); for (let k = 0; k < 5; k++) box(g, dark, 0.06, 0.62, 0.1, s * 1.19, 1.5, -0.65 + k); }
-  box(g, c, 2.3, 0.6, 0.08, 0, 1.5, -0.8); box(g, c, 2.3, 0.6, 0.08, 0, 1.5, 3.5);
-  const arch = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 4.25, 14, 1, true, -Math.PI / 2, Math.PI), paint(cover));
-  arch.rotation.x = -Math.PI / 2; arch.scale.set(1, 1, 0.55); arch.position.set(0, 2.3, 1.35); g.add(arch);
-  for (const s of [-1, 1]) box(g, cover, 0.05, 0.6, 4.25, s * 1.18, 2.05, 1.35);
-  for (let k = 0; k < 5; k++) { const r = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.035, 5, 12, Math.PI), paint(dark)); r.scale.y = 0.55; r.position.set(0, 2.3, -0.6 + k * 0.98); g.add(r); }
-  box(g, '#2c2c20', 2.2, 1.15, 0.03, 0, 2.2, -0.7);
-  return g;
-}
 export function truck(c, dark, cover) {
-  const g = truckBody(c, dark, cover); g.add(truckGlass());
+  const g = truckBody(c, dark, cover); g.add(truckGlass()); g.userData.vehicle = true;
   const rim = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.016, 6, 18), paint(COL.black)); rim.position.set(...TRUCK_WHEEL); rim.rotation.x = -0.35; g.add(rim);
   for (const [x, z] of TRUCK.wheels) wheel(g, TRUCK.wheelR, 0.4, x, TRUCK.wheelR, z);
-  return g;
-}
-
-// Eight-wheeled armoured carrier with a remote turret.
-export function apc(c = COL.olive, dark = COL.oliveDark) {
-  const g = new THREE.Group();
-  side(g, c, [[-3.3, 1.0], [-3.55, 1.3], [-2.2, 2.0], [3.2, 2.1], [3.4, 1.9], [3.35, 0.9], [2.9, 0.6], [-2.7, 0.6]], 2.5, 0.16);
-  box(g, dark, 2.7, 0.1, 6.0, 0, 1.36, 0.2);
-  for (const z of [-2.2, -0.75, 0.8, 2.25]) for (const s of [-1, 1]) { wheel(g, 0.58, 0.4, s * 1.18, 0.58, z); box(g, COL.black, 0.3, 0.3, 1.1, s * 1.1, 1.15, z); }
-  for (const s of [-1, 1]) {
-    for (let k = 0; k < 3; k++) { box(g, dark, 0.06, 0.34, 1.3, s * 1.26, 1.72, -1.2 + k * 1.5); }
-    box(g, COL.lamp, 0.22, 0.14, 0.08, s * 0.95, 1.42, -3.35, -0.5); cyl(g, dark, 0.16, 0.16, 0.6, s * 1.28, 2.05, 2.5, Math.PI / 2);
-  }
-  box(g, COL.glass, 0.5, 0.1, 0.06, -0.55, 1.95, -2.42, -0.5); box(g, COL.glass, 0.5, 0.1, 0.06, 0.55, 1.95, -2.42, -0.5);
-  cyl(g, dark, 0.75, 0.85, 0.2, 0, 2.18, 0.1, 0, 0, 0, 18); side(g, c, [[-0.9, 2.25], [-0.6, 2.72], [0.7, 2.75], [0.9, 2.3]], 1.1, 0.06);
-  cyl(g, COL.black, 0.05, 0.06, 2.4, 0, 2.5, -1.9, Math.PI / 2); cyl(g, dark, 0.09, 0.09, 0.5, 0, 2.5, -0.95, Math.PI / 2); box(g, dark, 0.3, 0.3, 0.5, 0.7, 2.55, 0);
-  cyl(g, dark, 0.4, 0.4, 0.08, -0.6, 2.12, -1.4); cyl(g, dark, 0.4, 0.4, 0.08, 0.6, 2.12, 1.8); cyl(g, COL.black, 0.012, 0.02, 2.2, -0.9, 3.1, 2.6, 0.1);
-  box(g, COL.canvas, 0.9, 0.4, 0.6, -0.5, 2.3, 2.5); box(g, dark, 2.0, 0.9, 0.06, 0, 1.4, 3.42);
   return g;
 }
 
@@ -445,9 +313,7 @@ export function dish() {
 // Surface-to-air launcher: a truck bed with four raised tubes.
 export function sam() {
   const g = new THREE.Group();
-  const t = truckBody(); // keep the chassis and cab, lose the canvas
-  for (const m of [...t.children]) { const z = m.position.z; if (m.geometry.type === 'CylinderGeometry' && m.position.y > 2.2 && z > 0 || m.geometry.type === 'TorusGeometry' || (m.position.y > 2 && z > -0.75)) t.remove(m); }
-  g.add(t);
+  g.add(truckBody(undefined, undefined, undefined, false)); g.add(truckGlass()); g.userData.vehicle = true;
   for (const [x, z] of TRUCK.wheels) wheel(g, TRUCK.wheelR, 0.4, x, TRUCK.wheelR, z);
   const r = new THREE.Group(); r.position.set(0, 1.6, 2.4); r.rotation.x = 0.6; g.add(r);
   for (const x of [-0.75, -0.25, 0.25, 0.75]) { cyl(r, COL.olive, 0.24, 0.24, 4.6, x, 0.4, -2.0, Math.PI / 2, 0, 0, 10); cyl(r, COL.white, 0.02, 0.2, 0.5, x, 0.4, -4.5, -Math.PI / 2, 0, 0, 10); }
@@ -476,7 +342,7 @@ export function powerGen() {
     box(g, OD, 1.0, 1.15, 0.02, 0.5, 1.2, s * 0.785); box(g, COL.steel, 0.04, 0.16, 0.03, 0.08, 1.2, s * 0.8); // service doors and handles
   }
   box(g, '#1f2326', 0.5, 0.42, 0.02, 0.5, 1.45, 0.8); box(g, '#3fae4a', 0.05, 0.05, 0.02, 0.38, 1.56, 0.812); box(g, '#c0392b', 0.05, 0.05, 0.02, 0.48, 1.56, 0.812); // control panel and lamps
-  box(g, '#d8b12a', 0.34, 0.24, 0.02, 1.3, 1.5, 0.79); box(g, COL.black, 0.12, 0.12, 0.022, 1.3, 1.5, 0.792, 0, 0, Math.PI / 4); // warning plate
+  box(g, '#d8b12a', 0.34, 0.24, 0.02, 1.3, 1.5, 0.79); box(g, COL.black, 0.12, 0.12, 0.022, 1.3, 1.5, 0.8, 0, 0, Math.PI / 4); // warning plate
   cyl(g, COL.black, 0.09, 0.09, 1.1, -1.25, 2.55, -0.4); cyl(g, COL.black, 0.11, 0.11, 0.12, -1.25, 3.1, -0.4); // exhaust stack and rain cap
   box(g, OD, 0.7, 0.55, 1.2, 1.85, 0.7, 0); // fuel tank
   cyl(g, COL.black, 0.07, 0.07, 0.06, 1.85, 1.0, 0.3); // filler cap
@@ -487,7 +353,7 @@ export function powerGen() {
 export function floodlight(h = 6) {
   const g = new THREE.Group();
   cyl(g, COL.greyDark, 0.07, 0.11, h, 0, h / 2, 0, 0, 0, 0, 8); box(g, COL.concreteDark, 0.6, 0.3, 0.6, 0, 0.15, 0); box(g, COL.greyDark, 1.4, 0.08, 0.1, 0, h, 0);
-  for (const x of [-0.5, 0, 0.5]) { box(g, COL.black, 0.4, 0.3, 0.16, x, h + 0.15, -0.08, 0.4); box(g, COL.lamp, 0.34, 0.24, 0.02, x, h + 0.12, -0.18, 0.4); }
+  for (const x of [-0.5, 0, 0.5]) { box(g, COL.black, 0.4, 0.3, 0.16, x, h + 0.15, -0.08, 0.4); box(g, COL.lamp, 0.34, 0.24, 0.02, x, h + 0.114, -0.194, 0.4); }
   return g;
 }
 export function tent(w = 5, l = 7, c = COL.canvas) {

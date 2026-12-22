@@ -78,7 +78,10 @@ export function buildBase(W, p) {
     place(g, lx, lz, yaw, ly);
     let gen = false;
     g.traverse((o) => { if (o.userData.gen) gen = true; });
-    if (!gen) { g.traverse((o) => { if (o.isMesh) W.part(o.geometry.clone().applyMatrix4(o.matrixWorld), o.material); }); return; }
+    if (!gen) { 
+      const parts = g.userData.vehicle ? P.twoParts(g) : [g]; W._dust = g.userData.vehicle ? y0 + ly : null;
+      parts.forEach((q, i) => { W._fine = i === 1; q.updateWorldMatrix(true, true); q.traverse((o) => { if (o.isMesh) W.part(o.geometry.clone().applyMatrix4(o.matrixWorld), o.material); }); }); W._dust = null; W._fine = false; return;
+    }
     // a generator is its own mesh, so a burst of fire can blow it apart (see lights.js, campaign.js blowGen)
     g.updateWorldMatrix(true, true); const geos = [];
     g.traverse((o) => { if (o.isMesh) geos.push(painted(o.geometry, o.material, o.matrixWorld)); });
@@ -128,7 +131,8 @@ export function buildBase(W, p) {
   const parked = (g, spec, lx, lz, yaw) => { put(g, lx, lz, yaw); const t = odd(yaw); solid(lx, lz, t ? spec.l : spec.w, spec.h, t ? spec.w : spec.l); };
   // an objective that can be destroyed is its own mesh, so it can burn
   const target = (kind, label, g, lx, lz, yaw, blast = 12) => {
-    const geo = bakeGeometry(g), m = new THREE.Mesh(geo, vertexMat);
+    const panes = []; g.traverse((o) => { if (o.isMesh && o.material.transparent) panes.push(o); }); for (const o of panes) o.removeFromParent(); // (glass is not baked in with the rest)
+    const geo = bakeGeometry(g), m = new THREE.Mesh(geo, vertexMat); if (g.userData.vehicle) P.dusty(geo); for (const o of panes) m.add(o);
     m.castShadow = m.receiveShadow = true; m.position.set(p.x + lx, y0, p.z + lz); m.rotation.y = yaw; W.scene.add(m);
     W.cull(m, p.x + lx, p.z + lz, 10);
     const t = { kind, label, plant: true, pos: new THREE.Vector3(p.x + lx, y0, p.z + lz), reach: 4.5, blast, done: false, mesh: m, yaw,
@@ -155,11 +159,12 @@ export function buildBase(W, p) {
     W.houses[W.houses.length - 1].poi = p;
     const h = o.H || 3.3, top = f.y + 0.2 + h + 0.5;
     const fr = { ...f, y: top };
+    // (the parapet proud of the roof slab and its fascia, never level with them: level faces flicker)
     // parapet, roof plant and a stained band along the wall, so it reads as a service building
-    if (o.parapet !== false) for (const s of [-1, 1]) { W.fbox(fr, 0, -0.1, s * (d / 2 + 0.15), w + 0.6, 0.4, 0.2, wallMat, false); W.fbox(fr, s * (w / 2 + 0.15), -0.1, 0, 0.2, 0.4, d + 0.4, wallMat, false); }
+    if (o.parapet !== false) for (const s of [-1, 1]) { W.fbox(fr, 0, -0.1, s * (d / 2 + 0.175), w + 0.66, 0.41, 0.2, wallMat, false); W.fbox(fr, s * (w / 2 + 0.175), -0.1, 0, 0.2, 0.4, d + 0.4, wallMat, false); }
     W.fbox(fr, w / 4, 0, -d / 5, 1.5, 0.9, 1.1, P.paint(COL.steel), false); W.fbox(fr, w / 4, 0.9, -d / 5, 1.1, 0.06, 0.8, P.paint(COL.black), false);
     W.fbox(fr, -w / 4, 0, d / 6, 0.5, 0.6, 0.5, P.paint(COL.steel), false);
-    W.fbox({ ...f, y: f.y }, 0, 0.2, -d / 2 - 0.02, w + 0.04, 0.8, 0.02, P.paint('#5a5c55'), false);
+    W.fbox({ ...f, y: f.y }, 0, 0.2, -d / 2 - 0.02, w + 0.02, 0.8, 0.02, P.paint('#5a5c55'), false);
     for (const s of [-1, 1]) W.fbox({ ...f, y: f.y }, s * (w / 2 + 0.06), 0.4, -d / 2 + 0.5, 0.1, h - 0.4, 0.1, P.paint(COL.greyDark), false);
     W.fbox({ ...f, y: f.y }, w / 2 - 1.2, 1.6, d / 2 + 0.3, 0.9, 0.7, 0.5, P.paint(COL.steel), false); // air conditioner
     return f;
@@ -222,7 +227,7 @@ export function buildBase(W, p) {
       const yaw = Math.atan2(-sx, -sz);
       for (const e of [-1, 1]) { const [x, z] = at(e * (LANE + 0.2), 0); box(COL.concrete, x, -0.3, z, 0.9, 3.2, 0.9); box(COL.yellow, x, 2.0, z, 0.94, 0.2, 0.94, false); box(COL.black, x, 1.7, z, 0.94, 0.2, 0.94, false); }
       // raised barrier arm, guard hut, floodlight, chicane
-      { const [x, z] = at(-LANE + 0.9, 0.2); const k = new THREE.Group(); P.box(k, COL.greyDark, 0.35, 1.1, 0.35, 0, 0.55, 0); for (let i = 0; i < 7; i++) P.box(k, i % 2 ? COL.white : COL.red, 0.12, 0.9, 0.06, 0, 1.4 + i * 0.85, 0.02); put(k, x, z, yaw); solid(x, z, 0.4, 1.1, 0.4); }
+      { const [x, z] = at(-LANE + 0.9, 0.2); const k = new THREE.Group(); P.box(k, COL.greyDark, 0.35, 1.1, 0.35, 0, 0.55, 0); for (let i = 0; i < 7; i++) P.box(k, i % 2 ? COL.white : COL.red, 0.12, 0.85, 0.06, 0, 1.4 + i * 0.85, 0.02); put(k, x, z, yaw); solid(x, z, 0.4, 1.1, 0.4); }
       { const [x, z] = at(LANE + 3, -3.2); box(COL.concreteDark, x, -0.2, z, 2.4, 0.3, 2.4, false); box(wallHex(desert), x, 0.1, z, 2.1, 1.1, 2.1, false); for (const s of [-1, 1]) { W.fbox(f0, x, 1.2, z + s, 2.0, 0.8, 0.02, M.glass, false); W.fbox(f0, x + s, 1.2, z, 0.02, 0.8, 2.0, M.glass, false); } box(wallHex(desert), x, 2.0, z, 2.1, 0.25, 2.1, false); box(COL.greyDark, x, 2.25, z, 2.6, 0.14, 2.6, false); for (const i of [-1, 1]) for (const j of [-1, 1]) box(wallHex(desert), x + i, 1.1, z + j, 0.14, 1, 0.14, false); solid(x, z, 2.1, 1.2, 2.1); solid(x, z, 2.1, 1.15, 2.1, 1.5, 'glass'); }
       { const [x, z] = at(-LANE - 2, -2); put(P.floodlight(6.5), x, z, yaw); round(x, z, 0.3, 6); lamp(x, z, yaw, 6.5); }
       for (const [t, off] of [[-2.2, 6], [2.2, 10.5]]) { const [x, z] = at(t, off); put(P.barrier(), x, z, sx ? Math.PI / 2 : 0); solid(x, z, sx ? 0.6 : 2.4, 0.95, sx ? 2.4 : 0.6); }
@@ -242,7 +247,7 @@ export function buildBase(W, p) {
   for (let t = -H + 3; t < H - 1; t += 4) for (const ax of [0, 1]) {
     const gate = T.has(ax ? (t > 0 ? 2 : 3) : t > 0 ? 0 : 1);
     if (ax && Math.abs(t) < LANE || (!gate && Math.abs(t) > H * 0.7)) continue;
-    for (const o of [-1.95, 1.95]) { const k = rnd(), c = snow ? ['#b4babd', '#a9b0b3', '#bcc2c4'] : desert ? ['#a29171', '#998969', '#a89778'] : ['#78756d', '#716e66', '#7f7c73']; box(c[k * 3 | 0], ax ? o : t, -0.3, ax ? t : o, ax ? 3.8 : 3.9, 0.335, ax ? 3.9 : 3.8, false); }
+    for (const o of [-1.95, 1.95]) { const k = rnd(), c = snow ? ['#b4babd', '#a9b0b3', '#bcc2c4'] : desert ? ['#a29171', '#998969', '#a89778'] : ['#78756d', '#716e66', '#7f7c73']; box(c[k * 3 | 0], ax ? o : t, -0.3, ax ? t : o, ax ? 3.8 : 3.9, 0.335 + ax * 0.008, ax ? 3.9 : 3.8, false); }
   }
 
   // ---- quarters ----
@@ -434,7 +439,7 @@ export function buildBase(W, p) {
       { const g = P.sandbags(w, 2); put(g, bx + qx * (d / 2 - 0.3), bz, Math.PI / 2, top); const h = P.sandbags(w, 2); put(h, bx - qx * (d / 2 - 0.3), bz, Math.PI / 2, top); }
       for (const s of [-1, 1]) put(P.sandbags(d - 1, 2), bx, bz + s * (w / 2 - 0.3), 0, top);
       for (const s of [-1, 1]) for (const k of [-0.25, 0.25]) box('#1a1b1a', bx + qx * k * d, 1.6, bz + s * (w / 2 + 0.02), 0.9, 0.16, 0.06, false); // firing slits
-      const wx = U(R, bu - d / 2 - 2.2); for (const s of [-1.05, 1.05]) { box('#8f8d86', wx, -0.3, bz + s, 0.4, 3.2, 1.9); box('#85837c', wx, -0.3, bz + s, 1.0, 0.8, 1.9, false); }
+      const wx = U(R, bu - d / 2 - 2.2); for (const s of [-1.05, 1.05]) { box('#8f8d86', wx, -0.3, bz + s, 0.4, 3.2, 1.9); box('#85837c', wx, -0.3, bz + s, 1.0, 0.8, 1.94, false); }
       const mx = U(R, -hu + 1.8), mz = V(R, R.sz / 2 - 2); // a sandbagged fighting position at the corner
       for (const [a, b, l, y] of [[0, -1.2, 3, 0], [-1.2, 0, 2.2, 1], [1.2, 0, 2.2, 1]]) bags(mx + qx * a, mz + qz * b, l, y ? Math.PI / 2 : 0, 3);
       post(mx, mz + qz * 0.2, laneYaw(qx), 'guard');

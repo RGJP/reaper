@@ -24,10 +24,10 @@ export class Prisoners {
       const t = b.tasks.find((x) => x.kind === 'rescue');
       if (t) t.wreck = () => this.free(cell);
       cell.people = [];
-      // as many in the cage as the objective says: three by default ("the islanders", Reyes and his two), fewer
-      // where the briefing names fewer (Lind and Obi)
+      // as many in the cage as the objective says: three by default ("the islanders"), fewer
+      // where the briefing names fewer (Reyes alone; Lind and Obi)
       const want = (site(b.name) && site(b.name).captives) || 3;
-      if (cell.spots.length > want) cell.spots = [cell.spots[0], ...cell.spots.slice(-(want - 1))];
+      if (cell.spots.length > want) cell.spots = want > 1 ? [cell.spots[0], ...cell.spots.slice(-(want - 1))] : [cell.spots[0]];
       if (b.cleared || (t && t.done)) { this.swing(cell, 1.4); continue; } // already freed
       for (const s of cell.spots) {
         const m = new CharacterModel(OUTFITS[n++ % OUTFITS.length]);
@@ -47,7 +47,7 @@ export class Prisoners {
     cell.opening = true; cell.lock.visible = false;
     this.g.physics.remove(cell.doorC);
     cell.people.forEach((p, i) => { p.st.captive = false; p.st.crouch = true; p.freed = this.g.time; p.go = this.g.time + 1.4 + i * 0.55 + Math.random() * 0.4; });
-    if (cell.people.length) this.g.hud.toast('Prisoners: "Thank God. We\'re getting out of here!"', 4);
+    if (cell.people.length) this.g.hud.toast(cell.people.length > 1 ? 'Prisoners: "Thank God. We\'re getting out of here!"' : 'Prisoner: "Thank God. I\'m getting out of here!"', 4);
   }
   // a way out: through the nearest gate, then far off into the wild, fanned out from one another
   route(p, i, base) {

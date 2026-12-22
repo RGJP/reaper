@@ -498,7 +498,7 @@ const coatHooks = { w: 1.0, h: 0.9, y0: 0.95, decor: true, build(p) {
   p.box(0, 0.75, 0.02, 0.95, 0.08, 0.03, C.woodDark);
   for (let i = 0; i < 4; i++) {
     const a = -0.36 + i * 0.24; p.box(a, 0.78, 0.06, 0.02, 0.02, 0.06, C.steel);
-    const r = p.rnd(); if (r < 0.45) p.box(a, 0.05, 0.08, 0.3, 0.72, 0.1, ['#4a5238', '#2f3a4a', '#6a5a4a', '#5d6446'][i]); else if (r < 0.7) p.box(a, 0.45, 0.07, 0.24, 0.35, 0.1, C.olive); // a coat, a bag
+    const r = p.rnd(); if (r < 0.45) p.box(a, 0.05, 0.08 + i * 0.006, 0.3, 0.72, 0.1, ['#4a5238', '#2f3a4a', '#6a5a4a', '#5d6446'][i]); else if (r < 0.7) p.box(a, 0.45, 0.07, 0.24, 0.35, 0.1, C.olive); // a coat, a bag
   }
 } };
 
@@ -602,6 +602,8 @@ export class Interiors {
       }
       return true;
     };
+    // what throws a shadow on the floor (rooms.js)
+    const occlude = (x, z, hw, hd, y0, y1) => { const R = worldBox({ x0: x - hw, x1: x + hw, z0: z - hd, z1: z + hd }); (W.occ || (W.occ = [])).push({ ...R, y0: f.y + FY + y0, y1: f.y + FY + y1 }); };
     const put = (item, F, yoff = 0) => {
       const p = {
         rnd,
@@ -612,6 +614,7 @@ export class Interiors {
         box: (a, y, b, wa, h, wb, color, collide = false, colH = 0, tiltX = 0, hidden = false) => {
           y += yoff;
           const [x, z] = toRoom(F, a, b), alongX = F.ux !== 0;
+          if (!hidden && Math.max(wa, wb) > 0.12 && y < H - 0.7) occlude(x, z, (alongX ? wa : wb) / 2, (alongX ? wb : wa) / 2, y, y + h);
           if (tiltX || hidden) { // leaning panels go in as meshes; a hidden box is only there to be bumped into
             if (!hidden) W.fmesh(f, new THREE.BoxGeometry(wa, h, wb).translate(0, h / 2, 0), x, FY + y, z, mat(color), tiltX, F.phi, 0);
             if (collide) { const R = worldBox({ x0: x - (alongX ? wa : wb) / 2, x1: x + (alongX ? wa : wb) / 2, z0: z - (alongX ? wb : wa) / 2, z1: z + (alongX ? wb : wa) / 2 }); W.physics.add({ type: 'box', kind: 'static', minX: R.minX, maxX: R.maxX, minZ: R.minZ, maxZ: R.maxZ, minY: floor + y, maxY: floor + y + (colH || h) }); }
@@ -625,7 +628,7 @@ export class Interiors {
         },
         cyl: (a, y, b, r, h, color, rx = 0) => {
           y += yoff;
-          const [x, z] = toRoom(F, a, b);
+          const [x, z] = toRoom(F, a, b); if (r > 0.1 && y < H - 0.9) occlude(x, z, r * 0.88, r * 0.88, y, y + (rx ? r : h));
           W.fmesh(f, new THREE.CylinderGeometry(r, r, h, 10).translate(0, rx ? 0 : h / 2, 0), x, FY + y, z, mat(color), rx, F.phi, 0);
         },
         screen: (a, y, b, sw, sh, tile, tilt = 0, back = false) => {

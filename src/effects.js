@@ -1,6 +1,7 @@
 // Tracers, muzzle flashes, debris, smoke and bullet holes (all pooled).
 import * as THREE from 'three';
 import { noiseMap } from './surface.js';
+import { printMesh } from './bootprint.js';
 
 const _d = new THREE.Vector3(), _s = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1), _one = new THREE.Vector3(1, 1, 1), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(); const _e0 = new THREE.Euler();
 const _sv = new THREE.Vector3(), _ss = new THREE.Vector3(), _tc = new THREE.Color(), _tc2 = new THREE.Color();
@@ -55,12 +56,8 @@ export class Effects {
     this.casM.frustumCulled = false; this.casM.count = 0; scene.add(this.casM);
     this.cas = []; this.casI = 0; this.casRing = -9;
     // boot prints in snow: a trail behind the player that lasts a few minutes and that guards can read
-    // (see print, updatePrints; soldier.js lookForTracks). A sole and a heel pressed into the snow, in shadow
-    const sole = new THREE.Shape(); sole.absellipse(0, 0.035, 0.05, 0.085, 0, Math.PI * 2);
-    const heel = new THREE.Shape(); heel.absellipse(0, -0.1, 0.043, 0.05, 0, Math.PI * 2);
-    const prG = new THREE.ShapeGeometry([sole, heel], 6); prG.rotateX(-Math.PI / 2);
-    this.prM = new THREE.InstancedMesh(prG, new THREE.MeshLambertMaterial({ color: '#66758c', polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }), 220);
-    this.prM.frustumCulled = false; this.prM.count = 0; this.prM.receiveShadow = true; scene.add(this.prM);
+    // (see print, updatePrints; soldier.js lookForTracks; what one looks like: bootprint.js)
+    this.prM = printMesh(220); scene.add(this.prM);
     this.prints = []; this.prI = 0; this.prDirty = 0; this.prN = 0;
     for (let i = 0; i < 60; i++) {
       const m = new THREE.Mesh(tg, this.tracerMat); m.visible = false; m.frustumCulled = false; scene.add(m);
@@ -281,15 +278,18 @@ export class Effects {
     if (this.casM.count < 56) this.casM.count = Math.max(this.casM.count, this.cas.length);
   }
   // One boot print: newest last in this.prints (by n, the order they were made, so a trail can be followed)
-  print(x, y, z, yaw) {
+  // side: 1 the right boot, -1 the left; nx, ny, nz: the way the ground faces there
+  print(x, y, z, yaw, side = 1, nx = 0, ny = 1, nz = 0) {
     const p = this.prints[this.prI] || (this.prints[this.prI] = { x: 0, y: 0, z: 0, yaw: 0, t: 0, n: 0, seen: false });
-    p.x = x; p.y = y; p.z = z; p.yaw = yaw; p.t = 0; p.n = ++this.prN; p.seen = false;
+    p.x = x; p.y = y; p.z = z; p.yaw = yaw; p.t = 0; p.side = side; (p.up || (p.up = new THREE.Vector3())).set(nx, ny, nz); p.n = ++this.prN; p.seen = false;
     this.setPrint(this.prI, 1); this.prI = (this.prI + 1) % 220;
     this.prM.count = this.prints.length; this.prM.instanceMatrix.needsUpdate = true;
   }
   setPrint(i, k) {
     const p = this.prints[i];
-    _m.compose(_sv.set(p.x, p.y + 0.05, p.z), _q.setFromEuler(_e0.set(0, p.yaw + Math.PI, 0)), _ss.set(k * 1.15, 1, k * 1.15)); this.prM.setMatrixAt(i, _m); // (laid flat, the toe points down -z: turned round to face the way he walked)
+    // laid along the slope; the toe points down -z: turned round to face the way he walked, each foot a little outward
+    _q.setFromUnitVectors(_up, p.up).multiply(_pq.setFromAxisAngle(_up, p.yaw + Math.PI - p.side * 0.12));
+    this.prM.setMatrixAt(i, _m.compose(_sv.copy(p.up).multiplyScalar(0.02).add(_ss.set(p.x, p.y, p.z)), _q, _one)); const f = this.prM.geometry.attributes.foot; f.setXY(i, p.side, k); f.needsUpdate = true;
   }
   // a print lasts four minutes, filling in with blown snow over the last one
   updatePrints(dt) {
@@ -297,7 +297,7 @@ export class Effects {
     for (const p of L) p.t += dt;
     if ((this.prDirty += dt) < 0.5) return; this.prDirty = 0;
     let ch = false;
-    for (let i = 0; i < L.length; i++) { const p = L[i]; if (p.t > 180 && p.t < 242) { this.setPrint(i, p.t > 240 ? 0 : 1 - (p.t - 180) / 60 * 0.6); ch = true; } }
+    for (let i = 0; i < L.length; i++) { const p = L[i]; if (p.t > 180 && p.t < 242) { this.setPrint(i, p.t > 240 ? 0 : 1 - (p.t - 180) / 60); ch = true; } }
     if (ch) this.prM.instanceMatrix.needsUpdate = true;
   }
   clearPrints() { this.prints.length = 0; this.prI = 0; this.prM.count = 0; }

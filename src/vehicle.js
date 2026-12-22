@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { GRAV } from './actor.js';
 import { bakeGeometry, vertexMat } from './merge.js';
-import { jeepBody, jeepGlass, truckGlass, TRUCK_SEAT, TRUCK_WHEEL, wheel, JEEP, JEEP_SEAT, JEEP_WHEEL, COL, paint, box, cyl, side } from './props.js';
+import { NEAR, twoParts, dusty, jeepBody, jeepGlass, truckGlass, TRUCK_SEAT, TRUCK_WHEEL, wheel, JEEP, JEEP_SEAT, JEEP_WHEEL, COL, paint, box, cyl, side } from './props.js';
 import { clamp, damp } from './util.js';
 
 export const BIKE_COOLDOWN = 20;
@@ -236,13 +236,17 @@ export function sit(seat, model) {
 // Armoured 4x4. The hull is one baked mesh shared by every copy; the four wheels are separate.
 const hulls = new Map();
 let tyre = null;
+// a hull and its small fittings, which show only near the eye (motorpool.js twoParts)
+export function hullOf([main, fine]) {
+  const hull = new THREE.Mesh(main, vertexMat), bits = new THREE.Mesh(fine, vertexMat); hull.castShadow = hull.receiveShadow = bits.receiveShadow = true; hull.add(bits); hull.userData.bits = bits; return hull;
+}
 function carMesh(paint) {
-  if (!hulls.has(paint)) hulls.set(paint, bakeGeometry(paint === 'tan' ? jeepBody(COL.tan, COL.tanDark) : jeepBody(COL.olive, COL.oliveDark)));
-  if (!tyre) { const t = new THREE.Group(); wheel(t, JEEP.wheelR, 0.36, 0, 0, 0); tyre = bakeGeometry(t); }
+  if (!hulls.has(paint)) hulls.set(paint, twoParts(paint === 'tan' ? jeepBody(COL.tan, COL.tanDark) : jeepBody(COL.olive, COL.oliveDark)).map((g) => dusty(bakeGeometry(g))));
+  if (!tyre) { const t = new THREE.Group(); wheel(t, JEEP.wheelR, 0.36, 0, 0, 0); tyre = dusty(bakeGeometry(t), -JEEP.wheelR); }
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
-  const hull = new THREE.Mesh(hulls.get(paint), vertexMat); hull.castShadow = hull.receiveShadow = true; body.add(hull);
+  const hull = hullOf(hulls.get(paint)); body.add(hull);
   const wheels = JEEP.wheels.map(([x, z]) => { const m = new THREE.Mesh(tyre, vertexMat); m.position.set(x, JEEP.wheelR, z); m.rotation.order = 'YXZ'; m.castShadow = true; body.add(m); return m; });
-  return { root, body, wheels, cab: jeepCab(body) };
+  return { root, body, hull, wheels, cab: jeepCab(body) };
 }
 
 export class Car extends Motorbike {
@@ -266,11 +270,13 @@ export class Car extends Motorbike {
   idle(dt) {
     const c = this.game.camera.position, dx = this.pos.x - c.x, dz = this.pos.z - c.z;
     this.mesh.root.visible = dx * dx + dz * dz < Math.min(240, this.game.scene.fog.far) ** 2;
+    this.mesh.hull.userData.bits.visible = dx * dx + dz * dz < NEAR * NEAR;
     if (this.parked) { if (this.settle > 0 && this.mesh.root.visible) { this.settle -= dt; this.pose(dt, 0, -Math.sin(this.yaw), -Math.cos(this.yaw)); } return; }
     this.update(dt, null);
     if (Math.abs(this.speed) < 0.3 && this.onGround) { this.speed = 0; this.vel.set(0, 0, 0); this.park(); }
   }
   pose(dt, sp, fwdX, fwdZ) {
+    this.mesh.hull.userData.bits.visible = this.pos.distanceToSquared(this.game.camera.position) < NEAR * NEAR;
     const W = this.game.world, m = this.mesh, { x, y, z } = this.pos, rx = -fwdZ, rz = fwdX;
     const at = (a, b) => { const h = W.heightAt(x + fwdX * a + rx * b, z + fwdZ * a + rz * b); return Math.abs(h - y) < 1.8 ? h : y; };
     const tilt = this.onGround ? Math.atan2((at(1.6, 0.9) + at(1.6, -0.9) - at(-1.6, 0.9) - at(-1.6, -0.9)) / 2, 3.2) : clamp(this.vel.y * 0.02, -0.25, 0.25);

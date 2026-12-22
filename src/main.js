@@ -21,7 +21,7 @@ import { HUD } from './hud.js';
 import { Loot } from './loot.js';
 import { Player } from './player.js';
 import * as WEAPONS_MOD from './weapons.js';
-import { roomLight } from './merge.js';
+import { roomU } from './rooms.js';
 import { Post } from './post.js';
 import { loadSky, loadSurfaces } from './surface.js';
 import { WEAPON_IDS, RARITY, updateRounds, clearRounds } from './weapons.js';
@@ -96,10 +96,10 @@ function todAt(h) {
   o.night = (o.light ?? 1) < 0.45;
   return o;
 }
-const DEFAULTS = { weather: 'clear', tod: 'cycle', sens: 1, ads: 0.7, raw: true, quality: 'high', fps: false, fov: 78, volume: 0.7, ambience: 0.5, difficulty: 'easy', touchSens: 1, aimAssist: true, haptics: true, subtitles: false };
+const DEFAULTS = { weather: 'clear', tod: 'cycle', sens: 1, ads: TOUCH ? 0.64 : 0.7, raw: true, quality: 'high', fps: false, fov: 78, volume: 0.7, ambience: 0.5, difficulty: 'easy', touchSens: 1.6, aimAssist: true, haptics: true, subtitles: false };
 // Bumped when the defaults change in a way every player should get once: saved settings from before
 // are moved onto the new defaults for those keys (choices made afterwards are kept).
-const SETTINGS_REV = 3, REV_KEYS = { 2: { difficulty: 'easy', quality: 'high' }, 3: { tod: 'cycle' } };
+const SETTINGS_REV = 4, REV_KEYS = { 2: { difficulty: 'easy', quality: 'high' }, 3: { tod: 'cycle' }, 4: TOUCH ? { touchSens: 1.6, ads: 0.64 } : {} };
 function loadSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem('reaper-settings') || '{}'), rev = saved.rev || 1;
@@ -411,13 +411,14 @@ class Game {
   }
   // rooms lit behind the windows: only after dark, and not to a thermal sight
   // After dark the rooms have their lights on (the enemy has no night vision): the inside of every building is lit
-  // (roomLight), so through a window you see the room itself, and a soft glow spills out round the frame. No longer
+  // (rooms.js), so through a window you see the room itself, and a soft glow spills out round the frame. No longer
   // a flat glowing pane over the glass.
   windowsLit() {
     const on = !!(this.tod && this.tod.night) && this.optic !== 'thermal'; const M = this.world.mats;
     M.winWarm.visible = M.winCool.visible = false;
     for (const m of [M.winHaloWarm, M.winHaloCool]) { m.visible = on; m.opacity = 0.16; }
-    roomLight.value.setRGB(1.0, 0.9, 0.74).multiplyScalar(on ? 0.62 : this.optic === 'thermal' ? 0 : 0.2); // (by day, what comes in at the windows and doors)
+    const t = this.tod, th = this.optic === 'thermal'; roomU.uLampOn.value = on ? 1 : 0;
+    roomU.uDayIn.value.set(t ? t.sky : '#cfe0f0').lerp(_ca.set(t ? t.sun : '#fff1d6'), 0.62).multiplyScalar(th || !t ? 0 : 1.7 * (t.light ?? 1) * (this.wx ? 0.45 + 0.55 * this.wx.sun : 1)); // what comes in at the windows
   }
   // The campaign's clock, in hours: 20 minutes of play make a day.
   clock() { return this.save.clock ?? (this.save.clock = 6.2); }
@@ -795,7 +796,7 @@ class Game {
       this.player.update(dt, input);
       const bike = this.player.bike;
       if (bike && bike !== this.player.ride) bike.update(dt, null);
-      this.campaign.update(dt);
+      this.campaign.update(dt); this.world.rooms.update(dt, this);
       this.wildlife.update(dt);
       this.loot.update(dt, this.player.pos);
       updateRounds(this, dt);

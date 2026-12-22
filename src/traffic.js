@@ -4,8 +4,8 @@
 import { shatter } from './debris.js';
 import * as THREE from 'three';
 import { bakeGeometry, vertexMat } from './merge.js';
-import { jeepBody, truckBody, wheel, JEEP, TRUCK, COL } from './props.js';
-import { Car, jeepCab, sit } from './vehicle.js';
+import { NEAR, twoParts, dusty, jeepBody, truckBody, wheel, JEEP, TRUCK, COL } from './props.js';
+import { Car, hullOf, jeepCab, sit } from './vehicle.js';
 import { CharacterModel } from './character.js';
 import { ROLES } from './soldier.js';
 import { clamp, damp } from './util.js';
@@ -21,11 +21,11 @@ function vehicleMesh(kind, desert) {
   const key = kind + desert, K = KINDS[kind];
   if (!hulls.has(key)) {
     const [c, dark] = desert ? [COL.tan, COL.tanDark] : [COL.olive, COL.oliveDark];
-    hulls.set(key, bakeGeometry(kind === 'jeep' ? jeepBody(c, dark) : truckBody(c, dark, desert ? COL.canvasTan : COL.canvas)));
+    hulls.set(key, twoParts(kind === 'jeep' ? jeepBody(c, dark) : truckBody(c, dark, desert ? COL.canvasTan : COL.canvas)).map((g) => dusty(bakeGeometry(g))));
   }
-  if (!tyres.has(kind)) { const t = new THREE.Group(); wheel(t, K.spec.wheelR, kind === 'jeep' ? 0.36 : 0.4, 0, 0, 0); tyres.set(kind, bakeGeometry(t)); }
+  if (!tyres.has(kind)) { const t = new THREE.Group(); wheel(t, K.spec.wheelR, kind === 'jeep' ? 0.36 : 0.4, 0, 0, 0); tyres.set(kind, dusty(bakeGeometry(t), -K.spec.wheelR)); }
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
-  const hull = new THREE.Mesh(hulls.get(key), vertexMat); hull.castShadow = hull.receiveShadow = true; body.add(hull);
+  const hull = hullOf(hulls.get(key)); body.add(hull);
   const wheels = K.spec.wheels.map(([x, z]) => { const m = new THREE.Mesh(tyres.get(kind), vertexMat); m.position.set(x, K.spec.wheelR, z); m.rotation.order = 'YXZ'; m.castShadow = true; body.add(m); return m; });
   // headlights, for dusk and for being seen coming
   return { root, body, hull, wheels, cab: jeepCab(body, kind === 'truck') };
@@ -138,7 +138,7 @@ export class Traffic {
     for (const v of this.list) {
       const dx = v.pos.x - pl.pos.x, dz = v.pos.z - pl.pos.z, d = Math.hypot(dx, dz);
       const cd = Math.hypot(v.pos.x - cam.x, v.pos.z - cam.z);
-      v.mesh.root.visible = cd < Math.min(320, fog);
+      v.mesh.root.visible = cd < Math.min(320, fog); v.mesh.hull.userData.bits.visible = cd < NEAR;
       if (v.state === 'drive') this.drive(v, dt, d);
       // long after a fight, with nobody about, the road gets a fresh vehicle and crew
       else if (d > 350 && g.time - v.since > 180 && !v.group.hot) this.reset(v);

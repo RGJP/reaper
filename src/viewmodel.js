@@ -234,6 +234,7 @@ export class ViewModel {
     if (g.hemi && g.hemiBase !== undefined) k += Math.max(0, g.hemi.intensity - g.hemiBase) / 1.55 * dark; // parachute flares
     if (g.player.lit) k = Math.max(k, 0.16 + 0.4 * dark); // standing in a floodlight's pool
     if (this.flameT > 0) k += 0.5 * dark; // the muzzle flash lights it for an instant
+    if (dark > 0 && g.world.rooms) k = Math.max(k, 0.16 + 0.5 * dark * g.world.rooms.at(g.player.pos)); // in a lit room
     k = Math.min(k, 1);
     this.hemi.intensity = 2.2 * k; this.sun.intensity = 2.4 * k; this.fill.intensity = 1.1 * k;
     this.hemi.color.copy(this.day.sky); this.hemi.groundColor.copy(this.day.ground); this.sun.color.copy(this.day.sun);

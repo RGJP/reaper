@@ -7,7 +7,6 @@ import { Alarms } from './alarms.js';
 import { AirDefence } from './airdefence.js';
 import { Helicopter } from './heli.js';
 import * as THREE from 'three';
-import { powerOn } from './merge.js';
 import { shatter } from './debris.js';
 import { Heat } from './heat.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
@@ -538,7 +537,7 @@ export class Campaign {
   }
   setPower(p, on) {
     const g = this.g, W = g.world;
-    p.power = on; powerOn.value[p.slot] = on ? 1 : 0;
+    p.power = on;
     for (const l of W.lamps || []) if (l.poi === p) this.lamps.refresh(l);
     this.lights.power(p, on);
   }

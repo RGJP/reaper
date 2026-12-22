@@ -2,12 +2,14 @@
 // red-rock desert, swamp and autumn woods) with hills, lakes, dirt paths and named locations.
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { painted, vertexMat, roomLit } from './merge.js';
+import { painted, vertexMat, fineMat, roomLit } from './merge.js';
 import { buildBase } from './bases.js';
 import { ANY_GLSL, cloudMap, dress, noiseMap, rockMaterial, surfUniforms, SURF_GLSL, LAY } from './surface.js';
 import { SURF } from './surfdata.js';
 import { ROCKS } from './rockdata.js';
 import { dressHouse } from './facade.js';
+import { Rooms } from './rooms.js';
+import { dusty } from './props.js';
 import { GUST_GLSL, Grass, bushFar, bushGeometry, fernGeometry, firFar, firGeometry, leafMaterial, leafyFar, leafyGeometry, paintFar } from './flora.js';
 import { Noise2D, fbm, smoothstep, clamp, lerp, mulberry32 } from './util.js';
 import { buildLakeLife } from './lakelife.js';
@@ -918,8 +920,8 @@ export class World {
     const lit = mat.isMeshLambertMaterial;
     const key = (lit ? '' : mat.uuid) + '|' + this.chunkOf(cx, cz) + (this._fine ? '|fine' : '');
     let e = this.parts.get(key);
-    if (!e) { e = { mat: lit ? vertexMat : mat, geos: [], k: this.chunkOf(cx, cz), fine: this._fine }; this.parts.set(key, e); }
-    const p = painted(geo, mat, null, !!mat.map); if (this._wall) p.userData.wall = this._wall;
+    if (!e) { e = { mat: lit ? (this._fine ? fineMat : vertexMat) : mat, geos: [], k: this.chunkOf(cx, cz), fine: this._fine }; this.parts.set(key, e); }
+    const p = painted(geo, mat, null, !!mat.map); if (this._wall) p.userData.wall = this._wall; if (this._dust != null) dusty(p, this._dust);
     e.geos.push(p); // a textured material keeps its uv
   }
   fbox(f, lx, ly, lz, w, h, d, mat, collide = true, kind = 'static') {
@@ -995,7 +997,7 @@ export class World {
     // after dark: nearly every window of a base building lit, about half of a home's, few of a barn's
     this._winMat = flat ? M.winCool : M.winWarm; this._winLit = o.lit ?? (flat ? 0.85 : wallM === M.barn ? 0.2 : 0.5);
     const f = { x, z, rot, y: this.siteY(x, z, Math.max(w, d)) - 0.05 };
-    this.fbox(f, 0, -1.6, 0, w + 0.3, 1.8, d + 0.3, M.stone);
+    this.fbox(f, 0, -1.6, 0, w + 0.32, 1.8, d + 0.32, M.stone);
     this._wall = { y: f.y + fy, H }; // (while its walls go up: they weather from the ground and from the eaves)
     const seg = (w - door) / 2, mid = w / 2 - seg / 2; // the wall either side of the door
     const front = w > 8 && seg > 1.9 ? [Math.max(w / 4, door / 2 + 0.85)] : [];
@@ -1049,7 +1051,10 @@ export class World {
     const odd = f.rot & 1, hw = (odd ? d : w) / 2, hd = (odd ? w : d) / 2;
     const [ox, oz] = rotXZ(0, 1, f.rot), [sx, sz] = rotXZ(1, 0, f.rot);
     const dc = this.wpos(f, 0, 0, d / 2);
-    this.houses.push({ minX: f.x - hw, maxX: f.x + hw, minZ: f.z - hd, maxZ: f.z + hd, y0: f.y - 1, top: f.y + fy + H + 0.3, door: { x: dc.x, z: dc.z, ox, oz, sx, sz, w: door } });
+    // where daylight comes in: the windows and the door, each with its size and the way it faces into the room (0 +x, 1 -x, 2 +z, 3 -z)
+    const open = [], hole = (lx, lz, nx, nz, area, y) => { const p = this.wpos(f, lx, fy + y, lz), [ax, az] = rotXZ(nx, nz, f.rot); open.push({ x: p.x, y: p.y, z: p.z, area, dir: ax > 0.5 ? 0 : ax < -0.5 ? 1 : az > 0.5 ? 2 : 3 }); };
+    hole(0, d / 2 - 0.3, 0, -1, door * Math.min(lintel, 3), lintel / 2); hole(0, -d / 2 + 0.3, 0, 1, 1.5, 1.6); for (const s of [-1, 1]) hole(s * (w / 2 - 0.3), 0, -s, 0, 1.5, 1.6); for (const c of front) for (const s of [-1, 1]) hole(s * c, d / 2 - 0.3, 0, -1, 1.5, 1.6);
+    this.houses.push({ open, minX: f.x - hw, maxX: f.x + hw, minZ: f.z - hd, maxZ: f.z + hd, y0: f.y - 1, top: f.y + fy + H + 0.3, door: { x: dc.x, z: dc.z, ox, oz, sx, sz, w: door } });
     return f;
   }
 
@@ -1268,6 +1273,7 @@ export class World {
     this.buildUnderbrush();
     buildLitter(this, { FOREST, SNOW, DESERT, SWAMP, AUTUMN });
     this.finalizeParts();
+    this.rooms = new Rooms(this, HALF);
   }
 
   // footprints bucketed by 16 m cell (each footprint is listed in every cell it touches, padded)
@@ -1632,7 +1638,7 @@ export class World {
 
   // Which faces are indoors: a point a few cm off the face, along its normal, inside a building's walls and
   // under its ceiling. So a wall's inner face is in, its outer face out; floors, ceilings and furniture in.
-  // At night these are lit by the room's own lights (see roomLight in merge.js), in daylight they are as before.
+  // These are lit by the room's own light (see rooms.js).
   // How high up its building's outside wall each point is, 1 at the foot to 2 at the eaves (0: not such a wall)
   markWall(geo) {
     const P = geo.attributes.position, a = new Float32Array(P.count), w = geo.userData.wall, I = geo.attributes.indoor;
@@ -1640,7 +1646,7 @@ export class World {
     geo.setAttribute('hgt', new THREE.BufferAttribute(a, 1));
   }
   markIndoor(geo) {
-    const n = geo.attributes.position.count, a = new Float32Array(n); // 0 outdoors; 1 + the base's power slot indoors
+    const n = geo.attributes.position.count, a = new Float32Array(n); // 0 outdoors; 1 + the building's number indoors
     geo.setAttribute('indoor', new THREE.BufferAttribute(a, 1));
     geo.computeBoundingBox(); const bb = geo.boundingBox;
     const hs = this.houses.filter((h) => h.maxX > bb.min.x - 0.5 && h.minX < bb.max.x + 0.5 && h.maxZ > bb.min.z - 0.5 && h.minZ < bb.max.z + 0.5 && h.top > bb.min.y && h.y0 < bb.max.y);
@@ -1655,7 +1661,7 @@ export class World {
       let x = 0, y = 0, z = 0;
       for (const i of [i0, i1, i2]) { x += P[i * 3] + N[i * 3] * e; y += P[i * 3 + 1] + N[i * 3 + 1] * e; z += P[i * 3 + 2] + N[i * 3 + 2] * e; }
       x /= 3; y /= 3; z /= 3;
-      for (const h of hs) if (x > h.minX + 0.02 && x < h.maxX - 0.02 && z > h.minZ + 0.02 && z < h.maxZ - 0.02 && y > h.y0 && y < h.top) { a[i0] = a[i1] = a[i2] = 1 + ((h.poi && h.poi.slot) || 0); break; }
+      for (const h of hs) if (x > h.minX + 0.02 && x < h.maxX - 0.02 && z > h.minZ + 0.02 && z < h.maxZ - 0.02 && y > h.y0 && y < h.top) { a[i0] = a[i1] = a[i2] = 1 + this.houses.indexOf(h); break; }
     }
   }
   finalizeParts() {

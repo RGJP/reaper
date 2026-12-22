@@ -69,10 +69,11 @@ export const SITES = {
     ],
   },
   'Glacier Outpost': {
+    captives: 1, // Reyes, and nobody else
     tag: 'OBSERVATION POST // NORTHERN PASS',
     sit: 'A small post watching the only road over the mountains. Corvane holds Daniel Reyes here, as far from the coast as the island goes, with eight more of the missiles waiting for a truck.',
     tasks: {
-      rescue: ['Free Daniel Reyes', 'Reyes is in the cage with two harbour workers. Cut them out; they will make their own way down to the boat.'],
+      rescue: ['Free Daniel Reyes', 'Reyes is alone in the cage. Cut him out; he will make his own way down to the boat.'],
       ammo: ['Destroy the missile crates', 'Eight missiles are crated here for the trip to the depot. Make sure they never get there.'],
     },
     kite: 'They are expecting trouble now. Count the guards before you go in.',

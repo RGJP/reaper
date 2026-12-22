@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ANY_GLSL, LAY, SHEEN_GLSL, dress, surfUniforms } from './surface.js';
+import { roomLit } from './merge.js';
 
 // The skeleton: [name, parent, offset from the parent]. `an` is the ankle, `ha` the wrist.
 export const BONES = [
@@ -96,7 +97,7 @@ export function soldierMaterial(kind) {
       // through a thermal sight a body glows white whatever the light: bare skin hottest, then clothing
       .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(mix(1.0, 0.8, vCam)) * (0.93 + 0.07 * vNormal.z), uHeat);');
   };
-  return (mats[kind] = m);
+  return (mats[kind] = roomLit(m));
 }
 // The same cloth for things without a skeleton (the first-person sleeves).
 export const clothMaterial = () => mats.cloth || (mats.cloth = dress(new THREE.MeshStandardMaterial({ map: camoMap('multicam'), roughness: 0.95 }), 'canvas', { tile: 0.5, depth: 1.2, amount: 0.7 }));

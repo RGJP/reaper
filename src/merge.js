@@ -2,29 +2,30 @@
 // colours live in the vertices, so everything can share one cheap material.
 import * as THREE from 'three';
 import { weathered } from './surface.js';
+import { ROOM_FRAG, ROOM_FRAG_MAIN, ROOM_VERT, ROOM_VERT_MAIN, roomU } from './rooms.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const vertexMat = weathered(new THREE.MeshLambertMaterial({ vertexColors: true }));
-// The light the rooms have of their own at night (tubes, bulbs, lamps): added on faces marked indoor (see
-// World.markIndoor), none by day. Set by the hour (main.js).
-export const roomLight = { value: new THREE.Color(0, 0, 0) };
-// each base's power, on (1) or cut (0), by its slot (1..15); slot 0 is everywhere else, always on
-export const powerOn = { value: new Array(16).fill(1) };
+// the same for thin things fixed to a wall: drawn a hair nearer than they are, so that far off, where depth is too
+// coarse to tell a few millimetres apart, they do not flicker through it
+export const fineMat = weathered(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -6 }));
+// Gives a material the light of the room it is in (rooms.js): faces marked indoors (World.markIndoor), and things that
+// move about, by where they are.
 export function roomLit(mat) {
   if (mat.userData.roomLit) return mat; mat.userData.roomLit = true;
   const base = mat.onBeforeCompile;
   mat.onBeforeCompile = (sh, r) => {
     if (base) base(sh, r);
-    sh.uniforms.uRoom = roomLight; sh.uniforms.uPower = powerOn;
-    sh.vertexShader = 'attribute float indoor; flat varying float vIndoor;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vIndoor = indoor;');
-    sh.fragmentShader = 'uniform vec3 uRoom; uniform float uPower[16]; flat varying float vIndoor;\n' + sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  if (vIndoor > 0.5) reflectedLight.indirectDiffuse += diffuseColor.rgb * uRoom * uPower[int(vIndoor + 0.5) - 1];');
+    Object.assign(sh.uniforms, roomU);
+    sh.vertexShader = ROOM_VERT + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>' + ROOM_VERT_MAIN);
+    sh.fragmentShader = ROOM_FRAG + sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>' + ROOM_FRAG_MAIN);
   };
   const key = mat.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : () => '';
   mat.customProgramCacheKey = () => key() + '|roomLit';
   mat.needsUpdate = true;
   return mat;
 }
-roomLit(vertexMat);
+roomLit(vertexMat); roomLit(fineMat);
 
 // Copy of a geometry with the material's colour written into its vertices.
 export function painted(geo, mat, matrix = null, keepUv = false) {
