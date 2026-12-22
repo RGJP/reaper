@@ -46,6 +46,43 @@ export function rampH(c, x, z) {
   return clamp(c.A + c.kx * x + c.kz * z, c.minY, c.maxY);
 }
 
+// A boulder underfoot: the height of its upper side on a fine square grid, read off its own triangles. So it is walked up,
+// over and round just as it is drawn. (c.H; -Infinity off the stone.)
+export function rockField(g, m, x, z, ground) {
+  const P = g.attributes.position, I = g.index, V = new Float32Array(P.count * 3), v = new THREE.Vector3(), B = [Infinity, -Infinity, Infinity, -Infinity, -Infinity]; let low = Infinity;
+  for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(m).toArray(V, i * 3); low = Math.min(low, Math.fround(v.y - 0.01)); if (v.y < ground(v.x, v.z)) continue; B[0] = Math.min(B[0], v.x); B[1] = Math.max(B[1], v.x); B[2] = Math.min(B[2], v.z); B[3] = Math.max(B[3], v.z); B[4] = Math.max(B[4], v.y); }
+  if (B[4] === -Infinity) return null;
+  const s = clamp(Math.max(B[1] - B[0], B[3] - B[2]) / 48, 0.08, 0.2), x0 = B[0] - s, z0 = B[2] - s, w = Math.ceil((B[1] - x0) / s) + 2, d = Math.ceil((B[3] - z0) / s) + 2, h = new Float32Array(w * d).fill(low), under = new Float32Array(w * d).fill(Infinity);
+  for (let t = 0, n = I ? I.count : P.count; t < n; t += 3) {
+    const a = (I ? I.getX(t) : t) * 3, b = (I ? I.getX(t + 1) : t + 1) * 3, c = (I ? I.getX(t + 2) : t + 2) * 3;
+    const ax = (V[a] - x0) / s, az = (V[a + 2] - z0) / s, bx = (V[b] - x0) / s, bz = (V[b + 2] - z0) / s, cx = (V[c] - x0) / s, cz = (V[c + 2] - z0) / s, D = (bx - ax) * (cz - az) - (cx - ax) * (bz - az);
+    if (Math.abs(D) < 1e-9) continue;
+    for (let j = Math.max(0, Math.ceil(Math.min(az, bz, cz))), j1 = Math.min(d - 1, Math.floor(Math.max(az, bz, cz))); j <= j1; j++) for (let i = Math.max(0, Math.ceil(Math.min(ax, bx, cx))), i1 = Math.min(w - 1, Math.floor(Math.max(ax, bx, cx))); i <= i1; i++) {
+      const p = ((i - ax) * (cz - az) - (cx - ax) * (j - az)) / D, q = ((bx - ax) * (j - az) - (i - ax) * (bz - az)) / D;
+      if (p < -1e-6 || q < -1e-6 || p + q > 1 + 1e-6) continue;
+      const e = V[a + 1] + (V[b + 1] - V[a + 1]) * p + (V[c + 1] - V[a + 1]) * q; const k = j * w + i; if (e > h[k]) h[k] = e;
+      if (D > 0) under[k] = Math.min(under[k], e); // (a face that looks down)
+    }
+  }
+  for (let k = 0; k < h.length; k++) if (h[k] > low && under[k] === Infinity) under[k] = -Infinity; // open at the bottom: solid all the way down
+  return { type: 'rock', x, z, minX: B[0], maxX: B[1], minZ: B[2], maxZ: B[3], minY: low, maxY: B[4], r: Math.max(B[1] - B[0], B[3] - B[2]) / 2, H: { x0, z0, s, w, d, h, low, under } };
+}
+export function rockH(c, x, z) {
+  const H = c.H, u = (x - H.x0) / H.s, v = (z - H.z0) / H.s, i = Math.floor(u), j = Math.floor(v);
+  if (i < 0 || j < 0 || i >= H.w - 1 || j >= H.d - 1) return -Infinity;
+  const k = j * H.w + i, a = u - i, b = v - j, h = H.h, o = H.low;
+  if (h[k] === o && h[k + 1] === o && h[k + H.w] === o && h[k + H.w + 1] === o) return -Infinity;
+  return (h[k] * (1 - a) + h[k + 1] * a) * (1 - b) + (h[k + H.w] * (1 - a) + h[k + H.w + 1] * a) * b;
+}
+// Is the stone there in the way of someone who can step up to `lim` and whose head is at `head`? Not where it hangs over him.
+function rockIn(c, x, z, lim, head) {
+  if (!(rockH(c, x, z) > lim)) return false;
+  const H = c.H, k = Math.floor((z - H.z0) / H.s) * H.w + Math.floor((x - H.x0) / H.s), u = H.under;
+  return Math.min(u[k], u[k + 1], u[k + H.w], u[k + H.w + 1]) < head;
+}
+const RING = Array.from({ length: 8 }, (_, k) => [Math.cos(k * Math.PI / 4), Math.sin(k * Math.PI / 4)]);
+const rockStep = (r) => (r < 0.5 ? STEP + 0.2 : STEP); // a man on foot gets up a slope of some 60 degrees; wheels less
+
 export class Physics {
   constructor(world) {
     this.world = world;
@@ -70,8 +107,9 @@ export class Physics {
       }
     }
     c.keys = []; c.alive = true; c._s = 0;
-    const x0 = Math.floor(c.minX / CELL), x1 = Math.floor(c.maxX / CELL);
-    const z0 = Math.floor(c.minZ / CELL), z1 = Math.floor(c.maxZ / CELL);
+    const lo = (k, v) => (c.round || []).reduce((m, q) => Math.min(m, q[k] - q.r), v), hi = (k, v) => (c.round || []).reduce((m, q) => Math.max(m, q[k] + q.r), v);
+    const x0 = Math.floor(lo('x', c.minX) / CELL), x1 = Math.floor(hi('x', c.maxX) / CELL);
+    const z0 = Math.floor(lo('z', c.minZ) / CELL), z1 = Math.floor(hi('z', c.maxZ) / CELL);
     for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) {
       const k = this._key(cx, cz);
       let a = this.grid.get(k);
@@ -180,7 +218,7 @@ export class Physics {
           const s = rampH(c, x, z);
           if (s <= maxTop && s > h) h = s;
         }
-      }
+      } else if (c.type === 'rock') { const s = rockH(c, x, z); if (s <= maxTop && s > h) h = s; }
     }
     return h;
   }
@@ -192,6 +230,7 @@ export class Physics {
       for (const c of list) {
         if (!c.alive || c.minY >= head || c.maxY <= feet + STEP) continue;
         const px = ch.pos.x, pz = ch.pos.z;
+        if (c.type === 'rock') { this._offRock(c, ch, feet + rockStep(r), head); continue; }
         if (c.type === 'cyl') {
           let dx = px - c.x, dz = pz - c.z;
           const rr = r + c.r, d2 = dx * dx + dz * dz;
@@ -221,6 +260,24 @@ export class Physics {
         }
       }
     }
+  }
+
+  // Keep clear of the parts of a boulder too steep to walk up: out of every direction it is too high in, by as much as it is in the way.
+  _offRock(c, ch, lim, head) {
+    const { x, z } = ch.pos, r = ch.radius;
+    if (x < c.minX - r || x > c.maxX + r || z < c.minZ - r || z > c.maxZ + r) return;
+    if (rockIn(c, x, z, lim, head)) { // right inside: out the way it falls
+      let gx = rockH(c, x - 0.3, z) - rockH(c, x + 0.3, z), gz = rockH(c, x, z - 0.3) - rockH(c, x, z + 0.3), l = Math.hypot(gx, gz);
+      if (!(l > 0.05 && l < 1e6)) { gx = x - c.x; gz = z - c.z; l = Math.hypot(gx, gz) || 1; }
+      ch.pos.x += gx / l * 0.15; ch.pos.z += gz / l * 0.15; return;
+    }
+    let x0 = 0, x1 = 0, z0 = 0, z1 = 0;
+    for (const [ux, uz] of RING) {
+      if (!rockIn(c, x + ux * r, z + uz * r, lim, head)) continue;
+      let lo = 0, hi = r; for (let i = 0; i < 5; i++) { const m = (lo + hi) / 2; if (rockIn(c, x + ux * m, z + uz * m, lim, head)) hi = m; else lo = m; }
+      const dx = -ux * (r - lo), dz = -uz * (r - lo); x0 = Math.min(x0, dx); x1 = Math.max(x1, dx); z0 = Math.min(z0, dz); z1 = Math.max(z1, dz);
+    }
+    ch.pos.x += x0 + x1; ch.pos.z += z0 + z1;
   }
 
   ceiling(ch, prevY) {
@@ -266,7 +323,12 @@ export class Physics {
     for (const c of list) {
       if (!c.alive || c.type === 'ramp') continue;
       if (c.maxY <= feetY + STEP || c.minY >= feetY + 1.7) continue;
-      if (c.type === 'cyl') {
+      if (c.type === 'rock') {
+        // (while the island is being laid out things keep well away, by the circles round it: every saved map stays as it was)
+        if (!this.built) { if (c.round.some((q) => q.maxY > feetY + STEP && Math.hypot(x - q.x, z - q.z) < r + q.r)) return c; continue; }
+        const lim = feetY + rockStep(r), head = feetY + 1.7; if (rockIn(c, x, z, lim, head)) return c;
+        for (const [ux, uz] of RING) if (rockIn(c, x + ux * r, z + uz * r, lim, head) || (r > 0.6 && rockIn(c, x + ux * r / 2, z + uz * r / 2, lim, head))) return c;
+      } else if (c.type === 'cyl') {
         const dx = x - c.x, dz = z - c.z, rr = r + c.r;
         if (dx * dx + dz * dz < rr * rr) return c;
       } else {

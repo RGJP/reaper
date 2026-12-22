@@ -40,6 +40,7 @@ import { Opening } from './opening.js';
 import { Tutorial } from './tutorial.js';
 import { TOUCH, TouchControls } from './touch.js';
 import { lodReady, sortKinds, watch } from './lod.js';
+import { Pace } from './pace.js';
 import { STILL, SunShadow, WINDOW, slimMap } from './sunshadow.js';
 
 // Muted, slightly cool film grade, done inside every material's own shader so it costs no extra pass.
@@ -238,17 +239,11 @@ class Input {
   endFrame() { this.pressed.clear(); this.mPressed.l = this.mPressed.r = false; this.dx = this.dy = 0; this.wheel = 0; }
 }
 
-// Update the loading screen, then wait until it has been drawn. (The timer is for hidden tabs, which never draw.)
-function loading(part, stage) {
-  document.getElementById('loadBar').style.transform = `scaleX(${part})`;
-  document.getElementById('loadStage').textContent = stage; document.getElementById('loadPart').textContent = `${Math.round(part * 100)}%`;
-  return new Promise((go) => { setTimeout(go, 250); requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(go))); });
-}
-
 class Game {
   // Build everything a piece at a time, so the loading screen can show how far along it is.
   async boot() {
-    await loading(0.08, 'Charting the island');
+    const pace = new Pace();
+    await pace.step('start', 'Charting the island');
     this.save = loadSave(); // the island is generated from the saved seed, so a campaign keeps its map
     this.rng = mulberry32(this.save.seed);
     this.time = 0;
@@ -290,12 +285,11 @@ class Game {
     this.scene.add(own); this.scene.add(own.target);
 
     const surf = Promise.all([loadSurfaces(import.meta.env.BASE_URL, this.settings.quality === 'performance'), loadPlants(import.meta.env.BASE_URL), loadDesert(import.meta.env.BASE_URL), loadSky(import.meta.env.BASE_URL)]); // the scanned surfaces, fetched while the island is built
-    await lodReady; this.world = new World(this.scene, this.rng); this.sunShadow = new SunShadow(r, sun, this.world, own, () => [this.player.model.root, this.ownRide]);
+    await lodReady; this.world = new World(this.scene, this.rng); await this.world.build(pace); this.sunShadow = new SunShadow(r, sun, this.world, own, () => [this.player.model.root, this.ownRide]);
     this.weather = new Weather(this.scene);
-    await loading(0.3, 'Building bases and roads');
     this.physics = new Physics(this.world);
-    this.world.populate(this.physics);
-    await loading(0.52, 'Stocking supplies');
+    await this.world.populate(this.physics, pace);
+    await pace.step('supplies', 'Stocking supplies');
     this.effects = new Effects(this.scene); this.effects.ground = (x, z, y) => this.physics.groundAt(x, z, y + 0.5, 0.05); this.debris = new Debris(this);
     // a blast close by is felt: harder and longer the nearer it is, nothing past 45 m
     this.effects.onBoom = (at, k) => { if (this.campaign && this.campaign.lights) this.campaign.lights.blast(at, k); const d = at.distanceTo(this.player.pos); if (d < 45) { const f = 1 - d / 45; buzz([Math.round(40 + 160 * f * Math.min(1.5, k)), 40, Math.round(30 + 90 * f)], { gap: 0.15, kind: 'boom', pri: 2 }); } };
@@ -305,15 +299,16 @@ class Game {
     this.hud.renderMapImage();
     this.loot.spawnInitial();
 
-    await loading(0.66, 'Preparing your gear');
+    await pace.step('gear', 'Preparing your gear');
     this.player = new Player(this);
     this.recon = new Recon(this);
     this.scope = new Scope(this);
     this.view = new ViewModel(this);
     this.view.preload(WEAPON_IDS, RARITY.length);
-    await loading(0.8, 'Deploying enemy patrols');
+    await pace.step('patrols', 'Deploying enemy patrols');
     this.bots = []; // every enemy soldier
     this.campaign = new Campaign(this, this.save);
+    await pace.at(0.8);
     this.wildlife = new Wildlife(this);
     this.mate = new Mate(this); // the other operator (never among the actors: nobody can see or hit him)
     this.actors = [this.player, ...this.bots];
@@ -353,18 +348,17 @@ class Game {
     this.perf.off = true; // detail always comes first: the frame rate may drop, the grass and the view never do
     this.setupUI();
     this.applySettings();
-    await loading(0.92, 'Final checks');
+    await pace.step('scans', 'Final checks');
     await surf; this.world.paintFar(r);
     this.torches = new Torches(this); for (const m of torchMats(this.torches)) LIGHT_MATS.add(m);
-    this.warmUp();
+    await this.warmUp(pace);
     this.renderCareer();
     this.stage.cut(this.stage.menuShot(TOD, WX));
     r.setAnimationLoop(() => this.frame());
     window.__game = this; window.__TOD = TOD; window.__WX = WX; window.__W = WEAPONS_MOD;
-    await this.settle();
+    await pace.step('settle'); await this.settle();
     this.perf.reset(); this.applyDetail();
-    await loading(1, 'Ready');
-    await new Promise((go) => setTimeout(go, 450)); // let the bar fill
+    await pace.done('Ready');
     const el = document.getElementById('loading');
     document.getElementById('menu').classList.remove('hidden');
     el.classList.add('done');
@@ -502,7 +496,7 @@ class Game {
 
   // Draw everything once while the menu loads, so no shader compile or geometry upload
   // interrupts the match the first time something comes into view.
-  warmUp() {
+  async warmUp(pace) {
     const hidden = [], culled = [], r = this.renderer;
     // the player's guns, the motorbike and grenades do not exist yet, so add stand-ins
     const piece = new THREE.Mesh(this.campaign.fragGeo, this.campaign.fragMat);
@@ -531,9 +525,33 @@ class Game {
     // Each shader is made afresh for every kind of picture it is used in, on the screen or in a buffer, and one not made here
     // stalls the game when it is wanted (the first look down the sights took a second, through a scope two). So: all of it
     // once to the screen, with the world in a scope's eyepiece for the buffer, and once through the finishing pass.
-    const on = this.post.on, once = (post) => { this.post.on = post; this.post.begin(); r.render(this.scene, this.camera); vm.warm(); this.post.end(0); };
-    once(false);
-    if (this.quality.post) once(true);
+    const on = this.post.on, gl = r.getContext(), px = new Uint8Array(4);
+    const once = (post, draw) => { this.post.on = post; this.post.begin(); draw(); this.post.end(0); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }; // (reading back waits for the graphics card)
+    const world = () => { this.sun.shadow.needsUpdate = true; r.render(this.scene, this.camera); }, view = () => vm.render();
+    // Most of the time goes to making the shaders, so first a few materials at a time, everything else kept out of the
+    // picture by its layers, and the loading bar let through in between. Lights always stay: how many there are is part
+    // of every shader. Then all of it together, which by now is quick.
+    const masks = new Map(), sort = (scene) => {
+      const kinds = new Map(); scene.traverse((o) => {
+        if (!(o.isMesh || o.isSprite || o.isPoints || o.isLine)) return; masks.set(o, o.layers.mask);
+        const k = [].concat(o.material)[0].uuid + !!o.castShadow + !!o.receiveShadow + !!o.isInstancedMesh; if (!kinds.has(k)) kinds.set(k, []); if (kinds.get(k).length < 3) kinds.get(k).push(o);
+      });
+      return [...kinds.values()];
+    };
+    const jobs = [[world, sort(this.scene)], [view, sort(vm.scene)]], looks = this.quality.post ? [false, true] : [false], total = looks.length * (jobs[0][1].length + jobs[1][1].length); let done = 0;
+    await pace.step('shaders');
+    for (const o of masks.keys()) o.layers.mask = 0;
+    for (const post of looks) for (const [draw, sets] of jobs) for (let i = 0, n = 2; i < sets.length;) {
+      const some = sets.slice(i, i + n), t = performance.now(); i += n; done += some.length;
+      for (const o of some.flat()) o.layers.mask = masks.get(o);
+      once(post, draw);
+      for (const o of some.flat()) o.layers.mask = 0;
+      const ms = performance.now() - t; n = ms < 60 ? Math.min(24, n * 2) : ms > 160 ? Math.max(1, n >> 1) : n;
+      await pace.at(done / total);
+    }
+    for (const [o, m] of masks) o.layers.mask = m;
+    await pace.step('finish'); let nth = 0;
+    for (const post of looks) for (const draw of [world, () => vm.warm()]) { once(post, draw); await pace.at(++nth / looks.length / 2); }
     this.post.on = on;
     this.scene.remove(piece); dropBeam(lamp);
     for (const o of hidden) o.visible = false;

@@ -1,6 +1,7 @@
 // The island: a 1.1 km landmass split into five biomes (temperate forest, alpine snow,
 // red-rock desert, swamp and autumn woods) with hills, lakes, dirt paths and named locations.
 import * as THREE from 'three';
+import { rockField } from './physics.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { painted, vertexMat, fineMat, roomLit } from './merge.js';
 import { buildBase } from './bases.js';
@@ -197,6 +198,10 @@ export class World {
   constructor(scene, rng) {
     this.scene = scene;
     this.rng = rng;
+  }
+  // The land itself. (In pieces: see pace.js.)
+  async build(pace) {
+    const rng = this.rng; await pace.step('ground');
     this.n1 = new Noise2D(rng); this.n2 = new Noise2D(rng); this.n3 = new Noise2D(rng); this.n4 = new Noise2D(rng);
     this._w = new Float32Array(NB); this._w2 = new Float32Array(NB);
     this.buildBiomeGrid();
@@ -216,10 +221,13 @@ export class World {
 
     this.heights = new Float32Array(W1 * W1);
     let maxH = -1e9;
-    for (let iz = 0; iz <= RES; iz++) for (let ix = 0; ix <= RES; ix++) {
-      const h = this.computeHeight(-HALF + ix * CS, -HALF + iz * CS);
-      this.heights[iz * W1 + ix] = h;
-      if (h > maxH) maxH = h;
+    for (let iz = 0; iz <= RES; iz++) {
+      for (let ix = 0; ix <= RES; ix++) {
+        const h = this.computeHeight(-HALF + ix * CS, -HALF + iz * CS);
+        this.heights[iz * W1 + ix] = h;
+        if (h > maxH) maxH = h;
+      }
+      if (iz % 8 === 7) await pace.at(0.1 + 0.9 * iz / RES);
     }
     this.maxH = maxH + 0.5;
 
@@ -276,7 +284,7 @@ export class World {
         [M.towerDeck, 'wood'], [M.wallLog, 'wood'], [M.tentA, 'cloth'], [M.tentB, 'cloth'], [M.tentC, 'cloth'], [M.metal, 'metal'], [M.metalDark, 'metal'],
         [M.towerSteel, 'metal'], [M.silo, 'metal']]); }
 
-    this.buildTerrain();
+    await pace.step('terrain'); this.buildTerrain(); await pace.at(0.8);
     this.buildSky();
     this.buildWater();
   }
@@ -1258,7 +1266,8 @@ export class World {
     this.fbox(f, 2.2, top + 3.8, 2.75, 0.02, 0.6, 1.0, M.flag, false);
   }
 
-  populate(physics) {
+  async populate(physics, pace) {
+    await pace.step('bases', 'Building bases and roads');
     this.physics = physics;
     // the rocks along the lake shores are solid too
     if (this.shoreRocks) {
@@ -1266,8 +1275,9 @@ export class World {
       for (const [x, y, z, ry, sc] of this.shoreRocks.list) this.rockColliders(this.shoreRocks.geo, m.compose(p.set(x, y, z), q.setFromEuler(e.set(0, ry, 0)), s.setScalar(sc)), x, z, y);
     }
     const M = this.mats;
+    let nth = 0;
     for (const p of this.pois) {
-      const { x, z } = p;
+      const { x, z } = p; await pace.at(0.9 * nth++ / this.pois.length);
       this.style = STYLE[BIOME_IDS[p.biome]] || null;
       switch (p.type) {
         case 'base': this.style = null; buildBase(this, p); break;
@@ -1329,13 +1339,14 @@ export class World {
       }
     }
     this.style = null;
-    this.interiors.furnishAll();
-    this.buildRocks();
-    this.buildTrees();
-    this.buildUnderbrush();
-    buildLitter(this, { FOREST, SNOW, DESERT, SWAMP, AUTUMN });
-    this.finalizeParts();
+    await pace.at(0.9); this.interiors.furnishAll();
+    await pace.step('rocks'); this.buildRocks();
+    await pace.step('trees'); this.buildTrees();
+    await pace.step('brush'); this.buildUnderbrush();
+    await pace.step('litter'); buildLitter(this, { FOREST, SNOW, DESERT, SWAMP, AUTUMN });
+    await pace.step('join'); await this.finalizeParts(pace);
     this.rooms = new Rooms(this, HALF);
+    physics.built = true;
   }
 
   // footprints bucketed by 16 m cell (each footprint is listed in every cell it touches, padded)
@@ -1476,10 +1487,8 @@ export class World {
     }
   }
 
-  // Colliders that really fit a boulder: worked out from its own shape as placed (scaled, stretched and
-  // turned), so nobody walks into the stone. A round one gets one cylinder as wide as its widest point
-  // above the ground; a long one gets a row of overlapping ones down its length, each as wide as the
-  // part of the rock it covers, so its sides are not padded out with air. The top is its highest point.
+  // What a boulder is to walk into and onto: its own upper surface as placed (rockField, physics.js). The circles round it
+  // (one, or a row down a long one) only keep other things off it while the island is laid out.
   rockColliders(g, m, x, z, y) {
     const P = g.attributes.position, v = this._rv || (this._rv = new THREE.Vector3()), ground = this.heightAt(x, z) - 0.3;
     const pts = []; let top = -Infinity;
@@ -1502,7 +1511,9 @@ export class World {
       r[best] = Math.max(r[best], bd);
     }
     const shape = { geo: g, m: m.clone() }; // what rays hit: the stone itself
-    centres.forEach((c, k) => { if (r[k] > 0.05) this.physics.add({ type: 'cyl', x: x + ux * c, z: z + uz * c, r: r[k], minY: y - 2, maxY: top, kind: 'static', shape }); });
+    const c = rockField(g, m, x, z, (a, b) => this.heightAt(a, b) - 0.3); if (!c) return;
+    c.kind = 'static'; c.shape = shape; c.round = centres.map((q, k) => ({ x: x + ux * q, z: z + uz * q, r: r[k], maxY: top })).filter((q) => q.r > 0.05);
+    this.physics.add(c);
   }
 
   treeGeometries() {
@@ -1716,8 +1727,10 @@ export class World {
       for (const h of hs) if (x > h.minX + 0.02 && x < h.maxX - 0.02 && z > h.minZ + 0.02 && z < h.maxZ - 0.02 && y > h.y0 && y < h.top && (!h.under || y < h.under(x, z))) { a[i0] = a[i1] = a[i2] = 1 + this.houses.indexOf(h); break; }
     }
   }
-  finalizeParts() {
-    for (const { mat, geos, fine } of this.parts.values()) {
+  async finalizeParts(pace) {
+    const all = [...this.parts.values()], sum = all.reduce((n, p) => n + p.geos.length, 0); let done = 0;
+    for (const { mat, geos, fine } of all) {
+      await pace.at(0.95 * done / sum); done += geos.length;
       if (!geos.length) continue;
       const lam = mat.isMeshLambertMaterial || mat.isMeshStandardMaterial || mat.isMeshPhongMaterial;
       if (lam && !mat.transparent) { for (const g of geos) { this.markIndoor(g); this.markWall(g); } roomLit(mat); }
