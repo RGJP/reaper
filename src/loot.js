@@ -174,11 +174,9 @@ export class Loot {
       if (gi.item.kind === 'ammo') {
         const cal = gi.item.cal || '5.56', C = CALIBRES[cal];
         if (player.res[cal] >= C.max) continue;
-        const add = Math.min(gi.item.amount, C.max - player.res[cal]); player.res[cal] += add;
-        this.g.hud.toast(`+${add} ${C.name}`);
+        const add = Math.min(gi.item.amount, C.max - player.res[cal]); player.res[cal] += add; // (nothing is said: the counts are in the bar)
       } else {
         if (player.grenades >= 6) continue; player.grenades = Math.min(6, player.grenades + gi.item.amount);
-        this.g.hud.toast(`+${gi.item.amount} Grenades`);
       }
       this.g.audio.pickup();
       this.remove(gi);

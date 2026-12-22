@@ -9,7 +9,7 @@ import { SURF } from './surfdata.js';
 import { ROCKS } from './rockdata.js';
 import { dressHouse } from './facade.js';
 import { Rooms } from './rooms.js';
-import { dusty } from './props.js';
+import { dusty, paint, COL } from './props.js';
 import { GUST_GLSL, Grass, bushFar, bushGeometry, fernGeometry, firFar, firGeometry, leafMaterial, leafyFar, leafyGeometry, paintFar } from './flora.js';
 import { Noise2D, fbm, smoothstep, clamp, lerp, mulberry32 } from './util.js';
 import { buildLakeLife } from './lakelife.js';
@@ -1100,6 +1100,41 @@ export class World {
       }
     }
   }
+  // An army tent: canvas walls and a ridge roof on a boarded floor, open at both ends to walk through, and furnished for
+  // its use like any other building (interiors.js). It counts as one too: its own light, no rain in it, quieter inside.
+  armyTent(x, z, rot, w, l, color, use) {
+    const f = { x, z, y: this.heightAt(x, z), rot }, c = paint(color), dark = paint('#3b3f2c'), pole = paint('#6a6256'), rope = paint('#cfc9b0');
+    const E = 1.95, R = 3.0, t = 0.05, DOOR = 1.7, DH = 2.12, hw = w / 2, hl = l / 2, up = (a) => R - (R - E) * Math.abs(a) / hw; // eaves, ridge, and the roof's height at any point across
+    const shape = (pts) => { const s = new THREE.Shape(); pts.forEach(([a, b], i) => (i ? s.lineTo(a, b) : s.moveTo(a, b))); s.closePath(); return s; }, thick = (pts, d, lz) => this.fmesh(f, new THREE.ExtrudeGeometry(shape(pts), { depth: d, bevelEnabled: false }), 0, 0, lz, c);
+    thick([[-hw, 0], [-hw, E], [0, R], [hw, E], [hw, 0], [hw - t, 0], [hw - t, E - 0.03], [0, R - 0.07], [-hw + t, E - 0.03], [-hw + t, 0]], l - 0.02, -hl + 0.01); // the walls and the roof, one skin with an inside and an outside
+    for (const lz of [-hl, hl - t]) thick([[-hw + 0.01, 0], [-hw + 0.01, E - 0.02], [0, R - 0.02], [hw - 0.01, E - 0.02], [hw - 0.01, 0], [DOOR / 2, 0], [DOOR / 2, DH], [-DOOR / 2, DH], [-DOOR / 2, 0]], t, lz); // the ends, each with its doorway
+    this.fbox(f, 0, 0, 0, w - 0.14, 0.2, l - 0.3, paint(COL.wood), false);
+    { const [W, D] = rot & 1 ? [l - 0.3, w - 0.14] : [w - 0.14, l - 0.3]; this.physics.add({ type: 'box', kind: 'static', minX: x - W / 2, maxX: x + W / 2, minY: f.y - 0.2, maxY: f.y + 0.2, minZ: z - D / 2, maxZ: z + D / 2, surf: 'wood' }); }
+    for (const s of [-1, 1]) {
+      this.fmesh(f, new THREE.CylinderGeometry(0.1, 0.1, DOOR + 0.3, 10).rotateZ(Math.PI / 2), 0, DH + 0.06, s * (hl + 0.07), dark); // the door flap, rolled up and tied
+      for (const a of [-0.55, 0.55]) this.fbox(f, a, DH - 0.08, s * (hl + 0.07), 0.03, 0.28, 0.22, rope, false);
+      this.fmesh(f, new THREE.CylinderGeometry(0.03, 0.03, hl, 8).rotateX(Math.PI / 2), 0, R - 0.12, s * hl / 2, pole); // the ridge pole
+      for (let k = 0; k < 4; k++) { const lz = -hl + 0.4 + k * (l - 0.8) / 3; this.fmesh(f, new THREE.CylinderGeometry(0.012, 0.012, 2.3, 4).rotateZ(s * 0.6), s * (hw + 0.64), 0.98, lz, rope); this.fbox(f, s * (hw + 1.27), 0, lz, 0.05, 0.16, 0.05, pole, false); this.fmesh(f, new THREE.CylinderGeometry(0.028, 0.028, E - 0.05, 6).translate(0, E / 2, 0), s * (hw - 0.09), 0, lz, pole); }
+      for (let k = 0; k < 2; k++) this.fbox(f, s * (hw + 0.012), 1.05, -l / 4 + k * l / 2, 0.03, 0.5, 0.8, dark, false); // window flaps, down
+    }
+    // what stops a man, a round (canvas: hardly) and the camera: the walls, the ends beside the doorways, the roof in steps
+    const col = (lx, ly, lz, W, h, D) => { const [ox, oz] = rotXZ(lx, lz, rot), [a, b] = rot & 1 ? [D, W] : [W, D]; this.physics.add({ type: 'box', kind: 'static', minX: x + ox - a / 2, maxX: x + ox + a / 2, minY: f.y + ly, maxY: f.y + ly + h, minZ: z + oz - b / 2, maxZ: z + oz + b / 2, pen: 0.003, surf: 'cloth' }); };
+    const side = hw - DOOR / 2, N = 5;
+    for (const s of [-1, 1]) {
+      col(s * (hw - 0.03), -0.3, 0, 0.07, E + 0.3, l);
+      for (const q of [-1, 1]) col(q * (DOOR / 2 + side / 2), -0.3, s * (hl - 0.03), side, E + 0.3, 0.07);
+      col(0, DH, s * (hl - 0.03), w * 0.6, R - DH - 0.3, 0.07);
+      for (let k = 0; k < N; k++) { const a = (k + 0.5) / N * hw; col(s * a, up(a) - 0.13, 0, hw / N, 0.16, l); }
+    }
+    // the way through stays clear, end to end
+    for (let q = -hl; q <= hl + 0.01; q += 0.7) { const [ox, oz] = rotXZ(0, q, rot); this.interiors.clear(x + ox, z + oz, 0.62); }
+    this.interiors.add(f, w, l, 2.75, DOOR, [], use);
+    const odd = rot & 1, HW = odd ? hl : hw, HD = odd ? hw : hl, [ox, oz] = rotXZ(0, 1, rot), [sx, sz] = rotXZ(1, 0, rot), dc = this.wpos(f, 0, 0, hl), open = [];
+    for (const s of [-1, 1]) { const q = this.wpos(f, 0, 1.2, s * (hl - 0.2)), [ax, az] = rotXZ(0, -s, rot); open.push({ x: q.x, y: q.y, z: q.z, area: 3.4, dir: ax > 0.5 ? 0 : ax < -0.5 ? 1 : az > 0.5 ? 2 : 3 }); }
+    this.houses.push({ open, minX: x - HW, maxX: x + HW, minZ: z - HD, maxZ: z + HD, y0: f.y - 1, top: f.y + R, door: { x: dc.x, z: dc.z, ox, oz, sx, sz, w: DOOR }, under: (X, Z) => f.y + up(odd ? Z - z : X - x) - 0.04 });
+    this.footprint(f, w, l);
+    return f;
+  }
   tent(x, z, mat, faceAngle) {
     const y = this.heightAt(x, z), f = { x, z, y, rot: 0 };
     // a ridge tent: canvas sloping down both sides, its door end facing the fire, and taut guy lines
@@ -1108,13 +1143,17 @@ export class World {
     this.fmesh(f, skin, 0, 0, 0, mat, 0, faceAngle, 0);
     const end = new THREE.Shape(); end.moveTo(-1.4, 0); end.lineTo(0, 1.9); end.lineTo(1.4, 0);
     this.fmesh(f, new THREE.ShapeGeometry(end).translate(0, 0, -1.55), 0, 0, 0, mat, 0, faceAngle, 0);
-    const door = new THREE.Shape(); door.moveTo(-0.6, 0); door.lineTo(0, 1.5); door.lineTo(0.6, 0);
-    this.fmesh(f, new THREE.ShapeGeometry(door).translate(0, 0.01, 1.66), 0, 0, 0, this.mats.dark, 0, faceAngle, 0);
+    // inside: a groundsheet, a sleeping bag on its mat, a pillow, a pack and a lantern
+    const lay = (g, lx, ly, lz, color) => this.fmesh(f, g.translate(lx, ly, lz), 0, 0, 0, paint(color), 0, faceAngle, 0), B = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+    lay(B(2.5, 0.03, 3.1), 0, 0.03, 0, '#33382a'); lay(B(0.7, 0.05, 1.95), -0.5, 0.07, -0.35, '#3e5a78'); lay(new THREE.CapsuleGeometry(0.28, 1.2, 4, 12).rotateX(Math.PI / 2).scale(1, 0.42, 1), -0.5, 0.18, -0.25, '#4a5238'); lay(B(0.45, 0.1, 0.28), -0.5, 0.15, -1.15, '#c9c5b6');
+    lay(B(0.34, 0.5, 0.26), 0.62, 0.3, -1.1, '#5d6446'); lay(B(0.26, 0.22, 0.07), 0.62, 0.24, -0.94, '#454b34'); lay(B(0.5, 0.28, 0.4), 0.6, 0.19, -0.4, '#8d7350'); lay(new THREE.CylinderGeometry(0.06, 0.07, 0.2, 10), 0.6, 0.43, -0.4, '#50565b');
     const rest = new THREE.Shape(); rest.moveTo(-1.4, 0); rest.lineTo(0, 1.9); rest.lineTo(1.4, 0); rest.lineTo(0.6, 0); rest.lineTo(0, 1.5); rest.lineTo(-0.6, 0);
     this.fmesh(f, new THREE.ShapeGeometry(rest).translate(0, 0, 1.65), 0, 0, 0, mat, 0, faceAngle, 0);
     for (const s of [-1, 1]) for (const k of [-1.2, 1.2]) this.fmesh(f, new THREE.CylinderGeometry(0.008, 0.008, 1.5, 3).rotateZ(s * 0.95).translate(s * 1.55, 0.55, k), 0, 0, 0, this.mats.trim, 0, faceAngle, 0);
     for (const k of [-1.72, 1.72]) this.fmesh(f, new THREE.CylinderGeometry(0.025, 0.025, 2.0, 5).translate(0, 1.0, k), 0, 0, 0, this.mats.woodDark, 0, faceAngle, 0);
-    this.physics.add({ type: 'cyl', x, z, r: 1.45, minY: y - 0.5, maxY: y + 2.2, kind: 'static' });
+    // the canvas either side and at the back stops a man; the way in is open (the tent stands at any angle, so: rows of posts)
+    { const ca = Math.cos(faceAngle), sa = Math.sin(faceAngle), post = (lx, lz) => this.physics.add({ type: 'cyl', x: x + lx * ca + lz * sa, z: z - lx * sa + lz * ca, r: 0.2, minY: y - 0.5, maxY: y + 1.25, kind: 'static', pen: 0.003, surf: 'cloth' });
+      for (let k = 0; k <= 10; k++) for (const s of [-1, 1]) post(s * 1.25, -1.6 + k * 0.32); for (let k = -3; k <= 3; k++) post(k * 0.33, -1.6); for (const s of [-1, 1]) post(s * 0.95, 1.6); }
     this.footprints.push({ minX: x - 2.2, maxX: x + 2.2, minZ: z - 2.2, maxZ: z + 2.2 });
   }
   campfire(x, z) {
@@ -1661,7 +1700,7 @@ export class World {
       let x = 0, y = 0, z = 0;
       for (const i of [i0, i1, i2]) { x += P[i * 3] + N[i * 3] * e; y += P[i * 3 + 1] + N[i * 3 + 1] * e; z += P[i * 3 + 2] + N[i * 3 + 2] * e; }
       x /= 3; y /= 3; z /= 3;
-      for (const h of hs) if (x > h.minX + 0.02 && x < h.maxX - 0.02 && z > h.minZ + 0.02 && z < h.maxZ - 0.02 && y > h.y0 && y < h.top) { a[i0] = a[i1] = a[i2] = 1 + this.houses.indexOf(h); break; }
+      for (const h of hs) if (x > h.minX + 0.02 && x < h.maxX - 0.02 && z > h.minZ + 0.02 && z < h.maxZ - 0.02 && y > h.y0 && y < h.top && (!h.under || y < h.under(x, z))) { a[i0] = a[i1] = a[i2] = 1 + this.houses.indexOf(h); break; }
     }
   }
   finalizeParts() {

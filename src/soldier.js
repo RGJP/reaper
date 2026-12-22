@@ -317,7 +317,7 @@ export class Soldier extends Actor {
     this.target = this.game.player; this.point.copy(p);
     if (this.state === 'combat') return;
     // he has the player: the "!" sting, if this is where the quiet ends (nobody was already fighting)
-    if (first && this.game.player.alive && !this.game.campaign.groups.some((gr) => gr.hot) && !this.game.bots.some((b) => b !== this && b.alive && b.state === 'combat')) this.game.audio.alert();
+
     this.state = 'combat'; this.stateT = 0; this.path = null; this.cover = null; this.tactT = 0;
     this.called = !first; this.callT = 1.5;
     this.reactT = Math.max(this.reactT, (0.5 + this.rng() * 0.5) * this.prof.react);
@@ -397,6 +397,7 @@ export class Soldier extends Actor {
       this.hitK = Math.min(1.3, 0.55 + amount / 45); this.jolted = this.game.time; // (hitAt is where the round struck)
     }
     if (this.health > 0 && amount < 900) { this.burst = 0; this.pauseT = Math.max(this.pauseT, 0.35 + this.rng() * 0.4); this.reactT = Math.max(this.reactT, 0.2); } // a hit throws his aim
+    if (this.health > 0 && amount < 900 && this.rng() < 0.85) this.game.audio.cry(this, this.pos);
     if (this.health > 0 && amount < 900) this.shout(["I'm hit!", "Argh! I'm hit!", 'Man hit!', 'Medic!'], true);
     if (attacker && attacker.isPlayer && this.health > 0) {
       // shot from far off he can only guess where it came from, worse still if there was no bang to go by
@@ -408,6 +409,11 @@ export class Soldier extends Actor {
         else { this.peek = false; this.peekT = 1.5 + this.rng() * 2; this.tactT = Math.min(this.tactT, 1.2); } // this corner is ranged: down, then somewhere else
       }
     }
+  }
+  // Shot in the head or taken with the knife he makes no sound; otherwise, as often as not, a last one.
+  die(killer, cause) {
+    const was = this.alive; super.die(killer, cause); const h = this.lastHit;
+    if (was && !this.alive && cause !== 'knife' && !(h && h.head) && this.rng() < 0.55) this.game.audio.cry(this, this.pos, true);
   }
   takeDamage(amount, attacker, head = false, origin = null, cause = 'gun') {
     if (head) {

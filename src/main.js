@@ -99,10 +99,10 @@ function todAt(h) {
   o.night = (o.light ?? 1) < 0.45;
   return o;
 }
-const DEFAULTS = { weather: 'clear', tod: 'cycle', sens: 1, ads: TOUCH ? 0.64 : 0.7, raw: true, quality: 'high', fps: false, fov: 78, volume: 0.7, ambience: 0.5, difficulty: 'easy', touchSens: 1.6, aimAssist: true, haptics: true, subtitles: false };
+const DEFAULTS = { weather: 'clear', tod: 'cycle', sens: 1, ads: TOUCH ? 0.64 : 0.7, raw: true, quality: 'high', fps: false, fov: 78, volume: 0.7, ambience: 0.5, difficulty: 'normal', touchSens: 1.6, aimAssist: true, haptics: true, subtitles: false };
 // Bumped when the defaults change in a way every player should get once: saved settings from before
 // are moved onto the new defaults for those keys (choices made afterwards are kept).
-const SETTINGS_REV = 4, REV_KEYS = { 2: { difficulty: 'easy', quality: 'high' }, 3: { tod: 'cycle' }, 4: TOUCH ? { touchSens: 1.6, ads: 0.64 } : {} };
+const SETTINGS_REV = 5, REV_KEYS = { 2: { difficulty: 'easy', quality: 'high' }, 3: { tod: 'cycle' }, 4: TOUCH ? { touchSens: 1.6, ads: 0.64 } : {}, 5: { difficulty: 'normal', tod: 'cycle' } };
 function loadSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem('reaper-settings') || '{}'), rev = saved.rev || 1;
@@ -425,8 +425,8 @@ class Game {
     const t = this.tod, th = this.optic === 'thermal'; roomU.uLampOn.value = on ? 1 : 0;
     roomU.uDayIn.value.set(t ? t.sky : '#cfe0f0').lerp(_ca.set(t ? t.sun : '#fff1d6'), 0.62).multiplyScalar(th || !t ? 0 : 1.7 * (t.light ?? 1) * (this.wx ? 0.45 + 0.55 * this.wx.sun : 1)); // what comes in at the windows
   }
-  // The campaign's clock, in hours: 20 minutes of play make a day.
-  clock() { return this.save.clock ?? (this.save.clock = 6.2); }
+  // The campaign's clock, in hours: 20 minutes of play make a day. It begins at 1900, so that night comes on within a minute or so.
+  clock() { return this.save.clock ?? (this.save.clock = 19); }
   // the hour as the player's watch shows it: the running clock, or the hour each fixed setting stands for
   hourNow() { return this.cycle ? this.clock() : ({ dawn: 6.25, day: 12, dusk: 19, night: 23 })[this.settings.tod] ?? 12; }
   showClock() {

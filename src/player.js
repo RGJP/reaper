@@ -452,7 +452,7 @@ export class Player extends Actor {
     for (const b of this.game.campaign.bodies) {
       if (b.mode !== 'dead' || b.deadT > b.corpseTime || Math.abs(b.pos.y - this.pos.y) > 1.2) continue;
       const d = Math.hypot(b.pos.x - this.pos.x, b.pos.z - this.pos.z);
-      if (d < bd) { bd = d; best = b; }
+      if (d < bd && this.game.loot.reachable(this, b.pos, 0.4)) { bd = d; best = b; } // (not through a wall)
     }
     return best;
   }
@@ -1218,7 +1218,7 @@ export class Player extends Actor {
         return;
       }
       if (mine) {
-        { const C = CALIBRES[WEAPONS[it.id].cal], cal = WEAPONS[it.id].cal, n = Math.min(Math.max(5, it.mag || 0), C.max - this.res[cal]); this.res[cal] += n; g.hud.toast(n > 0 ? `+${n} ${C.name}` : `${C.name}: carrying all you can`); }
+        { const C = CALIBRES[WEAPONS[it.id].cal], cal = WEAPONS[it.id].cal, n = Math.min(Math.max(5, it.mag || 0), C.max - this.res[cal]); this.res[cal] += n; if (n <= 0) g.hud.toast(`${C.name}: carrying all you can`); }
         g.loot.remove(gi); g.audio.pickup();
         return;
       }

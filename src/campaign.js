@@ -381,10 +381,9 @@ export class Campaign {
     if (!this.alarms.canSound(b)) return; // the post is wrecked: nobody can raise the alarm
     g.audio.siren(b.alarm ? { x: b.alarm.c.x, y: b.alarm.c.y, z: b.alarm.c.z, key: b.poi } : b.poi);
     const slow = this.done('Ridgeway Relay', 'relay'), dry = this.done('Murkwater Fuel Depot', 'fuel');
-    g.hud.banner(slow ? 'ALARM RAISED — RELAY DOWN, REACTION FORCE DELAYED' : 'ALARM RAISED — REACTION FORCE INBOUND', '#e0a63a');
+    // (nothing on the screen says so: the siren is heard, and who comes is seen when he comes)
     // and the helicopter on the pad is crewed and sent up to hunt, if there is fuel to fly it
     for (const h of this.helis) if (b.tasks.includes(h.task) && h.landed && !h.rider && !dry) h.scramble(g.player.pos);
-    if (dry && this.helis.some((h) => b.tasks.includes(h.task) && h.landed && !h.dead)) g.hud.toast('Their helicopter has no fuel: it stays on the pad', 3);
     if (R.members.some((s) => s.alive) || this.response.due) return;
     // with the relay down, the call goes out by whatever radio is left and the team is a minute coming
     if (slow) { this.response.due = { t: g.time + 55, group }; return; }
@@ -504,7 +503,7 @@ export class Campaign {
     const away = b ? Math.atan2(at.z - b.poi.z, at.x - b.poi.x) : 0;
     const p = this.safeSpot(at.x, at.z, 30, 420, away) || (b && this.staging(b)) || this.fallback(b || this.bases[0]);
     this.put(p, b ? b.poi : at, 'BACK IN THE FIGHT');
-    if (b) setTimeout(() => g.hud.toast(`${b.name}: ${Math.round(Math.hypot(b.poi.x - p.x, b.poi.z - p.z))} m. The garrison is on alert.`, 4), 1800);
+    if (b) setTimeout(() => g.hud.toast(`${b.name}: ${Math.round(Math.hypot(b.poi.x - p.x, b.poi.z - p.z))} m ahead`, 4), 1800);
     this.store();
   }
   store() { try { if (this.g.player) this.save.kit = this.g.player.kitSave(); localStorage.setItem(KEY, JSON.stringify(this.save)); } catch (e) { /* storage full or blocked */ } }
@@ -522,7 +521,7 @@ export class Campaign {
     if (silent) return;
     const g = this.g, b = this.bases.find((x) => x.tasks.includes(t));
     (this.save.done || (this.save.done = [])).push(`${b.name}:${t.kind}`); this.store();
-    g.hud.toast(b === this.current() ? `Objective complete: ${t.label}` : `${b.name}: ${t.label} (ahead of schedule)`); g.audio.done();
+    g.hud.toast(b === this.current() ? `Objective complete: ${t.label}` : `${b.name}: ${t.label} (ahead of schedule)`);
     this.advance();
   }
   // Clear the site in hand once everything there is done, and move on to the next (which may be done
@@ -600,13 +599,22 @@ export class Campaign {
       }
     }
   }
+  // Is he really at it? Not through a wall: nothing solid between him and the thing (but the thing itself), and a computer
+  // is worked from in front of its screen.
+  atHand(pl, at, screen = null) {
+    if (screen && (pl.pos.x - screen.x) * (at.x - screen.x) + (pl.pos.z - screen.z) * (at.z - screen.z) < 0.1) return false;
+    const y = screen ? 1.4 : 1.0; _o.set(pl.pos.x, pl.pos.y + y, pl.pos.z); _d.set(at.x, at.y + (screen ? 1.6 : 1.0), at.z).sub(_o); const d = _d.length(); if (d < 0.05) return true;
+    const h = this.g.physics.raycast(_o, _d.divideScalar(d), d, null, false); if (!h) return true;
+    const c = h.c; if (screen || !c) return false;
+    return c.type === 'box' ? at.x > c.minX - 0.6 && at.x < c.maxX + 0.6 && at.z > c.minZ - 0.6 && at.z < c.maxZ + 0.6 && Math.max(c.maxX - c.minX, c.maxZ - c.minZ) < 9 && Math.min(c.maxX - c.minX, c.maxZ - c.minZ) > 0.5 : Math.hypot(at.x - c.x, at.z - c.z) < (c.r || 0) + 0.6;
+  }
   interact(pl, dt, input) {
     const g = this.g;
     let job = null;
     let wait = null;
     for (const b of this.bases) {
       if (Math.hypot(b.poi.x - pl.pos.x, b.poi.z - pl.pos.z) > b.poi.half + 8) continue;
-      for (const t of b.tasks) if (!t.done && !t.armed && t.kind !== 'boss' && Math.hypot(t.pos.x - pl.pos.x, t.pos.z - pl.pos.z) < t.reach && Math.abs(t.pos.y - pl.pos.y) < 2.5) {
+      for (const t of b.tasks) if (!t.done && !t.armed && t.kind !== 'boss' && Math.hypot(t.pos.x - pl.pos.x, t.pos.z - pl.pos.z) < t.reach && Math.abs(t.pos.y - pl.pos.y) < 2.5 && (t.kind === 'rescue' || this.atHand(pl, t.pos, t.screen))) {
         // one site at a time, and at each its objectives in the order that makes sense
         if (b !== this.current()) wait = `${HANDLER} has no orders for this site yet`;
         else if (t.after && !t.after.done) wait = `${t.after.label} first`;
@@ -615,7 +623,7 @@ export class Campaign {
     }
     // a base's generator: cut its power (only while it is on)
     if (!job && !wait) for (const gn of g.world.gens || []) {
-      if (gn.dead || gn.poi.power === false || Math.hypot(gn.x - pl.pos.x, gn.z - pl.pos.z) > 3 || Math.abs(gn.y - pl.pos.y) > 2) continue;
+      if (gn.dead || gn.poi.power === false || Math.hypot(gn.x - pl.pos.x, gn.z - pl.pos.z) > 3 || Math.abs(gn.y - pl.pos.y) > 2 || !this.atHand(pl, gn)) continue;
       job = { gen: gn, label: 'Cut the power', time: 2.2 }; break;
     }
     if (!job && wait) { if (this.hold) g.hud.progress(null); this.hold = 0; this.holdTask = null; g.hud.prompt(wait); return true; }

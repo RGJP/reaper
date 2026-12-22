@@ -370,7 +370,7 @@ export function buildBase(W, p) {
     },
     tents(qx, qz, R) {
       const cx = R.cx, cz = R.cz, n = R.sz > 22 ? 3 : 2;
-      for (let i = 0; i < n; i++) { const z = cz + (i - (n - 1) / 2) * 7; put(P.tent(5, 7, paints[2]), cx + qx, z, Math.PI / 2); solid(cx + qx, z, 7, 2.2, 5); }
+      for (let i = 0; i < n; i++) { const z = cz + (i - (n - 1) / 2) * 7; W.armyTent(p.x + cx + qx, p.z + z, 1, 5, 7, paints[2], 'tent'); W.houses[W.houses.length - 1].poi = p; }
       put(P.campTable(), cx - qx * 4.6, cz + 2, Math.PI / 2); solid(cx - qx * 4.6, cz + 2, 1.8, 0.85, 1.9); loot(cx - qx * 4.2, cz - 2.2);
       put(P.generatorLight(), cx - qx * 4.5, cz - qz * (R.sz / 2 - 2)); lamp(cx - qx * 4.5, cz - qz * (R.sz / 2 - 2), 0, 5, 1.08); solid(cx - qx * 4.5, cz - qz * (R.sz / 2 - 2), 2.2, 1.3, 1.2);
       post(cx - qx * 6, cz, laneYaw(qx), 'guard');
@@ -472,11 +472,11 @@ export function buildBase(W, p) {
       const hu = R.sx / 2, hv = R.sz / 2, n = R.sz > 13 ? 2 : 1;
       for (let i = 0; i < n; i++) {
         const tz = V(R, n > 1 ? (i ? 1 : -1) * Math.min(3.3, hv - 2.6) : 0), tx = U(R, hu - 3);
-        put(P.tent(5, 6, '#c9c4b2'), tx, tz, Math.PI / 2); solid(tx, tz, 6, 2.2, 5);
+        W.armyTent(p.x + tx, p.z + tz, 1, 5, 6, '#c9c4b2', 'aid'); W.houses[W.houses.length - 1].poi = p;
         // (off the tent's end by 6 cm, the red 3 cm proud of the white: the end panel and the door stand at
         // exactly 3 m, and anything inside or level with them flickers against them)
-        const g = grp(); P.box(g, COL.white, 1.3, 1.3, 0.02, 0, 0, 0); P.box(g, '#b52a24', 0.95, 0.3, 0.03, 0, 0, 0.03); P.box(g, '#b52a24', 0.3, 0.95, 0.03, 0, 0, 0.03);
-        put(g, tx - qx * 3.06, tz, qx > 0 ? -Math.PI / 2 : Math.PI / 2, 1.5);
+        const g = grp(); P.box(g, COL.white, 1.0, 1.0, 0.02, 0, 0, 0); P.box(g, '#b52a24', 0.74, 0.23, 0.03, 0, 0, 0.03); P.box(g, '#b52a24', 0.23, 0.74, 0.03, 0, 0, 0.03); // (beside the doorway)
+        put(g, tx - qx * 3.06, tz + 1.7, qx > 0 ? -Math.PI / 2 : Math.PI / 2, 1.5);
       }
       const g = grp(); for (const z of [-1, 1]) { P.box(g, '#3e4a3a', 0.6, 0.06, 2, 0, 0.5, z * 0.9); for (const a of [-1, 1]) for (const b of [-1, 1]) P.box(g, COL.greyDark, 0.04, 0.5, 0.04, a * 0.26, 0.25, z * 0.9 + b * 0.9); }
       crossBox(g, 1.4, 0, -1); crossBox(g, 1.4, 0.36, -1, 0.5); crossBox(g, 1.5, 0, 0.3);

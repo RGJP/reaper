@@ -259,6 +259,42 @@ const bunk = { w: 0.98, d: 2.6, h: 1.65, tall: true, build(p) {
   p.box(0.47, 0.5, 1.9, 0.03, 0.03, 0.03, C.oliveDark); for (let i = 0; i < 3; i++) p.box(0.47, 0.5 + i * 0.3, 1.97, 0.03, 0.03, 0.12, C.steel); // ladder rungs
   p.box(0, 0, 2.3, 0.8, 0.42, 0.45, C.olive, true); p.box(0, 0.42, 2.3, 0.82, 0.03, 0.47, C.oliveDark); p.box(0, 0.3, 2.53, 0.12, 0.06, 0.02, C.steel); // footlocker
 } };
+// ---- in the army tents: everything low, along the canvas ----
+const cot = { w: 2.0, d: 0.78, h: 0.55, build(p) { // a folding cot, side on to the wall
+  for (const i of [-0.8, 0, 0.8]) { p.box(i, 0, 0.12, 0.035, 0.4, 0.035, C.steelDark); p.box(i, 0, 0.68, 0.035, 0.4, 0.035, C.steelDark); }
+  p.box(0, 0.4, 0.4, 1.95, 0.04, 0.68, C.fabric, true, 0.46); p.box(0, 0.38, 0.08, 1.98, 0.05, 0.05, C.woodLight); p.box(0, 0.38, 0.72, 1.98, 0.05, 0.05, C.woodLight);
+  const s = p.rnd() < 0.5 ? 1 : -1; p.box(s * 0.76, 0.44, 0.4, 0.32, 0.1, 0.5, C.pillow);
+  const r = p.rnd(); if (r < 0.45) p.box(-s * 0.2, 0.44, 0.4, 1.35, 0.05, 0.66, C.blanket); // made up
+  else if (r < 0.75) { p.box(-s * 0.3, 0.44, 0.38, 1.1, 0.13, 0.52, C.oliveDark); p.box(s * 0.2, 0.44, 0.46, 0.4, 0.17, 0.5, C.olive); } // a sleeping bag thrown back
+  else p.box(-s * 0.72, 0.44, 0.4, 0.34, 0.16, 0.5, C.blanket); // folded at the foot
+  p.box(-s * 0.55, 0, 0.42, 0.5, 0.24, 0.32, C.olive); // his bag under it
+} };
+const footlocker = { w: 0.9, d: 0.5, h: 0.6, build(p) {
+  p.box(0, 0, 0.25, 0.84, 0.4, 0.44, C.olive, true); p.box(0, 0.4, 0.25, 0.86, 0.04, 0.46, C.oliveDark); p.box(0, 0.26, 0.48, 0.1, 0.08, 0.02, C.steel);
+  if (p.rnd() < 0.6) { p.cyl(0.26, 0.44, 0.25, 0.04, 0.09, C.steel); p.box(-0.12, 0.44, 0.26, 0.24, 0.03, 0.17, ['#7a2f28', '#2f4a6a', C.paper][Math.floor(p.rnd() * 3)]); } else p.ball(0.1, 0.44, 0.24, 0.14, '#5d6446', 0.75);
+} };
+const fieldTable = { w: 1.3, d: 0.68, h: 1.1, build(p) { // a folding table with a field radio, a map and a mug
+  p.box(0, 0.72, 0.36, 1.25, 0.04, 0.62, C.wood, true, 0.76); for (const i of [-0.55, 0.55]) for (const j of [0.1, 0.62]) p.box(i, 0, j, 0.035, 0.72, 0.035, C.steelDark);
+  p.box(-0.36, 0.76, 0.27, 0.36, 0.26, 0.28, C.oliveDark); for (let k = 0; k < 3; k++) p.cyl(-0.47 + k * 0.1, 0.9, 0.42, 0.018, 0.02, C.black, Math.PI / 2); p.box(-0.22, 1.02, 0.2, 0.012, 0.34, 0.012, C.black); p.box(-0.36, 0.76, 0.52, 0.16, 0.05, 0.07, C.black);
+  p.box(0.2, 0.76, 0.36, 0.56, 0.006, 0.42, C.paper); p.box(0.28, 0.766, 0.34, 0.2, 0.004, 0.26, '#9fb07a'); p.cyl(0.54, 0.76, 0.2, 0.04, 0.1, C.olive);
+  p.box(0.1, 0, 0.9, 0.4, 0.42, 0.36, C.olive, false);
+} };
+const kitCrates = { w: 0.95, d: 0.6, h: 1.0, build(p) {
+  p.box(0, 0, 0.3, 0.9, 0.44, 0.52, C.crate, true); p.box(0, 0.44, 0.3, 0.92, 0.03, 0.54, C.woodDark); p.box(-0.12, 0.47, 0.29, 0.56, 0.32, 0.4, C.olive, true); p.box(-0.12, 0.79, 0.29, 0.2, 0.02, 0.05, C.black);
+  for (let i = 0; i < 3; i++) p.cyl(0.32, 0.47 + i * 0.001, 0.14 + i * 0.13, 0.045, 0.2, [C.steel, C.olive, C.white][i]);
+} };
+const stretcher = { w: 2.0, d: 0.8, h: 0.8, build(p) { // a stretcher on trestles, with a sheet and a drip beside it
+  for (const i of [-0.65, 0.65]) { p.box(i, 0, 0.14, 0.04, 0.6, 0.04, C.steel); p.box(i, 0, 0.66, 0.04, 0.6, 0.04, C.steel); p.box(i, 0.3, 0.4, 0.03, 0.03, 0.5, C.steel); }
+  p.box(0, 0.6, 0.1, 1.98, 0.045, 0.045, C.steelDark); p.box(0, 0.6, 0.7, 1.98, 0.045, 0.045, C.steelDark); p.box(0, 0.61, 0.4, 1.8, 0.03, 0.56, C.oliveDark, true, 0.66); p.box(-0.1, 0.64, 0.4, 1.5, 0.05, 0.54, C.white); p.box(0.72, 0.64, 0.4, 0.3, 0.09, 0.44, C.white);
+  p.cyl(0.92, 0, 0.12, 0.014, 1.55, C.steel); p.box(0.92, 1.32, 0.12, 0.09, 0.17, 0.03, '#c9d8d6'); p.cyl(0.92, 0, 0.12, 0.1, 0.025, C.steelDark);
+} };
+const medTable = { w: 1.3, d: 0.62, h: 1.0, build(p) { // dressings, bottles, a tray of instruments
+  p.box(0, 0.78, 0.32, 1.25, 0.03, 0.56, C.steel, true, 0.81); for (const i of [-0.56, 0.56]) for (const j of [0.08, 0.56]) p.box(i, 0, j, 0.03, 0.78, 0.03, C.steelDark); p.box(0, 0.25, 0.32, 1.2, 0.025, 0.52, C.steel);
+  p.box(-0.38, 0.81, 0.3, 0.36, 0.22, 0.26, C.white); p.box(-0.38, 0.87, 0.434, 0.14, 0.04, 0.004, '#b52a24'); p.box(-0.38, 0.82, 0.434, 0.04, 0.14, 0.004, '#b52a24');
+  p.box(0.12, 0.81, 0.36, 0.34, 0.02, 0.24, '#aab3b5'); for (let k = 0; k < 4; k++) p.box(0.02 + k * 0.06, 0.83, 0.36, 0.012, 0.008, 0.17, C.steelDark);
+  for (let k = 0; k < 4; k++) p.cyl(0.4 + (k % 2) * 0.1, 0.81, 0.18 + (k >> 1) * 0.12, 0.028, 0.12, ['#6a4a2a', C.white, '#3a6a3a', '#c9d8d6'][k]);
+  p.box(-0.3, 0.275, 0.32, 0.45, 0.24, 0.36, C.olive); p.box(0.3, 0.275, 0.32, 0.4, 0.2, 0.34, C.white);
+} };
 const lockers = { w: 1.25, d: 0.55, h: 1.85, tall: true, build(p) {
   p.box(0, 0, 0.26, 1.2, 1.85, 0.5, '#5f6a62', true);
   for (let i = 0; i < 3; i++) { const a = -0.4 + i * 0.4; p.box(a, 0.03, 0.515, 0.37, 1.78, 0.01, '#6c776f'); for (let k = 0; k < 4; k++) p.box(a, 1.45 + k * 0.06, 0.522, 0.2, 0.02, 0.005, '#3a403b'); p.box(a + 0.14, 0.95, 0.525, 0.03, 0.1, 0.02, C.steel); }
@@ -522,6 +558,8 @@ const clutter = {
 const L = (...names) => names.map((n) => clutter[n]);
 
 const KITS = {
+  tent: { wall: [cot, cot, fieldTable, cot, cot, footlocker, kitCrates, footlocker, footlocker], centre: [], clutter: L('boots', 'duffel', 'boots', 'helmet', 'backpack', 'ammoCan', 'boots') },
+  aid: { wall: [stretcher, stretcher, medTable, stretcher, kitCrates, footlocker], centre: [], clutter: L('bin', 'boxes', 'bucket', 'backpack') },
   office: { wall: [desk(SCR.desktop), desk(SCR.map), serverRack, radioDesk, desk(SCR.cctv), filing, filing, board('map'), board('white'), desk(SCR.mail, { laptop: true }), cooler, printerTable, shelfUnit, coatStand, filing, gunSafe, armchair, shelfUnit],
     centre: [meeting], decor: [clock, flag, noticeBoard, calendar, poster, acUnit, firstAid, picture, wallShelf, poster, calendar, picture], clutter: L('bin', 'boxes', 'extinguisher', 'papers', 'bin', 'boxes', 'bottles', 'backpack') },
   barracks: { wall: [bunk, bunk, bunk, bunk, lockers, bunk, lockers, tvStand, bunk, rifleRack, lockers, bunk, gunSafe, fridge, armchair, ammoStack, shelfUnit, lockers],

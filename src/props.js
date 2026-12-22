@@ -356,14 +356,6 @@ export function floodlight(h = 6) {
   for (const x of [-0.5, 0, 0.5]) { box(g, COL.black, 0.4, 0.3, 0.16, x, h + 0.15, -0.08, -0.4); box(g, COL.lamp, 0.34, 0.24, 0.02, x, h + 0.118, -0.156, -0.4); }
   return g;
 }
-export function tent(w = 5, l = 7, c = COL.canvas) {
-  const g = new THREE.Group();
-  side(g, c, [[-w / 2, 0], [-w / 2, 1.5], [-0.15, 2.8], [0.15, 2.8], [w / 2, 1.5], [w / 2, 0]], l, 0.02).rotation.y = Math.PI / 2;
-  for (const z of [-l / 2, l / 2]) { box(g, '#34341f', 1.4, 1.9, 0.06, 0, 0.95, z); box(g, c, 0.25, 1.9, 0.12, 0.75, 0.95, z, 0, 0, 0.08); box(g, c, 0.25, 1.9, 0.12, -0.75, 0.95, z, 0, 0, -0.08); }
-  for (let k = 0; k < 4; k++) for (const s of [-1, 1]) { cyl(g, '#cfc9b0', 0.012, 0.012, 1.9, s * (w / 2 + 0.5), 0.8, -l / 2 + 0.4 + k * (l - 0.8) / 3, 0, 0, s * 0.65, 4); }
-  for (const s of [-1, 1]) for (let k = 0; k < 2; k++) box(g, '#3d3d29', 0.04, 0.5, 0.8, s * (w / 2 + 0.02), 1.0, -l / 4 + k * l / 2);
-  return g;
-}
 export function sandbags(len, rows = 4) {
   const g = new THREE.Group(), n = Math.max(1, Math.round(len / 0.55));
   for (let r = 0; r < rows; r++) for (let i = 0; i < n - (r % 2); i++) {

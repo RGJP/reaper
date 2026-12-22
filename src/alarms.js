@@ -79,7 +79,7 @@ export class Alarms {
     g.effects.burst(point, null, 0xffd27a, 12); g.effects.burst(point, null, 0x8a8a84, 6);
     g.audio.metal(point); g.audio.stopSiren(a.base.poi);
     this.c.noise(a.c, 9); // a clang the closest guards will hear
-    if (a.base.group && a.base.group.hot) g.hud.toast('Alarm silenced', 2.2); else g.hud.toast('Alarm disabled', 2.2);
+    if (!(a.base.group && a.base.group.hot)) g.hud.toast('Alarm disabled', 2.2);
   }
 
   update(dt) {

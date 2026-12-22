@@ -28,6 +28,7 @@ const SFX = {
 const SIREN = [3.0364, 15]; // where the siren's recording loops (scripts/loop_siren.py)
 const LOUD = new Set(['ar', 'smg', 'sniper', 'pistol', 'e_ak', 'e_car', 'e_smgx', 'e_rifle', 'explosion', 'minigun_loop']); // what the ambience ducks under
 for (const s of ['grass', 'concrete', 'wood', 'snow']) SFX['step_' + s] = [0, 1, 2, 3, 4].map((i) => `step_${s}${i}`);
+for (const v of ['a', 'b', 'c']) SFX['pain_' + v] = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => `pain_${v}${i}`); // men hit: three voices, eight takes each (CC0: scripts/cut_pain.py)
 const SPEED_OF_SOUND = 343;
 export class Audio {
   constructor() {
@@ -90,6 +91,23 @@ export class Audio {
     for (const s of mine.slice()) { s.onended = null; try { s.stop(); } catch { /* not started yet */ } }
     this.speaking.delete(who);
     if (this.voiceEnd > this.ctx.currentTime) this.voiceEnd = this.ctx.currentTime; // the net is free again
+  }
+  // A man is hit and cries out, always in his own voice and never the same take twice running. A burst into him is one cry,
+  // not five: he has to get his breath back first, and two men never cry out on the very same instant.
+  cry(who, pos, dying = false) {
+    if (!this.ctx) return false;
+    const c = this.ctx, t = c.currentTime, V = who.voiceOf || (who.voiceOf = { k: 'pain_' + 'abc'[(Math.random() * 3) | 0], rate: 0.9 + Math.random() * 0.12, last: -1, next: 0, s: null });
+    const sp = this._spatial(pos), d = sp.d || 0, list = this.buf && this.buf[V.k];
+    if (!list || !list.length || d > 110) return false;
+    if (dying ? t < V.next - 1.2 : t < V.next) return false; // (killed a moment after he cried out: that was it)
+    if (t - (this.criedAt ?? -9) < 0.22) return false;
+    let i = (Math.random() * list.length) | 0; if (i === V.last) i = (i + 1) % list.length;
+    V.last = i; V.next = t + 1.9 + Math.random() * 1.6; this.criedAt = t;
+    const s = c.createBufferSource(), f = c.createBiquadFilter(), { node } = this._out(pos), g = c.createGain();
+    s.buffer = list[i]; s.playbackRate.value = V.rate * (dying ? 0.93 : 1) * (0.98 + Math.random() * 0.04);
+    f.type = 'lowpass'; f.frequency.value = Math.max(1800, 14000 - d * 130); g.gain.value = dying ? 0.95 : 1.15;
+    s.connect(f).connect(g).connect(node); s.start(t + 0.03 + d / SPEED_OF_SOUND);
+    return true;
   }
   // who: a callsign (always the same one of the soldier voices for the same man) or 'net' for the base's
   // control. radio: heard over the scanner, thin and crackly; otherwise shouted, from pos.
@@ -609,8 +627,6 @@ export class Audio {
   rackFwd() { if (!this._foley('boltfwd')) { this._clack(0, 2900, 0.6, 0.05); this._clack(0.03, 1100, 0.4, 0.07); } }
   gear() { if (this.ctx) { const t = this.ctx.currentTime; this._noise(this.master, t, 0.05, 3200, 2, 0.05); this._noise(this.master, t + 0.05, 0.04, 1800, 2, 0.05); } }
   breath() { if (this.ctx) for (let i = 0; i < 3; i++) this._noise(this.master, this.ctx.currentTime + i * 0.75, 0.45, 900, 0.7, 0.12); }
-  // an objective done: two soft notes, a fifth apart, on the radio in the ear
-  done() { if (this.ctx) { const t = this.ctx.currentTime; this._zt(this.master, t, 0.16, 784, 784, 0.1, 'triangle'); this._zt(this.master, t + 0.13, 0.3, 1175, 1175, 0.1, 'triangle'); } }
   // a fingertip on the phone's screen: a soft, dull tap (scripts/cut_taps.py)
   phoneTap() { if (this.ctx) this._sample('tap', this.master, this.ctx.currentTime, 0.5 + Math.random() * 0.25, { vary: 0.05 }); }
   // bolt cutters biting into a hasp: a short steel creak and a dull click
@@ -620,48 +636,6 @@ export class Audio {
     this._zn(node, t, 0.16, 2400 + Math.random() * 600, 9, 0.12); this._zt(node, t + 0.12, 0.04, 620, 380, 0.12, 'triangle');
   }
   spotted() { if (this.ctx) { const t = this.ctx.currentTime; this._tone(this.master, t, 0.35, 300, 210, 0.14, 'sawtooth'); this._noise(this.master, t, 0.1, 700, 1, 0.2); } }
-  // "!": a soldier has spotted you. A dramatic stab, built here from oscillators (so it plays though the
-  // rest of the synthesis is off): a brassy, dissonant chord that hits hard and snaps shut, a high ring
-  // over it, a thump under it, and a short room for it all to hang in.
-  alert() {
-    const c = this.ctx; if (!c) return;
-    const t = c.currentTime + 0.01;
-    if (t - (this._alertAt ?? -99) < 4) return; // once for the moment it all goes wrong, not once a soldier
-    this._alertAt = t;
-    // the room: a second of decaying noise as an impulse, made once
-    if (!this._alertVerb) {
-      const n = Math.floor(c.sampleRate * 1.3), ir = c.createBuffer(2, n, c.sampleRate);
-      for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let k = 0; k < n; k++) d[k] = (Math.random() * 2 - 1) * Math.pow(1 - k / n, 3.2); }
-      this._alertVerb = c.createConvolver(); this._alertVerb.buffer = ir;
-      const wet = c.createGain(); wet.gain.value = 0.32; this._alertVerb.connect(wet).connect(this.master);
-    }
-    const out = c.createGain(); out.gain.value = 0.55; out.connect(this.master); out.connect(this._alertVerb);
-    const env = (g, peak, atk, dur) => { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + atk); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); };
-    // the stab: stacked tritones, each a bunch of slightly detuned saws scooping up onto pitch,
-    // through a filter that bursts open and closes again, as a brass section would
-    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 2.5;
-    lp.frequency.setValueAtTime(9000, t); lp.frequency.exponentialRampToValueAtTime(1300, t + 0.3);
-    const stab = c.createGain(); env(stab, 0.07, 0.004, 0.5); lp.connect(stab).connect(out);
-    for (const f of [587.3, 830.6, 1174.7, 1661.2]) for (const cents of [-9, 0, 9]) {
-      const o = c.createOscillator(); o.type = 'sawtooth'; o.detune.value = cents;
-      o.frequency.setValueAtTime(f * 0.94, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.03);
-      o.connect(lp); o.start(t); o.stop(t + 0.55);
-    }
-    // the ring on top: two bright partials that hang on after the stab
-    for (const [f, v, d] of [[2349.3, 0.09, 0.9], [3322.4, 0.04, 0.6]]) {
-      const o = c.createOscillator(), g = c.createGain(); o.type = 'triangle'; o.frequency.value = f;
-      env(g, v, 0.003, d); o.connect(g).connect(out); o.start(t); o.stop(t + d + 0.05);
-    }
-    // the thump underneath
-    { const o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.18);
-      env(g, 0.5, 0.004, 0.22); o.connect(g).connect(out); o.start(t); o.stop(t + 0.25); }
-    // and the crack of the attack
-    if (this.noise) {
-      const n = c.createBufferSource(), bp = c.createBiquadFilter(), g = c.createGain();
-      n.buffer = this.noise; bp.type = 'bandpass'; bp.frequency.value = 3200; bp.Q.value = 0.8;
-      env(g, 0.6, 0.002, 0.06); n.connect(bp).connect(g).connect(out); n.start(t, Math.random() * 0.5); n.stop(t + 0.08);
-    }
-  }
   drone(on) { if (this.ctx) { const t = this.ctx.currentTime; this._tone(this.master, t, 0.5, on ? 140 : 320, on ? 340 : 120, 0.1, 'sawtooth'); this._noise(this.master, t, 0.5, 1600, 2, 0.12); } }
   pickup() { if (this.ctx) { const t = this.ctx.currentTime; this._tone(this.master, t, 0.08, 700, 1100, 0.2); this._tone(this.master, t + 0.07, 0.1, 1100, 1400, 0.15); } }
   swing() { if (this.ctx) this._noise(this.master, this.ctx.currentTime, 0.18, 900, 0.8, 0.25); }

@@ -296,7 +296,8 @@ export class HUD {
   }
 
   renderHotbar(pl) {
-    const sig = pl.inv.map((it) => (it ? `${it.kind}${it.id}${it.count}` : '-')).join('|') + pl.sel + `|${pl.grenades}|${pl.smokes}|${pl.flashes}`;
+    const lure = pl.inv.find((x) => x && x.id === 'lure'), darts = lure ? lure.mag + pl.res.dart : 0;
+    const sig = pl.inv.map((it) => (it ? `${it.kind}${it.id}${it.count}` : '-')).join('|') + pl.sel + `|${pl.grenades}|${pl.smokes}|${pl.flashes}|${darts}`;
     if (sig === this.hotbarSig) return;
     this.hotbarSig = sig;
     let html = '';
@@ -305,7 +306,7 @@ export class HUD {
       if (!it) { html += `<div class="slot empty ${sel}" data-i="${i}"><span class="k">${i + 1}</span></div>`; return; }
       const r = it.kind === 'coin' ? { color: '#e0a63a' } : RARITY[itemRarity(it)];
       const icon = it.kind === 'weapon' ? (ICONS[it.id] || ICONS.ar) : ICONS[it.id];
-      const n = it.kind === 'heal' ? it.count : it.kind === 'throw' ? pl.throwCount(it.id) : null;
+      const n = it.kind === 'heal' ? it.count : it.kind === 'throw' ? pl.throwCount(it.id) : it.id === 'lure' ? it.mag + pl.res.dart : null;
       const cnt = n != null ? `<span class="cnt">${n}</span>` : '';
       const key = i < 9 ? i + 1 : ['0', '-', '='][i - 9];
       html += `<div class="slot ${sel}${n === 0 ? ' out' : ''}" data-i="${i}" style="--rc:${r.color}"><span class="k">${key}</span><div class="ic">${icon}</div>${cnt}</div>`;
