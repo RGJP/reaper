@@ -30,13 +30,13 @@ const I = {
 const BUTTONS = [
   ['fire', '', 'fire'], ['aim', '', 'aim'], ['jump', '', 'jump'], ['crouch', '', 'crouch'], ['reload', '', 'reload'],
   ['use', 'USE', 'use'], ['knife', 'KNIFE', 'knife'], ['grab', 'GRAB', 'grab'],
-  ['recall', 'RECALL', 'recall'], ['mag', '2×', 'mag'],
+  ['recall', 'RECALL', 'recall'], ['mark', 'MARK', 'mark'], ['mag', '2×', 'mag'],
 ];
 const ACT = {
   fire: { mouse: true, look: true }, aim: { aim: true }, jump: { hold: 'Space' }, crouch: { hold: 'KeyC', cycle: true },
   reload: { tap: 'KeyR' }, use: { hold: 'KeyE' }, knife: { tap: 'MouseMiddle' }, grab: { tap: 'KeyG' },
   recall: { tap: 'KeyN' }, pause: { pause: true }, more: { more: true },
-  nods: { tap: 'KeyL' }, drone: { tap: 'KeyN' }, mag: { tap: 'KeyV' },
+  nods: { tap: 'KeyL' }, drone: { tap: 'KeyN' }, mag: { tap: 'KeyV' }, mark: { tap: 'KeyT' },
 };
 // The drawer: everything used now and then.
 const DRAWER = [
@@ -286,7 +286,7 @@ export class TouchControls {
     const raw = g.hud.promptRaw || '';
     const ctx = (map ? 'map ' : drone ? 'drone ' : ride ? (pl.ride.heli ? 'ride heli ' : 'ride ') : 'foot ')
       + (/<b>(Hold )?E<\/b>/.test(raw) ? 'can-use ' : '') + (/<b>G<\/b>/.test(raw) ? 'can-grab ' : '') + (/Interrogate/.test(raw) ? 'can-talk ' : '') + (/Middle mouse/.test(raw) ? 'can-knife ' : '')
-      + (g.optic && g.optic !== 'off' ? 'nods-on ' : '') + (held && held.kind === 'heal' ? 'heal ' : '') + (this.aimOn ? 'aiming ' : '') + (pl.prone ? 'prone ' : pl.crouch ? 'low ' : '')
+      + (g.optic && g.optic !== 'off' ? 'nods-on ' : '') + (held && held.kind === 'heal' ? 'heal ' : '') + (this.aimOn ? 'aiming ' : '') + (g.mate && g.mate.on ? 'has-mate ' : '') + (g.recon.inSights ? 'on-target ' : '') + (pl.prone ? 'prone ' : pl.crouch ? 'low ' : '')
       + (held && held.kind === 'weapon' && WEAPONS[held.id].mag3 ? 'has-mag ' : '') + ((pl.flip ? pl.flip.to : pl.magOn) ? 'mag-on ' : '');
     if (ctx !== this.ctx) {
       this.ctx = ctx; this.el.className = ctx;

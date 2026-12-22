@@ -424,7 +424,7 @@ export class Campaign {
       const y = G(0, 0), dx = G(e, 0) - G(-e, 0), dz = G(0, e) - G(0, -e);
       // the slope under him, unless a step or a kerb is in it (then the pool lies flat)
       const n = Math.abs(dx) < 0.5 && Math.abs(dz) < 0.5 ? new THREE.Vector3(-dx, 2 * e, -dz).normalize() : null;
-      g.effects.bloodPool(victim.pos, y, n);
+      g.effects.bloodPool(victim.pos, y, n); if (killer && killer.mate) g.effects.poolList[g.effects.poolList.length - 1].seen = true;
     }
     if (killer && killer.isPlayer) this.save.kills++;
     const op = this.save.op;
@@ -434,7 +434,8 @@ export class Campaign {
     // in a fight, the men nearby shout it out
     if (victim.group.hot) { let near = null, nd = 30; for (const b of g.bots) { if (!b.alive || b.group !== victim.group) continue; const d = b.pos.distanceTo(victim.pos); if (d < nd) { nd = d; near = b; } } if (near) near.shout(['Man down!', `${victim.callsign} is down!`, "He's down! Man down!"], true); }
     // whoever saw him drop knows what it means; in a fight it shakes the ones beside him
-    for (const b of g.bots) if (b.alive && b !== victim && b.mode === 'ground') b.witness(victim, killer);
+    for (const b of g.bots) if (b.alive && b !== victim && b.mode === 'ground' && (!(killer && killer.mate) || b.state === 'combat')) b.witness(victim, killer);
+    if (killer && killer.mate) { victim.found = victim.missed = true; return; } // his kills give nothing away: no body found, no man missed on the radio
     if (victim.group.hot || !killer) return;
     // the thump of someone going down
     const quiet = g.player.knifeT > 0;

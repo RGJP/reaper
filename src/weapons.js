@@ -187,7 +187,7 @@ export const rounds = [];
 export function fireWeapon(game, shooter, origin, dir, item, opts = {}) {
   const def = WEAPONS[item.id];
   const mv = def.mv || 400;
-  if (!shooter.isPlayer && game.recon && !def.dart) game.recon.heard(shooter); // his shots give him away (minimap)
+  if (!shooter.isPlayer && !shooter.mate && game.recon && !def.dart) game.recon.heard(shooter); // his shots give him away (minimap)
   const res = { hits: [], actor: null, head: false, damage: 0, total: 0, shield: false, killed: false, env: null, point: new THREE.Vector3().copy(origin), best: 0 };
   shooter.muzzle(_muz);
   // While scoped the player's model is hidden and shots leave from the eye: no flash or
@@ -208,8 +208,8 @@ export function fireWeapon(game, shooter, origin, dir, item, opts = {}) {
   if (gunVisible && !def.scoped && !def.dart && origin.distanceToSquared(game.camera.position) < 40 * 40) game.effects.casing(_muz, _fd, shooter); // the brass
   // every enemy has one of four real guns, his own for as long as he lives, dealt out in turn so that men side by side
   // differ; a marksman's is always the big rifle
-  const voice = shooter.isPlayer ? item.id : item.id === 'sniper' ? 'e_rifle' : (shooter.gunVoice || (shooter.gunVoice = VOICES[(dealt++) % VOICES.length]));
-  game.audio.shot(_muz, shooter.isPlayer, voice, !!shooter.suppressed);
+  const voice = shooter.isPlayer || shooter.mate ? item.id : item.id === 'sniper' ? 'e_rifle' : (shooter.gunVoice || (shooter.gunVoice = VOICES[(dealt++) % VOICES.length]));
+  game.audio.shot(_muz, shooter.isPlayer, voice, !!shooter.suppressed, !!shooter.mate);
   return res;
 }
 
@@ -227,6 +227,9 @@ export function clearRounds() { rounds.length = 0; }
 // One leg of a round's flight. Returns true once it has struck something or run out of range.
 const VOICES = ['e_ak', 'e_car', 'e_smgx', 'e_rifle']; let dealt = 0;
 function flyRound(game, r, dt) {
+  if (r.ghost) { // the teammate's marked shot: only the streak of it, the hit is settled in mate.js
+    const n = Math.min(r.left, r.v * dt); _a.copy(r.pos).addScaledVector(r.dir, n); game.effects.streak(_q.copy(r.pos).addScaledVector(r.dir, Math.max(0, n - 6)), _a); r.pos.copy(_a); return (r.left -= n) <= 0.01;
+  }
   const def = r.def, v = r.vel;
   _a.copy(r.pos);
   _fd.set(v.x * dt, v.y * dt - 0.5 * G * dt * dt, v.z * dt);
@@ -235,7 +238,7 @@ function flyRound(game, r, dt) {
   _fd.divideScalar(len);
   let spent = false;
   if (r.dist + len >= def.range) { len = Math.max(0, def.range - r.dist); spent = true; }
-  const shooter = r.shooter, mine = shooter.isPlayer;
+  const shooter = r.shooter, mine = shooter.isPlayer || !!shooter.mate, heard = shooter.isPlayer; // (nothing the teammate fires is ever noticed)
   let env = game.physics.raycast(_a, _fd, len, seeThrough);
   let maxT = env ? env.t : len, hitA = null, head = false, limb = false;
   // into a lake: the round breaks up within a metre of the surface, so it stops there
@@ -252,7 +255,7 @@ function flyRound(game, r, dt) {
     if (h && h.t < maxT + 4) { const e2 = game.physics.raycast(_a, _fd, h.t, (c) => seeThrough(c) || h.v.colliders.includes(c)); if (!e2 && !water) { crew = h; maxT = h.t; env = null; } }
   }
   for (const a of game.actors) {
-    if (a === shooter || !a.alive) continue;
+    if (a === shooter || !a.alive || (shooter.mate && a.isPlayer)) continue;
     if (!mine && !a.isPlayer) continue; // soldiers never hit one another
     const h = a.rayHit(_a, _fd, maxT);
     if (h) { maxT = h.t; hitA = a; head = h.head; limb = h.limb; crew = null; }
@@ -294,7 +297,7 @@ function flyRound(game, r, dt) {
   }
   if (!struck) {
     r.pos.addScaledVector(_fd, len); v.y -= G * dt; r.dist += len;
-    if (spent && mine && game.campaign) game.campaign.noise(r.pos, 4); // it lands somewhere out there
+    if (spent && heard && game.campaign) game.campaign.noise(r.pos, 4); // it lands somewhere out there
     return spent;
   }
   const point = new THREE.Vector3().copy(_a).addScaledVector(_fd, maxT), travelled = r.dist + maxT, res = r.res, seen = camD < 250 * 250;
@@ -307,7 +310,7 @@ function flyRound(game, r, dt) {
   } else if (water) {
     if (seen) game.effects.impact(point, null, 'water');
     if (camD < 200 * 200) game.audio.splash(point);
-    if (mine && game.campaign) game.campaign.noise(point, 5);
+    if (heard && game.campaign) game.campaign.noise(point, 5);
   } else if (beast) { game.wildlife.hit(beast, point); if (seen) game.effects.burst(point, null, 0xa33a30, 8); }
   else if (alarmHit) game.campaign.alarms.hit(alarmHit, point);
   else if (lightHit) game.campaign.lights.hit(lightHit, point);
@@ -342,7 +345,7 @@ function flyRound(game, r, dt) {
     else if (seen && travelled > 12) game.audio.impact && game.audio.impact(point, c ? (surf === 'wood' ? 'tree' : c.kind) : 'ground');
     if (!res.env) res.env = env;
     // a round smacking into the wall beside a guard makes him look
-    if (mine && game.campaign) game.campaign.noise(point, 6);
+    if (heard && game.campaign) game.campaign.noise(point, 6);
     // Through it, if it is thin wood, canvas or tin and the round has the energy left: on out the
     // far side, slower, with less to hit with, and knocked a little off its line.
     if (c && c.pen && c.type === 'box' && def.pen) {
@@ -376,7 +379,7 @@ function boxExit(c, p, d) {
 // want to get down; the player's rounds past a soldier put him on his guard, or behind cover.
 function passBy(game, r, a, d, len, hit) {
   const shooter = r.shooter, sonic = r.def.mv > CRACK;
-  if (!shooter.isPlayer) {
+  if (!shooter.isPlayer && !shooter.mate) {
     const pl = game.player;
     if (!pl.alive || hit === pl || r.near) return;
     _fr.set(pl.pos.x, pl.pos.y + (pl.prone ? 0.4 : 1.3), pl.pos.z).sub(a);
@@ -386,7 +389,7 @@ function passBy(game, r, a, d, len, hit) {
     return;
   }
   for (const b of game.bots) {
-    if (!b.alive || b === hit || b.mode !== 'ground' || !b.underFire) continue;
+    if (!b.alive || b === hit || b.mode !== 'ground' || !b.underFire || (shooter.mate && b.state !== 'combat')) continue;
     _fr.set(b.pos.x - a.x, b.pos.y + 1.4 - a.y, b.pos.z - a.z);
     const along = _fr.dot(d);
     if (along < -3 || along > len + 3) continue;

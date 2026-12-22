@@ -97,7 +97,7 @@ export class Rooms {
   }
   update(dt, g) {
     // who is near enough for his shadow to be seen
-    const c = g.camera.position, L = []; for (const a of g.actors) { if (!a.model.root.visible || a.riding) continue; const d = (a.pos.x - c.x) ** 2 + (a.pos.z - c.z) ** 2; if (d < 260) L.push([d, a]); } L.sort((a, b) => a[0] - b[0]);
+    const c = g.camera.position, L = []; for (const a of g.mate && g.mate.on ? [...g.actors, g.mate] : g.actors) { if (!a.model.root.visible || a.riding) continue; const d = (a.pos.x - c.x) ** 2 + (a.pos.z - c.z) ** 2; if (d < 260) L.push([d, a]); } L.sort((a, b) => a[0] - b[0]);
     const inR = L.filter(([, a]) => this.find(a.pos) >= 0).slice(0, PEOPLE); inR.forEach(([, a], i) => roomU.uFolk.value[i].set(a.pos.x, a.pos.y, a.pos.z, !a.alive || a.prone ? 0.35 : a.crouch ? 1.2 : 1.72)); roomU.uFolkN.value = inR.length;
     if ((this.t -= dt) > 0) return; this.t = 0.2; let ch = false;
     for (const e of this.lamps) { const k = (e.r * W + 3 + e.i) * 4 + 3, v = e.l.dead ? 0 : Math.fround(e.p); if (this.data[k] !== v) { this.data[k] = v; ch = true; } }

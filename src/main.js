@@ -33,6 +33,7 @@ import { Wildlife } from './wildlife.js';
 import { gustAt, loadPlants } from './flora.js';
 import { AimAssist } from './aimassist.js';
 import { FINALE } from './story.js';
+import { Mate, MATE } from './mate.js';
 import { TOUCH, TouchControls } from './touch.js';
 
 // Muted, slightly cool film grade, done inside every material's own shader so it costs no extra pass.
@@ -96,7 +97,7 @@ function todAt(h) {
   o.night = (o.light ?? 1) < 0.45;
   return o;
 }
-const DEFAULTS = { weather: 'clear', tod: 'cycle', sens: 1, ads: TOUCH ? 0.64 : 0.7, raw: true, quality: 'high', fps: false, fov: 78, volume: 0.7, ambience: 0.5, difficulty: 'easy', touchSens: 1.6, aimAssist: true, haptics: true, subtitles: false };
+const DEFAULTS = { weather: 'clear', tod: 'cycle', sens: 1, ads: TOUCH ? 0.64 : 0.7, raw: true, quality: 'high', fps: false, fov: 78, volume: 0.7, ambience: 0.5, difficulty: 'easy', touchSens: 1.6, aimAssist: true, haptics: true, mate: true, subtitles: false };
 // Bumped when the defaults change in a way every player should get once: saved settings from before
 // are moved onto the new defaults for those keys (choices made afterwards are kept).
 const SETTINGS_REV = 4, REV_KEYS = { 2: { difficulty: 'easy', quality: 'high' }, 3: { tod: 'cycle' }, 4: TOUCH ? { touchSens: 1.6, ads: 0.64 } : {} };
@@ -111,6 +112,7 @@ function loadSettings() {
 // One spec drives both the main-menu and the pause-menu settings panels.
 const SETTINGS = [
   { k: 'difficulty', group: 'Gameplay', label: 'Difficulty', type: 'select', opts: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard'], ['realistic', 'Realistic (few hits kill, both ways)']] },
+  { k: 'mate', group: 'Gameplay', label: `Teammate (${MATE})`, type: 'check' },
   { k: 'touchSens', group: 'Mouse & aim', only: 'touch', label: 'Look sensitivity', type: 'range', min: 0.2, max: 3, step: 0.01, fmt: (v) => v.toFixed(2) },
   { k: 'sens', group: 'Mouse & aim', only: 'mouse', label: 'Mouse sensitivity', type: 'range', min: 0.1, max: 3, step: 0.01, fmt: (v) => v.toFixed(2) },
   { k: 'ads', group: 'Mouse & aim', label: 'Aim-down-sights sensitivity', type: 'range', min: 0.2, max: 1.5, step: 0.01, fmt: (v) => v.toFixed(2) },
@@ -141,7 +143,7 @@ function settingsHTML() {
 // Controls by what they are for, drawn as key caps.
 const CONTROL_GROUPS = [
   ['Movement', [['W A S D', 'move'], ['Space', 'jump · vault · climb'], ['Shift', 'sprint'], ['C / Ctrl', 'crouch · slide from a sprint'], ['X', 'prone'], ['Q', 'swap shoulder']]],
-  ['Combat', [['LMB', 'fire · use item'], ['RMB', 'aim down sights'], ['Q / E', 'lean while aiming'], ['Shift', 'zoom in while aiming'], ['R', 'reload'], ['Z', 'semi / full auto'], ['F', 'frag: hold to aim, release'], ['Mouse 3', 'knife takedown'], ['G', 'interrogate from behind · drag body']]],
+  ['Combat', [['LMB', 'fire · use item'], ['RMB', 'aim down sights'], ['Q / E', 'lean while aiming'], ['Shift', 'zoom in while aiming'], ['T', 'aiming: mark for your teammate'], ['R', 'reload'], ['Z', 'semi / full auto'], ['F', 'frag: hold to aim, release'], ['Mouse 3', 'knife takedown'], ['G', 'interrogate from behind · drag body']]],
   ['Recon & kit', [['Aim / drone', 'enemies get marked on the map'], ['N', 'recon drone'], ['L', 'nods · thermal'], ['1 – 4', 'rifle · SMG · DMR · pistol'], ['V', 'MK18 magnifier in / out'], ['H', 'helicopter beside you'], ['5 – 6', 'dressing · plate'], ['7 8 9', 'frag · smoke · flashbang'], ['0', 'lure dart pistol']]],
   ['Vehicles', [['E', 'interact · drive · fly'], ['B', 'call the motorbike'], ['Heli', 'mouse heading · Space / C up, down'], ['Chute', 'Space opens · A / D steer · S flare']]],
   ['Interface', [['M', 'map · click for a waypoint'], ['J', 'mission briefing'], ['Esc', 'pause']]],
@@ -149,7 +151,7 @@ const CONTROL_GROUPS = [
 // The same, for a touch screen.
 const TOUCH_GROUPS = [
   ['Movement', [['Left thumb', 'move: touch anywhere on the left'], ['Push out', 'past the ring to sprint'], ['▲', 'jump · vault · climb'], ['▼', 'crouch · again for prone · again to stand']]],
-  ['Combat', [['Right thumb', 'look: drag anywhere on the right'], ['Fire', 'hold to fire, drag to aim'], ['Aim', 'aim down sights on / off'], ['Reload', 'reload'], ['Knife', 'shows when a takedown is on']]],
+  ['Combat', [['Right thumb', 'look: drag anywhere on the right'], ['Fire', 'hold to fire, drag to aim'], ['Aim', 'aim down sights on / off'], ['Mark', 'aiming: your teammate drops him in 2 s'], ['Reload', 'reload'], ['Knife', 'shows when a takedown is on']]],
   ['Kit', [['Hotbar', 'tap a slot to switch'], ['Use', 'pick up · drive · hold to open · hold to apply a dressing or plate'], ['Grab', 'drag a body · interrogate'], ['2×', 'MK18 magnifier in / out'], ['Nods / Drone', 'under the minimap'], ['⋯', 'bike, fire mode and the rest']]],
   ['Interface', [['Minimap', 'tap for the map'], ['Map', 'tap to set a waypoint'], ['Objective', 'tap for the briefing'], ['II', 'pause']]],
 ];
@@ -283,6 +285,7 @@ class Game {
     this.bots = []; // every enemy soldier
     this.campaign = new Campaign(this, this.save);
     this.wildlife = new Wildlife(this);
+    this.mate = new Mate(this); // the other operator (never among the actors: nobody can see or hit him)
     this.actors = [this.player, ...this.bots];
 
     this.input = new Input(r.domElement);
@@ -809,7 +812,7 @@ class Game {
       this.player.update(dt, input);
       const bike = this.player.bike;
       if (bike && bike !== this.player.ride) bike.update(dt, null);
-      this.campaign.update(dt); this.world.rooms.update(dt, this); this.torches.update(dt);
+      this.mate.update(dt); this.campaign.update(dt); this.world.rooms.update(dt, this); this.torches.update(dt);
       this.wildlife.update(dt);
       this.loot.update(dt, this.player.pos);
       updateRounds(this, dt);

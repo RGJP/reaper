@@ -295,12 +295,13 @@ const fill = (rows, kx, kz = kx, below = 9) => rows.map((r) => (r[1] < below ? [
 export function buildSoldier(o, fine = true) {
   const S = new Sculpt(), oper = !!o.military, heavy = !!o.heavy;
   const C = oper
-    ? { shirt: '#ffffff', sc: 1, pants: '#ece6d6', pc: 1, vest: '#e9dfc4', vc: 0.85, pouch: '#d8cfb2', poc: 0.85, web: '#6a6146', strap: '#4d4836', glove: '#4b4a40', pad: '#2c2c29', boot: '#6d5a41', sole: '#2a2520', knee: '#54503c', skin: o.skin, hair: o.hair, belt: '#4a4534', black: '#1e1f1e' }
+    ? { shirt: '#ffffff', sc: 1, pants: '#ece6d6', pc: 1, vest: '#e9dfc4', vc: 0.85, pouch: '#d8cfb2', poc: 0.85, web: '#6a6146', strap: '#4d4836', glove: '#4b4a40', pad: '#2c2c29', boot: '#6d5a41', sole: '#2a2520', knee: '#54503c', skin: o.skin, hair: o.hair, belt: '#4a4534', black: '#1e1f1e', ...o.kit }
     : { shirt: o.shirt, sc: 0.85, pants: o.pants, pc: 0.85, vest: o.vest, vc: 0, pouch: o.pouch || o.pants, poc: 0.4, web: '#34352f', strap: '#2b2c28', glove: '#2b2b28', pad: '#1d1d1c', boot: o.shoes, sole: '#161513', knee: '#33342f', skin: o.skin, hair: o.hair, belt: '#2a2b27', black: '#191a19' };
   S.of = { [C.boot]: 'leather', [C.sole]: 'rubber', [C.glove]: 'leather', [C.pad]: 'leather', [C.web]: 'nylon', [C.strap]: 'nylon', [C.belt]: 'nylon', [C.black]: 'rubber', [C.knee]: 'rubber', [C.hair]: 'carpet', [C.vest]: 'nylon',
     '#cfc6a8': 'nylon', '#c3b998': 'nylon', '#4a4c3a': 'nylon', '#7d7657': 'knit', '#69634a': 'knit', '#d6cdbd': 'none', '#8a5a48': 'none', '#5d5b46': 'nylon', '#4b5140': 'canvas', '#3c4133': 'canvas', '#3e4434': 'paint', '#3d4233': 'paint' };
   if (C.pouch !== C.pants && C.pouch !== C.shirt) S.of[C.pouch] = 'nylon';
   if (o.mask) S.of[o.mask] = 'knit'; if (o.beret) S.of[o.beret] = 'knit';
+  if (o.scarf) for (const c of o.scarf) S.of[c] = 'knit';
   S.of[C.skin] = 'skin'; S.of['#6e4335'] = 'skin'; S.of['#cfc7ba'] = 'none';
   const face = o.mask || C.skin, H = AT.head[1], Hz = AT.head[2];
   // the operator: a broad, heavy-set man in a loose combat shirt and trousers
@@ -513,14 +514,14 @@ export function buildSoldier(o, fine = true) {
       S.bar([-0.11, 1.5, 0.24], [-0.12, 1.84, 0.29], 0.007, 0.004, C.black, 'torso', { seg: 5 }); // radio whip
     }
     // shemagh wrapped round the neck
-    const sc = '#7d7657', sd = '#69634a';
+    const [sc, sd] = o.scarf || ['#7d7657', '#69634a'];
     S.loft([
       [0, 1.565, 0.006, 0.13, 0.118, 'torso', sd, 0.5], [0, 1.588, 0.0, 0.125, 0.122, 'torso', sc, 0.5, { dy: (c) => 0.014 * c }], [0, 1.612, 0.0, 0.108, 0.108, 'torso', sd, 0.5, { dy: (c, t) => 0.012 * c + 0.006 * Math.sin(t * 4) }],
       [0, 1.628, 0.0, 0.1, 0.104, mix('torso', 'head', 0.25), sc, 0.5, { dy: (c) => 0.014 * c }], [0, 1.65, 0.002, 0.09, 0.094, mix('torso', 'head', 0.4), sc, 0.5, { dy: (c) => 0.016 * c }], [0, 1.655, 0.004, 0.074, 0.078, mix('torso', 'head', 0.5), sd, 0.5, { dy: (c) => 0.016 * c }],
     ], { seg: fine ? 14 : 8, cap0: false, cap1: false });
     S.chunk(0.13, 0.11, 0.03, 0.01, 1.548, -0.125, sc, 'torso', { cam: 0.5, cut: 0.4, rx: 0.5, rz: 0.12, top: 1.15 });
     if (fine) S.chunk(0.05, 0.1, 0.02, 0.05, 1.5, -0.168, sd, 'torso', { cam: 0.5, rz: 0.25, rx: 0.12, top: 1.3 });
-    helmet(S, { H, Hz, fine, shell: '#e2d9bd', cam: 0.85, rail: '#3b3a31', highCut: true, ears: '#54563f', trim: true });
+    helmet(S, { H, Hz, fine, shell: o.shell || '#e2d9bd', cam: o.shellCam ?? 0.85, rail: '#3b3a31', highCut: true, ears: '#54563f', trim: true });
   } else if (o.helmet) {
     helmet(S, { H, Hz, fine, shell: o.helmet, cam: 0.5, rail: '#24262a', ears: '#26282a', goggles: true });
   } else if (o.cap) {

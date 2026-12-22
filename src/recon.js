@@ -70,6 +70,7 @@ export class Recon {
     for (let i = 0; i < MARK_MAX; i++) { this.pips.push(el('pip', this.compass)); this.tags.push(el('mark', hud, '<i></i><span></span>')); }
     // the drone feed picks out the generators of a base it is over (cut or shoot one: campaign.js)
     this.genTags = []; for (let i = 0; i < 12; i++) this.genTags.push(el('gentag', hud, '<b><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></b><span>Generator</span>'));
+    this.kills = []; for (let i = 0; i < 4; i++) { const k = el('killmark', hud, '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="15.9"/><circle class="c" cx="20" cy="20" r="15.9"/><path d="M20 1v6M20 33v6M1 20h6M33 20h6"/></svg>'); k.ring = k.querySelector('.c'); this.kills.push(k); }
     const ring = el('detect', hud);
     for (let i = 0; i < 4; i++) this.arcs.push(el('d', ring, '<u></u>'));
     this.kit = el('kit', hud);
@@ -180,6 +181,10 @@ export class Recon {
       this.aimT = b && b === this.aimBot ? this.aimT + 0.15 : 0; this.aimBot = b;
       if (b && this.aimT >= (pl.fp ? 0.3 : 0.6)) this.mark(b);
     }
+    // MARK: the man under the sights is the teammate's (mate.js)
+    const mt = g.mate, can = !!(mt && mt.on && pl.fp && !dr.on);
+    if (!can) this.inSights = null; else if ((this.sightT = (this.sightT || 0) - dt) <= 0) { this.sightT = 0.1; this.inSights = this.lookedAt(0.03, 450); }
+    if (can && input.hit('KeyT') && !mt.mark(this.lookedAt(0.04, 450))) g.hud.toast('No target in your sights', 1.4);
     if (!dr.on) return input;
     this.fly(dt, input, pl);
     return IDLE;
@@ -480,6 +485,14 @@ export class Recon {
       style(tg, 'transform', `translate3d(${((_v.x * 0.5 + 0.5) * W).toFixed(1)}px,${((-_v.y * 0.5 + 0.5) * H).toFixed(1)}px,0)`);
     }
     for (; gi < this.genTags.length; gi++) style(this.genTags[gi], 'display', 'none');
+
+    // the men marked for the teammate: a ring that closes as the shot comes
+    const M = (g.mate && g.mate.marks) || [];
+    for (let j = 0; j < this.kills.length; j++) {
+      const m = M[j], tg = this.kills[j]; if (!m || !show) { style(tg, 'display', 'none'); continue; }
+      m.b.eye(_v).project(cam); const vis = _v.z < 1 && Math.abs(_v.x) < 1.05 && Math.abs(_v.y) < 1.05; style(tg, 'display', vis ? 'block' : 'none');
+      if (vis) { style(tg, 'transform', `translate3d(${((_v.x * 0.5 + 0.5) * W).toFixed(1)}px,${((-_v.y * 0.5 + 0.5) * H).toFixed(1)}px,0)`); tg.ring.style.strokeDashoffset = (100 * clamp((g.time - m.at) / (m.due - m.at), 0, 1)).toFixed(1); }
+    }
 
     // no detection meters: whether they have seen you is for your eyes and ears to judge
     let n = 0;

@@ -125,6 +125,12 @@ export class HUD {
       if (full && b.known) { ctx.font = 'bold 11px Bahnschrift, Arial, sans-serif'; ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillText(b.name.toUpperCase(), x + 1, y + 24); ctx.fillStyle = b.cleared ? '#bfe0b4' : '#ffb9a8'; ctx.fillText(b.name.toUpperCase(), x, y + 23); }
     }
     for (const c of g.campaign.camps) { const x = toX(c.x), y = toY(c.z); ctx.fillStyle = '#e0a63a'; ctx.beginPath(); ctx.moveTo(x, y - 6); ctx.lineTo(x + 6, y + 5); ctx.lineTo(x - 6, y + 5); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#14181a'; ctx.lineWidth = 1; ctx.stroke(); }
+    // the teammate: a pale blue dot with the same wedge
+    if (g.mate && g.mate.on && !g.player.riding) {
+      const m = g.mate, x = toX(m.pos.x), y = toY(m.pos.z), r = 3.2, fx = -Math.sin(m.yaw), fz = -Math.cos(m.yaw), l = Math.hypot(fx * s, fz * s) || 1, ax = fx * s / l, az = fz * s / l;
+      ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.beginPath(); ctx.arc(x, y, r + 1.3, 0, 7); ctx.fill(); ctx.fillStyle = '#7cc4ea';
+      ctx.beginPath(); ctx.moveTo(x + ax * (r + 4), y + az * (r + 4)); ctx.lineTo(x - az * r, y + ax * r); ctx.lineTo(x + az * r, y - ax * r); ctx.closePath(); ctx.fill(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+    }
     // vehicles nearby, and every enemy that has been marked
     for (const v of g.campaign.vehicles) if (v !== g.player.ride) { ctx.fillStyle = '#d9dccf'; ctx.fillRect(toX(v.pos.x) - 2.5, toY(v.pos.z) - 2.5, 5, 5); }
     // marked enemies stay on the map until they are dead: a dot with a little wedge showing which way he

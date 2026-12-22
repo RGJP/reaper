@@ -77,7 +77,7 @@ export class CharacterModel {
     // what the right hand holds sits in the fist
     this.handR = new THREE.Group(); this.handR.position.copy(WRISTS[1]).negate(); this.ha[1].add(this.handR);
     this.weaponMount = new THREE.Group(); this.weaponMount.position.set(0.14, 0.4, -0.45); this.torso.add(this.weaponMount);
-    this.heal = o.military ? new HealAnim(this) : null; // only the player is ever seen healing
+    this.heal = o.military && !o.noHeal ? new HealAnim(this) : null; // only the player is ever seen healing
     this.phase = 0; this.step = 0; this.lowT = 0; this.slideAge = 0; this.clock = Math.random() * 9;
     this.legs = [0, 1].map(() => ({ q: Q4(), knee: 0, ankle: 0 }));
     this.gy = [0, 0]; this.rdy = 0; this.spr = 0; this.rel = 0; this.armAge = 9; this.armMode = ''; this.throwK = 0;

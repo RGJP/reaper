@@ -38,7 +38,7 @@ export class Actor {
     this.model.muzzle = null; this.gun = null;
     if (kind === 'rifle') {
       // the player's has every moving part
-      const r = (this.gun = new Gun(item.id, item.rarity, true, !this.isPlayer));
+      const r = (this.gun = new Gun(item.id, item.rarity, true, !this.isPlayer && !this.mate));
       r.group.scale.setScalar(GUN_SIZE);
       this.model.weaponMount.add(r.group);
       this.heldObj = r.group; this.model.muzzle = r.muzzle;

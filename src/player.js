@@ -39,7 +39,7 @@ const TAKEDOWN = 1.15, STAB = 0.42, INTERRO = 3.4; // seconds a takedown lasts, 
 // dragging a body by the wrist: walking speeds; how far the dead man's chest stays from the hand that holds
 // him (his arm, pulled taut), and from his chest to his hips
 const DRAG = { walk: 1.7, crouch: 1.15, reach: 0.42, back: 0.5 };
-const LADDER = { d: 0.42, gap: 0.4, speed: 1.75, fast: 2.6, slide: 5.2 }; // stand-off from the rungs, rung spacing, climb speeds, and down the rails
+export const LADDER = { d: 0.42, gap: 0.4, speed: 1.75, fast: 2.6, slide: 5.2 }; // stand-off from the rungs, rung spacing, climb speeds, and down the rails
 const JUMP = 5.4, TIRED = 30; // stamina to get back before sprinting again
 
 const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3(), _t = new THREE.Vector3(); const _wp = new THREE.Vector3();
@@ -66,8 +66,8 @@ export function makeCanopy() {
 // Dual-tube night vision on the helmet's front shroud: a mount, a hinged arm and the binocular housing with
 // its two tubes. Built in the head bone's frame (the head pivot at the origin, -z forward); the group's
 // origin is the hinge, so turning it about x flips the tubes up off the eyes (NODS_UP) or down onto them (0).
-const NODS_UP = 1.75, NODS_FLIP = 0.32; // radians, seconds
-function buildNods() {
+export const NODS_UP = 1.75, NODS_FLIP = 0.32; // radians, seconds
+export function buildNods() {
   const hinge = new THREE.Group(); hinge.position.set(0, 0.292, -0.152);
   const body = new THREE.MeshStandardMaterial({ color: '#232526', roughness: 0.62, metalness: 0.25 });
   const rub = new THREE.MeshStandardMaterial({ color: '#141515', roughness: 0.95 });

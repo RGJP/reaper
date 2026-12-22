@@ -10,7 +10,7 @@ const SFX = {
   // rifle, a few takes of each (Free Firearm Sound Library, CC0: scripts/cut_guns.py). Every soldier has his own (weapons.js)
   e_ak: ['e_ak0', 'e_ak1', 'e_ak2'], e_car: ['e_car0', 'e_car1'], e_smgx: ['e_smgx0', 'e_smgx1', 'e_smgx2'], e_rifle: ['e_rifle0', 'e_rifle1'],
   ar: ['ar0', 'ar1', 'ar2'], smg: ['smg0', 'smg1'], pistol: ['pistol0', 'pistol1', 'pistol2'], sniper: ['sniper0', 'sniper1', 'sniper2', 'sniper3'],
-  dart_fire: ['dart_fire'], // the lure dart pistol going off: a snap and a hiss of gas (recorded by the developer)
+  dart_fire: ['dart_fire'], // the lure dart pistol: a quiet puff of air in a plastic shell (CC0: scripts/cut_dart.py)
   alarm: ['alarm'],
   magout: ['magout'], magin: ['magin'], seat: ['seat'], chback: ['chback'], chfwd: ['chfwd'], boltback: ['boltback'], boltfwd: ['boltfwd'],
   explosion: ['explosion'], explosion_far: ['explosion_far'],
@@ -512,7 +512,7 @@ export class Audio {
     gn.gain.setValueAtTime(0.0001, t); gn.gain.exponentialRampToValueAtTime(0.04 * k, t + 0.05); gn.gain.exponentialRampToValueAtTime(0.0001, t + 1.5 + k * 3.5);
     o.connect(gn).connect(this.ctx.destination); o.start(t); o.stop(t + 5.2);
   }
-  shot(pos, isPlayer, id = 'ar', suppressed = false) {
+  shot(pos, isPlayer, id = 'ar', suppressed = false, friend = false) {
     if (!this.ctx) return;
     if (!isPlayer && this._spatial(pos).gain < 0.065) return; // too far off to hear
     const { node, gain, d = 0 } = { ...this._out(isPlayer ? null : pos), d: isPlayer ? 0 : this._spatial(pos).d };
@@ -531,6 +531,7 @@ export class Audio {
     }
     if (id.startsWith('e_')) id = id === 'e_smgx' ? 'smg' : id === 'e_rifle' ? 'sniper' : 'ar'; // (not loaded yet)
     if (isPlayer && suppressed && this.has(key)) { this._sample(key, node, t, 0.9, { vary: 0.012 }); return; } // his own: recorded through a suppressor, so just as they are
+    if (friend && this.has(key)) { this._sample(key, node, t, 1.1, { vary: 0.012, lp: Math.max(3000, 16000 - d * 120) }); return; } // and so is his teammate's
     if (this.has(key)) {
       const lp = isPlayer ? 0 : Math.max(1400, 17000 - d * 55);
       // The player's own guns are real recordings (see SFX): played as recorded, every shot the same gun,
@@ -700,7 +701,7 @@ export class Audio {
   jump() { if (this.ctx) this._noise(this.master, this.ctx.currentTime, 0.06, 500, 1, 0.15); }
   land() { if (this.ctx) this._noise(this.master, this.ctx.currentTime, 0.1, 250, 1, 0.35); }
   // boots, on whatever is underfoot: snow up the mountain, boards or concrete on a structure, else earth and grass
-  step(pos) {
+  step(pos, vol = 1) {
     if (!this.ctx) return;
     const { node, gain } = this._out(pos); if (gain < 0.1) return;
     const p = pos || this.listener, w = this.game && this.game.world;
@@ -710,7 +711,7 @@ export class Audio {
       if (up > 0.25) s = up > 1.5 ? 'wood' : 'concrete';
       else if (w.biomeId(p.x, p.z) === 'snow') s = 'snow';
     }
-    if (!this._sample('step_' + s, node, this.ctx.currentTime, pos ? 0.25 : 0.055, { vary: 0.08 })) this._noise(node, this.ctx.currentTime, 0.05, 400 + Math.random() * 200, 1.5, 0.1);
+    if (!this._sample('step_' + s, node, this.ctx.currentTime, pos ? 0.25 * vol : 0.055, { vary: 0.08 })) this._noise(node, this.ctx.currentTime, 0.05, 400 + Math.random() * 200, 1.5, 0.1);
   }
   // a body scraping over the ground
   drag() { if (this.ctx) { const t = this.ctx.currentTime; this._noise(this.master, t, 0.45, 380, 0.7, 0.09); this._noise(this.master, t + 0.1, 0.3, 1100, 1, 0.03); } }
@@ -772,7 +773,7 @@ export class Audio {
   // sparks crackling over it, and the thin whine of the dart leaving.
   dart() {
     const c = this.ctx; if (!c) return;
-    if (this.has('dart_fire')) { this._sample('dart_fire', this.master, c.currentTime, 0.9, { vary: 0 }); return; }
+    if (this.has('dart_fire')) { this._sample('dart_fire', this.master, c.currentTime, 0.9, { vary: 0.02 }); return; }
     if (!this.noise) return;
     const t = c.currentTime + 0.005, out = c.createGain(); out.gain.value = 0.32; out.connect(this.master);
     // the buzz: a sawtooth, its pitch shaken by a square wave, through a band that gives it bite
