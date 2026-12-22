@@ -63,7 +63,37 @@ class Group {
     this.at = new THREE.Vector3(); this.wipedAt = 0;
   }
   // one of them has eyes on the player
-  saw() { const g = this.c.g; this.seenAt = g.time; this.at.copy(g.player.pos); }
+  saw() { const g = this.c.g, v = g.player.vel; this.seenAt = g.time; this.at.copy(g.player.pos); if (Math.hypot(v.x, v.z) > 1) this.went = Math.atan2(v.z, v.x); }
+  // Whether he may leave where he is: someone else must be firing, or none can see the player; never more than a third at once.
+  mayMove(b) {
+    const t = this.c.g.time; let n = 0, moving = 0, cover = false;
+    for (const m of this.members) { if (!m.alive || m.state !== 'combat') continue; n++; if (m === b) continue; if (Math.hypot(m.vel.x, m.vel.z) > 2.5) moving++; else if (m.visible || t - (m.sawAt ?? -99) < 4) cover = true; }
+    return moving < Math.max(1, Math.ceil(n / 3)) && (cover || n < 2 || t - this.seenAt > 4);
+  }
+  // Who does what. The men who can see him, or are nearest, keep him busy from where they are; one or two of the rest go
+  // round. With half of them down the others lose heart: they stay behind cover and wait for help.
+  tactics(t) {
+    if (t < (this.tacT || 0)) return; this.tacT = t + 1.2;
+    const men = this.members.filter((m) => m.alive && !m.reserve && m.state === 'combat' && m.pos.distanceTo(this.at) < 90), fit = men.filter((m) => m.orders.type !== 'tower' && !m.marksman && m.role !== 'heavy' && !m.hurtBack);
+    const lost = this.members.filter((m) => !m.alive && m.diedAt !== undefined && m.diedAt > this.hotSince - 5).length, was = this.shaken;
+    this.shaken = lost >= 2 && lost >= men.length && this !== this.c.response;
+    if (this.shaken && !was) { const m = men.find((q) => q.orders.type !== 'tower'); if (m) m.shout(['Fall back! Hold here!', 'We\'re losing men! Stay down!', 'Hold until help gets here!'], true); }
+    this.flanking = men.some((m) => m.job === 'flank');
+    for (const m of men) if (m.job !== 'flank') m.job = 'fix';
+    if (this.shaken || this.flanking || men.length < 3 || !fit.length || t - this.hotSince < 4 || t < (this.flankAt || 0)) return;
+    this.flankAt = t + 14 + Math.random() * 8; this.flankN = (this.flankN || 0) + 1;
+    // those already furthest round to a side go further round that side
+    let mx = 0, mz = 0; for (const m of men) { mx += m.pos.x - this.at.x; mz += m.pos.z - this.at.z; }
+    const a0 = Math.atan2(mz, mx), off = (m) => { const a = Math.atan2(m.pos.z - this.at.z, m.pos.x - this.at.x) - a0; return Math.atan2(Math.sin(a), Math.cos(a)); };
+    const by = fit.filter((m) => !m.visible || men.length > 3).map((m) => [m, off(m)]).sort((p, q) => Math.abs(q[1]) - Math.abs(p[1])), sides = new Set();
+    for (const [m, a] of by) { const s = a < 0 ? -1 : 1; if (sides.has(s) || sides.size >= Math.floor(men.length / 3)) continue; sides.add(s); m.job = 'flank'; m.jobSide = s; }
+    this.flanking = sides.size > 0;
+  }
+  // A search: the ground round where he was lost shared out, starting with the way he was going.
+  sectorFor(b) {
+    const men = this.members.filter((m) => m.alive && !m.reserve && m.orders && m.orders.type !== 'tower'), i = men.indexOf(b); if (i < 0 || men.length < 2) return null;
+    const w = Math.PI * 2 / Math.min(6, men.length), k = i % 6; return { a: (this.went ?? 0) + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * w, w };
+  }
   // ...and has got the word out
   contact(p, by) {
     const t = this.c.g.time;
@@ -98,9 +128,10 @@ class Group {
       let any = false;
       for (const b of this.members) if (b.alive) { any = true; if (b.state === 'combat' && !b.visible) b.point.lerp(this.at, 0.05); }
       if (!any) { this.hot = false; return; }
+      this.tactics(t);
       if (this.base && t - this.hotSince > 6 && t - this.sirenAt > 150 && t - this.seenAt < 4) { this.sirenAt = t; this.c.siren(this); }
       if (t - this.seenAt > 9) { // lost them
-        this.hot = false; this.searchUntil = t + 35;
+        this.hot = false; this.flanking = this.shaken = false; this.searchUntil = t + 35;
         for (const b of this.members) if (b.alive && b.state === 'combat') b.startSearch(this.at);
       }
     } else if (this.searchUntil > 0 && t > this.searchUntil) {
@@ -401,10 +432,12 @@ export class Campaign {
     for (const b of this.bases) if (b.commander === victim) { const t = b.tasks.find((x) => x.kind === 'boss'); if (t) this.finish(t); }
     // in a fight, the men nearby shout it out
     if (victim.group.hot) { let near = null, nd = 30; for (const b of g.bots) { if (!b.alive || b.group !== victim.group) continue; const d = b.pos.distanceTo(victim.pos); if (d < nd) { nd = d; near = b; } } if (near) near.shout(['Man down!', `${victim.callsign} is down!`, "He's down! Man down!"], true); }
+    // whoever saw him drop knows what it means; in a fight it shakes the ones beside him
+    for (const b of g.bots) if (b.alive && b !== victim && b.mode === 'ground') b.witness(victim, killer);
     if (victim.group.hot || !killer) return;
     // the thump of someone going down
     const quiet = g.player.knifeT > 0;
-    for (const b of g.bots) if (b.alive && b !== victim && Math.hypot(b.pos.x - victim.pos.x, b.pos.z - victim.pos.z) < (quiet ? 3.5 : 8)) b.investigate(victim.pos, 1);
+    for (const b of g.bots) if (b.alive && b !== victim && !b.shock && Math.hypot(b.pos.x - victim.pos.x, b.pos.z - victim.pos.z) < (quiet ? 3.5 : 8)) b.investigate(victim.pos, 1);
   }
 
   // ---------------- deployment ----------------

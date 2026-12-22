@@ -322,33 +322,46 @@ export class CharacterModel {
   // On a ladder, hand over hand: each hand and foot grips a rung of its own and stays on it while the
   // body rises past, then lets go and reaches for the next. Left hand goes with the right foot, then
   // the other pair, half a rung apart, so there are always three points on the ladder.
+  // On a ladder. Everything follows from how far up it he is: over two rungs climbed each limb lets go once, swings past a
+  // rung and takes the next but one, left hand with right foot, the foot a beat behind the hand. Between, a hand or boot
+  // stays on its rung while the body goes by it, so nothing ever slides. Stopped, a limb in the air finishes its reach.
   climbPose(dt, s) {
-    const c = s.climb, D = c.d / SIZE, fade = (r) => 1 - Math.exp(-r * dt), k = fade(14);
+    const c = s.climb, D = c.d / SIZE, fade = (r) => 1 - Math.exp(-r * dt), k = fade(20), sl = c.slide || 0, SW = 0.42;
     this.climbAge = (this.climbAge || 0) + dt;
-    const ka = this.climbAge > 0.35 ? 1 : fade(18);
-    const up = -c.base / c.gap, sway = Math.sin(up * Math.PI); // which hand is hauling
+    const ka = this.climbAge > 0.3 ? 1 : fade(20);
+    const v = Math.abs(c.v || 0), go = lim(v / 0.9, 0, 1), ph = -c.base / c.gap / 2, W = ph * Math.PI * 2;
+    this.clbGo = (this.clbGo ?? 0) + (go - (this.clbGo ?? 0)) * fade(9); const mv = this.clbGo * (1 - sl);
+    // the weight goes over to the leg that is pushing; the hip on the climbing side hitches up, the chest rolls against
+    // it as the shoulder reaches, and he pulls in close on the haul and hangs back a touch on the reach
+    const sway = Math.sin(W - 0.5), beat = Math.cos(W * 2 - 0.9), amp = 0.35 + 0.65 * mv;
     const L = (o, p, t) => { o[p] += (t - o[p]) * k; };
     const hp = this.hips.position, hr = this.hips.rotation, tr = this.torso.rotation;
-    L(hp, 'x', sway * 0.03); L(hp, 'y', 0.9); L(hp, 'z', 0.05); L(hr, 'x', -0.1); L(hr, 'y', sway * 0.05); L(hr, 'z', sway * 0.04);
-    L(tr, 'x', -0.16); L(tr, 'y', -sway * 0.07); L(tr, 'z', -sway * 0.05);
-    // the head looks up the ladder, or round when the player looks about
-    _qh.setFromEuler(_ey.set(lim((s.pitch || 0) * 0.7 - 0.1, -0.6, 0.8), lim(s.look || 0, -1.1, 1.1) * 0.7, 0));
+    L(hp, 'x', sway * 0.055 * amp * (1 - sl)); L(hp, 'y', 0.89 + beat * 0.012 * mv - 0.05 * sl); L(hp, 'z', 0.06 + (beat * 0.022 + 0.02) * mv + 0.1 * sl);
+    L(hr, 'x', -0.12 - 0.05 * mv + 0.06 * sl); L(hr, 'y', sway * 0.15 * amp * (1 - sl)); L(hr, 'z', -sway * 0.1 * amp * (1 - sl));
+    L(tr, 'x', -0.14 - 0.08 * mv - beat * 0.035 * mv - 0.12 * sl); L(tr, 'y', -sway * 0.24 * amp * (1 - sl)); L(tr, 'z', sway * 0.13 * amp * (1 - sl));
+    // the eyes are on the next hold, or on the ground coming up; or wherever the player looks
+    const free = lim(Math.abs(s.look || 0) / 0.5, 0, 1);
+    _qh.setFromEuler(_ey.set(lim((s.pitch || 0) * 0.6 + (c.v > 0.2 ? 0.22 : c.v < -0.2 ? -0.3 : 0) * (1 - free) + beat * 0.03 * mv, -0.7, 0.8), lim(s.look || 0, -1.1, 1.1) * 0.7 + (sl > 0.3 ? 0.5 : 0) * (1 - free), 0));
     _q2.copy(this.hips.quaternion).multiply(this.torso.quaternion).invert().multiply(_qh);
     this.head.quaternion.slerp(_q2, k);
-    const LIMBS = this.clb || (this.clb = [0, 1, 2, 3].map(() => ({ k: null, from: 0, t: 1 })));
+    const T = this.clb || (this.clb = [0, 0, 0, 0]);
     for (let i = 0; i < 4; i++) {
-      const hand = i < 2, o = i === 0 || i === 3 ? 0 : 0.5, side = i % 2 ? 1 : -1, l = LIMBS[i];
-      // the rung this limb wants: the lowest one at or above its reach, stepping a whole rung at a time
-      const r = ((hand ? 1.4 : 0.2) - c.base) / c.gap, want = Math.ceil(r - o);
-      if (l.k === null || Math.abs(want - l.k) > 3) { l.k = l.from = want; l.t = 1; }
-      else if (want !== l.k) { const e0 = l.t * l.t * (3 - 2 * l.t); l.from = lerp(l.from, l.k, e0); l.k = want; l.t = 0; }
-      l.t = Math.min(1, l.t + dt / (hand ? 0.24 : 0.3));
-      const e = l.t * l.t * (3 - 2 * l.t), rung = lerp(l.from, l.k, e), lift = Math.sin(l.t * Math.PI);
+      const hand = i < 2, side = i % 2 ? 1 : -1, first = i === 0 || i === 3, o = (first ? 0.5 : 0) + (hand ? 0.1 : 0);
+      const q = ph + o, n = Math.floor(q), p = q - n, C = (hand ? 5 : 2) - (first ? 1 : 0);
+      // e: how far through its swing; settled onto the nearer hold when he stops
+      const e0 = lim(p / SW, 0, 1), es = e0 * e0 * (3 - 2 * e0), aim = lerp(es > 0.5 ? 1 : 0, es, this.clbGo);
+      T[i] = aim; const e = T[i], air = Math.sin(e * Math.PI), rung = 2 * n + C - 2 * (1 - e);
       const y = (c.base + rung * c.gap) / SIZE;
       if (hand) {
-        this.arm(i, this.toTorso(_v.set(side * 0.19, y - 0.02 + lift * 0.05, -D + 0.05 + lift * 0.14)), side, -0.8, 0.25, ka);
+        // an open hand comes off the rung, back past the shoulder and over the top of the next one; sliding, both hold the rails
+        const x = lerp(0.17 + air * 0.05, 0.25, sl), hy = lerp(y - 0.02 + air * 0.05, 1.34 + side * 0.06, sl), z = -D + 0.05 + air * 0.13 * (1 - sl);
+        this.arm(i, this.toTorso(_v.set(side * x, hy, z)), side * (0.75 + air * 0.4), -0.85, 0.35, ka);
         this.hand(i, null, ka);
-      } else this.plant(i - 2, side * 0.13, y + 0.02 + lift * 0.06, -D + 0.08 + lift * 0.2, -0.1 - lift * 0.3);
+      } else {
+        // the knee comes up and out, the boot clears the rung toe up, and lands on the ball of the foot
+        const x = lerp(0.12 + air * 0.045, 0.25, sl), fy = lerp(y + 0.02 + air * 0.05, 0.1 + side * 0.03, sl), z = -D + 0.08 + (air * 0.17) * (1 - sl);
+        this.plant(i - 2, side * x, fy, z, lerp(-0.08 - 0.25 * (1 - e) * mv + air * 0.3, -0.35, sl));
+      }
     }
     if (this.knife) this.knife.visible = false;
     if (this.heal) this.heal.update(dt, null);
@@ -367,7 +380,7 @@ export class CharacterModel {
     if (s.mode === 'dead') { this.lieDown(dt, s); this.dropGun(dt, s); return; }
     this.gunFall = null;
     if (s.climb) { this.fall = null; this.clock += dt; this.climbPose(dt, s); return; }
-    this.climbAge = 0; if (this.clb) this.clb = null;
+    this.climbAge = 0; if (this.clb) { this.clb = null; this.clbGo = 0; }
     this.fall = null; this.clock += dt;
     // Going prone takes a moment: down on a knee, a hand to the ground, then flat (0.85 s); getting up
     // is the same backwards, a little quicker. While it lasts the body counts as prone.
@@ -380,7 +393,7 @@ export class CharacterModel {
     const onFeet = s.mode === 'ground' && !s.riding && !s.prone && !s.chute, vault = onFeet && s.vault ? s.vault : null, slide = onFeet && !!s.slide, air = onFeet && !s.onGround && !vault && !slide;
     const low = slide || (onFeet && s.crouch && s.onGround), gun = s.mode === 'ground' && s.weapon === 'rifle' && !s.riding ? s.gun : null;
     const pace = low && !slide ? Math.min(1, sp / 0.9) : 0, run = ease(2, 5, sp), reload = gun && (gun.reloading || s.reloading);
-    const ready = s.ready ?? (s.low ? 0 : 1);
+    const ready = s.ready ?? (s.low || s.sprint ? 0 : 1); // (a guard's; the player's own is set for him)
     this.rdy += (ready - this.rdy) * fade(11); this.spr += ((s.sprint ? 1 : 0) - this.spr) * fade(7); this.rel += ((reload ? 1 : 0) - this.rel) * fade(10);
     this.lowT = low ? Math.min(1, this.lowT + dt * 4) : 0;
     this.slideAge = slide ? this.slideAge + dt : 0;
@@ -463,6 +476,9 @@ export class CharacterModel {
       torsoRX -= 0.62 + 0.1 * heave; hipsRX -= 0.18; hipsY -= 0.15 + 0.03 * heave; hipsZ += 0.06; torsoRY += 0.2; torsoRZ += 0.05 * Math.sin(W); headX += 0.42 - 0.08 * heave;
     }
     if (s.flashed && onFeet) { torsoRX -= 0.55; hipsY -= 0.08; hipsRX -= 0.15; headX += 0.5; torsoRZ += Math.sin(this.clock * 3.1) * 0.08; torsoRY += Math.sin(this.clock * 1.7) * 0.12; } // doubled over, reeling
+    if (s.leanF !== undefined && onFeet) { // the weight goes ahead of the feet setting off, back over the heels stopping, into a turn
+      const f = lim(s.leanF, -12, 12), r = lim(s.leanR, -12, 12); hipsRX -= f * 0.011; torsoRX -= f * 0.013; headX += f * 0.012; hipsRZ -= r * 0.012; torsoRZ -= r * 0.009; hipsY -= Math.min(0.05, (Math.abs(f) + Math.abs(r)) * 0.004);
+    }
     // a blow knocks the shoulders back
     if (s.recoil && !gun) torsoRX += s.recoil; else if (s.recoil > 0.12) { torsoRX += (s.recoil - 0.1) * 1.6; torsoRZ += (s.recoil - 0.1) * 0.8; }
     // hit: knocked the way the round was going (back if from the front, over and twisted if from the

@@ -39,7 +39,7 @@ const TAKEDOWN = 1.15, STAB = 0.42, INTERRO = 3.4; // seconds a takedown lasts, 
 // dragging a body by the wrist: walking speeds; how far the dead man's chest stays from the hand that holds
 // him (his arm, pulled taut), and from his chest to his hips
 const DRAG = { walk: 1.7, crouch: 1.15, reach: 0.42, back: 0.5 };
-const LADDER = { d: 0.42, gap: 0.4, speed: 0.95, fast: 1.6 }; // stand-off from the rungs, rung spacing, climb speeds
+const LADDER = { d: 0.42, gap: 0.4, speed: 1.75, fast: 2.6, slide: 5.2 }; // stand-off from the rungs, rung spacing, climb speeds, and down the rails
 const JUMP = 5.4, TIRED = 30; // stamina to get back before sprinting again
 
 const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3(), _t = new THREE.Vector3(); const _wp = new THREE.Vector3();
@@ -562,7 +562,7 @@ export class Player extends Actor {
     const l = m.l, ax = l.x + l.nx * LADDER.d, az = l.z + l.nz * LADDER.d, g = this.game;
     const fromTop = m.from === 'top';
     const to = new THREE.Vector3(ax, fromTop ? l.top - 1.25 : Math.max(m.y, l.rung0 - 0.36), az);
-    this.climb = { l, v: 0, ri: null, metal: l.nx !== 0, move: { from: this.pos.clone(), to, t: 0, dur: fromTop ? 0.85 : 0.35, top: fromTop } };
+    this.climb = { l, v: 0, ri: null, metal: l.nx !== 0, move: { from: this.pos.clone(), to, t: 0, dur: fromTop ? 0.62 : 0.24, top: fromTop } };
     if (this.sliding) this.endSlide();
     this.crouch = this.prone = this.sprinting = false; this.reloadT = this.useT = 0;
     this.coinAim = this.fragAim = false; this.adsT = 0;
@@ -594,29 +594,32 @@ export class Player extends Actor {
       return;
     }
     const fast = (input.down('ShiftLeft') || input.down('ShiftRight')) && !this.winded && this.stamina > 4;
-    const want = f * (fast ? LADDER.fast : LADDER.speed);
-    c.v = damp(c.v, want, want ? 7 : 14, dt);
-    // weight: each pull is a surge, each reach a near stop
-    const half = ((this.pos.y - l.rung0) / (LADDER.gap / 2)) % 1, pulse = 0.35 + 1.3 * Math.sin(Math.PI * (half < 0 ? half + 1 : half)) ** 2;
-    this.pos.y += c.v * pulse * dt;
-    if (fast && f) this.tire(dt * 14);
+    // sprinting down: boots off the rungs, clamped to the rails, and slide
+    const slide = fast && f < -0.3; c.slide = damp(c.slide || 0, slide ? 1 : 0, slide ? 9 : 14, dt);
+    const want = slide ? -LADDER.slide : f * (fast ? LADDER.fast : LADDER.speed);
+    c.v = damp(c.v, want, slide ? 4 : want ? 9 : 13, dt);
+    // weight: quicker as the leg drives, slower as the next hold is taken, never a stop
+    const u = (this.pos.y - l.rung0) / LADDER.gap;
+    this.pos.y += c.v * (1 + 0.24 * Math.cos((u - 0.62) * Math.PI * 2) * (1 - c.slide)) * dt;
+    if (fast && f > 0) this.tire(dt * 14);
     const gy = g.physics.groundAt(ax, az, this.pos.y + 0.3, 0.15);
-    // a knock on every rung: boots going up, hands too
-    const ri = Math.floor((this.pos.y - l.rung0) / (LADDER.gap / 2));
-    if (c.ri !== null && ri !== c.ri) { g.audio.rung(c.metal, ri % 2 === 0); if (fast) g.campaign.noise(this.pos, 4); }
+    // a knock for every hold taken, a boot and a hand by turns
+    const ri = Math.floor(u);
+    if (c.ri !== null && ri !== c.ri && c.slide < 0.5) { g.audio.rung(c.metal, ri % 2 === 0); if (fast) g.campaign.noise(this.pos, 4); }
+    if (c.slide > 0.5 && (c.scuff = (c.scuff || 0) - dt) <= 0) { c.scuff = 0.16; g.audio.cloth(); }
     c.ri = ri;
     // over the top: haul up and step onto the deck or roof
     if (this.pos.y > l.top - 1.15 && c.v > 0) {
       const tx = l.x - l.nx * 0.75, tz = l.z - l.nz * 0.75, ty = g.physics.groundAt(tx, tz, l.top + 1, 0.2);
       this.climb = null; this.climbCd = 0.5;
-      this.vault = { t: 0, dur: 0.95, from: this.pos.clone(), to: new THREE.Vector3(tx, ty, tz), top: ty, over: false, dx: -l.nx * 0.2, dz: -l.nz * 0.2 };
+      this.vault = { t: 0, dur: 0.7, from: this.pos.clone(), to: new THREE.Vector3(tx, ty, tz), top: ty, over: false, dx: -l.nx * 0.2, dz: -l.nz * 0.2 };
       g.audio.gear(); g.audio.cloth();
       return;
     }
     // down at the foot: step off
     if (this.pos.y <= gy + 0.02) {
       this.pos.y = gy;
-      if (c.v < 0 || f < 0) { this.climb = null; this.climbCd = 0.6; this.onGround = true; this.dip = 0.06; g.audio.land(); }
+      if (c.v < 0 || f < 0) { this.climb = null; this.climbCd = 0.6; this.onGround = true; this.dip = c.slide > 0.5 ? 0.16 : 0.06; if (c.slide > 0.5) g.campaign.noise(this.pos, 7); g.audio.land(); }
     }
   }
 
@@ -794,7 +797,7 @@ export class Player extends Actor {
     this.climbCd = Math.max(0, (this.climbCd || 0) - dt);
     if (this.drag) this.updateDrag(dt);
     const lc = this.climb;
-    this.animState.climb = lc && free ? { base: lc.l.rung0 - this.pos.y, gap: LADDER.gap, d: LADDER.d, move: lc.move ? lc.move.t : 1 } : null;
+    this.animState.climb = lc && free ? { base: lc.l.rung0 - this.pos.y, gap: LADDER.gap, d: LADDER.d, move: lc.move ? lc.move.t : 1, v: lc.v, slide: lc.slide || 0 } : null;
     if (free && !this.finisher && !this.chute && !this.climb && !this.rest) this.handleActions(dt, input);
     else if (!this.chute) { g.hud.prompt(null); g.hud.progress(null); }
     // sat down for the rest: down a moment after it starts, and back on his feet while the screen is black

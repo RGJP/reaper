@@ -220,7 +220,7 @@ export class Actor {
     s.recoil = this.recoil;
     if (this.jolted !== undefined) { s.hitAge = this.game.time - this.jolted; s.hitF = this.hitF; s.hitR = this.hitR; s.hitK = this.hitK; }
     s.ground = null;
-    s.gun = this.gun; s.look = this.isPlayer ? this.look : 0;
+    s.gun = this.gun; s.look = this.look || 0; if (!this.isPlayer) { s.leanF = this.leanF || 0; s.leanR = this.leanR || 0; }
     if (!this.isPlayer) { s.turn = dt > 0 ? (face - (this.yawWas ?? face)) / dt : 0; this.yawWas = face; }
     if (!this.alive || this.isPlayer || this.close) { // a body settles on the ground it falls on; this gives that ground's height, from the body's point of view
       const P = this.game.physics, p = this.pos;
