@@ -1,7 +1,7 @@
 # REAPER
 
 A single-player, open-world tactical stealth shooter in the browser. Operation NOX: a private
-military company, Corvane, is selling stolen binary chemical shells to a foreign agent on a 1.1 km
+military company, Corvane, is selling stolen binary chemical shells to a foreign agent on an uninhabited 1.1 km
 island. A special forces team of four was sent to stop the sale and was ambushed; two are left, cut
 off, with the job still to do. You are Reaper One. With Reaper Two at your shoulder you work inland
 through nine Corvane sites, one after the other: each one turns up what leads to the next. The island is

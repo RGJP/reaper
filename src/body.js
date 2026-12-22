@@ -625,7 +625,7 @@ function headMesh(S, o, { H, Hz, fine, skin, hair, oper }) {
     S.add(new THREE.SphereGeometry(1, fine ? 10 : 5, fine ? 7 : 4), skin, 'head', { m: new THREE.Matrix4().compose(V(s * 0.083, H + 0.182, Hz + 0.012), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.15, s * 0.35, 0)), V(0.009, 0.031, 0.0185)) });
     if (fine) S.add(new THREE.SphereGeometry(1, 8, 6), '#6e4335', 'head', { m: new THREE.Matrix4().compose(V(s * 0.0895, H + 0.185, Hz + 0.009), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.15, s * 0.35, 0)), V(0.0045, 0.018, 0.0095)) });
   }
-  if (o.civ) { // the islanders' eyes can be seen: white, iris, lid and brow
+  if (o.civ) { // the prisoners' eyes can be seen: white, iris, lid and brow
     if (fine) for (const s of [-1, 1]) {
       S.add(new THREE.SphereGeometry(0.0115, 10, 8), '#cfc7ba', 'head', { m: new THREE.Matrix4().makeTranslation(s * 0.031, H + 0.197, Hz - 0.0815) });
       S.add(new THREE.SphereGeometry(0.0055, 8, 6), '#2a1f17', 'head', { m: new THREE.Matrix4().makeTranslation(s * 0.031, H + 0.197, Hz - 0.089) });

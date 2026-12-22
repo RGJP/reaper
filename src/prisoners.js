@@ -1,4 +1,5 @@
-// Prisoners in the detention cells: islanders, inspectors and the agency's source, locked up by Corvane. They kneel
+// Prisoners in the detention cells: the security team Veyra, the nearest country, sent to look into the island.
+// They are in its blue-grey fatigues, stripped of every piece of kit. They kneel
 // with their hands tied until REAPER cuts the padlock; then they are told to stay down until the
 // prisoners cut loose get to their feet and run for it: out of the cell, through the nearest gate and
 // off into the wild, each their own way, and are gone once the player can no longer see them.
@@ -9,9 +10,9 @@ import { site } from './story.js';
 const JOG = 4.2, _v = new THREE.Vector3(), _f = new THREE.Vector3();
 
 const OUTFITS = [
-  { key: 'pow-arden', civ: true, shirt: '#56677a', pants: '#6b6450', shoes: '#2b2722', skin: '#c99a76', hair: '#2a1d14' },
-  { key: 'pow-local', civ: true, shirt: '#7a5a3e', pants: '#3f4a5c', shoes: '#3a2e22', skin: '#a8754f', hair: '#1b1410' },
-  { key: 'pow-pilot', civ: true, shirt: '#5f6650', pants: '#5f6650', shoes: '#26231e', skin: '#e0b48f', hair: '#6b4a2a' },
+  { key: 'pow-arden', civ: true, shirt: '#4c5a6e', pants: '#3b4656', shoes: '#2b2722', skin: '#c99a76', hair: '#2a1d14' },
+  { key: 'pow-local', civ: true, shirt: '#4c5a6e', pants: '#3b4656', shoes: '#3a2e22', skin: '#a8754f', hair: '#1b1410' },
+  { key: 'pow-pilot', civ: true, shirt: '#55637a', pants: '#3b4656', shoes: '#26231e', skin: '#e0b48f', hair: '#6b4a2a' },
 ];
 
 export class Prisoners {
@@ -24,8 +25,8 @@ export class Prisoners {
       const t = b.tasks.find((x) => x.kind === 'rescue');
       if (t) t.wreck = () => this.free(cell);
       cell.people = [];
-      // as many in the cage as the objective says: three by default ("the islanders"), fewer
-      // where the briefing names fewer (Reyes alone; Lind and Obi)
+      // as many in the cage as the objective says: three by default, fewer
+      // where the briefing names fewer (Reyes alone; Obi and Lind)
       const want = (site(b.name) && site(b.name).captives) || 3;
       if (cell.spots.length > want) cell.spots = want > 1 ? [cell.spots[0], ...cell.spots.slice(-(want - 1))] : [cell.spots[0]];
       if (b.cleared || (t && t.done)) { this.swing(cell, 1.4); continue; } // already freed
@@ -47,7 +48,7 @@ export class Prisoners {
     cell.opening = true; cell.lock.visible = false;
     this.g.physics.remove(cell.doorC);
     cell.people.forEach((p, i) => { p.st.captive = false; p.st.crouch = true; p.freed = this.g.time; p.go = this.g.time + 1.4 + i * 0.55 + Math.random() * 0.4; });
-    if (cell.people.length) this.g.hud.toast(cell.people.length > 1 ? 'Hostages: \u201cWe can walk. Which gate is clear?\u201d' : 'Reyes: \u201cI can walk. Just point me at the coast.\u201d', 4);
+    if (cell.people.length) this.g.hud.toast(cell.people.length > 1 ? 'Prisoner: \u201cWe can walk. Which gate is clear?\u201d' : 'Captain Reyes: \u201cI can walk. Just point me at the coast.\u201d', 4);
   }
   // a way out: through the nearest gate, then far off into the wild, fanned out from one another
   route(p, i, base) {
