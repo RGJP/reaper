@@ -475,22 +475,20 @@ class Game {
     });
     this.camera.position.set(0, 80, 0);
     this.sun.shadow.needsUpdate = true;
-    // the point light of a flashbang or of enemy gunfire at night: turning it on changes every lit shader, which
-    // compiled on the spot froze the game half a second (more on a phone) the first time. Compile them now.
+    // the point light of a flashbang or of enemy gunfire at night: there from the start, as the number of lights is part of
+    // every shader (torch.js)
     const C = this.campaign;
-    if (!C.flashLight) { C.flashLight = new THREE.PointLight('#fff6e8', 0, 40, 1.6); this.scene.add(C.flashLight); }
+    if (!C.flashLight) { C.flashLight = new THREE.PointLight('#fff6e8', 0, 0.001, 1.6); this.scene.add(C.flashLight); }
     C.heat.prime(); // (what a thermal sight adds to the world)
     C.heat.group.traverse((o) => { if (!o.visible) { o.visible = true; hidden.push(o); } if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
     const vm = this.view;
     vm.scene.traverse((o) => { if (!o.visible) { o.visible = true; hidden.push(o); } if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
-    // Each shader is made afresh for every kind of picture it is used in: with that light out or lit, on the screen or
-    // in a buffer. All are wanted, and one not made here stalls the game when it is (the first look down the sights
-    // took a second, through a scope two). Drawn to the screen both ways, with the world in a scope's eyepiece for the
-    // buffer, that is all of the world; and once by way of the finishing pass, for the gun.
+    // Each shader is made afresh for every kind of picture it is used in, on the screen or in a buffer, and one not made here
+    // stalls the game when it is wanted (the first look down the sights took a second, through a scope two). So: all of it
+    // once to the screen, with the world in a scope's eyepiece for the buffer, and once through the finishing pass.
     const on = this.post.on, once = (post) => { this.post.on = post; this.post.begin(); r.render(this.scene, this.camera); vm.warm(); this.post.end(0); };
-    for (const lit of [true, false]) { C.flashLight.visible = lit; once(false); }
+    once(false);
     if (this.quality.post) once(true);
-    C.flashLight.visible = false;
     this.post.on = on;
     this.scene.remove(piece); dropBeam(lamp);
     for (const o of hidden) o.visible = false;

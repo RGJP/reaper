@@ -20,6 +20,10 @@ const swap = (chunk, a, b) => { const C = THREE.ShaderChunk; if (!C[chunk].inclu
       .replace('#pragma unroll_loop_start', 'if ( spotLights[ 0 ].distance > 0.01 ) {\n\t#pragma unroll_loop_start');
     C.lights_fragment_begin = C.lights_fragment_begin.slice(0, i) + L + '#pragma unroll_loop_end\n\t}' + s.slice(end + '#pragma unroll_loop_end'.length);
   }
+  // the same for the one point light (gunfire in the dark, a flashbang: campaign.js), which is always there and mostly out:
+  // were it put in and taken out, every shader would be needed twice over
+  const j = C.lights_fragment_begin.indexOf('#if ( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )'), p = C.lights_fragment_begin.slice(j), q = p.indexOf('#pragma unroll_loop_end') + '#pragma unroll_loop_end'.length;
+  if (j < 0) console.error('torch: three.js shader changed'); else C.lights_fragment_begin = C.lights_fragment_begin.slice(0, j) + p.slice(0, q).replace('#pragma unroll_loop_start', 'if ( pointLights[ 0 ].distance > 0.01 ) {\n\t#pragma unroll_loop_start') + '\n\t}' + p.slice(q);
   swap('lights_pars_begin', 'light.color = spotLight.color * spotAttenuation;', 'light.color = spotLight.color * ( spotAttenuation * 0.2 + 1.5 * smoothstep( mix( spotLight.coneCos, 1.0, 0.86 ), 1.0, angleCos ) );');
 }
 

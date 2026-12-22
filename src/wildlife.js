@@ -39,7 +39,7 @@ export class Wildlife {
       this.meshes[id] = { body: mk(B.body, cap), neck: mk(B.neck, cap), upF: mk(B.front.up, cap * 2), upH: mk(B.hind.up, cap * 2), lowF: mk(B.front.low, cap * 2), lowH: mk(B.hind.low, cap * 2), ...(B.rack ? { rack: mk(B.rack, cap) } : {}) };
       for (let i = 0; i < plan[id]; i++) this.herds.push(this.herd(id));
     }
-    this.hares = mk(hareGeometry(), 16);
+    this.hares = mk(hareGeometry(), 16); this.hares.setColorAt(0, _c.set('#ffffff')); // (coloured from the start: it is another shader otherwise)
     for (let i = 0; i < 8; i++) this.herds.push(this.herd('hare'));
     this.tick = 0;
   }

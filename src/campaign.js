@@ -748,7 +748,7 @@ export class Campaign {
     if (this.flashLight) {
       this.flashT = Math.max(0, (this.flashT || 0) - dt); this.mzT = Math.max(0, (this.mzT || 0) - dt);
       this.flashLight.intensity = this.flashT > 0 ? 900 * (this.flashT / 0.22) ** 2 : this.mzT > 0 ? 70 * (this.mzT / 0.06) : 0;
-      this.flashLight.visible = this.flashT > 0 || this.mzT > 0;
+      if (this.flashT <= 0 && this.mzT <= 0) this.flashLight.distance = 0.001; // out, though always there (torch.js)
     }
     if (!(this.whiteT > 0) && !this.whiteEl) return;
     this.whiteT = Math.max(0, (this.whiteT || 0) - dt);
