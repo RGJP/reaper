@@ -37,6 +37,7 @@ export function painted(geo, mat, matrix = null, keepUv = false) {
   if (mat.emissive) c.add(mat.emissive.clone().multiplyScalar(mat.emissiveIntensity * 0.5));
   const col = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) { col[i * 3] = Math.min(1, c.r); col[i * 3 + 1] = Math.min(1, c.g); col[i * 3 + 2] = Math.min(1, c.b); }
+  const own = geo.attributes.tint; if (own) for (let i = 0; i < n * 3; i++) col[i] *= own.array[i]; // (rust, dirt: shades of its own at each vertex)
   out.setAttribute('color', new THREE.BufferAttribute(col, 3));
   // the scan it is made of (surface.js), plus one; 0 is plain paint
   const lay = mat.userData && mat.userData.lay != null ? mat.userData.lay + 1 : 0;

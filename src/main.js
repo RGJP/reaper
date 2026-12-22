@@ -102,6 +102,13 @@ function wxBlend(a, b, k) {
   const o = {}; for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) if (key !== 'fog') { const d = key === 'exp' ? 1 : 0, x = a[key] ?? d; o[key] = x + ((b[key] ?? d) - x) * k; }
   o.fog = a.fog && b.fog ? '#' + _ca.set(a.fog).lerp(_cb.set(b.fog), k).getHexString() : a.fog || b.fog; return o; // (clear air has no haze of its own)
 }
+// the little picture of the weather beside the clock
+const CLOUD = (y) => `<path d="M7 ${y + 9}a4 4 0 0 1-.4-8 5.6 5.6 0 0 1 10.8-1.2A4.6 4.6 0 0 1 17.6 ${y + 9}z"/>`;
+const SKY = {
+  sun: '<circle cx="12" cy="12" r="4.2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>',
+  moon: '<path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7z"/>', cloud: CLOUD(9),
+  rain: CLOUD(5) + '<path d="M8.5 17.5l-1.2 3M12.5 17.5l-1.2 3M16.5 17.5l-1.2 3"/>', snow: CLOUD(5) + '<path d="M8 18.5v.01M12 18.5v.01M16 18.5v.01M10 21.3v.01M14 21.3v.01" stroke-width="2.4"/>',
+};
 // The day in key frames (hour, preset); in between, the light is blended from the two either side.
 const DAY = [[0, 'night'], [4.8, 'night'], [6.6, 'dawn'], [9, 'day'], [15.5, 'day'], [18.4, 'dusk'], [20, 'night'], [24, 'night']];
 const _ca = new THREE.Color(), _cb = new THREE.Color();
@@ -462,7 +469,10 @@ class Game {
     const el = this.clockEl || (this.clockEl = Object.assign(document.createElement('div'), { id: 'clock24' }));
     if (!el.parentNode) document.getElementById('hud').appendChild(el);
     const h = this.hourNow(), t = String(Math.floor(h)).padStart(2, '0') + String(Math.floor((h % 1) * 60)).padStart(2, '0');
-    if (el.textContent !== t) el.textContent = t;
+    if (!el.firstChild) { el.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"></svg><span></span>'; }
+    const wx = this.wx || {}, cold = this.world.biomeAt(this.player.pos.x, this.player.pos.z)[1] > 0.5, is = wx.rain > 0.3 ? (cold ? 'snow' : 'rain') : wx.cover > 0.4 ? 'cloud' : this.tod && this.tod.night ? 'moon' : 'sun';
+    if (el.lastChild.textContent !== t) el.lastChild.textContent = t;
+    if (el.dataset.wx !== is) { el.dataset.wx = is; el.firstChild.innerHTML = SKY[is]; }
   }
 
   // Optics: bare eyes, night vision (modern white-phosphor tubes, a cool blue-white with a fine grain; only

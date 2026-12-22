@@ -8,6 +8,7 @@ import { HULL, lodded, withLods } from './lod.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeGeometry, vertexMat, painted } from './merge.js';
 import * as P from './props.js';
+import { TOWER, waterTower } from './watertower.js';
 import { dress } from './surface.js';
 
 const { COL } = P;
@@ -522,20 +523,18 @@ export function buildBase(W, p) {
       { const g = grp(); P.box(g, COL.steel, 0.06, 5, 0.06, 0, 2.5, 0); P.box(g, '#c0281f', 0.02, 0.6, 0.9, 0, 4.6, 0.45); put(g, U(R, hu - 0.4), V(R, hv - 0.5)); }
       post(U(R, -hu + 1.2), V(R, hv - 1.2), laneYaw(-qx), 'guard');
     },
-    // A water tower to climb: a tank on four legs, a platform round it with a man on watch.
+    // A water tower to climb: a tank on four legs (watertower.js), a gallery round it with a man on watch.
     water(qx, qz, R) {
       const hu = R.sx / 2, tx = U(R, Math.min(1, hu - 3)), tz = V(R, 0), Ht = 8;
-      for (const a of [-1, 1]) for (const b of [-1, 1]) { box(COL.greyDark, tx + a * 1.5, -0.3, tz + b * 1.5, 0.22, Ht + 0.3, 0.22, false); round(tx + a * 1.5, tz + b * 1.5, 0.16, Ht); }
-      for (const y of [2.8, 5.6]) for (const s of [-1, 1]) { box(COL.steel, tx + s * 1.5, y, tz, 0.08, 0.08, 3, false); box(COL.steel, tx, y, tz + s * 1.5, 3, 0.08, 0.08, false); }
-      box('#55595a', tx, Ht, tz, 4.4, 0.2, 4.4); // the deck
-      for (const s of [-1, 1]) { box(COL.steel, tx + s * 2.15, Ht + 0.2, tz, 0.06, 1, 4.4, false); box(COL.steel, tx, Ht + 0.2, tz - s * 2.15, 4.4, 1, 0.06, false); }
-      const g = grp(); P.cyl(g, snow ? '#b9c3c8' : desert ? '#c2b089' : '#7d8a7c', 1.75, 1.75, 3, 0, 1.7, 0, 0, 0, 0, 16); P.cyl(g, '#5c6662', 1.85, 0.2, 0.7, 0, 3.55, 0, 0, 0, 0, 16); P.cyl(g, COL.steel, 0.12, 0.12, Ht, 0.9, -Ht / 2 + 0.2, 0.9, 0, 0, 0, 6);
-      put(g, tx, tz, 0, Ht + 0.2); round(tx, tz, 1.8, Ht + 4);
-      const lz = tz + 2.35; // ladder on the +z face, up to the deck
-      for (const s of [-0.3, 0.3]) box(COL.greyDark, tx + s, 0, lz, 0.06, Ht + 1.2, 0.06, false); for (let y = 0.35; y < Ht + 1; y += 0.4) box(COL.greyDark, tx, y, lz, 0.6, 0.05, 0.05, false);
+      put(waterTower({ shell: snow ? '#aab4b8' : desert ? '#b5a380' : '#7f8b7c', roof: snow ? '#dfe5e8' : desert ? '#a08f6d' : '#667064', seed: Math.abs(p.x * 7 + p.z * 13) | 1 }), tx, tz);
+      const K = TOWER, drum = (x, z, r, a, b) => block({ type: 'cyl', kind: 'static', x: p.x + x, z: p.z + z, r, minY: y0 + a, maxY: y0 + b });
+      for (const a of [-1, 1]) for (const b of [-1, 1]) for (let y = -0.3; y < Ht - 0.4; y += 1.9) { const q = K.foot + (K.head - K.foot) * (y + 0.95) / Ht; drum(tx + a * q, tz + b * q, 0.28, y, y + 1.9); } // the leaning legs
+      for (const [w, d] of [[5.3, 2.2], [2.2, 5.3], [4.2, 4.2]]) solid(tx, tz, w, 0.2, d, Ht); // the gallery, near enough round
+      drum(tx, tz, K.tank, Ht + 0.2, Ht + 4); drum(tx, tz, 0.2, -0.3, Ht); drum(tx + 1.06, tz, 0.3, -0.3, 0.85);
+      const lz = tz + K.ladder; // ladder on the +z face, up to the deck
       W.ladders.push({ x: p.x + tx, z: p.z + lz, nx: 0, nz: 1, rung0: y0 + 0.38, top: y0 + Ht + 0.2, r: 0.8, minY: y0 - 0.5, maxY: y0 + Ht + 0.5 });
-      post(tx - qx * 1.4, tz - 1.4, laneYaw(qx), 'sniper', Ht + 0.2);
-      { const hx = U(R, -R.sx / 2 + 1.8), hz = V(R, -R.sz / 2 + 1.8); box(wallHex(desert), hx, -0.2, hz, 2.2, 2.3, 2.2); box(COL.greyDark, hx, 2.1, hz, 2.5, 0.12, 2.5, false); box(COL.steel, (hx + tx) / 2, 0.3, hz, Math.abs(tx - hx), 0.2, 0.2, false); } // the pump hut
+      post(tx - qx * 1.5, tz - 1.5, laneYaw(qx), 'sniper', Ht + 0.2);
+      { const hx = U(R, -R.sx / 2 + 1.8), hz = V(R, -R.sz / 2 + 1.8); box(wallHex(desert), hx, -0.2, hz, 2.2, 2.3, 2.2); box(COL.greyDark, hx, 2.1, hz, 2.5, 0.12, 2.5, false); } // the pump hut
     },
     // A generator farm: three sets on a slab, a fuel bladder, cables in trays, a blast wall of sandbags.
     gens(qx, qz, R) {
