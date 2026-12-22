@@ -144,7 +144,7 @@ export class Traffic {
       // long after a fight, with nobody about, the road gets a fresh vehicle and crew
       else if (d > 350 && g.time - v.since > 180 && !v.group.hot) this.reset(v);
       if (v.mesh.cab) this.ride(v, dt, cd); this.lights(v, cd);
-      const solid = d < 70;
+      const solid = d < 70 && v.state !== 'gone'; // (gone: left for the taking, a Car of its own now, with its own solidity)
       if (solid && (v.state === 'drive' && v.speed > 0.05 || !v.colliders.length)) this.collide(v, true);
       else if (!solid && v.colliders.length) this.collide(v, false);
       if (v.state === 'drive' && v.speed > 1 && d < loudD) { loud = v; loudD = d; }
@@ -244,6 +244,7 @@ export class Traffic {
   }
   // stop, and the crew pile out either side, weapons up
   dismount(v, hot) {
+    if (v.state !== 'drive') return; // they are out already
     const g = this.g;
     v.state = 'stopped'; v.speed = 0; v.since = this.g.time;
     this.collide(v, true);
