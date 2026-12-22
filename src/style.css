@@ -573,3 +573,5 @@ html.touch #clock24 { left: calc(10px + env(safe-area-inset-left)); bottom: calc
 /* one size of interface for every screen: main.js (fit) sets --ui from the window. Only what sits at an edge or in a
    panel is scaled; whatever is placed over the world (marks, reticles) keeps its own coordinates */
 #topright, #toasts, #prompt, #progress, #vitals, #rightbottom, #clock24, .compass, .kit, .objective, .helihud, #fps, #pause .pz, #endscreen { zoom: var(--ui, 1); }
+
+#pause .pz-teach { width: auto; margin-bottom: 14px; padding: 11px 16px; font-size: 13px; background: rgba(224, 166, 58, 0.12); color: #e0a63a; }

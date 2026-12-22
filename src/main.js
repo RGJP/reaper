@@ -36,6 +36,7 @@ import { FINALE } from './story.js';
 import { Mate } from './mate.js';
 import { Stage } from './stage.js';
 import { Opening } from './opening.js';
+import { Tutorial } from './tutorial.js';
 import { TOUCH, TouchControls } from './touch.js';
 
 // Muted, slightly cool film grade, done inside every material's own shader so it costs no extra pass.
@@ -540,6 +541,7 @@ class Game {
       for (const p of document.querySelectorAll('#pause .pz-pane')) p.classList.toggle('hidden', p.dataset.pane !== b.dataset.tab);
     });
     this.setupMenu();
+    this.tutorial = new Tutorial(this); document.getElementById('teachBtn').addEventListener('click', () => { this.lock(); this.tutorial.start(); });
     for (const el of document.querySelectorAll('[data-set]')) {
       const ev = el.tagName === 'SELECT' || el.type === 'checkbox' ? 'change' : 'input';
       el.addEventListener(ev, () => {
@@ -677,6 +679,7 @@ class Game {
       document.getElementById('hud').classList.remove('hidden');
       this.campaign.insert(); this.syncPause();
       setTimeout(() => { this.updateAtmosphere(0); this.fadeBlack(false, 1.4); }, 200);
+      if (this.campaign.teaches()) setTimeout(() => this.tutorial.start(() => this.campaign.brief()), 1900);
     }, 520);
   }
 
@@ -769,6 +772,7 @@ class Game {
     }
     const paused = this.state === 'play' && !input.locked;
     this.audio.setPaused(paused);
+    this.tutorial.update(dt);
     if (!paused) this.step(dt); else this.player.coinAim = this.player.fragAim = false;
     this.updateAtmosphere(dt);
     this.world.update(dt, this.camera.position, this.scene.fog.far);

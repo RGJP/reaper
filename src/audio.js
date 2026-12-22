@@ -13,6 +13,7 @@ const SFX = {
   dart_fire: ['dart_fire'], // the lure dart pistol: a quiet puff of air in a plastic shell (CC0: scripts/cut_dart.py)
   alarm: ['alarm'],
   c4_beep: ['c4_beep'], c4_key: ['c4_key0', 'c4_key1', 'c4_key2', 'c4_key3'], c4_switch: ['c4_switch'], c4_pouch: ['c4_pouch'], // a real timer, its keys and an arming switch (CC0: scripts/cut_charge.py)
+  lock_bite: ['lock_bite0', 'lock_bite1'], lock_strain: ['lock_strain0', 'lock_strain1'], lock_snap: ['lock_snap'], lock_drop: ['lock_drop'], // bolt cutters on a real padlock (CC0: scripts/cut_lock.py)
   tap: ['tap0', 'tap1', 'tap2', 'tap3', 'tap4', 'tap5'], // fingertips on a phone screen (CC0)
   magout: ['magout'], magin: ['magin'], seat: ['seat'], chback: ['chback'], chfwd: ['chfwd'], boltback: ['boltback'], boltfwd: ['boltfwd'],
   explosion: ['explosion'], explosion_far: ['explosion_far'],
@@ -629,12 +630,8 @@ export class Audio {
   breath() { if (this.ctx) for (let i = 0; i < 3; i++) this._noise(this.master, this.ctx.currentTime + i * 0.75, 0.45, 900, 0.7, 0.12); }
   // a fingertip on the phone's screen: a soft, dull tap (scripts/cut_taps.py)
   phoneTap() { if (this.ctx) this._sample('tap', this.master, this.ctx.currentTime, 0.5 + Math.random() * 0.25, { vary: 0.05 }); }
-  // bolt cutters biting into a hasp: a short steel creak and a dull click
-  creak(pos) {
-    if (!this.ctx) return;
-    const { node } = this._out(pos), t = this.ctx.currentTime;
-    this._zn(node, t, 0.16, 2400 + Math.random() * 600, 9, 0.12); this._zt(node, t + 0.12, 0.04, 620, 380, 0.12, 'triangle');
-  }
+  // bolt cutters on a padlock, step by step (campaign.js CUT): bite, strain, snap, drop (scripts/cut_lock.py)
+  lock(k, pos, vol = 1, at = 0) { if (this.ctx) { const { node } = this._out(pos); this._sample('lock_' + k, node, this.ctx.currentTime + at, vol, { vary: 0.03 }); } }
   spotted() { if (this.ctx) { const t = this.ctx.currentTime; this._tone(this.master, t, 0.35, 300, 210, 0.14, 'sawtooth'); this._noise(this.master, t, 0.1, 700, 1, 0.2); } }
   drone(on) { if (this.ctx) { const t = this.ctx.currentTime; this._tone(this.master, t, 0.5, on ? 140 : 320, on ? 340 : 120, 0.1, 'sawtooth'); this._noise(this.master, t, 0.5, 1600, 2, 0.12); } }
   pickup() { if (this.ctx) { const t = this.ctx.currentTime; this._tone(this.master, t, 0.08, 700, 1100, 0.2); this._tone(this.master, t + 0.07, 0.1, 1100, 1400, 0.15); } }

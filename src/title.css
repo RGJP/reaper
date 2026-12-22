@@ -108,3 +108,21 @@
   #opening #opGo { padding: 13px 30px; font-size: 17px; } #opening #opSkip { font-size: 14px; }
 }
 @media (prefers-reduced-motion: reduce) { #loading picture img, #menu nav button { animation: none; } #menu .panel { transition: none; } }
+
+/* ---- the first minutes: a card at a time (tutorial.js) ---- */
+#tutorial { position: fixed; left: 50%; top: calc(92px / var(--ui, 1)); width: 440px; margin-left: -220px; z-index: 6; padding: 14px 18px 10px; background: rgba(9, 12, 14, 0.9); color: #e9e8e2; font-family: Title, "Segoe UI", Roboto, sans-serif; font-weight: 500; pointer-events: none; }
+#tutorial.in { animation: say 0.35s ease-out; }
+#tutorial h5 { font-weight: 600; font-size: 18px; color: #fff; transition: color 0.2s; }
+#tutorial p { margin-top: 4px; font-size: 15.5px; line-height: 1.42; color: #d3d4ce; text-wrap: pretty; }
+#tutorial .row { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+#tutorial .marks { flex: 1; display: flex; gap: 4px; } #tutorial .marks i { width: 8px; height: 2px; background: rgba(233, 232, 226, 0.22); } #tutorial .marks i.done { background: rgba(233, 232, 226, 0.6); } #tutorial .marks i.now { background: #e0a63a; }
+#tutorial button { white-space: nowrap; font: inherit; font-weight: 600; font-size: 14.5px; padding: 9px 12px; color: rgba(233, 232, 226, 0.66); background: none; border: 0; cursor: pointer; pointer-events: auto; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+#tutorial button[data-a="next"] { color: #e0a63a; }
+#tutorial kbd { font: 600 13px Title, sans-serif; padding: 1px 6px; color: #fff; background: rgba(233, 232, 226, 0.14); }
+#tutorial.ok h5 { color: #e0a63a; } #tutorial.ok h5::after { content: ""; display: inline-block; width: 6px; height: 11px; margin: 0 0 1px 11px; border: solid #e0a63a; border-width: 0 2px 2px 0; transform: rotate(42deg); }
+#hud.learning #toasts { top: 48%; }
+.taught { animation: taught 1.3s ease-in-out infinite !important; opacity: 1 !important; }
+@keyframes taught { 0%, 100% { box-shadow: 0 0 0 0 rgba(224, 166, 58, 0.9); } 50% { box-shadow: 0 0 0 7px rgba(224, 166, 58, 0.35); } }
+html.touch #tutorial { top: 52px; width: min(400px, 48vw); margin-left: calc(min(400px, 48vw) / -2); padding: 10px 14px 4px; }
+html.touch #tutorial h5 { font-size: 15.5px; } html.touch #tutorial p { font-size: 13.5px; line-height: 1.36; margin-top: 2px; } html.touch #tutorial .row { margin-top: 0; } html.touch #tutorial button { padding: 12px 12px; font-size: 14px; }
+@media (prefers-reduced-motion: reduce) { .taught { animation: none !important; box-shadow: 0 0 0 4px rgba(224, 166, 58, 0.7); } }

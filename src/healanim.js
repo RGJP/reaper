@@ -193,7 +193,8 @@ export class HealAnim {
 
   // Working a padlock open: both hands on it, the right twisting and levering with a small tool.
   cut(use, k) {
-    const m = this.m, t = use.time, j = Math.sin(t * 13) * 0.015, lever = Math.max(0, Math.sin(t * 2.4)) * 0.03;
+    // the jaws set on the shackle, shifted for a better bite, then the handles forced together, shaking, until it gives
+    const m = this.m, t = use.time, shut = ease(1.35, 2.55, t), j = 0.075 * (1 - shut) + Math.sin(t * 46) * 0.004 * shut + (t > 0.85 && t < 1.05 ? 0.02 : 0), lever = shut * 0.035;
     this.reach(0, _t.set(-0.02, 0.2, -0.5), -1, -0.6, 0.3, k);
     this.reach(1, _t.set(0.07 + j, 0.21 - lever, -0.49), 1, -0.7, 0.3, k);
     m.head.rotation.x += (-0.35 - m.head.rotation.x) * k;

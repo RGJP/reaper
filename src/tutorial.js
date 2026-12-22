@@ -1,0 +1,74 @@
+// The first minutes on the ground: one small card at a time, each about one control, with the button it is about lit up. Doing
+// the thing moves it on; Next does too, and Skip ends it for good. It keeps out of the way while there is shooting. Shown at the
+// start of a campaign (save.taught), and again from the pause menu's Controls page.
+import { TOUCH } from './touch.js';
+
+const key = (k) => `<kbd>${k}</kbd>`;
+const moved = (g, s) => Math.hypot(g.player.pos.x - s.x, g.player.pos.z - s.z);
+// at: what to light up (touch); t: on a touch screen; k: with a keyboard; done(g, s): the player has done it (s: what `from` noted
+// when the card came up, with the place he stood). Without `done` it is something there is nothing to try on yet: Next goes on.
+const STEPS = [
+  { name: 'Move', at: ['.t-stick'], t: 'Slide your left thumb. Push it past the ring to sprint.', k: `${key('W')} ${key('A')} ${key('S')} ${key('D')} to move. Hold ${key('Shift')} to sprint.`, done: (g, s) => moved(g, s) > 5 },
+  { name: 'Look', t: 'Drag anywhere on the right side of the screen.', k: 'Move the mouse to look around.', from: (g) => ({ yaw: g.player.yaw }), done: (g, s) => Math.abs(g.player.yaw - s.yaw) > 0.7 },
+  { name: 'Stay low', at: ['.t-crouch'], t: 'Tap once to crouch, again to lie flat, again to stand. Low and slow, you are harder to see and hear.', k: `${key('C')} to crouch, ${key('X')} to lie flat. Low and slow, you are harder to see and hear.`, from: (g) => ({ low: g.player.crouch }), done: (g, s) => g.player.crouch !== s.low || g.player.prone },
+  { name: 'Climb', at: ['.t-jump'], t: 'Jumps, vaults walls and climbs onto ledges. Walk into a ladder to climb it.', k: `${key('Space')} jumps, vaults walls and climbs onto ledges. Walk into a ladder to climb it.`, from: (g) => ({ low: g.player.crouch }), done: (g, s) => !g.player.onGround || !!g.player.vault || (s.low && !g.player.crouch) },
+  { name: 'Aim', at: ['.t-aim'], t: 'Tap to aim down the sights. Tap again to lower the gun.', k: `Hold the right mouse button to aim. ${key('Q')} and ${key('E')} lean.`, done: (g) => g.player.adsT > 0.8 },
+  { name: 'Fire', at: ['.t-fire', '.t-reload'], t: 'Hold to fire, drag to correct. While aiming, a tap on the right side fires one round. The round arrow reloads.', k: `Left mouse button to fire, ${key('R')} to reload, ${key('Z')} for semi or full auto.`, from: (g) => ({ shot: g.player.lastShot }), done: (g, s) => g.player.lastShot > s.shot },
+  { name: 'Reaper Two', at: ['.t-mark'], t: 'Aim at an enemy and tap MARK. He holds on that man until you tap EXEC or fire. His marked shot never misses.', k: `Aim at an enemy and press ${key('T')}. He holds on that man until you press ${key('T')} again or fire. His marked shot never misses. ${key('Y')} calls it off.` },
+  { name: 'Your kit', at: ['#hotbar'], t: 'Tap a slot: guns, dressings, armour plates, grenades. Hold USE to put on a dressing or a plate. Hold FIRE to aim a grenade, let go to throw.', k: `${key('1')} to ${key('9')}: guns, dressings, armour plates, grenades. Hold the left button to put on a dressing or a plate, or to aim a grenade.`, from: (g) => ({ sel: g.player.sel }), done: (g, s) => g.player.sel !== s.sel },
+  { name: 'Lure pistol', at: ['#hotbar .slot:last-child'], t: 'The last slot. Its dart beeps where it lands and draws a guard over. Ten darts; some enemies carry more.', k: `${key('0')}. Its dart beeps where it lands and draws a guard over. Ten darts; some enemies carry more.` },
+  { name: 'Up close', t: 'Behind a guard who has not seen you: KNIFE kills him quietly, INTERROGATE makes him give up the others. The buttons appear when you are near enough.', k: `Behind a guard who has not seen you: middle mouse button kills him quietly, ${key('G')} makes him give up the others.` },
+  { name: 'Hide the bodies', t: 'Stand over a body and tap GRAB to drag it out of sight. Tap again to let go. A body that is found starts a search.', k: `Stand over a body and press ${key('G')} to drag it out of sight, again to let go. A body that is found starts a search.` },
+  { name: 'Goggles', at: ['[data-b="nods"]'], t: 'Tap to switch: night vision, thermal, off. By day there is only thermal.', k: `${key('L')} switches: night vision, thermal, off. By day there is only thermal.`, from: (g) => ({ op: g.optic || 'off' }), done: (g, s) => (g.optic || 'off') !== s.op },
+  { name: 'Drone', at: ['[data-b="drone"]', '.t-recall'], t: 'Tap to send it up. Fly it with the same thumbs; every enemy it sees is marked for you. RECALL brings it back.', k: `${key('N')} sends it up. Fly it like you walk; every enemy it sees is marked for you. ${key('N')} brings it back.`, from: () => ({ up: false }), done: (g, s) => { if (g.recon.drone.on) s.up = true; return s.up && !g.recon.drone.on; } },
+  { name: 'Motorbike and helicopter', at: ['[data-b="more"]'], t: 'Open this menu to have either one brought to you. Walk up and tap USE to get on.', k: `${key('B')} brings a motorbike, ${key('H')} a helicopter. ${key('E')} to get on.`, from: (g) => ({ bike: g.player.bike, heli: g.devHeli }), done: (g, s) => (g.player.bike && g.player.bike !== s.bike) || (g.devHeli && g.devHeli !== s.heli) },
+  { name: 'Map and briefing', at: ['#minimap', '.objective'], t: 'Tap the minimap for the full map, and tap there to set a waypoint. Tap your objectives for the briefing.', k: `${key('M')} opens the map; click there to set a waypoint. ${key('J')} opens the briefing.`, from: () => ({ up: false }), done: (g, s) => { if (g.hud.mapOpen || g.campaign.cardT > 0) s.up = true; return s.up && !g.hud.mapOpen && !(g.campaign.cardT > 0); } },
+];
+
+export class Tutorial {
+  constructor(g) {
+    this.g = g; this.on = false; this.lit = [];
+    const e = (this.el = document.createElement('div')); e.id = 'tutorial'; e.className = 'z hidden'; e.setAttribute('role', 'status');
+    e.innerHTML = `<h5></h5><p></p><div class="row"><div class="marks">${STEPS.map(() => '<i></i>').join('')}</div><button data-a="skip">${TOUCH ? 'Skip all' : `${key('Backspace')} Skip all`}</button><button data-a="next">${TOUCH ? 'Next' : `${key('Enter')} Next`}</button></div>`;
+    document.body.appendChild(e);
+    for (const b of e.querySelectorAll('button')) b.addEventListener('click', () => (b.dataset.a === 'skip' ? this.finish() : this.next()));
+    addEventListener('keydown', (ev) => {
+      if (!this.on || !this.shown || ev.repeat) return;
+      if (ev.code === 'Enter') { ev.preventDefault(); this.next(); } else if (ev.code === 'Backspace') { ev.preventDefault(); this.finish(); }
+    });
+  }
+  // then(): once it is over, or skipped
+  start(then) { this.then = then || null; this.on = true; this.show(0); }
+  show(i) {
+    this.i = i; this.ok = 0; this.t = 0; const g = this.g, s = STEPS[i], q = (x) => this.el.querySelector(x);
+    this.was = { x: g.player.pos.x, z: g.player.pos.z, ...(s.from ? s.from(g) : {}) };
+    q('h5').textContent = s.name; q('p').innerHTML = TOUCH ? s.t : s.k; q('[data-a="next"]').lastChild.textContent = (TOUCH ? '' : ' ') + (i === STEPS.length - 1 ? 'Done' : 'Next');
+    [...q('.marks').children].forEach((m, k) => { m.className = k < i ? 'done' : k === i ? 'now' : ''; });
+    this.el.classList.remove('ok', 'in'); void this.el.offsetWidth; this.el.classList.add('in');
+    this.light(s.at);
+  }
+  light(at) {
+    for (const e of this.lit) e.classList.remove('taught'); this.lit = [];
+    for (const q of at || []) for (const e of document.querySelectorAll(q.startsWith('#') || q === '.objective' ? q : `#touch ${q}`)) { e.classList.add('taught'); this.lit.push(e); }
+  }
+  next() { if (this.i >= STEPS.length - 1) this.finish(); else this.show(this.i + 1); }
+  finish() {
+    if (!this.on) return;
+    this.on = false; this.light(null); this.see(false);
+    this.g.save.taught = true; this.g.campaign.store();
+    const f = this.then; this.then = null; if (f) f();
+  }
+  see(on) { if (this.shown === on) return; this.shown = on; this.el.classList.toggle('hidden', !on); document.getElementById('hud').classList.toggle('learning', on); if (!on) this.light(null); else if (this.on) this.light(STEPS[this.i].at); }
+  // every frame, paused or not
+  update(dt) {
+    if (!this.on) return;
+    const g = this.g, pl = g.player, hot = g.time - pl.attackedAt < 8 || g.campaign.groups.some((q) => q.hot && q.members.some((m) => m.alive && m.pos.distanceToSquared(pl.pos) < 150 * 150));
+    this.see(g.state === 'play' && g.input.locked && pl.alive && !hot && !g.hud.mapOpen && !(g.campaign.cardT > 0));
+    if (g.state !== 'play' || !g.input.locked || hot) return;
+    const s = STEPS[this.i]; this.t += dt;
+    if (this.lit.length === 0 && this.shown && s.at) this.light(s.at); // (the hotbar is drawn afresh as things change)
+    else if (this.lit.some((e) => !e.isConnected)) this.light(s.at);
+    if (!this.ok && s.done && this.t > 0.6 && s.done(g, this.was)) { this.ok = this.t; this.el.classList.add('ok'); }
+    if (this.ok && this.t - this.ok > 1.1) this.next();
+  }
+}

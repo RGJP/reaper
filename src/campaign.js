@@ -33,6 +33,8 @@ const KEY = 'reaper-save';
 const SLEEP = 260;     // metres beyond which soldiers stop thinking
 const REINFORCE = 5;   // soldiers in a response team
 
+// cutting a padlock: when each sound comes (s), and how loud; the snap is the end of it
+const CUT = [[0.3, 'bite', 0.8], [0.95, 'bite', 0.6], [1.45, 'strain', 0.8], [2.05, 'strain', 1]];
 export function loadSave() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { /* unreadable: start afresh */ }
@@ -477,7 +479,7 @@ export class Campaign {
   insert() {
     const g = this.g, b = this.current() || this.bases[this.bases.length - 1], p = this.staging(b) || this.fallback(b);
     this.put(p, b.poi); // (where he is and where to go are on the map; only the briefing is announced)
-    if (this.save.intro !== OP) { this.save.intro = OP; this.store(); if (this.current()) this.notify('brief:' + b.name); } // (the opening has told the rest)
+    if (this.save.intro !== OP) { this.save.intro = OP; this.store(); if (!this.teaches()) this.brief(); } // (the opening has told the rest; the tutorial calls the briefing when it is over)
   }
   fallback(b) { const x = b.poi.x + b.poi.half + 120, z = b.poi.z; return { x, z, y: this.g.world.heightAt(x, z) }; }
   // After the player is killed. The men who are down stay down, so the progress made holds; the rest
@@ -529,9 +531,7 @@ export class Campaign {
     for (let b = this.current(); b && b.tasks.every((x) => x.done); b = this.current()) {
       b.cleared = true; this.save.cleared.push(b.name);
       const next = this.current();
-      g.hud.banner(`${b.name.toUpperCase()} CLEARED`, '#e6e8e1');
-      g.hud.center('SITE CLEARED', next ? `Next: ${next.name}` : 'All sites secure');
-      g.audio.kill(); g.player.resupply();
+      g.player.resupply(); // (the last objective has just been called complete, and the new intelligence comes next: nothing more to say)
       if (next) { next.known = true; this.notify('debrief:' + b.name); } else g.finishCampaign();
       this.store();
     }
@@ -545,7 +545,7 @@ export class Campaign {
     const g = this.g, p = gn.poi; if (p.power === false) return;
     p.power = false; p.powerGen = gn; p.fixer = null; p.fixAt = g.time + 4 + Math.random() * 3; p.fixT = 0;
     this.setPower(p, false);
-    g.audio.creak(new THREE.Vector3(gn.x, gn.y + 1, gn.z));
+    g.audio.charge('switch', new THREE.Vector3(gn.x, gn.y + 1, gn.z), 1); // the breaker thrown
     this.noise(new THREE.Vector3(gn.x, gn.y, gn.z), 6);
     g.hud.toast(g.tod && g.tod.night ? 'Power cut: the base is dark' : 'Power cut', 2.5);
   }
@@ -594,7 +594,7 @@ export class Campaign {
       s.face = Math.atan2(-(gn.x - s.pos.x), -(gn.z - s.pos.z)); if (s.stateT > 15) s.stateT = 15;
       if ((p.fixT += dt) > 9) {
         p.fixer = null; p.called = false; this.setPower(p, true);
-        g.audio.creak(at); if (s.shout) s.shout(['Got it. Power is back.', "That's got it.", 'Power restored.'], true);
+        g.audio.charge('switch', at, 1); if (s.shout) s.shout(['Got it. Power is back.', "That's got it.", 'Power restored.'], true);
       }
     }
   }
@@ -648,8 +648,9 @@ export class Campaign {
       for (const [x] of SET.keys) if (at(x)) { A.charge('key', p, 0.9); A.charge('beep', p, 0.22); buzz(8, { kind: 'tap', pri: 0 }); }
       if (at(SET.cover)) A.charge('key', p, 0.7); if (at(SET.arm)) { A.charge('switch', p, 1); buzz(18, { kind: 'tap', pri: 1 }); } if (at(SET.arm + 0.02) || at(SET.arm + 0.16)) A.charge('beep', p, 0.35);
     }
+    if (job.t && job.t.kind === 'rescue') for (const [x, k, v] of CUT) if (this.hold >= x && this.hold - dt < x) { g.audio.lock(k, job.t.pos, v); buzz(k === 'strain' ? 14 : 8, { kind: 'tap', pri: 0 }); } // the jaws set, shifted, the handles worked shut
     if (job.gen) { g.hud.progress(doing(job.label), this.hold / job.time); if (this.hold >= job.time) { this.hold = 0; g.hud.progress(null); this.cutPower(job.gen); } return true; }
-    if (Math.floor(this.hold / 0.5) !== beat) job.camp ? g.audio.cloth() : job.t.plant ? null : job.t.kind === 'rescue' ? g.audio.creak(job.t.pos) : null;
+    if (Math.floor(this.hold / 0.5) !== beat) job.camp ? g.audio.cloth() : null;
     if (job.t && !job.t.plant && job.t.kind !== 'rescue') { for (const a of TAPS) if (this.hold >= a && this.hold - dt < a) g.audio.phoneTap(); } // fingertips on the phone's screen
     g.hud.progress(doing(job.label), this.hold / job.time);
     if (this.hold >= job.time) {
@@ -671,7 +672,7 @@ export class Campaign {
         this.charges.push({ t: job.t, at: g.time + FUSE, last: FUSE, c4 });
         if (g.mate && g.mate.on) g.mate.say('Charge is set. Nine seconds. Move.', true); else g.hud.toast('Charge set: nine seconds');
       } else if (job.t.kind === 'rescue') {
-        g.audio.clink(job.t.pos); this.finish(job.t);
+        g.audio.lock('snap', job.t.pos, 1.2); g.audio.lock('drop', job.t.pos, 0.9, 0.42); buzz([35, 60, 15], { pri: 2 }); this.finish(job.t);
       } else {
         for (const s of job.b.group.members) if (s.alive) g.recon.mark(s);
         this.finish(job.t); g.hud.toast('Enemy positions downloaded');
@@ -1180,6 +1181,8 @@ export class Campaign {
   // ---------------- story cards ----------------
   // key: 'intro', 'brief:<base>' or 'debrief:<base>'; stays up long enough to read
   // something new to read: say so, and J brings it up
+  brief() { const b = this.current(); if (b) this.notify('brief:' + b.name); }
+  teaches() { return !this.save.taught && !this.save.cleared.length; } // the first time on the ground: tutorial.js
   notify(key) {
     this.pending = key;
     const what = key === 'intro' ? 'Mission orders' : key.startsWith('debrief') ? 'New intelligence' : 'Site briefing';
