@@ -14,6 +14,8 @@ import { GUST_GLSL, Grass, bushFar, bushGeometry, fernGeometry, firFar, firGeome
 import { Noise2D, fbm, smoothstep, clamp, lerp, mulberry32 } from './util.js';
 import { buildLakeLife } from './lakelife.js';
 import { buildLitter } from './litter.js';
+import { WALLS, heaps, layered, trimmed, wallsFirst, withLods } from './lod.js';
+import { STILL } from './sunshadow.js';
 import { Interiors } from './interiors.js';
 
 export const HALF = 560;
@@ -204,6 +206,8 @@ export class World {
     this.trees = [];
     this.parts = new Map();
     this.animated = [];
+    this.movers = []; // the same for what stands apart because it can move
+    this.stirred = 0; // goes up when anything that never moves comes, goes or changes
     this.culled = []; // { obj, x, z, r, maxDist }
     this.grassOn = true;
     this.groves = [];
@@ -790,7 +794,7 @@ export class World {
       const m = new THREE.Mesh(g, L.murky ? murky : snowy ? icy : clear);
       m.position.set(L.x, L.level, L.z);
       m.receiveShadow = true;
-      this.scene.add(m);
+      this.scene.add(m); g.computeBoundingSphere(); this.cull(m, L.x, L.z, g.boundingSphere.radius + g.boundingSphere.center.length());
     }
     buildLakeLife(this, { SNOW, DESERT });
   }
@@ -817,6 +821,7 @@ export class World {
   // ---------------- culling ----------------
   cull(obj, x, z, r, maxDist = null) {
     obj.matrixAutoUpdate = false; obj.updateMatrix(); // none of these ever move
+    obj.layers.set(STILL); this.stirred++; // (so their shadows are drawn once: sunshadow.js)
     const e = { obj, x, z, r, maxDist };
     this.culled.push(e);
     return e;
@@ -890,7 +895,7 @@ export class World {
   // bring the real ones up to date with where the camera is
   tend(camPos) {
     if (this.tended && this.tended.distanceToSquared(camPos) < 9) return;
-    (this.tended || (this.tended = new THREE.Vector3())).copy(camPos);
+    (this.tended || (this.tended = new THREE.Vector3())).copy(camPos); this.stirred++;
     for (const g of this.groves) {
       // nearest first, so that what they hide is never drawn
       const close = [];
@@ -1383,7 +1388,20 @@ export class World {
       this.rockColliders(g, m, x, z, y);
       if (sc > 1.5 && rng() < 0.02) this.chestSpots.push({ pos: new THREE.Vector3(x + sc + 0.8, this.heightAt(x + sc + 0.8, z), z), rot: -Math.PI / 2 });
     }
-    for (const [key, entries] of groups) this.instanced(geos[key % 4], mats[key >> 2], entries);
+    // the stones of one stretch of country are one mesh, simpler the further off it is
+    const errs = [0.012, 0.03, 0.07], lod = geos.map((g) => { const c = new THREE.BufferGeometry(); c.setAttribute('position', g.attributes.position); c.setAttribute('normal', g.attributes.normal); c.setIndex(g.index); return withLods(c, errs, true); }), beds = new Map(), nm = new THREE.Matrix3(), v = new THREE.Vector3();
+    for (const [key, entries] of groups) for (const en of entries) { const k = (key >> 2) + '|' + this.chunkOf(en.x, en.z); if (!beds.has(k)) beds.set(k, []); beds.get(k).push([lod[key % 4], en]); }
+    for (const [k, stones] of beds) {
+      const pos = [], nor = [], col = [], lists = [[], [], [], []]; let big = 0;
+      for (const [g, { m, c }] of stones) {
+        const P = g.attributes.position, N = g.attributes.normal, L = g.userData.lods, I = g.index.array, base = pos.length / 3; nm.getNormalMatrix(m); big = Math.max(big, m.getMaxScaleOnAxis());
+        for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(m); pos.push(v.x, v.y, v.z); v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); nor.push(v.x, v.y, v.z); col.push(c.r, c.g, c.b); }
+        lists.forEach((l, q) => { let u = L[0]; for (const w of L) if (w.err <= (q ? errs[q - 1] : 0)) u = w; for (let i = u.start; i < u.start + u.count; i++) l.push(I[i] + base); });
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(lists.flat());
+      let at = 0; g.userData.lods = lists.map((l, q) => { const o = { start: at, count: l.length, err: q ? errs[q - 1] * big : 0 }; at += l.length; return o; }); g.computeBoundingBox(); g.computeBoundingSphere();
+      const mesh = layered(new THREE.Mesh(g, mats[+k[0]])), s = g.boundingSphere; mesh.castShadow = mesh.receiveShadow = true; this.scene.add(mesh); this.cull(mesh, s.center.x, s.center.z, s.radius);
+    }
   }
 
   // The way in to a base. Its ground is cleared all round, but not bare: from the treeline a line of
@@ -1704,26 +1722,26 @@ export class World {
     }
   }
   finalizeParts() {
-    for (const { mat, geos, k, fine } of this.parts.values()) {
+    for (const { mat, geos, fine } of this.parts.values()) {
       if (!geos.length) continue;
       const lam = mat.isMeshLambertMaterial || mat.isMeshStandardMaterial || mat.isMeshPhongMaterial;
       if (lam && !mat.transparent) { for (const g of geos) { this.markIndoor(g); this.markWall(g); } roomLit(mat); }
-      const g = mergeGeometries(geos);
-      g.computeBoundingSphere();
-      const mesh = new THREE.Mesh(g, mat);
-      mesh.castShadow = mesh.receiveShadow = !mat.transparent; // sunlight comes in through glass
-      this.scene.add(mesh);
-      const [cx, cz] = k.split(':').map(Number);
-      if (fine) { const c = g.boundingSphere; this.cull(mesh, c.center.x, c.center.z, c.radius, 140); } else this.cull(mesh, (cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK, CHUNK * 0.75);
+      for (const g of heaps(geos)) { // (lod.js: what is too small to see from where the camera is, is not drawn)
+        const mesh = trimmed(new THREE.Mesh(g, mat)), c = g.boundingSphere;
+        mesh.castShadow = mesh.receiveShadow = !mat.transparent; // sunlight comes in through glass
+        this.scene.add(mesh);
+        const e = this.cull(mesh, c.center.x, c.center.z, c.radius, fine ? 140 : null); if (!fine) e.walls = wallsFirst(mesh);
+      }
     }
     this.parts.clear();
   }
 
-  update(dt, camPos, fogFar = 420) {
+  update(dt, camPos, fogFar = 420, cam = null) {
+    if (cam && this.grass) { cam.updateMatrixWorld(); for (const g of [this.grass, ...this.under]) g.pick(cam, this.ground || (this.ground = (x, z) => this.heightAt(x, z))); }
     this.time += dt; this.eye = camPos;
     for (const fn of this.animated) fn(this.time);
-    if (this.under) for (const u of this.under) { u.time.value = this.time; u.eye.value.set(camPos.x, camPos.z); u.mesh.visible = this.grassOn; }
-    if (this.grass) { this.grass.time.value = (this.reedTime || {}).value = this.leafMat.userData.time.value = this.time; this.grass.eye.value.set(camPos.x, camPos.z); this.grass.mesh.visible = this.grassOn; }
+    if (this.under) for (const u of this.under) { u.time.value = this.time; u.eye.value.set(camPos.x, camPos.z); u.mesh.visible = this.grassOn && u.geo.instanceCount > 0; }
+    if (this.grass) { this.grass.time.value = (this.reedTime || {}).value = this.leafMat.userData.time.value = this.time; this.grass.eye.value.set(camPos.x, camPos.z); this.grass.mesh.visible = this.grassOn && this.grass.geo.instanceCount > 0; }
     this.skyUniforms.uTime.value = this.time;
     for (const u of this.waterUniforms) u.value = this.time;
     this.sky.position.copy(camPos);
@@ -1734,9 +1752,11 @@ export class World {
       const lim = Math.min(c.maxDist || fogFar, fogFar) + c.r, dx = c.x - camPos.x, dz = c.z - camPos.z;
       const d2 = dx * dx + dz * dz;
       const on = d2 < lim * lim;
-      c.obj.visible = on;
+      c.obj.visible = on; if (c.walls) c.walls.visible = d2 < (WALLS + c.r) ** 2;
       if (on) { if (!c.obj.parent) this.scene.add(c.obj); } else if (c.obj.parent) this.scene.remove(c.obj);
+      if (on !== c.on) { c.on = on; if (c.obj.castShadow && d2 < (75 + c.r) ** 2) this.stirred++; }
     } }
+    if (this.cullTick === 5) for (const m of this.movers) { const p = m.position; m.visible = (p.x - camPos.x) ** 2 + (p.z - camPos.z) ** 2 < (fogFar + 3) ** 2; }
     // snowfall around the camera in snowy country
     const snowW = this.biomeAt(camPos.x, camPos.z)[SNOW];
     this.snowAmt += (snowW - this.snowAmt) * (1 - Math.exp(-dt));

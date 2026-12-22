@@ -227,7 +227,9 @@ export function leafMaterial(distant = false) {
 // ---------------- grass ----------------
 // A square of tufts that stays round the camera; each tuft has its fixed place in the world, and
 // reads the ground's height and colour there from two small textures. One draw call.
-const SPAN = 56;
+const SPAN = 56, PATCHES = 8, PATCH = SPAN / PATCHES;
+const wrap = (i) => (((i + PATCHES / 2) % PATCHES) + PATCHES) % PATCHES; // which patch lies on a cell (the shader has the square's middle at the seed's 0.5)
+const _e = new THREE.Vector3(), _f = new THREE.Frustum(), _m = new THREE.Matrix4(), _b = new THREE.Sphere();
 const f1 = (v) => v.toFixed(6);
 export class Grass {
   // geo, tint: another plant in place of grass, of its own colour (ferns, broad leaves); hTex: a height texture to share
@@ -235,9 +237,10 @@ export class Grass {
     const hTex = shared || new THREE.DataTexture(heights, W1, W1, THREE.RedFormat, THREE.FloatType); if (!shared) hTex.needsUpdate = true; this.hTex = hTex;
     const gTex = new THREE.DataTexture(ground, W1, W1); gTex.magFilter = gTex.minFilter = THREE.LinearFilter; gTex.needsUpdate = true;
     const one = new THREE.PlaneGeometry(0.86, 0.43).translate(0, 0.195, 0), base = own || mergeGeometries([one, one.clone().rotateY(1.57)]);
-    const geo = new THREE.InstancedBufferGeometry(); geo.index = base.index; for (const k of own ? ['position', 'normal', 'uv', 'color'] : ['position', 'normal', 'uv']) geo.setAttribute(k, base.attributes[k]);
+    const geo = (this.geo = new THREE.InstancedBufferGeometry()); geo.index = base.index; for (const k of own ? ['position', 'normal', 'uv', 'color'] : ['position', 'normal', 'uv']) geo.setAttribute(k, base.attributes[k]);
     const r = mulberry32(dice), seed = new Float32Array(count * 4); for (let i = 0; i < seed.length; i++) seed[i] = r();
-    geo.setAttribute('seed', new THREE.InstancedBufferAttribute(seed, 4)); geo.instanceCount = count;
+    this.patches(seed, count, ground, W1, half);
+    geo.setAttribute('seed', this.shown = new THREE.InstancedBufferAttribute(new Float32Array(this.seed), 4).setUsage(THREE.DynamicDrawUsage)); geo.instanceCount = count;
     const mat = new THREE.MeshLambertMaterial({ map: sheet, alphaTest: 0.4, side: THREE.DoubleSide });
     this.time = { value: 0 }; this.eye = { value: new THREE.Vector2() };
     mat.onBeforeCompile = (sh) => {
@@ -273,5 +276,29 @@ export class Grass {
     };
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 5; this.mesh.receiveShadow = true; this.mesh.matrixAutoUpdate = false;
+  }
+  // The square is made up of patches, each the same tufts wherever it falls: those behind the camera, and those where
+  // nothing grows, are left out. (A patch is a cell of a grid over the whole island, so what grows in each is known.)
+  patches(seed, count, ground, W1, half) {
+    const at = Array.from({ length: PATCHES * PATCHES }, () => []); for (let i = 0; i < count; i++) at[Math.floor(seed[i * 4] * PATCHES) + PATCHES * Math.floor(seed[i * 4 + 1] * PATCHES)].push(i);
+    this.seed = new Float32Array(count * 4); this.from = [0]; let n = 0; for (const l of at) { for (const i of l) { this.seed.set(seed.subarray(i * 4, i * 4 + 4), n * 4); n++; } this.from.push(n); }
+    const cs = (half * 2) / (W1 - 1), M = (this.M = Math.ceil(half / PATCH) + 1); this.grows = new Uint8Array(4 * M * M);
+    for (let z = 0; z < W1; z++) for (let x = 0; x < W1; x++) if (ground[(z * W1 + x) * 4 + 3]) for (const dz of [-cs, cs]) for (const dx of [-cs, cs]) { // (what grows at one point of the map is felt as far as the next)
+      const i = Math.floor((x * cs - half + dx) / PATCH) + M, j = Math.floor((z * cs - half + dz) / PATCH) + M; if (i >= 0 && j >= 0 && i < 2 * M && j < 2 * M) this.grows[j * 2 * M + i] = 1;
+    }
+    this.was = '';
+  }
+  pick(cam, height) {
+    const e = _e.setFromMatrixPosition(cam.matrixWorld), M = this.M, list = []; _f.setFromProjectionMatrix(_m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    const i0 = Math.floor((e.x - SPAN / 2) / PATCH), j0 = Math.floor((e.z - SPAN / 2) / PATCH);
+    for (let j = j0; j <= j0 + PATCHES; j++) for (let i = i0; i <= i0 + PATCHES; i++) {
+      if (i < -M || j < -M || i >= M || j >= M || !this.grows[(j + M) * 2 * M + i + M]) continue;
+      const x = (i + 0.5) * PATCH, z = (j + 0.5) * PATCH, dx = Math.max(0, Math.abs(x - e.x) - PATCH / 2), dz = Math.max(0, Math.abs(z - e.z) - PATCH / 2), d = dx * dx + dz * dz; if (d > SPAN * SPAN / 4) continue;
+      _b.center.set(x, height(x, z) + 0.4, z); _b.radius = PATCH; if (_f.intersectsSphere(_b)) list.push([d, wrap(i) + PATCHES * wrap(j)]);
+    }
+    list.sort((a, b) => a[0] - b[0]); // nearest first: they hide what is behind them
+    const on = [...new Set(list.map((l) => l[1]))], key = on.slice().sort().join(); if (key === this.was) return; this.was = key;
+    let n = 0; for (const k of on) { const a = this.from[k], b = this.from[k + 1]; this.shown.array.set(this.seed.subarray(a * 4, b * 4), n * 4); n += b - a; }
+    this.geo.instanceCount = n; this.shown.clearUpdateRanges(); this.shown.addUpdateRange(0, n * 4); this.shown.needsUpdate = n > 0;
   }
 }

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { bakeGeometry, roomLit } from './merge.js';
 import { ANY_GLSL, LAY, surfUniforms } from './surface.js';
+import { lodded, withLods } from './lod.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 // The finish is photographed: worn painted steel for its scratches and chips, moulded rubber for its stipple, laid
@@ -855,12 +856,13 @@ export class Gun {
       spec.magAt = spec.mag.position.clone(); spec.boltAt = spec.bolt.position.clone(); if (spec.flip) spec.flipAt = spec.flip.position.clone();
       if (plain) { body.add(spec.bolt); if (spec.flip) { spec.flip.rotation.z = spec.flipOff; body.add(spec.flip); } trim(body); glass.clear(); }
       b = { spec, body: bakeGeometry(body), glass, mag: bakeGeometry(spec.mag), bolt: plain ? null : bakeGeometry(spec.bolt), flip: spec.flip && !plain ? bakeGeometry(spec.flip) : null };
+      if (thirdPerson) for (const g of [b.body, b.mag, b.bolt, b.flip]) if (g) withLods(g, [0.0012, 0.003, 0.008, 0.02, 0.05]); // (lod.js: seen from a way off)
       cache.set(key, b);
     }
     const spec = (this.spec = b.spec);
     this.group = new THREE.Group();
     this.pivot = new THREE.Group(); this.group.add(this.pivot);
-    const part = (geo) => { const m = new THREE.Mesh(geo, fine ? gunMatFP : gunMat); m.castShadow = thirdPerson; this.pivot.add(m); return m; };
+    const part = (geo) => { const m = new THREE.Mesh(geo, fine ? gunMatFP : gunMat); m.castShadow = thirdPerson; if (thirdPerson) lodded(m); this.pivot.add(m); return m; };
     part(b.body);
     this.mag = part(b.mag); this.magPos = spec.magAt;
     this.bolt = b.bolt ? part(b.bolt) : new THREE.Object3D(); this.boltPos = spec.boltAt;

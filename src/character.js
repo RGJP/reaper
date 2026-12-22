@@ -3,6 +3,7 @@
 // solved so that both hands are always exactly on it.
 import * as THREE from 'three';
 import { HealAnim } from './healanim.js';
+import { lodded, withLods } from './lod.js';
 import { BONES, UPPER, LOWER, WRIST, HAND_SIZE, bindMatrices, buildSoldier, soldierMaterial } from './body.js';
 
 // leg bones: thigh, shin down to the ankle, the ankle's height over the sole, and the ball of the foot ahead of it
@@ -52,7 +53,7 @@ export const PLAYER_OUTFIT = { key: 'operator', military: true, skin: '#c08a66',
 const bodies = new Map();
 function bodyOf(o) {
   let b = bodies.get(o.key);
-  if (!b) bodies.set(o.key, (b = { full: buildSoldier(o, true), core: buildSoldier(o, false), mat: soldierMaterial(o.military ? 'multicam' : 'grey') }));
+  if (!b) bodies.set(o.key, (b = { full: withLods(buildSoldier(o, true), [0.0025, 0.006, 0.014, 0.03]), core: withLods(buildSoldier(o, false), [0.02, 0.05]), mat: soldierMaterial(o.military ? 'multicam' : 'grey') }));
   return b;
 }
 
@@ -68,7 +69,7 @@ export class CharacterModel {
     this.hp = [B.hpL, B.hpR]; this.kn = [B.knL, B.knR]; this.an = [B.anL, B.anR];
     const I = new THREE.Matrix4();
     this.look = bodyOf(o);
-    const s = (this.skin = new THREE.SkinnedMesh(this.look.full, this.look.mat));
+    const s = (this.skin = lodded(new THREE.SkinnedMesh(this.look.full, this.look.mat)));
     s.bind(new THREE.Skeleton(bones, bindMatrices()), I);
     s.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.6);
     s.castShadow = s.receiveShadow = true;

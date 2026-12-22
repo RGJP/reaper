@@ -6,6 +6,7 @@
 // turns and sideslips, settles softly on the skids and blows dust and snow about near the ground.
 // Fly it into something, drop it in, or take too much fire, and it comes down in pieces.
 import * as THREE from 'three';
+import { HULL, lodded, withLods } from './lod.js';
 import { helicopter, box, paint } from './props.js';
 import { bakeGeometry, vertexMat } from './merge.js';
 import { clamp, damp } from './util.js';
@@ -27,10 +28,10 @@ const H = {
 };
 dress(paint('#26282a'), 'paint', { tile: 1.2 }); // rotor blades
 const burnt = dress(new THREE.MeshLambertMaterial({ color: '#2b2826' }), 'chipped', { tile: 1.6 });
-const discMat = new THREE.MeshBasicMaterial({ color: '#161718', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+const discMat = new THREE.MeshBasicMaterial({ color: '#161718', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
 let hullGeo = null, glassGeo = null;
 // the canopy: tinted, a little shine, the pilot plain to see through it
-const glassMat = new THREE.MeshPhongMaterial({ color: '#7d939a', specular: '#ffffff', shininess: 90, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide });
+const glassMat = new THREE.MeshPhongMaterial({ color: '#7d939a', specular: '#ffffff', shininess: 90, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const _v = new THREE.Vector3(), _d = new THREE.Vector3(), _w = new THREE.Vector3();
 const _b = new THREE.Vector3(), _sc = new THREE.Vector3(); // for blast() alone, so the point it is handed is never its own scratch
@@ -38,11 +39,11 @@ const _b = new THREE.Vector3(), _sc = new THREE.Vector3(); // for blast() alone,
 function heliMesh() {
   if (!hullGeo) { // the canopy is kept out of the bake: it is glass, to see the pilot through
     const h = helicopter(undefined, undefined, false), gl = h.children.find((o) => o.userData.glass);
-    h.remove(gl); hullGeo = bakeGeometry(h); glassGeo = gl.geometry;
+    h.remove(gl); hullGeo = withLods(bakeGeometry(h), HULL); glassGeo = gl.geometry;
   }
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   body.position.y = 1.8; // it pitches and rolls about its middle
-  const hull = new THREE.Mesh(hullGeo, vertexMat); hull.position.y = -1.8; hull.castShadow = hull.receiveShadow = true; body.add(hull);
+  const hull = lodded(new THREE.Mesh(hullGeo, vertexMat), 0.03); hull.position.y = -1.8; hull.castShadow = hull.receiveShadow = true; body.add(hull);
   const glass = new THREE.Mesh(glassGeo, glassMat); glass.renderOrder = 2; hull.add(glass);
   const seat = new THREE.Group(); seat.position.set(0.3, 0.8 - 1.8, -0.83); body.add(seat); // the pilot's, on the right: his feet on the floor
   const main = new THREE.Group(); main.position.set(0, 2.7 - 1.8, -0.4); body.add(main);
@@ -83,7 +84,7 @@ export class Helicopter {
     game.scene.add(this.mesh.root);
     // the pad's own model and blocks give way to this one
     // (the distance culling would put it back, so it leaves that list too)
-    const W = game.world, ci = W.culled.findIndex((c) => c.obj === task.mesh); if (ci >= 0) W.culled.splice(ci, 1);
+    const W = game.world, ci = W.culled.findIndex((c) => c.obj === task.mesh); if (ci >= 0) { W.culled.splice(ci, 1); W.stirred++; }
     task.mesh.removeFromParent();
     this.solids = task.solids || [];
     task.wreck = () => this.wreck();

@@ -40,7 +40,7 @@ const sect = (z, w, t, y0, y1, r, k = 0) => {
 // panes of glass, each given by its corners
 const GLASS_POLY = (list) => mergeGeometries(list.map((p) => { const geo = new THREE.BufferGeometry(), q = []; for (let i = 1; i < p.length - 1; i++) q.push(...p[0], ...p[i], ...p[i + 1]); geo.setAttribute('position', new THREE.Float32BufferAttribute(q, 3)); geo.computeVertexNormals(); return geo; }));
 let GLASS = null, panesJ = null, panesT = null;
-const glassMat = () => GLASS || (GLASS = new THREE.MeshPhongMaterial({ color: '#5f7a74', specular: '#ffffff', shininess: 110, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide })); // thick, faintly green, seen through
+const glassMat = () => GLASS || (GLASS = new THREE.MeshPhongMaterial({ color: '#5f7a74', specular: '#ffffff', shininess: 110, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true })); // thick, faintly green, seen through
 
 // ---- the parts they share ----
 const LENS = '#dfe4e2', RUBBER = () => COL.black;

@@ -5,6 +5,7 @@
 // is a big one: a fireball, a column of smoke, and a cook-off or two in the moments after.
 import * as THREE from 'three';
 import { vertexMat } from './merge.js';
+import { fullCount } from './lod.js';
 
 let D = null; // the one instance, set up by the game
 const _v = new THREE.Vector3(), _n = new THREE.Vector3(), _m3 = new THREE.Matrix3(), _c = new THREE.Color();
@@ -24,7 +25,7 @@ export class Debris {
       if (!pos || !nor) return;
       const base = !col && m.material && m.material.color ? m.material.color : null;
       _m3.getNormalMatrix(m.matrixWorld);
-      const n = idx ? idx.count : pos.count;
+      const n = fullCount(geo);
       for (let i = 0; i < n; i++) {
         const k = idx ? idx.getX(i) : i;
         _v.fromBufferAttribute(pos, k).applyMatrix4(m.matrixWorld); P.push(_v.x, _v.y, _v.z);

@@ -38,6 +38,8 @@ import { Stage } from './stage.js';
 import { Opening } from './opening.js';
 import { Tutorial } from './tutorial.js';
 import { TOUCH, TouchControls } from './touch.js';
+import { lodReady, sortKinds, watch } from './lod.js';
+import { STILL, SunShadow, slimMap } from './sunshadow.js';
 
 // Muted, slightly cool film grade, done inside every material's own shader so it costs no extra pass.
 THREE.ShaderChunk.tonemapping_fragment = `#if defined( TONE_MAPPING )
@@ -56,7 +58,6 @@ THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begi
 THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace(/\/\/ Use IGN to rotate[\s\S]*?\) \* 0\.2;/,
   'shadow = ( texture( shadowMap, vec3( shadowCoord.xy + vec2( 0.6, 0.25 ) * radius, shadowCoord.z ) ) + texture( shadowMap, vec3( shadowCoord.xy - vec2( 0.6, 0.25 ) * radius, shadowCoord.z ) ) ) * 0.5;');
 const OWN = 2; // render layer of the player and what they ride
-const _sx = new THREE.Vector3(), _sy = new THREE.Vector3();
 
 // Hidden objects keep stale matrices until they are shown again; with thousands of props,
 // far-off loot and bots in the scene, not walking them every frame is a big saving.
@@ -226,7 +227,8 @@ class Game {
     this.state = 'menu';
 
     this.settings = loadSettings();
-    const r = (this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }));
+    const screenAA = !(QUALITY[this.settings.quality] || QUALITY.balanced).post; // (post.js has its own)
+    const r = (this.renderer = new THREE.WebGLRenderer({ antialias: screenAA, depth: screenAA, powerPreference: 'high-performance' }));
     r.setSize(innerWidth, innerHeight);
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
@@ -234,9 +236,9 @@ class Game {
     r.toneMappingExposure = 1.05;
     r.outputColorSpace = THREE.SRGBColorSpace;
     document.getElementById('app').appendChild(r.domElement);
-    this.post = new Post(r); // bloom, grade and finish (High and Balanced): see post.js
+    this.post = new Post(r, screenAA); // bloom, grade and finish (High and Balanced): see post.js
 
-    this.scene = new THREE.Scene();
+    this.scene = new THREE.Scene(); watch(this.scene);
     this.scene.fog = new THREE.Fog('#cfe7fa', 90, 420);
     this.camera = new THREE.PerspectiveCamera(78, innerWidth / innerHeight, 0.1, 3000);
 
@@ -253,15 +255,14 @@ class Game {
     this.scene.add(sun); this.scene.add(sun.target);
     // a second, lightless sun draws only the player's shadow, every frame
     const own = (this.ownSun = new THREE.DirectionalLight('#fff', 0)), oc = own.shadow.camera;
-    own.castShadow = true; own.shadow.mapSize.set(512, 512);
+    own.castShadow = true; own.shadow.mapSize.set(512, 512); own.shadow.map = slimMap(512);
     oc.left = oc.bottom = -4; oc.right = oc.top = 4; oc.near = 1; oc.far = 60;
     own.shadow.bias = -0.0005; own.shadow.normalBias = 0.02;
-    sc.layers.enable(3); // (a shadow camera only uses its own layers when it has more than the default one)
-    oc.layers.set(OWN); this.camera.layers.enable(OWN);
+    oc.layers.set(OWN); this.camera.layers.enable(OWN); this.camera.layers.enable(STILL);
     this.scene.add(own); this.scene.add(own.target);
 
     const surf = Promise.all([loadSurfaces(import.meta.env.BASE_URL, this.settings.quality === 'performance'), loadPlants(import.meta.env.BASE_URL), loadSky(import.meta.env.BASE_URL)]); // the scanned surfaces, fetched while the island is built
-    this.world = new World(this.scene, this.rng);
+    await lodReady; this.world = new World(this.scene, this.rng); this.sunShadow = new SunShadow(r, sun, this.world);
     this.weather = new Weather(this.scene);
     await loading(0.3, 'Building bases and roads');
     this.physics = new Physics(this.world);
@@ -383,8 +384,7 @@ class Game {
     if (this.quality !== q) { this.quality = q; this.perf.reset(); this.applyDetail(); }
     const sh = this.sun.shadow;
     if (sh.mapSize.x !== q.shadow) {
-      sh.mapSize.set(q.shadow, q.shadow);
-      if (sh.map) { sh.map.dispose(); sh.map = null; }
+      sh.mapSize.set(q.shadow, q.shadow); // (sunshadow.js makes the new map)
     }
     document.getElementById('fps').style.display = st.fps ? 'block' : 'none';
     // the hour: sun, sky and haze
@@ -474,6 +474,7 @@ class Game {
     // and what only shows up later: canopy, missile and flare, weapon lights, glare and light pools
     const lamp = beam(); piece.add(makeCanopy(), missileMesh(), lamp, new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })));
     piece.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: glow(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, polygonOffset: true, polygonOffsetFactor: -4 })));
+    const all = []; this.scene.traverse((o) => all.push(o)); sortKinds(all);
     this.scene.traverse((o) => {
       if (!o.visible) { o.visible = true; hidden.push(o); }
       if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); }
@@ -764,8 +765,8 @@ class Game {
       if (!this.stage.on) return;
       this.stage.update(dt);
       this.updateAtmosphere(dt, this.stage.high);
-      this.world.update(dt, this.camera.position, this.scene.fog.far);
-      this.shadows(this.sun.target.position.copy(this.stage.focus));
+      this.world.update(dt, this.camera.position, this.scene.fog.far, this.camera);
+      this.shadows(this.stage.focus);
       this.postOn(); this.post.begin(); this.renderer.render(this.scene, this.camera); this.post.end(this.stage.t);
       input.endFrame();
       return;
@@ -775,7 +776,7 @@ class Game {
     this.tutorial.update(dt);
     if (!paused) this.step(dt); else this.player.coinAim = this.player.fragAim = false;
     this.updateAtmosphere(dt);
-    this.world.update(dt, this.camera.position, this.scene.fog.far);
+    this.world.update(dt, this.camera.position, this.scene.fog.far, this.camera);
     this.shadows(this.player.pos);
     const scoped = this.scope.active;
     if (scoped) this.scope.sync();
@@ -792,13 +793,10 @@ class Game {
     input.endFrame();
   }
 
-  // Point the sun's shadow at a place. It moves in whole shadow-map pixels, so still shadows never crawl.
+  // Point the sun's shadow at a place (sunshadow.js), and the player's own at the player.
   shadows(focus) {
-    const dir = this.sunDir, sun = this.sun, own = this.ownSun, pl = this.player;
-    _sx.set(0, 1, 0).cross(dir).normalize(); _sy.crossVectors(dir, _sx);
-    const px = 100 / sun.shadow.mapSize.x, x = focus.dot(_sx), y = focus.dot(_sy);
-    sun.target.position.copy(focus).addScaledVector(_sx, Math.round(x / px) * px - x).addScaledVector(_sy, Math.round(y / px) * px - y);
-    sun.position.copy(sun.target.position).addScaledVector(dir, 150);
+    const dir = this.sunDir, own = this.ownSun, pl = this.player;
+    this.sunShadow.aim(focus, dir);
     own.target.position.copy(pl.pos); own.position.copy(pl.pos).addScaledVector(dir, 30);
     const mine = (o) => o.layers.set(OWN), back = (o) => o.layers.set(0), ride = pl.riding && pl.ride ? pl.ride.mesh.root : null;
     pl.model.root.traverse(mine);

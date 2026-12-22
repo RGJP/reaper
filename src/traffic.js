@@ -3,6 +3,7 @@
 // the vehicle runs into the player or a fight; blown up, it stays a burnt-out wreck.
 import { shatter } from './debris.js';
 import * as THREE from 'three';
+import { HULL, lodded, withLods } from './lod.js';
 import { bakeGeometry, vertexMat } from './merge.js';
 import { NEAR, twoParts, dusty, jeepBody, truckBody, doorsOf, wheel, JEEP, TRUCK, COL } from './props.js';
 import { Car, hullOf, jeepCab, sit } from './vehicle.js';
@@ -24,13 +25,13 @@ function vehicleMesh(kind, desert) {
   if (!hulls.has(key)) {
     const [c, dark] = desert ? [COL.tan, COL.tanDark] : [COL.olive, COL.oliveDark];
     const D = [new THREE.Group(), new THREE.Group()];
-    hulls.set(key, twoParts(kind === 'jeep' ? jeepBody(c, dark, D) : truckBody(c, dark, desert ? COL.canvasTan : COL.canvas, true, D)).map((g) => dusty(bakeGeometry(g))));
+    hulls.set(key, twoParts(kind === 'jeep' ? jeepBody(c, dark, D) : truckBody(c, dark, desert ? COL.canvasTan : COL.canvas, true, D)).map((g) => withLods(dusty(bakeGeometry(g)), HULL)));
     doorSets.set(key, doorsOf(kind, D));
   }
-  if (!tyres.has(kind)) { const t = new THREE.Group(); wheel(t, K.spec.wheelR, kind === 'jeep' ? 0.36 : 0.4, 0, 0, 0); tyres.set(kind, dusty(bakeGeometry(t), -K.spec.wheelR)); }
+  if (!tyres.has(kind)) { const t = new THREE.Group(); wheel(t, K.spec.wheelR, kind === 'jeep' ? 0.36 : 0.4, 0, 0, 0); tyres.set(kind, withLods(dusty(bakeGeometry(t), -K.spec.wheelR), HULL)); }
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const hull = hullOf(hulls.get(key)); body.add(hull);
-  const wheels = K.spec.wheels.map(([x, z]) => { const m = new THREE.Mesh(tyres.get(kind), vertexMat); m.position.set(x, K.spec.wheelR, z); m.rotation.order = 'YXZ'; m.castShadow = true; body.add(m); return m; });
+  const wheels = K.spec.wheels.map(([x, z]) => { const m = lodded(new THREE.Mesh(tyres.get(kind), vertexMat), 0.03); m.position.set(x, K.spec.wheelR, z); m.rotation.order = 'YXZ'; m.castShadow = true; body.add(m); return m; });
   // headlights, for dusk and for being seen coming
   const cab = jeepCab(body, kind === 'truck'), set = doorSets.get(key); cab.ray = cab.glass.geometry; cab.glass.geometry = set.rest; // (a round still meets all of it: rayHit)
   const doors = set.doors.map((d) => { const g = new THREE.Group(); g.position.set(...d.at); const m = new THREE.Mesh(d.body, vertexMat), p = new THREE.Mesh(d.pane, cab.glass.material); m.castShadow = m.receiveShadow = true; p.renderOrder = 2; g.add(m, p); body.add(g); return { g, grip: d.grip }; });

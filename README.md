@@ -76,7 +76,7 @@ in with his MK18, and then he can miss.
 - **Vibration** on phones: a tick for each shot, a thump when hit, a rumble for a blast close by.
 - Your kit (ammo, weapons unlocked, medical supplies) is saved with the campaign.
 
-Built with [three.js](https://threejs.org/) and [Vite](https://vite.dev/). Every model and
+Built with [three.js](https://threejs.org/), [meshoptimizer](https://github.com/zeux/meshoptimizer) (MIT) and [Vite](https://vite.dev/). Every model and
 texture is generated in code. The sounds in `public/sfx` are CC0 or public-domain recordings: the
 Free Firearm Sound Library (the enemy's guns: `scripts/cut_guns.py`), suppressed shots from freesound.org for the player's (areniporgen's [MP7](https://freesound.org/s/732250/) and [P226](https://freesound.org/s/828790/), qubodup's [army](https://freesound.org/s/184360/) [snipers](https://freesound.org/s/182815/): `scripts/cut_player_guns.py`), Kenney's Impact Sounds and OpenGameArt foley for the weapons; a civil
 defence siren from Wikimedia Commons; Rubberduck's

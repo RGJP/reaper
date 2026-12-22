@@ -111,7 +111,7 @@ export function makeDrone() {
   const navG = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.008, 0.01), new THREE.MeshBasicMaterial({ color: '#30ff60' }));
   const arms = [], rotors = [], discs = [];
   const blade = new THREE.BoxGeometry(0.15, 0.003, 0.016), disc = new THREE.CircleGeometry(0.078, 16).rotateX(-Math.PI / 2);
-  const discMat = new THREE.MeshBasicMaterial({ color: '#202220', transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
+  const discMat = new THREE.MeshBasicMaterial({ color: '#202220', transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
   for (const [sx, fz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
     const pivot = new THREE.Group(); pivot.position.set(sx * 0.047, fz < 0 ? 0.008 : -0.008, fz * 0.07); g.add(pivot);
     const arm = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.014, 0.16), shell); arm.position.z = 0.08; arm.castShadow = true; pivot.add(arm);

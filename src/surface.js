@@ -162,7 +162,7 @@ export function dress(mat, name, { tile = 0.4, depth = 1, amount = 1 } = {}) {
 // Rock: the scan from the two sides it faces most, and on its upper faces what has settled there: moss in the
 // woods, snow in the mountains, sand in the desert. Placed by the world, so no two boulders look alike.
 export function rockMaterial(cap, capCol, capFrom) {
-  const mat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
+  const mat = new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true });
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uNoise = { value: noiseMap }; surfUniforms(sh); sh.uniforms.uCap = { value: new THREE.Color(capCol) };
     sh.vertexShader = 'varying vec3 vWp; varying vec3 vWn;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>

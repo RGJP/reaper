@@ -2,7 +2,7 @@
 // lit panels and their glare, a little light in the air and a pool of it where it falls. Standing in that pool, the
 // guards see you as well as by day.
 import * as THREE from 'three';
-import { beam, clipBeam } from './torch.js';
+import { airs, beam, clipBeam } from './torch.js';
 import { seeThrough } from './physics.js';
 const _a = new THREE.Vector3(), _b = new THREE.Vector3();
 
@@ -45,8 +45,8 @@ export class Lamps {
   build() {
     const g = this.g, W = g.world;
     const n = this.list.length * 3, P = [], A = [], X = [], I = [], GP = [], GA = [], GX = []; // every panel and every glare on the map, a draw call each
-    const poolMat = new THREE.MeshBasicMaterial({ map: glow(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.75, color: '#ffe3b0', polygonOffset: true, polygonOffsetFactor: -4 });
-    const disc = new THREE.PlaneGeometry(1, 1); disc.rotateX(-Math.PI / 2);
+    const poolMat = new THREE.MeshBasicMaterial({ map: glow(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.75, color: '#ffe3b0', vertexColors: true, polygonOffset: true, polygonOffsetFactor: -4 });
+    const pools = [], poolUv = [];
     LIGHT_MATS.add(poolMat);
     this.group = new THREE.Group(); g.scene.add(this.group);
     for (const l of this.list) {
@@ -68,9 +68,15 @@ export class Lamps {
       const py = W.heightAt(l.px, l.pz); _a.set(l.x, l.y, l.z); _b.set(l.px - l.x, py - l.y, l.pz - l.z); const dl = _b.length(); _b.divideScalar(dl);
       const h = g.physics.raycast(_a, _b, dl, seeThrough), reaches = !h || h.terrain || h.t > dl - 0.6;
       if (!reaches) { l.pr = l.pr0 = 0; continue; }
-      const pm = poolMat.clone(); LIGHT_MATS.add(pm); // its own, to dim as its heads are shot out
-      const p = new THREE.Mesh(disc, pm); l.pool = p; p.position.set(l.px, py + 0.06, l.pz); p.scale.setScalar(l.pr * 2.4); p.renderOrder = 61; this.group.add(p);
+      const w = l.pr * 1.2; l.pool = pools.length / 12; // (its own four corners in the one mesh, to dim as its heads are shot out)
+      for (const [u, v] of [[-1, 1], [1, 1], [1, -1], [-1, -1]]) { pools.push(l.px + u * w, py + 0.06, l.pz - v * w); poolUv.push(u * 0.5 + 0.5, v * 0.5 + 0.5); }
     }
+    if (pools.length) {
+      const q = new THREE.BufferGeometry(), nP = pools.length / 12, ix = []; for (let i = 0; i < nP; i++) ix.push(i * 4, i * 4 + 3, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 1);
+      q.setAttribute('position', new THREE.Float32BufferAttribute(pools, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(poolUv, 2)); q.setAttribute('color', this.pa = new THREE.BufferAttribute(new Float32Array(nP * 16).fill(1), 4)); q.setIndex(ix);
+      const m = new THREE.Mesh(q, poolMat); m.frustumCulled = false; m.renderOrder = 61; this.group.add(m);
+    }
+    if (this.list.length) this.group.add(this.air = airs(this.list.map((l) => l.beam))), LIGHT_MATS.add(this.air.material);
     this.k = new Float32Array(n * 4).fill(1);
     const mk = (p, a, x, mat, order) => { const q = new THREE.BufferGeometry(), F = (d, w) => new THREE.Float32BufferAttribute(d, w); q.setAttribute('position', F(p, 3)); q.setAttribute('at', F(a, 3)); q.setAttribute('ax', F(x, 3)); q.setAttribute('k', this.ka || (this.ka = new THREE.BufferAttribute(this.k, 1))); q.setIndex(I); const m = new THREE.Mesh(q, mat); m.frustumCulled = false; m.renderOrder = order; LIGHT_MATS.add(mat); this.group.add(m); };
     mk(P, A, X, panelMat(), 0); mk(GP, GA, GX, glareMat(), 64);
@@ -84,7 +90,8 @@ export class Lamps {
     l.beam.visible = k > 0; HEADS.forEach((h, i) => { const on = k > 0 && !(l.hs && l.hs[i] && l.hs[i].dead) ? 1 : 0; this.k.fill(on, (l.first + i) * 4, (l.first + i) * 4 + 4); }); this.ka.needsUpdate = true;
     l.beam.userData.k = Math.sqrt(k); if (k > 0) clipBeam(l.beam, this.g.physics);
     l.pr = (l.pr0 || 0) * Math.sqrt(k);
-    if (l.pool) { l.pool.visible = k > 0; l.pool.material.opacity = 0.75 * k; }
+    if (l.pool !== undefined) { for (let i = 0; i < 4; i++) this.pa.setW(l.pool * 4 + i, k); this.pa.needsUpdate = true; }
+    this.air.put();
   }
   update(dt) {
     const g = this.g, night = g.tod && g.tod.night;

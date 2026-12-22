@@ -1,6 +1,7 @@
 // First-person view while aiming down sights: the gun and the player's arms, drawn over
 // the world by their own small scene.
 import * as THREE from 'three';
+import { watch } from './lod.js';
 import { Gun, RETICLE_NV } from './guns.js';
 import { WRIST, clothMaterial, handGeometry, sleeveGeometry } from './body.js';
 // thumbs laid forward along the left of the pistol's frame (points in each hand's own frame, see body.js handPart)
@@ -63,7 +64,7 @@ function pipMaterial(map) {
 export class ViewModel {
   constructor(game) {
     this.g = game;
-    this.scene = new THREE.Scene();
+    this.scene = new THREE.Scene(); watch(this.scene);
     this.cam = new THREE.PerspectiveCamera(FOV, 1, 0.015, 10);
     this.hemi = new THREE.HemisphereLight('#d6ecff', '#7d8a68', 2.2); this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight('#fff1d6', 2.4); this.scene.add(this.sun, this.sun.target);

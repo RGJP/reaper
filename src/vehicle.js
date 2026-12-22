@@ -1,6 +1,7 @@
 // Things the player can drive (E to get in or out): a dirt motorbike, summoned with B, and the
 // armoured 4x4s parked around the island. Either can run soldiers over.
 import * as THREE from 'three';
+import { HULL, lodded, withLods } from './lod.js';
 import { GRAV } from './actor.js';
 import { bakeGeometry, vertexMat } from './merge.js';
 import { NEAR, twoParts, dusty, jeepBody, jeepGlass, truckGlass, TRUCK_SEAT, TRUCK_WHEEL, wheel, JEEP, JEEP_SEAT, JEEP_WHEEL, COL, paint, box, cyl, side } from './props.js';
@@ -238,14 +239,14 @@ const hulls = new Map();
 let tyre = null;
 // a hull and its small fittings, which show only near the eye (motorpool.js twoParts)
 export function hullOf([main, fine]) {
-  const hull = new THREE.Mesh(main, vertexMat), bits = new THREE.Mesh(fine, vertexMat); hull.castShadow = hull.receiveShadow = bits.receiveShadow = true; hull.add(bits); hull.userData.bits = bits; return hull;
+  const hull = lodded(new THREE.Mesh(main, vertexMat), 0.03), bits = lodded(new THREE.Mesh(fine, vertexMat), 0.03); hull.castShadow = hull.receiveShadow = bits.receiveShadow = true; hull.add(bits); hull.userData.bits = bits; return hull;
 }
 function carMesh(paint) {
-  if (!hulls.has(paint)) hulls.set(paint, twoParts(paint === 'tan' ? jeepBody(COL.tan, COL.tanDark) : jeepBody(COL.olive, COL.oliveDark)).map((g) => dusty(bakeGeometry(g))));
-  if (!tyre) { const t = new THREE.Group(); wheel(t, JEEP.wheelR, 0.36, 0, 0, 0); tyre = dusty(bakeGeometry(t), -JEEP.wheelR); }
+  if (!hulls.has(paint)) hulls.set(paint, twoParts(paint === 'tan' ? jeepBody(COL.tan, COL.tanDark) : jeepBody(COL.olive, COL.oliveDark)).map((g) => withLods(dusty(bakeGeometry(g)), HULL)));
+  if (!tyre) { const t = new THREE.Group(); wheel(t, JEEP.wheelR, 0.36, 0, 0, 0); tyre = withLods(dusty(bakeGeometry(t), -JEEP.wheelR), HULL); }
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const hull = hullOf(hulls.get(paint)); body.add(hull);
-  const wheels = JEEP.wheels.map(([x, z]) => { const m = new THREE.Mesh(tyre, vertexMat); m.position.set(x, JEEP.wheelR, z); m.rotation.order = 'YXZ'; m.castShadow = true; body.add(m); return m; });
+  const wheels = JEEP.wheels.map(([x, z]) => { const m = lodded(new THREE.Mesh(tyre, vertexMat), 0.03); m.position.set(x, JEEP.wheelR, z); m.rotation.order = 'YXZ'; m.castShadow = true; body.add(m); return m; });
   return { root, body, hull, wheels, cab: jeepCab(body) };
 }
 

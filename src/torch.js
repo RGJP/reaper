@@ -59,13 +59,31 @@ const lamps = new Set();
 // cone; power: candela, more or less; real: false for a light that lights nothing itself (its pool is drawn)
 export function beam({ haze = 1.5, spread = 0.2, w = 0.028, range = 45, angle = 0.44, power = 46, bright = 1, real = true, lens = 1, late = 0, bare = false } = {}) { // bare: the air only, its lens and glare drawn by someone else
   if (!hazeMat) make();
-  const m = new THREE.Mesh(strip, hazeMat); m.frustumCulled = false; m.renderOrder = 63;
+  const m = new THREE.Mesh(strip, hazeMat); m.renderOrder = 63;
   const u = (m.userData = { haze, spread, w, range, angle, power, bright, real, late, hit: range, k: 1 }); // late: metres by which others go before it, when there are not lights enough
   m.onBeforeRender = () => { const q = hazeMat.uniforms; q.uLen.value = Math.min(u.hit, u.haze * 3.2); q.uHaze.value = u.haze; q.uSpread.value = u.spread; q.uW.value = u.w; q.uPow.value = u.bright * u.k; hazeMat.uniformsNeedUpdate = true; };
+  m.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1 + haze * 3.2 * (1 + spread)); // (their shaders place them: no nearer than this will do)
   if (bare) { lamps.add(m); return m; }
   const l = new THREE.Mesh(lensGeo, lensMat); l.scale.setScalar(lens); m.add(l);
-  const g = new THREE.Mesh(quad, glareMat); g.frustumCulled = false; g.renderOrder = 64; g.onBeforeRender = () => { glareMat.uniforms.uPow.value = u.bright * u.k * lens; glareMat.uniformsNeedUpdate = true; }; m.add(g);
+  const g = new THREE.Mesh(quad, glareMat); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 16 * Math.sqrt(Math.max(1, bright * lens))); g.renderOrder = 64; g.onBeforeRender = () => { glareMat.uniforms.uPow.value = u.bright * u.k * lens; glareMat.uniformsNeedUpdate = true; }; m.add(g);
   lamps.add(m); return m;
+}
+// The air lit by lamps that never move, all in one draw. put(): after one of them has changed.
+export function airs(list) {
+  const n = strip.attributes.position.count, N = n * list.length, g = new THREE.BufferGeometry(), O = new Float32Array(N * 3), A = new Float32Array(N * 3), Q = new Float32Array(N * 3), L = new Float32Array(N * 2), I = [], u0 = list[0].userData;
+  list.forEach((m, i) => {
+    m.updateWorldMatrix(true, false); m.matrixWorld.decompose(_o, _q, _s); _d.set(0, 0, -1).applyQuaternion(_q);
+    for (let k = 0; k < n; k++) { const j = i * n + k; Q.set([strip.attributes.position.getX(k), strip.attributes.position.getY(k), 0], j * 3); O.set(_o.toArray(), j * 3); A.set(_d.toArray(), j * 3); }
+    for (const k of strip.index.array) I.push(k + i * n); m.layers.mask = 0; // (there still, to lend its light: Torches)
+  });
+  g.setAttribute('position', new THREE.BufferAttribute(Q, 3)); g.setAttribute('from', new THREE.BufferAttribute(O, 3)); g.setAttribute('way', new THREE.BufferAttribute(A, 3)); g.setAttribute('lit', new THREE.BufferAttribute(L, 2)); g.setIndex(I);
+  const swapped = (s, l) => l.reduce((t, [a, b]) => { if (!t.includes(a)) console.error('airs', a); return t.replace(a, b); }, s), mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
+    uniforms: { uHaze: { value: u0.haze }, uSpread: { value: u0.spread }, uW: { value: u0.w }, uAir: TORCH_AIR, uT: clock, uNoise: { value: noiseMap } },
+    vertexShader: swapped(hazeMat.vertexShader, [['uniform float uLen, uSpread, uW;', 'uniform float uSpread, uW; attribute vec3 from, way; attribute vec2 lit; varying vec2 vL;'], ['(modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0))', '(viewMatrix * vec4(from, 1.0))'], ['(modelViewMatrix * vec4(0.0, 0.0, -1.0, 0.0))', '(viewMatrix * vec4(way, 0.0))'], ['* uLen;', '* lit.x; vL = lit;']]),
+    fragmentShader: swapped(hazeMat.fragmentShader, [['uniform float uLen, uHaze, uPow, uAir, uT;', 'uniform float uHaze, uAir, uT; varying vec2 vL;'], ['uLen * 0.7, uLen', 'vL.x * 0.7, vL.x'], ['* uPow', '* vL.y']]) });
+  const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = 63;
+  mesh.put = () => { list.forEach((m, i) => { const u = m.userData; for (let k = 0; k < n; k++) { L[(i * n + k) * 2] = Math.min(u.hit, u.haze * 3.2); L[(i * n + k) * 2 + 1] = m.visible ? u.bright * u.k : 0; } }); g.attributes.lit.needsUpdate = true; };
+  mesh.put(); return mesh;
 }
 export const dropBeam = (m) => { m.removeFromParent(); lamps.delete(m); };
 const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3();

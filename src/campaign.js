@@ -254,7 +254,7 @@ export class Campaign {
     this.arc = new THREE.Group();
     this.arcMats.forEach((m, k) => { const l = new LineSegments2(this.arcSeg, m); l.renderOrder = 5 + k * 0.1; l.frustumCulled = false; this.arc.add(l); });
     this.ringGeo = new THREE.RingGeometry(0.26, 0.3, 64);
-    this.ringMat = new THREE.MeshBasicMaterial({ color: '#ffd257', transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false, depthTest: false, fog: false, toneMapped: false });
+    this.ringMat = new THREE.MeshBasicMaterial({ color: '#ffd257', transparent: true, opacity: 0.9, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false, depthTest: false, fog: false, toneMapped: false });
     this.arcEnd = new THREE.Mesh(this.ringGeo, this.ringMat);
     this.arcEnd.renderOrder = 5;
     // a pin that hangs over the spot, the same size on screen however far it is
@@ -556,7 +556,7 @@ export class Campaign {
     g.effects.explosion(at, 0.55); g.audio.explosion(at);
     shatter(gn.mesh, at, { keep: 0.35, pieces: 26, force: 1 });
     for (const c of [...g.physics.query(gn.x - 0.2, gn.z - 0.2, gn.x + 0.2, gn.z + 0.2)]) if (c.type === 'box' && c.kind === 'static' && c.maxY > gn.y + 0.8 && c.maxY < gn.y + 3 && c.maxX - c.minX < 5 && c.maxZ - c.minZ < 5) g.physics.remove(c); // (gone, and nothing to walk into where it stood)
-    const ci = g.world.culled.findIndex((c) => c.obj === gn.mesh); if (ci >= 0) g.world.culled.splice(ci, 1);
+    const ci = g.world.culled.findIndex((c) => c.obj === gn.mesh); if (ci >= 0) { g.world.culled.splice(ci, 1); g.world.stirred++; }
     gn.mesh.removeFromParent();
     if (g.campaign.lights) g.campaign.lights.blast(at, 1);
     this.noise(at, 60);

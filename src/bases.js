@@ -4,6 +4,7 @@
 // guard posts, patrol loops, objectives and parked vehicles.
 import { shatter } from './debris.js';
 import * as THREE from 'three';
+import { HULL, lodded, withLods } from './lod.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeGeometry, vertexMat, painted } from './merge.js';
 import * as P from './props.js';
@@ -57,7 +58,7 @@ function chainlink() {
   const x = c.getContext('2d'); x.strokeStyle = '#9aa0a3'; x.lineWidth = 5;
   for (let i = -64; i <= 128; i += 32) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + 64, 64); x.moveTo(i + 64, 0); x.lineTo(i, 64); x.stroke(); }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  return (linkMat = new THREE.MeshLambertMaterial({ map: t, transparent: true, alphaTest: 0.12, side: THREE.DoubleSide, depthWrite: true }));
+  return (linkMat = new THREE.MeshLambertMaterial({ map: t, transparent: true, alphaTest: 0.12, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: true }));
 }
 
 export function buildBase(W, p) {
@@ -119,6 +120,8 @@ export function buildBase(W, p) {
     for (const y of [0.25, 1.2, Hc - 0.05]) P.box(door, bar, w, 0.05, 0.05, w / 2, y, 0);
     for (let x = 0; x <= w + 0.001; x += w / 6) P.box(door, bar, 0.025, Hc - 0.2, 0.025, x, Hc / 2 + 0.15, 0);
     const lock = P.box(door, '#8a8f80', 0.07, 0.09, 0.04, w - 0.03, 1.12, -0.05);
+    const bars = door.children.filter((o) => o !== lock), steel = bars[0].material; for (const o of bars) { o.updateMatrix(); door.remove(o); }
+    door.add(new THREE.Mesh(mergeGeometries(bars.map((o) => o.geometry.clone().applyMatrix4(o.matrix))), steel)); W.movers.push(door); // one piece, to draw
     door.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     const [hx, hz] = at(DOOR[0] + 0.03, -D2);
     door.position.set(p.x + hx, y0, p.z + hz); door.rotation.y = yaw; W.scene.add(door);
@@ -132,7 +135,7 @@ export function buildBase(W, p) {
   // an objective that can be destroyed is its own mesh, so it can burn
   const target = (kind, label, g, lx, lz, yaw, blast = 12) => {
     const panes = []; g.traverse((o) => { if (o.isMesh && o.material.transparent) panes.push(o); }); for (const o of panes) o.removeFromParent(); // (glass is not baked in with the rest)
-    const geo = bakeGeometry(g), m = new THREE.Mesh(geo, vertexMat); if (g.userData.vehicle) P.dusty(geo); for (const o of panes) m.add(o);
+    const geo = withLods(bakeGeometry(g), HULL), m = lodded(new THREE.Mesh(geo, vertexMat), 0.03); if (g.userData.vehicle) P.dusty(geo); for (const o of panes) m.add(o);
     m.castShadow = m.receiveShadow = true; m.position.set(p.x + lx, y0, p.z + lz); m.rotation.y = yaw; W.scene.add(m);
     W.cull(m, p.x + lx, p.z + lz, 10);
     const t = { kind, label, plant: true, pos: new THREE.Vector3(p.x + lx, y0, p.z + lz), reach: 4.5, blast, done: false, mesh: m, yaw,
@@ -140,7 +143,7 @@ export function buildBase(W, p) {
       // stood for it go too
       wreck(quiet = false) {
         shatter(m, new THREE.Vector3(p.x + lx, y0 + 1.0, p.z + lz), { quiet });
-        const ci = W.culled.findIndex((c) => c.obj === m); if (ci >= 0) W.culled.splice(ci, 1);
+        const ci = W.culled.findIndex((c) => c.obj === m); if (ci >= 0) { W.culled.splice(ci, 1); W.stirred++; }
         const bb = new THREE.Box3().setFromObject(m); m.removeFromParent();
         for (const c of [...W.physics.query(bb.min.x - 0.6, bb.min.z - 0.6, bb.max.x + 0.6, bb.max.z + 0.6)]) {
           if (c.kind !== 'static' || c.type === 'ramp' || c.minX < bb.min.x - 0.6 || c.maxX > bb.max.x + 0.6 || c.minZ < bb.min.z - 0.6 || c.maxZ > bb.max.z + 0.6) continue;
