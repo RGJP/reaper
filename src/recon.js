@@ -72,7 +72,6 @@ export class Recon {
     // the drone feed picks out the generators of a base it is over (cut or shoot one: campaign.js)
     this.genTags = []; for (let i = 0; i < 12; i++) this.genTags.push(el('gentag', hud, '<b><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></b><span>Generator</span>'));
     this.ball = el('killball', hud, '<i></i>');
-    this.cand = el('killmark cand', hud, '<svg viewBox="0 0 40 40"><path d="M4 12V4h8M28 4h8v8M36 28v8h-8M12 36H4v-8"/></svg>');
     const ring = el('detect', hud);
     for (let i = 0; i < 4; i++) this.arcs.push(el('d', ring, '<u></u>'));
     this.kit = el('kit', hud);
@@ -119,10 +118,10 @@ export class Recon {
 
   // Where on the screen a point is seen (in _v, as project gives it): through a magnifying eyepiece, where the eyepiece shows it.
   onScreen(p, cam) {
-    const v = this.g.view, e = v.pipAt; _v.copy(p).project(cam); if (_v.z > 1) return false;
+    const v = this.g.view, e = v.pipAt; this.mag = 1; _v.copy(p).project(cam); if (_v.z > 1) return false;
     if (e && this.g.time - e.t < 0.1 && this.g.player.fp) {
       const x = _v.x * v.pipZoom, y = _v.y * v.pipZoom, r = Math.hypot((x - e.x) * cam.aspect, y - e.y);
-      if (r < e.r) { _v.x = x; _v.y = y; } else if (Math.hypot((_v.x - e.x) * cam.aspect, _v.y - e.y) < e.r) return false;
+      if (r < e.r) { _v.x = x; _v.y = y; this.mag = v.pipZoom; } else if (Math.hypot((_v.x - e.x) * cam.aspect, _v.y - e.y) < e.r) return false;
     }
     return Math.abs(_v.x) < 1.05 && Math.abs(_v.y) < 1.05;
   }
@@ -517,10 +516,10 @@ export class Recon {
 
     // the man marked for the teammate: a small red sphere over his head
     { const m = show && g.mate && g.mate.held, vis = !!m && (m.b.eye(_o), _o.y += 0.42, this.onScreen(_o, cam)); style(this.ball, 'display', vis ? 'block' : 'none');
-      if (vis) style(this.ball, 'transform', `translate3d(${((_v.x * 0.5 + 0.5) * W).toFixed(1)}px,${((-_v.y * 0.5 + 0.5) * H).toFixed(1)}px,0)`); }
-    // and who the next mark would go to: corners round him
-    { const b = show && g.player.fp ? this.inSights : null, vis = !!b && this.onScreen(b.eye(_o), cam); style(this.cand, 'display', vis ? 'block' : 'none');
-      if (vis) style(this.cand, 'transform', `translate3d(${((_v.x * 0.5 + 0.5) * W).toFixed(1)}px,${((-_v.y * 0.5 + 0.5) * H).toFixed(1)}px,0)`); }
+      if (vis) { // as big as a thing of 20 cm would look there: small on a man far off, never quite gone
+        const px = clamp(H * 0.2 * this.mag / (2 * _o.distanceTo(cam.position) * Math.tan(cam.fov * Math.PI / 360)), 3.5, 13);
+        style(this.ball, 'transform', `translate3d(${((_v.x * 0.5 + 0.5) * W).toFixed(1)}px,${((-_v.y * 0.5 + 0.5) * H).toFixed(1)}px,0) scale(${(px / 12).toFixed(2)})`);
+      } }
 
     // no detection meters: whether they have seen you is for your eyes and ears to judge
     let n = 0;

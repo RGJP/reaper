@@ -225,12 +225,9 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font
 .mark { position: absolute; left: 0; top: 0; display: none; }
 .mark i { position: absolute; left: -15px; top: -24px; width: 30px; height: 48px; border: 0.8px solid #ff5a48; box-shadow: 0 0 2.5px rgba(255, 70, 50, 0.95), inset 0 0 2.5px rgba(255, 70, 50, 0.6); }
 .mark i::before, .mark i::after { content: ''; position: absolute; left: 50%; width: 0.8px; height: 5px; margin-left: -0.4px; background: #ff5a48; box-shadow: 0 0 2.5px rgba(255, 70, 50, 0.95); } .mark i::before { top: -8px; } .mark i::after { bottom: -8px; }
-/* who a mark would go to: corners round him */
-.killmark { position: absolute; left: 0; top: 0; display: none; }
-.killmark svg { position: absolute; left: -17px; top: -17px; width: 34px; height: 34px; fill: none; stroke: #f0ede2; stroke-width: 2.2; opacity: 0.75; }
 /* the man marked for the teammate */
 .killball { position: absolute; left: 0; top: 0; display: none; }
-.killball i { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ff8f80, #e2281c 50%, #a5140b); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35); }
+.killball i { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; border-radius: 50%; background: #e8291c; }
 .mark span { display: none; } /* no range under the box */
 /* who is about to see you */
 .detect { position: absolute; left: 50%; top: 50%; } .detect .d { position: absolute; left: -150px; top: -150px; width: 300px; height: 300px; opacity: 0; }
