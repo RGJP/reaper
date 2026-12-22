@@ -3,7 +3,7 @@
 // place in a box that wraps round the camera, so nothing is ever spawned or moved on the CPU.
 import * as THREE from 'three';
 
-const N = 2600, SPAN = 30, TALL = 14, ROOMS = 8;
+const N = 6500, SPAN = 30, TALL = 14, ROOMS = 8;
 // the nearest buildings round the camera, shared by snow and rain: x0,z0,x1,z1 and floor, roof
 const roomA = Array.from({ length: ROOMS }, () => new THREE.Vector4(0, 0, 0, 0)), roomB = Array.from({ length: ROOMS }, () => new THREE.Vector2(0, 0));
 
@@ -42,11 +42,12 @@ export class Weather {
           amt *= outside;
           vec4 mv = viewMatrix * vec4(p, 1.0);
           float d = -mv.z, near = smoothstep(0.4, 1.5, d), edge = 1.0 - smoothstep(${(SPAN * 0.32).toFixed(1)}, ${(SPAN * 0.5).toFixed(1)}, length(p.xz - uEye.xz));
-          float size = dot(kind, vec4(0.11, 0.12, 0.03, 0.04)) * (0.7 + 0.6 * seed.x);
-          gl_PointSize = amt * near * edge > 0.01 ? max(1.5, size * uScale / d) : 0.0;
+          float size = dot(kind, vec4(0.042, 0.12, 0.03, 0.04)) * (0.7 + 0.6 * seed.x);
+          float px = size * uScale / d; if (kind.x > 0.5) px = min(px, uScale * 0.011); // snow is fine: even a flake at the lens is only a speck
+          gl_PointSize = amt * near * edge > 0.01 ? max(1.8, px) : 0.0;
           gl_Position = projectionMatrix * mv;
           vec3 c = kind.x * vec3(0.95, 0.97, 1.0) + kind.y * mix(vec3(0.75, 0.33, 0.1), vec3(0.85, 0.62, 0.2), seed.x) + kind.z * vec3(0.8, 0.68, 0.5) + kind.w * vec3(0.95, 0.93, 0.85);
-          vC = vec4(c * uLight, amt * near * edge * dot(kind, vec4(0.9, 1.0, 0.35, 0.6)));
+          vC = vec4(c * uLight, amt * near * edge * dot(kind, vec4(0.9 * clamp(px / 1.8, 0.6, 1.0), 1.0, 0.35, 0.6)));
           vRot = t * (1.0 + seed.y * 3.0) * kind.y;
         }`,
       fragmentShader: `varying vec4 vC; varying float vRot; uniform vec3 uFog;
@@ -96,9 +97,9 @@ export class Weather {
     this.u.uScale.value = height * 0.6; if (this.flies) this.flies.u.uScale.value = height * 0.6;
     const k = 1 - Math.exp(-dt * 0.8);
     this.amt.x += (w[1] * 0.9 - this.amt.x) * k;
-    this.amt.y += (w[4] * 0.12 - this.amt.y) * k;
-    this.amt.z += (w[2] * 0.6 - this.amt.z) * k;
-    this.amt.w += ((w[0] + w[3]) * 0.1 - this.amt.w) * k;
+    this.amt.y += (w[4] * 0.048 - this.amt.y) * k;
+    this.amt.z += (w[2] * 0.24 - this.amt.z) * k;
+    this.amt.w += ((w[0] + w[3]) * 0.04 - this.amt.w) * k;
     this.u.uAmt.value.copy(this.amt);
     this.mesh.visible = this.amt.x + this.amt.y + this.amt.z + this.amt.w > 0.02;
   }

@@ -278,7 +278,6 @@ export class World {
     this.buildTerrain();
     this.buildSky();
     this.buildWater();
-    this.buildSnowfall();
   }
 
   // A natural outline for each lake: a few lobes and bays round the circle it was planned as,
@@ -830,25 +829,6 @@ export class World {
       this.scene.add(m); g.computeBoundingSphere(); this.cull(m, L.x, L.z, g.boundingSphere.radius + g.boundingSphere.center.length());
     }
     buildLakeLife(this, { SNOW, DESERT });
-  }
-
-  // Flakes drift around the camera; their opacity follows how snowy the area is.
-  buildSnowfall() {
-    const N = 700, pos = new Float32Array(N * 3);
-    for (let i = 0; i < N; i++) { pos[i * 3] = (Math.random() - 0.5) * 70; pos[i * 3 + 1] = Math.random() * 40; pos[i * 3 + 2] = (Math.random() - 0.5) * 70; }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    // a soft round flake (points are squares unless given a shape)
-    const fc = document.createElement('canvas'); fc.width = fc.height = 32;
-    const fx = fc.getContext('2d'), fg = fx.createRadialGradient(16, 16, 0, 16, 16, 16);
-    fg.addColorStop(0, 'rgba(255,255,255,1)'); fg.addColorStop(0.45, 'rgba(255,255,255,0.85)'); fg.addColorStop(1, 'rgba(255,255,255,0)');
-    fx.fillStyle = fg; fx.fillRect(0, 0, 32, 32);
-    this.snowMat = new THREE.PointsMaterial({ color: '#ffffff', size: 0.18, map: new THREE.CanvasTexture(fc), alphaTest: 0.02, transparent: true, opacity: 0, depthWrite: false });
-    this.snow = new THREE.Points(geo, this.snowMat);
-    this.snow.frustumCulled = false;
-    this.snow.visible = false;
-    this.scene.add(this.snow);
-    this.snowAmt = 0;
   }
 
   // ---------------- culling ----------------
@@ -1790,21 +1770,5 @@ export class World {
       if (on !== c.on) { c.on = on; if (c.obj.castShadow && d2 < (75 + c.r) ** 2) this.stirred++; }
     } }
     if (this.cullTick === 5) for (const m of this.movers) { const p = m.position; m.visible = (p.x - camPos.x) ** 2 + (p.z - camPos.z) ** 2 < (fogFar + 3) ** 2; }
-    // snowfall around the camera in snowy country
-    const snowW = this.biomeAt(camPos.x, camPos.z)[SNOW];
-    this.snowAmt += (snowW - this.snowAmt) * (1 - Math.exp(-dt));
-    this.snow.visible = this.snowAmt > 0.03;
-    if (this.snow.visible) {
-      this.snowMat.opacity = this.snowAmt * 0.9;
-      const a = this.snow.geometry.attributes.position, arr = a.array;
-      for (let i = 0; i < arr.length; i += 3) {
-        arr[i + 1] -= dt * (1.6 + (i % 7) * 0.12);
-        arr[i] += Math.sin(this.time * 0.7 + i) * dt * 0.4;
-        if (arr[i + 1] < -6) arr[i + 1] += 40;
-      }
-      a.needsUpdate = true;
-      // keep the flake volume centred on the camera, wrapping horizontally
-      this.snow.position.set(Math.round(camPos.x / 70) * 70, camPos.y - 14, Math.round(camPos.z / 70) * 70);
-    }
   }
 }
