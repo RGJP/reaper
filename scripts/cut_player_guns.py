@@ -37,8 +37,11 @@ def save(name, x, level):
 
 LEVEL = {'ar': 0.15, 'smg': 0.125, 'pistol': 0.115, 'sniper': 0.185}
 R = {i: load(f'{src}/{i}.mp3') for i in ('732250', '828790', '184360', '182815')}
-for n, at in enumerate((0.0, 3.10)):
-    save(f'smg{n}', eq(shot(R['732250'], at, 0.34, 0.2), (120, 420, 3), (0.1, 60, -20)), LEVEL['smg'])
+# the MP7: its one clean single shot, and the same again with the first 60 ms of another round, so a burst is one gun and
+# not two (the last round of the recording's own burst is much thinner: next to the single shot it sounds like another gun)
+one = shot(R['732250'], 0.0, 0.34, 0.2); two = shot(R['732250'], 0.835, 0.34, 0.2); h = int(0.06 * SR); two *= loud(one[:h]) / loud(two[:h])
+mix = np.clip((np.arange(len(one)) / SR - 0.06) / 0.02, 0, 1); two = two * (1 - mix) + one * mix
+for n, x in enumerate((one, two)): save(f'smg{n}', eq(x, (120, 420, 3), (0.1, 60, -20)), LEVEL['smg'])
 for n, at in enumerate((0.0, 0.74, 1.44)):  # (the phone's rumble taken out from under it)
     save(f'pistol{n}', eq(shot(R['828790'], at, 0.45, 0.25), (0.1, 75, -26), (75, 140, -4)), LEVEL['pistol'])
 for n, at in enumerate((0.98, 1.98, 2.98, 3.98)):
