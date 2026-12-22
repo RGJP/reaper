@@ -31,7 +31,7 @@ const swap = (chunk, a, b) => { const C = THREE.ShaderChunk; if (!C[chunk].inclu
 export const TORCH_AIR = { value: 1 }; // more in the air to light up: rain, fog, falling snow
 const clock = { value: 0 };
 let hazeMat = null, glareMat = null, lensMat = null, lensGeo = null, strip = null, quad = null;
-export const torchMats = () => [hazeMat, glareMat];
+export const torchMats = (t) => [hazeMat, glareMat, t.glows.air.material, t.glows.glare.material];
 function make() {
   const add = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false };
   // a ribbon along the light's axis, always turned flat to the eye: soft at its sides, bright at the lens, soon gone
@@ -60,12 +60,12 @@ const lamps = new Set();
 export function beam({ haze = 1.5, spread = 0.2, w = 0.028, range = 45, angle = 0.44, power = 46, bright = 1, real = true, lens = 1, late = 0, bare = false } = {}) { // bare: the air only, its lens and glare drawn by someone else
   if (!hazeMat) make();
   const m = new THREE.Mesh(strip, hazeMat); m.renderOrder = 63;
-  const u = (m.userData = { haze, spread, w, range, angle, power, bright, real, late, hit: range, k: 1 }); // late: metres by which others go before it, when there are not lights enough
+  const u = (m.userData = { haze, spread, w, range, angle, power, bright, real, late, bare, lens, hit: range, k: 1 }); // late: metres by which others go before it, when there are not lights enough
   m.onBeforeRender = () => { const q = hazeMat.uniforms; q.uLen.value = Math.min(u.hit, u.haze * 3.2); q.uHaze.value = u.haze; q.uSpread.value = u.spread; q.uW.value = u.w; q.uPow.value = u.bright * u.k; hazeMat.uniformsNeedUpdate = true; };
   m.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1 + haze * 3.2 * (1 + spread)); // (their shaders place them: no nearer than this will do)
   if (bare) { lamps.add(m); return m; }
   const l = new THREE.Mesh(lensGeo, lensMat); l.scale.setScalar(lens); m.add(l);
-  const g = new THREE.Mesh(quad, glareMat); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 16 * Math.sqrt(Math.max(1, bright * lens))); g.renderOrder = 64; g.onBeforeRender = () => { glareMat.uniforms.uPow.value = u.bright * u.k * lens; glareMat.uniformsNeedUpdate = true; }; m.add(g);
+  const g = new THREE.Mesh(quad, glareMat); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 16 * Math.sqrt(Math.max(1, bright * lens))); g.renderOrder = 64; g.onBeforeRender = () => { glareMat.uniforms.uPow.value = u.bright * u.k * lens; glareMat.uniformsNeedUpdate = true; }; m.add(g); m.layers.mask = g.layers.mask = 0; // (drawn with all the others: Glows)
   lamps.add(m); return m;
 }
 // The air lit by lamps that never move, all in one draw. put(): after one of them has changed.
@@ -85,6 +85,34 @@ export function airs(list) {
   mesh.put = () => { list.forEach((m, i) => { const u = m.userData; for (let k = 0; k < n; k++) { L[(i * n + k) * 2] = Math.min(u.hit, u.haze * 3.2); L[(i * n + k) * 2 + 1] = m.visible ? u.bright * u.k : 0; } }); g.attributes.lit.needsUpdate = true; };
   mesh.put(); return mesh;
 }
+// The lamps that do move (rifles, headlights, a searchlight), all in two draws: the bright air off each, and its glare.
+const MOST = 160, _w = new THREE.Vector3();
+export class Glows {
+  constructor(scene) {
+    if (!hazeMat) make();
+    const at = (n) => new THREE.InstancedBufferAttribute(new Float32Array(MOST * n), n).setUsage(THREE.DynamicDrawUsage), swapped = (s, l) => l.reduce((t, [a, b]) => { if (!t.includes(a)) console.error('glows', a); return t.replace(a, b); }, s);
+    this.from = at(3); this.way = at(3); this.lit = at(4); this.wide = at(1); this.eye = at(4); // eye: where the glare sits, and how strong
+    const add = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }, geo = (g, l) => { const q = new THREE.InstancedBufferGeometry(); q.setIndex(g.index); q.setAttribute('position', g.attributes.position); for (const [k, a] of l) q.setAttribute(k, a); q.instanceCount = 0; return q; };
+    this.air = new THREE.Mesh(geo(strip, [['from', this.from], ['way', this.way], ['lit', this.lit], ['wide', this.wide]]), new THREE.ShaderMaterial({ ...add, uniforms: { uAir: TORCH_AIR, uT: clock, uNoise: { value: noiseMap } },
+      vertexShader: swapped(hazeMat.vertexShader, [['uniform float uLen, uSpread, uW;', 'attribute vec3 from, way; attribute vec4 lit; attribute float wide; varying vec3 vL;'], ['(modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0))', '(viewMatrix * vec4(from, 1.0))'], ['(modelViewMatrix * vec4(0.0, 0.0, -1.0, 0.0))', '(viewMatrix * vec4(way, 0.0))'], ['* uLen;', '* lit.x; vL = lit.xyz;'], ['(uW + d * uSpread)', '(wide + d * lit.w)']]),
+      fragmentShader: swapped(hazeMat.fragmentShader, [['uniform float uLen, uHaze, uPow, uAir, uT;', 'uniform float uAir, uT; varying vec3 vL;'], ['uLen * 0.7, uLen', 'vL.x * 0.7, vL.x'], ['exp(-vD / uHaze', 'exp(-vD / vL.z'], ['1.1 / uHaze', '1.1 / vL.z'], ['* uPow', '* vL.y']]) }));
+    this.glare = new THREE.Mesh(geo(quad, [['eye', this.eye], ['way', this.way]]), new THREE.ShaderMaterial({ ...add, uniforms: {},
+      vertexShader: swapped(glareMat.vertexShader, [['uniform float uPow;', 'attribute vec4 eye; attribute vec3 way;'], ['(modelViewMatrix * vec4(0.0, 0.0, -0.02, 1.0))', '(viewMatrix * vec4(eye.xyz, 1.0))'], ['(modelViewMatrix * vec4(0.0, 0.0, -1.0, 0.0))', '(viewMatrix * vec4(way, 0.0))'], ['sqrt(uPow)', 'sqrt(eye.w)']]), fragmentShader: glareMat.fragmentShader }));
+    this.air.renderOrder = 63; this.glare.renderOrder = 64; for (const m of [this.air, this.glare]) { m.frustumCulled = false; m.matrixAutoUpdate = false; scene.add(m); }
+  }
+  // just before the frame is drawn, everything being where it will be
+  gather(scene) {
+    let n = 0;
+    for (const m of lamps) {
+      if (m.userData.bare || n >= MOST) continue; let p = m; while (p && p.visible && p !== scene) p = p.parent; if (p !== scene) continue;
+      const u = m.userData; m.updateWorldMatrix(true, false); const e = m.matrixWorld.elements, l = Math.hypot(e[8], e[9], e[10]) || 1, g = m.children[1], pow = u.bright * u.k;
+      this.from.setXYZ(n, e[12], e[13], e[14]); this.way.setXYZ(n, -e[8] / l, -e[9] / l, -e[10] / l); this.lit.setXYZW(n, Math.min(u.hit, u.haze * 3.2), pow, u.haze, u.spread); this.wide.setX(n, u.w);
+      _w.set(0, 0, -0.02).applyMatrix4(m.matrixWorld); this.eye.setXYZW(n, _w.x, _w.y, _w.z, g && g.visible ? pow * u.lens : 0); n++;
+    }
+    for (const m of [this.air, this.glare]) { m.geometry.instanceCount = n; m.visible = n > 0; } if (!n) return;
+    for (const [a, k] of [[this.from, 3], [this.way, 3], [this.lit, 4], [this.wide, 1], [this.eye, 4]]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * k); a.needsUpdate = true; }
+  }
+}
 export const dropBeam = (m) => { m.removeFromParent(); lamps.delete(m); };
 const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
 // How far the light gets before something solid is in its way. Returns that as a share of its range.
@@ -97,7 +125,7 @@ export function clipBeam(m, physics) {
 const SLOTS = 4;
 export class Torches {
   constructor(game) {
-    this.g = game; this.slots = []; if (!hazeMat) make();
+    this.g = game; this.slots = []; if (!hazeMat) make(); this.glows = new Glows(game.scene);
     for (let i = 0; i < SLOTS; i++) { const l = new THREE.SpotLight('#eef3ff', 0, 0.001, 0.44, 0.9, 1.35); game.scene.add(l, l.target); this.slots.push({ l, m: null, k: 0 }); }
   }
   // always SLOTS lights in the scene, lit or not: were their number to change, every shader would be made again

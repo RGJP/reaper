@@ -244,7 +244,7 @@ export class Wildlife {
     // the layers of the coats, only for a kind with one of its own near enough to see them
     for (const id in this.meshes) { const near = this.herds.some((h) => h.on && h.id === id && Math.hypot(h.cx - eye.x, h.cz - eye.z) < 38), M = this.meshes[id]; for (const k in M) M[k].geometry.setDrawRange(0, near ? Infinity : M[k].geometry.userData.bare); }
     this.hares.geometry.setDrawRange(0, this.herds.some((h) => h.on && h.id === 'hare' && Math.hypot(h.cx - eye.x, h.cz - eye.z) < 22) ? Infinity : this.hares.geometry.userData.bare);
-    for (const id in this.meshes) { const M = this.meshes[id], c = cnt[id]; M.body.count = M.neck.count = c; for (const k of ['upF', 'upH', 'lowF', 'lowH']) M[k].count = c * 2; if (M.rack) M.rack.count = stags.n; for (const k in M) M[k].instanceMatrix.needsUpdate = true; }
-    this.hares.count = hn; this.hares.instanceMatrix.needsUpdate = true; if (this.hares.instanceColor) this.hares.instanceColor.needsUpdate = true;
+    for (const id in this.meshes) { const M = this.meshes[id], c = cnt[id]; M.body.count = M.neck.count = c; for (const k of ['upF', 'upH', 'lowF', 'lowH']) M[k].count = c * 2; if (M.rack) M.rack.count = stags.n; for (const k in M) { M[k].visible = M[k].count > 0; if (M[k].visible) M[k].instanceMatrix.needsUpdate = true; } }
+    this.hares.count = hn; this.hares.visible = hn > 0; this.hares.instanceMatrix.needsUpdate = true; if (this.hares.instanceColor) this.hares.instanceColor.needsUpdate = true;
   }
 }

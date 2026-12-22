@@ -5,7 +5,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { painted, vertexMat, fineMat, roomLit } from './merge.js';
 import { buildBase } from './bases.js';
 import { ANY_GLSL, cloudMap, dress, noiseMap, rockMaterial, surfUniforms, SURF_GLSL, LAY } from './surface.js';
-import { SURF } from './surfdata.js';
+import { SURF, SURF_MEAN } from './surfdata.js';
 import { ROCKS } from './rockdata.js';
 import { dressHouse } from './facade.js';
 import { Rooms } from './rooms.js';
@@ -164,6 +164,34 @@ function haloMaterial(color) {
 const NOWHERE = new THREE.Matrix4().makeScale(0, 0, 0);
 
 const BOLES = {}; // the trunks of the trees as rays see them (as drawn in flora.js)
+// The far trees' pictures, all of one kind in a single draw. They are kept by 80 m blocks, and what is drawn is the blocks
+// that are near enough and in the picture, nearest first.
+const _pf = new THREE.Frustum(), _pm = new THREE.Matrix4();
+class Pictures {
+  constructor(world, geo, mat, entries, maxDist) {
+    this.maxDist = maxDist; this.blocks = []; this.was = ''; this.stale = true; const by = new Map(), v = new THREE.Vector3();
+    for (const e of entries) { const k = world.chunkOf(e.x, e.z); if (!by.has(k)) by.set(k, []); by.get(k).push(e); }
+    geo.computeBoundingSphere(); const G = geo.boundingSphere, own = this;
+    for (const [k, l] of by) {
+      const [cx, cz] = k.split(':').map(Number), b = { id: this.blocks.length, x: (cx + 0.5) * CHUNK, z: (cz + 0.5) * CHUNK, n: l.length, M: new Float32Array(l.length * 16), C: new Float32Array(l.length * 3), ball: new THREE.Sphere(), d: 0, put(e, m) { m.toArray(this.M, e.i * 16); own.stale = true; } };
+      const box = new THREE.Box3(); l.forEach((e, i) => { e.block = b; e.i = i; e.m.toArray(b.M, i * 16); e.c.toArray(b.C, i * 3); const s = e.m.getMaxScaleOnAxis() * G.radius; v.copy(G.center).applyMatrix4(e.m); box.expandByPoint(v.addScalar(s)); box.expandByPoint(v.addScalar(-2 * s)); });
+      box.getBoundingSphere(b.ball); this.blocks.push(b);
+    }
+    const m = (this.mesh = new THREE.InstancedMesh(geo, mat, entries.length)); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(entries.length * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    m.castShadow = m.receiveShadow = false; m.frustumCulled = false; m.renderOrder = 8; m.matrixAutoUpdate = false; world.scene.add(m); this.fill(this.blocks);
+  }
+  pick(p, fog, cam) {
+    if (cam) _pf.setFromProjectionMatrix(_pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    const lim = (Math.min(this.maxDist || fog, fog) + CHUNK * 0.72) ** 2, on = [];
+    for (const b of this.blocks) { b.d = (b.x - p.x) ** 2 + (b.z - p.z) ** 2; if (b.d < lim && (!cam || _pf.intersectsSphere(b.ball))) on.push(b); }
+    let key = ''; for (const b of on) key += b.id + ','; if (key === this.was && !this.stale) return; this.was = key; on.sort((a, b) => a.d - b.d); this.fill(on);
+  }
+  fill(on) {
+    const M = this.mesh.instanceMatrix, C = this.mesh.instanceColor; let n = 0; for (const b of on) { M.array.set(b.M, n * 16); C.array.set(b.C, n * 3); n += b.n; }
+    this.mesh.count = n; this.mesh.visible = n > 0; this.stale = false; for (const [a, k] of [[M, 16], [C, 3]]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * k); a.needsUpdate = n > 0; }
+  }
+}
+
 export class World {
   constructor(scene, rng) {
     this.scene = scene;
@@ -210,7 +238,7 @@ export class World {
     this.stirred = 0; // goes up when anything that never moves comes, goes or changes
     this.culled = []; // { obj, x, z, r, maxDist }
     this.grassOn = true;
-    this.groves = [];
+    this.groves = []; this.pictures = [];
     this.cullTick = 0;
     this.time = 0;
 
@@ -613,9 +641,12 @@ export class World {
         if (w3 > A.x) { B = A; A = vec2(w3, 3.0); } else if (w3 > B.x) B = vec2(w3, 3.0);
         if (snowy > A.x) { B = A; A = vec2(snowy, ${LAY.snow}.0); } else if (snowy > B.x) B = vec2(snowy, ${LAY.snow}.0);
         vec2 gq = vOp.xz * 0.42; float la = A.y, lb = B.y;
-        vec3 ra = surfR(gq, la), rb = surfR(gq, lb);
-        float t = smoothstep(-0.12, 0.12, (B.x + rb.z * 0.4 * step(0.02, B.x)) - (A.x + ra.z * 0.4));
-        vec3 gc = mix(surfC(gq, la), surfC(gq, lb), t);
+        // (the second is only looked at where it could show through)
+        vec3 ra = surfR(gq, la), rb = ra, gc = surfC(gq, la); float t = 0.0, lead = A.x + ra.z * 0.4; vec2 gdx = dFdx(gq), gdy = dFdy(gq);
+        if (B.x + 0.4 - lead > -0.12) {
+          rb = textureGrad(uSN, vec3(gq, lb), gdx, gdy).rgb; rb.xy = rb.xy * 2.0 - 1.0; t = smoothstep(-0.12, 0.12, (B.x + rb.z * 0.4 * step(0.02, B.x)) - lead);
+          if (t > 0.0) gc = mix(gc, textureGrad(uSA, vec3(gq, lb), gdx, gdy).rgb * ${(1 / SURF_MEAN).toFixed(4)}, t);
+        }
         // the same again five times larger and turned, so the eye finds no repeat
         gc *= 0.45 + 0.55 * surfC(vec2(vOp.x * 0.8 - vOp.z * 0.6, vOp.x * 0.6 + vOp.z * 0.8) * 0.081, la).g;
         vec3 gr = mix(ra, rb, t), dn = vec3(gr.x, 0.0, gr.y) * 1.25;
@@ -632,7 +663,7 @@ export class World {
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.1, 0.092, 0.085), bare * snowy);
         }
         diffuseColor.rgb *= gc * (0.86 + broad * 0.32);
-        diffuseColor.rgb *= 1.0 + 0.17 * gust(vOp.xz, uTime) * w0 * (1.0 - steep); // gusts rolling over the grassland, the blades showing their pale side`)
+        float gw = w0 * (1.0 - steep); if (gw > 0.0) diffuseColor.rgb *= 1.0 + 0.17 * gust(vOp.xz, uTime) * gw; // gusts rolling over the grassland, the blades showing their pale side`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         normal = normalize(normal + mat3(viewMatrix) * dn);`);
     };
@@ -880,7 +911,7 @@ export class World {
   }
   plants(near, far, entries, reach, most, maxDist = null) {
     const band = reach * 0.4, nearMat = this.fadeLeaf(true, reach, band), farMat = this.fadeLeaf(false, reach, band);
-    for (const m of this.instanced(far, farMat, entries, { cast: false, receive: false, maxDist })) m.renderOrder = 8;
+    this.pictures.push(new Pictures(this, far, farMat, entries, maxDist));
     const mesh = new THREE.InstancedMesh(near, nearMat, most);
     mesh.setColorAt(0, new THREE.Color()); mesh.count = 0;
     mesh.castShadow = false; mesh.frustumCulled = false; mesh.renderOrder = 2;
@@ -912,7 +943,7 @@ export class World {
         const up = set.has(e) && e.d < gone;
         if (up === e.up) continue;
         e.up = up;
-        e.mesh.setMatrixAt(e.i, up ? NOWHERE : e.m); e.mesh.instanceMatrix.needsUpdate = true;
+        e.block.put(e, up ? NOWHERE : e.m);
       }
       g.mesh.count = g.shade.count = n; g.shade.visible = g.mesh.visible = n > 0;
       g.mesh.instanceMatrix.needsUpdate = g.mesh.instanceColor.needsUpdate = true;
@@ -1747,7 +1778,7 @@ export class World {
     this.skyUniforms.uTime.value = this.time;
     for (const u of this.waterUniforms) u.value = this.time;
     this.sky.position.copy(camPos);
-    this.tend(camPos);
+    this.tend(camPos); for (const p of this.pictures) p.pick(camPos, fogFar, cam);
     // distance culling: anything beyond the fog (or its own draw distance) is skipped entirely
     // (checked every few frames; what is hidden leaves the scene so nothing has to walk over it)
     if (this.cullTick-- <= 0) { this.cullTick = 5; for (const c of this.culled) {

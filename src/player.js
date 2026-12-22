@@ -1,6 +1,7 @@
 // The player's operator: movement, third-person camera, inventory and combat.
 import { buzz } from './haptics.js';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Actor, GRAV } from './actor.js';
 import { PLAYER_OUTFIT } from './character.js';
 import { reloadSounds } from './guns.js';
@@ -73,18 +74,19 @@ export function buildNods() {
   const rub = new THREE.MeshStandardMaterial({ color: '#141515', roughness: 0.95 });
   const glass = new THREE.MeshStandardMaterial({ color: '#0d2a22', roughness: 0.08, metalness: 0.9, emissive: '#06140f' });
   dress(body, 'paint', { tile: 0.25 }); dress(rub, 'rubber', { tile: 0.12 });
-  const add = (geo, mat, x, y, z, rx = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.x = rx; m.castShadow = true; hinge.add(m); return m; };
+  const by = new Map(), add = (geo, mat, x, y, z, rx = 0) => { if (!by.has(mat)) by.set(mat, []); by.get(mat).push(geo.rotateX(rx).translate(x, y, z)); }; // (one mesh to a material)
   add(new THREE.BoxGeometry(0.04, 0.03, 0.022), body, 0, -0.004, -0.004); // the mount on the shroud
   add(new THREE.BoxGeometry(0.022, 0.07, 0.014), body, 0, -0.045, -0.014); // the arm down
   add(new THREE.BoxGeometry(0.078, 0.03, 0.05), body, 0, -0.085, -0.02); // bridge housing, battery and controls
   add(new THREE.CylinderGeometry(0.006, 0.006, 0.012, 10), body, 0.03, -0.067, -0.03); // the switch
   for (const s of [-1, 1]) {
-    const tube = new THREE.CylinderGeometry(0.0175, 0.0185, 0.078, 16), x = s * 0.032;
-    add(tube, body, x, -0.093, -0.012, Math.PI / 2);
+    const x = s * 0.032;
+    add(new THREE.CylinderGeometry(0.0175, 0.0185, 0.078, 16), body, x, -0.093, -0.012, Math.PI / 2);
     add(new THREE.CylinderGeometry(0.02, 0.0185, 0.014, 16), rub, x, -0.093, 0.032, Math.PI / 2); // eyecup
     add(new THREE.CylinderGeometry(0.0195, 0.0195, 0.016, 16), rub, x, -0.093, -0.048, Math.PI / 2); // focus ring
     add(new THREE.CircleGeometry(0.015, 16), glass, x, -0.093, -0.0565, Math.PI); // objective lens
   }
+  for (const [mat, l] of by) { const m = new THREE.Mesh(mergeGeometries(l), mat); m.castShadow = true; hinge.add(m); }
   hinge.rotation.x = NODS_UP;
   return hinge;
 }

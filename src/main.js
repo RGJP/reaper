@@ -39,7 +39,7 @@ import { Opening } from './opening.js';
 import { Tutorial } from './tutorial.js';
 import { TOUCH, TouchControls } from './touch.js';
 import { lodReady, sortKinds, watch } from './lod.js';
-import { STILL, SunShadow, slimMap } from './sunshadow.js';
+import { STILL, SunShadow, WINDOW, slimMap } from './sunshadow.js';
 
 // Muted, slightly cool film grade, done inside every material's own shader so it costs no extra pass.
 THREE.ShaderChunk.tonemapping_fragment = `#if defined( TONE_MAPPING )
@@ -47,13 +47,22 @@ THREE.ShaderChunk.tonemapping_fragment = `#if defined( TONE_MAPPING )
   gl_FragColor.rgb = mix( vec3( dot( gl_FragColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ), gl_FragColor.rgb, 0.84 ) * vec3( 1.0, 0.99, 0.98 );
 #endif`;
 
-// The player has a small, sharp shadow map of their own (see shadows()); it darkens the sunlight too.
-const SHADOW = 'directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ]';
-if (!THREE.ShaderChunk.lights_fragment_begin.includes(SHADOW)) console.error('player shadow: three.js shader changed');
-THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(SHADOW, `#if NUM_DIR_LIGHT_SHADOWS > 1 && UNROLLED_LOOP_INDEX == 0
-		if ( receiveShadow ) directLight.color *= getShadow( directionalShadowMap[ 1 ], directionalLightShadows[ 1 ].shadowMapSize, 1.0, directionalLightShadows[ 1 ].shadowBias, directionalLightShadows[ 1 ].shadowRadius, vDirectionalShadowCoord[ 1 ] );
-		#endif
-		${SHADOW}`);
+// The player has a small, sharp shadow map of their own (see shadows()); it darkens the sunlight too. The sun's own is
+// looked at through a window that follows the player (sunshadow.js). The second sun gives no light: it is there for its
+// shadow map alone, so nothing is worked out for it (it used to cost every pixel two more looks at that map, for nothing).
+{
+  const C = THREE.ShaderChunk, swap = (a, b) => { if (!C.lights_fragment_begin.includes(a)) console.error('player shadow: three.js shader changed', a); C.lights_fragment_begin = C.lights_fragment_begin.replace(a, b); };
+  const i = C.lights_fragment_begin.indexOf('directionalLight = directionalLights[ i ];'), call = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );', j = C.lights_fragment_begin.indexOf(call, i) + call.length;
+  if (i < 0 || j < call.length) console.error('player shadow: three.js shader changed');
+  C.lights_fragment_begin = C.lights_fragment_begin.slice(0, i) + '#if UNROLLED_LOOP_INDEX == 0 || NUM_DIR_LIGHT_SHADOWS < 2\n\t\t' + C.lights_fragment_begin.slice(i, j) + '\n\t\t#endif' + C.lights_fragment_begin.slice(j);
+  swap('directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;', `#if NUM_DIR_LIGHT_SHADOWS > 1
+		if ( receiveShadow ) {
+			directLight.color *= getShadow( directionalShadowMap[ 1 ], directionalLightShadows[ 1 ].shadowMapSize, 1.0, directionalLightShadows[ 1 ].shadowBias, directionalLightShadows[ 1 ].shadowRadius, vDirectionalShadowCoord[ 1 ] );
+			vec2 win = abs( vDirectionalShadowCoord[ i ].xy - vec2( directionalLightShadow.shadowIntensity, directionalLightShadows[ 1 ].shadowIntensity ) );
+			if ( max( win.x, win.y ) <= ${WINDOW.toFixed(6)} ) directLight.color *= getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, 1.0, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] );
+		}
+		#endif`);
+}
 // Two steady, filtered samples per shadow instead of five scattered ones: cleaner edges, and far cheaper.
 THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace(/\/\/ Use IGN to rotate[\s\S]*?\) \* 0\.2;/,
   'shadow = ( texture( shadowMap, vec3( shadowCoord.xy + vec2( 0.6, 0.25 ) * radius, shadowCoord.z ) ) + texture( shadowMap, vec3( shadowCoord.xy - vec2( 0.6, 0.25 ) * radius, shadowCoord.z ) ) ) * 0.5;');
@@ -327,7 +336,7 @@ class Game {
     this.applySettings();
     await loading(0.92, 'Final checks');
     await surf; this.world.paintFar(r);
-    this.torches = new Torches(this); for (const m of torchMats()) LIGHT_MATS.add(m);
+    this.torches = new Torches(this); for (const m of torchMats(this.torches)) LIGHT_MATS.add(m);
     this.warmUp();
     this.renderCareer();
     this.stage.cut(this.stage.menuShot(TOD, WX));
@@ -382,10 +391,7 @@ class Game {
     this.audio.setVolume(st.volume); this.audio.setAmbience(st.ambience ?? 0.5);
     const q = QUALITY[st.quality] || QUALITY.balanced;
     if (this.quality !== q) { this.quality = q; this.perf.reset(); this.applyDetail(); }
-    const sh = this.sun.shadow;
-    if (sh.mapSize.x !== q.shadow) {
-      sh.mapSize.set(q.shadow, q.shadow); // (sunshadow.js makes the new map)
-    }
+    this.sunShadow.want = q.shadow;
     document.getElementById('fps').style.display = st.fps ? 'block' : 'none';
     // the hour: sun, sky and haze
     this.cycle = st.tod === 'cycle';
@@ -785,7 +791,7 @@ class Game {
     // down the sights our body is out of view, but it still casts its shadow
     const root = this.player.model.root, unseen = this.player.fp && !root.visible;
     if (unseen) { root.visible = true; this.camera.layers.disable(OWN); }
-    this.unseen(); this.hide(true);
+    this.unseen(); this.torches.glows.gather(this.scene); this.hide(true);
     this.postOn(); this.post.begin();
     if (scoped) this.scope.render();
     else { this.renderer.render(this.scene, this.camera); if (this.view.active && this.view.gun) this.view.render(); }

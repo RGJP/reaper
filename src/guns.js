@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { bakeGeometry, roomLit } from './merge.js';
 import { ANY_GLSL, LAY, surfUniforms } from './surface.js';
 import { lodded, withLods } from './lod.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 // The finish is photographed: worn painted steel for its scratches and chips, moulded rubber for its stipple, laid
@@ -857,13 +858,14 @@ export class Gun {
       if (plain) { body.add(spec.bolt); if (spec.flip) { spec.flip.rotation.z = spec.flipOff; body.add(spec.flip); } trim(body); glass.clear(); }
       b = { spec, body: bakeGeometry(body), glass, mag: bakeGeometry(spec.mag), bolt: plain ? null : bakeGeometry(spec.bolt), flip: spec.flip && !plain ? bakeGeometry(spec.flip) : null };
       if (thirdPerson) for (const g of [b.body, b.mag, b.bolt, b.flip]) if (g) withLods(g, [0.0012, 0.003, 0.008, 0.02, 0.05]); // (lod.js: seen from a way off)
+      if (plain) b.whole = withLods(mergeGeometries([b.body, b.mag.clone().translate(spec.magAt.x, spec.magAt.y, spec.magAt.z)]), [0.0012, 0.003, 0.008, 0.02, 0.05]);
       cache.set(key, b);
     }
     const spec = (this.spec = b.spec);
     this.group = new THREE.Group();
     this.pivot = new THREE.Group(); this.group.add(this.pivot);
     const part = (geo) => { const m = new THREE.Mesh(geo, fine ? gunMatFP : gunMat); m.castShadow = thirdPerson; if (thirdPerson) lodded(m); this.pivot.add(m); return m; };
-    part(b.body);
+    this.main = part(b.body); this.bare = b.body; this.whole = b.whole || null;
     this.mag = part(b.mag); this.magPos = spec.magAt;
     this.bolt = b.bolt ? part(b.bolt) : new THREE.Object3D(); this.boltPos = spec.boltAt;
     // a magnifier that swings out to the side (the MK18's): its own part, turning about its hinge
@@ -995,7 +997,7 @@ export class Gun {
     this.right.position.set(...s.R); this.right.quaternion.copy(PISTOL_GRIP);
     const far = [this.pouch.x - POUCH[0], this.pouch.y - POUCH[1], this.pouch.z - POUCH[2]];
     this.mag.position.copy(this.magPos); this.mag.rotation.x = 0;
-    this.mag.visible = true;
+    this.mag.visible = !this.whole || reload >= 0; if (this.whole) this.main.geometry = reload >= 0 ? this.bare : this.whole; // (a guard's gun with its magazine in is one piece, to draw)
 
     if (reload >= 0) {
       at(this.tr.gun, reload, gun);
