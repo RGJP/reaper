@@ -18,7 +18,7 @@ Reaper Two stays a few metres behind you, takes your stance in his own time, fol
 buildings, over walls and up ladders, and rides with you. The enemy never notices him. Aim at a man and press
 **T** (MARK on a touch screen): he takes aim and holds. Press it again (EXEC), or fire a round
 yourself, and that man is dead, whoever he is. **Y** (✕) clears the mark. Once a fight starts he joins
-in with his MK18, and then he can miss. He can be switched off in the settings.
+in with his MK18, and then he can miss.
 
 ## Realism
 

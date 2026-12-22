@@ -100,7 +100,7 @@ export class Mate extends Actor {
   // ---------------- brain ----------------
   update(dt) {
     const g = this.game, pl = g.player;
-    const want = g.settings.mate !== false && pl.alive && !pl.chute;
+    const want = pl.alive && !pl.chute;
     if (!want) { if (this.on) { this.on = false; this.seen = null; this.model.root.visible = false; this.marks.length = 0; } return; }
     if (!this.on) { this.on = true; this.reset(); this.warp(); }
     if (this.seen && this.seen.distanceTo(pl.pos) > 14 && !pl.riding) { this.reset(); this.warp(); } // the player was set down somewhere else
