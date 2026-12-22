@@ -14,12 +14,13 @@ import { glow, LIGHT_MATS } from './lamps.js';
 import { beam, clipBeam, dropBeam } from './torch.js';
 
 // react: reaction-time multiplier, aim: aim-error multiplier, sight: spotting range, notice: how fast they make you out,
-// hurt: share of a weapon's damage the player takes, guns: soldiers firing at once
+// hurt: share of a weapon's damage the player takes, guns: soldiers firing at once, keen: how sharp their eyes and ears
+// are until the fighting starts, cool: a man dropped beside them by a quiet gun starts a search, not a firefight
 export const DIFFICULTY = {
-  easy: { react: 1.4, aim: 1.6, sight: 0.6, notice: 0.7, hurt: 0.45, guns: 2 },
-  normal: { react: 1.0, aim: 1.15, sight: 1.0, notice: 1, hurt: 0.72, guns: 3 },
-  hard: { react: 0.75, aim: 0.85, sight: 1.2, notice: 1, hurt: 1.0, guns: 4 },
-  realistic: { react: 0.65, aim: 0.75, sight: 1.25, notice: 1.1, hurt: 1.35, guns: 5, taken: 1.6 },
+  easy: { react: 1.4, aim: 1.6, sight: 0.6, notice: 0.7, hurt: 0.45, guns: 2, keen: 0.85, cool: true },
+  normal: { react: 1.0, aim: 1.15, sight: 1.0, notice: 1, hurt: 0.72, guns: 3, keen: 0.75, cool: true },
+  hard: { react: 0.75, aim: 0.85, sight: 1.2, notice: 1, hurt: 1.0, guns: 4, keen: 0.88 },
+  realistic: { react: 0.65, aim: 0.75, sight: 1.25, notice: 1.1, hurt: 1.35, guns: 5, keen: 1, taken: 1.6 },
 };
 
 const gear = (o) => ({ guard: true, skin: '#c69a77', hair: '#2b1d14', shoes: '#25231f', gloves: '#22231f', accent: '#22231f', pack: '#2a2c27', ...o });
@@ -121,8 +122,8 @@ export class Soldier extends Actor {
     let seen = false, showing = 0;
     if (pl.alive && pl.mode === 'ground') {
       const dx = pl.pos.x - this.pos.x, dz = pl.pos.z - this.pos.z, d = Math.hypot(dx, dz), fight = this.state === 'combat';
-      const recent = g.time - this.attackedAt < 4;
-      let maxD = this.R.sight * this.prof.sight * (fight ? 1.6 : this.calm ? 1 : 1.25) * (g.wx ? g.wx.sight : 1) * (g.tod && g.tod.night && !pl.lit && !(d < 32 && Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw)) < 0.3) ? 0.42 : 1); // in the dark, unless caught in the torch beam
+      const recent = g.time - this.attackedAt < 4, keen = fight ? 1 : this.prof.keen;
+      let maxD = this.R.sight * this.prof.sight * keen * (fight ? 1.6 : this.calm ? 1 : 1.25) * (g.wx ? g.wx.sight : 1) * (g.tod && g.tod.night && !pl.lit && !(d < 32 && Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw)) < 0.3) ? 0.42 : 1); // in the dark, unless caught in the torch beam
       // lying in long grass a man all but disappears, as long as he keeps still
       const sp0 = Math.hypot(pl.vel.x, pl.vel.z), grass = pl.riding ? 0 : g.world.grassAt(pl.pos.x, pl.pos.z) * (sp0 > 0.4 ? 0.5 : 1);
       if (pl.riding) maxD = Math.max(maxD, 85); else if (pl.prone) maxD *= 0.4 * (1 - grass * 0.5); else if (pl.crouch) maxD *= 0.68 * (1 - grass * 0.2);
@@ -133,7 +134,7 @@ export class Soldier extends Actor {
       if (d < maxD) {
         const ang = Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw)), sp = Math.hypot(pl.vel.x, pl.vel.z);
         // close by, it comes down to how much noise you make
-        const ears = pl.riding ? 35 : pl.prone ? 1 : pl.crouch ? (sp > 0.5 ? 2 : 1.2) : pl.sprinting ? 11 : sp > 1 ? 6 : 2;
+        const ears = pl.riding ? 35 : pl.prone ? 1 : pl.crouch ? (sp > 0.5 ? 2 : 1.2) : pl.sprinting ? 11 * keen : sp > 1 ? 6 * keen : 2;
         const absorbed = this.lured && this.lureT > 0; // staring at the coin: no wider a look than on a quiet patrol
         if (ang < (fight || recent ? 1.9 : this.calm || absorbed ? (this.prof.notice < 1 ? 0.8 : 1.0) : 1.3) || d < ears) {
           showing = this.exposure(pl);
@@ -144,10 +145,10 @@ export class Soldier extends Actor {
           if (pl.prone && !pl.riding) rate *= (sp < 0.3 ? 0.25 : 0.45) * (1 - grass * 0.6); else if (pl.crouch) rate *= 0.6 * (1 - grass * 0.3);
           if (sp < 0.3) rate *= 0.75; else if (sp > 6) rate *= 1.4;
           if (g.time - pl.lastShot < 0.5) rate *= pl.suppressed ? 1.8 : 5;
-          if ((!this.calm && !(this.lured && this.lureT > 0)) || g.time < this.group.waryUntil) rate *= 1.5;
+          if ((!this.calm && !(this.lured && this.lureT > 0)) || g.time < this.group.waryUntil) rate *= 1 + 0.5 * keen * keen;
           if (d < 4) rate *= 3;
           rate *= Math.min(1, showing * 1.15); // half hidden takes far longer to make out
-          this.aware = fight || recent ? 1 : Math.min(1, this.aware + rate * this.prof.notice * this.prof.sight / this.prof.react * since);
+          this.aware = fight || recent ? 1 : Math.min(1, this.aware + rate * keen * this.prof.notice * this.prof.sight / this.prof.react * since);
         }
       }
     }
@@ -160,7 +161,7 @@ export class Soldier extends Actor {
       if (this.state !== 'combat') this.engage(pl.pos, true);
     } else {
       this.visible = false;
-      if (seen && this.aware > 0.35 && this.calm) this.investigate(pl.pos, 1);
+      if (seen && this.aware > (this.prof.cool ? 0.5 : 0.35) && this.calm) this.investigate(pl.pos, 1);
       else if (seen && this.state === 'suspect' && (!this.lured || this.aware > 0.6)) { this.point.copy(pl.pos); this.lured = false; this.coin = null; }
     }
     if (this.state !== 'combat') { this.lookForBodies(); if (this.state === 'calm') this.lookForTracks(); }
@@ -193,7 +194,7 @@ export class Soldier extends Actor {
   witness(victim, killer) {
     if (this.grab || this.shock || !this.group) return;
     const dx = victim.pos.x - this.pos.x, dz = victim.pos.z - this.pos.z, d = Math.hypot(dx, dz);
-    if (d > 38 || Math.abs(victim.pos.y - this.pos.y) > 9) return;
+    if (d > (this.state === 'combat' ? 38 : 38 * this.prof.keen) || Math.abs(victim.pos.y - this.pos.y) > 9) return;
     if (this.state === 'combat') { if (d < 14) { this.supp = Math.min(1, (this.supp || 0) + 0.35); this.suppAt = this.game.time; this.tactT = Math.min(this.tactT, 0.4); } return; }
     if (Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw)) > (d < 6 ? 1.7 : 1.05)) return;
     this.eye(_e); if (!this.lineTo(_c.set(victim.pos.x, victim.pos.y + 1.0, victim.pos.z))) return;
@@ -203,7 +204,7 @@ export class Soldier extends Actor {
       const kx = killer.pos.x - victim.pos.x, kz = killer.pos.z - victim.pos.z, kd = Math.hypot(kx, kz) || 1, r = Math.min(kd, 45), a = Math.atan2(kz, kx) + (this.rng() - 0.5) * (kd < 25 ? 0.3 : 0.9);
       p.x += Math.cos(a) * r; p.z += Math.sin(a) * r; p.y = this.game.world.heightAt(p.x, p.z);
     }
-    this.shock = { t: (0.3 + this.rng() * 0.45) * this.prof.react, p, victim };
+    this.shock = { t: (0.3 + this.rng() * 0.45) * this.prof.react, p, victim, quiet: !!(killer && killer.isPlayer && (knife || killer.suppressed)) };
   }
   lineTo(p) {
     _d.copy(p).sub(_e);
@@ -235,7 +236,7 @@ export class Soldier extends Actor {
     const E = this.game.effects, L = E.prints, t = this.game.time;
     if (!L || !L.length || t < (this.trackT || 0)) return;
     this.trackT = t + 0.6 + this.rng() * 0.4; // a look round now and then, not every frame
-    const night = this.game.tod && this.game.tod.night, reach = night ? (this.lamp ? 7 : 3.5) : 9;
+    const night = this.game.tod && this.game.tod.night, reach = night ? (this.lamp ? 7 : 3.5) : 9 * this.prof.keen;
     let hit = null;
     for (const p of L) {
       if (p.seen || p.t > 150) continue;
@@ -259,7 +260,7 @@ export class Soldier extends Actor {
     for (const p of E.poolList) {
       if (p.seen || p.r < 0.3) continue;
       const dx = p.x - this.pos.x, dz = p.z - this.pos.z, d = Math.hypot(dx, dz);
-      if (d > 14 || Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw)) > 0.9) continue;
+      if (d > 14 * this.prof.keen || Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw)) > 0.9) continue;
       this.eye(_e);
       if (!this.lineTo(_c.set(p.x, p.y + 0.1, p.z))) continue;
       if (this.game.campaign.bodies.some((b) => b.mode === 'dead' && !b.dragged && b.deadT < b.corpseTime && Math.hypot(b.pos.x - p.x, b.pos.z - p.z) < 3)) continue; // the body is right there: that is what he will notice
@@ -272,7 +273,7 @@ export class Soldier extends Actor {
     for (const b of this.game.campaign.bodies) {
       if (b.found || b.mode !== 'dead' || b.deadT > b.corpseTime || b.dragged) continue;
       const dx = b.pos.x - this.pos.x, dz = b.pos.z - this.pos.z, d = Math.hypot(dx, dz);
-      if (d > 26 || Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw)) > 1.1) continue;
+      if (d > 26 * this.prof.keen || Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw)) > 1.1) continue;
       this.eye(_e);
       if (!this.lineTo(_c.set(b.pos.x, b.pos.y + 0.4, b.pos.z))) continue;
       b.found = true;
@@ -433,8 +434,12 @@ export class Soldier extends Actor {
     const post = this.orders.type === 'tower';
     if (this.duckT > 0) this.duckT -= dt;
     if (this.shock && (this.shock.t -= dt) <= 0) { // it has sunk in
-      const { p, victim } = this.shock; this.shock = null; victim.found = true;
-      if (this.state !== 'combat') { this.shoutAt = g.time; this.engage(p, true); this.shoutAt = -9; this.duckT = 0.4; this.shout(['Man down! Man down!', 'He\'s hit! Get to cover!', 'Sniper! Get down!', 'Contact! Man down!'], true); if (!post) this.dashToCover(5); }
+      const { p, victim, quiet } = this.shock; this.shock = null; victim.found = true;
+      if (this.state !== 'combat' && quiet && this.prof.cool) { // no bang, nobody in sight: he calls out, and those near enough to hear look for whoever did it
+        this.shoutAt = -9; this.shout(['Man down! Man down!', 'He\'s down! Look around!', 'Somebody got him! Find them!'], true); this.duckT = 0.5;
+        for (const b of this.group.members) if (b.alive && b.state !== 'combat' && (b === this || b.pos.distanceToSquared(this.pos) < 18 * 18)) b.searchAlone(victim.pos, 28 + this.rng() * 12, 10);
+        this.group.waryUntil = Math.max(this.group.waryUntil, g.time + 120);
+      } else if (this.state !== 'combat') { this.shoutAt = g.time; this.engage(p, true); this.shoutAt = -9; this.duckT = 0.4; this.shout(['Man down! Man down!', 'He\'s hit! Get to cover!', 'Sniper! Get down!', 'Contact! Man down!'], true); if (!post) this.dashToCover(5); }
     }
     const blind = this.flashT > 0 && (this.flashT -= dt) > 0;
     this.animState.flashed = blind ? 1 : 0;

@@ -370,6 +370,7 @@ export class Campaign {
   noise(p, range, loud = false) {
     range *= this.g.wx ? this.g.wx.hear : 1; // rain drowns out a good deal
     if (this.g.wildlife) this.g.wildlife.noise(p, range, loud); // and the animals bolt
+    if (!loud) range *= (DIFFICULTY[this.g.settings.difficulty] || DIFFICULTY.normal).keen; // footsteps, a suppressed gun
     for (const b of this.g.bots) {
       if (!b.alive || b.state === 'combat') continue;
       const d = Math.hypot(b.pos.x - p.x, b.pos.z - p.z);
