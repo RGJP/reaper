@@ -81,20 +81,16 @@ export class Weather {
     }
   }
 
-  setLight(k) { this.night = k < 0.45; this.u.uLight.value = k; this.light = k; if (this.rain) this.rain.u.uLight.value = k; }
+  setLight(k) { this.u.uLight.value = k; this.light = k; if (this.rain) this.rain.u.uLight.value = k; }
   // w: the biome weights where the camera is [forest, snow, desert, swamp, autumn]
   update(dt, eye, w, height, rain = 0, houses = null) {
     if (houses) this.rooms(eye, houses);
-    // fireflies: on warm nights in the woods and over the swamp, never in snow, desert or rain
-    const fk = (this.night ? 1 : 0) * Math.max(0, w[0] * 0.7 + w[3] + w[4] * 0.5 - w[1] - w[2]) * (1 - Math.min(1, rain * 3));
-    if (fk > 0.02 && !this.flies) this.flies = new Fireflies(this.mesh.parent);
-    if (this.flies) this.flies.update(dt, eye, fk);
     if (rain > 0 && !this.rain) { this.rain = new Rain(this.mesh.parent); this.rain.u.uLight.value = this.light ?? 1; }
     if (this.rain) this.rain.update(dt, eye, rain * (1 - w[1]) * (1 - w[2] * 0.85));
     w = rain > 0 ? [w[0], Math.min(1, w[1] * (1 + rain * 1.5)), w[2], w[3], w[4]] : w; // up in the snow, the same front brings a blizzard
     this.u.uTime.value += dt;
     this.u.uEye.value.copy(eye);
-    this.u.uScale.value = height * 0.6; if (this.flies) this.flies.u.uScale.value = height * 0.6;
+    this.u.uScale.value = height * 0.6;
     const k = 1 - Math.exp(-dt * 0.8);
     this.amt.x += (w[1] * 0.9 - this.amt.x) * k;
     this.amt.y += (w[4] * 0.048 - this.amt.y) * k;
@@ -142,45 +138,6 @@ class Rain {
   update(dt, eye, amt) {
     this.k += (amt - this.k) * (1 - Math.exp(-dt * 0.8));
     this.u.uTime.value += dt; this.u.uEye.value.copy(eye); this.u.uAmt.value = this.k;
-    this.mesh.visible = this.k > 0.02;
-  }
-}
-
-// Fireflies: soft yellow-green points drifting a metre or two over the ground round the camera, each one
-// glowing for a moment and going dark again. Additive, so they read as light; one draw call.
-const FN = 260, FS = 36;
-class Fireflies {
-  constructor(scene) {
-    const seed = new Float32Array(FN * 4); for (let i = 0; i < seed.length; i++) seed[i] = Math.random();
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(FN * 3), 3)); geo.setAttribute('seed', new THREE.BufferAttribute(seed, 4));
-    this.u = { uTime: { value: 0 }, uEye: { value: new THREE.Vector3() }, uAmt: { value: 0 }, uScale: { value: 400 }, uRoomA: { value: roomA }, uRoomB: { value: roomB } };
-    this.mesh = new THREE.Points(geo, new THREE.ShaderMaterial({
-      uniforms: this.u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      vertexShader: `attribute vec4 seed; uniform float uTime, uAmt, uScale; uniform vec3 uEye; uniform vec4 uRoomA[8]; uniform vec2 uRoomB[8]; varying float vA;
-        void main() {
-          float t = uTime * (0.25 + 0.2 * seed.w) + seed.z * 40.0;
-          vec3 p = vec3(seed.x * ${FS.toFixed(1)} + sin(t) * 1.6 + sin(t * 2.3) * 0.4, 0.0, seed.y * ${FS.toFixed(1)} + cos(t * 0.8) * 1.6);
-          vec2 box = vec2(${FS.toFixed(1)});
-          p.xz = uEye.xz + mod(p.xz - uEye.xz + box * 0.5, box) - box * 0.5;
-          p.y = uEye.y - 1.4 + 0.5 + seed.w * 1.6 + sin(t * 1.7) * 0.25; // about the height of the undergrowth
-          float outside = 1.0;
-          for (int i = 0; i < 8; i++) { vec4 r = uRoomA[i]; vec2 h = uRoomB[i]; if (p.x > r.x && p.x < r.z && p.z > r.y && p.z < r.w && p.y > h.x && p.y < h.y) outside = 0.0; }
-          float blink = smoothstep(0.3, 1.0, sin(uTime * (0.9 + seed.x) + seed.y * 30.0)); // lit for a moment, then dark
-          float on = step(seed.z, uAmt) * outside, edge = 1.0 - smoothstep(${(FS * 0.3).toFixed(1)}, ${(FS * 0.5).toFixed(1)}, length(p.xz - uEye.xz));
-          vec4 mv = viewMatrix * vec4(p, 1.0);
-          vA = blink * on * edge * smoothstep(0.5, 2.0, -mv.z);
-          gl_PointSize = vA > 0.01 ? max(2.5, 0.17 * uScale / -mv.z) : 0.0;
-          gl_Position = projectionMatrix * mv;
-        }`,
-      fragmentShader: `varying float vA; void main() { float d = length(gl_PointCoord * 2.0 - 1.0); float a = (1.0 - smoothstep(0.0, 1.0, d)); a = a * a * vA; if (a < 0.01) discard; gl_FragColor = vec4(vec3(1.2, 1.45, 0.6) * a, a); }`,
-    }));
-    this.mesh.frustumCulled = false; this.mesh.renderOrder = 63; scene.add(this.mesh);
-    this.k = 0;
-  }
-  update(dt, eye, amt) {
-    this.k += (amt - this.k) * (1 - Math.exp(-dt * 0.5));
-    this.u.uTime.value += dt; this.u.uEye.value.copy(eye); this.u.uAmt.value = Math.min(1, this.k);
     this.mesh.visible = this.k > 0.02;
   }
 }

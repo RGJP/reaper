@@ -324,7 +324,7 @@ export class Player extends Actor {
     if (!this.canopy && this.chute !== 'open') return;
     if (!this.canopy) { this.canopy = makeCanopy(); this.game.scene.add(this.canopy); }
     const c = this.canopy;
-    const u = c.userData; wind.time.value = this.game.time % 1000;
+    const u = c.userData; u.shade(this.game.weather.light ?? 1); wind.time.value = this.game.time % 1000;
     if (this.chute === 'open') {
       const o = Math.min(1, this.chuteT / 1.4), e = 1 - (1 - o) ** 3, k = Math.min(1, dt * 5), P = wind.pull.value;
       c.visible = u.lines.visible = u.slider.visible = u.risers.visible = true; c.drop = undefined; c.position.copy(this.pos);
@@ -1285,13 +1285,15 @@ export class Player extends Actor {
     this.recoil = 0.1;
   }
 
-  // Gunfire carries: a suppressed shot turns heads close by, a loud one brings the whole base.
+  // Gunfire carries: a suppressed shot brings the men close by, a loud one the whole base.
   alertNearby(id) {
     const g = this.game;
     if (g.time < (this.alertT || 0)) return;
     this.alertT = g.time + 0.8;
-    // a suppressed pistol firing subsonic rounds is the quietest of all: a cough and the slide
-    g.campaign.noise(this.pos, this.suppressed ? (id === 'sniper' ? 24 : id === 'pistol' ? 9 : 17) : id === 'sniper' ? 150 : 110, !this.suppressed);
+    if (!this.suppressed) { g.campaign.noise(this.pos, id === 'sniper' ? 150 : 110, true); return; }
+    // a suppressor takes the edge off, no more; a pistol firing subsonic rounds is the quiet one: a cough and the slide
+    const [near, far] = id === 'sniper' ? [38, 90] : id === 'pistol' ? [7, 18] : id === 'smg' ? [25, 50] : [30, 62];
+    g.campaign.muffled(this.pos, near, far);
   }
 
   updateCamera(dt) {

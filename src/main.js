@@ -92,6 +92,16 @@ const WX = {
   overcast: { sun: 0.42, hemi: 1.0, exp: 0.96, fog: '#b8bec3', fk: 0.55, near: 0.7, far: 0.8, cover: 0.75, rain: 0, sight: 0.9, hear: 1 },
   rain: { sun: 0.25, hemi: 0.82, exp: 0.9, fog: '#9da6ac', fk: 0.7, near: 0.45, far: 0.58, cover: 1, rain: 1, sight: 0.72, hear: 0.6 },
 };
+// Left to itself the weather turns: clear, clouding over, then mostly rain, and back through cloud to clear. Seconds
+// of play each lasts (a day is 20 minutes), and how long one takes to come in over the other.
+const SPELL = { clear: [240, 420], overcast: [110, 200], rain: [150, 270] }, TURN = 50;
+const spell = (k) => SPELL[k][0] + Math.random() * (SPELL[k][1] - SPELL[k][0]);
+const wxNext = ({ is, was }) => (is !== 'overcast' ? 'overcast' : was === 'rain' ? (Math.random() < 0.8 ? 'clear' : 'rain') : Math.random() < 0.7 ? 'rain' : 'clear');
+function wxBlend(a, b, k) {
+  if (k >= 1 || a === b) return b; if (k <= 0) return a;
+  const o = {}; for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) if (key !== 'fog') { const d = key === 'exp' ? 1 : 0, x = a[key] ?? d; o[key] = x + ((b[key] ?? d) - x) * k; }
+  o.fog = a.fog && b.fog ? '#' + _ca.set(a.fog).lerp(_cb.set(b.fog), k).getHexString() : a.fog || b.fog; return o; // (clear air has no haze of its own)
+}
 // The day in key frames (hour, preset); in between, the light is blended from the two either side.
 const DAY = [[0, 'night'], [4.8, 'night'], [6.6, 'dawn'], [9, 'day'], [15.5, 'day'], [18.4, 'dusk'], [20, 'night'], [24, 'night']];
 const _ca = new THREE.Color(), _cb = new THREE.Color();
@@ -111,14 +121,15 @@ function todAt(h) {
   o.night = (o.light ?? 1) < 0.45;
   return o;
 }
-const DEFAULTS = { weather: 'clear', tod: 'cycle', sens: 1, ads: TOUCH ? 0.64 : 0.7, raw: true, quality: 'high', fps: false, fov: 78, volume: 0.7, ambience: 0.5, difficulty: 'normal', touchSens: 1.6, aimAssist: true, haptics: true, subtitles: false };
+const DEFAULTS = { weather: 'dynamic', tod: 'cycle', sens: 1, ads: TOUCH ? 0.64 : 0.7, raw: true, quality: 'high', fps: false, fov: 78, volume: 0.7, ambience: 0.5, difficulty: 'normal', touchSens: 1.6, aimAssist: true, haptics: true, subtitles: false };
 // Bumped when the defaults change in a way every player should get once: saved settings from before
 // are moved onto the new defaults for those keys (choices made afterwards are kept).
-const SETTINGS_REV = 5, REV_KEYS = { 2: { difficulty: 'easy', quality: 'high' }, 3: { tod: 'cycle' }, 4: TOUCH ? { touchSens: 1.6, ads: 0.64 } : {}, 5: { difficulty: 'normal', tod: 'cycle' } };
+const SETTINGS_REV = 6, REV_KEYS = { 2: { difficulty: 'easy', quality: 'high' }, 3: { tod: 'cycle' }, 4: TOUCH ? { touchSens: 1.6, ads: 0.64 } : {}, 5: { difficulty: 'normal', tod: 'cycle' } };
 function loadSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem('reaper-settings') || '{}'), rev = saved.rev || 1;
     for (let r = rev + 1; r <= SETTINGS_REV; r++) Object.assign(saved, REV_KEYS[r] || {});
+    if (rev < 6 && saved.weather === 'clear') delete saved.weather; // (that was only the old default; overcast or rain was somebody's choice)
     saved.rev = SETTINGS_REV;
     return { ...DEFAULTS, ...saved };
   } catch (e) { return { ...DEFAULTS, rev: SETTINGS_REV }; }
@@ -135,8 +146,8 @@ const SETTINGS = [
   { k: 'volume', group: 'Display & sound', label: 'Volume', type: 'range', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
   { k: 'ambience', group: 'Display & sound', label: 'Ambience volume (wind, birds, insects)', type: 'range', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
   { k: 'raw', group: 'Mouse & aim', only: 'mouse', label: 'Raw mouse input (no OS acceleration)', type: 'check' },
-  { k: 'weather', group: 'World', label: 'Weather', type: 'select', opts: [['clear', 'Clear'], ['overcast', 'Overcast'], ['rain', 'Rain']] },
-  { k: 'tod', group: 'World', label: 'Time of day', type: 'select', opts: [['dawn', 'Dawn'], ['day', 'Midday'], ['dusk', 'Dusk'], ['night', 'Night (L: nods, thermal)'], ['cycle', 'Day and night cycle']] },
+  { k: 'weather', group: 'World', label: 'Weather', type: 'select', opts: [['dynamic', 'Changing weather'], ['clear', 'Clear'], ['overcast', 'Overcast'], ['rain', 'Rain']] },
+  { k: 'tod', group: 'World', label: 'Time of day', type: 'select', opts: [['cycle', 'Day and night cycle'], ['dawn', 'Dawn'], ['day', 'Midday'], ['dusk', 'Dusk'], ['night', 'Night (L: nods, thermal)']] },
   { k: 'quality', group: 'Display & sound', label: 'Graphics', type: 'select', opts: [['high', 'High'], ['balanced', 'Balanced'], ['performance', 'Performance']] },
   { k: 'subtitles', group: 'Display & sound', label: 'Subtitles for what the guards shout', type: 'check' },
   { k: 'fps', group: 'Display & sound', label: 'Show FPS', type: 'check' },
@@ -396,7 +407,7 @@ class Game {
     document.getElementById('fps').style.display = st.fps ? 'block' : 'none';
     // the hour: sun, sky and haze
     this.cycle = st.tod === 'cycle';
-    const wx = WX[st.weather] || WX.clear, t = this.cycle ? todAt(this.clock()) : TOD[st.tod] || TOD.day;
+    const wx = this.sky(), t = this.cycle ? todAt(this.clock()) : TOD[st.tod] || TOD.day;
     if (!(this.stage && this.stage.on) && (this.tod !== t || this.wx !== wx)) this.applyTod(t, wx); // (the start screen has its own light)
     for (const el of document.querySelectorAll('[data-set]')) {
       const k = el.dataset.set;
@@ -409,6 +420,16 @@ class Game {
     localStorage.setItem('reaper-settings', JSON.stringify(st));
   }
 
+  // The weather now: the one chosen in the settings, or wherever the changing weather has got to (kept in the save).
+  sky() {
+    if (WX[this.settings.weather]) return WX[this.settings.weather];
+    const s = this.save.wx || (this.save.wx = { is: 'clear', was: 'clear', t: TURN, left: spell('clear') }), k = Math.min(1, s.t / TURN);
+    return wxBlend(WX[s.was], WX[s.is], k * k * (3 - 2 * k));
+  }
+  turnWeather(dt) {
+    this.sky(); const s = this.save.wx; s.t += dt;
+    if ((s.left -= dt) <= 0) { const n = wxNext(s); if (n !== s.is) { s.was = s.is; s.is = n; s.t = 0; } s.left = spell(s.is) + (n === s.was ? 0 : TURN); }
+  }
   // The hour: sun, sky and haze (a preset, or one blended from two of them as the day goes by).
   applyTod(t, wx) {
     const night = !!(this.tod && this.tod.night);
@@ -861,7 +882,11 @@ class Game {
       if ((this.clockT = (this.clockT || 0) - dt) <= 0) { this.clockT = 0.5; this.showClock(); }
       if (this.cycle) {
         this.save.clock = (this.clock() + dt * 24 / (20 * 60)) % 24;
-        if ((this.todT = (this.todT || 0) - dt) <= 0) { this.todT = 0.5; this.applyTod(todAt(this.save.clock), this.wx); }
+      }
+      const turning = !WX[this.settings.weather]; if (turning) this.turnWeather(dt);
+      if ((this.cycle || turning) && (this.todT = (this.todT || 0) - dt) <= 0) {
+        this.todT = 0.5; const wx = this.sky(), t = this.cycle ? todAt(this.save.clock) : TOD[this.settings.tod] || TOD.day;
+        if (this.cycle || this.wx !== wx) this.applyTod(t, wx);
       }
       this.player.update(dt, input);
       const bike = this.player.bike;

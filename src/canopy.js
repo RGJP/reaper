@@ -1,7 +1,7 @@
 // The player's parachute: a military ram-air canopy of the kind dropped from high up. Nine cells of ripstop nylon blown up
 // by the air going in at the open nose, each bulging between the ribs its lines pull on; stabiliser panels at the
 // tips; four groups of lines, joined in pairs on the way down to the risers; the slider that came down them as it
-// opened; steering lines to the tail, which the toggles pull down; and the little pilot chute that drew it all out, trailing behind.
+// opened; and steering lines to the tail, which the toggles pull down.
 // Feet at the origin, flying toward -z.
 import * as THREE from 'three';
 import { dress } from './surface.js';
@@ -68,9 +68,6 @@ export function makeCanopy() {
   // ribs, seen in the open nose, and the stabilisers hanging from the tips
   for (let i = 0; i <= CELLS; i++) { const s = -1 + 2 * i / CELLS; sheet(1, 12, (u, k) => { const v = SLOT * 0.6 + (1 - SLOT * 0.6) * k; at(s, Math.max(v - (u ? 0.05 * (1 - k) : 0), 0.01), !!u, 0, p); put(p, '#6b7260', 0.5, v * chord(s), 0, tailOf(v)); }); }
   for (const s of [-1, 1]) sheet(3, 10, (u, k) => { const v = SLOT + (0.94 - SLOT) * k; at(s, v, false, 0, p); const d = u * 0.62 * Math.sin(Math.PI * Math.min(1, 0.12 + k * 0.92)) ** 0.6; p.y -= d * 0.93; p.x += s * d * 0.3; put(p, '#4d5543', 0.5, v * 2.5, 1, tailOf(v)); });
-  // the pilot chute on its bridle, blown back over the tail
-  const pc = new THREE.Vector3(0, TOP + 0.75, 3.1);
-  sheet(14, 4, (u, k) => { const a = u * 6.2832, r = 0.36 * Math.sin(k * 1.5708); p.set(Math.cos(a) * r, Math.sin(a) * r, 0.3 * Math.cos(k * 1.5708)).applyAxisAngle(new THREE.Vector3(1, 0, 0), -0.3).add(pc); put(p, '#2f332b', 0.5, k * 0.3, 0, 0); });
   const geo = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', pos, 3], ['color', col, 3], ['cell', cell, 3], ['tail', tail, 1]]) geo.setAttribute(k, new THREE.Float32BufferAttribute(a, n));
   geo.setIndex(ix); geo.computeVertexNormals();
   const cloth = fabric(), skin = new THREE.Mesh(geo, cloth); skin.castShadow = skin.receiveShadow = true; g.add(skin);
@@ -85,7 +82,6 @@ export function makeCanopy() {
     }
   }
   for (const sx of [-1, 1]) { const j = V(sx * 1.5, 4.5, 1.1), hand = V(sx * 0.3, 2.05, 0.05); seg(hand, j); for (const s of [0.3, 0.52, 0.74, 0.96]) seg(j, at(sx * s, 0.99, false, 0, V()), 1); }
-  seg(V(0, TOP + 0.3, 0.1), pc);
   const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(L, 3)); lg.setAttribute('tail', new THREE.Float32BufferAttribute(T, 1));
   const lm = new THREE.LineBasicMaterial({ color: '#7d7b68', transparent: true, opacity: 0.75 }); lm.onBeforeCompile = sway; lm.customProgramCacheKey = () => 'canopyLines';
   const lines = new THREE.LineSegments(lg, lm); g.add(lines);
@@ -96,6 +92,8 @@ export function makeCanopy() {
   const risers = new THREE.Group(); for (const m of rg) risers.add(new THREE.Mesh(m, web)); g.add(risers);
   const sg = new THREE.PlaneGeometry(0.72, 0.46, 6, 4).rotateX(-Math.PI / 2), sp = sg.attributes.position; for (let i = 0; i < sp.count; i++) sp.setY(i, 0.07 * Math.cos(sp.getX(i) * 4.3) * Math.cos(sp.getZ(i) * 6.8)); sg.computeVertexNormals();
   const slider = new THREE.Mesh(sg, web); slider.position.y = 2.55; slider.castShadow = true; g.add(slider);
-  g.userData = { skin, lines, slider, risers };
+  // thin lines take no light of their own: k is the light of the hour, so they are as dark at night as the cloth
+  const pale = lm.color.clone(), shade = (k) => lm.color.copy(pale).multiplyScalar(Math.max(0.05, k * k));
+  g.userData = { shade, skin, lines, slider, risers };
   return g;
 }

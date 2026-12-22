@@ -47,6 +47,7 @@ export function loadSave() {
   s.cleared = names(s.cleared); s.done = names(s.done);
   s.kills = num(s.kills, 0, 1e7, 0); s.deaths = num(s.deaths, 0, 1e7, 0); s.time = num(s.time, 0, 1e9, 0);
   if (!(typeof s.clock === 'number' && s.clock >= 0 && s.clock < 24)) delete s.clock; // (the sky takes its default hour)
+  { const w = s.wx, ok = ['clear', 'overcast', 'rain']; if (!(w && ok.includes(w.is) && ok.includes(w.was) && w.t >= 0 && w.left > 0 && w.left < 900)) delete s.wx; } // (the changing weather starts over, clear)
   delete s.aar; delete s.op; // (reports kept by older versions)
   if (!obj(s.kit)) delete s.kit;
   return s;
@@ -366,6 +367,38 @@ export class Campaign {
   gridAt(x, z) { for (const gr of this.grids) if (gr.inside(x, z)) return gr; return null; }
   walkable(x, z) { const gr = this.gridAt(x, z); if (!gr) return { x: clamp(x, -HALF + 8, HALF - 8), z: clamp(z, -HALF + 8, HALF - 8) }; const c = gr.cell(x, z); return c < 0 ? { x, z } : gr.point(c); }
 
+  // The enemy's own guns are not suppressed. A firefight close by puts every guard who hears it straight into it, whatever
+  // group he belongs to; further off they are on edge, and a patrol comes to look. They make for where the man firing
+  // is shooting, more or less.
+  gunfire(shooter) {
+    const t = this.g.time; if (t < (shooter.dinAt || 0) || (shooter.state !== undefined && shooter.state !== 'combat')) return; shooter.dinAt = t + 0.4;
+    const hear = this.g.wx ? this.g.wx.hear : 1, near = 60 * Math.max(0.75, hear), far = 110 * hear, p = shooter.point || this.g.player.pos, sure = shooter.visible || !shooter.point;
+    for (const b of this.g.bots) {
+      if (!b.alive || b.reserve || b === shooter || b.mode !== 'ground' || !b.group) continue;
+      const d = Math.hypot(b.pos.x - shooter.pos.x, b.pos.z - shooter.pos.z), G = b.group; if (d > far) continue;
+      if (d > near) { G.waryUntil = Math.max(G.waryUntil, t + 120); if (b.state === 'calm' && b.orders && b.orders.type === 'patrol') b.investigate(shooter.pos, 10); continue; }
+      if (b.state !== 'combat' && !b.grab) { b.duckT = Math.max(b.duckT, 0.2 + Math.random() * 0.4); b.engage(_v.set(p.x + (Math.random() - 0.5) * 10, p.y, p.z + (Math.random() - 0.5) * 10)); b.called = true; }
+      // his group is in it for as long as the man firing has somebody to fire at
+      if (G !== shooter.group && b.state === 'combat' && (sure || !G.hot)) { if (!G.hot) { G.hot = true; G.hotSince = t; } if (t - G.seenAt > 3) { G.seenAt = t - 3; G.at.copy(p); } }
+    }
+  }
+  // The player's own guns, suppressed: quieter, not silent. Within `near` metres it is plainly a shot, and whoever hears it
+  // comes hunting for where it came from; if it goes on he is in a fight. Out to `far` it is an odd noise worth a look.
+  muffled(p, near, far) {
+    const t = this.g.time, k = (this.g.wx ? this.g.wx.hear : 1) * (0.6 + 0.4 * (DIFFICULTY[this.g.settings.difficulty] || DIFFICULTY.normal).keen);
+    if (this.g.wildlife) this.g.wildlife.noise(p, far * k, false);
+    for (const b of this.g.bots) {
+      if (!b.alive || b.reserve || b.mode !== 'ground' || b.state === 'combat' || b.grab || !b.group) continue;
+      const d = Math.hypot(b.pos.x - p.x, b.pos.z - p.z); if (d > far * k) continue;
+      b.group.waryUntil = Math.max(b.group.waryUntil, t + 90);
+      if (d > near * k) { b.investigate(p, 4 + d * 0.12); continue; }
+      b.shotsHeard = t - (b.shotHeardAt ?? -99) < 6 ? b.shotsHeard + 1 : 1; b.shotHeardAt = t;
+      const off = 2 + d * 0.12, at = _v.set(p.x + (Math.random() - 0.5) * 2 * off, p.y, p.z + (Math.random() - 0.5) * 2 * off);
+      if (b.shotsHeard >= 3) b.engage(at, true);
+      else if (b.state === 'search') b.point.copy(at);
+      else { b.duckT = Math.max(b.duckT, 0.2 + Math.random() * 0.3); b.lured = false; b.searchAlone(at, 30 + Math.random() * 10, 9); b.shout(['Shots! {dir}!', 'That was a gunshot!', 'Suppressed fire, {dir}!', 'Gunfire! {dir}!'], true); }
+    }
+  }
   // Something made a noise. Everyone within earshot goes to look; loud noises put them on a hunt.
   noise(p, range, loud = false) {
     range *= this.g.wx ? this.g.wx.hear : 1; // rain drowns out a good deal
