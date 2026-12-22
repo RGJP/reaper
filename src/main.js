@@ -31,6 +31,7 @@ import { Weather } from './weather.js';
 import { Campaign, loadSave, clearSave } from './campaign.js';
 import { Wildlife } from './wildlife.js';
 import { gustAt, loadPlants } from './flora.js';
+import { loadDesert } from './desert.js';
 import { AimAssist } from './aimassist.js';
 import { FINALE } from './story.js';
 import { Mate } from './mate.js';
@@ -270,7 +271,7 @@ class Game {
     oc.layers.set(OWN); this.camera.layers.enable(OWN); this.camera.layers.enable(STILL);
     this.scene.add(own); this.scene.add(own.target);
 
-    const surf = Promise.all([loadSurfaces(import.meta.env.BASE_URL, this.settings.quality === 'performance'), loadPlants(import.meta.env.BASE_URL), loadSky(import.meta.env.BASE_URL)]); // the scanned surfaces, fetched while the island is built
+    const surf = Promise.all([loadSurfaces(import.meta.env.BASE_URL, this.settings.quality === 'performance'), loadPlants(import.meta.env.BASE_URL), loadDesert(import.meta.env.BASE_URL), loadSky(import.meta.env.BASE_URL)]); // the scanned surfaces, fetched while the island is built
     await lodReady; this.world = new World(this.scene, this.rng); this.sunShadow = new SunShadow(r, sun, this.world, own, () => [this.player.model.root, this.ownRide]);
     this.weather = new Weather(this.scene);
     await loading(0.3, 'Building bases and roads');

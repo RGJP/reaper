@@ -4,13 +4,14 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { painted, vertexMat, fineMat, roomLit } from './merge.js';
 import { buildBase } from './bases.js';
-import { ANY_GLSL, cloudMap, dress, noiseMap, rockMaterial, surfUniforms, SURF_GLSL, LAY } from './surface.js';
+import { ANY_GLSL, cloudMap, noiseMap, rockMaterial, surfUniforms, SURF_GLSL, LAY } from './surface.js';
 import { SURF, SURF_MEAN } from './surfdata.js';
 import { ROCKS } from './rockdata.js';
 import { dressHouse } from './facade.js';
 import { Rooms } from './rooms.js';
 import { dusty, paint, COL } from './props.js';
 import { GUST_GLSL, Grass, bushFar, bushGeometry, fernGeometry, firFar, firGeometry, leafMaterial, leafyFar, leafyGeometry, paintFar } from './flora.js';
+import { buildDesert } from './desert.js';
 import { Noise2D, fbm, smoothstep, clamp, lerp, mulberry32 } from './util.js';
 import { buildLakeLife } from './lakelife.js';
 import { buildLitter } from './litter.js';
@@ -891,17 +892,20 @@ export class World {
   }
   plants(near, far, entries, reach, most, maxDist = null) {
     const band = reach * 0.4, nearMat = this.fadeLeaf(true, reach, band), farMat = this.fadeLeaf(false, reach, band);
-    this.pictures.push(new Pictures(this, far, farMat, entries, maxDist));
+    this.picture(far, farMat, entries, maxDist); this.grove(near, nearMat, far, this.leafMat, entries, reach, band, most);
+  }
+  picture(far, mat, entries, maxDist) { this.pictures.push(new Pictures(this, far, mat, entries, maxDist)); }
+  // the real ones of a kind near the camera; low: too small to stand in anyone's view
+  grove(near, nearMat, far, shadeMat, entries, reach, band, most, low = false) {
     const mesh = new THREE.InstancedMesh(near, nearMat, most);
     mesh.setColorAt(0, new THREE.Color()); mesh.count = 0;
     mesh.castShadow = false; mesh.frustumCulled = false; mesh.renderOrder = 2;
     this.scene.add(mesh);
     // their shadows are thrown by the flat pictures, seen only by the sun (layer 3)
-    const shade = new THREE.InstancedMesh(far, this.leafMat, most);
-    shade.instanceMatrix = mesh.instanceMatrix; shade.castShadow = true; shade.frustumCulled = false; shade.layers.set(3);
-    this.scene.add(shade);
+    const shade = far ? new THREE.InstancedMesh(far, shadeMat, most) : {};
+    if (far) { shade.instanceMatrix = mesh.instanceMatrix; shade.castShadow = true; shade.frustumCulled = false; shade.layers.set(3); this.scene.add(shade); }
     for (const e of entries) e.up = false;
-    this.groves.push({ mesh, shade, entries, reach, band, most });
+    this.groves.push({ mesh, shade, entries, reach, band, most, low });
   }
   // the far trees' pictures, taken of the near ones (once their leaves have loaded)
   paintFar(renderer) { const [balls] = [this.treeGeo.round.balls]; paintFar(renderer, [firGeometry(), leafyGeometry(balls), bushGeometry()]); }
@@ -1506,20 +1510,6 @@ export class World {
     // rough shapes of the foliage, for what hides behind it
     const cones = [[2.4, 3.4, 3.6], [1.95, 3.0, 5.4], [1.45, 2.6, 7.0], [0.9, 2.0, 8.4]];
     const balls = [[2.5, 0, 5.4, 0], [1.9, 1.3, 4.6, 0.5], [1.8, -1.2, 4.8, -0.6], [1.6, 0.2, 6.7, -0.3]];
-    // saguaro: a ribbed column with a rounded top, and arms that come out and bend up
-    const ribbed = (r, pts, bottom = 1) => { // swept along some points; the ribs are in the cross-section
-      const N = 14, P = [], X = [];
-      const ring = (p, t, k) => { const u = new THREE.Vector3(0, 0, 1), w = new THREE.Vector3().crossVectors(t, u).normalize(); for (let i = 0; i < N; i++) { const a = (i / N) * Math.PI * 2, q = r * k * (i % 2 ? 0.84 : 1); P.push(p.x + (w.x * Math.cos(a) + u.x * Math.sin(a)) * q, p.y + (w.y * Math.cos(a) + u.y * Math.sin(a)) * q, p.z + Math.sin(a) * q); } };
-      const v = pts.map((p) => new THREE.Vector3(p[0], p[1], 0)), L = v.length - 1;
-      v.forEach((p, i) => ring(p, v[Math.min(L, i + 1)].clone().sub(v[Math.max(0, i - 1)]).normalize(), i ? 1 : bottom));
-      const d = v[L].clone().sub(v[L - 1]).normalize();
-      for (const a of [0.5, 1.0, 1.4]) ring(v[L].clone().addScaledVector(d, Math.sin(a) * r), d, Math.cos(a));
-      for (let j = 0; j < P.length / 3 / N - 1; j++) for (let i = 0; i < N; i++) { const a = j * N + i, b = j * N + (i + 1) % N; X.push(a, a + N, b, b, a + N, b + N); }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(X);
-      const f = g.toNonIndexed(); f.computeVertexNormals(); f.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(f.attributes.position.count * 2), 2)); return f;
-    };
-    const cTrunk = ribbed(0.38, [[0, -0.2], [0, 1.5], [0.02, 3], [0, 4.2]], 0.8);
-    const cArms = mergeGeometries([ribbed(0.22, [[0.2, 1.75], [0.62, 1.78], [0.82, 1.9], [0.92, 2.15], [0.92, 3.3]]), ribbed(0.2, [[-0.2, 2.3], [-0.58, 2.32], [-0.76, 2.42], [-0.84, 2.65], [-0.84, 3.6]])]);
     // bare dead tree: crooked trunk with a few branches
     const dTrunk = new THREE.CylinderGeometry(0.14, 0.32, 5.2, 6); dTrunk.translate(0, 2.6, 0);
     const br = [];
@@ -1530,7 +1520,6 @@ export class World {
     return {
       pine: { near: firGeometry, far: firFar, cones, r: 0.42, h: 11, sy: 1.1 },
       round: { near: () => leafyGeometry(balls), far: leafyFar, balls, r: 0.42, h: 11, sy: 1 },
-      cactus: { trunk: cTrunk, fol: cArms, r: 0.45, h: 4.5, sy: 1 },
       dead: { trunk: dTrunk, fol: mergeGeometries(br), r: 0.35, h: 6, sy: 1 },
     };
   }
@@ -1541,12 +1530,11 @@ export class World {
     const pal = {
       pine: { [FOREST]: ['#4d7344', '#57804a', '#456b42', '#64874c', '#4a7550'], [SNOW]: ['#c3ced4', '#b3c0c8', '#46685a', '#c9d3d8', '#4f7565'], [AUTUMN]: ['#55703f', '#5f7a42', '#48663f'], [SWAMP]: ['#33502c', '#3e5c31'] },
       round: { [FOREST]: ['#5cb33e', '#6fc247', '#4fa23a', '#7ccd4f', '#e3a536'], [AUTUMN]: ['#e3a536', '#d9762e', '#c9452e', '#f2c04a', '#b5532a', '#8fb03e'], [SWAMP]: ['#4f6b2e', '#5d7a34', '#3e5a2a', '#6b7f3a'], [SNOW]: ['#cfdde4'], [DESERT]: ['#8a9a4a'] },
-      cactus: { any: ['#3f8f4a', '#4a9b52', '#367a40'] },
       dead: { any: ['#7b6a58'] },
     };
     const colorsFor = (kind, b) => (pal[kind][b] || pal[kind].any || pal[kind][FOREST]);
     
-    const lists = { pine: [], round: [], cactus: [], dead: [] };
+    const lists = { pine: [], round: [], dead: [] }; this.desertSpots = []; // (what grows in the desert is decided in desert.js)
     const step = 4.6;
     for (let x = -HALF + 4; x < HALF - 4; x += step) for (let z = -HALF + 4; z < HALF - 4; z += step) {
       const px = x + (rng() - 0.5) * step * 0.9, pz = z + (rng() - 0.5) * step * 0.9;
@@ -1558,7 +1546,7 @@ export class World {
       // the dominant biome decides what kind of tree grows here
       let b = 0; for (let k = 1; k < NB; k++) if (w[k] > w[b]) b = k;
       let kind;
-      if (b === DESERT) kind = rng() < 0.85 ? 'cactus' : 'dead';
+      if (b === DESERT) { rng(); kind = 'dead'; }
       else if (b === SNOW) kind = rng() < 0.92 ? 'pine' : 'dead';
       else if (b === SWAMP) kind = rng() < 0.35 ? 'dead' : rng() < 0.25 ? 'pine' : 'round';
       else if (b === AUTUMN) kind = rng() < 0.75 ? 'round' : 'pine';
@@ -1567,19 +1555,11 @@ export class World {
       const fol = earthy(cols[Math.floor(rng() * cols.length)]);
       const y = this.heightAt(px, pz);
       const t = { x: px, z: pz, y, s: 0.8 + rng() * 0.6, rot: rng() * Math.PI * 2, type: kind, folCol: fol };
-      lists[kind].push(t);
+      (b === DESERT ? this.desertSpots : lists[kind]).push(t); if (b === DESERT) this.trees.push(t);
     }
 
     // Trunk and leaves are one mesh: the per-tree colour only tints the (white) leaves.
     const white = new THREE.Color(1, 1, 1);
-    const treeMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-    treeMat.onBeforeCompile = (sh) => {
-      sh.vertexShader = sh.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>
-        #if defined(USE_INSTANCING_COLOR) && defined(USE_COLOR)
-        if (color.r + color.g + color.b < 2.99) vColor.rgb = color.rgb;
-        #endif`);
-    };
-    dress(treeMat, 'moss', { tile: 0.9, amount: 0.8 }); // the skin of a cactus
     this.leafMat = leafMaterial(true);
     const m4 = new THREE.Matrix4();
     for (const kind of Object.keys(lists)) {
@@ -1587,10 +1567,10 @@ export class World {
       if (!list.length) continue;
       const bole = BOLES[kind] || (BOLES[kind] = geo.trunk || (kind === 'pine' ? new THREE.CylinderGeometry(0.04, 0.24, 9, 6).translate(0, 4.2, 0) : new THREE.CylinderGeometry(0.13, 0.3, 4.6, 7).translate(0, 2.1, 0)));
       const entries = list.map((t) => ({ c: t.folCol, x: t.x, z: t.z, m: this.treeMatrix(t, m4).clone() }));
-      const bare = { color: white, userData: { lay: kind === 'dead' ? LAY.bark : null } }; // (a dead tree is all bark)
+      const bare = { color: white, userData: { lay: LAY.bark } }; // (a dead tree is all bark)
       const join = (trunk, fol) => mergeGeometries([painted(trunk, bare), painted(fol, bare)]);
       if (geo.near) this.plants(geo.near(), geo.far(), entries, 36, 260);
-      else this.instanced(join(geo.trunk, geo.fol), kind === 'dead' ? vertexMat : treeMat, entries);
+      else this.instanced(join(geo.trunk, geo.fol), vertexMat, entries);
       for (const t of list) {
         // walking: a round post a bit wider than the trunk; rays: the tapering trunk itself
         this.physics.add({ type: 'cyl', x: t.x, z: t.z, r: geo.r * t.s, minY: t.y - 1, maxY: t.y + geo.h * t.s, kind: 'tree', shape: { geo: bole, m: this.treeMatrix(t, m4).clone() } });
@@ -1633,21 +1613,22 @@ export class World {
     const pickBiome = (w) => { let b = 0; for (let k = 1; k < NB; k++) if (w[k] > w[b]) b = k; return b; };
 
     // bushes
-    const bushes = [];
+    const bushes = [], tufts = [];
     let tries = 0;
     const nBush = Math.round(900 * AREA);
-    while (bushes.length < nBush && tries++ < nBush * 7) {
+    while (bushes.length + tufts.length < nBush && tries++ < nBush * 7) {
       const x = (rng() - 0.5) * span, z = (rng() - 0.5) * span;
       const w = this.biomeAt(x, z), b = pickBiome(w);
       if (rng() > BIOMES[b].bushes / 1.4) continue;
       if (!this.isClear(x, z, 1)) continue;
       const sc = (0.8 + rng() * 0.9) * (b === DESERT ? 0.6 : 1);
       q.setFromEuler(e.set(0, rng() * 6, 0));
-      const cols = BIOMES[b].cBush;
+      const cols = BIOMES[b].cBush; if (b === DESERT) { rng(); tufts.push({ x, z }); continue; }
       this.physics.addLeaves(x, this.heightAt(x, z) + sc * 0.35, z, sc * 1.25 * 0.94, sc * 0.85 * 0.94);
       bushes.push({ m: new THREE.Matrix4().compose(new THREE.Vector3(x, this.heightAt(x, z) + sc * 0.35, z), q, new THREE.Vector3(sc * 1.25, sc * 0.85, sc * 1.25)), c: cols[Math.floor(rng() * cols.length)], x, z });
     }
     this.plants(bushGeometry(), bushFar(), bushes, 28, 200, 130);
+    buildDesert(this, this.desertSpots, tufts, DESERT);
 
     // how much grass grows where (the numbers drawn here also keep the rest of the island in place)
     let grass = 0;

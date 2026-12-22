@@ -32,7 +32,7 @@ export class Stage {
   }
   // Somewhere two men would lie up and look at a site: level, open ground that looks down on it, with room behind for the camera.
   rise(b) {
-    const W = this.g.world, p = b.poi, far = p.half + 210, trees = [...W.trees, ...W.groves.flatMap((q) => q.entries)].filter((t) => Math.abs(t.x - p.x) < far && Math.abs(t.z - p.z) < far); let best = null, bs = -1e9;
+    const W = this.g.world, p = b.poi, far = p.half + 210, trees = [...W.trees, ...W.groves.flatMap((q) => (q.low ? [] : q.entries))].filter((t) => Math.abs(t.x - p.x) < far && Math.abs(t.z - p.z) < far); let best = null, bs = -1e9;
     for (let r = p.half + 55; r <= p.half + 190; r += 15) for (let i = 0; i < 32; i++) {
       const a = i / 32 * TAU, x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r;
       if (!this.free(x, z, 1.6) || !W.isClear(x, z, 2) || W.pathDist(x, z) < 6) continue;

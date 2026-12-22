@@ -12,19 +12,19 @@ const CELL = (i, u, v) => [((i & 1) + u) / 2, 1 - ((i >> 1) + 1 - v) / 2];
 const SOLID = [0.752, 0.252]; // (wood takes its look from the bark scan instead)
 const still = (w, h, px) => { const t = new THREE.DataTexture(px || new Uint8Array(w * h * 4).fill(140), w, h); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t; };
 const sheet = still(2, 2);
+// A picture's bytes, read through a small shader rather than a canvas: a canvas would throw away the colour under clear pixels
+export async function readSheet(url) {
+  const im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
+  const c = document.createElement('canvas'), gl = c.getContext('webgl2', { premultipliedAlpha: false }), w = im.width, h = im.height;
+  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im);
+  const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+  const px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext();
+  return { data: px, width: w, height: h };
+}
 export async function loadPlants(base = './') {
-  try {
-    const im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = `${base}surf/plants.webp`; });
-    // read through a small shader rather than a canvas: a canvas would throw away the colour under clear pixels
-    const c = document.createElement('canvas'), gl = c.getContext('webgl2', { premultipliedAlpha: false }), w = im.width, h = im.height;
-    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im);
-    const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
-    const px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
-    const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext();
-    sheet.dispose(); sheet.image = { data: px, width: w, height: h }; sheet.needsUpdate = true;
-    return true;
-  } catch (e) { console.warn('plants', e); return false; }
+  try { const im = await readSheet(`${base}surf/plants.webp`); sheet.dispose(); sheet.image = im; sheet.needsUpdate = true; return true; } catch (e) { console.warn('plants', e); return false; }
 }
 // The trees far off are flat pictures of the near ones, taken once at load: [0] a fir, [1] a leafy tree, [2] a bush.
 const FAR = new THREE.WebGLRenderTarget(1024, 1024, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 });
