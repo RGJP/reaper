@@ -1,4 +1,4 @@
-// REAPER: open-world tactical shooter. One operator, one island, an occupying private army.
+// REAPER: open-world tactical shooter. Two operators, one island, an occupying private army.
 import { buzz, setHaptics } from './haptics.js';
 import { makeCanopy } from './player.js';
 import { missileMesh } from './airdefence.js';
@@ -671,11 +671,11 @@ class Game {
     this.audio.defeat();
     const c = this.campaign;
     this.overlay('lose', `
-      <div class="title">KILLED IN ACTION</div>
-      <div class="sub">${this.player.deathCause === 'bleed' ? 'bled out' : killer ? `by a ${killer.name.toLowerCase()}` : this.player.deathCause === 'fall' ? 'killed by a fall' : this.player.deathCause === 'blast' ? 'caught in a blast' : 'by your own hand'}</div>
+      <div class="title">MAN DOWN</div>
+      <div class="sub">${this.player.deathCause === 'bleed' ? 'Blood loss' : killer ? `Hit by a ${killer.name.toLowerCase()}` : this.player.deathCause === 'fall' ? 'Injured in a fall' : this.player.deathCause === 'blast' ? 'Caught in a blast' : 'Hit by your own fire'}</div>
       <div class="stats"><div><b>${c.bases.filter((b) => b.cleared).length}/${c.bases.length}</b><span>Sites cleared</span></div><div><b>${this.player.kills}</b><span>Kills this session</span></div></div>
-      <div class="btns"><button id="againBtn">REDEPLOY</button></div>
-      <div class="career-line">You keep your gear and everything done so far. You come to a short way off, out of their reach; the men you took down stay down, the rest are back at their posts and on edge.</div>`);
+      <div class="btns"><button id="againBtn">GET BACK UP</button></div>
+      <div class="career-line">Reaper Two drags you clear and patches you up a short way off. You keep your gear and everything done so far. The men you dropped stay down; the rest are back at their posts and on alert.</div>`);
   }
   // The campaign won: a few seconds of the field, then a slow fade to black, and only then the victory page
   // (over black, not the running game). KEEP PLAYING fades the world back in.
@@ -691,8 +691,8 @@ class Game {
       this.audio.victory();
       const c = this.save;
       this.overlay('win', `
-        <div class="title">KESTREL SECURED</div>
-        <div class="sub">Corvane is finished, and every missile is accounted for</div>
+        <div class="title">${FINALE.title.toUpperCase()}</div>
+        <div class="sub">Operation NOX: all fifty-six shells destroyed</div>
         <div class="story">${FINALE.body.map((t) => `<p>${t}</p>`).join('')}<p class="sign">${FINALE.sign}</p></div>
         <div class="stats"><div><b>${c.kills}</b><span>Kills</span></div><div><b>${c.deaths}</b><span>Deaths</span></div><div><b>${Math.floor(c.time / 60)} min</b><span>In the field</span></div></div>
         <div class="btns"><button id="againBtn">KEEP PLAYING</button></div>`);

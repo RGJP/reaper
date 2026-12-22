@@ -102,7 +102,7 @@ function screenMaterial() {
     for (let i = 0; i < 9; i++) {
       if (i === 1) rect('#cfe1f7', 72, 21 + i * 13, 173, 13);
       text(['Cmdr. Varga', 'Logistics', 'Motor pool', 'HQ Ops', 'Supply', 'Cmdr. Varga', 'Radar', 'Payroll', 'Medical'][i], 76, 30 + i * 13, '#222', 6.5, i < 3);
-      text(['RE: perimeter patrols', 'Fuel convoy delayed', 'Truck 3 brake parts', 'Night watch roster', 'Ammo count wrong', 'Visitors - none', 'Uplink outage 02:00', 'November', 'Vaccines'][i], 130, 30 + i * 13, '#555', 6.5);
+      text(['Buyer arrives - no log', 'Fuel convoy delayed', 'Truck 3 brake parts', 'Night watch roster', 'Lot 4 seal numbers', 'RE: the two bodies', 'Uplink outage 02:00', 'November', 'Vaccines'][i], 130, 30 + i * 13, '#555', 6.5);
     }
     taskbar('16:58');
   });

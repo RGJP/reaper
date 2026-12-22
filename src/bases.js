@@ -23,28 +23,28 @@ const KINDS = {
   fuel: { wall: 'fence', mods: ['fuel', 'barracks', 'fuel', 'motor'], towers: 1, tasks: ['fuel'] },
   outpost: { wall: 'hesco', mods: ['hq', 'ammo', 'tents', 'mast'], towers: 1, tasks: ['hack', 'ammo', 'rescue'] },
 };
-// What each site of the operation is for: its own objectives, and at the airstrip the last missiles
+// What each site of the operation is for: its own objectives, and at the airstrip the last shells
 // stacked where one hangar would be. (The story behind them is in story.js.)
 // Every site is laid out for what it does, so no two look alike: its own size (set in world.js), its
 // own wall, towers and sections. A section given as a pair splits its quarter in two.
 const SITE = {
   // a roadside checkpoint: a search bay, the cage, a tent line and the generators
   'Amberleaf Checkpoint': { wall: 'block', towers: 1, mods: ['booth', 'prison', 'tents', 'gens'], tasks: ['rescue', 'hack'] },
-  // a hilltop relay: the equipment shelter and its masts, the big transmitter, missiles, a bunker
+  // a hilltop relay: the equipment shelter and its masts, the big transmitter, a stack of shells, a bunker
   'Ridgeway Relay': { wall: 'hesco', towers: 1, mods: ['comms', 'mast', 'ammo', 'bunker'], tasks: ['hack', 'relay', 'ammo'] },
   // a radar station in the snow: the radome, its headquarters, power and water, quarters
   'Station Whiteout': { wall: 'hesco', towers: 2, mods: ['radar', 'hq', ['gens', 'water'], ['barracks', 'bunker']] },
-  // a cramped mountain outpost behind T-walls: bunker, cage, missile crates, a water tower to watch from
+  // a cramped mountain outpost behind T-walls: bunker, cage, crated shells, a water tower to watch from
   'Glacier Outpost': { wall: 'twall', towers: 2, mods: ['bunker', 'prison', 'ammo', 'water'], tasks: ['rescue', 'ammo'] },
   // the fort: the launcher with the hostages held across the lane from it, a mess, a range
   'Fort Copper Ridge': { wall: 'twall', towers: 4, mods: [['sam', 'water'], ['hq', 'barracks'], ['prison', 'bunker', 'gens'], ['mess', 'range']], tasks: ['sam', 'rescue'] },
-  // a logging yard turned depot: containers, the warehouse, the saw shed, the netted missiles
+  // a logging yard turned depot: containers, the warehouse, the saw shed, the netted shells
   'Timberline Depot': { wall: 'fence', towers: 2, mods: ['containers', ['warehouse', 'gens'], ['sawmill', 'workshop'], ['ammo', 'bunker']] },
-  // the main camp: Strand's headquarters with the cage behind it, the helipad, aid station and quarters, mess, workshop
+  // the main camp: Varga's headquarters with the cage behind it, the helipad, aid station and quarters, mess, workshop
   'Camp Halberd': { wall: 'hesco', towers: 3, mods: [['hq', 'prison'], 'heli', ['clinic', 'barracks'], ['mess', 'workshop', 'gens']] },
   // the fuel farm in the swamp: the tanks, the pumps, a motor pool, a bunker and the generators
   'Murkwater Fuel Depot': { wall: 'block', towers: 2, mods: ['fuel', 'pumps', 'motor', ['bunker', 'gens']] },
-  // the airstrip: a hangar with the last missiles crated beside it, the helipad, the tower office
+  // the airstrip: a hangar with the last shells crated beside it, the helipad, the tower office
   'Dustline Airfield': { wall: 'fence', towers: 3, mods: ['hangar', ['heli', 'water'], ['ammo', 'gens', 'bunker'], ['hq', 'barracks']], tasks: ['boss', 'ammo', 'heli'] },
 };
 const SIDE = [[1, 0], [-1, 0], [0, 1], [0, -1]];

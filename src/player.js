@@ -1016,7 +1016,7 @@ export class Player extends Actor {
     if (f.talk && !f.done) {
       // one line at a time, each said in full, then a breath (a second) before the next; after the last,
       // a moment more, then the knife
-      const LINES = ['"Wait — wait! Don\'t!"', '"Okay! There\'s more of us, I\'ll show you where…"', '"…that\'s all of them, I swear!"'];
+      const LINES = ['"Don\'t shoot. Don\'t shoot."', '"I\'ll tell you where they are. Towers, gate, the building behind me."', '"That\'s everyone on shift. That\'s all I know."'];
       if (f.said < 3 && f.t >= (f.next ?? 0.5)) {
         const s = LINES[f.said++], spoken = g.audio.voice(s.replace(/—/g, ','), b.callsign, { pos: b.pos });
         const dur = spoken > 0 ? spoken : 0.45 + s.split(' ').length * 0.32; // no voice: about as long as it takes to say
@@ -1028,8 +1028,8 @@ export class Player extends Actor {
         f.told = true;
         let n = 0;
         for (const o of g.bots) if (o !== b && o.alive && !o.reserve && o.pos.distanceTo(b.pos) < 110) { g.recon.mark(o); n++; }
-        for (const base of g.campaign.bases) if (!base.known && Math.hypot(base.poi.x - b.pos.x, base.poi.z - b.pos.z) < 700) { base.known = true; g.hud.banner(`${base.name.toUpperCase()} REVEALED`, '#e6e8e1'); break; }
-        g.hud.toast(`Intel: ${n} enemies marked`, 3);
+        for (const base of g.campaign.bases) if (!base.known && Math.hypot(base.poi.x - b.pos.x, base.poi.z - b.pos.z) < 700) { base.known = true; g.hud.banner(`${base.name.toUpperCase()} LOCATED`, '#e6e8e1'); break; }
+        g.hud.toast(`${n} enemy positions marked`, 3);
       }
       if (f.said < 3 || f.t < f.talk) { this.vel.set(0, 0, 0); b.vel.set(0, 0, 0); return; }
       f.talk = 0; f.t = STAB - 0.15; // now the knife

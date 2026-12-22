@@ -1,4 +1,4 @@
-// Prisoners in the detention cells: islanders and inspectors Corvane has locked up. They kneel
+// Prisoners in the detention cells: islanders, inspectors and the agency's source, locked up by Corvane. They kneel
 // with their hands tied until REAPER cuts the padlock; then they are told to stay down until the
 // prisoners cut loose get to their feet and run for it: out of the cell, through the nearest gate and
 // off into the wild, each their own way, and are gone once the player can no longer see them.
@@ -47,7 +47,7 @@ export class Prisoners {
     cell.opening = true; cell.lock.visible = false;
     this.g.physics.remove(cell.doorC);
     cell.people.forEach((p, i) => { p.st.captive = false; p.st.crouch = true; p.freed = this.g.time; p.go = this.g.time + 1.4 + i * 0.55 + Math.random() * 0.4; });
-    if (cell.people.length) this.g.hud.toast(cell.people.length > 1 ? 'Prisoners: "Thank God. We\'re getting out of here!"' : 'Prisoner: "Thank God. I\'m getting out of here!"', 4);
+    if (cell.people.length) this.g.hud.toast(cell.people.length > 1 ? 'Hostages: \u201cWe can walk. Which gate is clear?\u201d' : 'Reyes: \u201cI can walk. Just point me at the coast.\u201d', 4);
   }
   // a way out: through the nearest gate, then far off into the wild, fanned out from one another
   route(p, i, base) {

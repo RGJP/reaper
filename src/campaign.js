@@ -206,7 +206,7 @@ function doing(label) {
 const _sight = new THREE.Vector3(), _sightD = new THREE.Vector3();
 // how a site was taken: never seen, seen but no alarm, or with the alarm going
 const RATING = { ghost: 'GHOST', silent: 'QUIET', loud: 'LOUD' };
-const RATE_WHY = { ghost: 'In and out without being seen.', silent: 'Seen, but nobody got the alarm up.', loud: 'They raised the alarm.' };
+const RATE_WHY = { ghost: 'No contact. They never knew you were there.', silent: 'Contact, but no alarm was raised.', loud: 'Contact, and the alarm was raised.' };
 
 export class Campaign {
   constructor(game, save) {
@@ -384,7 +384,7 @@ export class Campaign {
     g.audio.siren(b.alarm ? { x: b.alarm.c.x, y: b.alarm.c.y, z: b.alarm.c.z, key: b.poi } : b.poi);
     if (this.save.op && this.save.op.name === b.name) this.save.op.alarm = this.save.op.seen = true;
     const slow = this.done('Ridgeway Relay', 'relay'), dry = this.done('Murkwater Fuel Depot', 'fuel');
-    g.hud.banner(slow ? 'ALARM RAISED — NO RELAY: HELP IS SLOW TO COME' : 'ALARM RAISED — REINFORCEMENTS INBOUND', '#e0a63a');
+    g.hud.banner(slow ? 'ALARM RAISED — RELAY DOWN, REACTION FORCE DELAYED' : 'ALARM RAISED — REACTION FORCE INBOUND', '#e0a63a');
     // and the helicopter on the pad is crewed and sent up to hunt, if there is fuel to fly it
     for (const h of this.helis) if (b.tasks.includes(h.task) && h.landed && !h.rider && !dry) h.scramble(g.player.pos);
     if (dry && this.helis.some((h) => b.tasks.includes(h.task) && h.landed && !h.dead)) g.hud.toast('Their helicopter has no fuel: it stays on the pad', 3);
@@ -484,7 +484,8 @@ export class Campaign {
     const g = this.g, b = this.current() || this.bases[this.bases.length - 1], p = this.staging(b) || this.fallback(b);
     this.put(p, b.poi, g.world.locationName(p.x, p.z).toUpperCase());
     setTimeout(() => g.hud.toast(`${b.name}: ${Math.round(Math.hypot(b.poi.x - p.x, b.poi.z - p.z))} m ahead`, 4), 1800);
-    if (!this.save.intro) { this.save.intro = true; this.store(); this.notify('intro'); }
+    if (this.save.intro !== OP) { this.save.intro = OP; // (a campaign begun under an older story is told the new one, once)
+      this.store(); this.notify('intro'); }
   }
   fallback(b) { const x = b.poi.x + b.poi.half + 120, z = b.poi.z; return { x, z, y: this.g.world.heightAt(x, z) }; }
   // After the player is killed. The men who are down stay down, so the progress made holds; the rest
@@ -508,8 +509,8 @@ export class Campaign {
     this.tokens.clear();
     const away = b ? Math.atan2(at.z - b.poi.z, at.x - b.poi.x) : 0;
     const p = this.safeSpot(at.x, at.z, 30, 420, away) || (b && this.staging(b)) || this.fallback(b || this.bases[0]);
-    this.put(p, b ? b.poi : at, 'REDEPLOYED');
-    if (b) setTimeout(() => g.hud.toast(`${b.name}: ${Math.round(Math.hypot(b.poi.x - p.x, b.poi.z - p.z))} m. The guards are on edge.`, 4), 1800);
+    this.put(p, b ? b.poi : at, 'BACK IN THE FIGHT');
+    if (b) setTimeout(() => g.hud.toast(`${b.name}: ${Math.round(Math.hypot(b.poi.x - p.x, b.poi.z - p.z))} m. The garrison is on alert.`, 4), 1800);
     this.store();
   }
   store() { try { if (this.g.player) this.save.kit = this.g.player.kitSave(); localStorage.setItem(KEY, JSON.stringify(this.save)); } catch (e) { /* storage full or blocked */ } }
@@ -527,7 +528,7 @@ export class Campaign {
     if (silent) return;
     const g = this.g, b = this.bases.find((x) => x.tasks.includes(t));
     (this.save.done || (this.save.done = [])).push(`${b.name}:${t.kind}`); this.store();
-    g.hud.toast(b === this.current() ? `Objective complete: ${t.label}` : `${b.name}: ${t.label} (done ahead of orders)`); g.audio.done();
+    g.hud.toast(b === this.current() ? `Objective complete: ${t.label}` : `${b.name}: ${t.label} (ahead of schedule)`); g.audio.done();
     this.advance();
   }
   // Clear the site in hand once everything there is done, and move on to the next (which may be done
@@ -538,7 +539,7 @@ export class Campaign {
       b.cleared = true; this.save.cleared.push(b.name);
       const next = this.current(), aar = this.closeOp(b);
       g.hud.banner(`${b.name.toUpperCase()} CLEARED`, '#e6e8e1');
-      g.hud.center('SITE CLEARED', (aar ? `${RATING[aar.rate]} · ` : '') + (next ? `Next: ${next.name}` : 'Kestrel is secure'));
+      g.hud.center('SITE CLEARED', (aar ? `${RATING[aar.rate]} · ` : '') + (next ? `Next: ${next.name}` : 'All sites secure'));
       g.audio.kill(); g.player.resupply();
       if (next) { next.known = true; this.notify('debrief:' + b.name); } else g.finishCampaign();
       this.store();
@@ -842,7 +843,7 @@ export class Campaign {
       x.fillStyle = i === 0 ? '#1f7244' : '#333';
       x.fillText(i === 0 ? 'TIME  UNIT    ROUTE' : `${String(i + 5).padStart(2, '0')}:${R() < 0.5 ? '00' : '30'}  ${['ALPHA', 'BRAVO', 'CHARLIE', 'DELTA'][Math.floor(R() * 4)].padEnd(8)}${['N-GATE', 'RIDGE', 'PASS', 'DEPOT', 'MAST'][Math.floor(R() * 5)]}`, 330, 45 + i * 14);
     }
-    x.fillStyle = '#b3261e'; x.font = 'bold 11px Arial'; x.fillText('SECRET // IRONCLAD', 352, 296);
+    x.fillStyle = '#b3261e'; x.font = 'bold 11px Arial'; x.fillText('CORVANE // RESTRICTED', 344, 296);
     it.docs.tex.needsUpdate = true;
   }
   drawCopy(it) {
@@ -852,7 +853,7 @@ export class Campaign {
     // file browser behind
     x.fillStyle = '#e9ecef'; x.fillRect(12, 12, 488, 290); x.fillStyle = '#d5dbe1'; x.fillRect(12, 12, 488, 20);
     x.fillStyle = '#333'; x.font = '11px Arial'; x.fillText('\\\\SRV-01\\ops\\restricted', 20, 26);
-    const files = ['radio_keys_0612.key', 'patrol_rota.xlsx', 'sector_overlay.pdf', 'contact_log.db', 'manifest_wren.docx', 'callsigns.txt', 'sat_pass_times.csv', 'detainees.xlsx'];
+    const files = ['net_keys_current.key', 'patrol_rota.xlsx', 'sector_overlay.pdf', 'contact_log.db', 'shipment_lots_1-4.docx', 'callsigns.txt', 'sat_pass_times.csv', 'detainees.xlsx'];
     x.font = '11px Arial';
     files.forEach((f, i) => { x.fillStyle = i % 2 ? '#f6f7f8' : '#eef1f4'; x.fillRect(14, 36 + i * 18, 484, 18); x.fillStyle = '#e0b040'; x.fillRect(20, 40 + i * 18, 12, 10); x.fillStyle = '#333'; x.fillText(f, 40, 49 + i * 18); x.fillStyle = '#888'; x.fillText(`${(37 + i * 211) % 900 + 40} KB`, 400, 49 + i * 18); });
     // the copy dialog in front
@@ -1179,7 +1180,7 @@ export class Campaign {
   // something new to read: say so, and J brings it up
   notify(key) {
     this.pending = key;
-    const what = key === 'intro' ? 'Mission briefing' : key.startsWith('debrief') ? 'New intel' : 'Base briefing';
+    const what = key === 'intro' ? 'Mission orders' : key.startsWith('debrief') ? 'New intelligence' : 'Site briefing';
     setTimeout(() => this.g.hud.toast(TOUCH ? `${what}: tap the objective to read` : `${what}: press J to read`, 5), key === 'intro' ? 2500 : 900);
   }
   showCard(key) {
@@ -1197,10 +1198,10 @@ export class Campaign {
     if (!b || !s) return '';
     if (kind === 'debrief') {
       const next = this.bases[k];
-      return `<em class="tag">${OP} // DEBRIEF ${k}/${n}</em><h3>${b.name} cleared</h3>${this.aarHTML((this.save.aar || {})[b.name])}<h5>What we learned</h5>${par(s.debrief || [])}${next ? `<h5>Next</h5><p><b>${next.name}</b>. Its briefing is under ${TOUCH ? 'the objective panel' : '<b>J</b>'} once this is closed.</p>` : ''}${foot}`;
+      return `<em class="tag">${OP} // DEBRIEF ${k}/${n}</em><h3>${b.name} cleared</h3>${this.aarHTML((this.save.aar || {})[b.name])}<h5>Exploitation</h5>${par(s.debrief || [])}${next ? `<h5>Next</h5><p><b>${next.name}</b>. Its briefing is under ${TOUCH ? 'the objective panel' : '<b>J</b>'} once this is closed.</p>` : ''}${foot}`;
     }
     const tasks = b.tasks.map((t) => `<li class="${t.done ? 'done' : ''}"><b>${t.label}</b>${why(b.name, t.kind)}</li>`).join('');
-    return `<em class="tag">${OP} // SITE ${k} OF ${n} // ${s.tag}</em><h3>${b.name}</h3><h5>Situation</h5><p>${s.sit}</p>${this.approachHTML(b)}<h5>Objectives</h5><ul>${tasks}</ul><p class="sign">${HANDLER}: ${s.kite}</p>${foot}`;
+    return `<em class="tag">${OP} // SITE ${k} OF ${n} // ${s.tag}</em><h3>${b.name}</h3><h5>Situation</h5><p>${s.sit}</p>${this.approachHTML(b)}<h5>Objectives</h5><ul>${tasks}</ul><p class="sign">${HANDLER}: ${s.word}</p>${foot}`;
   }
 
   // what the drone pictures show of the way in: where the wall is down, and where the gate faces

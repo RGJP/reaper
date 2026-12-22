@@ -1,15 +1,23 @@
 # REAPER
 
-A single-player, open-world tactical stealth shooter in the browser. Operation Kingfisher: a
-private security company, Corvane, has taken a team of arms inspectors hostage on a 1.1 km island
-and is smuggling out stolen anti-aircraft missiles. You come ashore alone and work inland through
-nine Corvane sites, one after the other: each one turns up what leads to the next. The island is
+A single-player, open-world tactical stealth shooter in the browser. Operation NOX: a private
+military company, Corvane, is selling stolen binary chemical shells to a foreign agent on a 1.1 km
+island. A special forces team of four was sent to stop the sale and was ambushed; two are left, cut
+off, with the job still to do. You are Reaper One. With Reaper Two at your shoulder you work inland
+through nine Corvane sites, one after the other: each one turns up what leads to the next. The island is
 open, but you always start at the staging point for the site in hand, and if you are killed you
 come to a short way off, out of reach, with everything done so far kept. Soldiers only ever fight you.
 
 What you do at one site changes the next: hacking a terminal marks its garrison on the map, taking
 the relay down at Ridgeway makes reinforcements slow to come, and burning the fuel at Murkwater keeps
 Corvane's helicopters on the ground.
+
+## Your teammate
+
+Reaper Two stays a few metres behind you, takes your stance in his own time, follows through
+buildings, over walls and up ladders, and rides with you. The enemy never notices him. Aim at a man and press
+**T** (MARK on a touch screen): he is dead two seconds later, whoever he is. Once a fight starts he joins
+in with an MK14, and then he can miss. He can be switched off in the settings.
 
 ## Realism
 
@@ -62,7 +70,7 @@ Corvane's helicopters on the ground.
 - **Tracks in the snow**: crossing open snow leaves boot prints that last about four minutes. A calm guard
   who comes across fresh ones calls it in and follows the trail to where it ends; at night he only sees them
   close, or in his weapon light. Floors, decks and water leave none.
-- **Lure dart pistol** is dark blue, never to be mistaken for a real pistol.
+- **Lure dart pistol** is dark blue, never to be mistaken for a real pistol. It fires with a quiet puff of air: a real [air rifle](https://freesound.org/s/466310/) and the plunger of a [toy dart gun](https://freesound.org/s/535754/), both CC0 (`scripts/cut_dart.py`).
 - **Vibration** on phones: a tick for each shot, a thump when hit, a rumble for a blast close by.
 - Your kit (ammo, weapons unlocked, medical supplies) is saved with the campaign.
 
