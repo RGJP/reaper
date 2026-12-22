@@ -412,7 +412,7 @@ class Game {
     this.windowsLit(); // lit windows after dark
     if (this.optic === 'thermal' && this.player) { const s = this.world.biomeAt(this.player.pos.x, this.player.pos.z)[1] || 0; if (Math.abs(s - (this.thSnow || 0)) > 0.05) this.setOptic('thermal'); }
     const light = (t.light ?? 1) * (wx.cover ? 1 - wx.cover * 0.3 : 1); u.uLight.value = light; this.weather.setLight(light); this.effects.light = light;
-    if (night !== !!t.night && this.state === 'play' && this.hud) this.hud.toast(t.night ? (TOUCH ? 'Night falls: nods button under the minimap' : 'Night falls: L for nods') : 'First light', 3);
+    if (!night && t.night && this.state === 'play' && this.hud) this.hud.toast(TOUCH ? 'Night falls. Goggles button: tap for night vision, again for thermal' : 'Night falls. Press L for night vision, again for thermal', 6);
   }
   // rooms lit behind the windows: only after dark, and not to a thermal sight
   // After dark the rooms have their lights on (the enemy has no night vision): the inside of every building is lit
@@ -425,8 +425,8 @@ class Game {
     const t = this.tod, th = this.optic === 'thermal'; roomU.uLampOn.value = on ? 1 : 0;
     roomU.uDayIn.value.set(t ? t.sky : '#cfe0f0').lerp(_ca.set(t ? t.sun : '#fff1d6'), 0.62).multiplyScalar(th || !t ? 0 : 1.7 * (t.light ?? 1) * (this.wx ? 0.45 + 0.55 * this.wx.sun : 1)); // what comes in at the windows
   }
-  // The campaign's clock, in hours: 20 minutes of play make a day. It begins at 1900, so that night comes on within a minute or so.
-  clock() { return this.save.clock ?? (this.save.clock = 19); }
+  // The campaign's clock, in hours: 20 minutes of play make a day. It begins at 1500: some four minutes of daylight, then night.
+  clock() { return this.save.clock ?? (this.save.clock = 15); }
   // the hour as the player's watch shows it: the running clock, or the hour each fixed setting stands for
   hourNow() { return this.cycle ? this.clock() : ({ dawn: 6.25, day: 12, dusk: 19, night: 23 })[this.settings.tod] ?? 12; }
   showClock() {

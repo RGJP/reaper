@@ -467,17 +467,16 @@ export class Campaign {
     const a0 = prev ? Math.atan2(prev.poi.z - p.z, prev.poi.x - p.x) : Math.atan2(p.z, p.x); // (from the middle of the island outwards: the shore)
     return this.safeSpot(p.x, p.z, p.half + 85, p.half + 330, a0);
   }
-  put(p, face, banner) {
+  put(p, face, banner = '') {
     const g = this.g;
     if (g.player.riding) g.player.dismount();
     g.player.deploy(p.x, p.z, p.y, Math.atan2(-(face.x - p.x), -(face.z - p.z)));
-    g.hud.banner(banner, '#e6e8e1');
+    if (banner) g.hud.banner(banner, '#e6e8e1');
   }
   // Starting (or continuing) the operation: at the staging point for the site in hand.
   insert() {
     const g = this.g, b = this.current() || this.bases[this.bases.length - 1], p = this.staging(b) || this.fallback(b);
-    this.put(p, b.poi, g.world.locationName(p.x, p.z).toUpperCase());
-    setTimeout(() => g.hud.toast(`${b.name}: ${Math.round(Math.hypot(b.poi.x - p.x, b.poi.z - p.z))} m ahead`, 4), 1800);
+    this.put(p, b.poi); // (where he is and where to go are on the map; only the briefing is announced)
     if (this.save.intro !== OP) { this.save.intro = OP; this.store(); if (this.current()) this.notify('brief:' + b.name); } // (the opening has told the rest)
   }
   fallback(b) { const x = b.poi.x + b.poi.half + 120, z = b.poi.z; return { x, z, y: this.g.world.heightAt(x, z) }; }
@@ -503,7 +502,6 @@ export class Campaign {
     const away = b ? Math.atan2(at.z - b.poi.z, at.x - b.poi.x) : 0;
     const p = this.safeSpot(at.x, at.z, 30, 420, away) || (b && this.staging(b)) || this.fallback(b || this.bases[0]);
     this.put(p, b ? b.poi : at, 'BACK IN THE FIGHT');
-    if (b) setTimeout(() => g.hud.toast(`${b.name}: ${Math.round(Math.hypot(b.poi.x - p.x, b.poi.z - p.z))} m ahead`, 4), 1800);
     this.store();
   }
   store() { try { if (this.g.player) this.save.kit = this.g.player.kitSave(); localStorage.setItem(KEY, JSON.stringify(this.save)); } catch (e) { /* storage full or blocked */ } }
