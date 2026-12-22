@@ -38,7 +38,7 @@ export const OPENING = [
   { shot: 'deal', tag: 'The sale', lines: ['The buyer is a foreign intelligence officer. We know him only as SALTMARSH.', 'Forty million dollars, paid once he had seen the shells. The handover was set for this depot, after dark.'] },
   { shot: null, pace: 2.4, lines: ['Reaper, a GBTF Tier One fireteam of 4 operators, went ashore to stop it. Corvane knew they were coming.', 'Sergeant First Class Marcus Hale<span>Reaper Three. Killed in action.</span>', 'Staff Sergeant Owen Whitlock<span>Reaper Four. Killed in action.</span>'] },
   { shot: 'launcher', lines: ['The gunfire ended the sale. No money changed hands, and Corvane moved the shells before dawn.', 'The aircraft sent for the two survivors was tracked by this launcher and had to turn back.'] },
-  { shot: 'overlook', tag: 'Thirty-one hours after the ambush', lines: ['Corvane still has the shells, and SALTMARSH still wants them. You and Reaper Two are the only force in reach.', 'Destroy all fifty-six. Take down the air defence. Then get off this island.'] },
+  { shot: 'overlook', tag: 'Thirty-one hours after the ambush', lines: ['Corvane still has the shells, and SALTMARSH still wants them. There is no one else to send.', 'You and Reaper Two must finish the mission. Destroy every shell before one leaves this island, and stop a chemical attack before it starts.'] },
 ];
 
 // Per site: the briefing (tag, situation, the objectives with their label and reason, the operations centre's
