@@ -14,7 +14,7 @@ const _A = new THREE.Matrix4(), _B = new THREE.Matrix4(), _q = new THREE.Quatern
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
 const ease = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
 
-const _v3 = new THREE.Vector3();
+const _v3 = new THREE.Vector3(), _u = new THREE.Vector3();
 // When a finger touches the phone's screen while something is copied, seconds from the start: in little runs, as people do it.
 export const TAPS = [0.55, 0.78, 0.96, 1.42, 1.63, 2.12, 2.28, 2.5, 3.02, 3.26, 3.44];
 export class HealAnim {
@@ -195,7 +195,8 @@ export class HealAnim {
     const m = this.m, t = use.time, H = _c.set(0.1, 0.32, -0.38), hip = _w.set(0.24, -0.05, -0.08);
     const k2 = Math.min(1, k * 1.5);
     const ARM = [[-0.11, -0.13], [0.11, -0.13], [-0.11, 0.05], [0.11, 0.05]];
-    let r = _t, l = _p, look = -0.45, armI = -1;
+    let r = _t, l = _p, look = -0.45, side = 0, armI = -1, px = 1, py = -0.8, pz = 0.3;
+    const UPR = _u.set(0.035, 0.605, -0.08).applyQuaternion(this.inv).add(_v3.copy(m.sh[1].position)); // the arm straight up to the sky however he crouches or lies, the elbow only just bent
     if (use.stage === 'deploy') {
       if (t < 0.35) r.copy(hip).lerp(H, ease(0, 0.35, t));
       else if (t < 1.15) r.copy(H);
@@ -204,20 +205,25 @@ export class HealAnim {
       const f = (t - 0.4) / 0.7;
       if (t > 0.3 && f < 1.02) armI = Math.min(3, Math.max(0, Math.floor(f / 0.1875)));
       look = t < 1.15 ? -0.5 : 0.25 + 0.3 * ease(1.3, 2.0, t);
+    } else if (use.stage === 'catch') { // up it goes, out in front of him and over, and there it waits, never quite still
+      const a = ease(0, 0.42, t), b = ease(0.26, 0.85, t), s = Math.min(1, t);
+      r.copy(hip).lerp(_e.set(0.27, 0.5, -0.46), a).lerp(UPR, b); r.x += Math.sin(t * 1.3) * 0.007 * s; r.z += Math.sin(t * 0.9 + 1) * 0.01 * s; r.y += Math.sin(t * 1.7) * 0.004 * s;
+      px = 1; py = -0.8 + 0.7 * b; pz = 0.3 - 0.9 * b; look = use.up; side = use.side;
     } else {
-      if (t < 0.25) r.set(0.12, 0.55, -0.44).lerp(H, ease(0, 0.25, t));
+      const t0 = t; { const t = t0 - 0.45; // (caught: down in front of him first)
+      if (t < 0) { const q = ease(-0.45, 0, t); r.copy(UPR).lerp(_e.set(0.24, 0.55, -0.45), ease(0, 0.6, q)).lerp(H, ease(0.45, 1, q)); py = -0.8 * q; pz = -0.6 + 0.9 * q; }
       else if (t < 0.8) r.copy(H);
       else r.copy(H).lerp(hip, ease(0.8, 0.95, t));
       const f = (t - 0.25) / 0.55;
       if (f > -0.05 && f < 1) armI = 3 - Math.min(3, Math.max(0, Math.floor(f / 0.25)));
-      look = t < 0.2 ? 0.1 : -0.5;
+      look = t < -0.2 ? 0.5 : -0.5; }
     }
-    this.reach(1, r, 1, -0.8, 0.3, k2);
+    this.reach(1, r, px, py, pz, k2);
     if (armI >= 0) { const a = ARM[armI]; l.copy(H).add(_e.set(a[0] - 0.02, 0.07, a[1])); }
     else l.set(-0.24, -0.08, -0.06);
     this.reach(0, l, -1, -0.7, 0.3, k2);
     m.head.rotation.x += (look - m.head.rotation.x) * k;
-    m.head.rotation.y += (0 - m.head.rotation.y) * k;
+    m.head.rotation.y += (side - m.head.rotation.y) * k;
   }
 
   // Take the phone off the chest plate, hold it in both hands and watch the download.

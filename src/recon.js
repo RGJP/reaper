@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { seeThrough } from './physics.js';
 import { clamp, damp } from './util.js';
 import { makeDrone } from './gear.js';
+import { dress } from './surface.js';
 import { TOUCH } from './touch.js';
 import { fireWeapon } from './weapons.js';
 
@@ -35,15 +36,33 @@ const UP = new THREE.Vector3(0, 1, 0);
 // the launch, in seconds: out of the pouch, arms unfolded one by one, rotors up, tossed, climbing,
 // and the view handed over to the drone's camera
 const LAUNCH = { unfold: 0.4, spin: 1.0, toss: 1.15, release: 1.3, hover: 2.05, cam: 1.95, done: 2.6 };
-const STOW = 0.95;
+const LOWER = 0.45, STOW = 0.95 + LOWER; // the caught drone brought down in front of him, then folded away
+const REACH = 26; // metres off at which he puts his arm up for it
 const ease = (x) => { const k = clamp(x, 0, 1); return k * k * (3 - 2 * k); };
-const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _h = new THREE.Vector3();
+const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _h = new THREE.Vector3(), _mx = new THREE.Matrix4();
 // what the soldier's own controls read while their hands are on the drone's
 const IDLE = { down: () => false, hit: () => false, mouse: { l: false, r: false }, mPressed: { l: false, r: false }, dx: 0, dy: 0, wheel: 0 };
 
 const el = (cls, parent, html = '') => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; parent.appendChild(d); return d; };
 const style = (e, k, v) => { const c = e._c || (e._c = {}); if (c[k] !== v) { c[k] = v; e.style[k] = v; } };
 const html = (e, v) => { if (e._h !== v) { e._h = v; e.innerHTML = v; } };
+
+// The hand put up to catch it: wrist tipped back, the palm open to the sky, fingers standing in a soft curve on one side and the
+// thumb out on the other. The wrist at the origin, the forearm coming up along y, the fingers on the +x side.
+function makeCatch(glove) {
+  const g = new THREE.Group(), m = dress(new THREE.MeshLambertMaterial({ color: glove }), 'leather', { tile: 0.12 }), Y = new THREE.Vector3(0, 1, 0);
+  const seg = (a, b, r) => { const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A), l = d.length(), q = new THREE.Mesh(new THREE.CapsuleGeometry(r, l, 4, 10), m); q.position.copy(A).addScaledVector(d, 0.5); q.quaternion.setFromUnitVectors(Y, d.divideScalar(l)); q.castShadow = true; hand.add(q); return q; };
+  let hand = g; seg([0, -0.05, 0], [0, 0.004, 0], 0.031); // the cuff, over the wrist
+  hand = new THREE.Group(); hand.rotation.z = -0.42; g.add(hand); // tipped back at the wrist
+  for (const z of [-0.027, -0.009, 0.009, 0.027]) seg([0.004, 0.02, z * 0.8], [0.043, 0.088, z], 0.0165); // the palm, leaning back
+  seg([-0.004, 0.024, -0.014], [-0.022, 0.052, -0.026], 0.021); // the ball of the thumb
+  [[-0.033, 1], [-0.011, 1.1], [0.011, 1.05], [0.032, 0.86]].forEach(([z, k], i) => {
+    const s = (i - 1.5) * 0.003, P = [[0.044, 0.09, z], [0.064 + 0.002 * k, 0.09 + 0.037 * k, z + s], [0.061, 0.09 + 0.07 * k, z + s * 1.6], [0.04, 0.09 + 0.09 * k, z + s * 1.8]];
+    for (let j = 0; j < 3; j++) seg(P[j], P[j + 1], 0.0108 - j * 0.0009);
+  });
+  seg([-0.022, 0.05, -0.028], [-0.058, 0.071, -0.036], 0.0135); seg([-0.058, 0.071, -0.036], [-0.077, 0.099, -0.036], 0.012);
+  return g;
+}
 
 export class Recon {
   constructor(game) {
@@ -52,6 +71,7 @@ export class Recon {
     this.shots = new Map(); // bot -> { x, z, yaw, t }: where he last fired from, heard; shown a while (see heard)
     this.drone = { on: false, phase: 'off', t: 0, pos: new THREE.Vector3(), vel: new THREE.Vector3(), from: new THREE.Vector3(), hover: new THREE.Vector3(), yaw: 0, pitch: 0, battery: 0, cd: 0, scan: 0, spin: 0, spinV: 0 };
     this.camMix = 0; this.use = null; this.quad = null;
+    this.claw = makeCatch('#4b4a40'); this.claw.visible = false; game.scene.add(this.claw); // (made now, so that it is on the graphics card before it is wanted)
     this.aimBot = null; this.aimT = 0; this.scanT = 0;
 
     const hud = document.getElementById('hud');
@@ -196,7 +216,11 @@ export class Recon {
       if (this.overheard(dt)) return input;
     }
     if (dr.phase === 'return') {
-      this.use = dr.home ? { kind: 'drone', stage: 'catch', time: 0, t: 0 } : null; // a hand up for it
+      if (dr.home) { // an arm up for it, and his eyes on it all the way in
+        dr.homeT += dt; const H = pl.eye(_o), x = dr.pos.x - H.x, y = dr.pos.y - H.y, z = dr.pos.z - H.z, h = Math.hypot(x, z), yaw = pl.bodyYaw + (pl.model.heal ? pl.model.heal.turn : 0);
+        let off = Math.atan2(-x, -z) - yaw; off = Math.atan2(Math.sin(off), Math.cos(off));
+        this.use = { kind: 'drone', stage: 'catch', time: dr.homeT, t: 0, up: clamp(Math.atan2(y, Math.max(h, 0.3)), -0.2, 0.95), side: clamp(off, -1.05, 1.05) * clamp(h / 1.2, 0, 1) };
+      } else this.use = null;
       return IDLE;
     }
     // no marking by hand: an enemy held in the crosshair a moment is marked on the map for good (sooner
@@ -235,7 +259,7 @@ export class Recon {
   recall() {
     const dr = this.drone;
     if (!dr.on) return;
-    dr.on = false; dr.phase = 'return'; dr.t = 0; dr.home = false; dr.abort = false; dr.land = false;
+    dr.on = false; dr.phase = 'return'; dr.t = 0; dr.home = false; dr.homeT = 0; dr.abort = false; dr.land = false;
   }
   // is a fight on round the operator: a group near him that has gone to combat
   combat(pl) {
@@ -286,7 +310,7 @@ export class Recon {
   pose(pl, dt) {
     const dr = this.drone, g = this.g, kit = this.quad;
     const palm = (dr.phase === 'deploy' && dr.t < LAUNCH.release + 0.12) || dr.phase === 'stow' || (dr.phase === 'return' && dr.home);
-    this.openHand(pl, palm && pl.alive && !pl.riding);
+    this.openHand(pl, palm && pl.alive && !pl.riding, (dr.phase === 'return' && dr.home) || (dr.phase === 'stow' && dr.t < LOWER));
     if (!kit || dr.phase === 'off') { g.audio.setDrone(null, 0); return; }
     const m = kit.group, hand = this.palmOn ? _h.copy(this.palmTop) : pl.model.handR.getWorldPosition(_h);
     if (!this.palmOn) hand.y += 0.045;
@@ -347,7 +371,7 @@ export class Recon {
         // close in, the camera tips down to keep the operator in view, until it looks straight down on him
         const lookDown = clamp(Math.atan2(hand.y - dr.pos.y, Math.max(h, 0.01)), -1.5, -0.18);
         dr.pitch = damp(dr.pitch, h < 14 || dr.land ? lookDown : -0.18, 3, dt);
-        if (h < 5 && !dr.home) dr.home = true; // close: the operator puts a hand up for it
+        if (h < REACH && !dr.home) { dr.home = true; dr.homeT = 0; } // on its way in: the operator puts his arm up for it
         const caught = dr.land && h < 0.25 && dr.pos.y - hand.y < 0.09;
         if (caught || dr.t > 30) {
           if (pl.alive && pl.mode === 'ground' && !pl.riding && d < 0.6) { dr.phase = 'stow'; dr.t = 0; this.camMix = 0; this.fade = 1; } // caught: back behind the operator, under the black
@@ -359,7 +383,7 @@ export class Recon {
       _e.set(clamp(-fwd * 0.03, -0.35, 0.35), dr.yaw, clamp(-side * 0.03, -0.35, 0.35), 'YXZ'); m.quaternion.setFromEuler(_e);
     }
     if (dr.phase === 'stow') {
-      const t = dr.t;
+      const t = Math.max(0, dr.t - LOWER);
       open = 1 - clamp((t - 0.25) / 0.55, 0, 1); spinUp = t < 0.15;
       m.position.copy(hand); m.quaternion.copy(bodyQ);
       if (t > 0.86) { m.visible = false; return; }
@@ -373,11 +397,21 @@ export class Recon {
     m.visible = this.camMix < 0.8; // the camera is inside it
   }
   // The right hand opens flat, palm up, for the drone to sit on; the fist goes away while it does.
-  openHand(pl, on) {
+  // up: raised to catch it instead (makeCatch), on the end of the forearm whichever way that points.
+  openHand(pl, on, up = false) {
     const M = pl.model;
     if (M.fist) M.fist.scale.setScalar(on ? 0.001 : 1);
-    if (!on) { if (this.palm) this.palm.visible = false; this.palmOn = false; return; }
-    if (!this.palm) { this.palm = makePalm('#4b4a40'); this.g.scene.add(this.palm); this.palmTop = new THREE.Vector3(); }
+    if (this.claw) this.claw.visible = on && up; if (this.palm) this.palm.visible = false;
+    if (!on) { this.palmOn = false; return; }
+    if (up) {
+      this.palmTop = this.palmTop || new THREE.Vector3();
+      const w = M.ha[1].getWorldPosition(_v), y = _d.copy(w).sub(M.el[1].getWorldPosition(_o)).normalize(), a = pl.model.root.rotation.y, c = Math.cos(a), n = Math.sin(a);
+      const x = _f.set(c * 0.8 + n * 0.6, 0, -n * 0.8 + c * 0.6); x.addScaledVector(y, -x.dot(y)).normalize(); // fingers out to his right and back, the thumb towards his head
+      this.claw.visible = true; this.claw.position.copy(w); this.claw.quaternion.setFromRotationMatrix(_mx.makeBasis(x, y, _o.crossVectors(x, y)));
+      this.palmOn = true; this.palmTop.copy(w).addScaledVector(y, 0.115).addScaledVector(x, 0.03); // between the fingers and the thumb
+      return;
+    }
+    if (!this.palm) { this.palm = makePalm('#4b4a40'); this.g.scene.add(this.palm); this.palmTop = this.palmTop || new THREE.Vector3(); }
     const wrist = M.ha[1].getWorldPosition(_v), grip = M.handR.getWorldPosition(_o);
     let dx = grip.x - wrist.x, dz = grip.z - wrist.z, l = Math.hypot(dx, dz);
     if (l < 0.02) { dx = -Math.sin(pl.bodyYaw); dz = -Math.cos(pl.bodyYaw); l = 1; }
