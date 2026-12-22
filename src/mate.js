@@ -1,6 +1,7 @@
 // The other operator: Reaper Two. He follows the player, never ahead of him, and is no part of the enemy's world: he is in
 // neither game.bots nor game.actors, so nobody sees, hears or shoots at him, and nothing he does is ever noticed.
-//  - on the move he keeps a few metres behind and to one side, and halted he stays where he is, however the player looks
+//  - he covers the player's flank: just behind his shoulder and out to one side, at the edge of the player's view, now and
+//    then dropping back to watch behind; he keeps to the side he is on and never crosses in front. Halted he stays put, however the player looks
 //    about him, unless a raised gun swings his way; where that is no place to walk, he goes the way the player
 //    went (a trail of points, with the walls climbed over and the ladders on the way)
 //  - he takes the player's stance, but in his own time, and halted he covers another way
@@ -21,7 +22,7 @@ const OUTFIT = {
   kit: { vest: '#6f7259', vc: 0.25, pouch: '#7b7a5e', poc: 0.35, pants: '#ddd6c2', web: '#45462f', strap: '#33342a', glove: '#262723', boot: '#4c4033', belt: '#2f3026', knee: '#3a3b2f' },
 };
 const GUN = 'ar'; // the MK18, as the player's
-const BACK = 3.1, SIDE = 2.0; // where he walks: metres behind the player, and to the side
+const BACK = 0.4, CAM = 3.1; // where he walks: metres behind the player's shoulder; how far behind him the player's own eye is (he is seen at the edge of that: see out)
 const NEAR = 130; // how far off he joins a fight
 const RUN = 7.7;
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _sc = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
@@ -158,12 +159,17 @@ export class Mate extends Actor {
     return by === undefined || Math.abs(y - by) < 0.9;
   }
   // The place he should be in now: behind the player and to the side, wherever there is room for it.
+  // How far out to the side that is: near the edge of the picture, whatever the shape of the screen, and as far from the
+  // middle of it on the side the camera stands to as on the other.
+  out(pl, s, back) { const c = this.game.camera, half = Math.atan(Math.tan((pl.baseFov || 78) * Math.PI / 360) * c.aspect); return clamp(Math.tan(half * 0.8) * (CAM - back), 1.8, 3.6) + 0.45 * s * (pl.sideCur ?? 1); }
   slot(pl, fight) {
     const f = this.fy, fx = -Math.sin(f), fz = -Math.cos(f), rx = Math.cos(f), rz = -Math.sin(f);
-    const back = (fight ? 1.8 : BACK) + this.jit[0], side = (fight ? 3.2 : SIDE) + this.jit[1], lead = this.moving ? 0.45 : 0;
+    const cur = (this.pos.x - pl.pos.x) * rx + (this.pos.z - pl.pos.z) * rz; if (Math.abs(cur) > 0.7) this.side = Math.sign(cur); // the side he is on already: he does not walk across
+    const rear = this.rear && !fight, back = (rear ? 2.7 : BACK) + this.jit[0], side = (fight ? 3.2 : rear ? 1.9 : 0) + this.jit[1], lead = this.moving ? 0.75 : 0;
     const px = pl.pos.x + pl.vel.x * lead, pz = pl.pos.z + pl.vel.z * lead;
-    for (const [s, k, b] of [[this.side, 1, 1], [this.side, 0.5, 1], [-this.side, 1, 1], [-this.side, 0.5, 1], [this.side, 0.2, 0.9]]) {
-      const x = px - fx * back * b + rx * side * k * s, z = pz - fz * back * b + rz * side * k * s;
+    // out on his flank; closer in where it is tight; then behind; and only then the other side
+    for (const [s, k, b] of [[this.side, 1, 0], [this.side, 0.65, 0], [this.side, 0.55, 1.6], [this.side, 0.2, 2.4], [-this.side, 1, 0.6], [-this.side, 0.55, 1.8]]) {
+      const w = (side > 1.5 ? side : this.out(pl, s, back) + side) * k, x = px - fx * (back + b) + rx * w * s, z = pz - fz * (back + b) + rz * w * s;
       if (!this.walk(pl.pos.x, pl.pos.y, pl.pos.z, x, z)) continue;
       this.side = s;
       return { x, z };
@@ -175,16 +181,25 @@ export class Mate extends Actor {
     // Looking round is free: he only re-forms when the player walks off, and only gives way to a gun that is up.
     const armed = pl.adsT > 0.3 || this.game.time - pl.lastShot < 1.5, on = ps > 0.6; this.still = ps < 0.5 ? this.still + dt : 0;
     if (!this.anchor) this.anchor = pl.pos.clone();
-    if (on && Math.hypot(pl.pos.x - this.anchor.x, pl.pos.z - this.anchor.z) > 2.2 || d > 6.5) this.form = true;
+    if (on && Math.hypot(pl.pos.x - this.anchor.x, pl.pos.z - this.anchor.z) > (ps > 3 ? 0.4 : 2.2) || d > 6.5) this.form = true;
     if (!on && !this.form) this.anchor.copy(pl.pos);
     // behind the way he is going; but backing off with the gun up, behind the gun
     const way = armed || busy ? pl.yaw : Math.atan2(-pl.vel.x, -pl.vel.z);
-    if (on) this.fy = dampAngle(this.fy, way, 3.2, dt);
-    if (this.slotT <= 0) { this.slotT = rnd(6, 13); this.jit = [rnd(-0.35, 0.9), rnd(-0.4, 0.8)]; }
+    // The formation faces the way the player looks (it is his view he keeps to the edge of), unless he is what is being looked at.
+    const cam = this.game.camera; cam.getWorldDirection(_c); _d.set(this.pos.x - cam.position.x, 0, this.pos.z - cam.position.z); const eyed = (_c.x * _d.x + _c.z * _d.z) / ((Math.hypot(_c.x, _c.z) * _d.length()) || 1) > 0.88;
+    this.eyedT = eyed ? 0 : (this.eyedT || 0) + dt; this.heldT = Math.abs(angleWrap(pl.yaw - (this.yawAt ?? pl.yaw))) < 0.5 ? (this.heldT || 0) + dt : 0; if (!this.heldT) this.yawAt = pl.yaw;
+    if (on && !(eyed && d < 6)) this.fy = dampAngle(this.fy, busy ? way : pl.yaw, 2.4, dt);
+    if (this.slotT <= 0) { this.slotT = rnd(7, 14); this.jit = [rnd(-0.3, 0.45), rnd(-0.3, 0.35)]; this.rear = R() < 0.12; } // (now and then he drops back and covers behind)
+    // The player has stopped and settled on another way to look: he comes round to the flank again, in his own time, and
+    // never while he is being looked at.
+    if (!on && !this.form && !busy && !armed && this.still > 3 && this.heldT > 3 && this.eyedT > 2.5 && Math.abs(angleWrap(pl.yaw - this.fy)) > 0.6 && (this.settleT = (this.settleT || 0) - dt) <= 0) { this.settleT = 6; this.fy = pl.yaw; this.rear = false; this.form = true; this.stroll = true; }
+    if (on || busy || !this.form) this.stroll = false;
     // in front of the barrel, or about to be walked into: a step to the nearer side, no more
-    const look = armed ? pl.yaw : way, fx = -Math.sin(look), fz = -Math.cos(look), al = dx * fx + dz * fz, across = dx * -fz + dz * fx;
-    const caught = Math.abs(this.pos.y - pl.pos.y) < 2.2 && (armed ? al > -0.2 && al < 40 && Math.abs(across) < Math.min(2.6, 1.1 + al * 0.14) : on && al > 0 && al < 4.5 && Math.abs(across) < 0.95);
-    const cap = this.prone ? 1.25 : this.wantCrouch ? 3.1 : RUN;
+    // (the player on the move with him standing in the picture: he clears it just the same)
+    const vx = -Math.sin(pl.yaw), vz = -Math.cos(pl.yaw), av = dx * vx + dz * vz, block = !armed && on && av > 0.1 && av < 7 && Math.abs(dx * -vz + dz * vx) < 1.25;
+    const look = armed || block ? pl.yaw : way, fx = -Math.sin(look), fz = -Math.cos(look), al = dx * fx + dz * fz, across = dx * -fz + dz * fx;
+    const caught = Math.abs(this.pos.y - pl.pos.y) < 2.2 && (armed ? al > -0.2 && al < 40 && Math.abs(across) < Math.min(2.6, 1.1 + al * 0.14) : block || (on && al > 0 && al < 4.5 && Math.abs(across) < 0.95));
+    const cap = this.prone ? 1.25 : this.wantCrouch ? 3.1 : RUN + (d > 3.6 ? 1.6 : 0); // (a burst to make up ground)
     let to = null, speed = 0, left = 0;
     if ((this.planT -= dt) <= 0) {
       this.planT = 0.2; this.plan = null;
@@ -214,10 +229,11 @@ export class Mate extends Actor {
       left = Math.hypot(to.x - this.pos.x, to.z - this.pos.z);
       const start = to.hurry || to.trail ? 0.3 : this.moving ? 0.35 : ps > 0.8 ? 0.7 : 1.5;
       if (left > start) {
-        speed = to.hurry ? (armed ? 3.2 : 3.6) : to.trail ? Math.max(ps, 2.2) + clamp(d - 4, 0, 5) : ps + clamp((left - 0.4) * 1.1, 0.5, 4.5);
+        speed = to.hurry ? (armed ? 3.2 : 3.6) : to.trail ? Math.max(ps, 2.2) + clamp(d - 4, 0, 5) : ps + clamp((left - 0.4) * 1.7, 0.4, 5);
+        if (this.stroll) speed = Math.min(speed, 1.5);
         speed = Math.min(speed, cap); if (this.flatT > 0) speed = 0;
         // he does not start on the same step as the player
-        if (!this.moving && !to.hurry) { this.leadT = (this.leadT ?? rnd(0.12, 0.45)) - dt; if (this.leadT > 0) speed = 0; }
+        if (!this.moving && !to.hurry) { this.leadT = (this.leadT ?? (ps > 4 ? rnd(0.05, 0.18) : rnd(0.12, 0.4))) - dt; if (this.leadT > 0) speed = 0; }
         if (speed) this.go = { x: to.x, z: to.z, speed, direct: true, near: true, keep: busy && speed < 4.5 };
       }
     }
@@ -309,7 +325,7 @@ export class Mate extends Actor {
       const a = pl.yaw + o, x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r; // (behind him is +sin, +cos)
       if (!this.walk(p.x, p.y, p.z, x, z)) continue;
       const y = P.groundAt(x, z, p.y + 1.2, 0.24); _a.set(x, y, z); if (W.inWater(x, z, y)) continue;
-      const s = Math.abs(o) + Math.abs(r - 3.6) * 0.4 + (unseen && this.inView(_a) ? 20 : 0); if (s < bs) { bs = s; best = _a.clone(); }
+      const s = Math.abs(Math.abs(o) - (unseen ? 0 : 1.3)) + Math.abs(r - (unseen ? 3.6 : 2.9)) * 0.4 + (unseen && this.inView(_a) ? 20 : 0); if (s < bs) { bs = s; best = _a.clone(); }
     }
     if (unseen && (!best || bs >= 20)) return false; // not while it would be seen: another moment
     this.pos.copy(best || p); if (!best) { this.pos.x += Math.sin(pl.yaw) * 0.8; this.pos.z += Math.cos(pl.yaw) * 0.8; }

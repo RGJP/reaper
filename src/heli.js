@@ -175,7 +175,7 @@ export class Helicopter {
     this.vel.set(0, 0, 0); this.onGround = this.landed = true;
     this.pos.y = g.physics.groundAt(this.pos.x, this.pos.z, this.pos.y + 2, 1);
     this.pitch = 0.05; this.roll = 0.25;
-    this.pose(0); if (!this.shattered) this.park();
+    this.pose(0); if (!this.shattered) this.park(); else this.unpark(); // (nothing left to walk into)
     if (!this.task.done) g.campaign.finish(this.task);
   }
 

@@ -557,6 +557,7 @@ export class Campaign {
     gn.dead = true;
     g.effects.explosion(at, 0.55); g.audio.explosion(at);
     shatter(gn.mesh, at, { keep: 0.35, pieces: 26, force: 1 });
+    for (const c of [...g.physics.query(gn.x - 0.2, gn.z - 0.2, gn.x + 0.2, gn.z + 0.2)]) if (c.type === 'box' && c.kind === 'static' && c.maxY > gn.y + 0.8 && c.maxY < gn.y + 3 && c.maxX - c.minX < 5 && c.maxZ - c.minZ < 5) g.physics.remove(c); // (gone, and nothing to walk into where it stood)
     const ci = g.world.culled.findIndex((c) => c.obj === gn.mesh); if (ci >= 0) g.world.culled.splice(ci, 1);
     gn.mesh.removeFromParent();
     if (g.campaign.lights) g.campaign.lights.blast(at, 1);
@@ -1083,7 +1084,7 @@ export class Campaign {
       if (c.c4) { c.c4.group.removeFromParent(); c.c4.dispose(); }
       const p = c.t.pos.clone(); p.y += 1.5;
       this.explode(p, c.t.blast, 260);
-      this.burning.push({ p: p.clone(), until: g.time + 90, t: 0 });
+      this.burning.push({ p: p.clone(), until: g.time + 6, t: 0 });
       this.finish(c.t);
     }
     const cam = g.camera.position;

@@ -472,9 +472,9 @@ export class CharacterModel {
     const td = s.touchdown || 0, tk = td > 0.88 ? (1 - td) / 0.12 : td > 0.45 ? 1 : td / 0.45, tdk = tk * tk * (3 - 2 * tk);
     this.tdk = onFeet ? tdk : 0;
     if (this.tdk > 0) { hipsY -= 0.42 * tdk; hipsZ += 0.1 * tdk; hipsRX -= 0.12 * tdk; torsoRX -= 0.62 * tdk; headX += 0.38 * tdk; hipsRY *= 1 - tdk; torsoRY *= 1 - tdk; }
-    if (s.drag && onFeet) { // bent low and leaning into it, every step a heave against the dead weight
+    if (s.drag && onFeet) { // upright, leaning into it, his weight ahead of his feet, every step a heave against the dead weight behind him
       const heave = Math.max(0, Math.sin(W * 2)) * Math.min(1, sp / 1.2);
-      torsoRX -= 0.62 + 0.1 * heave; hipsRX -= 0.18; hipsY -= 0.15 + 0.03 * heave; hipsZ += 0.06; torsoRY += 0.2; torsoRZ += 0.05 * Math.sin(W); headX += 0.42 - 0.08 * heave;
+      torsoRX -= 0.27 + 0.07 * heave; hipsRX -= 0.1; hipsY -= 0.05 + 0.02 * heave; hipsZ += 0.03; torsoRY += 0.2; torsoRZ += 0.05 * Math.sin(W);
     }
     if (s.flashed && onFeet) { torsoRX -= 0.55; hipsY -= 0.08; hipsRX -= 0.15; headX += 0.5; torsoRZ += Math.sin(this.clock * 3.1) * 0.08; torsoRY += Math.sin(this.clock * 1.7) * 0.12; } // doubled over, reeling
     if (s.leanF !== undefined && onFeet) { // the weight goes ahead of the feet setting off, back over the heels stopping, into a turn
@@ -497,7 +497,7 @@ export class CharacterModel {
     // ---- head: looks where its owner does, however the body is bent; cheek down on the stock to aim ----
     const aimed = gun ? rdy * (1 - this.rel) * (1 - (this.blk || 0)) : 0, look = lim(s.look || 0, -1.25, 1.25);
     if (!s.use) {
-      _qh.setFromEuler(_ey.set(s.pitch * 0.75 - 0.2 * aimed + headX - this.rel * 0.3, look * (0.85 + 0.15 * rdy) + 0.05 * aimed + this.rel * 0.12, headZ - 0.2 * aimed));
+      _qh.setFromEuler(_ey.set((s.drag ? s.pitch * 0.15 - 0.4 : s.pitch * 0.75) - 0.2 * aimed + headX - this.rel * 0.3, look * (0.85 + 0.15 * rdy) + 0.05 * aimed + this.rel * 0.12, headZ - 0.2 * aimed));
       _q2.copy(inv).multiply(_qh);
       const bent = 2 * Math.acos(Math.min(1, Math.abs(_q2.w))); if (bent > 1.15) _q2.slerp(_q.identity(), 1 - 1.15 / bent); // necks only go so far
       this.head.quaternion.slerp(_q2, k);

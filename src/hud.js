@@ -326,7 +326,7 @@ export class HUD {
     setText(this.el.shieldTxt, Math.ceil(pl.shield));
     // hurt at all: a pulsing red tag beside the bars until a dressing goes on
     if (!this.el.bleed) { this.el.bleed = document.createElement('div'); this.el.bleed.id = 'bleed'; document.getElementById('vitals').appendChild(this.el.bleed); }
-    const bl = !pl.alive ? '' : Math.ceil(pl.health) < 100 ? 'BLEEDING INJURY <i>use a bandage</i>' : '';
+    const bl = !pl.alive ? '' : Math.ceil(pl.health) < 100 ? 'INJURED <i>use a bandage</i>' : '';
     setHTML(this.el.bleed, bl); setStyle(this.el.bleed, 'display', bl ? 'block' : 'none');
 
     this.renderHotbar(pl);

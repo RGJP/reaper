@@ -1,7 +1,7 @@
 // Things blown up come apart. The model itself is cut into chunks (its triangles, sorted into a grid
 // sized so a truck or a radar makes a few dozen pieces), charred, and thrown out from the blast: they
-// tumble, some trail fire and smoke, bounce and come to rest, and after a minute the field of wreckage
-// sinks away. What stood lowest stays where it was, burnt black, and burns for a while. The blast itself
+// tumble, some trail fire and smoke, bounce, and are gone, each in a puff of its own, while the smoke of the blast
+// is still in the air. When it has cleared nothing is left: no wreckage, no stump. The blast itself
 // is a big one: a fireball, a column of smoke, and a cook-off or two in the moments after.
 import * as THREE from 'three';
 import { vertexMat } from './merge.js';
@@ -15,6 +15,7 @@ export class Debris {
 
   // obj: the Object3D to blow apart (its visible meshes); at: the centre of the blast (world)
   shatter(obj, at, o = {}) {
+    if (o.quiet) return; // blown in an earlier session: there is nothing left of it
     obj.updateWorldMatrix(true, true);
     const P = [], N = [], C = [];
     obj.traverse((m) => {
@@ -28,7 +29,7 @@ export class Debris {
         const k = idx ? idx.getX(i) : i;
         _v.fromBufferAttribute(pos, k).applyMatrix4(m.matrixWorld); P.push(_v.x, _v.y, _v.z);
         _n.fromBufferAttribute(nor, k).applyMatrix3(_m3).normalize(); N.push(_n.x, _n.y, _n.z);
-        if (col) C.push(col.getX(k), col.getY(k), col.getZ(k)); else C.push(base.r, base.g, base.b);
+        if (col) C.push(col.getX(k), col.getY(k), col.getZ(k)); else if (base) C.push(base.r, base.g, base.b); else C.push(0.12, 0.12, 0.12);
       }
     });
     const tris = P.length / 9;
@@ -51,7 +52,6 @@ export class Debris {
     }
     const g = this.g, force = o.force ?? 1;
     for (const [key, ts] of cells) {
-      if (o.quiet && key !== 'keep') continue; // long since blown: only the stump is left
       // the piece's own geometry, about its own middle so it can tumble
       let mx = 0, my = 0, mz = 0;
       for (const t of ts) for (let k = 0; k < 3; k++) { const j = t * 9 + k * 3; mx += P[j]; my += P[j + 1]; mz += P[j + 2]; }
@@ -70,16 +70,16 @@ export class Debris {
       geo.computeBoundingSphere();
       const mesh = new THREE.Mesh(geo, vertexMat); mesh.position.set(mx, my, mz); mesh.castShadow = ts.length > 6; mesh.receiveShadow = true;
       g.scene.add(mesh);
-      if (key === 'keep') { this.list.push({ mesh, rest: true, stump: true, t: 0, life: o.quiet ? 1e9 : o.stumpLife ?? 240 }); continue; }
+      if (key === 'keep') { this.list.push({ mesh, rest: true, t: 0, life: 2.6, size: geo.boundingSphere.radius, at: mesh.position.y }); continue; }
       // thrown out from the blast, harder the nearer and the lighter
       const dx = mx - at.x, dy = my - at.y, dz = mz - at.z, d = Math.hypot(dx, dy, dz) || 1, size = geo.boundingSphere.radius;
       const sp = (7 + Math.random() * 11) * force / Math.max(0.6, Math.sqrt(size * 1.6)) * (1.3 - Math.min(0.6, d / 12));
       const vel = new THREE.Vector3(dx / d * sp + (Math.random() - 0.5) * 4, Math.abs(dy / d) * sp * 0.6 + 5 + Math.random() * 9 * force, dz / d * sp + (Math.random() - 0.5) * 4);
       const spin = new THREE.Vector3((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14).multiplyScalar(1 / Math.max(0.5, size));
-      this.list.push({ mesh, vel, spin, rest: false, t: 0, life: 50 + Math.random() * 20, size, fire: Math.random() < 0.35 ? 1.5 + Math.random() * 3 : 0, smokeT: 0, bounces: 0 });
+      this.list.push({ mesh, vel, spin, rest: false, t: 0, life: 2.4 + Math.random() * 2.2, size, fire: Math.random() < 0.35 ? 1.5 + Math.random() * 3 : 0, smokeT: 0, bounces: 0 });
     }
-    while (this.list.length > 220) this.drop(this.list.findIndex((p) => !p.stump));
-    if (!o.quiet) this.boom(at, (x1 - x0 + z1 - z0) / 2, y1 - y0, o);
+    while (this.list.length > 220) this.drop(0);
+    this.boom(at, (x1 - x0 + z1 - z0) / 2, y1 - y0, o);
   }
 
   // the blast that goes with it: bigger than a grenade's, a pillar of smoke, and cook-offs after
@@ -99,7 +99,7 @@ export class Debris {
     const n = o.cookoffs ?? 2;
     for (let i = 0; i < n; i++) this.later.push({ t: 0.35 + Math.random() * 1.6 + i * 0.4, p: new THREE.Vector3(at.x + (Math.random() - 0.5) * span, at.y + Math.random() * height * 0.6, at.z + (Math.random() - 0.5) * span), k: k * (0.45 + Math.random() * 0.3), sound: i === 0 });
     const C = g.campaign;
-    if (C && C.burning) for (let i = 0; i < 2; i++) C.burning.push({ p: new THREE.Vector3(at.x + (Math.random() - 0.5) * span * 0.6, at.y - 0.6, at.z + (Math.random() - 0.5) * span * 0.6), until: g.time + 100 + i * 30, t: 0 });
+    if (C && C.burning) for (let i = 0; i < 2; i++) C.burning.push({ p: new THREE.Vector3(at.x + (Math.random() - 0.5) * span * 0.6, at.y - 0.6, at.z + (Math.random() - 0.5) * span * 0.6), until: g.time + 5 + i * 1.5, t: 0 });
   }
 
   drop(i) { if (i < 0) return; const p = this.list[i]; p.mesh.removeFromParent(); p.mesh.geometry.dispose(); this.list.splice(i, 1); }
@@ -114,10 +114,10 @@ export class Debris {
     for (let i = this.list.length - 1; i >= 0; i--) {
       const p = this.list[i], m = p.mesh;
       p.t += dt;
-      if (p.t > p.life) { // sunk away into the ground
-        m.position.y -= dt * 0.25;
-        if (p.t > p.life + 3) this.drop(i);
-        continue;
+      if (p.t > p.life) { // consumed: a breath of smoke over it, and it dwindles to nothing inside that
+        if (!p.going) { p.going = true; for (let n = 0; n < (p.size > 0.9 ? 3 : 1); n++) { const q = E.soften(m.position.x + (Math.random() - 0.5) * p.size, m.position.y + 0.1, m.position.z + (Math.random() - 0.5) * p.size, 0x35312d, 0.7 + p.size * 0.9, 1.8); q.grow = 2.4; q.alpha = 0.5; q.rise = 0.9; } }
+        const k = Math.max(0, 1 - (p.t - p.life) / 0.9); if (k <= 0) { this.drop(i); continue; }
+        m.scale.setScalar(k * (2 - k)); if (p.rest) m.position.y -= dt * p.size * 0.35;
       }
       if (p.fire > 0 && (p.smokeT -= dt) <= 0) {
         p.smokeT = 0.07; p.fire -= 0.07 * (p.rest ? 0.5 : 1);

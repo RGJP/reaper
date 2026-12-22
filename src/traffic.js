@@ -360,7 +360,7 @@ export class Traffic {
       shatter(v.mesh.body, _e.copy(v.pos).setY(v.pos.y + 0.9), { keep: 0.55, pieces: 30 }); // blown to pieces (see debris.js)
       v.mesh.hull.visible = false; for (const w of v.mesh.wheels) w.visible = false; if (v.mesh.cab) v.mesh.cab.glass.visible = v.mesh.cab.col.visible = false;
       this.collide(v, false);
-      this.c.burning.push({ p: v.pos.clone().setY(v.pos.y + 1.5), until: this.g.time + 120, t: 0 });
+      this.c.burning.push({ p: v.pos.clone().setY(v.pos.y + 1.5), until: this.g.time + 6, t: 0 });
       if (inside) for (const b of v.crew) { b.reserve = false; b.alive = false; b.mode = 'off'; }
     }
   }

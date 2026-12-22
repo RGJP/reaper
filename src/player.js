@@ -36,9 +36,9 @@ export const SLOTS = 10;
 const SLOT_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus', 'Equal'];
 const ISSUE = { ar: 2, smg: 1, sniper: 1, pistol: 1 }; // the fit each gun is issued in
 const TAKEDOWN = 1.15, STAB = 0.42, INTERRO = 3.4; // seconds a takedown lasts, and when the knife goes in
-// dragging a body by the wrist: walking speeds; how far the dead man's chest stays from the hand that holds
+// dragging a body by the wrist, on his feet: walking speed; how far the dead man's chest stays from the hand that holds
 // him (his arm, pulled taut), and from his chest to his hips
-const DRAG = { walk: 1.7, crouch: 1.15, reach: 0.42, back: 0.5 };
+const DRAG = { walk: 2.9, reach: 0.42, back: 0.5 };
 export const LADDER = { d: 0.42, gap: 0.4, speed: 1.75, fast: 2.6, slide: 5.2 }; // stand-off from the rungs, rung spacing, climb speeds, and down the rails
 const JUMP = 5.4, TIRED = 30; // stamina to get back before sprinting again
 
@@ -468,7 +468,7 @@ export class Player extends Actor {
     // his rifle stays where it fell: taken off the body into the world, just as it lies
     if (b.heldObj && b.heldObj.parent) { g.scene.attach(b.heldObj); b.heldObj = null; b.gun = null; b.model.muzzle = null; }
     b.animState.hauled = { hand: this.drag.hand, swing: 0, speed: 0, dist: 0 };
-    this.sprinting = false; this.adsT = 0; this.reloadT = 0; this.useT = 0; this.coinAim = this.fragAim = false;
+    this.crouch = this.prone = false; this.sprinting = false; this.adsT = 0; this.reloadT = 0; this.useT = 0; this.coinAim = this.fragAim = false;
     g.audio.cloth(); g.audio.gear();
   }
   dropBody() {
@@ -480,12 +480,12 @@ export class Player extends Actor {
   }
   // Whether the hold is lost, and the scrape of a body over the ground.
   updateDrag(dt) {
-    const g = this.game, d = this.drag, b = d.b;
+    const g = this.game, d = this.drag, b = d.b; this.crouch = false; // (nobody hauls a man along from a squat)
     if (b.mode !== 'dead' || !this.alive || this.riding || this.climb || this.vault || this.finisher || this.prone || this.chute || this.mode !== 'ground') { this.dropBody(); return; }
     this.sprinting = false;
     // boots and a body scraping over the ground: quiet, but not silent
     const sp = Math.hypot(this.vel.x, this.vel.z);
-    if (sp > 0.4 && (d.scuff -= dt * sp) <= 0) { d.scuff = 1.6; g.campaign.noise(this.pos, this.crouch ? 2.5 : 4); g.audio.drag && g.audio.drag(); }
+    if (sp > 0.4 && (d.scuff -= dt * sp) <= 0) { d.scuff = 1.6; g.campaign.noise(this.pos, 4); g.audio.drag && g.audio.drag(); }
   }
   // After the operator's own pose: the body follows the hand that holds it. Ground friction takes
   // the slide out of it, his arm hauls the chest after the hand, and the hips follow the chest at the
@@ -883,7 +883,7 @@ export class Player extends Actor {
     const held = this.held(), ads = held && ADS_SPEED[held.id] || SPEED.ads;
     let speed = this.prone ? SPEED.prone : this.adsT > 0.5 ? (this.crouch ? Math.min(SPEED.crouch, ads * 0.7) : ads) : this.crouch ? SPEED.crouch : this.sprinting ? SPEED.sprint : SPEED.jog;
     if (this.useT > 0) speed = Math.min(speed, SPEED.heal);
-    if (this.drag) speed = Math.min(speed, this.crouch ? DRAG.crouch : DRAG.walk); // hauling a dead weight
+    if (this.drag) speed = Math.min(speed, DRAG.walk); // hauling a dead weight
     if (this.task) speed = this.task.kind === 'plant' ? 0 : Math.min(speed, SPEED.heal);
     if (f < 0) speed *= 0.8;
     if (inWater) speed *= 0.6;
