@@ -38,7 +38,7 @@ export class Opening {
     // (a picture can take a moment to be drawn the first time: that is done while the screen is black)
     if (b.shot) { this.shot(b.shot); this.after(120, () => g.fadeBlack(false, 1.3)); } else g.audio.farFight(true);
     const words = b.lines.join(' ').replace(/<[^>]*>/g, ' ').split(/\s+/).length;
-    if (!last) this.after(3500 + words * 420, () => this.next());
+    if (!last) this.after(3200 + words * 370, () => this.next());
   }
   next() {
     if (!this.on || this.busy || this.i >= OPENING.length - 1) return;

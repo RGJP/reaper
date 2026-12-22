@@ -154,6 +154,15 @@ export class Stage {
     if (name === 'shells') { const p = task(base('Timberline Depot'), 'ammo').pos, v = this.angle(p.x, p.y + 1, p.z, 5.2, 1.3);
       return { secs: 16, fov: 36, alive: true, start: () => this.light({ ...TOD.dawn, ...GREY }, 6.4, v.a + 1.3, 0.3, WX.clear, HAZE, LOOK),
         cam: (k) => { const a = v.a + lerp(-0.16, 0.16, k), r = v.r * lerp(1.08, 0.9, Math.min(1, k)); _c.set(p.x + Math.sin(a) * r, v.y, p.z + Math.cos(a) * r); _a.set(p.x - Math.cos(a) * r * 0.13, p.y + 0.42, p.z + Math.sin(a) * r * 0.13); } }; }
+    if (name === 'crate') { const p = task(base('Timberline Depot'), 'ammo').pos, v = this.angle(p.x, p.y + 1, p.z, 3.7, 1.1, this.angle(p.x, p.y + 1, p.z, 5.2, 1.3).a + 1.1); // the same stack, close to
+      return { secs: 14, fov: 30, alive: true, start: () => this.light({ ...TOD.dawn, ...GREY }, 6.4, v.a + 1.1, 0.24, WX.clear, HAZE, LOOK),
+        cam: (k) => { const a = v.a + lerp(0.12, -0.1, k); _c.set(p.x + Math.sin(a) * v.r, v.y, p.z + Math.cos(a) * v.r); _a.set(p.x - Math.cos(a) * v.r * 0.14, p.y + 0.62, p.z + Math.sin(a) * v.r * 0.14); } }; }
+    if (name === 'camp') { const p = task(base('Camp Halberd'), 'heli').pos, v = this.angle(p.x, p.y + 1.5, p.z, 15, 1.2); // Corvane's headquarters, across the helicopter on its pad
+      return { secs: 16, fov: 38, alive: true, start: () => this.light({ ...TOD.dawn, ...COLD, exp: 1.5 }, 6, v.a + 0.3, 0.12, WX.clear, HAZE, LOOK),
+        cam: (k) => { const a = v.a + lerp(-0.14, 0.12, k); _c.set(p.x + Math.sin(a) * v.r, v.y, p.z + Math.cos(a) * v.r); _a.set(p.x - Math.cos(a) * v.r * 0.1, p.y + 1.3, p.z + Math.sin(a) * v.r * 0.1); } }; }
+    if (name === 'deal') { const q = base('Timberline Depot').poi, v = this.angle(q.x, q.h + 2, q.z, q.half + 14, 17); // over the wire of the depot, by night
+      return { secs: 18, fov: 40, alive: true, start: () => this.light({ ...TOD.dawn, ...COLD, light: 0.34, exp: 1.6 }, 5.5, v.a + 0.5, 0.2, WX.clear, { color: '#2c3a46', near: 15, far: 240 }, LOOK),
+        cam: (k) => { const a = v.a + lerp(-0.1, 0.1, k); _c.set(q.x + Math.sin(a) * v.r, v.y, q.z + Math.cos(a) * v.r); _a.set(q.x, q.h - 3, q.z); } }; }
     if (name === 'launcher') { const p = task(base('Fort Copper Ridge'), 'sam').pos, v = this.angle(p.x, p.y + 2, p.z, 12, 0.4);
       return { secs: 16, fov: 36, alive: true, start: () => this.light({ ...TOD.dawn, ...GREY }, 6.4, v.a + 0.4, 0.16, WX.clear, HAZE, LOOK),
         cam: (k) => { const a = v.a + lerp(0.12, -0.12, k); _c.set(p.x + Math.sin(a) * v.r, v.y - 0.3, p.z + Math.cos(a) * v.r); _a.set(p.x - Math.cos(a) * v.r * 0.1, p.y + 2.1, p.z + Math.sin(a) * v.r * 0.1); } }; }

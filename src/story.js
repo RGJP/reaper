@@ -19,10 +19,10 @@ export const INTRO = {
   tag: `${OP} // FRAGO 2 // KESTREL ISLAND // H+31`,
   title: 'Change of Mission',
   body: [
-    `<b>Background.</b> Corvane Group is a private military company that holds Kestrel Island under a port security contract. Five weeks ago it took delivery of fifty-six 155 mm binary nerve agent shells, stolen from a stockpile awaiting destruction. Corvane is selling them to a foreign intelligence officer we track as SALTMARSH.`,
+    `<b>Background.</b> Corvane Group is a private military company. It was hired two years ago to guard the port on Kestrel Island and has controlled the whole island since. Five weeks ago it took delivery of fifty-six 155 mm binary nerve agent shells, a Cold War type named Nightjar, stolen in transit to a disposal site. Corvane is selling them for forty million dollars to a foreign intelligence officer we track as SALTMARSH.`,
     `<b>What happened.</b> Reaper, a four-man team, went ashore to put eyes on the handover at Timberline Depot, confirm the shells and stop the sale. Corvane knew you were coming. The team walked into a prepared ambush 400 metres short of the objective. Reaper Three, Sergeant First Class Marcus Hale, and Reaper Four, Staff Sergeant Owen Whitlock, were killed in action. You and Reaper Two broke contact and went to ground on the west coast. That was thirty-one hours ago.`,
     `<b>Extraction.</b> The aircraft sent for you was tracked by a surface-to-air missile system at Fort Copper Ridge and had to turn back. Nothing flies to Kestrel while that launcher works, and since the ambush the coast is watched too closely for a boat.`,
-    `<b>Mission.</b> The handover did not happen, and the shells are still on the island, split between sites. You are the only force in reach of them. Reaper One and Reaper Two will locate and destroy all fifty-six shells, take down the air defence, and eliminate those running the sale. Extraction follows once the airspace is open and the count is closed.`,
+    `<b>Mission.</b> The ambush ended the handover before any money was paid. The shells are still on the island, split between sites. You are the only force in reach of them. Reaper One and Reaper Two will locate and destroy all fifty-six shells, take down the air defence, and eliminate those running the sale. Extraction follows once the airspace is open and the count is closed.`,
     `<b>Reaper Two</b> is on your shoulder with a suppressed MK18. Mark a man and Two holds on him until you give the word or fire yourself. If it goes loud, he fights alongside you.`,
   ],
   sign: `${HANDLER}: They think you are dead or running. Use that for as long as it lasts.`,
@@ -31,11 +31,14 @@ export const INTRO = {
 // The opening, told before a new campaign (opening.js): a picture of the island (stage.js openingShot; none: a black screen
 // and the fight heard from far off) and a few lines over it.
 export const OPENING = [
-  { shot: 'island', tag: 'Kestrel Island', lines: ['A private army holds this island. Corvane Group, under contract to guard the port.'] },
-  { shot: 'shells', lines: ['Five weeks ago Corvane took delivery of fifty-six stolen nerve agent shells.', 'It is selling them to a foreign intelligence officer. We know him only as SALTMARSH.'] },
-  { shot: null, pace: 2.4, lines: ['Reaper, a team of four, went ashore to stop the sale. Corvane was waiting for them.', 'Sergeant First Class Marcus Hale<span>Reaper Three. Killed in action.</span>', 'Staff Sergeant Owen Whitlock<span>Reaper Four. Killed in action.</span>'] },
-  { shot: 'launcher', lines: ['The aircraft sent for the two survivors was tracked by this launcher and had to turn back.', 'Nothing flies to Kestrel while it works.'] },
-  { shot: 'overlook', tag: 'Thirty-one hours after the ambush', lines: ['The shells are still here. You and Reaper Two are the only force in reach of them.', 'Destroy all fifty-six. Take down the air defence. Then get off this island.'] },
+  { shot: 'island', tag: 'Kestrel Island', lines: ['A few hundred people, one port, no army of its own.', 'Two years ago its government hired a private company to guard the harbour. The company took the island.'] },
+  { shot: 'camp', tag: 'Corvane Group', lines: ['Former soldiers from a dozen armies. Most were thrown out of the last one.', 'They run a checkpoint on every road. Islanders who ask questions are taken from their homes at night.'] },
+  { shot: 'shells', tag: 'Nightjar', lines: ['Five weeks ago Corvane brought in fifty-six artillery shells, stolen on their way to be destroyed.', 'Nightjar is a Cold War design. Each shell holds two chemicals, kept apart until it is fired. In flight they become nerve agent.'] },
+  { shot: 'crate', lines: ['It has no colour and no smell. One shell over a crowded street would kill hundreds.', 'Fifty-six would empty a city.'] },
+  { shot: 'deal', tag: 'The sale', lines: ['The buyer is a foreign intelligence officer. We know him only as SALTMARSH.', 'Forty million dollars, paid once he had seen the shells. The handover was set for this depot, after dark.'] },
+  { shot: null, pace: 2.4, lines: ['Reaper, a team of four, went ashore to stop it. Corvane knew they were coming.', 'Sergeant First Class Marcus Hale<span>Reaper Three. Killed in action.</span>', 'Staff Sergeant Owen Whitlock<span>Reaper Four. Killed in action.</span>'] },
+  { shot: 'launcher', lines: ['The gunfire ended the sale. No money changed hands, and Corvane moved the shells before dawn.', 'The aircraft sent for the two survivors was tracked by this launcher and had to turn back.'] },
+  { shot: 'overlook', tag: 'Thirty-one hours after the ambush', lines: ['Corvane still has the shells, and SALTMARSH still wants them. You and Reaper Two are the only force in reach.', 'Destroy all fifty-six. Take down the air defence. Then get off this island.'] },
 ];
 
 // Per site: the briefing (tag, situation, the objectives with their label and reason, the operations centre's
