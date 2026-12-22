@@ -523,7 +523,6 @@ export function buildSoldier(o, fine = true) {
     helmet(S, { H, Hz, fine, shell: '#e2d9bd', cam: 0.85, rail: '#3b3a31', highCut: true, ears: '#54563f', trim: true });
   } else if (o.helmet) {
     helmet(S, { H, Hz, fine, shell: o.helmet, cam: 0.5, rail: '#24262a', ears: '#26282a', goggles: true });
-    if (heavy) S.loft([[0, H + 0.1, Hz - 0.006, 0.1, 0.135, 'head', '#2b3438'], [0, H + 0.17, Hz - 0.004, 0.108, 0.142, 'head', '#46555b'], [0, H + 0.25, Hz, 0.11, 0.14, 'head', '#2b3438']], { seg: 8, from: 0.3, to: 0.7 });
   } else if (o.cap) {
     S.loft([[0, H + 0.222, Hz + 0.002, 0.09, 0.114, 'head', o.cap, 0.6], [0, H + 0.262, Hz + 0.004, 0.092, 0.115, 'head', o.cap, 0.6], [0, H + 0.308, Hz + 0.008, 0.083, 0.1, 'head', o.cap, 0.6], [0, H + 0.335, Hz + 0.01, 0.05, 0.06, 'head', o.cap, 0.6], [0, H + 0.342, Hz + 0.01, 0.01, 0.01, 'head', o.cap, 0.6]], { seg: fine ? 14 : 8, cap0: false });
     S.chunk(0.13, 0.012, 0.085, 0, H + 0.23, Hz - 0.14, o.cap, 'head', { cam: 0.6, rx: 0.16, cut: 0.4 });
@@ -632,7 +631,7 @@ function headMesh(S, o, { H, Hz, fine, skin, hair, oper }) {
       S.chunk(0.026, 0.0055, 0.009, s * 0.032, H + 0.2045, Hz - 0.089, skin, 'head', { cut: 0.4, ry: s * 0.2, rx: -0.3 });
       S.chunk(0.032, 0.006, 0.008, s * 0.034, H + 0.219, Hz - 0.099, hair, 'head', { cut: 0.4, ry: s * 0.28, rz: s * -0.1 });
     }
-  } else if (!o.heavy) glasses(S, { H, Hz, fine, tint: oper ? '#10180f' : '#0c0e11' });
+  } else glasses(S, { H, Hz, fine, tint: oper ? '#10180f' : '#0c0e11' });
 }
 // Wraparound shooting glasses: two dark lenses in one curve round the face, a frame along the top edge only,
 // and arms back to the ears.
