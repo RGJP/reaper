@@ -9,9 +9,8 @@ import { clamp, damp } from './util.js';
 import { BOUND as EDGE, STEP } from './physics.js';
 
 export const BIKE_COOLDOWN = 20;
-// PULL: gravity for the bike (a little over the real thing, so that a jump hangs but does not float); TYRE: grip of the
-// back tyre on the ground, which no engine gets past; SPRING: how far the wheels drop before they leave the ground
-const PULL = 13, TYRE = 0.82, SPRING = 0.09, AXLE = 0.62, _foot = { y: 0, a: 0, v: new THREE.Vector3() };
+// PULL: gravity for the bike (a little over the real thing, so that a jump hangs but does not float); SPRING: how far the wheels drop before they leave the ground
+const PULL = 13, BRAKES = 14, SPRING = 0.09, AXLE = 0.62, _foot = { y: 0, a: 0, v: new THREE.Vector3() };
 const MAX_SPEED = 24, BOOST_SPEED = 32, REVERSE = 6;
 export const BIKE_SCALE = 0.86; // the model is drawn oversize: this brings it to a real enduro's (21-inch front wheel, seat at 0.9 m)
 
@@ -122,8 +121,7 @@ export class Motorbike {
     const f = P.groundAt(x + fx, z + fz, top, 0.12), b = P.groundAt(x - fx, z - fz, top, 0.12), m = P.groundAt(x, z, top, r);
     _foot.y = Math.max(m, Math.min((f + b) / 2, m + 0.3)); _foot.a = Math.atan2(f - b, 2 * AXLE); return _foot;
   }
-  // The motorbike. Its speed runs along the ground it is on. The engine is strong but the back tyre can only push so
-  // hard, and the hill pulls against it: a slope takes speed off you, a steep one stops you, and you roll back. Over a
+  // The motorbike. Its speed runs along the ground it is on, and it goes up whatever it is pointed at. Over a
   // crest the bike keeps going the way it was going: once the ground drops away faster than it falls, it is in the air.
   update(dt, input) {
     const g = this.game, P = g.physics, riding = !!this.rider && input, k = (c) => riding && input.down(c);
@@ -138,18 +136,16 @@ export class Motorbike {
       this.yaw += this.steer * (this.onGround ? this.grip * Math.min(1, sp / 4) / (1 + sp / 22) * Math.sign(this.speed || 1) : 0.7) * h;
       const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
       if (this.onGround) {
-        const a = this.footing(this.pos.x, this.pos.z, this.pos.y).a, hill = PULL * Math.sin(a), hold = TYRE * PULL * Math.cos(a) * (1 - clamp(2.2 * (Math.abs(Math.sin(a)) - 0.42), 0, 0.95)); // (loose on a steep face, and less and less weight on the front)
-        let push = 0;
-        if (thr > 0) push = this.speed < -0.5 ? hold : clamp(this.power * (1 - (this.speed / cap) ** 2 * Math.sign(this.speed)), -10, hold);
-        else if (thr < 0) push = this.speed > 0.5 ? -Math.max(hold, 9) : -Math.min(hold, 7 * (1 - sp / REVERSE));
-        else push = -Math.sign(this.speed) * Math.min(sp / h, (riding ? 0.7 : 4) + 0.011 * sp * sp);
-        if (brake) push = -Math.sign(this.speed) * Math.min(sp / h, hold);
-        const bump = this.speed * (a - (this.wasA ?? a)) / h; this.wasA = a; // how hard the ground is turning it upward
-        if (bump > 45) this.speed -= Math.sign(this.speed) * Math.min(sp, (bump - 45) * 0.35 * h); // (more than the springs can take: the foot of a bank stops it like a wall)
-        if (a > 0.75 && this.speed > 0) push -= 45 * (a - 0.75); // too steep to ride at all: it digs in and scrubs off its speed
-        this.speed += (push - hill) * h;
-        if (thr <= 0 && Math.abs(this.speed) < 0.5 && Math.abs(a) < 0.62 && !(thr < 0)) this.speed = 0; // a boot down: it does not creep away
-        this.speed = clamp(this.speed, thr > 0 || brake ? Math.min(-3, this.speed * (1 - 3 * h)) : -REVERSE * 1.6, 42); // (sliding back with the wheel turning or locked, it drags)
+        const a = this.footing(this.pos.x, this.pos.z, this.pos.y).a, up = Math.sin(a) * Math.sign(this.speed || 1); this.wasA = a;
+        // it climbs anything: a hill only takes some of its top speed, half of it on the steepest, and never stops it
+        const top = cap * (1 - 0.5 * Math.max(0, thr > 0 ? Math.sin(a) : 0));
+        if (thr > 0) this.speed += (this.speed < 0 ? BRAKES : clamp(this.power * 1.9 * (1 - this.speed / top), -9, this.power)) * h;
+        else if (thr < 0) this.speed -= (this.speed > 0.5 ? BRAKES : this.speed > -REVERSE ? 7 : 0) * h;
+        else this.speed -= Math.sign(this.speed) * Math.min(sp, (riding ? 0.7 + 0.011 * sp * sp : 4) * h);
+        if (brake) this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), BRAKES * h);
+        if (up < 0 || thr === 0) this.speed -= PULL * 0.55 * Math.sin(a) * h; // downhill it runs away with you; off the throttle a climb slows it
+        if (thr === 0 && Math.abs(this.speed) < 0.6) this.speed = 0; // a boot down: it does not creep away
+        this.speed = clamp(this.speed, -REVERSE, 42);
         this.vel.set(fx * this.speed * Math.cos(a), this.vel.y, fz * this.speed * Math.cos(a));
       } else this.vel.y -= PULL * h;
       // one step along
@@ -160,8 +156,7 @@ export class Motorbike {
         if (got < hs * 0.45) { wall = Math.max(wall, hs - got); const q = Math.max(0, got / hs) * 0.3; this.speed *= q; this.vel.x *= q; this.vel.z *= q; }
       }
       if (this.onGround) {
-        const y0 = this.pos.y, F = this.footing(this.pos.x, this.pos.z, y0), rise = (F.y - y0) / h, free = this.vel.y - PULL * h, due = Math.abs(this.speed) * Math.sin(Math.abs(this.wasA || 0)) + 0.02, vy = Math.min(rise, due + 1.5);
-        if (rise > due) this.speed = Math.sign(this.speed) * Math.sqrt(Math.max(0, this.speed ** 2 - 2 * PULL * (rise - due) * h - (rise - due) * sp * h * 2)); // (height is never free)
+        const y0 = this.pos.y, F = this.footing(this.pos.x, this.pos.z, y0), free = this.vel.y - PULL * h, vy = Math.min((F.y - y0) / h, sp * Math.sin(Math.abs(this.wasA)) + 1.5);
         // the weight goes on up (or level) while the wheels follow the ground down, as far as the springs let them
         this.vel.y = Math.max(vy, free); this.gap = vy >= free ? 0 : (this.gap || 0) + (free - vy) * h;
         if (this.gap > SPRING && sp > 3) { this.onGround = false; this.pos.y = F.y + this.gap; this.gap = 0; this.airT = 0; this.vel.y = clamp(this.vel.y, -30, 20); }
@@ -171,7 +166,7 @@ export class Motorbike {
         const F = this.footing(this.pos.x, this.pos.z, Math.max(y0, this.pos.y));
         if (this.pos.y <= F.y) { // down. What matters is how squarely it meets the ground: a downslope takes it softly
           const c = Math.cos(F.a), s = Math.sin(F.a), along = (this.vel.x * fx + this.vel.z * fz) * c + this.vel.y * s, hit = Math.max(0, (this.vel.x * fx + this.vel.z * fz) * s - this.vel.y * c);
-          this.pos.y = F.y; this.onGround = true; this.gap = 0; this.wasA = F.a; this.speed = along * (1 - clamp((hit - 5) / 30, 0, 0.6)); this.vel.y = this.speed * s; this.landed(hit);
+          this.pos.y = F.y; this.onGround = true; this.gap = 0; this.wasA = F.a; this.speed = along * (1 - clamp((hit - 8) / 40, 0, 0.3)); this.vel.y = this.speed * s; this.landed(hit);
           if (this.game.player.ride !== this && riding) return; // thrown off
         }
       }
