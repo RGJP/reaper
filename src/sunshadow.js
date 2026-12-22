@@ -15,7 +15,9 @@ export function slimMap(n) {
 }
 
 export class SunShadow {
-  constructor(renderer, sun, world) {
+  // own: the second sun, that throws only the player's shadow; mine(): what throws it
+  constructor(renderer, sun, world, own, mine) {
+    const only = { visible: true, layers: { test: () => false }, children: [], traverse() {} };
     this.r = renderer; this.sun = sun; this.world = world; this.dir = new THREE.Vector3(); this.X = this.Y = this.dx = this.dy = 0; this.depth = 0; this.due = true; this.seen = -1; this.size = 0;
     const still = (this.still = new THREE.DirectionalLight('#fff', 0)), a = still.shadow, c = a.camera, s = sun.shadow.camera;
     c.near = s.near; c.far = s.far; c.layers.set(STILL); c.layers.enable(3);
@@ -24,7 +26,9 @@ export class SunShadow {
     M.render = (lights, scene, camera) => {
       if (this.due && S.needsUpdate && (M.autoUpdate || M.needsUpdate)) { this.due = false; draw.call(M, [still], scene, camera); }
       const drawn = S.needsUpdate && (M.autoUpdate || M.needsUpdate);
-      draw.call(M, lights, scene, camera);
+      // (and the player's is looked for on the player, not all over the island)
+      if (lights.includes(own) && (M.autoUpdate || M.needsUpdate)) { only.children = mine().filter(Boolean); draw.call(M, [own], only, camera); if (drawn) draw.call(M, [sun], scene, camera); }
+      else draw.call(M, lights, scene, camera);
       if (drawn && S.map) { // nobody reads the colour: a phone need not write it out
         const gl = renderer.getContext(), t = renderer.getRenderTarget(); renderer.setRenderTarget(S.map); gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.COLOR_ATTACHMENT0]); renderer.setRenderTarget(t);
       }

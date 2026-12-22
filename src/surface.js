@@ -76,9 +76,13 @@ export const surfUniforms = (sh) => { sh.uniforms.uSA = surfA; sh.uniforms.uSN =
 // either set, by one number (the change of uv from pixel to pixel is worked out by the caller, outside any branch)
 const f4 = (v) => v.toFixed(4);
 const GLOSS = ALL.map((s) => ({ paint: 0.4, leather: 0.32, rubber: 0.16, tread: 0.45, chipped: 0.15, corrugated: 0.25, table: 0.3, tiles: 0.35, nylon: 0.05 }[s.name] || 0));
+// What is known of each scan: how many of it go to the metre, and its gloss. Handed to the shader from outside: written into
+// it as a table, it tips a big shader over the size a graphics card runs at full width, and everything drawn with it
+// takes half as long again; worked out for each vertex instead, it costs more still.
+export const madeOf = { value: null };
+export const MADE_GLSL = `uniform vec4 uMade[${ALL.length}];\n`;
 export const ANY_GLSL = SURF_GLSL + `
   uniform mediump sampler2DArray uFA, uFN;
-  const float GL[${ALL.length}] = float[](${GLOSS.map(f4).join(', ')});
   vec3 anyC(vec2 uv, float l, vec2 dx, vec2 dy) { return (l < ${SURF.length}.0 - 0.5 ? textureGrad(uSA, vec3(uv, l), dx, dy).rgb : textureGrad(uFA, vec3(uv, l - ${SURF.length}.0), dx, dy).rgb) * ${f4(1 / SURF_MEAN)}; }
   vec3 anyR(vec2 uv, float l, vec2 dx, vec2 dy) { vec3 t = l < ${SURF.length}.0 - 0.5 ? textureGrad(uSN, vec3(uv, l), dx, dy).rgb : textureGrad(uFN, vec3(uv, l - ${SURF.length}.0), dx, dy).rgb; return vec3(t.xy * 2.0 - 1.0, t.z); }
 `;
@@ -96,19 +100,20 @@ export const SHEEN_GLSL = `
 // how much of each scan a made thing shows, and how deep its relief is
 const SPAN = { sand: 3, concrete: 2.6, plaster: 2.4, corrugated: 1.6, paint: 1.4, planks: 1.5, bark: 1.1, cloth: 0.5, nylon: 0.4, knit: 0.4, leather: 0.7, rubber: 1.1, tread: 0.7, burlap: 0.42, canvas: 1.6, ceiling: 2.4, table: 1.2, carpet: 0.8, tiles: 2.4, claytiles: 2.4, slates: 2.8 };
 const TILE = ALL.map((s) => 1 / (SPAN[s.name] || s.size));
+madeOf.value = Float32Array.from(ALL.flatMap((_, i) => [+f4(TILE[i]), +f4(GLOSS[i]), 0, 0]));
 
 // The surface of made things (buildings, props, vehicles): `lay` on each vertex is the scan it is made of plus
 // one, or 0 for plain paint, which gets only the noise. Laid flat over each face, from above or from the side.
 export function weathered(mat, { scale = 0.45, amount = 0.5 } = {}) {
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uNoise = { value: noiseMap }; surfUniforms(sh);
+    sh.uniforms.uNoise = { value: noiseMap }; sh.uniforms.uMade = madeOf; surfUniforms(sh);
     sh.vertexShader = 'attribute float lay, hgt; flat varying float vLay; varying float vHg; varying vec3 vOp; varying vec3 vOn;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vOp = position; vOn = normal; vLay = lay; vHg = hgt;
       #ifdef USE_INSTANCING
       if (lay > 0.5) { vOp = (instanceMatrix * vec4(position, 1.0)).xyz; vOn = normalize(mat3(instanceMatrix) * normal); }
       else vOp *= length(instanceMatrix[0].xyz);
       #endif`);
-    sh.fragmentShader = 'uniform sampler2D uNoise; uniform mat3 normalMatrix; flat varying float vLay; varying float vHg; varying vec3 vOp; varying vec3 vOn;\nconst float LT[' + ALL.length + '] = float[](' + TILE.map(f4).join(', ') + ');\n' + ANY_GLSL + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    sh.fragmentShader = 'uniform sampler2D uNoise; uniform mat3 normalMatrix; flat varying float vLay; varying float vHg; varying vec3 vOp; varying vec3 vOn;\n' + MADE_GLSL + ANY_GLSL + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       vec3 an = abs(vOn); int ax = an.y > max(an.x, an.z) ? 1 : an.x > an.z ? 0 : 2;
       bool across = ax == 1 && an.x > an.z + 0.08; // (a roof sloping the other way: its tiles and sheets run down it too)
       vec2 fp = ax == 1 ? (across ? vOp.zx : vOp.xz) : ax == 0 ? vOp.zy : vOp.xy, wq = fp * ${scale.toFixed(3)};
@@ -116,8 +121,8 @@ export function weathered(mat, { scale = 0.45, amount = 0.5 } = {}) {
       vec3 wn = texture2D(uNoise, wq).rgb, wb = texture2D(uNoise, wq * 0.19).rgb;
       float grit = wb.r * 0.5 + wn.g * 0.28 + (ax == 1 ? wn.r : wn.b) * 0.22;
       diffuseColor.rgb *= 1.0 + (grit - 0.5) * mix(${(amount * 2).toFixed(2)}, 0.7, made);
-      vec2 suv = fp * LT[int(li)], sdx = dFdx(suv), sdy = dFdy(suv);
-      vec3 sr = anyR(suv, li, sdx, sdy); float gloss = GL[int(li)] * made;
+      vec4 md = uMade[int(li)]; vec2 suv = fp * md.x, sdx = dFdx(suv), sdy = dFdy(suv);
+      vec3 sr = anyR(suv, li, sdx, sdy); float gloss = md.y * made;
       diffuseColor.rgb *= mix(vec3(1.0), anyC(suv, li, sdx, sdy), made * (li == ${LAY.plaster}.0 ? 0.55 : li == ${LAY.canvas}.0 ? 0.35 : li == ${LAY.table}.0 ? 0.4 : 1.0));
       if (vHg > 0.98 && ax != 1) { // an outside wall: splashed and damp at its foot, streaked by the rain running from the eaves
         float hy = vHg - 1.0; vec2 sq = vec2(fp.x, 0.0); float n1 = texture2D(uNoise, sq * 0.31 + 0.2).r, n2 = texture2D(uNoise, vec2(fp.x * 1.7, fp.y * 0.045)).r, n3 = texture2D(uNoise, fp * 0.6).g;
@@ -148,7 +153,7 @@ export function dress(mat, name, { tile = 0.4, depth = 1, amount = 1 } = {}) {
     sh.fragmentShader = 'uniform mat3 normalMatrix; varying vec3 vDp; varying vec3 vDn;\n' + ANY_GLSL + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       vec3 dA = abs(vDn); int dx = dA.y > max(dA.x, dA.z) ? 1 : dA.x > dA.z ? 0 : 2;
       vec2 dq = (dx == 1 ? vDp.xz : dx == 0 ? vDp.zy : vDp.xy) * ${f4(1 / tile)}, dqx = dFdx(dq), dqy = dFdy(dq);
-      vec3 dR = anyR(dq, ${l}.0, dqx, dqy); float gloss = GL[${l}];
+      vec3 dR = anyR(dq, ${l}.0, dqx, dqy); float gloss = ${f4(GLOSS[l])};
       diffuseColor.rgb *= mix(vec3(1.0), anyC(dq, ${l}.0, dqx, dqy), ${f4(amount)});`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       normal = normalize(normal + normalMatrix * ((dx == 0 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0)) * dR.x + (dx == 1 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0)) * dR.y) * ${f4(depth)});`)

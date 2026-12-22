@@ -262,7 +262,7 @@ class Game {
     this.scene.add(own); this.scene.add(own.target);
 
     const surf = Promise.all([loadSurfaces(import.meta.env.BASE_URL, this.settings.quality === 'performance'), loadPlants(import.meta.env.BASE_URL), loadSky(import.meta.env.BASE_URL)]); // the scanned surfaces, fetched while the island is built
-    await lodReady; this.world = new World(this.scene, this.rng); this.sunShadow = new SunShadow(r, sun, this.world);
+    await lodReady; this.world = new World(this.scene, this.rng); this.sunShadow = new SunShadow(r, sun, this.world, own, () => [this.player.model.root, this.ownRide]);
     this.weather = new Weather(this.scene);
     await loading(0.3, 'Building bases and roads');
     this.physics = new Physics(this.world);
@@ -785,13 +785,25 @@ class Game {
     // down the sights our body is out of view, but it still casts its shadow
     const root = this.player.model.root, unseen = this.player.fp && !root.visible;
     if (unseen) { root.visible = true; this.camera.layers.disable(OWN); }
+    this.unseen(); this.hide(true);
     this.postOn(); this.post.begin();
     if (scoped) this.scope.render();
     else { this.renderer.render(this.scene, this.camera); if (this.view.active && this.view.gun) this.view.render(); }
-    this.post.end(this.time || 0);
+    this.post.end(this.time || 0); this.hide(false);
     if (unseen) { root.visible = false; this.camera.layers.enable(OWN); }
     input.endFrame();
   }
+
+  // The men out beyond 52 m (nearer, their shadows show) and well outside the picture: they go on living, but nothing of them
+  // is posed, placed or looked through for drawing. hide(true) before a frame is drawn, hide(false) after.
+  unseen() {
+    const c = this.camera, F = this._uf || (this._uf = new THREE.Frustum()), S = this._us || (this._us = new THREE.Sphere(new THREE.Vector3(), 8)); c.updateMatrixWorld(); F.setFromProjectionMatrix((this._um || (this._um = new THREE.Matrix4())).multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
+    for (const b of this.bots) {
+      const d = b.pos.distanceToSquared(c.position); S.center.copy(b.pos); S.center.y += 1; b.unseen = b.alive && b.model.root.visible && d > 52 * 52 && !F.intersectsSphere(S);
+      if (b.unseen && b.lamp && b.lamp.visible && d < 100 * 100) b.lamp.updateWorldMatrix(true, false); // (his torch still lights the ground)
+    }
+  }
+  hide(on) { const L = this._hid || (this._hid = []); if (on) { L.length = 0; for (const b of this.bots) if (b.unseen && b.model.root.visible) { b.model.root.visible = false; L.push(b.model.root); } } else { for (const r of L) r.visible = true; L.length = 0; } }
 
   // Point the sun's shadow at a place (sunshadow.js), and the player's own at the player.
   shadows(focus) {

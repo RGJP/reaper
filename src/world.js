@@ -605,14 +605,16 @@ export class World {
       sh.vertexShader = 'attribute vec4 lie; varying vec4 vLie; varying vec3 vOp; varying vec3 vOn;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vOp = position; vOn = normal; vLie = lie;');
       sh.fragmentShader = 'uniform sampler2D uNoise; uniform float uTime; varying vec4 vLie; varying vec3 vOp; varying vec3 vOn;\n' + GUST_GLSL + SURF_GLSL + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
         vec3 patch3 = texture2D(uNoise, vOp.xz * 0.043).rgb; float broad = texture2D(uNoise, vOp.xz * 0.0113).r;
-        float w[5]; w[0] = vLie.x; w[1] = vLie.y; w[2] = vLie.z; w[3] = vLie.w; w[4] = max(0.0, 1.0 - dot(vLie, vec4(1.0)));
-        float snowy = w[4];
-        w[0] *= 0.55 + patch3.r * 0.9; w[1] *= 1.45 - patch3.r * 0.9; w[2] *= 0.6 + broad * 0.8;
-        int ia = 0, ib = 1; if (w[1] > w[0]) { ia = 1; ib = 0; }
-        for (int i = 2; i < 5; i++) { if (w[i] > w[ia]) { ib = ia; ia = i; } else if (w[i] > w[ib]) ib = i; }
-        vec2 gq = vOp.xz * 0.42; float la = ia == 4 ? ${LAY.snow}.0 : float(ia), lb = ib == 4 ? ${LAY.snow}.0 : float(ib);
+        // the thickest (A) and the next (B): how much of it, and which scan. (Kept out of an array: picking from one by number is slow.)
+        float w0 = vLie.x, w1 = vLie.y, w2 = vLie.z, w3 = vLie.w, snowy = max(0.0, 1.0 - dot(vLie, vec4(1.0)));
+        w0 *= 0.55 + patch3.r * 0.9; w1 *= 1.45 - patch3.r * 0.9; w2 *= 0.6 + broad * 0.8;
+        vec2 A = vec2(w0, 0.0), B = vec2(w1, 1.0); if (w1 > w0) { A = B; B = vec2(w0, 0.0); }
+        if (w2 > A.x) { B = A; A = vec2(w2, 2.0); } else if (w2 > B.x) B = vec2(w2, 2.0);
+        if (w3 > A.x) { B = A; A = vec2(w3, 3.0); } else if (w3 > B.x) B = vec2(w3, 3.0);
+        if (snowy > A.x) { B = A; A = vec2(snowy, ${LAY.snow}.0); } else if (snowy > B.x) B = vec2(snowy, ${LAY.snow}.0);
+        vec2 gq = vOp.xz * 0.42; float la = A.y, lb = B.y;
         vec3 ra = surfR(gq, la), rb = surfR(gq, lb);
-        float t = smoothstep(-0.12, 0.12, (w[ib] + rb.z * 0.4 * step(0.02, w[ib])) - (w[ia] + ra.z * 0.4));
+        float t = smoothstep(-0.12, 0.12, (B.x + rb.z * 0.4 * step(0.02, B.x)) - (A.x + ra.z * 0.4));
         vec3 gc = mix(surfC(gq, la), surfC(gq, lb), t);
         // the same again five times larger and turned, so the eye finds no repeat
         gc *= 0.45 + 0.55 * surfC(vec2(vOp.x * 0.8 - vOp.z * 0.6, vOp.x * 0.6 + vOp.z * 0.8) * 0.081, la).g;
@@ -630,7 +632,7 @@ export class World {
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.1, 0.092, 0.085), bare * snowy);
         }
         diffuseColor.rgb *= gc * (0.86 + broad * 0.32);
-        diffuseColor.rgb *= 1.0 + 0.17 * gust(vOp.xz, uTime) * w[0] * (1.0 - steep); // gusts rolling over the grassland, the blades showing their pale side`)
+        diffuseColor.rgb *= 1.0 + 0.17 * gust(vOp.xz, uTime) * w0 * (1.0 - steep); // gusts rolling over the grassland, the blades showing their pale side`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         normal = normalize(normal + mat3(viewMatrix) * dn);`);
     };

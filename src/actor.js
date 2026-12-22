@@ -236,7 +236,9 @@ export class Actor {
       const hit = this.game.physics.raycast(sh, _bd.set(-Math.sin(yaw) * cp, Math.sin(pt), -Math.cos(yaw) * cp), reach, null, false);
       if (hit) s.block = Math.min(1, (reach - hit.t) / 0.4);
     }
-    m.update(dt, s);
+    // well off and out of the picture (and too far to throw a shadow into it: main.js unseen), a man need not be posed; he
+    // is caught up with in one go as he comes back into it
+    if (this.unseen) this.stale = true; else { if (this.stale) { this.stale = false; m.update(0.2, s); m.update(0.2, s); } m.update(dt, s); }
     if (!this.alive) {
       this.deadT += dt;
       const t0 = this.corpseTime ?? 4;
