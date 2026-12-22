@@ -13,20 +13,20 @@ import { seeThrough } from './physics.js';
 import { WEAPONS } from './weapons.js';
 
 const AA = {
-  radius: 2.2,             // metres round the chest where help starts...
-  minA: 0.03, maxA: 0.16,  // ...as an angle: about 1.7° far off up to 9° close in
+  radius: 2.7,             // metres round the chest where help starts...
+  minA: 0.038, maxA: 0.19, // ...as an angle: about 2.2° far off up to 11° close in
   range: 150,              // metres
-  full: 0.55,              // full strength inside this share of the zone, fading to none at its edge
-  slow: 0.7,               // the look slows by up to this much over the target
-  pull: 0.8,               // up to this share of the player's own turning goes towards the target
-  magnet: 7,               // the steady draw onto him, a rate per second (fades with the zone)
+  full: 0.62,              // full strength inside this share of the zone, fading to none at its edge
+  slow: 0.76,              // the look slows by up to this much over the target
+  pull: 0.95,              // up to this share of the player's own turning goes towards the target
+  magnet: 10,              // the steady draw onto him, a rate per second (fades with the zone)
   track: 1,                // share of the target's movement across the view that the view follows
   vert: 0.85,              // the vertical part of the pull, tracking and settle is weaker
   settle: 0.9,             // the settle closes this share of the gap...
   settleT: 0.18,           // ...over this many seconds
   settleCd: 0.6,           // seconds before raising the sights settles again
   still: 0.0006,           // radians a frame below which the thumb counts as still
-  free: 0.7,               // seconds all help stays off after the player turns away from a target
+  free: 0.5,               // seconds all help stays off after the player turns away from a target
 };
 const _v = new THREE.Vector3(), _dir = new THREE.Vector3();
 
@@ -105,7 +105,7 @@ export class AimAssist {
     if (moving && turnYaw * cp * ey + turnPitch * ep <= 0.2 * m * e) { this.freeUntil = g.time + AA.free; this.settleT = 0; }
     if (g.time < (this.freeUntil ?? -1)) { this.bot = null; return [turnYaw, turnPitch]; }
     // slowdown
-    const s = 1 - AA.slow * w * (glass ? 0.45 : 1);
+    const s = 1 - AA.slow * w * (glass ? 0.6 : 1);
     if (glass) { this.bot = b; this.ty = ty; this.tp = tp; this.settleT = 0; return [turnYaw * s, turnPitch * s]; }
     turnYaw *= s; turnPitch *= s;
     // pull, in proportion to the player's own turning and never past the target

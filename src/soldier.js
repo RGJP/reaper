@@ -768,7 +768,7 @@ export class Soldier extends Actor {
   }
 
   shoot(dt, pl, d) {
-    if (this.duckT > 0 || this.flee) return;
+    if (this.duckT > 0 || this.flee || this.crouch) return; // (on his feet first)
     if (this.reactT > 0 || this.reloadT > 0 || this.fireCd > 0) return;
     if (this.role !== 'heavy' && Math.hypot(this.vel.x, this.vel.z) > 3.2) return; // running for cover: no firing from the hip on the move
     const g = this.game, w = this.weapon, def = WEAPONS[w.id];
@@ -813,6 +813,7 @@ export class Soldier extends Actor {
       if (this.rng() > (this.group.flanking ? 0.7 : 0.35) || g.time - (g.campaign.suppAt ?? -9) < 1.2) { this.pauseT = 1.5 + this.rng() * 2.5; return; }
       g.campaign.suppAt = g.time; this.burst = 2 + Math.floor(this.rng() * 4);
     }
+    if (this.crouch) { this.peek = true; this.peekT = Math.max(this.peekT || 0, 1.8); return; } // up first, then fire
     this.eye(_e); _c.set(this.point.x + (this.rng() - 0.5) * 3, this.point.y + 0.4 + this.rng() * 1.4, this.point.z + (this.rng() - 0.5) * 3);
     _d.copy(_c).sub(_e).normalize();
     const block = g.physics.raycast(_e, _d, 6, seeThrough);
@@ -854,7 +855,10 @@ export class Soldier extends Actor {
       this.look = damp(this.look, clamp(head, -1.1, 1.1), 7, dt);
       if (speed && !fight) speed *= clamp(1.35 - Math.abs(off) * 0.75, 0.12, 1); // round first, then off
     } else { this.yawV = 0; this.look = damp(this.look, 0, 5, dt); }
-    this.crouch = this.wantCrouch && this.onGround && !speed;
+    // He fights on his feet. Down only once he has come to a full stop, and in a fight only while he is not shooting: out of
+    // sight behind his cover or a parapet, stunned, or clear of a grenade. (A man told to stop at a run is still moving.)
+    const hide = this.state !== 'combat' || this.flashT > 0 || !!this.flee || (!this.visible && !this.peek && ((this.cover && this.inCover) || (this.orders && this.orders.type === 'tower')));
+    this.crouch = !!(this.wantCrouch && hide && this.onGround && !speed && Math.hypot(this.vel.x, this.vel.z) < 0.15);
     if (g.world.inWater(this.pos.x, this.pos.z, this.pos.y)) speed *= 0.6;
     if (this.health < this.R.health * 0.4) speed *= 0.65; // badly hit: he limps
     if (this.legT > 0) { this.legT -= dt; speed *= 0.6; }
