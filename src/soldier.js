@@ -15,12 +15,12 @@ import { beam, clipBeam, dropBeam } from './torch.js';
 
 // react: reaction-time multiplier, aim: aim-error multiplier, sight: spotting range, notice: how fast they make you out,
 // hurt: share of a weapon's damage the player takes, guns: soldiers firing at once, keen: how sharp their eyes and ears
-// are until the fighting starts, cool: a man dropped beside them by a quiet gun starts a search, not a firefight
+// are until the fighting starts, close: how fast a man a few steps in front of them is made out, cool: a man dropped beside them by a quiet gun starts a search, not a firefight
 export const DIFFICULTY = {
-  easy: { react: 1.4, aim: 1.6, sight: 0.6, notice: 0.7, hurt: 0.45, guns: 2, keen: 0.85, cool: true },
-  normal: { react: 1.0, aim: 1.15, sight: 1.0, notice: 1, hurt: 0.72, guns: 3, keen: 0.75, cool: true },
-  hard: { react: 0.75, aim: 0.85, sight: 1.2, notice: 1, hurt: 1.0, guns: 4, keen: 0.88 },
-  realistic: { react: 0.65, aim: 0.75, sight: 1.25, notice: 1.1, hurt: 1.35, guns: 5, keen: 1, taken: 1.6 },
+  easy: { react: 1.4, aim: 1.6, sight: 0.6, notice: 0.7, hurt: 0.45, guns: 2, keen: 0.85, cool: true, close: 0.75 },
+  normal: { react: 1.0, aim: 1.15, sight: 1.0, notice: 1, hurt: 0.72, guns: 3, keen: 0.75, cool: true, close: 0.9 },
+  hard: { react: 0.75, aim: 0.85, sight: 1.2, notice: 1, hurt: 1.0, guns: 4, keen: 0.88, close: 1 },
+  realistic: { react: 0.65, aim: 0.75, sight: 1.25, notice: 1.1, hurt: 1.35, guns: 5, keen: 1, taken: 1.6, close: 1.25 },
 };
 
 const gear = (o) => ({ guard: true, skin: '#c69a77', hair: '#2b1d14', shoes: '#25231f', gloves: '#22231f', accent: '#22231f', pack: '#2a2c27', ...o });
@@ -127,6 +127,10 @@ export class Soldier extends Actor {
       // lying in long grass a man all but disappears, as long as he keeps still
       const sp0 = Math.hypot(pl.vel.x, pl.vel.z), grass = pl.riding ? 0 : g.world.grassAt(pl.pos.x, pl.pos.z) * (sp0 > 0.4 ? 0.5 : 1);
       if (pl.riding) maxD = Math.max(maxD, 85); else if (pl.prone) maxD *= 0.4 * (1 - grass * 0.5); else if (pl.crouch) maxD *= 0.68 * (1 - grass * 0.2);
+      // A few steps off there is no missing him, dark or not, on any difficulty: within `close` metres and anywhere in
+      // front (the corner of the eye too) he is made out in a second or so. Low and still shortens it, long grass more.
+      const close = pl.riding ? 0 : (g.tod && g.tod.night && !pl.lit ? 8 : 12) * (pl.prone ? 0.5 * (1 - grass * 0.6) : pl.crouch ? 0.82 * (1 - grass * 0.25) : 1);
+      maxD = Math.max(maxD, close);
       if (recent) maxD = 170;
       // a rifle is not much use past a hundred-odd metres: only a marksman with a scope keeps a man in sight, and
       // fires, much further than that. Out beyond it, a man in the open is simply not picked out any more.
@@ -136,7 +140,8 @@ export class Soldier extends Actor {
         // close by, it comes down to how much noise you make
         const ears = pl.riding ? 35 : pl.prone ? 1 : pl.crouch ? (sp > 0.5 ? 2 : 1.2) : pl.sprinting ? 11 * keen : sp > 1 ? 6 * keen : 2;
         const absorbed = this.lured && this.lureT > 0; // staring at the coin: no wider a look than on a quiet patrol
-        if (ang < (fight || recent ? 1.9 : this.calm || absorbed ? (this.prof.notice < 1 ? 0.8 : 1.0) : 1.3) || d < ears) {
+        const upon = d < close && ang < 1.35 && !(this.lured && this.lureT > 0);
+        if (upon || ang < (fight || recent ? 1.9 : this.calm || absorbed ? (this.prof.notice < 1 ? 0.8 : 1.0) : 1.3) || d < ears) {
           showing = this.exposure(pl);
           seen = showing >= GLIMPSE;
         }
@@ -148,7 +153,8 @@ export class Soldier extends Actor {
           if ((!this.calm && !(this.lured && this.lureT > 0)) || g.time < this.group.waryUntil) rate *= 1 + 0.5 * keen * keen;
           if (d < 4) rate *= 3;
           rate *= Math.min(1, showing * 1.15); // half hidden takes far longer to make out
-          this.aware = fight || recent ? 1 : Math.min(1, this.aware + rate * keen * this.prof.notice * this.prof.sight / this.prof.react * since);
+          this.aware = fight || recent ? 1 : Math.max(this.aware + rate * keen * this.prof.notice * this.prof.sight / this.prof.react * since,
+            upon ? this.aware + (0.6 + 2.4 * (1 - d / close)) * this.prof.close * Math.min(1, showing * 1.3) * (this.calm ? 1 : 1.4) * since : 0);
         }
       }
     }

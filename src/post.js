@@ -74,11 +74,13 @@ export class Post {
     this.ups.forEach((m, i) => m.setSize(Math.max(1, w >> (i + 1)), Math.max(1, h >> (i + 1))));
   }
   // the hour's grade: warm low sun, a cool blue night, a clean neutral midday
-  grade(tod, snow = 0) {
+  grade(tod, snow = 0, look = null) {
     const u = this.fin.uniforms, h = tod ? tod.hour ?? 12 : 12, night = tod && tod.night;
     const low = Math.max(0, 1 - Math.abs(Math.min(Math.abs(h - 7), Math.abs(h - 18.5))) / 2.5); // near sunrise or sunset
     if (night) { u.uGain.value.set(0.92, 0.98, 1.1); u.uLift.value.set(0.0, 0.004, 0.012); u.uSat.value = 0.95; }
     else { u.uGain.value.set(1 + 0.08 * low, 1 + 0.01 * low, 1 - 0.07 * low - 0.02 * snow); u.uLift.value.set(0.0, 0.003, 0.008 + 0.006 * snow); u.uSat.value = 1.06 - 0.04 * snow; }
+    u.uVig.value = (look && look.vig) || 0.32;
+    if (look) { u.uSat.value = look.sat; if (look.gain) u.uGain.value.set(...look.gain); if (look.lift) u.uLift.value.set(...look.lift); } // (the start screen and the opening: stage.js)
   }
   begin() { if (!this.on) return; this.size(); this.r.setRenderTarget(this.scene); }
   pass(mat, src, dst, texel) {

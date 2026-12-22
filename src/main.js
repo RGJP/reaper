@@ -34,6 +34,8 @@ import { gustAt, loadPlants } from './flora.js';
 import { AimAssist } from './aimassist.js';
 import { FINALE } from './story.js';
 import { Mate, MATE } from './mate.js';
+import { Stage } from './stage.js';
+import { Opening } from './opening.js';
 import { TOUCH, TouchControls } from './touch.js';
 
 // Muted, slightly cool film grade, done inside every material's own shader so it costs no extra pass.
@@ -207,11 +209,10 @@ class Input {
   endFrame() { this.pressed.clear(); this.mPressed.l = this.mPressed.r = false; this.dx = this.dy = 0; this.wheel = 0; }
 }
 
-// Hints on the loading screen.
 // Update the loading screen, then wait until it has been drawn. (The timer is for hidden tabs, which never draw.)
 function loading(part, stage) {
   document.getElementById('loadBar').style.transform = `scaleX(${part})`;
-  document.getElementById('loadStage').textContent = stage;
+  document.getElementById('loadStage').textContent = stage; document.getElementById('loadPart').textContent = `${Math.round(part * 100)}%`;
   return new Promise((go) => { setTimeout(go, 250); requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(go))); });
 }
 
@@ -292,7 +293,7 @@ class Game {
     this.touch = TOUCH ? new TouchControls(this) : null;
     this.aimAssist = TOUCH ? new AimAssist(this) : null;
     this.timer = new THREE.Timer();
-    this.menuT = 0;
+    this.stage = new Stage(this); // the start screen's picture, and the opening's (stage.js)
 
     // Fit the canvas to the window. Phones turning to landscape fire 'resize' before the new size is
     // known (or not at all, in some in-app browsers), which left the scene drawn at portrait size with
@@ -328,8 +329,9 @@ class Game {
     this.torches = new Torches(this); for (const m of torchMats()) LIGHT_MATS.add(m);
     this.warmUp();
     this.renderCareer();
+    this.stage.cut(this.stage.menuShot(TOD, WX));
     r.setAnimationLoop(() => this.frame());
-    window.__game = this; window.__W = WEAPONS_MOD;
+    window.__game = this; window.__TOD = TOD; window.__WX = WX; window.__W = WEAPONS_MOD;
     await this.settle();
     this.perf.reset(); this.applyDetail();
     await loading(1, 'Ready');
@@ -337,7 +339,7 @@ class Game {
     const el = document.getElementById('loading');
     document.getElementById('menu').classList.remove('hidden');
     el.classList.add('done');
-    setTimeout(() => el.remove(), 800);
+    setTimeout(() => el.remove(), 1800);
   }
 
   // The first frames stutter while the graphics card catches up: wait for a run of quick ones, but not for long.
@@ -388,7 +390,7 @@ class Game {
     // the hour: sun, sky and haze
     this.cycle = st.tod === 'cycle';
     const wx = WX[st.weather] || WX.clear, t = this.cycle ? todAt(this.clock()) : TOD[st.tod] || TOD.day;
-    if (this.tod !== t || this.wx !== wx) this.applyTod(t, wx);
+    if (!(this.stage && this.stage.on) && (this.tod !== t || this.wx !== wx)) this.applyTod(t, wx); // (the start screen has its own light)
     for (const el of document.querySelectorAll('[data-set]')) {
       const k = el.dataset.set;
       if (el.type === 'checkbox') el.checked = !!st[k]; else el.value = st[k];
@@ -499,14 +501,35 @@ class Game {
     for (const o of culled) o.frustumCulled = true;
   }
 
+  // What the first line of the menu offers: a new campaign, or the one in progress and where it stands.
   renderCareer() {
-    const c = this.save, el = document.getElementById('career'), n = this.campaign.bases.length;
-    const begun = c.time > 5;
-    document.getElementById('playBtn').textContent = begun ? 'CONTINUE' : 'DEPLOY';
+    const c = this.save, C = this.campaign, b = C.current(), begun = c.time > 5, btn = document.getElementById('playBtn');
+    btn.firstElementChild.textContent = begun ? 'Continue' : 'Begin';
+    btn.lastElementChild.textContent = !begun ? '' : b ? `${b.name}, site ${C.bases.indexOf(b) + 1} of ${C.bases.length}` : 'All sites cleared';
     document.getElementById('newBtn').classList.toggle('hidden', !begun);
-    el.style.display = begun ? '' : 'none';
-    const rows = [[`${c.cleared.length}/${n}`, 'Sites cleared'], [c.kills, 'Kills'], [c.deaths, 'Deaths'], [`${Math.floor(c.time / 60)} min`, 'In the field']];
-    el.innerHTML = rows.map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('');
+  }
+  // The start screen: a list down the side, and a panel that slides in for settings, controls or starting over.
+  setupMenu() {
+    const menu = document.getElementById('menu'), items = [...menu.querySelectorAll('nav button')], show = (id) => { for (const p of menu.querySelectorAll('.panel')) p.classList.toggle('open', p.id === 'panel-' + id); };
+    const mark = (b) => items.forEach((x) => x.classList.toggle('on', x === b));
+    for (const b of items) {
+      b.addEventListener('pointerenter', () => mark(b)); b.addEventListener('focus', () => mark(b));
+      if (b.dataset.panel) b.addEventListener('click', () => { const open = document.getElementById('panel-' + b.dataset.panel).classList.contains('open'); mark(b); show(open ? '' : b.dataset.panel); });
+    }
+    for (const b of [...menu.querySelectorAll('[data-close]'), menu.querySelector('.shade')]) b.addEventListener('click', () => show(''));
+    document.getElementById('playBtn').addEventListener('click', () => this.start());
+    document.getElementById('eraseBtn').addEventListener('click', () => { clearSave(); location.reload(); });
+    addEventListener('keydown', (e) => {
+      if (this.state !== 'menu' || this.leaving || menu.classList.contains('hidden')) return;
+      const list = items.filter((b) => !b.classList.contains('hidden')), i = list.findIndex((b) => b.classList.contains('on'));
+      if (e.code === 'Escape') show('');
+      else if (e.target.closest && e.target.closest('.panel')) return;
+      else if (e.code === 'ArrowDown' || e.code === 'ArrowUp') { e.preventDefault(); list[(i + (e.code === 'ArrowDown' ? 1 : list.length - 1)) % list.length].focus(); }
+      else if (e.code === 'Enter' && document.activeElement === document.body && i >= 0) list[i].click();
+    });
+    // sound may only start with a touch or a key: the first one brings up the wind and the birds
+    for (const t of ['pointerup', 'keydown']) addEventListener(t, () => { if (this.state === 'menu') this.audio.init(); }, { once: true });
+    this.opening = new Opening(this, (name) => { this.stage.cut(this.stage.openingShot(name, TOD, WX)); this.postT = 0; });
   }
 
   setupUI() {
@@ -517,8 +540,7 @@ class Game {
       for (const x of document.querySelectorAll('#pause .pz-tab')) x.classList.toggle('on', x === b);
       for (const p of document.querySelectorAll('#pause .pz-pane')) p.classList.toggle('hidden', p.dataset.pane !== b.dataset.tab);
     });
-    document.getElementById('playBtn').addEventListener('click', () => this.start());
-    document.getElementById('newBtn').addEventListener('click', () => { clearSave(); location.reload(); });
+    this.setupMenu();
     for (const el of document.querySelectorAll('[data-set]')) {
       const ev = el.tagName === 'SELECT' || el.type === 'checkbox' ? 'change' : 'input';
       el.addEventListener(ev, () => {
@@ -640,12 +662,23 @@ class Game {
   }
 
   start() {
+    if (this.leaving) return; this.leaving = true;
     this.audio.init();
-    this.state = 'play';
-    document.getElementById('menu').classList.add('hidden');
-    document.getElementById('hud').classList.remove('hidden');
-    this.lock();
-    this.campaign.insert();
+    if (this.touch) this.touch.fullscreen();
+    // a campaign with nothing done yet is told how it came to this first, once
+    if (!this.save.told && !this.save.cleared.length) this.opening.play(() => { this.save.told = true; this.enter(); });
+    else this.enter();
+  }
+  // Out of the menu and onto the island, through black.
+  enter() {
+    this.lock(); this.fadeBlack(true, 0.45);
+    setTimeout(() => {
+      document.getElementById('menu').classList.add('hidden');
+      this.stage.end(); this.state = 'play'; this.applySettings(); this.postT = 0;
+      document.getElementById('hud').classList.remove('hidden');
+      this.campaign.insert(); this.syncPause();
+      setTimeout(() => { this.updateAtmosphere(0); this.fadeBlack(false, 1.4); }, 200);
+    }, 520);
   }
 
   onKill(killer, victim) {
@@ -711,7 +744,7 @@ class Game {
   postOn() {
     const on = !!(this.quality && this.quality.post) && (this.optic || 'off') === 'off' && this.settings.post !== false;
     this.post.on = on;
-    if (on && ((this.postT = (this.postT || 0) - 1) <= 0)) { this.postT = 30; const p = this.player && this.player.pos; this.post.grade({ hour: this.hourNow(), night: !!(this.tod && this.tod.night) }, p ? this.world.biomeAt(p.x, p.z)[1] || 0 : 0); }
+    if (on && ((this.postT = (this.postT || 0) - 1) <= 0)) { this.postT = 30; const p = this.player && this.player.pos; this.post.grade({ hour: this.stage.on ? this.stage.hour : this.hourNow(), night: !!(this.tod && this.tod.night) }, p ? this.world.biomeAt(p.x, p.z)[1] || 0 : 0, this.stage.on ? this.stage.look : null); }
   }
   frame() {
     this.timer.update(); const rawDt = this.timer.getDelta(); const dt = Math.min(0.05, rawDt);
@@ -726,15 +759,12 @@ class Game {
     const input = this.input;
     if (this.touch) this.touch.update();
     if (this.state === 'menu') {
-      this.menuT += dt;
-      const a = this.menuT * 0.05;
-      const hq = (this.campaign.current() || this.campaign.bases[0]).poi; // circling the site in hand
-      this.camera.position.set(hq.x + Math.cos(a) * 62, hq.h + 24, hq.z + Math.sin(a) * 62);
-      this.camera.lookAt(hq.x, hq.h + 2, hq.z);
-      this.updateAtmosphere(dt, true);
+      if (!this.stage.on) return;
+      this.stage.update(dt);
+      this.updateAtmosphere(dt, this.stage.high);
       this.world.update(dt, this.camera.position, this.scene.fog.far);
-      this.shadows(this.sun.target.position.set(hq.x, hq.h, hq.z));
-      this.postOn(); this.post.begin(); this.renderer.render(this.scene, this.camera); this.post.end(this.menuT);
+      this.shadows(this.sun.target.position.copy(this.stage.focus));
+      this.postOn(); this.post.begin(); this.renderer.render(this.scene, this.camera); this.post.end(this.stage.t);
       input.endFrame();
       return;
     }
@@ -775,11 +805,11 @@ class Game {
   }
 
   // Each biome has its own haze (misty swamp, bright desert...) that blends as you travel.
-  updateAtmosphere(dt, menu = false) {
+  updateAtmosphere(dt, high = 0) { // high: how far the haze is pushed back for a view from the air
+
     const cam = this.camera.position;
     const k = dt > 0 ? 1 - Math.exp(-1.5 * dt) : 1;
     const local = this.world.fogAt(cam.x, cam.z, this._fogC || (this._fogC = new THREE.Color()));
-    const high = menu ? 0.4 : 0;
     this.fogBase.lerp(this._fogC, k);
     this.fogNear = lerp(this.fogNear ?? local.near, lerp(local.near, 220, high), k);
     this.fogFar = lerp(this.fogFar ?? local.far, lerp(local.far, 900, high), k);
@@ -795,6 +825,7 @@ class Game {
       if (this.tod && this.tod.fk) wc.lerp(this.todFog, (1 - lk) * 0.85);
       fog.color.lerp(wc, wx.fk); fog.near *= wx.near; fog.far *= wx.far;
     }
+    const mist = this.stage.on && this.stage.mist; if (mist) { fog.color.copy(mist.color); fog.near = mist.near; fog.far = mist.far; }
     this.world.setSkyHorizon(fog.color);
     this.weather.update(dt, cam, this.world.biomeAt(cam.x, cam.z), this.renderer.domElement.height, wx ? wx.rain : 0, this.world.houses);
     // rain hiss (audio.setRain) is off for now: the white noise sounded bad
@@ -839,6 +870,5 @@ try {
   document.getElementById('loading').remove();
   const m = document.getElementById('menu');
   m.classList.remove('hidden');
-  m.innerHTML = `<div class="logo">REAPER</div><div class="tag" style="max-width:520px;text-align:center;margin-top:18px">
-    The game could not start. It needs WebGL — check that hardware acceleration is enabled in your browser settings, then reload.</div>`;
+  m.classList.add('fail'); m.innerHTML = `<div class="brand z"><h1>REAPER</h1><p>OPERATION NOX</p></div><p>The game could not start. It needs WebGL: check that hardware acceleration is enabled in your browser settings, then reload.</p>`;
 }

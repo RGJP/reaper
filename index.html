@@ -14,11 +14,15 @@
     (function () {
       var q = location.search, on = /[?&]touch=1/.test(q) || (!/[?&]touch=0/.test(q) && matchMedia('(pointer: coarse)').matches);
       if (on) document.documentElement.classList.add('touch');
+      // the size of the interface on this screen, as main.js (fit) works it out later
+      var w = innerWidth, h = innerHeight, big = Math.min(w / 1920, h / 1080), low = Math.min(w / 1180, h / 640);
+      document.documentElement.style.setProperty('--ui', on ? 1 : big > 1 ? Math.min(2.5, big) : low < 1 ? Math.max(0.6, low) : 1);
     })();
   </script>
   <meta name="description" content="REAPER: an open-world tactical stealth shooter. Operation NOX." />
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="./src/style.css" />
+  <link rel="stylesheet" href="./src/title.css" />
 </head>
 <body>
   <div id="app"></div>
@@ -69,26 +73,37 @@
 
   <!-- shown until the island is built and the game runs smoothly, see boot() in main.js -->
   <div id="loading">
-    <svg class="sight" viewBox="-100 -100 200 200" aria-hidden="true">
-      <g class="ring"><circle r="92" /><path d="M0 -98 V-80 M0 98 V80 M-98 0 H-80 M98 0 H80" /></g>
-      <g class="ring rev"><circle r="70" /></g>
-    </svg>
-    <div class="logo">REAPER</div>
-    <div class="track"><i id="loadBar"></i></div>
-    <div class="stage" id="loadStage" role="status">Starting up</div>
+    <picture><source media="(min-aspect-ratio: 2/1)" srcset="./ui/key_wide.webp" /><img src="./ui/key.webp" alt="" fetchpriority="high" /></picture>
+    <div class="shade"></div>
+    <div class="brand z"><h1>REAPER</h1><p>OPERATION NOX</p></div>
+    <div class="load z">
+      <div class="row"><span>Loading</span><b id="loadPart">0%</b></div>
+      <div class="track"><i id="loadBar"></i></div>
+      <div class="sr" id="loadStage" role="status">Starting up</div>
+    </div>
   </div>
 
   <div id="menu" class="hidden">
-    <div class="proto">PROTOTYPE STAGE</div>
-    <div class="logo">REAPER</div>
-    <div class="tag">OPERATION NOX</div>
-    <div class="career" id="career"></div>
-    <button id="playBtn">DEPLOY</button>
-    <button id="newBtn" class="hidden">Start a new campaign</button>
-    <div class="menu-row">
-      <div class="settings" data-settings></div>
-      <div class="controls" data-controls></div>
-    </div>
+    <div class="shade"></div>
+    <div class="brand z"><h1>REAPER</h1><p>OPERATION NOX</p></div>
+    <nav class="z" aria-label="Main menu">
+      <button id="playBtn" class="on"><span>Begin</span><small></small></button>
+      <button id="newBtn" class="hidden" data-panel="sure">New campaign</button>
+      <button data-panel="settings">Settings</button>
+      <button data-panel="controls">Controls</button>
+    </nav>
+    <section class="panel z" id="panel-settings" aria-label="Settings"><header><h2>Settings</h2><button data-close>Close</button></header><div class="scroll"><div class="settings" data-settings></div></div></section>
+    <section class="panel z" id="panel-controls" aria-label="Controls"><header><h2>Controls</h2><button data-close>Close</button></header><div class="scroll"><div class="controls" data-controls></div></div></section>
+    <section class="panel z" id="panel-sure" aria-label="New campaign"><header><h2>New campaign</h2><button data-close>Close</button></header>
+      <div class="sure"><p>This erases the campaign in progress and starts over on a newly generated island. Your settings are kept.</p><button id="eraseBtn">Erase and start over</button></div></section>
+  </div>
+
+  <!-- how it came to this, told before a new campaign: src/opening.js -->
+  <div id="opening" class="hidden">
+    <div id="opText" class="z" aria-live="polite"></div>
+    <div id="opMarks" class="z" aria-hidden="true"></div>
+    <button id="opSkip" class="z">Skip</button>
+    <button id="opGo" class="z hidden">Move out</button>
   </div>
 
   <div id="pause" class="hidden">

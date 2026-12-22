@@ -70,6 +70,7 @@ in with his MK18, and then he can miss. He can be switched off in the settings.
   who comes across fresh ones calls it in and follows the trail to where it ends; at night he only sees them
   close, or in his weapon light. Floors, decks and water leave none.
 - **Lure dart pistol** is dark blue, never to be mistaken for a real pistol. It fires with a quiet puff of air: a real [air rifle](https://freesound.org/s/466310/) and the plunger of a [toy dart gun](https://freesound.org/s/535754/), both CC0 (`scripts/cut_dart.py`). Copying files is a real [fingertip on a phone screen](https://freesound.org/s/469297/), CC0 (`scripts/cut_taps.py`). The demolition charge is a real [electronic timer](https://freesound.org/s/536421/), [keypad](https://freesound.org/s/444392/), [detonator switch](https://freesound.org/s/418329/) and [velcro pouch](https://freesound.org/s/536231/), CC0 (`scripts/cut_charge.py`).
+- **Screens**: the loading picture is a photograph of the game itself, and the start screen and the opening are filmed live on the island (`src/stage.js`, `src/opening.js`). Lettering: [Archivo](https://github.com/Omnibus-Type/Archivo) and [Barlow](https://github.com/jpt/barlow), SIL Open Font License (`public/ui`).
 - **Vibration** on phones: a tick for each shot, a thump when hit, a rumble for a blast close by.
 - Your kit (ammo, weapons unlocked, medical supplies) is saved with the campaign.
 

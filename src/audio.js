@@ -821,6 +821,17 @@ export class Audio {
   // insects at night, frogs in the swamp. Kept low, dipped further for a few seconds after any gunfire
   // or explosion, and muffled indoors. m: { w: biome weights [forest, snow, desert, swamp, autumn],
   // night, gust 0..1, indoor }
+  // The ambush, as it was heard from a long way off: bursts back and forth, a blast, and then nothing. (opening.js)
+  farFight(on) {
+    if (!this.ctx) return; const c = this.ctx, t = c.currentTime;
+    if (this.far) { const f = this.far; this.far = null; f.gain.setTargetAtTime(0, t, 0.25); setTimeout(() => f.disconnect(), 2500); }
+    if (!on || !this.buf) return;
+    const out = this.far = c.createGain(); out.gain.value = 1; out.connect(this.master);
+    const burst = (at, k, n, gap, vol, lp) => { for (let i = 0; i < n; i++) this._sample(k, out, t + at + i * gap * (0.93 + Math.random() * 0.14), vol, { lp, vary: 0.03 }); };
+    burst(0.35, 'e_ak', 1, 0, 0.5, 1100); burst(0.9, 'e_ak', 5, 0.1, 0.55, 1000); burst(1.15, 'e_rifle', 3, 0.42, 0.5, 900); burst(1.9, 'e_car', 4, 0.085, 0.42, 1200);
+    burst(2.5, 'e_ak', 7, 0.1, 0.5, 850); burst(3.4, 'e_car', 3, 0.09, 0.38, 1100); burst(3.9, 'e_rifle', 2, 0.6, 0.45, 900); this._sample('explosion_far', out, t + 4.3, 0.8, { lp: 1200 });
+    burst(5.3, 'e_ak', 4, 0.105, 0.36, 750); burst(6.4, 'e_car', 2, 0.3, 0.28, 900); burst(7.6, 'e_rifle', 1, 0, 0.3, 700);
+  }
   setAmbience(v) { this.ambVol = v; }
   scape(dt, m) {
     if (!this.ctx || !this.buf) return;

@@ -28,6 +28,16 @@ export const INTRO = {
   sign: `${HANDLER}: They think you are dead or running. Use that for as long as it lasts.`,
 };
 
+// The opening, told before a new campaign (opening.js): a picture of the island (stage.js openingShot; none: a black screen
+// and the fight heard from far off) and a few lines over it.
+export const OPENING = [
+  { shot: 'island', tag: 'Kestrel Island', lines: ['A private army holds this island. Corvane Group, under contract to guard the port.'] },
+  { shot: 'shells', lines: ['Five weeks ago Corvane took delivery of fifty-six stolen nerve agent shells.', 'It is selling them to a foreign intelligence officer. We know him only as SALTMARSH.'] },
+  { shot: null, pace: 2.4, lines: ['Reaper, a team of four, went ashore to stop the sale. Corvane was waiting for them.', 'Sergeant First Class Marcus Hale<span>Reaper Three. Killed in action.</span>', 'Staff Sergeant Owen Whitlock<span>Reaper Four. Killed in action.</span>'] },
+  { shot: 'launcher', lines: ['The aircraft sent for the two survivors was tracked by this launcher and had to turn back.', 'Nothing flies to Kestrel while it works.'] },
+  { shot: 'overlook', tag: 'Thirty-one hours after the ambush', lines: ['The shells are still here. You and Reaper Two are the only force in reach of them.', 'Destroy all fifty-six. Take down the air defence. Then get off this island.'] },
+];
+
 // Per site: the briefing (tag, situation, the objectives with their label and reason, the operations centre's
 // word) and the debrief, which is what clearing it turned up and why the next site is next.
 export const SITES = {

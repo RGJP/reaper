@@ -479,8 +479,7 @@ export class Campaign {
     const g = this.g, b = this.current() || this.bases[this.bases.length - 1], p = this.staging(b) || this.fallback(b);
     this.put(p, b.poi, g.world.locationName(p.x, p.z).toUpperCase());
     setTimeout(() => g.hud.toast(`${b.name}: ${Math.round(Math.hypot(b.poi.x - p.x, b.poi.z - p.z))} m ahead`, 4), 1800);
-    if (this.save.intro !== OP) { this.save.intro = OP; // (a campaign begun under an older story is told the new one, once)
-      this.store(); this.notify('intro'); }
+    if (this.save.intro !== OP) { this.save.intro = OP; this.store(); if (this.current()) this.notify('brief:' + b.name); } // (the opening has told the rest)
   }
   fallback(b) { const x = b.poi.x + b.poi.half + 120, z = b.poi.z; return { x, z, y: this.g.world.heightAt(x, z) }; }
   // After the player is killed. The men who are down stay down, so the progress made holds; the rest
@@ -1048,10 +1047,11 @@ export class Campaign {
           } else {
             if (f.kind !== 'smoke' && hit.normal.y > 0.6) { f.landed = true; if (!f.ring) this.dangerRing(f); } // down: mark where it will go off
             if (sp > 2.5) g.audio.clink(p);
-            if (f.enemy && !f.warned && p.distanceTo(g.player.pos) < 10 && g.player.alive && this.inSight(p)) { f.warned = true; g.hud.toast('GRENADE!', 1.5); }
           }
         } else p.addScaledVector(f.v, dt);
       }
+      // one coming in: Two calls it (without him, only what the player could see for himself is said)
+      if (f.enemy && !f.warned && g.player.alive && p.distanceTo(g.player.pos) < 10 && (g.mate.on || this.inSight(p))) { f.warned = true; if (g.mate.on) g.mate.say(['Grenade! Move!', 'Frag! Get clear!', 'Grenade, close! Go!'][(Math.random() * 3) | 0], true); else g.hud.toast('Grenade!', 1.5); }
       if (f.kind !== 'frag' && f.kind && !f.coin && !f.still && sp > 0.3) f.m.rotation.z += dt * sp; // a canister tumbles in flight
       if (!f.ring && !f.coin && f.kind !== 'smoke' && f.t < 1) this.dangerRing(f); // about to go off in the air: mark the ground under it
       if (f.ring) this.updateRing(f, dt);
