@@ -6,8 +6,12 @@ import { GRAV } from './actor.js';
 import { bakeGeometry, vertexMat } from './merge.js';
 import { NEAR, twoParts, dusty, jeepBody, jeepGlass, truckGlass, TRUCK_SEAT, TRUCK_WHEEL, wheel, JEEP, JEEP_SEAT, JEEP_WHEEL, COL, paint, box, cyl, side } from './props.js';
 import { clamp, damp } from './util.js';
+import { BOUND as EDGE, STEP } from './physics.js';
 
 export const BIKE_COOLDOWN = 20;
+// PULL: gravity for the bike (a little over the real thing, so that a jump hangs but does not float); TYRE: grip of the
+// back tyre on the ground, which no engine gets past; SPRING: how far the wheels drop before they leave the ground
+const PULL = 13, TYRE = 0.82, SPRING = 0.09, AXLE = 0.62, _foot = { y: 0, a: 0, v: new THREE.Vector3() };
 const MAX_SPEED = 24, BOOST_SPEED = 32, REVERSE = 6;
 export const BIKE_SCALE = 0.86; // the model is drawn oversize: this brings it to a real enduro's (21-inch front wheel, seat at 0.9 m)
 
@@ -91,7 +95,7 @@ export function buildBikeMesh() {
 export class Motorbike {
   constructor(game, pos, yaw, mesh = buildBikeMesh()) {
     this.game = game;
-    this.name = 'Motorbike'; this.max = MAX_SPEED; this.boost = BOOST_SPEED; this.power = 11; this.grip = 2.6; this.reach = 1.3;
+    this.name = 'Motorbike'; this.max = MAX_SPEED; this.boost = BOOST_SPEED; this.power = 9.5; this.grip = 2.6; this.reach = 1.3;
     this.pos = pos.clone();
     this.vel = new THREE.Vector3();
     this.yaw = yaw; this.speed = 0;
@@ -111,6 +115,125 @@ export class Motorbike {
   // Seat position, used to place the rider.
   seat(out) { return out.copy(this.pos); }
 
+  // What is under both wheels: how high the bike stands there, and how steep it is along the way it points. Set down
+  // over a hollow it stands on its two wheels; over a crest, on its middle.
+  footing(x, z, y) {
+    const P = this.game.physics, fx = -Math.sin(this.yaw) * AXLE, fz = -Math.cos(this.yaw) * AXLE, top = y + STEP, r = this.radius * 0.6;
+    const f = P.groundAt(x + fx, z + fz, top, 0.12), b = P.groundAt(x - fx, z - fz, top, 0.12), m = P.groundAt(x, z, top, r);
+    _foot.y = Math.max(m, Math.min((f + b) / 2, m + 0.3)); _foot.a = Math.atan2(f - b, 2 * AXLE); return _foot;
+  }
+  // The motorbike. Its speed runs along the ground it is on. The engine is strong but the back tyre can only push so
+  // hard, and the hill pulls against it: a slope takes speed off you, a steep one stops you, and you roll back. Over a
+  // crest the bike keeps going the way it was going: once the ground drops away faster than it falls, it is in the air.
+  update(dt, input) {
+    const g = this.game, P = g.physics, riding = !!this.rider && input, k = (c) => riding && input.down(c);
+    const thr = (k('KeyW') ? 1 : 0) - (k('KeyS') ? 1 : 0), steerIn = (k('KeyA') ? 1 : 0) - (k('KeyD') ? 1 : 0), brake = k('Space');
+    const wet = g.world.inWater(this.pos.x, this.pos.z, this.pos.y + 0.3), cap = wet ? 6 : k('ShiftLeft') && thr > 0 ? this.boost : this.max;
+    this.steer = damp(this.steer, steerIn, 8, dt);
+    const n = clamp(Math.ceil(Math.max(Math.abs(this.speed), this.vel.length()) * dt / 0.25), 1, 12), h = dt / n, was = this.onGround;
+    let wall = 0;
+    for (let i = 0; i < n; i++) {
+      const sp = Math.abs(this.speed);
+      // steering is sharper at low speed and gentler when fast, and reverses when backing up; in the air it only turns the bike
+      this.yaw += this.steer * (this.onGround ? this.grip * Math.min(1, sp / 4) / (1 + sp / 22) * Math.sign(this.speed || 1) : 0.7) * h;
+      const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
+      if (this.onGround) {
+        const a = this.footing(this.pos.x, this.pos.z, this.pos.y).a, hill = PULL * Math.sin(a), hold = TYRE * PULL * Math.cos(a) * (1 - clamp(2.2 * (Math.abs(Math.sin(a)) - 0.42), 0, 0.95)); // (loose on a steep face, and less and less weight on the front)
+        let push = 0;
+        if (thr > 0) push = this.speed < -0.5 ? hold : clamp(this.power * (1 - (this.speed / cap) ** 2 * Math.sign(this.speed)), -10, hold);
+        else if (thr < 0) push = this.speed > 0.5 ? -Math.max(hold, 9) : -Math.min(hold, 7 * (1 - sp / REVERSE));
+        else push = -Math.sign(this.speed) * Math.min(sp / h, (riding ? 0.7 : 4) + 0.011 * sp * sp);
+        if (brake) push = -Math.sign(this.speed) * Math.min(sp / h, hold);
+        const bump = this.speed * (a - (this.wasA ?? a)) / h; this.wasA = a; // how hard the ground is turning it upward
+        if (bump > 45) this.speed -= Math.sign(this.speed) * Math.min(sp, (bump - 45) * 0.35 * h); // (more than the springs can take: the foot of a bank stops it like a wall)
+        if (a > 0.75 && this.speed > 0) push -= 45 * (a - 0.75); // too steep to ride at all: it digs in and scrubs off its speed
+        this.speed += (push - hill) * h;
+        if (thr <= 0 && Math.abs(this.speed) < 0.5 && Math.abs(a) < 0.62 && !(thr < 0)) this.speed = 0; // a boot down: it does not creep away
+        this.speed = clamp(this.speed, thr > 0 || brake ? Math.min(-3, this.speed * (1 - 3 * h)) : -REVERSE * 1.6, 42); // (sliding back with the wheel turning or locked, it drags)
+        this.vel.set(fx * this.speed * Math.cos(a), this.vel.y, fz * this.speed * Math.cos(a));
+      } else this.vel.y -= PULL * h;
+      // one step along
+      const x0 = this.pos.x, z0 = this.pos.z, hs = Math.hypot(this.vel.x, this.vel.z);
+      this.pos.x = clamp(x0 + this.vel.x * h, -EDGE, EDGE); this.pos.z = clamp(z0 + this.vel.z * h, -EDGE, EDGE); P.resolveH(this);
+      if (hs > 0.5) { // a wall or a tree in the way
+        const got = ((this.pos.x - x0) * this.vel.x + (this.pos.z - z0) * this.vel.z) / (hs * h);
+        if (got < hs * 0.45) { wall = Math.max(wall, hs - got); const q = Math.max(0, got / hs) * 0.3; this.speed *= q; this.vel.x *= q; this.vel.z *= q; }
+      }
+      if (this.onGround) {
+        const y0 = this.pos.y, F = this.footing(this.pos.x, this.pos.z, y0), rise = (F.y - y0) / h, free = this.vel.y - PULL * h, due = Math.abs(this.speed) * Math.sin(Math.abs(this.wasA || 0)) + 0.02, vy = Math.min(rise, due + 1.5);
+        if (rise > due) this.speed = Math.sign(this.speed) * Math.sqrt(Math.max(0, this.speed ** 2 - 2 * PULL * (rise - due) * h - (rise - due) * sp * h * 2)); // (height is never free)
+        // the weight goes on up (or level) while the wheels follow the ground down, as far as the springs let them
+        this.vel.y = Math.max(vy, free); this.gap = vy >= free ? 0 : (this.gap || 0) + (free - vy) * h;
+        if (this.gap > SPRING && sp > 3) { this.onGround = false; this.pos.y = F.y + this.gap; this.gap = 0; this.airT = 0; this.vel.y = clamp(this.vel.y, -30, 20); }
+        else this.pos.y = F.y;
+      } else {
+        const y0 = this.pos.y; this.pos.y += this.vel.y * h; this.airT += h; if (this.vel.y > 0) P.ceiling(this, y0);
+        const F = this.footing(this.pos.x, this.pos.z, Math.max(y0, this.pos.y));
+        if (this.pos.y <= F.y) { // down. What matters is how squarely it meets the ground: a downslope takes it softly
+          const c = Math.cos(F.a), s = Math.sin(F.a), along = (this.vel.x * fx + this.vel.z * fz) * c + this.vel.y * s, hit = Math.max(0, (this.vel.x * fx + this.vel.z * fz) * s - this.vel.y * c);
+          this.pos.y = F.y; this.onGround = true; this.gap = 0; this.wasA = F.a; this.speed = along * (1 - clamp((hit - 5) / 30, 0, 0.6)); this.vel.y = this.speed * s; this.landed(hit);
+          if (this.game.player.ride !== this && riding) return; // thrown off
+        }
+      }
+    }
+    if (wall > 6) { g.audio.bump(this.pos, wall); if (this.rider && this.rider.isPlayer) this.rider.shakeT = Math.min(0.4, wall * 0.02); }
+    if (this.rider) this.runOver(dt);
+    this.pose(dt, Math.abs(this.speed), -Math.sin(this.yaw), -Math.cos(this.yaw), was);
+  }
+  // Coming down: the springs take most of it. From really high up the rider is hurt, and higher still thrown off.
+  landed(hit) {
+    const g = this.game, pl = this.rider; if (hit < 2.5) return;
+    this.squat = Math.max(this.squat || 0, Math.min(0.17, hit * 0.014)); if (!pl) return;
+    g.audio.land(); if (!pl.isPlayer) return;
+    if (hit > 6) { pl.shakeT = Math.min(0.35, hit * 0.018); const f = Math.min(8, hit * 0.6) | 0; for (const s of [-1, 1]) g.effects.burst(this.pos.clone().setY(this.pos.y + 0.1).add(_foot.v.set(s * 0.3, 0, s * 0.3)), new THREE.Vector3(0, 0.6, 0), 0x8a7a60, f, 2.5); }
+    if (hit > 17) pl.takeRaw(Math.round((hit - 17) * 6), 'fall');
+    if (hit > 23 && pl.ride === this) pl.dismount();
+  }
+
+  pose(dt, sp) {
+    const m = this.mesh;
+    // visuals: pitch to the ground (in the air the nose follows the flight, so that it comes down wheels first), lean
+    // into turns, spin the wheels, sink on the springs
+    const tiltT = this.onGround ? this.footing(this.pos.x, this.pos.z, this.pos.y).a : clamp(Math.atan2(this.vel.y, Math.max(4, Math.hypot(this.vel.x, this.vel.z))) * 0.7 + 0.08, -0.6, 0.55);
+    this.tilt = damp(this.tilt, tiltT, this.onGround ? 14 : 3.2, dt); this.squat = damp(this.squat || 0, 0, 7, dt); m.body.position.y = -this.squat;
+    this.lean = damp(this.lean, this.rider ? -this.steer * Math.min(1, sp / 12) * 0.38 : 0.18, 6, dt);
+    this.spin += (this.speed / (0.45 * BIKE_SCALE)) * dt;
+    m.root.position.copy(this.pos);
+    m.root.rotation.set(0, this.yaw, 0);
+    m.body.rotation.set(this.tilt, 0, this.lean);
+    m.front.rotation.x = -this.spin; m.rear.rotation.x = -this.spin;
+    m.fork.rotation.y = this.steer * 0.35;
+    if (this.spawnT < 1) { this.spawnT = Math.min(1, this.spawnT + dt * 4); const s = 0.4 + 0.6 * this.spawnT; m.root.scale.setScalar(s * BIKE_SCALE); }
+  }
+
+  // Ride into a bot to knock it down: damage scales with speed.
+  runOver() {
+    const g = this.game, sp = Math.abs(this.speed);
+    if (sp < (this.car ? 5 : 9)) return;
+    for (const b of g.bots) {
+      if (!b.alive || b.mode !== 'ground') continue;
+      const dx = b.pos.x - this.pos.x, dz = b.pos.z - this.pos.z, dy = b.pos.y - this.pos.y;
+      if (dx * dx + dz * dz > this.reach * this.reach || Math.abs(dy) > 1.5) continue;
+      const last = this.hitCd.get(b) || -9;
+      if (g.time - last < 1) continue;
+      this.hitCd.set(b, g.time);
+      const dmg = Math.round(sp * (this.car ? 9 : 4));
+      const res = b.takeDamage(dmg, this.rider, false, null, 'bike');
+      if (this.rider.isPlayer) {
+        this.rider.damageDealt += dmg;
+        g.hud.hitmarker(false, res.killed);
+      }
+      const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
+      b.vel.x += fx * sp * 0.5; b.vel.z += fz * sp * 0.5; b.vel.y = 5;
+      g.effects.burst(b.pos.clone().setY(b.pos.y + 1), new THREE.Vector3(fx, 0.5, fz), 0xffffff, 8);
+      g.audio.bump(this.pos, 14);
+      this.speed *= 0.75;
+    }
+  }
+}
+
+// The armoured 4x4 drives by its own, older rules.
+class Wheels extends Motorbike {
   update(dt, input) {
     const g = this.game, ph = g.physics;
     const riding = !!this.rider && input;
@@ -159,55 +282,12 @@ export class Motorbike {
 
     this.pose(dt, sp, fwdX, fwdZ);
   }
-
-  pose(dt, sp, fwdX, fwdZ) {
-    const g = this.game;
-    // visuals: pitch to the terrain, lean into turns, spin the wheels
-    const m = this.mesh;
-    const hF = g.world.heightAt(this.pos.x + fwdX * 0.75, this.pos.z + fwdZ * 0.75);
-    const hB = g.world.heightAt(this.pos.x - fwdX * 0.75, this.pos.z - fwdZ * 0.75);
-    const tiltT = this.onGround ? Math.atan2(hF - hB, 1.5) : clamp(this.vel.y * 0.03, -0.4, 0.4);
-    this.tilt = damp(this.tilt, tiltT, 10, dt);
-    this.lean = damp(this.lean, this.rider ? -this.steer * Math.min(1, sp / 12) * 0.38 : 0.18, 6, dt);
-    this.spin += (this.speed / (0.45 * BIKE_SCALE)) * dt;
-    m.root.position.copy(this.pos);
-    m.root.rotation.set(0, this.yaw, 0);
-    m.body.rotation.set(this.tilt, 0, this.lean);
-    m.front.rotation.x = -this.spin; m.rear.rotation.x = -this.spin;
-    m.fork.rotation.y = this.steer * 0.35;
-    if (this.spawnT < 1) { this.spawnT = Math.min(1, this.spawnT + dt * 4); const s = 0.4 + 0.6 * this.spawnT; m.root.scale.setScalar(s * BIKE_SCALE); }
-  }
-
-  // Ride into a bot to knock it down: damage scales with speed.
-  runOver() {
-    const g = this.game, sp = Math.abs(this.speed);
-    if (sp < (this.car ? 5 : 9)) return;
-    for (const b of g.bots) {
-      if (!b.alive || b.mode !== 'ground') continue;
-      const dx = b.pos.x - this.pos.x, dz = b.pos.z - this.pos.z, dy = b.pos.y - this.pos.y;
-      if (dx * dx + dz * dz > this.reach * this.reach || Math.abs(dy) > 1.5) continue;
-      const last = this.hitCd.get(b) || -9;
-      if (g.time - last < 1) continue;
-      this.hitCd.set(b, g.time);
-      const dmg = Math.round(sp * (this.car ? 9 : 4));
-      const res = b.takeDamage(dmg, this.rider, false, null, 'bike');
-      if (this.rider.isPlayer) {
-        this.rider.damageDealt += dmg;
-        g.hud.hitmarker(false, res.killed);
-      }
-      const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
-      b.vel.x += fx * sp * 0.5; b.vel.z += fz * sp * 0.5; b.vel.y = 5;
-      g.effects.burst(b.pos.clone().setY(b.pos.y + 1), new THREE.Vector3(fx, 0.5, fz), 0xffffff, 8);
-      g.audio.bump(this.pos, 14);
-      this.speed *= 0.75;
-    }
-  }
 }
 
 // Riding pose helper: rider follows the bike's orientation.
 export function placeRider(bike, model) {
   const r = model.root;
-  r.position.copy(bike.pos);
+  r.position.copy(bike.pos); r.position.y -= (bike.squat || 0) * BIKE_SCALE;
   r.rotation.set(0, bike.yaw, 0);
   model.body.rotation.set(bike.tilt, 0, bike.lean);
 }
@@ -250,7 +330,7 @@ function carMesh(paint) {
   return { root, body, hull, wheels, cab: jeepCab(body) };
 }
 
-export class Car extends Motorbike {
+export class Car extends Wheels {
   constructor(game, pos, yaw, paint) {
     super(game, pos, yaw, carMesh(paint));
     this.name = 'Armoured 4x4'; this.car = true;

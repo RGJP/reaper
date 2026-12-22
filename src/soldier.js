@@ -412,6 +412,7 @@ export class Soldier extends Actor {
   }
   // Shot in the head or taken with the knife he makes no sound; otherwise, as often as not, a last one.
   die(killer, cause) {
+    this.sky = null;
     const was = this.alive; super.die(killer, cause); const h = this.lastHit;
     if (was && !this.alive && cause !== 'knife' && !(h && h.head) && this.rng() < 0.55) this.game.audio.cry(this, this.pos, true);
   }
@@ -421,6 +422,28 @@ export class Soldier extends Actor {
       else amount = 999;
     } else if (this.prof.taken) amount *= this.prof.taken; // realistic: a couple of rounds puts a man down
     return super.takeDamage(amount, attacker, head, origin, cause);
+  }
+
+  // ---------------- something overhead ----------------
+  // A drone close by. He stops where he is and looks for the noise, swings round to it, brings the rifle up, settles,
+  // and fires once. p: where it is (it moves); far: how far off he loses it.
+  get canLookUp() { return !this.sky && !this.grab && !this.script && !this.flee && !this.shock && !(this.flashT > 0) && !(this.reloadT > 0) && !(this.state === 'combat' && this.visible) && !!this.weapon; }
+  watchSky(p, far) { this.sky = { p, far, t: 0, aimT: 0, fire: false, after: 0, sure: 0.32 + this.rng() * 0.16 }; this.burst = 0; this.shout(['What is that?', 'You hear that?', 'What the hell is that?'], true); }
+  doSky(dt) {
+    const s = this.sky; s.t += dt; this.go = null; this.scanning = false;
+    if (s.fire) { // the bits come down; he watches them a moment, then goes to see who was flying it
+      if ((s.after += dt) > 1) { const at = s.at; this.sky = null; if (this.state !== 'combat') this.investigate(at, 4); }
+      return;
+    }
+    this.eye(_e); const dx = s.p.x - _e.x, dy = s.p.y - _e.y, dz = s.p.z - _e.z, d = Math.hypot(dx, dy, dz), to = Math.atan2(-dx, -dz);
+    if (d > s.far || s.t > 6 || (this.state === 'combat' && this.visible)) { const at = s.p.clone(); this.sky = null; if (this.state === 'calm') this.investigate(at, 6); return; }
+    if (s.t < 0.22) { this.face = this.yaw; this.look = damp(this.look, clamp(angleWrap(to - this.yaw), -1.1, 1.1), 12, dt); return; } // the head first
+    this.face = to; s.up = clamp(Math.atan2(dy, Math.hypot(dx, dz)), -0.6, 1.25); // (as far up as the rifle goes)
+    if (s.t > 0.4 && !s.said) { s.said = true; this.shoutAt = -9; this.shout(['Drone!', 'Drone overhead!'], true); }
+    // on it, steady, and nothing in between
+    const on = Math.abs(angleWrap(to - this.yaw)) < 0.09 && Math.abs(s.up - this.pitch) < 0.09 && s.t > 0.75;
+    s.aimT = on && !this.game.physics.raycast(_e, _d.set(dx / d, dy / d, dz / d), d - 0.2, seeThrough) ? s.aimT + dt : 0;
+    if (s.aimT > s.sure) { s.fire = true; s.at = s.p.clone(); }
   }
 
   // ---------------- brain ----------------
@@ -464,7 +487,8 @@ export class Soldier extends Actor {
     else if (this.flee) { // clear of a grenade: flat out, then down
       const f = this.flee; f.t -= dt; if (f.t <= 0) this.flee = null;
       if ((f.wait -= dt) <= 0) { if (!f.there && Math.hypot(f.x - this.pos.x, f.z - this.pos.z) > 0.9) this.go = { x: f.x, z: f.z, speed: this.R.run * 1.12, direct: true, away: true }; else { f.there = true; this.wantCrouch = true; } }
-    } else if (this.state === 'calm') this.doCalm(dt);
+    } else if (this.sky) this.doSky(dt);
+    else if (this.state === 'calm') this.doCalm(dt);
     else if (this.state === 'suspect') this.doSuspect(dt, post);
     else if (this.state === 'search') this.doSearch(dt, post);
     else this.doCombat(dt, post);
@@ -477,10 +501,11 @@ export class Soldier extends Actor {
       const pl = g.player; this.eye(_e);
       pitch = this.visible ? Math.atan2(pl.pos.y + 1.1 - _e.y, Math.hypot(pl.pos.x - _e.x, pl.pos.z - _e.z)) : Math.atan2(this.point.y + 1.1 - _e.y, Math.max(3, Math.hypot(this.point.x - _e.x, this.point.z - _e.z)));
     }
-    this.pitch = damp(this.pitch, pitch, 8, dt);
+    if (this.sky && this.sky.up !== undefined) pitch = this.sky.up;
+    this.pitch = damp(this.pitch, pitch, this.sky ? 11 : 8, dt);
     const cam = g.camera.position, dx = this.pos.x - cam.x, dz = this.pos.z - cam.z;
     this.model.root.visible = dx * dx + dz * dz < Math.min(230, g.scene.fog.far) ** 2;
-    this.animState.weapon = 'rifle'; this.animState.reloading = this.reloadT > 0; this.animState.low = this.calm; this.animState.sprint = this.role !== 'heavy' && this.vel.x * this.vel.x + this.vel.z * this.vel.z > 13 && !(this.go && this.go.keep);
+    this.animState.weapon = 'rifle'; this.animState.reloading = this.reloadT > 0; this.animState.low = this.calm && !(this.sky && this.sky.t > 0.22); this.animState.sprint = this.role !== 'heavy' && this.vel.x * this.vel.x + this.vel.z * this.vel.z > 13 && !(this.go && this.go.keep);
     this.updateModel(dt);
     this.torch();
     if (this.role === 'sniper') this.glint();
@@ -821,7 +846,7 @@ export class Soldier extends Actor {
       }
     }
     // He turns like something with a mass: the head goes first, then the shoulders come round, gathering speed and checking it.
-    const fight = this.state === 'combat' || !!this.flee, slow = this.calm || this.scanning;
+    const fight = this.state === 'combat' || !!this.flee || !!(this.sky && this.sky.t > 0.22), slow = this.calm || this.scanning;
     if (this.face !== null) {
       const w = fight ? 12 : slow ? 4.2 : 6.5, top = fight ? 7.5 : slow ? 2.1 : 3.6, off = angleWrap(this.face - this.yaw), h = Math.min(dt, 0.04);
       this.yawV = clamp(this.yawV + (off * w * w - 2 * w * this.yawV) * h, -top, top); this.yaw += this.yawV * h;

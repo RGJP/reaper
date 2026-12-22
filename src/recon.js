@@ -28,7 +28,7 @@ function makePalm(glove) {
 
 const MARK_CONE = 0.07; // radians round the crosshair within which a man can be marked for the teammate
 const MARK_MAX = 30, MARK_RANGE = 170; // tags drawn at once in the drone's feed, and how far off the camera still makes a man out (map marks are unlimited)
-const DRONE = { hear: 7, hearT: 0.5, battery: 35, range: 140, speed: 13, boost: 21, brake: 7.5, hover: 1.4 }; // brake: m/s² coming home; hover: metres over the hand before the let-down
+const DRONE = { hear: 7, hearT: 0.35, lose: 26, battery: 35, range: 140, speed: 13, boost: 21, brake: 7.5, hover: 1.4 }; // brake: m/s² coming home; hover: metres over the hand before the let-down
 const PX_PER_DEG = 2.4, COMPASS_W = 340;
 
 const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _f = new THREE.Vector3(), _v = new THREE.Vector3();
@@ -270,30 +270,35 @@ export class Recon {
     }
     return false;
   }
-  // Flown right up to a soldier, the drone is heard: half a second within earshot of anyone and he
-  // turns and shoots it out of the air. The feed dies with it; another can go up straight away.
+  // Flown right up to a soldier, the drone is heard. The nearest man looks round for it, swings to face it, gets his
+  // rifle up and on it, and brings it down with one round (soldier.js watchSky). Pulled away in time, it is lost to him.
+  // The feed dies with it; another can go up straight away.
   overheard(dt) {
-    const g = this.g, dr = this.drone;
+    const g = this.g, dr = this.drone, on = this.hunter;
+    if (on) {
+      const s = on.sky;
+      if (!s || !on.alive) { this.hunter = null; this.hearT = 0; return false; }
+      if (!s.fire) return false;
+      this.hunter = null; this.hearT = 0; this.shotDown(on); return true;
+    }
     let who = null, best = DRONE.hear;
     for (const b of g.bots) {
-      if (!b.alive || b.mode !== 'ground') continue;
+      if (!b.alive || b.mode !== 'ground' || !b.canLookUp) continue;
       const d = Math.hypot(b.pos.x - dr.pos.x, b.pos.y + 1.5 - dr.pos.y, b.pos.z - dr.pos.z);
       if (d < best) { best = d; who = b; }
     }
     this.hearT = who ? (this.hearT || 0) + dt : 0;
     if (!who || this.hearT < DRONE.hearT) return false;
-    this.hearT = 0;
-    const at = dr.pos.clone(), o = new THREE.Vector3();
-    who.face = who.yaw = Math.atan2(-(at.x - who.pos.x), -(at.z - who.pos.z));
-    who.muzzle(o);
-    if (who.weapon) fireWeapon(g, who, o, at.clone().sub(o).normalize(), who.weapon, {});
-    if (who.shout) who.shout(['Drone!', 'Drone overhead!', 'Got the drone!']);
-    if (who.investigate) who.investigate(at, 4); // he knows someone flew it there
+    this.hunter = who; who.watchSky(dr.pos, DRONE.lose);
+    return false;
+  }
+  shotDown(who) {
+    const g = this.g, dr = this.drone, at = dr.pos.clone(), o = new THREE.Vector3();
+    who.muzzle(o); fireWeapon(g, who, o, at.clone().sub(o).normalize(), who.weapon, {}); who.recoil = 0.08; who.weapon.mag = Math.max(0, who.weapon.mag - 1);
     g.effects.burst(at, new THREE.Vector3(0, 1, 0), 0xffc060, 14, 6);
     g.effects.burst(at, new THREE.Vector3(0, 1, 0), 0x2a2b2c, 10, 3);
     this.putAway(); this.fade = 0.55;
     g.hud.toast('Drone shot down');
-    return true;
   }
   // the feed dropped: a blink of black, the view back on the operator, the drone gone
   cutFeed() {
@@ -303,6 +308,7 @@ export class Recon {
   // into the pouch, or gone for good if its operator could not catch it
   putAway() {
     const dr = this.drone;
+    if (this.hunter) { if (this.hunter.sky && !this.hunter.sky.fire) this.hunter.sky = null; this.hunter = null; } this.hearT = 0;
     dr.phase = 'off'; dr.on = false; this.use = null; this.camMix = 0; this.openHand(this.g.player, false);
     if (this.quad) this.quad.group.visible = false;
   }

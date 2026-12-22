@@ -6,7 +6,7 @@ import { HALF } from './world.js';
 
 export const CELL = 8;
 export const STEP = 0.5;
-const BOUND = HALF - 3;
+export const BOUND = HALF - 3;
 // chain-link fences and window panes stop people, not eyes or bullets
 export const seeThrough = (c) => c.kind === 'fence' || c.kind === 'glass';
 
