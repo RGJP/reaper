@@ -114,15 +114,15 @@ export class HUD {
         ctx.fillStyle = '#fff'; ctx.fillText(p.name.toUpperCase(), toX(p.x), toY(p.z));
       }
     }
-    // bases: a red diamond while hostile, green once liberated, a question mark until found
+    // bases: a red diamond while hostile, green once liberated, and nothing at all until it is found or he is sent there
     ctx.textAlign = 'center';
     for (const b of g.campaign.bases) {
-      const x = toX(b.poi.x), y = toY(b.poi.z), r = full ? 9 : 7;
-      if (b.known && !b.cleared) { const h = (b.poi.half + 4) * s; ctx.fillStyle = 'rgba(200,50,35,0.16)'; ctx.fillRect(x - h, y - h, h * 2, h * 2); ctx.strokeStyle = 'rgba(220,60,40,0.55)'; ctx.lineWidth = 1; ctx.strokeRect(x - h, y - h, h * 2, h * 2); }
+      if (!b.known) continue; const x = toX(b.poi.x), y = toY(b.poi.z), r = full ? 9 : 7;
+      if (!b.cleared) { const h = (b.poi.half + 4) * s; ctx.fillStyle = 'rgba(200,50,35,0.16)'; ctx.fillRect(x - h, y - h, h * 2, h * 2); ctx.strokeStyle = 'rgba(220,60,40,0.55)'; ctx.lineWidth = 1; ctx.strokeRect(x - h, y - h, h * 2, h * 2); }
       ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath();
-      ctx.fillStyle = b.cleared ? '#5f9a5a' : b.known ? '#c8402c' : '#3a3f3d'; ctx.fill(); ctx.strokeStyle = g.campaign.current() === b ? '#e0a63a' : '#f1efe4'; ctx.lineWidth = g.campaign.current() === b ? 3 : 1.5; ctx.stroke();
-      ctx.fillStyle = '#fff'; ctx.font = 'bold 10px Arial'; if (!b.known) ctx.fillText('?', x, y + 3.5);
-      if (full && b.known) { ctx.font = 'bold 11px Bahnschrift, Arial, sans-serif'; ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillText(b.name.toUpperCase(), x + 1, y + 24); ctx.fillStyle = b.cleared ? '#bfe0b4' : '#ffb9a8'; ctx.fillText(b.name.toUpperCase(), x, y + 23); }
+      ctx.fillStyle = b.cleared ? '#5f9a5a' : '#c8402c'; ctx.fill(); ctx.strokeStyle = g.campaign.current() === b ? '#e0a63a' : '#f1efe4'; ctx.lineWidth = g.campaign.current() === b ? 3 : 1.5; ctx.stroke();
+     
+      if (full) { ctx.font = 'bold 11px Bahnschrift, Arial, sans-serif'; ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillText(b.name.toUpperCase(), x + 1, y + 24); ctx.fillStyle = b.cleared ? '#bfe0b4' : '#ffb9a8'; ctx.fillText(b.name.toUpperCase(), x, y + 23); }
     }
     for (const c of g.campaign.camps) { const x = toX(c.x), y = toY(c.z); ctx.fillStyle = '#e0a63a'; ctx.beginPath(); ctx.moveTo(x, y - 6); ctx.lineTo(x + 6, y + 5); ctx.lineTo(x - 6, y + 5); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#14181a'; ctx.lineWidth = 1; ctx.stroke(); }
     // the teammate: a pale blue dot with the same wedge

@@ -504,7 +504,7 @@ class Game {
   renderCareer() {
     const c = this.save, C = this.campaign, b = C.current(), begun = c.time > 5, btn = document.getElementById('playBtn');
     btn.firstElementChild.textContent = begun ? 'Continue' : 'Begin';
-    btn.lastElementChild.textContent = !begun ? '' : b ? `${b.name}, site ${C.bases.indexOf(b) + 1} of ${C.bases.length}` : 'All sites cleared';
+    btn.lastElementChild.textContent = !begun ? '' : b ? b.name : 'All sites cleared';
     document.getElementById('newBtn').classList.toggle('hidden', !begun);
   }
   // The start screen: a list down the side, and a panel that slides in for settings, controls or starting over.
@@ -647,9 +647,9 @@ class Game {
       const paused = this.state === 'play' && !this.input.locked ;
       document.getElementById('pause').classList.toggle('hidden', !paused);
       if (paused) {
-        const c = this.campaign, n = c.bases.length, sv = this.save, h = sv.clock ?? 0;
+        const c = this.campaign, sv = this.save, h = sv.clock ?? 0;
         const clock = this.settings.tod === 'cycle' ? `<div><b>${String(Math.floor(h) % 24).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}</b><span>Local time</span></div>` : '';
-        document.getElementById('pzOp').innerHTML = `<div><b>${c.save.cleared.length}/${n}</b><span>Sites cleared</span></div><div><b>${c.save.kills || 0}</b><span>Kills</span></div>${clock}`;
+        document.getElementById('pzOp').innerHTML = `<div><b>${c.save.kills || 0}</b><span>Kills</span></div>${clock}`;
       }
     };
     this.syncPause = syncPause;
@@ -706,7 +706,7 @@ class Game {
     this.overlay('lose', `
       <div class="title">MAN DOWN</div>
       <div class="sub">${this.player.deathCause === 'bleed' ? 'Blood loss' : killer ? `Hit by a ${killer.name.toLowerCase()}` : this.player.deathCause === 'fall' ? 'Injured in a fall' : this.player.deathCause === 'blast' ? 'Caught in a blast' : 'Hit by your own fire'}</div>
-      <div class="stats"><div><b>${c.bases.filter((b) => b.cleared).length}/${c.bases.length}</b><span>Sites cleared</span></div><div><b>${this.player.kills}</b><span>Kills this session</span></div></div>
+      <div class="stats"><div><b>${this.player.kills}</b><span>Kills this session</span></div></div>
       <div class="btns"><button id="againBtn">GET BACK UP</button></div>
       <div class="career-line">Reaper Two drags you clear and patches you up a short way off. You keep your gear and everything done so far. The men you dropped stay down; the rest are back at their posts and on alert.</div>`);
   }

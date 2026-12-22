@@ -63,7 +63,7 @@ export const SITES = {
     tasks: {
       hack: ['Copy the encryption keys', 'With the current key fill we can read Corvane\'s radio traffic in real time.'],
       relay: ['Destroy the transmitter', 'Only after the keys are copied. With the relay down their sites lose contact with each other, and their reaction force will be slow to respond to an alarm.'],
-      ammo: ['Destroy the shells, lot 1 of 4', 'Seven crates, fourteen shells. They are not live agent until fired, and an incendiary charge burns them where they stand. Stay upwind.'],
+      ammo: ['Destroy the shells', 'Seven crates, fourteen shells. They are not live agent until fired, and an incendiary charge burns them where they stand. Stay upwind.'],
     },
     after: { relay: 'hack' },
     word: 'Keys first, transmitter second. If the mast drops before you have the fill, they rekey and we are deaf.',
@@ -91,7 +91,7 @@ export const SITES = {
     sit: 'A hardened observation post on the only road through the mountains. T-wall perimeter, bunker, two towers. Reyes is held here alone, well away from anyone he could talk to. The second lot of shells is waiting for transport.',
     tasks: {
       rescue: ['Free Daniel Reyes', 'He kept the books on the consignment. He knows where every crate was sent, and we owe him a way out.'],
-      ammo: ['Destroy the shells, lot 2 of 4', 'Seven crates, fourteen shells. Same procedure: set the charge, move upwind, confirm the burn.'],
+      ammo: ['Destroy the shells', 'Seven crates, fourteen shells. Same procedure: set the charge, move upwind, confirm the burn.'],
     },
     word: 'He has been under interrogation since before you landed. Clear the site before you open the cage.',
     debrief: [
@@ -118,7 +118,7 @@ export const SITES = {
     sit: 'The container yard your team was sent to watch. Containers, a warehouse, a saw shed and long lines of sight between them. Security has gone back to routine since the ambush. The third lot is stacked here, crated for air transport.',
     tasks: {
       hack: ['Copy the shipping manifest', 'We need serial numbers, not estimates. The manifest tells us how many shells landed, and whether any have already left.'],
-      ammo: ['Destroy the shells, lot 3 of 4', 'Seven crates, fourteen shells, packed and labelled for the aircraft.'],
+      ammo: ['Destroy the shells', 'Seven crates, fourteen shells, packed and labelled for the aircraft.'],
     },
     word: 'We know what this place is to the two of you. Same drill as every other site.',
     debrief: [
@@ -158,7 +158,7 @@ export const SITES = {
     sit: 'A disused airstrip in the desert: a hangar, a headquarters building, a helipad and three watchtowers. Flat, open ground. Keller is here with the last lot of shells, crated inside the wire. What is left of Corvane is guarding him because he has not paid yet.',
     tasks: {
       boss: ['Eliminate Adrian Keller', 'High-value target two, SALTMARSH. If he gets off this island he will find another seller.'],
-      ammo: ['Destroy the shells, lot 4 of 4', 'Seven crates, fourteen shells. When these burn, the count is closed at fifty-six.'],
+      ammo: ['Destroy the shells', 'Seven crates, fourteen shells. When these burn, the count is closed at fifty-six.'],
       heli: ['Destroy or steal the helicopter', 'It has no fuel for a long flight, but it is not to be left in their hands.'],
     },
     word: 'Last objective. The recovery aircraft are on standby and launch on your word. Finish the count.',

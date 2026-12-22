@@ -1198,14 +1198,14 @@ export class Campaign {
     const [kind, name] = key.split(':'), done = this.bases.filter((x) => x.cleared).length, foot = TOUCH ? '<small>Drag to scroll &nbsp;·&nbsp; tap to close</small>' : '<small><b>J</b> close</small>';
     const par = (a) => a.map((t) => `<p>${t}</p>`).join('');
     if (kind === 'intro') return `<em class="tag">${INTRO.tag}</em><h3>${INTRO.title}</h3>${par(INTRO.body)}<p class="sign">${INTRO.sign}</p>${foot}`;
-    const b = this.bases.find((x) => x.name === name), s = site(name), k = this.bases.indexOf(b) + 1, n = this.bases.length;
+    const b = this.bases.find((x) => x.name === name), s = site(name), k = this.bases.indexOf(b) + 1;
     if (!b || !s) return '';
     if (kind === 'debrief') {
       const next = this.bases[k];
-      return `<em class="tag">${OP} // DEBRIEF ${k}/${n}</em><h3>${b.name} cleared</h3><h5>Exploitation</h5>${par(s.debrief || [])}${next ? `<h5>Next</h5><p><b>${next.name}</b>. Its briefing is under ${TOUCH ? 'the objective panel' : '<b>J</b>'} once this is closed.</p>` : ''}${foot}`;
+      return `<em class="tag">${OP} // DEBRIEF</em><h3>${b.name} cleared</h3><h5>Exploitation</h5>${par(s.debrief || [])}${next ? `<h5>Next</h5><p><b>${next.name}</b>. Its briefing is under ${TOUCH ? 'the objective panel' : '<b>J</b>'} once this is closed.</p>` : ''}${foot}`;
     }
     const tasks = b.tasks.map((t) => `<li class="${t.done ? 'done' : ''}"><b>${t.label}</b>${why(b.name, t.kind)}</li>`).join('');
-    return `<em class="tag">${OP} // SITE ${k} OF ${n} // ${s.tag}</em><h3>${b.name}</h3><h5>Situation</h5><p>${s.sit}</p>${this.approachHTML(b)}<h5>Objectives</h5><ul>${tasks}</ul><p class="sign">${HANDLER}: ${s.word}</p>${foot}`;
+    return `<em class="tag">${OP} // ${s.tag}</em><h3>${b.name}</h3><h5>Situation</h5><p>${s.sit}</p>${this.approachHTML(b)}<h5>Objectives</h5><ul>${tasks}</ul><p class="sign">${HANDLER}: ${s.word}</p>${foot}`;
   }
 
   // what the drone pictures show of the way in: where the wall is down, and where the gate faces
@@ -1260,8 +1260,8 @@ export class Campaign {
     const host = g.hud.mapOpen ? g.hud.el.bigmap : document.getElementById('hud');
     if (this.cardEl.parentNode !== host) host.appendChild(this.cardEl);
     if (show && b) {
-      const k = this.bases.indexOf(b) + 1, wait = (t) => (t.after && !t.after.done ? ' <em>after the keys</em>' : '');
-      html(this.panel, `<h4>${b.name}<em>Site ${k} of ${this.bases.length}</em></h4>` + b.tasks.map((t) => `<p class="${t.done ? 'done' : ''}">${t.label}${t.armed && !t.done ? ' <em>charge set</em>' : wait(t)}</p>`).join('') + (TOUCH ? (this.pending ? '<small><span class="new">New intel</span> · tap to read</small>' : '') : `<small><b>J</b> ${this.pending ? '<span class="new">new intel</span>' : 'briefing'}</small>`));
+      const wait = (t) => (t.after && !t.after.done ? ' <em>after the keys</em>' : '');
+      html(this.panel, `<h4>${b.name}</h4>` + b.tasks.map((t) => `<p class="${t.done ? 'done' : ''}">${t.label}${t.armed && !t.done ? ' <em>charge set</em>' : wait(t)}</p>`).join('') + (TOUCH ? (this.pending ? '<small><span class="new">New intel</span> · tap to read</small>' : '') : `<small><b>J</b> ${this.pending ? '<span class="new">new intel</span>' : 'briefing'}</small>`));
     }
     // no words for how alert they are: the map's markers say it (and the shooting does), as in life
     style(this.alertEl, 'display', 'none');
