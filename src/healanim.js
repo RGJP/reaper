@@ -3,7 +3,7 @@
 // small two-bone arm solver, on top of the normal character animation.
 import * as THREE from 'three';
 import { UPPER, LOWER } from './body.js';
-import { makeC4, makePhone } from './gear.js';
+import { makeC4, makePhone, SET } from './gear.js';
 import { dress } from './surface.js';
 
 const WRAPS = 7;                 // rings of bandage
@@ -131,25 +131,34 @@ export class HealAnim {
 
   // Kneel, take the charge from the vest, set it on the ground, press it down and arm the detonator.
   plant(use, k) {
-    const m = this.m, t = use.t, c = this.c4;
-    const out = ease(0.1, 0.2, t), down = ease(0.2, 0.5, t), arm = ease(0.62, 0.72, t) * (1 - ease(0.9, 1, t));
-    const press = Math.sin(Math.min(1, Math.max(0, (t - 0.5) / 0.12)) * Math.PI) * 0.025;
+    const m = this.m, t = use.time, c = this.c4, S = SET, end = ease(S.arm + 0.14, S.time - 0.02, t);
+    const out = ease(0.32, S.out + 0.12, t), down = ease(S.out + 0.1, S.press - 0.16, t);
+    const lean = ease(S.press - 0.14, S.press, t) * (1 - ease(S.press + 0.14, S.press + 0.34, t)); // his weight on it, so that it holds
     // where the charge is, in the body's space: in the vest, at the chest, then on the ground
-    _p.set(0.16, 0.72, -0.22).lerp(_e.set(0.02, 0.62, -0.42), out).lerp(_h.set(0.0, 0.03 - press, -0.52), down);
-    c.group.visible = t > 0.1;
+    _p.set(0.16, 0.72, -0.22).lerp(_e.set(0.02, 0.6, -0.42), out).lerp(_h.set(0.0, 0.03 - 0.012 * lean, -0.5), down);
+    c.group.visible = t > 0.34;
     c.group.position.copy(m.toTorso(_c.copy(_p)));
     c.group.quaternion.copy(this.inv);
-    c.group.quaternion.multiply(_q.setFromAxisAngle(Y, 0.1 * (1 - down)));
+    c.group.quaternion.multiply(_q.setFromAxisAngle(Y, 0.1 * (1 - down))).multiply(_q.setFromAxisAngle(X, 0.5 * out * (1 - down))); // (a look at it on the way down)
     c.group.scale.setScalar(1 / 0.92);
-    const blink = t > 0.82 && (use.time * 4) % 1 < 0.35;
-    c.led.material = blink ? c.on : c.off;
-    // hands either side of it; the right goes to the detonator to arm it, and to the vest first
+    // what the timer shows, the switch and the lamp
+    let n = 0; for (const [a] of S.keys) if (t >= a) n++;
+    c.show(t < S.press + 0.2 ? '' : t < S.keys[0][0] ? '--:--' : n < 5 ? ['--:--', '--:-0', '--:00', '-0:00', '00:09'][n] || '00:09' : '00:09');
+    c.cover.rotation.x = -2.0 * ease(S.cover, S.cover + 0.12, t);
+    c.led.material = t > S.arm && (t - S.arm < 0.09 || (t > S.arm + 0.16 && t < S.arm + 0.25)) ? c.on : c.off;
+    // the right hand: to the pouch, both hands down with it and a push, then a finger from key to key, the cover, the switch
     const k2 = Math.min(1, k * 1.4);
-    if (t < 0.1) this.reach(1, m.toTorso(_t.set(0.17, 0.72 + 0.03 * Math.sin(t * 60), -0.2)), 1, -0.7, 0.3, k2);
-    else this.reach(1, m.toTorso(_t.copy(_p).add(_w.set(0.12 - 0.11 * arm, 0.035 + 0.06 * arm, 0.01 - 0.03 * arm))), 1, -0.6, 0.4, k2);
-    this.reach(0, m.toTorso(_t.copy(_p).add(_w.set(-0.13, 0.03 + 0.3 * (1 - out), 0.02))), -1, -0.6, 0.4, k2);
-    m.head.rotation.x += (-0.55 - m.head.rotation.x) * k;
-    m.head.rotation.y += (0.1 - m.head.rotation.y) * k;
+    if (t < 0.34) this.reach(1, m.toTorso(_t.set(0.17, 0.72 + 0.02 * Math.sin(t * 34), -0.2)), 1, -0.7, 0.3, k2);
+    else if (t < S.keys[0][0] - 0.2) this.reach(1, m.toTorso(_t.copy(_p).add(_w.set(0.12 - 0.045 * lean, 0.035 + 0.055 * lean, 0.01))), 1, -0.6, 0.4, k2);
+    else {
+      let q = c.key(S.keys[0][1]), dip = 0; // where the finger is headed: the next thing to press
+      for (let i = 0; i < S.keys.length; i++) { const [a, key] = S.keys[i]; if (t > a + 0.05 || i === 0) q = c.key(S.keys[Math.min(i + (t > a + 0.05 ? 1 : 0), S.keys.length - 1)][1]); dip = Math.max(dip, Math.exp(-(((t - a) / 0.045) ** 2))); }
+      let x = q[0], y = 0.085, z = q[2]; if (t > S.keys[4][0] + 0.06) { x = 0.037; y = 0.09 + 0.02 * ease(S.cover, S.cover + 0.1, t); z = 0.022 - 0.02 * ease(S.cover, S.cover + 0.1, t) * (1 - ease(S.cover + 0.1, S.arm - 0.02, t)); dip = Math.max(dip, Math.exp(-(((t - S.arm) / 0.05) ** 2))); }
+      this.reach(1, m.toTorso(_t.copy(_p).add(_w.set(x + 0.035 + 0.1 * end, y + 0.052 - 0.014 * dip + 0.16 * end, z + 0.075 + 0.05 * end))), 1, -0.5, 0.5, Math.min(1, k * 1.8));
+    }
+    this.reach(0, m.toTorso(_t.copy(_p).add(_w.set(-0.13 + 0.05 * lean - 0.05 * end, 0.03 + 0.3 * (1 - out) + 0.06 * lean + 0.16 * end, 0.02))), -1, -0.6, 0.4, k2);
+    m.head.rotation.x += (-0.5 + 0.35 * down * (1 - end) - m.head.rotation.x) * k;
+    m.head.rotation.y += (0.06 - m.head.rotation.y) * k;
   }
 
   // A fresh plate (3 s): the right hand draws it from the pouch at the hip and brings it up in front of the

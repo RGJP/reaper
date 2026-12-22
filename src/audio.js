@@ -12,6 +12,7 @@ const SFX = {
   ar: ['ar0', 'ar1', 'ar2'], smg: ['smg0', 'smg1'], pistol: ['pistol0', 'pistol1', 'pistol2'], sniper: ['sniper0', 'sniper1', 'sniper2', 'sniper3'],
   dart_fire: ['dart_fire'], // the lure dart pistol: a quiet puff of air in a plastic shell (CC0: scripts/cut_dart.py)
   alarm: ['alarm'],
+  c4_beep: ['c4_beep'], c4_key: ['c4_key0', 'c4_key1', 'c4_key2', 'c4_key3'], c4_switch: ['c4_switch'], c4_pouch: ['c4_pouch'], // a real timer, its keys and an arming switch (CC0: scripts/cut_charge.py)
   tap: ['tap0', 'tap1', 'tap2', 'tap3', 'tap4', 'tap5'], // fingertips on a phone screen (CC0)
   magout: ['magout'], magin: ['magin'], seat: ['seat'], chback: ['chback'], chfwd: ['chfwd'], boltback: ['boltback'], boltfwd: ['boltfwd'],
   explosion: ['explosion'], explosion_far: ['explosion_far'],
@@ -802,9 +803,8 @@ export class Audio {
     this._noise(this.master, t + 0.05, 0.3, 480, 2.5, 0.28);
   }
   clink(pos) { if (this.ctx) { const { node } = this._out(pos), t = this.ctx.currentTime; this._tone(node, t, 0.05, 1900, 1500, 0.2, 'triangle'); this._noise(node, t, 0.04, 2600, 2, 0.2); } }
-  beep(pos, f = 1750, dur = 0.07, vol = 0.22) { if (this.ctx) { const { node } = this._out(pos), t = this.ctx.currentTime; this._zt(node, t, dur, f, f, vol, 'square'); } }
-  // the last moment before a charge goes: one solid, rising tone
-  armed(pos, dur) { if (this.ctx) { const { node } = this._out(pos), t = this.ctx.currentTime; this._zt(node, t, dur, 2100, 3000, 0.2, 'square'); } }
+  // a demolition charge: 'beep' its timer, 'key', 'switch', 'pouch' as it is set
+  charge(k, pos, vol = 1) { if (this.ctx) { const { node } = this._out(pos); this._sample('c4_' + k, node, this.ctx.currentTime, vol, { vary: k === 'beep' ? 0 : 0.04 }); } }
   sirenOn(key) { return !!(this.alarms && this.alarms.some((a) => a.key === key)); }
   // the siren's horn shot out: it dies away with a falling whine
   stopSiren(key, down = 1.2) { // down: seconds to run down (switched off, it takes its time)

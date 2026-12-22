@@ -1,6 +1,8 @@
 // Small kit the operator takes out for a job: a demolition charge and a rugged tactical phone.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { dress } from './surface.js';
+import { chamfer } from './body.js';
 
 const lambert = (color, scan = 'rubber') => dress(new THREE.MeshLambertMaterial({ color }), scan, { tile: 0.25 });
 const box = (g, w, h, d, x, y, z, mat) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
@@ -11,25 +13,54 @@ const mats = () => M || (M = {
   wrap: lambert('#6b6a4c', 'canvas'), tape: lambert('#2b2c27', 'nylon'), det: lambert('#1d1f1c'), steel: lambert('#8c9093', 'paint'),
   wireR: lambert('#9b2a20'), wireB: lambert('#23262e'), label: lambert('#c9b98c'),
   led: new THREE.MeshBasicMaterial({ color: '#ff2a12' }), ledOff: lambert('#3a0d08'),
+  key: lambert('#4a4c48'), keyGo: lambert('#5c7a4a'), guard: lambert('#9b2318', 'paint'),
   phone: lambert('#1c1d1b'), bumper: lambert('#3b3e34'),
 });
 
-// Two olive blocks taped together, a detonator box on top with its wires, antenna and red light.
-// Lies flat, its long side along x, its base at y = 0. Returns { group, led } so the light can blink.
+// How a charge is set, in seconds from its start: out of the pouch, pressed down hard so that it holds, the delay typed in on the
+// timer (time, key), the cover over the arming switch flipped up and the switch thrown. Heard in campaign.js, seen in healanim.js.
+export const SET = { time: 3.7, pouch: 0.1, out: 0.55, press: 1.42, keys: [[1.86, 10], [2.06, 10], [2.24, 10], [2.5, 8], [2.8, 11]], cover: 3.02, arm: 3.2 };
+
+// Two demolition blocks in their olive wrappers, side by side and strapped with tape, and on them a firing timer: a sealed box
+// with a display, twelve rubber keys, a covered arming switch and a lamp, its two leads running to the caps in the ends of the
+// blocks. Lies flat, its long side along x, its base at y = 0, read from +z.
+// Returns { group, led, on, off, cover, key(i): where a key is, show(text) }.
+const KEY = (i) => [-0.03 + (i % 3) * 0.0155, 0.0835, 0.0 + Math.floor(i / 3) * 0.0105];
+let still = null, labelMat = null;
 export function makeC4() {
   const m = mats(), g = new THREE.Group();
-  box(g, 0.27, 0.05, 0.075, 0, 0.025, -0.04, m.wrap);
-  box(g, 0.27, 0.05, 0.075, 0, 0.025, 0.04, m.wrap);
-  box(g, 0.035, 0.054, 0.165, -0.07, 0.026, 0, m.tape);
-  box(g, 0.035, 0.054, 0.165, 0.07, 0.026, 0, m.tape);
-  box(g, 0.1, 0.002, 0.05, 0.0, 0.051, 0.05, m.label);
-  box(g, 0.075, 0.03, 0.05, 0.0, 0.066, -0.02, m.det);
-  cyl(g, 0.004, 0.12, 0.03, 0.14, -0.035, m.steel, 5);
-  const led = box(g, 0.012, 0.008, 0.012, -0.022, 0.084, -0.02, m.ledOff);
-  // the wires run from the detonator down into the blocks
-  const w1 = box(g, 0.006, 0.006, 0.07, -0.05, 0.055, 0.0, m.wireR); w1.rotation.y = 0.5;
-  const w2 = box(g, 0.006, 0.006, 0.07, 0.05, 0.055, 0.0, m.wireB); w2.rotation.y = -0.5;
-  return { group: g, led, on: m.led, off: m.ledOff };
+  if (!still) { // all that does not move, merged once: one mesh for each of its few materials
+    const by = new Map(), put = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { geo = geo.index ? geo.toNonIndexed() : geo.clone(); if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2)); geo.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1))); if (!by.has(mat)) by.set(mat, []); by.get(mat).push(geo); };
+    const B = (w, h, d, c = 0.004) => chamfer(w, h, d, c);
+    for (const s of [-1, 1]) { put(B(0.28, 0.048, 0.074, 0.007), m.wrap, 0, 0.024, s * 0.0385, 0, s * 0.006); for (const e of [-1, 1]) put(B(0.006, 0.04, 0.066, 0.002), m.wrap, e * 0.1425, 0.026, s * 0.0385, 0, 0, e * 0.22); } // the wrapper folded over at the ends
+    for (const [x, r] of [[-0.098, 0.03], [0.102, -0.045]]) { put(B(0.047, 0.003, 0.157, 0.001), m.tape, x, 0.0495, 0, 0, r); for (const e of [-1, 1]) put(B(0.047, 0.05, 0.003, 0.001), m.tape, x + e * r * -0.078, 0.025, e * 0.0775, 0, r); }
+    // the timer in its rubber boot
+    put(B(0.122, 0.02, 0.092, 0.005), m.bumper, 0, 0.059, 0.004); put(B(0.112, 0.026, 0.082, 0.004), m.det, 0, 0.068, 0.004);
+    put(B(0.062, 0.003, 0.024, 0.001), m.steel, -0.0145, 0.0815, -0.0185); // the display's frame
+    for (let i = 0; i < 12; i++) { const [x, , z] = KEY(i); put(B(0.0125, 0.0045, 0.008, 0.0012), i === 11 ? m.keyGo : m.key, x, 0.0825, z); }
+    for (const [x, z] of [[-0.052, -0.033], [0.052, -0.033], [-0.052, 0.041], [0.052, 0.041]]) put(new THREE.CylinderGeometry(0.0028, 0.0028, 0.003, 8), m.steel, x, 0.0815, z); // screws
+    put(B(0.02, 0.004, 0.034, 0.001), m.steel, 0.037, 0.082, 0.018); put(new THREE.CylinderGeometry(0.0018, 0.0024, 0.013, 8), m.steel, 0.037, 0.089, 0.018, 0.45); // the switch on its plate
+    put(new THREE.CylinderGeometry(0.0055, 0.0055, 0.004, 12), m.steel, 0.037, 0.082, -0.02); // round the lamp
+    // leads: out of the box's side, over the tape and down into a cap pushed into each block's end
+    for (const [s, mat] of [[-1, m.wireR], [1, m.wireB]]) {
+      const c = new THREE.CatmullRomCurve3([[s * 0.056, 0.066, -0.01], [s * 0.078, 0.074, -0.002], [s * 0.112, 0.062, s * 0.02], [s * 0.148, 0.05, s * 0.036], [s * 0.158, 0.034, s * 0.038], [s * 0.145, 0.027, s * 0.038]].map((q) => new THREE.Vector3(...q)));
+      put(new THREE.TubeGeometry(c, 26, 0.0021, 6), mat, 0, 0, 0); put(new THREE.CylinderGeometry(0.0036, 0.0036, 0.024, 10), m.steel, s * 0.151, 0.027, s * 0.038, 0, 0, Math.PI / 2);
+      put(new THREE.CylinderGeometry(0.005, 0.005, 0.01, 10), m.det, s * 0.059, 0.066, -0.01, 0, 0, Math.PI / 2);
+    }
+    still = [...by].map(([mat, list]) => [mergeGeometries(list.map((q) => { for (const k of Object.keys(q.attributes)) if (!['position', 'normal', 'uv'].includes(k)) q.deleteAttribute(k); return q; })), mat]);
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64; const x = cv.getContext('2d'); x.fillStyle = '#5f5f43'; x.fillRect(0, 0, 256, 64); x.fillStyle = '#d2b84a'; x.font = 'bold 17px Arial'; x.fillText('CHARGE, DEMOLITION', 10, 23); x.fillText('BLOCK  M112', 10, 43); x.font = '11px Arial'; x.fillText('1 1/4 LB   COMP C-4', 10, 58); x.fillStyle = 'rgba(40,38,24,0.35)'; for (let i = 0; i < 60; i++) x.fillRect(Math.random() * 256, Math.random() * 64, 1 + Math.random() * 9, 1);
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; labelMat = new THREE.MeshLambertMaterial({ map: t });
+  }
+  for (const [geo, mat] of still) { const q = new THREE.Mesh(geo, mat); q.castShadow = true; g.add(q); }
+  const label = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.026), labelMat); label.rotation.x = -Math.PI / 2; label.position.set(0, 0.0486, 0.0615); g.add(label);
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.0042, 10, 6, 0, 7, 0, Math.PI / 2), m.ledOff); led.position.set(0.037, 0.084, -0.02); g.add(led);
+  const cover = new THREE.Group(); cover.position.set(0.037, 0.084, 0.002); g.add(cover); const lid = new THREE.Mesh(chamfer(0.015, 0.014, 0.03, 0.002), m.guard); lid.position.set(0, 0.007, 0.0155); lid.castShadow = true; cover.add(lid); // the red cover, hinged at its far end
+  // the display: dark figures on a grey-green glass
+  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 44; const x = cv.getContext('2d'), tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const lcd = new THREE.Mesh(new THREE.PlaneGeometry(0.054, 0.0185), new THREE.MeshLambertMaterial({ map: tex, emissive: '#26301f' })); lcd.rotation.x = -Math.PI / 2; lcd.position.set(-0.0145, 0.0833, -0.0185); g.add(lcd);
+  let shown = null; const show = (text) => { if (text === shown) return; shown = text; x.fillStyle = text ? '#94a083' : '#6d7664'; x.fillRect(0, 0, 128, 44); x.font = 'bold 34px Consolas, monospace'; x.textAlign = 'center'; x.fillStyle = 'rgba(30,38,26,0.10)'; x.fillText('88:88', 64, 34); if (text) { x.fillStyle = '#161c12'; x.fillText(text, 64, 34); } tex.needsUpdate = true; };
+  show('');
+  return { group: g, led, on: m.led, off: m.ledOff, cover, key: KEY, show, dispose() { tex.dispose(); lcd.material.dispose(); } };
 }
 
 // A rugged phone: dark body, thick corners, and a screen with a map, own and marked positions and,

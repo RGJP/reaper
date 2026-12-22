@@ -17,7 +17,8 @@ import { HALF } from './world.js';
 import { Soldier, DIFFICULTY } from './soldier.js';
 import { NavGrid } from './nav.js';
 import { Car } from './vehicle.js';
-import { makeC4 } from './gear.js';
+import { makeC4, SET } from './gear.js';
+import { buzz } from './haptics.js';
 import { Traffic } from './traffic.js';
 import { Prisoners } from './prisoners.js';
 import { TAPS } from './healanim.js';
@@ -610,7 +611,7 @@ export class Campaign {
         // one site at a time, and at each its objectives in the order that makes sense
         if (b !== this.current()) wait = `${HANDLER} has no orders for this site yet`;
         else if (t.after && !t.after.done) wait = `${t.after.label} first`;
-        else job = { t, b, label: t.plant ? 'Set the charge' : t.kind === 'rescue' ? 'Cut the padlock' : t.label, time: t.plant ? 1.6 : t.kind === 'rescue' ? 2.6 : 4 };
+        else job = { t, b, label: t.plant ? 'Set the charge' : t.kind === 'rescue' ? 'Cut the padlock' : t.label, time: t.plant ? SET.time : t.kind === 'rescue' ? 2.6 : 4 };
       }
     }
     // a base's generator: cut its power (only while it is on)
@@ -635,7 +636,12 @@ export class Campaign {
     this.holdTask = job.t || null;
     const beat = Math.floor(this.hold / 0.5);
     this.hold += dt;
-    if (job.t && job.t.plant && Math.floor(this.hold / 0.3) !== Math.floor((this.hold - dt) / 0.3)) g.audio.beep(pl.pos, 1250 + (Math.floor(this.hold / 0.3) % 3) * 180, 0.045, 0.1); // arming it: keypad chirps
+    if (job.t && job.t.plant) { // setting it, heard as it is done (gear.js SET)
+      const at = (x) => this.hold >= x && this.hold - dt < x, A = g.audio, p = pl.pos;
+      if (at(SET.pouch)) A.charge('pouch', p, 0.7); if (at(SET.press)) A.cloth();
+      for (const [x] of SET.keys) if (at(x)) { A.charge('key', p, 0.9); A.charge('beep', p, 0.22); buzz(8, { kind: 'tap', pri: 0 }); }
+      if (at(SET.cover)) A.charge('key', p, 0.7); if (at(SET.arm)) { A.charge('switch', p, 1); buzz(18, { kind: 'tap', pri: 1 }); } if (at(SET.arm + 0.02) || at(SET.arm + 0.16)) A.charge('beep', p, 0.35);
+    }
     if (job.gen) { g.hud.progress(doing(job.label), this.hold / job.time); if (this.hold >= job.time) { this.hold = 0; g.hud.progress(null); this.cutPower(job.gen); } return true; }
     if (Math.floor(this.hold / 0.5) !== beat) job.camp ? g.audio.cloth() : job.t.plant ? null : job.t.kind === 'rescue' ? g.audio.creak(job.t.pos) : null;
     if (job.t && !job.t.plant && job.t.kind !== 'rescue') { for (const a of TAPS) if (this.hold >= a && this.hold - dt < a) g.audio.phoneTap(); } // fingertips on the phone's screen
@@ -655,9 +661,9 @@ export class Campaign {
         if (held) { held.getWorldPosition(c4.group.position); held.getWorldQuaternion(c4.group.quaternion); c4.group.scale.setScalar(SIZE); }
         else { c4.group.position.copy(pl.pos); }
         g.scene.add(c4.group);
-        const halo = new THREE.Sprite(this.glowMat.clone()); halo.material.color.set('#ff2a12'); halo.scale.setScalar(0.18); c4.led.add(halo); c4.halo = halo;
-        this.charges.push({ t: job.t, at: g.time + FUSE, beep: 0, c4 });
-        g.hud.toast('Charge set: 9 seconds, get clear'); g.audio.magIn();
+        const halo = new THREE.Sprite(this.glowMat.clone()); halo.material.color.set('#ff2a12'); halo.scale.setScalar(0.07); c4.led.add(halo); c4.cover.rotation.x = -2.0; c4.show('00:09'); c4.halo = halo;
+        this.charges.push({ t: job.t, at: g.time + FUSE, last: FUSE, c4 });
+        if (g.mate && g.mate.on) g.mate.say('Charge is set. Nine seconds. Move.', true); else g.hud.toast('Charge set: nine seconds');
       } else if (job.t.kind === 'rescue') {
         g.audio.clink(job.t.pos); this.finish(job.t);
       } else {
@@ -1059,19 +1065,14 @@ export class Campaign {
     }
     for (let i = this.charges.length - 1; i >= 0; i--) {
       const c = this.charges[i];
-      // the countdown you can hear: slow beeps at first, then quicker and quicker and higher, and at
-      // the very end one solid tone
-      const left = c.at - g.time, at = c.c4 ? c.c4.group.position : c.t.pos;
-      if (left < 0.45 && !c.tone) { c.tone = true; g.audio.armed(at, left); c.lit = c.at; }
-      else if (!c.tone && g.time > c.beep) {
-        const f = Math.max(0, left / FUSE); // 1 when set, 0 when it goes
-        c.beep = g.time + 0.07 + 0.93 * f ** 1.8;
-        g.audio.beep(at, 1700 + 600 * (1 - f), 0.07, 0.16 + 0.1 * (1 - f)); c.lit = g.time + 0.06;
-      }
+      // the timer counts down as such timers do: the same short beep every second, twice a second for the last three, its
+      // display and its lamp in step; then nothing but the charge itself
+      const left = c.at - g.time, at = c.c4 ? c.c4.group.position : c.t.pos, tick = left > 3 ? Math.ceil(left) : Math.ceil(left * 2) / 2;
+      if (tick < c.last && left > 0.05) { c.last = tick; g.audio.charge('beep', at, 0.8); c.lit = g.time + 0.09; if (c.c4) c.c4.show('00:0' + Math.ceil(left)); }
       if (c.c4) { c.c4.led.material = g.time < c.lit ? c.c4.on : c.c4.off; c.c4.halo.visible = g.time < c.lit; }
       if (g.time < c.at) continue;
       this.charges.splice(i, 1);
-      if (c.c4) c.c4.group.removeFromParent();
+      if (c.c4) { c.c4.group.removeFromParent(); c.c4.dispose(); }
       const p = c.t.pos.clone(); p.y += 1.5;
       this.explode(p, c.t.blast, 260);
       this.burning.push({ p: p.clone(), until: g.time + 90, t: 0 });
