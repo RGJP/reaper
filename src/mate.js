@@ -29,6 +29,10 @@ const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3
 const _off = new THREE.Matrix4(), _m = new THREE.Matrix4();
 const R = Math.random, rnd = (a, b) => a + R() * (b - a), any = (L) => L[(R() * L.length) | 0];
 
+// which way it is from the player to p, as his compass has it: whichever way either of them is facing
+const WAYS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+const bearing = (p, from) => WAYS[(Math.round(Math.atan2(p.x - from.x, -(p.z - from.z)) / (Math.PI / 4)) + 8) % 8];
+
 export class Mate extends Actor {
   constructor(game) {
     super(game, { name: MATE, outfit: OUTFIT });
@@ -352,12 +356,11 @@ export class Mate extends Actor {
       pl.eye(_a); b.chest(_b).sub(_a).normalize(); const his = _b.x * ax + _b.y * ay + _b.z * az > 0.9985; // the one the player is on already: another, if there is one
       const s = d - (b.visible ? 25 : 0) - (b === this.foe ? 12 : 0) + (his ? 30 : 0); if (s < bs) { bs = s; best = b; }
     }
-    if (near && !this.alert && !this.fought) this.say(`Contact, ${this.clock(near.pos, pl)}, ${Math.max(10, Math.round(near.pos.distanceTo(pl.pos) / 10) * 10)} metres.`);
+    if (near && !this.alert && !this.fought) this.say(`Contact, ${bearing(near.pos, pl.pos)}, ${Math.max(10, Math.round(near.pos.distanceTo(pl.pos) / 10) * 10)} metres.`);
     if (best !== this.foe) { this.foe = best; this.aimT = rnd(0.35, 0.8); }
     this.alert = near; if (near) this.fought = g.time;
     return !!near;
   }
-  clock(p, pl) { const h = Math.round(angleWrap(pl.yaw - Math.atan2(-(p.x - pl.pos.x), -(p.z - pl.pos.z))) / (Math.PI / 6)); return `${((h + 11) % 12 + 12) % 12 + 1} o'clock`; }
   // Any part of him in the open, from standing height; what can be seen of him is noted for the shot.
   sees(b) {
     const P = this.game.physics; _a.set(this.pos.x, this.pos.y + 1.6, this.pos.z);

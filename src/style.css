@@ -27,11 +27,6 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font
 #hitmarker.head i { background: #ffd23f; }
 #hitmarker.kill i { background: #ff3b30; width: 14px; height: 4px; left: -7px; top: -2px; }
 
-#dmgdir { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
-#dmgdir .ind { position: absolute; left: -120px; top: -120px; width: 240px; height: 240px; opacity: 0; }
-#dmgdir .arc { position: absolute; left: 50%; top: 0; width: 90px; height: 30px; transform: translateX(-50%); border-top: 6px solid rgba(255, 40, 40, 0.9); border-radius: 50% 50% 0 0 / 100% 100% 0 0; filter: drop-shadow(0 0 6px red); }
-#suppress { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 26%, rgba(14, 14, 12, 0.5) 55%, rgba(6, 6, 5, 0.95) 100%); }
-#vignette { position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 50%, rgba(200, 0, 0, 0.75) 100%); opacity: 0; }
 
 /* sniper optic: black all round the magnified lens drawn by scope.js.
    46vmin is the lens radius (LENS_R there). */
@@ -372,7 +367,7 @@ html.touch .helihud { display: none !important; } /* on a phone the panel covers
 /* the readouts sit back at 60%: less in the way, still all there (screen effects such as the scope,
    night vision, vignette and damage flashes keep their full strength) */
 #crosshair, #topright, #minimap, #banner, #centerMsg, #toasts, #prompt, #progress, #vitals, #rightbottom, #bikeAb,
-#hud .objective, #hud .alert, #hud .pin, #dmgdir { opacity: 0.6; }
+#hud .objective, #hud .alert, #hud .pin { opacity: 0.6; }
 #hitmarker.show { opacity: 0.6; } /* hidden until something is hit */
 
 /* dev pane */

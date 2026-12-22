@@ -1,6 +1,6 @@
 // REAPER: open-world tactical shooter. Two operators, one island, an occupying private army.
 import { buzz, setHaptics } from './haptics.js';
-import { makeCanopy } from './player.js';
+import { makeCanopy } from './canopy.js';
 import { missileMesh } from './airdefence.js';
 import { Torches, beam, dropBeam, torchMats } from './torch.js';
 import { glow, LIGHT_MATS } from './lamps.js';
@@ -845,6 +845,8 @@ class Game {
       fog.color.lerp(wc, wx.fk); fog.near *= wx.near; fog.far *= wx.far;
     }
     const mist = this.stage.on && this.stage.mist; if (mist) { fog.color.copy(mist.color); fog.near = mist.near; fog.far = mist.far; }
+    // a thermal sight sees no further than the eye: what is far off sinks into the same cold grey as the sky behind it
+    if (this.optic === 'thermal') fog.color.setRGB(0.05, 0.05, 0.05);
     this.world.setSkyHorizon(fog.color);
     this.weather.update(dt, cam, this.world.biomeAt(cam.x, cam.z), this.renderer.domElement.height, wx ? wx.rain : 0, this.world.houses);
     // rain hiss (audio.setRain) is off for now: the white noise sounded bad

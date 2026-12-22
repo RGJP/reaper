@@ -1,6 +1,7 @@
 // The player's operator: movement, third-person camera, inventory and combat.
 import { buzz } from './haptics.js';
 import * as THREE from 'three';
+import { makeCanopy, wind } from './canopy.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Actor, GRAV } from './actor.js';
 import { PLAYER_OUTFIT } from './character.js';
@@ -46,23 +47,6 @@ const JUMP = 5.4, TIRED = 30; // stamina to get back before sprinting again
 const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3(), _t = new THREE.Vector3(); const _wp = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0), _ro = new THREE.Vector3(), _rd = new THREE.Vector3();
 
-// A square ram-air canopy: nine cells in a shallow arc, olive drab, on suspension lines to the harness.
-export function makeCanopy() {
-  const g = new THREE.Group(), R = 5.4, top = 5.8, cells = 9, pts = [];
-  const mats = [new THREE.MeshLambertMaterial({ color: '#3b4632', side: THREE.DoubleSide }), new THREE.MeshLambertMaterial({ color: '#4a5640', side: THREE.DoubleSide })].map((m) => dress(m, 'canvas', { tile: 1.6 }));
-  for (let i = 0; i < cells; i++) {
-    const a = (i - (cells - 1) / 2) * 0.16, x = Math.sin(a) * R, y = top - R + Math.cos(a) * R;
-    const m = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.36, 2.8), mats[i % 2]);
-    m.position.set(x, y, 0); m.rotation.z = -a; m.castShadow = true; g.add(m);
-    // the leading edge is open: ribs show where the cells take in air
-    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.32, 2.8), mats[(i + 1) % 2]); rib.position.set(x + Math.cos(a) * 0.44, y - Math.sin(a) * 0.44, 0); rib.rotation.z = -a; g.add(rib);
-    const bx = x - Math.sin(a) * 0.17, by = y - Math.cos(a) * 0.17;
-    if (i % 2 === 0) for (const z of [-1.25, 0, 1.25]) pts.push(Math.sign(x) * 0.18, 1.55, 0.05, bx, by, z);
-  }
-  const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  g.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: '#1c1d1a' })));
-  return g;
-}
 
 // Dual-tube night vision on the helmet's front shroud: a mount, a hinged arm and the binocular housing with
 // its two tubes. Built in the head bone's frame (the head pivot at the origin, -z forward); the group's
@@ -313,7 +297,7 @@ export class Player extends Actor {
       // canopy: A/D pull a toggle and turn, W lets it run fast and steep, S brakes; S near the ground flares
       this.chuteT += dt;
       const o = Math.min(1, this.chuteT / 1.4), flare = f < 0 && alt < 8;
-      this.chuteYaw -= s * 0.95 * dt * o;
+      this.chuteYaw -= s * 0.95 * dt * o; const br = flare ? 1 : f < 0 ? 0.6 : 0; this.toggles = [Math.max(br, s < 0 ? 0.75 : 0), Math.max(br, s > 0 ? 0.75 : 0)];
       const fx = -Math.sin(this.chuteYaw), fz = -Math.cos(this.chuteYaw);
       const run = flare ? 3 : f > 0 ? 15 : f < 0 ? 5 : 10, sink = flare ? 1.6 : f > 0 ? 7.5 : f < 0 ? 3.8 : 5 + Math.abs(s) * 1.5;
       toward(fx * run, fz * run, 2 + 10 * o * o);
@@ -335,21 +319,28 @@ export class Player extends Actor {
     }
   }
   dropCanopy() { if (this.canopy) this.canopy.drop = 0; }
-  // the canopy over the head, opening out; on landing it sags forward to the ground and is left there
+  // the canopy over the head, opening out; on landing it sags forward to the ground, empties, and is gone into it
   updateCanopy(dt) {
     if (!this.canopy && this.chute !== 'open') return;
     if (!this.canopy) { this.canopy = makeCanopy(); this.game.scene.add(this.canopy); }
     const c = this.canopy;
+    const u = c.userData; wind.time.value = this.game.time % 1000;
     if (this.chute === 'open') {
-      const o = Math.min(1, this.chuteT / 1.4), e = 1 - (1 - o) ** 3;
-      c.visible = true; c.drop = undefined; c.position.copy(this.pos);
+      const o = Math.min(1, this.chuteT / 1.4), e = 1 - (1 - o) ** 3, k = Math.min(1, dt * 5), P = wind.pull.value;
+      c.visible = u.lines.visible = u.slider.visible = u.risers.visible = true; c.drop = undefined; c.position.copy(this.pos);
       c.rotation.set(0, this.chuteYaw, this.chuteBank, 'YXZ');
       c.scale.set(0.15 + 0.85 * e, 0.3 + 0.7 * o, 0.3 + 0.7 * e);
+      u.slider.position.y = 5.4 - 2.85 * Math.min(1, this.chuteT / 1.9) ** 2; // down the lines as the cells fill
+      P.x += ((this.toggles ? this.toggles[0] : 0) - P.x) * k; P.y += ((this.toggles ? this.toggles[1] : 0) - P.y) * k;
     } else if (c.drop !== undefined && c.visible) {
+      // it falls ahead of him, onto the lie of the ground there, the air goes out of it, and it sinks away
+      if (!c.drop) { const W = this.game.world, y = this.chuteYaw, d = 6; c.lie = Math.asin(Math.max(-0.7, Math.min(0.7, (W.heightAt(c.position.x - Math.sin(y) * d, c.position.z - Math.cos(y) * d) - c.position.y) / d))); c.foot = c.position.y; }
       c.drop += dt;
-      const t = Math.min(1, c.drop / 1.6);
-      c.rotation.x = -1.45 * t * t; c.scale.y = 1 - 0.75 * t; c.position.y -= dt * 0.4 * (1 - t);
-      if (c.drop > 40) c.visible = false;
+      const t = Math.min(1, c.drop / 1.5), gone = Math.max(0, Math.min(1, (c.drop - 1.7) / 1.6));
+      c.rotation.set((-1.5 + c.lie) * t * t, this.chuteYaw, this.chuteBank * (1 - t), 'YXZ');
+      c.scale.set(1 - 0.12 * t, 1 - 0.1 * t, 1 - 0.72 * t - 0.2 * gone); c.position.y = c.foot - gone * gone * 1.3;
+      u.slider.visible = u.risers.visible = false; u.lines.visible = t < 0.75; // he is out of the harness
+      if (gone >= 1) { c.visible = false; c.drop = undefined; }
     } else if (!this.chute) c.visible = false;
   }
   updateRiding(dt, input) {
@@ -417,11 +408,9 @@ export class Player extends Actor {
     return i > 0;
   }
 
-  onDamaged(amount, attacker) {
-    const hud = this.game.hud;
-    hud.hurtFlash();
-    if (attacker) hud.damageFrom(attacker.pos);
-    this.game.audio.hurt();
+  onDamaged(amount) {
+    // nothing over the picture (no red, no darkening): a hit is felt in the aim, and heard
+    this.game.audio.hurt(); this.game.audio.groan(amount);
     this.useT = 0; this.hurtAt = this.game.time;
     this.shakeT = Math.min(0.3, 0.12 + amount * 0.004);
     // aim punch: the hit knocks the muzzle off, through the sights too

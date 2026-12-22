@@ -30,6 +30,8 @@ const SIREN = [3.0364, 15]; // where the siren's recording loops (scripts/loop_s
 const LOUD = new Set(['ar', 'smg', 'sniper', 'pistol', 'e_ak', 'e_car', 'e_smgx', 'e_rifle', 'explosion', 'minigun_loop']); // what the ambience ducks under
 for (const s of ['grass', 'concrete', 'wood', 'snow']) SFX['step_' + s] = [0, 1, 2, 3, 4].map((i) => `step_${s}${i}`);
 for (const v of ['a', 'b', 'c']) SFX['pain_' + v] = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => `pain_${v}${i}`); // men hit: three voices, eight takes each (CC0: scripts/cut_pain.py)
+const CRY = 55;
+SFX.pain_me = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => `pain_me${i}`); // the player's own voice
 const SPEED_OF_SOUND = 343;
 export class Audio {
   constructor() {
@@ -93,22 +95,32 @@ export class Audio {
     this.speaking.delete(who);
     if (this.voiceEnd > this.ctx.currentTime) this.voiceEnd = this.ctx.currentTime; // the net is free again
   }
+  // How far a groan carries, in metres: all of it up close, less and less past a dozen, nothing beyond this. It is
+  // heard from where the player stands, however near a scope makes the man look.
   // A man is hit and cries out, always in his own voice and never the same take twice running. A burst into him is one cry,
   // not five: he has to get his breath back first, and two men never cry out on the very same instant.
   cry(who, pos, dying = false) {
     if (!this.ctx) return false;
     const c = this.ctx, t = c.currentTime, V = who.voiceOf || (who.voiceOf = { k: 'pain_' + 'abc'[(Math.random() * 3) | 0], rate: 0.9 + Math.random() * 0.12, last: -1, next: 0, s: null });
     const sp = this._spatial(pos), d = sp.d || 0, list = this.buf && this.buf[V.k];
-    if (!list || !list.length || d > 110) return false;
+    if (!list || !list.length || d > CRY) return false;
     if (dying ? t < V.next - 1.2 : t < V.next) return false; // (killed a moment after he cried out: that was it)
     if (t - (this.criedAt ?? -9) < 0.22) return false;
     let i = (Math.random() * list.length) | 0; if (i === V.last) i = (i + 1) % list.length;
     V.last = i; V.next = t + 1.9 + Math.random() * 1.6; this.criedAt = t;
     const s = c.createBufferSource(), f = c.createBiquadFilter(), { node } = this._out(pos), g = c.createGain();
     s.buffer = list[i]; s.playbackRate.value = V.rate * (dying ? 0.93 : 1) * (0.98 + Math.random() * 0.04);
-    f.type = 'lowpass'; f.frequency.value = Math.max(1800, 14000 - d * 130); g.gain.value = dying ? 0.95 : 1.15;
+    f.type = 'lowpass'; f.frequency.value = Math.max(1200, 14000 - d * 300); const k = Math.max(0, d - 12) / (CRY - 12); g.gain.value = (dying ? 0.95 : 1.15) * (1 - k * k * (3 - 2 * k));
     s.connect(f).connect(g).connect(node); s.start(t + 0.03 + d / SPEED_OF_SOUND);
     return true;
+  }
+  // The player himself, hit: a short groan through his teeth, close and low, in a voice none of the enemy has.
+  groan(amount = 10) {
+    const list = this.buf && this.buf.pain_me; if (!this.ctx || !list || !list.length || amount < 2) return;
+    const c = this.ctx, t = c.currentTime, V = this.mine || (this.mine = { last: -1, next: 0 }); if (t < V.next) return;
+    let i = (Math.random() * list.length) | 0; if (i === V.last) i = (i + 1) % list.length; V.last = i; V.next = t + 1.3 + Math.random() * 1.4;
+    const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = list[i]; s.playbackRate.value = 0.9 + Math.random() * 0.05;
+    f.type = 'lowpass'; f.frequency.value = 4200; g.gain.value = 0.3 + 0.16 * Math.min(1, amount / 40); s.connect(f).connect(g).connect(this.master); s.start(t + 0.05);
   }
   // who: a callsign (always the same one of the soldier voices for the same man) or 'net' for the base's
   // control. radio: heard over the scanner, thin and crackly; otherwise shouted, from pos.

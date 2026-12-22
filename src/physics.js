@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { clamp } from './util.js';
 import { HALF } from './world.js';
+import { coarse } from './simplify.js';
 
 export const CELL = 8;
 export const STEP = 0.5;
@@ -11,15 +12,34 @@ export const BOUND = HALF - 3;
 export const seeThrough = (c) => c.kind === 'fence' || c.kind === 'glass';
 
 // a geometry's triangles as one flat list of corners, shared by every collider that uses it
-const _tris = new WeakMap(), _nm = new THREE.Matrix3();
+const _stack = new Int32Array(64), _tris = new WeakMap(), _nm = new THREE.Matrix3();
 function shapeTris(g) {
   let T = _tris.get(g);
   if (T) return T;
-  const P = g.attributes.position, I = g.index, n = I ? I.count : P.count;
-  T = new Float32Array(n * 3);
-  for (let k = 0; k < n; k++) { const i = I ? I.getX(k) : k; T[k * 3] = P.getX(i); T[k * 3 + 1] = P.getY(i); T[k * 3 + 2] = P.getZ(i); }
+  const P = g.attributes.position, I = g.index, n = g.userData.lods ? g.userData.lods[0].count : I ? I.count : P.count;
+  if (g.userData.heap) T = P.array; // (already just that)
+  else { T = new Float32Array(n * 3); for (let k = 0; k < n; k++) { const i = I ? I.getX(k) : k; T[k * 3] = P.getX(i); T[k * 3 + 1] = P.getY(i); T[k * 3 + 2] = P.getZ(i); } }
+  if (n > 72) T.tree = tree(T);
   _tris.set(g, T);
   return T;
+}
+// A shape of many triangles is searched as a tree of boxes: split in half along its longest side until a dozen are
+// left in each. Sorts the triangles in place. A node is its box, then its first triangle and how many (or, below 0, the
+// node its second half starts at; the first half comes right after it).
+function tree(T) {
+  const n = T.length / 9, mid = new Float32Array(n * 3), ix = Uint32Array.from({ length: n }, (_, i) => i), out = [];
+  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) mid[i * 3 + k] = (T[i * 9 + k] + T[i * 9 + 3 + k] + T[i * 9 + 6 + k]) / 3;
+  const split = (a, b) => {
+    const at = out.length, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (let q = a; q < b; q++) for (let j = ix[q] * 9, e = 0; e < 9; e++) { const v = T[j + e], k = e % 3; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; }
+    out.push(...lo, ...hi, a, b - a); if (b - a <= 12) return;
+    const s = [0, 1, 2].map((k) => hi[k] - lo[k]), k = s.indexOf(Math.max(...s)), m = (a + b) >> 1;
+    ix.subarray(a, b).sort((p, q) => mid[p * 3 + k] - mid[q * 3 + k]);
+    split(a, m); out[at + 7] = -out.length / 8; split(m, b);
+  };
+  split(0, n);
+  const was = T.slice(); for (let q = 0; q < n; q++) T.set(was.subarray(ix[q] * 9, ix[q] * 9 + 9), q * 9);
+  return Float32Array.from(out);
 }
 
 export function rampH(c, x, z) {
@@ -66,6 +86,26 @@ export class Physics {
     const L = { x, y, z, r, ry, cone };
     const k = this._key(Math.floor(x / CELL), Math.floor(z / CELL)), a = this.leaves.get(k);
     if (a) a.push(L); else this.leaves.set(k, [L]);
+  }
+  // Give things that were blocked out roughly, to keep people from walking through them, their true shape for rays:
+  // whatever is drawn in each one's space. `drawn`: geometries, placed in the world.
+  trueShapes(list, drawn) {
+    const id = new THREE.Matrix4(); for (const g of drawn) if (!g.boundingBox) g.computeBoundingBox();
+    for (const c of list) {
+      if (c.kind !== 'static' || c.shape) continue;
+      const x0 = c.minX - 0.1, x1 = c.maxX + 0.1, y0 = c.minY - 0.1, y1 = c.maxY + 0.1, z0 = c.minZ - 0.1, z1 = c.maxZ + 0.1, out = [];
+      for (const g of drawn) {
+        const b = g.boundingBox; if (b.max.x < x0 || b.min.x > x1 || b.max.y < y0 || b.min.y > y1 || b.max.z < z0 || b.min.z > z1) continue;
+        const P = g.attributes.position.array, I = g.index ? g.index.array : null, n = g.userData.lods ? g.userData.lods[0].count : I ? I.length : P.length / 3;
+        for (let t = 0; t < n; t += 3) {
+          const i = (I ? I[t] : t) * 3, j = (I ? I[t + 1] : t + 1) * 3, k = (I ? I[t + 2] : t + 2) * 3;
+          if (Math.max(P[i], P[j], P[k]) < x0 || Math.min(P[i], P[j], P[k]) > x1 || Math.max(P[i + 1], P[j + 1], P[k + 1]) < y0 || Math.min(P[i + 1], P[j + 1], P[k + 1]) > y1 || Math.max(P[i + 2], P[j + 2], P[k + 2]) < z0 || Math.min(P[i + 2], P[j + 2], P[k + 2]) > z1) continue;
+          out.push(P[i], P[i + 1], P[i + 2], P[j], P[j + 1], P[j + 2], P[k], P[k + 1], P[k + 2]);
+        }
+      }
+      if (!out.length) continue;
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(out.length > 900 ? coarse(new Float32Array(out), 0.015) : new Float32Array(out), 3)); g.userData.heap = true; c.shape = { geo: g, m: id };
+    }
   }
   // How many metres of leaves lie between two points. Blobs around the viewer's own head don't count.
   leavesBetween(o, p) {
@@ -288,12 +328,19 @@ export class Physics {
   // c.shape = { geo, m }: the triangles of the mesh (its world matrix m), tested in its own space
   _rayShape(c, o, d, maxT, n) {
     const S = c.shape;
-    if (!S.inv) { S.inv = S.m.clone().invert(); S.tri = shapeTris(S.geo); }
+    if (!S.inv) { if (S.of) { S.of.updateWorldMatrix(true, false); S.m = S.of.matrixWorld.clone(); } S.inv = S.m.clone().invert(); S.tri = shapeTris(S.geo); } // (S.of: the object it is the shape of, wherever that stands)
     const e = S.inv.elements;
     const ox = e[0] * o.x + e[4] * o.y + e[8] * o.z + e[12], oy = e[1] * o.x + e[5] * o.y + e[9] * o.z + e[13], oz = e[2] * o.x + e[6] * o.y + e[10] * o.z + e[14];
     const dx = e[0] * d.x + e[4] * d.y + e[8] * d.z, dy = e[1] * d.x + e[5] * d.y + e[9] * d.z, dz = e[2] * d.x + e[6] * d.y + e[10] * d.z;
-    const T = S.tri; let best = -1, bi = -1;
-    for (let i = 0; i < T.length; i += 9) { // Moller-Trumbore, both faces; t is the world t (the map is affine)
+    const T = S.tri, B = T.tree; let best = -1, bi = -1, i = 0, end = B ? 0 : T.length, sp = B ? 1 : 0; if (B) _stack[0] = 0;
+    for (;; i += 9) { // Moller-Trumbore, both faces; t is the world t (the map is affine)
+      while (i >= end && sp) { // on to the next box of the tree that the ray goes through
+        const q = _stack[--sp], b = q * 8, far = best < 0 ? maxT : best;
+        const x0 = (B[b] - ox) / dx, x1 = (B[b + 3] - ox) / dx, y0 = (B[b + 1] - oy) / dy, y1 = (B[b + 4] - oy) / dy, z0 = (B[b + 2] - oz) / dz, z1 = (B[b + 5] - oz) / dz;
+        if (Math.max(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), 0) > Math.min(Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), far) + 1e-4) continue;
+        if (B[b + 7] < 0) { _stack[sp++] = -B[b + 7]; _stack[sp++] = q + 1; } else { i = B[b + 6] * 9; end = i + B[b + 7] * 9; }
+      }
+      if (i >= end) break;
       const ax = T[i], ay = T[i + 1], az = T[i + 2];
       const e1x = T[i + 3] - ax, e1y = T[i + 4] - ay, e1z = T[i + 5] - az, e2x = T[i + 6] - ax, e2y = T[i + 7] - ay, e2z = T[i + 8] - az;
       const px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x, det = e1x * px + e1y * py + e1z * pz;

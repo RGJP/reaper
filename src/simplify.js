@@ -21,4 +21,12 @@ export function simplify({ index, pos, others, joins, errs }) {
   }
   return out;
 }
+// A loose heap of triangles (nine numbers each) as fewer of them, nowhere further than `err` from the first
+export function coarse(tri, err) {
+  const n = tri.length / 3, at = S.generatePositionRemap(tri, 3), now = new Int32Array(n).fill(-1), ix = new Uint32Array(n), pos = new Float32Array(tri.length); let m = 0;
+  for (let i = 0; i < n; i++) { const q = at[i]; if (now[q] < 0) { pos.set(tri.subarray(q * 3, q * 3 + 3), m * 3); now[q] = m++; } ix[i] = now[q]; } // (joined up: it leaves loose edges alone)
+  const [k] = S.simplify(ix, pos.slice(0, m * 3), 3, 0, err, ['ErrorAbsolute', 'Prune']), out = new Float32Array(k.length * 3);
+  for (let i = 0; i < k.length; i++) for (let j = 0; j < 3; j++) out[i * 3 + j] = pos[k[i] * 3 + j];
+  return out;
+}
 if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope) self.onmessage = async ({ data }) => { await ready; const lists = simplify(data); self.postMessage({ id: data.id, lists }, lists.map((l) => l[1].buffer)); };

@@ -11,7 +11,7 @@ export class Heat {
   build() {
     const g = this.g, W = g.world, L = g.campaign.lights;
     this.group = new THREE.Group(); this.group.visible = false; g.scene.add(this.group);
-    const mat = () => new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false, fog: false });
+    const mat = () => new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false });
     // the generators: the engine half of the enclosure and the stack (see props.powerGen)
     for (const gn of W.gens || []) {
       const grp = new THREE.Group(), m = mat();

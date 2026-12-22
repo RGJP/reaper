@@ -35,7 +35,7 @@ export class HUD {
   constructor(game) {
     this.g = game;
     this.el = {
-      hud: $('hud'), cross: $('crosshair'), hit: $('hitmarker'), dmgdir: $('dmgdir'), vignette: $('vignette'), scope: $('scope'),
+      hud: $('hud'), cross: $('crosshair'), hit: $('hitmarker'), scope: $('scope'),
       mini: $('minimap'), loc: $('loc'), banner: $('banner'),
       prompt: $('prompt'), progress: $('progress'), shieldBar: document.querySelector('#vitals .shield i'), shieldTxt: document.querySelector('#vitals .shield span'),
       healthBar: document.querySelector('#vitals .health i'), healthTxt: document.querySelector('#vitals .health span'),
@@ -44,19 +44,12 @@ export class HUD {
       shieldTrail: document.querySelector('#vitals .shield b'), healthTrail: document.querySelector('#vitals .health b'),
       healthWrap: document.querySelector('#vitals .health'),
     };
-    // a small pool of damage-direction arcs so hits from two sides both show up
-    this.dirs = [];
-    for (let i = 0; i < 4; i++) {
-      const d = document.createElement('div'); d.className = 'ind'; d.innerHTML = '<div class="arc"></div>';
-      this.el.dmgdir.appendChild(d);
-      this.dirs.push({ el: d, x: 0, z: 0, t: 0 });
-    }
     // start the bars at their real values so nothing animates in when the HUD first appears
     for (const [el, w] of [[this.el.shieldBar, '0%'], [this.el.shieldTrail, '0%'], [this.el.healthBar, '100%'], [this.el.healthTrail, '100%']]) setStyle(el, 'width', w);
     this.miniCtx = this.el.mini.getContext('2d');
     this.bigCanvas = this.el.bigmap.querySelector('canvas');
     this.bigCtx = this.bigCanvas.getContext('2d');
-    this.hitT = 0; this.vigT = 0;
+    this.hitT = 0;
     this.hotbarSig = '';
     this._v = new THREE.Vector3();
     this.mapOpen = false;
@@ -250,19 +243,9 @@ export class HUD {
   // no hit markers: whether a round told is for the eye to judge, from how the enemy reacts
   hitmarker() {}
 
-  // Remember where the hit came from; the arc keeps pointing there as you turn.
-  // no direction arc: where the fire comes from is for the ears (the shot is panned) and the eyes
-  damageFrom(fromPos) {
-    return;
-    let slot = this.dirs.find((d) => d.t > 0 && Math.hypot(d.x - fromPos.x, d.z - fromPos.z) < 4);
-    if (!slot) slot = this.dirs.reduce((a, b) => (b.t < a.t ? b : a));
-    slot.x = fromPos.x; slot.z = fromPos.z; slot.t = 1.4;
-  }
-  hurtFlash() { this.vigT = 0.5; }
   // the whole screen to black (0 to 1), held there by whoever calls it each frame; unblack fades it off
   blackout(v) { this.blackV = v; this.blackRate = 0; }
   unblack(sec) { this.blackRate = 1 / sec; }
-
 
   // Messages: one at a time, in one place high on the screen, each long enough to read. Banners, centre
   // messages and toasts all wait their turn; the same message twice is shown once, and if small notes pile
@@ -364,21 +347,12 @@ export class HUD {
     g.campaign.hud(cam);
 
     if (this.hitT > 0) { this.hitT -= dt; if (this.hitT <= 0) this.el.hit.className = ''; }
-    for (const d of this.dirs) {
-      if (d.t <= 0) continue;
-      d.t -= dt;
-      const ang = Math.atan2(d.x - pl.pos.x, -(d.z - pl.pos.z)) + pl.yaw;
-      d.el.style.transform = `rotate(${ang.toFixed(3)}rad)`;
-      d.el.style.opacity = d.t > 0 ? Math.min(1, d.t).toFixed(2) : '0';
-    }
     this.el.hud.classList.toggle('over', g.state === 'over' || !pl.alive);
-    if (this.vigT > 0) { this.vigT -= dt; }
+
     if (!pl.rest && !(this.blackRate > 0) && this.blackV > 0) this.blackRate = 3; // the rest was cut short some other way
     if (this.blackRate > 0) this.blackV = Math.max(0, (this.blackV || 0) - this.blackRate * dt);
     if (!this.el.black) { this.el.black = document.createElement('div'); this.el.black.id = 'blackout'; document.body.appendChild(this.el.black); }
     setStyle(this.el.black, 'opacity', String(Math.round((this.blackV || 0) * 100) / 100));
-    setStyle(this.el.suppress || (this.el.suppress = document.getElementById('suppress')), 'opacity', String(Math.round(Math.min(0.85, (pl.suppr || 0) * 0.9) * 20) / 20));
-    setStyle(this.el.vignette, 'opacity', String(Math.round((Math.max(0, this.vigT * 1.6) + (pl.health < 30 && pl.alive ? 0.35 : 0)) * 20) / 20));
     // maps
     this.mapTick = (this.mapTick || 0) + 1;
     const focus = pl;

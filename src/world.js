@@ -744,7 +744,7 @@ export class World {
           c = mix(c, mix(bottom, top, 0.22), (1.0 - smoothstep(-0.002, 0.002, h - ridge)) * 0.75);
           c = mix(c, mix(bottom, top, 0.36), (1.0 - smoothstep(-0.002, 0.002, h - ridge2)) * 0.75);
           c = mix(bottom, c, smoothstep(-0.02, 0.05, h));
-          c = mix(c, vec3(0.035 + 0.03 * (1.0 - smoothstep(0.0, 0.4, h))), uThermal); // open sky is the coldest thing a thermal sight sees
+          c = mix(c, mix(bottom, vec3(0.03), smoothstep(0.0, 0.4, h)), uThermal); // open sky is the coldest thing a thermal sight sees
           gl_FragColor = vec4(c, 1.0);
           #include <colorspace_fragment>
         }`,
@@ -940,6 +940,7 @@ export class World {
     let e = this.parts.get(key);
     if (!e) { e = { mat: lit ? (this._fine ? fineMat : vertexMat) : mat, geos: [], k: this.chunkOf(cx, cz), fine: this._fine }; this.parts.set(key, e); }
     const p = painted(geo, mat, null, !!mat.map); if (this._wall) p.userData.wall = this._wall; if (this._dust != null) dusty(p, this._dust);
+    if (this._drawn) { const x = bb.max.x - bb.min.x, y = bb.max.y - bb.min.y, z = bb.max.z - bb.min.z; if ((x > 0.06) + (y > 0.06) + (z > 0.06) > 1) { p.boundingBox = bb.clone(); this._drawn.push(p); } } // (wire stops nothing)
     e.geos.push(p); // a textured material keeps its uv
   }
   fbox(f, lx, ly, lz, w, h, d, mat, collide = true, kind = 'static') {

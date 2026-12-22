@@ -71,8 +71,10 @@ export function buildBase(W, p) {
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
   const box = (c, lx, ly, lz, w, h, d, solid = true, kind) => W.fbox(f0, lx, ly, lz, w, h, d, P.paint(c), solid, kind);
-  const solid = (lx, lz, w, h, d, ly = 0, kind = 'static') => W.physics.add({ type: 'box', kind, minX: p.x + lx - w / 2, maxX: p.x + lx + w / 2, minY: y0 + ly - 0.3, maxY: y0 + ly + h, minZ: p.z + lz - d / 2, maxZ: p.z + lz + d / 2 });
-  const round = (lx, lz, r, h) => W.physics.add({ type: 'cyl', kind: 'static', x: p.x + lx, z: p.z + lz, r, minY: y0 - 0.5, maxY: y0 + h });
+  // rough blocks for people to walk into; bullets and eyes meet what is really drawn there (physics.trueShapes)
+  const blocks = [], block = (c) => { blocks.push(c); return W.physics.add(c); }; W._drawn = [];
+  const solid = (lx, lz, w, h, d, ly = 0, kind = 'static') => block({ type: 'box', kind, minX: p.x + lx - w / 2, maxX: p.x + lx + w / 2, minY: y0 + ly - 0.3, maxY: y0 + ly + h, minZ: p.z + lz - d / 2, maxZ: p.z + lz + d / 2 });
+  const round = (lx, lz, r, h) => block({ type: 'cyl', kind: 'static', x: p.x + lx, z: p.z + lz, r, minY: y0 - 0.5, maxY: y0 + h });
   const place = (g, lx, lz, yaw, ly) => { g.position.set(p.x + lx, y0 + ly, p.z + lz); g.rotation.y = yaw; g.updateMatrixWorld(true); };
   // scenery: folded into the world's merged geometry
   const put = (g, lx, lz, yaw = 0, ly = 0) => {
@@ -86,7 +88,7 @@ export function buildBase(W, p) {
     // a generator is its own mesh, so a burst of fire can blow it apart (see lights.js, campaign.js blowGen)
     g.updateWorldMatrix(true, true); const geos = [];
     g.traverse((o) => { if (o.isMesh) geos.push(painted(o.geometry, o.material, o.matrixWorld)); });
-    const m = new THREE.Mesh(mergeGeometries(geos), vertexMat); m.geometry.computeBoundingSphere(); m.castShadow = m.receiveShadow = true; W.scene.add(m);
+    const m = new THREE.Mesh(mergeGeometries(geos), vertexMat); m.geometry.computeBoundingSphere(); m.castShadow = m.receiveShadow = true; W.scene.add(m); W._drawn.push(m.geometry);
     W.cull(m, p.x + lx, p.z + lz, 8);
     slot(); (W.gens || (W.gens = [])).push({ x: p.x + lx, y: y0 + ly, z: p.z + lz, yaw, poi: p, mesh: m, hp: 1 });
   };
@@ -137,6 +139,7 @@ export function buildBase(W, p) {
     const panes = []; g.traverse((o) => { if (o.isMesh && o.material.transparent) panes.push(o); }); for (const o of panes) o.removeFromParent(); // (glass is not baked in with the rest)
     const geo = withLods(bakeGeometry(g), HULL), m = lodded(new THREE.Mesh(geo, vertexMat), 0.03); if (g.userData.vehicle) P.dusty(geo); for (const o of panes) m.add(o);
     m.castShadow = m.receiveShadow = true; m.position.set(p.x + lx, y0, p.z + lz); m.rotation.y = yaw; W.scene.add(m);
+    { m.updateMatrixWorld(true); const q = new THREE.BufferGeometry(); q.setAttribute('position', geo.attributes.position.clone()); q.setIndex(geo.index); q.applyMatrix4(m.matrixWorld); W._drawn.push(q); }
     W.cull(m, p.x + lx, p.z + lz, 10);
     const t = { kind, label, plant: true, pos: new THREE.Vector3(p.x + lx, y0, p.z + lz), reach: 4.5, blast, done: false, mesh: m, yaw,
       // blown up: the model comes apart (see debris.js); nothing is left of it, so the blocks that
@@ -658,6 +661,8 @@ export function buildBase(W, p) {
     if (base.posts.some((q) => Math.hypot(q.x - p.x - x, q.z - p.z - z) < 2.5) || !ok) continue;
     junk[j](x, z); n++;
   }
+
+  W.physics.trueShapes(blocks, W._drawn); W._drawn = null;
 
   // ---- patrols ----
   const k = H - 2.6, o = H + 7, wpt = (a) => a.map(([x, z]) => ({ x: p.x + x, z: p.z + z }));

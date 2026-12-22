@@ -1,15 +1,17 @@
 """Men hit: python -I scripts/cut_pain.py <folder of downloads>   (needs numpy and ffmpeg)
 
-Three voices, eight takes each, all CC0 from freesound.org, saved as <id>.mp3:
+Three voices for the enemy and one for the player, eight takes each, all CC0 from freesound.org, saved as <id>.mp3:
   547198-547209  Voice_AdultMale_PainGrunts (MrFossy)   -> pain_a
   643670         Grunts_Various Male (SnowFightStudios) -> pain_b (fourteen takes in one recording)
   413175-413186  male_hurt (micahlg)                    -> pain_c
+  803168         Soft Male Vocal, Short Pained/Exhertion Groans -> pain_me (the player; ten takes in one recording)
 """
 import subprocess, sys
 import numpy as np
 SR = 44100
 A = [547198, 547200, 547201, 547202, 547203, 547204, 547205, 547208]
 B = [0.11, 2.14, 3.21, 5.45, 9.13, 10.49, 14.08, 15.29]
+ME = [(0.15, 0.42), (1.66, 1.88), (3.02, 3.24), (4.26, 4.50), (5.60, 6.08), (7.36, 7.60), (8.74, 8.94), (10.12, 10.46)]
 C = [413175, 413176, 413178, 413180, 413181, 413182, 413183, 413185]
 def load(i): return np.frombuffer(subprocess.run(['ffmpeg', '-v', 'error', '-i', f'{sys.argv[1]}/{i}.mp3', '-ac', '1', '-ar', str(SR), '-f', 'f32le', '-'], capture_output=True, check=True).stdout, np.float32).astype(float)
 def take(x, name):
@@ -24,3 +26,5 @@ for n, i in enumerate(A): take(load(i), f'pain_a{n}')
 b = load(643670)
 for n, t in enumerate(B): take(b[int((t - 0.06) * SR):int((t + 0.62) * SR)], f'pain_b{n}')
 for n, i in enumerate(C): take(load(i), f'pain_c{n}')
+m = load(803168)
+for n, (a, b) in enumerate(ME): take(m[int((a - 0.06) * SR):int((b + 0.16) * SR)], f'pain_me{n}')

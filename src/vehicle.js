@@ -338,7 +338,7 @@ export class Car extends Wheels {
   park() {
     this.unpark();
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
-    for (const k of [-1.5, 0, 1.5]) this.colliders.push(this.game.physics.add({ type: 'cyl', kind: 'vehicle', x: this.pos.x + fx * k, z: this.pos.z + fz * k, r: 1.15, minY: this.pos.y - 0.5, maxY: this.pos.y + 2.1 }));
+    for (const k of [-1.5, 0, 1.5]) this.colliders.push(this.game.physics.add({ type: 'cyl', kind: 'vehicle', x: this.pos.x + fx * k, z: this.pos.z + fz * k, r: 1.15, minY: this.pos.y - 0.5, maxY: this.pos.y + 2.1, shape: { geo: this.mesh.hull.geometry, of: this.mesh.hull } }));
     this.parked = true; this.settle = 1;
   }
   unpark() { for (const c of this.colliders) this.game.physics.remove(c); this.colliders.length = 0; this.parked = false; }

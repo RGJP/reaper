@@ -142,7 +142,7 @@ export class Traffic {
     v.colliders.length = 0;
     if (!on) return;
     const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw), r = v.kind === 'jeep' ? 1.15 : 1.2;
-    for (const k of v.K.colliders) v.colliders.push(P.add({ type: 'cyl', kind: 'vehicle', x: v.pos.x + fx * k, z: v.pos.z + fz * k, r, minY: v.pos.y - 0.5, maxY: v.pos.y + v.K.spec.h }));
+    for (const k of v.K.colliders) v.colliders.push(P.add({ type: 'cyl', kind: 'vehicle', x: v.pos.x + fx * k, z: v.pos.z + fz * k, r, minY: v.pos.y - 0.5, maxY: v.pos.y + v.K.spec.h, shape: { geo: v.mesh.hull.geometry, of: v.mesh.hull } }));
   }
 
   update(dt) {
