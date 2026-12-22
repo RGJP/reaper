@@ -16,15 +16,13 @@ const FAR = 200; // beyond this nobody sees them: it is all taken as done
 class Step {
   constructor(visit, b, seat, kind) {
     this.w = visit; this.b = b; this.seat = seat; this.kind = kind; this.t = 0; this.seated = kind === 'out'; this.held = kind === 'in';
-    this.wait = kind === 'out' ? 0.6 + seat * 0.45 + Math.random() * 0.7 : 0; this.from = b.pos.clone(); this.yaw0 = b.yaw; this.said = {};
+    this.wait = kind === 'out' ? 0.6 + seat * 0.45 + Math.random() * 0.7 : 0; this.from = b.pos.clone(); this.yaw0 = b.yaw;
     this.F = visit.foot(seat); this.S = visit.inside(seat); this.last = b.pos.clone();
     const y = visit.v.yaw; this.away = seat === 2 ? y + Math.PI : y + (seat ? -1 : 1) * Math.PI / 2; this.cab = this.away + Math.PI;
     this.far = Math.max(0.55, Math.hypot(this.F.x - b.pos.x, this.F.z - b.pos.z) / 1.7); // (something was in his way: straight there, at a walk)
     if (kind === 'out') b.setHeld(null);
   }
-  once(k, f) { if (!this.said[k]) { this.said[k] = true; f(); } }
   door(k) { if (this.seat < 2) this.w.v.doors[this.seat] = k; }
-  sound(k) { if (this.seat < 2) this.w.T.g.audio.carDoor(this.F, k); }
   // a stretch of the script: how far through it he is, 0 to 1, and the clock moved past it for the next
   part(len) { const k = clamp((this.c - this.at) / len, 0, 1); this.at += len; return k; }
   run(dt) {
@@ -32,9 +30,8 @@ class Step {
     let pick = 0, touch = 0, seat = false, low = false, yaw = this.w.v.yaw; const pos = _p, tail = this.seat === 2;
     if (this.kind === 'out') {
       const open = tail ? 1 : this.part(0.7), out = this.part(tail ? 0.95 : 1.15), round = tail ? 1 : this.part(0.4), reach = tail ? 1 : this.part(0.65), shut = tail ? 1 : this.part(0.55);
-      if (this.c > 0) this.once('open', () => this.sound(true));
       this.door(ease(0, 1, open) * (1 - ease(0.1, 1, shut)));
-      if (out > 0.55 && tail) this.arm(); if (reach > 0.55) this.arm(); if (shut >= 1) this.once('shut', () => this.sound(false));
+      if (out > 0.55 && tail) this.arm(); if (reach > 0.55) this.arm();
       seat = out < 0.34 && !tail; low = out >= (tail ? 0 : 0.34) && out < 0.8; const e = ease(0.12, 0.95, out);
       pos.lerpVectors(this.S, this.F, e); pos.y = this.S.y + (this.F.y - this.S.y) * ease(0.3, 0.92, out) + (tail ? 0.25 * Math.sin(Math.PI * out) : 0);
       yaw = turn(this.w.v.yaw + (tail ? Math.PI : 0), this.away, ease(0, 0.45, out)); yaw = turn(yaw, this.cab, tail ? 0 : ease(0, 1, round)); yaw = turn(yaw, this.w.v.yaw + (this.seat ? 0.5 : -0.5), ease(0.35, 1, shut) * (tail ? 0 : 1));
@@ -42,7 +39,6 @@ class Step {
       this.seated = out < 0.3; if (shut >= 1) { this.arm(); this.finish(); return true; }
     } else {
       const walk = this.part(this.far), open = tail ? 1 : this.part(0.7), stow = tail ? 1 : this.part(0.6), inn = this.part(tail ? 1.1 : 1.25), shut = tail ? 1 : this.part(0.55);
-      if (walk >= 1) this.once('open', () => this.sound(true)); if (shut >= 0.9) this.once('shut', () => this.sound(false));
       this.door(ease(0, 1, open) * (1 - ease(0.1, 1, shut)));
       if (stow > 0.5 && inn > 0) this.disarm(); else if (stow > 0.6) this.disarm();
       const e = ease(0.08, 0.9, inn); pos.lerpVectors(this.from, this.F, walk); if (inn > 0) { pos.lerpVectors(this.F, this.S, e); pos.y = this.F.y + (this.S.y - this.F.y) * ease(0.05, 0.62, inn); }
