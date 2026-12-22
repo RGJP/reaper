@@ -114,7 +114,7 @@ export class Actor {
     }
     this.health -= rem;
     this.lastHit = { head, limb: !!this.limbHit, cause, ox: origin ? origin.x : null, oz: origin ? origin.z : null, hx: this.hitAt ? this.hitAt.x : null, hz: this.hitAt ? this.hitAt.z : null };
-    if (attacker && attacker !== this) { this.lastAttacker = attacker; this.attackedAt = this.game.time; }
+    if (attacker && attacker !== this && !attacker.mate) { this.lastAttacker = attacker; this.attackedAt = this.game.time; } // (hit by the player's teammate, he learns nothing from it)
     this.onDamaged(amount, attacker);
     if (this.health <= 0) { this.health = 0; this.die(attacker, cause); return { shield: sh > rem, killed: true }; }
     return { shield: sh > rem, killed: false };

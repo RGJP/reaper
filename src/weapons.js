@@ -250,7 +250,7 @@ function flyRound(game, r, dt) {
   }
   // the men in the cab of a vehicle going by, through its glass; the hull stops what does not come in at a window
   let crew = null;
-  if (mine && game.campaign && game.campaign.traffic) {
+  if (heard && game.campaign && game.campaign.traffic) { // (heard: a stray round of the teammate's breaks nothing that anyone would notice)
     const h = game.campaign.traffic.rayHit(_a, _fd, len);
     if (h && h.t < maxT + 4) { const e2 = game.physics.raycast(_a, _fd, h.t, (c) => seeThrough(c) || h.v.colliders.includes(c)); if (!e2 && !water) { crew = h; maxT = h.t; env = null; } }
   }
@@ -262,7 +262,7 @@ function flyRound(game, r, dt) {
   }
   // a helicopter in the way: rounds go into its airframe
   let heliHit = null;
-  if (mine && game.campaign) for (const h of game.campaign.helis || []) {
+  if (heard && game.campaign) for (const h of game.campaign.helis || []) {
     if (h.dead || h.rider === shooter) continue;
     _fu.copy(h.pos).setY(h.pos.y + 1.8).sub(_a);
     const t = _fu.dot(_fd); if (t < 0 || t > maxT) continue;
@@ -270,13 +270,13 @@ function flyRound(game, r, dt) {
   }
   // the alarm post's horn and beacon can be shot out
   let alarmHit = null;
-  if (mine && game.campaign && game.campaign.alarms) {
+  if (heard && game.campaign && game.campaign.alarms) {
     const h = game.campaign.alarms.rayHit(_a, _fd, maxT);
     if (h) { maxT = h.t; alarmHit = h.a; hitA = null; heliHit = null; }
   }
   // a light: a floodlight's lamp head, a tube or bulb indoors, a guard's weapon light, a searchlight
   let lightHit = null;
-  if (mine && game.campaign && game.campaign.lights) {
+  if (heard && game.campaign && game.campaign.lights) {
     // (a round into a helicopter only reaches the searchlight under it, of all lights past where it hits)
     const h = game.campaign.lights.rayHit(_a, _fd, heliHit ? maxT + 2.6 : maxT);
     if (h && (!heliHit || h.t <= maxT || h.L.heli === heliHit)) { maxT = h.t; lightHit = h.L; hitA = null; heliHit = null; alarmHit = null; }

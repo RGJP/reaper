@@ -136,7 +136,7 @@ export class Player extends Actor {
     this.magOn = false; this.flip = null; // the MK18's magnifier: swung in behind the holo, and a flip of it under way
     this.recoilPitch = 0; // part of the recoil kick that drifts back once you stop firing
     this.shakeT = 0;
-    this.shotsFired = 0; this.shotsHit = 0; this.damageDealt = 0;
+    this.damageDealt = 0;
     this.bike = null; this.ride = null; this.riding = false; this.bikeCd = 0; // the summoned bike; whatever is being driven
   }
 
@@ -928,7 +928,7 @@ export class Player extends Actor {
     if (v.t >= 1) {
       this.vault = null; this.onGround = true; this.dip = 0.1;
       this.vel.set(v.dx * 2.5, 0, v.dz * 2.5);
-      this.game.audio.land();
+      if (!v.hush) this.game.audio.land();
     }
   }
 
@@ -1271,8 +1271,6 @@ export class Player extends Actor {
     buzz(def.scoped ? 30 : held.id === 'pistol' ? 16 : 11, { kind: 'shot', pri: 0 });
     if (g.mate) g.mate.execute(); // the player's shot is the word for the one his teammate is holding on
     this.alertNearby(held.id);
-    this.shotsFired++;
-    if (res.hits.length) this.shotsHit++;
     this.damageDealt += res.total;
     if (res.actor) {
       g.hud.hitmarker(res.head, res.killed);

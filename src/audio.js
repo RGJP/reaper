@@ -690,7 +690,7 @@ export class Audio {
   jump() { if (this.ctx) this._noise(this.master, this.ctx.currentTime, 0.06, 500, 1, 0.15); }
   land() { if (this.ctx) this._noise(this.master, this.ctx.currentTime, 0.1, 250, 1, 0.35); }
   // boots, on whatever is underfoot: snow up the mountain, boards or concrete on a structure, else earth and grass
-  step(pos, vol = 1) {
+  step(pos) {
     if (!this.ctx) return;
     const { node, gain } = this._out(pos); if (gain < 0.1) return;
     const p = pos || this.listener, w = this.game && this.game.world;
@@ -700,7 +700,7 @@ export class Audio {
       if (up > 0.25) s = up > 1.5 ? 'wood' : 'concrete';
       else if (w.biomeId(p.x, p.z) === 'snow') s = 'snow';
     }
-    if (!this._sample('step_' + s, node, this.ctx.currentTime, pos ? 0.25 * vol : 0.055, { vary: 0.08 })) this._noise(node, this.ctx.currentTime, 0.05, 400 + Math.random() * 200, 1.5, 0.1);
+    if (!this._sample('step_' + s, node, this.ctx.currentTime, pos ? 0.25 : 0.055, { vary: 0.08 })) this._noise(node, this.ctx.currentTime, 0.05, 400 + Math.random() * 200, 1.5, 0.1);
   }
   // a body scraping over the ground
   drag() { if (this.ctx) { const t = this.ctx.currentTime; this._noise(this.master, t, 0.45, 380, 0.7, 0.09); this._noise(this.master, t + 0.1, 0.3, 1100, 1, 0.03); } }

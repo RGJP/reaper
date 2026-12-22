@@ -44,8 +44,7 @@ export function loadSave() {
   s.cleared = names(s.cleared); s.done = names(s.done);
   s.kills = num(s.kills, 0, 1e7, 0); s.deaths = num(s.deaths, 0, 1e7, 0); s.time = num(s.time, 0, 1e9, 0);
   if (!(typeof s.clock === 'number' && s.clock >= 0 && s.clock < 24)) delete s.clock; // (the sky takes its default hour)
-  s.intro = !!s.intro; s.aar = obj(s.aar) || {};
-  if (!(obj(s.op) && typeof s.op.name === 'string')) s.op = null;
+  delete s.aar; delete s.op; // (reports kept by older versions)
   if (!obj(s.kit)) delete s.kit;
   return s;
 }
@@ -205,9 +204,6 @@ function doing(label) {
 }
 
 const _sight = new THREE.Vector3(), _sightD = new THREE.Vector3();
-// how a site was taken: never seen, seen but no alarm, or with the alarm going
-const RATING = { ghost: 'GHOST', silent: 'QUIET', loud: 'LOUD' };
-const RATE_WHY = { ghost: 'No contact. They never knew you were there.', silent: 'Contact, but no alarm was raised.', loud: 'Contact, and the alarm was raised.' };
 
 export class Campaign {
   constructor(game, save) {
@@ -383,7 +379,6 @@ export class Campaign {
     const g = this.g, b = group.base, R = this.response;
     if (!this.alarms.canSound(b)) return; // the post is wrecked: nobody can raise the alarm
     g.audio.siren(b.alarm ? { x: b.alarm.c.x, y: b.alarm.c.y, z: b.alarm.c.z, key: b.poi } : b.poi);
-    if (this.save.op && this.save.op.name === b.name) this.save.op.alarm = this.save.op.seen = true;
     const slow = this.done('Ridgeway Relay', 'relay'), dry = this.done('Murkwater Fuel Depot', 'fuel');
     g.hud.banner(slow ? 'ALARM RAISED — RELAY DOWN, REACTION FORCE DELAYED' : 'ALARM RAISED — REACTION FORCE INBOUND', '#e0a63a');
     // and the helicopter on the pad is crewed and sent up to hunt, if there is fuel to fly it
@@ -428,8 +423,6 @@ export class Campaign {
       g.effects.bloodPool(victim.pos, y, n); if (killer && killer.mate) g.effects.poolList[g.effects.poolList.length - 1].seen = true;
     }
     if (killer && killer.isPlayer) this.save.kills++;
-    const op = this.save.op;
-    if (op && killer && killer.isPlayer) { op.kills++; const h = victim.lastHit || {}; if (h.cause === 'knife') op.knife++; else if (h.head) op.head++; }
     victim.group.wipedAt = g.time;
     for (const b of this.bases) if (b.commander === victim) { const t = b.tasks.find((x) => x.kind === 'boss'); if (t) this.finish(t); }
     // in a fight, the men nearby shout it out
@@ -538,9 +531,9 @@ export class Campaign {
     const g = this.g;
     for (let b = this.current(); b && b.tasks.every((x) => x.done); b = this.current()) {
       b.cleared = true; this.save.cleared.push(b.name);
-      const next = this.current(), aar = this.closeOp(b);
+      const next = this.current();
       g.hud.banner(`${b.name.toUpperCase()} CLEARED`, '#e6e8e1');
-      g.hud.center('SITE CLEARED', (aar ? `${RATING[aar.rate]} · ` : '') + (next ? `Next: ${next.name}` : 'All sites secure'));
+      g.hud.center('SITE CLEARED', next ? `Next: ${next.name}` : 'All sites secure');
       g.audio.kill(); g.player.resupply();
       if (next) { next.known = true; this.notify('debrief:' + b.name); } else g.finishCampaign();
       this.store();
@@ -1136,7 +1129,6 @@ export class Campaign {
   update(dt) {
     const g = this.g, pl = g.player, t = g.time;
     this.save.time += dt;
-    this.trackOp(dt);
     if ((this.saveT += dt) > 20) { this.saveT = 0; this.store(); }
     this.pathBudget = 2;
     for (const gr of this.groups) gr.update(t);
@@ -1199,7 +1191,7 @@ export class Campaign {
     if (!b || !s) return '';
     if (kind === 'debrief') {
       const next = this.bases[k];
-      return `<em class="tag">${OP} // DEBRIEF ${k}/${n}</em><h3>${b.name} cleared</h3>${this.aarHTML((this.save.aar || {})[b.name])}<h5>Exploitation</h5>${par(s.debrief || [])}${next ? `<h5>Next</h5><p><b>${next.name}</b>. Its briefing is under ${TOUCH ? 'the objective panel' : '<b>J</b>'} once this is closed.</p>` : ''}${foot}`;
+      return `<em class="tag">${OP} // DEBRIEF ${k}/${n}</em><h3>${b.name} cleared</h3><h5>Exploitation</h5>${par(s.debrief || [])}${next ? `<h5>Next</h5><p><b>${next.name}</b>. Its briefing is under ${TOUCH ? 'the objective panel' : '<b>J</b>'} once this is closed.</p>` : ''}${foot}`;
     }
     const tasks = b.tasks.map((t) => `<li class="${t.done ? 'done' : ''}"><b>${t.label}</b>${why(b.name, t.kind)}</li>`).join('');
     return `<em class="tag">${OP} // SITE ${k} OF ${n} // ${s.tag}</em><h3>${b.name}</h3><h5>Situation</h5><p>${s.sit}</p>${this.approachHTML(b)}<h5>Objectives</h5><ul>${tasks}</ul><p class="sign">${HANDLER}: ${s.word}</p>${foot}`;
@@ -1214,39 +1206,6 @@ export class Campaign {
   }
 
   dist(b) { const p = this.g.player.pos; return Math.hypot(b.poi.x - p.x, b.poi.z - p.z); }
-
-  // ---- after action: how the site in hand went, from the player's approach to its clearing ----
-  // The clock starts 260 m out. Seen: any of its garrison went to combat; the alarm: its siren went up.
-  trackOp(dt) {
-    const pl = this.g.player, b = this.current();
-    const shots = pl.shotsFired, hits = pl.shotsHit, ds = shots - (this._shots ?? shots), dh = hits - (this._hits ?? hits);
-    this._shots = shots; this._hits = hits;
-    if (!b) return;
-    let op = this.save.op;
-    if (!op || op.name !== b.name) {
-      if (this.dist(b) > 260) return;
-      op = this.save.op = { name: b.name, t: 0, shots: 0, hits: 0, kills: 0, knife: 0, head: 0, seen: false, alarm: false };
-    }
-    op.t += dt;
-    if (ds > 0) op.shots += ds; if (dh > 0) op.hits += dh; // (the counts start again from nothing after a reload)
-    if (!op.seen) for (const gr of this.groups) if (gr.base === b && gr.hot) { op.seen = true; break; }
-  }
-  // the site is cleared: the report is kept with the save, for its debrief
-  closeOp(b) {
-    const op = this.save.op;
-    if (!op || op.name !== b.name) return null;
-    const a = { ...op, rate: op.alarm ? 'loud' : op.seen ? 'silent' : 'ghost' };
-    (this.save.aar || (this.save.aar = {}))[b.name] = a; this.save.op = null;
-    return a;
-  }
-  aarHTML(a) {
-    if (!a) return '';
-    const m = Math.floor(a.t / 60), s = String(Math.floor(a.t % 60)).padStart(2, '0'), acc = a.shots ? Math.round((100 * a.hits) / a.shots) + '%' : '—';
-    const how = [a.knife ? `${a.knife} by knife` : '', a.head ? `${a.head} headshot${a.head > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ');
-    return `<h5>After action</h5><div class="aar"><b class="rate ${a.rate}">${RATING[a.rate]}</b><i>${RATE_WHY[a.rate]}</i>`
-      + `<dl><dt>Time on site</dt><dd>${m}:${s}</dd><dt>Enemies down</dt><dd>${a.kills}${how ? ` <span>(${how})</span>` : ''}</dd>`
-      + `<dt>Rounds fired</dt><dd>${a.shots}${a.shots ? ` <span>(${acc} hit)</span>` : ''}</dd><dt>Seen</dt><dd>${a.seen ? 'Yes' : 'Never'}</dd><dt>Alarm</dt><dd>${a.alarm ? 'Raised' : 'Never raised'}</dd></dl></div>`;
-  }
 
   // ---------------- HUD ----------------
   hud(cam) {

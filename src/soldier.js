@@ -841,7 +841,7 @@ export class Soldier extends Actor {
     if (this.onGround && hs > 1 && (this.stepT -= dt * hs) <= 0) {
       this.stepT = hs > 2.5 ? 2.3 : 1.5;
       const L = g.audio.listener, x = this.pos.x - L.x, z = this.pos.z - L.z;
-      if (this.mate ? !this.wantCrouch && !this.prone && x * x + z * z < 100 : x * x + z * z < 30 * 30) g.audio.step(this.pos, this.mate ? 0.3 : 1); // (a friend's are only just heard)
+      if (!this.mate && x * x + z * z < 30 * 30) g.audio.step(this.pos); // (the teammate makes none: any steps heard are an enemy's)
     }
     // stuck?
     this.stuckT += dt;

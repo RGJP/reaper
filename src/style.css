@@ -288,12 +288,6 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font
 .card li::before { content: ""; position: absolute; left: 2px; top: 5px; width: 7px; height: 7px; border: 1px solid #e0a63a; transform: rotate(45deg); }
 .card li.done { opacity: 0.5; } .card li.done b { text-decoration: line-through; } .card li.done::before { background: #e0a63a; }
 .card .sign { font-style: italic; color: #e6c88a; margin-top: 8px; }
-.card .aar { margin: 2px 0 4px; }
-.card .aar .rate { display: inline-block; font-size: 13px; letter-spacing: 2.5px; padding: 1px 8px; margin-right: 8px; border: 1px solid; }
-.card .aar .rate.ghost { color: #9fd6ff; border-color: #9fd6ff; } .card .aar .rate.silent { color: #e6c88a; border-color: #e6c88a; } .card .aar .rate.loud { color: #e0402a; border-color: #e0402a; }
-.card .aar i { font-size: 12px; opacity: 0.75; }
-.card .aar dl { display: grid; grid-template-columns: auto 1fr; gap: 1px 12px; margin: 6px 0 0; font-size: 12.5px; }
-.card .aar dt { opacity: 0.6; } .card .aar dd { margin: 0; color: #ecede6; } .card .aar dd span { opacity: 0.6; }
 .card small { display: block; font-size: 11px; opacity: 0.55; margin-top: 4px; } .card small b { color: #e0a63a; }
 #endscreen .story { max-width: 560px; margin: 14px auto 4px; text-align: left; font-size: 14px; line-height: 1.5; opacity: 0.9; }
 #endscreen .story p { margin: 0 0 8px; } #endscreen .story .sign { font-style: italic; color: #e6c88a; }

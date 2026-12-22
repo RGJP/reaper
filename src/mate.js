@@ -110,7 +110,7 @@ export class Mate extends Actor {
     if (this.ride(dt)) return;
     this.leaveTrail(pl);
     this.go = null; this.face = null; this.aiming = false; this.state = 'search';
-    if (this.vault) { this.updateVault(dt); if (!this.vault) this.lastPos.copy(this.pos); }
+    if (this.vault) { if (this.vault.t + dt / this.vault.dur >= 1) this.vault.hush = true; this.updateVault(dt); if (!this.vault) this.lastPos.copy(this.pos); }
     else if (this.climb) this.updateClimb(dt);
     else {
       this.takeStance(pl);
@@ -134,7 +134,7 @@ export class Mate extends Actor {
     let now = this.stance; if (now === 0 && t > this.kneelAt) now = 1; // halted for a while with the player on his feet, he takes a knee
     if (now === 2 && (d > 6.5 || this.foe)) now = 1; // left behind, or needed: up off his belly to close up
     if (now === 1 && d > 14) now = 0;
-    if ((now === 2) !== this.prone) { this.prone = now === 2; this.flatT = this.prone ? 0.8 : 0.65; if (d < 12) this.game.audio.cloth(); }
+    if ((now === 2) !== this.prone) { this.prone = now === 2; this.flatT = this.prone ? 0.8 : 0.65; }
     this.wantCrouch = now >= 1;
   }
 
