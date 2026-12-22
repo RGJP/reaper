@@ -206,9 +206,9 @@ export function fireWeapon(game, shooter, origin, dir, item, opts = {}) {
   if (gunVisible && !shooter.suppressed) game.effects.flash(shooter, def.scoped ? 1.35 : 1); // a suppressor shows no flame
   if (seen && !shooter.suppressed && !def.dart && game.tod && game.tod.night && game.campaign) game.campaign.muzzleLight(_muz); // lights the dark
   if (gunVisible && !def.scoped && !def.dart && origin.distanceToSquared(game.camera.position) < 40 * 40) game.effects.casing(_muz, _fd, shooter); // the brass
-  // every enemy's gun sounds like one of the real recordings (MK18, MP7 or MK14), his own for the whole fight;
-  // a marksman's DMR is always the MK14
-  const voice = shooter.isPlayer ? item.id : item.id === 'sniper' ? 'sniper' : (shooter.gunVoice || (shooter.gunVoice = ['ar', 'smg', 'sniper'][(Math.random() * 3) | 0]));
+  // every enemy has one of four real guns, his own for as long as he lives, dealt out in turn so that men side by side
+  // differ; a marksman's is always the big rifle
+  const voice = shooter.isPlayer ? item.id : item.id === 'sniper' ? 'e_rifle' : (shooter.gunVoice || (shooter.gunVoice = VOICES[(dealt++) % VOICES.length]));
   game.audio.shot(_muz, shooter.isPlayer, voice, !!shooter.suppressed);
   return res;
 }
@@ -225,6 +225,7 @@ export function updateRounds(game, dt) {
 export function clearRounds() { rounds.length = 0; }
 
 // One leg of a round's flight. Returns true once it has struck something or run out of range.
+const VOICES = ['e_ak', 'e_car', 'e_smgx', 'e_rifle']; let dealt = 0;
 function flyRound(game, r, dt) {
   const def = r.def, v = r.vel;
   _a.copy(r.pos);
@@ -244,11 +245,17 @@ function flyRound(game, r, dt) {
     const L = game.world.lakeAt(_fu.x, _fu.z) || game.world.lakeAt(_a.x, _a.z);
     if (L && _a.y > L.level && _fu.y < L.level) { const t = (_a.y - L.level) / -_fd.y; if (t < maxT) { maxT = t; env = null; water = true; } }
   }
+  // the men in the cab of a vehicle going by, through its glass; the hull stops what does not come in at a window
+  let crew = null;
+  if (mine && game.campaign && game.campaign.traffic) {
+    const h = game.campaign.traffic.rayHit(_a, _fd, len);
+    if (h && h.t < maxT + 4) { const e2 = game.physics.raycast(_a, _fd, h.t, (c) => seeThrough(c) || h.v.colliders.includes(c)); if (!e2 && !water) { crew = h; maxT = h.t; env = null; } }
+  }
   for (const a of game.actors) {
     if (a === shooter || !a.alive) continue;
     if (!mine && !a.isPlayer) continue; // soldiers never hit one another
     const h = a.rayHit(_a, _fd, maxT);
-    if (h) { maxT = h.t; hitA = a; head = h.head; limb = h.limb; }
+    if (h) { maxT = h.t; hitA = a; head = h.head; limb = h.limb; crew = null; }
   }
   // a helicopter in the way: rounds go into its airframe
   let heliHit = null;
@@ -256,7 +263,7 @@ function flyRound(game, r, dt) {
     if (h.dead || h.rider === shooter) continue;
     _fu.copy(h.pos).setY(h.pos.y + 1.8).sub(_a);
     const t = _fu.dot(_fd); if (t < 0 || t > maxT) continue;
-    if (_fu.lengthSq() - t * t < 2.3 * 2.3) { maxT = Math.max(0, t - 0.5); heliHit = h; hitA = null; }
+    if (_fu.lengthSq() - t * t < 2.3 * 2.3) { maxT = Math.max(0, t - 0.5); heliHit = h; hitA = null; crew = null; }
   }
   // the alarm post's horn and beacon can be shot out
   let alarmHit = null;
@@ -275,7 +282,8 @@ function flyRound(game, r, dt) {
   let beast = null;
   if (game.wildlife) { const b = game.wildlife.rayHit(_a, _fd, maxT); if (b) { maxT = b.t; beast = b; hitA = null; heliHit = null; alarmHit = null; lightHit = null; } }
   if (water && (hitA || heliHit || alarmHit || lightHit || beast)) water = false; // (something above the water took it first)
-  const struck = !!(env || water || hitA || heliHit || alarmHit || lightHit || beast);
+  if (crew && maxT < crew.t - 1e-3) crew = null; // (something else came first)
+  const struck = !!(env || water || crew || hitA || heliHit || alarmHit || lightHit || beast);
   // what the round passes close to on the way: the crack overhead, and heads going down
   passBy(game, r, _a, _fd, maxT, hitA);
   // a faint streak of the round's path, never right at the muzzle
@@ -290,7 +298,13 @@ function flyRound(game, r, dt) {
     return spent;
   }
   const point = new THREE.Vector3().copy(_a).addScaledVector(_fd, maxT), travelled = r.dist + maxT, res = r.res, seen = camD < 250 * 250;
-  if (water) {
+  if (crew) {
+    let dmg = def.dmg * (crew.head ? def.headMul * 1.5 : 1) * (r.dmgK ?? 1); if (travelled > def.falloffStart) dmg *= lerp(1, def.falloffMin, clamp((travelled - def.falloffStart) / (def.range - def.falloffStart), 0, 1)); dmg = Math.round(dmg);
+    const h = game.campaign.traffic.hurt(crew, dmg, shooter), b = crew.v.crew[crew.i], pane = _q.copy(_a).addScaledVector(_fd, crew.glass);
+    if (seen) { game.effects.burst(pane, _fu.copy(_fd).negate(), 0xdfeef0, 9); game.effects.burst(point, null, 0xa33a30, 7); } game.audio.glass(pane, 0.6);
+    res.total += dmg; if (dmg > res.best) { res.best = dmg; res.actor = b; res.head = crew.head; res.damage = dmg; res.shield = false; res.point = point; } res.killed = res.killed || h.killed;
+    res.hits.push({ actor: b, damage: dmg, head: crew.head, shield: false, killed: h.killed, point }); if (shooter.onRoundHit) shooter.onRoundHit(b, dmg, crew.head, h, travelled);
+  } else if (water) {
     if (seen) game.effects.impact(point, null, 'water');
     if (camD < 200 * 200) game.audio.splash(point);
     if (mine && game.campaign) game.campaign.noise(point, 5);
@@ -298,6 +312,7 @@ function flyRound(game, r, dt) {
   else if (alarmHit) game.campaign.alarms.hit(alarmHit, point);
   else if (lightHit) game.campaign.lights.hit(lightHit, point);
   else if (heliHit) {
+    if (heliHit.pilotHit(_a, _fd)) { game.audio.glass(point, 0.8); if (seen) { game.effects.burst(point, null, 0xdfeef0, 9); game.effects.burst(point, null, 0xa33a30, 7); } } // through the canopy, into the man flying it
     heliHit.hit(def.dmg * 0.3);
     if (seen) game.effects.burst(point, null, 0x8a8a84, 5);
     game.audio.metal(point);

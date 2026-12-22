@@ -5,7 +5,9 @@ const SYNTH = false; // procedural sound is off: only recordings play. true brin
 const VOICE_CLIPS = false; // spoken lines are off: text only until real lines are recorded. true brings the TTS clips back (move tools/voice-tts to public/voice).
 const SFX = {
   // the player's guns, recorded by the developer: ar a real MK18, smg a real MP7, sniper a real MK14, pistol a real M9
-  // (enemies fire with these too, one per soldier: see fireWeapon)
+  // the enemy's, none of them silenced: live rounds outdoors, an AK-47, an AR-15, a PPSh submachine gun and a Tikka hunting
+  // rifle, a few takes of each (Free Firearm Sound Library, CC0: scripts/cut_guns.py). Every soldier has his own (weapons.js)
+  e_ak: ['e_ak0', 'e_ak1', 'e_ak2'], e_car: ['e_car0', 'e_car1'], e_smgx: ['e_smgx0', 'e_smgx1', 'e_smgx2'], e_rifle: ['e_rifle0', 'e_rifle1'],
   ar: ['ar'], smg: ['smg'], pistol: ['pistol'], sniper: ['sniper'],
   dart_fire: ['dart_fire'], // the lure dart pistol going off: a snap and a hiss of gas (recorded by the developer)
   alarm: ['alarm'],
@@ -20,7 +22,7 @@ const SFX = {
   // the birdsong and the river with its frogs; Wolfgang_'s "Crickets Ambient Noise - loopable" for the night)
   amb_wind: ['amb_wind'], amb_birds: ['amb_birds'], amb_night: ['amb_night'], amb_swamp: ['amb_swamp'],
 };
-const LOUD = new Set(['ar', 'smg', 'sniper', 'pistol', 'explosion', 'minigun_loop']); // what the ambience ducks under
+const LOUD = new Set(['ar', 'smg', 'sniper', 'pistol', 'e_ak', 'e_car', 'e_smgx', 'e_rifle', 'explosion', 'minigun_loop']); // what the ambience ducks under
 for (const s of ['grass', 'concrete', 'wood', 'snow']) SFX['step_' + s] = [0, 1, 2, 3, 4].map((i) => `step_${s}${i}`);
 const SPEED_OF_SOUND = 343;
 export class Audio {
@@ -519,6 +521,13 @@ export class Audio {
     const key = id === 'pistol' ? (this.has('pistol') ? 'pistol' : 'smg') : id, distant = !isPlayer && d > 70;
     const rate = id === 'pistol' && !this.has('pistol') ? 1.08 : 1; // (the SMG's, pitched up, if the M9's own is missing)
     const delay = isPlayer ? 0 : Math.min(2.4, d / SPEED_OF_SOUND); // at long range the round is there well before the bang
+    if (id.startsWith('e_') && this.has(id)) { // an enemy's gun, unsilenced: the crack close by, more and more only the boom of it with distance
+      const big = { e_ak: 1.1, e_car: 1, e_smgx: 0.85, e_rifle: 1.35 }[id];
+      this._sample(id, node, t + delay, 3.6 * big, { lp: Math.max(900, 19000 * Math.exp(-d / 95)), vary: 0.025, bright: d < 60 ? { e_ak: 0.35, e_car: 0.7, e_smgx: 0.2, e_rifle: 0.85 }[id] : 0 });
+      if (d < 90) { this._tone(node, t + delay, 0.14, 105, 36, 0.75 * big * (1 - d / 120), 'sine'); if (d < 35) this._noise(node, t + delay, 0.022, 4800, 0.8, 0.5 * big, 'highpass'); }
+      return;
+    }
+    if (id.startsWith('e_')) id = id === 'e_smgx' ? 'smg' : id === 'e_rifle' ? 'sniper' : 'ar'; // (not loaded yet)
     if (this.has(key)) {
       const lp = isPlayer ? 0 : Math.max(1400, 17000 - d * 55);
       // The player's own guns are real recordings (see SFX): played as recorded, every shot the same gun,

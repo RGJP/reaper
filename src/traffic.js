@@ -10,6 +10,7 @@ import { CharacterModel } from './character.js';
 import { ROLES } from './soldier.js';
 import { clamp, damp } from './util.js';
 import { dress } from './surface.js';
+import { beam, clipBeam } from './torch.js';
 
 const KINDS = {
   jeep: { spec: JEEP, crew: ['rifle', 'scout'], cruise: 10.5, axle: 1.6, len: 2.7, colliders: [-1.5, 0, 1.5] },
@@ -142,7 +143,7 @@ export class Traffic {
       if (v.state === 'drive') this.drive(v, dt, d);
       // long after a fight, with nobody about, the road gets a fresh vehicle and crew
       else if (d > 350 && g.time - v.since > 180 && !v.group.hot) this.reset(v);
-      if (v.mesh.cab) this.ride(v, dt, cd);
+      if (v.mesh.cab) this.ride(v, dt, cd); this.lights(v, cd);
       const solid = d < 70;
       if (solid && (v.state === 'drive' && v.speed > 0.05 || !v.colliders.length)) this.collide(v, true);
       else if (!solid && v.colliders.length) this.collide(v, false);
@@ -151,19 +152,51 @@ export class Traffic {
     g.audio.setConvoy(loud ? loud.pos : null, loud ? loud.speed / loud.K.cruise : 0, loud && loud.kind === 'truck');
   }
 
+  // Headlights after dark: two lamps in the air, and one real light between them on the road ahead.
+  lights(v, cd) {
+    const g = this.g, on = !!(g.tod && g.tod.night) && v.state === 'drive' && v.mesh.root.visible && cd < 230;
+    if (!v.lamps) { if (!on) return; const T = v.kind === 'truck'; v.lamps = [-1, 1].map((s) => { const b = beam({ haze: 3.2, spread: 0.2, w: 0.08, range: 60, angle: 0.5, power: 75, bright: 1.1, lens: 3, real: s < 0 }); b.position.set(s * (T ? 0.86 : 0.67), T ? 1.13 : 1.06, T ? -3.74 : -2.76); b.rotation.x = -0.07; v.mesh.body.add(b); return b; }); }
+    for (const b of v.lamps) b.visible = on; if (on && (v.clipT = (v.clipT || 0) - 1) <= 0) { v.clipT = cd < 60 ? 3 : 10; for (const b of v.lamps) clipBeam(b, g.physics); }
+  }
   // The two men in the cab of a vehicle going by, sat behind its glass: only when near enough to be made out.
   ride(v, dt, cd) {
     const on = v.state === 'drive' && cd < 85 && v.mesh.root.visible;
     if (!on) { if (v.men) for (const m of v.men) m.root.visible = false; return; }
     if (!v.men) v.men = v.K.crew.slice(0, 2).map((role) => { const m = new CharacterModel(ROLES[role].outfit); this.g.scene.add(m.root); return m; });
-    v.men.forEach((m, i) => { m.root.visible = true; RIDER.seat = i ? 'pass' : 'car'; RIDER.steer = v.steer || 0; m.update(dt, RIDER); sit(v.mesh.cab.seats[i], m); });
+    v.men.forEach((m, i) => { m.root.visible = true; RIDER.seat = i ? 'pass' : 'car'; RIDER.steer = v.steer || 0; m.update(dt, RIDER); sit(v.mesh.cab.seats[i], m); if (v.down && v.down.has(i)) { v.slump = Math.min(1, (v.slump || 0) + dt * 3); m.torso.rotation.x -= 0.62 * v.slump; m.torso.rotation.z += (i ? 0.3 : -0.25) * v.slump; m.head.rotation.x -= 0.75 * v.slump; } });
     v.mesh.cab.steering.rotation.z = (v.steer || 0) * 0.9;
+  }
+
+  // The first man in a cab whom a ray reaches through a window: { v, i, t, glass, head }, t and glass in metres along it.
+  rayHit(o, d, maxT) {
+    let best = null;
+    for (const v of this.list) {
+      if (v.state !== 'drive' || !v.men || !v.men[0].root.visible || !v.mesh.cab) continue;
+      _t.copy(v.pos).setY(v.pos.y + 1.6).sub(o); const far = _t.dot(d); if (far < -3 || far > maxT + 4 || _t.lengthSq() - far * far > 14) continue;
+      const B = v.mesh.body; B.updateWorldMatrix(true, false); _im.copy(B.matrixWorld).invert(); _ray.origin.copy(o).applyMatrix4(_im); _ray.direction.copy(d).transformDirection(_im);
+      const P = v.mesh.cab.glass.geometry.attributes.position; let glass = -1;
+      for (let k = 0; k < P.count; k += 3) { if (!_ray.intersectTriangle(_e.fromBufferAttribute(P, k), _p1.fromBufferAttribute(P, k + 1), _p2.fromBufferAttribute(P, k + 2), false, _t)) continue; const t = _t.distanceTo(_ray.origin); if (glass < 0 || t < glass) glass = t; }
+      if (glass < 0) continue;
+      v.men.forEach((m, i) => {
+        if (v.down && v.down.has(i)) return; const S = v.mesh.cab.seats[i].position;
+        for (const [y, z, r, head] of [[1.13, 0.0, 0.17, true], [0.76, 0.05, 0.27, false]]) { _e.set(S.x, S.y + y, S.z + z).sub(_ray.origin); const t = _e.dot(_ray.direction), q = _e.lengthSq() - t * t; if (t <= glass || q > r * r) continue; const at = t - Math.sqrt(r * r - q); if (at < maxT && (!best || at < best.t)) best = { v, i, t: at, glass, head }; }
+      });
+    }
+    return best;
+  }
+  hurt(h, dmg, by) {
+    const v = h.v, b = v.crew[h.i], H = v.hurt || (v.hurt = {}); if (H[h.i] === undefined) H[h.i] = b.R.health + b.R.armor * 0.6;
+    H[h.i] -= h.head ? 999 : dmg; v.alarm = true; v.shotAt = by; const killed = H[h.i] <= 0; if (killed) (v.down || (v.down = new Set())).add(h.i);
+    if (killed && h.i === 0) v.dead = true; // nobody at the wheel: it runs on and comes to a stop
+    return { killed, shield: false };
   }
 
   drive(v, dt, d) {
     const g = this.g, pl = g.player;
     // at either end: engine idling a while, then turn round, unseen, and head back
     if (v.wait > 0) {
+      if (v.alarm) { v.alarm = false; v.wait = 0; return this.dismount(v, true); } // shot at where it stands
+      if (v.mesh.root.position.distanceToSquared(v.pos) > 0.01) this.place(v, true); // (it got here unseen, where only its place on the road was kept)
       v.wait -= dt; v.speed = 0;
       if (v.wait <= 0) {
         const p = v.pos, seen = Math.hypot(p.x - g.camera.position.x, p.z - g.camera.position.z) < 90;
@@ -182,7 +215,7 @@ export class Traffic {
     let target = left < 18 ? Math.max(2.5, left * 0.35) : v.K.cruise;
     if (Math.abs(v.steer || 0) > 0.4) target = Math.min(target, 5);
     if (inRoad || v.alarm || this.blocked(v, fx, fz)) target = 0;
-    v.speed = damp(v.speed, target, v.alarm ? 5 : target < v.speed ? 3 : 0.8, dt);
+    v.speed = damp(v.speed, target, v.dead ? 1.1 : v.alarm ? 5 : target < v.speed ? 3 : 0.8, dt);
     v.s += v.speed * v.dir * dt;
     if (left < 0.6) { v.s = v.dir > 0 ? v.route.len : 0; v.speed = 0; v.wait = 25 + Math.random() * 35; }
     if (v.mesh.root.visible || d < 300) this.place(v, false, dt);
@@ -219,6 +252,7 @@ export class Traffic {
       const o = i % 2 ? 1 : -1, back = 0.5 - i * 1.2, x = v.pos.x + rx * o * 2.1 + fx * back, z = v.pos.z + rz * o * 2.1 + fz * back;
       b.deploy(x, z, g.physics.groundAt(x, z, g.world.heightAt(x, z) + 1, 0.3), v.yaw, v.group, { type: 'post', x, z, yaw: v.yaw + o * 1.2 });
       b.reserve = false;
+      if (v.down && v.down.has(i)) { b.takeDamage(9999, v.shotAt || g.player, true); return; } // shot at his seat: he falls out as the door is opened
       if (hot) b.engage(g.player.pos);
     });
     if (hot) { v.group.hot = true; v.group.hotSince = v.group.seenAt = g.time; v.group.at.copy(g.player.pos); }
@@ -237,7 +271,7 @@ export class Traffic {
     for (const b of v.crew) { b.alive = false; b.mode = 'off'; b.model.root.visible = false; b.reserve = true; }
     v.group.hot = false; v.group.searchUntil = v.group.waryUntil = -1;
     if (v.car && v.car !== g.player.ride) { const i = this.c.vehicles.indexOf(v.car); if (i >= 0) { v.car.unpark(); v.car.mesh.root.removeFromParent(); this.c.vehicles.splice(i, 1); } }
-    v.car = null;
+    v.car = null; v.down = null; v.hurt = null; v.dead = false; v.slump = 0;
     v.mesh.hull.material = vertexMat; v.mesh.hull.visible = true; for (const w of v.mesh.wheels) w.visible = true; if (v.mesh.cab) v.mesh.cab.glass.visible = v.mesh.cab.col.visible = true;
     v.mesh.body.position.y = 0;
     if (!v.mesh.root.parent) g.scene.add(v.mesh.root);
@@ -261,4 +295,4 @@ export class Traffic {
   }
 }
 const RIDER = { speed: 0, back: false, crouch: false, onGround: true, mode: 'ground', pitch: 0, weapon: 'none', recoil: 0, using: false, riding: true, seat: 'car', steer: 0 };
-const _at = {}, _ah = {}, _e = new THREE.Vector3(), _t = new THREE.Vector3();
+const _at = {}, _ah = {}, _e = new THREE.Vector3(), _t = new THREE.Vector3(), _p1 = new THREE.Vector3(), _p2 = new THREE.Vector3(), _im = new THREE.Matrix4(), _ray = new THREE.Ray();

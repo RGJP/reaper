@@ -2,7 +2,7 @@
 import { buzz, setHaptics } from './haptics.js';
 import { makeCanopy } from './player.js';
 import { missileMesh } from './airdefence.js';
-import { beam } from './soldier.js';
+import { Torches, beam, dropBeam, torchMats } from './torch.js';
 import { glow, LIGHT_MATS } from './lamps.js';
 import * as THREE from 'three';
 import { Helicopter } from './heli.js';
@@ -26,7 +26,7 @@ import { Post } from './post.js';
 import { loadSky, loadSurfaces } from './surface.js';
 import { WEAPON_IDS, RARITY, updateRounds, clearRounds } from './weapons.js';
 import { Gun } from './guns.js';
-import { buildBikeMesh } from './vehicle.js';
+import { Car, buildBikeMesh } from './vehicle.js';
 import { Weather } from './weather.js';
 import { Campaign, loadSave, clearSave } from './campaign.js';
 import { Wildlife } from './wildlife.js';
@@ -322,6 +322,7 @@ class Game {
     this.applySettings();
     await loading(0.92, 'Final checks');
     await surf; this.world.paintFar(r);
+    this.torches = new Torches(this); for (const m of torchMats()) LIGHT_MATS.add(m);
     this.warmUp();
     this.renderCareer();
     r.setAnimationLoop(() => this.frame());
@@ -466,7 +467,7 @@ class Game {
     for (const id of WEAPON_IDS) for (let k = 0; k < RARITY.length; k++) piece.add(new Gun(id, k, true).group, new Gun(id, k, true, true).group);
     piece.add(buildBikeMesh().root);
     // and what only shows up later: canopy, missile and flare, weapon lights, glare and light pools
-    piece.add(makeCanopy(), missileMesh(), beam(), new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })));
+    const lamp = beam(); piece.add(makeCanopy(), missileMesh(), lamp, new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })));
     piece.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: glow(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, polygonOffset: true, polygonOffsetFactor: -4 })));
     this.scene.traverse((o) => {
       if (!o.visible) { o.visible = true; hidden.push(o); }
@@ -491,7 +492,7 @@ class Game {
     if (this.quality.post) once(true);
     C.flashLight.visible = false;
     this.post.on = on;
-    this.scene.remove(piece);
+    this.scene.remove(piece); dropBeam(lamp);
     for (const o of hidden) o.visible = false;
     for (const o of culled) o.frustumCulled = true;
   }
@@ -540,6 +541,20 @@ class Game {
     });
     // dev testing: a flyable helicopter of your own, set down side-on a good way off so its rotor clears you
     document.getElementById('heliSpawnBtn').addEventListener('click', () => { this.spawnHeli(); this.lock(); });
+    document.getElementById('carSpawnBtn').addEventListener('click', () => { this.spawnCar(); this.lock(); });
+    // an armoured 4x4 of your own, a few steps off on clear ground
+    this.spawnCar = () => {
+      const C = this.campaign, pl = this.player, W = this.world, P = this.physics; if (pl.riding) pl.dismount();
+      for (let ring = 0; ring < 4; ring++) for (let i = 0; i < 12; i++) {
+        const a = pl.yaw + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 6), r = 5.5 + ring * 3.5, x = pl.pos.x - Math.sin(a) * r, z = pl.pos.z - Math.cos(a) * r, y = W.heightAt(x, z);
+        if (W.inWater(x, z, y + 0.4) || Math.abs(y - pl.pos.y) > 5) continue; const yaw = a + Math.PI / 2, fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+        if ([-2.4, -1.2, 0, 1.2, 2.4].some((k) => Math.abs(W.heightAt(x + fx * k, z + fz * k) - y) > 1.1 || P.blockedAt(x + fx * k, z + fz * k, W.heightAt(x + fx * k, z + fz * k) + 0.4, 1.35))) continue;
+        const old = this.ownCar; if (old && old.rider === null) { old.unpark(); old.mesh.root.removeFromParent(); const k = C.vehicles.indexOf(old); if (k >= 0) C.vehicles.splice(k, 1); }
+        const car = (this.ownCar = new Car(this, new THREE.Vector3(x, y, z), yaw, W.biomeId(x, z) === 'desert' ? 'tan' : 'olive')); car.park(); C.vehicles.push(car);
+        this.hud.toast(TOUCH ? '4x4 ready: walk up to it and tap USE to drive' : '4x4 ready: walk up to it and press E to drive', 3); return;
+      }
+      this.hud.toast('No clear ground for a 4x4 here');
+    };
     this.spawnHeli = () => {
       const C = this.campaign, pl = this.player, W = this.world, P = this.physics;
       if (pl.riding) pl.dismount();
@@ -796,7 +811,7 @@ class Game {
       this.player.update(dt, input);
       const bike = this.player.bike;
       if (bike && bike !== this.player.ride) bike.update(dt, null);
-      this.campaign.update(dt); this.world.rooms.update(dt, this);
+      this.campaign.update(dt); this.world.rooms.update(dt, this); this.torches.update(dt);
       this.wildlife.update(dt);
       this.loot.update(dt, this.player.pos);
       updateRounds(this, dt);

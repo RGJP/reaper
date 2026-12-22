@@ -10,7 +10,8 @@ import { helicopter, box, paint } from './props.js';
 import { bakeGeometry, vertexMat } from './merge.js';
 import { clamp, damp } from './util.js';
 import { fireWeapon } from './weapons.js';
-import { DIFFICULTY, beam, clipBeam } from './soldier.js';
+import { DIFFICULTY } from './soldier.js';
+import { beam, clipBeam } from './torch.js';
 import { seeThrough } from './physics.js';
 import { touchKeys, TOUCH } from './touch.js';
 import { shatter } from './debris.js';
@@ -142,6 +143,13 @@ export class Helicopter {
     this.hp -= amount;
     if (this.hp <= 0) this.fail();
   }
+  // Does this round go in through the canopy and find the enemy's pilot? Then nobody is flying it.
+  pilotHit(o, d) {
+    if (this.dead || this.rider || this.landed || !this.crew || !this.crew.root.visible) return false;
+    this.mesh.seat.updateWorldMatrix(true, false);
+    for (const [y, z, r] of [[1.13, 0.0, 0.19], [0.78, 0.04, 0.27]]) { _b.set(0, y, z).applyMatrix4(this.mesh.seat.matrixWorld).sub(o); const t = _b.dot(d); if (t > 0 && _b.lengthSq() - t * t < r * r) { this.fail(); return true; } }
+    return false;
+  }
   blast(p, radius, power) {
     const d = _b.copy(this.pos).setY(this.pos.y + 1.8).distanceTo(p);
     if (d < radius + 3) this.hit(power * 1.6 * (1 - Math.min(1, d / (radius + 3))));
@@ -254,7 +262,7 @@ export class Helicopter {
     if (A.phase === 'rtb' && this.landed) { this.ai = null; if (this.search) this.search.visible = false; }
     // at night a searchlight sweeps the ground where they last saw the player
     if (g.tod && g.tod.night) {
-      if (!this.search) { this.search = beam(); this.search.scale.set(3.6, 3.6, 6.5); g.scene.add(this.search); }
+      if (!this.search) { this.search = beam({ haze: 20, spread: 0.075, w: 0.2, range: 170, angle: 0.13, power: 900, bright: 1.5, lens: 5 }); g.scene.add(this.search); }
       const sl = this.search; sl.visible = A.phase === 'hunt' && !this.searchDead;
       sl.position.copy(this.pos).setY(this.pos.y + 0.6);
       const sway = Math.sin(g.time * 0.7) * 6;

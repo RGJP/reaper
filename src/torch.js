@@ -1,0 +1,106 @@
+// Hand-held and vehicle lights at night, as they really look: hardly a beam at all, only a soft bright haze just off the
+// lens where the air catches it, a glare when it is turned on you, and above all the place it points at lit up, with a
+// tight bright spot in a wide dim spill. That light is real: a few spotlights, lent to whichever lamps matter most.
+import * as THREE from 'three';
+import { seeThrough } from './physics.js';
+import { noiseMap } from './surface.js';
+
+// ---- three.js's spotlight, made to fall like a torch's ----
+// Skipped altogether when none is lit (by day they cost next to nothing). A reflector throws a hot spot in the middle of
+// its cone; and grass, gravel and cloth all have something facing a light that comes in low, so it is bent toward the surface.
+const swap = (chunk, a, b) => { const C = THREE.ShaderChunk; if (!C[chunk].includes(a)) { console.error('torch: three.js shader changed', a); return; } C[chunk] = C[chunk].replace(a, b); };
+{
+  const C = THREE.ShaderChunk, i = C.lights_fragment_begin.indexOf('#if ( NUM_SPOT_LIGHTS > 0 ) && defined( RE_Direct )');
+  if (i < 0) console.error('torch: three.js shader changed');
+  else {
+    let s = C.lights_fragment_begin.slice(i), end = s.indexOf('#pragma unroll_loop_end');
+    let L = s.slice(0, end); const call = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
+    if (!L.includes(call)) console.error('torch: three.js shader changed');
+    L = L.replace(call, `if ( directLight.visible ) { directLight.color *= smoothstep( -0.12, 0.1, dot( geometryNormal, directLight.direction ) ); directLight.direction = normalize( directLight.direction + geometryNormal * 0.42 ); ${call} }`)
+      .replace('#pragma unroll_loop_start', 'if ( spotLights[ 0 ].distance > 0.01 ) {\n\t#pragma unroll_loop_start');
+    C.lights_fragment_begin = C.lights_fragment_begin.slice(0, i) + L + '#pragma unroll_loop_end\n\t}' + s.slice(end + '#pragma unroll_loop_end'.length);
+  }
+  swap('lights_pars_begin', 'light.color = spotLight.color * spotAttenuation;', 'light.color = spotLight.color * ( spotAttenuation * 0.2 + 1.5 * smoothstep( mix( spotLight.coneCos, 1.0, 0.86 ), 1.0, angleCos ) );');
+}
+
+// ---- what is seen of the lamp itself ----
+export const TORCH_AIR = { value: 1 }; // more in the air to light up: rain, fog, falling snow
+const clock = { value: 0 };
+let hazeMat = null, glareMat = null, lensMat = null, lensGeo = null, strip = null, quad = null;
+export const torchMats = () => [hazeMat, glareMat];
+function make() {
+  const add = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false };
+  // a ribbon along the light's axis, always turned flat to the eye: soft at its sides, bright at the lens, soon gone
+  hazeMat = new THREE.ShaderMaterial({ ...add,
+    uniforms: { uLen: { value: 3 }, uHaze: { value: 2 }, uSpread: { value: 0.2 }, uW: { value: 0.03 }, uPow: { value: 1 }, uAir: TORCH_AIR, uT: clock, uNoise: { value: noiseMap } },
+    vertexShader: `uniform float uLen, uSpread, uW; varying vec2 vQ; varying float vD, vE;
+      void main() { vec3 o = (modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz, ax = normalize((modelViewMatrix * vec4(0.0, 0.0, -1.0, 0.0)).xyz); float d = position.y * position.y * uLen; vec3 p = o + ax * d, sd = cross(ax, normalize(p)); float sl = length(sd);
+        vE = smoothstep(0.02, 0.35, sl); p += sd / max(sl, 1e-3) * position.x * (uW + d * uSpread); vQ = vec2(position.x, position.y); vD = d; gl_Position = projectionMatrix * vec4(p, 1.0); }`,
+    fragmentShader: `uniform float uLen, uHaze, uPow, uAir, uT; uniform sampler2D uNoise; varying vec2 vQ; varying float vD, vE;
+      void main() { float side = exp(-vQ.x * vQ.x * 4.2) - 0.015, n = texture2D(uNoise, vec2(vD * 0.16 - uT * 0.05, vQ.x * 0.12 + uT * 0.013)).r;
+        float a = max(side, 0.0) * exp(-vD / uHaze * 1.9) / (1.0 + vD * 1.1 / uHaze) * (1.0 - smoothstep(uLen * 0.7, uLen, vD)) * (0.55 + 0.9 * n) * vE;
+        gl_FragColor = vec4(vec3(0.86, 0.93, 1.0) * a * uPow * uAir * 0.55, 1.0); }` });
+  // the lens seen head on: a hard point with a bloom about it, fading away as it turns aside
+  glareMat = new THREE.ShaderMaterial({ ...add, uniforms: { uPow: { value: 1 } },
+    vertexShader: `uniform float uPow; varying vec2 vQ; varying float vF;
+      void main() { vec3 o = (modelViewMatrix * vec4(0.0, 0.0, -0.02, 1.0)).xyz, ax = normalize((modelViewMatrix * vec4(0.0, 0.0, -1.0, 0.0)).xyz); float f = max(dot(ax, normalize(-o)), 0.0), d = length(o); vF = 0.12 + 0.35 * f * f + 1.6 * pow(f, 14.0); vQ = position.xy;
+        o += normalize(-o) * 0.12; o.xy += position.xy * (0.1 + 0.26 * f + 1.1 * pow(f, 14.0)) * (0.6 + d * 0.035) * sqrt(uPow); gl_Position = projectionMatrix * vec4(o, 1.0); }`,
+    fragmentShader: 'varying vec2 vQ; varying float vF; void main() { float r = length(vQ); float a = exp(-r * r * 60.0) * 2.4 + exp(-r * 5.5) * 0.5 * (1.0 - smoothstep(0.6, 1.0, r)); gl_FragColor = vec4(vec3(0.92, 0.96, 1.0) * a * vF, 1.0); }' });
+  lensMat = new THREE.MeshBasicMaterial({ color: '#f6f9ff' }); lensGeo = new THREE.SphereGeometry(0.02, 8, 6);
+  const P = [], I = [], N = 12; for (let i = 0; i <= N; i++) { P.push(-1, i / N, 0, 1, i / N, 0); if (i < N) { const a = i * 2; I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
+  strip = new THREE.BufferGeometry(); strip.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); strip.setIndex(I); quad = new THREE.PlaneGeometry(2, 2);
+}
+const lamps = new Set();
+// haze: metres of bright air off the lens; spread: how fast it widens; range: how far the light carries; angle: half the
+// cone; power: candela, more or less; real: false for a light that lights nothing itself (its pool is drawn)
+export function beam({ haze = 1.5, spread = 0.2, w = 0.028, range = 45, angle = 0.44, power = 46, bright = 1, real = true, lens = 1, late = 0 } = {}) {
+  if (!hazeMat) make();
+  const m = new THREE.Mesh(strip, hazeMat); m.frustumCulled = false; m.renderOrder = 63;
+  const u = (m.userData = { haze, spread, w, range, angle, power, bright, real, late, hit: range, k: 1 }); // late: metres by which others go before it, when there are not lights enough
+  m.onBeforeRender = () => { const q = hazeMat.uniforms; q.uLen.value = Math.min(u.hit, u.haze * 3.2); q.uHaze.value = u.haze; q.uSpread.value = u.spread; q.uW.value = u.w; q.uPow.value = u.bright * u.k; hazeMat.uniformsNeedUpdate = true; };
+  const l = new THREE.Mesh(lensGeo, lensMat); l.scale.setScalar(lens); m.add(l);
+  const g = new THREE.Mesh(quad, glareMat); g.frustumCulled = false; g.renderOrder = 64; g.onBeforeRender = () => { glareMat.uniforms.uPow.value = u.bright * u.k * lens; glareMat.uniformsNeedUpdate = true; }; m.add(g);
+  lamps.add(m); return m;
+}
+export const dropBeam = (m) => { m.removeFromParent(); lamps.delete(m); };
+const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
+// How far the light gets before something solid is in its way. Returns that as a share of its range.
+export function clipBeam(m, physics) {
+  const u = m.userData; m.updateWorldMatrix(true, false); m.matrixWorld.decompose(_o, _q, _s); _d.set(0, 0, -1).applyQuaternion(_q);
+  const h = physics.raycast(_o, _d, u.range, seeThrough); u.hit = h ? h.t : u.range; m.children[0].visible = m.children[1].visible = u.hit > 0.05; return u.hit / u.range;
+}
+
+// ---- the real light ----
+const SLOTS = 4;
+export class Torches {
+  constructor(game) {
+    this.g = game; this.slots = []; if (!hazeMat) make();
+    for (let i = 0; i < SLOTS; i++) { const l = new THREE.SpotLight('#eef3ff', 0, 0.001, 0.44, 0.9, 1.35); game.scene.add(l, l.target); this.slots.push({ l, m: null, k: 0 }); }
+  }
+  // always SLOTS lights in the scene, lit or not: were their number to change, every shader would be made again
+  update(dt) {
+    const g = this.g, cam = g.camera.position, off = !(g.tod && g.tod.night) || g.optic === 'thermal'; clock.value = g.time % 1000;
+    TORCH_AIR.value = 1 + (g.wx ? (g.wx.rain || 0) * 1.2 + (g.wx.fk || 0) * 0.8 : 0);
+    const want = [];
+    if (!off) for (const m of lamps) {
+      const u = m.userData; if (!u.real || u.k <= 0) continue;
+      let p = m, on = true; while (p) { if (!p.visible) { on = false; break; } if (p === g.scene) break; p = p.parent; } if (!on || !p) continue;
+      m.matrixWorld.decompose(_o, _q, _s); _d.set(0, 0, -1).applyQuaternion(_q);
+      const near = Math.min(u.hit, 14); _p.copy(_o).addScaledVector(_d, near); const s = Math.min(_p.distanceTo(cam), _o.distanceTo(cam)) + u.late - (this.slots.some((q) => q.m === m) ? 5 : 0); // (one already lent a light keeps it unless another is clearly nearer)
+      if (s < 95) want.push([s, m]);
+    }
+    want.sort((a, b) => a[0] - b[0]); const take = want.slice(0, SLOTS).map((w) => w[1]);
+    for (const q of this.slots) if (q.m && !take.includes(q.m)) { q.k -= dt * 5; if (q.k <= 0) { q.m = null; q.k = 0; } }
+    for (const m of take) if (!this.slots.some((q) => q.m === m)) { const q = this.slots.find((x) => !x.m); if (q) { q.m = m; q.k = 0; } }
+    // the first is the one the shader looks at to see whether any is lit
+    this.slots.sort((a, b) => (b.m ? 1 : 0) - (a.m ? 1 : 0)); const any = this.slots.some((q) => q.m);
+    this.slots.forEach((q, i) => {
+      const l = this.lights[i], m = q.m; if (!m) { l.intensity = 0; l.distance = any && i === 0 ? 0.02 : 0.001; return; }
+      if (take.includes(m)) q.k = Math.min(1, q.k + dt * 6); const u = m.userData;
+      m.matrixWorld.decompose(_o, _q, _s); _d.set(0, 0, -1).applyQuaternion(_q); l.position.copy(_o); l.target.position.copy(_o).add(_d); l.updateMatrixWorld(); l.target.updateMatrixWorld();
+      l.angle = u.angle; l.intensity = u.power * u.k * q.k * (g.optic === 'nvg' ? 0.4 : 1); u.reach = u.reach === undefined ? u.hit : u.reach + (u.hit - u.reach) * Math.min(1, dt * 14);
+      l.distance = Math.min(u.range, u.reach * 1.35 + 2.5); // it does not carry far past what it strikes: no light through walls
+    });
+  }
+  get lights() { return this._l || (this._l = this.slots.map((q) => q.l)); }
+}

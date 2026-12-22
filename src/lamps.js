@@ -2,7 +2,7 @@
 // the lamp, a beam through the air and a pool of light where it falls. Standing in that pool, the
 // guards see you as well as by day.
 import * as THREE from 'three';
-import { beam, clipBeam } from './soldier.js';
+import { beam, clipBeam } from './torch.js';
 import { seeThrough } from './physics.js';
 const _a = new THREE.Vector3(), _b = new THREE.Vector3();
 
@@ -33,7 +33,7 @@ export class Lamps {
     for (const l of this.list) {
       const fx = -Math.sin(l.yaw), fz = -Math.cos(l.yaw), reach = (l.y - W.heightAt(l.x, l.z)) * 1.3;
       const s = new THREE.Sprite(spriteMat); s.position.set(l.x, l.y, l.z); s.scale.setScalar(2.6); s.renderOrder = 64; this.group.add(s); l.sprite = s;
-      const b = beam(); b.position.set(l.x, l.y, l.z); b.scale.set(1.3, 1.3, 0.75); b.lookAt(l.x + fx * reach, W.heightAt(l.x + fx * reach, l.z + fz * reach), l.z + fz * reach); b.rotateY(Math.PI); this.group.add(b); l.beam = b;
+      const b = beam({ haze: 5, spread: 0.5, w: 0.3, range: 60, angle: 0.95, power: 95, bright: 0.8, lens: 2.2, late: 22 }); b.position.set(l.x, l.y, l.z); b.lookAt(l.x + fx * reach, W.heightAt(l.x + fx * reach, l.z + fz * reach), l.z + fz * reach); b.rotateY(Math.PI); this.group.add(b); l.beam = b;
       clipBeam(b, g.physics); // they never move: cut short once, at whatever is in the way
       l.px = l.x + fx * reach; l.pz = l.z + fz * reach; l.pr = l.pr0 = 7.5;
       // the pool of light on the ground, only if the light gets down to it (not through a roof or a wall)
@@ -51,7 +51,7 @@ export class Lamps {
     if (!this.built) return; // built later, already as it is
     const k = l.poi && l.poi.power === false ? 0 : (l.heads ?? 3) / 3; // the base's power cut: all dark
     l.sprite.visible = l.beam.visible = k > 0; l.sprite.scale.setScalar(2.6 * Math.sqrt(k));
-    l.beam.scale.set(1.3 * Math.sqrt(k), 1.3 * Math.sqrt(k), 0.75); if (k > 0) clipBeam(l.beam, this.g.physics);
+    l.beam.userData.k = Math.sqrt(k); if (k > 0) clipBeam(l.beam, this.g.physics);
     l.pr = (l.pr0 || 0) * Math.sqrt(k);
     if (l.pool) { l.pool.visible = k > 0; l.pool.material.opacity = 0.75 * k; }
   }
