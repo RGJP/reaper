@@ -20,6 +20,7 @@ const OUTFIT = {
   key: 'mate', military: true, noHeal: true, skin: '#9c6a4a', hair: '#17110d', beard: 0.3, mask: '#5a5944', gaiter: true, shell: '#6b6d56', shellCam: 0.3, scarf: ['#5f5c47', '#4f4d3b'],
   kit: { vest: '#6f7259', vc: 0.25, pouch: '#7b7a5e', poc: 0.35, pants: '#ddd6c2', web: '#45462f', strap: '#33342a', glove: '#262723', boot: '#4c4033', belt: '#2f3026', knee: '#3a3b2f' },
 };
+const GUN = 'ar'; // the MK18, as the player's
 const BACK = 3.1, SIDE = 2.0; // where he walks: metres behind the player, and to the side
 const NEAR = 130; // how far off he joins a fight
 const RUN = 7.7;
@@ -31,7 +32,7 @@ export class Mate extends Actor {
   constructor(game) {
     super(game, { name: MATE, outfit: OUTFIT });
     this.mate = true; this.suppressed = true; this.close = true; // (close: his feet find the ground, his gun keeps out of walls)
-    this.weapon = { kind: 'weapon', id: 'sniper', rarity: 0, mag: WEAPONS.sniper.mag };
+    this.weapon = { kind: 'weapon', id: GUN, rarity: 0, mag: WEAPONS[GUN].mag };
     this.R = { health: 100, run: RUN }; this.rng = R; this.prof = { react: 1 };
     this.nods = buildNods(); this.model.head.add(this.nods); this.nodT = 0;
     this.group = { members: [] }; this.point = new THREE.Vector3(); this.visible = false; // (findCover's idea of an enemy)
@@ -62,21 +63,21 @@ export class Mate extends Actor {
   }
   get held() { const m = this.marks[0]; return m && !m.fired && m.b.alive ? m : null; } // a man marked and waiting
   // The word is given: the round is on its way at once.
-  execute() { const m = this.held; if (m && !m.due) m.due = this.game.time + Math.min(0.12, m.b.pos.distanceTo(this.pos) / WEAPONS.sniper.mv); return !!m; }
+  execute() { const m = this.held; if (m && !m.due) m.due = this.game.time + Math.min(0.12, m.b.pos.distanceTo(this.pos) / WEAPONS[GUN].mv); return !!m; }
   clearMark() { if (this.held && !this.held.due) { this.marks.length = 0; this.game.audio.click(); this.say('Copy, standing down.', true); } }
   say(line, force = false) {
     const g = this.game; if (!force && g.time - (this.saidAt ?? -99) < 7) return;
     this.saidAt = g.time; g.hud.toast(`${MATE}: \u201c${line}\u201d`, 1.8);
   }
   updateMarks() {
-    const g = this.game, def = WEAPONS.sniper;
+    const g = this.game, def = WEAPONS[GUN];
     for (const m of this.marks) {
       if (!m.b.alive) { m.done = true; continue; }
       if (!m.due) continue;
       m.b.eye(_b); this.muzzle(_a); const d = _a.distanceTo(_b);
       if (!m.fired) {
         m.fired = true; this.recoil = 0.1; this.shotAt = g.time; m.from = _a.clone();
-        g.audio.shot(_a, false, 'sniper', true, true);
+        g.audio.shot(_a, false, GUN, true, true);
         // seen as a streak from his muzzle, where there is nothing in between
         _d.copy(_b).sub(_a).divideScalar(d || 1);
         if (!g.physics.raycast(_a, _d, d - 0.4, seeThrough)) rounds.push({ ghost: true, shooter: this, pos: _a.clone(), dir: _d.clone(), left: d, v: def.mv });
@@ -104,7 +105,7 @@ export class Mate extends Actor {
     if (!this.on) { this.on = true; this.reset(); this.warp(); }
     if (this.seen && this.seen.distanceTo(pl.pos) > 14 && !pl.riding) { this.reset(); this.warp(); } // the player was set down somewhere else
     (this.seen || (this.seen = new THREE.Vector3())).copy(pl.pos);
-    this.fireCd -= dt; this.repathT -= dt; this.slotT -= dt; if (this.reloadT > 0 && (this.reloadT -= dt) <= 0) this.weapon.mag = WEAPONS.sniper.mag;
+    this.fireCd -= dt; this.repathT -= dt; this.slotT -= dt; if (this.reloadT > 0 && (this.reloadT -= dt) <= 0) this.weapon.mag = WEAPONS[GUN].mag;
     this.updateMarks();
     if (this.ride(dt)) return;
     this.leaveTrail(pl);
@@ -366,23 +367,24 @@ export class Mate extends Actor {
     if (this.wantCrouch && !this.prone && this.fireCd < 0.45) { _a.set(this.pos.x, this.pos.y + 1.28, this.pos.z); b.chest(_b); _d.copy(_b).sub(_a); const l = _d.length(); if (g.physics.raycast(_a, _d.divideScalar(l), l - 0.4, seeThrough)) this.wantCrouch = false; }
     if (Math.hypot(this.vel.x, this.vel.z) > 2.4 || Math.abs(angleWrap(this.aimYaw - this.yaw)) > 0.14 || this.fireCd > 0) return;
     if ((this.aimT -= dt) > 0) return;
-    if (this.weapon.mag <= 0) { this.reloadT = WEAPONS.sniper.reload; this.say('Changing mags.'); g.audio.click(); return; }
+    if (this.weapon.mag <= 0) { this.reloadT = WEAPONS[GUN].reload; this.say('Changing mags.'); g.audio.click(); return; }
     // not past the player's ear
     const px = pl.pos.x - this.pos.x, pz = pl.pos.z - this.pos.z, sx = -Math.sin(this.aimYaw), sz = -Math.cos(this.aimYaw), al = px * sx + pz * sz;
     if (al > 0 && Math.abs(px * sz - pz * sx) < 0.55) { this.aimT = 0.3; if (this.slotT < 14) { this.side = -this.side; this.slotT = 18; this.planT = 0; this.form = true; } return; }
     this.shoot(b);
   }
   shoot(b) {
-    const g = this.game, def = WEAPONS.sniper;
+    const g = this.game, def = WEAPONS[GUN];
     if (!this.sees(b)) { this.aimT = 0.3; return; }
     this.eye(_a); _a.y = this.pos.y + (this.wantCrouch ? 1.28 : 1.6);
     if (b.mateAim) b.chest(_b); else { b.eye(_b); _b.y += 0.05; }
     const d = _a.distanceTo(_b), tof = d / def.mv; _b.x += b.vel.x * tof; _b.z += b.vel.z * tof;
     _d.copy(_b).sub(_a).normalize();
     // a good shot, but men who move and shoot back are not a range
-    if (R() > clamp(0.82 - d / 260, 0.35, 0.8) * (Math.hypot(b.vel.x, b.vel.z) > 2 ? 0.7 : 1)) { _c.crossVectors(_d, UP).normalize(); _d.addScaledVector(_c, (R() < 0.5 ? -1 : 1) * rnd(0.5, 1.2) / d).addScaledVector(UP, rnd(-0.2, 0.6) / d).normalize(); }
+    if (R() > clamp(0.72 - d / 260, 0.28, 0.7) * (Math.hypot(b.vel.x, b.vel.z) > 2 ? 0.7 : 1)) { _c.crossVectors(_d, UP).normalize(); _d.addScaledVector(_c, (R() < 0.5 ? -1 : 1) * rnd(0.5, 1.2) / d).addScaledVector(UP, rnd(-0.2, 0.6) / d).normalize(); }
     fireWeapon(g, this, _a.clone(), _d.clone(), this.weapon, { zero: d });
-    this.weapon.mag--; this.recoil = 0.1; this.shotAt = g.time; this.fireCd = rnd(0.75, 1.5); this.aimT = rnd(0.2, 0.55);
+    this.weapon.mag--; this.recoil = 0.1; this.shotAt = g.time; if (!(this.burst > 0)) this.burst = d < 25 ? 3 + ((R() * 2) | 0) : 2 + ((R() * 2) | 0); // twos and threes, more of them close in
+    if (--this.burst > 0) { this.fireCd = rnd(1, 1.35) / def.rate; this.aimT = 0; } else { this.fireCd = rnd(0.7, 1.5); this.aimT = rnd(0.2, 0.5); }
   }
 
   // ---- the body ----
@@ -439,7 +441,7 @@ export class Mate extends Actor {
     s.vault = this.vault; s.prone = this.prone; s.sprint = sprint; s.weapon = c ? 'none' : 'rifle'; s.riding = false; s.seat = null;
     s.ready = this.aiming && !sprint ? 1 : 0;
     if (c) this.setHeld(null); else this.setHeld('rifle', this.weapon);
-    const rl = this.reloadT > 0 ? clamp(1 - this.reloadT / WEAPONS.sniper.reload, 0, 1) : -1; s.reloading = rl >= 0;
+    const rl = this.reloadT > 0 ? clamp(1 - this.reloadT / WEAPONS[GUN].reload, 0, 1) : -1; s.reloading = rl >= 0;
     if (this.gun) { this.gun.pose(rl, g.time - this.shotAt, true); this.gun.setSuppressed(true); this.gun.takeDrop(); }
     // his own goggles go down when the player's do
     this.nodT = clamp(this.nodT + (g.player.nodWant ? dt : -dt) / 0.4, 0, 1); const e = this.nodT * this.nodT * (3 - 2 * this.nodT); this.nods.rotation.x = NODS_UP * (1 - e);

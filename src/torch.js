@@ -57,11 +57,12 @@ function make() {
 const lamps = new Set();
 // haze: metres of bright air off the lens; spread: how fast it widens; range: how far the light carries; angle: half the
 // cone; power: candela, more or less; real: false for a light that lights nothing itself (its pool is drawn)
-export function beam({ haze = 1.5, spread = 0.2, w = 0.028, range = 45, angle = 0.44, power = 46, bright = 1, real = true, lens = 1, late = 0 } = {}) {
+export function beam({ haze = 1.5, spread = 0.2, w = 0.028, range = 45, angle = 0.44, power = 46, bright = 1, real = true, lens = 1, late = 0, bare = false } = {}) { // bare: the air only, its lens and glare drawn by someone else
   if (!hazeMat) make();
   const m = new THREE.Mesh(strip, hazeMat); m.frustumCulled = false; m.renderOrder = 63;
   const u = (m.userData = { haze, spread, w, range, angle, power, bright, real, late, hit: range, k: 1 }); // late: metres by which others go before it, when there are not lights enough
   m.onBeforeRender = () => { const q = hazeMat.uniforms; q.uLen.value = Math.min(u.hit, u.haze * 3.2); q.uHaze.value = u.haze; q.uSpread.value = u.spread; q.uW.value = u.w; q.uPow.value = u.bright * u.k; hazeMat.uniformsNeedUpdate = true; };
+  if (bare) { lamps.add(m); return m; }
   const l = new THREE.Mesh(lensGeo, lensMat); l.scale.setScalar(lens); m.add(l);
   const g = new THREE.Mesh(quad, glareMat); g.frustumCulled = false; g.renderOrder = 64; g.onBeforeRender = () => { glareMat.uniforms.uPow.value = u.bright * u.k * lens; glareMat.uniformsNeedUpdate = true; }; m.add(g);
   lamps.add(m); return m;
@@ -71,7 +72,7 @@ const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _q = new THREE.Quatern
 // How far the light gets before something solid is in its way. Returns that as a share of its range.
 export function clipBeam(m, physics) {
   const u = m.userData; m.updateWorldMatrix(true, false); m.matrixWorld.decompose(_o, _q, _s); _d.set(0, 0, -1).applyQuaternion(_q);
-  const h = physics.raycast(_o, _d, u.range, seeThrough); u.hit = h ? h.t : u.range; m.children[0].visible = m.children[1].visible = u.hit > 0.05; return u.hit / u.range;
+  const h = physics.raycast(_o, _d, u.range, seeThrough); u.hit = h ? h.t : u.range; for (const q of m.children) q.visible = u.hit > 0.05; return u.hit / u.range;
 }
 
 // ---- the real light ----

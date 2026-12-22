@@ -38,8 +38,9 @@ export class Lights {
         this.fixed.push({
           kind: 'flood', lamp: l, yaw: l.yaw, h: new THREE.Vector3(0.21, 0.2, 0.15), r: 0.33,
           c: new THREE.Vector3(l.x + rx * x - fx * 0.09, l.y + 0.03, l.z + rz * x - fz * 0.09),
-          lens: new THREE.Vector3(l.x + rx * x + fx * 0.012, l.y, l.z + rz * x + fz * 0.012),
+          lens: new THREE.Vector3(l.x + rx * x - fx * 0.021, l.y - 0.003, l.z + rz * x - fz * 0.021),
         });
+        (l.hs || (l.hs = [])).push(this.fixed[this.fixed.length - 1]); // (lamps.js: which of the three are still lit)
       }
     }
   }
@@ -96,7 +97,7 @@ export class Lights {
       L.dead = true;
       const geo = L.kind === 'flood' ? new THREE.BoxGeometry(0.36, 0.26, 0.022) : L.kind === 'bulb' ? new THREE.SphereGeometry(L.br * 1.1, 8, 6) : new THREE.BoxGeometry(...L.cover);
       const m = new THREE.Mesh(geo, darkMat);
-      if (L.kind === 'flood') { m.position.copy(L.lens); m.rotation.set(0.4, L.yaw, 0, 'YXZ'); L.lamp.heads--; this.c.lamps.refresh(L.lamp); }
+      if (L.kind === 'flood') { m.position.copy(L.lens); m.rotation.set(-0.4, L.yaw, 0, 'YXZ'); L.lamp.heads--; this.c.lamps.refresh(L.lamp); }
       else m.position.copy(L.at);
       g.scene.add(m);
     }

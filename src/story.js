@@ -23,7 +23,7 @@ export const INTRO = {
     `<b>What happened.</b> Reaper, a four-man team, went ashore to put eyes on the handover at Timberline Depot, confirm the shells and stop the sale. Corvane knew you were coming. The team walked into a prepared ambush 400 metres short of the objective. Reaper Three, Sergeant First Class Marcus Hale, and Reaper Four, Staff Sergeant Owen Whitlock, were killed in action. You and Reaper Two broke contact and went to ground on the west coast. That was thirty-one hours ago.`,
     `<b>Extraction.</b> The aircraft sent for you was tracked by a surface-to-air missile system at Fort Copper Ridge and had to turn back. Nothing flies to Kestrel while that launcher works, and since the ambush the coast is watched too closely for a boat.`,
     `<b>Mission.</b> The handover did not happen, and the shells are still on the island, split between sites. You are the only force in reach of them. Reaper One and Reaper Two will locate and destroy all fifty-six shells, take down the air defence, and eliminate those running the sale. Extraction follows once the airspace is open and the count is closed.`,
-    `<b>Reaper Two</b> is on your shoulder with a suppressed MK14. Mark a man and Two holds on him until you give the word or fire yourself. If it goes loud, he fights alongside you.`,
+    `<b>Reaper Two</b> is on your shoulder with a suppressed MK18. Mark a man and Two holds on him until you give the word or fire yourself. If it goes loud, he fights alongside you.`,
   ],
   sign: `${HANDLER}: They think you are dead or running. Use that for as long as it lasts.`,
 };

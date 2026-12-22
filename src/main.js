@@ -151,7 +151,7 @@ const CONTROL_GROUPS = [
 // The same, for a touch screen.
 const TOUCH_GROUPS = [
   ['Movement', [['Left thumb', 'move: touch anywhere on the left'], ['Push out', 'past the ring to sprint'], ['▲', 'jump · vault · climb'], ['▼', 'crouch · again for prone · again to stand']]],
-  ['Combat', [['Right thumb', 'look: drag anywhere on the right'], ['Fire', 'hold to fire, drag to aim'], ['Aim', 'aim down sights on / off'], ['Mark', 'aiming: your teammate holds on him'], ['Execute', 'he shoots · so does firing yourself · ✕ clears it'], ['Reload', 'reload'], ['Knife', 'shows when a takedown is on']]],
+  ['Combat', [['Right thumb', 'look: drag anywhere on the right'], ['Fire', 'hold to fire, drag to aim'], ['Aim', 'aim down sights on / off'], ['Mark', 'aiming: your teammate holds on him'], ['Exec', 'he shoots · so does firing yourself · ✕ clears it'], ['Reload', 'reload'], ['Knife', 'shows when a takedown is on']]],
   ['Kit', [['Hotbar', 'tap a slot to switch'], ['Use', 'pick up · drive · hold to open · hold to apply a dressing or plate'], ['Grab', 'drag a body · interrogate'], ['2×', 'MK18 magnifier in / out'], ['Nods / Drone', 'under the minimap'], ['⋯', 'bike, fire mode and the rest']]],
   ['Interface', [['Minimap', 'tap for the map'], ['Map', 'tap to set a waypoint'], ['Objective', 'tap for the briefing'], ['II', 'pause']]],
 ];
@@ -482,6 +482,7 @@ class Game {
     // every shader (torch.js)
     const C = this.campaign;
     if (!C.flashLight) { C.flashLight = new THREE.PointLight('#fff6e8', 0, 0.001, 1.6); this.scene.add(C.flashLight); }
+    if (!C.lamps.built) { C.lamps.build(); C.lamps.group.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } }); hidden.push(C.lamps.group); } // (else the first nightfall stalls)
     C.heat.prime(); // (what a thermal sight adds to the world)
     C.heat.group.traverse((o) => { if (!o.visible) { o.visible = true; hidden.push(o); } if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
     const vm = this.view;

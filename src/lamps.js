@@ -1,5 +1,5 @@
-// The bases' floodlights at night. Real lights would cost too much, so each one is drawn: a glare at
-// the lamp, a beam through the air and a pool of light where it falls. Standing in that pool, the
+// The bases' floodlights at night. Real lights for all would cost too much (torch.js lends a few), so each one is drawn: its
+// lit panels and their glare, a little light in the air and a pool of it where it falls. Standing in that pool, the
 // guards see you as well as by day.
 import * as THREE from 'three';
 import { beam, clipBeam } from './torch.js';
@@ -17,6 +17,25 @@ export function glow() {
   return glowTex;
 }
 
+// What a floodlight looks like: three lit panels in dark housings, blinding from the front, dimmer from the side, and from
+// behind nothing but the housings. Round each panel the glare the eye makes of it, which goes by how squarely it faces the eye.
+const HEADS = [-0.5, 0, 0.5], TILT = 0.4; // across the bar, and how far they look down (props.js floodlight)
+const NEAR = `attribute vec3 at, ax; attribute float k; varying vec2 vQ; varying float vF;`;
+const add = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false };
+const panelMat = () => new THREE.ShaderMaterial({ side: THREE.FrontSide, fog: false,
+  vertexShader: NEAR + ` void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); vec3 n = normalize((modelViewMatrix * vec4(ax, 0.0)).xyz); vF = k * (0.25 + 0.75 * max(0.0, dot(n, normalize(-p.xyz)))); vQ = at.xy; gl_Position = projectionMatrix * p; }`,
+  fragmentShader: `varying vec2 vQ; varying float vF;
+    void main() { vec2 q = abs(vQ); float edge = smoothstep(1.0, 0.8, q.x) * smoothstep(1.0, 0.74, q.y), hot = exp(-dot(vQ * vec2(1.0, 1.5), vQ * vec2(1.0, 1.5)) * 1.6);
+      gl_FragColor = vec4(mix(vec3(0.02), vec3(1.0, 0.95, 0.84) * (0.9 + 3.4 * hot) * vF, edge * step(0.01, vF)), 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }` });
+const glareMat = () => new THREE.ShaderMaterial({ ...add,
+  vertexShader: NEAR + ` void main() { vec3 o = (modelViewMatrix * vec4(at, 1.0)).xyz, n = normalize((modelViewMatrix * vec4(ax, 0.0)).xyz); float d = length(o), f = dot(n, -o / d), s = smoothstep(-0.05, 0.35, f), h = pow(max(f, 0.0), 5.0);
+      vF = k * (0.16 * s + 0.8 * h) * exp(-d * 0.006); vQ = position.xy; o += -o / d * 0.1; o.xy += position.xy * (0.35 + 0.95 * h) * (0.8 + d * 0.032); gl_Position = projectionMatrix * vec4(vF > 0.002 ? o : vec3(0.0, 0.0, 9.0), 1.0); }`,
+  fragmentShader: `varying vec2 vQ; varying float vF;
+    void main() { float r = length(vQ), a = exp(-r * r * 40.0) * 0.8 + exp(-r * 4.2) * 0.5 * (1.0 - r) * (1.0 - r) * step(r, 1.0); gl_FragColor = vec4(vec3(1.0, 0.94, 0.82) * a * vF, 1.0); }` });
+
 // visible light only: glows, pools and beams, which a thermal sight does not see
 export const LIGHT_MATS = new Set();
 export class Lamps {
@@ -25,15 +44,24 @@ export class Lamps {
   }
   build() {
     const g = this.g, W = g.world;
-    const spriteMat = new THREE.SpriteMaterial({ map: glow(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+    const n = this.list.length * 3, P = [], A = [], X = [], I = [], GP = [], GA = [], GX = []; // every panel and every glare on the map, a draw call each
     const poolMat = new THREE.MeshBasicMaterial({ map: glow(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.75, color: '#ffe3b0', polygonOffset: true, polygonOffsetFactor: -4 });
     const disc = new THREE.PlaneGeometry(1, 1); disc.rotateX(-Math.PI / 2);
-    LIGHT_MATS.add(spriteMat); LIGHT_MATS.add(poolMat);
+    LIGHT_MATS.add(poolMat);
     this.group = new THREE.Group(); g.scene.add(this.group);
     for (const l of this.list) {
       const fx = -Math.sin(l.yaw), fz = -Math.cos(l.yaw), reach = (l.y - W.heightAt(l.x, l.z)) * 1.3;
-      const s = new THREE.Sprite(spriteMat); s.position.set(l.x, l.y, l.z); s.scale.setScalar(2.6); s.renderOrder = 64; this.group.add(s); l.sprite = s;
-      const b = beam({ haze: 5, spread: 0.5, w: 0.3, range: 60, angle: 0.95, power: 95, bright: 0.8, lens: 2.2, late: 22 }); b.position.set(l.x, l.y, l.z); b.lookAt(l.x + fx * reach, W.heightAt(l.x + fx * reach, l.z + fz * reach), l.z + fz * reach); b.rotateY(Math.PI); this.group.add(b); l.beam = b;
+      const rx = Math.cos(l.yaw), rz = -Math.sin(l.yaw), cs = Math.cos(TILT), sn = Math.sin(TILT), ax = [fx * cs, -sn, fz * cs], up = [fx * sn, cs, fz * sn];
+      l.first = P.length / 12;
+      for (const h of HEADS) {
+        const c = [l.x + rx * h - fx * 0.008, l.y - 0.009, l.z + rz * h - fz * 0.008], b = P.length / 3; // just proud of the lens
+        for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+          P.push(c[0] + rx * u * 0.165 + up[0] * v * 0.115, c[1] + up[1] * v * 0.115, c[2] + rz * u * 0.165 + up[2] * v * 0.115); A.push(u, v, 0); X.push(...ax);
+          GP.push(u, v, 0); GA.push(...c); GX.push(...ax);
+        }
+        I.push(b, b + 2, b + 1, b, b + 3, b + 2, b, b + 1, b + 2, b, b + 2, b + 3);
+      }
+      const b = beam({ haze: 4, spread: 0.75, w: 0.5, range: 60, angle: 0.95, power: 95, bright: 0.16, late: 22, bare: true }); b.position.set(l.x, l.y, l.z); b.lookAt(l.x + fx * reach, W.heightAt(l.x + fx * reach, l.z + fz * reach), l.z + fz * reach); b.rotateY(Math.PI); this.group.add(b); l.beam = b;
       clipBeam(b, g.physics); // they never move: cut short once, at whatever is in the way
       l.px = l.x + fx * reach; l.pz = l.z + fz * reach; l.pr = l.pr0 = 7.5;
       // the pool of light on the ground, only if the light gets down to it (not through a roof or a wall)
@@ -43,14 +71,17 @@ export class Lamps {
       const pm = poolMat.clone(); LIGHT_MATS.add(pm); // its own, to dim as its heads are shot out
       const p = new THREE.Mesh(disc, pm); l.pool = p; p.position.set(l.px, py + 0.06, l.pz); p.scale.setScalar(l.pr * 2.4); p.renderOrder = 61; this.group.add(p);
     }
+    this.k = new Float32Array(n * 4).fill(1);
+    const mk = (p, a, x, mat, order) => { const q = new THREE.BufferGeometry(), F = (d, w) => new THREE.Float32BufferAttribute(d, w); q.setAttribute('position', F(p, 3)); q.setAttribute('at', F(a, 3)); q.setAttribute('ax', F(x, 3)); q.setAttribute('k', this.ka || (this.ka = new THREE.BufferAttribute(this.k, 1))); q.setIndex(I); const m = new THREE.Mesh(q, mat); m.frustumCulled = false; m.renderOrder = order; LIGHT_MATS.add(mat); this.group.add(m); };
+    mk(P, A, X, panelMat(), 0); mk(GP, GA, GX, glareMat(), 64);
     this.built = true;
-    for (const l of this.list) if (l.heads !== undefined && l.heads < 3) this.refresh(l);
+    for (const l of this.list) if ((l.heads !== undefined && l.heads < 3) || (l.poi && l.poi.power === false)) this.refresh(l);
   }
   // a lamp head shot out: a third less light, none with the last of them (lights.js)
   refresh(l) {
     if (!this.built) return; // built later, already as it is
     const k = l.poi && l.poi.power === false ? 0 : (l.heads ?? 3) / 3; // the base's power cut: all dark
-    l.sprite.visible = l.beam.visible = k > 0; l.sprite.scale.setScalar(2.6 * Math.sqrt(k));
+    l.beam.visible = k > 0; HEADS.forEach((h, i) => { const on = k > 0 && !(l.hs && l.hs[i] && l.hs[i].dead) ? 1 : 0; this.k.fill(on, (l.first + i) * 4, (l.first + i) * 4 + 4); }); this.ka.needsUpdate = true;
     l.beam.userData.k = Math.sqrt(k); if (k > 0) clipBeam(l.beam, this.g.physics);
     l.pr = (l.pr0 || 0) * Math.sqrt(k);
     if (l.pool) { l.pool.visible = k > 0; l.pool.material.opacity = 0.75 * k; }

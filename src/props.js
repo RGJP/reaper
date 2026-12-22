@@ -353,7 +353,7 @@ export function powerGen() {
 export function floodlight(h = 6) {
   const g = new THREE.Group();
   cyl(g, COL.greyDark, 0.07, 0.11, h, 0, h / 2, 0, 0, 0, 0, 8); box(g, COL.concreteDark, 0.6, 0.3, 0.6, 0, 0.15, 0); box(g, COL.greyDark, 1.4, 0.08, 0.1, 0, h, 0);
-  for (const x of [-0.5, 0, 0.5]) { box(g, COL.black, 0.4, 0.3, 0.16, x, h + 0.15, -0.08, 0.4); box(g, COL.lamp, 0.34, 0.24, 0.02, x, h + 0.114, -0.194, 0.4); }
+  for (const x of [-0.5, 0, 0.5]) { box(g, COL.black, 0.4, 0.3, 0.16, x, h + 0.15, -0.08, -0.4); box(g, COL.lamp, 0.34, 0.24, 0.02, x, h + 0.118, -0.156, -0.4); }
   return g;
 }
 export function tent(w = 5, l = 7, c = COL.canvas) {

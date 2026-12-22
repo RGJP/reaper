@@ -480,8 +480,8 @@ html.touch #app { touch-action: none; }
 #touch .t-mark { right: calc(184px + var(--sr)); bottom: 224px; width: 60px; height: 60px; display: none; opacity: 0.5; }
 #touch .t-mark span { font-size: 11px; letter-spacing: 1.2px; }
 #touch.foot.has-mate.aiming .t-mark { display: flex; }
-#touch.foot.has-mark .t-mark { display: flex; width: 86px; border-radius: 30px; opacity: 1; background: rgba(210, 44, 30, 0.42); border-color: #ff6a58; color: #fff; }
-#touch .t-unmark { right: calc(208px + var(--sr)); bottom: 292px; width: 38px; height: 38px; display: none; }
+#touch.foot.has-mark .t-mark { display: flex; opacity: 1; background: rgba(210, 44, 30, 0.42); border-color: #ff6a58; color: #fff; }
+#touch .t-unmark { right: calc(195px + var(--sr)); bottom: 292px; width: 38px; height: 38px; display: none; }
 #touch.foot.has-mark .t-unmark { display: flex; }
 #touch.on-target .t-mark { opacity: 1; background: rgba(224, 166, 58, 0.24); border-color: #e0a63a; color: #fff; }
 /* behind an unaware man: knife or interrogate, side by side */

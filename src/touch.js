@@ -292,7 +292,7 @@ export class TouchControls {
     if (ctx !== this.ctx) {
       this.ctx = ctx; this.el.className = ctx;
       // the same button grabs a man to question him, or drags a body: it says which
-      const ms = this.el.querySelector('.t-mark span'); if (ms) ms.textContent = ctx.includes('has-mark') ? 'EXECUTE' : 'MARK';
+      const ms = this.el.querySelector('.t-mark span'); if (ms) ms.textContent = ctx.includes('has-mark') ? 'EXEC' : 'MARK';
       const gs = this.el.querySelector('.t-grab span'); if (gs) gs.textContent = ctx.includes('can-talk') ? 'INTERROGATE' : 'GRAB';
     }
   }
