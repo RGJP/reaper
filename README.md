@@ -68,7 +68,7 @@ Corvane's helicopters on the ground.
 
 Built with [three.js](https://threejs.org/) and [Vite](https://vite.dev/). Every model and
 texture is generated in code. The sounds in `public/sfx` are CC0 or public-domain recordings: the
-Free Firearm Sound Library (the enemy's guns: `scripts/cut_guns.py`), Kenney's Impact Sounds and OpenGameArt foley for the weapons; a civil
+Free Firearm Sound Library (the enemy's guns: `scripts/cut_guns.py`), suppressed shots from freesound.org for the player's (areniporgen's [MP7](https://freesound.org/s/732250/) and [P226](https://freesound.org/s/828790/), qubodup's [army](https://freesound.org/s/184360/) [snipers](https://freesound.org/s/182815/): `scripts/cut_player_guns.py`), Kenney's Impact Sounds and OpenGameArt foley for the weapons; a civil
 defence siren from Wikimedia Commons; Rubberduck's
 [75 CC0 breaking SFX](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) for lamps shot out; and, for the ambience, OpenGameArt's
 [park ambiences](https://opengameart.org/content/park-ambiences) (wind, birds, river and frogs) and

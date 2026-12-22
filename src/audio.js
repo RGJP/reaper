@@ -4,11 +4,12 @@
 const SYNTH = false; // procedural sound is off: only recordings play. true brings it back.
 const VOICE_CLIPS = false; // spoken lines are off: text only until real lines are recorded. true brings the TTS clips back (move tools/voice-tts to public/voice).
 const SFX = {
-  // the player's guns, recorded by the developer: ar a real MK18, smg a real MP7, sniper a real MK14, pistol a real M9
+  // the player's guns, live rounds through suppressors, a few takes of each (CC0: scripts/cut_player_guns.py): smg an MP7,
+  // pistol a 9 mm P226, sniper an army sniper's rifle, ar another with the body and bolt of an AR-15
   // the enemy's, none of them silenced: live rounds outdoors, an AK-47, an AR-15, a PPSh submachine gun and a Tikka hunting
   // rifle, a few takes of each (Free Firearm Sound Library, CC0: scripts/cut_guns.py). Every soldier has his own (weapons.js)
   e_ak: ['e_ak0', 'e_ak1', 'e_ak2'], e_car: ['e_car0', 'e_car1'], e_smgx: ['e_smgx0', 'e_smgx1', 'e_smgx2'], e_rifle: ['e_rifle0', 'e_rifle1'],
-  ar: ['ar'], smg: ['smg'], pistol: ['pistol'], sniper: ['sniper'],
+  ar: ['ar0', 'ar1', 'ar2'], smg: ['smg0', 'smg1'], pistol: ['pistol0', 'pistol1', 'pistol2'], sniper: ['sniper0', 'sniper1', 'sniper2', 'sniper3'],
   dart_fire: ['dart_fire'], // the lure dart pistol going off: a snap and a hiss of gas (recorded by the developer)
   alarm: ['alarm'],
   magout: ['magout'], magin: ['magin'], seat: ['seat'], chback: ['chback'], chfwd: ['chfwd'], boltback: ['boltback'], boltfwd: ['boltfwd'],
@@ -528,6 +529,7 @@ export class Audio {
       return;
     }
     if (id.startsWith('e_')) id = id === 'e_smgx' ? 'smg' : id === 'e_rifle' ? 'sniper' : 'ar'; // (not loaded yet)
+    if (isPlayer && suppressed && this.has(key)) { this._sample(key, node, t, 0.9, { vary: 0.012 }); return; } // his own: recorded through a suppressor, so just as they are
     if (this.has(key)) {
       const lp = isPlayer ? 0 : Math.max(1400, 17000 - d * 55);
       // The player's own guns are real recordings (see SFX): played as recorded, every shot the same gun,
