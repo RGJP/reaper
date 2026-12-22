@@ -156,6 +156,13 @@ export function buildBase(W, p) {
     base.tasks.push(t);
     return t;
   };
+  // Several things that are one objective: the charge can be set on any of them. That one goes up, and it sets off the
+  // rest a moment later (campaign.js finish); restored from a save, all are simply gone.
+  const together = (all) => {
+    const [t, ...more] = all; for (const o of more) base.tasks.splice(base.tasks.indexOf(o), 1);
+    t.parts = all.map((o) => ({ pos: o.pos, blow: o.wreck, gone: false }));
+    t.wreck = (quiet) => { const left = t.parts.filter((q) => !q.gone).sort((a, b) => a.pos.distanceToSquared(t.pos) - b.pos.distanceToSquared(t.pos)); for (const q of quiet ? left : left.slice(0, 1)) { q.gone = true; q.blow(quiet); } };
+  };
   const post = (lx, lz, yaw, role = 'guard', ly = 0) => base.posts.push({ x: p.x + lx, z: p.z + lz, y: y0 + ly, yaw, role });
   const loot = (lx, lz, ly = 0) => W.lootSpots.push(new THREE.Vector3(p.x + lx, y0 + ly, p.z + lz));
   const chest = (lx, lz, yaw = 0, ly = 0) => W.chestSpots.push({ pos: new THREE.Vector3(p.x + lx, y0 + ly, p.z + lz), rot: yaw, sure: true });
@@ -361,8 +368,8 @@ export function buildBase(W, p) {
     },
     fuel(qx, qz, R) {
       const cx = R.cx, cz = R.cz;
-      target('fuel', 'Destroy the fuel tanks', P.fuelTank(), cx + qx * 1.5, cz - 3.2, qx > 0 ? 0 : Math.PI, 15); round(cx + qx * 1.5, cz - 3.2, 2.35, 4.6);
-      put(P.fuelTank(), cx + qx * 1.5, cz + 3.4, qx > 0 ? 0 : Math.PI); round(cx + qx * 1.5, cz + 3.4, 2.35, 4.6);
+      together([-3.2, 3.4].map((v) => target('fuel', 'Destroy the fuel tanks', P.fuelTank(), cx + qx * 1.5, cz + v, qx > 0 ? 0 : Math.PI, 15))); round(cx + qx * 1.5, cz - 3.2, 2.35, 4.6);
+      round(cx + qx * 1.5, cz + 3.4, 2.35, 4.6);
       for (const e of [-1, 1]) bags(cx + qx * 1.5, cz + e * 7.2, 7, 0, 3);
       put(P.barrels(4, COL.red), cx - qx * 5, cz + 1); solid(cx - qx * 5, cz + 1, 1.3, 0.9, 1.3);
       post(cx - qx * 6, cz - 2, laneYaw(qx), 'guard');

@@ -212,7 +212,7 @@ const _sight = new THREE.Vector3(), _sightD = new THREE.Vector3();
 export class Campaign {
   constructor(game, save) {
     this.g = game; this.save = save;
-    this.bodies = []; this.groups = []; this.burning = []; this.frags = []; this.charges = [];
+    this.bodies = []; this.groups = []; this.burning = []; this.frags = []; this.charges = []; this.chain = [];
     this.pathBudget = 2; this.tokens = new Map();
     const W = game.world;
     // the sites in the order the operation takes them
@@ -552,6 +552,7 @@ export class Campaign {
     t.done = true;
     if (t.wreck && !t.stolen) t.wreck(silent); // silent: restored from the save, no blast
     if (silent) return;
+    if (t.parts && t.parts.some((q) => !q.gone)) this.chain.push({ t, at: this.g.time + 0.55 });
     const g = this.g, b = this.bases.find((x) => x.tasks.includes(t));
     (this.save.done || (this.save.done = [])).push(`${b.name}:${t.kind}`); this.store();
     g.hud.toast(b === this.current() ? `Objective complete: ${t.label}` : `${b.name}: ${t.label} (ahead of schedule)`);
@@ -646,6 +647,7 @@ export class Campaign {
     let wait = null;
     for (const b of this.bases) {
       if (Math.hypot(b.poi.x - pl.pos.x, b.poi.z - pl.pos.z) > b.poi.half + 8) continue;
+      for (const t of b.tasks) if (t.parts && !t.done && !t.armed) for (const q of t.parts) if (q.pos.distanceToSquared(pl.pos) < t.pos.distanceToSquared(pl.pos)) t.pos = q.pos; // (whichever of them he is at)
       for (const t of b.tasks) if (!t.done && !t.armed && t.kind !== 'boss' && Math.hypot(t.pos.x - pl.pos.x, t.pos.z - pl.pos.z) < t.reach && Math.abs(t.pos.y - pl.pos.y) < 2.5 && (t.kind === 'rescue' || this.atHand(pl, t.pos, t.screen))) {
         // one site at a time, and at each its objectives in the order that makes sense
         if (b !== this.current()) wait = `${HANDLER} has no orders for this site yet`;
@@ -1114,10 +1116,13 @@ export class Campaign {
       if (g.time < c.at) continue;
       this.charges.splice(i, 1);
       if (c.c4) { c.c4.group.removeFromParent(); c.c4.dispose(); }
-      const p = c.t.pos.clone(); p.y += 1.5;
-      this.explode(p, c.t.blast, 260);
-      this.burning.push({ p: p.clone(), until: g.time + 6, t: 0 });
+      this.goUp(c.t, c.t.pos);
       this.finish(c.t);
+    }
+    for (let i = this.chain.length - 1; i >= 0; i--) { // the next of several, set off by the one before
+      const c = this.chain[i]; if (g.time < c.at) continue;
+      const q = c.t.parts.find((o) => !o.gone); if (q) { q.gone = true; this.goUp(c.t, q.pos); q.blow(false); }
+      if (c.t.parts.some((o) => !o.gone)) c.at = g.time + 0.55; else this.chain.splice(i, 1);
     }
     const cam = g.camera.position;
     for (let i = this.burning.length - 1; i >= 0; i--) {
@@ -1126,6 +1131,7 @@ export class Campaign {
       if ((b.t -= dt) <= 0 && cam.distanceToSquared(b.p) < 200 * 200) { b.t = 0.14; g.effects.smoke(b.p); }
     }
   }
+  goUp(t, at) { const p = at.clone(); p.y += 1.5; this.explode(p, t.blast, 260); this.burning.push({ p: p.clone(), until: this.g.time + 6, t: 0 }); }
   explode(p, radius, power) {
     const g = this.g;
     g.effects.explosion(p, radius / 8); g.audio.explosion(p);
