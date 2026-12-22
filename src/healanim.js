@@ -15,6 +15,8 @@ const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
 const ease = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
 
 const _v3 = new THREE.Vector3();
+// When a finger touches the phone's screen while something is copied, seconds from the start: in little runs, as people do it.
+export const TAPS = [0.55, 0.78, 0.96, 1.42, 1.63, 2.12, 2.28, 2.5, 3.02, 3.26, 3.44];
 export class HealAnim {
   constructor(model) {
     this.m = model;
@@ -227,8 +229,8 @@ export class HealAnim {
     p.group.quaternion.setFromAxisAngle(X, -0.2 - 0.6 * up);
     p.group.scale.setScalar(1.3);
     p.bar.scale.x = Math.max(0.02, Math.min(1, (t - 0.08) / 0.9));
-    // a thumb taps now and then
-    const tap = Math.max(0, Math.sin(use.time * 7)) ** 4 * 0.015 * up;
+    // the thumb comes down on the screen at each of the taps that are heard
+    let tap = 0; for (const a of TAPS) tap = Math.max(tap, Math.exp(-(((use.time - a) / 0.055) ** 2))); tap *= 0.017 * up;
     for (const i of [0, 1]) {
       const o = i ? 1 : -1;
       _t.set(o * 0.06, -0.12, -0.02).applyQuaternion(p.group.quaternion).add(p.group.position);

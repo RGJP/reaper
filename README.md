@@ -16,7 +16,8 @@ Corvane's helicopters on the ground.
 
 Reaper Two stays a few metres behind you, takes your stance in his own time, follows through
 buildings, over walls and up ladders, and rides with you. The enemy never notices him. Aim at a man and press
-**T** (MARK on a touch screen): he is dead two seconds later, whoever he is. Once a fight starts he joins
+**T** (MARK on a touch screen): he takes aim and holds. Press it again (EXECUTE), or fire a round
+yourself, and that man is dead, whoever he is. **Y** (✕) clears the mark. Once a fight starts he joins
 in with an MK14, and then he can miss. He can be switched off in the settings.
 
 ## Realism
@@ -70,7 +71,7 @@ in with an MK14, and then he can miss. He can be switched off in the settings.
 - **Tracks in the snow**: crossing open snow leaves boot prints that last about four minutes. A calm guard
   who comes across fresh ones calls it in and follows the trail to where it ends; at night he only sees them
   close, or in his weapon light. Floors, decks and water leave none.
-- **Lure dart pistol** is dark blue, never to be mistaken for a real pistol. It fires with a quiet puff of air: a real [air rifle](https://freesound.org/s/466310/) and the plunger of a [toy dart gun](https://freesound.org/s/535754/), both CC0 (`scripts/cut_dart.py`).
+- **Lure dart pistol** is dark blue, never to be mistaken for a real pistol. It fires with a quiet puff of air: a real [air rifle](https://freesound.org/s/466310/) and the plunger of a [toy dart gun](https://freesound.org/s/535754/), both CC0 (`scripts/cut_dart.py`). Copying files is a real [fingertip on a phone screen](https://freesound.org/s/469297/), CC0 (`scripts/cut_taps.py`).
 - **Vibration** on phones: a tick for each shot, a thump when hit, a rumble for a blast close by.
 - Your kit (ammo, weapons unlocked, medical supplies) is saved with the campaign.
 

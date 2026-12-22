@@ -1,9 +1,10 @@
 // The other operator: Reaper Two. He follows the player, never ahead of him, and is no part of the enemy's world: he is in
 // neither game.bots nor game.actors, so nobody sees, hears or shoots at him, and nothing he does is ever noticed.
-//  - on the move he keeps a few metres behind and to one side; where that is no place to walk, he goes the way the player
+//  - on the move he keeps a few metres behind and to one side, and halted he stays where he is, however the player looks
+//    about him, unless a raised gun swings his way; where that is no place to walk, he goes the way the player
 //    went (a trail of points, with the walls climbed over and the ladders on the way)
 //  - he takes the player's stance, but in his own time, and halted he covers another way
-//  - an enemy marked through the sights is dead two seconds later: that shot is settled, not simulated
+//  - an enemy marked through the sights is his: he holds on him until the player says so or fires, and that shot never misses
 //  - once a fight is on he fights in it, with real rounds that can miss
 import * as THREE from 'three';
 import { Actor } from './actor.js';
@@ -15,7 +16,6 @@ import { seeThrough } from './physics.js';
 import { angleWrap, clamp, damp, dampAngle } from './util.js';
 
 export const MATE = 'REAPER 2';
-export const MARK_TIME = 2; // seconds from the mark to the kill
 const OUTFIT = {
   key: 'mate', military: true, noHeal: true, skin: '#9c6a4a', hair: '#17110d', beard: 0.3, mask: '#5a5944', gaiter: true, shell: '#6b6d56', shellCam: 0.3, scarf: ['#5f5c47', '#4f4d3b'],
   kit: { vest: '#6f7259', vc: 0.25, pouch: '#7b7a5e', poc: 0.35, pants: '#ddd6c2', web: '#45462f', strap: '#33342a', glove: '#262723', boot: '#4c4033', belt: '#2f3026', knee: '#3a3b2f' },
@@ -44,7 +44,7 @@ export class Mate extends Actor {
     this.vel.set(0, 0, 0); this.trail.length = 0; this.climb = this.vault = null; this.cover = null; this.foe = this.alert = null; this.marks.length = 0;
     this.go = null; this.face = null; this.state = 'search'; this.wantCrouch = false; this.prone = this.crouch = false; this.stance = this.stanceWant = 0; this.stanceAt = 0;
     this.side = -1; this.slotT = 0; this.jit = [0, 0]; this.fy = this.game.player.yaw; this.still = 0; this.planT = 0; this.plan = null; this.stuckT = 0; this.jam = 0; this.detourT = 0; this.stepT = 0; this.jams = 0;
-    this.watch = null; this.watchT = 0; this.reloadT = 0; this.fireCd = 0; this.aimT = 0; this.foeT = 0; this.coverT = 0; this.shotAt = -9; this.fought = 0; this.seat = null; this.path = null; this.repathT = 0;
+    this.anchor = null; this.form = false; this.watch = null; this.watchT = 0; this.reloadT = 0; this.fireCd = 0; this.aimT = 0; this.foeT = 0; this.coverT = 0; this.shotAt = -9; this.fought = 0; this.seat = null; this.path = null; this.repathT = 0;
   }
   get calm() { return false; }
   get armed() { return true; }
@@ -52,16 +52,18 @@ export class Mate extends Actor {
   rayHit() { return null; }
 
   // ---------------- marking ----------------
-  // The enemy the player asks for: whoever is under the sights. Returns true if there is one.
+  // The enemy the player asks for, one at a time. He takes aim at him and holds there until he is told, or the player fires.
   mark(b) {
     const g = this.game;
     if (!b || !b.alive) return false;
-    if (this.marks.some((m) => m.b === b)) return true;
-    const last = this.marks[this.marks.length - 1];
-    this.marks.push({ b, at: g.time, due: Math.max(g.time + MARK_TIME, last ? last.due + 0.8 : 0), fired: false });
-    g.recon.mark(b); g.audio.click();
+    this.marks = [{ b, due: 0, fired: false }];
+    g.recon.mark(b); g.audio.click(); this.say(any(['On him. Your call.', 'I have him. Holding.', 'Set. On your word.']), true);
     return true;
   }
+  get held() { const m = this.marks[0]; return m && !m.fired && m.b.alive ? m : null; } // a man marked and waiting
+  // The word is given: the round is on its way at once.
+  execute() { const m = this.held; if (m && !m.due) m.due = this.game.time + Math.min(0.12, m.b.pos.distanceTo(this.pos) / WEAPONS.sniper.mv); return !!m; }
+  clearMark() { if (this.held && !this.held.due) { this.marks.length = 0; this.game.audio.click(); this.say('Copy, standing down.', true); } }
   say(line, force = false) {
     const g = this.game; if (!force && g.time - (this.saidAt ?? -99) < 7) return;
     this.saidAt = g.time; g.hud.toast(`${MATE}: \u201c${line}\u201d`, 1.8);
@@ -70,8 +72,9 @@ export class Mate extends Actor {
     const g = this.game, def = WEAPONS.sniper;
     for (const m of this.marks) {
       if (!m.b.alive) { m.done = true; continue; }
-      m.b.eye(_b); this.muzzle(_a); const d = _a.distanceTo(_b), fly = Math.min(0.35, d / def.mv);
-      if (!m.fired && g.time >= m.due - fly) { // the round leaves so as to arrive on the second
+      if (!m.due) continue;
+      m.b.eye(_b); this.muzzle(_a); const d = _a.distanceTo(_b);
+      if (!m.fired) {
         m.fired = true; this.recoil = 0.1; this.shotAt = g.time; m.from = _a.clone();
         g.audio.shot(_a, false, 'sniper', true, true);
         // seen as a streak from his muzzle, where there is nothing in between
@@ -110,7 +113,7 @@ export class Mate extends Actor {
     else if (this.climb) this.updateClimb(dt);
     else {
       this.takeStance(pl);
-      const m = this.marks[0], fight = !m && this.pickFoe(dt, pl);
+      const fight = this.pickFoe(dt, pl), m = fight && !(this.marks[0] && this.marks[0].due) ? null : this.marks[0]; // (a fight does not wait for a man who is only marked)
       if (m) this.aimAt(m.b.eye(_b)); else if (fight) this.fight(dt, pl); else { this.foe = null; this.cover = null; }
       this.follow(dt, pl, !!m || fight);
       if (this.fought > 0 && g.time - this.fought > 6) { this.fought = 0; this.say(any(['Clear.', 'All clear. On you.', 'No movement. Your lead.'])); }
@@ -168,26 +171,34 @@ export class Mate extends Actor {
   }
   follow(dt, pl, busy) {
     const ps = Math.hypot(pl.vel.x, pl.vel.z), dx = this.pos.x - pl.pos.x, dz = this.pos.z - pl.pos.z, d = Math.hypot(dx, dz);
-    // which way the pair of them faces: the player's, though not every glance he takes
-    const off = angleWrap(pl.yaw - this.fy); this.still = ps < 0.5 ? this.still + dt : 0;
-    if (ps > 0.6 || Math.abs(off) > 0.95 || this.turning) { this.fy = dampAngle(this.fy, pl.yaw, 3.2, dt); this.turning = Math.abs(off) > 0.12; }
+    // Looking round is free: he only re-forms when the player walks off, and only gives way to a gun that is up.
+    const armed = pl.adsT > 0.3 || this.game.time - pl.lastShot < 1.5, on = ps > 0.6; this.still = ps < 0.5 ? this.still + dt : 0;
+    if (!this.anchor) this.anchor = pl.pos.clone();
+    if (on && Math.hypot(pl.pos.x - this.anchor.x, pl.pos.z - this.anchor.z) > 2.2 || d > 6.5) this.form = true;
+    if (!on && !this.form) this.anchor.copy(pl.pos);
+    // behind the way he is going; but backing off with the gun up, behind the gun
+    const way = armed || busy ? pl.yaw : Math.atan2(-pl.vel.x, -pl.vel.z);
+    if (on) this.fy = dampAngle(this.fy, way, 3.2, dt);
     if (this.slotT <= 0) { this.slotT = rnd(6, 13); this.jit = [rnd(-0.35, 0.9), rnd(-0.4, 0.8)]; }
-    // ahead of him, in the way of his gun: out of there, round the near side, at a run
-    const fx = -Math.sin(pl.yaw), fz = -Math.cos(pl.yaw), ahead = d > 0.1 ? (dx * fx + dz * fz) / d : 0, across = dx * -fz + dz * fx;
-    const caught = ahead > -0.15 && Math.abs(this.pos.y - pl.pos.y) < 2.2;
+    // in front of the barrel, or about to be walked into: a step to the nearer side, no more
+    const look = armed ? pl.yaw : way, fx = -Math.sin(look), fz = -Math.cos(look), al = dx * fx + dz * fz, across = dx * -fz + dz * fx;
+    const caught = Math.abs(this.pos.y - pl.pos.y) < 2.2 && (armed ? al > -0.2 && al < 40 && Math.abs(across) < Math.min(2.6, 1.1 + al * 0.14) : on && al > 0 && al < 4.5 && Math.abs(across) < 0.95);
     const cap = this.prone ? 1.25 : this.wantCrouch ? 3.1 : RUN;
     let to = null, speed = 0, left = 0;
     if ((this.planT -= dt) <= 0) {
       this.planT = 0.2; this.plan = null;
-      if (caught && d < 9) {
-        const s = across >= 0 ? 1 : -1, a = Math.acos(clamp(ahead, -1, 1)), a2 = Math.min(2.6, a + 0.75), r = clamp(d, 2.4, 5), c = Math.cos(a2), n = Math.sin(a2) * s;
-        const x = pl.pos.x + (fx * c - fz * n) * r, z = pl.pos.z + (fz * c + fx * n) * r;
-        if (this.walk(this.pos.x, this.pos.y, this.pos.z, x, z)) { this.side = s; this.plan = { x, z, hurry: true }; }
+      if (caught) {
+        const s0 = across >= 0 ? 1 : -1, w = armed ? Math.min(3.2, 1.6 + Math.max(0, al) * 0.16) : 1.4;
+        for (const s of [s0, -s0]) {
+          const x = pl.pos.x + fx * al - fz * w * s, z = pl.pos.z + fz * al + fx * w * s;
+          if (this.walk(this.pos.x, this.pos.y, this.pos.z, x, z)) { this.side = s; this.plan = { x, z, hurry: true }; break; }
+        }
+        if (!this.plan) this.form = true; // no room beside the line: behind him, then
       }
       if (!this.plan && d < 1 && Math.abs(this.pos.y - pl.pos.y) < 1.2) { // on top of one another (the platform of a tower): whatever room there is, behind him first
         for (const r of [1.5, 1.1]) for (const o of [2.4, -2.4, Math.PI, 1.6, -1.6]) { if (this.plan) break; const a = pl.yaw + o, x = pl.pos.x - Math.sin(a) * r, z = pl.pos.z - Math.cos(a) * r; if (this.walk(pl.pos.x, pl.pos.y, pl.pos.z, x, z)) this.plan = { x, z, hurry: true }; }
       }
-      if (!this.plan) {
+      if (!this.plan && (this.form || (this.cover && busy))) {
         const q = this.cover && busy ? this.cover : this.slot(pl, busy), T = this.trail;
         if (q && this.walk(this.pos.x, this.pos.y, this.pos.z, q.x, q.z)) {
           this.plan = { x: q.x, z: q.z };
@@ -202,7 +213,7 @@ export class Mate extends Actor {
       left = Math.hypot(to.x - this.pos.x, to.z - this.pos.z);
       const start = to.hurry || to.trail ? 0.3 : this.moving ? 0.35 : ps > 0.8 ? 0.7 : 1.5;
       if (left > start) {
-        speed = to.hurry ? 4.4 : to.trail ? Math.max(ps, 2.2) + clamp(d - 4, 0, 5) : ps + clamp((left - 0.4) * 1.1, 0.5, 4.5);
+        speed = to.hurry ? (armed ? 3.2 : 3.6) : to.trail ? Math.max(ps, 2.2) + clamp(d - 4, 0, 5) : ps + clamp((left - 0.4) * 1.1, 0.5, 4.5);
         speed = Math.min(speed, cap); if (this.flatT > 0) speed = 0;
         // he does not start on the same step as the player
         if (!this.moving && !to.hurry) { this.leadT = (this.leadT ?? rnd(0.12, 0.45)) - dt; if (this.leadT > 0) speed = 0; }
@@ -211,12 +222,18 @@ export class Mate extends Actor {
     }
     if (this.flatT > 0) this.flatT -= dt;
     if (this.go) { this.moving = true; this.leadT = undefined; this.watch = null; if (speed > 3.6 || busy) this.state = 'combat'; } else if (left < 0.6 || !to) this.moving = false;
+    // in his place once he has got there with the player in plain reach, not on the far side of a wall
+    if (!on && this.form && this.plan && !this.go && !(this.flatT > 0) && !(this.leadT > 0) && d < 6.5 && this.walk(this.pos.x, this.pos.y, this.pos.z, pl.pos.x, pl.pos.z, pl.pos.y)) this.form = false;
     // where he looks: at what he is shooting at, down the player's sights beside him, or covering another way
     if (busy) this.face = this.aimYaw;
     else if (!this.go) {
       if (pl.adsT > 0.5 && this.still > 0.25) { this.aiming = true; this.face = pl.yaw + 0.22 * this.side; this.pitchWant = pl.pitch * 0.8; this.watch = null; }
       else {
         if (this.watch === null || (this.watchT -= dt) <= 0) this.watch = this.sector();
+        // looked at for a moment from close by, he looks back, then returns to his sector
+        const cam = this.game.camera; cam.getWorldDirection(_c); _d.set(this.pos.x, this.pos.y + 1.2, this.pos.z).sub(cam.position); const seen = d < 7 && _c.dot(_d) / (_d.length() || 1) > 0.95;
+        this.gaze = seen ? (this.gaze || 0) + dt : 0;
+        if (this.gaze > 0.8 && !this.met) { this.met = true; this.watch = Math.atan2(dx, dz); this.watchT = rnd(2.2, 3.6); } else if (!seen) this.met = false;
         this.face = this.watch; this.pitchWant = 0;
       }
     } else this.pitchWant = 0;
@@ -295,7 +312,7 @@ export class Mate extends Actor {
     }
     if (unseen && (!best || bs >= 20)) return false; // not while it would be seen: another moment
     this.pos.copy(best || p); if (!best) { this.pos.x += Math.sin(pl.yaw) * 0.8; this.pos.z += Math.cos(pl.yaw) * 0.8; }
-    this.vel.set(0, 0, 0); this.yaw = this.fy = pl.yaw; this.yawV = 0; this.trail.length = 0; this.jam = 0; this.plan = null; this.onGround = true; this.lastPos.copy(this.pos); this.climb = this.vault = null; this.moving = false; this.watch = null;
+    this.vel.set(0, 0, 0); this.yaw = this.fy = pl.yaw; this.yawV = 0; this.trail.length = 0; this.jam = 0; this.plan = null; this.onGround = true; this.lastPos.copy(this.pos); this.climb = this.vault = null; this.moving = false; this.watch = null; this.form = false; this.anchor = null;
     this.side = Math.sign((this.pos.x - p.x) * Math.cos(pl.yaw) - (this.pos.z - p.z) * Math.sin(pl.yaw)) || -1;
     return true;
   }
@@ -338,7 +355,7 @@ export class Mate extends Actor {
     if ((this.coverT -= dt) <= 0 || (this.cover && Math.hypot(this.cover.x - pl.pos.x, this.cover.z - pl.pos.z) > 11)) {
       // something to fight from close by, as long as it is not ahead of the player
       this.coverT = rnd(3, 5.5); this.point.copy(T.pos); let c = null;
-      const fx = -Math.sin(pl.yaw), fz = -Math.cos(pl.yaw), ok = (q) => { const x = q.x - pl.pos.x, z = q.z - pl.pos.z, l = Math.hypot(x, z); return l < 9 && l > 1.4 && (x * fx + z * fz) / l < -0.1; };
+      const fx = -Math.sin(pl.yaw), fz = -Math.cos(pl.yaw), ok = (q) => { const x = q.x - pl.pos.x, z = q.z - pl.pos.z, l = Math.hypot(x, z); return l < 9 && l > 1.4 && (x * fx + z * fz) / l < (q === this.cover ? 0.75 : 0.2); };
       if (Math.hypot(pl.vel.x, pl.vel.z) < 3) { c = this.cover && ok(this.cover) ? this.cover : this.findCover(); if (c && !ok(c)) c = null; }
       this.cover = c;
     }
@@ -352,7 +369,7 @@ export class Mate extends Actor {
     if (this.weapon.mag <= 0) { this.reloadT = WEAPONS.sniper.reload; this.say('Changing mags.'); g.audio.click(); return; }
     // not past the player's ear
     const px = pl.pos.x - this.pos.x, pz = pl.pos.z - this.pos.z, sx = -Math.sin(this.aimYaw), sz = -Math.cos(this.aimYaw), al = px * sx + pz * sz;
-    if (al > 0 && Math.abs(px * sz - pz * sx) < 0.55) { this.aimT = 0.3; if (this.slotT < 14) { this.side = -this.side; this.slotT = 18; this.planT = 0; } return; }
+    if (al > 0 && Math.abs(px * sz - pz * sx) < 0.55) { this.aimT = 0.3; if (this.slotT < 14) { this.side = -this.side; this.slotT = 18; this.planT = 0; this.form = true; } return; }
     this.shoot(b);
   }
   shoot(b) {

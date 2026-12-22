@@ -225,10 +225,12 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font
 .mark { position: absolute; left: 0; top: 0; display: none; }
 .mark i { position: absolute; left: -15px; top: -24px; width: 30px; height: 48px; border: 0.8px solid #ff5a48; box-shadow: 0 0 2.5px rgba(255, 70, 50, 0.95), inset 0 0 2.5px rgba(255, 70, 50, 0.6); }
 .mark i::before, .mark i::after { content: ''; position: absolute; left: 50%; width: 0.8px; height: 5px; margin-left: -0.4px; background: #ff5a48; box-shadow: 0 0 2.5px rgba(255, 70, 50, 0.95); } .mark i::before { top: -8px; } .mark i::after { bottom: -8px; }
+/* who a mark would go to: corners round him */
 .killmark { position: absolute; left: 0; top: 0; display: none; }
-.killmark svg { position: absolute; left: -17px; top: -17px; width: 34px; height: 34px; fill: none; stroke: rgba(230, 232, 225, 0.35); stroke-width: 1.6; transform: rotate(-90deg); }
-.killmark .c { stroke: #e0a63a; stroke-width: 2.6; stroke-dasharray: 100; }
-.killmark path { stroke: #e0a63a; }
+.killmark svg { position: absolute; left: -17px; top: -17px; width: 34px; height: 34px; fill: none; stroke: #f0ede2; stroke-width: 2.2; opacity: 0.75; }
+/* the man marked for the teammate */
+.killball { position: absolute; left: 0; top: 0; display: none; }
+.killball i { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ff8f80, #e2281c 50%, #a5140b); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35); }
 .mark span { display: none; } /* no range under the box */
 /* who is about to see you */
 .detect { position: absolute; left: 50%; top: 50%; } .detect .d { position: absolute; left: -150px; top: -150px; width: 300px; height: 300px; opacity: 0; }
@@ -478,6 +480,9 @@ html.touch #app { touch-action: none; }
 #touch .t-mark { right: calc(184px + var(--sr)); bottom: 224px; width: 60px; height: 60px; display: none; opacity: 0.5; }
 #touch .t-mark span { font-size: 11px; letter-spacing: 1.2px; }
 #touch.foot.has-mate.aiming .t-mark { display: flex; }
+#touch.foot.has-mark .t-mark { display: flex; width: 86px; border-radius: 30px; opacity: 1; background: rgba(210, 44, 30, 0.42); border-color: #ff6a58; color: #fff; }
+#touch .t-unmark { right: calc(208px + var(--sr)); bottom: 292px; width: 38px; height: 38px; display: none; }
+#touch.foot.has-mark .t-unmark { display: flex; }
 #touch.on-target .t-mark { opacity: 1; background: rgba(224, 166, 58, 0.24); border-color: #e0a63a; color: #fff; }
 /* behind an unaware man: knife or interrogate, side by side */
 #touch.can-talk .t-grab { right: calc(250px + var(--sr)); width: 108px; border-radius: 28px; }

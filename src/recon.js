@@ -25,6 +25,7 @@ function makePalm(glove) {
   return grp;
 }
 
+const MARK_CONE = 0.07; // radians round the crosshair within which a man can be marked for the teammate
 const MARK_MAX = 30, MARK_RANGE = 170; // tags drawn at once in the drone's feed, and how far off the camera still makes a man out (map marks are unlimited)
 const DRONE = { hear: 7, hearT: 0.5, battery: 35, range: 140, speed: 13, boost: 21, brake: 7.5, hover: 1.4 }; // brake: m/s² coming home; hover: metres over the hand before the let-down
 const PX_PER_DEG = 2.4, COMPASS_W = 340;
@@ -70,7 +71,8 @@ export class Recon {
     for (let i = 0; i < MARK_MAX; i++) { this.pips.push(el('pip', this.compass)); this.tags.push(el('mark', hud, '<i></i><span></span>')); }
     // the drone feed picks out the generators of a base it is over (cut or shoot one: campaign.js)
     this.genTags = []; for (let i = 0; i < 12; i++) this.genTags.push(el('gentag', hud, '<b><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></b><span>Generator</span>'));
-    this.kills = []; for (let i = 0; i < 4; i++) { const k = el('killmark', hud, '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="15.9"/><circle class="c" cx="20" cy="20" r="15.9"/><path d="M20 1v6M20 33v6M1 20h6M33 20h6"/></svg>'); k.ring = k.querySelector('.c'); this.kills.push(k); }
+    this.ball = el('killball', hud, '<i></i>');
+    this.cand = el('killmark cand', hud, '<svg viewBox="0 0 40 40"><path d="M4 12V4h8M28 4h8v8M36 28v8h-8M12 36H4v-8"/></svg>');
     const ring = el('detect', hud);
     for (let i = 0; i < 4; i++) this.arcs.push(el('d', ring, '<u></u>'));
     this.kit = el('kit', hud);
@@ -90,10 +92,14 @@ export class Recon {
   }
 
   clearLine(from, bot) {
-    bot.chest(_f);
-    _d.copy(_f).sub(from);
-    const l = _d.length();
-    return !this.g.physics.raycast(from, _d.divideScalar(l), l - 0.6, seeThrough);
+    // any part of him will do: behind a parapet or a sill there is only the head to see
+    for (let k = 0; k < 3; k++) {
+      if (k === 0) bot.chest(_f); else { bot.eye(_f); _f.y += k === 1 ? 0.08 : -0.22; }
+      _d.copy(_f).sub(from);
+      const l = _d.length();
+      if (!this.g.physics.raycast(from, _d.divideScalar(l), l - (k ? 0.3 : 0.6), seeThrough)) return true;
+    }
+    return false;
   }
 
   // An enemy firing gives himself away: where the shots came from shows on the map, bright for a few
@@ -111,17 +117,39 @@ export class Recon {
     // silent: tagging is done by eye and on the map, not announced
   }
 
+  // Where on the screen a point is seen (in _v, as project gives it): through a magnifying eyepiece, where the eyepiece shows it.
+  onScreen(p, cam) {
+    const v = this.g.view, e = v.pipAt; _v.copy(p).project(cam); if (_v.z > 1) return false;
+    if (e && this.g.time - e.t < 0.1 && this.g.player.fp) {
+      const x = _v.x * v.pipZoom, y = _v.y * v.pipZoom, r = Math.hypot((x - e.x) * cam.aspect, y - e.y);
+      if (r < e.r) { _v.x = x; _v.y = y; } else if (Math.hypot((_v.x - e.x) * cam.aspect, _v.y - e.y) < e.r) return false;
+    }
+    return Math.abs(_v.x) < 1.05 && Math.abs(_v.y) < 1.05;
+  }
+  // Who a mark would go to: pointing the gun his way is enough. The nearest man to the crosshair within some four degrees, and
+  // still him for a moment after the sights have slipped off or he has gone behind a post.
+  sighted(dt) {
+    const g = this.g, t = g.time;
+    if ((this.sightT = (this.sightT || 0) - dt) <= 0) {
+      this.sightT = 0.1; const b = this.lookedAt(MARK_CONE, 450, true);
+      if (b) { this.inSights = b; this.sightAt = t; }
+    }
+    const b = this.inSights; if (!b) return;
+    b.chest(_o).sub(g.camera.position); g.camera.getWorldDirection(_v); // (let go once he is dead, long out of sight, marked, or well off to the side)
+    if (!b.alive || t - this.sightAt > 0.7 || g.mate.marks.some((m) => m.b === b) || _o.dot(_v) / _o.length() < Math.cos(MARK_CONE * 1.8)) this.inSights = null;
+  }
   // The visible enemy nearest the middle of the view, within `cone` radians.
-  lookedAt(cone, range) {
+  lookedAt(cone, range, free = false) { // free: not one who is marked for the teammate already
     const cam = this.g.camera;
     cam.getWorldDirection(_v);
     let best = null, bestA = cone;
     for (const b of this.g.bots) {
-      if (!b.alive || b.mode !== 'ground') continue;
+      if (!b.alive || b.mode !== 'ground' || (free && this.g.mate.marks.some((m) => m.b === b))) continue;
       b.chest(_o).sub(cam.position);
       const l = _o.length();
       if (l > range) continue;
-      const a = Math.acos(clamp(_o.dot(_v) / l, -1, 1)) - Math.min(0.1, 0.5 / l);
+      const c = _o.dot(_v) / l; b.eye(_o).sub(cam.position); // the nearer of his chest and his head to where he is looked at
+      const a = Math.acos(clamp(Math.max(c, _o.dot(_v) / _o.length()), -1, 1)) - Math.min(0.1, 0.5 / l) + (free ? l * 0.00012 : 0); // (of two men near the crosshair, rather the closer)
       if (a < bestA && this.clearLine(cam.position, b)) { bestA = a; best = b; }
     }
     return best;
@@ -181,10 +209,11 @@ export class Recon {
       this.aimT = b && b === this.aimBot ? this.aimT + 0.15 : 0; this.aimBot = b;
       if (b && this.aimT >= (pl.fp ? 0.3 : 0.6)) this.mark(b);
     }
-    // MARK: the man under the sights is the teammate's (mate.js)
+    // MARK: the man under the sights is the teammate's (mate.js). Marked, the same button is the word to shoot, sights up or down
     const mt = g.mate, can = !!(mt && mt.on && pl.fp && !dr.on);
-    if (!can) this.inSights = null; else if ((this.sightT = (this.sightT || 0) - dt) <= 0) { this.sightT = 0.1; this.inSights = this.lookedAt(0.03, 450); }
-    if (can && input.hit('KeyT') && !mt.mark(this.lookedAt(0.04, 450))) g.hud.toast('No target in your sights', 1.4);
+    if (!can || mt.held) this.inSights = null; else this.sighted(dt);
+    if (mt && mt.on && !dr.on && mt.held) { if (input.hit('KeyT')) mt.execute(); else if (input.hit('KeyY')) mt.clearMark(); }
+    else if (can && input.hit('KeyT') && !mt.mark(this.inSights || this.lookedAt(MARK_CONE * 1.5, 450))) g.hud.toast('No target in your sights', 1.4);
     if (!dr.on) return input;
     this.fly(dt, input, pl);
     return IDLE;
@@ -486,13 +515,12 @@ export class Recon {
     }
     for (; gi < this.genTags.length; gi++) style(this.genTags[gi], 'display', 'none');
 
-    // the men marked for the teammate: a ring that closes as the shot comes
-    const M = (g.mate && g.mate.marks) || [];
-    for (let j = 0; j < this.kills.length; j++) {
-      const m = M[j], tg = this.kills[j]; if (!m || !show) { style(tg, 'display', 'none'); continue; }
-      m.b.eye(_v).project(cam); const vis = _v.z < 1 && Math.abs(_v.x) < 1.05 && Math.abs(_v.y) < 1.05; style(tg, 'display', vis ? 'block' : 'none');
-      if (vis) { style(tg, 'transform', `translate3d(${((_v.x * 0.5 + 0.5) * W).toFixed(1)}px,${((-_v.y * 0.5 + 0.5) * H).toFixed(1)}px,0)`); tg.ring.style.strokeDashoffset = (100 * clamp((g.time - m.at) / (m.due - m.at), 0, 1)).toFixed(1); }
-    }
+    // the man marked for the teammate: a small red sphere over his head
+    { const m = show && g.mate && g.mate.held, vis = !!m && (m.b.eye(_o), _o.y += 0.42, this.onScreen(_o, cam)); style(this.ball, 'display', vis ? 'block' : 'none');
+      if (vis) style(this.ball, 'transform', `translate3d(${((_v.x * 0.5 + 0.5) * W).toFixed(1)}px,${((-_v.y * 0.5 + 0.5) * H).toFixed(1)}px,0)`); }
+    // and who the next mark would go to: corners round him
+    { const b = show && g.player.fp ? this.inSights : null, vis = !!b && this.onScreen(b.eye(_o), cam); style(this.cand, 'display', vis ? 'block' : 'none');
+      if (vis) style(this.cand, 'transform', `translate3d(${((_v.x * 0.5 + 0.5) * W).toFixed(1)}px,${((-_v.y * 0.5 + 0.5) * H).toFixed(1)}px,0)`); }
 
     // no detection meters: whether they have seen you is for your eyes and ears to judge
     let n = 0;

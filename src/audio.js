@@ -12,6 +12,7 @@ const SFX = {
   ar: ['ar0', 'ar1', 'ar2'], smg: ['smg0', 'smg1'], pistol: ['pistol0', 'pistol1', 'pistol2'], sniper: ['sniper0', 'sniper1', 'sniper2', 'sniper3'],
   dart_fire: ['dart_fire'], // the lure dart pistol: a quiet puff of air in a plastic shell (CC0: scripts/cut_dart.py)
   alarm: ['alarm'],
+  tap: ['tap0', 'tap1', 'tap2', 'tap3', 'tap4', 'tap5'], // fingertips on a phone screen (CC0)
   magout: ['magout'], magin: ['magin'], seat: ['seat'], chback: ['chback'], chfwd: ['chfwd'], boltback: ['boltback'], boltfwd: ['boltfwd'],
   explosion: ['explosion'], explosion_far: ['explosion_far'],
   hit_plate: ['hit_plate0', 'hit_plate1', 'hit_plate2'], hit_metal: ['hit_metal0', 'hit_metal1', 'hit_metal2'], glass: ['glass0', 'glass1', 'glass2'],
@@ -609,20 +610,8 @@ export class Audio {
   breath() { if (this.ctx) for (let i = 0; i < 3; i++) this._noise(this.master, this.ctx.currentTime + i * 0.75, 0.45, 900, 0.7, 0.12); }
   // an objective done: two soft notes, a fifth apart, on the radio in the ear
   done() { if (this.ctx) { const t = this.ctx.currentTime; this._zt(this.master, t, 0.16, 784, 784, 0.1, 'triangle'); this._zt(this.master, t + 0.13, 0.3, 1175, 1175, 0.1, 'triangle'); } }
-  // Files copying over: one soft, steady tone, two notes a fifth apart that swell very slightly, twice a second. Called every
-  // frame while it goes on; left alone it fades out by itself, so letting go (or pausing) always ends it.
-  transfer() {
-    if (!this.ctx) return;
-    const c = this.ctx, t = c.currentTime;
-    if (!this.xfer) {
-      const out = c.createGain(), lp = c.createBiquadFilter(), sway = c.createGain(), lfo = c.createOscillator(), depth = c.createGain();
-      out.gain.value = 0; lp.type = 'lowpass'; lp.frequency.value = 900; sway.gain.value = 0.85; lfo.frequency.value = 2; depth.gain.value = 0.15;
-      for (const [f, v] of [[330, 0.6], [495, 0.28]]) { const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.value = v; o.connect(g).connect(lp); o.start(); }
-      lfo.connect(depth).connect(sway.gain); lfo.start(); lp.connect(sway).connect(out).connect(this.master);
-      this.xfer = out.gain;
-    }
-    this.xfer.cancelScheduledValues(t); this.xfer.setTargetAtTime(0.05, t, 0.08); this.xfer.setTargetAtTime(0, t + 0.15, 0.07);
-  }
+  // a fingertip on the phone's screen: a soft, dull tap (scripts/cut_taps.py)
+  phoneTap() { if (this.ctx) this._sample('tap', this.master, this.ctx.currentTime, 0.5 + Math.random() * 0.25, { vary: 0.05 }); }
   // bolt cutters biting into a hasp: a short steel creak and a dull click
   creak(pos) {
     if (!this.ctx) return;

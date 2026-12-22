@@ -20,6 +20,7 @@ import { Car } from './vehicle.js';
 import { makeC4 } from './gear.js';
 import { Traffic } from './traffic.js';
 import { Prisoners } from './prisoners.js';
+import { TAPS } from './healanim.js';
 import { OP, HANDLER, CHAIN, INTRO, site, label, why } from './story.js';
 import { SIZE } from './character.js';
 import { seeThrough } from './physics.js';
@@ -643,7 +644,7 @@ export class Campaign {
     if (job.t && job.t.plant && Math.floor(this.hold / 0.3) !== Math.floor((this.hold - dt) / 0.3)) g.audio.beep(pl.pos, 1250 + (Math.floor(this.hold / 0.3) % 3) * 180, 0.045, 0.1); // arming it: keypad chirps
     if (job.gen) { g.hud.progress(doing(job.label), this.hold / job.time); if (this.hold >= job.time) { this.hold = 0; g.hud.progress(null); this.cutPower(job.gen); } return true; }
     if (Math.floor(this.hold / 0.5) !== beat) job.camp ? g.audio.cloth() : job.t.plant ? null : job.t.kind === 'rescue' ? g.audio.creak(job.t.pos) : null;
-    if (job.t && !job.t.plant && job.t.kind !== 'rescue') g.audio.transfer(); // the download running
+    if (job.t && !job.t.plant && job.t.kind !== 'rescue') { for (const a of TAPS) if (this.hold >= a && this.hold - dt < a) g.audio.phoneTap(); } // fingertips on the phone's screen
     g.hud.progress(doing(job.label), this.hold / job.time);
     if (this.hold >= job.time) {
       this.hold = 0; g.hud.progress(null);

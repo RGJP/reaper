@@ -285,7 +285,7 @@ export class ViewModel {
     // the picture's resolution: as sharp as the screen, within reason on a phone
     const n = Math.min(1024, Math.ceil(rad * 2 * Math.min(1, 900 / (rad * 2))));
     if (this.pipRT.width !== n) this.pipRT.setSize(n, n);
-    const half = Math.tan(cam.fov * Math.PI / 360);
+    const half = Math.tan(cam.fov * Math.PI / 360); this.pipAt = { x: _a.x, y: _a.y, r: rad * 2 / H, t: this.g.time }; // where on the screen, for what the HUD draws over it (recon.js)
     pc.fov = Math.atan(half / this.pipZoom) * 360 / Math.PI; pc.aspect = W / H; pc.near = cam.near; pc.far = cam.far;
     pc.setViewOffset(W, H, cx - rad, H - cy - rad, rad * 2, rad * 2);
     pc.position.copy(cam.position); pc.quaternion.copy(cam.quaternion); pc.updateProjectionMatrix(); pc.updateMatrixWorld();
