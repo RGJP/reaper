@@ -40,7 +40,7 @@ Object.assign(WEAPONS, {
   },
   // not a weapon: a gas pistol that plants a beeping dart, to draw a guard over to it (see campaign.fireDart)
   lure: {
-    name: 'Lure Dart Pistol', short: 'LURE', dart: true, dmg: 0, headMul: 1, rate: 1.4, mag: 3,
+    name: 'Lure Dart Pistol', short: 'LURE', dart: true, dmg: 0, headMul: 1, rate: 1.4, mag: 10,
     reload: 2.0, spreadHip: 0.01, spreadAds: 0.002, range: 120, falloffStart: 120, falloffMin: 1,
     auto: false, recoil: 0.35, aiSpread: 0.04, adsFov: 66, mv: 60, zero: 25, silenced: true,
   },
@@ -53,7 +53,7 @@ export const CALIBRES = {
   '4.6': { name: '4.6 mm', max: 240, issue: 120, box: 40 },
   '7.62': { name: '7.62 mm', max: 120, issue: 60, box: 20 },
   '9mm': { name: '9 mm', max: 90, issue: 45, box: 15 },
-  dart: { name: 'Lure darts', max: 99, issue: 99, box: 3 }, // never runs out (see the reload)
+  dart: { name: 'Lure darts', max: 20, issue: 0, box: 4 }, // ten in the pistol to begin with; the rest are taken off the men who are down (soldier.dropItems)
 };
 const CAL_OF = { ar: '5.56', smg: '4.6', sniper: '7.62', pistol: '9mm', lure: 'dart' };
 for (const id of WEAPON_IDS) WEAPONS[id].cal = CAL_OF[id];

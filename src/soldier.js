@@ -899,6 +899,8 @@ export class Soldier extends Actor {
   dropItems() {
     // what is left in his pouches: a magazine or two of his own calibre
     const items = [ammoFor(this.weapon.id, this.rng, Math.round((this.role === 'heavy' ? 2 : 1) * WEAPONS[this.weapon.id].mag * (0.6 + this.rng() * 0.6)))];
+    // about every other man carries a few lure darts
+    if (this.role === 'boss' || this.rng() < 0.5) items.push(ammoFor('lure', this.rng, 3 + (this.rng() * 3 | 0)));
     if (this.rng() < 0.22) items.push({ kind: 'heal', id: this.rng() < 0.7 ? 'bandage' : 'shield_s', count: 1 });
     if (this.role === 'boss') items.push({ ...this.weapon, rarity: 0, mag: WEAPONS[this.weapon.id].mag });
     else if (this.rng() < 0.15) items.push({ ...this.weapon, rarity: 0, mag: WEAPONS[this.weapon.id].mag });

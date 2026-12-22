@@ -102,6 +102,8 @@ export class Player extends Actor {
       const n0 = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
       if (kit.armory && typeof kit.armory === 'object') Object.assign(this.armory, kit.armory);
       for (const [c, n] of Object.entries(kit.res || {})) if (c in this.res && typeof n === 'number' && Number.isFinite(n)) this.res[c] = n;
+      // (darts are not issued again: what was in the pistol is saved too; an older save gets the one full magazine)
+      if (typeof kit.darts === 'number') { const q = this.inv.find((x) => x.id === 'lure'); if (q) q.mag = Math.min(WEAPONS.lure.mag, n0(kit.darts) | 0); this.res.dart = Math.min(CALIBRES.dart.max, n0(this.res.dart)); } else this.res.dart = 0;
       this.grenades = n0(kit.grenades); this.smokes = n0(kit.smokes); this.flashes = n0(kit.flashes);
       for (const it of this.inv) if (it.kind === 'heal' && kit.meds && typeof kit.meds[it.id] === 'number') it.count = kit.meds[it.id];
     } catch (e) { /* ignore it */ }
@@ -202,7 +204,7 @@ export class Player extends Actor {
   // The kit as it goes into the save.
   kitSave() {
     const h = this.held();
-    return { armory: { ...this.armory }, res: { ...this.res }, grenades: this.grenades, smokes: this.smokes, flashes: this.flashes, primary: h && h.kind === 'weapon' ? h.id : 'ar', meds: Object.fromEntries(this.inv.filter((x) => x && x.kind === 'heal').map((x) => [x.id, x.count])) };
+    return { armory: { ...this.armory }, res: { ...this.res }, darts: (this.inv.find((x) => x && x.id === 'lure') || {}).mag, grenades: this.grenades, smokes: this.smokes, flashes: this.flashes, primary: h && h.kind === 'weapon' ? h.id : 'ar', meds: Object.fromEntries(this.inv.filter((x) => x && x.kind === 'heal').map((x) => [x.id, x.count])) };
   }
   gunItem(id) { return { kind: 'weapon', id, rarity: 0, mag: WEAPONS[id].mag }; }
   // The handguard rests on something: a wall top, a sandbag, a sill just under the line of the barrel,
@@ -1107,13 +1109,12 @@ export class Player extends Actor {
           // one stays in the chamber when a magazine is changed before it runs dry
           const take = Math.min(def.mag + (this.plusOne ? 1 : 0) - held.mag, this.res[def.cal]);
           held.mag += take; this.res[def.cal] -= take;
-          if (def.dart) this.res[def.cal] = CALIBRES.dart.max; // darts never run out
         }
       }
       const startReload = () => {
         this.reloadT = def.reload;
         const empty = this.gunState.empty = held.mag === 0;
-        this.plusOne = !empty;
+        this.plusOne = !empty && !def.dart;
         this.reloadSounds = reloadSounds(held.id, empty);
       };
       const left = this.res[def.cal];
@@ -1128,7 +1129,7 @@ export class Player extends Actor {
       if (trigger && this.fireCd <= 0 && this.reloadT <= 0 && !this.fragAim) {
         if (held.mag > 0) this.shoot(held, def);
         else if (left > 0) startReload();
-        else if (input.mPressed.l) { g.audio.click(); g.hud.toast('Out of ammo'); }
+        else if (input.mPressed.l) { g.audio.click(); g.hud.toast(def.dart ? 'Out of darts: search the men you drop' : 'Out of ammo'); }
       } else if (held.mag === 0 && left > 0 && this.reloadT <= 0) startReload();
       // (no spinner for a reload: the hands say it all)
     }
@@ -1255,7 +1256,6 @@ export class Player extends Actor {
       if (this.fp) g.view.flameT = 0;
       cam.getWorldDirection(_d); this.eye(_o);
       g.campaign.fireDart(_o, _d); g.audio.dart();
-      held.mag = def.mag; // darts without end: it never needs reloading
       return;
     }
     this.bloom = Math.min(2.2, this.bloom + 0.3);

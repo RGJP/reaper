@@ -340,7 +340,7 @@ export class HUD {
       const low = held.mag <= Math.ceil(WEAPONS[held.id].mag * 0.25) ? ' low' : '';
       const fm = `<em class="fm">${CALIBRES[WEAPONS[held.id].cal].name}${WEAPONS[held.id].auto ? ' · ' + (held.semi ? 'SEMI' : 'AUTO') : ''}</em>`;
       const dart = WEAPONS[held.id].dart;
-      setHTML(this.el.ammo, `<span class="mag${low}">${held.mag}</span><span class="res">/ ${dart ? '∞' : pl.res[WEAPONS[held.id].cal]}</span><div class="wname" style="color:${RARITY[0].color}">${dart ? `${itemName(held)} · fire a beeping dart to lure a guard away` : `${itemName(held)} ${fm}`}</div>`);
+      setHTML(this.el.ammo, `<span class="mag${low}">${held.mag}</span><span class="res">/ ${pl.res[WEAPONS[held.id].cal]}</span><div class="wname" style="color:${RARITY[0].color}">${dart ? `${itemName(held)} · fire a beeping dart to lure a guard away` : `${itemName(held)} ${fm}`}</div>`);
     } else if (held && held.kind === 'heal') {
       setHTML(this.el.ammo, `<span class="mag">${held.count}</span><div class="wname" style="color:${RARITY[itemRarity(held)].color}">${HEALS[held.id].name}</div>`);
     } else if (held && held.kind === 'throw') {
