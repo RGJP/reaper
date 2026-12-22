@@ -158,24 +158,26 @@ export class HealAnim {
   plate(use, k) {
     const m = this.m, t = use.t, p = this.plateM, H = 0.155; // half the plate's height
     const draw = ease(0.04, 0.24, t), up = ease(0.24, 0.4, t), lower = ease(0.42, 0.86, t), press = Math.sin(Math.min(1, Math.max(0, (t - 0.86) / 0.07)) * Math.PI), away = ease(0.93, 1, t);
-    // where the plate's middle is, in the body's space
+    // where the plate's middle is: heights as on a man standing, carried over to his chest however it is tilted (the carrier goes
+    // with it, whether he stands, kneels or leans)
+    const chest = (v) => { v.y -= 1.1; return v; };
     const Y0 = 1.335, Z0 = -0.168, top = Y0 + 2 * H + 0.03; // seated in the front pocket (see body.js), and held just over its opening
     _p.set(0.23, 0.95, -0.1)                                     // in the pouch at the right hip
       .lerp(_e.set(0.06, 1.3, -0.46), draw)                      // drawn up in front of the chest
       .lerp(_h.set(0, top, Z0 - 0.02), up);                       // upright over the carrier's opening
     _p.y += (Y0 - top) * lower - 0.012 * press; _p.z += 0.02 * lower;
     p.visible = t > 0.06 && t < 0.93;
-    p.position.copy(m.toTorso(_c.copy(_p)));
-    p.quaternion.copy(this.inv).multiply(_q.setFromAxisAngle(X, -0.35 * (1 - up) * draw)); // tipped while drawn, then upright
+    p.position.copy(chest(_c.copy(_p)));
+    p.quaternion.setFromAxisAngle(X, -0.35 * (1 - up) * draw); // tipped while drawn, then upright
     p.scale.setScalar(1 / 0.92);
     const k2 = Math.min(1, k * 1.6);
     // right hand: on the plate's side to draw it, then on the top edge; left hand joins on the top edge
-    if (t < 0.24) this.reach(1, m.toTorso(_t.copy(_p).add(_w.set(0.13, 0.02, 0.01))), 1, -0.7, 0.3, k2);
-    else this.reach(1, m.toTorso(_t.copy(_p).add(_w.set(0.085, H + 0.015 + 0.08 * away, -0.015 - 0.05 * away))), 1, -0.7, 0.25, k2);
+    if (t < 0.24) this.reach(1, chest(_t.copy(_p).add(_w.set(0.13, 0.02, 0.01))), 1, -0.7, 0.3, k2);
+    else this.reach(1, chest(_t.copy(_p).add(_w.set(0.085, H + 0.015 + 0.08 * away, -0.015 - 0.05 * away))), 1, -0.7, 0.25, k2);
     const join = ease(0.2, 0.34, t);
     _w.set(-0.085, H + 0.015 + 0.08 * away, -0.015 - 0.05 * away);
     _t.set(-0.13, 1.22, -0.3).lerp(_v3.copy(_p).add(_w), join);
-    this.reach(0, m.toTorso(_t), -1, -0.7, 0.25, k2);
+    this.reach(0, chest(_t), -1, -0.7, 0.25, k2);
     m.head.rotation.x += (-0.55 + 0.25 * away - m.head.rotation.x) * k; // eyes on it going in
     m.head.rotation.y += (0.05 - m.head.rotation.y) * k;
   }
@@ -197,6 +199,7 @@ export class HealAnim {
     const ARM = [[-0.11, -0.13], [0.11, -0.13], [-0.11, 0.05], [0.11, 0.05]];
     let r = _t, l = _p, look = -0.45, side = 0, armI = -1, px = 1, py = -0.8, pz = 0.3;
     const UPR = _u.set(0.035, 0.605, -0.08).applyQuaternion(this.inv).add(_v3.copy(m.sh[1].position)); // the arm straight up to the sky however he crouches or lies, the elbow only just bent
+    const flat = m.flatK && m.proneT > 0 ? m.flatK : 0; if (flat) H.lerp(_h.set(-0.12, 0.13, -0.42).applyQuaternion(this.inv).add(_v3.copy(m.sh[1].position)), flat); // lying down: out in front of his face, clear of the ground
     if (use.stage === 'deploy') {
       if (t < 0.35) r.copy(hip).lerp(H, ease(0, 0.35, t));
       else if (t < 1.15) r.copy(H);
@@ -218,6 +221,7 @@ export class HealAnim {
       if (f > -0.05 && f < 1) armI = 3 - Math.min(3, Math.max(0, Math.floor(f / 0.25)));
       look = t < -0.2 ? 0.5 : -0.5; }
     }
+    if (flat && use.stage !== 'catch') look += 0.75 * flat; // (chin up off the ground)
     this.reach(1, r, px, py, pz, k2);
     if (armI >= 0) { const a = ARM[armI]; l.copy(H).add(_e.set(a[0] - 0.02, 0.07, a[1])); }
     else l.set(-0.24, -0.08, -0.06);

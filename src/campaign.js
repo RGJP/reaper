@@ -631,6 +631,7 @@ export class Campaign {
     if (job.t && this.hold > 0) pl.task = { kind: job.t.plant ? 'plant' : job.t.kind === 'rescue' ? 'cut' : 'phone', t: Math.min(1, this.hold / job.time), time: this.hold };
     g.hud.prompt(`<b>Hold E</b> ${job.label}`);
     if (!input.down('KeyE')) { if (this.hold) g.hud.progress(null); this.hold = 0; this.holdTask = null; return true; }
+    if (!job.gen && !job.camp && !pl.kneelFor()) return true; // (off his belly first)
     this.holdTask = job.t || null;
     const beat = Math.floor(this.hold / 0.5);
     this.hold += dt;

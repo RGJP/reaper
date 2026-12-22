@@ -846,6 +846,10 @@ export class Player extends Actor {
     const g = this.game, hs = Math.hypot(this.vel.x, this.vel.z);
     const busy = this.adsT > 0.3 || this.useT > 0 || this.vault || g.time - this.lastShot < 0.3;
     const sprint = input.down('ShiftLeft') && forward && !busy && !this.winded && this.landT <= 0;
+    if (this.wasFlat) { // down again when the job is done, unless he has other ideas
+      if (input.hit('KeyC') || input.hit('KeyX') || input.hit('ControlLeft') || input.hit('Space') || sprint || !this.crouch || this.prone) this.wasFlat = false;
+      else if (g.time - this.kneltAt > 0.35 && this.onGround) { this.wasFlat = false; this.prone = this.crouch = true; g.audio.cloth(); }
+    }
     if (input.hit('KeyC') || input.hit('ControlLeft')) {
       if (this.sliding) this.endSlide();
       else if (this.prone) { this.prone = false; this.crouch = true; }
@@ -948,6 +952,12 @@ export class Player extends Actor {
     if (this.slideSpeed < 2.6 || !this.onGround) this.endSlide();
   }
 
+  // Work for both hands in front of the chest (a plate, a dressing, a phone, a padlock) cannot be done lying on it: up on a knee
+  // for as long as it takes, then flat again. True once he is up.
+  kneelFor() {
+    if (this.prone) { this.prone = false; this.crouch = true; this.wasFlat = true; this.game.audio.cloth(); }
+    this.kneltAt = this.game.time; return !(this.model.proneT > 0.12);
+  }
   // Which way the body faces: along its path when running, at the target when fighting.
   turnBody(dt) {
     const g = this.game, held = this.held();
@@ -1127,7 +1137,7 @@ export class Player extends Actor {
     if (held && held.kind === 'heal') {
       const h = HEALS[held.id];
       const can = held.count > 0 && (h.type === 'hp' ? this.health < h.cap : this.shield < h.cap);
-      if (input.mouse.l && can) {
+      if (input.mouse.l && can && this.kneelFor()) {
         // a rustle of cloth or a gulp at a steady beat
         const beat = Math.floor(this.useT / 0.45);
         this.useT += dt;
