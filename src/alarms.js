@@ -22,6 +22,7 @@ function materials() {
   return mats;
 }
 
+const RING = 60; // the siren goes on at least this long, and then for as long as they are fighting or hunting him
 export class Alarms {
   constructor(game, campaign) {
     this.g = game; this.c = campaign; this.list = [];
@@ -84,6 +85,11 @@ export class Alarms {
   update(dt) {
     const g = this.g, t = g.time, pl = g.player;
     for (const a of this.list) {
+      // somebody switches it off once they have given up the hunt; with the base taken, it is off at once
+      if (!a.dead && g.audio.sirenOn(a.base.poi)) {
+        const gr = a.base.group;
+        if (a.base.cleared || !gr || (t - gr.sirenAt > RING && !gr.hot && !(gr.searchUntil > t))) g.audio.stopSiren(a.base.poi, 5);
+      }
       if (a.dead) {
         // knocked askew, sparking now and then for a while
         if (a.fall < 1) { a.fall = Math.min(1, a.fall + dt * 3); a.head.rotation.z = 0.5 * a.fall * a.fall; a.head.position.x = 0.08 * a.fall; }

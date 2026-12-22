@@ -23,6 +23,7 @@ const SFX = {
   // the birdsong and the river with its frogs; Wolfgang_'s "Crickets Ambient Noise - loopable" for the night)
   amb_wind: ['amb_wind'], amb_birds: ['amb_birds'], amb_night: ['amb_night'], amb_swamp: ['amb_swamp'],
 };
+const SIREN = [3.0364, 15]; // where the siren's recording loops (scripts/loop_siren.py)
 const LOUD = new Set(['ar', 'smg', 'sniper', 'pistol', 'e_ak', 'e_car', 'e_smgx', 'e_rifle', 'explosion', 'minigun_loop']); // what the ambience ducks under
 for (const s of ['grass', 'concrete', 'wood', 'snow']) SFX['step_' + s] = [0, 1, 2, 3, 4].map((i) => `step_${s}${i}`);
 const SPEED_OF_SOUND = 343;
@@ -816,14 +817,14 @@ export class Audio {
   armed(pos, dur) { if (this.ctx) { const { node } = this._out(pos), t = this.ctx.currentTime; this._zt(node, t, dur, 2100, 3000, 0.2, 'square'); } }
   sirenOn(key) { return !!(this.alarms && this.alarms.some((a) => a.key === key)); }
   // the siren's horn shot out: it dies away with a falling whine
-  stopSiren(key) {
+  stopSiren(key, down = 1.2) { // down: seconds to run down (switched off, it takes its time)
     if (!this.alarms) return;
     for (const a of [...this.alarms]) {
       if (a.key !== key) continue;
       const t = this.ctx.currentTime;
-      a.s.playbackRate.cancelScheduledValues(t); a.s.playbackRate.setValueAtTime(a.s.playbackRate.value, t); a.s.playbackRate.linearRampToValueAtTime(0.35, t + 1.2);
-      a.g.gain.cancelScheduledValues(t); a.g.gain.setValueAtTime(a.g.gain.value, t); a.g.gain.linearRampToValueAtTime(0, t + 1.3);
-      a.s.stop(t + 1.35); this.alarms.splice(this.alarms.indexOf(a), 1);
+      a.s.playbackRate.cancelScheduledValues(t); a.s.playbackRate.setValueAtTime(a.s.playbackRate.value, t); a.s.playbackRate.linearRampToValueAtTime(0.35, t + down);
+      a.g.gain.cancelScheduledValues(t); a.g.gain.setValueAtTime(a.g.gain.value, t); a.g.gain.linearRampToValueAtTime(0, t + down + 0.1);
+      a.s.stop(t + down + 0.15); this.alarms.splice(this.alarms.indexOf(a), 1);
     }
   }
   // The soundscape: wind that rises and falls with the gusts you can see, birds by day in the woods,
@@ -861,14 +862,14 @@ export class Audio {
   }
   // Base alarm: a recording of a real motor siren winding up and down (public domain, Wikimedia
   // Commons, "Civil-defense-siren-waver.ogg"). It carries a long way, duller and quieter with distance,
-  // and follows you as you move.
+  // and follows you as you move. It wails until stopSiren (alarms.js says when).
   siren(pos) {
     if (!this.ctx) return;
     const key = pos.key || pos, at = { x: pos.x, y: pos.y ?? (pos.h || 0) + 8, z: pos.z };
     if (this.alarms && this.alarms.some((a) => a.key === key)) return; // already wailing
     if (this.has('alarm')) {
       const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner();
-      s.buffer = this.buf.alarm[0]; s.playbackRate.value = 0.97 + Math.random() * 0.06;
+      s.buffer = this.buf.alarm[0]; s.loop = true; [s.loopStart, s.loopEnd] = SIREN; s.playbackRate.value = 0.97 + Math.random() * 0.06;
       f.type = 'lowpass'; f.Q.value = 0.4;
       s.connect(f).connect(g).connect(p).connect(this.master);
       const a = { at, f, g, p, s, key }; (this.alarms || (this.alarms = [])).push(a); this._alarmMix(a, true);
