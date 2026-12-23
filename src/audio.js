@@ -776,7 +776,7 @@ export class Audio {
   // cables shorting out
   zap(pos) { if (this.ctx) { const { node } = this._out(pos), t = this.ctx.currentTime; for (let i = 0; i < 7; i++) { const a = t + i * 0.05 + Math.random() * 0.16; this._zn(node, a, 0.05 + Math.random() * 0.06, 2400 + Math.random() * 2600, 1.2, 0.5); this._zt(node, a, 0.05, 120, 90, 0.16, 'sawtooth'); } } }
   // under water: steel giving way, a long low moan of it; and a submarine's sonar
-  groan(pos, vol = 1) { if (this.ctx) { const { node } = this._out(pos), t = this.ctx.currentTime; for (let i = 0; i < 4; i++) { const a = t + i * 0.35 + Math.random() * 0.3, d = 1.2 + Math.random() * 1.6, f = 62 + Math.random() * 90; this._zt(node, a, d, f * (1.1 + Math.random() * 0.5), f, 0.22 * vol, 'sawtooth'); this._zt(node, a + 0.05, d, f * 2.76, f * 2.1, 0.07 * vol, 'triangle'); } this._zn(node, t, 3.2, 110, 0.8, 0.5 * vol); } }
+  steel(pos, vol = 1) { if (this.ctx) { const { node } = this._out(pos), t = this.ctx.currentTime; for (let i = 0; i < 4; i++) { const a = t + i * 0.35 + Math.random() * 0.3, d = 1.2 + Math.random() * 1.6, f = 62 + Math.random() * 90; this._zt(node, a, d, f * (1.1 + Math.random() * 0.5), f, 0.22 * vol, 'sawtooth'); this._zt(node, a + 0.05, d, f * 2.76, f * 2.1, 0.07 * vol, 'triangle'); } this._zn(node, t, 3.2, 110, 0.8, 0.5 * vol); } }
   ping(pos) { if (this.ctx) { const { node } = this._out(pos), t = this.ctx.currentTime; for (const [a, v] of [[0, 0.3], [0.85, 0.09], [1.6, 0.04]]) { this._zt(node, t + a, 1.7, 742, 736, v); this._zt(node, t + a, 0.7, 1484, 1478, v * 0.25); } } }
   sirenOn(key) { return !!(this.alarms && this.alarms.some((a) => a.key === key)); }
   // the siren's horn shot out: it dies away with a falling whine
