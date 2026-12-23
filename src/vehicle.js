@@ -227,6 +227,7 @@ export class Motorbike {
   }
 }
 
+const _end = { pos: new THREE.Vector3(), radius: 1.15, height: 2.1 };
 // The armoured 4x4 drives by its own, older rules.
 class Wheels extends Motorbike {
   update(dt, input) {
@@ -261,6 +262,11 @@ class Wheels extends Motorbike {
     this.vel.y -= GRAV * dt;
     const wasGround = this.onGround, vyBefore = this.vel.y;
     ph.moveCharacter(this, dt);
+    // its nose and its tail are as solid as its middle
+    for (let i = 0; i < 2; i++) for (const k of [1.62, -1.62]) {
+      const dx = -Math.sin(this.yaw) * k, dz = -Math.cos(this.yaw) * k, q = _end.pos.set(this.pos.x + dx, this.pos.y, this.pos.z + dz); q.y = Math.max(q.y, Math.min(q.y + 0.8, g.world.heightAt(q.x, q.z)));
+      ph.resolveH(_end); this.pos.x = q.x - dx; this.pos.z = q.z - dz;
+    }
     // hitting a wall or a tree: lose most of the speed
     const moved = ((this.pos.x - prevX) * -Math.sin(this.yaw) + (this.pos.z - prevZ) * -Math.cos(this.yaw)) / dt;
     if (sp > 3 && Math.abs(moved) < sp * 0.45) {

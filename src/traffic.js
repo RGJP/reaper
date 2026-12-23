@@ -52,7 +52,7 @@ export class Traffic {
     const pick = (list) => { const out = []; while (list.length) out.push(list.splice((rnd() * list.length) | 0, 1)[0]); return out; };
     const order = [...pick(ok.filter(base)), ...pick(ok.filter((r) => !base(r)))];
     const twice = order.filter((r) => base(r) && Math.hypot(r.pts[0][0] - r.pts[1][0], r.pts[0][1] - r.pts[1][1]) > 180).slice(0, 3);
-    const routes = [...order, ...twice].map((r) => this.route(r));
+    const routes = [...order, ...twice].map((r) => this.route(r)).filter(Boolean);
     const n = Math.min(routes.length, 14);
     for (let i = 0; i < n; i++) {
       const route = routes[i];
@@ -79,33 +79,74 @@ export class Traffic {
     }
     return L > 40;
   }
-  // From well inside one end, out through its gate, along the road and in through the other gate.
+  // From well inside one end, out through its gate, along the road and in through the other gate: as far as there is room for
+  // the whole length of a truck. Every route is driven once, both ways, before anybody is sent along it, and what is
+  // past the first thing in the way (sandbags across the lane, a wall, a rock) is cut off. Null if hardly any of it is left.
   route(r) {
-    const W = this.g.world, P = this.g.physics, [A, B] = r.pts;
+    const [A, B] = r.pts;
     const inner = (poi, gx, gz) => {
       const pts = [{ x: gx, z: gz }];
       if (poi.type !== 'base') return pts;
-      const dx = poi.x - gx, dz = poi.z - gz, L = Math.hypot(dx, dz) || 1;
-      let go = 0;
-      for (let d = 2; d <= 14; d += 1.5) { const x = gx + dx / L * d, z = gz + dz / L * d; if (P.blockedAt(x, z, W.heightAt(x, z) + 0.3, 1.6)) break; go = d; }
+      const dx = poi.x - gx, dz = poi.z - gz, L = Math.hypot(dx, dz) || 1, go = Math.min(14, L - 1);
       if (go > 4) pts.unshift({ x: gx + dx / L * go, z: gz + dz / L * go });
       return pts;
     };
-    const pts = [...inner(r.a, A[0], A[1]), ...inner(r.b, B[0], B[1]).reverse()];
-    const segs = []; let len = 0;
-    for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z); segs.push(l); len += l; }
-    const R = { pts, segs, len, a: r.a, b: r.b };
-    // Everyone keeps to the right: how far from the middle there is room to, every 3 m along. None at the ends and at the gates.
-    const bends = [0]; for (const l of segs) bends.push(bends[bends.length - 1] + l);
-    const room = [];
+    // The road may come to a gate at a slant, and the barriers in front of it have to be taken head-on: straight out first, then
+    // over to the road. Whichever way of doing it has the least in it.
+    const mid = { x: (A[0] + B[0]) / 2, z: (A[1] + B[1]) / 2 }, half = Math.hypot(B[0] - A[0], B[1] - A[1]) / 2;
+    const end = (poi, gx, gz) => {
+      const plain = inner(poi, gx, gz); if (poi.type !== 'base') return plain;
+      const dx = gx - poi.x, dz = gz - poi.z, nx = Math.abs(dx) > Math.abs(dz) ? Math.sign(dx) : 0, nz = nx ? 0 : Math.sign(dz);
+      const on = (d) => ({ x: gx + (mid.x - gx) * d / half, z: gz + (mid.z - gz) * d / half }), out = (d) => ({ x: gx + nx * d, z: gz + nz * d });
+      let best = plain, least = Infinity;
+      for (const [o, j] of [[0, 0], [13, 26], [13, 36], [13, 48], [16, 30], [16, 42], [19, 34], [19, 50]]) {
+        if (j > half - 4) continue;
+        const pts = o ? [...plain, out(o), on(j)] : plain, bad = this.rehearse(this.lanes([...pts, on(Math.min(half, 62))], r)).length;
+        if (bad < least) { least = bad; best = pts; } if (!bad) break;
+      }
+      return best;
+    };
+    let R = this.lanes([...end(r.a, A[0], A[1]), ...end(r.b, B[0], B[1]).reverse()], r);
+    for (let i = 0; i < 8 && R; i++) {
+      const bad = this.rehearse(R); if (!bad.length) return R;
+      // the longest stretch with nothing in it
+      const cuts = [-1.5, ...bad.sort((p, q) => p - q), R.len + 1.5]; let a = 0, b = 0;
+      for (let k = 1; k < cuts.length; k++) if (cuts[k] - cuts[k - 1] > b - a) { a = cuts[k - 1]; b = cuts[k]; }
+      R = b - a > 45 ? this.lanes(this.cut(R, a + 1.5, b - 1.5), r) : null;
+    }
+    return null;
+  }
+  cut(R, from, to) {
+    const p = this.at(R, from, {}), q = this.at(R, to, {}), pts = [{ x: p.x, z: p.z }]; let s = 0;
+    R.segs.forEach((l, i) => { s += l; if (i < R.segs.length - 1 && s > from + 0.5 && s < to - 0.5) pts.push(R.pts[i + 1]); });
+    pts.push({ x: q.x, z: q.z }); return pts;
+  }
+  // Everyone keeps to the right: how far from the middle there is room to, every 3 m along. None at the ends and at the gates.
+  lanes(pts, r) {
+    const W = this.g.world, segs = [], bends = [0]; let len = 0;
+    for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z); segs.push(l); len += l; bends.push(len); }
+    const R = { pts, segs, len, a: r.a, b: r.b }, room = [];
     for (let s = 0; s <= len + 3; s += 3) {
       const p = this.at(R, s, _at); let o = 0;
-      if (!bends.some((b) => Math.abs(b - s) < 6)) for (const t of [1.7, 1.1]) if ([-t, t].every((k) => { const x = p.x - p.dz * k, z = p.z + p.dx * k, y = W.heightAt(x, z); return !P.blockedAt(x, z, y + 0.3, 1.35) && !W.inWater(x, z, y); })) { o = t; break; }
+      if (!bends.some((b) => Math.abs(b - s) < 6)) for (const t of [1.7, 1.1]) if ([-t, t].every((k) => { const x = p.x - p.dz * k, z = p.z + p.dx * k; return !W.inWater(x, z, W.heightAt(x, z)) && !this.walled({ x, z, yaw: Math.atan2(-p.dx, -p.dz), l: 3.6, w: 1.25 }, 0.4); })) { o = t; break; }
       room.push(o);
     }
     R.lane = room.map((_, i) => Math.min(...room.slice(Math.max(0, i - 5), i + 6)));
     return R;
   }
+  // along it from either end, exactly as it will be driven: where a truck would be in something
+  rehearse(R) {
+    const bad = [];
+    for (const dir of [1, -1]) {
+      const v = { route: R, dir, s: dir > 0 ? 0 : R.len, lat: 0, yaw: 0, off: null };
+      for (let snap = true; v.s >= 0 && v.s <= R.len; v.s += dir * 0.4, snap = false) {
+        const p = this.line(v, snap, 0.4); if (this.walled({ x: p.x, z: p.z, yaw: v.yaw, l: 3.6, w: 1.25 }, 0.2)) bad.push(v.s);
+      }
+    }
+    return bad;
+  }
+  // is a vehicle there (box) in a wall, a prop, a tree or a rock?
+  walled(b, m = 0) { return this.g.physics.boxHits(b, this.g.world.heightAt(b.x, b.z), m); }
   // how far to the right of the middle (looking along the route) it should be
   side(v, s = v.s) { return v.dir * v.route.lane[clamp(Math.round(s / 3), 0, v.route.lane.length - 1)]; }
 
@@ -161,7 +202,7 @@ export class Traffic {
   }
   // somewhere along its road with nobody else there
   settle(v, rnd = Math.random) {
-    for (let i = 0; i < 40; i++) { v.s = v.route.len * rnd(); v.lat = this.side(v); this.place(v, true); if (!this.hits(v, i < 25 ? 12 : 1)) return; }
+    for (let i = 0; i < 40; i++) { v.s = v.route.len * rnd(); v.lat = this.side(v); this.place(v, true); if (!this.hits(v, i < 25 ? 12 : 1) && !this.walled(this.box(v))) return; }
   }
   // where along the route s metres is, and which way it runs there
   at(route, s, out) {
@@ -178,15 +219,22 @@ export class Traffic {
     return out;
   }
 
-  place(v, snap = false, dt = 0) {
-    const W = this.g.world, p = this.at(v.route, v.s, _at);
+  place(v, snap = false, dt = 0) { const p = this.line(v, snap, v.speed * dt); this.stand(v, p.x, p.z, snap, dt); }
+  // Where it is on its road and which way it is turned, having come `far` metres since the last time. It all goes by the way
+  // covered, never by time: however fast it is driven, or stopped and started, it takes the very same line (see rehearse).
+  line(v, snap, far) {
+    v.lat += clamp(this.side(v) - v.lat, -0.12 * far, 0.12 * far); // (over to its own side as it goes)
+    const p = this.at(v.route, v.s, _at);
     // aim at a point a little ahead, so corners are taken in an arc
     const q = this.at(v.route, v.s + v.dir * 4, _ah), l2 = v.lat + clamp(this.side(v, v.s + v.dir * 4) - v.lat, -0.48, 0.48);
     p.x -= p.dz * v.lat; p.z += p.dx * v.lat; q.x -= q.dz * l2; q.z += q.dx * l2; const hx = q.x - p.x, hz = q.z - p.z;
     const want = (Math.hypot(hx, hz) > 0.2 ? Math.atan2(-hx, -hz) : Math.atan2(-p.dx * v.dir, -p.dz * v.dir)) + (v.rev ? Math.PI : 0); // (backing up: tail first)
-    if (snap) v.yaw = want; else { let d = want - v.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); v.yaw += d * (1 - Math.exp(-dt * 3)); v.steer = clamp(d * (v.rev ? -2 : 2), -1, 1); }
-    if (snap) v.off = null; else if (v.off) { const k = Math.exp(-dt * 1.2); v.off.x *= k; v.off.z *= k; if (Math.abs(v.off.x) + Math.abs(v.off.z) < 0.01) v.off = null; } // (eased back onto the line of the road after a turn)
-    this.stand(v, p.x + (v.off ? v.off.x : 0), p.z + (v.off ? v.off.z : 0), snap, dt);
+    if (snap) { v.yaw = want; v.off = null; } else {
+      let d = want - v.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); v.yaw += d * (1 - Math.exp(-far * 0.5)); v.steer = clamp(d * (v.rev ? -2 : 2), -1, 1);
+      if (v.off) { const k = Math.exp(-far * 0.25); v.off.x *= k; v.off.z *= k; if (Math.abs(v.off.x) + Math.abs(v.off.z) < 0.01) v.off = null; } // (eased back onto the line of the road after a turn)
+    }
+    if (v.off) { p.x += v.off.x; p.z += v.off.z; }
+    return p;
   }
   // on the ground there, the way it is turned
   stand(v, px, pz, snap, dt) {
@@ -223,7 +271,7 @@ export class Traffic {
       v.mesh.root.visible = cd < Math.min(320, fog); v.mesh.hull.userData.bits.visible = cd < NEAR;
       if (v.state === 'drive') {
         const was = this.keep(v), from = this.box(v); this.drive(v, dt, d);
-        if (v.state === 'drive' && (v.pos.x !== was.x || v.pos.z !== was.z || v.yaw !== was.yaw) && this.hits(v, 0.1, from)) { this.back(v, was); v.jam += dt; }
+        if (v.state === 'drive' && (v.pos.x !== was.x || v.pos.z !== was.z || v.yaw !== was.yaw) && (this.hits(v, 0.1, from) || (d < 300 && this.walled(this.box(v)) && !this.walled(from)))) { this.back(v, was); v.jam += dt; }
         if (v.state === 'drive' && !v.alarm && !v.dead && v.jam > 5 + (v.n % 6) * 0.9) this.giveUp(v);
       }
       else if (v.state === 'visit') { v.visit.update(dt, d); if (v.visit && v.visit.lent) v.mesh.root.visible = false; }
@@ -303,14 +351,14 @@ export class Traffic {
     const shut = this.ahead(v); if (!shut) { if (v.speed > 0.5) v.jam = 0; } else if (v.speed < 0.6 && !(shut.car && shut.car === pl.ride)) v.jam += dt;
     if (inRoad || v.alarm || shut || this.blocked(v, fx, fz)) target = 0;
     v.speed = damp(v.speed, target, v.dead ? 1.1 : v.alarm || shut ? 5 : target < v.speed ? 3 : 0.8, dt);
-    v.s += v.speed * v.dir * dt; v.lat += clamp(this.side(v) - v.lat, -0.12 * v.speed * dt, 0.12 * v.speed * dt); // (over to its own side as it goes)
+    v.s += v.speed * v.dir * dt;
     if (left < 0.6) { v.speed = 0; v.rev = false; if (d < 180 && !v.dead) return void new Visit(this, v); v.wait = 25 + Math.random() * 35; }
     if (v.rev) { // out through the gate backwards, until there is room to turn round, or nobody looking
       if (!this.watched(v, d)) { v.rev = false; this.place(v, true); return; }
       if ((v.lookT = (v.lookT || 0) - dt) <= 0 && Math.abs(v.s - v.revAt) > 4 && !g.world.inBase(v.pos.x, v.pos.z, 4)) { v.lookT = 0.4; v.turn = this.planTurn(v); if (v.turn) return; }
     }
     if (v.mesh.root.visible || d < 300) this.place(v, false, dt);
-    else { const p = this.at(v.route, v.s, _at); p.x -= p.dz * v.lat; p.z += p.dx * v.lat; v.off = null; v.pos.set(p.x, g.world.heightAt(p.x, p.z), p.z); v.yaw = Math.atan2(-p.dx * v.dir, -p.dz * v.dir) + (v.rev ? Math.PI : 0); }
+    else { const p = this.line(v, false, v.speed * dt); v.pos.set(p.x, g.world.heightAt(p.x, p.z), p.z); }
   }
   // is anybody there to see it swing round on the spot?
   watched(v, d) {
@@ -321,21 +369,21 @@ export class Traffic {
   leave(v) {
     const p = this.g.player.pos, d = Math.hypot(v.pos.x - p.x, v.pos.z - p.z);
     v.dir = -v.dir; v.wait = 0; v.speed = 0; v.turn = null; v.lookT = 0; v.revAt = v.s; v.rev = this.watched(v, d); if (v.rev) return;
-    const was = this.keep(v), from = this.box(v); this.place(v, true); if (this.hits(v, 0.1, from)) { this.back(v, was); v.rev = true; } // (no room to be turned about: out backwards)
+    const was = this.keep(v), from = this.box(v); this.place(v, true); if (this.hits(v, 0.1, from) || (this.walled(this.box(v)) && !this.walled(from))) { this.back(v, was); v.rev = true; } // (no room to be turned about: out backwards)
   }
   // Turning round in three moves: back into the side of the road on full lock, then forward out of it the other way. p: where it
   // starts, h: the way it faces, n: the side it backs into, R: how tight it turns. Null if there is something in the way.
   planTurn(v) {
-    const g = this.g, W = g.world, P = g.physics, hx = -Math.sin(v.yaw), hz = -Math.cos(v.yaw), R = v.kind === 'jeep' ? 5.6 : 7.2, L = v.K.len;
+    const W = this.g.world, hx = -Math.sin(v.yaw), hz = -Math.cos(v.yaw), R = v.kind === 'jeep' ? 5.6 : 7.2, L = v.K.len;
     const ns = v.s + v.dir * 2 * R; if (ns < 3 || ns > v.route.len - 3) return null;
     const e = this.at(v.route, ns, {}), near = this.others(v); e.x -= e.dz * v.lat; e.z += e.dx * v.lat; if (Math.hypot(e.x - v.pos.x + hx * 2 * R, e.z - v.pos.z + hz * 2 * R) > 1.2) return null; // the road bends here
     this.collide(v, false);
     for (const s of Math.random() < 0.5 ? [1, -1] : [-1, 1]) {
       const t = { p: v.pos.clone(), yaw: v.yaw, hx, hz, nx: -hz * s, nz: hx * s, R, a: 0, leg: 0, hold: 0.35, s }; let ok = true;
-      for (let k = 0; k <= 12 && ok; k++) {
-        const q = this.turnAt(t, k < 6 ? 0 : 1, (k % 6) / 6 * Math.PI / 2, _tq), fx = -Math.sin(q.yaw), fz = -Math.cos(q.yaw); let y0 = null;
-        const b = this.box(v, q.x, q.z, q.yaw); if (near.some((n) => touching(b, n.b, 0.8))) { ok = false; break; }
-        for (const m of [-L, 0, L]) { const x = q.x + fx * m, z = q.z + fz * m, y = W.heightAt(x, z); if (P.blockedAt(x, z, y + 0.3, 1.25) || W.inWater(x, z, y) || W.inBase(x, z, 1.5) || (y0 !== null && Math.abs(y - y0) > 1.3)) { ok = false; break; } y0 = y; }
+      for (let k = 0; k < 16 && ok; k++) {
+        const q = this.turnAt(t, k < 8 ? 0 : 1, (k % 8) / 7 * Math.PI / 2, _tq), fx = -Math.sin(q.yaw), fz = -Math.cos(q.yaw); let y0 = null;
+        const b = this.box(v, q.x, q.z, q.yaw); if (this.walled(b, 0.3) || near.some((n) => touching(b, n.b, 0.8))) { ok = false; break; }
+        for (const m of [-L, 0, L]) { const x = q.x + fx * m, z = q.z + fz * m, y = W.heightAt(x, z); if (W.inWater(x, z, y) || W.inBase(x, z, 1.5) || (y0 !== null && Math.abs(y - y0) > 1.3)) { ok = false; break; } y0 = y; }
       }
       if (ok) return t;
     }

@@ -243,11 +243,11 @@ export function buildBase(W, p) {
       const at = (t, off) => (sx ? [sx * (H + off), t] : [t, sz * (H + off)]);
       const yaw = Math.atan2(-sx, -sz);
       for (const e of [-1, 1]) { const [x, z] = at(e * (LANE + 0.2), 0); box(COL.concrete, x, -0.3, z, 0.9, 3.2, 0.9); box(COL.yellow, x, 2.0, z, 0.94, 0.2, 0.94, false); box(COL.black, x, 1.7, z, 0.94, 0.2, 0.94, false); }
-      // raised barrier arm, guard hut, floodlight, chicane
+      // raised barrier arm, guard hut, floodlight, a pair of barriers with just room for a truck between them (traffic.js)
       { const [x, z] = at(-LANE + 0.9, 0.2); const k = new THREE.Group(); P.box(k, COL.greyDark, 0.35, 1.1, 0.35, 0, 0.55, 0); for (let i = 0; i < 7; i++) P.box(k, i % 2 ? COL.white : COL.red, 0.12, 0.85, 0.06, 0, 1.4 + i * 0.85, 0.02); put(k, x, z, yaw); solid(x, z, 0.4, 1.1, 0.4); }
       { const [x, z] = at(LANE + 3, -3.2); box(COL.concreteDark, x, -0.2, z, 2.4, 0.3, 2.4, false); box(wallHex(desert), x, 0.1, z, 2.1, 1.1, 2.1, false); for (const s of [-1, 1]) { W.fbox(f0, x, 1.2, z + s, 2.0, 0.8, 0.02, M.glass, false); W.fbox(f0, x + s, 1.2, z, 0.02, 0.8, 2.0, M.glass, false); } box(wallHex(desert), x, 2.0, z, 2.1, 0.25, 2.1, false); box(COL.greyDark, x, 2.25, z, 2.6, 0.14, 2.6, false); for (const i of [-1, 1]) for (const j of [-1, 1]) box(wallHex(desert), x + i, 1.1, z + j, 0.14, 1, 0.14, false); solid(x, z, 2.1, 1.2, 2.1); solid(x, z, 2.1, 1.15, 2.1, 1.5, 'glass'); }
       { const [x, z] = at(-LANE - 2, -2); put(P.floodlight(6.5), x, z, yaw); round(x, z, 0.3, 6); lamp(x, z, yaw, 6.5); }
-      for (const [t, off] of [[-2.2, 6], [2.2, 10.5]]) { const [x, z] = at(t, off); put(P.barrier(), x, z, sx ? Math.PI / 2 : 0); solid(x, z, sx ? 0.6 : 2.4, 0.95, sx ? 2.4 : 0.6); }
+      for (const [t, off] of [[-3.3, 6], [3.3, 10.5]]) { const [x, z] = at(t, off); put(P.barrier(), x, z, sx ? Math.PI / 2 : 0); solid(x, z, sx ? 0.6 : 2.4, 0.95, sx ? 2.4 : 0.6); }
       { const [x, z] = at(LANE + 1.8, 1.4); bags(x, z, 3, sx ? Math.PI / 2 : 0); }
       for (const t of [-2.6, 3.2]) { const [x, z] = at(t, t < 0 ? 1.8 : -1.2); post(x, z, yaw, 'guard'); }
     } else if (s === breach) { // the fence is cut / a section has collapsed

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { clamp } from './util.js';
 import { HALF } from './world.js';
 import { coarse } from './simplify.js';
+import { touching } from './spacing.js';
 
 export const CELL = 8;
 export const STEP = 0.5;
@@ -347,6 +348,27 @@ export class Physics {
         const dx = x - cx, dz = z - cz;
         if (dx * dx + dz * dz < r * r) return c;
       }
+    }
+    return null;
+  }
+
+  // What a vehicle standing there would be inside of, all of it, nose to tail (b: see spacing.js), its wheels at height y.
+  // Anything standing higher than its wheels roll over counts, down to a row of sandbags; other vehicles are looked at elsewhere.
+  boxHits(b, y, m = 0, low = 0.3, tall = 2.6) {
+    const s = Math.sin(b.yaw), k = Math.cos(b.yaw), ex = Math.abs(s) * b.l + Math.abs(k) * b.w + m, ez = Math.abs(k) * b.l + Math.abs(s) * b.w + m;
+    for (const c of this.query(b.x - ex, b.z - ez, b.x + ex, b.z + ez)) {
+      if (!c.alive || c.kind === 'vehicle' || c.minY >= y + tall || c.maxY <= y + low) continue;
+      if (c.type === 'cyl') {
+        const dx = c.x - b.x, dz = c.z - b.z, u = Math.max(0, Math.abs(dx * s + dz * k) - b.l), v = Math.max(0, Math.abs(dx * k - dz * s) - b.w), r = c.r + m;
+        if (u * u + v * v < r * r) return c;
+      } else if (c.type === 'rock') {
+        const nl = Math.ceil((b.l + m) / 0.3), nw = Math.ceil((b.w + m) / 0.3);
+        for (let i = -nl; i <= nl; i++) for (let j = -nw; j <= nw; j++) {
+          const u = i / nl * (b.l + m), v = j / nw * (b.w + m), x = b.x + u * s + v * k, z = b.z + u * k - v * s;
+          if (x < c.minX || x > c.maxX || z < c.minZ || z > c.maxZ) continue;
+          if (rockIn(c, x, z, Math.max(y, this.world.heightAt(x, z)) + low, y + tall)) return c;
+        }
+      } else if (touching(b, { x: (c.minX + c.maxX) / 2, z: (c.minZ + c.maxZ) / 2, yaw: 0, l: (c.maxZ - c.minZ) / 2, w: (c.maxX - c.minX) / 2 }, m)) return c;
     }
     return null;
   }
