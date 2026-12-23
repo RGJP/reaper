@@ -220,7 +220,7 @@ export class CharacterModel {
     if (F.th >= 1.5) { F.landed = true; s.fallK = 1; return false; } // down: the limp settle from here
     // the knees give as he sags (a gut or leg wound), and his height over his feet with them
     const sag = P.sag * (bk * bk * (3 - 2 * bk)), h = F.h0 * (1 - sag), ca = Math.cos(a), sa = Math.sin(a);
-    s.slide = h * sa * SC; // the actor slides the body along so the hips stay over its origin
+    s.fellBy = h * sa * SC; // how far the actor moves the body along so the hips stay over its origin (not `slide`: that is a living man's skid, and one who had been shot and came back would do nothing else)
     const g0 = g(0, 0);
     _qt.setFromEuler(_eu.set(up * a + (P.hunch || 0) * bk * 0.3, 0, (P.lean || 0) * bk));
     this.hips.quaternion.slerp(_qt, ks);

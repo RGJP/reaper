@@ -138,7 +138,7 @@ export class Actor {
     this.deadT = 0;
     this.crouch = false;
     this.fallPlan = this.planFall(cause); this.deadTwist = 0; this.fallSlid = 0; this.slideStop = false;
-    this.animState.fallPlan = this.fallPlan; this.animState.slide = 0; this.animState.fallK = 0;
+    this.animState.fallPlan = this.fallPlan; this.animState.fellBy = 0; this.animState.fallK = 0;
     this.game.onKill(killer, this);
   }
 
@@ -190,11 +190,11 @@ export class Actor {
     if (fp && !as.hauled) {
       const k = Math.sqrt(Math.min(1, as.fallK || 0));
       this.deadTwist = fp.twist * k;
-      const r = (this.bodyYaw ?? this.yaw) + this.deadTwist, up = fp.down ? -1 : 1, d = (as.slide || 0) - this.fallSlid;
+      const r = (this.bodyYaw ?? this.yaw) + this.deadTwist, up = fp.down ? -1 : 1, d = (as.fellBy || 0) - this.fallSlid;
       if (d > 0 && !this.slideStop) {
         const nx = this.pos.x + Math.sin(r) * up * d, nz = this.pos.z + Math.cos(r) * up * d;
         if (this.game.physics.blockedAt(nx, nz, this.pos.y + 0.3, 0.25)) this.slideStop = true;
-        else { this.pos.x = nx; this.pos.z = nz; this.fallSlid = as.slide; }
+        else { this.pos.x = nx; this.pos.z = nz; this.fallSlid = as.fellBy; }
       }
     }
     m.root.position.copy(this.pos);
