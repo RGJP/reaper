@@ -82,6 +82,8 @@ export class Alarms {
     if (!(a.base.group && a.base.group.hot)) g.hud.toast('Alarm disabled', 2.2);
   }
 
+  mend(b) { const a = b.alarm; if (!a || !a.dead) return; a.dead = a.seen = false; a.fall = a.sparks = 0; a.head.rotation.z = 0; a.head.position.x = 0; }
+
   update(dt) {
     const g = this.g, t = g.time, pl = g.player;
     for (const a of this.list) {

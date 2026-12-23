@@ -146,14 +146,16 @@ export function buildBase(W, p) {
       // blown up: the model comes apart (see debris.js); nothing is left of it, so the blocks that
       // stood for it go too
       wreck(quiet = false) {
-        shatter(m, new THREE.Vector3(p.x + lx, y0 + 1.0, p.z + lz), { quiet });
-        const ci = W.culled.findIndex((c) => c.obj === m); if (ci >= 0) { W.culled.splice(ci, 1); W.stirred++; }
+        shatter(m, new THREE.Vector3(p.x + lx, y0 + 1.0, p.z + lz), { quiet }); if (!t.lost) t.lost = [];
+        const ci = W.culled.findIndex((c) => c.obj === m); if (ci >= 0) { t.lost.push(...W.culled.splice(ci, 1)); W.stirred++; }
         const bb = new THREE.Box3().setFromObject(m); m.removeFromParent();
         for (const c of [...W.physics.query(bb.min.x - 0.6, bb.min.z - 0.6, bb.max.x + 0.6, bb.max.z + 0.6)]) {
           if (c.kind !== 'static' || c.type === 'ramp' || c.minX < bb.min.x - 0.6 || c.maxX > bb.max.x + 0.6 || c.minZ < bb.min.z - 0.6 || c.maxZ > bb.max.z + 0.6) continue;
-          if (c.minY < y0 + 0.4 && c.maxY > y0 + 0.6) W.physics.remove(c);
+          if (c.minY < y0 + 0.4 && c.maxY > y0 + 0.6) { W.physics.remove(c); t.lost.push(c); }
         }
-      } };
+      },
+      // the site has been taken back and stocked anew: it stands there again, solid as before
+      restore() { for (const c of t.lost || []) if (c.obj) W.culled.push(c); else W.physics.add(c); if (t.lost && t.lost.length) { W.scene.add(m); W.stirred++; } t.lost = null; } };
     base.tasks.push(t);
     return t;
   };
@@ -161,7 +163,8 @@ export function buildBase(W, p) {
   // rest a moment later (campaign.js finish); restored from a save, all are simply gone.
   const together = (all) => {
     const [t, ...more] = all; for (const o of more) base.tasks.splice(base.tasks.indexOf(o), 1);
-    t.parts = all.map((o) => ({ pos: o.pos, blow: o.wreck, gone: false }));
+    t.parts = all.map((o) => ({ pos: o.pos, blow: o.wreck, back: o.restore, gone: false }));
+    t.restore = () => { for (const q of t.parts) { q.back(); q.gone = false; } };
     t.wreck = (quiet) => { const left = t.parts.filter((q) => !q.gone).sort((a, b) => a.pos.distanceToSquared(t.pos) - b.pos.distanceToSquared(t.pos)); for (const q of quiet ? left : left.slice(0, 1)) { q.gone = true; q.blow(quiet); } };
   };
   const post = (lx, lz, yaw, role = 'guard', ly = 0) => base.posts.push({ x: p.x + lx, z: p.z + lz, y: y0 + ly, yaw, role });

@@ -25,7 +25,7 @@ import * as WEAPONS_MOD from './weapons.js';
 import { roomU } from './rooms.js';
 import { Post } from './post.js';
 import { loadSky, loadSurfaces } from './surface.js';
-import { WEAPON_IDS, RARITY, updateRounds, clearRounds } from './weapons.js';
+import { WEAPON_IDS, RARITY, updateRounds, clearRounds, caseGeo } from './weapons.js';
 import { Gun } from './guns.js';
 import { Car, buildBikeMesh } from './vehicle.js';
 import { Weather } from './weather.js';
@@ -178,7 +178,7 @@ function settingsHTML() {
 const CONTROL_GROUPS = [
   ['Movement', [['W A S D', 'move'], ['Space', 'jump · vault · climb'], ['Shift', 'sprint'], ['C / Ctrl', 'crouch · slide from a sprint'], ['X', 'prone'], ['Q', 'swap shoulder']]],
   ['Combat', [['LMB', 'fire · use item'], ['RMB', 'aim down sights'], ['Q / E', 'lean while aiming'], ['Shift', 'zoom in while aiming'], ['T', 'aiming: mark for your teammate · again: execute'], ['Y', 'clear the mark'], ['R', 'reload'], ['Z', 'semi / full auto'], ['F', 'frag: hold to aim, release'], ['Mouse 3', 'knife takedown'], ['G', 'interrogate from behind · drag body']]],
-  ['Recon & kit', [['Aim / drone', 'enemies get marked on the map'], ['N', 'recon drone'], ['L', 'nods · thermal'], ['1 – 4', 'rifle · SMG · DMR · pistol'], ['V', 'MK18 magnifier in / out'], ['H', 'helicopter beside you'], ['5 – 6', 'dressing · plate'], ['7 8 9', 'frag · smoke · flashbang'], ['0', 'lure dart pistol']]],
+  ['Recon & kit', [['Aim / drone', 'enemies get marked on the map'], ['N', 'recon drone'], ['L', 'nods · thermal'], ['1 – 4', 'rifle · SMG · DMR · pistol'], ['V', 'MK18 magnifier in / out'], ['H', 'helicopter beside you'], ['5 – 6', 'dressing · plate'], ['7 8 9', 'frag · smoke · flashbang'], ['0', 'bullet casing: throw it to draw a guard']]],
   ['Vehicles', [['E', 'interact · drive · fly'], ['B', 'call the motorbike'], ['Heli', 'mouse heading · Space / C up, down'], ['Chute', 'Space opens · A / D steer · S flare']]],
   ['Interface', [['M', 'map · click for a waypoint'], ['J', 'mission briefing'], ['Esc', 'pause']]],
 ];
@@ -508,7 +508,7 @@ class Game {
     const piece = new THREE.Mesh(this.campaign.fragGeo, this.campaign.fragMat);
     piece.castShadow = true; this.scene.add(piece);
     for (const id of WEAPON_IDS) for (let k = 0; k < RARITY.length; k++) piece.add(new Gun(id, k, true).group, new Gun(id, k, true, true).group);
-    piece.add(buildBikeMesh().root);
+    piece.add(buildBikeMesh().root, new THREE.Mesh(caseGeo(), this.campaign.caseMat));
     // and what only shows up later: canopy, missile and flare, weapon lights, glare and light pools
     const lamp = beam(); piece.add(makeCanopy(), missileMesh(), lamp, new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })));
     piece.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: glow(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, polygonOffset: true, polygonOffsetFactor: -4 })));
@@ -641,7 +641,7 @@ class Game {
     const devPane = document.getElementById('devPane');
     this.renderDev = () => {
       const pl = this.player, C = this.campaign;
-      const baseRows = C.bases.map((b, i) => `<button class="pz-btn dev-go" data-base="${i}"><span>${b.name}</span><small>${b.cleared ? 'liberated' : b.poi.type || ''}</small></button>`).join('');
+      const baseRows = C.bases.map((b, i) => `<button class="pz-btn dev-go" data-base="${i}"><span>${b.name}</span><small>${b.cleared ? 'liberated' : b.won ? 'held again' : b.poi.type || ''}</small></button>`).join('');
       const others = this.world.pois.map((p, i) => [p, i]).filter(([p]) => p.type !== 'base' && p.name);
       const poiRows = others.map(([p, i]) => `<button class="pz-btn dev-go" data-poi="${i}"><span>${p.name}</span><small>${p.type || ''}</small></button>`).join('');
       devPane.innerHTML = `<div class="sgroup dev-g"><h4>Player</h4><button class="pz-btn dev-god${pl.god ? ' on' : ''}" id="devGod"><span>Invincible: nothing can kill you</span><small>${pl.god ? 'ON' : 'OFF'}</small></button></div>`

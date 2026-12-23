@@ -13,9 +13,8 @@ export const ICONS = {
   smg: '<svg viewBox="0 0 96 40"><path d="M14 13h40l3-3h9v4h26v6H68l-4 4H52l-2 12h-8l1-12H32l-5 9h-9l4-9h-8z" fill="currentColor"/></svg>',
   sniper: '<svg viewBox="0 0 96 40"><path d="M2 16h6v12H2zM8 17h14v3H8zM22 15h50v7H22zM30 22h6l-3 10h-6zM42 22h10v11H42z" fill="currentColor"/><rect x="72" y="16" width="22" height="3" rx="1" fill="currentColor"/><rect x="34" y="8" width="22" height="6" rx="2" fill="currentColor"/><rect x="40" y="14" width="4" height="4" fill="currentColor"/></svg>',
   pistol: '<svg viewBox="0 0 96 40"><path d="M4 12h34v7H4zM38 9h40v10H38zM62 19h17l7 18H70z" fill="currentColor"/><path d="M48 19v8h14" fill="none" stroke="currentColor" stroke-width="3"/></svg>',
-  // a squat pistol with the sonar mark beside it
-  lure: '<svg viewBox="0 0 96 40"><path d="M10 9h44v12H10zM2 12h8v6H2zM32 21h14l6 17H38z" fill="currentColor"/><circle cx="66" cy="15" r="2.6" fill="currentColor"/><path d="M71 9a9 9 0 0 1 0 12M76 5a15 15 0 0 1 0 20M81 1a21 21 0 0 1 0 28" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>',
-  coin: '<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="23" fill="none" stroke="currentColor" stroke-width="5"/><path d="M32 18 L42 32 L32 46 L22 32Z" fill="currentColor"/></svg>',
+  // a spent case standing on its rim: neck, shoulder, body, groove
+  coin: '<svg viewBox="0 0 64 64"><g transform="rotate(38 32 32)"><path d="M26.5 4h11v12l3.5 7v26H23V23l3.500-7z" fill="currentColor"/><path d="M24.500 51.500h15v2.500h-15zM22 56h20v5H22z" fill="currentColor"/><path d="M27.500 25v21" stroke="#123" stroke-width="2.500" opacity=".35" stroke-linecap="round"/><ellipse cx="32" cy="4.500" rx="5.500" ry="1.800" fill="#123" opacity=".6"/></g></svg>',
   // a bandage strip with its pad, and a red medical cross on it
   bandage: '<svg viewBox="0 0 64 64"><g transform="rotate(-45 32 32)"><rect x="3" y="19" width="58" height="26" rx="13" fill="currentColor"/><rect x="19.5" y="21.5" width="25" height="21" rx="3" fill="#123" opacity=".22"/><g fill="#123" opacity=".55"><circle cx="10" cy="28" r="1.8"/><circle cx="10" cy="36" r="1.8"/><circle cx="15" cy="32" r="1.8"/><circle cx="54" cy="28" r="1.8"/><circle cx="54" cy="36" r="1.8"/><circle cx="49" cy="32" r="1.8"/></g></g><path d="M28.5 21h7v7.5h7.5v7h-7.5v7.5h-7v-7.5h-7.5v-7h7.5z" fill="#e0281e" stroke="#123" stroke-width="1.2" stroke-linejoin="round"/></svg>',
   shield_s: '<svg viewBox="0 0 64 64"><path d="M18 8h28l6 8v40H12V16z" fill="currentColor"/><path d="M22 20h20" stroke="#123" stroke-width="4"/></svg>',
@@ -108,13 +107,13 @@ export class HUD {
         ctx.fillStyle = '#fff'; ctx.fillText(p.name.toUpperCase(), toX(p.x), toY(p.z));
       }
     }
-    // bases: a red diamond while hostile, green once liberated, and nothing at all until it is found or he is sent there
+    // bases: a red diamond while hostile, green once liberated, red edged in green once they are back, and nothing at all until it is found or he is sent there
     ctx.textAlign = 'center';
     for (const b of g.campaign.bases) {
       if (!b.known) continue; const x = toX(b.poi.x), y = toY(b.poi.z), r = full ? 9 : 7;
       if (!b.cleared) { const h = (b.poi.half + 4) * s; ctx.fillStyle = 'rgba(200,50,35,0.16)'; ctx.fillRect(x - h, y - h, h * 2, h * 2); ctx.strokeStyle = 'rgba(220,60,40,0.55)'; ctx.lineWidth = 1; ctx.strokeRect(x - h, y - h, h * 2, h * 2); }
       ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath();
-      ctx.fillStyle = b.cleared ? '#5f9a5a' : '#c8402c'; ctx.fill(); ctx.strokeStyle = g.campaign.current() === b ? '#e0a63a' : '#f1efe4'; ctx.lineWidth = g.campaign.current() === b ? 3 : 1.5; ctx.stroke();
+      ctx.fillStyle = b.cleared ? '#5f9a5a' : '#c8402c'; ctx.fill(); ctx.strokeStyle = g.campaign.current() === b ? '#e0a63a' : b.won && !b.cleared ? '#8fd08a' : '#f1efe4'; ctx.lineWidth = g.campaign.current() === b ? 3 : b.won && !b.cleared ? 2.4 : 1.5; // (edged in green: taken once, held again) ctx.stroke();
      
       if (full) { ctx.font = 'bold 11px Bahnschrift, Arial, sans-serif'; ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillText(b.name.toUpperCase(), x + 1, y + 24); ctx.fillStyle = b.cleared ? '#bfe0b4' : '#ffb9a8'; ctx.fillText(b.name.toUpperCase(), x, y + 23); }
     }
@@ -185,7 +184,7 @@ export class HUD {
     }
     // the objectives: the site in hand from afar, each task left to do once there. Off the edge of the
     // minimap, held at the rim with a notch pointing the way.
-    const C = g.campaign, tb = C.current();
+    const C = g.campaign, tb = C.focus();
     if (tb && g.player.alive) {
       const there = C.dist(tb) < tb.poi.half + 25, pulse = 0.5 + 0.5 * Math.sin(performance.now() / 260);
       const marks = there ? tb.tasks.filter((t) => !t.done).map((t) => (t.kind === 'boss' ? tb.boss : t.pos)) : [tb.poi];
@@ -280,17 +279,16 @@ export class HUD {
   }
 
   renderHotbar(pl) {
-    const lure = pl.inv.find((x) => x && x.id === 'lure'), darts = lure ? lure.mag + pl.res.dart : 0;
-    const sig = pl.inv.map((it) => (it ? `${it.kind}${it.id}${it.count}` : '-')).join('|') + pl.sel + `|${pl.grenades}|${pl.smokes}|${pl.flashes}|${darts}`;
+    const sig = pl.inv.map((it) => (it ? `${it.kind}${it.id}${it.count}` : '-')).join('|') + pl.sel + `|${pl.grenades}|${pl.smokes}|${pl.flashes}`;
     if (sig === this.hotbarSig) return;
     this.hotbarSig = sig;
     let html = '';
     pl.inv.forEach((it, i) => {
       const sel = pl.sel === i + 1 ? 'sel' : '';
       if (!it) { html += `<div class="slot empty ${sel}" data-i="${i}"><span class="k">${i + 1}</span></div>`; return; }
-      const r = it.kind === 'coin' ? { color: '#e0a63a' } : RARITY[itemRarity(it)];
+      const r = RARITY[itemRarity(it)];
       const icon = it.kind === 'weapon' ? (ICONS[it.id] || ICONS.ar) : ICONS[it.id];
-      const n = it.kind === 'heal' ? it.count : it.kind === 'throw' ? pl.throwCount(it.id) : it.id === 'lure' ? it.mag + pl.res.dart : null;
+      const n = it.kind === 'heal' ? it.count : it.kind === 'throw' ? pl.throwCount(it.id) : null;
       const cnt = n != null ? `<span class="cnt">${n}</span>` : '';
       const key = i < 9 ? i + 1 : ['0', '-', '='][i - 9];
       html += `<div class="slot ${sel}${n === 0 ? ' out' : ''}" data-i="${i}" style="--rc:${r.color}"><span class="k">${key}</span><div class="ic">${icon}</div>${cnt}</div>`;
@@ -324,14 +322,13 @@ export class HUD {
     } else if (held && held.kind === 'weapon') {
       const low = held.mag <= Math.ceil(WEAPONS[held.id].mag * 0.25) ? ' low' : '';
       const fm = `<em class="fm">${CALIBRES[WEAPONS[held.id].cal].name}${WEAPONS[held.id].auto ? ' · ' + (held.semi ? 'SEMI' : 'AUTO') : ''}</em>`;
-      const dart = WEAPONS[held.id].dart;
-      setHTML(this.el.ammo, `<span class="mag${low}">${held.mag}</span><span class="res">/ ${pl.res[WEAPONS[held.id].cal]}</span><div class="wname" style="color:${RARITY[0].color}">${dart ? `${itemName(held)} · fire a beeping dart to lure a guard away` : `${itemName(held)} ${fm}`}</div>`);
+      setHTML(this.el.ammo, `<span class="mag${low}">${held.mag}</span><span class="res">/ ${pl.res[WEAPONS[held.id].cal]}</span><div class="wname" style="color:${RARITY[0].color}">${itemName(held)} ${fm}</div>`);
     } else if (held && held.kind === 'heal') {
       setHTML(this.el.ammo, `<span class="mag">${held.count}</span><div class="wname" style="color:${RARITY[itemRarity(held)].color}">${HEALS[held.id].name}</div>`);
     } else if (held && held.kind === 'throw') {
       setHTML(this.el.ammo, `<span class="mag">${pl.throwCount(held.id)}</span><div class="wname">${itemName(held)} · hold to aim, release to throw</div>`);
     } else if (held && held.kind === 'coin') {
-      setHTML(this.el.ammo, `<span class="mag">∞</span><div class="wname" style="color:#e0a63a">Coin · hold to aim, release to throw</div>`);
+      setHTML(this.el.ammo, `<div class="wname">Bullet casing · hold to aim, release to throw</div>`);
     } else {
       setHTML(this.el.ammo, `<div class="wname">Combat knife</div>`);
     }

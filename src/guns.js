@@ -393,7 +393,7 @@ const SLIDE_SECTION = mirrorX([[0.019, SLIDE_BOT], ...SHOULDER]);
 // the walls either side of the open top: the shoulder cut off where the slot for the barrel begins
 const WALL = [[0.0115, SLIDE_BOT], [0.019, SLIDE_BOT], ...SHOULDER.slice(0, 6), [0.0115, 0.0098]];
 
-// The M9's frame, for the pistol and the dart pistol: the dust cover (ending at photo x `front`), the trigger
+// The M9's frame: the dust cover (ending at photo x `front`), the trigger
 // guard, trigger, ring hammer, the levers and buttons, the checkered grip panels and the lanyard loop.
 function m9Lower(b, front = 1131) {
   const top = (x) => 322 + (x - 300) * 0.0115; // the slide's lower edge in the photograph
@@ -664,7 +664,7 @@ const BUILD = {
       for (let i = 0; i < 18; i++) { const [z] = px(380 + i * 11.4, 290); box(slide, 0.0016, SLIDE_TOP - PY(253) + (PY(253) - SLIDE_BOT), 0.0014, sx * 0.0191, (PY(253) + SLIDE_BOT) / 2, z, '#141517', -0.144); }
       { const [z, y] = px(302, 299); tube(slide, 0.0013, 0.0013, 0.0008, sx * 0.0192, y, z, '#c4231c', 10, 0, 0, Math.PI / 2); } // the red "fire" dot
     }
-    // sights, three white dots as on the dart pistol: a broad front post rounded off to the front, and a wide
+    // sights, three white dots: a broad front post rounded off to the front, and a wide
     // rear block with a square notch. Tops level, and the dots in one row as the eye sees them.
     const SIGHT = 0.0275, ft = PZ(1153), fl = PZ(1153) - PZ(1206), h = SIGHT - SLIDE_TOP;
     prism(slide, [[-0.0034, SLIDE_TOP - 0.001], [0.0034, SLIDE_TOP - 0.001], [0.0034, SIGHT - 0.0008], [0.0027, SIGHT], [-0.0027, SIGHT], [-0.0034, SIGHT - 0.0008]], P, ft, ft - fl,
@@ -680,62 +680,6 @@ const BUILD = {
     box(mag, 0.04, 0.011, 0.066, 0, -0.0115, 0, P); // floorplate
     return { mag, bolt: slide, sight: [0, SIGHT, PZ(314)], relief: 0.42, butt: 0.7, muzzle: [0, 0, c1 - 0.011], port: [0.02, 0.008, 0.035], R: [0, -0.093, 0.095], L: [0, -0.11, 0.072], Lg: 0, magHold: [0, -0.19, 0.1], boltHold: [0, 0.015, 0.075], boltTravel: 0.06, integral: true, pistol: true };
   },
-  // The lure dart pistol: the M9's frame and grip, but a tall squared launcher housing on top, a fat short
-  // dart barrel, a gas cylinder under it, and the sonar mark on its back and side.
-  lureGrey(b, p) {
-    const W = '#e9e6da';
-    m9Lower(b, 948); // the M9's frame, guard, trigger, hammer and grip, the frame stopping short where the gas cylinder takes over
-    // the gas cylinder under the barrel, a knurled cap at its front
-    tube(b, 0.012, 0.012, 0.15, 0, -0.026, -0.155, D, 16);
-    tube(b, 0.0128, 0.0128, 0.02, 0, -0.026, -0.235, S, 16); for (let i = 0; i < 4; i++) tube(b, 0.0132, 0.0132, 0.003, 0, -0.026, -0.229 - i * 0.004, P, 16);
-    // the launcher housing: squared and tall, a vent strip along each side, a flat top
-    plate(b, 0.046, [[-0.2, -0.025], [0.118, -0.025], [0.126, 0.028], [0.114, 0.044], [-0.19, 0.044], [-0.2, 0.034]], K);
-    for (const sx of [-1, 1]) {
-      box(b, 0.002, 0.03, 0.16, sx * 0.0232, 0.016, -0.075, D); // a raised side panel
-      for (let i = 0; i < 6; i++) box(b, 0.0025, 0.004, 0.018, sx * 0.0242, 0.006 + (i % 2) * 0.016, -0.14 + Math.floor(i / 2) * 0.03, '#101113'); // its vents
-      for (let i = 0; i < 6; i++) box(b, 0.002, 0.03, 0.004, sx * 0.0238, 0.017, 0.07 + i * 0.006, P); // grip serrations at the back
-    }
-    box(b, 0.03, 0.004, 0.25, 0, 0.046, -0.06, P); // the flat top strip
-    // the dart barrel: fat and short, flared at the muzzle, the dart's needle just inside it
-    tube(b, 0.0165, 0.0165, 0.06, 0, 0.016, -0.225, D, 22);
-    tube(b, 0.0195, 0.0168, 0.014, 0, 0.016, -0.258, S, 22); tube(b, 0.0125, 0.0125, 0.003, 0, 0.016, -0.2655, '#050505', 16);
-    tube(b, 0.0022, 0.0022, 0.012, 0, 0.016, -0.258, ST, 8);
-    // sights on the top strip: a rear notch with two dots, a post at the front
-    box(b, 0.034, 0.006, 0.016, 0, 0.051, 0.096, P);
-    for (const sx of [-1, 1]) { box(b, 0.0125, 0.014, 0.016, sx * 0.01025, 0.06, 0.096, P); tube(b, 0.0018, 0.0018, 0.001, sx * 0.0103, 0.062, 0.1042, W, 8); }
-    box(b, 0.012, 0.006, 0.016, 0, 0.051, -0.18, K); box(b, 0.0055, 0.016, 0.01, 0, 0.059, -0.18, P); tube(b, 0.0018, 0.0018, 0.001, 0, 0.0635, -0.1745, W, 8);
-    // the sonar mark: a dot and three arcs, pale on the dark finish, on the back where the eye sees it and on the left side
-    if (!lureDecal) {
-      const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d');
-      x.strokeStyle = x.fillStyle = '#c9e8e2'; x.lineCap = 'round';
-      x.beginPath(); x.arc(30, 64, 10, 0, 7); x.fill();
-      for (const [r, w] of [[28, 8], [50, 8], [72, 8]]) { x.lineWidth = w; x.beginPath(); x.arc(30, 64, r, -0.75, 0.75); x.stroke(); }
-      const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-      lureDecal = new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.6, metalness: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
-    }
-    // the sloped back face, where the eye looks down the sights, carries no mark: a plain ribbed plate over it
-    box(b, 0.036, 0.04, 0.005, 0, 0.011, 0.1342, K, 0.2); for (let i = 0; i < 4; i++) box(b, 0.03, 0.0032, 0.003, 0, -0.003 + i * 0.0105, 0.1376 + i * 0.0021, P, 0.2);
-    const side = new THREE.Mesh(new THREE.PlaneGeometry(0.034, 0.034), lureDecal); side.position.set(-0.0245, 0.016, -0.03); side.rotation.y = -Math.PI / 2; side.renderOrder = 4; p.add(side);
-    // the cocking knob at the back of the housing (moves when it fires)
-    const slide = new THREE.Group(); slide.position.set(0, 0.037, 0.128);
-    box(slide, 0.016, 0.01, 0.01, 0, 0, 0, S); box(slide, 0.026, 0.006, 0.007, 0, 0, 0.004, P);
-    // the dart magazine in the grip: a short case with three dart tails showing at its lips
-    const mag = new THREE.Group(); mag.position.set(0, -0.182, 0.099);
-    box(mag, 0.028, 0.13, 0.05, 0, 0.064, -0.012, '#303236', -0.24); box(mag, 0.012, 0.006, 0.04, 0, 0.128, -0.03, '#45484d', -0.24);
-    box(mag, 0.04, 0.011, 0.066, 0, -0.0115, 0, P);
-    return { mag, bolt: slide, sight: [0, 0.0705, 0.1], relief: 0.42, butt: 0.7, muzzle: [0, 0.016, -0.266], port: [0.03, 0.03, -0.04], R: [0, -0.093, 0.095], L: [0, -0.11, 0.072], Lg: 0, magHold: [0, -0.19, 0.1], boltHold: [0, 0.03, 0.12], boltTravel: 0.03, integral: true, pistol: true };
-  },
-};
-let lureDecal = null;
-// The lure pistol, in dark blue: the M9's frame and the launcher are built in grey (above), then each grey of that
-// one gun is swapped for a navy of about the same lightness. The real pistol and the rest keep their gunmetal.
-const LURE_BLUE = {};
-for (const [from, to] of [[K, '#1c2c52'], [D, '#233862'], [S, '#304c86'], [ST, '#4c6ba6'], [P, '#101a36'], ['#303236', '#1f3058'], ['#45484d', '#34508a'], ['#101113', '#0a1226']]) LURE_BLUE[col(from).color.getHexString()] = to;
-BUILD.lure = (b, p) => {
-  const spec = BUILD.lureGrey(b, p);
-  const tint = (o) => o && o.traverse((m) => { if (m.isMesh && m.material && !m.material.map) { const to = LURE_BLUE[m.material.color.getHexString()]; if (to) m.material = col(to); } });
-  tint(b); tint(spec.mag); tint(spec.bolt);
-  return spec;
 };
 
 // The mark's colour, worn down to something that belongs on a gun.

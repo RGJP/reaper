@@ -39,8 +39,9 @@ const _e = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3
 const LEAVES = 0.4; // metres of foliage that hide whatever is behind
 const GLIMPSE = 0.25; // how much of the player must show to be noticed: a head will do, an elbow won't
 const UP = new THREE.Vector3(0, 1, 0);
-// a coin: seconds spent standing right over it, then seconds poking about the area before going back
-const LURE = { hold: 8, holdVar: 2, search: 18 };
+// a spent case: seconds spent right where it lay, picking it up and turning it over (time enough to creep up on him), then
+// seconds poking about the area before going back
+const LURE = { hold: 15, holdVar: 4, search: 14 };
 // Looking about from one spot, as offsets from the way he was facing, each held for SCAN_STEP seconds:
 // a turn to one side, a hold, across to the other, back towards the front, a look over the shoulder.
 // Never round and round on the spot.
@@ -139,7 +140,7 @@ export class Soldier extends Actor {
         const ang = Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw)), sp = Math.hypot(pl.vel.x, pl.vel.z);
         // close by, it comes down to how much noise you make
         const ears = pl.riding ? 35 : pl.prone ? 1 : pl.crouch ? (sp > 0.5 ? 2 : 1.2) : pl.sprinting ? 11 * keen : sp > 1 ? 6 * keen : 2;
-        const absorbed = this.lured && this.lureT > 0; // staring at the coin: no wider a look than on a quiet patrol
+        const absorbed = this.lured && this.lureT > 0; // staring at the case: no wider a look than on a quiet patrol
         const upon = d < close && ang < 1.35 && !(this.lured && this.lureT > 0);
         if (upon || ang < (fight || recent ? 1.9 : this.calm || absorbed ? (this.prof.notice < 1 ? 0.8 : 1.0) : 1.3) || d < ears) {
           showing = this.exposure(pl);
@@ -293,14 +294,14 @@ export class Soldier extends Actor {
   // Go and look at something odd.
   investigate(p, jitter = 5) {
     if (this.state === 'combat') return;
-    if (this.lured && this.state === 'suspect' && this.lureT < this.lureHold) return; // set on that coin: small sounds go unheeded
+    if (this.lured && this.state === 'suspect' && this.lureT < this.lureHold) return; // set on that case: small sounds go unheeded
     this.lured = false;
     this.point.set(p.x + (this.rng() - 0.5) * jitter * 2, p.y, p.z + (this.rng() - 0.5) * jitter * 2);
     if (this.state === 'search') return;
     if (this.state !== 'suspect') { this.state = 'suspect'; this.stateT = 0; this.path = null; this.called = false; this.arriveT = null; this.hesitate = 1.1 + this.rng() * 1.3; if (this.rng() < 0.6) this.shout(['What was that?', 'Did you hear that?', 'Hold on... something over there.', 'Hey, {dir}. You see that?', 'Who is there?']); }
     this.aware = Math.max(this.aware, 0.35);
   }
-  // A coin landed somewhere: walk over, right up to it, and stare at the ground for a while.
+  // A spent case landed somewhere: walk over, right up to it, and stare at the ground for a while.
   lure(p, coin = null) {
     if (this.state === 'combat' || this.grab) return;
     this.point.copy(p); this.path = null; this.goal = null; this.waitT = 0;
@@ -551,13 +552,13 @@ export class Soldier extends Actor {
   doSuspect(dt, post) {
     const dx = this.point.x - this.pos.x, dz = this.point.z - this.pos.z, d = Math.hypot(dx, dz);
     if (this.lured) {
-      // the coin may still be rolling: follow it to where it actually ends up
+      // the case may still be rolling: follow it to where it actually ends up
       const c = this.coin;
       if (c && !c.taken && !this.lureT) this.point.copy(c.m.position);
       if (this.stateT < 0.7 || post) { this.face = Math.atan2(-dx, -dz); if (post && this.stateT > 7) this.stand(); }
       else if (!this.lureT && d > 0.55 && this.stateT < 45) this.go = { x: this.point.x, z: this.point.z, speed: 2.0, direct: d < 2.5 };
       else {
-        // right on the coin: crouch, pick it up and turn it over in his fingers for a while, facing
+        // right on it: crouch, pick it up and turn it over in his fingers for a while, facing
         // much the same way (so he can be reached from behind), then poke about the area
         if (!this.lureT) { this.lureYaw = this.yaw; this.lookT = 0; this.goal = null; }
         this.lureT += dt;
@@ -934,8 +935,6 @@ export class Soldier extends Actor {
   dropItems() {
     // what is left in his pouches: a magazine or two of his own calibre
     const items = [ammoFor(this.weapon.id, this.rng, Math.round((this.role === 'heavy' ? 2 : 1) * WEAPONS[this.weapon.id].mag * (0.6 + this.rng() * 0.6)))];
-    // about every other man carries a few lure darts
-    if (this.role === 'boss' || this.rng() < 0.5) items.push(ammoFor('lure', this.rng, 3 + (this.rng() * 3 | 0)));
     if (this.rng() < 0.22) items.push({ kind: 'heal', id: this.rng() < 0.7 ? 'bandage' : 'shield_s', count: 1 });
     if (this.role === 'boss') items.push({ ...this.weapon, rarity: 0, mag: WEAPONS[this.weapon.id].mag });
     else if (this.rng() < 0.15) items.push({ ...this.weapon, rarity: 0, mag: WEAPONS[this.weapon.id].mag });

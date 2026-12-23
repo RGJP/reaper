@@ -10,7 +10,7 @@ const SFX = {
   // rifle, a few takes of each (Free Firearm Sound Library, CC0: scripts/cut_guns.py). Every soldier has his own (weapons.js)
   e_ak: ['e_ak0', 'e_ak1', 'e_ak2'], e_car: ['e_car0', 'e_car1'], e_smgx: ['e_smgx0', 'e_smgx1', 'e_smgx2'], e_rifle: ['e_rifle0', 'e_rifle1'],
   ar: ['ar0', 'ar1', 'ar2'], smg: ['smg0', 'smg1'], pistol: ['pistol0', 'pistol1', 'pistol2'], sniper: ['sniper0', 'sniper1', 'sniper2', 'sniper3'],
-  dart_fire: ['dart_fire'], // the lure dart pistol: a quiet puff of air in a plastic shell (CC0: scripts/cut_dart.py)
+  casing: ['casing0', 'casing1', 'casing2'], // a spent case thrown on the ground (CC0: scripts/cut_casing.py)
   alarm: ['alarm'],
   c4_beep: ['c4_beep'], c4_key: ['c4_key0', 'c4_key1', 'c4_key2', 'c4_key3'], c4_switch: ['c4_switch'], c4_pouch: ['c4_pouch'], // a real timer, its keys and an arming switch (CC0: scripts/cut_charge.py)
   lock_bite: ['lock_bite0', 'lock_bite1'], lock_strain: ['lock_strain0', 'lock_strain1'], lock_snap: ['lock_snap'], lock_drop: ['lock_drop'], // bolt cutters on a real padlock (CC0: scripts/cut_lock.py)
@@ -742,42 +742,8 @@ export class Audio {
     s.connect(f).connect(g).connect(out); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.03);
     return g;
   }
-  // the lure pistol: an electric zap as the coil throws the dart. A harsh buzz that shudders, a spray of
-  // sparks crackling over it, and the thin whine of the dart leaving.
-  dart() {
-    const c = this.ctx; if (!c) return;
-    if (this.has('dart_fire')) { this._sample('dart_fire', this.master, c.currentTime, 0.9, { vary: 0.02 }); return; }
-    if (!this.noise) return;
-    const t = c.currentTime + 0.005, out = c.createGain(); out.gain.value = 0.32; out.connect(this.master);
-    // the buzz: a sawtooth, its pitch shaken by a square wave, through a band that gives it bite
-    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1700; bp.Q.value = 0.9; bp.connect(out);
-    const buzz = this._zt(bp, t, 0.2, 140, 70, 0.9, 'sawtooth');
-    const lfo = c.createOscillator(), lg = c.createGain(); lfo.type = 'square'; lfo.frequency.value = 62; lg.gain.value = 90;
-    lfo.connect(lg).connect(buzz.frequency); lfo.start(t); lfo.stop(t + 0.24);
-    this._zt(bp, t, 0.12, 2200, 900, 0.35, 'square');
-    // the sparks: bright noise snapped on and off at random
-    const sp = this._zn(out, t, 0.18, 4200, 0.7, 0.55, 'highpass');
-    for (let k = 0, at = t; k < 9; k++) { at += 0.008 + Math.random() * 0.018; sp.gain.setValueAtTime(Math.random() < 0.5 ? 0.02 : 0.5 * (1 - k / 10), at); }
-    this._zn(out, t, 0.05, 900, 1.2, 0.4); // the snap at the start
-    // the dart away: a falling whistle
-    this._zt(out, t + 0.03, 0.14, 3400, 1300, 0.08, 'sine');
-  }
-  // a planted dart: a quiet sonar ping, a clean tone that rings and fades, with a softer echo after it
-  dartPing(pos) {
-    if (!this.ctx) return;
-    const { node } = this._out(pos), t = this.ctx.currentTime + 0.005;
-    this._zt(node, t, 0.4, 1480, 1460, 0.15, 'sine'); this._zt(node, t, 0.16, 2960, 2940, 0.025, 'sine');
-    this._zt(node, t + 0.22, 0.3, 1480, 1470, 0.04, 'sine');
-  }
-  // a coin ringing on the ground: three bright bounces, each quicker and softer
-  coin(pos) {
-    if (!this.ctx) return;
-    const { node } = this._out(pos), t = this.ctx.currentTime;
-    [[0, 1], [0.17, 0.6], [0.28, 0.35], [0.35, 0.2]].forEach(([d, v]) => {
-      this._tone(node, t + d, 0.32, 4150, 4120, 0.3 * v); this._tone(node, t + d, 0.22, 6630, 6600, 0.2 * v);
-      this._noise(node, t + d, 0.025, 5200, 1.5, 0.35 * v);
-    });
-  }
+  // a spent case tinkling on the ground
+  casing(pos) { if (this.ctx) { const { node } = this._out(pos); this._sample('casing', node, this.ctx.currentTime, 1.1, { vary: 0.05 }); } }
   // a knife going in, and the muffled end of a shout
   stab() {
     if (!this.ctx) return;

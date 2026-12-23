@@ -99,7 +99,7 @@ export class Lights {
       const m = new THREE.Mesh(geo, darkMat);
       if (L.kind === 'flood') { m.position.copy(L.lens); m.rotation.set(-0.4, L.yaw, 0, 'YXZ'); L.lamp.heads--; this.c.lamps.refresh(L.lamp); }
       else m.position.copy(L.at);
-      g.scene.add(m);
+      g.scene.add(m); L.husk = m;
     }
     if (point) {
       if (point.distanceToSquared(g.camera.position) < 250 * 250) { g.effects.burst(point, null, 0xfff1c4, 9); g.effects.burst(point, null, 0xbfd8de, 6); }
@@ -126,6 +126,11 @@ export class Lights {
         L.off = new THREE.Mesh(geo, darkMat); L.off.position.copy(L.at); this.g.scene.add(L.off);
       } else if (on && L.off) { L.off.removeFromParent(); L.off.geometry.dispose(); L.off = null; }
     }
+  }
+  // new tubes and lamps for everything broken at a base
+  mend(p) {
+    this.power(p, true);
+    for (const L of this.fixed) if (L.poi === p && L.dead) { L.dead = false; if (L.husk) { L.husk.removeFromParent(); L.husk.geometry.dispose(); L.husk = null; } if (L.kind === 'flood') { L.lamp.heads++; this.c.lamps.refresh(L.lamp); } }
   }
   // a blast breaks the lights close to it
   blast(at, k = 1) {

@@ -46,7 +46,7 @@ const DRAWER = [
 ];
 
 const R = 54; // stick radius, CSS pixels
-const THROW_HOLD = 380; // ms a finger has to rest on the screen, still, before a grenade or the coin is readied
+const THROW_HOLD = 380; // ms a finger has to rest on the screen, still, before a grenade or the spent case is readied
 const TAP_SLOP = 10; // how far a finger can wander and still be a tap, CSS pixels
 
 export class TouchControls {
@@ -118,7 +118,7 @@ export class TouchControls {
     } else {
       const p = { kind: 'look', lx: x, ly: y, sx: x, sy: y, t: performance.now(), ads: this.aimOn && this.g.player.fp && !hud.mapOpen };
       this.ptr.set(e.pointerId, p);
-      // a grenade or the coin in hand: a finger held still on the screen for a moment draws the arc (after that,
+      // a grenade or the spent case in hand: a finger held still on the screen for a moment draws the arc (after that,
       // dragging turns it) and letting go throws. A finger that starts sliding first is only turning the view
       // (see move), and a brief touch is only a touch, so nothing flies by accident.
       if (this.throwing()) p.timer = setTimeout(() => { if (this.ptr.get(e.pointerId) === p && !p.drag && this.throwing()) { p.throw = true; this.input.mouse.l = true; this.input.mPressed.l = true; } }, THROW_HOLD);
@@ -135,7 +135,7 @@ export class TouchControls {
     // a dressing or a plate in hand: USE puts it on (held down, like the trigger on a desktop),
     // unless there is something right here to pick up or open
     if (name === 'use' && this.healing()) { p.heal = true; i.mouse.l = true; i.mPressed.l = true; return; }
-    // FIRE with a grenade or the coin in hand throws it, the same as holding a finger on the screen: held
+    // FIRE with a grenade or the spent case in hand throws it, the same as holding a finger on the screen: held
     // down it draws the arc (and dragging turns it), let go it flies. The hotbar is for going back to a gun.
     if (a.mouse && this.throwing()) { p.throw = true; i.mouse.l = true; i.mPressed.l = true; return; }
     // FIRE or AIM with a dressing in hand, AIM with a grenade: back to the last gun, and straight on with it
@@ -282,7 +282,7 @@ export class TouchControls {
     if (!show) return;
     const pl = g.player, map = g.hud.mapOpen, drone = g.recon.drone.on, ride = !!pl.riding;
     const held = pl.held();
-    if (map || drone || ride || !held || held.kind !== 'weapon') this.aimOn = false; // sights are for guns: a coin or a dressing in hand drops them
+    if (map || drone || ride || !held || held.kind !== 'weapon') this.aimOn = false; // sights are for guns: a spent case or a dressing in hand drops them
     i.mouse.r = this.aimOn;
     const raw = g.hud.promptRaw || '';
     const ctx = (map ? 'map ' : drone ? 'drone ' : ride ? (pl.ride.heli ? 'ride heli ' : 'ride ') : 'foot ')

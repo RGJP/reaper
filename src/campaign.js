@@ -7,6 +7,7 @@ import { Alarms } from './alarms.js';
 import { AirDefence } from './airdefence.js';
 import { Helicopter } from './heli.js';
 import * as THREE from 'three';
+import { GRENADES, caseGeo } from './weapons.js';
 import { shatter } from './debris.js';
 import { Heat } from './heat.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
@@ -54,7 +55,7 @@ export function loadSave() {
 }
 export function clearSave() { try { localStorage.removeItem(KEY); } catch (e) { /* blocked */ } }
 
-const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _v = new THREE.Vector3();
+const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _v = new THREE.Vector3(), _f = new THREE.Vector3();
 const div = (cls, parent, html = '') => { const e = document.createElement('div'); e.className = cls; e.innerHTML = html; parent.appendChild(e); return e; };
 const style = (e, k, v) => { const c = e._c || (e._c = {}); if (c[k] !== v) { c[k] = v; e.style[k] = v; } };
 const html = (e, v) => { if (e._h !== v) { e._h = v; e.innerHTML = v; } };
@@ -196,7 +197,7 @@ class Group {
 
 const _arcP = new THREE.Vector3(), _arcV = new THREE.Vector3(), _fwd = new THREE.Vector3(0, 0, 1);
 const ARC = 140; // dots in the coin's arc
-const LURE = { range: 22 }; // how far a coin is heard
+const LURE = { range: 22 }; // how far a spent case landing is heard
 const FUSE = 9; // seconds from a charge being set to its going off
 
 // what is being done, said as it is being done: "Copy the radio keys" becomes "Copying the radio keys"
@@ -218,13 +219,13 @@ export class Campaign {
     // the sites in the order the operation takes them
     this.bases = W.pois.filter((p) => p.base).map((p) => p.base).sort((a, b) => CHAIN.indexOf(a.poi.name) - CHAIN.indexOf(b.poi.name));
     for (const b of this.bases) {
-      b.name = b.poi.name; b.cleared = save.cleared.includes(b.name);
+      b.name = b.poi.name; b.won = save.cleared.includes(b.name); b.cleared = false; // won: taken once, for the operation. cleared: nobody there now (see reset)
       const s = site(b.name);
       for (const t of b.tasks) { t.label = label(b.name, t.kind) || t.label; const first = s && s.after && s.after[t.kind]; if (first) t.after = b.tasks.find((x) => x.kind === first); }
-      // what was done before (a whole site, or single objectives of one not finished yet) stays done
-      for (const t of b.tasks) if (b.cleared || (save.done || []).includes(`${b.name}:${t.kind}`)) this.finish(t, true);
+      // single objectives already done at a site not finished yet stay done; one that was taken has been taken back by now
+      for (const t of b.tasks) if (!b.won && (save.done || []).includes(`${b.name}:${t.kind}`)) this.finish(t, true);
     }
-    for (const b of this.bases) b.known = b.cleared || b === this.current(); // the handler says where the next one is
+    for (const b of this.bases) b.known = b.won || b === this.current(); // the handler says where the next one is
     this.grids = this.bases.map((b) => (b.grid = new NavGrid(W, game.physics, b.poi)));
     this.camps = W.pois.filter((p) => p.type === 'camp');
     this.hold = 0; this.saveT = 0;
@@ -234,8 +235,8 @@ export class Campaign {
     this.traffic = new Traffic(game, this, () => { const gr = new Group(this); this.groups.push(gr); return gr; }, save.seed || 1);
     this.fragGeo = new THREE.SphereGeometry(0.07, 8, 6); this.fragMat = dress(new THREE.MeshLambertMaterial({ color: '#3d4630' }), 'paint', { tile: 0.3 });
 
-    // the coin, and the dotted arc that shows where it would land
-    this.coinGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.014, 18); this.coinMat = new THREE.MeshStandardMaterial({ color: '#b89a52', metalness: 0.85, roughness: 0.35 });
+    // a spent case to throw, and the dotted arc that shows where it would land
+    this.caseMat = new THREE.MeshStandardMaterial({ color: '#c79a45', metalness: 0.8, roughness: 0.32 });
     const glow = document.createElement('canvas'); glow.width = glow.height = 64;
     const gx = glow.getContext('2d'), gr = gx.createRadialGradient(32, 32, 0, 32, 32, 32);
     gr.addColorStop(0, 'rgba(255,214,90,1)'); gr.addColorStop(0.3, 'rgba(255,150,20,0.8)'); gr.addColorStop(1, 'rgba(255,120,0,0)');
@@ -281,7 +282,6 @@ export class Campaign {
     const g = this.g, rng = g.rng;
     for (const b of this.bases) {
       const group = (b.group = new Group(this, b)); this.groups.push(group);
-      if (b.cleared) continue;
       const small = b.poi.half < 28, add = (role, at, orders) => { const s = this.recruit(role); s.slot = { at, orders }; s.group = group; group.members.push(s); return s; };
       let guards = 0; const most = small ? 4 : 7;
       for (const p of b.posts) {
@@ -298,7 +298,7 @@ export class Campaign {
       }
       if (small) { const at = b.loops[1][0]; add('rifle', { ...at, yaw: 0 }, { type: 'patrol', points: b.loops[1], i: 1 }); }
       if (b.boss) {
-        if (b.tasks.some((t) => t.kind === 'boss' && !t.done)) b.commander = add('boss', b.boss, { type: 'post', x: b.boss.x, z: b.boss.z, yaw: b.boss.yaw });
+        if (b.tasks.some((t) => t.kind === 'boss')) { b.commander = add('boss', b.boss, { type: 'post', x: b.boss.x, z: b.boss.z, yaw: b.boss.yaw }); b.commander.gone = b.tasks.some((t) => t.kind === 'boss' && t.done); }
         if (!small) { const lane = b.loops[0][4]; add('heavy', { x: lane.x, z: lane.z, yaw: 0 }, { type: 'post', x: lane.x, z: lane.z, yaw: rng() * 6 }); }
       }
     }
@@ -343,7 +343,7 @@ export class Campaign {
     // response team, off the map until somebody sounds the alarm
     this.response = new Group(this); this.groups.push(this.response);
     for (let i = 0; i < REINFORCE; i++) { const s = this.recruit(i === 0 ? 'heavy' : i % 2 ? 'rifle' : 'scout'); s.group = this.response; s.reserve = true; this.response.members.push(s); }
-    for (const b of g.bots) if (!b.reserve) this.muster(b);
+    for (const b of g.bots) if (b.gone) { b.alive = b.gone = false; b.mode = 'off'; b.model.root.visible = false; } else if (!b.reserve) this.muster(b);
   }
   // put a soldier (back) at the start of their duties
   muster(s) {
@@ -443,7 +443,7 @@ export class Campaign {
   }
 
   // has that objective been done (whether or not its site is cleared yet)
-  done(name, kind) { const b = this.bases.find((x) => x.name === name), t = b && b.tasks.find((x) => x.kind === kind); return !!(t && t.done); }
+  done(name, kind) { const b = this.bases.find((x) => x.name === name), t = b && b.tasks.find((x) => x.kind === kind); return !!(b && b.won) || !!(t && t.done); }
 
   onKill(killer, victim) {
     if (victim.isPlayer) return;
@@ -494,7 +494,44 @@ export class Campaign {
     return null;
   }
   // The current site: the first in the chain not yet cleared.
-  current() { return this.bases.find((b) => !b.cleared) || null; }
+  current() { return this.bases.find((b) => !b.won) || null; }
+  // The one the player is busy with: a site taken before and occupied again, if he is at it, or else the current one.
+  focus() { const p = this.g.player.pos; return this.bases.find((b) => b.won && !b.cleared && Math.hypot(b.poi.x - p.x, b.poi.z - p.z) < b.poi.half + 60) || this.current(); }
+  // A site that has been taken does not stay empty: once the player is so far off that its guards would be asleep, and is
+  // not looking, it is manned and stocked as it was at first, to be taken again if he likes. The operation keeps its progress.
+  refill() {
+    const g = this.g, pl = g.player.pos, cam = g.camera;
+    for (const b of this.bases) {
+      if (!b.won || !(b.cleared || b.tasks.some((t) => t.done) || b.group.members.some((s) => !s.alive))) continue;
+      const p = b.poi, R = SLEEP + p.half; if (Math.hypot(p.x - pl.x, p.z - pl.z) < R || Math.hypot(p.x - cam.position.x, p.z - cam.position.z) < R) continue;
+      if (b.group.members.some((s) => s.alive && s.group.hot && s.pos.distanceTo(pl) < 150) || this.charges.some((c) => b.tasks.includes(c.t)) || this.chain.some((c) => b.tasks.includes(c.t))) continue;
+      cam.getWorldDirection(_d); _v.set(p.x - cam.position.x, 0, p.z - cam.position.z).normalize(); if (_v.dot(_d) > 0.2) continue;
+      this.reset(b); return; // (one at a time)
+    }
+  }
+  reset(b) {
+    const g = this.g, p = b.poi, G = b.group;
+    for (const t of b.tasks) {
+      const was = t.done; t.done = t.armed = t.stolen = false;
+      if (t.kind === 'heli') this.newHeli(t); else if (was && t.restore) t.restore();
+    }
+    b.cleared = false;
+    for (const s of G.members) this.muster(s);
+    G.hot = G.flanking = G.shaken = false; G.searchUntil = G.waryUntil = -1; G.seenAt = -99; G.sirenAt = -999; G.check = null; G.radioAt = undefined;
+    this.bodies = this.bodies.filter((s) => !G.members.includes(s));
+    this.prisoners.lockUp(b); this.alarms.mend(b); g.loot.restock(p.x, p.z, p.half + 4);
+    for (const gn of g.world.gens || []) if (gn.poi === p && gn.dead) { gn.dead = false; gn.hp = 1; g.scene.add(gn.mesh); for (const c of gn.lost || []) if (c.obj) g.world.culled.push(c); else g.physics.add(c); gn.lost = null; g.world.stirred++; }
+    p.powerDead = false; p.fixer = null; if (p.power === false) this.setPower(p, true); this.lights.mend(p);
+    // its 4x4s back where they stood, unless the player has one or left it close by
+    for (const c of b.cars || []) { const v = c.v; if (v === g.player.ride || v.pos.distanceTo(g.player.pos) < SLEEP || Math.hypot(v.pos.x - c.x, v.pos.z - c.z) < 6) continue; v.unpark(); v.vel.set(0, 0, 0); v.speed = 0; v.yaw = c.yaw; v.pos.set(c.x, g.physics.groundAt(c.x, c.z, g.world.heightAt(c.x, c.z) + 1, 1), c.z); v.park(); }
+  }
+  // A fresh machine on the pad. One the player flies, or has left near him, stays his.
+  newHeli(t) {
+    t.pos.copy(t.home || t.pos); const g = this.g, old = this.helis.find((h) => h.task === t); if (old && !old.dead && !old.ai && !old.rider && old.landed && old.pos.distanceTo(t.pos) < 4) return;
+    if (old && old !== g.player.ride && old.pos.distanceTo(g.player.pos) > SLEEP) { old.dispose(); if (old.search) old.search.removeFromParent(); g.audio.setMinigunAt(old, null); this.vehicles.splice(this.vehicles.indexOf(old), 1); }
+    if (old) { this.helis.splice(this.helis.indexOf(old), 1); if (this.vehicles.includes(old)) { old.task = { done: true }; this.helis.push(old); } }
+    const h = new Helicopter(g, t); this.helis.push(h); this.vehicles.push(h);
+  }
   // Where the player starts out for a site: outside it, on the side they come from (the coast for the
   // first, the last site cleared for the rest), out of sight of its guards.
   staging(b) {
@@ -554,8 +591,8 @@ export class Campaign {
     if (silent) return;
     if (t.parts && t.parts.some((q) => !q.gone)) this.chain.push({ t, at: this.g.time + 0.55 });
     const g = this.g, b = this.bases.find((x) => x.tasks.includes(t));
-    (this.save.done || (this.save.done = [])).push(`${b.name}:${t.kind}`); this.store();
-    g.hud.toast(b === this.current() ? `Objective complete: ${t.label}` : `${b.name}: ${t.label} (ahead of schedule)`);
+    if (!b.won) { (this.save.done || (this.save.done = [])).push(`${b.name}:${t.kind}`); this.store(); }
+    g.hud.toast(b.won || b === this.current() ? `Objective complete: ${t.label}` : `${b.name}: ${t.label} (ahead of schedule)`);
     this.advance();
   }
   // Clear the site in hand once everything there is done, and move on to the next (which may be done
@@ -563,12 +600,13 @@ export class Campaign {
   advance() {
     const g = this.g;
     for (let b = this.current(); b && b.tasks.every((x) => x.done); b = this.current()) {
-      b.cleared = true; this.save.cleared.push(b.name);
+      b.cleared = b.won = true; this.save.cleared.push(b.name);
       const next = this.current();
       g.player.resupply(); // (the last objective has just been called complete, and the new intelligence comes next: nothing more to say)
       if (next) { next.known = true; this.notify('debrief:' + b.name); } else g.finishCampaign();
       this.store();
     }
+    for (const b of this.bases) if (b.won && !b.cleared && b.tasks.every((x) => x.done)) { b.cleared = true; g.player.resupply(); g.hud.banner(`${b.name.toUpperCase()} CLEARED AGAIN`, '#e6e8e1'); this.store(); }
   }
   // What can the player do with E here? Returns true when it has taken over the prompt.
   // Power. Each base's generators feed its floodlights and the lights in its buildings. Cut it and the whole
@@ -586,11 +624,11 @@ export class Campaign {
   // shot to pieces: a fuel fire and a bang the whole base hears, and the power is gone for good
   blowGen(gn) {
     const g = this.g, p = gn.poi, at = new THREE.Vector3(gn.x, gn.y + 0.8, gn.z);
-    gn.dead = true;
+    gn.dead = true; gn.lost = [];
     g.effects.explosion(at, 0.55); g.audio.explosion(at);
     shatter(gn.mesh, at, { keep: 0.35, pieces: 26, force: 1 });
-    for (const c of [...g.physics.query(gn.x - 0.2, gn.z - 0.2, gn.x + 0.2, gn.z + 0.2)]) if (c.type === 'box' && c.kind === 'static' && c.maxY > gn.y + 0.8 && c.maxY < gn.y + 3 && c.maxX - c.minX < 5 && c.maxZ - c.minZ < 5) g.physics.remove(c); // (gone, and nothing to walk into where it stood)
-    const ci = g.world.culled.findIndex((c) => c.obj === gn.mesh); if (ci >= 0) { g.world.culled.splice(ci, 1); g.world.stirred++; }
+    for (const c of [...g.physics.query(gn.x - 0.2, gn.z - 0.2, gn.x + 0.2, gn.z + 0.2)]) if (c.type === 'box' && c.kind === 'static' && c.maxY > gn.y + 0.8 && c.maxY < gn.y + 3 && c.maxX - c.minX < 5 && c.maxZ - c.minZ < 5) { g.physics.remove(c); gn.lost.push(c); } // (gone, and nothing to walk into where it stood)
+    const ci = g.world.culled.findIndex((c) => c.obj === gn.mesh); if (ci >= 0) { gn.lost.push(...g.world.culled.splice(ci, 1)); g.world.stirred++; }
     gn.mesh.removeFromParent();
     if (g.campaign.lights) g.campaign.lights.blast(at, 1);
     this.noise(at, 60);
@@ -650,7 +688,7 @@ export class Campaign {
       for (const t of b.tasks) if (t.parts && !t.done && !t.armed) for (const q of t.parts) if (q.pos.distanceToSquared(pl.pos) < t.pos.distanceToSquared(pl.pos)) t.pos = q.pos; // (whichever of them he is at)
       for (const t of b.tasks) if (!t.done && !t.armed && t.kind !== 'boss' && Math.hypot(t.pos.x - pl.pos.x, t.pos.z - pl.pos.z) < t.reach && Math.abs(t.pos.y - pl.pos.y) < 2.5 && (t.kind === 'rescue' || this.atHand(pl, t.pos, t.screen))) {
         // one site at a time, and at each its objectives in the order that makes sense
-        if (b !== this.current()) wait = `${HANDLER} has no orders for this site yet`;
+        if (b !== this.current() && !b.won) wait = `${HANDLER} has no orders for this site yet`;
         else if (t.after && !t.after.done) wait = `${t.after.label} first`;
         else job = { t, b, label: t.plant ? 'Set the charge' : t.kind === 'rescue' ? 'Cut the padlock' : t.label, time: t.plant ? SET.time : t.kind === 'rescue' ? 2.6 : 4 };
       }
@@ -693,7 +731,7 @@ export class Campaign {
       if (job.camp) {
         g.audio.cloth();
         pl.startRest(() => { // a few seconds sat at the fire, then patched up and restocked
-          pl.health = 100; pl.stamina = 100; pl.wounds = 0; pl.legT = 0; pl.shield = 100; pl.resupply(); pl.grenades = Math.max(pl.grenades, 4); pl.smokes = Math.max(pl.smokes, 2); pl.flashes = Math.max(pl.flashes, 2);
+          pl.health = 100; pl.stamina = 100; pl.wounds = 0; pl.legT = 0; pl.shield = 100; pl.resupply(); pl.grenades = Math.max(pl.grenades, GRENADES); pl.smokes = Math.max(pl.smokes, GRENADES); pl.flashes = Math.max(pl.flashes, GRENADES);
           g.hud.toast(`Rested: wounds treated, plates replaced, ammunition and grenades resupplied`, 3); g.audio.heal(); this.store();
         });
       } else if (job.t.plant) {
@@ -923,7 +961,7 @@ export class Campaign {
     this.frags.push({ m, v, t: T + 1.5 + Math.random() * 0.8, enemy: true });
     this.enemyFragAt = g.time;
   }
-  // Where a coin or a grenade leaves the hand, and how fast.
+  // Where a spent case or a grenade leaves the hand, and how fast.
   throwStart(pl, p, v) {
     this.g.camera.getWorldDirection(_d);
     pl.eye(p).addScaledVector(_d, 0.5);
@@ -931,33 +969,13 @@ export class Campaign {
     p.x -= _d.z / s * 0.3; p.z += _d.x / s * 0.3; p.y -= 0.3;
     v.copy(_d).multiplyScalar(26); v.y += 4;
   }
-  throwCoin(pl) {
-    const g = this.g, m = new THREE.Mesh(this.coinGeo, this.coinMat), v = new THREE.Vector3();
-    this.throwStart(pl, m.position, v); g.scene.add(m);
+  throwCase(pl) {
+    const g = this.g, m = new THREE.Mesh(caseGeo(), this.caseMat), v = new THREE.Vector3(); m.castShadow = true;
+    this.throwStart(pl, m.position, v); m.rotation.y = Math.random() * 6.3; g.scene.add(m);
     this.frags.push({ m, v, t: 10, coin: true, rang: false }); g.audio.swing();
-    pl.knifeT = 0.45; pl.fireCd = 0.8;
+    pl.knifeT = 0.45; pl.fireCd = Math.max(pl.fireCd, 0.8);
   }
-  // The lure pistol's dart: off fast and nearly flat; where it strikes it sticks, and pings (see updateFrags).
-  fireDart(o, d) {
-    const g = this.g;
-    if (!this.dartMesh) {
-      // a slim dark dart, tip forward (+z): a needle, the body with its little beacon, and three fins
-      const grp = new THREE.Group(), dk = new THREE.MeshStandardMaterial({ color: '#2a2c2f', metalness: 0.6, roughness: 0.45 });
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.07, 10).rotateX(Math.PI / 2), dk);
-      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.007, 0.03, 10).rotateX(Math.PI / 2), dk); tip.position.z = 0.05;
-      grp.add(body, tip);
-      for (let k = 0; k < 3; k++) { const f = new THREE.Mesh(new THREE.BoxGeometry(0.002, 0.018, 0.025), dk); const a = k / 3 * Math.PI * 2; f.position.set(Math.sin(a) * 0.009, Math.cos(a) * 0.009, -0.03); f.rotation.z = -a; grp.add(f); }
-      this.dartLedOn = new THREE.MeshBasicMaterial({ color: '#7dffd8', toneMapped: false }); this.dartLedOff = new THREE.MeshBasicMaterial({ color: '#0d2a24' });
-      const led = new THREE.Mesh(new THREE.SphereGeometry(0.0055, 8, 6), this.dartLedOff); led.name = 'led'; led.position.set(0, 0.006, -0.008); grp.add(led);
-      this.dartMesh = grp;
-    }
-    const m = this.dartMesh.clone(); m.getObjectByName('led').material = this.dartLedOff;
-    m.position.copy(o).addScaledVector(d, 0.5);
-    const v = d.clone().multiplyScalar(48);
-    m.lookAt(_d.copy(m.position).add(v)); g.scene.add(m);
-    this.frags.push({ m, v, t: 150, coin: true, dart: true, grav: 5, beepT: 0.4 });
-  }
-  // A coin rings out: only the closest guard on foot comes over to see what it was, so one can be
+  // It tinkles where it lands: only the closest guard on foot comes over to see what it was, so one can be
   // drawn away from the others. (Tower guards stay at their posts.)
   lure(p, coin = null) {
     let best = null, bd = LURE.range;
@@ -993,26 +1011,6 @@ export class Campaign {
     for (let j = 2; j < n - 1; j++) for (let e = 0; e < 6; e++) a[k++] = pts[(j + (e >= 3 ? 1 : 0)) * 3 + (e % 3)];
     buf.needsUpdate = true; this.arcSeg.instanceCount = Math.max(0, n - 3);
   }
-  // A live grenade on the ground: a small red circle round it, with a ring pulsing out from it, faster
-  // as the fuse burns down. Drawn over everything so it shows through grass, cover and walls.
-  dangerRing(f) {
-    if (!this.ringTex) {
-      const mk = (draw) => { const c = document.createElement('canvas'); c.width = c.height = 128; draw(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
-      this.ringTex = mk((x) => {
-        const gr = x.createRadialGradient(64, 64, 0, 64, 64, 60); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.55, 'rgba(255,255,255,0.08)'); gr.addColorStop(1, 'rgba(255,255,255,0.38)');
-        x.fillStyle = gr; x.beginPath(); x.arc(64, 64, 60, 0, 7); x.fill();
-        x.strokeStyle = '#fff'; x.lineWidth = 7; x.beginPath(); x.arc(64, 64, 58, 0, 7); x.stroke();
-      });
-      this.rippleTex = mk((x) => { x.strokeStyle = '#fff'; x.lineWidth = 7; x.beginPath(); x.arc(64, 64, 58, 0, 7); x.stroke(); });
-      this.ringGeo = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
-    }
-    const color = f.coin ? '#ffc93a' : '#ff2d1e'; // a coin gets a calm yellow beacon, a grenade a red warning
-    const mat = (map) => new THREE.MeshBasicMaterial({ map, color, transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false });
-    const zone = new THREE.Mesh(this.ringGeo, mat(this.ringTex)), ripple = new THREE.Mesh(this.ringGeo, mat(this.rippleTex));
-    zone.renderOrder = ripple.renderOrder = 999; zone.frustumCulled = ripple.frustumCulled = false;
-    const grp = new THREE.Group(); grp.add(zone, ripple); this.g.scene.add(grp);
-    f.ring = { grp, zone, ripple, R: (f.coin ? 0.55 : f.kind === 'flash' ? 1.4 : 1.7) / 0.93, ph: 0 };
-  }
   // is there a clear line from this point (a grenade) to the player's body or eyes? The same test a blast
   // makes before it hurts him (see explode)
   inSight(p) {
@@ -1023,50 +1021,24 @@ export class Campaign {
     }
     return false;
   }
-  updateRing(f, dt) {
-    const r = f.ring, p = f.m.position, d = p.distanceTo(this.g.camera.position);
-    // a grenade behind a wall can't hurt you, so you get no magic warning of it through the wall
-    if ((r.losT = (r.losT || 0) - dt) <= 0) { r.losT = 0.15; r.seen = f.coin || this.inSight(p); }
-    const near = r.grp.visible = d < 110 && r.seen;
-    if (!near) return;
-    const urgent = f.coin ? 0 : clamp(1 - f.t / 3, 0, 1); r.ph = (r.ph + dt * (f.coin ? 0.7 : 1.4 + 3.6 * urgent)) % 1; // a grenade: one ripple a second at first, five at the end; a coin: a slow, steady pulse
-    r.grp.position.set(p.x, f.landed ? p.y - 0.05 : Math.min(p.y, this.g.world.heightAt(p.x, p.z) + 0.05), p.z);
-    const R = r.R * Math.max(1, d / 22); // further off it grows, so it never shrinks to a speck on a small screen
-    r.zone.scale.setScalar(R); r.zone.material.opacity = 0.88 + 0.12 * Math.cos(r.ph * Math.PI * 2);
-    r.ripple.scale.setScalar((0.3 + 0.7 * r.ph) * R); r.ripple.material.opacity = 0.85 * (1 - r.ph);
-  }
-  // A planted dart: a sonar ping and a blink every couple of seconds; until a guard is on his way to it, each
-  // ping calls the nearest one over.
-  dartPing(f, dt) {
-    const led = f.m.getObjectByName('led');
-    if ((f.beepT -= dt) > 0) { if (f.beepT < 2.05 && led) led.material = this.dartLedOff; return; }
-    f.beepT = 2.2; if (led) led.material = this.dartLedOn;
-    const p = f.m.position;
-    this.g.audio.dartPing(p);
-    const L = f.lurer;
-    if (!(L && L.alive && L.coin === f && L.state === 'suspect')) f.lurer = this.lure(p, f);
-  }
-  // The planted dart's beacon: a tiny yellow light that always faces you and stays the same small size on
-  // screen however far off it is, flashing, so you can find your dart again from a distance.
-  dartOrb(f) {
+  // What marks a thing on the ground: a small flashing light that always faces you and stays the same size on screen however
+  // far off it is. Yellow on a spent case, red on a live grenade (but not through a wall: there it can do no harm).
+  beacon(f) {
     if (!this.orbTex) {
       const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
       const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.95)'); gr.addColorStop(0.6, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
       x.fillStyle = gr; x.fillRect(0, 0, 64, 64); this.orbTex = new THREE.CanvasTexture(c); this.orbTex.colorSpace = THREE.SRGBColorSpace;
     }
-    const o = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.orbTex, color: '#ffd23f', transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: false, toneMapped: false, fog: false }));
-    o.scale.set(0.028, 0.028, 1); o.renderOrder = 999; o.position.copy(f.m.position); o.position.y += 0.1;
+    const o = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.orbTex, color: f.coin ? '#ffd23f' : '#ff2d1e', transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: false, toneMapped: false, fog: false }));
+    o.scale.set(0.028, 0.028, 1); o.renderOrder = 999; o.position.copy(f.m.position); o.position.y += 0.1; f.losT = 0;
     this.g.scene.add(o); f.orb = o;
   }
   dropOrb(f) { if (!f.orb) return; f.orb.removeFromParent(); f.orb.material.dispose(); f.orb = null; }
-  dropRing(f) { if (!f.ring) return; f.ring.grp.removeFromParent(); f.ring.zone.material.dispose(); f.ring.ripple.material.dispose(); f.ring = null; }
   updateFrags(dt) {
     const g = this.g;
     for (let i = this.frags.length - 1; i >= 0; i--) {
       const f = this.frags[i], p = f.m.position;
-      f.t -= dt; f.v.y -= (f.grav ?? 16) * dt; if (f.coin && !f.dart && !f.still) f.m.rotation.x += dt * 14;
-      if (f.dart && !f.still && f.v.lengthSq() > 1) f.m.lookAt(_arcP.copy(p).add(f.v)); // nose first
-      if (f.dart && f.still && !f.taken) this.dartPing(f, dt);
+      f.t -= dt; f.v.y -= (f.grav ?? 16) * dt; if (f.coin && !f.still) f.m.rotation.x += dt * 14;
       const sp = f.v.length();
       if (sp > 0.3 && !f.still) {
         _d.copy(f.v).divideScalar(sp);
@@ -1079,16 +1051,11 @@ export class Campaign {
             if (hit.normal.y > 0.6) { f.still = true; f.v.set(0, 0, 0); p.copy(hit.point).addScaledVector(hit.normal, 0.05); }
             else f.v.set(0, Math.min(0, f.v.y), 0);
           }
-          if (f.dart) { // it sticks, a little way in, where it struck
-            f.still = true; f.v.set(0, 0, 0); p.copy(hit.point).addScaledVector(_d, 0.02);
-            f.t = 10; // it beeps for ten seconds, then its battery is done and it is gone
-            f.landed = true; this.dartOrb(f); // a tiny flashing beacon on it, wherever it stuck
-            g.audio.clink(p);
-          } else if (f.coin) {
-            if (hit.normal.y > 0.6) { f.landed = true; if (!f.ring) this.dangerRing(f); f.v.multiplyScalar(0.7); if (sp < 2.5) { f.still = true; f.m.rotation.x = 0; p.copy(hit.point).addScaledVector(hit.normal, 0.02); } }
-            if (!f.rang) { f.rang = true; f.rt = 9; f.t = 120; g.audio.coin(p); this.lure(p, f); } // lies there until someone picks it up
+          if (f.coin) {
+            if (hit.normal.y > 0.6) { f.landed = true; if (!f.orb) this.beacon(f); f.v.multiplyScalar(0.7); if (sp < 2.5) { f.still = true; f.m.rotation.x = Math.PI / 2; p.copy(hit.point).addScaledVector(hit.normal, 0.008); } }
+            if (!f.rang) { f.rang = true; f.t = 30; g.audio.casing(p); f.lurer = this.lure(p, f); } // lies there a while, or until the man who heard it has picked it up
           } else {
-            if (f.kind !== 'smoke' && hit.normal.y > 0.6) { f.landed = true; if (!f.ring) this.dangerRing(f); } // down: mark where it will go off
+            if (f.kind !== 'smoke' && hit.normal.y > 0.6) { f.landed = true; if (!f.orb) this.beacon(f); } // down: mark where it will go off
             if (sp > 2.5) g.audio.clink(p);
           }
         } else p.addScaledVector(f.v, dt);
@@ -1096,12 +1063,14 @@ export class Campaign {
       // one coming in: Two calls it (without him, only what the player could see for himself is said)
       if (f.enemy && !f.warned && g.player.alive && p.distanceTo(g.player.pos) < 10 && (g.mate.on || this.inSight(p))) { f.warned = true; if (g.mate.on) g.mate.say(['Grenade! Move!', 'Frag! Get clear!', 'Grenade, close! Go!'][(Math.random() * 3) | 0], true); else g.hud.toast('Grenade!', 1.5); }
       if (f.kind !== 'frag' && f.kind && !f.coin && !f.still && sp > 0.3) f.m.rotation.z += dt * sp; // a canister tumbles in flight
-      if (!f.ring && !f.coin && f.kind !== 'smoke' && f.t < 1) this.dangerRing(f); // about to go off in the air: mark the ground under it
-      if (f.ring) this.updateRing(f, dt);
-      if (f.orb) f.orb.material.opacity = (this.g.time * 1.6) % 1 < 0.55 ? 1 : 0.15; // flashing
+      if (!f.orb && !f.coin && f.kind !== 'smoke' && f.t < 1) this.beacon(f); // about to go off in the air
+      if (f.orb) {
+        f.orb.position.copy(p); f.orb.position.y += 0.1; f.orb.material.opacity = (g.time * 1.6) % 1 < 0.55 ? 1 : 0.15; // flashing
+        if (!f.coin && (f.losT -= dt) <= 0) { f.losT = 0.15; f.orb.visible = this.inSight(p); }
+      }
+      if (f.coin && f.t < 1 && f.lurer && f.lurer.alive && f.lurer.coin === f && f.lurer.state === 'suspect') f.t = 1; // (somebody is on his way to it)
       if (f.t <= 0 || f.taken) {
-        f.m.removeFromParent(); this.frags.splice(i, 1); this.dropRing(f); this.dropOrb(f);
-        if (f.dart) f.taken = true; // gone: a guard on his way finds nothing there
+        f.m.removeFromParent(); this.frags.splice(i, 1); this.dropOrb(f);
         if (f.coin) continue;
         if (f.kind === 'smoke') this.smoke(p.clone()); else if (f.kind === 'flash') this.flash(p.clone()); else this.explode(p.clone(), 8, 170);
       }
@@ -1155,14 +1124,14 @@ export class Campaign {
   // ---------------- vehicles ----------------
   spawnVehicles() {
     const g = this.g; this.vehicles = [];
-    const add = (x, z, yaw, c) => { const v = new Car(g, new THREE.Vector3(x, g.physics.groundAt(x, z, g.world.heightAt(x, z) + 1, 1), z), yaw, c); v.park(); this.vehicles.push(v); };
-    for (const b of this.bases) for (const v of b.vehicles) add(v.x, v.z, v.yaw, g.world.biomeId(v.x, v.z) === 'desert' ? 'tan' : 'olive');
+    const add = (x, z, yaw, c) => { const v = new Car(g, new THREE.Vector3(x, g.physics.groundAt(x, z, g.world.heightAt(x, z) + 1, 1), z), yaw, c); v.park(); this.vehicles.push(v); return v; };
+    for (const b of this.bases) b.cars = b.vehicles.map((v) => ({ v: add(v.x, v.z, v.yaw, g.world.biomeId(v.x, v.z) === 'desert' ? 'tan' : 'olive'), x: v.x, z: v.z, yaw: v.yaw }));
     // the helicopters on the pads, for as long as they are still theirs
     this.helis = [];
     this.air = new AirDefence(g, this);
     this.lamps = new Lamps(g); this.lights = new Lights(g, this); this.heat = new Heat(g);
     this.alarms = new Alarms(g, this);
-    for (const b of this.bases) for (const t of b.tasks) if (t.kind === 'heli' && !t.done && t.mesh) { const h = new Helicopter(g, t); this.helis.push(h); this.vehicles.push(h); }
+    for (const b of this.bases) for (const t of b.tasks) if (t.kind === 'heli' && t.mesh) { t.home = t.pos.clone(); if (t.done) continue; const h = new Helicopter(g, t); this.helis.push(h); this.vehicles.push(h); }
     for (const p of g.world.pois) { // and one by the road at each village
       if (!['cabins', 'farm', 'lodge'].includes(p.type)) continue;
       for (let i = 0; i < 40; i++) {
@@ -1194,6 +1163,7 @@ export class Campaign {
       b.update(b.lag); b.lag = 0;
     });
     // fresh patrols take over from the ones that were wiped out, once nobody is around to see
+    if (this.n % 120 === 60) this.refill();
     if (this.n % 120 === 0) for (const gr of this.groups) {
       if (!gr.road || gr.members.some((s) => s.alive) || t - gr.wipedAt < 240) continue;
       const a = gr.members[0].slot.at; if (Math.hypot(a.x - cam.x, a.z - cam.z) > 230) for (const s of gr.members) this.muster(s);
@@ -1214,7 +1184,7 @@ export class Campaign {
     // the reinforcements called without the relay, arriving at last
     const due = this.response.due; if (due && t >= due.t) this.sendResponse(due.group);
     // J opens the card (news first, otherwise the briefing for the site in hand) and closes it again
-    if (g.input.hit('KeyJ')) { if (this.cardT > 0) this.cardT = 0; else { const b = this.current(); this.showCard(this.pending || (b ? 'brief:' + b.name : 'intro')); this.pending = null; } }
+    if (g.input.hit('KeyJ')) { if (this.cardT > 0) this.cardT = 0; else { const b = this.focus(); this.showCard(this.pending || (b ? 'brief:' + b.name : 'intro')); this.pending = null; } }
     if (!pl.alive) this.cardT = 0;
   }
   // ---------------- story cards ----------------
@@ -1235,7 +1205,7 @@ export class Campaign {
     this.cardT = Infinity; // open until J is pressed again
   }
   cardHTML(key) {
-    const [kind, name] = key.split(':'), done = this.bases.filter((x) => x.cleared).length, foot = TOUCH ? '<small>Drag to scroll &nbsp;·&nbsp; tap to close</small>' : '<small><b>J</b> close</small>';
+    const [kind, name] = key.split(':'), done = this.bases.filter((x) => x.won).length, foot = TOUCH ? '<small>Drag to scroll &nbsp;·&nbsp; tap to close</small>' : '<small><b>J</b> close</small>';
     const par = (a) => a.map((t) => `<p>${t}</p>`).join('');
     if (kind === 'intro') return `<em class="tag">${INTRO.tag}</em><h3>${INTRO.title}</h3>${par(INTRO.body)}<p class="sign">${INTRO.sign}</p>${foot}`;
     const b = this.bases.find((x) => x.name === name), s = site(name), k = this.bases.indexOf(b) + 1;
@@ -1261,7 +1231,7 @@ export class Campaign {
   // ---------------- HUD ----------------
   hud(cam) {
     const g = this.g, pl = g.player, W = innerWidth, H = innerHeight, show = pl.alive && g.state === 'play';
-    const b = this.current();
+    const b = this.focus();
     let n = 0;
     const pin = (x, y, z, cls, text, edge) => {
       if (n >= this.pins.length) return;

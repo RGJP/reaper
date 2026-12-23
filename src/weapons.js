@@ -38,14 +38,9 @@ Object.assign(WEAPONS, {
     reload: 2.1, spreadHip: 0.022, spreadAds: 0.005, range: 120, falloffStart: 25, falloffMin: 0.45,
     auto: false, recoil: 0.9, aiSpread: 0.04, adsFov: 66, mv: 300, zero: 25, silenced: true, pen: 0.12,
   },
-  // not a weapon: a gas pistol that plants a beeping dart, to draw a guard over to it (see campaign.fireDart)
-  lure: {
-    name: 'Lure Dart Pistol', short: 'LURE', dart: true, dmg: 0, headMul: 1, rate: 1.4, mag: 10,
-    reload: 2.0, spreadHip: 0.01, spreadAds: 0.002, range: 120, falloffStart: 120, falloffMin: 1,
-    auto: false, recoil: 0.35, aiSpread: 0.04, adsFov: 66, mv: 60, zero: 25, silenced: true,
-  },
 });
 
+export const GRENADES = 5; // of each kind, at every insertion
 export const WEAPON_IDS = Object.keys(WEAPONS);
 // Each gun takes its own round. What the operator can carry of each, and what is issued at insertion.
 export const CALIBRES = {
@@ -53,9 +48,8 @@ export const CALIBRES = {
   '4.6': { name: '4.6 mm', max: 240, issue: 120, box: 40 },
   '7.62': { name: '7.62 mm', max: 120, issue: 60, box: 20 },
   '9mm': { name: '9 mm', max: 90, issue: 45, box: 15 },
-  dart: { name: 'Lure darts', max: 20, issue: 0, box: 4 }, // ten in the pistol to begin with; the rest are taken off the men who are down (soldier.dropItems)
 };
-const CAL_OF = { ar: '5.56', smg: '4.6', sniper: '7.62', pistol: '9mm', lure: 'dart' };
+const CAL_OF = { ar: '5.56', smg: '4.6', sniper: '7.62', pistol: '9mm' };
 for (const id of WEAPON_IDS) WEAPONS[id].cal = CAL_OF[id];
 // a box of rounds for a gun, or of a random calibre (weighted towards the common rifle round)
 export function ammoFor(id, rng = Math.random, n = 0) {
@@ -76,7 +70,7 @@ export function itemName(it) {
   if (it.kind === 'weapon') return WEAPONS[it.id].name;
   if (it.kind === 'heal') return `${HEALS[it.id].name}${it.count > 1 ? ' x' + it.count : ''}`;
   if (it.kind === 'ammo') return `${CALIBRES[it.cal || '5.56'].name} ×${it.amount}`;
-  if (it.kind === 'coin') return 'Coin';
+  if (it.kind === 'coin') return 'Bullet casing';
   if (it.kind === 'throw') return { frag: 'Frag grenade', smoke: 'Smoke grenade', flash: 'Flashbang' }[it.id];
   return '?';
 }
@@ -102,6 +96,11 @@ function cyl(parent, r1, r2, h, x, y, z, m, rx = 0, rz = 0, seg = 10) {
   mesh.position.set(x, y, z); mesh.rotation.x = rx; mesh.rotation.z = rz; mesh.castShadow = true; parent.add(mesh); return mesh;
 }
 
+// A spent 5.56 case, half as big again as life so that it can be made out: rim, groove, body, shoulder, and the open neck.
+let _case = null;
+export function caseGeo() {
+  return _case || (_case = new THREE.LatheGeometry([[0, -22], [4.8, -22], [4.8, -20.8], [4.1, -20.4], [4.1, -19.6], [4.8, -18.8], [4.55, 11], [3.2, 15], [3.2, 22], [2.75, 22], [2.75, 13], [0, 11]].map(([a, b]) => new THREE.Vector2(a * 0.0015, b * 0.0015)), 14));
+}
 function buildItemModel(item) {
   const g = new THREE.Group();
   switch (item.kind) {
@@ -132,7 +131,7 @@ function buildItemModel(item) {
       }
       break;
     }
-    case 'coin': cyl(g, 0.045, 0.045, 0.012, 0, 0, 0, mat('#d9b04c', 0.3, 0.6), 0, 0, 18); break;
+    case 'coin': g.add(new THREE.Mesh(caseGeo(), mat('#c79a45', 0.3, 0.8))); break;
     case 'frag': for (const x of [-0.1, 0.1]) { cyl(g, 0.07, 0.07, 0.12, x, 0, 0, mat('#3d4630'), 0, 0, 10); cyl(g, 0.03, 0.03, 0.06, x, 0.09, 0, mat('#8b8f86'), 0, 0, 6); } break;
     case 'heal': {
       if (item.id === 'bandage') {
@@ -187,8 +186,8 @@ export const rounds = [];
 export function fireWeapon(game, shooter, origin, dir, item, opts = {}) {
   const def = WEAPONS[item.id];
   const mv = def.mv || 400;
-  if (!shooter.isPlayer && !shooter.mate && game.recon && !def.dart) game.recon.heard(shooter); // his shots give him away (minimap)
-  if (!shooter.isPlayer && !shooter.mate && !shooter.suppressed && !def.dart && game.campaign) game.campaign.gunfire(shooter); // and the rest of them hear it
+  if (!shooter.isPlayer && !shooter.mate && game.recon) game.recon.heard(shooter); // his shots give him away (minimap)
+  if (!shooter.isPlayer && !shooter.mate && !shooter.suppressed && game.campaign) game.campaign.gunfire(shooter); // and the rest of them hear it
   const res = { hits: [], actor: null, head: false, damage: 0, total: 0, shield: false, killed: false, env: null, point: new THREE.Vector3().copy(origin), best: 0 };
   shooter.muzzle(_muz);
   // While scoped the player's model is hidden and shots leave from the eye: no flash or
@@ -205,8 +204,8 @@ export function fireWeapon(game, shooter, origin, dir, item, opts = {}) {
   };
   if (!flyRound(game, r, FIRST)) { if (rounds.length < 300) rounds.push(r); }
   if (gunVisible && !shooter.suppressed) game.effects.flash(shooter, def.scoped ? 1.35 : 1); // a suppressor shows no flame
-  if (seen && !shooter.suppressed && !def.dart && game.tod && game.tod.night && game.campaign) game.campaign.muzzleLight(_muz); // lights the dark
-  if (gunVisible && !def.scoped && !def.dart && origin.distanceToSquared(game.camera.position) < 40 * 40) game.effects.casing(_muz, _fd, shooter); // the brass
+  if (seen && !shooter.suppressed && game.tod && game.tod.night && game.campaign) game.campaign.muzzleLight(_muz); // lights the dark
+  if (gunVisible && !def.scoped && origin.distanceToSquared(game.camera.position) < 40 * 40) game.effects.casing(_muz, _fd, shooter); // the brass
   // every enemy has one of four real guns, his own for as long as he lives, dealt out in turn so that men side by side
   // differ; a marksman's is always the big rifle
   const voice = shooter.isPlayer || shooter.mate ? item.id : item.id === 'sniper' ? 'e_rifle' : (shooter.gunVoice || (shooter.gunVoice = VOICES[(dealt++) % VOICES.length]));

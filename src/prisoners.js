@@ -18,7 +18,6 @@ const OUTFITS = [
 export class Prisoners {
   constructor(game, campaign) {
     this.g = game; this.c = campaign; this.list = [];
-    let n = 0;
     for (const b of campaign.bases) {
       const cell = b.cell;
       if (!cell) continue;
@@ -29,17 +28,24 @@ export class Prisoners {
       // where the briefing names fewer (Reyes alone; Obi and Lind)
       const want = (site(b.name) && site(b.name).captives) || 3;
       if (cell.spots.length > want) cell.spots = want > 1 ? [cell.spots[0], ...cell.spots.slice(-(want - 1))] : [cell.spots[0]];
-      if (b.cleared || (t && t.done)) { this.swing(cell, 1.4); continue; } // already freed
-      for (const s of cell.spots) {
-        const m = new CharacterModel(OUTFITS[n++ % OUTFITS.length]);
-        m.root.position.set(s.x, s.y, s.z); m.root.rotation.y = s.yaw;
-        m.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-        game.scene.add(m.root);
-        const st = { speed: 0, fwd: 0, side: 0, ready: 0, sprint: false, mode: 'ground', onGround: true, crouch: false, captive: true, pitch: 0, weapon: 'none', look: 0, ground: () => 0 }; // unarmed and running: no gun-ready stance
-        cell.people.push({ m, st, base: b, yaw: s.yaw });
-      }
       this.list.push({ cell, base: b });
+      if (t && t.done) { this.swing(cell, 1.4); game.physics.remove(cell.doorC); } // already freed
+      else this.fill(cell, b);
     }
+  }
+  // Locked up, on their knees. (The same men are used again when a site is taken back.)
+  fill(cell, b) {
+    if (!cell.cast) cell.cast = cell.spots.map(() => { const m = new CharacterModel(OUTFITS[(this.n = (this.n || 0) + 1) % OUTFITS.length]); m.root.traverse((o) => { if (o.isMesh) o.castShadow = true; }); return m; });
+    for (const p of cell.people) p.m.root.removeFromParent();
+    cell.people = cell.spots.map((s, i) => {
+      const m = cell.cast[i]; m.root.position.set(s.x, s.y, s.z); m.root.rotation.y = s.yaw; this.g.scene.add(m.root);
+      const st = { speed: 0, fwd: 0, side: 0, ready: 0, sprint: false, mode: 'ground', onGround: true, crouch: false, captive: true, pitch: 0, weapon: 'none', look: 0, ground: () => 0 }; // unarmed and running: no gun-ready stance
+      return { m, st, base: b, yaw: s.yaw };
+    });
+  }
+  lockUp(b) {
+    const cell = b.cell; if (!cell || !cell.people) return;
+    cell.opening = false; this.swing(cell, 0); if (!cell.doorC.alive) this.g.physics.add(cell.doorC); this.fill(cell, b);
   }
   swing(cell, a) { cell.open = a; cell.door.rotation.y = cell.yaw + a; cell.lock.visible = a < 0.1; }
   // the padlock is cut: the door swings open, the prisoners are untied and get low

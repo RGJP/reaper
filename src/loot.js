@@ -131,6 +131,9 @@ export class Loot {
     this.g.audio.chest(opener && !opener.isPlayer ? ch.pos : null);
   }
 
+  // chests within reach of a place, shut and filled again
+  restock(x, z, r) { for (const ch of this.chests) if (ch.opened && Math.abs(ch.pos.x - x) < r && Math.abs(ch.pos.z - z) < r) { ch.opened = false; ch.openT = 0; ch.lid.rotation.x = 0; } }
+
   dropFrom(actor, items) {
     for (const it of items) this.spawnItem(it, actor.pos.clone().setY(actor.pos.y + 0.5), 2.0);
   }
@@ -176,7 +179,7 @@ export class Loot {
         if (player.res[cal] >= C.max) continue;
         const add = Math.min(gi.item.amount, C.max - player.res[cal]); player.res[cal] += add; // (nothing is said: the counts are in the bar)
       } else {
-        if (player.grenades >= 6) continue; player.grenades = Math.min(6, player.grenades + gi.item.amount);
+        if (player.grenades >= 8) continue; player.grenades = Math.min(8, player.grenades + gi.item.amount);
       }
       this.g.audio.pickup();
       this.remove(gi);
