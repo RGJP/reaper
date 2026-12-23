@@ -29,7 +29,7 @@ const I = {
 };
 // Buttons: what each one presses, and how. hold = down while the finger is; tap = one press; toggle = on and off.
 const BUTTONS = [
-  ['fire', '', 'fire'], ['aim', '', 'aim'], ['jump', '', 'jump'], ['crouch', '', 'crouch'], ['reload', '', 'reload'],
+  ['fire', 'THROW', 'fire'], ['aim', '', 'aim'], ['jump', '', 'jump'], ['crouch', '', 'crouch'], ['reload', '', 'reload'],
   ['use', 'USE', 'use'], ['knife', 'KNIFE', 'knife'], ['grab', 'GRAB', 'grab'],
   ['recall', 'RECALL', 'recall'], ['mark', 'MARK', 'mark'], ['unmark', '', 'unmark'], ['mag', '2×', 'mag'],
 ];
@@ -286,7 +286,7 @@ export class TouchControls {
     const raw = g.hud.promptRaw || '';
     const ctx = (map ? 'map ' : drone ? 'drone ' : ride ? (pl.ride.heli ? 'ride heli ' : 'ride ') : 'foot ')
       + (/<b>(Hold )?E<\/b>/.test(raw) ? 'can-use ' : '') + (/<b>G<\/b>/.test(raw) ? 'can-grab ' : '') + (/Interrogate/.test(raw) ? 'can-talk ' : '') + (/Middle mouse/.test(raw) ? 'can-knife ' : '')
-      + (g.optic && g.optic !== 'off' ? 'nods-on ' : '') + (held && held.kind === 'heal' ? 'heal ' : '') + (this.aimOn ? 'aiming ' : '') + (g.mate && g.mate.on ? 'has-mate ' : '') + (g.recon.inSights ? 'on-target ' : '') + (g.mate && g.mate.on && g.mate.held ? 'has-mark ' : '') + (pl.prone ? 'prone ' : pl.crouch ? 'low ' : '')
+      + (g.optic && g.optic !== 'off' ? 'nods-on ' : '') + (held && held.kind === 'heal' ? 'heal ' : '') + (this.throwing() ? 'to-throw ' : '') + (this.aimOn ? 'aiming ' : '') + (g.mate && g.mate.on ? 'has-mate ' : '') + (g.recon.inSights ? 'on-target ' : '') + (g.mate && g.mate.on && g.mate.held ? 'has-mark ' : '') + (pl.prone ? 'prone ' : pl.crouch ? 'low ' : '')
       + (held && held.kind === 'weapon' && WEAPONS[held.id].mag3 ? 'has-mag ' : '') + ((pl.flip ? pl.flip.to : pl.magOn) ? 'mag-on ' : '');
     if (ctx !== this.ctx) {
       this.ctx = ctx; this.el.className = ctx;

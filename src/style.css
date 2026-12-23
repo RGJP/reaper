@@ -405,6 +405,9 @@ html.touch #app { touch-action: none; }
 /* the thumb cluster, bottom right */
 #touch .tb { width: 56px; height: 56px; }
 #touch .t-fire { right: calc(24px + var(--sr)); bottom: 92px; width: 80px; height: 80px; border-color: rgba(224, 166, 58, 0.55); }
+/* a grenade or the spent case in hand: it says THROW; with a gun, the target */
+#touch .t-fire span { display: none; font-size: 14px; letter-spacing: 1.4px; }
+#touch.to-throw .t-fire span { display: block; } #touch.to-throw .t-fire svg { display: none; }
 #touch .t-fire.dn { background: rgba(224, 166, 58, 0.3); border-color: #e0a63a; }
 #touch .t-aim { right: calc(114px + var(--sr)); bottom: 166px; }
 #touch .t-reload { right: calc(120px + var(--sr)); bottom: 100px; width: 48px; height: 48px; }
