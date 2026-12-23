@@ -586,7 +586,7 @@ export class Recon {
     if (feed) this.feedHud(pl, dr);
     if (this.tick++ % 8) return;
     style(this.kit, 'display', show && pl.mode === 'ground' ? 'flex' : 'none');
-    const stance = (pl.swimming ? 'SWIMMING' : pl.prone ? 'PRONE' : pl.crouch ? 'CROUCHED' : 'STANDING') + (pl.rested ? ' · RESTED' : '');
+    const stance = (pl.under ? 'DIVING' : pl.swimming ? 'SWIMMING' : pl.prone ? 'PRONE' : pl.crouch ? 'CROUCHED' : 'STANDING') + (pl.rested ? ' · RESTED' : '');
     const item = (k, name, on, note = '') => `<span class="${on ? 'on' : ''}"><b>${k}</b>${name}${note ? ` <em>${note}</em>` : ''}</span>`;
     html(this.kit, `<span class="on stance">${stance}${pl.health < 30 ? ' <em class="inj">INJURED</em>' : ''}</span>`
       + item('F', 'FRAG', pl.grenades > 0, String(pl.grenades))

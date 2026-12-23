@@ -217,7 +217,7 @@ export class Actor {
     // the same velocity as the body sees it, for feet that step where it is really going
     const turned = m.root.rotation.y, c = Math.cos(turned), n = Math.sin(turned);
     s.fwd = -this.vel.x * n - this.vel.z * c; s.side = this.vel.x * c - this.vel.z * n;
-    s.crouch = this.crouch; s.onGround = this.onGround; s.mode = this.mode; s.pitch = this.pitch;
+    s.crouch = this.crouch; s.onGround = this.onGround; s.mode = this.mode; s.pitch = this.pitch - (this.tilt || 0); s.under = !!this.diving;
     this.recoil *= Math.exp(-14 * dt);
     s.recoil = this.recoil;
     if (this.jolted !== undefined) { s.hitAge = this.game.time - this.jolted; s.hitF = this.hitF; s.hitR = this.hitR; s.hitK = this.hitK; }

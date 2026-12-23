@@ -10,7 +10,7 @@ import { WEAPONS, HEALS, CALIBRES, fireWeapon, itemName, RARITY, itemRarity, GRE
 import { seeThrough } from './physics.js';
 import { TOUCH } from './touch.js';
 import { angleWrap, clamp, damp, dampAngle, lerp } from './util.js';
-import { SWIM, afloat, checkSwim, endSwim, moveSwim, surge } from './swim.js';
+import { SWIM, afloat, canDive, checkSwim, endSwim, moveDive, moveSwim, startDive, surge } from './swim.js';
 import { Motorbike, BIKE_COOLDOWN, placeRider } from './vehicle.js';
 import { dress } from './surface.js';
 
@@ -206,6 +206,7 @@ export class Player extends Actor {
 
   // Enemy fire is toned down by the difficulty setting.
   takeDamage(amount, attacker, head, origin, cause) {
+    if (this.under && attacker !== this && cause !== 'blast') return { shield: false, killed: false }; // a round breaks up in the first of the water
     if (this.god) { if (attacker && attacker !== this) this.attackedAt = this.game.time; return { shield: false, killed: false }; } // dev: invincible
     // in the helicopter the airframe stops most of what is fired at it
     if (this.riding && this.ride.heli) { this.ride.hit(amount * 0.5); amount *= 0.25; }
@@ -646,7 +647,7 @@ export class Player extends Actor {
       else { const k = clamp((r.t - REST.orbit) / REST.fade, 0, 1); g.hud.blackout(k * k * (3 - 2 * k)); }
     }
     if (!this.alive || this.riding) endSwim(this);
-    if (!this.alive) { if (this.drag) this.dropBody(); this.finisher = null; this.climb = null; this.animState.climb = null; this.animState.grab = 0; this.prone = this.animState.prone = false; this.vault = null; this.model.body.rotation.z = 0; if (this.riding) this.dismount(); this.vel.set(0, 0, 0); this.updateModel(dt); this.updateCamera(dt); return; }
+    if (!this.alive) { if (this.drag) this.dropBody(); this.finisher = null; this.climb = null; this.animState.climb = null; this.animState.grab = 0; this.prone = this.animState.prone = false; this.vault = null; this.model.body.rotation.x = this.model.body.rotation.z = 0; if (this.riding) this.dismount(); this.vel.set(0, 0, 0); this.updateModel(dt); this.updateCamera(dt); return; }
 
     // the tactical map open: the mouse moves its cursor instead of the view
     if (this.game.hud.mapOpen) { this.game.hud.mapCursor(input); input.dx = input.dy = 0; input.mouse.l = input.mouse.r = false; input.mPressed.l = input.mPressed.r = false; }
@@ -682,7 +683,7 @@ export class Player extends Actor {
     }
     this.leanOff = off;
     this.sideCur = damp(this.sideCur, this.side, 9, dt);
-    { const e = afloat(this); this.eyeCur = damp(this.eyeCur, lerp(this.prone ? 0.45 : this.crouch ? 1.25 : 1.65, 1.05, e), e > 0 ? 22 : 9, dt); } // (afloat his eye is as high over the water as it was wading)
+    { const e = afloat(this); this.eyeCur = damp(this.eyeCur, lerp(this.prone ? 0.45 : this.crouch ? 1.25 : 1.65, this.under ? 0.7 : 1.05, e), e > 0 ? 22 : 9, dt); } // (afloat his eye is as high over the water as it was wading)
 
     this.bikeCd = Math.max(0, this.bikeCd - dt);
     if (this.riding || g.recon.drone.on) this.coinAim = this.fragAim = false;
@@ -763,7 +764,7 @@ export class Player extends Actor {
         const sp = Math.hypot(hs, Math.abs(this.vel.y));
         if (inWater && sp > 1.2) {
           const at = _wp.set(this.pos.x, g.world.waterLevel(this.pos.x, this.pos.z), this.pos.z);
-          g.audio.splash(at); if (g.effects) g.effects.impact(at, null, 'water'); g.campaign.noise(at, sp > 6 ? 18 : 9);
+          g.audio.splash(at, clamp(sp / 7, 0.25, 1)); if (g.effects) g.effects.wallow(at, clamp((Math.abs(this.vel.y) - 1) / 7, 0, 1)); g.campaign.noise(at, sp > 6 ? 18 : 9);
         }
       }
       if (this.swimK > 0) this.stepT = 0.8; // (strokes make their own sound: swim)
@@ -823,7 +824,7 @@ export class Player extends Actor {
     if (!this.finisher && !this.climb) this.turnBody(dt);
     this.animState.ready = this.ready; this.animState.sprint = this.sprinting; this.animState.prone = this.prone; this.animState.knife = this.knifeT / 0.45;
     this.animState.turn = this.turnRate; this.animState.land = this.dip; this.animState.touchdown = this.touchT || 0; this.animState.vault = this.vault; this.animState.throwing = this.coinAim || this.fragAim;
-    { const W = g.world, d = W.inWater(this.pos.x, this.pos.z, this.pos.y) && free ? W.waterLevel(this.pos.x, this.pos.z) - this.pos.y : 0, v = Math.min(1, Math.hypot(this.vel.x, this.vel.z)); // the water round him (world.js)
+    { const W = g.world, d = W.inWater(this.pos.x, this.pos.z, this.pos.y) && free && !this.under ? W.waterLevel(this.pos.x, this.pos.z) - this.pos.y : 0, v = Math.min(1, Math.hypot(this.vel.x, this.vel.z)); // the water round him (world.js)
       W.wake.set(this.pos.x, this.pos.z, this.bodyYaw, d > 0 ? Math.min(1, d * 2.5) * (0.45 + 0.55 * v) + (this.swimK > 0.5 ? 1 - 0.45 * (1 - v) : 0) : 0); }
     if (wet) { this.equip = 0; if (!this.wasAfloat) { g.audio.gear(); g.audio.cloth(); } } else if (this.wasAfloat) g.audio.gear(); this.wasAfloat = wet;
     if (this.swapOf !== held) { this.swapOf = held; this.equip = 0; }
@@ -872,7 +873,20 @@ export class Player extends Actor {
   // In the water over his waist.
   swim(dt, input, mx, mz, moving, f, fx, fz) {
     const g = this.game; this.crouch = this.prone = this.wasFlat = false; if (this.drag) this.dropBody(); this.landT = 0;
+    if (input.hit('KeyC') || input.hit('ControlLeft')) this.diveAt = g.time;
+    if (g.time - (this.diveAt ?? -9) < 0.8) { // (asked for while he is still lying down into the water: as soon as he can)
+      if (canDive(this)) { this.diveAt = -9; startDive(this); if (!this.dived) { this.dived = true; g.hud.toast(TOUCH ? 'Swim where you look · ▼ down · ▲ up' : 'Swim where you look · C down · Space up', 4); } }
+      else if (this.diving) this.diveAt = -9;
+      else if (this.swimK > 0.5) { this.diveAt = -9; g.hud.toast('Too shallow to dive', 1.5); }
+    }
     const hard = this.sprinting && moving; if (hard) this.tire(5 * dt);
+    if (this.diving) { // wherever the view points, forward; sideways and back from that
+      const cp = Math.cos(this.pitch), s = (input.down('KeyD') ? 1 : 0) - (input.down('KeyA') ? 1 : 0); _wp.set(fx * cp * f - fz * s, Math.sin(this.pitch) * f, fz * cp * f + fx * s); if (moving) _wp.normalize();
+      const k = moveDive(this, dt, g.world, g.physics, _wp, hard, input.down('KeyC') || input.down('ControlLeft'), input.down('Space'));
+      if (k === 'up' || k === 'down') { _wp.set(this.pos.x, this.level, this.pos.z); g.audio.splash(_wp, 0.4); g.effects.wallow(_wp, 0.3); g.audio.submerge(this.under); g.campaign.noise(this.pos, 5); }
+      else if (k) g.audio.wade(null);
+      return;
+    }
     this.steer(dt, mx, mz, moving, f, true);
     if (input.hit('Space') && (moving ? this.tryVault(mx, mz) : this.tryVault(fx, fz))) { endSwim(this); return; } // up out of it onto a rock or a jetty
     const k = moveSwim(this, dt, g.world, g.physics, moving, hard);
@@ -955,12 +969,13 @@ export class Player extends Actor {
     const was = this.bodyYaw, hs = Math.hypot(this.vel.x, this.vel.z);
     if (this.mode !== 'ground') { this.bodyYaw = this.yaw; return; }
     // on foot: nothing of a seat or a saddle is left on him, however he got off (a wreck, a bail-out, dying)
-    if (!this.riding) { this.animState.seat = null; this.animState.riding = false; this.model.body.rotation.x = 0; this.model.body.rotation.y = 0; }
+    if (!this.riding) { this.animState.seat = null; this.animState.riding = false; this.model.body.rotation.x = this.tilt || 0; this.model.body.rotation.y = 0; }
     if (this.chute) {
       this.bodyYaw = this.chute === 'open' ? this.chuteYaw : dampAngle(was, this.yaw, 5, dt);
       this.bank = damp(this.bank, this.chute === 'open' ? this.chuteBank * 0.6 : 0, 5, dt); this.model.body.rotation.z = this.bank; return;
     }
     if (fighting || this.reloadT > 0 || this.useT > 0 || this.lean) this.bodyYaw = dampAngle(was, this.yaw, 18, dt);
+    else if (this.diving && hs < 0.7) this.bodyYaw = dampAngle(was, this.yaw, 3, dt);
     else if (hs > 0.6) this.bodyYaw = dampAngle(was, Math.atan2(-this.vel.x, -this.vel.z), this.prone ? 4 : this.swimming ? 3 : 9, dt);
     else if (Math.abs(angleWrap(this.yaw - was)) > 1.2) this.bodyYaw = dampAngle(was, this.yaw, 4, dt);
     // lean into turns
@@ -1344,6 +1359,7 @@ export class Player extends Actor {
       start.y -= this.dip;
     }
     const desired = _t.set(start.x + rx * shoulder - dx * dist, start.y - dy * dist + (fp ? 0 : 0.15), start.z + rz * shoulder - dz * dist);
+    if (this.under) desired.y = Math.max(desired.y, g.world.heightAt(desired.x, desired.z) + 0.35); // over the bottom looking up: along it, not in against his boots
     const dir = _d.copy(desired).sub(start);
     let len = dir.length();
     dir.divideScalar(len);
@@ -1351,10 +1367,11 @@ export class Player extends Actor {
       const hit = g.physics.raycast(start, dir, len + 0.3);
       if (hit) len = Math.max(0.25, hit.t - 0.3);
       // squeezed right up against the head by a wall behind: see past the body rather than through the helmet
-      if (len < 0.75 && this.alive && !this.riding) this.model.root.visible = false;
+      if (len < (this.under ? 1.3 : 0.75) && this.alive && !this.riding) this.model.root.visible = false;
     }
     cam.position.copy(start).addScaledVector(dir, len);
-    if (g.world.inWater(cam.position.x, cam.position.z, g.world.heightAt(cam.position.x, cam.position.z))) cam.position.y = Math.max(cam.position.y, g.world.waterLevel(cam.position.x, cam.position.z) + 0.22); // never under the water
+    if (this.under) cam.position.y = Math.min(cam.position.y, this.level - 0.25); // under with him: the surface is crossed in one go, never cut through by the picture
+    else if (g.world.inWater(cam.position.x, cam.position.z, g.world.heightAt(cam.position.x, cam.position.z))) cam.position.y = Math.max(cam.position.y, g.world.waterLevel(cam.position.x, cam.position.z) + 0.22); // never under the water
     cam.lookAt(cam.position.x + dx, cam.position.y + dy, cam.position.z + dz);
     if (fp) {
       if (this.lean) cam.rotateZ(-this.lean * 0.16);

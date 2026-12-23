@@ -408,6 +408,14 @@ export class Effects {
   }
 
   // A round striking something: what flies off depends on what it is.
+  // A body going into the water or coming out of it: drops thrown out low all round him, no spout. k: 0 a step in, 1 a fall
+  wallow(at, k) {
+    for (let i = 0, n = 14 + k * 20; i < n; i++) {
+      const p = this.particles[this.pi++ % this.particles.length], a = Math.random() * 6.283, r = 0.22 + Math.random() * 0.2, v = 0.7 + Math.random() * (0.7 + k * 1.4);
+      p.pos.set(at.x + Math.cos(a) * r, at.y + 0.02, at.z + Math.sin(a) * r); p.vel.set(Math.cos(a) * v, 0.8 + Math.random() * (0.9 + k * 1.8), Math.sin(a) * v);
+      p.grav = 9.8; p.color.setHex(0xc4d0d3).multiplyScalar(0.8 + Math.random() * 0.3); p.life = p.max = 0.3 + Math.random() * 0.2 + k * 0.2; p.size = 0.5 + Math.random() * 0.45;
+    }
+  }
   // surf: 'metal' | 'wood' | 'cloth' | 'water' | 'ground' | 'snow' | anything else (stone, concrete)
   // tint: the colour of the ground there, for dirt, sand and snow
   impact(pos, normal, surf, tint) {

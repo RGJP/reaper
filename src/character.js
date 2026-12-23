@@ -486,7 +486,7 @@ export class CharacterModel {
     // stopped in deep water, more upright, treading it. (swim.js says how far he is into it.)
     const swim = onFeet && !vault ? s.swim || 0 : 0;
     if (swim > 0) {
-      const S = (this.stk = sample(STROKE.body, s.stroke, this.stk)), tread = (this.tread = (this.tread || 0) + ((1 - s.swimGo) * ease(1.3, 2.1, s.deep) - (this.tread || 0)) * fade(4)), idle = 1 - s.swimGo;
+      const S = (this.stk = sample(STROKE.body, s.stroke, this.stk)), tread = (this.tread = (this.tread || 0) + ((1 - s.swimGo) * ease(1.3, 2.1, s.deep) * (s.under ? 0.45 : 1) - (this.tread || 0)) * fade(4)), idle = 1 - s.swimGo;
       const rise = lerp(S[0], 0.35 + breath * 0.08, idle), to = (a, b) => lerp(a, b, swim);
       hipsY = to(hipsY, lerp(0.38 + 0.01 * rise, 0.02 + breath * 0.012, tread)); hipsZ = to(hipsZ, lerp(0.16, 0.02, tread)); hipsX = to(hipsX, 0);
       hipsRX = to(hipsRX, lerp(-1.5 + 0.19 * rise, -0.42, tread)); torsoRX = to(torsoRX, lerp(0.05 + 0.25 * rise, 0.06, tread));

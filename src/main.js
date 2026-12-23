@@ -10,6 +10,7 @@ import { Helicopter } from './heli.js';
 import { HEAT } from './body.js';
 import { mulberry32, lerp } from './util.js';
 import { World, HALF } from './world.js';
+import { Underwater } from './underwater.js';
 import { Physics } from './physics.js';
 import { Recon } from './recon.js';
 import { ViewModel } from './viewmodel.js';
@@ -180,7 +181,7 @@ function settingsHTML() {
 }
 // Controls by what they are for, drawn as key caps.
 const CONTROL_GROUPS = [
-  ['Movement', [['W A S D', 'move'], ['Space', 'jump · vault · climb'], ['Shift', 'sprint'], ['C / Ctrl', 'crouch'], ['X', 'prone'], ['Q', 'swap shoulder']]],
+  ['Movement', [['W A S D', 'move'], ['Space', 'jump · vault · climb'], ['Shift', 'sprint'], ['C / Ctrl', 'crouch'], ['X', 'prone'], ['In water', 'C dives · swim where you look · Space up'], ['Q', 'swap shoulder']]],
   ['Combat', [['LMB', 'fire · use item'], ['RMB', 'aim down sights'], ['Q / E', 'lean while aiming'], ['Shift', 'zoom in while aiming'], ['T', 'aiming: mark for your teammate · again: execute'], ['Y', 'clear the mark'], ['R', 'reload'], ['Z', 'semi / full auto'], ['F', 'frag: hold to aim, release'], ['Mouse 3', 'knife takedown'], ['G', 'interrogate from behind · drag body']]],
   ['Recon & kit', [['Aim / drone', 'enemies get marked on the map'], ['N', 'recon drone'], ['L', 'nods · thermal'], ['1 – 4', 'rifle · SMG · DMR · pistol'], ['V', 'MK18 magnifier in / out'], ['H', 'helicopter beside you'], ['5 – 6', 'dressing · plate'], ['7 8 9', 'frag · smoke · flashbang'], ['0', 'bullet casing: throw it to draw a guard']]],
   ['Vehicles', [['E', 'interact · drive · fly'], ['B', 'call the motorbike'], ['Heli', 'mouse heading · Space / C up, down'], ['Chute', 'Space opens · A / D steer · S flare']]],
@@ -188,7 +189,7 @@ const CONTROL_GROUPS = [
 ];
 // The same, for a touch screen.
 const TOUCH_GROUPS = [
-  ['Movement', [['Left thumb', 'move: touch anywhere on the left'], ['Push out', 'past the ring to sprint'], ['▲', 'jump · vault · climb'], ['▼', 'crouch · again for prone · again to stand']]],
+  ['Movement', [['Left thumb', 'move: touch anywhere on the left'], ['Push out', 'past the ring to sprint'], ['▲', 'jump · vault · climb'], ['▼', 'crouch · again for prone · again to stand'], ['In water', '▼ dives · swim where you look · ▼ ▲ down, up']]],
   ['Combat', [['Right thumb', 'look: drag anywhere on the right'], ['Fire', 'hold to fire, drag to aim'], ['Aim', 'aim down sights on / off'], ['Mark', 'aiming: your teammate holds on him'], ['Exec', 'he shoots · so does firing yourself · ✕ clears it'], ['Reload', 'reload'], ['Knife', 'shows when a takedown is on']]],
   ['Kit', [['Hotbar', 'tap a slot to switch'], ['Use', 'pick up · drive · hold to open · hold to apply a dressing or plate'], ['Grab', 'drag a body · interrogate'], ['2×', 'MK18 magnifier in / out'], ['Nods / Drone', 'under the minimap'], ['⋯', 'bike, fire mode and the rest']]],
   ['Interface', [['Minimap', 'tap for the map'], ['Map', 'tap to set a waypoint'], ['Objective', 'tap for the briefing'], ['II', 'pause']]],
@@ -326,6 +327,7 @@ class Game {
     this.touch = TOUCH ? new TouchControls(this) : null;
     this.aimAssist = TOUCH ? new AimAssist(this) : null;
     this.beat = new Beat();
+    this.deep = new Underwater(this.scene, this.world); // what a diver sees
     this.stage = new Stage(this); // the start screen's picture, and the opening's (stage.js)
 
     // Fit the canvas to the window. Phones turning to landscape fire 'resize' before the new size is
@@ -834,7 +836,7 @@ class Game {
     this.tutorial.update(dt);
     if (!paused) this.step(dt); else this.player.coinAim = this.player.fragAim = false;
     this.updateAtmosphere(dt);
-    this.world.update(dt, this.camera.position, this.scene.fog.far, this.camera);
+    this.world.update(dt, this.camera.position, this.seeFar, this.camera); // (what stands ashore stays ready for when a diver comes up)
     this.shadows(this.player.pos);
     const scoped = this.scope.active;
     if (scoped) this.scope.sync();
@@ -900,6 +902,7 @@ class Game {
     const mist = this.stage.on && this.stage.mist; if (mist) { fog.color.copy(mist.color); fog.near = mist.near; fog.far = mist.far; }
     // a thermal sight sees no further than the eye: what is far off sinks into the same cold grey as the sky behind it
     if (this.optic === 'thermal') fog.color.setRGB(0.05, 0.05, 0.05);
+    this.seeFar = fog.far; if (this.deep) this.deep.update(dt, this);
     this.world.setSkyHorizon(fog.color);
     this.weather.update(dt, cam, this.world.biomeAt(cam.x, cam.z), this.post.tall, wx ? wx.rain : 0, this.world.houses);
     // rain hiss (audio.setRain) is off for now: the white noise sounded bad

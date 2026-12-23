@@ -144,12 +144,12 @@ export class TouchControls {
     if (a.mouse) { i.mouse.l = true; i.mPressed.l = true; }
     else if (a.aim) { this.aimOn = swapped || !this.aimOn; if (this.aimOn) i.mPressed.r = true; }
     else if (a.tap) this.tap(a.tap);
-    else if (a.cycle && !this.g.player.riding && !this.g.recon.drone.on) {
+    else if (a.cycle && !this.g.player.swimming && !this.g.player.riding && !this.g.recon.drone.on) {
       // on foot the down button steps through the stances: standing, crouched, prone, and up again
       const pl = this.g.player;
       this.tap(pl.prone || pl.crouch ? 'KeyX' : 'KeyC');
     }
-    else if (a.hold) this.press(a.hold); // flying, the button is held to sink
+    else if (a.hold) this.press(a.hold); // flying or swimming, the button is held to go down
   }
 
   move(e) {

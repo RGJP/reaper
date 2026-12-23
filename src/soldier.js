@@ -145,7 +145,7 @@ export class Soldier extends Actor {
   perceive() {
     const g = this.game, pl = g.player, since = Math.min(0.7, g.time - this.senseAt); this.senseAt = g.time;
     let seen = false, showing = 0;
-    if (pl.alive && pl.mode === 'ground') {
+    if (pl.alive && pl.mode === 'ground' && !pl.under) {
       const dx = pl.pos.x - this.pos.x, dz = pl.pos.z - this.pos.z, d = Math.hypot(dx, dz), fight = this.state === 'combat';
       const recent = g.time - this.attackedAt < 4, keen = fight ? 1 : this.prof.keen;
       let maxD = this.R.sight * this.prof.sight * keen * (fight ? 1.6 : this.calm ? 1 : 1.25) * (g.wx ? g.wx.sight : 1) * (g.tod && g.tod.night && !pl.lit && !(d < 32 && Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw)) < 0.3) ? 0.42 : 1); // in the dark, unless caught in the torch beam
@@ -899,7 +899,7 @@ export class Soldier extends Actor {
     const ax = dt > 0 ? wx * q / dt : 0, az = dt > 0 ? wz * q / dt : 0, sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     this.leanF = damp(this.leanF, -ax * sy - az * cy, 9, dt); this.leanR = damp(this.leanR, ax * cy - az * sy, 9, dt);
     if (!swims && !speed && this.onGround && Math.abs(this.vel.x) + Math.abs(this.vel.z) < 0.02) { this.vel.set(0, 0, 0); this.height = this.crouch ? 1.3 : 1.8; return; } // standing still costs nothing
-    if (swims) moveSwim(this, dt, g.world, P, speed > 0.2, speed > 1.6); else {
+    if (swims) moveSwim(this, dt, g.world, P, speed > 0.2, speed > 3.2); else {
     const x0 = this.pos.x, z0 = this.pos.z; this.vel.y -= GRAV * dt;
     if (!this.mate && g.world.inWater(this.pos.x, this.pos.z, this.pos.y) && this.pos.y < g.world.waterLevel(this.pos.x, this.pos.z) - 1.3) this.vel.y = Math.min(this.vel.y + GRAV * 1.25 * dt, 4.2);
     this.height = this.crouch ? 1.3 : 1.8;

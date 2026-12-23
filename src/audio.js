@@ -64,7 +64,8 @@ export class Audio {
     const comp = this.ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.knee.value = 8; comp.ratio.value = 5; comp.attack.value = 0.002; comp.release.value = 0.2;
     // and a filter that closes down when a blast goes off close by: the world goes dull and far away
     this.deaf = this.ctx.createBiquadFilter(); this.deaf.type = 'lowpass'; this.deaf.frequency.value = 20000; this.deaf.Q.value = 0.4;
-    this.master.connect(this.deaf).connect(comp).connect(this.ctx.destination);
+    this.dull = this.ctx.createBiquadFilter(); this.dull.type = 'lowpass'; this.dull.frequency.value = 20000; this.dull.Q.value = 0.4; // (and one for his head under water)
+    this.master.connect(this.deaf).connect(this.dull).connect(comp).connect(this.ctx.destination);
     const len = this.ctx.sampleRate * 1.0;
     this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
     const d = this.noise.getChannelData(0);
@@ -277,10 +278,10 @@ export class Audio {
   glass(p, vol = 0.8) { if (!this.ctx) return; const { node } = this._out(p); this._sample('glass', node, this.ctx.currentTime, vol, { vary: 0.1 }); } // a lamp shot out
   metal(p, vol = 0.9) { if (!this.ctx) return; const { node } = this._out(p); this._sample('hit_metal', node, this.ctx.currentTime, vol, { vary: 0.12 }); }
   // a round into water: a sharp slap, then the spray falling back
-  splash(p) {
+  splash(p, k = 1) {
     if (!this.ctx) return;
     const sp = this._spatial(p); if (sp.gain < 0.06) return;
-    const { node } = this._out(p), t = this.ctx.currentTime, v = 0.4 + Math.random() * 0.15;
+    const { node } = this._out(p), t = this.ctx.currentTime, v = (0.4 + Math.random() * 0.15) * k;
     this._noise(node, t, 0.05, 2600, 1.4, v); this._noise(node, t + 0.03, 0.35, 1500, 0.8, v * 0.35); this._tone(node, t, 0.08, 420, 160, v * 0.3, 'sine');
   }
   // a wading step or a stroke: a soft wet slosh, no sharp crack of a splash
@@ -535,6 +536,8 @@ export class Audio {
     else if (kind === 'tree') { this._noise(node, t, 0.05, 1100, 1.5, v); this._tone(node, t, 0.05, 260, 140, v * 0.5, 'triangle'); }
     else { this._noise(node, t, 0.04, 3200, 1.2, v * 1.1); this._noise(node, t + 0.01, 0.12, 1800, 4, v * 0.25); }
   }
+  // His head goes under, or comes up: everything is far off and muffled down there.
+  submerge(on) { if (this.ctx && this.dull) this.dull.frequency.setTargetAtTime(on ? 520 : 20000, this.ctx.currentTime + (on ? 0.12 : 0), on ? 0.06 : 0.03); }
   // Concussed by a blast: the top end goes, then slowly comes back, with a ring in the ears.
   concuss(k) {
     if (!this.ctx || !this.deaf) return;

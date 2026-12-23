@@ -687,14 +687,16 @@ export class World {
       const l = Math.hypot(hx, 1, hz);
       nrm[i * 3] = -hx / l; nrm[i * 3 + 1] = 1 / l; nrm[i * 3 + 2] = -hz / l;
     }
-    this.colors = col; // reused by the HUD map
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    this.lieAt = lies; this.colors = col; // reused by the HUD map
+    this.uDive = { value: new THREE.Vector4() }; // under water (underwater.js): on, the level, the light, the time
+    const mat = (this.groundMat = new THREE.MeshLambertMaterial({ vertexColors: true }));
     mat.onBeforeCompile = (sh) => {
+      sh.uniforms.uDive = this.uDive;
       // The two things that lie thickest here (grass, leaves, soil, sand, snow), the higher parts of one showing
       // through the other along a ragged edge; rock on the steep parts, seen from the side so it never stretches.
       sh.uniforms.uNoise = { value: noiseMap }; sh.uniforms.uTime = this.skyUniforms.uTime; surfUniforms(sh);
       sh.vertexShader = 'attribute vec4 lie; varying vec4 vLie; varying vec3 vOp; varying vec3 vOn;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vOp = position; vOn = normal; vLie = lie;');
-      sh.fragmentShader = 'uniform sampler2D uNoise; uniform float uTime; varying vec4 vLie; varying vec3 vOp; varying vec3 vOn;\n' + GUST_GLSL + SURF_GLSL + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      sh.fragmentShader = 'uniform sampler2D uNoise; uniform float uTime; uniform vec4 uDive; varying vec4 vLie; varying vec3 vOp; varying vec3 vOn;\n' + GUST_GLSL + SURF_GLSL + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
         vec3 patch3 = texture2D(uNoise, vOp.xz * 0.043).rgb; float broad = texture2D(uNoise, vOp.xz * 0.0113).r;
         // the thickest (A) and the next (B): how much of it, and which scan. (Kept out of an array: picking from one by number is slow.)
         float w0 = vLie.x, w1 = vLie.y, w2 = vLie.z, w3 = vLie.w, snowy = max(0.0, 1.0 - dot(vLie, vec4(1.0)));
@@ -726,7 +728,11 @@ export class World {
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.1, 0.092, 0.085), bare * snowy);
         }
         diffuseColor.rgb *= gc * (0.86 + broad * 0.32);
-        float gw = w0 * (1.0 - steep); if (gw > 0.0) diffuseColor.rgb *= 1.0 + 0.17 * gust(vOp.xz, uTime) * gw; // gusts rolling over the grassland, the blades showing their pale side`)
+        float gw = w0 * (1.0 - steep); if (gw > 0.0) diffuseColor.rgb *= 1.0 + 0.17 * gust(vOp.xz, uTime) * gw; // gusts rolling over the grassland, the blades showing their pale side
+        if (uDive.x > 0.0) { // light gathered by the waves into a net that plays over the bottom
+          float dp = uDive.y - vOp.y, na = texture2D(uNoise, vOp.xz * 0.075 + uDive.w * 0.011).r - texture2D(uNoise, vOp.zx * 0.083 - uDive.w * 0.013).r, nb = texture2D(uNoise, vOp.zx * 0.14 + uDive.w * 0.016).r - texture2D(uNoise, vOp.xz * 0.15 - uDive.w * 0.014).r;
+          diffuseColor.rgb *= 1.0 + step(0.0, dp) * uDive.z * exp(-max(dp, 0.0) * 0.13) * ((1.0 - smoothstep(0.0, 0.07, abs(na))) * 0.75 + (1.0 - smoothstep(0.0, 0.06, abs(nb))) * 0.5 - 0.2);
+        }`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         normal = normalize(normal + mat3(viewMatrix) * dn);`);
     };
@@ -775,6 +781,24 @@ export class World {
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(tc, 3)); g.setAttribute('normal', new THREE.BufferAttribute(tn, 3)); g.setAttribute('lie', new THREE.BufferAttribute(tl, 4, true)); g.setIndex(idx); g.computeBoundingSphere();
       const m = new THREE.Mesh(g, mat); m.renderOrder = 20; this.scene.add(m); this.cull(m, ex * HALF, ez * HALF, HALF + 40);
     }
+  }
+
+  // The bed of the open sea from where the strips above end to past where anyone can swim. Only a diver ever sees it.
+  buildSeaFloor() {
+    const E = HALF + 16, line = []; for (let v = -HALF; v <= HALF; v += 10) line.push(v); for (const o of [16, 34, 50, 70, 95, 125, 160, 560]) { line.push(HALF + o); line.unshift(-HALF - o); }
+    const N = line.length, n = N * N, pos = new Float32Array(n * 3), tc = new Float32Array(n * 3), tn = new Float32Array(n * 3), tl = new Uint8Array(n * 4), idx = [], out = (v) => Math.abs(v) > HALF;
+    const cell = (a, b) => (a + b) / 2;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const v = j * N + i, x = line[i], z = line[j]; tn[v * 3 + 1] = 1; tl[v * 4 + 3] = 0;
+      const gi = clamp(Math.round((z + HALF) / CS), 0, RES) * W1 + clamp(Math.round((x + HALF) / CS), 0, RES);
+      pos[v * 3] = x; pos[v * 3 + 1] = out(x) || out(z) || Math.abs(x) === HALF || Math.abs(z) === HALF ? this.heightAt(x, z) : 0; pos[v * 3 + 2] = z;
+      if (Math.max(Math.abs(x), Math.abs(z)) === E && Math.min(Math.abs(x), Math.abs(z)) < HALF) pos[v * 3 + 1] -= 0.4; // (starts in under the end of the strips, so there is no seam)
+      for (let k = 0; k < 3; k++) tc[v * 3 + k] = this.colors[gi * 3 + k];
+      for (let k = 0; k < 4; k++) tl[v * 4 + k] = this.lieAt[gi * 4 + k];
+      if (i < N - 1 && j < N - 1) { const cx = Math.abs(cell(x, line[i + 1])), cz = Math.abs(cell(z, line[j + 1])); if (Math.max(cx, cz) > E || (cx > HALF && cz > HALF)) idx.push(v, v + N, v + 1, v + N, v + N + 1, v + 1); }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(tc, 3)); g.setAttribute('normal', new THREE.BufferAttribute(tn, 3)); g.setAttribute('lie', new THREE.BufferAttribute(tl, 4, true)); g.setIndex(idx);
+    const m = new THREE.Mesh(g, this.groundMat); m.renderOrder = 20; m.frustumCulled = false; m.matrixAutoUpdate = false; m.visible = false; this.scene.add(m); this.lieAt = null; return m;
   }
 
   buildSky() {
