@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { makeCanopy, wind } from './canopy.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Actor, GRAV } from './actor.js';
-import { PLAYER_OUTFIT } from './character.js';
+import { DIVER_OUTFIT, PLAYER_OUTFIT } from './character.js';
 import { reloadSounds } from './guns.js';
 import { WEAPONS, HEALS, CALIBRES, fireWeapon, itemName, RARITY, itemRarity, GRENADES } from './weapons.js';
 import { seeThrough } from './physics.js';
@@ -142,6 +142,7 @@ export class Player extends Actor {
     if (this.nodNext && this.nodT >= 1) { g.setOptic(this.nodNext); this.nodNext = null; g.audio.click(); } // locked down: the tubes come on
     const e = this.nodT * this.nodT * (3 - 2 * this.nodT);
     this.nods.rotation.x = NODS_UP * (1 - e) - Math.sin(Math.PI * this.nodT) * 0.08; // a little overshoot as it snaps
+    this.nods.position.z = -0.152 - (this.under ? 0.026 * e : 0); // (clear of the diver's mask)
   }
   // Arrive on the island: standard kit, full health.
   deploy(x, z, y, yaw) {
@@ -1300,6 +1301,7 @@ export class Player extends Actor {
 
   updateCamera(dt) {
     const g = this.game, cam = g.camera;
+    if (this.model.wear(this.under ? DIVER_OUTFIT : PLAYER_OUTFIT) && this.alive) g.audio.gear(); // (changed on the frame the view goes through the surface, so it is never seen to happen)
     g.recon.pose(this, dt);
     if (g.recon.drone.on && g.recon.camMix >= 1) {
       this.fp = this.scoped = false; this.model.root.visible = true;

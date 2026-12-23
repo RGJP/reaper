@@ -493,8 +493,11 @@ export function buildSoldier(o, fine = true) {
 
   }
   if (oper) {
+    // (a diver has his cylinder there instead)
     // special-forces assault pack (Crye style): a slim, tall main bag riding high and tight on the back,
     // a zip-on front panel of laser-cut webbing, side compression straps and a grab handle on top
+    if (o.dive) scuba(S, { H, Hz, fine });
+    else {
     const PK = '#cfc6a8', PD = '#c3b998', WB = '#4a4c3a';
     S.chunk(0.3, 0.42, 0.14, 0, 1.33, 0.238, PK, 'torso', { cam: 0.9, cut: 0.3, top: 0.88 }); // main bag
     S.chunk(0.262, 0.07, 0.13, 0, 1.55, 0.235, PD, 'torso', { cam: 0.9, cut: 0.5 }); // rounded top
@@ -516,15 +519,16 @@ export function buildSoldier(o, fine = true) {
       S.bar([0.1, 1.5, 0.2], [0.14, 1.58, 0.06], 0.011, 0.011, '#3b3a2e', 'torso'); S.bar([0.14, 1.58, 0.06], [0.145, 1.44, -0.135], 0.011, 0.009, '#3b3a2e', 'torso'); // drinking tube
       S.bar([-0.11, 1.5, 0.24], [-0.12, 1.84, 0.29], 0.007, 0.004, C.black, 'torso', { seg: 5 }); // radio whip
     }
+    }
     // shemagh wrapped round the neck
     const [sc, sd] = o.scarf || ['#7d7657', '#69634a'];
     S.loft([
       [0, 1.565, 0.006, 0.13, 0.118, 'torso', sd, 0.5], [0, 1.588, 0.0, 0.125, 0.122, 'torso', sc, 0.5, { dy: (c) => 0.014 * c }], [0, 1.612, 0.0, 0.108, 0.108, 'torso', sd, 0.5, { dy: (c, t) => 0.012 * c + 0.006 * Math.sin(t * 4) }],
       [0, 1.628, 0.0, 0.1, 0.104, mix('torso', 'head', 0.25), sc, 0.5, { dy: (c) => 0.014 * c }], [0, 1.65, 0.002, 0.09, 0.094, mix('torso', 'head', 0.4), sc, 0.5, { dy: (c) => 0.016 * c }], [0, 1.655, 0.004, 0.074, 0.078, mix('torso', 'head', 0.5), sd, 0.5, { dy: (c) => 0.016 * c }],
     ], { seg: fine ? 14 : 8, cap0: false, cap1: false });
-    S.chunk(0.13, 0.11, 0.03, 0.01, 1.548, -0.125, sc, 'torso', { cam: 0.5, cut: 0.4, rx: 0.5, rz: 0.12, top: 1.15 });
-    if (fine) S.chunk(0.05, 0.1, 0.02, 0.05, 1.5, -0.168, sd, 'torso', { cam: 0.5, rz: 0.25, rx: 0.12, top: 1.3 });
-    helmet(S, { H, Hz, fine, shell: o.shell || '#e2d9bd', cam: o.shellCam ?? 0.85, rail: '#3b3a31', highCut: true, ears: '#54563f', trim: true });
+    if (!o.dive) S.chunk(0.13, 0.11, 0.03, 0.01, 1.548, -0.125, sc, 'torso', { cam: 0.5, cut: 0.4, rx: 0.5, rz: 0.12, top: 1.15 });
+    if (fine && !o.dive) S.chunk(0.05, 0.1, 0.02, 0.05, 1.5, -0.168, sd, 'torso', { cam: 0.5, rz: 0.25, rx: 0.12, top: 1.3 });
+    helmet(S, { H, Hz, fine, shell: o.shell || '#e2d9bd', cam: o.shellCam ?? 0.85, rail: '#3b3a31', highCut: true, ears: '#54563f', trim: true, mic: !o.dive });
   } else if (o.helmet) {
     helmet(S, { H, Hz, fine, shell: o.helmet, cam: 0.5, rail: '#24262a', ears: '#26282a', goggles: true });
   } else if (o.cap) {
@@ -635,7 +639,7 @@ function headMesh(S, o, { H, Hz, fine, skin, hair, oper }) {
       S.chunk(0.026, 0.0055, 0.009, s * 0.032, H + 0.2045, Hz - 0.089, skin, 'head', { cut: 0.4, ry: s * 0.2, rx: -0.3 });
       S.chunk(0.032, 0.006, 0.008, s * 0.034, H + 0.219, Hz - 0.099, hair, 'head', { cut: 0.4, ry: s * 0.28, rz: s * -0.1 });
     }
-  } else glasses(S, { H, Hz, fine, tint: oper ? '#10180f' : '#0c0e11' });
+  } else if (!o.dive) glasses(S, { H, Hz, fine, tint: oper ? '#10180f' : '#0c0e11' });
 }
 // Wraparound shooting glasses: two dark lenses in one curve round the face, a frame along the top edge only,
 // and arms back to the ears.
@@ -655,8 +659,41 @@ function glasses(S, { H, Hz, fine, tint }) {
   }
 }
 
+// A combat diver's kit, in place of the pack, the glasses and the microphone: one cylinder on a plate, its valve and hoses, the
+// regulator in his mouth and a low black mask.
+function scuba(S, { H, Hz, fine }) {
+  const TANK = '#5a625c', STEEL = '#8f9698', RUB = '#191a1b', BAND = '#2a2c28', GLASS = '#16343c', z = 0.282, seg = fine ? 20 : 8;
+  Object.assign(S.of, { [TANK]: 'paint', [STEEL]: 'paint', [RUB]: 'rubber', [BAND]: 'nylon', [GLASS]: 'lens' });
+  const cyl = (y, r, c) => [0, y, z, r, r, 'torso', c];
+  S.loft([cyl(1.0, 0.07, TANK), cyl(1.01, 0.086, TANK), cyl(1.04, 0.09, TANK), cyl(1.25, 0.09, TANK), cyl(1.45, 0.09, TANK), cyl(1.484, 0.084, TANK), cyl(1.51, 0.068, TANK), cyl(1.528, 0.044, TANK), cyl(1.538, 0.022, TANK)], { seg });
+  S.loft([cyl(0.99, 0.08, RUB), cyl(0.996, 0.094, RUB), cyl(1.07, 0.094, RUB), cyl(1.072, 0.09, RUB)], { seg }); // the boot it stands in
+  S.chunk(0.2, 0.4, 0.034, 0, 1.31, 0.183, BAND, 'torso', { cut: 0.4 }); // back plate, and the bands round the cylinder
+  for (const y of [1.18, 1.4]) { S.loft([cyl(y - 0.022, 0.0935, BAND), cyl(y + 0.022, 0.0935, BAND)], { seg, cap0: false, cap1: false }); S.chunk(0.045, 0.034, 0.014, 0.045, y, z + 0.086, STEEL, 'torso', { cut: 0.3, ry: 0.5 }); for (const s of [-1, 1]) S.chunk(0.014, 0.044, 0.1, s * 0.088, y, 0.235, BAND, 'torso', { cut: 0.3 }); }
+  for (const s of [-1, 1]) S.chunk(0.05, 0.022, 0.15, s * 0.098, 1.555, 0.115, BAND, 'torso', { cut: 0.4, rx: -0.5 }); // shoulder straps
+  // valve, its knob, and the first stage clamped on it
+  S.bar([0, 1.53, z], [0, 1.585, z], 0.017, 0.015, STEEL, 'torso', { seg: 8 }); S.bar([-0.02, 1.566, z], [-0.058, 1.566, z], 0.01, 0.01, STEEL, 'torso', { seg: 6 }); S.bar([-0.056, 1.566, z], [-0.078, 1.566, z], 0.02, 0.018, RUB, 'torso', { seg: 8 });
+  S.bar([0, 1.566, z - 0.012], [0, 1.566, z - 0.062], 0.019, 0.017, STEEL, 'torso', { seg: 8 });
+  // a hose follows both the back and the head, so it bends as he turns and never comes off
+  const hose = (pts, r, w) => {
+    const n = fine ? 18 : 6, k = fine ? 6 : 4, g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => V(...p))), n, r, k), at = S.count; S.add(g, RUB, 'torso');
+    if (w) for (let i = 0; i <= n; i++) { const h = Math.round(ss(w[0], w[1], i / n) * 255); for (let j = 0; j <= k; j++) { const v = (at + i * (k + 1) + j) * 4; S.si[v + 1] = S.bones.head; S.sw[v] = 255 - h; S.sw[v + 1] = h; } }
+  };
+  hose([[0.014, 1.566, z - 0.05], [0.09, 1.612, 0.215], [0.165, 1.635, 0.09], [0.172, 1.64, -0.03], [0.135, H + 0.092, -0.125], [0.075, H + 0.125, -0.158], [0.03, H + 0.134, -0.148]], 0.0085, [0.42, 0.85]); // to the regulator
+  hose([[-0.014, 1.566, z - 0.05], [-0.09, 1.605, 0.2], [-0.15, 1.6, 0.07], [-0.158, 1.53, -0.07], [-0.148, 1.43, -0.15]], 0.0075); // to the gauge on his chest
+  S.chunk(0.05, 0.075, 0.024, -0.146, 1.4, -0.16, RUB, 'torso', { cut: 0.4, rx: 0.1 });
+  // the regulator: mouthpiece, the round second stage with its button, the exhaust below it
+  const disc = (r, d, y, zz, c) => S.add(new THREE.CylinderGeometry(r * 0.9, r, d, fine ? 14 : 7), c, 'head', { m: new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, H + y, Hz + zz) });
+  S.chunk(0.036, 0.02, 0.03, 0, H + 0.137, Hz - 0.114, RUB, 'head', { cut: 0.4 }); disc(0.034, 0.03, 0.132, -0.139, RUB); disc(0.02, 0.008, 0.132, -0.157, STEEL); S.chunk(0.074, 0.02, 0.028, 0, H + 0.102, Hz - 0.132, RUB, 'head', { cut: 0.45 });
+  // the mask: a soft skirt sealed round eyes and nose, one dark pane, the nose pocket, the strap back under the helmet
+  const m = (y, a, b, c, o = {}) => [0, H + y, Hz, a, b, 'head', c, 0, { e: 2.7, ...o }];
+  S.loft([m(0.153, 0.05, 0.108, RUB), m(0.157, 0.066, 0.131, RUB), m(0.168, 0.075, 0.138, RUB), m(0.2, 0.0805, 0.14, RUB), m(0.219, 0.0795, 0.138, RUB), m(0.228, 0.074, 0.131, RUB), m(0.231, 0.064, 0.108, RUB)], { seg: fine ? 22 : 8, from: 0.27, to: 0.73 });
+  S.loft([m(0.1755, 0.0765, 0.1405, GLASS), m(0.18, 0.0785, 0.1432, GLASS), m(0.212, 0.0805, 0.1432, GLASS), m(0.217, 0.0795, 0.1395, GLASS)], { seg: fine ? 18 : 6, from: 0.335, to: 0.665 });
+  S.chunk(0.036, 0.036, 0.03, 0, H + 0.17, Hz - 0.137, RUB, 'head', { cut: 0.4, top: 0.6 });
+  for (const s of [-1, 1]) S.bar([s * 0.079, H + 0.2, Hz - 0.03], [s * 0.088, H + 0.203, Hz + 0.03], 0.011, 0.009, RUB, 'head', { seg: 6, flat: 0.5 });
+}
+
 // Ballistic helmet. High-cut ones leave the ears free for a headset.
-function helmet(S, { H, Hz, fine, shell, cam, rail, highCut = false, ears, trim, goggles }) {
+function helmet(S, { H, Hz, fine, shell, cam, rail, highCut = false, ears, trim, goggles, mic = true }) {
   const seg = fine ? 18 : 10, z = Hz + 0.006, black = '#1c1d1c';
   // the rim: high over the ears (st = ±1), low at the back (ct = 1)
   const rim = (c, t) => (highCut ? 0.022 * Math.max(0, 1 - Math.abs(t)) * -(c > 0 ? 2.6 : 0.1) + 0.012 * Math.abs(t) : (c > 0 ? -0.045 * c : 0) - 0.028 * Math.abs(t));
@@ -676,7 +713,7 @@ function helmet(S, { H, Hz, fine, shell, cam, rail, highCut = false, ears, trim,
   }
   if (!fine) return;
   // microphone
-  S.bar([0.112, H + 0.16, Hz - 0.012], [0.088, H + 0.118, Hz - 0.095], 0.005, 0.004, black, 'head', { seg: 4 }); S.chunk(0.024, 0.016, 0.016, 0.078, H + 0.116, Hz - 0.1, black, 'head');
+  if (mic) S.bar([0.112, H + 0.16, Hz - 0.012], [0.088, H + 0.118, Hz - 0.095], 0.005, 0.004, black, 'head', { seg: 4 }); if (mic) S.chunk(0.024, 0.016, 0.016, 0.078, H + 0.116, Hz - 0.1, black, 'head');
   if (!highCut) {
     for (const s of [-1, 1]) S.add(new THREE.CylinderGeometry(0.008, 0.008, 0.006, 8), black, 'head', { m: new THREE.Matrix4().makeRotationZ(s * -Math.PI / 2).setPosition(s * 0.112, H + 0.245, z) });
     if (!goggles) {

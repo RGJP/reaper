@@ -7,7 +7,7 @@ import { Reef } from './reef.js';
 import { noiseMap } from './surface.js';
 import { clamp, lerp } from './util.js';
 
-const BUBBLES = 64, SPECKS = 140, BOX = 14;
+const BUBBLES = 96, SPECKS = 140, BOX = 14;
 const _c = new THREE.Color(), _h = new THREE.Vector3();
 const WATERS = { sea: ['#2a7f8f', '#0a3644', 40], lake: ['#2f7272', '#0f3138', 24], murky: ['#4a5433', '#232b1a', 11] }; // near the surface, deep down, how far one sees
 
@@ -63,9 +63,9 @@ export class Underwater {
     if (on) this.next = 0; else for (const b of this.bub) b.y = -999;
   }
   // let go of some air at a place
-  breathe(p, n) {
+  breathe(p, n, wide = 0.16) {
     for (let i = 0; i < n; i++) {
-      const b = this.bub[this.i++ % BUBBLES], R = () => (Math.random() - 0.5) * 0.16;
+      const b = this.bub[this.i++ % BUBBLES], R = () => (Math.random() - 0.5) * wide;
       b.x = p.x + R(); b.y = p.y + R() + 0.05; b.z = p.z + R(); b.v = 0.35 + Math.random() * 0.55; b.t = Math.random() * 6; b.w = 0.12 + Math.random() * 0.25;
     }
   }
@@ -76,13 +76,14 @@ export class Underwater {
     if (!under) return;
     const W = this.world, cam = g.camera.position, level = pl.level, u = this.u, L = W.seaAt(pl.pos.x, pl.pos.z) ? null : W.lakeAt(pl.pos.x, pl.pos.z), K = WATERS[!L ? 'sea' : L.murky ? 'murky' : 'lake'];
     this.time += dt; u.uTime.value = this.time; u.uAir.value.copy(fog.color); u.uPx.value = g.renderer.domElement.height;
-    const deep = clamp((level - cam.y) / 14, 0, 1), light = lerp(0.07, 1, clamp(W.skyUniforms.uLight.value, 0, 1));
+    const deep = clamp((level - cam.y) / 14, 0, 1), light = lerp(0.14, 1, clamp(W.skyUniforms.uLight.value, 0, 1));
     fog.color.set(K[0]).lerp(_c.set(K[1]), Math.sqrt(deep)).multiplyScalar(light); fog.near = -5; fog.far = K[2] * (1 - 0.3 * deep);
     u.uWater.value.copy(fog.color); u.uNear.value = 0; u.uFar.value = fog.far;
     W.uDive.value.set(1, level, light * (1 - 0.8 * (g.wx ? g.wx.cover || 0 : 0)), this.time);
     this.top.position.set(cam.x, level, cam.z);
     // he breathes out now and then, more when he works
-    if ((this.next -= dt) <= 0) { pl.model.head.getWorldPosition(_h); this.breathe(_h, 5 + (Math.random() * 6 | 0)); this.next = pl.sprinting ? 1.6 : 2.8 + Math.random(); }
+    if ((this.next -= dt) <= 0) { pl.model.head.localToWorld(_h.set(0, 0.11, -0.16)); /* (out of the regulator) */ this.breathe(_h, 5 + (Math.random() * 6 | 0)); this.next = pl.sprinting ? 1.6 : 2.8 + Math.random(); }
+    const mate = g.mate; if (mate && mate.on && mate.under && (this.nextM = (this.nextM || 0) - dt) <= 0) { mate.model.head.localToWorld(_h.set(0, 0.11, -0.16)); this.breathe(_h, 5 + (Math.random() * 5 | 0)); this.nextM = 2.6 + Math.random() * 1.2; }
     const A = this.place.array; for (let i = 0; i < BUBBLES; i++) {
       const b = this.bub[i]; if (b.y > -900) { b.t += dt * 5; b.y += b.v * dt; b.x += Math.sin(b.t) * b.w * dt; b.z += Math.cos(b.t * 0.8) * b.w * dt; if (b.y > level - 0.03) b.y = -999; }
       A[i * 3] = b.x; A[i * 3 + 1] = b.y; A[i * 3 + 2] = b.z;

@@ -87,6 +87,7 @@ export class Weather {
   }
 
   setLight(k) { this.u.uLight.value = k; this.light = k; if (this.rain) this.rain.u.uLight.value = k; }
+  hide() { this.mesh.visible = false; if (this.rain) this.rain.mesh.visible = false; } // for this frame
   // w: the biome weights where the camera is [forest, snow, desert, swamp, autumn]
   update(dt, eye, w, height, rain = 0, houses = null) {
     if (houses) this.rooms(eye, houses);

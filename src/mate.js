@@ -15,13 +15,14 @@ import { WEAPONS, fireWeapon, rounds } from './weapons.js';
 import { placeRider, sit } from './vehicle.js';
 import { seeThrough } from './physics.js';
 import { angleWrap, clamp, damp, dampAngle } from './util.js';
-import { endSwim } from './swim.js';
+import { canDive, checkSwim, endSwim, moveDive, startDive, SWIM } from './swim.js';
 
 export const MATE = 'REAPER 2';
 const OUTFIT = {
   key: 'mate', military: true, noHeal: true, skin: '#9c6a4a', hair: '#17110d', beard: 0.3, mask: '#5a5944', gaiter: true, shell: '#6b6d56', shellCam: 0.3, scarf: ['#5f5c47', '#4f4d3b'],
   kit: { vest: '#6f7259', vc: 0.25, pouch: '#7b7a5e', poc: 0.35, pants: '#ddd6c2', web: '#45462f', strap: '#33342a', glove: '#262723', boot: '#4c4033', belt: '#2f3026', knee: '#3a3b2f' },
 };
+export const MATE_DIVER = { ...OUTFIT, key: 'matediver', mask: null, gaiter: false, dive: true, scarf: ['#26292b', '#1f2224'] }; // under water (body.js, scuba)
 const GUN = 'ar'; // the MK18, as the player's
 const BACK = -2.4, WIDE = 14.7, CAM = 3.1; // where he walks: metres behind the player's shoulder (less than nothing: a little ahead, or this far out he would never be seen), and out to the side; how far behind him the player's own eye is (he is seen at the edge of that: see out)
 const NEAR = 130; // how far off he joins a fight
@@ -119,6 +120,7 @@ export class Mate extends Actor {
     if (this.vault || this.climb) endSwim(this);
     if (this.vault) { if (this.vault.t + dt / this.vault.dur >= 1) this.vault.hush = true; this.updateVault(dt); if (!this.vault) this.lastPos.copy(this.pos); }
     else if (this.climb) this.updateClimb(dt);
+    else if (this.diver(dt, pl)) { /* down there with the player */ }
     else {
       this.takeStance(pl);
       const fight = this.pickFoe(dt, pl), m = fight && !(this.marks[0] && this.marks[0].due) ? null : this.marks[0]; // (a fight does not wait for a man who is only marked)
@@ -128,6 +130,29 @@ export class Mate extends Actor {
       if (!this.vault && !this.climb) this.step(dt);
     }
     this.pose(dt);
+  }
+
+  // Where the player dives he dives, a moment later: alongside, a few strides off and close enough to be seen through the
+  // water, at the player's depth; and comes up when he does.
+  diver(dt, pl) {
+    const g = this.game;
+    if (!this.diving) {
+      if (!pl.diving || !canDive(this)) { this.diveT = rnd(0.35, 0.9); return false; }
+      if ((this.diveT -= dt) > 0) return false;
+      startDive(this); this.fy = pl.yaw;
+    }
+    checkSwim(this, g.world, g.physics);
+    this.crouch = this.prone = this.wantCrouch = false; this.foe = this.cover = this.plan = this.watch = null; this.trail.length = 0; this.anchor = null; this.look = damp(this.look, 0, 5, dt); this.leanF = this.leanR = this.yawV = 0; this.lastPos.copy(this.pos);
+    this.fy = dampAngle(this.fy, pl.yaw, 1.4, dt);
+    const fx = -Math.sin(this.fy), fz = -Math.cos(this.fy), dx = this.pos.x - pl.pos.x, dz = this.pos.z - pl.pos.z, side = dx * -fz + dz * fx; if (Math.abs(side) > 1.2) this.side = Math.sign(side);
+    const w = 3.7 * this.side, to = _a.set(pl.pos.x + fx * 0.9 - fz * w, pl.diving ? pl.pos.y + 0.35 : this.level, pl.pos.z + fz * 0.9 + fx * w).sub(this.pos), d = to.length(), ps = pl.vel.length();
+    // as fast as the player and a little more for every metre he is behind; in his place he hangs there
+    this.moving = d > (this.moving ? 0.5 : 1.5) || ps > 0.8; const hard = pl.sprinting || d > 6, want = this.moving ? Math.min(SWIM.hard * 1.7, ps + Math.max(0, d - 0.4) * 0.9) : 0;
+    to.multiplyScalar(d > 0.05 ? want / d : 0); if (d < 1.5) to.lerp(_b.copy(pl.vel), 0.6); to.divideScalar(hard ? SWIM.hard : SWIM.easy);
+    const gap = Math.hypot(dx, this.pos.y - pl.pos.y, dz); if (gap < 1.7 && gap > 0.01) { to.x += dx / gap * (1.7 - gap); to.z += dz / gap * (1.7 - gap); } // (not through him)
+    moveDive(this, dt, g.world, g.physics, to, hard, false, !pl.diving);
+    const hs = Math.hypot(this.vel.x, this.vel.z); this.yaw = dampAngle(this.yaw, hs > 0.6 ? Math.atan2(-this.vel.x, -this.vel.z) : pl.yaw, hs > 0.6 ? 3 : 1.5, dt); this.pitchWant = this.tilt;
+    return true;
   }
 
   // ---- stance ----
@@ -487,7 +512,8 @@ export class Mate extends Actor {
     const rl = this.reloadT > 0 ? clamp(1 - this.reloadT / WEAPONS[GUN].reload, 0, 1) : -1; s.reloading = rl >= 0;
     if (this.gun) { this.gun.pose(rl, g.time - this.shotAt, true); this.gun.setSuppressed(true); this.gun.takeDrop(); }
     // his own goggles go down when the player's do
-    this.nodT = clamp(this.nodT + (g.player.nodWant ? dt : -dt) / 0.4, 0, 1); const e = this.nodT * this.nodT * (3 - 2 * this.nodT); this.nods.rotation.x = NODS_UP * (1 - e);
+    this.nodT = clamp(this.nodT + (g.player.nodWant ? dt : -dt) / 0.4, 0, 1); const e = this.nodT * this.nodT * (3 - 2 * this.nodT); this.nods.rotation.x = NODS_UP * (1 - e); this.nods.position.z = -0.152 - (this.under ? 0.026 * e : 0);
+    this.model.body.rotation.x = this.tilt || 0; if (this.model.wear(this.under ? MATE_DIVER : OUTFIT) && g.player.under && g.deep) g.deep.breathe(_a.set(this.pos.x, this.pos.y + 0.3, this.pos.z), 16, 0.7); // (changed in a cloud of bubbles)
     // (never filling the picture: the camera swings round behind the player, where he is)
     const near = (this.pos.x - cam.x) ** 2 + (this.pos.z - cam.z) ** 2 < 0.62 * 0.62 && Math.abs(this.pos.y + 1 - cam.y) < 1.4;
     this.model.root.visible = !near && this.pos.distanceToSquared(cam) < 170 * 170;

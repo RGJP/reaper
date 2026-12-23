@@ -36,7 +36,8 @@ import { gustAt, loadPlants } from './flora.js';
 import { loadDesert } from './desert.js';
 import { AimAssist } from './aimassist.js';
 import { FINALE } from './story.js';
-import { Mate, bearing } from './mate.js';
+import { Mate, bearing, MATE_DIVER } from './mate.js';
+import { CharacterModel, DIVER_OUTFIT } from './character.js';
 import { Stage } from './stage.js';
 import { Opening } from './opening.js';
 import { Tutorial } from './tutorial.js';
@@ -512,6 +513,7 @@ class Game {
     const piece = new THREE.Mesh(this.campaign.fragGeo, this.campaign.fragMat);
     piece.castShadow = true; this.scene.add(piece);
     for (const id of WEAPON_IDS) for (let k = 0; k < RARITY.length; k++) piece.add(new Gun(id, k, true).group, new Gun(id, k, true, true).group);
+    for (const o of [DIVER_OUTFIT, MATE_DIVER]) piece.add(new CharacterModel(o).root); // (the first dive must not stall)
     piece.add(buildBikeMesh().root, new THREE.Mesh(caseGeo(), this.campaign.caseMat));
     // and what only shows up later: canopy, missile and flare, weapon lights, glare and light pools
     const lamp = beam(); piece.add(makeCanopy(), missileMesh(), lamp, new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })), new THREE.Sprite(glintMat()));
@@ -905,6 +907,7 @@ class Game {
     this.seeFar = fog.far; if (this.deep) this.deep.update(dt, this);
     this.world.setSkyHorizon(fog.color);
     this.weather.update(dt, cam, this.world.biomeAt(cam.x, cam.z), this.post.tall, wx ? wx.rain : 0, this.world.houses);
+    if (this.player && this.player.under) this.weather.hide(); // (no rain, snow or falling leaves under water)
     // rain hiss (audio.setRain) is off for now: the white noise sounded bad
   }
 

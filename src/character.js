@@ -43,6 +43,8 @@ const REST_HAND = [new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -1, 0), ne
 
 // Special-forces kit: multicam, plate carrier, high-cut helmet.
 export const PLAYER_OUTFIT = { key: 'operator', military: true, skin: '#c08a66', hair: '#33231a', beard: 0.85 };
+// the same man under water: a cylinder for the pack, a mask for the glasses (body.js, scuba)
+export const DIVER_OUTFIT = { ...PLAYER_OUTFIT, key: 'diver', dive: true, scarf: ['#26292b', '#1f2224'] };
 
 // Soldiers of one kind share their two meshes (close up and far away).
 const bodies = new Map();
@@ -78,6 +80,12 @@ export class CharacterModel {
     this.legs = [0, 1].map(() => ({ q: Q4(), knee: 0, ankle: 0 }));
     this.gy = [0, 0]; this.rdy = 0; this.spr = 0; this.rel = 0; this.armAge = 9; this.armMode = ''; this.throwK = 0;
     this.muzzle = null;
+  }
+
+  // Change into another outfit: the same bones and cloth, another shape on them.
+  wear(o) {
+    const L = bodyOf(o); if (L === this.look) return false;
+    this.look = L; this.skin.geometry = this.detailOn ? L.full : L.core; return true;
   }
 
   // Far away, a lighter mesh without the small kit.
