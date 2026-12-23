@@ -122,6 +122,7 @@ export function leafyGeometry(balls) {
       // boughs reach out unevenly, with gaps of sky between them, and the crown is open underneath
       const lobe = 0.86 + 0.26 * Math.sin(a * 3 + x * 2 + h * 4) * Math.cos(h * 5 + z * 3), q = 0.35 + 0.7 * Math.sqrt(r()) * lobe, at = o.clone().multiplyScalar(R * q).add(c);
       if (h < -0.35 && r() < 0.6) continue;
+      if (at.y < 3.3) { for (let q = 0; q < 4; q++) r(); continue; } // (not the odd one lying flat on the air below the crown; the dice are thrown all the same, so the rest of the tree stays as it is)
       const light = at.clone().sub(mid).normalize().addScaledVector(UP, 0.45).normalize();
       const deep = 0.5 + 0.62 * Math.min(1, Math.max(0, (q - 0.4) / 0.5)); // the sprays further in are in the crown's own shade
       spray(P, at, o, R * (0.5 + r() * 0.3) + 0.25, light, deep * (0.55 + 0.45 * Math.min(1, Math.max(0, (at.y - 2.6) / 4.4))), r);
