@@ -34,7 +34,7 @@ export const WEAPONS = {
 // (sniper above) ...and a sidearm with its suppressor built on.
 Object.assign(WEAPONS, {
   pistol: {
-    name: 'M9 Silenced', short: 'PISTOL', dmg: 40, headMul: 2.2, rate: 6, mag: 15,
+    name: 'M9', short: 'PISTOL', dmg: 40, headMul: 2.2, rate: 6, mag: 15,
     reload: 2.1, spreadHip: 0.022, spreadAds: 0.005, range: 120, falloffStart: 25, falloffMin: 0.45,
     auto: false, recoil: 0.9, aiSpread: 0.04, adsFov: 66, mv: 300, zero: 25, silenced: true, pen: 0.12,
   },
