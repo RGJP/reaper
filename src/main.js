@@ -696,7 +696,7 @@ class Game {
       const poiRows = others.map(([p, i]) => `<button class="pz-btn dev-go" data-poi="${i}"><span>${p.name}</span><small>${p.type || ''}</small></button>`).join('');
       const port = [['gate', 'Outside the gate', 'whole mission'], ['dock', 'Boat shed dock, tunnel open', 'dive in'], ['subs', 'At the submarines, ready to set charges', 'under water']].map(([k, l, s]) => `<button class="pz-btn dev-go" data-port="${k}"><span>${l}</span><small>${s}</small></button>`).join('');
       devPane.innerHTML = `<div class="sgroup dev-g"><h4>Final mission: ${HARBOUR} <small>your progress is not touched</small></h4>${port}</div><div class="sgroup dev-g"><h4>Player</h4><button class="pz-btn dev-god${pl.god ? ' on' : ''}" id="devGod"><span>Invincible: nothing can kill you</span><small>${pl.god ? 'ON' : 'OFF'}</small></button><button class="pz-btn" id="devSea"><span>Go to the ocean: on the west beach, facing the water</span><small>swim</small></button></div>`
-        + `<div class="sgroup dev-g"><h4>Bases <small>dropped outside, out of sight of the guards</small></h4>${baseRows}</div>`
+        + `<div class="sgroup dev-g"><h4>Bases <small>dropped outside, with that base's objectives active</small></h4>${baseRows}</div>`
         + (poiRows ? `<div class="sgroup dev-g"><h4>Other places</h4>${poiRows}</div>` : '');
     };
     devPane.addEventListener('click', (e) => {
@@ -718,7 +718,9 @@ class Game {
         this.hud.toast('No clear beach found'); return;
       }
       const where = btn.dataset.port, H = where && C.bases.find((x) => x.name === HARBOUR); if (where && !H) return;
-      if (where) C.tryOut(H, ...(where === 'gate' ? [] : ['comms', 'hack'])); else if (btn.dataset.base != null || btn.dataset.poi != null) C.endTry();
+      if (where) C.tryOut(H, ...(where === 'gate' ? [] : ['comms', 'hack'])); else if (btn.dataset.base != null || btn.dataset.poi != null) { // to a site: its own objectives, there and then, unless it is the one the operation is at anyway
+        C.endTry(); const site = btn.dataset.base != null ? C.bases[+btn.dataset.base] : null; if (site && site !== C.current()) C.tryOut(site);
+      }
       if (where === 'dock' || where === 'subs') {
         const under = where === 'subs', x = AT.x + (under ? 133 : 19.6), z = AT.z + (under ? -9 : DOCK - 1.5), y = under ? -23.5 : DECK + 0.1; drop(x, z, y, -Math.PI / 2); pl.pos.y = y;
         if (under) for (const [m, dz] of [[pl, 0], [this.mate, 3]]) if (m) { m.pos.set(x - (dz ? 1 : 0), y, z + dz); m.vel.set(0, 0, 0); Object.assign(m, { swimming: true, diving: true, under: true, swimK: 1, duck: 0, level: SEA, deep: SEA - this.world.heightAt(x, z), crouch: false, prone: false, climb: null, vault: null }); if (m.seen) m.seen.copy(pl.pos); }

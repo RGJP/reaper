@@ -498,8 +498,10 @@ export class Campaign {
   current() { return this.devBase || this.bases.find((b) => !b.won) || null; }
   fromSave(b) { if (!b.won) for (const t of b.tasks) if ((this.save.done || []).includes(`${b.name}:${t.kind}`)) this.finish(t, true); }
   // From the developer menu: a site to be played now, out of its turn. Nothing done there goes into the save.
-  tryOut(b, ...done) { this.endTry(); this.devBase = b; b.known = true; this.reset(b); for (const t of b.tasks) if (done.includes(t.kind)) this.finish(t, true); }
-  endTry() { const b = this.devBase; if (!b) return; this.devBase = null; this.reset(b); this.fromSave(b); b.known = b.won || b === this.current(); }
+  // (once it is cleared the next one follows, as in the operation: advance)
+  tryOut(b, ...done) { this.endTry(); this.take(b, ...done); }
+  take(b, ...done) { this.devBase = b; (this.tried || (this.tried = new Set())).add(b); b.known = true; this.reset(b); for (const t of b.tasks) if (done.includes(t.kind)) this.finish(t, true); }
+  endTry() { if (!this.devBase) return; this.devBase = null; const all = [...this.tried]; this.tried.clear(); for (const b of all) { this.reset(b); this.fromSave(b); } for (const b of all) b.known = b.won || b === this.current(); }
   // The one the player is busy with: a site taken before and occupied again, if he is at it, or else the current one.
   focus() { const p = this.g.player.pos; return this.bases.find((b) => b.won && !b.cleared && Math.hypot(b.poi.x - p.x, b.poi.z - p.z) < b.poi.half + 60) || this.current(); }
   // A site that has been taken does not stay empty: once the player is so far off that its guards would be asleep, and is
@@ -603,7 +605,7 @@ export class Campaign {
   // Clear the site in hand once everything there is done, and move on to the next (which may be done
   // already, if the player got ahead of the plan).
   advance() {
-    const g = this.g, D = this.devBase; if (D) { if (!D.cleared && D.tasks.every((x) => x.done)) { D.cleared = true; if (D === this.bases[this.bases.length - 1]) { g.finishCampaign(); setTimeout(() => this.endTry(), 7000); } else g.hud.banner(`${D.name.toUpperCase()} CLEARED`, '#e6e8e1'); } return; }
+    const g = this.g, D = this.devBase; if (D) { if (!D.cleared && D.tasks.every((x) => x.done)) { D.cleared = true; g.player.resupply(); if (D === this.bases[this.bases.length - 1]) { g.finishCampaign(); setTimeout(() => this.endTry(), 7000); } else { this.take(this.bases[this.bases.indexOf(D) + 1]); this.notify('debrief:' + D.name); } } return; }
     for (let b = this.current(); b && b.tasks.every((x) => x.done); b = this.current()) {
       b.cleared = b.won = true; this.save.cleared.push(b.name);
       const next = this.current();
