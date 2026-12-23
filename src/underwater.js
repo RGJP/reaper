@@ -75,7 +75,9 @@ export class Underwater {
   }
   // Every frame, after the haze of the air has been worked out: under water it is another one.
   update(dt, g) {
-    const pl = g.player, under = !!(pl && pl.alive && pl.under), fog = g.scene.fog; this.show(under, g); this.world.uDive.value.x = under ? 1 : 0;
+    const pl = g.player, under = !!(pl && pl.alive && pl.under), fog = g.scene.fog; this.show(under, g);
+    if (this.heard !== under) { this.heard = under; g.audio.submerge(under); } // (what he hears goes with what he sees, however he got in or out: up through the surface, killed, or set down somewhere else)
+    this.world.uDive.value.x = under ? 1 : 0;
     if (pl && pl.alive && pl.swimming && pl.deep > 1.4) this.reef.update(pl.pos);
     if (!under) return;
     const W = this.world, cam = g.camera.position, level = pl.level, u = this.u, L = W.seaAt(pl.pos.x, pl.pos.z) ? null : W.lakeAt(pl.pos.x, pl.pos.z), K = WATERS[!L ? 'sea' : L.murky ? 'murky' : 'lake'];

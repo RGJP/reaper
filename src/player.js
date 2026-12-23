@@ -890,7 +890,7 @@ export class Player extends Actor {
     if (this.diving) { // wherever the view points, forward; sideways and back from that
       const cp = Math.cos(this.pitch), s = (input.down('KeyD') ? 1 : 0) - (input.down('KeyA') ? 1 : 0); _wp.set(fx * cp * f - fz * s, Math.sin(this.pitch) * f, fz * cp * f + fx * s); if (moving) _wp.normalize();
       const k = moveDive(this, dt, g.world, g.physics, _wp, hard, input.down('KeyC') || input.down('ControlLeft'), input.down('Space'));
-      if (k === 'up' || k === 'down') { _wp.set(this.pos.x, this.level, this.pos.z); g.audio.splash(_wp, 0.4); g.effects.wallow(_wp, 0.3); g.audio.submerge(this.under); g.campaign.noise(this.pos, 5); }
+      if (k === 'up' || k === 'down') { _wp.set(this.pos.x, this.level, this.pos.z); g.audio.splash(_wp, 0.4); g.effects.wallow(_wp, 0.3); g.campaign.noise(this.pos, 5); }
       else if (k) g.audio.wade(null);
       return;
     }
