@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { watch } from './lod.js';
 import { PHONE } from './perf.js';
-import { Gun, RETICLE_NV } from './guns.js';
+import { GLASS_LIGHT, Gun, RETICLE_NV } from './guns.js';
 import { WRIST, clothMaterial, handGeometry, sleeveGeometry } from './body.js';
 // thumbs laid forward along the left of the pistol's frame (points in each hand's own frame, see body.js handPart)
 const THUMB_R = [[-0.042, -0.05, -0.014], [-0.04, -0.005, -0.045], [-0.007, 0.042, -0.071], [0.022, 0.069, -0.089]];
@@ -235,9 +235,9 @@ export class ViewModel {
     let k = 0.16 + 0.84 * day; // moonlight is about a sixth of the daylight on the gun
     if (g.hemi && g.hemiBase !== undefined) k += Math.max(0, g.hemi.intensity - g.hemiBase) / 1.55 * dark; // parachute flares
     if (g.player.lit) k = Math.max(k, 0.16 + 0.4 * dark); // standing in a floodlight's pool
-    if (this.flameT > 0) k += 0.5 * dark; // the muzzle flash lights it for an instant
     if (dark > 0 && g.world.rooms) k = Math.max(k, 0.16 + 0.5 * dark * g.world.rooms.at(g.player.pos)); // in a lit room
-    k = Math.min(k, 1);
+    k = Math.min(k, 1); GLASS_LIGHT.value = k * k; // (what the sight's glass catches falls off faster still: the dark world is seen through it)
+    if (this.flameT > 0) k = Math.min(1, k + 0.5 * dark); // the muzzle flash lights the gun for an instant
     this.hemi.intensity = 2.2 * k; this.sun.intensity = 2.4 * k; this.fill.intensity = 1.1 * k;
     this.hemi.color.copy(this.day.sky); this.hemi.groundColor.copy(this.day.ground); this.sun.color.copy(this.day.sun);
     if (dark > 0 && g.hemi && g.sun) {

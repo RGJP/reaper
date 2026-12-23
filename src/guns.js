@@ -87,10 +87,13 @@ vec3 gRel; float gMetal, gRough, gGrain, gMot, gWear;`)
 // the glass, so (as on a real red dot) it stays on target even if the eye is off-centre.
 // 1 while looking through night vision or thermal: the reticle is lit to show bright in a monochrome picture
 export const RETICLE_NV = { value: 0 };
+// How much light there is for the glass of a sight to catch: 1 by day, next to none on a dark night (set by viewmodel.js).
+// All its tints and reflections go by it, so it never shines by itself; the lit reticle does not.
+export const GLASS_LIGHT = { value: 1 };
 function sightMaterial(kind) {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
-    uniforms: { nv: RETICLE_NV, holo: { value: kind === 'holo' ? 1 : 0 }, dotR: { value: kind === 'reflex' ? 0.0042 : 0.0034 }, tube: { value: kind === 'tube' ? 1 : 0 } },
+    uniforms: { nv: RETICLE_NV, amb: GLASS_LIGHT, holo: { value: kind === 'holo' ? 1 : 0 }, dotR: { value: kind === 'reflex' ? 0.0042 : 0.0034 }, tube: { value: kind === 'tube' ? 1 : 0 } },
     vertexShader: `varying vec3 vP, vF, vR, vU; varying vec2 vQ;
       void main() {
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
@@ -99,7 +102,7 @@ function sightMaterial(kind) {
         vQ = uv * 2.0 - 1.0;
         gl_Position = projectionMatrix * mv;
       }`,
-    fragmentShader: `uniform float holo, dotR, tube, nv; varying vec3 vP, vF, vR, vU; varying vec2 vQ;
+    fragmentShader: `uniform float holo, dotR, tube, nv, amb; varying vec3 vP, vF, vR, vU; varying vec2 vQ;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       // Laser-lit hologram: a ring with a hash mark on each side and a fine dot in the middle,
       // grainy like real laser light, behind a wide coated window with rounded corners.
@@ -126,7 +129,7 @@ function sightMaterial(kind) {
         float ga = 0.06 + sheen + edge * 0.45 + 0.03 * smoothstep(0.5, 1.0, length(vQ));
         float on = min(1.0, ret * grain + glow);
         vec3 red = mix(mix(vec3(1.0, 0.03, 0.02), vec3(1.0, 0.3, 0.24), dotc * 0.6), vec3(1.0, 0.94, 0.9), nv); // night-vision setting: bright through the tubes
-        gl_FragColor = vec4(mix(glass, red, on), max(ga, on));
+        gl_FragColor = vec4(mix(glass * amb, red, on), max(ga, on));
       }
       void main() {
         vec3 v = normalize(vP);
@@ -138,7 +141,7 @@ function sightMaterial(kind) {
         // coated glass: a faint tint, stronger towards the rim
         float edge = tube > 0.5 ? dot(vQ, vQ) : max(abs(vQ.x), abs(vQ.y));
         float g = 0.03 + 0.06 * smoothstep(0.7, 1.0, edge), on = min(1.0, lit + halo);
-        gl_FragColor = vec4(mix(vec3(0.35, 0.5, 0.62), mix(vec3(1.0, 0.07, 0.04), vec3(1.0, 0.94, 0.9), nv), on), max(g, on));
+        gl_FragColor = vec4(mix(vec3(0.35, 0.5, 0.62) * amb, mix(vec3(1.0, 0.07, 0.04), vec3(1.0, 0.94, 0.9), nv), on), max(g, on));
       }`,
   });
 }
@@ -290,10 +293,10 @@ let holoDecal = null;
 let lensGlass = null;
 function glassMaterial() {
   return new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, uniforms: { amb: GLASS_LIGHT },
     vertexShader: `varying vec3 vN, vV;
       void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: `varying vec3 vN, vV;
+    fragmentShader: `uniform float amb; varying vec3 vN, vV;
       void main() {
         vec3 n = normalize(vN), v = normalize(vV);
         if (dot(n, v) < 0.0) n = -n; // the inner face, seen from inside the tube
@@ -303,7 +306,7 @@ function glassMaterial() {
         float glint = pow(max(0.0, dot(r, normalize(vec3(0.35, 0.85, 0.4)))), 80.0);
         float soft = pow(max(0.0, dot(r, normalize(vec3(-0.3, 0.75, 0.6)))), 5.0); // a broad, soft window of sky across it
         vec3 c = mix(vec3(0.10, 0.14, 0.26), env, 0.3 + 0.7 * f) + soft * vec3(0.35, 0.4, 0.45) + glint;
-        gl_FragColor = vec4(c, 0.17 + 0.6 * f + 0.22 * soft + 0.7 * glint);
+        gl_FragColor = vec4(c * amb, 0.17 + 0.6 * f + 0.22 * soft + 0.7 * glint);
       }`,
   });
 }
