@@ -1,5 +1,5 @@
 // The story: Operation NOX. A private army is selling stolen binary chemical shells to a foreign agent; a team of four went in
-// to stop the sale, was ambushed, and two of them are left. One operation, nine sites taken in order. Each site turns up what
+// to stop the sale, was ambushed, and two of them are left. One operation, ten sites taken in order. Each site turns up what
 // leads to the next, so the chain is fixed: CHAIN is the order, and each site's debrief says why the next one is next.
 // What the text promises the game does: hacking a terminal marks the garrison on the map, the relay going down slows their
 // reinforcements, burning the fuel keeps their helicopters on the ground, and the prisoners cut loose run for it. The numbers
@@ -13,6 +13,7 @@ export const HANDLER = 'ANVIL'; // the task force's operations centre
 export const CHAIN = [
   'Amberleaf Checkpoint', 'Ridgeway Relay', 'Station Whiteout', 'Glacier Outpost', 'Fort Copper Ridge',
   'Timberline Depot', 'Camp Halberd', 'Murkwater Fuel Depot', 'Dustline Airfield',
+  'Saltreach Harbour',
 ];
 
 export const INTRO = {
@@ -161,14 +162,28 @@ export const SITES = {
       ammo: ['Destroy the shells', 'Seven crates, fourteen shells. When these burn, the count is closed at fifty-six.'],
       heli: ['Destroy or steal the helicopter', 'It has no fuel for a long flight, but it is not to be left in their hands.'],
     },
-    word: 'Last objective. The recovery aircraft are on standby and launch on your word. Finish the count.',
+    word: 'This closes the count. Keller does not leave the ground.',
+    debrief: [
+      'Fifty-six of fifty-six shells destroyed. Keller is dead, and so is the sale.',
+      'His phone was still connected. The pickup he called is already here: two submarines of his own service, lying on the bottom off Saltreach Harbour on the east coast. They carry the formula, two of the chemists who made Nightjar, and enough precursor to start again somewhere else. They sail tonight.',
+    ],
+  },
+  'Saltreach Harbour': {
+    tag: 'SUBMARINE BERTH // EAST COAST',
+    sit: 'The old commercial port, and the largest site on the island: a walled yard, a long warehouse, bunkers, and a quay across a canal. Two footbridges cross to the quay, and the canal is open to the sea at both ends, so you can also swim in. The submarines lie in deep water offshore, behind nets and moored mines. The only way through is a divers\' tunnel. It starts under water in the dock of the red boat shed. Its grille opens once the command post is cut off and the berth plans are in our hands.',
+    tasks: {
+      comms: ['Cut the submarine communications', 'The cable trunk in the bunker at the north end of the quay. With it cut, the crews get no warning and no order to sail.'],
+      hack: ['Download the data logs', 'On the machines at the west end of the long warehouse. They hold the berth plans, the minefield and the control for the tunnel grille.'],
+      subs: ['Destroy both submarines', 'Three limpet charges on each hull, on the marked plates: bow, control room, engine room. The third one starts a thirty second timer. A blast carries further in water than in air, so get well clear. Do not touch the mines.'],
+    },
+    word: 'Last objective. The recovery aircraft are on standby and launch on your word. Send them to the bottom and come home.',
   },
 };
 
 export const FINALE = {
   title: 'Mission Complete',
   body: [
-    'Fifty-six of fifty-six shells destroyed, confirmed by serial number. Keller and Varga are dead. The headquarters files have gone to the people who will deal with the rest of the network.',
+    'Fifty-six of fifty-six shells destroyed, confirmed by serial number. Both submarines are wrecks, and Nightjar went down with them. Keller and Varga are dead. The headquarters files have gone to the people who will deal with the rest of the network.',
     'Major Osei and her team have been picked up from the coast, all of them alive. Veyra has what it needs to act on. Kestrel is an empty island again.',
     'The first aircraft into Kestrel landed at Camp Halberd. Sergeant First Class Marcus Hale and Staff Sergeant Owen Whitlock were carried out by their own unit. The second aircraft is for you.',
   ],

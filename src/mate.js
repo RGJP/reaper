@@ -7,6 +7,7 @@
 //  - he takes the player's stance, but in his own time, and halted he covers another way
 //  - an enemy marked through the sights is his: he holds on him until the player says so or fires, and that shot never misses
 //  - once a fight is on he fights in it, with real rounds that can miss
+import { inTunnel } from './harbour.js';
 import * as THREE from 'three';
 import { Actor } from './actor.js';
 import { Soldier } from './soldier.js';
@@ -145,14 +146,24 @@ export class Mate extends Actor {
     this.crouch = this.prone = this.wantCrouch = false; this.foe = this.cover = this.plan = this.watch = null; this.trail.length = 0; this.anchor = null; this.look = damp(this.look, 0, 5, dt); this.leanF = this.leanR = this.yawV = 0; this.lastPos.copy(this.pos);
     this.fy = dampAngle(this.fy, pl.yaw, 1.4, dt);
     const fx = -Math.sin(this.fy), fz = -Math.cos(this.fy), dx = this.pos.x - pl.pos.x, dz = this.pos.z - pl.pos.z, side = dx * -fz + dz * fx; if (Math.abs(side) > 1.2) this.side = Math.sign(side);
-    const w = 3.7 * this.side, to = _a.set(pl.pos.x + fx * 0.9 - fz * w, pl.diving ? pl.pos.y + 0.35 : this.level, pl.pos.z + fz * 0.9 + fx * w).sub(this.pos), d = to.length(), ps = pl.vel.length();
+    const crumb = this.crumb(pl), w = 3.7 * this.side, to = crumb ? _a.copy(crumb).sub(this.pos) : _a.set(pl.pos.x + fx * 0.9 - fz * w, pl.diving ? pl.pos.y + 0.35 : this.level, pl.pos.z + fz * 0.9 + fx * w).sub(this.pos), near = to.length(), d = crumb ? Math.max(0, this.crumbs.length * 0.8 - 2.6) : near, ps = pl.vel.length();
     // as fast as the player and a little more for every metre he is behind; in his place he hangs there
-    this.moving = d > (this.moving ? 0.5 : 1.5) || ps > 0.8; const hard = pl.sprinting || d > 6, want = this.moving ? Math.min(SWIM.hard * 1.7, ps + Math.max(0, d - 0.4) * 0.9) : 0;
-    to.multiplyScalar(d > 0.05 ? want / d : 0); if (d < 1.5) to.lerp(_b.copy(pl.vel), 0.6); to.divideScalar(hard ? SWIM.hard : SWIM.easy);
+    this.moving = d > (this.moving ? 0.5 : 1.5) || (ps > 0.8 && !crumb); const hard = pl.sprinting || d > 6, want = this.moving ? Math.min(SWIM.hard * 1.7, ps + Math.max(0, d - 0.4) * 0.9) : 0;
+    to.multiplyScalar(near > 0.05 ? want / near : 0); if (d < 1.5 && !crumb) to.lerp(_b.copy(pl.vel), 0.6); to.divideScalar(hard ? SWIM.hard : SWIM.easy);
     const gap = Math.hypot(dx, this.pos.y - pl.pos.y, dz); if (gap < 1.7 && gap > 0.01) { to.x += dx / gap * (1.7 - gap); to.z += dz / gap * (1.7 - gap); } // (not through him)
     moveDive(this, dt, g.world, g.physics, to, hard, false, !pl.diving);
     const hs = Math.hypot(this.vel.x, this.vel.z); this.yaw = dampAngle(this.yaw, hs > 0.6 ? Math.atan2(-this.vel.x, -this.vel.z) : pl.yaw, hs > 0.6 ? 3 : 1.5, dt); this.pitchWant = this.tilt;
     return true;
+  }
+
+  // In the tunnel under the harbour, and until he is out of it, he swims where the player swam.
+  crumb(pl) {
+    const B = this.game.world.berth, L = this.crumbs || (this.crumbs = []); if (!B || !B.near || !pl.diving) { L.length = 0; return null; }
+    const last = L[L.length - 1]; if (!last || last.distanceTo(pl.pos) > 0.8) L.push(pl.pos.clone());
+    if (!inTunnel(pl.pos, 1.5) && !inTunnel(this.pos, 1.5)) { while (L.length > 6) L.shift(); return null; }
+    while (L.length > 1 && L[0].distanceTo(this.pos) < 1.1) { L.shift(); this.lostT = 0; }
+    if (L[0].distanceTo(this.pos) > 1.1 && L.length > 5 && (this.lostT = (this.lostT || 0) + 1 / 60) > 6) { this.lostT = 0; this.pos.copy(L[0]); this.vel.set(0, 0, 0); } // (stuck: he is a few strokes behind, out of sight)
+    return L[0];
   }
 
   // ---- stance ----

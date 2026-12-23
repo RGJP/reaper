@@ -81,7 +81,7 @@ export class Reef {
   look(i, j) {
     const W = this.world, r = mulberry32(((i * 73856093) ^ (j * 19349663)) >>> 0), out = {}; for (const k of KINDS) out[k] = [];
     const cx = (i + 0.5) * CELL, cz = (j + 0.5) * CELL, level = W.waterLevel(cx, cz); if (level === -Infinity) return out;
-    const spot = (n) => { const x = cx + (r() - 0.5) * CELL * n, z = cz + (r() - 0.5) * CELL * n, y = W.heightAt(x, z); return { x, y, z, d: level - y }; };
+    const spot = (n) => { const x = cx + (r() - 0.5) * CELL * n, z = cz + (r() - 0.5) * CELL * n, y = W.heightAt(x, z); return { x, y, z, d: W.covered(x, z) ? 0 : level - y }; };
     const patch = Math.sin(cx * 0.071 + 1.3) * Math.sin(cz * 0.083 + 0.4) + 0.5 * Math.sin(cx * 0.19 - cz * 0.15); // weed grows in beds, with bare sand between
     for (let k = patch > 0.45 ? 3 + (r() * 4 | 0) : r() < 0.16 ? 1 : 0; k > 0; k--) {
       const p = spot(1); if (p.d < 1.4) continue; const h = Math.min(p.d - 0.9, p.d > 3.5 && r() < 0.4 ? 1.3 + r() * 1.7 : 0.35 + r() * 0.5), w = 0.42 + h * 0.2;
@@ -97,7 +97,7 @@ export class Reef {
     }
     // and what has sunk there: laid to the slope of the bottom
     strew(r, spot, (kind, p, s, sink, hsl) => {
-      let y = W.heightAt(p.x, p.z); if (level - y < 1) return; const e = 0.4, dx = (y - W.heightAt(p.x + e, p.z)) / e, dz = (y - W.heightAt(p.x, p.z + e)) / e; if (Math.max(Math.abs(p.x), Math.abs(p.z)) > HALF) y += 0.02; // (the wide squares out there are drawn a little high)
+      let y = W.heightAt(p.x, p.z); if (level - y < 1 || W.covered(p.x, p.z)) return; const e = 0.4, dx = (y - W.heightAt(p.x + e, p.z)) / e, dz = (y - W.heightAt(p.x, p.z + e)) / e; if (Math.max(Math.abs(p.x), Math.abs(p.z)) > HALF) y += 0.02; // (the wide squares out there are drawn a little high)
       out[kind].push([p.x, y - sink * (kind === 'drum' || kind === 'log' ? 1 : s), p.z, s, s, s, r() * 6.28, _c.setHSL(...hsl).getHex(), 0, 0, 0, 0, dx, dz]);
     }, W.seaAt(cx, cz));
     return out;

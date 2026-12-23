@@ -796,7 +796,7 @@ export class Player extends Actor {
     const lc = this.climb;
     this.animState.climb = lc && free ? { base: lc.l.rung0 - this.pos.y, gap: LADDER.gap, d: LADDER.d, move: lc.move ? lc.move.t : 1, v: lc.v, slide: lc.slide || 0 } : null;
     const wet = this.swimK > (this.swimming ? 0.12 : 0.3); // both hands are for swimming: the gun is away, and comes out again as he stands up
-    if (wet && free) { this.task = null; this.adsT = damp(this.adsT, 0, 16, dt); this.reloadT = this.useT = this.interactT = 0; this.fireCd = Math.max(this.fireCd, 0.25); this.coinAim = this.fragAim = false; this.bloom = 0; this.flip = null; g.hud.prompt(null); g.hud.progress(null);  this.toBoat(input); }
+    if (wet && free) { this.task = null; this.adsT = damp(this.adsT, 0, 16, dt); this.reloadT = this.useT = this.interactT = 0; this.fireCd = Math.max(this.fireCd, 0.25); this.coinAim = this.fragAim = false; this.bloom = 0; this.flip = null; const B = g.world.berth; if (!(this.under && B && B.use(this, dt, input))) { g.hud.prompt(null); g.hud.progress(null); this.toBoat(input); } }
     else if (free && !this.finisher && !this.chute && !this.climb && !this.rest) this.handleActions(dt, input);
     else if (!this.chute) { g.hud.prompt(null); g.hud.progress(null); }
     // sat down for the rest: down a moment after it starts, and back on his feet while the screen is black
@@ -836,7 +836,7 @@ export class Player extends Actor {
     if (wet) { this.equip = 0; if (!this.wasAfloat) { g.audio.gear(); g.audio.cloth(); } } else if (this.wasAfloat) g.audio.gear(); this.wasAfloat = wet;
     if (this.swapOf !== held) { this.swapOf = held; this.equip = 0; }
     this.animState.equip = this.equip = Math.min(1, this.equip + dt / 0.38);
-    this.look = angleWrap(this.yaw - this.bodyYaw);
+    this.look = angleWrap(this.yaw - this.bodyYaw); this.animState.work = damp(this.animState.work || 0, this.under && g.time - (this.workAt ?? -9) < 0.1 ? 1 : 0, 5, dt); // (his hands on a hull: berth.js)
     this.updateModel(dt);
     if (this.drag) this.haulBody(dt);
     this.updateCamera(dt);
@@ -988,6 +988,7 @@ export class Player extends Actor {
       this.bank = damp(this.bank, this.chute === 'open' ? this.chuteBank * 0.6 : 0, 5, dt); this.model.body.rotation.z = this.bank; return;
     }
     if (fighting || this.reloadT > 0 || this.useT > 0 || this.lean) this.bodyYaw = dampAngle(was, this.yaw, 18, dt);
+    else if (this.under && this.game.time - (this.workAt ?? -9) < 0.1) this.bodyYaw = dampAngle(was, this.workYaw, 6, dt);
     else if (this.diving && hs < 0.7) this.bodyYaw = dampAngle(was, this.yaw, 3, dt);
     else if (hs > 0.6) this.bodyYaw = dampAngle(was, Math.atan2(-this.vel.x, -this.vel.z), this.prone ? 4 : this.swimming ? 3 : 9, dt);
     else if (Math.abs(angleWrap(this.yaw - was)) > 1.2) this.bodyYaw = dampAngle(was, this.yaw, 4, dt);

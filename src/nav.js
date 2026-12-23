@@ -9,7 +9,7 @@ export class NavGrid {
     const n = this.n;
     this.free = new Uint8Array(n * n);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const x = this.x0 + i + 0.5, z = this.z0 + j + 0.5, h = world.heightAt(x, z);
+      const x = this.x0 + i + 0.5, z = this.z0 + j + 0.5, h = world.floorAt(x, z);
       this.free[j * n + i] = physics.blockedAt(x, z, h, 0.48) || world.inWater(x, z, h) ? 0 : 1;
     }
     this.g = new Float32Array(n * n); this.from = new Int32Array(n * n); this.seen = new Uint32Array(n * n); this.stamp = 0;
@@ -52,7 +52,7 @@ export class NavGrid {
     };
     g[s] = 0; f[s] = h(s); from[s] = -1; seen[s] = st; push(s);
     let found = false, guard = 0;
-    while (heap.length && guard++ < 9000) {
+    while (heap.length && guard++ < (n > 140 ? 60000 : 9000)) {
       const c = pop();
       if (c === t) { found = true; break; }
       const ci = c % n, cj = (c / n) | 0;

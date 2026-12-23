@@ -1,4 +1,5 @@
 // REAPER: open-world tactical shooter. Two operators, one island, an occupying private army.
+import { AT, DECK, DOCK, HARBOUR } from './harbour.js';
 import './quick.js';
 import { buzz, setHaptics } from './haptics.js';
 import { makeCanopy } from './canopy.js';
@@ -9,7 +10,7 @@ import * as THREE from 'three';
 import { Helicopter } from './heli.js';
 import { HEAT } from './body.js';
 import { mulberry32, lerp, clamp, damp, smoothstep } from './util.js';
-import { World, HALF } from './world.js';
+import { World, HALF, SEA } from './world.js';
 import { Underwater } from './underwater.js';
 import { Physics } from './physics.js';
 import { Recon } from './recon.js';
@@ -320,6 +321,7 @@ class Game {
     await pace.step('patrols', 'Deploying enemy patrols');
     this.bots = []; // every enemy soldier
     this.campaign = new Campaign(this, this.save);
+    for (const b of this.campaign.bases) if (b.boat) this.campaign.vehicles.push(new Boat(this, b.boat.x, b.boat.z, b.boat.yaw)); // (moored at the harbour's quay)
     await pace.at(0.8);
     this.wildlife = new Wildlife(this);
     this.mate = new Mate(this); // the other operator (never among the actors: nobody can see or hit him)
@@ -692,7 +694,8 @@ class Game {
       const baseRows = C.bases.map((b, i) => `<button class="pz-btn dev-go" data-base="${i}"><span>${b.name}</span><small>${b.cleared ? 'liberated' : b.won ? 'held again' : b.poi.type || ''}</small></button>`).join('');
       const others = this.world.pois.map((p, i) => [p, i]).filter(([p]) => p.type !== 'base' && p.name);
       const poiRows = others.map(([p, i]) => `<button class="pz-btn dev-go" data-poi="${i}"><span>${p.name}</span><small>${p.type || ''}</small></button>`).join('');
-      devPane.innerHTML = `<div class="sgroup dev-g"><h4>Player</h4><button class="pz-btn dev-god${pl.god ? ' on' : ''}" id="devGod"><span>Invincible: nothing can kill you</span><small>${pl.god ? 'ON' : 'OFF'}</small></button><button class="pz-btn" id="devSea"><span>Go to the ocean: on the west beach, facing the water</span><small>swim</small></button></div>`
+      const port = [['gate', 'Outside the gate', 'whole mission'], ['dock', 'Boat shed dock, tunnel open', 'dive in'], ['subs', 'At the submarines, ready to set charges', 'under water']].map(([k, l, s]) => `<button class="pz-btn dev-go" data-port="${k}"><span>${l}</span><small>${s}</small></button>`).join('');
+      devPane.innerHTML = `<div class="sgroup dev-g"><h4>Final mission: ${HARBOUR} <small>your progress is not touched</small></h4>${port}</div><div class="sgroup dev-g"><h4>Player</h4><button class="pz-btn dev-god${pl.god ? ' on' : ''}" id="devGod"><span>Invincible: nothing can kill you</span><small>${pl.god ? 'ON' : 'OFF'}</small></button><button class="pz-btn" id="devSea"><span>Go to the ocean: on the west beach, facing the water</span><small>swim</small></button></div>`
         + `<div class="sgroup dev-g"><h4>Bases <small>dropped outside, out of sight of the guards</small></h4>${baseRows}</div>`
         + (poiRows ? `<div class="sgroup dev-g"><h4>Other places</h4>${poiRows}</div>` : '');
     };
@@ -714,7 +717,14 @@ class Game {
         }
         this.hud.toast('No clear beach found'); return;
       }
-      const b = btn.dataset.base != null ? C.bases[+btn.dataset.base] : null, poi = b ? b.poi : this.world.pois[+btn.dataset.poi];
+      const where = btn.dataset.port, H = where && C.bases.find((x) => x.name === HARBOUR); if (where && !H) return;
+      if (where) C.tryOut(H, ...(where === 'gate' ? [] : ['comms', 'hack'])); else if (btn.dataset.base != null || btn.dataset.poi != null) C.endTry();
+      if (where === 'dock' || where === 'subs') {
+        const under = where === 'subs', x = AT.x + (under ? 133 : 19.6), z = AT.z + (under ? -9 : DOCK - 1.5), y = under ? -23.5 : DECK + 0.1; drop(x, z, y, -Math.PI / 2); pl.pos.y = y;
+        if (under) for (const [m, dz] of [[pl, 0], [this.mate, 3]]) if (m) { m.pos.set(x - (dz ? 1 : 0), y, z + dz); m.vel.set(0, 0, 0); Object.assign(m, { swimming: true, diving: true, under: true, swimK: 1, duck: 0, level: SEA, deep: SEA - this.world.heightAt(x, z), crouch: false, prone: false, climb: null, vault: null }); if (m.seen) m.seen.copy(pl.pos); }
+        this.hud.toast(under ? 'Three charges on the marked plates of each hull' : 'Jump in and dive: the tunnel is in the quay wall ahead', 4); this.lock(); return;
+      }
+      const b = H || (btn.dataset.base != null ? C.bases[+btn.dataset.base] : null), poi = b ? b.poi : this.world.pois[+btn.dataset.poi];
       if (!poi) return;
       // a ring round the place: far enough out that nobody sees the arrival, on dry level ground, clear of
       // every other base, starting on the side facing the middle of the island
@@ -823,7 +833,7 @@ class Game {
       const c = this.save;
       this.overlay('win', `
         <div class="title">${FINALE.title.toUpperCase()}</div>
-        <div class="sub">Operation NOX: all fifty-six shells destroyed</div>
+        <div class="sub">Operation NOX: fifty-six shells and two submarines destroyed</div>
         <div class="story">${FINALE.body.map((t) => `<p>${t}</p>`).join('')}<p class="sign">${FINALE.sign}</p></div>
         <div class="stats"><div><b>${c.kills}</b><span>Kills</span></div><div><b>${c.deaths}</b><span>Deaths</span></div><div><b>${Math.floor(c.time / 60)} min</b><span>In the field</span></div></div>
         <div class="btns"><button id="againBtn">KEEP PLAYING</button></div>`);

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { HALF } from './world.js';
 import { Reef } from './reef.js';
 import { noiseMap } from './surface.js';
-import { clamp, lerp } from './util.js';
+import { clamp, damp, lerp } from './util.js';
 
 const BUBBLES = 96, SPECKS = 140, BOX = 14;
 const _c = new THREE.Color(), _h = new THREE.Vector3();
@@ -82,11 +82,13 @@ export class Underwater {
     if (!under) return;
     const W = this.world, cam = g.camera.position, level = pl.level, u = this.u, L = W.seaAt(pl.pos.x, pl.pos.z) ? null : W.lakeAt(pl.pos.x, pl.pos.z), K = WATERS[!L ? 'sea' : L.murky ? 'murky' : 'lake'];
     this.time += dt; u.uTime.value = this.time; u.uAir.value.copy(fog.color); u.uPx.value = g.renderer.domElement.height;
+    // in the lamps' light of the berth one sees further; in the tunnel there is no daylight at all
+    const B = W.berth, at = B ? B.inside : ''; this.lit = damp(this.lit || 0, at === 'berth' ? 1 : at ? 0.45 : 0, 1.2, dt); this.shut = damp(this.shut || 0, at === 'tunnel' ? 1 : 0, 1.5, dt);
     const deep = clamp((level - cam.y) / 14, 0, 1), light = lerp(0.34, 1, clamp(W.skyUniforms.uLight.value, 0, 1));
-    fog.color.set(K[0]).lerp(_c.set(K[1]), Math.sqrt(deep)).multiplyScalar(light); fog.near = -4; fog.far = K[2] * (1 - 0.3 * deep);
+    fog.color.set(K[0]).lerp(_c.set(K[1]), Math.sqrt(deep)).multiplyScalar(light * (1 - 0.55 * this.shut)); fog.near = -4; fog.far = lerp(K[2] * (1 - 0.3 * deep), 46, this.lit);
     u.uWater.value.copy(fog.color); u.uNear.value = 0; u.uFar.value = fog.far;
     // water takes the red out of the light first, then the green: everything lit down here goes blue and dim with depth
-    const T = u.uTint.value.setRGB(lerp(0.38, 0.12, deep), lerp(0.62, 0.32, deep), lerp(0.92, 0.7, deep));
+    const T = u.uTint.value.setRGB(lerp(0.38, 0.12, deep), lerp(0.62, 0.32, deep), lerp(0.92, 0.7, deep)).multiplyScalar(1 - 0.5 * this.shut);
     if (g.airSun) { g.sun.color.copy(g.airSun).multiply(T); g.hemi.color.copy(g.airSky).multiply(T); g.hemi.groundColor.copy(g.airGround).multiply(T); }
     W.uDive.value.set(1, level, 0.75 * light * (1 - 0.8 * (g.wx ? g.wx.cover || 0 : 0)), this.time);
     this.top.position.set(cam.x, level, cam.z); this.floor.follow(cam.x, cam.z);

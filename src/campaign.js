@@ -224,7 +224,7 @@ export class Campaign {
       const s = site(b.name);
       for (const t of b.tasks) { t.label = label(b.name, t.kind) || t.label; const first = s && s.after && s.after[t.kind]; if (first) t.after = b.tasks.find((x) => x.kind === first); }
       // single objectives already done at a site not finished yet stay done; one that was taken has been taken back by now
-      for (const t of b.tasks) if (!b.won && (save.done || []).includes(`${b.name}:${t.kind}`)) this.finish(t, true);
+      this.fromSave(b);
     }
     for (const b of this.bases) b.known = b.won || b === this.current(); // the handler says where the next one is
     this.grids = this.bases.map((b) => (b.grid = new NavGrid(W, game.physics, b.poi)));
@@ -495,7 +495,11 @@ export class Campaign {
     return null;
   }
   // The current site: the first in the chain not yet cleared.
-  current() { return this.bases.find((b) => !b.won) || null; }
+  current() { return this.devBase || this.bases.find((b) => !b.won) || null; }
+  fromSave(b) { if (!b.won) for (const t of b.tasks) if ((this.save.done || []).includes(`${b.name}:${t.kind}`)) this.finish(t, true); }
+  // From the developer menu: a site to be played now, out of its turn. Nothing done there goes into the save.
+  tryOut(b, ...done) { this.endTry(); this.devBase = b; b.known = true; this.reset(b); for (const t of b.tasks) if (done.includes(t.kind)) this.finish(t, true); }
+  endTry() { const b = this.devBase; if (!b) return; this.devBase = null; this.reset(b); this.fromSave(b); b.known = b.won || b === this.current(); }
   // The one the player is busy with: a site taken before and occupied again, if he is at it, or else the current one.
   focus() { const p = this.g.player.pos; return this.bases.find((b) => b.won && !b.cleared && Math.hypot(b.poi.x - p.x, b.poi.z - p.z) < b.poi.half + 60) || this.current(); }
   // A site that has been taken does not stay empty: once the player is so far off that its guards would be asleep, and is
@@ -592,14 +596,14 @@ export class Campaign {
     if (silent) return;
     if (t.parts && t.parts.some((q) => !q.gone)) this.chain.push({ t, at: this.g.time + 0.55 });
     const g = this.g, b = this.bases.find((x) => x.tasks.includes(t));
-    if (!b.won) { (this.save.done || (this.save.done = [])).push(`${b.name}:${t.kind}`); this.store(); }
+    if (!b.won && b !== this.devBase) { (this.save.done || (this.save.done = [])).push(`${b.name}:${t.kind}`); this.store(); }
     g.hud.toast(b.won || b === this.current() ? `Objective complete: ${t.label}` : `${b.name}: ${t.label} (ahead of schedule)`);
     this.advance();
   }
   // Clear the site in hand once everything there is done, and move on to the next (which may be done
   // already, if the player got ahead of the plan).
   advance() {
-    const g = this.g;
+    const g = this.g, D = this.devBase; if (D) { if (!D.cleared && D.tasks.every((x) => x.done)) { D.cleared = true; if (D === this.bases[this.bases.length - 1]) { g.finishCampaign(); setTimeout(() => this.endTry(), 7000); } else g.hud.banner(`${D.name.toUpperCase()} CLEARED`, '#e6e8e1'); } return; }
     for (let b = this.current(); b && b.tasks.every((x) => x.done); b = this.current()) {
       b.cleared = b.won = true; this.save.cleared.push(b.name);
       const next = this.current();
@@ -687,11 +691,11 @@ export class Campaign {
     for (const b of this.bases) {
       if (Math.hypot(b.poi.x - pl.pos.x, b.poi.z - pl.pos.z) > b.poi.half + 8) continue;
       for (const t of b.tasks) if (t.parts && !t.done && !t.armed) for (const q of t.parts) if (q.pos.distanceToSquared(pl.pos) < t.pos.distanceToSquared(pl.pos)) t.pos = q.pos; // (whichever of them he is at)
-      for (const t of b.tasks) if (!t.done && !t.armed && t.kind !== 'boss' && Math.hypot(t.pos.x - pl.pos.x, t.pos.z - pl.pos.z) < t.reach && Math.abs(t.pos.y - pl.pos.y) < 2.5 && (t.kind === 'rescue' || this.atHand(pl, t.pos, t.screen))) {
+      for (const t of b.tasks) if (!t.done && !t.armed && t.kind !== 'boss' && Math.hypot(t.pos.x - pl.pos.x, t.pos.z - pl.pos.z) < t.reach && Math.abs(t.pos.y - pl.pos.y) < 2.5 && (t.kind === 'rescue' || t.kind === 'comms' || this.atHand(pl, t.pos, t.screen))) {
         // one site at a time, and at each its objectives in the order that makes sense
         if (b !== this.current() && !b.won) wait = `${HANDLER} has no orders for this site yet`;
         else if (t.after && !t.after.done) wait = `${t.after.label} first`;
-        else job = { t, b, label: t.plant ? 'Set the charge' : t.kind === 'rescue' ? 'Cut the padlock' : t.label, time: t.plant ? SET.time : t.kind === 'rescue' ? 2.6 : 4 };
+        else job = { t, b, label: t.plant ? 'Set the charge' : t.kind === 'rescue' ? 'Cut the padlock' : t.kind === 'comms' ? 'Cut the cables' : t.label, time: t.plant ? SET.time : t.kind === 'rescue' || t.kind === 'comms' ? 2.6 : 4 };
       }
     }
     // a base's generator: cut its power (only while it is on)
@@ -708,8 +712,9 @@ export class Campaign {
       if (hunted) { this.hold = 0; this.holdTask = null; g.hud.prompt('Cannot rest: enemies are hunting you nearby'); return true; }
       job = { camp: c, label: 'Rest at the bivouac', time: 2 };
     }
+    const cut = !!(job && job.t && (job.t.kind === 'rescue' || job.t.kind === 'comms')); // with the bolt cutters
     if (!job) { if (this.hold) g.hud.progress(null); this.hold = 0; this.holdTask = null; return false; }
-    if (job.t && this.hold > 0) pl.task = { kind: job.t.plant ? 'plant' : job.t.kind === 'rescue' ? 'cut' : 'phone', t: Math.min(1, this.hold / job.time), time: this.hold };
+    if (job.t && this.hold > 0) pl.task = { kind: job.t.plant ? 'plant' : cut ? 'cut' : 'phone', t: Math.min(1, this.hold / job.time), time: this.hold };
     g.hud.prompt(`<b>Hold E</b> ${job.label}`);
     if (!input.down('KeyE')) { if (this.hold) g.hud.progress(null); this.hold = 0; this.holdTask = null; return true; }
     if (!job.gen && !job.camp && !pl.kneelFor()) return true; // (off his belly first)
@@ -722,10 +727,10 @@ export class Campaign {
       for (const [x] of SET.keys) if (at(x)) { A.charge('key', p, 0.9); A.charge('beep', p, 0.22); buzz(8, { kind: 'tap', pri: 0 }); }
       if (at(SET.cover)) A.charge('key', p, 0.7); if (at(SET.arm)) { A.charge('switch', p, 1); buzz(18, { kind: 'tap', pri: 1 }); } if (at(SET.arm + 0.02) || at(SET.arm + 0.16)) A.charge('beep', p, 0.35);
     }
-    if (job.t && job.t.kind === 'rescue') for (const [x, k, v] of CUT) if (this.hold >= x && this.hold - dt < x) { g.audio.lock(k, job.t.pos, v); buzz(k === 'strain' ? 14 : 8, { kind: 'tap', pri: 0 }); } // the jaws set, shifted, the handles worked shut
+    if (cut) for (const [x, k, v] of CUT) if (this.hold >= x && this.hold - dt < x) { g.audio.lock(k, job.t.pos, v); buzz(k === 'strain' ? 14 : 8, { kind: 'tap', pri: 0 }); } // the jaws set, shifted, the handles worked shut
     if (job.gen) { g.hud.progress(doing(job.label), this.hold / job.time); if (this.hold >= job.time) { this.hold = 0; g.hud.progress(null); this.cutPower(job.gen); } return true; }
     if (Math.floor(this.hold / 0.5) !== beat) job.camp ? g.audio.cloth() : null;
-    if (job.t && !job.t.plant && job.t.kind !== 'rescue') { for (const a of TAPS) if (this.hold >= a && this.hold - dt < a) g.audio.phoneTap(); } // fingertips on the phone's screen
+    if (job.t && !job.t.plant && !cut) { for (const a of TAPS) if (this.hold >= a && this.hold - dt < a) g.audio.phoneTap(); } // fingertips on the phone's screen
     g.hud.progress(doing(job.label), this.hold / job.time);
     if (this.hold >= job.time) {
       this.hold = 0; g.hud.progress(null);
@@ -745,11 +750,13 @@ export class Campaign {
         const halo = new THREE.Sprite(this.glowMat.clone()); halo.material.color.set('#ff2a12'); halo.scale.setScalar(0.07); c4.led.add(halo); c4.cover.rotation.x = -2.0; c4.show('00:09'); c4.halo = halo;
         this.charges.push({ t: job.t, at: g.time + FUSE, last: FUSE, c4 });
         if (g.mate && g.mate.on) g.mate.say('Charge is set. Nine seconds. Move.', true); else g.hud.toast('Charge set: nine seconds');
+      } else if (job.t.kind === 'comms') {
+        const at = job.t.spark; g.audio.lock('snap', at, 1.2); g.audio.zap(at); for (const c of [0xbfe0ff, 0xffd28a]) g.effects.burst(at, null, c, 14); buzz([35, 60, 15], { pri: 2 }); this.finish(job.t);
       } else if (job.t.kind === 'rescue') {
         g.audio.lock('snap', job.t.pos, 1.2); g.audio.lock('drop', job.t.pos, 0.9, 0.42); buzz([35, 60, 15], { pri: 2 }); this.finish(job.t);
       } else {
         for (const s of job.b.group.members) if (s.alive) g.recon.mark(s);
-        this.finish(job.t); g.hud.toast('Enemy positions downloaded');
+        this.finish(job.t); g.hud.toast(job.b.poi.port ? 'Data logs downloaded' : 'Enemy positions downloaded');
       }
     }
     return true;
@@ -1151,7 +1158,7 @@ export class Campaign {
     if ((this.saveT += dt) > 20) { this.saveT = 0; this.store(); }
     this.pathBudget = 2;
     for (const gr of this.groups) gr.update(t);
-    this.updatePower(dt); this.heat.update(dt);
+    this.updatePower(dt); if (g.world.berth) g.world.berth.update(dt, g); this.heat.update(dt);
     // far-off soldiers sleep; the ones in between think in longer steps
     this.n = (this.n || 0) + 1;
     const cam = pl.pos;
@@ -1263,6 +1270,7 @@ export class Campaign {
       if (d < 12 && !pl.riding) { this.waypoint = null; g.hud.toast('Waypoint reached'); }
       else pin(wp.x, g.world.heightAt(wp.x, wp.z) + 3, wp.z, 'way', `${Math.round(d)}m`, true);
     }
+    if (show && g.world.berth) g.world.berth.pins(pl).forEach(([p, what], i) => pin(p.x, p.y + 0.7, p.z, 'task', `${what} ${Math.round(p.distanceTo(pl.pos))}m`, i === 0));
     for (; n < this.pins.length; n++) style(this.pins[n], 'display', 'none');
     if (this.tick++ % 10) return;
     style(this.panel, 'display', show && b ? 'block' : 'none');
@@ -1273,7 +1281,7 @@ export class Campaign {
     const host = g.hud.mapOpen ? g.hud.el.bigmap : document.getElementById('hud');
     if (this.cardEl.parentNode !== host) host.appendChild(this.cardEl);
     if (show && b) {
-      const wait = (t) => (t.after && !t.after.done ? ' <em>after the keys</em>' : '');
+      const wait = (t) => (t.note ? ` <em>${t.note}</em>` : t.after && !t.after.done ? ' <em>after the keys</em>' : '');
       html(this.panel, `<h4>${b.name}</h4>` + b.tasks.map((t) => `<p class="${t.done ? 'done' : ''}">${t.label}${t.armed && !t.done ? ' <em>charge set</em>' : wait(t)}</p>`).join('') + (TOUCH ? (this.pending ? '<small><span class="new">New intel</span> · tap to read</small>' : '') : `<small><b>J</b> ${this.pending ? '<span class="new">new intel</span>' : 'briefing'}</small>`));
     }
     // no words for how alert they are: the map's markers say it (and the shooting does), as in life

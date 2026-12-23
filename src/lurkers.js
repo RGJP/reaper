@@ -65,7 +65,7 @@ export class Lurkers {
     }
   }
   show(on) { for (const { m, list } of this.all) { m.visible = on; if (on) { m.count = 0; for (const a of list) a.on = false; } } }
-  floor(x, z) { return this.world.heightAt(x, z); }
+  floor(x, z) { return this.world.covered(x, z) ? 0 : this.world.heightAt(x, z); } // (what is built down there he keeps away from)
   // out where it cannot be seen, in water deep enough
   enter(a, K, c, level, shark) {
     const d = shark ? rnd(25, 30) : rnd(9, 24), w = rnd(0, 6.283), x = c.x + Math.cos(w) * d, z = c.z + Math.sin(w) * d, y = this.floor(x, z);

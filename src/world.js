@@ -6,6 +6,7 @@ import { rockField } from './physics.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { painted, vertexMat, fineMat, roomLit } from './merge.js';
 import { buildBase } from './bases.js';
+import { AT, DECK, HARBOUR, builtOver, dredge, shoreline, yard } from './harbour.js';
 import { ANY_GLSL, cloudMap, noiseMap, rockMaterial, surfUniforms, SURF_GLSL, LAY } from './surface.js';
 import { SURF, SURF_MEAN } from './surfdata.js';
 import { ROCKS } from './rockdata.js';
@@ -114,6 +115,8 @@ export const POIS = [
   base('Fort Copper Ridge', 'fort', 255, -205, 42),
   base('Amberleaf Checkpoint', 'outpost', -430, -215, 20),
   { name: 'Mossy Farm', x: 420, z: -140, r: 46, type: 'farm' },
+  // on the east shore, half of it in the water (harbour.js)
+  { ...base(HARBOUR, 'port', AT.x, AT.z, 62), r: 122, level: DECK, port: true },
 ];
 
 const LAKES = [
@@ -215,13 +218,13 @@ export class World {
     this.buildBiomeGrid();
 
     this.pois = POIS.map((p) => ({ ...p }));
-    for (const p of this.pois) { p.h = this.naturalHeight(p.x, p.z); p.biome = this.dominantBiome(p.x, p.z); }
+    for (const p of this.pois) { p.h = p.level ?? this.naturalHeight(p.x, p.z); p.biome = this.dominantBiome(p.x, p.z); }
     this.lakes = LAKES.map((l) => ({ ...l }));
     this.buildPaths();
     this.addSwampPools(rng);
     // The coast bends out round every place and named lake near it, so nothing that was dry gets wet. A little pool caught by it
     // is given up (`sunk`), but still counts wherever the island's dice are thrown, so the rest of the map stays as it was.
-    this.capes = this.pois.map((p) => ({ x: p.x, z: p.z, r: p.flat ? p.flat + 22 : p.r * 0.9 + 18 })).concat(this.lakes.filter((L) => !L.pool).map((L) => ({ x: L.x, z: L.z, r: L.r * 1.75 + 14 })))
+    this.capes = this.pois.filter((p) => !p.port).map((p) => ({ x: p.x, z: p.z, r: p.flat ? p.flat + 22 : p.r * 0.9 + 18 })).concat(this.lakes.filter((L) => !L.pool).map((L) => ({ x: L.x, z: L.z, r: L.r * 1.75 + 14 })))
       .filter((c) => Math.max(Math.abs(c.x), Math.abs(c.z)) + c.r > 440);
     for (const L of this.lakes) L.sunk = !!L.pool && this.coastFrom(L.x, L.z) < L.r * 1.75 + 14;
     for (const L of this.lakes) {
@@ -443,7 +446,7 @@ export class World {
     let d = R - Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) - Math.min(Math.max(qx, qz), 0);
     d += fbm(this.n4, x * 0.009 + 7.7, z * 0.009 - 3.1, 3) * 26;
     for (const c of this.capes) { const b = c.r - Math.hypot(x - c.x, z - c.z), h = Math.max(14 - Math.abs(d - b), 0) / 14; d = Math.max(d, b) + h * h * 3.5; }
-    d += fbm(this.n2, x * 0.045, z * 0.045, 2) * 3;
+    d += fbm(this.n2, x * 0.045, z * 0.045, 2) * 3; if (x > 370 && az < 140) d = shoreline(x, z, d);
     return Math.min(d, 553 - m); // (always under water by the edge of the grid)
   }
   // the same, looked up
@@ -474,7 +477,7 @@ export class World {
     const N = this.nodes || (this.nodes = { key: new Int32Array(16384), h: new Float32Array(16384) }), at = (iz & 127) * 128 + (ix & 127), key = (iz + 2048) * 8192 + ix + 2048;
     if (N.key[at] !== key) {
       const cx = clamp(ix, 0, RES), cz = clamp(iz, 0, RES), c = this.coast[cz * W1 + cx], edge = c < 0 ? bedDown(-c) : this.heights[cz * W1 + cx];
-      N.key[at] = key; N.h[at] = this.bedRoll(-HALF + ix * CS, -HALF + iz * CS, Math.max(SEA - 16, edge - Math.hypot(ix - cx, iz - cz) * CS * FALL));
+      N.key[at] = key; N.h[at] = this.dug(-HALF + ix * CS, -HALF + iz * CS, this.bedRoll(-HALF + ix * CS, -HALF + iz * CS, Math.max(SEA - 16, edge - Math.hypot(ix - cx, iz - cz) * CS * FALL)));
     }
     return N.h[at];
   }
@@ -490,7 +493,7 @@ export class World {
     for (const p of this.pois) {
       if (Math.abs(x - p.x) >= p.r || Math.abs(z - p.z) >= p.r) continue;
       const d = Math.hypot(x - p.x, z - p.z);
-      if (d < p.r) h = lerp(h, p.h, smoothstep(p.r, p.flat || p.r * 0.55, d));
+      if (d < p.r) h = lerp(h, p.h, smoothstep(p.r, p.flat || p.r * 0.55, d) * (p.port ? yard(x, z) : 1));
     }
     return h;
   }
@@ -506,8 +509,14 @@ export class World {
       // a hummock of an islet, just proud of the water
       if (L.isle) { const di = Math.hypot(x - L.isle.x, z - L.isle.z) + fbm(this.n3, x * 0.15, z * 0.15, 2) * L.isle.r * 0.35; h = Math.max(h, lerp(L.bottom, L.level + 0.75, smoothstep(L.isle.r * 1.6, L.isle.r * 0.3, di))); }
     }
-    return h;
+    return this.dug(x, z, h);
   }
+  // the harbour's channel and the deep berth beyond it, dug out of the bed
+  dug(x, z, h) { return x > 480 && Math.abs(z) < 160 ? dredge(x, z, h, (y) => this.bedRoll(x, z, y) - y) : h; }
+  // where nothing grows or swims: something is built there
+  covered(x, z) { return x > 480 && builtOver(x, z); }
+  // what a man on foot stands on there: a bridge or a deck over the water (decks: filled in by who builds them), or the ground
+  floorAt(x, z) { if (this.decks) for (const d of this.decks) if (x > d.minX && x < d.maxX && z > d.minZ && z < d.maxZ) return d.y; return this.heightAt(x, z); }
   // terrain colour (linear RGB) interpolated from the vertex colour grid
   colorAt(x, z, out) {
     let fx = (x + HALF) / CS, fz = (z + HALF) / CS;
@@ -559,6 +568,9 @@ export class World {
         add(ax, az, bx, bz);
       }
     });
+    { // the harbour's own road, inland to the depot
+      const a = P.find((p) => p.port), b = P.find((p) => p.name === 'Timberline Depot'); if (a && b) { const [ax, az] = this.gateToward(a, b), [bx, bz] = this.gateToward(b, a); this.roads.push({ a, b, pts: [[ax, az], [bx, bz]] }); add(ax, az, bx, bz); }
+    }
     for (const p of P) if (p.gates) for (const s of p.gates) add(p.x, p.z, p.x + [p.half + 1, -p.half - 1, 0, 0][s], p.z + [0, 0, p.half + 1, -p.half - 1][s]);
     // bucket segments into a coarse grid; a lookup then only tests the few nearby ones
     this.pathCells = new Map();
