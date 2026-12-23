@@ -449,6 +449,7 @@ class Game {
     this.tod = t; this.todFog = new THREE.Color(t.fog); this.wx = wx; this.wxFog = new THREE.Color(wx.fog || '#fff');
     this.sunDir.set(...t.dir).normalize(); this.sun.color.set(t.sun); this.sun.intensity = t.si * wx.sun;
     this.hemi.color.set(t.sky); (this.hemiCol || (this.hemiCol = new THREE.Color())).copy(this.hemi.color); this.hemi.groundColor.set(t.ground); this.hemi.intensity = this.hemiBase = t.hi * wx.hemi; this.world.skyUniforms.uCover.value = wx.cover;
+    this.airSun = this.sun.color.clone(); this.airSky = this.hemi.color.clone(); this.airGround = this.hemi.groundColor.clone(); // (as they are above water: underwater.js tints them)
     const u = this.world.skyUniforms; u.sunDir.value.copy(this.sunDir); u.top.value.set(t.top); u.mid.value.set(t.mid);
     this.exposure = t.exp * (wx.exp || 1); this.setOptic(this.optic === 'nvg' && !t.night ? 'off' : this.optic); this.sun.shadow.needsUpdate = true;
     this.windowsLit(); // lit windows after dark

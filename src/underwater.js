@@ -9,18 +9,18 @@ import { clamp, lerp } from './util.js';
 
 const BUBBLES = 96, SPECKS = 140, BOX = 14;
 const _c = new THREE.Color(), _h = new THREE.Vector3();
-const WATERS = { sea: ['#2a7f8f', '#0a3644', 40], lake: ['#2f7272', '#0f3138', 24], murky: ['#4a5433', '#232b1a', 11] }; // near the surface, deep down, how far one sees
+const WATERS = { sea: ['#24566e', '#0c2638', 25], lake: ['#2b5a62', '#0f2a33', 18], murky: ['#424a30', '#20271a', 9] }; // near the surface, deep down, how far one sees
 
 export class Underwater {
   constructor(scene, world) {
     this.world = world; this.on = false; this.time = 0; this.next = 0; this.i = 0;
     const S = world.skyUniforms, show = (o, order) => { o.frustumCulled = false; o.visible = false; o.renderOrder = order; scene.add(o); return o; };
-    this.u = { uNoise: { value: noiseMap }, uTime: { value: 0 }, uTop: S.top, uMid: S.mid, uSun: S.sunDir, uLight: S.uLight, uCover: S.uCover, uAir: { value: new THREE.Color() }, uWater: { value: new THREE.Color() }, uNear: { value: 0 }, uFar: { value: 40 }, uPx: { value: 400 } };
-    const top = new THREE.PlaneGeometry(2400, 2400); top.rotateX(Math.PI / 2); // (faces down)
+    this.u = { uNoise: { value: noiseMap }, uTime: { value: 0 }, uTop: S.top, uMid: S.mid, uSun: S.sunDir, uLight: S.uLight, uCover: S.uCover, uAir: { value: new THREE.Color() }, uWater: { value: new THREE.Color() }, uTint: { value: new THREE.Color() }, uNear: { value: 0 }, uFar: { value: 40 }, uPx: { value: 400 } };
+    const top = new THREE.BoxGeometry(2400, 160, 2400); top.translate(0, -80, 0); // (seen from within: the sides are only haze, so that no sky shows between the surface and the bottom far out)
     this.top = show(new THREE.Mesh(top, new THREE.ShaderMaterial({
-      uniforms: this.u, fog: false,
+      uniforms: this.u, fog: false, side: THREE.BackSide,
       vertexShader: 'varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-      fragmentShader: `uniform sampler2D uNoise; uniform float uTime, uLight, uCover, uNear, uFar; uniform vec3 uTop, uMid, uSun, uAir, uWater; varying vec3 vW;
+      fragmentShader: `uniform sampler2D uNoise; uniform float uTime, uLight, uCover, uNear, uFar; uniform vec3 uTop, uMid, uSun, uAir, uWater, uTint; varying vec3 vW;
         void main() {
           vec3 V = vW - cameraPosition; float d = length(V); V /= d; vec2 p = vW.xz;
           vec2 n = vec2(0.36, 0.17) * cos(dot(p, vec2(0.36, 0.17)) - uTime * 1.5) * 0.2 + vec2(-0.21, 0.52) * cos(dot(p, vec2(-0.21, 0.52)) - uTime * 1.9) * 0.14;
@@ -32,8 +32,12 @@ export class Underwater {
           float c = max(dot(-V, N), 0.0), k = 1.0 - 1.77 * (1.0 - c * c); vec3 R = normalize(1.33 * V + (1.33 * c - sqrt(max(k, 0.0))) * N);
           vec3 sky = mix(mix(uAir, uMid, smoothstep(0.0, 0.3, R.y)), uTop, smoothstep(0.3, 1.0, R.y)); sky = mix(sky, uAir, uCover * 0.6);
           float s = max(dot(R, uSun), 0.0); sky += vec3(1.0, 0.95, 0.8) * (pow(s, 160.0) * 2.5 + pow(s, 12.0) * 0.35) * uLight * (1.0 - uCover * 0.85);
-          vec3 col = mix(uWater * (0.7 + 0.5 * texture2D(uNoise, p * 0.09 + n).r), sky * vec3(0.72, 0.95, 0.97), smoothstep(0.0, 0.3, k) * 0.92);
-          gl_FragColor = vec4(mix(col, uWater, smoothstep(uNear, uFar, d)), 1.0);
+          vec3 col = mix(uWater * (0.7 + 0.5 * texture2D(uNoise, p * 0.09 + n).r), sky * uTint, smoothstep(0.0, 0.3, k) * 0.92);
+          // the haze itself is lit from above: brighter overhead and round the sun, with faint shafts fanning out from it
+          vec3 S = normalize(vec3(uSun.x, 1.33 * sqrt(max(1.0 - dot(uSun.xz, uSun.xz) / 1.77, 0.1)), uSun.z)); float g = max(dot(V, S), 0.0); vec2 q = V.xz / max(V.y, 0.02) - S.xz / S.y;
+          float ray = texture2D(uNoise, normalize(q + 1e-4) * 0.21 + uTime * 0.004).r, up = smoothstep(0.0, 0.9, V.y), clear = uLight * (1.0 - uCover * 0.85);
+          vec3 haze = uWater * (1.0 + up * 0.9 + clear * g * g * g * up * (0.6 + 2.2 * smoothstep(0.42, 0.72, ray) * smoothstep(0.03, 0.4, length(q))));
+          gl_FragColor = vec4(mix(col, haze, smoothstep(uNear - 4.0, uFar, d)), 1.0);
           #include <colorspace_fragment>
         }`,
     })), 10); // (solid, and drawn early: nothing above the water is shaded behind it)
@@ -57,8 +61,8 @@ export class Underwater {
     this.floor = world.buildSeaFloor(); // (the open sea's, out past what is ever seen from the surface)
   }
 
-  show(on) {
-    if (on === this.on) return; this.on = on;
+  show(on, g) {
+    if (on === this.on) return; this.on = on; for (const m of this.world.sea) m.visible = !on; /* (the surface from below is this one's) */ if (!on && g.airSun) { g.sun.color.copy(g.airSun); g.hemi.color.copy(g.airSky); g.hemi.groundColor.copy(g.airGround); }
     for (const o of [this.top, this.specks, this.bubbles, this.floor]) o.visible = on; this.reef.show(on);
     if (on) this.next = 0; else for (const b of this.bub) b.y = -999;
   }
@@ -71,19 +75,24 @@ export class Underwater {
   }
   // Every frame, after the haze of the air has been worked out: under water it is another one.
   update(dt, g) {
-    const pl = g.player, under = !!(pl && pl.alive && pl.under), fog = g.scene.fog; this.show(under); this.world.uDive.value.x = under ? 1 : 0;
+    const pl = g.player, under = !!(pl && pl.alive && pl.under), fog = g.scene.fog; this.show(under, g); this.world.uDive.value.x = under ? 1 : 0;
     if (pl && pl.alive && pl.swimming && pl.deep > 1.4) this.reef.update(pl.pos);
     if (!under) return;
     const W = this.world, cam = g.camera.position, level = pl.level, u = this.u, L = W.seaAt(pl.pos.x, pl.pos.z) ? null : W.lakeAt(pl.pos.x, pl.pos.z), K = WATERS[!L ? 'sea' : L.murky ? 'murky' : 'lake'];
     this.time += dt; u.uTime.value = this.time; u.uAir.value.copy(fog.color); u.uPx.value = g.renderer.domElement.height;
-    const deep = clamp((level - cam.y) / 14, 0, 1), light = lerp(0.14, 1, clamp(W.skyUniforms.uLight.value, 0, 1));
-    fog.color.set(K[0]).lerp(_c.set(K[1]), Math.sqrt(deep)).multiplyScalar(light); fog.near = -5; fog.far = K[2] * (1 - 0.3 * deep);
+    const deep = clamp((level - cam.y) / 14, 0, 1), light = lerp(0.34, 1, clamp(W.skyUniforms.uLight.value, 0, 1));
+    fog.color.set(K[0]).lerp(_c.set(K[1]), Math.sqrt(deep)).multiplyScalar(light); fog.near = -4; fog.far = K[2] * (1 - 0.3 * deep);
     u.uWater.value.copy(fog.color); u.uNear.value = 0; u.uFar.value = fog.far;
-    W.uDive.value.set(1, level, light * (1 - 0.8 * (g.wx ? g.wx.cover || 0 : 0)), this.time);
+    // water takes the red out of the light first, then the green: everything lit down here goes blue and dim with depth
+    const T = u.uTint.value.setRGB(lerp(0.38, 0.12, deep), lerp(0.62, 0.32, deep), lerp(0.92, 0.7, deep));
+    if (g.airSun) { g.sun.color.copy(g.airSun).multiply(T); g.hemi.color.copy(g.airSky).multiply(T); g.hemi.groundColor.copy(g.airGround).multiply(T); }
+    W.uDive.value.set(1, level, 0.75 * light * (1 - 0.8 * (g.wx ? g.wx.cover || 0 : 0)), this.time);
     this.top.position.set(cam.x, level, cam.z);
+    const mate = g.mate, two = mate && mate.on && mate.under; this.men = this.men || []; this.men.length = 0; this.men.push(pl.pos); if (two) this.men.push(mate.pos);
+    this.reef.lurkers.update(dt, pl.pos, level, !L, this.men);
     // he breathes out now and then, more when he works
     if ((this.next -= dt) <= 0) { pl.model.head.localToWorld(_h.set(0, 0.11, -0.16)); /* (out of the regulator) */ this.breathe(_h, 5 + (Math.random() * 6 | 0)); this.next = pl.sprinting ? 1.6 : 2.8 + Math.random(); }
-    const mate = g.mate; if (mate && mate.on && mate.under && (this.nextM = (this.nextM || 0) - dt) <= 0) { mate.model.head.localToWorld(_h.set(0, 0.11, -0.16)); this.breathe(_h, 5 + (Math.random() * 5 | 0)); this.nextM = 2.6 + Math.random() * 1.2; }
+    if (two && (this.nextM = (this.nextM || 0) - dt) <= 0) { mate.model.head.localToWorld(_h.set(0, 0.11, -0.16)); this.breathe(_h, 5 + (Math.random() * 5 | 0)); this.nextM = 2.6 + Math.random() * 1.2; }
     const A = this.place.array; for (let i = 0; i < BUBBLES; i++) {
       const b = this.bub[i]; if (b.y > -900) { b.t += dt * 5; b.y += b.v * dt; b.x += Math.sin(b.t) * b.w * dt; b.z += Math.cos(b.t * 0.8) * b.w * dt; if (b.y > level - 0.03) b.y = -999; }
       A[i * 3] = b.x; A[i * 3 + 1] = b.y; A[i * 3 + 2] = b.z;
