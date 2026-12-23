@@ -534,7 +534,7 @@ html.touch #pause .pz-main, html.touch #endscreen { touch-action: pan-y; }
 
 /* ---------- messages: one slot, high up, one at a time (see hud._say) ---------- */
 #banner, #centerMsg { top: 19%; }
-#toasts, html.touch #toasts { top: 19%; bottom: auto; }
+#toasts, html.touch #toasts { top: 41px; bottom: auto; } /* right under the compass (8 + 30 px), clear of the view */
 .toast { font-size: 15px; padding: 6px 14px; background: rgba(10, 12, 11, 0.94); border: 1px solid rgba(230, 232, 225, 0.16); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45); }
 /* the big ones (a task done, prisoners freed, a site cleared): on a solid panel too, so they hold up over anything */
 #centerMsg { padding: 10px 22px 11px; background: rgba(10, 12, 11, 0.94); border: 1px solid rgba(230, 232, 225, 0.16); box-shadow: 0 2px 12px rgba(0, 0, 0, 0.5); width: max-content; max-width: 88vw; }
