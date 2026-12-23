@@ -105,7 +105,7 @@ export class ViewModel {
     this.kick = 0; this.kickV = 0; this.swayX = 0; this.swayY = 0; this.bob = 0; this.ejectIn = -1;
     // the magnifier's picture: a camera at three times the zoom, drawn into a small square behind the lens
     this.pipCam = new THREE.PerspectiveCamera(20, 1, 0.1, 3000);
-    this.pipRT = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType });
+    this.pipRT = new THREE.WebGLRenderTarget(16, 16, this.g.post.kind); // (a buffer of the world's own kind: for any other, a phone's driver makes everything ready all over again as it first comes into the lens)
     this.pipMat = pipMaterial(this.pipRT.texture);
   }
 
@@ -143,7 +143,7 @@ export class ViewModel {
   warm() {
     const keep = this.gun, z = this.pipZoom; this.pipZoom = this.pipZoom || 6;
     for (const g of this.guns.values()) if (g.pipDisc) { this.gun = g; g.pipDisc.visible = true; break; }
-    this.render(); this.gun = keep; this.pipZoom = z;
+    this.pip(); this.render(); this.gun = keep; this.pipZoom = z;
   }
 
   fire(def, id) {
@@ -266,8 +266,7 @@ export class ViewModel {
     RETICLE_NV.value = optic === 'off' ? 0 : 1;
     if (optic === 'nvg') r.toneMappingExposure = base * 1.6;
     else if (optic === 'thermal') r.toneMappingExposure = base * 0.35;
-    const disc = this.gun && this.gun.pipDisc;
-    if (disc && disc.visible) this.renderPip(disc, ex);
+    this.pipMat.uniforms.gain.value = ex / r.toneMappingExposure; // the magnifier's picture keeps the world's exposure, not the gun's
     r.autoClear = false;
     r.clearDepth();
     r.render(this.scene, this.cam);
@@ -275,12 +274,15 @@ export class ViewModel {
     r.toneMappingExposure = ex;
   }
 
-  // Draw the world at the magnifier's zoom, only the square the lens covers on screen.
-  renderPip(disc, exposure) {
+  // Draw the world at the magnifier's zoom, only the square the lens covers on screen. Before the frame itself is begun: in the
+  // middle of it, a phone would have to put the whole half-made picture away in memory and fetch it back. True if there is one
+  // (the shadows are then up to date: the frame need not see to them again).
+  pip() {
+    const disc = this.gun && this.gun.pipDisc; if (!disc || !disc.visible) return false;
     const r = this.g.renderer, cam = this.g.camera, pc = this.pipCam, u = this.pipMat.uniforms;
     if (this.cam.aspect !== cam.aspect) { this.cam.aspect = cam.aspect; this.cam.updateProjectionMatrix(); }
     this.root.updateMatrixWorld(true); this.cam.updateMatrixWorld();
-    const into = r.getRenderTarget(); if (into) _sz.set(into.viewport.z, into.viewport.w); else r.getDrawingBufferSize(_sz); const W = _sz.x, H = _sz.y; // (what is drawn of the buffer: post.js)
+    this.g.post.drawn(_sz); const W = _sz.x, H = _sz.y;
     disc.getWorldPosition(_a); disc.getWorldScale(_b);
     _c.set(1, 0, 0).applyQuaternion(this.cam.quaternion).multiplyScalar(_b.x).add(_a);
     _a.project(this.cam); _c.project(this.cam);
@@ -293,13 +295,11 @@ export class ViewModel {
     pc.setViewOffset(W, H, cx - rad, H - cy - rad, rad * 2, rad * 2);
     pc.position.copy(cam.position); pc.quaternion.copy(cam.quaternion); pc.updateProjectionMatrix(); pc.updateMatrixWorld();
     pc.layers.mask = cam.layers.mask;
-    const sh = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false; // the shadows from this frame will do
     const prevRT = r.getRenderTarget(); r.setRenderTarget(this.pipRT); r.clear(); r.render(this.g.scene, pc); r.setRenderTarget(prevRT);
-    r.shadowMap.autoUpdate = sh;
     u.box.value.set(cx - rad, cy - rad, rad * 2, rad * 2);
     u.ring.value = Math.tan(0.0115 * MAG) / half * H / 2; // the holo's ring, three times larger
     u.acog.value = this.pipAcog; u.retK.value = this.pipRet;
     u.px.value = Math.max(1, H / 900);
-    u.gain.value = exposure / r.toneMappingExposure; // the picture keeps the world's exposure, not the gun's
+    return true;
   }
 }

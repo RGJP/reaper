@@ -60,8 +60,8 @@ export class Post {
   constructor(renderer, screenAA) { // screenAA: the screen smooths its own edges (the Performance preset)
     this.r = renderer; this.on = false; this.w = 0; this.h = 0; this.screenAA = screenAA; this.open = null; this.sz = new THREE.Vector2();
     const gl = (this.gl = renderer.getContext()), slim = gl.getExtension('EXT_color_buffer_float') ? { format: THREE.RGBFormat, type: THREE.UnsignedInt101111Type } : { type: THREE.HalfFloatType }; // (32 bits a pixel, or 64)
-    const hf = { ...slim, depthBuffer: false };
-    this.scene = new THREE.WebGLRenderTarget(4, 4, { ...slim, samples: 4, resolveDepthBuffer: false });
+    const hf = { ...slim, depthBuffer: false }; this.kind = { ...slim, samples: 4, resolveDepthBuffer: false }; // (what the world is drawn into: the magnifier's picture is of the very same kind, see viewmodel.js)
+    this.scene = new THREE.WebGLRenderTarget(4, 4, this.kind);
     this.flat = new THREE.WebGLRenderTarget(4, 4, { samples: 4, resolveDepthBuffer: false }); this.flat.texture.internalFormat = 'RGBA8'; this.flat.texture.colorSpace = THREE.SRGBColorSpace; this.flat.isXRRenderTarget = true; // (three.js's word for "treat it as the screen": tone curve and all)
     const blit = gl.blitFramebuffer.bind(gl); gl.blitFramebuffer = (...a) => { if (!this.open || renderer.getRenderTarget() !== this.open) blit(...a); }; // (not yet: see resolve)
     this.mips = [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, hf)); this.part = new THREE.Vector2(1, 1); this.dim = 0;
@@ -95,10 +95,13 @@ export class Post {
   daze(b) { this.dim = b; this.fin.uniforms.uBright.value = this.copy.uniforms.uBright.value = 1 + b * 0.05; }
   // how many pixels high the picture is drawn
   get tall() { return this.r.domElement.height * detail.res; }
+  // how large the picture is drawn, in pixels
+  get share() { return Math.max(0.25, detail.res * (1 - 0.16 * this.dim)); }
+  drawn(v) { const k = this.share; this.r.getDrawingBufferSize(v); return v.set(Math.max(1, Math.round(v.x * k)), Math.max(1, Math.round(v.y * k))); }
   size() {
     const v = this.r.getDrawingBufferSize(this.sz), w = v.x, h = v.y, t = this.open;
     if (t.width !== w || t.height !== h) t.setSize(w, h);
-    const k = Math.max(0.25, detail.res * (1 - 0.16 * this.dim)), pw = Math.max(1, Math.round(w * k)), ph = Math.max(1, Math.round(h * k));
+    const k = this.share, { x: pw, y: ph } = this.drawn(this.sz);
     t.viewport.set(0, 0, pw, ph); this.part.set(pw / w, ph / h); this.fin.uniforms.uSharp.value = this.dim > 0.05 ? 0 : 0.22 + (1 - k) * 0.6;
     if (w === this.w && h === this.h) return;
     this.w = w; this.h = h;

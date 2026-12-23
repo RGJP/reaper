@@ -799,6 +799,10 @@ class Game {
       this.fpsAcc = (this.fpsAcc || 0) + rawDt; this.fpsN = (this.fpsN || 0) + 1;
       if (this.fpsAcc > 0.5) { document.getElementById('fps').textContent = Math.round(this.fpsN / this.fpsAcc) + ' FPS'; this.fpsAcc = 0; this.fpsN = 0; }
     }
+    { // looking down the sights costs more than not, and through a magnifier more again: allowed for before it begins
+      const pl = this.player, held = pl.adsT > 0.05 && pl.held(), def = held && held.kind === 'weapon' ? WEAPONS_MOD.WEAPONS[held.id] : null;
+      this.perf.aim(!def ? 0 : def.pip || (def.mag3 && (pl.magOn || pl.flip)) ? 2 : 1);
+    }
     if (this.state === 'play' && !idle) this.perf.frame(rawDt, this.beat.due, this.busy || 0); else this.perf.clear(20);
     this.frameN = (this.frameN || 0) + 1;
     if (this.frameN % this.perf.cur.shadow === 0) this.sun.shadow.needsUpdate = true;
@@ -829,9 +833,10 @@ class Game {
     const root = this.player.model.root, unseen = this.player.fp && !root.visible;
     if (unseen) { root.visible = true; this.camera.layers.disable(OWN); }
     this.unseen(); this.torches.glows.gather(this.scene); this.hide(true);
-    this.postOn(); this.post.begin();
+    this.postOn(); const lens = !scoped && this.view.active && this.view.pip(), SM = this.renderer.shadowMap;
+    this.post.begin();
     if (scoped) this.scope.render();
-    else { this.renderer.render(this.scene, this.camera); if (this.view.active && this.view.gun) this.view.render(); }
+    else { SM.autoUpdate = !lens; this.renderer.render(this.scene, this.camera); SM.autoUpdate = true; if (this.view.active && this.view.gun) this.view.render(); }
     this.post.end(this.time || 0); this.hide(false);
     if (unseen) { root.visible = false; this.camera.layers.enable(OWN); }
     input.endFrame();

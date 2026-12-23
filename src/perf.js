@@ -19,23 +19,29 @@ const WORK = PHONE ? [
   { view: 0.7, shadow: 5, grass: 0.5, slop: 2.4 },
   { view: 0.55, shadow: 8, grass: 0.3, slop: 3.5 },
 ];
+const LESS = PHONE ? [0, 2, 3] : [0, 0, 0];
 const WINDOW = 45;   // frames looked back on
 const MISSES = 3;    // late ones among them that mean it is too much (one or two are only hitches)
 const WAIT = 45;     // smooth seconds before trying one step up again; four times as long each time that turns out too much, as finding out costs frames
 const KEY = 'reaper-pace';
 
 export class Perf {
-  constructor(onChange) { this.onChange = onChange; this.late = new Uint8Array(WINDOW); this.reset(); }
+  constructor(onChange) { this.onChange = onChange; this.late = new Float32Array(WINDOW); this.mode = 0; this.reset(); }
+  // What is being looked through: 0 the bare eye, 1 the sights, 2 a magnifier (the world drawn twice). Each is drawn so many
+  // steps less sharp than the first, from its first frame on; and if that is not enough it is that number that grows.
+  aim(mode) { if (mode === this.mode) return; this.mode = mode; this.late.fill(0); this.misses = 0; this.put(); }
+  get sharp() { return Math.min(RES.length - 1, this.res + this.less[this.mode]); }
   // fresh: forget what this device was found to manage (the graphics setting has changed)
   reset(fresh = false) {
     let s = null; if (fresh) localStorage.removeItem(KEY); else try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* none kept */ }
     const at = (v, n) => (Number.isInteger(v) && v > 0 && v < n ? v - 1 : 0);
     // (one step above where it ended last time, which may have been a hot phone)
     this.res = at(s && s.res, RES.length); this.work = at(s && s.work, WORK.length);
+    this.less = LESS.map((n, i) => { const v = s && s.less && s.less[i]; return Number.isInteger(v) && v > n && v < RES.length ? v : n; });
     this.wait = WAIT; this.raisedAt = -99; this.clock = 0; this.cpu = 5; this.clear(60); this.put();
   }
   get cur() { return WORK[this.work]; }
-  put() { detail.res = RES[this.res]; detail.grass = this.cur.grass; detail.slop = this.cur.slop; }
+  put() { detail.res = RES[this.sharp]; detail.grass = this.cur.grass; detail.slop = this.cur.slop; }
   clear(hold) { this.late.fill(0); this.i = 0; this.misses = 0; this.smooth = 0; this.hold = hold; }
 
   // dt: seconds since the last frame; due: what it should have been, in ms; cpu: ms of our own work in the last one
@@ -43,24 +49,29 @@ export class Perf {
     if (dt > 0.25) { this.clear(20); return; } // away, or something loading
     this.clock += dt; this.cpu += (cpu - this.cpu) * 0.08;
     if (this.hold > 0) { this.hold--; return; } // settling after a change
-    const j = this.i++ % WINDOW, l = dt * 1000 > due * 1.4 ? 1 : 0; this.misses += l - this.late[j]; this.late[j] = l;
+    const j = this.i++ % WINDOW, l = dt * 1000 > due * 1.4 ? dt * 1000 / due : 0; this.misses += (l ? 1 : 0) - (this.late[j] ? 1 : 0); this.late[j] = l; // (late: by how many times)
     this.smooth = l ? 0 : this.smooth + dt;
     if (this.misses >= MISSES) this.lower(due);
     else if (this.smooth > this.wait) this.raise(due);
   }
   lower(due) {
     if (this.clock - this.raisedAt < 10) this.wait = Math.min(1800, this.wait * 4); // that step up was too much
-    const mine = this.cpu > due * 0.6, n = this.misses > WINDOW / 3 ? 2 : 1, can = { res: this.res < RES.length - 1, work: this.work < WORK.length - 1 };
+    const mine = this.cpu > due * 0.6, by = this.late.reduce((a, b) => a + b, 0) / this.misses, n = by > 2.3 ? 3 : this.streak() ? 2 : 1, can = { res: this.sharp < RES.length - 1, work: this.work < WORK.length - 1 };
     const k = (mine ? can.work : !can.res) ? 'work' : 'res'; if (!can[k]) { this.clear(60); return; }
-    this[k] = Math.min((k === 'res' ? RES : WORK).length - 1, this[k] + n); this.changed();
+    if (k === 'work') this.work = Math.min(WORK.length - 1, this.work + 1);
+    else { const to = Math.min(RES.length - 1, this.sharp + n); if (this.mode) this.less[this.mode] = to - this.res; else this.res = to; }
+    this.changed();
   }
+  // the last three frames all late: not a matter of a few pixels
+  streak() { for (let q = 1; q <= 3; q++) if (!this.late[(this.i - q + WINDOW) % WINDOW]) return false; return true; }
   raise(due) {
+    if (this.mode && this.less[this.mode] > LESS[this.mode]) { this.less[this.mode]--; this.raisedAt = this.clock; this.changed(); return; }
     const k = this.work > 0 && (this.cpu < due * 0.45 || !this.res) ? 'work' : this.res > 0 ? 'res' : null;
     if (!k) { this.smooth = 0; return; }
     this[k]--; this.raisedAt = this.clock; this.changed();
   }
   changed() {
-    this.clear(15); this.put(); try { localStorage.setItem(KEY, JSON.stringify({ res: this.res, work: this.work })); } catch (e) { /* not kept */ }
+    this.clear(5); this.put(); try { localStorage.setItem(KEY, JSON.stringify({ res: this.res, work: this.work, less: this.less })); } catch (e) { /* not kept */ }
     this.onChange();
   }
 }
