@@ -706,7 +706,7 @@ class Game {
       const drop = (x, z, y, yaw) => {
         if (pl.riding) pl.dismount();
         if (pl.drag) pl.dropBody();
-        pl.pos.set(x, this.physics.groundAt(x, z, y + 30, 0.3), z); pl.vel.set(0, 0, 0); pl.yaw = pl.bodyYaw = yaw; pl.pitch = 0;
+        pl.pos.set(x, this.physics.groundAt(x, z, y + 0.8, 0.3), z); pl.vel.set(0, 0, 0); pl.yaw = pl.bodyYaw = yaw; pl.pitch = 0;
       };
       if (btn.id === 'devSea') { // a few steps up the sand from the waterline, on open beach, well away from the bases
         const W = this.world;
@@ -733,7 +733,7 @@ class Game {
       for (let ring = 0; ring < 3 && !spot; ring++) for (let i = 0; i < 16 && !spot; i++) {
         const a = a0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 8), r = R + ring * 25, x = poi.x + Math.cos(a) * r, z = poi.z + Math.sin(a) * r;
         const y = this.world.heightAt(x, z);
-        if (this.world.inWater(x, z, y + 0.5)) continue;
+        if (this.world.inWater(x, z, y + 0.5) || this.physics.blockedAt(x, z, y, 1.2)) continue; // (nor on or in a tree or a rock)
         if (Math.abs(this.world.heightAt(x + 2, z) - y) > 1.4 || Math.abs(this.world.heightAt(x, z + 2) - y) > 1.4) continue;
         if (C.bases.some((o) => o !== b && Math.hypot(o.poi.x - x, o.poi.z - z) < (o.poi.half || 40) + 70)) continue;
         spot = { x, z, y };
