@@ -404,7 +404,8 @@ export class CharacterModel {
 
     // ---- trunk ----
     let hipsY = 0.955, hipsZ = 0, hipsX = 0, hipsRX = 0, hipsRY = 0, hipsRZ = 0, torsoRX = 0, torsoRY = 0, torsoRZ = 0, headX = 0, headZ = 0;
-    if (s.seat) { hipsY = 0.43; hipsZ = 0.06; hipsRX = 0; torsoRX = -0.06; headX = 0.05; } // in the pilot's seat
+    if (s.seat === 'helm' || s.seat === 'crew') { hipsY = 0.41; hipsZ = 0.03; hipsRX = -0.06; torsoRX = -0.2 + 0.03 * breath; torsoRY = s.seat === 'helm' ? -0.12 : 0.1; headX = 0.1; } // sat on the side of a boat, leaning forward a little
+    else if (s.seat) { hipsY = 0.43; hipsZ = 0.06; hipsRX = 0; torsoRX = -0.06; headX = 0.05; } // in the pilot's seat
     else if (s.riding) { hipsY = 0.98; hipsZ = 0.17; hipsRX = -0.2; torsoRX = -0.28; headX = 0.02; } // sat on a real-sized bike
     else if (s.chute === 'fall') { hipsY = 1.0; hipsRX = -1.35; torsoRX = 0.3; headX = -0.5; } // belly to earth, arched
     else if (s.chute) { hipsY = 0.98; hipsRX = 0.12; torsoRX = -0.05; headX = -0.15; } // hanging in the harness
@@ -550,6 +551,10 @@ export class CharacterModel {
     else if (s.seat === 'car') { // both hands on the steering wheel, going round with it
       const a = (s.steer || 0) * 0.9;
       for (const i of [0, 1]) { const o = i ? 1 : -1; this.arm(i, this.toTorso(_v.set(o * 0.18 * Math.cos(a), 0.735 + o * 0.18 * Math.sin(a), -0.4 - o * 0.05 * Math.sin(a))), o, -0.9, 0.25, k); _qh.setFromEuler(_eu.set(1.25, o * Math.PI / 2, 0)); this.hand(i, _q2.copy(inv).multiply(_qh), k); }
+    } else if (s.seat === 'helm' && s.tiller) { // the left hand on the tiller, the other on the line beside him
+      this.arm(0, this.toTorso(_v.copy(s.tiller)), -1, -0.4, 0.9, k); this.hand(0, null, k); this.arm(1, this.toTorso(_v.set(0.27, 0.47, -0.2)), 1, -0.3, 0.6, k); this.hand(1, null, k);
+    } else if (s.seat === 'crew') { // one hand on the line, one on his knee
+      this.arm(0, this.toTorso(_v.set(-0.27, 0.47, -0.22)), -1, -0.3, 0.6, k); this.hand(0, null, k); this.arm(1, this.toTorso(_v.set(0.24, 0.56, -0.28)), 1, -0.6, 0.5, k); this.hand(1, null, k);
     } else if (s.seat === 'pass') for (const i of [0, 1]) { const o = i ? 1 : -1; this.arm(i, this.toTorso(_v.set(o * 0.13, 0.55, -0.2)), o, -0.6, 0.5, k); this.hand(i, null, k); } // hands on his knees
     else if (s.seat) { // the cyclic in the right hand between the knees, the collective in the left
       this.arm(1, this.toTorso(_v.set(0.03, 0.59, -0.33)), 1, -0.6, 0.3, k); _qh.setFromEuler(_eu.set(1.35, Math.PI / 2, 0)); this.hand(1, _q2.copy(inv).multiply(_qh), k);
@@ -595,7 +600,8 @@ export class CharacterModel {
     }
 
     // ---- legs last, as planted feet depend on where the hips have got to ----
-    if (s.seat) for (const i of [0, 1]) { const o = i ? 1 : -1; this.plant(i, o * 0.13, 0.03, -0.55, 0.15); } // on the pedals
+    if (s.seat === 'helm' || s.seat === 'crew') for (const i of [0, 1]) { const o = i ? 1 : -1, q = s.seat === 'helm' ? -1 : 1; this.plant(i, q * 0.36 + o * 0.12, 0.03, -0.3 - 0.1 * (o * q < 0 ? 1 : 0), 0.15); } // boots inboard, on the deck
+    else if (s.seat) for (const i of [0, 1]) { const o = i ? 1 : -1; this.plant(i, o * 0.13, 0.03, -0.55, 0.15); } // on the pedals
     else if (s.riding) for (const i of [0, 1]) { const o = i ? 1 : -1; this.plant(i, o * 0.22, 0.41, -0.04, 0); }
     else if (s.chute) for (const i of [0, 1]) { const o = i ? 1 : -1, leg = this.legs[i], ff = s.chute === 'fall'; leg.q.setFromEuler(_eu.set(ff ? 0.15 : -0.12 - i * 0.1, 0, o * (ff ? 0.32 : 0.06))); leg.knee = ff ? -1.1 : -0.35 - i * 0.12; leg.ankle = ff ? -0.6 : -0.4; }
     else if (s.prone) {

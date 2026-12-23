@@ -245,16 +245,21 @@ export class Player extends Actor {
   mount(b) {
     this.ride = b; if (b.unpark) b.unpark();
     if (this.drag) this.dropBody();
+    if (this.swimK > 0 || this.swimming) endSwim(this); // (hauled himself in over the side)
     this.riding = true; b.rider = this; this.climb = null;
     this.crouch = this.prone = false; this.vault = null; this.reloadT = 0; this.useT = 0; this.interactT = 0;
-    this.game.audio.bikeSpawn(true, !!(b.car || b.heli));
+    this.game.audio.bikeSpawn(true, !!(b.car || b.heli || b.boat));
   }
   dismount() {
     const g = this.game, b = this.ride;
     this.riding = false; b.rider = null; this.ride = null;
     const rx = Math.cos(b.yaw), rz = -Math.sin(b.yaw);
     let placed = false;
-    for (const s of [1, -1]) {
+    if (b.boat) for (const s of [-1, 1]) { // over the side: onto the bottom where he can stand, else swimming
+      const x = b.pos.x - rx * s * 1.75, z = b.pos.z - rz * s * 1.75, W = g.world, y = W.heightAt(x, z); if (placed || g.physics.blockedAt(x, z, Math.max(y, b.level - 1), this.radius)) continue;
+      this.pos.set(x, Math.max(y, b.level - 1.12), z); placed = true;
+    }
+    else for (const s of [1, -1]) {
       const off = b.heli ? 2.4 : b.car ? 1.9 : 1.1, x = b.pos.x - rx * s * off, z = b.pos.z - rz * s * off;
       const y = g.physics.groundAt(x, z, b.pos.y + 1.2, 0.3);
       if (Math.abs(y - b.pos.y) < 1.5 && !g.physics.blockedAt(x, z, y, this.radius)) { this.pos.set(x, y, z); placed = true; break; }
@@ -348,16 +353,16 @@ export class Player extends Actor {
     this.pos.copy(b.pos); this.vel.copy(b.vel); this.onGround = b.onGround;
     this.adsT = damp(this.adsT, 0, 14, dt);
     this.sprinting = false; this.crouch = this.prone = false; this.height = 1.8; this.bodyYaw = this.yaw; this.lag.set(0, 0, 0); this.lean = this.leanOff = 0; this.eyeCur = 1.65;
-    g.hud.prompt(b.heli ? null : Math.abs(b.speed) < 4 ? `<b>E</b> Get ${b.car ? 'out' : 'off'}` : null);
+    g.hud.prompt(b.heli ? null : Math.abs(b.speed) < 4 ? `<b>E</b> Get ${b.car || b.boat ? 'out' : 'off'}` : null);
     g.hud.progress(null);
-    if (!b.heli) g.audio.setEngine(Math.abs(b.speed) / 32, input.down('KeyW') ? 1 : 0, b.car ? 'car' : 'bike');
+    if (!b.heli) g.audio.setEngine(b.boat ? Math.abs(b.gas) * 0.3 + Math.abs(b.speed) / 60 : Math.abs(b.speed) / 32, input.down('KeyW') ? 1 : 0, b.car ? 'car' : 'bike');
     g.loot.autoPickup(this);
     this.animState.riding = true; this.animState.steer = b.steer;
     this.animState.weapon = 'none';
     this.setHeld(null);
     this.updateModel(dt);
-    this.animState.seat = b.heli ? 'heli' : b.car ? 'car' : null;
-    if (b.heli || b.car) b.seatRider(this.model); else placeRider(b, this.model);
+    this.animState.seat = b.heli ? 'heli' : b.boat ? 'helm' : b.car ? 'car' : null;
+    if (b.heli || b.car || b.boat) b.seatRider(this.model, this.animState); else placeRider(b, this.model);
     this.updateCamera(dt);
     if (input.hit('KeyE')) {
       if (b.heli && !b.landed && b.pos.y - g.world.heightAt(b.pos.x, b.pos.z) > 2) this.bail();
@@ -704,6 +709,7 @@ export class Player extends Actor {
     // ---- inventory / mode selection ----
     if (free) {
       if (input.hit('KeyB')) this.summonBike();
+      if (input.hit('KeyO')) this.game.spawnBoat(); // an assault boat, on the nearest water
       if (input.hit('KeyH') && !this.riding) this.game.spawnHeli(); // a helicopter of your own, set down beside you
       SLOT_KEYS.forEach((k, i) => { if (input.hit(k)) this.select(i + 1); });
       // dev testing: 0 five times in quick succession toggles invincibility
@@ -790,7 +796,7 @@ export class Player extends Actor {
     const lc = this.climb;
     this.animState.climb = lc && free ? { base: lc.l.rung0 - this.pos.y, gap: LADDER.gap, d: LADDER.d, move: lc.move ? lc.move.t : 1, v: lc.v, slide: lc.slide || 0 } : null;
     const wet = this.swimK > (this.swimming ? 0.12 : 0.3); // both hands are for swimming: the gun is away, and comes out again as he stands up
-    if (wet && free) { this.task = null; this.adsT = damp(this.adsT, 0, 16, dt); this.reloadT = this.useT = this.interactT = 0; this.fireCd = Math.max(this.fireCd, 0.25); this.coinAim = this.fragAim = false; this.bloom = 0; this.flip = null; g.hud.prompt(null); g.hud.progress(null); }
+    if (wet && free) { this.task = null; this.adsT = damp(this.adsT, 0, 16, dt); this.reloadT = this.useT = this.interactT = 0; this.fireCd = Math.max(this.fireCd, 0.25); this.coinAim = this.fragAim = false; this.bloom = 0; this.flip = null; g.hud.prompt(null); g.hud.progress(null);  this.toBoat(input); }
     else if (free && !this.finisher && !this.chute && !this.climb && !this.rest) this.handleActions(dt, input);
     else if (!this.chute) { g.hud.prompt(null); g.hud.progress(null); }
     // sat down for the rest: down a moment after it starts, and back on his feet while the screen is black
@@ -892,6 +898,12 @@ export class Player extends Actor {
     if (input.hit('Space') && (moving ? this.tryVault(mx, mz) : this.tryVault(fx, fz))) { endSwim(this); return; } // up out of it onto a rock or a jetty
     const k = moveSwim(this, dt, g.world, g.physics, moving, hard);
     if (k) { g.audio.wade(null); g.campaign.noise(this.pos, k === 'kick' ? (hard ? 7 : 2.5) : 1.5); }
+  }
+
+  // Swimming beside a boat: in over the side.
+  toBoat(input) {
+    const g = this.game, b = this.under || this.riding ? null : g.campaign.nearestVehicle(this.pos); if (!b || !b.boat) return;
+    g.hud.prompt(`<b>E</b> Climb into the ${b.name.toLowerCase()}`); if (input.hit('KeyE')) this.mount(b);
   }
 
   // Push the velocity towards where the player wants to go, no faster than legs allow.
@@ -1166,7 +1178,7 @@ export class Player extends Actor {
 
     // interaction: whatever we could drive takes priority when we're standing right next to it
     const bk = this.bike && Math.hypot(this.bike.pos.x - this.pos.x, this.bike.pos.z - this.pos.z) < 3 && Math.abs(this.bike.pos.y - this.pos.y) < 1.5 ? this.bike : g.campaign.nearestVehicle(this.pos);
-    if (bk && this.adsT < 0.4) {
+    if (bk && this.adsT < 0.4 && !this.under) {
       g.hud.prompt(`<b>E</b> ${bk.heli ? 'Fly' : 'Drive'} ${bk.name.toLowerCase()}`);
       if (input.hit('KeyE')) this.mount(bk);
       this.interactT = 0;
@@ -1319,7 +1331,7 @@ export class Player extends Actor {
       this.camYawDeath += dt * 0.25;
       yaw = this.yaw + this.camYawDeath; pitch = -0.35; dist = 6; shoulder = 0; height = 1.2;
     } else if (this.chute) { dist = this.chute === 'open' ? 8.5 : 6; shoulder = 0; height = this.chute === 'open' ? 2.6 : 1.4; }
-    else if (this.riding) { dist = this.ride.heli ? 12 : this.ride.car ? 8 : 5.4; shoulder = 0; height = this.ride.heli ? 3.6 : this.ride.car ? 2.6 : 2.0; }
+    else if (this.riding) { dist = this.ride.heli ? 12 : this.ride.car || this.ride.boat ? 8 : 5.4; shoulder = 0; height = this.ride.heli ? 3.6 : this.ride.car || this.ride.boat ? 2.6 : 2.0; }
     else if (fp) {
       // straight down the sights: no shoulder offset
       dist = 0.02; shoulder = 0; height = this.eyeY;

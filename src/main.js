@@ -38,6 +38,7 @@ import { AimAssist } from './aimassist.js';
 import { FINALE } from './story.js';
 import { Mate, bearing, MATE_DIVER } from './mate.js';
 import { CharacterModel, DIVER_OUTFIT } from './character.js';
+import { Boat, buildBoatMesh, floats, Wake } from './boat.js';
 import { Stage } from './stage.js';
 import { Opening } from './opening.js';
 import { Tutorial } from './tutorial.js';
@@ -185,7 +186,7 @@ const CONTROL_GROUPS = [
   ['Movement', [['W A S D', 'move'], ['Space', 'jump · vault · climb'], ['Shift', 'sprint'], ['C / Ctrl', 'crouch'], ['X', 'prone'], ['In water', 'C dives · swim where you look · Space up'], ['Q', 'swap shoulder']]],
   ['Combat', [['LMB', 'fire · use item'], ['RMB', 'aim down sights'], ['Q / E', 'lean while aiming'], ['Shift', 'zoom in while aiming'], ['T', 'aiming: mark for your teammate · again: execute'], ['Y', 'clear the mark'], ['R', 'reload'], ['Z', 'semi / full auto'], ['F', 'frag: hold to aim, release'], ['Mouse 3', 'knife takedown'], ['G', 'interrogate from behind · drag body']]],
   ['Recon & kit', [['Aim / drone', 'enemies get marked on the map'], ['N', 'recon drone'], ['L', 'nods · thermal'], ['1 – 4', 'rifle · SMG · DMR · pistol'], ['V', 'MK18 magnifier in / out'], ['H', 'helicopter beside you'], ['5 – 6', 'dressing · plate'], ['7 8 9', 'frag · smoke · flashbang'], ['0', 'bullet casing: throw it to draw a guard']]],
-  ['Vehicles', [['E', 'interact · drive · fly'], ['B', 'call the motorbike'], ['Heli', 'mouse heading · Space / C up, down'], ['Chute', 'Space opens · A / D steer · S flare']]],
+  ['Vehicles', [['E', 'interact · drive · fly'], ['B', 'call the motorbike'], ['O', 'boat on the nearest water'], ['Heli', 'mouse heading · Space / C up, down'], ['Chute', 'Space opens · A / D steer · S flare']]],
   ['Interface', [['M', 'map · click for a waypoint'], ['J', 'mission briefing'], ['Esc', 'pause']]],
 ];
 // The same, for a touch screen.
@@ -329,6 +330,7 @@ class Game {
     this.aimAssist = TOUCH ? new AimAssist(this) : null;
     this.beat = new Beat();
     this.deep = new Underwater(this.scene, this.world); // what a diver sees
+    this.wake = new Wake(this.scene, this.world); // the foam behind the boat
     this.stage = new Stage(this); // the start screen's picture, and the opening's (stage.js)
 
     // Fit the canvas to the window. Phones turning to landscape fire 'resize' before the new size is
@@ -515,7 +517,7 @@ class Game {
     piece.castShadow = true; this.scene.add(piece);
     for (const id of WEAPON_IDS) for (let k = 0; k < RARITY.length; k++) piece.add(new Gun(id, k, true).group, new Gun(id, k, true, true).group);
     for (const o of [DIVER_OUTFIT, MATE_DIVER]) piece.add(new CharacterModel(o).root); // (the first dive must not stall)
-    piece.add(buildBikeMesh().root, new THREE.Mesh(caseGeo(), this.campaign.caseMat));
+    piece.add(buildBoatMesh().root, buildBikeMesh().root, new THREE.Mesh(caseGeo(), this.campaign.caseMat));
     // and what only shows up later: canopy, missile and flare, weapon lights, glare and light pools
     const lamp = beam(); piece.add(makeCanopy(), missileMesh(), lamp, new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })), new THREE.Sprite(glintMat()));
     piece.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: glow(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, polygonOffset: true, polygonOffsetFactor: -4 })));
@@ -605,7 +607,22 @@ class Game {
     });
     // dev testing: a flyable helicopter of your own, set down side-on a good way off so its rotor clears you
     document.getElementById('heliSpawnBtn').addEventListener('click', () => { this.spawnHeli(); this.lock(); });
+    document.getElementById('boatSpawnBtn').addEventListener('click', () => { this.spawnBoat(); this.lock(); });
     document.getElementById('carSpawnBtn').addEventListener('click', () => { this.spawnCar(); this.lock(); });
+    // an assault boat of your own, on the nearest water with room for it
+    this.spawnBoat = () => {
+      const C = this.campaign, pl = this.player, W = this.world, P = this.physics; if (pl.riding) return;
+      for (let r = 3.2; r < 60; r += r < 12 ? 1.6 : 4) for (let i = 0; i < 16; i++) {
+        const a = pl.yaw + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 8), x = pl.pos.x - Math.sin(a) * r, z = pl.pos.z - Math.cos(a) * r; if (Math.abs(W.waterLevel(x, z) - pl.pos.y) > 18) continue;
+        for (const yaw of [a, a + Math.PI / 2, a + Math.PI / 4]) { // (pointing away from him if it can, so that it is ready to go)
+          const fx = -Math.sin(yaw), fz = -Math.cos(yaw); if (!floats(W, x, z, yaw) || [-1.4, 0, 1.4].some((k) => P.blockedAt(x + fx * k, z + fz * k, W.waterLevel(x, z) - 0.15, 1.2)) || C.vehicles.some((v) => v !== this.ownBoat && Math.hypot(v.pos.x - x, v.pos.z - z) < 5)) continue;
+          const old = this.ownBoat; if (old) { old.dispose(); const k = C.vehicles.indexOf(old); if (k >= 0) C.vehicles.splice(k, 1); }
+          C.vehicles.push((this.ownBoat = new Boat(this, x, z, yaw))); this.audio.splash(this.ownBoat.pos, 0.6);
+          this.hud.toast(r < 5 ? (TOUCH ? 'Boat ready: tap USE to get in' : 'Boat ready: press E to get in') : `Boat ready, ${Math.round(r)} m away on the water`, 3); return;
+        }
+      }
+      this.hud.toast('No water near enough for a boat');
+    };
     // an armoured 4x4 of your own, a few steps off on clear ground
     this.spawnCar = () => {
       const C = this.campaign, pl = this.player, W = this.world, P = this.physics; if (pl.riding) pl.dismount();
@@ -908,6 +925,7 @@ class Game {
     this.seeFar = fog.far; if (this.deep) this.deep.update(dt, this);
     this.world.setSkyHorizon(fog.color);
     this.weather.update(dt, cam, this.world.biomeAt(cam.x, cam.z), this.post.tall, wx ? wx.rain : 0, this.world.houses);
+    { const b = this.ownBoat; if (!(b && b.rider)) this.wake.update(dt, this, null, 0); } // (what is left of it fades)
     if (this.player && this.player.under) this.weather.hide(); // (no rain, snow or falling leaves under water)
     // rain hiss (audio.setRain) is off for now: the white noise sounded bad
   }

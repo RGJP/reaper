@@ -62,7 +62,7 @@ export class Underwater {
   }
 
   show(on, g) {
-    if (on === this.on) return; this.on = on; for (const m of this.world.sea) m.visible = !on; /* (the surface from below is this one's) */ if (!on && g.airSun) { g.sun.color.copy(g.airSun); g.hemi.color.copy(g.airSky); g.hemi.groundColor.copy(g.airGround); }
+    if (on === this.on) return; this.on = on; for (const m of [...this.world.sea, this.world.sky]) m.visible = !on; /* (the surface from below is this one's) */ if (!on && g.airSun) { g.sun.color.copy(g.airSun); g.hemi.color.copy(g.airSky); g.hemi.groundColor.copy(g.airGround); }
     for (const o of [this.top, this.specks, this.bubbles, this.floor]) o.visible = on; this.reef.show(on);
     if (on) this.next = 0; else for (const b of this.bub) b.y = -999;
   }

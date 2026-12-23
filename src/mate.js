@@ -477,7 +477,7 @@ export class Mate extends Actor {
     const g = this.game, pl = g.player, s = this.animState;
     if (!pl.riding || !pl.ride) {
       if (this.seat) { // out on the other side
-        const b = this.seat; this.seat = null; const rx = Math.cos(b.yaw), rz = -Math.sin(b.yaw), o = b.heli ? 2.4 : b.car ? 1.9 : 1.2, x = b.pos.x + rx * o, z = b.pos.z + rz * o, y = g.physics.groundAt(x, z, b.pos.y + 1.2, 0.3);
+        const b = this.seat; this.seat = null; if (b.boat) { this.leaveBoat(b); return false; } const rx = Math.cos(b.yaw), rz = -Math.sin(b.yaw), o = b.heli ? 2.4 : b.car ? 1.9 : 1.2, x = b.pos.x + rx * o, z = b.pos.z + rz * o, y = g.physics.groundAt(x, z, b.pos.y + 1.2, 0.3);
         s.riding = false; s.seat = null; this.model.body.rotation.set(0, 0, 0); this.trail.length = 0; this.vel.set(0, 0, 0); this.plan = null;
         if (Math.abs(y - b.pos.y) < 1.5 && !g.physics.blockedAt(x, z, y, 0.4)) { this.pos.set(x, y, z); this.yaw = this.fy = pl.yaw; this.lastPos.copy(this.pos); } else this.warp();
       }
@@ -485,6 +485,7 @@ export class Mate extends Actor {
     }
     const b = pl.ride;
     if (this.seat !== b) { // he gets in a moment after the player does
+      if (b.boat && (this.swimK > 0 || this.under)) this.boardT = 9; // (already in the water beside it)
       this.boardT = (this.boardT || 0) + dt;
       if (this.boardT < 2.4 && Math.hypot(this.pos.x - b.pos.x, this.pos.z - b.pos.z) > 2.4) {
         this.trail.length = 0; this.prone = this.wantCrouch = this.aiming = false; this.go = { x: b.pos.x, z: b.pos.z, speed: 7.5, direct: true }; this.face = null; this.state = 'combat'; this.climb = this.vault = null;
@@ -493,13 +494,20 @@ export class Mate extends Actor {
       this.seat = b; this.setHeld(null); this.climb = this.vault = null; this.prone = this.crouch = false; this.trail.length = 0; this.marks.length = 0;
     }
     this.pos.copy(b.pos); this.vel.copy(b.vel); this.yaw = b.yaw; this.onGround = true; this.look = 0;
-    s.riding = true; s.steer = 0; s.weapon = 'none'; s.seat = b.heli || b.car ? 'pass' : null; s.climb = null; s.vault = null; s.prone = false; s.sprint = false; s.ready = 0; this.recoil = 0;
+    s.riding = true; s.steer = 0; s.weapon = 'none'; s.seat = b.boat ? 'crew' : b.heli || b.car ? 'pass' : null; s.climb = null; s.vault = null; s.prone = false; s.sprint = false; s.ready = 0; this.recoil = 0;
     this.model.root.visible = true; this.updateModel(dt);
     const cab = b.mesh.cab;
     if (b.heli) { const q = b.mesh.seat; q.updateWorldMatrix(true, false); _m.copy(q.matrixWorld).multiply(_off.makeTranslation(-2 * q.position.x, 0, 0)); _m.decompose(this.model.root.position, this.model.root.quaternion, _sc); this.model.body.rotation.set(0, 0, 0); }
     else if (cab && cab.seats) sit(cab.seats[1], this.model);
     else { placeRider(b, this.model); this.model.root.position.x += Math.sin(b.yaw) * 0.36; this.model.root.position.z += Math.cos(b.yaw) * 0.36; this.model.root.position.y += 0.05; }
     return true;
+  }
+  // Out of a boat: over the other side from the player, onto his feet where he can stand.
+  leaveBoat(b) {
+    const g = this.game, W = g.world, s = this.animState, x = b.pos.x - Math.cos(b.yaw) * 1.75, z = b.pos.z + Math.sin(b.yaw) * 1.75;
+    s.riding = false; s.seat = null; this.model.body.rotation.set(0, 0, 0); this.trail.length = 0; this.vel.set(0, 0, 0); this.plan = null; this.boardT = 0;
+    if (g.physics.blockedAt(x, z, Math.max(W.heightAt(x, z), b.level - 1), 0.4)) { this.warp(); return; }
+    this.pos.set(x, Math.max(W.heightAt(x, z), b.level - 1.12), z); this.yaw = this.fy = g.player.yaw; this.lastPos.copy(this.pos);
   }
   pose(dt) {
     const g = this.game, s = this.animState, c = this.climb, cam = g.camera.position;

@@ -41,7 +41,7 @@ const ACT = {
 };
 // The drawer: everything used now and then.
 const DRAWER = [
-  ['KeyB', 'Motorbike'], ['KeyH', 'Helicopter'], ['KeyZ', 'Fire mode'],
+  ['KeyB', 'Motorbike'], ['KeyH', 'Helicopter'], ['KeyO', 'Boat'], ['KeyZ', 'Fire mode'],
   ['KeyQ', 'Shoulder'], ['KeyJ', 'Briefing'],
 ];
 
