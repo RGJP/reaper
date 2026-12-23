@@ -13,7 +13,7 @@ import { World } from './world.js';
 import { Physics } from './physics.js';
 import { Recon } from './recon.js';
 import { ViewModel } from './viewmodel.js';
-import { Perf } from './perf.js';
+import { Beat, PHONE, Perf } from './perf.js';
 import { Scope } from './scope.js';
 import { Effects } from './effects.js';
 import { Debris } from './debris.js';
@@ -77,7 +77,11 @@ const OWN = 2; // render layer of the player and what they ride
 const updateMatrixWorld = THREE.Object3D.prototype.updateMatrixWorld;
 THREE.Object3D.prototype.updateMatrixWorld = function (force) { if (this.visible) updateMatrixWorld.call(this, force); };
 
-const QUALITY = {
+const QUALITY = PHONE ? { // (a phone's screen is small and fine: fewer pixels, and a smaller shadow map, hardly show)
+  high: { ratio: 2, pixels: 1.3e6, shadow: 1536, grass: true, view: 0.9, post: true },
+  balanced: { ratio: 1.5, pixels: 0.9e6, shadow: 1024, grass: true, view: 0.85, post: true },
+  performance: { ratio: 1.25, pixels: 0.7e6, shadow: 1024, grass: true, view: 0.75 },
+} : {
   high: { ratio: 2, pixels: 4.2e6, shadow: 2048, grass: true, view: 1, post: true },
   balanced: { ratio: 1.5, pixels: 2.6e6, shadow: 2048, grass: true, view: 1, post: true },
   performance: { ratio: 1, pixels: 1.5e6, shadow: 1024, grass: true, view: 0.8 },
@@ -252,7 +256,7 @@ class Game {
     this.state = 'menu';
 
     this.settings = loadSettings();
-    const screenAA = !(QUALITY[this.settings.quality] || QUALITY.balanced).post; // (post.js has its own)
+    const screenAA = false; // (post.js has its own, whatever the preset: only so can the size of the picture follow the frame rate)
     const r = (this.renderer = new THREE.WebGLRenderer({ antialias: screenAA, depth: screenAA, powerPreference: 'high-performance' }));
     r.setSize(innerWidth, innerHeight);
     r.debug.checkShaderErrors = /[?&]debug/.test(location.search); // (asking after each one costs time)
@@ -321,7 +325,7 @@ class Game {
     this.input = new Input(r.domElement);
     this.touch = TOUCH ? new TouchControls(this) : null;
     this.aimAssist = TOUCH ? new AimAssist(this) : null;
-    this.timer = new THREE.Timer();
+    this.beat = new Beat();
     this.stage = new Stage(this); // the start screen's picture, and the opening's (stage.js)
 
     // Fit the canvas to the window. Phones turning to landscape fire 'resize' before the new size is
@@ -350,7 +354,6 @@ class Game {
     if (window.visualViewport) visualViewport.addEventListener('resize', this.fit);
     this.fogBase = new THREE.Color('#cfe7fa');
     this.perf = new Perf(() => this.applyDetail());
-    this.perf.off = true; // detail always comes first: the frame rate may drop, the grass and the view never do
     this.setupUI();
     this.applySettings();
     pace.early(); await pace.step('scans', 'Final checks');
@@ -359,7 +362,7 @@ class Game {
     head.done(); await this.warmUp(pace); head.letGo();
     this.renderCareer();
     this.stage.cut(this.stage.menuShot(TOD, WX));
-    r.setAnimationLoop(() => this.frame());
+    r.setAnimationLoop((t) => this.frame(t));
     window.__game = this; window.__TOD = TOD; window.__WX = WX; window.__W = WEAPONS_MOD;
     await pace.step('settle'); await this.settle();
     this.perf.reset(); this.applyDetail();
@@ -409,7 +412,7 @@ class Game {
     this.player.baseFov = st.fov;
     this.audio.setVolume(st.volume); this.audio.setAmbience(st.ambience ?? 0.5);
     const q = QUALITY[st.quality] || QUALITY.balanced;
-    if (this.quality !== q) { this.quality = q; this.perf.reset(); this.applyDetail(); }
+    if (this.quality !== q) { const fresh = !!this.quality; this.quality = q; this.perf.reset(fresh); this.applyDetail(); }
     this.sunShadow.want = q.shadow;
     document.getElementById('fps').style.display = st.fps ? 'block' : 'none';
     // the hour: sun, sky and haze
@@ -486,17 +489,16 @@ class Game {
     const p = this.player && this.player.pos, snow = th && p ? this.world.biomeAt(p.x, p.z)[1] || 0 : 0;
     this.thSnow = snow;
     this.renderer.toneMappingExposure = (this.exposure || 1) * (this.nvg ? 7 : th ? (night ? 3.4 : 0.5) * (1 - 0.72 * snow) : 1);
-    this.renderer.domElement.style.filter = this.nvg ? 'grayscale(1) sepia(0.12) hue-rotate(160deg) saturate(1.4) contrast(1.12) brightness(1.05)'
-      : th ? 'grayscale(1) contrast(1.08) blur(0.35px)' : '';
+    this.post.look(mode);
     HEAT.value = th ? 1 : 0;
     for (const m of LIGHT_MATS) m.visible = !th; this.windowsLit();
     if (this.world.skyUniforms) this.world.skyUniforms.uThermal.value = th ? 1 : 0;
     const el = document.getElementById('nvg'); el.classList.toggle('on', mode !== 'off'); el.classList.toggle('thermal', th);
   }
-  // Resolution comes from the quality preset alone; the frame-rate guard may shorten the view.
+  // What the frame-rate guard has settled on (perf.js); how much of the picture's size is drawn, it sets itself.
   applyDetail() {
     this.fit();
-    this.world.setGrass(this.quality.grass && this.perf.cur.grass);
+    this.world.setGrass(this.quality.grass && this.perf.cur.grass > 0);
     this.viewScale = this.quality.view * this.perf.cur.view;
   }
 
@@ -785,14 +787,19 @@ class Game {
     this.post.on = on;
     if (on && ((this.postT = (this.postT || 0) - 1) <= 0)) { this.postT = 30; const p = this.player && this.player.pos; this.post.grade({ hour: this.stage.on ? this.stage.hour : this.hourNow(), night: !!(this.tod && this.tod.night) }, p ? this.world.biomeAt(p.x, p.z)[1] || 0 : 0, this.stage.on ? this.stage.look : null); }
   }
-  frame() {
-    this.timer.update(); const rawDt = this.timer.getDelta(); const dt = Math.min(0.05, rawDt);
-    this.fit();
+  frame(t) {
+    const idle = this.state === 'play' && !this.input.locked, was = this.beat.last;
+    if (!this.beat.tick(t, idle ? 2 : 1)) return; // (a fast screen asks more often than there is a frame to make)
+    const t0 = performance.now(); this.draw(was ? (t - was) / 1000 : 1 / 60, idle); this.busy = performance.now() - t0;
+  }
+  draw(rawDt, idle) {
+    const dt = Math.min(0.05, rawDt);
+    if (this.frameN % 15 === 0 || !this.frameN) this.fit(); // (reading the page's layout is not free)
     if (this.settings.fps) {
       this.fpsAcc = (this.fpsAcc || 0) + rawDt; this.fpsN = (this.fpsN || 0) + 1;
       if (this.fpsAcc > 0.5) { document.getElementById('fps').textContent = Math.round(this.fpsN / this.fpsAcc) + ' FPS'; this.fpsAcc = 0; this.fpsN = 0; }
     }
-    if (this.state !== 'menu') this.perf.frame(rawDt);
+    if (this.state === 'play' && !idle) this.perf.frame(rawDt, this.beat.due, this.busy || 0); else this.perf.clear(20);
     this.frameN = (this.frameN || 0) + 1;
     if (this.frameN % this.perf.cur.shadow === 0) this.sun.shadow.needsUpdate = true;
     const input = this.input;
@@ -862,7 +869,7 @@ class Game {
     this.fogBase.lerp(this._fogC, k);
     this.fogNear = lerp(this.fogNear ?? local.near, lerp(local.near, 220, high), k);
     this.fogFar = lerp(this.fogFar ?? local.far, lerp(local.far, 900, high), k);
-    const fog = this.scene.fog, vs = this.viewScale; // the view distance setting pulls the haze closer
+    const fog = this.scene.fog, vs = (this.viewNow = lerp(this.viewNow ?? this.viewScale, this.viewScale, k)); // the view distance setting pulls the haze closer
     fog.color.copy(this.fogBase);
     if (this.tod && this.tod.fk) fog.color.lerp(this.todFog, this.tod.fk);
     const wx = this.wx;
@@ -878,7 +885,7 @@ class Game {
     // a thermal sight sees no further than the eye: what is far off sinks into the same cold grey as the sky behind it
     if (this.optic === 'thermal') fog.color.setRGB(0.05, 0.05, 0.05);
     this.world.setSkyHorizon(fog.color);
-    this.weather.update(dt, cam, this.world.biomeAt(cam.x, cam.z), this.renderer.domElement.height, wx ? wx.rain : 0, this.world.houses);
+    this.weather.update(dt, cam, this.world.biomeAt(cam.x, cam.z), this.post.tall, wx ? wx.rain : 0, this.world.houses);
     // rain hiss (audio.setRain) is off for now: the white noise sounded bad
   }
 

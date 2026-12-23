@@ -148,7 +148,7 @@ Down the sights a light aim assist helps with the fine corrections a thumb can't
 little over an enemy and follows part of his movement while your finger is down, and raising the sights
 close to one eases them part of the way onto him. It never locks on. Turn it off under Settings, Aim.
 
-Phones start on the Performance graphics preset. Add `?touch=1` to the URL to try the touch controls on a
+Add `?touch=1` to the URL to try the touch controls on a
 desktop, or `?touch=0` to turn them off.
 
 ## Publishing on GitHub Pages
@@ -175,4 +175,4 @@ The campaign (island seed, sites cleared, single objectives done, totals) is kep
 | `src/player.js` | movement, camera, loadout, wounds, aim sway, combat |
 | `src/vehicle.js` | motorbike and armoured 4x4 |
 | `src/recon.js` | drone, marking, compass |
-| `src/perf.js` | 60 fps guard |
+| `src/perf.js` | 60 fps guard: gives up sharpness, then view distance, grass and small detail, to hold the frame rate; paces fast screens |

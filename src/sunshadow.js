@@ -21,7 +21,7 @@ export class SunShadow {
   // own: the second sun, that throws only the player's shadow; mine(): what throws it
   constructor(renderer, sun, world, own, mine) {
     this.r = renderer; this.sun = sun; this.own = own; this.world = world; this.want = 2048; this.size = 0; // want: texels across the 100 m
-    this.dir = new THREE.Vector3(); this.X = this.Y = this.depth = 0; this.due = true; this.seen = -1; this.rects = []; this.all = true; // rects: where moving things are drawn in the live map now
+    this.dir = new THREE.Vector3(); this.X = this.Y = this.depth = 0; this.due = true; this.seen = -1; this.since = 0; this.rects = []; this.all = true; // rects: where moving things are drawn in the live map now
     const only = { visible: true, layers: { test: () => false }, children: [], traverse() {} };
     const still = (this.still = new THREE.DirectionalLight('#fff', 0)), a = still.shadow, c = a.camera, S = sun.shadow, s = S.camera;
     c.near = s.near; c.far = s.far; c.layers.set(STILL); c.layers.enable(3);
@@ -81,8 +81,10 @@ export class SunShadow {
     }
     _x.set(0, 1, 0).cross(dir).normalize(); _y.crossVectors(dir, _x);
     const x = focus.dot(_x), y = focus.dot(_y), z = focus.dot(dir), X = Math.round(x / px), Y = Math.round(y / px), W = this.world;
-    if (this.due || dir.distanceToSquared(this.dir) > 1e-9 || Math.abs(X - this.X) > rim || Math.abs(Y - this.Y) > rim || Math.abs(z - this.depth) > 15 || W.stirred !== this.seen) {
-      this.due = S.needsUpdate = true; this.seen = W.stirred; this.dir.copy(dir); this.X = X; this.Y = Y; this.depth = z;
+    // (the sun creeps on a degree at a time, and changes are saved up for half a second: drawing it all again is the dearest thing there is)
+    this.since++;
+    if (this.due || dir.distanceToSquared(this.dir) > 3e-4 || Math.abs(X - this.X) > rim || Math.abs(Y - this.Y) > rim || Math.abs(z - this.depth) > 15 || (W.stirred !== this.seen && this.since > 30)) {
+      this.since = 0; this.due = S.needsUpdate = true; this.seen = W.stirred; this.dir.copy(dir); this.X = X; this.Y = Y; this.depth = z;
       for (const l of [this.still, sun]) { l.target.position.copy(focus).addScaledVector(_x, X * px - x).addScaledVector(_y, Y * px - y); l.position.copy(l.target.position).addScaledVector(dir, 150); l.updateMatrixWorld(); l.target.updateMatrixWorld(); }
     }
     // where the window's middle is in the map: handed to the shaders as the two suns' shadow `intensity`, not otherwise used

@@ -2,6 +2,11 @@
 // fine dust over the desert and seeds over the meadows. One draw call; every flake has its fixed
 // place in a box that wraps round the camera, so nothing is ever spawned or moved on the CPU.
 import * as THREE from 'three';
+import { PHONE } from './perf.js';
+
+// The flakes in the order they come out as there is more of it, so that only those that are out are worked on at all.
+const fr = (v) => v - Math.floor(v), inOrder = (l, key) => l.map((s) => [key(s), s]).sort((a, b) => a[0] - b[0]).map((p) => p[1]);
+const out = (n, k) => Math.min(n, Math.ceil(n * Math.min(1, k) * 1.04) + 40), MOST = PHONE ? 0.7 : 1;
 
 const N = 6500, SPAN = 30, TALL = 14, ROOMS = 8;
 // the nearest buildings round the camera, shared by snow and rain: x0,z0,x1,z1 and floor, roof
@@ -10,7 +15,7 @@ const roomA = Array.from({ length: ROOMS }, () => new THREE.Vector4(0, 0, 0, 0))
 export class Weather {
   constructor(scene) {
     const seed = new Float32Array(N * 4);
-    for (let i = 0; i < seed.length; i++) seed[i] = Math.random();
+    inOrder(Array.from({ length: N }, () => [Math.random(), Math.random(), Math.random(), Math.random()]), (s) => fr(s[0] * 13.7 + s[1] * 7.1)).forEach((s, i) => seed.set(s, i * 4));
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
     geo.setAttribute('seed', new THREE.BufferAttribute(seed, 4));
@@ -97,7 +102,7 @@ export class Weather {
     this.amt.z += (w[2] * 0.24 - this.amt.z) * k;
     this.amt.w += ((w[0] + w[3]) * 0.04 - this.amt.w) * k;
     this.u.uAmt.value.copy(this.amt);
-    this.mesh.visible = this.amt.x + this.amt.y + this.amt.z + this.amt.w > 0.02;
+    const all = this.amt.x + this.amt.y + this.amt.z + this.amt.w; this.mesh.visible = all > 0.02; this.mesh.geometry.setDrawRange(0, Math.floor(Math.min(out(N, all), N * MOST)));
   }
 }
 
@@ -106,7 +111,7 @@ const RN = 4200, RS = 24, RT = 14;
 class Rain {
   constructor(scene) {
     const seed = new Float32Array(RN * 2 * 4), pos = new Float32Array(RN * 2 * 3);
-    for (let i = 0; i < RN; i++) { const a = Math.random(), b = Math.random(), c = Math.random(), d = Math.random(); for (let e = 0; e < 2; e++) seed.set([a, b, c, e], (i * 2 + e) * 4); void d; }
+    inOrder(Array.from({ length: RN }, () => [Math.random(), Math.random(), Math.random()]), (s) => fr(s[0] * 17.3 + s[1] * 5.1)).forEach(([a, b, c], i) => { for (let e = 0; e < 2; e++) seed.set([a, b, c, e], (i * 2 + e) * 4); });
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('seed', new THREE.BufferAttribute(seed, 4));
     this.u = { uTime: { value: 0 }, uEye: { value: new THREE.Vector3() }, uAmt: { value: 0 }, uLight: { value: 1 }, uRoomA: { value: roomA }, uRoomB: { value: roomB } };
@@ -138,6 +143,6 @@ class Rain {
   update(dt, eye, amt) {
     this.k += (amt - this.k) * (1 - Math.exp(-dt * 0.8));
     this.u.uTime.value += dt; this.u.uEye.value.copy(eye); this.u.uAmt.value = this.k;
-    this.mesh.visible = this.k > 0.02;
+    this.mesh.visible = this.k > 0.02; this.mesh.geometry.setDrawRange(0, 2 * Math.floor(Math.min(out(RN, this.k), RN * MOST)));
   }
 }

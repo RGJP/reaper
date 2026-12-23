@@ -693,8 +693,7 @@ export class Player extends Actor {
     // dazed by a blast: the view swims and blurs, clearing over a few seconds
     if (this.dazeT > 0 || this.dazeShown) {
       this.dazeT = Math.max(0, (this.dazeT || 0) - dt);
-      const b = Math.min(4, this.dazeT * 1.2), c = g.renderer.domElement, base = c.style.filter.replace(/ ?blur\([^)]*\) brightness\([^)]*\)$/, '');
-      c.style.filter = b > 0.05 ? `${base} blur(${b.toFixed(1)}px) brightness(${(1 + b * 0.05).toFixed(2)})`.trim() : base;
+      const b = Math.min(4, this.dazeT * 1.2); g.post.daze(b > 0.05 ? b : 0);
       this.dazeShown = b > 0.05;
       if (b > 0.05) { this.yaw += Math.sin(g.time * 1.7) * dt * 0.06 * b; this.pitch += Math.sin(g.time * 1.3 + 1) * dt * 0.04 * b; }
     }

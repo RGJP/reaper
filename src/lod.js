@@ -2,6 +2,7 @@
 // drawing (so a scope, a drone or the magnifier gets the full thing at its own zoom), and set so that what is left out
 // is smaller than a pixel: it changes how much work a frame is, never how it looks.
 import * as THREE from 'three';
+import { detail } from './perf.js';
 import { ready, simplify } from './simplify.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -13,7 +14,7 @@ const _p = new THREE.Vector3(), _q = new THREE.Vector3(), _s = new THREE.Vector2
 let buffer = 1, per = Infinity; const eye = new THREE.Vector3();
 const focal = (cam) => cam.projectionMatrix.elements[5] * buffer * 0.5;
 // every scene with anything of this in it says so before it is drawn
-export const watch = (scene) => { scene.onBeforeRender = (r, s, cam) => { const t = r.getRenderTarget(); buffer = t ? t.height : r.getDrawingBufferSize(_s).y; per = focal(cam); eye.setFromMatrixPosition(cam.matrixWorld); }; };
+export const watch = (scene) => { scene.onBeforeRender = (r, s, cam) => { const t = r.getRenderTarget(); buffer = t ? t.viewport.w : r.getDrawingBufferSize(_s).y; per = focal(cam); eye.setFromMatrixPosition(cam.matrixWorld); }; };
 
 // A small thing so far off that all of it would fit in one pixel is not drawn (nor its shadow).
 const inView = THREE.Mesh.prototype.intersectsFrustum;
@@ -21,7 +22,7 @@ THREE.Mesh.prototype.intersectsFrustum = function (frustum) {
   if (!inView.call(this, frustum)) return false;
   const b = this.boundingSphere || this.geometry.boundingSphere; if (!b || b.radius > 0.6) return true;
   const e = this.matrixWorld.elements, q = b.radius * per, s = Math.max(e[0] * e[0] + e[1] * e[1] + e[2] * e[2], e[4] * e[4] + e[5] * e[5] + e[6] * e[6], e[8] * e[8] + e[9] * e[9] + e[10] * e[10]);
-  return q * q * s > 0.16 * _p.copy(b.center).applyMatrix4(this.matrixWorld).distanceToSquared(eye);
+  return q * q * s > 0.16 * detail.slop * detail.slop * _p.copy(b.center).applyMatrix4(this.matrixWorld).distanceToSquared(eye);
 };
 
 // ---------------- simpler versions of one shape ----------------
@@ -52,7 +53,7 @@ export const fullCount = (geo) => (geo.userData.lods ? geo.userData.lods[0].coun
 export const HULL = [0.004, 0.012, 0.035, 0.1]; // for things the size of a vehicle
 function use(geo, per, least) { // per: pixels to one of the shape's units
   const L = geo.userData.lods; if (!L) return; let i = L.length - 1;
-  while (i > 0 && L[i].err * per > OFF && L[i].err > least) i--;
+  while (i > 0 && L[i].err * per > OFF * detail.slop && L[i].err > least) i--;
   geo.setDrawRange(L[i].start, L[i].count);
 }
 // Draw a mesh with them. `soft`: how far its shadow may stray, in metres (under a texel of the shadow map).
@@ -91,7 +92,7 @@ export function heaps(geos) {
 export function trimmed(mesh) { // (these stand where their vertices say: no matrix)
   const geo = mesh.geometry, { size, upto } = geo.userData.cut;
   const set = (cam, per) => {
-    const least = cam ? geo.boundingBox.distanceToPoint(_q.setFromMatrixPosition(cam.matrixWorld)) / per : 0.05; // (a texel of the sun's shadow map)
+    const least = cam ? geo.boundingBox.distanceToPoint(_q.setFromMatrixPosition(cam.matrixWorld)) / per * detail.slop : 0.05; // (a texel of the sun's shadow map)
     let a = 0, b = size.length; while (a < b) { const m = (a + b) >> 1; if (size[m] >= least) a = m + 1; else b = m; }
     geo.setDrawRange(0, a ? upto[a - 1] : 0);
   };

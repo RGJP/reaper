@@ -28,6 +28,7 @@ import { SIZE } from './character.js';
 import { seeThrough } from './physics.js';
 import { clamp } from './util.js';
 import { TOUCH } from './touch.js';
+import { PHONE } from './perf.js';
 import { dress } from './surface.js';
 
 const KEY = 'reaper-save';
@@ -1160,6 +1161,8 @@ export class Campaign {
       if (d2 > SLEEP * SLEEP && !(b.alive && b.group.hot)) { if (b.model.root.visible) b.model.root.visible = false; if (b.icon) b.icon.visible = false; b.lag = 0; if (!b.alive) b.deadT += dt; return; }
       b.lag = Math.min(0.2, (b.lag || 0) + dt);
       if (d2 > 110 * 110 && (this.n + i) % (dt < 0.02 ? 4 : 2)) return;
+      // (on a phone those past 60 m move at half the rate, save down the sights and while getting in or out of something)
+      if (PHONE && d2 > 60 * 60 && !pl.ads && !b.script && (this.n + i) % 2) return;
       b.update(b.lag); b.lag = 0;
     });
     // fresh patrols take over from the ones that were wiped out, once nobody is around to see

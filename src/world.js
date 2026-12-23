@@ -19,6 +19,7 @@ import { buildLakeLife } from './lakelife.js';
 import { buildLitter } from './litter.js';
 import { WALLS, heaps, layered, trimmed, wallsFirst, withLods } from './lod.js';
 import { STILL } from './sunshadow.js';
+import { PHONE } from './perf.js';
 import { Interiors } from './interiors.js';
 
 export const HALF = 560;
@@ -172,11 +173,11 @@ const BOLES = {}; // the trunks of the trees as rays see them (as drawn in flora
 const _pf = new THREE.Frustum(), _pm = new THREE.Matrix4();
 class Pictures {
   constructor(world, geo, mat, entries, maxDist) {
-    this.maxDist = maxDist; this.blocks = []; this.was = ''; this.stale = true; const by = new Map(), v = new THREE.Vector3();
+    this.maxDist = maxDist; this.blocks = []; this.was = ''; this.stale = true; this.age = 0; const by = new Map(), v = new THREE.Vector3();
     for (const e of entries) { const k = world.chunkOf(e.x, e.z); if (!by.has(k)) by.set(k, []); by.get(k).push(e); }
     geo.computeBoundingSphere(); const G = geo.boundingSphere, own = this;
     for (const [k, l] of by) {
-      const [cx, cz] = k.split(':').map(Number), b = { id: this.blocks.length, x: (cx + 0.5) * CHUNK, z: (cz + 0.5) * CHUNK, n: l.length, M: new Float32Array(l.length * 16), C: new Float32Array(l.length * 3), ball: new THREE.Sphere(), d: 0, put(e, m) { m.toArray(this.M, e.i * 16); own.stale = true; } };
+      const [cx, cz] = k.split(':').map(Number), b = { id: this.blocks.length, x: (cx + 0.5) * CHUNK, z: (cz + 0.5) * CHUNK, n: l.length, M: new Float32Array(l.length * 16), C: new Float32Array(l.length * 3), ball: new THREE.Sphere(), d: 0, in: false, put(e, m) { m.toArray(this.M, e.i * 16); own.stale = true; } };
       const box = new THREE.Box3(); l.forEach((e, i) => { e.block = b; e.i = i; e.m.toArray(b.M, i * 16); e.c.toArray(b.C, i * 3); const s = e.m.getMaxScaleOnAxis() * G.radius; v.copy(G.center).applyMatrix4(e.m); box.expandByPoint(v.addScalar(s)); box.expandByPoint(v.addScalar(-2 * s)); });
       box.getBoundingSphere(b.ball); this.blocks.push(b);
     }
@@ -185,12 +186,14 @@ class Pictures {
   }
   pick(p, fog, cam) {
     if (cam) _pf.setFromProjectionMatrix(_pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
-    const lim = (Math.min(this.maxDist || fog, fog) + CHUNK * 0.72) ** 2, on = [];
-    for (const b of this.blocks) { b.d = (b.x - p.x) ** 2 + (b.z - p.z) ** 2; if (b.d < lim && (!cam || _pf.intersectsSphere(b.ball))) on.push(b); }
+    const lim = (Math.min(this.maxDist || fog, fog) + CHUNK * 0.72) ** 2, on = this.on || (this.on = []); let miss = !cam; on.length = 0;
+    // (those a little out of the picture are taken along, so that a turn does not hand the card a new list every frame)
+    for (const b of this.blocks) { b.d = (b.x - p.x) ** 2 + (b.z - p.z) ** 2; if (b.d >= lim) continue; if (cam) { b.ball.radius += 25; const w = _pf.intersectsSphere(b.ball); b.ball.radius -= 25; if (!w) continue; if (!miss && !b.in) miss = _pf.intersectsSphere(b.ball); } on.push(b); }
+    if (!miss && !this.stale && ++this.age < 60) return; this.age = 0;
     let key = ''; for (const b of on) key += b.id + ','; if (key === this.was && !this.stale) return; this.was = key; on.sort((a, b) => a.d - b.d); this.fill(on);
   }
   fill(on) {
-    const M = this.mesh.instanceMatrix, C = this.mesh.instanceColor; let n = 0; for (const b of on) { M.array.set(b.M, n * 16); C.array.set(b.C, n * 3); n += b.n; }
+    const M = this.mesh.instanceMatrix, C = this.mesh.instanceColor; let n = 0; for (const b of this.blocks) b.in = false; for (const b of on) { b.in = true; M.array.set(b.M, n * 16); C.array.set(b.C, n * 3); n += b.n; }
     this.mesh.count = n; this.mesh.visible = n > 0; this.stale = false; for (const [a, k] of [[M, 16], [C, 3]]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * k); a.needsUpdate = n > 0; }
   }
 }
@@ -921,26 +924,28 @@ export class World {
   paintFar(renderer) { const [balls] = [this.treeGeo.round.balls]; paintFar(renderer, [firGeometry(), leafyGeometry(balls), bushGeometry()]); }
   // bring the real ones up to date with where the camera is
   tend(camPos) {
-    if (this.tended && this.tended.distanceToSquared(camPos) < 9) return;
-    (this.tended || (this.tended = new THREE.Vector3())).copy(camPos); this.stirred++;
-    for (const g of this.groves) {
+    // one kind a frame, unless he is suddenly somewhere else (their shadows follow when the map is next drawn: sunshadow.js)
+    const todo = this.todo || (this.todo = []), gone_ = this.tended ? this.tended.distanceToSquared(camPos) : Infinity;
+    if (gone_ > 400) { todo.length = 0; this.stirred++; } else if (!todo.length && gone_ < 9) return;
+    if (!todo.length) { (this.tended || (this.tended = new THREE.Vector3())).copy(camPos); todo.push(...this.groves); }
+    for (const g of todo.splice(0, gone_ > 400 ? todo.length : 1)) {
       // nearest first, so that what they hide is never drawn
       const close = [];
       // the real ones out to a little past reach (the camera moves up to 3 m between updates); the
       // pictures are only taken away well inside the fade, where they are dissolved out anyway
-      const out = (g.reach + 3) ** 2, gone = Math.max(0, g.reach - g.band - 3) ** 2;
-      for (const e of g.entries) { const dx = e.x - camPos.x, dz = e.z - camPos.z; e.d = dx * dx + dz * dz; if (e.d < out) close.push(e); }
+      const out = (g.reach + 5) ** 2, gone = Math.max(0, g.reach - g.band - 5) ** 2;
+      for (const e of g.entries) { e.near = false; const dx = e.x - camPos.x, dz = e.z - camPos.z; e.d = dx * dx + dz * dz; if (e.d < out) close.push(e); }
       close.sort((a, b) => a.d - b.d); close.length = Math.min(close.length, g.most);
-      const n = close.length, set = new Set(close);
-      close.forEach((e, i) => { g.mesh.setMatrixAt(i, e.m); g.mesh.setColorAt(i, e.c); });
+      const n = close.length;
+      close.forEach((e, i) => { e.near = true; g.mesh.setMatrixAt(i, e.m); g.mesh.setColorAt(i, e.c); });
       for (const e of g.entries) {
-        const up = set.has(e) && e.d < gone;
+        const up = e.near && e.d < gone;
         if (up === e.up) continue;
         e.up = up;
         e.block.put(e, up ? NOWHERE : e.m);
       }
       g.mesh.count = g.shade.count = n; g.shade.visible = g.mesh.visible = n > 0;
-      g.mesh.instanceMatrix.needsUpdate = g.mesh.instanceColor.needsUpdate = true;
+      for (const [a, k] of [[g.mesh.instanceMatrix, 16], [g.mesh.instanceColor, 3]]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * k); a.needsUpdate = n > 0; }
     }
   }
 
@@ -1740,7 +1745,7 @@ export class World {
         const mesh = trimmed(new THREE.Mesh(g, mat)), c = g.boundingSphere;
         mesh.castShadow = mesh.receiveShadow = !mat.transparent; // sunlight comes in through glass
         this.scene.add(mesh);
-        const e = this.cull(mesh, c.center.x, c.center.z, c.radius, fine ? 140 : null); if (!fine) e.walls = wallsFirst(mesh);
+        const e = this.cull(mesh, c.center.x, c.center.z, c.radius, fine ? 140 : null); if (!fine && !PHONE) e.walls = wallsFirst(mesh); // (a phone's chip sorts out by itself what hides what)
       }
     }
     this.parts.clear();

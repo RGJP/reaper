@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { seeThrough } from './physics.js';
 import { noiseMap } from './surface.js';
+import { PHONE } from './perf.js';
 
 // ---- three.js's spotlight, made to fall like a torch's ----
 // Skipped altogether when none is lit (by day they cost next to nothing). A reflector throws a hot spot in the middle of
@@ -122,7 +123,7 @@ export function clipBeam(m, physics) {
 }
 
 // ---- the real light ----
-export const SLOTS = 4;
+export const SLOTS = PHONE ? 2 : 4; // (every pixel of the night looks at each of them)
 export class Torches {
   constructor(game) {
     this.g = game; this.slots = []; if (!hazeMat) make(); this.glows = new Glows(game.scene);

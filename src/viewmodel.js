@@ -2,6 +2,7 @@
 // the world by their own small scene.
 import * as THREE from 'three';
 import { watch } from './lod.js';
+import { PHONE } from './perf.js';
 import { Gun, RETICLE_NV } from './guns.js';
 import { WRIST, clothMaterial, handGeometry, sleeveGeometry } from './body.js';
 // thumbs laid forward along the left of the pistol's frame (points in each hand's own frame, see body.js handPart)
@@ -279,13 +280,13 @@ export class ViewModel {
     const r = this.g.renderer, cam = this.g.camera, pc = this.pipCam, u = this.pipMat.uniforms;
     if (this.cam.aspect !== cam.aspect) { this.cam.aspect = cam.aspect; this.cam.updateProjectionMatrix(); }
     this.root.updateMatrixWorld(true); this.cam.updateMatrixWorld();
-    r.getDrawingBufferSize(_sz); const W = _sz.x, H = _sz.y;
+    const into = r.getRenderTarget(); if (into) _sz.set(into.viewport.z, into.viewport.w); else r.getDrawingBufferSize(_sz); const W = _sz.x, H = _sz.y; // (what is drawn of the buffer: post.js)
     disc.getWorldPosition(_a); disc.getWorldScale(_b);
     _c.set(1, 0, 0).applyQuaternion(this.cam.quaternion).multiplyScalar(_b.x).add(_a);
     _a.project(this.cam); _c.project(this.cam);
     const cx = (_a.x * 0.5 + 0.5) * W, cy = (_a.y * 0.5 + 0.5) * H, rad = Math.max(8, Math.abs(_c.x - _a.x) * 0.5 * W);
     // the picture's resolution: as sharp as the screen, within reason on a phone
-    const n = Math.min(1024, Math.ceil(rad * 2 * Math.min(1, 900 / (rad * 2))));
+    const n = PHONE ? 448 : Math.min(1024, Math.ceil(Math.min(900, rad * 2) / 128) * 128); // (in steps: a new size is a new buffer)
     if (this.pipRT.width !== n) this.pipRT.setSize(n, n);
     const half = Math.tan(cam.fov * Math.PI / 360); this.pipAt = { x: _a.x, y: _a.y, r: rad * 2 / H, t: this.g.time }; // where on the screen, for what the HUD draws over it (recon.js)
     pc.fov = Math.atan(half / this.pipZoom) * 360 / Math.PI; pc.aspect = W / H; pc.near = cam.near; pc.far = cam.far;

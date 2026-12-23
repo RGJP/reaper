@@ -2,6 +2,7 @@
 // in the world: soil and grass on the ground, weathering on walls, grain on rock.
 import * as THREE from 'three';
 import { mulberry32 } from './util.js';
+import { PHONE } from './perf.js';
 import { FINE, SURF, SURF_MEAN } from './surfdata.js';
 
 // r: soft clouds, g: fine speckle, b: vertical streaks. Tiles.
@@ -72,7 +73,7 @@ export async function loadSurfaces(base = './', small = false) {
   const load = async (set, tag, suffix, size, srgb) => {
     const urls = set.map((_, i) => new URL(`${base}surf/${tag}${i}${suffix}.webp`, document.baseURI).href), data = (await unpack(urls, size)) || (await unpackHere(urls, size));
     const t = new THREE.DataArrayTexture(data, size, size, set.length);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = srgb ? 4 : 2;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = (srgb ? 4 : 2) / (PHONE ? 2 : 1);
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
     t.onUpdate = () => { t.image.data = null; t.onUpdate = null; }; // on the graphics card now: no need of a second copy
     t.needsUpdate = true;

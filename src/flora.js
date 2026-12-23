@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32 } from './util.js';
+import { PHONE, detail } from './perf.js';
 import { LAY, SURF_GLSL, surfUniforms } from './surface.js';
 
 // ---------------- textures ----------------
@@ -10,7 +11,7 @@ import { LAY, SURF_GLSL, surfUniforms } from './surface.js';
 // leaves, [2] a fern frond and a broad leaf, [3] two grass tufts.
 const CELL = (i, u, v) => [((i & 1) + u) / 2, 1 - ((i >> 1) + 1 - v) / 2];
 const SOLID = [0.752, 0.252]; // (wood takes its look from the bark scan instead)
-const still = (w, h, px) => { const t = new THREE.DataTexture(px || new Uint8Array(w * h * 4).fill(140), w, h); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t; };
+const still = (w, h, px) => { const t = new THREE.DataTexture(px || new Uint8Array(w * h * 4).fill(140), w, h); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = PHONE ? 2 : 4; t.needsUpdate = true; return t; };
 const sheet = still(2, 2);
 // A picture's bytes, read through a small shader rather than a canvas: a canvas would throw away the colour under clear pixels
 export async function readSheet(url) {
@@ -286,19 +287,22 @@ export class Grass {
     for (let z = 0; z < W1; z++) for (let x = 0; x < W1; x++) if (ground[(z * W1 + x) * 4 + 3]) for (const dz of [-cs, cs]) for (const dx of [-cs, cs]) { // (what grows at one point of the map is felt as far as the next)
       const i = Math.floor((x * cs - half + dx) / PATCH) + M, j = Math.floor((z * cs - half + dz) / PATCH) + M; if (i >= 0 && j >= 0 && i < 2 * M && j < 2 * M) this.grows[j * 2 * M + i] = 1;
     }
-    this.was = '';
+    this.was = ''; this.have = new Set(); this.age = 0; this.thick = 0;
   }
+  // (Those just out of the picture are taken along, so that turning round does not hand the card a new list every frame.)
   pick(cam, height) {
-    const e = _e.setFromMatrixPosition(cam.matrixWorld), M = this.M, list = []; _f.setFromProjectionMatrix(_m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    const e = _e.setFromMatrixPosition(cam.matrixWorld), M = this.M, list = [], have = this.have; let miss = false; _f.setFromProjectionMatrix(_m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     const i0 = Math.floor((e.x - SPAN / 2) / PATCH), j0 = Math.floor((e.z - SPAN / 2) / PATCH);
     for (let j = j0; j <= j0 + PATCHES; j++) for (let i = i0; i <= i0 + PATCHES; i++) {
       if (i < -M || j < -M || i >= M || j >= M || !this.grows[(j + M) * 2 * M + i + M]) continue;
       const x = (i + 0.5) * PATCH, z = (j + 0.5) * PATCH, dx = Math.max(0, Math.abs(x - e.x) - PATCH / 2), dz = Math.max(0, Math.abs(z - e.z) - PATCH / 2), d = dx * dx + dz * dz; if (d > SPAN * SPAN / 4) continue;
-      _b.center.set(x, height(x, z) + 0.4, z); _b.radius = PATCH; if (_f.intersectsSphere(_b)) list.push([d, wrap(i) + PATCHES * wrap(j)]);
+      _b.center.set(x, height(x, z) + 0.4, z); _b.radius = PATCH + 6; if (!_f.intersectsSphere(_b)) continue; const id = wrap(i) + PATCHES * wrap(j); list.push([d, id]);
+      if (!miss && !have.has(id)) { _b.radius = PATCH; miss = _f.intersectsSphere(_b); }
     }
+    if (!miss && ++this.age < 45 && this.thick === detail.grass) return; this.age = 0;
     list.sort((a, b) => a[0] - b[0]); // nearest first: they hide what is behind them
-    const on = [...new Set(list.map((l) => l[1]))], key = on.slice().sort().join(); if (key === this.was) return; this.was = key;
-    let n = 0; for (const k of on) { const a = this.from[k], b = this.from[k + 1]; this.shown.array.set(this.seed.subarray(a * 4, b * 4), n * 4); n += b - a; }
+    const on = [...new Set(list.map((l) => l[1]))], key = on.slice().sort().join() + '|' + detail.grass; this.thick = detail.grass; if (key === this.was) return; this.was = key; have.clear(); for (const k of on) have.add(k);
+    let n = 0; for (const k of on) { const a = this.from[k], b = a + Math.ceil((this.from[k + 1] - a) * detail.grass); this.shown.array.set(this.seed.subarray(a * 4, b * 4), n * 4); n += b - a; }
     this.geo.instanceCount = n; this.shown.clearUpdateRanges(); this.shown.addUpdateRange(0, n * 4); this.shown.needsUpdate = n > 0;
   }
 }
