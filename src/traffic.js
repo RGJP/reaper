@@ -13,10 +13,11 @@ import { clamp, damp } from './util.js';
 import { dress } from './surface.js';
 import { beam, clipBeam } from './torch.js';
 import { Visit } from './visit.js';
+import { touching } from './spacing.js';
 
 const KINDS = {
-  jeep: { spec: JEEP, crew: ['rifle', 'scout'], cruise: 10.5, axle: 1.6, len: 2.7, colliders: [-1.5, 0, 1.5] },
-  truck: { spec: TRUCK, crew: ['rifle', 'rifle', 'scout'], cruise: 8.5, axle: 2.45, len: 3.6, colliders: [-2.4, -0.8, 0.8, 2.4] },
+  jeep: { spec: JEEP, crew: ['rifle', 'scout'], cruise: 10.5, axle: 1.6, len: 2.7, wide: 1.2, colliders: [-1.5, 0, 1.5] },
+  truck: { spec: TRUCK, crew: ['rifle', 'rifle', 'scout'], cruise: 8.5, axle: 2.45, len: 3.6, wide: 1.25, colliders: [-2.4, -0.8, 0.8, 2.4] },
 };
 const burnt = dress(new THREE.MeshLambertMaterial({ color: '#2f2b28' }), 'chipped', { tile: 1.6 });
 const hulls = new Map(), tyres = new Map(), doorSets = new Map();
@@ -62,8 +63,8 @@ export class Traffic {
         pos: new THREE.Vector3(), colliders: [], crew: [], doors: [0, 0], state: 'drive', group: newGroup(), since: 0 };
       v.group.crew = true;
       for (const role of v.K.crew) { const b = campaign.recruit(role); b.reserve = true; b.group = v.group; v.group.members.push(b); v.crew.push(b); }
-      this.place(v, true);
-      this.list.push(v);
+      this.list.push(v); v.n = i; v.jam = 0;
+      this.settle(v, rnd);
     }
   }
 
@@ -93,7 +94,74 @@ export class Traffic {
     const pts = [...inner(r.a, A[0], A[1]), ...inner(r.b, B[0], B[1]).reverse()];
     const segs = []; let len = 0;
     for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z); segs.push(l); len += l; }
-    return { pts, segs, len, a: r.a, b: r.b };
+    const R = { pts, segs, len, a: r.a, b: r.b };
+    // Everyone keeps to the right: how far from the middle there is room to, every 3 m along. None at the ends and at the gates.
+    const bends = [0]; for (const l of segs) bends.push(bends[bends.length - 1] + l);
+    const room = [];
+    for (let s = 0; s <= len + 3; s += 3) {
+      const p = this.at(R, s, _at); let o = 0;
+      if (!bends.some((b) => Math.abs(b - s) < 6)) for (const t of [1.7, 1.1]) if ([-t, t].every((k) => { const x = p.x - p.dz * k, z = p.z + p.dx * k, y = W.heightAt(x, z); return !P.blockedAt(x, z, y + 0.3, 1.35) && !W.inWater(x, z, y); })) { o = t; break; }
+      room.push(o);
+    }
+    R.lane = room.map((_, i) => Math.min(...room.slice(Math.max(0, i - 5), i + 6)));
+    return R;
+  }
+  // how far to the right of the middle (looking along the route) it should be
+  side(v, s = v.s) { return v.dir * v.route.lane[clamp(Math.round(s / 3), 0, v.route.lane.length - 1)]; }
+
+  // ---- never into one another ----
+  box(v, x = v.pos.x, z = v.pos.z, yaw = v.yaw) { return { x, z, yaw, l: v.K.len, w: v.K.wide }; }
+  // every other vehicle standing or driving near it
+  others(v, far = 45) {
+    const out = [], near = (p) => Math.abs(p.x - v.pos.x) < far && Math.abs(p.z - v.pos.z) < far;
+    for (const o of this.list) if (o !== v && o.state !== 'wreck' && o.state !== 'gone' && near(o.pos)) out.push({ o, b: this.box(o) });
+    for (const c of this.c.vehicles || []) if (c.car && near(c.pos)) out.push({ o: null, car: c, b: { x: c.pos.x, z: c.pos.z, yaw: c.yaw, l: 2.7, w: 1.2 } });
+    return out;
+  }
+  // the ground it is about to cover
+  sweep(v) {
+    const out = [];
+    if (v.turn) { const t = v.turn; for (let k = 0.12; k < 0.7; k += 0.14) { const a = t.a + (t.undo ? -k : k); if (a < 0 || a > Math.PI / 2 + 0.1) break; const q = this.turnAt(t, t.leg, a, _tq); out.push(this.box(v, q.x, q.z, q.yaw)); } return out; }
+    const reach = 3.5 + v.speed; let lat = v.lat;
+    for (let k = 1; k <= reach; k += 1.5) {
+      const s = v.s + v.dir * k; if (s < 0 || s > v.route.len) break;
+      const p = this.at(v.route, s, _tq); lat += clamp(this.side(v, s) - lat, -0.18, 0.18);
+      out.push(this.box(v, p.x - p.dz * lat, p.z + p.dx * lat, Math.atan2(-p.dx, -p.dz)));
+    }
+    return out;
+  }
+  // What it must stop for: a vehicle in its way, or, where two are about to cross, the one that goes first.
+  ahead(v) {
+    const near = this.others(v); if (!near.length) return null;
+    const me = this.box(v), path = this.sweep(v);
+    for (const n of near) {
+      if (touching(me, n.b)) continue; // (on top of each other already: let it get clear)
+      if (path.some((b) => touching(b, n.b, 0.35))) return n;
+      const o = n.o; if (!o || o.state !== 'drive' || o.wait > 0 || !(o.turn ? !v.turn || o.n < v.n : !v.turn && o.n < v.n && o.speed > 0.3)) continue;
+      const his = this.sweep(o); if (his.some((b) => touching(b, me, 0.2))) continue; // standing in his way: on, and out of it
+      if (his.some((h) => path.some((b) => touching(b, h, 0.35)))) return n;
+    }
+    return null;
+  }
+  // the last word: a move that would put it inside another vehicle is not made
+  hits(v, m = 0.1, from = null) {
+    const me = this.box(v);
+    return this.others(v, 16).some(({ b }) => touching(me, b, m) && !(from && touching(from, b, m) && Math.hypot(me.x - b.x, me.z - b.z) >= Math.hypot(from.x - b.x, from.z - b.z)));
+  }
+  keep(v) { return { s: v.s, lat: v.lat, yaw: v.yaw, off: v.off ? { ...v.off } : null, rev: v.rev, turn: v.turn, a: v.turn ? v.turn.a : 0, leg: v.turn ? v.turn.leg : 0, x: v.pos.x, z: v.pos.z, spin: v.spin }; }
+  back(v, k) {
+    v.s = k.s; v.lat = k.lat; v.yaw = k.yaw; v.off = k.off; v.rev = k.rev; v.turn = k.turn; if (k.turn) { k.turn.a = k.a; k.turn.leg = k.leg; }
+    v.speed = 0; this.stand(v, k.x, k.z, false, 0); v.spin = k.spin;
+  }
+  // the road stays shut: back the way it came
+  giveUp(v) {
+    v.jam = 0;
+    if (v.turn) { if (!this.watched(v, Math.hypot(v.pos.x - this.g.player.pos.x, v.pos.z - this.g.player.pos.z))) { v.turn = null; v.rev = false; this.place(v, true); } else v.turn.undo = !v.turn.undo; return; } // (no getting round: back out of the turn, the way he went into it)
+    if (v.rev) { v.dir = -v.dir; v.rev = false; v.speed = 0; } else this.leave(v);
+  }
+  // somewhere along its road with nobody else there
+  settle(v, rnd = Math.random) {
+    for (let i = 0; i < 40; i++) { v.s = v.route.len * rnd(); v.lat = this.side(v); this.place(v, true); if (!this.hits(v, i < 25 ? 12 : 1)) return; }
   }
   // where along the route s metres is, and which way it runs there
   at(route, s, out) {
@@ -113,7 +181,8 @@ export class Traffic {
   place(v, snap = false, dt = 0) {
     const W = this.g.world, p = this.at(v.route, v.s, _at);
     // aim at a point a little ahead, so corners are taken in an arc
-    const q = this.at(v.route, v.s + v.dir * 4, _ah), hx = q.x - p.x, hz = q.z - p.z;
+    const q = this.at(v.route, v.s + v.dir * 4, _ah), l2 = v.lat + clamp(this.side(v, v.s + v.dir * 4) - v.lat, -0.48, 0.48);
+    p.x -= p.dz * v.lat; p.z += p.dx * v.lat; q.x -= q.dz * l2; q.z += q.dx * l2; const hx = q.x - p.x, hz = q.z - p.z;
     const want = (Math.hypot(hx, hz) > 0.2 ? Math.atan2(-hx, -hz) : Math.atan2(-p.dx * v.dir, -p.dz * v.dir)) + (v.rev ? Math.PI : 0); // (backing up: tail first)
     if (snap) v.yaw = want; else { let d = want - v.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); v.yaw += d * (1 - Math.exp(-dt * 3)); v.steer = clamp(d * (v.rev ? -2 : 2), -1, 1); }
     if (snap) v.off = null; else if (v.off) { const k = Math.exp(-dt * 1.2); v.off.x *= k; v.off.z *= k; if (Math.abs(v.off.x) + Math.abs(v.off.z) < 0.01) v.off = null; } // (eased back onto the line of the road after a turn)
@@ -131,7 +200,7 @@ export class Traffic {
     v.pos.y = Math.max(v.pos.y, (h(A, 0) + h(-A, 0)) / 2);
     m.root.position.copy(v.pos); m.root.rotation.set(0, v.yaw, 0);
     m.body.rotation.set(v.tilt, 0, v.roll);
-    v.spin += ((v.rev && !(v.turn && v.turn.leg) ? -1 : 1) * v.speed / v.K.spec.wheelR) * dt;
+    v.spin += (((v.turn ? !v.turn.leg !== !!v.turn.undo : v.rev) ? -1 : 1) * v.speed / v.K.spec.wheelR) * dt;
     m.wheels.forEach((w, i) => { w.rotation.x = -v.spin; w.rotation.y = v.K.spec.wheels[i][1] < 0 ? (v.steer || 0) * 0.4 : 0; });
   }
 
@@ -152,7 +221,11 @@ export class Traffic {
       const dx = v.pos.x - pl.pos.x, dz = v.pos.z - pl.pos.z, d = Math.hypot(dx, dz);
       const cd = Math.hypot(v.pos.x - cam.x, v.pos.z - cam.z);
       v.mesh.root.visible = cd < Math.min(320, fog); v.mesh.hull.userData.bits.visible = cd < NEAR;
-      if (v.state === 'drive') this.drive(v, dt, d);
+      if (v.state === 'drive') {
+        const was = this.keep(v), from = this.box(v); this.drive(v, dt, d);
+        if (v.state === 'drive' && (v.pos.x !== was.x || v.pos.z !== was.z || v.yaw !== was.yaw) && this.hits(v, 0.1, from)) { this.back(v, was); v.jam += dt; }
+        if (v.state === 'drive' && !v.alarm && !v.dead && v.jam > 5 + (v.n % 6) * 0.9) this.giveUp(v);
+      }
       else if (v.state === 'visit') { v.visit.update(dt, d); if (v.visit && v.visit.lent) v.mesh.root.visible = false; }
       // long after a fight, with nobody about, the road gets a fresh vehicle and crew
       else if (d > 350 && g.time - v.since > 180 && !v.group.hot) this.reset(v);
@@ -227,16 +300,17 @@ export class Traffic {
     let target = left < 18 ? Math.max(2.5, left * 0.35) : v.K.cruise;
     if (Math.abs(v.steer || 0) > 0.4) target = Math.min(target, 5);
     if (v.rev) target = 2.6;
-    if (inRoad || v.alarm || this.blocked(v, fx, fz)) target = 0;
-    v.speed = damp(v.speed, target, v.dead ? 1.1 : v.alarm ? 5 : target < v.speed ? 3 : 0.8, dt);
-    v.s += v.speed * v.dir * dt;
+    const shut = this.ahead(v); if (!shut) { if (v.speed > 0.5) v.jam = 0; } else if (v.speed < 0.6 && !(shut.car && shut.car === pl.ride)) v.jam += dt;
+    if (inRoad || v.alarm || shut || this.blocked(v, fx, fz)) target = 0;
+    v.speed = damp(v.speed, target, v.dead ? 1.1 : v.alarm || shut ? 5 : target < v.speed ? 3 : 0.8, dt);
+    v.s += v.speed * v.dir * dt; v.lat += clamp(this.side(v) - v.lat, -0.12 * v.speed * dt, 0.12 * v.speed * dt); // (over to its own side as it goes)
     if (left < 0.6) { v.speed = 0; v.rev = false; if (d < 180 && !v.dead) return void new Visit(this, v); v.wait = 25 + Math.random() * 35; }
     if (v.rev) { // out through the gate backwards, until there is room to turn round, or nobody looking
       if (!this.watched(v, d)) { v.rev = false; this.place(v, true); return; }
       if ((v.lookT = (v.lookT || 0) - dt) <= 0 && Math.abs(v.s - v.revAt) > 4 && !g.world.inBase(v.pos.x, v.pos.z, 4)) { v.lookT = 0.4; v.turn = this.planTurn(v); if (v.turn) return; }
     }
     if (v.mesh.root.visible || d < 300) this.place(v, false, dt);
-    else { const p = this.at(v.route, v.s, _at); v.pos.set(p.x, g.world.heightAt(p.x, p.z), p.z); }
+    else { const p = this.at(v.route, v.s, _at); p.x -= p.dz * v.lat; p.z += p.dx * v.lat; v.off = null; v.pos.set(p.x, g.world.heightAt(p.x, p.z), p.z); v.yaw = Math.atan2(-p.dx * v.dir, -p.dz * v.dir) + (v.rev ? Math.PI : 0); }
   }
   // is anybody there to see it swing round on the spot?
   watched(v, d) {
@@ -246,19 +320,21 @@ export class Traffic {
   // off again, the way it came: tail first out of a gate, or simply turned about if nobody can see
   leave(v) {
     const p = this.g.player.pos, d = Math.hypot(v.pos.x - p.x, v.pos.z - p.z);
-    v.dir = -v.dir; v.wait = 0; v.speed = 0; v.turn = null; v.lookT = 0; v.revAt = v.s; v.rev = this.watched(v, d); if (!v.rev) this.place(v, true);
+    v.dir = -v.dir; v.wait = 0; v.speed = 0; v.turn = null; v.lookT = 0; v.revAt = v.s; v.rev = this.watched(v, d); if (v.rev) return;
+    const was = this.keep(v), from = this.box(v); this.place(v, true); if (this.hits(v, 0.1, from)) { this.back(v, was); v.rev = true; } // (no room to be turned about: out backwards)
   }
   // Turning round in three moves: back into the side of the road on full lock, then forward out of it the other way. p: where it
   // starts, h: the way it faces, n: the side it backs into, R: how tight it turns. Null if there is something in the way.
   planTurn(v) {
     const g = this.g, W = g.world, P = g.physics, hx = -Math.sin(v.yaw), hz = -Math.cos(v.yaw), R = v.kind === 'jeep' ? 5.6 : 7.2, L = v.K.len;
     const ns = v.s + v.dir * 2 * R; if (ns < 3 || ns > v.route.len - 3) return null;
-    const e = this.at(v.route, ns, {}); if (Math.hypot(e.x - v.pos.x + hx * 2 * R, e.z - v.pos.z + hz * 2 * R) > 1.2) return null; // the road bends here
+    const e = this.at(v.route, ns, {}), near = this.others(v); e.x -= e.dz * v.lat; e.z += e.dx * v.lat; if (Math.hypot(e.x - v.pos.x + hx * 2 * R, e.z - v.pos.z + hz * 2 * R) > 1.2) return null; // the road bends here
     this.collide(v, false);
     for (const s of Math.random() < 0.5 ? [1, -1] : [-1, 1]) {
       const t = { p: v.pos.clone(), yaw: v.yaw, hx, hz, nx: -hz * s, nz: hx * s, R, a: 0, leg: 0, hold: 0.35, s }; let ok = true;
       for (let k = 0; k <= 12 && ok; k++) {
         const q = this.turnAt(t, k < 6 ? 0 : 1, (k % 6) / 6 * Math.PI / 2, _tq), fx = -Math.sin(q.yaw), fz = -Math.cos(q.yaw); let y0 = null;
+        const b = this.box(v, q.x, q.z, q.yaw); if (near.some((n) => touching(b, n.b, 0.8))) { ok = false; break; }
         for (const m of [-L, 0, L]) { const x = q.x + fx * m, z = q.z + fz * m, y = W.heightAt(x, z); if (P.blockedAt(x, z, y + 0.3, 1.25) || W.inWater(x, z, y) || W.inBase(x, z, 1.5) || (y0 !== null && Math.abs(y - y0) > 1.3)) { ok = false; break; } y0 = y; }
       }
       if (ok) return t;
@@ -274,13 +350,15 @@ export class Traffic {
   turnRound(v, dt) {
     const t = v.turn, g = this.g, pl = g.player;
     if (v.alarm && v.speed < 0.6) { v.alarm = false; v.turn = null; v.rev = false; return this.dismount(v, true); }
-    const way = t.leg ? 1 : -1, fx = -Math.sin(v.yaw) * way, fz = -Math.cos(v.yaw) * way, ox = pl.pos.x - v.pos.x, oz = pl.pos.z - v.pos.z, ah = ox * fx + oz * fz;
-    const stop = v.alarm || (t.hold -= dt) > 0 || (ah > 0 && ah < 7 && Math.abs(ox * fz - oz * fx) < 2.2) || this.blocked(v, fx, fz, 6);
-    v.speed = damp(v.speed, stop ? 0 : t.leg ? 2.6 : 2.0, stop ? 6 : 2, dt); t.a += v.speed / t.R * dt;
+    const way = (t.leg ? 1 : -1) * (t.undo ? -1 : 1), fx = -Math.sin(v.yaw) * way, fz = -Math.cos(v.yaw) * way, ox = pl.pos.x - v.pos.x, oz = pl.pos.z - v.pos.z, ah = ox * fx + oz * fz;
+    const shut = this.ahead(v); if (shut && !(shut.car && shut.car === pl.ride)) v.jam += dt; else if (!shut && v.speed > 0.5) v.jam = 0;
+    const stop = shut || v.alarm || (t.hold -= dt) > 0 || (ah > 0 && ah < 7 && Math.abs(ox * fz - oz * fx) < 2.2) || this.blocked(v, fx, fz, 6);
+    v.speed = damp(v.speed, stop ? 0 : t.leg ? 2.6 : 2.0, stop ? 6 : 2, dt); t.a += v.speed / t.R * dt * (t.undo ? -1 : 1);
+    if (t.undo && t.a <= 0) { t.a = 0; v.speed = 0; if (t.leg) { t.leg = 0; t.a = Math.PI / 2 - 0.001; } else { v.turn = null; v.lookT = 2; const e = this.at(v.route, v.s, _tq); v.off = { x: t.p.x - e.x + e.dz * v.lat, z: t.p.z - e.z - e.dx * v.lat }; return; } }
     v.steer = damp(v.steer || 0, t.hold > 0 && t.leg ? 0 : (t.leg ? -1 : 1) * t.s, 5, dt);
-    if (t.a >= Math.PI / 2) {
+    if (!t.undo && t.a >= Math.PI / 2) {
       if (!t.leg) { t.leg = 1; t.a = 0; t.hold = 0.7; v.speed = 0; } // into first
-      else { v.s += v.dir * 2 * t.R; v.turn = null; v.rev = false; const e = this.at(v.route, v.s, _tq); v.off = { x: v.pos.x - e.x, z: v.pos.z - e.z }; this.place(v, false, dt); return; }
+      else { v.s += v.dir * 2 * t.R; v.turn = null; v.rev = false; const e = this.at(v.route, v.s, _tq); v.off = { x: v.pos.x - e.x + e.dz * v.lat, z: v.pos.z - e.z - e.dx * v.lat }; this.place(v, false, dt); return; }
     }
     const q = this.turnAt(t, t.leg, t.a, _tq); v.yaw = q.yaw; this.stand(v, q.x, q.z, false, dt);
   }
@@ -348,8 +426,8 @@ export class Traffic {
     v.mesh.body.position.y = 0;
     if (!v.mesh.root.parent) g.scene.add(v.mesh.root);
     this.collide(v, false);
-    v.state = 'drive'; v.wait = 0; v.alarm = false; v.speed = 0; v.s = Math.random() * v.route.len;
-    this.place(v, true);
+    v.state = 'drive'; v.wait = 0; v.alarm = false; v.speed = 0; v.jam = 0; v.off = null;
+    this.settle(v);
   }
   // a blast: anything close enough is wrecked, and whoever was still inside goes with it
   blast(p, radius) {
