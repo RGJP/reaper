@@ -5,11 +5,12 @@
 //   combat   has been told, or can see, where the player is
 //   search   lost the player, combing the area
 // What one soldier knows reaches the others through their group (see campaign.js).
+import { SWIM, checkSwim, moveSwim, surge } from './swim.js';
 import * as THREE from 'three';
 import { Actor, GRAV } from './actor.js';
 import { WEAPONS, fireWeapon, ammoFor } from './weapons.js';
 import { seeThrough } from './physics.js';
-import { angleWrap, clamp, damp, pick } from './util.js';
+import { angleWrap, clamp, damp, lerp, pick } from './util.js';
 import { glintMat, LIGHT_MATS } from './lamps.js';
 import { beam, clipBeam, dropBeam } from './torch.js';
 
@@ -150,10 +151,10 @@ export class Soldier extends Actor {
       let maxD = this.R.sight * this.prof.sight * keen * (fight ? 1.6 : this.calm ? 1 : 1.25) * (g.wx ? g.wx.sight : 1) * (g.tod && g.tod.night && !pl.lit && !(d < 32 && Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw)) < 0.3) ? 0.42 : 1); // in the dark, unless caught in the torch beam
       // lying in long grass a man all but disappears, as long as he keeps still
       const sp0 = Math.hypot(pl.vel.x, pl.vel.z), grass = pl.riding ? 0 : g.world.grassAt(pl.pos.x, pl.pos.z) * (sp0 > 0.4 ? 0.5 : 1);
-      if (pl.riding) maxD = Math.max(maxD, 85); else if (pl.prone) maxD *= 0.4 * (1 - grass * 0.5); else if (pl.crouch) maxD *= 0.68 * (1 - grass * 0.2);
+      if (pl.riding) maxD = Math.max(maxD, 85); else if (pl.flat) maxD *= 0.4 * (1 - grass * 0.5); else if (pl.crouch) maxD *= 0.68 * (1 - grass * 0.2);
       // A few steps off there is no missing him, dark or not, on any difficulty: within `close` metres and anywhere in
       // front (the corner of the eye too) he is made out in a second or so. Low and still shortens it, long grass more.
-      const close = pl.riding ? 0 : (g.tod && g.tod.night && !pl.lit ? 8 : 12) * (pl.prone ? 0.5 * (1 - grass * 0.6) : pl.crouch ? 0.82 * (1 - grass * 0.25) : 1);
+      const close = pl.riding ? 0 : (g.tod && g.tod.night && !pl.lit ? 8 : 12) * (pl.flat ? 0.5 * (1 - grass * 0.6) : pl.crouch ? 0.82 * (1 - grass * 0.25) : 1);
       maxD = Math.max(maxD, close);
       if (recent) maxD = 170;
       // a rifle is not much use past a hundred-odd metres: only a marksman with a scope keeps a man in sight, and
@@ -171,7 +172,7 @@ export class Soldier extends Actor {
         }
         if (seen) {
           let rate = 0.32 + 1.7 * (1 - d / maxD) ** 1.5;
-          if (pl.prone && !pl.riding) rate *= (sp < 0.3 ? 0.25 : 0.45) * (1 - grass * 0.6); else if (pl.crouch) rate *= 0.6 * (1 - grass * 0.3);
+          if (pl.flat && !pl.riding) rate *= (sp < 0.3 ? 0.25 : 0.45) * (1 - grass * 0.6); else if (pl.crouch) rate *= 0.6 * (1 - grass * 0.3);
           if (sp < 0.3) rate *= 0.75; else if (sp > 6) rate *= 1.4;
           if (g.time - pl.lastShot < 0.5) rate *= pl.suppressed ? 1.8 : 5;
           if ((!this.calm && !(this.lured && this.lureT > 0)) || g.time < this.group.waryUntil) rate *= 1 + 0.5 * keen * keen;
@@ -246,7 +247,7 @@ export class Soldier extends Actor {
   }
   // How much of the player's body is in plain view, 0 to 1.
   exposure(pl) {
-    const low = pl.prone && !pl.riding, mid = pl.crouch && !pl.riding, yaw = low ? pl.bodyYaw : pl.yaw, rx = Math.cos(yaw), rz = -Math.sin(yaw), W = this.game.world;
+    const low = pl.flat && !pl.riding, mid = pl.crouch && !pl.riding, yaw = low ? pl.bodyYaw : pl.yaw, rx = Math.cos(yaw), rz = -Math.sin(yaw), W = this.game.world;
     this.eye(_e);
     const part = (w, side, back, y) => {
       _c.set(pl.pos.x + rx * side - rz * back, pl.pos.y + y, pl.pos.z + rz * side + rx * back);
@@ -764,7 +765,7 @@ export class Soldier extends Actor {
   findCover(advance = false, back = false) {
     const g = this.game, P = g.physics, T = this.point;
     let best = null, bs = 1e9;
-    _e.set(T.x, T.y + (this.visible && g.player.prone ? 0.5 : 1.5), T.z);
+    _e.set(T.x, T.y + (this.visible && g.player.flat ? 0.5 : 1.5), T.z);
     const toward = Math.atan2(T.z - this.pos.z, T.x - this.pos.x), d0 = Math.hypot(T.x - this.pos.x, T.z - this.pos.z);
     for (let i = 0; i < 14; i++) {
       const a = advance ? toward + (this.rng() - 0.5) * 1.8 : back ? toward + Math.PI + (this.rng() - 0.5) * 2.2 : this.rng() * Math.PI * 2, r = advance || back ? 5 + this.rng() * 10 : 1.5 + this.rng() * 10;
@@ -812,7 +813,7 @@ export class Soldier extends Actor {
     // a marksman with a magnified optic holds far tighter at range than a man with a carbine
     let err = def.scoped ? 0.004 + d * 0.00006 : def.aiSpread * 0.7 + 0.015 + d * 0.0003;
     err *= 1 + Math.min(1, Math.hypot(pl.vel.x, pl.vel.z) / 6) * 0.7;
-    if (pl.prone) err *= 1.25;
+    if (pl.flat) err *= 1.25;
     if (Math.hypot(this.vel.x, this.vel.z) > 1) err *= 1.3;
     if (this.stateT < 2.5) err *= 1.6; // the first rounds go wide
     if (this.supp) err *= 1 + this.supp * 1.6; // rounds snapping past spoil his aim
@@ -883,7 +884,8 @@ export class Soldier extends Actor {
     // sight behind his cover or a parapet, stunned, or clear of a grenade. (A man told to stop at a run is still moving.)
     const hide = this.state !== 'combat' || this.flashT > 0 || !!this.flee || (!this.visible && !this.peek && ((this.cover && this.inCover) || (this.orders && this.orders.type === 'tower')));
     this.crouch = !!(this.wantCrouch && hide && this.onGround && !speed && Math.hypot(this.vel.x, this.vel.z) < 0.15);
-    if (g.world.inWater(this.pos.x, this.pos.z, this.pos.y)) speed *= 0.6;
+    const swims = this.mate && checkSwim(this, g.world, P); // (only the teammate goes in over his waist)
+    if (swims) speed = Math.min(speed, SWIM.hard * 1.15) * lerp(1, surge(this.stroke), this.swimK); else if (g.world.inWater(this.pos.x, this.pos.z, this.pos.y)) speed *= 0.6;
     if (this.health < this.R.health * 0.4) speed *= 0.65; // badly hit: he limps
     if (this.legT > 0) { this.legT -= dt; speed *= 0.6; }
     if (speed) {
@@ -896,14 +898,18 @@ export class Soldier extends Actor {
     this.vel.x += wx * q; this.vel.z += wz * q;
     const ax = dt > 0 ? wx * q / dt : 0, az = dt > 0 ? wz * q / dt : 0, sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     this.leanF = damp(this.leanF, -ax * sy - az * cy, 9, dt); this.leanR = damp(this.leanR, ax * cy - az * sy, 9, dt);
-    if (!speed && this.onGround && Math.abs(this.vel.x) + Math.abs(this.vel.z) < 0.02) { this.vel.set(0, 0, 0); this.height = this.crouch ? 1.3 : 1.8; return; } // standing still costs nothing
-    this.vel.y -= GRAV * dt;
-    if (g.world.inWater(this.pos.x, this.pos.z, this.pos.y) && this.pos.y < g.world.waterLevel(this.pos.x, this.pos.z) - 0.5) this.vel.y = Math.min(this.vel.y + GRAV * 1.25 * dt, 4.2);
+    if (!swims && !speed && this.onGround && Math.abs(this.vel.x) + Math.abs(this.vel.z) < 0.02) { this.vel.set(0, 0, 0); this.height = this.crouch ? 1.3 : 1.8; return; } // standing still costs nothing
+    if (swims) moveSwim(this, dt, g.world, P, speed > 0.2, speed > 1.6); else {
+    const x0 = this.pos.x, z0 = this.pos.z; this.vel.y -= GRAV * dt;
+    if (!this.mate && g.world.inWater(this.pos.x, this.pos.z, this.pos.y) && this.pos.y < g.world.waterLevel(this.pos.x, this.pos.z) - 1.3) this.vel.y = Math.min(this.vel.y + GRAV * 1.25 * dt, 4.2);
     this.height = this.crouch ? 1.3 : 1.8;
     P.moveCharacter(this, dt);
+    // a guard wades in to his waist and no further: from there he can still shoot
+    if (!this.mate && g.world.inWater(this.pos.x, this.pos.z, this.pos.y)) { const d = g.world.depthAt(this.pos.x, this.pos.z); if (d > 0.95 && d > g.world.depthAt(x0, z0)) { this.pos.x = x0; this.pos.z = z0; this.vel.x = this.vel.z = 0; } }
+    }
     // boots the player can hear
     const hs = Math.hypot(this.vel.x, this.vel.z);
-    if (this.onGround && hs > 1 && (this.stepT -= dt * hs) <= 0) {
+    if (!swims && this.onGround && hs > 1 && (this.stepT -= dt * hs) <= 0) {
       this.stepT = hs > 2.5 ? 2.3 : 1.5;
       const L = g.audio.listener, x = this.pos.x - L.x, z = this.pos.z - L.z;
       if (!this.mate && x * x + z * z < 30 * 30) g.audio.step(this.pos); // (the teammate makes none: any steps heard are an enemy's)

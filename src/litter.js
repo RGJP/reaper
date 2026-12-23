@@ -65,7 +65,7 @@ export function buildLitter(world, { FOREST, SNOW, DESERT, SWAMP, AUTUMN }) {
   // small things in small squares, so fewer of them are drawn beyond the few metres they show at
   const kind = (name, make, mat, cast, maxDist) => { let k = kinds.get(name); if (!k) kinds.set(name, (k = { make, mat, cast, maxDist, size: maxDist < 60 ? 80 : 160, list: [] })); return k; };
   const fernMat = leafMaterial(); fernMat.userData.time = world.leafMat.userData.time;
-  const free = (x, z, y, rad) => world.isClear(x, z, 0.5) && !P.blockedAt(x, z, y, rad) && !world.inBase(x, z, 4);
+  const free = (x, z, y, rad) => world.isClear(x, z, 0.5) && world.coastAt(x, z) > 6 && !P.blockedAt(x, z, y, rad) && !world.inBase(x, z, 4);
 
   const fernCols = {
     [FOREST]: ['#56742f', '#4a6a2b', '#62803a'], [SWAMP]: ['#5a6530', '#4b5a28', '#6b7238'],
@@ -85,7 +85,7 @@ export function buildLitter(world, { FOREST, SNOW, DESERT, SWAMP, AUTUMN }) {
       const n = 2 + Math.floor(r() * 4), cols = fernCols[b];
       for (let i = 0; i < n; i++) {
         const a = r() * 6.3, d = 1.2 + r() * 3.5, x = t.x + Math.cos(a) * d, z = t.z + Math.sin(a) * d;
-        if (!world.isClear(x, z, 0.3)) continue;
+        if (!world.isClear(x, z, 0.3) || world.coastAt(x, z) < 12) continue;
         const c = new THREE.Color(cols[Math.floor(r() * cols.length)]).multiplyScalar(0.75 + r() * 0.3);
         kind('fern', fernGeometry, fernMat, false, 45).list.push({ x, y: world.heightAt(x, z) - 0.04, z, ry: r() * 6.3, s: 1.0 + r() * 0.9, c });
       }

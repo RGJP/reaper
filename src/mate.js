@@ -15,6 +15,7 @@ import { WEAPONS, fireWeapon, rounds } from './weapons.js';
 import { placeRider, sit } from './vehicle.js';
 import { seeThrough } from './physics.js';
 import { angleWrap, clamp, damp, dampAngle } from './util.js';
+import { endSwim } from './swim.js';
 
 export const MATE = 'REAPER 2';
 const OUTFIT = {
@@ -112,9 +113,10 @@ export class Mate extends Actor {
     (this.seen || (this.seen = new THREE.Vector3())).copy(pl.pos);
     this.fireCd -= dt; this.repathT -= dt; this.slotT -= dt; if (this.reloadT > 0 && (this.reloadT -= dt) <= 0) this.weapon.mag = WEAPONS[GUN].mag;
     this.updateMarks();
-    if (this.ride(dt)) return;
+    if (this.ride(dt)) { endSwim(this); return; }
     this.leaveTrail(pl);
     this.go = null; this.face = null; this.aiming = false; this.state = 'search';
+    if (this.vault || this.climb) endSwim(this);
     if (this.vault) { if (this.vault.t + dt / this.vault.dur >= 1) this.vault.hush = true; this.updateVault(dt); if (!this.vault) this.lastPos.copy(this.pos); }
     else if (this.climb) this.updateClimb(dt);
     else {
@@ -157,7 +159,7 @@ export class Mate extends Actor {
   walk(ax, ay, az, bx, bz, by, trees = false) {
     const P = this.game.physics, W = this.game.world, d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / 0.45); let y = ay;
     for (let i = 1; i <= n; i++) {
-      const x = ax + (bx - ax) * i / n, z = az + (bz - az) * i / n, q = P.groundAt(x, z, y + 0.55, 0.24);
+      const x = ax + (bx - ax) * i / n, z = az + (bz - az) * i / n, g0 = P.groundAt(x, z, y + 0.55, 0.24), wl = W.waterLevel(x, z), q = wl - g0 > 1 ? wl - 0.5 : g0; // (over his depth he is on the surface)
       const c = P.blockedAt(x, z, q, 0.42);
       if (q < y - 0.7 || (c && !(trees && c.kind === 'tree' && i < n)) || (W.inWater(x, z, q) && !this.game.player.wasWet)) return false;
       y = q;
@@ -401,7 +403,7 @@ export class Mate extends Actor {
     }
     this.aimAt((b || T).chest(_b));
     if (this.reloadT > 0) { this.wantCrouch = true; return; }
-    if (!b) return;
+    if (!b || this.swimming) return; // (no gun in his hands)
     // up to shoot when crouching would put the shot into whatever he is behind
     if (this.wantCrouch && !this.prone && this.fireCd < 0.45) { _a.set(this.pos.x, this.pos.y + 1.28, this.pos.z); b.chest(_b); _d.copy(_b).sub(_a); const l = _d.length(); if (g.physics.raycast(_a, _d.divideScalar(l), l - 0.4, seeThrough)) this.wantCrouch = false; }
     if (Math.hypot(this.vel.x, this.vel.z) > 2.4 || Math.abs(angleWrap(this.aimYaw - this.yaw)) > 0.14 || this.fireCd > 0) return;
@@ -431,6 +433,7 @@ export class Mate extends Actor {
     const crouch = this.wantCrouch;
     const look0 = this.look; this.move(dt);
     if (this.go && this.scan !== undefined && !this.aiming && !this.held && !this.foe) this.look = damp(look0, this.scan, 4, dt); // (move sets it for a man who looks where he walks)
+    if (this.swimK > 0) { this.crouch = this.prone = false; return; }
     this.crouch = crouch && this.onGround && !this.prone; this.height = this.prone ? 0.8 : this.crouch ? 1.3 : 1.8;
     if (Math.hypot(this.vel.x, this.vel.z) > 0.3) this.prints();
   }
@@ -478,9 +481,9 @@ export class Mate extends Actor {
     const hs = Math.hypot(this.vel.x, this.vel.z), sprint = hs > 5.2 && !this.aiming;
     this.pitch = damp(this.pitch, this.pitchWant || 0, 9, dt);
     s.climb = c ? { base: c.l.rung0 - this.pos.y, gap: LADDER.gap, d: LADDER.d, move: c.move ? c.move.t : 1, v: c.v, slide: 0 } : null;
-    s.vault = this.vault; s.prone = this.prone; s.sprint = sprint; s.weapon = c ? 'none' : 'rifle'; s.riding = false; s.seat = null;
+    s.vault = this.vault; s.prone = this.prone; s.sprint = sprint; const wet = this.swimK > (this.swimming ? 0.12 : 0.3); s.weapon = c || wet ? 'none' : 'rifle'; s.riding = false; s.seat = null;
     s.ready = this.aiming && !sprint ? 1 : 0;
-    if (c) this.setHeld(null); else this.setHeld('rifle', this.weapon);
+    if (c || wet) this.setHeld(null); else this.setHeld('rifle', this.weapon);
     const rl = this.reloadT > 0 ? clamp(1 - this.reloadT / WEAPONS[GUN].reload, 0, 1) : -1; s.reloading = rl >= 0;
     if (this.gun) { this.gun.pose(rl, g.time - this.shotAt, true); this.gun.setSuppressed(true); this.gun.takeDrop(); }
     // his own goggles go down when the player's do

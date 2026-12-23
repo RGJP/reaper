@@ -9,6 +9,7 @@ import { touching } from './spacing.js';
 export const CELL = 8;
 export const STEP = 0.5;
 export const BOUND = HALF - 3;
+const SWIM = HALF + 400; // how far out a man can go: he can swim on well past the edge of the land
 // chain-link fences and window panes stop people, not eyes or bullets
 export const seeThrough = (c) => c.kind === 'fence' || c.kind === 'glass';
 
@@ -325,8 +326,8 @@ export class Physics {
       }
     }
     ch.onGround = grounded;
-    ch.pos.x = clamp(ch.pos.x, -BOUND, BOUND);
-    ch.pos.z = clamp(ch.pos.z, -BOUND, BOUND);
+    ch.pos.x = clamp(ch.pos.x, -SWIM, SWIM);
+    ch.pos.z = clamp(ch.pos.z, -SWIM, SWIM);
   }
 
   // Probe whether a character standing at feetY would be blocked at (x,z).

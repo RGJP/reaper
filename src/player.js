@@ -10,6 +10,7 @@ import { WEAPONS, HEALS, CALIBRES, fireWeapon, itemName, RARITY, itemRarity, GRE
 import { seeThrough } from './physics.js';
 import { TOUCH } from './touch.js';
 import { angleWrap, clamp, damp, dampAngle, lerp } from './util.js';
+import { SWIM, afloat, checkSwim, endSwim, moveSwim, surge } from './swim.js';
 import { Motorbike, BIKE_COOLDOWN, placeRider } from './vehicle.js';
 import { dress } from './surface.js';
 
@@ -149,7 +150,7 @@ export class Player extends Actor {
     this.yaw = this.bodyYaw = yaw; this.pitch = -0.05;
     this.chute = null; if (this.canopy) this.canopy.visible = false;
     this.alive = true; this.mode = 'ground'; this.health = 100; this.shield = 100; this.wounds = 0; this.legT = 0; this.deadT = 0; this.stamina = 100; this.winded = false;
-    this.crouch = this.prone = false; this.vault = null; this.reloadT = this.useT = this.adsT = 0; this.bloom = 0; this.camYawDeath = 0; this.hurtAt = this.attackedAt = -99;
+    endSwim(this); this.crouch = this.prone = false; this.vault = null; this.reloadT = this.useT = this.adsT = 0; this.bloom = 0; this.camYawDeath = 0; this.hurtAt = this.attackedAt = -99;
     this.finisher = null; this.climb = null; this.drag = null; this.coinAim = this.fragAim = false; this.rest = null; this.restReload = false;
     // every gun, in the best fit the armoury has for it; meds topped up to issue; the gun in hand stays in hand
     const h = this.held(), want = h && h.kind === 'weapon' ? h.id : 'ar';
@@ -310,7 +311,7 @@ export class Player extends Actor {
       else this.dropCanopy();
       g.audio.land(); this.landT = Math.min(0.45, -vy * 0.04); this.dip = Math.min(0.28, -vy * 0.03);
       this.chute = null; g.audio.setWind(0); g.hud.prompt(null);
-      this.touchT = 1; this.vel.x = this.vel.z = 0; // down into a crouch to take the landing: a second before anything else
+      this.touchT = wet ? 0 : 1; this.vel.x = this.vel.z = 0; // down into a crouch to take the landing: a second before anything else
     }
   }
   dropCanopy() { if (this.canopy) this.canopy.drop = 0; }
@@ -644,6 +645,7 @@ export class Player extends Actor {
       else if (r.t >= r.dur) { this.rest = null; this.endRest(r); g.hud.unblack(REST.back); }
       else { const k = clamp((r.t - REST.orbit) / REST.fade, 0, 1); g.hud.blackout(k * k * (3 - 2 * k)); }
     }
+    if (!this.alive || this.riding) endSwim(this);
     if (!this.alive) { if (this.drag) this.dropBody(); this.finisher = null; this.climb = null; this.animState.climb = null; this.animState.grab = 0; this.prone = this.animState.prone = false; this.vault = null; this.model.body.rotation.z = 0; if (this.riding) this.dismount(); this.vel.set(0, 0, 0); this.updateModel(dt); this.updateCamera(dt); return; }
 
     // the tactical map open: the mouse moves its cursor instead of the view
@@ -680,7 +682,7 @@ export class Player extends Actor {
     }
     this.leanOff = off;
     this.sideCur = damp(this.sideCur, this.side, 9, dt);
-    this.eyeCur = damp(this.eyeCur, this.prone ? 0.45 : this.crouch ? 1.25 : 1.65, 9, dt);
+    { const e = afloat(this); this.eyeCur = damp(this.eyeCur, lerp(this.prone ? 0.45 : this.crouch ? 1.25 : 1.65, 1.05, e), e > 0 ? 22 : 9, dt); } // (afloat his eye is as high over the water as it was wading)
 
     this.bikeCd = Math.max(0, this.bikeCd - dt);
     if (this.riding || g.recon.drone.on) this.coinAim = this.fragAim = false;
@@ -725,21 +727,23 @@ export class Player extends Actor {
       const inWater = g.world.inWater(this.pos.x, this.pos.z, this.pos.y);
       const lad = this.climb ? null : !this.vault && this.ladderToMount(mx, mz, f > 0 && ml > 0);
       if (lad) this.mountLadder(lad);
+      if (this.climb || this.vault) endSwim(this);
       if (this.climb) this.updateClimb(dt, input, f);
       else if (this.vault) this.updateVault(dt);
+      else if (checkSwim(this, g.world, g.physics)) this.swim(dt, input, mx, mz, ml > 0, f, fx, fz);
       else {
+        if (inWater && this.crouch) { // no lying or crouching with his head under
+          const d = g.world.waterLevel(this.pos.x, this.pos.z) - this.pos.y; if (d > 0.35) this.prone = false; if (d > 0.7) this.crouch = false;
+        }
         this.steer(dt, mx, mz, ml > 0, f, inWater);
         this.vel.y -= GRAV * dt;
-        // Buoyancy: the lake is deep enough to swim, so float back to the surface
-        // instead of walking along the bottom.
-        if (inWater && this.pos.y < g.world.waterLevel(this.pos.x, this.pos.z) - 0.5) this.vel.y = Math.min(this.vel.y + GRAV * 1.25 * dt, 4.2);
         if (input.hit('Space') && !(this.touchT > 0)) {
           const climb = ml > 0 ? this.tryVault(mx, mz) : this.tryVault(fx, fz);
           if (climb) { /* on our way up */ }
           else if (this.prone || (this.crouch && !inWater)) { this.prone = this.crouch = false; } // first get up
           else if (this.drag) this.dropBody();
-          else if (this.onGround || inWater) {
-            this.vel.y = inWater ? 6 : this.stamina > 8 ? JUMP : JUMP * 0.75;
+          else if (this.onGround) {
+            this.vel.y = inWater ? JUMP * 0.7 : this.stamina > 8 ? JUMP : JUMP * 0.75;
             this.tire(8); g.audio.jump();
           }
         }
@@ -762,7 +766,8 @@ export class Player extends Actor {
           g.audio.splash(at); if (g.effects) g.effects.impact(at, null, 'water'); g.campaign.noise(at, sp > 6 ? 18 : 9);
         }
       }
-      if (inWater && hs > 0.8 && !this.crouch) {
+      if (this.swimK > 0) this.stepT = 0.8; // (strokes make their own sound: swim)
+      else if (inWater && hs > 0.8 && !this.crouch) {
         this.stepT -= dt * hs;
         if (this.stepT <= 0) { this.stepT = this.sprinting ? 2.4 : 1.9; g.audio.wade(null); g.campaign.noise(this.pos, this.sprinting ? 8 : 4); }
       } else
@@ -782,7 +787,9 @@ export class Player extends Actor {
     if (this.drag) this.updateDrag(dt);
     const lc = this.climb;
     this.animState.climb = lc && free ? { base: lc.l.rung0 - this.pos.y, gap: LADDER.gap, d: LADDER.d, move: lc.move ? lc.move.t : 1, v: lc.v, slide: lc.slide || 0 } : null;
-    if (free && !this.finisher && !this.chute && !this.climb && !this.rest) this.handleActions(dt, input);
+    const wet = this.swimK > (this.swimming ? 0.12 : 0.3); // both hands are for swimming: the gun is away, and comes out again as he stands up
+    if (wet && free) { this.task = null; this.adsT = damp(this.adsT, 0, 16, dt); this.reloadT = this.useT = this.interactT = 0; this.fireCd = Math.max(this.fireCd, 0.25); this.coinAim = this.fragAim = false; this.bloom = 0; this.flip = null; g.hud.prompt(null); g.hud.progress(null); }
+    else if (free && !this.finisher && !this.chute && !this.climb && !this.rest) this.handleActions(dt, input);
     else if (!this.chute) { g.hud.prompt(null); g.hud.progress(null); }
     // sat down for the rest: down a moment after it starts, and back on his feet while the screen is black
     this.stepFlip(dt);
@@ -797,9 +804,9 @@ export class Player extends Actor {
     const task = this.mode === 'ground' && !this.finisher ? (this.task || g.recon.use) : null;
     if (task) this.animState.weapon = 'none';
     this.animState.chute = this.chute;
-    if (this.climb || this.drag) this.animState.weapon = 'none';
+    if (this.climb || this.drag || wet) this.animState.weapon = 'none';
     this.animState.drag = this.drag ? 1 : 0;
-    if (this.mode !== 'ground' || this.finisher || task || this.chute || this.climb || this.drag) this.setHeld(null);
+    if (this.mode !== 'ground' || this.finisher || task || this.chute || this.climb || this.drag || wet) this.setHeld(null);
     else if (held && held.kind === 'weapon') this.setHeld('rifle', held);
     else if (held) this.setHeld('item', held);
     else this.setHeld(null);
@@ -816,6 +823,9 @@ export class Player extends Actor {
     if (!this.finisher && !this.climb) this.turnBody(dt);
     this.animState.ready = this.ready; this.animState.sprint = this.sprinting; this.animState.prone = this.prone; this.animState.knife = this.knifeT / 0.45;
     this.animState.turn = this.turnRate; this.animState.land = this.dip; this.animState.touchdown = this.touchT || 0; this.animState.vault = this.vault; this.animState.throwing = this.coinAim || this.fragAim;
+    { const W = g.world, d = W.inWater(this.pos.x, this.pos.z, this.pos.y) && free ? W.waterLevel(this.pos.x, this.pos.z) - this.pos.y : 0, v = Math.min(1, Math.hypot(this.vel.x, this.vel.z)); // the water round him (world.js)
+      W.wake.set(this.pos.x, this.pos.z, this.bodyYaw, d > 0 ? Math.min(1, d * 2.5) * (0.45 + 0.55 * v) + (this.swimK > 0.5 ? 1 - 0.45 * (1 - v) : 0) : 0); }
+    if (wet) { this.equip = 0; if (!this.wasAfloat) { g.audio.gear(); g.audio.cloth(); } } else if (this.wasAfloat) g.audio.gear(); this.wasAfloat = wet;
     if (this.swapOf !== held) { this.swapOf = held; this.equip = 0; }
     this.animState.equip = this.equip = Math.min(1, this.equip + dt / 0.38);
     this.look = angleWrap(this.yaw - this.bodyYaw);
@@ -859,6 +869,16 @@ export class Player extends Actor {
   }
   tire(n) { this.stamina = Math.max(0, this.stamina - n); this.restT = 0.7; }
 
+  // In the water over his waist.
+  swim(dt, input, mx, mz, moving, f, fx, fz) {
+    const g = this.game; this.crouch = this.prone = this.wasFlat = false; if (this.drag) this.dropBody(); this.landT = 0;
+    const hard = this.sprinting && moving; if (hard) this.tire(5 * dt);
+    this.steer(dt, mx, mz, moving, f, true);
+    if (input.hit('Space') && (moving ? this.tryVault(mx, mz) : this.tryVault(fx, fz))) { endSwim(this); return; } // up out of it onto a rock or a jetty
+    const k = moveSwim(this, dt, g.world, g.physics, moving, hard);
+    if (k) { g.audio.wade(null); g.campaign.noise(this.pos, k === 'kick' ? (hard ? 7 : 2.5) : 1.5); }
+  }
+
   // Push the velocity towards where the player wants to go, no faster than legs allow.
   steer(dt, mx, mz, moving, f, inWater) {
     const held = this.held(), ads = held && ADS_SPEED[held.id] || SPEED.ads;
@@ -867,7 +887,8 @@ export class Player extends Actor {
     if (this.drag) speed = Math.min(speed, DRAG.walk); // hauling a dead weight
     if (this.task) speed = this.task.kind === 'plant' ? 0 : Math.min(speed, SPEED.heal);
     if (f < 0) speed *= 0.8;
-    if (inWater) speed *= 0.6;
+    if (this.swimK > 0) speed = lerp(SPEED.jog * 0.5, (this.sprinting ? SWIM.hard : SWIM.easy) * surge(this.stroke), this.swimK);
+    else if (inWater) speed *= lerp(0.85, 0.48, clamp((this.game.world.waterLevel(this.pos.x, this.pos.z) - this.pos.y) / 1.1, 0, 1)); // the deeper, the heavier going
     if (this.landT > 0) speed *= 0.45;
     if (this.touchT > 0) speed = 0; // still taking the parachute landing
     if (moving && this.onGround) { // hills are work
@@ -877,7 +898,7 @@ export class Player extends Actor {
     const dx = (moving ? mx * speed : 0) - this.vel.x, dz = (moving ? mz * speed : 0) - this.vel.z, d = Math.hypot(dx, dz);
     if (d < 1e-4) return;
     const hs = Math.hypot(this.vel.x, this.vel.z);
-    const a = !this.onGround ? (inWater ? 9 : ACCEL.air) : !moving ? ACCEL.stop : this.sprinting && hs > SPEED.jog - 0.5 && d < 4 ? ACCEL.sprint : ACCEL.start;
+    const a = this.swimK > 0.4 ? SWIM.push : !this.onGround ? (inWater ? 9 : ACCEL.air) : !moving ? ACCEL.stop : this.sprinting && hs > SPEED.jog - 0.5 && d < 4 ? ACCEL.sprint : ACCEL.start;
     const k = Math.min(1, (a * dt) / d);
     this.vel.x += dx * k; this.vel.z += dz * k;
   }
@@ -940,7 +961,7 @@ export class Player extends Actor {
       this.bank = damp(this.bank, this.chute === 'open' ? this.chuteBank * 0.6 : 0, 5, dt); this.model.body.rotation.z = this.bank; return;
     }
     if (fighting || this.reloadT > 0 || this.useT > 0 || this.lean) this.bodyYaw = dampAngle(was, this.yaw, 18, dt);
-    else if (hs > 0.6) this.bodyYaw = dampAngle(was, Math.atan2(-this.vel.x, -this.vel.z), this.prone ? 4 : 9, dt);
+    else if (hs > 0.6) this.bodyYaw = dampAngle(was, Math.atan2(-this.vel.x, -this.vel.z), this.prone ? 4 : this.swimming ? 3 : 9, dt);
     else if (Math.abs(angleWrap(this.yaw - was)) > 1.2) this.bodyYaw = dampAngle(was, this.yaw, 4, dt);
     // lean into turns
     const rate = dt > 0 ? angleWrap(this.bodyYaw - was) / dt : 0;
@@ -1288,7 +1309,7 @@ export class Player extends Actor {
     } else {
       // raising the gun pulls the camera in towards the eye
       const k = clamp(this.adsT / 0.42, 0, 1);
-      dist = lerp(this.prone ? 2.2 : 2.6, 0.9, k);
+      dist = lerp(this.prone ? 2.2 : 2.6 + 0.7 * afloat(this), 0.9, k);
       shoulder = lerp(0.6, 0.3, k) * this.sideCur;
       height = lerp(Math.max(0.7, this.eyeY + 0.03), this.eyeY, k);
     }
@@ -1319,7 +1340,7 @@ export class Player extends Actor {
       _d.set(this.vel.x, 0, this.vel.z).multiplyScalar(fp ? 0 : -0.045);
       this.lag.lerp(_d, 1 - Math.exp(-6 * dt));
       if (fp) { start.x += rx * this.leanOff; start.z += rz * this.leanOff; start.y -= Math.abs(this.leanOff) * 0.12; }
-      else { start.add(this.lag); if (this.onGround) start.y += Math.sin(this.model.phase * 2) * (this.sprinting ? 0.028 : 0.008) * Math.min(1, Math.hypot(this.vel.x, this.vel.z) / 4); }
+      else { start.add(this.lag); if (this.onGround && !(this.swimK > 0)) start.y += Math.sin(this.model.phase * 2) * (this.sprinting ? 0.028 : 0.008) * Math.min(1, Math.hypot(this.vel.x, this.vel.z) / 4); }
       start.y -= this.dip;
     }
     const desired = _t.set(start.x + rx * shoulder - dx * dist, start.y - dy * dist + (fp ? 0 : 0.15), start.z + rz * shoulder - dz * dist);
@@ -1333,6 +1354,7 @@ export class Player extends Actor {
       if (len < 0.75 && this.alive && !this.riding) this.model.root.visible = false;
     }
     cam.position.copy(start).addScaledVector(dir, len);
+    if (g.world.inWater(cam.position.x, cam.position.z, g.world.heightAt(cam.position.x, cam.position.z))) cam.position.y = Math.max(cam.position.y, g.world.waterLevel(cam.position.x, cam.position.z) + 0.22); // never under the water
     cam.lookAt(cam.position.x + dx, cam.position.y + dy, cam.position.z + dz);
     if (fp) {
       if (this.lean) cam.rotateZ(-this.lean * 0.16);

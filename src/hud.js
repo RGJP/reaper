@@ -1,7 +1,7 @@
 // DOM heads-up display: vitals, hotbar, minimap, prompts, damage numbers.
 import * as THREE from 'three';
 import { RARITY, WEAPONS, HEALS, CALIBRES, itemRarity, itemName } from './weapons.js';
-import { HALF } from './world.js';
+import { HALF, SEA } from './world.js';
 import { clamp } from './util.js';
 import { touchKeys, TOUCH } from './touch.js';
 
@@ -70,6 +70,7 @@ export class HUD {
       col.convertLinearToSRGB();
       const shade = clamp(0.92 - (hx + hz) * 0.06 + h * 0.0025, 0.6, 1.25);
       let r = col.r * shade, g = col.g * shade, b = col.b * shade;
+      if (W.seaAt(wx, wz) && h < SEA) { const k = Math.min(1, (SEA - h) / 3.5); r = 0.46 - 0.3 * k; g = 0.66 - 0.29 * k; b = 0.68 - 0.2 * k; }
       const L = h < top ? W.lakeAt(wx, wz, 0.95) : null;
       if (L && h < L.level) { if (L.murky) { r = 0.3; g = 0.45; b = 0.33; } else { r = 0.25; g = 0.62; b = 0.85; } }
       const k = (j * N + i) * 4;
@@ -90,7 +91,7 @@ export class HUD {
     const toX = (wx) => (wx - centerX) * s + size / 2, toY = (wz) => (wz - centerZ) * s + size / 2;
     ctx.save();
     ctx.clearRect(0, 0, size, size);
-    ctx.fillStyle = '#56663d'; ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = 'rgb(41,94,122)'; ctx.fillRect(0, 0, size, size); // (the open sea)
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(this.mapImg, toX(-HALF), toY(-HALF), 2 * HALF * s, 2 * HALF * s);
     if (full) {

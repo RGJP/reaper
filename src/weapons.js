@@ -382,7 +382,7 @@ function passBy(game, r, a, d, len, hit) {
   if (!shooter.isPlayer && !shooter.mate) {
     const pl = game.player;
     if (!pl.alive || hit === pl || r.near) return;
-    _fr.set(pl.pos.x, pl.pos.y + (pl.prone ? 0.4 : 1.3), pl.pos.z).sub(a);
+    _fr.set(pl.pos.x, pl.pos.y + (pl.flat ? 0.4 : 1.3), pl.pos.z).sub(a);
     const t = clamp(_fr.dot(d), 0, len);
     const miss = Math.sqrt(Math.max(0, _fr.lengthSq() - 2 * t * _fr.dot(d) + t * t));
     if (miss < (sonic ? 3.2 : 1.2) && r.dist + t > 4) { r.near = true; pl.nearMiss(_fu.copy(a).addScaledVector(d, t), miss); }

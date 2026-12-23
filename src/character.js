@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { HealAnim } from './healanim.js';
 import { lodded, withLods } from './lod.js';
+import { STROKE, sample } from './stroke.js';
 import { BONES, UPPER, LOWER, WRIST, HAND_SIZE, bindMatrices, buildSoldier, soldierMaterial } from './body.js';
 
 // leg bones: thigh, shin down to the ankle, the ankle's height over the sole, and the ball of the foot ahead of it
@@ -17,6 +18,7 @@ const V3 = () => new THREE.Vector3(), Q4 = () => new THREE.Quaternion();
 const _v = V3(), _gv = V3(), _u = V3(), _pl = V3(), _wl = V3(), _w = V3(), _t1 = V3(), _t2 = V3(), _t3 = V3(), _t4 = V3();
 const _ma = new THREE.Matrix4(), _mb = new THREE.Matrix4(), _gun = new THREE.Matrix4();
 const _lq = Q4(), _lq2 = Q4(), _lq3 = Q4(), _lv = V3(), _lp = { knee: V3(), ankle: V3(), ball: V3(), heel: V3() }, X_AXIS = new THREE.Vector3(1, 0, 0);
+const _es = new THREE.Euler(0, 0, 0, 'XZY'); // a leg in the water: lifted, spread, and turned about its own length
 const _ey2 = new THREE.Euler(0, 0, 0, 'ZYX'); // a leg: swung out, after rolling on its own axis
 const _qi = Q4(), _qj = Q4(), _q = Q4(), _qt = Q4(), _qg = Q4(), _qh = Q4(), _q1 = Q4(), _q2 = Q4(), _eu = new THREE.Euler(), _ey = new THREE.Euler(0, 0, 0, 'YXZ');
 // Where a dead fighter's weapon comes to rest beside them: its grip and muzzle.
@@ -480,6 +482,17 @@ export class CharacterModel {
       torsoRX -= s.hitF * j * 0.5; torsoRZ -= s.hitR * j * 0.42; torsoRY += s.hitR * j * 0.38; headX -= s.hitF * j * 0.25;
       hipsZ -= s.hitF * j * 0.05; hipsX += s.hitR * j * 0.05; hipsY -= j * 0.03;
     }
+    // In the water: laid out along the surface, the chest rising with the pull for a breath and going down into the glide;
+    // stopped in deep water, more upright, treading it. (swim.js says how far he is into it.)
+    const swim = onFeet && !vault ? s.swim || 0 : 0;
+    if (swim > 0) {
+      const S = (this.stk = sample(STROKE.body, s.stroke, this.stk)), tread = (this.tread = (this.tread || 0) + ((1 - s.swimGo) * ease(1.3, 2.1, s.deep) - (this.tread || 0)) * fade(4)), idle = 1 - s.swimGo;
+      const rise = lerp(S[0], 0.35 + breath * 0.08, idle), to = (a, b) => lerp(a, b, swim);
+      hipsY = to(hipsY, lerp(0.38 + 0.01 * rise, 0.02 + breath * 0.012, tread)); hipsZ = to(hipsZ, lerp(0.16, 0.02, tread)); hipsX = to(hipsX, 0);
+      hipsRX = to(hipsRX, lerp(-1.5 + 0.19 * rise, -0.42, tread)); torsoRX = to(torsoRX, lerp(0.05 + 0.25 * rise, 0.06, tread));
+      hipsRY = to(hipsRY, 0); torsoRY = to(torsoRY, 0); hipsRZ = to(hipsRZ, 0); torsoRZ = to(torsoRZ, 0);
+      headX = to(headX, lerp(-0.5 * (1 - rise) + 0.06, 0.08, tread) - (s.pitch || 0) * 0.45);
+    } else this.tread = 0;
     const L = (o, p, t) => { o[p] += (t - o[p]) * k; };
     const hp = this.hips.position, hr = this.hips.rotation, tr = this.torso.rotation;
     L(hp, 'x', hipsX); L(hp, 'y', hipsY); L(hp, 'z', hipsZ); L(hr, 'x', hipsRX); L(hr, 'y', hipsRY); L(hr, 'z', hipsRZ); L(tr, 'x', torsoRX); L(tr, 'y', torsoRY); L(tr, 'z', torsoRZ);
@@ -542,7 +555,8 @@ export class CharacterModel {
       const go = Math.min(1, sp / 1.5), tug = Math.sin(W * 2) * 0.035 * go;
       this.arm(1, _v.set(0.29, -0.13 + tug * 0.5, 0.12 + tug), 1, -0.3, 0.6, k); this.hand(1, null, k);
       this.arm(0, _v.set(-0.27, -0.1 + Math.abs(Math.cos(W)) * 0.03 * go, -0.14 + Math.cos(W) * 0.12 * go), -0.6, -0.1, 1, k); this.hand(0, null, k);
-    } else if (!use) {
+    } else if (swim > 0.2) this.swimArms(s, fade(swim < 1 ? 11 : 26));
+    else if (!use) {
       const sw = Math.min(1, sp / 4) * (low ? 0.25 : 1), c = Math.cos(W) * sw, item = s.weapon === 'item', bend = 0.25 + 1.0 * run;
       for (const i of [0, 1]) {
         const o = i ? 1 : -1;
@@ -600,9 +614,9 @@ export class CharacterModel {
     else if (sit) { this.plant(0, -0.19, 0, -0.42, 0.15); this.plant(1, 0.21, 0, -0.34, 0.15); }
     else if (s.held) { this.plant(0, -0.16, 0, -0.2, 0); this.plant(1, 0.14, 0, 0.12, -0.4); }
     else if (s.grab) { this.plant(0, -0.14, 0, -0.3, 0); this.plant(1, 0.16, 0, 0.2, -0.3); }
-    else this.stride(dt, s, low);
+    else { if (swim < 1) this.stride(dt, s, low); if (swim > 0) this.swimLegs(s, swim); }
     // quick to follow the planted feet, a moment's ease into a new stance
-    const moving = sp > 0.4 || low, kl = fade(air || vault || s.prone || s.riding || s.chute ? 14 : lerp(16, 48, low ? this.lowT : moving ? 1 : 0.3));
+    const moving = sp > 0.4 || low, kl = fade(air || vault || s.prone || s.riding || s.chute ? 14 : swim > 0.5 ? 24 : lerp(16, 48, low ? this.lowT : moving ? 1 : 0.3));
     for (const i of [0, 1]) {
       const leg = this.legs[i];
       this.hp[i].quaternion.slerp(leg.q, kl);
@@ -610,6 +624,34 @@ export class CharacterModel {
       this.an[i].rotation.x += (leg.ankle - this.an[i].rotation.x) * kl;
     }
     this.groundLegs(s);
+  }
+
+  // Breaststroke (stroke.js): the hands press out and round and are swept in under the chest, then shoot forward; the heels
+  // come up to the seat, turn out and whip round together; and he glides, stretched right out. Treading water, the hands
+  // scull flat from side to side in front of him and the legs go round one after the other.
+  swimArms(s, k) {
+    const A = (this.armK = sample(STROKE.arms, s.stroke, this.armK)), t = this.tread, go = s.swimGo, c = this.clock * 2.6;
+    for (const i of [0, 1]) {
+      const o = i ? 1 : -1, w = Math.sin(c), idle = 1 - go;
+      _v.set(A[0], A[1], A[2]);
+      if (idle > 0.01) _v.lerp(_t1.set(0.4 + 0.12 * w, lerp(0.62, 0.3, t), lerp(-0.2, -0.36, t) + 0.05 * Math.cos(c)), idle);
+      _v.x *= o; this.arm(i, _v, o, lerp(-0.25, -0.7, t), lerp(0.25, 0.35, idle), k);
+      // palms down in the glide, turned out to press, in to sweep
+      _qh.setFromEuler(_ey.set(0, o * lerp(A[3], 0.2 + 0.35 * Math.cos(c), idle), 0)); this.ha[i].quaternion.slerp(_qh.multiply(REST_HAND[i]), k);
+    }
+  }
+  swimLegs(s, swim) {
+    const K = (this.legK = sample(STROKE.legs, s.stroke, this.legK)), t = this.tread, idle = 1 - s.swimGo;
+    for (const i of [0, 1]) {
+      const o = i ? 1 : -1, leg = this.legs[i], c = this.clock * 4.2 + i * Math.PI;
+      let lift = K[0], out = K[1], roll = K[2], knee = K[3], ankle = K[4];
+      if (idle > 0.01) { // the eggbeater under him; lying in the shallows, only a slow flutter
+        const m = (a, b) => lerp(a, b, idle), e = lerp(0.12, 1, t);
+        lift = m(lift, 0.05 + e * (0.85 + 0.22 * Math.sin(c)) - 0.05 * (1 - t)); out = m(out, 0.07 + 0.38 * t); roll = m(roll, t * 0.45 * Math.cos(c));
+        knee = m(knee, -0.15 - t * (1.2 + 0.45 * Math.cos(c)) - (1 - t) * 0.12 * Math.sin(c)); ankle = m(ankle, lerp(-0.85, -0.25, t));
+      }
+      _q.setFromEuler(_es.set(lift, o * roll, o * out)); leg.q.slerp(_q, swim); leg.knee = lerp(leg.knee, knee, swim); leg.ankle = lerp(leg.ankle, ankle, swim);
+    }
   }
 
   // Where leg i's knee, ankle, ball of the foot and heel are, in the body's space, as its bones stand now
@@ -637,7 +679,7 @@ export class CharacterModel {
     this.legRaw = null;
   }
   groundLegs(s) {
-    if (!s.ground || s.riding || s.chute || s.climb) return;
+    if (!s.ground || s.riding || s.chute || s.climb || (s.swim > 0.3 && s.deep > 1.6)) return; // (deep water: nothing under him to touch)
     const r = this.legStore || (this.legStore = [0, 1].map(() => ({ q: Q4(), k: 0, a: 0 })));
     for (const i of [0, 1]) { r[i].q.copy(this.hp[i].quaternion); r[i].k = this.kn[i].rotation.x; r[i].a = this.an[i].rotation.x; }
     this.legRaw = r;

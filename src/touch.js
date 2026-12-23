@@ -281,12 +281,12 @@ export class TouchControls {
     if (!show) return;
     const pl = g.player, map = g.hud.mapOpen, drone = g.recon.drone.on, ride = !!pl.riding;
     const held = pl.held();
-    if (map || drone || ride || !held || held.kind !== 'weapon') this.aimOn = false; // sights are for guns: a spent case or a dressing in hand drops them
+    if (map || drone || ride || pl.swimming || !held || held.kind !== 'weapon') this.aimOn = false; // sights are for guns: a spent case or a dressing in hand drops them
     i.mouse.r = this.aimOn;
     const raw = g.hud.promptRaw || '';
     const ctx = (map ? 'map ' : drone ? 'drone ' : ride ? (pl.ride.heli ? 'ride heli ' : 'ride ') : 'foot ')
       + (/<b>(Hold )?E<\/b>/.test(raw) ? 'can-use ' : '') + (/<b>G<\/b>/.test(raw) ? 'can-grab ' : '') + (/Interrogate/.test(raw) ? 'can-talk ' : '') + (/Middle mouse/.test(raw) ? 'can-knife ' : '')
-      + (g.optic && g.optic !== 'off' ? 'nods-on ' : '') + (held && held.kind === 'heal' ? 'heal ' : '') + (this.throwing() ? 'to-throw ' : '') + (this.aimOn ? 'aiming ' : '') + (g.mate && g.mate.on ? 'has-mate ' : '') + (g.recon.inSights ? 'on-target ' : '') + (g.mate && g.mate.on && g.mate.held ? 'has-mark ' : '') + (pl.prone ? 'prone ' : pl.crouch ? 'low ' : '')
+      + (pl.swimming ? 'swim ' : '') + (g.optic && g.optic !== 'off' ? 'nods-on ' : '') + (held && held.kind === 'heal' ? 'heal ' : '') + (this.throwing() ? 'to-throw ' : '') + (this.aimOn ? 'aiming ' : '') + (g.mate && g.mate.on ? 'has-mate ' : '') + (g.recon.inSights ? 'on-target ' : '') + (g.mate && g.mate.on && g.mate.held ? 'has-mark ' : '') + (pl.prone ? 'prone ' : pl.crouch ? 'low ' : '')
       + (held && held.kind === 'weapon' && WEAPONS[held.id].mag3 ? 'has-mag ' : '') + ((pl.flip ? pl.flip.to : pl.magOn) ? 'mag-on ' : '');
     if (ctx !== this.ctx) {
       this.ctx = ctx; this.el.className = ctx;

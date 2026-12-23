@@ -121,6 +121,11 @@ export class Motorbike {
     const f = P.groundAt(x + fx, z + fz, top, 0.12), b = P.groundAt(x - fx, z - fz, top, 0.12), m = P.groundAt(x, z, top, r);
     _foot.y = Math.max(m, Math.min((f + b) / 2, m + 0.3)); _foot.a = Math.atan2(f - b, 2 * AXLE); return _foot;
   }
+  // Nothing on wheels goes into water over a metre deep: it stops there, and can only be backed out.
+  ford(x0, z0) {
+    const W = this.game.world, p = this.pos; if (!W.inWater(p.x, p.z, p.y + 0.3)) return;
+    const d = W.depthAt(p.x, p.z); if (d > 1 && d > W.depthAt(x0, z0)) { p.x = x0; p.z = z0; this.speed *= 0.5; this.vel.x *= 0.5; this.vel.z *= 0.5; }
+  }
   // The motorbike. Its speed runs along the ground it is on, and it goes up whatever it is pointed at. Over a
   // crest the bike keeps going the way it was going: once the ground drops away faster than it falls, it is in the air.
   update(dt, input) {
@@ -150,7 +155,7 @@ export class Motorbike {
       } else this.vel.y -= PULL * h;
       // one step along
       const x0 = this.pos.x, z0 = this.pos.z, hs = Math.hypot(this.vel.x, this.vel.z);
-      this.pos.x = clamp(x0 + this.vel.x * h, -EDGE, EDGE); this.pos.z = clamp(z0 + this.vel.z * h, -EDGE, EDGE); P.resolveH(this);
+      this.pos.x = clamp(x0 + this.vel.x * h, -EDGE, EDGE); this.pos.z = clamp(z0 + this.vel.z * h, -EDGE, EDGE); P.resolveH(this); this.ford(x0, z0);
       if (hs > 0.5) { // a wall or a tree in the way
         const got = ((this.pos.x - x0) * this.vel.x + (this.pos.z - z0) * this.vel.z) / (hs * h);
         if (got < hs * 0.45) { wall = Math.max(wall, hs - got); const q = Math.max(0, got / hs) * 0.3; this.speed *= q; this.vel.x *= q; this.vel.z *= q; }
@@ -267,6 +272,7 @@ class Wheels extends Motorbike {
       const dx = -Math.sin(this.yaw) * k, dz = -Math.cos(this.yaw) * k, q = _end.pos.set(this.pos.x + dx, this.pos.y, this.pos.z + dz); q.y = Math.max(q.y, Math.min(q.y + 0.8, g.world.heightAt(q.x, q.z)));
       ph.resolveH(_end); this.pos.x = q.x - dx; this.pos.z = q.z - dz;
     }
+    this.pos.x = clamp(this.pos.x, -EDGE, EDGE); this.pos.z = clamp(this.pos.z, -EDGE, EDGE); this.ford(prevX, prevZ);
     // hitting a wall or a tree: lose most of the speed
     const moved = ((this.pos.x - prevX) * -Math.sin(this.yaw) + (this.pos.z - prevZ) * -Math.cos(this.yaw)) / dt;
     if (sp > 3 && Math.abs(moved) < sp * 0.45) {

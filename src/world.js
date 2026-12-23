@@ -23,6 +23,10 @@ import { PHONE } from './perf.js';
 import { Interiors } from './interiors.js';
 
 export const HALF = 560;
+// The sea all round: how high it stands, and (measured inland from the waterline) how the beach rises and the bed falls away.
+export const SEA = 1;
+const beachUp = (d) => SEA + 0.05 * d + 0.0006 * d * d, bedDown = (s) => SEA - Math.min(16, 0.045 * s + 0.0009 * s * s);
+const FALL = 0.1; // past the edge of the height grid the bed goes on down this steeply
 const RES = 448, CS = (HALF * 2) / RES, W1 = RES + 1;
 // how many times larger (by area) than the original 500 m island; prop counts scale with it
 const AREA = (HALF / 250) ** 2;
@@ -211,10 +215,15 @@ export class World {
     this.buildBiomeGrid();
 
     this.pois = POIS.map((p) => ({ ...p }));
-    for (const p of this.pois) { p.h = this.rawHeight(p.x, p.z); p.biome = this.dominantBiome(p.x, p.z); }
+    for (const p of this.pois) { p.h = this.naturalHeight(p.x, p.z); p.biome = this.dominantBiome(p.x, p.z); }
     this.lakes = LAKES.map((l) => ({ ...l }));
     this.buildPaths();
     this.addSwampPools(rng);
+    // The coast bends out round every place and named lake near it, so nothing that was dry gets wet. A little pool caught by it
+    // is given up (`sunk`), but still counts wherever the island's dice are thrown, so the rest of the map stays as it was.
+    this.capes = this.pois.map((p) => ({ x: p.x, z: p.z, r: p.flat ? p.flat + 22 : p.r * 0.9 + 18 })).concat(this.lakes.filter((L) => !L.pool).map((L) => ({ x: L.x, z: L.z, r: L.r * 1.75 + 14 })))
+      .filter((c) => Math.max(Math.abs(c.x), Math.abs(c.z)) + c.r > 440);
+    for (const L of this.lakes) L.sunk = !!L.pool && this.coastFrom(L.x, L.z) < L.r * 1.75 + 14;
     for (const L of this.lakes) {
       this.shapeLake(L);
       const rim = this.flatHeight(L.x, L.z);
@@ -223,12 +232,12 @@ export class World {
     // backwards-compatible handle on the main lake
     this.lake = this.lakes[0];
 
-    this.heights = new Float32Array(W1 * W1);
+    this.heights = new Float32Array(W1 * W1); this.coast = new Float32Array(W1 * W1);
     let maxH = -1e9;
     for (let iz = 0; iz <= RES; iz++) {
       for (let ix = 0; ix <= RES; ix++) {
         const h = this.computeHeight(-HALF + ix * CS, -HALF + iz * CS);
-        this.heights[iz * W1 + ix] = h;
+        this.heights[iz * W1 + ix] = h; this.coast[iz * W1 + ix] = this.coastFrom(-HALF + ix * CS, -HALF + iz * CS);
         if (h > maxH) maxH = h;
       }
       if (iz % 8 === 7) await pace.at(0.1 + 0.9 * iz / RES);
@@ -386,6 +395,7 @@ export class World {
   biomeId(x, z) { return BIOME_IDS[this.dominantBiome(x, z)]; }
   // Name of the place at (x,z): a named location if inside one, otherwise the region.
   locationName(x, z) {
+    if (this.coastAt(x, z) < -6) return 'Open Sea';
     for (const p of this.pois) if (Math.hypot(x - p.x, z - p.z) < p.r) return p.name;
     for (const L of this.lakes) if (L.name && this.lakeDist(L, x, z) < L.r * 1.2) return L.name;
     return this.biomeLabel(x, z);
@@ -401,7 +411,10 @@ export class World {
       outColor.r += B.cFog.r * w[b]; outColor.g += B.cFog.g * w[b]; outColor.b += B.cFog.b * w[b];
       near += B.fogNear * w[b]; far += B.fogFar * w[b];
     }
-    return { near, far, snow: w[SNOW] };
+    // out at sea the air is clear, a pale blue haze along the horizon whatever lies ashore
+    const sea = smoothstep(15, -45, this.coastAt(x, z));
+    if (sea > 0) { outColor.lerp(this._sf || (this._sf = new THREE.Color('#cfe3f0')), sea * 0.8); near = lerp(near, 100, sea); far = lerp(far, 420, sea); }
+    return { near, far, snow: w[SNOW] * (1 - sea) };
   }
 
   // ---------------- terrain ----------------
@@ -422,13 +435,36 @@ export class World {
       default: return base;
     }
   }
+  // How far inland a point lies from the waterline, in metres; less than nothing out at sea. A rounded square with bays and
+  // points along it, bending out round whatever stands near.
+  coastFrom(x, z) {
+    const ax = Math.abs(x), az = Math.abs(z), m = Math.max(ax, az); if (m < 400) return 200;
+    const R = 170, qx = ax - 516 + R, qz = az - 516 + R;
+    let d = R - Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) - Math.min(Math.max(qx, qz), 0);
+    d += fbm(this.n4, x * 0.009 + 7.7, z * 0.009 - 3.1, 3) * 26;
+    for (const c of this.capes) { const b = c.r - Math.hypot(x - c.x, z - c.z), h = Math.max(14 - Math.abs(d - b), 0) / 14; d = Math.max(d, b) + h * h * 3.5; }
+    d += fbm(this.n2, x * 0.045, z * 0.045, 2) * 3;
+    return Math.min(d, 553 - m); // (always under water by the edge of the grid)
+  }
+  // the same, looked up
+  coastAt(x, z) {
+    if (Math.abs(x) < 400 && Math.abs(z) < 400) return 200;
+    const cx = clamp(x, -HALF, HALF), cz = clamp(z, -HALF, HALF), fx = Math.min((cx + HALF) / CS, RES - 1e-4), fz = Math.min((cz + HALF) / CS, RES - 1e-4);
+    const ix = fx | 0, iz = fz | 0, tx = fx - ix, tz = fz - iz, A = this.coast, i = iz * W1 + ix;
+    return (A[i] * (1 - tx) + A[i + 1] * tx) * (1 - tz) + (A[i + W1] * (1 - tx) + A[i + W1 + 1] * tx) * tz - Math.hypot(x - cx, z - cz);
+  }
+  // The lie of the land, running down through a beach to the bed of the sea.
   rawHeight(x, z) {
+    const h = this.naturalHeight(x, z), d = this.coastFrom(x, z);
+    if (d <= 0) return bedDown(-d);
+    return d > 80 ? h : lerp(beachUp(d), Math.max(h, SEA + 2.5), smoothstep(12, 80, d));
+  }
+  naturalHeight(x, z) {
     const w = this.biomeAt(x, z);
     const base = fbm(this.n1, x * 0.0045, z * 0.0045, 4) * 26 + fbm(this.n2, x * 0.018, z * 0.018, 3) * 4 + 8;
     let h = 0;
     for (let b = 0; b < NB; b++) if (w[b] > 0.002) h += w[b] * this.biomeHeight(b, x, z, base);
-    const e = Math.max(Math.abs(x), Math.abs(z)) / HALF;
-    return h + smoothstep(0.88, 1.0, e) * 40;
+    return h;
   }
   flatHeight(x, z) {
     let h = this.rawHeight(x, z);
@@ -442,7 +478,7 @@ export class World {
   computeHeight(x, z) {
     let h = this.flatHeight(x, z);
     for (const L of this.lakes) {
-      if (Math.abs(x - L.x) > L.r * 2.6 || Math.abs(z - L.z) > L.r * 2.6) continue;
+      if (L.sunk || Math.abs(x - L.x) > L.r * 2.6 || Math.abs(z - L.z) > L.r * 2.6) continue;
       const d = this.lakeDist(L, x, z);
       if (d > L.r * 1.75) continue;
       // level a shelf around the shore first so the water never floats above a slope
@@ -463,6 +499,9 @@ export class World {
     return out.setRGB(f(0), f(1), f(2));
   }
   heightAt(x, z) {
+    if (x < -HALF || x > HALF || z < -HALF || z > HALF) { // out past the grid: the bed of the sea, going on down
+      const cx = clamp(x, -HALF, HALF), cz = clamp(z, -HALF, HALF); return Math.max(SEA - 16, this.heightAt(cx, cz) - Math.hypot(x - cx, z - cz) * FALL);
+    }
     let fx = (x + HALF) / CS, fz = (z + HALF) / CS;
     if (fx < 0) fx = 0; else if (fx > RES - 1e-4) fx = RES - 1e-4;
     if (fz < 0) fz = 0; else if (fz > RES - 1e-4) fz = RES - 1e-4;
@@ -535,20 +574,25 @@ export class World {
     }
     return Math.sqrt(best);
   }
-  lakeAt(x, z, m = 1.1) {
-    for (const L of this.lakes) if (Math.abs(x - L.x) < L.r * 2.6 && Math.abs(z - L.z) < L.r * 2.6 && this.lakeDist(L, x, z) < L.r * m) return L;
+  lakeAt(x, z, m = 1.1, sunk = false) {
+    for (const L of this.lakes) if ((sunk || !L.sunk) && Math.abs(x - L.x) < L.r * 2.6 && Math.abs(z - L.z) < L.r * 2.6 && this.lakeDist(L, x, z) < L.r * m) return L;
     return null;
   }
   inWater(x, z, y) {
+    if (this.seaAt(x, z)) return y < SEA - 0.2;
     const L = this.lakeAt(x, z);
     return !!L && y < L.level - 0.2;
   }
+  seaAt(x, z) { return (x < -430 || x > 430 || z < -430 || z > 430) && this.coastAt(x, z) < 5; }
+  // how deep the water is here, from its surface to the ground (0 or less: none)
+  depthAt(x, z) { return this.waterLevel(x, z) - this.heightAt(x, z); }
   groundTint(x, z) {
     const c = this._gt || (this._gt = new THREE.Color());
     this.terrainColor(x, z, this.heightAt(x, z), 0, c);
     return c.getHex();
   }
   waterLevel(x, z) {
+    if (this.seaAt(x, z)) return SEA;
     const L = this.lakeAt(x, z);
     return L ? L.level : -Infinity;
   }
@@ -559,7 +603,7 @@ export class World {
     const fd = this.forestDensity(x, z);
     const t = this._tc || (this._tc = new THREE.Color());
     const rock = this._rc || (this._rc = new THREE.Color()), path = this._pc || (this._pc = new THREE.Color()), shore = this._sc || (this._sc = new THREE.Color());
-    out.setRGB(0, 0, 0); rock.setRGB(0, 0, 0); path.setRGB(0, 0, 0); shore.setRGB(0, 0, 0);
+    let shoreWet = 0; out.setRGB(0, 0, 0); rock.setRGB(0, 0, 0); path.setRGB(0, 0, 0); shore.setRGB(0, 0, 0);
     // what lies here, for the scans the ground is drawn with: grass, fallen leaves, soil, sand, snow
     const S = this._lie || (this._lie = new Float32Array(5)), lie = (n, k) => { for (let i = 0; i < 5; i++) S[i] *= 1 - k; S[n] += k; };
     const wood = smoothstep(0.35, 0.95, fd), dry = clamp(0.5 - n * 1.6, 0, 1);
@@ -599,8 +643,15 @@ export class World {
     const pd = this.pathDist(x, z);
     if (cell >= 0) this.pathD[cell] = pd;
     if (pd < 3.6) { const k = smoothstep(3.6, 1.6, pd); out.lerp(path, k * 0.85); lie(w[DESERT] > 0.5 ? 3 : 2, k * (1 - 0.7 * w[SNOW])); }
+    // the beach: sand from the bottom of the slope out under the water, its upper edge ragged where the grass comes down to it
+    const cd = this.coastAt(x, z);
+    if (cd < 30) {
+      const sandy = smoothstep(24 + n * 14, 11 + n * 10, cd), sand = this._bs || (this._bs = new THREE.Color().fromArray(LIE_MEAN[3]).multiplyScalar(1.25));
+      out.lerp(sand, sandy * 0.92); lie(3, sandy); shoreWet = sandy * smoothstep(SEA + 0.4, SEA + 0.05, h);
+      rock.lerp(t.set('#6f6a60'), sandy * 0.5);
+    }
     for (const L of this.lakes) {
-      if (Math.abs(x - L.x) > L.r * 2.6 || Math.abs(z - L.z) > L.r * 2.6) continue;
+      if (L.sunk || Math.abs(x - L.x) > L.r * 2.6 || Math.abs(z - L.z) > L.r * 2.6) continue;
       const ld = this.lakeDist(L, x, z);
       if (ld > L.r * 1.2) continue;
       // a ragged strip of bare bank where the water rises and falls: mud and gravel, darker where
@@ -616,8 +667,7 @@ export class World {
     { let r = 0, g = 0, b = 0, k = 0; for (let i = 0; i < 4; i++) { const m = LIE_MEAN[i], q = S[i]; r += m[0] * q; g += m[1] * q; b += m[2] * q; k += q; }
       if (k > 0.01) { t.setRGB(r / k, g / k, b / k); out.lerp(t, 0.55 * Math.min(1, k)); } }
     out.lerp(rock, smoothstep(0.55, 0.95, slope));
-    const e = Math.max(Math.abs(x), Math.abs(z)) / HALF;
-    out.lerp(rock, smoothstep(0.92, 1.0, e) * 0.45);
+    if (shoreWet > 0) out.multiplyScalar(1 - 0.42 * shoreWet); // sand the waves have just been over
     return out;
   }
 
@@ -710,14 +760,20 @@ export class World {
       this.cull(mesh, -HALF + tx * CS + half, -HALF + tz * CS + half, half * 1.42);
     }
 
-    // distant skirt so the horizon is never empty
-    let edgeMin = 1e9;
-    for (let i = 0; i <= RES; i++) edgeMin = Math.min(edgeMin, H[i], H[RES * W1 + i], H[i * W1], H[i * W1 + RES]);
-    const sk = new THREE.MeshLambertMaterial({ color: '#56663d' });
-    const y = edgeMin - 0.6, L = 1600;
-    for (const [cx, cz, w, d] of [[0, -HALF - L / 2, 2 * (HALF + L), L], [0, HALF + L / 2, 2 * (HALF + L), L], [-HALF - L / 2, 0, L, 2 * HALF], [HALF + L / 2, 0, L, 2 * HALF]]) {
-      const g = new THREE.PlaneGeometry(w, d); g.rotateX(-Math.PI / 2);
-      const m = new THREE.Mesh(g, sk); m.position.set(cx, y, cz); this.scene.add(m);
+    // the bed of the sea past the edge of the grid, for as far out as it can still be made out through the water
+    const OUT = [0, 6, 16, 34], K = OUT.length;
+    for (const [ex, ez] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const n = W1 * K, pos = new Float32Array(n * 3), tc = new Float32Array(n * 3), tn = new Float32Array(n * 3), tl = new Uint8Array(n * 4), idx = [];
+      for (let i = 0; i < W1; i++) for (let j = 0; j < K; j++) {
+        const gx = ex ? (ex > 0 ? RES : 0) : i, gz = ez ? (ez > 0 ? RES : 0) : i, gi = gz * W1 + gx, v = i * K + j, x = -HALF + gx * CS + ex * OUT[j], z = -HALF + gz * CS + ez * OUT[j];
+        pos.set([x, this.heightAt(x, z), z], v * 3);
+        for (let k = 0; k < 3; k++) { tc[v * 3 + k] = col[gi * 3 + k]; tn[v * 3 + k] = nrm[gi * 3 + k]; }
+        for (let k = 0; k < 4; k++) tl[v * 4 + k] = lies[gi * 4 + k];
+        if (i < RES && j < K - 1) { const a = v, b = v + 1, c2 = v + K, d = v + K + 1; if (ex - ez > 0) idx.push(a, c2, b, b, c2, d); else idx.push(a, b, c2, b, d, c2); }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(tc, 3)); g.setAttribute('normal', new THREE.BufferAttribute(tn, 3)); g.setAttribute('lie', new THREE.BufferAttribute(tl, 4, true)); g.setIndex(idx); g.computeBoundingSphere();
+      const m = new THREE.Mesh(g, mat); m.renderOrder = 20; this.scene.add(m); this.cull(m, ex * HALF, ez * HALF, HALF + 40);
     }
   }
 
@@ -775,11 +831,15 @@ export class World {
   // Lakes: see-through in the shallows, dark where deep, mirroring the sky overhead and the dark line of
   // the far shore low down, a wet lapping line where the water meets the bank, and the sun's glitter.
   buildWater() {
+    this.wake = new THREE.Vector4(0, 0, 0, 0); // the player in the water: where, which way he lies, how much he stirs it (over 1: laid out)
     this.waterUniforms = [];
     const hTex = new THREE.DataTexture(this.heights, W1, W1, THREE.RedFormat, THREE.FloatType); hTex.needsUpdate = true;
     const S = this.skyUniforms;
-    const mk = (color, opacity, shoreCol, bedCol, foam) => {
-      const mat = new THREE.MeshLambertMaterial({ color, transparent: true, opacity });
+    // sea: 1 near the shore, see-through; 2 out where it is too deep to see into, and so solid: it is drawn before the bed
+    // and the sky, which then cost nothing where it hides them
+    const mk = (color, opacity, shoreCol, bedCol, foam, sea = 0) => {
+      const mat = new THREE.MeshLambertMaterial({ color, transparent: sea !== 2, opacity });
+      if (sea) mat.customProgramCacheKey = () => 'sea' + sea;
       // cheap animated ripples: perturb the shading normal with a few travelling sine waves
       mat.onBeforeCompile = (sh) => {
         sh.uniforms.uTime = { value: 0 }; sh.uniforms.uNoise = { value: noiseMap }; sh.uniforms.uH = { value: hTex }; surfUniforms(sh);
@@ -787,10 +847,10 @@ export class World {
         this.waterUniforms.push(sh.uniforms.uTime);
         sh.vertexShader = 'varying vec3 vWPos;\n' + sh.vertexShader.replace('#include <worldpos_vertex>',
           '#include <worldpos_vertex>\n vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-        sh.fragmentShader = `uniform float uTime, uCover, uThermal; uniform sampler2D uNoise, uH; uniform vec3 uTop, uMid, uBot, uShore, uBed; varying vec3 vWPos;${ANY_GLSL}
+        sh.uniforms.uMan = { value: this.wake }; sh.fragmentShader = `uniform float uTime, uCover, uThermal; uniform vec4 uMan; uniform sampler2D uNoise, uH; uniform vec3 uTop, uMid, uBot, uShore, uBed; varying vec3 vWPos;${ANY_GLSL}
           float bedAt(vec2 p) { // the ground under the water, from the height grid
-            vec2 f = clamp((p + ${f1(HALF)}) / ${f1(CS)}, 0.0, ${f1(W1 - 1.001)}); ivec2 i = ivec2(f); f -= vec2(i);
-            return mix(mix(texelFetch(uH, i, 0).r, texelFetch(uH, i + ivec2(1, 0), 0).r, f.x), mix(texelFetch(uH, i + ivec2(0, 1), 0).r, texelFetch(uH, i + ivec2(1, 1), 0).r, f.x), f.y);
+            vec2 f = clamp((p + ${f1(HALF)}) / ${f1(CS)}, 0.0, ${f1(W1 - 1.001)}); ivec2 i = ivec2(f); f -= vec2(i); vec2 past = max(abs(p) - ${f1(HALF)}, 0.0);
+            return -${f1(FALL)} * length(past) + mix(mix(texelFetch(uH, i, 0).r, texelFetch(uH, i + ivec2(1, 0), 0).r, f.x), mix(texelFetch(uH, i + ivec2(0, 1), 0).r, texelFetch(uH, i + ivec2(1, 1), 0).r, f.x), f.y);
           }\n` + sh.fragmentShader.replace('#include <normal_fragment_maps>',
           `#include <normal_fragment_maps>
            vec2 wp = vWPos.xz;
@@ -798,11 +858,21 @@ export class World {
            vec2 q1 = wp * 0.13 + vec2(0.021, 0.013) * uTime, q2 = vec2(wp.y, -wp.x) * 0.31 + vec2(-0.035, 0.024) * uTime, q3 = (wp + wp.yx * vec2(0.4, -0.4)) * 0.9 + vec2(0.06, -0.08) * uTime;
            vec2 rip = surfR(q1, ${LAY.sand}.0).xy * 0.6 + surfR(q2, ${LAY.sand}.0).yx * 0.5 + surfR(q3, ${LAY.snow}.0).xy * 0.5;
            float gusty = 0.45 + 0.9 * texture2D(uNoise, wp * 0.013 + uTime * 0.006).r; // cat's-paws: rougher and smoother patches drifting over it
-           normal = normalize(normal + (viewMatrix * vec4(rip.x * 0.2 * gusty, 0.0, rip.y * 0.2 * gusty, 0.0)).xyz);`)
+           normal = normalize(normal + (viewMatrix * vec4(rip.x * 0.2 * gusty, 0.0, rip.y * 0.2 * gusty, 0.0)).xyz);
+           // round a man in it: rings going out from him, and further on the water he breaks
+           float stir = 0.0; { vec2 md = wp - uMan.xy; if (uMan.w > 0.0 && dot(md, md) < 12.0) {
+             float lie = clamp(uMan.w - 1.0, 0.0, 1.0); vec2 ax = -vec2(sin(uMan.z), cos(uMan.z)); md -= ax * clamp(dot(md, ax), -0.85 * lie, 0.5 * lie); float mr = length(md) + 1e-4, on = min(uMan.w, 1.0);
+             normal = normalize(normal + (viewMatrix * vec4(md.x / mr, 0.0, md.y / mr, 0.0)).xyz * sin(mr * 9.0 - uTime * 6.5) * 0.16 * on * exp(-mr * 1.1) * smoothstep(3.4, 2.4, mr));
+             stir = on * smoothstep(0.6, 0.15, mr) * smoothstep(0.52, 0.72, texture2D(uNoise, wp * 1.7 + uTime * 0.06).r * 0.6 + texture2D(uNoise, wp * 3.9 - uTime * 0.09).r * 0.4); } } // (thin broken flecks, never a sheet)
+           ${sea ? `// the swell: long low waves crossing one another, lost to the eye far off
+           { float sd = length(vWPos - cameraPosition), sk = 1.0 - smoothstep(60.0, 260.0, sd); if (sk > 0.0) {
+             float p1 = dot(wp, vec2(0.36, 0.17)) - uTime * 1.5, p2 = dot(wp, vec2(-0.21, 0.52)) - uTime * 1.9, p3 = dot(wp, vec2(0.75, -0.58)) - uTime * 2.6;
+             vec2 sw = vec2(0.36, 0.17) * cos(p1) * 0.16 + vec2(-0.21, 0.52) * cos(p2) * 0.1 + vec2(0.75, -0.58) * cos(p3) * 0.045;
+             normal = normalize(normal + (viewMatrix * vec4(-sw.x, 0.0, -sw.y, 0.0)).xyz * sk); } }` : ''}`)
           .replace('#include <opaque_fragment>', `
            vec3 eyeW = normalize(vViewPosition);
            float facing = clamp(dot(normal, eyeW), 0.0, 1.0), slant = pow(1.0 - facing, 3.0);
-           float depth = vWPos.y - bedAt(vWPos.xz), deep = smoothstep(0.05, 1.6, depth);
+           ${sea === 2 ? 'const float depth = 9.0, deep = 1.0;' : `float depth = vWPos.y - bedAt(vWPos.xz), deep = smoothstep(${sea ? '-0.1, 2.3' : '0.05, 1.6'}, depth);`}
            // what the surface mirrors: the sky by the angle the reflected ray leaves at, and low down the far shore
            vec3 nW = normalize(mix(vec3(0.0, 1.0, 0.0), normalize((vec4(normal, 0.0) * viewMatrix).xyz), 0.3)), rW = reflect(normalize(vWPos - cameraPosition), nW);
            float up = max(rW.y, 0.0);
@@ -810,28 +880,36 @@ export class World {
            sky = mix(sky, vec3(0.5, 0.53, 0.56) * dot(uMid, vec3(0.4)), uCover * 0.6);
            float far = clamp(length(vWPos - cameraPosition) / 260.0, 0.0, 1.0);
            vec3 shore = mix(uShore * (0.35 + 0.65 * dot(uMid, vec3(0.45))), uBot, far * 0.7);
-           vec3 mirror = mix(shore, sky, smoothstep(0.05, 0.24 + 0.2 * texture2D(uNoise, vWPos.xz * 0.012).r, up)); // trees and banks stand up round the far side
+           vec3 mirror = ${sea ? 'sky' : 'mix(shore, sky, smoothstep(0.05, 0.24 + 0.2 * texture2D(uNoise, vWPos.xz * 0.012).r, up))'}; // trees and banks stand up round the far side of a lake
            // shallows show the bed through a thin, warm-tinted water; deep water is dark and holds the light
            vec3 irr = outgoingLight / max(diffuseColor.rgb, vec3(0.002)); // the light falling on it
            vec3 body = mix(uBed * irr * 0.2, outgoingLight, deep);
            float fres = 0.03 + 0.97 * pow(1.0 - facing, 5.0); // Schlick: little at a steep look, a mirror at a grazing one
            outgoingLight = mix(body, mirror, fres * (0.6 + 0.4 * deep)) * (1.0 - uThermal * 0.85);
            outgoingLight += vec3(1.0, 0.9, 0.7) * pow(max(dot(normal, normalize(eyeW + directionalLights[0].direction)), 0.0), 180.0) * 1.6;
-           diffuseColor.a = mix(mix(0.18, diffuseColor.a, deep), 0.97, slant * (0.4 + 0.6 * deep));
-           // the lapping edge: small waves come in and leave a lace of foam that thins and breaks up as it drains back
+           diffuseColor.a = mix(mix(${sea ? '0.3' : '0.18'}, diffuseColor.a, deep), 0.97, slant * (0.4 + 0.6 * deep));
+           ${sea === 2 ? '' : `// the lapping edge: small waves come in and leave a lace of foam that thins and breaks up as it drains back
            float wash = sin(uTime * 0.9 + texture2D(uNoise, vWPos.xz * 0.03).r * 14.0) * 0.5 + 0.5, reach = 0.05 + 0.16 * wash;
            vec2 fq = vWPos.xz * 0.55 + rip * 0.02; float lace = anyR(fq, ${LAY.ceiling}.0, dFdx(fq), dFdy(fq)).z * 0.6 + anyR(fq * 2.3, ${LAY.ceiling}.0, dFdx(fq * 2.3), dFdy(fq * 2.3)).z * 0.4;
            float edge = (1.0 - smoothstep(0.0, reach, depth)) * smoothstep(-0.02, 0.012, depth);
            float line = 1.0 - smoothstep(0.0, 0.05, abs(depth - reach)); // the front of the wave
            float lap = ${foam.toFixed(2)} * clamp(smoothstep(0.75 - 0.5 * edge, 1.0 - 0.35 * edge, lace + edge * 0.35) * edge * 1.4 + line * smoothstep(0.35, 0.7, lace) * 0.55, 0.0, 1.0);
+           ${sea ? `// and the breakers: lines of white rolling in over the shallows, building as it gets shallower, ragged along their length
+           if (depth < 1.3 && depth > 0.0) {
+             float br = fract(depth * 1.15 + uTime * 0.13 + texture2D(uNoise, vWPos.xz * 0.011).r * 1.6), on = smoothstep(1.3, 0.6, depth) * smoothstep(0.02, 0.12, depth) * smoothstep(0.3, 0.55, texture2D(uNoise, vWPos.xz * 0.021 + uTime * 0.008).r);
+             lap = max(lap, on * clamp((1.0 - smoothstep(0.0, 0.07, br)) + smoothstep(0.62, 1.0, lace + 0.45 * (1.0 - smoothstep(0.0, 0.4, br))) * (1.0 - smoothstep(0.1, 0.45, br)) * 0.8, 0.0, 1.0) * (0.45 + 0.55 * lace));
+           }` : ''}
            outgoingLight = mix(outgoingLight, vec3(0.55) * irr, lap);
-           diffuseColor.a = max(diffuseColor.a, lap * 0.9);
+           diffuseColor.a = max(diffuseColor.a, lap * 0.9);`}
+           outgoingLight = mix(outgoingLight, vec3(0.5) * irr, stir * 0.4); diffuseColor.a = max(diffuseColor.a, stir * 0.45);
            #include <opaque_fragment>`);
       };
       return mat;
     };
     const clear = mk('#0f3138', 0.9, '#1c2818', '#8b7a55', 1), murky = mk('#2c3622', 0.93, '#1f2617', '#4e4a33', 0.25), icy = mk('#1d4656', 0.88, '#9aa6ad', '#7d8a8c', 0.7);
+    this.buildSea(mk);
     for (const L of this.lakes) {
+      if (L.sunk) continue;
       // the surface follows the lake's outline (a little past the shore: the banks hide the rest)
       const pts = [];
       for (let i = 0; i < 96; i++) { const a = (i / 96) * Math.PI * 2, rr = L.r * (this.rimAt(L, a) * 1.24 + 0.08); pts.push(new THREE.Vector2(Math.cos(a) * rr, -Math.sin(a) * rr)); }
@@ -843,6 +921,27 @@ export class World {
       this.scene.add(m); g.computeBoundingSphere(); this.cull(m, L.x, L.z, g.boundingSphere.radius + g.boundingSphere.center.length());
     }
     buildLakeLife(this, { SNOW, DESERT });
+  }
+
+  // The open sea: one flat sheet from the waterline out past the haze, in two parts (see mk above).
+  buildSea(mk) {
+    const line = []; for (let v = -600; v <= 600; v += 10) line.push(v); line.unshift(-2600, -1300, -800); line.push(800, 1300, 2600);
+    const N = line.length, pos = [], at = new Map(), parts = [[], []];
+    const vert = (i, j) => { const k = j * N + i; let v = at.get(k); if (v === undefined) { v = pos.length / 3; at.set(k, v); pos.push(line[i], SEA, line[j]); } return v; };
+    for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) {
+      let least = 1e9, coast = 1e9;
+      for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const x = line[i + a], z = line[j + b]; least = Math.min(least, SEA - this.heightAt(x, z)); coast = Math.min(coast, this.coastAt(x, z)); }
+      if (coast > 4) continue; // dry land
+      const a = vert(i, j), b = vert(i, j + 1), c = vert(i + 1, j + 1), d = vert(i + 1, j);
+      parts[least > 3.1 ? 1 : 0].push(a, b, d, b, c, d);
+    }
+    const P = new THREE.Float32BufferAttribute(pos, 3), up = new Float32Array(pos.length); for (let i = 1; i < up.length; i += 3) up[i] = 1;
+    const Nn = new THREE.BufferAttribute(up, 3);
+    this.sea = parts.map((idx, k) => {
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', P); g.setAttribute('normal', Nn); g.setIndex(idx); g.computeBoundingSphere();
+      const m = new THREE.Mesh(g, mk('#0d3a47', 1, '#1c2818', '#8b7a55', 1, k ? 2 : 1));
+      m.renderOrder = k ? 10 : -1; m.matrixAutoUpdate = false; m.frustumCulled = false; this.scene.add(m); return m; // (-1: under any smoke or spray)
+    });
   }
 
   // ---------------- culling ----------------
@@ -1419,10 +1518,11 @@ export class World {
       q.setFromEuler(e.set(0, rng() * 6.28, 0));
       const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(sc * (0.9 + rng() * 0.4), sy, sc * (0.9 + rng() * 0.4)));
       const b = this.dominantBiome(x, z), cols = BIOMES[b].cRocks, kind = Math.abs(Math.round(x * 13 + z * 7)) % 4, key = (b === SNOW ? 1 : b === DESERT ? 2 : 0) * 4 + kind, g = geos[kind];
+      if (this.coastAt(x, z) < -9) { rng(); if (sc > 1.5) rng(); continue; } // (out on the bed of the sea)
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push({ m, c: cols[Math.floor(rng() * cols.length)].clone().multiplyScalar(0.8), x, z });
       this.rockColliders(g, m, x, z, y);
-      if (sc > 1.5 && rng() < 0.02) this.chestSpots.push({ pos: new THREE.Vector3(x + sc + 0.8, this.heightAt(x + sc + 0.8, z), z), rot: -Math.PI / 2 });
+      if (sc > 1.5 && rng() < 0.02 && this.coastAt(x, z) > 8) this.chestSpots.push({ pos: new THREE.Vector3(x + sc + 0.8, this.heightAt(x + sc + 0.8, z), z), rot: -Math.PI / 2 });
     }
     // the stones of one stretch of country are one mesh, simpler the further off it is
     const errs = [0.012, 0.03, 0.07], lod = geos.map((g) => { const c = new THREE.BufferGeometry(); c.setAttribute('position', g.attributes.position); c.setAttribute('normal', g.attributes.normal); c.setIndex(g.index); return withLods(c, errs, true); }), beds = new Map(), nm = new THREE.Matrix3(), v = new THREE.Vector3();
@@ -1573,6 +1673,7 @@ export class World {
       const fol = earthy(cols[Math.floor(rng() * cols.length)]);
       const y = this.heightAt(px, pz);
       const t = { x: px, z: pz, y, s: 0.8 + rng() * 0.6, rot: rng() * Math.PI * 2, type: kind, folCol: fol };
+      if (this.coastAt(px, pz) < 15 + fbm(this.n2, px * 0.05, pz * 0.05, 2) * 12) continue; // (nothing that tall on the beach, but the dice are thrown all the same)
       (b === DESERT ? this.desertSpots : lists[kind]).push(t); if (b === DESERT) this.trees.push(t);
     }
 
@@ -1604,14 +1705,14 @@ export class World {
     const nLoot = 60, nChest = 14;
     while (n < nLoot && tries++ < nLoot * 40) {
       const x = (rng() - 0.5) * 2 * (HALF - 15), z = (rng() - 0.5) * 2 * (HALF - 15);
-      if (!this.isClear(x, z, 1)) continue;
+      if (!this.isClear(x, z, 1) || this.coastAt(x, z) < 6) continue;
       if (this.physics.blockedAt(x, z, this.heightAt(x, z), 0.8)) continue;
       this.lootSpots.push(new THREE.Vector3(x, this.heightAt(x, z), z)); n++;
     }
     tries = 0; n = 0;
     while (n < nChest && tries++ < nChest * 190) {
       const x = (rng() - 0.5) * 2 * (HALF - 20), z = (rng() - 0.5) * 2 * (HALF - 20);
-      if (!this.isClear(x, z, 1)) continue;
+      if (!this.isClear(x, z, 1) || this.coastAt(x, z) < 6) continue;
       if (this.physics.blockedAt(x, z, this.heightAt(x, z), 1.2)) continue;
       this.chestSpots.push({ pos: new THREE.Vector3(x, this.heightAt(x, z), z), rot: (rng() * 4 | 0) * Math.PI / 2 }); n++;
     }
@@ -1641,12 +1742,13 @@ export class World {
       if (!this.isClear(x, z, 1)) continue;
       const sc = (0.8 + rng() * 0.9) * (b === DESERT ? 0.6 : 1);
       q.setFromEuler(e.set(0, rng() * 6, 0));
-      const cols = BIOMES[b].cBush; if (b === DESERT) { rng(); tufts.push({ x, z }); continue; }
+      const cols = BIOMES[b].cBush, beach = this.coastAt(x, z) < 11 && { x, z, beach: true };
+      if (b === DESERT) { rng(); tufts.push(beach || { x, z }); continue; } if (beach) { rng(); bushes.push(beach); continue; } // (counted, and taken out below)
       this.physics.addLeaves(x, this.heightAt(x, z) + sc * 0.35, z, sc * 1.25 * 0.94, sc * 0.85 * 0.94);
       bushes.push({ m: new THREE.Matrix4().compose(new THREE.Vector3(x, this.heightAt(x, z) + sc * 0.35, z), q, new THREE.Vector3(sc * 1.25, sc * 0.85, sc * 1.25)), c: cols[Math.floor(rng() * cols.length)], x, z });
     }
-    this.plants(bushGeometry(), bushFar(), bushes, 28, 200, 130);
-    buildDesert(this, this.desertSpots, tufts, DESERT);
+    const inland = (e) => !e.beach; this.plants(bushGeometry(), bushFar(), bushes.filter(inland), 28, 200, 130);
+    buildDesert(this, this.desertSpots, tufts.filter(inland), DESERT);
 
     // how much grass grows where (the numbers drawn here also keep the rest of the island in place)
     let grass = 0;
@@ -1656,7 +1758,7 @@ export class World {
       const x = (rng() - 0.5) * span, z = (rng() - 0.5) * span;
       const w = this.biomeAt(x, z), b = pickBiome(w);
       if (rng() > BIOMES[b].grass) continue;
-      if (this.lakeAt(x, z, 1.0) || this.inBase(x, z, 2)) continue;
+      if (this.lakeAt(x, z, 1.0, true) || this.inBase(x, z, 2)) continue;
       if (this.pathDist(x, z) < 1.8) continue;
       if (this.inFootprint(x, z)) continue;
       rng(); rng(); rng(); grass++;
@@ -1666,7 +1768,7 @@ export class World {
       const i = iz * W1 + ix, x = -HALF + ix * CS, z = -HALF + iz * CS, w = this.biomeAt(x, z);
       let k = 0;
       for (let b = 0; b < NB; b++) k += w[b] * Math.min(1, BIOMES[b].grass);
-      if (k > 0.02) k *= smoothstep(1.6, 3.2, this.pathD[i]);
+      if (k > 0.02) k *= smoothstep(1.6, 3.2, this.pathD[i]) * smoothstep(9, 21, this.coast[i]);
       if (k > 0.02 && (this.lakeAt(x, z, 1.02) || this.inBase(x, z, 2) || this.inFootprint(x, z, 0.5))) k = 0;
       for (let n = 0; n < 3; n++) ground[i * 4 + n] = Math.sqrt(Math.min(1, this.colors[i * 3 + n])) * 255;
       // the undergrowth: ferns where the trees stand close and in the swamp, broad-leaved plants in patches between
@@ -1703,7 +1805,7 @@ export class World {
       const a = i * 2.4, x = Math.cos(a) * 0.16 * Math.sqrt(i / 5), z = Math.sin(a) * 0.16 * Math.sqrt(i / 5), h = 0.2 + (i % 3) * 0.06;
       bloom.push(painted(new THREE.ConeGeometry(0.035, 0.02, 5).rotateX(Math.PI + (i - 2) * 0.2).translate(x, h, z), { color: new THREE.Color(1, 1, 1) }), painted(new THREE.ConeGeometry(0.008, h, 3, 1, true).translate(x, h / 2, z), { color: new THREE.Color('#3f4a22') }));
     }
-    this.instanced(mergeGeometries(bloom), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), flowers, { cast: false, receive: false, maxDist: 45 });
+    this.instanced(mergeGeometries(bloom), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), flowers.filter((f) => this.coastAt(f.x, f.z) > 17), { cast: false, receive: false, maxDist: 45 });
   }
 
   // Which faces are indoors: a point a few cm off the face, along its normal, inside a building's walls and

@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { Helicopter } from './heli.js';
 import { HEAT } from './body.js';
 import { mulberry32, lerp } from './util.js';
-import { World } from './world.js';
+import { World, HALF } from './world.js';
 import { Physics } from './physics.js';
 import { Recon } from './recon.js';
 import { ViewModel } from './viewmodel.js';
@@ -646,7 +646,7 @@ class Game {
       const baseRows = C.bases.map((b, i) => `<button class="pz-btn dev-go" data-base="${i}"><span>${b.name}</span><small>${b.cleared ? 'liberated' : b.won ? 'held again' : b.poi.type || ''}</small></button>`).join('');
       const others = this.world.pois.map((p, i) => [p, i]).filter(([p]) => p.type !== 'base' && p.name);
       const poiRows = others.map(([p, i]) => `<button class="pz-btn dev-go" data-poi="${i}"><span>${p.name}</span><small>${p.type || ''}</small></button>`).join('');
-      devPane.innerHTML = `<div class="sgroup dev-g"><h4>Player</h4><button class="pz-btn dev-god${pl.god ? ' on' : ''}" id="devGod"><span>Invincible: nothing can kill you</span><small>${pl.god ? 'ON' : 'OFF'}</small></button></div>`
+      devPane.innerHTML = `<div class="sgroup dev-g"><h4>Player</h4><button class="pz-btn dev-god${pl.god ? ' on' : ''}" id="devGod"><span>Invincible: nothing can kill you</span><small>${pl.god ? 'ON' : 'OFF'}</small></button><button class="pz-btn" id="devSea"><span>Go to the ocean: on the west beach, facing the water</span><small>swim</small></button></div>`
         + `<div class="sgroup dev-g"><h4>Bases <small>dropped outside, out of sight of the guards</small></h4>${baseRows}</div>`
         + (poiRows ? `<div class="sgroup dev-g"><h4>Other places</h4>${poiRows}</div>` : '');
     };
@@ -654,6 +654,20 @@ class Game {
       const btn = e.target.closest('button'); if (!btn) return;
       const pl = this.player, C = this.campaign;
       if (btn.id === 'devGod') { pl.god = !pl.god; if (pl.god) { pl.health = 100; pl.shield = 100; pl.wounds = 0; pl.legT = 0; } this.renderDev(); return; }
+      const drop = (x, z, y, yaw) => {
+        if (pl.riding) pl.dismount();
+        if (pl.drag) pl.dropBody();
+        pl.pos.set(x, this.physics.groundAt(x, z, y + 30, 0.3), z); pl.vel.set(0, 0, 0); pl.yaw = pl.bodyYaw = yaw; pl.pitch = 0;
+      };
+      if (btn.id === 'devSea') { // a few steps up the sand from the waterline, on open beach, well away from the bases
+        const W = this.world;
+        for (let i = 0; i < 60; i++) {
+          const z = 60 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 5; let x = -440; while (x > -HALF && W.coastAt(x, z) > 7) x -= 0.5;
+          const y = W.heightAt(x, z); if (W.inWater(x, z, y + 0.3) || W.lakeAt(x, z, 1.4) || this.physics.blockedAt(x, z, y, 1.5)) continue;
+          drop(x, z, y, Math.PI / 2); this.hud.toast('Walk straight in: over the waist you swim', 3); this.lock(); return;
+        }
+        this.hud.toast('No clear beach found'); return;
+      }
       const b = btn.dataset.base != null ? C.bases[+btn.dataset.base] : null, poi = b ? b.poi : this.world.pois[+btn.dataset.poi];
       if (!poi) return;
       // a ring round the place: far enough out that nobody sees the arrival, on dry level ground, clear of
@@ -669,10 +683,7 @@ class Game {
         spot = { x, z, y };
       }
       if (!spot) { this.hud.toast('No safe spot found near there'); return; }
-      if (pl.riding) pl.dismount();
-      if (pl.drag) pl.dropBody();
-      pl.pos.set(spot.x, this.physics.groundAt(spot.x, spot.z, spot.y + 30, 0.3), spot.z); pl.vel.set(0, 0, 0);
-      pl.yaw = pl.bodyYaw = Math.atan2(-(poi.x - spot.x), -(poi.z - spot.z)); pl.pitch = 0;
+      drop(spot.x, spot.z, spot.y, Math.atan2(-(poi.x - spot.x), -(poi.z - spot.z)));
             this.hud.toast(`${b ? b.name : poi.name}: ${Math.round(Math.hypot(poi.x - spot.x, poi.z - spot.z))} m ahead`, 3);
       this.lock();
     });

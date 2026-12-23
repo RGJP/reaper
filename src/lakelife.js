@@ -37,6 +37,7 @@ export function buildLakeLife(world, { SNOW, DESERT }) {
   const scene = world.scene;
   const reeds = [], dryReeds = [], pads = [], flowers = [], rocks = [], herons = [], flocks = [], gulls = [];
   for (const L of world.lakes) {
+    if (L.sunk) continue;
     const r = mulberry32(L.seed || 1), biome = world.dominantBiome(L.x, L.z), icy = biome === SNOW, desert = biome === DESERT;
     // a spot at a share t of the way out to the shore, in direction a
     const at = (a, t) => { const R = world.rimAt(L, a) * L.r * t; return [L.x + Math.cos(a) * R, L.z + Math.sin(a) * R]; };

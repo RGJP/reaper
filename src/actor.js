@@ -1,4 +1,5 @@
 // Base class for every combatant (player and bots).
+import { afloat } from './swim.js';
 import * as THREE from 'three';
 import { CharacterModel, GUN_SIZE } from './character.js';
 import { clamp as lim } from './util.js';
@@ -64,7 +65,8 @@ export class Actor {
 
   get eyeY() { return this.crouch ? 1.3 : 1.65; }
   eye(out) { return out.set(this.pos.x, this.pos.y + this.eyeY, this.pos.z); }
-  chest(out) { return out.set(this.pos.x, this.pos.y + (this.prone ? 0.3 : this.crouch ? 0.95 : 1.2), this.pos.z); }
+  get flat() { return this.prone || !!this.swimming; } // lying down, on the ground or in the water
+  chest(out) { return out.set(this.pos.x, this.pos.y + (this.flat ? 0.3 : this.crouch ? 0.95 : 1.2), this.pos.z); }
   muzzle(out) {
     if (this.model.muzzle && this.model.root.visible) { this.model.root.updateMatrixWorld(true); return this.model.muzzle.getWorldPosition(out); }
     return this.eye(out);
@@ -73,8 +75,8 @@ export class Actor {
   // Analytic hit test: head sphere + body cylinder.
   rayHit(o, d, maxT) {
     const p = this.pos;
-    const lying = this.prone;
-    const headY = p.y + (this.prone ? 0.42 : this.crouch ? 1.36 : 1.72), bodyTop = p.y + (this.prone ? 0.55 : this.crouch ? 1.2 : 1.52);
+    const lying = this.flat;
+    const headY = p.y + (lying ? (this.prone ? 0.42 : 0.55) : this.crouch ? 1.36 : 1.72), bodyTop = p.y + (lying ? 0.55 : this.crouch ? 1.2 : 1.52);
     let best = maxT, head = false, hit = false, limb = false;
     // head sphere
     {
@@ -219,7 +221,7 @@ export class Actor {
     this.recoil *= Math.exp(-14 * dt);
     s.recoil = this.recoil;
     if (this.jolted !== undefined) { s.hitAge = this.game.time - this.jolted; s.hitF = this.hitF; s.hitR = this.hitR; s.hitK = this.hitK; }
-    s.ground = null;
+    s.ground = null; s.swim = afloat(this); s.swimGo = this.swimGo || 0; s.stroke = this.stroke || 0; s.deep = this.deep || 0;
     s.gun = this.gun; s.look = this.look || 0; if (!this.isPlayer) { s.leanF = this.leanF || 0; s.leanR = this.leanR || 0; }
     if (!this.isPlayer) { s.turn = dt > 0 ? (face - (this.yawWas ?? face)) / dt : 0; this.yawWas = face; }
     if (!this.alive || this.isPlayer || this.close) { // a body settles on the ground it falls on; this gives that ground's height, from the body's point of view
