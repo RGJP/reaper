@@ -35,7 +35,7 @@ import { gustAt, loadPlants } from './flora.js';
 import { loadDesert } from './desert.js';
 import { AimAssist } from './aimassist.js';
 import { FINALE } from './story.js';
-import { Mate } from './mate.js';
+import { Mate, bearing } from './mate.js';
 import { Stage } from './stage.js';
 import { Opening } from './opening.js';
 import { Tutorial } from './tutorial.js';
@@ -723,6 +723,7 @@ class Game {
       this.campaign.onKill(killer, victim);
       return;
     }
+    this.shotFrom = killer && killer !== p ? { m: Math.round(killer.pos.distanceTo(p.pos)), way: bearing(killer.pos, p.pos) } : null; // (where it came from, for the page that follows)
     if (p.riding) p.dismount();
     this.recon.recall();
     setTimeout(() => this.killedInAction(killer), 2200);
@@ -737,13 +738,16 @@ class Game {
   }
   killedInAction(killer) {
     this.audio.defeat();
-    const c = this.campaign;
+    const p = this.player, how = p.deathCause, h = this.hourNow(), at = this.campaign.bases.map((b) => [Math.hypot(b.poi.x - p.pos.x, b.poi.z - p.pos.z) - b.poi.half, b.name]).sort((a, b) => a[0] - b[0])[0];
+    const d = this.shotFrom, who = killer && killer !== p ? killer.name.toLowerCase() : '', by = who ? `${/^[aeiou]/.test(who) ? 'an' : 'a'} ${who}` : '';
+    const line = how === 'bleed' ? 'Bled out before a dressing went on.' : how === 'blast' ? `Caught in a blast${by ? ` set off by ${by}` : ''}.` : by ? `Shot by ${by}${d && d.m > 4 ? `, ${d.m} metres to the ${d.way}` : ' at arm\u2019s length'}.` : how === 'fall' ? 'Broken by the fall.' : 'Hit by your own fire.';
+    const fact = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
     this.overlay('lose', `
-      <div class="title">MAN DOWN</div>
-      <div class="sub">${this.player.deathCause === 'bleed' ? 'Blood loss' : killer ? `Hit by a ${killer.name.toLowerCase()}` : this.player.deathCause === 'fall' ? 'Injured in a fall' : this.player.deathCause === 'blast' ? 'Caught in a blast' : 'Hit by your own fire'}</div>
-      <div class="stats"><div><b>${this.player.kills}</b><span>Kills this session</span></div></div>
-      <div class="btns"><button id="againBtn">GET BACK UP</button></div>
-      <div class="career-line">Reaper Two drags you clear and patches you up a short way off. You keep your gear and everything done so far. The men you dropped stay down; the rest are back at their posts and on alert.</div>`);
+      <div class="shade"></div>
+      <div class="down"><h1>MAN DOWN</h1><p>${line}</p></div>
+      <dl>${fact('Where', at && at[0] < 160 ? at[1] : this.world.biomeLabel(p.pos.x, p.pos.z))}${fact('Time', String(Math.floor(h)).padStart(2, '0') + String(Math.floor((h % 1) * 60)).padStart(2, '0'))}${fact('Kills', p.kills)}</dl>
+      <div class="up"><button id="againBtn">Get back up</button><p>Reaper Two drags you clear and patches you up. You keep your gear and progress. The men you dropped stay down, but the rest are on alert.</p></div>`);
+    document.documentElement.classList.add('fallen');
   }
   // The campaign won: a few seconds of the field, then a slow fade to black, and only then the victory page
   // (over black, not the running game). KEEP PLAYING fades the world back in.
@@ -767,6 +771,7 @@ class Game {
     }, 5600);
   }
   redeploy() {
+    document.documentElement.classList.remove('fallen');
     document.getElementById('endscreen').className = 'hidden';
     this.fadeBlack(false, 1.6);
     this.state = 'play';
