@@ -196,7 +196,7 @@ export class Motorbike {
     // into turns, spin the wheels, sink on the springs
     const tiltT = this.onGround ? this.footing(this.pos.x, this.pos.z, this.pos.y).a : clamp(Math.atan2(this.vel.y, Math.max(4, Math.hypot(this.vel.x, this.vel.z))) * 0.7 + 0.08, -0.6, 0.55);
     this.tilt = damp(this.tilt, tiltT, this.onGround ? 14 : 3.2, dt); this.squat = damp(this.squat || 0, 0, 7, dt); m.body.position.y = -this.squat;
-    this.lean = damp(this.lean, this.rider ? -this.steer * Math.min(1, sp / 12) * 0.38 : 0.18, 6, dt);
+    this.lean = damp(this.lean, this.rider ? this.steer * Math.min(1, sp / 12) * 0.38 : 0.18, 6, dt);
     this.spin += (this.speed / (0.45 * BIKE_SCALE)) * dt;
     m.root.position.copy(this.pos);
     m.root.rotation.set(0, this.yaw, 0);

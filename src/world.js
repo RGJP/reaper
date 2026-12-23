@@ -456,8 +456,27 @@ export class World {
   // The lie of the land, running down through a beach to the bed of the sea.
   rawHeight(x, z) {
     const h = this.naturalHeight(x, z), d = this.coastFrom(x, z);
-    if (d <= 0) return bedDown(-d);
+    if (d <= 0) return this.bedRoll(x, z, bedDown(-d));
     return d > 80 ? h : lerp(beachUp(d), Math.max(h, SEA + 2.5), smoothstep(12, 80, d));
+  }
+  // The bed of the sea is not a plate: hills and hollows some 20 m from one to the next, smaller humps riding on them, and
+  // all of it dying away toward the beach. (y: how high it would lie without)
+  bedRoll(x, z, y) {
+    const d = SEA - y, k = smoothstep(1.2, 7, d); if (k <= 0) return y;
+    const n = k * (this.n1.noise(x * 0.047 + 3.3, z * 0.047 - 8.1) * 4.4 + this.n2.noise(x * 0.115 - 5.7, z * 0.115 + 2.9) * 1.6 + this.n3.noise(x * 0.17 + 1.9, z * 0.17 + 6.4) * 0.4), top = d * 0.65;
+    return y + (n > 0 ? n * top / (n + top) : n); // (never near the surface)
+  }
+  // pale sand on the crests, darker silt in the hollows (n: how far it stands above the lie of the bed)
+  silt(n) { return clamp(1 + n * 0.13, 0.55, 1.4); }
+  // The same squares go on past the edge of the height grid for as far as anyone can swim; the ones last asked for are kept.
+  nodeAt(ix, iz) {
+    if (ix >= 0 && ix <= RES && iz >= 0 && iz <= RES) return this.heights[iz * W1 + ix];
+    const N = this.nodes || (this.nodes = { key: new Int32Array(16384), h: new Float32Array(16384) }), at = (iz & 127) * 128 + (ix & 127), key = (iz + 2048) * 8192 + ix + 2048;
+    if (N.key[at] !== key) {
+      const cx = clamp(ix, 0, RES), cz = clamp(iz, 0, RES), c = this.coast[cz * W1 + cx], edge = c < 0 ? bedDown(-c) : this.heights[cz * W1 + cx];
+      N.key[at] = key; N.h[at] = this.bedRoll(-HALF + ix * CS, -HALF + iz * CS, Math.max(SEA - 16, edge - Math.hypot(ix - cx, iz - cz) * CS * FALL));
+    }
+    return N.h[at];
   }
   naturalHeight(x, z) {
     const w = this.biomeAt(x, z);
@@ -500,7 +519,9 @@ export class World {
   }
   heightAt(x, z) {
     if (x < -HALF || x > HALF || z < -HALF || z > HALF) { // out past the grid: the bed of the sea, going on down
-      const cx = clamp(x, -HALF, HALF), cz = clamp(z, -HALF, HALF); return Math.max(SEA - 16, this.heightAt(cx, cz) - Math.hypot(x - cx, z - cz) * FALL);
+      const gx = (x + HALF) / CS, gz = (z + HALF) / CS, i = Math.floor(gx), j = Math.floor(gz), u = gx - i, v = gz - j, p = this.nodeAt(i + 1, j), q = this.nodeAt(i, j + 1);
+      if (u + v <= 1) { const o = this.nodeAt(i, j); return o + (p - o) * u + (q - o) * v; }
+      const o = this.nodeAt(i + 1, j + 1); return o + (q - o) * (1 - u) + (p - o) * (1 - v);
     }
     let fx = (x + HALF) / CS, fz = (z + HALF) / CS;
     if (fx < 0) fx = 0; else if (fx > RES - 1e-4) fx = RES - 1e-4;
@@ -667,6 +688,7 @@ export class World {
     { let r = 0, g = 0, b = 0, k = 0; for (let i = 0; i < 4; i++) { const m = LIE_MEAN[i], q = S[i]; r += m[0] * q; g += m[1] * q; b += m[2] * q; k += q; }
       if (k > 0.01) { t.setRGB(r / k, g / k, b / k); out.lerp(t, 0.55 * Math.min(1, k)); } }
     out.lerp(rock, smoothstep(0.55, 0.95, slope));
+    if (cd < 0) out.multiplyScalar(this.silt(h - bedDown(-cd)));
     if (shoreWet > 0) out.multiplyScalar(1 - 0.42 * shoreWet); // sand the waves have just been over
     return out;
   }
@@ -767,7 +789,7 @@ export class World {
     }
 
     // the bed of the sea past the edge of the grid, for as far out as it can still be made out through the water
-    const OUT = [0, 6, 16, 34], K = OUT.length;
+    const OUT = [0, 5, 15, 35], K = OUT.length; this.strips = [];
     for (const [ex, ez] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const n = W1 * K, pos = new Float32Array(n * 3), tc = new Float32Array(n * 3), tn = new Float32Array(n * 3), tl = new Uint8Array(n * 4), idx = [];
       for (let i = 0; i < W1; i++) for (let j = 0; j < K; j++) {
@@ -779,26 +801,36 @@ export class World {
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(tc, 3)); g.setAttribute('normal', new THREE.BufferAttribute(tn, 3)); g.setAttribute('lie', new THREE.BufferAttribute(tl, 4, true)); g.setIndex(idx); g.computeBoundingSphere();
-      const m = new THREE.Mesh(g, mat); m.renderOrder = 20; this.scene.add(m); this.cull(m, ex * HALF, ez * HALF, HALF + 40);
+      const m = new THREE.Mesh(g, mat); m.renderOrder = 20; this.scene.add(m); this.strips.push(m); this.cull(m, ex * HALF, ez * HALF, HALF + 40);
     }
   }
 
-  // The bed of the open sea from where the strips above end to past where anyone can swim. Only a diver ever sees it.
+  // The bed of the open sea past the grid, as a diver sees it: in the same squares as the ground, but only for as far round
+  // him as the water lets him see, laid out afresh whenever he has crossed one.
   buildSeaFloor() {
-    const E = HALF + 16, line = []; for (let v = -HALF; v <= HALF; v += 10) line.push(v); for (const o of [16, 34, 50, 70, 95, 125, 160, 560]) { line.push(HALF + o); line.unshift(-HALF - o); }
-    const N = line.length, n = N * N, pos = new Float32Array(n * 3), tc = new Float32Array(n * 3), tn = new Float32Array(n * 3), tl = new Uint8Array(n * 4), idx = [], out = (v) => Math.abs(v) > HALF;
-    const cell = (a, b) => (a + b) / 2;
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-      const v = j * N + i, x = line[i], z = line[j]; tn[v * 3 + 1] = 1; tl[v * 4 + 3] = 0;
-      const gi = clamp(Math.round((z + HALF) / CS), 0, RES) * W1 + clamp(Math.round((x + HALF) / CS), 0, RES);
-      pos[v * 3] = x; pos[v * 3 + 1] = out(x) || out(z) || Math.abs(x) === HALF || Math.abs(z) === HALF ? this.heightAt(x, z) : 0; pos[v * 3 + 2] = z;
-      if (Math.max(Math.abs(x), Math.abs(z)) === E && Math.min(Math.abs(x), Math.abs(z)) < HALF) pos[v * 3 + 1] -= 0.4; // (starts in under the end of the strips, so there is no seam)
-      for (let k = 0; k < 3; k++) tc[v * 3 + k] = this.colors[gi * 3 + k];
-      for (let k = 0; k < 4; k++) tl[v * 4 + k] = this.lieAt[gi * 4 + k];
-      if (i < N - 1 && j < N - 1) { const cx = Math.abs(cell(x, line[i + 1])), cz = Math.abs(cell(z, line[j + 1])); if (Math.max(cx, cz) > E || (cx > HALF && cz > HALF)) idx.push(v, v + N, v + 1, v + N, v + N + 1, v + 1); }
-    }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(tc, 3)); g.setAttribute('normal', new THREE.BufferAttribute(tn, 3)); g.setAttribute('lie', new THREE.BufferAttribute(tl, 4, true)); g.setIndex(idx);
-    const m = new THREE.Mesh(g, this.groundMat); m.renderOrder = 20; m.frustumCulled = false; m.matrixAutoUpdate = false; m.visible = false; this.scene.add(m); this.lieAt = null; return m;
+    const R = 17, S = R * 2 + 1, n = S * S, attr = (T, k, norm) => new THREE.BufferAttribute(new T(n * k), k, norm).setUsage(THREE.DynamicDrawUsage), lies = this.lieAt;
+    const pos = attr(Float32Array, 3), tc = attr(Float32Array, 3), tn = attr(Float32Array, 3), tl = attr(Uint8Array, 4, true), idx = attr(Uint16Array, 1); idx.array = new Uint16Array((S - 1) * (S - 1) * 6); idx.count = idx.array.length;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', pos); g.setAttribute('color', tc); g.setAttribute('normal', tn); g.setAttribute('lie', tl); g.setIndex(idx);
+    const m = new THREE.Mesh(g, this.groundMat); m.renderOrder = 20; m.frustumCulled = false; m.matrixAutoUpdate = false; m.visible = false; this.scene.add(m); this.lieAt = null;
+    let hx = 1e9, hz = 1e9;
+    m.follow = (x, z) => {
+      const mx = Math.round((x + HALF) / CS), mz = Math.round((z + HALF) / CS); if (mx === hx && mz === hz) return; hx = mx; hz = mz;
+      let k = 0; const inside = (i, j) => i >= 0 && i < RES && j >= 0 && j < RES, I = idx.array;
+      if (mx - R < 0 || mx + R > RES || mz - R < 0 || mz + R > RES) {
+        for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+          const v = j * S + i, a = mx - R + i, b = mz - R + j, gi = (clamp(b, 0, RES) * W1 + clamp(a, 0, RES)), sx = (this.nodeAt(a + 1, b) - this.nodeAt(a - 1, b)) / (2 * CS), sz = (this.nodeAt(a, b + 1) - this.nodeAt(a, b - 1)) / (2 * CS), l = Math.hypot(sx, 1, sz);
+          pos.setXYZ(v, -HALF + a * CS, this.nodeAt(a, b), -HALF + b * CS); tn.setXYZ(v, -sx / l, 1 / l, -sz / l);
+          const cx = clamp(a, 0, RES), cz = clamp(b, 0, RES), flat = (i, j) => { const q = this.coast[j * W1 + i]; return q < 0 ? bedDown(-q) : this.heights[j * W1 + i]; }, edge = flat(cx, cz); // (the colour at the edge of the grid, for this height)
+          const tone = this.silt(this.nodeAt(a, b) - Math.max(SEA - 16, edge - Math.hypot(a - cx, b - cz) * CS * FALL)) / this.silt(this.heights[gi] - edge);
+          for (let c = 0; c < 3; c++) tc.array[v * 3 + c] = this.colors[gi * 3 + c] * tone;
+          for (let c = 0; c < 4; c++) tl.array[v * 4 + c] = lies[gi * 4 + c];
+          if (i < S - 1 && j < S - 1 && !inside(a, b)) { I[k++] = v; I[k++] = v + S; I[k++] = v + 1; I[k++] = v + S; I[k++] = v + S + 1; I[k++] = v + 1; }
+        }
+        for (const q of [pos, tc, tn, tl, idx]) q.needsUpdate = true;
+      }
+      g.setDrawRange(0, k);
+    };
+    m.follow(HALF + 60, 0); return m;
   }
 
   buildSky() {
@@ -807,7 +839,7 @@ export class World {
       uniforms: {
         uNoise: { value: noiseMap }, uTime: { value: 0 }, uSky: { value: cloudMap },
         top: { value: new THREE.Color('#3f6f9f') }, mid: { value: new THREE.Color('#93b1c8') }, bottom: { value: new THREE.Color('#dcefff') },
-        sunDir: { value: new THREE.Vector3(0.45, 0.75, 0.35).normalize() }, uCover: { value: 0 }, uLight: { value: 1 }, uThermal: { value: 0 },
+        sunDir: { value: new THREE.Vector3(0.45, 0.75, 0.35).normalize() }, uCover: { value: 0 }, uLight: { value: 1 }, uThermal: { value: 0 }, uGlint: { value: new THREE.Color(1.6, 1.44, 1.12) }, // (the last: what the water throws back of the sun or the moon)
       },
       vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader: `uniform sampler2D uNoise, uSky; uniform float uTime, uCover, uLight, uThermal; uniform vec3 top; uniform vec3 mid; uniform vec3 bottom; uniform vec3 sunDir; varying vec3 vP;
@@ -867,11 +899,11 @@ export class World {
       // cheap animated ripples: perturb the shading normal with a few travelling sine waves
       mat.onBeforeCompile = (sh) => {
         sh.uniforms.uTime = { value: 0 }; sh.uniforms.uNoise = { value: noiseMap }; sh.uniforms.uH = { value: hTex }; surfUniforms(sh);
-        Object.assign(sh.uniforms, { uTop: S.top, uMid: S.mid, uBot: S.bottom, uCover: S.uCover, uThermal: S.uThermal, uShore: { value: new THREE.Color(shoreCol) }, uBed: { value: new THREE.Color(bedCol) } });
+        Object.assign(sh.uniforms, { uTop: S.top, uMid: S.mid, uBot: S.bottom, uCover: S.uCover, uThermal: S.uThermal, uGlint: S.uGlint, uShore: { value: new THREE.Color(shoreCol) }, uBed: { value: new THREE.Color(bedCol) } });
         this.waterUniforms.push(sh.uniforms.uTime);
         sh.vertexShader = 'varying vec3 vWPos;\n' + sh.vertexShader.replace('#include <worldpos_vertex>',
           '#include <worldpos_vertex>\n vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-        sh.uniforms.uMan = { value: this.wake }; sh.fragmentShader = `uniform float uTime, uCover, uThermal; uniform vec4 uMan; uniform sampler2D uNoise, uH; uniform vec3 uTop, uMid, uBot, uShore, uBed; varying vec3 vWPos;${ANY_GLSL}
+        sh.uniforms.uMan = { value: this.wake }; sh.fragmentShader = `uniform float uTime, uCover, uThermal; uniform vec3 uGlint; uniform vec4 uMan; uniform sampler2D uNoise, uH; uniform vec3 uTop, uMid, uBot, uShore, uBed; varying vec3 vWPos;${ANY_GLSL}
           float bedAt(vec2 p) { // the ground under the water, from the height grid
             vec2 f = clamp((p + ${f1(HALF)}) / ${f1(CS)}, 0.0, ${f1(W1 - 1.001)}); ivec2 i = ivec2(f); f -= vec2(i); vec2 past = max(abs(p) - ${f1(HALF)}, 0.0);
             return -${f1(FALL)} * length(past) + mix(mix(texelFetch(uH, i, 0).r, texelFetch(uH, i + ivec2(1, 0), 0).r, f.x), mix(texelFetch(uH, i + ivec2(0, 1), 0).r, texelFetch(uH, i + ivec2(1, 1), 0).r, f.x), f.y);
@@ -910,7 +942,7 @@ export class World {
            vec3 body = mix(uBed * irr * 0.2, outgoingLight, deep);
            float fres = 0.03 + 0.97 * pow(1.0 - facing, 5.0); // Schlick: little at a steep look, a mirror at a grazing one
            outgoingLight = mix(body, mirror, fres * (0.6 + 0.4 * deep)) * (1.0 - uThermal * 0.85);
-           outgoingLight += vec3(1.0, 0.9, 0.7) * pow(max(dot(normal, normalize(eyeW + directionalLights[0].direction)), 0.0), 180.0) * 1.6;
+           outgoingLight += uGlint * (1.0 - uThermal) * pow(max(dot(normal, normalize(eyeW + directionalLights[0].direction)), 0.0), 180.0);
            diffuseColor.a = mix(mix(${sea ? '0.3' : '0.18'}, diffuseColor.a, deep), 0.97, slant * (0.4 + 0.6 * deep));
            ${sea === 2 ? '' : `// the lapping edge: small waves come in and leave a lace of foam that thins and breaks up as it drains back
            float wash = sin(uTime * 0.9 + texture2D(uNoise, vWPos.xz * 0.03).r * 14.0) * 0.5 + 0.5, reach = 0.05 + 0.16 * wash;

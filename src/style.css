@@ -459,6 +459,14 @@ html.touch #app { touch-action: none; }
 #touch .t-side [data-b="nods"] { right: calc(62px + var(--sr)); }
 #touch .t-side [data-b="drone"] { right: calc(14px + var(--sr)); }
 #touch.nods-on [data-b="nods"], #touch.drone [data-b="drone"] { background: rgba(224, 166, 58, 0.22); border-color: #e0a63a; color: #fff; }
+/* and with those on, their gain, down and up */
+#touch .t-side [data-b="gdn"], #touch .t-side [data-b="gup"] { top: 164px; display: none; }
+#touch .t-side [data-b="gdn"] { right: calc(62px + var(--sr)); }
+#touch .t-side [data-b="gup"] { right: calc(14px + var(--sr)); }
+#touch .t-side button span { font-size: 14px; letter-spacing: 0.4px; }
+#touch .t-side button.end { opacity: 0.4; }
+#touch .t-gain { position: absolute; top: 208px; right: calc(14px + var(--sr)); width: 88px; text-align: center; display: none; font-style: normal; font-size: 10px; letter-spacing: 1.4px; opacity: 0.75; pointer-events: none; text-shadow: 0 1px 2px #000; }
+#touch.nods-on .t-side [data-b="gdn"], #touch.nods-on .t-side [data-b="gup"] { display: flex; } #touch.nods-on .t-gain { display: block; }
 #touch.map .t-side { display: none; }
 #touch .t-drawer { position: absolute; left: 50%; top: 58px; transform: translateX(-50%); display: grid; grid-template-columns: repeat(4, 112px); gap: 6px;
   padding: 10px; background: rgba(12, 15, 14, 0.82); border: 1px solid rgba(255, 255, 255, 0.08); }

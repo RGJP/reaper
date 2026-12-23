@@ -8,7 +8,7 @@ import { glow, glintMat, LIGHT_MATS } from './lamps.js';
 import * as THREE from 'three';
 import { Helicopter } from './heli.js';
 import { HEAT } from './body.js';
-import { mulberry32, lerp } from './util.js';
+import { mulberry32, lerp, clamp, damp, smoothstep } from './util.js';
 import { World, HALF } from './world.js';
 import { Underwater } from './underwater.js';
 import { Physics } from './physics.js';
@@ -185,7 +185,7 @@ function settingsHTML() {
 const CONTROL_GROUPS = [
   ['Movement', [['W A S D', 'move'], ['Space', 'jump · vault · climb'], ['Shift', 'sprint'], ['C / Ctrl', 'crouch'], ['X', 'prone'], ['In water', 'C dives · swim where you look · Space up'], ['Q', 'swap shoulder']]],
   ['Combat', [['LMB', 'fire · use item'], ['RMB', 'aim down sights'], ['Q / E', 'lean while aiming'], ['Shift', 'zoom in while aiming'], ['T', 'aiming: mark for your teammate · again: execute'], ['Y', 'clear the mark'], ['R', 'reload'], ['Z', 'semi / full auto'], ['F', 'frag: hold to aim, release'], ['Mouse 3', 'knife takedown'], ['G', 'interrogate from behind · drag body']]],
-  ['Recon & kit', [['Aim / drone', 'enemies get marked on the map'], ['N', 'recon drone'], ['L', 'nods · thermal'], ['1 – 4', 'rifle · SMG · DMR · pistol'], ['V', 'MK18 magnifier in / out'], ['H', 'helicopter beside you'], ['5 – 6', 'dressing · plate'], ['7 8 9', 'frag · smoke · flashbang'], ['0', 'bullet casing: throw it to draw a guard']]],
+  ['Recon & kit', [['Aim / drone', 'enemies get marked on the map'], ['N', 'recon drone'], ['L', 'nods · thermal'], ['[ ]', 'their gain: darker · brighter'], ['1 – 4', 'rifle · SMG · DMR · pistol'], ['V', 'MK18 magnifier in / out'], ['H', 'helicopter beside you'], ['5 – 6', 'dressing · plate'], ['7 8 9', 'frag · smoke · flashbang'], ['0', 'bullet casing: throw it to draw a guard']]],
   ['Vehicles', [['E', 'interact · drive · fly'], ['B', 'call the motorbike'], ['O', 'boat on the nearest water'], ['Heli', 'mouse heading · Space / C up, down'], ['Chute', 'Space opens · A / D steer · S flare']]],
   ['Interface', [['M', 'map · click for a waypoint'], ['J', 'mission briefing'], ['Esc', 'pause']]],
 ];
@@ -193,7 +193,7 @@ const CONTROL_GROUPS = [
 const TOUCH_GROUPS = [
   ['Movement', [['Left thumb', 'move: touch anywhere on the left'], ['Push out', 'past the ring to sprint'], ['▲', 'jump · vault · climb'], ['▼', 'crouch · again for prone · again to stand'], ['In water', '▼ dives · swim where you look · ▼ ▲ down, up']]],
   ['Combat', [['Right thumb', 'look: drag anywhere on the right'], ['Fire', 'hold to fire, drag to aim'], ['Aim', 'aim down sights on / off'], ['Mark', 'aiming: your teammate holds on him'], ['Exec', 'he shoots · so does firing yourself · ✕ clears it'], ['Reload', 'reload'], ['Knife', 'shows when a takedown is on']]],
-  ['Kit', [['Hotbar', 'tap a slot to switch'], ['Use', 'pick up · drive · hold to open · hold to apply a dressing or plate'], ['Grab', 'drag a body · interrogate'], ['2×', 'MK18 magnifier in / out'], ['Nods / Drone', 'under the minimap'], ['⋯', 'bike, fire mode and the rest']]],
+  ['Kit', [['Hotbar', 'tap a slot to switch'], ['Use', 'pick up · drive · hold to open · hold to apply a dressing or plate'], ['Grab', 'drag a body · interrogate'], ['2×', 'MK18 magnifier in / out'], ['Nods / Drone', 'under the minimap'], ['G− G+', 'nods on: darker · brighter, hold to run on'], ['⋯', 'bike, fire mode and the rest']]],
   ['Interface', [['Minimap', 'tap for the map'], ['Map', 'tap to set a waypoint'], ['Objective', 'tap for the briefing'], ['II', 'pause']]],
 ];
 function controlsHTML() {
@@ -453,6 +453,7 @@ class Game {
     this.hemi.color.set(t.sky); (this.hemiCol || (this.hemiCol = new THREE.Color())).copy(this.hemi.color); this.hemi.groundColor.set(t.ground); this.hemi.intensity = this.hemiBase = t.hi * wx.hemi; this.world.skyUniforms.uCover.value = wx.cover;
     this.airSun = this.sun.color.clone(); this.airSky = this.hemi.color.clone(); this.airGround = this.hemi.groundColor.clone(); // (as they are above water: underwater.js tints them)
     const u = this.world.skyUniforms; u.sunDir.value.copy(this.sunDir); u.top.value.set(t.top); u.mid.value.set(t.mid);
+    { const k = 1.6 * (t.light ?? 1) ** 1.5 * (1 - smoothstep(0.05, 0.6, wx.cover || 0)), m = 1 - (t.light ?? 1); u.uGlint.value.setRGB(k * (1 - 0.3 * m), k * (0.9 - 0.08 * m), k * (0.7 + 0.3 * m)); } // no sun or moon on the water through a closed sky
     this.exposure = t.exp * (wx.exp || 1); this.setOptic(this.optic === 'nvg' && !t.night ? 'off' : this.optic); this.sun.shadow.needsUpdate = true;
     this.windowsLit(); // lit windows after dark
     if (this.optic === 'thermal' && this.player) { const s = this.world.biomeAt(this.player.pos.x, this.player.pos.z)[1] || 0; if (Math.abs(s - (this.thSnow || 0)) > 0.05) this.setOptic('thermal'); }
@@ -494,12 +495,35 @@ class Game {
     // white-hot, see body.js) stand out against it; the snow weight where the player is sets how far
     const p = this.player && this.player.pos, snow = th && p ? this.world.biomeAt(p.x, p.z)[1] || 0 : 0;
     this.thSnow = snow;
-    this.renderer.toneMappingExposure = (this.exposure || 1) * (this.nvg ? 7 : th ? (night ? 3.4 : 0.5) * (1 - 0.72 * snow) : 1);
+    this.nvGain = this.nvWant(); this.opticLight();
     this.post.look(mode);
     HEAT.value = th ? 1 : 0;
     for (const m of LIGHT_MATS) m.visible = !th; this.windowsLit();
     if (this.world.skyUniforms) this.world.skyUniforms.uThermal.value = th ? 1 : 0;
     const el = document.getElementById('nvg'); el.classList.toggle('on', mode !== 'off'); el.classList.toggle('thermal', th);
+  }
+  // The tubes turn themselves up where there is less to see by: under cloud, out over dark water, and most of all down in it.
+  nvWant() {
+    const p = this.player, cover = (this.wx && this.wx.cover) || 0; if (!p || !p.pos) return 1;
+    if (p.under) return lerp(4, 13, Math.sqrt(clamp((p.level - p.pos.y) / 14, 0, 1)));
+    return (1.9 + 1.1 * cover) * lerp(1, 1.7, smoothstep(6, -10, this.world.coastAt(p.pos.x, p.pos.z)));
+  }
+  // How bright the picture is drawn, and on top of that the gain he has dialled in himself: G- and G+, five steps either
+  // way, kept apart for night vision and thermal. (A tap is a step; held, it runs on.)
+  get gainKey() { return this.nvg ? 'gainNv' : 'gainTh'; }
+  get gain() { return 1.27 ** (this.optic && this.optic !== 'off' ? this.settings[this.gainKey] || 0 : 0); }
+  opticLight() {
+    const th = this.optic === 'thermal', night = !!(this.tod && this.tod.night);
+    this.renderer.toneMappingExposure = (this.exposure || 1) * (this.nvg ? 7 * this.nvGain : th ? (night ? 3.4 : 0.5) * (1 - 0.72 * (this.thSnow || 0)) : 1) * this.gain;
+  }
+  dialGain(dt) {
+    const I = this.input, up = I.down('BracketRight'), dn = I.down('BracketLeft'), hit = (I.hit('BracketRight') ? 1 : 0) - (I.hit('BracketLeft') ? 1 : 0);
+    if ((this.optic || 'off') === 'off') { this.gainT = 0; return; }
+    let by = hit; if (hit) this.gainT = 0; else if (up !== dn && (this.gainT = (this.gainT || 0) + dt) > 0.4) { this.gainT -= 0.11; by = up ? 1 : -1; }
+    if (!up && !dn) this.gainT = 0; if (!by) return;
+    const k = this.gainKey, was = this.settings[k] || 0, now = clamp(was + by, -5, 5); if (now === was) return;
+    this.settings[k] = now; localStorage.setItem('reaper-settings', JSON.stringify(this.settings)); this.audio.click(); this.opticLight();
+    if (!TOUCH) this.hud.toast(`${this.nvg ? 'Night vision' : 'Thermal'} gain ${now > 0 ? '+' : ''}${now}`);
   }
   // What the frame-rate guard has settled on (perf.js); how much of the picture's size is drawn, it sets itself.
   applyDetail() {
@@ -923,6 +947,8 @@ class Game {
     // a thermal sight sees no further than the eye: what is far off sinks into the same cold grey as the sky behind it
     if (this.optic === 'thermal') fog.color.setRGB(0.05, 0.05, 0.05);
     this.seeFar = fog.far; if (this.deep) this.deep.update(dt, this);
+    if (this.nvg) this.nvGain = damp(this.nvGain, this.nvWant(), 3, dt);
+    if (this.nvg || this.optic === 'thermal') this.opticLight();
     this.world.setSkyHorizon(fog.color);
     this.weather.update(dt, cam, this.world.biomeAt(cam.x, cam.z), this.post.tall, wx ? wx.rain : 0, this.world.houses);
     { const b = this.ownBoat; if (!(b && b.rider)) this.wake.update(dt, this, null, 0); } // (what is left of it fades)
@@ -934,7 +960,7 @@ class Game {
   step(dt) {
     const input = this.input;
     {
-      this.time += dt;
+      this.time += dt; this.dialGain(dt);
       if ((this.clockT = (this.clockT || 0) - dt) <= 0) { this.clockT = 0.5; this.showClock(); }
       if (this.cycle) {
         this.save.clock = (this.clock() + dt * 24 / (20 * 60)) % 24;

@@ -355,7 +355,7 @@ export class Player extends Actor {
     this.sprinting = false; this.crouch = this.prone = false; this.height = 1.8; this.bodyYaw = this.yaw; this.lag.set(0, 0, 0); this.lean = this.leanOff = 0; this.eyeCur = 1.65;
     g.hud.prompt(b.heli ? null : Math.abs(b.speed) < 4 ? `<b>E</b> Get ${b.car || b.boat ? 'out' : 'off'}` : null);
     g.hud.progress(null);
-    if (!b.heli) g.audio.setEngine(b.boat ? Math.abs(b.gas) * 0.3 + Math.abs(b.speed) / 60 : Math.abs(b.speed) / 32, input.down('KeyW') ? 1 : 0, b.car ? 'car' : 'bike');
+    if (!b.heli) g.audio.setEngine(b.boat ? Math.abs(b.speed) / 20 : Math.abs(b.speed) / 32, b.boat ? Math.abs(b.gas) : input.down('KeyW') ? 1 : 0, b.car ? 'car' : b.boat ? 'boat' : 'bike');
     g.loot.autoPickup(this);
     this.animState.riding = true; this.animState.steer = b.steer;
     this.animState.weapon = 'none';

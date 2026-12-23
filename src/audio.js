@@ -20,6 +20,7 @@ const SFX = {
   hit_plate: ['hit_plate0', 'hit_plate1', 'hit_plate2'], hit_metal: ['hit_metal0', 'hit_metal1', 'hit_metal2'], glass: ['glass0', 'glass1', 'glass2'],
   drone_loop: ['drone_loop.wav'], drone_up: ['drone_up'], // a quadcopter: a seamless loop of it flying, and its rotors spinning up
   heli_loop: ['heli_loop.wav'], minigun_loop: ['minigun_loop.wav'], minigun_stop: ['minigun_stop'], // a Huey gunship; an M134 firing and spinning down
+  boat_idle: ['boat_idle.wav'], boat_run: ['boat_run.wav'], boat_wash: ['boat_wash.wav'], // outboards: bubbling in low gear, and flat out; water torn up by a bow
   truck_idle: ['truck_idle.wav'], truck_drive: ['truck_drive.wav'], // a Humvee's diesel, ticking over and under way
   moto_loop: ['moto_loop.wav'], moto_rev: ['moto_rev'], // a Yamaha YZ250 two-stroke: steady running, and a rev
   // the land itself, looped quietly under everything (CC0, OpenGameArt: "park ambiences" for the wind,
@@ -236,6 +237,8 @@ export class Audio {
     this.engA.start(); this.engB.start();
   }
   setEngine(speedFrac, throttle = 0, kind = null) {
+    if (this.ctx && (kind === 'boat' || this.outboard)) this.boatEngine(kind === 'boat', speedFrac, throttle);
+    if (kind === 'boat') { if (this.moto) this.motoEngine(false, 0, 0); if (this.truck) this.truckEngine(false, 0, 0); return; }
     if (this.ctx && (kind === 'car' || this.truck)) this.truckEngine(kind === 'car', speedFrac, throttle);
     if (this.ctx && (kind === 'bike' || this.moto)) return this.motoEngine(kind === 'bike', speedFrac, throttle);
     if (kind === 'car') return;
@@ -463,6 +466,25 @@ export class Audio {
     T.idle.g.gain.setTargetAtTime(on ? 0.3 * (1 - mix) : 0, t, on ? 0.25 : 0.4);
     T.drive.g.gain.setTargetAtTime(on ? (0.22 + throttle * 0.08) * mix : 0, t, on ? 0.25 : 0.4);
     if (!on) { this.truck = null; T.idle.s.stop(t + 2); T.drive.s.stop(t + 2); }
+  }
+  // The assault boat's outboard: a burble at the stern while it lies still, the steady howl of it under way, and over both
+  // the water rushing past, which goes by the speed alone and so is still there when the gas is let go.
+  boatEngine(on, speedFrac, gas) {
+    if (!this.has('boat_idle') || !this.has('boat_run') || !this.has('boat_wash')) return;
+    const c = this.ctx, t = c.currentTime;
+    if (!this.outboard) {
+      if (!on) return;
+      const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1500; f.connect(this.master);
+      const loop = (name, to) => { const s = c.createBufferSource(); s.buffer = this.buf[name][0]; s.loop = true; const g = c.createGain(); g.gain.value = 0; s.connect(g).connect(to); s.start(t, Math.random() * 6); return { s, g }; };
+      this.outboard = { f, idle: loop('boat_idle', f), run: loop('boat_run', f), wash: loop('boat_wash', this.master) };
+    }
+    const B = this.outboard, k = Math.min(1, speedFrac), rev = Math.min(1, gas * 0.45 + k * 0.6), mix = Math.min(1, rev * 1.7), off = on ? 0.15 : 0.4;
+    B.idle.s.playbackRate.setTargetAtTime(0.8 + rev * 0.5, t, 0.25); B.run.s.playbackRate.setTargetAtTime(0.55 + rev * 0.5, t, 0.3);
+    B.f.frequency.setTargetAtTime(1400 + rev * 5000, t, 0.2);
+    B.idle.g.gain.setTargetAtTime(on ? 0.34 * (1 - mix * 0.75) : 0, t, off);
+    B.run.g.gain.setTargetAtTime(on ? (0.2 + gas * 0.12) * mix : 0, t, off);
+    B.wash.g.gain.setTargetAtTime(on ? 0.34 * k * k : 0, t, off); B.wash.s.playbackRate.setTargetAtTime(0.85 + k * 0.3, t, 0.3);
+    if (!on) { this.outboard = null; for (const l of [B.idle, B.run, B.wash]) l.s.stop(t + 2.5); }
   }
   bikeSpawn(mount = false, car = false) {
     if (!this.ctx || car) return; // the truck's engine is simply already running

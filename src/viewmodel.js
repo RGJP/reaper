@@ -264,8 +264,8 @@ export class ViewModel {
     const optic = this.g.optic || 'off', ex = r.toneMappingExposure, base = this.g.exposure || 1;
     this.light(optic);
     RETICLE_NV.value = optic === 'off' ? 0 : 1;
-    if (optic === 'nvg') r.toneMappingExposure = base * 1.6;
-    else if (optic === 'thermal') r.toneMappingExposure = base * 0.35;
+    if (optic === 'nvg') r.toneMappingExposure = base * 1.6 * Math.sqrt(this.g.gain || 1);
+    else if (optic === 'thermal') r.toneMappingExposure = base * 0.35 * Math.sqrt(this.g.gain || 1);
     this.pipMat.uniforms.gain.value = ex / r.toneMappingExposure; // the magnifier's picture keeps the world's exposure, not the gun's
     r.autoClear = false;
     r.clearDepth();

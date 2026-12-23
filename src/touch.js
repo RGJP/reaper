@@ -37,6 +37,7 @@ const ACT = {
   fire: { mouse: true, look: true }, aim: { aim: true }, jump: { hold: 'Space' }, crouch: { hold: 'KeyC', cycle: true },
   reload: { tap: 'KeyR' }, use: { hold: 'KeyE' }, knife: { tap: 'MouseMiddle' }, grab: { tap: 'KeyG' },
   recall: { tap: 'KeyN' }, pause: { pause: true }, more: { more: true },
+  gdn: { hold: 'BracketLeft' }, gup: { hold: 'BracketRight' }, // the goggles' gain
   nods: { tap: 'KeyL' }, drone: { tap: 'KeyN' }, mag: { tap: 'KeyV' }, mark: { tap: 'KeyT' }, unmark: { tap: 'KeyY' },
 };
 // The drawer: everything used now and then.
@@ -58,7 +59,7 @@ export class TouchControls {
     el.id = 'touch'; el.className = 'hidden';
     el.innerHTML = `<div class="t-stick"><i></i></div>
       <div class="t-top">${['more', 'pause'].map((b) => `<button data-b="${b}" aria-label="${b}">${I[b]}</button>`).join('')}</div>
-      <div class="t-side">${['nods', 'drone'].map((b) => `<button data-b="${b}" aria-label="${b}">${I[b]}</button>`).join('')}</div>
+      <div class="t-side">${['nods', 'drone'].map((b) => `<button data-b="${b}" aria-label="${b}">${I[b]}</button>`).join('')}${[['gdn', 'G−', 'gain down'], ['gup', 'G+', 'gain up']].map(([b, t, l]) => `<button data-b="${b}" aria-label="${l}"><span>${t}</span></button>`).join('')}<i class="t-gain"></i></div>
       <div class="t-drawer hidden">${DRAWER.map(([k, l]) => `<button data-k="${k}">${l}</button>`).join('')}</div>
       ${BUTTONS.map(([b, label, cls]) => `<button class="tb t-${cls}" data-b="${b}" aria-label="${b}">${I[b] || ''}${label ? `<span>${label}</span>` : ''}</button>`).join('')}`;
     document.getElementById('bigmap').after(el);
@@ -288,6 +289,9 @@ export class TouchControls {
       + (/<b>(Hold )?E<\/b>/.test(raw) ? 'can-use ' : '') + (/<b>G<\/b>/.test(raw) ? 'can-grab ' : '') + (/Interrogate/.test(raw) ? 'can-talk ' : '') + (/Middle mouse/.test(raw) ? 'can-knife ' : '')
       + (pl.swimming ? 'swim ' : '') + (g.optic && g.optic !== 'off' ? 'nods-on ' : '') + (held && held.kind === 'heal' ? 'heal ' : '') + (this.throwing() ? 'to-throw ' : '') + (this.aimOn ? 'aiming ' : '') + (g.mate && g.mate.on ? 'has-mate ' : '') + (g.recon.inSights ? 'on-target ' : '') + (g.mate && g.mate.on && g.mate.held ? 'has-mark ' : '') + (pl.prone ? 'prone ' : pl.crouch ? 'low ' : '')
       + (held && held.kind === 'weapon' && WEAPONS[held.id].mag3 ? 'has-mag ' : '') + ((pl.flip ? pl.flip.to : pl.magOn) ? 'mag-on ' : '');
+    if (g.optic && g.optic !== 'off') { // what the gain stands at, and which way it can still go
+      const n = g.settings[g.gainKey] || 0; if (n !== this.gainAt) { this.gainAt = n; this.el.querySelector('.t-gain').textContent = `GAIN ${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n)}`; this.btn.gdn.classList.toggle('end', n <= -5); this.btn.gup.classList.toggle('end', n >= 5); }
+    }
     if (ctx !== this.ctx) {
       this.ctx = ctx; this.el.className = ctx;
       // the same button grabs a man to question him, or drags a body: it says which

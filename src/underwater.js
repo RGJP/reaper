@@ -63,7 +63,7 @@ export class Underwater {
 
   show(on, g) {
     if (on === this.on) return; this.on = on; for (const m of [...this.world.sea, this.world.sky]) m.visible = !on; /* (the surface from below is this one's) */ if (!on && g.airSun) { g.sun.color.copy(g.airSun); g.hemi.color.copy(g.airSky); g.hemi.groundColor.copy(g.airGround); }
-    for (const o of [this.top, this.specks, this.bubbles, this.floor]) o.visible = on; this.reef.show(on);
+    for (const o of [this.top, this.specks, this.bubbles, this.floor]) o.visible = on; for (const m of this.world.strips) m.layers.mask = on ? 0 : 1; /* (the patch takes their place) */ this.reef.show(on);
     if (on) this.next = 0; else for (const b of this.bub) b.y = -999;
   }
   // let go of some air at a place
@@ -87,7 +87,7 @@ export class Underwater {
     const T = u.uTint.value.setRGB(lerp(0.38, 0.12, deep), lerp(0.62, 0.32, deep), lerp(0.92, 0.7, deep));
     if (g.airSun) { g.sun.color.copy(g.airSun).multiply(T); g.hemi.color.copy(g.airSky).multiply(T); g.hemi.groundColor.copy(g.airGround).multiply(T); }
     W.uDive.value.set(1, level, 0.75 * light * (1 - 0.8 * (g.wx ? g.wx.cover || 0 : 0)), this.time);
-    this.top.position.set(cam.x, level, cam.z);
+    this.top.position.set(cam.x, level, cam.z); this.floor.follow(cam.x, cam.z);
     const mate = g.mate, two = mate && mate.on && mate.under; this.men = this.men || []; this.men.length = 0; this.men.push(pl.pos); if (two) this.men.push(mate.pos);
     this.reef.lurkers.update(dt, pl.pos, level, !L, this.men);
     // he breathes out now and then, more when he works
