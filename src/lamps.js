@@ -17,6 +17,23 @@ export function glow() {
   return glowTex;
 }
 
+// Sun off a scope's lens: a hard white point, a tight falloff round it and only a breath of glare. Fog is left out, as
+// it would add its own grey to the glow.
+let glintTex = null;
+export function glintMat() {
+  if (!glintTex) {
+    const N = 64, c = document.createElement('canvas'); c.width = c.height = N;
+    const x = c.getContext('2d'), im = x.createImageData(N, N);
+    for (let i = 0; i < N * N; i++) {
+      const r = Math.hypot((i % N) + 0.5 - N / 2, Math.floor(i / N) + 0.5 - N / 2) / (N / 2), edge = Math.max(0, 1 - r);
+      const a = Math.min(1, 1.8 * Math.exp(-((r / 0.19) ** 2)) + 0.24 * Math.exp(-r * 5) * edge);
+      im.data.set([255, 255, 255, Math.round(a * 255)], i * 4);
+    }
+    x.putImageData(im, 0, 0); glintTex = new THREE.CanvasTexture(c);
+  }
+  return new THREE.SpriteMaterial({ map: glintTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false });
+}
+
 // What a floodlight looks like: three lit panels in dark housings, blinding from the front, dimmer from the side, and from
 // behind nothing but the housings. Round each panel the glare the eye makes of it, which goes by how squarely it faces the eye.
 const HEADS = [-0.5, 0, 0.5], TILT = 0.4; // across the bar, and how far they look down (props.js floodlight)

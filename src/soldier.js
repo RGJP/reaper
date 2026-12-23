@@ -10,7 +10,7 @@ import { Actor, GRAV } from './actor.js';
 import { WEAPONS, fireWeapon, ammoFor } from './weapons.js';
 import { seeThrough } from './physics.js';
 import { angleWrap, clamp, damp, pick } from './util.js';
-import { glow, LIGHT_MATS } from './lamps.js';
+import { glintMat, LIGHT_MATS } from './lamps.js';
 import { beam, clipBeam, dropBeam } from './torch.js';
 
 // react: reaction-time multiplier, aim: aim-error multiplier, sight: spotting range, notice: how fast they make you out,
@@ -46,6 +46,14 @@ const LURE = { hold: 15, holdVar: 4, search: 14 };
 // a turn to one side, a hold, across to the other, back towards the front, a look over the shoulder.
 // Never round and round on the spot.
 const SCAN = [-0.75, -0.75, 0.85, 0.85, 0.2, -1.65, -1.65, -0.25], SCAN_STEP = 1.35;
+
+// The glint is a point to the eye at any distance: one size on the screen, whichever camera draws it (bare eyes, a sight's
+// magnified picture), somewhat larger through a glass that gathers more of it, and never less than the lens itself.
+function pointSize(r, scene, cam) {
+  const e = cam.matrixWorld.elements, p = this.position, d = Math.hypot(p.x - e[12], p.y - e[13], p.z - e[14]);
+  const half = Math.tan(cam.fov * Math.PI / 360);
+  this.scale.setScalar(Math.max(0.2, 2 * d * half * 0.026 * Math.max(1, 0.81 / half) ** 0.4)); this.updateMatrixWorld(true);
+}
 
 export class Soldier extends Actor {
   constructor(game, role) {
@@ -88,18 +96,31 @@ export class Soldier extends Actor {
 
 
 
-  // a sniper's scope catches the sun when it is turned your way
-  glint() {
-    const g = this.game, cam = g.camera.position;
-    let on = 0;
-    if (this.alive && !(g.tod && g.tod.night) && !(g.wx && g.wx.cover > 0.7) && this.state !== 'calm' && this.model.root.visible) {
-      const dx = cam.x - this.pos.x, dz = cam.z - this.pos.z, d = Math.hypot(dx, dz);
+  // A sniper's scope catches the sun when it is turned your way: a small hard point of light on the front lens. It comes
+  // up as he settles on you and goes as he turns off, and holds steady in between but for the drift of his aim.
+  glint(dt) {
+    const g = this.game, cam = g.camera, C = cam.position, G = this.glare;
+    let to = 0, d = 0;
+    if (this.alive && this.gun && !(g.tod && g.tod.night) && this.state !== 'calm' && !(this.reloadT > 0) && this.model.root.visible) {
+      const dx = C.x - this.pos.x, dz = C.z - this.pos.z; d = Math.hypot(dx, dz);
       const off = Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw));
-      if (d > 35 && d < 420 && off < 0.22) on = (1 - off / 0.22) * (0.7 + 0.3 * Math.sin(g.time * 9 + this.seed));
-      if (on && !this.glare) { this.glare = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, color: '#fff4dc' })); LIGHT_MATS.add(this.glare.material); this.glare.material.visible = g.optic !== 'thermal'; this.glare.renderOrder = 64; g.scene.add(this.glare); }
-      if (on) { this.eye(this.glare.position); this.glare.position.x -= Math.sin(this.yaw) * 0.25; this.glare.position.z -= Math.cos(this.yaw) * 0.25; this.glare.scale.setScalar(d * 0.022 * on); }
+      if (d > 35 && off < 0.2) {
+        // brightest with the sun at your back, weak with it behind him, next to nothing under cloud
+        const s = g.sunDir, h = Math.hypot(s.x, s.z) || 1, front = (dx * s.x + dz * s.z) / (d * h);
+        to = clamp((0.2 - off) / 0.12, 0, 1) * (0.7 + 0.3 * front) * clamp(1.25 - 1.5 * ((g.wx && g.wx.cover) || 0), 0, 1) * clamp((d - 35) / 15, 0, 1);
+      }
     }
-    if (this.glare) this.glare.visible = on > 0.05;
+    if (!G && to <= 0) return;
+    const S = G || (this.glare = new THREE.Sprite(glintMat()));
+    if (!G) { LIGHT_MATS.add(S.material); S.material.visible = g.optic !== 'thermal'; S.renderOrder = 64; S.visible = false; S.onBeforeRender = pointSize; g.scene.add(S); this.shine = 0; }
+    this.shine = damp(this.shine, to, 9, dt);
+    S.visible = this.shine > 0.02 && !!this.gun && this.model.root.visible;
+    if (!S.visible) return;
+    const t = g.time + this.seed;
+    S.material.opacity = this.shine * (0.94 + 0.04 * Math.sin(t * 0.83) + 0.02 * Math.sin(t * 2.17));
+    S.material.color.set('#ffffff').lerp(g.sun.color, 0.6);
+    this.gun.group.localToWorld(S.position.set(0, 0.165, -0.42)); // the objective (guns.js sniper)
+    S.position.lerp(C, Math.min(0.5, 0.12 / S.position.distanceTo(C)));
   }
   // at night the rifle's weapon light is on
   torch() {
@@ -509,7 +530,7 @@ export class Soldier extends Actor {
     this.animState.weapon = 'rifle'; this.animState.reloading = this.reloadT > 0; this.animState.low = this.calm && !(this.sky && this.sky.t > 0.22); this.animState.sprint = this.role !== 'heavy' && this.vel.x * this.vel.x + this.vel.z * this.vel.z > 13 && !(this.go && this.go.keep);
     this.updateModel(dt);
     this.torch();
-    if (this.role === 'sniper') this.glint();
+    if (this.role === 'sniper') this.glint(dt);
   }
 
   updateBody(dt) {

@@ -4,7 +4,7 @@ import { buzz, setHaptics } from './haptics.js';
 import { makeCanopy } from './canopy.js';
 import { missileMesh } from './airdefence.js';
 import { Torches, beam, dropBeam, torchMats } from './torch.js';
-import { glow, LIGHT_MATS } from './lamps.js';
+import { glow, glintMat, LIGHT_MATS } from './lamps.js';
 import * as THREE from 'three';
 import { Helicopter } from './heli.js';
 import { HEAT } from './body.js';
@@ -510,7 +510,7 @@ class Game {
     for (const id of WEAPON_IDS) for (let k = 0; k < RARITY.length; k++) piece.add(new Gun(id, k, true).group, new Gun(id, k, true, true).group);
     piece.add(buildBikeMesh().root, new THREE.Mesh(caseGeo(), this.campaign.caseMat));
     // and what only shows up later: canopy, missile and flare, weapon lights, glare and light pools
-    const lamp = beam(); piece.add(makeCanopy(), missileMesh(), lamp, new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })));
+    const lamp = beam(); piece.add(makeCanopy(), missileMesh(), lamp, new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })), new THREE.Sprite(glintMat()));
     piece.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: glow(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, polygonOffset: true, polygonOffsetFactor: -4 })));
     const all = []; this.scene.traverse((o) => all.push(o)); sortKinds(all);
     this.camera.position.set(0, 80, 0);
