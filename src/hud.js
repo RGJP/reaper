@@ -56,6 +56,7 @@ export class HUD {
   }
 
   renderMapImage() {
+    const top = Math.max(...this.g.world.lakes.map((l) => l.level));
     const W = this.g.world, N = 900, M = 2 * HALF;
     const c = document.createElement('canvas'); c.width = N; c.height = N;
     const x = c.getContext('2d');
@@ -70,7 +71,7 @@ export class HUD {
       col.convertLinearToSRGB();
       const shade = clamp(0.92 - (hx + hz) * 0.06 + h * 0.0025, 0.6, 1.25);
       let r = col.r * shade, g = col.g * shade, b = col.b * shade;
-      const L = W.lakeAt(wx, wz, 0.95);
+      const L = h < top ? W.lakeAt(wx, wz, 0.95) : null;
       if (L && h < L.level) { if (L.murky) { r = 0.3; g = 0.45; b = 0.33; } else { r = 0.25; g = 0.62; b = 0.85; } }
       const k = (j * N + i) * 4;
       img.data[k] = r * 255; img.data[k + 1] = g * 255; img.data[k + 2] = b * 255; img.data[k + 3] = 255;

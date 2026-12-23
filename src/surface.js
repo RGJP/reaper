@@ -49,15 +49,28 @@ export const loadSky = (base = './') => new Promise((go) => {
   };
 });
 // Fetches the pictures and fills the arrays; until then (or if they cannot be had) everything is plain.
+// The pixels of a set of pictures, one after another: worked out by a worker (unpack.js), or null if it cannot.
+function unpack(urls, size) {
+  return new Promise((go) => {
+    try {
+      if (typeof OffscreenCanvas === 'undefined') { go(null); return; }
+      const w = new Worker(new URL('./unpack.js', import.meta.url), { type: 'module' }), end = (v) => { w.terminate(); go(v); };
+      w.onmessage = ({ data }) => end(data.out || null); w.onerror = () => end(null); w.postMessage({ urls, size });
+    } catch (e) { go(null); }
+  });
+}
+async function unpackHere(urls, size) {
+  const data = new Uint8Array(size * size * 4 * urls.length), c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d', { willReadFrequently: true });
+  const imgs = await Promise.all(urls.map((u) => new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = u; })));
+  imgs.forEach((im, i) => {
+    x.setTransform(1, 0, 0, -1, 0, size); x.drawImage(im, 0, 0, size, size); // (upside down: a texture's rows run upward)
+    data.set(x.getImageData(0, 0, size, size).data, i * size * size * 4);
+  });
+  return data;
+}
 export async function loadSurfaces(base = './', small = false) {
   const load = async (set, tag, suffix, size, srgb) => {
-    const data = new Uint8Array(size * size * 4 * set.length), c = document.createElement('canvas'); c.width = c.height = size;
-    const x = c.getContext('2d', { willReadFrequently: true });
-    const imgs = await Promise.all(set.map((_, i) => new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = `${base}surf/${tag}${i}${suffix}.webp`; })));
-    imgs.forEach((im, i) => {
-      x.setTransform(1, 0, 0, -1, 0, size); x.drawImage(im, 0, 0, size, size); // (upside down: a texture's rows run upward)
-      data.set(x.getImageData(0, 0, size, size).data, i * size * size * 4);
-    });
+    const urls = set.map((_, i) => new URL(`${base}surf/${tag}${i}${suffix}.webp`, document.baseURI).href), data = (await unpack(urls, size)) || (await unpackHere(urls, size));
     const t = new THREE.DataArrayTexture(data, size, size, set.length);
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = srgb ? 4 : 2;
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;

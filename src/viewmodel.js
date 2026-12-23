@@ -247,16 +247,17 @@ export class ViewModel {
     this.scene.environmentIntensity = env + (0.25 * k - env) * dark;
   }
 
+  // reflections for the metal: a soft studio environment, as bright as the daylight around the player
+  studio() {
+    if (this.scene.environment) return; const pm = new THREE.PMREMGenerator(this.g.renderer);
+    this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose();
+  }
   render() {
     const r = this.g.renderer, cam = this.g.camera;
     if (this.cam.aspect !== cam.aspect) { this.cam.aspect = cam.aspect; this.cam.updateProjectionMatrix(); }
     // light the gun from where the sun really is
     this.sun.position.copy(this.g.sunDir).applyQuaternion(_q.copy(cam.quaternion).invert());
-    // reflections for the metal: a soft studio environment, as bright as the daylight around the player
-    if (!this.scene.environment) {
-      const pm = new THREE.PMREMGenerator(r);
-      this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose();
-    }
+    this.studio();
     // through night vision the picture is amplified many times over, and the gun with it unless it is held
     // back: close, it shows dim, as it does through real tubes. Through thermal a gun is cool metal: dark.
     const optic = this.g.optic || 'off', ex = r.toneMappingExposure, base = this.g.exposure || 1;

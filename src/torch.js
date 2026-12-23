@@ -122,7 +122,7 @@ export function clipBeam(m, physics) {
 }
 
 // ---- the real light ----
-const SLOTS = 4;
+export const SLOTS = 4;
 export class Torches {
   constructor(game) {
     this.g = game; this.slots = []; if (!hazeMat) make(); this.glows = new Glows(game.scene);

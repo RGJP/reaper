@@ -34,7 +34,11 @@ function tree(T) {
     for (let q = a; q < b; q++) for (let j = ix[q] * 9, e = 0; e < 9; e++) { const v = T[j + e], k = e % 3; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; }
     out.push(...lo, ...hi, a, b - a); if (b - a <= 12) return;
     const s = [0, 1, 2].map((k) => hi[k] - lo[k]), k = s.indexOf(Math.max(...s)), m = (a + b) >> 1;
-    ix.subarray(a, b).sort((p, q) => mid[p * 3 + k] - mid[q * 3 + k]);
+    for (let l = a, r = b - 1; l < r;) { // the lower half to the front (no need to sort either half)
+      const v = mid[ix[(l + r) >> 1] * 3 + k]; let i = l, j = r;
+      while (i <= j) { while (mid[ix[i] * 3 + k] < v) i++; while (mid[ix[j] * 3 + k] > v) j--; if (i <= j) { const t = ix[i]; ix[i++] = ix[j]; ix[j--] = t; } }
+      if (m <= j) r = j; else if (m >= i) l = i; else break;
+    }
     split(a, m); out[at + 7] = -out.length / 8; split(m, b);
   };
   split(0, n);
@@ -52,8 +56,13 @@ export function rockField(g, m, x, z, ground) {
   const P = g.attributes.position, I = g.index, V = new Float32Array(P.count * 3), v = new THREE.Vector3(), B = [Infinity, -Infinity, Infinity, -Infinity, -Infinity]; let low = Infinity;
   for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(m).toArray(V, i * 3); low = Math.min(low, Math.fround(v.y - 0.01)); if (v.y < ground(v.x, v.z)) continue; B[0] = Math.min(B[0], v.x); B[1] = Math.max(B[1], v.x); B[2] = Math.min(B[2], v.z); B[3] = Math.max(B[3], v.z); B[4] = Math.max(B[4], v.y); }
   if (B[4] === -Infinity) return null;
+  return { type: 'rock', x, z, minX: B[0], maxX: B[1], minZ: B[2], maxZ: B[3], minY: low, maxY: B[4], r: Math.max(B[1] - B[0], B[3] - B[2]) / 2, H: null, raw: { I, V, B, low, count: P.count } };
+}
+// (drawn up the first time somebody comes near)
+function fieldOf(c) {
+  const { I, V, B, low, count } = c.raw; c.raw = null;
   const s = clamp(Math.max(B[1] - B[0], B[3] - B[2]) / 48, 0.08, 0.2), x0 = B[0] - s, z0 = B[2] - s, w = Math.ceil((B[1] - x0) / s) + 2, d = Math.ceil((B[3] - z0) / s) + 2, h = new Float32Array(w * d).fill(low), under = new Float32Array(w * d).fill(Infinity);
-  for (let t = 0, n = I ? I.count : P.count; t < n; t += 3) {
+  for (let t = 0, n = I ? I.count : count; t < n; t += 3) {
     const a = (I ? I.getX(t) : t) * 3, b = (I ? I.getX(t + 1) : t + 1) * 3, c = (I ? I.getX(t + 2) : t + 2) * 3;
     const ax = (V[a] - x0) / s, az = (V[a + 2] - z0) / s, bx = (V[b] - x0) / s, bz = (V[b + 2] - z0) / s, cx = (V[c] - x0) / s, cz = (V[c + 2] - z0) / s, D = (bx - ax) * (cz - az) - (cx - ax) * (bz - az);
     if (Math.abs(D) < 1e-9) continue;
@@ -65,10 +74,11 @@ export function rockField(g, m, x, z, ground) {
     }
   }
   for (let k = 0; k < h.length; k++) if (h[k] > low && under[k] === Infinity) under[k] = -Infinity; // open at the bottom: solid all the way down
-  return { type: 'rock', x, z, minX: B[0], maxX: B[1], minZ: B[2], maxZ: B[3], minY: low, maxY: B[4], r: Math.max(B[1] - B[0], B[3] - B[2]) / 2, H: { x0, z0, s, w, d, h, low, under } };
+  return (c.H = { x0, z0, s, w, d, h, low, under });
 }
 export function rockH(c, x, z) {
-  const H = c.H, u = (x - H.x0) / H.s, v = (z - H.z0) / H.s, i = Math.floor(u), j = Math.floor(v);
+  if (x < c.minX - 0.2 || x > c.maxX + 0.2 || z < c.minZ - 0.2 || z > c.maxZ + 0.2) return -Infinity;
+  const H = c.H || fieldOf(c), u = (x - H.x0) / H.s, v = (z - H.z0) / H.s, i = Math.floor(u), j = Math.floor(v);
   if (i < 0 || j < 0 || i >= H.w - 1 || j >= H.d - 1) return -Infinity;
   const k = j * H.w + i, a = u - i, b = v - j, h = H.h, o = H.low;
   if (h[k] === o && h[k + 1] === o && h[k + H.w] === o && h[k + H.w + 1] === o) return -Infinity;
@@ -128,12 +138,13 @@ export class Physics {
   // Give things that were blocked out roughly, to keep people from walking through them, their true shape for rays:
   // whatever is drawn in each one's space. `drawn`: geometries, placed in the world.
   trueShapes(list, drawn) {
-    const id = new THREE.Matrix4(); for (const g of drawn) if (!g.boundingBox) g.computeBoundingBox();
+    const id = new THREE.Matrix4(), N = drawn.length, B = new Float64Array(N * 6);
+    drawn.forEach((g, i) => { if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox; B.set([b.min.x, b.max.x, b.min.y, b.max.y, b.min.z, b.max.z], i * 6); });
     for (const c of list) {
       if (c.kind !== 'static' || c.shape) continue;
       const x0 = c.minX - 0.1, x1 = c.maxX + 0.1, y0 = c.minY - 0.1, y1 = c.maxY + 0.1, z0 = c.minZ - 0.1, z1 = c.maxZ + 0.1, out = [];
-      for (const g of drawn) {
-        const b = g.boundingBox; if (b.max.x < x0 || b.min.x > x1 || b.max.y < y0 || b.min.y > y1 || b.max.z < z0 || b.min.z > z1) continue;
+      for (let q = 0, o = 0; q < N; q++, o += 6) {
+        if (B[o + 1] < x0 || B[o] > x1 || B[o + 3] < y0 || B[o + 2] > y1 || B[o + 5] < z0 || B[o + 4] > z1) continue; const g = drawn[q];
         const P = g.attributes.position.array, I = g.index ? g.index.array : null, n = g.userData.lods ? g.userData.lods[0].count : I ? I.length : P.length / 3;
         for (let t = 0; t < n; t += 3) {
           const i = (I ? I[t] : t) * 3, j = (I ? I[t + 1] : t + 1) * 3, k = (I ? I[t + 2] : t + 2) * 3;

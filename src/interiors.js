@@ -5,6 +5,7 @@
 // (consoles, vehicles, the commander's spot), and go into the world's merged geometry; screens
 // share one glowing texture atlas, one mesh per building.
 import * as THREE from 'three';
+import { boxGeo } from './quick.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { paint, made } from './props.js';
 
@@ -654,7 +655,7 @@ export class Interiors {
           const [x, z] = toRoom(F, a, b), alongX = F.ux !== 0;
           if (!hidden && Math.max(wa, wb) > 0.12 && y < H - 0.7) occlude(x, z, (alongX ? wa : wb) / 2, (alongX ? wb : wa) / 2, y, y + h);
           if (tiltX || hidden) { // leaning panels go in as meshes; a hidden box is only there to be bumped into
-            if (!hidden) W.fmesh(f, new THREE.BoxGeometry(wa, h, wb).translate(0, h / 2, 0), x, FY + y, z, mat(color), tiltX, F.phi, 0);
+            if (!hidden) W.fmesh(f, boxGeo(wa, h, wb).translate(0, h / 2, 0), x, FY + y, z, mat(color), tiltX, F.phi, 0);
             if (collide) { const R = worldBox({ x0: x - (alongX ? wa : wb) / 2, x1: x + (alongX ? wa : wb) / 2, z0: z - (alongX ? wb : wa) / 2, z1: z + (alongX ? wb : wa) / 2 }); W.physics.add({ type: 'box', kind: 'static', minX: R.minX, maxX: R.maxX, minZ: R.minZ, maxZ: R.maxZ, minY: floor + y, maxY: floor + y + (colH || h) }); }
             return;
           }

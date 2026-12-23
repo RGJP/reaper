@@ -2,6 +2,7 @@
 // chamfered kit. Vertices follow one or two bones, so elbows, knees and hips bend without gaps.
 // Everything is modelled standing straight, arms at the sides, facing -Z, feet at y = 0.
 import * as THREE from 'three';
+import { boxGeo } from './quick.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ANY_GLSL, LAY, MADE_GLSL, SHEEN_GLSL, dress, madeOf, surfUniforms } from './surface.js';
 import { roomLit } from './merge.js';
@@ -123,6 +124,7 @@ export class Sculpt {
     if (geo.index && geo.attributes.position.count < 200 && geo.userData.flat) geo = geo.toNonIndexed();
     const p = geo.attributes.position, n = geo.attributes.normal, base = this.count, c = hex(color), v = V(0, 0, 0), q = new THREE.Matrix3();
     if (m) q.getNormalMatrix(m);
+    const lay = this._l(color, cam);
     for (let i = 0; i < p.count; i++) {
       v.fromBufferAttribute(p, i); if (m) v.applyMatrix4(m);
       this.pos.push(v.x, v.y, v.z);
@@ -132,7 +134,7 @@ export class Sculpt {
       const ax = Math.abs(v.x), az = Math.abs(v.z), ay = Math.abs(v.y);
       this.uv.push((ay > ax && ay > az ? vx : ax > az ? vz : vx) * UVS, (ay > ax && ay > az ? vz : vy) * UVS);
       const k = 1 - shade * Math.max(0, -v.y); // undersides a touch darker
-      this.col.push(c.r * k, c.g * k, c.b * k); this.cam.push(cam); this.lay.push(this._l(color, cam)); this._w(bone);
+      this.col.push(c.r * k, c.g * k, c.b * k); this.cam.push(cam); this.lay.push(lay); this._w(bone);
     }
     if (geo.index) for (let i = 0; i < geo.index.count; i++) this.idx.push(base + geo.index.getX(i));
     else for (let i = 0; i < p.count; i++) this.idx.push(base + i);
@@ -147,7 +149,7 @@ export class Sculpt {
   }
   box(w, h, d, x, y, z, color, bone, { rx = 0, ry = 0, rz = 0, cam = 0 } = {}) {
     const m = new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), V(1, 1, 1));
-    return this.add(new THREE.BoxGeometry(w, h, d), color, bone, { m, cam });
+    return this.add(boxGeo(w, h, d), color, bone, { m, cam });
   }
   // A tapered bar from a to b.
   bar(a, b, r1, r2, color, bone, { seg = 6, cam = 0, flat = 1 } = {}) {
@@ -162,6 +164,7 @@ export class Sculpt {
     const base = this.count, full = to - from === 1, N = seg + 1, pos = [];
     for (const [x, y, z, a, b, bone, color, cam = 0, o = {}] of rings) {
       const c = hex(color), e = 2 / (o.e || 2);
+      const lay = this._l(color, cam);
       for (let i = 0; i < N; i++) {
         const u = from + (to - from) * (i / seg), t = u * Math.PI * 2, ct = Math.cos(t), st = Math.sin(t);
         let px = Math.sign(st) * Math.abs(st) ** e * a, pz = Math.sign(ct) * Math.abs(ct) ** e * b;
@@ -172,7 +175,7 @@ export class Sculpt {
         const last = pos[pos.length - 1];
         this.pos.push(...last); this.nrm.push(0, 0, 0);
         this.uv.push((u - 0.5) * Math.max(a, b) * 6.28 * UVS + x * 3, (along === 'y' ? last[1] : last[2]) * UVS);
-        const k = o.k || 1; this.col.push(c.r * k, c.g * k, c.b * k); this.cam.push(cam); this.lay.push(this._l(color, cam)); this._w(bone);
+        const k = o.k || 1; this.col.push(c.r * k, c.g * k, c.b * k); this.cam.push(cam); this.lay.push(lay); this._w(bone);
       }
     }
     const tri = [];

@@ -1,4 +1,5 @@
 // REAPER: open-world tactical shooter. Two operators, one island, an occupying private army.
+import './quick.js';
 import { buzz, setHaptics } from './haptics.js';
 import { makeCanopy } from './canopy.js';
 import { missileMesh } from './airdefence.js';
@@ -41,6 +42,7 @@ import { Tutorial } from './tutorial.js';
 import { TOUCH, TouchControls } from './touch.js';
 import { lodReady, sortKinds, watch } from './lod.js';
 import { Pace } from './pace.js';
+import { HeadStart, Warmer } from './warm.js';
 import { STILL, SunShadow, WINDOW, slimMap } from './sunshadow.js';
 
 // Muted, slightly cool film grade, done inside every material's own shader so it costs no extra pass.
@@ -253,6 +255,7 @@ class Game {
     const screenAA = !(QUALITY[this.settings.quality] || QUALITY.balanced).post; // (post.js has its own)
     const r = (this.renderer = new THREE.WebGLRenderer({ antialias: screenAA, depth: screenAA, powerPreference: 'high-performance' }));
     r.setSize(innerWidth, innerHeight);
+    r.debug.checkShaderErrors = /[?&]debug/.test(location.search); // (asking after each one costs time)
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
     r.toneMapping = THREE.ACESFilmicToneMapping;
@@ -284,11 +287,12 @@ class Game {
     oc.layers.set(OWN); this.camera.layers.enable(OWN); this.camera.layers.enable(STILL);
     this.scene.add(own); this.scene.add(own.target);
 
+    const Q = QUALITY[this.settings.quality] || QUALITY.balanced, head = new HeadStart(r, this.post, !!Q.post, this.scene, this.camera); pace.early = () => head.ask(this.scene);
     const surf = Promise.all([loadSurfaces(import.meta.env.BASE_URL, this.settings.quality === 'performance'), loadPlants(import.meta.env.BASE_URL), loadDesert(import.meta.env.BASE_URL), loadSky(import.meta.env.BASE_URL)]); // the scanned surfaces, fetched while the island is built
     await lodReady; this.world = new World(this.scene, this.rng); await this.world.build(pace); this.sunShadow = new SunShadow(r, sun, this.world, own, () => [this.player.model.root, this.ownRide]);
     this.weather = new Weather(this.scene);
     this.physics = new Physics(this.world);
-    await this.world.populate(this.physics, pace);
+    pace.early(); await this.world.populate(this.physics, pace); pace.early();
     await pace.step('supplies', 'Stocking supplies');
     this.effects = new Effects(this.scene); this.effects.ground = (x, z, y) => this.physics.groundAt(x, z, y + 0.5, 0.05); this.debris = new Debris(this);
     // a blast close by is felt: harder and longer the nearer it is, nothing past 45 m
@@ -305,6 +309,7 @@ class Game {
     this.scope = new Scope(this);
     this.view = new ViewModel(this);
     this.view.preload(WEAPON_IDS, RARITY.length);
+    this.view.studio(); head.ask(this.view.scene, this.view.scene); pace.early();
     await pace.step('patrols', 'Deploying enemy patrols');
     this.bots = []; // every enemy soldier
     this.campaign = new Campaign(this, this.save);
@@ -348,10 +353,10 @@ class Game {
     this.perf.off = true; // detail always comes first: the frame rate may drop, the grass and the view never do
     this.setupUI();
     this.applySettings();
-    await pace.step('scans', 'Final checks');
+    pace.early(); await pace.step('scans', 'Final checks');
     await surf; this.world.paintFar(r);
     this.torches = new Torches(this); for (const m of torchMats(this.torches)) LIGHT_MATS.add(m);
-    await this.warmUp(pace);
+    head.done(); await this.warmUp(pace); head.letGo();
     this.renderCareer();
     this.stage.cut(this.stage.menuShot(TOD, WX));
     r.setAnimationLoop(() => this.frame());
@@ -359,6 +364,7 @@ class Game {
     await pace.step('settle'); await this.settle();
     this.perf.reset(); this.applyDetail();
     await pace.done('Ready');
+    this.warmer.later(!this.quality.post).then(() => { window.__warm = Math.round(performance.now()); if (!this.quality.post) this.warmer.in(false, () => this.view.warm()); }).catch((e) => console.error('warming up:', e));
     const el = document.getElementById('loading');
     document.getElementById('menu').classList.remove('hidden');
     el.classList.add('done');
@@ -497,7 +503,7 @@ class Game {
   // Draw everything once while the menu loads, so no shader compile or geometry upload
   // interrupts the match the first time something comes into view.
   async warmUp(pace) {
-    const hidden = [], culled = [], r = this.renderer;
+    const r = this.renderer;
     // the player's guns, the motorbike and grenades do not exist yet, so add stand-ins
     const piece = new THREE.Mesh(this.campaign.fragGeo, this.campaign.fragMat);
     piece.castShadow = true; this.scene.add(piece);
@@ -507,55 +513,24 @@ class Game {
     const lamp = beam(); piece.add(makeCanopy(), missileMesh(), lamp, new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })));
     piece.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: glow(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, polygonOffset: true, polygonOffsetFactor: -4 })));
     const all = []; this.scene.traverse((o) => all.push(o)); sortKinds(all);
-    this.scene.traverse((o) => {
-      if (!o.visible) { o.visible = true; hidden.push(o); }
-      if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); }
-    });
     this.camera.position.set(0, 80, 0);
     this.sun.shadow.needsUpdate = true;
     // the point light of a flashbang or of enemy gunfire at night: there from the start, as the number of lights is part of
     // every shader (torch.js)
     const C = this.campaign;
     if (!C.flashLight) { C.flashLight = new THREE.PointLight('#fff6e8', 0, 0.001, 1.6); this.scene.add(C.flashLight); }
-    if (!C.lamps.built) { C.lamps.build(); C.lamps.group.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } }); hidden.push(C.lamps.group); } // (else the first nightfall stalls)
+    if (!C.lamps.built) { C.lamps.build(); C.lamps.group.visible = false; } // (else the first nightfall stalls)
     C.heat.prime(); // (what a thermal sight adds to the world)
-    C.heat.group.traverse((o) => { if (!o.visible) { o.visible = true; hidden.push(o); } if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
     const vm = this.view;
-    vm.scene.traverse((o) => { if (!o.visible) { o.visible = true; hidden.push(o); } if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
-    // Each shader is made afresh for every kind of picture it is used in, on the screen or in a buffer, and one not made here
-    // stalls the game when it is wanted (the first look down the sights took a second, through a scope two). So: all of it
-    // once to the screen, with the world in a scope's eyepiece for the buffer, and once through the finishing pass.
-    const on = this.post.on, gl = r.getContext(), px = new Uint8Array(4);
-    const once = (post, draw) => { this.post.on = post; this.post.begin(); draw(); this.post.end(0); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }; // (reading back waits for the graphics card)
-    const world = () => { this.sun.shadow.needsUpdate = true; r.render(this.scene, this.camera); }, view = () => vm.render();
-    // Most of the time goes to making the shaders, so first a few materials at a time, everything else kept out of the
-    // picture by its layers, and the loading bar let through in between. Lights always stay: how many there are is part
-    // of every shader. Then all of it together, which by now is quick.
-    const masks = new Map(), sort = (scene) => {
-      const kinds = new Map(); scene.traverse((o) => {
-        if (!(o.isMesh || o.isSprite || o.isPoints || o.isLine)) return; masks.set(o, o.layers.mask);
-        const k = [].concat(o.material)[0].uuid + !!o.castShadow + !!o.receiveShadow + !!o.isInstancedMesh; if (!kinds.has(k)) kinds.set(k, []); if (kinds.get(k).length < 3) kinds.get(k).push(o);
-      });
-      return [...kinds.values()];
-    };
-    const jobs = [[world, sort(this.scene)], [view, sort(vm.scene)]], looks = this.quality.post ? [false, true] : [false], total = looks.length * (jobs[0][1].length + jobs[1][1].length); let done = 0;
-    await pace.step('shaders');
-    for (const o of masks.keys()) o.layers.mask = 0;
-    for (const post of looks) for (const [draw, sets] of jobs) for (let i = 0, n = 2; i < sets.length;) {
-      const some = sets.slice(i, i + n), t = performance.now(); i += n; done += some.length;
-      for (const o of some.flat()) o.layers.mask = masks.get(o);
-      once(post, draw);
-      for (const o of some.flat()) o.layers.mask = 0;
-      const ms = performance.now() - t; n = ms < 60 ? Math.min(24, n * 2) : ms > 160 ? Math.max(1, n >> 1) : n;
-      await pace.at(done / total);
-    }
-    for (const [o, m] of masks) o.layers.mask = m;
-    await pace.step('finish'); let nth = 0;
-    for (const post of looks) for (const draw of [world, () => vm.warm()]) { once(post, draw); await pace.at(++nth / looks.length / 2); }
+    // Shaders first, all of them, then everything drawn once: whatever is not ready here stalls the game when it is wanted.
+    // Only for the kind of picture that is played in; the other (goggles) follows while the menu is up. See warm.js.
+    const post = !!this.quality.post, on = this.post.on; vm.studio(); vm.light('off');
+    const W = (this.warmer = new Warmer(r, this.post, [{ scene: this.scene, camera: this.camera, draw: () => r.render(this.scene, this.camera) }, { scene: vm.scene, camera: vm.cam, draw: () => vm.render() }]));
+    await W.now(post, pace);
+    await pace.step('finish');
+    if (post) W.in(post, () => vm.warm());
     this.post.on = on;
     this.scene.remove(piece); dropBeam(lamp);
-    for (const o of hidden) o.visible = false;
-    for (const o of culled) o.frustumCulled = true;
   }
 
   // What the first line of the menu offers: a new campaign, or the one in progress and where it stands.

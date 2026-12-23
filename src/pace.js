@@ -3,9 +3,9 @@
 // between them (at), and the bar glides on at the pace the step is going. Its glide is a CSS one, which the browser
 // carries on with even while a piece keeps the page busy.
 const STEPS = { // milliseconds, a guess: only how they compare matters
-  start: 300, ground: 4000, terrain: 1500, bases: 5000, rocks: 2500, trees: 5000, brush: 3000, litter: 800, join: 5000, supplies: 2500, gear: 1400, patrols: 2300, scans: 800, shaders: 22000, finish: 4000, settle: 900,
+  start: 300, ground: 4000, terrain: 1500, bases: 5000, rocks: 2500, trees: 5000, brush: 3000, litter: 800, join: 5000, supplies: 2500, gear: 1400, patrols: 2300, scans: 800, shaders: 9000, upload: 2500, finish: 2500, settle: 900,
 };
-const FINE = new Set(['ground', 'bases', 'join', 'shaders']); // cut fine enough to tell how far along they are: the bar never runs far ahead of them
+const FINE = new Set(['ground', 'bases', 'join', 'shaders', 'upload']); // cut fine enough to tell how far along they are: the bar never runs far ahead of them
 const KEY = 'reaper-boot', BREATH = 160; // ms of work between two looks at the screen
 const now = () => performance.now();
 const drawn = () => new Promise((go) => { let n = 0; const once = () => { if (!n++) go(); }; setTimeout(once, 250); requestAnimationFrame(() => setTimeout(once)); }); // (the timer is for hidden tabs, which never draw)

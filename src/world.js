@@ -1,6 +1,7 @@
 // The island: a 1.1 km landmass split into five biomes (temperate forest, alpine snow,
 // red-rock desert, swamp and autumn woods) with hills, lakes, dirt paths and named locations.
 import * as THREE from 'three';
+import { boxGeo } from './quick.js';
 import { rockField } from './physics.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { painted, vertexMat, fineMat, roomLit } from './merge.js';
@@ -429,6 +430,7 @@ export class World {
   flatHeight(x, z) {
     let h = this.rawHeight(x, z);
     for (const p of this.pois) {
+      if (Math.abs(x - p.x) >= p.r || Math.abs(z - p.z) >= p.r) continue;
       const d = Math.hypot(x - p.x, z - p.z);
       if (d < p.r) h = lerp(h, p.h, smoothstep(p.r, p.flat || p.r * 0.55, d));
     }
@@ -951,7 +953,7 @@ export class World {
     const key = (lit ? '' : mat.uuid) + '|' + this.chunkOf(cx, cz) + (this._fine ? '|fine' : '');
     let e = this.parts.get(key);
     if (!e) { e = { mat: lit ? (this._fine ? fineMat : vertexMat) : mat, geos: [], k: this.chunkOf(cx, cz), fine: this._fine }; this.parts.set(key, e); }
-    const p = painted(geo, mat, null, !!mat.map); if (this._wall) p.userData.wall = this._wall; if (this._dust != null) dusty(p, this._dust);
+    const p = painted(geo, mat, null, !!mat.map, true); if (this._wall) p.userData.wall = this._wall; if (this._dust != null) dusty(p, this._dust);
     if (this._drawn) { const x = bb.max.x - bb.min.x, y = bb.max.y - bb.min.y, z = bb.max.z - bb.min.z; if ((x > 0.06) + (y > 0.06) + (z > 0.06) > 1) { p.boundingBox = bb.clone(); this._drawn.push(p); } } // (wire stops nothing)
     e.geos.push(p); // a textured material keeps its uv
   }
@@ -959,7 +961,7 @@ export class World {
     const [wx, wz] = rotXZ(lx, lz, f.rot);
     const odd = f.rot & 1, W = odd ? d : w, D = odd ? w : d;
     const cx = f.x + wx, cz = f.z + wz, by = f.y + ly;
-    const g = new THREE.BoxGeometry(W, h, D); g.translate(cx, by + h / 2, cz);
+    const g = boxGeo(W, h, D); g.translate(cx, by + h / 2, cz);
     this.part(g, mat);
     if (collide) { const c = this.physics.add({ type: 'box', minX: cx - W / 2, maxX: cx + W / 2, minY: by, maxY: by + h, minZ: cz - D / 2, maxZ: cz + D / 2, kind }); const p = this.pen && this.pen.get(mat); if (p) c.pen = p; const sf = this.surf && this.surf.get(mat); if (sf) c.surf = sf; }
   }
@@ -1340,10 +1342,10 @@ export class World {
     }
     this.style = null;
     await pace.at(0.9); this.interiors.furnishAll();
-    await pace.step('rocks'); this.buildRocks();
-    await pace.step('trees'); this.buildTrees();
+    pace.early(); await pace.step('rocks'); this.buildRocks();
+    pace.early(); await pace.step('trees'); this.buildTrees();
     await pace.step('brush'); this.buildUnderbrush();
-    await pace.step('litter'); buildLitter(this, { FOREST, SNOW, DESERT, SWAMP, AUTUMN });
+    pace.early(); await pace.step('litter'); buildLitter(this, { FOREST, SNOW, DESERT, SWAMP, AUTUMN });
     await pace.step('join'); await this.finalizeParts(pace);
     this.rooms = new Rooms(this, HALF);
     physics.built = true;

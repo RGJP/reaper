@@ -26,10 +26,12 @@ function bloodTexture() {
       if (R() < 0.25) for (let k = 1; k < 5; k++) balls.push([0.5 + Math.cos(a + k * 0.04) * (d + k * r * 0.8), 0.5 + Math.sin(a + k * 0.04) * (d + k * r * 0.8), r * (1 - k * 0.17)]);
     }
     for (let i = 0; i < 7; i++) { const a = R() * 6.283, d = 0.33 + R() * 0.12; balls.push([0.5 + Math.cos(a) * d, 0.5 + Math.sin(a) * d, 0.007 + R() * 0.014]); }
+    const n = balls.length, DX = new Float64Array(N * n), DY = new Float64Array(N * n), RR = Float64Array.from(balls, (b) => b[2] * b[2]); // (the sums, done once for each row and column)
+    for (let q = 0; q < N; q++) for (let k = 0; k < n; k++) { DX[q * n + k] = ((q + 0.5) / N - balls[k][0]) ** 2; DY[q * n + k] = ((q + 0.5) / N - balls[k][1]) ** 2; }
     for (let py = 0; py < N; py++) for (let px = 0; px < N; px++) {
       const u = (px + 0.5) / N, v = (py + 0.5) / N;
       let f = 0;
-      for (const [bx, by, r] of balls) { const dd = (u - bx) ** 2 + (v - by) ** 2; f += (r * r) / (dd + 1e-6); }
+      for (let k = 0, i = px * n, j = py * n; k < n; k++) f += RR[k] / (DX[i + k] + DY[j + k] + 1e-6);
       // a crisp edge (a pixel or two of anti-aliasing), a thin darker rim where it has started to dry,
       // and a faint mottling over the rest
       const edge = Math.min(1, Math.max(0, (f - 1) / 0.06)), rim = Math.max(0, 1 - (f - 1) / 0.35), mot = 0.96 + 0.04 * Math.sin(u * 9 + Math.sin(v * 7) * 2) * Math.sin(v * 8 + Math.sin(u * 6) * 2);

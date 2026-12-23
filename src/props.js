@@ -2,6 +2,7 @@
 // returns a Group of plain meshes facing -Z, which is either baked into the base's merged
 // geometry (parked scenery) or into a single mesh (things that move or blow up).
 import * as THREE from 'three';
+import { boxGeo } from './quick.js';
 import { LAY } from './surface.js';
 import { jeepBody, jeepGlass, truckBody, truckGlass } from './motorpool.js';
 export { NEAR, twoParts, apc, dusty, doorsOf, jeepBody, jeepGlass, truckBody, truckGlass } from './motorpool.js'; // (the vehicles' bodies)
@@ -30,7 +31,7 @@ made({
 });
 
 export function box(g, c, w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), paint(c));
+  const m = new THREE.Mesh(boxGeo(w, h, d), paint(c));
   m.position.set(x, y, z); m.rotation.set(rx, ry, rz); g.add(m); return m;
 }
 export function cyl(g, c, r1, r2, h, x, y, z, rx = 0, ry = 0, rz = 0, seg = 18) {

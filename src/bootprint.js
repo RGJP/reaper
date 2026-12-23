@@ -24,7 +24,8 @@ function heights() {
   };
   const blur = (a, rad) => { // twice over, along and across (the canvas's own blur is missing on iPhones)
     let s = a; for (let pass = 0; pass < 2; pass++) for (const [dx, dy] of [[1, 0], [0, 1]]) {
-      const o = new Float32Array(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let t = 0; for (let k = -rad; k <= rad; k++) t += s[Math.min(H - 1, Math.max(0, y + k * dy)) * W + Math.min(W - 1, Math.max(0, x + k * dx))]; o[y * W + x] = t / (2 * rad + 1); } s = o;
+      const o = new Float32Array(W * H); const n = dx ? W : H, step = dx ? 1 : W, by = dx ? W : 1; // (a running sum along each row, then each column)
+      for (let l = 0; l < (dx ? H : W); l++) { const a0 = l * by, at = (i) => s[a0 + Math.min(n - 1, Math.max(0, i)) * step]; let t = 0; for (let k = -rad; k <= rad; k++) t += at(k); for (let i = 0; i < n; i++) { o[a0 + i * step] = t / (2 * rad + 1); t += at(i + rad + 1) - at(i - rad); } } s = o;
     } return s;
   };
   const sole = layer((x) => { outline(x); x.fillStyle = '#fff'; x.fill(); });

@@ -28,11 +28,11 @@ export function roomLit(mat) {
 roomLit(vertexMat); roomLit(fineMat);
 
 // Copy of a geometry with the material's colour written into its vertices.
-export function painted(geo, mat, matrix = null, keepUv = false) {
-  const n = geo.attributes.position.count, out = new THREE.BufferGeometry();
-  out.setAttribute('position', geo.attributes.position.clone());
-  out.setAttribute('normal', geo.attributes.normal.clone());
-  if (keepUv) out.setAttribute('uv', geo.attributes.uv.clone());
+export function painted(geo, mat, matrix = null, keepUv = false, mine = false) { // mine: the geometry was made for this, and nobody else has it
+  const n = geo.attributes.position.count, out = new THREE.BufferGeometry(), copy = (a) => (mine ? a : a.clone());
+  out.setAttribute('position', copy(geo.attributes.position));
+  out.setAttribute('normal', copy(geo.attributes.normal));
+  if (keepUv) out.setAttribute('uv', copy(geo.attributes.uv));
   const c = mat.color.clone();
   if (mat.emissive) c.add(mat.emissive.clone().multiplyScalar(mat.emissiveIntensity * 0.5));
   const col = new Float32Array(n * 3);
@@ -42,7 +42,7 @@ export function painted(geo, mat, matrix = null, keepUv = false) {
   // the scan it is made of (surface.js), plus one; 0 is plain paint
   const lay = mat.userData && mat.userData.lay != null ? mat.userData.lay + 1 : 0;
   out.setAttribute('lay', new THREE.BufferAttribute(new Float32Array(n).fill(lay), 1));
-  if (geo.index) out.setIndex(geo.index.clone());
+  if (geo.index) out.setIndex(copy(geo.index));
   else { const ix = []; for (let i = 0; i < n; i++) ix.push(i); out.setIndex(ix); }
   if (matrix) out.applyMatrix4(matrix);
   return out;
