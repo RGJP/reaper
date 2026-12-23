@@ -146,7 +146,6 @@ export class TouchControls {
     else if (a.tap) this.tap(a.tap);
     else if (a.cycle && !this.g.player.riding && !this.g.recon.drone.on) {
       // on foot the down button steps through the stances: standing, crouched, prone, and up again
-      // (a press out of a sprint still slides, and a press during the slide drops flat)
       const pl = this.g.player;
       this.tap(pl.prone || pl.crouch ? 'KeyX' : 'KeyC');
     }

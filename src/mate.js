@@ -131,7 +131,7 @@ export class Mate extends Actor {
   // ---- stance ----
   // 0 standing, 1 crouched, 2 prone: the player's, after a moment of his own, and never quite every time
   takeStance(pl) {
-    const t = this.game.time, s = pl.prone ? 2 : pl.crouch && !pl.sliding ? 1 : 0, sp = Math.hypot(pl.vel.x, pl.vel.z);
+    const t = this.game.time, s = pl.prone ? 2 : pl.crouch ? 1 : 0, sp = Math.hypot(pl.vel.x, pl.vel.z);
     if (s !== this.stanceWant) { this.stanceWant = s; this.stanceAt = t + (s === 2 ? rnd(0.45, 1.15) : s === 1 ? rnd(0.2, 0.7) : rnd(0.35, 1.0)); this.kneelAt = t + rnd(3.5, 7); }
     if (sp > 0.6 || this.moving || this.kneelAt === undefined) this.kneelAt = t + rnd(3, 6.5);
     if (t >= this.stanceAt) this.stance = this.stanceWant;

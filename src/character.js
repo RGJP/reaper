@@ -34,13 +34,6 @@ const REST = [
 // side and the legs drag along together. Let go of, the pulled arm drops above his head.
 const HAULED = { hands: [[-0.34, -0.05], [0.3, 1.1]], feet: [[-0.11, -0.88], [0.12, -0.86]], bend: 0.1 };
 const LET_GO = { hands: [[-0.36, -0.02], [0.34, 1.12]], feet: [[-0.14, -0.86], [0.17, -0.84]], bend: 0.08 };
-// How the tucked leg lies in a slide: thigh out to the side, shin folded in under the other leg.
-const TUCK = (() => {
-  const down = new THREE.Vector3(-0.6, -0.1, -0.79).normalize(), bend = new THREE.Vector3(0.79, 0, -0.6).normalize();
-  const up = down.clone().negate(), side = new THREE.Vector3().crossVectors(up, bend).normalize();
-  bend.crossVectors(side, up);
-  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, up, bend));
-})();
 const SHOULDER = [BONES[3][2], BONES[6][2]].map((p) => new THREE.Vector3(...p));
 const WRISTS = [1, -1].map((s) => new THREE.Vector3(WRIST[0] * s, WRIST[1], WRIST[2]).multiplyScalar(HAND_SIZE)); // from what a hand holds to its wrist
 // how a hand hangs when it is holding nothing
@@ -79,7 +72,7 @@ export class CharacterModel {
     this.handR = new THREE.Group(); this.handR.position.copy(WRISTS[1]).negate(); this.ha[1].add(this.handR);
     this.weaponMount = new THREE.Group(); this.weaponMount.position.set(0.14, 0.4, -0.45); this.torso.add(this.weaponMount);
     this.heal = o.military && !o.noHeal ? new HealAnim(this) : null; // only the player is ever seen healing
-    this.phase = 0; this.step = 0; this.lowT = 0; this.slideAge = 0; this.clock = Math.random() * 9;
+    this.phase = 0; this.step = 0; this.lowT = 0; this.clock = Math.random() * 9;
     this.legs = [0, 1].map(() => ({ q: Q4(), knee: 0, ankle: 0 }));
     this.gy = [0, 0]; this.rdy = 0; this.spr = 0; this.rel = 0; this.armAge = 9; this.armMode = ''; this.throwK = 0;
     this.muzzle = null;
@@ -220,7 +213,7 @@ export class CharacterModel {
     if (F.th >= 1.5) { F.landed = true; s.fallK = 1; return false; } // down: the limp settle from here
     // the knees give as he sags (a gut or leg wound), and his height over his feet with them
     const sag = P.sag * (bk * bk * (3 - 2 * bk)), h = F.h0 * (1 - sag), ca = Math.cos(a), sa = Math.sin(a);
-    s.fellBy = h * sa * SC; // how far the actor moves the body along so the hips stay over its origin (not `slide`: that is a living man's skid, and one who had been shot and came back would do nothing else)
+    s.fellBy = h * sa * SC; // how far the actor moves the body along so the hips stay over its origin
     const g0 = g(0, 0);
     _qt.setFromEuler(_eu.set(up * a + (P.hunch || 0) * bk * 0.3, 0, (P.lean || 0) * bk));
     this.hips.quaternion.slerp(_qt, ks);
@@ -391,13 +384,12 @@ export class CharacterModel {
     if (!s.prone && this.proneT > 0) s = { ...s, prone: true };
     const kneelK = ease(0, 0.45, this.proneT), flatK = ease(0.38, 1, this.proneT); this.flatK = flatK;
     const fade = (r) => 1 - Math.exp(-r * dt), k = fade(16), sp = s.speed;
-    const onFeet = s.mode === 'ground' && !s.riding && !s.prone && !s.chute, vault = onFeet && s.vault ? s.vault : null, slide = onFeet && !!s.slide, air = onFeet && !s.onGround && !vault && !slide;
-    const low = slide || (onFeet && s.crouch && s.onGround), gun = s.mode === 'ground' && s.weapon === 'rifle' && !s.riding ? s.gun : null;
-    const pace = low && !slide ? Math.min(1, sp / 0.9) : 0, run = ease(2, 5, sp), reload = gun && (gun.reloading || s.reloading);
+    const onFeet = s.mode === 'ground' && !s.riding && !s.prone && !s.chute, vault = onFeet && s.vault ? s.vault : null, air = onFeet && !s.onGround && !vault;
+    const low = onFeet && s.crouch && s.onGround, gun = s.mode === 'ground' && s.weapon === 'rifle' && !s.riding ? s.gun : null;
+    const pace = low ? Math.min(1, sp / 0.9) : 0, run = ease(2, 5, sp), reload = gun && (gun.reloading || s.reloading);
     const ready = s.ready ?? (s.low || s.sprint ? 0 : 1); // (a guard's; the player's own is set for him)
     this.rdy += (ready - this.rdy) * fade(11); this.spr += ((s.sprint ? 1 : 0) - this.spr) * fade(7); this.rel += ((reload ? 1 : 0) - this.rel) * fade(10);
     this.lowT = low ? Math.min(1, this.lowT + dt * 4) : 0;
-    this.slideAge = slide ? this.slideAge + dt : 0;
     const rdy = this.rdy, W = this.step * Math.PI * 2, breath = Math.sin(this.clock * 1.5), drop = s.land || 0;
 
     // ---- trunk ----
@@ -406,9 +398,7 @@ export class CharacterModel {
     else if (s.riding) { hipsY = 0.98; hipsZ = 0.17; hipsRX = -0.2; torsoRX = -0.28; headX = 0.02; } // sat on a real-sized bike
     else if (s.chute === 'fall') { hipsY = 1.0; hipsRX = -1.35; torsoRX = 0.3; headX = -0.5; } // belly to earth, arched
     else if (s.chute) { hipsY = 0.98; hipsRX = 0.12; torsoRX = -0.05; headX = -0.15; } // hanging in the harness
-    else if (slide) { // down on the left hip, right leg out in front, left shin folded under it
-      hipsY = 0.23 + Math.sin(this.slideAge * 46) * 0.007; hipsRX = 0.36; hipsRY = 0.3; torsoRX = 0.2; torsoRY = -0.22; torsoRZ = 0.2;
-    } else if (s.prone) {
+    else if (s.prone) {
       const g = s.ground || (() => 0), p = Math.atan(lim(g(0, 0.5) - g(0, -0.5), -0.6, 0.6));
       // the crawl: one full cycle (left knee and right elbow forward, then the other pair) every 1.6 m: slow, heavy pulls
       this.crawl = ((this.crawl || 0) + dt * (sp / (1.6 * SIZE)) * Math.PI * 2) % (Math.PI * 2);
@@ -448,7 +438,7 @@ export class CharacterModel {
     // backs away to the left, hips still open to the right, rather than wrenching them round.
     const blade = this.rdy * (low ? 0.2 : 0.3 * (1 - 0.5 * run)); // the hips' own turn to the right, aiming
     let lt = 0;
-    if (onFeet && !slide && !vault && !s.use && !s.drag && !s.grab && !s.held && sp > 0.3) {
+    if (onFeet && !vault && !s.use && !s.drag && !s.grab && !s.held && sp > 0.3) {
       const a = Math.atan2(s.side ?? 0, s.fwd ?? sp), rb = a - Math.sign(a) * Math.PI;
       const df = Math.abs(a - blade), db = Math.abs(rb - blade);
       this.legBack = this.legBack ? db < df + 0.3 : db < df - 0.3;
@@ -465,7 +455,7 @@ export class CharacterModel {
     if (sit) { hipsY = 0.2 + breath * 0.004; hipsZ = 0.2; hipsRX = 0.12; hipsRY = 0; hipsRZ = 0; torsoRX = -0.32 + breath * 0.02; torsoRY = 0; torsoRZ = 0; }
     if (s.held) { hipsY = 0.9; hipsRX = 0.08; hipsRY = torsoRY = 0; torsoRX = 0.16; headX = 0.35; }
     if (s.grab) { hipsY = 0.93; hipsRX = 0; hipsRY = 0.2; torsoRX = -0.14; torsoRY = -0.1; }
-    if (onFeet && !slide && !vault && !air) hipsY += Math.min(0, this.gy[0], this.gy[1]) - drop * 0.35 * (low ? 0.4 : 1);
+    if (onFeet && !vault && !air) hipsY += Math.min(0, this.gy[0], this.gy[1]) - drop * 0.35 * (low ? 0.4 : 1);
     torsoRX -= drop * 0.5;
     if (s.pick > 0) { torsoRX -= 0.5 * s.pick; headX += 0.4 * s.pick; } // bent over something on the ground
     // A parachute landing: feet together, knees give at once and deep, the body folds forward over them
@@ -520,7 +510,7 @@ export class CharacterModel {
         const mt = this.weaponMount;
         mt.position.lerp(_v.set(0.04, 0.2, -0.2), fade(8)); mt.quaternion.slerp(_q.setFromEuler(_eu.set(-1.25, 0.15, 0.4)), fade(8));
       }
-    } else if (gun) this.holdGun(dt, s, gun, inv, ka, { cock, toss, vault, slide, look, breath, low });
+    } else if (gun) this.holdGun(dt, s, gun, inv, ka, { cock, toss, vault, look, breath, low });
     else if (s.grab) {
       // left hand clamps over the mouth and pulls the head back; the right reaches round to the
       // far side of the throat and sweeps the blade across it in one fast cut, then follows through
@@ -583,9 +573,7 @@ export class CharacterModel {
     }
 
     // ---- legs last, as planted feet depend on where the hips have got to ----
-    const [l] = this.legs;
-    if (slide) { this.plant(1, 0.13, 0.07, -0.86, 0.55); l.q.copy(TUCK); l.knee = -2.15; l.ankle = -0.5; }
-    else if (s.seat) for (const i of [0, 1]) { const o = i ? 1 : -1; this.plant(i, o * 0.13, 0.03, -0.55, 0.15); } // on the pedals
+    if (s.seat) for (const i of [0, 1]) { const o = i ? 1 : -1; this.plant(i, o * 0.13, 0.03, -0.55, 0.15); } // on the pedals
     else if (s.riding) for (const i of [0, 1]) { const o = i ? 1 : -1; this.plant(i, o * 0.22, 0.41, -0.04, 0); }
     else if (s.chute) for (const i of [0, 1]) { const o = i ? 1 : -1, leg = this.legs[i], ff = s.chute === 'fall'; leg.q.setFromEuler(_eu.set(ff ? 0.15 : -0.12 - i * 0.1, 0, o * (ff ? 0.32 : 0.06))); leg.knee = ff ? -1.1 : -0.35 - i * 0.12; leg.ankle = ff ? -0.6 : -0.4; }
     else if (s.prone) {
@@ -614,7 +602,7 @@ export class CharacterModel {
     else if (s.grab) { this.plant(0, -0.14, 0, -0.3, 0); this.plant(1, 0.16, 0, 0.2, -0.3); }
     else this.stride(dt, s, low);
     // quick to follow the planted feet, a moment's ease into a new stance
-    const moving = sp > 0.4 || low, kl = fade(air || vault || slide || s.prone || s.riding || s.chute ? 14 : lerp(16, 48, low ? this.lowT : moving ? 1 : 0.3));
+    const moving = sp > 0.4 || low, kl = fade(air || vault || s.prone || s.riding || s.chute ? 14 : lerp(16, 48, low ? this.lowT : moving ? 1 : 0.3));
     for (const i of [0, 1]) {
       const leg = this.legs[i];
       this.hp[i].quaternion.slerp(leg.q, kl);
@@ -744,14 +732,14 @@ export class CharacterModel {
   }
 
   // The gun: braced in the shoulder and pointed at the target, or carried low across the chest.
-  holdGun(dt, s, gun, inv, ka, { cock, toss, vault, slide, look, breath, low }) {
+  holdGun(dt, s, gun, inv, ka, { cock, toss, vault, look, breath, low }) {
     const mt = this.weaponMount, W = this.step * Math.PI * 2, rel = this.rel, spr = this.spr, run = ease(2, 5, s.speed);
     if (this.dropped) this.dropped = false;
     const up = s.prone ? 1 : Math.max(this.rdy, rel), away = Math.max(1 - lim(s.equip ?? 1, 0, 1), cock * 0.8, vault ? 0.9 : 0), sway = run * (1 - up);
     // which way it points, in the body's space
     _q1.setFromEuler(_ey.set(-0.62 + 0.3 * spr + Math.sin(W * 2) * 0.05 * sway + breath * 0.012, 0.62 + 0.28 * spr + Math.cos(W) * 0.09 * sway, 0.18 + 0.25 * spr));
     const crawling = s.prone ? (this.crawlW || 0) : 0;
-    _qg.setFromEuler(_ey.set(lerp((s.prone ? Math.max(-0.12, s.pitch) : s.pitch) + (s.recoil || 0) * 0.35 - rel * (s.prone ? 0.05 : 0.22), -0.06, crawling), lerp(look * this.rdy + (slide ? 0.3 : 0), Math.sin(this.crawl || 0) * 0.08, crawling), -rel * 0.1 + crawling * 0.35));
+    _qg.setFromEuler(_ey.set(lerp((s.prone ? Math.max(-0.12, s.pitch) : s.pitch) + (s.recoil || 0) * 0.35 - rel * (s.prone ? 0.05 : 0.22), -0.06, crawling), lerp(look * this.rdy, Math.sin(this.crawl || 0) * 0.08, crawling), -rel * 0.1 + crawling * 0.35));
     _qg.copy(_q1.slerp(_qg, up));
     // up against a wall the gun comes back off the shoulder, muzzle up beside the head (high port), so it
     // never goes through the wall; it comes down again as soon as there is room
@@ -787,7 +775,6 @@ export class CharacterModel {
       this.hand(1, _qh, k);
     }
     // left hand
-    if (slide && this.rdy < 0.5) { this.arm(0, this.toTorso(_t3.set(-0.5, 0.1, 0.3)), -1, -0.2, 0.8, 0.2); this.hand(0, null, 0.2); this.armAge = 0.1; return; }
     if (vault) { this.vaultHand(0.35); this.hand(0, null, 0.2); this.armAge = 0.1; return; }
     spot(0, _t3); _qh.copy(_q2);
     // as far along the gun as the arm will go

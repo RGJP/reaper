@@ -93,7 +93,7 @@ export class Stage {
     if (!this.cast) { pl.model.root.visible = m.model.root.visible = false; return; }
     const sway = Math.sin(this.t * 0.31) * 0.5 + Math.sin(this.t * 0.173 + 1) * 0.5;
     pl.setHeld('rifle', h); pl.vel.set(0, 0, 0); pl.look = sway * 0.3;
-    Object.assign(s, { weapon: 'rifle', ready: 0, sprint: false, prone: false, equip: 1, turn: 0, slide: false, grab: 0, use: null, climb: null, vault: null, chute: null, riding: false, seat: null, drag: 0, knife: 0, land: 0, touchdown: 0, throwing: false });
+    Object.assign(s, { weapon: 'rifle', ready: 0, sprint: false, prone: false, equip: 1, turn: 0, grab: 0, use: null, climb: null, vault: null, chute: null, riding: false, seat: null, drag: 0, knife: 0, land: 0, touchdown: 0, throwing: false });
     pl.crouch = false; pl.onGround = true; pl.gun.pose(-1, 9, false); pl.gun.setSuppressed(true); pl.model.root.visible = true; pl.updateModel(dt);
     m.vel.set(0, 0, 0); m.look = Math.sin(this.t * 0.23 + 2) * 0.35; m.crouch = true; m.prone = false; m.pitchWant = 0; m.pose(dt);
   }

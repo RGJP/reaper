@@ -665,12 +665,6 @@ export class Audio {
   heal() { if (this.ctx) { const t = this.ctx.currentTime; this._tone(this.master, t, 0.3, 500, 900, 0.15); } }
   cloth() { if (this.ctx) this._noise(this.master, this.ctx.currentTime, 0.2, 2400 + Math.random() * 800, 0.8, 0.1); }
   gulp() { if (this.ctx) { const t = this.ctx.currentTime; this._tone(this.master, t, 0.09, 190, 90, 0.3); this._tone(this.master, t + 0.08, 0.08, 120, 210, 0.16); } }
-  slide() {
-    if (!this.ctx) return;
-    const t = this.ctx.currentTime;
-    this._noise(this.master, t, 0.9, 700, 0.5, 0.35, 'lowpass');
-    this._noise(this.master, t, 0.5, 2200, 1.2, 0.12);
-  }
   jump() { if (this.ctx) this._noise(this.master, this.ctx.currentTime, 0.06, 500, 1, 0.15); }
   land() { if (this.ctx) this._noise(this.master, this.ctx.currentTime, 0.1, 250, 1, 0.35); }
   // boots, on whatever is underfoot: snow up the mountain, boards or concrete on a structure, else earth and grass
