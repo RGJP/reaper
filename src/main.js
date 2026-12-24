@@ -140,10 +140,10 @@ function todAt(h) {
   o.night = (o.light ?? 1) < 0.45;
   return o;
 }
-const DEFAULTS = { weather: 'dynamic', tod: 'cycle', sens: 1, ads: TOUCH ? 0.64 : 0.7, raw: true, quality: 'high', fps: false, fov: 78, volume: 0.7, ambience: 0.5, difficulty: 'normal', touchSens: 1.6, aimAssist: true, haptics: true, subtitles: false };
+const DEFAULTS = { weather: 'dynamic', tod: 'cycle', sens: 1, ads: TOUCH ? 0.64 : 0.7, raw: true, quality: 'high', fps: false, fov: 78, volume: 0.7, ambience: 0.5, difficulty: 'normal', touchSens: 1.6, aimAssist: true, haptics: true, subtitles: true };
 // Bumped when the defaults change in a way every player should get once: saved settings from before
 // are moved onto the new defaults for those keys (choices made afterwards are kept).
-const SETTINGS_REV = 6, REV_KEYS = { 2: { difficulty: 'easy', quality: 'high' }, 3: { tod: 'cycle' }, 4: TOUCH ? { touchSens: 1.6, ads: 0.64 } : {}, 5: { difficulty: 'normal', tod: 'cycle' } };
+const SETTINGS_REV = 7, REV_KEYS = { 2: { difficulty: 'easy', quality: 'high' }, 3: { tod: 'cycle' }, 4: TOUCH ? { touchSens: 1.6, ads: 0.64 } : {}, 5: { difficulty: 'normal', tod: 'cycle' }, 7: { subtitles: true } };
 function loadSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem('reaper-settings') || '{}'), rev = saved.rev || 1;
