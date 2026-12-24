@@ -80,13 +80,15 @@ when nobody has for eight seconds. In such a fight he uses his MK18, and then he
 - Your kit (ammo, weapons unlocked, medical supplies) is saved with the campaign.
 
 Built with [three.js](https://threejs.org/), [meshoptimizer](https://github.com/zeux/meshoptimizer) (MIT) and [Vite](https://vite.dev/). Every model and
-texture is generated in code. The sounds in `public/sfx` are CC0 or public-domain recordings: the
+texture is generated in code. The sounds in `public/sfx` are CC0 or public-domain recordings, but for one named below: the
 Free Firearm Sound Library (the enemy's guns: `scripts/cut_guns.py`), suppressed shots from freesound.org for the player's (areniporgen's [MP7](https://freesound.org/s/732250/) and [P226](https://freesound.org/s/828790/), qubodup's [army](https://freesound.org/s/184360/) [snipers](https://freesound.org/s/182815/): `scripts/cut_player_guns.py`), Kenney's Impact Sounds and OpenGameArt foley for the weapons; a civil
 defence siren from Wikimedia Commons; Rubberduck's
 [75 CC0 breaking SFX](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) for lamps shot out; and, for the ambience, OpenGameArt's
 [park ambiences](https://opengameart.org/content/park-ambiences) (wind, birds, river and frogs) and
 Wolfgang_'s [Crickets Ambient Noise](https://opengameart.org/content/crickets-ambient-noise-loopable),
-trimmed, filtered and looped.
+trimmed, filtered and looped. One is not CC0: the diver's breathing is cut from
+[Laitesukellus, kuplat / Scuba diving](https://freesound.org/s/349215/) by YleArkisto (Finnish Broadcasting Company), taped under the Baltic Sea in
+1982, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (`scripts/cut_dive.py`).
 
 ## Looks
 
