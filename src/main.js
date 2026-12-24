@@ -50,7 +50,7 @@ import { TOUCH, TouchControls } from './touch.js';
 import { lodReady, sortKinds, watch } from './lod.js';
 import { Pace } from './pace.js';
 import { HeadStart, Warmer } from './warm.js';
-import { STILL, SunShadow, WINDOW, slimMap } from './sunshadow.js';
+import { BLEND, FAR, STILL, SunShadow, WINDOW, slimMap } from './sunshadow.js';
 import { Skyline } from './skyline.js';
 
 // Muted, slightly cool film grade, done inside every material's own shader so it costs no extra pass.
@@ -71,7 +71,15 @@ THREE.ShaderChunk.tonemapping_fragment = `#if defined( TONE_MAPPING )
 		if ( receiveShadow ) {
 			directLight.color *= getShadow( directionalShadowMap[ 1 ], directionalLightShadows[ 1 ].shadowMapSize, 1.0, directionalLightShadows[ 1 ].shadowBias, directionalLightShadows[ 1 ].shadowRadius, vDirectionalShadowCoord[ 1 ] );
 			vec2 win = abs( vDirectionalShadowCoord[ i ].xy - vec2( directionalLightShadow.shadowIntensity, directionalLightShadows[ 1 ].shadowIntensity ) );
-			if ( max( win.x, win.y ) <= ${WINDOW.toFixed(6)} ) directLight.color *= getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, 1.0, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] );
+			float sunNear = 1.0, sunWide = 1.0, wayOut = max( win.x, win.y ) * ${(1 / WINDOW).toFixed(6)};
+			#if NUM_DIR_LIGHT_SHADOWS > 2
+			if ( wayOut > ${BLEND.toFixed(2)} ) { // (the wide map, for what lies further off: sunshadow.js)
+				vec2 off = abs( vDirectionalShadowCoord[ 2 ].xy - vec2( directionalLightShadows[ 2 ].shadowIntensity, directionalLightShadows[ 2 ].shadowRadius ) ) * ${(640 / FAR).toFixed(4)};
+				float rim = max( off.x, off.y ); if ( rim < 1.0 ) sunWide = mix( getShadow( directionalShadowMap[ 2 ], directionalLightShadows[ 2 ].shadowMapSize, 1.0, directionalLightShadows[ 2 ].shadowBias, 1.0, vDirectionalShadowCoord[ 2 ] ), 1.0, smoothstep( 0.8, 1.0, rim ) );
+			}
+			#endif
+			if ( wayOut <= 1.0 ) sunNear = getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, 1.0, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] );
+			directLight.color *= mix( sunNear, sunWide, smoothstep( ${BLEND.toFixed(2)}, 1.0, wayOut ) );
 		}
 		#endif`);
 }
@@ -104,8 +112,8 @@ const TOD = {
 // The weather: how much of the sun gets through, the haze it brings in, and what it does to eyes and ears.
 const WX = {
   clear: { sun: 1, hemi: 1, fog: null, fk: 0, near: 1, far: 1, cover: 0, rain: 0, sight: 1, hear: 1 },
-  overcast: { sun: 0.42, hemi: 1.0, exp: 0.96, fog: '#b8bec3', fk: 0.55, near: 0.7, far: 0.8, cover: 0.75, rain: 0, sight: 0.9, hear: 1 },
-  rain: { sun: 0.25, hemi: 0.82, exp: 0.9, fog: '#9da6ac', fk: 0.7, near: 0.45, far: 0.58, cover: 1, rain: 1, sight: 0.72, hear: 0.6 },
+  overcast: { sun: 0.42, hemi: 1.0, exp: 0.96, fog: '#b8bec3', fk: 0.55, near: 0.75, far: 0.85, cover: 0.75, rain: 0, sight: 0.9, hear: 1 },
+  rain: { sun: 0.25, hemi: 0.82, exp: 0.9, fog: '#9da6ac', fk: 0.7, near: 0.5, far: 0.65, cover: 1, rain: 1, sight: 0.72, hear: 0.6 },
 };
 // Left to itself the weather turns: clear, clouding over, then mostly rain, and back through cloud to clear. Seconds
 // of play each lasts (a day is 20 minutes), and how long one takes to come in over the other.
@@ -307,10 +315,12 @@ class Game {
     own.shadow.bias = -0.0005; own.shadow.normalBias = 0.02;
     oc.layers.set(OWN); this.camera.layers.enable(OWN); this.camera.layers.enable(STILL);
     this.scene.add(own); this.scene.add(own.target);
+    // and a third the shadows of all that stands further off (sunshadow.js)
+    const wide = new THREE.DirectionalLight('#fff', 0); wide.castShadow = true; this.scene.add(wide);
 
     const Q = QUALITY[this.settings.quality] || QUALITY.balanced, head = new HeadStart(r, this.post, !!Q.post, this.scene, this.camera); pace.early = () => head.ask(this.scene);
     const surf = Promise.all([loadSurfaces(import.meta.env.BASE_URL, this.settings.quality === 'performance'), loadPlants(import.meta.env.BASE_URL), loadDesert(import.meta.env.BASE_URL), loadSky(import.meta.env.BASE_URL)]); // the scanned surfaces, fetched while the island is built
-    await lodReady; this.world = new World(this.scene, this.rng); await this.world.build(pace); this.sunShadow = new SunShadow(r, sun, this.world, own, () => [this.player.model.root, this.ownRide]);
+    await lodReady; this.world = new World(this.scene, this.rng); await this.world.build(pace); this.sunShadow = new SunShadow(r, sun, this.world, own, () => [this.player.model.root, this.ownRide], wide);
     this.weather = new Weather(this.scene);
     this.physics = new Physics(this.world);
     pace.early(); await this.world.populate(this.physics, pace); pace.early();
@@ -905,7 +915,7 @@ class Game {
     this.audio.setPaused(paused);
     this.tutorial.update(dt);
     if (!paused) this.step(dt); else this.player.coinAim = this.player.fragAim = false;
-    this.updateAtmosphere(dt);
+    this.updateAtmosphere(dt, smoothstep(12, 90, this.camera.position.y - Math.max(0, this.world.heightAt(this.camera.position.x, this.camera.position.z)))); // (the haze lies low: from a helicopter or a parachute one sees over it)
     this.world.update(dt, this.camera.position, this.seeFar, this.camera); // (what stands ashore stays ready for when a diver comes up)
     this.shadows(this.player.pos);
     const scoped = this.scope.active;
@@ -956,13 +966,13 @@ class Game {
     const k = dt > 0 ? 1 - Math.exp(-1.5 * dt) : 1;
     const local = this.world.fogAt(cam.x, cam.z, this._fogC || (this._fogC = new THREE.Color()));
     this.fogBase.lerp(this._fogC, k);
-    this.fogNear = lerp(this.fogNear ?? local.near, lerp(local.near, 220, high), k);
-    this.fogFar = lerp(this.fogFar ?? local.far, lerp(local.far, 900, high), k);
+    this.fogNear = lerp(this.fogNear ?? local.near, lerp(local.near, 320, high), k);
+    this.fogFar = lerp(this.fogFar ?? local.far, lerp(local.far, 1100, high), k);
     const fog = this.scene.fog, vs = (this.viewNow = lerp(this.viewNow ?? this.viewScale, this.viewScale, k)); // the view distance setting pulls the haze closer
     fog.color.copy(this.fogBase);
     if (this.tod && this.tod.fk) fog.color.lerp(this.todFog, this.tod.fk);
     const wx = this.wx;
-    fog.near = this.fogNear * vs * vs; fog.far = this.fogFar * vs;
+    fog.near = this.fogNear * vs; fog.far = this.fogFar * vs;
     // the weather's haze takes the light of the hour: grey cloud by day, but the same murk is near black
     // at night, never a pale wall on the horizon
     if (wx && wx.fk) {

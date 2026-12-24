@@ -18,6 +18,7 @@ const LINES = [28.4, 53.6, 83.3, 106.4]; // how far out from the shore the bed l
 const srgb = (v) => 255 * Math.pow(clamp(v, 0, 1), 1 / 2.2);
 const canvas = (n) => { const c = document.createElement('canvas'); c.width = c.height = n; return c; };
 
+const SIZE = { truck: 1, heli: 1.35, boat: 1 }, REAL = { truck: 2.7, heli: 4.6, boat: 2.8 }; // vehicles: how big the icon is at the least, against each other; and half of how long they are, in metres
 export class TacMap {
   constructor(g, mini, big) {
     this.g = g; this.mini = mini; this.big = big; this.mctx = mini.getContext('2d'); this.bctx = big.getContext('2d');
@@ -214,6 +215,13 @@ export class TacMap {
     const notch = (q, r, c) => { if (q.a === null) return; ctx.fillStyle = c; ctx.beginPath(); for (const [e, l] of [[0, r + 6], [0.55, r + 1], [-0.55, r + 1]]) ctx.lineTo(q.x + Math.cos(q.a + e) * l, q.y + Math.sin(q.a + e) * l); ctx.closePath(); ctx.fill(); };
     const focus = C.focus(), cur = C.current(), lit = cur || focus;
 
+    // vehicles as they stand, seen from above, at their own size once that is more than the icon's. Where several of a kind
+    // stand so close that they would run into one heap, one stands for them. (Before the sites: their marks lie on top.)
+    { const least = full ? 10 : 8, put = [];
+      for (const v of C.vehicles) {
+        const x = X(v.pos.x), y = Y(v.pos.z), kind = v.heli ? 'heli' : v.boat ? 'boat' : 'truck'; if (v === g.player.ride || v.dead || !seen(x, y)) continue; const r = Math.max(least * SIZE[kind], REAL[kind] * s);
+        if (put.some((q) => q[2] === kind && Math.hypot(q[0] - x, q[1] - y) < r * 1.05)) continue; put.push([x, y, kind]); this.craft(ctx, kind, x, y, v.yaw || 0, r / 10);
+      } }
     for (const b of C.bases) {
       const x = X(b.poi.x), y = Y(b.poi.z), h = (b.poi.half + 4) * s, r = full ? 8 : 5; if (!seen(x, y, h + 30)) continue;
       if (!b.cleared) { ctx.fillStyle = 'rgba(210,45,30,0.16)'; ctx.fillRect(x - h, y - h, h * 2, h * 2); ctx.strokeStyle = 'rgba(235,70,45,0.8)'; ctx.lineWidth = 1.2; ctx.strokeRect(x - h, y - h, h * 2, h * 2); }
@@ -230,15 +238,8 @@ export class TacMap {
     }
     for (const c of C.camps) { const x = X(c.x), y = Y(c.z), r = full ? 6 : 4.5; if (!seen(x, y)) continue; ctx.fillStyle = '#e0a63a'; ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y + r * 0.8); ctx.lineTo(x - r, y + r * 0.8); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#14181a'; ctx.lineWidth = 1; ctx.stroke(); }
 
-
-    // vehicles as they stand, a boat with its bow
-    for (const v of C.vehicles) {
-      const x = X(v.pos.x), y = Y(v.pos.z); if (v === g.player.ride || v.dead || !seen(x, y)) continue; const l = Math.max(4.5, 2.7 * s), w = l * 0.5;
-      ctx.save(); ctx.translate(x, y); ctx.rotate(-(v.yaw || 0)); ctx.beginPath(); if (v.boat) { ctx.moveTo(0, -l * 1.25); ctx.quadraticCurveTo(w * 1.2, -l * 0.3, w, l); ctx.lineTo(-w, l); ctx.quadraticCurveTo(-w * 1.2, -l * 0.3, 0, -l * 1.25); } else ctx.rect(-w, -l, w * 2, l * 2);
-      ctx.closePath(); ctx.fillStyle = '#e6e9dc'; ctx.fill(); ctx.strokeStyle = '#10161a'; ctx.lineWidth = 1.2; ctx.stroke(); ctx.restore();
-    }
     const bk = g.player.bike;
-    if (bk && bk !== g.player.ride && g.player.alive) { const x = X(bk.pos.x), y = Y(bk.pos.z), r = full ? 6 : 4.5; ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#000'; ctx.font = `bold ${r * 1.5}px Arial`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('B', x, y + 0.5); ctx.textBaseline = 'alphabetic'; }
+    if (bk && bk !== g.player.ride && g.player.alive) this.craft(ctx, 'bike', X(bk.pos.x), Y(bk.pos.z), bk.yaw || 0, Math.max(full ? 9.5 : 7.5, 1.1 * s) / 10);
 
     // a man: a dot with a wedge showing which way he faces
     const R = full ? 3.4 : 1.8, Q = full ? 4 : 2.6, man = (x, y, yaw, col, a = 1) => {
@@ -288,6 +289,36 @@ export class TacMap {
     ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = 5; ctx.stroke(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.6; ctx.stroke(); ctx.fillStyle = '#1f86ff'; ctx.fill(); ctx.restore(); notch(q, 7, '#7fc4ff');
   }
 
+  // What stands about, flat and from straight above, twenty units long and pointing up: an armoured 4x4, a helicopter, an
+  // assault boat, his motorbike. Pale, with a dark edge, to stand out on any ground.
+  craft(ctx, kind, x, y, yaw, k) {
+    const body = '#e9ebdf', shade = '#b9bfae', dark = '#1a2126', glass = '#3d5563', path = (...p) => { ctx.beginPath(); p.forEach(([a, b], i) => (i ? ctx.lineTo(a, b) : ctx.moveTo(a, b))); ctx.closePath(); };
+    const box = (c, a, b, w, h, r = 0) => { ctx.fillStyle = c; ctx.beginPath(); ctx.roundRect(a, b, w, h, r); ctx.fill(); }, fill = (c) => { ctx.fillStyle = c; ctx.fill(); }, edge = (w = 1.9) => { ctx.strokeStyle = dark; ctx.lineWidth = w; ctx.stroke(); }, line = (c, w, ...p) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); for (const [a, b, d, e] of p) { ctx.moveTo(a, b); ctx.lineTo(d, e); } ctx.stroke(); };
+    ctx.save(); ctx.translate(x, y); ctx.rotate(-yaw); ctx.scale(k, k); ctx.lineJoin = ctx.lineCap = 'round';
+    if (kind === 'truck') {
+      for (const a of [-6.7, 4.1]) for (const b of [-8, 4.2]) box(dark, a, b, 2.6, 4.4, 0.9); // wheels
+      ctx.beginPath(); ctx.roundRect(-4.6, -10, 9.2, 20, [2.8, 2.8, 1, 1]); edge(1.7); fill(body);
+      line(shade, 0.8, [-2.2, -8.8, -1.9, -5.2], [2.2, -8.8, 1.9, -5.2]); // the bonnet
+      path([-4, -4.6], [4, -4.6], [3.2, -2.2], [-3.2, -2.2]); fill(glass); box(glass, -4.3, -1.6, 0.9, 3.6, 0.3); box(glass, 3.4, -1.6, 0.9, 3.6, 0.3);
+      box(shade, -3.5, 4.3, 7, 4.7, 0.6); line(dark, 0.5, [-3.5, 6.6, 3.5, 6.6]); // the bed
+      ctx.beginPath(); ctx.arc(0, 0.7, 1.7, 0, 7); fill(shade); edge(0.6); line(dark, 0.8, [0, 0.7, 0, -2.6]); // the gun in its ring
+    } else if (kind === 'heli') {
+      line(dark, 1.5, [-3.6, -5.6, -3.6, 2.6], [3.6, -5.6, 3.6, 2.6], [-3.6, -3.6, 3.6, -3.6], [-3.6, 0.8, 3.6, 0.8]); // skids
+      path([-0.9, 1], [0.9, 1], [0.55, 10.6], [-0.55, 10.6]); edge(2); fill(body); path([-2.6, 9], [2.6, 9], [2.3, 10.3], [-2.3, 10.3]); edge(1.4); fill(body); line(dark, 1, [1.5, 9.4, 1.5, 12.6]); // boom, tailplane, tail rotor
+      ctx.beginPath(); ctx.moveTo(0, -8.4); ctx.bezierCurveTo(3.6, -8.4, 3.7, -3.6, 3.2, -0.8); ctx.bezierCurveTo(2.8, 1.8, 1.2, 3.4, 0, 3.4); ctx.bezierCurveTo(-1.2, 3.4, -2.8, 1.8, -3.2, -0.8); ctx.bezierCurveTo(-3.7, -3.6, -3.6, -8.4, 0, -8.4); edge(2); fill(body);
+      ctx.beginPath(); ctx.moveTo(0, -7.6); ctx.bezierCurveTo(2.7, -7.5, 2.8, -5.2, 2.6, -3.9); ctx.quadraticCurveTo(0, -4.9, -2.6, -3.9); ctx.bezierCurveTo(-2.8, -5.2, -2.7, -7.5, 0, -7.6); fill(glass); line(body, 0.6, [0, -7.6, 0, -4.4]);
+      const c = -1, L = 10; ctx.lineCap = 'butt'; for (const [w, col] of [[2.1, dark], [0.95, body]]) line(col, w, ...[0.6, 2.17, 3.74, 5.31].map((a) => [0, c, Math.cos(a) * (L + w * 0.2), c + Math.sin(a) * (L + w * 0.2)])); ctx.beginPath(); ctx.arc(0, c, 1.35, 0, 7); fill(dark); // rotor
+    } else if (kind === 'boat') {
+      const hull = (w, top, end) => { ctx.beginPath(); ctx.moveTo(0, top); ctx.bezierCurveTo(w * 0.75, top + 2.4, w, top + 5.5, w, top + 9); ctx.lineTo(w, end); ctx.lineTo(-w, end); ctx.lineTo(-w, top + 9); ctx.bezierCurveTo(-w, top + 5.5, -w * 0.75, top + 2.4, 0, top); ctx.closePath(); };
+      box(dark, -1.7, 7.4, 3.4, 4.2, 1); hull(4.6, -10.4, 8.6); edge(2); fill(body); hull(2.7, -6.6, 7.6); fill(glass); box(shade, -2.7, -0.6, 5.4, 1.5); box(shade, -2.7, 3.6, 5.4, 1.5); // tube, deck, thwarts, motor
+    } else {
+      box(dark, -1.3, -11.4, 2.6, 8, 1.3); box(dark, -1.5, 3.4, 3, 8, 1.4); // wheels
+      line(dark, 3, [-4.6, -3.7, 0, -5.2], [4.6, -3.7, 0, -5.2]); line(body, 1.2, [-4.4, -3.7, 0, -5.2], [4.4, -3.7, 0, -5.2]); // handlebars
+      ctx.beginPath(); ctx.ellipse(0, -1.9, 2.3, 3.3, 0, 0, 7); edge(1.9); fill('#ffd23f'); ctx.beginPath(); ctx.roundRect(-1.7, 0.6, 3.4, 6.4, 1.6); edge(1.6); fill(body); ctx.beginPath(); ctx.roundRect(-1, 1.6, 2, 4.2, 1); fill(dark); ctx.beginPath(); ctx.arc(0, -6.3, 1.3, 0, 7); fill(body); // tank, seat, headlamp
+    }
+    ctx.restore();
+  }
+
   // the submarines' hall under the sea: its steel roof, and its doors, yellow bars while they are shut
   hall(ctx, X, Y, s) {
     const B = this.g.world.berth; if (!B) return; const { x0, x1, z0, z1, sea: [cz, hw] } = HALL, x = X(AT.x + x0), y = Y(AT.z + z0), w = (x1 - x0) * s, h = (z1 - z0) * s, t = clamp(3 * s, 1.5, 6);
@@ -311,11 +342,11 @@ export class TacMap {
   // what the signs mean, down the right
   margin(ctx, W, H) {
     if (W < H * 1.55) return;
-    const rows = [['You', '#1f86ff', 'arrow'], ['Active mission', `rgb(${AMBER})`, 'spot'], ['Mission', '#c8402c', 'dia'], ['Mission done', '#5f9a5a', 'dia'], ['Bivouac', '#e0a63a', 'tri'], ['Friendly post', '#2f9e58', 'cp'], ['Alarm', '', 'bell'], ['Vehicle', '#e6e9dc', 'box'], ['Sea mine', '#14181a', 'mine']], w = 118, x0 = W - w - 34, y0 = H - rows.length * 17 - 40;
+    const rows = [['You', '#1f86ff', 'arrow'], ['Active mission', `rgb(${AMBER})`, 'spot'], ['Mission', '#c8402c', 'dia'], ['Mission done', '#5f9a5a', 'dia'], ['Bivouac', '#e0a63a', 'tri'], ['Friendly post', '#2f9e58', 'cp'], ['Alarm', '', 'bell'], ['4x4', '', 'truck'], ['Helicopter', '', 'heli'], ['Boat', '', 'boat'], ['Motorbike', '', 'bike'], ['Sea mine', '#14181a', 'mine']], w = 118, x0 = W - w - 34, y0 = H - rows.length * 17 - 40;
     ctx.fillStyle = 'rgba(7,14,18,0.72)'; ctx.fillRect(x0, y0, w, rows.length * 17 + 10); ctx.textAlign = 'left';
     rows.forEach(([n, c, k], i) => {
-      const a = x0 + 14, b = y0 + 14 + i * 17; if (k === 'bell') { this.bell(ctx, a, b, 0.62, false); ctx.fillStyle = '#e6e8e1'; ctx.fillText(n, a + 13, b + 3.5); return; } ctx.beginPath();
-      if (k === 'arrow') { ctx.moveTo(a, b - 6); ctx.lineTo(a + 5, b + 5); ctx.lineTo(a, b + 2.5); ctx.lineTo(a - 5, b + 5); } else if (k === 'dia') { ctx.moveTo(a, b - 5); ctx.lineTo(a + 5, b); ctx.lineTo(a, b + 5); ctx.lineTo(a - 5, b); } else if (k === 'tri') { ctx.moveTo(a, b - 5); ctx.lineTo(a + 5, b + 4); ctx.lineTo(a - 5, b + 4); } else if (k === 'box') ctx.rect(a - 2.5, b - 5, 5, 10); else if (k === 'cp') ctx.rect(a - 6, b - 4, 12, 8); else ctx.arc(a, b, k === 'spot' ? 4 : 3, 0, 7);
+      const a = x0 + 14, b = y0 + 14 + i * 17; if (!c) { if (k === 'bell') this.bell(ctx, a, b, 0.62, false); else this.craft(ctx, k, a, b, k === 'heli' ? 0.5 : -0.9, k === 'heli' ? 0.8 : 0.72); ctx.fillStyle = '#e6e8e1'; ctx.fillText(n, a + 13, b + 3.5); return; } ctx.beginPath();
+      if (k === 'arrow') { ctx.moveTo(a, b - 6); ctx.lineTo(a + 5, b + 5); ctx.lineTo(a, b + 2.5); ctx.lineTo(a - 5, b + 5); } else if (k === 'dia') { ctx.moveTo(a, b - 5); ctx.lineTo(a + 5, b); ctx.lineTo(a, b + 5); ctx.lineTo(a - 5, b); } else if (k === 'tri') { ctx.moveTo(a, b - 5); ctx.lineTo(a + 5, b + 4); ctx.lineTo(a - 5, b + 4); } else if (k === 'cp') ctx.rect(a - 6, b - 4, 12, 8); else ctx.arc(a, b, k === 'spot' ? 4 : 3, 0, 7);
       ctx.closePath(); ctx.fillStyle = c; ctx.fill(); ctx.strokeStyle = k === 'mine' ? '#ff785f' : k === 'spot' ? 'rgba(0,0,0,0.75)' : 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1; ctx.stroke();
       ctx.fillStyle = '#e6e8e1'; ctx.fillText(n, a + 13, b + 3.5);
     });

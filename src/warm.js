@@ -17,8 +17,8 @@ export class HeadStart {
   constructor(renderer, post, on, scene, camera) {
     Object.assign(this, { r: renderer, post, on, camera, seen: new Set(), mats: new Set(), held: new Set() });
     const S = (this.lit = new THREE.Scene()); S.fog = scene.fog;
-    const sun = new THREE.DirectionalLight(), own = new THREE.DirectionalLight(); sun.castShadow = own.castShadow = true;
-    S.add(new THREE.HemisphereLight(), sun, own, new THREE.PointLight('#fff', 0, 0.001)); for (let i = 0; i < SLOTS; i++) S.add(new THREE.SpotLight('#fff', 0, 0.001));
+    const sun = new THREE.DirectionalLight(), own = new THREE.DirectionalLight(), wide = new THREE.DirectionalLight(); sun.castShadow = own.castShadow = wide.castShadow = true;
+    S.add(new THREE.HemisphereLight(), sun, own, wide, new THREE.PointLight('#fff', 0, 0.001)); for (let i = 0; i < SLOTS; i++) S.add(new THREE.SpotLight('#fff', 0, 0.001));
   }
   // lit: another scene, with its own lights, that these belong to
   ask(from, lit = null) {

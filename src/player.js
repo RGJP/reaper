@@ -297,8 +297,8 @@ export class Player extends Actor {
     this.finisher = this.climb = this.vault = this.rest = this.task = null; this.coinAim = this.fragAim = false; this.reloadT = this.useT = this.adsT = this.touchT = 0;
     // (a roof will do to land on; not a tree, a rock or the top of a wall: then it is the open ground right beside it)
     const c = P.blockedAt(x, z, W.heightAt(x, z), 0.4); if (c && (c.type !== 'box' || Math.min(c.maxX - c.minX, c.maxZ - c.minZ) < 1.5)) ({ x, z } = g.campaign.openGround({ x, z }));
-    // he comes in over the ground on his way there, gliding all the time: from the side of the sea, unless that is too far out
-    this.dropTo = { x, z }; { const l = Math.hypot(x, z) || 1, k = l > 740 ? -1 : 1; this.pos.set(x + x / l * 200 * k, 0, z + z / l * 200 * k); this.pos.y = Math.max(P.groundAt(x, z, 1e4), W.waterLevel(x, z)) + 200; this.yaw = this.bodyYaw = this.chuteYaw = Math.atan2(x * k, z * k); this.vel.set(-Math.sin(this.yaw) * 9, -5, -Math.cos(this.yaw) * 9); }
+    // straight over the very spot, to the metre: where he asked to be is where the map shows him, and where he lands
+    this.dropTo = { x, z }; this.pos.set(x, Math.max(P.groundAt(x, z, 1e4), W.waterLevel(x, z)) + 200, z); this.yaw = this.bodyYaw = this.chuteYaw = Math.atan2(x, z); this.vel.set(0, -5, 0);
     this.pitch = -0.35; // (looking inland, and down)
     this.mode = 'ground'; this.onGround = false; this.crouch = this.prone = false; this.chute = 'open'; this.chuteT = 2; this.chuteBank = this.chutePitch = this.turnT = 0;
     g.audio.setEngine(0, 0); g.audio.chute(); g.hud.blackout(1); g.hud.unblack(0.9); // (out of the dark, while the ground there is brought in)

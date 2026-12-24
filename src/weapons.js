@@ -41,10 +41,10 @@ Object.assign(WEAPONS, {
 });
 
 // The heavy machine gun on the 4x4's roof (mate.js, gunner). It is nobody's to carry, so it is in no list of guns.
-export const ROOF_GUN = { name: 'M2', short: 'HMG', dmg: 46, headMul: 1, rate: 8.5, mag: 100, range: 700, falloffStart: 150, falloffMin: 0.75, auto: true, mv: 880, pen: 0.8 };
+export const ROOF_GUN = { name: 'M2', short: 'HMG', dmg: 62, headMul: 1, rate: 9.5, mag: 100, range: 700, falloffStart: 150, falloffMin: 0.75, auto: true, mv: 880, pen: 0.8 };
 Object.defineProperty(WEAPONS, 'hmg', { value: ROOF_GUN, enumerable: false });
 
-export const GRENADES = 5; // of each kind, at every insertion
+export const GRENADES = 10; // of each kind, at every insertion
 export const WEAPON_IDS = Object.keys(WEAPONS);
 // Each gun takes its own round. What the operator can carry of each, and what is issued at insertion.
 export const CALIBRES = {

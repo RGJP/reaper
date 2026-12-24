@@ -74,7 +74,7 @@ class Bandit extends Actor {
     const cam = g.camera.position, d2 = (this.pos.x - cam.x) ** 2 + (this.pos.z - cam.z) ** 2, hs = Math.hypot(this.vel.x, this.vel.z), rl = this.reloadT > 0 ? clamp(1 - this.reloadT / WEAPONS[GUN].reload, 0, 1) : -1;
     s.weapon = this.sat || P.role === 'ops' && this.calm && !this.go ? 'none' : 'rifle'; if (s.weapon === 'none') this.setHeld(null); else this.setHeld('rifle', this.weapon);
     s.use = this.sat ? { kind: 'rest', seat: true, t: 0.5, time: g.time + this.seed, task: true } : null; s.low = this.calm; s.ready = this.aiming ? 1 : 0; s.sprint = hs > 3.8 && !this.aiming; s.reloading = rl >= 0; if (this.gun) { this.gun.pose(rl, g.time - (this.shotAt ?? -9), true); this.gun.takeDrop(); }
-    this.model.root.visible = d2 < Math.min(230, g.scene.fog.far) ** 2 && (d2 > 0.62 * 0.62 || Math.abs(this.pos.y + 1 - cam.y) > 1.4); this.updateModel(dt);
+    this.model.root.visible = d2 < Math.min(320, g.scene.fog.far) ** 2 && (d2 > 0.62 * 0.62 || Math.abs(this.pos.y + 1 - cam.y) > 1.4); this.updateModel(dt);
   }
   walk() {
     const L = this.post.loop, p = L[this.i % L.length], lead = this.post.lead;

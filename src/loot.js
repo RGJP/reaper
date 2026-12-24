@@ -1,6 +1,6 @@
 // Floor loot, supply chests, and pickups.
 import * as THREE from 'three';
-import { createItemModel, HEALS, WEAPONS, ammoFor, CALIBRES } from './weapons.js';
+import { createItemModel, HEALS, WEAPONS, ammoFor, CALIBRES, GRENADES } from './weapons.js';
 import { bakeGeometry, vertexMat } from './merge.js';
 import { weightedIndex, pick } from './util.js';
 import { LAY } from './surface.js';
@@ -207,7 +207,7 @@ export class Loot {
       } else if (gi.item.kind === 'c4') {
         if (player.c4s >= C4_MAX) continue; player.c4s = Math.min(C4_MAX, player.c4s + gi.item.amount);
       } else {
-        if (player.grenades >= 8) continue; player.grenades = Math.min(8, player.grenades + gi.item.amount);
+        if (player.grenades >= GRENADES) continue; player.grenades = Math.min(GRENADES, player.grenades + gi.item.amount);
       }
       this.g.audio.pickup();
       if (gi.spot) { gi.spot.gi = null; gi.spot.at = this.g.time; }

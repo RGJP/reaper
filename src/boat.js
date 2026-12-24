@@ -219,7 +219,7 @@ export class Boat {
   // Left to itself it drifts to a stop and rides the swell; whoever swims against it is kept outside the tubes.
   idle(dt) {
     if (this.dead) { this.renew(); return; }
-    const g = this.game, c = g.camera.position, d2 = (this.pos.x - c.x) ** 2 + (this.pos.z - c.z) ** 2; this.mesh.root.visible = d2 < Math.min(260, g.scene.fog.far) ** 2 && !(g.player.under && d2 > 900);
+    const g = this.game, c = g.camera.position, d2 = (this.pos.x - c.x) ** 2 + (this.pos.z - c.z) ** 2; this.mesh.root.visible = d2 < Math.min(450, g.scene.fog.far) ** 2 && !(g.player.under && d2 > 900);
     if (Math.hypot(this.vel.x, this.vel.z) > 0.03 || Math.abs(this.turn) > 0.01) { this.move(dt, 0, 0, false, false); if (this.dead) return; } else this.vel.set(0, 0, 0);
     if (this.mesh.root.visible) this.pose(dt);
     if (d2 < 900) for (const a of [g.player, g.mate]) if (a && !a.riding && !a.seat && Math.abs(a.pos.y + 0.6 - this.level) < 1.1) {

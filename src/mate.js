@@ -541,12 +541,12 @@ export class Mate extends Actor {
     return true;
   }
   // On the roof of the 4x4, with the heavy machine gun. He only ever fires on men who are already in a fight with the player, so
-  // a quiet approach stays quiet; short bursts, walked in, with a pause to look between them. It keeps heads down more than it
-  // kills: one round of a burst can strike home and most bursts do not, and after a man is down he takes his time over the next.
+  // a quiet approach stays quiet. Then he means it: long bursts, walked onto the man within the first few rounds, a breath between
+  // them, and straight on to the next when he is down. Range, a man running and a car bouncing along all make it harder.
   gunner(dt, b) {
     const g = this.game, T = b.mesh.turret, s = this.animState, G = this.mg && this.mg.car === b ? this.mg : (this.mg = { car: b, yaw: T.ring.rotation.y, pitch: 0, left: 0, cd: 1.2, foeT: 0, foe: null, kick: 0, scan: 0, scanT: 0, rest: 0 });
     b.mesh.root.updateMatrixWorld(true); T.gun.getWorldPosition(_a); const pivot = (G.pivot || (G.pivot = new THREE.Vector3())).copy(_a);
-    if (G.foe && !G.foe.alive) { G.foe = null; G.foeT = Math.max(G.foeT, 0.5); G.left = 0; G.rest = g.time + rnd(3.2, 5.5); if (R() < 0.6) this.say(any(['He\u2019s down.', 'Target down.', 'Got him.'])); }
+    if (G.foe && !G.foe.alive) { G.foe = null; G.foeT = Math.max(G.foeT, 0.25); G.left = 0; G.rest = g.time + rnd(0.5, 1.0); if (R() < 0.6) this.say(any(['He\u2019s down.', 'Target down.', 'Got him.'])); }
     if ((G.foeT -= dt) <= 0) {
       G.foeT = 0.4; let best = null, bs = 1e9; const was = G.foe;
       for (const q of g.bots) {
@@ -554,7 +554,7 @@ export class Mate extends Actor {
         const d = q.pos.distanceTo(pivot); if (d > ROOF.far || d < ROOF.near) continue;
         const sc = d - (q.visible ? 30 : 0) - (q === was ? 25 : 0); if (sc < bs && this.clearTo(pivot, q)) { bs = sc; best = q; }
       }
-      if (best !== was) { G.foe = best; G.left = 0; if (best) { G.cd = Math.max(G.cd, rnd(0.6, 1.1)); if (g.time - (G.metAt ?? -99) > 12) this.say(`Contact, ${bearing(best.pos, g.player.pos)}. On the gun.`); G.metAt = g.time; } }
+      if (best !== was) { G.foe = best; G.left = 0; if (best) { G.cd = Math.max(G.cd, rnd(0.3, 0.55)); if (g.time - (G.metAt ?? -99) > 12) this.say(`Contact, ${bearing(best.pos, g.player.pos)}. On the gun.`); G.metAt = g.time; } }
     }
     // where it is wanted, as the car has it: on him, or slowly from side to side over the bonnet
     let yaw, pitch = 0; const f = G.foe;
@@ -562,24 +562,24 @@ export class Mate extends Actor {
       f.chest(_b); const tof = _b.distanceTo(pivot) / WEAPONS.hmg.mv; _b.x += f.vel.x * tof; _b.z += f.vel.z * tof;
       _d.copy(_b).sub(pivot).applyQuaternion(_q.copy(b.mesh.body.getWorldQuaternion(_q)).invert()); yaw = Math.atan2(-_d.x, -_d.z); pitch = Math.atan2(_d.y, Math.hypot(_d.x, _d.z));
     } else { if ((G.scanT -= dt) <= 0) { G.scanT = rnd(2.2, 4.5); G.scan = rnd(-0.6, 0.6); } yaw = G.scan; }
-    const off = angleWrap(yaw - G.yaw), top = f ? 2.4 : 0.6; G.yaw = angleWrap(G.yaw + clamp(off * (1 - Math.exp(-7 * dt)), -top * dt, top * dt));
+    const off = angleWrap(yaw - G.yaw), top = f ? 3.2 : 0.6; G.yaw = angleWrap(G.yaw + clamp(off * (1 - Math.exp(-7 * dt)), -top * dt, top * dt));
     G.pitch = damp(G.pitch, clamp(pitch, -0.24, 0.6), 8, dt); G.kick *= Math.exp(-18 * dt);
     T.ring.rotation.y = G.yaw; T.gun.rotation.x = G.pitch + G.kick * 0.012; T.slide.position.z = G.kick * 0.03;
     // his hands stay on the grips: 0.4 behind the pintle, as the figure standing on the step has it
     s.grip = [T.gun.position.y - T.stand.position.y + 0.04 - Math.sin(G.pitch) * 0.4, T.gun.position.z - T.stand.position.z + Math.cos(G.pitch) * 0.4 + G.kick * 0.03]; s.lay = G.pitch;
     G.cd -= dt; if (!f || g.time < G.rest || G.cd > 0 || Math.abs(angleWrap(yaw - G.yaw)) > 0.05 || Math.abs(clamp(pitch, -0.24, 0.6) - pitch) > 0.02) return;
     const d = _b.distanceTo(pivot);
-    if (!(G.left > 0)) { // a new burst: how long, and whether any of it will strike him
+    if (!(G.left > 0)) { // a new burst: how long, and how well it is laid
       if (!this.clearTo(pivot, f)) { G.cd = 0.4; return; }
-      G.left = G.n = 4 + ((R() * 2) | 0); G.way = R() < 0.5 ? -1 : 1;
-      const p = clamp(0.5 - d / 260, 0.16, 0.44) * (1 - 0.45 * clamp(Math.abs(b.speed) / 14, 0, 1)) * (Math.hypot(f.vel.x, f.vel.z) > 2 ? 0.7 : 1); G.hit = R() < p ? 1 + ((R() * 3) | 0) : 0; // (how many rounds from the end the one that does is)
+      G.left = G.n = 9 + ((R() * 6) | 0); G.way = R() < 0.5 ? -1 : 1;
+      G.aim = clamp(0.38 - d / 450, 0.11, 0.33) * (1 - 0.4 * clamp(Math.abs(b.speed) / 14, 0, 1)) * (Math.hypot(f.vel.x, f.vel.z) > 2 ? 0.75 : 1); // (the chance of each round, once he is on)
       g.campaign.noise(pivot, 85, true); // (nobody within earshot mistakes it for anything else)
     }
-    b.mesh.root.updateMatrixWorld(true); T.muzzle.getWorldPosition(_a); if (G.left !== G.hit) { const out = G.way * rnd(0.75, 1.1 + G.left * 0.3); _c.subVectors(_b, _a).cross(UP).normalize(); _b.addScaledVector(_c, out); _b.y += rnd(-1.1, 0.35); }
+    b.mesh.root.updateMatrixWorld(true); T.muzzle.getWorldPosition(_a); const on = clamp((G.n - G.left) / 4, 0, 1); if (R() > G.aim * on) { const out = (R() < 0.75 ? G.way : -G.way) * rnd(0.55, 1.0 + (1 - on) * 1.6); _c.subVectors(_b, _a).cross(UP).normalize(); _b.addScaledVector(_c, out); _b.y += rnd(-1.1, 0.35); }
     _d.copy(_b).sub(_a).normalize();
     const by = G.by || (G.by = { isPlayer: false, mate: true, suppressed: false, alive: true, name: MATE, pos: this.pos, vel: b.vel, model: { muzzle: T.muzzle, root: b.mesh.root }, muzzle: (o) => T.muzzle.getWorldPosition(o) });
-    fireWeapon(g, by, _a.clone(), _d.clone(), { id: 'hmg', rarity: 0 }, { zero: d, tracer: G.left === G.n || G.left === 1 });
-    G.kick = 1; G.left--; G.cd = G.left > 0 ? 1 / WEAPONS.hmg.rate : rnd(1.5, 2.6);
+    fireWeapon(g, by, _a.clone(), _d.clone(), { id: 'hmg', rarity: 0 }, { zero: d, tracer: (G.n - G.left) % 3 === 0 });
+    G.kick = 1; G.left--; G.cd = G.left > 0 ? 1 / WEAPONS.hmg.rate : rnd(0.55, 1.1);
   }
   // Can he see him from up there?
   clearTo(from, b) {

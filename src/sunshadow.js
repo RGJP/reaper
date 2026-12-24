@@ -17,9 +17,55 @@ export function slimMap(n) {
   d.format = THREE.DepthFormat; d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter; return t;
 }
 
+// Beyond that window, out to FAR metres: a second map, coarse and wide, of all that never moves, so that a shadow is there long
+// before one walks up to it. Over the last metres of the window the one gives way to the other (BLEND, a share of the window), and
+// the wide one fades out at the end of its reach. It is drawn a few things a frame into a map that nobody sees yet, and shown
+// when it is whole: walking never waits for it.
+export const FAR = 250, BLEND = 0.8;
+const WIDE = 320, STEP = 45, BATCH = 14;
+class WideShadow {
+  constructor(renderer, light, world) {
+    this.r = renderer; this.light = light; this.world = world; this.X = new THREE.Vector3(1, 0, 0); this.Y = new THREE.Vector3(0, 1, 0); this.dir = new THREE.Vector3(); this.at = new THREE.Vector3(1e9, 0, 0); this.job = null; this.seen = -1; this.size = 0; this.age = 0; this.trees = [];
+    const b = (this.back = new THREE.DirectionalLight('#fff', 0)), c = b.shadow.camera; c.left = c.bottom = -WIDE; c.right = c.top = WIDE; c.near = 1; c.far = 1100; c.layers.set(STILL); c.layers.enable(3); c.updateProjectionMatrix();
+    light.shadow.bias = -0.0003; light.shadow.normalBias = 0.3; light.shadow.radius = 1; light.shadow.autoUpdate = false; light.shadow.needsUpdate = false;
+  }
+  make(n) { this.size = n; for (const l of [this.back, this.light]) { const s = l.shadow; s.mapSize.set(n, n); if (s.map) { s.map.depthTexture.dispose(); s.map.dispose(); } s.map = slimMap(n); } this.job = null; this.at.set(1e9, 0, 0); }
+  // what throws them: the island's pieces that reach into it, and every tree and bush
+  list(at) {
+    const W = this.world, L = [], R = WIDE * 1.15, near = (x, z, r) => (x - at.x) ** 2 + (z - at.z) ** 2 < (R + r) ** 2;
+    for (const c of W.culled) if (c.obj.castShadow && !(c.maxDist && c.maxDist < 200) && near(c.x, c.z, c.r)) L.push(c.obj);
+    if (!this.trees.length) for (const g of W.groves) if (g.shade.isMesh) { const m = new THREE.InstancedMesh(g.shade.geometry, g.shade.material, g.entries.length); m.castShadow = true; m.frustumCulled = false; m.layers.set(3); if (g.shade.customDepthMaterial) m.customDepthMaterial = g.shade.customDepthMaterial; this.trees.push({ m, g }); }
+    for (const { m, g } of this.trees) { let n = 0; for (const e of g.entries) if (near(e.x, e.z, 0)) m.setMatrixAt(n++, e.m); m.count = n; if (!n) continue; m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, n * 16); m.instanceMatrix.needsUpdate = true; L.push(m); }
+    return L;
+  }
+  aim(focus, dir, n) {
+    if (this.size !== n) this.make(n);
+    const off = Math.hypot(focus.x - this.at.x, focus.y - this.at.y, focus.z - this.at.z), W = this.world, stir = W.stirred - W.passing; this.age++;
+    if (!this.job && (off > STEP || dir.distanceToSquared(this.dir) > 3e-4 || (stir !== this.seen && this.age > 60)) || this.job && focus.distanceTo(this.job.at) > WIDE - FAR + 60) {
+      const b = this.back, at = focus.clone(); b.target.position.copy(at); b.position.copy(at).addScaledVector(dir, 550); b.updateMatrixWorld(); b.target.updateMatrixWorld(); this.seen = stir; this.age = 0;
+      this.job = { at, dir: dir.clone(), L: this.list(at), i: 0, now: off > WIDE - FAR + 60 }; // (now: he is suddenly somewhere else, or it is the first)
+    }
+    // where he is in the map that is shown: handed to the shaders as its shadow's `intensity` and `radius`
+    const S = this.light.shadow; _c.copy(focus).applyMatrix4(S.matrix); S.intensity = _c.x; S.radius = _c.y;
+  }
+  // some more of it (from inside the shadow pass: draw is three.js's own)
+  work(draw, M, only, camera) {
+    const J = this.job; if (!J) return; const r = this.r, clear = r.clear;
+    do {
+      const l = J.L.slice(J.i, J.i + BATCH), was = l.map((o) => o.visible); for (const o of l) { o.visible = true; if (!o.parent) o.updateMatrixWorld(); }
+      if (J.i) r.clear = () => {}; only.children = l; this.back.shadow.needsUpdate = true;
+      try { draw.call(M, [this.back], only, camera); } finally { r.clear = clear; l.forEach((o, i) => { o.visible = was[i]; }); }
+      J.i += BATCH;
+    } while (J.now && J.i < J.L.length);
+    if (J.i < J.L.length) return;
+    const a = this.back.shadow, S = this.light.shadow, m = a.map; a.map = S.map; S.map = m; S.matrix.copy(a.matrix); this.at.copy(J.at); this.dir.copy(J.dir); this.job = null;
+  }
+}
+
 export class SunShadow {
   // own: the second sun, that throws only the player's shadow; mine(): what throws it
-  constructor(renderer, sun, world, own, mine) {
+  constructor(renderer, sun, world, own, mine, wide) { // wide: a third, for the wide map
+    this.wide = new WideShadow(renderer, wide, world);
     this.r = renderer; this.sun = sun; this.own = own; this.world = world; this.want = 2048; this.size = 0; // want: texels across the 100 m
     this.dir = new THREE.Vector3(); this.X = this.Y = this.depth = 0; this.due = true; this.seen = -1; this.since = 0; this.rects = []; this.all = true; // rects: where moving things are drawn in the live map now
     const only = { visible: true, layers: { test: () => false }, children: [], traverse() {} };
@@ -32,6 +78,7 @@ export class SunShadow {
       if (!M.autoUpdate && !M.needsUpdate) return;
       // the player's is looked for on the player, not all over the island
       only.children = mine().filter(Boolean); draw.call(M, [own], only, camera);
+      this.wide.work(draw, M, only, camera);
       if (!S.needsUpdate) return;
       if (this.due) { this.due = false; this.all = true; draw.call(M, [still], scene, camera); }
       const direct = renderer.renderBufferDirect, clear = renderer.clear, now = [];
@@ -79,6 +126,7 @@ export class SunShadow {
       for (const q of [a, S]) { q.mapSize.set(N, N); if (q.map) { q.map.depthTexture.dispose(); q.map.dispose(); } q.map = slimMap(N); const c = q.camera; c.left = c.bottom = -h; c.right = c.top = h; c.updateProjectionMatrix(); }
       this.due = true;
     }
+    this.wide.aim(focus, dir, 2048);
     _x.set(0, 1, 0).cross(dir).normalize(); _y.crossVectors(dir, _x);
     const x = focus.dot(_x), y = focus.dot(_y), z = focus.dot(dir), X = Math.round(x / px), Y = Math.round(y / px), W = this.world;
     // (the sun creeps on a degree at a time, and changes are saved up for half a second: drawing it all again is the dearest thing there is)

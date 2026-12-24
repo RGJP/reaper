@@ -69,7 +69,7 @@ export function buildOutpost(W, p) {
   for (const e of [-1, 1]) { box(C.basket2, e * (GATE + 0.6), -0.4, H, 1.24, 3.1, 1.5); put(P.sandbags(1.4, 2), e * (GATE + 0.6), H, 0, 2.7); }
   { const g = new THREE.Group(); P.box(g, COL.greyDark, 0.3, 1.1, 0.3, 0, 0.55, 0); for (let i = 0; i < 7; i++) P.box(g, i % 2 ? COL.white : GREEN, 0.09, 0.8, 0.09, 0, 1.4 + i * 0.8, 0); P.box(g, COL.greyDark, 0.35, 0.5, 0.25, 0, 0.75, -0.3); put(g, GATE - 0.3, H + 1.3); round(GATE - 0.3, H + 1.3, 0.2, 1.2); }
   for (const [x, z] of [[-2.6, H + 7], [2.6, H + 12]]) { put(P.barrier(), x, z); solid(x, z, 2.4, 0.95, 0.6); }
-  { const n = p.name.split(' ').pop(); for (const e of [-1, 1]) box(COL.wood, 7.4 + e * 1.5, -0.4, H + 1.2, 0.12, 3.3, 0.12); box(COL.wood, 7.4, 1.3, H + 1.2, 3.2, 1.5, 0.08, false); plate([`BANDIT CP ${n}`, 'VEYRA SECURITY FORCE', 'STOP. SHOW YOUR HANDS'], 3.1, 1.4, 7.4, 2.05, H + 1.26, 0); }
+  { const n = p.name.split(' ').pop(); for (const e of [-1, 1]) box(COL.wood, 7.4 + e * 1.5, -0.4, H + 1.1, 0.12, 3.3, 0.12); box(COL.wood, 7.4, 1.3, H + 1.2, 3.2, 1.5, 0.08, false); plate([`BANDIT CP ${n}`, 'VEYRA SECURITY FORCE'], 3.1, 1.4, 7.4, 2.05, H + 1.27, 0); }
   for (const e of [-1, 1]) { bags(e * 5.2, H - 2.4, 2.6); bags(e * 6.6, H - 1.5, 1.9, true); }
 
   // ---- two towers, at opposite corners ----

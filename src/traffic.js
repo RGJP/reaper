@@ -268,7 +268,7 @@ export class Traffic {
     for (const v of this.list) {
       const dx = v.pos.x - pl.pos.x, dz = v.pos.z - pl.pos.z, d = Math.hypot(dx, dz);
       const cd = Math.hypot(v.pos.x - cam.x, v.pos.z - cam.z);
-      v.mesh.root.visible = cd < Math.min(320, fog); v.mesh.hull.userData.bits.visible = cd < NEAR;
+      v.mesh.root.visible = cd < Math.min(450, fog); v.mesh.hull.userData.bits.visible = cd < NEAR;
       if (v.state === 'drive') {
         const was = this.keep(v), from = this.box(v); this.drive(v, dt, d);
         if (v.state === 'drive' && (v.pos.x !== was.x || v.pos.z !== was.z || v.yaw !== was.yaw) && (this.hits(v, 0.1, from) || (d < 300 && this.walled(this.box(v)) && !this.walled(from)))) { this.back(v, was); v.jam += dt; }

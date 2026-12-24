@@ -107,19 +107,19 @@ export function pack(geo) {
 }
 export function trimmed(mesh) { // (these stand where their vertices say: no matrix)
   const geo = mesh.geometry, { size, upto } = geo.userData.cut;
-  const set = (cam, per) => {
-    const least = cam ? geo.boundingBox.distanceToPoint(_q.setFromMatrixPosition(cam.matrixWorld)) / per * detail.slop : 0.05; // (a texel of the sun's shadow map)
+  const set = (cam, per, fine = 0.05) => {
+    const least = cam ? geo.boundingBox.distanceToPoint(_q.setFromMatrixPosition(cam.matrixWorld)) / per * detail.slop : fine; // (a texel of the sun's shadow map: of the wide one, far more)
     let a = 0, b = size.length; while (a < b) { const m = (a + b) >> 1; if (size[m] >= least) a = m + 1; else b = m; }
     geo.setDrawRange(0, a ? upto[a - 1] : 0);
   };
   mesh.onBeforeRender = (r, scene, cam) => set(cam, focal(cam));
-  mesh.onBeforeShadow = () => set(null);
+  mesh.onBeforeShadow = (r, o, c, sc) => set(null, 0, sc.right > 200 ? 0.5 : 0.05);
   return mesh;
 }
 // Something standing still in its own world coordinates that has simpler versions of itself (the rocks).
 export function layered(mesh) {
   const geo = mesh.geometry, set = (cam, per) => use(geo, per / Math.max(0.3, geo.boundingBox.distanceToPoint(_q.setFromMatrixPosition(cam.matrixWorld))), 0);
-  mesh.onBeforeRender = (r, scene, cam) => set(cam, focal(cam)); mesh.onBeforeShadow = () => use(geo, 1e9, 0.03);
+  mesh.onBeforeRender = (r, scene, cam) => set(cam, focal(cam)); mesh.onBeforeShadow = (r, o, c, sc) => use(geo, 1e9, sc.right > 200 ? 0.2 : 0.03);
   return mesh;
 }
 

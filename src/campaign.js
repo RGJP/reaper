@@ -913,7 +913,12 @@ export class Campaign {
     if (this.flashLight) {
       this.flashT = Math.max(0, (this.flashT || 0) - dt); this.mzT = Math.max(0, (this.mzT || 0) - dt);
       this.flashLight.intensity = this.flashT > 0 ? 900 * (this.flashT / 0.22) ** 2 : this.mzT > 0 ? 70 * (this.mzT / 0.06) : 0;
-      if (this.flashT <= 0 && this.mzT <= 0) this.flashLight.distance = 0.001; // out, though always there (torch.js)
+      if (this.flashT <= 0 && this.mzT <= 0) {
+        // out, though always there (torch.js); or, after dark, lent to the wood fire he is near
+        this.flashLight.distance = 0.001; const g = this.g, c = g.camera.position, dark = 1 - Math.min(1, (g.tod && g.tod.light) ?? 1); let near = null, bd = 50 * 50;
+        if (dark > 0.3) for (const h of g.world.hearths || []) { const d = h.distanceToSquared(c); if (d < bd) { bd = d; near = h; } }
+        if (near) { const L = this.flashLight, t = g.time; L.position.copy(near); L.position.x += Math.sin(t * 7.3) * 0.05; L.position.y += Math.sin(t * 9.1) * 0.06; L.color.set('#ff8a3a'); L.distance = 15; L.intensity = 17 * dark * (1 + 0.1 * Math.sin(t * 11) + 0.08 * Math.sin(t * 17.3 + 1) + 0.07 * Math.sin(t * 5.1)) * Math.min(1, (50 - Math.sqrt(bd)) / 12); }
+      }
     }
     if (!(this.whiteT > 0) && !this.whiteEl) return;
     this.whiteT = Math.max(0, (this.whiteT || 0) - dt);

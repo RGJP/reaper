@@ -376,7 +376,7 @@ export class Car extends Wheels {
   idle(dt) {
     if (this.dead) { this.renew(); return; }
     const c = this.game.camera.position, dx = this.pos.x - c.x, dz = this.pos.z - c.z;
-    this.mesh.root.visible = dx * dx + dz * dz < Math.min(240, this.game.scene.fog.far) ** 2;
+    this.mesh.root.visible = dx * dx + dz * dz < Math.min(450, this.game.scene.fog.far) ** 2;
     this.mesh.hull.userData.bits.visible = dx * dx + dz * dz < NEAR * NEAR;
     if (this.parked) { if (this.settle > 0 && this.mesh.root.visible) { this.settle -= dt; this.pose(dt, 0, -Math.sin(this.yaw), -Math.cos(this.yaw)); } return; }
     this.update(dt, null);

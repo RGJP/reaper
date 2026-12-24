@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { makeC4 } from './gear.js';
 import { SIZE } from './character.js';
 
-export const C4S = 5; // carried at every insertion
+export const C4S = 10; // carried at every insertion
 const ARM = 2.6, SPEED = 18, LIFT = 3, G = 16, BEAT = 0.13;
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3(), _x = new THREE.Vector3(), _z = new THREE.Vector3(), _m = new THREE.Matrix4(), _s = new THREE.Vector3(), _n3 = new THREE.Matrix3(), ray = new THREE.Raycaster();
 ray.layers.enableAll();

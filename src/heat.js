@@ -1,15 +1,63 @@
-// What a thermal sight shows as hot besides the men (body.js): a running generator's engine bay and its
+// What a thermal sight shows as hot besides the men (body.js): vehicles with their engines running, a running generator's engine bay and its
 // exhaust stack, every lit floodlight head, ceiling tube and bulb. Each is a shape drawn over the thing,
 // seen only through the thermal sight, white-hot while it runs and cooling off once it stops (power cut,
 // shot out, blown up). Not tone-mapped, so it reads at full white whatever the exposure.
 import * as THREE from 'three';
 import { glow, hot } from './hulk.js';
+import { vertexMat } from './merge.js';
 
 const BURNT = 240; // and for a burnt-out aircraft
 const COOL = 75; // seconds for a stopped generator to fade to the warmth of the ground
 
+// Anything with its engine running: white-hot all over, the engine most of all (uEng: where it is, and how far its warmth
+// reaches), a shade less where the metal turns away, so that it still reads as what it is. In place of its paint, so nothing
+// lies on anything. One material each, one shader for all.
+const running = (base) => new THREE.ShaderMaterial({
+  fog: true, vertexColors: true, toneMapped: false, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uK: { value: 1 }, uBase: { value: base }, uEng: { value: new THREE.Vector4() } },
+  vertexShader: `varying vec3 vC, vN, vW;
+    #include <fog_pars_vertex>
+    void main() { vC = color; vN = normalMatrix * normal; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition;
+      #include <fog_vertex>
+    }`,
+  fragmentShader: `varying vec3 vC, vN, vW; uniform float uK, uBase; uniform vec4 uEng;
+    #include <fog_pars_fragment>
+    void main() {
+      vec3 d = vW - uEng.xyz; float e = exp(-dot(d, d) / (uEng.w * uEng.w)), q = mix(uBase, 1.15, e) * (0.74 + 0.26 * abs(normalize(vN).z)) * (0.86 + 0.14 * smoothstep(0.0, 0.25, dot(vC, vec3(0.333))));
+      gl_FragColor = vec4(vec3(min(1.0, q * (0.26 + 0.74 * uK))), 1.0);
+      #include <fog_fragment>
+    }`,
+});
+const ENGINES = { jeep: [0, 1.1, -1.7, 1.7, 0.88], truck: [0, 1.3, -2.6, 1.9, 0.84], bike: [0, 0.55, 0, 0.8, 0.88], heli: [0, 2.7, 0.6, 2.6, 0.86], boat: [0, 0.6, 2.2, 1.1, 0.78] }; // x, y, z, reach; and how hot the rest of it is
+
 export class Heat {
-  constructor(game) { this.g = game; this.group = null; this.items = []; this.t = 0; }
+  constructor(game) { this.g = game; this.group = null; this.items = []; this.t = 0; this.cars = new Map(); this.carT = 0; }
+  // Every vehicle, and whether its engine runs. They warm up and cool down whether or not anyone is looking.
+  engines(dt, on) {
+    const g = this.g, C = g.campaign, all = this.cars;
+    if ((this.carT -= dt) <= 0) {
+      const step = 0.25 - this.carT, seen = new Set(); this.carT = 0.25;
+      const see = (v, kind, runs, from) => {
+        seen.add(v); let it = all.get(v); if (!it) { const f = from && all.get(from); all.set(v, (it = { v, kind, k: f ? f.k : runs ? 1 : 0, m: null, worn: false })); }
+        it.k += ((runs ? 1 : 0) - it.k) * Math.min(1, step / (runs ? 1.5 : COOL / 3)); if (on) this.wear(it, it.k > 0.06);
+      };
+      const T = C.traffic ? C.traffic.list : [], pl = g.player;
+      for (const v of T) if (v.state !== 'gone' && v.state !== 'wreck') see(v, v.kind, v.state === 'drive', null);
+      for (const v of C.vehicles) if (!v.dead) see(v, v.heli ? 'heli' : v.boat ? 'boat' : v.car ? 'jeep' : 'bike', v.heli ? v.rpm > 0.03 : !!v.rider || Math.abs(v.speed || 0) > 0.6, T.find((q) => q.car === v || (q.visit && q.visit.lent === v)));
+      for (const h of C.helis) if (!h.dead && !seen.has(h)) see(h, 'heli', h.rpm > 0.03, null);
+      if (pl && pl.bike && !pl.bike.dead && !seen.has(pl.bike)) see(pl.bike, 'bike', !!pl.bike.rider, null);
+      for (const [v, it] of all) if (!seen.has(v)) { this.wear(it, false); if (it.m) it.m.dispose(); all.delete(v); }
+    }
+    if (on) for (const it of all.values()) if (it.worn) { // (it moves: every frame)
+      const E = ENGINES[it.kind], v = it.v, y = v.yaw, u = it.m.uniforms; u.uK.value = it.k; u.uEng.value.set(v.pos.x + E[2] * Math.sin(y) + E[0] * Math.cos(y), v.pos.y + E[1], v.pos.z + E[2] * Math.cos(y) - E[0] * Math.sin(y), E[3]);
+    }
+    if (!on && this.wasOn) for (const it of all.values()) this.wear(it, false);
+    this.wasOn = on;
+  }
+  wear(it, hot) {
+    if (!hot && !it.worn) return; if (!it.m) it.m = running(ENGINES[it.kind][4]); it.worn = hot;
+    const M = it.v.mesh, root = M.root || M, cold = M.blades || [], from = hot ? vertexMat : it.m, to = hot ? it.m : vertexMat; // (a rotor is cold: the wind sees to that)
+    const go = (o) => { if (cold.includes(o)) return; if (o.material === from) o.material = to; for (const c of o.children) go(c); }; go(root);
+  }
   build() {
     const g = this.g, W = g.world, L = g.campaign.lights;
     this.group = new THREE.Group(); this.group.visible = false; g.scene.add(this.group);
@@ -22,6 +70,7 @@ export class Heat {
       grp.position.set(gn.x, gn.y, gn.z); grp.rotation.y = gn.yaw || 0; this.group.add(grp);
       this.items.push({ kind: 'gen', gn, obj: grp, m, k: 1 });
     }
+    { const o = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), running(1)); o.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(72).fill(1), 3)); o.visible = false; this.group.add(o); } // (so that its shader is made while the game loads)
     // the lights: a floodlight's head, a ceiling tube, a bulb
     for (const f of L ? L.fixed : []) {
       const m = mat(); let geo, at;
@@ -43,7 +92,7 @@ export class Heat {
   // built while the game loads; and works out which base each light is in
   prime() { if (this.group) return; this.build(); const L = this.g.campaign.lights; if (L && L.power && !L.powerMap) L.power({}, true); }
   update(dt) {
-    const g = this.g, on = g.optic === 'thermal';
+    const g = this.g, on = g.optic === 'thermal'; this.engines(dt, on);
     if (!on) { if (this.group) this.group.visible = false; return; }
     this.prime();
     this.group.visible = true;

@@ -552,7 +552,7 @@ export class Soldier extends Actor {
     if (this.sky && this.sky.up !== undefined) pitch = this.sky.up;
     this.pitch = damp(this.pitch, pitch, this.sky ? 11 : 8, dt);
     const cam = g.camera.position, dx = this.pos.x - cam.x, dz = this.pos.z - cam.z;
-    this.model.root.visible = dx * dx + dz * dz < Math.min(230, g.scene.fog.far) ** 2;
+    this.model.root.visible = dx * dx + dz * dz < Math.min(320, g.scene.fog.far) ** 2;
     this.animState.weapon = 'rifle'; this.animState.reloading = this.reloadT > 0; this.animState.low = this.calm && !(this.sky && this.sky.t > 0.22); this.animState.sprint = this.role !== 'heavy' && this.vel.x * this.vel.x + this.vel.z * this.vel.z > 13 && !(this.go && this.go.keep);
     this.updateModel(dt);
     this.torch();

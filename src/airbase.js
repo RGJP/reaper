@@ -81,7 +81,7 @@ export function buildAirbase(k) {
   put(K.bench(), -35.6, -33, N / 2); solid(-35.6, -33, 1.0, 0.95, 2.2);
 
   // ---- the apron: a transport loading, a jet armed and waiting ----
-  plane(A.transport(), 22, -29, 0, 7.5); plane(A.fighter({ open: true }), -5, -28, 0);
+  plane(A.transport(), 22, -29, 0, 7.5); plane(A.fighter(), -5, -28, 0);
   cart(A.powerCart(), 2.6, -34, N); cart(A.tug(), 8, -17.5, N / 2); cart(A.bombCart(), -11.5, -23.5, 0); cart(A.bombCart(), 39, -20, N / 2);
   put(K.forklift(), 18.6, -14.6, N / 2); solid(18.6, -14.6, 2.8, 2.1, 1.3); put(A.fireTruck(), 45, -26, 0); solid(45, -26, 2.4, 2.9, 7.2);
   for (const [x, z] of [[25.5, -14.4], [27.5, -15.2], [30, -17], [33, -14.6]]) { const g = K.palletStack(1); P.box(g, COL.canvas, 1.1, 1.0, 1.1, 0, 0.66, 0); P.box(g, COL.oliveDark, 0.06, 1.02, 1.12, 0.2, 0.665, 0); put(g, x, z, (rnd() - 0.5) * 0.4); solid(x, z, 1.3, 1.2, 1.3); }
@@ -93,7 +93,7 @@ export function buildAirbase(k) {
     const w = 21, d = 21, z = -24, f = house(x, z, 2, w, d, { H: 6.4, door: 14.5, wall: P.paint('#78807f'), parapet: false, chest: false, use: 'hangar' });
     W.tag(() => { const geo = new THREE.CylinderGeometry(w / 2 + 0.3, w / 2 + 0.3, d + 0.6, 28, 1, true, -N / 2, N); geo.rotateX(-N / 2); geo.scale(1, 0.36, 1); W.fmesh(f, geo, 0, 7.0, 0, P.paint(snow ? '#cfd6da' : '#6b7475')); const end = new THREE.CircleGeometry(w / 2 + 0.2, 24, 0, N); end.scale(1, 0.36, 1); W.fmesh(f, end.clone(), 0, 7.0, d / 2 + 0.2, P.paint('#69716f')); W.fmesh(f, end, 0, 7.0, -d / 2 - 0.2, P.paint('#69716f'), 0, N); for (const e of [-1, 1]) for (let i = 0; i < 4; i++) W.fbox(f, e * (7.6 + i * 0.85), 0.2, d / 2 + 0.3, 0.1, 5.4, 0.08, P.paint('#50595a'), false); });
   };
-  hangar(61); hangar(84); plane(A.fighter({ armed: false, covers: false, open: true }), 61, -23, 0, 6.5, 0.15); plane(A.lifter({ folded: true }), 84, -27, 0, 6.5, 0.15); cart(A.stand(), 58.2, -18.6, 0); cart(A.stand(), 81.3, -25.6, 0); flood(72.5, -12.2, 0, 9);
+  hangar(61); hangar(84); plane(A.fighter({ armed: false, covers: false }), 61, -23, 0, 6.5, 0.15); plane(A.lifter({ folded: true }), 84, -27, 0, 6.5, 0.15); cart(A.stand(), 58.2, -18.6, 0); cart(A.stand(), 81.3, -25.6, 0); flood(72.5, -12.2, 0, 9);
 
   // ---- the control tower: a shaft, a gallery round the cab, a caged ladder up its back ----
   {
@@ -173,7 +173,7 @@ export function buildAirbase(k) {
 
   // ---- the way in: T-walls along the road, a search bay, and outside it teeth that no lorry gets over ----
   tw(-6.6, 88, 12, true); tw(6.6, 88, 12, true); for (const x of [-1, 1]) for (let i = 0; i < 6; i++) for (let j = 0; j < 2; j++) { const X = x * (10 + i * 2.6 + j * 1.3), Z = 105 + j * 2.4; mesh(new THREE.ConeGeometry(0.75, 1.1, 4).rotateY(N / 4), X, 0.5, Z, C.dark); solid(X, Z, 1, 1, 1); }
-  { const g = grp(); P.box(g, COL.white, 3.2, 1.5, 0.06, 0, 2.0, 0); for (const s of [-1.4, 1.4]) P.box(g, COL.greyDark, 0.09, 2.9, 0.09, s, 1.35, -0.07); put(g, 9.4, 109.5, 0); const m = sign(['BLACKFROST AIR BASE', 'CORVANE DEFENCE - RESTRICTED', 'TRESPASSERS WILL BE SHOT'], 3.1, 1.4, '#74241f'); m.position.set(p.x + 9.4, y0 + 2.0, p.z + 109.54); W.scene.add(m); W.cull(m, m.position.x, m.position.z, 3.2); }
+  { const g = grp(); P.box(g, COL.white, 3.2, 1.5, 0.06, 0, 2.0, 0); for (const s of [-1.4, 1.4]) P.box(g, COL.greyDark, 0.09, 2.9, 0.09, s, 1.35, -0.07); put(g, 9.4, 109.5, 0); const m = sign(['BLACKFROST AIR BASE', 'CORVANE DEFENCE - RESTRICTED', 'TRESPASSERS WILL BE SHOT'], 3.1, 1.4, '#74241f'); m.position.set(p.x + 9.4, y0 + 2.0, p.z + 109.56); W.scene.add(m); W.cull(m, m.position.x, m.position.z, 3.2); }
   // fighting positions of sandbags over the ways in
   const nest = (x, z, dx, dz) => { const v = dx !== 0; for (const [a, b, l, y] of v ? [[dx * 1.6, 0, 4.4, 1], [0, -2, 3, 0], [0, 2, 3, 0]] : [[0, dz * 1.6, 4.4, 0], [-2, 0, 3, 1], [2, 0, 3, 1]]) bags(x + a, z + b, l, y ? N / 2 : 0, 4); W.crate(p.x + x - dx * 1.2 + (v ? 0 : 1), p.z + z - dz * 1.2 + (v ? 1 : 0), 0.6); };
   nest(-34, 111, 0, 1); nest(36, 111, 0, 1); nest(111, 24, 1, 0); nest(-111, 0, -1, 0); post(36, 111, face(-0.4, 1), 'guard');

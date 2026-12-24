@@ -3,7 +3,7 @@
 // and the carts of the flight line. Each faces -z and stands on y = 0; userData.boxes is what a man bumps into:
 // [x, z, width, height, length, how far off the ground it starts].
 import * as THREE from 'three';
-import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeVertices, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as P from './props.js';
 import { add, line, loft } from './portparts.js';
 
@@ -60,10 +60,51 @@ const pod = (g, x, y, z, r = 0.2, l = 1.7) => { P.cyl(g, C.bomb, r, r, l, x, y, 
 const pylon = (g, x, y, z, h = 0.34, l = 1.3) => P.side(g, C.radome, [[z - l / 2, y], [z - l / 2 + 0.3, y - h], [z + l / 2 - 0.1, y - h], [z + l / 2, y]], 0.09, 0.015, x);
 const chock = (g, x, z) => { for (const s of [-1, 1]) P.box(g, C.tip, 0.3, 0.14, 0.14, x, 0.07, z + s * 0.46); };
 
+// ---- cockpits ----
+// The glass: clear when looked straight through, a greenish grey that takes the sky where it curves away.
+let GLASS = null;
+function canopyGlass() {
+  if (GLASS) return GLASS;
+  GLASS = new THREE.MeshPhongMaterial({ color: '#a9bcbd', specular: '#ffffff', shininess: 140, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
+  GLASS.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { float rim = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 2.6); diffuseColor.a = mix(0.1, 0.62, rim); diffuseColor.rgb *= mix(0.55, 1.1, rim); }`); };
+  return GLASS;
+}
+// The skin sunk in where the cockpit is: the corners of it inside the opening go down to the floor.
+function sink(geo, x, z0, z1, over, floor) { const p = geo.attributes.position; for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i)) < x && p.getZ(i) > z0 && p.getZ(i) < z1 && p.getY(i) > over) p.setY(i, floor); return geo; }
+// keys: the canopy's sections, as for a hull, each with its middle at the sill. bows: where a frame goes over it. front, back: the
+// ends of the well; x: half its width; floor: how high its floor lies.
+function cockpit(g, skin, keys, { bows, front, back, x, floor }) {
+  const at = (z) => { let i = 0; while (i < keys.length - 2 && keys[i + 1][0] < z) i++; const a = keys[i], b = keys[i + 1], k = Math.min(1, Math.max(0, (z - a[0]) / (b[0] - a[0]))); return a.map((v, q) => v + (b[q] - v) * k); };
+  // only what is above the sill is glass
+  const geo = hull(keys, 0.12, 36).toNonIndexed(), P0 = geo.attributes.position, T = [], ys = (z) => at(z)[3];
+  for (let i = 0; i < P0.count; i += 3) { const q = [0, 1, 2].map((k) => [P0.getX(i + k), P0.getY(i + k), P0.getZ(i + k)]); if (q.every((v) => v[1] <= ys(v[2]) + 1e-3)) continue; for (const v of q) T.push(v[0], Math.max(v[1], ys(v[2])), v[2]); }
+  let pane = new THREE.BufferGeometry(); pane.setAttribute('position', new THREE.Float32BufferAttribute(T, 3)); pane = mergeVertices(pane, 1e-3); pane.computeVertexNormals();
+  const glass = (q) => { const m = new THREE.Mesh(q, canopyGlass()); m.renderOrder = 2; g.add(m); return m; }; glass(pane);
+  // its frame: a rail along either side, the bows over the top
+  const z0 = keys[0][0], z1 = keys[keys.length - 1][0], tube = (pts, r, n) => add(g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n, r, 6), skin);
+  for (const s of [-1, 1]) { const L = []; for (let i = 0; i <= 14; i++) { const q = at(z0 + (z1 - z0) * i / 14); L.push(V(s * q[1], q[3] - 0.012, q[0])); } tube(L, 0.034, 40); }
+  for (const z of bows) { const q = at(z), L = []; for (let i = 0; i <= 12; i++) { const a = i / 12 * N; L.push(V(Math.cos(a) * (q[1] + 0.004), q[3] + Math.sin(a) * (q[2] + 0.004), z)); } tube(L, 0.021, 24); }
+  // the well: floor, sides, ends, and the sill between it and the skin
+  const len = back - front, mid = (front + back) / 2, sill = (z) => ys(z) - 0.03, top = Math.min(sill(front), sill(back)), tub = '#3f4649', deck = '#1c1f21', h = top - floor;
+  P.box(g, deck, x * 2, 0.03, len, 0, floor + 0.05, mid); for (const z of [front, back]) P.box(g, tub, x * 2.02, h, 0.03, 0, floor + h / 2, z); for (const s of [-1, 1]) { P.box(g, tub, 0.02, h, len, s * x, floor + h / 2, mid); P.box(g, deck, 0.11, 0.05, len * 0.62, s * (x - 0.06), top - 0.2, mid + 0.06); P.box(g, tub, 0.1, 0.17, len * 0.62, s * (x - 0.05), top - 0.31, mid + 0.06); for (let i = 0; i < 5; i++) P.box(g, i % 2 ? '#8d9496' : '#b8bcb8', 0.02, 0.015, 0.035, s * (x - 0.06), top - 0.17, mid - 0.25 + i * 0.13);
+    const n = 10, R = []; for (let i = 0; i <= n; i++) { const z = z0 + 0.12 + (z1 - z0 - 0.24) * i / n, q = at(z); R.push([s * Math.min(x - 0.012, q[1] * 0.8), s * q[1], q[3] - 0.022, z]); } const v = []; for (let i = 0; i < n; i++) { const a = R[i], b = R[i + 1], f = (...e) => v.push(...e); const A0 = [a[0], a[2], a[3]], A1 = [a[1], a[2], a[3]], B0 = [b[0], b[2], b[3]], B1 = [b[1], b[2], b[3]]; if (s > 0) f(...A0, ...B0, ...A1, ...A1, ...B0, ...B1); else f(...A0, ...A1, ...B0, ...A1, ...B1, ...B0); } const r = new THREE.BufferGeometry(); r.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); r.computeVertexNormals(); add(g, r, deck); }
+  // the panel under its hood, three screens on it, and the sight glass on top
+  const py = ys(front + 0.2), w = Math.min(x, at(front + 0.1)[1]) * 1.86, hz = front + 0.18; { const c = new THREE.CylinderGeometry(w / 2, w / 2 * 0.72, 0.62, 16, 1, false, -N / 2, N); c.rotateX(-N / 2); c.scale(1, 0.42, 1); add(g, c.toNonIndexed(), deck, 0, py - 0.035, hz - 0.14); }
+  P.box(g, deck, x * 1.99, py - 0.3 - floor, 0.03, 0, (floor + py - 0.3) / 2, hz + 0.13); P.box(g, deck, w, 0.4, 0.05, 0, py - 0.21, hz + 0.1, -0.18); for (const [a, b, e] of [[-0.34, -0.13, 0.27], [0.34, -0.13, 0.27], [0, -0.2, 0.25]]) { P.box(g, '#5c6467', e * w + 0.02, e * w + 0.02, 0.012, a * w * 0.95, py + b, hz + 0.128 - (b + 0.21) * 0.18, -0.18); P.box(g, '#17403a', e * w - 0.015, e * w - 0.015, 0.012, a * w * 0.95, py + b, hz + 0.136 - (b + 0.21) * 0.18, -0.18); }
+  { const q = new THREE.PlaneGeometry(0.17, 0.17); q.rotateX(-0.55); glass(q).position.set(0, py + 0.15, hz + 0.04); P.box(g, deck, 0.15, 0.07, 0.16, 0, py + 0.05, hz); for (const s of [-1, 1]) bar(g, deck, 0.007, [s * 0.088, py + 0.05, hz + 0.09], [s * 0.088, py + 0.225, hz - 0.01], 4); }
+  // the ejection seat: pan, back, head box with its two handles, the straps; the stick between his knees
+  const seat = grp(); seat.position.set(0, floor + 0.06, back - 0.14); seat.rotation.x = 0.24; g.add(seat); const up = top - floor + 0.32, cloth = '#4e5440';
+  P.box(seat, '#2b2f31', 0.44, up - 0.06, 0.12, 0, up / 2, 0); P.box(seat, cloth, 0.36, up - 0.42, 0.09, 0, up / 2 + 0.02, -0.09); P.box(seat, '#2b2f31', 0.44, 0.24, 0.5, 0, 0.12, -0.27); P.box(seat, cloth, 0.37, 0.08, 0.46, 0, 0.27, -0.29); P.box(seat, '#34383a', 0.27, 0.2, 0.17, 0, up - 0.05, -0.02); P.box(seat, cloth, 0.21, 0.15, 0.05, 0, up - 0.06, -0.125);
+  for (const s of [-1, 1]) { P.box(seat, '#8a8263', 0.045, up - 0.44, 0.012, s * 0.09, up / 2 + 0.03, -0.142); bar(seat, C.tip, 0.009, [s * 0.03, up + 0.05, -0.08], [s * 0.05, up + 0.085, -0.11], 5); bar(seat, C.tip, 0.009, [s * 0.05, up + 0.085, -0.11], [s * 0.08, up + 0.05, -0.08], 5); }
+  bar(g, deck, 0.016, [0, floor + 0.05, hz + 0.62], [0, floor + 0.46, hz + 0.56], 6); P.box(g, deck, 0.045, 0.12, 0.05, 0, floor + 0.5, hz + 0.555);
+  P.box(g, deck, x * 1.9, 0.03, 0.42, 0, sill(back) - 0.005, back + 0.16); // the shelf behind him
+}
+
 // ---- the fighter: 16 metres long, 11 across, two engines, two fins ----
-export function fighter({ shades = GREY, armed = true, covers = true, open = false } = {}) {
+export function fighter({ shades = GREY, armed = true, covers = true } = {}) {
   const g = grp(), A = C.air, Y = 2.05, skin = (geo, soot = 5) => add(g, camo(geo, shades, PALE, Y, soot), A);
-  skin(hull([[-6.7, 0.36, 0.33, Y - 0.12, 2], [-5.4, 0.55, 0.52, Y - 0.03, 2.1], [-3.8, 0.66, 0.68, Y + 0.05, 2.2], [-2.2, 0.72, 0.72, Y + 0.12, 2.3], [-0.4, 0.95, 0.62, Y + 0.1, 2.4], [2, 1.15, 0.5, Y + 0.08, 2.6], [5, 0.95, 0.32, Y + 0.05, 2.4], [6.9, 0.4, 0.14, Y + 0.05, 2.2]]));
+  skin(sink(hull([[-6.7, 0.36, 0.33, Y - 0.12, 2], [-5.4, 0.55, 0.52, Y - 0.03, 2.1], [-3.8, 0.66, 0.68, Y + 0.05, 2.2], [-2.2, 0.72, 0.72, Y + 0.12, 2.3], [-0.4, 0.95, 0.62, Y + 0.1, 2.4], [2, 1.15, 0.5, Y + 0.08, 2.6], [5, 0.95, 0.32, Y + 0.05, 2.4], [6.9, 0.4, 0.14, Y + 0.05, 2.2]]), 0.33, -4.7, -2.5, Y + 0.3, Y - 0.2));
   add(g, hull([[-8.3, 0.012, 0.012, Y - 0.24, 2], [-7.9, 0.13, 0.12, Y - 0.22, 2], [-7.3, 0.26, 0.24, Y - 0.17, 2], [-6.7, 0.362, 0.332, Y - 0.12, 2]], 0.3, 20), C.radome); bar(g, C.gear, 0.014, [0, Y - 0.24, -8.25], [0, Y - 0.24, -8.95], 6);
   // the strakes that run the wing up beside the cockpit, the wings, and the tail
   for (const s of [-1, 1]) {
@@ -80,9 +121,7 @@ export function fighter({ shades = GREY, armed = true, covers = true, open = fal
     if (armed) { for (const [x, m] of [[2.75, 1], [4.05, 1]]) { pylon(g, s * x, Y + 0.06, 1.9 + (x - 2.7) * 0.75, 0.3); missile(g, s * x, Y - 0.34, 1.7 + (x - 2.7) * 0.75, m ? 2.9 : 2.4); } missile(g, s * 5.6, Y + 0.02, 3.1, 2.5, 0.07); }
   }
   leg(g, 0, -4.2, Y - 0.5, 0.3, 0.16, 0.15); P.box(g, A, 0.03, 0.5, 0.8, 0.28, 1.3, -4.4, 0, 0, 0.2); chock(g, 0, -4.2); P.cyl(g, COL.lamp, 0.07, 0.07, 0.04, 0, 1.0, -4.34, N / 2, 0, 0, 10);
-  // the cockpit: a frame, the bubble (raised for the ground crew), the seat
-  const can = grp(); add(can, hull([[-5.35, 0.04, 0.03, Y + 0.5, 2], [-4.9, 0.3, 0.28, Y + 0.56, 2], [-4.2, 0.42, 0.52, Y + 0.6, 2], [-3.2, 0.42, 0.5, Y + 0.66, 2], [-2.2, 0.26, 0.26, Y + 0.76, 2], [-1.7, 0.05, 0.05, Y + 0.8, 2]], 0.25, 22), C.glass); add(can, new THREE.TorusGeometry(0.43, 0.026, 6, 20, N), A, 0, Y + 0.62, -4.25).scale.y = 1.2;
-  if (open) { const h = grp(); h.position.set(0, Y + 0.7, -2.1); h.rotation.x = 0.62; can.position.set(0, -Y - 0.7, 2.1); h.add(can); g.add(h); P.box(g, C.dark, 0.6, 0.05, 1.9, 0, Y + 0.72, -3.4); P.box(g, '#4b5038', 0.42, 0.75, 0.16, 0, Y + 0.95, -2.9, -0.2); P.box(g, C.dark, 0.3, 0.16, 0.2, 0, Y + 1.32, -2.82, -0.2); } else g.add(can);
+  cockpit(g, A, [[-5.45, 0.04, 0.03, Y + 0.5, 2], [-5.0, 0.29, 0.25, Y + 0.55, 2], [-4.3, 0.41, 0.52, Y + 0.6, 2], [-3.4, 0.43, 0.6, Y + 0.64, 2], [-2.5, 0.32, 0.4, Y + 0.72, 2], [-1.75, 0.05, 0.05, Y + 0.8, 2]], { bows: [-4.5, -2.5], front: -4.68, back: -2.62, x: 0.3, floor: Y - 0.2 });
   for (const [y, z, w] of [[Y + 0.79, 1.4, 0.7], [Y + 0.62, 3.4, 0.6]]) P.box(g, C.radome, w, 0.02, 0.5, 0, y - 0.21, z); bar(g, C.dark, 0.012, [0, Y + 0.7, -0.7], [0, Y + 1.05, -0.5], 4); // panels, an aerial
   g.userData.boxes = [[0, -4.4, 1.3, 2.9, 7.4, 1.2], [0, 1.4, 3.1, 1.4, 5.6, 1.25], [0, 5.4, 3.1, 1.4, 3.2, 1.3], [-3.3, 2.6, 3.4, 0.3, 3, 2.0], [3.3, 2.6, 3.4, 0.3, 3, 2.0], [-1.95, 1.7, 0.4, 1.9, 0.9, 0], [1.95, 1.7, 0.4, 1.9, 0.9, 0], [0, -4.2, 0.5, 1.6, 0.7, 0]];
   return g;
@@ -91,9 +130,9 @@ export function fighter({ shades = GREY, armed = true, covers = true, open = fal
 // ---- the ground-attack jet: straight wings, heavy with what hangs under them, two engines along its back ----
 export function attacker({ shades = EARTH, armed = true } = {}) {
   const g = grp(), A = C.land, Y = 1.95, skin = (geo, soot = 4) => add(g, camo(geo, shades, SKY, Y - 0.1, soot), A);
-  skin(hull([[-7.0, 0.2, 0.2, Y - 0.12, 2.2], [-6.5, 0.42, 0.42, Y - 0.1, 2.4], [-5.2, 0.58, 0.66, Y - 0.02, 3], [-3.4, 0.62, 0.82, Y + 0.1, 3], [-1.4, 0.66, 0.84, Y + 0.12, 3], [1.5, 0.66, 0.74, Y + 0.12, 2.8], [4.5, 0.48, 0.52, Y + 0.24, 2.4], [7.2, 0.16, 0.26, Y + 0.44, 2]]));
+  skin(sink(hull([[-7.0, 0.2, 0.2, Y - 0.12, 2.2], [-6.5, 0.42, 0.42, Y - 0.1, 2.4], [-5.2, 0.58, 0.66, Y - 0.02, 3], [-3.4, 0.62, 0.82, Y + 0.1, 3], [-1.4, 0.66, 0.84, Y + 0.12, 3], [1.5, 0.66, 0.74, Y + 0.12, 2.8], [4.5, 0.48, 0.52, Y + 0.24, 2.4], [7.2, 0.16, 0.26, Y + 0.44, 2]]), 0.31, -4.5, -2.9, Y + 0.4, Y - 0.05));
   P.box(g, C.glass, 0.4, 0.24, 0.04, 0, Y - 0.06, -6.98, 0.6); for (const s of [-0.1, 0.1]) bar(g, C.gear, 0.013, [s, Y - 0.14, -6.9], [s * 1.6, Y - 0.12, -8.3], 5); // the sight in the nose, its two probes
-  add(g, hull([[-5.0, 0.05, 0.03, Y + 0.6, 2], [-4.6, 0.34, 0.3, Y + 0.66, 2.3], [-3.9, 0.4, 0.52, Y + 0.72, 2.4], [-3.2, 0.4, 0.5, Y + 0.76, 2.4], [-2.6, 0.32, 0.34, Y + 0.8, 2.2]], 0.25, 20), C.glass); for (const z of [-4.35, -3.3]) add(g, new THREE.TorusGeometry(0.42, 0.03, 6, 18, N), A, 0, Y + 0.7, z).scale.y = 1.25;
+  cockpit(g, A, [[-5.15, 0.05, 0.03, Y + 0.66, 2], [-4.75, 0.29, 0.26, Y + 0.76, 2.1], [-4.1, 0.39, 0.46, Y + 0.84, 2.2], [-3.3, 0.4, 0.46, Y + 0.89, 2.2], [-2.62, 0.33, 0.27, Y + 0.92, 2.1]], { bows: [-4.3, -3.0], front: -4.48, back: -2.8, x: 0.29, floor: Y - 0.05 });
   skin(hull([[-2.75, 0.32, 0.36, Y + 0.76, 2.2], [0, 0.34, 0.3, Y + 0.76, 2.2], [4.6, 0.2, 0.16, Y + 0.66, 2]], 0.5, 16)); // the spine
   skin(wing([0, Y + 0.55, 3.2, 6.9, 0.2], [0, Y + 3.1, 5.8, 7.3, 0.07], 6), 9); skin(wing([0, Y + 0.72, 1.8, 3.6, 0.1], [0, Y + 1.15, 3.2, 3.9, 0.05], 2), 9); P.box(g, C.tip, 0.075, 0.24, 1.1, 0, Y + 2.72, 6.55);
   for (const s of [-1, 1]) {

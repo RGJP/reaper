@@ -115,7 +115,7 @@ export class HUD {
       if (!it) { html += `<div class="slot empty ${sel}" data-i="${i}"><span class="k">${i + 1}</span></div>`; return; }
       const r = RARITY[itemRarity(it)];
       const icon = it.kind === 'weapon' ? (ICONS[it.id] || ICONS.ar) : ICONS[it.id];
-      const n = it.kind === 'heal' ? it.count : it.kind === 'throw' ? pl.throwCount(it.id) : null;
+      const n = it.kind === 'heal' ? it.count : it.kind === 'throw' ? pl.throwCount(it.id) : it.kind === 'coin' ? '∞' : null;
       const cnt = n != null ? `<span class="cnt">${n}</span>` : '';
       const key = i < 9 ? i + 1 : ['0', '-', '='][i - 9];
       html += `<div class="slot ${sel}${n === 0 ? ' out' : ''}" data-i="${i}" style="--rc:${r.color}"><span class="k">${key}</span><div class="ic">${icon}</div>${cnt}</div>`;
