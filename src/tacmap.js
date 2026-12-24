@@ -5,6 +5,7 @@ import { buzz } from './haptics.js';
 import { clamp } from './util.js';
 import { TOUCH } from './touch.js';
 import { Missions } from './missions.js';
+import { AT, DOCK, HALL } from './harbour.js';
 
 export const REACH = HALF + 400; // how far out from the middle there is anything to go to: as far as he can swim (physics.js)
 const SPAN = REACH * 2 + 50, ZOOM = 9, HOLD = 2000; // metres across the open map before zooming in, how far in it goes
@@ -166,14 +167,19 @@ export class TacMap {
   lift() { const h = this.held; this.held = null; if (this.spent) { this.spent = false; return; } if (h && this.g.hud.mapOpen && (this.spot ? h.t > 0 : performance.now() - h.t < 400)) this.press(h.x, h.y); }
   letGo() { this.held = null; }
   holding() { // how much of the two seconds has gone by
-    const h = this.held; if (!h || h.t < 0 || this.spot || this.missions.hit(h.x, h.y) || !this.g.player.alive) return 0;
+    const h = this.held; if (!h || h.t < 0 || this.spot || this.barred || this.missions.hit(h.x, h.y) || !this.g.player.alive) return 0;
     const p = this.at(h.x, h.y); return Math.max(Math.abs(p.x), Math.abs(p.z)) > REACH - 30 ? 0 : clamp((performance.now() - h.t) / HOLD, 0, 1);
   }
   asking() { const h = this.held; this.spot = this.at(h.x, h.y); this.held = null; this.spent = true; this.ask.classList.add('on'); this.moved = true; this.g.audio.click(); buzz(25, { kind: 'tap', pri: 1 }); }
   unask() { this.spot = null; this.ask.classList.remove('on'); this.moved = true; }
   answer(px, py) {
     const e = [...this.ask.querySelectorAll('[data-a]')].find((q) => { const r = q.getBoundingClientRect(); return px >= r.left && px <= r.right && py >= r.top && py <= r.bottom; }), p = this.spot; if (!e) return; // (it waits for one or the other)
-    this.g.audio.click(); this.unask(); if (e.dataset.a === 'yes' && this.g.player.alive) { this.g.hud.toggleMap(); this.g.player.airdrop(p.x, p.z); }
+    this.g.audio.click(); this.unask(); if (e.dataset.a === 'yes' && this.g.player.alive && !this.g.campaign.fighting) { this.g.hud.toggleMap(); this.g.player.airdrop(p.x, p.z); }
+  }
+  // Nobody is flown out of a fight: no airdrop until it is over, and the line under the map says so.
+  bar() {
+    const no = this.g.campaign.fighting, b = this.line || (this.line = this.big.parentNode.querySelector('.hint b')); if (no === !!this.barred || !b) return; this.barred = no; this.moved = true;
+    if (no) { this.tip = b.textContent; b.textContent = 'No airdrop while you are in combat'; b.style.color = '#ff6a58'; this.held = null; if (this.spot) this.unask(); } else { b.textContent = this.tip; b.style.color = ''; }
   }
   // A tap or a click: on the missions, or on a site to read about it; anywhere else on the map closes it.
   press(px, py) {
@@ -191,7 +197,7 @@ export class TacMap {
       const want = p.riding ? (p.ride.heli ? 400 : 260) : p.swimming ? 190 : 130; this.span += (want - this.span) * 0.08; // (further round when he is moving fast)
       this.draw(this.mctx, this.mini, p.pos.x, p.pos.z, this.mini._w / this.span, false);
     }
-    if (!open) this.held = null; else { const k = this.holding(); if (k > 0) this.moved = true; if (k >= 1) this.asking(); }
+    if (open) this.bar(); if (!open) this.held = null; else { const k = this.holding(); if (k > 0) this.moved = true; if (k >= 1) this.asking(); }
     if (open && this.tick % 20 === 0) this.missions.draw();
     if (open && (this.moved || this.tick % 2 === 0) && this.size(this.big)) { this.moved = false; this.draw(this.bctx, this.big, this.view.x, this.view.z, this.scale(), true); }
   }
@@ -201,6 +207,7 @@ export class TacMap {
     ctx.setTransform(d, 0, 0, d, 0, 0); ctx.globalAlpha = 1; ctx.fillStyle = '#071019'; ctx.fillRect(0, 0, W, H); if (!this.sea) return;
     ctx.imageSmoothingEnabled = true; ctx.drawImage(this.sea, X(-REACH), Y(-REACH), 2 * REACH * s, 2 * REACH * s); ctx.drawImage(s * d < 0.75 ? this.far : this.land, X(-HALF), Y(-HALF), 2 * HALF * s, 2 * HALF * s);
     if (s * d > 1.9) for (const p of this.places) if (seen(X(p.x), Y(p.z), p.r * s)) { ctx.save(); ctx.translate(X(0), Y(0)); ctx.scale(s, s); this.structures(ctx, p.set, 0.7); ctx.restore(); }
+    this.hall(ctx, X, Y, s);
     if (full) { ctx.strokeStyle = 'rgba(225,240,245,0.4)'; ctx.lineWidth = 1; ctx.strokeRect(X(-REACH), Y(-REACH), 2 * REACH * s, 2 * REACH * s); } // the edge of the world
     // off the edge, a mark is held at the rim and points the way
     const rim = (x, y, m) => { const kx = Math.abs(x - W / 2) / (W / 2 - m), ky = Math.abs(y - H / 2) / (H / 2 - m), k = Math.max(kx, ky); return k <= 1 ? { x, y, a: null } : { x: W / 2 + (x - W / 2) / k, y: H / 2 + (y - H / 2) / k, a: Math.atan2(y - H / 2, x - W / 2) }; };
@@ -273,6 +280,15 @@ export class TacMap {
   me(ctx, q, yaw, full, notch) {
     const k = full ? 0.6 : 0.5; ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(-yaw); ctx.scale(k, k); ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(7.5, 8); ctx.lineTo(0, 3.8); ctx.lineTo(-7.5, 8); ctx.closePath(); ctx.lineJoin = 'round';
     ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = 5; ctx.stroke(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.6; ctx.stroke(); ctx.fillStyle = '#1f86ff'; ctx.fill(); ctx.restore(); notch(q, 7, '#7fc4ff');
+  }
+
+  // the submarines' hall under the sea: its steel roof, and its doors, yellow bars while they are shut
+  hall(ctx, X, Y, s) {
+    const B = this.g.world.berth; if (!B) return; const { x0, x1, z0, z1, sea: [cz, hw] } = HALL, x = X(AT.x + x0), y = Y(AT.z + z0), w = (x1 - x0) * s, h = (z1 - z0) * s, t = clamp(3 * s, 1.5, 6);
+    if (x > ctx.canvas.width || y > ctx.canvas.height || x + w < 0 || y + h < 0) return;
+    ctx.fillStyle = 'rgba(84,98,108,0.62)'; ctx.fillRect(x, y, w, h); ctx.strokeStyle = 'rgba(20,30,38,0.4)'; ctx.lineWidth = Math.max(0.6, 0.7 * s); ctx.beginPath(); for (let i = 1; i < 6; i++) { ctx.moveTo(x + w * i / 6, y); ctx.lineTo(x + w * i / 6, y + h); } ctx.stroke();
+    ctx.strokeStyle = '#a9b6be'; ctx.lineWidth = t; ctx.strokeRect(x, y, w, h);
+    B.doors.forEach((d, i) => { const at = i ? x : x + w, mid = Y(AT.z + (i ? DOCK : cz)), r = Math.max(d.half * s, i ? 3 : 0); ctx.fillStyle = d.k > 0.5 ? '#1d3344' : `rgb(${AMBER})`; ctx.fillRect(at - t * 0.75, mid - r, t * 1.5, r * 2); });
   }
 
   // an alarm: the red light on its base, throwing out rays, on a dark plate so that it stands out from the men

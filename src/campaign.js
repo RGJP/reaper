@@ -595,6 +595,11 @@ export class Campaign {
     this.put(p, b ? b.poi : at, 'BACK IN THE FIGHT');
     this.store();
   }
+  // Is he in a fight: someone near enough is at him now, or was a few seconds ago. (Being looked for is not one.)
+  get fighting() {
+    const g = this.g, pl = g.player, t = g.time; if (g.bots.some((b) => b.alive && b.mode === 'ground' && b.state === 'combat' && b.pos.distanceToSquared(pl.pos) < 300 * 300) || (this.helis || []).some((h) => h.ai && !h.dead && h.ai.sees)) this.foughtAt = t;
+    return t - Math.max(this.foughtAt ?? -99, pl.attackedAt ?? -99) < 4;
+  }
   open() { return this.bases.some((b) => !b.won); } // is there anything left to do
   store() { try { if (this.g.player) this.save.kit = this.g.player.kitSave(); localStorage.setItem(KEY, JSON.stringify(this.save)); } catch (e) { /* storage full or blocked */ } }
 
