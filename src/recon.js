@@ -92,7 +92,7 @@ export class Recon {
     this.pips = []; this.tags = []; this.arcs = [];
     for (let i = 0; i < MARK_MAX; i++) { this.pips.push(el('pip', this.compass)); this.tags.push(el('mark', hud, '<i></i><span></span>')); }
     // the drone feed picks out the generators of a base it is over (cut or shoot one: campaign.js)
-    this.genTags = []; for (let i = 0; i < 12; i++) this.genTags.push(el('gentag', hud, '<b><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></b><span>Generator</span>'));
+    this.genTags = []; for (let i = 0; i < 12; i++) this.genTags.push(el('gentag', hud, '<b><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></b>'));
     this.ball = el('killball', hud, '<i></i>');
     const ring = el('detect', hud);
     for (let i = 0; i < 4; i++) this.arcs.push(el('d', ring, '<u></u>'));
