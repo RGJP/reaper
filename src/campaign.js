@@ -870,8 +870,8 @@ export class Campaign {
     }
     return false;
   }
-  // A flashbang: a blinding light and a deafening bang. Anyone near who sees it is blind and helpless for a
-  // few seconds; looking away, or a wall in between, spares most of it. It hurts nobody.
+  // A flashbang: a blinding light and a deafening bang. Any enemy near it is blind and helpless for a few
+  // seconds, unless a wall is in between. It hurts nobody.
   // A shot fired in the dark lights up its surroundings for a blink: walls, ground, the shooter. One light, the
   // flashbang's own (so nothing new to draw), on the latest shot near the camera, never over a flashbang.
   muzzleLight(p) {
@@ -887,32 +887,26 @@ export class Campaign {
     if (!this.flashLight) { this.flashLight = new THREE.PointLight('#fff6e8', 0, 40, 1.6); g.scene.add(this.flashLight); }
     this.flashLight.position.copy(p).setY(p.y + 0.5); this.flashT = 0.22; this.flashLight.color.set('#fff6e8'); this.flashLight.distance = 40;
     this.noise(p, 120, true);
-    const seen = (eye, look, range) => {
+    const seen = (eye, range) => {
       const d = eye.distanceTo(p); if (d > range) return 0;
       _d.copy(p).sub(eye).divideScalar(d || 1);
       if (d > 1 && g.physics.raycast(eye, _d, d - 0.4, seeThrough, false)) return 0; // behind a wall
-      const face = look ? Math.max(0, look.dot(_d)) : 0.6;
-      return (d < 4 ? 1 : 1 - (d - 4) / (range - 4)) * (0.3 + 0.7 * face);
+      return 1;
     };
     // anyone close is out of it for five seconds: half blind, ears ringing, doubled over clutching his head
     for (const b of g.bots) {
       if (!b.alive || b.reserve || b.grab) continue;
       b.eye(_o); const d = _o.distanceTo(p);
-      if (d > 14 || (d > 6 && !seen(_o, null, 14))) continue; // further off, a wall in between spares him
+      if (d > 14 || (d > 6 && !seen(_o, 14))) continue; // further off, a wall in between spares him
       b.flashT = 5;
       b.shout(['Ahh! My ears!', "Argh, I can't see!", 'My eyes! My eyes!', "I can't hear anything!"], true);
     }
-    const pl = g.player;
-    if (pl.alive && pl.mode === 'ground') {
-      g.camera.getWorldDirection(_f); const k = seen(g.camera.position, _f, 24);
-      if (k > 0.05) { this.whiteT = Math.max(this.whiteT || 0, 1 + 4.5 * k); pl.dazeT = Math.max(pl.dazeT || 0, 1 + 3 * k); }
-      const d = pl.pos.distanceTo(p); if (d < 12) pl.dazeT = Math.max(pl.dazeT || 0, 2.5 * (1 - d / 12)); // the bang alone rings the ears
-    }
+    // (never the player or the one with him: it is only ever his own, and being blinded by it is no fun)
   }
   updateFlash(dt) {
     if (this.flashLight) {
       this.flashT = Math.max(0, (this.flashT || 0) - dt); this.mzT = Math.max(0, (this.mzT || 0) - dt);
-      this.flashLight.intensity = this.flashT > 0 ? 900 * (this.flashT / 0.22) ** 2 : this.mzT > 0 ? 70 * (this.mzT / 0.06) : 0;
+      this.flashLight.intensity = this.flashT > 0 ? 300 * (this.flashT / 0.22) ** 2 : this.mzT > 0 ? 70 * (this.mzT / 0.06) : 0;
       if (this.flashT <= 0 && this.mzT <= 0) {
         // out, though always there (torch.js); or, after dark, lent to the wood fire he is near
         this.flashLight.distance = 0.001; const g = this.g, c = g.camera.position, dark = 1 - Math.min(1, (g.tod && g.tod.light) ?? 1); let near = null, bd = 50 * 50;
@@ -920,11 +914,6 @@ export class Campaign {
         if (near) { const L = this.flashLight, t = g.time; L.position.copy(near); L.position.x += Math.sin(t * 7.3) * 0.05; L.position.y += Math.sin(t * 9.1) * 0.06; L.color.set('#ff8a3a'); L.distance = 15; L.intensity = 17 * dark * (1 + 0.1 * Math.sin(t * 11) + 0.08 * Math.sin(t * 17.3 + 1) + 0.07 * Math.sin(t * 5.1)) * Math.min(1, (50 - Math.sqrt(bd)) / 12); }
       }
     }
-    if (!(this.whiteT > 0) && !this.whiteEl) return;
-    this.whiteT = Math.max(0, (this.whiteT || 0) - dt);
-    if (!this.whiteEl) { const e = (this.whiteEl = document.createElement('div')); e.style.cssText = 'position:fixed;inset:0;background:#fffdf6;pointer-events:none;z-index:5;opacity:0'; document.body.appendChild(e); }
-    const o = Math.min(1, this.whiteT / 1.6).toFixed(3); // blank white, then it slowly gives way
-    if (this.whiteEl._o !== o) { this.whiteEl._o = o; this.whiteEl.style.opacity = o; }
   }
   // The terminals with the intel on them: two monitors, lit, one with the files open on the desktop, the
   // other a file transfer that fills while E is held and reads complete once it is copied.

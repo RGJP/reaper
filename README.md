@@ -180,6 +180,7 @@ The campaign (island seed, sites cleared, single objectives done, totals) is kep
 | `src/soldier.js` | enemy AI and difficulty numbers (`DIFFICULTY`) |
 | `src/nav.js` | pathfinding inside bases |
 | `src/bases.js` / `src/props.js` | base layouts / military models |
+| `src/hardware.js` / `src/yardworks.js` | tanks, masts, radar, missiles, desks, sandbags / towers, walls, crates, timber |
 | `src/world.js` | biomes, terrain, locations, roads |
 | `src/player.js` | movement, camera, loadout, wounds, aim sway, combat |
 | `src/vehicle.js` | motorbike and armoured 4x4 |

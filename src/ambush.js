@@ -1,3 +1,4 @@
+// PARKED: taken out of the drone for now (its button, its key, the manual's lines), to be gone over later. mate.js still knows how.
 // An ambush by the teammate (mate.js): from the drone the player points at a spot, and Reaper Two goes there by himself. In
 // place he takes a knee and waits. On the word (the same button that has him shoot a marked man) he opens fire, loud and with
 // no suppressor, at whoever he can see from there. That is meant to be noticed: everybody in earshot turns on him, and not on

@@ -38,7 +38,7 @@ const MANUAL = [
   ['Grenades and C4', [
     ['throw a frag grenade', 'Its slot, hold FIRE', 'F'],
     ['hide behind a smoke grenade', 'Its slot, hold FIRE', '8'],
-    ['blind a room with a flashbang', 'Its slot, hold FIRE', '9'],
+    ['blind a room with a flashbang. It never blinds you', 'Its slot, hold FIRE', '9'],
     ['stick C4 to anything: a wall, a tree, a passing truck, a man', 'PLANT', '0 then LMB'],
     ['throw C4 from a distance', 'Hold PLANT', '0, hold LMB'],
     ['set off all your C4 at once, from anywhere', 'DETONATE', 'K'],
@@ -58,8 +58,6 @@ const MANUAL = [
     ['order the shot. His marked shot never misses', 'EXEC', 'T again'],
     ['drop two men at once: he marks one, you fire at the other'],
     ['call him off', '✕', 'Y'],
-    ['send him to a spot you pick from the drone, to ambush from there', 'AMBUSH', 'T'],
-    ['have him open fire there, and slip in while they all turn on him', 'EXEC', 'T again'],
     ['drive a 4x4 while he fires the gun on its roof'],
   ]],
   ['Eyes and drone', [
@@ -68,7 +66,7 @@ const MANUAL = [
     ['see body heat, running engines and lit lamps with thermal'],
     ['mark an enemy on the map just by aiming at him'],
     ['fly a drone over a base. Every enemy it sees is marked for you', 'Drone button', 'N'],
-    ['call mortars on the drone’s red circle', 'Hold AIR SUPPORT', 'Hold G'],
+    ['call mortars on the drone’s red circle, and let go early to call it off', 'Hold AIR SUPPORT', 'Hold G'],
   ]],
   ['Getting around', [
     ['sprint as long as you like, you never tire', 'Push past the ring', 'Shift'],

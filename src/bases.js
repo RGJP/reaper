@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { HULL, lodded, withLods } from './lod.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeGeometry, vertexMat, painted } from './merge.js';
+import { basket, mesh, razor, trunk } from './yardworks.js';
 import * as P from './props.js';
 import { leave, ready, shapeOf } from './hulk.js';
 import { TOWER, waterTower } from './watertower.js';
@@ -205,13 +206,13 @@ export function buildBase(W, p) {
     const [sx, sz] = SIDE[s], len = b - a, mid = (a + b) / 2;
     const at = (t, off = 0) => (sx ? [sx * (H + off), t] : [t, sz * (H + off)]);
     const bx = (c, t, ly, along, h, thick, off = 0, sol = false, kind) => { const [x, z] = at(t, off); box(c, x, ly, z, sx ? thick : along, h, sx ? along : thick, sol, kind); };
+    const wire = (t, L, ly) => { const n = Math.max(1, Math.round(L / 6)); W._fine = true; for (let i = 0; i < n; i++) { const [x, z] = at(t - L / 2 + (i + 0.5) * L / n); W.tag(() => W.model({ x: p.x + x, y: y0 + ly, z: p.z + z, rot: 0 }, razor(L / n), sx ? Math.PI / 2 : 0)); } W._fine = false; };
     if (def.wall === 'hesco') {
       const n = Math.round(len / 1.5), w = len / n;
       for (let i = 0; i < n; i++) {
         const t = a + (i + 0.5) * w, k = rnd();
-        bx(desert ? (k < 0.5 ? '#b59f74' : '#a89268') : k < 0.5 ? '#8f8058' : '#847650', t, -0.4, w - 0.05, 2.35 + k * 0.1, 1.15);
-        bx('#5f5a48', t - w / 2, -0.2, 0.06, 2.2, 1.2); bx('#5f5a48', t, 1.2, w, 0.04, 1.18); bx('#5f5a48', t, 0.55, w, 0.04, 1.18);
-        if (k > 0.6) bx('#7d704c', t, 1.95, w * 0.6, 0.2, 0.7);
+        const [x, z] = at(t), yaw = sx ? Math.PI / 2 : 0, h = 2.33 + k * 0.08; put(basket(w - 0.01, h, 1.06, desert ? (k < 0.5 ? '#b59f74' : '#a89268') : k < 0.5 ? '#8f8058' : '#847650', i + s * 97 + 1), x, z, yaw, -0.4);
+        W._fine = true; W.tag(() => W.model({ x: p.x + x, y: y0 - 0.4, z: p.z + z, rot: 0 }, mesh(w - 0.01, h, 1.06), yaw)); W._fine = false;
       }
       const [x, z] = at(mid); solid(x, z, sx ? 1.15 : len, 2.0, sx ? len : 1.15);
     } else if (def.wall === 'twall') {
@@ -223,7 +224,7 @@ export function buildBase(W, p) {
       }
       bx('#6f6d66', mid, -0.4, len, 3.55, 0.1); // (grouted between the panels: nothing is to be seen through a wall)
       for (const o of [-0.16, 0.16]) bx(COL.steel, mid, 3.4 + Math.abs(o), len, 0.03, 0.03, o);
-      for (let t = a; t < b; t += 0.6) bx(COL.steel, t, 3.2, 0.03, 0.45, 0.4);
+      for (let t = a + 0.1; t < b; t += 1.5) bx(COL.steel, t, 3.15, 0.04, 0.72, 0.04); wire(mid, len, 3.62);
       const [x, z] = at(mid); solid(x, z, sx ? 0.6 : len, 3.4, sx ? len : 0.6);
     } else if (def.wall === 'block') {
       // rendered blockwork between pilasters, a coping, and a coil of razor wire along the top
@@ -231,7 +232,7 @@ export function buildBase(W, p) {
       bx(c, mid, -0.4, len, 3.0, 0.3); bx('#7d7a71', mid, 2.6, len, 0.12, 0.42);
       for (let i = 0; i <= n; i++) bx('#8b887f', a + i * w, -0.4, 0.45, 3.05, 0.45);
       for (let i = 0; i < n; i++) if (rnd() < 0.6) bx(desert ? '#a8977a' : '#86837a', a + (i + 0.5) * w, -0.4, w * (0.5 + rnd() * 0.4), 0.5 + rnd() * 0.5, 0.32); // grime splashed up the base
-      for (let t = a + 0.2, k = 0; t < b - 0.1; t += 0.42, k++) { bx(COL.steel, t, 2.72, 0.03, 0.36, 0.03, k % 2 ? 0.12 : -0.12); bx(COL.steel, t, 2.72 + (k % 2 ? 0.34 : 0.0), 0.44, 0.025, 0.025, 0); }
+      for (let t = a + 0.2; t < b; t += 1.5) bx(COL.steel, t, 2.7, 0.04, 0.52, 0.04); wire(mid, len, 2.96);
       const [x, z] = at(mid); solid(x, z, sx ? 0.45 : len, 3.0, sx ? len : 0.45);
     } else {
       const n = Math.max(1, Math.round(len / 3)), w = len / n;
@@ -430,7 +431,7 @@ export function buildBase(W, p) {
   const crossBox = (g, x, y, z, s = 0.6) => { P.box(g, '#d8d6cf', s, s * 0.6, s * 0.8, x, y + s * 0.3, z); P.box(g, '#b52a24', s * 0.36, s * 0.1, s * 0.03, x, y + s * 0.32, z + s * 0.42); P.box(g, '#b52a24', s * 0.1, s * 0.36, s * 0.03, x, y + s * 0.32, z + s * 0.42); };
   const logs = (lx, lz, len, n, yaw) => { // a pile of felled trunks, the bottom row wider
     const g = grp(); let k = 0;
-    for (let row = 0; row < 3 && k < n; row++) for (let i = 0; i < 4 - row && k < n; i++, k++) { const r = 0.27 + rnd() * 0.07; P.cyl(g, rnd() < 0.5 ? '#6b4a32' : '#5d4030', r, r, len + rnd() * 0.6, (i - (3 - row) / 2) * 0.6, 0.3 + row * 0.5, 0, Math.PI / 2, 0, 0, 8); P.cyl(g, '#b89466', r * 0.9, r * 0.9, len + rnd() * 0.6 + 0.02, (i - (3 - row) / 2) * 0.6, 0.3 + row * 0.5, 0, Math.PI / 2, 0, 0, 8); }
+    for (let row = 0; row < 3 && k < n; row++) for (let i = 0; i < 4 - row && k < n; i++, k++) { const r = 0.27 + rnd() * 0.07, m = trunk(r, len + (rnd() + rnd() + rnd()) * 0.2, k + 11 + Math.abs(Math.round(lz * 7)), W.mats.bark); m.position.set((i - (3 - row) / 2) * 0.6, 0.3 + row * 0.5, 0); g.add(m); }
     put(g, lx, lz, yaw); const t = odd(yaw); solid(lx, lz, t ? len : 2.6, 1.5, t ? 2.6 : len);
   };
   Object.assign(MOD, {

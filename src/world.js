@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { boxGeo } from './quick.js';
 import { rockField } from './physics.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { crate, silo, stakes, trunk, watchtower } from './yardworks.js';
 import { painted, vertexMat, fineMat, roomLit } from './merge.js';
 import { buildBase } from './bases.js';
 import { AT, DECK, HARBOUR, QUAY, SHORE, builtOver, dredge, inBerth, inTunnel, shoreline, walled, yard } from './harbour.js';
@@ -291,7 +292,7 @@ export class World {
       // a room lit behind a window at night: lamplight in homes, tubes in the bases (shown only after dark)
       winWarm: new THREE.MeshBasicMaterial({ color: '#f2b25c', visible: false }), winCool: new THREE.MeshBasicMaterial({ color: '#c9d8e6', visible: false }),
       winHaloWarm: haloMaterial('#ffb35a'), winHaloCool: haloMaterial('#bcd2ff'),
-      wood: std('#8a5a3b'), woodDark: std('#5e3b26'), plank: std('#8d7350'),
+      wood: std('#8a5a3b'), woodDark: std('#5e3b26'), plank: std('#8d7350'), crateWood: std('#a58a62'), bark: std('#6a5341'),
       wallCream: std('#c4b797'), wallBlue: std('#8d9ba3'), wallOrange: std('#a98a68'),
       wallMint: std('#9aa58e'), wallLog: std('#9b6a42'), wallPink: std('#b39e93'),
       roofRed: std('#7d4539'), roofBlue: std('#4b5c68'), roofGreen: std('#4c5d49'),
@@ -307,7 +308,7 @@ export class World {
     // what each is made of: the scan its colour is laid over (surface.js)
     for (const [scan, names] of Object.entries({
       plaster: 'wallCream wallBlue wallOrange wallMint wallPink adobe adobeRed adobeLight adobeDark', concrete: 'stone', corrugated: 'metal metalDark silo', claytiles: 'roofRed roofBrown', slates: 'roofBlue roofGreen roofGrey', ceiling: 'ceiling', canvas: 'tentA tentB tentC', grass: 'hay',
-      planks: 'wood woodDark plank wallLog barn fence towerDeck bogWood bogWood2', paint: 'towerSteel trim', snow: 'roofSnow', moss: 'roofMoss',
+      bark: 'bark', planks: 'crateWood wood woodDark plank wallLog barn fence towerDeck bogWood bogWood2', paint: 'towerSteel trim', snow: 'roofSnow', moss: 'roofMoss',
     })) for (const n of names.split(' ')) this.mats[n].userData.lay = LAY[scan];
     // What a round has to get through, in metres of wood, for the things built of something a rifle
     // round goes through: plank walls and decks, logs, canvas, tin. Stone, brick, plaster and adobe are
@@ -1210,6 +1211,9 @@ export class World {
     this.part(g, mat);
     if (collide) { const c = this.physics.add({ type: 'box', minX: cx - W / 2, maxX: cx + W / 2, minY: by, maxY: by + h, minZ: cz - D / 2, maxZ: cz + D / 2, kind }); const p = this.pen && this.pen.get(mat); if (p) c.pen = p; const sf = this.surf && this.surf.get(mat); if (sf) c.surf = sf; }
   }
+  // something modelled piece by piece (yardworks.js), put into the scenery as it is; and the plain box that stands for one
+  model(f, g, turn = 0) { g.position.set(f.x, f.y, f.z); g.rotation.y = f.rot * Math.PI / 2 + turn; g.updateWorldMatrix(true, true); g.traverse((o) => { if (o.isMesh) this.part(o.geometry.clone().applyMatrix4(o.matrixWorld), o.material); }); }
+  fsolid(f, lx, ly, lz, w, h, d, mat) { const [wx, wz] = rotXZ(lx, lz, f.rot), odd = f.rot & 1, W = odd ? d : w, D = odd ? w : d, x = f.x + wx, y = f.y + ly, z = f.z + wz, c = this.physics.add({ type: 'box', minX: x - W / 2, maxX: x + W / 2, minY: y, maxY: y + h, minZ: z - D / 2, maxZ: z + D / 2, kind: 'static' }), p = this.pen && this.pen.get(mat), s = this.surf && this.surf.get(mat); if (p) c.pen = p; if (s) c.surf = s; }
   fmesh(f, geo, lx, ly, lz, mat, rx = 0, ry = 0, rz = 0) {
     const [wx, wz] = rotXZ(lx, lz, f.rot);
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry + f.rot * Math.PI / 2, rz, 'YXZ'));
@@ -1340,11 +1344,7 @@ export class World {
   buildCrate(x, z, s = 1.2, stack = 1) {
     const y = this.heightAt(x, z) - 0.05, f = { x, z, y, rot: 0 };
     for (let i = 0; i < stack; i++) {
-      this.fbox(f, 0, i * s, 0, s, s, s, this.mats.plank);
-      const b = s * 0.1, k = s / 2 + 0.012, P = this.mats.plank; // battens: round the top and the bottom, down the corners, and one across each side
-      for (const v of [0, s - b]) for (const t of [-1, 1]) { this.fbox(f, 0, i * s + v, t * k, s + 0.05, b, 0.035, P, false); this.fbox(f, t * k, i * s + v, 0, 0.035, b, s + 0.05, P, false); }
-      for (const a of [-1, 1]) for (const t of [-1, 1]) { this.fbox(f, a * (k - b / 2 + 0.012), i * s + b, t * k, b, s - b * 2, 0.034, P, false); this.fbox(f, t * k, i * s + b, a * (k - b / 2 - 0.006), 0.034, s - b * 2, b, P, false); }
-      const l = Math.hypot(s - b * 2, s - b * 2) - b * 0.6; for (const t of [-1, 1]) { this.fmesh(f, new THREE.BoxGeometry(b * 0.9, l, 0.026), 0, (i + 0.5) * s, t * k, P, 0, 0, Math.PI / 4); this.fmesh(f, new THREE.BoxGeometry(0.026, l, b * 0.9), t * k, (i + 0.5) * s, 0, P, Math.PI / 4, 0, 0); }
+      this.fsolid(f, 0, i * s, 0, s, s, s, this.mats.plank); this.model({ ...f, y: y + i * s }, crate(s, this.mats.plank, this.mats.crateWood, Math.abs(Math.round(x * 7 + z * 3 + i)) % 9973), i ? 0.06 * ((i * 7 + Math.round(x)) % 3 - 1) : 0);
     }
   }
   logPile(x, z, rot) { return this.tag(() => this.buildLogPile(x, z, rot)); }
@@ -1352,9 +1352,9 @@ export class World {
     const y = this.heightAt(x, z), f = { x, z, y, rot };
     const rows = [[-0.75, 0, 0.75], [-0.38, 0.38], [0]];
     rows.forEach((row, ri) => row.forEach((ox) => {
-      const g = new THREE.CylinderGeometry(0.38, 0.38, 6, 10);
-      this.fmesh(f, g, ox, 0.38 + ri * 0.66, 0, this.mats.wood, Math.PI / 2, 0, 0);
+      const [wx, wz] = rotXZ(ox, 0, rot); this.model({ ...f, x: x + wx, z: z + wz, y: y + 0.38 + ri * 0.66 }, trunk(0.37, 5.8 + (ri * 3 + ox) % 0.3, Math.round(ox * 100 + ri * 31) + 500, this.mats.bark));
     }));
+    this.model(f, stakes(2.3, 1.2, 6, this.mats.woodDark));
     // collider only for the bounding box
     const odd = rot & 1, W = odd ? 6 : 2.3, D = odd ? 2.3 : 6;
     this.physics.add({ type: 'box', minX: x - W / 2, maxX: x + W / 2, minY: y, maxY: y + 2, minZ: z - D / 2, maxZ: z + D / 2, kind: 'static' });
@@ -1451,45 +1451,27 @@ export class World {
     for (let i = 0; i < 3; i++) {
       const a = (i / 3) * Math.PI * 2 + 0.4, bx = x + Math.cos(a) * 2.35, bz = z + Math.sin(a) * 2.35;
       const by = this.heightAt(bx, bz);
-      this.fmesh({ x: bx, z: bz, y: by, rot: 0 }, new THREE.CylinderGeometry(0.24, 0.24, 1.9, 10), 0, 0.2, 0, this.mats.wood, 0, Math.PI / 2 - a, Math.PI / 2);
+      this.model({ x: bx, z: bz, y: by + 0.2, rot: 0 }, trunk(0.24, 1.9, i + 3, this.mats.bark), -a);
       (this.seats || (this.seats = [])).push({ x: bx, z: bz, yaw: Math.atan2(bx - x, bz - z) }); // (and the way he faces)
     }
   }
   silo(x, z) { return this.tag(() => this.buildSilo(x, z)); }
   buildSilo(x, z) {
     const y = this.heightAt(x, z), f = { x, z, y, rot: 0 };
-    this.fmesh(f, new THREE.CylinderGeometry(2.6, 2.6, 10, 20), 0, 5, 0, this.mats.silo);
-    this.fmesh(f, new THREE.ConeGeometry(2.9, 2.2, 20), 0, 11.1, 0, this.style && this.style.roof ? this.mats[this.style.roof] : this.mats.roofRed);
-    for (const ry of [2.5, 5, 7.5]) this.fmesh(f, new THREE.CylinderGeometry(2.65, 2.65, 0.15, 20), 0, ry, 0, this.mats.metalDark);
+    this.model(f, silo(2.6, 10, this.mats.silo, this.style && this.style.roof ? this.mats[this.style.roof] : this.mats.metalDark));
     this.physics.add({ type: 'cyl', x, z, r: 2.6, minY: y - 1, maxY: y + 10, kind: 'static' });
     this.footprints.push({ minX: x - 3, maxX: x + 3, minZ: z - 3, maxZ: z + 3 });
   }
   tower(x, z, o = {}) { return this.tag(() => this.buildTower(x, z, o)); }
   buildTower(x, z, o = {}) {
-    const W0 = this.mats, M = o.metal ? { ...W0, wood: W0.towerSteel, woodDark: W0.metalDark, plank: W0.towerDeck } : W0, Hh = o.H || 9, y = this.siteY(x, z, 5), f = { x, z, y, rot: 0 };
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) this.fbox(f, sx * 2, -1, sz * 2, 0.36, Hh + 1, 0.36, M.wood);
-    for (const by of [3, 6]) {
-      this.fbox(f, 0, by, -2, 4.2, 0.2, 0.2, M.woodDark, false); this.fbox(f, 0, by, 2, 4.2, 0.2, 0.2, M.woodDark, false);
-      this.fbox(f, -2, by, 0, 0.2, 0.2, 4.2, M.woodDark, false); this.fbox(f, 2, by, 0, 0.2, 0.2, 4.2, M.woodDark, false);
-    }
-    this.fbox(f, 0, Hh, 0, 4.8, 0.3, 4.8, M.plank);
+    const W0 = this.mats, M = { ...W0, wood: W0.towerSteel, plank: W0.towerDeck }, Hh = o.H || 9, y = this.siteY(x, z, 5), f = { x, z, y, rot: 0 };
+    const solid = (lx, ly, lz, w, h, d, mat) => this.fsolid(f, lx, ly, lz, w, h, d, mat);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) solid(sx * 2, -1, sz * 2, 0.36, Hh + 1, 0.36, M.wood);
+    solid(0, Hh, 0, 4.8, 0.3, 4.8, M.plank);
     const top = Hh + 0.3; (this.covers || (this.covers = [])).push({ minX: x - 2.5, maxX: x + 2.5, minZ: z - 2.5, maxZ: z + 2.5, y0: y + top - 0.2, top: y + top + 2.6 }); // (it does not rain under its roof)
-    this.fbox(f, 0, top, -2.33, 4.8, 1.0, 0.14, M.wood);
-    this.fbox(f, -2.33, top, 0, 0.14, 1.0, 4.5, M.wood);
-    this.fbox(f, 2.33, top, 0, 0.14, 1.0, 4.5, M.wood);
-    this.fbox(f, -1.55, top, 2.33, 1.7, 1.0, 0.14, M.wood);
-    this.fbox(f, 1.55, top, 2.33, 1.7, 1.0, 0.14, M.wood);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) this.fbox(f, sx * 2.2, top, sz * 2.2, 0.18, 2.5, 0.18, M.wood);
-    const roof = this.style && this.style.roof ? M[this.style.roof] : M.roofGreen;
-    if (o.metal) {
-      this.fbox(f, 0, top + 2.5, 0, 5.4, 0.14, 5.4, M.woodDark, false);
-      for (let i = -3; i <= 3; i++) this.fbox(f, i * 0.8, top + 2.62, 0, 0.12, 0.08, 5.4, M.wood, false);
-      for (const s of [-1, 1]) { this.fmesh(f, new THREE.BoxGeometry(0.14, Hh * 1.1, 0.14), s * 2, Hh / 2, 0, M.woodDark, 0.6 * s); this.fmesh(f, new THREE.BoxGeometry(0.14, Hh * 1.1, 0.14), 0, Hh / 2, s * -2, M.woodDark, 0, 0, 0.6 * s); }
-      for (const s of [-1, 1]) this.fbox(f, s * 2.42, top + 0.1, 0, 0.1, 0.7, 4.2, M.tentB, false);
-    } else this.fmesh(f, new THREE.ConeGeometry(3.9, 1.8, 4), 0, top + 3.4, 0, roof, 0, Math.PI / 4, 0);
-    // ladder on +z side
-    for (const sx of [-0.35, 0.35]) this.fbox(f, sx, 0, 2.75, 0.08, top + 1.1, 0.08, M.woodDark, false);
-    for (let ry = 0.35; ry < top + 1; ry += 0.4) this.fbox(f, 0, ry, 2.75, 0.7, 0.06, 0.06, M.woodDark, false);
+    solid(0, top, -2.33, 4.8, 1.0, 0.14, M.wood); for (const s of [-1, 1]) { solid(s * 2.33, top, 0, 0.14, 1.0, 4.5, M.wood); solid(s * 1.55, top, 2.33, 1.7, 1.0, 0.14, M.wood); }
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) solid(sx * 2.2, top, sz * 2.2, 0.18, 2.5, 0.18, M.wood);
+    this.model(f, watchtower(Hh, W0.towerDeck)); // (yardworks.js)
     this.ladders.push({ x, z: z + 2.75, nx: 0, nz: 1, rung0: y + 0.38, top: y + top, r: 0.8, minY: y - 0.5, maxY: y + top + 0.3 });
     if (!o.metal) this.chestSpots.push({ pos: new THREE.Vector3(x, y + top, z - 1.2), rot: Math.PI });
     this.addLoot(f, 1.2, top, 0.8);

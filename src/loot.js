@@ -2,8 +2,9 @@
 import * as THREE from 'three';
 import { createItemModel, HEALS, WEAPONS, ammoFor, CALIBRES, GRENADES } from './weapons.js';
 import { bakeGeometry, vertexMat } from './merge.js';
+import { HULL, lodded, withLods } from './lod.js';
+import { supplyCase } from './hardware.js';
 import { weightedIndex, pick } from './util.js';
-import { LAY } from './surface.js';
 
 const C4_MAX = 10, C4_BOX = 3; // the most he carries; how many in a box
 
@@ -30,17 +31,7 @@ export class Loot {
   }
 
   makeChestAssets() {
-    const wood = new THREE.MeshLambertMaterial({ color: '#4a5136' });
-    const gold = new THREE.MeshLambertMaterial({ color: '#2b2e22' });
-    wood.userData.lay = LAY.planks; gold.userData.lay = LAY.paint;
-    const g = new THREE.Group();
-    const base = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.5, 0.6), wood); base.position.y = 0.25; base.castShadow = true; g.add(base);
-    for (const x of [-0.4, 0.4]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.52, 0.62), gold); b.position.set(x, 0.25, 0); g.add(b); }
-    const lid = new THREE.Group();
-    const lm = new THREE.Mesh(new THREE.BoxGeometry(0.97, 0.12, 0.62), wood);
-    lm.position.set(0, 0.06, -0.3); lm.castShadow = true; lid.add(lm);
-    const lock = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.06), gold); lock.position.set(0, -0.02, -0.62); lid.add(lock);
-    this.chestGeos = { body: bakeGeometry(g), top: bakeGeometry(lid) };
+    const { body, lid } = supplyCase(); this.chestGeos = { body: withLods(bakeGeometry(body), HULL), top: withLods(bakeGeometry(lid), HULL) };
   }
 
   // Is there a clear line between two points (walls, trees and build pieces block it)?
@@ -109,9 +100,9 @@ export class Loot {
   addChest(pos, rot) {
     const { body, top } = this.chestGeos;
     const g = new THREE.Group();
-    const base = new THREE.Mesh(body, vertexMat); base.castShadow = true; g.add(base);
+    const base = lodded(new THREE.Mesh(body, vertexMat)); base.castShadow = base.receiveShadow = true; g.add(base);
     const lid = new THREE.Group(); lid.position.set(0, 0.5, 0.3); g.add(lid);
-    lid.add(new THREE.Mesh(top, vertexMat));
+    lid.add(lodded(new THREE.Mesh(top, vertexMat)));
     g.position.copy(pos); g.rotation.y = rot;
     this.g.scene.add(g);
     this.chests.push({ group: g, lid, pos: pos.clone(), rot, opened: false, openT: 0 });

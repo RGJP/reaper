@@ -31,14 +31,14 @@ const I = {
 const BUTTONS = [
   ['fire', 'THROW', 'fire'], ['aim', '', 'aim'], ['jump', '', 'jump'], ['crouch', '', 'crouch'], ['reload', '', 'reload'],
   ['use', 'USE', 'use'], ['knife', 'KNIFE', 'knife'], ['grab', 'GRAB', 'grab'],
-  ['recall', 'RECALL', 'recall'], ['mark', 'MARK', 'mark'], ['unmark', '', 'unmark'], ['mag', '2×', 'mag'], ['deto', 'DETONATE', 'deto'], ['air', 'AIR SUPPORT', 'air'], ['ambush', 'AMBUSH', 'ambush'],
+  ['recall', 'RECALL', 'recall'], ['mark', 'MARK', 'mark'], ['unmark', '', 'unmark'], ['mag', '2×', 'mag'], ['deto', 'DETONATE', 'deto'], ['air', 'AIR SUPPORT', 'air'],
 ];
 const ACT = {
   fire: { mouse: true, look: true }, aim: { aim: true }, jump: { hold: 'Space' }, crouch: { hold: 'KeyC', cycle: true },
   reload: { tap: 'KeyR' }, use: { hold: 'KeyE' }, knife: { tap: 'MouseMiddle' }, grab: { tap: 'KeyG' },
   recall: { tap: 'KeyN' }, pause: { pause: true }, more: { more: true },
   gdn: { hold: 'BracketLeft' }, gup: { hold: 'BracketRight' }, // the goggles' gain
-  nods: { tap: 'KeyL' }, drone: { tap: 'KeyN' }, mag: { tap: 'KeyV' }, mark: { tap: 'KeyT' }, unmark: { tap: 'KeyY' }, deto: { tap: 'KeyK' }, air: { hold: 'KeyG', look: true }, ambush: { tap: 'KeyT' },
+  nods: { tap: 'KeyL' }, drone: { tap: 'KeyN' }, mag: { tap: 'KeyV' }, mark: { tap: 'KeyT' }, unmark: { tap: 'KeyY' }, deto: { tap: 'KeyK' }, air: { hold: 'KeyG', look: true },
 };
 // The drawer: everything used now and then.
 const DRAWER = [
@@ -302,7 +302,6 @@ export class TouchControls {
       // the same button drags a man off alive, knocks him out, or drags a body: it says which
       const fs = this.el.querySelector('.t-fire span'); if (fs) fs.textContent = held && held.id === 'c4' ? 'PLANT' : 'THROW';
       const ms = this.el.querySelector('.t-mark span'); if (ms) ms.textContent = ctx.includes('has-mark') || ctx.includes('amb-set') ? 'EXEC' : ctx.includes('amb-go') ? 'MOVING' : 'MARK';
-      const as = this.el.querySelector('.t-ambush span'); if (as) as.textContent = ctx.includes('amb-set') ? 'EXEC' : ctx.includes('amb-go') ? 'MOVING' : ctx.includes('amb-hot') ? 'FIRING' : 'AMBUSH';
       const gs = this.el.querySelector('.t-grab span'); if (gs) gs.textContent = ctx.includes('can-ko') ? 'KNOCK OUT' : ctx.includes('can-seize') ? 'DRAG' : 'GRAB';
     }
   }

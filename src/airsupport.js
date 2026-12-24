@@ -44,7 +44,7 @@ class Zone {
 
 export class AirSupport {
   constructor(game) {
-    this.g = game; this.state = 'ready'; this.hold = 0; this.t = 0; this.spot = null; this.near = false; this.target = null; this.shells = []; this.script = [];
+    this.g = game; this.state = 'ready'; this.hold = 0; this.held = false; this.t = 0; this.spot = null; this.near = false; this.target = null; this.shells = []; this.script = [];
     this.aimZone = new Zone(game); this.lockZone = new Zone(game);
     this.el = document.createElement('div'); this.el.id = 'fires'; document.getElementById('hud').appendChild(this.el);
     this.ui = document.createElement('div'); this.ui.className = 'air'; this.ui.innerHTML = '<span></span><b><i></i></b>'; game.recon.ui.appendChild(this.ui);
@@ -55,14 +55,14 @@ export class AirSupport {
 
   // ---- the drone's crosshair (recon.js, every frame it is flown) ----
   aim(dt, input, dr) {
-    const g = this.g, W = g.world; if (this.state !== 'ready') { this.hold = 0; return; }
+    const g = this.g, W = g.world; if (this.state !== 'ready') { this.hold = 0; this.held = false; return; }
     _d.set(-Math.sin(dr.yaw) * Math.cos(dr.pitch), Math.sin(dr.pitch), -Math.cos(dr.yaw) * Math.cos(dr.pitch));
     const h = g.physics.raycast(dr.pos, _d, SEE, through); this.spot = null;
     if (h) { const p = h.point.clone(), lv = W.waterLevel(p.x, p.z); if (p.y < lv && dr.pos.y > lv && _d.y < 0) p.copy(dr.pos).addScaledVector(_d, (lv - dr.pos.y) / _d.y); this.spot = p; }
     this.near = !!this.spot && Math.hypot(this.spot.x - g.player.pos.x, this.spot.z - g.player.pos.z) < SAFE;
     this.own = !!this.spot && !!W.friendly(this.spot.x, this.spot.z, RADIUS + 14); // (nor on BANDIT's own posts)
-    const on = input.down('KeyG') && !!this.spot && !this.near && !this.own; if (on && !this.hold) buzz(12);
-    this.hold = on ? this.hold + dt : Math.max(0, this.hold - dt * 6);
+    const on = input.down('KeyG') && !!this.spot && !this.near && !this.own; if (on && !this.held) buzz(12);
+    this.held = on; this.hold = on ? this.hold + dt : 0; // (let go before it is sent, and it is off)
     if (this.hold >= HOLD) this.request(this.spot);
   }
 
@@ -118,7 +118,7 @@ export class AirSupport {
   // ---- what is seen of it ----
   draw() {
     const g = this.g, dr = g.recon.drone, fly = dr.on, S = this.state, k = this.hold / HOLD;
-    this.aimZone.show(fly && S === 'ready' && !!this.spot && !this.near && !this.own, k, 0.55 + 0.45 * Math.min(1, k * 5)); if (this.aimZone.m.visible) this.aimZone.lay(this.spot.x, this.spot.z);
+    this.aimZone.show(fly && S === 'ready' && this.held && !!this.spot, k, 0.55 + 0.45 * Math.min(1, k * 5)); if (this.aimZone.m.visible) this.aimZone.lay(this.spot.x, this.spot.z);
     // once it is called in, the ring is gone: it blinks out as the request is sent, and nothing marks the place from then on
     const out = S === 'call' ? 1 - this.t / 0.9 : 0; this.lockZone.show(out > 0, 1, Math.max(0, out), g.recon.camMix > 0.9); if (out > 0) this.lockZone.lay(this.target.x, this.target.z);
     const left = Math.ceil(this.due - this.t), txt = S === 'flight' ? `Rounds inbound <b>0:${String(Math.max(0, left)).padStart(2, '0')}</b>` : S === 'fire' ? 'Rounds impacting' : '';
