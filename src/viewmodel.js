@@ -2,8 +2,8 @@
 // the world by their own small scene.
 import * as THREE from 'three';
 import { watch } from './lod.js';
-import { PHONE } from './perf.js';
-import { GLASS_LIGHT, Gun, RETICLE_NV } from './guns.js';
+import { PHONE, detail } from './perf.js';
+import { GLASS_LIGHT, Gun, HOLO_ON, RETICLE_NV } from './guns.js';
 import { WRIST, clothMaterial, handGeometry, sleeveGeometry } from './body.js';
 // thumbs laid forward along the left of the pistol's frame (points in each hand's own frame, see body.js handPart)
 const THUMB_R = [[-0.042, -0.05, -0.014], [-0.04, -0.005, -0.045], [-0.007, 0.042, -0.071], [0.022, 0.069, -0.089]];
@@ -32,10 +32,10 @@ function pipMaterial(map) {
         float r = length(vQ);
         c *= 1.0 - smoothstep(0.8, 1.0, r); // the edge of the eyepiece falls off into its dark rim
         c *= mix(vec3(1.0), vec3(0.95, 0.98, 1.03), smoothstep(0.6, 0.95, r)); // its coating: a faint cool cast towards the edge, never light of its own (a dark night stays dark)
-        vec2 d = gl_FragCoord.xy - (box.xy + box.zw * 0.5); float dl = length(d), lw = 1.1 * px;
+        vec2 d = gl_FragCoord.xy - (box.xy + box.zw * 0.5); float dl = length(d), lw = max(1.1 * px, ring * 0.1 - px * 0.5), tw = max(lw, ring * 0.125 - px * 0.5), dr = max(1.6 * px, ring * 0.13 - px * 0.5);
         float line = 1.0 - smoothstep(lw, lw + px, abs(dl - ring));
-        float tick = (1.0 - smoothstep(lw, lw + px, min(abs(d.x), abs(d.y)))) * smoothstep(ring - px, ring, dl) * (1.0 - smoothstep(ring * 1.3, ring * 1.3 + px, dl));
-        float dotc = 1.0 - smoothstep(1.6 * px, 2.6 * px, dl);
+        float tick = (1.0 - smoothstep(tw, tw + px, min(abs(d.x), abs(d.y)))) * smoothstep(ring - px, ring, dl) * (1.0 - smoothstep(ring * 1.36, ring * 1.36 + px, dl));
+        float dotc = 1.0 - smoothstep(dr, dr + px, dl);
         float on = max(max(line, tick), dotc), ink = 0.0;
         if (acog > 0.5) {
           // an ACOG-style reticle, sized to the eyepiece (R its radius): red bars out from a gap either side,
@@ -58,6 +58,27 @@ function pipMaterial(map) {
         // through night vision and thermal too (dark lines on a bright picture)
         gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.02), ink);
         gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(vec3(1.0, 0.1, 0.06), vec3(1.0, 0.94, 0.9), nv), on);
+      }`,
+  });
+}
+
+// The MK18's own ring, without the magnifier: the magnifier's to the same proportions and colour, only smaller. It is so
+// small that the picture's own size, less than the screen's, would smear it: so once the sights are up it is drawn on the
+// finished picture, in the screen's own pixels. R: the ring's radius in those.
+const HOLO_R = 0.0115;
+function holoMaterial() {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
+    uniforms: { mid: { value: new THREE.Vector2() }, size: { value: new THREE.Vector2(1, 1) }, R: { value: 13 }, nv: RETICLE_NV },
+    vertexShader: `uniform vec2 mid, size; uniform float R; void main() { gl_Position = vec4((mid + position.xy * ceil(R * 1.5 + 2.0)) / size * 2.0 - 1.0, 0.0, 1.0); }`,
+    fragmentShader: `uniform vec2 mid; uniform float R, nv;
+      float in_(float d) { return clamp(0.5 - d, 0.0, 1.0); } // how much of a pixel lies inside an edge d away
+      void main() {
+        vec2 d = abs(gl_FragCoord.xy - mid); float l = length(d), across = min(d.x, d.y), along = max(d.x, d.y);
+        float ring = in_(abs(l - R) - max(R * 0.11, 0.6));
+        float tick = in_(across - max(1.0, floor(R * 0.125 + 0.5))) * step(R, along) * in_(along - floor(R * 1.38 + 0.5)); // (edges on whole pixels)
+        float on = max(max(ring, tick), in_(l - max(R * 0.13, 1.0)));
+        gl_FragColor = vec4(mix(vec3(0.933, 0.459, 0.357), vec3(1.0, 0.94, 0.9), nv), on);
       }`,
   });
 }
@@ -107,6 +128,7 @@ export class ViewModel {
     this.pipCam = new THREE.PerspectiveCamera(20, 1, 0.1, 3000);
     this.pipRT = new THREE.WebGLRenderTarget(16, 16, this.g.post.kind); // (a buffer of the world's own kind: for any other, a phone's driver makes everything ready all over again as it first comes into the lens)
     this.pipMat = pipMaterial(this.pipRT.texture);
+    this.holo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), holoMaterial()); this.holo.frustumCulled = false; this.holoScene = new THREE.Scene(); this.holoScene.add(this.holo);
   }
 
   get active() { return this.g.player.fp && !this.g.player.scoped; }
@@ -145,6 +167,18 @@ export class ViewModel {
     for (const g of this.guns.values()) if (g.pipDisc) { this.gun = g; g.pipDisc.visible = true; break; }
     this.pip(); this.render(); this.gun = keep; this.pipZoom = z;
   }
+  // Is the holo's ring to go on the finished picture? Only with the sights fully up and nothing across the window.
+  holoSharp() {
+    const pl = this.g.player, gun = this.gun, on = !!(gun && gun.flipper && this.active && pl.adsT > 0.96 && pl.gunState.reload < 0 && !pl.flip && !(gun.pipDisc && gun.pipDisc.visible) && !(this.g.post.dim > 0.05));
+    HOLO_ON.value = on ? 0 : 1; return on;
+  }
+  // (warm: only to have it made ready, wherever the gun is)
+  drawHolo(warm = false) {
+    const r = this.g.renderer, u = this.holo.material.uniforms, S = r.getDrawingBufferSize(u.size.value), k = S.y / 2 / Math.tan(FOV * Math.PI / 360);
+    if (warm) _c.set(0, 0, -1); else _c.set(0, 0, -1).applyQuaternion(this.gun.pivot.getWorldQuaternion(_q)); // where the barrel points
+    u.mid.value.set(Math.round(S.x / 2 - _c.x / _c.z * k), Math.round(S.y / 2 - _c.y / _c.z * k)); u.R.value = HOLO_R * k;
+    const ac = r.autoClear; r.autoClear = false; r.setRenderTarget(null); r.render(this.holoScene, this.cam); r.autoClear = ac;
+  }
 
   fire(def, id) {
     this.kickV += 1.5 + def.recoil * 0.55;
@@ -179,7 +213,7 @@ export class ViewModel {
     if (gun.dotHood) gun.dotHood.visible = !(pl.adsT > 0.3 && st.reload < 0); // hidden only while actually sighting
     // the MK18's magnifier when it is swung in; a scope's eyepiece whenever it is up at the eye
     // (the magnifier's glass shows the zoomed world all the way through its swing, never a blank lens)
-    if (gun.pipDisc) gun.pipDisc.visible = (def.pip || pl.magOn || pl.flip) && pl.adsT > 0.6 && st.reload < 0;
+    if (gun.pipDisc) gun.pipDisc.visible = !!(def.pip || pl.magOn || pl.flip) && pl.adsT > 0.6 && st.reload < 0;
     this.pipZoom = def.pip || MAG; this.pipAcog = def.acog ? 1 : 0;
     this.pipRet = def.pip || !gun.flipper ? 1 : clamp(1 - Math.abs(gun.flipper.rotation.z) / 0.14, 0, 1);
     gun.setSuppressed(pl.suppressed);
@@ -290,7 +324,7 @@ export class ViewModel {
     _a.project(this.cam); _c.project(this.cam);
     const cx = (_a.x * 0.5 + 0.5) * W, cy = (_a.y * 0.5 + 0.5) * H, rad = Math.max(8, Math.abs(_c.x - _a.x) * 0.5 * W);
     // the picture's resolution: as sharp as the screen, within reason on a phone
-    const n = PHONE ? 448 : Math.min(1024, Math.ceil(Math.min(900, rad * 2) / 128) * 128); // (in steps: a new size is a new buffer)
+    const n = PHONE ? (detail.res > 0.8 ? 704 : detail.res > 0.66 ? 576 : 448) : Math.min(1024, Math.ceil(Math.min(900, rad * 2) / 128) * 128); // (in steps: a new size is a new buffer)
     if (this.pipRT.width !== n) this.pipRT.setSize(n, n);
     const half = Math.tan(cam.fov * Math.PI / 360); this.pipAt = { x: _a.x, y: _a.y, r: rad * 2 / H, t: this.g.time }; // where on the screen, for what the HUD draws over it (recon.js)
     pc.fov = Math.atan(half / this.pipZoom) * 360 / Math.PI; pc.aspect = W / H; pc.near = cam.near; pc.far = cam.far;

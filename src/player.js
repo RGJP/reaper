@@ -279,25 +279,20 @@ export class Player extends Actor {
     this.pos.set(b.pos.x - rx * 2.6, b.pos.y + 0.4, b.pos.z - rz * 2.6);
     this.vel.copy(b.vel); this.vel.x -= rx * 2.5; this.vel.z -= rz * 2.5; this.vel.y = Math.min(this.vel.y, 0);
     this.model.body.rotation.set(0, 0, 0); this.animState.riding = false; this.animState.seat = null;
-    this.onGround = false; this.chute = 'fall'; this.chuteYaw = this.bodyYaw = this.yaw; this.chuteBank = 0;
+    this.onGround = false; this.chute = 'fall'; this.dropTo = null; this.chuteYaw = this.bodyYaw = this.yaw; this.chuteBank = 0;
     b.abandon();
     g.audio.gear();
   }
-  // Dropped by air from the map: under an open canopy already, and lined up so that left alone he glides down onto the spot.
+  // Dropped by air from the map: under an open canopy already, straight over the spot, and left alone he comes down right on it.
   airdrop(x, z) {
-    const g = this.game, W = g.world, floor = (a, b) => Math.max(W.heightAt(a, b), W.waterLevel(a, b)), UP = 100, y = floor(x, z), run = UP * 2; // (two metres forward for each one down)
+    const g = this.game, W = g.world, P = g.physics;
     if (this.riding) { const b = this.ride; if (b.heli && !b.landed) this.bail(); else this.dismount(); }
     if (this.drag) this.dropBody(); g.recon.recall(); endSwim(this); if (this.canopy) this.canopy.drop = undefined;
     this.finisher = this.climb = this.vault = this.rest = this.task = null; this.coinAim = this.fragAim = false; this.reloadT = this.useT = this.adsT = this.touchT = 0;
-    // from over the middle of the island if the way down is clear, otherwise from the clearest side
-    const from = Math.atan2(-x, -z); let best = null;
-    for (let i = 0; i < 12; i++) {
-      const a = from + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 6), sx = Math.sin(a), sz = Math.cos(a); let clear = 99;
-      for (let d = 40; d <= run; d += 20) clear = Math.min(clear, y + d / 2 - floor(x + sx * d, z + sz * d) - 14);
-      if (!best || clear > best.clear) best = { a, sx, sz, clear }; if (clear > 0) break;
-    }
-    this.pos.set(x + best.sx * run, y + UP + Math.max(0, -best.clear), z + best.sz * run); this.yaw = this.bodyYaw = this.chuteYaw = best.a; this.pitch = -0.2;
-    const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw); this.vel.set(fx * 10, -5, fz * 10);
+    // (a roof will do to land on; not a tree, a rock or the top of a wall: then it is the open ground right beside it)
+    const c = P.blockedAt(x, z, W.heightAt(x, z), 0.4); if (c && (c.type !== 'box' || Math.min(c.maxX - c.minX, c.maxZ - c.minZ) < 1.5)) ({ x, z } = g.campaign.openGround({ x, z }));
+    this.dropTo = { x, z }; this.pos.set(x, Math.max(P.groundAt(x, z, 1e4), W.waterLevel(x, z)) + 80, z); this.vel.set(0, -5, 0);
+    this.yaw = this.bodyYaw = this.chuteYaw = Math.atan2(x, z); this.pitch = -0.35; // (looking inland, and down)
     this.mode = 'ground'; this.onGround = false; this.crouch = this.prone = false; this.chute = 'open'; this.chuteT = 2; this.chuteBank = 0;
     g.audio.setEngine(0, 0); g.audio.chute(); g.hud.blackout(1); g.hud.unblack(0.9); // (out of the dark, while the ground there is brought in)
   }
@@ -323,7 +318,10 @@ export class Player extends Actor {
       this.chuteYaw -= s * 0.95 * dt * o; const br = flare ? 1 : f < 0 ? 0.6 : 0; this.toggles = [Math.max(br, s < 0 ? 0.75 : 0), Math.max(br, s > 0 ? 0.75 : 0)];
       const fx = -Math.sin(this.chuteYaw), fz = -Math.cos(this.chuteYaw);
       const run = flare ? 3 : f > 0 ? 15 : f < 0 ? 5 : 10, sink = flare ? 1.6 : f > 0 ? 7.5 : f < 0 ? 3.8 : 5 + Math.abs(s) * 1.5;
-      toward(fx * run, fz * run, 2 + 10 * o * o);
+      // dropped from the map he hangs over his spot, and is brought back to it as long as he has not steered well away
+      const T = this.dropTo, ox = T ? T.x - this.pos.x : 0, oz = T ? T.z - this.pos.z : 0, away = Math.hypot(ox, oz);
+      if (T && f <= 0) { const v = away < 30 ? Math.min(5, away * 1.5) / (away || 1) : 0; toward(ox * v, oz * v, 12); }
+      else toward(fx * run, fz * run, 2 + 10 * o * o);
       this.vel.y += clamp(-sink - this.vel.y, -30 * dt, 32 * dt * o); // the opening shock, then a steady descent
       this.chuteBank = damp(this.chuteBank, -s * 0.38, 3, dt);
       g.hud.prompt(`<b>A/D</b> steer &nbsp; <b>W</b> dive &nbsp; <b>S</b> brake / flare &nbsp; <b>${Math.round(alt)}</b> m`, true);

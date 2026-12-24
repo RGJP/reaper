@@ -77,7 +77,7 @@ export async function loadSurfaces(base = './', small = false) {
   const load = async (set, tag, suffix, size, srgb) => {
     const urls = set.map((_, i) => new URL(`${base}surf/${tag}${i}${suffix}.webp`, document.baseURI).href), data = (await unpack(urls, size)) || (await unpackHere(urls, size));
     const t = new THREE.DataArrayTexture(data, size, size, set.length);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = srgb ? 4 : PHONE ? 1 : 2;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = srgb ? 8 : PHONE ? 1 : 2; // (the colour is what blurs into streaks on ground seen from the side)
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
     t.onUpdate = () => { t.image.data = null; t.onUpdate = null; }; // on the graphics card now: no need of a second copy
     t.needsUpdate = true;

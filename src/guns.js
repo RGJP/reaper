@@ -87,13 +87,15 @@ vec3 gRel; float gMetal, gRough, gGrain, gMot, gWear;`)
 // the glass, so (as on a real red dot) it stays on target even if the eye is off-centre.
 // 1 while looking through night vision or thermal: the reticle is lit to show bright in a monochrome picture
 export const RETICLE_NV = { value: 0 };
+// 0 while the holo's ring is drawn on the finished picture instead of in the glass (viewmodel.js, holoSharp)
+export const HOLO_ON = { value: 1 };
 // How much light there is for the glass of a sight to catch: 1 by day, next to none on a dark night (set by viewmodel.js).
 // All its tints and reflections go by it, so it never shines by itself; the lit reticle does not.
 export const GLASS_LIGHT = { value: 1 };
 function sightMaterial(kind) {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
-    uniforms: { nv: RETICLE_NV, amb: GLASS_LIGHT, holo: { value: kind === 'holo' ? 1 : 0 }, dotR: { value: kind === 'reflex' ? 0.0042 : 0.0034 }, tube: { value: kind === 'tube' ? 1 : 0 } },
+    uniforms: { nv: RETICLE_NV, holoOn: HOLO_ON, amb: GLASS_LIGHT, holo: { value: kind === 'holo' ? 1 : 0 }, dotR: { value: kind === 'reflex' ? 0.0042 : 0.0034 }, tube: { value: kind === 'tube' ? 1 : 0 } },
     vertexShader: `varying vec3 vP, vF, vR, vU; varying vec2 vQ;
       void main() {
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
@@ -102,33 +104,26 @@ function sightMaterial(kind) {
         vQ = uv * 2.0 - 1.0;
         gl_Position = projectionMatrix * mv;
       }`,
-    fragmentShader: `uniform float holo, dotR, tube, nv, amb; varying vec3 vP, vF, vR, vU; varying vec2 vQ;
-      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    fragmentShader: `uniform float holo, holoOn, dotR, tube, nv, amb; varying vec3 vP, vF, vR, vU; varying vec2 vQ;
       // Laser-lit hologram: a ring with a hash mark on each side and a fine dot in the middle,
-      // grainy like real laser light, behind a wide coated window with rounded corners.
+      // behind a wide coated window with rounded corners.
       void holographic(vec2 a, float d, float w) {
         const float R = 0.0115; // the ring (a touch larger than the real 68 MOA, to read at a glance)
         vec2 half_ = vec2(0.033, 0.025), q = abs(vQ * half_) - half_ + 0.007;
         float rim = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.007; // distance outside the window's edge
         if (rim > 0.0) discard;
-        float lw = max(0.00032, w * 0.75); // about a minute of angle thick, never thinner than a pixel
-        float line = 1.0 - smoothstep(lw, lw + w, abs(d - R));
-        // four short hash marks standing out from the ring at the cardinal points
-        float tick = (1.0 - smoothstep(lw, lw + w, min(abs(a.x), abs(a.y)))) * smoothstep(R - w, R, d) * (1.0 - smoothstep(R + 0.0034, R + 0.0034 + w, d));
-        float dr = max(0.00016, w * 0.9); // the 1 MOA dot
-        float dotc = 1.0 - smoothstep(dr, dr + w, d);
-        float ret = max(max(line, tick), dotc);
-        // the speckle crawls as the eye moves behind the window
-        float grain = mix(0.55, 1.0, hash(floor(a * 2600.0) + floor(vP.xy * 140.0)));
-        float glow = exp(-abs(d - R) / 0.0012) * 0.1 + exp(-d * d / 0.0000012) * 0.22;
+        // (the proportions of the magnifier's, see viewmodel.js; w: about a pixel)
+        float hw = max(R * 0.11, w * 0.6), tw = max(R * 0.125, w * 0.6), line = 1.0 - smoothstep(hw - w * 0.5, hw + w * 0.5, abs(d - R));
+        float tick = (1.0 - smoothstep(tw - w * 0.5, tw + w * 0.5, min(abs(a.x), abs(a.y)))) * step(R, d) * (1.0 - smoothstep(R * 1.38 - w * 0.5, R * 1.38 + w * 0.5, d));
+        float ret = max(max(line, tick), 1.0 - smoothstep(R * 0.13 - w * 0.5, R * 0.13 + w * 0.5, d));
         // glass: slightly smoky, darker at the edge, with a soft slanted reflection
         float edge = smoothstep(-0.0035, 0.0, rim), s = vQ.x * 0.8 + vQ.y;
         float sheen = (smoothstep(0.15, 0.6, s) - smoothstep(0.6, 1.25, s)) * 0.02;
         // the window's coating: a faint blue-green cast, more of it towards the edges
         vec3 glass = mix(vec3(0.16, 0.24, 0.24), vec3(0.02), edge) + sheen * 7.0 + vec3(0.03, 0.05, 0.03) * smoothstep(0.4, 1.0, length(vQ));
         float ga = 0.06 + sheen + edge * 0.45 + 0.03 * smoothstep(0.5, 1.0, length(vQ));
-        float on = min(1.0, ret * grain + glow);
-        vec3 red = mix(mix(vec3(1.0, 0.03, 0.02), vec3(1.0, 0.3, 0.24), dotc * 0.6), vec3(1.0, 0.94, 0.9), nv); // night-vision setting: bright through the tubes
+        float on = ret * holoOn;
+        vec3 red = mix(vec3(0.86, 0.18, 0.105), vec3(1.0, 0.94, 0.9), nv); // night-vision setting: bright through the tubes
         gl_FragColor = vec4(mix(glass * amb, red, on), max(ga, on));
       }
       void main() {
@@ -397,7 +392,7 @@ const SLIDE_SECTION = mirrorX([[0.019, SLIDE_BOT], ...SHOULDER]);
 const WALL = [[0.0115, SLIDE_BOT], [0.019, SLIDE_BOT], ...SHOULDER.slice(0, 6), [0.0115, 0.0098]];
 
 // The M9's frame: the dust cover (ending at photo x `front`), the trigger
-// guard, trigger, ring hammer, the levers and buttons, the checkered grip panels and the lanyard loop.
+// guard, trigger, the levers and buttons, the checkered grip panels and the lanyard loop.
 function m9Lower(b, front = 1131) {
   const top = (x) => 322 + (x - 300) * 0.0115; // the slide's lower edge in the photograph
   const frame = [
@@ -411,9 +406,6 @@ function m9Lower(b, front = 1131) {
   plate(b, 0.034, pxs(frame), K, 0, [pxs(guard)], 0.0015);
   // trigger: its tip curls forward
   plate(b, 0.0095, pxs([[562, 428], [575, 428], [590, 455], [605, 490], [620, 520], [640, 545], [668, 556], [662, 564], [635, 561], [612, 546], [595, 521], [583, 491], [572, 460]]), P, 0, null, 0.0012);
-  // the ring hammer, cocked, its spur serrated
-  plate(b, 0.011, pxs([[172, 228], [176, 212], [190, 204], [208, 207], [220, 222], [228, 250], [232, 282], [226, 300], [200, 300], [186, 272], [177, 248]]), P, 0, [pxs([[186, 222], [198, 222], [200, 231], [186, 232]])], 0.0012);
-  for (let i = 0; i < 4; i++) { const [z, y] = px(176 + i * 3.5, 214 - i * 2.5); box(b, 0.009, 0.0011, 0.0016, 0, y, z, '#0b0c0d', -0.6); }
   for (const sx of [-1, 1]) {
     // the grip panels, checkered, with a screw high and low
     const panel = [[245, 405], [440, 405], [428, 470], [416, 560], [404, 660], [392, 760], [384, 846], [136, 848], [139, 770], [152, 690], [176, 605], [205, 525], [230, 455]];
@@ -432,6 +424,13 @@ function m9Lower(b, front = 1131) {
     plate(b, 0.009, pxs([[730, 380], [778, 380], [784, 390], [778, 402], [730, 402], [726, 391]]), D, sx * 0.0165, null, 0.0012);
   }
   { const [z, y] = px(135, 906); ring(b, 0.0046, 0.0013, 0, y, z, S, 12).rotation.y = Math.PI / 2; } // the lanyard loop
+}
+
+// The ring hammer, cocked, its spur serrated. It rides on the back of the slide: the slide pushes it back as it comes,
+// and left standing in the frame it would vanish inside the slide at every shot, a hole in the middle of the gun.
+function m9Hammer(g) {
+  plate(g, 0.011, pxs([[172, 228], [176, 212], [190, 204], [208, 207], [220, 222], [228, 250], [232, 282], [226, 300], [200, 300], [186, 272], [177, 248]]), P, 0, [pxs([[186, 222], [198, 222], [200, 231], [186, 232]])], 0.0012);
+  for (let i = 0; i < 4; i++) { const [z, y] = px(176 + i * 3.5, 214 - i * 2.5); box(g, 0.009, 0.0011, 0.0016, 0, y, z, '#0b0c0d', -0.6); }
 }
 
 // Each builder fills `b` (the fixed parts) and `p` (glass) and returns the moving parts
@@ -654,7 +653,7 @@ const BUILD = {
     // the right; open on top from there to the nose, where the barrel lies flush between the walls
     const slide = new THREE.Group();
     const back = interp([[PY(322), PZ(180)], [PY(300), PZ(183)], [PY(290), PZ(190)], [PY(250), PZ(218)], [PY(210), PZ(241)], [PY(200), PZ(250)]]);
-    prism(slide, SLIDE_SECTION, SL, 0, PZ(414), { rear: back });
+    prism(slide, SLIDE_SECTION, SL, 0, PZ(414), { rear: back }); m9Hammer(slide);
     prism(slide, WALL.map(([x, y]) => [-x, y]), SL, PZ(414), PZ(1131)); // left wall, unbroken
     prism(slide, [[0.0115, SLIDE_BOT], [0.019, SLIDE_BOT], [0.019, PY(230)], [0.0115, PY(230)]], SL, PZ(414), PZ(602)); // right wall under the port
     prism(slide, WALL, SL, PZ(602), PZ(1131));

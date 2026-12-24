@@ -83,9 +83,9 @@ const OWN = 2; // render layer of the player and what they ride
 const updateMatrixWorld = THREE.Object3D.prototype.updateMatrixWorld;
 THREE.Object3D.prototype.updateMatrixWorld = function (force) { if (this.visible) updateMatrixWorld.call(this, force); };
 
-const QUALITY = PHONE ? { // (a phone's screen is small and fine: fewer pixels, and a smaller shadow map, hardly show. ratio, pixels: the screen's own, all of them; draw: how many the world is drawn in, enlarged to that by post.js)
-  high: { ratio: 4, pixels: 3.4e6, draw: 1.4e6, shadow: 1536, grass: true, view: 0.9, post: true },
-  balanced: { ratio: 4, pixels: 3.4e6, draw: 1e6, shadow: 1024, grass: true, view: 0.85, post: true },
+const QUALITY = PHONE ? { // (a phone's screen is small and fine: fewer pixels, and a smaller shadow map, hardly show. ratio, pixels: the screen's own, all of them; draw: how many at most the world is drawn in, enlarged to that by post.js; begin: how far below that to start, perf.js)
+  high: { ratio: 4, pixels: 3.4e6, draw: 4.2e6, begin: 4, shadow: 1536, grass: true, view: 0.9, post: true },
+  balanced: { ratio: 4, pixels: 3.4e6, draw: 1.5e6, begin: 2, shadow: 1024, grass: true, view: 0.85, post: true },
   performance: { ratio: 1.25, pixels: 0.7e6, shadow: 1024, grass: true, view: 0.75 },
 } : {
   high: { ratio: 2, pixels: 4.2e6, shadow: 2048, grass: true, view: 1, post: true },
@@ -430,7 +430,7 @@ class Game {
     this.player.baseFov = st.fov;
     this.audio.setVolume(st.volume); this.audio.setAmbience(st.ambience ?? 0.5);
     const q = QUALITY[st.quality] || QUALITY.balanced;
-    if (this.quality !== q) { const fresh = !!this.quality; this.quality = q; this.perf.reset(fresh); this.applyDetail(); }
+    if (this.quality !== q) { const fresh = !!this.quality; this.quality = q; this.perf.reset(fresh, q.begin || 0); this.applyDetail(); }
     this.sunShadow.want = q.shadow; this.post.most = q.draw || 1e9;
     document.getElementById('fps').style.display = st.fps ? 'block' : 'none';
     // the hour: sun, sky and haze
@@ -498,7 +498,7 @@ class Game {
     if (el.dataset.wx !== is) { el.dataset.wx = is; el.firstChild.innerHTML = SKY[is]; }
   }
 
-  // Optics: bare eyes, night vision (modern white-phosphor tubes, a cool blue-white with a fine grain; only
+  // Optics: bare eyes, night vision (modern white-phosphor tubes, a cool blue-white, as clear as the bare eye's view; only
   // worth it at night) and a white-hot thermal sight (bodies glow, the land a cool grey, the sky black).
   // Switched from the player (see player.js).
   setOptic(mode = 'off') {
@@ -576,6 +576,7 @@ class Game {
     await W.now(post, pace);
     await pace.step('finish');
     if (post) W.in(post, () => vm.warm());
+    vm.drawHolo(true);
     this.post.on = on;
     this.scene.remove(piece); dropBeam(lamp);
   }
@@ -918,11 +919,12 @@ class Game {
     const root = this.player.model.root, unseen = this.player.fp && !root.visible;
     if (unseen) { root.visible = true; this.camera.layers.disable(OWN); }
     this.unseen(); this.torches.glows.gather(this.scene); this.hide(true); (this.skyline || (this.skyline = new Skyline(this))).look(this.camera.position);
+    const ring = !scoped && this.view.holoSharp();
     this.postOn(); const lens = !scoped && this.view.active && this.view.pip(), SM = this.renderer.shadowMap;
     this.post.begin();
     if (scoped) this.scope.render();
     else { SM.autoUpdate = !lens; this.renderer.render(this.scene, this.camera); SM.autoUpdate = true; if (this.view.active && this.view.gun) this.view.render(); }
-    this.post.end(this.time || 0); this.skyline.back(); this.hide(false);
+    this.post.end(this.time || 0); if (ring) this.view.drawHolo(); this.skyline.back(); this.hide(false);
     if (unseen) { root.visible = false; this.camera.layers.enable(OWN); }
     input.endFrame();
   }

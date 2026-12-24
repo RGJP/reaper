@@ -6,7 +6,8 @@
 // Under night vision and thermal it stands aside: those have their own look (main.js setOptic). The frame is then drawn
 // just as it would be on the screen, into a plain buffer, and copied over (with the goggles' colours: see look).
 // Only a part of either buffer is drawn in, as large as the frame rate allows (detail.res, perf.js), and stretched over the
-// screen at the end: the size can change from one frame to the next, as nothing has to be made anew.
+// screen at the end: the size can change from one frame to the next, as nothing has to be made anew. (They are made as large
+// as the picture has ever been, detail.top: only a step up to a sharpness not seen before makes new ones.)
 // The antialiasing belongs to these buffers, so the screen itself needs none (it would be a second set of samples, kept
 // and resolved for nothing). And the samples are resolved here, once a frame, then thrown away: left to itself three.js
 // does it after each part of the frame, and has a phone write every sample of colour and depth out to memory besides.
@@ -49,7 +50,9 @@ const FINAL = `uniform sampler2D tScene, tBloom; uniform vec2 uTexel, uPart; uni
     vec3 M = eyed(b), L = eyed(vec2(a.x, b.y)), R = eyed(vec2(d.x, b.y)), T = eyed(vec2(b.x, a.y)), B = eyed(vec2(b.x, d.y));
     float wM = wm.x * wm.y, wL = w0.x * wm.y, wR = w3.x * wm.y, wT = wm.x * w0.y, wB = wm.x * w3.y;
     vec3 c = (M * wM + L * wL + R * wR + T * wT + B * wB) / (wM + wL + wR + wT + wB);
-    vec3 lo = min(M, min(min(L, R), min(T, B))), hi = max(M, max(max(L, R), max(T, B))); c = clamp(c, lo, hi); c = c / (1.0 - c); return c * c;
+    // then its detail brought out, by what each spot has over those round it, a little past them and no further: no halos
+    vec3 lo = min(M, min(min(L, R), min(T, B))), hi = max(M, max(max(L, R), max(T, B))), more = (hi - lo) * 0.12;
+    c = clamp(c + (c - (L + R + T + B) * 0.25) * 0.5, max(lo - more, 0.0), min(hi + more, 0.98)); c = c / (1.0 - c); return c * c;
   }
   void main() {
     vec3 c;
@@ -90,23 +93,34 @@ export class Post {
       uniforms: { tScene: { value: null }, tBloom: { value: null }, uTexel: { value: new THREE.Vector2() }, uPart: { value: this.part }, uBright: { value: 1 }, uBloom: { value: 0.8 }, uTime: { value: 0 },
         uSharp: { value: 0.22 }, uGrow: { value: 0 }, uVig: { value: 0.32 }, uLift: { value: new THREE.Vector3() }, uGain: { value: new THREE.Vector3(1, 1, 1) }, uSat: { value: 1.08 } },
     });
-    this.copy = mk(`uniform sampler2D tSrc; uniform vec2 uTexel, uPart; uniform vec3 uTint; uniform float uGrey, uLess, uGrain, uTime, uBright; varying vec2 vUv;
-      float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    // (sharpened, or enlarged along the same cubic curve, just as the finishing pass does it: see FINAL)
+    this.copy = mk(`uniform sampler2D tSrc; uniform vec2 uTexel, uPart; uniform vec3 uTint; uniform float uGrey, uLess, uSharp, uGrow, uBright; varying vec2 vUv;
+      vec3 at(vec2 p) { return texture2D(tSrc, clamp(p, uTexel * 0.5, uPart - uTexel * 0.5)).rgb; }
+      vec3 grown() {
+        vec2 p = vUv * uPart / uTexel, m = floor(p - 0.5) + 0.5, f = p - m, f2 = f * f, f3 = f2 * f; float k = uGrow;
+        vec2 w0 = k * (2.0 * f2 - f3 - f), w1 = (2.0 - k) * f3 + (k - 3.0) * f2 + 1.0, w3 = k * (f3 - f2), w2 = 1.0 - w0 - w1 - w3, wm = w1 + w2;
+        vec2 a = (m - 1.0) * uTexel, b = (m + w2 / wm) * uTexel, d = (m + 2.0) * uTexel;
+        vec3 M = at(b), L = at(vec2(a.x, b.y)), R = at(vec2(d.x, b.y)), T = at(vec2(b.x, a.y)), B = at(vec2(b.x, d.y));
+        float wM = wm.x * wm.y, wL = w0.x * wm.y, wR = w3.x * wm.y, wT = wm.x * w0.y, wB = wm.x * w3.y;
+        vec3 c = (M * wM + L * wL + R * wR + T * wT + B * wB) / (wM + wL + wR + wT + wB);
+        vec3 lo = min(M, min(min(L, R), min(T, B))), hi = max(M, max(max(L, R), max(T, B))), more = (hi - lo) * 0.12;
+        return clamp(c + (c - (L + R + T + B) * 0.25) * 0.5, lo - more, hi + more);
+      }
       void main() {
-        vec3 c = texture2D(tSrc, min(vUv * uPart, uPart - uTexel * 0.5)).rgb;
+        vec3 c; vec2 p = vUv * uPart;
+        if (uGrow > 0.0) c = grown(); else { c = at(p); if (uSharp > 0.0) c += (c - (at(p + vec2(uTexel.x, 0.0)) + at(p - vec2(uTexel.x, 0.0)) + at(p + vec2(0.0, uTexel.y)) + at(p - vec2(0.0, uTexel.y))) * 0.25) * uSharp; }
         c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), uGrey) * uTint - uLess;
-        c += (hash(floor(vUv / uTexel * 0.6) + fract(uTime) * 61.0) - 0.5) * uGrain;
         gl_FragColor = vec4(clamp(c * uBright, 0.0, 1.0), 1.0);
-      }`, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uPart: { value: this.part }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uGrey: { value: 0 }, uLess: { value: 0 }, uGrain: { value: 0 }, uTime: { value: 0 }, uBright: { value: 1 } });
+      }`, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uPart: { value: this.part }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uGrey: { value: 0 }, uLess: { value: 0 }, uSharp: { value: 0.22 }, uGrow: { value: 0 }, uBright: { value: 1 } });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.down); this.quad.frustumCulled = false;
     this.qs = new THREE.Scene(); this.qs.add(this.quad); this.qc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   }
   // The goggles' colours, worked into the copy to the screen (as filters on the page they had the phone draw the whole
-  // screen over several times): white phosphor, a cool blue-white with a grain, or the thermal sight's greys.
+  // screen over several times): white phosphor, a cool blue-white, or the thermal sight's greys.
   look(mode) {
     const u = this.copy.uniforms, nv = mode === 'nvg', th = mode === 'thermal'; u.uGrey.value = nv || th ? 1 : 0;
     if (nv) u.uTint.value.set(1.162, 1.215, 1.249); else u.uTint.value.setScalar(th ? 1.08 : 1);
-    u.uLess.value = nv ? 0.063 : th ? 0.04 : 0; u.uGrain.value = nv ? 0.07 : th ? 0.04 : 0;
+    u.uLess.value = nv ? 0.063 : th ? 0.04 : 0;
   }
   // Dazed by a blast (0 to 4): the picture goes soft, by being drawn that much smaller, and a little brighter.
   daze(b) { this.dim = b; this.fin.uniforms.uBright.value = this.copy.uniforms.uBright.value = 1 + b * 0.05; }
@@ -118,10 +132,11 @@ export class Post {
   get share() { return Math.max(0.2, this.full * detail.res * (1 - 0.16 * this.dim)); }
   drawn(v) { const k = this.share; this.r.getDrawingBufferSize(v); return v.set(Math.max(1, Math.round(v.x * k)), Math.max(1, Math.round(v.y * k))); }
   size() {
-    const v = this.r.getDrawingBufferSize(this.sz), all = this.full, w = Math.ceil(v.x * all), h = Math.ceil(v.y * all), t = this.open;
+    const v = this.r.getDrawingBufferSize(this.sz), all = this.full * detail.top, w = Math.ceil(v.x * all), h = Math.ceil(v.y * all), t = this.open;
     if (t.width !== w || t.height !== h) t.setSize(w, h);
     const k = this.share, { x: pw, y: ph } = this.drawn(this.sz);
     t.viewport.set(0, 0, pw, ph); this.part.set(pw / w, ph / h); this.fin.uniforms.uSharp.value = this.dim > 0.05 ? 0 : 0.22 + (1 - k) * 0.6; this.fin.uniforms.uGrow.value = this.dim > 0.05 || k > 0.97 ? 0 : 0.5 + (1 - k) * 0.9;
+    for (const n of ['uSharp', 'uGrow']) this.copy.uniforms[n].value = this.fin.uniforms[n].value;
     if (w === this.w && h === this.h) return;
     this.w = w; this.h = h;
     this.mips.forEach((m, i) => m.setSize(Math.max(1, w >> (i + 2)), Math.max(1, h >> (i + 2))));
@@ -151,7 +166,7 @@ export class Post {
     if (!this.open) return;
     const r = this.r, ac = r.autoClear, flat = this.open === this.flat; this.resolve();
     r.autoClear = true; // (these cover every pixel, but a phone told to clear need not fetch what was there)
-    if (flat) { this.copy.uniforms.uTime.value = time % 100; this.pass(this.copy, this.flat, null, 1); r.autoClear = ac; return; }
+    if (flat) { this.pass(this.copy, this.flat, null, 1); r.autoClear = ac; return; }
     // bloom: down twice (the first keeps only what is brighter than white), then back up, adding
     const d = this.down.uniforms; d.uThresh.value = 1.0; d.uPart.value.copy(this.part); this.pass(this.down, this.scene, this.mips[0], 1);
     d.uThresh.value = 0; d.uPart.value.set(1, 1); this.pass(this.down, this.mips[0], this.mips[1], 1);

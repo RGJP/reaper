@@ -5,9 +5,10 @@ export const PHONE = typeof document !== 'undefined' && document.documentElement
 
 // What the drawing code reads: res, of each side of the picture; grass, share of the tufts; slop, how many times more a
 // simpler shape may stray from the real one than it may at best (lod.js).
-export const detail = { res: 1, grass: 1, slop: 1 };
+// top: the sharpest it has been so far, which is what the buffers are made for (post.js).
+export const detail = { res: 1, top: 1, grass: 1, slop: 1 };
 
-const RES = PHONE ? [0.94, 0.86, 0.78, 0.7, 0.62, 0.54] : [1, 0.92, 0.84, 0.76, 0.68, 0.6, 0.52]; // (a phone never tries for the last few pixels: it would cost frames to find out)
+const RES = PHONE ? [1, 0.92, 0.84, 0.76, 0.69, 0.63, 0.57, 0.51, 0.45, 0.4] : [1, 0.92, 0.84, 0.76, 0.68, 0.6, 0.52]; // (a phone begins part of the way down, and works its way up to all of its pixels if it can: see begin)
 const WORK = PHONE ? [
   { view: 1, shadow: 2, grass: 0.75, slop: 1.8 },
   { view: 0.86, shadow: 3, grass: 0.6, slop: 2.4 },
@@ -19,29 +20,31 @@ const WORK = PHONE ? [
   { view: 0.7, shadow: 5, grass: 0.5, slop: 2.4 },
   { view: 0.55, shadow: 8, grass: 0.3, slop: 3.5 },
 ];
-const LESS = PHONE ? [0, 2, 3] : [0, 0, 0];
+const LESS = PHONE ? [0, 2, 3] : [0, 0, 0]; // (to begin with: what turns out not to be needed is given back)
 const WINDOW = 45;   // frames looked back on
 const MISSES = 3;    // late ones among them that mean it is too much (one or two are only hitches)
 const WAIT = 45;     // smooth seconds before trying one step up again; four times as long each time that turns out too much, as finding out costs frames
-const KEY = 'reaper-pace';
+const QUICK = 6;     // the same on a device not yet known, until the first step that is too much
+const KEY = 'reaper-pace2';
 
 export class Perf {
-  constructor(onChange) { this.onChange = onChange; this.late = new Float32Array(WINDOW); this.mode = 0; this.reset(); }
+  constructor(onChange) { this.onChange = onChange; this.late = new Float32Array(WINDOW); this.mode = 0; this.begin = 0; this.reset(); }
   // What is being looked through: 0 the bare eye, 1 the sights, 2 a magnifier (the world drawn twice). Each is drawn so many
   // steps less sharp than the first, from its first frame on; and if that is not enough it is that number that grows.
   aim(mode) { if (mode === this.mode) return; this.mode = mode; this.late.fill(0); this.misses = 0; this.put(); }
   get sharp() { return Math.min(RES.length - 1, this.res + this.less[this.mode]); }
-  // fresh: forget what this device was found to manage (the graphics setting has changed)
-  reset(fresh = false) {
+  // begin: the step an unknown device starts from. fresh: forget what this device was found to manage (the graphics setting has changed)
+  reset(fresh = false, begin = this.begin) {
+    this.begin = begin;
     let s = null; if (fresh) localStorage.removeItem(KEY); else try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* none kept */ }
     const at = (v, n) => (Number.isInteger(v) && v > 0 && v < n ? v - 1 : 0);
     // (one step above where it ended last time, which may have been a hot phone)
-    this.res = at(s && s.res, RES.length); this.work = at(s && s.work, WORK.length);
-    this.less = LESS.map((n, i) => { const v = s && s.less && s.less[i]; return Number.isInteger(v) && v > n && v < RES.length ? v : n; });
-    this.wait = WAIT; this.raisedAt = -99; this.clock = 0; this.cpu = 5; this.clear(60); this.put();
+    this.res = s ? at(s.res, RES.length) : begin; this.work = at(s && s.work, WORK.length);
+    this.less = LESS.map((n, i) => { const v = s && s.less && s.less[i]; return Number.isInteger(v) && v >= 0 && v < RES.length ? v : n; });
+    this.wait = s && s.known ? WAIT : QUICK; this.known = !!(s && s.known); this.top = this.res; this.raisedAt = -99; this.clock = 0; this.cpu = 5; this.clear(60); this.put();
   }
   get cur() { return WORK[this.work]; }
-  put() { detail.res = RES[this.sharp]; detail.grass = this.cur.grass; detail.slop = this.cur.slop; }
+  put() { this.top = Math.min(this.top, this.sharp); detail.top = PHONE ? RES[this.top] : 1; detail.res = RES[this.sharp]; detail.grass = this.cur.grass; detail.slop = this.cur.slop; }
   clear(hold) { this.late.fill(0); this.i = 0; this.misses = 0; this.smooth = 0; this.hold = hold; }
 
   // dt: seconds since the last frame; due: what it should have been, in ms; cpu: ms of our own work in the last one
@@ -55,6 +58,7 @@ export class Perf {
     else if (this.smooth > this.wait) this.raise(due);
   }
   lower(due) {
+    this.known = true; this.wait = Math.max(WAIT, this.wait);
     if (this.clock - this.raisedAt < 10) this.wait = Math.min(1800, this.wait * 4); // that step up was too much
     const mine = this.cpu > due * 0.6, by = this.late.reduce((a, b) => a + b, 0) / this.misses, n = by > 2.3 ? 3 : this.streak() ? 2 : 1, can = { res: this.sharp < RES.length - 1, work: this.work < WORK.length - 1 };
     const k = (mine ? can.work : !can.res) ? 'work' : 'res'; if (!can[k]) { this.clear(60); return; }
@@ -65,13 +69,13 @@ export class Perf {
   // the last three frames all late: not a matter of a few pixels
   streak() { for (let q = 1; q <= 3; q++) if (!this.late[(this.i - q + WINDOW) % WINDOW]) return false; return true; }
   raise(due) {
-    if (this.mode && this.less[this.mode] > LESS[this.mode]) { this.less[this.mode]--; this.raisedAt = this.clock; this.changed(); return; }
+    if (this.mode && this.less[this.mode] > 0) { this.less[this.mode]--; this.raisedAt = this.clock; this.changed(); return; }
     const k = this.work > 0 && (this.cpu < due * 0.45 || !this.res) ? 'work' : this.res > 0 ? 'res' : null;
     if (!k) { this.smooth = 0; return; }
     this[k]--; this.raisedAt = this.clock; this.changed();
   }
   changed() {
-    this.clear(5); this.put(); try { localStorage.setItem(KEY, JSON.stringify({ res: this.res, work: this.work, less: this.less })); } catch (e) { /* not kept */ }
+    this.clear(5); this.put(); try { localStorage.setItem(KEY, JSON.stringify({ res: this.res, work: this.work, less: this.less, known: this.known })); } catch (e) { /* not kept */ }
     this.onChange();
   }
 }
