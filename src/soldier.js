@@ -208,12 +208,12 @@ export class Soldier extends Actor {
   // The friendly forces' men (bandit.js): with no player in sight, one of them will do to shoot at. It is a fight between those
   // two: it puts nobody on to the player.
   seekFoe() {
-    const f = !this.grab && !(this.flashT > 0) && this.game.bandit ? this.game.bandit.target(this) : null;
+    const g = this.game, f = this.grab || this.flashT > 0 ? null : (g.mate && g.mate.decoy(this)) || (g.bandit ? g.bandit.target(this) : null);
     if (f) this.takeOn(f); else if (this.foe) { this.foe = null; this.visible = false; this.lostFoe = true; }
   }
   takeOn(f) {
     const first = this.state !== 'combat'; this.foe = f; this.visible = true; this.lostFoe = false; this.point.copy(f.pos);
-    if (first) { this.state = 'combat'; this.stateT = 0; this.path = null; this.cover = null; this.tactT = 0; this.called = true; this.reactT = Math.max(this.reactT, (0.6 + this.rng() * 0.7) * this.prof.react); this.shout(['Contact! Veyrans!', 'There they are! Open fire!', 'That\'s their camp! Hit them!']); }
+    if (first) { this.state = 'combat'; this.stateT = 0; this.path = null; this.cover = null; this.tactT = 0; this.called = true; this.reactT = Math.max(this.reactT, (0.6 + this.rng() * 0.7) * this.prof.react); this.shout(!f.bandit ? ['Contact! Contact {dir}!', 'Shooter! Over there!', 'We\'re under attack! Return fire!'] : ['Contact! Veyrans!', 'There they are! Open fire!', 'That\'s their camp! Hit them!']); }
   }
   // shot at by one of them
   shotAtBy(f) { this.supp = Math.min(0.6, (this.supp || 0) + 0.12); this.suppAt = this.game.time; if (this.state !== 'combat' && !this.grab && !(this.flashT > 0)) { this.takeOn(f); if (this.orders.type !== 'tower') this.dashToCover(4); } }

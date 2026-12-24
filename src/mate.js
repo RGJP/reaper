@@ -16,6 +16,7 @@ import { WEAPONS, fireWeapon, rounds } from './weapons.js';
 import { placeRider, sit } from './vehicle.js';
 import { seeThrough } from './physics.js';
 import { angleWrap, clamp, damp, dampAngle } from './util.js';
+import { Ambush } from './ambush.js';
 import { canDive, checkSwim, endSwim, moveDive, startDive, SWIM } from './swim.js';
 
 export const MATE = 'REAPER 2';
@@ -52,6 +53,7 @@ export class Mate extends Actor {
     this.setHeld('rifle', this.weapon); // (made now, so that it is on the graphics card before it is wanted)
   }
   reset() {
+    this.amb = null; this.suppressed = true;
     this.vel.set(0, 0, 0); this.trail.length = 0; this.climb = this.vault = null; this.cover = null; this.foe = this.alert = null; this.marks.length = 0;
     this.go = null; this.face = null; this.state = 'search'; this.wantCrouch = false; this.prone = this.crouch = false; this.stance = this.stanceWant = 0; this.stanceAt = 0;
     this.side = -1; this.slotT = 0; this.jit = [0, 0]; this.fy = this.game.player.yaw; this.still = 0; this.planT = 0; this.plan = null; this.stuckT = 0; this.jam = 0; this.detourT = 0; this.stepT = 0; this.jams = 0;
@@ -66,7 +68,7 @@ export class Mate extends Actor {
   // The enemy the player asks for, one at a time. He takes aim at him and holds there until he is told, or the player fires.
   mark(b) {
     const g = this.game;
-    if (!b || !b.alive) return false;
+    if (!b || !b.alive || this.amb) return false;
     this.marks = [{ b, due: 0, fired: false }];
     g.recon.mark(b); g.audio.click(); this.say(any(['On him. Your call.', 'I have him. Holding.', 'Set. On your word.']), true);
     return true;
@@ -75,6 +77,18 @@ export class Mate extends Actor {
   // The word is given: the round is on its way at once.
   execute() { const m = this.held; if (m && !m.due) m.due = this.game.time + Math.min(0.12, m.b.pos.distanceTo(this.pos) / WEAPONS[GUN].mv); return !!m; }
   clearMark() { if (this.held && !this.held.due) { this.marks.length = 0; this.game.audio.click(); this.say('Copy, standing down.', true); } }
+  // Sent off by himself to a place seen from the drone, to wait there for the word (ambush.js); and back again.
+  ambush(p) {
+    if (!p || !this.on || this.amb) return false; const pl = this.game.player;
+    if (this.seat) { if (this.seat.heli && !this.seat.landed) return false; const b = this.seat; this.seat = null; const s = this.animState; s.riding = false; s.seat = null; this.model.body.rotation.set(0, 0, 0); this.pos.copy(b.pos); this.warp(); }
+    endSwim(this); this.marks.length = 0; this.foe = this.alert = this.cover = this.plan = this.watch = null; this.path = null; this.welcome = false; this.prone = this.wantCrouch = false; this.jam = 0; this.detourT = 0;
+    this.amb = new Ambush(this, p); this.game.audio.click(); this.say(any(['Copy. Moving to that position.', 'On my way. I\'ll call when I\'m set.', 'Got it. Moving.']), true); return true;
+  }
+  regroup(line) {
+    if (!this.amb) return; this.amb = null; this.suppressed = true; this.foe = this.alert = this.cover = this.plan = this.watch = null; this.path = null; this.trail.length = 0; this.anchor = null; this.form = true; this.moving = false; this.jam = 0; this.fought = 0; this.burst = 0; this.wantCrouch = false; this.game.player.firedOn = -99;
+    if (line) this.say(line, true);
+  }
+  decoy(b) { return this.amb && this.amb.seenBy(b) ? this : null; }
   say(line, force = false, warn = false) {
     const g = this.game; if (!force && g.time - (this.saidAt ?? -99) < 7) return;
     this.saidAt = g.time; g.hud.friend(MATE, line, warn ? 1.6 : 2.3, warn ? 3 : force ? 1 : 0);
@@ -110,19 +124,20 @@ export class Mate extends Actor {
   // ---------------- brain ----------------
   update(dt) {
     const g = this.game, pl = g.player;
-    const want = pl.alive && !pl.chute;
-    if (!want) { if (this.on) { this.on = false; this.seen = null; this.model.root.visible = false; this.marks.length = 0; } return; }
+    const want = pl.alive && (!pl.chute || !!this.amb);
+    if (!want) { this.amb = null; if (this.on) { this.on = false; this.seen = null; this.model.root.visible = false; this.marks.length = 0; } return; }
     if (!this.on) { this.on = true; pl.firedOn = -99; this.reset(); this.warp(); }
-    if (this.seen && this.seen.distanceTo(pl.pos) > 14 && !pl.riding) { pl.firedOn = -99; this.reset(); this.warp(); } // the player was set down somewhere else
+    if (this.seen && this.seen.distanceTo(pl.pos) > 14 && !pl.riding && !this.amb) { pl.firedOn = -99; this.reset(); this.warp(); } // the player was set down somewhere else
     (this.seen || (this.seen = new THREE.Vector3())).copy(pl.pos);
     this.fireCd -= dt; this.repathT -= dt; this.slotT -= dt; if (this.reloadT > 0 && (this.reloadT -= dt) <= 0) this.weapon.mag = WEAPONS[GUN].mag;
     this.updateMarks();
-    if (this.ride(dt)) { endSwim(this); return; }
-    this.leaveTrail(pl);
+    if (!this.amb && this.ride(dt)) { endSwim(this); return; }
+    if (this.amb) this.trail.length = 0; else this.leaveTrail(pl);
     this.go = null; this.face = null; this.aiming = false; this.state = 'search';
     if (this.vault || this.climb) endSwim(this);
     if (this.vault) { if (this.vault.t + dt / this.vault.dur >= 1) this.vault.hush = true; this.updateVault(dt); if (!this.vault) this.lastPos.copy(this.pos); }
     else if (this.climb) this.updateClimb(dt);
+    else if (this.amb) { this.amb.think(dt); if (!this.vault && !this.climb) this.step(dt); }
     else if (this.diver(dt, pl)) { /* down there with the player */ }
     else {
       this.takeStance(pl);

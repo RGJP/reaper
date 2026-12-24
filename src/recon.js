@@ -6,6 +6,7 @@ import { clamp, damp } from './util.js';
 import { makeDrone } from './gear.js';
 import { dress } from './surface.js';
 import { TOUCH } from './touch.js';
+import { Ambush } from './ambush.js';
 import { fireWeapon } from './weapons.js';
 import { gridOf } from './airsupport.js';
 
@@ -214,7 +215,7 @@ export class Recon {
     // drone is let go (a fresh one can go up straight away). A fight that was already on when it took off
     // doesn't count, only one that starts, or a round that comes his way.
     if (dr.phase === 'fly' || dr.phase === 'return') {
-      const hot = this.combat(pl), cut = g.time - pl.attackedAt < 0.3 || (hot && !this.wasHot && !g.air.active); // (nor one that the mortars he called in have stirred up)
+      const hot = this.combat(pl), cut = g.time - pl.attackedAt < 0.3 || (hot && !this.wasHot && !g.air.active && !(g.mate && g.mate.amb)); // (nor one that the mortars he called in have stirred up)
       this.wasHot = hot;
       if (cut) { this.cutFeed(); return input; }
       if (this.overheard(dt)) return input;
@@ -237,9 +238,13 @@ export class Recon {
       if (b && this.aimT >= (pl.fp ? 0.3 : 0.6)) this.mark(b);
     }
     // MARK: the man under the sights is the teammate's (mate.js). Marked, the same button is the word to shoot, sights up or down
-    const mt = g.mate, can = !!(mt && mt.on && pl.fp && !dr.on);
+    const mt = g.mate, can = !!(mt && mt.on && pl.fp && !dr.on && !mt.amb);
     if (!can || mt.held) this.inSights = null; else this.sighted(dt);
-    if (mt && mt.on && !dr.on && mt.held) { if (input.hit('KeyT')) mt.execute(); else if (input.hit('KeyY')) mt.clearMark(); }
+    // AMBUSH: from the drone, the place he is to go to; once he is there the same button is the word (ambush.js)
+    if (mt && mt.amb) { if (input.hit('KeyT')) mt.amb.execute(); else if (input.hit('KeyY')) { g.audio.click(); mt.regroup('Copy. Coming back to you.'); } }
+    else if (mt && mt.on && dr.on) {
+      if (input.hit('KeyT')) { _v.set(-Math.sin(dr.yaw) * Math.cos(dr.pitch), Math.sin(dr.pitch), -Math.cos(dr.yaw) * Math.cos(dr.pitch)); const p = Ambush.spot(g, dr.pos, _v); if (!p || !mt.ambush(p)) g.hud.toast(p ? 'Reaper 2 cannot leave now' : 'Reaper 2 cannot stand there', 1.8); }
+    } else if (mt && mt.on && !dr.on && mt.held) { if (input.hit('KeyT')) mt.execute(); else if (input.hit('KeyY')) mt.clearMark(); }
     else if (can && input.hit('KeyT') && !mt.mark(this.inSights || this.lookedAt(MARK_CONE * 1.5, 450))) g.hud.toast('No target in your sights', 1.4);
     if (!dr.on) return input;
     this.fly(dt, input, pl);

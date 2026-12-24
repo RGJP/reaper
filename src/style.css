@@ -415,6 +415,13 @@ html.touch #app { touch-action: none; }
 #touch.foot.has-mark .t-mark { display: flex; opacity: 1; background: rgba(210, 44, 30, 0.42); border-color: #ff6a58; color: #fff; }
 #touch .t-unmark { right: calc(195px + var(--sr)); bottom: 292px; width: 38px; height: 38px; display: none; }
 #touch.foot.has-mark .t-unmark { display: flex; }
+/* Reaper 2 sent off to an ambush: the exec button, dim until he is in position; the cross calls him back */
+#touch.foot.amb .t-mark { display: flex; } #touch.foot.amb-hot .t-mark { display: none; } #touch.amb-go .t-mark span, #touch.amb-go .t-ambush span { font-size: 9.5px; letter-spacing: 0.6px; }
+#touch.foot.amb-set .t-mark, #touch.drone.amb-set .t-ambush { opacity: 1; background: rgba(210, 44, 30, 0.42); border-color: #ff6a58; color: #fff; }
+#touch.foot.amb .t-unmark { display: flex; } #touch.drone.amb:not(.away) .t-unmark { display: flex; right: calc(136px + var(--sr)); bottom: 258px; }
+#touch .t-ambush { right: calc(210px + var(--sr)); bottom: 168px; width: 74px; height: 74px; display: none; border-color: rgba(143, 224, 200, 0.75); color: #fff; }
+#touch .t-ambush span { font-size: 11px; letter-spacing: 1.1px; }
+#touch.drone.has-mate:not(.away) .t-ambush { display: flex; } #touch.amb-go .t-ambush, #touch.amb-hot .t-ambush { opacity: 0.5; }
 #touch.on-target .t-mark { opacity: 1; background: rgba(236, 238, 232, 0.18); border-color: rgba(236, 238, 232, 0.6); color: #fff; }
 /* flying the drone: air support, held for two seconds, a ring closing round it meanwhile */
 #touch .t-air { right: calc(114px + var(--sr)); bottom: 162px; width: 86px; height: 86px; display: none; border-color: rgba(255, 120, 100, 0.75); color: #fff; }
