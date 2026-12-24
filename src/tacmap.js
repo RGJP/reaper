@@ -9,7 +9,7 @@ export const REACH = HALF + 400; // how far out from the middle there is anythin
 const SPAN = REACH * 2 + 50, ZOOM = 9, GRID = 160; // metres across the open map before zooming in, how far in it goes, the lettered squares
 const FONT = 'Bahnschrift, "Roboto Condensed", Arial, sans-serif';
 const PX = 4; // painted pixels to a square of the ground, either way
-const BLUE = '70,165,255', AMBER = '255,200,70';
+const AMBER = '255,200,70';
 // the sea by how deep it is: metres, then the colour
 const DEEP = [[0, 146, 204, 198], [1.5, 92, 174, 186], [5, 50, 128, 160], [10, 32, 94, 134], [16, 23, 70, 108], [30, 15, 48, 80], [62, 8, 28, 52]];
 const LINES = [28.4, 53.6, 83.3, 106.4]; // how far out from the shore the bed lies 2, 5, 10 and 15 m down
@@ -233,33 +233,25 @@ export class TacMap {
     }
 
     const me = g.player, mx = X(me.pos.x), my = Y(me.pos.z);
-    // the active mission from afar, and each task left to do at the site he is at. Every one a beacon, beeping twice and resting
+    // the active mission from afar, and each task left to do at the site he is at.
     if (lit && me.alive) {
-      const there = focus && C.dist(focus) < focus.poi.half + 25, marks = there ? focus.tasks.filter((k) => !k.done).map((k) => (k.kind === 'boss' ? focus.boss : k.pos)) : [lit.poi], beat = t % 1.6; if (there && cur && cur !== focus) marks.push(cur.poi);
+      const there = focus && C.dist(focus) < focus.poi.half + 25, marks = there ? focus.tasks.filter((k) => !k.done).map((k) => (k.kind === 'boss' ? focus.boss : k.pos)) : [lit.poi];
+      if (there && cur && cur !== focus) marks.push(cur.poi);
       for (const p of marks) {
-        if (!p) continue; const q = rim(X(p.x), Y(p.z), full ? 16 : 10), r = full ? 9 : 5.5, on = beat < 0.16 || (beat > 0.3 && beat < 0.46);
-        for (const from of [0, 0.3]) { const k = (beat - from) / 1.1; if (k > 0 && k < 1) this.ring(ctx, q.x, q.y, r + k * (full ? 34 : 17), AMBER, (1 - k) ** 1.4, full ? 2.6 : 2); }
+        if (!p) continue; const q = rim(X(p.x), Y(p.z), full ? 16 : 10), r = full ? 9 : 5.5;
         ctx.lineWidth = full ? 6 : 4.4; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, 7); ctx.stroke(); ctx.lineWidth = full ? 3 : 2.2; ctx.strokeStyle = `rgb(${AMBER})`; ctx.stroke();
-        ctx.fillStyle = on ? '#fff6d8' : `rgb(${AMBER})`; ctx.beginPath(); ctx.arc(q.x, q.y, r * (on ? 0.62 : 0.4), 0, 7); ctx.fill(); notch(q, r + 3, `rgb(${AMBER})`);
+        ctx.fillStyle = `rgb(${AMBER})`; ctx.beginPath(); ctx.arc(q.x, q.y, r * 0.4, 0, 7); ctx.fill(); notch(q, r + 3, `rgb(${AMBER})`);
       }
     }
 
-    this.me(ctx, rim(mx, my, full ? 20 : 0), me.yaw, full, t, notch);
+    this.me(ctx, rim(mx, my, full ? 20 : 0), me.yaw, full, notch);
     if (full) this.margin(ctx, W, H, s);
   }
 
-  // a ring going out, dark underneath so that it shows on snow as well as on the sea
-  ring(ctx, x, y, r, rgb, a, w) { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.strokeStyle = `rgba(0,0,0,${(a * 0.45).toFixed(3)})`; ctx.lineWidth = w + 2; ctx.stroke(); ctx.strokeStyle = `rgba(${rgb},${a.toFixed(3)})`; ctx.lineWidth = w; ctx.stroke(); }
-
-  // the player: a big arrow in the middle of a sonar, its beam going round and its rings going out
-  me(ctx, q, yaw, full, t, notch) {
-    const { x, y } = q, R = full ? 36 : 24, k = full ? 0.85 : 0.6;
-    const glow = ctx.createRadialGradient(x, y, 0, x, y, R); glow.addColorStop(0, `rgba(${BLUE},0.34)`); glow.addColorStop(1, `rgba(${BLUE},0.06)`); ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.fill();
-    if (ctx.createConicGradient) { const beam = ctx.createConicGradient(t * 2.6, x, y); beam.addColorStop(0, `rgba(${BLUE},0)`); beam.addColorStop(0.72, `rgba(${BLUE},0)`); beam.addColorStop(0.995, 'rgba(170,220,255,0.6)'); beam.addColorStop(1, `rgba(${BLUE},0)`); ctx.fillStyle = beam; ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.fill(); }
-    ctx.strokeStyle = `rgba(${BLUE},0.55)`; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.stroke();
-    for (let i = 0; i < 2; i++) { const f = (t / 2.2 + i / 2) % 1; this.ring(ctx, x, y, 5 + f * (R * 1.25 - 5), '130,205,255', (1 - f) * 0.95, full ? 2.4 : 1.7); }
-    ctx.save(); ctx.translate(x, y); ctx.rotate(-yaw); ctx.scale(k, k); ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(7.5, 8); ctx.lineTo(0, 3.8); ctx.lineTo(-7.5, 8); ctx.closePath(); ctx.lineJoin = 'round';
-    ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = 4; ctx.stroke(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.2; ctx.stroke(); ctx.fillStyle = '#1f86ff'; ctx.fill(); ctx.restore(); notch(q, 10, '#7fc4ff');
+  // the player: a plain arrow, edged so that it shows on snow as well as on the sea
+  me(ctx, q, yaw, full, notch) {
+    const k = full ? 0.6 : 0.5; ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(-yaw); ctx.scale(k, k); ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(7.5, 8); ctx.lineTo(0, 3.8); ctx.lineTo(-7.5, 8); ctx.closePath(); ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = 5; ctx.stroke(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.6; ctx.stroke(); ctx.fillStyle = '#1f86ff'; ctx.fill(); ctx.restore(); notch(q, 7, '#7fc4ff');
   }
 
   // squares of 160 m, lettered along the top and numbered down the side, and the edge of the world
