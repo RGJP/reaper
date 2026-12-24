@@ -1,5 +1,6 @@
 // The assault boat: a 4.7 m inflatable with a hard bottom and an outboard, steered by its tiller. This file holds its model,
 // the way it moves on the water, and the foam and spray it throws up.
+import { shatter } from './debris.js';
 import * as THREE from 'three';
 import { HULL, lodded, withLods } from './lod.js';
 import { bakeGeometry, vertexMat } from './merge.js';
@@ -198,16 +199,28 @@ export class Boat {
   constructor(game, x, z, yaw) {
     this.game = game; this.name = 'Assault boat'; this.boat = true; this.enterR = 3.6;
     this.level = game.world.waterLevel(x, z); this.pos = V(x, this.level, z); this.vel = V(0, 0, 0); this.yaw = yaw; this.speed = 0; this.steer = 0; this.onGround = true; this.rider = null;
-    this.radius = 1; this.height = 1; this.gas = 0; this.turn = 0; this.lift = 0; this.liftV = 0; this.pitch = 0; this.roll = 0; this.push = 0; this.run = 0; this.slamT = 0; this.squat = 0;
+    this.radius = 1; this.height = 1; this.gas = 0; this.turn = 0; this.lift = 0; this.liftV = 0; this.pitch = 0; this.roll = 0; this.push = 0; this.run = 0; this.slamT = 0; this.squat = 0; this.dead = false; this.home = { x, z, yaw };
     this.mesh = buildBoatMesh(); game.scene.add(this.mesh.root); this.pose(0.016);
   }
   dispose() { this.mesh.root.removeFromParent(); }
+  // Blown out of the water by a mine: in pieces, and whoever was aboard is dead before he knows it.
+  wreck(from) {
+    if (this.dead) return; const g = this.game, pl = g.player, m = this.mesh; this.dead = true; this.deadAt = g.time;
+    shatter(m.root, _g.copy(from || this.pos).setY(this.level + 0.2), { keep: 0, pieces: 40, force: 1.8 }); m.root.visible = false; this.vel.set(0, 0, 0); this.speed = this.gas = this.turn = this.steer = 0;
+    if (pl.ride === this) { pl.dismount(); pl.takeRaw(9999, 'blast'); }
+  }
+  // Another one is moored where it lay, once he is well away and some time has gone by.
+  renew() {
+    const g = this.game, h = this.home, p = g.player.pos; if (g.time - this.deadAt < 45 || !g.player.alive || Math.hypot(p.x - h.x, p.z - h.z) < 130) return;
+    this.dead = false; this.pos.set(h.x, this.level, h.z); this.yaw = h.yaw; this.lift = this.liftV = this.pitch = this.roll = 0; this.pose(0.016);
+  }
   // his place on the tube, and where the grip of the tiller is from there
   seatRider(model, s) { const m = this.mesh; sit(m.cab.seats[0], model); m.grip.getWorldPosition(_g); s.tiller = (s.tiller || V(0, 0, 0)).copy(m.cab.seats[0].worldToLocal(_g)); }
   // Left to itself it drifts to a stop and rides the swell; whoever swims against it is kept outside the tubes.
   idle(dt) {
+    if (this.dead) { this.renew(); return; }
     const g = this.game, c = g.camera.position, d2 = (this.pos.x - c.x) ** 2 + (this.pos.z - c.z) ** 2; this.mesh.root.visible = d2 < Math.min(260, g.scene.fog.far) ** 2 && !(g.player.under && d2 > 900);
-    if (Math.hypot(this.vel.x, this.vel.z) > 0.03 || Math.abs(this.turn) > 0.01) this.move(dt, 0, 0, false, false); else this.vel.set(0, 0, 0);
+    if (Math.hypot(this.vel.x, this.vel.z) > 0.03 || Math.abs(this.turn) > 0.01) { this.move(dt, 0, 0, false, false); if (this.dead) return; } else this.vel.set(0, 0, 0);
     if (this.mesh.root.visible) this.pose(dt);
     if (d2 < 900) for (const a of [g.player, g.mate]) if (a && !a.riding && !a.seat && Math.abs(a.pos.y + 0.6 - this.level) < 1.1) {
       const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), dx = a.pos.x - this.pos.x, dz = a.pos.z - this.pos.z, al = clamp(dx * fx + dz * fz, -1.4, 1.35), ox = dx - fx * al, oz = dz - fz * al, d = Math.hypot(ox, oz) || 0.01, need = 1.28; if (d < need) { a.pos.x += ox / d * (need - d); a.pos.z += oz / d * (need - d); }
@@ -215,13 +228,13 @@ export class Boat {
   }
   update(dt, input) {
     const k = (c) => !!input && input.down(c), f = (k('KeyW') ? 1 : 0) - (k('KeyS') ? 1 : 0), s = (k('KeyA') ? 1 : 0) - (k('KeyD') ? 1 : 0);
-    this.move(dt, f, s, k('ShiftLeft') && f > 0, k('Space')); this.mesh.root.visible = true; this.pose(dt);
+    this.move(dt, f, s, k('ShiftLeft') && f > 0, k('Space')); if (this.dead) return; this.mesh.root.visible = true; this.pose(dt);
     const p = clamp(Math.abs(this.speed) / 10, 0, 1); this.game.wake.update(dt, this.game, this, Math.max(smooth(1.2, 7, Math.abs(this.speed)), 0.3 * Math.abs(this.gas)) * (0.75 + 0.25 * p)); this.foam = true; this.throwSpray(dt);
   }
   // The engine pushes along the way it points; the water takes speed off it, much faster sideways than along its keel, so
   // that it slides wide in a turn, carries its way when the throttle is let go, and climbs over its own bow wave to plane.
   move(dt, f, s, boost, brake) {
-    const g = this.game, W = g.world, P = g.physics, n = clamp(Math.ceil(dt / 0.017), 1, 4), h = dt / n, v0 = this.speed; let bump = 0;
+    const g = this.game, W = g.world, P = g.physics, n = clamp(Math.ceil(dt / 0.017), 1, 4), h = dt / n, v0 = this.speed, mines = g.mines ? g.mines.near(this.pos.x, this.pos.z, 7) : []; let bump = 0;
     this.gas = damp(this.gas, f, f ? 2.4 : 4, dt); this.steer = damp(this.steer, s, 5, dt);
     for (let i = 0; i < n; i++) {
       let fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), v = this.vel.x * fx + this.vel.z * fz; const a = Math.abs(v);
@@ -234,6 +247,7 @@ export class Boat {
       const bx = this.pos.x + fx * 2.1, bz = this.pos.z + fz * 2.1, bow = W.heightAt(bx, bz) - this.level; if (bow > -0.1 && v > 0) v -= Math.min(v, 9 * h);
       this.vel.set(fx * v - fz * u, 0, fz * v + fx * u); const x0 = this.pos.x, z0 = this.pos.z, hs = Math.hypot(this.vel.x, this.vel.z);
       let x = clamp(x0 + this.vel.x * h, -EDGE, EDGE), z = clamp(z0 + this.vel.z * h, -EDGE, EDGE);
+      if (hs > 0.15) for (const m of mines) if ([-1.35, 0, 1.3].some((k) => Math.hypot(x + fx * k - m.x, z + fz * k - m.z) < 1.47)) { g.mines.blow(m, this); return; } // (however gently)
       for (const k of [-1.35, 0, 1.3]) { const q = _end.pos.set(x + fx * k, this.level - 0.15, z + fz * k); P.resolveH(_end); x = q.x - fx * k; z = q.z - fz * k; }
       const depth = (px, pz) => (W.waterLevel(px, pz) === this.level ? this.level - W.heightAt(px, pz) : -9);
       for (const [k, need] of [[0, DRAFT], [2.1, -0.32], [-1.7, 0.5]]) { const d = depth(x + fx * k, z + fz * k); if (d < need && d < depth(x0 + fx * k, z0 + fz * k)) { x = x0; z = z0; break; } } // (it can always go back the way it came)

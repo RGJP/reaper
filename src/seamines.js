@@ -1,6 +1,7 @@
 // The sea mines: old contact mines moored at the surface like buoys, black steel gone chalky and rusty, thick horns, white
 // stencilled numbers. They lie in staggered rows across every way in to Saltreach Harbour, with one swept lane through, and in
-// short strings off the other coasts. They are scenery: solid to swimmers, boats and rounds, but they never go off.
+// short strings off the other coasts. Swimmers and rounds do not set
+// them off, a boat does: it only has to run into one, and nothing is left of it or of whoever is aboard.
 import * as THREE from 'three';
 import { AT, BASIN } from './harbour.js';
 import { swell } from './boat.js';
@@ -149,7 +150,7 @@ export class SeaMines {
       const port = [x - AT.x, z - AT.z], foot = World.heightAt(x, z); if (World.waterLevel(x, z) !== SEA || SEA - foot < 2.4 || L.some((m) => Math.hypot(m.x - x, m.z - z) < apart)) return false;
       if (port[0] > BASIN.x0 - 5 && port[0] < BASIN.x1 && Math.abs(port[1]) < 86) return false; // never over their own boats
       if (P.blockedAt(x, z, SEA - 0.4, 1.8) || boats.some((b) => Math.hypot(b.pos.x - x, b.pos.z - z) < 14)) return false;
-      L.push({ x, z, foot, y: SEA + RIDE, yaw: r() * 6.28, ph: r() * 6.28, turn: (r() - 0.5) * 0.05 }); P.add({ type: 'cyl', kind: 'static', surf: 'metal', buoy: true, x, z, r: 0.58, minX: x - 0.58, maxX: x + 0.58, minZ: z - 0.58, maxZ: z + 0.58, minY: SEA - 0.45, maxY: SEA + 0.5 }); return true;
+      L.push({ x, z, foot, y: SEA + RIDE, yaw: r() * 6.28, ph: r() * 6.28, turn: (r() - 0.5) * 0.05, body: P.add({ type: 'cyl', kind: 'static', surf: 'metal', buoy: true, x, z, r: 0.58, minX: x - 0.58, maxX: x + 0.58, minZ: z - 0.58, maxZ: z + 0.58, minY: SEA - 0.45, maxY: SEA + 0.5 }) }); return true;
     };
     // round the harbour: two staggered rows right across, from shore to shore, open only at the swept lane to the south-east
     const way = new THREE.CatmullRomCurve3([[50, -128], [112, -122], [190, -128], [272, -92], [296, 0], [272, 92], [190, 128], [112, 122], [50, 128]].map(([x, z]) => V(x, 0, z)), false, 'centripetal'), len = way.getLength(), n = Math.round(len / 17);
@@ -164,12 +165,26 @@ export class SeaMines {
       for (let i = 0; i < q; i++) { const al = (i - (q - 1) / 2) * (21 + r() * 5), off = (i % 2) * 11 + r() * 5; if (put(x - gz / l * al - gx / l * off, z + gx / l * al - gz / l * off, 10)) laid++; } if (laid) k++;
     }
   }
+  near(x, z, d) { return this.list.filter((m) => Math.abs(m.x - x) < d && Math.abs(m.z - z) < d); }
+  // One goes off: three hundred kilos of it. The hull that struck it, and any other boat close by, goes with it.
+  blow(m, boat) {
+    const g = this.g, i = this.list.indexOf(m); if (i < 0) return; this.list.splice(i, 1); if (m.body) g.physics.remove(m.body);
+    const p = V(m.x, SEA + 0.7, m.z); for (const b of g.campaign.vehicles) if (b.boat && !b.dead && (b === boat || Math.hypot(b.pos.x - m.x, b.pos.z - m.z) < 9)) b.wreck(p);
+    g.campaign.explode(p.clone(), 30, 420); g.effects.waterspout(p, 1); g.audio.explosion(p); g.audio.splash(p, 1);
+    const d = g.player.pos.distanceTo(p); if (d < 160) g.player.shakeT = Math.max(g.player.shakeT, 1.1 * (1 - d / 160));
+    (this.after || (this.after = [])).push({ p, t: 0, n: 0 });
+  }
+  // what follows on the first flash: fuel and more of the fire climbing through the water, then smoke for a while
+  burn(dt) {
+    const E = this.g.effects; for (const q of this.after || []) { q.t += dt; const due = [0.12, 0.3, 0.55]; if (q.n < 3 && q.t > due[q.n]) { E.explosion(V(q.p.x + (Math.random() - 0.5) * 4, q.p.y + 2 + q.n * 2.5, q.p.z + (Math.random() - 0.5) * 4), [2.6, 2.2, 1.6][q.n]); q.n++; } if (q.t > 1 && (q.s = (q.s || 0) - dt) <= 0) { q.s = 0.16; E.smoke(q.p); } }
+    if (this.after && this.after.length && this.after[0].t > 9) this.after.shift();
+  }
   clear(x, z, d) { return !this.list.some((m) => Math.hypot(m.x - x, m.z - z) < d); }
 
   // ---------------- each frame ----------------
   update(dt) {
     const g = this.g, c = g.camera, F = g.scene.fog, u = this.u, t = (this.t += dt), pl = g.player, under = !!pl.under, far = Math.min(F.far + 5, 520), zoom = Math.tan(c.fov * RAD / 2) / 0.7, C = [0, 0, 0, 0, 0];
-    u.uTime.value = t % 3600; u.uLight.value = Math.max(0.05, g.world.skyUniforms.uLight.value); u.fogNear.value = F.near; u.fogFar.value = F.far; c.getWorldDirection(_f);
+    this.burn(dt); u.uTime.value = t % 3600; u.uLight.value = Math.max(0.05, g.world.skyUniforms.uLight.value); u.fogNear.value = F.near; u.fogFar.value = F.far; c.getWorldDirection(_f);
     for (const m of this.list) {
       const dx = m.x - c.position.x, dz = m.z - c.position.z, d = Math.hypot(dx, dz); if (d > far) continue;
       const k = 0.7 * Math.sin(t * 1.13 + m.ph), y = (m.y = SEA + RIDE + swell(m.x, m.z, t) * 0.9);

@@ -248,6 +248,13 @@ export class Effects {
       p.pos.copy(at); p.vel.set(R() * 16 * k, 4 + Math.random() * 10, R() * 16 * k); p.color.setHex(0x4a3d2e); p.size = 0.7 + Math.random() * 1.8; p.life = p.max = 0.7 + Math.random() * 0.8; p.grav = 16;
     }
   }
+  // Water thrown up by a blast in the sea: a white column, a skirt of spray round its foot, and the rain of it coming down.
+  waterspout(at, k = 1) {
+    const R = () => Math.random() - 0.5;
+    for (let i = 0; i < 34; i++) { const u = i / 34, s = this.soften(at.x + R() * 2.5 * k, at.y + 0.4, at.z + R() * 2.5 * k, i % 3 ? 0xdfe8ea : 0xb9c8cc, (2.2 + Math.random() * 1.8) * k, 2 + Math.random() * 1.4); s.vel.set(R() * 7 * k, (6 + 30 * u) * k, R() * 7 * k); s.grow = 2.1; s.alpha = 0.7; s.rise = -8; s.drag = 1.1; }
+    for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283, s = this.soften(at.x + Math.cos(a) * 2 * k, at.y + 0.2, at.z + Math.sin(a) * 2 * k, 0xe6eef0, 2.2 * k, 1.5 + Math.random() * 0.6); s.vel.set(Math.cos(a) * 16 * k, 1.5 + Math.random() * 2, Math.sin(a) * 16 * k); s.grow = 2.2; s.alpha = 0.6; s.rise = -1; s.drag = 2.2; }
+    for (let i = 0; i < 70; i++) { const p = this.particles[this.pi++ % this.particles.length], a = Math.random() * 6.283, v = 3 + Math.random() * 11; p.pos.copy(at); p.vel.set(Math.cos(a) * v * k, 8 + Math.random() * 18, Math.sin(a) * v * k); p.color.setHex(0xcfdadd); p.size = 0.6 + Math.random() * 1.2; p.life = p.max = 1.4 + Math.random() * 1.2; p.grav = 13; }
+  }
   smoke(at) {
     const R = () => Math.random() - 0.5, ember = Math.random() < 0.15;
     const s = this.soften(at.x + R() * 1.6, at.y, at.z + R() * 1.6, ember ? 0xd8742a : 0x2e2b28, ember ? 0.8 : 1.2 + Math.random(), ember ? 0.6 : 4);
