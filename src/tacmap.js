@@ -140,7 +140,7 @@ export class TacMap {
   size(c) { if (!c._w) { c._w = c.clientWidth; c._h = c.clientHeight; const ui = c === this.mini ? this.g._ui || 1 : 1; c._d = Math.min((devicePixelRatio || 1) * ui, c === this.mini ? 3 : 2); if (c._w) { c.width = Math.round(c._w * c._d); c.height = Math.round(c._h * c._d); } } return c._w > 0; }
   scale() { return Math.min(this.big._w, this.big._h) / SPAN * this.view.k; } // screen pixels to the metre
   hold() { const v = this.view, s = this.scale(), hold = (c, px) => { const m = Math.max(0, SPAN / 2 - px / s / 2); return clamp(c, -m, m); }; v.k = clamp(v.k, 1, ZOOM); v.x = hold(v.x, this.big._w); v.z = hold(v.z, this.big._h); this.moved = true; }
-  open() { this.big._w = 0; this.size(this.big); const p = this.g.player.pos; this.cur = { x: p.x, z: p.z }; this.view.x = p.x; this.view.z = p.z; this.hold(); this.beeped = 0; }
+  open() { this.big._w = 0; this.size(this.big); const p = this.g.player.pos; this.cur = { x: p.x, z: p.z }; this.view.x = p.x; this.view.z = p.z; this.hold(); }
   // what is under a point of the screen
   at(px, py) { const s = this.scale(), r = this.big.getBoundingClientRect(); return { x: this.view.x + (px - r.left - r.width / 2) / s, z: this.view.z + (py - r.top - r.height / 2) / s }; }
   pan(dx, dy) { const s = this.scale(); this.view.x -= dx / s; this.view.z -= dy / s; this.hold(); }
@@ -242,7 +242,6 @@ export class TacMap {
         ctx.lineWidth = full ? 6 : 4.4; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, 7); ctx.stroke(); ctx.lineWidth = full ? 3 : 2.2; ctx.strokeStyle = `rgb(${AMBER})`; ctx.stroke();
         ctx.fillStyle = on ? '#fff6d8' : `rgb(${AMBER})`; ctx.beginPath(); ctx.arc(q.x, q.y, r * (on ? 0.62 : 0.4), 0, 7); ctx.fill(); notch(q, r + 3, `rgb(${AMBER})`);
       }
-      if (full && marks.length) { const n = Math.floor(t / 1.6) * 2 + (beat >= 0.3 ? 1 : 0); if (n !== this.beeped) { if (this.beeped && g.input.locked) g.audio.blip(); this.beeped = n; } } // heard too, softly, while the map is open
     }
 
     this.me(ctx, rim(mx, my, full ? 20 : 0), me.yaw, full, t, notch);
@@ -254,13 +253,13 @@ export class TacMap {
 
   // the player: a big arrow in the middle of a sonar, its beam going round and its rings going out
   me(ctx, q, yaw, full, t, notch) {
-    const { x, y } = q, R = full ? 52 : 34, k = full ? 1.75 : 1.2;
+    const { x, y } = q, R = full ? 36 : 24, k = full ? 0.85 : 0.6;
     const glow = ctx.createRadialGradient(x, y, 0, x, y, R); glow.addColorStop(0, `rgba(${BLUE},0.34)`); glow.addColorStop(1, `rgba(${BLUE},0.06)`); ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.fill();
     if (ctx.createConicGradient) { const beam = ctx.createConicGradient(t * 2.6, x, y); beam.addColorStop(0, `rgba(${BLUE},0)`); beam.addColorStop(0.72, `rgba(${BLUE},0)`); beam.addColorStop(0.995, 'rgba(170,220,255,0.6)'); beam.addColorStop(1, `rgba(${BLUE},0)`); ctx.fillStyle = beam; ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.fill(); }
     ctx.strokeStyle = `rgba(${BLUE},0.55)`; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.stroke();
-    for (let i = 0; i < 2; i++) { const f = (t / 2.2 + i / 2) % 1; this.ring(ctx, x, y, 8 + f * (R * 1.25 - 8), '130,205,255', (1 - f) * 0.95, full ? 2.4 : 1.7); }
+    for (let i = 0; i < 2; i++) { const f = (t / 2.2 + i / 2) % 1; this.ring(ctx, x, y, 5 + f * (R * 1.25 - 5), '130,205,255', (1 - f) * 0.95, full ? 2.4 : 1.7); }
     ctx.save(); ctx.translate(x, y); ctx.rotate(-yaw); ctx.scale(k, k); ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(7.5, 8); ctx.lineTo(0, 3.8); ctx.lineTo(-7.5, 8); ctx.closePath(); ctx.lineJoin = 'round';
-    ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = 4; ctx.stroke(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.2; ctx.stroke(); ctx.fillStyle = '#1f86ff'; ctx.fill(); ctx.restore(); notch(q, 16, '#7fc4ff');
+    ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = 4; ctx.stroke(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.2; ctx.stroke(); ctx.fillStyle = '#1f86ff'; ctx.fill(); ctx.restore(); notch(q, 10, '#7fc4ff');
   }
 
   // squares of 160 m, lettered along the top and numbered down the side, and the edge of the world
