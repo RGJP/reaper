@@ -28,6 +28,10 @@ const AA = {
   still: 0.0006,           // radians a frame below which the thumb counts as still
   free: 0.5,               // seconds all help stays off after the player turns away from a target
 };
+// Through a magnified scope everything moves several times faster on the screen, and the thumb turns the view
+// that much less: a tighter zone, further out, a softer draw, and a smaller turn counts as the thumb moving.
+// It draws onto the nearest part of him between chest and head, so a head shot is never dragged down.
+const GLASS = { minA: 0.022, range: 300, magnet: 5.5, still: 0.0001, slow: 0.6, neck: 0.42, body: 0.3 };
 const _v = new THREE.Vector3(), _dir = new THREE.Vector3();
 
 export class AimAssist {
@@ -39,23 +43,23 @@ export class AimAssist {
   }
 
   // The enemy best placed for help: the smallest miss, as a share of his zone, with a clear line to him.
-  find(eye, yaw, pitch) {
+  find(eye, yaw, pitch, glass) {
     const g = this.g, cp = Math.cos(pitch);
     let best = null, bestK = 1;
     for (const b of g.bots) {
       if (!b.alive || b.mode !== 'ground' || b.reserve) continue;
       b.chest(_v);
       const x = _v.x - eye.x, y = _v.y - eye.y, z = _v.z - eye.z, h = Math.hypot(x, z), d = Math.hypot(h, y);
-      if (d > AA.range || d < 0.8) continue;
-      const ty = Math.atan2(-x, -z), tp = Math.atan2(y, h);
+      if (d > (glass ? GLASS.range : AA.range) || d < 0.8) continue;
+      const ty = Math.atan2(-x, -z), low = Math.atan2(y, h), tp = glass && !b.prone ? clamp(pitch, low, Math.atan2(y + GLASS.neck, h)) : low;
       const ey = angleWrap(ty - yaw) * cp, ep = tp - pitch, e = Math.hypot(ey, ep);
-      const A = clamp(Math.atan(AA.radius / d), AA.minA, AA.maxA), k = e / A;
+      const A = clamp(Math.atan(AA.radius / d), glass ? GLASS.minA : AA.minA, AA.maxA), k = e / A;
       if (k >= bestK) continue;
       // no help finding a man lying low in long grass: the assist must not work as a radar
       if (b.prone && g.world.grassAt(b.pos.x, b.pos.z) > 0.4) continue;
       if (!this.clear(eye, b, x, y, z, d)) continue;
       const a = b._aa || (b._aa = {});
-      a.ty = ty; a.tp = tp; a.ry = angleWrap(ty - yaw); a.ey = ey; a.ep = ep; a.k = k;
+      a.ty = ty; a.tp = tp; a.ry = angleWrap(ty - yaw); a.ey = ey; a.ep = ep; a.k = k; a.low = low; a.d = d;
       best = b; bestK = k;
     }
     return best;
@@ -89,24 +93,22 @@ export class AimAssist {
     const rising = ads && !this.wasAds; this.wasAds = ads;
     if (!ads) { this.bot = null; this.settleT = 0; return [turnYaw, turnPitch]; }
     const eye = g.camera.position;
-    const b = this.find(eye, pl.yaw, pl.pitch);
+    const held = pl.held && pl.held(), glass = !!(pl.scoped || (held && held.kind === 'weapon' && WEAPONS[held.id] && WEAPONS[held.id].pip && pl.adsT > 0.6));
+    const b = this.find(eye, pl.yaw, pl.pitch, glass);
     if (!b) { this.bot = null; this.settleT = 0; return [turnYaw, turnPitch]; }
-    const { ty, tp, ry, ey, ep, k } = b._aa;
+    const { ty, low: tp, ry, ey, ep, k, d } = b._aa;
     const w = smoothstep(1, AA.full, k); // full help over the middle of his zone, none at its edge
-    // through a magnified scope the player is picking a spot (a head, a gap): never pulled or drawn to the chest,
-    // only a light slowdown over him
-    const held = pl.held && pl.held(), glass = pl.scoped || (held && held.kind === 'weapon' && WEAPONS[held.id] && WEAPONS[held.id].pip && pl.adsT > 0.6);
     const cp = Math.max(0.2, Math.cos(pl.pitch));
     let dy = 0, dp = 0;
     // The player always wins: the moment the thumb turns the view away from him (or across, off to
     // the side), all help lets go at once and stays off a moment, so it can't catch the view again
     // on the way out. Only turning towards him, or holding still, is helped.
-    const m = Math.hypot(turnYaw * cp, turnPitch), e = Math.hypot(ey, ep), moving = m > AA.still;
-    if (moving && turnYaw * cp * ey + turnPitch * ep <= 0.2 * m * e) { this.freeUntil = g.time + AA.free; this.settleT = 0; }
+    const m = Math.hypot(turnYaw * cp, turnPitch), e = Math.hypot(ey, ep), moving = m > (glass ? GLASS.still : AA.still);
+    const onHim = glass && e < GLASS.body / d; // (in the scope, shifting the aim about on his body is not turning away)
+    if (moving && !onHim && turnYaw * cp * ey + turnPitch * ep <= 0.2 * m * e) { this.freeUntil = g.time + AA.free; this.settleT = 0; }
     if (g.time < (this.freeUntil ?? -1)) { this.bot = null; return [turnYaw, turnPitch]; }
     // slowdown
-    const s = 1 - AA.slow * w * (glass ? 0.6 : 1);
-    if (glass) { this.bot = b; this.ty = ty; this.tp = tp; this.settleT = 0; return [turnYaw * s, turnPitch * s]; }
+    const s = 1 - AA.slow * w * (glass ? GLASS.slow : 1);
     turnYaw *= s; turnPitch *= s;
     // pull, in proportion to the player's own turning and never past the target
     if (m > 0 && e > 1e-5) {
@@ -119,7 +121,7 @@ export class AimAssist {
       dy += my * AA.track * w; dp += mp * AA.track * AA.vert * w;
     }
     // the magnet: drawn onto him steadily, hardest near the middle of the zone
-    if (dt > 0 && !moving) { const f = (1 - Math.exp(-AA.magnet * dt)) * w * w; dy += ry * f; dp += ep * f * AA.vert; }
+    if (dt > 0 && !moving) { const f = (1 - Math.exp(-(glass ? GLASS.magnet : AA.magnet) * dt)) * w * w; dy += ry * f; dp += ep * f * AA.vert; }
     // settle on raising the sights
     if (rising && g.time - this.settleAt > AA.settleCd) { this.settleT = AA.settleT; this.settleAt = g.time; }
     if (this.settleT > 0) {
