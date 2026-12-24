@@ -29,15 +29,17 @@ function fabric() {
     sh.vertexShader = 'attribute vec3 cell; varying vec3 vCell;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCell = cell;');
     // cell: across it 0 to 1, metres from the nose, and what it is (1 skin, 0 rib)
     sh.fragmentShader = 'varying vec3 vCell;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-      float edge = min(vCell.x, 1.0 - vCell.x), fw = fwidth(vCell.x) + 0.002, fz = fwidth(vCell.y) + 0.002, skin = vCell.z;
+      // (a fold seen edge on is shaded from a point well off it, where these numbers run away: kept to what they can be on the cloth, or the creases blow up into a blinding pixel)
+      vec3 cl = vec3(clamp(vCell.x, 0.0, 1.0), clamp(vCell.y, 0.0, 4.0), clamp(vCell.z, 0.0, 1.0));
+      float edge = min(cl.x, 1.0 - cl.x), fw = fwidth(cl.x) + 0.002, fz = fwidth(cl.y) + 0.002, skin = cl.z;
       float tape = (1.0 - smoothstep(0.018, 0.018 + fw, edge)) * skin; // the doubled seam along each rib
-      float hem = 1.0 - smoothstep(0.012, 0.012 + fz, abs(fract(vCell.y / 0.82 + 0.5) - 0.5) * 0.82); hem *= skin * 0.6;
-      vec2 rg = abs(fract(vec2(vCell.x * 0.97, vCell.y) / 0.045) - 0.5); float rip = (1.0 - smoothstep(0.04, 0.12, min(rg.x, rg.y))) * (1.0 - smoothstep(0.004, 0.02, max(fw, fz)));
+      float hem = 1.0 - smoothstep(0.012, 0.012 + fz, abs(fract(cl.y / 0.82 + 0.5) - 0.5) * 0.82); hem *= skin * 0.6;
+      vec2 rg = abs(fract(vec2(cl.x * 0.97, cl.y) / 0.045) - 0.5); float rip = (1.0 - smoothstep(0.04, 0.12, min(rg.x, rg.y))) * (1.0 - smoothstep(0.004, 0.02, max(fw, fz)));
       diffuseColor.rgb *= (1.0 - 0.42 * tape) * (1.0 - 0.22 * hem) * (1.0 + 0.10 * rip * skin);
       // creases fanning in from the seams, where the lines gather the cloth
-      float cr = sin(vCell.y * 23.0 + sin(vCell.x * 9.0) * 1.6) * 0.6 + sin(vCell.y * 41.0 - vCell.x * 7.0) * 0.4, crk = exp(-edge * 7.0) * skin;
+      float cr = sin(cl.y * 23.0 + sin(cl.x * 9.0) * 1.6) * 0.6 + sin(cl.y * 41.0 - cl.x * 7.0) * 0.4, crk = exp(-edge * 7.0) * skin;
       diffuseColor.rgb *= 1.0 + 0.09 * cr * crk;`)
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(normal + normalMatrix * vec3(0.0, 0.0, 1.0) * cos(vCell.y * 23.0 + sin(vCell.x * 9.0) * 1.6) * 0.16 * crk);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(normal + normalMatrix * vec3(0.0, 0.0, 1.0) * cos(cl.y * 23.0 + sin(cl.x * 9.0) * 1.6) * 0.16 * crk);')
       // thin cloth: with the sun behind it, it glows
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         #if NUM_DIR_LIGHTS > 0
@@ -45,7 +47,7 @@ function fabric() {
         #endif`)
       // (cloth seen exactly edge on has no way it faces: without this such a pixel came out as nothing at all, and the glare made a black patch of it)
       .replace('#include <lights_lambert_fragment>', ' if (!(dot(normal, normal) > 0.25)) normal = vec3(0.0, 0.0, 1.0);\n#include <lights_lambert_fragment>')
-      .replace('#include <opaque_fragment>', ' { float lum = dot(outgoingLight, vec3(1.0)); if (!(lum >= 0.0 && lum < 60.0)) outgoingLight = diffuseColor.rgb * 0.3; }\n#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', ' outgoingLight = clamp(outgoingLight, vec3(0.0), vec3(4.0));\n#include <opaque_fragment>');
   };
   m.customProgramCacheKey = () => 'canopy';
   return m;

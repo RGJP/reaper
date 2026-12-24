@@ -18,7 +18,8 @@ const VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(posit
 // bright part, to a quarter of the size (the five looks take in all sixteen pixels), then to an eighth: soft and cheap
 // uPart: how much of the source is drawn in
 const DOWN = `uniform sampler2D tSrc; uniform vec2 uTexel; uniform vec2 uPart; uniform float uThresh; varying vec2 vUv;
-  vec3 tap(vec2 o) { return texture2D(tSrc, min(vUv * uPart + o * uTexel, uPart - uTexel * 0.5)).rgb; }
+  vec3 raw(vec2 o) { return texture2D(tSrc, min(vUv * uPart + o * uTexel, uPart - uTexel * 0.5)).rgb; }
+  vec3 tap(vec2 o) { vec3 c = raw(o); return any(isnan(c)) ? vec3(0.0) : min(c, vec3(60.0)); } // (one broken pixel must never be spread into a blot)
   void main() {
     vec3 c = tap(vec2(0.0)) * 0.5 + (tap(vec2(-1.0, -1.0)) + tap(vec2(1.0, -1.0)) + tap(vec2(-1.0, 1.0)) + tap(vec2(1.0, 1.0))) * 0.125;
     if (uThresh > 0.0) { float l = max(c.r, max(c.g, c.b)); c *= smoothstep(uThresh, uThresh * 1.8, l) * min(1.0, 4.0 / max(l, 1e-3)); } // (capped, so a single hot pixel never flares)
@@ -36,7 +37,7 @@ const FINAL = `uniform sampler2D tScene, tBloom; uniform vec2 uTexel, uPart; uni
   uniform vec3 uLift, uGain; uniform float uSat; varying vec2 vUv;
   // (toneMapping() and linearToOutputTexel() come with the material: toneMapped)
   float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-  vec3 at(vec2 o) { return texture2D(tScene, min(vUv * uPart + o * uTexel, uPart - uTexel * 0.5)).rgb; }
+  vec3 at(vec2 o) { vec3 c = texture2D(tScene, min(vUv * uPart + o * uTexel, uPart - uTexel * 0.5)).rgb; return any(isnan(c)) ? vec3(0.0) : min(c, vec3(60.0)); }
   void main() {
     vec3 c = at(vec2(0.0));
     // a light sharpen (the picture's own detail back, after the antialiasing)
