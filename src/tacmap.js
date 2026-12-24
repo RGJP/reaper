@@ -7,7 +7,7 @@ import { TOUCH } from './touch.js';
 import { Missions } from './missions.js';
 import { AT, DOCK, HALL } from './harbour.js';
 
-export const REACH = HALF + 400; // how far out from the middle there is anything to go to: as far as he can swim (physics.js)
+export const REACH = 960; // how far out from the middle there is anything to go to: as far as he can swim (physics.js)
 const SPAN = REACH * 2 + 50, ZOOM = 9, HOLD = 2000; // metres across the open map before zooming in, how far in it goes
 const FONT = 'Bahnschrift, "Roboto Condensed", Arial, sans-serif';
 const PX = 4; // painted pixels to a square of the ground, either way
@@ -222,6 +222,12 @@ export class TacMap {
     }
     // sea mines
     if (g.mines && s > 0.32) { const r = clamp(s * 1.1, 1.3, 4); ctx.fillStyle = '#14181a'; ctx.strokeStyle = 'rgba(255,120,95,0.95)'; ctx.lineWidth = 1; for (const m of g.mines.list) { const x = X(m.x), y = Y(m.z); if (seen(x, y, 6)) { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke(); } } }
+    // the friendly posts: green, and by name
+    for (const p of g.world.pois) if (p.cp) {
+      const x = X(p.x), y = Y(p.z), h = (p.half + 3) * s, r = full ? 8 : 5; if (!seen(x, y, h + 60)) continue; ctx.fillStyle = 'rgba(60,200,110,0.18)'; ctx.fillRect(x - h, y - h, h * 2, h * 2); ctx.strokeStyle = 'rgba(80,225,130,0.9)'; ctx.lineWidth = 1.4; ctx.strokeRect(x - h, y - h, h * 2, h * 2);
+      if (full || s < 0.7) { ctx.beginPath(); ctx.rect(x - r, y - r * 0.72, r * 2, r * 1.44); ctx.fillStyle = '#2f9e58'; ctx.fill(); ctx.strokeStyle = '#eafff0'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.beginPath(); ctx.moveTo(x - r, y - r * 0.72); ctx.lineTo(x + r, y + r * 0.72); ctx.moveTo(x + r, y - r * 0.72); ctx.lineTo(x - r, y + r * 0.72); ctx.lineWidth = 1; ctx.stroke(); }
+      if (full) { ctx.font = 'bold 11px Arial, sans-serif'; ctx.textAlign = 'center'; const v = y - Math.max(h, r) - 6; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.strokeText(p.name, x, v); ctx.fillStyle = '#7df0a6'; ctx.fillText(p.name, x, v); }
+    }
     for (const c of C.camps) { const x = X(c.x), y = Y(c.z), r = full ? 6 : 4.5; if (!seen(x, y)) continue; ctx.fillStyle = '#e0a63a'; ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y + r * 0.8); ctx.lineTo(x - r, y + r * 0.8); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#14181a'; ctx.lineWidth = 1; ctx.stroke(); }
 
 
@@ -239,6 +245,7 @@ export class TacMap {
       const ax = -Math.sin(yaw), ay = -Math.cos(yaw); ctx.globalAlpha = a * 0.6; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(x, y, R + (full ? 1.2 : 0.8), 0, 7); ctx.fill(); ctx.globalAlpha = a; ctx.fillStyle = col;
       ctx.beginPath(); ctx.moveTo(x + ax * (R + Q), y + ay * (R + Q)); ctx.lineTo(x - ay * R, y + ax * R); ctx.lineTo(x + ay * R, y - ax * R); ctx.closePath(); ctx.fill(); ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
     };
+    if (g.bandit && g.bandit.here) for (const m of g.bandit.men) if (m.on) man(X(m.pos.x), Y(m.pos.z), m.yaw, '#5fe08c');
     if (g.mate && g.mate.on && !g.player.riding) man(X(g.mate.pos.x), Y(g.mate.pos.z), g.mate.yaw, '#8fe0c8');
     // marked enemies stay on the map until they are dead. Steady red: going about his business. Yellow: investigating
     // something. Red and slowly flashing: alerted, in the fight.
@@ -304,11 +311,11 @@ export class TacMap {
   // what the signs mean, down the right
   margin(ctx, W, H) {
     if (W < H * 1.55) return;
-    const rows = [['You', '#1f86ff', 'arrow'], ['Active mission', `rgb(${AMBER})`, 'spot'], ['Mission', '#c8402c', 'dia'], ['Mission done', '#5f9a5a', 'dia'], ['Bivouac', '#e0a63a', 'tri'], ['Alarm', '', 'bell'], ['Vehicle', '#e6e9dc', 'box'], ['Sea mine', '#14181a', 'mine']], w = 118, x0 = W - w - 34, y0 = H - rows.length * 17 - 40;
+    const rows = [['You', '#1f86ff', 'arrow'], ['Active mission', `rgb(${AMBER})`, 'spot'], ['Mission', '#c8402c', 'dia'], ['Mission done', '#5f9a5a', 'dia'], ['Bivouac', '#e0a63a', 'tri'], ['Friendly post', '#2f9e58', 'cp'], ['Alarm', '', 'bell'], ['Vehicle', '#e6e9dc', 'box'], ['Sea mine', '#14181a', 'mine']], w = 118, x0 = W - w - 34, y0 = H - rows.length * 17 - 40;
     ctx.fillStyle = 'rgba(7,14,18,0.72)'; ctx.fillRect(x0, y0, w, rows.length * 17 + 10); ctx.textAlign = 'left';
     rows.forEach(([n, c, k], i) => {
       const a = x0 + 14, b = y0 + 14 + i * 17; if (k === 'bell') { this.bell(ctx, a, b, 0.62, false); ctx.fillStyle = '#e6e8e1'; ctx.fillText(n, a + 13, b + 3.5); return; } ctx.beginPath();
-      if (k === 'arrow') { ctx.moveTo(a, b - 6); ctx.lineTo(a + 5, b + 5); ctx.lineTo(a, b + 2.5); ctx.lineTo(a - 5, b + 5); } else if (k === 'dia') { ctx.moveTo(a, b - 5); ctx.lineTo(a + 5, b); ctx.lineTo(a, b + 5); ctx.lineTo(a - 5, b); } else if (k === 'tri') { ctx.moveTo(a, b - 5); ctx.lineTo(a + 5, b + 4); ctx.lineTo(a - 5, b + 4); } else if (k === 'box') ctx.rect(a - 2.5, b - 5, 5, 10); else ctx.arc(a, b, k === 'spot' ? 4 : 3, 0, 7);
+      if (k === 'arrow') { ctx.moveTo(a, b - 6); ctx.lineTo(a + 5, b + 5); ctx.lineTo(a, b + 2.5); ctx.lineTo(a - 5, b + 5); } else if (k === 'dia') { ctx.moveTo(a, b - 5); ctx.lineTo(a + 5, b); ctx.lineTo(a, b + 5); ctx.lineTo(a - 5, b); } else if (k === 'tri') { ctx.moveTo(a, b - 5); ctx.lineTo(a + 5, b + 4); ctx.lineTo(a - 5, b + 4); } else if (k === 'box') ctx.rect(a - 2.5, b - 5, 5, 10); else if (k === 'cp') ctx.rect(a - 6, b - 4, 12, 8); else ctx.arc(a, b, k === 'spot' ? 4 : 3, 0, 7);
       ctx.closePath(); ctx.fillStyle = c; ctx.fill(); ctx.strokeStyle = k === 'mine' ? '#ff785f' : k === 'spot' ? 'rgba(0,0,0,0.75)' : 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1; ctx.stroke();
       ctx.fillStyle = '#e6e8e1'; ctx.fillText(n, a + 13, b + 3.5);
     });

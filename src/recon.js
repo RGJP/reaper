@@ -29,7 +29,7 @@ function makePalm(glove) {
 
 const MARK_CONE = 0.07; // radians round the crosshair within which a man can be marked for the teammate
 const MARK_MAX = 30, MARK_RANGE = 170; // tags drawn at once in the drone's feed, and how far off the camera still makes a man out (map marks are unlimited)
-const DRONE = { hear: 7, hearT: 0.35, lose: 26, battery: 35, range: 140, speed: 13, boost: 21, brake: 7.5, hover: 1.4 }; // brake: m/s² coming home; hover: metres over the hand before the let-down
+const DRONE = { hear: 7, hearT: 0.35, lose: 26, range: 140, speed: 13, boost: 21, brake: 7.5, hover: 1.4 }; // brake: m/s² coming home; hover: metres over the hand before the let-down
 const PX_PER_DEG = 2.4, COMPASS_W = 340;
 
 const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _f = new THREE.Vector3(), _v = new THREE.Vector3();
@@ -71,7 +71,7 @@ export class Recon {
     this.g = game;
     this.marks = new Map(); // bot -> when it was marked; a mark lasts until the man is dead
     this.shots = new Map(); // bot -> { x, z, yaw, t }: where he last fired from, heard; shown a while (see heard)
-    this.drone = { on: false, phase: 'off', t: 0, pos: new THREE.Vector3(), vel: new THREE.Vector3(), from: new THREE.Vector3(), hover: new THREE.Vector3(), yaw: 0, pitch: 0, battery: 0, cd: 0, scan: 0, spin: 0, spinV: 0 };
+    this.drone = { on: false, phase: 'off', t: 0, pos: new THREE.Vector3(), vel: new THREE.Vector3(), from: new THREE.Vector3(), hover: new THREE.Vector3(), yaw: 0, pitch: 0, up: 0, cd: 0, scan: 0, spin: 0, spinV: 0 };
     this.camMix = 0; this.use = null; this.quad = null;
     this.claw = makeCatch('#4b4a40'); this.claw.visible = false; game.scene.add(this.claw); // (made now, so that it is on the graphics card before it is wanted)
     this.aimBot = null; this.aimT = 0; this.scanT = 0;
@@ -100,13 +100,13 @@ export class Recon {
     this.ui = el('droneui', hud, `<div class="scan"></div><i></i><i></i><i></i><i></i>
       <div class="ret"><s></s><s></s><s></s><s></s><u></u></div>
       <div class="tl"><span class="clock">00:00</span><br>EO &middot; WFOV &middot; 4K<br><span class="mode">MANUAL</span></div>
-      <div class="tr"><span class="bat"><i></i></span><br><span class="sig"><i></i><i></i><i></i><i></i></span></div>
+      <div class="tr"><span class="sig"><i></i><i></i><i></i><i></i></span></div>
       <div class="ladder"></div>
       <div class="bot"><span class="grid"></span> &nbsp; HDG <span class="hdg"></span> &nbsp; RNG OP <span class="rng"></span> &nbsp; MARKED <span class="mk"></span></div>
       <p></p><div class="off"><span>LINK TERMINATED</span></div>`);
     const q = (s) => this.ui.querySelector(s);
     this.uiText = q('p'); this.uiOff = q('.off');
-    this.ux = { clock: q('.clock'), mode: q('.mode'), bat: q('.bat i'), sig: [...q('.sig').children], ladder: q('.ladder'), grid: q('.grid'), hdg: q('.hdg'), rng: q('.rng'), mk: q('.mk') };
+    this.ux = { clock: q('.clock'), mode: q('.mode'), sig: [...q('.sig').children], ladder: q('.ladder'), grid: q('.grid'), hdg: q('.hdg'), rng: q('.rng'), mk: q('.mk') };
     this.ux.ladder.innerHTML = [-30, -20, -10, 0, 10, 20].map((d) => `<div style="top:${-d * 6}px"><span>${d}</span><hr><span>${d}</span></div>`).join('');
     this.tick = 0;
   }
@@ -257,7 +257,7 @@ export class Recon {
   // the view has gone over to the drone: the operator's hands are on the controller now
   takeOff(pl) {
     const dr = this.drone;
-    dr.phase = 'fly'; dr.on = true; dr.battery = DRONE.battery; this.camMix = 1; this.use = null; this.wasHot = this.combat(pl);
+    dr.phase = 'fly'; dr.on = true; dr.up = this.g.time; this.camMix = 1; this.use = null; this.wasHot = this.combat(pl);
     dr.pitch = -0.2;
   }
   recall() {
@@ -446,9 +446,8 @@ export class Recon {
   }
   fly(dt, input, pl) {
     const g = this.g, dr = this.drone;
-    if (!g.air.active) dr.battery -= dt; // (he is let watch his air support come in)
     g.air.aim(dt, input, dr);
-    if (dr.battery <= 0 || g.time - pl.attackedAt < 0.3) { this.recall(); if (dr.battery <= 0) g.hud.toast('Drone battery low: returning'); return; }
+    if (g.time - pl.attackedAt < 0.3) { this.recall(); return; }
     const sens = 0.0022 * pl.sens;
     dr.yaw -= input.dx * sens;
     dr.pitch = clamp(dr.pitch - input.dy * sens, -1.4, 0.6);
@@ -588,7 +587,7 @@ export class Recon {
     html(this.kit, `<span class="on stance">${stance}${pl.health < 30 ? ' <em class="inj">INJURED</em>' : ''}</span>`
       + item('F', 'FRAG', pl.grenades > 0, String(pl.grenades))
       + item('N', 'DRONE', true, ''));
-    if (!dr.on && feed) html(this.uiText, '<b>RTB</b> &nbsp; AUTOPILOT RETURNING TO OPERATOR');
+    if (!dr.on && feed) html(this.uiText, 'AUTOPILOT RETURNING TO OPERATOR');
     if (dr.on) html(this.uiText, ''); // what the feed shows says it all
   }
 
@@ -597,11 +596,9 @@ export class Recon {
     const u = this.ux, g = this.g;
     style(u.ladder, 'transform', `translateY(${(dr.pitch * 180 / Math.PI * 6).toFixed(0)}px)`);
     if (this.tick % 8) return;
-    const fl = dr.on ? DRONE.battery - dr.battery : dr.t, s = Math.floor(fl);
+    const fl = dr.on ? g.time - dr.up : dr.t, s = Math.floor(fl);
     html(u.clock, `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`);
-    html(u.mode, dr.on ? 'MANUAL' : 'RTB &middot; AUTO');
-    const bat = clamp(dr.battery / DRONE.battery, 0, 1);
-    style(u.bat, 'width', `${Math.round(bat * 100)}%`); u.bat.classList.toggle('low', bat < 0.25);
+    html(u.mode, dr.on ? 'MANUAL' : 'AUTO');
     const d = Math.hypot(dr.pos.x - pl.pos.x, dr.pos.z - pl.pos.z), link = clamp(1 - d / (DRONE.range * 1.1), 0, 1);
     u.sig.forEach((e, i) => e.classList.toggle('on', link > i * 0.25));
     const deg = (((-dr.yaw * 180 / Math.PI) % 360) + 360) % 360;

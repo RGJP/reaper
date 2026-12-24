@@ -119,6 +119,6 @@ export class Lamps {
     this.t = 0.25;
     const p = g.player.pos; let lit = false;
     for (const l of this.list) if (Math.hypot(p.x - l.px, p.z - l.pz) < l.pr) { lit = true; break; }
-    g.player.lit = lit;
+    g.player.lit = lit || !!(g.campaign.sweep && g.campaign.sweep.lit); // (or in a searchlight: airbase.js)
   }
 }

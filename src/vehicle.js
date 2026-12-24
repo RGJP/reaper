@@ -333,7 +333,7 @@ export function hullOf([main, fine]) {
 const RING = [0, 2.3, 0.2], PIN = [0, 2.46, 0.02], tops = new Map();
 function carMesh(paint) {
   if (!hulls.has(paint)) {
-    const top = [new THREE.Group(), new THREE.Group()], g = paint === 'tan' ? jeepBody(COL.tan, COL.tanDark, null, top) : jeepBody(COL.olive, COL.oliveDark, null, top);
+    const top = [new THREE.Group(), new THREE.Group()], g = paint === 'tan' ? jeepBody(COL.tan, COL.tanDark, null, top) : paint === 'green' ? jeepBody('#4f7d4b', '#376038', null, top) : jeepBody(COL.olive, COL.oliveDark, null, top);
     hulls.set(paint, twoParts(g).map((g) => withLods(dusty(bakeGeometry(g)), HULL)));
     tops.set(paint, top.map((g, i) => { const o = i ? PIN : RING, q = dusty(bakeGeometry(g)); q.translate(-o[0], -o[1], -o[2]); return withLods(q, HULL); }));
   }

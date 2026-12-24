@@ -120,6 +120,12 @@ function buildItemModel(item) {
       box(g, 0.03, 0.09, 0.02, 0.15, 0.04, 0, dk); box(g, 0.2, 0.02, 0.152, 0, -0.02, 0, y);
       break;
     }
+    case 'c4': { // an open box of charges: a yellow band round it, three of them standing in the straw
+      const od = mat('#565b3a', 0.85, 0), dk = mat('#3b3f29', 0.85, 0), y = mat('#d8b02c', 0.7, 0), putty = mat('#b9b08c', 0.85, 0), tape = mat('#2a2c2a', 0.6, 0.1);
+      box(g, 0.56, 0.03, 0.36, 0, -0.1, 0, dk); for (const s of [-1, 1]) { box(g, 0.56, 0.18, 0.025, 0, -0.02, s * 0.17, od); box(g, 0.025, 0.18, 0.34, s * 0.27, -0.02, 0, od); box(g, 0.565, 0.04, 0.027, 0, -0.01, s * 0.17, y); box(g, 0.03, 0.03, 0.16, s * 0.29, 0.03, 0, dk); }
+      for (const x of [-0.16, 0, 0.16]) { box(g, 0.12, 0.17, 0.26, x, 0.02, 0, putty); box(g, 0.124, 0.174, 0.04, x, 0.02, 0.05, tape); box(g, 0.06, 0.03, 0.08, x, 0.115, -0.04, tape); box(g, 0.014, 0.012, 0.014, x + 0.015, 0.134, -0.03, mat('#e0402a', 0.4, 0)); }
+      break;
+    }
     case 'throw': {
       if (item.id === 'c4') { // two blocks strapped together, the firing box on top
         for (const z of [-0.04, 0.04]) box(g, 0.28, 0.05, 0.075, 0, 0, z, mat('#6b6d4c', 0.8, 0)); for (const x of [-0.1, 0.1]) box(g, 0.045, 0.053, 0.158, x, 0, 0, mat('#2a2c2a', 0.6, 0.1));

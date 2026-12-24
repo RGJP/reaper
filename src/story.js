@@ -1,5 +1,5 @@
 // The story: Operation NOX. A private army is selling stolen binary chemical shells to a foreign agent; a team of four went in
-// to stop the sale, was ambushed, and two of them are left. One operation, ten sites, taken in whatever order the player
+// to stop the sale, was ambushed, and two of them are left. One operation, eleven sites, taken in whatever order the player
 // likes. So no text here may count on another site being done or not: each stands by itself. CHAIN is only the order they are
 // listed in; its first is the mission a new campaign starts with.
 // What the text promises the game does: hacking a terminal marks the garrison on the map, the relay going down slows their
@@ -11,9 +11,15 @@
 export const OP = 'OPERATION NOX';
 export const HANDLER = 'ANVIL'; // the task force's operations centre
 
+export const AIRBASE = 'Blackfrost Air Base'; // on the northern cape (airbase.js)
+// The friendly forces on the island: Veyra, the nearest country, whose security team was taken last week. Two platoons, two
+// temporary posts (outpost.js), one call sign on the radio; their mortars fire the player's air support (airsupport.js).
+export const BANDIT = 'BANDIT';
+
 export const CHAIN = [
   'Amberleaf Checkpoint', 'Ridgeway Relay', 'Station Whiteout', 'Glacier Outpost', 'Fort Copper Ridge',
   'Timberline Depot', 'Camp Halberd', 'Murkwater Fuel Depot', 'Dustline Airfield',
+  AIRBASE,
   'Saltreach Harbour',
 ];
 
@@ -23,8 +29,9 @@ export const INTRO = {
   body: [
     `<b>Background.</b> Corvane Group is a private military company. Kestrel Island has been uninhabited for decades; all that was left on it were empty farms and cabins. Two years ago Corvane moved in, unannounced, and built bases, an airstrip and air defences to train its people out of sight. There are no civilians on the island. Five weeks ago it took delivery of fifty-six 155 mm binary nerve agent shells, a Cold War type named Nightjar, stolen in transit to a disposal site. Corvane is selling them for forty million dollars to a foreign intelligence officer we track as SALTMARSH.`,
     `<b>What happened.</b> Reaper, a GBTF Tier One fireteam of 4 operators, went ashore to put eyes on the handover at Timberline Depot, confirm the shells and stop the sale. Corvane knew you were coming. The team walked into a prepared ambush 400 metres short of the objective. Reaper Three, Sergeant First Class Marcus Hale, and Reaper Four, Staff Sergeant Owen Whitlock, were killed in action. You and Reaper Two broke contact and went to ground on the west coast. That was thirty-one hours ago.`,
-    `<b>Extraction.</b> The aircraft sent for you was tracked by a surface-to-air missile system at Fort Copper Ridge and had to turn back. Nothing flies to Kestrel while that launcher works, and since the ambush the coast is watched too closely for a boat.`,
-    `<b>Mission.</b> The ambush ended the handover before any money was paid. The shells are still on the island, split over four sites. Satellite passes have fixed ten Corvane sites in all, and every one of them is on your map. The order is yours to choose. You are the only force in reach of them. Reaper One and Reaper Two will locate and destroy all fifty-six shells, take down the air defence, and eliminate those running the sale. Corvane is also holding a security team from Veyra, the nearest country, which landed last week to find out what was happening here. Free them where you find them. Extraction follows once the airspace is open and the count is closed.`,
+    `<b>Extraction.</b> The aircraft sent for you was tracked by a surface-to-air missile system at Fort Copper Ridge and had to turn back. Nothing flies to Kestrel while that launcher works, and since the ambush the west coast is watched too closely for a boat.`,
+    `<b>Friendly forces.</b> You are no longer alone. Kestrel lies in Veyran waters, and Veyra has decided to take it back. Two nights ago two platoons of its security force came ashore from small boats on the far east and south coasts, where Corvane has nothing. They hold two temporary posts, BANDIT CP 1 and BANDIT CP 2, marked in green on your map. They are too few to attack Corvane's sites, but they have a bunk, a hot meal, ammunition, vehicles and mortars, and all of it is yours. Corvane knows they are somewhere out there and sends small patrols to find them. If one does while you are there, lend a hand.`,
+    `<b>Mission.</b> The ambush ended the handover before any money was paid. The shells are still on the island, split over four sites. Satellite passes have fixed eleven Corvane sites in all, and every one of them is on your map. The order is yours to choose. You are the only force on the island that can take them. Reaper One and Reaper Two will locate and destroy all fifty-six shells, take down the air defence, and eliminate those running the sale. Corvane is also holding the security team Veyra landed last week to find out what was happening here. Free them where you find them. Extraction follows once the airspace is open and the count is closed.`,
     `<b>Reaper Two</b> is on your shoulder with a suppressed MK18. Mark a man and Two holds on him until you give the word or fire yourself. If it goes loud, he fights alongside you.`,
   ],
   sign: `${HANDLER}: They think you are dead or running. Use that for as long as it lasts.`,
@@ -40,7 +47,7 @@ export const OPENING = [
   { shot: 'deal', tag: 'The sale', lines: ['The buyer is a foreign intelligence officer. We know him only as SALTMARSH.', 'Forty million dollars, paid once he had seen the shells. The handover was set for this depot, after dark.'] },
   { shot: null, pace: 2.4, lines: ['Reaper, a GBTF Tier One fireteam of 4 operators, went ashore to stop it. Corvane knew they were coming.', 'Sergeant First Class Marcus Hale<span>Reaper Three. Killed in action.</span>', 'Staff Sergeant Owen Whitlock<span>Reaper Four. Killed in action.</span>'] },
   { shot: 'launcher', lines: ['The gunfire ended the sale. No money changed hands, and Corvane moved the shells before dawn.', 'The aircraft sent for the two survivors was tracked by this launcher and had to turn back.'] },
-  { shot: 'overlook', tag: 'Thirty-one hours after the ambush', lines: ['Corvane still has the shells, and SALTMARSH still wants them. There is no one else to send.', 'You and Reaper Two must finish the mission. Destroy every shell before one leaves this island, and stop a chemical attack before it starts.'] },
+  { shot: 'overlook', tag: 'Thirty-one hours after the ambush', lines: ['Corvane still has the shells, and SALTMARSH still wants them. Two platoons from Veyra have slipped ashore to take the island back, but they are too few to do it alone.', 'You and Reaper Two must finish the mission. Destroy every shell before one leaves this island, and stop a chemical attack before it starts.'] },
 ];
 
 // Per site: the briefing (tag, situation, the objectives with their label and reason, the operations centre's
@@ -172,6 +179,19 @@ export const SITES = {
       'His phone was still connected. The last calls went to two submarines of his own service, sent to Saltreach Harbour on the east coast to bring him home.',
     ],
   },
+  [AIRBASE]: {
+    tag: 'MILITARY AIRFIELD // NORTHERN CAPE', chief: 'Colonel Rusk',
+    sit: 'The centre of Corvane\'s air power, on the cape north of the mountains: a reinforced runway with hardened shelters, two maintenance hangars, a control tower and a command centre, held by the largest garrison on the island. Fighters, ground-attack jets, a transport and three helicopters are parked in the open and under cover. Colonel Stepan Rusk commands it from the operations room beside the control tower, with a security detail at his door. The fence is topped with concertina wire. The one road in passes a vehicle control point on the south side; towers with searchlights stand on all four corners, and gun and missile positions ring the field.',
+    tasks: {
+      boss: ['Eliminate Colonel Rusk', 'He built Corvane\'s air arm, and no aircraft leaves the ground without his word. He stays in the command centre, behind the T-walls.'],
+      air: ['Destroy all aircraft', 'On the apron, in the shelters, in both hangars and on the pads. A charge on each will do it, and so will BANDIT\'s mortars for those in the open. The small attack helicopter can also be stolen.'],
+    },
+    word: 'Too big to fight your way through. Watch it from the high ground, go in at the breach in the wire, and mind the reaction force at the motor pool: they are the first to come when the alarm goes.',
+    debrief: [
+      'Rusk is dead and his aircraft are scrap. Corvane has lost the air over Kestrel for good.',
+      'His flight orders show what they were for: the fighters were to escort the shells out to sea, and the attack jets were to find BANDIT\'s two posts and burn them. Both platoons owe you a drink.',
+    ],
+  },
   'Saltreach Harbour': {
     tag: 'SUBMARINE BERTH // EAST COAST',
     sit: 'The old commercial port, and the largest site on the island: a walled yard, a long warehouse, bunkers, and a quay across a canal. Two submarines of the buyer\'s own service have come in under it. They carry the formula, two of the chemists who made Nightjar, and enough precursor to start again somewhere else. Two footbridges cross to the quay, and the canal is open to the sea at both ends, so you can also swim in. The approaches from the sea are mined: old contact mines moored at the surface, in two rows from shore to shore, with one swept lane to the south-east. The submarines wait fifty metres down, inside that line, in a hall of heavy steel sunk into the sea bed. Its sea doors are worked from the command centre, and stand open once that is destroyed. A divers\' tunnel leads straight in. It starts under water in the dock of the red boat shed. Its doors open once the command centre is gone and the berth plans are in our hands.',
@@ -191,11 +211,18 @@ export const FINALE = {
   title: 'Mission Complete',
   body: [
     'Fifty-six of fifty-six shells destroyed, confirmed by serial number. Both submarines are wrecks, and Nightjar went down with them. Keller and Varga are dead. The headquarters files have gone to the people who will deal with the rest of the network.',
-    'Major Osei and her team have been picked up from the coast, all of them alive. Veyra has what it needs to act on. Kestrel is an empty island again.',
+    'Major Osei and her team have been brought in to BANDIT, all of them alive. Both platoons are striking their tents: Kestrel is Veyra\'s again, and it can go back to being an empty island.',
     'The first aircraft into Kestrel landed at Camp Halberd. Sergeant First Class Marcus Hale and Staff Sergeant Owen Whitlock were carried out by their own unit. The second aircraft is for you.',
   ],
   sign: `${HANDLER}: Reaper One, Reaper Two, your aircraft is two minutes out. Mark your position. Good work, both of you.`,
 };
+
+// What there is to do at a site, line by line: things that are one objective (t.set: every aircraft on the air base) are one line,
+// with how many of them are done.
+export function lines(base, tasks) {
+  const out = []; for (const t of tasks) { let l = t.set && out.find((q) => q.set === t.set); if (!l) out.push((l = { set: t.set, kind: t.set || t.kind, t, n: 0, of: 0, label: (t.set && label(base, t.set)) || t.label, why: why(base, t.set || t.kind) })); l.of++; if (t.done) l.n++; }
+  for (const l of out) l.done = l.n === l.of; return out;
+}
 
 export const site = (name) => SITES[name] || null;
 export function label(base, kind) { const s = SITES[base]; return s && s.tasks[kind] ? s.tasks[kind][0] : null; }

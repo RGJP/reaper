@@ -29,6 +29,7 @@ import * as WEAPONS_MOD from './weapons.js';
 import { roomU } from './rooms.js';
 import { Post } from './post.js';
 import { loadSky, loadSurfaces } from './surface.js';
+import { Friendlies } from './bandit.js';
 import { WEAPON_IDS, RARITY, updateRounds, clearRounds, caseGeo } from './weapons.js';
 import { Gun } from './guns.js';
 import { Car, buildBikeMesh } from './vehicle.js';
@@ -190,14 +191,14 @@ function settingsHTML() {
 const CONTROL_GROUPS = [
   ['Movement', [['W A S D', 'move'], ['Space', 'jump · vault · climb'], ['Shift', 'sprint'], ['C / Ctrl', 'crouch'], ['X', 'prone'], ['In water', 'C dives · swim where you look · Space up'], ['Q', 'swap shoulder']]],
   ['Combat', [['LMB', 'fire · use item'], ['RMB', 'aim down sights'], ['Q / E', 'lean while aiming'], ['Shift', 'zoom in while aiming'], ['T', 'aiming: mark for your teammate · again: execute'], ['Y', 'clear the mark'], ['R', 'reload'], ['– / K', 'C4 · detonate it'], ['Z', 'semi / full auto'], ['F', 'frag: hold to aim, release'], ['Mouse 3', 'knife takedown'], ['G', 'interrogate from behind · drag body']]],
-  ['Recon & kit', [['Aim / drone', 'enemies get marked on the map'], ['N', 'recon drone'], ['G', 'drone: hold 2 s for air support'], ['L', 'nods · thermal'], ['[ ]', 'their gain: darker · brighter'], ['1 – 4', 'rifle · SMG · DMR · pistol'], ['V', 'MK18 magnifier in / out'], ['H', 'helicopter beside you'], ['5 – 6', 'dressing · plate'], ['7 8 9', 'frag · smoke · flashbang'], ['0', 'bullet casing: throw it to draw a guard']]],
+  ['Recon & kit', [['Aim / drone', 'enemies get marked on the map'], ['N', 'recon drone'], ['G', 'drone: hold 2 s for air support'], ['L', 'nods · thermal'], ['[ ]', 'their gain: darker · brighter'], ['1 – 4', 'rifle · SMG · DMR · pistol'], ['V', 'MK18 magnifier in / out'], ['H', 'helicopter beside you'], ['5 – 6', 'dressing · plate'], ['7 8 9', 'frag · smoke · flashbang'], ['0', 'C4: sticks to anything'], ['-', 'bullet casing: throw it to draw a guard']]],
   ['Vehicles', [['E', 'interact · drive · fly'], ['B', 'call the motorbike'], ['O', 'boat on the nearest water'], ['Heli', 'mouse heading · Space / C up, down'], ['Chute', 'Space opens · A / D steer · W dive · S brake']]],
   ['Interface', [['M', 'map · click a site to activate its mission, wheel to zoom'], ['J', 'mission briefing'], ['Esc', 'pause']]],
 ];
 // The same, for a touch screen.
 const TOUCH_GROUPS = [
   ['Movement', [['Left thumb', 'move: touch anywhere on the left'], ['Push out', 'past the ring to sprint'], ['▲', 'jump · vault · climb'], ['▼', 'crouch · again for prone · again to stand'], ['In water', '▼ dives · swim where you look · ▼ ▲ down, up']]],
-  ['Combat', [['Right thumb', 'look: drag anywhere on the right'], ['Fire', 'hold to fire, drag to aim'], ['Detonate', 'sets off all the C4 planted'], ['Air support', 'in the drone: hold 2 s, mortars hit the red circle'], ['Aim', 'aim down sights on / off'], ['Mark', 'aiming: your teammate holds on him'], ['Exec', 'he shoots · so does firing yourself · ✕ clears it'], ['Reload', 'reload'], ['Knife', 'shows when a takedown is on']]],
+  ['Combat', [['Right thumb', 'look: drag anywhere on the right'], ['Fire', 'hold to fire, drag to aim'], ['Detonate', 'sets off all the C4 planted'], ['Air support', 'in the drone: hold 2 s for mortars on the red circle'], ['Aim', 'aim down sights on / off'], ['Mark', 'aiming: your teammate holds on him'], ['Exec', 'he shoots · so does firing yourself · ✕ clears it'], ['Reload', 'reload'], ['Knife', 'shows when a takedown is on']]],
   ['Kit', [['Hotbar', 'tap a slot to switch'], ['Use', 'pick up · drive · hold to open · hold to apply a dressing or plate'], ['Grab', 'drag a body · interrogate'], ['2×', 'MK18 magnifier in / out'], ['Nods / Drone', 'under the minimap'], ['G− G+', 'nods on: darker · brighter, hold to run on'], ['⋯', 'bike, fire mode and the rest']]],
   ['Interface', [['Minimap', 'tap for the map'], ['Map', 'tap a site to activate its mission, pinch to zoom, tap the map to close'], ['Objective', 'tap for the briefing'], ['II', 'pause']]],
 ];
@@ -338,6 +339,7 @@ class Game {
     this.mines = new SeaMines(this); // afloat off the harbour and round the coasts
     this.wildlife = new Wildlife(this);
     this.mate = new Mate(this); // the other operator (never among the actors: nobody can see or hit him)
+    this.bandit = new Friendlies(this); // the men of the two friendly posts (nor are they)
     this.actors = [this.player, ...this.bots];
 
     this.input = new Input(r.domElement);
@@ -982,7 +984,7 @@ class Game {
     if (this.nvg) this.nvGain = damp(this.nvGain, this.nvWant(), 3, dt);
     if (this.nvg || this.optic === 'thermal') this.opticLight();
     this.world.setSkyHorizon(fog.color);
-    this.weather.update(dt, cam, this.world.biomeAt(cam.x, cam.z), this.post.tall, wx ? wx.rain : 0, this.world.houses);
+    this.weather.update(dt, cam, this.world.biomeAt(cam.x, cam.z), this.post.tall, wx ? wx.rain : 0, this.world.houses); this.weather.see(this.optic, !!(this.tod && this.tod.night));
     { const b = this.ownBoat; if (!(b && b.rider)) this.wake.update(dt, this, null, 0); } // (what is left of it fades)
     if (this.player && this.player.under) this.weather.hide(); // (no rain, snow or falling leaves under water)
     // rain hiss (audio.setRain) is off for now: the white noise sounded bad
@@ -1005,7 +1007,7 @@ class Game {
       this.player.update(dt, input);
       const bike = this.player.bike;
       if (bike && bike !== this.player.ride) bike.update(dt, null);
-      this.mate.update(dt); this.campaign.update(dt); this.air.update(dt); this.world.rooms.update(dt, this); this.torches.update(dt);
+      this.mate.update(dt); this.bandit.update(dt); this.campaign.update(dt); this.air.update(dt); this.world.rooms.update(dt, this); this.torches.update(dt);
       this.wildlife.update(dt); this.mines.update(dt);
       this.loot.update(dt, this.player.pos);
       updateRounds(this, dt);

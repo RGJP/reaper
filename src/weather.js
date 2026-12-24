@@ -87,6 +87,12 @@ export class Weather {
   }
 
   setLight(k) { this.u.uLight.value = k; this.light = k; if (this.rain) this.rain.u.uLight.value = k; }
+  // Through the goggles the picture is brightened (main.js opticLight), but nothing here is lit by it: it would fall dark on
+  // a light picture, and not be seen. So it is given a brightness of its own there.
+  see(optic, night) {
+    const nv = optic === 'nvg', th = optic === 'thermal', on = nv || th, l = this.light ?? 1; this.u.uLight.value = nv ? Math.max(l, 0.95) : th ? 0.8 : l;
+    if (this.rain) { this.rain.u.uLight.value = nv ? 1.2 : th ? 1 : l; this.rain.u.uSee.value = on ? (night ? 0.5 : 0.55) : 0.3; }
+  }
   hide() { this.mesh.visible = false; if (this.rain) this.rain.mesh.visible = false; } // for this frame
   // w: the biome weights where the camera is [forest, snow, desert, swamp, autumn]
   update(dt, eye, w, height, rain = 0, houses = null) {
@@ -115,10 +121,10 @@ class Rain {
     inOrder(Array.from({ length: RN }, () => [Math.random(), Math.random(), Math.random()]), (s) => fr(s[0] * 17.3 + s[1] * 5.1)).forEach(([a, b, c], i) => { for (let e = 0; e < 2; e++) seed.set([a, b, c, e], (i * 2 + e) * 4); });
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('seed', new THREE.BufferAttribute(seed, 4));
-    this.u = { uTime: { value: 0 }, uEye: { value: new THREE.Vector3() }, uAmt: { value: 0 }, uLight: { value: 1 }, uRoomA: { value: roomA }, uRoomB: { value: roomB } };
+    this.u = { uTime: { value: 0 }, uEye: { value: new THREE.Vector3() }, uAmt: { value: 0 }, uLight: { value: 1 }, uSee: { value: 0.3 }, uRoomA: { value: roomA }, uRoomB: { value: roomB } };
     this.mesh = new THREE.LineSegments(geo, new THREE.ShaderMaterial({
       uniforms: this.u, transparent: true, depthWrite: false,
-      vertexShader: `attribute vec4 seed; uniform float uTime, uAmt; uniform vec3 uEye; uniform vec4 uRoomA[8]; uniform vec2 uRoomB[8]; varying float vA;
+      vertexShader: `attribute vec4 seed; uniform float uTime, uAmt, uSee; uniform vec3 uEye; uniform vec4 uRoomA[8]; uniform vec2 uRoomB[8]; varying float vA;
         void main() {
           float t = uTime + seed.z * 20.0, fall = 13.0 + seed.x * 4.0;
           vec3 vel = vec3(2.2, -fall, 0.9);
@@ -133,7 +139,7 @@ class Rain {
           float on = step(fract(seed.x * 17.3 + seed.y * 5.1), uAmt) * outside;
           float edge = 1.0 - smoothstep(${(RS * 0.3).toFixed(1)}, ${(RS * 0.5).toFixed(1)}, length(p.xz - uEye.xz));
           vec4 mv = viewMatrix * vec4(p, 1.0);
-          vA = on * edge * smoothstep(0.5, 2.0, -mv.z) * 0.3;
+          vA = on * edge * smoothstep(0.5, 2.0, -mv.z) * uSee;
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: `varying float vA; uniform float uLight; void main() { if (vA < 0.01) discard; gl_FragColor = vec4(vec3(0.78, 0.82, 0.86) * max(uLight, 0.25), vA); }`,

@@ -120,9 +120,9 @@ export function buildDesert(world, spots, tufts, DESERT) {
   for (const p of tufts) { const k = r() < 0.16 ? 6 : r() < 0.2 ? 11 : low(p.x, p.z); plant(k, p.x, p.z); if (r() < 0.55) about(p.x, p.z, 1 + (r() * 4 | 0), 0.4, 2.6); }
 
   // and scrub over the open ground between, thick in some places and bare sand in others
-  const E = 560, STEP = 5.5;
+  const E = 660, STEP = 5.5;
   for (let gx = -E; gx < E; gx += STEP) for (let gz = -E; gz < E; gz += STEP) {
-    const x = gx + r() * STEP, z = gz + r() * STEP; if (world.biomeAt(x, z)[DESERT] < 0.5) continue;
+    const x = gx + r() * STEP, z = gz + r() * STEP; if (Math.max(Math.abs(x), Math.abs(z)) > 560 && world.coastAt(x, z) < 14 || world.biomeAt(x, z)[DESERT] < 0.5) continue;
     const d = fbm(world.n3, x * 0.021 + 11.3, z * 0.021 + 6.1, 3); if (r() > Math.max(0.03, 0.12 + d * 1.1) || !free(x, z)) continue;
     const k = r(); plant(k < 0.07 ? 6 : k < 0.1 ? 5 : low(x, z), x, z, k < 0.1 ? 0.8 : 0.6 + r() * 0.4);
   }

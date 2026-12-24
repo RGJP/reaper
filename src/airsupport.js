@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { TOUCH } from './touch.js';
 import { buzz } from './haptics.js';
 
-const HOLD = 2, RADIUS = 16, FLIGHT = 15, FIRE = 7, SHELLS = 17, RELOAD = 60, SEE = 300;
+const HOLD = 2, RADIUS = 16, FLIGHT = 15, FIRE = 7, SHELLS = 17, RELOAD = 10, SEE = 300;
 const SAFE = RADIUS + 16;  // nearer to himself than this it is not fired
 const CLOSE = 120;         // nearer than this it is called danger close
 const ME = 'REAPER 1', BANDIT = 'BANDIT', RINGS = 10, SEGS = 48;
@@ -50,7 +50,7 @@ export class AirSupport {
     this.ui = document.createElement('div'); this.ui.className = 'air'; this.ui.innerHTML = '<span></span><b><i></i></b>'; game.recon.ui.appendChild(this.ui);
     const geo = new THREE.CylinderGeometry(0.02, 0.13, 5, 6).translate(0, 2.5, 0); this.streaks = Array.from({ length: 4 }, () => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#2a2623', transparent: true, opacity: 0.7, depthWrite: false })); m.visible = false; m.frustumCulled = false; game.scene.add(m); return m; });
   }
-  // from the request until the smoke of it clears: the feed is not cut for a fight it started itself, and the drone's battery holds
+  // from the request until the smoke of it clears: the feed is not cut for a fight it started itself
   get active() { return this.state !== 'ready' && this.state !== 'reload'; }
 
   // ---- the drone's crosshair (recon.js, every frame it is flown) ----
@@ -60,7 +60,8 @@ export class AirSupport {
     const h = g.physics.raycast(dr.pos, _d, SEE, through); this.spot = null;
     if (h) { const p = h.point.clone(), lv = W.waterLevel(p.x, p.z); if (p.y < lv && dr.pos.y > lv && _d.y < 0) p.copy(dr.pos).addScaledVector(_d, (lv - dr.pos.y) / _d.y); this.spot = p; }
     this.near = !!this.spot && Math.hypot(this.spot.x - g.player.pos.x, this.spot.z - g.player.pos.z) < SAFE;
-    const on = input.down('KeyG') && !!this.spot && !this.near; if (on && !this.hold) buzz(12);
+    this.own = !!this.spot && !!W.friendly(this.spot.x, this.spot.z, RADIUS + 14); // (nor on BANDIT's own posts)
+    const on = input.down('KeyG') && !!this.spot && !this.near && !this.own; if (on && !this.hold) buzz(12);
     this.hold = on ? this.hold + dt : Math.max(0, this.hold - dt * 6);
     if (this.hold >= HOLD) this.request(this.spot);
   }
@@ -74,9 +75,8 @@ export class AirSupport {
     say(0, ME, `${BANDIT[0] + BANDIT.slice(1).toLowerCase()}, this is Reaper 1. Fire for effect, grid ${grid}. Over.`, 3.9);
     say(3.9, ME, `Direction ${String(mils).padStart(4, '0')} mils. ${what}${near ? ', danger close' : ''}. Over.`, 3.3);
     say(7.2, BANDIT, `Reaper 1, Bandit. Fire for effect, grid ${grid}. Out.`, 3.6);
-    say(10.8, BANDIT, `Request confirmed. 3 tubes, HE. Rounds land in ${FLIGHT} seconds. Shot, over.`, 3.6);
+    say(10.8, BANDIT, `Request confirmed. 3 tubes, HE. Rounds land in ${FLIGHT} seconds. Out.`, 3.6);
     this.script.push({ t: 10.8, fn: () => { this.state = 'flight'; this.due = this.t + FLIGHT; for (let i = 0; i < 3; i++) g.audio.tube(0.5 + i * 0.42); this.plan(); } });
-    say(14.6, ME, 'Shot, out.', 1.8); say(10.8 + FLIGHT - 5, BANDIT, 'Splash, over.', 2); say(10.8 + FLIGHT - 2.8, ME, 'Splash, out.', 1.8);
   }
   // where and when each one falls: spread over the whole of the zone, no two in the same place
   plan() {
@@ -106,7 +106,7 @@ export class AirSupport {
       for (; n < 4; n++) this.streaks[n].visible = false;
       if (this.state === 'fire' && this.t > this.due + FIRE && !this.shells.length) this.complete();
     } else if (this.streaks[0].visible) for (const m of this.streaks) m.visible = false;
-    if (this.state === 'done' && this.t > 8) { this.state = 'reload'; this.t = 0; }
+    if (this.state === 'done' && this.t > 8) this.state = 'reload'; // (the wait runs from the last round)
     if (this.state === 'reload' && this.t > RELOAD) this.state = 'ready';
     this.draw();
   }
@@ -118,17 +118,18 @@ export class AirSupport {
   // ---- what is seen of it ----
   draw() {
     const g = this.g, dr = g.recon.drone, fly = dr.on, S = this.state, k = this.hold / HOLD;
-    this.aimZone.show(fly && S === 'ready' && !!this.spot && !this.near, k, 0.55 + 0.45 * Math.min(1, k * 5)); if (this.aimZone.m.visible) this.aimZone.lay(this.spot.x, this.spot.z);
-    const on = S === 'call' || S === 'flight' || S === 'fire'; this.lockZone.show(on, S === 'fire' ? -1 : 1, S === 'fire' ? 0.6 : 0.8 + 0.2 * Math.sin(g.time * 5), g.recon.camMix > 0.9); if (on) this.lockZone.lay(this.target.x, this.target.z);
+    this.aimZone.show(fly && S === 'ready' && !!this.spot && !this.near && !this.own, k, 0.55 + 0.45 * Math.min(1, k * 5)); if (this.aimZone.m.visible) this.aimZone.lay(this.spot.x, this.spot.z);
+    // once it is called in, the ring is gone: it blinks out as the request is sent, and nothing marks the place from then on
+    const out = S === 'call' ? 1 - this.t / 0.9 : 0; this.lockZone.show(out > 0, 1, Math.max(0, out), g.recon.camMix > 0.9); if (out > 0) this.lockZone.lay(this.target.x, this.target.z);
     const left = Math.ceil(this.due - this.t), txt = S === 'flight' ? `Rounds inbound <b>0:${String(Math.max(0, left)).padStart(2, '0')}</b>` : S === 'fire' ? 'Rounds impacting' : '';
     if (txt !== this.txt) { this.txt = txt; this.el.innerHTML = txt; this.el.style.display = txt ? 'block' : 'none'; }
     // under the crosshair: how far the request has got
-    const sent = S === 'call' && g.time - this.sentAt < 1.6, line = !fly ? '' : sent ? 'Request sent' : S !== 'ready' ? '' : k > 0 ? 'Requesting air support · keep holding' : this.near ? 'Air support: too close to you' : !TOUCH && this.spot ? 'Hold G for air support' : '';
+    const sent = S === 'call' && g.time - this.sentAt < 1.6, line = !fly ? '' : sent ? 'Request sent' : S !== 'ready' ? '' : k > 0 ? 'Requesting air support · keep holding' : this.near ? 'Air support: too close to you' : this.own ? 'Air support: friendly forces there' : !TOUCH && this.spot ? 'Hold G for air support' : '';
     const sig = line + (k > 0 ? k.toFixed(2) : sent ? 'x' : ''); if (sig === this.sig) return; this.sig = sig;
     this.ui.style.display = line ? 'block' : 'none'; this.ui.classList.toggle('on', k > 0 || sent); this.ui.firstChild.textContent = line; this.ui.querySelector('i').style.width = `${sent ? 100 : k * 100}%`;
   }
   // for the button (touch.js): what it says, how full its ring is, whether it can be used
   button() {
-    const S = this.state; return { k: this.hold / HOLD, off: S !== 'ready' || !this.spot || this.near, text: S === 'reload' ? `READY IN ${Math.ceil(RELOAD - this.t)}` : S !== 'ready' ? 'INBOUND' : this.near ? 'TOO CLOSE' : this.hold > 0 ? 'HOLD' : 'AIR SUPPORT' };
+    const S = this.state; return { k: this.hold / HOLD, off: S !== 'ready' || !this.spot || this.near || this.own, text: S === 'reload' || S === 'done' ? `READY IN ${Math.ceil(RELOAD - this.t)}` : S !== 'ready' ? 'INBOUND' : this.near ? 'TOO CLOSE' : this.own ? 'FRIENDLIES' : this.hold > 0 ? 'HOLD' : 'AIR SUPPORT' };
   }
 }

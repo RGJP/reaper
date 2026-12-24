@@ -587,6 +587,10 @@ const KITS = {
   toc: { fixed: [[videoWall, 0, 'back', 0], [consoleRow([SCR.terminal, SCR.radar, SCR.cctv, SCR.map]), -3.0, -3.7, 0], [consoleRow([SCR.sat, SCR.mail, SCR.graphs, SCR.terminal, SCR.radar]), 3.0, -3.7, 0], [consoleRow([SCR.cctv, SCR.desktop, SCR.sat]), -5.6, -0.9, 0], [consoleRow([SCR.radar, SCR.terminal, SCR.folder, SCR.map]), 5.6, -0.9, 0], [plotTable, 0, 0.9, 0]],
     wall: [serverRack, serverRack, serverRack, serverRack, serverRack, serverRack, radioDesk, radioDesk, board('white'), filing, cooler, printerTable, gunSafe, coatStand, filing], centre: [], decor: [clock, clock, flag, noticeBoard, acUnit, firstAid, clock], clutter: L('bin', 'boxes', 'extinguisher', 'papers', 'bin', 'backpack') },
   tent: { wall: [cot, cot, fieldTable, cot, cot, footlocker, kitCrates, footlocker, footlocker], centre: [], clutter: L('boots', 'duffel', 'boots', 'helmet', 'backpack', 'ammoCan', 'boots') },
+  // the friendly posts' (outpost.js): the operations room round its map table, bunks and lockers under canvas, the mess hall
+  cpops: { fixed: [[plotTable, 0, -0.5, 0]], wall: [radioDesk, desk(SCR.map), radioDesk, desk(SCR.sat), board('map'), desk(SCR.radar, { laptop: true }), board('white'), rifleRack, filing, cooler, serverRack], centre: [], decor: [clock, clock, noticeBoard, firstAid, calendar], clutter: L('bin', 'papers', 'backpack', 'ammoCan', 'extinguisher', 'boxes') },
+  cptent: { fixed: [-1, 1].flatMap((s) => [[bunk, s * 2.2, -4.5, 0], [lockers, s * 2.72, -1.6, -s * Math.PI / 2], [bunk, s * 2.2, -0.85, 0], [lockers, s * 2.72, 1.98, -s * Math.PI / 2], [bunk, s * 2.2, 2.7, 0]]), wall: [], centre: [], clutter: L('boots', 'duffel', 'boots', 'helmet', 'backpack', 'boots', 'duffel') },
+  cpmess: { wall: [kitchen, stove, fridge, cooler, shelfUnit, fridge, sacks, shelfUnit], fixed: [[messTable, 4.0, 1.4, 0], [messTable, -3.4, 1.4, 0], [messTable, 0.6, -1.1, 0]], centre: [], decor: [noticeBoard, clock, calendar, poster, firstAid], clutter: L('bin', 'boxes', 'sack', 'bucket', 'extinguisher') },
   aid: { wall: [stretcher, stretcher, medTable, stretcher, kitCrates, footlocker], centre: [], clutter: L('bin', 'boxes', 'bucket', 'backpack') },
   office: { wall: [desk(SCR.desktop), desk(SCR.map), serverRack, radioDesk, desk(SCR.cctv), filing, filing, board('map'), board('white'), desk(SCR.mail, { laptop: true }), cooler, printerTable, shelfUnit, coatStand, filing, gunSafe, armchair, shelfUnit],
     centre: [meeting], decor: [clock, flag, noticeBoard, calendar, poster, acUnit, firstAid, picture, wallShelf, poster, calendar, picture], clutter: L('bin', 'boxes', 'extinguisher', 'papers', 'bin', 'boxes', 'bottles', 'backpack') },
@@ -802,7 +806,7 @@ export class Interiors {
     }
     if (screens.length) {
       const m = new THREE.Mesh(mergeGeometries(screens), screenMaterial()); m.geometry.userData.cut = { size: Float32Array.from(screens, () => 1), upto: Uint32Array.from(screens, (_, i) => (i + 1) * 6), thing: Int32Array.from(screens, (q) => q.userData.thing) };
-      W.scene.add(m); const e = W.cull(m, f.x, f.z, Math.max(w, d), 90); if (use === 'toc') W.apart.list.push(e);
+      W.scene.add(m); const e = W.cull(m, f.x, f.z, Math.max(w, d), 90); if (use === 'toc' && W.toc && W.toc.in(f)) W.apart.list.push(e); // (the harbour's, which can be blown up: toc.js)
     }
   }
 }

@@ -84,7 +84,7 @@ export class Soldier extends Actor {
     Object.assign(this.animState, { fallPlan: null, fallK: 0, fellBy: 0, flashed: 0, riding: false, seat: null, touch: null, knife: 0 }); this.flashT = 0; this.legT = 0; this.sky = null; this.fallPlan = null; this.deadTwist = 0;
     this.weapon.mag = WEAPONS[this.weapon.id].mag;
     this.yawV = 0; this.duckT = 0; this.shock = null; this.hurtBack = false; this.look = this.leanF = this.leanR = 0; this.stride = 0.93 + this.rng() * 0.14; // (no two men walk alike)
-    this.script = null; this.nades = this.role === 'sniper' ? 0 : this.role === 'heavy' ? 2 : 1; this.throwT = 0; this.nadeT = 3;
+    this.foe = null; this.lostFoe = false; this.script = null; this.nades = this.role === 'sniper' ? 0 : this.role === 'heavy' ? 2 : 1; this.throwT = 0; this.nadeT = 3;
     this.stand();
     this.thinkT = this.rng() * 0.4; this.stuckT = 0; this.detourT = 0; this.side = this.rng() < 0.5 ? 1 : -1;
     this.lastPos = this.pos.clone(); this.stepT = 0; this.senseAt = this.game.time;
@@ -202,8 +202,21 @@ export class Soldier extends Actor {
       if (seen && this.aware > (this.prof.cool ? 0.5 : 0.35) && this.calm) this.investigate(pl.pos, 1);
       else if (seen && this.state === 'suspect' && (!this.lured || this.aware > 0.6)) { this.point.copy(pl.pos); this.lured = false; this.coin = null; }
     }
+    if (spotted) this.foe = null; else this.seekFoe();
     if (this.state !== 'combat') { this.lookForBodies(); if (this.state === 'calm') this.lookForTracks(); }
   }
+  // The friendly forces' men (bandit.js): with no player in sight, one of them will do to shoot at. It is a fight between those
+  // two: it puts nobody on to the player.
+  seekFoe() {
+    const f = !this.grab && !(this.flashT > 0) && this.game.bandit ? this.game.bandit.target(this) : null;
+    if (f) this.takeOn(f); else if (this.foe) { this.foe = null; this.visible = false; this.lostFoe = true; }
+  }
+  takeOn(f) {
+    const first = this.state !== 'combat'; this.foe = f; this.visible = true; this.lostFoe = false; this.point.copy(f.pos);
+    if (first) { this.state = 'combat'; this.stateT = 0; this.path = null; this.cover = null; this.tactT = 0; this.called = true; this.reactT = Math.max(this.reactT, (0.6 + this.rng() * 0.7) * this.prof.react); this.shout(['Contact! Veyrans!', 'There they are! Open fire!', 'That\'s their camp! Hit them!']); }
+  }
+  // shot at by one of them
+  shotAtBy(f) { this.supp = Math.min(0.6, (this.supp || 0) + 0.12); this.suppAt = this.game.time; if (this.state !== 'combat' && !this.grab && !(this.flashT > 0)) { this.takeOn(f); if (this.orders.type !== 'tower') this.dashToCover(4); } }
   // A grenade landing close: he sees it or hears it clink, takes a moment to believe it, then runs from it.
   mindGrenades() {
     const g = this.game, F = g.campaign.frags; if (!F.length || this.flee || this.grab || this.orders.type === 'tower') return;
@@ -532,7 +545,7 @@ export class Soldier extends Actor {
     // aim up or down at the player
     let pitch = 0;
     if (this.state === 'combat') {
-      const pl = g.player; this.eye(_e);
+      const pl = this.foe || g.player; this.eye(_e);
       pitch = this.visible ? Math.atan2(pl.pos.y + 1.1 - _e.y, Math.hypot(pl.pos.x - _e.x, pl.pos.z - _e.z)) : Math.atan2(this.point.y + 1.1 - _e.y, Math.max(3, Math.hypot(this.point.x - _e.x, this.point.z - _e.z)));
     }
     if (this.sky && this.sky.up !== undefined) pitch = this.sky.up;
@@ -663,7 +676,7 @@ export class Soldier extends Actor {
   }
 
   doCombat(dt, post) {
-    const g = this.game, pl = g.player, G = this.group;
+    const g = this.game, pl = this.foe || g.player, G = this.group;
     // a moment to get on the radio: drop them first and nobody else hears about it
     if (!this.called && (this.callT -= dt) <= 0) { this.called = true; G.contact(this.point, this); }
     const dx = this.point.x - this.pos.x, dz = this.point.z - this.pos.z, d = Math.hypot(dx, dz) || 1;
@@ -676,7 +689,7 @@ export class Soldier extends Actor {
       // and longer still while others are working round to where they can see him.
       const ref = Math.max(this.sawAt ?? -99, g.time - this.stateT, this.attackedAt ?? -99), pd = Math.hypot(pl.pos.x - this.pos.x, pl.pos.z - this.pos.z);
       const lose = (pd < 20 ? 8 : pd < 50 ? 5 : pd < 100 ? 3.5 : 2.5) + (G.flanking && g.time - G.seenAt < 8 ? 5 : 0);
-      if (pl.alive && g.time - ref > lose) { this.shout(['Lost him!', 'Where did he go?', 'Spread out, find him!', 'He\'s gone, search the area!']); this.startSearch(this.point); return; }
+      if (pl.alive && g.time - ref > lose) { this.shout(['Lost him!', 'Where did he go?', 'Spread out, find him!', 'He\'s gone, search the area!']); if (this.lostFoe) this.searchAlone(this.point, 25, 9); else this.startSearch(this.point); return; }
       if (g.time - ref < (G.flanking && this.job === 'fix' ? 8 : 3.5) && this.stateT > 2 && d > 12 && d < 90 && this.job !== 'flank' && (this.cover || this.tact === 'hold' || post)) this.suppressFire(dt, d);
     }
     if (post) { this.wantCrouch = this.supp > 0.45 || this.reloadT > 0; return; } // down behind the parapet when it gets hot
@@ -811,7 +824,7 @@ export class Soldier extends Actor {
     if (w.mag <= 0) { this.reloadT = def.reload + 0.4; if (this.rng() < 0.5) this.shout(['Reloading!', 'Changing mags!', 'Cover me, reloading!']); return; }
     if (Math.abs(angleWrap(this.face - this.yaw)) > 0.35) return;
     if (this.burst <= 0) {
-      if (this.pauseT > 0 || !g.campaign.mayFire(this)) return;
+      if (this.pauseT > 0 || (!this.foe && !g.campaign.mayFire(this))) return;
       this.burst = def.scoped ? 1 : 2 + Math.floor(this.rng() * (d < 20 ? 4 : 3));
       if (this.role === 'heavy') this.burst += 5;
     }

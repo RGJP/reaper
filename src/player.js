@@ -38,7 +38,7 @@ const REST_TIME = REST.orbit + REST.fade + REST.black;
 const MEDS = [{ kind: 'heal', id: 'bandage', count: 4 }, { kind: 'heal', id: 'shield_s', count: 2 }];
 const GUNS = ['ar', 'smg', 'sniper', 'pistol'];
 export const THROWN = { frag: 'Frag grenade', smoke: 'Smoke grenade', flash: 'Flashbang' };
-// everything is carried: every gun, the medical kit, the three grenades, a spent case and the C4, one key each
+// everything is carried: every gun, the medical kit, the three grenades, the C4 and, always last, a spent case, one key each
 export const SLOTS = 11;
 const SLOT_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus', 'Equal'];
 const ISSUE = { ar: 2, smg: 1, sniper: 1, pistol: 1 }; // the fit each gun is issued in
@@ -172,7 +172,7 @@ export class Player extends Actor {
       ...GUNS.map((id) => had('weapon', id) || this.gunItem(id)),
       ...MEDS.map((k) => { const h = had(k.kind, k.id); if (!h) return { ...k }; h.count = Math.max(h.count, k.count); return h; }),
       ...Object.keys(THROWN).map((id) => ({ kind: 'throw', id })),
-      COIN, C4,
+      C4, COIN,
     ];
   }
   throwCount(id) { return id === 'smoke' ? this.smokes : id === 'flash' ? this.flashes : id === 'c4' ? this.c4s : this.grenades; }
@@ -293,8 +293,9 @@ export class Player extends Actor {
     this.finisher = this.climb = this.vault = this.rest = this.task = null; this.coinAim = this.fragAim = false; this.reloadT = this.useT = this.adsT = this.touchT = 0;
     // (a roof will do to land on; not a tree, a rock or the top of a wall: then it is the open ground right beside it)
     const c = P.blockedAt(x, z, W.heightAt(x, z), 0.4); if (c && (c.type !== 'box' || Math.min(c.maxX - c.minX, c.maxZ - c.minZ) < 1.5)) ({ x, z } = g.campaign.openGround({ x, z }));
-    this.dropTo = { x, z }; this.pos.set(x, Math.max(P.groundAt(x, z, 1e4), W.waterLevel(x, z)) + 80, z); this.vel.set(0, -5, 0);
-    this.yaw = this.bodyYaw = this.chuteYaw = Math.atan2(x, z); this.pitch = -0.35; // (looking inland, and down)
+    // he comes in over the ground on his way there, gliding all the time: from the side of the sea, unless that is too far out
+    this.dropTo = { x, z }; { const l = Math.hypot(x, z) || 1, k = l > 740 ? -1 : 1; this.pos.set(x + x / l * 200 * k, 0, z + z / l * 200 * k); this.pos.y = Math.max(P.groundAt(x, z, 1e4), W.waterLevel(x, z)) + 200; this.yaw = this.bodyYaw = this.chuteYaw = Math.atan2(x * k, z * k); this.vel.set(-Math.sin(this.yaw) * 9, -5, -Math.cos(this.yaw) * 9); }
+    this.pitch = -0.35; // (looking inland, and down)
     this.mode = 'ground'; this.onGround = false; this.crouch = this.prone = false; this.chute = 'open'; this.chuteT = 2; this.chuteBank = this.chutePitch = this.turnT = 0;
     g.audio.setEngine(0, 0); g.audio.chute(); g.hud.blackout(1); g.hud.unblack(0.9); // (out of the dark, while the ground there is brought in)
   }
@@ -321,10 +322,10 @@ export class Player extends Actor {
       const o = Math.min(1, this.chuteT / 1.4), over = this.pos.y - Math.max(P.groundAt(this.pos.x, this.pos.z, this.pos.y + 0.5), W.waterLevel(this.pos.x, this.pos.z));
       { const w = s * 0.95 * dt * o; this.chuteYaw -= w; this.yaw -= w; } const br = f < 0 ? 1 : 0; this.toggles = [Math.max(br, s < 0 ? 0.75 : 0), Math.max(br, s > 0 ? 0.75 : 0)];
       const fx = -Math.sin(this.chuteYaw), fz = -Math.cos(this.chuteYaw);
-      const run = f > 0 ? 24 : f < 0 ? 0.5 : 11, sink = f > 0 ? Math.min(13, 4 + Math.max(0, over - 3) * 0.7) : f < 0 ? 1.8 : 5 + Math.abs(s) * 1.5;
+      const run = f > 0 ? 28 : f < 0 ? 3 : 15, sink = f > 0 ? Math.min(13, 4 + Math.max(0, over - 3) * 0.7) : f < 0 ? 1.8 : 5 + Math.abs(s) * 1.5 + (this.dropTo && !s ? 4 * clamp((over - 70) / 40, 0, 1) : 0); // (left alone, quicker down through the first of it)
       // dropped from the map he comes down on his spot by himself, braking too, until he pushes ahead or turns to fly it himself
       if (this.dropTo && (f > 0 || s && !f)) { if ((this.turnT += dt) > (f > 0 ? 0.12 : 0.7)) this.dropTo = null; } else this.turnT = 0;
-      const T = this.dropTo; if (T) { const ox = T.x - this.pos.x, oz = T.z - this.pos.z, away = Math.hypot(ox, oz), v = Math.min(5, away * 1.5) / (away || 1); toward(ox * v, oz * v, 12); }
+      const T = this.dropTo; if (T) { const ox = T.x - this.pos.x, oz = T.z - this.pos.z, away = Math.hypot(ox, oz), left = over > 90 ? 18 + (over - 90) / 9 : Math.max(0.35, over / 5), v = Math.min(15, away / left) * (f < 0 ? 0.35 : 1) / (away || 1); toward(ox * v, oz * v, 12); if (away > 6 && !s) this.chuteYaw = dampAngle(this.chuteYaw, Math.atan2(-ox, -oz), 1.5, dt); }
       else toward(fx * run, fz * run, (f < 0 ? 6 : 2) + (f > 0 ? 9 : 12) * o * o);
       this.vel.y += clamp(-sink - this.vel.y, -18 * dt, 32 * dt * o); // the opening shock, then a steady descent
       this.chutePitch = damp(this.chutePitch, f > 0 ? -0.5 * clamp((sink - 4) / 8, 0, 1) : f < 0 ? 0.24 * clamp(Math.hypot(this.vel.x, this.vel.z, this.vel.y + 1.8) / 6, 0.3, 1) : 0, 4, dt);
@@ -1011,6 +1012,7 @@ export class Player extends Actor {
       this.bank = this.chute === 'open' ? this.chuteBank : damp(this.bank, 0, 5, dt); this.model.body.rotation.z = this.bank; if (this.chute === 'open') this.model.body.rotation.x = this.chutePitch; return; // (he hangs from it: as far over as it is)
     }
     if (fighting || this.reloadT > 0 || this.useT > 0 || this.lean) this.bodyYaw = dampAngle(was, this.yaw, 18, dt);
+    else if (this.rest && this.rest.sat) this.bodyYaw = dampAngle(was, this.yaw, 14, dt); // (sat square on the log, facing the fire)
     else if (this.under && this.game.time - (this.workAt ?? -9) < 0.1) this.bodyYaw = dampAngle(was, this.workYaw, 6, dt);
     else if (this.diving && hs < 0.7) this.bodyYaw = dampAngle(was, this.yaw, 3, dt);
     else if (hs > 0.6) this.bodyYaw = dampAngle(was, Math.atan2(-this.vel.x, -this.vel.z), this.prone ? 4 : this.swimming ? 3 : 9, dt);

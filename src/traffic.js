@@ -50,10 +50,10 @@ export class Traffic {
     // starting from the other end
     const ok = W.roads.filter((r) => this.drivable(r)), base = (r) => r.a.type === 'base' || r.b.type === 'base';
     const pick = (list) => { const out = []; while (list.length) out.push(list.splice((rnd() * list.length) | 0, 1)[0]); return out; };
-    const order = [...pick(ok.filter(base)), ...pick(ok.filter((r) => !base(r)))];
-    const twice = order.filter((r) => base(r) && Math.hypot(r.pts[0][0] - r.pts[1][0], r.pts[0][1] - r.pts[1][1]) > 180).slice(0, 3);
-    const routes = [...order, ...twice].map((r) => this.route(r)).filter(Boolean);
-    const n = Math.min(routes.length, 14);
+    const air = ok.filter((r) => r.a.base && r.a.base.air), order = [...air, ...pick(ok.filter((r) => base(r) && !air.includes(r))), ...pick(ok.filter((r) => !base(r)))];
+    const twice = order.filter((r) => base(r) && Math.hypot(r.pts[0][0] - r.pts[1][0], r.pts[0][1] - r.pts[1][1]) > 180).slice(0, 3); twice.unshift(...air.filter((r) => !twice.includes(r)));
+    const routes = [...air, ...order.filter((r) => !air.includes(r)), ...twice].map((r) => this.route(r)).filter(Boolean); { const k = routes.findLastIndex((q) => q.a.base && q.a.base.air); if (k > 1) routes.splice(1, 0, ...routes.splice(k, 1)); } // (the air base's motor patrols: two of them, a car and a lorry)
+    const n = Math.min(routes.length, 15);
     for (let i = 0; i < n; i++) {
       const route = routes[i];
       const kind = i % 2 ? 'truck' : 'jeep', mid = route.pts[1];

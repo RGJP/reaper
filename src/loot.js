@@ -5,6 +5,8 @@ import { bakeGeometry, vertexMat } from './merge.js';
 import { weightedIndex, pick } from './util.js';
 import { LAY } from './surface.js';
 
+const C4_MAX = 10, C4_BOX = 3; // the most he carries; how many in a box
+
 export function rollWeapon(rng, boost = 0) {
   const id = ['ar', 'smg', 'sniper', 'pistol'][weightedIndex(rng, [40, 26, 9, 12])];
   return { kind: 'weapon', id, rarity: 0, mag: WEAPONS[id].mag };
@@ -15,6 +17,8 @@ export function rollHeal(rng) {
 function healCount(id, rng) { return id === 'bandage' ? 2 + (rng() * 2 | 0) : id === 'shield_s' ? 1 + (rng() < 0.3 ? 1 : 0) : 1; }
 
 const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3();
+
+const AUTO = new Set(['ammo', 'frag', 'c4']); // walked over, and picked up
 
 export class Loot {
   constructor(game) {
@@ -128,8 +132,30 @@ export class Loot {
     const h = rollHeal(rng); h.count = healCount(h.id, rng);
     this.spawnItem(h, p, 0, front);
     this.spawnItem({ kind: 'frag', amount: 2 }, p, 0, front);
+    this.spawnItem({ kind: 'c4', amount: C4_BOX }, p, 0, front);
     this.g.audio.chest(opener && !opener.isPlayer ? ch.pos : null);
   }
+
+  // Boxes of C4 at every base and friendly post: against a wall, near its other stores, and where a man can walk to from
+  // outside. A box taken is there again once he has been gone a while.
+  stockC4(grids, pois) {
+    this.c4Spots = []; const near = [...this.chests.map((c) => c.pos), ...this.g.world.lootSpots];
+    grids.forEach((G, i) => {
+      const p = pois[i], n = G.n, seen = new Uint8Array(n * n), q = [], D = [1, -1, n, -n]; const edge = (k) => { const x = k % n, z = Math.floor(k / n); return x < 1 || z < 1 || x >= n - 1 || z >= n - 1; };
+      for (let k = 0; k < n * n; k++) if (edge(k) && G.free[k]) { seen[k] = 1; q.push(k); }
+      while (q.length) { const c = q.pop(); if (edge(c) && q.length > n * 8) continue; for (const d of D) { const k = c + d; if (k < 0 || k >= n * n || seen[k] || !G.free[k] || Math.abs((k % n) - (c % n)) > 1 || !G.step(c, k)) continue; seen[k] = 1; q.push(k); } }
+      const at = near.filter((s) => Math.abs(s.x - p.x) < p.half && Math.abs(s.z - p.z) < p.half), all = [];
+      for (let k = 0; k < n * n; k++) {
+        if (!seen[k] || edge(k) || G.off.has(k)) continue; const c = G.point(k), a = Math.abs(c.x - p.x), b = Math.abs(c.z - p.z); if (Math.max(a, b) > p.half - 3) continue;
+        const shut = D.filter((d) => !G.free[k + d]).length; if (shut !== 1) continue; // (one side to the wall, the way past left clear)
+        let s = Math.max(a, b) * 0.05; if (at.length) s += Math.min(...at.map((o) => Math.hypot(o.x - c.x, o.z - c.z))); all.push([s, c]);
+      }
+      all.sort((a, b) => a[0] - b[0]); const got = [], want = p.half > 60 ? 4 : 2;
+      for (const apart of [p.half * 0.7, p.half * 0.35, 4]) for (const [, c] of all) { if (got.length >= want) break; if (got.every((o) => Math.hypot(o.x - c.x, o.z - c.z) > apart)) got.push(c); }
+      for (const c of got) { const s = { x: c.x, z: c.z, y: this.g.world.floorAt(c.x, c.z), poi: p, gi: null, at: 0 }; this.c4Spots.push(s); this.putC4(s); }
+    });
+  }
+  putC4(s) { s.gi = this.spawnItem({ kind: 'c4', amount: C4_BOX }, new THREE.Vector3(s.x, s.y, s.z)); s.gi.spot = s; }
 
   // chests within reach of a place, shut and filled again
   restock(x, z, r) { for (const ch of this.chests) if (ch.opened && Math.abs(ch.pos.x - x) < r && Math.abs(ch.pos.z - z) < r) { ch.opened = false; ch.openT = 0; ch.lid.rotation.x = 0; } }
@@ -142,7 +168,7 @@ export class Loot {
     let best = null, bestD = 2.4;
     const p = actor.pos, fx = -Math.sin(actor.yaw), fz = -Math.cos(actor.yaw);
     for (const gi of this.items) {
-      if (gi.item.kind === 'ammo' || gi.item.kind === 'frag') continue;
+      if (AUTO.has(gi.item.kind)) continue;
       const dx = gi.pos.x - p.x, dz = gi.pos.z - p.z, dy = gi.pos.y - p.y;
       if (Math.abs(dy) > 2) continue;
       let d = Math.hypot(dx, dz);
@@ -169,7 +195,7 @@ export class Loot {
   autoPickup(player) {
     for (let i = this.items.length - 1; i >= 0; i--) {
       const gi = this.items[i];
-      if (gi.item.kind !== 'ammo' && gi.item.kind !== 'frag') continue;
+      if (!AUTO.has(gi.item.kind)) continue;
       if (gi.age < 0.6) continue;
       const dx = gi.pos.x - player.pos.x, dz = gi.pos.z - player.pos.z;
       if (dx * dx + dz * dz > 2.6 || Math.abs(gi.pos.y - player.pos.y) > 1.8) continue;
@@ -178,10 +204,13 @@ export class Loot {
         const cal = gi.item.cal || '5.56', C = CALIBRES[cal];
         if (player.res[cal] >= C.max) continue;
         const add = Math.min(gi.item.amount, C.max - player.res[cal]); player.res[cal] += add; // (nothing is said: the counts are in the bar)
+      } else if (gi.item.kind === 'c4') {
+        if (player.c4s >= C4_MAX) continue; player.c4s = Math.min(C4_MAX, player.c4s + gi.item.amount);
       } else {
         if (player.grenades >= 8) continue; player.grenades = Math.min(8, player.grenades + gi.item.amount);
       }
       this.g.audio.pickup();
+      if (gi.spot) { gi.spot.gi = null; gi.spot.at = this.g.time; }
       this.remove(gi);
     }
   }
@@ -191,6 +220,7 @@ export class Loot {
     // enough to draw, and keep the others out of the scene altogether.
     this.lag = (this.lag || 0) + dt;
     if (this.tick++ % 12 === 0) {
+      const me = this.g.player; if (this.c4Spots && me) for (const s of this.c4Spots) if (!s.gi && this.g.time - s.at > 60 && Math.hypot(s.x - me.pos.x, s.z - me.pos.z) > 45) this.putC4(s);
       const scene = this.g.scene;
       const near = (p, r) => { const dx = p.x - viewPos.x, dz = p.z - viewPos.z; return dx * dx + dz * dz < r * r; };
       const show = (obj, on) => { if (on) { if (!obj.parent) scene.add(obj); } else if (obj.parent) scene.remove(obj); };

@@ -5,7 +5,7 @@
 //  - the opening: a few shots of the island, one for each thing there is to know (story.js OPENING), then the menu's two men
 // Nothing here changes the campaign: the player and his teammate are set down afresh when play starts (campaign.insert).
 import * as THREE from 'three';
-import { HALF } from './world.js';
+import { CORE as HALF } from './world.js';
 import { clamp, lerp } from './util.js';
 import { seeThrough } from './physics.js';
 

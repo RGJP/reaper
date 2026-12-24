@@ -22,10 +22,12 @@ import { dress } from './surface.js';
 const PILOT = { key: 'helipilot', shirt: '#5b6150', pants: '#545a4a', vest: '#3e4236', pouch: '#4b5041', shoes: '#2b2723', skin: '#b68663', hair: '#2a2119', helmet: '#3f443a' };
 const CREW_STATE = { speed: 0, back: false, crouch: false, onGround: true, mode: 'ground', pitch: 0, weapon: 'none', recoil: 0, using: false, riding: true, seat: 'heli' };
 
-const H = {
+const ENEMY = {
   fwd: 42, boost: 60, back: 10, side: 14, climb: 9, sink: 7, // m/s
   acc: 9, brake: 12, vacc: 7, yawRate: 1.15, spool: 6, hp: 100,
 };
+// the player's: a light machine flown by somebody who knows it. Quick off the mark, quicker to stop, and it turns and slides on the spot
+const AGILE = { ...ENEMY, fwd: 46, boost: 66, back: 24, side: 28, climb: 14, sink: 12, acc: 24, brake: 34, vacc: 20, yawRate: 2.5, spool: 3.2 };
 dress(paint('#26282a'), 'paint', { tile: 1.2 }); // rotor blades
 const burnt = dress(new THREE.MeshLambertMaterial({ color: '#2b2826' }), 'chipped', { tile: 1.6 });
 const discMat = new THREE.MeshBasicMaterial({ color: '#161718', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
@@ -86,7 +88,7 @@ export class Helicopter {
     this.yaw = task.yaw || 0; this.yawRate = 0; this.pitch = 0; this.roll = 0;
     this.radius = 1.8; this.height = 2.8; this.onGround = true; this.landed = true;
     this.speed = 0; this.steer = 0; this.tilt = 0; this.lean = 0;
-    this.rpm = 0; this.spin = 0; this.hp = H.hp; this.dead = false; this.falling = false;
+    this.rpm = 0; this.spin = 0; this.hp = ENEMY.hp; this.dead = false; this.falling = false;
     this.rider = null; this.colliders = []; this.washT = 0; this.smokeT = 0;
     this.flares = 8; this.flareCd = 0; this.warn = 0; this.padT = 0; this.heat = 0; this.gunT = 0;
     this.mesh = heliMesh();
@@ -266,7 +268,7 @@ export class Helicopter {
     cmd.yaw = this.yaw + wrap(look - this.yaw);
     // height kept over the highest ground it is about to cross, not just what is below
     const gr = Math.max(W.heightAt(this.pos.x, this.pos.z), W.heightAt(this.pos.x + this.vel.x * 1.5, this.pos.z + this.vel.z * 1.5), W.heightAt(this.pos.x + this.vel.x * 3, this.pos.z + this.vel.z * 3));
-    cmd.v = hAlt < 0 ? -H.sink : A.phase === 'climb' ? H.climb : clamp((gr + hAlt - this.pos.y) * 0.7, -H.sink, H.climb);
+    cmd.v = hAlt < 0 ? -ENEMY.sink : A.phase === 'climb' ? ENEMY.climb : clamp((gr + hAlt - this.pos.y) * 0.7, -ENEMY.sink, ENEMY.climb);
     // a ridge coming up faster than it can climb: ease off and let it gain height first
     if (hAlt > 0) { const short = gr + 12 - this.pos.y; if (short > 0) { const k = clamp(1 - short / 25, 0.1, 1); cmd.f *= k; cmd.s *= k; } }
     if (A.phase === 'rtb' && this.landed) { this.ai = null; if (this.search) this.search.visible = false; }
@@ -310,6 +312,7 @@ export class Helicopter {
   update(dt, input) {
     const g = this.game, P = g.physics, W = g.world, pl = g.player;
     if (this.dead) { if ((this.smokeT -= dt) <= 0 && this.mesh.root.visible) { this.smokeT = 0.25; g.effects.smoke(_v.copy(this.pos).setY(this.pos.y + 2)); } return; }
+    const H = this.rider && this.rider.isPlayer ? AGILE : ENEMY;
     if (this.rider) this.ai = null; // whoever is in the seat flies it
     const ai = this.ai && !this.falling ? this.ai : null;
     if (!ai && this.efiring) { this.efiring = false; g.audio.setMinigunAt(this, null); } // its crew no longer at the gun
@@ -326,15 +329,15 @@ export class Helicopter {
     // heading follows where the pilot looks, at the rate a tail rotor can manage
     let yawWant = 0;
     if (this.falling) yawWant = 2.6; // tail rotor gone: it spins
-    else if (flying && (lift || this.rpm > 0.9)) yawWant = clamp(wrap((cmd ? cmd.yaw : pl.yaw) - this.yaw) * 2.4, -H.yawRate, H.yawRate) * (this.landed ? 0.4 : 1);
-    this.yawRate = damp(this.yawRate, yawWant, this.falling ? 1.5 : 4, dt);
+    else if (flying && (lift || this.rpm > 0.9)) yawWant = clamp(wrap((cmd ? cmd.yaw : pl.yaw) - this.yaw) * (H === AGILE ? 5 : 2.4), -H.yawRate, H.yawRate) * (this.landed ? 0.4 : 1);
+    this.yawRate = damp(this.yawRate, yawWant, this.falling ? 1.5 : H === AGILE ? 10 : 4, dt);
     this.yaw += this.yawRate * dt;
 
     if (lift && !this.landed || (lift && (key('Space') || (cmd && cmd.v > 0)))) {
       // asked-for speeds, reached at the rate the rotor disc can be tilted
       const fast = key('ShiftLeft');
-      const wF = cmd ? cmd.f : (key('KeyW') ? (fast ? H.boost : H.fwd) : 0) - (key('KeyS') ? H.back : 0);
-      const wS = cmd ? cmd.s : (key('KeyD') ? H.side : 0) - (key('KeyA') ? H.side : 0);
+      let wF = cmd ? cmd.f : (key('KeyW') ? (fast ? H.boost : H.fwd) : 0) - (key('KeyS') ? H.back : 0);
+      const wS = cmd ? cmd.s : (key('KeyD') ? H.side : 0) - (key('KeyA') ? H.side : 0); if (!cmd && wS && wF > 0) wF *= 0.85; // (some of the disc's tilt goes to the side)
       let wV = cmd ? cmd.v : (key('Space') ? H.climb : 0) - (key('KeyC') || key('ControlLeft') ? H.sink : 0);
       if (wV < 0 && alt < 6) wV = Math.max(wV, -1.2 - alt * 0.6); // it flares by itself near the ground: easy landings
       // and at speed it will not let the ground come up to meet it unless you are bringing it down
@@ -360,7 +363,7 @@ export class Helicopter {
       P.moveCharacter(this, dt);
       const got = Math.hypot(this.pos.x - px, this.pos.z - pz) / Math.max(dt, 1e-4);
       if (want > 3 && got < want * 0.5) { // struck something
-        if (want - got > 15 && !this.landed && !ai) { this.wreck(true); return; } // (a crew knows its trees: the AI only brushes them)
+        if (want - got > 18 && !this.landed && !ai) { this.wreck(true); return; } // (a crew knows its trees: the AI only brushes them)
         this.vel.x *= 0.2; this.vel.z *= 0.2; g.audio.bump(this.pos, want - got); if (pl.ride === this) pl.shakeT = 0.35;
       }
       if (this.onGround) {
@@ -433,16 +436,16 @@ export class Helicopter {
 
   // How it sits in the air: nose down to gather speed and up to shed it, banked into turns and slips.
   pose(dt, vF = 0, vS = 0) {
-    const m = this.mesh;
+    const m = this.mesh, mine = !!this.rider && this.rider.isPlayer, H = mine ? AGILE : ENEMY;
     if (dt > 0 && !this.dead) {
       const aF = (vF - (this.lastF || 0)) / dt; this.lastF = vF;
       let p = 0, r = 0;
       if (!this.landed) {
-        p = clamp(-vF / H.fwd * 0.2 - aF * 0.018, -0.42, 0.3);
-        r = clamp(-vS / H.side * 0.22 + this.yawRate * this.speed * 0.012, -0.5, 0.5);
+        p = clamp(-vF / H.fwd * 0.2 - aF * (mine ? 0.011 : 0.018), -0.42, 0.3);
+        r = clamp(-vS / H.side * (mine ? 0.34 : 0.22) + this.yawRate * this.speed * 0.012, -0.5, 0.5);
         if (this.falling) { p = 0.15; r = 0.35; }
       }
-      this.pitch = damp(this.pitch, p, 2.6, dt); this.roll = damp(this.roll, r, 2.6, dt);
+      this.pitch = damp(this.pitch, p, mine ? 5.5 : 2.6, dt); this.roll = damp(this.roll, r, mine ? 6 : 2.6, dt);
       this.spin += this.rpm * Math.PI * 2 * 5.2 * dt;
     }
     m.root.position.copy(this.pos); m.root.rotation.set(0, this.yaw, 0);

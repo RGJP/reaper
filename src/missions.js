@@ -1,6 +1,6 @@
 // The missions, beside the open map: every Corvane site, in any order. Pick one here or on the map to read what there is to
 // do there, and make it the active one. Things done at a site count whether it is the active one or not.
-import { site } from './story.js';
+import { lines, site } from './story.js';
 
 const cap = (t) => t[0] + t.slice(1).toLowerCase();
 
@@ -15,8 +15,8 @@ export class Missions {
     const C = this.g.campaign, cur = C.current(), b = this.sel, far = (q) => `${Math.round(C.dist(q) / 10) * 10} m`; let h;
     if (!b) {
       h = `<h3>Missions <em>${C.bases.filter((q) => q.won).length} of ${C.bases.length} done</em></h3>` + this.list.map((q) => {
-        const n = q.tasks.filter((t) => t.done).length, kind = q === cur ? 'on' : q.won ? 'won' : '';
-        return `<div class="row ${kind}" data-m="${C.bases.indexOf(q)}"><i></i><b>${q.name}</b><span>${q === cur ? 'Active · ' : q.won ? 'Done · ' : ''}${far(q)}${q.won ? '' : ` · ${n}/${q.tasks.length} objectives`}</span></div>`;
+        const L = lines(q.name, q.tasks), n = L.filter((l) => l.done).length, kind = q === cur ? 'on' : q.won ? 'won' : '';
+        return `<div class="row ${kind}" data-m="${C.bases.indexOf(q)}"><i></i><b>${q.name}</b><span>${q === cur ? 'Active · ' : q.won ? 'Done · ' : ''}${far(q)}${q.won ? '' : ` · ${n}/${L.length} objectives`}</span></div>`;
       }).join('');
     } else {
       const s = site(b.name), go = b === cur ? '<div class="go off" data-m="drop">Active mission<small>Tap to drop it</small></div>' : b.cleared ? '<div class="go none">Site cleared</div>' : `<div class="go" data-m="go">${b.won ? 'Play it again' : 'Activate mission'}</div>`;
