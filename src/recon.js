@@ -47,20 +47,21 @@ const el = (cls, parent, html = '') => { const d = document.createElement('div')
 const style = (e, k, v) => { const c = e._c || (e._c = {}); if (c[k] !== v) { c[k] = v; e.style[k] = v; } };
 const html = (e, v) => { if (e._h !== v) { e._h = v; e.innerHTML = v; } };
 
-// The hand put up to catch it: wrist tipped back, the palm open to the sky, fingers standing in a soft curve on one side and the
-// thumb out on the other. The wrist at the origin, the forearm coming up along y, the fingers on the +x side.
+// The hand put up to catch it, a right hand: bent well back at the wrist so the open palm faces the sky, the fingers reaching away in
+// an easy curve and the thumb out to the side. The wrist at the origin, the forearm coming up along y, the fingers on the +x side.
 function makeCatch(glove) {
   const g = new THREE.Group(), m = dress(new THREE.MeshLambertMaterial({ color: glove }), 'leather', { tile: 0.12 }), Y = new THREE.Vector3(0, 1, 0);
   const seg = (a, b, r) => { const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A), l = d.length(), q = new THREE.Mesh(new THREE.CapsuleGeometry(r, l, 4, 10), m); q.position.copy(A).addScaledVector(d, 0.5); q.quaternion.setFromUnitVectors(Y, d.divideScalar(l)); q.castShadow = true; hand.add(q); return q; };
   let hand = g; seg([0, -0.05, 0], [0, 0.004, 0], 0.031); // the cuff, over the wrist
-  hand = new THREE.Group(); hand.rotation.z = -0.42; g.add(hand); // tipped back at the wrist
-  for (const z of [-0.027, -0.009, 0.009, 0.027]) seg([0.004, 0.02, z * 0.8], [0.043, 0.088, z], 0.0165); // the palm, leaning back
-  seg([-0.004, 0.024, -0.014], [-0.022, 0.052, -0.026], 0.021); // the ball of the thumb
-  [[-0.033, 1], [-0.011, 1.1], [0.011, 1.05], [0.032, 0.86]].forEach(([z, k], i) => {
-    const s = (i - 1.5) * 0.003, P = [[0.044, 0.09, z], [0.064 + 0.002 * k, 0.09 + 0.037 * k, z + s], [0.061, 0.09 + 0.07 * k, z + s * 1.6], [0.04, 0.09 + 0.09 * k, z + s * 1.8]];
-    for (let j = 0; j < 3; j++) seg(P[j], P[j + 1], 0.0108 - j * 0.0009);
+  hand = new THREE.Group(); hand.rotation.z = -0.7; g.add(hand); // bent back at the wrist
+  for (const z of [-0.027, -0.009, 0.009, 0.027]) seg([0.004, 0.02, z * 0.8], [0.043, 0.088, z], 0.0165); // the palm
+  // the little finger first, the forefinger last, next to the thumb; spread a little, each joint bent a touch more than the last
+  [[-0.032, 0.8], [-0.011, 1], [0.011, 1.08], [0.032, 0.98]].forEach(([z, k], i) => {
+    const s = (i - 1.5) * 0.0022, P = [[0.044, 0.09, z], [0.044 + 0.017 * k, 0.09 + 0.039 * k, z + s], [0.044 + 0.024 * k, 0.09 + 0.07 * k, z + s * 1.7], [0.044 + 0.021 * k, 0.09 + 0.095 * k, z + s * 2.2]];
+    for (let j = 0; j < 3; j++) seg(P[j], P[j + 1], 0.0122 - j * 0.001);
   });
-  seg([-0.022, 0.05, -0.028], [-0.058, 0.071, -0.036], 0.0135); seg([-0.058, 0.071, -0.036], [-0.077, 0.099, -0.036], 0.012);
+  seg([0.002, 0.024, 0.016], [0.013, 0.05, 0.034], 0.0195); // the ball of the thumb, along the palm's edge
+  seg([0.013, 0.05, 0.036], [0.021, 0.074, 0.066], 0.0145); seg([0.021, 0.074, 0.066], [0.024, 0.097, 0.088], 0.013);
   return g;
 }
 
@@ -414,9 +415,9 @@ export class Recon {
     if (up) {
       this.palmTop = this.palmTop || new THREE.Vector3();
       const w = M.ha[1].getWorldPosition(_v), y = _d.copy(w).sub(M.el[1].getWorldPosition(_o)).normalize(), a = pl.model.root.rotation.y, c = Math.cos(a), n = Math.sin(a);
-      const x = _f.set(c * 0.8 + n * 0.6, 0, -n * 0.8 + c * 0.6); x.addScaledVector(y, -x.dot(y)).normalize(); // fingers out to his right and back, the thumb towards his head
+      const low = M.proneT > 0 ? M.flatK || 0 : 0, R = 0.8 - 0.55 * low, B = 0.6 - 1.55 * low, x = _f.set(c * R + n * B, 0, -n * R + c * B); x.addScaledVector(y, -x.dot(y)).normalize(); // standing, the fingers out to his right and back; lying down, ahead of him, the thumb on the outside
       this.claw.visible = true; this.claw.position.copy(w); this.claw.quaternion.setFromRotationMatrix(_mx.makeBasis(x, y, _o.crossVectors(x, y)));
-      this.palmOn = true; this.palmTop.copy(w).addScaledVector(y, 0.115).addScaledVector(x, 0.03); // between the fingers and the thumb
+      this.palmOn = true; this.palmTop.copy(w).addScaledVector(y, 0.06).addScaledVector(x, 0.066); // on the open palm
       return;
     }
     if (!this.palm) { this.palm = makePalm('#4b4a40'); this.g.scene.add(this.palm); this.palmTop = this.palmTop || new THREE.Vector3(); }

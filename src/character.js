@@ -420,6 +420,7 @@ export class CharacterModel {
       hipsRX = lerp(lerp(0, 0.04, kneelK), -1.45 - p, flatK);
       hipsRY = c * 0.1 * cw; hipsRZ = c * 0.13 * cw; hipsX = c * 0.035 * cw; // rolled up on the side of the drawn-up knee
       torsoRX = lerp(lerp(0, -0.62, kneelK), 0.2 + breath * 0.012, flatK); torsoRY = -c * 0.09 * cw; torsoRZ = -c * 0.06 * cw;
+      if (s.use && s.use.kind === 'drone') torsoRX += 0.24 * flatK; // chest up off the ground, propped on his left forearm
       headX = -0.08 * cw;
     } else if (vault) { const P = this.vaultPlan(vault); hipsY = P.hipsY; hipsZ = P.hipsZ; hipsRX = P.hipsRX; torsoRX = P.torsoRX; torsoRZ = P.torsoRZ; headX = P.headX; }
     else if (air) { hipsY = 0.96; hipsRX = -0.08; torsoRX = -0.14; }
