@@ -83,14 +83,14 @@ const OWN = 2; // render layer of the player and what they ride
 const updateMatrixWorld = THREE.Object3D.prototype.updateMatrixWorld;
 THREE.Object3D.prototype.updateMatrixWorld = function (force) { if (this.visible) updateMatrixWorld.call(this, force); };
 
-const QUALITY = PHONE ? { // (a phone's screen is small and fine: fewer pixels, and a smaller shadow map, hardly show. ratio, pixels: the screen's own, all of them; draw: how many at most the world is drawn in, enlarged to that by post.js; begin: how far below that to start, perf.js)
-  high: { ratio: 4, pixels: 3.4e6, draw: 4.2e6, begin: 4, shadow: 1536, grass: true, view: 0.9, post: true },
-  balanced: { ratio: 4, pixels: 3.4e6, draw: 1.5e6, begin: 2, shadow: 1024, grass: true, view: 0.85, post: true },
-  performance: { ratio: 1.25, pixels: 0.7e6, shadow: 1024, grass: true, view: 0.75 },
+const QUALITY = PHONE ? { // (every one of them in all of the screen's own pixels, always: ratio, pixels are only there to stop at the absurd)
+  high: { ratio: 4, pixels: 9e6, shadow: 1536, grass: true, view: 0.9, post: true },
+  balanced: { ratio: 4, pixels: 9e6, shadow: 1024, grass: true, view: 0.85, post: true },
+  performance: { ratio: 4, pixels: 9e6, shadow: 1024, grass: true, view: 0.75 },
 } : {
-  high: { ratio: 2, pixels: 4.2e6, shadow: 2048, grass: true, view: 1, post: true },
-  balanced: { ratio: 1.5, pixels: 2.6e6, shadow: 2048, grass: true, view: 1, post: true },
-  performance: { ratio: 1, pixels: 1.5e6, shadow: 1024, grass: true, view: 0.8 },
+  high: { ratio: 4, pixels: 9e6, shadow: 2048, grass: true, view: 1, post: true },
+  balanced: { ratio: 4, pixels: 9e6, shadow: 2048, grass: true, view: 1, post: true },
+  performance: { ratio: 4, pixels: 9e6, shadow: 1024, grass: true, view: 0.8 },
 };
 // The hour the operation runs at: where the sun stands, its colour, and the tint of the sky and haze.
 const TOD = {

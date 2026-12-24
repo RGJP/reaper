@@ -312,23 +312,24 @@ export class Player extends Actor {
       if (input.hit('Space')) { this.chute = 'open'; this.chuteT = 0; this.chuteBank = this.chutePitch = 0; this.chuteYaw = this.yaw; g.audio.chute(); }
       g.hud.prompt(`<b>Space</b> Open parachute &nbsp; <b>${Math.round(alt)}</b> m`, true);
     } else {
-      // canopy: A/D pull a toggle and turn; W noses it over into a steep dive, eased off in time by itself near the ground;
-      // S hauls both toggles down: it all but stops in the air, and sinks slowly
+      // canopy: always gliding ahead. A/D pull a toggle: it banks round, and the view comes round with it. W noses it over: height
+      // traded for speed, far more ahead than down, levelled out in time by itself near the ground. S hauls both toggles down: it
+      // all but stops in the air, and sinks slowly
       this.chuteT += dt;
       const o = Math.min(1, this.chuteT / 1.4), over = this.pos.y - Math.max(P.groundAt(this.pos.x, this.pos.z, this.pos.y + 0.5), W.waterLevel(this.pos.x, this.pos.z));
-      this.chuteYaw -= s * 0.95 * dt * o; const br = f < 0 ? 1 : 0; this.toggles = [Math.max(br, s < 0 ? 0.75 : 0), Math.max(br, s > 0 ? 0.75 : 0)];
+      { const w = s * 0.95 * dt * o; this.chuteYaw -= w; this.yaw -= w; } const br = f < 0 ? 1 : 0; this.toggles = [Math.max(br, s < 0 ? 0.75 : 0), Math.max(br, s > 0 ? 0.75 : 0)];
       const fx = -Math.sin(this.chuteYaw), fz = -Math.cos(this.chuteYaw);
-      const run = f > 0 ? 9 : f < 0 ? 0.5 : 10, sink = f > 0 ? Math.min(22, 5 + Math.max(0, over - 3) * 0.9) : f < 0 ? 1.8 : 5 + Math.abs(s) * 1.5;
-      // dropped from the map he hangs over his spot, diving and braking too, until he turns away from it to fly on by himself
-      const T = this.dropTo; if (T && s && !f) { if ((this.turnT += dt) > 0.7) this.dropTo = null; } else this.turnT = 0;
-      if (T) { const ox = T.x - this.pos.x, oz = T.z - this.pos.z, away = Math.hypot(ox, oz), v = Math.min(5, away * 1.5) / (away || 1); toward(ox * v, oz * v, 12); }
-      else toward(fx * run, fz * run, (f < 0 ? 6 : 2) + 12 * o * o);
+      const run = f > 0 ? 24 : f < 0 ? 0.5 : 11, sink = f > 0 ? Math.min(13, 4 + Math.max(0, over - 3) * 0.7) : f < 0 ? 1.8 : 5 + Math.abs(s) * 1.5;
+      // dropped from the map he comes down on his spot by himself, braking too, until he pushes ahead or turns to fly it himself
+      if (this.dropTo && (f > 0 || s && !f)) { if ((this.turnT += dt) > (f > 0 ? 0.12 : 0.7)) this.dropTo = null; } else this.turnT = 0;
+      const T = this.dropTo; if (T) { const ox = T.x - this.pos.x, oz = T.z - this.pos.z, away = Math.hypot(ox, oz), v = Math.min(5, away * 1.5) / (away || 1); toward(ox * v, oz * v, 12); }
+      else toward(fx * run, fz * run, (f < 0 ? 6 : 2) + (f > 0 ? 9 : 12) * o * o);
       this.vel.y += clamp(-sink - this.vel.y, -18 * dt, 32 * dt * o); // the opening shock, then a steady descent
-      this.chutePitch = damp(this.chutePitch, f > 0 ? -0.6 * clamp((sink - 5) / 12, 0, 1) : f < 0 ? 0.24 * clamp(Math.hypot(this.vel.x, this.vel.z, this.vel.y + 1.8) / 6, 0.3, 1) : 0, 4, dt);
+      this.chutePitch = damp(this.chutePitch, f > 0 ? -0.5 * clamp((sink - 4) / 8, 0, 1) : f < 0 ? 0.24 * clamp(Math.hypot(this.vel.x, this.vel.z, this.vel.y + 1.8) / 6, 0.3, 1) : 0, 4, dt);
       this.chuteBank = damp(this.chuteBank, -s * 0.38, 3, dt);
       g.hud.prompt(`<b>A/D</b> steer &nbsp; <b>W</b> dive &nbsp; <b>S</b> brake &nbsp; <b>${Math.round(alt)}</b> m`, true);
     }
-    g.audio.setWind(this.chute === 'fall' ? Math.min(1, -this.vel.y / 50) : Math.min(0.35, Math.hypot(this.vel.x, this.vel.z, this.vel.y) / 40));
+    g.audio.setWind(this.chute === 'fall' ? Math.min(1, -this.vel.y / 50) : Math.min(0.6, Math.hypot(this.vel.x, this.vel.z, this.vel.y) / 44));
     const vy = this.vel.y;
     this.onGround = false;
     P.moveCharacter(this, dt);

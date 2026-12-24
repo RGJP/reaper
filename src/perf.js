@@ -1,6 +1,5 @@
-// The frame-rate guard: a locked 60 comes before the picture. Two things can be given up, a step at a time: sharpness
-// (`res`, how much of the frame buffer is drawn in: takes effect at once, nothing is made anew) when the graphics chip is
-// what is slow, and work (how far one sees, grass, small shapes, how often shadows move) when it is the processor.
+// The frame-rate guard. Sharpness (`res`, how much of the frame buffer is drawn in) is locked at all of it; what can be given
+// up, a step at a time, is work: how far one sees, grass, how often shadows move.
 export const PHONE = typeof document !== 'undefined' && document.documentElement.classList.contains('touch');
 
 // What the drawing code reads: res, of each side of the picture; grass, share of the tufts; slop, how many times more a
@@ -8,24 +7,24 @@ export const PHONE = typeof document !== 'undefined' && document.documentElement
 // top: the sharpest it has been so far, which is what the buffers are made for (post.js).
 export const detail = { res: 1, top: 1, grass: 1, slop: 1 };
 
-const RES = PHONE ? [1, 0.92, 0.84, 0.76, 0.69, 0.63, 0.57, 0.51, 0.45, 0.4] : [1, 0.92, 0.84, 0.76, 0.68, 0.6, 0.52]; // (a phone begins part of the way down, and works its way up to all of its pixels if it can: see begin)
+const RES = [1]; // (locked: every pixel of the screen is drawn, whatever it costs, as asked. More steps here would let the guard trade sharpness for speed again)
 const WORK = PHONE ? [
   { view: 1, shadow: 2, grass: 0.75, slop: 1.8 },
-  { view: 0.86, shadow: 3, grass: 0.6, slop: 2.4 },
-  { view: 0.74, shadow: 4, grass: 0.45, slop: 3 },
-  { view: 0.62, shadow: 6, grass: 0.3, slop: 4 },
+  { view: 0.86, shadow: 3, grass: 0.6, slop: 1.8 },
+  { view: 0.74, shadow: 4, grass: 0.45, slop: 1.8 },
+  { view: 0.62, shadow: 6, grass: 0.3, slop: 1.8 },
 ] : [
   { view: 1, shadow: 2, grass: 1, slop: 1 },
   { view: 0.85, shadow: 3, grass: 0.75, slop: 1.6 },
   { view: 0.7, shadow: 5, grass: 0.5, slop: 2.4 },
   { view: 0.55, shadow: 8, grass: 0.3, slop: 3.5 },
 ];
-const LESS = PHONE ? [0, 2, 3] : [0, 0, 0]; // (to begin with: what turns out not to be needed is given back)
+const LESS = [0, 0, 0];
 const WINDOW = 45;   // frames looked back on
 const MISSES = 3;    // late ones among them that mean it is too much (one or two are only hitches)
 const WAIT = 45;     // smooth seconds before trying one step up again; four times as long each time that turns out too much, as finding out costs frames
 const QUICK = 6;     // the same on a device not yet known, until the first step that is too much
-const KEY = 'reaper-pace2';
+const KEY = 'reaper-pace3';
 
 export class Perf {
   constructor(onChange) { this.onChange = onChange; this.late = new Float32Array(WINDOW); this.mode = 0; this.begin = 0; this.reset(); }

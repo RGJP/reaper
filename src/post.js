@@ -122,14 +122,14 @@ export class Post {
     if (nv) u.uTint.value.set(1.162, 1.215, 1.249); else u.uTint.value.setScalar(th ? 1.08 : 1);
     u.uLess.value = nv ? 0.063 : th ? 0.04 : 0;
   }
-  // Dazed by a blast (0 to 4): the picture goes soft, by being drawn that much smaller, and a little brighter.
+  // Dazed by a blast (0 to 4): the picture loses its edge a little, and is brighter. (Never fewer pixels.)
   daze(b) { this.dim = b; this.fin.uniforms.uBright.value = this.copy.uniforms.uBright.value = 1 + b * 0.05; }
   // how many pixels high the picture is drawn
   get tall() { return this.r.domElement.height * this.full * detail.res; }
   // of each side of the screen, how much it is drawn at when nothing is held back (`most`: pixels in all)
   get full() { const c = this.r.domElement; return Math.min(1, Math.sqrt(this.most / (c.width * c.height))); }
   // how large the picture is drawn, in pixels
-  get share() { return Math.max(0.2, this.full * detail.res * (1 - 0.16 * this.dim)); }
+  get share() { return Math.max(0.2, this.full * detail.res); }
   drawn(v) { const k = this.share; this.r.getDrawingBufferSize(v); return v.set(Math.max(1, Math.round(v.x * k)), Math.max(1, Math.round(v.y * k))); }
   size() {
     const v = this.r.getDrawingBufferSize(this.sz), all = this.full * detail.top, w = Math.ceil(v.x * all), h = Math.ceil(v.y * all), t = this.open;

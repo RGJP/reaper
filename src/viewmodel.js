@@ -323,8 +323,8 @@ export class ViewModel {
     _c.set(1, 0, 0).applyQuaternion(this.cam.quaternion).multiplyScalar(_b.x).add(_a);
     _a.project(this.cam); _c.project(this.cam);
     const cx = (_a.x * 0.5 + 0.5) * W, cy = (_a.y * 0.5 + 0.5) * H, rad = Math.max(8, Math.abs(_c.x - _a.x) * 0.5 * W);
-    // the picture's resolution: as sharp as the screen, within reason on a phone
-    const n = PHONE ? (detail.res > 0.8 ? 704 : detail.res > 0.66 ? 576 : 448) : Math.min(1024, Math.ceil(Math.min(900, rad * 2) / 128) * 128); // (in steps: a new size is a new buffer)
+    // the picture's resolution: as sharp as the screen
+    const n = Math.min(1024, Math.ceil(rad * 2 / 128) * 128); // (in steps: a new size is a new buffer)
     if (this.pipRT.width !== n) this.pipRT.setSize(n, n);
     const half = Math.tan(cam.fov * Math.PI / 360); this.pipAt = { x: _a.x, y: _a.y, r: rad * 2 / H, t: this.g.time }; // where on the screen, for what the HUD draws over it (recon.js)
     pc.fov = Math.atan(half / this.pipZoom) * 360 / Math.PI; pc.aspect = W / H; pc.near = cam.near; pc.far = cam.far;
