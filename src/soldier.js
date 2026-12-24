@@ -56,6 +56,7 @@ function pointSize(r, scene, cam) {
   this.scale.setScalar(Math.max(0.2, 2 * d * half * 0.026 * Math.max(1, 0.81 / half) ** 0.4)); this.updateMatrixWorld(true);
 }
 
+const WADE = 0.35; // water a guard will walk through
 export class Soldier extends Actor {
   constructor(game, role) {
     const R = ROLES[role];
@@ -210,7 +211,7 @@ export class Soldier extends Actor {
       const P = g.physics, a0 = Math.atan2(dz, dx); let best = null, bs = -1e9;
       for (let i = 0; i < 9; i++) {
         const a = a0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.42, r = 6.5, x = this.pos.x + Math.cos(a) * r, z = this.pos.z + Math.sin(a) * r, y = g.world.heightAt(x, z);
-        if (Math.abs(y - this.pos.y) > 2.2 || P.blockedAt(x, z, y, 0.4) || P.blockedAt(this.pos.x + Math.cos(a) * 1.5, this.pos.z + Math.sin(a) * 1.5, this.pos.y, 0.4)) continue;
+        if (Math.abs(y - this.pos.y) > 2.2 || this.wetAt(x, z) > WADE || P.blockedAt(x, z, y, 0.4) || P.blockedAt(this.pos.x + Math.cos(a) * 1.5, this.pos.z + Math.sin(a) * 1.5, this.pos.y, 0.4)) continue;
         _e.set(p.x, p.y + 0.3, p.z); _d.set(x - p.x, y + 0.7 - _e.y, z - p.z); const l = _d.length();
         const sc = Math.hypot(x - p.x, z - p.z) + (P.raycast(_e, _d.divideScalar(l), l, seeThrough) ? 7 : 0);
         if (sc > bs) { bs = sc; best = { x, z }; }
@@ -355,6 +356,8 @@ export class Soldier extends Actor {
     this.state = 'search'; this.stateT = 0; this.target = null; this.path = null; this.cover = null;
     this.point.copy(p); this.goal = null; this.looking = false; this.searchEnd = 0; this.searchR = 0;
   }
+  // The player has gone down into deep water: there is nobody to see or shoot at any more.
+  loseHim(p) { this.visible = false; this.aware = 0; this.burst = 0; this.startSearch(p); }
   // One man combing a small area on his own for a while, then back to his post.
   searchAlone(p, seconds, r = 10) {
     this.startSearch(p);
@@ -631,7 +634,7 @@ export class Soldier extends Actor {
   doSearch(dt, post) {
     if (this.searchEnd && this.game.time > this.searchEnd) { this.searchEnd = 0; this.stand(); return; } // done on his own: back to his post
     if (post) { this.face = Math.atan2(-(this.point.x - this.pos.x), -(this.point.z - this.pos.z)) + Math.sin(this.game.time * 0.7 + this.seed) * 0.9; return; }
-    if (this.goal && !this.looking && (Math.hypot(this.goal.x - this.pos.x, this.goal.z - this.pos.z) < 2 || (this.goalT -= dt) < 0)) {
+    if (this.goal && !this.looking && (this.atShore || Math.hypot(this.goal.x - this.pos.x, this.goal.z - this.pos.z) < 2 || (this.goalT -= dt) < 0)) {
       this.looking = true; this.lookT = 0; this.lookYaw = this.yaw; this.lookDur = 2.6 + this.rng() * 2.6;
     }
     if (this.looking) {
@@ -647,6 +650,8 @@ export class Soldier extends Actor {
       const a = S ? S.a + (this.rng() - 0.5) * S.w : this.rng() * Math.PI * 2, r = near + this.rng() * (far - near);
       if (S && this.stateT > 4 && this.rng() < 0.3) this.shout(['Nothing here.', 'Clear.', 'Keep looking, he can\'t be far.', 'Check behind that!', 'Moving up.']);
       this.goal = this.game.campaign.walkable(this.point.x + Math.cos(a) * r, this.point.z + Math.sin(a) * r);
+      // that is out in the water: along the shore instead, near where he is
+      for (let i = 0; i < 8 && this.wetAt(this.goal.x, this.goal.z) > WADE; i++) { const b = this.rng() * Math.PI * 2, q = 4 + this.rng() * 10; this.goal = this.game.campaign.walkable(this.pos.x + Math.cos(b) * q, this.pos.z + Math.sin(b) * q); }
     }
     this.go = { x: this.goal.x, z: this.goal.z, speed: this.searchR ? 2.2 : this.stateT < 6 ? 3.8 : 2.6 }; // alone, he goes carefully
   }
@@ -771,7 +776,7 @@ export class Soldier extends Actor {
       const a = advance ? toward + (this.rng() - 0.5) * 1.8 : back ? toward + Math.PI + (this.rng() - 0.5) * 2.2 : this.rng() * Math.PI * 2, r = advance || back ? 5 + this.rng() * 10 : 1.5 + this.rng() * 10;
       const x = this.pos.x + Math.cos(a) * r, z = this.pos.z + Math.sin(a) * r, y = g.world.heightAt(x, z);
       if (advance && Math.hypot(T.x - x, T.z - z) > d0 - 4) continue; // has to gain ground
-      if (Math.abs(y - this.pos.y) > 2 || P.blockedAt(x, z, y, 0.45)) continue;
+      if (Math.abs(y - this.pos.y) > 2 || P.blockedAt(x, z, y, 0.45) || this.wetAt(x, z) > WADE) continue;
       if (this.group.members.some((m) => m !== this && m.alive && (Math.hypot(m.pos.x - x, m.pos.z - z) < 1.8 || (m.cover && Math.hypot(m.cover.x - x, m.cover.z - z) < 1.8)))) continue; // taken
       _d.set(x - _e.x, y + 0.8 - _e.y, z - _e.z);
       const l = _d.length(); if (l < 1) continue; _d.divideScalar(l);
@@ -851,6 +856,12 @@ export class Soldier extends Actor {
   }
 
   // ---------------- legs ----------------
+  // How much water a man standing here would be in, over whatever he would stand on (a quay, a bridge, the bottom).
+  wetAt(x, z) {
+    const g = this.game, W = g.world, l = W.waterLevel(x, z); if (l === -Infinity || l - W.heightAt(x, z) < WADE) return 0;
+    return Math.max(0, l - g.physics.groundAt(x, z, this.pos.y + 0.6, 0.2));
+  }
+  get atShore() { return this.game.time < (this.shoreT ?? -9); } // the water has just stopped him
   move(dt) {
     const g = this.game, P = g.physics;
     let mx = 0, mz = 0, speed = 0;
@@ -885,6 +896,7 @@ export class Soldier extends Actor {
     // sight behind his cover or a parapet, stunned, or clear of a grenade. (A man told to stop at a run is still moving.)
     const hide = this.state !== 'combat' || this.flashT > 0 || !!this.flee || (!this.visible && !this.peek && ((this.cover && this.inCover) || (this.orders && this.orders.type === 'tower')));
     this.crouch = !!(this.wantCrouch && hide && this.onGround && !speed && Math.hypot(this.vel.x, this.vel.z) < 0.15);
+    if (!this.mate && speed && this.atShore && this.wetAt(this.pos.x + mx * 0.7, this.pos.z + mz * 0.7) > WADE) speed = 0; // at the water's edge: he stands there
     const swims = this.mate && checkSwim(this, g.world, P); // (only the teammate goes in over his waist)
     if (swims) speed = Math.min(speed, SWIM.hard * 1.15) * lerp(1, surge(this.stroke), this.swimK); else if (g.world.inWater(this.pos.x, this.pos.z, this.pos.y)) speed *= 0.6;
     if (this.health < this.R.health * 0.4) speed *= 0.65; // badly hit: he limps
@@ -902,11 +914,9 @@ export class Soldier extends Actor {
     if (!swims && !speed && this.onGround && Math.abs(this.vel.x) + Math.abs(this.vel.z) < 0.02) { this.vel.set(0, 0, 0); this.height = this.crouch ? 1.3 : 1.8; return; } // standing still costs nothing
     if (swims) moveSwim(this, dt, g.world, P, speed > 0.2, speed > 3.2); else {
     const x0 = this.pos.x, z0 = this.pos.z; this.vel.y -= GRAV * dt;
-    if (!this.mate && g.world.inWater(this.pos.x, this.pos.z, this.pos.y) && this.pos.y < g.world.waterLevel(this.pos.x, this.pos.z) - 1.3) this.vel.y = Math.min(this.vel.y + GRAV * 1.25 * dt, 4.2);
     this.height = this.crouch ? 1.3 : 1.8;
     P.moveCharacter(this, dt);
-    // a guard wades in to his waist and no further: from there he can still shoot
-    if (!this.mate && g.world.inWater(this.pos.x, this.pos.z, this.pos.y)) { const d = g.world.depthAt(this.pos.x, this.pos.z); if (d > 0.95 && d > g.world.depthAt(x0, z0)) { this.pos.x = x0; this.pos.z = z0; this.vel.x = this.vel.z = 0; } }
+    if (!this.mate) this.keepDry(x0, z0, mx, mz);
     }
     // boots the player can hear
     const hs = Math.hypot(this.vel.x, this.vel.z);
@@ -925,6 +935,26 @@ export class Soldier extends Actor {
         if (this.jams > 4) { this.jams = 0; this.cover = null; this.goal = null; if (this.calm && this.orders.type === 'patrol') this.orders.i++; }
       } else this.jams = 0;
       this.stuckT = 0; this.lastPos.copy(this.pos);
+    }
+  }
+
+  // A guard never goes into water over his boots, whoever is in it: not off a beach, nor over the edge of a quay. He goes
+  // along it if that is any use to him, and otherwise stops there.
+  keepDry(x0, z0, mx, mz) {
+    const p = this.pos, d = this.wetAt(p.x, p.z);
+    if (d <= WADE) { if (this.onGround) (this.ashore || (this.ashore = p.clone())).copy(p); return; }
+    const was = this.wetAt(x0, z0), x = p.x, z = p.z;
+    if (was > 1) { // in it all the same (thrown, or pushed): back to where he last stood
+      if (this.ashore) p.copy(this.ashore); else for (let r = 2, ok = false; r < 60 && !ok; r += 2) for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, u = x + Math.cos(a) * r, v = z + Math.sin(a) * r, y = this.game.world.heightAt(u, v); if (this.wetAt(u, v) > 0 || this.game.physics.blockedAt(u, v, y, 0.4)) continue; p.set(u, y, v); ok = true; break; }
+      this.vel.set(0, 0, 0); this.path = null; return;
+    }
+    if (d <= was) return; // on his way out
+    if (this.wetAt(x, z0) <= WADE && Math.abs(x - x0) > 1e-4) { p.z = z0; this.vel.z = 0; } else if (this.wetAt(x0, z) <= WADE && Math.abs(z - z0) > 1e-4) { p.x = x0; this.vel.x = 0; } else { p.x = x0; p.z = z0; this.vel.x = this.vel.z = 0; }
+    if (this.wetAt(p.x + mx * 0.7, p.z + mz * 0.7) <= WADE || this.atShore) return;
+    this.shoreT = this.game.time + 1.5;
+    if (this.calm) { // only on his way somewhere: round it
+      if (this.orders.type === 'patrol') this.orders.i++;
+      if (this.rng() < 0.3) this.side *= -1; this.shoreT = -9; this.detourT = 1.6; this.detour = Math.atan2(mx, mz) + this.side * (1.3 + this.rng() * 0.8); this.path = null;
     }
   }
 

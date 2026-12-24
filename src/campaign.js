@@ -131,6 +131,16 @@ class Group {
   }
   update(t) {
     this.radio(t);
+    // dived a few metres down: contact is broken there and then, and they are left searching the shore
+    const pl = this.c.g.player;
+    if (pl.alive && pl.under && pl.level - pl.pos.y > 2.5) {
+      const men = this.members.filter((b) => b.alive && b.state === 'combat');
+      if (this.hot || men.length) {
+        this.hot = false; this.flanking = this.shaken = false; this.searchUntil = t + 35; this.at.copy(pl.pos);
+        for (const b of men) b.loseHim(this.at);
+        const m = men.find((b) => !b.reserve); if (m) m.shout(['He\'s gone under! I\'ve lost him!', 'He dived! Watch the water!', 'Lost him in the water!'], true);
+      }
+    }
     if (this.hot) {
       let any = false;
       for (const b of this.members) if (b.alive) { any = true; if (b.state === 'combat' && !b.visible) b.point.lerp(this.at, 0.05); }
