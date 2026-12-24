@@ -503,7 +503,7 @@ export class World {
     return this.dug(x, z, h);
   }
   // the harbour's channel and the deep berth beyond it, dug out of the bed
-  dug(x, z, h) { return x > 480 && Math.abs(z) < 160 ? dredge(x, z, h, (y) => this.bedRoll(x, z, y) - y) : h; }
+  dug(x, z, h) { return x > 480 && Math.abs(z) < 345 ? dredge(x, z, h, (y) => this.bedRoll(x, z, y) - y) : h; }
   // where nothing grows or swims: something is built there
   covered(x, z) { return x > 480 && builtOver(x, z); }
   // what a man on foot stands on there: a bridge or a deck over the water (decks: filled in by who builds them), or the ground

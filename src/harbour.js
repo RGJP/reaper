@@ -1,4 +1,4 @@
-// The lie of Saltreach Harbour: where its shore, its dredged channel, its quay and the deep berth out to sea are. Only
+// The lie of Saltreach Harbour: where its shore, its dredged canal, its quay and the deep water the boats hang in are. Only
 // numbers, for the ground (world.js), the port that stands on it (port.js) and what lies under the water (berth.js).
 // In the port's own metres: x out to sea (east), z along the shore (south), from the middle of the yard.
 import { clamp, lerp, smoothstep } from './util.js';
@@ -37,12 +37,25 @@ export function shoreline(wx, wz, d) {
 // How much of the yard's level ground there is here: none of it out in the water.
 export function yard(wx, wz) { const x = wx - AT.x; return x < SHORE - 1 ? 1 : 0; }
 
-// The bottom, dug out: h is what lies there without, roll(y) the hills of the sea bed about the height y.
+// The bottom: h is what lies there without, roll(y) the hills of the sea bed about the height y. The canal along the quay is
+// dredged. Beyond it nothing is: a canyon in the sea bed comes in from the open sea, winding, widens into the bowl the boats
+// hang in, and climbs from there to the shallows on every side. A gully off it runs up to the quay, where the tunnel comes out.
 export function dredge(wx, wz, h, roll) {
-  const x = wx - AT.x, dz = wz - AT.z, z = Math.abs(dz); if (x < SHORE - 1 || x > 332 || z > 136) return h;
+  const x = wx - AT.x, dz = wz - AT.z, z = Math.abs(dz); if (x < SHORE - 1 || z > 330) return h;
   if (x > QUAY[0] + 1 && x < QUAY[1] - 1 && z <= 60.5 && Math.abs(dz - DOCK) > 9) return DECK; // the quay is filled ground between its walls
-  const near = z <= 70 ? 1 : 1 - smoothstep(70, 92, z), deep = (1 - smoothstep(96, 136, z)) * (1 - smoothstep(264, 332, x)), out = smoothstep(61, lerp(70, 83, smoothstep(10, 26, Math.abs(dz - DOCK))), x); // (steeper round the tunnel's shaft)
-  const w = lerp(near, deep, out); if (w <= 0) return h;
-  let hill = 0; if (x > 94) { let by = 40; for (const b of BOATS) by = Math.min(by, Math.max(Math.abs(x - b.x) - 5, Math.abs(dz - b.z) - KEEL.half)); hill = roll(BED) * 0.42 * smoothstep(1, 14, by); }
-  return lerp(h, lerp(CUT, BED, out) + clamp(hill, -2.2, 2.6), w);
+  const bend = 13 * Math.sin(x * 0.021 + dz * 0.013) + 8 * Math.sin(dz * 0.043 - x * 0.017 + 1.3) + 4 * Math.sin(x * 0.071 + dz * 0.059), sea = smoothstep(61, 90, x); // (no edge of it runs straight)
+  const canal = lerp(z <= 70 ? 1 : 1 - smoothstep(70, 92, z), (1 - smoothstep(35, 125, z + bend)) * (1 - smoothstep(75, 140, x)), sea);
+  let y = canal > 0 ? lerp(h, Math.min(h, CUT), canal) : h; if (x <= 60) return y;
+  // the bowl: flat enough under both boats for them to come to rest on
+  const u = (x - 190) / 62, v = (dz - 4) / 66, r = Math.hypot(u, v), out = Math.max(0, r - 1) * 64, bowl = (1 - smoothstep(0, 96, out + bend * smoothstep(0, 30, out))) * smoothstep(60, 118, x);
+  // the canyon, on out to sea
+  const mid = lerp(4, 82, smoothstep(200, 470, x)) + 16 * Math.sin((x - 200) * 0.021), off = Math.abs(dz - mid) + bend - lerp(24, 46, smoothstep(220, 460, x)), way = (1 - smoothstep(0, 92, off)) * smoothstep(170, 250, x);
+  const deep = 1 - (1 - bowl) * (1 - way);
+  if (deep > 0) {
+    let by = 40; for (const b of BOATS) by = Math.min(by, Math.max(Math.abs(x - b.x) - 5, Math.abs(dz - b.z) - KEEL.half));
+    const n = roll(BED) * smoothstep(1, 14, by); y = lerp(y, BED + clamp(n * 0.42, -2.2, 2.6), deep) + n * 1.6 * deep * (1 - deep); // (rougher on the slopes)
+  }
+  // the gully: always below the tunnel's floor where that runs
+  const g = Math.abs(dz - DOCK) - 9, gully = (g <= 0 ? 1 : 1 - smoothstep(0, 46, g + bend * smoothstep(0, 24, g))) * smoothstep(61, 66.5, x) * (1 - smoothstep(104, 165, x));
+  return gully > 0 ? lerp(y, Math.min(y, -37.5), gully) : y;
 }
