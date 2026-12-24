@@ -1270,7 +1270,7 @@ export class Campaign {
       if (d < 12 && !pl.riding) { this.waypoint = null; g.hud.toast('Waypoint reached'); }
       else pin(wp.x, g.world.heightAt(wp.x, wp.z) + 3, wp.z, 'way', `${Math.round(d)}m`, true);
     }
-    if (show && g.world.berth) g.world.berth.pins(pl).forEach(([p, what], i) => pin(p.x, p.y + 0.7, p.z, 'task', `${what} ${Math.round(p.distanceTo(pl.pos))}m`, i === 0));
+    if (show && g.world.berth) g.world.berth.pins(pl).forEach(([p], i) => pin(p.x, p.y + 0.7, p.z, 'task', '', i === 0)); // (a diamond says enough)
     for (; n < this.pins.length; n++) style(this.pins[n], 'display', 'none');
     if (this.tick++ % 10) return;
     style(this.panel, 'display', show && b ? 'block' : 'none');
