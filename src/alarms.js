@@ -3,7 +3,7 @@
 // it is wrecked the base cannot sound the alarm (no siren, no reinforcements, no helicopter). Shoot it
 // while it is wailing and the siren dies with it.
 import * as THREE from 'three';
-import { glow, LIGHT_MATS } from './lamps.js';
+import { softGlow, LIGHT_MATS } from './lamps.js';
 import { LANE } from './bases.js';
 import { dress } from './surface.js';
 
@@ -16,7 +16,7 @@ function materials() {
     box: dress(new THREE.MeshLambertMaterial({ color: '#8a8f78' }), 'paint', { tile: 0.8 }),
     horn: dress(new THREE.MeshLambertMaterial({ color: '#3a3d3f' }), 'paint', { tile: 0.8 }),
     lensOff: new THREE.MeshLambertMaterial({ color: '#4a1410' }),
-    glow: new THREE.SpriteMaterial({ map: glow(), color: '#ff2a12', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }),
+    glow: new THREE.SpriteMaterial({ map: softGlow(), color: '#ff2a12', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }),
   };
   LIGHT_MATS.add(mats.glow);
   return mats;
@@ -114,7 +114,7 @@ export class Alarms {
       a.lensMat.color.setRGB(0.25 + 0.75 * lvl, 0.04 + 0.12 * lvl, 0.03 + 0.05 * lvl);
       a.halo.material.opacity = lvl; a.halo.visible = lvl > 0.02;
       const d = Math.sqrt(a.c.distanceToSquared(g.camera.position));
-      a.halo.scale.setScalar((wailing ? 2.2 : 1.5) * (1 + d / 60));
+      a.halo.scale.setScalar((wailing ? 2.8 : 2) * (1 + d / 60));
     }
   }
 

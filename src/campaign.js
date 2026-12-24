@@ -527,7 +527,7 @@ export class Campaign {
   // The active mission: whichever site the player has picked on the map (missions.js), or none.
   current() { return this.devBase || this.bases.find((b) => b.name === this.save.active && !b.cleared) || null; }
   activate(b) { if (this.devBase && b) this.take(b); else { this.endTry(); this.save.active = b ? b.name : ''; } this.store(); }
-  fromSave(b) { if (!b.won) for (const t of b.tasks) if ((this.save.done || []).includes(`${b.name}:${t.kind}`)) this.finish(t, true); }
+  fromSave(b) { const D = this.save.done || []; if (!b.won) for (const t of b.tasks) if (D.includes(`${b.name}:${t.kind}`)) { t.burnt = D.includes(`${b.name}:${t.kind}:burnt`); this.finish(t, true); } }
   // From the developer menu: a site to be played now, out of its turn. Nothing done there goes into the save.
   // (once it is cleared the next one follows, as in the operation: advance)
   tryOut(b, ...done) { this.endTry(); this.take(b, ...done); }
@@ -638,7 +638,7 @@ export class Campaign {
     if (silent) return;
     if (t.parts && t.parts.some((q) => !q.gone)) this.chain.push({ t, at: this.g.time + 0.55 });
     const g = this.g, b = this.bases.find((x) => x.tasks.includes(t));
-    if (!b.won && b !== this.devBase) { (this.save.done || (this.save.done = [])).push(`${b.name}:${t.kind}`); this.store(); }
+    if (!b.won && b !== this.devBase) { (this.save.done || (this.save.done = [])).push(`${b.name}:${t.kind}`); const h = t.home && !t.stolen && this.helis.find((q) => q.task === t); if (h && h.dead && h.pos.distanceTo(t.home) < 15) this.save.done.push(`${b.name}:${t.kind}:burnt`); this.store(); }
     const l = t.set && lines(b.name, b.tasks).find((q) => q.set === t.set); // (one of several: how many so far)
     g.hud.toast(l && !l.done ? `Aircraft destroyed: ${l.n} of ${l.of}` : `Objective complete: ${l ? l.label : t.label}`);
     this.advance();
@@ -1180,7 +1180,7 @@ export class Campaign {
     this.air = new AirDefence(g, this);
     this.lamps = new Lamps(g); this.sweep = new Searchlights(g); this.lights = new Lights(g, this); this.heat = new Heat(g);
     this.alarms = new Alarms(g, this);
-    for (const b of this.bases) for (const t of b.tasks) if (t.kind === 'heli' && t.mesh) { t.home = t.pos.clone(); if (t.done) continue; const h = new Helicopter(g, t); this.helis.push(h); this.vehicles.push(h); }
+    for (const b of this.bases) for (const t of b.tasks) if (t.kind === 'heli' && t.mesh) { t.home = t.pos.clone(); if (t.done && !t.burnt) continue; const h = new Helicopter(g, t); this.helis.push(h); this.vehicles.push(h); if (t.done) h.wreck(false, true); } // (its burnt-out hull is still there after a break)
     for (const p of g.world.pois) { // and one by the road at each village
       if (!['cabins', 'farm', 'lodge'].includes(p.type)) continue;
       for (let i = 0; i < 90; i++) { // (as even a spot as there is: the harder it is to find, the less is asked)

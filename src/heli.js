@@ -100,7 +100,7 @@ export class Helicopter {
     const W = game.world, ci = W.culled.findIndex((c) => c.obj === task.mesh); if (ci >= 0) { W.culled.splice(ci, 1); W.stirred++; }
     task.mesh.removeFromParent();
     this.solids = task.solids || [];
-    task.wreck = () => this.wreck();
+    task.wreck = (quiet) => { if (!quiet) this.wreck(); else if (task.burnt) this.wreck(false, true); else { this.dispose(); this.dead = true; } }; // (quiet: as the save has it, burnt out on its pad or flown away)
     this.pose(0);
   }
 
@@ -174,24 +174,24 @@ export class Helicopter {
     if (this.landed) this.wreck(true);
     else { this.falling = true; if (this.rider) this.game.hud.warn(`MAYDAY MAYDAY — going down! ${TOUCH ? 'USE' : 'E'} to bail out`, 3.5); }
   }
-  wreck(explode = true) {
+  wreck(explode = true, quiet = false) {
     if (this.firing) { this.firing = false; this.game.audio.setMinigun(false); } // the gun dies with it
     this.game.audio.setMinigunAt(this, null);
     if (this.dead) return;
     if (this.search) this.search.visible = false;
     this.dead = true; this.falling = false; this.rpm = 0;
-    const g = this.game, pl = g.player, m = this.mesh, was = m.root.visible ? shapeOf(m.root) : null;
+    const g = this.game, pl = g.player, m = this.mesh, was = shapeOf(m.root); // (however far off it goes up, and whether or not it is being drawn)
     m.disc.visible = m.tdisc.visible = false;
-    shatter(m.root, _b.copy(this.pos).setY(this.pos.y + 1.2), { keep: 0.35, pieces: 38, force: 1.2 }); // blown to pieces (see debris.js)
+    if (!quiet) shatter(m.root, _b.copy(this.pos).setY(this.pos.y + 1.2), { keep: 0.35, pieces: 38, force: 1.2 }); // blown to pieces (see debris.js)
     this.shattered = true; m.root.visible = false; if (this.crew) this.crew.root.visible = false;
-    if (pl.ride === this) { pl.dismount(); if (explode) pl.takeRaw(250, 'crash'); }
+    if (pl && pl.ride === this) { pl.dismount(); if (explode) pl.takeRaw(250, 'crash'); }
     if (explode) g.campaign.explode(this.pos.clone().setY(this.pos.y + 1.5), 14, 160); // its own vector: blast() below reuses _v
     this.vel.set(0, 0, 0); this.onGround = this.landed = true;
     this.pos.y = g.physics.groundAt(this.pos.x, this.pos.z, this.pos.y + 2, 1);
     this.pitch = 0.05; this.roll = 0.25;
     this.pose(0); if (!this.shattered) this.park(); else this.unpark(); // (nothing left to walk into)
     // what is left of it lies where it came down, unless that is water
-    if (was && !g.world.inWater(this.pos.x, this.pos.z, this.pos.y + 0.6)) this.left = leave(g.world, was, { x: this.pos.x, y: this.pos.y, z: this.pos.z, yaw: this.yaw, drop: 0.5, rotor: [2.7, -0.4, 4.25], boxes: HULKED, seed: 1 + Math.abs(Math.round(this.pos.x * 7)) }, false);
+    if (!g.world.inWater(this.pos.x, this.pos.z, this.pos.y + 0.6)) this.left = leave(g.world, was, { x: this.pos.x, y: this.pos.y, z: this.pos.z, yaw: this.yaw, drop: 0.5, rotor: [2.7, -0.4, 4.25], boxes: HULKED, seed: 1 + Math.abs(Math.round(this.pos.x * 7)) }, quiet);
     if (!this.task.done) g.campaign.finish(this.task);
   }
 

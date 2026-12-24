@@ -19,7 +19,7 @@ const C = {
 // what the furniture is made of (surface.js)
 made({
   paint: [C.desk, C.steel, C.steelDark, C.beige, C.olive, C.oliveDark, C.red, C.orange, C.blue, C.white, C.cream], table: [C.deskTop, C.wood, C.woodDark, C.woodLight], rubber: [C.black, C.plastic],
-  cloth: [C.mattress, C.pillow], knit: [C.blanket, C.sofa], canvas: [C.fabric], carpet: [C.rug], tiles: [C.tile], planks: [C.crate], litter: [C.hay],
+  cloth: [C.mattress, C.pillow], knit: [C.blanket, C.sofa], canvas: [C.fabric], carpet: [C.rug], tiles: [C.tile], planks: [C.crate], grass: [C.hay],
 });
 const mat = (c) => paint(c);
 export const GLOW = new THREE.MeshBasicMaterial({ color: '#fff3d2' }); // a lit tube or bulb: the same in every building, so it merges
@@ -415,7 +415,7 @@ const coffeeTable = { w: 1.2, d: 0.7, h: 0.45, centre: true, build(p) {
   p.cyl(0.3, 0.44, -0.1, 0.04, 0.09, C.white); p.box(0.05, 0.12, 0.1, 0.3, 0.06, 0.2, C.paper);
   p.box(0, 0, 0, 2.0, 0.008, 1.5, ['#7a3f34', '#4a5f6a', '#8a7a5a'][Math.floor(p.rnd() * 3)]); // the rug it stands on
 } };
-const dresser = { w: 1.1, d: 0.52, h: 0.9, tall: true, build(p) {
+const dresser = { w: 1.1, d: 0.52, h: 0.9, top: 1.95, tall: true, build(p) {
   p.box(0, 0, 0.25, 1.05, 0.85, 0.48, C.wood, true);
   for (let r = 0; r < 3; r++) for (const s of [-1, 1]) { p.box(s * 0.255, 0.06 + r * 0.26, 0.495, 0.49, 0.22, 0.01, C.woodLight); p.box(s * 0.255, 0.17 + r * 0.26, 0.505, 0.1, 0.02, 0.02, C.steel); }
   p.box(0, 0.85, 0.25, 1.08, 0.03, 0.5, C.woodDark);
@@ -716,7 +716,7 @@ export class Interiors {
       W.tag(() => item.build(p));
     };
     // pieces with a place of their own (x, z in the room's frame, and the way they face)
-    for (const [item, x, z, phi] of kit.fixed || []) { const F = frame(x, z === 'back' ? -id : z, phi), R = rectOf(F, -item.w / 2, item.w / 2, item.centre ? -item.d / 2 : 0, item.centre ? item.d / 2 : item.d); put(item, F); R.h = item.h; placed.push(R); }
+    for (const [item, x, z, phi] of kit.fixed || []) { const F = frame(x, z === 'back' ? -id : z, phi), R = rectOf(F, -item.w / 2, item.w / 2, item.centre ? -item.d / 2 : 0, item.centre ? item.d / 2 : item.d); put(item, F); R.h = item.h; R.top = item.top; placed.push(R); }
     // along the walls, each piece at the first spot it fits
     let tries = 0;
     for (const item of kit.wall) {
@@ -731,7 +731,7 @@ export class Interiors {
           const at = start * a;
           const R = rectOf(F, at - item.w / 2, at + item.w / 2, 0, item.d);
           if (!fits(R, item.h, item.tall)) continue;
-          put(item, frame(...toRoom(F, at, 0), wl.phi)); R.h = item.h; placed.push(R); done = true; break;
+          put(item, frame(...toRoom(F, at, 0), wl.phi)); R.h = item.h; R.top = item.top; placed.push(R); done = true; break;
         }
       }
     }
@@ -741,7 +741,7 @@ export class Interiors {
         const R = { x0: cx - item.w / 2, x1: cx + item.w / 2, z0: cz - item.d / 2, z1: cz + item.d / 2 };
         const pad = { x0: R.x0 - 0.75, x1: R.x1 + 0.75, z0: R.z0 - 0.75, z1: R.z1 + 0.75 };
         if (pad.x0 < -iw || pad.x1 > iw || pad.z0 < -id || pad.z1 > id || placed.some((q) => hit(pad, q)) || !fits(R, item.h, false)) continue;
-        const F = frame(cx, cz, 0); put(item, F); R.h = item.h; placed.push(R); break;
+        const F = frame(cx, cz, 0); put(item, F); R.h = item.h; R.top = item.top; placed.push(R); break;
       }
     }
     // each wall in a random order, and along it from a random end: so small things spread round the room
@@ -770,8 +770,9 @@ export class Interiors {
           for (const wn of wins) { const band = wn.axis === 'z' ? { x0: wn.c - 0.8, x1: wn.c + 0.8, z0: wn.at - 0.3, z1: wn.at + 0.3 } : { x0: wn.at - 0.3, x1: wn.at + 0.3, z0: wn.c - 0.8, z1: wn.c + 0.8 }; if (hit(R, band)) return null; }
         }
         if (y1 > H - 0.05) return null;
-        for (const q of placed) if (hit(R, q) && q.h > y0 - 0.05) return null;
-        for (const q of hung) if (hit(R, q) && q.y0 < y1 + 0.05 && q.y1 > y0 - 0.05) return null;
+        for (const q of placed) if (hit(R, q) && (q.top || q.h) > y0 - 0.05) return null; // (top: with the mirror that hangs over it)
+        const M = { x0: R.x0 - 0.22, x1: R.x1 + 0.22, z0: R.z0 - 0.22, z1: R.z1 + 0.22 }; // (a hand's width of bare wall between two of them)
+        for (const q of hung) if (hit(M, q) && q.y0 < y1 + 0.05 && q.y1 > y0 - 0.05) return null;
         const B = worldBox(R);
         for (const c of W.physics.query(B.minX, B.minZ, B.maxX, B.maxZ)) {
           if (!c.alive || c.maxY <= floor + y0 || c.minY >= floor + y1) continue;

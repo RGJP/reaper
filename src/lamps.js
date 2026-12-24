@@ -17,6 +17,18 @@ export function glow() {
   return glowTex;
 }
 
+// The same for a light seen against the dark, fading so gently that no end to it shows (a straight fade ends in a rim).
+let softTex = null;
+export function softGlow() {
+  if (!softTex) {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    for (let i = 0; i <= 20; i++) gr.addColorStop(i / 20, `rgba(255,240,215,${(Math.exp(-i / 20 * 3.2) * (1 - i / 20) ** 2).toFixed(4)})`);
+    x.fillStyle = gr; x.fillRect(0, 0, 64, 64); softTex = new THREE.CanvasTexture(c);
+  }
+  return softTex;
+}
+
 // Sun off a scope's lens: a hard white point, a tight falloff round it and only a breath of glare. Fog is left out, as
 // it would add its own grey to the glow.
 let glintTex = null;

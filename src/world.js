@@ -298,7 +298,7 @@ export class World {
     };
     // what each is made of: the scan its colour is laid over (surface.js)
     for (const [scan, names] of Object.entries({
-      plaster: 'wallCream wallBlue wallOrange wallMint wallPink adobe adobeRed adobeLight adobeDark', concrete: 'stone', corrugated: 'metal metalDark silo', claytiles: 'roofRed roofBrown', slates: 'roofBlue roofGreen roofGrey', ceiling: 'ceiling', canvas: 'tentA tentB tentC', litter: 'hay',
+      plaster: 'wallCream wallBlue wallOrange wallMint wallPink adobe adobeRed adobeLight adobeDark', concrete: 'stone', corrugated: 'metal metalDark silo', claytiles: 'roofRed roofBrown', slates: 'roofBlue roofGreen roofGrey', ceiling: 'ceiling', canvas: 'tentA tentB tentC', grass: 'hay',
       planks: 'wood woodDark plank wallLog barn fence towerDeck bogWood bogWood2', paint: 'towerSteel trim', snow: 'roofSnow', moss: 'roofMoss',
     })) for (const n of names.split(' ')) this.mats[n].userData.lay = LAY[scan];
     // What a round has to get through, in metres of wood, for the things built of something a rifle
@@ -1269,7 +1269,7 @@ export class World {
       sh.moveTo(-d / 2, 0); sh.lineTo(d / 2, 0); sh.lineTo(0, (d / 2) * Math.tan(a)); sh.closePath();
       const gable = new THREE.ExtrudeGeometry(sh, { depth: w - 0.1, bevelEnabled: false });
       this.fmesh(f, gable, -w / 2 + 0.05, fy + H + 0.22, 0, wallM, 0, Math.PI / 2, 0);
-      if (o.chimney) this.fbox(f, w / 4, fy + H, -d / 5, 0.7, rise + 1.4, 0.7, M.stone, false);
+      if (o.chimney) this.fbox(f, w / 4, fy + H + 0.1, -d / 5, 0.7, rise + 1.3, 0.7, M.stone, false); // (from inside the ceiling's thickness: level with its face, the two flickered through each other)
     }
     // the details that make it a building: corner boards, a darker plinth, fascia and ridge, an open door, a step
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) this.fbox(f, sx * (w / 2 + 0.01), fy, sz * (d / 2 + 0.01), 0.16, H, 0.16, M.trim, false);
@@ -1362,8 +1362,8 @@ export class World {
     const shape = (pts) => { const s = new THREE.Shape(); pts.forEach(([a, b], i) => (i ? s.lineTo(a, b) : s.moveTo(a, b))); s.closePath(); return s; }, thick = (pts, d, lz) => this.fmesh(f, new THREE.ExtrudeGeometry(shape(pts), { depth: d, bevelEnabled: false }), 0, 0, lz, c);
     thick([[-hw, 0], [-hw, E], [0, R], [hw, E], [hw, 0], [hw - t, 0], [hw - t, E - 0.03], [0, R - 0.07], [-hw + t, E - 0.03], [-hw + t, 0]], l - 0.02, -hl + 0.01); // the walls and the roof, one skin with an inside and an outside
     for (const lz of [-hl, hl - t]) thick([[-hw + 0.01, 0], [-hw + 0.01, E - 0.02], [0, R - 0.02], [hw - 0.01, E - 0.02], [hw - 0.01, 0], [DOOR / 2, 0], [DOOR / 2, DH], [-DOOR / 2, DH], [-DOOR / 2, 0]], t, lz); // the ends, each with its doorway
-    this.fbox(f, 0, 0, 0, w - 0.14, 0.2, l - 0.3, paint(COL.wood), false);
-    { const [W, D] = rot & 1 ? [l - 0.3, w - 0.14] : [w - 0.14, l - 0.3]; this.physics.add({ type: 'box', kind: 'static', minX: x - W / 2, maxX: x + W / 2, minY: f.y - 0.2, maxY: f.y + 0.2, minZ: z - D / 2, maxZ: z + D / 2, surf: 'wood' }); }
+    this.fbox(f, 0, 0, 0, w - 0.11, 0.2, l - 0.11, paint(COL.wood), false);
+    { const [W, D] = rot & 1 ? [l - 0.11, w - 0.11] : [w - 0.11, l - 0.11]; this.physics.add({ type: 'box', kind: 'static', minX: x - W / 2, maxX: x + W / 2, minY: f.y - 0.2, maxY: f.y + 0.2, minZ: z - D / 2, maxZ: z + D / 2, surf: 'wood' }); }
     for (const s of [-1, 1]) {
       this.fmesh(f, new THREE.CylinderGeometry(0.1, 0.1, DOOR + 0.3, 10).rotateZ(Math.PI / 2), 0, DH + 0.06, s * (hl + 0.07), dark); // the door flap, rolled up and tied
       for (const a of [-0.55, 0.55]) this.fbox(f, a, DH - 0.08, s * (hl + 0.07), 0.03, 0.28, 0.22, rope, false);
@@ -1385,7 +1385,7 @@ export class World {
     this.interiors.add(f, w, l, 2.75, DOOR, [], use);
     const odd = rot & 1, HW = odd ? hl : hw, HD = odd ? hw : hl, [ox, oz] = rotXZ(0, 1, rot), [sx, sz] = rotXZ(1, 0, rot), dc = this.wpos(f, 0, 0, hl), open = [];
     for (const s of [-1, 1]) { const q = this.wpos(f, 0, 1.2, s * (hl - 0.2)), [ax, az] = rotXZ(0, -s, rot); open.push({ x: q.x, y: q.y, z: q.z, area: 3.4, dir: ax > 0.5 ? 0 : ax < -0.5 ? 1 : az > 0.5 ? 2 : 3 }); }
-    this.houses.push({ open, minX: x - HW, maxX: x + HW, minZ: z - HD, maxZ: z + HD, y0: f.y - 1, top: f.y + R, door: { x: dc.x, z: dc.z, ox, oz, sx, sz, w: DOOR }, under: (X, Z) => f.y + up(odd ? Z - z : X - x) - 0.04 });
+    this.houses.push({ canvas: t, open, minX: x - HW, maxX: x + HW, minZ: z - HD, maxZ: z + HD, y0: f.y - 1, top: f.y + R, door: { x: dc.x, z: dc.z, ox, oz, sx, sz, w: DOOR }, under: (X, Z) => f.y + up(odd ? Z - z : X - x) - 0.04 });
     this.footprint(f, w, l);
     return f;
   }

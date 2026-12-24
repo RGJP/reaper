@@ -58,7 +58,7 @@ export const ROOM_FRAG = `
 `;
 export const ROOM_FRAG_MAIN = `
   if (vRoom > 0.5) { float rao; vec3 rN = normalize((vec4(normal, 0.0) * viewMatrix).xyz), rE = roomLight(vRw, rN, int(vRoom + 0.5) - 1, rao);
-    if (rN.y > 0.7) { vec4 rb = texelFetch(uRooms, ivec2(0, int(vRoom + 0.5) - 1), 0); vec4 rw = vec4(vRw.xz - rb.xy, rb.zw - vRw.xz); float rq = min(min(rw.x, rw.y), min(rw.z, rw.w)); if (rq > -0.06) reflectedLight.directDiffuse *= smoothstep(0.05, 0.13, rq); } // (the sun's shadow map lets a thread of light in under the walls)
+    { vec4 rb = texelFetch(uRooms, ivec2(0, int(vRoom + 0.5) - 1), 0); vec4 rw = vec4(vRw.xz - rb.xy, rb.zw - vRw.xz); float rq = min(min(rw.x, rw.y), min(rw.z, rw.w)); if (rq > -0.06) reflectedLight.directDiffuse *= rN.y > 0.7 ? smoothstep(0.05, 0.13, rq) : abs(rN.y) > 0.5 ? 1.0 : rq < 0.03 && texelFetch(uRooms, ivec2(${W - 1}, int(vRoom + 0.5) - 1), 0).r > 0.5 ? 0.0 : smoothstep(0.1, 0.24, abs(rN.x) > abs(rN.z) ? min(rw.y, rw.w) : min(rw.x, rw.z)); } // (the sun's shadow map lets a thread of light in under the walls, and a saw's teeth of it at the corners; canvas is so thin that none of what falls on its inside is real)
     reflectedLight.indirectDiffuse *= 0.34 * rao; reflectedLight.indirectDiffuse += diffuseColor.rgb * rE; }`; // (little of the open sky's light gets in here)
 
 // ---- built once, when everything is furnished ----
@@ -69,9 +69,9 @@ export class Rooms {
     const set = (r, i, a, b, c, d) => D.set([a, b, c, d], (r * W + i) * 4), cols = Math.ceil(Math.sqrt(n)), CELL = 128, S = THREE.MathUtils.ceilPowerOfTwo(cols * CELL), cv = document.createElement('canvas'); cv.width = cv.height = S; const x = cv.getContext('2d', { willReadFrequently: true });
     x.fillStyle = '#000'; x.fillRect(0, 0, S, S); x.globalCompositeOperation = 'lighter'; this.lamps = [];
     H.forEach((h, r) => {
-      const t = 0.25, X0 = h.minX + t, X1 = h.maxX - t, Z0 = h.minZ + t, Z1 = h.maxZ - t, fy = h.y0 + 1.2, cy = h.top - 0.3, in3 = (p) => p.x > h.minX && p.x < h.maxX && p.z > h.minZ && p.z < h.maxZ && p.y > h.y0 && p.y < h.top;
+      const t = h.canvas || 0.25, X0 = h.minX + t, X1 = h.maxX - t, Z0 = h.minZ + t, Z1 = h.maxZ - t, fy = h.y0 + 1.2, cy = h.top - 0.3, in3 = (p) => p.x > h.minX && p.x < h.maxX && p.z > h.minZ && p.z < h.maxZ && p.y > h.y0 && p.y < h.top;
       const L = lights.filter((l) => in3(l.at)).slice(0, LAMPS), c0 = (r % cols) * CELL, r0 = Math.floor(r / cols) * CELL;
-      set(r, 0, X0, Z0, X1, Z1); set(r, 1, fy, cy, L.length, 1); set(r, 2, (c0 + 1) / S, (r0 + 1) / S, (CELL - 2) / S, (CELL - 2) / S);
+      set(r, 0, X0, Z0, X1, Z1); set(r, 1, fy, cy, L.length, 1); set(r, W - 1, h.canvas ? 1 : 0, 0, 0, 0); set(r, 2, (c0 + 1) / S, (r0 + 1) / S, (CELL - 2) / S, (CELL - 2) / S);
       L.forEach((l, i) => { l.room = r; const p = l.kind === 'tube' ? -1.15 : 0.85; set(r, 3 + i, l.at.x, l.at.y - 0.03, l.at.z, p); this.lamps.push({ l, i, r, p, h }); });
       const O = (h.open || []).slice(0, OPEN); O.forEach((o, i) => set(r, 3 + LAMPS + i, o.x, o.y, o.z, Math.min(9.9, o.area) + 10 * o.dir));
       // the floor's shadows: everything that stands on it, thrown away from each light several times over from a little to
