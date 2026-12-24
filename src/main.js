@@ -823,7 +823,7 @@ class Game {
   killedInAction(killer) {
     this.audio.defeat();
     const p = this.player, how = p.deathCause, h = this.hourNow(), at = this.campaign.bases.map((b) => [Math.hypot(b.poi.x - p.pos.x, b.poi.z - p.pos.z) - b.poi.half, b.name]).sort((a, b) => a[0] - b[0])[0];
-    const d = this.shotFrom, who = killer && killer !== p ? killer.name.toLowerCase() : '', by = who ? `${/^[aeiou]/.test(who) ? 'an' : 'a'} ${who}` : '';
+    const d = this.shotFrom, named = killer && killer.role === 'boss', who = killer && killer !== p ? (named ? killer.name : killer.name.toLowerCase()) : '', by = !who ? '' : named ? who : `${/^[aeiou]/.test(who) ? 'an' : 'a'} ${who}`;
     const line = how === 'bleed' ? 'Bled out before a dressing went on.' : how === 'crash' ? 'Went down with the helicopter.' : this.mined ? (this.mined === 'boat' ? 'Your boat hit a sea mine.' : 'Caught by a sea mine.') : how === 'blast' ? `Caught in a blast${by ? ` set off by ${by}` : ''}.` : by ? `Shot by ${by}${d && d.m > 4 ? `, ${d.m} metres to the ${d.way}` : ' at arm\u2019s length'}.` : how === 'fall' ? 'Broken by the fall.' : 'Hit by your own fire.';
     const fact = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
     this.overlay('lose', `

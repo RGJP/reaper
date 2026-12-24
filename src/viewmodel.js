@@ -149,13 +149,15 @@ export class ViewModel {
   fire(def, id) {
     this.kickV += 1.5 + def.recoil * 0.55;
     const quiet = this.g.player.suppressed;
-    this.flameT = quiet ? 0 : 0.035; // suppressed (all the player's guns): no flame at the muzzle this.flame.rotation.z = Math.random() * 6; this.flame.scale.setScalar(1.5 * (0.85 + Math.random() * 0.3) * (quiet ? 0.45 : 1));
+    this.flameT = quiet ? 0 : 0.035; // suppressed (all the player's guns): no flame at the muzzle
+    this.flame.rotation.z = Math.random() * 6; this.flame.scale.setScalar(1.5 * (0.85 + Math.random() * 0.3) * (quiet ? 0.45 : 1));
     this.ejectIn = 0.02;
   }
   eject(gun) {
     const c = this.cases[this.ci++ % this.cases.length];
     c.m.position.copy(gun.pivot.localToWorld(_a.set(...gun.spec.port)));
-    c.v.set(1.5 + Math.random() * 0.6, 0.8 + Math.random() * 0.5, -0.15 - Math.random() * 0.25); c.t = 0.4; // out to the right and a little forward, never into the eye c.m.visible = true;
+    c.v.set(1.5 + Math.random() * 0.6, 0.8 + Math.random() * 0.5, -0.15 - Math.random() * 0.25); c.t = 0.4; // out to the right and a little forward, never into the eye
+    c.m.visible = true;
   }
 
   update(dt, input) {

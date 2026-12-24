@@ -309,7 +309,7 @@ export class Campaign {
       }
       if (small) { const at = b.loops[1][0]; add('rifle', { ...at, yaw: 0 }, { type: 'patrol', points: b.loops[1], i: 1 }); }
       if (b.boss) {
-        if (b.tasks.some((t) => t.kind === 'boss')) { b.commander = add('boss', b.boss, { type: 'post', x: b.boss.x, z: b.boss.z, yaw: b.boss.yaw }); b.commander.gone = b.tasks.some((t) => t.kind === 'boss' && t.done); }
+        if (b.tasks.some((t) => t.kind === 'boss')) { b.commander = add('boss', b.boss, { type: 'post', x: b.boss.x, z: b.boss.z, yaw: b.boss.yaw }); const who = site(b.name) && site(b.name).chief; if (who) { b.commander.name = who; b.commander.callsign = who.split(' ').pop(); } b.commander.gone = b.tasks.some((t) => t.kind === 'boss' && t.done); }
         if (!small) { const lane = b.loops[0][4]; add('heavy', { x: lane.x, z: lane.z, yaw: 0 }, { type: 'post', x: lane.x, z: lane.z, yaw: rng() * 6 }); }
       }
     }
@@ -703,6 +703,7 @@ export class Campaign {
     const c = h.c; if (screen || !c) return false;
     return c.type === 'box' ? at.x > c.minX - 0.6 && at.x < c.maxX + 0.6 && at.z > c.minZ - 0.6 && at.z < c.maxZ + 0.6 && Math.max(c.maxX - c.minX, c.maxZ - c.minZ) < 9 && Math.min(c.maxX - c.minX, c.maxZ - c.minZ) > 0.5 : Math.hypot(at.x - c.x, at.z - c.z) < (c.r || 0) + 0.6;
   }
+  canCharge(pl, t) { return !!t.plant && !t.done && !t.armed && !(t.after && !t.after.done) && Math.hypot(t.pos.x - pl.pos.x, t.pos.z - pl.pos.z) < t.reach && Math.abs(t.pos.y - pl.pos.y) < 2.5 && this.atHand(pl, t.pos, t.screen); }
   interact(pl, dt, input) {
     const g = this.g;
     let job = null;

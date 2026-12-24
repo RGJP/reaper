@@ -1199,6 +1199,18 @@ export class Player extends Actor {
     // interaction: whatever we could drive takes priority when we're standing right next to it
     const bk = this.bike && Math.hypot(this.bike.pos.x - this.pos.x, this.bike.pos.z - this.pos.z) < 3 && Math.abs(this.bike.pos.y - this.pos.y) < 1.5 ? this.bike : g.campaign.nearestVehicle(this.pos);
     if (bk && this.adsT < 0.4 && !this.under) {
+      // the enemy's helicopter on its pad is an objective, to be stolen or blown up: a tap to fly it, held to set a charge
+      const aim = bk.heli && bk.task && !bk.task.done && g.campaign.bases.some((b) => b.tasks.includes(bk.task)) && g.campaign.canCharge(this, bk.task);
+      if (bk.heli && bk.task && bk.task.armed) { g.hud.prompt(null); g.loot.autoPickup(this); return; } // (not with a charge on it)
+      if (aim) {
+        if (input.hit('KeyE')) this.boardT = 0; else if (input.down('KeyE') && this.boardT !== undefined) this.boardT += dt;
+        if (this.boardT > 0.3 && input.down('KeyE')) { g.campaign.interact(this, dt, input); g.loot.autoPickup(this); return; }
+        if (g.campaign.hold) g.campaign.interact(this, dt, input); // (let go before it was done)
+        g.hud.prompt(`<b>E</b> Fly ${bk.name.toLowerCase()} · <b>Hold E</b> Set the charge`);
+        if (!input.down('KeyE') && this.boardT !== undefined) { const t = this.boardT; this.boardT = undefined; if (t <= 0.3) this.mount(bk); }
+        this.interactT = 0; g.loot.autoPickup(this); return;
+      }
+      this.boardT = undefined;
       g.hud.prompt(`<b>E</b> ${bk.heli ? 'Fly' : 'Drive'} ${bk.name.toLowerCase()}`);
       if (input.hit('KeyE')) this.mount(bk);
       this.interactT = 0;

@@ -131,7 +131,7 @@ export const SITES = {
     ],
   },
   'Camp Halberd': {
-    tag: 'CORVANE HEADQUARTERS // GREENWOOD',
+    tag: 'CORVANE HEADQUARTERS // GREENWOOD', chief: 'Commander Varga',
     sit: 'Corvane\'s main camp: headquarters, barracks, workshop, aid station, and a light attack helicopter on the pad. Commander Elias Varga runs the island from here. Three prisoners are caged beside the headquarters: Major Miriam Osei, who commands the Veyran team, and two of her men.',
     tasks: {
       boss: ['Eliminate Commander Varga', 'High-value target one. He brokered the sale and planned the ambush. Without him, Corvane is a set of separate garrisons.'],
@@ -159,7 +159,7 @@ export const SITES = {
     ],
   },
   'Dustline Airfield': {
-    tag: 'AIRSTRIP // SUNSCAR DESERT',
+    tag: 'AIRSTRIP // SUNSCAR DESERT', chief: 'Adrian Keller',
     sit: 'A disused airstrip in the desert: a hangar, a headquarters building, a helipad and three watchtowers. Flat, open ground. The buyer, SALTMARSH, is here with one lot of shells, crated inside the wire. Corvane is guarding him because he has not paid yet.',
     tasks: {
       boss: ['Eliminate SALTMARSH', 'High-value target two: Adrian Keller, a foreign intelligence officer. If he gets off this island he will find another seller.'],
