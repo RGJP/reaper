@@ -35,8 +35,8 @@ when nobody has for eight seconds. In such a fight he uses his MK18, and then he
 - **Loadout**: one primary (chosen in Settings, or swapped at a bivouac) and a sidearm. Pick up an
   enemy's weapon to swap. Each calibre has its own ammo (5.56, 4.6, 7.62 and 9 mm).
   Changing a magazine early keeps a round in the chamber. Z switches between semi and full auto.
-- **Aim**: the sights sway with breathing, fatigue, wounds and stance. Hold Shift to hold your breath,
-  or rest the rifle on a wall or sandbag (the kit row shows RESTED) to steady it and soften recoil.
+- **No stamina**: sprint, swim and climb flat out for as long as you like.
+- **Aim**: the sights hold where you point them. Rest the rifle on a wall or sandbag (the kit row shows RESTED) to steady it and soften recoil.
   The last three rounds in each rifle magazine are tracers.
 - **Enemies** react to rounds snapping past them: they take cover, shoot worse, and put suppressive
   fire on your last known position. They lead moving targets, and can only guess where a long, quiet

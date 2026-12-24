@@ -664,7 +664,6 @@ export class Audio {
   rackBack() { if (!this._foley('boltback')) this._clack(0, 1900, 0.5, 0.09); }
   rackFwd() { if (!this._foley('boltfwd')) { this._clack(0, 2900, 0.6, 0.05); this._clack(0.03, 1100, 0.4, 0.07); } }
   gear() { if (this.ctx) { const t = this.ctx.currentTime; this._noise(this.master, t, 0.05, 3200, 2, 0.05); this._noise(this.master, t + 0.05, 0.04, 1800, 2, 0.05); } }
-  breath() { if (this.ctx) for (let i = 0; i < 3; i++) this._noise(this.master, this.ctx.currentTime + i * 0.75, 0.45, 900, 0.7, 0.12); }
   // a fingertip on the phone's screen: a soft, dull tap (scripts/cut_taps.py)
   phoneTap() { if (this.ctx) this._sample('tap', this.master, this.ctx.currentTime, 0.5 + Math.random() * 0.25, { vary: 0.05 }); }
   // bolt cutters on a padlock, step by step (campaign.js CUT): bite, strain, snap, drop (scripts/cut_lock.py)

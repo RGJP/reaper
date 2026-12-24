@@ -575,8 +575,6 @@ export class Recon {
     }
     for (; n < this.arcs.length; n++) style(this.arcs[n], 'opacity', '0');
 
-    // stamina is not shown: running out is felt, not read off a bar
-
     // status strip and drone overlay, a few times a second
     const feed = dr.on || ((dr.phase === 'return' || dr.phase === 'stow') && this.camMix > 0.9);
     // caught: the picture dies while it is folded and stowed, and only then is the operator back

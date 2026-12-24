@@ -43,7 +43,7 @@ const TAKEDOWN = 1.15, STAB = 0.42, INTERRO = 3.4; // seconds a takedown lasts, 
 // him (his arm, pulled taut), and from his chest to his hips
 const DRAG = { walk: 2.9, reach: 0.42, back: 0.5 };
 export const LADDER = { d: 0.42, gap: 0.4, speed: 1.75, fast: 2.6, slide: 5.2 }; // stand-off from the rungs, rung spacing, climb speeds, and down the rails
-const JUMP = 5.4, TIRED = 30; // stamina to get back before sprinting again
+const JUMP = 5.4;
 
 const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3(), _t = new THREE.Vector3(); const _wp = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0), _ro = new THREE.Vector3(), _rd = new THREE.Vector3();
@@ -102,7 +102,6 @@ export class Player extends Actor {
     this.useT = 0; this.interactT = 0;
     this.stepT = 0;
     this.sprinting = false;
-    this.stamina = 100; this.winded = false; this.restT = 0;
     this.prone = false; this.eyeCur = 1.65;
     this.lean = 0; this.leanWant = 0; this.leanOff = 0;
     this.side = 1; this.sideCur = 1; // which shoulder the camera looks over
@@ -150,7 +149,7 @@ export class Player extends Actor {
     this.pos.set(x, y, z); this.vel.set(0, 0, 0);
     this.yaw = this.bodyYaw = yaw; this.pitch = -0.05;
     this.chute = null; if (this.canopy) this.canopy.visible = false;
-    this.alive = true; this.mode = 'ground'; this.health = 100; this.shield = 100; this.wounds = 0; this.legT = 0; this.deadT = 0; this.stamina = 100; this.winded = false;
+    this.alive = true; this.mode = 'ground'; this.health = 100; this.shield = 100; this.wounds = 0; this.legT = 0; this.deadT = 0;
     endSwim(this); this.crouch = this.prone = false; this.vault = null; this.reloadT = this.useT = this.adsT = 0; this.bloom = 0; this.camYawDeath = 0; this.hurtAt = this.attackedAt = -99;
     this.finisher = null; this.climb = null; this.drag = null; this.coinAim = this.fragAim = false; this.rest = null; this.restReload = false;
     // every gun, in the best fit the armoury has for it; meds topped up to issue; the gun in hand stays in hand
@@ -589,7 +588,7 @@ export class Player extends Actor {
       this.vel.set(l.nx * 2.6, 2.2, l.nz * 2.6); g.audio.cloth();
       return;
     }
-    const fast = (input.down('ShiftLeft') || input.down('ShiftRight')) && !this.winded && this.stamina > 4;
+    const fast = input.down('ShiftLeft') || input.down('ShiftRight');
     // sprinting down: boots off the rungs, clamped to the rails, and slide
     const slide = fast && f < -0.3; c.slide = damp(c.slide || 0, slide ? 1 : 0, slide ? 9 : 14, dt);
     const want = slide ? -LADDER.slide : f * (fast ? LADDER.fast : LADDER.speed);
@@ -597,7 +596,6 @@ export class Player extends Actor {
     // weight: quicker as the leg drives, slower as the next hold is taken, never a stop
     const u = (this.pos.y - l.rung0) / LADDER.gap;
     this.pos.y += c.v * (1 + 0.24 * Math.cos((u - 0.62) * Math.PI * 2) * (1 - c.slide)) * dt;
-    if (fast && f > 0) this.tire(dt * 14);
     const gy = g.physics.groundAt(ax, az, this.pos.y + 0.3, 0.15);
     // a knock for every hold taken, a boot and a hand by turns
     const ri = Math.floor(u);
@@ -752,8 +750,8 @@ export class Player extends Actor {
           else if (this.prone || (this.crouch && !inWater)) { this.prone = this.crouch = false; } // first get up
           else if (this.drag) this.dropBody();
           else if (this.onGround) {
-            this.vel.y = inWater ? JUMP * 0.7 : this.stamina > 8 ? JUMP : JUMP * 0.75;
-            this.tire(8); g.audio.jump();
+            this.vel.y = inWater ? JUMP * 0.7 : JUMP;
+            g.audio.jump();
           }
         }
         this.height = this.prone ? 0.8 : this.crouch ? 1.3 : 1.8;
@@ -843,13 +841,13 @@ export class Player extends Actor {
     this.updateCamera(dt);
   }
 
-  // Crouch, prone, sprint and the stamina that pays for it.
+  // Crouch, prone and sprint. (He never tires: he runs, swims and climbs flat out for as long as he likes.)
   updateStance(dt, input, forward) {
-    const g = this.game, hs = Math.hypot(this.vel.x, this.vel.z);
+    const g = this.game;
     const busy = this.adsT > 0.3 || this.useT > 0 || this.vault || g.time - this.lastShot < 0.3;
     // down out of a run: he stays down until the sprint is let go of and asked for again
     if (!input.down('ShiftLeft') || !forward || !(this.crouch || this.prone)) this.noRun = false;
-    let sprint = input.down('ShiftLeft') && forward && !this.noRun && !busy && !this.winded && this.landT <= 0;
+    let sprint = input.down('ShiftLeft') && forward && !this.noRun && !busy && this.landT <= 0;
     if (this.wasFlat) { // down again when the job is done, unless he has other ideas
       if (input.hit('KeyC') || input.hit('KeyX') || input.hit('ControlLeft') || input.hit('Space') || sprint || !this.crouch || this.prone) this.wasFlat = false;
       else if (g.time - this.kneltAt > 0.35 && this.onGround) { this.wasFlat = false; this.prone = this.crouch = true; g.audio.cloth(); }
@@ -866,17 +864,7 @@ export class Player extends Actor {
     if (sprint && (this.crouch || this.prone)) this.crouch = this.prone = false;
     this.sprinting = sprint;
     this.landT = Math.max(0, this.landT - dt); this.knifeT = Math.max(0, this.knifeT - dt); this.touchT = Math.max(0, (this.touchT || 0) - dt);
-
-    // holding your breath while aiming uses the same lungs
-    if (!input.down('ShiftLeft')) this.spent = false; else if (this.winded) this.spent = true; // run out of breath and the key has to be pressed again
-    if (this.sprinting && hs > SPEED.jog) this.tire(8 * dt);
-    this.restT -= dt;
-    if (this.restT <= 0) this.stamina = Math.min(100, this.stamina + (hs > 1 ? 13 : 22) * dt);
-    if (this.stamina <= 0 && !this.winded) { this.winded = true; g.audio.breath(); }
-    if (this.stamina > TIRED) this.winded = false;
-
   }
-  tire(n) { this.stamina = Math.max(0, this.stamina - n); this.restT = 0.7; }
 
   // In the water over his waist.
   swim(dt, input, mx, mz, moving, f, fx, fz) {
@@ -887,7 +875,7 @@ export class Player extends Actor {
       else if (this.diving) this.diveAt = -9;
       else if (this.swimK > 0.5) { this.diveAt = -9; g.hud.toast('Too shallow to dive', 1.5); }
     }
-    const hard = this.sprinting && moving; if (hard) this.tire(5 * dt);
+    const hard = this.sprinting && moving;
     if (this.diving) { // wherever the view points, forward; sideways and back from that
       const cp = Math.cos(this.pitch), s = (input.down('KeyD') ? 1 : 0) - (input.down('KeyA') ? 1 : 0); _wp.set(fx * cp * f - fz * s, Math.sin(this.pitch) * f, fz * cp * f + fx * s); if (moving) _wp.normalize();
       const k = moveDive(this, dt, g.world, g.physics, _wp, hard, input.down('KeyC') || input.down('ControlLeft'), input.down('Space'));
@@ -947,7 +935,7 @@ export class Player extends Actor {
       }
       this.vault = { t: 0, dur: over ? 0.6 : 0.3 + rise * 0.27, from: p.clone(), to, top, over, dx, dz, edge: d - 0.12 }; // edge: how far ahead its near face is
       this.crouch = false; this.reloadT = 0; this.useT = 0;
-      this.vel.set(0, 0, 0); this.tire(7);
+      this.vel.set(0, 0, 0);
       this.game.audio.gear(); this.game.audio.cloth();
       return true;
     }

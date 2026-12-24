@@ -739,7 +739,7 @@ export class Campaign {
       if (job.camp) {
         g.audio.cloth();
         pl.startRest(() => { // a few seconds sat at the fire, then patched up and restocked
-          pl.health = 100; pl.stamina = 100; pl.wounds = 0; pl.legT = 0; pl.shield = 100; pl.resupply(); pl.grenades = Math.max(pl.grenades, GRENADES); pl.smokes = Math.max(pl.smokes, GRENADES); pl.flashes = Math.max(pl.flashes, GRENADES);
+          pl.health = 100; pl.wounds = 0; pl.legT = 0; pl.shield = 100; pl.resupply(); pl.grenades = Math.max(pl.grenades, GRENADES); pl.smokes = Math.max(pl.smokes, GRENADES); pl.flashes = Math.max(pl.flashes, GRENADES);
           g.hud.toast(`Rested: wounds treated, plates replaced, ammunition and grenades resupplied`, 3); g.audio.heal(); this.store();
         });
       } else if (job.t.plant) {
