@@ -98,6 +98,7 @@ Ground, rock, bark, buildings, trees, ferns and grass are made from photographed
 one sheet (`src/flora.js`), the clouds are from photographed skies (`scripts/bake_sky.py`), the animals wear
 layers of photographed fibre (`src/beasts.js`), and distant trees are pictures of the near ones taken at load. The Performance
 preset loads the surfaces at half size and leaves out the finishing pass.
+The moon is NASA's own map of it, from the [CGI Moon Kit](https://svs.gsfc.nasa.gov/4720) (public domain; `scripts/bake_moon.py`).
 
 One sees right across the island: within about 250 m everything is drawn in full, and beyond that each 80 m square of land is one plain,
 untextured lump of ground, trees and buildings, all of them drawn in two calls (`src/horizon.js`). A scope brings back the real thing where it points.

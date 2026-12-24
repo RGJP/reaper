@@ -43,7 +43,11 @@ surfA.value.colorSpace = fineA.value.colorSpace = THREE.SRGBColorSpace;
 export const cloudMap = new THREE.DataTexture(new Uint8Array([0, 0, 128, 255]), 1, 1); cloudMap.needsUpdate = true;
 // (The heavy deck comes as a small picture of its own: in one with the others, their edges showed in it as thin outlines.)
 const picture = (url) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = url; });
-export const loadSky = (base = './') => Promise.all(['sky', 'deck'].map((k) => picture(`${base}surf/${k}.webp`))).then(([im, deck]) => {
+// the moon (scripts/bake_moon.py): a plain grey disc until it has loaded
+export const moonMap = new THREE.Texture(); moonMap.colorSpace = THREE.SRGBColorSpace; moonMap.anisotropy = 4;
+{ const c = document.createElement('canvas'); c.width = c.height = 4; const x = c.getContext('2d'); x.fillStyle = '#c4c4c0'; x.fillRect(0, 0, 4, 4); moonMap.image = c; moonMap.needsUpdate = true; }
+export const loadSky = (base = './') => Promise.all(['sky', 'deck', 'moon'].map((k) => picture(`${base}surf/${k}.webp`))).then(([im, deck, moon]) => {
+  if (moon) { moonMap.dispose(); moonMap.image = moon; moonMap.needsUpdate = true; }
   if (!im) return false;
   {
     const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d', { willReadFrequently: true });

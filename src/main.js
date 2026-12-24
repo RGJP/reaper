@@ -484,7 +484,7 @@ class Game {
     this.sunDir.set(...t.dir).normalize(); this.sun.color.set(t.sun); this.sun.intensity = t.si * wx.sun;
     this.hemi.color.set(t.sky); (this.hemiCol || (this.hemiCol = new THREE.Color())).copy(this.hemi.color); this.hemi.groundColor.set(t.ground); this.hemi.intensity = this.hemiBase = t.hi * wx.hemi; this.world.skyUniforms.uCover.value = wx.cover;
     this.airSun = this.sun.color.clone(); this.airSky = this.hemi.color.clone(); this.airGround = this.hemi.groundColor.clone(); // (as they are above water: underwater.js tints them)
-    const u = this.world.skyUniforms; u.sunDir.value.copy(this.sunDir); u.top.value.set(t.top); u.mid.value.set(t.mid);
+    const u = this.world.skyUniforms; u.sunDir.value.copy(this.sunDir); u.uMoon.value = t.night ? 1 : 0; u.top.value.set(t.top); u.mid.value.set(t.mid);
     { const k = 1.6 * (t.light ?? 1) ** 1.5 * (1 - smoothstep(0.05, 0.6, wx.cover || 0)), m = 1 - (t.light ?? 1); u.uGlint.value.setRGB(k * (1 - 0.3 * m), k * (0.9 - 0.08 * m), k * (0.7 + 0.3 * m)); } // no sun or moon on the water through a closed sky
     this.exposure = t.exp * (wx.exp || 1); this.setOptic(this.optic); this.sun.shadow.needsUpdate = true;
     this.windowsLit(); // lit windows after dark

@@ -7,7 +7,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { painted, vertexMat, fineMat, roomLit } from './merge.js';
 import { buildBase } from './bases.js';
 import { AT, DECK, HARBOUR, QUAY, SHORE, builtOver, dredge, inBerth, inTunnel, shoreline, walled, yard } from './harbour.js';
-import { ANY_GLSL, cloudMap, noiseMap, rockMaterial, surfUniforms, SURF_GLSL, LAY } from './surface.js';
+import { ANY_GLSL, cloudMap, moonMap, noiseMap, rockMaterial, surfUniforms, SURF_GLSL, LAY } from './surface.js';
 import { SURF, SURF_MEAN } from './surfdata.js';
 import { ROCKS } from './rockdata.js';
 import { dressHouse } from './facade.js';
@@ -904,10 +904,10 @@ export class World {
       uniforms: {
         uNoise: { value: noiseMap }, uTime: { value: 0 }, uSky: { value: cloudMap },
         top: { value: new THREE.Color('#3f6f9f') }, mid: { value: new THREE.Color('#93b1c8') }, bottom: { value: new THREE.Color('#dcefff') },
-        sunDir: { value: new THREE.Vector3(0.45, 0.75, 0.35).normalize() }, uCover: { value: 0 }, uLight: { value: 1 }, uThermal: { value: 0 }, uGlint: { value: new THREE.Color(1.6, 1.44, 1.12) }, // (the last: what the water throws back of the sun or the moon)
+        sunDir: { value: new THREE.Vector3(0.45, 0.75, 0.35).normalize() }, uCover: { value: 0 }, uLight: { value: 1 }, uMoon: { value: 0 }, uMoonMap: { value: moonMap }, uThermal: { value: 0 }, uGlint: { value: new THREE.Color(1.6, 1.44, 1.12) }, // (the last: what the water throws back of the sun or the moon)
       },
       vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: `uniform sampler2D uNoise, uSky; uniform float uTime, uCover, uLight, uThermal; uniform vec3 top; uniform vec3 mid; uniform vec3 bottom; uniform vec3 sunDir; varying vec3 vP;
+      fragmentShader: `uniform sampler2D uNoise, uSky, uMoonMap; uniform float uTime, uCover, uLight, uThermal, uMoon; uniform vec3 top; uniform vec3 mid; uniform vec3 bottom; uniform vec3 sunDir; varying vec3 vP;
         void main(){
           float h = vP.y;
           vec3 c = mix(mid, top, smoothstep(0.0, 0.65, h));
@@ -918,7 +918,7 @@ export class World {
           float el = asin(clamp(h, 0.0, 1.0)) * 0.63662, az0 = atan(vP.z, vP.x) * 0.159155;
           vec3 sk = textureLod(uSky, vec2(az0 + uTime * 0.00012, 0.002 + el * 0.996), 0.0).rgb, dk = textureLod(uSky, vec2(-az0 + uTime * 0.0002, 0.002 + el * 0.996), 0.0).rgb;
           float cover = mix(sk.r, 1.0, smoothstep(0.15, 0.85, uCover)) * smoothstep(0.0, 0.05, h) * mix(0.6 + 0.4 * uCover, 1.0, smoothstep(0.03, 0.22, h));
-          c += mix(vec3(0.75,0.8,0.9), vec3(1.0,0.9,0.68), uLight) * (pow(s, 900.0) * 3.0 * (1.0 - cover) + (pow(s, 12.0) * 0.18 + pow(s, 3.0) * 0.06) * uLight) * (1.0 - uCover * 0.85);
+          c += mix(vec3(0.75,0.8,0.9), vec3(1.0,0.9,0.68), uLight) * (pow(s, 900.0) * 3.0 * (1.0 - cover) * (1.0 - uMoon) + (pow(s, 12.0) * 0.18 + pow(s, 3.0) * 0.06) * uLight) * (1.0 - uCover * 0.85);
           // lit by the sun of the hour: its colour on the bright side, the sky's own in the shade, brighter toward the sun
           vec3 sunC = mix(vec3(1.0, 0.98, 0.94), bottom * 1.25, 0.45 * (1.0 - smoothstep(0.1, 0.55, sunDir.y)) + 0.12);
           vec3 cl = mix(mix(top, bottom, 0.62) * 0.82, sunC, smoothstep(0.12, 0.95, sk.g)) + sunC * pow(s, 8.0) * 0.35 * (1.0 - sk.r * 0.6);
@@ -927,6 +927,13 @@ export class World {
           // stars, where the night sky is clear
           vec3 sq = floor(vP * 420.0); float star = step(0.9982, fract(sin(dot(sq, vec3(12.9898, 78.233, 37.719))) * 43758.5453));
           c += star * (1.0 - uLight) * smoothstep(0.04, 0.3, h) * (0.5 + 0.5 * fract(sq.x * 0.37 + sq.z * 0.11)) * 0.9;
+          // the moon: full, with a clean edge, and only a breath of light in the air round it
+          if (uMoon > 0.0 && s > 0.9) {
+            vec3 mx = normalize(cross(sunDir, vec3(0.0, 1.0, 0.0))), my = cross(mx, sunDir); mat2 tilt = mat2(0.94, 0.342, -0.342, 0.94);
+            vec2 mq = tilt * vec2(dot(normalize(vP), mx), dot(normalize(vP), my)) / 0.033; float mr = length(mq), px = max(fwidth(mr), 0.004);
+            c += vec3(0.6, 0.68, 0.85) * uMoon * (0.05 * exp(-max(mr - 1.0, 0.0) * 1.3) + 0.02 * exp(-mr * 0.28));
+            c = mix(c, texture2D(uMoonMap, mq * 0.4925 + 0.5).rgb, uMoon * (1.0 - smoothstep(1.0 - px, 1.0 + px * 0.5, mr)));
+          }
           c = mix(c, cl, cover * 0.96);
           // far ranges across the water, half lost in the haze (no mipmaps: the angle jumps once round)
           float az = atan(vP.z, vP.x) * 0.1592;

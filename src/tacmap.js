@@ -11,7 +11,7 @@ export const REACH = 960; // how far out from the middle there is anything to go
 const SPAN = REACH * 2 + 50, ZOOM = 9, HOLD = 2000; // metres across the open map before zooming in, how far in it goes
 const FONT = 'Bahnschrift, "Roboto Condensed", Arial, sans-serif';
 const PX = 4; // painted pixels to a square of the ground, either way
-const AMBER = '255,200,70';
+const TASK = '255,132,0', YELLOW = '#ffe81f', CAMP = '#e8dcbc'; // what there is to do: orange. A marked enemy who is looking for something: yellow
 // the sea by how deep it is: metres, then the colour
 const DEEP = [[0, 146, 204, 198], [1.5, 92, 174, 186], [5, 50, 128, 160], [10, 32, 94, 134], [16, 23, 70, 108], [30, 15, 48, 80], [62, 8, 28, 52]];
 const LINES = [28.4, 53.6, 83.3, 106.4]; // how far out from the shore the bed lies 2, 5, 10 and 15 m down
@@ -236,7 +236,7 @@ export class TacMap {
       if (full || s < 0.7) { ctx.beginPath(); ctx.rect(x - r, y - r * 0.72, r * 2, r * 1.44); ctx.fillStyle = '#2f9e58'; ctx.fill(); ctx.strokeStyle = '#eafff0'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.beginPath(); ctx.moveTo(x - r, y - r * 0.72); ctx.lineTo(x + r, y + r * 0.72); ctx.moveTo(x + r, y - r * 0.72); ctx.lineTo(x - r, y + r * 0.72); ctx.lineWidth = 1; ctx.stroke(); }
       if (full) { ctx.font = 'bold 11px Arial, sans-serif'; ctx.textAlign = 'center'; const v = y - Math.max(h, r) - 6; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.strokeText(p.name, x, v); ctx.fillStyle = '#7df0a6'; ctx.fillText(p.name, x, v); }
     }
-    for (const c of C.camps) { const x = X(c.x), y = Y(c.z), r = full ? 6 : 4.5; if (!seen(x, y)) continue; ctx.fillStyle = '#e0a63a'; ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y + r * 0.8); ctx.lineTo(x - r, y + r * 0.8); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#14181a'; ctx.lineWidth = 1; ctx.stroke(); }
+    for (const c of C.camps) { const x = X(c.x), y = Y(c.z), r = full ? 6 : 4.5; if (!seen(x, y)) continue; ctx.fillStyle = CAMP; ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y + r * 0.8); ctx.lineTo(x - r, y + r * 0.8); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#14181a'; ctx.lineWidth = 1; ctx.stroke(); }
 
     const bk = g.player.bike;
     if (bk && bk !== g.player.ride && g.player.alive) this.craft(ctx, 'bike', X(bk.pos.x), Y(bk.pos.z), bk.yaw || 0, Math.max(full ? 9.5 : 7.5, 1.1 * s) / 10);
@@ -251,7 +251,7 @@ export class TacMap {
     // marked enemies stay on the map until they are dead. Steady red: going about his business. Yellow: investigating
     // something. Red and slowly flashing: alerted, in the fight.
     const flash = (t * 1000) % 1200 < 700;
-    for (const b of g.recon.marks.keys()) if (b.alive) { const hot = b.state === 'combat'; man(X(b.pos.x), Y(b.pos.z), b.yaw, b.state === 'calm' || hot ? '#e8432c' : '#f0b030', hot && !flash ? 0.22 : 1); }
+    for (const b of g.recon.marks.keys()) if (b.alive) { const hot = b.state === 'combat'; man(X(b.pos.x), Y(b.pos.z), b.yaw, b.state === 'calm' || hot ? '#e8432c' : YELLOW, hot && !flash ? 0.22 : 1); }
     // enemies heard firing and not marked: where the shots came from, ringed, full for 3 s, then fading out over the next 5
     for (const [b, sh] of g.recon.shots) {
       const age = g.time - sh.t; if (!b.alive || age > 8) { g.recon.shots.delete(b); continue; } if (g.recon.marks.has(b)) continue; // tracked already
@@ -270,8 +270,8 @@ export class TacMap {
       const there = focus && C.dist(focus) < focus.poi.half + 25, marks = there ? focus.tasks.filter((k) => !k.done).map((k) => (k.kind === 'boss' ? focus.boss : k.pos)) : [lit.poi];
       if (there && cur && cur !== focus) marks.push(cur.poi);
       for (const p of marks) {
-        if (!p) continue; const q = rim(X(p.x), Y(p.z), full ? 16 : 9), r = full ? 4.5 : 2.5; // (a small plain yellow dot, with a thin dark edge to stand out on any ground)
-        ctx.fillStyle = `rgb(${AMBER})`; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = full ? 1.2 : 0.8; ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, 7); ctx.fill(); ctx.stroke(); notch(q, r + 3, `rgb(${AMBER})`);
+        if (!p) continue; const q = rim(X(p.x), Y(p.z), full ? 16 : 9), r = full ? 4.5 : 2.5; // (a small plain orange dot, with a thin dark edge to stand out on any ground)
+        ctx.fillStyle = `rgb(${TASK})`; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = full ? 1.2 : 0.8; ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, 7); ctx.fill(); ctx.stroke(); notch(q, r + 3, `rgb(${TASK})`);
       }
     }
 
@@ -325,7 +325,7 @@ export class TacMap {
     if (x > ctx.canvas.width || y > ctx.canvas.height || x + w < 0 || y + h < 0) return;
     ctx.fillStyle = 'rgba(84,98,108,0.62)'; ctx.fillRect(x, y, w, h); ctx.strokeStyle = 'rgba(20,30,38,0.4)'; ctx.lineWidth = Math.max(0.6, 0.7 * s); ctx.beginPath(); for (let i = 1; i < 6; i++) { ctx.moveTo(x + w * i / 6, y); ctx.lineTo(x + w * i / 6, y + h); } ctx.stroke();
     ctx.strokeStyle = '#a9b6be'; ctx.lineWidth = t; ctx.strokeRect(x, y, w, h);
-    B.doors.forEach((d, i) => { const at = i ? x : x + w, mid = Y(AT.z + (i ? DOCK : cz)), r = Math.max(d.half * s, i ? 3 : 0); ctx.fillStyle = d.k > 0.5 ? '#1d3344' : `rgb(${AMBER})`; ctx.fillRect(at - t * 0.75, mid - r, t * 1.5, r * 2); });
+    B.doors.forEach((d, i) => { const at = i ? x : x + w, mid = Y(AT.z + (i ? DOCK : cz)), r = Math.max(d.half * s, i ? 3 : 0); ctx.fillStyle = d.k > 0.5 ? '#1d3344' : '#ffc846'; ctx.fillRect(at - t * 0.75, mid - r, t * 1.5, r * 2); });
   }
 
   // an alarm: a red bell with a white ! on it, ringing to both sides; shot out, it is grey, silent and struck through
@@ -342,12 +342,12 @@ export class TacMap {
   // what the signs mean, down the right
   margin(ctx, W, H) {
     if (W < H * 1.55) return;
-    const rows = [['You', '#1f86ff', 'arrow'], ['Active mission', `rgb(${AMBER})`, 'spot'], ['Mission', '#c8402c', 'dia'], ['Mission done', '#5f9a5a', 'dia'], ['Bivouac', '#e0a63a', 'tri'], ['Friendly post', '#2f9e58', 'cp'], ['Alarm', '', 'bell'], ['4x4', '', 'truck'], ['Helicopter', '', 'heli'], ['Boat', '', 'boat'], ['Motorbike', '', 'bike'], ['Sea mine', '#14181a', 'mine']], w = 118, x0 = W - w - 34, y0 = H - rows.length * 17 - 40;
+    const rows = [['You', '#1f86ff', 'arrow'], ['Active mission', `rgb(${TASK})`, 'spot'], ['Mission', '#c8402c', 'dia'], ['Mission done', '#5f9a5a', 'dia'], ['Bivouac', CAMP, 'tri'], ['Friendly post', '#2f9e58', 'cp'], ['Enemy', '#e8432c', 'man'], ['Enemy searching', YELLOW, 'man'], ['Alarm', '', 'bell'], ['4x4', '', 'truck'], ['Helicopter', '', 'heli'], ['Boat', '', 'boat'], ['Motorbike', '', 'bike'], ['Sea mine', '#14181a', 'mine']], w = 132, x0 = W - w - 34, y0 = H - rows.length * 17 - 40;
     ctx.fillStyle = 'rgba(7,14,18,0.72)'; ctx.fillRect(x0, y0, w, rows.length * 17 + 10); ctx.textAlign = 'left';
     rows.forEach(([n, c, k], i) => {
       const a = x0 + 14, b = y0 + 14 + i * 17; if (!c) { if (k === 'bell') this.bell(ctx, a, b, 0.62, false); else this.craft(ctx, k, a, b, k === 'heli' ? 0.5 : -0.9, k === 'heli' ? 0.8 : 0.72); ctx.fillStyle = '#e6e8e1'; ctx.fillText(n, a + 13, b + 3.5); return; } ctx.beginPath();
       if (k === 'arrow') { ctx.moveTo(a, b - 6); ctx.lineTo(a + 5, b + 5); ctx.lineTo(a, b + 2.5); ctx.lineTo(a - 5, b + 5); } else if (k === 'dia') { ctx.moveTo(a, b - 5); ctx.lineTo(a + 5, b); ctx.lineTo(a, b + 5); ctx.lineTo(a - 5, b); } else if (k === 'tri') { ctx.moveTo(a, b - 5); ctx.lineTo(a + 5, b + 4); ctx.lineTo(a - 5, b + 4); } else if (k === 'cp') ctx.rect(a - 6, b - 4, 12, 8); else ctx.arc(a, b, k === 'spot' ? 4 : 3, 0, 7);
-      ctx.closePath(); ctx.fillStyle = c; ctx.fill(); ctx.strokeStyle = k === 'mine' ? '#ff785f' : k === 'spot' ? 'rgba(0,0,0,0.75)' : 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.closePath(); ctx.fillStyle = c; ctx.fill(); ctx.strokeStyle = k === 'mine' ? '#ff785f' : k === 'spot' || k === 'man' ? 'rgba(0,0,0,0.75)' : 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1; ctx.stroke();
       ctx.fillStyle = '#e6e8e1'; ctx.fillText(n, a + 13, b + 3.5);
     });
   }
