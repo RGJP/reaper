@@ -74,9 +74,9 @@ export class Mate extends Actor {
   // The word is given: the round is on its way at once.
   execute() { const m = this.held; if (m && !m.due) m.due = this.game.time + Math.min(0.12, m.b.pos.distanceTo(this.pos) / WEAPONS[GUN].mv); return !!m; }
   clearMark() { if (this.held && !this.held.due) { this.marks.length = 0; this.game.audio.click(); this.say('Copy, standing down.', true); } }
-  say(line, force = false) {
+  say(line, force = false, warn = false) {
     const g = this.game; if (!force && g.time - (this.saidAt ?? -99) < 7) return;
-    this.saidAt = g.time; g.hud.toast(`${MATE}: \u201c${line}\u201d`, 1.8);
+    this.saidAt = g.time; const s = `${MATE}: \u201c${line}\u201d`; if (warn) g.hud.warn(s); else if (force) g.hud.toast(s); else g.hud.chatter(s);
   }
   updateMarks() {
     const g = this.game, def = WEAPONS[GUN];

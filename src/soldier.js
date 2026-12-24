@@ -376,7 +376,7 @@ export class Soldier extends Actor {
     let line = typeof lines === 'string' ? lines : lines[(this.rng() * lines.length) | 0];
     line = line.replace('{dir}', this.bearingTo(pl.pos));
     g.audio.voice(line, this.callsign, { pos: this.pos });
-    if (g.settings.subtitles) g.hud.toast(`${this.callsign ? this.callsign + ': ' : ''}\u201c${line}\u201d`, 2.2); // for play with the sound off
+    if (g.settings.subtitles) g.hud.chatter(`${this.callsign ? this.callsign + ': ' : ''}\u201c${line}\u201d`, 2.2); // for play with the sound off
   }
   // Which way something is from him, as he would call it.
   bearingTo(p) {

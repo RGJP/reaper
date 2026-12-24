@@ -64,24 +64,28 @@ export class HUD {
   blackout(v) { this.blackV = v; this.blackRate = 0; }
   unblack(sec) { this.blackRate = 1 / sec; }
 
-  // Messages: one at a time, in one place high on the screen, each long enough to read. Banners, centre
-  // messages and toasts all wait their turn; the same message twice is shown once, and if small notes pile
-  // up the oldest of them are skipped (the big ones never are).
-  banner(text, color = '#fff') { this._say('banner', [text, color], 3.0, true); }
-  center(text, sub = '') { this._say('center', [text, sub], sub ? 3.2 : 2.6, true); }
-  toast(text, secs = 1.8) { this._say('toast', [text], Math.max(2.3, secs), false); }
-  _say(kind, args, dur, big) {
-    const q = this.msgQ || (this.msgQ = []), key = kind + '|' + args.join('|');
-    if (this.msgNow === key || q.some((m) => m.key === key)) return;
-    if (!big) { const small = q.filter((m) => !m.big); if (small.length >= 3) q.splice(q.indexOf(small[0]), 1); }
-    q.push({ kind, args, dur, key, big });
-    if (!this.msgBusy) this._nextMsg();
+  // Messages: one at a time, in one place high on the screen, and always the newest: it takes the place of whatever
+  // is showing at once, so nothing is ever read after it has stopped being true. Only the first moment of a message is
+  // kept from lesser ones (rank: 0 chatter, 1 a note, 2 a banner, 3 a warning): chatter is dropped then, and of the
+  // rest the latest waits out that moment.
+  banner(text, color = '#fff') { this._say('banner', [text, color], 3.0, 2); }
+  center(text, sub = '') { this._say('center', [text, sub], sub ? 3.2 : 2.6, 2); }
+  toast(text, secs = 1.8) { this._say('toast', [text], Math.max(2.3, secs), 1); }
+  chatter(text, secs = 2.3) { this._say('toast', [text], secs, 0); }
+  warn(text, secs = 1.6) { this._say('toast', [text], secs, 3); }
+  _say(kind, args, dur, rank) {
+    const key = kind + '|' + args.join('|'), now = this.msgNow, m = { kind, args, dur, key, rank };
+    if (now && now.key === key) return;
+    const left = now ? now.at + 1200 - performance.now() : 0;
+    if (now && rank < now.rank && left > 0) {
+      if (rank && !(this.msgNext && this.msgNext.rank > rank)) { this.msgNext = m; clearTimeout(this.msgWait); this.msgWait = setTimeout(() => this._show(this.msgNext), left); }
+      return;
+    }
+    this._show(m);
   }
-  _nextMsg() {
-    const m = this.msgQ.shift();
-    if (!m) { this.msgBusy = false; this.msgNow = null; return; }
-    this.msgBusy = true; this.msgNow = m.key;
-    const d = this.msgQ.length >= 2 ? Math.max(1.8, m.dur * 0.75) : m.dur; // a little quicker when more are waiting
+  _show(m) {
+    clearTimeout(this.msgWait); clearTimeout(this.msgEnd); this.msgNext = null;
+    this.msgNow = m; m.at = performance.now(); const d = m.dur;
     // one look for every message (alarm, site cleared, objective done, hints): the toast panel. A banner may carry
     // an accent colour, shown as a stripe down its left edge; a centre message has a second, smaller line.
     const t = document.createElement('div'); t.className = 'toast';
@@ -91,8 +95,7 @@ export class HUD {
     } else t.textContent = m.args[0];
     if (m.kind === 'banner' && m.args[1] && !/^#(fff|ffffff|e6e8e1)$/i.test(m.args[1])) { t.classList.add('accent'); t.style.setProperty('--accent', m.args[1]); }
     t.style.animationDuration = d + 's';
-    this.el.toasts.replaceChildren(t); setTimeout(() => t.remove(), d * 1000);
-    setTimeout(() => this._nextMsg(), d * 1000 + 180);
+    this.el.toasts.replaceChildren(t); this.msgEnd = setTimeout(() => { t.remove(); this.msgNow = null; }, d * 1000);
   }
 
   renderHotbar(pl) {

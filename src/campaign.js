@@ -1070,7 +1070,7 @@ export class Campaign {
         } else p.addScaledVector(f.v, dt);
       }
       // one coming in: Two calls it (without him, only what the player could see for himself is said)
-      if (f.enemy && !f.warned && g.player.alive && p.distanceTo(g.player.pos) < 10 && (g.mate.on || this.inSight(p))) { f.warned = true; if (g.mate.on) g.mate.say(['Grenade! Move!', 'Frag! Get clear!', 'Grenade, close! Go!'][(Math.random() * 3) | 0], true); else g.hud.toast('Grenade!', 1.5); }
+      if (f.enemy && !f.warned && g.player.alive && p.distanceTo(g.player.pos) < 10 && (g.mate.on || this.inSight(p))) { f.warned = true; if (g.mate.on) g.mate.say(['Grenade! Move!', 'Frag! Get clear!', 'Grenade, close! Go!'][(Math.random() * 3) | 0], true, true); else g.hud.warn('Grenade!'); }
       if (f.kind !== 'frag' && f.kind && !f.coin && !f.still && sp > 0.3) f.m.rotation.z += dt * sp; // a canister tumbles in flight
       if (!f.orb && !f.coin && f.kind !== 'smoke' && f.t < 1) this.beacon(f); // about to go off in the air
       if (f.orb) {

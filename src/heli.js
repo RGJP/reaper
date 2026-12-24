@@ -159,7 +159,7 @@ export class Helicopter {
   fail() {
     if (this.dead || this.falling) return;
     if (this.landed) this.wreck(true);
-    else { this.falling = true; if (this.rider) this.game.hud.toast(`MAYDAY MAYDAY — going down! ${TOUCH ? 'USE' : 'E'} to bail out`, 3.5); }
+    else { this.falling = true; if (this.rider) this.game.hud.warn(`MAYDAY MAYDAY — going down! ${TOUCH ? 'USE' : 'E'} to bail out`, 3.5); }
   }
   wreck(explode = true) {
     if (this.firing) { this.firing = false; this.game.audio.setMinigun(false); } // the gun dies with it
