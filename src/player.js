@@ -293,7 +293,7 @@ export class Player extends Actor {
     const c = P.blockedAt(x, z, W.heightAt(x, z), 0.4); if (c && (c.type !== 'box' || Math.min(c.maxX - c.minX, c.maxZ - c.minZ) < 1.5)) ({ x, z } = g.campaign.openGround({ x, z }));
     this.dropTo = { x, z }; this.pos.set(x, Math.max(P.groundAt(x, z, 1e4), W.waterLevel(x, z)) + 80, z); this.vel.set(0, -5, 0);
     this.yaw = this.bodyYaw = this.chuteYaw = Math.atan2(x, z); this.pitch = -0.35; // (looking inland, and down)
-    this.mode = 'ground'; this.onGround = false; this.crouch = this.prone = false; this.chute = 'open'; this.chuteT = 2; this.chuteBank = 0;
+    this.mode = 'ground'; this.onGround = false; this.crouch = this.prone = false; this.chute = 'open'; this.chuteT = 2; this.chuteBank = this.chutePitch = this.turnT = 0;
     g.audio.setEngine(0, 0); g.audio.chute(); g.hud.blackout(1); g.hud.unblack(0.9); // (out of the dark, while the ground there is brought in)
   }
   // Free fall, belly to earth, tracking where you look; then under a steerable ram-air canopy.
@@ -309,22 +309,24 @@ export class Player extends Actor {
       const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = -fz, rz = fx, sp = f > 0 ? 15 : f < 0 ? 0 : 3;
       toward(fx * sp + rx * s * 5, fz * sp + rz * s * 5, 4);
       this.chuteYaw = this.bodyYaw;
-      if (input.hit('Space')) { this.chute = 'open'; this.chuteT = 0; this.chuteBank = 0; this.chuteYaw = this.yaw; g.audio.chute(); }
+      if (input.hit('Space')) { this.chute = 'open'; this.chuteT = 0; this.chuteBank = this.chutePitch = 0; this.chuteYaw = this.yaw; g.audio.chute(); }
       g.hud.prompt(`<b>Space</b> Open parachute &nbsp; <b>${Math.round(alt)}</b> m`, true);
     } else {
-      // canopy: A/D pull a toggle and turn, W lets it run fast and steep, S brakes; S near the ground flares
+      // canopy: A/D pull a toggle and turn; W noses it over into a steep dive, eased off in time by itself near the ground;
+      // S hauls both toggles down: it all but stops in the air, and sinks slowly
       this.chuteT += dt;
-      const o = Math.min(1, this.chuteT / 1.4), flare = f < 0 && alt < 8;
-      this.chuteYaw -= s * 0.95 * dt * o; const br = flare ? 1 : f < 0 ? 0.6 : 0; this.toggles = [Math.max(br, s < 0 ? 0.75 : 0), Math.max(br, s > 0 ? 0.75 : 0)];
+      const o = Math.min(1, this.chuteT / 1.4), over = this.pos.y - Math.max(P.groundAt(this.pos.x, this.pos.z, this.pos.y + 0.5), W.waterLevel(this.pos.x, this.pos.z));
+      this.chuteYaw -= s * 0.95 * dt * o; const br = f < 0 ? 1 : 0; this.toggles = [Math.max(br, s < 0 ? 0.75 : 0), Math.max(br, s > 0 ? 0.75 : 0)];
       const fx = -Math.sin(this.chuteYaw), fz = -Math.cos(this.chuteYaw);
-      const run = flare ? 3 : f > 0 ? 15 : f < 0 ? 5 : 10, sink = flare ? 1.6 : f > 0 ? 7.5 : f < 0 ? 3.8 : 5 + Math.abs(s) * 1.5;
-      // dropped from the map he hangs over his spot, and is brought back to it as long as he has not steered well away
-      const T = this.dropTo, ox = T ? T.x - this.pos.x : 0, oz = T ? T.z - this.pos.z : 0, away = Math.hypot(ox, oz);
-      if (T && f <= 0) { const v = away < 30 ? Math.min(5, away * 1.5) / (away || 1) : 0; toward(ox * v, oz * v, 12); }
-      else toward(fx * run, fz * run, 2 + 10 * o * o);
-      this.vel.y += clamp(-sink - this.vel.y, -30 * dt, 32 * dt * o); // the opening shock, then a steady descent
+      const run = f > 0 ? 9 : f < 0 ? 0.5 : 10, sink = f > 0 ? Math.min(22, 5 + Math.max(0, over - 3) * 0.9) : f < 0 ? 1.8 : 5 + Math.abs(s) * 1.5;
+      // dropped from the map he hangs over his spot, diving and braking too, until he turns away from it to fly on by himself
+      const T = this.dropTo; if (T && s && !f) { if ((this.turnT += dt) > 0.7) this.dropTo = null; } else this.turnT = 0;
+      if (T) { const ox = T.x - this.pos.x, oz = T.z - this.pos.z, away = Math.hypot(ox, oz), v = Math.min(5, away * 1.5) / (away || 1); toward(ox * v, oz * v, 12); }
+      else toward(fx * run, fz * run, (f < 0 ? 6 : 2) + 12 * o * o);
+      this.vel.y += clamp(-sink - this.vel.y, -18 * dt, 32 * dt * o); // the opening shock, then a steady descent
+      this.chutePitch = damp(this.chutePitch, f > 0 ? -0.6 * clamp((sink - 5) / 12, 0, 1) : f < 0 ? 0.24 * clamp(Math.hypot(this.vel.x, this.vel.z, this.vel.y + 1.8) / 6, 0.3, 1) : 0, 4, dt);
       this.chuteBank = damp(this.chuteBank, -s * 0.38, 3, dt);
-      g.hud.prompt(`<b>A/D</b> steer &nbsp; <b>W</b> dive &nbsp; <b>S</b> brake / flare &nbsp; <b>${Math.round(alt)}</b> m`, true);
+      g.hud.prompt(`<b>A/D</b> steer &nbsp; <b>W</b> dive &nbsp; <b>S</b> brake &nbsp; <b>${Math.round(alt)}</b> m`, true);
     }
     g.audio.setWind(this.chute === 'fall' ? Math.min(1, -this.vel.y / 50) : Math.min(0.35, Math.hypot(this.vel.x, this.vel.z, this.vel.y) / 40));
     const vy = this.vel.y;
@@ -349,7 +351,7 @@ export class Player extends Actor {
     if (this.chute === 'open') {
       const o = Math.min(1, this.chuteT / 1.4), e = 1 - (1 - o) ** 3, k = Math.min(1, dt * 5), P = wind.pull.value;
       c.visible = u.lines.visible = u.slider.visible = u.risers.visible = true; c.drop = undefined;
-      c.rotation.set(0, this.chuteYaw, this.chuteBank, 'YXZ');
+      c.rotation.set(this.chutePitch, this.chuteYaw, this.chuteBank, 'YXZ');
       c.scale.set(0.15 + 0.85 * e, 0.3 + 0.7 * o, 0.3 + 0.7 * e);
       { const up = 1.48 * (1 - c.scale.y), l = Math.sin(this.chuteBank) * up; c.position.set(this.pos.x - Math.cos(this.chuteYaw) * l, this.pos.y + Math.cos(this.chuteBank) * up, this.pos.z + Math.sin(this.chuteYaw) * l); } // (it opens out from his shoulders, not from his feet)
       u.fasten(this.model); u.skin.castShadow = u.slider.castShadow = this.pos.y - this.game.world.heightAt(this.pos.x, this.pos.z) < 25; // (higher up nobody could see it on the ground)
@@ -360,7 +362,7 @@ export class Player extends Actor {
       if (!c.drop) { const W = this.game.world, y = this.chuteYaw, d = 6; c.lie = Math.asin(Math.max(-0.7, Math.min(0.7, (W.heightAt(c.position.x - Math.sin(y) * d, c.position.z - Math.cos(y) * d) - c.position.y) / d))); c.foot = c.position.y; }
       c.drop += dt;
       const t = Math.min(1, c.drop / 1.5), gone = Math.max(0, Math.min(1, (c.drop - 1.7) / 1.6));
-      c.rotation.set((-1.5 + c.lie) * t * t, this.chuteYaw, this.chuteBank * (1 - t), 'YXZ');
+      c.rotation.set((-1.5 + c.lie) * t * t + (this.chutePitch || 0) * (1 - t), this.chuteYaw, this.chuteBank * (1 - t), 'YXZ');
       c.scale.set(1 - 0.12 * t, 1 - 0.1 * t, 1 - 0.72 * t - 0.2 * gone); c.position.y = c.foot - gone * gone * 1.3;
       u.slider.visible = u.risers.visible = false; u.lines.visible = t < 0.75; // he is out of the harness
       if (gone >= 1) { c.visible = false; c.drop = undefined; }
@@ -1003,7 +1005,7 @@ export class Player extends Actor {
     if (!this.riding) { this.animState.seat = null; this.animState.riding = false; this.model.body.rotation.x = this.tilt || 0; this.model.body.rotation.y = 0; }
     if (this.chute) {
       this.bodyYaw = this.chute === 'open' ? this.chuteYaw : dampAngle(was, this.yaw, 5, dt);
-      this.bank = this.chute === 'open' ? this.chuteBank : damp(this.bank, 0, 5, dt); this.model.body.rotation.z = this.bank; return; // (he hangs from it: as far over as it is)
+      this.bank = this.chute === 'open' ? this.chuteBank : damp(this.bank, 0, 5, dt); this.model.body.rotation.z = this.bank; if (this.chute === 'open') this.model.body.rotation.x = this.chutePitch; return; // (he hangs from it: as far over as it is)
     }
     if (fighting || this.reloadT > 0 || this.useT > 0 || this.lean) this.bodyYaw = dampAngle(was, this.yaw, 18, dt);
     else if (this.under && this.game.time - (this.workAt ?? -9) < 0.1) this.bodyYaw = dampAngle(was, this.workYaw, 6, dt);

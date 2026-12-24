@@ -189,7 +189,7 @@ const CONTROL_GROUPS = [
   ['Movement', [['W A S D', 'move'], ['Space', 'jump · vault · climb'], ['Shift', 'sprint'], ['C / Ctrl', 'crouch'], ['X', 'prone'], ['In water', 'C dives · swim where you look · Space up'], ['Q', 'swap shoulder']]],
   ['Combat', [['LMB', 'fire · use item'], ['RMB', 'aim down sights'], ['Q / E', 'lean while aiming'], ['Shift', 'zoom in while aiming'], ['T', 'aiming: mark for your teammate · again: execute'], ['Y', 'clear the mark'], ['R', 'reload'], ['Z', 'semi / full auto'], ['F', 'frag: hold to aim, release'], ['Mouse 3', 'knife takedown'], ['G', 'interrogate from behind · drag body']]],
   ['Recon & kit', [['Aim / drone', 'enemies get marked on the map'], ['N', 'recon drone'], ['L', 'nods · thermal'], ['[ ]', 'their gain: darker · brighter'], ['1 – 4', 'rifle · SMG · DMR · pistol'], ['V', 'MK18 magnifier in / out'], ['H', 'helicopter beside you'], ['5 – 6', 'dressing · plate'], ['7 8 9', 'frag · smoke · flashbang'], ['0', 'bullet casing: throw it to draw a guard']]],
-  ['Vehicles', [['E', 'interact · drive · fly'], ['B', 'call the motorbike'], ['O', 'boat on the nearest water'], ['Heli', 'mouse heading · Space / C up, down'], ['Chute', 'Space opens · A / D steer · S flare']]],
+  ['Vehicles', [['E', 'interact · drive · fly'], ['B', 'call the motorbike'], ['O', 'boat on the nearest water'], ['Heli', 'mouse heading · Space / C up, down'], ['Chute', 'Space opens · A / D steer · W dive · S brake']]],
   ['Interface', [['M', 'map · click a site to activate its mission, wheel to zoom'], ['J', 'mission briefing'], ['Esc', 'pause']]],
 ];
 // The same, for a touch screen.
