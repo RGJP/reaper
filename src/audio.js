@@ -614,7 +614,7 @@ export class Audio {
     const k = out ? 'dive_out' : 'dive_in'; if (!this.ctx || !this.has(k)) return (out ? 1.9 : 1.15) / rate;
     const L = this.buf[k], last = this.breaths || (this.breaths = {}), id = k + !!pos; let i; do i = (Math.random() * L.length) | 0; while (i === last[id] && L.length > 1); last[id] = i;
     const c = this.ctx, t = c.currentTime, r = rate * (0.97 + Math.random() * 0.06), len = L[i].duration / r, at = pos && this._out(pos); if (at && at.gain < 0.05) return len;
-    const s = c.createBufferSource(), g = c.createGain(); s.buffer = L[i]; s.playbackRate.value = r; g.gain.value = (out ? 0.16 : 0.14) * (0.88 + Math.random() * 0.2) * (pos ? 0.6 : 1); s.connect(g).connect(pos ? this._real(at.node) : this.mask);
+    const s = c.createBufferSource(), g = c.createGain(); s.buffer = L[i]; s.playbackRate.value = r; g.gain.value = (out ? 0.08 : 0.07) * (0.88 + Math.random() * 0.2) * (pos ? 0.6 : 1); s.connect(g).connect(pos ? this._real(at.node) : this.mask);
     s.onended = () => { s.disconnect(); g.disconnect(); if (at) at.node.n.disconnect(); }; s.start(t); return len;
   }
   // Concussed by a blast: the top end goes, then slowly comes back, with a ring in the ears.
@@ -878,11 +878,11 @@ export class Audio {
       this.ambBus.connect(this.ambLp).connect(this.master);
     }
     const [forest, snow, desert, swamp, autumn] = m.w, day = m.night ? 0 : 1, wild = Math.max(0, 1 - snow - desert);
-    const want = {
+    const land = m.land ?? 1, want = { // (no birds, insects or frogs out at sea)
       amb_wind: (0.25 + 0.5 * m.gust) * (0.6 + 0.5 * snow + 0.3 * desert),
-      amb_birds: day * Math.min(1, forest + autumn + swamp * 0.4) * wild * 0.8,
-      amb_night: (1 - day) * Math.min(1, forest + autumn + swamp + desert * 0.5) * (1 - snow) * 0.7,
-      amb_swamp: swamp * 0.8,
+      amb_birds: day * Math.min(1, forest + autumn + swamp * 0.4) * wild * 0.8 * land,
+      amb_night: (1 - day) * Math.min(1, forest + autumn + swamp + desert * 0.5) * (1 - snow) * 0.7 * land,
+      amb_swamp: swamp * 0.8 * land,
     };
     for (const k in want) {
       if (!this.has(k)) continue;

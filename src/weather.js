@@ -96,7 +96,9 @@ export class Weather {
   hide() { this.mesh.visible = false; if (this.rain) this.rain.mesh.visible = false; } // for this frame
   // w: the biome weights where the camera is [forest, snow, desert, swamp, autumn]; near: how much of what the land gives off
   // (leaves, dust, seeds) gets this far, out at sea or high in the air none of it
-  update(dt, eye, w, height, rain = 0, houses = null, near = 1) {
+  // land: 1 ashore, 0 out at sea, where it never snows: it rains there, off whatever coast
+  update(dt, eye, w, height, rain = 0, houses = null, near = 1, land = 1) {
+    w = [w[0], w[1] * land, w[2] * land, w[3], w[4]];
     if (houses) this.rooms(eye, houses);
     if (rain > 0 && !this.rain) { this.rain = new Rain(this.mesh.parent); this.rain.u.uLight.value = this.light ?? 1; }
     if (this.rain) this.rain.update(dt, eye, rain * (1 - w[1]) * (1 - w[2] * 0.85));

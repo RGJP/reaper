@@ -512,7 +512,7 @@ class Game {
     if (!el.parentNode) document.getElementById('hud').appendChild(el);
     const h = this.hourNow(), t = String(Math.floor(h)).padStart(2, '0') + String(Math.floor((h % 1) * 60)).padStart(2, '0');
     if (!el.firstChild) { el.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"></svg><span></span>'; }
-    const wx = this.wx || {}, cold = this.world.biomeAt(this.player.pos.x, this.player.pos.z)[1] > 0.5, is = wx.rain > 0.3 ? (cold ? 'snow' : 'rain') : wx.cover > 0.4 ? 'cloud' : this.tod && this.tod.night ? 'moon' : 'sun';
+    const wx = this.wx || {}, cold = this.world.biomeAt(this.player.pos.x, this.player.pos.z)[1] * this.world.ashore(this.player.pos.x, this.player.pos.z) > 0.5, is = wx.rain > 0.3 ? (cold ? 'snow' : 'rain') : wx.cover > 0.4 ? 'cloud' : this.tod && this.tod.night ? 'moon' : 'sun';
     if (el.lastChild.textContent !== t) el.lastChild.textContent = t;
     if (el.dataset.wx !== is) { el.dataset.wx = is; el.firstChild.innerHTML = SKY[is]; }
   }
@@ -1011,7 +1011,7 @@ class Game {
     if (this.nvg) this.nvGain = damp(this.nvGain, this.nvWant(), 3, dt);
     if (this.nvg || this.optic === 'thermal') this.opticLight();
     this.world.setSkyHorizon(fog.color);
-    this.weather.update(dt, cam, this.world.biomeAt(cam.x, cam.z), this.post.tall, wx ? wx.rain : 0, this.world.dry || (this.world.dry = [...this.world.houses, ...(this.world.covers || [])]), clamp((this.world.coastAt(cam.x, cam.z) - 4) / 14, 0, 1) * clamp(1 - (cam.y - this.world.heightAt(cam.x, cam.z) - 14) / 16, 0, 1)); this.weather.see(this.optic, !!(this.tod && this.tod.night));
+    this.weather.update(dt, cam, this.world.biomeAt(cam.x, cam.z), this.post.tall, wx ? wx.rain : 0, this.world.dry || (this.world.dry = [...this.world.houses, ...(this.world.covers || [])]), clamp((this.world.coastAt(cam.x, cam.z) - 4) / 14, 0, 1) * clamp(1 - (cam.y - this.world.heightAt(cam.x, cam.z) - 14) / 16, 0, 1), this.world.ashore(cam.x, cam.z)); this.weather.see(this.optic, !!(this.tod && this.tod.night));
     { const b = this.ownBoat; if (!(b && b.rider)) this.wake.update(dt, this, null, 0); } // (what is left of it fades)
     if (this.player && this.player.under) this.weather.hide(); // (no rain, snow or falling leaves under water)
     // rain hiss (audio.setRain) is off for now: the white noise sounded bad
@@ -1042,7 +1042,7 @@ class Game {
       this.audio.ambience(dt, this.player);
       { // the soundscape round the camera
         const c = this.camera.position, inside = this.world.houses.some((h) => h.top !== undefined && c.x > h.minX && c.x < h.maxX && c.z > h.minZ && c.z < h.maxZ && c.y < h.top);
-        this.audio.scape(dt, { w: this.world.biomeAt(c.x, c.z), night: !!(this.tod && this.tod.night), gust: gustAt(c.x, c.z, this.world.time), indoor: inside });
+        this.audio.scape(dt, { w: this.world.biomeAt(c.x, c.z), land: this.world.ashore(c.x, c.z), night: !!(this.tod && this.tod.night), gust: gustAt(c.x, c.z, this.world.time), indoor: inside });
       }
     }
   }

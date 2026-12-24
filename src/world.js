@@ -487,6 +487,8 @@ export class World {
     return Math.min(d, HALF - 7 - m); // (always under water by the edge of the grid)
   }
   // the same, looked up
+  // 1 on land, fading to 0 at the water's edge: a region's snow, birds and insects end where its land does
+  ashore(x, z) { return clamp(this.coastAt(x, z) / 14, 0, 1); }
   coastAt(x, z) {
     if (Math.abs(x) < 400 && Math.abs(z) < 400) return 200;
     const cx = clamp(x, -HALF, HALF), cz = clamp(z, -HALF, HALF), fx = Math.min((cx + HALF) / CS, RES - 1e-4), fz = Math.min((cz + HALF) / CS, RES - 1e-4);
