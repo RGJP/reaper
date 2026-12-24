@@ -392,6 +392,7 @@ html.touch #app { touch-action: none; }
   transition: background 0.08s, border-color 0.08s, opacity 0.15s; }
 #touch button svg { width: 44%; height: 44%; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 #touch button svg .f { fill: currentColor; stroke: none; }
+#touch button svg .tr { stroke: #ffc04a; stroke-width: 2.7; } #touch .t-fire svg, #touch .t-aim svg { width: 50%; height: 50%; } /* (the trigger, on the fire button) */
 #touch button span { font-size: 10.5px; font-weight: 600; letter-spacing: 1.6px; }
 #touch button.dn { background: rgba(230, 232, 225, 0.26); border-color: rgba(230, 232, 225, 0.75); }
 /* the thumb cluster, bottom right */

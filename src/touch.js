@@ -16,8 +16,8 @@ const NAMES = {
 export const touchKeys = (html) => (TOUCH && html ? html.replace(/<b>([^<]{1,14})<\/b>/g, (m, k) => (NAMES[k] ? `<b>${NAMES[k]}</b>` : m)) : html);
 
 const I = {
-  fire: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg>',
-  aim: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="1.6" class="f"/></svg>',
+  fire: '<svg viewBox="0 0 24 24"><path class="f" d="M1 2.5h22v5.3H1z"/><path class="f" d="M16.2 7.5h5.3l1.5 14h-5.4z"/><path d="M3.6 7.5v5.3a5 5 0 0 0 5 5h8.6"/><path class="tr" d="M11.7 8.2c.9 2.7.3 4.9-2 6.9"/></svg>',
+  aim: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.2"/><circle cx="12" cy="12" r="4.4"/><circle cx="12" cy="12" r="1.5" class="f"/><path d="M12 1.6v4M12 18.4v4M1.6 12h4M18.4 12h4"/></svg>',
   jump: '<svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg>',
   crouch: '<svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg>',
   reload: '<svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.1-5"/><path d="M19 4v4h-4"/></svg>',
