@@ -243,11 +243,10 @@ export class TacMap {
       const x = X(sh.x), y = Y(sh.z), k = age < 3 ? 1 : 1 - (age - 3) / 5; man(x, y, sh.yaw, '#ff3b26', k);
       ctx.globalAlpha = k; ctx.strokeStyle = '#ff3b26'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(x, y, R + 3.5 + (age < 0.4 ? (0.4 - age) * 10 : 0), 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
     }
-    // alarm posts of the bases he has been close to: a red bell while it works, struck through once shot out
+    // alarm posts of the bases he has been close to: a siren light, lit while it works, dark and struck through once shot out
     if (C.alarms && (!full || s > 0.45)) for (const a of C.alarms.list) {
       if (!a.base.scouted || a.base.cleared) continue; const x = X(a.pos.x), y = Y(a.pos.z); if (!seen(x, y)) continue;
-      ctx.fillStyle = a.dead ? '#6b6f6a' : '#ff3b26'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.1; ctx.beginPath(); ctx.moveTo(x - 4, y + 3); ctx.quadraticCurveTo(x - 4, y - 5, x, y - 5); ctx.quadraticCurveTo(x + 4, y - 5, x + 4, y + 3); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.arc(x, y + 4, 1.4, 0, 7); ctx.fill();
-      if (a.dead) { ctx.strokeStyle = '#ff3b26'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(x - 5, y - 5); ctx.lineTo(x + 5, y + 5); ctx.stroke(); }
+      this.siren(ctx, x, y, full ? 1.35 : 0.85, a.dead);
     }
 
     const me = g.player, mx = X(me.pos.x), my = Y(me.pos.z);
@@ -276,13 +275,24 @@ export class TacMap {
     ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = 5; ctx.stroke(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.6; ctx.stroke(); ctx.fillStyle = '#1f86ff'; ctx.fill(); ctx.restore(); notch(q, 7, '#7fc4ff');
   }
 
+  // an alarm: the red light on its base, throwing out rays, on a dark plate so that it stands out from the men
+  siren(ctx, x, y, k, dead) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(k, k); ctx.lineCap = ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.arc(0, 0, 10, 0, 7); ctx.fillStyle = '#12181b'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = dead ? '#8a8f89' : '#fff'; ctx.stroke();
+    ctx.fillStyle = dead ? '#777c76' : '#ff3b26'; ctx.beginPath(); ctx.moveTo(-3.6, 3); ctx.lineTo(-3.6, 0.6); ctx.arc(0, 0.6, 3.6, Math.PI, 0); ctx.lineTo(3.6, 3); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = dead ? '#777c76' : '#fff'; ctx.fillRect(-5, 3.6, 10, 2.2);
+    if (!dead) { ctx.strokeStyle = '#ffc846'; ctx.lineWidth = 1.6; ctx.beginPath(); for (const a of [-2.75, -2.16, -1.571, -0.98, -0.39]) { ctx.moveTo(Math.cos(a) * 5.5, 0.6 + Math.sin(a) * 5.5); ctx.lineTo(Math.cos(a) * 7.7, 0.6 + Math.sin(a) * 7.7); } ctx.stroke(); }
+    else { ctx.strokeStyle = '#ff3b26'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(-7, -7); ctx.lineTo(7, 7); ctx.stroke(); }
+    ctx.restore();
+  }
+
   // what the signs mean, down the right
   margin(ctx, W, H) {
     if (W < H * 1.55) return;
-    const rows = [['You', '#1f86ff', 'arrow'], ['Active mission', `rgb(${AMBER})`, 'ring'], ['Mission', '#c8402c', 'dia'], ['Mission done', '#5f9a5a', 'dia'], ['Bivouac', '#e0a63a', 'tri'], ['Vehicle', '#e6e9dc', 'box'], ['Sea mine', '#14181a', 'mine']], w = 104, x0 = W - w - 44, y0 = H - rows.length * 17 - 40;
+    const rows = [['You', '#1f86ff', 'arrow'], ['Active mission', `rgb(${AMBER})`, 'ring'], ['Mission', '#c8402c', 'dia'], ['Mission done', '#5f9a5a', 'dia'], ['Bivouac', '#e0a63a', 'tri'], ['Alarm', '', 'siren'], ['Vehicle', '#e6e9dc', 'box'], ['Sea mine', '#14181a', 'mine']], w = 104, x0 = W - w - 44, y0 = H - rows.length * 17 - 40;
     ctx.fillStyle = 'rgba(7,14,18,0.72)'; ctx.fillRect(x0, y0, w, rows.length * 17 + 10); ctx.textAlign = 'left';
     rows.forEach(([n, c, k], i) => {
-      const a = x0 + 14, b = y0 + 14 + i * 17; ctx.beginPath();
+      const a = x0 + 14, b = y0 + 14 + i * 17; if (k === 'siren') { this.siren(ctx, a, b, 0.75, false); ctx.fillStyle = '#e6e8e1'; ctx.fillText(n, a + 13, b + 3.5); return; } ctx.beginPath();
       if (k === 'arrow') { ctx.moveTo(a, b - 6); ctx.lineTo(a + 5, b + 5); ctx.lineTo(a, b + 2.5); ctx.lineTo(a - 5, b + 5); } else if (k === 'dia') { ctx.moveTo(a, b - 5); ctx.lineTo(a + 5, b); ctx.lineTo(a, b + 5); ctx.lineTo(a - 5, b); } else if (k === 'tri') { ctx.moveTo(a, b - 5); ctx.lineTo(a + 5, b + 4); ctx.lineTo(a - 5, b + 4); } else if (k === 'box') ctx.rect(a - 2.5, b - 5, 5, 10); else ctx.arc(a, b, k === 'ring' ? 4.5 : 3, 0, 7);
       ctx.closePath(); if (k === 'ring') { ctx.strokeStyle = c; ctx.lineWidth = 2.4; ctx.stroke(); } else { ctx.fillStyle = c; ctx.fill(); ctx.strokeStyle = k === 'mine' ? '#ff785f' : 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1; ctx.stroke(); }
       ctx.fillStyle = '#e6e8e1'; ctx.fillText(n, a + 13, b + 3.5);
