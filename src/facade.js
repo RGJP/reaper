@@ -10,7 +10,7 @@ const FY = 0.2, SILL = 1.0, WW = 1.3;
 const PI = Math.PI;
 
 // kind: home (render), log, board, barn, adobe, shed (sheet metal), base (concrete)
-export function dressHouse(W, f, { w, d, H, door, lintel, front, flat, pitch, wallM, roofM, kind, hangar }) {
+export function dressHouse(W, f, { w, d, H, door, lintel, front, flat, pitch, wallM, roofM, kind, hangar, blind }) {
   const M = W.mats, rnd = mulberry32((Math.round(f.x * 131) ^ Math.round(f.z * 7177) ^ 0x51f15e) >>> 0), WH = Math.min(1.2, H - SILL - 0.35);
   const iron = paint('#3b3f42'), zinc = paint('#7c8286'), dark = paint('#2a2c2e'), timber = kind === 'board' ? M.bogWood : M.woodDark;
   const B = (x, y, z, bw, bh, bd, m) => W.fbox(f, x, y, z, bw, bh, bd, m, false);
@@ -20,7 +20,7 @@ export function dressHouse(W, f, { w, d, H, door, lintel, front, flat, pitch, wa
   // The four faces, each with its own way along (u) and out (o), so the same thing can be put on any of them.
   const faces = [
     { n: 'F', len: w, at: (u, o) => [u, d / 2 + o], x: true, wins: front.flatMap((c) => [c, -c]), door: true },
-    { n: 'B', len: w, at: (u, o) => [-u, -d / 2 - o], x: true, wins: [0] },
+    { n: 'B', len: w, at: (u, o) => [-u, -d / 2 - o], x: true, wins: blind ? [] : [0] },
     { n: 'L', len: d, at: (u, o) => [-w / 2 - o, u], x: false, wins: [0] },
     { n: 'R', len: d, at: (u, o) => [w / 2 + o, -u], x: false, wins: [0] },
   ];

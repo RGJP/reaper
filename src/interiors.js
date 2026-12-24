@@ -558,7 +558,28 @@ const clutter = {
 };
 const L = (...names) => names.map((n) => clutter[n]);
 
+// ---- an operations room: a wall of screens, rows of consoles facing it, and the plot table in the middle ----
+const videoWall = { w: 9.6, d: 0.5, h: 2.65, build(p) {
+  p.box(0, 0, 0.2, 9.5, 2.65, 0.4, C.black, true, 0, 0, true); p.box(0, 0, 0.2, 9.5, 0.5, 0.4, '#33393c'); p.box(0, 0.5, 0.06, 9.5, 2.12, 0.1, C.black);
+  p.screen(0, 1.58, 0.125, 3.1, 1.94, SCR.map); [[-4.0, SCR.cctv, SCR.terminal], [-2.42, SCR.radar, SCR.sat], [2.42, SCR.sat, SCR.radar], [4.0, SCR.graphs, SCR.cctv]].forEach(([a, u, v]) => { p.screen(a, 2.07, 0.125, 1.5, 0.94, u); p.screen(a, 1.09, 0.125, 1.5, 0.94, v); });
+  for (let i = 0; i < 5; i++) p.box(-3.8 + i * 1.9, 0.12, 0.405, 1.5, 0.26, 0.01, '#262b2d'); for (let i = 0; i < 9; i++) p.box(-4.2 + i * 0.16, 0.42, 0.41, 0.03, 0.03, 0.01, i % 4 ? C.led : '#e0a030');
+} };
+const consoleRow = (tiles) => ({ w: 4.4, d: 1.6, h: 1.25, build(p) {
+  p.box(0, 0.72, 0.42, 4.4, 0.05, 0.84, '#3a4043', true, 0.8); p.box(0, 0, 0.04, 4.4, 0.95, 0.06, '#2c3133'); for (const s of [-2.17, -0.73, 0.73, 2.17]) p.box(s, 0, 0.42, 0.05, 0.72, 0.8, '#2c3133');
+  [-1.45, 0, 1.45].forEach((a, i) => {
+    for (const s of [-1, 1]) { p.box(a + s * 0.3, 0.77, 0.2, 0.05, 0.14, 0.05, C.black); p.box(a + s * 0.3, 0.88, 0.19, 0.57, 0.37, 0.04, C.black); p.screen(a + s * 0.3, 1.065, 0.215, 0.53, 0.33, tiles[(i * 2 + (s > 0 ? 1 : 0)) % tiles.length]); }
+    p.box(a, 0.77, 0.55, 0.44, 0.02, 0.14, C.plastic); p.box(a + 0.34, 0.77, 0.56, 0.06, 0.02, 0.09, C.plastic); p.box(a - 0.52, 0.77, 0.5, 0.17, 0.05, 0.2, C.black); p.box(a - 0.52, 0.82, 0.5, 0.05, 0.03, 0.2, C.plastic); // a telephone
+    if (p.rnd() < 0.7) p.cyl(a + 0.55, 0.77, 0.62, 0.04, 0.1, [C.white, C.red, C.olive][Math.floor(p.rnd() * 3)]); if (p.rnd() < 0.6) p.box(a + 0.5, 0.77, 0.4, 0.22, 0.02, 0.3, C.paper); chair(p, a + (p.rnd() - 0.5) * 0.3, 1.15);
+  });
+} });
+const plotTable = { w: 2.8, d: 1.7, h: 0.92, centre: true, build(p) {
+  p.box(0, 0, 0, 2.3, 0.8, 1.2, '#2c3133', true, 0.92); p.box(0, 0.8, 0, 2.8, 0.1, 1.7, '#3a4043', true, 0.92); p.screen(0, 0.905, 0, 2.5, 1.45, SCR.map, -Math.PI / 2);
+  for (let i = 0; i < 7; i++) p.box(-1 + p.rnd() * 2, 0.905, -0.55 + p.rnd() * 1.1, 0.07, 0.035, 0.07, i % 2 ? C.red : C.blue); p.box(0.95, 0.905, 0.5, 0.3, 0.012, 0.22, C.paper); for (const s of [-1, 1]) p.box(s * 1.0, 0.3, 0.605, 0.18, 0.05, 0.01, C.led);
+} };
+
 const KITS = {
+  toc: { fixed: [[videoWall, 0, 'back', 0], [consoleRow([SCR.terminal, SCR.radar, SCR.cctv, SCR.map]), -3.0, -3.7, 0], [consoleRow([SCR.sat, SCR.mail, SCR.graphs, SCR.terminal, SCR.radar]), 3.0, -3.7, 0], [consoleRow([SCR.cctv, SCR.desktop, SCR.sat]), -5.6, -0.9, 0], [consoleRow([SCR.radar, SCR.terminal, SCR.folder, SCR.map]), 5.6, -0.9, 0], [plotTable, 0, 0.9, 0]],
+    wall: [serverRack, serverRack, serverRack, serverRack, serverRack, serverRack, radioDesk, radioDesk, board('white'), filing, cooler, printerTable, gunSafe, coatStand, filing], centre: [], decor: [clock, clock, flag, noticeBoard, acUnit, firstAid, clock], clutter: L('bin', 'boxes', 'extinguisher', 'papers', 'bin', 'backpack') },
   tent: { wall: [cot, cot, fieldTable, cot, cot, footlocker, kitCrates, footlocker, footlocker], centre: [], clutter: L('boots', 'duffel', 'boots', 'helmet', 'backpack', 'ammoCan', 'boots') },
   aid: { wall: [stretcher, stretcher, medTable, stretcher, kitCrates, footlocker], centre: [], clutter: L('bin', 'boxes', 'bucket', 'backpack') },
   office: { wall: [desk(SCR.desktop), desk(SCR.map), serverRack, radioDesk, desk(SCR.cctv), filing, filing, board('map'), board('white'), desk(SCR.mail, { laptop: true }), cooler, printerTable, shelfUnit, coatStand, filing, gunSafe, armchair, shelfUnit],
@@ -681,6 +702,8 @@ export class Interiors {
       };
       item.build(p);
     };
+    // pieces with a place of their own (x, z in the room's frame, and the way they face)
+    for (const [item, x, z, phi] of kit.fixed || []) { const F = frame(x, z === 'back' ? -id : z, phi), R = rectOf(F, -item.w / 2, item.w / 2, item.centre ? -item.d / 2 : 0, item.centre ? item.d / 2 : item.d); put(item, F); R.h = item.h; placed.push(R); }
     // along the walls, each piece at the first spot it fits
     let tries = 0;
     for (const item of kit.wall) {
@@ -773,7 +796,7 @@ export class Interiors {
     }
     if (screens.length) {
       const m = new THREE.Mesh(mergeGeometries(screens), screenMaterial());
-      W.scene.add(m); W.cull(m, f.x, f.z, Math.max(w, d), 90);
+      W.scene.add(m); const e = W.cull(m, f.x, f.z, Math.max(w, d), 90); if (use === 'toc') W.apart.list.push(e);
     }
   }
 }

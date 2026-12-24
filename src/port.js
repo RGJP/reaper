@@ -1,12 +1,12 @@
 // Saltreach Harbour, above the water: the last site, and the biggest. A walled yard on the shore with a long warehouse, bunkers
 // and a pillbox; a canal cut along its front, crossed by two footbridges; beyond it the quay, stacked with containers, with a
-// crane, a barge alongside and the bunker that talks to the submarines; and over the canal the old boat shed, in whose dock the
+// crane, a barge alongside and the command centre (toc.js); and over the canal the old boat shed, in whose dock the
 // divers' tunnel begins (berth.js). Laid out by hand, in metres from the middle of the yard: x out to sea, z along the shore.
 import * as THREE from 'three';
 import * as P from './props.js';
-import { bakeGeometry, vertexMat } from './merge.js';
 import { AT, CUT, DECK, DOCK, QUAY, SHORE } from './harbour.js';
 import { Berth } from './berth.js';
+import { CommandCentre } from './toc.js';
 import { SEA } from './world.js';
 
 const { COL } = P;
@@ -78,11 +78,11 @@ export function buildPort(k) {
     for (const s of [-1, 1]) { mesh(rounded(2.2, 2.4, 1.6, 0.5), x + s * (w / 2 - 0.6), -0.1, z + d / 2 + 0.9, C.bunker); solid(x + s * (w / 2 - 0.6), z + d / 2 + 0.9, 2.2, 2.3, 1.6); } // buttresses either side of the front
     return top + 3.9;
   };
-  // the submarine command post, at the seaward end of the quay
-  const cz = -47, roof = stepped(48, cz, 0, 19, 13, { use: 'office', chest: true });
-  { const g = P.mast(17); put(g, 54, cz - 1, 0.3, roof); round(54, cz - 1, 0.8, roof + 14); put(P.mast(11), 57.5, -58.5, 0.8, 0.06); round(57.5, -58.5, 0.8, 11); const d = P.dish(); put(d, 43.5, cz, -0.9, roof); solid(43.5, cz, 2.4, 1.6, 2.4, roof); }
-  comms(k, 43.6, cz - 5.1, roof);
-  put(P.console3(), 50.5, cz - 5.1, 0, 0.2); solid(50.5, cz - 5.1, 1.8, 1.1, 0.8); W.interiors.clear(p.x + 50.5, p.z + cz - 4.4, 1.6);
+  // the command centre, at the seaward end of the quay (toc.js): what is built between these lines goes up with it
+  const cz = -47, toc = new CommandCentre(k, 48, cz), spots = W.lootSpots.length, roof = stepped(48, cz, 0, 19, 13, { use: 'toc', chest: false, blind: true }); W.lootSpots.length = spots;
+  for (const [x, z, yaw] of [[43.5, cz, -0.9], [47.6, cz + 1.8, 0.5]]) put(P.dish(), x, z, yaw, roof); solid(43.5, cz, 2.4, 1.6, 2.4, roof); box(COL.greyDark, 50.6, roof - 0.1, cz - 1.6, 1.8, 1.0, 1.4, false); box(COL.steel, 50.6, roof + 0.9, cz - 1.6, 1.5, 0.08, 1.1, false);
+  toc.finish(k, roof, [6, -1]); post(50.4, cz + 3.4, toward(-0.2, 1), 'guard', 0.15); post(41.4, cz + 3.2, toward(1, 0.1), 'guard', 0.15);
+  put(P.mast(11), 57.5, -58.5, 0.8, 0.06); round(57.5, -58.5, 0.8, 11); loot(39.6, cz + 9.4); chest(56.4, cz + 9.6, toward(0, 1));
   bags(44.4, cz + 9.6, 3.2); bags(52, cz + 9.6, 3.2); flood(37, -39, toward(1, 0.6)); flood(58, -36, toward(-1, -0.3));
   // quarters, in the yard
   stepped(-38, -44, 0, 17, 10.5, { use: 'barracks' });
@@ -177,27 +177,11 @@ export function buildPort(k) {
   wire(-76, -34, -70, -12); wire(-74, 16, -80, 38); wire(-40, -74, -14, -78); wire(-42, 75, -12, 79);
 
   // ---- who stands where, and who walks where ----
-  for (const [x, z, dx, dz] of [[-12, -13, -1, 0.2], [18.6, -20, -1, 0], [44, cz + 7.8, 0.2, 1], [-33, 22.4, 0, -1], [16.6, DOCK - 14, -1, -0.3], [39.6, DOCK - 14.2, 1, -0.3], [41.5, 1, 1, 0.1], [50.5, -14.6, -0.2, -1], [41.5, DOCK + 18.6, 0.2, 1], [-38, -36.2, 0, 1], [-14, 51, 0.3, 1], [58, -12.5, 1, 0], [52, 48.6, 1, 0.2]]) post(x, z, toward(dx, dz));
+  for (const [x, z, dx, dz] of [[-12, -13, -1, 0.2], [18.6, -20, -1, 0], [44, cz + 7.8, 0.2, 1], [-33, 22.4, 0, -1], [16.6, DOCK - 14, -1, -0.3], [39.6, DOCK - 14.2, 1, -0.3], [50.5, -14.6, -0.2, -1], [41.5, DOCK + 18.6, 0.2, 1], [-38, -36.2, 0, 1], [-14, 51, 0.3, 1], [52, 48.6, 1, 0.2]]) post(x, z, toward(dx, dz));
   const way = (l) => base.loops.push(l.map(([x, z]) => ({ x: p.x + x, z: p.z + z })));
   way([[-55, -4], [-5, -4], [-4, -52], [4, -52], [5, -5], [17, -4], [17, 20], [5, 21], [4, 54], [-4, 54], [-5, 6], [-55, 5]]);
   way([[-68, 0], [-68, -56], [-56, -67], [0, -67], [15, -67], [0, -67], [-57, -67], [-68, -55], [-68, 0], [-68, 56], [-56, 67], [0, 67], [15, 67], [0, 67], [-57, 67], [-68, 55]]);
   way([[18, BR[0]], [38, BR[0]], [38, -32], [41, -32], [40, BR[1]], [18, BR[1]], [18, 0]]);
 
   p.berth = new Berth(W, p); base.tasks.push(p.berth.task);
-}
-
-// The trunk of cables that ties the command post to its submarines: whole, and cut.
-function comms(k, x, z, roof) {
-  const { W, p, base, box, solid, y0 } = k, N = Math.PI, whole = new THREE.Group(), cut = new THREE.Group();
-  for (let i = 0; i < 3; i++) { box('#4c5452', x + (i - 1) * 1.02, 0.2, z, 0.98, 2.1, 0.7, false); box('#2a2f2e', x + (i - 1) * 1.02, 1.35, z + 0.36, 0.7, 0.6, 0.03, false); for (let j = 0; j < 5; j++) box(['#59d16a', '#e0a63a', '#59d16a', '#c0392b', '#59d16a'][(i + j) % 5], x + (i - 1) * 1.02 - 0.26 + j * 0.13, 1.72, z + 0.385, 0.05, 0.05, 0.02, false); }
-  solid(x, z, 3.1, 2.3, 0.75); box('#23251f', x, 0.21, z + 0.95, 2.4, 0.03, 1.0, false); // the hatch they go down into
-  const strand = (g, c, a, pts, r) => g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(([u, v, w]) => new THREE.Vector3(a + u, v, w))), 14, r, 7), P.paint(c)));
-  ['#1b1c1b', '#8e2f28', '#1b1c1b', '#c79a2c', '#1b1c1b', '#33424c'].forEach((c, i) => { const a = -0.95 + i * 0.38;
-    strand(whole, c, a, [[0, 1.15, 0.36], [0, 1.0, 0.62], [0.03, 0.6, 0.78], [0, 0.2, 0.95]], 0.055);
-    strand(cut, c, a, [[0, 1.15, 0.36], [0, 1.05, 0.6], [0.06, 0.84, 0.72 + (i % 3) * 0.05]], 0.055); strand(cut, c, a, [[0.04, 0.5 + (i % 2) * 0.08, 1.05 + (i % 3) * 0.1], [0.02, 0.34, 0.94], [0, 0.2, 0.95]], 0.055); });
-  P.box(whole, '#b08a2c', 2.4, 0.1, 0.16, 0, 0.78, 0.76); P.box(cut, '#b08a2c', 2.4, 0.1, 0.16, 0.25, 0.27, 1.3, 0, 0.3, 0);
-  const at = [p.x + x, y0 + 0.2, p.z + z], make = (g, on) => { const m = new THREE.Mesh(bakeGeometry(g), vertexMat); m.position.set(...at); m.castShadow = m.receiveShadow = true; W.scene.add(m); const e = W.cull(m, at[0], at[2], 4, 60); m.scale.setScalar(on ? 1 : 0.0001); m.updateMatrix(); return { m, e }; };
-  const a = make(whole, true), b = make(cut, false), swap = (off) => { for (const [q, on] of [[a, !off], [b, off]]) { q.m.scale.setScalar(on ? 1 : 0.0001); q.m.updateMatrix(); } W.stirred++; };
-  W.interiors.clear(at[0], at[2] + 1.2, 2.4);
-  base.tasks.push({ kind: 'comms', label: 'Cut the submarine communications', pos: new THREE.Vector3(at[0], y0, at[2] + 1.55), reach: 2.2, done: false, spark: new THREE.Vector3(at[0], y0 + 0.95, at[2] + 0.8), wreck() { swap(true); }, restore() { swap(false); } });
 }

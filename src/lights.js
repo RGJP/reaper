@@ -115,7 +115,7 @@ export class Lights {
       this.powerMap = new Map();
       for (const L of this.fixed) {
         if (L.kind === 'flood') { L.poi = L.lamp.poi; continue; }
-        const h = W.houses.find((h) => L.at.x > h.minX && L.at.x < h.maxX && L.at.z > h.minZ && L.at.z < h.maxZ && L.at.y > h.y0 && L.at.y < h.top);
+        const h = W.houses.find((h) => L.at.x > h.minX && L.at.x < h.maxX && L.at.z > h.minZ && L.at.z < h.maxZ && L.at.y > h.y0 && L.at.y < (h.top ?? h.tall));
         L.poi = h && h.poi;
       }
     }

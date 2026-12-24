@@ -1122,9 +1122,10 @@ export class World {
     const bb = geo.boundingBox, cx = (bb.min.x + bb.max.x) / 2, cz = (bb.min.z + bb.max.z) / 2;
     // everything with a plain lit colour shares one mesh per chunk
     const lit = mat.isMeshLambertMaterial;
-    const key = (lit ? '' : mat.uuid) + '|' + this.chunkOf(cx, cz) + (this._fine ? '|fine' : '');
+    const ap = this.apart, own = !!ap && cx > ap.minX && cx < ap.maxX && cz > ap.minZ && cz < ap.maxZ && (bb.min.y + bb.max.y) / 2 > ap.y; // (a building that can be blown up: toc.js)
+    const key = (lit ? '' : mat.uuid) + '|' + this.chunkOf(cx, cz) + (this._fine ? '|fine' : '') + (own ? '|own' : '');
     let e = this.parts.get(key);
-    if (!e) { e = { mat: lit ? (this._fine ? fineMat : vertexMat) : mat, geos: [], k: this.chunkOf(cx, cz), fine: this._fine }; this.parts.set(key, e); }
+    if (!e) { e = { mat: lit ? (this._fine ? fineMat : vertexMat) : mat, geos: [], k: this.chunkOf(cx, cz), fine: this._fine, own }; this.parts.set(key, e); }
     const p = painted(geo, mat, null, !!mat.map, true); if (this._wall) p.userData.wall = this._wall; if (this._dust != null) dusty(p, this._dust);
     if (this._drawn) { const x = bb.max.x - bb.min.x, y = bb.max.y - bb.min.y, z = bb.max.z - bb.min.z; if ((x > 0.06) + (y > 0.06) + (z > 0.06) > 1) { p.boundingBox = bb.clone(); this._drawn.push(p); } } // (wire stops nothing)
     e.geos.push(p); // a textured material keeps its uv
@@ -1206,7 +1207,7 @@ export class World {
     this._wall = { y: f.y + fy, H }; // (while its walls go up: they weather from the ground and from the eaves)
     const seg = (w - door) / 2, mid = w / 2 - seg / 2; // the wall either side of the door
     const front = w > 8 && seg > 1.9 ? [Math.max(w / 4, door / 2 + 0.85)] : [];
-    this.wall(f, true, 0, fy, -d / 2 + t / 2, w, H, t, wallM, [0]);
+    this.wall(f, true, 0, fy, -d / 2 + t / 2, w, H, t, wallM, o.blind ? [] : [0]); // (blind: no window at the back)
     for (const s of [-1, 1]) {
       this.wall(f, false, s * (w / 2 - t / 2), fy, 0, d - 2 * t, H, t, wallM, [0]);
       this.wall(f, true, s * mid, fy, d / 2 - t / 2, seg, H, t, wallM, front.map((c) => s * (c - mid)));
@@ -1242,7 +1243,7 @@ export class World {
     // how it is built and all that is fixed to it (facade.js)
     const is = (...n) => n.some((k) => wallM === M[k]);
     this._fine = true; // (small things: only drawn from near enough to be made out)
-    dressHouse(this, f, { w, d, H, door, lintel, front, flat, pitch: o.pitch || 0.55, wallM, roofM, hangar: o.use === 'hangar',
+    dressHouse(this, f, { w, d, H, door, lintel, front, flat, blind: o.blind, pitch: o.pitch || 0.55, wallM, roofM, hangar: o.use === 'hangar',
       kind: is('barn') ? 'barn' : is('metal') || (o.base && wallM.userData.lay === LAY.corrugated) ? 'shed' : o.base ? 'base' : is('adobe', 'adobeRed', 'adobeLight') ? 'adobe' : is('wallLog') ? 'log' : is('bogWood', 'bogWood2') ? 'board' : 'home' });
     this._wall = null; this._fine = false;
     // interior: furnished for what the building is used for, once everything round it is built
@@ -1258,7 +1259,7 @@ export class World {
     const dc = this.wpos(f, 0, 0, d / 2);
     // where daylight comes in: the windows and the door, each with its size and the way it faces into the room (0 +x, 1 -x, 2 +z, 3 -z)
     const open = [], hole = (lx, lz, nx, nz, area, y) => { const p = this.wpos(f, lx, fy + y, lz), [ax, az] = rotXZ(nx, nz, f.rot); open.push({ x: p.x, y: p.y, z: p.z, area, dir: ax > 0.5 ? 0 : ax < -0.5 ? 1 : az > 0.5 ? 2 : 3 }); };
-    hole(0, d / 2 - 0.3, 0, -1, door * Math.min(lintel, 3), lintel / 2); hole(0, -d / 2 + 0.3, 0, 1, 1.5, 1.6); for (const s of [-1, 1]) hole(s * (w / 2 - 0.3), 0, -s, 0, 1.5, 1.6); for (const c of front) for (const s of [-1, 1]) hole(s * c, d / 2 - 0.3, 0, -1, 1.5, 1.6);
+    hole(0, d / 2 - 0.3, 0, -1, door * Math.min(lintel, 3), lintel / 2); if (!o.blind) hole(0, -d / 2 + 0.3, 0, 1, 1.5, 1.6); for (const s of [-1, 1]) hole(s * (w / 2 - 0.3), 0, -s, 0, 1.5, 1.6); for (const c of front) for (const s of [-1, 1]) hole(s * c, d / 2 - 0.3, 0, -1, 1.5, 1.6);
     this.houses.push({ open, minX: f.x - hw, maxX: f.x + hw, minZ: f.z - hd, maxZ: f.z + hd, y0: f.y - 1, top: f.y + fy + H + 0.3, door: { x: dc.x, z: dc.z, ox, oz, sx, sz, w: door } });
     return f;
   }
@@ -1906,7 +1907,7 @@ export class World {
   }
   async finalizeParts(pace) {
     const all = [...this.parts.values()], sum = all.reduce((n, p) => n + p.geos.length, 0); let done = 0;
-    for (const { mat, geos, fine } of all) {
+    for (const { mat, geos, fine, own } of all) {
       await pace.at(0.95 * done / sum); done += geos.length;
       if (!geos.length) continue;
       const lam = mat.isMeshLambertMaterial || mat.isMeshStandardMaterial || mat.isMeshPhongMaterial;
@@ -1915,7 +1916,7 @@ export class World {
         const mesh = trimmed(new THREE.Mesh(g, mat)), c = g.boundingSphere;
         mesh.castShadow = mesh.receiveShadow = !mat.transparent; // sunlight comes in through glass
         this.scene.add(mesh);
-        const e = this.cull(mesh, c.center.x, c.center.z, c.radius, fine ? 140 : null); if (!fine && !PHONE) e.walls = wallsFirst(mesh); // (a phone's chip sorts out by itself what hides what)
+        const e = this.cull(mesh, c.center.x, c.center.z, c.radius, fine ? 140 : null); if (own) this.apart.list.push(e); if (!fine && !PHONE) e.walls = wallsFirst(mesh); // (a phone's chip sorts out by itself what hides what)
       }
     }
     this.parts.clear();

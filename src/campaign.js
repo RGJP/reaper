@@ -693,11 +693,11 @@ export class Campaign {
     for (const b of this.bases) {
       if (Math.hypot(b.poi.x - pl.pos.x, b.poi.z - pl.pos.z) > b.poi.half + 8) continue;
       for (const t of b.tasks) if (t.parts && !t.done && !t.armed) for (const q of t.parts) if (q.pos.distanceToSquared(pl.pos) < t.pos.distanceToSquared(pl.pos)) t.pos = q.pos; // (whichever of them he is at)
-      for (const t of b.tasks) if (!t.done && !t.armed && t.kind !== 'boss' && Math.hypot(t.pos.x - pl.pos.x, t.pos.z - pl.pos.z) < t.reach && Math.abs(t.pos.y - pl.pos.y) < 2.5 && (t.kind === 'rescue' || t.kind === 'comms' || this.atHand(pl, t.pos, t.screen))) {
+      for (const t of b.tasks) if (!t.done && !t.armed && t.kind !== 'boss' && Math.hypot(t.pos.x - pl.pos.x, t.pos.z - pl.pos.z) < t.reach && Math.abs(t.pos.y - pl.pos.y) < 2.5 && (t.kind === 'rescue' || this.atHand(pl, t.pos, t.screen))) {
         // one site at a time, and at each its objectives in the order that makes sense
         if (b !== this.current() && !b.won) wait = `${HANDLER} has no orders for this site yet`;
         else if (t.after && !t.after.done) wait = `${t.after.label} first`;
-        else job = { t, b, label: t.plant ? 'Set the charge' : t.kind === 'rescue' ? 'Cut the padlock' : t.kind === 'comms' ? 'Cut the cables' : t.label, time: t.plant ? SET.time : t.kind === 'rescue' || t.kind === 'comms' ? 2.6 : 4 };
+        else job = { t, b, label: t.plant ? 'Set the charge' : t.kind === 'rescue' ? 'Cut the padlock' : t.label, time: t.plant ? SET.time : t.kind === 'rescue' ? 2.6 : 4 };
       }
     }
     // a base's generator: cut its power (only while it is on)
@@ -714,7 +714,7 @@ export class Campaign {
       if (hunted) { this.hold = 0; this.holdTask = null; g.hud.prompt('Cannot rest: enemies are hunting you nearby'); return true; }
       job = { camp: c, label: 'Rest at the bivouac', time: 2 };
     }
-    const cut = !!(job && job.t && (job.t.kind === 'rescue' || job.t.kind === 'comms')); // with the bolt cutters
+    const cut = !!(job && job.t && job.t.kind === 'rescue'); // with the bolt cutters
     if (!job) { if (this.hold) g.hud.progress(null); this.hold = 0; this.holdTask = null; return false; }
     if (job.t && this.hold > 0) pl.task = { kind: job.t.plant ? 'plant' : cut ? 'cut' : 'phone', t: Math.min(1, this.hold / job.time), time: this.hold };
     g.hud.prompt(`<b>Hold E</b> ${job.label}`);
@@ -749,11 +749,9 @@ export class Campaign {
         if (held) { held.getWorldPosition(c4.group.position); held.getWorldQuaternion(c4.group.quaternion); c4.group.scale.setScalar(SIZE); }
         else { c4.group.position.copy(pl.pos); }
         g.scene.add(c4.group);
-        const halo = new THREE.Sprite(this.glowMat.clone()); halo.material.color.set('#ff2a12'); halo.scale.setScalar(0.07); c4.led.add(halo); c4.cover.rotation.x = -2.0; c4.show('00:09'); c4.halo = halo;
-        this.charges.push({ t: job.t, at: g.time + FUSE, last: FUSE, c4 });
-        if (g.mate && g.mate.on) g.mate.say('Charge is set. Nine seconds. Move.', true); else g.hud.toast('Charge set: nine seconds');
-      } else if (job.t.kind === 'comms') {
-        const at = job.t.spark; g.audio.lock('snap', at, 1.2); g.audio.zap(at); for (const c of [0xbfe0ff, 0xffd28a]) g.effects.burst(at, null, c, 14); buzz([35, 60, 15], { pri: 2 }); this.finish(job.t);
+        const halo = new THREE.Sprite(this.glowMat.clone()); halo.material.color.set('#ff2a12'); halo.scale.setScalar(0.07); c4.led.add(halo); c4.cover.rotation.x = -2.0; const fuse = job.t.fuse || FUSE, words = fuse === 20 ? 'twenty' : 'nine'; c4.show('00:' + String(fuse).padStart(2, '0')); c4.halo = halo;
+        this.charges.push({ t: job.t, at: g.time + fuse, last: fuse, c4 });
+        if (g.mate && g.mate.on) g.mate.say(`Charge is set. ${words[0].toUpperCase() + words.slice(1)} seconds. Move.`, true); else g.hud.toast(`Charge set: ${words} seconds`);
       } else if (job.t.kind === 'rescue') {
         g.audio.lock('snap', job.t.pos, 1.2); g.audio.lock('drop', job.t.pos, 0.9, 0.42); buzz([35, 60, 15], { pri: 2 }); this.finish(job.t);
       } else {
@@ -1090,7 +1088,7 @@ export class Campaign {
       // the timer counts down as such timers do: the same short beep every second, twice a second for the last three, its
       // display and its lamp in step; then nothing but the charge itself
       const left = c.at - g.time, at = c.c4 ? c.c4.group.position : c.t.pos, tick = left > 3 ? Math.ceil(left) : Math.ceil(left * 2) / 2;
-      if (tick < c.last && left > 0.05) { c.last = tick; g.audio.charge('beep', at, 0.8); c.lit = g.time + 0.09; if (c.c4) c.c4.show('00:0' + Math.ceil(left)); }
+      if (tick < c.last && left > 0.05) { c.last = tick; g.audio.charge('beep', at, 0.8); c.lit = g.time + 0.09; if (c.c4) c.c4.show('00:' + String(Math.ceil(left)).padStart(2, '0')); }
       if (c.c4) { c.c4.led.material = g.time < c.lit ? c.c4.on : c.c4.off; c.c4.halo.visible = g.time < c.lit; }
       if (g.time < c.at) continue;
       this.charges.splice(i, 1);
@@ -1160,7 +1158,7 @@ export class Campaign {
     if ((this.saveT += dt) > 20) { this.saveT = 0; this.store(); }
     this.pathBudget = 2;
     for (const gr of this.groups) gr.update(t);
-    this.updatePower(dt); if (g.world.berth) g.world.berth.update(dt, g); this.heat.update(dt);
+    this.updatePower(dt); if (g.world.berth) g.world.berth.update(dt, g); if (g.world.toc) g.world.toc.update(dt, g); this.heat.update(dt);
     // far-off soldiers sleep; the ones in between think in longer steps
     this.n = (this.n || 0) + 1;
     const cam = pl.pos;

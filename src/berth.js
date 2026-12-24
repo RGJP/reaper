@@ -44,7 +44,7 @@ const haloMat = new THREE.ShaderMaterial({ ...add, uniforms: fxU,
   vertexShader: `attribute vec3 tint; attribute vec3 how; uniform float uTime, uFar, uPx; uniform float uOn[8]; varying vec3 vC;
     void main() { vec4 v = viewMatrix * vec4(position, 1.0); float d = length(v.xyz), k = uOn[int(how.y + 0.5)];
       if (how.z > 2.5) k *= step(0.5, fract(uTime * 0.9 + how.z)); else if (how.z > 1.5) k *= 0.45 + 0.55 * sin(uTime * 4.0 + position.x); else if (how.z > 0.5) k *= 0.55 + 0.45 * step(0.13, fract(sin(floor(uTime * 11.0) + position.z) * 437.5)) * step(0.2, fract(uTime * 0.37 + position.x));
-      vC = tint * k * (1.0 - smoothstep(uFar * 0.2, uFar * 1.5, d)) * smoothstep(0.25, 1.2, d); gl_Position = projectionMatrix * v; gl_PointSize = k < 0.01 ? 0.0 : clamp(uPx * how.x / max(d, 0.4), 1.0, 260.0); }`,
+      vC = tint * k * (1.0 - smoothstep(uFar * 0.2, uFar * 1.5, d)) * smoothstep(0.25, 1.2, d); gl_Position = projectionMatrix * v; vec4 near = projectionMatrix * vec4(v.xyz * (1.0 - min(0.6, 2.0 / max(d, 0.4))), 1.0); gl_Position.z = near.z / near.w * gl_Position.w; /* (its depth a little nearer than it is, or the wall behind cuts it off along a straight line) */ gl_PointSize = k < 0.01 ? 0.0 : clamp(uPx * how.x / max(d, 0.4), 1.0, 260.0); }`,
   fragmentShader: 'varying vec3 vC; void main() { float r = length(gl_PointCoord - 0.5) * 2.0, g = max(1.0 - r, 0.0); gl_FragColor = vec4(vC * (g * g * 0.55 + smoothstep(0.82, 1.0, g) * 1.2), 1.0); }' });
 const burstMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { ...fxU, uHaze: { value: new THREE.Color() } },
   vertexShader: `attribute vec3 go; attribute vec4 how; uniform float uTime, uFar, uPx; varying float vK, vA, vT;
@@ -109,15 +109,13 @@ export class Berth {
     const K = this.K, T = ['tun'], two = ['tun', 'out'];
     for (const [x, s, b] of [[39, 1, 0], [47, -1, 0], [56, 1, 1], [65, -1, 0], [75, 1, 0]]) this.bulkhead(x, -5.7, DOCK + s * 2.85, 'z', -s, LAMP.cold, b);
     for (const [x, y, z] of [[82.3, -8.5, 45.6], [93.7, -14, 35], [82.4, -21, 35], [93.7, -28, 45.6], [82.4, -35, 45.6], [93.7, -42, 35], [82.4, -49, 35]]) this.bulkhead(x, y, z, 'z', z > 40 ? -1 : 1, LAMP.cold, 0);
-    K.lamp(88, -4.4, 40, LAMP.red, 2.2, T, { r: 13, beat: 2, halo: 0.7 }); K.lamp(92.5, -54.2, 45, LAMP.red, 1.4, T, { r: 10, beat: 2, halo: 0.6 });
     for (const [z, s, b] of [[27, 1, 0], [18, -1, 1], [8, 1, 0], [-1, -1, 0]]) this.bulkhead(88 + s * 2.85, -53.4, z, 'x', -s, LAMP.cold, b);
-    K.lamp(85.4, -53.4, -11.4, LAMP.red, 1.7, T, { r: 10, beat: 2, halo: 0.6 });
     for (const [x, s, b] of [[97, 1, 0], [107, -1, 0], [117, 1, 1]]) this.bulkhead(x, -53.4, -9 + s * 2.85, 'z', -s, LAMP.cold, b);
     for (const z of [-13.4, -4.6]) K.lamp(128.6, -51.8, z, LAMP.amber, 3, two, { r: 14, beat: 2, size: 1.6 });
   }
   bulkhead(x, y, z, axis, into, tint, beat) { // a caged lamp on a wall
     const K = this.K, L = axis === 'z' ? [0.9, 0.2, 0.12] : [0.12, 0.2, 0.9], o = axis === 'z' ? [0, into * 0.3] : [into * 0.3, 0];
-    K.bar('#4a5250', x, y, z, L[0] + 0.2, 0.34, L[2] + 0.02, 'tun', 0.05); K.bar('#ffffff', x + (axis === 'x' ? into * 0.08 : 0), y, z + (axis === 'z' ? into * 0.08 : 0), ...L, 'tun', 0, tint.map((v) => v * 2.4)); K.lamp(x + o[0], y, z + o[1], tint, 2.5, ['tun'], { r: 14, beat, size: 1.3 });
+    K.bar('#4a5250', x, y, z, L[0] + 0.2, 0.34, L[2] + 0.02, 'tun', 0.05); K.bar('#ffffff', x + (axis === 'x' ? into * 0.08 : 0), y, z + (axis === 'z' ? into * 0.08 : 0), ...L, 'tun', 0, tint.map((v) => v * 1.7)); K.lamp(x + o[0], y, z + o[1], tint, 1.55, ['tun'], { r: 13, beat, size: 1.1, halo: 0.55 });
   }
 
   // A wall with openings in it, `axis` the way it faces along, `at` where; u, v: along it and up (or, for floors, x and z).
@@ -144,15 +142,11 @@ export class Berth {
     for (const [y, r, col] of [[-7.6, 0.17, '#7a4a30'], [-7.15, 0.11, '#5d6b66']]) { K.tube(col, r, [38, y, 42.7], [82, y, 42.7], 'tun', k); for (let x = 42; x < 81; x += 6) K.bar('#3f4644', x, y, 42.75, 0.12, r * 2.8, r * 2.6, 'tun', k); }
     for (const [y, r, col] of [[-55.7, 0.19, '#7a4a30'], [-55.2, 0.12, '#5d6b66']]) { K.tube(col, r, [85.35, y, 34], [85.35, y, -11.6], 'tun', k); K.tube(col, r, [85.35, y, -11.65], [128, y, -11.65], 'tun', k); for (let z = 30; z > -10; z -= 6) K.bar('#3f4644', 85.3, y, z, r * 2.6, r * 2.8, 0.12, 'tun', k); for (let x = 95; x < 127; x += 6) K.bar('#3f4644', x, y, -11.7, 0.12, r * 2.8, r * 2.6, 'tun', k); }
     for (const o of [0, 0.12, 0.24]) { K.hose('#1c1f1e', 0.04, [[37.5, -5.05, 37.6 + o], [47, -5.12, 37.6 + o], [58, -5.05, 37.6 + o], [70, -5.3, 37.6 + o], [81, -5.05, 37.6 + o]], 'tun', k); K.hose('#1c1f1e', 0.04, [[90.5 - o, -52.85, 33], [90.5 - o, -52.95, 20], [90.5 - o, -52.85, 8], [90.5 - o, -52.95, -4]], 'tun', k); }
-    K.hose('#1c1f1e', 0.05, [[70, -5.0, 40.6], [70.4, -6.2, 40.4], [71.2, -7.1, 40.9], [71.0, -7.6, 41.3]], 'tun', k); // one hanging loose
-    for (let i = 0; i < 6; i++) { K.bar(i % 2 ? '#1d1e1f' : '#c79a2c', 90.93, -53.2, 33 - i * 0.01 - 34 + 0.5 + i * 0.9 - 4.2, 0.06, 0.5, 0.86, 'tun', k); K.bar(i % 2 ? '#1d1e1f' : '#c79a2c', 93.93, -7.4, 37.5 + i * 0.9, 0.06, 0.5, 0.86, 'tun', k); } // hazard bands at the turns
-    // the shaft: a ladder all the way down, landings of grating, a winch on its roof with a chain
-    for (const s of [-0.3, 0.3]) K.tube('#a5812f', 0.045, [93.7, -57, 41 + s], [93.7, -4, 41 + s], 'tun', k, 6); for (let y = -56.7; y < -4; y += 0.4) K.bar('#7d6a3a', 93.7, y, 41, 0.05, 0.05, 0.6, 'tun', k);
-    for (const y of [-12, -21, -30, -39, -48]) { for (let i = 0; i < 9; i++) K.bar('#5a5f5c', 91.6 + 0.0, y, 34.4 + i * 0.62, 4.4, 0.1, 0.07, 'tun', k); K.bar('#7a4a30', 89.4, y - 0.05, 37, 0.14, 0.24, 5.6, 'tun', k); for (const z of [34.6, 37, 39.6]) K.tube('#a5812f', 0.04, [89.4, y, z], [89.4, y + 1.05, z], 'tun', k, 6); K.tube('#a5812f', 0.04, [89.4, y + 1.05, 34.2], [89.4, y + 1.05, 39.8], 'tun', k, 6); this.solid(89.3, 94, y - 0.15, y + 0.06, 34, 39.8); }
-    K.bar('#4a5250', 86.5, -4.0, 41.5, 1.6, 0.7, 0.9, 'tun', k); for (let i = 0; i < 110; i++) K.bar('#4f4a44', 86.5, -4.5 - i * 0.3, 41.5, i % 2 ? 0.05 : 0.14, 0.3, i % 2 ? 0.14 : 0.05, 'tun', k); K.bar('#7a2f28', 86.5, -37.8, 41.5, 0.35, 0.6, 0.35, 'tun', k);
-    // things left behind
-    for (const [x, y, z, s, r] of [[52, -8.7, 38, 0.6, 0.3], [52.8, -8.75, 37.6, 0.5, 1.0], [84, -56.6, 44.6, 0.8, 0.2], [85, -56.7, 45.2, 0.6, 0.8], [90, -56.7, 14, 0.6, 0.4], [103, -56.7, -6.7, 0.6, 0.2]]) { K.bar('#5f5b3f', x, y, z, s, s, s, 'tun', k, 0, r); K.bar('#4a4630', x, y + s * 0.3, z, s + 0.03, 0.07, s + 0.03, 'tun', k, 0, r); }
-    for (const [x, z] of [[62, 37.6], [111, -6.6]]) { const g = new THREE.CylinderGeometry(0.3, 0.3, 0.9, 12); g.rotateZ(PI / 2 - 0.1); g.translate(x, x < 80 ? -8.7 : -56.7, z); K.add(g, '#7a4a30', 'tun', k); }
+    // the way on: small arrows, drawn out long to be read at a slant, stencilled high on the right-hand wall, worn pale. n: the way the wall faces; to: where it points
+    const flat = new THREE.Shape([[-0.62, -0.055], [0.12, -0.055], [0.12, -0.19], [0.62, 0], [0.12, 0.19], [0.12, 0.055], [-0.62, 0.055]].map((q) => new THREE.Vector2(...q)));
+    const mark = (x, y, z, n, to) => { const g = new THREE.ShapeGeometry(flat), a = V(...to), c = V(...n); g.applyMatrix4(_m.makeBasis(a, V(0, 0, 0).crossVectors(c, a), c)); g.translate(x + n[0] * 0.05, y, z + n[2] * 0.05); K.add(g, '#c9bd8a', 'tun', k, 0.16); }, E = [1, 0, 0], D = [0, -1, 0];
+    for (const x of [40.7, 45.3, 49.9, 54.5, 59.1, 63.7, 68.3, 72.9, 77.5]) mark(x, -5.45, 43, [0, 0, -1], E); for (const y of [-8, -17, -26, -35, -44]) mark(90, y, 46, [0, 0, -1], D); mark(90, -51.6, 34, [0, 0, 1], D);
+    for (const z of [24.1, 19.5, 14.9, 10.3, 5.7, 1.1, -3.5]) mark(91, -53.7, z, [-1, 0, 0], [0, 0, -1]); mark(88.6, -53.4, -12, [0, 0, 1], E); for (const x of [100.9, 105.5, 110.1, 114.7, 119.3, 123.9]) mark(x, -53.3, -6, [0, 0, -1], E);
     // the way out: a heavy frame with its two doors standing open
     K.box('#5a5148', 127.6, 129.2, -58, -51.4, -13.4, -12, 'out'); K.box('#5a5148', 127.6, 129.2, -58, -51.4, -6, -4.6, 'out'); K.box('#5a5148', 127.6, 129.2, -52.6, -51.4, -12, -6, 'out'); for (let i = 0; i < 10; i++) K.bar(i % 2 ? '#1d1e1f' : '#c79a2c', 129.23, -52, -13.0 + i * 0.89, 0.06, 0.7, 0.86, 'out');
     for (const s of [-1, 1]) { const z = -9 + s * 4.5; K.box('#54605c', 129.2, 132.2, -57, -52.6, z - 0.14, z + 0.14, 'out'); for (const y of [-56, -54.8, -53.6]) K.box('#3f4a46', 129.3, 132.1, y - 0.12, y + 0.12, z - 0.24, z + 0.24, 'out'); this.solid(129.2, 132.2, -57, -52.6, z - 0.2, z + 0.2); }
