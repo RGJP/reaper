@@ -89,6 +89,22 @@ export function heaps(geos) {
     geo.userData.cut = { size, upto }; return geo;
   });
 }
+// The same corners in 28 bytes in place of 48, which is less to keep and, more to the point, less to fetch for every picture:
+// the way each faces (and which building it is in) to a byte, its colour (and what it is made of) to sixteen bits. Anything
+// that would not fit exactly is left as it was.
+export function pack(geo) {
+  const A = geo.attributes, N = A.normal, C = A.color, L = A.lay, I = A.indoor; if (!N || !C || !L || !I) return geo; const n = N.count;
+  const whole = (a, top) => { for (let i = 0; i < n; i++) { const v = a.array[i]; if (v < 0 || v > top || v !== Math.floor(v)) return false; } return true; };
+  if (!whole(L, 65535) || !whole(I, 127)) return geo; for (const v of C.array) if (!(v >= 0 && v <= 1)) return geo;
+  const a = new Int8Array(n * 4), b = new Uint16Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    const j = i * 3, k = i * 4, x = N.array[j], y = N.array[j + 1], z = N.array[j + 2], s = 127 / (Math.hypot(x, y, z) || 1);
+    a[k] = Math.round(x * s); a[k + 1] = Math.round(y * s); a[k + 2] = Math.round(z * s); a[k + 3] = I.array[i];
+    for (let q = 0; q < 3; q++) b[k + q] = Math.round(C.array[j + q] * 65535); b[k + 3] = L.array[i];
+  }
+  const p = new THREE.InterleavedBuffer(a, 4), q = new THREE.InterleavedBuffer(b, 4), at = (k, d, size, off, norm) => geo.setAttribute(k, new THREE.InterleavedBufferAttribute(d, size, off, norm));
+  at('normal', p, 3, 0, true); at('indoor', p, 1, 3, false); at('color', q, 3, 0, true); at('lay', q, 1, 3, false); return geo;
+}
 export function trimmed(mesh) { // (these stand where their vertices say: no matrix)
   const geo = mesh.geometry, { size, upto } = geo.userData.cut;
   const set = (cam, per) => {

@@ -18,7 +18,7 @@ import { buildDesert } from './desert.js';
 import { Noise2D, fbm, smoothstep, clamp, lerp, mulberry32 } from './util.js';
 import { buildLakeLife } from './lakelife.js';
 import { buildLitter } from './litter.js';
-import { WALLS, heaps, layered, trimmed, wallsFirst, withLods } from './lod.js';
+import { WALLS, heaps, layered, pack, trimmed, wallsFirst, withLods } from './lod.js';
 import { STILL } from './sunshadow.js';
 import { PHONE } from './perf.js';
 import { Interiors } from './interiors.js';
@@ -1921,7 +1921,7 @@ export class World {
       const lam = mat.isMeshLambertMaterial || mat.isMeshStandardMaterial || mat.isMeshPhongMaterial;
       if (lam && !mat.transparent) { for (const g of geos) { this.markIndoor(g); this.markWall(g); } roomLit(mat); }
       for (const g of heaps(geos)) { // (lod.js: what is too small to see from where the camera is, is not drawn)
-        const mesh = trimmed(new THREE.Mesh(g, mat)), c = g.boundingSphere;
+        const mesh = trimmed(new THREE.Mesh(pack(g), mat)), c = g.boundingSphere;
         mesh.castShadow = mesh.receiveShadow = !mat.transparent; // sunlight comes in through glass
         this.scene.add(mesh);
         const e = this.cull(mesh, c.center.x, c.center.z, c.radius, fine ? 140 : null); if (own) this.apart.list.push(e); if (!fine && !PHONE) e.walls = wallsFirst(mesh); // (a phone's chip sorts out by itself what hides what)

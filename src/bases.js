@@ -614,8 +614,13 @@ export function buildBase(W, p) {
   // ---- corner towers and lights ----
   const corners = [[1, -1], [-1, 1], [-1, -1], [1, 1]];
   if (!def.port) corners.forEach(([cx, cz], i) => {
-    const lx = cx * (H - 4), lz = cz * (H - 4.6);
+    let lx = cx * (H - 4), lz = cz * (H - 4.6);
     if (i < def.towers) {
+      // In the corner if it is free: otherwise the nearest place along either wall, and not with a leg in somebody's room.
+      // (Whatever is low may stand under it, so long as neither a leg nor the ladder comes down in it.)
+      const feet = [[-2, -2], [2, -2], [-2, 2], [2, 2], [0, 2.9]], hits = (c, x, z, r) => (c.type === 'cyl' ? Math.hypot(c.x - x, c.z - z) < c.r + r : c.maxX > x - r && c.minX < x + r && c.maxZ > z - r && c.minZ < z + r);
+      const free = (x, z) => { x += p.x; z += p.z; for (const c of W.physics.query(x - 3, z - 3, x + 3, z + 4)) if (c.alive && c.kind !== 'fence' && c.maxY > y0 + 0.5 && (c.maxY > y0 + 5 ? hits(c, x, z, 2.5) : feet.some(([a, b]) => hits(c, x + a, z + b, 0.25)))) return false; return !W.houses.some((h) => h.maxX > x - 2.4 && h.minX < x + 2.4 && h.maxZ > z - 2.4 && h.minZ < z + 3.4); };
+      seek: if (!free(lx, lz)) for (let d = 0.5; d < H - 7 - LANE; d += 0.5) for (const [x, z] of [[lx, lz + cz * Math.min(d, 1.2)], [lx - cx * d, lz], [lx, lz - cz * d], [lx - cx * d, lz - cz * 1.5], [lx - cx * 1.5, lz - cz * d], [lx - cx * d, lz - cz * 3], [lx - cx * 3, lz - cz * d]]) if (free(x, z)) { lx = x; lz = z; break seek; }
       W.tower(p.x + lx, p.z + lz, { H: 5.6, metal: true });
       post(lx, lz, Math.atan2(-cx, -cz), 'sniper', 5.95);
     } else { put(P.floodlight(7), cx * (H - 2.5), cz * (H - 2.5), Math.atan2(cx, cz)); round(cx * (H - 2.5), cz * (H - 2.5), 0.3, 7); lamp(cx * (H - 2.5), cz * (H - 2.5), Math.atan2(cx, cz), 7); }

@@ -135,7 +135,7 @@ export class Loot {
   restock(x, z, r) { for (const ch of this.chests) if (ch.opened && Math.abs(ch.pos.x - x) < r && Math.abs(ch.pos.z - z) < r) { ch.opened = false; ch.openT = 0; ch.lid.rotation.x = 0; } }
 
   dropFrom(actor, items) {
-    for (const it of items) this.spawnItem(it, actor.pos.clone().setY(actor.pos.y + 0.5), 2.0);
+    for (const it of items) this.spawnItem(it, actor.pos.clone().setY(actor.pos.y + 0.5), 2.0).left = true;
   }
 
   findInteract(actor) {
@@ -195,9 +195,10 @@ export class Loot {
       const near = (p, r) => { const dx = p.x - viewPos.x, dz = p.z - viewPos.z; return dx * dx + dz * dz < r * r; };
       const show = (obj, on) => { if (on) { if (!obj.parent) scene.add(obj); } else if (obj.parent) scene.remove(obj); };
       this.shown.length = 0; this.shownChests.length = 0;
-      for (const gi of this.items) {
+      for (const gi of [...this.items]) {
         gi.age += this.lag;
         const on = near(gi.pos, 90);
+        if (gi.left && !on && gi.age > 600) { this.remove(gi); continue; } // (what the dead dropped, long ago and out of sight)
         show(gi.holder, on);
         if (on) this.shown.push(gi);
       }
