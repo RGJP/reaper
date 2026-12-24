@@ -505,7 +505,7 @@ html.touch .helihud { left: calc(12px + env(safe-area-inset-left, 0px)); bottom:
 html.touch #toasts { bottom: 120px; }
 html.touch #prompt.low { bottom: 96px; }
 html.touch #bigmap .hint { font-size: 11px; bottom: calc(6px + env(safe-area-inset-bottom, 0px)); }
-html.touch #pause kbd { display: none; }
+html.touch #pause .pz-btn kbd { display: none; }
 html.touch #pause .pz-main, html.touch #endscreen { touch-action: pan-y; }
 
 /* held upright: ask for landscape */

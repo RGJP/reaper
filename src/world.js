@@ -940,7 +940,7 @@ export class World {
              normal = normalize(normal + (viewMatrix * vec4(-sw.x, 0.0, -sw.y, 0.0)).xyz * sk); } }` : ''}`)
           .replace('#include <opaque_fragment>', `
            vec3 eyeW = normalize(vViewPosition);
-           float facing = clamp(dot(normal, eyeW), 0.0, 1.0), slant = pow(1.0 - facing, 3.0);
+           float facing = clamp(dot(normal, eyeW), 0.0, 1.0);
            ${sea === 2 ? 'const float depth = 9.0, deep = 1.0;' : `float depth = vWPos.y - bedAt(vWPos.xz), deep = smoothstep(${sea ? '-0.1, 2.3' : '0.05, 1.6'}, depth);`}
            // what the surface mirrors: the sky by the angle the reflected ray leaves at, and low down the far shore
            vec3 nW = normalize(mix(vec3(0.0, 1.0, 0.0), normalize((vec4(normal, 0.0) * viewMatrix).xyz), 0.3)), rW = reflect(normalize(vWPos - cameraPosition), nW);
@@ -950,19 +950,23 @@ export class World {
            float far = clamp(length(vWPos - cameraPosition) / 260.0, 0.0, 1.0);
            vec3 shore = mix(uShore * (0.35 + 0.65 * dot(uMid, vec3(0.45))), uBot, far * 0.7);
            vec3 mirror = ${sea ? 'sky' : 'mix(shore, sky, smoothstep(0.05, 0.24 + 0.2 * texture2D(uNoise, vWPos.xz * 0.012).r, up))'}; // trees and banks stand up round the far side of a lake
-           // shallows show the bed through a thin, warm-tinted water; deep water is dark and holds the light
+           // deep water is dark and holds the light
            vec3 irr = outgoingLight / max(diffuseColor.rgb, vec3(0.002)); // the light falling on it
-           vec3 body = mix(uBed * irr * 0.2, outgoingLight, deep);
+           vec3 body = outgoingLight;
            float fres = 0.03 + 0.97 * pow(1.0 - facing, 5.0); // Schlick: little at a steep look, a mirror at a grazing one
            outgoingLight = mix(body, mirror, fres * (0.6 + 0.4 * deep)) * (1.0 - uThermal * 0.85);
+           ${sea !== 2 ? `// the bed is lost bit by bit in the green of the water over it, and all of it under what the surface mirrors
+           float thru = exp(-${sea ? '1.15' : '1.5'} * max(depth, 0.0)), sees = (1.0 - fres * (0.6 + 0.4 * deep)) * thru; vec3 green = mix(uBed * irr, body, smoothstep(0.2, 2.9, depth));
+           float hides = smoothstep(2.4, 3.0, depth) + (1.0 - smoothstep(2.4, 3.0, depth)) * (1.0 - sees);
+           outgoingLight = mix(green, mirror, clamp((1.0 - (1.0 - fres * (0.6 + 0.4 * deep))) / max(1.0 - sees, 0.02), 0.0, 1.0)) * (1.0 - uThermal * 0.85);` : ''}
            outgoingLight += uGlint * (1.0 - uThermal) * pow(max(dot(normal, normalize(eyeW + directionalLights[0].direction)), 0.0), 180.0);
-           diffuseColor.a = mix(mix(${sea ? '0.3' : '0.18'}, diffuseColor.a, deep), 0.97, slant * (0.4 + 0.6 * deep));
+           diffuseColor.a = ${sea === 2 ? '1.0' : 'hides'};
            ${sea === 2 ? '' : `// the lapping edge: small waves come in and leave a lace of foam that thins and breaks up as it drains back
            float wash = sin(uTime * 0.9 + texture2D(uNoise, vWPos.xz * 0.03).r * 14.0) * 0.5 + 0.5, reach = 0.05 + 0.16 * wash;
            vec2 fq = vWPos.xz * 0.55 + rip * 0.02; float lace = anyR(fq, ${LAY.ceiling}.0, dFdx(fq), dFdy(fq)).z * 0.6 + anyR(fq * 2.3, ${LAY.ceiling}.0, dFdx(fq * 2.3), dFdy(fq * 2.3)).z * 0.4;
            float edge = (1.0 - smoothstep(0.0, reach, depth)) * smoothstep(-0.02, 0.012, depth);
            float line = 1.0 - smoothstep(0.0, 0.05, abs(depth - reach)); // the front of the wave
-           float lap = ${foam.toFixed(2)} * clamp(smoothstep(0.75 - 0.5 * edge, 1.0 - 0.35 * edge, lace + edge * 0.35) * edge * 1.4 + line * smoothstep(0.35, 0.7, lace) * 0.55, 0.0, 1.0);
+           float lap = ${foam.toFixed(2)} * clamp(smoothstep(0.75 - 0.5 * edge, 1.0 - 0.35 * edge, lace + edge * 0.35) * edge * 1.4 + line * smoothstep(0.35, 0.7, lace) * 0.55, 0.0, 1.0) * (${sea ? '0.35 + 0.65' : '0.2 + 0.5'} * smoothstep(0.3, 0.75, lace));
            ${sea ? `// and the breakers: lines of white rolling in over the shallows, building as it gets shallower, ragged along their length
            if (depth < 1.3 && depth > 0.0) {
              float br = fract(depth * 1.15 + uTime * 0.13 + texture2D(uNoise, vWPos.xz * 0.011).r * 1.6), on = smoothstep(1.3, 0.6, depth) * smoothstep(0.02, 0.12, depth) * smoothstep(0.3, 0.55, texture2D(uNoise, vWPos.xz * 0.021 + uTime * 0.008).r);
@@ -975,7 +979,7 @@ export class World {
       };
       return mat;
     };
-    const clear = mk('#0f3138', 0.9, '#1c2818', '#8b7a55', 1), murky = mk('#2c3622', 0.93, '#1f2617', '#4e4a33', 0.25), icy = mk('#1d4656', 0.88, '#9aa6ad', '#7d8a8c', 0.7);
+    const clear = mk('#0f3138', 1, '#1c2818', '#3f6b62', 1), murky = mk('#2c3622', 1, '#1f2617', '#4a4c2c', 0.25), icy = mk('#1d4656', 1, '#9aa6ad', '#4d7f8c', 0.7); // (deep down, the far bank, the shallows)
     this.buildSea(mk);
     for (const L of this.lakes) {
       if (L.sunk) continue;
@@ -1012,7 +1016,7 @@ export class World {
       for (const [n, ...six] of cells) { const c = cuts[n]; if (c.box.isEmpty()) c.from = idx.length; for (const i of six) { idx.push(i); c.box.expandByPoint(v.fromArray(pos, i * 3)); } c.to = idx.length; }
       const whole = idx.length; for (let i = 0; i < whole; i++) idx.push(idx[i]); // (twice round, so that a run of slices may pass the point where the cut began)
       const g = new THREE.BufferGeometry(); g.setAttribute('position', P); g.setAttribute('normal', Nn); g.setIndex(idx); g.computeBoundingSphere();
-      const m = new THREE.Mesh(g, mk('#0d3a47', 1, '#1c2818', '#8b7a55', 1, k ? 2 : 1));
+      const m = new THREE.Mesh(g, mk('#0d3a47', 1, '#1c2818', '#30787b', 1, k ? 2 : 1));
       m.renderOrder = k ? 10 : -1; m.matrixAutoUpdate = false; m.frustumCulled = false; g.setDrawRange(0, whole); m.userData.whole = whole; m.userData.cuts = cuts.filter((c) => c.to > c.from); for (const c of m.userData.cuts) c.box.expandByScalar(1.2); this.scene.add(m); return m; // (-1: under any smoke or spray)
     });
   }
