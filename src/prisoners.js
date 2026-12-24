@@ -79,9 +79,20 @@ export class Prisoners {
     const P = g.physics, b = p.body;
     p.st.ground = (x, z) => { const c = Math.cos(p.m.root.rotation.y), n = Math.sin(p.m.root.rotation.y); return Math.max(-0.7, Math.min(0.7, P.groundAt(b.pos.x + x * c + z * n, b.pos.z - x * n + z * c, b.pos.y + 0.7, 0.05) - b.pos.y)); };
   }
+  // out in the wild there is no path laid for him: twice a second, if something has stopped him or there is water or a wall in
+  // front, he takes the nearest heading to his own that is open
+  steer(p) {
+    const W = this.g.world, P = this.g.physics, b = p.body.pos, wp = p.path[0], l = Math.hypot(wp.x - b.x, wp.z - b.z), a = Math.atan2(wp.x - b.x, wp.z - b.z);
+    const held = p.lastAt && Math.hypot(b.x - p.lastAt.x, b.z - p.lastAt.z) < 0.5; p.lastAt = { x: b.x, z: b.z }; p.lookT = 0.5;
+    const open = (h) => { for (let d = 1; d <= 8; d++) { const x = b.x + Math.sin(h) * d, z = b.z + Math.cos(h) * d, y = P.groundAt(x, z, W.heightAt(x, z) + 0.5, 0.2); if (W.inWater(x, z, y) || P.blockedAt(x, z, y, 0.4)) return false; } return true; };
+    if (l < 3 || (!held && open(a))) return;
+    for (let i = held ? 1 : 0; i <= 14; i++) { const h = a + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.4; if (!open(h)) continue; p.path[0] = { x: b.x + Math.sin(h) * l, z: b.z + Math.cos(h) * l }; return; }
+  }
   // jog along the route; true once they are out of sight and can be let go
   run(p, dt) {
-    const g = this.g, b = p.body, wp = p.path[0];
+    const g = this.g, b = p.body;
+    if (p.path.length === 1 && (p.lookT = (p.lookT || 0) - dt) <= 0) this.steer(p);
+    const wp = p.path[0];
     const dx = wp.x - b.pos.x, dz = wp.z - b.pos.z, l = Math.hypot(dx, dz);
     if (l < 1 && p.path.length > 1) p.path.shift();
     const sp = l > 0.2 ? JOG : 0;

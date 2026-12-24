@@ -296,12 +296,7 @@ export class Campaign {
       const small = b.poi.half < 28, add = (role, at, orders) => { const s = this.recruit(role); s.slot = { at, orders }; s.group = group; group.members.push(s); return s; };
       let guards = 0; const most = small ? 4 : 7;
       // (a hut may have been built over a corner of a patrol's round: that corner is moved to the nearest open ground)
-      const shut = (x, z) => g.physics.blockedAt(x, z, g.physics.groundAt(x, z, g.world.heightAt(x, z) + 0.5, 0.2), 0.4) || g.world.inFootprint(x, z, 0.4);
-      const open = (q) => {
-        if (shut(q.x, q.z)) for (let r = 0.5; r <= 6; r += 0.5) for (let a = 0; a < 16; a++) { const x = q.x + Math.cos(a * Math.PI / 8) * r, z = q.z + Math.sin(a * Math.PI / 8) * r; if (!shut(x, z)) return { ...q, x, z }; }
-        return q;
-      };
-      b.loops = b.loops.map((loop) => loop.map(open));
+      b.loops = b.loops.map((loop) => loop.map((q) => this.open(q)));
       for (const p of b.posts) {
         if (p.role === 'sniper') add('sniper', p, { type: 'tower', x: p.x, z: p.z, yaw: p.yaw });
         else if (guards++ < most) add(guards % 4 === 3 ? 'scout' : 'rifle', p, { type: 'post', x: p.x, z: p.z, yaw: p.yaw });
@@ -310,7 +305,7 @@ export class Campaign {
       for (const loop of b.loops.slice(0, small ? 1 : 2)) {
         let lead = null;
         for (let i = 0; i < 2; i++) {
-          const at = loop[0], s = add(i ? 'scout' : 'rifle', open({ x: at.x - i * 1.8, z: at.z, yaw: 0 }), { type: 'patrol', points: loop, i: 1, lead, place: i });
+          const at = loop[0], s = add(i ? 'scout' : 'rifle', this.open({ x: at.x - i * 1.8, z: at.z, yaw: 0 }), { type: 'patrol', points: loop, i: 1, lead, place: i });
           if (!i) lead = s;
         }
       }
@@ -364,6 +359,13 @@ export class Campaign {
     for (const b of g.bots) if (b.gone) { b.alive = b.gone = false; b.mode = 'off'; b.model.root.visible = false; } else if (!b.reserve) this.muster(b);
   }
   // put a soldier (back) at the start of their duties
+  // the same place, or if something stands there (a hut, a tree, a rock, water) the nearest open ground to it
+  open(q) {
+    const W = this.g.world, P = this.g.physics;
+    const shut = (x, z) => { const y = P.groundAt(x, z, W.heightAt(x, z) + 0.5, 0.2); return P.blockedAt(x, z, y, 0.4) || W.inFootprint(x, z, 0.4) || W.inWater(x, z, y); };
+    if (shut(q.x, q.z)) for (let r = 0.5; r <= 6; r += 0.5) for (let a = 0; a < 16; a++) { const x = q.x + Math.cos(a * Math.PI / 8) * r, z = q.z + Math.sin(a * Math.PI / 8) * r; if (!shut(x, z)) return { ...q, x, z }; }
+    return q;
+  }
   muster(s) {
     const { at, orders } = s.slot, y = at.y !== undefined && orders.type !== 'patrol' ? at.y : this.g.world.heightAt(at.x, at.z);
     s.deploy(at.x, at.z, this.g.physics.groundAt(at.x, at.z, y + 0.5, 0.2), at.yaw || 0, s.group, { ...orders, i: 1, lead: orders.lead });
@@ -453,7 +455,7 @@ export class Campaign {
       if (d > bd) { bd = d; best = { x, z }; }
     }
     R.members.forEach((s, i) => {
-      const x = best.x + (i % 3) * 2 - 2, z = best.z + (i / 3 | 0) * 2;
+      const { x, z } = this.open({ x: best.x + (i % 3) * 2 - 2, z: best.z + (i / 3 | 0) * 2 }); // (not in a tree)
       s.deploy(x, z, g.physics.groundAt(x, z, g.world.heightAt(x, z) + 1, 0.3), 0, R, { type: 'patrol', points: b.loops[1], i: i, lead: null });
       s.called = true; s.engage(group.at);
     });
