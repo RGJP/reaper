@@ -12,7 +12,20 @@ export class NavGrid {
       const x = this.x0 + i + 0.5, z = this.z0 + j + 0.5, h = world.floorAt(x, z);
       this.free[j * n + i] = physics.blockedAt(x, z, h, 0.48) || world.inWater(x, z, h) ? 0 : 1;
     }
-    this.g = new Float32Array(n * n); this.from = new Int32Array(n * n); this.seen = new Uint32Array(n * n); this.stamp = 0;
+    // A doorway narrower than two squares may miss the middle of both: such a square is stood on a little to one side,
+    // and there is no going to or from a square beside it if that is through something (cut).
+    this.off = new Map(); this.cut = new Set(); const D = [[0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3], [0.3, 0.3], [-0.3, 0.3], [0.3, -0.3], [-0.3, -0.3]], ROOM = [0.42, 0.48, 0.54, 0.6], S4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (const H of world.houses) for (let j = Math.max(1, Math.floor(H.minZ - this.z0) - 1); j < Math.min(n - 1, H.maxZ - this.z0 + 1); j++) for (let i = Math.max(1, Math.floor(H.minX - this.x0) - 1); i < Math.min(n - 1, H.maxX - this.x0 + 1); i++) {
+      const c = j * n + i; if (this.free[c]) continue;
+      const x = this.x0 + i + 0.5, z = this.z0 + j + 0.5, h = world.floorAt(x, z); if (world.inWater(x, z, h)) continue;
+      let most = 0, a, b; for (const [p, q] of D) { let m = 0; while (m < ROOM.length && !physics.blockedAt(x + p, z + q, h, ROOM[m])) m++; if (m > most) { most = m; a = p; b = q; } } // (where there is the most room)
+      if (most) {
+        const u = x + a, v = z + b;
+        const no = S4.map(([p, q]) => c + q * n + p).filter((k) => { if (!this.free[k]) return false; const e = this.point(k); return [0.2, 0.4, 0.6, 0.8].some((t) => physics.blockedAt(u + (e.x - u) * t, v + (e.z - v) * t, h, 0.3)); });
+        this.free[c] = 1; this.off.set(c, [a, b]); for (const k of no) { this.cut.add(c * n * n + k); this.cut.add(k * n * n + c); }
+      }
+    }
+    this.g = new Float32Array(n * n); this.from = new Int32Array(n * n); this.seen = new Uint32Array(n * n); this.done = new Uint32Array(n * n); this.stamp = 0;
     this.heap = []; this.f = new Float32Array(n * n);
   }
   inside(x, z) { return x > this.x0 + 1 && x < this.x0 + this.n - 1 && z > this.z0 + 1 && z < this.z0 + this.n - 1; }
@@ -29,12 +42,17 @@ export class NavGrid {
     }
     return best < 0 ? near : best;
   }
-  point(c) { return { x: this.x0 + (c % this.n) + 0.5, z: this.z0 + Math.floor(c / this.n) + 0.5 }; }
+  point(c) { const o = this.off.get(c); return { x: this.x0 + (c % this.n) + 0.5 + (o ? o[0] : 0), z: this.z0 + Math.floor(c / this.n) + 0.5 + (o ? o[1] : 0) }; }
   open(x, z) { return this.inside(x, z) && !!this.free[Math.floor(z - this.z0) * this.n + Math.floor(x - this.x0)]; }
+  // from one square to one beside it (corner to corner only where nothing is close)
+  step(c, k) { if (!this.off.has(c) && !this.off.has(k)) return true; const d = Math.abs(c - k); return (d === 1 || d === this.n) && !this.cut.has(c * this.n * this.n + k); }
   // straight walk possible?
   clear(ax, az, bx, bz) {
-    const d = Math.hypot(bx - ax, bz - az), k = Math.ceil(d / 0.4);
-    for (let i = 0; i <= k; i++) if (!this.open(ax + (bx - ax) * i / k, az + (bz - az) * i / k)) return false;
+    const d = Math.hypot(bx - ax, bz - az), k = Math.ceil(d / 0.4), n = this.n; let was = -1;
+    for (let i = 0; i <= k; i++) {
+      const x = ax + (bx - ax) * i / k, z = az + (bz - az) * i / k; if (!this.open(x, z)) return false;
+      const c = Math.floor(z - this.z0) * n + Math.floor(x - this.x0); if (was >= 0 && c !== was && !this.step(was, c)) return false; was = c;
+    }
     return true;
   }
   // A* from a to b; returns the corner points to walk through, or null.
@@ -43,7 +61,7 @@ export class NavGrid {
     if (s < 0 || t < 0) return null;
     const { g, f, from, seen, heap, free } = this, st = ++this.stamp;
     const ti = t % n, tj = (t / n) | 0;
-    const h = (c) => { const dx = Math.abs((c % n) - ti), dy = Math.abs(((c / n) | 0) - tj); return dx + dy - 0.586 * Math.min(dx, dy); };
+    const h = (c) => { const dx = Math.abs((c % n) - ti), dy = Math.abs(((c / n) | 0) - tj); return (dx + dy - 0.586 * Math.min(dx, dy)) * 1.04; }; // (a shade over: straight for it across open ground, not every way there at once)
     heap.length = 0;
     const push = (c) => { let i = heap.length; heap.push(c); while (i) { const q = (i - 1) >> 1; if (f[heap[q]] <= f[c]) break; heap[i] = heap[q]; i = q; } heap[i] = c; };
     const pop = () => {
@@ -53,8 +71,8 @@ export class NavGrid {
     };
     g[s] = 0; f[s] = h(s); from[s] = -1; seen[s] = st; push(s);
     let found = false, guard = 0;
-    while (heap.length && guard++ < (n > 140 ? 60000 : 9000)) {
-      const c = pop();
+    while (heap.length && guard < n * n) {
+      const c = pop(); if (this.done[c] === st) continue; this.done[c] = st; guard++; // (each square once)
       if (c === t) { found = true; break; }
       const ci = c % n, cj = (c / n) | 0;
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
@@ -62,7 +80,7 @@ export class NavGrid {
         const a = ci + di, b = cj + dj;
         if (a < 0 || b < 0 || a >= n || b >= n) continue;
         const k = b * n + a;
-        if (!free[k] || (di && dj && (!free[cj * n + a] || !free[b * n + ci]))) continue;
+        if (!free[k] || this.done[k] === st || (di && dj && (!free[cj * n + a] || !free[b * n + ci])) || !this.step(c, k)) continue;
         const ng = g[c] + (di && dj ? 1.414 : 1);
         if (seen[k] === st && ng >= g[k]) continue;
         seen[k] = st; g[k] = ng; f[k] = ng + h(k); from[k] = c; push(k);
