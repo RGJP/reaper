@@ -722,9 +722,9 @@ class Game {
         C.endTry(); const site = btn.dataset.base != null ? C.bases[+btn.dataset.base] : null; if (site && site !== C.current()) C.tryOut(site);
       }
       if (where === 'dock' || where === 'subs') {
-        const under = where === 'subs', x = AT.x + (under ? 133 : 19.6), z = AT.z + (under ? -9 : DOCK - 1.5), y = under ? -23.5 : DECK + 0.1; drop(x, z, y, -Math.PI / 2); pl.pos.y = y;
+        const under = where === 'subs', x = AT.x + (under ? 133 : 19.6), z = AT.z + (under ? -9 : DOCK - 1.5), y = under ? -53.5 : DECK + 0.1; drop(x, z, y, -Math.PI / 2); pl.pos.y = y;
         if (under) for (const [m, dz] of [[pl, 0], [this.mate, 3]]) if (m) { m.pos.set(x - (dz ? 1 : 0), y, z + dz); m.vel.set(0, 0, 0); Object.assign(m, { swimming: true, diving: true, under: true, swimK: 1, duck: 0, level: SEA, deep: SEA - this.world.heightAt(x, z), crouch: false, prone: false, climb: null, vault: null }); if (m.seen) m.seen.copy(pl.pos); }
-        this.hud.toast(under ? 'Three charges on the marked plates of each hull' : 'Jump in and dive: the tunnel is in the quay wall ahead', 4); this.lock(); return;
+        this.hud.toast(under ? 'Three charges on each hull: bow, control room, engine room' : 'Jump in and dive: the tunnel is in the quay wall ahead', 4); this.lock(); return;
       }
       const b = H || (btn.dataset.base != null ? C.bases[+btn.dataset.base] : null), poi = b ? b.poi : this.world.pois[+btn.dataset.poi];
       if (!poi) return;

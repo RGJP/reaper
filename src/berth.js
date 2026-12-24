@@ -1,5 +1,5 @@
 // What lies under Saltreach Harbour: the divers' tunnel from the boat shed's dock (out under the quay, down a shaft, two
-// turns, and out through the nets), and the deep berth it leads to: two submarines on their cradles under floodlights, with
+// turns, and out), and the deep berth it leads to: two submarines hanging in mid water, with
 // moored mines all round. Three charges on the weak points of each, thirty seconds to get clear, and it breaks up and settles.
 //
 // It is dark down there, so the lamps are the light: what each surface gets of them is worked out once, vertex by vertex, and
@@ -9,7 +9,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as P from './props.js';
 import { bakeGeometry, painted } from './merge.js';
 import { weathered } from './surface.js';
-import { AT, BED, BOATS, DECK, DOCK, KEEL, NET, TUNNEL, inBerth, inTunnel } from './harbour.js';
+import { AT, BED, BOATS, DECK, DOCK, KEEL, BASIN, TUNNEL, inBerth, inTunnel } from './harbour.js';
 import { clamp, lerp, mulberry32, smoothstep } from './util.js';
 import { buzz } from './haptics.js';
 
@@ -37,7 +37,7 @@ const deepMat = weathered(new THREE.MeshLambertMaterial({ vertexColors: true }))
   };
   deepMat.customProgramCacheKey = () => 'deep'; }
 
-// ---- lights seen as lights: soft points, the beams of the floodlights, and everything a blast throws up ----
+// ---- lights seen as lights: soft points, and everything a blast throws up ----
 const fxU = { uTime: { value: 0 }, uFar: { value: 40 }, uPx: { value: 900 }, uOn: { value: [1, 1, 1, 1, 1, 1, 1, 1] } };
 const add = { transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending };
 const haloMat = new THREE.ShaderMaterial({ ...add, uniforms: fxU,
@@ -46,9 +46,6 @@ const haloMat = new THREE.ShaderMaterial({ ...add, uniforms: fxU,
       if (how.z > 2.5) k *= step(0.5, fract(uTime * 0.9 + how.z)); else if (how.z > 1.5) k *= 0.45 + 0.55 * sin(uTime * 4.0 + position.x); else if (how.z > 0.5) k *= 0.55 + 0.45 * step(0.13, fract(sin(floor(uTime * 11.0) + position.z) * 437.5)) * step(0.2, fract(uTime * 0.37 + position.x));
       vC = tint * k * (1.0 - smoothstep(uFar * 0.2, uFar * 1.5, d)) * smoothstep(0.25, 1.2, d); gl_Position = projectionMatrix * v; gl_PointSize = k < 0.01 ? 0.0 : clamp(uPx * how.x / max(d, 0.4), 1.0, 260.0); }`,
   fragmentShader: 'varying vec3 vC; void main() { float r = length(gl_PointCoord - 0.5) * 2.0, g = max(1.0 - r, 0.0); gl_FragColor = vec4(vC * (g * g * 0.55 + smoothstep(0.82, 1.0, g) * 1.2), 1.0); }' });
-const beamMat = new THREE.ShaderMaterial({ ...add, uniforms: fxU, side: THREE.DoubleSide, forceSinglePass: true,
-  vertexShader: 'attribute vec4 tint; uniform float uFar; varying vec4 vC; varying vec3 vN, vV; void main() { vec4 v = viewMatrix * vec4(position, 1.0); vN = normalize(mat3(viewMatrix) * normal); vV = -v.xyz; vC = tint; vC.a *= 1.0 - smoothstep(uFar * 0.4, uFar * 1.35, length(v.xyz)); gl_Position = projectionMatrix * v; }',
-  fragmentShader: 'uniform float uOn[8]; varying vec4 vC; varying vec3 vN, vV; void main() { float f = abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4(vC.rgb * vC.a * f * f * uOn[1], 1.0); }' });
 const burstMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { ...fxU, uHaze: { value: new THREE.Color() } },
   vertexShader: `attribute vec3 go; attribute vec4 how; uniform float uTime, uFar, uPx; varying float vK, vA, vT;
     void main() { float t = uTime - how.x, u = t / how.y; vK = how.w; vT = u; vec3 p = position + go * (1.0 - exp(-2.4 * t)) / 2.4;
@@ -63,7 +60,7 @@ const shellMat = () => new THREE.ShaderMaterial({ ...add, uniforms: { k: { value
 
 // ---- building it ----
 class Kit {
-  constructor() { this.list = []; this.lamps = []; this.halos = []; this.beams = []; }
+  constructor() { this.list = []; this.lamps = []; this.halos = []; }
   add(geo, color, zone, open = 1, glow = 0) { const g = painted(geo, typeof color === 'string' ? P.paint(color) : color); return this.raw(g, zone, open, glow); }
   raw(g, zone, open = 1, glow = 0) { g.userData = { zone, open, glow }; this.list.push(g); return g; }
   box(c, x0, x1, y0, y1, z0, z1, zone, open = 1, glow = 0) { const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0); g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); return this.add(g, c, zone, open, glow); }
@@ -73,7 +70,7 @@ class Kit {
   // zones: what it shines on; dir: a floodlight, facing that way
   lamp(x, y, z, tint, power, zones, o = {}) {
     this.lamps.push({ x, y, z, tint, power, zones, r: o.r || 15, dir: o.dir && V(...o.dir).normalize() }); this.halos.push([x, y, z, tint.map((v) => v * (o.halo ?? 0.8)), o.size || 1.1, o.group || 0, o.beat || 0]);
-    if (o.dir) this.beams.push([x, y, z, V(...o.dir).normalize(), tint, o.reach || 20]);
+
   }
   // all of it as one geometry, lit; at: where its own zero is in the port
   bake(at = [0, 0, 0]) {
@@ -81,7 +78,7 @@ class Kit {
     for (const g of this.list) {
       const { zone, open, glow } = g.userData, p = g.attributes.position.array, n = g.attributes.normal.array, N = p.length / 3, D = new Float32Array(N * 4), L = this.lamps.filter((l) => l.zones.includes(zone));
       for (let i = 0; i < N; i++) {
-        const x = p[i * 3] + at[0], y = p[i * 3 + 1] + at[1], z = p[i * 3 + 2] + at[2]; let r = glow, gg = glow, b = glow; if (zone === 'hull' || zone === 'out') { const up = 0.65 + 0.35 * n[i * 3 + 1]; r += 0.2 * up; gg += 0.36 * up; b += 0.46 * up; } // (what the lamps give back through the water, night and day)
+        const x = p[i * 3] + at[0], y = p[i * 3 + 1] + at[1], z = p[i * 3 + 2] + at[2]; let r = glow, gg = glow, b = glow; if (zone === 'hull' || zone === 'out') { const up = 0.55 + 0.45 * n[i * 3 + 1]; r += 0.3 * up; gg += 0.55 * up; b += 0.68 * up; } // (the little light there is down there, night and day)
        
         if (Array.isArray(glow)) [r, gg, b] = glow; else for (const l of L) {
           const dx = l.x - x, dy = l.y - y, dz = l.z - z, d2 = dx * dx + dy * dy + dz * dz; if (d2 > l.r * l.r) continue; const d = Math.sqrt(d2) + 1e-4;
@@ -102,7 +99,7 @@ export class Berth {
     this.W = W; this.poi = poi; this.root = new THREE.Group(); this.root.visible = false; W.scene.add(this.root); W.berth = this; this.rnd = mulberry32(90210); this.t = 0;
     this.K = new Kit(); this.dead = 0;
     this.solid = (x0, x1, y0, y1, z0, z1, kind = 'static') => W.physics.add({ type: 'box', kind, minX: AT.x + x0, maxX: AT.x + x1, minY: y0, maxY: y1, minZ: AT.z + z0, maxZ: AT.z + z1 });
-    this.lights(); this.tunnel(); this.floor(); this.nets(); this.mines(); this.scene = drawn(this.K.bake()); this.root.add(this.scene);
+    this.lights(); this.tunnel(); this.floor(); this.mines(); this.scene = drawn(this.K.bake()); this.root.add(this.scene);
     this.subs = BOATS.map((b, i) => this.submarine(b, i)); this.limpets(); this.glows(); this.bursts();
     this.door = V(AT.x + 36, -7, AT.z + DOCK); // the tunnel's mouth
     const own = this; this.task = { kind: 'subs', label: 'Destroy both submarines', pos: V(AT.x + 26, DECK, AT.z + DOCK), reach: 0, done: false, note: '', wreck(quiet) { if (quiet) for (const s of own.subs) own.sink(s, true); }, restore() { own.restore(); } };
@@ -111,15 +108,12 @@ export class Berth {
   lights() { // (before anything is built, as what is built is lit by them)
     const K = this.K, T = ['tun'], two = ['tun', 'out'];
     for (const [x, s, b] of [[39, 1, 0], [47, -1, 0], [56, 1, 1], [65, -1, 0], [75, 1, 0]]) this.bulkhead(x, -5.7, DOCK + s * 2.85, 'z', -s, LAMP.cold, b);
-    for (const [x, y, z] of [[82.3, -8.5, 45.6], [93.7, -13.5, 35], [82.4, -19, 35]]) this.bulkhead(x, y, z, 'z', z > 40 ? -1 : 1, LAMP.cold, 0);
-    K.lamp(88, -4.4, 40, LAMP.red, 2.2, T, { r: 13, beat: 2, halo: 0.7 }); K.lamp(92.5, -24.2, 45, LAMP.red, 1.4, T, { r: 10, beat: 2, halo: 0.6 });
-    for (const [z, s, b] of [[27, 1, 0], [18, -1, 1], [8, 1, 0], [-1, -1, 0]]) this.bulkhead(88 + s * 2.85, -23.4, z, 'x', -s, LAMP.cold, b);
-    K.lamp(85.4, -23.4, -11.4, LAMP.red, 1.7, T, { r: 10, beat: 2, halo: 0.6 });
-    for (const [x, s, b] of [[97, 1, 0], [107, -1, 0], [117, 1, 1]]) this.bulkhead(x, -23.4, -9 + s * 2.85, 'z', -s, LAMP.cold, b);
-    for (const z of [-13.4, -4.6]) K.lamp(128.6, -21.8, z, LAMP.amber, 3, two, { r: 14, beat: 2, size: 1.6 });
-    // floodlights standing round the boats, a warm light on the hulls
-    this.towers = [[151, -34, 10, 1, -0.05, 0.25], [150, 16, 8, 1, 0.0, -0.3], [153, -8, 1.2, 1, 0.42, 0.05], [190, -30, 12, -1, -0.12, 0.3], [189.5, 44, 11, 1, -0.05, -0.35], [190.5, 6, 1.2, 1, 0.45, 0.1], [229, -4, 10, -1, -0.05, 0.3], [228, 36, 9, -1, 0, -0.25], [191, -4, 1.0, -1, 0.42, -0.1]];
-    for (const [x, z, h, dx, dy, dz] of this.towers) K.lamp(x + dx * 0.5, BED + h + 0.3, z, LAMP.warm, 46, ['out', 'hull'], { r: 42, dir: [dx, dy, dz], group: 1, size: 2.1, halo: 0.9, reach: 21 });
+    for (const [x, y, z] of [[82.3, -8.5, 45.6], [93.7, -14, 35], [82.4, -21, 35], [93.7, -28, 45.6], [82.4, -35, 45.6], [93.7, -42, 35], [82.4, -49, 35]]) this.bulkhead(x, y, z, 'z', z > 40 ? -1 : 1, LAMP.cold, 0);
+    K.lamp(88, -4.4, 40, LAMP.red, 2.2, T, { r: 13, beat: 2, halo: 0.7 }); K.lamp(92.5, -54.2, 45, LAMP.red, 1.4, T, { r: 10, beat: 2, halo: 0.6 });
+    for (const [z, s, b] of [[27, 1, 0], [18, -1, 1], [8, 1, 0], [-1, -1, 0]]) this.bulkhead(88 + s * 2.85, -53.4, z, 'x', -s, LAMP.cold, b);
+    K.lamp(85.4, -53.4, -11.4, LAMP.red, 1.7, T, { r: 10, beat: 2, halo: 0.6 });
+    for (const [x, s, b] of [[97, 1, 0], [107, -1, 0], [117, 1, 1]]) this.bulkhead(x, -53.4, -9 + s * 2.85, 'z', -s, LAMP.cold, b);
+    for (const z of [-13.4, -4.6]) K.lamp(128.6, -51.8, z, LAMP.amber, 3, two, { r: 14, beat: 2, size: 1.6 });
   }
   bulkhead(x, y, z, axis, into, tint, beat) { // a caged lamp on a wall
     const K = this.K, L = axis === 'z' ? [0.9, 0.2, 0.12] : [0.12, 0.2, 0.9], o = axis === 'z' ? [0, into * 0.3] : [into * 0.3, 0];
@@ -146,41 +140,31 @@ export class Berth {
     this.pane('z', C[4], 1, C[0], C[1], C[2], C[3], no, c, 'tun', k); this.pane('z', C[5], -1, C[0], C[1], C[2], C[3], no, c, 'tun', k); this.pane('y', C[2], 1, C[0], C[1], C[4], C[5], no, dark, 'tun', k); this.pane('y', C[3], -1, C[0], C[1], C[4], C[5], no, dark, 'tun', k);
     // steel ribs, pipes along the walls, cables under the roof
     const rib = (axis, at, u0, u1, y0, y1) => { const t = 0.16, s = 0.3, q = (a, b, c2, d) => (axis === 'x' ? K.box('#5b4a3c', at - s / 2, at + s / 2, c2, d, a, b, 'tun', k) : K.box('#5b4a3c', a, b, c2, d, at - s / 2, at + s / 2, 'tun', k)); q(u0, u0 + t, y0, y1); q(u1 - t, u1, y0, y1); q(u0, u1, y1 - t, y1); q(u0, u1, y0, y0 + 0.05); };
-    for (let x = 43; x < 81; x += 4.6) rib('x', x, 37, 43, -9, -4.8); for (let z = 31; z > -4; z -= 4.6) rib('z', z, 85, 91, -27, -22.6); for (let x = 94; x < 127; x += 4.6) rib('x', x, -12, -6, -27, -22.6);
+    for (let x = 43; x < 81; x += 4.6) rib('x', x, 37, 43, -9, -4.8); for (let z = 31; z > -4; z -= 4.6) rib('z', z, 85, 91, -57, -52.6); for (let x = 94; x < 127; x += 4.6) rib('x', x, -12, -6, -57, -52.6);
     for (const [y, r, col] of [[-7.6, 0.17, '#7a4a30'], [-7.15, 0.11, '#5d6b66']]) { K.tube(col, r, [38, y, 42.7], [82, y, 42.7], 'tun', k); for (let x = 42; x < 81; x += 6) K.bar('#3f4644', x, y, 42.75, 0.12, r * 2.8, r * 2.6, 'tun', k); }
-    for (const [y, r, col] of [[-25.7, 0.19, '#7a4a30'], [-25.2, 0.12, '#5d6b66']]) { K.tube(col, r, [85.35, y, 34], [85.35, y, -11.6], 'tun', k); K.tube(col, r, [85.35, y, -11.65], [128, y, -11.65], 'tun', k); for (let z = 30; z > -10; z -= 6) K.bar('#3f4644', 85.3, y, z, r * 2.6, r * 2.8, 0.12, 'tun', k); for (let x = 95; x < 127; x += 6) K.bar('#3f4644', x, y, -11.7, 0.12, r * 2.8, r * 2.6, 'tun', k); }
-    for (const o of [0, 0.12, 0.24]) { K.hose('#1c1f1e', 0.04, [[37.5, -5.05, 37.6 + o], [47, -5.12, 37.6 + o], [58, -5.05, 37.6 + o], [70, -5.3, 37.6 + o], [81, -5.05, 37.6 + o]], 'tun', k); K.hose('#1c1f1e', 0.04, [[90.5 - o, -22.85, 33], [90.5 - o, -22.95, 20], [90.5 - o, -22.85, 8], [90.5 - o, -22.95, -4]], 'tun', k); }
+    for (const [y, r, col] of [[-55.7, 0.19, '#7a4a30'], [-55.2, 0.12, '#5d6b66']]) { K.tube(col, r, [85.35, y, 34], [85.35, y, -11.6], 'tun', k); K.tube(col, r, [85.35, y, -11.65], [128, y, -11.65], 'tun', k); for (let z = 30; z > -10; z -= 6) K.bar('#3f4644', 85.3, y, z, r * 2.6, r * 2.8, 0.12, 'tun', k); for (let x = 95; x < 127; x += 6) K.bar('#3f4644', x, y, -11.7, 0.12, r * 2.8, r * 2.6, 'tun', k); }
+    for (const o of [0, 0.12, 0.24]) { K.hose('#1c1f1e', 0.04, [[37.5, -5.05, 37.6 + o], [47, -5.12, 37.6 + o], [58, -5.05, 37.6 + o], [70, -5.3, 37.6 + o], [81, -5.05, 37.6 + o]], 'tun', k); K.hose('#1c1f1e', 0.04, [[90.5 - o, -52.85, 33], [90.5 - o, -52.95, 20], [90.5 - o, -52.85, 8], [90.5 - o, -52.95, -4]], 'tun', k); }
     K.hose('#1c1f1e', 0.05, [[70, -5.0, 40.6], [70.4, -6.2, 40.4], [71.2, -7.1, 40.9], [71.0, -7.6, 41.3]], 'tun', k); // one hanging loose
-    for (let i = 0; i < 6; i++) { K.bar(i % 2 ? '#1d1e1f' : '#c79a2c', 90.93, -23.2, 33 - i * 0.01 - 34 + 0.5 + i * 0.9 - 4.2, 0.06, 0.5, 0.86, 'tun', k); K.bar(i % 2 ? '#1d1e1f' : '#c79a2c', 93.93, -7.4, 37.5 + i * 0.9, 0.06, 0.5, 0.86, 'tun', k); } // hazard bands at the turns
+    for (let i = 0; i < 6; i++) { K.bar(i % 2 ? '#1d1e1f' : '#c79a2c', 90.93, -53.2, 33 - i * 0.01 - 34 + 0.5 + i * 0.9 - 4.2, 0.06, 0.5, 0.86, 'tun', k); K.bar(i % 2 ? '#1d1e1f' : '#c79a2c', 93.93, -7.4, 37.5 + i * 0.9, 0.06, 0.5, 0.86, 'tun', k); } // hazard bands at the turns
     // the shaft: a ladder all the way down, landings of grating, a winch on its roof with a chain
-    for (const s of [-0.3, 0.3]) K.tube('#a5812f', 0.045, [93.7, -27, 41 + s], [93.7, -4, 41 + s], 'tun', k, 6); for (let y = -26.7; y < -4; y += 0.4) K.bar('#7d6a3a', 93.7, y, 41, 0.05, 0.05, 0.6, 'tun', k);
-    for (const y of [-12, -19.5]) { for (let i = 0; i < 9; i++) K.bar('#5a5f5c', 91.6 + 0.0, y, 34.4 + i * 0.62, 4.4, 0.1, 0.07, 'tun', k); K.bar('#7a4a30', 89.4, y - 0.05, 37, 0.14, 0.24, 5.6, 'tun', k); for (const z of [34.6, 37, 39.6]) K.tube('#a5812f', 0.04, [89.4, y, z], [89.4, y + 1.05, z], 'tun', k, 6); K.tube('#a5812f', 0.04, [89.4, y + 1.05, 34.2], [89.4, y + 1.05, 39.8], 'tun', k, 6); this.solid(89.3, 94, y - 0.15, y + 0.06, 34, 39.8); }
-    K.bar('#4a5250', 86.5, -4.0, 41.5, 1.6, 0.7, 0.9, 'tun', k); for (let i = 0; i < 46; i++) K.bar('#4f4a44', 86.5, -4.5 - i * 0.3, 41.5, i % 2 ? 0.05 : 0.14, 0.3, i % 2 ? 0.14 : 0.05, 'tun', k); K.bar('#7a2f28', 86.5, -18.6, 41.5, 0.35, 0.6, 0.35, 'tun', k);
+    for (const s of [-0.3, 0.3]) K.tube('#a5812f', 0.045, [93.7, -57, 41 + s], [93.7, -4, 41 + s], 'tun', k, 6); for (let y = -56.7; y < -4; y += 0.4) K.bar('#7d6a3a', 93.7, y, 41, 0.05, 0.05, 0.6, 'tun', k);
+    for (const y of [-12, -21, -30, -39, -48]) { for (let i = 0; i < 9; i++) K.bar('#5a5f5c', 91.6 + 0.0, y, 34.4 + i * 0.62, 4.4, 0.1, 0.07, 'tun', k); K.bar('#7a4a30', 89.4, y - 0.05, 37, 0.14, 0.24, 5.6, 'tun', k); for (const z of [34.6, 37, 39.6]) K.tube('#a5812f', 0.04, [89.4, y, z], [89.4, y + 1.05, z], 'tun', k, 6); K.tube('#a5812f', 0.04, [89.4, y + 1.05, 34.2], [89.4, y + 1.05, 39.8], 'tun', k, 6); this.solid(89.3, 94, y - 0.15, y + 0.06, 34, 39.8); }
+    K.bar('#4a5250', 86.5, -4.0, 41.5, 1.6, 0.7, 0.9, 'tun', k); for (let i = 0; i < 110; i++) K.bar('#4f4a44', 86.5, -4.5 - i * 0.3, 41.5, i % 2 ? 0.05 : 0.14, 0.3, i % 2 ? 0.14 : 0.05, 'tun', k); K.bar('#7a2f28', 86.5, -37.8, 41.5, 0.35, 0.6, 0.35, 'tun', k);
     // things left behind
-    for (const [x, y, z, s, r] of [[52, -8.7, 38, 0.6, 0.3], [52.8, -8.75, 37.6, 0.5, 1.0], [84, -26.6, 44.6, 0.8, 0.2], [85, -26.7, 45.2, 0.6, 0.8], [90, -26.7, 14, 0.6, 0.4], [103, -26.7, -6.7, 0.6, 0.2]]) { K.bar('#5f5b3f', x, y, z, s, s, s, 'tun', k, 0, r); K.bar('#4a4630', x, y + s * 0.3, z, s + 0.03, 0.07, s + 0.03, 'tun', k, 0, r); }
-    for (const [x, z] of [[62, 37.6], [111, -6.6]]) { const g = new THREE.CylinderGeometry(0.3, 0.3, 0.9, 12); g.rotateZ(PI / 2 - 0.1); g.translate(x, x < 80 ? -8.7 : -26.7, z); K.add(g, '#7a4a30', 'tun', k); }
+    for (const [x, y, z, s, r] of [[52, -8.7, 38, 0.6, 0.3], [52.8, -8.75, 37.6, 0.5, 1.0], [84, -56.6, 44.6, 0.8, 0.2], [85, -56.7, 45.2, 0.6, 0.8], [90, -56.7, 14, 0.6, 0.4], [103, -56.7, -6.7, 0.6, 0.2]]) { K.bar('#5f5b3f', x, y, z, s, s, s, 'tun', k, 0, r); K.bar('#4a4630', x, y + s * 0.3, z, s + 0.03, 0.07, s + 0.03, 'tun', k, 0, r); }
+    for (const [x, z] of [[62, 37.6], [111, -6.6]]) { const g = new THREE.CylinderGeometry(0.3, 0.3, 0.9, 12); g.rotateZ(PI / 2 - 0.1); g.translate(x, x < 80 ? -8.7 : -56.7, z); K.add(g, '#7a4a30', 'tun', k); }
     // the way out: a heavy frame with its two doors standing open
-    K.box('#5a5148', 127.6, 129.2, -28, -21.4, -13.4, -12, 'out'); K.box('#5a5148', 127.6, 129.2, -28, -21.4, -6, -4.6, 'out'); K.box('#5a5148', 127.6, 129.2, -22.6, -21.4, -12, -6, 'out'); for (let i = 0; i < 10; i++) K.bar(i % 2 ? '#1d1e1f' : '#c79a2c', 129.23, -22.0, -13.0 + i * 0.89, 0.06, 0.7, 0.86, 'out');
-    for (const s of [-1, 1]) { const z = -9 + s * 4.5; K.box('#54605c', 129.2, 132.2, -27, -22.6, z - 0.14, z + 0.14, 'out'); for (const y of [-26, -24.8, -23.6]) K.box('#3f4a46', 129.3, 132.1, y - 0.12, y + 0.12, z - 0.24, z + 0.24, 'out'); this.solid(129.2, 132.2, -27, -22.6, z - 0.2, z + 0.2); }
-    for (const [x, z, y] of [[66, 40, -10], [74, 40, -10], [88, 20, -28], [88, 4, -28], [102, -9, -28], [116, -9, -28]]) for (const s of [-2.6, 2.6]) { const along = x > 85 && x < 91; K.box('#6d6f68', x - (along ? 0 : 0.5) + (along ? s - 0.5 : 0), x + (along ? s + 0.5 : 0.5), BED - 1, y, z + (along ? -0.5 : s - 0.5), z + (along ? 0.5 : s + 0.5), 'back'); } // the legs it stands on
+    K.box('#5a5148', 127.6, 129.2, -58, -51.4, -13.4, -12, 'out'); K.box('#5a5148', 127.6, 129.2, -58, -51.4, -6, -4.6, 'out'); K.box('#5a5148', 127.6, 129.2, -52.6, -51.4, -12, -6, 'out'); for (let i = 0; i < 10; i++) K.bar(i % 2 ? '#1d1e1f' : '#c79a2c', 129.23, -52, -13.0 + i * 0.89, 0.06, 0.7, 0.86, 'out');
+    for (const s of [-1, 1]) { const z = -9 + s * 4.5; K.box('#54605c', 129.2, 132.2, -57, -52.6, z - 0.14, z + 0.14, 'out'); for (const y of [-56, -54.8, -53.6]) K.box('#3f4a46', 129.3, 132.1, y - 0.12, y + 0.12, z - 0.24, z + 0.24, 'out'); this.solid(129.2, 132.2, -57, -52.6, z - 0.2, z + 0.2); }
+    for (const [x, z, y] of [[66, 40, -10], [74, 40, -10], [88, 20, -58], [88, 4, -58], [102, -9, -58], [116, -9, -58]]) for (const s of [-2.6, 2.6]) { const along = x > 85 && x < 91; K.box('#6d6f68', x - (along ? 0 : 0.5) + (along ? s - 0.5 : 0), x + (along ? s + 0.5 : 0.5), BED - 1, y, z + (along ? -0.5 : s - 0.5), z + (along ? 0.5 : s + 0.5), 'back'); } // the legs it stands on
     // the grille over its mouth, down until there is a way to open it
     const Q = new Kit(); Q.lamps = K.lamps; for (let i = 0; i <= 12; i++) Q.tube('#6b5a42', 0.06, [38, -9, 37.15 + i * 0.475], [38, -4.8, 37.15 + i * 0.475], 'tun', 0.25, 6); for (const y of [-8.8, -7.6, -6.3, -5.0]) Q.box('#5a4a38', 37.92, 38.08, y - 0.09, y + 0.09, 37.05, 42.95, 'tun', 0.25); Q.box('#c79a2c', 37.88, 38.12, -7.2, -6.7, 39.4, 40.6, 'tun', 0.25);
     this.gate = drawn(Q.bake()); this.root.add(this.gate); this.gateC = this.solid(37.8, 38.2, -9.2, -4.6, 37, 43); this.gateK = 0;
   }
 
-  // the floor of the berth: a concrete bed under each boat, and what has been put down or lost round them
+  // what has been lost on the bottom round them, over the years
   floor() {
-    const K = this.K, r = this.rnd, y = BED + 0.4;
-    for (const b of BOATS) {
-      const g = new THREE.PlaneGeometry(15, 84, 10, 44); g.rotateX(-PI / 2); g.translate(b.x, y, b.z); K.add(g, '#7c7f77', 'out'); K.box('#6d6f68', b.x - 7.5, b.x + 7.5, BED - 1.5, y - 0.02, b.z - 42, b.z + 42, 'back');
-      for (let z = -30; z <= 28; z += 7.2) { for (const s of [-1, 1]) { const q = new THREE.BoxGeometry(1.1, 2.6, 1.0); q.rotateZ(s * 0.5); q.translate(b.x + s * 2.7, y + 1.1, b.z + z); K.add(q, '#5b4a3c', 'out'); } K.box('#5b4a3c', b.x - 2.4, b.x + 2.4, y, y + 0.95, b.z + z - 0.5, b.z + z + 0.5, 'out'); }
-      for (let i = 0; i < 9; i++) for (const s of [-1, 1]) K.bar(i % 2 ? '#1d1e1f' : '#c79a2c', b.x + s * 7.1, y + 0.02, b.z - 38 + i * 9.4, 0.4, 0.03, 4.4, 'out');
-      // hoses and cables feeding her, from a cabinet on the bed
-      const s = b === BOATS[0] ? 1 : -1, cx = b.x + s * 9.6; K.box('#4d5a54', cx - 0.9, cx + 0.9, BED - 0.4, BED + 2.2, b.z + 3, b.z + 5.4, 'out'); K.bar('#ffffff', cx - s * 0.93, BED + 1.7, b.z + 4.2, 0.05, 0.12, 0.5, 'out', 0, [0.2, 2.2, 0.8]);
-      for (let i = 0; i < 4; i++) K.hose(['#1c1f1e', '#8a7a2a', '#1c1f1e', '#7a2f28'][i], 0.09, [[cx - s * 0.8, BED + 0.8, b.z + 3.4 + i * 0.5], [cx - s * 2.6, BED + 0.6, b.z + 2.6 + i * 0.9], [b.x + s * 5.4, BED + 1.6 + i * 0.3, b.z + 1 + i * 1.4], [b.x + s * 4.12, KEEL.y + 0.4, b.z + 0.6 + i * 1.5]], 'out');
-    }
-    for (const [x, z, h, dx, dy, dz] of this.towers) { if (h > 4) for (const [a, b] of [[-0.6, -0.6], [0.6, -0.6], [0, 0.7]]) K.tube('#5b5f5a', 0.09, [x + a, BED - 0.5, z + b], [x + a * 0.35, BED + h, z + b * 0.35], 'out', 1, 6); K.box('#6d6f68', x - 1, x + 1, BED - 0.6, BED + 0.35, z - 1, z + 1, 'out'); if (h > 4) for (let y2 = 1.5; y2 < h; y2 += 1.6) K.bar('#5b5f5a', x, BED + y2, z, 1.2 * (1 - y2 / h * 0.6), 0.07, 0.07, 'out', 1, 0, y2);
-      const g = new THREE.CylinderGeometry(0.55, 0.3, 0.7, 12); g.rotateX(PI / 2); g.lookAt(V(dx, dy, dz)); g.translate(x, BED + h + 0.3, z); K.add(g, '#33383a', 'out'); const l = new THREE.CircleGeometry(0.5, 14); l.lookAt(V(dx, dy, dz)); const n = V(dx, dy, dz).normalize(); l.translate(x + n.x * 0.37, BED + h + 0.3 + n.y * 0.37, z + n.z * 0.37); K.add(l, '#ffffff', 'out', 0, [3, 2.4, 1.5]); }
+    const K = this.K, r = this.rnd;
     const lay = (g, x, y2, z, rx, ry, rz) => { const b = bakeGeometry(g); b.applyMatrix4(_m.compose(V(x, y2, z), _q.setFromEuler(_e.set(rx, ry, rz)), V(1, 1, 1))); K.raw(b, 'out'); }, at = (x, z) => this.W.heightAt(AT.x + x, AT.z + z);
     for (const [x, z, c, ry, rz] of [[146, -48, '#7b4436', 0.5, 0.22], [149.4, -44, '#5d6470', 1.9, -0.12], [198, -58, '#4d5d46', 0.3, 0.16], [234, 56, '#9b2f26', 1.1, -0.28], [139, 26, '#5d6470', 2.4, 0.1]]) lay(P.container(c), x, at(x, z) - 0.7, z, 0.08, ry, rz);
     lay(P.truck('#5c6246', '#474c38', '#5d5d45'), 143, at(143, -27) - 0.45, -27, 0.1, 2.2, 0.35);
@@ -191,27 +175,15 @@ export class Berth {
     for (const [x, z, ry] of [[136, -20, 0.3], [138, -18.8, 0.42], [196.4, 30, 0], [196.4, 31, 0.03], [184, -46, 1.2]]) { const g = new THREE.Group(); P.cyl(g, '#4e5a52', 0.27, 0.27, 5, 0, 0, 0, PI / 2, 0, 0, 14); P.cyl(g, '#1d1e1f', 0.27, 0.1, 0.4, 0, 0, 2.7, PI / 2, 0, 0, 14); P.box(g, '#5b452d', 0.9, 0.2, 0.2, 0, -0.35, 1.4); P.box(g, '#5b452d', 0.9, 0.2, 0.2, 0, -0.35, -1.4); lay(g, x, at(x, z) + 0.42, z, 0, ry, 0); }
   }
 
-  nets() { // hung from buoys all round the berth, and over it
-    const { x0, x1, z0, z1, top } = NET, K = this.K, low = BED - 9, pts = [], S = 2.4, line = (a, b) => pts.push(...a, ...b), C = TUNNEL.three;
-    const wall = (u0, u1, at) => { const H = top - low + 2; for (let u = u0 - H; u < u1; u += S) for (const s of [0, 1]) { let a = u, b = u + H, ya = low, yb = top; if (a < u0) { ya = low + (u0 - a); a = u0; } if (b > u1) { yb = top - (b - u1); b = u1; } if (b <= a) continue; const f = (y) => (s ? low + top - y : y); line(at(a, f(ya)), at(b, f(yb))); } };
-    wall(z0, z1, (u, y) => [x0, y, u]); wall(z0, z1, (u, y) => [x1, y, u]); wall(x0, x1, (u, y) => [u, y, z0]); wall(x0, x1, (u, y) => [u, y, z1]);
-    const w = x1 - x0, d = z1 - z0; for (let u = -d; u < w; u += S * 1.6) for (const s of [0, 1]) { let a = u, b = u + d, za = 0, zb = d; if (a < 0) { za = -a; a = 0; } if (b > w) { zb = d - (b - w); b = w; } if (b <= a) continue; const f = (z) => z0 + (s ? d - z : z); line([x0 + a, top, f(za)], [x0 + b, top, f(zb)]); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); g.computeBoundingSphere(); this.netMat = new THREE.LineBasicMaterial({ color: '#5a6f70' }); const m = new THREE.LineSegments(g, this.netMat); m.position.set(AT.x, 0, AT.z); this.root.add(m);
-    for (const x of [x0, x1]) { K.tube('#3b4542', 0.09, [x, top, z0], [x, top, z1], 'far'); for (let z = z0; z <= z1 + 1; z += 11.85) { K.tube('#3b4542', 0.05, [x, top, z], [x, low + 4, z], 'far', 1, 4); this.float(x, top + 0.5, z); } }
-    for (const z of [z0, z1]) { K.tube('#3b4542', 0.09, [x0, top, z], [x1, top, z], 'far'); for (let x = x0 + 13; x < x1; x += 13) { K.tube('#3b4542', 0.05, [x, top, z], [x, low + 4, z], 'far', 1, 4); this.float(x, top + 0.5, z); } }
-    const s = (...b) => this.solid(...b, 'fence'); s(x0 - 0.2, x0 + 0.2, low, top, z0, C[4] - 1); s(x0 - 0.2, x0 + 0.2, low, top, C[5] + 1, z1); s(x0 - 0.2, x0 + 0.2, low, C[2] - 1, C[4] - 1, C[5] + 1); s(x0 - 0.2, x0 + 0.2, C[3] + 1, top, C[4] - 1, C[5] + 1); s(x1 - 0.2, x1 + 0.2, low, top, z0, z1); s(x0, x1, low, top, z0 - 0.2, z0 + 0.2); s(x0, x1, low, top, z1 - 0.2, z1 + 0.2); s(x0, x1, top - 0.1, top + 0.15, z0, z1);
-  }
-  float(x, y, z) { const g = new THREE.IcosahedronGeometry(0.75, 1); g.translate(x, y, z); this.K.add(g, '#7a3428', 'far'); }
-
   mines() { // moored on chains from a weight on the bottom, horns all round
     const r = this.rnd, g = new THREE.Group(), body = '#3a3f3c'; { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.62, 2), P.paint(body)); g.add(m); } P.cyl(g, '#2d312f', 0.635, 0.635, 0.07, 0, 0, 0, 0, 0, 0, 18);
     for (let i = 0; i < 14; i++) { const v = i < 2 ? V(0, i ? -1 : 1, 0) : V(Math.cos(i * 1.047 + (i > 7 ? 0.52 : 0)), i > 7 ? -0.55 : 0.55, Math.sin(i * 1.047 + (i > 7 ? 0.52 : 0))).normalize(); if (i === 1) continue; const h = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.07, 0.24, 6), P.paint('#6b5a42')); h.position.copy(v).multiplyScalar(0.7); h.quaternion.setFromUnitVectors(V(0, 1, 0), v); g.add(h); }
     P.cyl(g, '#2d312f', 0.1, 0.16, 0.3, 0, -0.7, 0, 0, 0, 0, 8); const K = new Kit(); K.lamps = []; K.raw(bakeGeometry(g), 'far', 1, 0.05); const mine = K.bake();
     for (let i = 0; i < 9; i++) { const q = new THREE.BoxGeometry(i % 2 ? 0.05 : 0.15, 0.25, i % 2 ? 0.15 : 0.05); q.translate(0, -0.11 - i * 0.222, 0); K.add(q, '#4f4a44', 'far', 1, 0.03); } const link = K.bake();
     K.box('#6d6f68', -0.6, 0.6, -0.5, 0.5, -0.6, 0.6, 'far'); const foot = K.bake();
-    this.mine = []; const ok = (x, z, y) => !BOATS.some((b) => Math.abs(x - b.x) < 9.5 && Math.abs(z - b.z) < 44) && !(x < 166 && Math.abs(z + 9) < 6.5) && !this.towers.some((t) => Math.hypot(t[0] - x, t[1] - z) < 4) && !this.mine.some((m) => Math.hypot(m.x - x, m.z - z) < 8.5);
-    for (const [x, z, y] of [[137, -18, -21.5], [140, 1, -23], [149, -21, -18], [146, 9, -20.5], [156, -3.5, -15.5], [158, 5, -21]]) this.mine.push({ x, y, z });
-    for (let i = 0; i < 400 && this.mine.length < 30; i++) { const x = lerp(NET.x0 + 6, NET.x1 - 6, r()), z = lerp(NET.z0 + 6, NET.z1 - 6, r()); if (ok(x, z)) this.mine.push({ x, y: lerp(-25, -11, r()), z }); }
+    this.mine = []; const ok = (x, z, y) => !BOATS.some((b) => Math.abs(x - b.x) < 9.5 && Math.abs(z - b.z) < 44) && !(x < 166 && Math.abs(z + 9) < 6.5) && !this.mine.some((m) => Math.hypot(m.x - x, m.z - z) < 8.5);
+    for (const [x, z, y] of [[137, -18, -51.5], [140, 1, -53], [149, -21, -48], [146, 9, -50.5], [156, -3.5, -45.5], [158, 5, -51]]) this.mine.push({ x, y, z });
+    for (let i = 0; i < 400 && this.mine.length < 30; i++) { const x = lerp(BASIN.x0 + 6, BASIN.x1 - 6, r()), z = lerp(BASIN.z0 + 6, BASIN.z1 - 6, r()); if (ok(x, z)) this.mine.push({ x, y: lerp(-55, -41, r()), z }); }
     let n = 0; for (const m of this.mine) { m.foot = this.W.heightAt(AT.x + m.x, AT.z + m.z); m.links = Math.max(1, Math.ceil((m.y - 0.8 - m.foot) / 2)); m.first = n; n += m.links; m.gone = false; m.at = 0; }
     const inst = (geo, c) => { const m = new THREE.InstancedMesh(geo, deepMat, c); m.position.set(AT.x, 0, AT.z); m.frustumCulled = false; m.castShadow = m.receiveShadow = false; this.root.add(m); return m; };
     this.mineM = inst(mine, this.mine.length); this.linkM = inst(link, n); const F = inst(foot, this.mine.length); this.mine.forEach((m, i) => { this.moor(m, i, 0); F.setMatrixAt(i, _m.makeTranslation(m.x, m.foot + 0.3, m.z)); });
@@ -227,7 +199,7 @@ export class Berth {
     const R = KEEL.r, H = KEEL.half, cuts = [-H, -12.5, 13, H], r = mulberry32(77 + n), at = [b.x, KEEL.y, b.z], K = this.K, sub = { n, b, parts: [], charges: 0, at: 0, dead: false, t: 0, next: 0, points: [], solids: [] };
     const rad = (z) => (z < -H + 9 ? R * Math.sqrt(Math.max(0, 1 - ((-H + 9 - z) / 9) ** 2.2)) : z > H - 20 ? R * (1 - 0.92 * ((z - H + 20) / 20) ** 1.75) : R), SEG = 28;
     const rag = [0, 1].map(() => Array.from({ length: SEG + 1 }, () => (r() - 0.5) * 1.5)); for (const q of rag) q[SEG] = q[0]; // how the plating will tear
-    const top = '#5a656c';
+    const top = '#434c51';
     for (let s = 0; s < 3; s++) {
       const a = cuts[s], e = cuts[s + 1], L = Math.round((e - a) / 1.15), pos = [], tint = [], idx = [], w = SEG + 1;
       for (let j = 0; j <= L; j++) for (let i = 0; i <= SEG; i++) {
@@ -252,8 +224,8 @@ export class Berth {
       if (s === 2) { for (const [w2, h2] of [[0.26, 3.9], [3.9, 0.26]]) for (const o of [-1, 1]) { K.box('#262b2d', w2 > 1 ? (o > 0 ? 0.6 : -w2) : -0.13, w2 > 1 ? (o > 0 ? w2 : -0.6) : 0.13, h2 > 1 ? (o > 0 ? 0.6 : -h2) : -0.13, h2 > 1 ? (o > 0 ? h2 : -0.6) : 0.13, H - 7.2, H - 4.6, 'hull'); }
         const hub = new THREE.ConeGeometry(0.55, 1.5, 12); hub.rotateX(PI / 2); hub.translate(0, 0, H + 0.7); K.add(hub, '#8a6a35', 'hull'); for (let i = 0; i < 7; i++) { const q = new THREE.SphereGeometry(1, 8, 6); q.scale(0.42, 1.15, 0.07); q.rotateY(0.65); q.rotateZ(0.25); q.translate(0.2, 1.35, 0); q.rotateZ(i / 7 * PI * 2); q.translate(0, 0, H + 0.35); K.add(q, '#97743a', 'hull'); } }
       const spots = [[[-22, PI - 0.22], [2, -0.25], [21, PI - 0.35]], [[-20, 0.2], [7.5, PI - 0.55], [20.5, PI + 0.05]]][n][s], th = spots[1], z = spots[0], rr = rad(z), N = V(Math.cos(th), Math.sin(th), 0), O = V(N.x * rr, N.y * rr, z);
-      { const q = _q.setFromUnitVectors(V(0, 0, 1), N).clone(), pl = (geo, x, y, zz, c, gl) => { geo.translate(x, y, zz); geo.applyQuaternion(q); geo.translate(O.x, O.y, O.z); K.add(geo, c, 'hull', 1, gl || 0); }; pl(new THREE.BoxGeometry(1.5, 1.5, 0.12), 0, 0, 0.0, '#3a3530'); for (let i = 0; i < 6; i++) for (const e2 of [-1, 1]) { pl(new THREE.BoxGeometry(0.25, 0.12, 0.05), -0.625 + i * 0.25, e2 * 0.69, 0.08, i % 2 ? '#1d1e1f' : '#d8b12a'); pl(new THREE.BoxGeometry(0.12, 0.25, 0.05), e2 * 0.69, -0.625 + i * 0.25, 0.08, i % 2 ? '#1d1e1f' : '#d8b12a'); } for (const [x, y] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) pl(new THREE.CylinderGeometry(0.05, 0.05, 0.1, 6).rotateX(PI / 2), x, y, 0.09, '#8c9093');
-        sub.points.push({ sub, s, n: N, q, local: O.clone().addScaledVector(N, 0.07), pos: V(AT.x + b.x + O.x + N.x * 0.07, KEEL.y + O.y + N.y * 0.07, AT.z + b.z + z), set: false, gone: false, name: ['bow', 'control room', 'engine room'][s] }); }
+      { const q = _q.setFromUnitVectors(V(0, 0, 1), N).clone(); // (nothing on the hull shows the place: the mark on the screen does)
+        sub.points.push({ sub, s, n: N, q, local: O.clone().addScaledVector(N, 0.02), pos: V(AT.x + b.x + O.x + N.x * 0.02, KEEL.y + O.y + N.y * 0.02, AT.z + b.z + z), set: false, gone: false, name: ['bow', 'control room', 'engine room'][s] }); }
       const m = drawn(K.bake(at), at); this.root.add(m); const Zc = (a + e) / 2; sub.parts.push({ m, home: m.position.clone(), mid: Zc, end: [[-0.9, -1.55, -3.0, 0.13, 0.05, -0.2], [0.5, -1.35, 0, -0.03, 0, 0.16], [1.2, -1.3, 3.4, -0.16, -0.07, -0.34]][s].map((v, i) => (n && (i === 0 || i > 3) ? -v : v)) });
     }
     // what a diver runs into: narrower above and below, segment by segment
@@ -269,13 +241,9 @@ export class Berth {
     for (const s of this.subs) for (const w of s.points) { const m = new THREE.Mesh(geo, deepMat); m.position.copy(w.local); m.quaternion.copy(w.q); m.visible = false; m.frustumCulled = false; s.parts[w.s].m.add(m); w.m = m; }
   }
   glows() {
-    const K = this.K, L = K.halos.map((h) => [AT.x + h[0], h[1], AT.z + h[2], ...h[3], h[4], h[5], h[6]]); this.weak = L.length;
-    for (const s of this.subs) { const X = AT.x + s.b.x, Z = AT.z + s.b.z, g = 2 + s.n; for (const w of s.points) { L.push([w.pos.x + w.n.x * 0.35, w.pos.y + w.n.y * 0.35, w.pos.z, 1, 0.6, 0.12, 1.5, 0, 2]); } for (const [x, y, z, c, z2] of [[-3.6, KEEL.r + 3, -6.5, LAMP.red, 0.9], [3.6, KEEL.r + 3, -6.5, [0.2, 1, 0.4], 0.9], [0, KEEL.r + 5.6, 0.2, [0.9, 0.95, 1], 0.8], [0, 1.5, KEEL.half - 5, [0.9, 0.95, 1], 0.7]]) L.push([X + x, KEEL.y + y, Z + z, ...c, z2, g, 0]); }
-    this.minesAt = L.length; for (let i = 0; i < this.mine.length; i += 5) { const m = this.mine[i]; L.push([AT.x + m.x, m.y + 0.95, AT.z + m.z, 1, 0.12, 0.05, 0.6, 0, 3.1 + i * 0.07]); }
+    const K = this.K, L = K.halos.map((h) => [AT.x + h[0], h[1], AT.z + h[2], ...h[3], h[4], h[5], h[6]]);
     const n = L.length, F = (k, f) => new THREE.BufferAttribute(new Float32Array(n * k).map((_, i) => f(L[i / k | 0], i % k)), k); const g = new THREE.BufferGeometry(); g.setAttribute('position', F(3, (l, i) => l[i])); g.setAttribute('tint', F(3, (l, i) => l[3 + i])); g.setAttribute('how', this.how = F(3, (l, i) => l[6 + i]));
     const m = (this.halo = new THREE.Points(g, haloMat)); m.frustumCulled = false; m.renderOrder = 63; this.root.add(m);
-    const list = []; for (const [x, y, z, d, tint, reach] of K.beams) { const c = new THREE.CylinderGeometry(reach * 0.3, 0.45, reach, 20, 5, true); c.translate(0, reach / 2, 0); c.applyQuaternion(_q.setFromUnitVectors(V(0, 1, 0), d)); c.translate(AT.x + x, y, AT.z + z); const p = c.attributes.position, T = new Float32Array(p.count * 4); for (let i = 0; i < p.count; i++) { const u = clamp(((p.getX(i) - AT.x - x) * d.x + (p.getY(i) - y) * d.y + (p.getZ(i) - AT.z - z) * d.z) / reach, 0, 1); T.set([...tint, 0.2 * (1 - u) ** 1.6], i * 4); } c.setAttribute('tint', new THREE.BufferAttribute(T, 4)); c.deleteAttribute('uv'); list.push(c); }
-    const b = new THREE.Mesh(mergeGeometries(list), beamMat); b.frustumCulled = false; b.renderOrder = 62; this.root.add(b);
   }
   bursts() {
     const n = (this.N = 1500), g = new THREE.BufferGeometry(); this.bi = 0; for (const [k, s] of [['position', 3], ['go', 3], ['how', 4]]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * s).fill(k === 'how' ? -99 : 0), s).setUsage(THREE.DynamicDrawUsage));
@@ -302,17 +270,17 @@ export class Berth {
     if (C.current() === this.poi.base && this.ready && !T.done && !pl.under && !this.told && Math.hypot(x - 28, z - DOCK) < 15) { this.told = true; g.hud.toast('The tunnel is in the dock under this shed: get in and dive', 4); }
     for (const s of this.subs) this.tend(s, dt, g);
     this.note(g);
-    if (!T.done && !this.won && this.subs.every((s) => s.dead && s.t > 8.5)) { this.won = true; C.finish(T); }
+    if (!T.done && !this.won && this.subs.every((s) => s.dead && s.t > 9.5)) { this.won = true; C.finish(T); }
     if (deepU.uFlash.value.w > 0) deepU.uFlash.value.w = Math.max(0, deepU.uFlash.value.w - dt * (3 + deepU.uFlash.value.w * 4));
     for (const q of this.shells) if (q.m.visible) { q.t += dt; const u = q.t / q.life; if (u >= 1) { q.m.visible = false; continue; } q.m.scale.setScalar(q.r * (1 - (1 - u) ** 3)); q.m.material.uniforms.k.value = (1 - u) ** 2 * q.k; }
     for (let i = 0; i < this.mine.length; i++) { const m = this.mine[i]; if (m.at && this.t > m.at && !m.gone) this.detonate(m, i, g); }
     if (!near) return;
-    fxU.uFar.value = g.scene.fog.far; fxU.uPx.value = g.renderer.domElement.height; burstMat.uniforms.uHaze.value.copy(g.scene.fog.color); this.netMat.color.set('#5a6f70').multiplyScalar(lerp(0.4, 1, this.W.skyUniforms.uLight.value));
+    fxU.uFar.value = g.scene.fog.far; fxU.uPx.value = g.renderer.domElement.height; burstMat.uniforms.uHaze.value.copy(g.scene.fog.color);
     if (this.inside !== 'tunnel') { this.mine.forEach((m, i) => this.moor(m, i, this.t)); this.mineM.instanceMatrix.needsUpdate = this.linkM.instanceMatrix.needsUpdate = true;
       const y = pl.pos.y + 0.3, bump = this.mine.findIndex((m) => !m.gone && !m.at && Math.abs(m.y - y) < 1.15 && Math.hypot(AT.x + m.px - pl.pos.x, AT.z + m.pz - pl.pos.z) < 1.2); if (bump >= 0) { this.mine[bump].at = this.t + 0.35; g.audio.charge('switch', pl.pos, 1); } }
     // the place is not silent: steel working, a ping from somewhere in the boats
     if (this.inside && (this.creakT = (this.creakT ?? 4) - dt) <= 0) { this.creakT = 7 + Math.random() * 9; if (this.inside === 'berth' && !this.subs[0].dead && Math.random() < 0.55) g.audio.ping(V(AT.x + 172, KEEL.y, AT.z)); else g.audio.steel(V(pl.pos.x + (Math.random() - 0.5) * 30, pl.pos.y, pl.pos.z + (Math.random() - 0.5) * 30), 0.35); }
-    if ((this.leakT = (this.leakT || 0) - dt) <= 0) { this.leakT = 0.3; this.throw(_a.set(AT.x + 70.9, -7.6, AT.z + 41.2), 2, 0, 0.2, 3, 0.03); this.throw(_a.set(AT.x + 104, -25, AT.z - 11.4), 2, 0, 0.2, 4, 0.03); }
+    if ((this.leakT = (this.leakT || 0) - dt) <= 0) { this.leakT = 0.3; this.throw(_a.set(AT.x + 70.9, -7.6, AT.z + 41.2), 2, 0, 0.2, 3, 0.03); this.throw(_a.set(AT.x + 104, -55, AT.z - 11.4), 2, 0, 0.2, 4, 0.03); }
   }
   // one boat: her fuse, and after it her end
   tend(s, dt, g) {
@@ -322,26 +290,25 @@ export class Berth {
       s.points.forEach((w, i) => { if (!w.gone && g.time > s.at + i * 0.55) { w.gone = true; w.m.visible = false; this.blast(w.pos, g, BLAST, 2.6); if (i === 2) this.sink(s, false); } });
     }
     if (!s.dead) return; s.t += dt; const flick = s.t < 1.6 ? (Math.random() < 0.5 ? 1 : 0.1) : 0; fxU.uOn.value[2 + s.n] = flick;
-    if (s.t > 14) { s.t = Math.max(s.t, 14); } if (s.t < 13) { this.lie(s, s.t); if (s.t > 5.6 && !s.down) { s.down = true; const c = V(AT.x + s.b.x, BED + 0.6, AT.z + s.b.z); g.audio.steel(c, 1.5); if (this.near) for (let i = 0; i < 9; i++) this.throw(_a.set(c.x + (Math.random() - 0.5) * 8, c.y, c.z + (i - 4) * 8), 9, 2, 3.4, 9, 3.4, 2, 0.5); if (g.player.pos.distanceTo(c) < 70) g.player.shakeT = Math.max(g.player.shakeT, 0.4); } }
+    if (s.t > 14) { s.t = Math.max(s.t, 14); } if (s.t < 13) { this.lie(s, s.t); if (s.t > 7 && !s.down) { s.down = true; const c = V(AT.x + s.b.x, BED + 0.6, AT.z + s.b.z); g.audio.steel(c, 1.5); if (this.near) for (let i = 0; i < 9; i++) this.throw(_a.set(c.x + (Math.random() - 0.5) * 8, c.y, c.z + (i - 4) * 8), 9, 2, 3.4, 9, 3.4, 2, 0.5); if (g.player.pos.distanceTo(c) < 70) g.player.shakeT = Math.max(g.player.shakeT, 0.4); } }
     if (this.near && (s.next -= dt) <= 0 && s.t < 90) { s.next = 0.12; const w = s.points[Math.random() * 3 | 0]; _a.copy(w.local); s.parts[w.s].m.localToWorld(_a); this.throw(_a, s.t < 20 ? 7 : 2, 0, 0.7, 7, 0.09, 1.2, 0.6); if (s.t < 25 && Math.random() < 0.3) this.throw(_a, 2, 2, 0.8, 6, 1.8, 1, 0.8); }
   }
   // her three pieces, t seconds after: apart, down, and rolled over on the bottom
   lie(s, t) {
-    const k = clamp(t / 6, 0, 1), fall = k * k * (1.6 - 0.6 * k), slow = smoothstep(0, 8, t);
-    for (const q of s.parts) { const [x, y, z, rx, ry, rz] = q.end; _e.set(rx * slow, ry * slow, rz * slow); q.m.quaternion.setFromEuler(_e); _a.set(0, 0, q.mid).applyQuaternion(q.m.quaternion); q.m.position.copy(q.home).add(_b.set(x * slow, y * fall, z * slow + q.mid)).sub(_a); }
+    const k = clamp(t / 7.5, 0, 1), fall = k * k * (1.6 - 0.6 * k), slow = smoothstep(0, 8, t);
+    for (const q of s.parts) { const [x, y, z, rx, ry, rz] = q.end; _e.set(rx * slow, ry * slow, rz * slow); q.m.quaternion.setFromEuler(_e); _a.set(0, 0, q.mid).applyQuaternion(q.m.quaternion); q.m.position.copy(q.home).add(_b.set(x * slow, (y - KEEL.fall) * fall, z * slow + q.mid)).sub(_a); }
   }
   sink(s, quiet) {
-    if (s.dead) return; s.dead = true; s.t = quiet ? 100 : 0; s.down = quiet; for (const w of s.points) { w.set = w.gone = true; w.m.visible = false; } this.marks(); fxU.uOn.value[2 + s.n] = 0;
-    for (const c of s.live) this.W.physics.remove(c); s.live = s.solids.map(([a, b, c, d, e, f]) => this.solid(a, b, c - 1.4, d - 1.4, e, f)); if (quiet) { this.lie(s, 20); return; }
+    if (s.dead) return; s.dead = true; s.t = quiet ? 100 : 0; s.down = quiet; for (const w of s.points) { w.set = w.gone = true; w.m.visible = false; } fxU.uOn.value[2 + s.n] = 0;
+    for (const c of s.live) this.W.physics.remove(c); s.live = s.solids.map(([a, b, c, d, e, f]) => this.solid(a, b, c - 1.4 - KEEL.fall, d - 1.4 - KEEL.fall, e, f)); if (quiet) { this.lie(s, 20); return; }
     const g = this.g; g.audio.steel(V(AT.x + s.b.x, KEEL.y, AT.z + s.b.z), 1.6);
     // and the nearest mines go with her, one after the other, those not beside him
     let n = 0; for (const m of this.mine) { const d = Math.hypot(m.x - s.b.x, m.z - s.b.z), me = Math.hypot(AT.x + m.x - g.player.pos.x, m.y - g.player.pos.y, AT.z + m.z - g.player.pos.z); if (!m.gone && !m.at && d < 34 && me > 16 && n < 6) m.at = this.t + 0.9 + n++ * 0.5 + Math.random() * 0.3; }
-    const other = this.subs[1 - s.n]; if (g.mate && g.mate.on) g.mate.say(other.dead ? 'Both boats are finished. We are done here.' : 'She is breaking up. One more.', true); else g.hud.toast(other.dead ? 'Both submarines destroyed' : 'Submarine destroyed: one left');
+    const other = this.subs[1 - s.n]; if (!other.dead) return; if (g.mate && g.mate.on) g.mate.say('Both boats are finished. We are done here.', true); else g.hud.toast('Both submarines destroyed');
   }
   restore() { // the site has been taken back: the berth as it was
-    this.won = false; for (const s of this.subs) { for (const c of s.live) this.W.physics.remove(c); s.live = s.solids.map((q) => this.solid(...q)); s.dead = s.down = false; s.t = s.at = s.charges = 0; for (const w of s.points) { w.set = w.gone = false; w.m.visible = false; } for (const q of s.parts) { q.m.position.copy(q.home); q.m.quaternion.identity(); } fxU.uOn.value[2 + s.n] = 1; } for (const m of this.mine) { m.gone = false; m.at = 0; } this.marks();
+    this.won = false; for (const s of this.subs) { for (const c of s.live) this.W.physics.remove(c); s.live = s.solids.map((q) => this.solid(...q)); s.dead = s.down = false; s.t = s.at = s.charges = 0; for (const w of s.points) { w.set = w.gone = false; w.m.visible = false; } for (const q of s.parts) { q.m.position.copy(q.home); q.m.quaternion.identity(); } fxU.uOn.value[2 + s.n] = 1; } for (const m of this.mine) { m.gone = false; m.at = 0; }
   }
-  marks() { let i = this.weak; for (const s of this.subs) { for (const w of s.points) this.how.setX(i++, w.set ? 0 : 1.5); i += 4; } for (let k = 0; k < this.mine.length; k += 5) this.how.setX(this.minesAt + k / 5, this.mine[k].gone ? 0 : 0.6); this.how.needsUpdate = true; }
 
   blast(p, g, radius, size) {
     const pl = g.player, d = pl.pos.distanceTo(p); g.audio.explosion(p); deepU.uFlash.value.set(p.x, p.y, p.z, 9 * size);
@@ -350,7 +317,7 @@ export class Berth {
     // water carries a blast further than air does
     if (d < radius && pl.alive) pl.takeRaw(Math.min(90, Math.round(125 * (1 - d / radius) ** 1.15)), 'blast'); if (d < 75) { pl.shakeT = Math.max(pl.shakeT, 0.65 * (1 - d / 75)); buzz([40, 30, 60], { pri: 2 }); } if (d < radius * 1.5 && pl.alive) { const k = Math.min(1, 1.1 - d / (radius * 1.5)); pl.dazeT = Math.max(pl.dazeT || 0, 0.6 + k * 2.5); g.audio.concuss(k * 0.7); }
   }
-  detonate(m, i, g) { m.gone = true; this.moor(m, i, this.t); this.mineM.instanceMatrix.needsUpdate = this.linkM.instanceMatrix.needsUpdate = true; this.blast(_b.set(AT.x + m.px, m.y, AT.z + m.pz).clone(), g, 9, 1.3); this.marks(); }
+  detonate(m, i, g) { m.gone = true; this.moor(m, i, this.t); this.mineM.instanceMatrix.needsUpdate = this.linkM.instanceMatrix.needsUpdate = true; this.blast(_b.set(AT.x + m.px, m.y, AT.z + m.pz).clone(), g, 9, 1.3); }
 
   clock(s, g) { const n = Math.max(0, Math.ceil(s.at - g.time)); return '0:' + String(n).padStart(2, '0'); }
   note(g) { const live = this.subs.filter((s) => !s.dead), run = live.find((s) => s.at), n = this.subs.reduce((k, s) => k + s.points.filter((w) => w.set).length, 0); this.task.note = this.task.done ? '' : !this.ready ? 'tunnel locked' : run ? `detonation in ${this.clock(run, g)}` : `${n} of 6 charges`; }
@@ -359,8 +326,9 @@ export class Berth {
     const g = this.g; if (!g || !this.near) return false; const hud = g.hud; let best = null, bd = REACH;
     if (!this.ready && !this.task.done && pl.pos.distanceTo(this.door) < 4.5) { const w = this.poi.base.tasks.find((t) => t !== this.task && !t.done); hud.prompt(`The grille is locked: ${w ? w.label.toLowerCase() : ''} first`); return true; }
     for (const s of this.subs) if (!s.dead && !s.at) for (const w of s.points) if (!w.set) { const d = Math.hypot(pl.pos.x - w.pos.x, pl.pos.y + 0.4 - w.pos.y, pl.pos.z - w.pos.z); if (d < bd) { bd = d; best = w; } }
+    if (!this.ready && best && !this.task.done) { const w = this.poi.base.tasks.find((t) => t !== this.task && !t.done); hud.prompt(`${w ? w.label : ''} first`); return true; }
     const drop = () => { if (this.hold) hud.progress(null); if (this.work && !this.work.set) this.work.m.visible = false; this.hold = 0; this.work = null; };
-    if (!best || (this.work && this.work !== best)) { drop(); if (best) return true; const run = this.subs.find((s) => s.at && !s.dead); if (run) { const c = this.subs[run.n].points.reduce((m, w) => Math.min(m, w.pos.distanceTo(pl.pos)), 1e9); hud.prompt(`Detonation in <b>${this.clock(run, g)}</b>${c < BLAST + 3 ? ' &nbsp;·&nbsp; too close, swim clear' : ''}`); return true; } return false; }
+    if (!best || (this.work && this.work !== best)) { drop(); if (best) return true; const run = this.subs.find((s) => s.at && !s.dead); if (run) { const c = this.subs.reduce((m, q) => (q.dead ? m : q.points.reduce((k, w) => Math.min(k, w.pos.distanceTo(pl.pos)), m)), 1e9); hud.prompt(`Detonation in <b>${this.clock(run, g)}</b>${c < BLAST + 3 ? ' &nbsp;·&nbsp; too close, swim clear' : ''}`); return true; } return false; }
     hud.prompt('<b>Hold E</b> Set the charge'); if (!input.down('KeyE')) { drop(); return true; }
     const was = this.hold || 0, t = (this.hold = was + dt), at = (x) => t >= x && was < x, A = g.audio; this.work = best;
     // held against the hull in front of it while his hands work
@@ -368,8 +336,11 @@ export class Berth {
     if (at(0.1)) A.charge('pouch', pl.pos, 0.8); if (at(1.3)) { A.lock('bite', best.pos, 1.3); buzz(24, { kind: 'tap', pri: 1 }); } for (const x of [2.1, 2.35, 2.6, 2.95]) if (at(x)) { A.charge('key', pl.pos, 1); A.charge('beep', pl.pos, 0.3); buzz(8, { kind: 'tap', pri: 0 }); } if (at(3.7)) { A.charge('switch', pl.pos, 1.1); buzz(18, { kind: 'tap', pri: 1 }); }
     best.m.visible = t > 0.9; best.m.scale.setScalar(1); best.m.position.copy(best.local).addScaledVector(best.n, 0.45 * (1 - smoothstep(0.9, 1.3, t)));
     hud.progress('Setting the charge', t / PLANT); if (t < PLANT) return true;
-    hud.progress(null); this.hold = 0; this.work = null; best.set = true; const s = best.sub; s.charges++; this.marks(); const say = (l) => (g.mate && g.mate.on ? g.mate.say(l, true) : hud.toast(l, 3));
-    if (s.charges < 3) say(s.charges === 1 ? 'Charge one is on. Two more along the hull.' : 'Two on. One left on this boat.'); else { s.at = g.time + FUSE; s.last = FUSE + 1; say('That is three. Thirty seconds. Swim clear!'); hud.banner('30 SECONDS: GET CLEAR', '#ffc27a'); }
+    hud.progress(null); this.hold = 0; this.work = null; best.set = true; const s = best.sub; s.charges++; const say = (l) => (g.mate && g.mate.on ? g.mate.say(l, true) : hud.toast(l, 3));
+    const n = this.subs.reduce((k, q) => k + q.charges, 0), all = this.subs.length * 3;
+    // nothing is armed until every charge is on, on both boats: then one clock for them all, the second boat going just after the first
+    if (n < all) say(s.charges === 3 ? 'That is three on this boat. Now the other one.' : s.charges === 1 ? 'Charge is on. Two more along this hull.' : 'Two on. One left on this boat.');
+    else { this.subs.forEach((q, i) => { q.at = g.time + FUSE + i * 2.6; q.last = FUSE + 1; }); say('All six are on. Thirty seconds. Swim clear!'); hud.banner('30 SECONDS: GET CLEAR', '#ffc27a'); }
     return true;
   }
   // what to point at, for the HUD: the weak points left, or the way in

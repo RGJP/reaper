@@ -165,16 +165,16 @@ export const SITES = {
     word: 'This closes the count. Keller does not leave the ground.',
     debrief: [
       'Fifty-six of fifty-six shells destroyed. Keller is dead, and so is the sale.',
-      'His phone was still connected. The pickup he called is already here: two submarines of his own service, lying on the bottom off Saltreach Harbour on the east coast. They carry the formula, two of the chemists who made Nightjar, and enough precursor to start again somewhere else. They sail tonight.',
+      'His phone was still connected. The pickup he called is already here: two submarines of his own service, waiting in deep water off Saltreach Harbour on the east coast. They carry the formula, two of the chemists who made Nightjar, and enough precursor to start again somewhere else. They sail tonight.',
     ],
   },
   'Saltreach Harbour': {
     tag: 'SUBMARINE BERTH // EAST COAST',
-    sit: 'The old commercial port, and the largest site on the island: a walled yard, a long warehouse, bunkers, and a quay across a canal. Two footbridges cross to the quay, and the canal is open to the sea at both ends, so you can also swim in. The submarines lie in deep water offshore, behind nets and moored mines. The only way through is a divers\' tunnel. It starts under water in the dock of the red boat shed. Its grille opens once the command post is cut off and the berth plans are in our hands.',
+    sit: 'The old commercial port, and the largest site on the island: a walled yard, a long warehouse, bunkers, and a quay across a canal. Two footbridges cross to the quay, and the canal is open to the sea at both ends, so you can also swim in. The submarines wait fifty metres down offshore, among moored mines. A divers\' tunnel leads straight to them. It starts under water in the dock of the red boat shed. Its grille opens once the command post is cut off and the berth plans are in our hands.',
     tasks: {
       comms: ['Cut the submarine communications', 'The cable trunk in the bunker at the north end of the quay. With it cut, the crews get no warning and no order to sail.'],
       hack: ['Download the data logs', 'On the machines at the west end of the long warehouse. They hold the berth plans, the minefield and the control for the tunnel grille.'],
-      subs: ['Destroy both submarines', 'Three limpet charges on each hull, on the marked plates: bow, control room, engine room. The third one starts a thirty second timer. A blast carries further in water than in air, so get well clear. Do not touch the mines.'],
+      subs: ['Destroy both submarines', 'Three limpet charges on each hull: bow, control room, engine room. Nothing is armed until all six are on, then you have thirty seconds. A blast carries further in water than in air, so get well clear. Do not touch the mines.'],
     },
     word: 'Last objective. The recovery aircraft are on standby and launch on your word. Send them to the bottom and come home.',
   },

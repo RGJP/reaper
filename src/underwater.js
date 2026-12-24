@@ -85,7 +85,7 @@ export class Underwater {
     // in the lamps' light of the berth one sees further; in the tunnel there is no daylight at all
     const B = W.berth, at = B ? B.inside : ''; this.lit = damp(this.lit || 0, at === 'berth' ? 1 : at ? 0.45 : 0, 1.2, dt); this.shut = damp(this.shut || 0, at === 'tunnel' ? 1 : 0, 1.5, dt);
     const deep = clamp((level - cam.y) / 14, 0, 1), light = lerp(0.34, 1, clamp(W.skyUniforms.uLight.value, 0, 1));
-    fog.color.set(K[0]).lerp(_c.set(K[1]), Math.sqrt(deep)).multiplyScalar(light * (1 - 0.55 * this.shut)); fog.near = -4; fog.far = lerp(K[2] * (1 - 0.3 * deep), 46, this.lit);
+    fog.color.set(K[0]).lerp(_c.set(K[1]), Math.sqrt(deep)).multiplyScalar(light * (1 - 0.55 * this.shut) * (1 - 0.25 * clamp((level - cam.y - 14) / 45, 0, 1))); fog.near = -4; fog.far = lerp(K[2] * (1 - 0.3 * deep), 46, this.lit);
     u.uWater.value.copy(fog.color); u.uNear.value = 0; u.uFar.value = fog.far;
     // water takes the red out of the light first, then the green: everything lit down here goes blue and dim with depth
     const T = u.uTint.value.setRGB(lerp(0.38, 0.12, deep), lerp(0.62, 0.32, deep), lerp(0.92, 0.7, deep)).multiplyScalar(1 - 0.5 * this.shut);
