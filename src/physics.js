@@ -107,6 +107,7 @@ export class Physics {
   _key(cx, cz) { return (cx + 500) * 2000 + (cz + 500); }
 
   add(c) {
+    this.turn = (this.turn || 0) + 1; // (something has been built or knocked down: skyline.js)
     if (c.type === 'cyl') { c.minX = c.x - c.r; c.maxX = c.x + c.r; c.minZ = c.z - c.r; c.maxZ = c.z + c.r; }
     if (c.type === 'ramp') {
       const dy = c.maxY - c.minY, w = c.maxX - c.minX, d = c.maxZ - c.minZ;
@@ -191,7 +192,7 @@ export class Physics {
 
   remove(c) {
     if (!c.alive) return;
-    c.alive = false;
+    c.alive = false; this.turn++;
     for (const k of c.keys) {
       const a = this.grid.get(k);
       if (!a) continue;

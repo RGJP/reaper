@@ -41,13 +41,17 @@ const fineA = { value: blank(NEUTRAL, NEUTRAL, NEUTRAL) }, fineN = { value: blan
 surfA.value.colorSpace = fineA.value.colorSpace = THREE.SRGBColorSpace;
 // the clouds (scripts/bake_sky.py); none until they have loaded
 export const cloudMap = new THREE.DataTexture(new Uint8Array([0, 0, 128, 255]), 1, 1); cloudMap.needsUpdate = true;
-export const loadSky = (base = './') => new Promise((go) => {
-  const im = new Image(); im.onerror = () => go(false); im.src = `${base}surf/sky.webp`;
-  im.onload = () => {
+// (The heavy deck comes as a small picture of its own: in one with the others, their edges showed in it as thin outlines.)
+const picture = (url) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = url; });
+export const loadSky = (base = './') => Promise.all(['sky', 'deck'].map((k) => picture(`${base}surf/${k}.webp`))).then(([im, deck]) => {
+  if (!im) return false;
+  {
     const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d', { willReadFrequently: true });
-    x.setTransform(1, 0, 0, -1, 0, im.height); x.drawImage(im, 0, 0); cloudMap.dispose(); cloudMap.image = { data: new Uint8Array(x.getImageData(0, 0, im.width, im.height).data.buffer), width: im.width, height: im.height };
-    cloudMap.wrapS = THREE.RepeatWrapping; cloudMap.magFilter = cloudMap.minFilter = THREE.LinearFilter; cloudMap.generateMipmaps = false; cloudMap.needsUpdate = true; go(true);
-  };
+    x.setTransform(1, 0, 0, -1, 0, im.height); x.drawImage(im, 0, 0); const px = new Uint8Array(x.getImageData(0, 0, im.width, im.height).data.buffer);
+    if (deck) { x.imageSmoothingQuality = 'high'; x.drawImage(deck, 0, 0, im.width, im.height); const d = x.getImageData(0, 0, im.width, im.height).data; for (let i = 2; i < px.length; i += 4) px[i] = d[i]; }
+    cloudMap.dispose(); cloudMap.image = { data: px, width: im.width, height: im.height };
+    cloudMap.wrapS = THREE.RepeatWrapping; cloudMap.magFilter = cloudMap.minFilter = THREE.LinearFilter; cloudMap.generateMipmaps = false; cloudMap.needsUpdate = true; return true;
+  }
 });
 // Fetches the pictures and fills the arrays; until then (or if they cannot be had) everything is plain.
 // The pixels of a set of pictures, one after another: worked out by a worker (unpack.js), or null if it cannot.
@@ -73,7 +77,7 @@ export async function loadSurfaces(base = './', small = false) {
   const load = async (set, tag, suffix, size, srgb) => {
     const urls = set.map((_, i) => new URL(`${base}surf/${tag}${i}${suffix}.webp`, document.baseURI).href), data = (await unpack(urls, size)) || (await unpackHere(urls, size));
     const t = new THREE.DataArrayTexture(data, size, size, set.length);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = (srgb ? 4 : 2) / (PHONE ? 2 : 1);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = srgb ? 4 : PHONE ? 1 : 2;
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
     t.onUpdate = () => { t.image.data = null; t.onUpdate = null; }; // on the graphics card now: no need of a second copy
     t.needsUpdate = true;
@@ -83,7 +87,7 @@ export async function loadSurfaces(base = './', small = false) {
 }
 export const SURF_GLSL = `
   uniform mediump sampler2DArray uSA, uSN;
-  vec3 surfC(vec2 uv, float l) { return texture(uSA, vec3(uv, l)).rgb * ${(1 / SURF_MEAN).toFixed(4)}; }
+  vec3 surfC(vec2 uv, float l) { return texture(uSA, vec3(uv, l)${PHONE ? ', -0.5' : ''}).rgb * ${(1 / SURF_MEAN).toFixed(4)}; }
   vec3 surfR(vec2 uv, float l) { vec3 t = texture(uSN, vec3(uv, l)).rgb; return vec3(t.xy * 2.0 - 1.0, t.z); }
 `;
 export const surfUniforms = (sh) => { sh.uniforms.uSA = surfA; sh.uniforms.uSN = surfN; sh.uniforms.uFA = fineA; sh.uniforms.uFN = fineN; };
@@ -135,7 +139,8 @@ export function weathered(mat, { scale = 0.45, amount = 0.5 } = {}) {
       vec3 wn = texture2D(uNoise, wq).rgb, wb = texture2D(uNoise, wq * 0.19).rgb;
       float grit = wb.r * 0.5 + wn.g * 0.28 + (ax == 1 ? wn.r : wn.b) * 0.22;
       diffuseColor.rgb *= 1.0 + (grit - 0.5) * mix(${(amount * 2).toFixed(2)}, 0.7, made);
-      vec4 md = uMade[int(li)]; vec2 suv = fp * md.x, sdx = dFdx(suv), sdy = dFdy(suv);
+      vec4 md = uMade[int(li)]; vec2 suv = fp * md.x, sdx = dFdx(suv)${PHONE ? ' * 0.7' : ''}, sdy = dFdy(suv)${PHONE ? ' * 0.7' : ''}; // (a phone's picture is drawn smaller than it is shown: the detail for the size it is shown at)
+     
       vec3 sr = anyR(suv, li, sdx, sdy); float gloss = md.y * made;
       diffuseColor.rgb *= mix(vec3(1.0), anyC(suv, li, sdx, sdy), made * (li == ${LAY.plaster}.0 ? 0.55 : li == ${LAY.canvas}.0 ? 0.35 : li == ${LAY.table}.0 ? 0.4 : 1.0));
       if (vHg > 0.98 && ax != 1) { // an outside wall: splashed and damp at its foot, streaked by the rain running from the eaves

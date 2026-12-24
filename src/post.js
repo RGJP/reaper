@@ -33,16 +33,32 @@ const UP = `uniform sampler2D tSrc; uniform vec2 uTexel; varying vec2 vUv;
     c += (texture2D(tSrc, vUv + vec2(-0.7, -0.7) * uTexel).rgb + texture2D(tSrc, vUv + vec2(0.7, 0.7) * uTexel).rgb + texture2D(tSrc, vUv + vec2(-0.7, 0.7) * uTexel).rgb + texture2D(tSrc, vUv + vec2(0.7, -0.7) * uTexel).rgb) * 0.5;
     gl_FragColor = vec4(c / 6.0, 1.0);
   }`;
-const FINAL = `uniform sampler2D tScene, tBloom; uniform vec2 uTexel, uPart; uniform float uBloom, uTime, uSharp, uVig, uBright;
+const FINAL = `uniform sampler2D tScene, tBloom; uniform vec2 uTexel, uPart; uniform float uBloom, uTime, uSharp, uGrow, uVig, uBright;
   uniform vec3 uLift, uGain; uniform float uSat; varying vec2 vUv;
   // (toneMapping() and linearToOutputTexel() come with the material: toneMapped)
   float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
   vec3 at(vec2 o) { vec3 c = texture2D(tScene, min(vUv * uPart + o * uTexel, uPart - uTexel * 0.5)).rgb; return any(isnan(c)) ? vec3(0.0) : min(c, vec3(60.0)); }
+  // Drawn smaller than the screen, the picture is enlarged along a cubic curve, that keeps edges crisp where a plain stretch
+  // smears them: sixteen pixels in five looks (the corners left out). Worked out on the picture as the eye takes it, dark to
+  // bright, and held within what is there, so that nothing bright rings. uGrow: how strongly it brings the edges out.
+  vec3 eyed(vec2 p) { vec3 c = texture2D(tScene, clamp(p, uTexel * 0.5, uPart - uTexel * 0.5)).rgb; if (any(isnan(c))) c = vec3(0.0); c = sqrt(min(c, vec3(60.0))); return c / (1.0 + c); }
+  vec3 grown() {
+    vec2 p = vUv * uPart / uTexel, m = floor(p - 0.5) + 0.5, f = p - m, f2 = f * f, f3 = f2 * f; float k = uGrow;
+    vec2 w0 = k * (2.0 * f2 - f3 - f), w1 = (2.0 - k) * f3 + (k - 3.0) * f2 + 1.0, w3 = k * (f3 - f2), w2 = 1.0 - w0 - w1 - w3, wm = w1 + w2;
+    vec2 a = (m - 1.0) * uTexel, b = (m + w2 / wm) * uTexel, d = (m + 2.0) * uTexel;
+    vec3 M = eyed(b), L = eyed(vec2(a.x, b.y)), R = eyed(vec2(d.x, b.y)), T = eyed(vec2(b.x, a.y)), B = eyed(vec2(b.x, d.y));
+    float wM = wm.x * wm.y, wL = w0.x * wm.y, wR = w3.x * wm.y, wT = wm.x * w0.y, wB = wm.x * w3.y;
+    vec3 c = (M * wM + L * wL + R * wR + T * wT + B * wB) / (wM + wL + wR + wT + wB);
+    vec3 lo = min(M, min(min(L, R), min(T, B))), hi = max(M, max(max(L, R), max(T, B))); c = clamp(c, lo, hi); c = c / (1.0 - c); return c * c;
+  }
   void main() {
-    vec3 c = at(vec2(0.0));
-    // a light sharpen (the picture's own detail back, after the antialiasing)
-    vec3 n = at(vec2(1.0, 0.0)) + at(vec2(-1.0, 0.0)) + at(vec2(0.0, 1.0)) + at(vec2(0.0, -1.0));
-    c = max(c + (c - n * 0.25) * uSharp, 0.0);
+    vec3 c;
+    if (uGrow > 0.0) c = grown(); else {
+      c = at(vec2(0.0));
+      // a light sharpen (the picture's own detail back, after the antialiasing)
+      vec3 n = at(vec2(1.0, 0.0)) + at(vec2(-1.0, 0.0)) + at(vec2(0.0, 1.0)) + at(vec2(0.0, -1.0));
+      c = max(c + (c - n * 0.25) * uSharp, 0.0);
+    }
     c += texture2D(tBloom, vUv).rgb * uBloom;
     // the grade: shadows toward the hour's tint, highlights toward its light, and the colour a touch richer
     float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -65,14 +81,14 @@ export class Post {
     this.scene = new THREE.WebGLRenderTarget(4, 4, this.kind);
     this.flat = new THREE.WebGLRenderTarget(4, 4, { samples: 4, resolveDepthBuffer: false }); this.flat.texture.internalFormat = 'RGBA8'; this.flat.texture.colorSpace = THREE.SRGBColorSpace; this.flat.isXRRenderTarget = true; // (three.js's word for "treat it as the screen": tone curve and all)
     const blit = gl.blitFramebuffer.bind(gl); gl.blitFramebuffer = (...a) => { if (!this.open || renderer.getRenderTarget() !== this.open) blit(...a); }; // (not yet: see resolve)
-    this.mips = [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, hf)); this.part = new THREE.Vector2(1, 1); this.dim = 0;
+    this.mips = [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, hf)); this.part = new THREE.Vector2(1, 1); this.dim = 0; this.most = 4.2e6;
     const mk = (frag, u) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: frag, uniforms: u, depthTest: false, depthWrite: false, toneMapped: false });
     this.down = mk(DOWN, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uPart: { value: new THREE.Vector2(1, 1) }, uThresh: { value: 0 } });
     this.up = mk(UP, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() } }); this.up.blending = THREE.AdditiveBlending; // (each level up is added onto the one below)
     this.fin = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FINAL, depthTest: false, depthWrite: false, toneMapped: true,
       uniforms: { tScene: { value: null }, tBloom: { value: null }, uTexel: { value: new THREE.Vector2() }, uPart: { value: this.part }, uBright: { value: 1 }, uBloom: { value: 0.8 }, uTime: { value: 0 },
-        uSharp: { value: 0.22 }, uVig: { value: 0.32 }, uLift: { value: new THREE.Vector3() }, uGain: { value: new THREE.Vector3(1, 1, 1) }, uSat: { value: 1.08 } },
+        uSharp: { value: 0.22 }, uGrow: { value: 0 }, uVig: { value: 0.32 }, uLift: { value: new THREE.Vector3() }, uGain: { value: new THREE.Vector3(1, 1, 1) }, uSat: { value: 1.08 } },
     });
     this.copy = mk(`uniform sampler2D tSrc; uniform vec2 uTexel, uPart; uniform vec3 uTint; uniform float uGrey, uLess, uGrain, uTime, uBright; varying vec2 vUv;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -95,15 +111,17 @@ export class Post {
   // Dazed by a blast (0 to 4): the picture goes soft, by being drawn that much smaller, and a little brighter.
   daze(b) { this.dim = b; this.fin.uniforms.uBright.value = this.copy.uniforms.uBright.value = 1 + b * 0.05; }
   // how many pixels high the picture is drawn
-  get tall() { return this.r.domElement.height * detail.res; }
+  get tall() { return this.r.domElement.height * this.full * detail.res; }
+  // of each side of the screen, how much it is drawn at when nothing is held back (`most`: pixels in all)
+  get full() { const c = this.r.domElement; return Math.min(1, Math.sqrt(this.most / (c.width * c.height))); }
   // how large the picture is drawn, in pixels
-  get share() { return Math.max(0.25, detail.res * (1 - 0.16 * this.dim)); }
+  get share() { return Math.max(0.2, this.full * detail.res * (1 - 0.16 * this.dim)); }
   drawn(v) { const k = this.share; this.r.getDrawingBufferSize(v); return v.set(Math.max(1, Math.round(v.x * k)), Math.max(1, Math.round(v.y * k))); }
   size() {
-    const v = this.r.getDrawingBufferSize(this.sz), w = v.x, h = v.y, t = this.open;
+    const v = this.r.getDrawingBufferSize(this.sz), all = this.full, w = Math.ceil(v.x * all), h = Math.ceil(v.y * all), t = this.open;
     if (t.width !== w || t.height !== h) t.setSize(w, h);
     const k = this.share, { x: pw, y: ph } = this.drawn(this.sz);
-    t.viewport.set(0, 0, pw, ph); this.part.set(pw / w, ph / h); this.fin.uniforms.uSharp.value = this.dim > 0.05 ? 0 : 0.22 + (1 - k) * 0.6;
+    t.viewport.set(0, 0, pw, ph); this.part.set(pw / w, ph / h); this.fin.uniforms.uSharp.value = this.dim > 0.05 ? 0 : 0.22 + (1 - k) * 0.6; this.fin.uniforms.uGrow.value = this.dim > 0.05 || k > 0.97 ? 0 : 0.5 + (1 - k) * 0.9;
     if (w === this.w && h === this.h) return;
     this.w = w; this.h = h;
     this.mips.forEach((m, i) => m.setSize(Math.max(1, w >> (i + 2)), Math.max(1, h >> (i + 2))));

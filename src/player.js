@@ -245,7 +245,7 @@ export class Player extends Actor {
     g.hud.toast('No room for the motorbike here');
   }
   mount(b) {
-    this.ride = b; if (b.unpark) b.unpark();
+    this.ride = b; if (b.unpark) b.unpark(); b.mesh.root.visible = true; this.game.hud.drop('Motorbike ready');
     if (this.drag) this.dropBody();
     if (this.swimK > 0 || this.swimming) endSwim(this); // (hauled himself in over the side)
     this.riding = true; b.rider = this; this.climb = null;

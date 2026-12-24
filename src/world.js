@@ -13,7 +13,7 @@ import { ROCKS } from './rockdata.js';
 import { dressHouse } from './facade.js';
 import { Rooms } from './rooms.js';
 import { dusty, paint, COL } from './props.js';
-import { GUST_GLSL, Grass, bushFar, bushGeometry, fernGeometry, firFar, firGeometry, leafMaterial, leafyFar, leafyGeometry, paintFar } from './flora.js';
+import { GUST_GLSL, Grass, bushFar, bushGeometry, fernGeometry, firFar, firGeometry, leafMaterial, leafyFar, leafyGeometry, paintFar, thin } from './flora.js';
 import { buildDesert } from './desert.js';
 import { Noise2D, fbm, smoothstep, clamp, lerp, mulberry32 } from './util.js';
 import { buildLakeLife } from './lakelife.js';
@@ -32,7 +32,7 @@ const RES = 448, CS = (HALF * 2) / RES, W1 = RES + 1;
 // how many times larger (by area) than the original 500 m island; prop counts scale with it
 const AREA = (HALF / 250) ** 2;
 // props are bucketed into squares this size so whole buckets can be culled at once
-const CHUNK = 80;
+const CHUNK = 80, SLICES = 32; // (of the sea)
 const TILE = 64; // terrain tile size in grid cells (RES must be a multiple)
 const f1 = (v) => v.toFixed(6); // a number written into a shader
 
@@ -882,7 +882,7 @@ export class World {
           float ridge2 = textureLod(uNoise, vec2(az * 3.0 + 0.4, 0.13), 0.0).r * 0.05 + textureLod(uNoise, vec2(az * 14.0, 0.5), 0.0).r * 0.016;
           c = mix(c, mix(bottom, top, 0.22), (1.0 - smoothstep(-0.002, 0.002, h - ridge)) * 0.75);
           c = mix(c, mix(bottom, top, 0.36), (1.0 - smoothstep(-0.002, 0.002, h - ridge2)) * 0.75);
-          c = mix(bottom, c, smoothstep(-0.02, 0.05, h));
+          c = mix(bottom, c, smoothstep(-0.02, mix(0.05, 0.42, smoothstep(0.1, 0.85, uCover)), h)); // (under a heavy deck the murk stands higher: a hill lost in it never shows pale against dark cloud)
           c = mix(c, mix(bottom, vec3(0.03), smoothstep(0.0, 0.4, h)), uThermal); // open sky is the coldest thing a thermal sight sees
           gl_FragColor = vec4(c, 1.0);
           #include <colorspace_fragment>
@@ -1002,14 +1002,18 @@ export class World {
       for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const x = line[i + a], z = line[j + b]; least = Math.min(least, SEA - this.heightAt(x, z)); coast = Math.min(coast, this.coastAt(x, z)); }
       if (coast > 4) continue; // dry land
       const a = vert(i, j), b = vert(i, j + 1), c = vert(i + 1, j + 1), d = vert(i + 1, j);
-      parts[least > 3.1 ? 1 : 0].push(a, b, d, b, c, d);
+      parts[least > 3.1 ? 1 : 0].push([Math.floor((Math.atan2((line[j] + line[j + 1]) / 2, (line[i] + line[i + 1]) / 2) / Math.PI + 1) * SLICES / 2) % SLICES, a, b, d, b, c, d]);
     }
     const P = new THREE.Float32BufferAttribute(pos, 3), up = new Float32Array(pos.length); for (let i = 1; i < up.length; i += 3) up[i] = 1;
     const Nn = new THREE.BufferAttribute(up, 3);
-    this.sea = parts.map((idx, k) => {
+    this.sea = parts.map((cells, k) => {
+      // cut like a cake round the island: only the slices from the first that can be seen to the last are drawn (skyline.js)
+      cells.sort((p, q) => p[0] - q[0]); const idx = [], cuts = Array.from({ length: SLICES }, () => ({ box: new THREE.Box3(), from: 0, to: 0 })), v = new THREE.Vector3();
+      for (const [n, ...six] of cells) { const c = cuts[n]; if (c.box.isEmpty()) c.from = idx.length; for (const i of six) { idx.push(i); c.box.expandByPoint(v.fromArray(pos, i * 3)); } c.to = idx.length; }
+      const whole = idx.length; for (let i = 0; i < whole; i++) idx.push(idx[i]); // (twice round, so that a run of slices may pass the point where the cut began)
       const g = new THREE.BufferGeometry(); g.setAttribute('position', P); g.setAttribute('normal', Nn); g.setIndex(idx); g.computeBoundingSphere();
       const m = new THREE.Mesh(g, mk('#0d3a47', 1, '#1c2818', '#8b7a55', 1, k ? 2 : 1));
-      m.renderOrder = k ? 10 : -1; m.matrixAutoUpdate = false; m.frustumCulled = false; this.scene.add(m); return m; // (-1: under any smoke or spray)
+      m.renderOrder = k ? 10 : -1; m.matrixAutoUpdate = false; m.frustumCulled = false; g.setDrawRange(0, whole); m.userData.whole = whole; m.userData.cuts = cuts.filter((c) => c.to > c.from); for (const c of m.userData.cuts) c.box.expandByScalar(1.2); this.scene.add(m); return m; // (-1: under any smoke or spray)
     });
   }
 
@@ -1051,8 +1055,7 @@ export class World {
 
   // Trees and bushes: flat pictures of them all, and real ones in place of those within `reach` of the camera.
   // A leaf material that dissolves in or out with distance over the last `band` metres before `reach`,
-  // pixel by pixel in a fixed fine pattern. The real plant and its flat picture use complementary
-  // halves of the same pattern, so across the band one gives way to the other with no pop and no gap.
+  // sample by sample (flora.js, thin): across the band the real plant and its flat picture change places with no pop and no gap.
   fadeLeaf(nearSide, reach, band) {
     const m = leafMaterial(!nearSide), prev = m.onBeforeCompile;
     m.onBeforeCompile = (sh, r) => {
@@ -1064,9 +1067,9 @@ export class World {
         #else
         vFade = ${nearSide ? '0.0' : '1.0'};
         #endif`);
-      sh.fragmentShader = 'varying float vFade;\n' + sh.fragmentShader.replace('void main() {', `void main() {
-        float dth = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
-        if (${nearSide ? 'dth < vFade' : 'dth >= vFade'}) discard;`);
+      // (first the picture comes up behind the real one, and only then does that go: never a crown one can see through)
+      sh.fragmentShader = 'varying float vFade;\n' + sh.fragmentShader.replace('void main() {', `void main() { ${nearSide ? 'if (vFade > 0.995) discard;' : 'if (vFade < 0.005) discard;'}`)
+        .replace('#include <alphatest_fragment>', `#include <alphatest_fragment>\n        ${thin(nearSide ? '1.0 - smoothstep(0.5, 1.0, vFade)' : 'smoothstep(0.0, 0.5, vFade)')}`);
     };
     m.customProgramCacheKey = () => (nearSide ? 'leafNear' : 'leafFar') + reach;
     return m;
@@ -1929,7 +1932,7 @@ export class World {
 
   update(dt, camPos, fogFar = 420, cam = null) {
     if (cam && this.grass) { cam.updateMatrixWorld(); for (const g of [this.grass, ...this.under]) g.pick(cam, this.ground || (this.ground = (x, z) => this.heightAt(x, z))); }
-    this.time += dt; this.eye = camPos;
+    this.time += dt; this.eye = camPos; this.haze = fogFar;
     for (const fn of this.animated) fn(this.time);
     if (this.under) for (const u of this.under) { u.time.value = this.time; u.eye.value.set(camPos.x, camPos.z); u.mesh.visible = this.grassOn && u.geo.instanceCount > 0; }
     if (this.grass) { this.grass.time.value = (this.reedTime || {}).value = this.leafMat.userData.time.value = this.time; this.grass.eye.value.set(camPos.x, camPos.z); this.grass.mesh.visible = this.grassOn && this.grass.geo.instanceCount > 0; }

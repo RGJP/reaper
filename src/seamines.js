@@ -183,12 +183,13 @@ export class SeaMines {
 
   // ---------------- each frame ----------------
   update(dt) {
-    const g = this.g, c = g.camera, F = g.scene.fog, u = this.u, t = (this.t += dt), pl = g.player, under = !!pl.under, far = Math.min(F.far + 5, 520), zoom = Math.tan(c.fov * RAD / 2) / 0.7, C = [0, 0, 0, 0, 0];
+    const g = this.g, c = g.camera, F = g.scene.fog, u = this.u, t = (this.t += dt), pl = g.player, under = !!pl.under, far = Math.min(F.far + 5, 520), zoom = Math.tan(c.fov * RAD / 2) / 0.7, C = [0, 0, 0, 0, 0], sky = g.skyline && g.skyline.ready ? g.skyline : null, wide = Math.cos(Math.atan(Math.tan(c.fov * RAD / 2) * Math.hypot(1, c.aspect)) + 0.06);
     this.burn(dt); u.uTime.value = t % 3600; u.uLight.value = Math.max(0.05, g.world.skyUniforms.uLight.value); u.fogNear.value = F.near; u.fogFar.value = F.far; c.getWorldDirection(_f);
     for (const m of this.list) {
       const dx = m.x - c.position.x, dz = m.z - c.position.z, d = Math.hypot(dx, dz); if (d > far) continue;
       const k = 0.7 * Math.sin(t * 1.13 + m.ph), y = (m.y = SEA + RIDE + swell(m.x, m.z, t) * 0.9);
-      if (dx * _f.x + (m.y - c.position.y) * _f.y + dz * _f.z < -3) continue; // behind him
+      if (dx * _f.x + (m.y - c.position.y) * _f.y + dz * _f.z < Math.hypot(d, m.y - c.position.y) * wide - 3) continue; // out of the picture
+      if (sky && sky.hides(m.x - 1.5, m.x + 1.5, m.z - 1.5, m.z + 1.5, y + 2.5)) continue; // the land is in between
       _e.set(0.05 * k + 0.035 * Math.sin(t * 0.71 + m.ph * 2), m.yaw + 0.22 * Math.sin(t * 0.09 + m.ph) + m.turn * t, 0.05 * Math.cos(t * 0.97 + m.ph * 1.7)); _m.compose(_p.set(m.x, y, m.z), _q.setFromEuler(_e), _s.set(1, 1, 1));
       const l = d * zoom < NEAR ? 0 : d * zoom < MID ? 1 : 2; this.lods[l].setMatrixAt(C[l]++, _m); if (!under && d * zoom < MID) this.mirror.setMatrixAt(C[3]++, _m);
       if (under && d < 110) this.moor.setMatrixAt(C[4]++, _m.compose(_p.set(m.x, y - R - 0.05, m.z), _q.identity(), _s.set(1, y - R - m.foot, 1)));

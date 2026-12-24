@@ -537,7 +537,7 @@ export class Mate extends Actor {
       for (const q of g.bots) {
         if (!q.alive || q.mode !== 'ground' || q.state !== 'combat') continue;
         const d = q.pos.distanceTo(pivot); if (d > ROOF.far || d < ROOF.near) continue;
-        const sc = d - (q.visible ? 30 : 0) - (q === was ? 25 : 0); if (sc < bs && this.inView(pivot, q)) { bs = sc; best = q; }
+        const sc = d - (q.visible ? 30 : 0) - (q === was ? 25 : 0); if (sc < bs && this.clearTo(pivot, q)) { bs = sc; best = q; }
       }
       if (best !== was) { G.foe = best; G.left = 0; if (best) { G.cd = Math.max(G.cd, rnd(0.6, 1.1)); if (g.time - (G.metAt ?? -99) > 12) this.say(`Contact, ${bearing(best.pos, g.player.pos)}. On the gun.`); G.metAt = g.time; } }
     }
@@ -555,7 +555,7 @@ export class Mate extends Actor {
     G.cd -= dt; if (!f || g.time < G.rest || G.cd > 0 || Math.abs(angleWrap(yaw - G.yaw)) > 0.05 || Math.abs(clamp(pitch, -0.24, 0.6) - pitch) > 0.02) return;
     const d = _b.distanceTo(pivot);
     if (!(G.left > 0)) { // a new burst: how long, and whether any of it will strike him
-      if (!this.inView(pivot, f)) { G.cd = 0.4; return; }
+      if (!this.clearTo(pivot, f)) { G.cd = 0.4; return; }
       G.left = G.n = 4 + ((R() * 2) | 0); G.way = R() < 0.5 ? -1 : 1;
       const p = clamp(0.5 - d / 260, 0.16, 0.44) * (1 - 0.45 * clamp(Math.abs(b.speed) / 14, 0, 1)) * (Math.hypot(f.vel.x, f.vel.z) > 2 ? 0.7 : 1); G.hit = R() < p ? 1 + ((R() * 3) | 0) : 0; // (how many rounds from the end the one that does is)
       g.campaign.noise(pivot, 85, true); // (nobody within earshot mistakes it for anything else)
@@ -567,7 +567,7 @@ export class Mate extends Actor {
     G.kick = 1; G.left--; G.cd = G.left > 0 ? 1 / WEAPONS.hmg.rate : rnd(1.5, 2.6);
   }
   // Can he see him from up there?
-  inView(from, b) {
+  clearTo(from, b) {
     b.chest(_e); _d.copy(_e).sub(from); const l = _d.length(); return !this.game.physics.raycast(from, _d.divideScalar(l || 1), l - 0.3, seeThrough) && !this.game.campaign.smokeBlocks(from, _e);
   }
   // Out of a boat: over the other side from the player, onto his feet where he can stand.

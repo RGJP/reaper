@@ -15,7 +15,7 @@ import { Underwater } from './underwater.js';
 import { Physics } from './physics.js';
 import { Recon } from './recon.js';
 import { ViewModel } from './viewmodel.js';
-import { Beat, PHONE, Perf } from './perf.js';
+import { Beat, PHONE, Perf, detail } from './perf.js';
 import { Scope } from './scope.js';
 import { Effects } from './effects.js';
 import { Debris } from './debris.js';
@@ -49,6 +49,7 @@ import { lodReady, sortKinds, watch } from './lod.js';
 import { Pace } from './pace.js';
 import { HeadStart, Warmer } from './warm.js';
 import { STILL, SunShadow, WINDOW, slimMap } from './sunshadow.js';
+import { Skyline } from './skyline.js';
 
 // Muted, slightly cool film grade, done inside every material's own shader so it costs no extra pass.
 THREE.ShaderChunk.tonemapping_fragment = `#if defined( TONE_MAPPING )
@@ -82,9 +83,9 @@ const OWN = 2; // render layer of the player and what they ride
 const updateMatrixWorld = THREE.Object3D.prototype.updateMatrixWorld;
 THREE.Object3D.prototype.updateMatrixWorld = function (force) { if (this.visible) updateMatrixWorld.call(this, force); };
 
-const QUALITY = PHONE ? { // (a phone's screen is small and fine: fewer pixels, and a smaller shadow map, hardly show)
-  high: { ratio: 2, pixels: 1.3e6, shadow: 1536, grass: true, view: 0.9, post: true },
-  balanced: { ratio: 1.5, pixels: 0.9e6, shadow: 1024, grass: true, view: 0.85, post: true },
+const QUALITY = PHONE ? { // (a phone's screen is small and fine: fewer pixels, and a smaller shadow map, hardly show. ratio, pixels: the screen's own, all of them; draw: how many the world is drawn in, enlarged to that by post.js)
+  high: { ratio: 4, pixels: 3.4e6, draw: 1.4e6, shadow: 1536, grass: true, view: 0.9, post: true },
+  balanced: { ratio: 4, pixels: 3.4e6, draw: 1e6, shadow: 1024, grass: true, view: 0.85, post: true },
   performance: { ratio: 1.25, pixels: 0.7e6, shadow: 1024, grass: true, view: 0.75 },
 } : {
   high: { ratio: 2, pixels: 4.2e6, shadow: 2048, grass: true, view: 1, post: true },
@@ -430,7 +431,7 @@ class Game {
     this.audio.setVolume(st.volume); this.audio.setAmbience(st.ambience ?? 0.5);
     const q = QUALITY[st.quality] || QUALITY.balanced;
     if (this.quality !== q) { const fresh = !!this.quality; this.quality = q; this.perf.reset(fresh); this.applyDetail(); }
-    this.sunShadow.want = q.shadow;
+    this.sunShadow.want = q.shadow; this.post.most = q.draw || 1e9;
     document.getElementById('fps').style.display = st.fps ? 'block' : 'none';
     // the hour: sun, sky and haze
     this.cycle = st.tod === 'cycle';
@@ -878,7 +879,7 @@ class Game {
     if (this.frameN % 15 === 0 || !this.frameN) this.fit(); // (reading the page's layout is not free)
     if (this.settings.fps) {
       this.fpsAcc = (this.fpsAcc || 0) + rawDt; this.fpsN = (this.fpsN || 0) + 1;
-      if (this.fpsAcc > 0.5) { document.getElementById('fps').textContent = Math.round(this.fpsN / this.fpsAcc) + ' FPS'; this.fpsAcc = 0; this.fpsN = 0; }
+      if (this.fpsAcc > 0.5) { document.getElementById('fps').textContent = Math.round(this.fpsN / this.fpsAcc) + ' FPS · ' + Math.round(this.post.full * detail.res * 100) + '%'; /* (how sharp: of each side of the screen, how much is drawn) */ this.fpsAcc = 0; this.fpsN = 0; }
     }
     { // looking down the sights costs more than not, and through a magnifier more again: allowed for before it begins
       const pl = this.player, held = pl.adsT > 0.05 && pl.held(), def = held && held.kind === 'weapon' ? WEAPONS_MOD.WEAPONS[held.id] : null;
@@ -891,6 +892,7 @@ class Game {
     if (this.touch) this.touch.update();
     if (this.state === 'menu') {
       if (!this.stage.on) return;
+      if (this.skyline) this.skyline.open(); // (seen from the air: nothing is left out)
       this.stage.update(dt);
       this.updateAtmosphere(dt, this.stage.high);
       this.world.update(dt, this.camera.position, this.scene.fog.far, this.camera);
@@ -913,12 +915,12 @@ class Game {
     // down the sights our body is out of view, but it still casts its shadow
     const root = this.player.model.root, unseen = this.player.fp && !root.visible;
     if (unseen) { root.visible = true; this.camera.layers.disable(OWN); }
-    this.unseen(); this.torches.glows.gather(this.scene); this.hide(true);
+    this.unseen(); this.torches.glows.gather(this.scene); this.hide(true); (this.skyline || (this.skyline = new Skyline(this))).look(this.camera.position);
     this.postOn(); const lens = !scoped && this.view.active && this.view.pip(), SM = this.renderer.shadowMap;
     this.post.begin();
     if (scoped) this.scope.render();
     else { SM.autoUpdate = !lens; this.renderer.render(this.scene, this.camera); SM.autoUpdate = true; if (this.view.active && this.view.gun) this.view.render(); }
-    this.post.end(this.time || 0); this.hide(false);
+    this.post.end(this.time || 0); this.skyline.back(); this.hide(false);
     if (unseen) { root.visible = false; this.camera.layers.enable(OWN); }
     input.endFrame();
   }

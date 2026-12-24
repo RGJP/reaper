@@ -108,11 +108,14 @@ export function buildLakeLife(world, { SNOW, DESERT }) {
   const ducks = [];
   for (const f of flocks) for (let i = 0; i < f.n; i++) ducks.push({ f, i, off: [(Math.sin(i * 2.3) * 0.7), i * 0.9] });
   const duckMesh = ducks.length ? new THREE.InstancedMesh(duckGeometry(), coat, ducks.length) : null;
-  if (duckMesh) { duckMesh.frustumCulled = false; duckMesh.castShadow = true; scene.add(duckMesh); }
+  if (duckMesh) { duckMesh.boundingSphere = new THREE.Sphere(); duckMesh.castShadow = true; scene.add(duckMesh); }
   // gulls wheel high over the bigger lakes, now and then a few wingbeats
   const gullMesh = gulls.length ? new THREE.InstancedMesh(gullGeometry(), coat, gulls.length) : null;
   const wingMesh = gulls.length ? [1, -1].map((s) => new THREE.InstancedMesh(wingGeo(s), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), gulls.length)) : [];
-  for (const m of [gullMesh, ...wingMesh]) if (m) { m.frustumCulled = false; scene.add(m); }
+  for (const m of [gullMesh, ...wingMesh]) if (m) { m.boundingSphere = new THREE.Sphere(); scene.add(m); }
+  // only those near enough to be seen are drawn: kept in one ball, so that none are when he looks elsewhere
+  const _box = new THREE.Box3(), near = (L, more) => !world.eye || Math.hypot(world.eye.x - L.x, world.eye.z - L.z) < Math.min(world.haze || 420, 420) + L.r * 1.3 + more;
+  const count = (m, n, grow) => { m.count = n; m.visible = n > 0; if (n) { _box.getBoundingSphere(m.boundingSphere); m.boundingSphere.radius += grow; m.instanceMatrix.needsUpdate = true; } };
 
   let tick = 0, last = 0;
   for (const f of flocks) { f.a = f.ph; f.flee = 0; }
@@ -130,29 +133,31 @@ export function buildLakeLife(world, { SNOW, DESERT }) {
       f.a += dt * f.w * (60 / f.L.r) * (1 + Math.min(1, f.flee) * 4);
     }
     if (duckMesh) {
+      let n = 0; _box.makeEmpty();
       ducks.forEach((d, k) => {
-        const { f } = d, L = f.L, a = f.a - d.off[1] * 0.9 / L.r * Math.sign(f.w);
+        const { f } = d, L = f.L; if (!near(L, 0)) return; const a = f.a - d.off[1] * 0.9 / L.r * Math.sign(f.w);
         // a slow wander: the circle it follows breathes in and out
         const R = world.rimAt(L, a) * L.r * (f.rr + 0.08 * Math.sin(t * 0.05 + f.ph));
         const x = L.x + Math.cos(a) * R + Math.cos(a) * d.off[0], z = L.z + Math.sin(a) * R + Math.sin(a) * d.off[0];
         const yaw = Math.atan2(-Math.sin(a) * -Math.sign(f.w), Math.cos(a) * -Math.sign(f.w)) + Math.sin(t * 0.7 + k) * 0.25;
         _q.setFromEuler(_e.set(Math.sin(t * 1.9 + k) * 0.05, yaw, Math.sin(t * 1.3 + k * 2) * 0.05));
-        duckMesh.setMatrixAt(k, _m.compose(_p.set(x, L.level - 0.04 + Math.sin(t * 2.1 + k) * 0.012, z), _q, _s.set(1, 1, 1)));
+        duckMesh.setMatrixAt(n++, _m.compose(_p.set(x, L.level - 0.04 + Math.sin(t * 2.1 + k) * 0.012, z), _q, _s.set(1, 1, 1))); _box.expandByPoint(_p);
       });
-      duckMesh.instanceMatrix.needsUpdate = true;
+      count(duckMesh, n, 0.8);
     }
     if (gullMesh) {
+      let n = 0; _box.makeEmpty();
       gulls.forEach((b, k) => {
-        const a = b.ph + t * b.w * (14 / b.rad), x = b.L.x + Math.cos(a) * b.rad, z = b.L.z + Math.sin(a) * b.rad, y = b.L.level + b.h + Math.sin(t * 0.3 + k) * 2;
+        if (!near(b.L, b.rad)) return; const a = b.ph + t * b.w * (14 / b.rad), x = b.L.x + Math.cos(a) * b.rad, z = b.L.z + Math.sin(a) * b.rad, y = b.L.level + b.h + Math.sin(t * 0.3 + k) * 2;
         const sw = Math.sign(b.w), yaw = Math.atan2(sw * Math.sin(a), -sw * Math.cos(a));
         const bank = -Math.sign(b.w) * 0.35;
         _q.setFromEuler(_e.set(0, yaw, bank, 'YXZ'));
-        _m.compose(_p.set(x, y, z), _q, _s.set(1.4, 1.4, 1.4)); gullMesh.setMatrixAt(k, _m);
+        _m.compose(_p.set(x, y, z), _q, _s.set(1.4, 1.4, 1.4)); gullMesh.setMatrixAt(n, _m); _box.expandByPoint(_p);
         // glide, then a burst of beats
         const beat = Math.sin(t * 0.4 + b.fl) > 0.3 ? Math.sin(t * 9 + b.fl) * 0.6 : 0.08;
-        wingMesh.forEach((wm, s) => { _w.makeRotationZ(s ? -beat : beat); wm.setMatrixAt(k, _w.premultiply(_m)); });
+        wingMesh.forEach((wm, s) => { _w.makeRotationZ(s ? -beat : beat); wm.setMatrixAt(n, _w.premultiply(_m)); }); n++;
       });
-      gullMesh.instanceMatrix.needsUpdate = true; for (const wm of wingMesh) wm.instanceMatrix.needsUpdate = true;
+      for (const m of [gullMesh, ...wingMesh]) count(m, n, 2);
     }
   });
 }

@@ -76,6 +76,7 @@ export class HUD {
   // knows which of them it was)
   friend(name, line, secs = 2.3, rank = 1) { this._say('toast', [`${name}: \u201c${line}\u201d`, 'friend'], secs, rank); }
   enemy(line, secs = 2.3, rank = 0) { this._say('toast', [`Enemy: \u201c${line}\u201d`, 'enemy'], secs, rank); }
+  drop(start) { const m = this.msgNow; if (m && m.args[0].startsWith(start)) { clearTimeout(this.msgEnd); this.el.toasts.replaceChildren(); this.msgNow = null; } } // a hint already followed goes at once
   _say(kind, args, dur, rank) {
     const key = kind + '|' + args.join('|'), now = this.msgNow, m = { kind, args, dur, key, rank };
     if (now && now.key === key) return;

@@ -30,4 +30,6 @@ d = sky('overcast_soil_puresky') @ [0.2126, 0.7152, 0.0722]; bl = np.asarray(Ima
 d = np.asarray(Image.fromarray((np.clip(d, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(3.5))).astype(np.float32) / 255 # (its finest folds are the picture's own compression)
 deck = np.clip(0.5 + (d - bl) * 1.7, 0, 1)
 im = Image.fromarray((np.dstack([cover, lit, deck]) * 255 + 0.5).astype(np.uint8)); im.save('public/surf/sky.webp', quality=82, method=6); im.resize((1536, 384)).save(os.path.join(cache, 'sky_preview.png'))
+# the deck again, small and alone (public/surf/deck.webp): packed with the other two, their edges come through in it
+Image.fromarray((deck * 255 + 0.5).astype(np.uint8)).resize((1024, 256), Image.LANCZOS).convert('RGB').save('public/surf/deck.webp', quality=90, method=6)
 print(os.path.getsize('public/surf/sky.webp') // 1024, 'KB; sun at', round(sx / W, 3), round(1 - sy / H, 3))

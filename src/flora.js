@@ -184,10 +184,15 @@ export function gustAt(x, z, t) {
   const g = 0.5 + 0.5 * Math.sin(ph); return g * g * g * g;
 }
 
+// The edges of leaves are smoothed by the samples the picture is drawn with (alphaToCoverage), as every other edge is. And
+// what melts away does so in the same way: `k`, from 1 to 0, is how much of each pixel is left, a little uneven from one to the
+// next so that it goes in more than four steps.
+export const thin = (k) => `{ float left = ${k}; if (left < 0.995) { left += (fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) - 0.5) * 0.24 * min(1.0, left * 6.0); if (left < 0.1) discard; diffuseColor.a *= min(1.0, left); } }`;
+
 // Their one material: wood keeps its colour, leaves take the plant's.
 const BARK_L = LAY.bark.toFixed(1);
 export function leafMaterial(distant = false) {
-  const m = new THREE.MeshLambertMaterial({ vertexColors: true, map: distant ? FAR.texture : sheet, alphaTest: 0.42, side: THREE.DoubleSide });
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, map: distant ? FAR.texture : sheet, alphaTest: 0.37, alphaToCoverage: true, side: THREE.DoubleSide });
   const time = { value: 0 };
   m.userData.time = time;
   m.onBeforeCompile = (sh) => {
@@ -219,7 +224,9 @@ export function leafMaterial(distant = false) {
         vec2 px = vMapUv * vec2(textureSize(map, 0)), ddx = dFdx(px), ddy = dFdy(px); tx.a *= 1.0 + 0.16 * max(0.0, 0.5 * log2(max(dot(ddx, ddx), dot(ddy, ddy))));
         ${distant ? 'vec3 br = vec3(0.0); diffuseColor.rgb *= tx.rgb * 2.7; diffuseColor.a *= tx.a; // (a picture is all leaf)' : `vec3 bk = surfC(vBk, ${BARK_L}), br = surfR(vBk, ${BARK_L});
         diffuseColor.rgb *= mix(bk, tx.rgb * 2.7, vLeaf); diffuseColor.a *= mix(1.0, tx.a, vLeaf);`}
-        if (vLeaf * vViewPosition.z > 0.0 && vViewPosition.z < 1.3 + 0.9 * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584))))) discard; // leaves right in front of the eye melt away`)
+`)
+      .replace('#include <alphatest_fragment>', `#include <alphatest_fragment>
+        ${thin('mix(1.0, smoothstep(1.3, 2.2, vViewPosition.z), vLeaf)')} // leaves right in front of the eye melt away`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(normal + (vec3(1.0, 0.0, 0.0) * br.x + mat3(viewMatrix) * vec3(0.0, 1.0, 0.0) * br.y) * 1.4 * (1.0 - vLeaf));')
       .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
   };
@@ -243,7 +250,7 @@ export class Grass {
     const r = mulberry32(dice), seed = new Float32Array(count * 4); for (let i = 0; i < seed.length; i++) seed[i] = r();
     this.patches(seed, count, ground, W1, half);
     geo.setAttribute('seed', this.shown = new THREE.InstancedBufferAttribute(new Float32Array(this.seed), 4).setUsage(THREE.DynamicDrawUsage)); geo.instanceCount = count;
-    const mat = new THREE.MeshLambertMaterial({ map: sheet, alphaTest: 0.4, side: THREE.DoubleSide });
+    const mat = new THREE.MeshLambertMaterial({ map: sheet, alphaTest: 0.36, alphaToCoverage: true, side: THREE.DoubleSide });
     this.time = { value: 0 }; this.eye = { value: new THREE.Vector2() };
     mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, { uTime: this.time, uEye: this.eye, uH: { value: hTex }, uG: { value: gTex } });

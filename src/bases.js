@@ -216,6 +216,7 @@ export function buildBase(W, p) {
         bx(k < 0.5 ? '#8d8b84' : '#979590', t, -0.4, w - 0.06, 3.6, 0.35); bx('#84827b', t, -0.4, w - 0.06, 0.8, 1.0); bx('#67655f', t, 1.3, 0.12, 0.12, 0.4);
         if (i % 4 === 0) bx('#b08a2c', t, 2.4, w - 0.1, 0.18, 0.37);
       }
+      bx('#6f6d66', mid, -0.4, len, 3.55, 0.1); // (grouted between the panels: nothing is to be seen through a wall)
       for (const o of [-0.16, 0.16]) bx(COL.steel, mid, 3.4 + Math.abs(o), len, 0.03, 0.03, o);
       for (let t = a; t < b; t += 0.6) bx(COL.steel, t, 3.2, 0.03, 0.45, 0.4);
       const [x, z] = at(mid); solid(x, z, sx ? 0.6 : len, 3.4, sx ? len : 0.6);

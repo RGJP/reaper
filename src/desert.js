@@ -3,7 +3,7 @@
 // (scripts/bake_desert.py). Each is drawn as a light mesh close by and as its own picture further off, like the trees
 // (World.tend); no two stand the same: each has its own height, spread, lean, turn and shade.
 import * as THREE from 'three';
-import { GUST_GLSL, readSheet } from './flora.js';
+import { GUST_GLSL, readSheet, thin } from './flora.js';
 import { PLANTS } from './desertdata.js';
 import { fbm, mulberry32 } from './util.js';
 
@@ -36,7 +36,7 @@ function crossed(cell = -1) {
 }
 // The colour of an instance carries two things: its shade, halved, and (in the whole part of red) which picture is its.
 function material(near, reach, band, time) {
-  const m = new THREE.MeshLambertMaterial({ map: sheet, vertexColors: true, alphaTest: 0.4, side: THREE.DoubleSide });
+  const m = new THREE.MeshLambertMaterial({ map: sheet, vertexColors: true, alphaTest: 0.36, alphaToCoverage: true, side: THREE.DoubleSide });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uTime: time, uReach: { value: reach }, uBand: { value: band } });
     sh.vertexShader = 'attribute float leaf; uniform float uTime, uReach, uBand; varying float vFade;\n' + GUST_GLSL + sh.vertexShader
@@ -58,9 +58,8 @@ function material(near, reach, band, time) {
         vFade = ${near ? '0.0' : '1.0'};
         #endif`);
     sh.fragmentShader = 'varying float vFade;\n' + sh.fragmentShader
-      .replace('void main() {', `void main() {
-        float dth = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
-        if (${near ? 'dth < vFade' : 'dth >= vFade'}) discard;`)
+      .replace('void main() {', `void main() { ${near ? 'if (vFade > 0.995) discard;' : 'if (vFade < 0.005) discard;'}`)
+      .replace('#include <alphatest_fragment>', `#include <alphatest_fragment>\n        ${thin(near ? '1.0 - smoothstep(0.5, 1.0, vFade)' : 'smoothstep(0.0, 0.5, vFade)')}`)
       .replace('#include <map_fragment>', `vec4 tx = texture2D(map, vMapUv); // (twigs thin out as they shrink with distance: let more of them through)
         vec2 px = vMapUv * vec2(textureSize(map, 0)), ddx = dFdx(px), ddy = dFdy(px); tx.a *= 1.0 + ${near ? '0.03' : '0.07'} * max(0.0, 0.5 * log2(max(dot(ddx, ddx), dot(ddy, ddy))));
         diffuseColor *= tx;`)
