@@ -340,7 +340,7 @@ function flyRound(game, r, dt) {
     // what it struck: the ground (its own colour; snow), a tree, a vehicle, or a wall of wood, tin, canvas or stone
     const surf = !c ? (game.world.biomeId(point.x, point.z) === 'snow' ? 'snow' : 'ground') : c.kind === 'tree' ? 'wood' : c.kind === 'vehicle' || c.kind === 'jeep' ? 'metal' : c.surf || 'stone';
     if (seen) game.effects.impact(point, env.normal, surf, !c ? game.world.groundTint(point.x, point.z) : undefined);
-    if (seen && c && c.kind !== 'tree' && surf !== 'cloth') game.effects.hole(point, env.normal);
+    if (seen && c && c.kind !== 'tree' && !c.buoy && surf !== 'cloth') game.effects.hole(point, env.normal);
     if (surf === 'metal' && camD < 150 * 150) game.audio.metal(point, 0.45); // the ping of a round off steel
     else if (seen && travelled > 12) game.audio.impact && game.audio.impact(point, c ? (surf === 'wood' ? 'tree' : c.kind) : 'ground');
     if (!res.env) res.env = env;

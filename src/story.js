@@ -170,11 +170,11 @@ export const SITES = {
   },
   'Saltreach Harbour': {
     tag: 'SUBMARINE BERTH // EAST COAST',
-    sit: 'The old commercial port, and the largest site on the island: a walled yard, a long warehouse, bunkers, and a quay across a canal. Two footbridges cross to the quay, and the canal is open to the sea at both ends, so you can also swim in. The submarines wait fifty metres down offshore, among moored mines. A divers\' tunnel leads straight to them. It starts under water in the dock of the red boat shed. Its grille opens once the command centre is gone and the berth plans are in our hands.',
+    sit: 'The old commercial port, and the largest site on the island: a walled yard, a long warehouse, bunkers, and a quay across a canal. Two footbridges cross to the quay, and the canal is open to the sea at both ends, so you can also swim in. The approaches from the sea are mined: old contact mines moored at the surface, in two rows from shore to shore, with one swept lane to the south-east. The submarines wait fifty metres down, inside that line. A divers\' tunnel leads straight to them. It starts under water in the dock of the red boat shed. Its grille opens once the command centre is gone and the berth plans are in our hands.',
     tasks: {
       comms: ['Destroy the command centre', 'The bunker at the north end of the quay. Everything the submarines are told comes from the operations room in there. Set the charge on the plot table in the middle: it takes the whole building. You have twenty seconds, so be well across the quay.'],
       hack: ['Download the data logs', 'On the machines at the west end of the long warehouse. They hold the berth plans, the minefield and the control for the tunnel grille.'],
-      subs: ['Destroy both submarines', 'Three limpet charges on each hull: bow, control room, engine room. Nothing is armed until all six are on, then you have thirty seconds. A blast carries further in water than in air, so get well clear. Do not touch the mines.'],
+      subs: ['Destroy both submarines', 'Two limpet charges on each hull: bow and engine room. Nothing is armed until all four are on, then you have thirty seconds. A blast carries further in water than in air, so get well clear.'],
     },
     word: 'Last objective. The recovery aircraft are on standby and launch on your word. Send them to the bottom and come home.',
   },

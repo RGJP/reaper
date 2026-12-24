@@ -926,6 +926,7 @@ export class Player extends Actor {
     for (const d of [0.6, 0.85, 1.1]) {
       const x = p.x + dx * d, z = p.z + dz * d, top = P.groundAt(x, z, p.y + 2.3, 0.12), rise = top - p.y;
       if (rise < 0.6 || rise > 2.3) continue;
+      if (this.game.mines && !this.game.mines.clear(x, z, 1.2)) return false; // nobody climbs onto a sea mine
       if (top - this.game.world.heightAt(x, z) < 0.3) continue; // just a steep slope
       if (P.blockedAt(x, z, top, 0.3) || P.raycast(_o.set(p.x, p.y + 1, p.z), UP, rise + 0.9, null, false)) return false;
       let to = new THREE.Vector3(p.x + dx * (d + 0.15), top, p.z + dz * (d + 0.15)), over = false;

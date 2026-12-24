@@ -39,6 +39,7 @@ import { AimAssist } from './aimassist.js';
 import { FINALE } from './story.js';
 import { Mate, bearing, MATE_DIVER } from './mate.js';
 import { CharacterModel, DIVER_OUTFIT } from './character.js';
+import { SeaMines } from './seamines.js';
 import { Boat, buildBoatMesh, floats, Wake } from './boat.js';
 import { Stage } from './stage.js';
 import { Opening } from './opening.js';
@@ -331,6 +332,7 @@ class Game {
     this.campaign = new Campaign(this, this.save);
     for (const b of this.campaign.bases) if (b.boat) this.campaign.vehicles.push(new Boat(this, b.boat.x, b.boat.z, b.boat.yaw)); // (moored at the harbour's quay)
     await pace.at(0.8);
+    this.mines = new SeaMines(this); // afloat off the harbour and round the coasts
     this.wildlife = new Wildlife(this);
     this.mate = new Mate(this); // the other operator (never among the actors: nobody can see or hit him)
     this.actors = [this.player, ...this.bots];
@@ -650,7 +652,7 @@ class Game {
       for (let r = 3.2; r < 60; r += r < 12 ? 1.6 : 4) for (let i = 0; i < 16; i++) {
         const a = pl.yaw + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 8), x = pl.pos.x - Math.sin(a) * r, z = pl.pos.z - Math.cos(a) * r; if (Math.abs(W.waterLevel(x, z) - pl.pos.y) > 18) continue;
         for (const yaw of [a, a + Math.PI / 2, a + Math.PI / 4]) { // (pointing away from him if it can, so that it is ready to go)
-          const fx = -Math.sin(yaw), fz = -Math.cos(yaw); if (!floats(W, x, z, yaw) || [-1.4, 0, 1.4].some((k) => P.blockedAt(x + fx * k, z + fz * k, W.waterLevel(x, z) - 0.15, 1.2)) || C.vehicles.some((v) => v !== this.ownBoat && Math.hypot(v.pos.x - x, v.pos.z - z) < 5)) continue;
+          const fx = -Math.sin(yaw), fz = -Math.cos(yaw); if (!floats(W, x, z, yaw) || !this.mines.clear(x, z, 7) || [-1.4, 0, 1.4].some((k) => P.blockedAt(x + fx * k, z + fz * k, W.waterLevel(x, z) - 0.15, 1.2)) || C.vehicles.some((v) => v !== this.ownBoat && Math.hypot(v.pos.x - x, v.pos.z - z) < 5)) continue;
           const old = this.ownBoat; if (old) { old.dispose(); const k = C.vehicles.indexOf(old); if (k >= 0) C.vehicles.splice(k, 1); }
           C.vehicles.push((this.ownBoat = new Boat(this, x, z, yaw))); this.audio.splash(this.ownBoat.pos, 0.6);
           this.hud.toast(r < 5 ? (TOUCH ? 'Boat ready: tap USE to get in' : 'Boat ready: press E to get in') : `Boat ready, ${Math.round(r)} m away on the water`, 3); return;
@@ -995,7 +997,7 @@ class Game {
       const bike = this.player.bike;
       if (bike && bike !== this.player.ride) bike.update(dt, null);
       this.mate.update(dt); this.campaign.update(dt); this.world.rooms.update(dt, this); this.torches.update(dt);
-      this.wildlife.update(dt);
+      this.wildlife.update(dt); this.mines.update(dt);
       this.loot.update(dt, this.player.pos);
       updateRounds(this, dt);
       this.effects.eye = this.camera.position; this.effects.update(dt); this.debris.update(dt);

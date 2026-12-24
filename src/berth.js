@@ -1,6 +1,6 @@
 // What lies under Saltreach Harbour: the divers' tunnel from the boat shed's dock (out under the quay, down a shaft,
-// and out), and the deep berth it leads to: two submarines hanging in mid water, with
-// moored mines all round. Two charges on the weak points of each, bow and engine room, thirty seconds to get clear, and it breaks up and settles.
+// and out), and the deep berth it leads to: two submarines hanging in mid
+// water. Two charges on the weak points of each, bow and engine room, thirty seconds to get clear, and it breaks up and settles.
 //
 // It is dark down there, so the lamps are the light: what each surface gets of them is worked out once, vertex by vertex, and
 // costs nothing to draw. Nothing of this is drawn at all unless the player is under water near it.
@@ -141,7 +141,7 @@ export class Berth {
     this.W = W; this.poi = poi; this.root = new THREE.Group(); this.root.visible = false; W.scene.add(this.root); W.berth = this; this.rnd = mulberry32(90210); this.t = 0;
     this.K = new Kit(); this.dead = 0;
     this.solid = (x0, x1, y0, y1, z0, z1, kind = 'static') => W.physics.add({ type: 'box', kind, minX: AT.x + x0, maxX: AT.x + x1, minY: y0, maxY: y1, minZ: AT.z + z0, maxZ: AT.z + z1 });
-    this.lights(); this.tunnel(); this.floor(); this.mines(); this.scene = drawn(this.K.bake()); this.root.add(this.scene);
+    this.lights(); this.tunnel(); this.floor(); this.scene = drawn(this.K.bake()); this.root.add(this.scene);
     this.subs = BOATS.map((b, i) => this.submarine(b, i)); this.limpets(); this.glows(); this.bursts();
     this.door = V(AT.x + 36, -7, AT.z + DOCK); // the tunnel's mouth
     const own = this; this.task = { kind: 'subs', label: 'Destroy both submarines', pos: V(AT.x + 26, DECK, AT.z + DOCK), reach: 0, done: false, note: '', wreck(quiet) { if (quiet) for (const s of own.subs) own.sink(s, true); }, restore() { own.restore(); } };
@@ -199,25 +199,6 @@ export class Berth {
       for (let i = 0; i < 15; i++) { const u = -14 + i * 2, t = 1 - (Math.abs(u) / 15.5) ** 2.4, R = 3.6 * t + 0.5, g = new THREE.TorusGeometry(R, 0.13, 5, 12, PI * (0.72 + r() * 0.28)); g.rotateZ(PI + r() * 0.06); g.scale(1, 1.05, 1); g.rotateY(a); const [x, z] = w(u, 0); g.translate(x, Y + R * 1.02, z); K.add(g, '#5a4436', 'out'); if (r() < 0.55 && i < 14) { const p2 = new THREE.CylinderGeometry(R + 0.06, R + 0.06, 2, 7, 1, true, r() < 0.5 ? 0.3 : -1.6, 1.2); p2.rotateX(PI / 2); p2.rotateY(a); p2.translate(x, Y + R * 1.02, z); const q = p2.clone(), I = q.index.array; for (let j = 0; j < I.length; j += 3) { const t2 = I[j]; I[j] = I[j + 1]; I[j + 1] = t2; } const n = q.attributes.normal.array; for (let j = 0; j < n.length; j++) n[j] *= -1; K.add(p2, '#6b4a38', 'out'); K.add(q, '#4d392e', 'out'); } }
       const [x0, z0] = w(-15, 0), [x1, z1] = w(15, 0); K.tube('#4d392e', 0.28, [x0, Y + 0.3, z0], [x1, Y + 0.3, z1], 'out'); const [bx, bz] = w(3, 0.4); K.box('#5d5148', bx - 1.4, bx + 1.4, Y + 0.6, Y + 2.8, bz - 1.4, bz + 1.4, 'out'); K.tube('#5a4436', 0.14, [bx, Y + 2, bz], [bx + 4, Y + 8.4, bz + 1], 'out'); }
     for (const [x, z, ry] of [[136, -20, 0.3], [138, -18.8, 0.42], [196.4, 30, 0], [196.4, 31, 0.03], [184, -46, 1.2]]) { const g = new THREE.Group(); P.cyl(g, '#4e5a52', 0.27, 0.27, 5, 0, 0, 0, PI / 2, 0, 0, 14); P.cyl(g, '#1d1e1f', 0.27, 0.1, 0.4, 0, 0, 2.7, PI / 2, 0, 0, 14); P.box(g, '#5b452d', 0.9, 0.2, 0.2, 0, -0.35, 1.4); P.box(g, '#5b452d', 0.9, 0.2, 0.2, 0, -0.35, -1.4); lay(g, x, at(x, z) + 0.42, z, 0, ry, 0); }
-  }
-
-  mines() { // moored on chains from a weight on the bottom, horns all round
-    const r = this.rnd, g = new THREE.Group(), body = '#3a3f3c'; { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.62, 2), P.paint(body)); g.add(m); } P.cyl(g, '#2d312f', 0.635, 0.635, 0.07, 0, 0, 0, 0, 0, 0, 18);
-    for (let i = 0; i < 14; i++) { const v = i < 2 ? V(0, i ? -1 : 1, 0) : V(Math.cos(i * 1.047 + (i > 7 ? 0.52 : 0)), i > 7 ? -0.55 : 0.55, Math.sin(i * 1.047 + (i > 7 ? 0.52 : 0))).normalize(); if (i === 1) continue; const h = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.07, 0.24, 6), P.paint('#6b5a42')); h.position.copy(v).multiplyScalar(0.7); h.quaternion.setFromUnitVectors(V(0, 1, 0), v); g.add(h); }
-    P.cyl(g, '#2d312f', 0.1, 0.16, 0.3, 0, -0.7, 0, 0, 0, 0, 8); const K = new Kit(); K.lamps = []; K.raw(bakeGeometry(g), 'far', 1, 0.05); const mine = K.bake();
-    for (let i = 0; i < 9; i++) { const q = new THREE.BoxGeometry(i % 2 ? 0.05 : 0.15, 0.25, i % 2 ? 0.15 : 0.05); q.translate(0, -0.11 - i * 0.222, 0); K.add(q, '#4f4a44', 'far', 1, 0.03); } const link = K.bake();
-    K.box('#6d6f68', -0.6, 0.6, -0.5, 0.5, -0.6, 0.6, 'far'); const foot = K.bake();
-    this.mine = []; const ok = (x, z, y) => !BOATS.some((b) => Math.abs(x - b.x) < 9.5 && Math.abs(z - b.z) < 44) && !(x < 166 && Math.abs(z - DOCK + (x - 94) * 0.28) < 7) && !this.mine.some((m) => Math.hypot(m.x - x, m.z - z) < 8.5);
-    for (const [x, z, y] of [[104, 29, -34], [107, 48, -36], [116, 24, -30], [114, 45, -33], [127, 40, -38], [129, 19, -35]]) this.mine.push({ x, y, z });
-    for (let i = 0; i < 400 && this.mine.length < 30; i++) { const x = lerp(BASIN.x0 + 32, BASIN.x1 - 6, r()), z = lerp(BASIN.z0 + 6, BASIN.z1 - 6, r()); if (ok(x, z)) this.mine.push({ x, y: lerp(-55, -41, r()), z }); }
-    let n = 0; for (const m of this.mine) { m.foot = this.W.heightAt(AT.x + m.x, AT.z + m.z); m.links = Math.max(1, Math.ceil((m.y - 0.8 - m.foot) / 2)); m.first = n; n += m.links; m.gone = false; m.at = 0; }
-    const inst = (geo, c) => { const m = new THREE.InstancedMesh(geo, deepMat, c); m.position.set(AT.x, 0, AT.z); m.frustumCulled = false; m.castShadow = m.receiveShadow = false; this.root.add(m); return m; };
-    this.mineM = inst(mine, this.mine.length); this.linkM = inst(link, n); const F = inst(foot, this.mine.length); this.mine.forEach((m, i) => { this.moor(m, i, 0); F.setMatrixAt(i, _m.makeTranslation(m.x, m.foot + 0.3, m.z)); });
-  }
-  moor(m, i, t) { // swaying a little on its chain
-    const s = m.gone ? 0 : 1, a = Math.sin(t * 0.5 + i) * 0.03, b = Math.cos(t * 0.41 + i * 2) * 0.03, h = m.y - m.foot; _e.set(a, i, b); _q.setFromEuler(_e);
-    m.px = m.x - b * h * 0.6; m.pz = m.z + a * h * 0.6; this.mineM.setMatrixAt(i, _m.compose(_a.set(m.px, m.y, m.pz), _q, _b.set(s, s, s)));
-    for (let k = 0; k < m.links; k++) { const y = m.y - 0.8 - k * 2, u = clamp((y - m.foot) / h, 0, 1); _e.set(a, 0, b); this.linkM.setMatrixAt(m.first + k, _m.compose(_a.set(lerp(m.x, m.px, u), y, lerp(m.z, m.pz, u)), _q.setFromEuler(_e), _b.set(s, s, s))); }
   }
 
   // ---- the submarines ----
@@ -339,11 +320,8 @@ export class Berth {
     if (!T.done && !this.won && this.subs.every((s) => s.dead && s.t > 9.5)) { this.won = true; C.finish(T); }
     if (deepU.uFlash.value.w > 0) deepU.uFlash.value.w = Math.max(0, deepU.uFlash.value.w - dt * (3 + deepU.uFlash.value.w * 4));
     this.boil(dt);
-    for (let i = 0; i < this.mine.length; i++) { const m = this.mine[i]; if (m.at && this.t > m.at && !m.gone) this.detonate(m, i, g); }
     if (!near) return;
     fxU.uFar.value = g.scene.fog.far; fxU.uPx.value = g.renderer.domElement.height; HAZE.value.copy(g.scene.fog.color);
-    if (this.inside !== 'tunnel') { this.mine.forEach((m, i) => this.moor(m, i, this.t)); this.mineM.instanceMatrix.needsUpdate = this.linkM.instanceMatrix.needsUpdate = true;
-      const y = pl.pos.y + 0.3, bump = this.mine.findIndex((m) => !m.gone && !m.at && Math.abs(m.y - y) < 1.15 && Math.hypot(AT.x + m.px - pl.pos.x, AT.z + m.pz - pl.pos.z) < 1.2); if (bump >= 0) { this.mine[bump].at = this.t + 0.35; g.audio.charge('switch', pl.pos, 1); } }
     // the place is not silent: steel working, a ping from somewhere in the boats
     if ((this.leakT = (this.leakT || 0) - dt) <= 0) { this.leakT = 0.3; this.throw(_a.set(AT.x + 61, -7.6, AT.z + 42.3), 2, 0, 0.2, 3, 0.03); this.throw(_a.set(AT.x + 85, -31.4, AT.z + 42.3), 2, 0, 0.2, 4, 0.03); }
   }
@@ -367,12 +345,10 @@ export class Berth {
     if (s.dead) return; s.dead = true; s.t = quiet ? 100 : 0; s.down = quiet; for (const w of s.points) { w.set = w.gone = true; w.m.visible = false; } fxU.uOn.value[2 + s.n] = 0;
     for (const c of s.live) this.W.physics.remove(c); s.live = s.solids.map(([a, b, c, d, e, f]) => this.solid(a, b, c - 1.4 - KEEL.fall, d - 1.4 - KEEL.fall, e, f)); if (quiet) { this.lie(s, 20); return; }
     const g = this.g;
-    // and the nearest mines go with her, one after the other, those not beside him
-    let n = 0; for (const m of this.mine) { const d = Math.hypot(m.x - s.b.x, m.z - s.b.z), me = Math.hypot(AT.x + m.x - g.player.pos.x, m.y - g.player.pos.y, AT.z + m.z - g.player.pos.z); if (!m.gone && !m.at && d < 34 && me > 16 && n < 6) m.at = this.t + 0.9 + n++ * 0.5 + Math.random() * 0.3; }
     const other = this.subs[1 - s.n]; if (!other.dead) return; if (g.mate && g.mate.on) g.mate.say('Both boats are finished. We are done here.', true); else g.hud.toast('Both submarines destroyed');
   }
   restore() { // the site has been taken back: the berth as it was
-    this.won = false; for (const s of this.subs) { for (const c of s.live) this.W.physics.remove(c); s.live = s.solids.map((q) => this.solid(...q)); s.dead = s.down = false; s.t = s.at = s.charges = 0; for (const w of s.points) { w.set = w.gone = false; w.m.visible = false; } for (const q of s.parts) { q.m.position.copy(q.home); q.m.quaternion.identity(); } fxU.uOn.value[2 + s.n] = 1; } for (const m of this.mine) { m.gone = false; m.at = 0; }
+    this.won = false; for (const s of this.subs) { for (const c of s.live) this.W.physics.remove(c); s.live = s.solids.map((q) => this.solid(...q)); s.dead = s.down = false; s.t = s.at = s.charges = 0; for (const w of s.points) { w.set = w.gone = false; w.m.visible = false; } for (const q of s.parts) { q.m.position.copy(q.home); q.m.quaternion.identity(); } fxU.uOn.value[2 + s.n] = 1; }
   }
 
   blast(p, g, radius, size) {
@@ -381,7 +357,6 @@ export class Berth {
     // water carries a blast further than air does
     if (d < radius && pl.alive) pl.takeRaw(Math.min(90, Math.round(125 * (1 - d / radius) ** 1.15)), 'blast'); if (d < 75) { pl.shakeT = Math.max(pl.shakeT, 0.65 * (1 - d / 75)); buzz([40, 30, 60], { pri: 2 }); } if (d < radius * 1.5 && pl.alive) { const k = Math.min(1, 1.1 - d / (radius * 1.5)); pl.dazeT = Math.max(pl.dazeT || 0, 0.6 + k * 2.5); g.audio.concuss(k * 0.7); }
   }
-  detonate(m, i, g) { m.gone = true; this.moor(m, i, this.t); this.mineM.instanceMatrix.needsUpdate = this.linkM.instanceMatrix.needsUpdate = true; this.blast(_b.set(AT.x + m.px, m.y, AT.z + m.pz).clone(), g, 9, 1.3); }
 
   clock(s, g) { const n = Math.max(0, Math.ceil(s.at - g.time)); return '0:' + String(n).padStart(2, '0'); }
   note(g) { const live = this.subs.filter((s) => !s.dead), run = live.find((s) => s.at), n = this.subs.reduce((k, s) => k + s.points.filter((w) => w.set).length, 0); this.task.note = this.task.done ? '' : !this.ready ? 'tunnel locked' : run ? `detonation in ${this.clock(run, g)}` : `${n} of ${this.subs.length * 2} charges`; }
