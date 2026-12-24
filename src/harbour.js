@@ -29,6 +29,9 @@ export function builtOver(wx, wz) {
   return BOATS.some((b) => Math.abs(x - b.x) < KEEL.r + 3 && Math.abs(z - b.z) < KEEL.half + 3);
 }
 
+// where the ground steps down behind upright walls (port.js): along the canal, and round the quay
+export function walled(wx, wz) { const x = wx - AT.x, z = Math.abs(wz - AT.z); return x > SHORE - 4 && x < QUAY[1] + 1 && z < (x < QUAY[0] - 1 ? 72.5 : 66); }
+
 // How far inland, for the shore: straight along the front, bending into the beaches either side. d: what it would be.
 export function shoreline(wx, wz, d) {
   const x = wx - AT.x, z = Math.abs(wz - AT.z); if (x < -90 || z > 116) return d;

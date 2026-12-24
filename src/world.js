@@ -6,7 +6,7 @@ import { rockField } from './physics.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { painted, vertexMat, fineMat, roomLit } from './merge.js';
 import { buildBase } from './bases.js';
-import { AT, DECK, HARBOUR, builtOver, dredge, shoreline, yard } from './harbour.js';
+import { AT, DECK, HARBOUR, builtOver, dredge, shoreline, walled, yard } from './harbour.js';
 import { ANY_GLSL, cloudMap, noiseMap, rockMaterial, surfUniforms, SURF_GLSL, LAY } from './surface.js';
 import { SURF, SURF_MEAN } from './surfdata.js';
 import { ROCKS } from './rockdata.js';
@@ -705,7 +705,11 @@ export class World {
     const hAt = (ix, iz) => H[clamp(iz, 0, RES) * W1 + clamp(ix, 0, RES)];
     for (let iz = 0; iz <= RES; iz++) for (let ix = 0; ix <= RES; ix++) {
       const i = iz * W1 + ix, x = -HALF + ix * CS, z = -HALF + iz * CS;
-      const hx = (hAt(ix + 1, iz) - hAt(ix - 1, iz)) / (2 * CS), hz = (hAt(ix, iz + 1) - hAt(ix, iz - 1)) / (2 * CS);
+      let hx = (hAt(ix + 1, iz) - hAt(ix - 1, iz)) / (2 * CS), hz = (hAt(ix, iz + 1) - hAt(ix, iz - 1)) / (2 * CS);
+      if (walled(x, z)) { // at the foot of the harbour's walls, or their top: the lie of the ground on this side of them only, or the flat bottom is drawn as a cliff
+        const own = (a, b) => (Math.max(Math.abs(a), Math.abs(b)) > 6 ? (Math.abs(a) < Math.abs(b) ? a : b) / CS : (a + b) / (2 * CS));
+        hx = own(hAt(ix + 1, iz) - H[i], H[i] - hAt(ix - 1, iz)); hz = own(hAt(ix, iz + 1) - H[i], H[i] - hAt(ix, iz - 1));
+      }
       this.terrainColor(x, z, H[i], Math.hypot(hx, hz), c, i);
       col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
       for (let k = 0; k < 4; k++) lies[i * 4 + k] = clamp(this._lie[k], 0, 1) * 255; // (what is left over is snow)
