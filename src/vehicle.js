@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { HULL, lodded, withLods } from './lod.js';
 import { GRAV } from './actor.js';
 import { bakeGeometry, vertexMat } from './merge.js';
+import { shatter } from './debris.js';
 import { NEAR, twoParts, dusty, jeepBody, jeepGlass, truckGlass, TRUCK_SEAT, TRUCK_WHEEL, wheel, JEEP, JEEP_SEAT, JEEP_WHEEL, COL, paint, box, cyl, side } from './props.js';
 import { clamp, damp } from './util.js';
 import { BOUND as EDGE, STEP } from './physics.js';
@@ -351,7 +352,7 @@ export class Car extends Wheels {
     super(game, pos, yaw, carMesh(paint));
     this.name = 'Armoured 4x4'; this.car = true;
     this.max = 19; this.boost = 25; this.power = 7.5; this.grip = 1.5; this.reach = 2.2;
-    this.radius = 1.2; this.height = 2.1; this.spawnT = 1; this.roll = 0;
+    this.radius = 1.2; this.height = 2.1; this.spawnT = 1; this.roll = 0; this.dead = false; this.home = { x: pos.x, y: pos.y, z: pos.z, yaw };
     this.colliders = [];
   }
   seatRider(model) { sit(this.mesh.cab.seats[0], model); }
@@ -363,8 +364,17 @@ export class Car extends Wheels {
     this.parked = true; this.settle = 1;
   }
   unpark() { for (const c of this.colliders) this.game.physics.remove(c); this.colliders.length = 0; this.parked = false; }
+  // Blown up: in pieces, whoever was in it with it. Another stands where it was left at first, once he is well away.
+  wreck() {
+    if (this.dead) return; const g = this.game, pl = g.player; this.dead = true; this.deadAt = g.time; this.unpark(); this.vel.set(0, 0, 0); this.speed = 0;
+    shatter(this.mesh.root, this.pos.clone().setY(this.pos.y + 0.9), { keep: 0.3, pieces: 32 }); this.mesh.root.visible = false; if (pl.ride === this) { pl.dismount(); pl.takeRaw(9999, 'blast'); }
+    for (const v of g.campaign.traffic.list) if (v.visit && v.visit.lent === this) { v.car = this; v.state = 'gone'; v.since = g.time; v.visit = null; v.mesh.root.removeFromParent(); } // (its crew go on on foot)
+    g.campaign.burning.push({ p: this.pos.clone().setY(this.pos.y + 1.2), until: g.time + 6, t: 0 });
+  }
+  renew() { const g = this.game, h = this.home, far = (p) => Math.hypot(p.x - h.x, p.z - h.z) > 260; if (g.time - this.deadAt < 45 || !far(g.player.pos) || !far(g.camera.position)) return; this.dead = false; this.yaw = h.yaw; this.pos.set(h.x, h.y, h.z); this.park(); }
   // Left alone: roll to a stop, then just sit there.
   idle(dt) {
+    if (this.dead) { this.renew(); return; }
     const c = this.game.camera.position, dx = this.pos.x - c.x, dz = this.pos.z - c.z;
     this.mesh.root.visible = dx * dx + dz * dz < Math.min(240, this.game.scene.fog.far) ** 2;
     this.mesh.hull.userData.bits.visible = dx * dx + dz * dz < NEAR * NEAR;

@@ -249,7 +249,7 @@ export class World {
     this.ladders = [];
     this.houses = [];
     this.interiors = new Interiors(this); // furniture, put in once every building and base is up
-    this.trees = [];
+    this.trees = []; this.things = []; this.sown = [];
     this.parts = new Map();
     this.animated = [];
     this.movers = []; // the same for what stands apart because it can move
@@ -1033,7 +1033,7 @@ export class World {
   chunkOf(x, z) { return `${Math.floor(x / CHUNK)}:${Math.floor(z / CHUNK)}`; }
   // Spread instances over per-chunk InstancedMeshes. entries: { m: Matrix4, c?: Color, x, z }
   instanced(geo, mat, entries, { cast = true, receive = true, maxDist = null } = {}) {
-    const buckets = new Map();
+    const buckets = new Map(); this.sown.push(...entries);
     for (const e of entries) {
       const k = this.chunkOf(e.x, e.z);
       let b = buckets.get(k);
@@ -1125,6 +1125,9 @@ export class World {
   }
 
   // ---------------- static props (merged per material and chunk) ----------------
+  // All that is built while fn runs is one thing: a charge that reaches it takes all of it (wreckage.js)
+  tag(fn) { const was = this._thing; this._thing = this.things.push(null) - 1; try { return fn(); } finally { this._thing = was; } }
+  claim(bb) { const b = this.things[this._thing] || (this.things[this._thing] = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9]); ['x', 'y', 'z'].forEach((k, i) => { b[i * 2] = Math.min(b[i * 2], bb.min[k]); b[i * 2 + 1] = Math.max(b[i * 2 + 1], bb.max[k]); }); }
   part(geo, mat) {
     geo.computeBoundingBox();
     const bb = geo.boundingBox, cx = (bb.min.x + bb.max.x) / 2, cz = (bb.min.z + bb.max.z) / 2;
@@ -1135,6 +1138,7 @@ export class World {
     let e = this.parts.get(key);
     if (!e) { e = { mat: lit ? (this._fine ? fineMat : vertexMat) : mat, geos: [], k: this.chunkOf(cx, cz), fine: this._fine, own }; this.parts.set(key, e); }
     const p = painted(geo, mat, null, !!mat.map, true); if (this._wall) p.userData.wall = this._wall; if (this._dust != null) dusty(p, this._dust);
+    if (this._thing >= 0) { p.userData.thing = this._thing; this.claim(bb); }
     if (this._drawn) { const x = bb.max.x - bb.min.x, y = bb.max.y - bb.min.y, z = bb.max.z - bb.min.z; if ((x > 0.06) + (y > 0.06) + (z > 0.06) > 1) { p.boundingBox = bb.clone(); this._drawn.push(p); } } // (wire stops nothing)
     e.geos.push(p); // a textured material keeps its uv
   }
@@ -1272,7 +1276,8 @@ export class World {
     return f;
   }
 
-  crate(x, z, s = 1.2, stack = 1) {
+  crate(x, z, s = 1.2, stack = 1) { return this.tag(() => this.buildCrate(x, z, s, stack)); }
+  buildCrate(x, z, s = 1.2, stack = 1) {
     const y = this.heightAt(x, z) - 0.05, f = { x, z, y, rot: 0 };
     for (let i = 0; i < stack; i++) {
       this.fbox(f, 0, i * s, 0, s, s, s, this.mats.plank);
@@ -1282,7 +1287,8 @@ export class World {
       const l = Math.hypot(s - b * 2, s - b * 2) - b * 0.6; for (const t of [-1, 1]) { this.fmesh(f, new THREE.BoxGeometry(b * 0.9, l, 0.026), 0, (i + 0.5) * s, t * k, P, 0, 0, Math.PI / 4); this.fmesh(f, new THREE.BoxGeometry(0.026, l, b * 0.9), t * k, (i + 0.5) * s, 0, P, Math.PI / 4, 0, 0); }
     }
   }
-  logPile(x, z, rot) {
+  logPile(x, z, rot) { return this.tag(() => this.buildLogPile(x, z, rot)); }
+  buildLogPile(x, z, rot) {
     const y = this.heightAt(x, z), f = { x, z, y, rot };
     const rows = [[-0.75, 0, 0.75], [-0.38, 0.38], [0]];
     rows.forEach((row, ri) => row.forEach((ox) => {
@@ -1294,7 +1300,8 @@ export class World {
     this.physics.add({ type: 'box', minX: x - W / 2, maxX: x + W / 2, minY: y, maxY: y + 2, minZ: z - D / 2, maxZ: z + D / 2, kind: 'static' });
     this.footprint(f, 2.3, 6, 0.5);
   }
-  hayBale(x, z) {
+  hayBale(x, z) { return this.tag(() => this.buildHayBale(x, z)); }
+  buildHayBale(x, z) {
     const y = this.heightAt(x, z), f = { x, z, y, rot: 0 };
     this.fmesh(f, new THREE.CylinderGeometry(0.75, 0.75, 1.3, 14), 0, 0.72, 0, this.mats.hay, 0, 0, Math.PI / 2);
     this.physics.add({ type: 'box', minX: x - 0.65, maxX: x + 0.65, minY: y, maxY: y + 1.45, minZ: z - 0.75, maxZ: z + 0.75, kind: 'static' });
@@ -1319,7 +1326,8 @@ export class World {
   }
   // An army tent: canvas walls and a ridge roof on a boarded floor, open at both ends to walk through, and furnished for
   // its use like any other building (interiors.js). It counts as one too: its own light, no rain in it, quieter inside.
-  armyTent(x, z, rot, w, l, color, use) {
+  armyTent(...a) { return this.tag(() => this.buildArmyTent(...a)); }
+  buildArmyTent(x, z, rot, w, l, color, use) {
     const f = { x, z, y: this.heightAt(x, z), rot }, c = paint(color), dark = paint('#3b3f2c'), pole = paint('#6a6256'), rope = paint('#cfc9b0');
     const E = 1.95, R = 3.0, t = 0.05, DOOR = 1.7, DH = 2.12, hw = w / 2, hl = l / 2, up = (a) => R - (R - E) * Math.abs(a) / hw; // eaves, ridge, and the roof's height at any point across
     const shape = (pts) => { const s = new THREE.Shape(); pts.forEach(([a, b], i) => (i ? s.lineTo(a, b) : s.moveTo(a, b))); s.closePath(); return s; }, thick = (pts, d, lz) => this.fmesh(f, new THREE.ExtrudeGeometry(shape(pts), { depth: d, bevelEnabled: false }), 0, 0, lz, c);
@@ -1352,7 +1360,8 @@ export class World {
     this.footprint(f, w, l);
     return f;
   }
-  tent(x, z, mat, faceAngle) {
+  tent(x, z, mat, faceAngle) { return this.tag(() => this.buildTent(x, z, mat, faceAngle)); }
+  buildTent(x, z, mat, faceAngle) {
     const y = this.heightAt(x, z), f = { x, z, y, rot: 0 };
     // a ridge tent: canvas sloping down both sides, its door end facing the fire, and taut guy lines
     const sh = new THREE.Shape(); sh.moveTo(-1.55, 0); sh.lineTo(-1.45, 0.35); sh.lineTo(0, 2.05); sh.lineTo(1.45, 0.35); sh.lineTo(1.55, 0); sh.lineTo(1.4, 0); sh.lineTo(0, 1.9); sh.lineTo(-1.4, 0);
@@ -1410,7 +1419,8 @@ export class World {
       (this.seats || (this.seats = [])).push({ x: bx, z: bz, yaw: Math.atan2(bx - x, bz - z) }); // (and the way he faces)
     }
   }
-  silo(x, z) {
+  silo(x, z) { return this.tag(() => this.buildSilo(x, z)); }
+  buildSilo(x, z) {
     const y = this.heightAt(x, z), f = { x, z, y, rot: 0 };
     this.fmesh(f, new THREE.CylinderGeometry(2.6, 2.6, 10, 20), 0, 5, 0, this.mats.silo);
     this.fmesh(f, new THREE.ConeGeometry(2.9, 2.2, 20), 0, 11.1, 0, this.style && this.style.roof ? this.mats[this.style.roof] : this.mats.roofRed);
@@ -1418,7 +1428,8 @@ export class World {
     this.physics.add({ type: 'cyl', x, z, r: 2.6, minY: y - 1, maxY: y + 10, kind: 'static' });
     this.footprints.push({ minX: x - 3, maxX: x + 3, minZ: z - 3, maxZ: z + 3 });
   }
-  tower(x, z, o = {}) {
+  tower(x, z, o = {}) { return this.tag(() => this.buildTower(x, z, o)); }
+  buildTower(x, z, o = {}) {
     const W0 = this.mats, M = o.metal ? { ...W0, wood: W0.towerSteel, woodDark: W0.metalDark, plank: W0.towerDeck } : W0, Hh = o.H || 9, y = this.siteY(x, z, 5), f = { x, z, y, rot: 0 };
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) this.fbox(f, sx * 2, -1, sz * 2, 0.36, Hh + 1, 0.36, M.wood);
     for (const by of [3, 6]) {

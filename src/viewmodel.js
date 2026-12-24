@@ -32,7 +32,7 @@ function pipMaterial(map) {
         float r = length(vQ);
         c *= 1.0 - smoothstep(0.8, 1.0, r); // the edge of the eyepiece falls off into its dark rim
         c *= mix(vec3(1.0), vec3(0.95, 0.98, 1.03), smoothstep(0.6, 0.95, r)); // its coating: a faint cool cast towards the edge, never light of its own (a dark night stays dark)
-        vec2 d = gl_FragCoord.xy - (box.xy + box.zw * 0.5); float dl = length(d), lw = max(1.1 * px, ring * 0.1 - px * 0.5), tw = max(lw, ring * 0.125 - px * 0.5), dr = max(1.6 * px, ring * 0.13 - px * 0.5);
+        vec2 d = gl_FragCoord.xy - (box.xy + box.zw * 0.5); float dl = length(d), lw = max(0.6 * px, ring * 0.042 - px * 0.5), tw = max(lw, ring * 0.05 - px * 0.5), dr = max(1.2 * px, ring * 0.085 - px * 0.5);
         float line = 1.0 - smoothstep(lw, lw + px, abs(dl - ring));
         float tick = (1.0 - smoothstep(tw, tw + px, min(abs(d.x), abs(d.y)))) * smoothstep(ring - px, ring, dl) * (1.0 - smoothstep(ring * 1.36, ring * 1.36 + px, dl));
         float dotc = 1.0 - smoothstep(dr, dr + px, dl);

@@ -703,10 +703,10 @@ export class Interiors {
           for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) ? u1 : u0, uv.getY(i) ? v1 : v0);
           const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(tilt, F.phi + (back ? Math.PI : 0) + f.rot * Math.PI / 2, 0, 'YXZ'));
           g.applyMatrix4(new THREE.Matrix4().compose(W.wpos(f, x, FY + y, z), q, new THREE.Vector3(1, 1, 1)));
-          screens.push(g);
+          g.userData.thing = W._thing; screens.push(g);
         },
       };
-      item.build(p);
+      W.tag(() => item.build(p));
     };
     // pieces with a place of their own (x, z in the room's frame, and the way they face)
     for (const [item, x, z, phi] of kit.fixed || []) { const F = frame(x, z === 'back' ? -id : z, phi), R = rectOf(F, -item.w / 2, item.w / 2, item.centre ? -item.d / 2 : 0, item.centre ? item.d / 2 : item.d); put(item, F); R.h = item.h; placed.push(R); }
@@ -801,7 +801,7 @@ export class Interiors {
       }
     }
     if (screens.length) {
-      const m = new THREE.Mesh(mergeGeometries(screens), screenMaterial());
+      const m = new THREE.Mesh(mergeGeometries(screens), screenMaterial()); m.geometry.userData.cut = { size: Float32Array.from(screens, () => 1), upto: Uint32Array.from(screens, (_, i) => (i + 1) * 6), thing: Int32Array.from(screens, (q) => q.userData.thing) };
       W.scene.add(m); const e = W.cull(m, f.x, f.z, Math.max(w, d), 90); if (use === 'toc') W.apart.list.push(e);
     }
   }

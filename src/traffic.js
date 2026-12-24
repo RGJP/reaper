@@ -156,7 +156,7 @@ export class Traffic {
   others(v, far = 45) {
     const out = [], near = (p) => Math.abs(p.x - v.pos.x) < far && Math.abs(p.z - v.pos.z) < far;
     for (const o of this.list) if (o !== v && o.state !== 'wreck' && o.state !== 'gone' && near(o.pos)) out.push({ o, b: this.box(o) });
-    for (const c of this.c.vehicles || []) if (c.car && near(c.pos)) out.push({ o: null, car: c, b: { x: c.pos.x, z: c.pos.z, yaw: c.yaw, l: 2.7, w: 1.2 } });
+    for (const c of this.c.vehicles || []) if (c.car && !c.dead && near(c.pos)) out.push({ o: null, car: c, b: { x: c.pos.x, z: c.pos.z, yaw: c.yaw, l: 2.7, w: 1.2 } });
     return out;
   }
   // the ground it is about to cover

@@ -127,10 +127,11 @@ export class Lights {
       } else if (on && L.off) { L.off.removeFromParent(); L.off.geometry.dispose(); L.off = null; }
     }
   }
+  revive(L) { if (!L.dead) return; L.dead = false; if (L.husk) { L.husk.removeFromParent(); L.husk.geometry.dispose(); L.husk = null; } if (L.kind === 'flood') { L.lamp.heads++; this.c.lamps.refresh(L.lamp); } }
   // new tubes and lamps for everything broken at a base
   mend(p) {
     this.power(p, true);
-    for (const L of this.fixed) if (L.poi === p && L.dead) { L.dead = false; if (L.husk) { L.husk.removeFromParent(); L.husk.geometry.dispose(); L.husk = null; } if (L.kind === 'flood') { L.lamp.heads++; this.c.lamps.refresh(L.lamp); } }
+    for (const L of this.fixed) if (L.poi === p) this.revive(L);
   }
   // a blast breaks the lights close to it
   blast(at, k = 1) {

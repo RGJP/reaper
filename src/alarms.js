@@ -49,7 +49,7 @@ export class Alarms {
       const halo = new THREE.Sprite(M.glow.clone()); LIGHT_MATS.add(halo.material);
       halo.position.set(0, 0.24, 0); halo.scale.setScalar(1.6); halo.renderOrder = 62; head.add(halo);
       game.scene.add(root);
-      P.add({ type: 'box', minX: x - 0.1, maxX: x + 0.1, minY: y, maxY: y + POLE - 0.2, minZ: z - 0.1, maxZ: z + 0.1, kind: 'static' });
+      P.add({ type: 'box', minX: x - 0.1, maxX: x + 0.1, minY: y, maxY: y + POLE - 0.2, minZ: z - 0.1, maxZ: z + 0.1, kind: 'static', keep: true });
       const a = { base: b, root, head, lens, lensMat, halo, pos: new THREE.Vector3(x, y, z), c: new THREE.Vector3(x, y + POLE + 0.05, z), r: 0.42, dead: false, phase: Math.random() * 3, fall: 0, seen: false };
       b.alarm = a; this.list.push(a);
     }

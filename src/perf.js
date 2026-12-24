@@ -1,5 +1,5 @@
-// The frame-rate guard. Sharpness (`res`, how much of the frame buffer is drawn in) is locked at all of it; what can be given
-// up, a step at a time, is work: how far one sees, grass, how often shadows move.
+// The frame-rate guard. Sharpness (`res`, how much of the frame buffer is drawn in) is all of it, and SOFT of it while the game
+// runs under SLOW frames a second: never anything lower. What else can be given up, a step at a time, is work: how far one sees, grass, how often shadows move.
 export const PHONE = typeof document !== 'undefined' && document.documentElement.classList.contains('touch');
 
 // What the drawing code reads: res, of each side of the picture; grass, share of the tufts; slop, how many times more a
@@ -7,7 +7,9 @@ export const PHONE = typeof document !== 'undefined' && document.documentElement
 // top: the sharpest it has been so far, which is what the buffers are made for (post.js).
 export const detail = { res: 1, top: 1, grass: 1, slop: 1 };
 
-const RES = [1]; // (locked: every pixel of the screen is drawn, whatever it costs, as asked. More steps here would let the guard trade sharpness for speed again)
+const RES = [1]; // (the guard's own steps: only the one. See pace for the other)
+const SLOW = 40, SOFT = 0.8, FINE = 50; // under SLOW: down to SOFT; at FINE or better for a while: all of it again
+const SPAN = 0.75, BACK = 4; // seconds each count of frames takes; how long it has to run well first (twice as long each time that was too soon)
 const WORK = PHONE ? [
   { view: 1, shadow: 2, grass: 0.75, slop: 1.8 },
   { view: 0.86, shadow: 3, grass: 0.6, slop: 1.8 },
@@ -27,7 +29,7 @@ const QUICK = 6;     // the same on a device not yet known, until the first step
 const KEY = 'reaper-pace3';
 
 export class Perf {
-  constructor(onChange) { this.onChange = onChange; this.late = new Float32Array(WINDOW); this.mode = 0; this.begin = 0; this.reset(); }
+  constructor(onChange) { this.onChange = onChange; this.late = new Float32Array(WINDOW); this.mode = 0; this.begin = 0; this.soft = false; this.spanT = this.spanN = this.well = 0; this.back = BACK; this.sharpAt = -99; this.reset(); }
   // What is being looked through: 0 the bare eye, 1 the sights, 2 a magnifier (the world drawn twice). Each is drawn so many
   // steps less sharp than the first, from its first frame on; and if that is not enough it is that number that grows.
   aim(mode) { if (mode === this.mode) return; this.mode = mode; this.late.fill(0); this.misses = 0; this.put(); }
@@ -43,13 +45,19 @@ export class Perf {
     this.wait = s && s.known ? WAIT : QUICK; this.known = !!(s && s.known); this.top = this.res; this.raisedAt = -99; this.clock = 0; this.cpu = 5; this.clear(60); this.put();
   }
   get cur() { return WORK[this.work]; }
-  put() { this.top = Math.min(this.top, this.sharp); detail.top = PHONE ? RES[this.top] : 1; detail.res = RES[this.sharp]; detail.grass = this.cur.grass; detail.slop = this.cur.slop; }
+  put() { this.top = Math.min(this.top, this.sharp); detail.top = PHONE ? RES[this.top] : 1; detail.res = this.soft ? SOFT : RES[this.sharp]; detail.grass = this.cur.grass; detail.slop = this.cur.slop; }
+  // the frames of the last moment counted: full sharpness, or a little less while it is slow
+  pace(dt) {
+    this.spanT += dt; this.spanN++; if (this.spanT < SPAN) return; const fps = this.spanN / this.spanT, t = this.spanT; this.spanT = this.spanN = 0;
+    if (!this.soft) { if (fps >= SLOW) return; if (this.clock - this.sharpAt < 10) this.back = Math.min(64, this.back * 2); else this.back = BACK; this.soft = true; this.well = 0; this.put(); return; }
+    this.well = fps >= FINE ? this.well + t : 0; if (this.well >= this.back) { this.soft = false; this.sharpAt = this.clock; this.put(); }
+  }
   clear(hold) { this.late.fill(0); this.i = 0; this.misses = 0; this.smooth = 0; this.hold = hold; }
 
   // dt: seconds since the last frame; due: what it should have been, in ms; cpu: ms of our own work in the last one
   frame(dt, due, cpu) {
-    if (dt > 0.25) { this.clear(20); return; } // away, or something loading
-    this.clock += dt; this.cpu += (cpu - this.cpu) * 0.08;
+    if (dt > 0.25) { this.clear(20); this.spanT = this.spanN = 0; return; } // away, or something loading
+    this.clock += dt; this.pace(dt); this.cpu += (cpu - this.cpu) * 0.08;
     if (this.hold > 0) { this.hold--; return; } // settling after a change
     const j = this.i++ % WINDOW, l = dt * 1000 > due * 1.4 ? dt * 1000 / due : 0; this.misses += (l ? 1 : 0) - (this.late[j] ? 1 : 0); this.late[j] = l; // (late: by how many times)
     this.smooth = l ? 0 : this.smooth + dt;

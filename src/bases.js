@@ -87,7 +87,7 @@ export function buildBase(W, p) {
     g.traverse((o) => { if (o.userData.gen) gen = true; });
     if (!gen) { 
       const parts = g.userData.vehicle ? P.twoParts(g) : [g]; W._dust = g.userData.vehicle ? y0 + ly : null;
-      parts.forEach((q, i) => { W._fine = i === 1; q.updateWorldMatrix(true, true); q.traverse((o) => { if (o.isMesh) W.part(o.geometry.clone().applyMatrix4(o.matrixWorld), o.material); }); }); W._dust = null; W._fine = false; return;
+      W.tag(() => parts.forEach((q, i) => { W._fine = i === 1; q.updateWorldMatrix(true, true); q.traverse((o) => { if (o.isMesh) W.part(o.geometry.clone().applyMatrix4(o.matrixWorld), o.material); }); })); W._dust = null; W._fine = false; return;
     }
     // a generator is its own mesh, so a burst of fire can blow it apart (see lights.js, campaign.js blowGen)
     g.updateWorldMatrix(true, true); const geos = [];
@@ -166,7 +166,7 @@ export function buildBase(W, p) {
   // rest a moment later (campaign.js finish); restored from a save, all are simply gone.
   const together = (all) => {
     const [t, ...more] = all; for (const o of more) base.tasks.splice(base.tasks.indexOf(o), 1);
-    t.parts = all.map((o) => ({ pos: o.pos, blow: o.wreck, back: o.restore, gone: false }));
+    t.parts = all.map((o) => ({ pos: o.pos, mesh: o.mesh, blow: o.wreck, back: o.restore, gone: false }));
     t.restore = () => { for (const q of t.parts) { q.back(); q.gone = false; } };
     t.wreck = (quiet) => { const left = t.parts.filter((q) => !q.gone).sort((a, b) => a.pos.distanceToSquared(t.pos) - b.pos.distanceToSquared(t.pos)); for (const q of quiet ? left : left.slice(0, 1)) { q.gone = true; q.blow(quiet); } };
   };
@@ -263,7 +263,7 @@ export function buildBase(W, p) {
       if (def.wall !== 'fence') { box(COL.sandDark, x + 0.3, -0.2, z - 0.2, 1.3, 0.5, 1.1, false); box(COL.concreteDark, x - 0.4, -0.2, z + 0.5, 0.8, 0.4, 0.6, false); }
     } else wallRun(s, -ext, ext);
   }
-  if (fences.length) { const g = mergeGeometries(fences), m = new THREE.Mesh(g, chainlink()); W.scene.add(m); W.cull(m, p.x, p.z, H * 1.4); }
+  if (fences.length) { const g = mergeGeometries(fences), m = new THREE.Mesh(g, chainlink()); g.userData.cut = { size: Float32Array.from(fences, () => 9), upto: Uint32Array.from(fences, (_, i) => (i + 1) * 6) }; W.scene.add(m); W.cull(m, p.x, p.z, H * 1.4); }
 
   // concrete slabs down the lanes
   if (!def.port) for (let t = -H + 3; t < H - 1; t += 4) for (const ax of [0, 1]) {

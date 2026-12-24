@@ -19,6 +19,7 @@ import { Soldier, DIFFICULTY } from './soldier.js';
 import { NavGrid } from './nav.js';
 import { Car } from './vehicle.js';
 import { makeC4, SET } from './gear.js';
+import { Charges, C4S } from './charges.js';
 import { buzz } from './haptics.js';
 import { Traffic } from './traffic.js';
 import { Prisoners } from './prisoners.js';
@@ -207,7 +208,7 @@ class Group {
   get state() { return this.hot ? 3 : this.searchUntil > 0 ? 2 : this.members.some((b) => b.alive && (b.state === 'suspect' || b.state === 'combat')) ? 1 : 0; }
 }
 
-const _arcP = new THREE.Vector3(), _arcV = new THREE.Vector3(), _fwd = new THREE.Vector3(0, 0, 1);
+const _arcP = new THREE.Vector3(), _arcV = new THREE.Vector3(), _arcD = new THREE.Vector3(), _fwd = new THREE.Vector3(0, 0, 1);
 const ARC = 140; // dots in the coin's arc
 const LURE = { range: 22 }; // how far a spent case landing is heard
 const FUSE = 9; // seconds from a charge being set to its going off
@@ -537,7 +538,7 @@ export class Campaign {
     }
   }
   reset(b) {
-    const g = this.g, p = b.poi, G = b.group;
+    const g = this.g, p = b.poi, G = b.group; g.wreckage.reset(p);
     for (const t of b.tasks) {
       const was = t.done; t.done = t.armed = t.stolen = false;
       if (t.kind === 'heli') this.newHeli(t); else if (was && t.restore) t.restore();
@@ -550,7 +551,7 @@ export class Campaign {
     for (const gn of g.world.gens || []) if (gn.poi === p && gn.dead) { gn.dead = false; gn.hp = 1; g.scene.add(gn.mesh); for (const c of gn.lost || []) if (c.obj) g.world.culled.push(c); else g.physics.add(c); gn.lost = null; g.world.stirred++; }
     p.powerDead = false; p.fixer = null; if (p.power === false) this.setPower(p, true); this.lights.mend(p);
     // its 4x4s back where they stood, unless the player has one or left it close by
-    for (const c of b.cars || []) { const v = c.v; if (v === g.player.ride || v.pos.distanceTo(g.player.pos) < SLEEP || Math.hypot(v.pos.x - c.x, v.pos.z - c.z) < 6) continue; v.unpark(); v.vel.set(0, 0, 0); v.speed = 0; v.yaw = c.yaw; v.pos.set(c.x, g.physics.groundAt(c.x, c.z, g.world.heightAt(c.x, c.z) + 1, 1), c.z); v.park(); }
+    for (const c of b.cars || []) { const v = c.v; if (v === g.player.ride || v.pos.distanceTo(g.player.pos) < SLEEP || !v.dead && Math.hypot(v.pos.x - c.x, v.pos.z - c.z) < 6) continue; v.dead = false; v.unpark(); v.vel.set(0, 0, 0); v.speed = 0; v.yaw = c.yaw; v.pos.set(c.x, g.physics.groundAt(c.x, c.z, g.world.heightAt(c.x, c.z) + 1, 1), c.z); v.park(); }
   }
   // A fresh machine on the pad. One the player flies, or has left near him, stays his.
   newHeli(t) {
@@ -765,7 +766,7 @@ export class Campaign {
       if (job.camp) {
         g.audio.cloth();
         pl.startRest(() => { // a few seconds sat at the fire, then patched up and restocked
-          pl.health = 100; pl.wounds = 0; pl.legT = 0; pl.shield = 100; pl.resupply(); pl.grenades = Math.max(pl.grenades, GRENADES); pl.smokes = Math.max(pl.smokes, GRENADES); pl.flashes = Math.max(pl.flashes, GRENADES);
+          pl.health = 100; pl.wounds = 0; pl.legT = 0; pl.shield = 100; pl.resupply(); pl.grenades = Math.max(pl.grenades, GRENADES); pl.smokes = Math.max(pl.smokes, GRENADES); pl.flashes = Math.max(pl.flashes, GRENADES); pl.c4s = Math.max(pl.c4s, C4S);
           g.hud.toast(`Rested: wounds treated, plates replaced, ammunition and grenades resupplied`, 3); g.audio.heal(); this.store();
         });
       } else if (job.t.plant) {
@@ -1027,14 +1028,14 @@ export class Campaign {
     this.arcEnd.visible = this.pin.visible = false;
     if (!on) return;
     for (const m of this.arcMats) m.resolution.set(innerWidth, innerHeight); // line widths in CSS pixels
-    const pts = this.arcPts, p = _arcP, v = _arcV, dt = 0.03;
-    this.throwStart(pl, p, v);
+    const pts = this.arcPts, p = _arcP, v = _arcV, dt = 0.03, c4 = !pl.fragAim && held.id === 'c4', mark = (hit) => { this.arcEnd.visible = this.pin.visible = true; this.pin.position.copy(hit.point); this.arcEnd.position.copy(hit.point).addScaledVector(hit.normal, 0.04); this.arcEnd.quaternion.setFromUnitVectors(_fwd, hit.normal); this.arcEnd.scale.setScalar(Math.max(c4 ? 0.6 : 1, hit.point.distanceTo(g.camera.position) / 20)); };
+    if (c4) { const h = this.c4.near(pl); if (h) { this.arc.visible = false; mark(h); return; } this.c4.start(pl, p, v); } else this.throwStart(pl, p, v); // (C4 within reach goes right where he looks: the ring alone)
     let n = 0;
     while (n < ARC) {
       v.y -= 16 * dt;
-      const sp = v.length(), hit = g.physics.raycast(p, _d.copy(v).divideScalar(sp), sp * dt + 0.05);
+      const sp = v.length(), hit = (c4 ? this.c4.cast(p, _arcD.copy(v).divideScalar(sp), sp * dt + 0.05) : g.physics.raycast(p, _d.copy(v).divideScalar(sp), sp * dt + 0.05));
       if (hit) {
-        this.arcEnd.visible = this.pin.visible = true; this.pin.position.copy(hit.point); this.arcEnd.position.copy(hit.point).addScaledVector(hit.normal, 0.04); this.arcEnd.quaternion.setFromUnitVectors(_fwd, hit.normal); this.arcEnd.scale.setScalar(Math.max(1, hit.point.distanceTo(g.camera.position) / 20));
+        mark(hit);
         pts[n * 3] = hit.point.x; pts[n * 3 + 1] = hit.point.y; pts[n * 3 + 2] = hit.point.z; n++; // the line runs right into the ring
         break;
       }
@@ -1161,7 +1162,7 @@ export class Campaign {
     const add = (x, z, yaw, c) => { const v = new Car(g, new THREE.Vector3(x, g.physics.groundAt(x, z, g.world.heightAt(x, z) + 1, 1), z), yaw, c); v.park(); this.vehicles.push(v); return v; };
     for (const b of this.bases) b.cars = b.vehicles.map((v) => ({ v: add(v.x, v.z, v.yaw, g.world.biomeId(v.x, v.z) === 'desert' ? 'tan' : 'olive'), x: v.x, z: v.z, yaw: v.yaw }));
     // the helicopters on the pads, for as long as they are still theirs
-    this.helis = [];
+    this.helis = []; this.c4 = new Charges(g, this);
     this.air = new AirDefence(g, this);
     this.lamps = new Lamps(g); this.lights = new Lights(g, this); this.heat = new Heat(g);
     this.alarms = new Alarms(g, this);
@@ -1214,7 +1215,7 @@ export class Campaign {
     this.traffic.update(dt); this.prisoners.update(dt);
     // an engine carries
     if (pl.riding && (Math.abs(pl.ride.speed) > 2 || pl.ride.heli && pl.ride.rpm > 0.5) && (this.engT = (this.engT || 0) - dt) <= 0) { this.engT = 1.2; const h = pl.ride.heli ? 70 * (1 - (pl.pos.y - this.g.world.heightAt(pl.pos.x, pl.pos.z)) / 40) : 32; if (h > 5) this.noise(pl.pos, h); } // (a helicopter high up is nothing new here, they have their own: only one right down among them brings anybody to look)
-    this.updateFrags(dt); this.showArc(); this.updateClouds(dt); this.updateFlash(dt); this.updateIntel();
+    this.c4.update(dt); this.updateFrags(dt); this.showArc(); this.updateClouds(dt); this.updateFlash(dt); this.updateIntel();
     // a site he has been close to: where its alarm posts are goes on the map
     for (const b of this.bases) if (!b.scouted && Math.hypot(b.poi.x - cam.x, b.poi.z - cam.z) < b.poi.half + 70) b.scouted = true;
     // the reinforcements called without the relay, arriving at last

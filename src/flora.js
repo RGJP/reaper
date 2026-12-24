@@ -252,6 +252,7 @@ export class Grass {
     geo.setAttribute('seed', this.shown = new THREE.InstancedBufferAttribute(new Float32Array(this.seed), 4).setUsage(THREE.DynamicDrawUsage)); geo.instanceCount = count;
     const mat = new THREE.MeshLambertMaterial({ map: sheet, alphaTest: 0.36, alphaToCoverage: true, side: THREE.DoubleSide });
     this.time = { value: 0 }; this.eye = { value: new THREE.Vector2() };
+    mat.customProgramCacheKey = () => `grass ${own ? tint.join() : ''}`; // (or all of them would share the first one's shader, and the ferns come out as black grass)
     mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, { uTime: this.time, uEye: this.eye, uH: { value: hTex }, uG: { value: gTex } });
       sh.vertexShader = `${own ? 'attribute vec3 color; ' : ''}attribute vec4 seed; uniform float uTime; uniform vec2 uEye; uniform sampler2D uH, uG; varying vec3 vGround;${GUST_GLSL}

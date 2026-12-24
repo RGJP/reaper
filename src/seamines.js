@@ -150,7 +150,7 @@ export class SeaMines {
       const port = [x - AT.x, z - AT.z], foot = World.heightAt(x, z); if (World.waterLevel(x, z) !== SEA || SEA - foot < 2.4 || L.some((m) => Math.hypot(m.x - x, m.z - z) < apart)) return false;
       if (port[0] > BASIN.x0 - 5 && port[0] < BASIN.x1 && Math.abs(port[1]) < 86) return false; // never over their own boats
       if (P.blockedAt(x, z, SEA - 0.4, 1.8) || boats.some((b) => Math.hypot(b.pos.x - x, b.pos.z - z) < 14)) return false;
-      L.push({ x, z, foot, y: SEA + RIDE, yaw: r() * 6.28, ph: r() * 6.28, turn: (r() - 0.5) * 0.05, body: P.add({ type: 'cyl', kind: 'static', surf: 'metal', buoy: true, x, z, r: 0.58, minX: x - 0.58, maxX: x + 0.58, minZ: z - 0.58, maxZ: z + 0.58, minY: SEA - 0.45, maxY: SEA + 0.5 }) }); return true;
+      L.push({ x, z, foot, y: SEA + RIDE, yaw: r() * 6.28, ph: r() * 6.28, turn: (r() - 0.5) * 0.05, body: P.add({ type: 'cyl', kind: 'static', surf: 'metal', buoy: true, keep: true, x, z, r: 0.58, minX: x - 0.58, maxX: x + 0.58, minZ: z - 0.58, maxZ: z + 0.58, minY: SEA - 0.45, maxY: SEA + 0.5 }) }); return true;
     };
     // round the harbour: two staggered rows right across, from shore to shore, open only at the swept lane to the south-east
     const way = new THREE.CatmullRomCurve3([[50, -128], [112, -122], [190, -128], [272, -92], [296, 0], [272, 92], [190, 128], [112, 122], [50, 128]].map(([x, z]) => V(x, 0, z)), false, 'centripetal'), len = way.getLength(), n = Math.round(len / 17);

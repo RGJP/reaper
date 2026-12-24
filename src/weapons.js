@@ -75,7 +75,7 @@ export function itemName(it) {
   if (it.kind === 'heal') return `${HEALS[it.id].name}${it.count > 1 ? ' x' + it.count : ''}`;
   if (it.kind === 'ammo') return `${CALIBRES[it.cal || '5.56'].name} ×${it.amount}`;
   if (it.kind === 'coin') return 'Bullet casing';
-  if (it.kind === 'throw') return { frag: 'Frag grenade', smoke: 'Smoke grenade', flash: 'Flashbang' }[it.id];
+  if (it.kind === 'throw') return { frag: 'Frag grenade', smoke: 'Smoke grenade', flash: 'Flashbang', c4: 'C4' }[it.id];
   return '?';
 }
 
@@ -121,6 +121,10 @@ function buildItemModel(item) {
       break;
     }
     case 'throw': {
+      if (item.id === 'c4') { // two blocks strapped together, the firing box on top
+        for (const z of [-0.04, 0.04]) box(g, 0.28, 0.05, 0.075, 0, 0, z, mat('#6b6d4c', 0.8, 0)); for (const x of [-0.1, 0.1]) box(g, 0.045, 0.053, 0.158, x, 0, 0, mat('#2a2c2a', 0.6, 0.1));
+        box(g, 0.115, 0.03, 0.085, 0, 0.04, 0, mat('#35383a', 0.5, 0.2)); box(g, 0.055, 0.003, 0.02, -0.015, 0.056, -0.018, mat('#94a083', 0.4, 0)); box(g, 0.012, 0.006, 0.012, 0.037, 0.057, -0.02, mat('#c8231b', 0.4, 0)); break;
+      }
       if (item.id === 'frag') { // an M67: the round body, the spoon down its side, the pin ring
         const b = new THREE.Mesh(new THREE.SphereGeometry(0.032, 14, 10), mat('#3f4834', 0.7, 0.1)); b.scale.y = 1.15; b.castShadow = true; g.add(b);
         cyl(g, 0.012, 0.014, 0.022, 0, 0.042, 0, mat('#7c7f76', 0.4, 0.7), 0, 0, 8);

@@ -140,7 +140,7 @@ export class Berth {
   constructor(W, poi) {
     this.W = W; this.poi = poi; this.root = new THREE.Group(); this.root.visible = false; W.scene.add(this.root); W.berth = this; this.rnd = mulberry32(90210); this.t = 0;
     this.K = new Kit(); this.dead = 0;
-    this.solid = (x0, x1, y0, y1, z0, z1, kind = 'static') => W.physics.add({ type: 'box', kind, minX: AT.x + x0, maxX: AT.x + x1, minY: y0, maxY: y1, minZ: AT.z + z0, maxZ: AT.z + z1 });
+    this.solid = (x0, x1, y0, y1, z0, z1, kind = 'static') => W.physics.add({ type: 'box', kind, keep: true, minX: AT.x + x0, maxX: AT.x + x1, minY: y0, maxY: y1, minZ: AT.z + z0, maxZ: AT.z + z1 });
     this.lights(); this.tunnel(); this.floor(); this.hall(); this.scene = drawn(this.K.bake()); this.root.add(this.scene);
     this.subs = BOATS.map((b, i) => this.submarine(b, i)); this.limpets(); this.glows(); this.bursts();
     this.door = V(AT.x + 36, -7, AT.z + DOCK); // the tunnel's mouth

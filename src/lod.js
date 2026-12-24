@@ -86,7 +86,7 @@ export function heaps(geos) {
   return out.map((l) => {
     l.sort((a, b) => b.d - a.d); const geo = mergeGeometries(l.map((e) => e.g)); geo.computeBoundingBox(); geo.computeBoundingSphere();
     const size = new Float32Array(l.length), upto = new Uint32Array(l.length); let n = 0; l.forEach((e, i) => { size[i] = e.d; upto[i] = n += e.n; });
-    geo.userData.cut = { size, upto }; return geo;
+    geo.userData.cut = { size, upto, thing: Int32Array.from(l, (e) => e.g.userData.thing ?? -1) }; return geo;
   });
 }
 // The same corners in 28 bytes in place of 48, which is less to keep and, more to the point, less to fetch for every picture:

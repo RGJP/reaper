@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Actor, GRAV } from './actor.js';
 import { DIVER_OUTFIT, PLAYER_OUTFIT } from './character.js';
 import { reloadSounds } from './guns.js';
+import { C4S } from './charges.js';
 import { WEAPONS, HEALS, CALIBRES, fireWeapon, itemName, RARITY, itemRarity, GRENADES } from './weapons.js';
 import { seeThrough } from './physics.js';
 import { clearLine } from './heli.js';
@@ -23,6 +24,7 @@ const ACCEL = { start: 21, sprint: 8, stop: 25, air: 4 };
 const ADS_RATE = { pistol: 16, smg: 14, ar: 11.5, sniper: 8.5 }; // heavier guns come up slower
 // walking pace down the sights, m/s, by how heavy the gun is (jogging is 4.5); crouched, 30% less
 const ADS_SPEED = { pistol: 4.0, smg: 3.6, ar: 2.9, sniper: 2.2 };
+const C4 = { kind: 'throw', id: 'c4' };
 const COIN = { kind: 'coin', id: 'coin' }; // a spent case, to throw for its sound: there are always more in his pocket
 const TO_SEAT = { down: (c) => c === 'KeyW', hit: () => false, mouse: { l: false, r: false }, mPressed: { l: false, r: false }, dx: 0, dy: 0, wheel: 0 }; // walking over to a log to sit down
 const REST_INPUT = { down: () => false, hit: () => false, mouse: { l: false, r: false }, mPressed: { l: false, r: false }, dx: 0, dy: 0, wheel: 0 };
@@ -36,8 +38,8 @@ const REST_TIME = REST.orbit + REST.fade + REST.black;
 const MEDS = [{ kind: 'heal', id: 'bandage', count: 4 }, { kind: 'heal', id: 'shield_s', count: 2 }];
 const GUNS = ['ar', 'smg', 'sniper', 'pistol'];
 export const THROWN = { frag: 'Frag grenade', smoke: 'Smoke grenade', flash: 'Flashbang' };
-// everything is carried: every gun, the medical kit, the three grenades and a spent case, one key each
-export const SLOTS = 10;
+// everything is carried: every gun, the medical kit, the three grenades, a spent case and the C4, one key each
+export const SLOTS = 11;
 const SLOT_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus', 'Equal'];
 const ISSUE = { ar: 2, smg: 1, sniper: 1, pistol: 1 }; // the fit each gun is issued in
 const TAKEDOWN = 1.15, STAB = 0.42, INTERRO = 3.4; // seconds a takedown lasts, and when the knife goes in
@@ -83,7 +85,7 @@ export class Player extends Actor {
     super(game, { name: 'You', outfit: PLAYER_OUTFIT, isPlayer: true });
     this.res = Object.fromEntries(Object.keys(CALIBRES).map((c) => [c, 0])); this.grenades = 0; // rounds carried, by calibre
     this.armory = { ...ISSUE };
-    this.smokes = 0; this.flashes = 0;
+    this.smokes = 0; this.flashes = 0; this.c4s = C4S;
     this.inv = this.buildInv([]);
     // what was carried when the campaign was last saved
     const kit = game.save && game.save.kit;
@@ -91,7 +93,7 @@ export class Player extends Actor {
       const n0 = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
       if (kit.armory && typeof kit.armory === 'object') Object.assign(this.armory, kit.armory);
       for (const [c, n] of Object.entries(kit.res || {})) if (c in this.res && typeof n === 'number' && Number.isFinite(n)) this.res[c] = n;
-      this.grenades = n0(kit.grenades); this.smokes = n0(kit.smokes); this.flashes = n0(kit.flashes);
+      this.grenades = n0(kit.grenades); this.smokes = n0(kit.smokes); this.flashes = n0(kit.flashes); if (kit.c4s !== undefined) this.c4s = n0(kit.c4s);
       for (const it of this.inv) if (it.kind === 'heal' && kit.meds && typeof kit.meds[it.id] === 'number') it.count = kit.meds[it.id];
     } catch (e) { /* ignore it */ }
     this.coinAim = this.fragAim = false; // ready to throw the spent case, or a grenade
@@ -157,7 +159,7 @@ export class Player extends Actor {
     // every gun, in the best fit the armoury has for it; meds topped up to issue; the gun in hand stays in hand
     const h = this.held(), want = h && h.kind === 'weapon' ? h.id : 'ar';
     this.inv = this.buildInv(this.inv);
-    this.resupply(); this.grenades = Math.max(this.grenades, GRENADES); this.smokes = Math.max(this.smokes, GRENADES); this.flashes = Math.max(this.flashes, GRENADES);
+    this.resupply(); this.grenades = Math.max(this.grenades, GRENADES); this.smokes = Math.max(this.smokes, GRENADES); this.flashes = Math.max(this.flashes, GRENADES); this.c4s = Math.max(this.c4s, C4S); if (this.game.campaign) this.game.campaign.c4.clear();
     this.sel = this.inv.findIndex((x) => x.kind === 'weapon' && x.id === want) + 1 || 1;
     this.model.root.visible = true;
   }
@@ -170,10 +172,10 @@ export class Player extends Actor {
       ...GUNS.map((id) => had('weapon', id) || this.gunItem(id)),
       ...MEDS.map((k) => { const h = had(k.kind, k.id); if (!h) return { ...k }; h.count = Math.max(h.count, k.count); return h; }),
       ...Object.keys(THROWN).map((id) => ({ kind: 'throw', id })),
-      COIN,
+      COIN, C4,
     ];
   }
-  throwCount(id) { return id === 'smoke' ? this.smokes : id === 'flash' ? this.flashes : this.grenades; }
+  throwCount(id) { return id === 'smoke' ? this.smokes : id === 'flash' ? this.flashes : id === 'c4' ? this.c4s : this.grenades; }
   // Sit down at a bivouac for a few seconds; `done` (the healing and resupply) runs once he is back up.
   startRest(done) {
     if (this.rest) return;
@@ -190,7 +192,7 @@ export class Player extends Actor {
   // The kit as it goes into the save.
   kitSave() {
     const h = this.held();
-    return { armory: { ...this.armory }, res: { ...this.res }, grenades: this.grenades, smokes: this.smokes, flashes: this.flashes, primary: h && h.kind === 'weapon' ? h.id : 'ar', meds: Object.fromEntries(this.inv.filter((x) => x && x.kind === 'heal').map((x) => [x.id, x.count])) };
+    return { armory: { ...this.armory }, res: { ...this.res }, grenades: this.grenades, smokes: this.smokes, flashes: this.flashes, c4s: this.c4s + (this.game.campaign && this.game.campaign.c4 ? this.game.campaign.c4.count : 0), primary: h && h.kind === 'weapon' ? h.id : 'ar', meds: Object.fromEntries(this.inv.filter((x) => x && x.kind === 'heal').map((x) => [x.id, x.count])) };
   }
   gunItem(id) { return { kind: 'weapon', id, rarity: 0, mag: WEAPONS[id].mag }; }
   // The handguard rests on something: a wall top, a sandbag, a sill just under the line of the barrel,
@@ -1128,8 +1130,8 @@ export class Player extends Actor {
     // a spent case or a grenade in hand: hold to aim, let go to throw; the right button puts it away again
     const thrown = held && (held.kind === 'throw' || held.kind === 'coin');
     if (!thrown || this.vault || input.mouse.r || this.fragAim) this.coinAim = false;
-    else if (input.mPressed.l && this.fireCd <= 0) { if (held.kind === 'throw' && this.throwCount(held.id) <= 0) g.hud.toast(`No ${THROWN[held.id].toLowerCase()}s left`); else this.coinAim = true; }
-    else if (this.coinAim && !input.mouse.l) { this.coinAim = false; if (held.kind === 'coin') g.campaign.throwCase(this); else g.campaign.throwFrag(this, held.id); }
+    else if (input.mPressed.l && this.fireCd <= 0) { if (held.kind === 'throw' && this.throwCount(held.id) <= 0) g.hud.toast(held.id === 'c4' ? 'No C4 left' : `No ${THROWN[held.id].toLowerCase()}s left`); else this.coinAim = true; }
+    else if (this.coinAim && !input.mouse.l) { this.coinAim = false; if (held.kind === 'coin') g.campaign.throwCase(this); else if (held.id === 'c4') g.campaign.c4.use(this); else g.campaign.throwFrag(this, held.id); }
 
     // weapon
     if (held && held.kind === 'weapon') {

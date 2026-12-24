@@ -33,8 +33,14 @@ export class Debris {
         if (col) C.push(col.getX(k), col.getY(k), col.getZ(k)); else if (base) C.push(base.r, base.g, base.b); else C.push(0.12, 0.12, 0.12);
       }
     });
+    if (!P.length) return;
+    // a wall or a roof is a few huge triangles: broken up, longest edge first, so that no sheet of it flies off whole
+    for (let i = 0; i < P.length && P.length < 200000;) {
+      const l = (a, b) => (P[i + a] - P[i + b]) ** 2 + (P[i + a + 1] - P[i + b + 1]) ** 2 + (P[i + a + 2] - P[i + b + 2]) ** 2, e = [l(0, 3), l(3, 6), l(6, 0)], m = Math.max(...e); if (m < 1.1) { i += 9; continue; }
+      const a = e.indexOf(m) * 3, b = (a + 3) % 9, c = (a + 6) % 9;
+      for (const A of [P, N, C]) { const mid = [0, 1, 2].map((k) => (A[i + a + k] + A[i + b + k]) / 2), B = [0, 1, 2].map((k) => A[i + b + k]), Z = [0, 1, 2].map((k) => A[i + c + k]); for (let k = 0; k < 3; k++) A[i + b + k] = mid[k]; A.push(...mid, ...B, ...Z); }
+    }
     const tris = P.length / 9;
-    if (!tris) return;
     // the ground under it, and its size, set the grid
     let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
     for (let i = 0; i < P.length; i += 3) { x0 = Math.min(x0, P[i]); x1 = Math.max(x1, P[i]); y0 = Math.min(y0, P[i + 1]); y1 = Math.max(y1, P[i + 1]); z0 = Math.min(z0, P[i + 2]); z1 = Math.max(z1, P[i + 2]); }
@@ -80,7 +86,7 @@ export class Debris {
       this.list.push({ mesh, vel, spin, rest: false, t: 0, life: 2.4 + Math.random() * 2.2, size, fire: Math.random() < 0.35 ? 1.5 + Math.random() * 3 : 0, smokeT: 0, bounces: 0 });
     }
     while (this.list.length > 220) this.drop(0);
-    this.boom(at, (x1 - x0 + z1 - z0) / 2, y1 - y0, o);
+    if (o.boom !== false) this.boom(at, (x1 - x0 + z1 - z0) / 2, y1 - y0, o);
   }
 
   // the blast that goes with it: bigger than a grenade's, a pillar of smoke, and cook-offs after

@@ -5,6 +5,8 @@ import { TacMap } from './tacmap.js';
 import { touchKeys, TOUCH } from './touch.js';
 
 export const ICONS = {
+  // two blocks under a band, the firing box with its lamp, a wire
+  c4: '<svg viewBox="0 0 64 64"><path d="M6 24h52v11H6zM6 38h52v11H6z" fill="currentColor"/><path d="M20 15h24v26H20z" fill="currentColor" stroke="#1a1f1c" stroke-width="3"/><path d="M25 20h14v7H25z" fill="#1a1f1c"/><circle cx="32" cy="34" r="3" fill="#ff4a34"/><path d="M44 19c8-4 12 1 9 7" fill="none" stroke="currentColor" stroke-width="3"/></svg>',
   frag: '<svg viewBox="16 -1 64 42"><path d="M48 1 L51.1 10.8 L58.6 5.3 L55.5 14 L69.1 10.2 L59.8 17.5 L68 20 L57.7 22.1 L68 29.2 L56.2 26.5 L59.9 36.5 L51.1 29.2 L48 36.5 L45.3 28 L35.8 36.9 L39.4 26.9 L29.6 28.5 L37.7 22.2 L25.5 20 L37.1 17.7 L26.9 10.2 L39.4 13.1 L37.7 5.7 L45.3 12Z" fill="currentColor"/><path d="M48 13 L50.1 16.8 L54.8 15.3 L53 19.3 L57.6 21 L53 22.7 L54.8 26.7 L50.1 25.2 L48 29 L45.9 25.2 L41.2 26.7 L43 22.7 L38.4 21 L43 19.3 L41.2 15.3 L45.9 16.8Z" fill="#000" opacity=".38"/></svg>',
   smoke: '<svg viewBox="16 -1 64 42"><g fill="currentColor"><circle cx="34" cy="25" r="8"/><circle cx="44" cy="17" r="10"/><circle cx="56" cy="15" r="9"/><circle cx="65" cy="22" r="8"/><circle cx="58" cy="28" r="8"/><circle cx="46" cy="28" r="9"/><circle cx="26" cy="30" r="5"/><circle cx="72" cy="29" r="5"/><rect x="26" y="28" width="46" height="7" rx="3.5"/></g></svg>',
   flash: '<svg viewBox="16 -1 64 42"><path d="M49.6 20 L49.8 20.3 L49.9 20.7 L49.9 21.2 L49.8 21.6 L49.5 22.1 L49.1 22.5 L48.5 22.8 L47.8 23 L47.1 23.1 L46.2 23.1 L45.4 22.9 L44.6 22.5 L43.9 22 L43.3 21.3 L42.9 20.4 L42.6 19.5 L42.6 18.5 L42.9 17.5 L43.4 16.6 L44.1 15.7 L45.1 14.9 L46.3 14.3 L47.7 13.9 L49.1 13.8 L50.6 13.9 L52.1 14.3 L53.5 15 L54.8 16 L55.8 17.2 L56.5 18.5 L56.9 20.1 L56.9 21.6 L56.6 23.2 L55.9 24.8 L54.7 26.2 L53.3 27.4 L51.5 28.4 L49.5 29 L47.4 29.3 L45.1 29.2 L43 28.7 L40.9 27.8 L39 26.5 L37.5 24.9 L36.3 23.1 L35.6 21 L35.4 18.8 L35.7 16.6 L36.6 14.4 L38 12.4 L39.8 10.6 L42 9.2 L44.6 8.2 L47.4 7.7 L50.4 7.6 L53.3 8.1 L56.1 9.1 L58.6 10.6 L60.8 12.5 L62.5 14.8 L63.7 17.4 L64.2 20.2 L64 23 L63.2 25.8 L61.7 28.5 L59.6 30.9 L57 32.8 L53.9 34.3 L50.4 35.2 L46.8 35.6 L43.2 35.2 L39.6 34.3 L36.3 32.7 L33.4 30.5 L31 27.8 L29.3 24.8 L28.4 21.4 L28.2 18 L28.9 14.5 L30.3 11.2 L32.6 8.2 L35.5 5.6 L39 3.5 L43 2.1 L47.3 1.4 L51.7 1.4 L56 2.3 L60.1 3.9 L63.8 6.2 L66.9 9.1 L69.3 12.5 L70.8 16.3 L71.4 20.4 L71.1 24.5 L69.8 28.5 L67.5 32.3" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/><g fill="currentColor"><path d="M22 2 L23.6 5.8 L27.7 6.1 L24.6 8.8 L25.5 12.9 L22 10.7 L18.5 12.9 L19.4 8.8 L16.3 6.1 L20.4 5.8Z"/><path d="M74 1.5 L75.5 5 L79.2 5.3 L76.4 7.8 L77.2 11.4 L74 9.5 L70.8 11.4 L71.6 7.8 L68.8 5.3 L72.5 5Z"/><path d="M75 28.5 L76.2 31.4 L79.3 31.6 L76.9 33.6 L77.6 36.6 L75 35 L72.4 36.6 L73.1 33.6 L70.7 31.6 L73.8 31.4Z"/><path d="M21 29 L22.1 31.5 L24.8 31.8 L22.7 33.6 L23.4 36.2 L21 34.8 L18.6 36.2 L19.3 33.6 L17.2 31.8 L19.9 31.5Z"/></g></svg>',
@@ -104,7 +106,7 @@ export class HUD {
   }
 
   renderHotbar(pl) {
-    const sig = pl.inv.map((it) => (it ? `${it.kind}${it.id}${it.count}` : '-')).join('|') + pl.sel + `|${pl.grenades}|${pl.smokes}|${pl.flashes}`;
+    const sig = pl.inv.map((it) => (it ? `${it.kind}${it.id}${it.count}` : '-')).join('|') + pl.sel + `|${pl.grenades}|${pl.smokes}|${pl.flashes}|${pl.c4s}`;
     if (sig === this.hotbarSig) return;
     this.hotbarSig = sig;
     let html = '';
@@ -137,6 +139,7 @@ export class HUD {
     setHTML(this.el.bleed, bl); setStyle(this.el.bleed, 'display', bl ? 'block' : 'none');
 
     this.renderHotbar(pl);
+    if (!TOUCH) { const n = pl.alive ? g.campaign.c4.count : 0; if (!this.el.deto) { this.el.deto = document.createElement('div'); this.el.deto.id = 'deto'; document.getElementById('hud').appendChild(this.el.deto); } setHTML(this.el.deto, `<b>K</b> DETONATE <i>${n}</i>`); setStyle(this.el.deto, 'display', n ? 'block' : 'none'); }
     const held = pl.held();
     // motorbike ability: cooldown badge, and a speedometer while riding
     const bikeTxt = pl.bikeCd > 0 ? `<b>B</b> Motorbike <i>${Math.ceil(pl.bikeCd)}s</i>` : '<b>B</b> Motorbike';
@@ -150,6 +153,8 @@ export class HUD {
       setHTML(this.el.ammo, `<span class="mag${low}">${held.mag}</span><span class="res">/ ${pl.res[WEAPONS[held.id].cal]}</span><div class="wname" style="color:${RARITY[0].color}">${itemName(held)} ${fm}</div>`);
     } else if (held && held.kind === 'heal') {
       setHTML(this.el.ammo, `<span class="mag">${held.count}</span><div class="wname" style="color:${RARITY[itemRarity(held)].color}">${HEALS[held.id].name}</div>`);
+    } else if (held && held.id === 'c4') {
+      const n = g.campaign.c4.count; setHTML(this.el.ammo, `<span class="mag">${pl.c4s}</span><div class="wname">C4 · ${n ? `${n} planted` : 'sticks to anything'}</div>`);
     } else if (held && held.kind === 'throw') {
       setHTML(this.el.ammo, `<span class="mag">${pl.throwCount(held.id)}</span><div class="wname">${itemName(held)} · hold to aim, release to throw</div>`);
     } else if (held && held.kind === 'coin') {
