@@ -262,9 +262,8 @@ export class TacMap {
       const there = focus && C.dist(focus) < focus.poi.half + 25, marks = there ? focus.tasks.filter((k) => !k.done).map((k) => (k.kind === 'boss' ? focus.boss : k.pos)) : [lit.poi];
       if (there && cur && cur !== focus) marks.push(cur.poi);
       for (const p of marks) {
-        if (!p) continue; const q = rim(X(p.x), Y(p.z), full ? 16 : 9), r = full ? 9 : 3.4;
-        ctx.lineWidth = full ? 6 : 3; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, 7); ctx.stroke(); ctx.lineWidth = full ? 3 : 1.5; ctx.strokeStyle = `rgb(${AMBER})`; ctx.stroke();
-        ctx.fillStyle = `rgb(${AMBER})`; ctx.beginPath(); ctx.arc(q.x, q.y, r * 0.4, 0, 7); ctx.fill(); notch(q, r + 3, `rgb(${AMBER})`);
+        if (!p) continue; const q = rim(X(p.x), Y(p.z), full ? 16 : 9), r = full ? 6.5 : 3.4; // (a plain yellow dot, with a thin dark edge to stand out on any ground)
+        ctx.fillStyle = `rgb(${AMBER})`; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = full ? 1.5 : 1; ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, 7); ctx.fill(); ctx.stroke(); notch(q, r + 3, `rgb(${AMBER})`);
       }
     }
 
@@ -305,12 +304,12 @@ export class TacMap {
   // what the signs mean, down the right
   margin(ctx, W, H) {
     if (W < H * 1.55) return;
-    const rows = [['You', '#1f86ff', 'arrow'], ['Active mission', `rgb(${AMBER})`, 'ring'], ['Mission', '#c8402c', 'dia'], ['Mission done', '#5f9a5a', 'dia'], ['Bivouac', '#e0a63a', 'tri'], ['Alarm', '', 'bell'], ['Vehicle', '#e6e9dc', 'box'], ['Sea mine', '#14181a', 'mine']], w = 104, x0 = W - w - 44, y0 = H - rows.length * 17 - 40;
+    const rows = [['You', '#1f86ff', 'arrow'], ['Active mission', `rgb(${AMBER})`, 'spot'], ['Mission', '#c8402c', 'dia'], ['Mission done', '#5f9a5a', 'dia'], ['Bivouac', '#e0a63a', 'tri'], ['Alarm', '', 'bell'], ['Vehicle', '#e6e9dc', 'box'], ['Sea mine', '#14181a', 'mine']], w = 118, x0 = W - w - 34, y0 = H - rows.length * 17 - 40;
     ctx.fillStyle = 'rgba(7,14,18,0.72)'; ctx.fillRect(x0, y0, w, rows.length * 17 + 10); ctx.textAlign = 'left';
     rows.forEach(([n, c, k], i) => {
       const a = x0 + 14, b = y0 + 14 + i * 17; if (k === 'bell') { this.bell(ctx, a, b, 0.62, false); ctx.fillStyle = '#e6e8e1'; ctx.fillText(n, a + 13, b + 3.5); return; } ctx.beginPath();
-      if (k === 'arrow') { ctx.moveTo(a, b - 6); ctx.lineTo(a + 5, b + 5); ctx.lineTo(a, b + 2.5); ctx.lineTo(a - 5, b + 5); } else if (k === 'dia') { ctx.moveTo(a, b - 5); ctx.lineTo(a + 5, b); ctx.lineTo(a, b + 5); ctx.lineTo(a - 5, b); } else if (k === 'tri') { ctx.moveTo(a, b - 5); ctx.lineTo(a + 5, b + 4); ctx.lineTo(a - 5, b + 4); } else if (k === 'box') ctx.rect(a - 2.5, b - 5, 5, 10); else ctx.arc(a, b, k === 'ring' ? 4.5 : 3, 0, 7);
-      ctx.closePath(); if (k === 'ring') { ctx.strokeStyle = c; ctx.lineWidth = 2.4; ctx.stroke(); } else { ctx.fillStyle = c; ctx.fill(); ctx.strokeStyle = k === 'mine' ? '#ff785f' : 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1; ctx.stroke(); }
+      if (k === 'arrow') { ctx.moveTo(a, b - 6); ctx.lineTo(a + 5, b + 5); ctx.lineTo(a, b + 2.5); ctx.lineTo(a - 5, b + 5); } else if (k === 'dia') { ctx.moveTo(a, b - 5); ctx.lineTo(a + 5, b); ctx.lineTo(a, b + 5); ctx.lineTo(a - 5, b); } else if (k === 'tri') { ctx.moveTo(a, b - 5); ctx.lineTo(a + 5, b + 4); ctx.lineTo(a - 5, b + 4); } else if (k === 'box') ctx.rect(a - 2.5, b - 5, 5, 10); else ctx.arc(a, b, k === 'spot' ? 4.5 : 3, 0, 7);
+      ctx.closePath(); { ctx.fillStyle = c; ctx.fill(); ctx.strokeStyle = k === 'mine' ? '#ff785f' : k === 'spot' ? 'rgba(0,0,0,0.75)' : 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1; ctx.stroke(); }
       ctx.fillStyle = '#e6e8e1'; ctx.fillText(n, a + 13, b + 3.5);
     });
   }
