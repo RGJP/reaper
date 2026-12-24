@@ -20,7 +20,7 @@ export class TacMap {
   constructor(g, mini, big) {
     this.g = g; this.mini = mini; this.big = big; this.mctx = mini.getContext('2d'); this.bctx = big.getContext('2d');
     this.missions = new Missions(g, big.parentNode); this.point = document.createElement('div'); this.point.id = 'mappoint'; if (!TOUCH) big.parentNode.appendChild(this.point);
-    this.view = { x: 0, z: 0, k: 1 }; this.span = 230; this.tick = 0; this.moved = false;
+    this.view = { x: 0, z: 0, k: 1 }; this.span = 130; this.tick = 0; this.moved = false;
     addEventListener('resize', () => { this.mini._w = 0; this.big._w = 0; });
   }
 
@@ -169,7 +169,7 @@ export class TacMap {
   update(open) {
     const p = this.g.player; this.tick++;
     if (this.tick % 3 === 0 && this.size(this.mini)) {
-      const want = p.riding ? (p.ride.heli ? 480 : 360) : p.swimming ? 300 : 230; this.span += (want - this.span) * 0.08; // (further round when he is moving fast)
+      const want = p.riding ? (p.ride.heli ? 400 : 260) : p.swimming ? 190 : 130; this.span += (want - this.span) * 0.08; // (further round when he is moving fast)
       this.draw(this.mctx, this.mini, p.pos.x, p.pos.z, this.mini._w / this.span, false);
     }
     if (open && this.tick % 20 === 0) this.missions.draw();
