@@ -1,6 +1,6 @@
 // What lies under Saltreach Harbour: the divers' tunnel from the boat shed's dock (out under the quay, down a shaft,
-// and out), and the deep berth it leads to: two submarines hanging in mid
-// water. Two charges on the weak points of each, bow and engine room, thirty seconds to get clear, and it breaks up and settles.
+// and out), and the steel hall it leads to, walls and a roof standing on the bare bottom: two submarines hang in it in mid
+// water. Its sea doors stay shut until the command centre is gone, the tunnel's own until the logs are taken as well. Two charges on the weak points of each, bow and engine room, thirty seconds to get clear, and it breaks up and settles.
 //
 // It is dark down there, so the lamps are the light: what each surface gets of them is worked out once, vertex by vertex, and
 // costs nothing to draw. Nothing of this is drawn at all unless the player is under water near it.
@@ -10,7 +10,7 @@ import * as P from './props.js';
 import { fin, skin } from './portparts.js';
 import { bakeGeometry, painted } from './merge.js';
 import { noiseMap, weathered } from './surface.js';
-import { AT, BED, BOATS, DECK, DOCK, KEEL, BASIN, TUNNEL, inBerth, inTunnel } from './harbour.js';
+import { AT, BED, BOATS, DECK, DOCK, KEEL, HALL, TUNNEL, inBerth, inTunnel } from './harbour.js';
 import { clamp, lerp, mulberry32, smoothstep } from './util.js';
 import { buzz } from './haptics.js';
 
@@ -120,7 +120,7 @@ class Kit {
     for (const g of this.list) {
       const { zone, open, glow } = g.userData, p = g.attributes.position.array, n = g.attributes.normal.array, N = p.length / 3, D = new Float32Array(N * 4), L = this.lamps.filter((l) => l.zones.includes(zone));
       for (let i = 0; i < N; i++) {
-        const x = p[i * 3] + at[0], y = p[i * 3 + 1] + at[1], z = p[i * 3 + 2] + at[2]; let r = glow, gg = glow, b = glow; if (zone === 'hull' || zone === 'out') { const up = 0.55 + 0.45 * n[i * 3 + 1]; r += 0.3 * up; gg += 0.55 * up; b += 0.68 * up; } // (the little light there is down there, night and day)
+        const x = p[i * 3] + at[0], y = p[i * 3 + 1] + at[1], z = p[i * 3 + 2] + at[2]; let r = glow, gg = glow, b = glow; if (zone === 'hull' || zone === 'out') { const up = 0.55 + 0.45 * n[i * 3 + 1]; r += 0.3 * up; gg += 0.55 * up; b += 0.68 * up; } else if (zone === 'hall') { r += 0.1; gg += 0.17; b += 0.2; } // (the little light there is down there, night and day)
        
         if (Array.isArray(glow)) [r, gg, b] = glow; else for (const l of L) {
           const dx = l.x - x, dy = l.y - y, dz = l.z - z, d2 = dx * dx + dy * dy + dz * dz; if (d2 > l.r * l.r) continue; const d = Math.sqrt(d2) + 1e-4;
@@ -141,7 +141,7 @@ export class Berth {
     this.W = W; this.poi = poi; this.root = new THREE.Group(); this.root.visible = false; W.scene.add(this.root); W.berth = this; this.rnd = mulberry32(90210); this.t = 0;
     this.K = new Kit(); this.dead = 0;
     this.solid = (x0, x1, y0, y1, z0, z1, kind = 'static') => W.physics.add({ type: 'box', kind, minX: AT.x + x0, maxX: AT.x + x1, minY: y0, maxY: y1, minZ: AT.z + z0, maxZ: AT.z + z1 });
-    this.lights(); this.tunnel(); this.floor(); this.scene = drawn(this.K.bake()); this.root.add(this.scene);
+    this.lights(); this.tunnel(); this.floor(); this.hall(); this.scene = drawn(this.K.bake()); this.root.add(this.scene);
     this.subs = BOATS.map((b, i) => this.submarine(b, i)); this.limpets(); this.glows(); this.bursts();
     this.door = V(AT.x + 36, -7, AT.z + DOCK); // the tunnel's mouth
     const own = this; this.task = { kind: 'subs', label: 'Destroy both submarines', pos: V(AT.x + 26, DECK, AT.z + DOCK), reach: 0, done: false, note: '', wreck(quiet) { if (quiet) for (const s of own.subs) own.sink(s, true); }, restore() { own.restore(); } };
@@ -159,12 +159,12 @@ export class Berth {
   }
 
   // A wall with openings in it, `axis` the way it faces along, `at` where; u, v: along it and up (or, for floors, x and z).
-  pane(axis, at, face, u0, u1, v0, v1, holes, color, zone, open) {
-    const cut = (a, b, k) => { const s = new Set([a, b]); for (const h of holes) for (const q of [h[k], h[k + 1]]) if (q > a && q < b) s.add(q); const l = [...s].sort((x, y) => x - y), out = []; for (let i = 0; i < l.length - 1; i++) { const n = Math.max(1, Math.round((l[i + 1] - l[i]) / 1.1)); for (let j = 0; j < n; j++) out.push(l[i] + (l[i + 1] - l[i]) * j / n); } out.push(b); return out; };
+  pane(axis, at, face, u0, u1, v0, v1, holes, color, zone, open, step = 1.1, body = true) {
+    const cut = (a, b, k) => { const s = new Set([a, b]); for (const h of holes) for (const q of [h[k], h[k + 1]]) if (q > a && q < b) s.add(q); const l = [...s].sort((x, y) => x - y), out = []; for (let i = 0; i < l.length - 1; i++) { const n = Math.max(1, Math.round((l[i + 1] - l[i]) / step)); for (let j = 0; j < n; j++) out.push(l[i] + (l[i + 1] - l[i]) * j / n); } out.push(b); return out; };
     const U = cut(u0, u1, 0), Q = cut(v0, v1, 2), pos = [], nor = [], tint = [], idx = [], w = U.length, off = at + face * 0.03, put = (u, v) => (axis === 'x' ? [off, v, u] : axis === 'z' ? [u, v, off] : [u, off, v]), N = axis === 'x' ? [face, 0, 0] : axis === 'z' ? [0, 0, face] : [0, face, 0];
     for (const v of Q) for (const u of U) { pos.push(...put(u, v)); nor.push(...N); const n = this.rnd(), low = axis === 'y' ? 0.35 : 1 - (v - v0) / (v1 - v0), k = 0.62 + n * 0.38 - low * 0.16; tint.push(k * (1 - low * 0.12), k * (1 + 0.04 * low), k * (1 - low * 0.08)); } // slime at its foot, stains everywhere
     for (let j = 0; j < Q.length - 1; j++) for (let i = 0; i < w - 1; i++) { const mu = (U[i] + U[i + 1]) / 2, mv = (Q[j] + Q[j + 1]) / 2; if (holes.some((h) => mu > h[0] && mu < h[1] && mv > h[2] && mv < h[3])) continue; const a = j * w + i, b = a + 1, c = a + w, d = c + 1, turn = (axis === 'z') === (face > 0); if (turn) idx.push(a, b, d, a, d, c); else idx.push(a, d, b, a, c, d); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('tint', new THREE.Float32BufferAttribute(tint, 3)); g.setIndex(idx); this.K.add(g, color, zone, open);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('tint', new THREE.Float32BufferAttribute(tint, 3)); g.setIndex(idx); this.K.add(g, color, zone, open); if (!body) return;
     // behind it, the concrete itself: a metre thick, in as many pieces as the openings leave
     let left = [[u0 - 1, u1 + 1, v0 - (axis === 'y' ? 1 : 0), v1 + (axis === 'y' ? 1 : 0)]]; for (const h of holes) left = left.flatMap(([a, b, c, d]) => [[a, Math.min(b, h[0]), c, d], [Math.max(a, h[1]), b, c, d], [Math.max(a, h[0]), Math.min(b, h[1]), c, Math.min(d, h[2])], [Math.max(a, h[0]), Math.min(b, h[1]), Math.max(c, h[3]), d]]).filter(([a, b, c, d]) => b - a > 0.02 && d - c > 0.02);
     const lo = face > 0 ? at - 1 : at + 0.01, hi = face > 0 ? at - 0.01 : at + 1;
@@ -188,6 +188,57 @@ export class Berth {
     this.gate = drawn(Q.bake()); this.root.add(this.gate); this.gateC = this.solid(37.8, 38.2, -9.2, -4.6, 37, 43); this.gateK = 0;
   }
 
+  // ---- the hall ----
+  hall() {
+    const K = this.K, { x0, x1, z0, z1, roof, foot, wall: T, sea: [cz, hw, top] } = HALL, L = foot + 6, C = TUNNEL.two, plate = '#66727a', dark = '#4a555c', rib = '#58534b', hole = [C[4], C[5], C[2], C[3]], gap = [cz - hw, cz + hw, foot - 5, top];
+    // long pieces are cut up, so that the lamps' light falls off along them
+    const seg = (k, c, a, b, d, e, f, g, zone, open = 0) => { const n = (v) => Math.max(1, Math.round(v / 5)), q = new THREE.BoxGeometry(b - a, e - d, g - f, n(b - a), n(e - d), n(g - f)); q.translate((a + b) / 2, (d + e) / 2, (f + g) / 2); k.add(q, c, zone, open); };
+    this.hallLamps();
+    // its plates, inside and out
+    for (const [ax, at, f, u0, u1, h] of [['x', x0, 1, z0, z1, [hole]], ['x', x1, -1, z0, z1, [gap]], ['z', z0, 1, x0, x1, []], ['z', z1, -1, x0, x1, []]]) { const o = ax === 'x' ? T : T; this.pane(ax, at, f, u0, u1, L, roof, h, plate, 'hall', 0, 4, false); this.pane(ax, at - f * o, -f, u0 - T, u1 + T, L, roof + T, h, dark, 'out', 1, 6, false); }
+    this.pane('y', roof, -1, x0, x1, z0, z1, [], dark, 'hall', 0, 5, false); this.pane('y', roof + T, 1, x0 - T, x1 + T, z0 - T, z1 + T, [], dark, 'out', 1, 8, false);
+    // the frames: a post every eight metres, a girder over the roof from each to the one across, rails along the walls between them
+    const sea = (z) => Math.abs(z - cz) < hw + 1.4, tun = (z) => z > 33 && z < 47;
+    for (let z = z0 + 5; z < z1; z += 8) { seg(K, rib, x0, x1, roof - 0.9, roof, z - 0.22, z + 0.22, 'hall'); seg(K, rib, x0, x1, roof - 1, roof - 0.9, z - 0.45, z + 0.45, 'hall'); if (!tun(z)) seg(K, rib, x0, x0 + 0.55, L, roof, z - 0.25, z + 0.25, 'hall'); if (!sea(z)) seg(K, rib, x1 - 0.55, x1, L, roof, z - 0.25, z + 0.25, 'hall'); }
+    for (let x = x0 + 5.5; x < x1; x += 8) for (const [a, b] of [[z0, z0 + 0.55], [z1 - 0.55, z1]]) seg(K, rib, x - 0.25, x + 0.25, L, roof, a, b, 'hall');
+    for (let x = x0 + 13; x < x1; x += 26) seg(K, rib, x - 0.3, x + 0.3, roof - 1.5, roof - 1, z0, z1, 'hall');
+    for (const y of [-56, -47, -38, -29.2]) { const b = (a, c, d, e) => seg(K, rib, a, c, y - 0.18, y + 0.18, d, e, 'hall'); b(x0, x1, z0, z0 + 0.35); b(x0, x1, z1 - 0.35, z1); b(x0, x0 + 0.35, z0, 33.5); b(x0, x0 + 0.35, 46.5, z1); b(x1 - 0.35, x1, z0, cz - hw); b(x1 - 0.35, x1, cz + hw, z1); }
+    for (let x = x0 + 5; x < x1; x += 15) { for (const [a, b] of [[z0 - T - 0.6, z0 - T], [z1 + T, z1 + T + 0.6]]) seg(K, rib, x - 0.35, x + 0.35, L, roof + T + 0.4, a, b, 'out', 1); seg(K, rib, x - 0.35, x + 0.35, roof + T, roof + T + 0.4, z0 - T, z1 + T, 'out', 1); }
+    // what it is to run into (its posts too, near enough); the way in and the sea doors' opening left clear
+    const S = (...a) => this.solid(...a), F = foot - 4, w = 0.35; S(x0 - T, x1 + T, roof - 0.6, roof + T, z0 - T, z1 + T); S(x0 - T, x1 + T, F, roof, z0 - T, z0 + w); S(x0 - T, x1 + T, F, roof, z1 - w, z1 + T);
+    S(x0 - T, x0 + w, F, roof, z0, C[4]); S(x0 - T, x0 + w, F, roof, C[5], z1); S(x0 - T, x0 + w, F, C[2], C[4], C[5]); S(x0 - T, x0 + w, C[3], roof, C[4], C[5]); S(x1 - w, x1 + T, F, roof, z0, cz - hw); S(x1 - w, x1 + T, F, roof, cz + hw, z1); S(x1 - w, x1 + T, top, roof, cz - hw, cz + hw);
+    // the thickness of the wall seen in the two openings, and the steel round them, striped where it matters
+    for (const s of [-1, 1]) { const z = cz + s * (hw + 0.5); seg(K, rib, x1 - 0.7, x1 + T + 0.1, L, top + 1, z - 0.5, z + 0.5, 'hall', 0.2); const a = DOCK + s * 3.4; K.box(rib, x0 - T, x0 + 0.3, C[2] - 0.3, C[3] + 0.8, Math.min(a, a - s * 0.4), Math.max(a, a - s * 0.4), 'hall', 0); }
+    seg(K, rib, x1 - 0.7, x1 + T + 0.1, top, top + 1, cz - hw - 1, cz + hw + 1, 'hall', 0.2); K.box(rib, x0 - T, x0 + 0.3, C[3], C[3] + 0.4, 36.6, 43.4, 'hall', 0); K.box(rib, x0 - T, x0 + 0.3, C[2] - 0.4, C[2], 36.6, 43.4, 'hall', 0);
+    for (let i = 0; i < 20; i++) for (const x of [x1 - 0.78, x1 + T + 0.12]) K.box(i % 2 ? '#1a1c1c' : '#c79a2c', x, x + 0.06, top + 0.1, top + 0.9, cz - hw + i * 2, cz - hw + i * 2 + 2, x < x1 ? 'hall' : 'out', 0.2);
+    seg(K, '#3a4246', x1 + T, x1 + T + 1.9, top + 0.3, top + 0.8, cz - hw * 2 - 2, cz + hw * 2 + 2, 'out', 1); seg(K, '#3a4246', x0 + 0.3, x0 + 1.1, C[3] + 0.8, C[3] + 1.2, 32.6, 47.4, 'hall'); // the rails they run on
+    // the doors: two leaves each, that part to either side
+    const door = (x, t, mid, half, lo, hi, step, o) => {
+      const leaves = [-1, 1].map((s) => { const Q = new Kit(); Q.lamps = K.lamps; const a = Math.min(mid, mid + s * (half + 0.4)), b = Math.max(mid, mid + s * (half + 0.4)), n = Math.round((b - a) / step), big = o.big;
+        for (const [p, q, z, k] of [[x, x + t / 2, 'hall', 0], [x + t / 2, x + t, big ? 'out' : 'hall', big ? 1 : 0]]) seg(Q, '#6f6a5c', p, q, lo, hi, a, b, z, k);
+        for (const [p, z, k] of [[x - 0.16, 'hall', 0], [x + t, big ? 'out' : 'hall', big ? 1 : 0]]) { const r = big ? 0.3 : 0.1; for (let i = 0; i <= n; i++) { const c = clamp(a + (b - a) * i / n, a + r, b - r); seg(Q, '#57534a', p, p + 0.16, lo, hi, c - r, c + r, z, k); } for (let y = hi - step * 0.5; y > lo; y -= step * 1.4) seg(Q, '#57534a', p, p + 0.12, y - r, y + r, a, b, z, k);
+          const e = big ? 1.1 : 0.32, h = big ? 1.6 : 0.42; let i = 0; for (let y = Math.max(lo, big ? -64 : lo); y < hi - 0.01; y += h, i++) Q.box(i % 2 ? '#1a1c1c' : '#c79a2c', p - 0.03, p + 0.19, y, Math.min(hi, y + h), s < 0 ? mid - e : mid + 0.03, s < 0 ? mid - 0.03 : mid + e, z, k); }
+        const m = drawn(Q.bake()); this.root.add(m); return { m, s }; });
+      const shut = this.solid(x - 0.1, x + t + 0.1, lo, hi, mid - half - 0.4, mid + half + 0.4), wide = [-1, 1].map((s) => this.solid(x - 0.1, x + t + 0.1, lo, hi, Math.min(mid + s * half, mid + s * (half * 2 + 0.4)), Math.max(mid + s * half, mid + s * (half * 2 + 0.4)))); for (const c of wide) this.W.physics.remove(c);
+      return { leaves, shut, wide, half, k: 0, at: V(AT.x + x + t / 2, (Math.max(lo, BED) + hi) / 2, AT.z + mid), ...o };
+    };
+    const T2 = this.poi.base.tasks, done = (kind) => { const q = T2.find((t) => t.kind === kind); return !q || q.done; };
+    this.doors = [door(x1 + T + 0.2, 1.3, cz, hw, foot, top + 0.25, 5, { big: true, secs: 9, open: () => done('comms'), lamp: 4, name: 'The sea doors are shut' }), door(x0 + 0.35, 0.45, DOCK, 3, C[2] - 0.2, C[3] + 0.3, 1.5, { secs: 3.5, open: () => this.ready, lamp: 6, name: 'The tunnel door is shut' })];
+  }
+  hallLamps() { // floodlights high on the walls and in rows under the roof; over the doors red while they are shut, green once open
+    const K = this.K, { x0, x1, z0, z1, roof, wall: T, sea: [cz, hw, top] } = HALL, on = ['hall', 'hull'], put = (x, y, z, dx, dz) => { K.box('#2b3033', x - 0.5, x + 0.5, y - 0.3, y + 0.35, z - 0.5, z + 0.5, 'far', 0); K.box('#ffffff', x - 0.4 + dx * 0.15, x + 0.4 + dx * 0.15, y - 0.42, y - 0.28, z - 0.4 + dz * 0.15, z + 0.4 + dz * 0.15, 'far', 0, [1.7, 1.5, 1.15]); K.lamp(x + dx * 2.2, y - 0.6, z + dz * 2.2, LAMP.warm, 4.2, on, { r: 34, size: 1.8, halo: 0.6 }); };
+    for (let x = x0 + 17.5; x < x1 - 6; x += 24) { put(x, -31, z0 + 1, 0, 1); put(x, -31, z1 - 1, 0, -1); } for (const z of [-60, -36, -12, 14, 62]) put(x0 + 1, -31, z, 1, 0); for (const z of [-64, -40, 44, 66]) put(x1 - 1, -31, z, -1, 0);
+    for (const x of [122, 154, 190, 226]) for (const z of [-54, -20, 14, 48]) put(x, roof - 1.7, z, 0, 0);
+    for (const [g, c] of [[4, LAMP.red], [5, [0.2, 1, 0.45]]]) for (const z of [-0.6, 0.6]) for (const x of [x1 - 1.2, x1 + T + 2.6]) K.halos.push([x, top + 1.2, cz + z * 14 + (g - 4.5) * 1.6, c, 2.2, g, 0]);
+    for (const [g, c] of [[6, LAMP.red], [7, [0.2, 1, 0.45]]]) K.halos.push([x0 + 0.9, -27.2, DOCK + (g - 6.5) * 1.2, c, 1.1, g, 0], [x0 - T - 0.6, -28.9, DOCK + (g - 6.5) * 1.2, c, 0.8, g, 0]);
+  }
+  slide(dt, g) { // the hall's doors, as the work ashore gets done
+    for (const d of this.doors) { const open = this.task.done || d.open() ? 1 : 0; fxU.uOn.value[d.lamp] = open ? 0 : 1; fxU.uOn.value[d.lamp + 1] = open; if (d.k === open) continue;
+      if ((d.k === 0 || d.k === 1) && this.near) g.audio.lock('strain', d.at, 1.6); d.k = this.near ? clamp(d.k + (open ? dt : -dt) / d.secs, 0, 1) : open; if (d.k === open && this.near) g.audio.lock('bite', d.at, 1.6);
+      for (const l of d.leaves) l.m.position.z = AT.z + l.s * d.half * smoothstep(0, 1, d.k);
+      const set = (c, on) => { if (on && !c.alive) g.physics.add(c); else if (!on && c.alive) g.physics.remove(c); }; set(d.shut, d.k < 0.6); for (const c of d.wide) set(c, d.k > 0.95); }
+  }
+
   // what has been lost on the bottom round them, over the years
   floor() {
     const K = this.K, r = this.rnd;
@@ -195,7 +246,7 @@ export class Berth {
     for (const [x, z, c, ry, rz] of [[146, -48, '#7b4436', 0.5, 0.22], [149.4, -44, '#5d6470', 1.9, -0.12], [198, -58, '#4d5d46', 0.3, 0.16], [234, 56, '#9b2f26', 1.1, -0.28], [139, 26, '#5d6470', 2.4, 0.1]]) lay(P.container(c), x, at(x, z) - 0.7, z, 0.08, ry, rz);
     lay(P.truck('#5c6246', '#474c38', '#5d5d45'), 143, at(143, -27) - 0.45, -27, 0.1, 2.2, 0.35);
     // a small ship lying on the bottom since long before: a keel, her ribs and what plating is left
-    { const X = 152, Z = 62, Y = at(X, Z) - 0.9, a = 0.5, C = Math.cos(a), S = Math.sin(a), w = (u, v) => [X + v * C + u * S, Z - v * S + u * C]; // u along her, v across
+    { const X = 288, Z = 58, Y = at(X, Z) - 0.9, a = 0.5, C = Math.cos(a), S = Math.sin(a), w = (u, v) => [X + v * C + u * S, Z - v * S + u * C]; // u along her, v across
       for (let i = 0; i < 15; i++) { const u = -14 + i * 2, t = 1 - (Math.abs(u) / 15.5) ** 2.4, R = 3.6 * t + 0.5, g = new THREE.TorusGeometry(R, 0.13, 5, 12, PI * (0.72 + r() * 0.28)); g.rotateZ(PI + r() * 0.06); g.scale(1, 1.05, 1); g.rotateY(a); const [x, z] = w(u, 0); g.translate(x, Y + R * 1.02, z); K.add(g, '#5a4436', 'out'); if (r() < 0.55 && i < 14) { const p2 = new THREE.CylinderGeometry(R + 0.06, R + 0.06, 2, 7, 1, true, r() < 0.5 ? 0.3 : -1.6, 1.2); p2.rotateX(PI / 2); p2.rotateY(a); p2.translate(x, Y + R * 1.02, z); const q = p2.clone(), I = q.index.array; for (let j = 0; j < I.length; j += 3) { const t2 = I[j]; I[j] = I[j + 1]; I[j + 1] = t2; } const n = q.attributes.normal.array; for (let j = 0; j < n.length; j++) n[j] *= -1; K.add(p2, '#6b4a38', 'out'); K.add(q, '#4d392e', 'out'); } }
       const [x0, z0] = w(-15, 0), [x1, z1] = w(15, 0); K.tube('#4d392e', 0.28, [x0, Y + 0.3, z0], [x1, Y + 0.3, z1], 'out'); const [bx, bz] = w(3, 0.4); K.box('#5d5148', bx - 1.4, bx + 1.4, Y + 0.6, Y + 2.8, bz - 1.4, bz + 1.4, 'out'); K.tube('#5a4436', 0.14, [bx, Y + 2, bz], [bx + 4, Y + 8.4, bz + 1], 'out'); }
     for (const [x, z, ry] of [[136, -20, 0.3], [138, -18.8, 0.42], [196.4, 30, 0], [196.4, 31, 0.03], [184, -46, 1.2]]) { const g = new THREE.Group(); P.cyl(g, '#4e5a52', 0.27, 0.27, 5, 0, 0, 0, PI / 2, 0, 0, 14); P.cyl(g, '#1d1e1f', 0.27, 0.1, 0.4, 0, 0, 2.7, PI / 2, 0, 0, 14); P.box(g, '#5b452d', 0.9, 0.2, 0.2, 0, -0.35, 1.4); P.box(g, '#5b452d', 0.9, 0.2, 0.2, 0, -0.35, -1.4); lay(g, x, at(x, z) + 0.42, z, 0, ry, 0); }
@@ -309,9 +360,10 @@ export class Berth {
   zone(p) { return inTunnel(p, 0.6) ? 'tunnel' : inBerth(p) ? 'berth' : ''; }
   update(dt, g) {
     this.g = g; const pl = g.player, C = g.campaign, T = this.task; this.t += dt; fxU.uTime.value = this.t % 4000;
-    const x = pl.pos.x - AT.x, z = pl.pos.z - AT.z, near = !!pl.under && x > 0 && x < 330 && Math.abs(z) < 150; this.root.visible = near; this.near = near; this.inside = near ? this.zone(pl.pos) : '';
+    const x = pl.pos.x - AT.x, z = pl.pos.z - AT.z, near = !!pl.under && x > 0 && x < 360 && Math.abs(z) < 165; this.root.visible = near; this.near = near; this.inside = near ? this.zone(pl.pos) : '';
     // the grille over the tunnel: up when the harbour's own two jobs are done
     const open = this.ready || T.done ? 1 : 0; if (open !== this.gateK) { const was = this.gateK; this.gateK = clamp(this.gateK + (open ? dt / 3 : -dt), 0, 1); this.gate.position.y = this.gateK * 4.1; if (!was && near) g.audio.lock('strain', this.door, 1.4); if (this.gateK > 0.5 && this.gateC.alive) g.physics.remove(this.gateC); else if (this.gateK < 0.5 && !this.gateC.alive) g.physics.add(this.gateC); }
+    this.slide(dt, g);
     let left = null; // where the objective is
     if (!this.inside && !this.wasIn) left = this.door; else { let bd = 1e9; for (const s of this.subs) if (!s.dead) for (const w of s.points) if (!w.set) { const d = w.pos.distanceToSquared(pl.pos); if (d < bd) { bd = d; left = w.pos; } } } if (this.inside) this.wasIn = true; else if (!pl.under) this.wasIn = false; if (left) T.pos.copy(left);
     if (C.focus() === this.poi.base && this.ready && !T.done && !pl.under && !this.told && Math.hypot(x - 28, z - DOCK) < 15) { this.told = true; g.hud.toast('The tunnel is in the dock under this shed: get in and dive', 4); }
@@ -364,6 +416,7 @@ export class Berth {
   use(pl, dt, input) {
     const g = this.g; if (!g || !this.near) return false; const hud = g.hud; let best = null, bd = REACH;
     if (!this.ready && !this.task.done && pl.pos.distanceTo(this.door) < 4.5) { const w = this.poi.base.tasks.find((t) => t !== this.task && !t.done); hud.prompt(`The grille is locked: ${w ? w.label.toLowerCase() : ''} first`); return true; }
+    for (const d of this.doors) if (!d.k && Math.abs(pl.pos.x - d.at.x) < 9 && Math.abs(pl.pos.z - d.at.z) < d.half + 3 && pl.pos.y < HALL.roof + 1) { const w = this.poi.base.tasks.find((t) => t !== this.task && !t.done); if (w) { hud.prompt(`${d.name}: ${w.label.toLowerCase()} first`); return true; } }
     for (const s of this.subs) if (!s.dead && !s.at) for (const w of s.points) if (!w.set) { const d = Math.hypot(pl.pos.x - w.pos.x, pl.pos.y + 0.4 - w.pos.y, pl.pos.z - w.pos.z); if (d < bd) { bd = d; best = w; } }
     if (!this.ready && best && !this.task.done) { const w = this.poi.base.tasks.find((t) => t !== this.task && !t.done); hud.prompt(`${w ? w.label : ''} first`); return true; }
     const drop = () => { if (this.hold) hud.progress(null); if (this.work && !this.work.set) this.work.m.visible = false; this.hold = 0; this.work = null; };

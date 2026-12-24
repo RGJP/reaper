@@ -17,16 +17,19 @@ export const TUNNEL = {
 export const BASIN = { x0: 93, x1: 252, z0: -84, z1: 82, top: -22 };
 export const BOATS = [{ x: 172, z: -8 }, { x: 208, z: 15 }], KEEL = { y: -46.25, r: 4.2, half: 37, fall: 9.95 }; // hanging in the water well clear of the bottom, and how far down it is when they are sunk
 
+// The steel hall sunk into the bed over the boats: walls and a roof, and the bottom left as it is. The tunnel comes in through its
+// west wall; in the east one, towards the canyon, are the sea doors (sea: where their middle is, half their width, their top).
+export const HALL = { x0: 97, x1: 252, z0: -82, z1: 82, roof: -25, foot: -72, wall: 1.8, sea: [10, 20, -30] };
 const inside = ([x0, x1, y0, y1, z0, z1], x, y, z, m) => x > x0 - m && x < x1 + m && z > z0 - m && z < z1 + m && y > y0 - m && y < y1 + m;
 // in the tunnel, and in the berth (world coordinates)
 export function inTunnel(p, m = 0.4) { const x = p.x - AT.x, z = p.z - AT.z; if (x < 34 || x > 96 || z < 33 || z > 47) return false; for (const k in TUNNEL) if (inside(TUNNEL[k], x, p.y + 0.3, z, m)) return true; return false; }
-export function inBerth(p) { const x = p.x - AT.x, z = p.z - AT.z; return x > BASIN.x0 && x < BASIN.x1 && z > BASIN.z0 && z < BASIN.z1 && p.y < BASIN.top + 0.5; }
+export function inBerth(p) { const x = p.x - AT.x, z = p.z - AT.z; return x > HALL.x0 - 2.5 && x < HALL.x1 + 0.5 && z > HALL.z0 && z < HALL.z1 && p.y < HALL.roof; }
 // what the harbour stands or lies on, where no weed grows and no fish swim through walls
 export function builtOver(wx, wz) {
-  const x = wx - AT.x, z = wz - AT.z; if (x < 15 || x > BASIN.x1 || z < BASIN.z0 || z > BASIN.z1) return false;
+  const x = wx - AT.x, z = wz - AT.z; if (x < 15 || x > HALL.x1 + 5 || z < HALL.z0 - 5 || z > HALL.z1 + 5) return false; if (x > HALL.x0 - 5) return true;
   if (x < 64 && Math.abs(z) < 72) return true;
   for (const k in TUNNEL) { const t = TUNNEL[k]; if (x > t[0] - 3 && x < t[1] + 3 && z > t[4] - 3 && z < t[5] + 3) return true; }
-  return BOATS.some((b) => Math.abs(x - b.x) < KEEL.r + 3 && Math.abs(z - b.z) < KEEL.half + 3);
+  return false;
 }
 
 // where the ground steps down behind upright walls (port.js): along the canal, and round the quay
@@ -58,6 +61,9 @@ export function dredge(wx, wz, h, roll) {
     let by = 40; for (const b of BOATS) by = Math.min(by, Math.max(Math.abs(x - b.x) - 5, Math.abs(dz - b.z) - KEEL.half));
     const n = roll(BED) * smoothstep(1, 14, by); y = lerp(y, BED + clamp(n * 0.42, -2.2, 2.6), deep) + n * 1.6 * deep * (1 - deep); // (rougher on the slopes)
   }
+  // under the hall it is low enough everywhere to swim about in, and climbs from its walls to the shallows round it
+  const hx = Math.max(HALL.x0 - x, x - HALL.x1), hz = Math.max(HALL.z0 - dz, dz - HALL.z1), q = hx > 0 && hz > 0 ? Math.hypot(hx, hz) : Math.max(hx, hz), dish = (1 - smoothstep(-26, 60, q + bend * 0.35 * smoothstep(0, 60, q))) * smoothstep(60, 122, x);
+  if (dish > 0) y = lerp(y, Math.min(y, BED), dish);
   // the gully: always below the tunnel's floor where that runs
   const g = Math.abs(dz - DOCK) - 9, gully = (g <= 0 ? 1 : 1 - smoothstep(0, 46, g + bend * smoothstep(0, 24, g))) * smoothstep(61, 66.5, x) * (1 - smoothstep(104, 165, x));
   return gully > 0 ? lerp(y, Math.min(y, -37.5), gully) : y;

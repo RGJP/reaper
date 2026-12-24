@@ -7,7 +7,7 @@
 //  - he takes the player's stance, but in his own time, and halted he covers another way
 //  - an enemy marked through the sights is his: he holds on him until the player says so or fires, and that shot never misses
 //  - once a fight is on he fights in it, with real rounds that can miss
-import { inTunnel } from './harbour.js';
+import { inBerth, inTunnel } from './harbour.js';
 import * as THREE from 'three';
 import { Actor } from './actor.js';
 import { Soldier } from './soldier.js';
@@ -161,7 +161,8 @@ export class Mate extends Actor {
   crumb(pl) {
     const B = this.game.world.berth, L = this.crumbs || (this.crumbs = []); if (!B || !B.near || !pl.diving) { L.length = 0; return null; }
     const last = L[L.length - 1]; if (!last || last.distanceTo(pl.pos) > 0.8) L.push(pl.pos.clone());
-    if (!inTunnel(pl.pos, 1.5) && !inTunnel(this.pos, 1.5)) { while (L.length > 6) L.shift(); return null; }
+    if (!inTunnel(pl.pos, 1.5) && !inTunnel(this.pos, 1.5) && inBerth(pl.pos) === inBerth(this.pos)) { // (and through the doors of the hall after him, not into its walls)
+      while (L.length > 6) L.shift(); return null; }
     while (L.length > 1 && L[0].distanceTo(this.pos) < 1.1) { L.shift(); this.lostT = 0; }
     if (L[0].distanceTo(this.pos) > 1.1 && L.length > 5 && (this.lostT = (this.lostT || 0) + 1 / 60) > 6) { this.lostT = 0; this.pos.copy(L[0]); this.vel.set(0, 0, 0); } // (stuck: he is a few strokes behind, out of sight)
     return L[0];
