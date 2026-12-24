@@ -6,7 +6,7 @@ import { Lurkers } from './lurkers.js';
 import { SEABED_MAX, seabedGeos, strew } from './seabed.js';
 import { clamp, mulberry32 } from './util.js';
 
-const CELL = 5, SPAN = 8, FAR = CELL * SPAN - 3, MAX = { weed: 380, stone: 130, fish: 110, shark: 3, eel: 4, ...SEABED_MAX }, LAIN = Object.keys(SEABED_MAX), KINDS = ['weed', 'stone', 'fish', ...LAIN], PER = 5; // PER: new squares looked at in a frame
+const CELL = 5, SPAN = 11, FAR = CELL * SPAN - 3, MAX = { weed: 640, stone: 220, fish: 180, shark: 3, eel: 4, ...SEABED_MAX }, LAIN = Object.keys(SEABED_MAX), KINDS = ['weed', 'stone', 'fish', ...LAIN], PER = 5; // PER: new squares looked at in a frame
 const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _e = new THREE.Euler(), _c = new THREE.Color(), _n = new THREE.Vector3(), _t = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
 
 function build(tris, col) { // [x, y, z] a corner; col(x, y, z) its colour

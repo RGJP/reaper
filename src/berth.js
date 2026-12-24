@@ -1,14 +1,15 @@
-// What lies under Saltreach Harbour: the divers' tunnel from the boat shed's dock (out under the quay, down a shaft, two
-// turns, and out), and the deep berth it leads to: two submarines hanging in mid water, with
-// moored mines all round. Three charges on the weak points of each, thirty seconds to get clear, and it breaks up and settles.
+// What lies under Saltreach Harbour: the divers' tunnel from the boat shed's dock (out under the quay, down a shaft,
+// and out), and the deep berth it leads to: two submarines hanging in mid water, with
+// moored mines all round. Two charges on the weak points of each, bow and engine room, thirty seconds to get clear, and it breaks up and settles.
 //
 // It is dark down there, so the lamps are the light: what each surface gets of them is worked out once, vertex by vertex, and
 // costs nothing to draw. Nothing of this is drawn at all unless the player is under water near it.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as P from './props.js';
+import { fin, skin } from './portparts.js';
 import { bakeGeometry, painted } from './merge.js';
-import { weathered } from './surface.js';
+import { noiseMap, weathered } from './surface.js';
 import { AT, BED, BOATS, DECK, DOCK, KEEL, BASIN, TUNNEL, inBerth, inTunnel } from './harbour.js';
 import { clamp, lerp, mulberry32, smoothstep } from './util.js';
 import { buzz } from './haptics.js';
@@ -19,20 +20,30 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z), PI = Math.PI;
 const _a = V(0, 0, 0), _b = V(0, 0, 0), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
 const LAMP = { cold: [0.62, 0.95, 0.9], warm: [1.0, 0.72, 0.38], red: [1.0, 0.16, 0.08], amber: [1.0, 0.55, 0.12] };
 
-// ---- the one material ---- (deep: the lamps' light on it, and how much of the light from above gets there)
+// ---- the one material ---- (deep: the lamps' light on it, and how much of the light from above gets there; 2 and up is a
+// submarine's skin, all of the light and its tiles drawn on: 2 her hull, 3 the missile deck, 4 her sail)
 const deepU = { uFlash: { value: new THREE.Vector4(0, 0, 0, 0) }, uLamps: { value: 1 } };
+// Rubber tiles about a metre square, each a shade of its own, the welds round her every few metres, and the missile hatches.
+const SKIN = `{ float an = atan(vDl.y, vDl.x) * 0.159155, wa = min(fwidth(an), fwidth(fract(an))), wz = fwidth(vDl.z), wy = fwidth(vDl.y), px = length(vec3(fwidth(vDl.x), wy, wz));
+      if (vDeep.a > 1.5) { bool sail = vDeep.a > 3.5; vec2 t = sail ? vec2(vDl.y / 0.8, vDl.z / 1.05) : vec2(an * 24.0, vDl.z / 1.15), w = sail ? vec2(wy / 0.8, wz / 1.05) : vec2(wa * 24.0, wz / 1.15);
+        float nose = sail ? 0.0 : 1.0 - smoothstep(-28.6, -28.4, vDl.z); if (nose > 0.5) { t.x = an * 8.0; w.x = wa * 8.0; t.y = 0.0; w.y = 0.001; }
+        vec2 e = 0.5 - abs(fract(t) - 0.5), l = (1.0 - smoothstep(vec2(0.0), max(w * 1.3, vec2(0.02)), e)) * min(vec2(1.0), 0.05 / max(w, vec2(1e-4))); if (nose > 0.5) l.y = 0.0;
+        float h = fract(sin(dot(floor(t), vec2(12.99, 78.23))) * 43758.5), far = clamp(1.6 - max(w.x, w.y) * 2.0, 0.0, 1.0), k = 1.0 + (h - 0.5) * 0.22 * far * (1.0 - nose);
+        k *= 1.0 - 0.42 * max(l.x, l.y); if (!sail) { float r = abs(mod(vDl.z + 28.5 + 3.45, 6.9) - 3.45); k *= 1.0 - 0.4 * (1.0 - smoothstep(0.02, 0.02 + max(px * 1.3, 0.015), r)); }
+        if (vDeep.a > 2.5 && !sail && vDl.z > 0.3 && vDl.z < 14.1) { vec2 c = vec2(abs(an - 0.25) * 6.2832 * length(vDl.xy) - 1.2, mod(vDl.z - 0.3, 2.3) - 1.15); float d = abs(length(c) - 0.86); k *= 1.0 - 0.5 * (1.0 - smoothstep(0.014, 0.014 + max(px * 1.3, 0.012), d)); }
+        diffuseColor.rgb *= k; } }`;
 const deepMat = weathered(new THREE.MeshLambertMaterial({ vertexColors: true }));
 { const was = deepMat.onBeforeCompile;
   deepMat.onBeforeCompile = (sh, r) => {
     was(sh, r); Object.assign(sh.uniforms, deepU);
-    sh.vertexShader = 'attribute vec4 deep; varying vec4 vDeep; varying vec3 vDw;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
-      { vec4 dq = vec4(transformed, 1.0);
+    sh.vertexShader = 'attribute vec4 deep; varying vec4 vDeep; varying vec3 vDw, vDl;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      { vec4 dq = vec4(transformed, 1.0); vDl = transformed;
         #ifdef USE_INSTANCING
         dq = instanceMatrix * dq;
         #endif
         vDw = (modelMatrix * dq).xyz; vDeep = deep; }`);
-    sh.fragmentShader = 'uniform vec4 uFlash; uniform float uLamps; varying vec4 vDeep; varying vec3 vDw;\n' + sh.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-      reflectedLight.directDiffuse *= vDeep.a; reflectedLight.indirectDiffuse *= vDeep.a;
+    sh.fragmentShader = 'uniform vec4 uFlash; uniform float uLamps; varying vec4 vDeep; varying vec3 vDw, vDl;\n' + sh.fragmentShader.replace('#include <lights_lambert_fragment>', SKIN + '\n#include <lights_lambert_fragment>').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      { float da = min(vDeep.a, 1.0); reflectedLight.directDiffuse *= da; reflectedLight.indirectDiffuse *= da; }
       { vec3 fd = uFlash.xyz - vDw; reflectedLight.indirectDiffuse += diffuseColor.rgb * (vDeep.rgb * uLamps + vec3(1.0, 0.62, 0.3) * uFlash.w / (1.0 + dot(fd, fd) * 0.02)); }`);
   };
   deepMat.customProgramCacheKey = () => 'deep'; }
@@ -46,7 +57,8 @@ const haloMat = new THREE.ShaderMaterial({ ...add, uniforms: fxU,
       if (how.z > 2.5) k *= step(0.5, fract(uTime * 0.9 + how.z)); else if (how.z > 1.5) k *= 0.45 + 0.55 * sin(uTime * 4.0 + position.x); else if (how.z > 0.5) k *= 0.55 + 0.45 * step(0.13, fract(sin(floor(uTime * 11.0) + position.z) * 437.5)) * step(0.2, fract(uTime * 0.37 + position.x));
       vC = tint * k * (1.0 - smoothstep(uFar * 0.2, uFar * 1.5, d)) * smoothstep(0.25, 1.2, d); gl_Position = projectionMatrix * v; vec4 near = projectionMatrix * vec4(v.xyz * (1.0 - min(0.6, 2.0 / max(d, 0.4))), 1.0); gl_Position.z = near.z / near.w * gl_Position.w; /* (its depth a little nearer than it is, or the wall behind cuts it off along a straight line) */ gl_PointSize = k < 0.01 ? 0.0 : clamp(uPx * how.x / max(d, 0.4), 1.0, 260.0); }`,
   fragmentShader: 'varying vec3 vC; void main() { float r = length(gl_PointCoord - 0.5) * 2.0, g = max(1.0 - r, 0.0); gl_FragColor = vec4(vC * (g * g * 0.55 + smoothstep(0.82, 1.0, g) * 1.2), 1.0); }' });
-const burstMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { ...fxU, uHaze: { value: new THREE.Color() } },
+const HAZE = { value: new THREE.Color() };
+const burstMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { ...fxU, uHaze: HAZE },
   vertexShader: `attribute vec3 go; attribute vec4 how; uniform float uTime, uFar, uPx; varying float vK, vA, vT;
     void main() { float t = uTime - how.x, u = t / how.y; vK = how.w; vT = u; vec3 p = position + go * (1.0 - exp(-2.4 * t)) / 2.4;
       if (how.w < 0.5) { p.y += t * (0.8 + fract(how.x * 91.7) * 0.9); p.x += sin(t * 5.0 + how.x * 60.0) * 0.12; } else if (how.w > 1.5) p.y += t * 0.12; else p.y -= t * t * 0.35;
@@ -56,7 +68,37 @@ const burstMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false
   fragmentShader: `uniform vec3 uHaze; varying float vK, vA, vT; void main() { vec2 q = gl_PointCoord * 2.0 - 1.0; float r = length(q); if (vK > 1.5) { float g = max(1.0 - r, 0.0); vec3 c = mix(uHaze * 1.5 + vec3(0.03, 0.028, 0.02), vec3(1.0, 0.45, 0.12), max(0.0, 1.0 - vT * 9.0)); float a = g * vA * 0.42; gl_FragColor = vec4(c * a, a); }
       else if (vK > 0.5) { float g = max(1.0 - r, 0.0); gl_FragColor = vec4(vec3(1.0, 0.55, 0.2) * g * vA * 2.0, 0.0); }
       else { float rim = smoothstep(0.4, 0.9, r) * (1.0 - smoothstep(0.9, 1.0, r)), hi = 1.0 - smoothstep(0.0, 0.4, length(q + vec2(0.35, 0.4))); float a = (0.1 + rim * 0.6 + hi * 0.6) * vA * step(r, 1.0); gl_FragColor = vec4((uHaze * 2.0 + 0.22 + hi * 0.4) * a, a * 0.5); } }` });
-const shellMat = () => new THREE.ShaderMaterial({ ...add, uniforms: { k: { value: 0 }, c: { value: new THREE.Color('#ffffff') } }, vertexShader: 'varying vec3 vN, vV; void main() { vec4 v = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = -v.xyz; gl_Position = projectionMatrix * v; }', fragmentShader: 'uniform float k; uniform vec3 c; varying vec3 vN, vV; void main() { float f = 1.0 - abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4(c * k * (0.12 + f * f * f), 1.0); }' });
+// What a blast does under water. There is no fireball: a flash, then a lumpy ball of gas in a skin of foam, thrown wide in a
+// sixth of a second, crushed back by the water, swelling once more, and torn apart into a boiling cloud that climbs.
+const premul = { transparent: true, depthWrite: false, fog: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
+const FOAM = `uniform vec3 uHaze; vec3 foam(float lit, float fl, float hot) { float l = dot(uHaze, vec3(0.3, 0.45, 0.25)); return mix(uHaze * 1.3, vec3(0.8, 0.98, 1.02) * (l * 5.5 + 0.015), lit) + vec3(1.0, 0.72, 0.42) * fl * (0.25 + 0.75 * lit) + vec3(1.0, 0.42, 0.1) * hot; }`;
+const puffMat = new THREE.ShaderMaterial({ ...premul, uniforms: { ...fxU, uHaze: HAZE, uNoise: { value: noiseMap }, uFlash: deepU.uFlash },
+  vertexShader: `attribute vec4 at, go, how; uniform float uTime, uFar; uniform vec4 uFlash; varying vec2 vQ, vUp; varying vec4 vS; varying vec3 vL;
+    void main() { float t = uTime - at.w, u = t / go.w; if (t < 0.0 || u > 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } float silt = step(0.5, how.z);
+      vec3 p = at.xyz + go.xyz * (1.0 - exp(-2.0 * t)) / 2.0; p.y += t * mix(1.25 * (0.6 + 0.7 * fract(how.y * 7.0)), 0.08, silt); p.xz += sin(t * 0.7 + how.y * 40.0 + vec2(0.0, 2.0)) * 0.1 * t;
+      float s = how.x * (0.3 + 0.7 * (1.0 - exp(-3.5 * t)) + 0.75 * u), a = how.y * 6.283 + t * 0.3 * (fract(how.y * 13.0) - 0.5), c = cos(a), z = sin(a); vec4 v = viewMatrix * vec4(p, 1.0); v.xy += mat2(c, z, -z, c) * position.xy * s;
+      float d = length(v.xyz); vec3 f = uFlash.xyz - p; vQ = position.xy; vUp = vec2(z, c); vS = vec4(how.y, u, silt, smoothstep(0.0, 0.07, t) * smoothstep(0.8, 3.0, d)); vL = vec3(smoothstep(1.0, uFar, d), uFlash.w * 0.16 / (1.0 + dot(f, f) * 0.03), how.w * exp(-t * 6.5)); gl_Position = projectionMatrix * v; }`,
+  fragmentShader: FOAM + `uniform sampler2D uNoise; varying vec2 vQ, vUp; varying vec4 vS; varying vec3 vL;
+    void main() { float r = length(vQ); if (r > 1.0) discard; vec2 o = vec2(vS.x * 5.3, vS.x * 9.1), q = vQ * (1.0 - 0.12 * vS.y); float a = texture2D(uNoise, q * 0.16 + o).r, b = texture2D(uNoise, q * 0.42 - o + vS.y * 0.03).r, up = texture2D(uNoise, (q + vUp * 0.22) * 0.16 + o).r;
+      float d = (1.0 - r) * 1.25 + (a - 0.5) * 1.7 + (b - 0.5) * 0.9, k = smoothstep(vS.y * 0.95 + 0.06, vS.y * 0.95 + 0.62, d) * smoothstep(1.0, 0.6, r) * vS.w * mix(0.82, 0.55, vS.z) * (1.0 - smoothstep(0.7, 1.0, vS.y)); if (k < 0.004) discard;
+      float lit = clamp(0.42 + dot(vQ, vUp) * 0.3 + (a - up) * 2.4 + (b - 0.5) * 0.7, 0.0, 1.0); vec3 c = foam(lit, vL.y, vL.z * smoothstep(0.2, 0.9, d)); c = mix(c, uHaze * 0.9 * (0.6 + lit) + vec3(0.02, 0.016, 0.01) + c * 0.12, vS.z); gl_FragColor = vec4(mix(c, uHaze, vL.x), 1.0);
+      #include <colorspace_fragment>
+      gl_FragColor = vec4(gl_FragColor.rgb * k, k); }` });
+const ballMat = () => new THREE.ShaderMaterial({ ...premul, uniforms: { ...fxU, uHaze: HAZE, uNoise: { value: noiseMap }, uFlash: deepU.uFlash, uT: { value: 0 }, uSeed: { value: 0 } },
+  vertexShader: `uniform float uT, uSeed, uFar; varying vec3 vP, vN, vV; varying float vH; float g(vec3 p, vec3 k, float a, float h, inout vec3 d) { float x = dot(p, k) + h; d += k * a * cos(x); return a * sin(x); }
+    void main() { vec3 n = normalize(position), d = vec3(0.0); float s = uSeed, e = uT * 1.6, w = smoothstep(0.02, 0.5, uT);
+      float f = g(n, vec3(3.1, 1.7, -2.3), 0.1, s + e, d) + g(n, vec3(-2.2, 3.9, 2.9), 0.09, s * 2.0 - e, d) + g(n, vec3(5.7, -4.1, 3.3), 0.06, s * 3.0 + e, d) + g(n, vec3(-6.1, -5.2, 7.4), 0.045, s * 5.0 - e * 1.4, d) + g(n, vec3(11.0, 8.3, -9.1), 0.025, s * 7.0 + e * 2.0, d);
+      float k = 0.55 + 0.75 * w; vec3 p = n * (1.0 + f * k); vN = normalize(normalMatrix * (n - (d - n * dot(d, n)) * k)); vP = n; vec4 v = modelViewMatrix * vec4(p, 1.0); vV = -v.xyz; vH = smoothstep(1.0, uFar, length(v.xyz)); gl_Position = projectionMatrix * v; }`,
+  fragmentShader: FOAM + `uniform sampler2D uNoise; uniform vec4 uFlash; uniform float uT, uSeed; varying vec3 vP, vN, vV; varying float vH;
+    float tri(vec3 p, vec3 w, float s) { return texture2D(uNoise, p.yz * s + uSeed).r * w.x + texture2D(uNoise, p.xz * s - uSeed).r * w.y + texture2D(uNoise, p.xy * s + uSeed * 2.0).r * w.z; }
+    void main() { vec3 w = abs(vP); w *= w; w /= w.x + w.y + w.z; float a = tri(vP, w, 0.24 + uT * 0.02), b = tri(vP.zxy, w.zxy, 0.8), face = abs(dot(normalize(vN), normalize(vV)));
+      float fm = a * 0.65 + b * 0.35, er = smoothstep(0.35, 1.75, uT), k = smoothstep(er * 0.95 - 0.22, er * 0.95 + 0.16, fm) * smoothstep(0.0, 0.55, face) * 0.94; if (k < 0.004) discard;
+      vec3 up = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz; float lit = clamp(0.4 + 0.34 * dot(normalize(vN), up) + (fm - 0.5) * 1.5, 0.0, 1.0), hot = exp(-uT * 7.0) * 3.2 * smoothstep(0.62, 0.3, fm) + exp(-uT * 16.0) * 3.0;
+      gl_FragColor = vec4(mix(foam(lit, uFlash.w * 0.05, hot), uHaze, vH * 0.9), 1.0);
+      #include <colorspace_fragment>
+      gl_FragColor = vec4(gl_FragColor.rgb * k, k); }` });
+const flashMat = () => new THREE.ShaderMaterial({ ...add, depthTest: false, uniforms: { ...fxU, k: { value: 0 }, uS: { value: 1 } }, vertexShader: 'uniform float uS, uFar; varying vec2 vQ; varying float vD; void main() { vec4 v = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); vD = exp(-length(v.xyz) / uFar); v.xy += position.xy * uS; vQ = position.xy; gl_Position = projectionMatrix * v; }',
+  fragmentShader: 'uniform float k; varying vec2 vQ; varying float vD; void main() { float r = length(vQ), g = max(1.0 - r, 0.0); gl_FragColor = vec4((vec3(1.0, 0.86, 0.62) * pow(g, 7.0) * 5.0 + vec3(0.55, 0.62, 0.55) * g * g * 0.5) * k * vD, 1.0); }' });
 
 // ---- building it ----
 class Kit {
@@ -107,11 +149,9 @@ export class Berth {
 
   lights() { // (before anything is built, as what is built is lit by them)
     const K = this.K, T = ['tun'], two = ['tun', 'out'];
-    for (const [x, s, b] of [[39, 1, 0], [47, -1, 0], [56, 1, 1], [65, -1, 0], [75, 1, 0]]) this.bulkhead(x, -5.7, DOCK + s * 2.85, 'z', -s, LAMP.cold, b);
-    for (const [x, y, z] of [[82.3, -8.5, 45.6], [93.7, -14, 35], [82.4, -21, 35], [93.7, -28, 45.6], [82.4, -35, 45.6], [93.7, -42, 35], [82.4, -49, 35]]) this.bulkhead(x, y, z, 'z', z > 40 ? -1 : 1, LAMP.cold, 0);
-    for (const [z, s, b] of [[27, 1, 0], [18, -1, 1], [8, 1, 0], [-1, -1, 0]]) this.bulkhead(88 + s * 2.85, -53.4, z, 'x', -s, LAMP.cold, b);
-    for (const [x, s, b] of [[97, 1, 0], [107, -1, 0], [117, 1, 1]]) this.bulkhead(x, -53.4, -9 + s * 2.85, 'z', -s, LAMP.cold, b);
-    for (const z of [-13.4, -4.6]) K.lamp(128.6, -51.8, z, LAMP.amber, 3, two, { r: 14, beat: 2, size: 1.6 });
+    for (const [x, s, b] of [[39, 1, 0], [48, -1, 0], [58, 1, 0]]) this.bulkhead(x, -5.7, DOCK + s * 2.85, 'z', -s, LAMP.cold, b);
+    for (const [x, y, z] of [[66.8, -8.5, 44.6], [75.2, -15, 35.4], [66.8, -22, 35.4]]) this.bulkhead(x, y, z, 'z', z > 40 ? -1 : 1, LAMP.cold, 0);
+    for (const [x, s] of [[79, 1], [88, -1]]) this.bulkhead(x, -29.4, DOCK + s * 2.85, 'z', -s, LAMP.cold, 0);
   }
   bulkhead(x, y, z, axis, into, tint, beat) { // a caged lamp on a wall
     const K = this.K, L = axis === 'z' ? [0.9, 0.2, 0.12] : [0.12, 0.2, 0.9], o = axis === 'z' ? [0, into * 0.3] : [into * 0.3, 0];
@@ -131,26 +171,22 @@ export class Berth {
     for (const [a, b, c, d] of left) { const B = axis === 'x' ? [lo, hi, c, d, a, b] : axis === 'z' ? [a, b, c, d, lo, hi] : [a, b, lo, hi, c, d]; this.solid(...B); if (B[1] > 60) this.K.box('#6d6f68', Math.max(B[0], 60), ...B.slice(1), 'back', 1); }
   }
   tunnel() {
-    const K = this.K, { one: A, shaft: S, two: B, three: C } = TUNNEL, c = '#8b8e84', dark = '#74776e', k = 0.05, no = [];
+    const K = this.K, { one: A, shaft: S, two: C } = TUNNEL, c = '#8b8e84', dark = '#74776e', k = 0.05, no = [];
     this.pane('z', A[4], 1, 35, A[1], A[2], A[3], no, c, 'tun', k); this.pane('z', A[5], -1, 35, A[1], A[2], A[3], no, c, 'tun', k); this.pane('y', A[2], 1, 35, A[1], A[4], A[5], no, dark, 'tun', k); this.pane('y', A[3], -1, 35, A[1], A[4], A[5], no, dark, 'tun', k);
-    this.pane('x', S[0], 1, S[4], S[5], S[2], S[3], [[A[4], A[5], A[2], A[3]]], c, 'tun', k); this.pane('x', S[1], -1, S[4], S[5], S[2], S[3], no, c, 'tun', k); this.pane('z', S[5], -1, S[0], S[1], S[2], S[3], no, c, 'tun', k); this.pane('z', S[4], 1, S[0], S[1], S[2], S[3], [[B[0], B[1], B[2], B[3]]], c, 'tun', k); this.pane('y', S[2], 1, S[0], S[1], S[4], S[5], no, dark, 'tun', k); this.pane('y', S[3], -1, S[0], S[1], S[4], S[5], no, dark, 'tun', k);
-    this.pane('x', B[0], 1, B[4], B[5], B[2], B[3], no, c, 'tun', k); this.pane('x', B[1], -1, B[4], B[5], B[2], B[3], [[C[4], C[5], C[2], C[3]]], c, 'tun', k); this.pane('z', B[4], 1, B[0], B[1], B[2], B[3], no, c, 'tun', k); this.pane('y', B[2], 1, B[0], B[1], B[4], B[5], no, dark, 'tun', k); this.pane('y', B[3], -1, B[0], B[1], B[4], B[5], no, dark, 'tun', k);
+    this.pane('x', S[0], 1, S[4], S[5], S[2], S[3], [[A[4], A[5], A[2], A[3]]], c, 'tun', k); this.pane('x', S[1], -1, S[4], S[5], S[2], S[3], [[C[4], C[5], C[2], C[3]]], c, 'tun', k); this.pane('z', S[5], -1, S[0], S[1], S[2], S[3], no, c, 'tun', k); this.pane('z', S[4], 1, S[0], S[1], S[2], S[3], no, c, 'tun', k); this.pane('y', S[2], 1, S[0], S[1], S[4], S[5], no, dark, 'tun', k); this.pane('y', S[3], -1, S[0], S[1], S[4], S[5], no, dark, 'tun', k);
     this.pane('z', C[4], 1, C[0], C[1], C[2], C[3], no, c, 'tun', k); this.pane('z', C[5], -1, C[0], C[1], C[2], C[3], no, c, 'tun', k); this.pane('y', C[2], 1, C[0], C[1], C[4], C[5], no, dark, 'tun', k); this.pane('y', C[3], -1, C[0], C[1], C[4], C[5], no, dark, 'tun', k);
     // steel ribs, pipes along the walls, cables under the roof
     const rib = (axis, at, u0, u1, y0, y1) => { const t = 0.16, s = 0.3, q = (a, b, c2, d) => (axis === 'x' ? K.box('#5b4a3c', at - s / 2, at + s / 2, c2, d, a, b, 'tun', k) : K.box('#5b4a3c', a, b, c2, d, at - s / 2, at + s / 2, 'tun', k)); q(u0, u0 + t, y0, y1); q(u1 - t, u1, y0, y1); q(u0, u1, y1 - t, y1); q(u0, u1, y0, y0 + 0.05); };
-    for (let x = 43; x < 81; x += 4.6) rib('x', x, 37, 43, -9, -4.8); for (let z = 31; z > -4; z -= 4.6) rib('z', z, 85, 91, -57, -52.6); for (let x = 94; x < 127; x += 4.6) rib('x', x, -12, -6, -57, -52.6);
-    for (const [y, r, col] of [[-7.6, 0.17, '#7a4a30'], [-7.15, 0.11, '#5d6b66']]) { K.tube(col, r, [38, y, 42.7], [82, y, 42.7], 'tun', k); for (let x = 42; x < 81; x += 6) K.bar('#3f4644', x, y, 42.75, 0.12, r * 2.8, r * 2.6, 'tun', k); }
-    for (const [y, r, col] of [[-55.7, 0.19, '#7a4a30'], [-55.2, 0.12, '#5d6b66']]) { K.tube(col, r, [85.35, y, 34], [85.35, y, -11.6], 'tun', k); K.tube(col, r, [85.35, y, -11.65], [128, y, -11.65], 'tun', k); for (let z = 30; z > -10; z -= 6) K.bar('#3f4644', 85.3, y, z, r * 2.6, r * 2.8, 0.12, 'tun', k); for (let x = 95; x < 127; x += 6) K.bar('#3f4644', x, y, -11.7, 0.12, r * 2.8, r * 2.6, 'tun', k); }
-    for (const o of [0, 0.12, 0.24]) { K.hose('#1c1f1e', 0.04, [[37.5, -5.05, 37.6 + o], [47, -5.12, 37.6 + o], [58, -5.05, 37.6 + o], [70, -5.3, 37.6 + o], [81, -5.05, 37.6 + o]], 'tun', k); K.hose('#1c1f1e', 0.04, [[90.5 - o, -52.85, 33], [90.5 - o, -52.95, 20], [90.5 - o, -52.85, 8], [90.5 - o, -52.95, -4]], 'tun', k); }
+    for (let x = 43; x < 65; x += 4.6) rib('x', x, 37, 43, -9, -4.8); for (let x = 78.6; x < 93; x += 4.6) rib('x', x, 37, 43, -33, -28.6);
+    for (const [y, r, col, X0, X1] of [[-7.6, 0.17, '#7a4a30', 38, 66], [-7.15, 0.11, '#5d6b66', 38, 66], [-31.7, 0.19, '#7a4a30', 76, 94], [-31.2, 0.12, '#5d6b66', 76, 94]]) { K.tube(col, r, [X0, y, 42.7], [X1, y, 42.7], 'tun', k); for (let x = X0 + 3; x < X1; x += 6) K.bar('#3f4644', x, y, 42.75, 0.12, r * 2.8, r * 2.6, 'tun', k); }
+    for (const o of [0, 0.12, 0.24]) { K.hose('#1c1f1e', 0.04, [[37.5, -5.05, 37.6 + o], [47, -5.12, 37.6 + o], [56, -5.05, 37.6 + o], [65.8, -5.2, 37.6 + o]], 'tun', k); K.hose('#1c1f1e', 0.04, [[76.2, -28.85, 37.6 + o], [82, -28.95, 37.6 + o], [88, -28.85, 37.6 + o], [93.6, -28.9, 37.6 + o]], 'tun', k); }
     // the way on: small arrows, drawn out long to be read at a slant, stencilled high on the right-hand wall, worn pale. n: the way the wall faces; to: where it points
     const flat = new THREE.Shape([[-0.62, -0.055], [0.12, -0.055], [0.12, -0.19], [0.62, 0], [0.12, 0.19], [0.12, 0.055], [-0.62, 0.055]].map((q) => new THREE.Vector2(...q)));
     const mark = (x, y, z, n, to) => { const g = new THREE.ShapeGeometry(flat), a = V(...to), c = V(...n); g.applyMatrix4(_m.makeBasis(a, V(0, 0, 0).crossVectors(c, a), c)); g.translate(x + n[0] * 0.05, y, z + n[2] * 0.05); K.add(g, '#c9bd8a', 'tun', k, 0.16); }, E = [1, 0, 0], D = [0, -1, 0];
-    for (const x of [40.7, 45.3, 49.9, 54.5, 59.1, 63.7, 68.3, 72.9, 77.5]) mark(x, -5.45, 43, [0, 0, -1], E); for (const y of [-8, -17, -26, -35, -44]) mark(90, y, 46, [0, 0, -1], D); mark(90, -51.6, 34, [0, 0, 1], D);
-    for (const z of [24.1, 19.5, 14.9, 10.3, 5.7, 1.1, -3.5]) mark(91, -53.7, z, [-1, 0, 0], [0, 0, -1]); mark(88.6, -53.4, -12, [0, 0, 1], E); for (const x of [100.9, 105.5, 110.1, 114.7, 119.3, 123.9]) mark(x, -53.3, -6, [0, 0, -1], E);
-    // the way out: a heavy frame with its two doors standing open
-    K.box('#5a5148', 127.6, 129.2, -58, -51.4, -13.4, -12, 'out'); K.box('#5a5148', 127.6, 129.2, -58, -51.4, -6, -4.6, 'out'); K.box('#5a5148', 127.6, 129.2, -52.6, -51.4, -12, -6, 'out'); for (let i = 0; i < 10; i++) K.bar(i % 2 ? '#1d1e1f' : '#c79a2c', 129.23, -52, -13.0 + i * 0.89, 0.06, 0.7, 0.86, 'out');
-    for (const s of [-1, 1]) { const z = -9 + s * 4.5; K.box('#54605c', 129.2, 132.2, -57, -52.6, z - 0.14, z + 0.14, 'out'); for (const y of [-56, -54.8, -53.6]) K.box('#3f4a46', 129.3, 132.1, y - 0.12, y + 0.12, z - 0.24, z + 0.24, 'out'); this.solid(129.2, 132.2, -57, -52.6, z - 0.2, z + 0.2); }
-    for (const [x, z, y] of [[66, 40, -10], [74, 40, -10], [88, 20, -58], [88, 4, -58], [102, -9, -58], [116, -9, -58]]) for (const s of [-2.6, 2.6]) { const along = x > 85 && x < 91; K.box('#6d6f68', x - (along ? 0 : 0.5) + (along ? s - 0.5 : 0), x + (along ? s + 0.5 : 0.5), BED - 1, y, z + (along ? -0.5 : s - 0.5), z + (along ? 0.5 : s + 0.5), 'back'); } // the legs it stands on
+    for (const x of [40.7, 45.3, 49.9, 54.5, 59.1, 63.7]) mark(x, -5.45, 43, [0, 0, -1], E); for (const y of [-8, -16, -24]) mark(72.5, y, 45, [0, 0, -1], D); mark(73.5, -29.3, 45, [0, 0, -1], E); for (const x of [80.9, 85.5, 90.1]) mark(x, -29.3, 43, [0, 0, -1], E);
+    // the way out: a plain concrete lip, and the legs all of it stands on
+    for (const [a, b, e, f] of [[-34, -27.4, 35.6, 37], [-34, -27.4, 43, 44.4], [-28.6, -27.4, 37, 43]]) K.box('#6d6f68', 93.6, 95.2, a, b, e, f, 'out'); for (const [a, b] of [[35.6, 37], [43, 44.4]]) this.solid(93.6, 95.2, -34, -27.4, a, b);
+    for (const [x, y] of [[80, -34], [91, -34]]) for (const s of [-2.6, 2.6]) K.box('#6d6f68', x - 0.5, x + 0.5, BED - 1, y, DOCK + s - 0.5, DOCK + s + 0.5, 'back');
     // the grille over its mouth, down until there is a way to open it
     const Q = new Kit(); Q.lamps = K.lamps; for (let i = 0; i <= 12; i++) Q.tube('#6b5a42', 0.06, [38, -9, 37.15 + i * 0.475], [38, -4.8, 37.15 + i * 0.475], 'tun', 0.25, 6); for (const y of [-8.8, -7.6, -6.3, -5.0]) Q.box('#5a4a38', 37.92, 38.08, y - 0.09, y + 0.09, 37.05, 42.95, 'tun', 0.25); Q.box('#c79a2c', 37.88, 38.12, -7.2, -6.7, 39.4, 40.6, 'tun', 0.25);
     this.gate = drawn(Q.bake()); this.root.add(this.gate); this.gateC = this.solid(37.8, 38.2, -9.2, -4.6, 37, 43); this.gateK = 0;
@@ -175,9 +211,9 @@ export class Berth {
     P.cyl(g, '#2d312f', 0.1, 0.16, 0.3, 0, -0.7, 0, 0, 0, 0, 8); const K = new Kit(); K.lamps = []; K.raw(bakeGeometry(g), 'far', 1, 0.05); const mine = K.bake();
     for (let i = 0; i < 9; i++) { const q = new THREE.BoxGeometry(i % 2 ? 0.05 : 0.15, 0.25, i % 2 ? 0.15 : 0.05); q.translate(0, -0.11 - i * 0.222, 0); K.add(q, '#4f4a44', 'far', 1, 0.03); } const link = K.bake();
     K.box('#6d6f68', -0.6, 0.6, -0.5, 0.5, -0.6, 0.6, 'far'); const foot = K.bake();
-    this.mine = []; const ok = (x, z, y) => !BOATS.some((b) => Math.abs(x - b.x) < 9.5 && Math.abs(z - b.z) < 44) && !(x < 166 && Math.abs(z + 9) < 6.5) && !this.mine.some((m) => Math.hypot(m.x - x, m.z - z) < 8.5);
-    for (const [x, z, y] of [[137, -18, -51.5], [140, 1, -53], [149, -21, -48], [146, 9, -50.5], [156, -3.5, -45.5], [158, 5, -51]]) this.mine.push({ x, y, z });
-    for (let i = 0; i < 400 && this.mine.length < 30; i++) { const x = lerp(BASIN.x0 + 6, BASIN.x1 - 6, r()), z = lerp(BASIN.z0 + 6, BASIN.z1 - 6, r()); if (ok(x, z)) this.mine.push({ x, y: lerp(-55, -41, r()), z }); }
+    this.mine = []; const ok = (x, z, y) => !BOATS.some((b) => Math.abs(x - b.x) < 9.5 && Math.abs(z - b.z) < 44) && !(x < 166 && Math.abs(z - DOCK + (x - 94) * 0.28) < 7) && !this.mine.some((m) => Math.hypot(m.x - x, m.z - z) < 8.5);
+    for (const [x, z, y] of [[104, 29, -34], [107, 48, -36], [116, 24, -30], [114, 45, -33], [127, 40, -38], [129, 19, -35]]) this.mine.push({ x, y, z });
+    for (let i = 0; i < 400 && this.mine.length < 30; i++) { const x = lerp(BASIN.x0 + 32, BASIN.x1 - 6, r()), z = lerp(BASIN.z0 + 6, BASIN.z1 - 6, r()); if (ok(x, z)) this.mine.push({ x, y: lerp(-55, -41, r()), z }); }
     let n = 0; for (const m of this.mine) { m.foot = this.W.heightAt(AT.x + m.x, AT.z + m.z); m.links = Math.max(1, Math.ceil((m.y - 0.8 - m.foot) / 2)); m.first = n; n += m.links; m.gone = false; m.at = 0; }
     const inst = (geo, c) => { const m = new THREE.InstancedMesh(geo, deepMat, c); m.position.set(AT.x, 0, AT.z); m.frustumCulled = false; m.castShadow = m.receiveShadow = false; this.root.add(m); return m; };
     this.mineM = inst(mine, this.mine.length); this.linkM = inst(link, n); const F = inst(foot, this.mine.length); this.mine.forEach((m, i) => { this.moor(m, i, 0); F.setMatrixAt(i, _m.makeTranslation(m.x, m.foot + 0.3, m.z)); });
@@ -191,41 +227,56 @@ export class Berth {
   // ---- the submarines ----
   submarine(b, n) {
     const R = KEEL.r, H = KEEL.half, cuts = [-H, -12.5, 13, H], r = mulberry32(77 + n), at = [b.x, KEEL.y, b.z], K = this.K, sub = { n, b, parts: [], charges: 0, at: 0, dead: false, t: 0, next: 0, points: [], solids: [] };
-    const rad = (z) => (z < -H + 9 ? R * Math.sqrt(Math.max(0, 1 - ((-H + 9 - z) / 9) ** 2.2)) : z > H - 20 ? R * (1 - 0.92 * ((z - H + 20) / 20) ** 1.75) : R), SEG = 28;
+    const rad = (z) => (z < -H + 9 ? R * Math.sqrt(Math.max(0, 1 - ((-H + 9 - z) / 9) ** 2.2)) : z > H - 20 ? R * (1 - 0.92 * ((z - H + 20) / 20) ** 1.75) : R), SEG = 44;
     const rag = [0, 1].map(() => Array.from({ length: SEG + 1 }, () => (r() - 0.5) * 1.5)); for (const q of rag) q[SEG] = q[0]; // how the plating will tear
-    const top = '#434c51';
+    const top = '#2d3336', DK = '#0f1213', lift = (z) => 0.34 * (1 - smoothstep(14.5, 23, z)), EDGE = 0.72, from = (th) => -10.5 + 5.5 * clamp((Math.abs(th - PI / 2)) / (PI / 2 - EDGE), 0, 1); // (the missile deck: how far it stands up, the angle of its edge, where it begins)
     for (let s = 0; s < 3; s++) {
-      const a = cuts[s], e = cuts[s + 1], L = Math.round((e - a) / 1.15), pos = [], tint = [], idx = [], w = SEG + 1;
+      const a = cuts[s], e = cuts[s + 1], L = Math.round((e - a) / (s === 1 ? 1.3 : 0.9)), pos = [], tint = [], idx = [], w = SEG + 1;
       for (let j = 0; j <= L; j++) for (let i = 0; i <= SEG; i++) {
-        const u = s === 0 ? (j / L) ** 1.25 : j / L, th = i / SEG * PI * 2, z0 = a + (e - a) * u + (j === 0 && s > 0 ? rag[s - 1][i] : 0) + (j === L && s < 2 ? rag[s][i] : 0), rr = rad(z0), y = Math.sin(th) * rr; pos.push(Math.cos(th) * rr, y, z0);
-        const under = y < -0.9 + Math.sin(z0 * 0.7) * 0.05, grime = 0.78 + r() * 0.3 - (j % 5 === 0 ? 0.14 : 0) - (i % 7 === 0 ? 0.08 : 0), c = under ? [1.55, 0.82, 0.68] : [1, 1, 1]; tint.push(...c.map((v) => v * grime)); }
+        const u = s === 0 ? (j / L) ** 1.7 : j / L, th = i / SEG * PI * 2, z0 = a + (e - a) * u + (j === 0 && s > 0 ? rag[s - 1][i] : 0) + (j === L && s < 2 ? rag[s][i] : 0), rr = rad(z0), y = Math.sin(th) * rr; pos.push(Math.cos(th) * rr, y, z0);
+        const q = Math.sin(th), g2 = 0.95 + r() * 0.08 + 0.05 * Math.sin(z0 * 2.3 + Math.sin(z0 * 0.9) * 3), c = q < -0.35 ? [0.8, 0.8, 0.84] : q > 0.1 ? [1.07, 1.02, 0.96] : [0.96, 0.97, 1]; tint.push(...c.map((v) => v * g2)); }
       for (let j = 0; j < L; j++) for (let i = 0; i < SEG; i++) { const p = j * w + i, q = p + 1, c = p + w, d = c + 1; idx.push(p, q, c, q, d, c); }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); g.setAttribute('tint', new THREE.Float32BufferAttribute(tint, 3)); K.add(g, top, 'hull'); 
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); g.setAttribute('tint', new THREE.Float32BufferAttribute(tint, 3)); K.add(g, top, 'hull', 2);
       // what shows once she is torn open: her decks, frames and a fire inside
-      for (const [z, face] of [[a, -1], [e, 1]]) { if (Math.abs(z) > H - 1) continue; const zi = z - face * 1.3, ins = (geo, c, gl) => K.add(geo, c, 'in', 0.25, gl); { const q = new THREE.CircleGeometry(R * 0.97, 24); if (face < 0) q.rotateY(PI); q.translate(0, 0, zi); ins(q, '#4a3226', [0.55, 0.2, 0.05]); }
+      for (const [z, face] of [[a, -1], [e, 1]]) { if (Math.abs(z) > H - 1) continue; const zi = z - face * 1.3, ins = (geo, c, gl) => K.add(geo, c, 'in', 0.25, gl); { const q = new THREE.CircleGeometry(R * 0.97, 24); if (face < 0) q.rotateY(PI); q.translate(0, 0, zi); ins(q, '#4a3226', [0.24, 0.1, 0.035]); }
         const ring = new THREE.CylinderGeometry(R * 0.96, R * 0.96, 2, 24, 1, true); ring.rotateX(PI / 2); { const I = ring.index.array; for (let i = 0; i < I.length; i += 3) { const t = I[i]; I[i] = I[i + 1]; I[i + 1] = t; } } ring.translate(0, 0, zi + face * 0.75); ins(ring, '#5a4436', [0.16, 0.06, 0.02]);
         for (const y of [-1.7, 0.7]) { const q = new THREE.BoxGeometry(Math.sqrt(R * R - y * y) * 1.86, 0.16, 1.2); q.translate(0, y, zi + face * 0.55); ins(q, '#6a5648', [0.3, 0.1, 0.03]); } for (let i = 0; i < 7; i++) { const q = new THREE.BoxGeometry(0.14 + r() * 0.5, 0.5 + r() * 1.4, 0.8 + r() * 0.5); q.translate((r() - 0.5) * 5, (r() - 0.5) * 4.6, zi + face * 0.4); ins(q, ['#3a3f42', '#5d6b66', '#7a4a30'][i % 3], [0.14, 0.05, 0.015]); } }
-      // the deck along her back
-      const da = Math.max(a, -H + 7), de = Math.min(e, H - 15), sh = new THREE.Shape(); sh.moveTo(-1.5, -0.5); sh.lineTo(1.5, -0.5); sh.lineTo(1.12, 0.42); sh.lineTo(-1.12, 0.42); sh.closePath(); const dg = new THREE.ExtrudeGeometry(sh, { depth: de - da, steps: 8, bevelEnabled: false }); dg.translate(0, R, da); K.add(dg, '#262b2d', 'hull');
-      for (let z = da + 0.8; z < de - 0.4; z += 1.5) for (const x of [-1, 1]) { const q = new THREE.BoxGeometry(0.05, 0.16, 0.8); q.rotateZ(x * 0.4); q.translate(x * 1.35, R + 0.0, z); K.add(q, '#0d0f10', 'hull'); }
-      if (s === 0) { for (const [x, y] of [[-1.25, 0.65], [1.25, 0.65], [-1.25, -0.55], [1.25, -0.55]]) { const q = new THREE.CylinderGeometry(0.42, 0.42, 1.2, 14); q.rotateX(PI / 2); q.translate(x, y, -H + 0.85); K.add(q, '#1b1e1f', 'hull'); const o = new THREE.TorusGeometry(0.44, 0.06, 5, 14); o.translate(x, y, -H + 0.27); K.add(o, '#6b6f70', 'hull'); }
-        for (const x of [-1, 1]) K.box('#23282a', x > 0 ? R - 0.5 : -R - 1.9, x > 0 ? R + 1.9 : -R + 0.5, 1.5, 1.72, -25.5, -23.7, 'hull'); // the bow planes
-        for (let i = 0; i < 7; i++) for (const x of [-1, 1]) K.bar('#c9ccc8', x * (R * 0.985 + 0.02), -2.4 + i * 0.62, -29.5, 0.06, 0.2, 0.34, 'hull'); } // her draught marks
-      if (s === 1) { // the sail, with its masts up
-        const f = new THREE.Shape(); f.moveTo(0, -5.4); f.bezierCurveTo(1.5, -5.2, 1.35, -1.5, 1.2, 1); f.bezierCurveTo(1.0, 3, 0.35, 4.8, 0, 5.6); f.bezierCurveTo(-0.35, 4.8, -1.0, 3, -1.2, 1); f.bezierCurveTo(-1.35, -1.5, -1.5, -5.2, 0, -5.4); const q = new THREE.ExtrudeGeometry(f, { depth: 5, steps: 4, bevelEnabled: true, bevelSize: 0.16, bevelThickness: 0.2, bevelSegments: 2, curveSegments: 9 }); q.rotateX(PI / 2); q.scale(1, 1, 1); q.translate(0, R + 5.1, -5); K.add(q, top, 'hull');
-        for (const x of [-1, 1]) K.box('#23282a', x > 0 ? 0.9 : -3.5, x > 0 ? 3.5 : -0.9, R + 2.9, R + 3.1, -7.4, -5.6, 'hull'); for (const [x, z, h, rr] of [[0, -8.2, 2.7, 0.13], [0.3, -6.8, 3.4, 0.09], [-0.3, -5.6, 1.6, 0.2], [0, -4, 2.2, 0.28], [0.1, -2.4, 1.2, 0.1]]) { K.tube('#59605f', rr, [x, R + 5, z], [x, R + 5.2 + h, z], 'hull', 1, 9); if (rr < 0.2) K.bar('#1b1e1f', x, R + 5.3 + h, z, rr * 3, 0.3, rr * 3.4, 'hull'); }
-        for (let i = 0; i < 4; i++) for (const x of [-1, 1]) K.bar('#0f1416', x * 0.92, R + 4.4, -9.5 + i * 0.5, 0.1, 0.24, 0.32, 'hull'); for (const x of [-1, 1]) K.bar('#d8dad6', x * 1.31, R + 2.6, -4.2, 0.05, 0.9, 0.2, 'hull'); for (const x of [-1, 1]) for (const y of [2.2, 3.0]) K.bar('#d8dad6', x * 1.31, R + y, -4.9 + (n ? 0.3 : 0), 0.05, 0.16, 0.7, 'hull'); }
-      if (s === 2) { for (const [w2, h2] of [[0.26, 3.9], [3.9, 0.26]]) for (const o of [-1, 1]) { K.box('#262b2d', w2 > 1 ? (o > 0 ? 0.6 : -w2) : -0.13, w2 > 1 ? (o > 0 ? w2 : -0.6) : 0.13, h2 > 1 ? (o > 0 ? 0.6 : -h2) : -0.13, h2 > 1 ? (o > 0 ? h2 : -0.6) : 0.13, H - 7.2, H - 4.6, 'hull'); }
-        const hub = new THREE.ConeGeometry(0.55, 1.5, 12); hub.rotateX(PI / 2); hub.translate(0, 0, H + 0.7); K.add(hub, '#8a6a35', 'hull'); for (let i = 0; i < 7; i++) { const q = new THREE.SphereGeometry(1, 8, 6); q.scale(0.42, 1.15, 0.07); q.rotateY(0.65); q.rotateZ(0.25); q.translate(0.2, 1.35, 0); q.rotateZ(i / 7 * PI * 2); q.translate(0, 0, H + 0.35); K.add(q, '#97743a', 'hull'); } }
-      const spots = [[[-22, PI - 0.22], [2, -0.25], [21, PI - 0.35]], [[-20, 0.2], [7.5, PI - 0.55], [20.5, PI + 0.05]]][n][s], th = spots[1], z = spots[0], rr = rad(z), N = V(Math.cos(th), Math.sin(th), 0), O = V(N.x * rr, N.y * rr, z);
-      { const q = _q.setFromUnitVectors(V(0, 0, 1), N).clone(); // (nothing on the hull shows the place: the mark on the screen does)
+      // the missile deck, a long low hump behind her sail with an edge down either side
+      const c0 = Math.max(a, -10.5), c1 = Math.min(e, 23); if (c1 > c0) {
+        const Z = (th, v) => lerp(Math.max(c0, from(th)), c1, v), P2 = (th, z, d) => { const q = rad(z) + d; return [Math.cos(th) * q, Math.sin(th) * q, z]; }, n = Math.round((c1 - c0) / 1.2);
+        K.add(skin((u, v) => { const th = lerp(EDGE, PI - EDGE, u), z = Z(th, v); return P2(th, z, lift(z)); }, 20, n), top, 'hull', 3);
+        for (const th of [EDGE, PI - EDGE]) { const side = V(Math.cos(th) > 0 ? 1 : -1, -1, 0); K.add(skin((u, v) => { const z = Z(th, v); return P2(th, z, u ? -0.06 : lift(z)); }, 1, n, (p) => p.clone().sub(side)), DK, 'hull'); }
+        if (s === 1) K.add(skin((u, v) => { const th = lerp(EDGE, PI - EDGE, u), z = from(th); return P2(th, z, v ? -0.06 : lift(z)); }, 20, 1, (p) => p.clone().add(V(0, 0, 1))), DK, 'hull'); }
+      if (s === 0) { // the bow: the sonar's window, the two flood openings under it, and what stands on the foredeck
+        const face = (x, y) => -H + 9 - 9 * Math.max(0, 1 - (x * x + y * y) / (R * R)) ** (1 / 2.2), plate = (cx, cy, w, h, pw, out, c) => K.add(skin((u, v) => { const t = u * PI * 2, C = Math.cos(t), S2 = Math.sin(t), x = cx + Math.sign(C) * Math.abs(C) ** pw * w * v, y = cy + Math.sign(S2) * Math.abs(S2) ** pw * h * v; return [x, y, face(x, y) - out - 0.03]; }, 32, 6, () => V(0, 0, -H + 9)), c, 'hull');
+        plate(0, -0.45, 1.12, 0.4, 0.3, 0.02, '#525a5d'); plate(0, -0.45, 1.0, 0.29, 0.3, 0.035, '#4d4a3a'); for (let i = 0; i < 4; i++) plate(0, -0.63 + i * 0.12, 0.98, 0.014, 0.3, 0.05, DK); for (const x of [-1.16, 1.16]) { plate(x, -1.72, 1.0, 0.52, 0.62, 0.02, '#525a5d'); plate(x, -1.72, 0.89, 0.42, 0.62, 0.035, '#07090a'); plate(x, -1.72, 0.03, 0.42, 0.6, 0.05, '#2b3032'); }
+        for (const x of [-1, 1]) K.add(fin([x * (R - 0.45), 1.35, -28.2], [x, 0, 0], [0, 1, 0], 2.1, 2.5, 1.7, 0.11, 0.45), DK, 'hull', 4);
+        const y = rad(-23.5), dome = new THREE.SphereGeometry(0.62, 18, 7, 0, PI * 2, 0, PI / 2); dome.scale(1, 0.55, 1.15); dome.translate(0, y + 0.1, -23.5); K.add(dome, '#23282a', 'hull'); K.tube('#2e3437', 0.92, [0, y - 0.12, -23.5], [0, y + 0.1, -23.5], 'hull', 1, 22); K.tube(DK, 0.09, [0, y + 0.3, -23.5], [0, y + 0.78, -23.5], 'hull'); K.tube(DK, 0.15, [0, y + 0.62, -23.5], [0, y + 0.76, -23.5], 'hull', 1, 10);
+        const eye = new THREE.TorusGeometry(0.17, 0.035, 6, 14); eye.translate(0, rad(-32) + 0.14, -32); K.add(eye, DK, 'hull'); }
+      const plug = (z, q, d = 0) => { const y = rad(z) + d; K.tube('#2e3437', q, [0, y - 0.1, z], [0, y + 0.05, z], 'hull', 1, 20); K.tube(DK, q * 0.86, [0, y, z], [0, y + 0.065, z], 'hull', 1, 20); K.tube(top, q * 0.8, [0, y, z], [0, y + 0.08, z], 'hull', 1, 20); }, cleat = (x, z, d = 0) => { const y = Math.sqrt(rad(z) ** 2 - x * x) + d; for (const o of [-0.16, 0.16]) K.bar(DK, x, y + 0.05, z + o, 0.07, 0.2, 0.07, 'hull'); K.tube(DK, 0.04, [x, y + 0.15, z - 0.3], [x, y + 0.15, z + 0.3], 'hull'); };
+      if (s === 0) { plug(-18, 0.48); for (const x of [-0.9, 0.9]) for (const z of [-20.5, -15]) cleat(x, z); } if (s === 1) for (const x of [-0.9, 0.9]) cleat(x, -11.6); if (s === 2) { plug(18.5, 0.45, lift(18.5) - 0.02); for (const x of [-0.7, 0.7]) cleat(x, 24.5); K.tube(DK, 0.04, [0, rad(27) - 0.1, 27], [0, rad(27) + 0.6, 27], 'hull'); }
+      if (s === 1) { // her sail: round in front, slab-sided, cut off square behind; her planes on it, the bridge and the masts on top
+        const y0 = R - 0.35, y1 = R + 5.05, half = [], put = (w, z) => half.push([w, z]); for (let i = 0; i <= 9; i++) { const t = i / 9 * PI / 2; put(1.18 * Math.sin(t), -7.2 - 2.9 * Math.cos(t)); } put(1.18, -5.2); put(1.1, -3.4); put(0.86, -2.0); put(0.72, -1.55); put(0, -1.55);
+        const ring = [...half.slice(0, -1), ...half.slice(1, -1).reverse().map(([w, z]) => [-w, z]), half[0]], n = ring.length - 1, G = (i, v) => { const [w, z] = ring[i], y = lerp(y0, y1, v), k = (1.07 - 0.17 * v) * (v < 0.12 ? 1 + 0.9 * (1 - v / 0.12) ** 2 * 0.35 : 1); return [w * k, y, -5 + (z + 5) * (1.02 - 0.05 * v)]; };
+        K.add(skin((u, v) => G(Math.round(u * n), v < 0.99 ? v * v * 0.94 : 0.985), n, 7, (p) => V(0, p.y, clamp(p.z, -7.4, -3))), top, 'hull', 4); K.add(skin((u, v) => { const [x, y, z] = G(Math.round(u * n), 0.985), k = [1, 0.93, 0.5, 0.02][Math.round(v * 3)]; return [x * k, y + (v ? 0.09 : 0), -5.6 + (z + 5.6) * k]; }, n, 3, (p) => V(p.x * 0.5, 0, p.z)), '#2e3437', 'hull');
+        for (const x of [-1, 1]) K.add(fin([x * 0.85, R + 2.55, -8.3], [x, 0, 0], [0, 1, 0], 3.5, 2.7, 1.5, 0.12, 0.7), '#2b3033', 'hull', 4); K.add(fin([0, y1 - 0.18, -1.9], [1, 0, 0], [0, 1, 0], 0.8, 0.9, 0.6, 0.12, 0.1), DK, 'hull'); K.add(fin([0, y1 - 0.18, -1.9], [-1, 0, 0], [0, 1, 0], 0.8, 0.9, 0.6, 0.12, 0.1), DK, 'hull');
+        for (const x of [-1, 1]) { K.box(DK, x > 0 ? 0.99 : -1.035, x > 0 ? 1.035 : -0.99, R + 1.0, R + 2.0, -4.62, -4.58, 'hull'); K.box(DK, x > 0 ? 0.92 : -0.97, x > 0 ? 0.97 : -0.92, R + 3.2, R + 4.1, -4.9, -4.86, 'hull'); }
+        const Y = y1 + 0.02; K.box(DK, -0.55, 0.55, Y, Y + 0.05, -9.0, -7.7, 'hull'); const rp = [[-0.6, -7.6], [-0.66, -8.6], [-0.3, -9.2], [0.3, -9.2], [0.66, -8.6], [0.6, -7.6]]; rp.forEach(([x, z], i) => { K.tube(DK, 0.022, [x, Y, z], [x, Y + 0.95, z], 'hull', 1, 5); if (i) for (const h of [0.5, 0.95]) K.tube(DK, 0.018, [rp[i - 1][0], Y + h, rp[i - 1][1]], [x, Y + h, z], 'hull', 1, 5); }); K.tube(DK, 0.09, [0.2, Y, -8.5], [0.2, Y + 0.9, -8.5], 'hull'); K.bar(DK, 0.2, Y + 0.98, -8.5, 0.3, 0.22, 0.26, 'hull'); K.tube(DK, 0.06, [-0.25, Y, -8.2], [-0.25, Y + 0.6, -8.2], 'hull');
+        for (const [x, z, h, q] of [[0, -7.0, 1.5, 0.1], [-0.12, -6.3, 3.0, 0.055], [0.16, -5.8, 2.7, 0.045], [0.05, -4.9, 2.6, 0.085]]) { K.tube('#2b3033', q * 1.9, [x, Y - 0.05, z], [x, Y + h * 0.3, z], 'hull', 1, 10); K.tube(DK, q, [x, Y, z], [x, Y + h, z], 'hull', 1, 8); } { const b = new THREE.SphereGeometry(0.4, 16, 12); b.scale(1, 1, 0.8); b.translate(0, Y + 1.75, -7.0); K.add(b, DK, 'hull'); } { const b = new THREE.CapsuleGeometry(0.17, 0.32, 4, 12); b.translate(0.05, Y + 2.8, -4.9); K.add(b, DK, 'hull'); } K.tube(DK, 0.09, [-0.12, Y + 2.5, -6.3], [-0.12, Y + 3.0, -6.3], 'hull'); K.tube(DK, 0.012, [0.16, Y + 2.6, -5.8], [0.16, Y + 3.9, -5.8], 'hull', 1, 5); }
+      if (s === 2) { // the cross of her tail, and the screw: seven blades, swept back like sickles
+        K.add(fin([0, 0.7, H - 8.3], [0, 1, 0], [1, 0, 0], 4.2, 3.7, 2.3, 0.13, 0.9), top, 'hull', 4); K.add(fin([0, -0.7, H - 8.3], [0, -1, 0], [1, 0, 0], 3.2, 3.7, 2.5, 0.13, 0.8), top, 'hull', 4); for (const x of [-1, 1]) K.add(fin([x * 0.7, 0, H - 8.3], [x, 0, 0], [0, 1, 0], 3.4, 3.7, 2.2, 0.12, 0.9), top, 'hull', 4);
+        { const cap = new THREE.CapsuleGeometry(0.13, 1.5, 4, 10); cap.rotateX(PI / 2); cap.translate(0, 4.95, H - 6.2); K.add(cap, DK, 'hull'); for (const z of [-0.5, 0.35]) K.bar(DK, 0, 4.96, H - 6.2 + z, 0.8, 0.05, 0.22, 'hull'); }
+        const hub = new THREE.LatheGeometry([[0.36, -0.5], [0.42, -0.1], [0.42, 0.35], [0.34, 0.75], [0.17, 1.15], [0, 1.3]].map((q) => new THREE.Vector2(...q)), 18); hub.rotateX(PI / 2); hub.translate(0, 0, H + 0.35); K.add(hub, '#3a332a', 'hull');
+        for (let i = 0; i < 7; i++) for (const back of [false, true]) K.add(skin((u, v) => { const q = lerp(0.34, 2.05, v), w = 0.05 + 0.44 * Math.sin(PI * (0.16 + 0.8 * v)) ** 0.8, pitch = lerp(1.15, 0.42, v), c = (u * 2 - 1) * w, t = i / 7 * PI * 2 + 0.95 * v ** 1.7 + c * Math.cos(pitch) / q; return [Math.cos(t) * q, Math.sin(t) * q, H + 0.5 + c * Math.sin(pitch) + 0.3 * v * v + (back ? 0.02 : -0.02)]; }, 5, 9, (p) => V(p.x, p.y, H - 9), back === false), '#5a4c36', 'hull'); }
+      if (s !== 1) { const spots = [[[-22, PI - 0.22], [2, -0.25], [21, PI - 0.35]], [[-20, 0.2], [7.5, PI - 0.55], [20.5, PI + 0.05]]][n][s], th = spots[1], z = spots[0], rr = rad(z), N = V(Math.cos(th), Math.sin(th), 0), O = V(N.x * rr, N.y * rr, z);
+        const q = _q.setFromUnitVectors(V(0, 0, 1), N).clone(); // (nothing on the hull shows the place: the mark on the screen does)
         sub.points.push({ sub, s, n: N, q, local: O.clone().addScaledVector(N, 0.02), pos: V(AT.x + b.x + O.x + N.x * 0.02, KEEL.y + O.y + N.y * 0.02, AT.z + b.z + z), set: false, gone: false, name: ['bow', 'control room', 'engine room'][s] }); }
       const m = drawn(K.bake(at), at); this.root.add(m); const Zc = (a + e) / 2; sub.parts.push({ m, home: m.position.clone(), mid: Zc, end: [[-0.9, -1.55, -3.0, 0.13, 0.05, -0.2], [0.5, -1.35, 0, -0.03, 0, 0.16], [1.2, -1.3, 3.4, -0.16, -0.07, -0.34]][s].map((v, i) => (n && (i === 0 || i > 3) ? -v : v)) });
     }
     // what a diver runs into: narrower above and below, segment by segment
     const col = (x0, x1, y0, y1, z0, z1) => sub.solids.push([b.x + x0, b.x + x1, KEEL.y + y0, KEEL.y + y1, b.z + z0, b.z + z1]);
     for (let z = -H; z < H - 0.5;) { const flat = z >= -H + 9 && z < H - 20, l = flat ? H - 20 - z : 2.2, rr = rad(z + l / 2) + 0.05; for (const [w, h] of [[0.96, 0.36], [0.8, 0.66], [0.52, 0.9]]) col(-rr * w, rr * w, -rr * h, rr * h, z, Math.min(H, z + l)); z += l; }
-    col(-1.4, 1.4, R - 0.4, R + 0.42, -H + 7, H - 15); col(-1.3, 1.3, R, R + 5.2, -10.3, 0.5); for (const [w, h] of [[0.2, 3.9], [3.9, 0.2]]) col(-w, w, -h, h, H - 7.2, H - 4.6);
+    for (const [w, h] of [[0.76, 0.66], [0.5, 0.86], [0.24, 0.97]]) col(-(R + 0.34) * w, (R + 0.34) * w, 0, (R + 0.34) * h, -8, 16); col(-1.2, 1.2, R, R + 5.1, -10, -1.55); for (const x of [-1, 1]) col(x > 0 ? 1 : -4.2, x > 0 ? 4.2 : -1, R + 2.4, R + 2.7, -8, -5.7); for (const [w, h] of [[0.2, 3.9], [3.9, 0.2]]) col(-w, w, -h, h, H - 7.2, H - 4.6);
     sub.live = sub.solids.map((q) => this.solid(...q)); return sub;
   }
 
@@ -242,13 +293,38 @@ export class Berth {
   bursts() {
     const n = (this.N = 1500), g = new THREE.BufferGeometry(); this.bi = 0; for (const [k, s] of [['position', 3], ['go', 3], ['how', 4]]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * s).fill(k === 'how' ? -99 : 0), s).setUsage(THREE.DynamicDrawUsage));
     this.burst = new THREE.Points(g, burstMat); this.burst.frustumCulled = false; this.burst.renderOrder = 64; this.root.add(this.burst);
-    const geo = new THREE.IcosahedronGeometry(1, 4); this.shells = [0, 1, 2, 3].map(() => { const m = new THREE.Mesh(geo, shellMat()); m.frustumCulled = false; m.visible = false; m.renderOrder = 65; this.root.add(m); return { m, t: 9, r: 1 }; });
+    const geo = new THREE.IcosahedronGeometry(1, 12), quad = new THREE.PlaneGeometry(2, 2), mesh = (g, m, o) => { const q = new THREE.Mesh(g, m); q.frustumCulled = false; q.renderOrder = o; this.root.add(q); return q; };
+    this.shells = [0, 1, 2, 3, 4].map(() => { const m = mesh(geo, ballMat(), 65), f = mesh(quad, flashMat(), 67); m.visible = f.visible = false; return { m, f, t: 99, r: 1, p: V(0, 0, 0) }; });
+    const P2 = (this.PUFFS = 200), pg = new THREE.InstancedBufferGeometry(); pg.setIndex(quad.index); pg.setAttribute('position', quad.attributes.position); for (const k of ['at', 'go', 'how']) pg.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(P2 * 4).fill(-999), 4).setUsage(THREE.DynamicDrawUsage)); pg.instanceCount = P2; this.puffs = mesh(pg, puffMat, 66); this.pi = 0;
+    // plates torn off, tumbling down
+    const K = new Kit(), pl = new THREE.PlaneGeometry(1, 0.7, 4, 3), a = pl.attributes.position.array; for (let i = 0; i < a.length; i += 3) { const x = a[i], y = a[i + 1]; a[i + 2] = Math.sin(x * 3) * 0.16 + y * x * 0.4; a[i] += Math.sin(i * 5.1) * 0.09; a[i + 1] += Math.cos(i * 3.7) * 0.09; } pl.computeVertexNormals(); const bk = pl.clone(), I = bk.index.array; for (let i = 0; i < I.length; i += 3) { const t = I[i]; I[i] = I[i + 1]; I[i + 1] = t; } bk.computeVertexNormals(); K.add(pl, '#3d4448', 'out'); K.add(bk, '#5a4436', 'out');
+    this.bits = Array.from({ length: 40 }, () => ({ p: V(0, 0, 0), v: V(0, 0, 0), r: new THREE.Euler(), w: V(0, 0, 0), s: 0, t: 99 })); this.bitM = new THREE.InstancedMesh(K.bake(), deepMat, 40); this.bitM.frustumCulled = false; this.bitM.castShadow = this.bitM.receiveShadow = false; this.bits.forEach((_, i) => this.bitM.setMatrixAt(i, _m.makeScale(0, 0, 0))); this.bitM.position.set(AT.x, 0, AT.z); this.root.add(this.bitM); this.bitN = 0;
   }
   // n of a kind (0 bubbles, 1 sparks, 2 silt) thrown out from a place
   throw(p, n, kind, speed, life, size, wide = 0.3, up = 0) {
     const A = this.burst.geometry.attributes, now = fxU.uTime.value; for (let i = 0; i < n; i++) { const k = this.bi++ % this.N, th = Math.random() * PI * 2, c = Math.random() * 2 - 1, s = Math.sqrt(1 - c * c), v = speed * (0.25 + Math.random() * 0.75), x = s * Math.cos(th), z = s * Math.sin(th);
       A.position.setXYZ(k, p.x + x * wide * Math.random(), p.y + c * wide * Math.random(), p.z + z * wide * Math.random()); A.go.setXYZ(k, x * v, c * v + up, z * v); A.how.setXYZW(k, now + Math.random() * 0.12, life * (0.6 + Math.random() * 0.5), size * (0.6 + Math.random() * 0.8), kind); }
     for (const a of [A.position, A.go, A.how]) a.needsUpdate = true;
+  }
+
+  // n clouds (kind 0 foam, 1 silt) flung out from a place, s metres across when they have opened
+  puff(p, n, kind, speed, life, s, hot = 0, wide = 0.5, up = 0) {
+    const A = this.puffs.geometry.attributes, now = fxU.uTime.value; for (let i = 0; i < n; i++) { const k = this.pi++ % this.PUFFS, th = Math.random() * PI * 2, c = Math.random() * 2 - 1, q = Math.sqrt(1 - c * c), v = speed * (0.35 + Math.random() * 0.65), x = q * Math.cos(th), z = q * Math.sin(th);
+      A.at.setXYZW(k, p.x + x * wide, p.y + c * wide, p.z + z * wide, now + Math.random() * 0.08); A.go.setXYZW(k, x * v, c * v * 0.8 + up, z * v, life * (0.65 + Math.random() * 0.5)); A.how.setXYZW(k, s * (0.65 + Math.random() * 0.6), Math.random(), kind, hot); }
+    for (const a of [A.at, A.go, A.how]) a.needsUpdate = true;
+  }
+  boom(p, size) {
+    const q = this.shells.reduce((a, b) => (b.t > a.t ? b : a)); q.p.copy(p); q.t = 0; q.r = size * 2.1; q.size = size; q.again = false; q.plume = 0.5; q.m.material.uniforms.uSeed.value = Math.random() * 6; q.f.position.copy(p); q.m.position.copy(p); q.m.rotation.set(Math.random() * 6, Math.random() * 6, 0);
+    this.puff(p, 9, 0, 4.6 * size, 3.4, 1.5 * size, 1.6, 0.4 * size); this.puff(p, 6, 1, 3 * size, 9, 2.1 * size, 0, 0.6 * size); this.throw(p, 150, 0, 8 * size, 5.5, 0.09, 0.6 * size, 1.6); this.throw(p, 16, 1, 15 * size, 0.3, 0.12, 0.4);
+    if (size > 2) for (let i = 0; i < 10; i++) { const b = this.bits[this.bitN++ % 40], th = Math.random() * 6.28, v = 5 + Math.random() * 9; b.p.copy(p); b.v.set(Math.cos(th) * v, (Math.random() - 0.25) * 10, Math.sin(th) * v); b.r.set(th, v, 0); b.w.set(Math.random() * 5 - 2.5, Math.random() * 4 - 2, Math.random() * 5 - 2.5); b.s = 0.35 + Math.random() ** 2 * 1.3; b.t = 0; }
+  }
+  boil(dt) { // the balls of gas, as they swell and are crushed, and what falls out of them
+    for (const q of this.shells) { if (q.t > 50) continue; const t = (q.t += dt), ease = (a, b, x, y) => lerp(x, y, smoothstep(a, b, t)); if (t > 3.6) { q.t = 99; q.m.visible = q.f.visible = false; continue; }
+      const s = t < 0.17 ? 1 - (1 - t / 0.17) ** 3 : t < 0.72 ? ease(0.17, 0.72, 1, 0.5) : ease(0.72, 1.2, 0.5, 0.86), y = 0.9 * t * t; q.m.visible = t < 1.9; q.m.scale.setScalar(Math.max(0.02, q.r * s)); q.m.position.set(q.p.x, q.p.y + y, q.p.z); q.m.material.uniforms.uT.value = t;
+      q.f.visible = t < 0.42; q.f.material.uniforms.k.value = Math.exp(-t * 11) * 1.5; q.f.material.uniforms.uS.value = q.size * (5 + t * 12);
+      if (t > 0.72 && !q.again) { q.again = true; _a.copy(q.m.position); this.puff(_a, 9, 0, 3.2 * q.size, 4.6, 1.7 * q.size, 0, 0.6 * q.size, 0.6); this.throw(_a, 70, 0, 5 * q.size, 6, 0.08, 0.8 * q.size, 1.8); }
+      if (t > q.plume) { q.plume += 0.3; _a.copy(q.p); _a.y += 1.2 * t; this.puff(_a, 1, 0, 0.7 * q.size, 6.5, 1.6 * q.size, 0, 0.7 * q.size, 1.1); this.throw(_a, 14, 0, 1.6 * q.size, 6, 0.08, 0.8 * q.size, 1.4); } }
+    let any = false; this.bits.forEach((b, i) => { if (b.t > 60) return; any = true; b.t += dt; const low = b.p.y < b.fl; if (b.t <= dt * 1.5) b.fl = BED + 0.4 + b.s * 0.1; if (!low) { const k = Math.exp(-1.7 * dt); b.v.x *= k; b.v.z *= k; b.v.y = (b.v.y + 1.5) * k - 1.5; b.p.addScaledVector(b.v, dt); b.r.x += b.w.x * dt; b.r.y += b.w.y * dt; b.r.z += b.w.z * dt; const sl = Math.exp(-0.5 * dt); b.w.x *= sl; b.w.z *= sl; } _a.set(b.p.x - AT.x, b.p.y, b.p.z - AT.z); this.bitM.setMatrixAt(i, _m.compose(_a, _q.setFromEuler(b.r), _b.setScalar(b.t > 58 ? 0 : b.s))); }); if (any) this.bitM.instanceMatrix.needsUpdate = true;
   }
 
   // ---------------- running it ----------------
@@ -266,25 +342,25 @@ export class Berth {
     this.note(g);
     if (!T.done && !this.won && this.subs.every((s) => s.dead && s.t > 9.5)) { this.won = true; C.finish(T); }
     if (deepU.uFlash.value.w > 0) deepU.uFlash.value.w = Math.max(0, deepU.uFlash.value.w - dt * (3 + deepU.uFlash.value.w * 4));
-    for (const q of this.shells) if (q.m.visible) { q.t += dt; const u = q.t / q.life; if (u >= 1) { q.m.visible = false; continue; } q.m.scale.setScalar(q.r * (1 - (1 - u) ** 3)); q.m.material.uniforms.k.value = (1 - u) ** 2 * q.k; }
+    this.boil(dt);
     for (let i = 0; i < this.mine.length; i++) { const m = this.mine[i]; if (m.at && this.t > m.at && !m.gone) this.detonate(m, i, g); }
     if (!near) return;
-    fxU.uFar.value = g.scene.fog.far; fxU.uPx.value = g.renderer.domElement.height; burstMat.uniforms.uHaze.value.copy(g.scene.fog.color);
+    fxU.uFar.value = g.scene.fog.far; fxU.uPx.value = g.renderer.domElement.height; HAZE.value.copy(g.scene.fog.color);
     if (this.inside !== 'tunnel') { this.mine.forEach((m, i) => this.moor(m, i, this.t)); this.mineM.instanceMatrix.needsUpdate = this.linkM.instanceMatrix.needsUpdate = true;
       const y = pl.pos.y + 0.3, bump = this.mine.findIndex((m) => !m.gone && !m.at && Math.abs(m.y - y) < 1.15 && Math.hypot(AT.x + m.px - pl.pos.x, AT.z + m.pz - pl.pos.z) < 1.2); if (bump >= 0) { this.mine[bump].at = this.t + 0.35; g.audio.charge('switch', pl.pos, 1); } }
     // the place is not silent: steel working, a ping from somewhere in the boats
-    if ((this.leakT = (this.leakT || 0) - dt) <= 0) { this.leakT = 0.3; this.throw(_a.set(AT.x + 70.9, -7.6, AT.z + 41.2), 2, 0, 0.2, 3, 0.03); this.throw(_a.set(AT.x + 104, -55, AT.z - 11.4), 2, 0, 0.2, 4, 0.03); }
+    if ((this.leakT = (this.leakT || 0) - dt) <= 0) { this.leakT = 0.3; this.throw(_a.set(AT.x + 61, -7.6, AT.z + 42.3), 2, 0, 0.2, 3, 0.03); this.throw(_a.set(AT.x + 85, -31.4, AT.z + 42.3), 2, 0, 0.2, 4, 0.03); }
   }
   // one boat: her fuse, and after it her end
   tend(s, dt, g) {
     if (s.at && !s.dead) {
       const left = s.at - g.time, tick = left > 10 ? Math.ceil(left / 2) * 2 : left > 3 ? Math.ceil(left) : Math.ceil(left * 2) / 2;
       if (tick < s.last && left > 0.05) { s.last = tick; for (const w of s.points) if (!w.gone) g.audio.charge('beep', w.pos, 0.7); }
-      s.points.forEach((w, i) => { if (!w.gone && g.time > s.at + i * 0.55) { w.gone = true; w.m.visible = false; this.blast(w.pos, g, BLAST, 2.6); if (i === 2) this.sink(s, false); } });
+      s.points.forEach((w, i) => { if (!w.gone && g.time > s.at + i * 0.8) { w.gone = true; w.m.visible = false; this.blast(w.pos, g, BLAST, 2.6); if (i === s.points.length - 1) this.sink(s, false); } });
     }
     if (!s.dead) return; s.t += dt; const flick = s.t < 1.6 ? (Math.random() < 0.5 ? 1 : 0.1) : 0; fxU.uOn.value[2 + s.n] = flick;
-    if (s.t > 14) { s.t = Math.max(s.t, 14); } if (s.t < 13) { this.lie(s, s.t); if (s.t > 7 && !s.down) { s.down = true; const c = V(AT.x + s.b.x, BED + 0.6, AT.z + s.b.z); if (this.near) for (let i = 0; i < 9; i++) this.throw(_a.set(c.x + (Math.random() - 0.5) * 8, c.y, c.z + (i - 4) * 8), 9, 2, 3.4, 9, 3.4, 2, 0.5); if (g.player.pos.distanceTo(c) < 70) g.player.shakeT = Math.max(g.player.shakeT, 0.4); } }
-    if (this.near && (s.next -= dt) <= 0 && s.t < 90) { s.next = 0.12; const w = s.points[Math.random() * 3 | 0]; _a.copy(w.local); s.parts[w.s].m.localToWorld(_a); this.throw(_a, s.t < 20 ? 7 : 2, 0, 0.7, 7, 0.09, 1.2, 0.6); if (s.t < 25 && Math.random() < 0.3) this.throw(_a, 2, 2, 0.8, 6, 1.8, 1, 0.8); }
+    if (s.t > 14) { s.t = Math.max(s.t, 14); } if (s.t < 13) { this.lie(s, s.t); if (s.t > 7 && !s.down) { s.down = true; const c = V(AT.x + s.b.x, BED + 0.6, AT.z + s.b.z); if (this.near) for (let i = 0; i < 9; i++) this.puff(_a.set(c.x + (Math.random() - 0.5) * 8, c.y, c.z + (i - 4) * 8), 4, 1, 3.4, 13, 5, 0, 2, 0.4); if (g.player.pos.distanceTo(c) < 70) g.player.shakeT = Math.max(g.player.shakeT, 0.4); } }
+    if (this.near && (s.next -= dt) <= 0 && s.t < 90) { s.next = 0.12; const w = s.points[Math.random() * s.points.length | 0]; _a.copy(w.local); s.parts[w.s].m.localToWorld(_a); this.throw(_a, s.t < 20 ? 7 : 2, 0, 0.7, 7, 0.09, 1.2, 0.6); if (s.t < 25 && Math.random() < 0.22) this.puff(_a, 1, 0, 0.8, 5, 1.8, s.t < 5 ? 0.5 : 0, 0.8, 0.6); }
   }
   // her three pieces, t seconds after: apart, down, and rolled over on the bottom
   lie(s, t) {
@@ -305,15 +381,14 @@ export class Berth {
 
   blast(p, g, radius, size) {
     const pl = g.player, d = pl.pos.distanceTo(p); g.audio.explosion(p); deepU.uFlash.value.set(p.x, p.y, p.z, 9 * size);
-    if (this.near) { this.throw(p, 90, 0, 9 * size, 5, 0.1, 1, 1.5); this.throw(p, 40, 1, 12 * size, 0.7, 0.16, 0.6); this.throw(p, 22, 2, 3.2 * size, 9, 2.2 * size, 1.4, 0.6);
-      for (const [r, life, k, c] of [[2.6 * size, 0.55, 3.2, '#ffc27a'], [radius * 0.9, 0.8, 0.5, '#a8d8e8']]) { const q = this.shells.reduce((a, b) => (!b.m.visible ? b : a.m.visible && b.t > a.t ? b : a)); q.m.position.copy(p); q.m.visible = true; q.m.scale.setScalar(0.1); q.t = 0; q.r = r; q.life = life; q.k = k; q.m.material.uniforms.c.value.set(c); q.m.material.uniforms.k.value = k; } }
+    if (this.near) this.boom(p, size);
     // water carries a blast further than air does
     if (d < radius && pl.alive) pl.takeRaw(Math.min(90, Math.round(125 * (1 - d / radius) ** 1.15)), 'blast'); if (d < 75) { pl.shakeT = Math.max(pl.shakeT, 0.65 * (1 - d / 75)); buzz([40, 30, 60], { pri: 2 }); } if (d < radius * 1.5 && pl.alive) { const k = Math.min(1, 1.1 - d / (radius * 1.5)); pl.dazeT = Math.max(pl.dazeT || 0, 0.6 + k * 2.5); g.audio.concuss(k * 0.7); }
   }
   detonate(m, i, g) { m.gone = true; this.moor(m, i, this.t); this.mineM.instanceMatrix.needsUpdate = this.linkM.instanceMatrix.needsUpdate = true; this.blast(_b.set(AT.x + m.px, m.y, AT.z + m.pz).clone(), g, 9, 1.3); }
 
   clock(s, g) { const n = Math.max(0, Math.ceil(s.at - g.time)); return '0:' + String(n).padStart(2, '0'); }
-  note(g) { const live = this.subs.filter((s) => !s.dead), run = live.find((s) => s.at), n = this.subs.reduce((k, s) => k + s.points.filter((w) => w.set).length, 0); this.task.note = this.task.done ? '' : !this.ready ? 'tunnel locked' : run ? `detonation in ${this.clock(run, g)}` : `${n} of 6 charges`; }
+  note(g) { const live = this.subs.filter((s) => !s.dead), run = live.find((s) => s.at), n = this.subs.reduce((k, s) => k + s.points.filter((w) => w.set).length, 0); this.task.note = this.task.done ? '' : !this.ready ? 'tunnel locked' : run ? `detonation in ${this.clock(run, g)}` : `${n} of ${this.subs.length * 2} charges`; }
   // Asked every frame while the player swims under water. True: the prompt is taken.
   use(pl, dt, input) {
     const g = this.g; if (!g || !this.near) return false; const hud = g.hud; let best = null, bd = REACH;
@@ -330,10 +405,10 @@ export class Berth {
     best.m.visible = t > 0.9; best.m.scale.setScalar(1); best.m.position.copy(best.local).addScaledVector(best.n, 0.45 * (1 - smoothstep(0.9, 1.3, t)));
     hud.progress('Setting the charge', t / PLANT); if (t < PLANT) return true;
     hud.progress(null); this.hold = 0; this.work = null; best.set = true; const s = best.sub; s.charges++; const say = (l) => (g.mate && g.mate.on ? g.mate.say(l, true) : hud.toast(l, 3));
-    const n = this.subs.reduce((k, q) => k + q.charges, 0), all = this.subs.length * 3;
+    const n = this.subs.reduce((k, q) => k + q.charges, 0), all = this.subs.length * 2;
     // nothing is armed until every charge is on, on both boats: then one clock for them all, the second boat going just after the first
-    if (n < all) say(s.charges === 3 ? 'That is three on this boat. Now the other one.' : s.charges === 1 ? 'Charge is on. Two more along this hull.' : 'Two on. One left on this boat.');
-    else { this.subs.forEach((q, i) => { q.at = g.time + FUSE + i * 2.6; q.last = FUSE + 1; }); say('All six are on. Thirty seconds. Swim clear!'); hud.banner('30 SECONDS: GET CLEAR', '#ffc27a'); }
+    if (n < all) say(s.charges === 2 ? 'That is both on this boat. Now the other one.' : 'Charge is on. One more, at the other end of this hull.');
+    else { this.subs.forEach((q, i) => { q.at = g.time + FUSE + i * 2.6; q.last = FUSE + 1; }); say('All four are on. Thirty seconds. Swim clear!'); hud.banner('30 SECONDS: GET CLEAR', '#ffc27a'); }
     return true;
   }
   // what to point at, for the HUD: the weak points left, or the way in

@@ -125,19 +125,19 @@ export class Player extends Actor {
     this.bike = null; this.ride = null; this.riding = false; this.bikeCd = 0; // the summoned bike; whatever is being driven
   }
 
-  // L: the nods come down over the eyes (night vision at night, otherwise straight to thermal); down, a
+  // L: the nods come down over the eyes (night vision, at any hour); down, a
   // touch of the button switches to thermal; from thermal they flip back up and the eyes are bare again.
   toggleNods() {
-    const g = this.game, night = !!(g.tod && g.tod.night), cur = g.optic || 'off';
+    const g = this.game, cur = g.optic || 'off';
     if (this.nodNext) return; // still moving
-    if (cur === 'off') { this.nodWant = 1; this.nodNext = night ? 'nvg' : 'thermal'; g.audio.click(); }
+    if (cur === 'off') { this.nodWant = 1; this.nodNext = 'nvg'; g.audio.click(); }
     else if (cur === 'nvg') { g.setOptic('thermal'); g.audio.click(); }
     else { g.setOptic('off'); this.nodWant = 0; g.audio.click(); } // the picture goes as they lift off the eyes
   }
   updateNods(dt) {
     const g = this.game;
     if (!this.alive && this.nodWant) { this.nodWant = 0; this.nodNext = null; if (g.optic && g.optic !== 'off') g.setOptic('off'); }
-    if (this.nodWant && g.optic === 'off' && !this.nodNext) this.nodWant = 0; // switched off from elsewhere (daybreak)
+    if (this.nodWant && g.optic === 'off' && !this.nodNext) this.nodWant = 0; // switched off from elsewhere
     this.nodT = this.nodWant ? Math.min(1, this.nodT + dt / NODS_FLIP) : Math.max(0, this.nodT - dt / NODS_FLIP);
     if (this.nodNext && this.nodT >= 1) { g.setOptic(this.nodNext); this.nodNext = null; g.audio.click(); } // locked down: the tubes come on
     const e = this.nodT * this.nodT * (3 - 2 * this.nodT);
@@ -580,7 +580,7 @@ export class Player extends Actor {
         const eo = out * out * (3 - 2 * out), ed = down * down * (3 - 2 * down);
         this.pos.set(m.from.x + (m.to.x - m.from.x) * eo, m.from.y + (m.to.y - m.from.y) * ed, m.from.z + (m.to.z - m.from.z) * eo);
       } else this.pos.lerpVectors(m.from, m.to, e);
-      if (m.t >= 1) { c.move = null; g.audio.rung(c.metal); }
+      if (m.t >= 1) { c.move = null; g.audio.rung(); }
       return;
     }
     this.pos.x = ax; this.pos.z = az;
@@ -601,7 +601,7 @@ export class Player extends Actor {
     const gy = g.physics.groundAt(ax, az, this.pos.y + 0.3, 0.15);
     // a knock for every hold taken, a boot and a hand by turns
     const ri = Math.floor(u);
-    if (c.ri !== null && ri !== c.ri && c.slide < 0.5) { g.audio.rung(c.metal, ri % 2 === 0); if (fast) g.campaign.noise(this.pos, 4); }
+    if (c.ri !== null && ri !== c.ri && c.slide < 0.5) { if (ri % 3 === 0) g.audio.rung(); if (fast) g.campaign.noise(this.pos, 4); }
     if (c.slide > 0.5 && (c.scuff = (c.scuff || 0) - dt) <= 0) { c.scuff = 0.16; g.audio.cloth(); }
     c.ri = ri;
     // over the top: haul up and step onto the deck or roof

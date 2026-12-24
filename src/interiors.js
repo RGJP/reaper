@@ -577,7 +577,13 @@ const plotTable = { w: 2.8, d: 1.7, h: 0.92, centre: true, build(p) {
   for (let i = 0; i < 7; i++) p.box(-1 + p.rnd() * 2, 0.905, -0.55 + p.rnd() * 1.1, 0.07, 0.035, 0.07, i % 2 ? C.red : C.blue); p.box(0.95, 0.905, 0.5, 0.3, 0.012, 0.22, C.paper); for (const s of [-1, 1]) p.box(s * 1.0, 0.3, 0.605, 0.18, 0.05, 0.01, C.led);
 } };
 
+// ---- a warehouse: two double rows of racking down the middle, and what has come in standing on its pallets ----
+const DEPOT_ROWS = [-18.4, -15.9, -13.4, -10.9, 8.6, 11.1, 13.6].flatMap((x) => [[rack, x, 0.02, 0], [rack, x, -0.02, Math.PI]]);
+const tallPallet = { w: 1.3, d: 1.25, h: 1.5, build(p) { p.box(0, 0, 0.6, 1.2, 0.14, 1.1, C.woodDark, true, 1.5); p.box(0, 0.14, 0.6, 1.12, 1.3, 1.02, '#a39a80'); for (const y of [0.5, 0.95]) p.box(0, y, 0.6, 1.14, 0.03, 1.04, C.black); for (const a of [-0.3, 0.3]) p.box(a, 0.14, 0.6, 0.03, 1.32, 1.04, C.black); } };
+
 const KITS = {
+  depot: { fixed: DEPOT_ROWS, wall: [rack, rack, rack, desk(SCR.stock), rack, rack, crateStack, tallPallet, tallPallet, drums, rack, rack, crateStack, tallPallet, pallet, rack, crateStack, filing, ammoStack, pallet, drums, tallPallet, jerrycans, shelfUnit, crateStack, rack, rack, tallPallet],
+    centre: [pallet, crateStack], decor: [noticeBoard, clock, firstAid, poster, acUnit, calendar], clutter: L('boxes', 'jerry', 'extinguisher', 'ammoCan', 'boxes', 'bin', 'sack', 'boxes', 'ammoCan', 'boxes', 'extinguisher') },
   toc: { fixed: [[videoWall, 0, 'back', 0], [consoleRow([SCR.terminal, SCR.radar, SCR.cctv, SCR.map]), -3.0, -3.7, 0], [consoleRow([SCR.sat, SCR.mail, SCR.graphs, SCR.terminal, SCR.radar]), 3.0, -3.7, 0], [consoleRow([SCR.cctv, SCR.desktop, SCR.sat]), -5.6, -0.9, 0], [consoleRow([SCR.radar, SCR.terminal, SCR.folder, SCR.map]), 5.6, -0.9, 0], [plotTable, 0, 0.9, 0]],
     wall: [serverRack, serverRack, serverRack, serverRack, serverRack, serverRack, radioDesk, radioDesk, board('white'), filing, cooler, printerTable, gunSafe, coatStand, filing], centre: [], decor: [clock, clock, flag, noticeBoard, acUnit, firstAid, clock], clutter: L('bin', 'boxes', 'extinguisher', 'papers', 'bin', 'backpack') },
   tent: { wall: [cot, cot, fieldTable, cot, cot, footlocker, kitCrates, footlocker, footlocker], centre: [], clutter: L('boots', 'duffel', 'boots', 'helmet', 'backpack', 'ammoCan', 'boots') },

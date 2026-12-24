@@ -165,7 +165,7 @@ const SETTINGS = [
   { k: 'ambience', group: 'Display & sound', label: 'Ambience volume (wind, birds, insects)', type: 'range', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
   { k: 'raw', group: 'Mouse & aim', only: 'mouse', label: 'Raw mouse input (no OS acceleration)', type: 'check' },
   { k: 'weather', group: 'World', label: 'Weather', type: 'select', opts: [['dynamic', 'Changing weather'], ['clear', 'Clear'], ['overcast', 'Overcast'], ['rain', 'Rain']] },
-  { k: 'tod', group: 'World', label: 'Time of day', type: 'select', opts: [['cycle', 'Day and night cycle'], ['dawn', 'Dawn'], ['day', 'Midday'], ['dusk', 'Dusk'], ['night', 'Night (L: nods, thermal)']] },
+  { k: 'tod', group: 'World', label: 'Time of day', type: 'select', opts: [['cycle', 'Day and night cycle'], ['dawn', 'Dawn'], ['day', 'Midday'], ['dusk', 'Dusk'], ['night', 'Night']] },
   { k: 'quality', group: 'Display & sound', label: 'Graphics', type: 'select', opts: [['high', 'High'], ['balanced', 'Balanced'], ['performance', 'Performance']] },
   { k: 'subtitles', group: 'Display & sound', label: 'Subtitles for what the guards shout', type: 'check' },
   { k: 'fps', group: 'Display & sound', label: 'Show FPS', type: 'check' },
@@ -464,7 +464,7 @@ class Game {
     this.airSun = this.sun.color.clone(); this.airSky = this.hemi.color.clone(); this.airGround = this.hemi.groundColor.clone(); // (as they are above water: underwater.js tints them)
     const u = this.world.skyUniforms; u.sunDir.value.copy(this.sunDir); u.top.value.set(t.top); u.mid.value.set(t.mid);
     { const k = 1.6 * (t.light ?? 1) ** 1.5 * (1 - smoothstep(0.05, 0.6, wx.cover || 0)), m = 1 - (t.light ?? 1); u.uGlint.value.setRGB(k * (1 - 0.3 * m), k * (0.9 - 0.08 * m), k * (0.7 + 0.3 * m)); } // no sun or moon on the water through a closed sky
-    this.exposure = t.exp * (wx.exp || 1); this.setOptic(this.optic === 'nvg' && !t.night ? 'off' : this.optic); this.sun.shadow.needsUpdate = true;
+    this.exposure = t.exp * (wx.exp || 1); this.setOptic(this.optic); this.sun.shadow.needsUpdate = true;
     this.windowsLit(); // lit windows after dark
     if (this.optic === 'thermal' && this.player) { const s = this.world.biomeAt(this.player.pos.x, this.player.pos.z)[1] || 0; if (Math.abs(s - (this.thSnow || 0)) > 0.05) this.setOptic('thermal'); }
     const light = (t.light ?? 1) * (wx.cover ? 1 - wx.cover * 0.3 : 1); u.uLight.value = light; this.weather.setLight(light); this.effects.light = light;
@@ -513,8 +513,9 @@ class Game {
     const el = document.getElementById('nvg'); el.classList.toggle('on', mode !== 'off'); el.classList.toggle('thermal', th);
   }
   // The tubes turn themselves up where there is less to see by: under cloud, out over dark water, and most of all down in it.
+  // By day they turn themselves right down: a little brighter than the bare eye sees, not a white sheet.
   nvWant() {
-    const p = this.player, cover = (this.wx && this.wx.cover) || 0; if (!p || !p.pos) return 1;
+    const p = this.player, cover = (this.wx && this.wx.cover) || 0; if (!this.tod || !this.tod.night) return p && p.under ? lerp(0.24, 0.7, clamp((p.level - p.pos.y) / 30, 0, 1)) : 0.2 + 0.06 * cover; if (!p || !p.pos) return 1;
     if (p.under) return lerp(4, 13, Math.sqrt(clamp((p.level - p.pos.y) / 14, 0, 1)));
     return (1.9 + 1.1 * cover) * lerp(1, 1.7, smoothstep(6, -10, this.world.coastAt(p.pos.x, p.pos.z)));
   }
@@ -730,9 +731,9 @@ class Game {
         C.endTry(); const site = btn.dataset.base != null ? C.bases[+btn.dataset.base] : null; if (site && site !== C.current()) C.tryOut(site);
       }
       if (where === 'dock' || where === 'subs') {
-        const under = where === 'subs', x = AT.x + (under ? 133 : 19.6), z = AT.z + (under ? -9 : DOCK - 1.5), y = under ? -53.5 : DECK + 0.1; drop(x, z, y, -Math.PI / 2); pl.pos.y = y;
+        const under = where === 'subs', x = AT.x + (under ? 100 : 19.6), z = AT.z + (under ? 38 : DOCK - 1.5), y = under ? -32 : DECK + 0.1; drop(x, z, y, -Math.PI / 2); pl.pos.y = y;
         if (under) for (const [m, dz] of [[pl, 0], [this.mate, 3]]) if (m) { m.pos.set(x - (dz ? 1 : 0), y, z + dz); m.vel.set(0, 0, 0); Object.assign(m, { swimming: true, diving: true, under: true, swimK: 1, duck: 0, level: SEA, deep: SEA - this.world.heightAt(x, z), crouch: false, prone: false, climb: null, vault: null }); if (m.seen) m.seen.copy(pl.pos); }
-        this.hud.toast(under ? 'Three charges on each hull: bow, control room, engine room' : 'Jump in and dive: the tunnel is in the quay wall ahead', 4); this.lock(); return;
+        this.hud.toast(under ? 'Two charges on each hull: bow and engine room' : 'Jump in and dive: the tunnel is in the quay wall ahead', 4); this.lock(); return;
       }
       const b = H || (btn.dataset.base != null ? C.bases[+btn.dataset.base] : null), poi = b ? b.poi : this.world.pois[+btn.dataset.poi];
       if (!poi) return;

@@ -9,7 +9,7 @@ import { clamp, damp, lerp } from './util.js';
 
 const BUBBLES = 96, SPECKS = 140, BOX = 14;
 const _c = new THREE.Color(), _h = new THREE.Vector3();
-const WATERS = { sea: ['#24566e', '#0c2638', 25], lake: ['#2b5a62', '#0f2a33', 18], murky: ['#424a30', '#20271a', 9] }; // near the surface, deep down, how far one sees
+const WATERS = { sea: ['#2f7391', '#17465f', 62], lake: ['#34707a', '#174049', 38], murky: ['#4b5438', '#2a3322', 16] }; // near the surface, deep down, how far one sees
 
 export class Underwater {
   constructor(scene, world) {
@@ -85,10 +85,10 @@ export class Underwater {
     // in the lamps' light of the berth one sees further; in the tunnel there is no daylight at all
     const B = W.berth, at = B ? B.inside : ''; this.lit = damp(this.lit || 0, at === 'berth' ? 1 : at ? 0.45 : 0, 1.2, dt); this.shut = damp(this.shut || 0, at === 'tunnel' ? 1 : 0, 1.5, dt);
     const deep = clamp((level - cam.y) / 14, 0, 1), light = lerp(0.34, 1, clamp(W.skyUniforms.uLight.value, 0, 1));
-    fog.color.set(K[0]).lerp(_c.set(K[1]), Math.sqrt(deep)).multiplyScalar(light * (1 - 0.55 * this.shut) * (1 - 0.25 * clamp((level - cam.y - 14) / 45, 0, 1))); fog.near = -4; fog.far = lerp(K[2] * (1 - 0.3 * deep), 46, this.lit);
-    u.uWater.value.copy(fog.color); u.uNear.value = 0; u.uFar.value = fog.far;
+    fog.color.set(K[0]).lerp(_c.set(K[1]), Math.sqrt(deep)).multiplyScalar(light * (1 - 0.55 * this.shut) * (1 - 0.2 * clamp((level - cam.y - 14) / 45, 0, 1))); fog.near = 1; fog.far = lerp(K[2] * (1 - 0.12 * deep), 98, this.lit);
+    u.uWater.value.copy(fog.color); u.uNear.value = 5; u.uFar.value = fog.far;
     // water takes the red out of the light first, then the green: everything lit down here goes blue and dim with depth
-    const T = u.uTint.value.setRGB(lerp(0.38, 0.12, deep), lerp(0.62, 0.32, deep), lerp(0.92, 0.7, deep)).multiplyScalar(1 - 0.5 * this.shut);
+    const T = u.uTint.value.setRGB(lerp(0.5, 0.24, deep), lerp(0.72, 0.5, deep), lerp(0.95, 0.8, deep)).multiplyScalar(1 - 0.5 * this.shut);
     if (g.airSun) { g.sun.color.copy(g.airSun).multiply(T); g.hemi.color.copy(g.airSky).multiply(T); g.hemi.groundColor.copy(g.airGround).multiply(T); }
     W.uDive.value.set(1, level, 0.75 * light * (1 - 0.8 * (g.wx ? g.wx.cover || 0 : 0)), this.time);
     this.top.position.set(cam.x, level, cam.z); this.floor.follow(cam.x, cam.z);

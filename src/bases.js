@@ -11,6 +11,7 @@ import * as P from './props.js';
 import { TOWER, waterTower } from './watertower.js';
 import { dress } from './surface.js';
 import { buildPort } from './port.js';
+import { tyre } from './portparts.js';
 
 const { COL } = P;
 export const LANE = 5; // half-width of the clear lanes
@@ -332,7 +333,7 @@ export function buildBase(W, p) {
       const n = w > 12 ? 2 : 1;
       for (let i = 0; i < n; i++) parked(i ? P.jeep(...paints) : P.truck(...paints), i ? P.JEEP : P.TRUCK, cx, cz + (n > 1 ? (i ? 1 : -1) * 3 : 0), laneYaw(qx));
       put(P.barrels(4), cx + qx * (d / 2 + 2), cz); solid(cx + qx * (d / 2 + 2), cz, 1.3, 0.9, 1.3);
-      for (let i = 0; i < 3; i++) { const g = new THREE.Group(); for (let k = 0; k < 3; k++) P.cyl(g, COL.tire, 0.5, 0.5, 0.3, 0, 0.15 + k * 0.3, 0); put(g, cx + qx * (d / 2 - 0.6), cz + (i - 1) * 1.2 + w / 2 - 2); }
+      for (let i = 0; i < 3; i++) { const g = new THREE.Group(); for (let k = 0; k < 3; k++) tyreAt(g, 0, 0.15 + k * 0.3, 0); put(g, cx + qx * (d / 2 - 0.6), cz + (i - 1) * 1.2 + w / 2 - 2); }
       loot(cx - qx * 2.6, cz + w / 2 - 1);
       if (R.sx > 22 && R.sz > 9) { const x = qx * (H - 7), z = cz; parked(P.apc(...paints), { w: 2.8, l: 7, h: 2.8 }, x, z, qz > 0 ? 0 : Math.PI); }
       base.vehicles.push({ kind: 'jeep', x: p.x + qx * (LANE - 1.4), z: p.z + qz * (H * 0.45), yaw: qz > 0 ? Math.PI : 0 });
@@ -515,7 +516,7 @@ export function buildBase(W, p) {
       put(g, gx, gz, Math.PI / 2);
       { const e = grp(); P.box(e, '#3d3f40', 0.7, 0.6, 0.9, 0, 1.05, 0); P.box(e, '#555', 0.5, 0.25, 0.7, 0, 1.45, 0); P.box(e, COL.red, 0.08, 0.75, 0.08, 0, 0.375, 0); P.box(e, COL.red, 0.9, 0.06, 0.08, 0, 0.03, 0); put(e, U(R, gu + 2.6), V(R, -hv + 1.6)); solid(U(R, gu + 2.6), V(R, -hv + 1.6), 0.9, 1.6, 0.9); }
       put(P.barrels(4, COL.rust), U(R, -hu + 1.2), V(R, -hv + 1.3)); solid(U(R, -hu + 1.2), V(R, -hv + 1.3), 1.3, 0.9, 1.3);
-      { const t = grp(); for (let k = 0; k < 4; k++) P.cyl(t, COL.tire, 0.5, 0.5, 0.3, 0, 0.15 + k * 0.3, 0); put(t, U(R, -hu + 1.2), V(R, hv - 1.2)); round(U(R, -hu + 1.2), V(R, hv - 1.2), 0.5, 1.2); }
+      { const t = grp(); for (let k = 0; k < 4; k++) tyreAt(t, 0, 0.15 + k * 0.3, 0); put(t, U(R, -hu + 1.2), V(R, hv - 1.2)); round(U(R, -hu + 1.2), V(R, hv - 1.2), 0.5, 1.2); }
       post(U(R, gu + 1.8), V(R, hv - 1.5), laneYaw(qx), 'guard');
     },
     // A firing range: an earth backstop, a row of targets in front of it, a sandbagged firing line.
@@ -646,7 +647,7 @@ export function buildBase(W, p) {
     (x, z) => bags(x, z, 3, rnd() < 0.5 ? Math.PI / 2 : 0),
     (x, z) => { const t = rnd() < 0.5; put(P.container(['#5f6f7c', '#7b4436', '#5d6446', '#8a7650'][rnd() * 4 | 0]), x, z, t ? Math.PI / 2 : 0); solid(x, z, t ? 6.06 : 2.44, 2.6, t ? 2.44 : 6.06); },
     (x, z) => { put(P.generator(), x, z); solid(x, z, 2.2, 1.3, 1.2); },
-    (x, z) => { const g = new THREE.Group(); for (let i = 0; i < 3; i++) for (let k = 0; k < 3 - (i === 2); k++) P.cyl(g, COL.tire, 0.48, 0.48, 0.28, (i % 2) * 1.02, 0.14 + k * 0.28, (i >> 1) * 1.0); put(g, x, z); solid(x + 0.4, z + 0.3, 2, 0.85, 2); },
+    (x, z) => { const g = new THREE.Group(); for (let i = 0; i < 3; i++) for (let k = 0; k < 3 - (i === 2); k++) tyreAt(g, (i % 2) * 1.02, 0.14 + k * 0.28, (i >> 1) * 1.0); put(g, x, z); solid(x + 0.4, z + 0.3, 2, 0.85, 2); },
     (x, z) => { const t = rnd() < 0.5; parked(rnd() < 0.5 ? P.truck(...paints) : P.jeep(...paints), P.TRUCK, x, z, t ? Math.PI / 2 : 0); },
     (x, z) => { put(P.campTable(), x, z); solid(x, z, 1.9, 0.85, 1.8); },
   ];
@@ -685,4 +686,5 @@ export function buildBase(W, p) {
   base.tasks = base.tasks.filter((t) => def.tasks.includes(t.kind)).sort((a, b) => def.tasks.indexOf(a.kind) - def.tasks.indexOf(b.kind)); // in the order the site lists them
   if (def.tasks.includes('boss')) base.tasks.unshift({ kind: 'boss', label: 'Eliminate the commander', done: false, pos: new THREE.Vector3(base.boss.x, base.boss.y, base.boss.z) });
 }
+const tyreAt = (g, x, y, z) => { const m = new THREE.Mesh(tyre(0.49, 0.28), P.paint('#242526')); m.position.set(x + ((x * 7 + y * 31 + z * 13) % 1) * 0.05, y, z); g.add(m); };
 const wallHex = (desert) => (desert ? '#b39c74' : '#7f8274');

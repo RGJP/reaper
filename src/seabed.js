@@ -56,7 +56,7 @@ export function seabedGeos(build) {
   }
   return G;
 }
-export const SEABED_MAX = { shell: 330, whelk: 170, star: 60, log: 34, plank: 70, bottle: 40, drum: 16, tyre: 16, coral: 120 };
+export const SEABED_MAX = { shell: 540, whelk: 280, star: 100, log: 58, plank: 120, bottle: 68, drum: 27, tyre: 27, coral: 200 };
 
 // What there is in one square. spot(n): a place in it {x, y, z, d}; add(kind, spot, size, sink, colour [h, s, l], stretch)
 export function strew(r, spot, add, sea) {

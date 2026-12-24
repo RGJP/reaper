@@ -707,14 +707,8 @@ export class Audio {
   }
   // a body scraping over the ground
   drag() { if (this.ctx) { const t = this.ctx.currentTime; this._noise(this.master, t, 0.45, 380, 0.7, 0.09); this._noise(this.master, t + 0.1, 0.3, 1100, 1, 0.03); } }
-  // a boot or a glove on a ladder rung: a dull knock, with a ring to it on a steel one
-  rung(metal = false, hand = false) {
-    if (!this.ctx) return;
-    const t = this.ctx.currentTime;
-    if (metal) this._sample('hit_metal', this.master, t, hand ? 0.035 : 0.07, { rate: 1.5, vary: 0.15, lp: 2200 });
-    if (!hand) this._sample('step_wood', this.master, t, 0.13, { rate: 1.15, vary: 0.1 }) || this._noise(this.master, t, 0.04, 500, 1.5, 0.12);
-    else this._noise(this.master, t, 0.03, 1400, 1.2, 0.05);
-  }
+  // a boot on a ladder's rung: his own footstep, now and then (player.js)
+  rung() { if (this.ctx) this._sample('step_concrete', this.master, this.ctx.currentTime, 0.06, { rate: 0.92, vary: 0.08 }); }
   victory() {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;

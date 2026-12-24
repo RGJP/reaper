@@ -820,17 +820,17 @@ export class World {
   // The bed of the open sea past the grid, as a diver sees it: in the same squares as the ground, but only for as far round
   // him as the water lets him see, laid out afresh whenever he has crossed one.
   buildSeaFloor() {
-    const R = 17, S = R * 2 + 1, n = S * S, attr = (T, k, norm) => new THREE.BufferAttribute(new T(n * k), k, norm).setUsage(THREE.DynamicDrawUsage), lies = this.lieAt;
+    const R = 20, Q = 2, S = R * 2 + 1, /* (Q: every second node of the ground's own, to reach a hundred metres) */ n = S * S, attr = (T, k, norm) => new THREE.BufferAttribute(new T(n * k), k, norm).setUsage(THREE.DynamicDrawUsage), lies = this.lieAt;
     const pos = attr(Float32Array, 3), tc = attr(Float32Array, 3), tn = attr(Float32Array, 3), tl = attr(Uint8Array, 4, true), idx = attr(Uint16Array, 1); idx.array = new Uint16Array((S - 1) * (S - 1) * 6); idx.count = idx.array.length;
     const g = new THREE.BufferGeometry(); g.setAttribute('position', pos); g.setAttribute('color', tc); g.setAttribute('normal', tn); g.setAttribute('lie', tl); g.setIndex(idx);
     const m = new THREE.Mesh(g, this.groundMat); m.renderOrder = 20; m.frustumCulled = false; m.matrixAutoUpdate = false; m.visible = false; this.scene.add(m); this.lieAt = null;
     let hx = 1e9, hz = 1e9;
     m.follow = (x, z) => {
-      const mx = Math.round((x + HALF) / CS), mz = Math.round((z + HALF) / CS); if (mx === hx && mz === hz) return; hx = mx; hz = mz;
+      const mx = Math.round((x + HALF) / CS / Q) * Q, mz = Math.round((z + HALF) / CS / Q) * Q; if (mx === hx && mz === hz) return; hx = mx; hz = mz;
       let k = 0; const inside = (i, j) => i >= 0 && i < RES && j >= 0 && j < RES, I = idx.array;
-      if (mx - R < 0 || mx + R > RES || mz - R < 0 || mz + R > RES) {
+      if (mx - R * Q < 0 || mx + R * Q > RES || mz - R * Q < 0 || mz + R * Q > RES) {
         for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
-          const v = j * S + i, a = mx - R + i, b = mz - R + j, gi = (clamp(b, 0, RES) * W1 + clamp(a, 0, RES)), sx = (this.nodeAt(a + 1, b) - this.nodeAt(a - 1, b)) / (2 * CS), sz = (this.nodeAt(a, b + 1) - this.nodeAt(a, b - 1)) / (2 * CS), l = Math.hypot(sx, 1, sz);
+          const v = j * S + i, a = mx + (i - R) * Q, b = mz + (j - R) * Q, gi = (clamp(b, 0, RES) * W1 + clamp(a, 0, RES)), sx = (this.nodeAt(a + 1, b) - this.nodeAt(a - 1, b)) / (2 * CS), sz = (this.nodeAt(a, b + 1) - this.nodeAt(a, b - 1)) / (2 * CS), l = Math.hypot(sx, 1, sz);
           pos.setXYZ(v, -HALF + a * CS, this.nodeAt(a, b), -HALF + b * CS); tn.setXYZ(v, -sx / l, 1 / l, -sz / l);
           const cx = clamp(a, 0, RES), cz = clamp(b, 0, RES), flat = (i, j) => { const q = this.coast[j * W1 + i]; return q < 0 ? bedDown(-q) : this.heights[j * W1 + i]; }, edge = flat(cx, cz); // (the colour at the edge of the grid, for this height)
           const tone = this.silt(this.nodeAt(a, b) - Math.max(SEA - 16, edge - Math.hypot(a - cx, b - cz) * CS * FALL)) / this.silt(this.heights[gi] - edge);
@@ -1206,7 +1206,7 @@ export class World {
     this.fbox(f, 0, -1.6, 0, w + 0.32, 1.8, d + 0.32, M.stone);
     this._wall = { y: f.y + fy, H }; // (while its walls go up: they weather from the ground and from the eaves)
     const seg = (w - door) / 2, mid = w / 2 - seg / 2; // the wall either side of the door
-    const front = w > 8 && seg > 1.9 ? [Math.max(w / 4, door / 2 + 0.85)] : [];
+    const front = o.front ? o.front : w > 8 && seg > 1.9 ? [Math.max(w / 4, door / 2 + 0.85)] : [];
     this.wall(f, true, 0, fy, -d / 2 + t / 2, w, H, t, wallM, o.blind ? [] : [0]); // (blind: no window at the back)
     for (const s of [-1, 1]) {
       this.wall(f, false, s * (w / 2 - t / 2), fy, 0, d - 2 * t, H, t, wallM, [0]);
@@ -1268,7 +1268,10 @@ export class World {
     const y = this.heightAt(x, z) - 0.05, f = { x, z, y, rot: 0 };
     for (let i = 0; i < stack; i++) {
       this.fbox(f, 0, i * s, 0, s, s, s, this.mats.plank);
-      this.fbox(f, 0, i * s + s * 0.45, 0, s + 0.04, s * 0.1, s + 0.04, this.mats.woodDark, false);
+      const b = s * 0.1, k = s / 2 + 0.012, P = this.mats.plank; // battens: round the top and the bottom, down the corners, and one across each side
+      for (const v of [0, s - b]) for (const t of [-1, 1]) { this.fbox(f, 0, i * s + v, t * k, s + 0.05, b, 0.035, P, false); this.fbox(f, t * k, i * s + v, 0, 0.035, b, s + 0.05, P, false); }
+      for (const a of [-1, 1]) for (const t of [-1, 1]) { this.fbox(f, a * (k - b / 2 + 0.012), i * s + b, t * k, b, s - b * 2, 0.034, P, false); this.fbox(f, t * k, i * s + b, a * (k - b / 2 - 0.006), 0.034, s - b * 2, b, P, false); }
+      const l = Math.hypot(s - b * 2, s - b * 2) - b * 0.6; for (const t of [-1, 1]) { this.fmesh(f, new THREE.BoxGeometry(b * 0.9, l, 0.026), 0, (i + 0.5) * s, t * k, P, 0, 0, Math.PI / 4); this.fmesh(f, new THREE.BoxGeometry(0.026, l, b * 0.9), t * k, (i + 0.5) * s, 0, P, Math.PI / 4, 0, 0); }
     }
   }
   logPile(x, z, rot) {

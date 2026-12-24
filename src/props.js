@@ -23,7 +23,7 @@ const MADE = {};
 export const made = (scans) => { for (const [scan, cols] of Object.entries(scans)) for (const c of cols) MADE[COL[c] || c] = scan; };
 made({
   paint: ['olive', 'oliveDark', 'tan', 'tanDark', 'grey', 'greyDark', 'white', 'steel', 'red', 'yellow', '#5a6b4a', '#49573c', '#59613f', '#454b31', '#d7dad8', '#d4d5d0', 'rust'],
-  rubber: ['tire', 'black', '#101011'], canvas: ['canvas', 'canvasTan', '#8c7a52', '#4b5233', '#33382a'], burlap: ['sand', 'sandDark'], planks: ['wood', 'woodDark'],
+  rubber: ['tire', 'black', '#101011', '#242526'], canvas: ['canvas', 'canvasTan', '#8c7a52', '#4b5233', '#33382a'], burlap: ['sand', 'sandDark'], planks: ['wood', 'woodDark'],
   concrete: ['concrete', 'concreteDark', '#b4babd', '#a9b0b3', '#bcc2c4', '#a7adb0', '#b7bdbf', '#a69676', '#b0a283'], asphalt: ['asphalt', '#3f4144'],
   corrugated: ['#6f7a80', '#78807f', '#69716f', '#5d6664', '#7b8286', '#7a8076', '#667077'], // the bases' sheds and hangars
   nylon: ['#8f8058', '#847650', '#b59f74', '#a89268', '#7d704c'], // the earth-filled wall baskets
@@ -191,23 +191,32 @@ export function helicopter(c = '#4a4c40', dark = '#33352d', rotors = true) {
 }
 
 // ---------------- base furniture ----------------
+// A 20-foot shipping container: pressed ribs down its sides, castings at its corners, the doors at +z with their locking bars.
 export function container(c) {
-  const g = new THREE.Group();
-  box(g, c, 2.44, 2.5, 6.06, 0, 1.3, 0);
-  const d = '#' + new THREE.Color(c).multiplyScalar(0.78).getHexString();
-  for (const s of [-1, 1]) for (let k = 0; k < 15; k++) box(g, d, 0.06, 2.2, 0.16, s * 1.22, 1.3, -2.8 + k * 0.4);
-  for (const s of [-1, 1]) for (const z of [-3, 3]) box(g, d, 0.16, 2.6, 0.16, s * 1.18, 1.3, z);
-  for (const x of [-0.75, -0.3, 0.3, 0.75]) cyl(g, COL.steel, 0.03, 0.03, 2.3, x, 1.3, 3.08, 0, 0, 0, 6);
-  box(g, d, 0.04, 2.3, 0.05, 0, 1.3, 3.05); box(g, d, 2.44, 0.1, 6.06, 0, 2.56, 0);
+  const g = new THREE.Group(), k = (f) => '#' + new THREE.Color(c).multiplyScalar(f).getHexString(), d = k(0.8), e = k(0.62), S = COL.steel;
+  box(g, c, 2.3, 2.36, 5.9, 0, 1.3, 0);
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 20; i++) box(g, i % 2 ? c : d, 0.05, 2.2, 0.17, s * 1.165, 1.3, -2.76 + i * 0.29);
+    for (const z of [-2.97, 2.97]) box(g, d, 0.14, 2.6, 0.14, s * 1.15, 1.3, z); // posts, and the rails between them
+    box(g, d, 0.1, 0.15, 5.9, s * 1.17, 0.12, 0); box(g, d, 0.1, 0.1, 5.9, s * 1.17, 2.53, 0); for (const z of [-0.45, 0.45]) box(g, '#1d1e1f', 0.02, 0.1, 0.3, s * 1.215, 0.12, z);
+    for (const z of [-2.95, 2.95]) for (const y of [0.06, 2.56]) { box(g, e, 0.19, 0.13, 0.19, s * 1.145, y, z); box(g, '#1d1e1f', 0.01, 0.06, 0.09, s * 1.243, y, z); }
+    box(g, '#b9bab2', 0.012, 0.09, 0.75, s * 1.196, 2.2, s * 2.2); box(g, '#b9bab2', 0.012, 0.09, 0.4, s * 1.196, 2.05, s * 2.375); // its number, too worn to read
+  }
+  for (let i = 0; i < 9; i++) box(g, d, 2.2, 0.03, 0.22, 0, 2.5, -2.6 + i * 0.65); for (let i = 0; i < 8; i++) box(g, i % 2 ? c : d, 0.16, 2.2, 0.05, -0.95 + i * 0.27, 1.3, -2.97);
+  for (const s of [-1, 1]) { // the two leaves of the door
+    box(g, d, 1.09, 2.28, 0.05, s * 0.555, 1.3, 2.97); for (const y of [0.62, 1.3, 1.98]) box(g, c, 0.98, 0.5, 0.02, s * 0.555, y, 3.0); for (const y of [0.4, 1.0, 1.65, 2.25]) box(g, e, 0.1, 0.09, 0.05, s * 1.1, y, 3.01);
+    for (const x of [0.3, 0.78]) { cyl(g, S, 0.018, 0.018, 2.4, s * x, 1.3, 3.045, 0, 0, 0, 6); for (const y of [0.16, 0.75, 1.9, 2.45]) box(g, S, 0.1, 0.06, 0.05, s * x, y, 3.03); box(g, S, 0.34, 0.035, 0.03, s * (x + (x < 0.5 ? 0.12 : -0.12)), 1.08 + (x > 0.5 ? 0.12 : 0), 3.065); }
+  }
+  box(g, '#1d1e1f', 0.03, 2.28, 0.02, 0, 1.3, 2.995); box(g, '#b9bab2', 0.5, 0.08, 0.01, 0.6, 2.2, 3.013); box(g, '#b9bab2', 0.36, 0.05, 0.01, 0.67, 2.06, 3.013); box(g, d, 2.3, 0.12, 0.12, 0, 2.52, 2.96); box(g, d, 2.3, 0.14, 0.12, 0, 0.1, 2.96);
   return g;
 }
+// 200-litre steel drums: rolled hoops, a rim standing up round the lid, two bungs
+const DRUM = [[0, 0.02], [0.27, 0.02], [0.285, 0], [0.297, 0.015], [0.287, 0.04], [0.287, 0.27], [0.302, 0.295], [0.287, 0.32], [0.287, 0.58], [0.302, 0.605], [0.287, 0.63], [0.287, 0.855], [0.297, 0.88], [0.285, 0.895], [0.272, 0.88], [0.27, 0.862], [0, 0.862]];
+export function drum(g, c, x, y, z, seg = 16) {
+  const m = new THREE.Mesh(new THREE.LatheGeometry(DRUM.map((q) => new THREE.Vector2(...q)), seg), paint(c)); m.position.set(x, y, z); g.add(m); cyl(g, COL.greyDark, 0.032, 0.032, 0.02, x + 0.17, y + 0.87, z, 0, 0, 0, 8); cyl(g, COL.greyDark, 0.02, 0.02, 0.02, x - 0.18, y + 0.87, z + 0.03, 0, 0, 0, 6); return m;
+}
 export function barrels(n = 4, c = COL.olive) {
-  const g = new THREE.Group();
-  for (let i = 0; i < n; i++) {
-    const x = (i % 2) * 0.68 - 0.34, z = (i >> 1) * 0.68 - 0.34;
-    cyl(g, i === 2 ? COL.rust : c, 0.3, 0.3, 0.9, x, 0.45, z, 0, 0, 0, 12);
-    for (const y of [0.3, 0.6]) cyl(g, COL.black, 0.31, 0.31, 0.03, x, y, z, 0, 0, 0, 12);
-  }
+  const g = new THREE.Group(); for (let i = 0; i < n; i++) drum(g, i === 2 ? COL.rust : c, (i % 2) * 0.66 - 0.33 + (i === 3 ? 0.05 : 0), 0, (i >> 1) * 0.66 - 0.33 + (i === 1 ? 0.04 : 0));
   return g;
 }
 export function ammoPile() {
@@ -321,12 +330,12 @@ export function sam() {
   box(r, COL.oliveDark, 2.2, 0.2, 0.3, 0, 0.1, -0.8); box(r, COL.oliveDark, 2.2, 0.2, 0.3, 0, 0.1, -3.2);
   return g;
 }
-export function generator() {
-  const g = new THREE.Group();
-  box(g, COL.oliveDark, 2.2, 0.15, 1.2, 0, 0.1, 0); box(g, COL.olive, 2.1, 1.1, 1.1, 0, 0.75, 0);
-  for (let i = 0; i < 6; i++) box(g, COL.black, 0.8, 0.05, 0.02, -0.5, 0.45 + i * 0.12, 0.56); box(g, COL.greyDark, 0.6, 0.5, 0.03, 0.6, 0.85, 0.56);
-  cyl(g, COL.black, 0.06, 0.06, 0.6, 0.7, 1.5, -0.2);
-  return g;
+export function generator() { // a silenced set on its skid: a hood with doors, louvres and a sloped end, the exhaust, the panel, lifting eyes
+  const g = new THREE.Group(), O = COL.olive, D = COL.oliveDark, F = COL.greyDark;
+  for (const z of [-0.45, 0.45]) box(g, F, 2.4, 0.14, 0.12, 0, 0.07, z); for (const x of [-1.05, 1.05]) box(g, F, 0.12, 0.1, 0.95, x, 0.09, 0); side(g, O, [[-1.05, 0.16], [-1.05, 1.02], [-0.85, 1.28], [1.05, 1.28], [1.05, 0.16]], 1.08, 0.03).rotation.y = -Math.PI / 2;
+  for (const s of [-1, 1]) { for (const x of [-0.42, 0.34]) { box(g, D, 0.7, 0.86, 0.02, x, 0.68, s * 0.545); box(g, O, 0.66, 0.82, 0.02, x, 0.68, s * 0.551); box(g, F, 0.04, 0.14, 0.03, x + 0.27, 0.7, s * 0.567); for (let i = 0; i < 6; i++) box(g, D, 0.44, 0.025, 0.03, x - 0.05, 0.42 + i * 0.07, s * 0.565, s * 0.5); } box(g, F, 2.16, 0.05, 0.02, 0, 0.19, s * 0.55); }
+  box(g, F, 0.02, 0.44, 0.66, 1.065, 0.9, 0); box(g, COL.black, 0.02, 0.16, 0.42, 1.077, 0.98, 0.03); for (const z of [-0.18, 0, 0.18]) cyl(g, COL.steel, 0.035, 0.035, 0.03, 1.08, 0.79, z, 0, 0, Math.PI / 2, 10); for (let i = 0; i < 8; i++) box(g, COL.black, 0.02, 0.03, 0.8, -1.065, 0.3 + i * 0.085, 0, 0, 0, 0.4);
+  cyl(g, F, 0.05, 0.05, 0.42, -0.5, 1.46, -0.22, 0, 0, 0, 10); cyl(g, F, 0.09, 0.09, 0.05, -0.5, 1.3, -0.22, 0, 0, 0, 12); box(g, F, 0.13, 0.015, 0.13, -0.47, 1.69, -0.22, 0, 0, 0.5); for (const x of [-0.7, 0.9]) box(g, F, 0.05, 0.12, 0.16, x, 1.33, 0); return g;
 }
 // A base's power plant: a big trailer-mounted genset in a sound-proofed enclosure, 3.4 m long and 2 m high,
 // with its exhaust stack, a fuel tank on the drawbar, the control panel door and a yellow warning plate.
@@ -351,17 +360,19 @@ export function powerGen() {
   g.userData.gen = true;
   return g;
 }
-export function floodlight(h = 6) {
-  const g = new THREE.Group();
-  cyl(g, COL.greyDark, 0.07, 0.11, h, 0, h / 2, 0, 0, 0, 0, 8); box(g, COL.concreteDark, 0.6, 0.3, 0.6, 0, 0.15, 0); box(g, COL.greyDark, 1.4, 0.08, 0.1, 0, h, 0);
-  for (const x of [-0.5, 0, 0.5]) { box(g, COL.black, 0.4, 0.3, 0.16, x, h + 0.15, -0.08, -0.4); box(g, COL.lamp, 0.34, 0.24, 0.02, x, h + 0.118, -0.156, -0.4); }
+export function floodlight(h = 6) { // a steel post bolted to its footing, three lamps on yokes along the arm, the cable down to its box
+  const g = new THREE.Group(), F = COL.greyDark, B = '#2a2c2e'; box(g, COL.concreteDark, 0.6, 0.3, 0.6, 0, 0.15, 0); box(g, F, 0.36, 0.03, 0.36, 0, 0.315, 0); for (const x of [-0.13, 0.13]) for (const z of [-0.13, 0.13]) cyl(g, COL.steel, 0.02, 0.02, 0.06, x, 0.35, z, 0, 0, 0, 6);
+  cyl(g, F, 0.055, 0.095, h - 0.3, 0, h / 2 + 0.15, 0, 0, 0, 0, 12); box(g, F, 1.6, 0.07, 0.07, 0, h, 0); for (const s of [-1, 1]) box(g, F, 0.5, 0.035, 0.035, s * 0.2, h - 0.17, 0, 0, 0, s * 0.72); box(g, '#5f6a62', 0.2, 0.3, 0.12, 0, 1.4, 0.13); cyl(g, B, 0.012, 0.012, h - 1.6, 0.05, h / 2 + 0.75, 0.085, 0, 0, 0, 5);
+  for (const x of [-0.56, 0, 0.56]) { box(g, F, 0.05, 0.12, 0.05, x, h + 0.08, 0); const k = new THREE.Group(); k.position.set(x, h + 0.28, -0.06); k.rotation.x = -0.42; g.add(k); for (const s of [-1, 1]) box(k, F, 0.02, 0.24, 0.04, s * 0.23, -0.04, 0.04); box(k, F, 0.46, 0.02, 0.04, 0, -0.16, 0.04);
+    box(k, B, 0.42, 0.32, 0.09, 0, 0, 0.0); box(k, B, 0.3, 0.22, 0.09, 0, 0, 0.08); for (let i = 0; i < 5; i++) box(k, B, 0.02, 0.2, 0.05, -0.12 + i * 0.06, 0, 0.14); box(k, F, 0.44, 0.03, 0.07, 0, 0.165, -0.06); box(k, F, 0.44, 0.02, 0.03, 0, -0.16, -0.05); for (const s of [-1, 1]) box(k, F, 0.02, 0.32, 0.03, s * 0.215, 0, -0.05); box(k, COL.lamp, 0.38, 0.27, 0.02, 0, 0, -0.047); }
   return g;
 }
 export function sandbags(len, rows = 4) {
   const g = new THREE.Group(), n = Math.max(1, Math.round(len / 0.55));
+  box(g, COL.sandDark, Math.max(0.2, len - 0.5), rows * 0.23 - 0.04, 0.2, 0, rows * 0.115, 0); // (the bags behind, where one would see between these)
   for (let r = 0; r < rows; r++) for (let i = 0; i < n - (r % 2); i++) {
     const x = -len / 2 + (i + 0.5 + (r % 2) * 0.5) * (len / n);
-    const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.3, 3, 9), paint((i * 7 + r * 3) % 4 ? COL.sand : COL.sandDark));
+    const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.135, 0.33, 3, 9), paint((i * 7 + r * 3) % 4 ? COL.sand : COL.sandDark));
     m.rotation.z = Math.PI / 2; m.scale.z = 1.45; m.position.set(x, 0.13 + r * 0.23, ((i * 13 + r) % 3 - 1) * 0.02); g.add(m);
   }
   return g;

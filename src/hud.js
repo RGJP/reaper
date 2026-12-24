@@ -82,7 +82,7 @@ export class HUD {
     x.strokeStyle = 'rgba(206,190,150,0.8)'; x.lineWidth = 2.2; x.lineCap = 'round'; for (const p of W.paths) { x.beginPath(); x.moveTo((p[0] + HALF) * s, (p[1] + HALF) * s); x.lineTo((p[2] + HALF) * s, (p[3] + HALF) * s); x.stroke(); }
     for (const t of W.trees) x.fillRect((t.x + HALF) * s - 0.7, (t.z + HALF) * s - 0.7, 1.4, 1.4);
     x.fillStyle = '#e9e2d0';
-    for (const f of W.footprints) x.fillRect((f.minX + 1 + HALF) * s, (f.minZ + 1 + HALF) * s, (f.maxX - f.minX - 2) * s, (f.maxZ - f.minZ - 2) * s);
+    for (const f of W.footprints) if (!f.bare) x.fillRect((f.minX + 1 + HALF) * s, (f.minZ + 1 + HALF) * s, (f.maxX - f.minX - 2) * s, (f.maxZ - f.minZ - 2) * s);
     this.mapImg = c;
   }
 
