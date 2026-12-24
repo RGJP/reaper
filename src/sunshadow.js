@@ -10,7 +10,7 @@ export const STILL = 5; // render layer of what never moves (World.cull); trees 
 export const WINDOW = 8 / 18; // half the window, in widths of the map
 const HALF = 50, MARGIN = 0.35, _x = new THREE.Vector3(), _y = new THREE.Vector3(), _c = new THREE.Vector3(), _m = new THREE.Matrix4();
 
-// A shadow map as slim as it can be: 16 bits of depth (6 mm steps, thirty of them inside the bias) and a token colour
+// A shadow map as slim as it can be: 16 bits of depth (6 mm steps, six of them inside the bias) and a token colour
 // layer, where three.js would keep 32 and 32. That is a quarter of the memory to clear, write and read on every update.
 export function slimMap(n) {
   const d = new THREE.DepthTexture(n, n, THREE.UnsignedShortType), t = new THREE.WebGLRenderTarget(n, n, { format: THREE.RedFormat, type: THREE.UnsignedByteType, depthTexture: d });

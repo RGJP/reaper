@@ -146,7 +146,7 @@ export function buildBase(W, p) {
     const panes = []; g.traverse((o) => { if (o.isMesh && o.material.transparent) panes.push(o); }); for (const o of panes) o.removeFromParent(); // (glass is not baked in with the rest)
     const geo = withLods(bakeGeometry(g), HULL), m = lodded(new THREE.Mesh(geo, vertexMat), 0.03); if (g.userData.vehicle) P.dusty(geo); for (const o of panes) m.add(o);
     m.castShadow = m.receiveShadow = true; m.position.set(p.x + lx, y0 + ly, p.z + lz); m.rotation.y = yaw; W.scene.add(m);
-    { m.updateMatrixWorld(true); const q = new THREE.BufferGeometry(); q.setAttribute('position', geo.attributes.position.clone()); q.setIndex(geo.index); q.applyMatrix4(m.matrixWorld); W._drawn.push(q); }
+    { m.updateMatrixWorld(true); const q = new THREE.BufferGeometry(); q.setAttribute('position', geo.attributes.position.clone()); q.setIndex(geo.index); if (geo.attributes.lay) q.setAttribute('lay', geo.attributes.lay); q.applyMatrix4(m.matrixWorld); W._drawn.push(q); }
     W.cull(m, p.x + lx, p.z + lz, Math.max(10, geo.boundingSphere.radius));
     const t = { kind, label, plant: true, pos: new THREE.Vector3(p.x + lx, y0, p.z + lz), reach: 4.5, blast, done: false, mesh: m, yaw,
       // blown up: the model comes apart (see debris.js); nothing is left of it, so the blocks that
@@ -284,9 +284,9 @@ export function buildBase(W, p) {
     hq(qx, qz, R) {
       const w = Math.min(13, R.sz - 5), d = Math.min(9.5, R.sx - 6), cx = qx * (LANE + 2 + d / 2), cz = R.cz, r = laneRot(qx);
       const f = house(cx, cz, r, w, d, { H: 3.6, door: 2.2, use: 'office' });
-      const top = f.y - y0 + 4.02, back = cx + qx * (d / 2 + 0.35);
-      W.ladders.push({ x: p.x + back, z: p.z + cz, nx: qx, nz: 0, rung0: y0 + 0.38, top: f.y + 4.02, r: 0.85, minY: y0 - 0.5, maxY: y0 + top + 0.2 }); // up the back wall
-      for (const k of [-0.3, 0.3]) box(COL.greyDark, back, 0, cz + k, 0.06, top + 0.9, 0.06, false); for (let y = 0.35; y < top; y += 0.4) box(COL.greyDark, back, y, cz, 0.05, 0.05, 0.6, false);
+      const top = f.y - y0 + 4.02, back = cx + qx * (d / 2 + 0.35), lz = cz + 2.2; // (beside the window in the middle of that wall, away from the mast)
+      W.ladders.push({ x: p.x + back, z: p.z + lz, nx: qx, nz: 0, rung0: y0 + 0.38, top: f.y + 4.02, r: 0.85, minY: y0 - 0.5, maxY: y0 + top + 0.2 }); // up the back wall
+      for (const k of [-0.3, 0.3]) box(COL.greyDark, back, 0, lz + k, 0.06, top + 0.9, 0.06, false); for (let y = 0.35; y < top; y += 0.4) box(COL.greyDark, back, y, lz, 0.05, 0.05, 0.6, false);
       const m = P.mast(9); put(m, cx + qx * (d / 2 + 1.4), cz - w / 2 + 1, 0); round(cx + qx * (d / 2 + 1.4), cz - w / 2 + 1, 0.8, 9);
       for (const e of [-1, 1]) bags(cx - qx * (d / 2 + 1.5), cz + e * 2.6, 2.6, Math.PI / 2);
       put(P.generator(), cx + qx * 1, cz + qz * (w / 2 + 1.4)); solid(cx + qx, cz + qz * (w / 2 + 1.4), 2.2, 1.3, 1.2);
@@ -382,8 +382,8 @@ export function buildBase(W, p) {
     },
     fuel(qx, qz, R) {
       const cx = R.cx, cz = R.cz;
-      together([-3.2, 3.4].map((v) => target('fuel', 'Destroy the fuel tanks', P.fuelTank(), cx + qx * 1.5, cz + v, qx > 0 ? 0 : Math.PI, 15))); round(cx + qx * 1.5, cz - 3.2, 2.35, 4.6);
-      round(cx + qx * 1.5, cz + 3.4, 2.35, 4.6);
+      together([-3.2, 3.4].map((v) => target('fuel', 'Destroy the fuel tanks', P.fuelTank(), cx + qx * 1.5, cz + v, qx > 0 ? 0 : Math.PI, 15))); round(cx + qx * 1.5, cz - 3.2, 2.35, 4.6).surf = 'metal';
+      round(cx + qx * 1.5, cz + 3.4, 2.35, 4.6).surf = 'metal';
       for (const e of [-1, 1]) bags(cx + qx * 1.5, cz + e * 7.2, 7, 0, 3);
       put(P.barrels(4, COL.red), cx - qx * 5, cz + 1); solid(cx - qx * 5, cz + 1, 1.3, 0.9, 1.3);
       post(cx - qx * 6, cz - 2, laneYaw(qx), 'guard');

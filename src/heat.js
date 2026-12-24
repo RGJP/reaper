@@ -3,7 +3,9 @@
 // seen only through the thermal sight, white-hot while it runs and cooling off once it stops (power cut,
 // shot out, blown up). Not tone-mapped, so it reads at full white whatever the exposure.
 import * as THREE from 'three';
+import { glow, hot } from './hulk.js';
 
+const BURNT = 240; // and for a burnt-out aircraft
 const COOL = 75; // seconds for a stopped generator to fade to the warmth of the ground
 
 export class Heat {
@@ -47,13 +49,16 @@ export class Heat {
     this.group.visible = true;
     if ((this.t -= dt) > 0) return;
     const step = 0.25 - this.t; this.t = 0.25;
+    for (const h of hot) if (!h.glow && g.time - h.at < BURNT) { h.glow = glow(h); this.group.add(h.glow); this.items.push({ kind: 'hulk', h, obj: h.glow, m: h.glow.material, k: 1 }); }
+    this.items = this.items.filter((it) => { if (it.kind !== 'hulk' || hot.has(it.h) && g.time - it.h.at < BURNT) return true; it.obj.removeFromParent(); it.obj.geometry.dispose(); it.m.dispose(); return false; });
     for (const it of this.items) {
       let want;
       if (it.kind === 'gen') {
         const gn = it.gn; if (gn.dead) { it.obj.visible = false; continue; }
         want = gn.poi.power === false ? 0 : 1;
         it.k += (want - it.k) * Math.min(1, step / (want ? 4 : COOL) * 3); // warms in seconds, cools over a minute or so
-      } else { want = this.lit(it.f) ? 1 : 0; it.k += (want - it.k) * Math.min(1, step * 0.6); }
+      } else if (it.kind === 'hulk') { const c = 0.12 + 0.88 * (1 - (g.time - it.h.at) / BURNT) ** 1.5; it.m.color.setRGB(c, c, c); continue; }
+      else { want = this.lit(it.f) ? 1 : 0; it.k += (want - it.k) * Math.min(1, step * 0.6); }
       it.obj.visible = it.k > 0.06;
       // white-hot running; through grey as it cools (the sight's palette is grey-scale)
       const c = 0.28 + 0.72 * it.k; it.m.color.setRGB(c, c, c);

@@ -297,7 +297,7 @@ class Game {
     const sc = sun.shadow.camera;
     sun.shadow.autoUpdate = false; // refreshed every few frames, see frame()
     sc.left = -50; sc.right = 50; sc.top = 50; sc.bottom = -50; sc.near = 1; sc.far = 400;
-    sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.05;
+    sun.shadow.bias = -0.0001; sun.shadow.normalBias = 0.05; // (4 cm along the light: any more, and there is a strip of sun between a thing and its shadow)
     this.sunDir = new THREE.Vector3(0.45, 0.75, 0.35).normalize();
     this.scene.add(sun); this.scene.add(sun.target);
     // a second, lightless sun draws only the player's shadow, every frame

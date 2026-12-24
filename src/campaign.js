@@ -425,7 +425,7 @@ export class Campaign {
       const off = 2 + d * 0.12, at = _v.set(p.x + (Math.random() - 0.5) * 2 * off, p.y, p.z + (Math.random() - 0.5) * 2 * off);
       if (b.shotsHeard >= 3) b.engage(at, true);
       else if (b.state === 'search') b.point.copy(at);
-      else { b.duckT = Math.max(b.duckT, 0.2 + Math.random() * 0.3); b.lured = false; b.searchAlone(at, 30 + Math.random() * 10, 9); b.shout(['Shots! {dir}!', 'That was a gunshot!', 'Suppressed fire, {dir}!', 'Gunfire! {dir}!'], true); }
+      else { b.duckT = Math.max(b.duckT, 0.2 + Math.random() * 0.3); b.lured = false; b.searchAlone(at, 30 + Math.random() * 10, 9); b.shout(['Shots, {dir}!', 'That was a gunshot!', 'Suppressed fire, {dir}!', 'Gunfire, {dir}!'], true); }
     }
   }
   // Something made a noise. Everyone within earshot goes to look; loud noises put them on a hunt.
@@ -554,6 +554,7 @@ export class Campaign {
       if (t.kind === 'heli') this.newHeli(t); else if (was && t.restore) t.restore();
     }
     b.cleared = false;
+    for (const q of this.c4.list) if (!q.v && !q.host && Math.hypot(q.pos.x - p.x, q.pos.z - p.z) < p.half + 30 && !g.physics.raycast(_v.copy(q.pos).addScaledVector(q.n, 0.1), _d.copy(q.n).negate(), 0.3)) this.c4.drop(q); // (it was on a wreck that is gone)
     for (const s of G.members) this.muster(s);
     G.hot = G.flanking = G.shaken = false; G.searchUntil = G.waryUntil = -1; G.seenAt = -99; G.sirenAt = -999; G.check = null; G.radioAt = undefined;
     this.bodies = this.bodies.filter((s) => !G.members.includes(s));
@@ -1140,7 +1141,7 @@ export class Campaign {
       const q = c.t.parts.find((o) => !o.gone); if (q) { q.gone = true; this.goUp(c.t, q.pos); q.blow(false); }
       if (c.t.parts.some((o) => !o.gone)) c.at = g.time + 0.55; else this.chain.splice(i, 1);
     }
-    tend(); const cam = g.camera.position;
+    tend(g.time); const cam = g.camera.position;
     for (let i = this.burning.length - 1; i >= 0; i--) {
       const b = this.burning[i];
       if (g.time > b.until) { this.burning.splice(i, 1); continue; }

@@ -58,14 +58,19 @@ function* burn({ P, T }, drop, seed, rotor) {
   }
   yield;
   const n = at.length, g = new THREE.BufferGeometry(), pos = new Float32Array(n * 6), nor = new Float32Array(n * 6), col = new Float32Array(n * 6);
-  const put = (o, v, s, x, y, z) => { pos[o] = Q[v]; pos[o + 1] = Q[v + 1]; pos[o + 2] = Q[v + 2]; nor[o] = x; nor[o + 1] = y; nor[o + 2] = z; col[o] = K[v] * s; col[o + 1] = K[v + 1] * s; col[o + 2] = K[v + 2] * s; };
-  for (let i = 0; i < n; i += 3) {
+  // (shaded across the joins, as the skin it was, but for the edges its own shape has)
+  const M = new Float32Array(N * 3); for (let i = 0; i < n; i += 3) {
     const a = at[i] * 3, b = at[i + 1] * 3, d = at[i + 2] * 3, ux = Q[b] - Q[a], uy = Q[b + 1] - Q[a + 1], uz = Q[b + 2] - Q[a + 2], vx = Q[d] - Q[a], vy = Q[d + 1] - Q[a + 1], vz = Q[d + 2] - Q[a + 2];
-    let x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; const l = Math.hypot(x, y, z) || 1; x /= l; y /= l; z /= l;
-    const o = i * 3, w = (n + i) * 3; put(o, a, 1, x, y, z); put(o + 3, b, 1, x, y, z); put(o + 6, d, 1, x, y, z);
-    put(w, a, 0.55, -x, -y, -z); put(w + 3, d, 0.55, -x, -y, -z); put(w + 6, b, 0.55, -x, -y, -z); // (the inside, seen through the holes)
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; for (const v of [a, b, d]) { M[v] += x; M[v + 1] += y; M[v + 2] += z; }
   }
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('lay', new THREE.BufferAttribute(new Float32Array(n * 2).fill(LAY.chipped + 1), 1)); g.computeBoundingSphere();
+  for (let v = 0; v < N * 3; v += 3) { const l = Math.hypot(M[v], M[v + 1], M[v + 2]); if (l > 1e-9) { M[v] /= l; M[v + 1] /= l; M[v + 2] /= l; } else M[v + 1] = 1; }
+  yield;
+  const put = (o, v, s, k) => { for (let q = 0; q < 3; q++) { pos[o + q] = Q[v + q]; nor[o + q] = M[v + q] * k; col[o + q] = K[v + q] * s; } };
+  for (let i = 0; i < n; i += 3) {
+    const a = at[i] * 3, b = at[i + 1] * 3, d = at[i + 2] * 3, o = i * 3, w = (n + i) * 3; put(o, a, 1, 1); put(o + 3, b, 1, 1); put(o + 6, d, 1, 1);
+    put(w, a, 0.55, -1); put(w + 3, d, 0.55, -1); put(w + 6, b, 0.55, -1); // (the inside, seen through the holes)
+  }
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('lay', new THREE.BufferAttribute(new Float32Array(n * 2).fill(LAY.chipped + 1), 1)); g.computeBoundingSphere(); g.computeBoundingBox();
   g.userData.shift = (z) => (z > zb ? side * (z - zb) * 0.11 : 0); return g;
 }
 
@@ -80,11 +85,19 @@ function scorch(r, n = 1) { // the ground burnt black under it
 }
 
 // One that is never seen, so that its shader is made with all the others and not at the first blast (warm.js)
-export function ready(scene) { const s = scorch(1); s.receiveShadow = true; s.visible = false; scene.add(s); }
+export function ready(scene) { const s = scorch(1); s.receiveShadow = true; s.visible = false; scene.add(s); const q = new THREE.PlaneGeometry(0.1, 0.1); q.setAttribute('color', new THREE.BufferAttribute(new Float32Array(12).fill(1), 3)); const e = new THREE.Mesh(q, ember()); e.visible = false; scene.add(e); }
+
+// What a thermal sight shows of it: the hull white-hot, darker where the metal is thin and turned away.
+const ember = () => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+export function glow(h) {
+  const m = h.left.mesh, A = m.geometry.attributes, n = A.position.count, C = new Float32Array(n * 3), g = new THREE.BufferGeometry(); g.setAttribute('position', A.position);
+  for (let i = 0; i < n; i++) { const q = 0.55 + 0.3 * Math.abs(A.normal.getY(i)) + A.color.getX(i) * 0.9; C[i * 3] = C[i * 3 + 1] = C[i * 3 + 2] = Math.min(1, q); }
+  g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.boundingSphere = m.geometry.boundingSphere; const o = new THREE.Mesh(g, ember()); o.position.copy(m.position); o.rotation.copy(m.rotation); return o;
+}
 
 // Lays it there. boxes: [x, z, width, , depth] in its own space, where it may be solid (as tall as what is left there).
 function lay(W, g, { x, y, z, yaw, boxes, flat = false }) {
-  const m = new THREE.Mesh(g, vertexMat), A = g.attributes.position, n = A.count / 2, R = g.boundingSphere.radius, s = scorch(R * 0.95, flat ? 1 : 14), cols = [], cs = Math.cos(yaw), sn = Math.sin(yaw);
+  const m = new THREE.Mesh(g, vertexMat), A = g.attributes.position, n = A.count / 2, R = g.boundingSphere.radius, s = scorch(R * 0.95, flat ? 1 : 14), shape = { geo: new THREE.BufferGeometry(), m: null }, cols = [], cs = Math.cos(yaw), sn = Math.sin(yaw);
   const h = (u, v) => W.physics.groundAt(x + u * cs + v * sn, z - u * sn + v * cs, y + 1.2, 0.05), lie = (a, b) => Math.max(-0.35, Math.min(0.35, Math.atan2(a, b)));
   const pitch = flat ? 0 : lie(h(0, -2.2) - h(0, 2.2), 4.4), roll = flat ? 0 : lie(h(1.3, 0) - h(-1.3, 0), 2.6); // (on a slope it lies as the slope does)
   for (const o of [m, s]) { o.rotation.order = 'YXZ'; o.position.set(x, y + (o === s ? 0.065 : 0.02), z); o.rotation.set(o === s ? 0 : pitch, yaw, o === s ? 0 : roll); W.scene.add(o); W.cull(o, x, z, R); }
@@ -94,23 +107,25 @@ function lay(W, g, { x, y, z, yaw, boxes, flat = false }) {
     if (w < 0.55) continue; const cx = bx + g.userData.shift(bz), Y = []; for (let i = 0; i < n; i++) if (Math.abs(A.getX(i) - cx) < w / 2 && Math.abs(A.getZ(i) - bz) < d / 2) Y.push(A.getY(i));
     if (Y.length < 6) continue; Y.sort((a, b) => a - b); if (Y[Y.length * 0.1 | 0] > 1.7) continue; const top = Math.min(2.6, Y[Y.length * 0.85 | 0]); if (top < 0.35) continue;
     // a round post every so often along it, for whichever way it is turned; a box when it stands square
-    const X = x + cx * cs + bz * sn, Z = z - cx * sn + bz * cs, square = Math.abs(Math.sin(yaw * 2)) < 0.02, odd = Math.abs(sn) > 0.7, c = { kind: 'static', keep: true, minY: y - 0.3, maxY: y + top };
+    const X = x + cx * cs + bz * sn, Z = z - cx * sn + bz * cs, square = Math.abs(Math.sin(yaw * 2)) < 0.02, odd = Math.abs(sn) > 0.7, c = { kind: 'static', surf: 'metal', keep: true, shape, minY: y - 0.3, maxY: y + top };
     if (square) cols.push({ ...c, type: 'box', minX: X - (odd ? d : w) / 2, maxX: X + (odd ? d : w) / 2, minZ: Z - (odd ? w : d) / 2, maxZ: Z + (odd ? w : d) / 2 });
     else { const r = w / 2, k = Math.max(1, Math.round(d / w * 1.4)); for (let i = 0; i < k; i++) { const e = k > 1 ? (i / (k - 1) - 0.5) * (d - w) : 0; cols.push({ ...c, type: 'cyl', x: X + e * sn, z: Z + e * cs, r }); } }
   }
-  for (const c of cols) W.physics.add(c);
+  // for rounds and eyes it is no bigger than it looks
+  shape.geo.setAttribute('position', new THREE.BufferAttribute(A.array.slice(0, n * 3), 3)); shape.geo.userData.heap = true; m.updateMatrixWorld(true); shape.m = m.matrixWorld.clone();
+  const hi = y + g.boundingBox.max.y; for (const c of cols) { W.physics.add(c); c.reach = { minX: c.minX - 0.3, maxX: c.maxX + 0.3, minY: y - 0.2, maxY: hi + 0.2, minZ: c.minZ - 0.3, maxZ: c.maxZ + 0.3 }; }
   return { mesh: m, cols, remove() { for (const c of cols) if (c.alive) W.physics.remove(c); for (const o of [m, s]) { const i = W.culled.findIndex((e) => e.obj === o); if (i >= 0) W.culled.splice(i, 1); o.removeFromParent(); o.geometry.dispose(); } W.stirred++; } };
 }
 
 // Leaves it behind: at once, or (now = false) worked out over the next few frames, while the fireball hides the place.
-const jobs = [];
+const jobs = []; export const hot = new Set(); // hot: those that have just burnt, for a thermal sight (heat.js)
 export function leave(W, shape, o, now = true) {
-  const it = burn(shape, o.drop, o.seed || 1, o.rotor), h = { it, W, o, left: null, off: false, remove() { this.off = true; if (this.left) this.left.remove(); this.left = null; } };
+  const it = burn(shape, o.drop, o.seed || 1, o.rotor), h = { it, W, o, left: null, off: false, remove() { this.off = true; hot.delete(this); if (this.left) this.left.remove(); this.left = null; } };
   if (now) { let r; do r = it.next(); while (!r.done); h.left = lay(W, r.value, o); } else jobs.push(h); return h;
 }
-export function tend() { // (3 ms a frame, or one piece of the work if that takes longer)
+export function tend(time) { // (3 ms a frame, or one piece of the work if that takes longer)
   const t = performance.now(); while (jobs.length) {
-    const h = jobs[0]; if (h.off) { jobs.shift(); continue; } const r = h.it.next(); if (r.done) { jobs.shift(); h.left = lay(h.W, r.value, h.o); }
+    const h = jobs[0]; if (h.off) { jobs.shift(); continue; } const r = h.it.next(); if (r.done) { jobs.shift(); h.left = lay(h.W, r.value, h.o); h.at = time; hot.add(h); }
     if (performance.now() - t > 3) return;
   }
 }

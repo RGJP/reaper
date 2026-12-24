@@ -5,7 +5,9 @@ import { clamp } from './util.js';
 import { HALF } from './world.js';
 import { coarse } from './simplify.js';
 import { touching } from './spacing.js';
+import { FINE, SURF } from './surfdata.js';
 
+const MADE = ['-', ...[...SURF, ...FINE].map((s) => ({ corrugated: 'metal', paint: 'metal', tread: 'metal', chipped: 'metal', planks: 'wood', bark: 'wood', table: 'wood' })[s.name] || '-')]; // by the 'lay' of a drawn point (merge.js)
 export const CELL = 8;
 export const STEP = 0.5;
 export const BOUND = HALF - 3;
@@ -145,17 +147,19 @@ export class Physics {
     drawn.forEach((g, i) => { if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox; B.set([b.min.x, b.max.x, b.min.y, b.max.y, b.min.z, b.max.z], i * 6); });
     for (const c of list) {
       if (c.kind !== 'static' || c.shape) continue;
-      const x0 = c.minX - 0.1, x1 = c.maxX + 0.1, y0 = c.minY - 0.1, y1 = c.maxY + 0.1, z0 = c.minZ - 0.1, z1 = c.maxZ + 0.1, out = [];
+      const x0 = c.minX - 0.1, x1 = c.maxX + 0.1, y0 = c.minY - 0.1, y1 = c.maxY + 0.1, z0 = c.minZ - 0.1, z1 = c.maxZ + 0.1, out = [], made = {};
       for (let q = 0, o = 0; q < N; q++, o += 6) {
         if (B[o + 1] < x0 || B[o] > x1 || B[o + 3] < y0 || B[o + 2] > y1 || B[o + 5] < z0 || B[o + 4] > z1) continue; const g = drawn[q];
-        const P = g.attributes.position.array, I = g.index ? g.index.array : null, n = g.userData.lods ? g.userData.lods[0].count : I ? I.length : P.length / 3;
+        const P = g.attributes.position.array, L = g.attributes.lay && g.attributes.lay.array, I = g.index ? g.index.array : null, n = g.userData.lods ? g.userData.lods[0].count : I ? I.length : P.length / 3;
         for (let t = 0; t < n; t += 3) {
           const i = (I ? I[t] : t) * 3, j = (I ? I[t + 1] : t + 1) * 3, k = (I ? I[t + 2] : t + 2) * 3;
           if (Math.max(P[i], P[j], P[k]) < x0 || Math.min(P[i], P[j], P[k]) > x1 || Math.max(P[i + 1], P[j + 1], P[k + 1]) < y0 || Math.min(P[i + 1], P[j + 1], P[k + 1]) > y1 || Math.max(P[i + 2], P[j + 2], P[k + 2]) < z0 || Math.min(P[i + 2], P[j + 2], P[k + 2]) > z1) continue;
+          if (L) { const ax = P[j] - P[i], ay = P[j + 1] - P[i + 1], az = P[j + 2] - P[i + 2], bx = P[k] - P[i], by = P[k + 1] - P[i + 1], bz = P[k + 2] - P[i + 2], m = MADE[L[i / 3]] || '-'; if (Math.max(P[i + 1], P[j + 1], P[k + 1]) > c.minY + 0.4) made[m] = (made[m] || 0) + Math.min(4, Math.hypot(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx)); } // (not the ground it stands on)
           out.push(P[i], P[i + 1], P[i + 2], P[j], P[j + 1], P[j + 2], P[k], P[k + 1], P[k + 2]);
         }
       }
       if (!out.length) continue;
+      if (!c.surf) { let all = 0, top = null; for (const m in made) { all += made[m]; if (!top || made[m] > made[top]) top = m; } if (top && top !== '-' && made[top] > all * 0.4) c.surf = top; } // (and what a round strikes there: steel or wood)
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(out.length > 900 ? coarse(new Float32Array(out), 0.015) : new Float32Array(out), 3)); g.userData.heap = true; c.shape = { geo: g, m: id };
     }
   }
@@ -419,7 +423,8 @@ export class Physics {
           let th;
           // a collider padded out for walking can carry the true shape of what it stands for: rays
           // (bullets, eyes) test that instead, so nothing is hit in the air beside a trunk or over a boulder
-          if (c.shape) th = this._rayBox(c, o, d, best, tmpN) >= 0 || this._inside(c, o) ? this._rayShape(c, o, d, best, tmpN) : -1;
+          // (c.reach: the box that shape fills, where it is taller than what can be stood on. Several may share one shape: once is enough)
+          if (c.shape) { const b = c.reach || c; if (c.shape.ray === s) continue; if (this._rayBox(b, o, d, best, tmpN) >= 0 || this._inside(b, o)) { c.shape.ray = s; th = this._rayShape(c, o, d, best, tmpN); } else th = -1; }
           else if (c.type === 'cyl') th = this._rayCyl(c, o, d, best, tmpN);
           else if (c.type === 'box') th = this._rayBox(c, o, d, best, tmpN);
           else th = this._rayRamp(c, o, d, best, tmpN);

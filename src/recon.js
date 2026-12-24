@@ -31,6 +31,7 @@ function makePalm(glove) {
 const MARK_CONE = 0.07; // radians round the crosshair within which a man can be marked for the teammate
 const MARK_MAX = 30, MARK_RANGE = 170; // tags drawn at once in the drone's feed, and how far off the camera still makes a man out (map marks are unlimited)
 const DRONE = { hear: 7, hearT: 0.35, lose: 26, range: 140, speed: 13, boost: 21, brake: 7.5, hover: 1.4 }; // brake: m/s² coming home; hover: metres over the hand before the let-down
+const RUNGS = [-30, -20, -10, 0, 10, 20]; // degrees: the lines of the pitch scale on the drone's feed
 const PX_PER_DEG = 2.4, COMPASS_W = 340;
 
 const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _f = new THREE.Vector3(), _v = new THREE.Vector3();
@@ -108,7 +109,7 @@ export class Recon {
     const q = (s) => this.ui.querySelector(s);
     this.uiText = q('p'); this.uiOff = q('.off');
     this.ux = { clock: q('.clock'), mode: q('.mode'), sig: [...q('.sig').children], ladder: q('.ladder'), grid: q('.grid'), hdg: q('.hdg'), rng: q('.rng'), mk: q('.mk') };
-    this.ux.ladder.innerHTML = [-30, -20, -10, 0, 10, 20].map((d) => `<div style="top:${-d * 6}px"><span>${d}</span><hr><span>${d}</span></div>`).join('');
+    this.ux.ladder.innerHTML = RUNGS.map((d) => `<div style="top:${-d * 6}px"><span>${d}</span><hr><span>${d}</span></div>`).join(''); this.ux.rungs = [...this.ux.ladder.children];
     this.tick = 0;
   }
 
@@ -600,6 +601,8 @@ export class Recon {
   feedHud(pl, dr) {
     const u = this.ux, g = this.g;
     style(u.ladder, 'transform', `translateY(${(dr.pitch * 180 / Math.PI * 6).toFixed(0)}px)`);
+    // (its lines go out before they reach the compass above or what is written under the crosshair)
+    const top = 92 - u.ladder.parentElement.offsetHeight / 2; for (let i = 0; i < u.rungs.length; i++) { const y = (dr.pitch * 180 / Math.PI - RUNGS[i]) * 6; style(u.rungs[i], 'opacity', String(clamp(Math.min(34 - y, y - top) / 14, 0, 0.5).toFixed(2))); }
     if (this.tick % 8) return;
     const fl = dr.on ? g.time - dr.up : dr.t, s = Math.floor(fl);
     html(u.clock, `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`);

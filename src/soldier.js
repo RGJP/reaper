@@ -366,7 +366,7 @@ export class Soldier extends Actor {
     this.state = 'combat'; this.stateT = 0; this.path = null; this.cover = null; this.tactT = 0;
     this.called = !first; this.callT = 1.5;
     this.reactT = Math.max(this.reactT, (0.5 + this.rng() * 0.5) * this.prof.react);
-    if (first) { this.game.audio.spotted(); this.shout(['Contact, {dir}!', 'Contact! Contact {dir}!', 'Enemy {dir}!', 'There! {dir}!', 'Shooter, {dir}!'], true); }
+    if (first) { this.game.audio.spotted(); this.shout(['Contact, {dir}!', 'Contact! Contact {dir}!', 'Enemy {dir}!', 'There, {dir}!', 'Shooter, {dir}!'], true); }
   }
   get marksman() { return this.role === 'sniper' || !!(this.weapon && WEAPONS[this.weapon.id] && WEAPONS[this.weapon.id].scoped); }
   startSearch(p) {
