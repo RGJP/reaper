@@ -69,7 +69,7 @@ class Step {
     s.weapon = 'rifle'; b.setHeld('rifle', b.weapon);
   }
   // something is wrong: out of it, whatever he was doing
-  abort() { const was = this.c > (this.kind === 'out' ? 0.3 : this.far); this.finish(); if (was && this.seat < 2) this.w.v.doors[this.seat] = 1; if (this.kind === 'in' && !was) this.b.pos.copy(this.from); }
+  abort() { const at = this.b.pos.clone(), was = this.c > (this.kind === 'out' ? 0.3 : this.far); this.finish(); if (was && this.seat < 2) this.w.v.doors[this.seat] = 1; if (this.kind === 'in' && !was) this.b.pos.copy(at); else if (at.distanceToSquared(this.b.pos) < 9) this.b.slide = { by: at.sub(this.b.pos), k: 1 }; }
 }
 
 export class Visit {
