@@ -262,8 +262,8 @@ export class TacMap {
       const there = focus && C.dist(focus) < focus.poi.half + 25, marks = there ? focus.tasks.filter((k) => !k.done).map((k) => (k.kind === 'boss' ? focus.boss : k.pos)) : [lit.poi];
       if (there && cur && cur !== focus) marks.push(cur.poi);
       for (const p of marks) {
-        if (!p) continue; const q = rim(X(p.x), Y(p.z), full ? 16 : 9), r = full ? 6.5 : 3.4; // (a plain yellow dot, with a thin dark edge to stand out on any ground)
-        ctx.fillStyle = `rgb(${AMBER})`; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = full ? 1.5 : 1; ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, 7); ctx.fill(); ctx.stroke(); notch(q, r + 3, `rgb(${AMBER})`);
+        if (!p) continue; const q = rim(X(p.x), Y(p.z), full ? 16 : 9), r = full ? 4.5 : 2.5; // (a small plain yellow dot, with a thin dark edge to stand out on any ground)
+        ctx.fillStyle = `rgb(${AMBER})`; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = full ? 1.2 : 0.8; ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, 7); ctx.fill(); ctx.stroke(); notch(q, r + 3, `rgb(${AMBER})`);
       }
     }
 
@@ -308,8 +308,8 @@ export class TacMap {
     ctx.fillStyle = 'rgba(7,14,18,0.72)'; ctx.fillRect(x0, y0, w, rows.length * 17 + 10); ctx.textAlign = 'left';
     rows.forEach(([n, c, k], i) => {
       const a = x0 + 14, b = y0 + 14 + i * 17; if (k === 'bell') { this.bell(ctx, a, b, 0.62, false); ctx.fillStyle = '#e6e8e1'; ctx.fillText(n, a + 13, b + 3.5); return; } ctx.beginPath();
-      if (k === 'arrow') { ctx.moveTo(a, b - 6); ctx.lineTo(a + 5, b + 5); ctx.lineTo(a, b + 2.5); ctx.lineTo(a - 5, b + 5); } else if (k === 'dia') { ctx.moveTo(a, b - 5); ctx.lineTo(a + 5, b); ctx.lineTo(a, b + 5); ctx.lineTo(a - 5, b); } else if (k === 'tri') { ctx.moveTo(a, b - 5); ctx.lineTo(a + 5, b + 4); ctx.lineTo(a - 5, b + 4); } else if (k === 'box') ctx.rect(a - 2.5, b - 5, 5, 10); else ctx.arc(a, b, k === 'spot' ? 4.5 : 3, 0, 7);
-      ctx.closePath(); { ctx.fillStyle = c; ctx.fill(); ctx.strokeStyle = k === 'mine' ? '#ff785f' : k === 'spot' ? 'rgba(0,0,0,0.75)' : 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1; ctx.stroke(); }
+      if (k === 'arrow') { ctx.moveTo(a, b - 6); ctx.lineTo(a + 5, b + 5); ctx.lineTo(a, b + 2.5); ctx.lineTo(a - 5, b + 5); } else if (k === 'dia') { ctx.moveTo(a, b - 5); ctx.lineTo(a + 5, b); ctx.lineTo(a, b + 5); ctx.lineTo(a - 5, b); } else if (k === 'tri') { ctx.moveTo(a, b - 5); ctx.lineTo(a + 5, b + 4); ctx.lineTo(a - 5, b + 4); } else if (k === 'box') ctx.rect(a - 2.5, b - 5, 5, 10); else ctx.arc(a, b, k === 'spot' ? 4 : 3, 0, 7);
+      ctx.closePath(); ctx.fillStyle = c; ctx.fill(); ctx.strokeStyle = k === 'mine' ? '#ff785f' : k === 'spot' ? 'rgba(0,0,0,0.75)' : 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1; ctx.stroke();
       ctx.fillStyle = '#e6e8e1'; ctx.fillText(n, a + 13, b + 3.5);
     });
   }
