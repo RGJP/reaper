@@ -19,7 +19,7 @@ export function sign(lines, w, h, bg = '#24583a') {
   if (!m) {
     const c = document.createElement('canvas'); c.width = 512; c.height = Math.round(512 * h / w); const x = c.getContext('2d');
     x.fillStyle = bg; x.fillRect(0, 0, c.width, c.height); x.strokeStyle = '#e8eade'; x.lineWidth = 8; x.strokeRect(12, 12, c.width - 24, c.height - 24); x.fillStyle = '#f0f1e8'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    const row = (c.height - 48) / lines.length; lines.forEach((t, i) => { let s = Math.min(row * 0.8, 120); x.font = `bold ${s}px Arial, sans-serif`; while (x.measureText(t).width > 440 && s > 10) x.font = `bold ${(s -= 2)}px Arial, sans-serif`; x.fillText(t, 256, 24 + row * (i + 0.5)); });
+    const row = (c.height - 48) / lines.length; let top = 120; lines.forEach((t, i) => { let s = Math.min(row * 0.8, top); /* (no line larger than the one above it) */ x.font = `bold ${s}px Arial, sans-serif`; while (x.measureText(t).width > 440 && s > 10) x.font = `bold ${(s -= 2)}px Arial, sans-serif`; top = s; x.fillText(t, 256, 24 + row * (i + 0.5)); });
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; signs.set(key, (m = new THREE.MeshLambertMaterial({ map: t })));
   }
   return new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
@@ -69,7 +69,7 @@ export function buildOutpost(W, p) {
   for (const e of [-1, 1]) { box(C.basket2, e * (GATE + 0.6), -0.4, H, 1.24, 3.1, 1.5); put(P.sandbags(1.4, 2), e * (GATE + 0.6), H, 0, 2.7); }
   { const g = new THREE.Group(); P.box(g, COL.greyDark, 0.3, 1.1, 0.3, 0, 0.55, 0); for (let i = 0; i < 7; i++) P.box(g, i % 2 ? COL.white : GREEN, 0.09, 0.8, 0.09, 0, 1.4 + i * 0.8, 0); P.box(g, COL.greyDark, 0.35, 0.5, 0.25, 0, 0.75, -0.3); put(g, GATE - 0.3, H + 1.3); round(GATE - 0.3, H + 1.3, 0.2, 1.2); }
   for (const [x, z] of [[-2.6, H + 7], [2.6, H + 12]]) { put(P.barrier(), x, z); solid(x, z, 2.4, 0.95, 0.6); }
-  { const n = p.name.split(' ').pop(); for (const e of [-1, 1]) box(COL.wood, 7.4 + e * 1.5, -0.4, H + 1.1, 0.12, 3.3, 0.12); box(COL.wood, 7.4, 1.3, H + 1.2, 3.2, 1.5, 0.08, false); plate([`BANDIT CP ${n}`, 'VEYRA SECURITY FORCE'], 3.1, 1.4, 7.4, 2.05, H + 1.27, 0); }
+  { for (const e of [-1, 1]) box(COL.wood, 7.4 + e * 1.5, -0.4, H + 1.1, 0.12, 3.3, 0.12); box(COL.wood, 7.4, 1.3, H + 1.2, 3.2, 1.5, 0.08, false); plate([`CAMP ${p.camp}`, 'V.S.F.'], 3.1, 1.4, 7.4, 2.05, H + 1.27, 0); }
   for (const e of [-1, 1]) { bags(e * 5.2, H - 2.4, 2.6); bags(e * 6.6, H - 1.5, 1.9, true); }
 
   // ---- two towers, at opposite corners ----

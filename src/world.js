@@ -13,6 +13,7 @@ import { ROCKS } from './rockdata.js';
 import { dressHouse } from './facade.js';
 import { Rooms } from './rooms.js';
 import { dusty, paint, COL } from './props.js';
+import { Horizon, REACH } from './horizon.js';
 import { GUST_GLSL, Grass, bushFar, bushGeometry, fernGeometry, firFar, firGeometry, leafMaterial, leafyFar, leafyGeometry, paintFar, thin } from './flora.js';
 import { buildDesert } from './desert.js';
 import { Noise2D, fbm, smoothstep, clamp, lerp, mulberry32 } from './util.js';
@@ -37,7 +38,8 @@ const RES = 640, CS = (HALF * 2) / RES, W1 = RES + 1;
 const AREA = (CORE / 250) ** 2;
 // props are bucketed into squares this size so whole buckets can be culled at once
 const CHUNK = 80, SLICES = 32; // (of the sea)
-const TILE = 64; // terrain tile size in grid cells (RES must be a multiple)
+const OUT = 650; // how far off the few large things that stand apart (an objective, a lit window) are still drawn
+const TILE = 32; // (a side of land: horizon.js) terrain tile size in grid cells (RES must be a multiple)
 const f1 = (v) => v.toFixed(6); // a number written into a shader
 
 // ---------------- biomes ----------------
@@ -52,19 +54,19 @@ const earthy = (h) => { const c = C(h); c.getHSL(_hsl, THREE.SRGBColorSpace); co
 const LIE_MEAN = ['grass', 'litter', 'soil', 'sand'].map((n) => SURF[LAY[n]].mean.map((v, i) => v * [1.15, 1.25, 1.15][i])).map((m, i) => (i ? m : [m[0] * 0.78, m[1] * 1.06, m[2] * 0.8]));
 const BIOMES = [
   { label: 'Greenwood', ground: ['#74c94a', '#58b23c', '#3f8f33'], rock: '#8f959b', path: '#b9915f', shore: '#e6d39a',
-    trees: 0.42, bushes: 1, grass: 1, flowers: 1, grassTint: [1, 1, 1], fog: '#cfe7fa', fogNear: 240, fogFar: 820,
+    trees: 0.42, bushes: 1, grass: 1, flowers: 1, grassTint: [1, 1, 1], fog: '#cfe7fa', fogNear: 450, fogFar: 2600,
     bushCols: ['#4f9e35', '#5fae3c', '#3f8a30', '#6dbb43'], rockCol: ['#808285', '#8c8e93', '#76797d'] },
   { label: 'Frostpeaks', ground: ['#eef3f7', '#dfe8ef', '#c9d6e0'], rock: '#7d858c', path: '#c3cad2', shore: '#b9c2c9',
-    trees: 0.26, bushes: 0.35, grass: 0, flowers: 0, grassTint: [1, 1, 1], fog: '#e2ecf4', fogNear: 230, fogFar: 800,
+    trees: 0.26, bushes: 0.35, grass: 0, flowers: 0, grassTint: [1, 1, 1], fog: '#e2ecf4', fogNear: 420, fogFar: 2600,
     bushCols: ['#9fb6ab', '#b7c9c0', '#8aa597'], rockCol: ['#8d959c', '#a3abb2', '#7b848b'] },
   { label: 'Sunscar Desert', ground: ['#e7c88a', '#dcb06a', '#c99752'], rock: '#a57e60', path: '#c9a26b', shore: '#ead9a8',
-    trees: 0.035, bushes: 0.35, grass: 0.22, flowers: 0, grassTint: [1.7, 1.35, 0.7], fog: '#f1ddbb', fogNear: 280, fogFar: 900,
+    trees: 0.035, bushes: 0.35, grass: 0.22, flowers: 0, grassTint: [1.7, 1.35, 0.7], fog: '#f1ddbb', fogNear: 480, fogFar: 2600,
     bushCols: ['#a8915a', '#9c7e4a', '#b59d64'], rockCol: ['#a8805f', '#b48c69', '#957054'] },
   { label: 'Murkmire', ground: ['#5b7434', '#4b6430', '#3a4f26'], rock: '#6f7560', path: '#6e5a3e', shore: '#6e5a3e',
-    trees: 0.3, bushes: 1.4, grass: 1.1, flowers: 0.15, grassTint: [0.72, 0.85, 0.5], fog: '#b3bda9', fogNear: 110, fogFar: 520,
+    trees: 0.3, bushes: 1.4, grass: 1.1, flowers: 0.15, grassTint: [0.72, 0.85, 0.5], fog: '#b3bda9', fogNear: 220, fogFar: 1500,
     bushCols: ['#4a6a2c', '#56762f', '#3d5a26'], rockCol: ['#6f7a5a', '#5f6a4c', '#7b8466'] },
   { label: 'Emberwood', ground: ['#a9b44e', '#c3a84a', '#8f8a3a'], rock: '#8f8b86', path: '#b98a5a', shore: '#e0c994',
-    trees: 0.36, bushes: 1, grass: 1, flowers: 0.8, grassTint: [1.35, 1.05, 0.55], fog: '#ead9bf', fogNear: 240, fogFar: 820,
+    trees: 0.36, bushes: 1, grass: 1, flowers: 0.8, grassTint: [1.35, 1.05, 0.55], fog: '#ead9bf', fogNear: 450, fogFar: 2600,
     bushCols: ['#c9772e', '#d99a35', '#8faa3e', '#b5532a'], rockCol: ['#88857f', '#96928b', '#7a7770'] },
 ];
 for (const b of BIOMES) {
@@ -120,8 +122,8 @@ export const POIS = [
   // On the LANDS outside the square. late: they come after the rest in everything, and nothing that was there makes way for them.
   // Corvane's air base in the far north (airbase.js), and the two posts of the friendly forces (outpost.js)
   { ...base(AIRBASE, 'airbase', 205, -610, 100), r: 215, late: true, low: 10, high: 17 },
-  { name: 'BANDIT CP 1', x: 590, z: -320, half: 26, flat: 42, r: 80, type: 'cp', friendly: true, late: true, low: 5, high: 12 },
-  { name: 'BANDIT CP 2', x: -100, z: 560, half: 26, flat: 42, r: 80, type: 'cp', friendly: true, late: true, low: 5, high: 12 },
+  { name: 'BANDIT CP 1', camp: 'WARHORSE', x: 590, z: -320, half: 26, flat: 42, r: 80, type: 'cp', friendly: true, late: true, low: 5, high: 12 },
+  { name: 'BANDIT CP 2', camp: 'SENTINEL', x: -100, z: 560, half: 26, flat: 42, r: 80, type: 'cp', friendly: true, late: true, low: 5, high: 12 },
 ];
 // Land outside the square, as rounds that run together with it and with each other: the northern cape, the headland in the
 // east, the one in the south. x, z, radius.
@@ -206,11 +208,12 @@ class Pictures {
     const m = (this.mesh = new THREE.InstancedMesh(geo, mat, entries.length)); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(entries.length * 3), 3).setUsage(THREE.DynamicDrawUsage);
     m.castShadow = m.receiveShadow = false; m.frustumCulled = false; m.renderOrder = 8; m.matrixAutoUpdate = false; world.scene.add(m); this.fill(this.blocks);
   }
-  pick(p, fog, cam) {
+  pick(p, fog, cam, land) {
+    if (this.turn !== land.turn) { this.turn = land.turn; this.age = 60; }
     if (cam) _pf.setFromProjectionMatrix(_pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     const lim = (Math.min(this.maxDist || fog, fog) + CHUNK * 0.72) ** 2, on = this.on || (this.on = []); let miss = !cam; on.length = 0;
     // (those a little out of the picture are taken along, so that a turn does not hand the card a new list every frame)
-    for (const b of this.blocks) { b.d = (b.x - p.x) ** 2 + (b.z - p.z) ** 2; if (b.d >= lim) continue; if (cam) { b.ball.radius += 25; const w = _pf.intersectsSphere(b.ball); b.ball.radius -= 25; if (!w) continue; if (!miss && !b.in) miss = _pf.intersectsSphere(b.ball); } on.push(b); }
+    for (const b of this.blocks) { b.d = (b.x - p.x) ** 2 + (b.z - p.z) ** 2; if (b.d >= lim || !land.hasTrees(b.x, b.z)) continue; if (cam) { b.ball.radius += 25; const w = _pf.intersectsSphere(b.ball); b.ball.radius -= 25; if (!w) continue; if (!miss && !b.in) miss = _pf.intersectsSphere(b.ball); } on.push(b); }
     if (!miss && !this.stale && ++this.age < 60) return; this.age = 0;
     let key = ''; for (const b of on) key += b.id + ','; if (key === this.was && !this.stale) return; this.was = key; on.sort((a, b) => a.d - b.d); this.fill(on);
   }
@@ -279,7 +282,7 @@ export class World {
     this.stirred = this.passing = 0; // stirred goes up when anything that never moves comes, goes or changes; passing, with it, when that is only because he has moved
     this.culled = []; // { obj, x, z, r, maxDist }
     this.grassOn = true;
-    this.groves = []; this.pictures = [];
+    this.groves = []; this.pictures = []; this.horizon = new Horizon(HALF);
     this.cullTick = 0;
     this.time = 0;
 
@@ -440,7 +443,7 @@ export class World {
     }
     // out at sea the air is clear, a pale blue haze along the horizon whatever lies ashore
     const sea = smoothstep(15, -45, this.coastAt(x, z));
-    if (sea > 0) { outColor.lerp(this._sf || (this._sf = new THREE.Color('#cfe3f0')), sea * 0.8); near = lerp(near, 280, sea); far = lerp(far, 900, sea); }
+    if (sea > 0) { outColor.lerp(this._sf || (this._sf = new THREE.Color('#cfe3f0')), sea * 0.8); near = lerp(near, 480, sea); far = lerp(far, 2600, sea); }
     return { near, far, snow: w[SNOW] * (1 - sea) };
   }
 
@@ -742,6 +745,14 @@ export class World {
     return out;
   }
 
+  // The colours of the ground from afar: what the surfaces laid over it (see mat below) come to when they are too far off to be made out
+  farColors(col, nrm, lies) {
+    const out = col.slice(), n = W1 * W1; for (let i = 0; i < n; i++) {
+      const L = i * 4, snowy = Math.max(0, 1 - (lies[L] + lies[L + 1] + lies[L + 2] + lies[L + 3]) / 255), steep = 1 - smoothstep(0.60, 0.74 + 0.14 * snowy, nrm[i * 3 + 1]); if (steep <= 0) continue;
+      const bare = steep * snowy; const s = Math.sin(i * 12.9898) * 43758.5453, r = s - Math.floor(s), k1 = snowy > 0.5 && r > 0.86 ? 0.45 : 1, l = 0.8 + 0.4 * r; [0.1, 0.092, 0.085].forEach((v, k) => { out[i * 3 + k] = lerp(out[i * 3 + k], v, bare * k1) * lerp(1, l, steep); }); // (rough, and here and there a streak of snow)
+    }
+    return out;
+  }
   // The terrain is split into tiles so the GPU can skip the ones out of view. Normals come
   // from the shared height grid, so tile borders shade seamlessly.
   buildTerrain() {
@@ -838,8 +849,9 @@ export class World {
       mesh.receiveShadow = true; mesh.renderOrder = 20; // after what stands on it, which hides much of it
       this.scene.add(mesh);
       const half = (TILE * CS) / 2;
-      this.cull(mesh, -HALF + tx * CS + half, -HALF + tz * CS + half, half * 1.42);
+      this.cull(mesh, -HALF + tx * CS + half, -HALF + tz * CS + half, half * 1.42).side = true;
     }
+    this.horizon.ground(H, this.farColors(col, nrm, lies), nrm, W1, CS, SEA);
 
     // the bed of the sea past the edge of the grid, for as far out as it can still be made out through the water
     const OUT = [0, 5, 15, 35], K = OUT.length; this.strips = [];
@@ -929,7 +941,7 @@ export class World {
         }`,
     });
     this.skyUniforms = skyMat.uniforms;
-    this.sky = new THREE.Mesh(new THREE.SphereGeometry(1400, 32, 16), skyMat);
+    this.sky = new THREE.Mesh(new THREE.SphereGeometry(2900, 32, 16), skyMat);
     this.sky.renderOrder = 50; // after everything solid, so only the visible sky gets shaded
     this.scene.add(this.sky);
 
@@ -1038,7 +1050,7 @@ export class World {
 
   // The open sea: one flat sheet from the waterline out past the haze, in two parts (see mk above).
   buildSea(mk) {
-    const line = []; for (let v = -HALF; v <= HALF; v += 10) line.push(v); line.unshift(-2600, -1300); line.push(1300, 2600);
+    const line = []; for (let v = -HALF; v <= HALF; v += 10) line.push(v); line.unshift(-3700, -2200, -1300); line.push(1300, 2200, 3700); // (past the sky's own edge, wherever on the island one stands)
     const N = line.length, pos = [], at = new Map(), parts = [[], []];
     const vert = (i, j) => { const k = j * N + i; let v = at.get(k); if (v === undefined) { v = pos.length / 3; at.set(k, v); pos.push(line[i], SEA, line[j]); } return v; };
     for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) {
@@ -1065,7 +1077,7 @@ export class World {
   cull(obj, x, z, r, maxDist = null) {
     obj.matrixAutoUpdate = false; obj.updateMatrix(); // none of these ever move
     obj.layers.set(STILL); this.stirred++; // (so their shadows are drawn once: sunshadow.js)
-    const e = { obj, x, z, r, maxDist };
+    const e = { obj, x, z, r, maxDist, side: false }; // (side: it goes when its side of land is seen from afar, and horizon.js stands in for it)
     this.culled.push(e);
     return e;
   }
@@ -1091,7 +1103,7 @@ export class World {
       mesh.computeBoundingSphere();
       this.scene.add(mesh);
       const [cx, cz] = k.split(':').map(Number);
-      this.cull(mesh, (cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK, CHUNK * 0.72, maxDist);
+      this.cull(mesh, (cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK, CHUNK * 0.72, maxDist).side = !maxDist;
       out.push(mesh);
     }
     return out;
@@ -1648,7 +1660,7 @@ export class World {
       }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(lists.flat());
       let at = 0; g.userData.lods = lists.map((l, q) => { const o = { start: at, count: l.length, err: q ? errs[q - 1] * big : 0 }; at += l.length; return o; }); g.computeBoundingBox(); g.computeBoundingSphere();
-      const mesh = layered(new THREE.Mesh(g, mats[+k[0]])), s = g.boundingSphere; mesh.castShadow = mesh.receiveShadow = true; this.scene.add(mesh); this.cull(mesh, s.center.x, s.center.z, s.radius);
+      const mesh = layered(new THREE.Mesh(g, mats[+k[0]])), s = g.boundingSphere; mesh.castShadow = mesh.receiveShadow = true; this.scene.add(mesh); const [bx, bz] = k.split('|')[1].split(':').map((v) => (+v + 0.5) * CHUNK); Object.assign(this.cull(mesh, s.center.x, s.center.z, s.radius), { side: true, sx: bx, sz: bz }); this.horizon.stones(stones, bx, bz);
     }
   }
 
@@ -1801,7 +1813,7 @@ export class World {
       const entries = list.map((t) => ({ c: t.folCol, x: t.x, z: t.z, m: this.treeMatrix(t, m4).clone() }));
       const bare = { color: white, userData: { lay: LAY.bark } }; // (a dead tree is all bark)
       const join = (trunk, fol) => mergeGeometries([painted(trunk, bare), painted(fol, bare)]);
-      if (geo.near) this.plants(geo.near(), geo.far(), entries, 36, 260);
+      this.horizon.plants(kind, entries); if (geo.near) this.plants(geo.near(), geo.far(), entries, 36, 260);
       else this.instanced(join(geo.trunk, geo.fol), vertexMat, entries);
       for (const t of list) {
         // walking: a round post a bit wider than the trunk; rays: the tapering trunk itself
@@ -1859,7 +1871,7 @@ export class World {
       this.physics.addLeaves(x, this.heightAt(x, z) + sc * 0.35, z, sc * 1.25 * 0.94, sc * 0.85 * 0.94);
       bushes.push({ m: new THREE.Matrix4().compose(new THREE.Vector3(x, this.heightAt(x, z) + sc * 0.35, z), q, new THREE.Vector3(sc * 1.25, sc * 0.85, sc * 1.25)), c: cols[Math.floor(rng() * cols.length)], x, z });
     }
-    const inland = (e) => !e.beach; this.plants(bushGeometry(), bushFar(), bushes.filter(inland), 28, 200);
+    const inland = (e) => !e.beach; this.horizon.plants('bush', bushes.filter(inland)); this.plants(bushGeometry(), bushFar(), bushes.filter(inland), 28, 200);
     buildDesert(this, this.desertSpots, tufts.filter(inland), DESERT);
 
     // how much grass grows where (the numbers drawn here also keep the rest of the island in place)
@@ -1956,16 +1968,18 @@ export class World {
       const lam = mat.isMeshLambertMaterial || mat.isMeshStandardMaterial || mat.isMeshPhongMaterial;
       if (lam && !mat.transparent) { for (const g of geos) { this.markIndoor(g); this.markWall(g); } roomLit(mat); }
       for (const g of heaps(geos)) { // (lod.js: what is too small to see from where the camera is, is not drawn)
+        const solid = lam && !mat.transparent && !fine && !own; if (solid) this.horizon.built(g, g.boundingSphere.center.x, g.boundingSphere.center.z, this.houses);
         const mesh = trimmed(new THREE.Mesh(pack(g), mat)), c = g.boundingSphere;
         mesh.castShadow = mesh.receiveShadow = !mat.transparent; // sunlight comes in through glass
         this.scene.add(mesh);
-        const e = this.cull(mesh, c.center.x, c.center.z, c.radius, fine ? 140 : null); if (own) this.apart.list.push(e); if (!fine && !PHONE) e.walls = wallsFirst(mesh); // (a phone's chip sorts out by itself what hides what)
+        const e = this.cull(mesh, c.center.x, c.center.z, c.radius, fine ? 140 : null); e.side = solid || !!mat.transparent && !mat.isMeshBasicMaterial; if (own) this.apart.list.push(e); if (!fine && !PHONE) e.walls = wallsFirst(mesh); // (a phone's chip sorts out by itself what hides what)
       }
     }
-    this.parts.clear();
+    this.parts.clear(); this.horizon.finish(this.scene);
   }
 
-  update(dt, camPos, fogFar = 420, cam = null) {
+  // reach: how far off things are there in full (see horizon.js); zoom: through a magnifier
+  update(dt, camPos, fogFar = 420, cam = null, reach = REACH, zoom = null) {
     if (cam && this.grass) { cam.updateMatrixWorld(); for (const g of [this.grass, ...this.under]) g.pick(cam, this.ground || (this.ground = (x, z) => this.heightAt(x, z))); }
     this.time += dt; this.eye = camPos; this.haze = fogFar;
     for (const fn of this.animated) fn(this.time);
@@ -1974,13 +1988,14 @@ export class World {
     this.skyUniforms.uTime.value = this.time;
     for (const u of this.waterUniforms) u.value = this.time;
     this.sky.position.copy(camPos);
-    this.tend(camPos); for (const p of this.pictures) p.pick(camPos, fogFar, cam);
+    this.tend(camPos); const land = this.horizon; if (this.cullTick <= 0 || !!zoom !== this.zoomed) { this.zoomed = !!zoom; if (land.update(camPos, reach, zoom)) this.cullTick = 0; }
+    for (const p of this.pictures) p.pick(camPos, fogFar, cam, land);
     // distance culling: anything beyond the fog (or its own draw distance) is skipped entirely
     // (checked every few frames; what is hidden leaves the scene so nothing has to walk over it)
     if (this.cullTick-- <= 0) { this.cullTick = 5; for (const c of this.culled) {
-      const lim = Math.min(c.maxDist || fogFar, fogFar) + c.r, dx = c.x - camPos.x, dz = c.z - camPos.z;
+      const lim = c.maxDist ? Math.min(c.maxDist, fogFar) + c.r : c.side ? 1e4 : Math.min(c.obj.isMesh && c.r > 60 ? 1e4 : OUT, fogFar) + c.r, dx = c.x - camPos.x, dz = c.z - camPos.z;
       const d2 = dx * dx + dz * dz;
-      const on = d2 < lim * lim;
+      const on = d2 < lim * lim && (!c.side || land.isNear(c.sx ?? c.x, c.sz ?? c.z));
       c.obj.visible = on; if (c.walls) c.walls.visible = d2 < (WALLS + c.r) ** 2;
       if (on) { if (!c.obj.parent) this.scene.add(c.obj); } else if (c.obj.parent) this.scene.remove(c.obj);
       if (on !== c.on) { c.on = on; if (c.obj.castShadow && d2 < (75 + c.r) ** 2) { this.stirred++; this.passing++; } }

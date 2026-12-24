@@ -50,7 +50,8 @@ import { TOUCH, TouchControls } from './touch.js';
 import { lodReady, sortKinds, watch } from './lod.js';
 import { Pace } from './pace.js';
 import { HeadStart, Warmer } from './warm.js';
-import { BLEND, FAR, STILL, SunShadow, WINDOW, slimMap } from './sunshadow.js';
+import { BLEND, FAR, STILL, SunShadow, WIDE, WINDOW, slimMap } from './sunshadow.js';
+import { REACH } from './horizon.js';
 import { Skyline } from './skyline.js';
 
 // Muted, slightly cool film grade, done inside every material's own shader so it costs no extra pass.
@@ -74,7 +75,7 @@ THREE.ShaderChunk.tonemapping_fragment = `#if defined( TONE_MAPPING )
 			float sunNear = 1.0, sunWide = 1.0, wayOut = max( win.x, win.y ) * ${(1 / WINDOW).toFixed(6)};
 			#if NUM_DIR_LIGHT_SHADOWS > 2
 			if ( wayOut > ${BLEND.toFixed(2)} ) { // (the wide map, for what lies further off: sunshadow.js)
-				vec2 off = abs( vDirectionalShadowCoord[ 2 ].xy - vec2( directionalLightShadows[ 2 ].shadowIntensity, directionalLightShadows[ 2 ].shadowRadius ) ) * ${(640 / FAR).toFixed(4)};
+				vec2 off = abs( vDirectionalShadowCoord[ 2 ].xy - vec2( directionalLightShadows[ 2 ].shadowIntensity, directionalLightShadows[ 2 ].shadowRadius ) ) * ${(2 * WIDE / FAR).toFixed(4)};
 				float rim = max( off.x, off.y ); if ( rim < 1.0 ) sunWide = mix( getShadow( directionalShadowMap[ 2 ], directionalLightShadows[ 2 ].shadowMapSize, 1.0, directionalLightShadows[ 2 ].shadowBias, 1.0, vDirectionalShadowCoord[ 2 ] ), 1.0, smoothstep( 0.8, 1.0, rim ) );
 			}
 			#endif
@@ -86,6 +87,8 @@ THREE.ShaderChunk.tonemapping_fragment = `#if defined( TONE_MAPPING )
 // Two steady, filtered samples per shadow instead of five scattered ones: cleaner edges, and far cheaper.
 THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace(/\/\/ Use IGN to rotate[\s\S]*?\) \* 0\.2;/,
   'shadow = ( texture( shadowMap, vec3( shadowCoord.xy + vec2( 0.6, 0.25 ) * radius, shadowCoord.z ) ) + texture( shadowMap, vec3( shadowCoord.xy - vec2( 0.6, 0.25 ) * radius, shadowCoord.z ) ) ) * 0.5;');
+// Haze by how far off a thing is, not by how deep into the picture: the same all along the horizon.
+THREE.ShaderChunk.fog_vertex = THREE.ShaderChunk.fog_vertex.replace('- mvPosition.z', 'length( mvPosition.xyz )');
 const OWN = 2; // render layer of the player and what they ride
 
 // Hidden objects keep stale matrices until they are shown again; with thousands of props,
@@ -906,7 +909,7 @@ class Game {
       if (this.skyline) this.skyline.open(); // (seen from the air: nothing is left out)
       this.stage.update(dt);
       this.updateAtmosphere(dt, this.stage.high);
-      this.world.update(dt, this.camera.position, this.scene.fog.far, this.camera);
+      this.world.update(dt, this.camera.position, this.scene.fog.far, this.camera, REACH * this.viewScale);
       this.shadows(this.stage.focus);
       this.postOn(); this.post.begin(); this.renderer.render(this.scene, this.camera); this.post.end(this.stage.t);
       input.endFrame();
@@ -917,7 +920,8 @@ class Game {
     this.tutorial.update(dt);
     if (!paused) this.step(dt); else this.player.coinAim = this.player.fragAim = false;
     this.updateAtmosphere(dt, smoothstep(12, 90, this.camera.position.y - Math.max(0, this.world.heightAt(this.camera.position.x, this.camera.position.z)))); // (the haze lies low: from a helicopter or a parachute one sees over it)
-    this.world.update(dt, this.camera.position, this.seeFar, this.camera); // (what stands ashore stays ready for when a diver comes up)
+    this.world.update(dt, this.camera.position, this.seeFar, this.camera, REACH * this.viewNow, this.glass()); // (what stands ashore stays ready for when a diver comes up)
+    this.clearance();
     this.shadows(this.player.pos);
     const scoped = this.scope.active;
     if (scoped) this.scope.sync();
@@ -960,6 +964,22 @@ class Game {
     this.ownRide = ride;
   }
 
+  // What he looks through, if it magnifies: how many times, and how wide its picture is (horizon.js)
+  glass() {
+    const c = this.camera, half = (f) => Math.tan(f * Math.PI / 360), G = this._gl || (this._gl = { mag: 1, wide: 0, dir: new THREE.Vector3() }), V = this.view, on = this.scope.active, pip = !on && V.active && V.gun && V.gun.pipDisc && V.gun.pipDisc.visible;
+    const t = on ? half(this.scope.aim.fov) : pip ? half(c.fov) / V.pipZoom : half(c.fov); G.mag = 0.81 / t; if (G.mag < 1.2) return null;
+    G.wide = Math.atan(pip ? t * 0.6 : t * Math.hypot(1, c.aspect)); c.getWorldDirection(G.dir); return G;
+  }
+  // How near the lens anything is drawn. Depth is kept far finer the further off that begins, and from high up what lies flat on the
+  // ground (slabs, painted lines) would flicker against it: so as far off as there is nothing in the way.
+  clearance() {
+    const c = this.camera, p = c.position, W = this.world; let free = Math.min(4, p.y - W.heightAt(p.x, p.z)), k = 0.1; if (this.player.under || this.player.fp || this.state !== 'play') free = 0;
+    if (free > 0.7) { for (const q of this.physics.query(p.x - 3, p.z - 3, p.x + 3, p.z + 3)) { if (!q.alive) continue; const x = q.type === 'cyl' ? Math.max(0, Math.hypot(p.x - q.x, p.z - q.z) - q.r) : Math.hypot(Math.max(q.minX - p.x, 0, p.x - q.maxX), Math.max(q.minZ - p.z, 0, p.z - q.maxZ)), y = Math.max(q.minY - p.y, 0, p.y - q.maxY), d = Math.hypot(x, y); if (d < free) { free = d; if (free < 0.7) break; } }
+      const h = this.player.pos; free = Math.min(free, Math.max(0, Math.hypot(h.x - p.x, h.y + 1 - p.y, h.z - p.z) - (this.player.riding ? 5 : this.player.chute ? 2.4 : 1))); }
+    if (free > 2.6) k = 0.8; else if (free > 1.4) k = 0.4; else if (free > 0.7) k = 0.2;
+    if (c.near !== k) { c.near = k; c.updateProjectionMatrix(); }
+  }
+
   // Each biome has its own haze (misty swamp, bright desert...) that blends as you travel.
   updateAtmosphere(dt, high = 0) { // high: how far the haze is pushed back for a view from the air
 
@@ -967,13 +987,13 @@ class Game {
     const k = dt > 0 ? 1 - Math.exp(-1.5 * dt) : 1;
     const local = this.world.fogAt(cam.x, cam.z, this._fogC || (this._fogC = new THREE.Color()));
     this.fogBase.lerp(this._fogC, k);
-    this.fogNear = lerp(this.fogNear ?? local.near, lerp(local.near, 320, high), k);
-    this.fogFar = lerp(this.fogFar ?? local.far, lerp(local.far, 1100, high), k);
-    const fog = this.scene.fog, vs = (this.viewNow = lerp(this.viewNow ?? this.viewScale, this.viewScale, k)); // the view distance setting pulls the haze closer
+    this.fogNear = lerp(this.fogNear ?? local.near, lerp(local.near, 600, high), k);
+    this.fogFar = lerp(this.fogFar ?? local.far, lerp(local.far, 2600, high), k);
+    const fog = this.scene.fog; this.viewNow = lerp(this.viewNow ?? this.viewScale, this.viewScale, k); // (how far things are drawn in full: the haze has nothing to do with it)
     fog.color.copy(this.fogBase);
     if (this.tod && this.tod.fk) fog.color.lerp(this.todFog, this.tod.fk);
     const wx = this.wx;
-    fog.near = this.fogNear * vs; fog.far = this.fogFar * vs;
+    fog.near = this.fogNear; fog.far = this.fogFar;
     // the weather's haze takes the light of the hour: grey cloud by day, but the same murk is near black
     // at night, never a pale wall on the horizon
     if (wx && wx.fk) {

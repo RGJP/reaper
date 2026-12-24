@@ -99,6 +99,9 @@ one sheet (`src/flora.js`), the clouds are from photographed skies (`scripts/bak
 layers of photographed fibre (`src/beasts.js`), and distant trees are pictures of the near ones taken at load. The Performance
 preset loads the surfaces at half size and leaves out the finishing pass.
 
+One sees right across the island: within about 250 m everything is drawn in full, and beyond that each 80 m square of land is one plain,
+untextured lump of ground, trees and buildings, all of them drawn in two calls (`src/horizon.js`). A scope brings back the real thing where it points.
+
 ## Running
 
 ```sh

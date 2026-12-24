@@ -129,9 +129,9 @@ export function buildDesert(world, spots, tufts, DESERT) {
 
   // drawn near and far, in two lots: the tall, and the low
   const time = world.leafMat.userData.time;
-  for (const [from, to, reach, most, maxDist] of [[0, BIG, 40, 40, null], [BIG, KIND.length, 20, 90, null]]) {
+  for (const [from, to, reach, most, maxDist] of [[0, BIG, 40, 40, null], [BIG, KIND.length, 20, 90, 170]]) {
     const band = reach * 0.35, near = material(true, reach, band, time), far = material(false, reach, band, time), shadow = new THREE.MeshLambertMaterial({ map: sheet, alphaTest: 0.4, side: THREE.DoubleSide });
-    world.picture(crossed(), far, list.slice(from, to).flat(), maxDist);
+    world.picture(crossed(), far, list.slice(from, to).flat(), maxDist); if (!from) world.horizon.plants('desert', list.slice(0, BIG).flat(), (e, c) => c.setRGB((e.c.r % 1) * 2, e.c.g * 2, e.c.b * 2));
     for (let k = from; k < to; k++) if (list[k].length) world.grove(geos[k], near, k < 13 ? crossed(k) : null, shadow, list[k], reach, band, most, from >= BIG);
   }
   world.desertCount = list.map((l) => l.length);

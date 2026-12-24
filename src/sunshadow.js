@@ -21,8 +21,8 @@ export function slimMap(n) {
 // before one walks up to it. Over the last metres of the window the one gives way to the other (BLEND, a share of the window), and
 // the wide one fades out at the end of its reach. It is drawn a few things a frame into a map that nobody sees yet, and shown
 // when it is whole: walking never waits for it.
-export const FAR = 250, BLEND = 0.8;
-const WIDE = 320, STEP = 45, BATCH = 14;
+export const FAR = 220, BLEND = 0.8, WIDE = 290; // (FAR: no further than things are there in full, horizon.js)
+const STEP = 45, BATCH = 14;
 class WideShadow {
   constructor(renderer, light, world) {
     this.r = renderer; this.light = light; this.world = world; this.X = new THREE.Vector3(1, 0, 0); this.Y = new THREE.Vector3(0, 1, 0); this.dir = new THREE.Vector3(); this.at = new THREE.Vector3(1e9, 0, 0); this.job = null; this.seen = -1; this.size = 0; this.age = 0; this.trees = [];

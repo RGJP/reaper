@@ -220,7 +220,7 @@ export class Wreckage {
     }
     this.blank(N, geo, i, from, to, I);
   }
-  blank(N, geo, i, from, to, I) { N.edits.push([geo, i, from, I.slice(from, to)]); I.fill(I[from], from, to); geo.index.addUpdateRange(from, to - from); geo.index.needsUpdate = true; geo.userData.cut.dead[i] = 1; }
+  blank(N, geo, i, from, to, I) { N.edits.push([geo, i, from, I.slice(from, to)]); I.fill(I[from], from, to); geo.index.addUpdateRange(from, to - from); geo.index.needsUpdate = true; geo.userData.cut.dead[i] = 1; this.g.world.horizon.piece(geo, i, true); }
   tray(N, mesh, S) {
     const key = mesh.material.uuid + '|' + S.sizes.join(); N.trays = N.trays || new Map(); let T = N.trays.get(key);
     if (!T) N.trays.set(key, (T = { mesh, S, rows: [], upto: [], size: [] })); return T;
@@ -249,7 +249,7 @@ export class Wreckage {
       for (const [k, size] of T.S.sizes) { const a = new Float32Array(n * size), o = T.S.pos[k]; for (let i = 0; i < n; i++) for (let q = 0; q < size; q++) a[i * size + q] = T.rows[i][o + q]; geo.setAttribute(k, new THREE.BufferAttribute(a, size)); }
       const ix = n > 65535 ? new Uint32Array(n) : new Uint16Array(n); for (let i = 0; i < n; i++) ix[i] = i; geo.setIndex(new THREE.BufferAttribute(ix, 1)); geo.computeBoundingBox(); geo.computeBoundingSphere();
       geo.userData.cut = { size: Float32Array.from(T.size), upto: Uint32Array.from(T.upto) };
-      const m = new THREE.Mesh(geo, T.mesh.material), c = geo.boundingSphere; m.castShadow = T.mesh.castShadow; m.receiveShadow = T.mesh.receiveShadow; m.renderOrder = T.mesh.renderOrder; W.scene.add(m); W.cull(m, c.center.x, c.center.z, c.radius, was ? was.maxDist : null); N.added.push(m);
+      const m = new THREE.Mesh(geo, T.mesh.material), c = geo.boundingSphere; m.castShadow = T.mesh.castShadow; m.receiveShadow = T.mesh.receiveShadow; m.renderOrder = T.mesh.renderOrder; W.scene.add(m); { const e = W.cull(m, c.center.x, c.center.z, c.radius, was ? was.maxDist : null); if (was) Object.assign(e, { side: was.side, sx: was.sx ?? was.x, sz: was.sz ?? was.z }); } N.added.push(m);
     }
     N.trays = null;
   }
@@ -287,7 +287,7 @@ export class Wreckage {
   undo(N) {
     const g = this.g, W = g.world, ph = g.physics;
     for (const m of N.added) { const i = W.culled.findIndex((c) => c.obj === m); if (i >= 0) W.culled.splice(i, 1); m.removeFromParent(); m.geometry.dispose(); }
-    for (let k = N.edits.length - 1; k >= 0; k--) { const [geo, i, from, was] = N.edits[k]; geo.index.array.set(was, from); geo.index.addUpdateRange(from, was.length); geo.index.needsUpdate = true; geo.userData.cut.dead[i] = 0; }
+    for (let k = N.edits.length - 1; k >= 0; k--) { const [geo, i, from, was] = N.edits[k]; geo.index.array.set(was, from); geo.index.addUpdateRange(from, was.length); geo.index.needsUpdate = true; geo.userData.cut.dead[i] = 0; W.horizon.piece(geo, i, false); }
     for (const c of N.put) ph.remove(c); for (const c of N.took) if (!c.alive && !N.put.includes(c)) ph.add(c);
     for (const T of N.trees) { for (const [e, m] of T.es) { e.m = m; if (e.block) { if (!e.up) e.block.put(e, m); } else { e.mesh.setMatrixAt(e.i, m); e.mesh.instanceMatrix.needsUpdate = true; } } for (const [k, l] of T.leaves) ph.leaves.get(k).push(l); for (const G of W.groves) if (T.es.some(([e]) => e.block && G.entries.includes(e)) && !(W.todo || (W.todo = [])).includes(G)) W.todo.push(G); }
     for (const [o, m, y] of N.fell) if (!o.gone) m.position.y = o.pos.y = y;
@@ -301,6 +301,6 @@ export class Wreckage {
   // Anywhere else, or at a site still held: once he is far off and looking another way
   update(dt) {
     if (!this.sites.length || (this.t -= dt) > 0) return; this.t = 1; const g = this.g, pl = g.player.pos, cam = g.camera.position, d = g.camera.getWorldDirection(new THREE.Vector3());
-    this.rebuild((s) => s.every((N) => { const x = N.p.x - cam.x, z = N.p.z - cam.z, l = Math.hypot(x, z); return Math.hypot(N.p.x - pl.x, N.p.z - pl.z) > AWAY + N.r && l > AWAY + N.r && ((x * d.x + z * d.z) / l < 0.2 || l > g.scene.fog.far + N.r); }));
+    this.rebuild((s) => s.every((N) => { const x = N.p.x - cam.x, z = N.p.z - cam.z, l = Math.hypot(x, z); return Math.hypot(N.p.x - pl.x, N.p.z - pl.z) > AWAY + N.r && l > AWAY + N.r && ((x * d.x + z * d.z) / l < 0.2 || l > 420 + N.r); }));
   }
 }
