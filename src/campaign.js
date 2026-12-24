@@ -1207,7 +1207,7 @@ export class Campaign {
   notify(key) {
     this.pending = key;
     const what = key === 'intro' ? 'Mission orders' : key.startsWith('debrief') ? 'New intelligence' : 'Site briefing';
-    setTimeout(() => this.g.hud.toast(TOUCH ? `${what}: tap the objective to read` : `${what}: press J to read`, 5), key === 'intro' ? 2500 : 900);
+    setTimeout(() => this.g.hud.toast(TOUCH ? `${what}: tap OBJECTIVES to read` : `${what}: press J to read`, 5), key === 'intro' ? 2500 : 900);
   }
   showCard(key) {
     const h = this.cardHTML(key);
@@ -1226,7 +1226,8 @@ export class Campaign {
     return `<em class="tag">${OP} // ${s.tag}</em><h3>${b.name}</h3>${this.briefHTML(b)}${foot}`;
   }
   briefHTML(b) {
-    const s = site(b.name), tasks = b.tasks.map((t) => `<li class="${t.done ? 'done' : ''}"><b>${t.label}</b>${why(b.name, t.kind)}</li>`).join('');
+    const now = (t) => { const n = t.done ? '' : t.armed ? 'charge set' : t.note || (t.after && !t.after.done ? 'after the keys' : ''); return n ? ` <em>${n}</em>` : ''; }; // where it stands
+    const s = site(b.name), tasks = b.tasks.map((t) => `<li class="${t.done ? 'done' : ''}"><b>${t.label}${now(t)}</b>${why(b.name, t.kind)}</li>`).join('');
     return `<h5>Situation</h5><p>${s.sit}</p>${s.gain ? `<h5>What it changes</h5><p>${s.gain}</p>` : ''}${this.approachHTML(b)}<h5>Objectives</h5><ul>${tasks}</ul><p class="sign">${HANDLER}: ${s.word}</p>`;
   }
   // what clearing it turned up, and how the count of shells stands
@@ -1276,11 +1277,8 @@ export class Campaign {
     style(this.panel, 'display', show && (b || this.open()) ? 'block' : 'none');
     if (this.cardT > 0 && this.cardKey.startsWith('brief')) html(this.cardEl, this.cardHTML(this.cardKey)); // ticks objectives off as they go
     this.cardEl.classList.toggle('show', g.state === 'play' && this.cardT > 0);
-    if (show && !b) html(this.panel, `<h4>No active mission</h4><small>${this.pending ? `${TOUCH ? '' : '<b>J</b> '}<span class="new">New intel</span>${TOUCH ? ' · tap to read' : ''}` : TOUCH ? 'Tap to choose one on the map' : '<b>M</b> choose one on the map'}</small>`);
-    if (show && b) {
-      const wait = (t) => (t.note ? ` <em>${t.note}</em>` : t.after && !t.after.done ? ' <em>after the keys</em>' : '');
-      html(this.panel, `<h4>${b.name}</h4>` + b.tasks.map((t) => `<p class="${t.done ? 'done' : ''}">${t.label}${t.armed && !t.done ? ' <em>charge set</em>' : wait(t)}</p>`).join('') + (TOUCH ? (this.pending ? '<small><span class="new">New intel</span> · tap to read</small>' : '') : `<small><b>J</b> ${this.pending ? '<span class="new">new intel</span>' : 'briefing'}</small>`));
-    }
+    // only a button: what there is to do is on the card it opens. A dot on it: something new to read
+    if (show) { html(this.panel, `${TOUCH ? '' : '<b>J</b>'}Objectives`); this.panel.classList.toggle('new', !!this.pending); }
     // no words for how alert they are: the map's markers say it (and the shooting does), as in life
     style(this.alertEl, 'display', 'none');
   }

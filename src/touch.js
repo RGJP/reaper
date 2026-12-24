@@ -99,17 +99,17 @@ export class TouchControls {
     if (cr && cr.width && x >= cr.left && x <= cr.right && y >= cr.top && y <= cr.bottom) {
       this.ptr.set(e.pointerId, { kind: 'card', card, y0: y, st: card.scrollTop, moved: false }); return;
     }
-    // the HUD under the finger: hotbar slots, the minimap, the motorbike badge, the objective panel
-    const hit = (q) => {
+    // the HUD under the finger: hotbar slots, the minimap, the motorbike badge, the objectives button
+    const hit = (q, m = 0) => {
       const r = q && q.getBoundingClientRect();
-      return r && r.width && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom && getComputedStyle(q).visibility !== 'hidden';
+      return r && r.width && x >= r.left - m && x <= r.right + m && y >= r.top - m && y <= r.bottom + m && getComputedStyle(q).visibility !== 'hidden';
     };
     // the minimap opens the map (a tap on the open map closes it: TacMap.press)
     if (!hud.mapOpen && !this.g.recon.drone.on && hit(document.getElementById('minimap'))) { this.tap('KeyM'); return; }
     if (!hud.mapOpen && !this.g.recon.drone.on) {
       for (const s of document.querySelectorAll('#hotbar .slot[data-i]')) if (hit(s)) { this.tap(SLOT_KEYS[+s.dataset.i]); return; }
       if (hit(document.getElementById('bikeAb'))) { this.tap('KeyB'); return; }
-      if (hit(document.querySelector('.objective'))) { this.tap('KeyJ'); return; }
+      if (hit(document.querySelector('.objective'), 10)) { this.tap('KeyJ'); return; }
     }
     // on the open map: one finger drags it, two bring it closer, a tap picks a site or closes it. The missions beside it scroll
     if (hud.mapOpen && hud.map.missions.hit(x, y)) { const m = hud.map.missions.el; this.ptr.set(e.pointerId, { kind: 'card', board: true, card: m, sx: x, sy: y, y0: y, st: m.scrollTop, moved: false }); return; }

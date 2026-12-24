@@ -217,11 +217,10 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font
 .droneui p { position: absolute; left: 0; right: 0; bottom: 104px; margin: 0; text-align: center; font-size: 11px; opacity: 0.85; } .droneui p b { color: #e0a63a; }
 
 /* ---- REAPER ---- */
-.objective { position: absolute; left: 24px; top: 20px; width: 270px; padding: 10px 14px; background: linear-gradient(90deg, rgba(12, 15, 14, 0.7), rgba(12, 15, 14, 0.25)); border-left: 2px solid #e0a63a; display: none; }
-.objective h4 { font-size: 15px; letter-spacing: 1.5px; text-transform: uppercase; font-weight: 600; } .objective h4 em { display: block; font-style: normal; font-size: 11px; font-weight: 400; opacity: 0.7; letter-spacing: 0.8px; margin: 1px 0 6px; }
-.objective p { position: relative; padding-left: 18px; font-size: 13px; line-height: 20px; font-weight: 400; } .objective p::before { content: ""; position: absolute; left: 2px; top: 6px; width: 7px; height: 7px; border: 1px solid #e0a63a; transform: rotate(45deg); }
-.objective p.done { opacity: 0.5; text-decoration: line-through; } .objective p.done::before { background: #e0a63a; } .objective p em { font-style: normal; color: #e0703a; }
-.objective small { display: block; margin-top: 6px; font-size: 11px; opacity: 0.6; font-weight: 400; } .objective small b { color: #e0a63a; }
+/* the objectives: a small button, top left, that opens the card */
+.objective { position: absolute; left: 24px; top: 20px; padding: 7px 12px; background: rgba(12, 15, 14, 0.45); border: 1px solid rgba(230, 232, 225, 0.35); color: #e6e8e1; font-size: 11.5px; line-height: 14px; font-weight: 600; letter-spacing: 1.6px; text-transform: uppercase; white-space: nowrap; display: none; }
+.objective b { color: #e0a63a; margin-right: 7px; } .objective.new::after { content: ""; position: absolute; right: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%; background: #e0a63a; }
+.card li em { font-style: normal; font-weight: 400; color: #e0703a; }
 .alert { position: absolute; left: 50%; top: 54px; transform: translateX(-50%); padding: 2px 14px; font-size: 12px; letter-spacing: 2.5px; background: rgba(12, 15, 14, 0.62); color: #cfd2c8; display: none; }
 .alert.l1 { color: #f1efe4; } .alert.l2 { color: #e0a63a; } .alert.l3 { color: #fff; background: rgba(150, 38, 24, 0.85); }
 .pin { position: absolute; left: 0; top: 0; display: none; } .pin i { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; transform: rotate(45deg); border: 2px solid #e0a63a; background: rgba(12, 15, 14, 0.45); }
@@ -253,7 +252,6 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font
 .card small { display: block; font-size: 11px; opacity: 0.55; margin-top: 4px; } .card small b { color: #e0a63a; }
 #endscreen .story { max-width: 560px; margin: 14px auto 4px; text-align: left; font-size: 14px; line-height: 1.5; opacity: 0.9; }
 #endscreen .story p { margin: 0 0 8px; } #endscreen .story .sign { font-style: italic; color: #e6c88a; }
-.objective small .new { color: #e6c88a; opacity: 1; font-weight: 500; }
 #hud.dronecam #topright, #hud.dronecam #vitals, #hud.dronecam #rightbottom, #hud.dronecam #ammo, #hud.dronecam #hotbar, #hud.dronecam .objective, #hud.dronecam .kit, #hud.dronecam .pin, #hud.dronecam #prompt, #hud.dronecam #loc { visibility: hidden; }
 .droneui .off { position: absolute; inset: 0; background: #050605; opacity: 0; display: flex; align-items: center; justify-content: center; } .droneui .off span { font-size: 14px; letter-spacing: 3px; opacity: 0.7; }
 
@@ -297,10 +295,7 @@ html.touch #nvg i, html.touch #nvg::after { display: none; } /* (a phone has it 
 #hotbar { gap: 2px; }
 .slot { width: 42px; height: 30px; } .slot.sel { border-bottom-width: 3px; }
 .slot .ic { width: 30px; height: 19px; } .slot .k { font-size: 8px; } .slot .cnt { font-size: 10px; }
-.objective { left: 18px; top: 14px; width: 220px; padding: 7px 10px; }
-.objective h4 { font-size: 12.5px; } .objective h4 em { font-size: 9.5px; margin-bottom: 4px; }
-.objective p { font-size: 11px; line-height: 16px; padding-left: 15px; } .objective p::before { top: 5px; width: 5px; height: 5px; }
-.objective small { font-size: 9.5px; }
+.objective { left: 18px; top: 14px; }
 .kit { left: 18px; bottom: 40px; font-size: 9.5px; } .kit span { padding: 1px 5px; }
 .toast, #prompt { font-size: 12px; } .toast { padding: 3px 10px; } #prompt { padding: 6px 12px; }
 #toasts { bottom: 150px; }
@@ -494,7 +489,7 @@ html.touch .slot.empty, html.touch .slot .k { display: none; }
 html.touch #vitals { left: calc(152px + env(safe-area-inset-left, 0px)); right: calc(236px + env(safe-area-inset-right, 0px)); margin: 0 auto; bottom: 8px; width: 170px; transform: none; opacity: 0.85; }
 html.touch #bleed { top: -92px; }
 html.touch .kit { display: none !important; }
-html.touch .objective { left: calc(12px + env(safe-area-inset-left, 0px)); top: 10px; transform: scale(0.82); transform-origin: top left; }
+html.touch .objective { left: calc(12px + env(safe-area-inset-left, 0px)); top: 10px; }
 /* the briefing: centred under the compass, smaller type, and it scrolls (touch.js drags it; a tap closes it) */
 html.touch .card { left: 50%; top: 50px; width: min(470px, 60vw); max-height: calc(100vh - 150px); overflow-y: auto; overscroll-behavior: contain;
   padding: 10px 14px 8px; transform: translate(-50%, 8px); background: rgba(10, 13, 12, 0.88); }
