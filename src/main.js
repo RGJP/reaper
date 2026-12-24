@@ -192,7 +192,8 @@ function settingsHTML() {
     return `<label><span>${d.label}</span>${ctl}</label>`;
   };
   const mine = (d) => !d.only || d.only === (TOUCH ? 'touch' : 'mouse');
-  return GROUPS.map((gr) => `<div class="sgroup"><h4>${TOUCH && gr === 'Mouse & aim' ? 'Aim' : gr}</h4>${SETTINGS.filter((d) => d.group === gr && mine(d)).map(row).join('')}</div>`).join('');
+  return GROUPS.map((gr) => `<div class="sgroup"><h4>${TOUCH && gr === 'Mouse & aim' ? 'Aim' : gr}</h4>${SETTINGS.filter((d) => d.group === gr && mine(d)).map(row).join('')}</div>`).join('')
+    + '<p class="credit">Diver breathing: “Laitesukellus, kuplat” by YleArkisto (Finnish Broadcasting Company), freesound.org/s/349215, CC BY 4.0, cut and cleaned up.</p>';
 }
 // Controls by what they are for, drawn as key caps.
 const CONTROL_GROUPS = [

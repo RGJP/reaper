@@ -624,3 +624,5 @@ html.touch #clock24 { left: calc(10px + env(safe-area-inset-left)); bottom: calc
 #missions p { margin: 0 0 0.5em; } #missions .sign { font-style: italic; color: #e6c88a; }
 #missions ul { list-style: none; margin: 0; padding: 0; } #missions li { margin-bottom: 0.5em; opacity: 0.9; } #missions li b { display: block; font-weight: 600; } #missions li.done { opacity: 0.5; } #missions li.done b { text-decoration: line-through; }
 html.touch #missions { left: calc(8px + env(safe-area-inset-left, 0px)); top: 8px; max-height: calc(100vh - 16px); font-size: 12px; padding: 0.8em 0.9em; }
+
+.settings .credit { margin: 14px 0 4px; font-size: 11px; line-height: 1.4; opacity: 0.45; }

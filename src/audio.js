@@ -1,4 +1,4 @@
-// WebAudio sound effects. Real recordings where we have them (public/sfx, all CC0: the Free Firearm
+// WebAudio sound effects. Real recordings where we have them (public/sfx, CC0 but for the diver: the Free Firearm
 // Sound Library, Kenney's Impact Sounds, OpenGameArt reload foley), procedural sound otherwise and
 // until the files have loaded.
 const SYNTH = false; // procedural sound is off: only recordings play. true brings it back.
@@ -20,6 +20,7 @@ const SFX = {
   hit_plate: ['hit_plate0', 'hit_plate1', 'hit_plate2'], hit_metal: ['hit_metal0', 'hit_metal1', 'hit_metal2'], glass: ['glass0', 'glass1', 'glass2'],
   drone_loop: ['drone_loop.wav'], drone_up: ['drone_up'], // a quadcopter: a seamless loop of it flying, and its rotors spinning up
   heli_loop: ['heli_loop.wav'], minigun_loop: ['minigun_loop.wav'], minigun_stop: ['minigun_stop'], // a Huey gunship; an M134 firing and spinning down
+  dive_in: [0, 1, 2, 3, 4].map((i) => 'dive_in' + i), dive_out: [0, 1, 2, 3, 4].map((i) => 'dive_out' + i), // a real diver on a tank of air: in through the regulator, out in bubbles (YleArkisto, CC BY 4.0: scripts/cut_dive.py)
   boat_idle: ['boat_idle.wav'], boat_run: ['boat_run.wav'], boat_wash: ['boat_wash.wav'], // outboards: bubbling in low gear, and flat out; water torn up by a bow
   truck_idle: ['truck_idle.wav'], truck_drive: ['truck_drive.wav'], // a Humvee's diesel, ticking over and under way
   moto_loop: ['moto_loop.wav'], moto_rev: ['moto_rev'], // a Yamaha YZ250 two-stroke: steady running, and a rev
@@ -55,7 +56,8 @@ export class Audio {
     this._applyGain();
   }
   _applyGain() {
-    if (this.master) this._to(this.master.gain, this.paused ? 0 : 0.78 * this.volume, this.ctx.currentTime, 0.05);
+    if (!this.master) return; const v = this.paused ? 0 : 0.78 * this.volume, t = this.ctx.currentTime;
+    this._to(this.master.gain, v, t, 0.05); this._to(this.mask.gain, this.sunk ? v : 0, t, 0.05);
   }
   init() {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
@@ -73,6 +75,7 @@ export class Audio {
     this.deaf = this.ctx.createBiquadFilter(); this.deaf.type = 'lowpass'; this.deaf.frequency.value = 20000; this.deaf.Q.value = 0.4;
     this.dull = this.ctx.createBiquadFilter(); this.dull.type = 'lowpass'; this.dull.frequency.value = 20000; this.dull.Q.value = 0.4; // (and one for his head under water)
     this.master.connect(this.deaf).connect(this.dull).connect(comp);
+    this.mask = this.ctx.createGain(); this.mask.gain.value = 0; this.mask.connect(comp); // (his own breath is in his head, not out in the water: past both filters, and only heard down there)
     // and last a ceiling: straight through at any ordinary level, rounded off above it, so however much is going on it can never clip
     const half = this.ctx.createGain(), top = this.ctx.createWaveShaper(), cv = new Float32Array(4097); half.gain.value = 0.25;
     for (let i = 0; i < 4097; i++) { const x = (i / 2048 - 1) * 4, a = Math.abs(x); cv[i] = Math.sign(x) * (a < 0.7 ? a : 0.7 + 0.27 * Math.tanh((a - 0.7) / 0.27)); }
@@ -605,7 +608,15 @@ export class Audio {
     else { this._noise(node, t, 0.04, 3200, 1.2, v * 1.1); this._noise(node, t + 0.01, 0.12, 1800, 4, v * 0.25); }
   }
   // His head goes under, or comes up: everything is far off and muffled down there.
-  submerge(on) { if (this.ctx && this.dull) this._to(this.dull.frequency, on ? 520 : 20000, this.ctx.currentTime + (on ? 0.12 : 0), on ? 0.06 : 0.03); }
+  submerge(on) { this.sunk = on; if (this.ctx && this.dull) { this._to(this.dull.frequency, on ? 520 : 20000, this.ctx.currentTime + (on ? 0.12 : 0), on ? 0.06 : 0.03); this._applyGain(); } }
+  // One breath from the tank, in or out: his own (no place), or another diver's, faint through the water. Says how long it takes.
+  dive(out, pos = null, rate = 1) {
+    const k = out ? 'dive_out' : 'dive_in'; if (!this.ctx || !this.has(k)) return (out ? 1.9 : 1.15) / rate;
+    const L = this.buf[k], last = this.breaths || (this.breaths = {}), id = k + !!pos; let i; do i = (Math.random() * L.length) | 0; while (i === last[id] && L.length > 1); last[id] = i;
+    const c = this.ctx, t = c.currentTime, r = rate * (0.97 + Math.random() * 0.06), len = L[i].duration / r, at = pos && this._out(pos); if (at && at.gain < 0.05) return len;
+    const s = c.createBufferSource(), g = c.createGain(); s.buffer = L[i]; s.playbackRate.value = r; g.gain.value = (out ? 0.8 : 0.7) * (0.88 + Math.random() * 0.2) * (pos ? 0.6 : 1); s.connect(g).connect(pos ? this._real(at.node) : this.mask);
+    s.onended = () => { s.disconnect(); g.disconnect(); if (at) at.node.n.disconnect(); }; s.start(t); return len;
+  }
   // Concussed by a blast: the top end goes, then slowly comes back, with a ring in the ears.
   concuss(k) {
     if (!this.ctx || !this.deaf) return;

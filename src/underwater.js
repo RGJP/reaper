@@ -13,7 +13,7 @@ const WATERS = { sea: ['#2f7391', '#17465f', 62], lake: ['#34707a', '#174049', 3
 
 export class Underwater {
   constructor(scene, world) {
-    this.world = world; this.on = false; this.time = 0; this.next = 0; this.i = 0;
+    this.world = world; this.on = false; this.time = 0; this.i = 0; this.own = { t: 0, out: false, puff: 0, gap: 0 }; this.his = { t: 0, out: false, puff: 0, gap: 0 };
     const S = world.skyUniforms, show = (o, order) => { o.frustumCulled = false; o.visible = false; o.renderOrder = order; scene.add(o); return o; };
     this.u = { uNoise: { value: noiseMap }, uTime: { value: 0 }, uTop: S.top, uMid: S.mid, uSun: S.sunDir, uLight: S.uLight, uCover: S.uCover, uAir: { value: new THREE.Color() }, uWater: { value: new THREE.Color() }, uTint: { value: new THREE.Color() }, uNear: { value: 0 }, uFar: { value: 40 }, uPx: { value: 400 } };
     const top = new THREE.BoxGeometry(2400, 160, 2400); top.translate(0, -80, 0); // (seen from within: the sides are only haze, so that no sky shows between the surface and the bottom far out)
@@ -64,7 +64,7 @@ export class Underwater {
   show(on, g) {
     if (on === this.on) return; this.on = on; for (const m of [...this.world.sea, this.world.sky]) m.visible = !on; /* (the surface from below is this one's) */ if (!on && g.airSun) { g.sun.color.copy(g.airSun); g.hemi.color.copy(g.airSky); g.hemi.groundColor.copy(g.airGround); }
     for (const o of [this.top, this.specks, this.bubbles, this.floor]) o.visible = on; for (const m of this.world.strips) m.layers.mask = on ? 0 : 1; /* (the patch takes their place) */ this.reef.show(on);
-    if (on) this.next = 0; else for (const b of this.bub) b.y = -999;
+    if (on) { for (const [L, t] of [[this.own, 0.45], [this.his, 2.1]]) { L.t = t; L.out = false; L.puff = 0; } } else for (const b of this.bub) b.y = -999;
   }
   // let go of some air at a place
   breathe(p, n, wide = 0.16) {
@@ -72,6 +72,11 @@ export class Underwater {
       const b = this.bub[this.i++ % BUBBLES], R = () => (Math.random() - 0.5) * wide;
       b.x = p.x + R(); b.y = p.y + R() + 0.05; b.z = p.z + R(); b.v = 0.35 + Math.random() * 0.55; b.t = Math.random() * 6; b.w = 0.12 + Math.random() * 0.25;
     }
+  }
+  // One man's breathing: what is heard and the bubbles out of his regulator go together.
+  lung(L, dt, man, pos, hard, g) {
+    if ((L.t -= dt) <= 0) { const len = g.audio.dive(L.out, pos, hard ? 1.12 : 0.95); if (L.out) { L.puff = len * 0.8; L.gap = 0; } L.t = len + (L.out ? (hard ? 0.15 : 1.1 + Math.random() * 0.7) : hard ? 0.05 : 0.2); L.out = !L.out; }
+    if (L.puff > 0) { L.puff -= dt; if ((L.gap -= dt) <= 0) { L.gap = 0.2 + Math.random() * 0.12; man.model.head.localToWorld(_h.set(0, 0.11, -0.16)); this.breathe(_h, 1 + (Math.random() * 2.4 | 0)); } }
   }
   // Every frame, after the haze of the air has been worked out: under water it is another one.
   update(dt, g) {
@@ -94,9 +99,9 @@ export class Underwater {
     this.top.position.set(cam.x, level, cam.z); this.floor.follow(cam.x, cam.z);
     const mate = g.mate, two = mate && mate.on && mate.under; this.men = this.men || []; this.men.length = 0; this.men.push(pl.pos); if (two) this.men.push(mate.pos);
     this.reef.lurkers.update(dt, pl.pos, level, !L, this.men);
-    // he breathes out now and then, more when he works
-    if ((this.next -= dt) <= 0) { pl.model.head.localToWorld(_h.set(0, 0.11, -0.16)); /* (out of the regulator) */ this.breathe(_h, 5 + (Math.random() * 6 | 0)); this.next = pl.sprinting ? 1.6 : 2.8 + Math.random(); }
-    if (two && (this.nextM = (this.nextM || 0) - dt) <= 0) { mate.model.head.localToWorld(_h.set(0, 0.11, -0.16)); this.breathe(_h, 5 + (Math.random() * 5 | 0)); this.nextM = 2.6 + Math.random() * 1.2; }
+    // from the tank, as a diver does: a breath in, a breath out in a stream of bubbles, a rest; a dozen a minute, more when he works
+    this.lung(this.own, dt, pl, null, pl.sprinting, g);
+    if (two) this.lung(this.his, dt, mate, mate.pos, false, g);
     const A = this.place.array; for (let i = 0; i < BUBBLES; i++) {
       const b = this.bub[i]; if (b.y > -900) { b.t += dt * 5; b.y += b.v * dt; b.x += Math.sin(b.t) * b.w * dt; b.z += Math.cos(b.t * 0.8) * b.w * dt; if (b.y > level - 0.03) b.y = -999; }
       A[i * 3] = b.x; A[i * 3 + 1] = b.y; A[i * 3 + 2] = b.z;
