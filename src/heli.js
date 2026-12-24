@@ -61,6 +61,15 @@ function heliMesh() {
   return { root, body, hull, main, blades, disc, tail, tdisc, seat, glass };
 }
 
+// How far over the middle of the airframe the line of sight has to pass, looking `pitch` up or down with the nose `rel` off
+// to the side, for no part of it to come into the aim however it is tilted. (The camera hangs on that line: player.js.)
+const OUTLINE = [[-0.4, 0.9, 4.1], [-0.4, 0.9, -4.1], [5.2, 1.3, 0], [-2.3, 0.3, 0]]; // along (nose at -z), up from the middle, and the reach of the rotor
+export function clearLine(pitch, rel) {
+  const c = Math.cos(rel), s = -Math.sin(pitch), q = Math.cos(pitch), lean = 0.42 * Math.abs(Math.sin(rel)); let k = 0; // (seen from the side, its bank is what tips the rotor up)
+  for (const tilt of [-0.42 * c - lean, 0.3 * c + lean]) for (const [z0, y, r] of OUTLINE) { const z = z0 * c + r; k = Math.max(k, -(y * Math.sin(tilt) + z * Math.cos(tilt)) * s + (y * Math.cos(tilt) - z * Math.sin(tilt)) * q); }
+  return k + 0.7;
+}
+
 // read-outs while flying
 let hudEl = null;
 function hud() {
@@ -376,12 +385,9 @@ export class Helicopter {
     if (firing && this.gunT <= 0) {
       this.gunT = Math.max(this.gunT + 0.025, -0.05); this.heat += 0.025 / 7;
       if (this.heat >= 1) { this.over = true; g.hud.toast('Gun overheated'); }
-      const cam = g.camera, o = _v.set(this.pos.x - Math.sin(this.yaw) * 2.2, this.pos.y + 0.95, this.pos.z - Math.cos(this.yaw) * 2.2);
-      cam.getWorldDirection(_d);
-      const hitT = g.physics.raycast(cam.position, _d, 900, seeThrough);
-      const aim = _w.copy(cam.position).addScaledVector(_d, hitT ? hitT.t : 900);
-      const dir = aim.sub(o).normalize(); const J = () => (Math.random() - 0.5) * 0.012; dir.x += J(); dir.y += J(); dir.z += J(); dir.normalize();
-      fireWeapon(g, pl, o, dir, { id: 'ar', rarity: 0, mag: 99 }, { zero: hitT ? hitT.t : 300, tracer: (this.gunN = (this.gunN || 0) + 1) % 3 === 0 }); pl.lastShot = g.time;
+      const { o, dir, far } = this.lay(true); const J = () => (Math.random() - 0.5) * 0.003; // (tight: they land on the dot)
+      dir.x += J(); dir.y += J(); dir.z += J(); dir.normalize();
+      fireWeapon(g, pl, o, dir, { id: 'ar', rarity: 0, mag: 99 }, { zero: far, tracer: (this.gunN = (this.gunN || 0) + 1) % 3 === 0 }); pl.lastShot = g.time;
       const h = g.physics.raycast(o, dir, 900, seeThrough);
       if (h) (this.strikes || (this.strikes = [])).push({ p: o.clone().addScaledVector(dir, h.t), n: h.normal ? h.normal.clone() : new THREE.Vector3(0, 1, 0), at: g.time + h.t / 850 });
       if (this.gunN % 6 === 0) g.campaign.noise(pl.pos, 400, true);
@@ -403,6 +409,26 @@ export class Helicopter {
     if (this.falling && (this.smokeT -= dt) <= 0) { this.smokeT = 0.06; g.effects.smoke(_v.copy(this.pos).setY(this.pos.y + 3)); }
     this.pose(dt, vF, vS);
     if (this.rider && this.rider.isPlayer) this.readout(alt);
+  }
+
+  // The gun laid on what is under the dot: from the nose to where the pilot's line of sight ends, or to the man or the machine
+  // it passes over on the way (the gun sits lower than the eye, so the two lines only meet at the one distance).
+  lay(foes) {
+    const g = this.game, C = g.camera.position, o = _v.set(this.pos.x - Math.sin(this.yaw) * 2.2, this.pos.y + 0.95, this.pos.z - Math.cos(this.yaw) * 2.2), d = g.camera.getWorldDirection(_d);
+    const h = g.physics.raycast(_w.copy(C).addScaledVector(d, 12), d, 900, seeThrough); let t = 12 + (h ? h.t : 900); // (from beyond the helicopter: what is behind it is not in the way)
+    const near = (x, y, z, r) => { const ax = x - C.x, ay = y - C.y, az = z - C.z, k = ax * d.x + ay * d.y + az * d.z; if (k > 16 && k < t && ax * ax + ay * ay + az * az - k * k < r * r) t = k; };
+    if (foes) { for (const a of g.actors) if (a.alive && !a.isPlayer && !a.mate) near(a.pos.x, a.pos.y + 0.9, a.pos.z, 1.3); for (const m of g.campaign.helis) if (m !== this && !m.dead) near(m.pos.x, m.pos.y + 1.8, m.pos.z, 3); }
+    const dir = _w.copy(C).addScaledVector(d, t).sub(o), far = dir.length(); dir.divideScalar(far); return { o, dir, far };
+  }
+  // Where the dot goes: the middle of the screen, unless something nearer stands before the gun itself (a ridge, a roof just
+  // under the line of sight). Then it lies on that, as it is where the rounds will strike. In shares of half the screen.
+  dot(dt) {
+    const D = this.dotAt || (this.dotAt = { x: 0, y: 0, tx: 0, ty: 0, n: 0 });
+    if ((D.n = (D.n + 1) % 3) === 1) {
+      const { o, dir, far } = this.lay(false), h = this.game.physics.raycast(o, dir, far, seeThrough); D.tx = D.ty = 0;
+      if (h && far - h.t > Math.max(3, far * 0.06)) { const p = dir.multiplyScalar(h.t).add(o).project(this.game.camera); if (p.z < 1) { D.tx = clamp(p.x, -0.9, 0.9); D.ty = clamp(p.y, -0.9, 0.9); } }
+    }
+    D.x = damp(D.x, D.tx, 18, dt); D.y = damp(D.y, D.ty, 18, dt); return D;
   }
 
   // How it sits in the air: nose down to gather speed and up to shed it, banked into turns and slips.

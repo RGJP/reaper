@@ -8,6 +8,7 @@ import { DIVER_OUTFIT, PLAYER_OUTFIT } from './character.js';
 import { reloadSounds } from './guns.js';
 import { WEAPONS, HEALS, CALIBRES, fireWeapon, itemName, RARITY, itemRarity, GRENADES } from './weapons.js';
 import { seeThrough } from './physics.js';
+import { clearLine } from './heli.js';
 import { TOUCH } from './touch.js';
 import { angleWrap, clamp, damp, dampAngle, lerp } from './util.js';
 import { SWIM, afloat, canDive, checkSwim, endSwim, moveDive, moveSwim, startDive, surge } from './swim.js';
@@ -1382,6 +1383,7 @@ export class Player extends Actor {
     const dx = -Math.sin(yaw) * cp, dy = Math.sin(pitch), dz = -Math.cos(yaw) * cp;
     const rx = Math.cos(yaw), rz = -Math.sin(yaw);
     const start = _o.set(pivotBase.x, pivotBase.y + height, pivotBase.z);
+    if (this.alive && this.riding && this.ride.heli) { const k = clearLine(pitch, yaw - this.ride.yaw), sy = pivotBase.y + 1.65; start.set(pivotBase.x + Math.sin(yaw) * dy * k, sy + cp * k, pivotBase.z + Math.cos(yaw) * dy * k); } // (over the rotor, whichever way he looks: the dot is always on what lies beyond)
     // weight: the camera trails the body, sinks on landing and bobs with a run
     this.dip = damp(this.dip, 0, 7, dt);
     if (this.alive && this.mode === 'ground' && !this.riding) {

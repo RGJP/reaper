@@ -165,6 +165,8 @@ export class HUD {
     const gs = `${gap.toFixed(1)}px`; if (this.el.cross._gap !== gs) { this.el.cross._gap = gs; this.el.cross.style.setProperty('--gap', gs); }
     setStyle(this.el.cross, 'display', heli ? 'block' : 'none'); if (this.el.cross._box !== heli) { this.el.cross._box = heli; this.el.cross.classList.toggle('box', !!heli); } // on foot no crosshair (aim down the sights); flying, the helicopter's gun sight
 
+    if (heli) { const p = pl.ride.dot(dt); setStyle(this.el.cross, 'transform', `translate(${(p.x * window.innerWidth / 2).toFixed(1)}px, ${(-p.y * window.innerHeight / 2).toFixed(1)}px)`); }
+
     g.recon.hud(cam);
     g.campaign.hud(cam);
 
