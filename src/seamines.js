@@ -168,7 +168,7 @@ export class SeaMines {
   near(x, z, d) { return this.list.filter((m) => Math.abs(m.x - x) < d && Math.abs(m.z - z) < d); }
   // One goes off: three hundred kilos of it. The hull that struck it, and any other boat close by, goes with it.
   blow(m, boat) {
-    const g = this.g, i = this.list.indexOf(m); if (i < 0) return; this.list.splice(i, 1); if (m.body) g.physics.remove(m.body);
+    const g = this.g, i = this.list.indexOf(m); if (i < 0) return; this.list.splice(i, 1); g.minedAt = g.time; g.minedBoat = !!boat; if (m.body) g.physics.remove(m.body);
     const p = V(m.x, SEA + 0.7, m.z); for (const b of g.campaign.vehicles) if (b.boat && !b.dead && (b === boat || Math.hypot(b.pos.x - m.x, b.pos.z - m.z) < 9)) b.wreck(p);
     g.campaign.explode(p.clone(), 30, 420); g.effects.waterspout(p, 1); g.audio.explosion(p); g.audio.splash(p, 1);
     const d = g.player.pos.distanceTo(p); if (d < 160) g.player.shakeT = Math.max(g.player.shakeT, 1.1 * (1 - d / 160));

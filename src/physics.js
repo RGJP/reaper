@@ -293,6 +293,28 @@ export class Physics {
     ch.pos.x += x0 + x1; ch.pos.z += z0 + z1;
   }
 
+  // A ball at p kept out of everything solid, whichever way is shortest, up and down included: p is moved clear. For the parts of
+  // a man lying along in the water (swim.js). Whatever is no higher than `low` is not in his way.
+  clearBall(p, r, low = -Infinity) {
+    for (const c of this.query(p.x - r, p.z - r, p.x + r, p.z + r)) {
+      if (!c.alive || c.minY >= p.y + r || c.maxY <= p.y - r || c.maxY <= low) continue;
+      if (c.type === 'rock') { const b = this._ball || (this._ball = { pos: null, radius: 0 }); b.pos = p; b.radius = r; this._offRock(c, b, Math.max(low, p.y - r), p.y + r); continue; }
+      if (c.type === 'cyl') {
+        const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz) || 1e-4, y = clamp(p.y, c.minY, c.maxY), dy = p.y - y, out = d - c.r;
+        if (out > 0) { const l = Math.hypot(out, dy); if (l < r) { const k = (r - l) / l; p.x += dx / d * out * k; p.z += dz / d * out * k; p.y += dy * k; } continue; }
+        if (dy) { p.y = y + Math.sign(dy) * Math.max(r, Math.abs(dy)); continue; }
+        const up = c.maxY - p.y, dn = p.y - c.minY; if (Math.min(up, dn) < -out) p.y = up < dn ? c.maxY + r : c.minY - r; else { p.x += dx / d * (r - out); p.z += dz / d * (r - out); }
+        continue;
+      }
+      const top = c.type === 'ramp' ? rampH(c, clamp(p.x, c.minX, c.maxX), clamp(p.z, c.minZ, c.maxZ)) : c.maxY, bot = c.type === 'ramp' ? Math.max(c.minY, top - 0.3) : c.minY; if (top <= low) continue;
+      const x = clamp(p.x, c.minX, c.maxX), y = clamp(p.y, bot, top), z = clamp(p.z, c.minZ, c.maxZ), dx = p.x - x, dy = p.y - y, dz = p.z - z, l = Math.hypot(dx, dy, dz);
+      if (l >= r) continue;
+      if (l > 1e-5) { const k = (r - l) / l; p.x += dx * k; p.y += dy * k; p.z += dz * k; continue; }
+      const a = p.x - c.minX, b = c.maxX - p.x, d = p.z - c.minZ, e = c.maxZ - p.z, f = p.y - bot, g = top - p.y, m = Math.min(a, b, d, e, f, g); // (the middle of it inside: out by the nearest side)
+      if (m === a) p.x = c.minX - r; else if (m === b) p.x = c.maxX + r; else if (m === d) p.z = c.minZ - r; else if (m === e) p.z = c.maxZ + r; else if (m === g) p.y = top + r; else p.y = bot - r;
+    }
+  }
+
   ceiling(ch, prevY) {
     const head = ch.pos.y + ch.height, prevHead = prevY + ch.height, r = ch.radius * 0.8;
     const list = this.query(ch.pos.x - r, ch.pos.z - r, ch.pos.x + r, ch.pos.z + r);

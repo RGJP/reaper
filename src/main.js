@@ -805,6 +805,7 @@ class Game {
       this.campaign.onKill(killer, victim);
       return;
     }
+    this.mined = p.deathCause === 'blast' && this.time - (this.minedAt ?? -9) < 0.5 ? (this.minedBoat ? 'boat' : 'near') : ''; this.diedIn = this.world.waterName(p.pos, this.physics); // (for the page that follows)
     this.shotFrom = killer && killer !== p ? { m: Math.round(killer.pos.distanceTo(p.pos)), way: bearing(killer.pos, p.pos) } : null; // (where it came from, for the page that follows)
     if (p.riding) p.dismount();
     this.recon.recall();
@@ -822,12 +823,12 @@ class Game {
     this.audio.defeat();
     const p = this.player, how = p.deathCause, h = this.hourNow(), at = this.campaign.bases.map((b) => [Math.hypot(b.poi.x - p.pos.x, b.poi.z - p.pos.z) - b.poi.half, b.name]).sort((a, b) => a[0] - b[0])[0];
     const d = this.shotFrom, who = killer && killer !== p ? killer.name.toLowerCase() : '', by = who ? `${/^[aeiou]/.test(who) ? 'an' : 'a'} ${who}` : '';
-    const line = how === 'bleed' ? 'Bled out before a dressing went on.' : how === 'blast' ? `Caught in a blast${by ? ` set off by ${by}` : ''}.` : by ? `Shot by ${by}${d && d.m > 4 ? `, ${d.m} metres to the ${d.way}` : ' at arm\u2019s length'}.` : how === 'fall' ? 'Broken by the fall.' : 'Hit by your own fire.';
+    const line = how === 'bleed' ? 'Bled out before a dressing went on.' : how === 'crash' ? 'Went down with the helicopter.' : this.mined ? (this.mined === 'boat' ? 'Your boat hit a sea mine.' : 'Caught by a sea mine.') : how === 'blast' ? `Caught in a blast${by ? ` set off by ${by}` : ''}.` : by ? `Shot by ${by}${d && d.m > 4 ? `, ${d.m} metres to the ${d.way}` : ' at arm\u2019s length'}.` : how === 'fall' ? 'Broken by the fall.' : 'Hit by your own fire.';
     const fact = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
     this.overlay('lose', `
       <div class="shade"></div>
       <div class="down"><h1>MAN DOWN</h1><p>${line}</p></div>
-      <dl>${fact('Where', at && at[0] < 160 ? at[1] : this.world.biomeLabel(p.pos.x, p.pos.z))}${fact('Time', String(Math.floor(h)).padStart(2, '0') + String(Math.floor((h % 1) * 60)).padStart(2, '0'))}${fact('Kills', p.kills)}</dl>
+      <dl>${fact('Where', this.diedIn ? this.diedIn : at && at[0] < 160 ? at[1] : this.world.biomeLabel(p.pos.x, p.pos.z))}${fact('Time', String(Math.floor(h)).padStart(2, '0') + String(Math.floor((h % 1) * 60)).padStart(2, '0'))}${fact('Kills', p.kills)}</dl>
       <div class="up"><button id="againBtn">Get back up</button><p>Reaper Two drags you clear and patches you up. You keep your gear and progress. The men you dropped stay down, but the rest are on alert.</p></div>`);
     document.documentElement.classList.add('fallen');
   }

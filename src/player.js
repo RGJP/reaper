@@ -953,7 +953,7 @@ export class Player extends Actor {
   tryVault(dx, dz) {
     if (this.vault || this.prone) return false;
     const P = this.game.physics, p = this.pos;
-    for (const d of [0.6, 0.85, 1.1]) {
+    for (const d of this.swimK > 0 ? [0.6, 0.85, 1.1, 1.35] : [0.6, 0.85, 1.1]) { // (afloat, his reach keeps him further off it)
       const x = p.x + dx * d, z = p.z + dz * d, top = P.groundAt(x, z, p.y + 2.3, 0.12), rise = top - p.y;
       if (rise < 0.6 || rise > 2.3) continue;
       if (this.game.mines && !this.game.mines.clear(x, z, 1.2)) return false; // nobody climbs onto a sea mine

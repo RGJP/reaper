@@ -255,6 +255,20 @@ export class Berth {
     for (const [x, z, ry] of [[136, -20, 0.3], [138, -18.8, 0.42], [196.4, 30, 0], [196.4, 31, 0.03], [184, -46, 1.2]]) { const g = new THREE.Group(); P.cyl(g, '#4e5a52', 0.27, 0.27, 5, 0, 0, 0, PI / 2, 0, 0, 14); P.cyl(g, '#1d1e1f', 0.27, 0.1, 0.4, 0, 0, 2.7, PI / 2, 0, 0, 14); P.box(g, '#5b452d', 0.9, 0.2, 0.2, 0, -0.35, 1.4); P.box(g, '#5b452d', 0.9, 0.2, 0.2, 0, -0.35, -1.4); lay(g, x, at(x, z) + 0.42, z, 0, ry, 0); }
   }
 
+  // A ball at p kept outside the submarines' round hulls, just as they are drawn; the boxes in the collision world cannot follow them.
+  clearHulls(p, r) {
+    const R = KEEL.r, H = KEEL.half, y = p.y - KEEL.y; if (Math.abs(y) > R + r + 0.5) return;
+    for (const s of this.subs) {
+      if (s.dead) continue; const x = p.x - AT.x - s.b.x, z = p.z - AT.z - s.b.z, q = Math.hypot(x, y) || 1e-4; if (q > R + r + 0.5 || z < -H - r || z > H + 0.8 + r) continue;
+      let nq = 1, nz = 0, out; // which way is out (from the axis, and along it), and how far out it is
+      if (z < -H + 9) { const u = (-H + 9 - z) / 9, f = Math.sqrt(u ** 2.2 + (q / R) ** 2) || 1e-3, a = q / (R * R) / f, b = -1.1 * u ** 1.2 / 9 / f, l = Math.hypot(a, b) || 1e-4; nq = a / l; nz = b / l; out = (f - 1) / l; } // the bow
+      else if (z > H - 20) { const u = Math.min(1, (z - H + 20) / 20), l = Math.hypot(1, R * 0.92 * 1.75 * u ** 0.75 / 20); nq = 1 / l; nz = R * 0.92 * 1.75 * u ** 0.75 / 20 / l; out = (q - R * (1 - 0.92 * u ** 1.75)) / l; } // the taper to the screw
+      else out = q - R;
+      if (z > -10.5 && z < 23 && y / q > 0.66) out -= 0.34 * (1 - smoothstep(14.5, 23, z)); // (the missile deck stands proud of her)
+      const k = r + 0.05 - out; if (k <= 0) continue; p.x += x / q * nq * k; p.y += y / q * nq * k; p.z += nz * k;
+    }
+  }
+
   // ---- the submarines ----
   submarine(b, n) {
     const R = KEEL.r, H = KEEL.half, cuts = [-H, -12.5, 13, H], r = mulberry32(77 + n), at = [b.x, KEEL.y, b.z], K = this.K, sub = { n, b, parts: [], charges: 0, at: 0, dead: false, t: 0, next: 0, points: [], solids: [] };
@@ -306,8 +320,8 @@ export class Berth {
     }
     // what a diver runs into: narrower above and below, segment by segment
     const col = (x0, x1, y0, y1, z0, z1) => sub.solids.push([b.x + x0, b.x + x1, KEEL.y + y0, KEEL.y + y1, b.z + z0, b.z + z1]);
-    for (let z = -H; z < H - 0.5;) { const flat = z >= -H + 9 && z < H - 20, l = flat ? H - 20 - z : 2.2, rr = rad(z + l / 2) + 0.05; for (const [w, h] of [[0.96, 0.36], [0.8, 0.66], [0.52, 0.9]]) col(-rr * w, rr * w, -rr * h, rr * h, z, Math.min(H, z + l)); z += l; }
-    for (const [w, h] of [[0.76, 0.66], [0.5, 0.86], [0.24, 0.97]]) col(-(R + 0.34) * w, (R + 0.34) * w, 0, (R + 0.34) * h, -8, 16); col(-1.2, 1.2, R, R + 5.1, -10, -1.55); for (const x of [-1, 1]) col(x > 0 ? 1 : -4.2, x > 0 ? 4.2 : -1, R + 2.4, R + 2.7, -8, -5.7); for (const [w, h] of [[0.2, 3.9], [3.9, 0.2]]) col(-w, w, -h, h, H - 7.2, H - 4.6);
+    for (let z = -H; z < H - 0.5;) { const flat = z >= -H + 9 && z < H - 20, l = flat ? H - 20 - z : 2.2, rr = rad(z + l / 2) + 0.05; for (const [w, h] of [[0.92, 0.35], [0.77, 0.63], [0.5, 0.86]]) col(-rr * w, rr * w, -rr * h, rr * h, z, Math.min(H, z + l)); z += l; }
+    for (const [w, h] of [[0.76, 0.66], [0.5, 0.86], [0.24, 0.97]]) col(-(R + 0.34) * w, (R + 0.34) * w, 0, (R + 0.34) * h, -8, 16); col(-1.2, 1.2, R, R + 5.1, -10, -1.55); for (const x of [-1, 1]) col(x > 0 ? 1 : -4.2, x > 0 ? 4.2 : -1, R + 2.4, R + 2.7, -8, -5.7); for (const [w, h] of [[0.2, 3.9], [3.9, 0.2]]) col(-w, w, -h, h, H - 8.1, H - 4.6); for (const [w, h] of [[2, 0.8], [1.45, 1.45], [0.8, 2]]) col(-w, w, -h, h, H + 0.2, H + 1); // (and the screw)
     sub.live = sub.solids.map((q) => this.solid(...q)); return sub;
   }
 

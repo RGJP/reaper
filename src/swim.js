@@ -1,6 +1,7 @@
 // Swimming. Over the waist in water a man lies forward onto it and swims, breaststroke; back in water below the waist his
 // feet find the bottom and he stands up out of it. The change is one movement: his hips stay at about the height they were,
 // while his legs come up behind him or go down under him. (How it looks is in character.js, swimPose.)
+import * as THREE from 'three';
 import { STEP } from './physics.js';
 import { clamp, damp, lerp } from './util.js';
 
@@ -30,6 +31,24 @@ export function checkSwim(a, W, P) {
   return a.swimming || a.swimK > 0;
 }
 
+// Lying along in the water he is a couple of metres long, and none of it goes into anything: his head and shoulders, his hands as far
+// ahead as they are reaching, his feet. Each is a ball, and what pushes one of them back pushes all of him. e: how far down he is lying.
+const _p = new THREE.Vector3(), _d = new THREE.Vector3();
+const PARTS = [[0.4, 0.3], [0, 0.2], [-0.95, 0.24]]; // how far ahead of his hips, how big (the hands' reach goes by the stroke)
+export function clearBody(a, dt, W, P, e = 1) {
+  const f = a.bodyYaw ?? a.yaw, fx = -Math.sin(f), fz = -Math.cos(f), t = a.tilt || 0, c = Math.cos(t), s = Math.sin(t), dive = a.diving, low = dive ? -Infinity : a.pos.y + STEP;
+  _d.set(0, 0, 0);
+  for (let it = 0; it < 2; it++) for (let i = 0; i < 3; i++) {
+    const l = (i === 1 ? lerp(0.6, 0.95, a.swimGo || 0) : PARTS[i][0]) * e, u = 0.42 * c + l * s, h = l * c - 0.42 * s, x = a.pos.x + _d.x + fx * h, y = a.pos.y + _d.y + u, z = a.pos.z + _d.z + fz * h;
+    _p.set(x, y, z); P.clearBall(_p, PARTS[i][1], low); if (dive && W.berth && W.berth.near) W.berth.clearHulls(_p, PARTS[i][1]);
+    _d.x += _p.x - x; _d.z += _p.z - z; if (dive) _d.y += _p.y - y;
+  }
+  const l = _d.length(); if (l < 1e-5) return;
+  const k = Math.min(1, (6 * dt + 0.01) / l); a.pos.addScaledVector(_d, k); // (eased out of it, if he has turned into something: never a jump)
+  _d.divideScalar(l); const into = a.vel.x * _d.x + a.vel.y * _d.y + a.vel.z * _d.z; if (into < 0) a.vel.addScaledVector(_d, -into); // and he slides along it
+  P.resolveH(a);
+}
+
 // Move him through the water. going: he is asked to swim somewhere, hard: as fast as he can. Returns 'pull' or 'kick' on
 // the frame one begins, for the sound of it.
 export function moveSwim(a, dt, W, P, going, hard) {
@@ -38,7 +57,7 @@ export function moveSwim(a, dt, W, P, going, hard) {
   a.swimGo = damp(a.swimGo, going ? 1 : 0, 3.2, dt);
   a.stroke = (a.stroke + dt * lerp(0.36, hard ? 1.12 : 0.8, a.swimGo)) % 1; a.tilt = damp(a.tilt || 0, 0, 5, dt);
   a.height = lerp(1.8, 0.75, e); a.vel.y = 0; a.onGround = true;
-  P.moveCharacter(a, dt);
+  P.moveCharacter(a, dt); if (e > 0.5) clearBody(a, dt, W, P, e);
   const level = W.waterLevel(a.pos.x, a.pos.z); if (level === -Infinity) { endSwim(a); return null; }
   const ground = P.groundAt(a.pos.x, a.pos.z, Math.max(a.pos.y, level - FLOAT) + STEP * 0.5, 0.2);
   // under by how much he fell, and back up like a cork, slowly
@@ -71,7 +90,7 @@ export function moveDive(a, dt, W, P, dir, hard, down, up) {
   ty = Math.max(ty, -clear * 3); // and the bottom is eased up to
   const dx = dir.x * speed - v.x, dy = ty - v.y, dz = dir.z * speed - v.z, d = Math.hypot(dx, dy, dz), k = d > 1e-4 ? Math.min(1, SWIM.push * (ducking ? 1.6 : 1) * dt / d) : 0;
   v.x += dx * k; v.y += dy * k; v.z += dz * k;
-  a.height = 0.75; a.onGround = false; P.moveCharacter(a, dt); a.onGround = true; // (nothing is falling)
+  a.height = 0.75; a.onGround = false; P.moveCharacter(a, dt); clearBody(a, dt, W, P); a.onGround = true; // (nothing is falling)
   const hs = Math.hypot(v.x, v.z), sp = Math.hypot(hs, v.y);
   a.tilt = damp(a.tilt || 0, Math.atan2(v.y, Math.max(hs, 0.05)) * clamp((sp - 0.15) / 0.9, 0, 1) * 0.92, 5, dt);
   const level = W.waterLevel(a.pos.x, a.pos.z); if (level === -Infinity) { endSwim(a); return null; }
