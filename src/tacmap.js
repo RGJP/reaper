@@ -250,10 +250,10 @@ export class TacMap {
       const x = X(sh.x), y = Y(sh.z), k = age < 3 ? 1 : 1 - (age - 3) / 5; man(x, y, sh.yaw, '#ff3b26', k);
       ctx.globalAlpha = k; ctx.strokeStyle = '#ff3b26'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(x, y, R + 3.5 + (age < 0.4 ? (0.4 - age) * 10 : 0), 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
     }
-    // alarm posts of the bases he has been close to: a siren light, lit while it works, dark and struck through once shot out
+    // alarm posts of the bases he has been close to: a red bell while it works, grey and struck through once shot out
     if (C.alarms && (!full || s > 0.45)) for (const a of C.alarms.list) {
       if (!a.base.scouted || a.base.cleared) continue; const x = X(a.pos.x), y = Y(a.pos.z); if (!seen(x, y)) continue;
-      this.siren(ctx, x, y, full ? 1.35 : 0.85, a.dead);
+      this.bell(ctx, x, y, full ? 0.85 : 0.52, a.dead);
     }
 
     const me = g.player, mx = X(me.pos.x), my = Y(me.pos.z);
@@ -291,24 +291,24 @@ export class TacMap {
     B.doors.forEach((d, i) => { const at = i ? x : x + w, mid = Y(AT.z + (i ? DOCK : cz)), r = Math.max(d.half * s, i ? 3 : 0); ctx.fillStyle = d.k > 0.5 ? '#1d3344' : `rgb(${AMBER})`; ctx.fillRect(at - t * 0.75, mid - r, t * 1.5, r * 2); });
   }
 
-  // an alarm: the red light on its base, throwing out rays, on a dark plate so that it stands out from the men
-  siren(ctx, x, y, k, dead) {
+  // an alarm: a red bell with a white ! on it, ringing to both sides; shot out, it is grey, silent and struck through
+  bell(ctx, x, y, k, dead) {
     ctx.save(); ctx.translate(x, y); ctx.scale(k, k); ctx.lineCap = ctx.lineJoin = 'round';
-    ctx.beginPath(); ctx.arc(0, 0, 10, 0, 7); ctx.fillStyle = '#12181b'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = dead ? '#8a8f89' : '#fff'; ctx.stroke();
-    ctx.fillStyle = dead ? '#777c76' : '#ff3b26'; ctx.beginPath(); ctx.moveTo(-3.6, 3); ctx.lineTo(-3.6, 0.6); ctx.arc(0, 0.6, 3.6, Math.PI, 0); ctx.lineTo(3.6, 3); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = dead ? '#777c76' : '#fff'; ctx.fillRect(-5, 3.6, 10, 2.2);
-    if (!dead) { ctx.strokeStyle = '#ffc846'; ctx.lineWidth = 1.6; ctx.beginPath(); for (const a of [-2.75, -2.16, -1.571, -0.98, -0.39]) { ctx.moveTo(Math.cos(a) * 5.5, 0.6 + Math.sin(a) * 5.5); ctx.lineTo(Math.cos(a) * 7.7, 0.6 + Math.sin(a) * 7.7); } ctx.stroke(); }
-    else { ctx.strokeStyle = '#ff3b26'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(-7, -7); ctx.lineTo(7, 7); ctx.stroke(); }
-    ctx.restore();
+    const body = () => { ctx.beginPath(); ctx.moveTo(-8, 6.5); ctx.quadraticCurveTo(-5.6, 4, -5.6, -1.5); ctx.bezierCurveTo(-5.6, -9.6, 5.6, -9.6, 5.6, -1.5); ctx.quadraticCurveTo(5.6, 4, 8, 6.5); ctx.closePath(); }, knob = () => { ctx.beginPath(); ctx.arc(0, 7, 2.9, 0, 7); ctx.moveTo(1.9, -8.6); ctx.arc(0, -8.6, 1.9, 0, 7); };
+    const waves = () => { ctx.beginPath(); for (const s of [0, Math.PI]) for (const r of [9.2, 12.6]) { ctx.moveTo(Math.cos(s - 0.5) * r, -1.5 + Math.sin(s - 0.5) * r); ctx.arc(0, -1.5, r, s - 0.5, s + 0.5); } };
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 3.4; knob(); ctx.stroke(); body(); ctx.stroke(); if (!dead) { ctx.lineWidth = 4; waves(); ctx.stroke(); } // (a white edge, to stand out on any ground)
+    ctx.fillStyle = '#6d7376'; knob(); ctx.fill(); ctx.fillStyle = dead ? '#83888a' : '#d8101f'; body(); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(0, -4.6); ctx.lineTo(0, 0.6); ctx.stroke(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, 4.1, 1.45, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#d8101f'; if (!dead) { ctx.lineWidth = 2; waves(); } else { ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(-9, -9); ctx.lineTo(9, 9); } ctx.stroke(); ctx.restore();
   }
 
   // what the signs mean, down the right
   margin(ctx, W, H) {
     if (W < H * 1.55) return;
-    const rows = [['You', '#1f86ff', 'arrow'], ['Active mission', `rgb(${AMBER})`, 'ring'], ['Mission', '#c8402c', 'dia'], ['Mission done', '#5f9a5a', 'dia'], ['Bivouac', '#e0a63a', 'tri'], ['Alarm', '', 'siren'], ['Vehicle', '#e6e9dc', 'box'], ['Sea mine', '#14181a', 'mine']], w = 104, x0 = W - w - 44, y0 = H - rows.length * 17 - 40;
+    const rows = [['You', '#1f86ff', 'arrow'], ['Active mission', `rgb(${AMBER})`, 'ring'], ['Mission', '#c8402c', 'dia'], ['Mission done', '#5f9a5a', 'dia'], ['Bivouac', '#e0a63a', 'tri'], ['Alarm', '', 'bell'], ['Vehicle', '#e6e9dc', 'box'], ['Sea mine', '#14181a', 'mine']], w = 104, x0 = W - w - 44, y0 = H - rows.length * 17 - 40;
     ctx.fillStyle = 'rgba(7,14,18,0.72)'; ctx.fillRect(x0, y0, w, rows.length * 17 + 10); ctx.textAlign = 'left';
     rows.forEach(([n, c, k], i) => {
-      const a = x0 + 14, b = y0 + 14 + i * 17; if (k === 'siren') { this.siren(ctx, a, b, 0.75, false); ctx.fillStyle = '#e6e8e1'; ctx.fillText(n, a + 13, b + 3.5); return; } ctx.beginPath();
+      const a = x0 + 14, b = y0 + 14 + i * 17; if (k === 'bell') { this.bell(ctx, a, b, 0.62, false); ctx.fillStyle = '#e6e8e1'; ctx.fillText(n, a + 13, b + 3.5); return; } ctx.beginPath();
       if (k === 'arrow') { ctx.moveTo(a, b - 6); ctx.lineTo(a + 5, b + 5); ctx.lineTo(a, b + 2.5); ctx.lineTo(a - 5, b + 5); } else if (k === 'dia') { ctx.moveTo(a, b - 5); ctx.lineTo(a + 5, b); ctx.lineTo(a, b + 5); ctx.lineTo(a - 5, b); } else if (k === 'tri') { ctx.moveTo(a, b - 5); ctx.lineTo(a + 5, b + 4); ctx.lineTo(a - 5, b + 4); } else if (k === 'box') ctx.rect(a - 2.5, b - 5, 5, 10); else ctx.arc(a, b, k === 'ring' ? 4.5 : 3, 0, 7);
       ctx.closePath(); if (k === 'ring') { ctx.strokeStyle = c; ctx.lineWidth = 2.4; ctx.stroke(); } else { ctx.fillStyle = c; ctx.fill(); ctx.strokeStyle = k === 'mine' ? '#ff785f' : 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1; ctx.stroke(); }
       ctx.fillStyle = '#e6e8e1'; ctx.fillText(n, a + 13, b + 3.5);
