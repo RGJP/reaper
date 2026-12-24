@@ -31,14 +31,14 @@ const I = {
 const BUTTONS = [
   ['fire', 'THROW', 'fire'], ['aim', '', 'aim'], ['jump', '', 'jump'], ['crouch', '', 'crouch'], ['reload', '', 'reload'],
   ['use', 'USE', 'use'], ['knife', 'KNIFE', 'knife'], ['grab', 'GRAB', 'grab'],
-  ['recall', 'RECALL', 'recall'], ['mark', 'MARK', 'mark'], ['unmark', '', 'unmark'], ['mag', '2×', 'mag'], ['deto', 'DETONATE', 'deto'],
+  ['recall', 'RECALL', 'recall'], ['mark', 'MARK', 'mark'], ['unmark', '', 'unmark'], ['mag', '2×', 'mag'], ['deto', 'DETONATE', 'deto'], ['air', 'AIR SUPPORT', 'air'],
 ];
 const ACT = {
   fire: { mouse: true, look: true }, aim: { aim: true }, jump: { hold: 'Space' }, crouch: { hold: 'KeyC', cycle: true },
   reload: { tap: 'KeyR' }, use: { hold: 'KeyE' }, knife: { tap: 'MouseMiddle' }, grab: { tap: 'KeyG' },
   recall: { tap: 'KeyN' }, pause: { pause: true }, more: { more: true },
   gdn: { hold: 'BracketLeft' }, gup: { hold: 'BracketRight' }, // the goggles' gain
-  nods: { tap: 'KeyL' }, drone: { tap: 'KeyN' }, mag: { tap: 'KeyV' }, mark: { tap: 'KeyT' }, unmark: { tap: 'KeyY' }, deto: { tap: 'KeyK' },
+  nods: { tap: 'KeyL' }, drone: { tap: 'KeyN' }, mag: { tap: 'KeyV' }, mark: { tap: 'KeyT' }, unmark: { tap: 'KeyY' }, deto: { tap: 'KeyK' }, air: { hold: 'KeyG', look: true },
 };
 // The drawer: everything used now and then.
 const DRAWER = [
@@ -296,6 +296,7 @@ export class TouchControls {
     if (g.optic && g.optic !== 'off') { // what the gain stands at, and which way it can still go
       const n = g.settings[g.gainKey] || 0; if (n !== this.gainAt) { this.gainAt = n; this.el.querySelector('.t-gain').textContent = `GAIN ${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n)}`; this.btn.gdn.classList.toggle('end', n <= -5); this.btn.gup.classList.toggle('end', n >= 5); }
     }
+    if (g.recon.drone.on) { const a = g.air.button(), b = this.btn.air, sig = a.text + a.off + a.k.toFixed(2); if (sig !== this.airSig) { this.airSig = sig; b.classList.toggle('off', a.off); b.style.setProperty('--k', `${a.k * 360}deg`); b.querySelector('span').textContent = a.text; } }
     if (ctx !== this.ctx) {
       this.ctx = ctx; this.el.className = ctx;
       // the same button grabs a man to question him, or drags a body: it says which

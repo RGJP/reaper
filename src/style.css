@@ -417,6 +417,17 @@ html.touch #app { touch-action: none; }
 #touch .t-unmark { right: calc(195px + var(--sr)); bottom: 292px; width: 38px; height: 38px; display: none; }
 #touch.foot.has-mark .t-unmark { display: flex; }
 #touch.on-target .t-mark { opacity: 1; background: rgba(236, 238, 232, 0.18); border-color: rgba(236, 238, 232, 0.6); color: #fff; }
+/* flying the drone: air support, held for two seconds, a ring closing round it meanwhile */
+#touch .t-air { right: calc(114px + var(--sr)); bottom: 162px; width: 86px; height: 86px; display: none; border-color: rgba(255, 120, 100, 0.75); color: #fff; }
+#touch .t-air span { width: 70px; text-align: center; font-size: 11.5px; line-height: 1.25; letter-spacing: 1.2px; }
+#touch .t-air::before { content: ''; position: absolute; inset: -7px; border-radius: 50%; background: conic-gradient(#ff3a22 var(--k, 0deg), transparent 0); -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); mask: radial-gradient(closest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); }
+#touch.drone:not(.away) .tb.t-air { display: flex; } #touch .t-air.off { opacity: 0.45; }
+#touch .t-air.dn:not(.off) { background: rgba(196, 34, 22, 0.55); border-color: #ff8a78; }
+.droneui .air { position: absolute; left: 50%; top: 50%; margin: 50px 0 0 -160px; width: 320px; text-align: center; display: none; } .droneui .air b { display: none; width: 150px; height: 4px; margin: 5px auto 0; background: rgba(0, 0, 0, 0.5); }
+.droneui .air.on b { display: block; } .droneui .air b i { display: block; height: 100%; background: #ff3a22; } .droneui .air.on span { color: #ffb0a4; }
+#toasts { width: max-content; max-width: 84vw; } /* (a radio call on one line) */
+/* the shells on their way: a quiet countdown under the messages */
+#fires { position: absolute; left: 50%; top: 84px; transform: translateX(-50%); display: none; padding: 3px 10px; background: rgba(10, 12, 11, 0.6); color: rgba(230, 232, 225, 0.85); font-size: 12px; letter-spacing: 0.8px; white-space: nowrap; zoom: var(--ui, 1); } #fires b { margin-left: 5px; color: #ff9484; font-variant-numeric: tabular-nums; }
 /* C4 planted: the one big red button, whatever he is doing */
 #touch .t-deto { right: calc(182px + var(--sr)); bottom: 84px; width: 112px; height: 68px; border-radius: 34px; display: none; background: rgba(196, 34, 22, 0.72); border: 2px solid rgba(255, 150, 134, 0.85); color: #fff; }
 #touch .t-deto span { font-size: 15px; letter-spacing: 1.2px; font-weight: 700; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }

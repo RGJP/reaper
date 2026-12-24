@@ -87,7 +87,8 @@ export class Charges {
   free(q) { q.halo.material.dispose(); q.k.dispose(); }
   clear() { for (const q of this.list) { q.k.group.removeFromParent(); this.free(q); } this.list.length = 0; }
 
-  blow(q) {
+  // (shell: a mortar round, coming down on it instead of planted: airsupport.js)
+  blow(q, { radius = 9, power = 280, shell = false } = {}) {
     const g = this.g, C = this.c, p = q.pos.clone().addScaledVector(q.n, 0.15), h = q.host, flat = (o) => Math.hypot(o.x - p.x, o.z - p.z);
     if (h && h.what === 'heli') h.v.hit(9999, 'missile');
     for (const v of [...C.vehicles]) { if (v.dead) continue; if (v.car && (h && h.v === v || v.pos.distanceTo(p) < 3.6)) v.wreck(); else if (v.boat && (h && h.v === v || v.pos.distanceTo(p) < 5)) v.wreck(p); }
@@ -95,20 +96,20 @@ export class Charges {
     for (const gn of g.world.gens || []) if (!gn.dead && Math.hypot(gn.x - p.x, gn.z - p.z) < 3.4 && Math.abs(gn.y + 1 - p.y) < 3) C.blowGen(gn);
     for (const a of C.alarms.list) if (!a.dead && (a.c.distanceTo(p) < 3.5 || flat(a.c) < 1.4 && p.y > a.pos.y - 1 && p.y < a.c.y + 1)) C.alarms.hit(a, a.c.clone());
     for (const m of g.mines.near(p.x, p.z, 7)) if (Math.abs(m.y - p.y) < 6) g.mines.blow(m);
-    this.targets(p);
-    g.wreckage.blast(p);
-    C.explode(p, 9, 280);
+    this.targets(p, shell);
+    g.wreckage.blast(p, shell);
+    C.explode(p, radius, power);
     for (const o of this.list) if (!o.v && !o.host && o.pos.distanceTo(p) < 25 && !g.physics.raycast(_a.copy(o.pos).addScaledVector(o.n, 0.1), _d.copy(o.n).negate(), 0.3)) this.drop(o); // (what it was on has gone)
   }
   // objectives that are there to be blown up: a charge on one does it, however it got there
-  targets(p) {
+  targets(p, quiet = false) {
     const C = this.c, box = new THREE.Box3();
     for (const b of C.bases) for (const t of b.tasks) {
       if (b.cleared || !t.plant || t.done || t.armed || t.kind === 'heli') continue; let hit = null;
       if (t.kind === 'comms') hit = this.g.world.toc.in(p, 1.2) && p.y > t.pos.y - 1 && p.y < t.pos.y + 7;
       else for (const o of t.parts || [t]) if (!o.gone && (o.mesh ? box.setFromObject(o.mesh).distanceToPoint(p) < 2 : o.pos.distanceTo(p) < (t.reach || 3))) { hit = o; break; }
       if (!hit) continue;
-      if (t.after && !t.after.done) { this.g.hud.toast(`First: ${t.after.label}`, 2.5); continue; }
+      if (t.after && !t.after.done) { if (!quiet) this.g.hud.toast(`First: ${t.after.label}`, 2.5); continue; }
       if (hit.pos && hit !== t) t.pos = hit.pos; C.goUp(t, t.pos); C.finish(t);
     }
   }

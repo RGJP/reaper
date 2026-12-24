@@ -7,6 +7,7 @@ import { makeDrone } from './gear.js';
 import { dress } from './surface.js';
 import { TOUCH } from './touch.js';
 import { fireWeapon } from './weapons.js';
+import { gridOf } from './airsupport.js';
 
 // A gloved right hand held out flat, palm up: the launch pad and landing pad for the drone.
 // The heel of the hand at the origin, fingers together along -z, the thumb out to the left.
@@ -213,7 +214,7 @@ export class Recon {
     // drone is let go (a fresh one can go up straight away). A fight that was already on when it took off
     // doesn't count, only one that starts, or a round that comes his way.
     if (dr.phase === 'fly' || dr.phase === 'return') {
-      const hot = this.combat(pl), cut = g.time - pl.attackedAt < 0.3 || (hot && !this.wasHot);
+      const hot = this.combat(pl), cut = g.time - pl.attackedAt < 0.3 || (hot && !this.wasHot && !g.air.active); // (nor one that the mortars he called in have stirred up)
       this.wasHot = hot;
       if (cut) { this.cutFeed(); return input; }
       if (this.overheard(dt)) return input;
@@ -445,7 +446,8 @@ export class Recon {
   }
   fly(dt, input, pl) {
     const g = this.g, dr = this.drone;
-    dr.battery -= dt;
+    if (!g.air.active) dr.battery -= dt; // (he is let watch his air support come in)
+    g.air.aim(dt, input, dr);
     if (dr.battery <= 0 || g.time - pl.attackedAt < 0.3) { this.recall(); if (dr.battery <= 0) g.hud.toast('Drone battery low: returning'); return; }
     const sens = 0.0022 * pl.sens;
     dr.yaw -= input.dx * sens;
@@ -605,8 +607,7 @@ export class Recon {
     const deg = (((-dr.yaw * 180 / Math.PI) % 360) + 360) % 360;
     html(u.hdg, String(Math.round(deg) % 360).padStart(3, '0') + '&deg;');
     // a made-up grid reference: square letters from the map, then a five-figure easting and northing
-    const e = Math.round(dr.pos.x + 5000), n = Math.round(5000 - dr.pos.z);
-    html(u.grid, `34T KS ${String(e).padStart(5, '0')} ${String(n).padStart(5, '0')}`);
+    html(u.grid, `34T ${gridOf(dr.pos.x, dr.pos.z)}`);
     html(u.rng, `${Math.round(d)} m`);
     html(u.mk, String(this.marks.size));
   }

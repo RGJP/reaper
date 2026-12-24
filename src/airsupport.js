@@ -1,0 +1,134 @@
+// Air support: heavy mortars, called in through the drone's camera. A red ring lies on the ground wherever its crosshair points;
+// the button held for two seconds sends the request for that spot. Reaper 1 makes the call for fire over the radio, BANDIT (the
+// friendly forces' mortars on the island) reads it back and gives the time of flight, and fifteen seconds later it comes down.
+import * as THREE from 'three';
+import { TOUCH } from './touch.js';
+import { buzz } from './haptics.js';
+
+const HOLD = 2, RADIUS = 16, FLIGHT = 15, FIRE = 7, SHELLS = 17, RELOAD = 60, SEE = 300;
+const SAFE = RADIUS + 16;  // nearer to himself than this it is not fired
+const CLOSE = 120;         // nearer than this it is called danger close
+const ME = 'REAPER 1', BANDIT = 'BANDIT', RINGS = 10, SEGS = 48;
+const UP = new THREE.Vector3(0, 1, 0), DOWN = new THREE.Vector3(0, -1, 0), _d = new THREE.Vector3(), _o = new THREE.Vector3();
+const through = (c) => c.kind === 'tree' || c.kind === 'fence'; // (what a shell falls through, and the camera looks past)
+
+// the grid reference of a place, as on the drone's feed: metres east and north
+export const gridOf = (x, z) => `KS ${String(Math.round(x + 5000)).padStart(5, '0')} ${String(Math.round(5000 - z)).padStart(5, '0')}`;
+
+// a red disc that lies on the ground. k: how much of it is filled in, from the middle out (below nought: its edge alone)
+class Zone {
+  constructor(g) {
+    this.g = g; const n = 1 + RINGS * (SEGS + 1), p = new Float32Array(n * 3), r = new Float32Array(n), ix = [];
+    for (let i = 0; i < RINGS; i++) for (let s = 0; s <= SEGS; s++) r[1 + i * (SEGS + 1) + s] = (i + 1) / RINGS;
+    for (let s = 0; s < SEGS; s++) { ix.push(0, 2 + s, 1 + s); for (let i = 0; i < RINGS - 1; i++) { const a = 1 + i * (SEGS + 1) + s, b = a + SEGS + 1; ix.push(a, a + 1, b, a + 1, b + 1, b); } }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', (this.pos = new THREE.BufferAttribute(p, 3).setUsage(THREE.DynamicDrawUsage))); geo.setAttribute('r', new THREE.BufferAttribute(r, 1)); geo.setIndex(ix);
+    this.u = { k: { value: 0 }, a: { value: 1 }, c: { value: new THREE.Color() } };
+    const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, uniforms: this.u,
+      vertexShader: 'attribute float r; varying float vR; void main() { vR = r; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform float k, a; uniform vec3 c; varying float vR;
+        void main() {
+          float w = fwidth(vR), line = smoothstep(1.0 - max(0.035, w * 2.5) - w, 1.0 - max(0.035, w * 2.5), vR), full = 1.0 - smoothstep(k - w, k + w, vR);
+          gl_FragColor = vec4(c, a * max(line * 0.85, 0.14 * step(0.0, k) + full * step(0.001, k) * 0.26));
+        }` });
+    this.m = new THREE.Mesh(geo, mat); this.m.frustumCulled = false; this.m.renderOrder = 62; this.m.visible = false; g.scene.add(this.m); this.at = new THREE.Vector3(1e9, 0, 0);
+  }
+  lay(x, z) {
+    if (Math.abs(x - this.at.x) + Math.abs(z - this.at.z) < 0.04) return; this.at.set(x, 0, z);
+    const W = this.g.world, lv = W.waterLevel(x, z), y = (a, b) => Math.max(W.heightAt(a, b), lv) + 0.3, P = this.pos; P.setXYZ(0, x, y(x, z), z);
+    for (let i = 0; i < RINGS; i++) { const l = RADIUS * (i + 1) / RINGS; for (let s = 0; s <= SEGS; s++) { const q = s / SEGS * Math.PI * 2, a = x + Math.cos(q) * l, b = z + Math.sin(q) * l; P.setXYZ(1 + i * (SEGS + 1) + s, a, y(a, b), b); } }
+    P.needsUpdate = true;
+  }
+  // over: drawn over everything, as the feed's own overlay; seen with his own eyes it lies on the ground
+  show(on, k = 0, a = 1, over = true) { this.m.visible = on; this.u.k.value = k; this.u.a.value = a; this.m.material.depthTest = !over; const o = this.g.optic; if (o && o !== 'off') this.u.c.value.setRGB(1, 1, 1); else this.u.c.value.setRGB(1, 0.07, 0.03); } // (red would be all but black through night vision)
+}
+
+export class AirSupport {
+  constructor(game) {
+    this.g = game; this.state = 'ready'; this.hold = 0; this.t = 0; this.spot = null; this.near = false; this.target = null; this.shells = []; this.script = [];
+    this.aimZone = new Zone(game); this.lockZone = new Zone(game);
+    this.el = document.createElement('div'); this.el.id = 'fires'; document.getElementById('hud').appendChild(this.el);
+    this.ui = document.createElement('div'); this.ui.className = 'air'; this.ui.innerHTML = '<span></span><b><i></i></b>'; game.recon.ui.appendChild(this.ui);
+    const geo = new THREE.CylinderGeometry(0.02, 0.13, 5, 6).translate(0, 2.5, 0); this.streaks = Array.from({ length: 4 }, () => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#2a2623', transparent: true, opacity: 0.7, depthWrite: false })); m.visible = false; m.frustumCulled = false; game.scene.add(m); return m; });
+  }
+  // from the request until the smoke of it clears: the feed is not cut for a fight it started itself, and the drone's battery holds
+  get active() { return this.state !== 'ready' && this.state !== 'reload'; }
+
+  // ---- the drone's crosshair (recon.js, every frame it is flown) ----
+  aim(dt, input, dr) {
+    const g = this.g, W = g.world; if (this.state !== 'ready') { this.hold = 0; return; }
+    _d.set(-Math.sin(dr.yaw) * Math.cos(dr.pitch), Math.sin(dr.pitch), -Math.cos(dr.yaw) * Math.cos(dr.pitch));
+    const h = g.physics.raycast(dr.pos, _d, SEE, through); this.spot = null;
+    if (h) { const p = h.point.clone(), lv = W.waterLevel(p.x, p.z); if (p.y < lv && dr.pos.y > lv && _d.y < 0) p.copy(dr.pos).addScaledVector(_d, (lv - dr.pos.y) / _d.y); this.spot = p; }
+    this.near = !!this.spot && Math.hypot(this.spot.x - g.player.pos.x, this.spot.z - g.player.pos.z) < SAFE;
+    const on = input.down('KeyG') && !!this.spot && !this.near; if (on && !this.hold) buzz(12);
+    this.hold = on ? this.hold + dt : Math.max(0, this.hold - dt * 6);
+    if (this.hold >= HOLD) this.request(this.spot);
+  }
+
+  request(p) {
+    const g = this.g, pl = g.player, grid = gridOf(p.x, p.z), dx = p.x - pl.pos.x, dz = p.z - pl.pos.z; this.hold = 0; this.state = 'call'; this.t = 0; this.target = p.clone(); this.sentAt = g.time; buzz([40, 50, 70], { pri: 2 });
+    const mils = Math.round(((Math.atan2(dx, -dz) * 3200 / Math.PI) + 6400) % 6400 / 10) * 10 % 6400, near = Math.hypot(dx, dz) < CLOSE;
+    const seen = [...g.recon.marks.keys()].filter((b) => b.alive && Math.hypot(b.pos.x - p.x, b.pos.z - p.z) < RADIUS + 4).length, what = seen > 1 ? `${seen} infantry in the open` : seen ? 'Rifleman in the open' : 'Enemy position';
+    const say = (t, who, line, secs) => this.script.push({ t, fn: () => g.hud.friend(who, line, secs, 2) });
+    this.script = [];
+    say(0, ME, `${BANDIT[0] + BANDIT.slice(1).toLowerCase()}, this is Reaper 1. Fire for effect, grid ${grid}. Over.`, 3.9);
+    say(3.9, ME, `Direction ${String(mils).padStart(4, '0')} mils. ${what}${near ? ', danger close' : ''}. Over.`, 3.3);
+    say(7.2, BANDIT, `Reaper 1, Bandit. Fire for effect, grid ${grid}. Out.`, 3.6);
+    say(10.8, BANDIT, `Request confirmed. 3 tubes, HE. Rounds land in ${FLIGHT} seconds. Shot, over.`, 3.6);
+    this.script.push({ t: 10.8, fn: () => { this.state = 'flight'; this.due = this.t + FLIGHT; for (let i = 0; i < 3; i++) g.audio.tube(0.5 + i * 0.42); this.plan(); } });
+    say(14.6, ME, 'Shot, out.', 1.8); say(10.8 + FLIGHT - 5, BANDIT, 'Splash, over.', 2); say(10.8 + FLIGHT - 2.8, ME, 'Splash, out.', 1.8);
+  }
+  // where and when each one falls: spread over the whole of the zone, no two in the same place
+  plan() {
+    const T = this.target, turn = Math.random() * 6.283, order = Array.from({ length: SHELLS }, (_, i) => [Math.random(), i]).sort((a, b) => a[0] - b[0]).map((e) => e[1]);
+    this.shells = order.map((k, i) => { const l = (RADIUS - 1.5) * Math.sqrt((k + 0.4) / SHELLS), a = turn + k * 2.39996 + (Math.random() - 0.5) * 0.4; return { x: T.x + Math.cos(a) * l, z: T.z + Math.sin(a) * l, t: this.due + (i ? i * (FIRE - 0.2) / (SHELLS - 1) + (Math.random() - 0.5) * 0.24 : 0) }; });
+  }
+  land(s) {
+    const g = this.g, W = g.world, lv = W.waterLevel(s.x, s.z), p = this.fall(s);
+    if (p.y < lv - 0.3) { p.y = lv; g.effects.waterspout(p, 0.55); g.audio.splash(p, 1); g.campaign.explode(p, 9, 300); for (const v of g.campaign.vehicles) if (v.boat && !v.dead && v.pos.distanceTo(p) < 5) v.wreck(p); for (const m of g.mines.near(p.x, p.z, 7)) g.mines.blow(m); return; }
+    g.campaign.c4.blow({ pos: p, n: UP, host: null }, { radius: 11, power: 340, shell: true });
+  }
+  // the first thing under the sky there
+  fall(s) { if (s.p) return s.p; const y = this.g.world.heightAt(s.x, s.z), h = this.g.physics.raycast(_o.set(s.x, y + 90, s.z), DOWN, 140, through); return h ? h.point.clone() : new THREE.Vector3(s.x, y, s.z); }
+
+  update(dt) {
+    const g = this.g; this.t += dt;
+    if (!g.player.alive && this.state !== 'ready') { this.state = 'ready'; this.script = []; this.shells = []; }
+    for (const e of this.script.filter((q) => q.t <= this.t)) { this.script.splice(this.script.indexOf(e), 1); e.fn(); }
+    if (this.state === 'flight' && this.t >= this.due) { this.state = 'fire'; this.alive = g.bots.filter((b) => b.alive && b.mode !== 'off'); }
+    if (this.state === 'flight' || this.state === 'fire') {
+      let n = 0;
+      for (const s of [...this.shells]) {
+        const left = s.t - this.t; if (left < 1.5 && !s.heard) { s.heard = true; g.audio.incoming(this.fall(s), left); }
+        if (left < 0.3 && left > 0 && n < 4) { const m = this.streaks[n++]; m.visible = true; m.position.copy(this.fall(s)); m.position.y += left * 230; }
+        if (left <= 0) { this.shells.splice(this.shells.indexOf(s), 1); this.land(s); }
+      }
+      for (; n < 4; n++) this.streaks[n].visible = false;
+      if (this.state === 'fire' && this.t > this.due + FIRE && !this.shells.length) this.complete();
+    } else if (this.streaks[0].visible) for (const m of this.streaks) m.visible = false;
+    if (this.state === 'done' && this.t > 8) { this.state = 'reload'; this.t = 0; }
+    if (this.state === 'reload' && this.t > RELOAD) this.state = 'ready';
+    this.draw();
+  }
+  complete() {
+    const g = this.g, T = this.target, n = this.alive.filter((b) => !b.alive && Math.hypot(b.pos.x - T.x, b.pos.z - T.z) < RADIUS + 14).length; this.state = 'done'; this.t = 0;
+    this.script = [{ t: 0.9, fn: () => g.hud.friend(BANDIT, 'Rounds complete. Over.', 2.4, 2) }, { t: 3.4, fn: () => g.hud.friend(ME, `End of mission. ${n ? `${n} enemy killed` : 'Target area hit'}. Out.`, 3, 2) }];
+  }
+
+  // ---- what is seen of it ----
+  draw() {
+    const g = this.g, dr = g.recon.drone, fly = dr.on, S = this.state, k = this.hold / HOLD;
+    this.aimZone.show(fly && S === 'ready' && !!this.spot && !this.near, k, 0.55 + 0.45 * Math.min(1, k * 5)); if (this.aimZone.m.visible) this.aimZone.lay(this.spot.x, this.spot.z);
+    const on = S === 'call' || S === 'flight' || S === 'fire'; this.lockZone.show(on, S === 'fire' ? -1 : 1, S === 'fire' ? 0.6 : 0.8 + 0.2 * Math.sin(g.time * 5), g.recon.camMix > 0.9); if (on) this.lockZone.lay(this.target.x, this.target.z);
+    const left = Math.ceil(this.due - this.t), txt = S === 'flight' ? `Rounds inbound <b>0:${String(Math.max(0, left)).padStart(2, '0')}</b>` : S === 'fire' ? 'Rounds impacting' : '';
+    if (txt !== this.txt) { this.txt = txt; this.el.innerHTML = txt; this.el.style.display = txt ? 'block' : 'none'; }
+    // under the crosshair: how far the request has got
+    const sent = S === 'call' && g.time - this.sentAt < 1.6, line = !fly ? '' : sent ? 'Request sent' : S !== 'ready' ? '' : k > 0 ? 'Requesting air support · keep holding' : this.near ? 'Air support: too close to you' : !TOUCH && this.spot ? 'Hold G for air support' : '';
+    const sig = line + (k > 0 ? k.toFixed(2) : sent ? 'x' : ''); if (sig === this.sig) return; this.sig = sig;
+    this.ui.style.display = line ? 'block' : 'none'; this.ui.classList.toggle('on', k > 0 || sent); this.ui.firstChild.textContent = line; this.ui.querySelector('i').style.width = `${sent ? 100 : k * 100}%`;
+  }
+  // for the button (touch.js): what it says, how full its ring is, whether it can be used
+  button() {
+    const S = this.state; return { k: this.hold / HOLD, off: S !== 'ready' || !this.spot || this.near, text: S === 'reload' ? `READY IN ${Math.ceil(RELOAD - this.t)}` : S !== 'ready' ? 'INBOUND' : this.near ? 'TOO CLOSE' : this.hold > 0 ? 'HOLD' : 'AIR SUPPORT' };
+  }
+}

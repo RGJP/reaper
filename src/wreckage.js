@@ -76,7 +76,8 @@ export class Wreckage {
   }
 
   // A charge goes off at p. Returns how much of anything went with it.
-  blast(p) {
+  // shell: come down from above, so that a house takes it through the roof, and comes down
+  blast(p, shell = false) {
     const g = this.g, W = g.world, ph = g.physics; this.safe = this.keep();
     const N = { p: p.clone(), r: 3, edits: [], added: [], fell: [], took: [], put: [], trees: [], ladders: [], lights: [], houses: [], things: [] };
     const ground = W.heightAt(p.x, p.z), toc = W.toc, own = (b) => toc && toc.in({ x: (b[0] + b[1]) / 2, z: (b[4] + b[5]) / 2 }, 0.5); // (the command centre goes down its own way: toc.js)
@@ -110,13 +111,14 @@ export class Wreckage {
       this.take(N, c); for (const q of rest) this.give(N, c, q);
       if (!rest.flat && c.kind !== 'fence') { const x = (b[0] + b[1]) / 2, z = (b[4] + b[5]) / 2, h = W.houses.find((o) => o.top !== undefined && x > o.minX - 0.4 && x < o.maxX + 0.4 && z > o.minZ - 0.4 && z < o.maxZ + 0.4 && b[3] < o.top + 0.4); if (h) walls.set(h, (walls.get(h) || 0) + rest.cut); }
     }
+    if (shell) { const h = W.houses.find((o) => o.top !== undefined && p.x > o.minX && p.x < o.maxX && p.z > o.minZ && p.z < o.maxZ && p.y > o.top - 2.5); if (h) walls.set(h, (walls.get(h) || 0) + 0.21 * 2 * (h.maxX - h.minX + h.maxZ - h.minZ) * Math.min(4.5, h.top - h.y0 - 1.2)); }
     // too much of its walls gone: the house comes down
     for (const [h, cut] of walls) {
       if (own([h.minX, h.maxX, 0, 0, h.minZ, h.maxZ])) continue;
       const H = Math.min(4.5, h.top - h.y0 - 1.2); N.houses.push({ h, hurt: h.hurt || 0 }); h.hurt = (h.hurt || 0) + cut / (2 * (h.maxX - h.minX + h.maxZ - h.minZ) * H);
       if (h.hurt > FALL && !this.kept([h.minX, h.maxX, h.y0, h.top, h.minZ, h.maxZ])) { this.settle(N); this.collapse(N, h); } // (what the hole left of its walls goes too)
     }
-    const some = N.edits.length + N.took.length + N.trees.length;
+    const some = N.edits.length + N.took.length + N.trees.length + N.houses.length;
     if (some) { this.settle(N); this.debris(p, N.down ? 46 : hit.size ? 30 : 14); this.keepNote(N); W.stirred++; this.drop(N, p, N.r + 3); }
     return some;
   }

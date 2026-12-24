@@ -788,6 +788,14 @@ export class Audio {
     this._noise(node, t, 1.1, 130, 0.5, 2.6); this._noise(node, t, 0.35, 700, 0.5, 1.4); this._noise(node, t + 0.1, 2.0, 260, 0.6, 0.7);
     this._tone(node, t, 0.7, 75, 24, 1.6, 'sine');
   }
+  // a mortar round on its way down: a thin whistle, falling and growing until it strikes
+  incoming(pos, secs) {
+    if (!this.ctx || secs < 0.2) return; const { node, gain } = this._out(pos); if (gain < 0.03) return; const c = this.ctx, t = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.loop = true;
+    f.type = 'bandpass'; f.Q.value = 14; f.frequency.setValueAtTime(2500, t); f.frequency.exponentialRampToValueAtTime(850, t + secs); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(1.1, t + secs * 0.95); g.gain.linearRampToValueAtTime(0, t + secs);
+    s.connect(f).connect(g).connect(this._real(node)); s.start(t, Math.random() * 0.5); s.stop(t + secs + 0.02);
+  }
+  // the tubes firing, a long way off
+  tube(wait = 0) { if (this.ctx) this._sample(this.has('explosion_far') ? 'explosion_far' : 'explosion', this.master, this.ctx.currentTime + wait, 0.2, { vary: 0.05, lp: 500 }); }
   // Always-on voices for the few sounds there is no recording of (the general synthesis above is off).
   _zt(out, t, dur, f0, f1, vol, type = 'sine') {
     const o = this.ctx.createOscillator(); o.type = type;
