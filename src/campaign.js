@@ -1183,9 +1183,9 @@ export class Campaign {
     for (const b of this.bases) for (const t of b.tasks) if (t.kind === 'heli' && t.mesh) { t.home = t.pos.clone(); if (t.done) continue; const h = new Helicopter(g, t); this.helis.push(h); this.vehicles.push(h); }
     for (const p of g.world.pois) { // and one by the road at each village
       if (!['cabins', 'farm', 'lodge'].includes(p.type)) continue;
-      for (let i = 0; i < 40; i++) {
+      for (let i = 0; i < 90; i++) { // (as even a spot as there is: the harder it is to find, the less is asked)
         const a = g.rng() * Math.PI * 2, x = p.x + Math.cos(a) * (p.r + 3), z = p.z + Math.sin(a) * (p.r + 3), y = g.world.heightAt(x, z);
-        if (g.world.inWater(x, z, y) || g.physics.blockedAt(x, z, y, 3) || Math.abs(g.world.heightAt(x + 2, z) - y) > 0.5) continue;
+        if (g.world.inWater(x, z, y) || g.physics.blockedAt(x, z, y, 3) || g.world.unevenAt(x, z) > 0.5 + i * 0.02) continue;
         add(x, z, a, 'tan'); break;
       }
     }

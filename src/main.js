@@ -1,5 +1,4 @@
 // REAPER: open-world tactical shooter. Two operators, one island, an occupying private army.
-import { AT, DECK, DOCK, HARBOUR } from './harbour.js';
 import './quick.js';
 import { buzz, setHaptics } from './haptics.js';
 import { makeCanopy } from './canopy.js';
@@ -10,7 +9,7 @@ import * as THREE from 'three';
 import { Helicopter } from './heli.js';
 import { HEAT } from './body.js';
 import { mulberry32, lerp, clamp, damp, smoothstep } from './util.js';
-import { World, HALF, SEA, glassU } from './world.js';
+import { World, HALF, glassU } from './world.js';
 import { Underwater } from './underwater.js';
 import { Physics } from './physics.js';
 import { Recon } from './recon.js';
@@ -199,7 +198,8 @@ const CONTROL_GROUPS = [
 const TOUCH_GROUPS = [
   ['Movement', [['Left thumb', 'move: touch anywhere on the left'], ['Push out', 'past the ring to sprint'], ['▲', 'jump · vault · climb'], ['▼', 'crouch · again for prone · again to stand'], ['In water', '▼ dives · swim where you look · ▼ ▲ down, up']]],
   ['Combat', [['Right thumb', 'look: drag anywhere on the right'], ['Fire', 'hold to fire, drag to aim'], ['Detonate', 'sets off all the C4 planted'], ['Air support', 'in the drone: hold 2 s for mortars on the red circle'], ['Ambush', 'in the drone: Reaper 2 goes to the crosshair · Exec: he opens fire · ✕ calls him back'], ['Aim', 'aim down sights on / off'], ['Mark', 'aiming: your teammate holds on him'], ['Exec', 'he shoots · so does firing yourself · ✕ clears it'], ['Reload', 'reload'], ['Knife', 'shows when a takedown is on']]],
-  ['Kit', [['Hotbar', 'tap a slot to switch'], ['Use', 'pick up · drive · hold to open · hold to apply a dressing or plate'], ['Drag', 'behind a man: take him by the neck, then knock him out'], ['Grab', 'drag a body'], ['2×', 'MK18 magnifier in / out'], ['Nods / Drone', 'under the minimap'], ['G− G+', 'nods on: darker · brighter, hold to run on'], ['⋯', 'bike, fire mode and the rest']]],
+  ['Kit', [['Hotbar', 'tap a slot to switch'], ['Use', 'pick up · drive · hold to open · hold to apply a dressing or plate'], ['Drag', 'behind a man: take him by the neck, then knock him out'], ['Grab', 'drag a body'], ['2×', 'MK18 magnifier in / out'], ['Nods / Drone', 'under the minimap'], ['G− G+', 'nods on: darker · brighter, hold to run on'], ['⋯', 'bike, helicopter, boat, fire mode and the rest']]],
+  ['Vehicles', [['Use', 'get in · get out'], ['Driving', 'left thumb: gas, reverse and steering · past the ring for full speed · ▲ brakes'], ['Helicopter', '▲ ▼ up, down · left thumb moves · right thumb turns'], ['Parachute', '▲ opens it · left thumb steers · push up to dive, pull down to brake']]],
   ['Interface', [['Minimap', 'tap for the map'], ['Map', 'tap a site to activate its mission, pinch to zoom, tap the map to close'], ['Objective', 'tap for the briefing'], ['II', 'pause']]],
 ];
 function controlsHTML() {
@@ -671,7 +671,7 @@ class Game {
       const C = this.campaign, pl = this.player, W = this.world, P = this.physics; if (pl.riding) pl.dismount();
       for (let ring = 0; ring < 4; ring++) for (let i = 0; i < 12; i++) {
         const a = pl.yaw + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 6), r = 5.5 + ring * 3.5, x = pl.pos.x - Math.sin(a) * r, z = pl.pos.z - Math.cos(a) * r, y = W.heightAt(x, z);
-        if (W.inWater(x, z, y + 0.4) || Math.abs(y - pl.pos.y) > 5) continue; const yaw = a + Math.PI / 2, fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+        if (W.inWater(x, z, y + 0.4) || Math.abs(y - pl.pos.y) > 5) continue; if (W.unevenAt(x, z) > 1.2) continue; const yaw = a + Math.PI / 2, fx = -Math.sin(yaw), fz = -Math.cos(yaw);
         if ([-2.4, -1.2, 0, 1.2, 2.4].some((k) => Math.abs(W.heightAt(x + fx * k, z + fz * k) - y) > 1.1 || P.blockedAt(x + fx * k, z + fz * k, W.heightAt(x + fx * k, z + fz * k) + 0.4, 1.35))) continue;
         const old = this.ownCar; if (old && old.rider === null) { old.unpark(); old.mesh.root.removeFromParent(); const k = C.vehicles.indexOf(old); if (k >= 0) C.vehicles.splice(k, 1); }
         const car = (this.ownCar = new Car(this, new THREE.Vector3(x, y, z), yaw, W.biomeId(x, z) === 'desert' ? 'tan' : 'olive')); car.park(); C.vehicles.push(car);
@@ -711,8 +711,7 @@ class Game {
       const baseRows = C.bases.map((b, i) => `<button class="pz-btn dev-go" data-base="${i}"><span>${b.name}</span><small>${b.cleared ? 'liberated' : b.won ? 'held again' : b.poi.type || ''}</small></button>`).join('');
       const others = this.world.pois.map((p, i) => [p, i]).filter(([p]) => p.type !== 'base' && p.name);
       const poiRows = others.map(([p, i]) => `<button class="pz-btn dev-go" data-poi="${i}"><span>${p.name}</span><small>${p.type || ''}</small></button>`).join('');
-      const port = [['gate', 'Outside the gate', 'whole mission'], ['dock', 'Boat shed dock, tunnel open', 'dive in'], ['subs', 'At the submarines, ready to set charges', 'under water']].map(([k, l, s]) => `<button class="pz-btn dev-go" data-port="${k}"><span>${l}</span><small>${s}</small></button>`).join('');
-      devPane.innerHTML = `<div class="sgroup dev-g"><h4>Final mission: ${HARBOUR} <small>your progress is not touched</small></h4>${port}</div><div class="sgroup dev-g"><h4>Player</h4><button class="pz-btn dev-god${pl.god ? ' on' : ''}" id="devGod"><span>Invincible: nothing can kill you</span><small>${pl.god ? 'ON' : 'OFF'}</small></button><button class="pz-btn" id="devSea"><span>Go to the ocean: on the west beach, facing the water</span><small>swim</small></button></div>`
+      devPane.innerHTML = `<div class="sgroup dev-g"><h4>Player</h4><button class="pz-btn dev-god${pl.god ? ' on' : ''}" id="devGod"><span>Invincible: nothing can kill you</span><small>${pl.god ? 'ON' : 'OFF'}</small></button><button class="pz-btn" id="devSea"><span>Go to the ocean: on the west beach, facing the water</span><small>swim</small></button></div>`
         + `<div class="sgroup dev-g"><h4>Bases <small>dropped outside, with that base's objectives active</small></h4>${baseRows}</div>`
         + (poiRows ? `<div class="sgroup dev-g"><h4>Other places</h4>${poiRows}</div>` : '');
     };
@@ -734,16 +733,10 @@ class Game {
         }
         this.hud.toast('No clear beach found'); return;
       }
-      const where = btn.dataset.port, H = where && C.bases.find((x) => x.name === HARBOUR); if (where && !H) return;
-      if (where) C.tryOut(H, ...(where === 'gate' ? [] : ['comms', 'hack'])); else if (btn.dataset.base != null || btn.dataset.poi != null) { // to a site: its own objectives, there and then, unless it is the one the operation is at anyway
+      if (btn.dataset.base != null || btn.dataset.poi != null) { // to a site: its own objectives, there and then, unless it is the one the operation is at anyway
         C.endTry(); const site = btn.dataset.base != null ? C.bases[+btn.dataset.base] : null; if (site && site !== C.current()) C.tryOut(site);
       }
-      if (where === 'dock' || where === 'subs') {
-        const under = where === 'subs', x = AT.x + (under ? 100 : 19.6), z = AT.z + (under ? 38 : DOCK - 1.5), y = under ? -32 : DECK + 0.1; drop(x, z, y, -Math.PI / 2); pl.pos.y = y;
-        if (under) for (const [m, dz] of [[pl, 0], [this.mate, 3]]) if (m) { m.pos.set(x - (dz ? 1 : 0), y, z + dz); m.vel.set(0, 0, 0); Object.assign(m, { swimming: true, diving: true, under: true, swimK: 1, duck: 0, level: SEA, deep: SEA - this.world.heightAt(x, z), crouch: false, prone: false, climb: null, vault: null }); if (m.seen) m.seen.copy(pl.pos); }
-        this.hud.toast(under ? 'Two charges on each hull: bow and engine room' : 'Jump in and dive: the tunnel is in the quay wall ahead', 4); this.lock(); return;
-      }
-      const b = H || (btn.dataset.base != null ? C.bases[+btn.dataset.base] : null), poi = b ? b.poi : this.world.pois[+btn.dataset.poi];
+      const b = btn.dataset.base != null ? C.bases[+btn.dataset.base] : null, poi = b ? b.poi : this.world.pois[+btn.dataset.poi];
       if (!poi) return;
       // a ring round the place: far enough out that nobody sees the arrival, on dry level ground, clear of
       // every other base, starting on the side facing the middle of the island
@@ -984,7 +977,7 @@ class Game {
     if (this.nvg) this.nvGain = damp(this.nvGain, this.nvWant(), 3, dt);
     if (this.nvg || this.optic === 'thermal') this.opticLight();
     this.world.setSkyHorizon(fog.color);
-    this.weather.update(dt, cam, this.world.biomeAt(cam.x, cam.z), this.post.tall, wx ? wx.rain : 0, this.world.dry || (this.world.dry = [...this.world.houses, ...(this.world.covers || [])])); this.weather.see(this.optic, !!(this.tod && this.tod.night));
+    this.weather.update(dt, cam, this.world.biomeAt(cam.x, cam.z), this.post.tall, wx ? wx.rain : 0, this.world.dry || (this.world.dry = [...this.world.houses, ...(this.world.covers || [])]), clamp((this.world.coastAt(cam.x, cam.z) - 4) / 14, 0, 1) * clamp(1 - (cam.y - this.world.heightAt(cam.x, cam.z) - 14) / 16, 0, 1)); this.weather.see(this.optic, !!(this.tod && this.tod.night));
     { const b = this.ownBoat; if (!(b && b.rider)) this.wake.update(dt, this, null, 0); } // (what is left of it fades)
     if (this.player && this.player.under) this.weather.hide(); // (no rain, snow or falling leaves under water)
     // rain hiss (audio.setRain) is off for now: the white noise sounded bad

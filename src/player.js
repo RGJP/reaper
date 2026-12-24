@@ -308,7 +308,9 @@ export class Player extends Actor {
     const g = this.game, W = g.world, P = g.physics, k = (c) => input.down(c);
     this.crouch = this.prone = this.sprinting = false; this.height = 1.8; this.task = null;
     this.adsT = damp(this.adsT, 0, 14, dt);
-    const alt = Math.max(0, this.pos.y - W.heightAt(this.pos.x, this.pos.z)), f = (k('KeyW') ? 1 : 0) - (k('KeyS') ? 1 : 0), s = (k('KeyD') ? 1 : 0) - (k('KeyA') ? 1 : 0);
+    const alt = Math.max(0, this.pos.y - W.heightAt(this.pos.x, this.pos.z)), up = k('Space'), s = (k('KeyD') ? 1 : 0) - (k('KeyA') ? 1 : 0);
+    if (!up) this.ripcord = false; // (the press that opens it is not yet one to dive)
+    const f = (k('KeyW') || (up && !this.ripcord && this.chute === 'open') ? 1 : 0) - (k('KeyS') || (k('KeyC') && this.chute === 'open') ? 1 : 0);
     const toward = (vx, vz, a) => { const dx = vx - this.vel.x, dz = vz - this.vel.z, d = Math.hypot(dx, dz), m = Math.min(1, a * dt / (d || 1)); this.vel.x += dx * m; this.vel.z += dz * m; };
     if (this.chute === 'fall') {
       // terminal velocity about 200 km/h; pushing forward tracks across the sky
@@ -316,7 +318,7 @@ export class Player extends Actor {
       const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = -fz, rz = fx, sp = f > 0 ? 15 : f < 0 ? 0 : 3;
       toward(fx * sp + rx * s * 5, fz * sp + rz * s * 5, 4);
       this.chuteYaw = this.bodyYaw;
-      if (input.hit('Space')) { this.chute = 'open'; this.chuteT = 0; this.chuteBank = this.chutePitch = 0; this.chuteYaw = this.yaw; g.audio.chute(); }
+      if (input.hit('Space')) { this.chute = 'open'; this.ripcord = true; this.chuteT = 0; this.chuteBank = this.chutePitch = 0; this.chuteYaw = this.yaw; g.audio.chute(); }
       g.hud.prompt(`<b>Space</b> Open parachute &nbsp; <b>${Math.round(alt)}</b> m`, true);
     } else {
       // canopy: always gliding ahead. A/D pull a toggle: it banks round, and the view comes round with it. W noses it over: height

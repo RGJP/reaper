@@ -94,8 +94,9 @@ export class Weather {
     if (this.rain) { this.rain.u.uLight.value = nv ? 1.2 : th ? 1 : l; this.rain.u.uSee.value = on ? (night ? 0.5 : 0.55) : 0.3; }
   }
   hide() { this.mesh.visible = false; if (this.rain) this.rain.mesh.visible = false; } // for this frame
-  // w: the biome weights where the camera is [forest, snow, desert, swamp, autumn]
-  update(dt, eye, w, height, rain = 0, houses = null) {
+  // w: the biome weights where the camera is [forest, snow, desert, swamp, autumn]; near: how much of what the land gives off
+  // (leaves, dust, seeds) gets this far, out at sea or high in the air none of it
+  update(dt, eye, w, height, rain = 0, houses = null, near = 1) {
     if (houses) this.rooms(eye, houses);
     if (rain > 0 && !this.rain) { this.rain = new Rain(this.mesh.parent); this.rain.u.uLight.value = this.light ?? 1; }
     if (this.rain) this.rain.update(dt, eye, rain * (1 - w[1]) * (1 - w[2] * 0.85));
@@ -105,9 +106,9 @@ export class Weather {
     this.u.uScale.value = height * 0.6;
     const k = 1 - Math.exp(-dt * 0.8);
     this.amt.x += (w[1] * 0.9 - this.amt.x) * k;
-    this.amt.y += (w[4] * 0.048 - this.amt.y) * k;
-    this.amt.z += (w[2] * 0.24 - this.amt.z) * k;
-    this.amt.w += ((w[0] + w[3]) * 0.04 - this.amt.w) * k;
+    this.amt.y += (w[4] * 0.048 * near - this.amt.y) * k;
+    this.amt.z += (w[2] * 0.24 * near - this.amt.z) * k;
+    this.amt.w += ((w[0] + w[3]) * 0.04 * near - this.amt.w) * k;
     this.u.uAmt.value.copy(this.amt);
     const all = this.amt.x + this.amt.y + this.amt.z + this.amt.w; this.mesh.visible = all > 0.02; this.mesh.geometry.setDrawRange(0, Math.floor(Math.min(out(N, all), N * MOST)));
   }

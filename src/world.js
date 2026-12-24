@@ -1598,6 +1598,8 @@ export class World {
     if (l) for (const fp of l) if (x > fp.minX - margin && x < fp.maxX + margin && z > fp.minZ - margin && z < fp.maxZ + margin) return true;
     return false;
   }
+  // How far the ground rises or falls within a car's length of a spot.
+  unevenAt(x, z, r = 2.6) { const y = this.heightAt(x, z); let m = 0; for (let a = 0; a < 8; a++) m = Math.max(m, Math.abs(this.heightAt(x + Math.cos(a * Math.PI / 4) * r, z + Math.sin(a * Math.PI / 4) * r) - y)); return m; }
   isClear(x, z, margin) {
     if (Math.abs(x) > HALF - 4 || Math.abs(z) > HALF - 4) return false;
     for (const p of this.pois) {
@@ -1854,7 +1856,7 @@ export class World {
     const pickBiome = (w) => { let b = 0; for (let k = 1; k < NB; k++) if (w[k] > w[b]) b = k; return b; };
 
     // bushes
-    const bushes = [], tufts = [];
+    const bushes = [], tufts = [], up = new THREE.Vector3(0, 1, 0), nor = new THREE.Vector3(), lean = new THREE.Quaternion();
     let tries = 0;
     const nBush = Math.round(1030 * AREA);
     while (bushes.length + tufts.length < nBush && tries++ < nBush * 7) {
@@ -1863,7 +1865,7 @@ export class World {
       if (rng() > BIOMES[b].bushes / 1.4) continue;
       if (!this.isClear(x, z, 1)) continue;
       const sc = (0.8 + rng() * 0.9) * (b === DESERT ? 0.6 : 1);
-      q.setFromEuler(e.set(0, rng() * 6, 0));
+      q.setFromEuler(e.set(0, rng() * 6, 0)); q.premultiply(lean.setFromUnitVectors(up, this.normalAt(x, z, nor))); // (it lies along the slope, or half of it would hang in the air)
       const cols = BIOMES[b].cBush, beach = this.coastAt(x, z) < 11 && { x, z, beach: true };
       if (b === DESERT) { rng(); tufts.push(beach || { x, z }); continue; } if (beach) { rng(); bushes.push(beach); continue; } // (counted, and taken out below)
       this.physics.addLeaves(x, this.heightAt(x, z) + sc * 0.35, z, sc * 1.25 * 0.94, sc * 0.85 * 0.94);

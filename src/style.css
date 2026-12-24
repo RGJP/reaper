@@ -1,4 +1,5 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
+:root { color-scheme: dark; } /* scrollbars, tick boxes and lists the browser draws itself */
 html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font-family: "Arial Black", "Segoe UI Black", Impact, sans-serif; color: #fff; user-select: none; }
 #app canvas { display: block; position: fixed; inset: 0; width: 100% !important; height: 100% !important; } /* always the whole screen: see fit() in main.js */
 .hidden { display: none !important; }
@@ -324,7 +325,6 @@ html.touch .helihud { display: none !important; } /* on a phone the panel covers
 #pause .pz-primary { background: #e0a63a; color: #141612; font-weight: 600; margin-bottom: 4px; }
 #pause .pz-primary:hover { background: #ecb54d; color: #141612; }
 #pause .pz-btn kbd { font: inherit; font-size: 10.5px; letter-spacing: 1px; padding: 1px 6px; border: 1px solid currentColor; opacity: 0.6; }
-#pause .pz-dev { font-size: 11px; letter-spacing: 1px; color: #6f776e; padding: 7px 14px; }
 #pause .pz-quit { font-size: 13px; color: #a7ada5; border: 1px solid rgba(255, 255, 255, 0.1); justify-content: center; }
 #pause .pz-main { flex: 1; overflow-y: auto; padding: 26px 30px; }
 #pause .pz-pane.hidden { display: none; }
@@ -361,9 +361,9 @@ html.touch .helihud { display: none !important; } /* on a phone the panel covers
 #pause .dev-g .pz-btn { padding: 8px 12px; font-size: 13px; }
 #pause .dev-g .pz-btn small { color: #7d857c; font-size: 11px; letter-spacing: 1px; text-transform: uppercase; }
 #pause .dev-g .dev-god.on small { color: #e0a63a; }
-#pause .dev-g:nth-child(2) { column-count: 2; column-gap: 10px; }
-#pause .dev-g:nth-child(2) h4 { column-span: all; }
-#pause .dev-g:nth-child(2) .pz-btn { break-inside: avoid; }
+#pause .dev > .dev-g:first-child, #pause .pz-pane > .dev-g { column-count: 2; column-gap: 10px; }
+#pause .dev > .dev-g:first-child h4, #pause .pz-pane > .dev-g h4 { column-span: all; }
+#pause .dev > .dev-g:first-child .pz-btn, #pause .pz-pane > .dev-g .pz-btn { break-inside: avoid; }
 
 /* the helicopter's gun sight: a small white dot with a thin black edge, right where the rounds land */
 #crosshair.box i, #crosshair.box .dot { display: none; }

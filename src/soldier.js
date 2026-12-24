@@ -938,6 +938,11 @@ export class Soldier extends Actor {
     P.moveCharacter(this, dt);
     if (!this.mate) this.keepDry(x0, z0, mx, mz);
     }
+    // never one man inside another
+    for (const m of this.group.members) {
+      if (m === this || !m.alive || m.mode !== 'ground') continue; const dx = this.pos.x - m.pos.x, dz = this.pos.z - m.pos.z, d = Math.hypot(dx, dz); if (d > 0.7 || d < 0.01 || Math.abs(this.pos.y - m.pos.y) > 1) continue;
+      const k = Math.min(1.4 * dt, 0.7 - d) / d, x = this.pos.x + dx * k, z = this.pos.z + dz * k; if (!P.blockedAt(x, z, this.pos.y, 0.35)) { this.pos.x = x; this.pos.z = z; }
+    }
     // boots the player can hear
     const hs = Math.hypot(this.vel.x, this.vel.z);
     if (!swims && this.onGround && hs > 1 && (this.stepT -= dt * hs) <= 0) {
@@ -980,10 +985,15 @@ export class Soldier extends Actor {
 
   // Not through one another: a step to the side of whoever is in the way.
   spread(mx, mz) {
+    const hx = mx, hz = mz;
     for (const m of this.group.members) {
       if (m === this || !m.alive || m.mode !== 'ground') continue;
-      const dx = this.pos.x - m.pos.x, dz = this.pos.z - m.pos.z, d2 = dx * dx + dz * dz; if (d2 > 1.7 || d2 < 1e-4) continue;
-      const d = Math.sqrt(d2), k = Math.max(0, 1.3 - d) * 0.9; mx += dx / d * k - dz / d * k * 0.5 * this.side; mz += dz / d * k + dx / d * k * 0.5 * this.side;
+      const dx = this.pos.x - m.pos.x, dz = this.pos.z - m.pos.z, d2 = dx * dx + dz * dz; if (d2 > 9 || d2 < 1e-4) continue;
+      const d = Math.sqrt(d2), side = dx * hz - dz * hx; // (how far to his right the other one is)
+      // one coming the other way: each keeps to his own side in good time, and they pass shoulder to shoulder
+      if (-(dx * hx + dz * hz) > 0 && Math.abs(side) < 0.95 && (m.vel.x - this.vel.x) * dx + (m.vel.z - this.vel.z) * dz > d * 1.2) { const s = (side > 0.2 ? -1 : 1) * (1 - d / 3.4); mx -= hz * s; mz += hx * s; }
+      if (d2 > 1.7) continue;
+      const k = Math.max(0, 1.3 - d) * 0.9; mx += dx / d * k - dz / d * k * 0.5 * this.side; mz += dz / d * k + dx / d * k * 0.5 * this.side;
     }
     const l = Math.hypot(mx, mz) || 1; return [mx / l, mz / l];
   }
