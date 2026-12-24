@@ -8,6 +8,7 @@ import { HULL, lodded, withLods } from './lod.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeGeometry, vertexMat, painted } from './merge.js';
 import * as P from './props.js';
+import { leave, ready, shapeOf } from './hulk.js';
 import { TOWER, waterTower } from './watertower.js';
 import { dress } from './surface.js';
 import { buildPort } from './port.js';
@@ -153,15 +154,16 @@ export function buildBase(W, p) {
       wreck(quiet = false) {
         shatter(m, new THREE.Vector3(p.x + lx, y0 + 1.0, p.z + lz), { quiet }); if (!t.lost) t.lost = [];
         const ci = W.culled.findIndex((c) => c.obj === m); if (ci >= 0) { t.lost.push(...W.culled.splice(ci, 1)); W.stirred++; }
-        const bb = new THREE.Box3().setFromObject(m); m.removeFromParent();
-        if (t.own) { for (const c of t.own) if (c.alive) { W.physics.remove(c); t.lost.push(c); } return; } // (only what stood for it: not the crates beside it)
-        for (const c of [...W.physics.query(bb.min.x - 0.6, bb.min.z - 0.6, bb.max.x + 0.6, bb.max.z + 0.6)]) {
+        const bb = new THREE.Box3().setFromObject(m), P0 = t.hulk && shapeOf(m); m.removeFromParent();
+        if (t.own) { for (const c of t.own) if (c.alive) { W.physics.remove(c); t.lost.push(c); } } // (only what stood for it: not the crates beside it)
+        else for (const c of [...W.physics.query(bb.min.x - 0.6, bb.min.z - 0.6, bb.max.x + 0.6, bb.max.z + 0.6)]) {
           if (c.kind !== 'static' || c.type === 'ramp' || c.minX < bb.min.x - 0.6 || c.maxX > bb.max.x + 0.6 || c.minZ < bb.min.z - 0.6 || c.maxZ > bb.max.z + 0.6) continue;
           if (c.minY < y0 + 0.4 && c.maxY > y0 + 0.6) { W.physics.remove(c); t.lost.push(c); }
         }
+        if (t.hulk) t.left = leave(W, P0, { x: p.x + lx, y: y0 + ly, z: p.z + lz, yaw, flat: true, ...t.hulk }, quiet); // (an aircraft leaves its burnt-out hull)
       },
       // the site has been taken back and stocked anew: it stands there again, solid as before
-      restore() { for (const c of t.lost || []) if (c.obj) W.culled.push(c); else W.physics.add(c); if (t.lost && t.lost.length) { W.scene.add(m); W.stirred++; } t.lost = null; } };
+      restore() { if (t.left) { t.left.remove(); t.left = null; } for (const c of t.lost || []) if (c.obj) W.culled.push(c); else W.physics.add(c); if (t.lost && t.lost.length) { W.scene.add(m); W.stirred++; } t.lost = null; } };
     base.tasks.push(t);
     return t;
   };
@@ -687,7 +689,7 @@ export function buildBase(W, p) {
     junk[j](x, z); n++;
   }
 
-  W.physics.trueShapes(blocks, W._drawn); W._drawn = null;
+  W.physics.trueShapes(blocks, W._drawn); W._drawn = null; ready(W.scene);
 
   // ---- patrols ----
   const k = H - 2.6, o = H + 7, wpt = (a) => a.map(([x, z]) => ({ x: p.x + x, z: p.z + z }));

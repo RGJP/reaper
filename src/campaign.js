@@ -6,6 +6,7 @@ import { Lights } from './lights.js';
 import { Alarms } from './alarms.js';
 import { AirDefence } from './airdefence.js';
 import { Helicopter } from './heli.js';
+import { tend } from './hulk.js';
 import * as THREE from 'three';
 import { GRENADES, caseGeo } from './weapons.js';
 import { shatter } from './debris.js';
@@ -567,6 +568,7 @@ export class Campaign {
     t.pos.copy(t.home || t.pos); const g = this.g, old = this.helis.find((h) => h.task === t); if (old && !old.dead && !old.ai && !old.rider && old.landed && old.pos.distanceTo(t.pos) < 4) return;
     if (old && old !== g.player.ride && old.pos.distanceTo(g.player.pos) > SLEEP) { old.dispose(); if (old.search) old.search.removeFromParent(); g.audio.setMinigunAt(old, null); this.vehicles.splice(this.vehicles.indexOf(old), 1); }
     if (old) { this.helis.splice(this.helis.indexOf(old), 1); if (this.vehicles.includes(old)) { old.task = { done: true }; this.helis.push(old); } }
+    if (old && old.left && old.pos.distanceTo(t.pos) < 15) { old.left.remove(); old.left = null; } // (the wreck of the last one is cleared away)
     const h = new Helicopter(g, t); this.helis.push(h); this.vehicles.push(h);
   }
   // Where the player starts out for a site: outside it, on the side they come from (the last site cleared, or
@@ -1138,14 +1140,14 @@ export class Campaign {
       const q = c.t.parts.find((o) => !o.gone); if (q) { q.gone = true; this.goUp(c.t, q.pos); q.blow(false); }
       if (c.t.parts.some((o) => !o.gone)) c.at = g.time + 0.55; else this.chain.splice(i, 1);
     }
-    const cam = g.camera.position;
+    tend(); const cam = g.camera.position;
     for (let i = this.burning.length - 1; i >= 0; i--) {
       const b = this.burning[i];
       if (g.time > b.until) { this.burning.splice(i, 1); continue; }
-      if ((b.t -= dt) <= 0 && cam.distanceToSquared(b.p) < 200 * 200) { b.t = 0.14; g.effects.smoke(b.p); }
+      if ((b.t -= dt) <= 0 && cam.distanceToSquared(b.p) < 200 * 200) { b.t = g.time > b.slow ? 0.4 : 0.14; g.effects.smoke(b.p); }
     }
   }
-  goUp(t, at) { const p = at.clone(); p.y += 1.5; this.explode(p, t.blast, 260); this.burning.push({ p: p.clone(), until: this.g.time + 6, t: 0 }); }
+  goUp(t, at) { const p = at.clone(); p.y += 1.5; this.explode(p, t.blast, 260); this.burning.push({ p: p.clone(), until: this.g.time + (t.hulk ? 50 : 6), slow: this.g.time + 6, t: 0 }); }
   explode(p, radius, power) {
     const g = this.g;
     g.effects.explosion(p, radius / 8); g.audio.explosion(p);

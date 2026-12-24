@@ -16,6 +16,7 @@ import { beam, clipBeam } from './torch.js';
 import { seeThrough } from './physics.js';
 import { touchKeys, TOUCH } from './touch.js';
 import { shatter } from './debris.js';
+import { leave, shapeOf } from './hulk.js';
 import { CharacterModel } from './character.js';
 import { dress } from './surface.js';
 // the enemy's pilot, seen through the glass: flight suit, plate carrier, helmet
@@ -30,6 +31,7 @@ const ENEMY = {
 const AGILE = { ...ENEMY, fwd: 46, boost: 66, back: 24, side: 28, climb: 14, sink: 12, acc: 24, brake: 34, vacc: 20, yawRate: 2.5, spool: 3.2 };
 dress(paint('#26282a'), 'paint', { tile: 1.2 }); // rotor blades
 const burnt = dress(new THREE.MeshLambertMaterial({ color: '#2b2826' }), 'chipped', { tile: 1.6 });
+const HULKED = [[0, -0.6, 1.7, 0, 3.2], [0, 3.4, 0.6, 0, 3.2]]; // where its hulk is solid: x, z, width, , length
 const discMat = new THREE.MeshBasicMaterial({ color: '#161718', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
 let hullGeo = null, glassGeo = null;
 // the canopy: tinted, a little shine, the pilot plain to see through it
@@ -122,7 +124,7 @@ export class Helicopter {
     s.matrixWorld.decompose(model.root.position, model.root.quaternion, _sc);
     model.body.rotation.set(0, 0, 0);
   }
-  dispose() { this.unpark(); this.mesh.root.removeFromParent(); this.mesh.root.traverse((o) => o.geometry && o.geometry.dispose()); /* (what others share comes back by itself) */ if (this.crew) this.crew.root.removeFromParent(); }
+  dispose() { this.unpark(); if (this.left) { this.left.remove(); this.left = null; } this.mesh.root.removeFromParent(); this.mesh.root.traverse((o) => o.geometry && o.geometry.dispose()); /* (what others share comes back by itself) */ if (this.crew) this.crew.root.removeFromParent(); }
   // An enemy machine has its own pilot at the controls, posed only when someone is near enough to see him.
   poseCrew(dt) {
     const near = !this.rider && !this.shattered && !this.dead && this.ai && this.ai.phase !== 'crew' && this.mesh.root.visible && this.game.camera.position.distanceToSquared(this.pos) < 160 * 160;
@@ -178,7 +180,7 @@ export class Helicopter {
     if (this.dead) return;
     if (this.search) this.search.visible = false;
     this.dead = true; this.falling = false; this.rpm = 0;
-    const g = this.game, pl = g.player, m = this.mesh;
+    const g = this.game, pl = g.player, m = this.mesh, was = m.root.visible ? shapeOf(m.root) : null;
     m.disc.visible = m.tdisc.visible = false;
     shatter(m.root, _b.copy(this.pos).setY(this.pos.y + 1.2), { keep: 0.35, pieces: 38, force: 1.2 }); // blown to pieces (see debris.js)
     this.shattered = true; m.root.visible = false; if (this.crew) this.crew.root.visible = false;
@@ -188,6 +190,8 @@ export class Helicopter {
     this.pos.y = g.physics.groundAt(this.pos.x, this.pos.z, this.pos.y + 2, 1);
     this.pitch = 0.05; this.roll = 0.25;
     this.pose(0); if (!this.shattered) this.park(); else this.unpark(); // (nothing left to walk into)
+    // what is left of it lies where it came down, unless that is water
+    if (was && !g.world.inWater(this.pos.x, this.pos.z, this.pos.y + 0.6)) this.left = leave(g.world, was, { x: this.pos.x, y: this.pos.y, z: this.pos.z, yaw: this.yaw, drop: 0.5, rotor: [2.7, -0.4, 4.25], boxes: HULKED, seed: 1 + Math.abs(Math.round(this.pos.x * 7)) }, false);
     if (!this.task.done) g.campaign.finish(this.task);
   }
 

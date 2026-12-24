@@ -1,7 +1,7 @@
 // Things blown up come apart. The model itself is cut into chunks (its triangles, sorted into a grid
 // sized so a truck or a radar makes a few dozen pieces), charred, and thrown out from the blast: they
 // tumble, some trail fire and smoke, bounce, and are gone, each in a puff of its own, while the smoke of the blast
-// is still in the air. When it has cleared nothing is left: no wreckage, no stump. The blast itself
+// is still in the air. When it has cleared nothing is left: no wreckage, no stump (but for aircraft: hulk.js). The blast itself
 // is a big one: a fireball, a column of smoke, and a cook-off or two in the moments after.
 import * as THREE from 'three';
 import { vertexMat } from './merge.js';

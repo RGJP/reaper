@@ -52,7 +52,7 @@ export function buildAirbase(k) {
   }
 
   // ---- the aircraft: each an objective of its own, all of them one on the list ----
-  let n = 0; const plane = (g, x, z, yaw, reach = 6.5, ly = 0) => { const own = blocks(g, x, z, yaw), t = target(`air${++n}`, 'Destroy the aircraft', g, x, z, yaw, 13, ly); t.reach = reach; t.set = 'air'; t.own = own; return t; };
+  let n = 0; const plane = (g, x, z, yaw, reach = 6.5, ly = 0) => { const own = blocks(g, x, z, yaw), t = target(`air${++n}`, 'Destroy the aircraft', g, x, z, yaw, 13, ly); t.reach = reach; t.set = 'air'; t.own = own; t.hulk = { drop: g.userData.boxes[0][5] - 0.1, boxes: g.userData.boxes, seed: n, rotor: g.userData.rotor }; return t; };
 
   // ---- three hardened shelters on the flight line, open to the north ----
   const room = (x0, x1, z0, z1, fl, high, open, door) => W.houses.push({ open, minX: p.x + x0, maxX: p.x + x1, minZ: p.z + z0, maxZ: p.z + z1, y0: y0 + fl - 1.2, top: y0 + fl + high + 0.3, door, poi: p, firm: true });
