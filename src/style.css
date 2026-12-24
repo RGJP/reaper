@@ -252,7 +252,7 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font
 .card small { display: block; font-size: 11px; opacity: 0.55; margin-top: 4px; } .card small b { color: #e0a63a; }
 #endscreen .story { max-width: 560px; margin: 14px auto 4px; text-align: left; font-size: 14px; line-height: 1.5; opacity: 0.9; }
 #endscreen .story p { margin: 0 0 8px; } #endscreen .story .sign { font-style: italic; color: #e6c88a; }
-#hud.dronecam #topright, #hud.dronecam #vitals, #hud.dronecam #rightbottom, #hud.dronecam #ammo, #hud.dronecam #hotbar, #hud.dronecam .objective, #hud.dronecam .kit, #hud.dronecam .pin, #hud.dronecam #prompt, #hud.dronecam #loc { visibility: hidden; }
+#hud.dronecam #topright, #hud.dronecam #vitals, #hud.dronecam #rightbottom, #hud.dronecam #ammo, #hud.dronecam #hotbar, #hud.dronecam .objective, #hud.dronecam .kit, #hud.dronecam .pin, #hud.dronecam #prompt, #hud.dronecam #loc, #hud.droneout #topright, #hud.droneout #vitals, #hud.droneout #rightbottom, #hud.droneout #ammo, #hud.droneout #hotbar, #hud.droneout .objective, #hud.droneout .kit, #hud.droneout .pin, #hud.droneout #prompt, #hud.droneout #loc { visibility: hidden; }
 .droneui .off { position: absolute; inset: 0; background: #050605; opacity: 0; display: flex; align-items: center; justify-content: center; } .droneui .off span { font-size: 14px; letter-spacing: 3px; opacity: 0.7; }
 
 .helihud { position: absolute; left: 24px; bottom: 112px; display: none; text-align: left; padding: 8px 12px; background: linear-gradient(90deg, rgba(10, 12, 11, 0.6), transparent); font: 600 12px 'Consolas', monospace; letter-spacing: 1px; color: rgba(236, 240, 230, 0.92); text-shadow: 0 1px 2px #000; }
@@ -436,6 +436,8 @@ html.touch #app { touch-action: none; }
 #touch.swim .t-fire, #touch.swim .t-aim, #touch.swim .t-reload, #touch.swim:not(.can-use) .t-use { visibility: hidden; }
 #touch.drone .tb { display: none; }
 #touch.drone .t-jump, #touch.drone .t-crouch, #touch.drone .t-recall { display: flex; }
+#touch.away .t-jump, #touch.away .t-crouch, #touch.away .t-recall { display: none; } /* it flies itself: going up, coming home, being packed away */
+#touch.away .t-stick { visibility: hidden; }
 #touch.map .tb, #touch.map .t-stick { display: none; }
 /* the stick: resting faintly bottom left, then wherever the left thumb lands */
 #touch .t-stick { position: absolute; left: 0; top: 0; width: 108px; height: 108px; border-radius: 50%; border: 1px solid rgba(230, 232, 225, 0.3); background: rgba(12, 15, 14, 0.18); pointer-events: none; }
@@ -555,7 +557,7 @@ html.touch #pause .pz-main, html.touch #endscreen { touch-action: pan-y; }
 #clock24 { display: flex; align-items: center; gap: 5px; }
 #clock24 svg { width: 1.25em; height: 1.25em; filter: drop-shadow(0 1px 1px #000); }
 html.touch #clock24 { left: calc(10px + env(safe-area-inset-left)); bottom: calc(4px + env(safe-area-inset-bottom)); font-size: 12px; }
-#hud.dronecam #clock24 { display: none; }
+#hud.dronecam #clock24, #hud.droneout #clock24 { display: none; }
 
 
 /* every message is a toast: an accent stripe for an alarm, a second line for the big ones */

@@ -173,6 +173,9 @@ export class Recon {
     return best;
   }
 
+  // Hands and eyes on the drone, from getting it out until it is back in its pouch: no weapon, no map, none of his own read-outs.
+  get busy() { const pl = this.g.player; return this.drone.phase !== 'off' && pl.alive && pl.mode === 'ground' && !pl.riding && !pl.swimming; }
+
   // Returns the input the soldier should act on this frame.
   update(dt, input, pl) {
     const g = this.g, dr = this.drone;
@@ -573,6 +576,7 @@ export class Recon {
     style(this.uiOff, 'opacity', dr.phase === 'stow' ? clamp(dr.t / 0.15, 0, 1).toFixed(2) : '0');
     style(this.ui, 'display', feed ? 'block' : 'none');
     if (this.ui.parentNode._feed !== feed) { this.ui.parentNode._feed = feed; this.ui.parentNode.classList.toggle('dronecam', feed); } // the soldier's own read-outs give way to the drone's
+    const busy = this.busy; if (this.ui.parentNode._busy !== busy) { this.ui.parentNode._busy = busy; this.ui.parentNode.classList.toggle('droneout', busy); } // (and stay away until it is packed up)
     if (feed) this.feedHud(pl, dr);
     if (this.tick++ % 8) return;
     style(this.kit, 'display', show && pl.mode === 'ground' ? 'flex' : 'none');

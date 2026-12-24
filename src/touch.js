@@ -105,8 +105,8 @@ export class TouchControls {
       return r && r.width && x >= r.left - m && x <= r.right + m && y >= r.top - m && y <= r.bottom + m && getComputedStyle(q).visibility !== 'hidden';
     };
     // the minimap opens the map (a tap on the open map closes it: TacMap.press)
-    if (!hud.mapOpen && !this.g.recon.drone.on && hit(document.getElementById('minimap'))) { this.tap('KeyM'); return; }
-    if (!hud.mapOpen && !this.g.recon.drone.on) {
+    if (!hud.mapOpen && !this.g.recon.busy && hit(document.getElementById('minimap'))) { this.tap('KeyM'); return; }
+    if (!hud.mapOpen && !this.g.recon.busy) {
       for (const s of document.querySelectorAll('#hotbar .slot[data-i]')) if (hit(s)) { this.tap(SLOT_KEYS[+s.dataset.i]); return; }
       if (hit(document.getElementById('bikeAb'))) { this.tap('KeyB'); return; }
       if (hit(document.querySelector('.objective'), 10)) { this.tap('KeyJ'); return; }
@@ -148,7 +148,7 @@ export class TouchControls {
     if (a.mouse) { i.mouse.l = true; i.mPressed.l = true; }
     else if (a.aim) { this.aimOn = swapped || !this.aimOn; if (this.aimOn) i.mPressed.r = true; }
     else if (a.tap) this.tap(a.tap);
-    else if (a.cycle && !this.g.player.swimming && !this.g.player.riding && !this.g.recon.drone.on) {
+    else if (a.cycle && !this.g.player.swimming && !this.g.player.riding && !this.g.recon.busy) {
       // on foot the down button steps through the stances: standing, crouched, prone, and up again
       const pl = this.g.player;
       this.tap(pl.prone || pl.crouch ? 'KeyX' : 'KeyC');
@@ -204,7 +204,7 @@ export class TouchControls {
     const set = (code, v) => (v ? this.press(code) : this.release(code));
     set('KeyW', on && ny < -0.38); set('KeyS', on && ny > 0.38); set('KeyA', on && nx < -0.38); set('KeyD', on && nx > 0.38);
     // pushed out past the ring it runs, but only from standing: crouched or prone it just keeps moving
-    const pl = this.g.player, low = !pl.riding && !this.g.recon.drone.on && (pl.crouch || pl.prone);
+    const pl = this.g.player, low = !pl.riding && !this.g.recon.busy && (pl.crouch || pl.prone);
     const run = on && d > 1.3 && ny < -0.38 && !low;
     set('ShiftLeft', run); this.stick.classList.toggle('run', run);
   }
@@ -239,17 +239,17 @@ export class TouchControls {
 
   onFoot() {
     const pl = this.g.player;
-    return pl.alive && pl.mode === 'ground' && !pl.riding && !pl.finisher && !this.g.recon.drone.on && !this.g.hud.mapOpen;
+    return pl.alive && pl.mode === 'ground' && !pl.riding && !pl.finisher && !this.g.recon.busy && !this.g.hud.mapOpen;
   }
 
   throwing() {
     const pl = this.g.player, h = pl.held();
-    return !!h && (h.kind === 'throw' || h.kind === 'coin') && pl.mode === 'ground' && !pl.riding && !this.g.recon.drone.on && !this.g.hud.mapOpen;
+    return !!h && (h.kind === 'throw' || h.kind === 'coin') && pl.mode === 'ground' && !pl.riding && !this.g.recon.busy && !this.g.hud.mapOpen;
   }
 
   healing() {
     const pl = this.g.player, h = pl.held();
-    return !!h && h.kind === 'heal' && !pl.riding && !this.g.recon.drone.on && !this.ctx.includes('can-use');
+    return !!h && h.kind === 'heal' && !pl.riding && !this.g.recon.busy && !this.ctx.includes('can-use');
   }
 
   tapFire() {
@@ -283,12 +283,12 @@ export class TouchControls {
     const g = this.g, i = this.input, show = g.state === 'play' && i.locked && g.player.alive;
     if (show !== this.shown) { this.shown = show; this.el.classList.toggle('hidden', !show); if (!show) this.releaseAll(); }
     if (!show) return;
-    const pl = g.player, map = g.hud.mapOpen, drone = g.recon.drone.on, ride = !!pl.riding;
+    const pl = g.player, map = g.hud.mapOpen, drone = g.recon.busy, ride = !!pl.riding;
     const held = pl.held();
     if (map || drone || ride || pl.swimming || !held || held.kind !== 'weapon') this.aimOn = false; // sights are for guns: a spent case or a dressing in hand drops them
     i.mouse.r = this.aimOn;
     const raw = g.hud.promptRaw || '';
-    const ctx = (map ? 'map ' : drone ? 'drone ' : ride ? (pl.ride.heli ? 'ride heli ' : 'ride ') : 'foot ')
+    const ctx = (map ? 'map ' : drone ? (g.recon.drone.on ? 'drone ' : 'drone away ') : ride ? (pl.ride.heli ? 'ride heli ' : 'ride ') : 'foot ')
       + (/<b>(Hold )?E<\/b>/.test(raw) ? 'can-use ' : '') + (/<b>G<\/b>/.test(raw) ? 'can-grab ' : '') + (/Interrogate/.test(raw) ? 'can-talk ' : '') + (/Middle mouse/.test(raw) ? 'can-knife ' : '')
       + (pl.swimming ? 'swim ' : '') + (g.optic && g.optic !== 'off' ? 'nods-on ' : '') + (held && held.kind === 'heal' ? 'heal ' : '') + (this.throwing() ? 'to-throw ' : '') + (this.aimOn ? 'aiming ' : '') + (g.mate && g.mate.on ? 'has-mate ' : '') + (g.recon.inSights ? 'on-target ' : '') + (g.mate && g.mate.on && g.mate.held ? 'has-mark ' : '') + (pl.prone ? 'prone ' : pl.crouch ? 'low ' : '')
       + (held && held.kind === 'weapon' && WEAPONS[held.id].mag3 ? 'has-mag ' : '') + ((pl.flip ? pl.flip.to : pl.magOn) ? 'mag-on ' : '');
