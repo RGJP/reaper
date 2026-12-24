@@ -1044,7 +1044,7 @@ export class Player extends Actor {
       if (f.said < 3 && f.t >= (f.next ?? 0.5)) {
         const s = LINES[f.said++], spoken = g.audio.voice(s.replace(/—/g, ','), b.callsign, { pos: b.pos });
         const dur = spoken > 0 ? spoken : 0.45 + s.split(' ').length * 0.32; // no voice: about as long as it takes to say
-        g.hud.toast(s, dur + 0.8);
+        g.hud.enemy(s.replace(/"/g, ''), Math.max(2.3, dur + 0.8), 1);
         f.next = f.t + dur + 1.0;
         if (f.said === 3) f.talk = f.next;
       }

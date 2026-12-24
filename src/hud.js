@@ -71,8 +71,11 @@ export class HUD {
   banner(text, color = '#fff') { this._say('banner', [text, color], 3.0, 2); }
   center(text, sub = '') { this._say('center', [text, sub], sub ? 3.2 : 2.6, 2); }
   toast(text, secs = 1.8) { this._say('toast', [text], Math.max(2.3, secs), 1); }
-  chatter(text, secs = 2.3) { this._say('toast', [text], secs, 0); }
   warn(text, secs = 1.6) { this._say('toast', [text], secs, 3); }
+  // somebody speaking: a green dot before a friend's name, a red one before an enemy, who is never named (nobody
+  // knows which of them it was)
+  friend(name, line, secs = 2.3, rank = 1) { this._say('toast', [`${name}: \u201c${line}\u201d`, 'friend'], secs, rank); }
+  enemy(line, secs = 2.3, rank = 0) { this._say('toast', [`Enemy: \u201c${line}\u201d`, 'enemy'], secs, rank); }
   _say(kind, args, dur, rank) {
     const key = kind + '|' + args.join('|'), now = this.msgNow, m = { kind, args, dur, key, rank };
     if (now && now.key === key) return;
@@ -93,6 +96,7 @@ export class HUD {
       const a = document.createElement('div'); a.className = 'tt'; a.textContent = m.args[0]; t.append(a);
       if (m.args[1]) { const s = document.createElement('div'); s.className = 'ts'; s.textContent = m.args[1]; t.append(s); }
     } else t.textContent = m.args[0];
+    if (m.kind === 'toast' && m.args[1]) { const i = document.createElement('i'); i.className = 'who ' + m.args[1]; t.prepend(i); }
     if (m.kind === 'banner' && m.args[1] && !/^#(fff|ffffff|e6e8e1)$/i.test(m.args[1])) { t.classList.add('accent'); t.style.setProperty('--accent', m.args[1]); }
     t.style.animationDuration = d + 's';
     this.el.toasts.replaceChildren(t); this.msgEnd = setTimeout(() => { t.remove(); this.msgNow = null; }, d * 1000);

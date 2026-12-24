@@ -54,7 +54,7 @@ export class Prisoners {
     cell.opening = true; cell.lock.visible = false;
     this.g.physics.remove(cell.doorC);
     cell.people.forEach((p, i) => { p.st.captive = false; p.st.crouch = true; p.freed = this.g.time; p.go = this.g.time + 1.4 + i * 0.55 + Math.random() * 0.4; });
-    if (cell.people.length) this.g.hud.toast(cell.people.length > 1 ? 'Prisoner: \u201cWe can walk. Which gate is clear?\u201d' : 'Captain Reyes: \u201cI can walk. Just point me at the coast.\u201d', 4);
+    if (cell.people.length) cell.people.length > 1 ? this.g.hud.friend('Prisoner', 'We can walk. Which gate is clear?', 4) : this.g.hud.friend('Captain Reyes', 'I can walk. Just point me at the coast.', 4);
   }
   // a way out: through the nearest gate, then far off into the wild, fanned out from one another
   route(p, i, base) {

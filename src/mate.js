@@ -76,7 +76,7 @@ export class Mate extends Actor {
   clearMark() { if (this.held && !this.held.due) { this.marks.length = 0; this.game.audio.click(); this.say('Copy, standing down.', true); } }
   say(line, force = false, warn = false) {
     const g = this.game; if (!force && g.time - (this.saidAt ?? -99) < 7) return;
-    this.saidAt = g.time; const s = `${MATE}: \u201c${line}\u201d`; if (warn) g.hud.warn(s); else if (force) g.hud.toast(s); else g.hud.chatter(s);
+    this.saidAt = g.time; g.hud.friend(MATE, line, warn ? 1.6 : 2.3, warn ? 3 : force ? 1 : 0);
   }
   updateMarks() {
     const g = this.game, def = WEAPONS[GUN];
