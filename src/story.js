@@ -1,6 +1,7 @@
 // The story: Operation NOX. A private army is selling stolen binary chemical shells to a foreign agent; a team of four went in
-// to stop the sale, was ambushed, and two of them are left. One operation, ten sites taken in order. Each site turns up what
-// leads to the next, so the chain is fixed: CHAIN is the order, and each site's debrief says why the next one is next.
+// to stop the sale, was ambushed, and two of them are left. One operation, ten sites, taken in whatever order the player
+// likes. So no text here may count on another site being done or not: each stands by itself. CHAIN is only the order they are
+// listed in; its first is the mission a new campaign starts with.
 // What the text promises the game does: hacking a terminal marks the garrison on the map, the relay going down slows their
 // reinforcements, burning the fuel keeps their helicopters on the ground, and the prisoners cut loose run for it. The numbers
 // are those on the ground too: seven crates in every stack (props.js ammoPile), four stacks on the island, and as many
@@ -23,7 +24,7 @@ export const INTRO = {
     `<b>Background.</b> Corvane Group is a private military company. Kestrel Island has been uninhabited for decades; all that was left on it were empty farms and cabins. Two years ago Corvane moved in, unannounced, and built bases, an airstrip and air defences to train its people out of sight. There are no civilians on the island. Five weeks ago it took delivery of fifty-six 155 mm binary nerve agent shells, a Cold War type named Nightjar, stolen in transit to a disposal site. Corvane is selling them for forty million dollars to a foreign intelligence officer we track as SALTMARSH.`,
     `<b>What happened.</b> Reaper, a GBTF Tier One fireteam of 4 operators, went ashore to put eyes on the handover at Timberline Depot, confirm the shells and stop the sale. Corvane knew you were coming. The team walked into a prepared ambush 400 metres short of the objective. Reaper Three, Sergeant First Class Marcus Hale, and Reaper Four, Staff Sergeant Owen Whitlock, were killed in action. You and Reaper Two broke contact and went to ground on the west coast. That was thirty-one hours ago.`,
     `<b>Extraction.</b> The aircraft sent for you was tracked by a surface-to-air missile system at Fort Copper Ridge and had to turn back. Nothing flies to Kestrel while that launcher works, and since the ambush the coast is watched too closely for a boat.`,
-    `<b>Mission.</b> The ambush ended the handover before any money was paid. The shells are still on the island, split between sites. You are the only force in reach of them. Reaper One and Reaper Two will locate and destroy all fifty-six shells, take down the air defence, and eliminate those running the sale. Corvane is also holding a security team from Veyra, the nearest country, which landed last week to find out what was happening here. Free them where you find them. Extraction follows once the airspace is open and the count is closed.`,
+    `<b>Mission.</b> The ambush ended the handover before any money was paid. The shells are still on the island, split over four sites. Satellite passes have fixed ten Corvane sites in all, and every one of them is on your map. The order is yours to choose. You are the only force in reach of them. Reaper One and Reaper Two will locate and destroy all fifty-six shells, take down the air defence, and eliminate those running the sale. Corvane is also holding a security team from Veyra, the nearest country, which landed last week to find out what was happening here. Free them where you find them. Extraction follows once the airspace is open and the count is closed.`,
     `<b>Reaper Two</b> is on your shoulder with a suppressed MK18. Mark a man and Two holds on him until you give the word or fire yourself. If it goes loud, he fights alongside you.`,
   ],
   sign: `${HANDLER}: They think you are dead or running. Use that for as long as it lasts.`,
@@ -43,19 +44,20 @@ export const OPENING = [
 ];
 
 // Per site: the briefing (tag, situation, the objectives with their label and reason, the operations centre's
-// word) and the debrief, which is what clearing it turned up and why the next site is next.
+// word), what clearing it changes elsewhere (gain), and the debrief, which is what it turned up. The count of shells is added by
+// campaign.js.
 export const SITES = {
   'Amberleaf Checkpoint': {
     tag: 'VEHICLE CHECKPOINT // WEST COAST',
     sit: 'A vehicle checkpoint on the coast road, manned round the clock by a squad or less. One tower. All traffic between the landing beach and the inland bases is searched here. Three men of the Veyran security team are held in a cage inside the compound. They were watching this road and were caught the morning after the ambush.',
     tasks: {
       rescue: ['Free the three detainees', 'Veyran security forces, sent to investigate the island. They saw the trucks move that night, and they are the only witnesses we have.'],
-      hack: ['Download the vehicle log', 'Every vehicle through this checkpoint is logged with time, load and destination. That is our first lead on where the shells went.'],
+      hack: ['Download the vehicle log', 'Every vehicle through this checkpoint is logged with time, load and destination. It shows where the shells were taken.'],
     },
     word: 'Small post, thin manning. Watch a full patrol cycle before you move, and do not let them raise the alarm.',
     debrief: [
-      'The detainees report two covered trucks and a security vehicle heading inland about ninety minutes after the ambush. The log matches: both trucks were waved through without a search on Commander Varga\'s authority. The first stop listed is Ridgeway Relay.',
-      'Ridgeway also carries all of Corvane\'s radio traffic. We need their encryption keys before we do anything they will notice.',
+      'The detainees report two covered trucks and a security vehicle heading inland about ninety minutes after the ambush. The log matches: both trucks were waved through without a search on the authority of Commander Varga, who runs the island from Camp Halberd.',
+      'The loads were split over four sites, so that one strike could not take all of them: Ridgeway Relay, Glacier Outpost, Timberline Depot and Dustline Airfield.',
     ],
   },
   'Ridgeway Relay': {
@@ -66,11 +68,12 @@ export const SITES = {
       relay: ['Destroy the transmitter', 'Only after the keys are copied. With the relay down their sites lose contact with each other, and their reaction force will be slow to respond to an alarm.'],
       ammo: ['Destroy the shells', 'Seven crates, fourteen shells. They are not live agent until fired, and an incendiary charge burns them where they stand. Stay upwind.'],
     },
+    gain: 'With the transmitter down, Corvane\'s reaction force is about a minute later to any alarm on the island.',
     after: { relay: 'hack' },
     word: 'Keys first, transmitter second. If the mast drops before you have the fill, they rekey and we are deaf.',
     debrief: [
-      'Fourteen shells destroyed, forty-two left. We are reading their traffic. Corvane has split the consignment over four sites so that one strike cannot take all of it. Ridgeway was the first.',
-      'They also know the exact minute our aircraft turned back. That came from the radar at Station Whiteout, which feeds the launcher at Fort Copper Ridge. The radar goes first.',
+      'The shells at Ridgeway are burned and the transmitter is down. We are reading what is left of their traffic.',
+      'They also know the exact minute our aircraft turned back. That came from the radar at Station Whiteout, which feeds the launcher at Fort Copper Ridge.',
     ],
   },
   'Station Whiteout': {
@@ -82,49 +85,49 @@ export const SITES = {
     },
     word: 'You will leave tracks in the snow, and they will follow them. Pick your route in and assume you will need a different one out.',
     debrief: [
-      'Early warning is down. The satellite logs show nine calls to one number abroad: the buyer, SALTMARSH. A cargo aircraft is booked into Dustline Airfield to collect him and the shells.',
-      'We also know how they were waiting for you. Captain Daniel Reyes led the Veyran patrol that found the shells. He radioed what he had seen, and that report is what sent you here. He was captured six hours before you landed, and Corvane used his radio to set the ambush. He did not sell you out. He is alive, held at Glacier Outpost.',
+      'Early warning is down. The satellite logs show nine calls to one number abroad: the buyer, SALTMARSH. A cargo aircraft was booked into Dustline Airfield to collect him and the shells.',
+      'We also know how they were waiting for you. Captain Daniel Reyes led the Veyran patrol that found the shells. He radioed what he had seen, and that report is what sent you here. He was captured six hours before you landed, and Corvane used his radio to set the ambush. He did not sell you out. They took him to Glacier Outpost.',
     ],
   },
   'Glacier Outpost': {
     captives: 1, // Captain Reyes, and nobody else
     tag: 'OBSERVATION POST // NORTHERN PASS',
-    sit: 'A hardened observation post on the only road through the mountains. T-wall perimeter, bunker, two towers. Reyes is held here alone, well away from anyone he could talk to. The second lot of shells is waiting for transport.',
+    sit: 'A hardened observation post on the only road through the mountains. T-wall perimeter, bunker, two towers. Captain Daniel Reyes, who led the Veyran patrol that found the shells, is held here alone, well away from anyone he could talk to. One lot of shells is waiting for transport.',
     tasks: {
       rescue: ['Free Captain Reyes', 'He tracked the consignment for three days before they caught him. He knows where the crates were sent, and we owe him a way out.'],
       ammo: ['Destroy the shells', 'Seven crates, fourteen shells. Same procedure: set the charge, move upwind, confirm the burn.'],
     },
     word: 'He has been under interrogation since before you landed. Clear the site before you open the cage.',
     debrief: [
-      'Reyes is out and moving to a hide site on the coast. Twenty-eight shells destroyed, twenty-eight left. He puts one lot at Timberline Depot and the last at Dustline Airfield.',
-      'He also reports two more prisoners at Fort Copper Ridge, both from his team: Lieutenant Grace Obi, a bomb disposal officer, and Sergeant Hanna Lind, a medic. Corvane made Obi inspect the shells for the sale, at gunpoint. They are being held next to the launcher, so that we will not strike it from the air.',
+      'Reyes is out and moving to a hide site on the coast. It was his report of the shells that sent you here. Corvane took his radio with him and used it to set the ambush.',
+      'He names two of his team who were taken to Fort Copper Ridge: Lieutenant Grace Obi, a bomb disposal officer, and Sergeant Hanna Lind, a medic. Corvane made Obi inspect the shells for the sale, at gunpoint. They were put next to the launcher so that we would not strike it from the air.',
     ],
   },
   'Fort Copper Ridge': {
     captives: 2, // the cage holds as many as the objective names (see Prisoners): Obi and Lind
     tag: 'AIR DEFENCE SITE // EMBERWOOD',
-    sit: 'An old hill fort holding the surface-to-air missile launcher that turned your extraction back. Four towers, T-wall perimeter. The two prisoners are caged across the lane from the launcher, which rules out an air strike. It has to be done by hand.',
+    sit: 'An old hill fort holding the surface-to-air missile launcher that turned your extraction back. Four towers, T-wall perimeter. Two of the Veyran team, Lieutenant Grace Obi and Sergeant Hanna Lind, are caged across the lane from the launcher, which rules out an air strike. It has to be done by hand.',
     tasks: {
       sam: ['Destroy the missile launcher', 'It is the one system keeping our aircraft off the island. Place the charge on the launcher itself.'],
       rescue: ['Free Obi and Lind', 'Veyran security forces. Obi has had her hands on the shells and can tell us what they are. Get them clear of the launcher before the charge goes, if you have the choice.'],
     },
     word: 'Positive identification on every shot near that cage. There are two friendlies inside it.',
     debrief: [
-      'The launcher is destroyed and both prisoners are out. The airspace is open. We could lift you tonight, but there are twenty-eight shells on the island and a buyer with an aircraft on the way. You stay until the count is closed.',
-      'Obi confirms the shells are genuine and will work. She inspected the third lot at Timberline Depot, where the handover was meant to take place. You know the ground.',
+      'The launcher is destroyed and both prisoners are out. The airspace is open, and we could lift you tonight. You stay until the job is finished.',
+      'Obi confirms the shells are genuine and will work. Corvane made her inspect them at Timberline Depot, where the handover was meant to take place.',
     ],
   },
   'Timberline Depot': {
     tag: 'LOGISTICS SITE // GREENWOOD',
-    sit: 'The container yard your team was sent to watch. Containers, a warehouse, a saw shed and long lines of sight between them. Security has gone back to routine since the ambush. The third lot is stacked here, crated for air transport.',
+    sit: 'The container yard your team was sent to watch. Containers, a warehouse, a saw shed and long lines of sight between them. Security has gone back to routine since the ambush. One lot is stacked here, crated for air transport.',
     tasks: {
       hack: ['Copy the shipping manifest', 'We need serial numbers, not estimates. The manifest tells us how many shells landed, and whether any have already left.'],
       ammo: ['Destroy the shells', 'Seven crates, fourteen shells, packed and labelled for the aircraft.'],
     },
     word: 'We know what this place is to the two of you. Same drill as every other site.',
     debrief: [
-      'The manifest accounts for all fifty-six serial numbers. Nothing has left Kestrel. Forty-two shells destroyed, fourteen left, already at Dustline Airfield.',
-      'It is signed by Elias Varga, who commands Corvane on the island and gave the order for the ambush. He is at Camp Halberd. So are Hale and Whitlock: Corvane took their bodies to the aid station there. While Varga is in command, Dustline can be reinforced within minutes. Halberd comes first.',
+      'The manifest accounts for all fifty-six serial numbers. Nothing has left Kestrel.',
+      'It is signed by Elias Varga, who commanded the ambush from Camp Halberd. A note on it says where Corvane took Hale and Whitlock: to the aid station at Halberd.',
     ],
   },
   'Camp Halberd': {
@@ -139,44 +142,48 @@ export const SITES = {
     word: 'Two men do not win a stand-up fight in there. Take it apart quietly.',
     debrief: [
       'Varga is dead and Osei is safe. Hale and Whitlock are in the aid station. Their position is marked for the recovery team. They are going home.',
-      'The files identify SALTMARSH as Adrian Keller, a serving intelligence officer under commercial cover. He is already at Dustline, and his aircraft is inbound. It needs fuel there to make the return leg, and so does Corvane\'s last helicopter. All of that fuel comes from Murkwater.',
+      'The files identify SALTMARSH as Adrian Keller, a serving intelligence officer under commercial cover. He came in through Dustline Airfield, and his aircraft was to be fuelled from Murkwater for the return leg.',
     ],
   },
   'Murkwater Fuel Depot': {
     tag: 'FUEL STORAGE // MURKMIRE',
-    sit: 'Bulk aviation fuel and diesel in the swamp, away from the main roads: storage tanks, a pump station and a motor pool. The fuel for Keller\'s aircraft is loaded here.',
+    sit: 'Bulk aviation fuel and diesel in the swamp, away from the main roads: storage tanks, a pump station and a motor pool. It feeds Corvane\'s helicopters, and the aircraft that is to fly the buyer and his shells out.',
     tasks: {
-      fuel: ['Destroy the fuel tanks', 'No fuel, no return leg. It also grounds the helicopter at Dustline.'],
+      fuel: ['Destroy the fuel tanks', 'No fuel, no way out for the buyer.'],
     },
+    gain: 'With the fuel gone, Corvane\'s helicopters stay on the pad when an alarm goes up, at every site.',
     word: 'Plan your way out before you set the charge, and do not stop to watch.',
     debrief: [
-      'The fuel is gone. Keller\'s pilot was told there would be none on the ground, and turned back over the sea. The helicopter at Dustline has dry tanks: if the alarm goes there, it stays on the pad.',
-      'Keller is stuck at Dustline with fourteen shells, the last of Corvane and no way off the island. He has started calling his own people for a pickup. We need you there first.',
+      'The fuel is gone. The buyer\'s pilot was told there would be none on the ground, and turned back over the sea.',
+      'Any helicopter Corvane still has on the island has dry tanks: if the alarm goes, it stays on the pad.',
     ],
   },
   'Dustline Airfield': {
     tag: 'AIRSTRIP // SUNSCAR DESERT',
-    sit: 'A disused airstrip in the desert: a hangar, a headquarters building, a helipad and three watchtowers. Flat, open ground. Keller is here with the last lot of shells, crated inside the wire. What is left of Corvane is guarding him because he has not paid yet.',
+    sit: 'A disused airstrip in the desert: a hangar, a headquarters building, a helipad and three watchtowers. Flat, open ground. The buyer, SALTMARSH, is here with one lot of shells, crated inside the wire. Corvane is guarding him because he has not paid yet.',
     tasks: {
-      boss: ['Eliminate Adrian Keller', 'High-value target two, SALTMARSH. If he gets off this island he will find another seller.'],
-      ammo: ['Destroy the shells', 'Seven crates, fourteen shells. When these burn, the count is closed at fifty-six.'],
-      heli: ['Destroy or steal the helicopter', 'It has no fuel for a long flight, but it is not to be left in their hands.'],
+      boss: ['Eliminate SALTMARSH', 'High-value target two: Adrian Keller, a foreign intelligence officer. If he gets off this island he will find another seller.'],
+      ammo: ['Destroy the shells', 'Seven crates, fourteen shells, ready to be loaded.'],
+      heli: ['Destroy or steal the helicopter', 'If the alarm goes up and there is fuel for it, it will be hunting you within minutes.'],
     },
-    word: 'This closes the count. Keller does not leave the ground.',
+    word: 'Keller does not leave the ground.',
     debrief: [
-      'Fifty-six of fifty-six shells destroyed. Keller is dead, and so is the sale.',
-      'His phone was still connected. The pickup he called is already here: two submarines of his own service, waiting in deep water off Saltreach Harbour on the east coast. They carry the formula, two of the chemists who made Nightjar, and enough precursor to start again somewhere else. They sail tonight.',
+      'Keller is dead, and so is the sale.',
+      'His phone was still connected. The last calls went to two submarines of his own service, sent to Saltreach Harbour on the east coast to bring him home.',
     ],
   },
   'Saltreach Harbour': {
     tag: 'SUBMARINE BERTH // EAST COAST',
-    sit: 'The old commercial port, and the largest site on the island: a walled yard, a long warehouse, bunkers, and a quay across a canal. Two footbridges cross to the quay, and the canal is open to the sea at both ends, so you can also swim in. The approaches from the sea are mined: old contact mines moored at the surface, in two rows from shore to shore, with one swept lane to the south-east. The submarines wait fifty metres down, inside that line. A divers\' tunnel leads straight to them. It starts under water in the dock of the red boat shed. Its grille opens once the command centre is gone and the berth plans are in our hands.',
+    sit: 'The old commercial port, and the largest site on the island: a walled yard, a long warehouse, bunkers, and a quay across a canal. Two submarines of the buyer\'s own service have come in under it. They carry the formula, two of the chemists who made Nightjar, and enough precursor to start again somewhere else. Two footbridges cross to the quay, and the canal is open to the sea at both ends, so you can also swim in. The approaches from the sea are mined: old contact mines moored at the surface, in two rows from shore to shore, with one swept lane to the south-east. The submarines wait fifty metres down, inside that line. A divers\' tunnel leads straight to them. It starts under water in the dock of the red boat shed. Its grille opens once the command centre is gone and the berth plans are in our hands.',
     tasks: {
       comms: ['Destroy the command centre', 'The bunker at the north end of the quay. Everything the submarines are told comes from the operations room in there. Set the charge on the plot table in the middle: it takes the whole building. You have twenty seconds, so be well across the quay.'],
       hack: ['Download the data logs', 'On the machines at the west end of the long warehouse. They hold the berth plans, the minefield and the control for the tunnel grille.'],
       subs: ['Destroy both submarines', 'Two limpet charges on each hull: bow and engine room. Nothing is armed until all four are on, then you have thirty seconds. A blast carries further in water than in air, so get well clear.'],
     },
-    word: 'Last objective. The recovery aircraft are on standby and launch on your word. Send them to the bottom and come home.',
+    word: 'The biggest site on the island, and the deepest. Take your time over it, and send them both to the bottom.',
+    debrief: [
+      'Both submarines are wrecks, and the formula and the precursor went down with them. Nobody will be making Nightjar again.',
+    ],
   },
 };
 

@@ -53,7 +53,8 @@ export class HUD {
 
   toggleMap() {
     this.mapOpen = !this.mapOpen;
-    this.el.bigmap.classList.toggle('hidden', !this.mapOpen); if (this.mapOpen) this.map.open();
+    this.el.bigmap.classList.toggle('hidden', !this.mapOpen); this.el.hud.classList.toggle('mapopen', this.mapOpen);
+    if (this.mapOpen) { this.g.campaign.cardT = 0; this.map.open(); }
   }
 
   // no hit markers: whether a round told is for the eye to judge, from how the enemy reacts

@@ -314,7 +314,7 @@ export class Berth {
     const open = this.ready || T.done ? 1 : 0; if (open !== this.gateK) { const was = this.gateK; this.gateK = clamp(this.gateK + (open ? dt / 3 : -dt), 0, 1); this.gate.position.y = this.gateK * 4.1; if (!was && near) g.audio.lock('strain', this.door, 1.4); if (this.gateK > 0.5 && this.gateC.alive) g.physics.remove(this.gateC); else if (this.gateK < 0.5 && !this.gateC.alive) g.physics.add(this.gateC); }
     let left = null; // where the objective is
     if (!this.inside && !this.wasIn) left = this.door; else { let bd = 1e9; for (const s of this.subs) if (!s.dead) for (const w of s.points) if (!w.set) { const d = w.pos.distanceToSquared(pl.pos); if (d < bd) { bd = d; left = w.pos; } } } if (this.inside) this.wasIn = true; else if (!pl.under) this.wasIn = false; if (left) T.pos.copy(left);
-    if (C.current() === this.poi.base && this.ready && !T.done && !pl.under && !this.told && Math.hypot(x - 28, z - DOCK) < 15) { this.told = true; g.hud.toast('The tunnel is in the dock under this shed: get in and dive', 4); }
+    if (C.focus() === this.poi.base && this.ready && !T.done && !pl.under && !this.told && Math.hypot(x - 28, z - DOCK) < 15) { this.told = true; g.hud.toast('The tunnel is in the dock under this shed: get in and dive', 4); }
     for (const s of this.subs) this.tend(s, dt, g);
     this.note(g);
     if (!T.done && !this.won && this.subs.every((s) => s.dead && s.t > 9.5)) { this.won = true; C.finish(T); }

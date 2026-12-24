@@ -189,14 +189,14 @@ const CONTROL_GROUPS = [
   ['Combat', [['LMB', 'fire · use item'], ['RMB', 'aim down sights'], ['Q / E', 'lean while aiming'], ['Shift', 'zoom in while aiming'], ['T', 'aiming: mark for your teammate · again: execute'], ['Y', 'clear the mark'], ['R', 'reload'], ['Z', 'semi / full auto'], ['F', 'frag: hold to aim, release'], ['Mouse 3', 'knife takedown'], ['G', 'interrogate from behind · drag body']]],
   ['Recon & kit', [['Aim / drone', 'enemies get marked on the map'], ['N', 'recon drone'], ['L', 'nods · thermal'], ['[ ]', 'their gain: darker · brighter'], ['1 – 4', 'rifle · SMG · DMR · pistol'], ['V', 'MK18 magnifier in / out'], ['H', 'helicopter beside you'], ['5 – 6', 'dressing · plate'], ['7 8 9', 'frag · smoke · flashbang'], ['0', 'bullet casing: throw it to draw a guard']]],
   ['Vehicles', [['E', 'interact · drive · fly'], ['B', 'call the motorbike'], ['O', 'boat on the nearest water'], ['Heli', 'mouse heading · Space / C up, down'], ['Chute', 'Space opens · A / D steer · S flare']]],
-  ['Interface', [['M', 'map · mouse to move, wheel to zoom'], ['J', 'mission briefing'], ['Esc', 'pause']]],
+  ['Interface', [['M', 'map · click a site to activate its mission, wheel to zoom'], ['J', 'mission briefing'], ['Esc', 'pause']]],
 ];
 // The same, for a touch screen.
 const TOUCH_GROUPS = [
   ['Movement', [['Left thumb', 'move: touch anywhere on the left'], ['Push out', 'past the ring to sprint'], ['▲', 'jump · vault · climb'], ['▼', 'crouch · again for prone · again to stand'], ['In water', '▼ dives · swim where you look · ▼ ▲ down, up']]],
   ['Combat', [['Right thumb', 'look: drag anywhere on the right'], ['Fire', 'hold to fire, drag to aim'], ['Aim', 'aim down sights on / off'], ['Mark', 'aiming: your teammate holds on him'], ['Exec', 'he shoots · so does firing yourself · ✕ clears it'], ['Reload', 'reload'], ['Knife', 'shows when a takedown is on']]],
   ['Kit', [['Hotbar', 'tap a slot to switch'], ['Use', 'pick up · drive · hold to open · hold to apply a dressing or plate'], ['Grab', 'drag a body · interrogate'], ['2×', 'MK18 magnifier in / out'], ['Nods / Drone', 'under the minimap'], ['G− G+', 'nods on: darker · brighter, hold to run on'], ['⋯', 'bike, fire mode and the rest']]],
-  ['Interface', [['Minimap', 'tap for the map'], ['Map', 'pinch to zoom, drag to move'], ['Objective', 'tap for the briefing'], ['II', 'pause']]],
+  ['Interface', [['Minimap', 'tap for the map'], ['Map', 'tap a site to activate its mission, pinch to zoom, tap the map to close'], ['Objective', 'tap for the briefing'], ['II', 'pause']]],
 ];
 function controlsHTML() {
   const CONTROL_GROUPS_ = TOUCH ? TOUCH_GROUPS : CONTROL_GROUPS;
@@ -583,7 +583,7 @@ class Game {
   renderCareer() {
     const c = this.save, C = this.campaign, b = C.current(), begun = c.time > 5, btn = document.getElementById('playBtn');
     btn.firstElementChild.textContent = begun ? 'Continue' : 'Begin';
-    btn.lastElementChild.textContent = !begun ? '' : b ? b.name : 'All sites cleared';
+    btn.lastElementChild.textContent = !begun ? '' : b ? b.name : C.open() ? 'Choose a mission' : 'All sites cleared';
     document.getElementById('newBtn').classList.toggle('hidden', !begun);
   }
   // The start screen: a list down the side, and a panel that slides in for settings, controls or starting over.

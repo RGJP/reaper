@@ -50,6 +50,7 @@ export function loadSave() {
   s.kills = num(s.kills, 0, 1e7, 0); s.deaths = num(s.deaths, 0, 1e7, 0); s.time = num(s.time, 0, 1e9, 0);
   if (!(typeof s.clock === 'number' && s.clock >= 0 && s.clock < 24)) delete s.clock; // (the sky takes its default hour)
   { const w = s.wx, ok = ['clear', 'overcast', 'rain']; if (!(w && ok.includes(w.is) && ok.includes(w.was) && w.t >= 0 && w.left > 0 && w.left < 900)) delete s.wx; } // (the changing weather starts over, clear)
+  if (typeof s.active !== 'string') s.active = CHAIN.find((n) => !s.cleared.includes(n)) || ''; // (the first one is given; after that he picks)
   delete s.aar; delete s.op; // (reports kept by older versions)
   if (!obj(s.kit)) delete s.kit;
   return s;
@@ -217,7 +218,7 @@ export class Campaign {
     this.bodies = []; this.groups = []; this.burning = []; this.frags = []; this.charges = []; this.chain = [];
     this.pathBudget = 2; this.tokens = new Map();
     const W = game.world;
-    // the sites in the order the operation takes them
+    // (in the order the opening mission and the developer menu go by; the player takes them as he likes)
     this.bases = W.pois.filter((p) => p.base).map((p) => p.base).sort((a, b) => CHAIN.indexOf(a.poi.name) - CHAIN.indexOf(b.poi.name));
     for (const b of this.bases) {
       b.name = b.poi.name; b.won = save.cleared.includes(b.name); b.cleared = false; // won: taken once, for the operation. cleared: nobody there now (see reset)
@@ -226,7 +227,6 @@ export class Campaign {
       // single objectives already done at a site not finished yet stay done; one that was taken has been taken back by now
       this.fromSave(b);
     }
-    for (const b of this.bases) b.known = b.won || b === this.current(); // the handler says where the next one is
     this.grids = this.bases.map((b) => (b.grid = new NavGrid(W, game.physics, b.poi)));
     this.camps = W.pois.filter((p) => p.type === 'camp');
     this.hold = 0; this.saveT = 0;
@@ -494,16 +494,17 @@ export class Campaign {
     }
     return null;
   }
-  // The current site: the first in the chain not yet cleared.
-  current() { return this.devBase || this.bases.find((b) => !b.won) || null; }
+  // The active mission: whichever site the player has picked on the map (missions.js), or none.
+  current() { return this.devBase || this.bases.find((b) => b.name === this.save.active && !b.cleared) || null; }
+  activate(b) { if (this.devBase && b) this.take(b); else { this.endTry(); this.save.active = b ? b.name : ''; } this.store(); }
   fromSave(b) { if (!b.won) for (const t of b.tasks) if ((this.save.done || []).includes(`${b.name}:${t.kind}`)) this.finish(t, true); }
   // From the developer menu: a site to be played now, out of its turn. Nothing done there goes into the save.
   // (once it is cleared the next one follows, as in the operation: advance)
   tryOut(b, ...done) { this.endTry(); this.take(b, ...done); }
-  take(b, ...done) { this.devBase = b; (this.tried || (this.tried = new Set())).add(b); b.known = true; this.reset(b); for (const t of b.tasks) if (done.includes(t.kind)) this.finish(t, true); }
-  endTry() { if (!this.devBase) return; this.devBase = null; const all = [...this.tried]; this.tried.clear(); for (const b of all) { this.reset(b); this.fromSave(b); } for (const b of all) b.known = b.won || b === this.current(); }
-  // The one the player is busy with: a site taken before and occupied again, if he is at it, or else the current one.
-  focus() { const p = this.g.player.pos; return this.bases.find((b) => b.won && !b.cleared && Math.hypot(b.poi.x - p.x, b.poi.z - p.z) < b.poi.half + 60) || this.current(); }
+  take(b, ...done) { this.devBase = b; (this.tried || (this.tried = new Set())).add(b); this.reset(b); for (const t of b.tasks) if (done.includes(t.kind)) this.finish(t, true); }
+  endTry() { if (!this.devBase) return; this.devBase = null; const all = [...this.tried]; this.tried.clear(); for (const b of all) { this.reset(b); this.fromSave(b); } }
+  // The one the player is busy with: a site he is at and that is still held, active or not, or else the active one.
+  focus() { const p = this.g.player.pos; return this.bases.find((b) => !b.cleared && Math.hypot(b.poi.x - p.x, b.poi.z - p.z) < b.poi.half + (b.won ? 60 : 12)) || this.current(); }
   // A site that has been taken does not stay empty: once the player is so far off that its guards would be asleep, and is
   // not looking, it is manned and stocked as it was at first, to be taken again if he likes. The operation keeps its progress.
   refill() {
@@ -539,22 +540,23 @@ export class Campaign {
     if (old) { this.helis.splice(this.helis.indexOf(old), 1); if (this.vehicles.includes(old)) { old.task = { done: true }; this.helis.push(old); } }
     const h = new Helicopter(g, t); this.helis.push(h); this.vehicles.push(h);
   }
-  // Where the player starts out for a site: outside it, on the side they come from (the coast for the
-  // first, the last site cleared for the rest), out of sight of its guards.
+  // Where the player starts out for a site: outside it, on the side they come from (the last site cleared, or
+  // the coast if there is none), out of sight of its guards.
   staging(b) {
-    const k = this.bases.indexOf(b), prev = this.bases[k - 1], p = b.poi;
+    const last = this.lastDone(), prev = last === b ? null : last, p = b.poi;
     const a0 = prev ? Math.atan2(prev.poi.z - p.z, prev.poi.x - p.x) : Math.atan2(p.z, p.x); // (from the middle of the island outwards: the shore)
     return this.safeSpot(p.x, p.z, p.half + 85, p.half + 330, a0);
   }
+  lastDone() { const n = this.save.cleared[this.save.cleared.length - 1]; return this.bases.find((b) => b.name === n) || null; }
   put(p, face, banner = '') {
     const g = this.g;
     if (g.player.riding) g.player.dismount();
     g.player.deploy(p.x, p.z, p.y, Math.atan2(-(face.x - p.x), -(face.z - p.z)));
     if (banner) g.hud.banner(banner, '#e6e8e1');
   }
-  // Starting (or continuing) the operation: at the staging point for the site in hand.
+  // Starting (or continuing) the operation: outside the site of the active mission, or the last one cleared if none is active.
   insert() {
-    const g = this.g, b = this.current() || this.bases[this.bases.length - 1], p = this.staging(b) || this.fallback(b);
+    this.advance(); const g = this.g, b = this.current() || this.lastDone() || this.bases[0], p = this.staging(b) || this.fallback(b);
     this.put(p, b.poi); // (where he is and where to go are on the map; only the briefing is announced)
     if (this.save.intro !== OP) { this.save.intro = OP; this.store(); if (!this.teaches()) this.brief(); } // (the opening has told the rest; the tutorial calls the briefing when it is over)
   }
@@ -563,7 +565,7 @@ export class Campaign {
   // stand down and go back to their posts, on edge. REAPER comes to again a little way off, out of
   // their reach, as near as is safe to where it happened.
   redeploy() {
-    const g = this.g, at = g.player.pos.clone(), b = this.current();
+    const g = this.g, at = g.player.pos.clone(), b = this.current() || this.nearestBase(at);
     this.save.deaths++;
     for (const gr of this.groups) {
       gr.hot = false; gr.searchUntil = -1; gr.sirenAt = -999; gr.check = null;
@@ -583,6 +585,7 @@ export class Campaign {
     this.put(p, b ? b.poi : at, 'BACK IN THE FIGHT');
     this.store();
   }
+  open() { return this.bases.some((b) => !b.won); } // is there anything left to do
   store() { try { if (this.g.player) this.save.kit = this.g.player.kitSave(); localStorage.setItem(KEY, JSON.stringify(this.save)); } catch (e) { /* storage full or blocked */ } }
 
   // ---------------- objectives ----------------
@@ -599,21 +602,20 @@ export class Campaign {
     if (t.parts && t.parts.some((q) => !q.gone)) this.chain.push({ t, at: this.g.time + 0.55 });
     const g = this.g, b = this.bases.find((x) => x.tasks.includes(t));
     if (!b.won && b !== this.devBase) { (this.save.done || (this.save.done = [])).push(`${b.name}:${t.kind}`); this.store(); }
-    g.hud.toast(b.won || b === this.current() ? `Objective complete: ${t.label}` : `${b.name}: ${t.label} (ahead of schedule)`);
+    g.hud.toast(`Objective complete: ${t.label}`);
     this.advance();
   }
-  // Clear the site in hand once everything there is done, and move on to the next (which may be done
-  // already, if the player got ahead of the plan).
+  // A site is cleared once everything there is done, whichever it is. Nothing takes its place: the next one is the player's to pick.
   advance() {
     const g = this.g, D = this.devBase; if (D) { if (!D.cleared && D.tasks.every((x) => x.done)) { D.cleared = true; g.player.resupply(); if (D === this.bases[this.bases.length - 1]) { g.finishCampaign(); setTimeout(() => this.endTry(), 7000); } else { this.take(this.bases[this.bases.indexOf(D) + 1]); this.notify('debrief:' + D.name); } } return; }
-    for (let b = this.current(); b && b.tasks.every((x) => x.done); b = this.current()) {
-      b.cleared = b.won = true; this.save.cleared.push(b.name);
-      const next = this.current();
-      g.player.resupply(); // (the last objective has just been called complete, and the new intelligence comes next: nothing more to say)
-      if (next) { next.known = true; this.notify('debrief:' + b.name); } else g.finishCampaign();
+    for (const b of this.bases) {
+      if (b.cleared || !b.tasks.every((x) => x.done)) continue;
+      const again = b.won; b.cleared = b.won = true; if (this.save.active === b.name) this.save.active = '';
+      g.player.resupply();
+      if (again) g.hud.banner(`${b.name.toUpperCase()} CLEARED AGAIN`, '#e6e8e1');
+      else { this.save.cleared.push(b.name); if (this.open()) this.notify('debrief:' + b.name); else g.finishCampaign(); }
       this.store();
     }
-    for (const b of this.bases) if (b.won && !b.cleared && b.tasks.every((x) => x.done)) { b.cleared = true; g.player.resupply(); g.hud.banner(`${b.name.toUpperCase()} CLEARED AGAIN`, '#e6e8e1'); this.store(); }
   }
   // What can the player do with E here? Returns true when it has taken over the prompt.
   // Power. Each base's generators feed its floodlights and the lights in its buildings. Cut it and the whole
@@ -694,9 +696,8 @@ export class Campaign {
       if (Math.hypot(b.poi.x - pl.pos.x, b.poi.z - pl.pos.z) > b.poi.half + 8) continue;
       for (const t of b.tasks) if (t.parts && !t.done && !t.armed) for (const q of t.parts) if (q.pos.distanceToSquared(pl.pos) < t.pos.distanceToSquared(pl.pos)) t.pos = q.pos; // (whichever of them he is at)
       for (const t of b.tasks) if (!t.done && !t.armed && t.kind !== 'boss' && Math.hypot(t.pos.x - pl.pos.x, t.pos.z - pl.pos.z) < t.reach && Math.abs(t.pos.y - pl.pos.y) < 2.5 && (t.kind === 'rescue' || this.atHand(pl, t.pos, t.screen))) {
-        // one site at a time, and at each its objectives in the order that makes sense
-        if (b !== this.current() && !b.won) wait = `${HANDLER} has no orders for this site yet`;
-        else if (t.after && !t.after.done) wait = `${t.after.label} first`;
+        // (at each site its objectives in the order that makes sense)
+        if (t.after && !t.after.done) wait = `${t.after.label} first`;
         else job = { t, b, label: t.plant ? 'Set the charge' : t.kind === 'rescue' ? 'Cut the padlock' : t.label, time: t.plant ? SET.time : t.kind === 'rescue' ? 2.6 : 4 };
       }
     }
@@ -1189,12 +1190,13 @@ export class Campaign {
     // an engine carries
     if (pl.riding && (Math.abs(pl.ride.speed) > 2 || pl.ride.heli && pl.ride.rpm > 0.5) && (this.engT = (this.engT || 0) - dt) <= 0) { this.engT = 1.2; this.noise(pl.pos, pl.ride.heli ? 160 : 32); }
     this.updateFrags(dt); this.showArc(); this.updateClouds(dt); this.updateFlash(dt); this.updateIntel();
-    // a site further along the chain, come across early: its name, nothing more yet
-    for (const b of this.bases) if (!b.known && Math.hypot(b.poi.x - cam.x, b.poi.z - cam.z) < b.poi.half + 70) { b.known = true; g.hud.banner(`${b.name.toUpperCase()} — CORVANE SITE`, '#e6e8e1'); }
+    // a site he has been close to: where its alarm posts are goes on the map
+    for (const b of this.bases) if (!b.scouted && Math.hypot(b.poi.x - cam.x, b.poi.z - cam.z) < b.poi.half + 70) b.scouted = true;
     // the reinforcements called without the relay, arriving at last
     const due = this.response.due; if (due && t >= due.t) this.sendResponse(due.group);
-    // J opens the card (news first, otherwise the briefing for the site in hand) and closes it again
-    if (g.input.hit('KeyJ')) { if (this.cardT > 0) this.cardT = 0; else { const b = this.focus(); this.showCard(this.pending || (b ? 'brief:' + b.name : 'intro')); this.pending = null; } }
+    // J opens the card (news first, otherwise the briefing for the site in hand) and closes it again. With no mission active it
+    // brings up the map to pick one
+    if (g.input.hit('KeyJ') && !g.hud.mapOpen) { if (!(this.cardT > 0) && !this.pending && !this.focus() && this.open()) { g.hud.toggleMap(); return; } if (this.cardT > 0) this.cardT = 0; else { const b = this.focus(); this.showCard(this.pending || (b ? 'brief:' + b.name : 'intro')); this.pending = null; } }
     if (!pl.alive) this.cardT = 0;
   }
   // ---------------- story cards ----------------
@@ -1218,14 +1220,19 @@ export class Campaign {
     const [kind, name] = key.split(':'), done = this.bases.filter((x) => x.won).length, foot = TOUCH ? '<small>Drag to scroll &nbsp;·&nbsp; tap to close</small>' : '<small><b>J</b> close</small>';
     const par = (a) => a.map((t) => `<p>${t}</p>`).join('');
     if (kind === 'intro') return `<em class="tag">${INTRO.tag}</em><h3>${INTRO.title}</h3>${par(INTRO.body)}<p class="sign">${INTRO.sign}</p>${foot}`;
-    const b = this.bases.find((x) => x.name === name), s = site(name), k = this.bases.indexOf(b) + 1;
+    const b = this.bases.find((x) => x.name === name), s = site(name);
     if (!b || !s) return '';
-    if (kind === 'debrief') {
-      const next = this.bases[k];
-      return `<em class="tag">${OP} // DEBRIEF</em><h3>${b.name} cleared</h3><h5>Exploitation</h5>${par(s.debrief || [])}${next ? `<h5>Next</h5><p><b>${next.name}</b>. Its briefing is under ${TOUCH ? 'the objective panel' : '<b>J</b>'} once this is closed.</p>` : ''}${foot}`;
-    }
-    const tasks = b.tasks.map((t) => `<li class="${t.done ? 'done' : ''}"><b>${t.label}</b>${why(b.name, t.kind)}</li>`).join('');
-    return `<em class="tag">${OP} // ${s.tag}</em><h3>${b.name}</h3><h5>Situation</h5><p>${s.sit}</p>${this.approachHTML(b)}<h5>Objectives</h5><ul>${tasks}</ul><p class="sign">${HANDLER}: ${s.word}</p>${foot}`;
+    if (kind === 'debrief') return `<em class="tag">${OP} // DEBRIEF</em><h3>${b.name} cleared</h3><h5>Exploitation</h5>${this.debriefHTML(b)}<h5>Next</h5><p>${TOUCH ? 'Open the map' : 'Open the map (<b>M</b>)'} and activate whichever mission you want next.</p>${foot}`;
+    return `<em class="tag">${OP} // ${s.tag}</em><h3>${b.name}</h3>${this.briefHTML(b)}${foot}`;
+  }
+  briefHTML(b) {
+    const s = site(b.name), tasks = b.tasks.map((t) => `<li class="${t.done ? 'done' : ''}"><b>${t.label}</b>${why(b.name, t.kind)}</li>`).join('');
+    return `<h5>Situation</h5><p>${s.sit}</p>${s.gain ? `<h5>What it changes</h5><p>${s.gain}</p>` : ''}${this.approachHTML(b)}<h5>Objectives</h5><ul>${tasks}</ul><p class="sign">${HANDLER}: ${s.word}</p>`;
+  }
+  // what clearing it turned up, and how the count of shells stands
+  debriefHTML(b) {
+    const has = (q) => q.tasks.find((t) => t.kind === 'ammo'), n = this.bases.filter((q) => has(q) && (q.won || has(q).done)).length * 14, all = this.bases.filter(has).length * 14;
+    return (site(b.name).debrief || []).map((t) => `<p>${t}</p>`).join('') + (has(b) ? `<p><b>${n} of ${all} shells destroyed${n < all ? `, ${all - n} left` : ': the count is closed'}.</b></p>` : '');
   }
 
   // what the drone pictures show of the way in: where the wall is down, and where the gate faces
@@ -1256,7 +1263,7 @@ export class Campaign {
     };
     if (show && b && false) { // the objectives are on the minimap, not hung in the world
       const d = this.dist(b);
-      if (d > b.poi.half + 25) pin(b.poi.x, b.poi.h + 9, b.poi.z, 'base', `${b.known ? b.name : 'OBJECTIVE'}<br>${Math.round(d)}m`, true);
+      if (d > b.poi.half + 25) pin(b.poi.x, b.poi.h + 9, b.poi.z, 'base', `${b.name}<br>${Math.round(d)}m`, true);
       else for (const t of b.tasks) if (!t.done) {
         const p = t.kind === 'boss' && b.commander ? b.commander.pos : t.pos, td = Math.round(Math.hypot(p.x - pl.pos.x, p.z - pl.pos.z));
         if (t.kind === 'boss') pin(b.boss.x, b.boss.y + 4, b.boss.z, 'task', `HQ ${Math.round(Math.hypot(b.boss.x - pl.pos.x, b.boss.z - pl.pos.z))}m`, false);
@@ -1266,13 +1273,10 @@ export class Campaign {
     if (show && g.world.berth) g.world.berth.pins(pl).forEach(([p], i) => pin(p.x, p.y + 0.7, p.z, 'task', '', i === 0)); // (a diamond says enough)
     for (; n < this.pins.length; n++) style(this.pins[n], 'display', 'none');
     if (this.tick++ % 10) return;
-    style(this.panel, 'display', show && b ? 'block' : 'none');
-    // the tactical map brings up the briefing beside it
+    style(this.panel, 'display', show && (b || this.open()) ? 'block' : 'none');
     if (this.cardT > 0 && this.cardKey.startsWith('brief')) html(this.cardEl, this.cardHTML(this.cardKey)); // ticks objectives off as they go
     this.cardEl.classList.toggle('show', g.state === 'play' && this.cardT > 0);
-    this.cardEl.classList.toggle('onmap', !!g.hud.mapOpen);
-    const host = g.hud.mapOpen ? g.hud.el.bigmap : document.getElementById('hud');
-    if (this.cardEl.parentNode !== host) host.appendChild(this.cardEl);
+    if (show && !b) html(this.panel, `<h4>No active mission</h4><small>${this.pending ? `${TOUCH ? '' : '<b>J</b> '}<span class="new">New intel</span>${TOUCH ? ' · tap to read' : ''}` : TOUCH ? 'Tap to choose one on the map' : '<b>M</b> choose one on the map'}</small>`);
     if (show && b) {
       const wait = (t) => (t.note ? ` <em>${t.note}</em>` : t.after && !t.after.done ? ' <em>after the keys</em>' : '');
       html(this.panel, `<h4>${b.name}</h4>` + b.tasks.map((t) => `<p class="${t.done ? 'done' : ''}">${t.label}${t.armed && !t.done ? ' <em>charge set</em>' : wait(t)}</p>`).join('') + (TOUCH ? (this.pending ? '<small><span class="new">New intel</span> · tap to read</small>' : '') : `<small><b>J</b> ${this.pending ? '<span class="new">new intel</span>' : 'briefing'}</small>`));

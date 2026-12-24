@@ -4,8 +4,9 @@ A single-player, open-world tactical stealth shooter in the browser. Operation N
 military company, Corvane, is selling stolen binary chemical shells to a foreign agent on an uninhabited 1.1 km
 island. A special forces team of four was sent to stop the sale and was ambushed; two are left, cut
 off, with the job still to do. You are Reaper One. With Reaper Two at your shoulder you work inland
-through ten Corvane sites, one after the other: each one turns up what leads to the next. The island is
-open, but you always start at the staging point for the site in hand, and if you are killed you
+through ten Corvane sites in any order you like: all of them are on the map, and you activate whichever mission
+you want next (`src/missions.js`). What you do at a site counts whether it is active or not. You start outside the site of the
+active mission, and if you are killed you
 come to a short way off, out of reach, with everything done so far kept. Soldiers only ever fight you.
 
 What you do at one site changes the next: hacking a terminal marks its garrison on the map, taking
@@ -127,7 +128,7 @@ npm run preview  # serve the production build
 | N / V | recon drone / suppressor |
 | R, 1-9 and 0, wheel | reload, switch slot |
 | B | summon motorbike |
-| M | map (mouse: move, wheel: zoom) |
+| M | map and missions (click a site: its mission; wheel: zoom) |
 | Esc | pause and settings |
 
 ## Phones and tablets
@@ -143,7 +144,7 @@ On a touch screen the game shows its own controls (turn the device sideways):
 | ▲ / ▼ | jump, vault, climb / crouch (hold for prone) |
 | Use | pick up, drive, hold to open (lights up when there is something to use) |
 | Knife, Grab | appear when a takedown or a body is in reach |
-| Hotbar, minimap, objective | tap a slot to switch, the minimap for the map (pinch to zoom, drag to move), the objective for the briefing |
+| Hotbar, minimap, objective | tap a slot to switch, the minimap for the map (tap a site to activate its mission, pinch to zoom, drag to move, tap the map to close), the objective for the briefing |
 | ⋯ | drone, night vision, mark, motorbike, suppressor, fire mode, prone, shoulder, sight zero, next base, briefing |
 
 Down the sights a light aim assist helps with the fine corrections a thumb can't make: the view slows a

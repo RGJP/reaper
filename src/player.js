@@ -1044,7 +1044,6 @@ export class Player extends Actor {
         f.told = true;
         let n = 0;
         for (const o of g.bots) if (o !== b && o.alive && !o.reserve && o.pos.distanceTo(b.pos) < 110) { g.recon.mark(o); n++; }
-        for (const base of g.campaign.bases) if (!base.known && Math.hypot(base.poi.x - b.pos.x, base.poi.z - b.pos.z) < 700) { base.known = true; g.hud.banner(`${base.name.toUpperCase()} LOCATED`, '#e6e8e1'); break; }
         g.hud.toast(`${n} enemy positions marked`, 3);
       }
       if (f.said < 3 || f.t < f.talk) { this.vel.set(0, 0, 0); b.vel.set(0, 0, 0); return; }
