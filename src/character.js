@@ -548,7 +548,7 @@ export class CharacterModel {
     } else if (captive) for (const i of [0, 1]) { const o = i ? 1 : -1; this.arm(i, _v.set(o * 0.06, 0.12, 0.2), o, -0.2, 1, k); this.hand(i, null, k); } // tied behind the back
     else if (s.held) for (const i of [0, 1]) { const o = i ? 1 : -1; this.arm(i, _v.set(o * 0.07, 0.49, -0.2), o, -0.6, -0.4, k); this.hand(i, null, k); }
     else if (s.chute === 'fall') for (const i of [0, 1]) { const o = i ? 1 : -1; this.arm(i, _v.set(o * 0.62, 0.62, -0.12), o, 0.2, 0.4, k); this.hand(i, null, k); }
-    else if (s.chute) for (const i of [0, 1]) { const o = i ? 1 : -1; this.arm(i, _v.set(o * 0.3, 0.98, 0.02), o, -0.2, -0.5, k); this.hand(i, null, k); } // a toggle in each hand
+    else if (s.chute) for (const i of [0, 1]) { const o = i ? 1 : -1, pull = s.toggles ? s.toggles[i] : 0; this.arm(i, _v.set(o * (0.28 + 0.06 * pull), 0.96 - 0.42 * pull, -0.04 - 0.06 * pull), o, -0.2, -0.5, fade(7)); this.hand(i, null, k); } // a toggle in each hand
     else if (s.seat === 'car') { // both hands on the steering wheel, going round with it
       const a = (s.steer || 0) * 0.9;
       for (const i of [0, 1]) { const o = i ? 1 : -1; this.arm(i, this.toTorso(_v.set(o * 0.18 * Math.cos(a), 0.735 + o * 0.18 * Math.sin(a), -0.4 - o * 0.05 * Math.sin(a))), o, -0.9, 0.25, k); _qh.setFromEuler(_eu.set(1.25, o * Math.PI / 2, 0)); this.hand(i, _q2.copy(inv).multiply(_qh), k); }

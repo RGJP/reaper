@@ -349,12 +349,14 @@ export class Player extends Actor {
     const u = c.userData; u.shade(this.game.weather.light ?? 1); wind.time.value = this.game.time % 1000;
     if (this.chute === 'open') {
       const o = Math.min(1, this.chuteT / 1.4), e = 1 - (1 - o) ** 3, k = Math.min(1, dt * 5), P = wind.pull.value;
-      c.visible = u.lines.visible = u.slider.visible = u.risers.visible = true; c.drop = undefined; c.position.copy(this.pos);
+      c.visible = u.lines.visible = u.slider.visible = u.risers.visible = true; c.drop = undefined;
       c.rotation.set(0, this.chuteYaw, this.chuteBank, 'YXZ');
       c.scale.set(0.15 + 0.85 * e, 0.3 + 0.7 * o, 0.3 + 0.7 * e);
+      { const up = 1.48 * (1 - c.scale.y), l = Math.sin(this.chuteBank) * up; c.position.set(this.pos.x - Math.cos(this.chuteYaw) * l, this.pos.y + Math.cos(this.chuteBank) * up, this.pos.z + Math.sin(this.chuteYaw) * l); } // (it opens out from his shoulders, not from his feet)
+      u.fasten(this.model); u.skin.castShadow = u.slider.castShadow = this.pos.y - this.game.world.heightAt(this.pos.x, this.pos.z) < 25; // (higher up nobody could see it on the ground)
       u.slider.position.y = 5.4 - 2.85 * Math.min(1, this.chuteT / 1.9) ** 2; // down the lines as the cells fill
       P.x += ((this.toggles ? this.toggles[0] : 0) - P.x) * k; P.y += ((this.toggles ? this.toggles[1] : 0) - P.y) * k;
-    } else if (c.drop !== undefined && c.visible) {
+    } else if (c.drop !== undefined && c.visible) { u.skin.castShadow = true;
       // it falls ahead of him, onto the lie of the ground there, the air goes out of it, and it sinks away
       if (!c.drop) { const W = this.game.world, y = this.chuteYaw, d = 6; c.lie = Math.asin(Math.max(-0.7, Math.min(0.7, (W.heightAt(c.position.x - Math.sin(y) * d, c.position.z - Math.cos(y) * d) - c.position.y) / d))); c.foot = c.position.y; }
       c.drop += dt;
@@ -718,7 +720,7 @@ export class Player extends Actor {
 
     this.bikeCd = Math.max(0, this.bikeCd - dt);
     if (this.riding || g.recon.drone.on) this.coinAim = this.fragAim = false;
-    this.updateCanopy(dt);
+    if (this.chute !== 'open') this.updateCanopy(dt); // (open, it is hung over him once he has moved: below)
     this.suppr = Math.max(0, (this.suppr || 0) - dt * (g.time - this.attackedAt < 1 ? 0.15 : 0.45));
     // dazed by a blast: the view swims and blurs, clearing over a few seconds
     if (this.dazeT > 0 || this.dazeShown) {
@@ -862,7 +864,8 @@ export class Player extends Actor {
     if (this.swapOf !== held) { this.swapOf = held; this.equip = 0; }
     this.animState.equip = this.equip = Math.min(1, this.equip + dt / 0.38);
     this.look = angleWrap(this.yaw - this.bodyYaw); this.animState.work = damp(this.animState.work || 0, this.under && g.time - (this.workAt ?? -9) < 0.1 ? 1 : 0, 5, dt); // (his hands on a hull: berth.js)
-    this.updateModel(dt);
+    this.animState.toggles = this.toggles; this.updateModel(dt);
+    if (this.chute === 'open') this.updateCanopy(dt);
     if (this.drag) this.haulBody(dt);
     this.updateCamera(dt);
   }
@@ -1001,7 +1004,7 @@ export class Player extends Actor {
     if (!this.riding) { this.animState.seat = null; this.animState.riding = false; this.model.body.rotation.x = this.tilt || 0; this.model.body.rotation.y = 0; }
     if (this.chute) {
       this.bodyYaw = this.chute === 'open' ? this.chuteYaw : dampAngle(was, this.yaw, 5, dt);
-      this.bank = damp(this.bank, this.chute === 'open' ? this.chuteBank * 0.6 : 0, 5, dt); this.model.body.rotation.z = this.bank; return;
+      this.bank = this.chute === 'open' ? this.chuteBank : damp(this.bank, 0, 5, dt); this.model.body.rotation.z = this.bank; return; // (he hangs from it: as far over as it is)
     }
     if (fighting || this.reloadT > 0 || this.useT > 0 || this.lean) this.bodyYaw = dampAngle(was, this.yaw, 18, dt);
     else if (this.under && this.game.time - (this.workAt ?? -9) < 0.1) this.bodyYaw = dampAngle(was, this.workYaw, 6, dt);

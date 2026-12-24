@@ -42,7 +42,10 @@ function fabric() {
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         #if NUM_DIR_LIGHTS > 0
         reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * max(0.0, -dot(normal, directionalLights[0].direction)) * 0.16 * vec3(1.0, 1.04, 0.86);
-        #endif`);
+        #endif`)
+      // (cloth seen exactly edge on has no way it faces: without this such a pixel came out as nothing at all, and the glare made a black patch of it)
+      .replace('#include <lights_lambert_fragment>', ' if (!(dot(normal, normal) > 0.25)) normal = vec3(0.0, 0.0, 1.0);\n#include <lights_lambert_fragment>')
+      .replace('#include <opaque_fragment>', ' { float lum = dot(outgoingLight, vec3(1.0)); if (!(lum >= 0.0 && lum < 60.0)) outgoingLight = diffuseColor.rgb * 0.3; }\n#include <opaque_fragment>');
   };
   m.customProgramCacheKey = () => 'canopy';
   return m;
@@ -69,8 +72,8 @@ export function makeCanopy() {
   for (let i = 0; i <= CELLS; i++) { const s = -1 + 2 * i / CELLS; sheet(1, 12, (u, k) => { const v = SLOT * 0.6 + (1 - SLOT * 0.6) * k; at(s, Math.max(v - (u ? 0.05 * (1 - k) : 0), 0.01), !!u, 0, p); put(p, '#6b7260', 0.5, v * chord(s), 0, tailOf(v)); }); }
   for (const s of [-1, 1]) sheet(3, 10, (u, k) => { const v = SLOT + (0.94 - SLOT) * k; at(s, v, false, 0, p); const d = u * 0.62 * Math.sin(Math.PI * Math.min(1, 0.12 + k * 0.92)) ** 0.6; p.y -= d * 0.93; p.x += s * d * 0.3; put(p, '#4d5543', 0.5, v * 2.5, 1, tailOf(v)); });
   const geo = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', pos, 3], ['color', col, 3], ['cell', cell, 3], ['tail', tail, 1]]) geo.setAttribute(k, new THREE.Float32BufferAttribute(a, n));
-  geo.setIndex(ix); geo.computeVertexNormals();
-  const cloth = fabric(), skin = new THREE.Mesh(geo, cloth); skin.castShadow = skin.receiveShadow = true; g.add(skin);
+  geo.setIndex(ix); geo.computeVertexNormals(); { const n = geo.attributes.normal; for (let i = 0; i < n.count; i++) if (!(Math.hypot(n.getX(i), n.getY(i), n.getZ(i)) > 0.5)) n.setXYZ(i, 0, 1, 0); }
+  const cloth = fabric(), skin = new THREE.Mesh(geo, cloth); skin.castShadow = true; g.add(skin); // (it takes no shadow: the sun's are drawn every few frames, and at this speed its own, left behind it, flashed over it)
 
   // lines: at every rib, front pair and rear pair, each joined on the way down to one of the four risers
   const L = [], T = [], seg = (a, b, tb = 0) => { L.push(a.x, a.y, a.z, b.x, b.y, b.z); T.push(0, tb); }, V = (x, y, z) => new THREE.Vector3(x, y, z), link = (sx, front) => V(sx * 0.27, 2.3, front ? -0.1 : 0.12);
@@ -81,19 +84,25 @@ export function makeCanopy() {
       seg(foot, j); seg(j, a); seg(j, b, tailOf(v1));
     }
   }
-  for (const sx of [-1, 1]) { const j = V(sx * 1.5, 4.5, 1.1), hand = V(sx * 0.3, 2.05, 0.05); seg(hand, j); for (const s of [0.3, 0.52, 0.74, 0.96]) seg(j, at(sx * s, 0.99, false, 0, V()), 1); }
+  const grip = []; for (const sx of [-1, 1]) { grip.push(L.length / 3); const j = V(sx * 1.5, 4.5, 1.1), hand = V(sx * 0.3, 2.05, 0.05); seg(hand, j); for (const s of [0.3, 0.52, 0.74, 0.96]) seg(j, at(sx * s, 0.99, false, 0, V()), 1); }
   const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(L, 3)); lg.setAttribute('tail', new THREE.Float32BufferAttribute(T, 1));
   const lm = new THREE.LineBasicMaterial({ color: '#7d7b68', transparent: true, opacity: 0.75 }); lm.onBeforeCompile = sway; lm.customProgramCacheKey = () => 'canopyLines';
   const lines = new THREE.LineSegments(lg, lm); g.add(lines);
 
   // risers up from the shoulders, and the slider: a small sheet with a ring at each corner that the lines run through
   const web = new THREE.MeshLambertMaterial({ color: '#4b4a3a', side: THREE.DoubleSide }); dress(web, 'nylon', { tile: 0.12 });
-  const rg = []; for (const sx of [-1, 1]) for (const f of [true, false]) { const a = V(sx * 0.19, 1.5, 0.03), b = link(sx, f), d = b.clone().sub(a), m = new THREE.BoxGeometry(0.042, d.length(), 0.006); m.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.normalize())); m.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); rg.push(m); }
-  const risers = new THREE.Group(); for (const m of rg) risers.add(new THREE.Mesh(m, web)); g.add(risers);
+  const strap = new THREE.BoxGeometry(0.042, 1, 0.006).translate(0, 0.5, 0), risers = new THREE.Group(), ends = [];
+  for (const sx of [-1, 1]) for (const f of [true, false]) { risers.add(new THREE.Mesh(strap, web)); ends.push({ to: link(sx, f), from: V(sx * 0.115, 0.5, f ? -0.05 : 0.065) }); } g.add(risers); // from: on the straps of his vest, as his torso has it
   const sg = new THREE.PlaneGeometry(0.72, 0.46, 6, 4).rotateX(-Math.PI / 2), sp = sg.attributes.position; for (let i = 0; i < sp.count; i++) sp.setY(i, 0.07 * Math.cos(sp.getX(i) * 4.3) * Math.cos(sp.getZ(i) * 6.8)); sg.computeVertexNormals();
   const slider = new THREE.Mesh(sg, web); slider.position.y = 2.55; slider.castShadow = true; g.add(slider);
   // thin lines take no light of their own: k is the light of the hour, so they are as dark at night as the cloth
   const pale = lm.color.clone(), shade = (k) => lm.color.copy(pale).multiplyScalar(Math.max(0.05, k * k));
-  g.userData = { shade, skin, lines, slider, risers };
+  // Made fast to him, once he is where he will be drawn: the risers to the shoulder straps of his vest, the steering lines to his hands.
+  const _p = V(0, 0, 0), _d = V(0, 0, 0), up = V(0, 1, 0), fasten = (man) => {
+    g.updateMatrixWorld(true); man.torso.updateWorldMatrix(true, false);
+    ends.forEach((e, i) => { const m = risers.children[i]; g.worldToLocal(man.torso.localToWorld(_p.copy(e.from))); _d.copy(e.to).sub(_p); const l = _d.length() || 1e-3; m.position.copy(_p); m.quaternion.setFromUnitVectors(up, _d.divideScalar(l)); m.scale.y = l; });
+    const at = lg.attributes.position; grip.forEach((k, i) => { man.ha[i].updateWorldMatrix(true, false); g.worldToLocal(man.ha[i].localToWorld(_p.set(0, -0.07, 0))); at.setXYZ(k, _p.x, _p.y, _p.z); }); at.needsUpdate = true;
+  };
+  g.userData = { shade, skin, lines, slider, risers, fasten };
   return g;
 }
