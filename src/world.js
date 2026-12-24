@@ -78,13 +78,6 @@ const ANCHORS = [
   [AUTUMN, 420, -130], [AUTUMN, 260, -220], [AUTUMN, -430, -220],
 ];
 
-// where the big map prints each region's name (clear of the location labels)
-const REGION_LABELS = [
-  { name: 'Greenwood', x: -60, z: 75 }, { name: 'Frostpeaks', x: -120, z: -480 },
-  { name: 'Sunscar Desert', x: 330, z: 500 }, { name: 'Murkmire', x: -420, z: 300 },
-  { name: 'Emberwood', x: 330, z: -70 }, { name: 'Emberwood', x: -420, z: -300 },
-];
-
 // `base` places are walled compounds: `half` is half their width, and the ground is levelled
 // out to `flat` metres. The others are civilian villages, camps and rock fields.
 const base = (name, kind, x, z, half) => ({ name, kind, x, z, half, type: 'base', flat: half * 1.42 + 3, r: half * 1.42 + 27 });
@@ -392,8 +385,6 @@ export class World {
     for (let b = 1; b < NB; b++) if (w[b] > w[best]) best = b;
     return best;
   }
-  // one label per biome, placed at the middle of its region (for the big map)
-  regionLabels() { return REGION_LABELS; }
   biomeLabel(x, z) { return BIOMES[this.dominantBiome(x, z)].label; }
   biomeId(x, z) { return BIOME_IDS[this.dominantBiome(x, z)]; }
   // Name of the place at (x,z): a named location if inside one, otherwise the region.

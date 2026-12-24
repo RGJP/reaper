@@ -6,7 +6,7 @@ import { TOUCH } from './touch.js';
 import { Missions } from './missions.js';
 
 export const REACH = HALF + 400; // how far out from the middle there is anything to go to: as far as he can swim (physics.js)
-const SPAN = REACH * 2 + 50, ZOOM = 9, GRID = 160; // metres across the open map before zooming in, how far in it goes, the lettered squares
+const SPAN = REACH * 2 + 50, ZOOM = 9; // metres across the open map before zooming in, how far in it goes
 const FONT = 'Bahnschrift, "Roboto Condensed", Arial, sans-serif';
 const PX = 4; // painted pixels to a square of the ground, either way
 const AMBER = '255,200,70';
@@ -142,7 +142,7 @@ export class TacMap {
   size(c) { if (!c._w) { c._w = c.clientWidth; c._h = c.clientHeight; const ui = c === this.mini ? this.g._ui || 1 : 1; c._d = Math.min((devicePixelRatio || 1) * ui, c === this.mini ? 3 : 2); if (c._w) { c.width = Math.round(c._w * c._d); c.height = Math.round(c._h * c._d); } } return c._w > 0; }
   scale() { return Math.min(this.big._w, this.big._h) / SPAN * this.view.k; } // screen pixels to the metre
   hold() { const v = this.view, s = this.scale(), hold = (c, px) => { const m = Math.max(0, SPAN / 2 - px / s / 2); return clamp(c, -m, m); }; v.k = clamp(v.k, 1, ZOOM); v.x = hold(v.x, this.big._w); v.z = hold(v.z, this.big._h); this.moved = true; }
-  open() { this.big._w = 0; this.size(this.big); const p = this.g.player.pos; this.view.x = p.x; this.view.z = p.z; this.hold(); this.cx = this.big._w / 2; this.cy = this.big._h / 2; this.missions.open(); this.left = this.missions.el.getBoundingClientRect().right; }
+  open() { this.big._w = 0; this.size(this.big); const p = this.g.player.pos; this.view.x = p.x; this.view.z = p.z; this.hold(); this.cx = this.big._w / 2; this.cy = this.big._h / 2; this.missions.open(); }
   // what is under a point of the screen
   at(px, py) { const s = this.scale(), r = this.big.getBoundingClientRect(); return { x: this.view.x + (px - r.left - r.width / 2) / s, z: this.view.z + (py - r.top - r.height / 2) / s }; }
   pan(dx, dy) { const s = this.scale(); this.view.x -= dx / s; this.view.z -= dy / s; this.hold(); }
@@ -181,24 +181,22 @@ export class TacMap {
     ctx.setTransform(d, 0, 0, d, 0, 0); ctx.globalAlpha = 1; ctx.fillStyle = '#071019'; ctx.fillRect(0, 0, W, H); if (!this.sea) return;
     ctx.imageSmoothingEnabled = true; ctx.drawImage(this.sea, X(-REACH), Y(-REACH), 2 * REACH * s, 2 * REACH * s); ctx.drawImage(s * d < 0.75 ? this.far : this.land, X(-HALF), Y(-HALF), 2 * HALF * s, 2 * HALF * s);
     if (s * d > 1.9) for (const p of this.places) if (seen(X(p.x), Y(p.z), p.r * s)) { ctx.save(); ctx.translate(X(0), Y(0)); ctx.scale(s, s); this.structures(ctx, p.set, 0.7); ctx.restore(); }
-    if (full) this.grid(ctx, W, H, X, Y, s);
+    if (full) { ctx.strokeStyle = 'rgba(225,240,245,0.4)'; ctx.lineWidth = 1; ctx.strokeRect(X(-REACH), Y(-REACH), 2 * REACH * s, 2 * REACH * s); } // the edge of the world
     // off the edge, a mark is held at the rim and points the way
     const rim = (x, y, m) => { const kx = Math.abs(x - W / 2) / (W / 2 - m), ky = Math.abs(y - H / 2) / (H / 2 - m), k = Math.max(kx, ky); return k <= 1 ? { x, y, a: null } : { x: W / 2 + (x - W / 2) / k, y: H / 2 + (y - H / 2) / k, a: Math.atan2(y - H / 2, x - W / 2) }; };
     const notch = (q, r, c) => { if (q.a === null) return; ctx.fillStyle = c; ctx.beginPath(); for (const [e, l] of [[0, r + 6], [0.55, r + 1], [-0.55, r + 1]]) ctx.lineTo(q.x + Math.cos(q.a + e) * l, q.y + Math.sin(q.a + e) * l); ctx.closePath(); ctx.fill(); };
-    const tag = (text, x, y, c, px = 11) => { ctx.font = `600 ${px}px ${FONT}`; ctx.textAlign = 'center'; ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(6,12,14,0.8)'; ctx.strokeText(text, x, y); ctx.fillStyle = c; ctx.fillText(text, x, y); };
-    const focus = C.focus(), cur = C.current(), lit = cur || focus, names = []; // [text, x, y, colour], the ones that matter most first
+    const focus = C.focus(), cur = C.current(), lit = cur || focus;
 
     for (const b of C.bases) {
       const x = X(b.poi.x), y = Y(b.poi.z), h = (b.poi.half + 4) * s, r = full ? 8 : 5; if (!seen(x, y, h + 30)) continue;
       if (!b.cleared) { ctx.fillStyle = 'rgba(210,45,30,0.16)'; ctx.fillRect(x - h, y - h, h * 2, h * 2); ctx.strokeStyle = 'rgba(235,70,45,0.8)'; ctx.lineWidth = 1.2; ctx.strokeRect(x - h, y - h, h * 2, h * 2); }
       if (b !== lit) { ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath(); ctx.fillStyle = b.won ? '#5f9a5a' : '#c8402c'; ctx.fill(); ctx.strokeStyle = '#f1efe4'; ctx.lineWidth = 1.5; ctx.stroke(); } // (green: that mission is done; a red square round it all the same means they are back)
       if (full && b === this.missions.sel) { const q = 15; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.2; ctx.beginPath(); for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { ctx.moveTo(x + i * q, y + j * (q - 6)); ctx.lineTo(x + i * q, y + j * q); ctx.lineTo(x + i * (q - 6), y + j * q); } ctx.stroke(); }
-      const n = [b.name.toUpperCase(), x, y + (b === lit ? 23 : 21), b === lit ? '#ffd77a' : b.won ? '#c6e8bb' : '#ffb9a8']; if (b === lit) names.unshift(n); else names.push(n);
     }
     // sea mines
     if (g.mines && s > 0.32) { const r = clamp(s * 1.1, 1.3, 4); ctx.fillStyle = '#14181a'; ctx.strokeStyle = 'rgba(255,120,95,0.95)'; ctx.lineWidth = 1; for (const m of g.mines.list) { const x = X(m.x), y = Y(m.z); if (seen(x, y, 6)) { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke(); } } }
     for (const c of C.camps) { const x = X(c.x), y = Y(c.z), r = full ? 6 : 4.5; if (!seen(x, y)) continue; ctx.fillStyle = '#e0a63a'; ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y + r * 0.8); ctx.lineTo(x - r, y + r * 0.8); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#14181a'; ctx.lineWidth = 1; ctx.stroke(); }
-    if (full) this.names(ctx, X, Y, seen, names, tag);
+
 
     // vehicles as they stand, a boat with its bow
     for (const v of C.vehicles) {
@@ -245,7 +243,7 @@ export class TacMap {
     }
 
     this.me(ctx, rim(mx, my, full ? 20 : 0), me.yaw, full, notch);
-    if (full) this.margin(ctx, W, H, s);
+    if (full) this.margin(ctx, W, H);
   }
 
   // the player: a plain arrow, edged so that it shows on snow as well as on the sea
@@ -254,30 +252,8 @@ export class TacMap {
     ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = 5; ctx.stroke(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.6; ctx.stroke(); ctx.fillStyle = '#1f86ff'; ctx.fill(); ctx.restore(); notch(q, 7, '#7fc4ff');
   }
 
-  // squares of 160 m, lettered along the top and numbered down the side, and the edge of the world
-  grid(ctx, W, H, X, Y, s) {
-    const x0 = X(-REACH), y0 = Y(-REACH), l = 2 * REACH * s, n = 2 * REACH / GRID; ctx.strokeStyle = 'rgba(225,240,245,0.13)'; ctx.lineWidth = 1; ctx.beginPath();
-    for (let i = 1; i < n; i++) { const e = i * GRID * s; ctx.moveTo(x0 + e, y0); ctx.lineTo(x0 + e, y0 + l); ctx.moveTo(x0, y0 + e); ctx.lineTo(x0 + l, y0 + e); } ctx.stroke();
-    ctx.strokeStyle = 'rgba(225,240,245,0.5)'; ctx.strokeRect(x0, y0, l, l); ctx.fillStyle = 'rgba(225,240,245,0.6)'; ctx.font = `500 9px ${FONT}`; ctx.textAlign = 'center';
-    for (let i = 0; i < n; i++) { const e = (i + 0.5) * GRID * s; ctx.fillText(String.fromCharCode(65 + i), x0 + e, Math.max(y0, 0) + 10); ctx.fillText(i + 1, Math.max(x0, 0) + 9, y0 + e + 3); }
-  }
-
-  // Names, the ones that matter most first; one that would lie across another waits until the map is closer in.
-  names(ctx, X, Y, seen, first, tag) {
-    const W = this.g.world, taken = [], fits = (text, x, y, px) => { ctx.font = `600 ${px}px ${FONT}`; const w = ctx.measureText(text).width / 2 + 3; if (!seen(x, y, w) || taken.some((q) => Math.abs(q[0] - x) < q[2] + w && Math.abs(q[1] - y) < q[3] + px * 0.6)) return false; taken.push([x, y, w, px * 0.6]); return true; };
-    for (const [text, x, y, c] of first) if (fits(text, x, y, 11)) tag(text, x, y, c);
-    for (const p of W.pois) if (p.type !== 'base') { const n = p.name.toUpperCase(), x = X(p.x), y = Y(p.z) + (p.type === 'camp' ? 17 : 4); if (fits(n, x, y, 9.5)) tag(n, x, y, '#fff', 9.5); }
-    const big = clamp(12 + this.view.k * 1.5, 13, 20), faint = (n, x, z, c) => { if (fits(n, X(x), Y(z), big)) { ctx.font = `italic 600 ${big}px ${FONT}`; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillText(n, X(x) + 1, Y(z) + 1); ctx.fillStyle = c; ctx.fillText(n, X(x), Y(z)); } };
-    for (const r of W.regionLabels()) faint(r.name.toUpperCase(), r.x, r.z, 'rgba(255,255,255,0.66)');
-    for (const [x, z] of [[0, -770], [0, 770], [-765, 0], [765, 240]]) faint('OPEN SEA', x, z, 'rgba(170,215,235,0.55)');
-    for (const L of W.lakes) if (L.name && this.view.k > 2.4 && !L.sunk && fits(L.name, X(L.x), Y(L.z), 10)) tag(L.name, X(L.x), Y(L.z), '#cdeeff', 10);
-  }
-
-  // what the signs mean, down the right, and how long a stretch of it is, bottom left
-  margin(ctx, W, H, s) {
-    const m = [50, 100, 200, 400, 800].find((v) => v * s > 55) || 800, l = m * s, x = (this.left || 0) + 14, y = H - 34; ctx.lineCap = 'butt';
-    for (const [c, w] of [['rgba(0,0,0,0.7)', 4], ['#e6e8e1', 1.6]]) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x, y - 5); ctx.lineTo(x, y); ctx.lineTo(x + l, y); ctx.lineTo(x + l, y - 5); ctx.stroke(); }
-    ctx.font = `500 10px ${FONT}`; ctx.textAlign = 'center'; ctx.fillStyle = '#e6e8e1'; ctx.fillText(`${m} m`, x + l / 2, y - 6);
+  // what the signs mean, down the right
+  margin(ctx, W, H) {
     if (W < H * 1.55) return;
     const rows = [['You', '#1f86ff', 'arrow'], ['Active mission', `rgb(${AMBER})`, 'ring'], ['Mission', '#c8402c', 'dia'], ['Mission done', '#5f9a5a', 'dia'], ['Bivouac', '#e0a63a', 'tri'], ['Vehicle', '#e6e9dc', 'box'], ['Sea mine', '#14181a', 'mine']], w = 104, x0 = W - w - 44, y0 = H - rows.length * 17 - 40;
     ctx.fillStyle = 'rgba(7,14,18,0.72)'; ctx.fillRect(x0, y0, w, rows.length * 17 + 10); ctx.textAlign = 'left';
