@@ -495,7 +495,7 @@ export class Campaign {
       const a = a0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 12), x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
       if (Math.abs(x) > HALF - 25 || Math.abs(z) > HALF - 25) continue;
       const y = W.heightAt(x, z);
-      if (!W.isClear(x, z, 2) || W.lakeAt(x, z, 1.4) || W.inWater(x, z, y + 0.3) || P.blockedAt(x, z, y, 1.5) || W.pathDist(x, z) < 8) continue;
+      if (!W.isClear(x, z, 2) || W.lakeAt(x, z, 1.4) || W.waterLevel(x, z) > y - 0.1 || P.blockedAt(x, z, y, 1.5) || W.pathDist(x, z) < 8) continue;
       if (Math.abs(W.heightAt(x + 3, z) - y) + Math.abs(W.heightAt(x, z + 3) - y) > 1.4) continue;
       if (held.some((b) => Math.max(Math.abs(x - b.poi.x), Math.abs(z - b.poi.z)) < b.poi.half + 75)) continue;
       if (men.some((b) => Math.hypot(b.pos.x - x, b.pos.z - z) < 90)) continue;

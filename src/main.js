@@ -792,7 +792,7 @@ class Game {
       document.getElementById('menu').classList.add('hidden');
       this.stage.end(); this.state = 'play'; this.applySettings(); this.postT = 0;
       document.getElementById('hud').classList.remove('hidden');
-      this.campaign.insert(); this.syncPause();
+      this.campaign.insert(); this.syncPause(); if (this.save.finale) this.finishCampaign();
       setTimeout(() => { this.updateAtmosphere(0); this.fadeBlack(false, 1.4); }, 200);
       if (this.campaign.teaches()) setTimeout(() => this.tutorial.start(() => this.campaign.brief()), 1900);
     }, 520);
@@ -841,17 +841,19 @@ class Game {
     el.style.transition = `opacity ${secs}s ease-in-out`; void el.offsetWidth; el.style.opacity = on ? '1' : '0';
   }
   finishCampaign() {
+    this.save.finale = 1; this.campaign.store(); // (owed until it has been seen: he may die of the last blast, or close the game)
     setTimeout(() => { if (this.player.alive) this.fadeBlack(true, 2.8); }, 2500);
     setTimeout(() => {
       if (!this.player.alive) { this.fadeBlack(false, 1); return; }
+      if (this.state !== 'play') { this.fadeBlack(false, 1); return; }
       this.audio.victory();
-      const c = this.save;
+      const c = this.save; delete c.finale; this.campaign.store();
       this.overlay('win', `
         <div class="title">${FINALE.title.toUpperCase()}</div>
         <div class="sub">Operation NOX: fifty-six shells and two submarines destroyed</div>
         <div class="story">${FINALE.body.map((t) => `<p>${t}</p>`).join('')}<p class="sign">${FINALE.sign}</p></div>
         <div class="stats"><div><b>${c.kills}</b><span>Kills</span></div><div><b>${c.deaths}</b><span>Deaths</span></div><div><b>${Math.floor(c.time / 60)} min</b><span>In the field</span></div></div>
-        <div class="btns"><button id="againBtn">KEEP PLAYING</button></div>`);
+        <div class="btns"><button id="againBtn">Keep playing</button></div>`);
     }, 5600);
   }
   redeploy() {
@@ -860,7 +862,7 @@ class Game {
     this.fadeBlack(false, 1.6);
     this.state = 'play';
     this.lock();
-    if (!this.player.alive) { clearRounds(); this.campaign.redeploy(); }
+    if (!this.player.alive) { clearRounds(); this.campaign.redeploy(); if (this.save.finale) this.finishCampaign(); }
   }
 
   // the finishing pass: on the High and Balanced presets, with bare eyes (night vision and thermal keep their own look)
