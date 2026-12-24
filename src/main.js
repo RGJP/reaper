@@ -270,6 +270,14 @@ class Game {
     r.toneMappingExposure = 1.05;
     r.outputColorSpace = THREE.SRGBColorSpace;
     document.getElementById('app').appendChild(r.domElement);
+    // The graphics card can be taken from a game in the background, and everything on it is gone. Start again from the save
+    // as soon as it is looked at (once: a card that keeps failing is left to three.js to bring back).
+    r.domElement.addEventListener('webglcontextlost', () => {
+      let last = 0; try { last = +sessionStorage.getItem('reaper_lost') || 0; } catch (e) { /* private browsing */ } if (Date.now() - last < 30000) return;
+      try { if (this.campaign && this.state !== 'menu') this.campaign.store(); } catch (e) { console.error(e); }
+      const go = () => { if (document.hidden) return; try { sessionStorage.setItem('reaper_lost', Date.now()); } catch (e) { /* */ } location.reload(); };
+      document.addEventListener('visibilitychange', go); setTimeout(go, 300);
+    });
     this.post = new Post(r, screenAA); // bloom, grade and finish (High and Balanced): see post.js
 
     this.scene = new THREE.Scene(); watch(this.scene);

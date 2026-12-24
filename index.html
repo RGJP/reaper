@@ -9,7 +9,34 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="./manifest.webmanifest" />
+  <style>html { background: #0a0d11; } .astray body { visibility: hidden; } #astray { visibility: visible; position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: #0a0d11; color: #cfd6da; font: 16px/1.5 Arial, sans-serif; text-align: center; padding: 24px; } #astray button { font: inherit; color: #0a0d11; background: #e0a63a; border: 0; padding: 12px 28px; }</style>
   <script>
+    // A phone throws a game left in the background out of its memory, and the browser puts it back from the page it had kept.
+    // If the game has been updated since, that old page asks for files that are gone: no style and no code, a white screen.
+    // So when either of them does not come, the page is fetched afresh; and if that does not help, it says so.
+    (function () {
+      var K = 'reaper_astray', busy = false;
+      function tries() { try { var t = JSON.parse(sessionStorage.getItem(K)) || []; return t.filter(function (x) { return Date.now() - x < 60000; }); } catch (e) { return []; } }
+      function again() {
+        var t = tries(); t.push(Date.now()); try { sessionStorage.setItem(K, JSON.stringify(t)); } catch (e) { /* private browsing */ }
+        var go = function () { location.reload(); };
+        fetch(location.href, { cache: 'reload' }).then(go, go); // (so the browser's own copy is the new one too)
+      }
+      function tell(text, button) {
+        var put = function () {
+          var d = document.getElementById('astray'); if (!d) { d = document.createElement('div'); d.id = 'astray'; document.body.appendChild(d); }
+          d.textContent = ''; var p = document.createElement('div'); p.textContent = text; d.appendChild(p);
+          if (button) { var b = document.createElement('button'); b.textContent = 'Try again'; b.onclick = function () { try { sessionStorage.removeItem(K); } catch (e) { /* */ } again(); }; d.appendChild(b); }
+        };
+        if (document.body) put(); else addEventListener('DOMContentLoaded', put);
+      }
+      addEventListener('error', function (e) {
+        var t = e.target; if (busy || !t || !(t.tagName === 'SCRIPT' || t.tagName === 'LINK' && t.rel === 'stylesheet')) return;
+        busy = true; document.documentElement.classList.add('astray');
+        if (navigator.onLine !== false && tries().length < 2) { tell('Loading the latest version'); again(); return; }
+        tell('The game could not be loaded. Check your connection.', true); addEventListener('online', again);
+      }, true);
+    })();
     // touch controls on phones and tablets (?touch=1 forces them on, ?touch=0 off); see src/touch.js
     (function () {
       var q = location.search, on = /[?&]touch=1/.test(q) || (!/[?&]touch=0/.test(q) && matchMedia('(pointer: coarse)').matches);

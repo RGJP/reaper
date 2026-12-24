@@ -78,7 +78,7 @@ export class TouchControls {
     // back from another app the browser has dropped out of full screen: any tap anywhere takes it back
     // (pointerup and touchend, as those are what a browser counts as a real tap for this)
     for (const t of ['pointerup', 'touchend']) document.addEventListener(t, () => this.fullscreen(), { capture: true, passive: true });
-    document.addEventListener('visibilitychange', () => { if (document.hidden && this.g.state === 'play' && this.g.input.locked) this.pause(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && this.g.state !== 'menu' && this.g.campaign) this.g.campaign.store(); if (document.hidden && this.g.state === 'play' && this.g.input.locked) this.pause(); });
   }
 
   get input() { return this.g.input; }
