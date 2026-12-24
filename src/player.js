@@ -411,7 +411,8 @@ export class Player extends Actor {
     return i > 0;
   }
 
-  onDamaged(amount) {
+  onDamaged(amount, attacker) {
+    if (attacker && attacker !== this) this.firedOn = this.game.time;
     // nothing over the picture (no red, no darkening): a hit is felt in the aim, and heard
     this.game.audio.hurt(); this.game.audio.groan(amount);
     this.useT = 0; this.hurtAt = this.game.time;

@@ -17,8 +17,9 @@ Corvane's helicopters on the ground.
 Reaper Two stays a few metres behind you, takes your stance in his own time, follows through
 buildings, over walls and up ladders, and rides with you. The enemy never notices him. Aim at a man and press
 **T** (MARK on a touch screen): he takes aim and holds. Press it again (EXEC), or fire a round
-yourself, and that man is dead, whoever he is. **Y** (✕) clears the mark. Once a fight starts he joins
-in with his MK18, and then he can miss.
+yourself, and that man is dead, whoever he is. **Y** (✕) clears the mark. He never
+gives you away: unless you order it, he holds his fire until an enemy who sees you shoots at you, and stops again
+when nobody has for eight seconds. In such a fight he uses his MK18, and then he can miss.
 
 ## Realism
 

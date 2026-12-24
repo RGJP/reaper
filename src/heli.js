@@ -284,7 +284,7 @@ export class Helicopter {
         const t = _w.set(pl.pos.x + hx / hl * lead, pl.pos.y + (pl.prone ? 0.3 : 1.0), pl.pos.z + hz / hl * lead), d = o.distanceTo(t);
         const sp2 = 0.02 + d * 0.00014 + this.speed * 0.0009;
         const dir = t.sub(o).normalize(), J = () => (Math.random() + Math.random() - 1) * sp2 * 1.6; dir.x += J(); dir.y += J(); dir.z += J(); dir.normalize();
-        A.n = (A.n || 0) + 1;
+        A.n = (A.n || 0) + 1; pl.firedOn = g.time;
         if (A.n % 5 === 0) fireWeapon(g, this.gunner, o, dir, { id: 'ar', rarity: 0, mag: 99 }, { zero: d, tracer: A.n % 15 === 0 });
         else if (A.n % 3 === 0) g.effects.tracer(o.clone(), o.clone().addScaledVector(dir, Math.min(600, d * 1.3)));
         const h = g.physics.raycast(o, dir, 700, seeThrough);

@@ -27,6 +27,7 @@ export const MATE_DIVER = { ...OUTFIT, key: 'matediver', mask: null, gaiter: fal
 const GUN = 'ar'; // the MK18, as the player's
 const BACK = -2.4, WIDE = 14.7, CAM = 3.1; // where he walks: metres behind the player's shoulder (less than nothing: a little ahead, or this far out he would never be seen), and out to the side; how far behind him the player's own eye is (he is seen at the edge of that: see out)
 const NEAR = 130; // how far off he joins a fight
+const FREE = 8; // seconds he may go on shooting after the player was last shot at
 const RUN = 7.7, APART = 1.0; // (rad: the least there is between the way he faces and the way the player does)
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _sc = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 const _off = new THREE.Matrix4(), _m = new THREE.Matrix4();
@@ -110,8 +111,8 @@ export class Mate extends Actor {
     const g = this.game, pl = g.player;
     const want = pl.alive && !pl.chute;
     if (!want) { if (this.on) { this.on = false; this.seen = null; this.model.root.visible = false; this.marks.length = 0; } return; }
-    if (!this.on) { this.on = true; this.reset(); this.warp(); }
-    if (this.seen && this.seen.distanceTo(pl.pos) > 14 && !pl.riding) { this.reset(); this.warp(); } // the player was set down somewhere else
+    if (!this.on) { this.on = true; pl.firedOn = -99; this.reset(); this.warp(); }
+    if (this.seen && this.seen.distanceTo(pl.pos) > 14 && !pl.riding) { pl.firedOn = -99; this.reset(); this.warp(); } // the player was set down somewhere else
     (this.seen || (this.seen = new THREE.Vector3())).copy(pl.pos);
     this.fireCd -= dt; this.repathT -= dt; this.slotT -= dt; if (this.reloadT > 0 && (this.reloadT -= dt) <= 0) this.weapon.mag = WEAPONS[GUN].mag;
     this.updateMarks();
@@ -397,9 +398,17 @@ export class Mate extends Actor {
   }
 
   // ---- in a fight ----
-  // Only men already fighting: those who know nothing yet are the player's to choose.
+  // He never opens fire of his own accord while the player is undetected: guards can be up in arms without knowing where the
+  // player is (a round heard, a man down). Only when somebody who sees the player shoots at him, or hits him (player.firedOn),
+  // is he free to join in, and no longer than FREE seconds after the last of it, so that the player can break away.
+  // Even then only men already fighting: those who know nothing yet are the player's to choose.
   pickFoe(dt, pl) {
-    const g = this.game; if ((this.foeT -= dt) > 0 && !(this.foe && !this.foe.alive) && !(this.alert && !this.alert.alive)) return !!this.alert;
+    const g = this.game;
+    if (g.time - (pl.firedOn ?? -99) > FREE) {
+      if (this.alert && g.bots.some((b) => b.alive && b.mode === 'ground' && (b.state === 'combat' || b.state === 'search') && b.pos.distanceTo(pl.pos) < NEAR)) { this.fought = 0; this.say('Holding fire.'); } // (they are still about: not "clear")
+      this.foe = this.alert = null; this.foeT = 0; this.burst = 0; return false;
+    }
+    if ((this.foeT -= dt) > 0 && !(this.foe && !this.foe.alive) && !(this.alert && !this.alert.alive)) return !!this.alert;
     this.foeT = 0.3; let best = null, bs = 1e9, near = null, nd = NEAR;
     const cp = Math.cos(pl.pitch), ax = -Math.sin(pl.yaw) * cp, ay = Math.sin(pl.pitch), az = -Math.cos(pl.yaw) * cp;
     for (const b of g.bots) {

@@ -815,6 +815,7 @@ export class Soldier extends Actor {
     err *= 1 + Math.min(1, Math.hypot(pl.vel.x, pl.vel.z) / 6) * 0.7;
     if (pl.flat) err *= 1.25;
     if (Math.hypot(this.vel.x, this.vel.z) > 1) err *= 1.3;
+    pl.firedOn = g.time; // (the teammate may shoot now: mate.js)
     if (this.stateT < 2.5) err *= 1.6; // the first rounds go wide
     if (this.supp) err *= 1 + this.supp * 1.6; // rounds snapping past spoil his aim
     if (this.health < this.R.health * 0.5) err *= 1.25; // hit and hurting
