@@ -449,7 +449,6 @@ export class Recon {
   }
   fly(dt, input, pl) {
     const g = this.g, dr = this.drone;
-    g.air.aim(dt, input, dr);
     if (g.time - pl.attackedAt < 0.3) { this.recall(); return; }
     const sens = 0.0022 * pl.sens;
     dr.yaw -= input.dx * sens;
@@ -472,6 +471,7 @@ export class Recon {
     dr.pos.y = clamp(dr.pos.y, g.world.heightAt(dr.pos.x, dr.pos.z) + 1.2, pl.pos.y + 70);
     const rx = dr.pos.x - pl.pos.x, rz = dr.pos.z - pl.pos.z, r = Math.hypot(rx, rz);
     if (r > DRONE.range) { dr.pos.x = pl.pos.x + rx / r * DRONE.range; dr.pos.z = pl.pos.z + rz / r * DRONE.range; }
+    g.air.aim(dt, input, dr); // (from where it is now, or the ring trails behind the crosshair)
     // everyone the camera picks out, well into the picture and in the open, is boxed and marked
     dr.scan -= dt;
     if (dr.scan <= 0) {

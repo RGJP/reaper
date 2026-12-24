@@ -593,7 +593,7 @@ export class Soldier extends Actor {
     if (o.type !== 'tower' && Math.hypot(o.x - this.pos.x, o.z - this.pos.z) > 1.3) { this.go = { x: o.x, z: o.z, speed: this.R.walk }; return; }
     // on post: look around, the long way now and then
     const t = this.game.time * 0.32 + this.seed;
-    this.face = o.yaw + Math.sin(t) * (o.type === 'tower' ? 1.3 : 0.9) + (Math.sin(t * 0.31) > 0.8 ? 1.6 : 0);
+    this.face = o.sweep ? o.yaw + Math.sin(t) * o.sweep : o.yaw + Math.sin(t) * (o.type === 'tower' ? 1.3 : 0.9) + (Math.sin(t * 0.31) > 0.8 ? 1.6 : 0);
   }
 
   doSuspect(dt, post) {

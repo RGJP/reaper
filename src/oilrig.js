@@ -119,7 +119,7 @@ export function buildRigs(k) {
 
   // the ways to walk, marked out between two yellow lines
   { const g = grp(), way = (along, a, b, q, w = 2.6) => { for (const s of [-1, 1]) along === 'x' ? P.box(g, C.walk, b - a, 0.012, 0.1, (a + b) / 2, 0.004, q + s * w / 2) : P.box(g, C.walk, 0.1, 0.012, b - a, q + s * w / 2, 0.004, (a + b) / 2); };
-    way('x', -28, -14.4, -30); way('z', -28.7, -14.4, -44); way('x', -42.7, -15, -16.4, 1.6); way('x', 16.4, 28.7, -30); way('z', -31.3, -16.4, 30); way('z', 16.4, 32.7, 30); way('x', 8.4, 28.7, 34); way('x', 31.3, 51.6, 31.4, 1.8); way('z', 26.4, 32.7, -44); way('x', -42.7, -36.4, 34); put(g, 0, 0); }
+    way('x', -28, -14.4, -30); way('z', -28.7, -14.4, -44); way('x', -42.7, -15, -16.4, 1.6); way('x', 16.4, 28.7, -30); way('z', -31.3, -16.4, 30); way('z', 16.4, 32.7, 30); way('x', 8.4, 28.7, 34); way('x', 31.3, 46.4, 31.4, 1.8); way('z', 26.4, 32.7, -44); way('x', -42.7, -36.4, 34); put(g, 0, 0); }
   // ---------------- the bridges ----------------
   for (const [along, a, b, q] of BRIDGES) {
     const g = grp(), l = b - a, m = (a + b) / 2, xy = (t, o) => (along === 'x' ? [t, q + o] : [q + o, t]), bar = (c, t0, t1, y, o, w, h) => { const [x, z] = xy((t0 + t1) / 2, o); along === 'x' ? P.box(g, c, t1 - t0, h, w, x, y, z) : P.box(g, c, w, h, t1 - t0, x, y, z); };
@@ -175,8 +175,8 @@ export function buildRigs(k) {
   put(R.manifold(6), 21.6, -21.4); solid(21.6, -21.4, 6.3, 1.5, 2.6); put(P.powerGen(), 19.8, -35.2); solid(19.8, -35.2, 3.6, 2.05, 1.7); // the manifold; the field's own power
   { put(R.lifeboat(), 57.7, -21.5, N / 2, -0.2); solid(57.6, -21.5, 2.9, 3.6, 7.6, -0.2); const g = R.crane(6.5, 18, 0.5, 2.6, 6); put(g, 37.6, -20.2); round(37.6, -20.2, 1.15, 7); const t = g.userData.tip; reds.push([37.6 + t[0], t[1] + 0.3, -20.2 + t[2]]); }
   { const g = grp(); R.lattice(g, 0, 0, 0, 15, 0.8, 0.35, 6, 0.06, () => C.white); R.rod(g, C.steel, 0.16, [0, 0, 0], [0, 17, 0], 9, false); put(g, 27.6, -53.6); round(27.6, -53.6, 0.7, 15); reds.push([27.6, 17.4, -53.6]); } // the vent
-  place(R.tote(1), 18, -26, 1.2, 1.2, 1); place(R.tote(0), 25.6, -31.2 + 14.2, 1.2, 1.2, 1); place(R.basket(), 38.6, -53.8, 3.4, 1.2, 1.5, N / 2); W.crate(X + 17.8, Z - 45.8, 1.1, 2); W.crate(X + 54.4, Z - 45, 1.0, 1); put(P.barrels(4, C.pipeB), 54.4, -53.8, 0.2); solid(54.4, -53.8, 1.3, 0.9, 1.3);
-  chest(20.2, -51.6, 0, 7); loot(23, -50.4, 7); loot(36.6, -40.6); loot(54, -27); put(R.liferaft(), 43.6, -55.1); put(R.liferaft(), 55.1, -27.6, N / 2); put(R.firePoint(), 33.4, -17.2, N); solid(33.4, -17.2, 1.2, 1.3, 0.5); put(R.monitor(), 26.6, -17.4, N); put(R.monitor(), 28.6, -41, 0.6);
+  place(R.tote(1), 18, -26, 1.2, 1.2, 1); place(R.tote(0), 25.6, -31.2 + 14.2, 1.2, 1.2, 1); place(R.basket(), 33, -53.8, 3.4, 1.2, 1.5); W.crate(X + 17.8, Z - 45.8, 1.1, 2); W.crate(X + 54.4, Z - 45, 1.0, 1); put(P.barrels(4, C.pipeB), 54.4, -53.8, 0.2); solid(54.4, -53.8, 1.3, 0.9, 1.3);
+  chest(20.2, -51.6, 0, 7); loot(23, -50.4, 7); loot(36.6, -40.6); loot(54, -27); put(R.liferaft(), 43.6, -55.1); put(R.liferaft(), 55.1, -24, N / 2); put(R.firePoint(), 33.4, -17.2, N); solid(33.4, -17.2, 1.2, 1.3, 0.5); put(R.monitor(), 26.6, -17.4, N); put(R.monitor(), 28.6, -41, 0.6);
   flood(17, -55, toward(1, 1)); flood(55, -55, toward(-1, 1)); flood(55, -17, toward(-1, -1)); flood(17, -17.2, toward(1, -1));
 
   // ---------------- CHARLIE: the quarters, the helideck, the control room ----------------
@@ -206,7 +206,7 @@ export function buildRigs(k) {
   { const g = grp(); P.cyl(g, C.pipeB, 1.5, 1.5, 3.4, 0, 2.1, 0, 0, 0, 0, 24); P.cyl(g, C.white2, 1.52, 1.52, 0.1, 0, 3.8, 0, 0, 0, 0, 24); P.box(g, C.steel, 3.2, 0.35, 3.2, 0, 0.2, 0); put(g, 10.4, 53.6); round(10.4, 53.6, 1.6, 4); } // fresh water
   for (const x of [14.6, 22.8]) { put(R.lifeboat(), x, 57.7, 0, -0.2); solid(x, 57.6, 7.6, 3.6, 2.9, -0.2); }
   place(P.container('#5d6446'), 48.6, 19.4, 2.44, 2.6, 6.06, N / 2); place(P.container('#8a7650'), 41.6, 19.4, 2.44, 2.6, 6.06, N / 2); place(R.basket(), 37.4, 27.4, 3.4, 1.2, 1.5); place(R.basket(), 26.6, 40.6, 3.4, 1.2, 1.5, N / 2); place(R.tote(2), 50.6, 24.6, 1.2, 1.2, 1); W.crate(X + 44.8, Z + 26.6, 1.1, 2); W.crate(X + 46.1, Z + 26.4, 0.9, 1); W.crate(X + 9.6, Z + 40.6, 1.1, 2);
-  put(P.campTable(), 25.4, 47.4); solid(25.4, 47.4, 1.9, 0.85, 1.8); bags(32.8, 24, 3, N / 2); bags(12.6, 37.6, 3, 0); bags(24.8, 37.4, 3, 0); chest(9.4, 44.4, 0); loot(38.6, 23.4); loot(50.2, 35.6); put(R.liferaft(), 51.1, 26.8, N / 2); put(R.liferaft(), 31, 55.1); put(R.firePoint(), 27, 17.2); solid(27, 17.2, 1.2, 1.3, 0.5); put(R.monitor(), 33.8, 17.4, 0);
+  put(P.campTable(), 25.4, 47.4); solid(25.4, 47.4, 1.9, 0.85, 1.8); bags(32.8, 24, 3, N / 2); bags(12.6, 37.6, 3, 0); bags(24.8, 37.4, 3, 0); chest(9.4, 44.4, 0); loot(38.6, 23.4); loot(50.2, 35.6); put(R.liferaft(), 51.1, 26.8, N / 2); put(R.liferaft(), 34.6, 55.1); put(R.firePoint(), 27, 17.2); solid(27, 17.2, 1.2, 1.3, 0.5); put(R.monitor(), 33.8, 17.4, 0);
   flood(9, 17, toward(1, 1)); flood(51, 17, toward(-1, 1)); flood(9.2, 31.4, toward(1, 0.3)); flood(51, 37, toward(-1, -0.4)); flood(26.6, 54.8, toward(0.2, -1));
 
   // ---------------- the flare ----------------
@@ -214,7 +214,11 @@ export function buildRigs(k) {
     const q = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d), b = grp(); R.lattice(b, 0, 0, 0, L, 1.3, 0.45, 11, 0.09, (i) => (i > 8 ? C.rust : i % 2 ? C.towerW : C.tower)); R.rod(b, C.pipe, 0.2, [0, 0, 0], [0, L + 1.2, 0], 10, false); P.cyl(b, C.dark, 0.42, 0.3, 1.3, 0, L + 1.4, 0, 0, 0, 0, 14); b.quaternion.copy(q); b.position.set(...foot); g.add(b);
     R.pipe(g, C.pipe, 0.2, [[-47.8, 6.7, 38.4], [-49.4, 6.7, 40], [-49.4, 0.9, 40], [-50.4, 0.9, 40.5]], 10); for (const s of [-1, 1]) R.rod(g, C.brace, 0.12, [-50.6 + s * 1.3, 0.2, 40.6 + s * 1.3], [-57 + s * 0.6, 8.9, 47 + s * 0.6], 7); g.updateMatrixWorld(true); const flat = grp(); g.traverse((o) => { if (o.isMesh) { const m = new THREE.Mesh(o.geometry.clone().applyMatrix4(o.matrixWorld), o.material); flat.add(m); } }); put(flat, 0, 0); solid(-50.6, 40.6, 2.6, 2.4, 2.6);
     base.flame = V(X + tip[0] + d.x * 1.9, y0 + tip[1] + d.y * 1.9, Z + tip[2] + d.z * 1.9); reds.push([foot[0] + (tip[0] - foot[0]) * 0.8, foot[1] + (tip[1] - foot[1]) * 0.8 + 1, foot[2] + (tip[2] - foot[2]) * 0.8]);
-    W.crate(X - 38, Z + 40.4, 1.1, 1); chest(-38, 27.6, N); loot(-50, 28.4); put(R.firePoint(), -47.6, 27.2); solid(-47.6, 27.2, 1.2, 1.3, 0.5); flood(-37, 41, toward(-1, -1)); flood(-51, 27, toward(1, 0.6)); bags(-40.4, 31, 3, N / 2); }
+    W.crate(X - 38, Z + 40.4, 1.1, 1); chest(-38, 27.6, N); loot(-50, 28.4); put(R.firePoint(), -43, 41.4, N); solid(-43, 41.4, 1.2, 1.3, 0.5); flood(-37, 41, toward(-1, -1)); flood(-51, 27, toward(1, 0.6)); bags(-40.4, 31, 3, N / 2); }
+
+  // A few steps in from every ladder a container stands across the way: whoever comes up comes up behind it, unseen from the deck,
+  // and can look round either end before going on. (Nobody's post is on this side of one: see below.)
+  for (const [x, z, along, c] of [[-52.4, -35.7, 'z', '#5f6f7c'], [-36, -50.2, 'x', '#8a7650'], [41, -52.1, 'x', '#7b4436'], [52.9, -30.4, 'z', '#5d6446'], [48.2, 29.4, 'z', '#5f6f7c'], [28, 52.1, 'x', '#7b4436'], [-48.2, 31.2, 'z', '#5d6446']]) place(P.container(c), x, z, 2.44, 2.6, 6.06, along === 'x' ? N / 2 : 0);
 
   // ---------------- their names, along the edges, to be read from a boat ----------------
   const plate = (lines, w, h, x, y, z, yaw, bg) => { const m = sign(lines, w, h, bg); m.position.set(X + x, y0 + y, Z + z); m.rotation.y = yaw; W.scene.add(m); W.cull(m, X + x, Z + z, w); };
@@ -222,12 +226,17 @@ export function buildRigs(k) {
   plate(['CONTROL ROOM', 'AUTHORISED CREW ONLY'], 2.4, 0.75, 18.9, 2.6, 28.28, 0, '#23424f'); plate(['DANGER', 'HIGH PRESSURE GAS'], 1.8, 0.8, 33.4, 1.5, -16.98 - 0.25, N, '#8a2f26');
 
   // ---------------- who stands where, and who walks where ----------------
-  for (const [x, z, dx, dz, y] of [[-30.6, -34.6, 1, 0.7, 6.2], [-41.4, -45.4, -1, -0.6, 6.2], [21, -52.2, -0.4, -1, 7], [38.4, 41.4, -0.7, -1, 11.4], [50, 54, 0.8, 1, 11.4]]) post(x, z, toward(dx, dz), 'sniper', y);
-  for (const [x, z, dx, dz] of [[-49.6, -36.2, -1, 0], [-36, -51.2, 0, -1], [-17, -30.6, 1, 0], [-44.6, -17.2, 0, 1], [-28.6, -30.4, 0.4, 1], [19, -29.4, -1, 0], [53.4, -30, 1, 0], [41, -53.4, 0, -1], [30.6, -19, 0, 1], [35.6, -41.6, -0.6, -1], [29.6, 19.2, 0, -1], [10.8, 34.6, -1, 0], [49.4, 29, 1, 0], [28, 53, 0, 1], [33, 38.6, -0.3, -1], [-49.6, 31.2, -1, 0], [-39, 35, 1, 0.2]]) post(x, z, toward(dx, dz));
+  // (Every ladder's top is out of sight of all of them, as long as nothing has stirred them up: they are placed for that, and turn
+  // their heads less than men elsewhere do. Move one, and it wants checking again.)
+  // (x, z, and the compass bearing he looks along)
+  const facing = (deg) => -deg * N / 180;
+  for (const [x, z, deg, y] of [[-30.6, -34.6, 316, 6.2], [-41.4, -45.4, 301, 6.2], [21, -52.2, 356, 7], [38.4, 41.4, 270, 11.4], [50, 54, 141, 11.4]]) post(x, z, facing(deg), 'sniper', y);
+  for (const [x, z, deg] of [[-17, -30.6, 160], [-44.6, -17.2, 78], [-28.6, -30.4, 100], [-46.6, -28, 95], [-21.6, -42.6, 195], [19, -29.4, 200], [30.6, -19, 180], [35.6, -41.6, 253], [50.4, -20.4, 275], [29.6, 19.2, 290], [10.8, 34.6, 270], [33, 38.6, 343], [37.4, 22.4, 0], [-39, 35, 10]]) post(x, z, facing(deg));
   for (const [x, z, dx, dz] of [[14, 30, 0, 1], [19.4, 25.4, -0.6, 1]]) post(x, z, toward(dx, dz), 'detail', z < 28 ? 0.2 : 0);
   for (const [x, z] of [[13.4, 41.6], [15.6, 41.4], [18, 41.7], [20.4, 41.4]]) post(x, z, toward(0.2, -1), 'qrf');
   const way = (l) => base.loops.push(l.map(([x, z]) => ({ x: X + x, z: Z + z }))), ring = [[-24.6, -30], [1, -30], [28, -28], [30, -14], [30, 0], [30, 14], [30, 33], [22, 34], [-12, 34], [-40, 33], [-44, 28], [-44, 6], [-44, -16], [-28.6, -17]];
-  way(ring); way([[30, 33], ...ring.slice(0, 6).reverse(), ...ring.slice(6).reverse()]); way([[-46.6, -34], [-46.8, -48], [-32, -51.4], [-29, -44], [-28, -32], [-27.6, -17], [-44, -16.6]]);
+  way(ring); way([[30, 33], ...ring.slice(0, 6).reverse(), ...ring.slice(6).reverse()]);
+  for (const q of base.posts) q.sweep = 0.45;
   base.sirenAt = [25.4, 31.2];
 
   // ---- the three to be taken: each is secure once nobody whose post is on it is left standing ----

@@ -5,11 +5,11 @@ import * as THREE from 'three';
 import { TOUCH } from './touch.js';
 import { buzz } from './haptics.js';
 
-const HOLD = 2, RADIUS = 16, FLIGHT = 15, FIRE = 7, SHELLS = 17, RELOAD = 10, SEE = 300;
-const SAFE = RADIUS + 16;  // nearer to himself than this it is not fired
+const HOLD = 2, RADIUS = 26, FLIGHT = 15, FIRE = 11, SHELLS = 30, RELOAD = 10, SEE = 300;
+const SAFE = RADIUS + 14;  // nearer to himself than this it is not fired
 const CLOSE = 120;         // nearer than this it is called danger close
 const ME = 'REAPER 1', BANDIT = 'BANDIT', RINGS = 10, SEGS = 48;
-const UP = new THREE.Vector3(0, 1, 0), DOWN = new THREE.Vector3(0, -1, 0), _d = new THREE.Vector3(), _o = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0), DOWN = new THREE.Vector3(0, -1, 0), _d = new THREE.Vector3(), _o = new THREE.Vector3(), _u = new THREE.Vector3();
 const through = (c) => c.kind === 'tree' || c.kind === 'fence'; // (what a shell falls through, and the camera looks past)
 
 // the grid reference of a place, as on the drone's feed: metres east and north
@@ -32,9 +32,10 @@ class Zone {
         }` });
     this.m = new THREE.Mesh(geo, mat); this.m.frustumCulled = false; this.m.renderOrder = 62; this.m.visible = false; g.scene.add(this.m); this.at = new THREE.Vector3(1e9, 0, 0);
   }
-  lay(x, z) {
-    if (Math.abs(x - this.at.x) + Math.abs(z - this.at.z) < 0.04) return; this.at.set(x, 0, z);
-    const W = this.g.world, lv = W.waterLevel(x, z), y = (a, b) => Math.max(W.heightAt(a, b), lv) + 0.3, P = this.pos; P.setXYZ(0, x, y(x, z), z);
+  // p: its middle. If that is up on something (a roof, the deck of a rig), all of it lies that much higher
+  lay(p) {
+    const { x, z } = p; if (Math.abs(x - this.at.x) + Math.abs(p.y - this.at.y) + Math.abs(z - this.at.z) < 0.04) return; this.at.copy(p);
+    const W = this.g.world, lv = W.waterLevel(x, z), up = p.y - Math.max(W.heightAt(x, z), lv) + 0.3, y = (a, b) => Math.max(W.heightAt(a, b), lv) + up, P = this.pos; P.setXYZ(0, x, y(x, z), z);
     for (let i = 0; i < RINGS; i++) { const l = RADIUS * (i + 1) / RINGS; for (let s = 0; s <= SEGS; s++) { const q = s / SEGS * Math.PI * 2, a = x + Math.cos(q) * l, b = z + Math.sin(q) * l; P.setXYZ(1 + i * (SEGS + 1) + s, a, y(a, b), b); } }
     P.needsUpdate = true;
   }
@@ -58,12 +59,24 @@ export class AirSupport {
     const g = this.g, W = g.world; if (this.state !== 'ready') { this.hold = 0; this.held = false; return; }
     _d.set(-Math.sin(dr.yaw) * Math.cos(dr.pitch), Math.sin(dr.pitch), -Math.cos(dr.yaw) * Math.cos(dr.pitch));
     const h = g.physics.raycast(dr.pos, _d, SEE, through); this.spot = null;
-    if (h) { const p = h.point.clone(), lv = W.waterLevel(p.x, p.z); if (p.y < lv && dr.pos.y > lv && _d.y < 0) p.copy(dr.pos).addScaledVector(_d, (lv - dr.pos.y) / _d.y); this.spot = p; }
+    if (h) { const p = h.point.clone(), lv = W.waterLevel(p.x, p.z); if (p.y < lv && dr.pos.y > lv && _d.y < 0) p.copy(dr.pos).addScaledVector(_d, (lv - dr.pos.y) / _d.y); this.spot = this.middle(p, dr); }
     this.near = !!this.spot && Math.hypot(this.spot.x - g.player.pos.x, this.spot.z - g.player.pos.z) < SAFE;
     this.own = !!this.spot && !!W.friendly(this.spot.x, this.spot.z, RADIUS + 14); // (nor on BANDIT's own posts)
     const on = input.down('KeyG') && !!this.spot && !this.near && !this.own; if (on && !this.held) buzz(12);
     this.held = on; this.hold = on ? this.hold + dt : 0; // (let go before it is sent, and it is off)
     if (this.hold >= HOLD) this.request(this.spot);
+  }
+
+  // Where the ring's middle has to be for the crosshair to sit in the middle of it as it is seen: the far half of a ring looks
+  // smaller than the near half, so that is a little beyond the point under the crosshair (p).
+  middle(p, dr) {
+    const W = this.g.world, sy = Math.sin(dr.yaw), cy = Math.cos(dr.yaw), sp = Math.sin(dr.pitch), lv = W.waterLevel(p.x, p.z), y = (a, b) => Math.max(W.heightAt(a, b), lv), up = Math.max(0, p.y - y(p.x, p.z)); _u.set(sy * sp, Math.cos(dr.pitch), cy * sp);
+    let near = -RADIUS, far = RADIUS; for (let n = 0; n < 14; n++) {
+      const s = (near + far) / 2, x = p.x - sy * s, z = p.z - cy * s; let lo = 1e9, hi = -1e9;
+      for (let i = 0; i < 16; i++) { const a = x + Math.cos(i * Math.PI / 8) * RADIUS, b = z + Math.sin(i * Math.PI / 8) * RADIUS; _o.set(a, y(a, b) + up, b).sub(dr.pos); const t = _o.dot(_u) / Math.max(0.5, _o.dot(_d)); if (t < lo) lo = t; if (t > hi) hi = t; }
+      if (lo + hi < 0) near = s; else far = s;
+    }
+    const s = (near + far) / 2, x = p.x - sy * s, z = p.z - cy * s; return new THREE.Vector3(x, y(x, z) + up, z);
   }
 
   request(p) {
@@ -118,9 +131,9 @@ export class AirSupport {
   // ---- what is seen of it ----
   draw() {
     const g = this.g, dr = g.recon.drone, fly = dr.on, S = this.state, k = this.hold / HOLD;
-    this.aimZone.show(fly && S === 'ready' && this.held && !!this.spot, k, 0.55 + 0.45 * Math.min(1, k * 5)); if (this.aimZone.m.visible) this.aimZone.lay(this.spot.x, this.spot.z);
+    this.aimZone.show(fly && S === 'ready' && this.held && !!this.spot, k, 0.55 + 0.45 * Math.min(1, k * 5)); if (this.aimZone.m.visible) this.aimZone.lay(this.spot);
     // once it is called in, the ring is gone: it blinks out as the request is sent, and nothing marks the place from then on
-    const out = S === 'call' ? 1 - this.t / 0.9 : 0; this.lockZone.show(out > 0, 1, Math.max(0, out), g.recon.camMix > 0.9); if (out > 0) this.lockZone.lay(this.target.x, this.target.z);
+    const out = S === 'call' ? 1 - this.t / 0.9 : 0; this.lockZone.show(out > 0, 1, Math.max(0, out), g.recon.camMix > 0.9); if (out > 0) this.lockZone.lay(this.target);
     const left = Math.ceil(this.due - this.t), txt = S === 'flight' ? `Rounds inbound <b>0:${String(Math.max(0, left)).padStart(2, '0')}</b>` : S === 'fire' ? 'Rounds impacting' : '';
     if (txt !== this.txt) { this.txt = txt; this.el.innerHTML = txt; this.el.style.display = txt ? 'block' : 'none'; }
     // under the crosshair: how far the request has got
