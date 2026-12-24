@@ -127,7 +127,7 @@ npm run preview  # serve the production build
 | N / V | recon drone / suppressor |
 | R, 1-9 and 0, wheel | reload, switch slot |
 | B | summon motorbike |
-| M | map (click: waypoint, wheel: zoom) |
+| M | map (mouse: move, wheel: zoom) |
 | Esc | pause and settings |
 
 ## Phones and tablets

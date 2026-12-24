@@ -86,7 +86,6 @@ export class Recon {
     }
     strip.innerHTML = s;
     this.heading = el('heading', this.compass);
-    this.wpip = el('wpip', this.compass);
     this.pips = []; this.tags = []; this.arcs = [];
     for (let i = 0; i < MARK_MAX; i++) { this.pips.push(el('pip', this.compass)); this.tags.push(el('mark', hud, '<i></i><span></span>')); }
     // the drone feed picks out the generators of a base it is over (cut or shoot one: campaign.js)
@@ -501,13 +500,6 @@ export class Recon {
       style(this.strip, 'transform', `translate3d(${(COMPASS_W / 2 - (deg + 180) * PX_PER_DEG).toFixed(1)}px,0,0)`);
       html(this.heading, String(Math.round(deg) % 360).padStart(3, '0'));
     }
-    // the map waypoint, on the compass
-    const wp = g.campaign.waypoint;
-    if (show && wp) {
-      let off = (Math.atan2(wp.x - eye.x, -(wp.z - eye.z)) + yaw) * 180 / Math.PI; off = ((off + 540) % 360 + 360) % 360 - 180;
-      style(this.wpip, 'display', Math.abs(off) < COMPASS_W / 2 / PX_PER_DEG ? 'block' : 'none');
-      style(this.wpip, 'transform', `translate3d(${(COMPASS_W / 2 + off * PX_PER_DEG).toFixed(0)}px,0,0)`);
-    } else style(this.wpip, 'display', 'none');
 
     // marked enemies: nothing floats over them to the naked eye; they are on the map, and the
     // drone's own camera boxes them in its feed

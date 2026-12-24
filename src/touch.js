@@ -66,7 +66,7 @@ export class TouchControls {
     this.stick = el.querySelector('.t-stick'); this.knob = this.stick.querySelector('i');
     this.drawer = el.querySelector('.t-drawer');
     this.btn = {}; for (const b of el.querySelectorAll('[data-b]')) this.btn[b.dataset.b] = b;
-    const hint = document.querySelector('#bigmap .hint'); if (hint) hint.textContent = 'Tap to set a waypoint, tap it to clear · pinch to zoom · drag to move · tap the minimap to close';
+    const hint = document.querySelector('#bigmap .hint'); if (hint) hint.textContent = 'Pinch to zoom · drag to move · tap the minimap to close';
 
     el.addEventListener('pointerdown', (e) => this.down(e));
     el.addEventListener('pointermove', (e) => this.move(e));
@@ -111,7 +111,7 @@ export class TouchControls {
       if (hit(document.getElementById('bikeAb'))) { this.tap('KeyB'); return; }
       if (hit(document.querySelector('.objective'))) { this.tap('KeyJ'); return; }
     }
-    // on the open map: one finger drags it, two bring it closer, a tap sets the waypoint
+    // on the open map: one finger drags it, two bring it closer
     if (hud.mapOpen) { const p = { kind: 'map', lx: x, ly: y, sx: x, sy: y, t: performance.now() }; for (const q of this.ptr.values()) if (q.kind === 'map') q.drag = p.drag = true; this.ptr.set(e.pointerId, p); return; }
     // the left of the screen is the stick, the rest is for looking round
     if (x < innerWidth * 0.42 && !hud.mapOpen) {
@@ -214,10 +214,7 @@ export class TouchControls {
     const i = this.input;
     if (p.kind === 'card') { if (!p.moved) this.tap('KeyJ'); return; }
     if (p.kind === 'stick') { p.d = 0; this.applyStick(p); this.stick.classList.remove('on', 'run'); this.knob.style.transform = ''; return; }
-    if (p.kind === 'map') { // a tap drops a waypoint where the finger was
-      const hud = this.g.hud; if (hud.mapOpen && !p.drag && e.type === 'pointerup' && performance.now() - p.t < 400) { hud.map.cur = hud.map.at(p.sx, p.sy); i.mPressed.l = true; }
-      return;
-    }
+    if (p.kind === 'map') return;
     if (p.kind === 'look') {
       clearTimeout(p.timer);
       if (p.throw) { setTimeout(() => { if (![...this.ptr.values()].some((q) => q.name === 'fire' || q.heal || q.throw)) i.mouse.l = false; }, 30); return; }

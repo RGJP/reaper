@@ -654,8 +654,8 @@ export class Player extends Actor {
     if (!this.alive || this.riding) endSwim(this);
     if (!this.alive) { if (this.drag) this.dropBody(); this.finisher = null; this.climb = null; this.animState.climb = null; this.animState.grab = 0; this.prone = this.animState.prone = false; this.vault = null; this.model.body.rotation.x = this.model.body.rotation.z = 0; if (this.riding) this.dismount(); this.vel.set(0, 0, 0); this.updateModel(dt); this.updateCamera(dt); return; }
 
-    // the tactical map open: the mouse moves its cursor instead of the view
-    if (this.game.hud.mapOpen) { this.game.hud.map.cursor(input); input.dx = input.dy = 0; input.mouse.l = input.mouse.r = false; input.mPressed.l = input.mPressed.r = false; }
+    // the tactical map open: the mouse moves the map instead of the view
+    if (this.game.hud.mapOpen) { this.game.hud.map.steer(input); input.dx = input.dy = 0; input.mouse.l = input.mouse.r = false; input.mPressed.l = input.mPressed.r = false; }
     const heldLook = this.held();
     // Scoped weapons zoom the view, so slow the mouse by the same factor to keep
     // tracking natural instead of twitchy through the optic.

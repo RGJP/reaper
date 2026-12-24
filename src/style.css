@@ -263,7 +263,6 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font
 .helihud em.blink { animation: blink 0.25s steps(2) infinite; }
 html.touch .helihud { display: none !important; } /* on a phone the panel covers the view: the controls speak for themselves */
 @keyframes blink { 50% { opacity: 0.2; } }
-.pin.way i { border-color: #7fd0ff; background: rgba(127, 208, 255, 0.35); } .pin.way span { color: #cfeeff; }
 /* night vision: a quad-tube panoramic view (two overlapping round fields), white phosphor, a fine grain */
 #nvg { position: absolute; inset: 0; pointer-events: none; display: none; overflow: hidden; background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 90' preserveAspectRatio='xMidYMid slice'><defs><filter id='b'><feGaussianBlur stdDeviation='3'/></filter><mask id='m'><rect width='160' height='90' fill='white'/><g filter='url(%23b)'><circle cx='57' cy='45' r='54' fill='black'/><circle cx='103' cy='45' r='54' fill='black'/></g></mask></defs><rect width='160' height='90' fill='%23000' fill-opacity='0.8' mask='url(%23m)'/></svg>") center / cover no-repeat; }
 #nvg.on { display: block; }
@@ -273,7 +272,6 @@ html.touch .helihud { display: none !important; } /* on a phone the panel covers
 html.touch #nvg i, html.touch #nvg::after { display: none; } /* (a phone has it in the picture itself: post.js) */
 @keyframes nvgrain2 { 0% { transform: translate(0, 0); } 33% { transform: translate(9px, -6px); } 66% { transform: translate(-5px, 11px); } }
 @keyframes nvgrain { 0% { transform: translate(0, 0); } 33% { transform: translate(-7px, 5px); } 66% { transform: translate(6px, -8px); } }
-.compass .wpip { position: absolute; left: -5px; top: 0; width: 10px; height: 10px; background: #7fd0ff; clip-path: polygon(50% 100%, 0 0, 100% 0); display: none; }
 .heliret { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; display: none; border: 1.5px solid rgba(230, 240, 220, 0.75); border-radius: 50%; box-shadow: 0 0 2px #000; }
 .heliret::after { content: ''; position: absolute; left: 50%; top: 50%; width: 3px; height: 3px; margin: -1.5px 0 0 -1.5px; background: rgba(230, 240, 220, 0.9); border-radius: 50%; }
 #prompt.low { top: auto; bottom: 120px; }
@@ -290,7 +288,6 @@ html.touch #nvg i, html.touch #nvg::after { display: none; } /* (a phone has it 
 .compass .strip i { height: 3px; background: rgba(230, 232, 225, 0.4); } .compass .strip i.big { height: 5px; }
 .compass .heading { bottom: 0; font-size: 9.5px; line-height: 10px; padding: 0 4px; background: none; text-shadow: 0 1px 2px #000; }
 .compass .heading::before { content: ''; position: absolute; left: 50%; top: -3px; margin-left: -3px; border: 3px solid transparent; border-top: 0; border-bottom-color: #e0a63a; }
-.compass .wpip { width: 8px; height: 8px; left: -4px; }
 .alert { top: 38px; font-size: 10.5px; padding: 1px 10px; letter-spacing: 2px; }
 #vitals { left: 18px; bottom: 16px; width: 190px; gap: 3px; }
 #vitals .bar { height: 7px; } #vitals .shield { height: 4px; }

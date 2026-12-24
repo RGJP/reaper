@@ -18,7 +18,7 @@ const canvas = (n) => { const c = document.createElement('canvas'); c.width = c.
 export class TacMap {
   constructor(g, mini, big) {
     this.g = g; this.mini = mini; this.big = big; this.mctx = mini.getContext('2d'); this.bctx = big.getContext('2d');
-    this.view = { x: 0, z: 0, k: 1 }; this.cur = null; this.span = 230; this.tick = 0; this.moved = false;
+    this.view = { x: 0, z: 0, k: 1 }; this.span = 230; this.tick = 0; this.moved = false;
     addEventListener('resize', () => { this.mini._w = 0; this.big._w = 0; });
   }
 
@@ -140,23 +140,18 @@ export class TacMap {
   size(c) { if (!c._w) { c._w = c.clientWidth; c._h = c.clientHeight; const ui = c === this.mini ? this.g._ui || 1 : 1; c._d = Math.min((devicePixelRatio || 1) * ui, c === this.mini ? 3 : 2); if (c._w) { c.width = Math.round(c._w * c._d); c.height = Math.round(c._h * c._d); } } return c._w > 0; }
   scale() { return Math.min(this.big._w, this.big._h) / SPAN * this.view.k; } // screen pixels to the metre
   hold() { const v = this.view, s = this.scale(), hold = (c, px) => { const m = Math.max(0, SPAN / 2 - px / s / 2); return clamp(c, -m, m); }; v.k = clamp(v.k, 1, ZOOM); v.x = hold(v.x, this.big._w); v.z = hold(v.z, this.big._h); this.moved = true; }
-  open() { this.big._w = 0; this.size(this.big); const p = this.g.player.pos; this.cur = { x: p.x, z: p.z }; this.view.x = p.x; this.view.z = p.z; this.hold(); }
+  open() { this.big._w = 0; this.size(this.big); const p = this.g.player.pos; this.view.x = p.x; this.view.z = p.z; this.hold(); }
   // what is under a point of the screen
   at(px, py) { const s = this.scale(), r = this.big.getBoundingClientRect(); return { x: this.view.x + (px - r.left - r.width / 2) / s, z: this.view.z + (py - r.top - r.height / 2) / s }; }
   pan(dx, dy) { const s = this.scale(); this.view.x -= dx / s; this.view.z -= dy / s; this.hold(); }
   // closer or further, whatever lies under that point staying there
   zoom(k, px, py) { const a = this.at(px, py); this.view.k = clamp(this.view.k * k, 1, ZOOM); const b = this.at(px, py); this.view.x += a.x - b.x; this.view.z += a.z - b.z; this.hold(); }
 
-  // the mouse moves a cursor over the open map, pushing the map along at its edge; a click drops a waypoint there, or picks one up again
-  cursor(input) {
-    const g = this.g, c = this.cur, C = g.campaign, w = C.waypoint, edge = REACH - 10; if (!this.size(this.big)) return;
-    let s = this.scale(); c.x = clamp(c.x + input.dx / s, -edge, edge); c.z = clamp(c.z + input.dy / s, -edge, edge);
-    if (!TOUCH) {
-      if (input.wheel) { const r = this.big.getBoundingClientRect(); this.zoom(Math.pow(1.3, -input.wheel), r.left + r.width / 2 + (c.x - this.view.x) * s, r.top + r.height / 2 + (c.z - this.view.z) * s); input.wheel = 0; s = this.scale(); }
-      const mx = (this.big._w / 2 - 40) / s, mz = (this.big._h / 2 - 40) / s, v = this.view; v.x = clamp(v.x, c.x - mx, c.x + mx); v.z = clamp(v.z, c.z - mz, c.z + mz); this.hold();
-    }
-    if (input.mPressed.l) { C.waypoint = w && Math.hypot(w.x - c.x, w.z - c.z) < Math.max(6, 22 / s) ? null : { x: c.x, z: c.z }; g.audio.click(); this.moved = true; }
-    else if (input.mPressed.r && w) { C.waypoint = null; g.audio.click(); }
+  // the mouse moves the open map about, and its wheel brings it closer
+  steer(input) {
+    if (TOUCH || !this.size(this.big)) return;
+    if (input.dx || input.dy) this.pan(-input.dx, -input.dy);
+    if (input.wheel) { const r = this.big.getBoundingClientRect(); this.zoom(Math.pow(1.3, -input.wheel), r.left + r.width / 2, r.top + r.height / 2); input.wheel = 0; }
   }
 
   // ---------------- every frame ----------------
@@ -225,14 +220,6 @@ export class TacMap {
     }
 
     const me = g.player, mx = X(me.pos.x), my = Y(me.pos.z);
-    // the waypoint: a flag, and a dashed line to it
-    const wp = C.waypoint;
-    if (wp) {
-      const x = X(wp.x), y = Y(wp.z), q = rim(x, y, 10); ctx.setLineDash([5, 5]); for (const [c, l] of [['rgba(0,0,0,0.5)', 3], ['rgba(150,220,255,0.9)', 1.4]]) { ctx.strokeStyle = c; ctx.lineWidth = l; ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(x, y); ctx.stroke(); } ctx.setLineDash([]);
-      if (q.a === null) { const k = full ? 1.25 : 0.85; for (const [c, l] of [['#000', 3.4], ['#9fe0ff', 1.7]]) { ctx.strokeStyle = c; ctx.lineWidth = l; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 17 * k); ctx.stroke(); } ctx.fillStyle = '#7fd0ff'; ctx.beginPath(); ctx.moveTo(x, y - 17 * k); ctx.lineTo(x + 11 * k, y - 13 * k); ctx.lineTo(x, y - 9 * k); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.stroke(); }
-      else { ctx.fillStyle = '#7fd0ff'; ctx.beginPath(); ctx.arc(q.x, q.y, 3.5, 0, 7); ctx.fill(); notch(q, 4, '#7fd0ff'); }
-      if (full) tag(`${Math.round(Math.hypot(wp.x - me.pos.x, wp.z - me.pos.z))} m`, q.x, q.y + 14, '#c9ecff');
-    }
     // the objectives: the site in hand from afar, each task left to do once there. Every one a beacon, beeping twice and resting
     if (focus && me.alive) {
       const there = C.dist(focus) < focus.poi.half + 25, marks = there ? focus.tasks.filter((k) => !k.done).map((k) => (k.kind === 'boss' ? focus.boss : k.pos)) : [focus.poi], beat = t % 1.6;
@@ -245,7 +232,7 @@ export class TacMap {
     }
 
     this.me(ctx, rim(mx, my, full ? 20 : 0), me.yaw, full, t, notch);
-    if (full) { if (this.cur && !TOUCH) { const x = X(this.cur.x), y = Y(this.cur.z); for (const [c, l] of [['rgba(0,0,0,0.75)', 3.4], ['#fff', 1.5]]) { ctx.strokeStyle = c; ctx.lineWidth = l; ctx.beginPath(); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(x + a * 5, y + b * 5); ctx.lineTo(x + a * 14, y + b * 14); } ctx.stroke(); } } this.margin(ctx, W, H, s); }
+    if (full) this.margin(ctx, W, H, s);
   }
 
   // a ring going out, dark underneath so that it shows on snow as well as on the sea
