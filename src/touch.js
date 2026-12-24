@@ -16,7 +16,7 @@ const NAMES = {
 export const touchKeys = (html) => (TOUCH && html ? html.replace(/<b>([^<]{1,14})<\/b>/g, (m, k) => (NAMES[k] ? `<b>${NAMES[k]}</b>` : m)) : html);
 
 const I = {
-  fire: '<svg viewBox="0 0 24 24"><path class="f" d="M1 2.5h22v5.3H1z"/><path class="f" d="M16.2 7.5h5.3l1.5 14h-5.4z"/><path d="M3.6 7.5v5.3a5 5 0 0 0 5 5h8.6"/><path class="tr" d="M11.7 8.2c.9 2.7.3 4.9-2 6.9"/></svg>',
+  fire: '<svg viewBox="0 0 48 48"><g><path class="br" d="M17.5 18h13v20h-13zM16 40h16v4H16z"/><path class="f" d="M17.5 16C17.5 10 20.5 5 24 2c3.5 3 6.5 8 6.5 14z"/></g></svg>',
   aim: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.2"/><circle cx="12" cy="12" r="4.4"/><circle cx="12" cy="12" r="1.5" class="f"/><path d="M12 1.6v4M12 18.4v4M1.6 12h4M18.4 12h4"/></svg>',
   jump: '<svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg>',
   crouch: '<svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg>',
@@ -66,7 +66,7 @@ export class TouchControls {
     this.stick = el.querySelector('.t-stick'); this.knob = this.stick.querySelector('i');
     this.drawer = el.querySelector('.t-drawer');
     this.btn = {}; for (const b of el.querySelectorAll('[data-b]')) this.btn[b.dataset.b] = b;
-    const hint = document.querySelector('#bigmap .hint'); if (hint) hint.textContent = 'Tap a site for its mission · pinch to zoom · tap the map to close';
+    const hint = document.querySelector('#bigmap .hint'); if (hint) hint.innerHTML = '<b>Airdrop: press and hold a spot for 2 seconds</b><br>Tap a site for its mission · pinch to zoom · tap the map to close';
 
     el.addEventListener('pointerdown', (e) => this.down(e));
     el.addEventListener('pointermove', (e) => this.move(e));
@@ -113,7 +113,7 @@ export class TouchControls {
     }
     // on the open map: one finger drags it, two bring it closer, a tap picks a site or closes it. The missions beside it scroll
     if (hud.mapOpen && hud.map.missions.hit(x, y)) { const m = hud.map.missions.el; this.ptr.set(e.pointerId, { kind: 'card', board: true, card: m, sx: x, sy: y, y0: y, st: m.scrollTop, moved: false }); return; }
-    if (hud.mapOpen) { const p = { kind: 'map', lx: x, ly: y, sx: x, sy: y, t: performance.now() }; for (const q of this.ptr.values()) if (q.kind === 'map') q.drag = p.drag = true; this.ptr.set(e.pointerId, p); return; }
+    if (hud.mapOpen) { const p = { kind: 'map', lx: x, ly: y, sx: x, sy: y, t: performance.now() }; for (const q of this.ptr.values()) if (q.kind === 'map') q.drag = p.drag = true; this.ptr.set(e.pointerId, p); if (p.drag) hud.map.letGo(); else hud.map.down(x, y); return; }
     // the left of the screen is the stick, the rest is for looking round
     if (x < innerWidth * 0.42 && !hud.mapOpen) {
       this.ptr.set(e.pointerId, { kind: 'stick', ox: x, oy: y });
@@ -163,7 +163,7 @@ export class TouchControls {
     if (p.kind === 'card') { if (Math.abs(y - p.y0) > 8) p.moved = true; if (p.moved) p.card.scrollTop = p.st - (y - p.y0); return; }
     if (p.kind === 'map') {
       const m = this.g.hud.map; if (!this.g.hud.mapOpen) return;
-      if (!p.drag && Math.hypot(x - p.sx, y - p.sy) < 10) return;
+      if (!p.drag && Math.hypot(x - p.sx, y - p.sy) < 14) return; m.letGo();
       const q = [...this.ptr.values()].find((o) => o.kind === 'map' && o !== p); p.drag = true;
       if (!q) m.pan(x - p.lx, y - p.ly);
       else { const d0 = Math.hypot(p.lx - q.lx, p.ly - q.ly), d1 = Math.hypot(x - q.lx, y - q.ly); m.pan((x - p.lx) / 2, (y - p.ly) / 2); if (d0 > 20 && d1 > 20) m.zoom(d1 / d0, (x + q.lx) / 2, (y + q.ly) / 2); }
@@ -215,7 +215,7 @@ export class TouchControls {
     const i = this.input;
     if (p.kind === 'card') { if (!p.moved && !p.board) this.tap('KeyJ'); else if (!p.moved && e.type === 'pointerup' && this.g.hud.mapOpen) this.g.hud.map.press(p.sx, p.sy); return; }
     if (p.kind === 'stick') { p.d = 0; this.applyStick(p); this.stick.classList.remove('on', 'run'); this.knob.style.transform = ''; return; }
-    if (p.kind === 'map') { if (!p.drag && e.type === 'pointerup' && performance.now() - p.t < 400 && this.g.hud.mapOpen) this.g.hud.map.press(p.sx, p.sy); return; }
+    if (p.kind === 'map') { const m = this.g.hud.map; if (!p.drag && e.type === 'pointerup') m.lift(); else m.letGo(); return; }
     if (p.kind === 'look') {
       clearTimeout(p.timer);
       if (p.throw) { setTimeout(() => { if (![...this.ptr.values()].some((q) => q.name === 'fire' || q.heal || q.throw)) i.mouse.l = false; }, 30); return; }

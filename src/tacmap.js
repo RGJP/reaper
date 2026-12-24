@@ -1,12 +1,13 @@
 // The map: the whole island and all the sea a man can get to, painted once while the game loads from the real ground, trees,
 // boulders and walls, and drawn from that by the minimap and by the open map (which can be zoomed and dragged about).
 import { HALF, SEA } from './world.js';
+import { buzz } from './haptics.js';
 import { clamp } from './util.js';
 import { TOUCH } from './touch.js';
 import { Missions } from './missions.js';
 
 export const REACH = HALF + 400; // how far out from the middle there is anything to go to: as far as he can swim (physics.js)
-const SPAN = REACH * 2 + 50, ZOOM = 9; // metres across the open map before zooming in, how far in it goes
+const SPAN = REACH * 2 + 50, ZOOM = 9, HOLD = 2000; // metres across the open map before zooming in, how far in it goes
 const FONT = 'Bahnschrift, "Roboto Condensed", Arial, sans-serif';
 const PX = 4; // painted pixels to a square of the ground, either way
 const AMBER = '255,200,70';
@@ -20,6 +21,9 @@ export class TacMap {
   constructor(g, mini, big) {
     this.g = g; this.mini = mini; this.big = big; this.mctx = mini.getContext('2d'); this.bctx = big.getContext('2d');
     this.missions = new Missions(g, big.parentNode); this.point = document.createElement('div'); this.point.id = 'mappoint'; if (!TOUCH) big.parentNode.appendChild(this.point);
+    // the airdrop: held for two seconds, a spot is asked about, and yes drops him there
+    this.ask = document.createElement('div'); this.ask.id = 'airdrop'; this.ask.innerHTML = '<b>Airdrop here?</b><div><span data-a="yes">Yes</span><span data-a="no">No</span></div>'; big.parentNode.appendChild(this.ask); this.held = this.spot = null; this.spent = false;
+    if (!TOUCH) { addEventListener('mousedown', (e) => { if (e.button === 0 && g.input.locked && g.hud.mapOpen) this.down(this.cx, this.cy); }); addEventListener('mouseup', (e) => { if (e.button === 0) this.lift(); }); }
     this.view = { x: 0, z: 0, k: 1 }; this.span = 130; this.tick = 0; this.moved = false;
     addEventListener('resize', () => { this.mini._w = 0; this.big._w = 0; });
   }
@@ -142,7 +146,7 @@ export class TacMap {
   size(c) { if (!c._w) { c._w = c.clientWidth; c._h = c.clientHeight; const ui = c === this.mini ? this.g._ui || 1 : 1; c._d = Math.min((devicePixelRatio || 1) * ui, c === this.mini ? 3 : 2); if (c._w) { c.width = Math.round(c._w * c._d); c.height = Math.round(c._h * c._d); } } return c._w > 0; }
   scale() { return Math.min(this.big._w, this.big._h) / SPAN * this.view.k; } // screen pixels to the metre
   hold() { const v = this.view, s = this.scale(), hold = (c, px) => { const m = Math.max(0, SPAN / 2 - px / s / 2); return clamp(c, -m, m); }; v.k = clamp(v.k, 1, ZOOM); v.x = hold(v.x, this.big._w); v.z = hold(v.z, this.big._h); this.moved = true; }
-  open() { this.big._w = 0; this.size(this.big); const p = this.g.player.pos; this.view.x = p.x; this.view.z = p.z; this.hold(); this.cx = this.big._w / 2; this.cy = this.big._h / 2; this.missions.open(); }
+  open() { this.unask(); this.held = null; this.spent = false; this.big._w = 0; this.size(this.big); const p = this.g.player.pos; this.view.x = p.x; this.view.z = p.z; this.hold(); this.cx = this.big._w / 2; this.cy = this.big._h / 2; this.missions.open(); }
   // what is under a point of the screen
   at(px, py) { const s = this.scale(), r = this.big.getBoundingClientRect(); return { x: this.view.x + (px - r.left - r.width / 2) / s, z: this.view.z + (py - r.top - r.height / 2) / s }; }
   pan(dx, dy) { const s = this.scale(); this.view.x -= dx / s; this.view.z -= dy / s; this.hold(); }
@@ -155,10 +159,25 @@ export class TacMap {
     this.cx = clamp(x, 0, W); this.cy = clamp(y, 0, H); if (x !== this.cx || y !== this.cy) this.pan(this.cx - x, this.cy - y);
     this.point.style.transform = `translate(${this.cx}px, ${this.cy}px)`;
     if (input.wheel) { if (this.missions.hit(this.cx, this.cy)) this.missions.el.scrollTop += input.wheel * 60; else this.zoom(Math.pow(1.3, -input.wheel), this.cx, this.cy); input.wheel = 0; }
-    if (input.mPressed.l) this.press(this.cx, this.cy);
+    if (this.held && Math.hypot(this.cx - this.held.x, this.cy - this.held.y) > 14) this.held.t = -1e9; // moved off it: neither a click nor a hold
+  }
+  // A finger or the button going down on the map, and coming up again: short, it is a tap; held, an airdrop.
+  down(x, y) { this.spent = false; this.held = { x, y, t: performance.now() }; }
+  lift() { const h = this.held; this.held = null; if (this.spent) { this.spent = false; return; } if (h && this.g.hud.mapOpen && (this.spot ? h.t > 0 : performance.now() - h.t < 400)) this.press(h.x, h.y); }
+  letGo() { this.held = null; }
+  holding() { // how much of the two seconds has gone by
+    const h = this.held; if (!h || h.t < 0 || this.spot || this.missions.hit(h.x, h.y) || !this.g.player.alive) return 0;
+    const p = this.at(h.x, h.y); return Math.max(Math.abs(p.x), Math.abs(p.z)) > REACH - 30 ? 0 : clamp((performance.now() - h.t) / HOLD, 0, 1);
+  }
+  asking() { const h = this.held; this.spot = this.at(h.x, h.y); this.held = null; this.spent = true; this.ask.classList.add('on'); this.moved = true; this.g.audio.click(); buzz(25, { kind: 'tap', pri: 1 }); }
+  unask() { this.spot = null; this.ask.classList.remove('on'); this.moved = true; }
+  answer(px, py) {
+    const e = [...this.ask.querySelectorAll('[data-a]')].find((q) => { const r = q.getBoundingClientRect(); return px >= r.left && px <= r.right && py >= r.top && py <= r.bottom; }), p = this.spot; if (!e) return; // (it waits for one or the other)
+    this.g.audio.click(); this.unask(); if (e.dataset.a === 'yes' && this.g.player.alive) { this.g.hud.toggleMap(); this.g.player.airdrop(p.x, p.z); }
   }
   // A tap or a click: on the missions, or on a site to read about it; anywhere else on the map closes it.
   press(px, py) {
+    if (this.spot) { this.answer(px, py); return; }
     const M = this.missions; this.moved = true; if (M.hit(px, py)) { M.press(px, py); return; }
     const p = this.at(px, py), s = this.scale(); let best = null, bd = 1;
     for (const b of this.g.campaign.bases) { const d = Math.hypot(b.poi.x - p.x, b.poi.z - p.z) * s / Math.max(24, b.poi.half * 1.2 * s); if (d < bd) { bd = d; best = b; } }
@@ -172,6 +191,7 @@ export class TacMap {
       const want = p.riding ? (p.ride.heli ? 400 : 260) : p.swimming ? 190 : 130; this.span += (want - this.span) * 0.08; // (further round when he is moving fast)
       this.draw(this.mctx, this.mini, p.pos.x, p.pos.z, this.mini._w / this.span, false);
     }
+    if (!open) this.held = null; else { const k = this.holding(); if (k > 0) this.moved = true; if (k >= 1) this.asking(); }
     if (open && this.tick % 20 === 0) this.missions.draw();
     if (open && (this.moved || this.tick % 2 === 0) && this.size(this.big)) { this.moved = false; this.draw(this.bctx, this.big, this.view.x, this.view.z, this.scale(), true); }
   }
@@ -243,6 +263,10 @@ export class TacMap {
     }
 
     this.me(ctx, rim(mx, my, full ? 20 : 0), me.yaw, full, notch);
+    if (full) { // the ring that closes while a spot is held, and the spot itself while it is asked about
+      const k = this.holding(), r = this.big.getBoundingClientRect(), q = this.spot ? { x: X(this.spot.x), y: Y(this.spot.z) } : k > 0.12 ? { x: this.held.x - r.left, y: this.held.y - r.top } : null;
+      if (q) { const R = 34; ctx.lineCap = 'butt'; ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(q.x, q.y, R, 0, 7); ctx.stroke(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(q.x, q.y, R, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (this.spot ? 1 : k)); ctx.stroke(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(q.x, q.y, 3, 0, 7); ctx.fill(); }
+    }
     if (full) this.margin(ctx, W, H);
   }
 

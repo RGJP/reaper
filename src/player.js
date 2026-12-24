@@ -282,6 +282,24 @@ export class Player extends Actor {
     b.abandon();
     g.audio.gear();
   }
+  // Dropped by air from the map: under an open canopy already, and lined up so that left alone he glides down onto the spot.
+  airdrop(x, z) {
+    const g = this.game, W = g.world, floor = (a, b) => Math.max(W.heightAt(a, b), W.waterLevel(a, b)), UP = 100, y = floor(x, z), run = UP * 2; // (two metres forward for each one down)
+    if (this.riding) { const b = this.ride; if (b.heli && !b.landed) this.bail(); else this.dismount(); }
+    if (this.drag) this.dropBody(); g.recon.recall(); endSwim(this); if (this.canopy) this.canopy.drop = undefined;
+    this.finisher = this.climb = this.vault = this.rest = this.task = null; this.coinAim = this.fragAim = false; this.reloadT = this.useT = this.adsT = this.touchT = 0;
+    // from over the middle of the island if the way down is clear, otherwise from the clearest side
+    const from = Math.atan2(-x, -z); let best = null;
+    for (let i = 0; i < 12; i++) {
+      const a = from + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 6), sx = Math.sin(a), sz = Math.cos(a); let clear = 99;
+      for (let d = 40; d <= run; d += 20) clear = Math.min(clear, y + d / 2 - floor(x + sx * d, z + sz * d) - 14);
+      if (!best || clear > best.clear) best = { a, sx, sz, clear }; if (clear > 0) break;
+    }
+    this.pos.set(x + best.sx * run, y + UP + Math.max(0, -best.clear), z + best.sz * run); this.yaw = this.bodyYaw = this.chuteYaw = best.a; this.pitch = -0.2;
+    const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw); this.vel.set(fx * 10, -5, fz * 10);
+    this.mode = 'ground'; this.onGround = false; this.crouch = this.prone = false; this.chute = 'open'; this.chuteT = 2; this.chuteBank = 0;
+    g.audio.setEngine(0, 0); g.audio.chute(); g.hud.blackout(1); g.hud.unblack(0.9); // (out of the dark, while the ground there is brought in)
+  }
   // Free fall, belly to earth, tracking where you look; then under a steerable ram-air canopy.
   updateChute(dt, input) {
     const g = this.game, W = g.world, P = g.physics, k = (c) => input.down(c);
