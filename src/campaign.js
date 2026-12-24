@@ -295,6 +295,13 @@ export class Campaign {
       const group = (b.group = new Group(this, b)); this.groups.push(group);
       const small = b.poi.half < 28, add = (role, at, orders) => { const s = this.recruit(role); s.slot = { at, orders }; s.group = group; group.members.push(s); return s; };
       let guards = 0; const most = small ? 4 : 7;
+      // (a hut may have been built over a corner of a patrol's round: that corner is moved to the nearest open ground)
+      const shut = (x, z) => g.physics.blockedAt(x, z, g.physics.groundAt(x, z, g.world.heightAt(x, z) + 0.5, 0.2), 0.4) || g.world.inFootprint(x, z, 0.4);
+      const open = (q) => {
+        if (shut(q.x, q.z)) for (let r = 0.5; r <= 6; r += 0.5) for (let a = 0; a < 16; a++) { const x = q.x + Math.cos(a * Math.PI / 8) * r, z = q.z + Math.sin(a * Math.PI / 8) * r; if (!shut(x, z)) return { ...q, x, z }; }
+        return q;
+      };
+      b.loops = b.loops.map((loop) => loop.map(open));
       for (const p of b.posts) {
         if (p.role === 'sniper') add('sniper', p, { type: 'tower', x: p.x, z: p.z, yaw: p.yaw });
         else if (guards++ < most) add(guards % 4 === 3 ? 'scout' : 'rifle', p, { type: 'post', x: p.x, z: p.z, yaw: p.yaw });
@@ -303,7 +310,7 @@ export class Campaign {
       for (const loop of b.loops.slice(0, small ? 1 : 2)) {
         let lead = null;
         for (let i = 0; i < 2; i++) {
-          const at = loop[0], s = add(i ? 'scout' : 'rifle', { x: at.x - i * 1.8, z: at.z, yaw: 0 }, { type: 'patrol', points: loop, i: 1, lead, place: i });
+          const at = loop[0], s = add(i ? 'scout' : 'rifle', open({ x: at.x - i * 1.8, z: at.z, yaw: 0 }), { type: 'patrol', points: loop, i: 1, lead, place: i });
           if (!i) lead = s;
         }
       }
