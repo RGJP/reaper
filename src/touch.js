@@ -13,7 +13,7 @@ const NAMES = {
   E: 'USE', 'Hold E': 'HOLD USE', G: 'GRAB', 'Middle mouse': 'KNIFE', MMB: 'MARK', T: 'MARK', N: 'RECALL', Space: 'JUMP',
   'A/D': '◀ ▶', W: '▲', S: '▼', 'W/S': '▲ ▼', 'Space/C': 'JUMP / CROUCH', Shift: 'STICK OUT', LMB: 'FIRE',
 };
-export const touchKeys = (html) => (TOUCH && html ? html.replace(/<b>([^<]{1,14})<\/b>/g, (m, k) => (NAMES[k] ? `<b>${NAMES[k]}</b>` : m)) : html);
+export const touchKeys = (html) => (TOUCH && html ? html.replace('<b>G</b> Knock out', '<b>KNOCK OUT</b>').replace(/<b>G<\/b> Drag$/, '<b>DRAG</b> Take him').replace(/<b>([^<]{1,14})<\/b>/g, (m, k) => (NAMES[k] ? `<b>${NAMES[k]}</b>` : m)) : html);
 
 const I = {
   fire: '<svg viewBox="0 0 48 48"><g><path class="br" d="M17.5 18h13v20h-13zM16 40h16v4H16z"/><path class="f" d="M17.5 16C17.5 10 20.5 5 24 2c3.5 3 6.5 8 6.5 14z"/></g></svg>',
@@ -289,7 +289,7 @@ export class TouchControls {
     i.mouse.r = this.aimOn;
     const raw = g.hud.promptRaw || '';
     const ctx = (map ? 'map ' : drone ? (g.recon.drone.on ? 'drone ' : 'drone away ') : ride ? (pl.ride.heli ? 'ride heli ' : 'ride ') : 'foot ')
-      + (/<b>(Hold )?E<\/b>/.test(raw) ? 'can-use ' : '') + (/<b>G<\/b>/.test(raw) ? 'can-grab ' : '') + (/Interrogate/.test(raw) ? 'can-talk ' : '') + (/Middle mouse/.test(raw) ? 'can-knife ' : '')
+      + (/<b>(Hold )?E<\/b>/.test(raw) ? 'can-use ' : '') + (/<b>G<\/b>/.test(raw) ? 'can-grab ' : '') + (/Knock out/.test(raw) ? 'can-ko ' : /Middle mouse/.test(raw) && /Drag/.test(raw) ? 'can-seize ' : '') + (/Middle mouse/.test(raw) ? 'can-knife ' : '')
       + (pl.swimming ? 'swim ' : '') + (g.optic && g.optic !== 'off' ? 'nods-on ' : '') + (held && held.kind === 'heal' ? 'heal ' : '') + (this.throwing() ? 'to-throw ' : '') + (this.aimOn ? 'aiming ' : '') + (g.mate && g.mate.on ? 'has-mate ' : '') + (g.recon.inSights ? 'on-target ' : '') + (g.mate && g.mate.on && g.mate.held ? 'has-mark ' : '') + (pl.prone ? 'prone ' : pl.crouch ? 'low ' : '')
       + (held && held.kind === 'weapon' && WEAPONS[held.id].mag3 ? 'has-mag ' : '') + ((pl.flip ? pl.flip.to : pl.magOn) ? 'mag-on ' : '') + (g.campaign.c4.count ? 'has-c4 ' : '') + (held && held.id === 'c4' ? 'c4 ' : '');
     { const n = g.campaign.c4.count; if (n && n !== this.c4n) this.btn.deto.dataset.n = n; this.c4n = n; }
@@ -299,10 +299,10 @@ export class TouchControls {
     if (g.recon.drone.on) { const a = g.air.button(), b = this.btn.air, sig = a.text + a.off + a.k.toFixed(2); if (sig !== this.airSig) { this.airSig = sig; b.classList.toggle('off', a.off); b.style.setProperty('--k', `${a.k * 360}deg`); b.querySelector('span').textContent = a.text; } }
     if (ctx !== this.ctx) {
       this.ctx = ctx; this.el.className = ctx;
-      // the same button grabs a man to question him, or drags a body: it says which
+      // the same button drags a man off alive, knocks him out, or drags a body: it says which
       const fs = this.el.querySelector('.t-fire span'); if (fs) fs.textContent = held && held.id === 'c4' ? 'PLANT' : 'THROW';
       const ms = this.el.querySelector('.t-mark span'); if (ms) ms.textContent = ctx.includes('has-mark') ? 'EXEC' : 'MARK';
-      const gs = this.el.querySelector('.t-grab span'); if (gs) gs.textContent = ctx.includes('can-talk') ? 'INTERROGATE' : 'GRAB';
+      const gs = this.el.querySelector('.t-grab span'); if (gs) gs.textContent = ctx.includes('can-ko') ? 'KNOCK OUT' : ctx.includes('can-seize') ? 'DRAG' : 'GRAB';
     }
   }
 }

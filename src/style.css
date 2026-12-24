@@ -435,9 +435,11 @@ html.touch #app { touch-action: none; }
 #touch .t-deto.dn { background: #ff3a22; border-color: #fff; }
 #deto { position: absolute; right: 24px; bottom: 130px; display: none; padding: 9px 16px; background: rgba(176, 30, 20, 0.82); border: 1px solid rgba(255, 150, 134, 0.8); color: #fff; font-size: 16px; font-weight: 700; letter-spacing: 1.6px; }
 #deto b { padding: 1px 7px; margin-right: 6px; background: rgba(0, 0, 0, 0.35); } #deto i { font-style: normal; margin-left: 6px; opacity: 0.8; }
-/* behind an unaware man: knife or interrogate, side by side */
-#touch.can-talk .t-grab { right: calc(250px + var(--sr)); width: 108px; border-radius: 28px; }
-#touch.can-talk .t-grab span { font-size: 10px; letter-spacing: 1.2px; }
+/* behind an unaware man: knife or drag, side by side; holding him: knock him out */
+#touch.can-seize .t-grab { right: calc(250px + var(--sr)); }
+#touch.can-ko .t-grab { width: 96px; border-radius: 28px; }
+#touch.can-ko .t-grab span { font-size: 10px; letter-spacing: 1.2px; }
+#touch.can-ko .t-aim, #touch.can-ko .t-reload, #touch.can-ko .t-fire, #touch.can-ko .t-crouch, #touch.can-ko .t-jump { opacity: 0.3; }
 /* riding, flying, the drone's camera, the map: only what makes sense there */
 #touch.ride .t-aim, #touch.ride .t-reload { display: none; }
 /* swimming: hands full. (Hidden, not taken away, so a thumb still down on one is noticed when it lifts) */

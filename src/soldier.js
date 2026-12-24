@@ -250,7 +250,7 @@ export class Soldier extends Actor {
     if (Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw)) > (d < 6 ? 1.7 : 1.05)) return;
     this.eye(_e); if (!this.lineTo(_c.set(victim.pos.x, victim.pos.y + 1.0, victim.pos.z))) return;
     // from the way he fell it can be told roughly where the round came from, no more than that
-    const p = new THREE.Vector3().copy(victim.pos), knife = victim.lastHit && victim.lastHit.cause === 'knife';
+    const p = new THREE.Vector3().copy(victim.pos), knife = victim.lastHit && (victim.lastHit.cause === 'knife' || victim.lastHit.cause === 'ko');
     if (killer && killer.isPlayer && !knife) {
       const kx = killer.pos.x - victim.pos.x, kz = killer.pos.z - victim.pos.z, kd = Math.hypot(kx, kz) || 1, r = Math.min(kd, 45), a = Math.atan2(kz, kx) + (this.rng() - 0.5) * (kd < 25 ? 0.3 : 0.9);
       p.x += Math.cos(a) * r; p.z += Math.sin(a) * r; p.y = this.game.world.heightAt(p.x, p.z);
@@ -461,7 +461,7 @@ export class Soldier extends Actor {
   die(killer, cause) {
     this.sky = null;
     const was = this.alive; super.die(killer, cause); const h = this.lastHit;
-    if (was && !this.alive && cause !== 'knife' && !(h && h.head) && this.rng() < 0.55) this.game.audio.cry(this, this.pos, true);
+    if (was && !this.alive && cause !== 'knife' && cause !== 'ko' && !(h && h.head) && this.rng() < 0.55) this.game.audio.cry(this, this.pos, true);
   }
   takeDamage(amount, attacker, head = false, origin = null, cause = 'gun') {
     if (head) {
@@ -498,6 +498,7 @@ export class Soldier extends Actor {
     const g = this.game;
     if (!this.alive) { if (this.lamp) this.lamp.visible = false; if (this.glare) this.glare.visible = false; this.updateBody(dt); return; }
     if (this.grab) { // in the player's hands
+      if (g.player.hostage === this.grab) return; // (walked about by him, and drawn by him: player.js holdMan)
       if (g.player.finisher !== this.grab) { this.grab = null; this.animState.held = 0; } else { this.vel.set(0, 0, 0); this.model.root.visible = true; this.animState.held = this.grab.t > 0.12 ? 1 : 0; this.updateModel(dt); return; }
     }
     if (this.script) { // getting into a vehicle or out of it (visit.js), with his eyes open

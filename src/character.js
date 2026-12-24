@@ -451,7 +451,7 @@ export class CharacterModel {
     // backs away to the left, hips still open to the right, rather than wrenching them round.
     const blade = this.rdy * (low ? 0.2 : 0.3 * (1 - 0.5 * run)); // the hips' own turn to the right, aiming
     let lt = 0;
-    if (onFeet && !vault && !s.use && !s.drag && !s.grab && !s.held && sp > 0.3) {
+    if (onFeet && !vault && !s.use && !s.drag && !s.grab && (!s.held || s.led) && sp > 0.3) {
       const a = Math.atan2(s.side ?? 0, s.fwd ?? sp), rb = a - Math.sign(a) * Math.PI;
       const df = Math.abs(a - blade), db = Math.abs(rb - blade);
       this.legBack = this.legBack ? db < df + 0.3 : db < df - 0.3;
@@ -468,6 +468,7 @@ export class CharacterModel {
     if (sit) { hipsY = 0.2 + breath * 0.004; hipsZ = 0.2; hipsRX = 0.12; hipsRY = 0; hipsRZ = 0; torsoRX = -0.32 + breath * 0.02; torsoRY = 0; torsoRZ = 0; }
     if (sit && s.use.seat) { hipsY = 0.62 + breath * 0.004; hipsZ = 0.02; hipsRX = 0.02; torsoRX = -0.3 + breath * 0.02; } // on a log
     if (s.held) { hipsY = 0.9; hipsRX = 0.08; hipsRY = torsoRY = 0; torsoRX = 0.16; headX = 0.35; }
+    if (s.choke) { const w = ease(0, 0.4, s.choke.ko), h = ease(0.4, 0.52, s.choke.ko), o = ease(0.7, 1, s.choke.ko); torsoRX = -0.05 - 0.12 * h * (1 - o); torsoRY = (0.16 - 0.5 * w + 0.75 * h) * (1 - o); headX = -0.05; } // (the wind-up and the blow)
     if (s.grab) { hipsY = 0.93; hipsRX = 0; hipsRY = 0.2; torsoRX = -0.14; torsoRY = -0.1; }
     if (onFeet && !vault && !air) hipsY += Math.min(0, this.gy[0], this.gy[1]) - drop * 0.35 * (low ? 0.4 : 1);
     torsoRX -= drop * 0.5;
@@ -524,7 +525,7 @@ export class CharacterModel {
     if (this.heal) this.heal.update(dt, use);
     this.throwK += ((s.throwing ? 1 : 0) - this.throwK) * fade(12);
     const toss = !s.grab && s.knife > 0 ? 1 - s.knife : 0, cock = Math.max(this.throwK, s.knife > 0 && !s.grab ? 1 : 0);
-    const mode = s.grab ? 'grab' : s.held ? 'held' : use ? 'use' : s.riding ? 'ride' : gun ? 'gun' + gun.id : 'free';
+    const mode = s.grab ? 'grab' : s.choke ? 'choke' : s.held ? 'held' : use ? 'use' : s.riding ? 'ride' : gun ? 'gun' + gun.id : 'free';
     if (mode !== this.armMode) { this.armMode = mode; this.armAge = 0; }
     this.armAge += dt;
     // hands travel to what they take hold of, and from then on stay on it
@@ -535,6 +536,10 @@ export class CharacterModel {
         const mt = this.weaponMount;
         mt.position.lerp(_v.set(0.04, 0.2, -0.2), fade(8)); mt.quaternion.slerp(_q.setFromEuler(_eu.set(-1.25, 0.15, 0.4)), fade(8));
       }
+    } else if (s.choke) this.chokeHold(s, gun, inv, ka, fade);
+    else if (s.held && gun) { // his hands go to the arm round his neck; the rifle swings on its sling
+      for (const i of [0, 1]) { const o = i ? 1 : -1; this.arm(i, _v.set(o * 0.09, 0.47, -0.17), o, -0.8, -0.3, k); this.hand(i, null, k); }
+      const mt = this.weaponMount; mt.position.lerp(_v.set(0.05, 0.14, -0.2), fade(8)); mt.quaternion.slerp(_q.setFromEuler(_eu.set(-1.25, 0.15, 0.4)), fade(8));
     } else if (gun) this.holdGun(dt, s, gun, inv, ka, { cock, toss, vault, look, breath, low });
     else if (s.grab) {
       // left hand clamps over the mouth and pulls the head back; the right reaches round to the
@@ -633,7 +638,7 @@ export class CharacterModel {
     else if (kneel) { this.plant(0, -0.15, 0, -0.36, 0); this.plant(1, 0.15, 0.02, 0.5, -1.25); }
     else if (sit && s.use.seat) { this.plant(0, -0.17, 0, -0.54, 0); this.plant(1, 0.19, 0, -0.46, 0); }
     else if (sit) { this.plant(0, -0.19, 0, -0.42, 0.15); this.plant(1, 0.21, 0, -0.34, 0.15); }
-    else if (s.held) { this.plant(0, -0.16, 0, -0.2, 0); this.plant(1, 0.14, 0, 0.12, -0.4); }
+    else if (s.held && !(s.led && sp > 0.3)) { this.plant(0, -0.16, 0, -0.2, 0); this.plant(1, 0.14, 0, 0.12, -0.4); }
     else if (s.grab) { this.plant(0, -0.14, 0, -0.3, 0); this.plant(1, 0.16, 0, 0.2, -0.3); }
     else { if (swim < 1) this.stride(dt, s, low); if (swim > 0) this.swimLegs(s, swim); }
     // quick to follow the planted feet, a moment's ease into a new stance
@@ -796,6 +801,23 @@ export class CharacterModel {
   }
 
   // The gun: braced in the shoulder and pointed at the target, or carried low across the chest.
+  // A man held from behind: the left forearm across his throat, the pistol in the right hand beside his head; and the blow
+  // with it that puts him out (s.choke.ko, 0 to 1).
+  chokeHold(s, gun, inv, ka, fade) {
+    const q = s.choke.ko, wind = ease(0, 0.38, q), hit = ease(0.4, 0.52, q), out = ease(0.62, 1, q), kg = fade(20);
+    // the forearm crosses his throat, the hand locked on his far shoulder; it lets go of him as he drops
+    this.arm(0, _v.set(lerp(0.11, -0.22, out), lerp(0.5, 0.16, out), lerp(-0.45, -0.26, out)), -1, -0.7, 0.1, kg); this.hand(0, null, kg);
+    const P = _t1.set(0.27, 0.36, -0.2); P.lerp(_t2.set(0.33, 0.78, -0.02), wind); P.lerp(_t2.set(0.1, 0.6, -0.36), hit); P.lerp(_t2.set(0.26, 0.2, -0.24), out);
+    _qg.setFromEuler(_ey.set(lerp(lerp(lerp(0.75, 1.5, wind), 0.1, hit), -0.7, out), lerp(0.1, 0.5, hit) * (1 - out), lerp(-0.1, 0.35, hit) * (1 - out)));
+    if (!gun) { this.arm(1, P, 1, -0.6, 0.5, kg); this.hand(1, null, kg); return; }
+    const mt = this.weaponMount; mt.quaternion.slerp(_q3k.copy(inv).multiply(_qg), kg);
+    // (the hand goes where the grip is: so the gun is set down with its grip at P)
+    gun.group.updateMatrix(); gun.pivot.updateMatrix(); _mb.multiplyMatrices(gun.group.matrix, gun.pivot.matrix); _t2.copy(gun.right.position).applyMatrix4(_mb).applyQuaternion(mt.quaternion);
+    mt.position.lerp(_t3.copy(P).sub(_t2), kg); mt.updateMatrix(); _gun.multiplyMatrices(mt.matrix, _mb);
+    const turn = _qj.copy(mt.quaternion).multiply(gun.pivot.quaternion); _q2.copy(turn).multiply(gun.right.quaternion);
+    _t3.copy(gun.right.position).applyMatrix4(_gun).add(_t2.copy(WRISTS[1]).applyQuaternion(_q2)); _qh.copy(_q2);
+    this.arm(1, _t3, 1, -0.5, 0.5, 1); this.hand(1, _qh, ka);
+  }
   holdGun(dt, s, gun, inv, ka, { cock, toss, vault, look, breath, low }) {
     const mt = this.weaponMount, W = this.step * Math.PI * 2, rel = this.rel, spr = this.spr, run = ease(2, 5, s.speed);
     if (this.dropped) this.dropped = false;
@@ -847,4 +869,4 @@ export class CharacterModel {
     this.hand(0, _qh, ka);
   }
 }
-const _pole = V3(), _fv = V3(), _dn = V3(), _df = V3(); // (_dn, _df: a falling body's down and forward, kept apart from what the arm solver uses)
+const _q3k = new THREE.Quaternion(), _pole = V3(), _fv = V3(), _dn = V3(), _df = V3(); // (_dn, _df: a falling body's down and forward, kept apart from what the arm solver uses)

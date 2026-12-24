@@ -149,7 +149,7 @@ export class Actor {
   // How he goes down, from where the killing round struck and where it came from (see CharacterModel.topple).
   planFall(cause) {
     const h = this.lastHit, R = Math.random, yaw = this.bodyYaw ?? this.yaw;
-    if (this.isPlayer || !h || h.cause === 'knife' || this.animState.faceDown != null || this.crouch && R() < 0.3 && !h.head) return null;
+    if (this.isPlayer || !h || h.cause === 'knife' || h.cause === 'ko' || this.animState.faceDown != null || this.crouch && R() < 0.3 && !h.head) return null;
     const bx = Math.sin(yaw), bz = Math.cos(yaw); // the way his back faces
     let dx = h.ox == null ? -bx : this.pos.x - h.ox, dz = h.oz == null ? -bz : this.pos.z - h.oz; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
     const fromFront = dx * bx + dz * bz > 0; // the round travels towards his back

@@ -813,6 +813,11 @@ export class Audio {
   }
   // a spent case tinkling on the ground
   casing(pos) { if (this.ctx) { const { node } = this._out(pos); this._sample('casing', node, this.ctx.currentTime, 1.1, { vary: 0.05 }); } }
+  // the butt of a pistol on a man's skull: a hard knock with a dull one under it
+  whip() {
+    if (!this.ctx) return; const t = this.ctx.currentTime;
+    this._noise(this.master, t, 0.035, 2100, 1.4, 0.5); this._tone(this.master, t, 0.09, 210, 85, 0.6, 'triangle'); this._noise(this.master, t + 0.01, 0.12, 420, 1.2, 0.45);
+  }
   // a knife going in, and the muffled end of a shout
   stab() {
     if (!this.ctx) return;

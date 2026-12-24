@@ -190,7 +190,7 @@ export class Recon {
     if (!ok && (dr.phase === 'deploy' || dr.phase === 'stow')) this.putAway();
     if (!ok) return input;
 
-    if (input.hit('KeyN')) { if (dr.phase === 'fly') this.recall(); else if (dr.phase === 'off') this.launch(pl); }
+    if (input.hit('KeyN')) { if (dr.phase === 'fly') this.recall(); else if (dr.phase === 'off' && !pl.hostage) this.launch(pl); }
     // hands busy with the drone: standing still, getting it up or putting it away
     if (dr.phase === 'deploy') {
       dr.t += dt;

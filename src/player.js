@@ -42,7 +42,10 @@ export const THROWN = { frag: 'Frag grenade', smoke: 'Smoke grenade', flash: 'Fl
 export const SLOTS = 11;
 const SLOT_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus', 'Equal'];
 const ISSUE = { ar: 2, smg: 1, sniper: 1, pistol: 1 }; // the fit each gun is issued in
-const TAKEDOWN = 1.15, STAB = 0.42, INTERRO = 3.4; // seconds a takedown lasts, and when the knife goes in
+const TAKEDOWN = 1.15, STAB = 0.42; // seconds a takedown lasts, and when the knife goes in
+// a man held from behind: how long the seizing takes, how fast he is walked about, how far in front he is; the blow that
+// puts him out: how long it lasts, and when it lands
+const HOLD = { seize: 0.26, walk: 4.0, gap: 0.35, ko: 0.85, hit: 0.5 };
 // dragging a body by the wrist, on his feet: walking speed; how far the dead man's chest stays from the hand that holds
 // him (his arm, pulled taut), and from his chest to his hips
 const DRAG = { walk: 2.9, reach: 0.42, back: 0.5 };
@@ -99,6 +102,7 @@ export class Player extends Actor {
     this.coinAim = this.fragAim = false; // ready to throw the spent case, or a grenade
     this.nods = buildNods(); this.model.head.add(this.nods); this.nodT = 0; this.nodWant = 0; this.nodNext = null;
     this.finisher = null; // the takedown in progress
+    this.hostage = null; // the man he holds by the neck
     this.sel = 1;
     if (kit && kit.primary) { const i = this.inv.findIndex((x) => x.kind === 'weapon' && x.id === kit.primary); if (i >= 0) this.sel = i + 1; }
     this.ads = false; this.adsT = 0;
@@ -248,7 +252,7 @@ export class Player extends Actor {
   }
   mount(b) {
     this.ride = b; if (b.unpark) b.unpark(); b.mesh.root.visible = true; this.game.hud.drop('Motorbike ready');
-    if (this.drag) this.dropBody();
+    if (this.drag) this.dropBody(); this.letGo();
     if (this.swimK > 0 || this.swimming) endSwim(this); // (hauled himself in over the side)
     this.riding = true; b.rider = this; this.climb = null;
     this.crouch = this.prone = false; this.vault = null; this.reloadT = 0; this.useT = 0; this.interactT = 0;
@@ -289,7 +293,7 @@ export class Player extends Actor {
   airdrop(x, z) {
     const g = this.game, W = g.world, P = g.physics;
     if (this.riding) { const b = this.ride; if (b.heli && !b.landed) this.bail(); else this.dismount(); }
-    if (this.drag) this.dropBody(); g.recon.recall(); endSwim(this); if (this.canopy) this.canopy.drop = undefined;
+    if (this.drag) this.dropBody(); this.letGo(); g.recon.recall(); endSwim(this); if (this.canopy) this.canopy.drop = undefined;
     this.finisher = this.climb = this.vault = this.rest = this.task = null; this.coinAim = this.fragAim = false; this.reloadT = this.useT = this.adsT = this.touchT = 0;
     // (a roof will do to land on; not a tree, a rock or the top of a wall: then it is the open ground right beside it)
     const c = P.blockedAt(x, z, W.heightAt(x, z), 0.4); if (c && (c.type !== 'box' || Math.min(c.maxX - c.minX, c.maxZ - c.minZ) < 1.5)) ({ x, z } = g.campaign.openGround({ x, z }));
@@ -416,8 +420,8 @@ export class Player extends Actor {
   get suppressed() { return true; }
   get armed() { return this.inv.some((it) => it && it.kind === 'weapon'); }
 
-  // grabbed from behind while he has no idea: he can be made to talk
-  canInterrogate(b) { return b.state !== 'combat' && Math.cos(Math.atan2(-(b.pos.x - this.pos.x), -(b.pos.z - this.pos.z)) - b.yaw) > -0.3; }
+  // taken from behind while he has no idea: he can be held, and walked off out of sight
+  canSeize(b) { return b.state !== 'combat' && Math.cos(Math.atan2(-(b.pos.x - this.pos.x), -(b.pos.z - this.pos.z)) - b.yaw) > -0.3; }
 
   select(i) {
     if (i === this.sel || i < 1 || i > SLOTS) return;
@@ -562,7 +566,7 @@ export class Player extends Actor {
   }
   // A ladder to get on: walking into the foot of one, facing it, or stepping off the top towards it.
   ladderToMount(mx, mz, moving) {
-    if (this.climbCd > 0 || this.drag || this.prone || this.vault || !moving) return null;
+    if (this.climbCd > 0 || this.drag || this.hostage || this.prone || this.vault || !moving) return null;
     const P = this.game.physics;
     for (const l of this.game.world.ladders) {
       if (l.nx === undefined) continue;
@@ -685,7 +689,7 @@ export class Player extends Actor {
         if (r.from) { const u = clamp(r.t / 0.5, 0, 1), q = u * u * (3 - 2 * u); this.pos.x = lerp(r.from.x, r.seat.x, q); this.pos.z = lerp(r.from.z, r.seat.z, q); this.yaw = lerp(r.from.yaw, r.yaw, q); this.vel.x = this.vel.z = 0; } } // round to the fire and down onto it
     }
     if (!this.alive || this.riding) endSwim(this);
-    if (!this.alive) { if (this.drag) this.dropBody(); this.finisher = null; this.climb = null; this.animState.climb = null; this.animState.grab = 0; this.prone = this.animState.prone = false; this.vault = null; this.model.body.rotation.x = this.model.body.rotation.z = 0; if (this.riding) this.dismount(); this.vel.set(0, 0, 0); this.updateModel(dt); this.updateCamera(dt); return; }
+    if (!this.alive) { this.letGo(); if (this.drag) this.dropBody(); this.finisher = null; this.climb = null; this.animState.climb = null; this.animState.grab = 0; this.prone = this.animState.prone = false; this.vault = null; this.model.body.rotation.x = this.model.body.rotation.z = 0; if (this.riding) this.dismount(); this.vel.set(0, 0, 0); this.updateModel(dt); this.updateCamera(dt); return; }
 
     // the tactical map open: the mouse moves the map instead of the view
     if (this.game.hud.mapOpen) { this.game.hud.map.steer(input); input.dx = input.dy = 0; input.mouse.l = input.mouse.r = false; input.mPressed.l = input.mPressed.r = false; }
@@ -782,6 +786,7 @@ export class Player extends Actor {
           if (climb) { /* on our way up */ }
           else if (this.prone || (this.crouch && !inWater)) { this.prone = this.crouch = false; } // first get up
           else if (this.drag) this.dropBody();
+          else if (this.hostage) { /* not with a man in his arms */ }
           else if (this.onGround) {
             this.vel.y = inWater ? JUMP * 0.7 : JUMP;
             g.audio.jump();
@@ -817,7 +822,7 @@ export class Player extends Actor {
         if (this.stepT <= 0) {
           this.stepT = this.sprinting ? 2.1 : 1.6; g.audio.step(null); if (this.sprinting && (this.stepN = !this.stepN)) g.audio.gear();
           // footfalls carry: a sprint can be heard round a corner, a careful jog only close by
-          if (hs > 2.5) g.campaign.noise(this.pos, this.sprinting ? 13 : 5.5);
+          if (hs > 2.5) g.campaign.noise(this.pos, this.hostage ? 3 : this.sprinting ? 13 : 5.5);
         }
       }
     }
@@ -825,6 +830,7 @@ export class Player extends Actor {
     this.leavePrints();
     this.climbCd = Math.max(0, (this.climbCd || 0) - dt);
     if (this.drag) this.updateDrag(dt);
+    if (this.hostage) this.updateHostage(dt);
     const lc = this.climb;
     this.animState.climb = lc && free ? { base: lc.l.rung0 - this.pos.y, gap: LADDER.gap, d: LADDER.d, move: lc.move ? lc.move.t : 1, v: lc.v, slide: lc.slide || 0 } : null;
     const wet = this.swimK > (this.swimming ? 0.12 : 0.3); // both hands are for swimming: the gun is away, and comes out again as he stands up
@@ -835,7 +841,7 @@ export class Player extends Actor {
     this.stepFlip(dt);
     if (this.rest) this.task = this.rest.t > 0.05 && this.rest.t < REST.orbit + REST.fade ? { kind: 'rest', seat: !!this.rest.seat, t: this.rest.t / this.rest.dur, time: this.rest.t } : null;
 
-    this.animState.grab = this.finisher ? (this.finisher.talk ? Math.min(this.finisher.t, 0.3) : this.finisher.t) / TAKEDOWN : 0;
+    this.animState.grab = this.finisher ? this.finisher.t / TAKEDOWN : 0;
     this.animState.weapon = this.finisher ? 'none' : (this.held() ? (this.held().kind === 'weapon' ? 'rifle' : 'item') : 'none');
     const held = this.held();
     const gs = this.gunState;
@@ -845,8 +851,11 @@ export class Player extends Actor {
     if (task) this.animState.weapon = 'none';
     this.animState.chute = this.chute;
     if (this.climb || this.drag || wet) this.animState.weapon = 'none';
+    const hs = this.hostage; if (hs) this.animState.weapon = 'rifle';
+    this.animState.choke = hs ? { ko: hs.ko < 0 ? 0 : clamp(hs.ko / HOLD.ko, 0, 1) } : null;
     this.animState.drag = this.drag ? 1 : 0;
     if (this.mode !== 'ground' || this.finisher || task || this.chute || this.climb || this.drag || wet) this.setHeld(null);
+    else if (hs) { const gun = this.inv.find((it) => it && it.id === 'pistol'); if (gun) this.setHeld('rifle', gun); else this.setHeld(null); this.equip = 0; }
     else if (held && held.kind === 'weapon') this.setHeld('rifle', held);
     else if (held) this.setHeld('item', held);
     else this.setHeld(null);
@@ -872,6 +881,7 @@ export class Player extends Actor {
     this.animState.toggles = this.toggles; this.updateModel(dt);
     if (this.chute === 'open') this.updateCanopy(dt);
     if (this.drag) this.haulBody(dt);
+    if (this.hostage) this.holdMan(dt);
     this.updateCamera(dt);
   }
 
@@ -935,6 +945,7 @@ export class Player extends Actor {
     let speed = this.prone ? SPEED.prone : this.adsT > 0.5 ? (this.crouch ? Math.min(SPEED.crouch, ads * 0.7) : ads) : this.crouch ? SPEED.crouch : this.sprinting ? SPEED.sprint : SPEED.jog;
     if (this.useT > 0) speed = Math.min(speed, SPEED.heal);
     if (this.drag) speed = Math.min(speed, DRAG.walk); // hauling a dead weight
+    if (this.hostage) speed = this.hostage.t < HOLD.seize || this.hostage.ko >= 0 ? 0 : Math.min(speed, HOLD.walk);
     if (this.task) speed = this.task.kind === 'plant' ? 0 : Math.min(speed, SPEED.heal);
     if (f < 0) speed *= 0.8;
     if (this.swimK > 0) speed = lerp(SPEED.jog * 0.5, (this.sprinting ? SWIM.hard : SWIM.easy) * surge(this.stroke), this.swimK);
@@ -955,7 +966,7 @@ export class Player extends Actor {
 
   // Scramble over, or up onto, whatever is in front: up to a little above head height.
   tryVault(dx, dz) {
-    if (this.vault || this.prone) return false;
+    if (this.vault || this.prone || this.hostage) return false;
     const P = this.game.physics, p = this.pos;
     for (const d of this.swimK > 0 ? [0.6, 0.85, 1.1, 1.35] : [0.6, 0.85, 1.1]) { // (afloat, his reach keeps him further off it)
       const x = p.x + dx * d, z = p.z + dz * d, top = P.groundAt(x, z, p.y + 2.3, 0.12), rise = top - p.y;
@@ -1012,6 +1023,7 @@ export class Player extends Actor {
       this.bank = this.chute === 'open' ? this.chuteBank : damp(this.bank, 0, 5, dt); this.model.body.rotation.z = this.bank; if (this.chute === 'open') this.model.body.rotation.x = this.chutePitch; return; // (he hangs from it: as far over as it is)
     }
     if (fighting || this.reloadT > 0 || this.useT > 0 || this.lean) this.bodyYaw = dampAngle(was, this.yaw, 18, dt);
+    else if (this.hostage) this.bodyYaw = this.hostage.ko < 0 ? dampAngle(was, this.yaw, 7, dt) : was; // (the man goes ahead of him, wherever he looks; pulled back, both go backwards)
     else if (this.rest && this.rest.sat) this.bodyYaw = dampAngle(was, this.yaw, 14, dt); // (sat square on the log, facing the fire)
     else if (this.under && this.game.time - (this.workAt ?? -9) < 0.1) this.bodyYaw = dampAngle(was, this.workYaw, 6, dt);
     else if (this.diving && hs < 0.7) this.bodyYaw = dampAngle(was, this.yaw, 3, dt);
@@ -1039,15 +1051,75 @@ export class Player extends Actor {
     return null;
   }
   // Seize an enemy, put the knife in, and let them down quietly.
-  takedown(b, talk = false) {
+  takedown(b) {
     const dx = b.pos.x - this.pos.x, dz = b.pos.z - this.pos.z, yaw = Math.atan2(-dx, -dz);
     const behind = Math.cos(yaw - b.yaw) > -0.3; // unless they are face to face, they are turned away and taken from behind
     this.crouch = this.prone = this.sprinting = false; this.reloadT = this.useT = 0; this.fireCd = 0.4;
     this.coinAim = this.fragAim = false;
-    this.finisher = { b, t: 0, yaw, behind, from: this.pos.clone(), done: false, talk: talk ? INTERRO : 0, said: 0 };
+    this.finisher = { b, t: 0, yaw, behind, from: this.pos.clone(), done: false };
     b.grab = this.finisher;
     this.game.hud.prompt(null); this.game.hud.progress(null);
     this.game.audio.cloth(); this.game.audio.gear();
+  }
+  // Seize a man from behind, an arm round his neck: he can do nothing, and goes wherever he is walked.
+  seize(b) {
+    const yaw = Math.atan2(-(b.pos.x - this.pos.x), -(b.pos.z - this.pos.z)), g = this.game;
+    this.crouch = this.prone = this.sprinting = false; this.reloadT = this.useT = this.adsT = 0; this.coinAim = this.fragAim = false; this.fireCd = 0.4;
+    this.hostage = { b, t: 0, ko: -1, hit: false, from: this.pos.clone(), yaw, px: 0, pz: 0, pyaw: yaw, y: b.pos.y, stuck: 0 };
+    b.grab = this.hostage; if (b.script) b.script.abort(); b.animState.held = 1; b.animState.led = true; b.crouch = false; b.vel.set(0, 0, 0);
+    if (g.audio.hush && b.callsign) g.audio.hush(b.callsign); // not a word out of him
+    g.hud.prompt(null); g.hud.progress(null); g.audio.cloth(); g.audio.gear(); buzz(30, { pri: 1 });
+  }
+  // The butt of the pistol to the side of his head.
+  knockOut() {
+    const h = this.hostage; if (!h || h.ko >= 0 || h.t < HOLD.seize) return;
+    h.ko = 0; this.game.hud.prompt(null); this.game.audio.cloth();
+  }
+  // Let go of, for whatever reason: still on his feet, he knows only too well who had him.
+  letGo() {
+    const h = this.hostage; if (!h) return; this.hostage = null; const b = h.b; if (b.grab !== h) return;
+    b.grab = null; b.animState.held = 0; b.animState.led = false; if (b.alive && b.mode === 'ground') b.engage(this.pos);
+  }
+  updateHostage(dt) {
+    const h = this.hostage, b = h.b, g = this.game; h.t += dt; this.crouch = this.prone = this.sprinting = false;
+    if (b.grab !== h || (!h.hit && !b.alive)) { b.grab = null; b.animState.held = 0; b.animState.led = false; this.hostage = null; return; } // (shot in his arms)
+    if (this.riding || this.climb || this.chute || this.swimK > 0.3 || this.mode !== 'ground') { this.letGo(); return; }
+    if (h.t < HOLD.seize + dt) { // stepping in close behind him
+      const k = clamp(h.t / HOLD.seize, 0, 1), e = k * k * (3 - 2 * k), x = lerp(h.from.x, b.pos.x + Math.sin(h.yaw) * HOLD.gap, e), z = lerp(h.from.z, b.pos.z + Math.cos(h.yaw) * HOLD.gap, e);
+      this.pos.set(x, g.physics.groundAt(x, z, Math.max(this.pos.y, b.pos.y) + 0.6, 0.25), z); this.vel.set(0, 0, 0); h.px = x; h.pz = z;
+    }
+    if (h.ko >= 0) {
+      const was = h.ko; h.ko += dt; if (was < 0.33 && h.ko >= 0.33) g.audio.swing();
+      if (!h.hit && h.ko >= HOLD.hit * HOLD.ko) {
+        h.hit = true; this.knifeT = 0.45; g.audio.whip(); buzz(60, { pri: 1 }); this.dip = 0.04;
+        b.animState.faceDown = true; b.grab = h; b.animState.held = 0; b.animState.led = false; b.vel.set(0, 0, 0);
+        b.takeDamage(9999, this, false, null, 'ko'); g.hud.hitmarker(false, true); b.grab = h;
+      }
+      if (h.ko >= HOLD.ko) { b.grab = null; this.hostage = null; }
+    }
+  }
+  // After he has moved himself: the man in front of him, held off walls, drops and deep water; where there is no room for
+  // the two of them, neither goes.
+  holdMan(dt) {
+    const h = this.hostage, b = h.b, g = this.game, P = g.physics, W = g.world; if (h.hit) return;
+    const seizing = h.t < HOLD.seize, fits = (x, z, yaw) => {
+      const u = x - Math.sin(yaw) * HOLD.gap, v = z - Math.cos(yaw) * HOLD.gap, y = P.groundAt(u, v, this.pos.y + 0.7, 0.15);
+      return !P.blockedAt(u, v, y, 0.27) && Math.abs(y - this.pos.y) < 0.75 && !(W.inWater(u, v, y) && W.waterLevel(u, v) - y > 0.8);
+    };
+    if (!seizing) {
+      const { x, z } = this.pos, w = this.bodyYaw, o = h;
+      if (fits(x, z, w) || !fits(o.px, o.pz, o.pyaw)) { /* room (or none before either: let them out of it) */ }
+      else {
+        const way = [[x, z, o.pyaw], [x, o.pz, o.pyaw], [o.px, z, o.pyaw], [o.px, o.pz, w], [o.px, o.pz, o.pyaw]].find((q) => fits(...q)); // round it, along it, or not at all
+        this.vel.x *= way[0] === x ? 1 : 0; this.vel.z *= way[1] === z ? 1 : 0; this.pos.x = way[0]; this.pos.z = way[1]; this.bodyYaw = way[2];
+      }
+      this.model.root.position.copy(this.pos); this.model.root.rotation.y = this.bodyYaw; this.look = angleWrap(this.yaw - this.bodyYaw);
+      b.pos.x = this.pos.x - Math.sin(this.bodyYaw) * HOLD.gap; b.pos.z = this.pos.z - Math.cos(this.bodyYaw) * HOLD.gap;
+      b.yaw = dampAngle(b.yaw, this.bodyYaw, 30, dt);
+    } else b.yaw = dampAngle(b.yaw, h.yaw, 16, dt);
+    const y = P.groundAt(b.pos.x, b.pos.z, this.pos.y + 0.7, 0.2); h.y = damp(h.y, y, 16, dt); b.pos.y = h.y;
+    h.px = this.pos.x; h.pz = this.pos.z; h.pyaw = this.bodyYaw; b.bodyYaw = undefined;
+    b.vel.set(seizing ? 0 : this.vel.x, 0, seizing ? 0 : this.vel.z); b.onGround = true; b.model.root.visible = true; b.updateModel(dt);
   }
   updateFinisher(dt) {
     const g = this.game, f = this.finisher, b = f.b, was = f.t;
@@ -1063,27 +1135,6 @@ export class Player extends Actor {
     if (!f.done) b.yaw = dampAngle(b.yaw, f.behind ? f.yaw : f.yaw + Math.PI, 18, dt);
     if (!f.done && !b.alive) { this.finisher = null; return; }
     if (was < 0.3 && f.t >= 0.3) g.audio.swing();
-    // interrogation: held in a choke while he talks; the knife only goes in once he has
-    if (f.talk && !f.done) {
-      // one line at a time, each said in full, then a breath (a second) before the next; after the last,
-      // a moment more, then the knife
-      const LINES = ['"Don\'t shoot. Don\'t shoot."', '"I\'ll tell you where they are. Towers, gate, the building behind me."', '"That\'s everyone on shift. That\'s all I know."'];
-      if (f.said < 3 && f.t >= (f.next ?? 0.5)) {
-        const s = LINES[f.said++], spoken = g.audio.voice(s.replace(/—/g, ','), b.callsign, { pos: b.pos });
-        const dur = spoken > 0 ? spoken : 0.45 + s.split(' ').length * 0.32; // no voice: about as long as it takes to say
-        g.hud.enemy(s.replace(/"/g, ''), Math.max(2.3, dur + 0.8), 1);
-        f.next = f.t + dur + 1.0;
-        if (f.said === 3) f.talk = f.next;
-      }
-      if (f.said === 3 && !f.told) {
-        f.told = true;
-        let n = 0;
-        for (const o of g.bots) if (o !== b && o.alive && !o.reserve && o.pos.distanceTo(b.pos) < 110) { g.recon.mark(o); n++; }
-        g.hud.toast(`${n} enemy positions marked`, 3);
-      }
-      if (f.said < 3 || f.t < f.talk) { this.vel.set(0, 0, 0); b.vel.set(0, 0, 0); return; }
-      f.talk = 0; f.t = STAB - 0.15; // now the knife
-    }
     if (!f.done && f.t >= STAB) {
       f.done = true; this.knifeT = 0.45; buzz(50, { pri: 1 }); // silent: see Campaign.onKill
       g.audio.stab();
@@ -1109,17 +1160,22 @@ export class Player extends Actor {
     if (this.sprinting && input.mouse.l) this.fireCd = Math.max(this.fireCd, 0.16); // bring the gun up first
     this.adsT = damp(this.adsT, adsWanted && !this.vault ? 1 : 0, held && ADS_RATE[held.id] || 12, dt);
 
-    if (input.hit('MouseMiddle')) {
+    if (input.hit('MouseMiddle') && !this.hostage) {
       const b = this.takedownTarget();
       if (b) { this.takedown(b); return; }
       g.hud.toast('No enemy within reach');
     }
-    // G: grab an unaware man from behind and make him talk, then finish it
+    // G: seize an unaware man from behind and walk him off; again: knock him out
     // ...or, with nobody alive in reach, take a body by the collar and drag it somewhere out of sight
+    if (this.hostage) { // one arm round his neck: nothing else can be done
+      this.adsT = damp(this.adsT, 0, 16, dt); this.coinAim = this.fragAim = false; this.reloadT = this.useT = 0;
+      g.hud.prompt(this.hostage.ko < 0 ? '<b>G</b> Knock out' : null); if (input.hit('KeyG') || input.hit('MouseMiddle') || input.mPressed.l) this.knockOut();
+      return;
+    }
     if (input.hit('KeyG')) {
       if (this.drag) { this.dropBody(); return; }
       const b = this.takedownTarget();
-      if (b && this.canInterrogate(b)) { this.takedown(b, true); return; }
+      if (b && this.canSeize(b)) { this.seize(b); return; }
       const c = !b && this.corpseNear();
       if (c) { this.grabBody(c); return; }
       g.hud.toast(b ? 'He has to be unaware, taken from behind' : 'No enemy within reach');
@@ -1224,7 +1280,7 @@ export class Player extends Actor {
     }
     const victim = this.takedownTarget();
     if (victim) {
-      g.hud.prompt(this.canInterrogate(victim) ? '<b>Middle mouse</b> Takedown · <b>G</b> Interrogate' : '<b>Middle mouse</b> Takedown');
+      g.hud.prompt(this.canSeize(victim) ? '<b>Middle mouse</b> Takedown · <b>G</b> Drag' : '<b>Middle mouse</b> Takedown');
       g.loot.autoPickup(this);
       return;
     }
@@ -1386,8 +1442,7 @@ export class Player extends Actor {
       dist = lerp(dist, 3.4 + 3.6 * s, w); shoulder = lerp(shoulder, 0, w); height = lerp(height, 1.0 + 0.5 * s, w);
     }
     if (this.finisher) { // swing out to the side for a takedown
-      // held for as long as the interrogation lasts; clamped, since t runs well past TAKEDOWN while he talks
-      const t = this.finisher.t, s = clamp(Math.min(t / 0.25, this.finisher.talk ? 1 : (TAKEDOWN - t) / 0.25), 0, 1), e = s * s * (3 - 2 * s);
+      const t = this.finisher.t, s = clamp(Math.min(t / 0.25, (TAKEDOWN - t) / 0.25), 0, 1), e = s * s * (3 - 2 * s);
       yaw += 0.75 * this.side * e; pitch = lerp(pitch, -0.12, e); shoulder *= 1 - 0.6 * e; dist = lerp(dist, 2.5, e);
     }
     // Hide our own body in first person, but keep the ragdoll on death.
