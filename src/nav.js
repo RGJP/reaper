@@ -4,7 +4,7 @@ const REACH = 16; // metres covered outside the walls
 
 export class NavGrid {
   constructor(world, physics, p) {
-    const r = p.half + REACH;
+    const r = p.half + REACH; this.w = world; this.ph = physics;
     this.x0 = Math.floor(p.x - r); this.z0 = Math.floor(p.z - r); this.n = Math.ceil(r * 2);
     const n = this.n;
     this.free = new Uint8Array(n * n);
@@ -19,14 +19,15 @@ export class NavGrid {
   cell(x, z) {
     const n = this.n, i = Math.max(0, Math.min(n - 1, Math.floor(x - this.x0))), j = Math.max(0, Math.min(n - 1, Math.floor(z - this.z0)));
     if (this.free[j * n + i]) return j * n + i;
-    let best = -1, bd = 1e9; // nearest walkable cell
+    let best = -1, bd = 1e9, near = -1, nd = 1e9; // the nearest walkable cell that is on this side of whatever wall or wire is close by; failing that, the nearest
+    const y = this.w.floorAt(x, z), same = (u, v) => { const k = Math.ceil(Math.hypot(u - x, v - z) / 0.12); for (let q = 1; q <= k; q++) if (this.ph.blockedAt(x + (u - x) * q / k, z + (v - z) * q / k, y, 0.06)) return false; return true; };
     for (let r = 1; r < 7 && best < 0; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
       if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue;
       const a = i + di, b = j + dj;
       if (a < 0 || b < 0 || a >= n || b >= n || !this.free[b * n + a]) continue;
-      const d = di * di + dj * dj; if (d < bd) { bd = d; best = b * n + a; }
+      const u = this.x0 + a + 0.5, v = this.z0 + b + 0.5, d = (u - x) ** 2 + (v - z) ** 2; if (d < nd) { nd = d; near = b * n + a; } if (d < bd && same(u, v)) { bd = d; best = b * n + a; }
     }
-    return best;
+    return best < 0 ? near : best;
   }
   point(c) { return { x: this.x0 + (c % this.n) + 0.5, z: this.z0 + Math.floor(c / this.n) + 0.5 }; }
   open(x, z) { return this.inside(x, z) && !!this.free[Math.floor(z - this.z0) * this.n + Math.floor(x - this.x0)]; }
