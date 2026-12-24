@@ -273,7 +273,6 @@ export class Berth {
     if (this.inside !== 'tunnel') { this.mine.forEach((m, i) => this.moor(m, i, this.t)); this.mineM.instanceMatrix.needsUpdate = this.linkM.instanceMatrix.needsUpdate = true;
       const y = pl.pos.y + 0.3, bump = this.mine.findIndex((m) => !m.gone && !m.at && Math.abs(m.y - y) < 1.15 && Math.hypot(AT.x + m.px - pl.pos.x, AT.z + m.pz - pl.pos.z) < 1.2); if (bump >= 0) { this.mine[bump].at = this.t + 0.35; g.audio.charge('switch', pl.pos, 1); } }
     // the place is not silent: steel working, a ping from somewhere in the boats
-    if (this.inside && (this.creakT = (this.creakT ?? 4) - dt) <= 0) { this.creakT = 7 + Math.random() * 9; if (this.inside === 'berth' && !this.subs[0].dead && Math.random() < 0.55) g.audio.ping(V(AT.x + 172, KEEL.y, AT.z)); else g.audio.steel(V(pl.pos.x + (Math.random() - 0.5) * 30, pl.pos.y, pl.pos.z + (Math.random() - 0.5) * 30), 0.35); }
     if ((this.leakT = (this.leakT || 0) - dt) <= 0) { this.leakT = 0.3; this.throw(_a.set(AT.x + 70.9, -7.6, AT.z + 41.2), 2, 0, 0.2, 3, 0.03); this.throw(_a.set(AT.x + 104, -55, AT.z - 11.4), 2, 0, 0.2, 4, 0.03); }
   }
   // one boat: her fuse, and after it her end
@@ -284,7 +283,7 @@ export class Berth {
       s.points.forEach((w, i) => { if (!w.gone && g.time > s.at + i * 0.55) { w.gone = true; w.m.visible = false; this.blast(w.pos, g, BLAST, 2.6); if (i === 2) this.sink(s, false); } });
     }
     if (!s.dead) return; s.t += dt; const flick = s.t < 1.6 ? (Math.random() < 0.5 ? 1 : 0.1) : 0; fxU.uOn.value[2 + s.n] = flick;
-    if (s.t > 14) { s.t = Math.max(s.t, 14); } if (s.t < 13) { this.lie(s, s.t); if (s.t > 7 && !s.down) { s.down = true; const c = V(AT.x + s.b.x, BED + 0.6, AT.z + s.b.z); g.audio.steel(c, 1.5); if (this.near) for (let i = 0; i < 9; i++) this.throw(_a.set(c.x + (Math.random() - 0.5) * 8, c.y, c.z + (i - 4) * 8), 9, 2, 3.4, 9, 3.4, 2, 0.5); if (g.player.pos.distanceTo(c) < 70) g.player.shakeT = Math.max(g.player.shakeT, 0.4); } }
+    if (s.t > 14) { s.t = Math.max(s.t, 14); } if (s.t < 13) { this.lie(s, s.t); if (s.t > 7 && !s.down) { s.down = true; const c = V(AT.x + s.b.x, BED + 0.6, AT.z + s.b.z); if (this.near) for (let i = 0; i < 9; i++) this.throw(_a.set(c.x + (Math.random() - 0.5) * 8, c.y, c.z + (i - 4) * 8), 9, 2, 3.4, 9, 3.4, 2, 0.5); if (g.player.pos.distanceTo(c) < 70) g.player.shakeT = Math.max(g.player.shakeT, 0.4); } }
     if (this.near && (s.next -= dt) <= 0 && s.t < 90) { s.next = 0.12; const w = s.points[Math.random() * 3 | 0]; _a.copy(w.local); s.parts[w.s].m.localToWorld(_a); this.throw(_a, s.t < 20 ? 7 : 2, 0, 0.7, 7, 0.09, 1.2, 0.6); if (s.t < 25 && Math.random() < 0.3) this.throw(_a, 2, 2, 0.8, 6, 1.8, 1, 0.8); }
   }
   // her three pieces, t seconds after: apart, down, and rolled over on the bottom
@@ -295,7 +294,7 @@ export class Berth {
   sink(s, quiet) {
     if (s.dead) return; s.dead = true; s.t = quiet ? 100 : 0; s.down = quiet; for (const w of s.points) { w.set = w.gone = true; w.m.visible = false; } fxU.uOn.value[2 + s.n] = 0;
     for (const c of s.live) this.W.physics.remove(c); s.live = s.solids.map(([a, b, c, d, e, f]) => this.solid(a, b, c - 1.4 - KEEL.fall, d - 1.4 - KEEL.fall, e, f)); if (quiet) { this.lie(s, 20); return; }
-    const g = this.g; g.audio.steel(V(AT.x + s.b.x, KEEL.y, AT.z + s.b.z), 1.6);
+    const g = this.g;
     // and the nearest mines go with her, one after the other, those not beside him
     let n = 0; for (const m of this.mine) { const d = Math.hypot(m.x - s.b.x, m.z - s.b.z), me = Math.hypot(AT.x + m.x - g.player.pos.x, m.y - g.player.pos.y, AT.z + m.z - g.player.pos.z); if (!m.gone && !m.at && d < 34 && me > 16 && n < 6) m.at = this.t + 0.9 + n++ * 0.5 + Math.random() * 0.3; }
     const other = this.subs[1 - s.n]; if (!other.dead) return; if (g.mate && g.mate.on) g.mate.say('Both boats are finished. We are done here.', true); else g.hud.toast('Both submarines destroyed');

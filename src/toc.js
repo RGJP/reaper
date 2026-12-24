@@ -113,7 +113,7 @@ export class CommandCentre {
     if (near) {
       if (at(0.75)) for (let i = 0; i < 22; i++) puff(R() * 11, 4 + Math.random() * 6, R() * 8, [0x1e1c1a, 0x2c2926, 0x3a3631][i % 3], 3.2 + Math.random() * 2.6, 5 + Math.random() * 3, R() * 3, 5 + Math.random() * 6, R() * 3, { alpha: 0.6, grow: 3, drag: 0.7, rise: 2.2 });
       for (const [x, k] of [[0.95, 1.3], [1.7, 0.9], [2.9, 0.7]]) if (at(x)) { _p.set(a.x + R() * 12, a.y + 1.2, a.z + R() * 7); E.explosion(_p, k); if (k > 0.8) g.audio.explosion(_p); }
-      if (at(2.55)) { g.audio.steel(V(a.x - 4, a.y + 1, a.z), 1.6); for (let i = 0; i < 9; i++) puff(5 - i * 1.7, 1.2, -1 + R() * 2, 0x8a8478, 1.6, 2, R() * 2, 1, R() * 2, { alpha: 0.45, grow: 2.4 }); if (g.player.pos.distanceTo(a) < 60) g.player.shakeT = Math.max(g.player.shakeT, 0.22); }
+      if (at(2.55)) { for (let i = 0; i < 9; i++) puff(5 - i * 1.7, 1.2, -1 + R() * 2, 0x8a8478, 1.6, 2, R() * 2, 1, R() * 2, { alpha: 0.45, grow: 2.4 }); if (g.player.pos.distanceTo(a) < 60) g.player.shakeT = Math.max(g.player.shakeT, 0.22); }
     }
     if (t > 0.26) this.pose(t - 0.26, near ? g : null); if (t > 4.2) { this.t = 99; this.settle(); }
   }
