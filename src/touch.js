@@ -66,7 +66,7 @@ export class TouchControls {
     this.stick = el.querySelector('.t-stick'); this.knob = this.stick.querySelector('i');
     this.drawer = el.querySelector('.t-drawer');
     this.btn = {}; for (const b of el.querySelectorAll('[data-b]')) this.btn[b.dataset.b] = b;
-    const hint = document.querySelector('#bigmap .hint'); if (hint) hint.textContent = 'Tap the map to set a waypoint · tap it again to clear · tap the minimap to close';
+    const hint = document.querySelector('#bigmap .hint'); if (hint) hint.textContent = 'Tap to set a waypoint, tap it to clear · pinch to zoom · drag to move · tap the minimap to close';
 
     el.addEventListener('pointerdown', (e) => this.down(e));
     el.addEventListener('pointermove', (e) => this.move(e));
@@ -111,6 +111,8 @@ export class TouchControls {
       if (hit(document.getElementById('bikeAb'))) { this.tap('KeyB'); return; }
       if (hit(document.querySelector('.objective'))) { this.tap('KeyJ'); return; }
     }
+    // on the open map: one finger drags it, two bring it closer, a tap sets the waypoint
+    if (hud.mapOpen) { const p = { kind: 'map', lx: x, ly: y, sx: x, sy: y, t: performance.now() }; for (const q of this.ptr.values()) if (q.kind === 'map') q.drag = p.drag = true; this.ptr.set(e.pointerId, p); return; }
     // the left of the screen is the stick, the rest is for looking round
     if (x < innerWidth * 0.42 && !hud.mapOpen) {
       this.ptr.set(e.pointerId, { kind: 'stick', ox: x, oy: y });
@@ -158,6 +160,14 @@ export class TouchControls {
     e.preventDefault();
     const x = e.clientX, y = e.clientY;
     if (p.kind === 'card') { if (Math.abs(y - p.y0) > 8) p.moved = true; if (p.moved) p.card.scrollTop = p.st - (y - p.y0); return; }
+    if (p.kind === 'map') {
+      const m = this.g.hud.map; if (!this.g.hud.mapOpen) return;
+      if (!p.drag && Math.hypot(x - p.sx, y - p.sy) < 10) return;
+      const q = [...this.ptr.values()].find((o) => o.kind === 'map' && o !== p); p.drag = true;
+      if (!q) m.pan(x - p.lx, y - p.ly);
+      else { const d0 = Math.hypot(p.lx - q.lx, p.ly - q.ly), d1 = Math.hypot(x - q.lx, y - q.ly); m.pan((x - p.lx) / 2, (y - p.ly) / 2); if (d0 > 20 && d1 > 20) m.zoom(d1 / d0, (x + q.lx) / 2, (y + q.ly) / 2); }
+      p.lx = x; p.ly = y; return;
+    }
     if (p.kind === 'stick') {
       let dx = x - p.ox, dy = y - p.oy, d = Math.hypot(dx, dy);
       if (d > R * 2) { const k = (d - R * 2) / d; p.ox += dx * k; p.oy += dy * k; dx = x - p.ox; dy = y - p.oy; d = R * 2; this.stick.style.transform = `translate(${p.ox - R}px, ${p.oy - R}px)`; } // the stick follows a finger that wanders off
@@ -204,20 +214,15 @@ export class TouchControls {
     const i = this.input;
     if (p.kind === 'card') { if (!p.moved) this.tap('KeyJ'); return; }
     if (p.kind === 'stick') { p.d = 0; this.applyStick(p); this.stick.classList.remove('on', 'run'); this.knob.style.transform = ''; return; }
+    if (p.kind === 'map') { // a tap drops a waypoint where the finger was
+      const hud = this.g.hud; if (hud.mapOpen && !p.drag && e.type === 'pointerup' && performance.now() - p.t < 400) { hud.map.cur = hud.map.at(p.sx, p.sy); i.mPressed.l = true; }
+      return;
+    }
     if (p.kind === 'look') {
       clearTimeout(p.timer);
       if (p.throw) { setTimeout(() => { if (![...this.ptr.values()].some((q) => q.name === 'fire' || q.heal || q.throw)) i.mouse.l = false; }, 30); return; }
-      // a tap on the open map drops a waypoint where the finger was
-      const hud = this.g.hud;
-      if (hud.mapOpen && performance.now() - p.t < 350 && Math.hypot(p.lx - p.sx, p.ly - p.sy) < 12) {
-        const c = hud.bigCanvas.getBoundingClientRect();
-        if (p.sx >= c.left && p.sx <= c.right && p.sy >= c.top && p.sy <= c.bottom) {
-          const m = hud.mapSpan(); hud.cur = { x: ((p.sx - c.left) / c.width - 0.5) * m, z: ((p.sy - c.top) / c.height - 0.5) * m };
-          i.mPressed.l = true;
-        }
-      }
       // in the sights, a tap anywhere on the look side fires one shot
-      else if (p.ads && !p.drag && performance.now() - p.t < 300 && this.aimOn && this.g.player.fp) { i.dx -= p.ax || 0; i.dy -= p.ay || 0; this.tapFire(); }
+      if (p.ads && !p.drag && performance.now() - p.t < 300 && this.aimOn && this.g.player.fp) { i.dx -= p.ax || 0; i.dy -= p.ay || 0; this.tapFire(); }
       return;
     }
     const a = ACT[p.name]; this.btn[p.name].classList.remove('dn');

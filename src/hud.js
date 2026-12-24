@@ -1,8 +1,7 @@
 // DOM heads-up display: vitals, hotbar, minimap, prompts, damage numbers.
 import * as THREE from 'three';
 import { RARITY, WEAPONS, HEALS, CALIBRES, itemRarity, itemName } from './weapons.js';
-import { HALF, SEA } from './world.js';
-import { clamp } from './util.js';
+import { TacMap } from './tacmap.js';
 import { touchKeys, TOUCH } from './touch.js';
 
 export const ICONS = {
@@ -45,200 +44,16 @@ export class HUD {
     };
     // start the bars at their real values so nothing animates in when the HUD first appears
     for (const [el, w] of [[this.el.shieldBar, '0%'], [this.el.shieldTrail, '0%'], [this.el.healthBar, '100%'], [this.el.healthTrail, '100%']]) setStyle(el, 'width', w);
-    this.miniCtx = this.el.mini.getContext('2d');
-    this.bigCanvas = this.el.bigmap.querySelector('canvas');
-    this.bigCtx = this.bigCanvas.getContext('2d');
+    this.map = new TacMap(game, this.el.mini, this.el.bigmap.querySelector('canvas'));
     this.hitT = 0;
     this.hotbarSig = '';
     this._v = new THREE.Vector3();
     this.mapOpen = false;
   }
 
-  renderMapImage() {
-    const top = Math.max(...this.g.world.lakes.map((l) => l.level));
-    const W = this.g.world, N = 900, M = 2 * HALF;
-    const c = document.createElement('canvas'); c.width = N; c.height = N;
-    const x = c.getContext('2d');
-    const img = x.createImageData(N, N);
-    const col = new THREE.Color();
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-      const wx = -HALF + (i + 0.5) * (M / N), wz = -HALF + (j + 0.5) * (M / N);
-      const h = W.heightAt(wx, wz);
-      // hill shading lit from the north-west
-      const hx = W.heightAt(wx + 1.5, wz) - W.heightAt(wx - 1.5, wz), hz = W.heightAt(wx, wz + 1.5) - W.heightAt(wx, wz - 1.5);
-      W.colorAt(wx, wz, col);
-      col.convertLinearToSRGB();
-      const shade = clamp(0.92 - (hx + hz) * 0.06 + h * 0.0025, 0.6, 1.25);
-      let r = col.r * shade, g = col.g * shade, b = col.b * shade;
-      if (W.seaAt(wx, wz) && h < SEA) { const k = Math.min(1, (SEA - h) / 3.5); r = 0.46 - 0.3 * k; g = 0.66 - 0.29 * k; b = 0.68 - 0.2 * k; }
-      const L = h < top ? W.lakeAt(wx, wz, 0.95) : null;
-      if (L && h < L.level) { if (L.murky) { r = 0.3; g = 0.45; b = 0.33; } else { r = 0.25; g = 0.62; b = 0.85; } }
-      const k = (j * N + i) * 4;
-      img.data[k] = r * 255; img.data[k + 1] = g * 255; img.data[k + 2] = b * 255; img.data[k + 3] = 255;
-    }
-    x.putImageData(img, 0, 0);
-    const s = N / M;
-    x.fillStyle = 'rgba(25,60,25,0.45)';
-    x.strokeStyle = 'rgba(206,190,150,0.8)'; x.lineWidth = 2.2; x.lineCap = 'round'; for (const p of W.paths) { x.beginPath(); x.moveTo((p[0] + HALF) * s, (p[1] + HALF) * s); x.lineTo((p[2] + HALF) * s, (p[3] + HALF) * s); x.stroke(); }
-    for (const t of W.trees) x.fillRect((t.x + HALF) * s - 0.7, (t.z + HALF) * s - 0.7, 1.4, 1.4);
-    x.fillStyle = '#e9e2d0';
-    for (const f of W.footprints) if (!f.bare) x.fillRect((f.minX + 1 + HALF) * s, (f.minZ + 1 + HALF) * s, (f.maxX - f.minX - 2) * s, (f.maxZ - f.minZ - 2) * s);
-    this.mapImg = c;
-  }
-
-  drawMap(ctx, size, centerX, centerZ, viewM, full, focus) {
-    const g = this.g, s = size / viewM;
-    const toX = (wx) => (wx - centerX) * s + size / 2, toY = (wz) => (wz - centerZ) * s + size / 2;
-    ctx.save();
-    ctx.clearRect(0, 0, size, size);
-    ctx.fillStyle = 'rgb(41,94,122)'; ctx.fillRect(0, 0, size, size); // (the open sea)
-    ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(this.mapImg, toX(-HALF), toY(-HALF), 2 * HALF * s, 2 * HALF * s);
-    if (full) {
-      // region names, large and faint, under the location labels
-      ctx.font = 'italic bold 20px Arial, sans-serif'; ctx.textAlign = 'center';
-      for (const r of g.world.regionLabels()) {
-        ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillText(r.name.toUpperCase(), toX(r.x) + 1, toY(r.z) + 1);
-        ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillText(r.name.toUpperCase(), toX(r.x), toY(r.z));
-      }
-      ctx.font = 'bold 11px "Arial Black", Arial, sans-serif';
-      for (const p of g.world.pois) {
-        if (p.type === 'base') continue;
-        ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillText(p.name.toUpperCase(), toX(p.x) + 1, toY(p.z) + 1);
-        ctx.fillStyle = '#fff'; ctx.fillText(p.name.toUpperCase(), toX(p.x), toY(p.z));
-      }
-    }
-    // bases: a red diamond while hostile, green once liberated, red edged in green once they are back, and nothing at all until it is found or he is sent there
-    ctx.textAlign = 'center';
-    for (const b of g.campaign.bases) {
-      if (!b.known) continue; const x = toX(b.poi.x), y = toY(b.poi.z), r = full ? 9 : 7;
-      if (!b.cleared) { const h = (b.poi.half + 4) * s; ctx.fillStyle = 'rgba(200,50,35,0.16)'; ctx.fillRect(x - h, y - h, h * 2, h * 2); ctx.strokeStyle = 'rgba(220,60,40,0.55)'; ctx.lineWidth = 1; ctx.strokeRect(x - h, y - h, h * 2, h * 2); }
-      ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath();
-      ctx.fillStyle = b.cleared ? '#5f9a5a' : '#c8402c'; ctx.fill(); ctx.strokeStyle = g.campaign.current() === b ? '#e0a63a' : b.won && !b.cleared ? '#8fd08a' : '#f1efe4'; ctx.lineWidth = g.campaign.current() === b ? 3 : b.won && !b.cleared ? 2.4 : 1.5; // (edged in green: taken once, held again) ctx.stroke();
-     
-      if (full) { ctx.font = 'bold 11px Bahnschrift, Arial, sans-serif'; ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillText(b.name.toUpperCase(), x + 1, y + 24); ctx.fillStyle = b.cleared ? '#bfe0b4' : '#ffb9a8'; ctx.fillText(b.name.toUpperCase(), x, y + 23); }
-    }
-    for (const c of g.campaign.camps) { const x = toX(c.x), y = toY(c.z); ctx.fillStyle = '#e0a63a'; ctx.beginPath(); ctx.moveTo(x, y - 6); ctx.lineTo(x + 6, y + 5); ctx.lineTo(x - 6, y + 5); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#14181a'; ctx.lineWidth = 1; ctx.stroke(); }
-    // the teammate: a pale blue dot with the same wedge
-    if (g.mate && g.mate.on && !g.player.riding) {
-      const m = g.mate, x = toX(m.pos.x), y = toY(m.pos.z), r = 3.2, fx = -Math.sin(m.yaw), fz = -Math.cos(m.yaw), l = Math.hypot(fx * s, fz * s) || 1, ax = fx * s / l, az = fz * s / l;
-      ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.beginPath(); ctx.arc(x, y, r + 1.3, 0, 7); ctx.fill(); ctx.fillStyle = '#7cc4ea';
-      ctx.beginPath(); ctx.moveTo(x + ax * (r + 4), y + az * (r + 4)); ctx.lineTo(x - az * r, y + ax * r); ctx.lineTo(x + az * r, y - ax * r); ctx.closePath(); ctx.fill(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
-    }
-    // vehicles nearby, and every enemy that has been marked
-    for (const v of g.campaign.vehicles) if (v !== g.player.ride) { ctx.fillStyle = '#d9dccf'; ctx.fillRect(toX(v.pos.x) - 2.5, toY(v.pos.z) - 2.5, 5, 5); }
-    // marked enemies stay on the map until they are dead: a dot with a little wedge showing which way he
-    // faces. Steady red: an enemy going about his business. Yellow: investigating something. Red and slowly
-    // flashing: alerted, in the fight.
-    const flashOn = (performance.now() % 1200) < 700;
-    for (const b of g.recon.marks.keys()) if (b.alive) {
-      const x = toX(b.pos.x), y = toY(b.pos.z), r = full ? 3.2 : 3.6, hot = b.state === 'combat';
-      const fx = -Math.sin(b.yaw), fz = -Math.cos(b.yaw), ax = fx * s / (Math.hypot(fx * s, fz * s) || 1), az = fz * s / (Math.hypot(fx * s, fz * s) || 1);
-      ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.beginPath(); ctx.arc(x, y, r + 1.3, 0, 7); ctx.fill();
-      ctx.fillStyle = b.state === 'calm' || hot ? '#e0402a' : '#f0b030';
-      ctx.globalAlpha = hot && !flashOn ? 0.22 : 1;
-      ctx.beginPath(); ctx.moveTo(x + ax * (r + 4.5), y + az * (r + 4.5)); ctx.lineTo(x - az * r, y + ax * r); ctx.lineTo(x + az * r, y - ax * r); ctx.closePath(); ctx.fill();
-      ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
-    }
-    // enemies heard firing and not marked: where the shots came from, a dot ringed so it reads as heard,
-    // full for 3 s, then fading out over the next 5
-    const now = g.time;
-    for (const [b, sh] of g.recon.shots) {
-      const age = now - sh.t;
-      if (!b.alive || age > 8) { g.recon.shots.delete(b); continue; }
-      if (g.recon.marks.has(b)) continue; // tracked already
-      const x = toX(sh.x), y = toY(sh.z), r = full ? 3.2 : 3.6, k = age < 3 ? 1 : 1 - (age - 3) / 5;
-      const fx = -Math.sin(sh.yaw), fz = -Math.cos(sh.yaw), ax = fx * s / (Math.hypot(fx * s, fz * s) || 1), az = fz * s / (Math.hypot(fx * s, fz * s) || 1);
-      ctx.globalAlpha = k * 0.6; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(x, y, r + 1.3, 0, 7); ctx.fill();
-      ctx.globalAlpha = k; ctx.fillStyle = '#ff3b26';
-      ctx.beginPath(); ctx.moveTo(x + ax * (r + 4.5), y + az * (r + 4.5)); ctx.lineTo(x - az * r, y + ax * r); ctx.lineTo(x + az * r, y - ax * r); ctx.closePath(); ctx.fill();
-      ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
-      ctx.strokeStyle = '#ff3b26'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(x, y, r + 3.5 + (age < 0.4 ? (0.4 - age) * 10 : 0), 0, 7); ctx.stroke(); // a ring: heard, with a pulse as each shot lands
-      ctx.globalAlpha = 1;
-    }
-    // alarm posts of the bases found so far: a red bell while it works, struck through once shot out
-    if (g.campaign.alarms) for (const a of g.campaign.alarms.list) {
-      if (!a.base.known || a.base.cleared) continue;
-      const x = toX(a.pos.x), y = toY(a.pos.z);
-      ctx.fillStyle = a.dead ? '#6b6f6a' : '#ff3b26'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.moveTo(x - 4, y + 3); ctx.quadraticCurveTo(x - 4, y - 5, x, y - 5); ctx.quadraticCurveTo(x + 4, y - 5, x + 4, y + 3); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.arc(x, y + 4, 1.4, 0, 7); ctx.fill();
-      if (a.dead) { ctx.strokeStyle = '#ff3b26'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(x - 5, y - 5); ctx.lineTo(x + 5, y + 5); ctx.stroke(); }
-    }
-    // parked motorbike
-    const bk = g.player.bike;
-    if (bk && bk !== g.player.ride && g.player.alive) {
-      const bx = toX(bk.pos.x), by = toY(bk.pos.z);
-      ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.arc(bx, by, 5, 0, 7); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#000'; ctx.font = 'bold 8px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('B', bx, by + 0.5);
-      ctx.textBaseline = 'alphabetic';
-    }
-    // the waypoint, and on the open map the cursor
-    const wp = g.campaign.waypoint;
-    if (wp) {
-      const x = toX(wp.x), y = toY(wp.z);
-      ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 16); ctx.stroke();
-      ctx.strokeStyle = '#7fd0ff'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 16); ctx.stroke();
-      ctx.fillStyle = '#7fd0ff'; ctx.beginPath(); ctx.moveTo(x, y - 16); ctx.lineTo(x + 9, y - 12.5); ctx.lineTo(x, y - 9); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.stroke();
-      if (full) { const d = Math.round(Math.hypot(wp.x - focus.pos.x, wp.z - focus.pos.z)); ctx.font = 'bold 11px Bahnschrift, Arial, sans-serif'; ctx.fillStyle = '#000'; ctx.fillText(`${d} m`, x + 1, y + 13); ctx.fillStyle = '#bfe6ff'; ctx.fillText(`${d} m`, x, y + 12); }
-    }
-    // the objectives: the site in hand from afar, each task left to do once there. Off the edge of the
-    // minimap, held at the rim with a notch pointing the way.
-    const C = g.campaign, tb = C.focus();
-    if (tb && g.player.alive) {
-      const there = C.dist(tb) < tb.poi.half + 25, pulse = 0.5 + 0.5 * Math.sin(performance.now() / 260);
-      const marks = there ? tb.tasks.filter((t) => !t.done).map((t) => (t.kind === 'boss' ? tb.boss : t.pos)) : [tb.poi];
-      for (const p of marks) {
-        let x = toX(p.x), y = toY(p.z); const m = 11, cx = size / 2, cy = size / 2;
-        const out = !full && (x < m || y < m || x > size - m || y > size - m);
-        if (out) { const dx = x - cx, dy = y - cy, k = Math.min((cx - m) / Math.abs(dx || 1e-6), (cy - m) / Math.abs(dy || 1e-6)); x = cx + dx * k; y = cy + dy * k; }
-        ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.beginPath(); ctx.arc(x, y, 7, 0, 7); ctx.stroke();
-        ctx.lineWidth = 2.2; ctx.strokeStyle = '#ffd257'; ctx.beginPath(); ctx.arc(x, y, 7, 0, 7); ctx.stroke();
-        ctx.fillStyle = '#ffd257'; ctx.beginPath(); ctx.arc(x, y, 2.4, 0, 7); ctx.fill();
-        ctx.globalAlpha = 0.6 * (1 - pulse); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, 7 + pulse * 7, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
-        if (out) { const a = Math.atan2(y - cy, x - cx); ctx.fillStyle = '#ffd257'; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * 12, y + Math.sin(a) * 12); ctx.lineTo(x + Math.cos(a + 0.5) * 8.5, y + Math.sin(a + 0.5) * 8.5); ctx.lineTo(x + Math.cos(a - 0.5) * 8.5, y + Math.sin(a - 0.5) * 8.5); ctx.closePath(); ctx.fill(); }
-      }
-    }
-    if (full && this.cur) {
-      const x = toX(this.cur.x), y = toY(this.cur.z);
-      ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(x - 12, y); ctx.lineTo(x - 4, y); ctx.moveTo(x + 4, y); ctx.lineTo(x + 12, y); ctx.moveTo(x, y - 12); ctx.lineTo(x, y - 4); ctx.moveTo(x, y + 4); ctx.lineTo(x, y + 12); ctx.stroke();
-      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.4; ctx.stroke();
-    }
-    // player arrow, blue; on the big map a square blinks round it now and then so it is found at a glance
-    const pl = focus;
-    const ax = toX(pl.pos.x), ay = toY(pl.pos.z);
-    if (full) {
-      const t = (performance.now() / 1000) % 1.6; // a blink every 1.6 s: the square snaps in and fades as it opens out
-      if (t < 0.9) {
-        const k = t / 0.9, h = 11 + k * 9, a = (1 - k) * 0.95;
-        ctx.lineWidth = 3.5; ctx.strokeStyle = `rgba(0,0,0,${(a * 0.6).toFixed(3)})`; ctx.strokeRect(ax - h, ay - h, h * 2, h * 2);
-        ctx.lineWidth = 2; ctx.strokeStyle = `rgba(120,200,255,${a.toFixed(3)})`; ctx.strokeRect(ax - h, ay - h, h * 2, h * 2);
-      }
-    }
-    ctx.translate(ax, ay); ctx.rotate(-pl.yaw);
-    ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(6, 7); ctx.lineTo(0, 3); ctx.lineTo(-6, 7); ctx.closePath();
-    ctx.fillStyle = '#2f8dff'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
-    ctx.restore();
-  }
-
-  // a cursor on the open map; a click drops a waypoint there, or picks one up again
-  mapCursor(input) {
-    const g = this.g, k = (2 * HALF + 30) / 760 * 0.9, c = this.cur;
-    c.x = clamp(c.x + input.dx * k, -HALF, HALF); c.z = clamp(c.z + input.dy * k, -HALF, HALF);
-    const C = g.campaign, w = C.waypoint;
-    if (input.mPressed.l) {
-      if (w && Math.hypot(w.x - c.x, w.z - c.z) < 45) { C.waypoint = null; g.audio.click(); }
-      else { C.waypoint = { x: c.x, z: c.z }; g.audio.click(); }
-    } else if (input.mPressed.r && w) { C.waypoint = null; g.audio.click(); }
-  }
-  // how many metres the open map spans, edge to edge
-  mapSpan() { return 2 * HALF + 30; }
   toggleMap() {
     this.mapOpen = !this.mapOpen;
-    if (this.mapOpen) { const p = this.g.player.pos; this.cur = { x: p.x, z: p.z }; }
-    this.el.bigmap.classList.toggle('hidden', !this.mapOpen);
+    this.el.bigmap.classList.toggle('hidden', !this.mapOpen); if (this.mapOpen) this.map.open();
   }
 
   // no hit markers: whether a round told is for the eye to judge, from how the enemy reacts
@@ -352,12 +167,8 @@ export class HUD {
     if (this.blackRate > 0) this.blackV = Math.max(0, (this.blackV || 0) - this.blackRate * dt);
     if (!this.el.black) { this.el.black = document.createElement('div'); this.el.black.id = 'blackout'; document.body.appendChild(this.el.black); }
     setStyle(this.el.black, 'opacity', String(Math.round((this.blackV || 0) * 100) / 100));
-    // maps
-    this.mapTick = (this.mapTick || 0) + 1;
-    const focus = pl;
-    if (this.mapTick % 4 === 0) this.drawMap(this.miniCtx, this.el.mini.width, focus.pos.x, focus.pos.z, 190, false, focus);
+    this.map.update(this.mapOpen);
     if (this.el.loc && this.el.loc.style.display !== 'none') this.el.loc.style.display = 'none'; // no place name under the minimap
-    if (this.mapOpen) this.drawMap(this.bigCtx, this.bigCanvas.width, 0, 0, 2 * HALF + 30, true, focus);
   }
 
   progress(label, frac) {

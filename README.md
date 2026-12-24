@@ -127,7 +127,7 @@ npm run preview  # serve the production build
 | N / V | recon drone / suppressor |
 | R, 1-9 and 0, wheel | reload, switch slot |
 | B | summon motorbike |
-| M | map |
+| M | map (click: waypoint, wheel: zoom) |
 | Esc | pause and settings |
 
 ## Phones and tablets
@@ -143,7 +143,7 @@ On a touch screen the game shows its own controls (turn the device sideways):
 | ▲ / ▼ | jump, vault, climb / crouch (hold for prone) |
 | Use | pick up, drive, hold to open (lights up when there is something to use) |
 | Knife, Grab | appear when a takedown or a body is in reach |
-| Hotbar, minimap, objective | tap a slot to switch, the minimap for the map, the objective for the briefing |
+| Hotbar, minimap, objective | tap a slot to switch, the minimap for the map (pinch to zoom, drag to move), the objective for the briefing |
 | ⋯ | drone, night vision, mark, motorbike, suppressor, fire mode, prone, shoulder, sight zero, next base, briefing |
 
 Down the sights a light aim assist helps with the fine corrections a thumb can't make: the view slows a

@@ -14,7 +14,7 @@ import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 const mulberry = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-import { HALF } from './world.js';
+import { HALF, SEA } from './world.js';
 import { Soldier, DIFFICULTY } from './soldier.js';
 import { NavGrid } from './nav.js';
 import { Car } from './vehicle.js';
@@ -1268,7 +1268,7 @@ export class Campaign {
     if (show && wp) {
       const d = Math.hypot(wp.x - pl.pos.x, wp.z - pl.pos.z);
       if (d < 12 && !pl.riding) { this.waypoint = null; g.hud.toast('Waypoint reached'); }
-      else pin(wp.x, g.world.heightAt(wp.x, wp.z) + 3, wp.z, 'way', `${Math.round(d)}m`, true);
+      else pin(wp.x, Math.max(g.world.heightAt(wp.x, wp.z), SEA) + 3, wp.z, 'way', `${Math.round(d)}m`, true);
     }
     if (show && g.world.berth) g.world.berth.pins(pl).forEach(([p], i) => pin(p.x, p.y + 0.7, p.z, 'task', '', i === 0)); // (a diamond says enough)
     for (; n < this.pins.length; n++) style(this.pins[n], 'display', 'none');

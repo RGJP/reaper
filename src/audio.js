@@ -647,6 +647,7 @@ export class Audio {
     this._tone(this.master, t, 0.12, 600, 600, 0.2, 'square');
     this._tone(this.master, t + 0.1, 0.25, 900, 900, 0.2, 'square');
   }
+  blip() { if (this.ctx) this._sample('c4_beep', this.master, this.ctx.currentTime, 0.1, { vary: 0 }); } // an objective's beacon, on the open map
   click() { if (this.ctx) this._tone(this.master, this.ctx.currentTime, 0.03, 2000, 1500, 0.1, 'square'); }
   // mechanical gun sounds, timed by the reload animation
   _clack(at, freq, vol, dur = 0.05) {
