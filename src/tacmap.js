@@ -208,9 +208,9 @@ export class TacMap {
     if (bk && bk !== g.player.ride && g.player.alive) { const x = X(bk.pos.x), y = Y(bk.pos.z), r = full ? 6 : 4.5; ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#000'; ctx.font = `bold ${r * 1.5}px Arial`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('B', x, y + 0.5); ctx.textBaseline = 'alphabetic'; }
 
     // a man: a dot with a wedge showing which way he faces
-    const R = full ? 3.4 : 2.7, man = (x, y, yaw, col, a = 1) => {
-      const ax = -Math.sin(yaw), ay = -Math.cos(yaw); ctx.globalAlpha = a * 0.6; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(x, y, R + 1.2, 0, 7); ctx.fill(); ctx.globalAlpha = a; ctx.fillStyle = col;
-      ctx.beginPath(); ctx.moveTo(x + ax * (R + 4), y + ay * (R + 4)); ctx.lineTo(x - ay * R, y + ax * R); ctx.lineTo(x + ay * R, y - ax * R); ctx.closePath(); ctx.fill(); ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+    const R = full ? 3.4 : 1.8, Q = full ? 4 : 2.6, man = (x, y, yaw, col, a = 1) => {
+      const ax = -Math.sin(yaw), ay = -Math.cos(yaw); ctx.globalAlpha = a * 0.6; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(x, y, R + (full ? 1.2 : 0.8), 0, 7); ctx.fill(); ctx.globalAlpha = a; ctx.fillStyle = col;
+      ctx.beginPath(); ctx.moveTo(x + ax * (R + Q), y + ay * (R + Q)); ctx.lineTo(x - ay * R, y + ax * R); ctx.lineTo(x + ay * R, y - ax * R); ctx.closePath(); ctx.fill(); ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
     };
     if (g.mate && g.mate.on && !g.player.riding) man(X(g.mate.pos.x), Y(g.mate.pos.z), g.mate.yaw, '#8fe0c8');
     // marked enemies stay on the map until they are dead. Steady red: going about his business. Yellow: investigating
@@ -236,8 +236,8 @@ export class TacMap {
       const there = focus && C.dist(focus) < focus.poi.half + 25, marks = there ? focus.tasks.filter((k) => !k.done).map((k) => (k.kind === 'boss' ? focus.boss : k.pos)) : [lit.poi];
       if (there && cur && cur !== focus) marks.push(cur.poi);
       for (const p of marks) {
-        if (!p) continue; const q = rim(X(p.x), Y(p.z), full ? 16 : 10), r = full ? 9 : 5.5;
-        ctx.lineWidth = full ? 6 : 4.4; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, 7); ctx.stroke(); ctx.lineWidth = full ? 3 : 2.2; ctx.strokeStyle = `rgb(${AMBER})`; ctx.stroke();
+        if (!p) continue; const q = rim(X(p.x), Y(p.z), full ? 16 : 9), r = full ? 9 : 3.4;
+        ctx.lineWidth = full ? 6 : 3; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, 7); ctx.stroke(); ctx.lineWidth = full ? 3 : 1.5; ctx.strokeStyle = `rgb(${AMBER})`; ctx.stroke();
         ctx.fillStyle = `rgb(${AMBER})`; ctx.beginPath(); ctx.arc(q.x, q.y, r * 0.4, 0, 7); ctx.fill(); notch(q, r + 3, `rgb(${AMBER})`);
       }
     }
