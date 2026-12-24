@@ -627,6 +627,9 @@ export class Audio {
     const key = id === 'pistol' ? (this.has('pistol') ? 'pistol' : 'smg') : id, distant = !isPlayer && d > 70;
     const rate = id === 'pistol' && !this.has('pistol') ? 1.08 : 1; // (the SMG's, pitched up, if the M9's own is missing)
     const delay = isPlayer ? 0 : Math.min(2.4, d / SPEED_OF_SOUND); // at long range the round is there well before the bang
+    if (id === 'hmg' && this.has('e_rifle')) { // the heavy machine gun on the roof: a big rifle's report, deeper and cut short
+      this._sample('e_rifle', node, t, 1.5, { rate: 0.74, vary: 0.02, lp: 9000, dur: 0.6 }); return;
+    }
     if (id.startsWith('e_') && this.has(id)) { // an enemy's gun, unsilenced: the crack close by, more and more only the boom of it with distance
       const big = { e_ak: 1.1, e_car: 1, e_smgx: 0.85, e_rifle: 1.35 }[id];
       this._sample(id, node, t + delay, 3.6 * big, { lp: Math.max(900, 19000 * Math.exp(-d / 95)), vary: 0.025, bright: d < 60 ? BRIGHT[id] : 0 });

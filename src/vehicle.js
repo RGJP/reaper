@@ -328,13 +328,22 @@ let tyre = null;
 export function hullOf([main, fine]) {
   const hull = lodded(new THREE.Mesh(main, vertexMat), 0.03), bits = lodded(new THREE.Mesh(fine, vertexMat), 0.03); hull.castShadow = hull.receiveShadow = bits.receiveShadow = true; hull.add(bits); hull.userData.bits = bits; return hull;
 }
+// The gun on the roof: a ring that turns, with its shields, and in it the machine gun, which tips about its pintle.
+const RING = [0, 2.3, 0.2], PIN = [0, 2.46, 0.02], tops = new Map();
 function carMesh(paint) {
-  if (!hulls.has(paint)) hulls.set(paint, twoParts(paint === 'tan' ? jeepBody(COL.tan, COL.tanDark) : jeepBody(COL.olive, COL.oliveDark)).map((g) => withLods(dusty(bakeGeometry(g)), HULL)));
+  if (!hulls.has(paint)) {
+    const top = [new THREE.Group(), new THREE.Group()], g = paint === 'tan' ? jeepBody(COL.tan, COL.tanDark, null, top) : jeepBody(COL.olive, COL.oliveDark, null, top);
+    hulls.set(paint, twoParts(g).map((g) => withLods(dusty(bakeGeometry(g)), HULL)));
+    tops.set(paint, top.map((g, i) => { const o = i ? PIN : RING, q = dusty(bakeGeometry(g)); q.translate(-o[0], -o[1], -o[2]); return withLods(q, HULL); }));
+  }
   if (!tyre) { const t = new THREE.Group(); wheel(t, JEEP.wheelR, 0.36, 0, 0, 0); tyre = withLods(dusty(bakeGeometry(t), -JEEP.wheelR), HULL); }
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const hull = hullOf(hulls.get(paint)); body.add(hull);
   const wheels = JEEP.wheels.map(([x, z]) => { const m = lodded(new THREE.Mesh(tyre, vertexMat), 0.03); m.position.set(x, JEEP.wheelR, z); m.rotation.order = 'YXZ'; m.castShadow = true; body.add(m); return m; });
-  return { root, body, hull, wheels, cab: jeepCab(body) };
+  const [tg, gg] = tops.get(paint).map((q) => { const m = lodded(new THREE.Mesh(q, vertexMat), 0.03); m.castShadow = m.receiveShadow = true; return m; }), ring = new THREE.Group(), gun = new THREE.Group(), muzzle = new THREE.Object3D(), stand = new THREE.Object3D();
+  ring.position.set(...RING); body.add(ring); ring.add(tg, gun, stand); gun.position.set(0, PIN[1] - RING[1], PIN[2] - RING[2]); gun.add(gg, muzzle); muzzle.position.set(0, 0.06, -1.62);
+  stand.position.set(0, -1.07, 0.5); // (where the gunner stands, inside on the step under the hatch)
+  return { root, body, hull, wheels, cab: jeepCab(body), turret: { ring, gun, muzzle, stand, slide: gg } };
 }
 
 export class Car extends Wheels {

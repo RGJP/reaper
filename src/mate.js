@@ -30,6 +30,7 @@ const NEAR = 130; // how far off he joins a fight
 const FREE = 8; // seconds he may go on shooting after the player was last shot at
 const RUN = 7.7, APART = 1.0; // (rad: the least there is between the way he faces and the way the player does)
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _sc = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+const _e = new THREE.Vector3(), _q = new THREE.Quaternion(), ROOF = { near: 5, far: 120 }; // metres: what he takes on from the roof of the 4x4
 const _off = new THREE.Matrix4(), _m = new THREE.Matrix4();
 const R = Math.random, rnd = (a, b) => a + R() * (b - a), any = (L) => L[(R() * L.length) | 0];
 
@@ -515,13 +516,59 @@ export class Mate extends Actor {
       this.seat = b; this.setHeld(null); this.climb = this.vault = null; this.prone = this.crouch = false; this.trail.length = 0; this.marks.length = 0;
     }
     this.pos.copy(b.pos); this.vel.copy(b.vel); this.yaw = b.yaw; this.onGround = true; this.look = 0;
-    s.riding = true; s.steer = 0; s.weapon = 'none'; s.seat = b.boat ? 'crew' : b.heli || b.car ? 'pass' : null; s.climb = null; s.vault = null; s.prone = false; s.sprint = false; s.ready = 0; this.recoil = 0;
+    s.riding = true; s.steer = 0; s.weapon = 'none'; s.seat = b.mesh.turret ? 'gun' : b.boat ? 'crew' : b.heli || b.car ? 'pass' : null; if (b.mesh.turret) this.gunner(dt, b); s.climb = null; s.vault = null; s.prone = false; s.sprint = false; s.ready = 0; this.recoil = 0;
     this.model.root.visible = true; this.updateModel(dt);
     const cab = b.mesh.cab;
     if (b.heli) { const q = b.mesh.seat; q.updateWorldMatrix(true, false); _m.copy(q.matrixWorld).multiply(_off.makeTranslation(-2 * q.position.x, 0, 0)); _m.decompose(this.model.root.position, this.model.root.quaternion, _sc); this.model.body.rotation.set(0, 0, 0); }
+    else if (b.mesh.turret) sit(b.mesh.turret.stand, this.model);
     else if (cab && cab.seats) sit(cab.seats[1], this.model);
     else { placeRider(b, this.model); this.model.root.position.x += Math.sin(b.yaw) * 0.36; this.model.root.position.z += Math.cos(b.yaw) * 0.36; this.model.root.position.y += 0.05; }
     return true;
+  }
+  // On the roof of the 4x4, with the heavy machine gun. He only ever fires on men who are already in a fight with the player, so
+  // a quiet approach stays quiet; short bursts, walked in, with a pause to look between them. It keeps heads down more than it
+  // kills: one round of a burst can strike home and most bursts do not, and after a man is down he takes his time over the next.
+  gunner(dt, b) {
+    const g = this.game, T = b.mesh.turret, s = this.animState, G = this.mg && this.mg.car === b ? this.mg : (this.mg = { car: b, yaw: T.ring.rotation.y, pitch: 0, left: 0, cd: 1.2, foeT: 0, foe: null, kick: 0, scan: 0, scanT: 0, rest: 0 });
+    b.mesh.root.updateMatrixWorld(true); T.gun.getWorldPosition(_a); const pivot = (G.pivot || (G.pivot = new THREE.Vector3())).copy(_a);
+    if (G.foe && !G.foe.alive) { G.foe = null; G.foeT = Math.max(G.foeT, 0.5); G.left = 0; G.rest = g.time + rnd(3.2, 5.5); if (R() < 0.6) this.say(any(['He\u2019s down.', 'Target down.', 'Got him.'])); }
+    if ((G.foeT -= dt) <= 0) {
+      G.foeT = 0.4; let best = null, bs = 1e9; const was = G.foe;
+      for (const q of g.bots) {
+        if (!q.alive || q.mode !== 'ground' || q.state !== 'combat') continue;
+        const d = q.pos.distanceTo(pivot); if (d > ROOF.far || d < ROOF.near) continue;
+        const sc = d - (q.visible ? 30 : 0) - (q === was ? 25 : 0); if (sc < bs && this.inView(pivot, q)) { bs = sc; best = q; }
+      }
+      if (best !== was) { G.foe = best; G.left = 0; if (best) { G.cd = Math.max(G.cd, rnd(0.6, 1.1)); if (g.time - (G.metAt ?? -99) > 12) this.say(`Contact, ${bearing(best.pos, g.player.pos)}. On the gun.`); G.metAt = g.time; } }
+    }
+    // where it is wanted, as the car has it: on him, or slowly from side to side over the bonnet
+    let yaw, pitch = 0; const f = G.foe;
+    if (f) {
+      f.chest(_b); const tof = _b.distanceTo(pivot) / WEAPONS.hmg.mv; _b.x += f.vel.x * tof; _b.z += f.vel.z * tof;
+      _d.copy(_b).sub(pivot).applyQuaternion(_q.copy(b.mesh.body.getWorldQuaternion(_q)).invert()); yaw = Math.atan2(-_d.x, -_d.z); pitch = Math.atan2(_d.y, Math.hypot(_d.x, _d.z));
+    } else { if ((G.scanT -= dt) <= 0) { G.scanT = rnd(2.2, 4.5); G.scan = rnd(-0.6, 0.6); } yaw = G.scan; }
+    const off = angleWrap(yaw - G.yaw), top = f ? 2.4 : 0.6; G.yaw = angleWrap(G.yaw + clamp(off * (1 - Math.exp(-7 * dt)), -top * dt, top * dt));
+    G.pitch = damp(G.pitch, clamp(pitch, -0.24, 0.6), 8, dt); G.kick *= Math.exp(-18 * dt);
+    T.ring.rotation.y = G.yaw; T.gun.rotation.x = G.pitch + G.kick * 0.012; T.slide.position.z = G.kick * 0.03;
+    // his hands stay on the grips: 0.4 behind the pintle, as the figure standing on the step has it
+    s.grip = [T.gun.position.y - T.stand.position.y + 0.04 - Math.sin(G.pitch) * 0.4, T.gun.position.z - T.stand.position.z + Math.cos(G.pitch) * 0.4 + G.kick * 0.03]; s.lay = G.pitch;
+    G.cd -= dt; if (!f || g.time < G.rest || G.cd > 0 || Math.abs(angleWrap(yaw - G.yaw)) > 0.05 || Math.abs(clamp(pitch, -0.24, 0.6) - pitch) > 0.02) return;
+    const d = _b.distanceTo(pivot);
+    if (!(G.left > 0)) { // a new burst: how long, and whether any of it will strike him
+      if (!this.inView(pivot, f)) { G.cd = 0.4; return; }
+      G.left = G.n = 4 + ((R() * 2) | 0); G.way = R() < 0.5 ? -1 : 1;
+      const p = clamp(0.5 - d / 260, 0.16, 0.44) * (1 - 0.45 * clamp(Math.abs(b.speed) / 14, 0, 1)) * (Math.hypot(f.vel.x, f.vel.z) > 2 ? 0.7 : 1); G.hit = R() < p ? 1 + ((R() * 3) | 0) : 0; // (how many rounds from the end the one that does is)
+      g.campaign.noise(pivot, 85, true); // (nobody within earshot mistakes it for anything else)
+    }
+    b.mesh.root.updateMatrixWorld(true); T.muzzle.getWorldPosition(_a); if (G.left !== G.hit) { const out = G.way * rnd(0.75, 1.1 + G.left * 0.3); _c.subVectors(_b, _a).cross(UP).normalize(); _b.addScaledVector(_c, out); _b.y += rnd(-1.1, 0.35); }
+    _d.copy(_b).sub(_a).normalize();
+    const by = G.by || (G.by = { isPlayer: false, mate: true, suppressed: false, alive: true, name: MATE, pos: this.pos, vel: b.vel, model: { muzzle: T.muzzle, root: b.mesh.root }, muzzle: (o) => T.muzzle.getWorldPosition(o) });
+    fireWeapon(g, by, _a.clone(), _d.clone(), { id: 'hmg', rarity: 0 }, { zero: d, tracer: G.left === G.n || G.left === 1 });
+    G.kick = 1; G.left--; G.cd = G.left > 0 ? 1 / WEAPONS.hmg.rate : rnd(1.5, 2.6);
+  }
+  // Can he see him from up there?
+  inView(from, b) {
+    b.chest(_e); _d.copy(_e).sub(from); const l = _d.length(); return !this.game.physics.raycast(from, _d.divideScalar(l || 1), l - 0.3, seeThrough) && !this.game.campaign.smokeBlocks(from, _e);
   }
   // Out of a boat: over the other side from the player, onto his feet where he can stand.
   leaveBoat(b) {

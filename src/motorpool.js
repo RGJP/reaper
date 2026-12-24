@@ -84,7 +84,8 @@ const flap = (g, x, y, z) => { box(g, COL.black, 0.36, 0.34, 0.014, x, y, z, 0.0
 // ---------------- the armoured 4x4, about 5.4 m long ----------------
 const LEAN = (y) => 0.985 - Math.max(0, y - 1.46) * 0.17; // its cabin leans in toward the roof
 // doors: two groups for the front doors, left and right, to be drawn apart so that they can open (see doorsOf)
-export function jeepBody(c = COL.tan, dark = COL.tanDark, doors = null) {
+// top: two groups for what turns on the roof ring and for the gun that tips up and down in it, to be drawn apart (see vehicle.js)
+export function jeepBody(c = COL.tan, dark = COL.tanDark, doors = null, top = null) {
   const g = new THREE.Group(), WX = -0.45, R = 0.61, AY = 0.5;
   chassis(g, -2.45, 2.5, 0.62, 0.95, [-1.62, 1.6], 0.52);
   // the engine under a crowned bonnet, wings either side of it cut round the wheels, a flared lip over each
@@ -138,11 +139,12 @@ export function jeepBody(c = COL.tan, dark = COL.tanDark, doors = null) {
   for (const [x, z, l] of [[-0.8, 1.32, 1.9], [0.8, 1.32, 1.5]]) { cyl(g, COL.black, 0.03, 0.045, 0.12, x, 2.24, z - 0.12, 0, 0, 0, 10); rod(g, COL.black, 0.007, [x, 2.28, z - 0.12], [x, 2.28 + l, z + 0.08], 5); }
   // roof ring, its armoured shields and the machine gun
   cyl(g, dark, 0.5, 0.54, 0.07, 0, 2.255, 0.2, 0, 0, 0, 28); put(g, new THREE.TorusGeometry(0.49, 0.026, 6, 28), COL.black, 0, 2.3, 0.2, PI / 2); for (let i = 0; i < 12; i++) { const a = i / 12 * PI * 2; cyl(g, COL.steel, 0.012, 0.012, 0.02, Math.cos(a) * 0.52, 2.296, 0.2 + Math.sin(a) * 0.52, 0, 0, 0, 6); }
+  const [T, G] = top || [g, g];
   for (const s of [-1, 1]) {
-    slab(g, c, [[-0.2, 2.31], [0.52, 2.31], [0.5, 2.62], [0.3, 2.74], [-0.14, 2.74]], s * 0.45, s * 0.485, 0.01); slab(g, COL.glass, [[0.0, 2.5], [0.24, 2.5], [0.24, 2.64], [0.0, 2.64]], s * 0.445, s * 0.49, 0.004); beam(g, c, 0.36, 0.035, [s * 0.29, 2.31, -0.27], [s * 0.27, 2.75, -0.17]); beam(g, COL.glass, 0.2, 0.045, [s * 0.29, 2.52, -0.225], [s * 0.285, 2.66, -0.193]); beam(g, dark, 0.03, 0.03, [s * 0.47, 2.31, -0.24], [s * 0.45, 2.74, -0.15]);
+    slab(T, c, [[-0.2, 2.31], [0.52, 2.31], [0.5, 2.62], [0.3, 2.74], [-0.14, 2.74]], s * 0.45, s * 0.485, 0.01); slab(T, COL.glass, [[0.0, 2.5], [0.24, 2.5], [0.24, 2.64], [0.0, 2.64]], s * 0.445, s * 0.49, 0.004); beam(T, c, 0.36, 0.035, [s * 0.29, 2.31, -0.27], [s * 0.27, 2.75, -0.17]); beam(T, COL.glass, 0.2, 0.045, [s * 0.29, 2.52, -0.225], [s * 0.285, 2.66, -0.193]); beam(T, dark, 0.03, 0.03, [s * 0.47, 2.31, -0.24], [s * 0.45, 2.74, -0.15]);
   }
-  soft(g, COL.black, 0.11, 0.15, 0.62, 0, 2.5, 0.02, 0.015); soft(g, COL.black, 0.12, 0.05, 0.3, 0, 2.595, 0.02, 0.012); cyl(g, COL.black, 0.04, 0.04, 0.42, 0, 2.52, -0.5, PI / 2, 0, 0, 12); for (let i = 0; i < 5; i++) for (const a of [0, PI / 2]) cyl(g, '#0e0f0f', 0.011, 0.011, 0.084, 0, 2.52, -0.36 - i * 0.07, 0, 0, a, 6); cyl(g, COL.black, 0.02, 0.022, 0.8, 0, 2.52, -1.08, PI / 2, 0, 0, 10); cyl(g, COL.black, 0.031, 0.026, 0.13, 0, 2.52, -1.52, PI / 2, 0, 0, 10);
-  for (const s of [-1, 1]) { rod(g, COL.black, 0.014, [s * 0.04, 2.5, 0.33], [s * 0.09, 2.5, 0.42], 6); rod(g, COL.black, 0.018, [s * 0.09, 2.42, 0.42], [s * 0.09, 2.58, 0.42], 7); } soft(g, COL.oliveDark, 0.15, 0.2, 0.28, 0.17, 2.44, 0.04, 0.012); pipe(g, '#8a6f38', 0.02, [[0.13, 2.53, 0.04], [0.09, 2.57, 0.03], [0.04, 2.54, 0.02]], 5, 5); rod(g, COL.black, 0.03, [0, 2.3, 0.02], [0, 2.43, 0.02], 8);
+  soft(G, COL.black, 0.11, 0.15, 0.62, 0, 2.5, 0.02, 0.015); soft(G, COL.black, 0.12, 0.05, 0.3, 0, 2.595, 0.02, 0.012); cyl(G, COL.black, 0.04, 0.04, 0.42, 0, 2.52, -0.5, PI / 2, 0, 0, 12); for (let i = 0; i < 5; i++) for (const a of [0, PI / 2]) cyl(G, '#0e0f0f', 0.011, 0.011, 0.084, 0, 2.52, -0.36 - i * 0.07, 0, 0, a, 6); cyl(G, COL.black, 0.02, 0.022, 0.8, 0, 2.52, -1.08, PI / 2, 0, 0, 10); cyl(G, COL.black, 0.031, 0.026, 0.13, 0, 2.52, -1.52, PI / 2, 0, 0, 10);
+  for (const s of [-1, 1]) { rod(G, COL.black, 0.014, [s * 0.04, 2.5, 0.33], [s * 0.09, 2.5, 0.42], 6); rod(G, COL.black, 0.018, [s * 0.09, 2.42, 0.42], [s * 0.09, 2.58, 0.42], 7); } soft(G, COL.oliveDark, 0.15, 0.2, 0.28, 0.17, 2.44, 0.04, 0.012); pipe(G, '#8a6f38', 0.02, [[0.13, 2.53, 0.04], [0.09, 2.57, 0.03], [0.04, 2.54, 0.02]], 5, 5); rod(T, COL.black, 0.03, [0, 2.3, 0.02], [0, 2.43, 0.02], 8);
   return g;
 }
 export function jeepGlass() {
