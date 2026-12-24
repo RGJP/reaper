@@ -23,6 +23,7 @@ const ADS_RATE = { pistol: 16, smg: 14, ar: 11.5, sniper: 8.5 }; // heavier guns
 // walking pace down the sights, m/s, by how heavy the gun is (jogging is 4.5); crouched, 30% less
 const ADS_SPEED = { pistol: 4.0, smg: 3.6, ar: 2.9, sniper: 2.2 };
 const COIN = { kind: 'coin', id: 'coin' }; // a spent case, to throw for its sound: there are always more in his pocket
+const TO_SEAT = { down: (c) => c === 'KeyW', hit: () => false, mouse: { l: false, r: false }, mPressed: { l: false, r: false }, dx: 0, dy: 0, wheel: 0 }; // walking over to a log to sit down
 const REST_INPUT = { down: () => false, hit: () => false, mouse: { l: false, r: false }, mPressed: { l: false, r: false }, dx: 0, dy: 0, wheel: 0 };
 // a rest at a bivouac: the camera drifts round him for a while, the screen goes to black (a hint that time
 // has passed, though none has) and comes back on him up and ready
@@ -175,11 +176,12 @@ export class Player extends Actor {
   // Sit down at a bivouac for a few seconds; `done` (the healing and resupply) runs once he is back up.
   startRest(done) {
     if (this.rest) return;
-    this.rest = { t: 0, dur: REST_TIME, done, yaw: this.yaw };
+    const off = (s) => Math.hypot(s.x - this.pos.x, s.z - this.pos.z), seat = (this.game.world.seats || []).reduce((a, s) => (off(s) < (a ? off(a) : 7) ? s : a), null); // the nearest log at the fire
+    this.rest = { t: 0, dur: REST_TIME, done, yaw: this.yaw, seat, sat: !seat, walk: 0 };
     this.adsT = 0; this.crouch = this.prone = this.sprinting = false; this.coinAim = this.fragAim = false; this.vel.x = this.vel.z = 0;
   }
   endRest(r) {
-    r.done();
+    r.done(); if (r.seat) { this.pos.x -= Math.sin(r.yaw) * 0.55; this.pos.z -= Math.cos(r.yaw) * 0.55; } // (up, and a step clear of the log)
     // and on his feet, a fresh magazine into the gun in hand
     const h = this.held();
     if (h && h.kind === 'weapon') { const cal = WEAPONS[h.id].cal; this.res[cal] += h.mag; h.mag = 0; this.restReload = true; }
@@ -649,7 +651,13 @@ export class Player extends Actor {
       const r = this.rest; r.t += dt; input = REST_INPUT; g.hud.prompt(null);
       if (!this.alive || g.time - this.attackedAt < 0.3) { this.rest = null; g.hud.unblack(0.3); if (this.alive) g.hud.toast('Rest interrupted', 2); }
       else if (r.t >= r.dur) { this.rest = null; this.endRest(r); g.hud.unblack(REST.back); }
-      else { const k = clamp((r.t - REST.orbit) / REST.fade, 0, 1); g.hud.blackout(k * k * (3 - 2 * k)); }
+      else if (!r.sat) { // over to the log first
+        const S = r.seat, dx = S.x - this.pos.x, dz = S.z - this.pos.z, near = (a) => this.yaw + Math.atan2(Math.sin(a - this.yaw), Math.cos(a - this.yaw)); r.t = 0; r.walk += dt;
+        if (Math.hypot(dx, dz) > 0.45 && r.walk < 2.5) { const to = near(Math.atan2(-dx, -dz)); if (Math.abs(to - this.yaw) < 0.7) input = TO_SEAT; this.yaw = damp(this.yaw, to, 10, dt); }
+        else { r.sat = true; r.from = { x: this.pos.x, z: this.pos.z, yaw: this.yaw }; r.yaw = near(S.yaw); }
+      }
+      else { const k = clamp((r.t - REST.orbit) / REST.fade, 0, 1); g.hud.blackout(k * k * (3 - 2 * k));
+        if (r.from) { const u = clamp(r.t / 0.5, 0, 1), q = u * u * (3 - 2 * u); this.pos.x = lerp(r.from.x, r.seat.x, q); this.pos.z = lerp(r.from.z, r.seat.z, q); this.yaw = lerp(r.from.yaw, r.yaw, q); this.vel.x = this.vel.z = 0; } } // round to the fire and down onto it
     }
     if (!this.alive || this.riding) endSwim(this);
     if (!this.alive) { if (this.drag) this.dropBody(); this.finisher = null; this.climb = null; this.animState.climb = null; this.animState.grab = 0; this.prone = this.animState.prone = false; this.vault = null; this.model.body.rotation.x = this.model.body.rotation.z = 0; if (this.riding) this.dismount(); this.vel.set(0, 0, 0); this.updateModel(dt); this.updateCamera(dt); return; }
@@ -800,7 +808,7 @@ export class Player extends Actor {
     else if (!this.chute) { g.hud.prompt(null); g.hud.progress(null); }
     // sat down for the rest: down a moment after it starts, and back on his feet while the screen is black
     this.stepFlip(dt);
-    if (this.rest) this.task = this.rest.t > 0.05 && this.rest.t < REST.orbit + REST.fade ? { kind: 'rest', t: this.rest.t / this.rest.dur, time: this.rest.t } : null;
+    if (this.rest) this.task = this.rest.t > 0.05 && this.rest.t < REST.orbit + REST.fade ? { kind: 'rest', seat: !!this.rest.seat, t: this.rest.t / this.rest.dur, time: this.rest.t } : null;
 
     this.animState.grab = this.finisher ? (this.finisher.talk ? Math.min(this.finisher.t, 0.3) : this.finisher.t) / TAKEDOWN : 0;
     this.animState.weapon = this.finisher ? 'none' : (this.held() ? (this.held().kind === 'weapon' ? 'rifle' : 'item') : 'none');

@@ -1385,11 +1385,12 @@ export class World {
       fl.position.set(x, y + 0.05, z); fl.rotation.y = (i * Math.PI) / 3; fl.renderOrder = 61; this.scene.add(fl);
     }
     if (!this.flameTick) { this.flameTick = true; this.animated.push((t) => { this.flameT.value = t; }); }
-    // log benches
+    // log benches round it, each lying side on to the fire, so that whoever sits on one faces it
     for (let i = 0; i < 3; i++) {
-      const a = (i / 3) * Math.PI * 2 + 0.4, bx = x + Math.cos(a) * 3.2, bz = z + Math.sin(a) * 3.2;
+      const a = (i / 3) * Math.PI * 2 + 0.4, bx = x + Math.cos(a) * 2.35, bz = z + Math.sin(a) * 2.35;
       const by = this.heightAt(bx, bz);
-      this.fmesh({ x: bx, z: bz, y: by, rot: 0 }, new THREE.CylinderGeometry(0.3, 0.3, 2.2, 8), 0, 0.3, 0, this.mats.wood, 0, -a, Math.PI / 2);
+      this.fmesh({ x: bx, z: bz, y: by, rot: 0 }, new THREE.CylinderGeometry(0.24, 0.24, 1.9, 10), 0, 0.2, 0, this.mats.wood, 0, Math.PI / 2 - a, Math.PI / 2);
+      (this.seats || (this.seats = [])).push({ x: bx, z: bz, yaw: Math.atan2(bx - x, bz - z) }); // (and the way he faces)
     }
   }
   silo(x, z) {

@@ -88,6 +88,9 @@ export class HealAnim {
 
   // Sat at a bivouac: forearms resting on the knees, hands hanging loose over them.
   rest(use, k) {
+    if (use.seat) { // on a log at the fire: both hands held out to it, shifting a little
+      for (const i of [0, 1]) this.reach(i, _t.set((i ? 1 : -1) * (0.12 + 0.015 * Math.sin(use.time * 1.1 + i)), 0.2 + 0.02 * Math.sin(use.time * 0.8 + i * 2), -0.44), i ? 1 : -1, -0.7, -0.1, k); return;
+    }
     for (const i of [0, 1]) {
       this.m.kn[i].getWorldPosition(_t); this.m.torso.worldToLocal(_t);
       _t.y += 0.06; _t.z -= 0.08; _t.x *= 0.85; // just past the knee, over the shin
