@@ -134,6 +134,7 @@ export class Loot {
     grids.forEach((G, i) => {
       const p = pois[i], n = G.n, seen = new Uint8Array(n * n), q = [], D = [1, -1, n, -n]; const edge = (k) => { const x = k % n, z = Math.floor(k / n); return x < 1 || z < 1 || x >= n - 1 || z >= n - 1; };
       for (let k = 0; k < n * n; k++) if (edge(k) && G.free[k]) { seen[k] = 1; q.push(k); }
+      if (p.sea) { const k = G.cell(p.base.loops[0][0].x, p.base.loops[0][0].z); if (k >= 0) { seen[k] = 1; q.push(k); } } // (a rig is come up to by its ladders, not across the edge of the map of it)
       while (q.length) { const c = q.pop(); if (edge(c) && q.length > n * 8) continue; for (const d of D) { const k = c + d; if (k < 0 || k >= n * n || seen[k] || !G.free[k] || Math.abs((k % n) - (c % n)) > 1 || !G.step(c, k)) continue; seen[k] = 1; q.push(k); } }
       const at = near.filter((s) => Math.abs(s.x - p.x) < p.half && Math.abs(s.z - p.z) < p.half), all = [];
       for (let k = 0; k < n * n; k++) {

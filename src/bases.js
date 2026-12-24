@@ -6,7 +6,7 @@ import { shatter } from './debris.js';
 import * as THREE from 'three';
 import { HULL, lodded, withLods } from './lod.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { bakeGeometry, vertexMat, painted } from './merge.js';
+import { bakeGeometry, vertexMat } from './merge.js';
 import { basket, mesh, razor, trunk } from './yardworks.js';
 import * as P from './props.js';
 import { leave, ready, shapeOf } from './hulk.js';
@@ -15,12 +15,14 @@ import { dress } from './surface.js';
 import { buildPort } from './port.js';
 import { tyre } from './portparts.js';
 import { buildAirbase } from './airbase.js';
+import { buildRigs } from './oilrig.js';
 
 const { COL } = P;
 export const LANE = 5; // half-width of the clear lanes
 dress(P.paint('#3c3f40'), 'paint', { tile: 0.8 }); // the cage door's bars, which swing on their own
 const burnt = dress(new THREE.MeshLambertMaterial({ color: '#3a3531' }), 'chipped', { tile: 1.6 }); // what is left of a blown-up target
 
+let genGeo = null;
 const KINDS = {
   fob: { wall: 'hesco', mods: ['hq', 'barracks', 'motor', 'heli'], towers: 2, tasks: ['boss', 'hack', 'heli', 'rescue'] },
   fort: { wall: 'twall', mods: ['hq', 'sam', 'barracks', 'ammo'], towers: 3, tasks: ['boss', 'sam', 'rescue'] },
@@ -31,6 +33,7 @@ const KINDS = {
   outpost: { wall: 'hesco', mods: ['hq', 'ammo', 'tents', 'mast'], towers: 1, tasks: ['hack', 'ammo', 'rescue'] },
   port: { wall: 'block', mods: [], towers: 0, tasks: ['comms', 'hack', 'subs'], port: true }, // (not laid out in quarters: port.js)
   airbase: { wall: 'fence', mods: [], towers: 4, tasks: ['boss', ...Array.from({ length: 9 }, (_, i) => `air${i + 1}`), 'heli'], air: true }, // (nor is this: airbase.js)
+  rig: { wall: 'none', mods: [], towers: 0, tasks: ['rig1', 'rig2', 'rig3', 'hack'], sea: true }, // (nor these, which stand in the sea: oilrig.js)
 };
 // What each site of the operation is for: its own objectives, and at the airstrip the last shells
 // stacked where one hangar would be. (The story behind them is in story.js.)
@@ -94,9 +97,9 @@ export function buildBase(W, p) {
       W.tag(() => parts.forEach((q, i) => { W._fine = i === 1; q.updateWorldMatrix(true, true); q.traverse((o) => { if (o.isMesh) W.part(o.geometry.clone().applyMatrix4(o.matrixWorld), o.material); }); })); W._dust = null; W._fine = false; return;
     }
     // a generator is its own mesh, so a burst of fire can blow it apart (see lights.js, campaign.js blowGen)
-    g.updateWorldMatrix(true, true); const geos = [];
-    g.traverse((o) => { if (o.isMesh) geos.push(painted(o.geometry, o.material, o.matrixWorld)); });
-    const m = new THREE.Mesh(mergeGeometries(geos), vertexMat); m.geometry.computeBoundingSphere(); m.castShadow = m.receiveShadow = true; W.scene.add(m); W._drawn.push(m.geometry);
+    if (!genGeo) { g.position.set(0, 0, 0); g.rotation.y = 0; genGeo = withLods(bakeGeometry(g), HULL); } // (one model for all of them)
+    const m = lodded(new THREE.Mesh(genGeo, vertexMat), 0.03); m.castShadow = m.receiveShadow = true; m.position.set(p.x + lx, y0 + ly, p.z + lz); m.rotation.y = yaw; W.scene.add(m); m.updateMatrixWorld(true);
+    { const q = new THREE.BufferGeometry(); q.setAttribute('position', genGeo.attributes.position.clone()); q.setIndex(genGeo.index); if (genGeo.attributes.lay) q.setAttribute('lay', genGeo.attributes.lay); q.applyMatrix4(m.matrixWorld); W._drawn.push(q); }
     W.cull(m, p.x + lx, p.z + lz, 8);
     slot(); (W.gens || (W.gens = [])).push({ x: p.x + lx, y: y0 + ly, z: p.z + lz, yaw, poi: p, mesh: m, hp: 1 });
   };
@@ -245,7 +248,7 @@ export function buildBase(W, p) {
   };
   const fences = [];
   const breach = [0, 1, 2, 3].find((s) => !T.has(s)); // a way in round the back
-  for (let s = 0; s < 4; s++) {
+  for (let s = 0; s < 4 && !def.sea; s++) {
     if (def.port && s === 0) continue; // (the sea)
     const [sx, sz] = SIDE[s], ext = H + (sx ? 0.6 : -0.6), end = def.port && s > 1 ? 20.5 : ext;
     if (T.has(s)) {
@@ -272,7 +275,7 @@ export function buildBase(W, p) {
   if (fences.length) { const g = mergeGeometries(fences), m = new THREE.Mesh(g, chainlink()); g.userData.cut = { size: Float32Array.from(fences, () => 9), upto: Uint32Array.from(fences, (_, i) => (i + 1) * 6) }; W.scene.add(m); W.cull(m, p.x, p.z, H * 1.4); }
 
   // concrete slabs down the lanes
-  if (!def.port && !def.air) for (let t = -H + 3; t < H - 1; t += 4) for (const ax of [0, 1]) {
+  if (!def.port && !def.air && !def.sea) for (let t = -H + 3; t < H - 1; t += 4) for (const ax of [0, 1]) {
     const gate = T.has(ax ? (t > 0 ? 2 : 3) : t > 0 ? 0 : 1);
     if (ax && Math.abs(t) < LANE || (!gate && Math.abs(t) > H * 0.7)) continue;
     for (const o of [-1.95, 1.95]) { const k = rnd(), c = snow ? ['#b4babd', '#a9b0b3', '#bcc2c4'] : desert ? ['#a29171', '#998969', '#a89778'] : ['#78756d', '#716e66', '#7f7c73']; box(c[k * 3 | 0], ax ? o : t, -0.3, ax ? t : o, ax ? 3.8 : 3.9, 0.335 + ax * 0.008, ax ? 3.9 : 3.8, false); }
@@ -616,11 +619,12 @@ export function buildBase(W, p) {
   });
   if (def.port) buildPort({ W, p, base, box, solid, round, put, lamp, post, loot, chest, bags, house, parked, paints, fenceLine, y0, f0, rnd });
   if (def.air) buildAirbase({ W, p, base, box, solid, round, put, lamp, post, loot, chest, bags, house, parked, paints, target, y0, f0, rnd, snow });
+  if (def.sea) buildRigs({ W, p, base, box, solid, round, put, lamp, post, loot, chest, bags, house, y0, f0 });
   if (inner.length) { const m = new THREE.Mesh(mergeGeometries(inner), chainlink()); W.scene.add(m); W.cull(m, p.x, p.z, H * 1.4); }
 
   // ---- corner towers and lights ----
   const corners = [[1, -1], [-1, 1], [-1, -1], [1, 1]];
-  if (!def.port) corners.forEach(([cx, cz], i) => {
+  if (!def.port && !def.sea) corners.forEach(([cx, cz], i) => {
     let lx = cx * (H - 4), lz = cz * (H - 4.6);
     if (i < def.towers) {
       // In the corner if it is free: otherwise the nearest place along either wall, and not with a leg in somebody's room.
@@ -633,8 +637,8 @@ export function buildBase(W, p) {
     } else { put(P.floodlight(7), cx * (H - 2.5), cz * (H - 2.5), Math.atan2(cx, cz)); round(cx * (H - 2.5), cz * (H - 2.5), 0.3, 7); lamp(cx * (H - 2.5), cz * (H - 2.5), Math.atan2(cx, cz), 7); }
   });
   // two parked trucks by the lanes and some clutter
-  for (const [x, z, y] of [[-LANE + 1.5, H * 0.72, 0], [LANE - 1.5, -H * 0.7, Math.PI]]) if (rnd() < 0.7 && H > 28 && !def.port && !def.air) parked(P.truck(...paints), P.TRUCK, x, z, y);
-  if (!def.port && !def.air) { bags(0, LANE + 0.5, 3.5, 0, 4); bags(0, -LANE - 0.5, 3.5, 0, 4); }
+  for (const [x, z, y] of [[-LANE + 1.5, H * 0.72, 0], [LANE - 1.5, -H * 0.7, Math.PI]]) if (rnd() < 0.7 && H > 28 && !def.port && !def.air && !def.sea) parked(P.truck(...paints), P.TRUCK, x, z, y);
+  if (!def.port && !def.air && !def.sea) { bags(0, LANE + 0.5, 3.5, 0, 4); bags(0, -LANE - 0.5, 3.5, 0, 4); }
   if (p.kind === 'airfield') for (let i = -4; i <= 4; i++) if (i) { box(COL.white, 0, 0.02, i * 9, 0.4, 0.03, 4, false); box(COL.white, i * 9, 0.02, 0, 4, 0.03, 0.4, false); }
 
   // ---- detention cell: a barred cage on a slab, with prisoners inside ----
@@ -667,7 +671,7 @@ export function buildBase(W, p) {
   // ---- the power plant: one per base, near the wall and out of the lanes; it feeds every light the base has ----
   {
     let best = null;
-    for (let i = 0; i < 1600 && !best && !def.air; i++) {
+    for (let i = 0; i < 1600 && !best && !def.air && !def.sea; i++) {
       const late = i > 600; // no room along the wall: anywhere in the yard, closer to the lanes
       const s = rnd() < 0.5 ? 1 : -1, along = (rnd() * 2 - 1) * (H - 6), inset = late ? 4 + rnd() * (H - 8) : H - 4.2 - rnd() * 4, alongX = rnd() < 0.5;
       const x = alongX ? along : s * inset, z = alongX ? s * inset : along, yaw = alongX ? 0 : Math.PI / 2;
@@ -680,7 +684,7 @@ export function buildBase(W, p) {
     }
     if (best) { put(P.powerGen(), best.x, best.z, best.yaw); const ax = best.yaw === 0; solid(best.x, best.z, ax ? 3.6 : 1.7, 2.05, ax ? 1.7 : 3.6); }
   }
-  const wantN = def.air ? 0 : Math.round((H / 36) ** 2 * 20);
+  const wantN = def.air || def.sea ? 0 : Math.round((H / 36) ** 2 * 20);
   for (let n = 0, i = 0; n < wantN && i < 400; i++) {
     const x = (rnd() * 2 - 1) * (H - 5), z = (rnd() * 2 - 1) * (H - 5), j = rnd() * junk.length | 0, big = j === 4 || j === 7; if (def.port && x > 6) continue;
     if (Math.min(Math.abs(x), Math.abs(z)) < LANE + (big ? 3.8 : 1.6)) continue;
@@ -694,8 +698,8 @@ export function buildBase(W, p) {
 
   // ---- patrols ----
   const k = H - 2.6, o = H + 7, wpt = (a) => a.map(([x, z]) => ({ x: p.x + x, z: p.z + z }));
-  if (!def.port && !def.air) base.loops.push(wpt([[k, -LANE - 1], [LANE - 1, -LANE + 1], [LANE - 1, -k], [-LANE + 1, -k], [-LANE + 1, -LANE + 1], [-k, -LANE + 1], [-k, LANE - 1], [-LANE + 1, LANE - 1], [-LANE + 1, k], [LANE - 1, k], [LANE - 1, LANE - 1], [k, LANE - 1]]));
-  if (!def.port && !def.air) base.loops.push(wpt([[o, 0], [o, o], [0, o], [-o, o], [-o, 0], [-o, -o], [0, -o], [o, -o]]));
+  if (!def.port && !def.air && !def.sea) base.loops.push(wpt([[k, -LANE - 1], [LANE - 1, -LANE + 1], [LANE - 1, -k], [-LANE + 1, -k], [-LANE + 1, -LANE + 1], [-k, -LANE + 1], [-k, LANE - 1], [-LANE + 1, LANE - 1], [-LANE + 1, k], [LANE - 1, k], [LANE - 1, LANE - 1], [k, LANE - 1]]));
+  if (!def.port && !def.air && !def.sea) base.loops.push(wpt([[o, 0], [o, o], [0, o], [-o, o], [-o, 0], [-o, -o], [0, -o], [o, -o]]));
   base.tasks = base.tasks.filter((t) => def.tasks.includes(t.kind)).sort((a, b) => def.tasks.indexOf(a.kind) - def.tasks.indexOf(b.kind)); // in the order the site lists them
   if (def.tasks.includes('boss')) base.tasks.unshift({ kind: 'boss', label: 'Eliminate the commander', done: false, pos: new THREE.Vector3(base.boss.x, base.boss.y, base.boss.z) });
 }

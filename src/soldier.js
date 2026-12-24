@@ -229,7 +229,7 @@ export class Soldier extends Actor {
       // away from it, or behind something if there is anything near enough
       const P = g.physics, a0 = Math.atan2(dz, dx); let best = null, bs = -1e9;
       for (let i = 0; i < 9; i++) {
-        const a = a0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.42, r = 6.5, x = this.pos.x + Math.cos(a) * r, z = this.pos.z + Math.sin(a) * r, y = g.world.heightAt(x, z);
+        const a = a0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.42, r = 6.5, x = this.pos.x + Math.cos(a) * r, z = this.pos.z + Math.sin(a) * r, y = g.world.floorAt(x, z);
         if (Math.abs(y - this.pos.y) > 2.2 || this.wetAt(x, z) > WADE || P.blockedAt(x, z, y, 0.4) || P.blockedAt(this.pos.x + Math.cos(a) * 1.5, this.pos.z + Math.sin(a) * 1.5, this.pos.y, 0.4)) continue;
         _e.set(p.x, p.y + 0.3, p.z); _d.set(x - p.x, y + 0.7 - _e.y, z - p.z); const l = _d.length();
         const sc = Math.hypot(x - p.x, z - p.z) + (P.raycast(_e, _d.divideScalar(l), l, seeThrough) ? 7 : 0);
@@ -253,7 +253,7 @@ export class Soldier extends Actor {
     const p = new THREE.Vector3().copy(victim.pos), knife = victim.lastHit && (victim.lastHit.cause === 'knife' || victim.lastHit.cause === 'ko');
     if (killer && killer.isPlayer && !knife) {
       const kx = killer.pos.x - victim.pos.x, kz = killer.pos.z - victim.pos.z, kd = Math.hypot(kx, kz) || 1, r = Math.min(kd, 45), a = Math.atan2(kz, kx) + (this.rng() - 0.5) * (kd < 25 ? 0.3 : 0.9);
-      p.x += Math.cos(a) * r; p.z += Math.sin(a) * r; p.y = this.game.world.heightAt(p.x, p.z);
+      p.x += Math.cos(a) * r; p.z += Math.sin(a) * r; p.y = this.game.world.floorAt(p.x, p.z);
     }
     this.shock = { t: (0.3 + this.rng() * 0.45) * this.prof.react, p, victim, quiet: !!(killer && killer.isPlayer && (knife || killer.suppressed)) };
   }
@@ -271,7 +271,7 @@ export class Soldier extends Actor {
     this.eye(_e);
     const part = (w, side, back, y) => {
       _c.set(pl.pos.x + rx * side - rz * back, pl.pos.y + y, pl.pos.z + rz * side + rx * back);
-      if (low) _c.y = Math.max(_c.y, W.heightAt(_c.x, _c.z) + 0.2);
+      if (low) _c.y = Math.max(_c.y, W.floorAt(_c.x, _c.z) + 0.2);
       return this.lineTo(_c) ? w : 0;
     };
     let n = this.lineTo(pl.eye(_c)) ? 0.28 : 0;
@@ -423,7 +423,7 @@ export class Soldier extends Actor {
     this.group.waryUntil = Math.max(this.group.waryUntil, g.time + 90);
     if (sonic) { // the crack of a round going by is not to be mistaken for anything else: he is being shot at
       const d = Math.hypot(from.x - this.pos.x, from.z - this.pos.z), r = Math.min(d, 60), a = Math.atan2(from.z - this.pos.z, from.x - this.pos.x) + (this.rng() - 0.5) * 0.7;
-      const p = new THREE.Vector3(this.pos.x + Math.cos(a) * r, 0, this.pos.z + Math.sin(a) * r); p.y = g.world.heightAt(p.x, p.z);
+      const p = new THREE.Vector3(this.pos.x + Math.cos(a) * r, 0, this.pos.z + Math.sin(a) * r); p.y = g.world.floorAt(p.x, p.z);
       this.engage(p, true); if (this.orders.type !== 'tower') this.dashToCover(4);
       return;
     }
@@ -757,7 +757,7 @@ export class Soldier extends Actor {
       if (Math.abs(f.end - f.a) < 0.1) return done();
       f.a += Math.sign(f.end - f.a) * Math.min(0.5, Math.abs(f.end - f.a)); const r = clamp(d, 13, 34);
       f.p = g.campaign.walkable(this.point.x + Math.cos(f.a) * r, this.point.z + Math.sin(f.a) * r); f.pt = 6;
-      if (g.world.inWater(f.p.x, f.p.z, g.world.heightAt(f.p.x, f.p.z))) return done();
+      if (g.world.inWater(f.p.x, f.p.z, g.world.floorAt(f.p.x, f.p.z))) return done();
     }
     this.go = { x: f.p.x, z: f.p.z, speed: this.R.run * 0.92, away: !this.visible };
     return true;
@@ -794,7 +794,7 @@ export class Soldier extends Actor {
     const toward = Math.atan2(T.z - this.pos.z, T.x - this.pos.x), d0 = Math.hypot(T.x - this.pos.x, T.z - this.pos.z);
     for (let i = 0; i < 14; i++) {
       const a = advance ? toward + (this.rng() - 0.5) * 1.8 : back ? toward + Math.PI + (this.rng() - 0.5) * 2.2 : this.rng() * Math.PI * 2, r = advance || back ? 5 + this.rng() * 10 : 1.5 + this.rng() * 10;
-      const x = this.pos.x + Math.cos(a) * r, z = this.pos.z + Math.sin(a) * r, y = g.world.heightAt(x, z);
+      const x = this.pos.x + Math.cos(a) * r, z = this.pos.z + Math.sin(a) * r, y = g.world.floorAt(x, z);
       if (advance && Math.hypot(T.x - x, T.z - z) > d0 - 4) continue; // has to gain ground
       if (Math.abs(y - this.pos.y) > 2 || P.blockedAt(x, z, y, 0.45) || this.wetAt(x, z) > WADE) continue;
       if (this.group.members.some((m) => m !== this && m.alive && (Math.hypot(m.pos.x - x, m.pos.z - z) < 1.8 || (m.cover && Math.hypot(m.cover.x - x, m.cover.z - z) < 1.8)))) continue; // taken
@@ -970,7 +970,7 @@ export class Soldier extends Actor {
     if (d <= WADE) { if (this.onGround) (this.ashore || (this.ashore = p.clone())).copy(p); return; }
     const was = this.wetAt(x0, z0), x = p.x, z = p.z;
     if (was > 1) { // in it all the same (thrown, or pushed): back to where he last stood
-      if (this.ashore) p.copy(this.ashore); else for (let r = 2, ok = false; r < 60 && !ok; r += 2) for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, u = x + Math.cos(a) * r, v = z + Math.sin(a) * r, y = this.game.world.heightAt(u, v); if (this.wetAt(u, v) > 0 || this.game.physics.blockedAt(u, v, y, 0.4)) continue; p.set(u, y, v); ok = true; break; }
+      if (this.ashore) p.copy(this.ashore); else for (let r = 2, ok = false; r < 60 && !ok; r += 2) for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, u = x + Math.cos(a) * r, v = z + Math.sin(a) * r, y = this.game.world.floorAt(u, v); if (this.wetAt(u, v) > 0 || this.game.physics.blockedAt(u, v, y, 0.4)) continue; p.set(u, y, v); ok = true; break; }
       this.vel.set(0, 0, 0); this.path = null; return;
     }
     if (d <= was) return; // on his way out

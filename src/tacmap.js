@@ -126,7 +126,7 @@ export class TacMap {
     for (const c of this.solids) {
       if (c.type === 'rock' || c.kind === 'tree' || c.kind === 'vehicle' || !(c.maxY > SEA + 0.3)) continue;
       const round = c.type === 'cyl', x = round ? c.x : (c.minX + c.maxX) / 2, z = round ? c.z : (c.minZ + c.maxZ) / 2; if (!(Math.abs(x) < HALF && Math.abs(z) < HALF)) continue;
-      const up = c.maxY - Math.max(SEA, W.heightAt(x, z)); if (up < 0.45 || c.minY > Math.max(SEA, W.heightAt(x, z)) + 2.6) continue;
+      const low = Math.max(SEA, W.floorAt(x, z)), up = c.maxY - low; if (up < 0.45 || c.minY > low + 2.6) continue;
       if (W.houses.some((h) => x > h.minX + 0.3 && x < h.maxX - 0.3 && z > h.minZ + 0.3 && z < h.maxZ - 0.3)) continue; // (furniture: the roof is over it)
       const k = up < 1.35 ? 'low' : 'wall';
       if (round) { if (c.r > 0.25 && c.r < 9) into(x, z, (s) => { s[k].moveTo(x + c.r, z); s[k].arc(x, z, c.r, 0, 7); if (k === 'wall') { s.shade.moveTo(x + c.r + 1, z + 1); s.shade.arc(x + 1, z + 1, c.r, 0, 7); } }); }
@@ -169,7 +169,8 @@ export class TacMap {
   letGo() { this.held = null; }
   holding() { // how much of the two seconds has gone by
     const h = this.held; if (!h || h.t < 0 || this.spot || this.barred || this.missions.hit(h.x, h.y) || !this.g.player.alive) return 0;
-    const p = this.at(h.x, h.y); return Math.max(Math.abs(p.x), Math.abs(p.z)) > REACH - 30 ? 0 : clamp((performance.now() - h.t) / HOLD, 0, 1);
+    const p = this.at(h.x, h.y); if (this.g.world.pois.some((q) => q.sea && !(q.base.won && q.held) && Math.hypot(p.x - q.x, p.z - q.z) < 110)) { if (performance.now() - h.t > 450 && !h.told) { h.told = true; this.g.hud.toast('No airdrop on the rigs. Go in by boat, or swim', 3); } return 0; }
+    return Math.max(Math.abs(p.x), Math.abs(p.z)) > REACH - 30 ? 0 : clamp((performance.now() - h.t) / HOLD, 0, 1);
   }
   asking() { const h = this.held; this.spot = this.at(h.x, h.y); this.held = null; this.spent = true; this.ask.classList.add('on'); this.moved = true; this.g.audio.click(); buzz(25, { kind: 'tap', pri: 1 }); }
   unask() { this.spot = null; this.ask.classList.remove('on'); this.moved = true; }

@@ -22,10 +22,11 @@ import { buildLakeLife } from './lakelife.js';
 import { buildLitter } from './litter.js';
 import { WALLS, heaps, layered, pack, trimmed, wallsFirst, withLods } from './lod.js';
 import { burn, fire, hearth } from './campfire.js';
+import { WAVES_GLSL, waveMap } from './ripples.js';
 import { STILL } from './sunshadow.js';
 import { PHONE } from './perf.js';
 import { Interiors } from './interiors.js';
-import { AIRBASE } from './story.js';
+import { AIRBASE, RIGS } from './story.js';
 import { buildOutpost } from './outpost.js';
 
 export const HALF = 800; // half the width of the height grid: the island and the sea close round it
@@ -125,6 +126,8 @@ export const POIS = [
   { ...base(AIRBASE, 'airbase', 205, -610, 100), r: 215, late: true, low: 10, high: 17 },
   { name: 'BANDIT CP 1', camp: 'WARHORSE', x: 590, z: -320, half: 26, flat: 42, r: 80, type: 'cp', friendly: true, late: true, low: 5, high: 12 },
   { name: 'BANDIT CP 2', camp: 'SENTINEL', x: -100, z: 560, half: 26, flat: 42, r: 80, type: 'cp', friendly: true, late: true, low: 5, high: 12 },
+  // Three oil rigs in deep water off the north-west coast (oilrig.js). sea: no land is made for it, no road leads there; level: its decks
+  { ...base(RIGS, 'rig', -600, -600, 64), level: SEA + 13, late: true, sea: true },
 ];
 // Land outside the square, as rounds that run together with it and with each other: the northern cape, the headland in the
 // east, the one in the south. x, z, radius.
@@ -237,8 +240,8 @@ export class World {
     this.buildBiomeGrid();
 
     this.pois = POIS.map((p) => ({ ...p }));
-    this.flats = [...this.pois.filter((p) => p.late), ...this.pois.filter((p) => !p.late)]; // (the older a place, the more the ground is as it wants it)
-    for (const p of this.pois) { p.h = p.level ?? this.naturalHeight(p.x, p.z); if (p.late) p.h = clamp(p.h, p.low, p.high); p.biome = this.dominantBiome(p.x, p.z); }
+    this.flats = [...this.pois.filter((p) => p.late && !p.sea), ...this.pois.filter((p) => !p.late)]; // (the older a place, the more the ground is as it wants it)
+    for (const p of this.pois) { p.h = p.level ?? this.naturalHeight(p.x, p.z); if (p.late && !p.sea) p.h = clamp(p.h, p.low, p.high); p.biome = this.dominantBiome(p.x, p.z); }
     this.lakes = LAKES.map((l) => ({ ...l }));
     this.buildPaths();
     this.addSwampPools(rng);
@@ -420,6 +423,7 @@ export class World {
   biomeId(x, z) { return BIOME_IDS[this.dominantBiome(x, z)]; }
   // Name of the place at (x,z): a named location if inside one, otherwise the region.
   locationName(x, z) {
+    for (const p of this.pois) if (p.sea && Math.hypot(x - p.x, z - p.z) < p.r) return p.name;
     if (this.coastAt(x, z) < -6) return 'Open Sea';
     for (const p of this.pois) if (Math.hypot(x - p.x, z - p.z) < p.r) return p.name;
     for (const L of this.lakes) if (L.name && this.lakeDist(L, x, z) < L.r * 1.2) return L.name;
@@ -605,7 +609,7 @@ export class World {
       const a = P.find((p) => p.port), b = P.find((p) => p.name === 'Timberline Depot'); if (a && b) { const [ax, az] = this.gateToward(a, b), [bx, bz] = this.gateToward(b, a); this.roads.push({ a, b, pts: [[ax, az], [bx, bz]] }); add(ax, az, bx, bz); }
     }
     { // the air base's road, and the tracks to the friendly posts (no road of theirs: W.roads is what the enemy drives and walks along)
-      const L = this.pois.filter((p) => p.late), open = P.filter((p) => p.type !== 'base');
+      const L = this.pois.filter((p) => p.late && !p.sea), open = P.filter((p) => p.type !== 'base');
       for (const a of L) { const b = open.reduce((u, v) => (Math.hypot(v.x - a.x, v.z - a.z) < Math.hypot(u.x - a.x, u.z - a.z) ? v : u)), [ax, az] = this.gateToward(a, b); if (!a.friendly) this.roads.push({ a, b, pts: [[ax, az], [b.x, b.z]] }); add(ax, az, b.x, b.z); }
     }
     for (const p of this.pois) if (p.gates) for (const s of p.gates) add(p.x, p.z, p.x + [p.half + 1, -p.half - 1, 0, 0][s], p.z + [0, 0, p.half + 1, -p.half - 1][s]);
@@ -698,7 +702,7 @@ export class World {
     }
     for (const p of this.pois) {
       const d = Math.hypot(x - p.x, z - p.z);
-      if (d > p.r) continue;
+      if (d > p.r || p.sea) continue;
       if ((p.type === 'camp' || p.type === 'yard') && d < p.r * 0.6) { const k = smoothstep(p.r * 0.6, p.r * 0.3, d); out.lerp(path, k * 0.55); lie(w[DESERT] > 0.5 ? 3 : 2, k * 0.8 * (1 - w[SNOW])); }
       if (p.type === 'base' || p.type === 'cp') {
         const m = Math.max(Math.abs(x - p.x), Math.abs(z - p.z)), k = smoothstep(p.half + 5, p.half - 1, m);
@@ -969,23 +973,21 @@ export class World {
     const mk = (color, opacity, shoreCol, bedCol, foam, sea = 0) => {
       const mat = new THREE.MeshLambertMaterial({ color, transparent: sea !== 2, opacity });
       if (sea) mat.customProgramCacheKey = () => 'sea' + sea;
-      // cheap animated ripples: perturb the shading normal with a few travelling sine waves
+      // ripples and swell: only the shading is moved, not the sheet itself (ripples.js)
       mat.onBeforeCompile = (sh) => {
-        sh.uniforms.uTime = { value: 0 }; sh.uniforms.uNoise = { value: noiseMap }; sh.uniforms.uH = { value: hTex }; surfUniforms(sh);
+        sh.uniforms.uTime = { value: 0 }; sh.uniforms.uNoise = { value: noiseMap }; sh.uniforms.uH = { value: hTex }; sh.uniforms.uWaves = { value: waveMap }; surfUniforms(sh);
         Object.assign(sh.uniforms, { uTop: S.top, uMid: S.mid, uBot: S.bottom, uCover: S.uCover, uThermal: S.uThermal, uGlint: S.uGlint, uShore: { value: new THREE.Color(shoreCol) }, uBed: { value: new THREE.Color(bedCol) } });
         this.waterUniforms.push(sh.uniforms.uTime);
         sh.vertexShader = 'varying vec3 vWPos;\n' + sh.vertexShader.replace('#include <worldpos_vertex>',
           '#include <worldpos_vertex>\n vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-        sh.uniforms.uMan = { value: this.wake }; sh.fragmentShader = `uniform float uTime, uCover, uThermal; uniform vec3 uGlint; uniform vec4 uMan; uniform sampler2D uNoise, uH; uniform vec3 uTop, uMid, uBot, uShore, uBed; varying vec3 vWPos;${ANY_GLSL}
+        sh.uniforms.uMan = { value: this.wake }; sh.fragmentShader = `uniform float uTime, uCover, uThermal; uniform vec3 uGlint; uniform vec4 uMan; uniform sampler2D uNoise, uH; uniform vec3 uTop, uMid, uBot, uShore, uBed; varying vec3 vWPos;${ANY_GLSL}${WAVES_GLSL}
           float bedAt(vec2 p) { // the ground under the water, from the height grid
             vec2 f = clamp((p + ${f1(HALF)}) / ${f1(CS)}, 0.0, ${f1(W1 - 1.001)}); ivec2 i = ivec2(f); f -= vec2(i); vec2 past = max(abs(p) - ${f1(HALF)}, 0.0);
             return -${f1(FALL)} * length(past) + mix(mix(texelFetch(uH, i, 0).r, texelFetch(uH, i + ivec2(1, 0), 0).r, f.x), mix(texelFetch(uH, i + ivec2(0, 1), 0).r, texelFetch(uH, i + ivec2(1, 1), 0).r, f.x), f.y);
           }\n` + sh.fragmentShader.replace('#include <normal_fragment_maps>',
           `#include <normal_fragment_maps>
            vec2 wp = vWPos.xz;
-           // ripples at three sizes running across each other, their shapes from the relief of wind-worn snow and sand
-           vec2 q1 = wp * 0.13 + vec2(0.021, 0.013) * uTime, q2 = vec2(wp.y, -wp.x) * 0.31 + vec2(-0.035, 0.024) * uTime, q3 = (wp + wp.yx * vec2(0.4, -0.4)) * 0.9 + vec2(0.06, -0.08) * uTime;
-           vec2 rip = surfR(q1, ${LAY.sand}.0).xy * 0.6 + surfR(q2, ${LAY.sand}.0).yx * 0.5 + surfR(q3, ${LAY.snow}.0).xy * 0.5;
+           vec4 wv = wavesAt(wp, uTime, ${sea ? '1.0' : '0.0'}); vec2 rip = wv.xy;
            float gusty = 0.45 + 0.9 * texture2D(uNoise, wp * 0.013 + uTime * 0.006).r; // cat's-paws: rougher and smoother patches drifting over it
            normal = normalize(normal + (viewMatrix * vec4(rip.x * 0.2 * gusty, 0.0, rip.y * 0.2 * gusty, 0.0)).xyz);
            // round a man in it: rings going out from him, and further on the water he breaks
@@ -993,11 +995,7 @@ export class World {
              float lie = clamp(uMan.w - 1.0, 0.0, 1.0); vec2 ax = -vec2(sin(uMan.z), cos(uMan.z)); md -= ax * clamp(dot(md, ax), -0.85 * lie, 0.5 * lie); float mr = length(md) + 1e-4, on = min(uMan.w, 1.0);
              normal = normalize(normal + (viewMatrix * vec4(md.x / mr, 0.0, md.y / mr, 0.0)).xyz * sin(mr * 9.0 - uTime * 6.5) * 0.16 * on * exp(-mr * 1.1) * smoothstep(3.4, 2.4, mr));
              stir = on * smoothstep(0.6, 0.15, mr) * smoothstep(0.52, 0.72, texture2D(uNoise, wp * 1.7 + uTime * 0.06).r * 0.6 + texture2D(uNoise, wp * 3.9 - uTime * 0.09).r * 0.4); } } // (thin broken flecks, never a sheet)
-           ${sea ? `// the swell: long low waves crossing one another, lost to the eye far off
-           { float sd = length(vWPos - cameraPosition), sk = 1.0 - smoothstep(60.0, 260.0, sd); if (sk > 0.0) {
-             float p1 = dot(wp, vec2(0.36, 0.17)) - uTime * 1.5, p2 = dot(wp, vec2(-0.21, 0.52)) - uTime * 1.9, p3 = dot(wp, vec2(0.75, -0.58)) - uTime * 2.6;
-             vec2 sw = vec2(0.36, 0.17) * cos(p1) * 0.16 + vec2(-0.21, 0.52) * cos(p2) * 0.1 + vec2(0.75, -0.58) * cos(p3) * 0.045;
-             normal = normalize(normal + (viewMatrix * vec4(-sw.x, 0.0, -sw.y, 0.0)).xyz * sk); } }` : ''}`)
+           ${sea ? '// the swell under them, broader and rougher where the wind has hold of the water\n normal = normalize(normal + (viewMatrix * vec4(wv.z, 0.0, wv.w, 0.0)).xyz * 0.14 * (0.6 + 0.5 * gusty));' : ''}`)
           .replace('#include <opaque_fragment>', `
            vec3 eyeW = normalize(vViewPosition);
            float facing = clamp(dot(normal, eyeW), 0.0, 1.0);
@@ -1231,7 +1229,10 @@ export class World {
     const odd = f.rot & 1, W = (odd ? d : w) / 2 + m, D = (odd ? w : d) / 2 + m;
     this.footprints.push({ minX: f.x - W, maxX: f.x + W, minZ: f.z - D, maxZ: f.z + D });
   }
+  // what is built stands on the ground, or on the deck it is put on (_floor: oilrig.js)
+  groundUnder(x, z) { return this._floor ?? this.heightAt(x, z); }
   siteY(x, z, s) {
+    if (this._floor != null) return this._floor;
     let h = this.heightAt(x, z);
     for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) h = Math.max(h, this.heightAt(x + a * s / 2, z + b * s / 2));
     return h;
@@ -1279,7 +1280,7 @@ export class World {
     // after dark: nearly every window of a base building lit, about half of a home's, few of a barn's
     this._winMat = flat ? M.winCool : M.winWarm; this._winLit = o.lit ?? (flat ? 0.85 : wallM === M.barn ? 0.2 : 0.5);
     const f = { x, z, rot, y: this.siteY(x, z, Math.max(w, d)) - 0.05 };
-    this.fbox(f, 0, -1.6, 0, w + 0.32, 1.8, d + 0.32, M.stone);
+    const deep = this._floor != null ? 0.04 : 1.6; this.fbox(f, 0, -deep, 0, w + 0.32, deep + 0.2, d + 0.32, M.stone); // (down into the ground; on a steel deck, a sill)
     this._wall = { y: f.y + fy, H }; // (while its walls go up: they weather from the ground and from the eaves)
     const seg = (w - door) / 2, mid = w / 2 - seg / 2; // the wall either side of the door
     const front = o.front ? o.front : w > 8 && seg > 1.9 ? [Math.max(w / 4, door / 2 + 0.85)] : [];
@@ -1342,7 +1343,7 @@ export class World {
 
   crate(x, z, s = 1.2, stack = 1) { return this.tag(() => this.buildCrate(x, z, s, stack)); }
   buildCrate(x, z, s = 1.2, stack = 1) {
-    const y = this.heightAt(x, z) - 0.05, f = { x, z, y, rot: 0 };
+    const y = this.groundUnder(x, z) - 0.05, f = { x, z, y, rot: 0 };
     for (let i = 0; i < stack; i++) {
       this.fsolid(f, 0, i * s, 0, s, s, s, this.mats.plank); this.model({ ...f, y: y + i * s }, crate(s, this.mats.plank, this.mats.crateWood, Math.abs(Math.round(x * 7 + z * 3 + i)) % 9973), i ? 0.06 * ((i * 7 + Math.round(x)) % 3 - 1) : 0);
     }
@@ -1964,7 +1965,7 @@ export class World {
         const e = this.cull(mesh, c.center.x, c.center.z, c.radius, fine ? 140 : null); e.side = solid || !!mat.transparent && !mat.isMeshBasicMaterial; if (own) this.apart.list.push(e); if (!fine && !PHONE) e.walls = wallsFirst(mesh); // (a phone's chip sorts out by itself what hides what)
       }
     }
-    this.parts.clear(); this.horizon.finish(this.scene);
+    this.parts.clear(); this.horizon.high = this.pois.filter((p) => p.sea).flatMap((p) => [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0], [0, 1], [1, 0], [0, -1], [-1, 0]].map(([a, b]) => [p.x + a * p.half, p.z + b * p.half, p.h + 28])); this.horizon.finish(this.scene);
   }
 
   // reach: how far off things are there in full (see horizon.js); zoom: through a magnifier

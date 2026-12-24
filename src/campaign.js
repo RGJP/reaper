@@ -299,7 +299,7 @@ export class Campaign {
     for (const b of this.bases) {
       const group = (b.group = new Group(this, b)); this.groups.push(group);
       const small = b.poi.half < 28, add = (role, at, orders) => { const s = this.recruit(role); s.slot = { at, orders }; s.group = group; group.members.push(s); return s; };
-      let guards = 0; const most = b.air ? 99 : small ? 4 : 7; b.qrf = [];
+      let guards = 0; const big = b.air || b.poi.sea, most = big ? 99 : small ? 4 : 7; b.qrf = [];
       // (a hut may have been built over a corner of a patrol's round: that corner is moved to the nearest open ground)
       b.loops = b.loops.map((loop) => loop.map((q) => this.openGround(q)));
       for (const p of b.posts) {
@@ -309,7 +309,7 @@ export class Campaign {
         else if (guards++ < most) add(guards % 4 === 3 ? 'scout' : 'rifle', p, { type: 'post', x: p.x, z: p.z, yaw: p.yaw });
       }
       // a pair inside the wire, a pair walking round the outside
-      for (const loop of b.loops.slice(0, b.air ? 3 : small ? 1 : 2)) {
+      for (const loop of b.loops.slice(0, big ? 3 : small ? 1 : 2)) {
         let lead = null;
         for (let i = 0; i < 2; i++) {
           const at = loop[0], s = add(i ? 'scout' : 'rifle', this.openGround({ x: at.x - i * 1.8, z: at.z, yaw: 0 }), { type: 'patrol', points: loop, i: 1, lead, place: i });
@@ -322,6 +322,7 @@ export class Campaign {
         if (!small && !b.air) { const lane = b.loops[0][4]; add('heavy', { x: lane.x, z: lane.z, yaw: 0 }, { type: 'post', x: lane.x, z: lane.z, yaw: rng() * 6 }); }
       }
     }
+    for (const b of this.bases) for (const s of b.group.members) if (this.secured(b, s)) s.gone = true;
     // patrols along the roads between bases
     const roads = g.world.roads.filter((r) => Math.hypot(r.pts[0][0] - r.pts[1][0], r.pts[0][1] - r.pts[1][1]) > 90);
     for (let i = 0; i < 11 && roads.length; i++) {
@@ -371,12 +372,12 @@ export class Campaign {
   // the same place, or if something stands there (a hut, a tree, a rock, water) the nearest open ground to it
   openGround(q) {
     const W = this.g.world, P = this.g.physics;
-    const shut = (x, z) => { const y = P.groundAt(x, z, W.heightAt(x, z) + 0.5, 0.2); return P.blockedAt(x, z, y, 0.4) || W.inFootprint(x, z, 0.4) || W.inWater(x, z, y); };
+    const shut = (x, z) => { const y = P.groundAt(x, z, W.floorAt(x, z) + 0.5, 0.2); return P.blockedAt(x, z, y, 0.4) || W.inFootprint(x, z, 0.4) || W.inWater(x, z, y); };
     if (shut(q.x, q.z)) for (let r = 0.5; r <= 6; r += 0.5) for (let a = 0; a < 16; a++) { const x = q.x + Math.cos(a * Math.PI / 8) * r, z = q.z + Math.sin(a * Math.PI / 8) * r; if (!shut(x, z)) return { ...q, x, z }; }
     return q;
   }
   muster(s) {
-    const { at, orders } = s.slot, y = at.y !== undefined && orders.type !== 'patrol' ? at.y : this.g.world.heightAt(at.x, at.z);
+    const { at, orders } = s.slot, y = at.y !== undefined && orders.type !== 'patrol' ? at.y : this.g.world.floorAt(at.x, at.z);
     s.deploy(at.x, at.z, this.g.physics.groundAt(at.x, at.z, y + 0.5, 0.2), at.yaw || 0, s.group, { ...orders, i: 1, lead: orders.lead });
   }
 
@@ -457,7 +458,7 @@ export class Campaign {
   }
   sendResponse(group) {
     const g = this.g, b = group.base, R = this.response;
-    R.due = null;
+    R.due = null; if (!b.gates.length) return; // (nobody comes up a road to a rig at sea)
     // they come up the road, from well away from the player
     let best = null, bd = -1;
     for (const gate of b.gates) {
@@ -531,16 +532,32 @@ export class Campaign {
   // From the developer menu: a site to be played now, out of its turn. Nothing done there goes into the save.
   // (once it is cleared the next one follows, as in the operation: advance)
   tryOut(b, ...done) { this.endTry(); this.take(b, ...done); }
-  take(b, ...done) { this.devBase = b; (this.tried || (this.tried = new Set())).add(b); this.reset(b); for (const t of b.tasks) if (done.includes(t.kind)) this.finish(t, true); }
-  endTry() { if (!this.devBase) return; this.devBase = null; const all = [...this.tried]; this.tried.clear(); for (const b of all) { this.reset(b); this.fromSave(b); } }
+  // The men of a rig that has been taken (t.secure: the decks that go with it): whose post is there.
+  secured(b, s) { return !!s.slot && b.tasks.some((t) => t.secure && t.done && this.belongs(t, s)); }
+  belongs(t, s) { const { x, z } = s.slot.at; return t.secure.some(([x0, x1, z0, z1]) => x > x0 - 1 && x < x1 + 1 && z > z0 - 1 && z < z1 + 1); }
+  dismiss(b) { for (const s of b.group.members) if (this.secured(b, s)) { s.alive = false; s.mode = 'off'; s.model.root.visible = false; } }
+  // Taking the oil rigs: a platform is secure once nobody of its garrison is on his feet. The last two or three do not have to
+  // be searched for: they are given away by their own radio.
+  updateSecure() {
+    const g = this.g; for (const b of this.bases) {
+      if (!b.poi.sea || b.cleared || Math.hypot(b.poi.x - g.player.pos.x, b.poi.z - g.player.pos.z) > 400) continue;
+      for (const t of b.tasks) {
+        if (!t.secure || t.done) continue; const left = b.group.members.filter((s) => s.alive && this.belongs(t, s)); if (!left.length) { this.finish(t); continue; }
+        if (left.length < 4 && t.left !== left.length && b.group.members.some((s) => !s.alive && this.belongs(t, s))) { t.left = left.length; for (const s of left) g.recon.mark(s); g.hud.toast(`${t.short}: ${['', 'one man', 'two men', 'three men'][left.length]} left, marked`, 3); }
+      }
+    }
+  }
+  take(b, ...done) { this.devBase = b; (this.tried || (this.tried = new Set())).add(b); this.reset(b); for (const t of b.tasks) if (done.includes(t.kind)) this.finish(t, true); this.dismiss(b); }
+  endTry() { if (!this.devBase) return; this.devBase = null; const all = [...this.tried]; this.tried.clear(); for (const b of all) { this.reset(b); this.fromSave(b); this.dismiss(b); } }
   // The one the player is busy with: a site he is at and that is still held, active or not, or else the active one.
   focus() { const p = this.g.player.pos; return this.bases.find((b) => !b.cleared && Math.hypot(b.poi.x - p.x, b.poi.z - p.z) < b.poi.half + (b.won ? 60 : 12)) || this.current(); }
   // A site that has been taken does not stay empty: once the player is so far off that its guards would be asleep, and is
   // not looking, it is manned and stocked as it was at first, to be taken again if he likes. The operation keeps its progress.
+  // (Not the oil rigs: the friendly forces hold those from then on, bandit.js.)
   refill() {
     const g = this.g, pl = g.player.pos, cam = g.camera;
     for (const b of this.bases) {
-      if (!b.won || !(b.cleared || b.tasks.some((t) => t.done) || b.group.members.some((s) => !s.alive))) continue;
+      if (!b.won || b.poi.sea || !(b.cleared || b.tasks.some((t) => t.done) || b.group.members.some((s) => !s.alive))) continue;
       const p = b.poi, R = SLEEP + p.half; if (Math.hypot(p.x - pl.x, p.z - pl.z) < R || Math.hypot(p.x - cam.position.x, p.z - cam.position.z) < R) continue;
       if (b.group.members.some((s) => s.alive && s.group.hot && s.pos.distanceTo(pl) < 150) || this.charges.some((c) => b.tasks.includes(c.t)) || this.chain.some((c) => b.tasks.includes(c.t))) continue;
       cam.getWorldDirection(_d); _v.set(p.x - cam.position.x, 0, p.z - cam.position.z).normalize(); if (_v.dot(_d) > 0.2) continue;
@@ -550,7 +567,7 @@ export class Campaign {
   reset(b) {
     const g = this.g, p = b.poi, G = b.group; g.wreckage.reset(p);
     for (const t of b.tasks) {
-      const was = t.done; t.done = t.armed = t.stolen = false;
+      const was = t.done; t.done = t.armed = t.stolen = false; t.left = undefined;
       if (t.kind === 'heli') this.newHeli(t); else if (was && t.restore) t.restore();
     }
     b.cleared = false;
@@ -576,7 +593,7 @@ export class Campaign {
   // the coast if there is none), out of sight of its guards.
   staging(b) {
     const last = this.lastDone(), prev = last === b ? null : last, p = b.poi;
-    const a0 = prev ? Math.atan2(prev.poi.z - p.z, prev.poi.x - p.x) : Math.atan2(p.z, p.x); // (from the middle of the island outwards: the shore)
+    const a0 = prev ? Math.atan2(prev.poi.z - p.z, prev.poi.x - p.x) : p.sea ? Math.atan2(-p.z, -p.x) : Math.atan2(p.z, p.x); // (from the middle of the island outwards: the shore)
     return this.safeSpot(p.x, p.z, p.half + 85, p.half + 330, a0);
   }
   lastDone() { const n = this.save.cleared[this.save.cleared.length - 1]; return this.bases.find((b) => b.name === n) || null; }
@@ -592,7 +609,7 @@ export class Campaign {
     this.put(p, b.poi); // (where he is and where to go are on the map; only the briefing is announced)
     if (this.save.intro !== OP) { this.save.intro = OP; this.store(); if (!this.teaches()) this.brief(); } // (the opening has told the rest; the tutorial calls the briefing when it is over)
   }
-  fallback(b) { const x = b.poi.x + b.poi.half + 120, z = b.poi.z; return { x, z, y: this.g.world.heightAt(x, z) }; }
+  fallback(b) { if (b.poi.sea) for (let r = b.poi.half; r < 600; r += 4) { const x = b.poi.x - r * Math.SQRT1_2 * Math.sign(b.poi.x), z = b.poi.z - r * Math.SQRT1_2 * Math.sign(b.poi.z), y = this.g.world.heightAt(x, z); if (y > 2.5) return { x, z, y }; } const x = b.poi.x + b.poi.half + 120, z = b.poi.z; return { x, z, y: this.g.world.heightAt(x, z) }; }
   // After the player is killed. The men who are down stay down, so the progress made holds; the rest
   // stand down and go back to their posts, on edge. REAPER comes to again a little way off, out of
   // their reach, as near as is safe to where it happened.
@@ -640,7 +657,7 @@ export class Campaign {
     const g = this.g, b = this.bases.find((x) => x.tasks.includes(t));
     if (!b.won && b !== this.devBase) { (this.save.done || (this.save.done = [])).push(`${b.name}:${t.kind}`); const h = t.home && !t.stolen && this.helis.find((q) => q.task === t); if (h && h.dead && h.pos.distanceTo(t.home) < 15) this.save.done.push(`${b.name}:${t.kind}:burnt`); this.store(); }
     const l = t.set && lines(b.name, b.tasks).find((q) => q.set === t.set); // (one of several: how many so far)
-    g.hud.toast(l && !l.done ? `Aircraft destroyed: ${l.n} of ${l.of}` : `Objective complete: ${l ? l.label : t.label}`);
+    g.hud.toast(l && !l.done ? t.secure ? `${t.short} secured: ${l.n} of ${l.of}` : `Aircraft destroyed: ${l.n} of ${l.of}` : `Objective complete: ${l ? l.label : t.label}`);
     this.advance();
   }
   // A site is cleared once everything there is done, whichever it is. Nothing takes its place: the next one is the player's to pick.
@@ -796,7 +813,7 @@ export class Campaign {
         g.audio.lock('snap', job.t.pos, 1.2); g.audio.lock('drop', job.t.pos, 0.9, 0.42); buzz([35, 60, 15], { pri: 2 }); this.finish(job.t);
       } else {
         for (const s of job.b.group.members) if (s.alive) g.recon.mark(s);
-        this.finish(job.t); g.hud.toast(job.b.poi.port ? 'Data logs downloaded' : 'Enemy positions downloaded');
+        this.finish(job.t); g.hud.toast(job.b.poi.port ? 'Data logs downloaded' : job.b.poi.sea ? 'Production data downloaded. Enemy positions marked' : 'Enemy positions downloaded');
       }
     }
     return true;
@@ -997,7 +1014,7 @@ export class Campaign {
   enemyFrag(s, at) {
     const g = this.g, m = new THREE.Mesh(this.fragGeo, this.fragMat); m.castShadow = true;
     m.position.set(s.pos.x, s.pos.y + 1.7, s.pos.z); g.scene.add(m);
-    const tx = at.x + (Math.random() - 0.5) * 5, tz = at.z + (Math.random() - 0.5) * 5, ty = g.world.heightAt(tx, tz) + 0.2;
+    const tx = at.x + (Math.random() - 0.5) * 5, tz = at.z + (Math.random() - 0.5) * 5, ty = g.world.floorAt(tx, tz) + 0.2;
     const d = Math.hypot(tx - m.position.x, tz - m.position.z), T = clamp(d / 14, 0.9, 1.8);
     const v = new THREE.Vector3((tx - m.position.x) / T, (ty - m.position.y + 0.5 * 16 * T * T) / T, (tz - m.position.z) / T);
     this.frags.push({ m, v, t: T + 1.5 + Math.random() * 0.8, enemy: true });
@@ -1193,7 +1210,7 @@ export class Campaign {
     if ((this.saveT += dt) > 20) { this.saveT = 0; this.store(); }
     this.pathBudget = 2;
     for (const gr of this.groups) gr.update(t);
-    this.updatePower(dt); if (g.world.berth) g.world.berth.update(dt, g); if (g.world.toc) g.world.toc.update(dt, g); this.heat.update(dt);
+    this.updatePower(dt); if (g.world.berth) g.world.berth.update(dt, g); if (g.world.toc) g.world.toc.update(dt, g); if (g.world.rigs) g.world.rigs.update(dt, g); this.heat.update(dt);
     // far-off soldiers sleep; the ones in between think in longer steps
     this.n = (this.n || 0) + 1;
     const cam = pl.pos;
@@ -1208,7 +1225,7 @@ export class Campaign {
       b.update(b.lag); b.lag = 0;
     });
     // fresh patrols take over from the ones that were wiped out, once nobody is around to see
-    if (this.n % 120 === 60) this.refill();
+    if (this.n % 120 === 60) this.refill(); if (this.n % 20 === 7) this.updateSecure();
     if (this.n % 120 === 0) for (const gr of this.groups) {
       if (!gr.road || gr.members.some((s) => s.alive) || t - gr.wipedAt < 240) continue;
       const a = gr.members[0].slot.at; if (Math.hypot(a.x - cam.x, a.z - cam.z) > 230) for (const s of gr.members) this.muster(s);

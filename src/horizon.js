@@ -111,6 +111,7 @@ export class Horizon {
         reflectedLight.indirectDiffuse += (ambientLightColor + getHemisphereLightIrradiance(hemisphereLights[0], normal)) * BRDF_Lambert(diffuseColor.rgb);`);
     };
     mat.customProgramCacheKey = () => 'horizon';
+    for (const [x, z, top] of this.high || []) { const k = this.at(x, z); this.tall[k] = Math.max(this.tall[k], top); } // (what stands in the sea)
     this.size = []; this.mesh = this.join(this.lumps, this.id, mat, scene); this.treeMesh = this.join(this.trees, this.idWood, mat, scene);
     this.lumps = this.trees = this.marks = null; this.near.fill(1); this.wood.fill(1); this.turn++;
   }

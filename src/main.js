@@ -759,7 +759,7 @@ class Game {
       // every other base, starting on the side facing the middle of the island
       const R = b ? (poi.half || poi.r || 40) + 95 : (poi.r || poi.half || 30) + 25, a0 = Math.atan2(-poi.z, -poi.x);
       let spot = null;
-      for (let ring = 0; ring < 3 && !spot; ring++) for (let i = 0; i < 16 && !spot; i++) {
+      for (let ring = 0; ring < (poi.sea ? 12 : 3) && !spot; ring++) for (let i = 0; i < 16 && !spot; i++) {
         const a = a0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 8), r = R + ring * 25, x = poi.x + Math.cos(a) * r, z = poi.z + Math.sin(a) * r;
         const y = this.world.heightAt(x, z);
         if (this.world.inWater(x, z, y + 0.5) || this.physics.blockedAt(x, z, y, 1.2)) continue; // (nor on or in a tree or a rock)

@@ -263,7 +263,8 @@ export class Player extends Actor {
     this.riding = false; b.rider = null; this.ride = null;
     const rx = Math.cos(b.yaw), rz = -Math.sin(b.yaw);
     let placed = false;
-    if (b.boat) for (const s of [-1, 1]) { // over the side: onto the bottom where he can stand, else swimming
+    if (b.boat) for (const l of g.world.landings || []) if (Math.hypot(l.x - b.pos.x, l.z - b.pos.z) < 6.8 && !g.physics.blockedAt(l.x, l.z, l.y, this.radius)) { this.pos.set(l.x, l.y, l.z); placed = true; break; } // alongside a landing: onto it
+    if (b.boat && !placed) for (const s of [-1, 1]) { // over the side: onto the bottom where he can stand, else swimming
       const x = b.pos.x - rx * s * 1.75, z = b.pos.z - rz * s * 1.75, W = g.world, y = W.heightAt(x, z); if (placed || g.physics.blockedAt(x, z, Math.max(y, b.level - 1), this.radius)) continue;
       this.pos.set(x, Math.max(y, b.level - 1.12), z); placed = true;
     }

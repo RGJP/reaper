@@ -79,7 +79,7 @@ export class Lamps {
     LIGHT_MATS.add(poolMat);
     this.group = new THREE.Group(); g.scene.add(this.group);
     for (const l of this.list) {
-      const fx = -Math.sin(l.yaw), fz = -Math.cos(l.yaw), reach = (l.y - W.heightAt(l.x, l.z)) * 1.3;
+      const fx = -Math.sin(l.yaw), fz = -Math.cos(l.yaw), reach = (l.y - W.floorAt(l.x, l.z)) * 1.3;
       const rx = Math.cos(l.yaw), rz = -Math.sin(l.yaw), cs = Math.cos(TILT), sn = Math.sin(TILT), ax = [fx * cs, -sn, fz * cs], up = [fx * sn, cs, fz * sn];
       l.first = P.length / 12;
       for (const h of HEADS) {
@@ -90,11 +90,11 @@ export class Lamps {
         }
         I.push(b, b + 2, b + 1, b, b + 3, b + 2, b, b + 1, b + 2, b, b + 2, b + 3);
       }
-      const b = beam({ haze: 4, spread: 0.75, w: 0.5, range: 60, angle: 0.95, power: 95, bright: 0.16, late: 22, bare: true }); b.position.set(l.x, l.y, l.z); b.lookAt(l.x + fx * reach, W.heightAt(l.x + fx * reach, l.z + fz * reach), l.z + fz * reach); b.rotateY(Math.PI); this.group.add(b); l.beam = b;
+      const b = beam({ haze: 4, spread: 0.75, w: 0.5, range: 60, angle: 0.95, power: 95, bright: 0.16, late: 22, bare: true }); b.position.set(l.x, l.y, l.z); b.lookAt(l.x + fx * reach, W.floorAt(l.x + fx * reach, l.z + fz * reach), l.z + fz * reach); b.rotateY(Math.PI); this.group.add(b); l.beam = b;
       clipBeam(b, g.physics); // they never move: cut short once, at whatever is in the way
       l.px = l.x + fx * reach; l.pz = l.z + fz * reach; l.pr = l.pr0 = 7.5;
       // the pool of light on the ground, only if the light gets down to it (not through a roof or a wall)
-      const py = W.heightAt(l.px, l.pz); _a.set(l.x, l.y, l.z); _b.set(l.px - l.x, py - l.y, l.pz - l.z); const dl = _b.length(); _b.divideScalar(dl);
+      const py = W.floorAt(l.px, l.pz); _a.set(l.x, l.y, l.z); _b.set(l.px - l.x, py - l.y, l.pz - l.z); const dl = _b.length(); _b.divideScalar(dl);
       const h = g.physics.raycast(_a, _b, dl, seeThrough), reaches = !h || h.terrain || h.t > dl - 0.6;
       if (!reaches) { l.pr = l.pr0 = 0; continue; }
       const w = l.pr * 1.2; l.pool = pools.length / 12; // (its own four corners in the one mesh, to dim as its heads are shot out)

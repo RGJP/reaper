@@ -23,9 +23,10 @@ const NAMES = ['Lieutenant Aren', 'Sergeant Tamsin', 'Corporal Dov', 'Ilse', 'Ma
 const HELLO = {
   gate: ['Reaper. Good to see you. Come on in.', 'You\'re clear, Reaper. Gate\'s open.', 'Hold your fire, it\'s Reaper!'],
   tower: ['All quiet from up here.', 'I can see the sea and not one Corvane flag.'],
-  ops: ['We count eleven Corvane sites. You\'re the only one who can get inside them.', 'Corvane still thinks we\'re a rumour. Let\'s keep it that way.', 'Mark a target from your drone and we\'ll put mortars on it.'],
+  ops: ['We count twelve Corvane sites. You\'re the only one who can get inside them.', 'Corvane still thinks we\'re a rumour. Let\'s keep it that way.', 'Mark a target from your drone and we\'ll put mortars on it.'],
   mortar: ['Ten rounds on the ground, whenever you call.', 'You mark it, we hit it.'],
   yard: ['Take any vehicle you need. Bring it back in one piece.', 'She\'s fuelled up. Help yourself.'],
+  rig: ['Pumps are turning again. That\'s Veyra\'s oil now.', 'Watch the edge, Reaper. It\'s a long way down.', 'Nobody told me about the ladders.', 'They want these rigs back. They can swim for them.'],
   seat: ['Sit down a minute. The fire\'s free.', 'Coffee\'s terrible. The company\'s all right.', 'When this is over I\'m going home by boat, and I\'m not looking back.'],
   walk: ['Wall\'s sound. Nothing moving out there.', 'Eat something while you\'re here, Reaper.', 'They come sniffing round now and then. Two or three at a time.'],
 };
@@ -101,14 +102,15 @@ Bandit.prototype.spread = function (mx, mz) { const pl = this.game.player, dx = 
 const CREW = 13, GAP = [150, 330], FIRST = [55, 150]; // men; seconds the player spends about a post between one probe and the next, and before the first
 export class Friendlies {
   constructor(game) {
-    this.g = game; this.posts = game.world.pois.filter((p) => p.cp); this.men = Array.from({ length: CREW }, (_, i) => new Bandit(game, i)); for (const m of this.men) m.group = { members: this.men };
+    this.g = game; this.posts = game.world.pois.filter((p) => p.cp); this.rigs = game.world.pois.filter((p) => p.crew); this.men = Array.from({ length: CREW }, (_, i) => new Bandit(game, i)); for (const m of this.men) m.group = { members: this.men };
     this.here = null; this.near = []; this.at = new THREE.Vector3(); this.war = false; this.warT = -99; this.scanT = 0; this.dueT = rnd(...FIRST); this.squad = null; this.saidAt = -99; this.greeted = new Map();
   }
+  get camp() { return this.here.cp || this.here.crew; }
   get team() { return this.g.campaign.probe; } // Corvane's men who come looking: three of them, kept for it, off the map otherwise (campaign.js garrison)
   say(line, rank = 1, secs = 2.8) { this.saidAt = this.g.time; this.g.hud.friend(this.here ? this.here.name.replace('CP ', '') : 'BANDIT', line, secs, rank); }
   reset() { for (const m of this.men) if (m.on) m.away(); this.here = null; this.near.length = 0; this.war = false; this.recall(); this.dueT = rnd(...FIRST); }
   set(p) {
-    this.here = p; const c = p.cp, L = [...c.posts, { ...c.loop[0], y: p.h, yaw: 0, role: 'walk', loop: c.loop }]; L.push({ ...L[L.length - 1], z: L[L.length - 1].z + 1.6, lead: this.men[L.length - 1] });
+    this.here = p; const c = this.camp, L = [...c.posts, { ...c.loop[0], y: p.h, yaw: 0, role: 'walk', loop: c.loop }]; L.push({ ...L[L.length - 1], z: L[L.length - 1].z + 1.6, lead: this.men[L.length - 1] });
     this.men.forEach((m, i) => (L[i] ? m.put(L[i]) : m.away())); this.near.length = 0; this.war = false; this.scanT = 0;
   }
   // the first word about an enemy, from whoever saw him
@@ -117,7 +119,7 @@ export class Friendlies {
     if (g.player.pos.distanceTo(by.pos) < 260 && g.time - this.saidAt > 5) { const n = this.near.length; this.say(`Contact, ${bearing(b.pos, by.pos)}! ${n > 1 ? `${['', '', 'Two', 'Three'][n] || 'Several'} of them` : 'One man'}. To the wall!`, 2, 3.2); }
   }
   // a place at the wall that faces the enemy and has nobody at it
-  place(m) { let best = this.here.cp.rows[0], s = 1e9; for (const r of this.here.cp.rows) { const dx = this.at.x - r.x, dz = this.at.z - r.z, l = Math.hypot(dx, dz) || 1, k = -(dx * r.dx + dz * r.dz) / l * 40 + Math.hypot(r.x - m.pos.x, r.z - m.pos.z) + (this.men.some((o) => o !== m && o.spot === r) ? 60 : 0); if (k < s) { s = k; best = r; } } return best; }
+  place(m) { let best = this.camp.rows[0], s = 1e9; for (const r of this.camp.rows) { const dx = this.at.x - r.x, dz = this.at.z - r.z, l = Math.hypot(dx, dz) || 1, k = -(dx * r.dx + dz * r.dz) / l * 40 + Math.hypot(r.x - m.pos.x, r.z - m.pos.z) + (this.men.some((o) => o !== m && o.spot === r) ? 60 : 0); if (k < s) { s = k; best = r; } } return best; }
   greet(m, d) {
     const t = this.g.time; if (t - this.saidAt < 9 || t - (m.saidAt ?? -99) < 75 || d > 3.4) return; m.saidAt = this.saidAt = t; const L = HELLO[m.post.role] || HELLO.walk, k = m.post.role, i = (this.greeted.get(k) ?? ((R() * L.length) | 0)) % L.length; this.greeted.set(k, i + 1); this.g.hud.friend(m.nameOf, L[i], 3, 0);
   }
@@ -126,7 +128,7 @@ export class Friendlies {
 
   // ---- a probe: two or three men who come up on the post across country ----
   send(n = R() < 0.5 ? 2 : 3) {
-    const T = this.team, p = this.here, g = this.g, W = g.world, pl = g.player; if (!T || !p || this.squad) return false; let at = null, bs = -1e9;
+    const T = this.team, p = this.here, g = this.g, W = g.world, pl = g.player; if (!T || !p || p.sea || this.squad) return false; let at = null, bs = -1e9;
     for (let i = 0; i < 60; i++) { // from the land side or along the shore, out of the player's sight, with a way in on foot
       const a = R() * Math.PI * 2, r = rnd(95, 118), x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r, y = W.heightAt(x, z); if (W.inWater(x, z, y + 0.2) || y < 1.2 || g.physics.blockedAt(x, z, y + 0.3, 0.8)) continue;
       let wet = false; for (let k = 0.1; k < 0.75 && !wet; k += 0.05) { const u = x + (p.x - x) * k, v = z + (p.z - z) * k; wet = W.heightAt(u, v) < 1; } if (wet) continue;
@@ -140,6 +142,8 @@ export class Friendlies {
 
   update(dt) {
     const g = this.g, pl = g.player; let p = null, bd = NEAR; for (const q of this.posts) { const d = Math.hypot(q.x - pl.pos.x, q.z - pl.pos.z); if (d < bd) { bd = d; p = q; } }
+    // the oil rigs, once taken: theirs, from the first time the player is out of sight of them
+    for (const q of this.rigs) { const b = q.base, d = Math.hypot(q.x - pl.pos.x, q.z - pl.pos.z); if (!b.won || b === g.campaign.devBase) { q.held = false; continue; } if (!q.held) { if (d < FAR && g.time > 5) continue; q.held = true; } if (d < bd) { bd = d; p = q; } }
     const H = this.here, far = H ? Math.hypot(H.x - pl.pos.x, H.z - pl.pos.z) : 1e9;
     if (p && p !== H) { this.recall(); this.set(p); } else if (H && !p && far > FAR) { for (const m of this.men) if (m.on) m.away(); this.here = null; this.near.length = 0; this.war = false; this.recall(); this.dueT = Math.max(this.dueT, rnd(...FIRST)); }
     if (!this.here) return;

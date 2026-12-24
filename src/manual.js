@@ -79,6 +79,8 @@ const MANUAL = [
     ['run enemies over'],
     ['swim, and dive for as long as you like', '▼ dives', 'C dives'],
     ['swim safely past sea mines. A boat sets them off'],
+    ['reach the oil rigs by boat or by swimming, then climb a ladder from one of seven landings'],
+    ['step out of a boat straight onto a landing', 'USE', 'E'],
   ]],
   ['Flying', [
     ['steal the enemy’s attack helicopter from its pad', 'USE', 'E'],

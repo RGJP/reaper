@@ -1,5 +1,5 @@
 // The story: Operation NOX. A private army is selling stolen binary chemical shells to a foreign agent; a team of four went in
-// to stop the sale, was ambushed, and two of them are left. One operation, eleven sites, taken in whatever order the player
+// to stop the sale, was ambushed, and two of them are left. One operation, twelve sites, taken in whatever order the player
 // likes. So no text here may count on another site being done or not: each stands by itself. CHAIN is only the order they are
 // listed in; its first is the mission a new campaign starts with.
 // What the text promises the game does: hacking a terminal marks the garrison on the map, the relay going down slows their
@@ -12,6 +12,7 @@ export const OP = 'OPERATION NOX';
 export const HANDLER = 'ANVIL'; // the task force's operations centre
 
 export const AIRBASE = 'Blackfrost Air Base'; // on the northern cape (airbase.js)
+export const RIGS = 'Ironwake Oil Field'; // in the sea off the north-west coast (oilrig.js)
 // The friendly forces on the island: Veyra, the nearest country, whose security team was taken last week. Two platoons, two
 // temporary posts (outpost.js), one call sign on the radio; their mortars fire the player's air support (airsupport.js).
 export const BANDIT = 'BANDIT';
@@ -19,7 +20,7 @@ export const BANDIT = 'BANDIT';
 export const CHAIN = [
   'Amberleaf Checkpoint', 'Ridgeway Relay', 'Station Whiteout', 'Glacier Outpost', 'Fort Copper Ridge',
   'Timberline Depot', 'Camp Halberd', 'Murkwater Fuel Depot', 'Dustline Airfield',
-  AIRBASE,
+  AIRBASE, RIGS,
   'Saltreach Harbour',
 ];
 
@@ -31,7 +32,7 @@ export const INTRO = {
     `<b>What happened.</b> Reaper, a GBTF Tier One fireteam of 4 operators, went ashore to put eyes on the handover at Timberline Depot, confirm the shells and stop the sale. Corvane knew you were coming. The team walked into a prepared ambush 400 metres short of the objective. Reaper Three, Sergeant First Class Marcus Hale, and Reaper Four, Staff Sergeant Owen Whitlock, were killed in action. You and Reaper Two broke contact and went to ground on the west coast. That was thirty-one hours ago.`,
     `<b>Extraction.</b> The aircraft sent for you was tracked by a surface-to-air missile system at Fort Copper Ridge and had to turn back. Nothing flies to Kestrel while that launcher works, and since the ambush the west coast is watched too closely for a boat.`,
     `<b>Friendly forces.</b> You are no longer alone. Kestrel lies in Veyran waters, and Veyra has decided to take it back. Two nights ago two platoons of its security force came ashore from small boats on the far east and south coasts, where Corvane has nothing. They hold two temporary posts, BANDIT CP 1 and BANDIT CP 2, marked in green on your map. They are too few to attack Corvane's sites, but they have a bunk, a hot meal, ammunition, vehicles and mortars, and all of it is yours. Corvane knows they are somewhere out there and sends small patrols to find them. If one does while you are there, lend a hand.`,
-    `<b>Mission.</b> The ambush ended the handover before any money was paid. The shells are still on the island, split over four sites. Satellite passes have fixed eleven Corvane sites in all, and every one of them is on your map. The order is yours to choose. You are the only force on the island that can take them. Reaper One and Reaper Two will locate and destroy all fifty-six shells, take down the air defence, and eliminate those running the sale. Corvane is also holding the security team Veyra landed last week to find out what was happening here. Free them where you find them. Extraction follows once the airspace is open and the count is closed.`,
+    `<b>Mission.</b> The ambush ended the handover before any money was paid. The shells are still on the island, split over four sites. Satellite passes have fixed twelve Corvane sites in all, and every one of them is on your map. The order is yours to choose. You are the only force on the island that can take them. Reaper One and Reaper Two will locate and destroy all fifty-six shells, take down the air defence, and eliminate those running the sale. Corvane is also holding the security team Veyra landed last week to find out what was happening here. Free them where you find them. Extraction follows once the airspace is open and the count is closed.`,
     `<b>Reaper Two</b> is on your shoulder with a suppressed MK18. Mark a man and Two holds on him until you give the word or fire yourself. If it goes loud, he fights alongside you.`,
   ],
   sign: `${HANDLER}: They think you are dead or running. Use that for as long as it lasts.`,
@@ -190,6 +191,19 @@ export const SITES = {
     debrief: [
       'Rusk is dead and his aircraft are scrap. Corvane has lost the air over Kestrel for good.',
       'His flight orders show what they were for: the fighters were to escort the shells out to sea, and the attack jets were to find BANDIT\'s two posts and burn them. Both platoons owe you a drink.',
+    ],
+  },
+  [RIGS]: {
+    tag: 'OFFSHORE PLATFORMS // NORTH-WEST WATERS',
+    sit: 'Three oil platforms in deep water off the north-west coast, joined to each other by bridges and to the land by nothing. Ironwake Alpha drills, Bravo separates oil from gas, and Charlie holds the crew quarters and the control room. They were built by Veyra. Corvane took them two years ago, sent the crews home, and has paid for this whole island with the oil ever since. About thirty men hold them, with marksmen on the drill floor, the process tower and the helideck. The only way on is from the sea: seven landings just above the water, each with a ladder up to the deck. Take a boat, or swim in under them. Their floodlights and rooms run off one generator, on Bravo.',
+    tasks: {
+      rigs: ['Secure the three rigs', 'Clear Ironwake Alpha, Bravo and Charlie of every Corvane guard, in any order. The small flare platform counts with Charlie. Once all three are quiet, BANDIT can put its own people on them and take the production back.'],
+      hack: ['Download the production data', 'In the control room on Ironwake Charlie, the low building with the white dome. It shows how much oil Corvane has sold, and to whom.'],
+    },
+    word: 'Everyone up there is looking at the sea. Go in at night or under water, pick the landing nobody is watching, and mind the edge.',
+    debrief: [
+      'All three platforms are quiet. BANDIT is sending men out by boat to hold them, and a Veyran crew will have the pumps running again within the week.',
+      'The production data covers two years of tankers, buyers and bank accounts. Corvane\'s other operations were paid for with this oil too, and all of them have just lost their income.',
     ],
   },
   'Saltreach Harbour': {

@@ -19,7 +19,7 @@ export class Alarms {
     for (const b of campaign.bases) {
       const spot = this.findSpot(b);
       if (!spot) continue;
-      const { x, z } = spot, y = P.groundAt(x, z, W.heightAt(x, z) + 6, 0.3);
+      const { x, z } = spot, y = P.groundAt(x, z, W.floorAt(x, z) + 6, 0.3);
       const root = new THREE.Group(); root.position.set(x, y, z);
       const part = (geo, mat, parent) => { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
       lodded(part(S.post, vertexMat, root)); const head = new THREE.Group(); head.position.y = POLE; root.add(head); lodded(part(S.head, vertexMat, head));
@@ -36,6 +36,7 @@ export class Alarms {
   // Somewhere clear in the middle of the base, by the crossing of its lanes.
   findSpot(b) {
     const P = this.g.physics, W = this.g.world, p = b.poi;
+    if (b.sirenAt) return { x: p.x + b.sirenAt[0], z: p.z + b.sirenAt[1] };
     const tries = [];
     for (const r of [LANE + 1.2, LANE + 2.5, LANE + 4, 9, 12]) for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) tries.push([p.x + sx * r, p.z + sz * r]);
     for (const [x, z] of tries) {
