@@ -183,4 +183,5 @@ The campaign (island seed, sites cleared, single objectives done, totals) is kep
 | `src/player.js` | movement, camera, loadout, wounds, aim sway, combat |
 | `src/vehicle.js` | motorbike and armoured 4x4 |
 | `src/recon.js` | drone, marking, compass |
+| `src/manual.js` | the field manual in the pause menu: everything the player can do. Keep it in step with the game |
 | `src/perf.js` | 60 fps guard: gives up sharpness, then view distance, grass and small detail, to hold the frame rate; paces fast screens |

@@ -470,7 +470,7 @@ export class Helicopter {
     const el = hud(), deg = (((-this.yaw * 180 / Math.PI) % 360) + 360) % 360;
     el.style.display = 'block';
     const warn = (this.hp < 40 ? ' <em>DAMAGE</em>' : '') + (this.warn === 3 ? ' <em class="blink">MISSILE LAUNCH — GET LOW</em>' : this.warn === 2 ? ' <em class="blink">LOCKED</em>' : this.warn === 1 ? ' <em>RADAR — LOCKING ON</em>' : '');
-    const status = touchKeys(this.rpm < 0.92 ? `ROTOR ${Math.round(this.rpm * 100)}% &nbsp; <b>spooling up</b>` : this.landed ? '<b>Space</b> lift off &nbsp; <b>E</b> get out' : '<b>W/S</b> speed &nbsp; <b>A/D</b> slide &nbsp; <b>Space/C</b> up/down &nbsp; <b>Shift</b> fast &nbsp; <b>LMB</b> gun &nbsp; <b>F</b> flares &nbsp; <b>E</b> bail out');
+    const status = touchKeys(this.rpm < 0.92 ? `ROTOR ${Math.round(this.rpm * 100)}% &nbsp; <b>spooling up</b>` : this.landed ? '<b>Space</b> lift off &nbsp; <b>E</b> get out' : '<b>W/S</b> speed &nbsp; <b>A/D</b> slide &nbsp; <b>Space/C</b> up/down &nbsp; <b>Shift</b> fast &nbsp; <b>LMB</b> gun &nbsp; <b>E</b> bail out');
     el.innerHTML = `<span>ALT <b>${Math.max(0, Math.round(alt))}</b> m</span><span>VS <b>${this.vel.y >= 0 ? '+' : ''}${this.vel.y.toFixed(1)}</b></span><span>HDG <b>${String(Math.round(deg) % 360).padStart(3, '0')}</b></span><span>AIRFRAME <b>${Math.max(0, Math.round(this.hp))}%</b></span><span>GUN <b>${this.over ? 'HOT' : Math.round((1 - this.heat) * 100) + '%'}</b></span>${warn}<p>${status}</p>`;
   }
   static hideHud() { if (hudEl) hudEl.style.display = 'none'; for (const r of document.querySelectorAll('.heliret')) r.style.display = 'none'; }

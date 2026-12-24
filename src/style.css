@@ -352,6 +352,17 @@ html.touch .helihud { display: none !important; } /* on a phone the panel covers
 #hud .objective, #hud .alert, #hud .pin { opacity: 0.6; }
 #hitmarker.show { opacity: 0.6; } /* hidden until something is hit */
 
+/* the field manual: what one can do, line by line, with the chapters to jump to on top */
+#pause .man-nav { position: sticky; top: -26px; z-index: 1; display: flex; flex-wrap: wrap; gap: 6px; margin: -26px -30px 0; padding: 18px 30px 12px; background: #0e1110; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
+#pause .man-nav button { all: unset; padding: 6px 11px; font: 12.5px Bahnschrift, "DIN Alternate", "Roboto Condensed", sans-serif; letter-spacing: 0.5px; color: #cfd4cc; background: rgba(255, 255, 255, 0.06); cursor: pointer; }
+#pause .man-nav button:hover, #pause .man-nav button:focus-visible { background: rgba(255, 255, 255, 0.14); color: #fff; }
+#pause .manual h4 { margin: 22px 0 4px; font-size: 13px; }
+#pause .manual ul { list-style: none; margin: 0; padding: 0; }
+#pause .manual li { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 7px 0; border-top: 1px solid rgba(255, 255, 255, 0.05); font: 14.5px/1.4 "Segoe UI", Roboto, Arial, sans-serif; color: #e6e8e1; }
+#pause .manual li:first-child { border-top: 0; }
+#pause .manual li p { margin: 0; } #pause .manual li p span { color: #868e85; }
+#pause .manual li b { flex: none; max-width: 38%; padding: 2px 8px; font: 12px/1.4 Bahnschrift, "DIN Alternate", "Roboto Condensed", sans-serif; letter-spacing: 0.4px; text-align: center; color: #eceee8; background: #252b28; }
+
 /* dev pane */
 #pause .pz-pane[data-pane="dev"] { display: grid; grid-template-columns: 1fr; gap: 12px; align-content: start; }
 #pause .pz-pane[data-pane="dev"].hidden { display: none; }
@@ -548,6 +559,8 @@ html.touch #pause .pz-main, html.touch #endscreen { touch-action: pan-y; }
   #pause .pz-main { padding: 14px 16px; }
   #pause .settings, #pause .controls { grid-template-columns: 1fr; gap: 10px; }
   #pause .sgroup label { padding: 6px 0; }
+  #pause .man-nav { top: -14px; margin: -14px -16px 0; padding: 10px 16px 8px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; touch-action: pan-x pan-y; } #pause .man-nav button { flex: none; padding: 8px 11px; }
+  #pause .manual h4 { margin-top: 16px; } #pause .manual li { font-size: 13.5px; gap: 12px; }
   #endscreen .title { font-size: 30px; } #endscreen .stats { margin: 14px 0; } #endscreen .stats b { font-size: 24px; }
   #endscreen .story { max-height: 38vh; overflow-y: auto; font-size: 12.5px; }
   #endscreen { justify-content: flex-start; padding: 4vh 16px; overflow-y: auto; }

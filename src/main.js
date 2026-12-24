@@ -45,6 +45,7 @@ import { SeaMines } from './seamines.js';
 import { Boat, buildBoatMesh, floats, Wake } from './boat.js';
 import { Stage } from './stage.js';
 import { Opening } from './opening.js';
+import { setupManual } from './manual.js';
 import { Tutorial } from './tutorial.js';
 import { TOUCH, TouchControls } from './touch.js';
 import { lodReady, sortKinds, watch } from './lod.js';
@@ -201,7 +202,7 @@ function settingsHTML() {
 // Controls by what they are for, drawn as key caps.
 const CONTROL_GROUPS = [
   ['Movement', [['W A S D', 'move'], ['Space', 'jump · vault · climb'], ['Shift', 'sprint'], ['C / Ctrl', 'crouch'], ['X', 'prone'], ['In water', 'C dives · swim where you look · Space up'], ['Q', 'swap shoulder']]],
-  ['Combat', [['LMB', 'fire · use item'], ['RMB', 'aim down sights'], ['Q / E', 'lean while aiming'], ['Shift', 'zoom in while aiming'], ['T', 'aiming: mark for your teammate · again: execute'], ['Y', 'clear the mark'], ['R', 'reload'], ['– / K', 'C4 · detonate it'], ['Z', 'semi / full auto'], ['F', 'frag: hold to aim, release'], ['Mouse 3', 'knife takedown'], ['G', 'from behind: drag him off, again: knock out · drag a body']]],
+  ['Combat', [['LMB', 'fire · use item'], ['RMB', 'aim down sights'], ['Q / E', 'lean while aiming'], ['T', 'aiming: mark for your teammate · again: execute'], ['Y', 'clear the mark'], ['R', 'reload'], ['– / K', 'C4 · detonate it'], ['Z', 'semi / full auto'], ['F', 'frag: hold to aim, release'], ['Mouse 3', 'knife takedown'], ['G', 'from behind: drag him off, again: knock out · drag a body']]],
   ['Recon & kit', [['Aim / drone', 'enemies get marked on the map'], ['N', 'recon drone'], ['G', 'drone: hold 2 s for air support'], ['T', 'drone: ambush, again: open fire · Y calls him back'], ['L', 'nods · thermal'], ['[ ]', 'their gain: darker · brighter'], ['1 – 4', 'rifle · SMG · DMR · pistol'], ['V', 'MK18 magnifier in / out'], ['H', 'helicopter beside you'], ['5 – 6', 'dressing · plate'], ['7 8 9', 'frag · smoke · flashbang'], ['0', 'C4: sticks to anything'], ['-', 'bullet casing: throw it to draw a guard']]],
   ['Vehicles', [['E', 'interact · drive · fly'], ['B', 'call the motorbike'], ['O', 'boat on the nearest water'], ['Heli', 'mouse heading · Space / C up, down'], ['Chute', 'Space opens · A / D steer · W dive · S brake']]],
   ['Interface', [['M', 'map · click a site to activate its mission, wheel to zoom'], ['J', 'mission briefing'], ['Esc', 'pause']]],
@@ -633,10 +634,12 @@ class Game {
   setupUI() {
     for (const el of document.querySelectorAll('[data-settings]')) el.innerHTML = settingsHTML();
     for (const el of document.querySelectorAll('[data-controls]')) el.innerHTML = controlsHTML();
+    const main = document.querySelector('#pause .pz-main'); setupManual(document.getElementById('manual'), main);
     // pause menu tabs
     for (const b of document.querySelectorAll('#pause .pz-tab')) b.addEventListener('click', () => {
       for (const x of document.querySelectorAll('#pause .pz-tab')) x.classList.toggle('on', x === b);
       for (const p of document.querySelectorAll('#pause .pz-pane')) p.classList.toggle('hidden', p.dataset.pane !== b.dataset.tab);
+      main.scrollTop = 0;
     });
     this.setupMenu();
     this.tutorial = new Tutorial(this); document.getElementById('teachBtn').addEventListener('click', () => { this.lock(); this.tutorial.start(); });
