@@ -368,8 +368,8 @@ export function buildBase(W, p) {
       target('ammo', 'Destroy the munitions', P.ammoPile(), cx, cz, 0.3, 13); solid(cx, cz, 2.6, 1.3, 2.4);
       // camouflage net on poles
       const g = new THREE.PlaneGeometry(r * 2 + 2, r * 2 + 2, 6, 6), a = g.attributes.position; for (let i = 0; i < a.count; i++) a.setZ(i, Math.cos(a.getX(i) * 0.9) * Math.cos(a.getY(i) * 0.9) * -0.35 + rnd() * 0.12);
-      g.rotateX(-Math.PI / 2); g.computeVertexNormals(); const under = g.clone().rotateX(Math.PI);
-      W.fmesh(f0, g, cx, 3.2, cz, P.paint(desert ? '#8c7a52' : '#4b5233')); W.fmesh(f0, under, cx, 3.18, cz, P.paint('#33382a'));
+      g.rotateX(-Math.PI / 2); g.computeVertexNormals(); const under = g.clone(); { const I = under.index.array, n = under.attributes.normal.array; for (let i = 0; i < I.length; i += 3) { const t = I[i]; I[i] = I[i + 1]; I[i + 1] = t; } for (let i = 0; i < n.length; i++) n[i] = -n[i]; } // (the same folds, seen from below)
+      W.fmesh(f0, g, cx, 3.2, cz, P.paint(desert ? '#8c7a52' : '#4b5233')); W.fmesh(f0, under, cx, 3.18, cz, P.paint(desert ? '#a8946a' : '#7f8862')); // (daylight comes through it)
       for (const [i, j] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box(COL.woodDark, cx + i * r, -0.2, cz + j * r, 0.12, 3.5, 0.12, true);
       W.crate(p.x + cx + 2.8, p.z + cz - 2.6, 1.0, 2); W.crate(p.x + cx - 2.9, p.z + cz + 2.4, 1.1); chest(cx + qx * 2.8, cz + 2.6, laneYaw(qx)); bags(cx - qx * 4.8, cz, 4, Math.PI / 2);
       post(cx - qx * 6, cz + 2.5 * qz, laneYaw(qx), 'guard');
@@ -535,7 +535,7 @@ export function buildBase(W, p) {
       const hu = R.sx / 2, tx = U(R, Math.min(1, hu - 3)), tz = V(R, 0), Ht = 8;
       put(waterTower({ shell: snow ? '#aab4b8' : desert ? '#b5a380' : '#7f8b7c', roof: snow ? '#dfe5e8' : desert ? '#a08f6d' : '#667064', seed: Math.abs(p.x * 7 + p.z * 13) | 1 }), tx, tz);
       const K = TOWER, drum = (x, z, r, a, b) => block({ type: 'cyl', kind: 'static', x: p.x + x, z: p.z + z, r, minY: y0 + a, maxY: y0 + b });
-      for (const a of [-1, 1]) for (const b of [-1, 1]) for (let y = -0.3; y < Ht - 0.4; y += 1.9) { const q = K.foot + (K.head - K.foot) * (y + 0.95) / Ht; drum(tx + a * q, tz + b * q, 0.28, y, y + 1.9); } // the leaning legs
+      for (const a of [-1, 1]) for (const b of [-1, 1]) for (let y = -0.3; y < Ht - 0.4; y += 1.9) { const q = K.foot + (K.head - K.foot) * (y + 0.95) / Ht; drum(tx + a * q, tz + b * q, 0.28, y, Math.min(y + 1.9, Ht)); } // the leaning legs, which end under the gallery
       for (const [w, d] of [[5.3, 2.2], [2.2, 5.3], [4.2, 4.2]]) solid(tx, tz, w, 0.2, d, Ht); // the gallery, near enough round
       drum(tx, tz, K.tank, Ht + 0.2, Ht + 4); drum(tx, tz, 0.2, -0.3, Ht); drum(tx + 1.06, tz, 0.3, -0.3, 0.85);
       const lz = tz + K.ladder; // ladder on the +z face, up to the deck

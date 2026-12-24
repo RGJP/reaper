@@ -11,7 +11,7 @@ import { seeThrough } from './physics.js';
 import { clearLine } from './heli.js';
 import { TOUCH } from './touch.js';
 import { angleWrap, clamp, damp, dampAngle, lerp } from './util.js';
-import { SWIM, afloat, canDive, checkSwim, endSwim, moveDive, moveSwim, startDive, surge } from './swim.js';
+import { SWIM, afloat, canDive, checkSwim, clearFlat, endSwim, moveDive, moveSwim, startDive, surge } from './swim.js';
 import { Motorbike, BIKE_COOLDOWN, placeRider } from './vehicle.js';
 import { dress } from './surface.js';
 
@@ -785,7 +785,7 @@ export class Player extends Actor {
         }
         this.height = this.prone ? 0.8 : this.crouch ? 1.3 : 1.8;
         const vyBefore = this.vel.y, wasG = this.onGround;
-        g.physics.moveCharacter(this, dt);
+        g.physics.moveCharacter(this, dt); if (this.prone && this.model.flatK > 0.5) clearFlat(this, dt, g.physics);
         if (this.onGround && !wasG) {
           if (vyBefore < -15) this.takeRaw(Math.round((-vyBefore - 15) * 7), 'fall');
           if (vyBefore < -8) g.campaign.noise(this.pos, 10);

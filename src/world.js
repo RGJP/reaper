@@ -6,7 +6,7 @@ import { rockField } from './physics.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { painted, vertexMat, fineMat, roomLit } from './merge.js';
 import { buildBase } from './bases.js';
-import { AT, DECK, HARBOUR, builtOver, dredge, inBerth, inTunnel, shoreline, walled, yard } from './harbour.js';
+import { AT, DECK, HARBOUR, QUAY, SHORE, builtOver, dredge, inBerth, inTunnel, shoreline, walled, yard } from './harbour.js';
 import { ANY_GLSL, cloudMap, noiseMap, rockMaterial, surfUniforms, SURF_GLSL, LAY } from './surface.js';
 import { SURF, SURF_MEAN } from './surfdata.js';
 import { ROCKS } from './rockdata.js';
@@ -397,7 +397,7 @@ export class World {
   // Where a man is, as a report would put it, if that is on or in the water: '' on land, on a quay or on a jetty.
   waterName(p, P) {
     const level = this.waterLevel(p.x, p.z); if (level === -Infinity || P.groundAt(p.x, p.z, Math.max(p.y, level) + 0.5, 0.1) > level - 0.5) return '';
-    if (level === SEA && this.seaAt(p.x, p.z)) return inTunnel(p) ? 'Harbour tunnel' : inBerth(p) ? 'Submarine pen' : p.y < SEA - 2 ? 'Under the sea' : 'At sea';
+    if (level === SEA && this.seaAt(p.x, p.z)) { const x = p.x - AT.x; return x > SHORE - 4 && x < QUAY[1] && Math.abs(p.z - AT.z) < 72 && p.y > SEA - 12 && !inTunnel(p) ? 'Harbour canal' : inTunnel(p) ? 'Harbour tunnel' : inBerth(p) ? 'Submarine pen' : p.y < SEA - 2 ? 'Under the sea' : 'At sea'; }
     const L = this.lakeAt(p.x, p.z); return (L && L.name) || 'In the water';
   }
   // Blended fog for the region around a point (used for per-biome atmosphere).

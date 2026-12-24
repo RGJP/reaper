@@ -86,11 +86,17 @@ export class Warmer {
       const ms = performance.now() - t; n = ms < 60 ? n * 2 : ms > 200 ? Math.max(4, n >> 1) : n; await pace.at(done / total);
     }
   }
+  // What draws on the screen itself waits for the game's next frame, which calls take() first thing and then draws over it. Done
+  // between two frames it would be seen: the screen goes black but for the speck, for as long as no new frame comes.
+  turn(fn) {
+    return new Promise((go) => { const run = () => { if (this.next !== run) return; this.next = null; clearTimeout(late); try { fn(); } finally { go(); } }, late = setTimeout(run, 1500); this.next = run; }); // (a hidden tab gets no frames)
+  }
+  take() { if (this.next) this.next(); }
   // The other kind of picture, a little at a time while the game runs; each piece of work is kept short.
   async later(post) {
     const pause = () => sleep(document.hidden ? 200 : 30);
     for (const l of this.looks) for (let i = 0; i < l.few.length; i += 6) { this.ask(post, l, l.few.slice(i, i + 6)); await pause(); }
     for (const end = performance.now() + 120000; this.ready() < 1 && performance.now() < end;) await sleep(150);
-    for (const l of this.looks) for (let i = 0; i < l.few.length; i += 4) { this.draw(post, l, l.few.slice(i, i + 4), false); await pause(); }
+    for (const l of this.looks) for (let i = 0; i < l.few.length; i += 4) { await this.turn(() => this.draw(post, l, l.few.slice(i, i + 4), false)); await pause(); }
   }
 }

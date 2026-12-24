@@ -384,7 +384,7 @@ class Game {
     await pace.step('settle'); await this.settle();
     this.perf.reset(); this.applyDetail();
     await pace.done('Ready');
-    this.warmer.later(!this.quality.post).then(() => { window.__warm = Math.round(performance.now()); if (!this.quality.post) this.warmer.in(false, () => this.view.warm()); }).catch((e) => console.error('warming up:', e));
+    this.warmer.later(!this.quality.post).then(() => { window.__warm = Math.round(performance.now()); if (!this.quality.post) return this.warmer.turn(() => this.warmer.in(false, () => this.view.warm())); }).catch((e) => console.error('warming up:', e));
     const el = document.getElementById('loading');
     document.getElementById('menu').classList.remove('hidden');
     el.classList.add('done');
@@ -885,7 +885,7 @@ class Game {
       this.perf.aim(!def ? 0 : def.pip || (def.mag3 && (pl.magOn || pl.flip)) ? 2 : 1);
     }
     if (this.state === 'play' && !idle) this.perf.frame(rawDt, this.beat.due, this.busy || 0); else this.perf.clear(20);
-    this.frameN = (this.frameN || 0) + 1;
+    this.frameN = (this.frameN || 0) + 1; if (this.warmer && !(this.state === 'menu' && !this.stage.on)) this.warmer.take();
     if (this.frameN % this.perf.cur.shadow === 0) this.sun.shadow.needsUpdate = true;
     const input = this.input;
     if (this.touch) this.touch.update();

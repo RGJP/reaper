@@ -597,5 +597,5 @@ export class Mate extends Actor {
   }
 }
 // His legs, his eye for cover and the way he climbs are the ones the others in the game already have.
-for (const k of ['move', 'heading', 'findCover']) Mate.prototype[k] = Soldier.prototype[k];
+for (const k of ['move', 'heading', 'findCover', 'wetAt']) Mate.prototype[k] = Soldier.prototype[k];
 for (const k of ['updateVault', 'leavePrints']) Mate.prototype[k] = Player.prototype[k];
