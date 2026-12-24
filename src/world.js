@@ -159,7 +159,7 @@ function haloMaterial(color) {
   if (!haloTex) {
     const c = document.createElement('canvas'); c.width = c.height = 64;
     const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 4, 32, 32, 32);
-    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    for (let i = 0; i <= 16; i++) gr.addColorStop(i / 16, `rgba(255,255,255,${(0.75 * (1 - i / 16) ** 3.2).toFixed(4)})`); // (fading faster than it looks it should: against a dark wall any end to it shows as a rim)
     x.fillStyle = gr; x.fillRect(0, 0, 64, 64); haloTex = new THREE.CanvasTexture(c);
   }
   return new THREE.MeshBasicMaterial({ map: haloTex, color, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false, visible: false });
