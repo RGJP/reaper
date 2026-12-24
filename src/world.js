@@ -157,12 +157,13 @@ const std = (color, rough = 0.85, metal = 0, extra = {}) =>
   new THREE.MeshLambertMaterial({ color, ...extra });
 
 // Window glass: nearly clear face on, mirroring the sky more and more at a slant.
+export const glassU = { value: 1 }; // how bright the sky is that it mirrors
 function glassMaterial() {
   const m = new THREE.MeshPhongMaterial({ color: '#6f8f98', specular: '#fff3da', shininess: 140, transparent: true, opacity: 0.13, depthWrite: false });
   m.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+    sh.uniforms.uSkyIn = glassU; sh.fragmentShader = 'uniform float uSkyIn;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `
       float slant = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0);
-      outgoingLight = mix(outgoingLight, vec3(0.6, 0.74, 0.86), 0.25 + 0.6 * slant);
+      outgoingLight = mix(outgoingLight, vec3(0.6, 0.74, 0.86) * uSkyIn, 0.25 + 0.6 * slant);
       diffuseColor.a = clamp(mix(diffuseColor.a, 0.75, slant) + dot(reflectedLight.directSpecular, vec3(0.33)), 0.0, 1.0);
       #include <opaque_fragment>`);
   };
@@ -1255,8 +1256,8 @@ export class World {
     const lintel = o.door > 3 ? H - 0.9 : Math.min(2.5, H - 0.4);
     this.fbox(f, 0, fy + lintel, d / 2 - t / 2, door, H - lintel, t, wallM);
     // door frame trim
-    this.fbox(f, -door / 2 - 0.06, fy, d / 2 + 0.03, 0.12, lintel, 0.08, M.trim, false);
-    this.fbox(f, door / 2 + 0.06, fy, d / 2 + 0.03, 0.12, lintel, 0.08, M.trim, false);
+    this.fbox(f, -door / 2 - 0.067, fy, d / 2 + 0.03, 0.12, lintel, 0.08, M.trim, false);
+    this.fbox(f, door / 2 + 0.067, fy, d / 2 + 0.03, 0.12, lintel, 0.08, M.trim, false);
     // ceiling / roof
     this.fbox(f, 0, fy + H, 0, w, 0.22, d, M.ceiling);
     if (flat) {
@@ -1465,7 +1466,7 @@ export class World {
       this.fbox(f, -2, by, 0, 0.2, 0.2, 4.2, M.woodDark, false); this.fbox(f, 2, by, 0, 0.2, 0.2, 4.2, M.woodDark, false);
     }
     this.fbox(f, 0, Hh, 0, 4.8, 0.3, 4.8, M.plank);
-    const top = Hh + 0.3;
+    const top = Hh + 0.3; (this.covers || (this.covers = [])).push({ minX: x - 2.5, maxX: x + 2.5, minZ: z - 2.5, maxZ: z + 2.5, y0: y + top - 0.2, top: y + top + 2.6 }); // (it does not rain under its roof)
     this.fbox(f, 0, top, -2.33, 4.8, 1.0, 0.14, M.wood);
     this.fbox(f, -2.33, top, 0, 0.14, 1.0, 4.5, M.wood);
     this.fbox(f, 2.33, top, 0, 0.14, 1.0, 4.5, M.wood);

@@ -114,7 +114,7 @@ export class Wreckage {
     if (shell) { const h = W.houses.find((o) => o.top !== undefined && p.x > o.minX && p.x < o.maxX && p.z > o.minZ && p.z < o.maxZ && p.y > o.top - 2.5); if (h) walls.set(h, (walls.get(h) || 0) + 0.21 * 2 * (h.maxX - h.minX + h.maxZ - h.minZ) * Math.min(4.5, h.top - h.y0 - 1.2)); }
     // too much of its walls gone: the house comes down
     for (const [h, cut] of walls) {
-      if (own([h.minX, h.maxX, 0, 0, h.minZ, h.maxZ])) continue;
+      if (h.firm || own([h.minX, h.maxX, 0, 0, h.minZ, h.maxZ])) continue;
       const H = Math.min(4.5, h.top - h.y0 - 1.2); N.houses.push({ h, hurt: h.hurt || 0 }); h.hurt = (h.hurt || 0) + cut / (2 * (h.maxX - h.minX + h.maxZ - h.minZ) * H);
       if (h.hurt > FALL && !this.kept([h.minX, h.maxX, h.y0, h.top, h.minZ, h.maxZ])) { this.settle(N); this.collapse(N, h); } // (what the hole left of its walls goes too)
     }

@@ -117,7 +117,7 @@ export function lifering() { const g = grp(); P.box(g, '#cfd0c8', 0.09, 1.7, 0.0
 
 // a corner for the divers: a bench with a vice and tools on their board; suits on a rail; steel lockers; an air compressor
 export function bench() {
-  const g = grp(); P.box(g, COL.wood, 2.6, 0.08, 0.8, 0, 0.88, 0.42); for (const x of [-1.2, 1.2]) for (const z of [0.1, 0.74]) P.box(g, S.frame, 0.08, 0.84, 0.08, x, 0.42, z); P.box(g, COL.wood, 2.4, 0.04, 0.6, 0, 0.25, 0.42); P.box(g, '#8f8468', 2.5, 1.0, 0.04, 0, 1.6, 0.03);
+  const g = grp(); P.box(g, COL.wood, 2.6, 0.08, 0.8, 0, 0.88, 0.42); for (const x of [-1.2, 1.2]) for (const z of [0.1, 0.74]) P.box(g, S.frame, 0.08, 0.84, 0.08, x, 0.42, z); P.box(g, COL.wood, 2.4, 0.04, 0.6, 0, 0.25, 0.42); P.box(g, '#8f8468', 2.5, 1.0, 0.04, 0, 1.6, 0.03); for (const x of [-1.2, 1.2]) P.box(g, S.frame, 0.07, 2.1, 0.05, x, 1.05, 0.0);
   for (let i = 0; i < 11; i++) P.box(g, ['#8e2f28', '#26282a', S.zinc][i % 3], 0.045, 0.2 + (i % 4) * 0.07, 0.03, -1.1 + i * 0.22, 1.5 + (i % 3) * 0.16, 0.07); P.box(g, '#3f5668', 0.2, 0.14, 0.28, 0.95, 0.99, 0.5); P.box(g, '#3f5668', 0.24, 0.1, 0.08, 0.95, 1.1, 0.68); P.cyl(g, S.zinc, 0.09, 0.09, 0.62, -0.7, 1.02, 0.45, 0, 0, N / 2, 12); P.box(g, '#8e2f28', 0.5, 0.24, 0.26, 0.1, 1.04, 0.36); P.box(g, '#5f6a62', 0.7, 0.3, 0.45, -0.5, 0.42, 0.42); return g;
 }
 export function suits() {

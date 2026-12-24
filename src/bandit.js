@@ -15,10 +15,10 @@ const GUN = 'ar', R = Math.random, rnd = (a, b) => a + R() * (b - a), any = (L) 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 const NEAR = 210, FAR = 260; // metres from a post: closer than this its men are out, further than that they are put away
 const SEE = 95; // how far off they take on an enemy
-const outfit = (o) => ({ military: true, noHeal: true, skin: '#b98a66', hair: '#241a12', beard: 0.3, shell: '#4d6b48', shellCam: 0.25, scarf: ['#3f8a55', '#2f6c42'],
-  kit: { vest: '#4f6a46', vc: 0.22, pouch: '#5a7450', poc: 0.3, pants: '#c4d0b4', web: '#38452f', strap: '#2b3526', glove: '#262723', boot: '#4a4032', belt: '#2c3527', knee: '#38452f' }, ...o });
+const outfit = (o) => ({ military: true, noHeal: true, skin: '#b98a66', hair: '#241a12', beard: 0.3, shell: '#57654c', shellCam: 0.25, scarf: ['#56775a', '#435f47'],
+  kit: { vest: '#57654b', vc: 0.22, pouch: '#617056', poc: 0.3, pants: '#c4d0b4', web: '#38452f', strap: '#2b3526', glove: '#262723', boot: '#4a4032', belt: '#2c3527', knee: '#38452f' }, ...o });
 // a few faces; the green about the neck and on the helmet is what tells them from Corvane at a glance
-const LOOKS = [outfit({ key: 'bandit0' }), outfit({ key: 'bandit1', skin: '#8a5a3e', beard: 0.7, gaiter: true, mask: '#3f7a4c' }), outfit({ key: 'bandit2', skin: '#d8ab86', hair: '#6a4a2c', beard: 0 }), outfit({ key: 'bandit3', skin: '#6e4630', beard: 0.2 })];
+const LOOKS = [outfit({ key: 'bandit0' }), outfit({ key: 'bandit1', skin: '#8c6a55', beard: 0.7, gaiter: true, mask: '#4f6d53' }), outfit({ key: 'bandit2', skin: '#d8ab86', hair: '#6a4a2c', beard: 0 }), outfit({ key: 'bandit3', skin: '#6d5344', beard: 0.2 })];
 const NAMES = ['Lieutenant Aren', 'Sergeant Tamsin', 'Corporal Dov', 'Ilse', 'Marek', 'Joss', 'Petra', 'Tobin', 'Halla', 'Rook'];
 const HELLO = {
   gate: ['Reaper. Good to see you. Come on in.', 'You\'re clear, Reaper. Gate\'s open.', 'Hold your fire, it\'s Reaper!'],

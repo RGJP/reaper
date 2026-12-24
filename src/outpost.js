@@ -14,7 +14,7 @@ const look = (dx, dz) => Math.atan2(-dx, -dz);
 
 // the board at the gate, and the plates over the doors
 const signs = new Map();
-function sign(lines, w, h, bg = '#24583a') {
+export function sign(lines, w, h, bg = '#24583a') {
   const key = lines.join('|'); let m = signs.get(key);
   if (!m) {
     const c = document.createElement('canvas'); c.width = 512; c.height = Math.round(512 * h / w); const x = c.getContext('2d');
@@ -46,7 +46,7 @@ export function buildOutpost(W, p) {
   const post = (lx, lz, yaw, role, ly = 0, more = {}) => cp.posts.push({ ...world(lx, lz), y: y0 + ly, yaw: yaw + turn, role, ...more });
 
   // ---- the ground inside: gravel in the middle and where vehicles stand, trodden earth round the tents ----
-  box(C.gravel, 0, -0.28, 7, 8.5, 0.31, 40, false); box(C.gravel, -14, -0.28, 8.5, 18, 0.305, 17, false); box(C.earth, 14, -0.28, -11.5, 16, 0.3, 17, false); box(C.earth, -14, -0.28, -11.5, 18, 0.3, 21, false); box(C.gravel, 0, -0.28, -18.5, 13, 0.3, 12, false); box(C.gravel, 14.5, -0.28, 10, 17, 0.3, 24, false);
+  box(C.gravel, 0, -0.28, 7, 8.5, 0.31, 40, false); box(C.gravel, -14, -0.28, 8.5, 18, 0.305, 17, false); box(C.earth, 14, -0.28, -11.5, 16, 0.3, 17, false); box(C.earth, -14, -0.28, -11.5, 18, 0.3, 21, false); box(C.gravel, 0, -0.28, -18.5, 13, 0.32, 12, false); box(C.gravel, 14.5, -0.28, 10, 17, 0.3, 24, false);
 
   // ---- the wall: earth-filled baskets, sandbagged firing steps on top, wire outside ----
   W.tag(() => {
@@ -66,14 +66,14 @@ export function buildOutpost(W, p) {
   }
 
   // ---- the gate: a pole across half of it, raised; blocks to weave through; the board that says whose it is ----
-  for (const e of [-1, 1]) { box(C.basket2, e * (GATE + 0.6), -0.4, H, 1.2, 3.1, 1.5); put(P.sandbags(1.4, 2), e * (GATE + 0.6), H, 0, 2.7); }
+  for (const e of [-1, 1]) { box(C.basket2, e * (GATE + 0.6), -0.4, H, 1.24, 3.1, 1.5); put(P.sandbags(1.4, 2), e * (GATE + 0.6), H, 0, 2.7); }
   { const g = new THREE.Group(); P.box(g, COL.greyDark, 0.3, 1.1, 0.3, 0, 0.55, 0); for (let i = 0; i < 7; i++) P.box(g, i % 2 ? COL.white : GREEN, 0.09, 0.8, 0.09, 0, 1.4 + i * 0.8, 0); P.box(g, COL.greyDark, 0.35, 0.5, 0.25, 0, 0.75, -0.3); put(g, GATE - 0.3, H + 1.3); round(GATE - 0.3, H + 1.3, 0.2, 1.2); }
   for (const [x, z] of [[-2.6, H + 7], [2.6, H + 12]]) { put(P.barrier(), x, z); solid(x, z, 2.4, 0.95, 0.6); }
   { const n = p.name.split(' ').pop(); for (const e of [-1, 1]) box(COL.wood, 7.4 + e * 1.5, -0.4, H + 1.2, 0.12, 3.3, 0.12); box(COL.wood, 7.4, 1.3, H + 1.2, 3.2, 1.5, 0.08, false); plate([`BANDIT CP ${n}`, 'VEYRA SECURITY FORCE', 'STOP. SHOW YOUR HANDS'], 3.1, 1.4, 7.4, 2.05, H + 1.26, 0); }
   for (const e of [-1, 1]) { bags(e * 5.2, H - 2.4, 2.6); bags(e * 6.6, H - 1.5, 1.9, true); }
 
   // ---- two towers, at opposite corners ----
-  for (const [x, z] of [[-20.3, -20.3], [20.3, 20.3]]) { const o = world(x, z); W.tower(o.x, o.z, { metal: true, H: 5.4 }); post(x, z, look(x, z), 'tower', 5.72); const [u, v] = at(x, z); for (const d of [-1, 1]) W.fbox(f0, u + d * 2.52, 5.1, v, 0.05, 0.55, 1.5, P.paint(GREEN), false); }
+  for (const [x, z] of [[-20.3, -20.3], [20.3, 20.3]]) { const o = world(x, z); W.tower(o.x, o.z, { metal: true, H: 5.4 }); post(x, z, look(x, z), 'tower', 5.72); const [u, v] = at(x, z); for (const d of [-1, 1]) { W.fbox(f0, u + d * 2.485, 5.86, v, 0.05, 0.6, 1.0, P.paint('#3c6847'), false); W.fbox(f0, u + d * 2.487, 6.1, v, 0.06, 0.11, 1.0, P.paint(C.white), false); W.fbox(f0, u + d * 2.486, 5.86, v - 0.18, 0.058, 0.6, 0.11, P.paint(C.white), false); }; }
 
   // ---- the operations room: a plywood hut banked with sandbags, aerials on its roof ----
   {
@@ -98,13 +98,13 @@ export function buildOutpost(W, p) {
     const z = -3.6 + i * 1.5, g = new THREE.Group(), c = ['#3f6f86', '#4a7a5c', '#3f6f86'][i]; P.box(g, '#3a3d3e', 1.16, 0.12, 1.2, 0, 0.06, 0); P.box(g, c, 1.08, 2.1, 1.12, 0, 1.17, 0); P.box(g, C.white, 1.18, 0.1, 1.22, 0, 2.27, 0); P.box(g, C.white, 0.9, 0.12, 0.95, 0, 2.37, 0); P.box(g, '#d5d8d2', 0.78, 1.9, 0.03, 0, 1.12, 0.575); P.box(g, c, 0.66, 1.76, 0.03, 0, 1.12, 0.585);
     for (let k = 0; k < 4; k++) P.box(g, '#2b3d46', 0.4, 0.025, 0.02, 0, 1.8 + k * 0.06, 0.6); P.box(g, COL.steel, 0.05, 0.14, 0.05, 0.27, 1.1, 0.61); P.cyl(g, '#2f3233', 0.05, 0.05, 2.5, 0.42, 1.25, -0.6, 0, 0, 0, 8); put(g, -23.4, z, N / 2); solid(-23.4, z, 1.2, 2.4, 1.16);
   }
-  { const g = new THREE.Group(); P.box(g, '#6d7268', 0.9, 0.9, 0.5, 0, 0.45, 0); P.cyl(g, '#c9cdc4', 0.16, 0.12, 0.12, 0, 0.92, 0.02, 0, 0, 0, 14); P.cyl(g, '#5d86a0', 0.2, 0.2, 0.5, 0, 1.3, -0.2, 0, 0, 0, 14); P.box(g, COL.steel, 0.05, 0.05, 0.22, 0, 1.06, -0.05); put(g, -23.3, 1.6, N / 2); solid(-23.3, 1.6, 0.55, 1, 0.9); }
+  { const g = new THREE.Group(); P.box(g, '#6d7268', 0.9, 0.9, 0.5, 0, 0.45, 0); P.box(g, '#6d7268', 0.36, 0.26, 0.09, 0, 1.0, -0.2); P.cyl(g, '#c9cdc4', 0.16, 0.12, 0.12, 0, 0.92, 0.02, 0, 0, 0, 14); P.cyl(g, '#5d86a0', 0.2, 0.2, 0.5, 0, 1.3, -0.2, 0, 0, 0, 14); P.box(g, COL.steel, 0.05, 0.05, 0.22, 0, 1.06, -0.05); put(g, -23.3, 1.6, N / 2); solid(-23.3, 1.6, 0.55, 1, 0.9); }
 
   // ---- the mortar pit: three tubes in a ring of sandbags, rounds stacked ready. They fire the player's air support ----
   {
     const z = -19.4; for (const [x, dz, l, a] of [[0, -3.6, 9, 0], [-4.6, -0.6, 6.4, 1], [4.6, -0.6, 6.4, 1], [-3, 2.8, 3, 0], [3, 2.8, 3, 0]]) bags(x, z + dz, l, !!a, 4);
     for (const x of [-2.6, 0, 2.6]) { const g = new THREE.Group(); P.cyl(g, '#2c2f2d', 0.36, 0.4, 0.08, 0, 0.05, 0.25, 0, 0, 0, 18); P.cyl(g, '#33382f', 0.075, 0.085, 1.5, 0, 0.72, -0.05, -0.42, 0, 0, 14); P.cyl(g, '#1d1f1e', 0.088, 0.088, 0.1, 0, 1.36, -0.335, -0.42, 0, 0, 14); for (const e of [-1, 1]) P.cyl(g, '#3a3f36', 0.02, 0.02, 1.15, e * 0.24, 0.5, -0.5, 0.35, 0, e * 0.42, 6); P.box(g, '#2c2f2d', 0.12, 0.09, 0.14, 0.13, 0.95, -0.12); put(g, x, z - 0.6); round(x, z - 0.6, 0.3, 1.1); }
-    for (const [x, dz] of [[-3.6, 1.5], [3.5, 1.4], [1.4, 1.7]]) { const g = new THREE.Group(); P.box(g, COL.olive, 1.0, 0.36, 0.5, 0, 0.2, 0); P.box(g, COL.olive, 1.0, 0.34, 0.5, 0.04, 0.56, 0.02); for (let i = 0; i < 4; i++) { P.cyl(g, '#56603f', 0.05, 0.05, 0.3, -0.33 + i * 0.2, 0.92, 0, 0, 0, 0, 10); P.cyl(g, '#c7a93a', 0.012, 0.05, 0.12, -0.33 + i * 0.2, 1.12, 0, 0, 0, 0, 10); } put(g, x, z + dz, rnd() * 0.3); solid(x, z + dz, 1.1, 0.8, 0.6); }
+    for (const [x, dz] of [[-3.6, 1.5], [3.5, 1.4], [1.4, 1.7]]) { const g = new THREE.Group(); P.box(g, COL.olive, 1.0, 0.36, 0.5, 0, 0.2, 0); P.box(g, COL.olive, 1.0, 0.34, 0.5, 0.04, 0.56, 0.02); for (let i = 0; i < 4; i++) { P.cyl(g, '#56603f', 0.05, 0.05, 0.3, -0.33 + i * 0.2, 0.87, 0, 0, 0, 0, 10); P.cyl(g, '#c7a93a', 0.012, 0.05, 0.12, -0.33 + i * 0.2, 1.07, 0, 0, 0, 0, 10); } put(g, x, z + dz, rnd() * 0.3); solid(x, z + dz, 1.1, 0.8, 0.6); }
     post(-1.3, z + 0.9, look(0, -1), 'mortar'); post(1.5, z - 1.4, look(-1, 0.3), 'mortar');
   }
 

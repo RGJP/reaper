@@ -154,6 +154,7 @@ export function buildBase(W, p) {
         shatter(m, new THREE.Vector3(p.x + lx, y0 + 1.0, p.z + lz), { quiet }); if (!t.lost) t.lost = [];
         const ci = W.culled.findIndex((c) => c.obj === m); if (ci >= 0) { t.lost.push(...W.culled.splice(ci, 1)); W.stirred++; }
         const bb = new THREE.Box3().setFromObject(m); m.removeFromParent();
+        if (t.own) { for (const c of t.own) if (c.alive) { W.physics.remove(c); t.lost.push(c); } return; } // (only what stood for it: not the crates beside it)
         for (const c of [...W.physics.query(bb.min.x - 0.6, bb.min.z - 0.6, bb.max.x + 0.6, bb.max.z + 0.6)]) {
           if (c.kind !== 'static' || c.type === 'ramp' || c.minX < bb.min.x - 0.6 || c.maxX > bb.max.x + 0.6 || c.minZ < bb.min.z - 0.6 || c.maxZ > bb.max.z + 0.6) continue;
           if (c.minY < y0 + 0.4 && c.maxY > y0 + 0.6) { W.physics.remove(c); t.lost.push(c); }

@@ -58,6 +58,7 @@ export const ROOM_FRAG = `
 `;
 export const ROOM_FRAG_MAIN = `
   if (vRoom > 0.5) { float rao; vec3 rN = normalize((vec4(normal, 0.0) * viewMatrix).xyz), rE = roomLight(vRw, rN, int(vRoom + 0.5) - 1, rao);
+    if (rN.y > 0.7) { vec4 rb = texelFetch(uRooms, ivec2(0, int(vRoom + 0.5) - 1), 0); vec4 rw = vec4(vRw.xz - rb.xy, rb.zw - vRw.xz); float rq = min(min(rw.x, rw.y), min(rw.z, rw.w)); if (rq > -0.06) reflectedLight.directDiffuse *= smoothstep(0.05, 0.13, rq); } // (the sun's shadow map lets a thread of light in under the walls)
     reflectedLight.indirectDiffuse *= 0.34 * rao; reflectedLight.indirectDiffuse += diffuseColor.rgb * rE; }`; // (little of the open sky's light gets in here)
 
 // ---- built once, when everything is furnished ----

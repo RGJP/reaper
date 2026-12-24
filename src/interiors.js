@@ -22,7 +22,7 @@ made({
   cloth: [C.mattress, C.pillow], knit: [C.blanket, C.sofa], canvas: [C.fabric], carpet: [C.rug], tiles: [C.tile], planks: [C.crate], litter: [C.hay],
 });
 const mat = (c) => paint(c);
-const GLOW = new THREE.MeshBasicMaterial({ color: '#fff3d2' }); // a lit tube or bulb: the same in every building, so it merges
+export const GLOW = new THREE.MeshBasicMaterial({ color: '#fff3d2' }); // a lit tube or bulb: the same in every building, so it merges
 
 // ---------------- screens: one atlas of desktops, maps and camera feeds ----------------
 const TW = 256, TH = 160, COLS = 4, AW = TW * COLS, AH = 512;
@@ -590,6 +590,9 @@ const KITS = {
   // the friendly posts' (outpost.js): the operations room round its map table, bunks and lockers under canvas, the mess hall
   cpops: { fixed: [[plotTable, 0, -0.5, 0]], wall: [radioDesk, desk(SCR.map), radioDesk, desk(SCR.sat), board('map'), desk(SCR.radar, { laptop: true }), board('white'), rifleRack, filing, cooler, serverRack], centre: [], decor: [clock, clock, noticeBoard, firstAid, calendar], clutter: L('bin', 'papers', 'backpack', 'ammoCan', 'extinguisher', 'boxes') },
   cptent: { fixed: [-1, 1].flatMap((s) => [[bunk, s * 2.2, -4.5, 0], [lockers, s * 2.72, -1.6, -s * Math.PI / 2], [bunk, s * 2.2, -0.85, 0], [lockers, s * 2.72, 1.98, -s * Math.PI / 2], [bunk, s * 2.2, 2.7, 0]]), wall: [], centre: [], clutter: L('boots', 'duffel', 'boots', 'helmet', 'backpack', 'boots', 'duffel') },
+  // the air base's own: a dormitory with its bunks in a row, a mess hall that seats the garrison
+  abbunks: { fixed: [-5.9, -4.1, -2.3, 2.3, 4.1, 5.9].map((x) => [bunk, x, -3.42, 0]), wall: [lockers, lockers, rifleRack, lockers, tvStand, lockers, lockers, shelfUnit], centre: [], decor: [clock, noticeBoard, poster, firstAid, calendar], clutter: L('boots', 'duffel', 'boots', 'helmet', 'backpack', 'duffel', 'bin') },
+  abmess: { wall: [kitchen, stove, fridge, kitchen, cooler, shelfUnit, fridge, sacks, shelfUnit, drums], fixed: [-4.3, 0, 4.3].flatMap((x) => [[messTable, x, 1.7, 0], [messTable, x, -1.1, 0]]), centre: [], decor: [noticeBoard, clock, calendar, poster, firstAid], clutter: L('bin', 'boxes', 'sack', 'bucket', 'extinguisher') },
   cpmess: { wall: [kitchen, stove, fridge, cooler, shelfUnit, fridge, sacks, shelfUnit], fixed: [[messTable, 4.0, 1.4, 0], [messTable, -3.4, 1.4, 0], [messTable, 0.6, -1.1, 0]], centre: [], decor: [noticeBoard, clock, calendar, poster, firstAid], clutter: L('bin', 'boxes', 'sack', 'bucket', 'extinguisher') },
   aid: { wall: [stretcher, stretcher, medTable, stretcher, kitCrates, footlocker], centre: [], clutter: L('bin', 'boxes', 'bucket', 'backpack') },
   office: { wall: [desk(SCR.desktop), desk(SCR.map), serverRack, radioDesk, desk(SCR.cctv), filing, filing, board('map'), board('white'), desk(SCR.mail, { laptop: true }), cooler, printerTable, shelfUnit, coatStand, filing, gunSafe, armchair, shelfUnit],

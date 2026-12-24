@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { Helicopter } from './heli.js';
 import { HEAT } from './body.js';
 import { mulberry32, lerp, clamp, damp, smoothstep } from './util.js';
-import { World, HALF, SEA } from './world.js';
+import { World, HALF, SEA, glassU } from './world.js';
 import { Underwater } from './underwater.js';
 import { Physics } from './physics.js';
 import { Recon } from './recon.js';
@@ -485,7 +485,7 @@ class Game {
     const on = !!(this.tod && this.tod.night) && this.optic !== 'thermal'; const M = this.world.mats;
     M.winWarm.visible = M.winCool.visible = false;
     for (const m of [M.winHaloWarm, M.winHaloCool]) { m.visible = on; m.opacity = 0.16; }
-    const t = this.tod, th = this.optic === 'thermal'; roomU.uLampOn.value = on ? 1 : 0;
+    const t = this.tod, th = this.optic === 'thermal'; roomU.uLampOn.value = on ? 1 : 0; glassU.value = th || !t ? 1 : 0.15 + 0.85 * Math.min(1, t.light ?? 1);
     roomU.uDayIn.value.set(t ? t.sky : '#cfe0f0').lerp(_ca.set(t ? t.sun : '#fff1d6'), 0.62).multiplyScalar(th || !t ? 0 : 1.7 * (t.light ?? 1) * (this.wx ? 0.45 + 0.55 * this.wx.sun : 1)); // what comes in at the windows
   }
   // The campaign's clock, in hours: 20 minutes of play make a day. It begins at 1500: some four minutes of daylight, then night.
@@ -984,7 +984,7 @@ class Game {
     if (this.nvg) this.nvGain = damp(this.nvGain, this.nvWant(), 3, dt);
     if (this.nvg || this.optic === 'thermal') this.opticLight();
     this.world.setSkyHorizon(fog.color);
-    this.weather.update(dt, cam, this.world.biomeAt(cam.x, cam.z), this.post.tall, wx ? wx.rain : 0, this.world.houses); this.weather.see(this.optic, !!(this.tod && this.tod.night));
+    this.weather.update(dt, cam, this.world.biomeAt(cam.x, cam.z), this.post.tall, wx ? wx.rain : 0, this.world.dry || (this.world.dry = [...this.world.houses, ...(this.world.covers || [])])); this.weather.see(this.optic, !!(this.tod && this.tod.night));
     { const b = this.ownBoat; if (!(b && b.rider)) this.wake.update(dt, this, null, 0); } // (what is left of it fades)
     if (this.player && this.player.under) this.weather.hide(); // (no rain, snow or falling leaves under water)
     // rain hiss (audio.setRain) is off for now: the white noise sounded bad

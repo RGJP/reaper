@@ -221,7 +221,7 @@ export function barrels(n = 4, c = COL.olive) {
 }
 export function ammoPile() {
   const g = new THREE.Group();
-  const at = [[-0.75, 0, 0, 0.1], [0.75, 0, 0.1, -0.06], [-0.7, 0, 1.0, 0], [0.8, 0, 1.1, 0.12], [-0.4, 0.55, 0.3, 0.3], [0.7, 0.55, 0.6, -0.1], [0, 1.1, 0.5, 0.05]];
+  const at = [[-0.75, 0, 0, 0.1], [0.75, 0, 0.1, -0.06], [-0.7, 0, 1.0, 0], [0.8, 0, 1.1, 0.12], [-0.4, 0.52, 0.3, 0.3], [0.7, 0.52, 0.6, -0.1], [0, 1.04, 0.5, 0.05]];
   for (const [x, y, z, r] of at) {
     const k = new THREE.Group(); k.position.set(x, y, z - 0.5); k.rotation.y = r; g.add(k);
     box(k, COL.olive, 1.35, 0.52, 0.8, 0, 0.27, 0); box(k, COL.oliveDark, 1.38, 0.06, 0.83, 0, 0.45, 0); for (const s of [-1, 1]) box(k, COL.woodDark, 0.08, 0.1, 0.5, s * 0.7, 0.3, 0);
@@ -241,7 +241,8 @@ export function fuelTank() {
 }
 export function radome() {
   const g = new THREE.Group();
-  cyl(g, COL.concrete, 2.6, 2.9, 2.4, 0, 1.2, 0, 0, 0, 0, 10); box(g, COL.greyDark, 1.0, 1.9, 0.1, 0, 0.95, 2.72); cyl(g, COL.greyDark, 3.0, 3.0, 0.2, 0, 2.5, 0, 0, 0, 0, 16);
+  cyl(g, COL.concrete, 2.6, 2.9, 2.4, 0, 1.2, 0, 0, Math.PI / 10, 0, 10); box(g, COL.concreteDark, 1.2, 2.02, 0.06, 0, 1.0, 2.65, -0.118); box(g, COL.greyDark, 1.0, 1.9, 0.1, 0, 0.95, 2.66, -0.118); box(g, COL.steel, 0.05, 0.14, 0.06, 0.38, 1.0, 2.72, -0.118); // (the door on a flat of the wall, leaning with it)
+  cyl(g, COL.greyDark, 3.0, 3.0, 0.2, 0, 2.5, 0, 0, 0, 0, 16);
   const s = new THREE.Mesh(new THREE.IcosahedronGeometry(3.3, 2), paint('#d7dad8')); s.position.y = 5.0; g.add(s);
   for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; cyl(g, COL.steel, 0.03, 0.03, 0.9, Math.cos(a) * 2.95, 3.0, Math.sin(a) * 2.95, 0, 0, 0, 5); }
   return g;
