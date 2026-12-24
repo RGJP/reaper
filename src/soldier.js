@@ -147,15 +147,19 @@ export class Soldier extends Actor {
     const g = this.game, pl = g.player, since = Math.min(0.7, g.time - this.senseAt); this.senseAt = g.time;
     let seen = false, showing = 0;
     if (pl.alive && pl.mode === 'ground' && !pl.under) {
-      const dx = pl.pos.x - this.pos.x, dz = pl.pos.z - this.pos.z, d = Math.hypot(dx, dz), fight = this.state === 'combat';
+      const dx = pl.pos.x - this.pos.x, dz = pl.pos.z - this.pos.z, fight = this.state === 'combat', flatD = Math.hypot(dx, dz), up = pl.pos.y - this.pos.y;
+      const aloft = (!!pl.chute || (pl.riding && pl.ride.heli && !pl.ride.landed)) && pl.pos.y - g.world.heightAt(pl.pos.x, pl.pos.z) > 3, d = aloft ? Math.hypot(flatD, up) : flatD;
       const recent = g.time - this.attackedAt < 4, keen = fight ? 1 : this.prof.keen;
+      // Men on watch look along the ground, not at the sky: somebody up there, on a canopy or in a helicopter, is only made
+      // out low down and close by. Unless he is shooting, or they are in a fight with him already.
+      const above = aloft && !fight && !recent && g.time - pl.lastShot > 3;
       let maxD = this.R.sight * this.prof.sight * keen * (fight ? 1.6 : this.calm ? 1 : 1.25) * (g.wx ? g.wx.sight : 1) * (g.tod && g.tod.night && !pl.lit && !(d < 32 && Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw)) < 0.3) ? 0.42 : 1); // in the dark, unless caught in the torch beam
       // lying in long grass a man all but disappears, as long as he keeps still
       const sp0 = Math.hypot(pl.vel.x, pl.vel.z), grass = pl.riding ? 0 : g.world.grassAt(pl.pos.x, pl.pos.z) * (sp0 > 0.4 ? 0.5 : 1);
-      if (pl.riding) maxD = Math.max(maxD, 85); else if (pl.flat) maxD *= 0.4 * (1 - grass * 0.5); else if (pl.crouch) maxD *= 0.68 * (1 - grass * 0.2);
+      if (above) maxD *= pl.riding ? 0.75 : 0.4; else if (pl.riding) maxD = Math.max(maxD, 85); else if (pl.flat) maxD *= 0.4 * (1 - grass * 0.5); else if (pl.crouch) maxD *= 0.68 * (1 - grass * 0.2);
       // A few steps off there is no missing him, dark or not, on any difficulty: within `close` metres and anywhere in
       // front (the corner of the eye too) he is made out in a second or so. Low and still shortens it, long grass more.
-      const close = pl.riding ? 0 : (g.tod && g.tod.night && !pl.lit ? 8 : 12) * (pl.flat ? 0.5 * (1 - grass * 0.6) : pl.crouch ? 0.82 * (1 - grass * 0.25) : 1);
+      const close = pl.riding || aloft ? 0 : (g.tod && g.tod.night && !pl.lit ? 8 : 12) * (pl.flat ? 0.5 * (1 - grass * 0.6) : pl.crouch ? 0.82 * (1 - grass * 0.25) : 1);
       maxD = Math.max(maxD, close);
       if (recent) maxD = 170;
       // a rifle is not much use past a hundred-odd metres: only a marksman with a scope keeps a man in sight, and
@@ -164,17 +168,19 @@ export class Soldier extends Actor {
       if (d < maxD) {
         const ang = Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw)), sp = Math.hypot(pl.vel.x, pl.vel.z);
         // close by, it comes down to how much noise you make
-        const ears = pl.riding ? 35 : pl.prone ? 1 : pl.crouch ? (sp > 0.5 ? 2 : 1.2) : pl.sprinting ? 11 * keen : sp > 1 ? 6 * keen : 2;
+        const ears = aloft ? 0 : pl.riding ? 35 : pl.prone ? 1 : pl.crouch ? (sp > 0.5 ? 2 : 1.2) : pl.sprinting ? 11 * keen : sp > 1 ? 6 * keen : 2;
         const absorbed = this.lured && this.lureT > 0; // staring at the case: no wider a look than on a quiet patrol
         const upon = d < close && ang < 1.35 && !(this.lured && this.lureT > 0);
-        if (upon || ang < (fight || recent ? 1.9 : this.calm || absorbed ? (this.prof.notice < 1 ? 0.8 : 1.0) : 1.3) || d < ears) {
+        if (above && Math.atan2(up, flatD) > (this.calm ? 0.3 : 0.6)) showing = 0; // over his head: nobody looks up there
+        else if (upon || ang < (fight || recent ? 1.9 : this.calm || absorbed ? (this.prof.notice < 1 ? 0.8 : 1.0) : 1.3) || d < ears) {
           showing = this.exposure(pl);
           seen = showing >= GLIMPSE;
         }
         if (seen) {
           let rate = 0.32 + 1.7 * (1 - d / maxD) ** 1.5;
           if (pl.flat && !pl.riding) rate *= (sp < 0.3 ? 0.25 : 0.45) * (1 - grass * 0.6); else if (pl.crouch) rate *= 0.6 * (1 - grass * 0.3);
-          if (sp < 0.3) rate *= 0.75; else if (sp > 6) rate *= 1.4;
+          if (sp < 0.3) rate *= 0.75; else if (sp > 6 && !above) rate *= 1.4;
+          if (above) rate *= 0.5;
           if (g.time - pl.lastShot < 0.5) rate *= pl.suppressed ? 1.8 : 5;
           if ((!this.calm && !(this.lured && this.lureT > 0)) || g.time < this.group.waryUntil) rate *= 1 + 0.5 * keen * keen;
           if (d < 4) rate *= 3;
