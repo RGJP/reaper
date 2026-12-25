@@ -198,6 +198,8 @@ export function buildBase(W, p) {
     W.fbox({ ...f, y: f.y }, w / 2 - 1.2, 1.6, d / 2 + 0.3, 0.9, 0.7, 0.5, P.paint(COL.steel), false); // air conditioner
     return f;
   };
+  // is a square of ground clear of everything a man could not step over?
+  const huts = [], roomAt = (lx, lz, r) => { const x = p.x + lx, z = p.z + lz; if (W.houses.some((h) => h.minX < x + r && h.maxX > x - r && h.minZ < z + r && h.maxZ > z - r)) return false; for (const c of W.physics.query(x - r, z - r, x + r, z + r)) { if (c.maxY < y0 + 0.6 || c.minY > y0 + 2.3) continue; const X0 = c.type === 'cyl' ? c.x - c.r : c.minX, X1 = c.type === 'cyl' ? c.x + c.r : c.maxX, Z0 = c.type === 'cyl' ? c.z - c.r : c.minZ, Z1 = c.type === 'cyl' ? c.z + c.r : c.maxZ; if (X0 < x + r && X1 > x - r && Z0 < z + r && Z1 > z - r) return false; } return true; };
   // the door of a building in quadrant (qx,qz) faces the lane along z (across x)
   const laneRot = (qx) => (qx > 0 ? 3 : 1);
   const laneYaw = (qx) => (qx > 0 ? Math.PI / 2 : -Math.PI / 2); // facing the lane
@@ -259,7 +261,7 @@ export function buildBase(W, p) {
       for (const e of [-1, 1]) { const [x, z] = at(e * (LANE + 0.2), 0); box(COL.concrete, x, -0.3, z, 0.9, 3.2, 0.9); box(COL.yellow, x, 2.0, z, 0.94, 0.2, 0.94, false); box(COL.black, x, 1.7, z, 0.94, 0.2, 0.94, false); }
       // raised barrier arm, guard hut, floodlight, a pair of barriers with just room for a truck between them (traffic.js)
       { const [x, z] = at(-LANE + 0.9, 0.2); const k = new THREE.Group(); P.box(k, COL.greyDark, 0.35, 1.1, 0.35, 0, 0.55, 0); for (let i = 0; i < 7; i++) P.box(k, i % 2 ? COL.white : COL.red, 0.12, 0.85, 0.06, 0, 1.4 + i * 0.85, 0.02); put(k, x, z, yaw); solid(x, z, 0.4, 1.1, 0.4); }
-      { const [x, z] = at(LANE + 3, -3.2); box(COL.concreteDark, x, -0.2, z, 2.4, 0.3, 2.4, false); box(wallHex(desert), x, 0.1, z, 2.1, 1.1, 2.1, false); for (const s of [-1, 1]) { W.fbox(f0, x, 1.2, z + s, 2.0, 0.8, 0.02, M.glass, false); W.fbox(f0, x + s, 1.2, z, 0.02, 0.8, 2.0, M.glass, false); } box(wallHex(desert), x, 2.0, z, 2.1, 0.25, 2.1, false); box(COL.greyDark, x, 2.25, z, 2.6, 0.14, 2.6, false); for (const i of [-1, 1]) for (const j of [-1, 1]) box(wallHex(desert), x + i, 1.1, z + j, 0.14, 1, 0.14, false); solid(x, z, 2.1, 1.2, 2.1); solid(x, z, 2.1, 1.15, 2.1, 1.5, 'glass'); }
+      huts.push(() => { const spot = [[3, -3.2], [2.3, -3.2], [3, -4.2], [2.3, -4.2]].map(([t, o]) => at(LANE + t, o)).find(([x, z]) => roomAt(x, z, 1.0)); if (!spot) return; const [x, z] = spot; box(COL.concreteDark, x, -0.2, z, 2.4, 0.3, 2.4, false); box(wallHex(desert), x, 0.1, z, 2.1, 1.1, 2.1, false); for (const s of [-1, 1]) { W.fbox(f0, x, 1.2, z + s, 2.0, 0.8, 0.02, M.glass, false); W.fbox(f0, x + s, 1.2, z, 0.02, 0.8, 2.0, M.glass, false); } box(wallHex(desert), x, 2.0, z, 2.1, 0.25, 2.1, false); box(COL.greyDark, x, 2.25, z, 2.6, 0.14, 2.6, false); for (const i of [-1, 1]) for (const j of [-1, 1]) box(wallHex(desert), x + i, 1.1, z + j, 0.14, 1, 0.14, false); solid(x, z, 2.1, 1.2, 2.1); solid(x, z, 2.1, 1.15, 2.1, 1.5, 'glass'); });
       { const [x, z] = at(-LANE - 2, -2); put(P.floodlight(6.5), x, z, yaw); round(x, z, 0.3, 6); lamp(x, z, yaw, 6.5); }
       for (const [t, off] of [[-3.3, 6], [3.3, 10.5]]) { const [x, z] = at(t, off); put(P.barrier(), x, z, sx ? Math.PI / 2 : 0); solid(x, z, sx ? 0.6 : 2.4, 0.95, sx ? 2.4 : 0.6); }
       { const [x, z] = at(LANE + 1.8, 1.4); bags(x, z, 3, sx ? Math.PI / 2 : 0); }
@@ -401,7 +403,8 @@ export function buildBase(W, p) {
     },
     tents(qx, qz, R) {
       const cx = R.cx, cz = R.cz, n = R.sz > 22 ? 3 : 2;
-      for (let i = 0; i < n; i++) { const z = cz + (i - (n - 1) / 2) * 7; W.armyTent(p.x + cx + qx, p.z + z, 1, 5, 7, paints[2], 'tent'); W.houses[W.houses.length - 1].poi = p; }
+      const back = qx * Math.max(1, Math.min(H - 5.1, LANE + 8.8) - Math.abs(cx)); // (their doors clear of the gate hut, on the small sites)
+      for (let i = 0; i < n; i++) { const z = cz + (i - (n - 1) / 2) * 7; W.armyTent(p.x + cx + back, p.z + z, 1, 5, 7, paints[2], 'tent'); W.houses[W.houses.length - 1].poi = p; }
       put(P.campTable(), cx - qx * 4.6, cz + 2, Math.PI / 2); solid(cx - qx * 4.6, cz + 2, 1.8, 0.85, 1.9); loot(cx - qx * 4.2, cz - 2.2);
       put(P.generatorLight(), cx - qx * 4.5, cz - qz * (R.sz / 2 - 2)); lamp(cx - qx * 4.5, cz - qz * (R.sz / 2 - 2), 0, 5, 1.08); solid(cx - qx * 4.5, cz - qz * (R.sz / 2 - 2), 2.2, 1.3, 1.2);
       post(cx - qx * 6, cz, laneYaw(qx), 'guard');
@@ -579,7 +582,7 @@ export function buildBase(W, p) {
       house(U(R, pu), V(R, -hv + w / 2 + 0.8), laneRot(qx), w, d, { H: 3.4, door: 2, wall: P.paint('#7a8076'), parapet: false, use: 'workshop' });
       const rz0 = -hv + w + 2, rz1 = hv - 1; // the pipe rack, from the pump house out along the quarter
       for (let v = rz0; v <= rz1 + 0.01; v += Math.max(2.5, (rz1 - rz0) / 3)) { box(COL.greyDark, U(R, pu - 1.4), -0.2, V(R, v), 0.16, 2.8, 0.16); box(COL.greyDark, U(R, pu + 1.4), -0.2, V(R, v), 0.16, 2.8, 0.16, false); box(COL.greyDark, U(R, pu), 2.4, V(R, v), 3, 0.14, 0.16, false); }
-      { const g = grp(), l = rz1 + hv - 0.8; for (const [o, c, r] of [[-0.9, '#8a7a3a', 0.18], [-0.3, '#606a6e', 0.13], [0.4, '#8a3a2a', 0.2], [1.0, '#606a6e', 0.11]]) P.cyl(g, c, r, r, l, o, 2.75, 0, Math.PI / 2, 0, 0, 8); put(g, U(R, pu), V(R, (rz1 - hv + 0.8) / 2)); }
+      { const g = grp(), l = rz1 + hv - 0.8; for (const [o, c, r] of [[-0.9, '#8a7a3a', 0.18], [-0.3, '#606a6e', 0.13], [0.4, '#8a3a2a', 0.2], [1.0, '#606a6e', 0.11]]) P.cyl(g, c, r, r, l + 0.08, o, 2.75, 0, Math.PI / 2, 0, 0, 8); put(g, U(R, pu), V(R, (rz1 - hv + 0.8) / 2)); }
       for (const v of [rz0 + 0.8, rz1 - 0.6]) { const g = grp(); P.cyl(g, '#606a6e', 0.16, 0.16, 1.1, 0, 0.55, 0, 0, 0, 0, 8); P.cyl(g, '#b8231d', 0.25, 0.25, 0.04, 0, 1.2, 0, 0, 0, 0, 10); put(g, U(R, pu - 0.9), V(R, v)); }
       parked(P.truck('#8a8f92', '#5b6064', '#9aa0a3'), P.TRUCK, U(R, -hu + 2.2), V(R, 0), 0);
       post(U(R, -hu + 4.4), V(R, hv - 2), laneYaw(qx), 'guard');
@@ -620,6 +623,7 @@ export function buildBase(W, p) {
   if (def.port) buildPort({ W, p, base, box, solid, round, put, lamp, post, loot, chest, bags, house, parked, paints, fenceLine, y0, f0, rnd });
   if (def.air) buildAirbase({ W, p, base, box, solid, round, put, lamp, post, loot, chest, bags, house, parked, paints, target, y0, f0, rnd, snow });
   if (def.sea) buildRigs({ W, p, base, box, solid, round, put, lamp, post, loot, chest, bags, house, y0, f0 });
+  for (const f of huts) f(); // the gate huts last, and only where nothing else has been put
   if (inner.length) { const m = new THREE.Mesh(mergeGeometries(inner), chainlink()); W.scene.add(m); W.cull(m, p.x, p.z, H * 1.4); }
 
   // ---- corner towers and lights ----

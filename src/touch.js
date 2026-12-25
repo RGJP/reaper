@@ -107,6 +107,8 @@ export class TouchControls {
     // the minimap opens the map (a tap on the open map closes it: TacMap.press)
     if (!hud.mapOpen && !this.g.recon.busy && hit(document.getElementById('minimap'))) { this.tap('KeyM'); return; }
     if (!hud.mapOpen && !this.g.recon.busy) {
+      // the INJURED tag: a finger held on it puts a bandage on
+      if (hit(hud.el.bleed, 8)) { this.aimOn = false; this.ptr.set(e.pointerId, { kind: 'aid', t: performance.now() }); this.press('KeyU'); return; }
       for (const s of document.querySelectorAll('#hotbar .slot[data-i]')) if (hit(s)) { this.tap(SLOT_KEYS[+s.dataset.i]); return; }
       if (hit(document.getElementById('bikeAb'))) { this.tap('KeyB'); return; }
       if (hit(document.querySelector('.objective'), 10)) { this.tap('KeyJ'); return; }
@@ -136,13 +138,13 @@ export class TouchControls {
     btn.classList.add('dn');
     const p = { kind: 'btn', name, lx: e.clientX, ly: e.clientY, t: performance.now() };
     this.ptr.set(e.pointerId, p);
-    // a dressing or a plate in hand: USE puts it on (held down, like the trigger on a desktop),
+    // a plate in hand: USE puts it on (held down, like the trigger on a desktop),
     // unless there is something right here to pick up or open
     if (name === 'use' && this.healing()) { p.heal = true; i.mouse.l = true; i.mPressed.l = true; return; }
     // FIRE with a grenade or the spent case in hand throws it, the same as holding a finger on the screen: held
     // down it draws the arc (and dragging turns it), let go it flies. The hotbar is for going back to a gun.
     if (a.mouse && this.throwing()) { p.throw = true; i.mouse.l = true; i.mPressed.l = true; return; }
-    // FIRE or AIM with a dressing in hand, AIM with a grenade: back to the last gun, and straight on with it
+    // FIRE or AIM with a plate in hand, AIM with a grenade: back to the last gun, and straight on with it
     const swapped = (a.mouse || a.aim) && this.onFoot() && this.g.player.toGun();
     if (swapped && a.mouse) this.g.player.fireCd = 0; // no equip pause: the round goes when the button is pressed
     if (a.mouse) { i.mouse.l = true; i.mPressed.l = true; }
@@ -213,6 +215,7 @@ export class TouchControls {
     const p = this.ptr.get(e.pointerId); if (!p) return;
     this.ptr.delete(e.pointerId);
     const i = this.input;
+    if (p.kind === 'aid') { setTimeout(() => { if (![...this.ptr.values()].some((q) => q.kind === 'aid')) this.release('KeyU'); }, 60); return; }
     if (p.kind === 'card') { if (!p.moved && !p.board) this.tap('KeyJ'); else if (!p.moved && e.type === 'pointerup' && this.g.hud.mapOpen) this.g.hud.map.press(p.sx, p.sy); return; }
     if (p.kind === 'stick') { p.d = 0; this.applyStick(p); this.stick.classList.remove('on', 'run'); this.knob.style.transform = ''; return; }
     if (p.kind === 'map') { const m = this.g.hud.map; if (!p.drag && e.type === 'pointerup') m.lift(); else m.letGo(); return; }

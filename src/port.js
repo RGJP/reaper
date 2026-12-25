@@ -44,7 +44,7 @@ export function buildPort(k) {
   // over the dock's tunnel the quay is only a deck
   for (const x of [35.75, 59.25]) { for (const s of [-1, 1]) box(C.quayDark, x, -depth, DOCK + s * 5, 1.5, depth - 1.2, 4); box(C.quayDark, x, -7.3, DOCK, 1.5, 6.1, 6); }
   // sheet piling down their faces, a darker edge along the top, bollards
-  const pile = (x, a, b, face) => { const n = Math.ceil((b - a) / 24), l = (b - a) / n; for (let i = 0; i < n; i++) { const z = a + (i + 0.5) * l, ry = face > 0 ? -N / 2 : N / 2; x += face * 0.09; mesh(K.piles(l, 4.3), x, -4.6, z, K.S.pile, 0, ry); mesh(K.piles(l, 0.5, 0.012), x, -1.95, z, K.S.weed, 0, ry); mesh(K.piles(l, 0.1, 0.01), x, -1.38, z, '#77736a', 0, ry); } };
+  const pile = (x, a, b, face) => { const n = Math.ceil((b - a) / 24), l = (b - a) / n; for (let i = 0; i < n; i++) { const z = a + (i + 0.5) * l, ry = face > 0 ? -N / 2 : N / 2; x += face * 0.09; mesh(K.piles(l, 4.3), x, -4.6, z, K.S.pile, 0, ry); mesh(K.piles(l, 0.5, 0.035), x, -1.95, z, K.S.weed, 0, ry); mesh(K.piles(l, 0.1, 0.03), x, -1.38, z, '#77736a', 0, ry); } };
   pile(SHORE + 0.5, -72, 72, 1); pile(QUAY[0], -62.5, DOCK - 4, -1); pile(QUAY[0], DOCK + 4, 62.5, -1); pile(QUAY[1], -62.5, 62.5, 1); // (weed as high as the tide comes)
   for (const [x, a, b] of [[SHORE + 0.3, -72, 72], [QUAY[0] + 0.2, -62.5, 62.5], [QUAY[1] - 0.2, -62.5, 62.5]]) for (let z = a; z < b - 1; z += 24) { const l = Math.min(24, b - z); box(C.quayDark, x, -0.36, z + l / 2, 0.62, 0.52, l - 0.1); }
   for (let z = -56; z <= 60; z += 9) { put(K.bollard(), 58.9, z, 0, 0.06); round(58.9, z, 0.24, 0.65); for (const o of [2.5, 6]) { mesh(K.tyre(0.55, 0.3), 60.42, -0.95, z + o, '#242526', 0, 0, N / 2); for (const e of [-0.16, 0.16]) mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.75, 5), 60.4, -0.3, z + o + e, K.S.frame); } }
@@ -82,7 +82,7 @@ export function buildPort(k) {
     mesh(rounded(w - 4, 2.2, d - 3.6, 1.0), x, top + 1.7, z, C.bunker); solid(x, z, w - 4.2, 2.1, d - 3.8, top + 2);
     for (let i = 0; i < 3; i++) box('#23241f', x + (i - 1) * w * 0.28, top + 2.6, z + (d - 3.6) / 2 + 0.02, 1.3, 0.24, 0.06, false); // slits
     for (let i = 0; i < 16; i++) { const h = 0.25 + rnd() * 0.75; box(i % 3 ? '#928f83' : '#85837a', x + (rnd() - 0.5) * w * 1.02, top + 0.82 - h, z + (d + 1.8) / 2 + 0.004, 0.03 + rnd() * 0.05, h, 0.012, false); } // where the rain runs off it
-    for (const s of [-1, 1]) { for (const e of [w / 2 - 0.35]) { mesh(K.buttress(1.5, 0.45, 2.9, 0.6), x + s * e, -0.1, z + d / 2, C.bunker); solid(x + s * e, z + d / 2 + 0.55, 0.6, 2.2, 1.1); } for (const e of [-0.3, 0.3]) mesh(K.buttress(1.3, 0.35, 2.9, 0.6), x + s * w / 2, -0.1, z + e * d, C.bunker, 0, s * N / 2); }
+    for (const s of [-1, 1]) { for (const e of [w / 2 - 0.35]) { mesh(K.buttress(1.5, 0.45, 2.9, 0.6), x + s * e, -0.1, z + d / 2, C.bunker); solid(x + s * e, z + d / 2 + 0.55, 0.6, 2.2, 1.1); } for (const e of [-0.3, 0.3]) { mesh(K.buttress(1.3, 0.35, 2.9, 0.6), x + s * w / 2, -0.1, z + e * d, C.bunker, 0, s * N / 2); solid(x + s * (w / 2 + 0.48), z + e * d, 0.96, 2.2, 0.6); } }
     return top + 3.9;
   };
   // the command centre, at the seaward end of the quay (toc.js): what is built between these lines goes up with it

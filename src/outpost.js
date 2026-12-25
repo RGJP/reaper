@@ -73,7 +73,7 @@ export function buildOutpost(W, p) {
   for (const e of [-1, 1]) { bags(e * 5.2, H - 2.4, 2.6); bags(e * 6.6, H - 1.5, 1.9, true); }
 
   // ---- two towers, at opposite corners ----
-  for (const [x, z] of [[-20.3, -20.3], [20.3, 20.3]]) { const o = world(x, z); W.tower(o.x, o.z, { metal: true, H: 5.4 }); post(x, z, look(x, z), 'tower', 5.72); const [u, v] = at(x, z); for (const d of [-1, 1]) { W.fbox(f0, u + d * 2.485, 5.86, v, 0.05, 0.6, 1.0, P.paint('#3c6847'), false); W.fbox(f0, u + d * 2.487, 6.1, v, 0.06, 0.11, 1.0, P.paint(C.white), false); W.fbox(f0, u + d * 2.486, 5.86, v - 0.18, 0.058, 0.6, 0.11, P.paint(C.white), false); }; }
+  for (const [x, z] of [[-20.3, -20.3], [20.3, 20.3]]) { const o = world(x, z); W.tower(o.x, o.z, { metal: true, H: 5.4 }); post(x, z, look(x, z), 'tower', 5.72); const [u, v] = at(x, z); for (const d of [-1, 1]) { W.fbox(f0, u + d * 2.485, 5.86, v, 0.05, 0.6, 1.0, P.paint('#3c6847'), false); W.fbox(f0, u + d * 2.487, 6.1, v, 0.075, 0.11, 1.03, P.paint(C.white), false); W.fbox(f0, u + d * 2.486, 5.845, v - 0.18, 0.066, 0.63, 0.11, P.paint(C.white), false); }; }
 
   // ---- the operations room: a plywood hut banked with sandbags, aerials on its roof ----
   {
@@ -120,12 +120,12 @@ export function buildOutpost(W, p) {
 
   // ---- the aid tent, stores, water ----
   { const o = world(-14.5, 20.6); W.tag(() => W.armyTent(o.x, o.z, (1 + q) % 4, 4.6, 6.4, '#6b7050', 'aid')); own(); box(C.white, -11.24, 2.25, 20.6, 0.04, 0.5, 0.5, false); box('#b8322a', -11.2, 2.44, 20.6, 0.04, 0.12, 0.36, false); box('#b8322a', -11.2, 2.32, 20.6, 0.04, 0.36, 0.12, false); }
-  put(P.container('#5d6446'), 12.6, 21.8); solid(12.6, 21.8, 6.06, 2.6, 2.44); put(P.ammoPile(), 13.6, 17.4, 0.2); solid(13.6, 17.4, 2.6, 1.3, 2.4); { const o = world(10.2, 17.2); W.crate(o.x, o.z, 1.1, 2); const c = world(7.0, 20.4); W.crate(c.x, c.z, 1.0, 1); }
+  put(P.container('#5d6446'), 12.6, 21.8); solid(12.6, 21.8, 2.44, 2.6, 6.06); put(P.ammoPile(), 13.6, 17.4, 0.2); solid(13.6, 17.4, 2.6, 1.3, 2.4); { const o = world(10.2, 17.2); W.crate(o.x, o.z, 1.1, 2); const c = world(7.0, 20.4); W.crate(c.x, c.z, 1.0, 1); }
   { const g = new THREE.Group(); P.box(g, COL.wood, 2.3, 0.14, 1.7, 0, 0.07, 0); P.cyl(g, '#6d7a55', 0.72, 0.72, 2.1, 0, 0.88, 0, 0, 0, N / 2, 22); for (const x of [-0.7, 0.7]) P.cyl(g, COL.greyDark, 0.735, 0.735, 0.06, x, 0.88, 0, 0, 0, N / 2, 22); P.cyl(g, COL.steel, 0.03, 0.03, 0.3, 1.12, 0.36, 0, 0, 0, N / 2, 8); put(g, 21.6, 1.2, N / 2); solid(21.6, 1.2, 1.7, 1.6, 2.4); }
 
   // ---- in the middle: the fire they sit round, their flag, the way to everything ----
   { const o = world(0, -3); W.tag(() => W.campfire(o.x, o.z)); cp.fire = o; cp.seats = W.seats.slice(-3); }
-  { const g = new THREE.Group(); P.cyl(g, '#8d8d86', 0.05, 0.07, 9, 0, 4.5, 0, 0, 0, 0, 10); P.cyl(g, '#8d8d86', 0.4, 0.5, 0.2, 0, 0.1, 0, 0, 0, 0, 16); K.add(g, new THREE.SphereGeometry(0.1, 10, 8), '#c9b96a', 0, 9.05, 0); P.box(g, GREEN, 1.9, 1.2, 0.03, 1.02, 8.2, 0); P.box(g, C.white, 1.9, 0.22, 0.04, 1.02, 8.2, 0); P.box(g, C.white, 0.22, 1.2, 0.042, 0.62, 8.2, 0); put(g, -5.6, 1.4, N / 2 - turn + 0.3); round(-5.6, 1.4, 0.12, 8); }
+  { const g = new THREE.Group(); P.cyl(g, '#8d8d86', 0.05, 0.07, 9, 0, 4.5, 0, 0, 0, 0, 10); P.cyl(g, '#8d8d86', 0.4, 0.5, 0.2, 0, 0.1, 0, 0, 0, 0, 16); K.add(g, new THREE.SphereGeometry(0.1, 10, 8), '#c9b96a', 0, 9.05, 0); P.box(g, GREEN, 1.9, 1.2, 0.03, 1.02, 8.2, 0); P.box(g, C.white, 1.93, 0.22, 0.045, 1.02, 8.2, 0); P.box(g, C.white, 0.22, 1.23, 0.06, 0.62, 8.2, 0); put(g, -5.6, 1.4, N / 2 - turn + 0.3); round(-5.6, 1.4, 0.12, 8); }
   { const g = new THREE.Group(); P.cyl(g, COL.wood, 0.05, 0.05, 2.5, 0, 1.25, 0, 0, 0, 0, 8); for (const [y, r, c] of [[2.3, 0.5, GREEN], [2.0, -0.7, '#7a6a4c'], [1.7, 1.9, '#7a6a4c'], [1.4, 2.7, '#7a6a4c']]) { const b = P.box(g, c, 0.85, 0.2, 0.03, 0, y, 0); b.rotation.y = r; b.position.set(Math.cos(r) * 0.4, y, -Math.sin(r) * 0.4); } put(g, 5.2, -1.2); round(5.2, -1.2, 0.08, 2.4); }
   lamp(5.4, 14.5, look(-1, 0.2), 6); lamp(-7.6, 1.8, look(-1, 0.5), 6); lamp(7.2, -11.4, look(1, 0.1), 6);
   { const o = world(9.6, 19.0); W.chestSpots.push({ pos: new THREE.Vector3(o.x, y0, o.z), rot: turn + N, sure: true }); }

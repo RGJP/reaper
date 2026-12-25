@@ -29,9 +29,9 @@ when nobody has for eight seconds. In such a fight he uses his MK18, and then he
   (PageUp / PageDown on the M4A1 and MK14). The crack of a near miss, and the report of a distant shot,
   arrive at the speed of sound.
 - **Armour and wounds**: a plate carrier stops most of a round to the chest and cracks as it does.
-  Rounds that get through can open bleeding wounds that only a field dressing or an IFAK stops.
-  Swap in spare plates (slot 6). Plates cover the torso only: a leg hit does less damage but gets
-  through, and leaves you unable to sprint until an IFAK splints it. A nearby blast leaves you dazed
+  Whatever gets through is put right by a bandage: hold the INJURED tag (or U).
+  Swap in spare plates (slot 5). Plates cover the torso only: a leg hit does less damage but gets
+  through. A nearby blast leaves you dazed
   and deafened for a few seconds. The fallen leave blood on the ground, and guards who find it search.
 - **Loadout**: one primary (chosen in Settings, or swapped at a bivouac) and a sidearm. Pick up an
   enemy's weapon to swap. Each calibre has its own ammo (5.56, 4.6, 7.62 and 9 mm).
@@ -120,7 +120,8 @@ npm run preview  # serve the production build
 | Key | Action |
 | --- | --- |
 | WASD / Mouse | move / look |
-| 1 / 2 / 3–5 / 6 | primary / sidearm / dressing, plate, IFAK / coin |
+| 1–4 / 5 / 6–8 / 9 / 0 | guns / armour plate / grenades / C4 / spent case |
+| U (hold) | apply a bandage when injured |
 | Z | fire selector (semi / full auto) |
 | PageUp / PageDown | sight zero for range (rifle and DMR) |
 | L | night vision / thermal / off |

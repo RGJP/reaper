@@ -160,7 +160,7 @@ export function transport() {
   for (const s of [-1, 1]) {
     skin(wing([s * 2.9, Y + 1.5, -2.6, 0.7, 0.4], [s * 11.4, Y + 1.25, -1.7, 0.1, 0.14], 10));
     skin(hull([[-5.0, 0.3, 0.32, Y + 1.12, 2], [-4.4, 0.46, 0.52, Y + 1.12, 2.2], [-2.4, 0.5, 0.62, Y + 1.1, 2.3], [0.2, 0.44, 0.5, Y + 1.15, 2.2], [1.9, 0.1, 0.14, Y + 1.3, 2]], 0.45, 20), -1).position.x = s * 3.6; add(g, new THREE.SphereGeometry(0.3, 14, 10).scale(1, 1, 1.5), C.prop, s * 3.6, Y + 1.12, -5.05); P.cyl(g, C.dark, 0.13, 0.16, 0.6, s * 3.6 + 0.5, Y + 0.85, -1.4, N / 2 - 0.3, 0, 0, 10);
-    for (let i = 0; i < 4; i++) { const b = grp(); b.position.set(s * 3.6, Y + 1.12, -5.25); b.rotation.z = i * N / 2 + 0.4 + s * 0.3; g.add(b); add(b, new THREE.BoxGeometry(0.24, 1.5, 0.045), C.prop, 0, 0.98, 0, 0, 0.5); add(b, new THREE.BoxGeometry(0.242, 0.16, 0.047), C.tip, 0, 1.62, 0, 0, 0.5); }
+    for (let i = 0; i < 4; i++) { const b = grp(); b.position.set(s * 3.6, Y + 1.12, -5.25); b.rotation.z = i * N / 2 + 0.4 + s * 0.3; g.add(b); add(b, new THREE.BoxGeometry(0.24, 1.5, 0.045), C.prop, 0, 0.98, 0, 0, 0.5); add(b, new THREE.BoxGeometry(0.262, 0.16, 0.07), C.tip, 0, 1.655, 0, 0, 0.5); }
     skin(wing([s * 0.1, Y + 1.5, 8.2, 10.4, 0.2], [s * 4.1, Y + 1.62, 9.3, 10.5, 0.09], 4));
     add(g, camo(hull([[-1.6, 0.1, 0.2, Y - 1.1, 2.6], [-0.7, 0.42, 0.5, Y - 1.1, 2.8], [1.6, 0.42, 0.5, Y - 1.1, 2.8], [2.8, 0.1, 0.2, Y - 1.0, 2.6]], 0.5, 18), sh, [1, 1, 1], 0), A, s * 1.45, 0, 0); P.wheel(g, 0.48, 0.34, s * 1.5, 0.48, -0.1); P.wheel(g, 0.48, 0.34, s * 1.5, 0.48, 1.05); for (const z of [-0.8, 1.75]) P.box(g, C.tip, 0.34, 0.16, 0.16, s * 1.5, 0.08, z);
   }

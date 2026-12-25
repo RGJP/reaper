@@ -90,7 +90,7 @@ export function rail(g, a, b, y, h = 1.05, c = S.steel) {
 
 // what turns on top of the portal crane: a deck with a rail, the winch house, the driver's cab out in front, the weights behind
 export function craneTop(t) {
-  const Y = S.crane, D = S.deck; P.cyl(t, D, 1.5, 1.7, 0.7, 0, 0.35, 0, 0, 0, 0, 22); P.cyl(t, '#2b2d2f', 1.56, 1.56, 0.12, 0, 0.42, 0, 0, 0, 0, 22); P.box(t, D, 3.5, 0.18, 7.2, 0, 0.78, 1.0); for (const s of [-1, 1]) P.box(t, Y, 0.22, 0.42, 7.2, s * 1.3, 0.6, 1.0);
+  const Y = S.crane, D = S.deck; P.cyl(t, D, 1.5, 1.7, 0.7, 0, 0.35, 0, 0, 0, 0, 22); P.cyl(t, '#2b2d2f', 1.56, 1.56, 0.12, 0, 0.42, 0, 0, 0, 0, 22); P.box(t, D, 3.5, 0.18, 7.2, 0, 0.78, 1.0); for (const s of [-1, 1]) P.box(t, Y, 0.22, 0.42, 7.12, s * 1.3, 0.6, 1.0);
   P.box(t, S.house, 2.3, 2.1, 3.0, 0, 1.92, 1.9); P.box(t, S.frame, 2.6, 0.1, 3.3, 0, 3.02, 1.9); for (const s of [-1, 1]) { for (let i = 0; i < 7; i++) P.box(t, '#34393b', 0.04, 0.05, 1.1, s * 1.17, 1.75 + i * 0.13, 2.5, 0, 0, s * 0.5); for (const z of [0.42, 3.38]) P.box(t, S.frame, 0.08, 2.1, 0.08, s * 1.14, 1.92, z); } P.box(t, S.frame, 0.03, 1.8, 0.8, -1.165, 1.8, 1.1); P.cyl(t, '#34393b', 0.1, 0.1, 0.7, 0.7, 3.35, 2.8, 0, 0, 0, 10); P.box(t, '#34393b', 0.8, 0.5, 0.7, -0.3, 3.3, 2.2);
   for (let i = 0; i < 3; i++) P.box(t, COL.concreteDark, 2.7, 0.52, 1.2, 0, 1.15 + i * 0.56, 4.15); for (const s of [-1, 1]) P.box(t, Y, 0.12, 1.9, 0.16, s * 1.1, 1.75, 4.78);
   // the cab: glass all round between its posts

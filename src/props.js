@@ -200,7 +200,7 @@ export function container(c) {
     for (let i = 0; i < 20; i++) box(g, i % 2 ? c : d, 0.05, 2.2, 0.17, s * 1.165, 1.3, -2.76 + i * 0.29);
     for (const z of [-2.97, 2.97]) box(g, d, 0.14, 2.6, 0.14, s * 1.15, 1.3, z); // posts, and the rails between them
     box(g, d, 0.1, 0.15, 5.9, s * 1.17, 0.12, 0); box(g, d, 0.1, 0.1, 5.9, s * 1.17, 2.53, 0); for (const z of [-0.45, 0.45]) box(g, '#1d1e1f', 0.02, 0.1, 0.3, s * 1.215, 0.12, z);
-    for (const z of [-2.95, 2.95]) for (const y of [0.06, 2.56]) { box(g, e, 0.19, 0.13, 0.19, s * 1.145, y, z); box(g, '#1d1e1f', 0.01, 0.06, 0.09, s * 1.243, y, z); }
+    for (const z of [-2.95, 2.95]) for (const y of [0.06, 2.56]) { const q = y > 1 ? 0.19 : 0.202; box(g, e, q, 0.13, q, s * 1.145, y, z); box(g, '#1d1e1f', 0.01, 0.06, 0.09, s * 1.243, y, z); }
     box(g, '#b9bab2', 0.012, 0.09, 0.75, s * 1.196, 2.2, s * 2.2); box(g, '#b9bab2', 0.012, 0.09, 0.4, s * 1.196, 2.05, s * 2.375); // its number, too worn to read
   }
   for (let i = 0; i < 9; i++) box(g, d, 2.2, 0.03, 0.22, 0, 2.5, -2.6 + i * 0.65); for (let i = 0; i < 8; i++) box(g, i % 2 ? c : d, 0.16, 2.2, 0.05, -0.95 + i * 0.27, 1.3, -2.97);

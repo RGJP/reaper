@@ -135,8 +135,10 @@ export class HUD {
     setText(this.el.shieldTxt, Math.ceil(pl.shield));
     // hurt at all: a pulsing red tag beside the bars until a dressing goes on
     if (!this.el.bleed) { this.el.bleed = document.createElement('div'); this.el.bleed.id = 'bleed'; document.getElementById('vitals').appendChild(this.el.bleed); }
-    const bl = !pl.alive ? '' : Math.ceil(pl.health) < 100 ? 'INJURED <i>use a bandage</i>' : '';
+    // (it is the button too: held down, by a finger or with U, it winds one on, and fills as it goes)
+    const can = pl.canDress(), on = pl.dressing && pl.useT > 0, bl = !pl.hurt ? '' : on ? 'APPLYING BANDAGE' : `INJURED${can ? ` <i>${TOUCH ? 'hold' : 'hold <b>U</b>'} to apply bandage</i> <em>${pl.dressings}</em>` : pl.dressings ? '' : ' <i>no bandages left</i>'}`;
     setHTML(this.el.bleed, bl); setStyle(this.el.bleed, 'display', bl ? 'block' : 'none');
+    this.el.bleed.classList.toggle('can', can); this.el.bleed.classList.toggle('on', on); if (bl) this.el.bleed.style.setProperty('--k', `${on ? Math.min(100, pl.useT / HEALS.bandage.time * 100).toFixed(1) : 0}%`);
 
     this.renderHotbar(pl);
     if (!TOUCH) { const n = pl.alive ? g.campaign.c4.count : 0; if (!this.el.deto) { this.el.deto = document.createElement('div'); this.el.deto.id = 'deto'; document.getElementById('hud').appendChild(this.el.deto); } setHTML(this.el.deto, `<b>K</b> DETONATE <i>${n}</i>`); setStyle(this.el.deto, 'display', n ? 'block' : 'none'); }

@@ -63,7 +63,7 @@ export function ammoFor(id, rng = Math.random, n = 0) {
 
 export const HEALS = {
   // a dressing puts you back to full health, whatever the damage; a plate goes into the carrier
-  bandage: { name: 'Field Dressing', verb: 'Applying field dressing', time: 3.0, max: 6, amount: 100, cap: 100, type: 'hp' },
+  bandage: { name: 'Bandage', verb: 'Applying bandage', time: 3.0, max: 6, amount: 100, cap: 100, type: 'hp' },
   shield_s: { name: 'Armour Plate', verb: 'Inserting armour plate', time: 3.0, max: 4, amount: 50, cap: 100, type: 'sh' },
 };
 

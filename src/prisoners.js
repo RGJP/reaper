@@ -2,12 +2,12 @@
 // They are in its blue-grey fatigues, stripped of every piece of kit. They kneel
 // with their hands tied until REAPER cuts the padlock; then they are told to stay down until the
 // prisoners cut loose get to their feet and run for it: out of the cell, through the nearest gate and
-// off into the wild, each their own way, and are gone once the player can no longer see them.
+// off into the wild in single file, well apart, then each their own way, and are gone once the player can no longer see them.
 import * as THREE from 'three';
 import { CharacterModel } from './character.js';
 import { site } from './story.js';
 
-const JOG = 4.2, _v = new THREE.Vector3(), _f = new THREE.Vector3();
+const JOG = 4.2, GAP = 5, _v = new THREE.Vector3(), _f = new THREE.Vector3();
 
 const OUTFITS = [
   { key: 'pow-arden', civ: true, shirt: '#4c5a6e', pants: '#3b4656', shoes: '#2b2722', skin: '#c99a76', hair: '#2a1d14' },
@@ -53,11 +53,13 @@ export class Prisoners {
     if (!cell.people) return;
     cell.opening = true; cell.lock.visible = false;
     this.g.physics.remove(cell.doorC);
-    cell.people.forEach((p, i) => { p.st.captive = false; p.st.crouch = true; p.freed = this.g.time; p.go = this.g.time + 1.4 + i * 0.55 + Math.random() * 0.4; });
+    // one at a time, the nearest to the door first, and no two at the same pace: they never run side by side, or in step
+    const ex = cell.exit || cell.people[0]?.m.root.position, off = (p) => Math.hypot(p.m.root.position.x - ex.x, p.m.root.position.z - ex.z);
+    [...cell.people].sort((a, b) => off(a) - off(b)).forEach((p, i) => { p.st.captive = false; p.st.crouch = true; p.freed = this.g.time; p.rank = i; p.n = cell.people.length; p.crew = cell.people; p.pace = JOG * (1.04 - i * 0.05 + Math.random() * 0.02); p.go = this.g.time + 1.3 + i * 1.7 + Math.random() * 0.5; });
     if (cell.people.length) cell.people.length > 1 ? this.g.hud.friend('Prisoner', 'We can walk. Which gate is clear?', 4) : this.g.hud.friend('Captain Reyes', 'I can walk. Just point me at the coast.', 4);
   }
   // a way out: through the nearest gate, then far off into the wild, fanned out from one another
-  route(p, i, base) {
+  route(p, base) {
     const g = this.g, C = this.c, pos = p.m.root.position, poi = base.poi;
     const gate = base.gates.reduce((a, b) => (Math.hypot(b.x - pos.x, b.z - pos.z) < Math.hypot(a.x - pos.x, a.z - pos.z) ? b : a), base.gates[0]);
     // out of the open door first, then on through the compound
@@ -71,7 +73,7 @@ export class Prisoners {
       pts.push({ x: gate.x + (gate.x - poi.x) * 0.25, z: gate.z + (gate.z - poi.z) * 0.25 });
     }
     const last = pts[pts.length - 1] || pos;
-    const out = Math.atan2(last.x - poi.x, last.z - poi.z) + (i - 1) * 0.6 + (Math.random() - 0.5) * 0.4, far = 150 + Math.random() * 60;
+    const out = Math.atan2(last.x - poi.x, last.z - poi.z) + (p.rank - (p.n - 1) / 2) * 0.75 + (Math.random() - 0.5) * 0.25, far = 150 + Math.random() * 60;
     pts.push({ x: last.x + Math.sin(out) * far, z: last.z + Math.cos(out) * far });
     p.path = pts;
     p.body = { pos: pos.clone(), vel: new THREE.Vector3(), radius: 0.3, height: 1.75, onGround: true };
@@ -95,9 +97,16 @@ export class Prisoners {
     const wp = p.path[0];
     const dx = wp.x - b.pos.x, dz = wp.z - b.pos.z, l = Math.hypot(dx, dz);
     if (l < 1 && p.path.length > 1) p.path.shift();
-    const sp = l > 0.2 ? JOG : 0;
-    b.vel.x += ((l > 0.01 ? dx / l : 0) * sp - b.vel.x) * (1 - Math.exp(-dt * 5));
-    b.vel.z += ((l > 0.01 ? dz / l : 0) * sp - b.vel.z) * (1 - Math.exp(-dt * 5));
+    let sp = l > 0.2 ? p.pace : 0, ax = 0, az = 0;
+    // whoever left before him keeps the lead: he eases off when he comes up on them, and gives way to the side if they are held up
+    for (const q of p.crew) {
+      if (q === p || !q.body || q.rank > p.rank) continue;
+      const qx = b.pos.x - q.body.pos.x, qz = b.pos.z - q.body.pos.z, gap = Math.hypot(qx, qz); if (gap >= GAP) continue;
+      if (qx * dx + qz * dz < 0 || gap < 2) sp *= Math.max(0.3, Math.min(1, (gap - 1.5) / (GAP - 1.5)));
+      if (gap < 2) { const k = (2 - gap) * 1.6 / (gap || 1); ax += (qx || 0.01) * k; az += qz * k; }
+    }
+    b.vel.x += ((l > 0.01 ? dx / l : 0) * sp + ax - b.vel.x) * (1 - Math.exp(-dt * 5));
+    b.vel.z += ((l > 0.01 ? dz / l : 0) * sp + az - b.vel.z) * (1 - Math.exp(-dt * 5));
     b.vel.y -= 20 * dt;
     g.physics.moveCharacter(b, dt);
     const r = p.m.root, want = Math.atan2(-b.vel.x, -b.vel.z), hs = Math.hypot(b.vel.x, b.vel.z);
@@ -122,7 +131,7 @@ export class Prisoners {
         const p = cell.people[i];
         // freed: a moment to get up, then they run for it
         if (p.freed && g.time >= p.go) {
-          if (!p.path) this.route(p, i, base);
+          if (!p.path) this.route(p, base);
           if (this.run(p, dt)) { p.m.root.removeFromParent(); cell.people.splice(i, 1); continue; }
           p.m.root.visible = true; p.m.update(dt, p.st);
           continue;

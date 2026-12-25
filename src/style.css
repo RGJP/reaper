@@ -302,7 +302,12 @@ html.touch .helihud { display: none !important; } /* on a phone the panel covers
 /* bleeding */
 #bleed { position: absolute; left: 0; top: -48px; white-space: nowrap; background: rgba(36, 8, 6, 0.75); padding: 4px 8px; font: bold 12px/1 Bahnschrift, Arial, sans-serif; letter-spacing: 0.12em; color: #ff5a44; text-shadow: 0 1px 2px #000; animation: bleedp 1.1s ease-in-out infinite; }
 @keyframes bleedp { 50% { opacity: 0.45; } }
-#bleed i { font-style: normal; font-weight: normal; letter-spacing: 0.04em; color: #e9d6cf; opacity: 0.8; margin-left: 6px; }
+#bleed i { font-style: normal; font-weight: normal; letter-spacing: 0.04em; color: #f3e6e1; margin-left: 6px; }
+#bleed i b { background: #e6e8e1; color: #14181a; padding: 0 5px; }
+#bleed em { font-style: normal; color: #f3e6e1; opacity: 0.75; margin-left: 6px; }
+/* with a bandage to put on it is a button: framed like the others, and it fills while it is held */
+#bleed.can { border: 1px solid rgba(236, 238, 232, 0.52); background: linear-gradient(90deg, rgba(236, 238, 232, 0.34) var(--k, 0%), transparent var(--k, 0%)), rgba(36, 8, 6, 0.75); }
+#bleed.on { animation: none; color: #fff; }
 #ammo .wname em.fm { font-style: normal; opacity: 0.65; font-size: 0.85em; margin-left: 6px; letter-spacing: 0.04em; }
 
 
@@ -518,7 +523,7 @@ html.touch .slot .cnt { right: 2px; bottom: 3px; min-width: 9px; padding: 0 3px;
 html.touch .slot:has(.cnt) .ic { width: 66%; max-width: 24px; height: 17px; transform: translate(-5px, -4px); }
 html.touch .slot.empty, html.touch .slot .k { display: none; }
 html.touch #vitals { left: calc(152px + env(safe-area-inset-left, 0px)); right: calc(236px + env(safe-area-inset-right, 0px)); margin: 0 auto; bottom: 8px; width: 170px; transform: none; opacity: 0.85; }
-html.touch #bleed { top: -92px; }
+html.touch #bleed { top: auto; bottom: 78px; left: 50%; transform: translateX(-50%); padding: 11px 14px; min-width: 210px; box-sizing: border-box; text-align: center; }
 html.touch .kit { display: none !important; }
 html.touch .objective { left: calc(12px + env(safe-area-inset-left, 0px)); top: 10px; }
 /* the briefing: centred under the compass, smaller type, and it scrolls (touch.js drags it; a tap closes it) */
@@ -531,7 +536,7 @@ html.touch .card li { font-size: 11px; line-height: 1.32; margin-bottom: 4px; pa
 html.touch .card small { position: sticky; bottom: 0; margin: 6px -14px -8px; padding: 5px 14px; font-size: 9.5px; letter-spacing: 1px; text-transform: uppercase; opacity: 1; color: rgba(230, 232, 225, 0.6); background: rgba(10, 13, 12, 0.95); }
 html.touch .helihud { left: calc(12px + env(safe-area-inset-left, 0px)); bottom: auto; top: 112px; }
 html.touch #toasts { bottom: 120px; }
-html.touch #prompt.low { bottom: 96px; }
+html.touch #prompt.low { bottom: 122px; }
 html.touch #bigmap .hint { font-size: 11px; bottom: calc(6px + env(safe-area-inset-bottom, 0px)); }
 html.touch #pause .pz-btn kbd { display: none; }
 html.touch #pause .pz-main, html.touch #endscreen { touch-action: pan-y; }

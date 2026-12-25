@@ -557,6 +557,8 @@ export class Campaign {
   refill() {
     const g = this.g, pl = g.player.pos, cam = g.camera;
     for (const b of this.bases) {
+      // the helicopter on the rigs' helideck: flown off or wrecked, there is another by the time he comes back
+      if (b.ride) { const h = this.helis.find((q) => q.task === b.ride), at = b.ride.home; if ((!h || h.dead || h.pos.distanceTo(at) > 15) && at.distanceTo(pl) > SLEEP && at.distanceTo(cam.position) > SLEEP) this.newHeli(b.ride); }
       if (!b.won || b.poi.sea || !(b.cleared || b.tasks.some((t) => t.done) || b.group.members.some((s) => !s.alive))) continue;
       const p = b.poi, R = SLEEP + p.half; if (Math.hypot(p.x - pl.x, p.z - pl.z) < R || Math.hypot(p.x - cam.position.x, p.z - cam.position.z) < R) continue;
       if (b.group.members.some((s) => s.alive && s.group.hot && s.pos.distanceTo(pl) < 150) || this.charges.some((c) => b.tasks.includes(c.t)) || this.chain.some((c) => b.tasks.includes(c.t))) continue;
@@ -570,7 +572,7 @@ export class Campaign {
       const was = t.done; t.done = t.armed = t.stolen = false; t.left = undefined;
       if (t.kind === 'heli') this.newHeli(t); else if (was && t.restore) t.restore();
     }
-    b.cleared = false;
+    b.cleared = false; if (b.ride) this.newHeli(b.ride);
     for (const q of this.c4.list) if (!q.v && !q.host && Math.hypot(q.pos.x - p.x, q.pos.z - p.z) < p.half + 30 && !g.physics.raycast(_v.copy(q.pos).addScaledVector(q.n, 0.1), _d.copy(q.n).negate(), 0.3)) this.c4.drop(q); // (it was on a wreck that is gone)
     for (const s of G.members) this.muster(s);
     G.hot = G.flanking = G.shaken = false; G.searchUntil = G.waryUntil = -1; G.seenAt = -99; G.sirenAt = -999; G.check = null; G.radioAt = undefined;
@@ -587,7 +589,7 @@ export class Campaign {
     if (old && old !== g.player.ride && old.pos.distanceTo(g.player.pos) > SLEEP) { old.dispose(); if (old.search) old.search.removeFromParent(); g.audio.setMinigunAt(old, null); this.vehicles.splice(this.vehicles.indexOf(old), 1); }
     if (old) { this.helis.splice(this.helis.indexOf(old), 1); if (this.vehicles.includes(old)) { old.task = { done: true }; this.helis.push(old); } }
     if (old && old.left && old.pos.distanceTo(t.pos) < 15) { old.left.remove(); old.left = null; } // (the wreck of the last one is cleared away)
-    const h = new Helicopter(g, t); this.helis.push(h); this.vehicles.push(h);
+    const h = new Helicopter(g, t); this.helis.push(h); this.vehicles.push(h); if (t.ride) h.park();
   }
   // Where the player starts out for a site: outside it, on the side they come from (the last site cleared, or
   // the coast if there is none), out of sight of its guards.
@@ -1197,6 +1199,7 @@ export class Campaign {
     this.air = new AirDefence(g, this);
     this.lamps = new Lamps(g); this.sweep = new Searchlights(g); this.lights = new Lights(g, this); this.heat = new Heat(g);
     this.alarms = new Alarms(g, this);
+    for (const b of this.bases) if (b.ride) this.newHeli(b.ride);
     for (const b of this.bases) for (const t of b.tasks) if (t.kind === 'heli' && t.mesh) { t.home = t.pos.clone(); if (t.done && !t.burnt) continue; const h = new Helicopter(g, t); this.helis.push(h); this.vehicles.push(h); if (t.done) h.wreck(false, true); } // (its burnt-out hull is still there after a break)
     for (const p of g.world.pois) { // and one by the road at each village
       if (!['cabins', 'farm', 'lodge'].includes(p.type)) continue;
