@@ -8,7 +8,7 @@ import { glow, glintMat, LIGHT_MATS } from './lamps.js';
 import * as THREE from 'three';
 import { DIRECT, SHINE } from './look.js';
 import { Helicopter } from './heli.js';
-import { HEAT } from './body.js';
+import { HEAT, chill } from './body.js';
 import { mulberry32, lerp, clamp, damp, smoothstep } from './util.js';
 import { World, HALF, glassU } from './world.js';
 import { Underwater } from './underwater.js';
@@ -910,6 +910,7 @@ class Game {
   unseen() {
     const c = this.camera, F = this._uf || (this._uf = new THREE.Frustum()), S = this._us || (this._us = new THREE.Sphere(new THREE.Vector3(), 8)); c.updateMatrixWorld(); F.setFromProjectionMatrix((this._um || (this._um = new THREE.Matrix4())).multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
     for (const b of this.bots) {
+      if (b.alive) b.diedAt = 0; else if (!b.diedAt) b.diedAt = this.time || 0.01; chill(b.model.skin, b.alive ? 0 : Math.min(1, (this.time - b.diedAt) / 10)); // (through a thermal sight: ten seconds from white to black)
       const d = b.pos.distanceToSquared(c.position); S.center.copy(b.pos); S.center.y += 1; b.out = !F.intersectsSphere(S); b.unseen = b.alive && b.model.root.visible && d > 52 * 52 && b.out;
       if (b.unseen && b.lamp && b.lamp.visible && d < 100 * 100) b.lamp.updateWorldMatrix(true, false); // (his torch still lights the ground)
     }

@@ -7,8 +7,12 @@ import * as THREE from 'three';
 import { coarse } from './simplify.js';
 import { noiseMap } from './surface.js';
 import { WORLD_AT } from './carry.js';
+import { OFF, focal, lodReady, send } from './lod.js';
+import { detail } from './perf.js';
 
 export const SIDE = 80, REACH = 250, WOOD = 1.9; // metres (SIDE: the same as World's chunks)
+// The lumps have simpler versions of their own (lod.js): how far those stray, in metres, and how much room in the index is kept for them.
+const STRAY = [0.3, 0.7, 1.5], ROOM = 1.1;
 const SLACK = 14, PIECE = 2.6, MANY = 60, _v = new THREE.Vector3(), _n = new THREE.Vector3(), _c = new THREE.Color(), _f = new THREE.Frustum(), _m = new THREE.Matrix4(), nearer = (a, b) => a.d - b.d;
 
 // ---------------- simple shapes ----------------
@@ -115,24 +119,36 @@ export class Horizon {
     for (const [x, z, top] of this.high || []) { const k = this.at(x, z); this.tall[k] = Math.max(this.tall[k], top); } // (what stands in the sea)
     this.size = []; this.mesh = this.join(this.lumps, this.id, mat, scene); this.treeMesh = this.join(this.trees, this.idWood, mat, scene);
     const before = scene.onBeforeRender; scene.onBeforeRender = (r, s, cam, t) => { before(r, s, cam, t); this.ready(cam); };
-    this.lumps = this.trees = this.marks = null; this.near.fill(1); this.wood.fill(1); this.turn++;
+    this.lumps = this.trees = this.marks = null; this.near.fill(1); this.wood.fill(1); this.turn++; this.thin();
   }
   join(lumps, ids, mat, scene) {
     let nv = 0, ni = 0; for (const L of lumps.values()) { nv += L.p.length / 3; ni += L.i.length; } this.size.push(nv, ni / 3);
-    const B = new THREE.BatchedMesh(lumps.size, nv, ni, mat); B.name = 'horizon'; B.castShadow = B.receiveShadow = false; B.frustumCulled = false; B.matrixAutoUpdate = false; B.renderOrder = 21; // (last of what is solid: all that is near hides much of it)
-    const one = new THREE.Matrix4(), start = new Map(), boxes = [];
+    const B = new THREE.BatchedMesh(lumps.size, nv, ni + Math.ceil(ni * ROOM), mat); B.userData.free = ni; B.name = 'horizon'; B.castShadow = B.receiveShadow = false; B.frustumCulled = false; B.matrixAutoUpdate = false; B.renderOrder = 21; // (last of what is solid: all that is near hides much of it)
+    const one = new THREE.Matrix4(), start = new Map(), boxes = [], lumpAt = new Map();
     for (const [k, L] of lumps) {
       const g = new THREE.BufferGeometry(), n = L.p.length / 3, N = new Int8Array(n * 4), C = new Uint16Array(n * 4); for (let i = 0; i < n; i++) for (let q = 0; q < 3; q++) { N[i * 4 + q] = Math.round(L.n[i * 3 + q] * 127); C[i * 4 + q] = Math.round(Math.max(0, Math.min(1, L.c[i * 3 + q])) * 65535); }
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(L.p), 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(C, 4, true)); for (let i = 0; i < L.land; i++) C[i * 4 + 3] = 65535; /* (the fourth: whether it is ground) */ g.setIndex(new THREE.BufferAttribute(new Uint32Array(L.i), 1));
-      const id = B.addGeometry(g), at = B.addInstance(id); B.setMatrixAt(at, one); B.setVisibleAt(at, false); ids[k] = at; const q = B.getGeometryRangeAt(id); start.set(L, q.start); g.computeBoundingBox(); boxes[at] = { box: g.boundingBox, start: q.start, count: q.count, at, d: 0, hid: false }; g.dispose();
+      const id = B.addGeometry(g), at = B.addInstance(id); B.setMatrixAt(at, one); B.setVisibleAt(at, false); ids[k] = at; const q = B.getGeometryRangeAt(id); start.set(L, q.start); lumpAt.set(L, k); g.computeBoundingBox(); boxes[at] = { box: g.boundingBox, start: q.start, count: q.count, at, d: 0, hid: false, lods: null, hurt: 0, v: q.vertexStart, n }; g.dispose();
     }
-    if (lumps === this.lumps) for (const m of this.marks) { const F = m.geo.userData.cut.far || (m.geo.userData.cut.far = new Map()); F.set(m.i, [start.get(m.L) + m.a, m.n]); }
+    if (lumps === this.lumps) for (const m of this.marks) { const F = m.geo.userData.cut.far || (m.geo.userData.cut.far = new Map()); F.set(m.i, [start.get(m.L) + m.a, m.n, null, boxes[ids[lumpAt.get(m.L)]]]); }
     B.userData.lumps = boxes; B.onBeforeRender = () => {}; scene.add(B); return B; // (ready: which of them this camera sees)
+  }
+  // the simpler versions, one lump after another in the background
+  async thin() {
+    await lodReady; for (const B of [this.treeMesh, this.mesh]) for (const L of B.userData.lumps) await new Promise((next) => {
+      const G = B.geometry, I = G.index, N = G.attributes.normal, C = G.attributes.color, n = L.n, v = L.v, nor = new Float32Array(n * 3), col = new Float32Array(n * 3), land = new Float32Array(n);
+      for (let i = 0; i < n; i++) { for (let j = 0; j < 3; j++) { nor[i * 3 + j] = N.array[(v + i) * 4 + j] / 127; col[i * 3 + j] = C.array[(v + i) * 4 + j] / 65535; } land[i] = C.array[(v + i) * 4 + 3]; }
+      if (L.hurt) { next(); return; } // (it was blown up already: left as it is)
+      send({ index: Uint32Array.from(I.array.subarray(L.start, L.start + L.count), (k) => k - v), pos: G.attributes.position.array.slice(v * 3, (v + n) * 3), others: [[nor, 3, 0.5], [col, 3, 1.5]], joins: [land], errs: STRAY }, (lists) => {
+        const l = []; for (const [err, ix] of lists) { const at = B.userData.free; if (at + ix.length > I.array.length) break; for (let k = 0; k < ix.length; k++) I.array[at + k] = ix[k] + v; I.addUpdateRange(at, ix.length); B.userData.free = at + ix.length; l.push({ err, start: at, count: ix.length }); }
+        if (l.length) { I.needsUpdate = true; L.lods = l; } next();
+      });
+    });
   }
   // a piece of a building blown away (wreckage.js), or put back
   piece(geo, i, gone) {
     const F = geo.userData.cut && geo.userData.cut.far, q = F && F.get(i); if (!q || !this.mesh) return; const I = this.mesh.geometry.index, [a, n] = q;
-    if (gone && !q[2]) { q[2] = I.array.slice(a, a + n); I.array.fill(q[2][0], a, a + n); } else if (!gone && q[2]) { I.array.set(q[2], a); q[2] = null; } else return; I.addUpdateRange(a, n); I.needsUpdate = true;
+    if (gone && !q[2]) { q[2] = I.array.slice(a, a + n); I.array.fill(q[2][0], a, a + n); q[3].hurt++; } else if (!gone && q[2]) { I.array.set(q[2], a); q[2] = null; q[3].hurt--; } else return; I.addUpdateRange(a, n); I.needsUpdate = true;
   }
 
   // Which lumps this camera sees, the nearest first. (All of them stand where their corners say: three.js's own way looks up a place
@@ -142,7 +158,8 @@ export class Horizon {
     _f.setFromProjectionMatrix(_m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const e = cam.position, same = this.eye && e.distanceToSquared(this.eye) < 0.01;
     for (const B of [this.mesh, this.treeMesh]) {
       const seen = this.seen; seen.length = 0; for (const L of B.userData.lumps) if (B.getVisibleAt(L.at) && !(same && L.hid) && _f.intersectsBox(L.box)) { L.d = L.box.distanceToPoint(e); seen.push(L); }
-      seen.sort(nearer); const b = B.geometry.index.array.BYTES_PER_ELEMENT; for (let i = 0; i < seen.length; i++) { B._multiDrawStarts[i] = seen[i].start * b; B._multiDrawCounts[i] = seen[i].count; } B._multiDrawCount = seen.length;
+      seen.sort(nearer); const b = B.geometry.index.array.BYTES_PER_ELEMENT, far = OFF * detail.slop / focal(cam);
+      for (let i = 0; i < seen.length; i++) { const L = seen[i]; let u = L; if (L.lods && !L.hurt) for (const l of L.lods) if (l.err <= L.d * far) u = l; B._multiDrawStarts[i] = u.start * b; B._multiDrawCounts[i] = u.count; } /* (one that has lost a building stays as it is: `hurt`) */ B._multiDrawCount = seen.length;
     }
   }
 

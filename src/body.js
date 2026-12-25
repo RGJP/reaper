@@ -65,6 +65,10 @@ const SKIN = 90, LENS = 91;
 const mats = {};
 // 1 while the thermal sight is on: every body renders white-hot
 export const HEAT = { value: 0 };
+// How cold a body has gone, 0 to 1 (main.js: ten seconds from warm to as cold as the ground). All men share one material, so it travels
+// in the one thing each is drawn with of his own: a place in his bind matrix that is otherwise always nought.
+export const chill = (skin, cold) => { skin.bindMatrix.elements[3] = cold; };
+{ const C = THREE.ShaderChunk, a = 'vec4 skinVertex = bindMatrix * vec4( transformed, 1.0 );'; if (!C.skinning_vertex.includes(a)) console.error('chill: three.js shader changed'); C.skinning_vertex = C.skinning_vertex.replace(a, a + ' skinVertex.w = 1.0;'); }
 export function soldierMaterial(kind) {
   if (mats[kind]) return mats[kind];
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, map: camoMap(kind) });
@@ -72,7 +76,7 @@ export function soldierMaterial(kind) {
     sh.uniforms.uHeat = HEAT; sh.uniforms.uMade = madeOf; surfUniforms(sh);
     sh.vertexShader = 'attribute float cam; attribute float lay; varying float vCam, vHair; flat varying float vLay;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCam = cam; vLay = lay; vHair = lay > 89.5 && lay < 90.5 ? (lay - 90.0) * 2.5 : 0.0;'); // (skin: how much hair grows on it)
     // each part in the stuff it is made of: twill, webbing, knit, leather, rubber; and over the uniform, its folds
-    sh.fragmentShader = 'varying float vCam, vHair; flat varying float vLay; uniform float uHeat;\n' + MADE_GLSL + ANY_GLSL + sh.fragmentShader.replace('#include <map_fragment>', `diffuseColor.rgb *= mix(vec3(1.0), texture2D(map, vMapUv).rgb, vCam);
+    sh.fragmentShader = 'varying float vCam, vHair; flat varying float vLay; uniform float uHeat; uniform highp mat4 bindMatrix;\n' + MADE_GLSL + ANY_GLSL + sh.fragmentShader.replace('#include <map_fragment>', `diffuseColor.rgb *= mix(vec3(1.0), texture2D(map, vMapUv).rgb, vCam);
       bool skin = vLay > 89.5 && vLay < 90.5, lens = vLay > 90.5;
       float worn = lens ? 0.0 : step(0.5, vLay), li = skin ? ${LAY.leather}.0 : lens ? ${LAY.rubber}.0 : max(0.0, vLay - 1.0), gloss = lens ? 0.95 : skin ? 0.2 : uMade[int(li)].y * worn, folds = (li == ${LAY.cloth}.0 ? 1.0 : li == ${LAY.knit}.0 ? 0.5 : 0.0) * worn;
       vec2 mq = vMapUv * ${(1 / UVS).toFixed(4)}, wq = mq * (skin ? 11.0 : li == ${LAY.carpet}.0 ? 9.0 : li == ${LAY.leather}.0 ? 4.0 : li == ${LAY.rubber}.0 ? 5.0 : li == ${LAY.nylon}.0 ? 8.0 : 6.0), wx = dFdx(wq), wy = dFdy(wq), fq = mq * 1.9, fx = dFdx(fq), fy = dFdy(fq);
@@ -97,7 +101,7 @@ export function soldierMaterial(kind) {
       #endif
       ` + SHEEN_GLSL)
       // through a thermal sight a body glows white whatever the light: bare skin hottest, then clothing
-      .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n gl_FragColor.rgb = mix(gl_FragColor.rgb, LENS(vec3(mix(1.0, 0.8, vCam)) * (0.93 + 0.07 * vNormal.z)), uHeat);\n #ifdef USE_FOG\n gl_FragColor.rgb = mix(gl_FragColor.rgb, FOG_COLOR, fogFactor * uHeat);\n #endif');
+      .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n gl_FragColor.rgb = mix(gl_FragColor.rgb, LENS(vec3(mix(mix(1.0, 0.8, vCam), 0.015, bindMatrix[0][3])) * (0.93 + 0.07 * vNormal.z)), uHeat);\n #ifdef USE_FOG\n gl_FragColor.rgb = mix(gl_FragColor.rgb, FOG_COLOR, fogFactor * uHeat);\n #endif');
   };
   return (mats[kind] = roomLit(m));
 }

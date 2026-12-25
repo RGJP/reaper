@@ -7,12 +7,12 @@ import { ready, simplify } from './simplify.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const lodReady = ready;
-const OFF = PHONE ? 0.7 : 0.45; // how far, in pixels, a simpler shape may stray from the real one (a phone's are a sixteenth of a millimetre)
+export const OFF = PHONE ? 0.7 : 0.45; // how far, in pixels, a simpler shape may stray from the real one (a phone's are a sixteenth of a millimetre)
 const _p = new THREE.Vector3(), _q = new THREE.Vector3(), _s = new THREE.Vector2();
 
 // pixels to the metre, a metre from this camera, in the picture it is drawing
 let buffer = 1, per = Infinity; const eye = new THREE.Vector3();
-const focal = (cam) => cam.projectionMatrix.elements[5] * buffer * 0.5;
+export const focal = (cam) => cam.projectionMatrix.elements[5] * buffer * 0.5;
 // every scene with anything of this in it says so before it is drawn
 export const watch = (scene) => { scene.onBeforeRender = (r, s, cam) => { const t = r.getRenderTarget(); buffer = t ? t.viewport.w : r.getDrawingBufferSize(_s).y; per = focal(cam); eye.setFromMatrixPosition(cam.matrixWorld); }; };
 
@@ -39,7 +39,7 @@ export function withLods(geo, errs, now = false, first = false) {
 }
 // Two at it side by side, one shape each at a time; `first`: what is in the picture now goes ahead of what is only going to be.
 const hands = [], idle = [], queue = [];
-function send(job, done, first) { job.id = count++; waiting.set(job.id, done); if (first) queue.splice(queue.findIndex((q) => !q.first) >>> 0, 0, { job, first }); else queue.push({ job, first }); deal(); }
+export function send(job, done, first) { job.id = count++; waiting.set(job.id, done); if (first) queue.splice(queue.findIndex((q) => !q.first) >>> 0, 0, { job, first }); else queue.push({ job, first }); deal(); }
 function deal() {
   try {
     while (queue.length) {
