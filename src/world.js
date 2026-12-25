@@ -266,10 +266,10 @@ export class World {
       for (let ix = 0; ix <= RES; ix++) {
         const h = this.computeHeight(-HALF + ix * CS, -HALF + iz * CS);
         this.heights[iz * W1 + ix] = h; this.coast[iz * W1 + ix] = this.coastFrom(-HALF + ix * CS, -HALF + iz * CS);
-        if (h > maxH) maxH = h;
       }
-      if (iz % 8 === 7) await pace.at(0.1 + 0.9 * iz / RES);
+      if (iz % 8 === 7) await pace.at(0.1 + 0.8 * iz / RES);
     }
+    await this.settleSnow((k) => pace.at(0.9 + 0.1 * k)); for (const h of this.heights) if (h > maxH) maxH = h;
     this.maxH = maxH + 0.5;
 
     this.cDirt = new THREE.Color('#b9915f'); this.cMud = new THREE.Color('#7f6a4a');
@@ -551,6 +551,34 @@ export class World {
       if (L.isle) { const di = Math.hypot(x - L.isle.x, z - L.isle.z) + fbm(this.n3, x * 0.15, z * 0.15, 2) * L.isle.r * 0.35; h = Math.max(h, lerp(L.bottom, L.level + 0.75, smoothstep(L.isle.r * 1.6, L.isle.r * 0.3, di))); }
     }
     return this.dug(x, z, h);
+  }
+  // The mountains as they come out of the noise are blades with walls for sides. The ground of the snow country comes to rest
+  // instead: what stands too steep slides down until it lies, and then all of it is rounded off. What was put somewhere
+  // stays: the places on their levelled ground, the lakes, the shore.
+  async settleSnow(at) {
+    const H = this.heights, free = new Float32Array(W1 * W1), list = [], REST = 0.62;
+    for (let iz = 1; iz < RES; iz++) for (let ix = 1; ix < RES; ix++) {
+      const i = iz * W1 + ix, x = -HALF + ix * CS, z = -HALF + iz * CS, c = this.coast[i]; if (c < 8) continue;
+      let k = smoothstep(0.02, 0.25, this.biomeAt(x, z)[SNOW]) * smoothstep(8, 34, c); if (k <= 0) continue;
+      for (const p of this.pois) { const r = p.flat || p.r * 0.55, d = Math.hypot(x - p.x, z - p.z); if (d < r + 5) k *= smoothstep(r, r + 5, d); }
+      for (const L of this.lakes) if (!L.sunk && Math.abs(x - L.x) < L.r * 3 && Math.abs(z - L.z) < L.r * 3) k *= smoothstep(L.r * 1.15, L.r * 1.5, this.lakeDist(L, x, z));
+      if (k > 0) { free[i] = k; list.push(i); }
+    }
+    const N = list.length, on = Int32Array.from(list), to = new Float32Array(N), over = (d, r) => (d > r ? d - r : d < -r ? d + r : 0);
+    // (the whole hillside first, in strides of 20 m, then finer and finer; and at the end the rounding)
+    let done = 0; for (const [step, times] of [[8, 40], [4, 60], [2, 60], [1, 60], [0, 14]]) {
+      const o = step || 1, near = [o, -o, o * W1, -o * W1], far = [o * W1 + o, o * W1 - o, o - o * W1, -o - o * W1], r = step * REST * CS;
+      for (let n = 0; n < times; n++) {
+        for (let q = 0; q < N; q++) {
+          const i = on[q], h = H[i]; let s = 0;
+          for (const k of near) { const v = H[i + k]; if (v !== undefined) s += over(v - h, r); }
+          for (const k of far) { const v = H[i + k]; if (v !== undefined) s += over(v - h, r * Math.SQRT2) * 0.5; }
+          to[q] = h + s * 0.16 * free[i];
+        }
+        for (let q = 0; q < N; q++) H[on[q]] = to[q];
+        if (++done % 16 === 0) await at(done / 234);
+      }
+    }
   }
   // the harbour's channel and the deep berth beyond it, dug out of the bed
   dug(x, z, h) { return x > 480 && Math.abs(z) < 345 ? dredge(x, z, h, (y) => this.bedRoll(x, z, y) - y) : h; }
@@ -1636,17 +1664,22 @@ export class World {
     }
     const mats = [rockMaterial('moss', '#4c5630', 0.62), rockMaterial('snow', '#e4ecf2', 0.42), rockMaterial('sand', '#a98a5c', 0.8)], groups = new Map();
     const q = new THREE.Quaternion(), e = new THREE.Euler();
-    for (const [x, z, sc, tall] of list) {
-      const y = this.heightAt(x, z) - sc * 0.25;
+    // (the mountains' coming to rest made one stone a little larger, large enough for a throw of the dice it never had: without it, the rest of the island stays as it was)
+    const grown = list[87];
+    for (const stone of list) {
+      const [x, z, sc, tall] = stone, big = sc > 1.5 && stone !== grown; let y = this.heightAt(x, z) - sc * 0.25, hangs = false;
+      if (!tall && this.biomeAt(x, z)[SNOW] > 0.3) { // bedded in where the ground is lowest under it, and none where it would stick out over a slope
+        let low = y; for (let a = 0; a < 8; a++) low = Math.min(low, this.heightAt(x + Math.cos(a * Math.PI / 4) * sc, z + Math.sin(a * Math.PI / 4) * sc) - sc * 0.1); hangs = y - low > sc * 0.3; y = low;
+      }
       let sy = sc * (0.7 + rng() * 0.5); if (tall) sy = tall; // (cover by a way in: always tall enough)
       q.setFromEuler(e.set(0, rng() * 6.28, 0));
       const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(sc * (0.9 + rng() * 0.4), sy, sc * (0.9 + rng() * 0.4)));
       const b = this.dominantBiome(x, z), cols = BIOMES[b].cRocks, kind = Math.abs(Math.round(x * 13 + z * 7)) % 4, key = (b === SNOW ? 1 : b === DESERT ? 2 : 0) * 4 + kind, g = geos[kind];
-      if (this.coastAt(x, z) < -9) { rng(); if (sc > 1.5) rng(); continue; } // (out on the bed of the sea)
+      if (hangs || this.coastAt(x, z) < -9) { rng(); if (big) rng(); continue; } // (or out on the bed of the sea)
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push({ m, c: cols[Math.floor(rng() * cols.length)].clone().multiplyScalar(0.8), x, z });
       this.rockColliders(g, m, x, z, y);
-      if (sc > 1.5 && rng() < 0.02 && this.coastAt(x, z) > 8) this.chestSpots.push({ pos: new THREE.Vector3(x + sc + 0.8, this.heightAt(x + sc + 0.8, z), z), rot: -Math.PI / 2 });
+      if (big && rng() < 0.02 && this.coastAt(x, z) > 8) this.chestSpots.push({ pos: new THREE.Vector3(x + sc + 0.8, this.heightAt(x + sc + 0.8, z), z), rot: -Math.PI / 2 });
     }
     // the stones of one stretch of country are one mesh, simpler the further off it is
     const errs = [0.012, 0.03, 0.07], lod = geos.map((g) => { const c = new THREE.BufferGeometry(); c.setAttribute('position', g.attributes.position); c.setAttribute('normal', g.attributes.normal); c.setIndex(g.index); return withLods(c, errs, true); }), beds = new Map(), nm = new THREE.Matrix3(), v = new THREE.Vector3();

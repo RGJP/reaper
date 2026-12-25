@@ -236,7 +236,7 @@ export function buildRigs(k) {
   const facing = (deg) => -deg * N / 180;
   // the two up on the drill floor walk a beat, stopping at each end of it to look about: one along its east side, one at the head of the stairs
   for (const beat of [[[-30.5, -38.5, 10], [-30.5, -43, 345], [-30.5, -34.7, 355]], [[-36.8, -34.5, 60], [-41.2, -34.7, 50], [-41.2, -37.6, 335]]]) { const [x, z, deg] = beat[0]; post(x, z, facing(deg), 'sniper', 6.2); base.posts.at(-1).beat = beat.map(([a, b, d]) => ({ x: X + a, z: Z + b, yaw: facing(d) })); }
-  for (const [x, z, deg, y] of [[21, -52.2, 356, 7], [39.3, 43.9, 315, 11.4], [49.4, 51.2, 141, 11.4]]) post(x, z, facing(deg), 'sniper', y);
+  post(21, -52.2, facing(356), 'sniper', 7); // (and nobody on the helideck, ever: that is the player's own perch, to shoot the rest from)
   for (const [x, z, deg] of [[-17, -30.6, 160], [-44.6, -17.2, 78], [-28.6, -30.4, 100], [-46.6, -28, 95], [-21.6, -42.6, 195], [19, -29.4, 200], [30.6, -19, 180], [35.6, -41.6, 253], [50.4, -20.4, 275], [29.6, 19.2, 290], [10.8, 34.6, 270], [33, 38.6, 343], [37.4, 22.4, 0], [-39, 35, 10]]) post(x, z, facing(deg));
   for (const [x, z, dx, dz] of [[14, 30, 0, 1], [19.4, 25.4, -0.6, 1]]) post(x, z, toward(dx, dz), 'detail', z < 28 ? 0.2 : 0);
   for (const [x, z] of [[13.4, 41.6], [15.6, 41.4], [18, 41.7], [20.4, 41.4]]) post(x, z, toward(0.2, -1), 'qrf');
