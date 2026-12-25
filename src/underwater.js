@@ -74,8 +74,8 @@ export class Underwater {
     }
   }
   // One man's breathing: what is heard and the bubbles out of his regulator go together.
-  lung(L, dt, man, pos, hard, g) {
-    if ((L.t -= dt) <= 0) { const len = g.audio.dive(L.out, pos, hard ? 1.12 : 0.95); if (L.out) { L.puff = len * 0.8; L.gap = 0; } L.t = len + (L.out ? (hard ? 0.15 : 1.1 + Math.random() * 0.7) : hard ? 0.05 : 0.2); L.out = !L.out; }
+  lung(L, dt, man, pos, g) {
+    if ((L.t -= dt) <= 0) { const len = g.audio.dive(L.out, pos, 0.95); if (L.out) { L.puff = len * 0.8; L.gap = 0; } L.t = len + (L.out ? 1.1 + Math.random() * 0.7 : 0.2); L.out = !L.out; }
     if (L.puff > 0) { L.puff -= dt; if ((L.gap -= dt) <= 0) { L.gap = 0.2 + Math.random() * 0.12; man.model.head.localToWorld(_h.set(0, 0.11, -0.16)); this.breathe(_h, 1 + (Math.random() * 2.4 | 0)); } }
   }
   // Every frame, after the haze of the air has been worked out: under water it is another one.
@@ -99,9 +99,9 @@ export class Underwater {
     this.top.position.set(cam.x, level, cam.z); this.floor.follow(cam.x, cam.z);
     const mate = g.mate, two = mate && mate.on && mate.under; this.men = this.men || []; this.men.length = 0; this.men.push(pl.pos); if (two) this.men.push(mate.pos);
     this.reef.lurkers.update(dt, pl.pos, level, !L, this.men);
-    // from the tank, as a diver does: a breath in, a breath out in a stream of bubbles, a rest; a dozen a minute, more when he works
-    this.lung(this.own, dt, pl, null, pl.sprinting, g);
-    if (two) this.lung(this.his, dt, mate, mate.pos, false, g);
+    // from the tank, as a diver does: a breath in, a breath out in a stream of bubbles, a rest; a dozen a minute, slow and even however fast he swims
+    this.lung(this.own, dt, pl, null, g);
+    if (two) this.lung(this.his, dt, mate, mate.pos, g);
     const A = this.place.array; for (let i = 0; i < BUBBLES; i++) {
       const b = this.bub[i]; if (b.y > -900) { b.t += dt * 5; b.y += b.v * dt; b.x += Math.sin(b.t) * b.w * dt; b.z += Math.cos(b.t * 0.8) * b.w * dt; if (b.y > level - 0.03) b.y = -999; }
       A[i * 3] = b.x; A[i * 3 + 1] = b.y; A[i * 3 + 2] = b.z;
