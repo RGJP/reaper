@@ -344,7 +344,7 @@ class Game {
 
     const Q = QUALITY[this.settings.quality] || QUALITY.balanced, head = new HeadStart(r, this.post, !!Q.post, this.scene, this.camera); pace.early = () => head.ask(this.scene);
     const surf = Promise.all([loadSurfaces(import.meta.env.BASE_URL, this.settings.quality === 'performance'), loadPlants(import.meta.env.BASE_URL), loadDesert(import.meta.env.BASE_URL), loadSky(import.meta.env.BASE_URL)]); // the scanned surfaces, fetched while the island is built
-    await Promise.all([lodReady, men]); this.world = new World(this.scene, this.rng); await this.world.build(pace); this.sunShadow = new SunShadow(r, sun, this.world, own, () => [this.player.model.root, this.ownRide], wide);
+    await Promise.all([lodReady, men]); this.world = new World(this.scene, this.rng); await this.world.build(pace); this.sunShadow = new SunShadow(r, sun, this.world, own, () => [this.player.model.root, this.ownRide, this.ownMate], wide);
     this.weather = new Weather(this.scene);
     this.physics = new Physics(this.world);
     pace.early(); await this.world.populate(this.physics, pace); pace.early();
@@ -956,6 +956,10 @@ class Game {
     if (this.ownRide && this.ownRide !== ride) this.ownRide.traverse(back);
     if (ride) ride.traverse(mine);
     this.ownRide = ride;
+    // and whoever rides along: the other map is only redrawn every few frames, and on something fast his shadow fell behind him and caught up again
+    const m = this.mate && this.mate.model.root, along = ride && this.mate.seat === pl.ride ? m : null, swap = (o, a, b) => o.traverse((q) => { if (q.layers.mask === 1 << a) q.layers.set(b); });
+    if (along) swap(along, 0, OWN); else if (this.ownMate) swap(this.ownMate, OWN, 0);
+    this.ownMate = along;
   }
 
   // What he looks through, if it magnifies: how many times, and how wide its picture is (horizon.js)
