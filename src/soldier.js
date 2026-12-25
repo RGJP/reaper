@@ -1014,8 +1014,8 @@ export class Soldier extends Actor {
       }
       const stale = !this.path || this.repathT <= 0 || Math.hypot(x - this.pathX, z - this.pathZ) > 3;
       if (stale && C.pathBudget > 0) {
-        C.pathBudget--;
-        this.path = grid.clear(px, pz, x, z) ? [{ x, z }] : grid.find(px, pz, x, z) || [{ x, z }];
+        const open = grid.clear(px, pz, x, z); C.pathBudget = open ? C.pathBudget - 1 : 0; // (one real search to a frame: the others take their turn in the next)
+        this.path = open ? [{ x, z }] : grid.find(px, pz, x, z) || [{ x, z }];
         this.pathX = x; this.pathZ = z; this.repathT = 4 + this.rng() * 3;
       }
       if (this.path) {

@@ -23,7 +23,7 @@ export class Skyline {
     M.render = (...a) => { me.back(); draw.apply(M, a); };
   }
   // nothing known: all of it is drawn
-  open() { this.ready = false; this.g.world.horizon.eye = null; for (const m of this.g.world.sea) m.geometry.setDrawRange(0, m.userData.whole); }
+  open() { this.ready = false; for (const L of [this.g.bots, this.g.bandit.men]) for (const b of L) b.behind = 0; this.g.world.horizon.eye = null; for (const m of this.g.world.sea) m.geometry.setDrawRange(0, m.userData.whole); }
   back() { for (const o of this.off) o.visible = true; this.off.length = 0; }
 
   // the arc of directions a rectangle on the ground covers, seen from the eye, and how far off it is; false if he is in it
@@ -35,7 +35,8 @@ export class Skyline {
   }
 
   // Once a frame, before it is drawn: where he looks from.
-  look(eye) {
+  look(eye, dt = 0) {
+    this.dt = dt;
     const g = this.g, W = g.world, P = g.physics, e = this.eye, moved = e.distanceToSquared(eye); this.put.length = 0; this.ready = false;
     if (!this.on || g.player.under || eye.y < W.heightAt(eye.x, eye.z) + 0.1) { this.known = 0; e.set(1e9, 0, 0); this.open(); return; }
     if (moved > 9) this.known = 0; e.copy(eye); g.camera.updateMatrixWorld();
@@ -131,7 +132,11 @@ export class Skyline {
     { const L = g.campaign.lamps; if (L.beams && L.group.visible) put.push(L.beams); }
     const thing = (o, p, r, h) => { if (o.visible && this.hides(p.x - r, p.x + r, p.z - r, p.z + r, p.y + h)) put.push(o); };
     // (a man well out of the picture is left out whole, or three.js goes through his every bone and buckle to find that none of it shows)
-    const man = (b) => { if (!all && b.out) { if (b.model.root.visible) put.push(b.model.root); } else if (!(b.lamp && b.lamp.visible)) thing(b.model.root, b.pos, 1.3, 2.3); }; // (the light of his torch is drawn apart: torch.js)
+    // (and one hidden so well that he would be were he twice as wide and a metre taller need not even be posed: main.js unseen)
+    const man = (b) => {
+      const lit = b.lamp && b.lamp.visible, p = b.pos; b.behind = !all && !b.out && !lit && this.hides(p.x - 2.6, p.x + 2.6, p.z - 2.6, p.z + 2.6, p.y + 3.3) ? (b.behind || 0) + this.dt : 0; if (b.unseen) return;
+      if (!all && b.out) { if (b.model.root.visible) put.push(b.model.root); } else if (!lit) thing(b.model.root, p, 1.3, 2.3);
+    }; // (the light of his torch is drawn apart: torch.js)
     for (const b of g.bots) man(b);
     for (const m of g.bandit.men) if (m.on) man(m);
     if (!(g.tod && g.tod.night)) for (const v of g.campaign.vehicles) if (v.car && !v.dead && v !== g.player.ride && v.mesh) thing(v.mesh.root, v.pos, 3.4, 3.4);

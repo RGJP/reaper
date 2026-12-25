@@ -27,6 +27,8 @@ export class NavGrid {
     }
     this.g = new Float32Array(n * n); this.from = new Int32Array(n * n); this.seen = new Uint32Array(n * n); this.done = new Uint32Array(n * n); this.stamp = 0;
     this.heap = []; this.f = new Float32Array(n * n);
+    this.odd = new Uint8Array(n * n); for (const c of this.off.keys()) this.odd[c] = 1; // (the squares stood on to one side)
+    this.part = new Uint32Array(n * n); // which walled-off part of the base a square is in, learnt from each search that finds no way (0: not known)
   }
   inside(x, z) { return x > this.x0 + 1 && x < this.x0 + this.n - 1 && z > this.z0 + 1 && z < this.z0 + this.n - 1; }
   cell(x, z) {
@@ -45,7 +47,7 @@ export class NavGrid {
   point(c) { const o = this.off.get(c); return { x: this.x0 + (c % this.n) + 0.5 + (o ? o[0] : 0), z: this.z0 + Math.floor(c / this.n) + 0.5 + (o ? o[1] : 0) }; }
   open(x, z) { return this.inside(x, z) && !!this.free[Math.floor(z - this.z0) * this.n + Math.floor(x - this.x0)]; }
   // from one square to one beside it (corner to corner only where nothing is close)
-  step(c, k) { if (!this.off.has(c) && !this.off.has(k)) return true; const d = Math.abs(c - k); return (d === 1 || d === this.n) && !this.cut.has(c * this.n * this.n + k); }
+  step(c, k) { if (!this.odd[c] && !this.odd[k]) return true; const d = Math.abs(c - k); return (d === 1 || d === this.n) && !this.cut.has(c * this.n * this.n + k); }
   // straight walk possible?
   clear(ax, az, bx, bz) {
     const d = Math.hypot(bx - ax, bz - az), k = Math.ceil(d / 0.4), n = this.n; let was = -1;
@@ -58,8 +60,8 @@ export class NavGrid {
   // A* from a to b; returns the corner points to walk through, or null.
   find(ax, az, bx, bz) {
     const n = this.n, s = this.cell(ax, az), t = this.cell(bx, bz);
-    if (s < 0 || t < 0) return null;
-    const { g, f, from, seen, heap, free } = this, st = ++this.stamp;
+    if (s < 0 || t < 0 || this.part[s] !== this.part[t]) return null; // (a way that is not there took going over the whole base to find out, again every few seconds)
+    const { g, f, from, seen, heap, free, odd, done } = this, st = ++this.stamp;
     const ti = t % n, tj = (t / n) | 0;
     const h = (c) => { const dx = Math.abs((c % n) - ti), dy = Math.abs(((c / n) | 0) - tj); return (dx + dy - 0.586 * Math.min(dx, dy)) * 1.04; }; // (a shade over: straight for it across open ground, not every way there at once)
     heap.length = 0;
@@ -72,7 +74,7 @@ export class NavGrid {
     g[s] = 0; f[s] = h(s); from[s] = -1; seen[s] = st; push(s);
     let found = false, guard = 0;
     while (heap.length && guard < n * n) {
-      const c = pop(); if (this.done[c] === st) continue; this.done[c] = st; guard++; // (each square once)
+      const c = pop(); if (done[c] === st) continue; done[c] = st; guard++; // (each square once)
       if (c === t) { found = true; break; }
       const ci = c % n, cj = (c / n) | 0;
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
@@ -80,13 +82,13 @@ export class NavGrid {
         const a = ci + di, b = cj + dj;
         if (a < 0 || b < 0 || a >= n || b >= n) continue;
         const k = b * n + a;
-        if (!free[k] || this.done[k] === st || (di && dj && (!free[cj * n + a] || !free[b * n + ci])) || !this.step(c, k)) continue;
+        if (!free[k] || done[k] === st || (di && dj && (!free[cj * n + a] || !free[b * n + ci])) || ((odd[c] || odd[k]) && !this.step(c, k))) continue;
         const ng = g[c] + (di && dj ? 1.414 : 1);
         if (seen[k] === st && ng >= g[k]) continue;
         seen[k] = st; g[k] = ng; f[k] = ng + h(k); from[k] = c; push(k);
       }
     }
-    if (!found) return null;
+    if (!found) { for (let c = 0; c < n * n; c++) if (done[c] === st) this.part[c] = st; return null; }
     const cells = []; for (let c = t; c >= 0; c = from[c]) cells.push(this.point(c));
     cells.reverse();
     // keep only the corners

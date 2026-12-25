@@ -894,7 +894,7 @@ class Game {
     // down the sights our body is out of view, but it still casts its shadow
     const root = this.player.model.root, unseen = this.player.fp && !root.visible;
     if (unseen) { root.visible = true; this.camera.layers.disable(OWN); }
-    this.unseen(); this.torches.glows.gather(this.scene); this.hide(true); (this.skyline || (this.skyline = new Skyline(this))).look(this.camera.position);
+    this.unseen(); this.torches.glows.gather(this.scene); this.hide(true); (this.skyline || (this.skyline = new Skyline(this))).look(this.camera.position, dt);
     const ring = !scoped && this.view.holoSharp();
     this.postOn(); const lens = !scoped && this.view.active && this.view.pip(), SM = this.renderer.shadowMap;
     this.post.begin();
@@ -905,11 +905,11 @@ class Game {
     input.endFrame();
   }
 
-  // The men out beyond 52 m (nearer, their shadows show) and well outside the picture: they go on living, but nothing of them
+  // The men out beyond 52 m (nearer, their shadows show) and well outside the picture, or well hidden behind something: they go on living, but nothing of them
   // is posed, placed or looked through for drawing. hide(true) before a frame is drawn, hide(false) after.
   unseen() {
     const c = this.camera, F = this._uf || (this._uf = new THREE.Frustum()), S = this._us || (this._us = new THREE.Sphere(new THREE.Vector3(), 8)); c.updateMatrixWorld(); F.setFromProjectionMatrix((this._um || (this._um = new THREE.Matrix4())).multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
-    const look = (b) => { const d = b.pos.distanceToSquared(c.position); S.center.copy(b.pos); S.center.y += 1; b.out = !F.intersectsSphere(S); b.unseen = b.alive && b.model.root.visible && d > 52 * 52 && b.out; return d; };
+    const look = (b) => { const d = b.pos.distanceToSquared(c.position); S.center.copy(b.pos); S.center.y += 1; b.out = !F.intersectsSphere(S); b.unseen = b.alive && b.model.root.visible && d > 52 * 52 && (b.out || b.behind > 0.3); return d; }; // (behind: for how long hidden by a hill or a wall, with room to spare: skyline.js)
     for (const m of this.bandit.men) if (m.on) look(m); // (the friendly ones as well)
     for (const b of this.bots) {
       if (b.alive) b.diedAt = 0; else if (!b.diedAt) b.diedAt = this.time || 0.01; chill(b.model.skin, b.alive ? 0 : Math.min(1, (this.time - b.diedAt) / 10)); // (through a thermal sight: ten seconds from white to black)
