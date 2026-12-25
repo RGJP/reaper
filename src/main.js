@@ -418,6 +418,7 @@ class Game {
     head.done(); await this.warmUp(pace); head.letGo();
     this.renderCareer();
     await treesAhead(this.physics, [...this.campaign.vehicles, ...this.campaign.traffic.list].map((v) => v.mesh && v.mesh.hull && v.mesh.hull.geometry).filter(Boolean));
+    this.skyline = new Skyline(this); await this.skyline.measure();
     await this.foresee().catch((e) => console.error('foreseeing:', e)); // (never in the way of the game itself)
     this.stage.cut(this.stage.menuShot(TOD, WX));
     r.setAnimationLoop((t) => this.frame(t));
@@ -921,7 +922,7 @@ class Game {
     // down the sights our body is out of view, but it still casts its shadow
     const root = this.player.model.root, unseen = this.player.fp && !root.visible;
     if (unseen) { root.visible = true; this.camera.layers.disable(OWN); }
-    this.unseen(); this.torches.glows.gather(this.scene); this.hide(true); (this.skyline || (this.skyline = new Skyline(this))).look(this.camera.position, dt);
+    this.unseen(); this.torches.glows.gather(this.scene); this.hide(true); this.skyline.look(this.camera.position, dt);
     const ring = !scoped && this.view.holoSharp();
     this.postOn(); const lens = !scoped && this.view.active && this.view.pip(), SM = this.renderer.shadowMap;
     this.post.begin();

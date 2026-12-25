@@ -134,12 +134,21 @@ export class Skyline {
     // (a man well out of the picture is left out whole, or three.js goes through his every bone and buckle to find that none of it shows)
     // (and one hidden so well that he would be were he twice as wide and a metre taller need not even be posed: main.js unseen)
     const man = (b) => {
+      if (!b.unseen && !b.model.root.visible) { b.behind = 0; return; } // (asleep or gone: most of the island's men, most of the time)
       const lit = b.lamp && b.lamp.visible, p = b.pos; b.behind = !all && !b.out && !lit && this.hides(p.x - 2.6, p.x + 2.6, p.z - 2.6, p.z + 2.6, p.y + 3.3) ? (b.behind || 0) + this.dt : 0; if (b.unseen) return;
       if (!all && b.out) { if (b.model.root.visible) put.push(b.model.root); } else if (!lit) thing(b.model.root, p, 1.3, 2.3);
     }; // (the light of his torch is drawn apart: torch.js)
     for (const b of g.bots) man(b);
     for (const m of g.bandit.men) if (m.on) man(m);
     if (!(g.tod && g.tod.night)) for (const v of g.campaign.vehicles) if (v.car && !v.dead && v !== g.player.ride && v.mesh) thing(v.mesh.root, v.pos, 3.4, 3.4);
+  }
+  // Every piece of the island measured behind the loading screen, not as he first comes near it
+  async measure() {
+    let t = performance.now();
+    for (const c of this.g.world.culled) {
+      if (c.box) continue; const was = c.obj.visible; c.obj.visible = true; c.box = this.box(c.obj); c.obj.visible = was; // (what is hidden does not know where it stands: places.js)
+      if (performance.now() - t > 40) { await new Promise((go) => setTimeout(go, 0)); t = performance.now(); }
+    }
   }
   // where a thing that never moves stands, with room for leaves in the wind
   box(o) {

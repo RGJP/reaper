@@ -465,6 +465,8 @@ export class Helicopter {
   }
 
   readout(alt) {
+    if (TOUCH) return; // (a phone does not show it: style.css)
+    Helicopter.hudOn = true;
     if (!this.ret) { this.ret = document.createElement('div'); this.ret.className = 'heliret'; document.getElementById('hud').appendChild(this.ret); }
     this.ret.style.display = this.landed ? 'none' : 'block';
     const el = hud(), deg = (((-this.yaw * 180 / Math.PI) % 360) + 360) % 360;
@@ -473,7 +475,7 @@ export class Helicopter {
     const status = touchKeys(this.rpm < 0.92 ? `ROTOR ${Math.round(this.rpm * 100)}% &nbsp; <b>spooling up</b>` : this.landed ? '<b>Space</b> lift off &nbsp; <b>E</b> get out' : '<b>W/S</b> speed &nbsp; <b>A/D</b> slide &nbsp; <b>Space/C</b> up/down &nbsp; <b>Shift</b> fast &nbsp; <b>LMB</b> gun &nbsp; <b>E</b> bail out');
     el.innerHTML = `<span>ALT <b>${Math.max(0, Math.round(alt))}</b> m</span><span>VS <b>${this.vel.y >= 0 ? '+' : ''}${this.vel.y.toFixed(1)}</b></span><span>HDG <b>${String(Math.round(deg) % 360).padStart(3, '0')}</b></span><span>AIRFRAME <b>${Math.max(0, Math.round(this.hp))}%</b></span><span>GUN <b>${this.over ? 'HOT' : Math.round((1 - this.heat) * 100) + '%'}</b></span>${warn}<p>${status}</p>`;
   }
-  static hideHud() { if (hudEl) hudEl.style.display = 'none'; for (const r of document.querySelectorAll('.heliret')) r.style.display = 'none'; }
+  static hideHud() { if (!Helicopter.hudOn) return; Helicopter.hudOn = false; if (hudEl) hudEl.style.display = 'none'; for (const r of document.querySelectorAll('.heliret')) r.style.display = 'none'; }
 
   // left alone: wind the rotor down, settle, sit there solid
   idle(dt) {
