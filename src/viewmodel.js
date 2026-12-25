@@ -5,7 +5,9 @@ import { watch } from './lod.js';
 import { PHONE, detail } from './perf.js';
 import { DIRECT, SHINE } from './look.js';
 import { GLASS_LIGHT, Gun, HOLO_ON, RETICLE_NV } from './guns.js';
-import { WRIST, clothMaterial, handGeometry, sleeveGeometry } from './body.js';
+import { WRIST, clothMaterial, handGeometry, sleeveGeometry, soldierMaterial, viewArms } from './body.js';
+import { PLAYER_OUTFIT } from './character.js';
+import { hasPart } from './sculpted.js';
 // thumbs laid forward along the left of the pistol's frame (points in each hand's own frame, see body.js handPart)
 const THUMB_R = [[-0.042, -0.05, -0.014], [-0.04, -0.005, -0.045], [-0.007, 0.042, -0.071], [0.022, 0.069, -0.089]];
 const THUMB_L = [[-0.042, -0.05, -0.014], [-0.004, -0.042, -0.057], [0.027, -0.035, -0.09]];
@@ -16,7 +18,7 @@ import { dress } from './surface.js';
 
 const FOV = 50;
 const Y = new THREE.Vector3(0, 1, 0);
-const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _q = new THREE.Quaternion(), _sz = new THREE.Vector2();
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _e = new THREE.Vector3(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _sz = new THREE.Vector2();
 const MAG = 3; // the MK18's magnifier
 
 // What the magnifier's eyepiece shows: the world drawn again at three times the zoom, only inside the
@@ -107,14 +109,17 @@ export class ViewModel {
     this.root = new THREE.Group(); this.scene.add(this.root);
     this.guns = new Map(); this.gun = null;
 
-    const hm = dress(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 }), 'leather', { tile: 0.2, depth: 2.2 }); // nylon and leather gloves
-    const ag = sleeveGeometry(); // wrist at the origin, elbow at -1
+    // his own hands and arms, the very ones he is seen with from behind; put together from plain shapes only if his file did not come
+    const own = hasPart('viewL') ? viewArms(PLAYER_OUTFIT.skin) : null, om = own && soldierMaterial('multicam');
+    const hm = !own && dress(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 }), 'leather', { tile: 0.2, depth: 2.2 }); // nylon and leather gloves
+    const ag = !own && sleeveGeometry(); // wrist at the origin, elbow at -1
     const cg = new THREE.CylinderGeometry(0.036, 0.04, 0.06, 14), cm = new THREE.MeshPhongMaterial({ color: '#2b2b26', shininess: 10 });
     // a pistol in both hands, thumbs forward: the right hand high on the grip, index finger on the trigger, its thumb
     // along the left of the frame; the left hand's palm in the gap the right leaves, its thumb under the right's
-    this.pullGeo = handGeometry(true, true, THUMB_R);
-    this.supportGeo = handGeometry(false, false, THUMB_L);
+    this.pullGeo = own ? own.pull : handGeometry(true, true, THUMB_R);
+    this.supportGeo = own ? own.hold : handGeometry(false, false, THUMB_L);
     this.hands = [0, 1].map((i) => {
+      if (own) { const hand = new THREE.Mesh(own.hands[i], om), arm = new THREE.Mesh(own.arms[i], om); hand.frustumCulled = arm.frustumCulled = false; this.scene.add(hand, arm); return { hand, arm, cuff: null, fresh: true, geo: hand.geometry }; }
       const hand = new THREE.Mesh(handGeometry(!!i), hm), arm = new THREE.Mesh(ag, clothMaterial()), cuff = new THREE.Mesh(cg, cm);
       this.scene.add(hand, arm, cuff);
       return { hand, arm, cuff, fresh: true, geo: hand.geometry };
@@ -251,7 +256,7 @@ export class ViewModel {
 
     // arms
     for (let i = 0; i < 2; i++) {
-      const h = this.hands[i], anchor = i ? gun.right : gun.left;
+      const h = this.hands[i], anchor = i ? gun.right : gun.left, first = h.fresh;
       if (i) h.hand.geometry = s.pistol ? this.pullGeo : h.geo;
       else h.hand.geometry = s.pistol && gun.support > 0.5 ? this.supportGeo : h.geo;
       anchor.getWorldPosition(h.hand.position); anchor.getWorldQuaternion(_q);
@@ -260,6 +265,13 @@ export class ViewModel {
       if (s.pistol) _b.set(i ? 0.13 : -0.15, -0.32, -0.17); // arms out nearly straight in front for a pistol
       else _b.set(i ? 0.27 : -0.3, -0.44, i ? 0.02 : -0.12); // elbows down and out, ahead of the eye: a forearm never sweeps through the view
       _c.copy(_a).sub(_b); const len = Math.max(0.28, _c.length()); _c.normalize();
+      if (!h.cuff) { // (never stretched: past the elbow the sleeve goes on, out of sight)
+        // the back of the forearm goes round with the back of the hand, and never flips over where the two are nearly in line
+        h.arm.position.copy(_a); _d.copy(_c).negate(); _e.set(0, -1, 0).applyQuaternion(h.hand.quaternion); _e.addScaledVector(_d, -_e.dot(_d)); const k = _e.length();
+        if (first) h.arm.quaternion.setFromUnitVectors(Y, _d); else h.arm.quaternion.premultiply(_q.setFromUnitVectors(_b.copy(Y).applyQuaternion(h.arm.quaternion), _d));
+        if (k > 0.05) { _e.divideScalar(k); _q.setFromRotationMatrix(_m.makeBasis(_e, _d, _b.crossVectors(_e, _d))); h.arm.quaternion.slerp(_q, first ? 1 : (1 - Math.exp(-18 * dt)) * Math.min(1, k * 2)); }
+        continue;
+      }
       h.arm.position.copy(_a); h.arm.quaternion.setFromUnitVectors(Y, _c); h.arm.scale.set(1.15, len, 1.15); // loose sleeves, as on the body
       h.cuff.position.copy(_a).addScaledVector(_c, -0.012); h.cuff.quaternion.copy(h.arm.quaternion);
     }

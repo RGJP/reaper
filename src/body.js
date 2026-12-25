@@ -341,6 +341,16 @@ function operator(o) {
   return joined(S);
 }
 
+// His hands and forearms as he sees them himself (viewmodel.js), in the same stuff and colours: each hand with what it grips at the
+// origin; the arms with the wrist there and the elbow up the y axis, 0.33 away, the back of the hand towards +x.
+export function viewArms(skin) {
+  // (K: the lamps the gun is shown by up close are brighter than the day outside: this brings him back to how he looks from behind)
+  const K = 0.62, C = Object.fromEntries(Object.entries({ ...OPER, skin }).filter(([, v]) => typeof v === 'string').map(([k, v]) => [k, new THREE.Color(v).multiplyScalar(K)])), w = (n) => LAY[n] + 1, make = (f) => { const S = new Sculpt(); f(S); const g = joined(S); g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight'); return g; };
+  const hand = (n) => make((S) => putPart(S, n, C.glove, w('leather'))).translate(0, -0.5, 0);
+  const arm = (watch) => make((S) => { putPart(S, 'viewSleeve', C.shirt, w('cloth'), { cam: OPER.sc }); putPart(S, 'viewCuff', C.cuff, w('cloth'), { cam: 0.12 }); putPart(S, 'viewFore', C.skin, SKIN); putPart(S, 'viewGauntlet', C.glove, w('leather')); if (watch) putPart(S, 'viewWatch', C.black, w('rubber'), { hard: true }); }).translate(-0.215, -0.935, 0).scale(1 / HAND_SIZE, 1 / HAND_SIZE, 1 / HAND_SIZE);
+  return { hands: [hand('viewL'), hand('viewR')], pull: hand('viewPullR'), hold: hand('viewHoldL'), arms: [arm(true), arm(false)] };
+}
+
 // ---------------- the soldier ----------------
 const mix = (a, b, k) => [[a, 1 - k], [b, k]];
 // fill out a loft's rings (x and z radii), for a heavier build and a looser cut of cloth

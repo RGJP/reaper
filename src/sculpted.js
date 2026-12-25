@@ -3,11 +3,12 @@
 // the shade in the creases goes into the colour, and the cloth is wrapped round each limb so that its pattern never stretches.
 import * as THREE from 'three';
 
+const CUT = 2; // one more whenever the file is made anew: a phone may still have the last one put away
 let file = null; const parts = new Map();
-export const sculpted = () => !!file;
+export const sculpted = () => !!file, hasPart = (n) => parts.has(n);
 export async function loadSoldier(base = './') {
   for (let go = 0; go < 3 && !file; go++) try {
-    const r = await fetch(`${base}surf/soldier.bin`); if (!r.ok) throw new Error(r.status); const buf = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), L = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, L))), n = h.nv;
+    const r = await fetch(`${base}surf/soldier.bin?${CUT}`); if (!r.ok) throw new Error(r.status); const buf = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), L = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, L))), n = h.nv;
     let o = 4 + L; const take = (T, k) => { const a = new T(buf, o, k); o += a.byteLength; return a; };
     file = { lo: h.lo, k: h.size / 65535, pos: take(Uint16Array, n * 4), nor: take(Int8Array, n * 4), ex: take(Uint8Array, n * 4), bi: take(Uint8Array, n * 4), bw: take(Uint8Array, n * 4), ix: take(Uint16Array, h.ni) }; for (const p of h.parts) parts.set(p.name, p);
   } catch (e) { /* (once more; without it he is put together from plain shapes) */ }
@@ -17,7 +18,7 @@ export async function loadSoldier(base = './') {
 // How the cloth runs over a part. `wrap`: round an upright middle [x, z, half width, half depth], the seam on its inner side ('in')
 // or behind ('back'); `dome`: out from the crown; otherwise each face from its own side.
 const TRUNK = { wrap: [0, 0, 0.19, 0.13], seam: 'back' }, NECK = { wrap: [0, 0.012, 0.09, 0.085], seam: 'back' }, ARM = { wrap: [0.215, 0.01, 0.072, 0.078], seam: 'in', top: 1.545 }, WRIST = { wrap: [0.215, 0.005, 0.045, 0.045], seam: 'in' }, LEG = { wrap: [0.1, 0.004, 0.09, 0.1], seam: 'in' }, DOME = { dome: [1.588 + 0.236, 0.008] };
-const RUN = { shirt: TRUNK, shirtIn: TRUNK, scarf: NECK, pants: LEG, sleeve: ARM, cuff: WRIST, fore: WRIST, gauntlet: WRIST, shell: DOME, loops: DOME, padding: DOME };
+const RUN = { viewSleeve: ARM, viewCuff: WRIST, viewFore: WRIST, viewGauntlet: WRIST, shirt: TRUNK, shirtIn: TRUNK, scarf: NECK, pants: LEG, sleeve: ARM, cuff: WRIST, fore: WRIST, gauntlet: WRIST, shell: DOME, loops: DOME, padding: DOME };
 
 const PI2 = Math.PI * 2, made = new Map();
 // Part `name` ready for use, wrapped and shaded; made once and shared by every outfit that has it.

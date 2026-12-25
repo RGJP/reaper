@@ -59,6 +59,16 @@ gl_FragColor.rgb = lookLens( gl_FragColor.rgb );`;
   C.finish_plain = 'if ( gMisc.w > 0.5 ) gl_FragColor.rgb = lookLens( linearToOutputTexel( vec4( lookCurve( lookGrade( gl_FragColor.rgb ) ), 1.0 ) ).rgb );'; // (and what covers, and has no ending of its own)
 }
 
+// The measuring page (bench.js, only with ?bench): one number all shaders can see, by which part of their work is left out
+// while the game runs. 1: pixels one flat colour, the corners' work all done; 2: no corner ever reaches the picture; 3: no shadow looked up;
+// 4: no photographed surface looked up.
+export const BENCH = /[?&]bench\b/.test(location.search) && !DIRECT;
+if (BENCH) {
+  const block = '\nlayout( std140 ) uniform Probe { highp ivec4 gProbe; };\n';
+  C.colorspace_pars_fragment += block; C.uv_pars_vertex += block; C.project_vertex += '\nif ( gProbe.x == 2 ) gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 );\n';
+  C.clipping_planes_fragment = '\nif ( gProbe.x == 1 ) { gl_FragColor = vec4( 0.2, 0.2, 0.2, 1.0 ); return; }\n' + C.clipping_planes_fragment;
+  C.shadowmap_pars_fragment = C.shadowmap_pars_fragment.replace(/(float getShadow\([^)]*\) \{)/g, '$1 if ( gProbe.x == 3 ) return 1.0;');
+}
 // How whatever only adds light is laid on: { ...SHINE } among a material's settings
 export const SHINE = DIRECT ? { blending: THREE.CustomBlending, blendSrc: THREE.OneMinusDstColorFactor, blendDst: THREE.OneFactor, defines: { GLOW: 1 } } : { blending: THREE.AdditiveBlending };
 if (DIRECT) { // (three.js's own materials take no defines when they are made, nor pass them on to a copy)

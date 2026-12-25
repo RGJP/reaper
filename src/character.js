@@ -459,6 +459,7 @@ export class CharacterModel {
       const df = Math.abs(a - blade), db = Math.abs(rb - blade);
       this.legBack = this.legBack ? db < df + 0.3 : db < df - 0.3;
       lt = (lim(this.legBack ? rb : a, -Math.PI / 2, Math.PI / 2) - blade) * lim((sp - 0.3) / 0.7, 0, 1);
+      if (s.choke || s.held) lt = lim(lt, -0.45, 0.45); // (chest to back with another man: he steps across rather than turning)
     }
     this.legTurn = (this.legTurn || 0) + (lt - (this.legTurn || 0)) * fade(7);
     this.bladeT = blade;
@@ -473,8 +474,10 @@ export class CharacterModel {
     // eating, lying hurt, seeing to him, counting stores: the men of the friendly posts (chores.js)
     const act = onFeet && !air && s.act ? s.act : null, A = act && act.kind !== 'carry' ? Chores.trunk(this, act, breath) : null; if (!act) Chores.putAway(this);
     if (A) { hipsX = 0; hipsY = A.y; hipsZ = A.z; hipsRX = A.rx; hipsRY = A.ry; hipsRZ = 0; torsoRX = A.tx; torsoRY = A.ty; torsoRZ = A.tz; this.gy[0] = this.gy[1] = 0; }
-    if (s.held) { hipsY = 0.9; hipsRX = 0.08; hipsRY = torsoRY = 0; torsoRX = 0.16; headX = 0.35; }
-    if (s.choke) { const w = ease(0, 0.4, s.choke.ko), h = ease(0.4, 0.52, s.choke.ko), o = ease(0.7, 1, s.choke.ko); torsoRX = -0.05 - 0.12 * h * (1 - o); torsoRY = (0.16 - 0.5 * w + 0.75 * h) * (1 - o); headX = -0.05; } // (the wind-up and the blow)
+    // One man holding the other: whatever the hips do in walking, the chest above them stays square to the front and upright,
+    // on both, or the arm comes off the neck and the two go through each other.
+    if (s.held) { const go = s.led ? lim((sp - 0.3) / 0.7, 0, 1) : 0; hipsY = lerp(0.9, hipsY - 0.05, go); hipsX *= go; hipsRX = 0.08; hipsRY *= go; hipsRZ *= go; torsoRX = 0.16; torsoRY = -hipsRY; torsoRZ = -hipsRZ; headX = 0.35; }
+    if (s.choke) { const w = ease(0, 0.4, s.choke.ko), h = ease(0.4, 0.52, s.choke.ko), o = ease(0.7, 1, s.choke.ko); hipsRX = 0; torsoRZ = -hipsRZ; torsoRX = -0.05 - 0.12 * h * (1 - o); torsoRY = (0.16 - 0.5 * w + 0.75 * h) * (1 - o) - hipsRY; headX = -0.05; } // (the wind-up and the blow)
     if (s.grab) { hipsY = 0.93; hipsRX = 0; hipsRY = 0.2; torsoRX = -0.14; torsoRY = -0.1; }
     if (onFeet && !vault && !air) hipsY += Math.min(0, this.gy[0], this.gy[1]) - drop * 0.35 * (low ? 0.4 : 1);
     torsoRX -= drop * 0.5;
@@ -489,7 +492,7 @@ export class CharacterModel {
       torsoRX -= 0.27 + 0.07 * heave; hipsRX -= 0.1; hipsY -= 0.05 + 0.02 * heave; hipsZ += 0.03; torsoRY += 0.2; torsoRZ += 0.05 * Math.sin(W);
     }
     if (s.flashed && onFeet) { torsoRX -= 0.55; hipsY -= 0.08; hipsRX -= 0.15; headX += 0.5; torsoRZ += Math.sin(this.clock * 3.1) * 0.08; torsoRY += Math.sin(this.clock * 1.7) * 0.12; } // doubled over, reeling
-    if (s.leanF !== undefined && onFeet) { // the weight goes ahead of the feet setting off, back over the heels stopping, into a turn
+    if (s.leanF !== undefined && onFeet && !s.choke && !s.held) { // the weight goes ahead of the feet setting off, back over the heels stopping, into a turn
       const f = lim(s.leanF, -12, 12), r = lim(s.leanR, -12, 12); hipsRX -= f * 0.011; torsoRX -= f * 0.013; headX += f * 0.012; hipsRZ -= r * 0.012; torsoRZ -= r * 0.009; hipsY -= Math.min(0.05, (Math.abs(f) + Math.abs(r)) * 0.004);
     }
     // a blow knocks the shoulders back

@@ -2,7 +2,7 @@
 //   node scripts/sculpt_soldier.mjs
 // Every part is a solid described by its distance function, so that cloth can fold, swell and lie on what is under it. Each
 // is turned into a mesh, thinned out to what can be seen, and given its shade in the creases, its worn edges and its bones.
-// src/sculpted.js reads the file; src/body.js puts the parts together and colours them.
+// src/sculpted.js reads the file (count its CUT up by one afterwards); src/body.js puts the parts together and colours them.
 // Bind pose, in body units: feet at y = 0, front towards -z, his right at +x, arms hanging. Bones as in src/body.js.
 import fs from 'node:fs';
 import { gzipSync } from 'node:zlib';
@@ -276,6 +276,14 @@ for (const q of ['R', 'L']) { const m = q === 'R' ? (f) => f : mirror, bb = (x0,
   put('glove' + q, tf(hand(fist(q === 'R'), thumb0, true)), hb, 0.0028, 0.0006, only(q === 'R' ? 'fiR' : 'haL'), 'self');
   put('hand' + q, tf(hand(q === 'R' ? pinch : fist(false), q === 'R' ? thumb1 : thumb0, false)), hb, 0.0028, 0.0006, only(q === 'R' ? 'fiR' : 'haL'), 'self');
 }
+// The same hands and forearms again as he sees them himself, down his sights (src/viewmodel.js), finer as they are close to the eye: the
+// hands with what they hold at (0, 0.5, 0), full size; the right arm where it hangs, cut off above the elbow
+{ const at = (f, sx) => (x, y, z) => f(x * sx, y - 0.5, z), hb = B(-0.105, 0.37, -0.13, 0.105, 0.59, 0.09), grip = (fs, t, r) => { t.r = r; return hand(fs, t, true); };
+  const pull = fist(false), z0 = -0.03825; pull[0] = [[0.036, -0.056, z0], [0.064, 0.006, z0 - 0.012], [0.04, 0.062, z0 - 0.004]]; pull[0].r = [0.0128, 0.0122, 0.0102]; // the pad of the finger on the trigger
+  const R4 = [0.0158, 0.0148, 0.0136, 0.0115], thumbR = [[-0.042, -0.05, -0.014], [-0.04, -0.005, -0.045], [-0.007, 0.042, -0.071], [0.022, 0.069, -0.089]], thumbL = [[-0.042, -0.05, -0.014], [-0.004, -0.042, -0.057], [0.027, -0.035, -0.09]]; // laid forward along the left of a pistol's frame
+  for (const [n, f, sx] of [['viewR', grip(fist(true), thumb0, thumb0.r), -1], ['viewL', grip(fist(false), thumb0, thumb0.r), 1], ['viewPullR', grip(pull, thumbR, R4), -1], ['viewHoldL', grip(fist(false), thumbL, [0.0158, 0.0145, 0.0118]), 1]]) put(n, at(f, sx), hb, 0.0018, 0.00022, only('torso'), 'self');
+  const w = armW('R'); put('viewSleeve', sleeve, B(0.12, 0.97, -0.09, 0.32, 1.36, 0.11), 0.0027, 0.0004, w, 'armR'); put('viewCuff', cuff, B(0.14, 0.97, -0.07, 0.29, 1.06, 0.08), 0.0019, 0.00028, w, 'armR');
+  put('viewFore', forearm, B(0.16, 0.93, -0.05, 0.27, 1.06, 0.06), 0.0026, 0.0003, w, 'armR'); put('viewGauntlet', gauntlet, B(0.16, 0.89, -0.05, 0.27, 0.99, 0.06), 0.0018, 0.00025, w, 'armR'); put('viewWatch', any(watchBand, watchFace), B(0.16, 0.965, -0.05, 0.27, 1.015, 0.06), 0.0015, 0.0002, w, 'armR'); }
 put('watch', mirror(any(watchBand, watchFace)), B(-0.27, 0.965, -0.05, -0.16, 1.015, 0.06), 0.0024, 0.0006, armW('L'), 'armL');
 put('vest', vest, B(-0.25, 1.13, -0.21, 0.25, 1.73, 0.21), 0.0052, 0.001, spine, 'body');
 put('vestWeb', vestWeb, B(-0.13, 1.18, -0.2, 0.13, 1.45, 0.2), 0.0028, 0.0011, spine, 'body', { inside: any(magPouch, close(pk)) });
@@ -349,7 +357,7 @@ const grad = (f, x, y, z, e, o) => { o[0] = f(x + e, y, z) - f(x - e, y, z); o[1
 const names = isMainThread ? [] : workerData;
 // what darkens what: everything near it that moves with it
 const LIGHT = ['shirt', 'pants', 'boot', 'sole'], union = (l) => any(...l.map((n) => { const q = P[n], b = q.b; return (x, y, z) => { const o = hypot(max(b[0] - x, 0, x - b[3]), max(b[1] - y, 0, y - b[4]), max(b[2] - z, 0, z - b[5])); return o > 0.1 ? o : max(q.f(x, y, z), 0) + 0; }; }));
-const group = (g) => Object.keys(P).filter((n) => P[n].group === g), ALL = { body: [...group('body'), 'shell'], head: [...group('head'), 'scarf'], armR: group('armR'), armL: group('armL') };
+const group = (g) => Object.keys(P).filter((n) => P[n].group === g), ALL = { body: [...group('body'), 'shell'], head: [...group('head'), 'scarf'], armR: group('armR').filter((n) => !n.startsWith('view')), armL: group('armL') };
 const shadeBy = Object.fromEntries(Object.entries(ALL).map(([k, l]) => [k, union(l)])), light = union(LIGHT);
 const ORDER = ['hips', 'torso', 'head', 'shL', 'elL', 'haL', 'shR', 'elR', 'haR', 'hpL', 'knL', 'anL', 'hpR', 'knR', 'anR', 'fiR'];
 

@@ -46,7 +46,7 @@ const ISSUE = { ar: 2, smg: 1, sniper: 1, pistol: 1 }; // the fit each gun is is
 const TAKEDOWN = 1.15, STAB = 0.42; // seconds a takedown lasts, and when the knife goes in
 // a man held from behind: how long the seizing takes, how fast he is walked about, how far in front he is; the blow that
 // puts him out: how long it lasts, and when it lands
-const HOLD = { seize: 0.26, walk: 4.0, gap: 0.35, ko: 0.85, hit: 0.5 };
+const HOLD = { seize: 0.26, walk: 3.0, gap: 0.35, ko: 0.85, hit: 0.5 };
 // dragging a body by the wrist, on his feet: walking speed; how far the dead man's chest stays from the hand that holds
 // him (his arm, pulled taut), and from his chest to his hips
 const DRAG = { walk: 2.9, reach: 0.42, back: 0.5 };
@@ -1047,7 +1047,7 @@ export class Player extends Actor {
     // lean into turns
     const rate = dt > 0 ? angleWrap(this.bodyYaw - was) / dt : 0;
     this.turnRate = rate;
-    this.bank = damp(this.bank, clamp(rate * hs * 0.012, -0.22, 0.22), 7, dt);
+    this.bank = damp(this.bank, this.hostage ? 0 : clamp(rate * hs * 0.012, -0.22, 0.22), 7, dt);
     this.model.body.rotation.z = this.bank;
   }
 
@@ -1108,7 +1108,8 @@ export class Player extends Actor {
       if (!h.hit && h.ko >= HOLD.hit * HOLD.ko) {
         h.hit = true; this.knifeT = 0.45; g.audio.whip(); buzz(60, { pri: 1 }); this.dip = 0.04;
         b.animState.faceDown = true; b.grab = h; b.animState.held = 0; b.animState.led = false; b.vel.set(0, 0, 0);
-        b.takeDamage(9999, this, false, null, 'ko'); g.hud.hitmarker(false, true); b.grab = h;
+        b.takeDamage(9999, this, false, null, 'ko'); g.audio.cry(b, b.pos, true); // (a groan as it lands: the player's to hear, nobody comes for it)
+        g.hud.hitmarker(false, true); b.grab = h;
       }
       if (h.ko >= HOLD.ko) { b.grab = null; this.hostage = null; }
     }
@@ -1134,6 +1135,7 @@ export class Player extends Actor {
     } else b.yaw = dampAngle(b.yaw, h.yaw, 16, dt);
     const y = P.groundAt(b.pos.x, b.pos.z, this.pos.y + 0.7, 0.2); h.y = damp(h.y, y, 16, dt); b.pos.y = h.y;
     h.px = this.pos.x; h.pz = this.pos.z; h.pyaw = this.bodyYaw; b.bodyYaw = undefined;
+    { const A = this.model, B = b.model; if (!seizing) { B.step = A.step; B.legTurn = A.legTurn; B.legBack = A.legBack; } } // in step, left foot with left foot, so that no leg goes through another
     b.vel.set(seizing ? 0 : this.vel.x, 0, seizing ? 0 : this.vel.z); b.onGround = true; b.model.root.visible = true; b.updateModel(dt);
   }
   updateFinisher(dt) {

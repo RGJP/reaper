@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from './util.js';
 import { PHONE } from './perf.js';
+import { BENCH } from './look.js';
 import { FINE, SURF, SURF_MEAN } from './surfdata.js';
 
 // r: soft clouds, g: fine speckle, b: vertical streaks. Tiles.
@@ -105,10 +106,11 @@ export async function loadSurfaces(base = './', small = false) {
   } catch (e) { console.warn('native surfaces', e); }
   try { [surfA.value, surfN.value, fineA.value, fineN.value] = await Promise.all([load(SURF, '', '', small ? 512 : 1024, true), load(SURF, '', 'n', small ? 256 : 512, false), load(FINE, 'f', '', small ? 256 : 512, true), load(FINE, 'f', 'n', small ? 256 : 512, false)]); return true; } catch (e) { console.warn('surfaces', e); return false; }
 }
+const LEFT = (v) => (BENCH ? `if (gProbe.x == 4) return ${v}; ` : ''); // (look.js)
 export const SURF_GLSL = `
   uniform mediump sampler2DArray uSA, uSN;
-  vec3 surfC(vec2 uv, float l) { return texture(uSA, vec3(uv, l)${PHONE ? ', -0.5' : ''}).rgb * ${(1 / SURF_MEAN).toFixed(4)}; }
-  vec3 surfR(vec2 uv, float l) { vec3 t = texture(uSN, vec3(uv, l)).rgb; return vec3(t.xy * 2.0 - 1.0, t.z); }
+  vec3 surfC(vec2 uv, float l) { ${LEFT('vec3(1.0)')}return texture(uSA, vec3(uv, l)${PHONE ? ', -0.5' : ''}).rgb * ${(1 / SURF_MEAN).toFixed(4)}; }
+  vec3 surfR(vec2 uv, float l) { ${LEFT('vec3(0.0, 0.0, 0.5)')}vec3 t = texture(uSN, vec3(uv, l)).rgb; return vec3(t.xy * 2.0 - 1.0, t.z); }
 `;
 export const surfUniforms = (sh) => { sh.uniforms.uSA = surfA; sh.uniforms.uSN = surfN; sh.uniforms.uFA = fineA; sh.uniforms.uFN = fineN; };
 // either set, by one number (the change of uv from pixel to pixel is worked out by the caller, outside any branch)
@@ -121,8 +123,8 @@ export const madeOf = { value: null };
 export const MADE_GLSL = `uniform vec4 uMade[${ALL.length}];\n`;
 export const ANY_GLSL = SURF_GLSL + `
   uniform mediump sampler2DArray uFA, uFN;
-  vec3 anyC(vec2 uv, float l, vec2 dx, vec2 dy) { return (l < ${SURF.length}.0 - 0.5 ? textureGrad(uSA, vec3(uv, l), dx, dy).rgb : textureGrad(uFA, vec3(uv, l - ${SURF.length}.0), dx, dy).rgb) * ${f4(1 / SURF_MEAN)}; }
-  vec3 anyR(vec2 uv, float l, vec2 dx, vec2 dy) { vec3 t = l < ${SURF.length}.0 - 0.5 ? textureGrad(uSN, vec3(uv, l), dx, dy).rgb : textureGrad(uFN, vec3(uv, l - ${SURF.length}.0), dx, dy).rgb; return vec3(t.xy * 2.0 - 1.0, t.z); }
+  vec3 anyC(vec2 uv, float l, vec2 dx, vec2 dy) { ${LEFT('vec3(1.0)')}return (l < ${SURF.length}.0 - 0.5 ? textureGrad(uSA, vec3(uv, l), dx, dy).rgb : textureGrad(uFA, vec3(uv, l - ${SURF.length}.0), dx, dy).rgb) * ${f4(1 / SURF_MEAN)}; }
+  vec3 anyR(vec2 uv, float l, vec2 dx, vec2 dy) { ${LEFT('vec3(0.0, 0.0, 0.5)')}vec3 t = l < ${SURF.length}.0 - 0.5 ? textureGrad(uSN, vec3(uv, l), dx, dy).rgb : textureGrad(uFN, vec3(uv, l - ${SURF.length}.0), dx, dy).rgb; return vec3(t.xy * 2.0 - 1.0, t.z); }
 `;
 // The shine of a surface under the plain lighting: the sun's glint where the sun reaches, and the sky mirrored at a slant.
 export const SHEEN_GLSL = `

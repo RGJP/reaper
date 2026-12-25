@@ -81,6 +81,24 @@ import { Skyline } from './skyline.js';
 		}
 		#endif`);
 }
+// Where a pixel lies in each of the sun's maps is worked out there, for the map it looks at, from its place in the view. three.js has every
+// corner of every triangle hand it on instead, for all three maps: half of all that the corners hand on, and a phone's graphics chip
+// writes that out to the main memory and reads it back, every frame, however few pixels there are.
+{
+  const C = THREE.ShaderChunk, cut = (k, a, b) => { if (!C[k].includes(a)) console.error('shadow places: three.js shader changed', k); C[k] = C[k].replaceAll(a, b); };
+  cut('shadowmap_pars_vertex', 'uniform mat4 directionalShadowMatrix[ NUM_DIR_LIGHT_SHADOWS ];', ''); cut('shadowmap_pars_vertex', 'varying vec4 vDirectionalShadowCoord[ NUM_DIR_LIGHT_SHADOWS ];', '');
+  cut('shadowmap_vertex', 'shadowWorldPosition = worldPosition + vec4( shadowWorldNormal * directionalLightShadows[ i ].shadowNormalBias, 0 );', ''); cut('shadowmap_vertex', 'vDirectionalShadowCoord[ i ] = directionalShadowMatrix[ i ] * shadowWorldPosition;', '');
+  cut('shadowmap_pars_fragment', 'varying vec4 vDirectionalShadowCoord[ NUM_DIR_LIGHT_SHADOWS ];', 'uniform mat4 directionalShadowMatrix[ NUM_DIR_LIGHT_SHADOWS ];');
+  C.lights_fragment_begin = C.lights_fragment_begin.replace(/vDirectionalShadowCoord\[ (\w) \]/g, (_, k) => `sunPlace( ${k === 'i' ? 'UNROLLED_LOOP_INDEX' : k} )`);
+  const top = '#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )'; cut('lights_fragment_begin', top, `#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+	vec3 sunAt = ( vec4( - vViewPosition - viewMatrix[ 3 ].xyz, 0.0 ) * viewMatrix ).xyz, sunOff = vec3( 0.0 );
+	#ifndef FLAT_SHADED
+	sunOff = ( vec4( normalize( vNormal ), 0.0 ) * viewMatrix ).xyz;
+	#endif
+	#define sunPlace( k ) ( directionalShadowMatrix[ k ] * vec4( sunAt + sunOff * directionalLightShadows[ k ].shadowNormalBias, 1.0 ) )
+#endif
+${top}`);
+}
 // Two steady, filtered samples per shadow instead of five scattered ones: cleaner edges, and far cheaper.
 THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace(/\/\/ Use IGN to rotate[\s\S]*?\) \* 0\.2;/,
   'shadow = ( texture( shadowMap, vec3( shadowCoord.xy + vec2( 0.6, 0.25 ) * radius, shadowCoord.z ) ) + texture( shadowMap, vec3( shadowCoord.xy - vec2( 0.6, 0.25 ) * radius, shadowCoord.z ) ) ) * 0.5;');
