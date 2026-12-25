@@ -671,6 +671,8 @@ export class World {
     this.terrainColor(x, z, this.heightAt(x, z), 0, c);
     return c.getHex();
   }
+  // the ground there, or the water over it
+  topAt(x, z) { return Math.max(this.heightAt(x, z), this.waterLevel(x, z)); }
   waterLevel(x, z) {
     if (this.seaAt(x, z)) return SEA;
     const L = this.lakeAt(x, z);
@@ -1566,6 +1568,8 @@ export class World {
     pace.early(); await pace.step('litter'); buildLitter(this, { FOREST, SNOW, DESERT, SWAMP, AUTUMN });
     await pace.step('join'); await this.finalizeParts(pace);
     this.rooms = new Rooms(this, HALF);
+    // freight containers and the big fuel tanks are steel, wherever they were put down: sparks and a ping, not chips of stone (weapons.js)
+    for (const l of physics.grid.values()) for (const c of l) if (!c.surf && c.kind === 'static') { const w = c.maxX - c.minX, d = c.maxZ - c.minZ; if (c.type === 'cyl' ? c.r === 2.35 : c.type === 'box' && Math.abs(Math.min(w, d) - 2.44) < 0.01 && Math.abs(Math.max(w, d) - 6.06) < 0.01) c.surf = 'metal'; }
     physics.built = true;
   }
 

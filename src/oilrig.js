@@ -28,12 +28,14 @@ const LANDINGS = [['alpha', 'w', -36], ['alpha', 'n', -36], ['bravo', 'n', 41], 
 const OUT = { w: [-1, 0], e: [1, 0], n: [0, -1], s: [0, 1] };
 
 export function buildRigs(k) {
-  const { W, p, base, box, solid, round, put, lamp, post, loot, chest, bags, house, y0, f0 } = k, ph = W.physics, SEAL = SEA - y0;
+  const { W, p, base, box, put, lamp, post, loot, chest, bags, house, y0, f0 } = k, ph = W.physics, SEAL = SEA - y0;
+  // all of it is steel, but for the sandbags
+  const solid = (...a) => { const c = k.solid(...a); c.surf ||= 'metal'; return c; }, round = (...a) => { const c = k.round(...a); c.surf ||= 'metal'; return c; };
   const grp = () => new THREE.Group(), X = p.x, Z = p.z, bulbs = [], reds = [];
   W._floor = y0; // (what is put down stands on the deck, not on the sea bed: World.groundUnder)
   // something to run into, and to be shot at: no part of what a charge can cut (keep)
-  const hard = (x0, x1, y, y1, z0, z1, surf = 'paint') => ph.add({ type: 'box', kind: 'static', surf, keep: true, minX: X + x0, maxX: X + x1, minY: y0 + y, maxY: y0 + y1, minZ: Z + z0, maxZ: Z + z1 });
-  const pole = (x, z, r, y, y1) => ph.add({ type: 'cyl', kind: 'static', surf: 'paint', keep: true, x: X + x, z: Z + z, r, minY: y0 + y, maxY: y0 + y1 });
+  const hard = (x0, x1, y, y1, z0, z1, surf = 'metal') => ph.add({ type: 'box', kind: 'static', surf, keep: true, minX: X + x0, maxX: X + x1, minY: y0 + y, maxY: y0 + y1, minZ: Z + z0, maxZ: Z + z1 });
+  const pole = (x, z, r, y, y1) => ph.add({ type: 'cyl', kind: 'static', surf: 'metal', keep: true, x: X + x, z: Z + z, r, minY: y0 + y, maxY: y0 + y1 });
   const deck = (x0, x1, z0, z1) => (W.decks || (W.decks = [])).push({ minX: X + x0, maxX: X + x1, minZ: Z + z0, maxZ: Z + z1, y: y0 });
   const bedAt = (x, z) => W.heightAt(X + x, Z + z) - y0;
   // a tube with something solid along it: in one piece if it is level and square, else in steps
@@ -53,7 +55,7 @@ export function buildRigs(k) {
   const pale = { wall: P.paint(C.module), roof: P.paint('#5d6467') }, blue = { wall: P.paint(C.module2), roof: P.paint('#5d6467') }; // ribbed steel modules, as they were lifted aboard
   const flood = (x, z, yaw, h = 7) => { put(P.floodlight(h), x, z, yaw); round(x, z, 0.22, h); lamp(x, z, yaw, h); };
   const place = (g, x, z, w, h, d, yaw = 0, ly = 0) => { put(g, x, z, yaw, ly); if (w) { const t = Math.abs(Math.sin(yaw)) > 0.5; solid(x, z, t ? d : w, h, t ? w : d, ly); } };
-  const sacks = (x, z, len, rows, ly) => { put(P.sandbags(len, rows), x, z, 0, ly); solid(x, z, len, rows * 0.23 + 0.08, 0.5, ly); };
+  const sacks = (x, z, len, rows, ly) => { put(P.sandbags(len, rows), x, z, 0, ly); solid(x, z, len, rows * 0.23 + 0.08, 0.5, ly).surf = 'cloth'; };
   // a rail along an edge from a to b, left open over the stretches in `gaps`
   const railed = (g, along, at, a, b, gaps = [], y = 0) => {
     let from = a; for (const [u, v] of [...gaps].sort((m, n) => m[0] - n[0]).concat([[b, b]])) {
@@ -158,13 +160,13 @@ export function buildRigs(k) {
     place(R.pipeRack(7.6), -36.9, -19.8, 7.7, 1.75, 5.4); { const g = R.crane(8, 24, 0.55, -2.2); put(g, -18.6, -45); round(-18.6, -45, 1.15, 8.6); const t = g.userData.tip; reds.push([-18.6 + t[0], t[1] + 0.3, -45 + t[2]]); }
     house(-19.4, -21, 0, 8, 6, { use: 'workshop', H: 3.1, ...blue }); place(P.container('#7b4436'), -55.9, -19.4, 2.44, 2.6, 6.06); place(P.container('#5f6f7c'), -53.2, -19.4, 2.44, 2.6, 6.06); place(R.basket(), -24.8, -34.6, 3.4, 1.2, 1.5, N / 2); place(R.basket(), -17.2, -36, 3.4, 1.2, 1.5); put(P.barrels(4, COL.rust), -28, -47.8, 0.4); solid(-28, -47.8, 1.3, 0.9, 1.3); place(K.cableReel(), -25.6, -39.6, 1.2, 1.7, 1.7); place(K.palletStack(6), -28.6, -36.4, 1.25, 0.95, 1.05);
     W.crate(X - 48.6, Z - 21, 1.1, 2); W.crate(X - 48.5, Z - 19.6, 0.9, 1); W.crate(X - 26.9, Z - 16.4, 1.1, 1); chest(cx + 5.2, cz - 5.3, 0, F); loot(cx - 1.8, cz - 5.8 + 11, F); loot(-20.5, -49); loot(-50, -16.6);
-    put(R.liferaft(), -57, -34.6, N / 2); put(R.liferaft(), -41, -53.1); put(R.firePoint(), -30, -15.2, N); solid(-30, -15.2, 1.2, 1.3, 0.5); put(R.monitor(), -15.4, -33.6, -N / 2);
+    place(R.liferaft(), -57, -34.6, 1.35, 1, 0.75, N / 2); place(R.liferaft(), -41, -53.1, 1.35, 1, 0.75); put(R.firePoint(), -30, -15.2, N); solid(-30, -15.2, 1.2, 1.3, 0.5); round(-15.4, -33.6, 0.18, 1.45); put(R.monitor(), -15.4, -33.6, -N / 2);
     flood(-57, -53, toward(1, 1)); flood(-15, -53, toward(-1, 1)); flood(-57, -15, toward(1, -1)); flood(-15.2, -27, toward(-1, -0.4)); }
 
   // ---------------- BRAVO: production ----------------
   for (const [z, L] of [[-25, 12], [-31.6, 12]]) { put(R.vessel(L, 1.4), 45, z, z < -28 ? N : 0); solid(45, z, L + 1, 3.6, 3); } // the separators, back to back
   { const g = grp(); for (const [x, c] of [[40.5, C.pipe], [43.4, C.pipeY], [46.5, C.pipe]]) { R.pipe(g, c, 0.15, [[x, 4.1, -25], [x, 4.7, -25], [x, 4.7, -31.6], [x, 4.1, -31.6]], 9); R.valve(g, x, 4.7, -28.3, 'z', 0.13); } put(g, 0, 0); }
-  put(R.rackway(28, 6), 39, -36.6); for (let i = 0; i < 6; i++) for (const s of [-1, 1]) solid(39 - 14 + i * 28 / 5, -36.6 + s * 1.7, 0.3, 4, 0.3);
+  put(R.rackway(28, 6), 39, -36.6); for (let i = 0; i < 6; i++) for (const s of [-1, 1]) solid(39 - 14 + i * 28 / 5, -36.6 + s * 1.7, 0.3, 4, 0.3); for (const x of [32, 43.2]) round(x, -34.3, 0.16, 4);
   for (const [x, z, r, h] of [[20.4, -42.6, 1.1, 10.5], [24.6, -42.6, 0.9, 8.6], [22.4, -38.6, 0.75, 7.4]]) { put(R.column(r, h), x, z, x < 22 ? N : 0); round(x, z, r + 0.2, h); }
   { const [x, z, w, d, F] = [21.5, -51, 5, 4.4, 7]; put(R.frame(w, d, F), x, z); for (const a of [-1, 1]) for (const b of [-1, 1]) solid(x + a * w / 2, z + b * d / 2, 0.3, F, 0.3); hard(x - w / 2 - 0.15, x + w / 2 + 0.15, F - 0.35, F, z - d / 2 - 0.15, z + d / 2 + 0.15); hard(x - w / 2 - 0.15, x + w / 2 + 0.15, F / 2 - 0.35, F / 2, z - d / 2 - 0.15, z + d / 2 + 0.15); // the lookout
     const g = grp(); railed(g, 'x', z - d / 2 - 0.1, x - w / 2 - 0.1, x + w / 2 + 0.1, [], F); railed(g, 'x', z + d / 2 + 0.1, x - w / 2 - 0.1, x + w / 2 + 0.1, [[x + 1.0, x + 2.0]], F); railed(g, 'z', x - w / 2 - 0.1, z - d / 2 - 0.1, z + d / 2 + 0.1, [], F); railed(g, 'z', x + w / 2 + 0.1, z - d / 2 - 0.1, z + d / 2 + 0.1, [], F); put(g, 0, 0); ladder(x + 1.5, z + d / 2 + 0.45, 0, 1, 0, F, true); sacks(x, z - d / 2 + 0.5, 3, 3, F); }
@@ -173,10 +175,10 @@ export function buildRigs(k) {
   { const f = house(47, -47, 0, 11, 7, { use: 'workshop', H: 3.5, ...blue }), T = f.y - y0 + 4.05; for (const x of [-2.9, 2.9]) { put(R.cooler(4.8, 2.4), 47 + x, -48, 0, T); solid(47 + x, -48, 4.8, 1.5, 2.4, T); } } // compressors, the coolers on their roof
   { const g = grp(); for (const z of [-40.4, -36]) { P.cyl(g, C.white, 1.7, 1.7, 4.6, 53, 2.4, z, 0, 0, 0, 24); K.add(g, new THREE.SphereGeometry(1.7, 22, 6, 0, N * 2, 0, N / 2).scale(1, 0.3, 1), C.white2, 53, 4.7, z); for (const y of [0.12, 1.7, 3.2, 4.6]) P.cyl(g, C.steel, 1.72, 1.72, 0.06, 53, y, z, 0, 0, 0, 24); round(53, z, 1.75, 5); R.pipe(g, C.pipe, 0.1, [[51.35, 0.6, z], [50.4, 0.6, z], [50.4, 0.6, -38.2]], 8); } P.box(g, C.under, 4.4, 0.1, 9, 53, 0.05, -38.2); put(g, 0, 0); }
   put(R.manifold(6), 21.6, -21.4); solid(21.6, -21.4, 6.3, 1.5, 2.6); put(P.powerGen(), 19.8, -35.2); solid(19.8, -35.2, 3.6, 2.05, 1.7); // the manifold; the field's own power
-  { put(R.lifeboat(), 57.7, -21.5, N / 2, -0.2); solid(57.6, -21.5, 2.9, 3.6, 7.6, -0.2); const g = R.crane(6.5, 18, 0.5, 2.6, 6); put(g, 37.6, -20.2); round(37.6, -20.2, 1.15, 7); const t = g.userData.tip; reds.push([37.6 + t[0], t[1] + 0.3, -20.2 + t[2]]); }
+  { put(R.lifeboat(), 57.7, -21.5, N / 2, -0.2); solid(57.6, -21.5, 2.9, 3.6, 7.6, -0.2); for (const s of [-2.7, 2.7]) solid(55.5, -21.5 + s, 0.34, 4, 0.3); solid(55, -21.5, 0.8, 0.6, 0.9); const g = R.crane(6.5, 18, 0.5, 2.6, 6); put(g, 37.6, -20.2); round(37.6, -20.2, 1.15, 7); const t = g.userData.tip; reds.push([37.6 + t[0], t[1] + 0.3, -20.2 + t[2]]); }
   { const g = grp(); R.lattice(g, 0, 0, 0, 15, 0.8, 0.35, 6, 0.06, () => C.white); R.rod(g, C.steel, 0.16, [0, 0, 0], [0, 17, 0], 9, false); put(g, 27.6, -53.6); round(27.6, -53.6, 0.7, 15); reds.push([27.6, 17.4, -53.6]); } // the vent
   place(R.tote(1), 18, -26, 1.2, 1.2, 1); place(R.tote(0), 25.6, -31.2 + 14.2, 1.2, 1.2, 1); place(R.basket(), 33, -53.8, 3.4, 1.2, 1.5); W.crate(X + 17.8, Z - 45.8, 1.1, 2); W.crate(X + 54.4, Z - 45, 1.0, 1); put(P.barrels(4, C.pipeB), 54.4, -53.8, 0.2); solid(54.4, -53.8, 1.3, 0.9, 1.3);
-  chest(20.2, -51.6, 0, 7); loot(23, -50.4, 7); loot(36.6, -40.6); loot(54, -27); put(R.liferaft(), 43.6, -55.1); put(R.liferaft(), 55.1, -24, N / 2); put(R.firePoint(), 33.4, -17.2, N); solid(33.4, -17.2, 1.2, 1.3, 0.5); put(R.monitor(), 26.6, -17.4, N); put(R.monitor(), 28.6, -41, 0.6);
+  chest(20.2, -51.6, 0, 7); loot(23, -50.4, 7); loot(36.6, -40.6); loot(54, -27); place(R.liferaft(), 43.6, -55.1, 1.35, 1, 0.75); place(R.liferaft(), 55.1, -49, 1.35, 1, 0.75, N / 2); put(R.firePoint(), 33.4, -17.2, N); solid(33.4, -17.2, 1.2, 1.3, 0.5); round(26.6, -17.4, 0.18, 1.45); put(R.monitor(), 26.6, -17.4, N); round(28.6, -41, 0.18, 1.45); put(R.monitor(), 28.6, -41, 0.6);
   flood(17, -55, toward(1, 1)); flood(55, -55, toward(-1, 1)); flood(55, -17, toward(-1, -1)); flood(17, -17.2, toward(1, -1));
 
   // ---------------- CHARLIE: the quarters, the helideck, the control room ----------------
@@ -204,9 +206,9 @@ export function buildRigs(k) {
     { const g = grp(); K.add(g, new THREE.SphereGeometry(1.25, 22, 14), C.white, cx - 3.4, T + 1.5, cz + 1); P.cyl(g, C.steel, 0.7, 0.8, 0.6, cx - 3.4, T + 0.3, cz + 1, 0, 0, 0, 16); for (const [x, z, a] of [[2.6, 2.2, 0.6], [4.4, -1.2, 1.4]]) { P.cyl(g, C.steel, 0.07, 0.09, 1.2, cx + x, T + 0.6, cz + z, 0, 0, 0, 10); K.add(g, new THREE.SphereGeometry(1.0, 18, 6, 0, N * 2, 0, 0.75).rotateX(-1.1), C.white, cx + x, T + 1.0, cz + z, 0, a); } R.lattice(g, cx + 0.4, T, cz + 2.4, 13, 0.55, 0.22, 7, 0.05, (i) => (i % 2 ? C.towerW : C.tower)); put(g, 0, 0); reds.push([cx + 0.4, T + 13.3, cz + 2.4]); } }
   house(17.4, 47.6, 2, 11, 7, { use: 'mess', H: 3.1, ...pale });
   { const g = grp(); P.cyl(g, C.pipeB, 1.5, 1.5, 3.4, 0, 2.1, 0, 0, 0, 0, 24); P.cyl(g, C.white2, 1.52, 1.52, 0.1, 0, 3.8, 0, 0, 0, 0, 24); P.box(g, C.steel, 3.2, 0.35, 3.2, 0, 0.2, 0); put(g, 10.4, 53.6); round(10.4, 53.6, 1.6, 4); } // fresh water
-  for (const x of [14.6, 22.8]) { put(R.lifeboat(), x, 57.7, 0, -0.2); solid(x, 57.6, 7.6, 3.6, 2.9, -0.2); }
+  for (const x of [14.6, 22.8]) { put(R.lifeboat(), x, 57.7, 0, -0.2); solid(x, 57.6, 7.6, 3.6, 2.9, -0.2); for (const s of [-2.7, 2.7]) solid(x + s, 55.5, 0.3, 4, 0.34); solid(x, 55, 0.9, 0.6, 0.8); } // (the posts they hang from, and the locker)
   place(P.container('#5d6446'), 48.6, 19.4, 2.44, 2.6, 6.06, N / 2); place(P.container('#8a7650'), 41.6, 19.4, 2.44, 2.6, 6.06, N / 2); place(R.basket(), 37.4, 27.4, 3.4, 1.2, 1.5); place(R.basket(), 26.6, 40.6, 3.4, 1.2, 1.5, N / 2); place(R.tote(2), 50.6, 24.6, 1.2, 1.2, 1); W.crate(X + 44.8, Z + 26.6, 1.1, 2); W.crate(X + 46.1, Z + 26.4, 0.9, 1); W.crate(X + 9.6, Z + 40.6, 1.1, 2);
-  put(P.campTable(), 25.4, 47.4); solid(25.4, 47.4, 1.9, 0.85, 1.8); bags(32.8, 24, 3, N / 2); bags(12.6, 37.6, 3, 0); bags(24.8, 37.4, 3, 0); chest(9.4, 44.4, 0); loot(38.6, 23.4); loot(50.2, 35.6); put(R.liferaft(), 51.1, 26.8, N / 2); put(R.liferaft(), 34.6, 55.1); put(R.firePoint(), 27, 17.2); solid(27, 17.2, 1.2, 1.3, 0.5); put(R.monitor(), 33.8, 17.4, 0);
+  put(P.campTable(), 25.4, 47.4); solid(25.4, 47.4, 1.9, 0.85, 1.8); bags(32.8, 24, 3, N / 2); bags(12.6, 37.6, 3, 0); bags(24.8, 37.4, 3, 0); chest(9.4, 44.4, 0); loot(38.6, 23.4); loot(50.2, 35.6); place(R.liferaft(), 51.1, 26.8, 1.35, 1, 0.75, N / 2); place(R.liferaft(), 34.6, 55.1, 1.35, 1, 0.75); put(R.firePoint(), 27, 17.2); solid(27, 17.2, 1.2, 1.3, 0.5); round(33.8, 17.4, 0.18, 1.45); put(R.monitor(), 33.8, 17.4, 0);
   flood(9, 17, toward(1, 1)); flood(51, 17, toward(-1, 1)); flood(9.2, 31.4, toward(1, 0.3)); flood(51, 37, toward(-1, -0.4)); flood(26.6, 54.8, toward(0.2, -1));
 
   // ---------------- the flare ----------------
@@ -246,7 +248,7 @@ export function buildRigs(k) {
   }
   // who holds it afterwards (bandit.js)
   const crew = (x, z, dx, dz, role = 'rig', y = 0) => ({ x: X + x, z: Z + z, y: y0 + y, yaw: toward(dx, dz), role });
-  p.crew = { posts: [crew(-49.6, -36.2, -1, 0), crew(-17, -30.6, 1, 0), crew(-30.6, -34.6, 1, 0.7, 'tower', 6.2), crew(19, -29.4, -1, 0), crew(41, -53.4, 0, -1), crew(21, -52.2, -0.4, -1, 'tower', 7), crew(29.6, 19.2, 0, -1), crew(49.4, 29, 1, 0), crew(14, 30, 0, 1), crew(28, 53, 0, 1), crew(12.2, 27, 1, -0.4, 'rig', 0.2)], loop: ring.map(([x, z]) => ({ x: X + x, z: Z + z })), rows: [[-49, -36, -1, 0], [-36, -50.6, 0, -1], [41, -53, 0, -1], [53, -30, 1, 0], [49, 29, 1, 0], [28, 52.6, 0, 1], [30, 0, 1, 0], [-44, 6, -1, 0]].map(([x, z, dx, dz]) => ({ x: X + x, z: Z + z, dx, dz })) };
+  p.crew = { posts: [crew(-57, -39, -1, 0), crew(-17, -30.6, 1, 0), crew(-30.6, -34.6, 1, 0.7, 'tower', 6.2), crew(19, -29.4, -1, 0), crew(37, -55, 0, -1), crew(21, -51.6, -0.4, -1, 'tower', 7), crew(29.6, 19.2, 0, -1), crew(51, 31, 1, 0), crew(14, 30, 0, 1), crew(41, 55, 0, 1), crew(12.2, 27, 1, -0.4, 'rig', 0.2)], loop: ring.map(([x, z]) => ({ x: X + x, z: Z + z })), rows: [[-57, -37.4, -1, 0], [-31, -53, 0, -1], [46, -55, 0, -1], [55, -26, 1, 0], [51, 34, 1, 0], [38, 55, 0, 1], [30, 0, 1, 0], [-44, 6, -1, 0]].map(([x, z, dx, dz]) => ({ x: X + x, z: Z + z, dx, dz })) };
 
   W._floor = null; W.rigs = new Rigs(W, p, bulbs.map(([x, y, z]) => [X + x, y0 + y, Z + z]), reds.map(([x, y, z]) => [X + x, y0 + y, Z + z]));
 }

@@ -210,7 +210,7 @@ class Group {
   get state() { return this.hot ? 3 : this.searchUntil > 0 ? 2 : this.members.some((b) => b.alive && (b.state === 'suspect' || b.state === 'combat')) ? 1 : 0; }
 }
 
-const _arcP = new THREE.Vector3(), _arcV = new THREE.Vector3(), _arcD = new THREE.Vector3(), _fwd = new THREE.Vector3(0, 0, 1);
+const UPWARD = new THREE.Vector3(0, 1, 0), _splash = new THREE.Vector3(), _arcP = new THREE.Vector3(), _arcV = new THREE.Vector3(), _arcD = new THREE.Vector3(), _fwd = new THREE.Vector3(0, 0, 1);
 const ARC = 140; // dots in the coin's arc
 const LURE = { range: 22 }; // how far a spent case landing is heard
 const FUSE = 9; // seconds from a charge being set to its going off
@@ -1064,6 +1064,7 @@ export class Campaign {
         break;
       }
       p.addScaledVector(v, dt); pts[n * 3] = p.x; pts[n * 3 + 1] = p.y; pts[n * 3 + 2] = p.z; n++;
+      if (!c4) { const lv = g.world.waterLevel(p.x, p.z); if (p.y < lv) { mark({ point: _splash.set(p.x, lv, p.z), normal: UPWARD }); break; } } // (into the water: it goes no further)
     }
     // one segment between each pair of points, leaving out the first two right at the hand
     const buf = this.arcSeg.attributes.instanceStart.data, a = buf.array; let k = 0;
@@ -1098,6 +1099,9 @@ export class Campaign {
     for (let i = this.frags.length - 1; i >= 0; i--) {
       const f = this.frags[i], p = f.m.position;
       f.t -= dt; f.v.y -= (f.grav ?? 16) * dt; if (f.coin && !f.still) f.m.rotation.x += dt * 14;
+      // into the water: a splash, and it sinks. A case is lost, a smoke or a flash is drowned, a grenade goes up in a spout (below)
+      const lv = g.world.waterLevel(p.x, p.z);
+      if (!f.wet && p.y < lv - 0.05) { f.wet = true; f.v.multiplyScalar(0.2); f.grav = 3; _splash.set(p.x, lv, p.z); g.audio.splash(_splash, 0.45); g.effects.wallow(_splash, 0.15); if (f.coin || f.kind && f.kind !== 'frag') f.t = Math.min(f.t, 1.5); this.dropOrb(f); }
       const sp = f.v.length();
       if (sp > 0.3 && !f.still) {
         _d.copy(f.v).divideScalar(sp);
@@ -1110,7 +1114,8 @@ export class Campaign {
             if (hit.normal.y > 0.6) { f.still = true; f.v.set(0, 0, 0); p.copy(hit.point).addScaledVector(hit.normal, 0.05); }
             else f.v.set(0, Math.min(0, f.v.y), 0);
           }
-          if (f.coin) {
+          if (f.wet) { f.still = true; f.v.set(0, 0, 0); }
+          else if (f.coin) {
             if (hit.normal.y > 0.6) { f.landed = true; if (!f.orb) this.beacon(f); f.v.multiplyScalar(0.7); if (sp < 2.5) { f.still = true; f.m.rotation.x = Math.PI / 2; p.copy(hit.point).addScaledVector(hit.normal, 0.008); } }
             if (!f.rang) { f.rang = true; f.t = 30; g.audio.casing(p); f.lurer = this.lure(p, f); } // lies there a while, or until the man who heard it has picked it up
           } else {
@@ -1122,7 +1127,7 @@ export class Campaign {
       // one coming in: Two calls it (without him, only what the player could see for himself is said)
       if (f.enemy && !f.warned && g.player.alive && p.distanceTo(g.player.pos) < 10 && (g.mate.on || this.inSight(p))) { f.warned = true; if (g.mate.on) g.mate.say(['Grenade! Move!', 'Frag! Get clear!', 'Grenade, close! Go!'][(Math.random() * 3) | 0], true, true); else g.hud.warn('Grenade!'); }
       if (f.kind !== 'frag' && f.kind && !f.coin && !f.still && sp > 0.3) f.m.rotation.z += dt * sp; // a canister tumbles in flight
-      if (!f.orb && !f.coin && f.kind !== 'smoke' && f.t < 1) this.beacon(f); // about to go off in the air
+      if (!f.orb && !f.coin && !f.wet && f.kind !== 'smoke' && f.t < 1) this.beacon(f); // about to go off in the air
       if (f.orb) {
         f.orb.position.copy(p); f.orb.position.y += 0.1; f.orb.material.opacity = (g.time * 1.6) % 1 < 0.55 ? 1 : 0.15; // flashing
         if (!f.coin && (f.losT -= dt) <= 0) { f.losT = 0.15; f.orb.visible = this.inSight(p); }
@@ -1130,8 +1135,9 @@ export class Campaign {
       if (f.coin && f.t < 1 && f.lurer && f.lurer.alive && f.lurer.coin === f && f.lurer.state === 'suspect') f.t = 1; // (somebody is on his way to it)
       if (f.t <= 0 || f.taken) {
         f.m.removeFromParent(); this.frags.splice(i, 1); this.dropOrb(f);
-        if (f.coin) continue;
-        if (f.kind === 'smoke') this.smoke(p.clone()); else if (f.kind === 'flash') this.flash(p.clone()); else this.explode(p.clone(), 8, 170);
+        if (f.coin || f.wet && f.kind && f.kind !== 'frag') continue; // (the men's own have no kind)
+        if (f.wet) { p.y = Math.max(p.y, lv); g.effects.waterspout(p, 0.4); g.audio.splash(p, 1); this.explode(p.clone(), 7, 170); }
+        else if (f.kind === 'smoke') this.smoke(p.clone()); else if (f.kind === 'flash') this.flash(p.clone()); else this.explode(p.clone(), 8, 170);
       }
     }
     for (let i = this.charges.length - 1; i >= 0; i--) {

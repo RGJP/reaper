@@ -271,7 +271,7 @@ export class Helicopter {
     const look = A.phase === 'rtb' ? (dist > 15 ? Math.atan2(-dx, -dz) : A.homeYaw) : dist > 140 ? Math.atan2(-dx, -dz) : Math.atan2(-(A.last.x - this.pos.x), -(A.last.z - this.pos.z));
     cmd.yaw = this.yaw + wrap(look - this.yaw);
     // height kept over the highest ground it is about to cross, not just what is below
-    const gr = Math.max(W.heightAt(this.pos.x, this.pos.z), W.heightAt(this.pos.x + this.vel.x * 1.5, this.pos.z + this.vel.z * 1.5), W.heightAt(this.pos.x + this.vel.x * 3, this.pos.z + this.vel.z * 3));
+    const gr = Math.max(W.topAt(this.pos.x, this.pos.z), W.topAt(this.pos.x + this.vel.x * 1.5, this.pos.z + this.vel.z * 1.5), W.topAt(this.pos.x + this.vel.x * 3, this.pos.z + this.vel.z * 3));
     cmd.v = hAlt < 0 ? -ENEMY.sink : A.phase === 'climb' ? ENEMY.climb : clamp((gr + hAlt - this.pos.y) * 0.7, -ENEMY.sink, ENEMY.climb);
     // a ridge coming up faster than it can climb: ease off and let it gain height first
     if (hAlt > 0) { const short = gr + 12 - this.pos.y; if (short > 0) { const k = clamp(1 - short / 25, 0.1, 1); cmd.f *= k; cmd.s *= k; } }
@@ -327,7 +327,7 @@ export class Helicopter {
     const key = (k) => flying && !ai && input.down(k);
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = -fz, rz = fx;
     let vF = this.vel.x * fx + this.vel.z * fz, vS = this.vel.x * rx + this.vel.z * rz;
-    const ground = P.groundAt(this.pos.x, this.pos.z, this.pos.y + 1.5, 1.2), alt = this.pos.y - ground;
+    const ground = Math.max(P.groundAt(this.pos.x, this.pos.z, this.pos.y + 1.5, 1.2), W.waterLevel(this.pos.x, this.pos.z)), alt = this.pos.y - ground;
     const cmd = ai ? this.think(dt, alt, lift) : null;
 
     // heading follows where the pilot looks, at the rate a tail rotor can manage
@@ -345,7 +345,7 @@ export class Helicopter {
       let wV = cmd ? cmd.v : (key('Space') ? H.climb : 0) - (key('KeyC') || key('ControlLeft') ? H.sink : 0);
       if (wV < 0 && alt < 6) wV = Math.max(wV, -1.2 - alt * 0.6); // it flares by itself near the ground: easy landings
       // and at speed it will not let the ground come up to meet it unless you are bringing it down
-      const hs0 = Math.hypot(vF, vS), ahead = W.heightAt(this.pos.x + this.vel.x * 1.5, this.pos.z + this.vel.z * 1.5);
+      const hs0 = Math.hypot(vF, vS), ahead = W.topAt(this.pos.x + this.vel.x * 1.5, this.pos.z + this.vel.z * 1.5);
       if (hs0 > 8 && wV >= 0) wV = Math.max(wV, clamp((ahead + 6 - this.pos.y) * 1.5, 0, H.climb * 1.4));
       const step = (v, w, a, b) => v + clamp(w - v, -(Math.sign(w - v) === Math.sign(v) || !v ? a : b) * dt, (Math.sign(w - v) === Math.sign(v) || !v ? a : b) * dt);
       vF = step(vF, wF, H.acc, H.brake); vS = step(vS, wS, H.acc, H.brake);
@@ -406,10 +406,10 @@ export class Helicopter {
     if (this.rpm > 0.6 && alt < 16 && (this.washT -= dt) <= 0) {
       this.washT = 0.05;
       const snow = W.biomeId(this.pos.x, this.pos.z) === 'snow', desert = W.biomeId(this.pos.x, this.pos.z) === 'desert';
-      const col = snow ? 0xe8ecef : desert ? 0xc8b48c : 0x9a947c, k = (1 - alt / 16) * this.rpm;
+      const wet = ground <= W.waterLevel(this.pos.x, this.pos.z), col = snow || wet ? 0xe8ecef : desert ? 0xc8b48c : 0x9a947c, k = (1 - alt / 16) * this.rpm;
       for (let i = 0; i < 2; i++) {
         const a = Math.random() * Math.PI * 2, r = 2 + Math.random() * 4, x = this.pos.x + Math.cos(a) * r, z = this.pos.z + Math.sin(a) * r;
-        const s = g.effects.soften(x, W.heightAt(x, z) + 0.3, z, col, 1.2 + Math.random() * 1.4, 1.2 + Math.random());
+        const top = W.topAt(x, z), s = g.effects.soften(x, (Math.abs(top - ground) < 3 ? top : ground) + 0.3, z, col, 1.2 + Math.random() * 1.4, 1.2 + Math.random());
         s.vel.set(Math.cos(a) * 9 * k, 0.6, Math.sin(a) * 9 * k); s.grow = 3; s.alpha = 0.35 * k; s.drag = 1.2; s.rise = 0.4;
       }
     }

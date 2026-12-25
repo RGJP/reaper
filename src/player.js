@@ -704,7 +704,7 @@ export class Player extends Actor {
     const zoom = lookDef && lookDef.scoped && !lookDef.pip ? (lookDef.adsFov || 55) / 78 * 0.65 : lookDef && lookDef.pip ? 1.1 / lookDef.pip : pipMag ? 1.1 / Math.sqrt(pipMag) : 1; // (a magnified scope: slowed by its full power, so a pixel of finger is a few cm at 100 m, not a man's width) // ADS FOV scales with the base FOV, so the zoom ratio is fixed
     const sens = 0.0022 * lerp(1, this.adsSens * zoom, this.adsT) * this.sens;
     let turnYaw = -input.dx * sens, turnPitch = -input.dy * sens;
-    // touch screens: a light aim assist down the sights (see aimassist.js)
+    // touch screens: the aim assist (see aimassist.js)
     if (g.aimAssist) [turnYaw, turnPitch] = g.aimAssist.apply(this, dt, turnYaw, turnPitch, g.touch && g.touch.lookHeld());
     this.yaw += turnYaw;
     this.pitch = clamp(this.pitch + turnPitch, -1.45, 1.4);

@@ -174,7 +174,7 @@ const SETTINGS = [
   { k: 'touchSens', group: 'Mouse & aim', only: 'touch', label: 'Look sensitivity', type: 'range', min: 0.2, max: 3, step: 0.01, fmt: (v) => v.toFixed(2) },
   { k: 'sens', group: 'Mouse & aim', only: 'mouse', label: 'Mouse sensitivity', type: 'range', min: 0.1, max: 3, step: 0.01, fmt: (v) => v.toFixed(2) },
   { k: 'ads', group: 'Mouse & aim', label: 'Aim-down-sights sensitivity', type: 'range', min: 0.2, max: 1.5, step: 0.01, fmt: (v) => v.toFixed(2) },
-  { k: 'aimAssist', group: 'Mouse & aim', only: 'touch', label: 'Aim assist (down the sights)', type: 'check' },
+  { k: 'aimAssist', group: 'Mouse & aim', only: 'touch', label: 'Aim assist (locks on to enemies)', type: 'check' },
   { k: 'haptics', group: 'Mouse & aim', only: 'touch', label: 'Vibration (shots, hits, blasts)', type: 'check' },
   { k: 'fov', group: 'Mouse & aim', label: 'Field of view', type: 'range', min: 60, max: 100, step: 1, fmt: (v) => `${Math.round(v)}°` },
   { k: 'volume', group: 'Display & sound', label: 'Volume', type: 'range', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },

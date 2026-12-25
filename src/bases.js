@@ -182,7 +182,7 @@ export function buildBase(W, p) {
   const post = (lx, lz, yaw, role = 'guard', ly = 0) => base.posts.push({ x: p.x + lx, z: p.z + lz, y: y0 + ly, yaw, role });
   const loot = (lx, lz, ly = 0) => W.lootSpots.push(new THREE.Vector3(p.x + lx, y0 + ly, p.z + lz));
   const chest = (lx, lz, yaw = 0, ly = 0) => W.chestSpots.push({ pos: new THREE.Vector3(p.x + lx, y0 + ly, p.z + lz), rot: yaw, sure: true });
-  const bags = (lx, lz, len, yaw = 0, rows = 4) => { put(P.sandbags(len, rows), lx, lz, yaw); const t = odd(yaw); solid(lx, lz, t ? 0.5 : len, rows * 0.23 + 0.08, t ? len : 0.5); };
+  const bags = (lx, lz, len, yaw = 0, rows = 4) => { put(P.sandbags(len, rows), lx, lz, yaw); const t = odd(yaw); solid(lx, lz, t ? 0.5 : len, rows * 0.23 + 0.08, t ? len : 0.5).surf = 'cloth'; };
   const house = (lx, lz, rot, w, d, o = {}) => {
     const f = W.house(p.x + lx, p.z + lz, rot, w, d, { wall: wallMat, roof: roofMat, flat: true, base: true, ...o });
     W.houses[W.houses.length - 1].poi = p;

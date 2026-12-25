@@ -39,7 +39,7 @@ export function buildOutpost(W, p) {
   };
   const mesh = (geo, lx, ly, lz, c, ry = 0) => { const [x, z] = at(lx, lz); W.fmesh(f0, geo, x, ly, z, P.paint(c), 0, ry + turn, 0); };
   const plate = (lines, w, h, lx, ly, lz, yaw) => { const m = sign(lines, w, h), [x, z] = at(lx, lz); m.position.set(p.x + x, y0 + ly, p.z + z); m.rotation.y = yaw + turn; W.scene.add(m); W.cull(m, p.x + x, p.z + z, w); };
-  const bags = (lx, lz, len, across = false, rows = 4, ly = 0) => { put(P.sandbags(len, rows), lx, lz, across ? N / 2 : 0, ly); solid(lx, lz, across ? 0.5 : len, rows * 0.23 + 0.08, across ? len : 0.5, ly); };
+  const bags = (lx, lz, len, across = false, rows = 4, ly = 0) => { put(P.sandbags(len, rows), lx, lz, across ? N / 2 : 0, ly); solid(lx, lz, across ? 0.5 : len, rows * 0.23 + 0.08, across ? len : 0.5, ly).surf = 'cloth'; };
   const lamp = (lx, lz, yaw, h) => { put(P.floodlight(h), lx, lz, yaw); round(lx, lz, 0.25, h); const a = yaw + turn, [x, z] = at(lx, lz); (W.lamps || (W.lamps = [])).push({ x: p.x + x - Math.sin(a) * 0.18, y: y0 + h + 0.12, z: p.z + z - Math.cos(a) * 0.18, yaw: a, poi: p }); };
   const own = () => { W.houses[W.houses.length - 1].poi = p; }, world = (lx, lz) => { const [x, z] = at(lx, lz); return { x: p.x + x, z: p.z + z }; };
   const cp = (p.cp = { posts: [], loop: [], vehicles: [], fire: null, gate: world(0, H + 3), out: at(0, 1), rows: [] });

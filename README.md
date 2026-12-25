@@ -156,9 +156,9 @@ On a touch screen the game shows its own controls (turn the device sideways):
 | Hotbar, minimap, objective | tap a slot to switch, the minimap for the map (tap a site to activate its mission, pinch to zoom, drag to move, tap the map to close), the objective for the briefing |
 | ⋯ | drone, night vision, mark, motorbike, suppressor, fire mode, prone, shoulder, sight zero, next base, briefing |
 
-Down the sights a light aim assist helps with the fine corrections a thumb can't make: the view slows a
-little over an enemy and follows part of his movement while your finger is down, and raising the sights
-close to one eases them part of the way onto him. It never locks on. Turn it off under Settings, Aim.
+The aim assist makes up for thumbs on a small screen. Raise the sights near an enemy and the view goes onto him
+and stays locked on as he moves, chest to head, recoil and shaky thumbs included; swipe away from him to let go.
+Firing from the hip gets a softer version of it. Turn it off under Settings, Aim.
 
 Add `?touch=1` to the URL to try the touch controls on a
 desktop, or `?touch=0` to turn them off.

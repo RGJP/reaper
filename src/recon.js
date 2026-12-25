@@ -358,7 +358,7 @@ export class Recon {
           const cruise = h > 14, sp = DRONE.boost * 2.3; // home flat out
           // full speed far out, fading off as it closes: a constant deceleration down to a walking pace overhead
           const spH = Math.min(sp, 1.0 + Math.sqrt(2 * DRONE.brake * 2.4 * h));
-          const ground = g.world.heightAt(dr.pos.x, dr.pos.z);
+          const ground = g.world.topAt(dr.pos.x, dr.pos.z);
           const want = cruise ? Math.max(dr.pos.y, ground + 3, hand.y + 2.5) : hand.y + DRONE.hover + Math.min(1.6, h * 0.2);
           const fall = cruise ? 7 : 16; // it comes down as it closes in, at a drone's normal rate
           _d.set(h > 0.01 ? hx / h * spH : 0, clamp((want - dr.pos.y) * 1.8, -fall, 4), h > 0.01 ? hz / h * spH : 0);
@@ -468,7 +468,7 @@ export class Recon {
       if (hit) dr.vel.set(0, 0, 0);
       dr.pos.addScaledVector(dr.vel, dt);
     }
-    dr.pos.y = clamp(dr.pos.y, g.world.heightAt(dr.pos.x, dr.pos.z) + 1.2, pl.pos.y + 70);
+    dr.pos.y = clamp(dr.pos.y, g.world.topAt(dr.pos.x, dr.pos.z) + 1.2, pl.pos.y + 70);
     const rx = dr.pos.x - pl.pos.x, rz = dr.pos.z - pl.pos.z, r = Math.hypot(rx, rz);
     if (r > DRONE.range) { dr.pos.x = pl.pos.x + rx / r * DRONE.range; dr.pos.z = pl.pos.z + rz / r * DRONE.range; }
     g.air.aim(dt, input, dr); // (from where it is now, or the ring trails behind the crosshair)
