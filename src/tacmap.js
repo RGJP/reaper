@@ -169,7 +169,7 @@ export class TacMap {
   letGo() { this.held = null; }
   holding() { // how much of the two seconds has gone by
     const h = this.held; if (!h || h.t < 0 || this.spot || this.barred || this.missions.hit(h.x, h.y) || !this.g.player.alive) return 0;
-    const p = this.at(h.x, h.y); if (this.g.world.pois.some((q) => q.sea && !(q.base.won && q.held) && Math.hypot(p.x - q.x, p.z - q.z) < 110)) { if (performance.now() - h.t > 450 && !h.told) { h.told = true; this.g.hud.toast('No airdrop on the rigs. Go in by boat, or swim', 3); } return 0; }
+    const p = this.at(h.x, h.y); if (this.g.world.pois.some((q) => q.sea && !(q.base.won && !q.base.again && q.held) && Math.hypot(p.x - q.x, p.z - q.z) < 110)) { if (performance.now() - h.t > 450 && !h.told) { h.told = true; this.g.hud.toast('No airdrop on the rigs. Go in by boat, or swim', 3); } return 0; }
     return Math.max(Math.abs(p.x), Math.abs(p.z)) > REACH - 30 ? 0 : clamp((performance.now() - h.t) / HOLD, 0, 1);
   }
   asking() { const h = this.held; this.spot = this.at(h.x, h.y); this.held = null; this.spent = true; this.ask.classList.add('on'); this.moved = true; this.g.audio.click(); buzz(25, { kind: 'tap', pri: 1 }); }
@@ -226,7 +226,7 @@ export class TacMap {
     for (const b of C.bases) {
       const x = X(b.poi.x), y = Y(b.poi.z), h = (b.poi.half + 4) * s, r = full ? 8 : 5; if (!seen(x, y, h + 30)) continue;
       if (!b.cleared) { ctx.fillStyle = 'rgba(210,45,30,0.16)'; ctx.fillRect(x - h, y - h, h * 2, h * 2); ctx.strokeStyle = 'rgba(235,70,45,0.8)'; ctx.lineWidth = 1.2; ctx.strokeRect(x - h, y - h, h * 2, h * 2); }
-      if (b !== lit) { ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath(); ctx.fillStyle = b.won ? '#5f9a5a' : '#c8402c'; ctx.fill(); ctx.strokeStyle = '#f1efe4'; ctx.lineWidth = 1.5; ctx.stroke(); } // (green: that mission is done; a red square round it all the same means they are back)
+      if (b !== lit) { ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath(); ctx.fillStyle = b.won && !b.again ? '#5f9a5a' : '#c8402c'; ctx.fill(); ctx.strokeStyle = '#f1efe4'; ctx.lineWidth = 1.5; ctx.stroke(); } // (green: that mission is done; a red square round it all the same means they are back)
       if (full && b === this.missions.sel) { const q = 15; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.2; ctx.beginPath(); for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { ctx.moveTo(x + i * q, y + j * (q - 6)); ctx.lineTo(x + i * q, y + j * q); ctx.lineTo(x + i * (q - 6), y + j * q); } ctx.stroke(); }
     }
     // sea mines

@@ -1180,7 +1180,7 @@ export class Player extends Actor {
     if (this.fix && (input.mPressed.l || input.mPressed.r || !(this.fix === 'bandage' ? this.canDress() : this.canPlate()))) this.fix = null;
     const was = this.dressing, aid = this.dressing = this.fix && this.reloadT <= 0 && !this.coinAim && !this.fragAim ? this.fix : false; // (which of the two)
     if (aid !== was) { this.useT = 0; if (!aid) { this.equip = 0; this.fireCd = Math.max(this.fireCd, 0.28); } }
-    const adsWanted = input.mouse.r && held && held.kind === 'weapon' && !this.fragAim && !this.drag && !aid;
+    const adsWanted = input.mouse.r && held && held.kind === 'weapon' && !this.fragAim && !this.drag && !this.hostage && !aid; // (nor with a man in his arms, or a body at his heels: seen from behind, always)
     if (this.sprinting && input.mouse.l && !this.overShoulder) this.fireCd = Math.max(this.fireCd, 0.16); // bring the gun up first
     this.adsT = damp(this.adsT, adsWanted && !this.vault ? 1 : 0, held && ADS_RATE[held.id] || 12, dt);
 
@@ -1442,7 +1442,7 @@ export class Player extends Actor {
     const heldW = this.held();
     const scoped = this.scoped = this.alive && this.mode === 'ground' && !this.riding && heldW && heldW.kind === 'weapon' && WEAPONS[heldW.id].scoped && !WEAPONS[heldW.id].pip && this.adsT > 0.55 && this.reloadT <= 0 && !this.vault;
     // aiming down the sights is first person with every gun
-    const fp = this.fp = this.alive && this.mode === 'ground' && !this.riding && !this.vault && !!heldW && heldW.kind === 'weapon' && this.adsT > 0.42;
+    const fp = this.fp = this.alive && this.mode === 'ground' && !this.riding && !this.vault && !!heldW && heldW.kind === 'weapon' && this.adsT > 0.42 && !this.drag && !this.hostage;
     if (!this.alive) {
       this.camYawDeath += dt * 0.25;
       yaw = this.yaw + this.camYawDeath; pitch = -0.35; dist = 6; shoulder = 0; height = 1.2;

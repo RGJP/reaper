@@ -19,7 +19,7 @@ export class Missions {
         return `<div class="row ${kind}" data-m="${C.bases.indexOf(q)}"><i></i><b>${q.name}</b><span>${q === cur ? 'Active · ' : q.won ? 'Done · ' : ''}${far(q)}${q.won ? '' : ` · ${n}/${L.length} objectives`}</span></div>`;
       }).join('');
     } else {
-      const s = site(b.name), go = b === cur ? '<div class="go off" data-m="drop">Active mission<small>Tap to drop it</small></div>' : b.cleared ? '<div class="go none">Site cleared</div>' : `<div class="go" data-m="go">${b.won ? 'Play it again' : 'Activate mission'}</div>`;
+      const s = site(b.name), go = b === cur ? '<div class="go off" data-m="drop">Active mission<small>Tap to drop it</small></div>' : b.cleared && b.again ? '<div class="go none">Starts over once you are well away from it</div>' : b.cleared && !b.poi.sea ? '<div class="go none">Site cleared</div>' : `<div class="go" data-m="go">${b.won ? 'Play it again' : 'Activate mission'}</div>`;
       h = `<div class="back" data-m="back">‹ All missions</div><h3>${b.name}</h3><p class="kind">${cap(s.tag.split(' // ')[0])} · ${far(b)}</p>${go}${C.briefHTML(b)}${b.won ? `<h5>Debrief</h5>${C.debriefHTML(b)}` : ''}`;
     }
     if (h !== this.was) { this.was = h; this.el.innerHTML = h; }

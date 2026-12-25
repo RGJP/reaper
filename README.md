@@ -193,5 +193,5 @@ The campaign (island seed, sites cleared, single objectives done, totals) is kep
 | `src/recon.js` | drone, marking, compass |
 | `src/manual.js` | the field manual in the pause menu: everything the player can do. Keep it in step with the game |
 | `src/perf.js` | Frame-rate guard: draws as often as the screen asks (120 a second on a 120 Hz phone); gives up view distance, grass and small detail to stay smooth, and sharpness only under 40 fps |
-| `src/look.js` | On a phone the picture goes straight to the screen, and every material finishes its own colours there; `?buffer` in the address draws it the PC's way, through `src/post.js` |
+| `src/look.js` | Another way to draw, straight onto the screen, only with `?direct` in the address: slower on the Pixel 10, kept to measure against `src/post.js` |
 | `src/bench.js` | The measuring page, only from `?bench` in the address: where a frame's time goes on that device |

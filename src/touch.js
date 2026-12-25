@@ -280,7 +280,7 @@ export class TouchControls {
     if (!show) return;
     const pl = g.player, map = g.hud.mapOpen, drone = g.recon.busy, ride = !!pl.riding;
     const held = pl.held();
-    if (map || drone || ride || pl.swimming || !held || held.kind !== 'weapon') this.aimOn = false; // sights are for guns: a spent case in hand drops them
+    if (map || drone || ride || pl.swimming || pl.hostage || pl.drag || pl.finisher || !held || held.kind !== 'weapon') this.aimOn = false; // sights are for guns: a spent case in hand drops them
     i.mouse.r = this.aimOn;
     const raw = g.hud.promptRaw || '';
     const ctx = (map ? 'map ' : drone ? (g.recon.drone.on ? 'drone ' : 'drone away ') : ride ? (pl.ride.heli ? 'ride heli ' : 'ride ') : 'foot ')

@@ -1,13 +1,12 @@
-// On a phone the picture is drawn straight onto the screen. A phone's graphics chip works through it tile by tile in a small,
-// fast memory of its own, and smooths the edges there; drawn into a buffer first (post.js, as on a PC), all four samples of
-// every pixel go out to the main memory and back, and then the whole screen is gone over again to finish it. So what the
-// finishing pass does (the hour's grade, the tone curve, the lens, the goggles' colours) every material does here for itself, at the
-// very end of its own shader. Only the bloom is left out.
+// Another way to draw, only with ?direct in the address: straight onto the screen, every material finishing its own colours. It was
+// meant to spare a phone's tiled graphics chip the buffer that post.js draws into. Measured on the Pixel 10 (2026-12-25) it does not: the buffer's
+// samples never leave the chip anyway (post.js, resolve), while finishing every leaf that lies behind another took the
+// forest from 48 frames a second to 33. Kept to measure against.
 // What it goes by sits in one small block that all shaders share: set once a frame, never once for each of them.
 import * as THREE from 'three';
 import { PHONE } from './perf.js';
 
-export const DIRECT = PHONE && !/[?&]buffer\b/.test(location.search); // (?buffer: the other way, to compare the two)
+export const DIRECT = PHONE && /[?&]direct\b/.test(location.search);
 const C = THREE.ShaderChunk, film = `gl_FragColor.rgb = mix( vec3( dot( gl_FragColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ), gl_FragColor.rgb, 0.84 ) * vec3( 1.0, 0.99, 0.98 );`; // the game's own muted film grade
 C.finish_light = C.finish_plain = '';
 C.colorspace_pars_fragment += '\n#define LENS( c ) ' + (DIRECT ? 'lookLens( c )' : '( c )') + '\n#define FOG_COLOR ' + (DIRECT ? 'lookLens( gFog.rgb )' : 'fogColor') + '\n';

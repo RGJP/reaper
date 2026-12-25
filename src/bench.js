@@ -54,7 +54,7 @@ async function go(g, box, button) {
   const el = r.domElement, how = DIRECT ? 'straight to the screen' : 'through a buffer';
   rows.push(`REAPER measured, ${how}`, `${info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)}`, `picture ${el.width}x${el.height}, page ${innerWidth}x${innerHeight} x${devicePixelRatio.toFixed(2)}, screen asks every ${mid(gap).toFixed(1)} ms`,
     `textures ${surfA.value.isCompressedTexture ? 'native (ASTC)' : 'plain'}, ${r.info.programs.length} shaders, sharpness ${Math.round(detail.res * 100)}%, smoothing x${gl.getParameter(gl.SAMPLES)}`, '', ...live, '', 'ms for one picture'.padEnd(22) + PLACES.map((q) => q[0].padStart(12)).join(''), ...table.map(([n, ...t]) => n.padEnd(22) + t.map((v) => v.toFixed(1).padStart(12)).join('')));
-  let was = ''; try { was = sessionStorage.getItem('reaper-bench') || ''; sessionStorage.setItem('reaper-bench', DIRECT ? rows.join('\n') : ''); } catch (e) { /* no matter */ }
+  let was = ''; try { was = sessionStorage.getItem('reaper-bench') || ''; sessionStorage.setItem('reaper-bench', rows.join('\n')); } catch (e) { /* no matter */ }
   const text = document.createElement('div'); text.id = 'bench'; text.textContent = rows.join('\n'); const side = document.createElement('div'); if (!DIRECT && was) { side.textContent = was; side.style.marginRight = '16px'; }
   box.style.cssText += ';display:flex;align-items:flex-start;flex-wrap:nowrap;font-size:' + (!DIRECT && was ? 7.4 : 9) + 'px'; box.replaceChildren(side, text); if (DIRECT) text.append('\n', button('Now the old way, to compare', () => { location.search = '?bench&buffer'; }));
 }

@@ -49,7 +49,7 @@ export function loadSave() {
   const num = (v, lo, hi, d) => (typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : d);
   const names = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
   const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
-  s.cleared = names(s.cleared); s.done = names(s.done);
+  s.cleared = names(s.cleared); s.done = names(s.done); s.again = names(s.again);
   s.kills = num(s.kills, 0, 1e7, 0); s.deaths = num(s.deaths, 0, 1e7, 0); s.time = num(s.time, 0, 1e9, 0);
   if (!(typeof s.clock === 'number' && s.clock >= 0 && s.clock < 24)) delete s.clock; // (the sky takes its default hour)
   { const w = s.wx, ok = ['clear', 'overcast', 'rain']; if (!(w && ok.includes(w.is) && ok.includes(w.was) && w.t >= 0 && w.left > 0 && w.left < 900)) delete s.wx; } // (the changing weather starts over, clear)
@@ -235,6 +235,8 @@ export class Campaign {
     this.bases = W.pois.filter((p) => p.base).map((p) => p.base).sort((a, b) => CHAIN.indexOf(a.poi.name) - CHAIN.indexOf(b.poi.name));
     for (const b of this.bases) {
       b.name = b.poi.name; b.won = save.cleared.includes(b.name); b.cleared = false; // won: taken once, for the operation. cleared: nobody there now (see reset)
+      // an oil rig that has been taken stays taken, also when the game is opened again: the friendly forces are on it (bandit.js). again: he has asked to play it once more, and it is Corvane's until he has
+      b.again = b.won && !!b.poi.sea && save.again.includes(b.name); if (b.won && b.poi.sea && !b.again) { b.cleared = true; for (const t of b.tasks) t.done = true; }
       const s = site(b.name);
       for (const t of b.tasks) { t.label = label(b.name, t.kind) || t.label; const first = s && s.after && s.after[t.kind]; if (first) t.after = b.tasks.find((x) => x.kind === first); }
       // single objectives already done at a site not finished yet stay done; one that was taken has been taken back by now
@@ -322,7 +324,7 @@ export class Campaign {
         if (!small && !b.air) { const lane = b.loops[0][4]; add('heavy', { x: lane.x, z: lane.z, yaw: 0 }, { type: 'post', x: lane.x, z: lane.z, yaw: rng() * 6 }); }
       }
     }
-    for (const b of this.bases) for (const s of b.group.members) if (this.secured(b, s)) s.gone = true;
+    for (const b of this.bases) for (const s of b.group.members) if (b.cleared || this.secured(b, s)) s.gone = true;
     // patrols along the roads between bases
     const roads = g.world.roads.filter((r) => Math.hypot(r.pts[0][0] - r.pts[1][0], r.pts[0][1] - r.pts[1][1]) > 90);
     for (let i = 0; i < 11 && roads.length; i++) {
@@ -527,7 +529,12 @@ export class Campaign {
   }
   // The active mission: whichever site the player has picked on the map (missions.js), or none.
   current() { return this.bases.find((b) => b.name === this.save.active && !b.cleared) || null; }
-  activate(b) { this.save.active = b ? b.name : ''; this.store(); }
+  activate(b) {
+    this.save.active = b ? b.name : ''; if (b && b.poi.sea && b.cleared && !b.again) { b.again = true; this.save.again.push(b.name); if (!this.retake(b)) this.g.hud.toast(`${b.name}: starts over once you are well away from it`, 4); }
+    this.store();
+  }
+  // An oil rig to be played again: the friendly forces go, and it is manned, mended and stocked as at first. Never with the player there to see it.
+  retake(b) { const g = this.g, p = b.poi, R = SLEEP + p.half, c = g.camera.position; if (Math.hypot(p.x - g.player.pos.x, p.z - g.player.pos.z) < R || Math.hypot(p.x - c.x, p.z - c.z) < R) return false; if (g.bandit && g.bandit.here === p) g.bandit.reset(); this.reset(b); return true; }
   fromSave(b) { const D = this.save.done || []; if (!b.won) for (const t of b.tasks) if (D.includes(`${b.name}:${t.kind}`)) { t.burnt = D.includes(`${b.name}:${t.kind}:burnt`); this.finish(t, true); } }
   // The men of a rig that has been taken (t.secure: the decks that go with it): whose post is there.
   secured(b, s) { return !!s.slot && b.tasks.some((t) => t.secure && t.done && this.belongs(t, s)); }
@@ -548,12 +555,13 @@ export class Campaign {
   focus() { const p = this.g.player.pos; return this.bases.find((b) => !b.cleared && Math.hypot(b.poi.x - p.x, b.poi.z - p.z) < b.poi.half + (b.won ? 60 : 12)) || this.current(); }
   // A site that has been taken does not stay empty: once the player is so far off that its guards would be asleep, and is
   // not looking, it is manned and stocked as it was at first, to be taken again if he likes. The operation keeps its progress.
-  // (Not the oil rigs: the friendly forces hold those from then on, bandit.js.)
+  // (Not the oil rigs: the friendly forces hold those from then on, bandit.js, until he asks for the mission again.)
   refill() {
     const g = this.g, pl = g.player.pos, cam = g.camera;
     for (const b of this.bases) {
       // the helicopter on the rigs' helideck: flown off or wrecked, there is another by the time he comes back
       if (b.ride) { const h = this.helis.find((q) => q.task === b.ride), at = b.ride.home; if ((!h || h.dead || h.pos.distanceTo(at) > 15) && at.distanceTo(pl) > SLEEP && at.distanceTo(cam.position) > SLEEP) this.newHeli(b.ride); }
+      if (b.again && b.cleared) { if (this.retake(b)) return; continue; }
       if (!b.won || b.poi.sea || !(b.cleared || b.tasks.some((t) => t.done) || b.group.members.some((s) => !s.alive))) continue;
       const p = b.poi, R = SLEEP + p.half; if (Math.hypot(p.x - pl.x, p.z - pl.z) < R || Math.hypot(p.x - cam.position.x, p.z - cam.position.z) < R) continue;
       if (b.group.members.some((s) => s.alive && s.group.hot && s.pos.distanceTo(pl) < 150) || this.charges.some((c) => b.tasks.includes(c.t)) || this.chain.some((c) => b.tasks.includes(c.t))) continue;
@@ -662,7 +670,7 @@ export class Campaign {
     const g = this.g;
     for (const b of this.bases) {
       if (b.cleared || !b.tasks.every((x) => x.done)) continue;
-      const again = b.won; b.cleared = b.won = true; if (this.save.active === b.name) this.save.active = '';
+      const again = b.won; b.cleared = b.won = true; if (this.save.active === b.name) this.save.active = ''; if (b.again) { b.again = false; this.save.again = this.save.again.filter((n) => n !== b.name); }
       g.player.resupply();
       if (again) g.hud.banner(`${b.name.toUpperCase()} CLEARED AGAIN`, '#e6e8e1');
       else { this.save.cleared.push(b.name); if (this.open()) this.notify('debrief:' + b.name); else g.finishCampaign(); }
