@@ -2,6 +2,7 @@
 // lit panels and their glare, a little light in the air and a pool of it where it falls. Standing in that pool, the
 // guards see you as well as by day.
 import * as THREE from 'three';
+import { SHINE } from './look.js';
 import { airs, beam, clipBeam } from './torch.js';
 import { seeThrough } from './physics.js';
 const _a = new THREE.Vector3(), _b = new THREE.Vector3();
@@ -43,14 +44,14 @@ export function glintMat() {
     }
     x.putImageData(im, 0, 0); glintTex = new THREE.CanvasTexture(c);
   }
-  return new THREE.SpriteMaterial({ map: glintTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false });
+  return new THREE.SpriteMaterial({ map: glintTex, ...SHINE, depthWrite: false, transparent: true, fog: false });
 }
 
 // What a floodlight looks like: three lit panels in dark housings, blinding from the front, dimmer from the side, and from
 // behind nothing but the housings. Round each panel the glare the eye makes of it, which goes by how squarely it faces the eye.
 const HEADS = [-0.5, 0, 0.5], TILT = 0.4; // across the bar, and how far they look down (props.js floodlight)
 const NEAR = `attribute vec3 at, ax; attribute float k; varying vec2 vQ; varying float vF;`;
-const add = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false };
+const add = { transparent: true, depthWrite: false, ...SHINE, fog: false };
 const panelMat = () => new THREE.ShaderMaterial({ side: THREE.FrontSide, fog: false,
   vertexShader: NEAR + ` void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); vec3 n = normalize((modelViewMatrix * vec4(ax, 0.0)).xyz); vF = k * (0.25 + 0.75 * max(0.0, dot(n, normalize(-p.xyz)))); vQ = at.xy; gl_Position = projectionMatrix * p; }`,
   fragmentShader: `varying vec2 vQ; varying float vF;
@@ -63,7 +64,9 @@ const glareMat = () => new THREE.ShaderMaterial({ ...add,
   vertexShader: NEAR + ` void main() { vec3 o = (modelViewMatrix * vec4(at, 1.0)).xyz, n = normalize((modelViewMatrix * vec4(ax, 0.0)).xyz); float d = length(o), f = dot(n, -o / d), s = smoothstep(-0.05, 0.35, f), h = pow(max(f, 0.0), 5.0);
       vF = k * (0.16 * s + 0.8 * h) * exp(-d * 0.006); vQ = position.xy; o += -o / d * 0.1; o.xy += position.xy * (0.35 + 0.95 * h) * (0.8 + d * 0.032); gl_Position = projectionMatrix * vec4(vF > 0.002 ? o : vec3(0.0, 0.0, 9.0), 1.0); }`,
   fragmentShader: `varying vec2 vQ; varying float vF;
-    void main() { float r = length(vQ), a = exp(-r * r * 40.0) * 0.8 + exp(-r * 4.2) * 0.5 * (1.0 - r) * (1.0 - r) * step(r, 1.0); gl_FragColor = vec4(vec3(1.0, 0.94, 0.82) * a * vF, 1.0); }` });
+    void main() { float r = length(vQ), a = exp(-r * r * 40.0) * 0.8 + exp(-r * 4.2) * 0.5 * (1.0 - r) * (1.0 - r) * step(r, 1.0); gl_FragColor = vec4(vec3(1.0, 0.94, 0.82) * a * vF, 1.0);
+#include <finish_light>
+ }` });
 
 // visible light only: glows, pools and beams, which a thermal sight does not see
 export const LIGHT_MATS = new Set();
@@ -74,7 +77,7 @@ export class Lamps {
   build() {
     const g = this.g, W = g.world;
     const n = this.list.length * 3, P = [], A = [], X = [], I = [], GP = [], GA = [], GX = []; // every panel and every glare on the map, a draw call each
-    const poolMat = new THREE.MeshBasicMaterial({ map: glow(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.75, color: '#ffe3b0', vertexColors: true, polygonOffset: true, polygonOffsetFactor: -4 });
+    const poolMat = new THREE.MeshBasicMaterial({ map: glow(), ...SHINE, depthWrite: false, transparent: true, opacity: 0.75, color: '#ffe3b0', vertexColors: true, polygonOffset: true, polygonOffsetFactor: -4 });
     const pools = [], poolUv = [];
     LIGHT_MATS.add(poolMat);
     this.group = new THREE.Group(); g.scene.add(this.group);

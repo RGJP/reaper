@@ -52,7 +52,8 @@ export class Warmer {
   in(post, fn, speck = false) {
     const was = this.post.on; this.post.on = post; this.post.begin(); const t = this.post.open;
     if (speck && t) { t.scissor.set(0, 0, 16, 16); t.scissorTest = true; this.r.setRenderTarget(t); }
-    try { fn(); } finally { if (t) t.scissorTest = false; this.post.end(0); this.post.on = was; }
+    else if (speck) { this.r.setScissor(0, 0, 8, 8); this.r.setScissorTest(true); }
+    try { fn(); } finally { if (t) t.scissorTest = false; else if (speck) this.r.setScissorTest(false); this.post.end(0); this.post.on = was; }
   }
   // Ask for the shaders of these (they are made in the background).
   // Nothing may be drawn after it: whatever is, waits for them all.

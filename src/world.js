@@ -1,6 +1,7 @@
 // The island: a 1.1 km landmass split into five biomes (temperate forest, alpine snow,
 // red-rock desert, swamp and autumn woods) with hills, lakes, dirt paths and named locations.
 import * as THREE from 'three';
+import { SHINE } from './look.js';
 import { boxGeo } from './quick.js';
 import { rockField } from './physics.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -189,7 +190,7 @@ function haloMaterial(color) {
     for (let i = 0; i <= 16; i++) gr.addColorStop(i / 16, `rgba(255,255,255,${(0.75 * (1 - i / 16) ** 3.2).toFixed(4)})`); // (fading faster than it looks it should: against a dark wall any end to it shows as a rim)
     x.fillStyle = gr; x.fillRect(0, 0, 64, 64); haloTex = new THREE.CanvasTexture(c);
   }
-  return new THREE.MeshBasicMaterial({ map: haloTex, color, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false, visible: false });
+  return new THREE.MeshBasicMaterial({ map: haloTex, color, transparent: true, opacity: 0.32, ...SHINE, depthWrite: false, visible: false });
 }
 
 const NOWHERE = new THREE.Matrix4().makeScale(0, 0, 0);

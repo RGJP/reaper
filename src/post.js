@@ -13,6 +13,7 @@
 // does it after each part of the frame, and has a phone write every sample of colour and depth out to memory besides.
 import * as THREE from 'three';
 import { detail } from './perf.js';
+import { DIRECT, Look } from './look.js';
 
 const VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
@@ -81,8 +82,9 @@ export class Post {
     this.r = renderer; this.on = false; this.w = 0; this.h = 0; this.screenAA = screenAA; this.open = null; this.sz = new THREE.Vector2();
     const gl = (this.gl = renderer.getContext()), slim = gl.getExtension('EXT_color_buffer_float') ? { format: THREE.RGBFormat, type: THREE.UnsignedInt101111Type } : { type: THREE.HalfFloatType }; // (32 bits a pixel, or 64)
     const hf = { ...slim, depthBuffer: false }; this.kind = { ...slim, samples: 4, resolveDepthBuffer: false }; // (what the world is drawn into: the magnifier's picture is of the very same kind, see viewmodel.js)
-    this.scene = new THREE.WebGLRenderTarget(4, 4, this.kind);
+    this.plain = { samples: 4, resolveDepthBuffer: false }; this.scene = new THREE.WebGLRenderTarget(4, 4, this.kind);
     this.flat = new THREE.WebGLRenderTarget(4, 4, { samples: 4, resolveDepthBuffer: false }); this.flat.texture.internalFormat = 'RGBA8'; this.flat.texture.colorSpace = THREE.SRGBColorSpace; this.flat.isXRRenderTarget = true; // (three.js's word for "treat it as the screen": tone curve and all)
+    this.set = DIRECT ? new Look(gl) : null;
     const blit = gl.blitFramebuffer.bind(gl); gl.blitFramebuffer = (...a) => { if (!this.open || renderer.getRenderTarget() !== this.open) blit(...a); }; // (not yet: see resolve)
     this.mips = [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, hf)); this.part = new THREE.Vector2(1, 1); this.dim = 0; this.most = 4.2e6;
     const mk = (frag, u) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: frag, uniforms: u, depthTest: false, depthWrite: false, toneMapped: false });
@@ -125,11 +127,11 @@ export class Post {
   // Dazed by a blast (0 to 4): the picture loses its edge a little, and is brighter. (Never fewer pixels.)
   daze(b) { this.dim = b; this.fin.uniforms.uBright.value = this.copy.uniforms.uBright.value = 1 + b * 0.05; }
   // how many pixels high the picture is drawn
-  get tall() { return this.r.domElement.height * this.full * detail.res; }
+  get tall() { return this.r.domElement.height * (DIRECT ? 1 : this.full * detail.res); }
   // of each side of the screen, how much it is drawn at when nothing is held back (`most`: pixels in all)
   get full() { const c = this.r.domElement; return Math.min(1, Math.sqrt(this.most / (c.width * c.height))); }
   // how large the picture is drawn, in pixels
-  get share() { return Math.max(0.2, this.full * detail.res); }
+  get share() { return DIRECT ? 1 :  Math.max(0.2, this.full * detail.res); }
   drawn(v) { const k = this.share; this.r.getDrawingBufferSize(v); return v.set(Math.max(1, Math.round(v.x * k)), Math.max(1, Math.round(v.y * k))); }
   size() {
     const v = this.r.getDrawingBufferSize(this.sz), all = this.full * detail.top, w = Math.ceil(v.x * all), h = Math.ceil(v.y * all), t = this.open;
@@ -150,7 +152,14 @@ export class Post {
     u.uVig.value = (look && look.vig) || 0.32;
     if (look) { u.uSat.value = look.sat; if (look.gain) u.uGain.value.set(...look.gain); if (look.lift) u.uLift.value.set(...look.lift); } // (the start screen and the opening: stage.js)
   }
-  begin() { this.open = this.on ? this.scene : this.screenAA ? null : this.flat; if (!this.open) return; this.size(); this.r.setRenderTarget(this.open); }
+  // A picture for something in the picture (the magnifier), of just the kind the world is drawn in.
+  glass() {
+    if (!DIRECT) return new THREE.WebGLRenderTarget(16, 16, this.kind);
+    const t = new THREE.WebGLRenderTarget(16, 16, this.plain); t.texture.internalFormat = 'RGBA8'; t.texture.colorSpace = THREE.SRGBColorSpace; t.isXRRenderTarget = true; return t;
+  }
+  // straight onto the screen: what every shader finishes its own colour by (look.js)
+  tune(lens = false, w = 1, h = 1) { if (this.set) { const v = lens ? this.sz.set(w, h) : this.r.getDrawingBufferSize(this.sz); this.set.set(this.fin.uniforms, this.copy.uniforms, this.r.toneMappingExposure, v.x, v.y, this.on, lens, this.fog); } }
+  begin() { if (DIRECT) { this.open = null; this.tune(); this.r.setRenderTarget(null); return; } this.open = this.on ? this.scene : this.screenAA ? null : this.flat; if (!this.open) return; this.size(); this.r.setRenderTarget(this.open); }
   resolve() {
     const t = this.open, gl = this.gl, S = this.r.state, P = this.r.properties.get(t); this.open = null;
     S.bindFramebuffer(gl.READ_FRAMEBUFFER, P.__webglMultisampledFramebuffer); S.bindFramebuffer(gl.DRAW_FRAMEBUFFER, P.__webglFramebuffer);
@@ -163,7 +172,7 @@ export class Post {
     this.quad.material = mat; this.r.setRenderTarget(dst); this.r.render(this.qs, this.qc);
   }
   end(time) {
-    if (!this.open) return;
+    if (this.set) this.set.shut(); if (!this.open) return;
     const r = this.r, ac = r.autoClear, flat = this.open === this.flat; this.resolve();
     r.autoClear = true; // (these cover every pixel, but a phone told to clear need not fetch what was there)
     if (flat) { this.pass(this.copy, this.flat, null, 1); r.autoClear = ac; return; }

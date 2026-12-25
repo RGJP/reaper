@@ -6,6 +6,7 @@ import { missileMesh } from './airdefence.js';
 import { Torches, beam, dropBeam, torchMats } from './torch.js';
 import { glow, glintMat, LIGHT_MATS } from './lamps.js';
 import * as THREE from 'three';
+import { DIRECT, SHINE } from './look.js';
 import { Helicopter } from './heli.js';
 import { HEAT } from './body.js';
 import { mulberry32, lerp, clamp, damp, smoothstep } from './util.js';
@@ -55,12 +56,6 @@ import { HeadStart, Warmer } from './warm.js';
 import { BLEND, FAR, STILL, SunShadow, WIDE, WINDOW, slimMap } from './sunshadow.js';
 import { REACH } from './horizon.js';
 import { Skyline } from './skyline.js';
-
-// Muted, slightly cool film grade, done inside every material's own shader so it costs no extra pass.
-THREE.ShaderChunk.tonemapping_fragment = `#if defined( TONE_MAPPING )
-  gl_FragColor.rgb = toneMapping( gl_FragColor.rgb );
-  gl_FragColor.rgb = mix( vec3( dot( gl_FragColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ), gl_FragColor.rgb, 0.84 ) * vec3( 1.0, 0.99, 0.98 );
-#endif`;
 
 // The player has a small, sharp shadow map of their own (see shadows()); it darkens the sunlight too. The sun's own is
 // looked at through a window that follows the player (sunshadow.js). The second sun gives no light: it is there for its
@@ -280,7 +275,7 @@ class Game {
     this.state = 'menu';
 
     this.settings = loadSettings();
-    const screenAA = false; // (post.js has its own, whatever the preset: only so can the size of the picture follow the frame rate)
+    const screenAA = DIRECT; // (a phone draws straight onto the screen, look.js; elsewhere post.js has its own)
     const r = (this.renderer = new THREE.WebGLRenderer({ antialias: screenAA, depth: screenAA, powerPreference: 'high-performance' }));
     r.setSize(innerWidth, innerHeight);
     r.debug.checkShaderErrors = /[?&]debug/.test(location.search); // (asking after each one costs time)
@@ -301,7 +296,7 @@ class Game {
     this.post = new Post(r, screenAA); // bloom, grade and finish (High and Balanced): see post.js
 
     this.scene = new THREE.Scene(); watch(this.scene);
-    this.scene.fog = new THREE.Fog('#cfe7fa', 90, 420);
+    this.scene.fog = new THREE.Fog('#cfe7fa', 90, 420); if (this.post) this.post.fog = this.scene.fog;
     this.camera = new THREE.PerspectiveCamera(78, innerWidth / innerHeight, 0.1, 3000);
 
     const hemi = (this.hemi = new THREE.HemisphereLight('#cfe0f0', '#6d6a4c', 1.55));
@@ -379,7 +374,7 @@ class Game {
       // changed while the island was loading would otherwise stay squeezed for good. The sharpness too, as it
       // changes with the screen (a window dragged to a TV, the browser's zoom) and is held to a sane number of
       // pixels on a very big one.
-      const q = this.quality || {}, ratio = Math.min(devicePixelRatio || 1, q.ratio || 2, Math.sqrt((q.pixels || 4.2e6) / (w * h)));
+      const q = this.quality || {}, ratio = Math.min(devicePixelRatio || 1, q.ratio || 2, Math.sqrt((q.pixels || 4.2e6) / (w * h))) * (DIRECT ? detail.res : 1);
       if (Math.abs(r.getPixelRatio() - ratio) > 0.004) r.setPixelRatio(ratio);
       // on a PC the read-outs and menus grow with a big screen (a 4K TV) and shrink into a small window (--ui, style.css)
       const big = Math.min(w / 1920, h / 1080), low = Math.min(w / 1180, h / 640), ui = TOUCH ? 1 : big > 1 ? Math.min(2.5, big) : low < 1 ? Math.max(0.6, low) : 1;
@@ -406,7 +401,7 @@ class Game {
     await pace.step('settle'); await this.settle();
     this.perf.reset(); this.applyDetail();
     await pace.done('Ready');
-    this.warmer.later(!this.quality.post).then(() => { window.__warm = Math.round(performance.now()); if (!this.quality.post) return this.warmer.turn(() => this.warmer.in(false, () => this.view.warm())); }).catch((e) => console.error('warming up:', e));
+    if (!DIRECT) this.warmer.later(!this.quality.post).then(() => { window.__warm = Math.round(performance.now()); if (!this.quality.post) return this.warmer.turn(() => this.warmer.in(false, () => this.view.warm())); }).catch((e) => console.error('warming up:', e));
     const el = document.getElementById('loading');
     document.getElementById('menu').classList.remove('hidden');
     el.classList.add('done');
@@ -579,8 +574,8 @@ class Game {
     for (const o of [DIVER_OUTFIT, MATE_DIVER]) piece.add(new CharacterModel(o).root); // (the first dive must not stall)
     piece.add(buildBoatMesh().root, buildBikeMesh().root, new THREE.Mesh(caseGeo(), this.campaign.caseMat));
     // and what only shows up later: canopy, missile and flare, weapon lights, glare and light pools
-    const lamp = beam(); piece.add(makeCanopy(), missileMesh(), lamp, new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })), new THREE.Sprite(glintMat()));
-    piece.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: glow(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, polygonOffset: true, polygonOffsetFactor: -4 })));
+    const lamp = beam(); piece.add(makeCanopy(), missileMesh(), lamp, new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), ...SHINE, depthWrite: false, transparent: true })), new THREE.Sprite(glintMat()));
+    piece.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: glow(), ...SHINE, depthWrite: false, transparent: true, polygonOffset: true, polygonOffsetFactor: -4 })));
     const all = []; this.scene.traverse((o) => all.push(o)); sortKinds(all);
     this.camera.position.set(0, 80, 0);
     this.sun.shadow.needsUpdate = true;
@@ -597,7 +592,7 @@ class Game {
     const W = (this.warmer = new Warmer(r, this.post, [{ scene: this.scene, camera: this.camera, draw: () => r.render(this.scene, this.camera) }, { scene: vm.scene, camera: vm.cam, draw: () => vm.render() }]));
     await W.now(post, pace);
     await pace.step('finish');
-    if (post) W.in(post, () => vm.warm());
+    if (post || DIRECT) W.in(post, () => vm.warm());
     vm.drawHolo(true);
     this.post.on = on;
     this.scene.remove(piece); dropBeam(lamp);
@@ -825,29 +820,29 @@ class Game {
 
   // the finishing pass: on the High and Balanced presets, with bare eyes (night vision and thermal keep their own look)
   postOn() {
-    const on = !!(this.quality && this.quality.post) && (this.optic || 'off') === 'off' && this.settings.post !== false;
+    const on = !!(DIRECT || (this.quality && this.quality.post)) && (this.optic || 'off') === 'off' && this.settings.post !== false;
     this.post.on = on;
     if (on && ((this.postT = (this.postT || 0) - 1) <= 0)) { this.postT = 30; const p = this.player && this.player.pos; this.post.grade({ hour: this.stage.on ? this.stage.hour : this.hourNow(), night: !!(this.tod && this.tod.night) }, p ? this.world.biomeAt(p.x, p.z)[1] || 0 : 0, this.stage.on ? this.stage.look : null); }
   }
   frame(t) {
     const idle = this.state === 'play' && !this.input.locked, was = this.beat.last;
     if (!this.beat.tick(t, idle ? 2 : 1)) return; // (a fast screen asks more often than there is a frame to make)
-    const t0 = performance.now(); this.draw(was ? (t - was) / 1000 : 1 / 60, idle); this.busy = performance.now() - t0;
+    const t0 = performance.now(); this.draw(was ? (t - was) / 1000 : 1 / 60, idle); this.busy = performance.now() - t0; this.busyN = (this.busyN || this.busy) + (this.busy - (this.busyN || this.busy)) * 0.05;
   }
   draw(rawDt, idle) {
     const dt = Math.min(0.05, rawDt);
     if (this.frameN % 15 === 0 || !this.frameN) this.fit(); // (reading the page's layout is not free)
     if (this.settings.fps) {
       this.fpsAcc = (this.fpsAcc || 0) + rawDt; this.fpsN = (this.fpsN || 0) + 1;
-      if (this.fpsAcc > 0.5) { document.getElementById('fps').textContent = Math.round(this.fpsN / this.fpsAcc) + ' FPS · ' + Math.round(this.post.full * detail.res * 100) + '%'; /* (how sharp: of each side of the screen, how much is drawn) */ this.fpsAcc = 0; this.fpsN = 0; }
+      if (this.fpsAcc > 0.5) { document.getElementById('fps').textContent = Math.round(this.fpsN / this.fpsAcc) + ' FPS · ' + Math.round(this.post.full * detail.res * 100) + '% · ' + (this.busyN || 0).toFixed(1) + ' ms'; /* (how sharp: of each side of the screen, how much is drawn; and how long the game's own work takes) */ this.fpsAcc = 0; this.fpsN = 0; }
     }
     { // looking down the sights costs more than not, and through a magnifier more again: allowed for before it begins
       const pl = this.player, held = pl.adsT > 0.05 && pl.held(), def = held && held.kind === 'weapon' ? WEAPONS_MOD.WEAPONS[held.id] : null;
       this.perf.aim(!def ? 0 : def.pip || (def.mag3 && (pl.magOn || pl.flip)) ? 2 : 1);
     }
-    if (this.state === 'play' && !idle) this.perf.frame(rawDt, this.beat.due, this.busy || 0); else this.perf.clear(20);
+    if (this.state === 'play' && !idle) this.perf.frame(rawDt, Math.max(this.beat.due, 1000 / 60), this.busy || 0); else this.perf.clear(20);
     this.frameN = (this.frameN || 0) + 1; if (this.warmer && !(this.state === 'menu' && !this.stage.on)) this.warmer.take();
-    if (this.frameN % this.perf.cur.shadow === 0) this.sun.shadow.needsUpdate = true;
+    if ((this.shadeT = (this.shadeT || 0) + rawDt) > this.perf.cur.shadow / 60 - 0.004) { this.shadeT = 0; this.sun.shadow.needsUpdate = true; } // (by the clock: a fast screen gains nothing from more)
     const input = this.input;
     if (this.touch) this.touch.update();
     if (this.state === 'menu') {
@@ -1000,7 +995,7 @@ class Game {
 
 try {
   const t0 = performance.now();
-  await new Game().boot();
+  const game = new Game(); await game.boot(); if (/[?&]bench\b/.test(location.search)) (await import('./bench.js')).bench(game);
   window.__bootMs = Math.round(performance.now() - t0);
 } catch (e) {
   // Most likely WebGL is unavailable (disabled GPU acceleration, very old browser).

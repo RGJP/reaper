@@ -5,6 +5,7 @@
 // It is dark down there, so the lamps are the light: what each surface gets of them is worked out once, vertex by vertex, and
 // costs nothing to draw. Nothing of this is drawn at all unless the player is under water near it.
 import * as THREE from 'three';
+import { SHINE } from './look.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as P from './props.js';
 import { fin, skin } from './portparts.js';
@@ -50,13 +51,13 @@ const deepMat = weathered(new THREE.MeshLambertMaterial({ vertexColors: true }))
 
 // ---- lights seen as lights: soft points, and everything a blast throws up ----
 const fxU = { uTime: { value: 0 }, uFar: { value: 40 }, uPx: { value: 900 }, uOn: { value: [1, 1, 1, 1, 1, 1, 1, 1] } };
-const add = { transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending };
+const add = { transparent: true, depthWrite: false, fog: false, ...SHINE };
 const haloMat = new THREE.ShaderMaterial({ ...add, uniforms: fxU,
   vertexShader: `attribute vec3 tint; attribute vec3 how; uniform float uTime, uFar, uPx; uniform float uOn[8]; varying vec3 vC;
     void main() { vec4 v = viewMatrix * vec4(position, 1.0); float d = length(v.xyz), k = uOn[int(how.y + 0.5)];
       if (how.z > 2.5) k *= step(0.5, fract(uTime * 0.9 + how.z)); else if (how.z > 1.5) k *= 0.45 + 0.55 * sin(uTime * 4.0 + position.x); else if (how.z > 0.5) k *= 0.55 + 0.45 * step(0.13, fract(sin(floor(uTime * 11.0) + position.z) * 437.5)) * step(0.2, fract(uTime * 0.37 + position.x));
       vC = tint * k * (1.0 - smoothstep(uFar * 0.2, uFar * 1.5, d)) * smoothstep(0.25, 1.2, d); gl_Position = projectionMatrix * v; vec4 near = projectionMatrix * vec4(v.xyz * (1.0 - min(0.6, 2.0 / max(d, 0.4))), 1.0); gl_Position.z = near.z / near.w * gl_Position.w; /* (its depth a little nearer than it is, or the wall behind cuts it off along a straight line) */ gl_PointSize = k < 0.01 ? 0.0 : clamp(uPx * how.x / max(d, 0.4), 1.0, 260.0); }`,
-  fragmentShader: 'varying vec3 vC; void main() { float r = length(gl_PointCoord - 0.5) * 2.0, g = max(1.0 - r, 0.0); gl_FragColor = vec4(vC * (g * g * 0.55 + smoothstep(0.82, 1.0, g) * 1.2), 1.0); }' });
+  fragmentShader: 'varying vec3 vC; void main() { float r = length(gl_PointCoord - 0.5) * 2.0, g = max(1.0 - r, 0.0); gl_FragColor = vec4(vC * (g * g * 0.55 + smoothstep(0.82, 1.0, g) * 1.2), 1.0);\n#include <finish_light>\n}' });
 const HAZE = { value: new THREE.Color() };
 const burstMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { ...fxU, uHaze: HAZE },
   vertexShader: `attribute vec3 go; attribute vec4 how; uniform float uTime, uFar, uPx; varying float vK, vA, vT;
@@ -67,7 +68,9 @@ const burstMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false
       gl_Position = projectionMatrix * v; gl_PointSize = vA <= 0.0 ? 0.0 : clamp(uPx * s / max(d, 0.4), 1.0, how.w > 1.5 ? 230.0 : 40.0); }`,
   fragmentShader: `uniform vec3 uHaze; varying float vK, vA, vT; void main() { vec2 q = gl_PointCoord * 2.0 - 1.0; float r = length(q); if (vK > 1.5) { float g = max(1.0 - r, 0.0); vec3 c = mix(uHaze * 1.5 + vec3(0.03, 0.028, 0.02), vec3(1.0, 0.45, 0.12), max(0.0, 1.0 - vT * 9.0)); float a = g * vA * 0.42; gl_FragColor = vec4(c * a, a); }
       else if (vK > 0.5) { float g = max(1.0 - r, 0.0); gl_FragColor = vec4(vec3(1.0, 0.55, 0.2) * g * vA * 2.0, 0.0); }
-      else { float rim = smoothstep(0.4, 0.9, r) * (1.0 - smoothstep(0.9, 1.0, r)), hi = 1.0 - smoothstep(0.0, 0.4, length(q + vec2(0.35, 0.4))); float a = (0.1 + rim * 0.6 + hi * 0.6) * vA * step(r, 1.0); gl_FragColor = vec4((uHaze * 2.0 + 0.22 + hi * 0.4) * a, a * 0.5); } }` });
+      else { float rim = smoothstep(0.4, 0.9, r) * (1.0 - smoothstep(0.9, 1.0, r)), hi = 1.0 - smoothstep(0.0, 0.4, length(q + vec2(0.35, 0.4))); float a = (0.1 + rim * 0.6 + hi * 0.6) * vA * step(r, 1.0); gl_FragColor = vec4((uHaze * 2.0 + 0.22 + hi * 0.4) * a, a * 0.5); }
+#include <finish_light>
+}` });
 // What a blast does under water. There is no fireball: a flash, then a lumpy ball of gas in a skin of foam, thrown wide in a
 // sixth of a second, crushed back by the water, swelling once more, and torn apart into a boiling cloud that climbs.
 const premul = { transparent: true, depthWrite: false, fog: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
@@ -98,7 +101,7 @@ const ballMat = () => new THREE.ShaderMaterial({ ...premul, uniforms: { ...fxU, 
       #include <colorspace_fragment>
       gl_FragColor = vec4(gl_FragColor.rgb * k, k); }` });
 const flashMat = () => new THREE.ShaderMaterial({ ...add, depthTest: false, uniforms: { ...fxU, k: { value: 0 }, uS: { value: 1 } }, vertexShader: 'uniform float uS, uFar; varying vec2 vQ; varying float vD; void main() { vec4 v = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); vD = exp(-length(v.xyz) / uFar); v.xy += position.xy * uS; vQ = position.xy; gl_Position = projectionMatrix * v; }',
-  fragmentShader: 'uniform float k; varying vec2 vQ; varying float vD; void main() { float r = length(vQ), g = max(1.0 - r, 0.0); gl_FragColor = vec4((vec3(1.0, 0.86, 0.62) * pow(g, 7.0) * 5.0 + vec3(0.55, 0.62, 0.55) * g * g * 0.5) * k * vD, 1.0); }' });
+  fragmentShader: 'uniform float k; varying vec2 vQ; varying float vD; void main() { float r = length(vQ), g = max(1.0 - r, 0.0); gl_FragColor = vec4((vec3(1.0, 0.86, 0.62) * pow(g, 7.0) * 5.0 + vec3(0.55, 0.62, 0.55) * g * g * 0.5) * k * vD, 1.0);\n#include <finish_light>\n}' });
 
 // ---- building it ----
 class Kit {

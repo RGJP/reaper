@@ -3,13 +3,14 @@
 // it is wrecked the base cannot sound the alarm (no siren, no reinforcements, no helicopter). Shoot it
 // while it is wailing and the siren dies with it.
 import * as THREE from 'three';
+import { SHINE } from './look.js';
 import { softGlow, LIGHT_MATS } from './lamps.js';
 import { LANE } from './bases.js';
 import { POLE, alarmShapes } from './alarmpost.js';
 import { lodded } from './lod.js';
 import { vertexMat } from './merge.js';
 
-let glow = null; const soft = () => { if (!glow) LIGHT_MATS.add(glow = new THREE.SpriteMaterial({ map: softGlow(), color: '#ff2a12', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })); return glow; };
+let glow = null; const soft = () => { if (!glow) LIGHT_MATS.add(glow = new THREE.SpriteMaterial({ map: softGlow(), color: '#ff2a12', ...SHINE, depthWrite: false, transparent: true, fog: false })); return glow; };
 
 const RING = 60; // the siren goes on at least this long, and then for as long as they are fighting or hunting him
 export class Alarms {

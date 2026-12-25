@@ -23,7 +23,7 @@ const running = (base) => new THREE.ShaderMaterial({
     #include <fog_pars_fragment>
     void main() {
       vec3 d = vW - uEng.xyz; float e = exp(-dot(d, d) / (uEng.w * uEng.w)), q = mix(uBase, 1.15, e) * (0.74 + 0.26 * abs(normalize(vN).z)) * (0.86 + 0.14 * smoothstep(0.0, 0.25, dot(vC, vec3(0.333))));
-      gl_FragColor = vec4(vec3(min(1.0, q * (0.26 + 0.74 * uK))), 1.0);
+      gl_FragColor = vec4(LENS(vec3(min(1.0, q * (0.26 + 0.74 * uK)))), 1.0);
       #include <fog_fragment>
     }`,
 });

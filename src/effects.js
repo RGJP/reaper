@@ -1,5 +1,6 @@
 // Tracers, muzzle flashes, debris, smoke and bullet holes (all pooled).
 import * as THREE from 'three';
+import { SHINE } from './look.js';
 import { noiseMap } from './surface.js';
 import { printMesh } from './bootprint.js';
 
@@ -67,7 +68,7 @@ export class Effects {
     }
     this.ti = 0;
     // the streaks of rounds in flight, placed afresh every frame (see updateRounds in weapons.js)
-    this.tracerHot = new THREE.MeshBasicMaterial({ color: 0xffb070, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending });
+    this.tracerHot = new THREE.MeshBasicMaterial({ color: 0xffb070, transparent: true, opacity: 0.9, depthWrite: false, ...SHINE });
     this.streaks = [];
     for (let i = 0; i < 48; i++) { const m = new THREE.Mesh(tg, this.tracerMat); m.visible = false; m.frustumCulled = false; scene.add(m); this.streaks.push(m); }
     this.sn = 0;
@@ -136,7 +137,7 @@ export class Effects {
     // casts no light, so firing never brightens the surroundings.
     const flame = new THREE.LatheGeometry([[0, 0], [0.035, 0.03], [0.05, 0.08], [0.03, 0.16], [0, 0.27]].map(([x, y]) => new THREE.Vector2(x, y)), 7);
     flame.rotateX(-Math.PI / 2); // points down the barrel (-Z)
-    const flameMat = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false });
+    const flameMat = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, ...SHINE, depthWrite: false });
     const outer = flameMat(0xff9a3c, 0.6), inner = flameMat(0xffe9b0, 0.9);
     this.flashes = [];
     for (let i = 0; i < 16; i++) {

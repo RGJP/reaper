@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32 } from './util.js';
 import { PHONE, detail } from './perf.js';
-import { LAY, SURF_GLSL, surfUniforms } from './surface.js';
+import { LAY, SURF_GLSL, fetchNative, native, surfUniforms } from './surface.js';
 
 // ---------------- textures ----------------
 // The sheet every plant is cut from: photographed twigs, leaves, fronds and grass (scripts/bake_plants.py), as
@@ -24,7 +24,14 @@ export async function readSheet(url) {
   const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext();
   return { data: px, width: w, height: h };
 }
+// Put into a sheet that is already in use everywhere, as its chip reads it (surface.js)
+export async function nativeSheet(t, url, w, h) {
+  if (!native()) return false; let mips; try { mips = await fetchNative(url, w, h, 1, 5); } catch (e) { console.warn(e); return false; }
+  t.dispose(); t.isDataTexture = false; t.isCompressedTexture = true; t.mipmaps = mips; t.image = { width: w, height: h }; t.format = THREE.RGBA_ASTC_5x5_Format; t.generateMipmaps = false; t.flipY = false; t.unpackAlignment = 4;
+  t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true; return true;
+}
 export async function loadPlants(base = './') {
+  if (await nativeSheet(sheet, `${base}surf/plants.astc`, 1024, 1024)) return true;
   try { const im = await readSheet(`${base}surf/plants.webp`); sheet.dispose(); sheet.image = im; sheet.needsUpdate = true; return true; } catch (e) { console.warn('plants', e); return false; }
 }
 // The trees far off are flat pictures of the near ones, taken once at load: [0] a fir, [1] a leafy tree, [2] a bush.

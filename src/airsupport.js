@@ -29,6 +29,8 @@ class Zone {
         void main() {
           float w = fwidth(vR), line = smoothstep(1.0 - max(0.035, w * 2.5) - w, 1.0 - max(0.035, w * 2.5), vR), full = 1.0 - smoothstep(k - w, k + w, vR);
           gl_FragColor = vec4(c, a * max(line * 0.85, 0.14 * step(0.0, k) + full * step(0.001, k) * 0.26));
+#include <finish_plain>
+
         }` });
     this.m = new THREE.Mesh(geo, mat); this.m.frustumCulled = false; this.m.renderOrder = 62; this.m.visible = false; g.scene.add(this.m); this.at = new THREE.Vector3(1e9, 0, 0);
   }

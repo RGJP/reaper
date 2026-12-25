@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { watch } from './lod.js';
 import { PHONE, detail } from './perf.js';
+import { DIRECT, SHINE } from './look.js';
 import { GLASS_LIGHT, Gun, HOLO_ON, RETICLE_NV } from './guns.js';
 import { WRIST, clothMaterial, handGeometry, sleeveGeometry } from './body.js';
 // thumbs laid forward along the left of the pistol's frame (points in each hand's own frame, see body.js handPart)
@@ -23,12 +24,16 @@ const MAG = 3; // the MK18's magnifier
 // magnified with it and the eyepiece's dark edge. Everything round the magnifier stays as it was.
 function pipMaterial(map) {
   return new THREE.ShaderMaterial({
+    defines: DIRECT ? { FINISHED: 1 } : {}, // (its picture has had its colours finished already)
     uniforms: { map: { value: map }, box: { value: new THREE.Vector4(0, 0, 1, 1) }, ring: { value: 30 }, px: { value: 1 }, gain: { value: 1 }, acog: { value: 0 }, retK: { value: 1 }, nv: RETICLE_NV },
     vertexShader: `varying vec2 vQ; void main() { vQ = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `#include <common>
       uniform sampler2D map; uniform vec4 box; uniform float ring, px, gain, acog, retK, nv; varying vec2 vQ;
       void main() {
-        vec3 c = texture2D(map, (gl_FragCoord.xy - box.xy) / box.zw).rgb * gain;
+        vec3 c = texture2D(map, (gl_FragCoord.xy - box.xy) / box.zw).rgb;
+        #ifndef FINISHED
+        c *= gain;
+        #endif
         float r = length(vQ);
         c *= 1.0 - smoothstep(0.8, 1.0, r); // the edge of the eyepiece falls off into its dark rim
         c *= mix(vec3(1.0), vec3(0.95, 0.98, 1.03), smoothstep(0.6, 0.95, r)); // its coating: a faint cool cast towards the edge, never light of its own (a dark night stays dark)
@@ -52,12 +57,19 @@ function pipMaterial(map) {
         }
         on *= retK; ink *= retK; // the holo's ring only shows through the magnifier once the two line up
         gl_FragColor = vec4(c, 1.0);
+        #ifndef FINISHED
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        #endif
         // the reticle on top, in the screen's own colours: lit red, never washed out; the etched marks black,
         // through night vision and thermal too (dark lines on a bright picture)
         gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.02), ink);
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(vec3(1.0, 0.1, 0.06), vec3(1.0, 0.94, 0.9), nv), on);
+        #ifdef FINISHED
+        const vec3 RED = vec3(0.933, 0.459, 0.357); // (what the finishing pass makes of the red below)
+        #else
+        const vec3 RED = vec3(1.0, 0.1, 0.06);
+        #endif
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(RED, vec3(1.0, 0.94, 0.9), nv), on);
       }`,
   });
 }
@@ -112,7 +124,7 @@ export class ViewModel {
     this.flame = new THREE.Group(); this.flame.visible = false; this.scene.add(this.flame);
     const fg = new THREE.LatheGeometry([[0, 0], [0.03, 0.03], [0.04, 0.07], [0.02, 0.14], [0, 0.22]].map(([x, y]) => new THREE.Vector2(x, y)), 7); fg.rotateX(-Math.PI / 2);
     for (const [color, opacity, s] of [[0xff9a3c, 0.5, 1], [0xffe9b0, 0.8, 0.55]]) {
-      const m = new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false }));
+      const m = new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, ...SHINE, depthWrite: false }));
       m.scale.setScalar(s); this.flame.add(m);
     }
     this.flameT = 0;
@@ -126,7 +138,7 @@ export class ViewModel {
     this.kick = 0; this.kickV = 0; this.swayX = 0; this.swayY = 0; this.bob = 0; this.ejectIn = -1;
     // the magnifier's picture: a camera at three times the zoom, drawn into a small square behind the lens
     this.pipCam = new THREE.PerspectiveCamera(20, 1, 0.1, 3000);
-    this.pipRT = new THREE.WebGLRenderTarget(16, 16, this.g.post.kind); // (a buffer of the world's own kind: for any other, a phone's driver makes everything ready all over again as it first comes into the lens)
+    this.pipRT = this.g.post.glass(); // (a buffer of the world's own kind: for any other, a phone's driver makes everything ready all over again as it first comes into the lens)
     this.pipMat = pipMaterial(this.pipRT.texture);
     this.holo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), holoMaterial()); this.holo.frustumCulled = false; this.holoScene = new THREE.Scene(); this.holoScene.add(this.holo);
   }
@@ -331,7 +343,7 @@ export class ViewModel {
     pc.setViewOffset(W, H, cx - rad, H - cy - rad, rad * 2, rad * 2);
     pc.position.copy(cam.position); pc.quaternion.copy(cam.quaternion); pc.updateProjectionMatrix(); pc.updateMatrixWorld();
     pc.layers.mask = cam.layers.mask;
-    const prevRT = r.getRenderTarget(); r.setRenderTarget(this.pipRT); r.clear(); r.render(this.g.scene, pc); r.setRenderTarget(prevRT);
+    const prevRT = r.getRenderTarget(); this.g.postOn(); this.g.post.tune(true, n, n); r.setRenderTarget(this.pipRT); r.clear(); r.render(this.g.scene, pc); r.setRenderTarget(prevRT);
     u.box.value.set(cx - rad, cy - rad, rad * 2, rad * 2);
     u.ring.value = Math.tan(0.0115 * MAG) / half * H / 2; // the holo's ring, three times larger
     u.acog.value = this.pipAcog; u.retK.value = this.pipRet;

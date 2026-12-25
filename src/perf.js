@@ -26,7 +26,7 @@ const WINDOW = 45;   // frames looked back on
 const MISSES = 3;    // late ones among them that mean it is too much (one or two are only hitches)
 const WAIT = 45;     // smooth seconds before trying one step up again; four times as long each time that turns out too much, as finding out costs frames
 const QUICK = 6;     // the same on a device not yet known, until the first step that is too much
-const KEY = 'reaper-pace3';
+const KEY = 'reaper-pace4';
 
 export class Perf {
   constructor(onChange) { this.onChange = onChange; this.late = new Float32Array(WINDOW); this.mode = 0; this.begin = 0; this.soft = false; this.spanT = this.spanN = this.well = 0; this.back = BACK; this.sharpAt = -99; this.reset(); }
@@ -87,15 +87,14 @@ export class Perf {
   }
 }
 
-// When to draw. A 120 Hz screen asks for a frame twice as often as the game means to make one: every other is let go by, so
-// that they come evenly, and the phone stays cool enough to keep it up. (A 90 Hz screen gets its 90: 60 does not go into it.)
+// When to draw: every time the screen asks for a frame, 120 times a second on a 120 Hz one. (Asked for 2026-12-25; it used to be held to 60.)
 export class Beat {
   constructor() { this.gaps = new Float32Array(30).fill(1000 / 60); this.i = 0; this.at = this.last = 0; this.due = 1000 / 60; }
   // t: the time the browser gives the frame, in ms; rest: 2 for half the rate (paused). True if this one is to be drawn
   tick(t, rest = 1) {
     const g = t - this.at; this.at = t; if (g > 3) this.gaps[this.i++ % 30] = g;
     let m = 1000 / 60; for (const q of this.gaps) if (q < m) m = q; // from one refresh of the screen to the next
-    this.due = Math.max(1, Math.floor(1000 / 60 / m + 0.15)) * m;
+    this.due = m;
     if (t - this.last < this.due * rest - m * 0.5) return false;
     this.last = t; return true;
   }

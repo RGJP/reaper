@@ -3,7 +3,7 @@
 // (scripts/bake_desert.py). Each is drawn as a light mesh close by and as its own picture further off, like the trees
 // (World.tend); no two stand the same: each has its own height, spread, lean, turn and shade.
 import * as THREE from 'three';
-import { GUST_GLSL, readSheet, thin } from './flora.js';
+import { GUST_GLSL, nativeSheet, readSheet, thin } from './flora.js';
 import { PLANTS } from './desertdata.js';
 import { fbm, mulberry32 } from './util.js';
 
@@ -13,8 +13,8 @@ for (const g of geos) { g.boundingSphere = ball(); for (const [k, n] of [['posit
 // Fetches their shapes and pictures (while the island is built).
 export async function loadDesert(base = './') {
   try {
-    const [im, bin] = await Promise.all([readSheet(`${base}surf/desert.webp`), fetch(`${base}surf/desert.bin`).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })]);
-    sheet.dispose(); sheet.image = im; sheet.colorSpace = THREE.SRGBColorSpace; sheet.magFilter = THREE.LinearFilter; sheet.minFilter = THREE.LinearMipmapLinearFilter; sheet.generateMipmaps = true; sheet.anisotropy = 4; sheet.needsUpdate = true;
+    const [im, bin] = await Promise.all([nativeSheet(sheet, `${base}surf/desert.astc`, 2048, 1536).then((ok) => (ok ? null : readSheet(`${base}surf/desert.webp`))), fetch(`${base}surf/desert.bin`).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })]);
+    if (im) { sheet.dispose(); sheet.image = im; sheet.colorSpace = THREE.SRGBColorSpace; sheet.magFilter = THREE.LinearFilter; sheet.minFilter = THREE.LinearMipmapLinearFilter; sheet.generateMipmaps = true; sheet.anisotropy = 4; sheet.needsUpdate = true; } else sheet.anisotropy = 2;
     PLANTS.forEach(({ v, i, at }, k) => {
       const P = new Int16Array(bin, at, v * 4), N = new Int8Array(bin, at + v * 8, v * 4), C = new Uint8Array(bin, at + v * 12, v * 4), U = new Uint16Array(bin, at + v * 16, v * 2), X = new Uint16Array(bin, at + v * 20, i);
       const p = new Float32Array(v * 3), n = new Float32Array(v * 3), c = new Float32Array(v * 3), u = new Float32Array(v * 2), f = new Float32Array(v);

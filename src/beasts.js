@@ -228,7 +228,7 @@ export function coatMaterial() {
         reflectedLight.indirectDiffuse += (diffuseColor.rgb * hemisphereLights[0].skyColor * 0.25 + reflectedLight.directDiffuse * 0.6) * rim; }
       #endif
       ` + SHEEN_GLSL)
-      .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.74 + 0.1 * vNormal.z), uHeat);\n #ifdef USE_FOG\n gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor * uHeat);\n #endif');
+      .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n gl_FragColor.rgb = mix(gl_FragColor.rgb, LENS(vec3(0.74 + 0.1 * vNormal.z)), uHeat);\n #ifdef USE_FOG\n gl_FragColor.rgb = mix(gl_FragColor.rgb, FOG_COLOR, fogFactor * uHeat);\n #endif');
   };
   return m;
 }

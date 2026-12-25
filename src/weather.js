@@ -145,7 +145,9 @@ class Rain {
           vA = on * edge * smoothstep(0.5, 2.0, -mv.z) * uSee;
           gl_Position = projectionMatrix * mv;
         }`,
-      fragmentShader: `varying float vA; uniform float uLight; void main() { if (vA < 0.01) discard; gl_FragColor = vec4(vec3(0.78, 0.82, 0.86) * max(uLight, 0.25), vA); }`,
+      fragmentShader: `varying float vA; uniform float uLight; void main() { if (vA < 0.01) discard; gl_FragColor = vec4(vec3(0.78, 0.82, 0.86) * max(uLight, 0.25), vA);
+#include <finish_plain>
+ }`,
     }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 62; scene.add(this.mesh);
     this.k = 0;

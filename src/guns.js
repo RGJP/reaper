@@ -137,6 +137,8 @@ function sightMaterial(kind) {
         float edge = tube > 0.5 ? dot(vQ, vQ) : max(abs(vQ.x), abs(vQ.y));
         float g = 0.03 + 0.06 * smoothstep(0.7, 1.0, edge), on = min(1.0, lit + halo);
         gl_FragColor = vec4(mix(vec3(0.35, 0.5, 0.62) * amb, mix(vec3(1.0, 0.07, 0.04), vec3(1.0, 0.94, 0.9), nv), on), max(g, on));
+#include <finish_plain>
+
       }`,
   });
 }
@@ -302,6 +304,8 @@ function glassMaterial() {
         float soft = pow(max(0.0, dot(r, normalize(vec3(-0.3, 0.75, 0.6)))), 5.0); // a broad, soft window of sky across it
         vec3 c = mix(vec3(0.10, 0.14, 0.26), env, 0.3 + 0.7 * f) + soft * vec3(0.35, 0.4, 0.45) + glint;
         gl_FragColor = vec4(c * amb, 0.17 + 0.6 * f + 0.22 * soft + 0.7 * glint);
+#include <finish_plain>
+
       }`,
   });
 }

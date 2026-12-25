@@ -3,6 +3,7 @@
 // fuel depot, an earth-covered munitions bunker, quarters and a motor pool, inside a fence topped with concertina wire. It is one of
 // Corvane's sites (bases.js), laid out by hand like the harbour: metres from its middle, x east, z south. The road comes in from the south.
 import * as THREE from 'three';
+import { SHINE } from './look.js';
 import * as A from './aircraft.js';
 import { AIRBASE } from './story.js';
 import { bakeGeometry, vertexMat } from './merge.js';
@@ -199,7 +200,7 @@ export class Searchlights {
     const E = p.base.edge, pt = new THREE.BufferGeometry(), fl = new THREE.BufferGeometry(), at = [], col = [], P2 = [], C2 = [], U = [], I = [];
     E.forEach((e, i) => { const c = e.end ? [0.35, 1, 0.5] : [1, 0.93, 0.76]; at.push(e.x, e.y + 0.2, e.z); col.push(...c); for (const [u, v] of [[-1, 1], [1, 1], [1, -1], [-1, -1]]) { P2.push(e.x + u * 2.2, e.y + 0.06, e.z + v * 2.2); U.push(u / 2 + 0.5, v / 2 + 0.5); C2.push(...c); } I.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3); });
     const A = (g, k, d, n) => g.setAttribute(k, new THREE.Float32BufferAttribute(d, n)); A(pt, 'position', at, 3); A(pt, 'color', col, 3); A(fl, 'position', P2, 3); A(fl, 'color', C2, 3); A(fl, 'uv', U, 2); fl.setIndex(I);
-    const o = { map: glow(), vertexColors: true, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }, a = new THREE.Points(pt, new THREE.PointsMaterial({ ...o, size: 0.8 })), b = new THREE.Mesh(fl, new THREE.MeshBasicMaterial({ ...o, opacity: 0.35, polygonOffset: true, polygonOffsetFactor: -4 }));
+    const o = { map: glow(), vertexColors: true, ...SHINE, depthWrite: false, transparent: true, fog: false }, a = new THREE.Points(pt, new THREE.PointsMaterial({ ...o, size: 0.8 })), b = new THREE.Mesh(fl, new THREE.MeshBasicMaterial({ ...o, opacity: 0.35, polygonOffset: true, polygonOffsetFactor: -4 }));
     a.renderOrder = 64; LIGHT_MATS.add(a.material); LIGHT_MATS.add(b.material); const g = new THREE.Group(); g.add(a, b); this.g.scene.add(g); return { p, g };
   }
   // where a searchlight falls: a patch of light laid over the ground, longer the lower it looks
@@ -208,7 +209,7 @@ export class Searchlights {
     for (let v = 0; v <= n; v++) for (let u = 0; u <= n; u++) { const s = (u / n - 0.5) * 11, t = (v / n - 0.5) * 11 * long, X = x + fx * t - fz * s, Z = z + fz * t + fx * s; P.setXYZ(i++, X, W.heightAt(X, Z) + 0.12, Z); } P.needsUpdate = true;
   }
   make() {
-    this.made = true; const box = grpHead(), pm = new THREE.MeshBasicMaterial({ map: glow(), color: '#dfe8ff', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 }); LIGHT_MATS.add(pm);
+    this.made = true; const box = grpHead(), pm = new THREE.MeshBasicMaterial({ map: glow(), color: '#dfe8ff', ...SHINE, depthWrite: false, transparent: true, opacity: 0.6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 }); LIGHT_MATS.add(pm);
     for (const p of this.g.world.pois) if (p.base && p.base.edge) this.runs.push(this.edges(p));
     this.list.forEach((l, i) => { l.b = beam({ haze: 26, spread: 0.06, w: 0.22, range: 130, angle: 0.1, power: 1100, bright: 1.3, lens: 7 }); l.b.position.set(l.x, l.y, l.z); l.b.rotation.order = 'YXZ'; l.t = i * 7.3; this.g.scene.add(l.b); l.head = new THREE.Mesh(box, vertexMat); l.head.rotation.order = 'YXZ'; this.g.scene.add(l.head); l.pool = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 8, 8), pm); l.pool.frustumCulled = false; this.g.scene.add(l.pool); });
   }

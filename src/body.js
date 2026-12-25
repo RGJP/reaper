@@ -97,7 +97,7 @@ export function soldierMaterial(kind) {
       #endif
       ` + SHEEN_GLSL)
       // through a thermal sight a body glows white whatever the light: bare skin hottest, then clothing
-      .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(mix(1.0, 0.8, vCam)) * (0.93 + 0.07 * vNormal.z), uHeat);\n #ifdef USE_FOG\n gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor * uHeat);\n #endif');
+      .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n gl_FragColor.rgb = mix(gl_FragColor.rgb, LENS(vec3(mix(1.0, 0.8, vCam)) * (0.93 + 0.07 * vNormal.z)), uHeat);\n #ifdef USE_FOG\n gl_FragColor.rgb = mix(gl_FragColor.rgb, FOG_COLOR, fogFactor * uHeat);\n #endif');
   };
   return (mats[kind] = roomLit(m));
 }

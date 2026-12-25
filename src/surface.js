@@ -77,6 +77,14 @@ async function unpackHere(urls, size) {
   });
   return data;
 }
+// The same pictures in the form a phone's graphics chip reads as they are (scripts/bake_astc.py): a ninth of the memory and of the
+// traffic to it, sharp at a distance without being worked out again, and nothing to unpack. native: can this device read them?
+let astc; export function native() { if (astc === undefined) { const c = document.createElement('canvas').getContext('webgl2'); astc = !!(c && c.getExtension('WEBGL_compressed_texture_astc')); const x = c && c.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); } return astc; }
+export async function fetchNative(url, w, h, layers, block) {
+  const r = await fetch(url); if (!r.ok) throw new Error(url); const data = new Uint8Array(await r.arrayBuffer()), mips = []; let at = 0;
+  for (;;) { const n = Math.ceil(w / block) * Math.ceil(h / block) * 16 * layers; mips.push({ data: data.subarray(at, at + n), width: w, height: h }); at += n; if (w === 1 && h === 1) break; w = Math.max(1, w >> 1); h = Math.max(1, h >> 1); }
+  if (at !== data.length) throw new Error('size of ' + url); return mips;
+}
 export async function loadSurfaces(base = './', small = false) {
   const load = async (set, tag, suffix, size, srgb) => {
     const urls = set.map((_, i) => new URL(`${base}surf/${tag}${i}${suffix}.webp`, document.baseURI).href), data = (await unpack(urls, size)) || (await unpackHere(urls, size));
@@ -87,6 +95,14 @@ export async function loadSurfaces(base = './', small = false) {
     t.needsUpdate = true;
     return t;
   };
+  if (native()) try {
+    const get = async (name, size, layers, block, srgb) => {
+      const t = new THREE.CompressedArrayTexture(await fetchNative(`${base}surf/${name}.astc`, size, size, layers, block), size, size, layers, block === 5 ? THREE.RGBA_ASTC_5x5_Format : THREE.RGBA_ASTC_6x6_Format);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = srgb ? 4 : 1; if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+      t.onUpdate = () => { for (const m of t.mipmaps) m.data = null; t.onUpdate = null; }; t.needsUpdate = true; return t;
+    };
+    [surfA.value, surfN.value, fineA.value, fineN.value] = await Promise.all([get('s', 1024, SURF.length, 6, true), get('sn', 512, SURF.length, 5, false), get('f', 512, FINE.length, 6, true), get('fn', 512, FINE.length, 5, false)]); return true;
+  } catch (e) { console.warn('native surfaces', e); }
   try { [surfA.value, surfN.value, fineA.value, fineN.value] = await Promise.all([load(SURF, '', '', small ? 512 : 1024, true), load(SURF, '', 'n', small ? 256 : 512, false), load(FINE, 'f', '', small ? 256 : 512, true), load(FINE, 'f', 'n', small ? 256 : 512, false)]); return true; } catch (e) { console.warn('surfaces', e); return false; }
 }
 export const SURF_GLSL = `

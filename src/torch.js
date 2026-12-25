@@ -2,6 +2,7 @@
 // lens where the air catches it, a glare when it is turned on you, and above all the place it points at lit up, with a
 // tight bright spot in a wide dim spill. That light is real: a few spotlights, lent to whichever lamps matter most.
 import * as THREE from 'three';
+import { SHINE } from './look.js';
 import { seeThrough } from './physics.js';
 import { noiseMap } from './surface.js';
 import { PHONE } from './perf.js';
@@ -34,7 +35,7 @@ const clock = { value: 0 };
 let hazeMat = null, glareMat = null, lensMat = null, lensGeo = null, strip = null, quad = null;
 export const torchMats = (t) => [hazeMat, glareMat, t.glows.air.material, t.glows.glare.material];
 function make() {
-  const add = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false };
+  const add = { transparent: true, depthWrite: false, ...SHINE, side: THREE.DoubleSide, fog: false };
   // a ribbon along the light's axis, always turned flat to the eye: soft at its sides, bright at the lens, soon gone
   hazeMat = new THREE.ShaderMaterial({ ...add,
     uniforms: { uLen: { value: 3 }, uHaze: { value: 2 }, uSpread: { value: 0.2 }, uW: { value: 0.03 }, uPow: { value: 1 }, uAir: TORCH_AIR, uT: clock, uNoise: { value: noiseMap } },
@@ -44,13 +45,15 @@ function make() {
     fragmentShader: `uniform float uLen, uHaze, uPow, uAir, uT; uniform sampler2D uNoise; varying vec2 vQ; varying float vD, vE;
       void main() { float side = exp(-vQ.x * vQ.x * 4.2) - 0.015, n = texture2D(uNoise, vec2(vD * 0.16 - uT * 0.05, vQ.x * 0.12 + uT * 0.013)).r;
         float a = max(side, 0.0) * exp(-vD / uHaze * 1.9) / (1.0 + vD * 1.1 / uHaze) * (1.0 - smoothstep(uLen * 0.7, uLen, vD)) * (0.55 + 0.9 * n) * vE;
-        gl_FragColor = vec4(vec3(0.86, 0.93, 1.0) * a * uPow * uAir * 0.55, 1.0); }` });
+        gl_FragColor = vec4(vec3(0.86, 0.93, 1.0) * a * uPow * uAir * 0.55, 1.0);
+#include <finish_light>
+ }` });
   // the lens seen head on: a hard point with a bloom about it, fading away as it turns aside
   glareMat = new THREE.ShaderMaterial({ ...add, uniforms: { uPow: { value: 1 } },
     vertexShader: `uniform float uPow; varying vec2 vQ; varying float vF;
       void main() { vec3 o = (modelViewMatrix * vec4(0.0, 0.0, -0.02, 1.0)).xyz, ax = normalize((modelViewMatrix * vec4(0.0, 0.0, -1.0, 0.0)).xyz); float f = max(dot(ax, normalize(-o)), 0.0), d = length(o); vF = 0.12 + 0.35 * f * f + 1.6 * pow(f, 14.0); vQ = position.xy;
         o += normalize(-o) * 0.12; o.xy += position.xy * (0.1 + 0.26 * f + 1.1 * pow(f, 14.0)) * (0.6 + d * 0.035) * sqrt(uPow); gl_Position = projectionMatrix * vec4(o, 1.0); }`,
-    fragmentShader: 'varying vec2 vQ; varying float vF; void main() { float r = length(vQ); float a = exp(-r * r * 60.0) * 2.4 + exp(-r * 5.5) * 0.5 * (1.0 - smoothstep(0.6, 1.0, r)); gl_FragColor = vec4(vec3(0.92, 0.96, 1.0) * a * vF, 1.0); }' });
+    fragmentShader: 'varying vec2 vQ; varying float vF; void main() { float r = length(vQ); float a = exp(-r * r * 60.0) * 2.4 + exp(-r * 5.5) * 0.5 * (1.0 - smoothstep(0.6, 1.0, r)); gl_FragColor = vec4(vec3(0.92, 0.96, 1.0) * a * vF, 1.0);\n#include <finish_light>\n}' });
   lensMat = new THREE.MeshBasicMaterial({ color: '#f6f9ff' }); lensGeo = new THREE.SphereGeometry(0.02, 8, 6);
   const P = [], I = [], N = 12; for (let i = 0; i <= N; i++) { P.push(-1, i / N, 0, 1, i / N, 0); if (i < N) { const a = i * 2; I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
   strip = new THREE.BufferGeometry(); strip.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); strip.setIndex(I); quad = new THREE.PlaneGeometry(2, 2);
@@ -78,7 +81,7 @@ export function airs(list) {
     for (const k of strip.index.array) I.push(k + i * n); m.layers.mask = 0; // (there still, to lend its light: Torches)
   });
   g.setAttribute('position', new THREE.BufferAttribute(Q, 3)); g.setAttribute('from', new THREE.BufferAttribute(O, 3)); g.setAttribute('way', new THREE.BufferAttribute(A, 3)); g.setAttribute('lit', new THREE.BufferAttribute(L, 2)); g.setIndex(I);
-  const swapped = (s, l) => l.reduce((t, [a, b]) => { if (!t.includes(a)) console.error('airs', a); return t.replace(a, b); }, s), mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
+  const swapped = (s, l) => l.reduce((t, [a, b]) => { if (!t.includes(a)) console.error('airs', a); return t.replace(a, b); }, s), mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, ...SHINE, side: THREE.DoubleSide, fog: false,
     uniforms: { uHaze: { value: u0.haze }, uSpread: { value: u0.spread }, uW: { value: u0.w }, uAir: TORCH_AIR, uT: clock, uNoise: { value: noiseMap } },
     vertexShader: swapped(hazeMat.vertexShader, [['uniform float uLen, uSpread, uW;', 'uniform float uSpread, uW; attribute vec3 from, way; attribute vec2 lit; varying vec2 vL;'], ['(modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0))', '(viewMatrix * vec4(from, 1.0))'], ['(modelViewMatrix * vec4(0.0, 0.0, -1.0, 0.0))', '(viewMatrix * vec4(way, 0.0))'], ['* uLen;', '* lit.x; vL = lit;']]),
     fragmentShader: swapped(hazeMat.fragmentShader, [['uniform float uLen, uHaze, uPow, uAir, uT;', 'uniform float uHaze, uAir, uT; varying vec2 vL;'], ['uLen * 0.7, uLen', 'vL.x * 0.7, vL.x'], ['* uPow', '* vL.y']]) });
@@ -93,7 +96,7 @@ export class Glows {
     if (!hazeMat) make();
     const at = (n) => new THREE.InstancedBufferAttribute(new Float32Array(MOST * n), n).setUsage(THREE.DynamicDrawUsage), swapped = (s, l) => l.reduce((t, [a, b]) => { if (!t.includes(a)) console.error('glows', a); return t.replace(a, b); }, s);
     this.from = at(3); this.way = at(3); this.lit = at(4); this.wide = at(1); this.eye = at(4); // eye: where the glare sits, and how strong
-    const add = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }, geo = (g, l) => { const q = new THREE.InstancedBufferGeometry(); q.setIndex(g.index); q.setAttribute('position', g.attributes.position); for (const [k, a] of l) q.setAttribute(k, a); q.instanceCount = 0; return q; };
+    const add = { transparent: true, depthWrite: false, ...SHINE, side: THREE.DoubleSide, fog: false }, geo = (g, l) => { const q = new THREE.InstancedBufferGeometry(); q.setIndex(g.index); q.setAttribute('position', g.attributes.position); for (const [k, a] of l) q.setAttribute(k, a); q.instanceCount = 0; return q; };
     this.air = new THREE.Mesh(geo(strip, [['from', this.from], ['way', this.way], ['lit', this.lit], ['wide', this.wide]]), new THREE.ShaderMaterial({ ...add, uniforms: { uAir: TORCH_AIR, uT: clock, uNoise: { value: noiseMap } },
       vertexShader: swapped(hazeMat.vertexShader, [['uniform float uLen, uSpread, uW;', 'attribute vec3 from, way; attribute vec4 lit; attribute float wide; varying vec3 vL;'], ['(modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0))', '(viewMatrix * vec4(from, 1.0))'], ['(modelViewMatrix * vec4(0.0, 0.0, -1.0, 0.0))', '(viewMatrix * vec4(way, 0.0))'], ['* uLen;', '* lit.x; vL = lit.xyz;'], ['(uW + d * uSpread)', '(wide + d * lit.w)']]),
       fragmentShader: swapped(hazeMat.fragmentShader, [['uniform float uLen, uHaze, uPow, uAir, uT;', 'uniform float uAir, uT; varying vec3 vL;'], ['uLen * 0.7, uLen', 'vL.x * 0.7, vL.x'], ['exp(-vD / uHaze', 'exp(-vD / vL.z'], ['1.1 / uHaze', '1.1 / vL.z'], ['* uPow', '* vL.y']]) }));

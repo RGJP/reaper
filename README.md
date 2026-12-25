@@ -98,6 +98,8 @@ Ground, rock, bark, buildings, trees, ferns and grass are made from photographed
 one sheet (`src/flora.js`), the clouds are from photographed skies (`scripts/bake_sky.py`), the animals wear
 layers of photographed fibre (`src/beasts.js`), and distant trees are pictures of the near ones taken at load. The Performance
 preset loads the surfaces at half size and leaves out the finishing pass.
+Phones read the same pictures in their graphics chip's own form, ASTC (`scripts/bake_astc.py`, to be run again after any of the
+sheets changes): a ninth of the memory.
 The moon is NASA's own map of it, from the [CGI Moon Kit](https://svs.gsfc.nasa.gov/4720) (public domain; `scripts/bake_moon.py`).
 
 One sees right across the island: within about 250 m everything is drawn in full, and beyond that each 80 m square of land is one plain,
@@ -190,4 +192,6 @@ The campaign (island seed, sites cleared, single objectives done, totals) is kep
 | `src/vehicle.js` | motorbike and armoured 4x4 |
 | `src/recon.js` | drone, marking, compass |
 | `src/manual.js` | the field manual in the pause menu: everything the player can do. Keep it in step with the game |
-| `src/perf.js` | 60 fps guard: gives up sharpness, then view distance, grass and small detail, to hold the frame rate; paces fast screens |
+| `src/perf.js` | Frame-rate guard: draws as often as the screen asks (120 a second on a 120 Hz phone); gives up view distance, grass and small detail to stay smooth, and sharpness only under 40 fps |
+| `src/look.js` | On a phone the picture goes straight to the screen, and every material finishes its own colours there; `?buffer` in the address draws it the PC's way, through `src/post.js` |
+| `src/bench.js` | The measuring page, only from `?bench` in the address: where a frame's time goes on that device |
