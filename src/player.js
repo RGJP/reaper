@@ -324,19 +324,19 @@ export class Player extends Actor {
       g.hud.prompt(`<b>Space</b> Open parachute &nbsp; <b>${Math.round(alt)}</b> m`, true);
     } else {
       // canopy: always gliding ahead. A/D pull a toggle: it banks round, and the view comes round with it. W noses it over: height
-      // traded for speed, far more ahead than down, levelled out in time by itself near the ground. S hauls both toggles down: it
+      // traded for speed, well ahead and steeply down with it, levelled out in time by itself near the ground. S hauls both toggles down: it
       // all but stops in the air, and sinks slowly
       this.chuteT += dt;
       const o = Math.min(1, this.chuteT / 1.4), over = this.pos.y - Math.max(P.groundAt(this.pos.x, this.pos.z, this.pos.y + 0.5), W.waterLevel(this.pos.x, this.pos.z));
       { const w = s * 0.95 * dt * o; this.chuteYaw -= w; this.yaw -= w; } const br = f < 0 ? 1 : 0; this.toggles = [Math.max(br, s < 0 ? 0.75 : 0), Math.max(br, s > 0 ? 0.75 : 0)];
       const fx = -Math.sin(this.chuteYaw), fz = -Math.cos(this.chuteYaw);
-      const run = f > 0 ? 28 : f < 0 ? 3 : 15, sink = f > 0 ? Math.min(13, 4 + Math.max(0, over - 3) * 0.7) : f < 0 ? 1.8 : 5 + Math.abs(s) * 1.5 + (this.dropTo && !s ? 4 * clamp((over - 70) / 40, 0, 1) : 0); // (left alone, quicker down through the first of it)
+      const run = f > 0 ? 28 : f < 0 ? 3 : 15, sink = f > 0 ? Math.min(20, 4 + Math.max(0, over - 3) * 0.7) : f < 0 ? 1.8 : 5 + Math.abs(s) * 1.5 + (this.dropTo && !s ? 4 * clamp((over - 70) / 40, 0, 1) : 0); // (left alone, quicker down through the first of it)
       // dropped from the map he comes down on his spot by himself, braking too, until he pushes ahead or turns to fly it himself
       if (this.dropTo && (f > 0 || s && !f)) { if ((this.turnT += dt) > (f > 0 ? 0.12 : 0.7)) this.dropTo = null; } else this.turnT = 0;
       const T = this.dropTo; if (T) { const ox = T.x - this.pos.x, oz = T.z - this.pos.z, away = Math.hypot(ox, oz), left = over > 90 ? 18 + (over - 90) / 9 : Math.max(0.35, over / 5), v = Math.min(15, away / left) * (f < 0 ? 0.35 : 1) / (away || 1); toward(ox * v, oz * v, 12); if (away > 6 && !s) this.chuteYaw = dampAngle(this.chuteYaw, Math.atan2(-ox, -oz), 1.5, dt); }
       else toward(fx * run, fz * run, (f < 0 ? 6 : 2) + (f > 0 ? 9 : 12) * o * o);
       this.vel.y += clamp(-sink - this.vel.y, -18 * dt, 32 * dt * o); // the opening shock, then a steady descent
-      this.chutePitch = damp(this.chutePitch, f > 0 ? -0.5 * clamp((sink - 4) / 8, 0, 1) : f < 0 ? 0.24 * clamp(Math.hypot(this.vel.x, this.vel.z, this.vel.y + 1.8) / 6, 0.3, 1) : 0, 4, dt);
+      this.chutePitch = damp(this.chutePitch, f > 0 ? -0.66 * clamp((sink - 4) / 14, 0, 1) : f < 0 ? 0.24 * clamp(Math.hypot(this.vel.x, this.vel.z, this.vel.y + 1.8) / 6, 0.3, 1) : 0, 4, dt);
       this.chuteBank = damp(this.chuteBank, -s * 0.38, 3, dt);
       g.hud.prompt(`<b>A/D</b> steer &nbsp; <b>W</b> dive &nbsp; <b>S</b> brake &nbsp; <b>${Math.round(alt)}</b> m`, true);
     }
@@ -1390,7 +1390,7 @@ export class Player extends Actor {
 
     // the last rounds in each magazine are tracers: when they start to show, it is time to change it
     const res = fireWeapon(g, this, _o, dir, held, { zero: def.zero, tracer: held.id !== 'pistol' && held.mag < 3 });
-    buzz(def.scoped ? 30 : held.id === 'pistol' ? 16 : 11, { kind: 'shot', pri: 0 });
+    buzz(def.scoped ? 60 : held.id === 'pistol' ? 36 : 28, { kind: 'shot', pri: 0 });
     if (g.mate) g.mate.execute(); // the player's shot is the word for the one his teammate is holding on
     this.alertNearby(held.id);
     this.damageDealt += res.total;

@@ -649,6 +649,7 @@ class Game {
         const k = el.dataset.set;
         this.settings[k] = el.type === 'checkbox' ? el.checked : el.tagName === 'SELECT' ? el.value : parseFloat(el.value);
         this.applySettings();
+        if (k === 'haptics') buzz([220, 90, 220], { pri: 4 }); // (switched on: felt at once, or not)
       });
     }
     document.getElementById('resumeBtn').addEventListener('click', () => this.lock());
