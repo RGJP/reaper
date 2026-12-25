@@ -7,6 +7,7 @@ import { ready, simplify } from './simplify.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const lodReady = ready;
+export const lodLeft = () => waiting.size + queue.length; // simpler shapes still being made
 export const OFF = PHONE ? 0.7 : 0.45; // how far, in pixels, a simpler shape may stray from the real one (a phone's are a sixteenth of a millimetre)
 const _p = new THREE.Vector3(), _q = new THREE.Vector3(), _s = new THREE.Vector2();
 

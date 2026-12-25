@@ -91,17 +91,21 @@ export class Perf {
 // When to draw: every time the screen asks for a frame, 120 times a second on a 120 Hz one, for as long as the phone keeps that up.
 // Where it does not, an even 60 is far smoother than anything that wanders about in between, and it leaves the chip air: cool, and
 // with half its time to spare for when things get hot. After a while the full rate is tried again, more seldom each time it fails.
-const LATE = 0.12, TRY = 20, WAKE = 1; // share of late frames that means it is too much; seconds before another try; seconds a chip that has been idling along at 60 gets to pick up speed before it is judged
+const LATE = 0.12, TRY = 20, WAKE = 1, BUSY = 0.8; // share of late frames that means it is too much; seconds before another try; seconds a chip that has been idling along at 60 gets to pick up speed before it is judged
 export class Beat {
   constructor() { this.even = 1; this.n = this.lateN = this.t = this.calm = 0; this.wait = TRY; this.gaps = new Float32Array(30).fill(1000 / 60); this.i = 0; this.at = this.last = 0; this.due = 1000 / 60; }
+  // an even 60 from the very first, and the full rate only once things have settled
+  steady() { this.calmly = true; }
   // t: the time the browser gives the frame, in ms; rest: 2 for half the rate (paused). True if this one is to be drawn
   // how the last frame came out, while the game is played. dt: seconds since the one before
-  judge(dt) {
+  // busy: ms of our own work in one. Where that alone fills most of the time there is at the full rate, it is not even tried: each try is a second or two of stumbling.
+  judge(dt, busy = 0) {
     const k = Math.round(1000 / 60 / this.due); if (k < 2) { this.even = 1; return; } if (dt > 0.25) return; // (a screen of 60, or 90: every frame it asks for)
-    this.t += dt; if (this.even > 1) { if (this.t > this.wait) { this.even = 1; this.t = -WAKE; this.n = this.lateN = 0; } return; }
+    if (this.calmly) { this.calmly = false; this.even = k; this.wait = TRY; this.t = this.n = this.lateN = 0; return; }
+    this.t += dt; if (this.even > 1) { if (this.t > this.wait && busy < this.due * BUSY) { this.even = 1; this.t = -WAKE; this.n = this.lateN = 0; } return; }
     if (this.t < 0) return;
     this.n++; if (dt * 1000 > this.due * 1.4) this.lateN++; if (this.t < 1.5) return;
-    if (this.lateN > this.n * LATE) { this.even = k; this.wait = this.tried && this.calm < 10 ? Math.min(120, this.wait * 2) : TRY; this.tried = true; this.calm = 0; } else this.calm += this.t;
+    if (this.lateN > this.n * LATE) { this.even = k; this.wait = this.tried && this.calm < 10 ? Math.min(900, this.wait * 2) : TRY; this.tried = true; this.calm = 0; } else this.calm += this.t;
     this.t = this.n = this.lateN = 0;
   }
   tick(t, rest = 1) {

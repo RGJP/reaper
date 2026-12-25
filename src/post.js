@@ -3,8 +3,8 @@
 // what is brighter than white (lamps, muzzle flashes, the sun off snow and metal) at a quarter and an eighth
 // of the size and spreads it; then one pass puts it all together: the bloom, a colour grade that follows the hour,
 // the tone curve (the renderer's own, with its exposure), a light sharpen, a vignette and a faint grain.
-// Under night vision and thermal it stands aside: those have their own look (main.js setOptic). The frame is then drawn
-// just as it would be on the screen, into a plain buffer, and copied over (with the goggles' colours: see look).
+// Night vision and thermal are drawn the very same way, with the light turned up (shared.js AMP), and only finished in their own colours (look): no
+// bloom, no grade. On the Performance preset the frame is drawn just as it would be on the screen, into a plain buffer, and copied over.
 // Only a part of either buffer is drawn in, as large as the frame rate allows (detail.res, perf.js), and stretched over the
 // screen at the end: the size can change from one frame to the next, as nothing has to be made anew. (They are made as large
 // as the picture has ever been, detail.top: only a step up to a sharpness not seen before makes new ones.)
@@ -36,7 +36,7 @@ const UP = `uniform sampler2D tSrc; uniform vec2 uTexel; varying vec2 vUv;
     gl_FragColor = vec4(c / 6.0, 1.0);
   }`;
 const FINAL = `uniform sampler2D tScene, tBloom; uniform vec2 uTexel, uPart; uniform float uBloom, uTime, uSharp, uGrow, uVig, uBright;
-  uniform vec3 uLift, uGain; uniform float uSat; varying vec2 vUv;
+  uniform vec3 uLift, uGain, uTint; uniform float uSat, uGrey, uLess; varying vec2 vUv;
   // (toneMapping() and linearToOutputTexel() come with the material: toneMapped)
   float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
   vec3 at(vec2 o) { vec3 c = texture2D(tScene, min(vUv * uPart + o * uTexel, uPart - uTexel * 0.5)).rgb; return any(isnan(c)) ? vec3(0.0) : min(c, vec3(60.0)); }
@@ -72,6 +72,7 @@ const FINAL = `uniform sampler2D tScene, tBloom; uniform vec2 uTexel, uPart; uni
     // the game's own muted film grade (main.js: every material does this when drawn straight to the screen)
     gl_FragColor.rgb = mix(vec3(dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722))), gl_FragColor.rgb, 0.84) * vec3(1.0, 0.99, 0.98);
     gl_FragColor = linearToOutputTexel(gl_FragColor);
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722))), uGrey) * uTint - uLess; // (goggles)
     // the lens: corners a little darker, and a fine grain so flat areas never band
     vec2 v = vUv - 0.5; gl_FragColor.rgb *= uBright * (1.0 - uVig * dot(v, v) * 1.6);
     gl_FragColor.rgb += (hash(vUv * 1024.0 + uTime) - 0.5) * 0.012;
@@ -114,13 +115,14 @@ export class Post {
         c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), uGrey) * uTint - uLess;
         gl_FragColor = vec4(clamp(c * uBright, 0.0, 1.0), 1.0);
       }`, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uPart: { value: this.part }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uGrey: { value: 0 }, uLess: { value: 0 }, uSharp: { value: 0.22 }, uGrow: { value: 0 }, uBright: { value: 1 } });
+    for (const n of ['uTint', 'uGrey', 'uLess']) this.fin.uniforms[n] = this.copy.uniforms[n];
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.down); this.quad.frustumCulled = false;
     this.qs = new THREE.Scene(); this.qs.add(this.quad); this.qc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   }
   // The goggles' colours, worked into the copy to the screen (as filters on the page they had the phone draw the whole
   // screen over several times): white phosphor, a cool blue-white, or the thermal sight's greys.
   look(mode) {
-    const u = this.copy.uniforms, nv = mode === 'nvg', th = mode === 'thermal'; u.uGrey.value = nv || th ? 1 : 0;
+    const u = this.copy.uniforms, nv = mode === 'nvg', th = mode === 'thermal'; u.uGrey.value = nv || th ? 1 : 0; this.goggles = nv || th; this.fin.uniforms.uBloom.value = this.goggles ? 0 : 0.8;
     if (nv) u.uTint.value.set(1.162, 1.215, 1.249); else u.uTint.value.setScalar(th ? 1.08 : 1);
     u.uLess.value = nv ? 0.063 : th ? 0.04 : 0;
   }
@@ -149,6 +151,7 @@ export class Post {
     const low = Math.max(0, 1 - Math.abs(Math.min(Math.abs(h - 7), Math.abs(h - 18.5))) / 2.5); // near sunrise or sunset
     if (night) { u.uGain.value.set(0.92, 0.98, 1.1); u.uLift.value.set(0.0, 0.004, 0.012); u.uSat.value = 0.95; }
     else { u.uGain.value.set(1 + 0.08 * low, 1 + 0.01 * low, 1 - 0.07 * low - 0.02 * snow); u.uLift.value.set(0.0, 0.003, 0.008 + 0.006 * snow); u.uSat.value = 1.06 - 0.04 * snow; }
+    if (this.goggles) { u.uGain.value.set(1, 1, 1); u.uLift.value.set(0, 0, 0); u.uSat.value = 1; u.uVig.value = 0; return; }
     u.uVig.value = (look && look.vig) || 0.32;
     if (look) { u.uSat.value = look.sat; if (look.gain) u.uGain.value.set(...look.gain); if (look.lift) u.uLift.value.set(...look.lift); } // (the start screen and the opening: stage.js)
   }
@@ -160,8 +163,6 @@ export class Post {
   }
   // straight onto the screen: what every shader finishes its own colour by (look.js)
   tune(lens = false, w = 1, h = 1) { if (this.set) { const v = lens ? this.sz.set(w, h) : this.r.getDrawingBufferSize(this.sz); this.set.set(this.fin.uniforms, this.copy.uniforms, this.r.toneMappingExposure, v.x, v.y, this.on, lens, this.fog); } }
-  // the picture the goggles are drawn into, there before they are first put on (making it took a moment out of the switch)
-  ready() { if (DIRECT || this.screenAA) return; const was = this.open; this.open = this.on ? this.flat : this.scene; this.size(); this.r.initRenderTarget(this.open); this.open = was; }
   begin() { if (DIRECT) { this.open = null; this.tune(); this.r.setRenderTarget(null); return; } this.open = this.on ? this.scene : this.screenAA ? null : this.flat; if (!this.open) return; this.size(); this.r.setRenderTarget(this.open); }
   resolve() {
     const t = this.open, gl = this.gl, S = this.r.state, P = this.r.properties.get(t); this.open = null;
@@ -179,12 +180,14 @@ export class Post {
     const r = this.r, ac = r.autoClear, flat = this.open === this.flat; this.resolve();
     r.autoClear = true; // (these cover every pixel, but a phone told to clear need not fetch what was there)
     if (flat) { this.pass(this.copy, this.flat, null, 1); r.autoClear = ac; return; }
-    // bloom: down twice (the first keeps only what is brighter than white), then back up, adding
-    const d = this.down.uniforms; d.uThresh.value = 1.0; d.uPart.value.copy(this.part); this.pass(this.down, this.scene, this.mips[0], 1);
-    d.uThresh.value = 0; d.uPart.value.set(1, 1); this.pass(this.down, this.mips[0], this.mips[1], 1);
-    r.autoClear = false;
-    this.pass(this.up, this.mips[1], this.mips[0], 1);
-    r.autoClear = true;
+    if (!this.goggles) {
+      // bloom: down twice (the first keeps only what is brighter than white), then back up, adding
+      const d = this.down.uniforms; d.uThresh.value = 1.0; d.uPart.value.copy(this.part); this.pass(this.down, this.scene, this.mips[0], 1);
+      d.uThresh.value = 0; d.uPart.value.set(1, 1); this.pass(this.down, this.mips[0], this.mips[1], 1);
+      r.autoClear = false;
+      this.pass(this.up, this.mips[1], this.mips[0], 1);
+      r.autoClear = true;
+    }
     const u = this.fin.uniforms;
     u.tScene.value = this.scene.texture; u.tBloom.value = this.mips[0].texture; u.uTexel.value.set(1 / this.w, 1 / this.h); u.uTime.value = time % 100;
     this.quad.material = this.fin; r.setRenderTarget(null); r.render(this.qs, this.qc);

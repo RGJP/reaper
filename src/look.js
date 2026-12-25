@@ -9,7 +9,8 @@ import { PHONE } from './perf.js';
 export const DIRECT = PHONE && /[?&]direct\b/.test(location.search);
 const C = THREE.ShaderChunk, film = `gl_FragColor.rgb = mix( vec3( dot( gl_FragColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ), gl_FragColor.rgb, 0.84 ) * vec3( 1.0, 0.99, 0.98 );`; // the game's own muted film grade
 C.finish_light = C.finish_plain = '';
-C.colorspace_pars_fragment += '\n#define LENS( c ) ' + (DIRECT ? 'lookLens( c )' : '( c )') + '\n#define FOG_COLOR ' + (DIRECT ? 'lookLens( gFog.rgb )' : 'fogColor') + '\n';
+// LENS: a shade of grey (0 to 1) as it is to be on the screen, whatever the light. Where the finishing pass is still to come (post.js), the light it makes that of
+C.colorspace_pars_fragment += '\nvec3 lensLight( vec3 c ) { c *= c; return c * 0.3 / max( vec3( 1.02 ) - c, 0.12 ); }\n#define LENS( c ) ' + (DIRECT ? 'lookLens( c )' : '( linearToOutputTexel( vec4( 0.25 ) ).r > 0.3 ? ( c ) : lensLight( c ) )') + '\n#define FOG_COLOR ' + (DIRECT ? 'lookLens( gFog.rgb )' : 'fogColor') + '\n';
 C.tonemapping_fragment = `#if defined( TONE_MAPPING )
   gl_FragColor.rgb = toneMapping( gl_FragColor.rgb );
   ${film}

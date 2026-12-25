@@ -1,5 +1,6 @@
 // First-person view while aiming down sights: the gun and the player's arms, drawn over
 // the world by their own small scene.
+import { AMP, SHARED } from './shared.js';
 import * as THREE from 'three';
 import { watch } from './lod.js';
 import { PHONE, detail } from './perf.js';
@@ -322,14 +323,14 @@ export class ViewModel {
     const optic = this.g.optic || 'off', ex = r.toneMappingExposure, base = this.g.exposure || 1;
     this.light(optic);
     RETICLE_NV.value = optic === 'off' ? 0 : 1;
-    if (optic === 'nvg') r.toneMappingExposure = base * 1.6 * Math.sqrt(this.g.gain || 1);
-    else if (optic === 'thermal') r.toneMappingExposure = base * 0.35 * Math.sqrt(this.g.gain || 1);
+    const held = optic === 'nvg' ? 1.6 * Math.sqrt(this.g.gain || 1) : optic === 'thermal' ? 0.35 * Math.sqrt(this.g.gain || 1) : 1, amp = AMP.value;
+    if (SHARED) { AMP.value = held; this.scene.environmentIntensity *= held; } else if (optic !== 'off') r.toneMappingExposure = base * held;
     this.pipMat.uniforms.gain.value = ex / r.toneMappingExposure; // the magnifier's picture keeps the world's exposure, not the gun's
     r.autoClear = false;
     r.clearDepth();
     r.render(this.scene, this.cam);
     r.autoClear = true;
-    r.toneMappingExposure = ex;
+    r.toneMappingExposure = ex; AMP.value = amp;
   }
 
   // Draw the world at the magnifier's zoom, only the square the lens covers on screen. Before the frame itself is begun: in the
@@ -349,7 +350,7 @@ export class ViewModel {
     const n = Math.min(1024, Math.ceil(rad * 2 / 128) * 128); // (in steps: a new size is a new buffer)
     // Through goggles the world is drawn with its colours finished (post.js), so its picture in here is too, or the two would not match:
     // what is stone cold through a thermal sight came out grey in the lens.
-    this.g.postOn(); const done = !DIRECT && !this.g.post.on, rt = done ? this.pipFlat || (this.pipFlat = this.g.post.glass(true)) : this.pipRT; u.map.value = rt.texture; u.done.value = done ? 1 : 0;
+    this.g.postOn(); const done = !DIRECT && !this.g.post.on /* (the Performance preset) */, rt = done ? this.pipFlat || (this.pipFlat = this.g.post.glass(true)) : this.pipRT; u.map.value = rt.texture; u.done.value = done ? 1 : 0;
     if (rt.width !== n) rt.setSize(n, n);
     const half = Math.tan(cam.fov * Math.PI / 360); this.pipAt = { x: _a.x, y: _a.y, r: rad * 2 / H, t: this.g.time }; // where on the screen, for what the HUD draws over it (recon.js)
     pc.fov = Math.atan(half / this.pipZoom) * 360 / Math.PI; pc.aspect = W / H; pc.near = cam.near; pc.far = cam.far;

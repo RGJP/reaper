@@ -45,7 +45,11 @@ const deepMat = weathered(new THREE.MeshLambertMaterial({ vertexColors: true }))
         vDw = (modelMatrix * dq).xyz; vDeep = deep; }`);
     sh.fragmentShader = 'uniform vec4 uFlash; uniform float uLamps; varying vec4 vDeep; varying vec3 vDw, vDl;\n' + sh.fragmentShader.replace('#include <lights_lambert_fragment>', SKIN + '\n#include <lights_lambert_fragment>').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       { float da = min(vDeep.a, 1.0); reflectedLight.directDiffuse *= da; reflectedLight.indirectDiffuse *= da; }
-      { vec3 fd = uFlash.xyz - vDw; reflectedLight.indirectDiffuse += diffuseColor.rgb * (vDeep.rgb * uLamps + vec3(1.0, 0.62, 0.3) * uFlash.w / (1.0 + dot(fd, fd) * 0.02)); }`);
+      { vec3 fd = uFlash.xyz - vDw;
+#ifdef LIGHT_AMP
+ diffuseColor.rgb *= LIGHT_AMP;
+#endif
+ reflectedLight.indirectDiffuse += diffuseColor.rgb * (vDeep.rgb * uLamps + vec3(1.0, 0.62, 0.3) * uFlash.w / (1.0 + dot(fd, fd) * 0.02)); }`);
   };
   deepMat.customProgramCacheKey = () => 'deep'; }
 

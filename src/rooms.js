@@ -56,7 +56,11 @@ export const ROOM_FRAG = `
 export const ROOM_FRAG_MAIN = `
   if (vRoom > 0.5) { float rao; vec3 vRw = ${WORLD_AT}, rN = normalize((vec4(normal, 0.0) * viewMatrix).xyz), rE = roomLight(vRw, rN, int(vRoom + 0.5) - 1, rao);
     { vec4 rb = texelFetch(uRooms, ivec2(0, int(vRoom + 0.5) - 1), 0); vec4 rw = vec4(vRw.xz - rb.xy, rb.zw - vRw.xz); float rq = min(min(rw.x, rw.y), min(rw.z, rw.w)); if (rq > -0.06) reflectedLight.directDiffuse *= rN.y > 0.7 ? smoothstep(0.05, 0.13, rq) : abs(rN.y) > 0.5 ? 1.0 : rq < 0.03 && texelFetch(uRooms, ivec2(${W - 1}, int(vRoom + 0.5) - 1), 0).r > 0.5 ? 0.0 : smoothstep(0.1, 0.24, abs(rN.x) > abs(rN.z) ? min(rw.y, rw.w) : min(rw.x, rw.z)); } // (the sun's shadow map lets a thread of light in under the walls, and a saw's teeth of it at the corners; canvas is so thin that none of what falls on its inside is real)
-    reflectedLight.indirectDiffuse *= 0.34 * rao; reflectedLight.indirectDiffuse += diffuseColor.rgb * rE; }`; // (little of the open sky's light gets in here)
+    reflectedLight.indirectDiffuse *= 0.34 * rao; 
+#ifdef LIGHT_AMP
+ rE *= LIGHT_AMP;
+#endif
+ reflectedLight.indirectDiffuse += diffuseColor.rgb * rE; }`; // (little of the open sky's light gets in here)
 
 // ---- built once, when everything is furnished ----
 const hull = (p) => { p.sort((a, b) => a[0] - b[0] || a[1] - b[1]); const c = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), h = []; for (const q of [p, p.slice().reverse()]) { const s = h.length; for (const v of q) { while (h.length >= s + 2 && c(h[h.length - 2], h[h.length - 1], v) <= 0) h.pop(); h.push(v); } h.pop(); } return h; };

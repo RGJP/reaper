@@ -53,11 +53,11 @@ import { Opening } from './opening.js';
 import { setupManual } from './manual.js';
 import { Tutorial } from './tutorial.js';
 import { TOUCH, TouchControls } from './touch.js';
-import { lodReady, sortKinds, watch } from './lod.js';
+import { lodLeft, lodReady, sortKinds, watch } from './lod.js';
 import { Pace } from './pace.js';
 import { HeadStart, Warmer } from './warm.js';
 import { carryLess } from './carry.js';
-import { Shared, shareLight } from './shared.js';
+import { AMP, SHARED, Shared, shareLight } from './shared.js';
 import { BLEND, FAR, STILL, SunShadow, WIDE, WINDOW, slimMap } from './sunshadow.js';
 import { REACH } from './horizon.js';
 import { Skyline } from './skyline.js';
@@ -417,14 +417,15 @@ class Game {
     this.torches = new Torches(this); for (const m of torchMats(this.torches)) LIGHT_MATS.add(m);
     head.done(); await this.warmUp(pace); head.letGo();
     this.renderCareer();
+    await treesAhead(this.physics, [...this.campaign.vehicles, ...this.campaign.traffic.list].map((v) => v.mesh && v.mesh.hull && v.mesh.hull.geometry).filter(Boolean));
+    await this.foresee().catch((e) => console.error('foreseeing:', e)); // (never in the way of the game itself)
     this.stage.cut(this.stage.menuShot(TOD, WX));
     r.setAnimationLoop((t) => this.frame(t));
     window.__game = this; window.__TOD = TOD; window.__WX = WX; window.__W = WEAPONS_MOD;
     await pace.step('settle'); await this.settle();
     this.perf.reset(); this.applyDetail();
     await pace.done('Ready');
-    treesAhead(this.physics, [...this.campaign.vehicles, ...this.campaign.traffic.list].map((v) => v.mesh && v.mesh.hull && v.mesh.hull.geometry).filter(Boolean));
-    if (!DIRECT) this.warmer.later(!this.quality.post).then(() => { this.post.ready(); window.__warm = Math.round(performance.now()); if (!this.quality.post) return this.warmer.turn(() => this.warmer.in(false, () => this.view.warm())); }).catch((e) => console.error('warming up:', e));
+    window.__warm = Math.round(performance.now()); // (nothing is left to be made ready while the game runs)
     const el = document.getElementById('loading');
     document.getElementById('menu').classList.remove('hidden');
     el.classList.add('done');
@@ -469,7 +470,7 @@ class Game {
     this.player.baseFov = st.fov;
     this.audio.setVolume(st.volume); this.audio.setAmbience(st.ambience ?? 0.5);
     const q = QUALITY[st.quality] || QUALITY.balanced;
-    if (this.quality !== q) { const fresh = !!this.quality; this.quality = q; this.perf.reset(fresh, q.begin || 0); this.applyDetail(); }
+    if (this.quality !== q) { const fresh = !!this.quality; if (fresh && this.warmer && !DIRECT && q.post !== this.quality.post) this.warmer.later(q.post).catch(() => {}); this.quality = q; this.perf.reset(fresh, q.begin || 0); this.applyDetail(); }
     this.sunShadow.want = q.shadow; this.post.most = q.draw || 1e9;
     document.getElementById('fps').style.display = st.fps ? 'block' : 'none';
     // the hour: sun, sky and haze
@@ -549,7 +550,7 @@ class Game {
     const p = this.player && this.player.pos, snow = th && p ? this.world.biomeAt(p.x, p.z)[1] || 0 : 0;
     this.thSnow = snow;
     this.nvGain = this.nvWant(); this.opticLight();
-    this.post.look(mode);
+    this.post.look(mode); this.postT = 0;
     HEAT.value = th ? 1 : 0;
     for (const m of LIGHT_MATS) m.visible = !th; this.windowsLit();
     if (this.world.skyUniforms) this.world.skyUniforms.uThermal.value = th ? 1 : 0;
@@ -568,7 +569,7 @@ class Game {
   get gain() { return 1.27 ** (this.optic && this.optic !== 'off' ? this.settings[this.gainKey] || 0 : 0); }
   opticLight() {
     const th = this.optic === 'thermal', night = !!(this.tod && this.tod.night);
-    this.renderer.toneMappingExposure = (this.exposure || 1) * (this.nvg ? 7 * this.nvGain : th ? lerp(night ? 3.4 : 0.5, night ? 15 : 2.4, this.thIn || 0) * (1 - 0.72 * (this.thSnow || 0) * (1 - (this.thIn || 0))) : 1) * this.gain;
+    const k = (this.nvg ? 7 * this.nvGain : th ? lerp(night ? 3.4 : 0.5, night ? 15 : 2.4, this.thIn || 0) * (1 - 0.72 * (this.thSnow || 0) * (1 - (this.thIn || 0))) : 1) * this.gain; AMP.value = SHARED ? k : 1; this.renderer.toneMappingExposure = (this.exposure || 1) * (SHARED ? 1 : k);
   }
   dialGain(dt) {
     const I = this.input, up = I.down('BracketRight'), dn = I.down('BracketLeft'), hit = (I.hit('BracketRight') ? 1 : 0) - (I.hit('BracketLeft') ? 1 : 0);
@@ -611,11 +612,11 @@ class Game {
     const vm = this.view;
     // Shaders first, all of them, then everything drawn once: whatever is not ready here stalls the game when it is wanted.
     // Only for the kind of picture that is played in; the other (goggles) follows while the menu is up. See warm.js.
-    const post = !!this.quality.post, on = this.post.on; vm.studio(); vm.light('off');
+    const post = !!this.quality.post && this.settings.post !== false, on = this.post.on; vm.studio(); vm.light('off');
     const W = (this.warmer = new Warmer(r, this.post, [{ scene: this.scene, camera: this.camera, draw: () => r.render(this.scene, this.camera) }, { scene: vm.scene, camera: vm.cam, draw: () => vm.render() }]));
     await W.now(post, pace);
     await pace.step('finish');
-    if (post || DIRECT) W.in(post, () => vm.warm());
+    W.in(post, () => vm.warm());
     vm.drawHolo(true);
     this.post.on = on;
     this.scene.remove(piece); dropBeam(lamp);
@@ -769,9 +770,35 @@ class Game {
       this.stage.end(); this.state = 'play'; this.applySettings(); this.postT = 0;
       document.getElementById('hud').classList.remove('hidden');
       this.campaign.insert(); this.syncPause(); if (this.save.finale) this.finishCampaign();
-      setTimeout(() => { this.updateAtmosphere(0); this.fadeBlack(false, 1.4); }, 200);
-      if (this.campaign.teaches()) setTimeout(() => this.tutorial.start(() => this.campaign.brief()), 1900);
+      this.arrive().then(() => {
+        this.updateAtmosphere(0); this.fadeBlack(false, 1.4);
+        if (this.campaign.teaches()) setTimeout(() => this.tutorial.start(() => this.campaign.brief()), 1700);
+      });
     }, 520);
+  }
+
+  // Behind the loading screen: the place he will be put down in, looked at all round, so that what stands there is on the graphics chip already and
+  // the simpler shapes of it are being made while he is in the menu.
+  async foresee() {
+    const C = this.campaign, b = C.current() || C.lastDone() || C.bases[0], at = C.staging(b) || C.fallback(b), c = this.camera, was = [c.position.clone(), c.quaternion.clone(), c.fov];
+    c.fov = this.settings.fov; c.updateProjectionMatrix(); this.world.cullTick = 0; const LOOKS = 8;
+    for (let round = 0; round < 2; round++) for (let i = 0; i < LOOKS; i++) {
+      c.position.set(at.x, this.world.floorAt(at.x, at.z) + 2, at.z); c.rotation.set(-0.05, i / LOOKS * Math.PI * 2, 0, 'YXZ'); c.updateMatrixWorld();
+      this.updateAtmosphere(0); this.world.update(1 / 60, c.position, this.scene.fog.far, c, REACH * this.viewScale); this.shadows(c.position); this.sun.shadow.needsUpdate = true;
+      this.warmer.in(!!this.quality.post && this.settings.post !== false, () => this.renderer.render(this.scene, c)); await new Promise((go) => setTimeout(go, 16));
+    }
+    c.position.copy(was[0]); c.quaternion.copy(was[1]); c.fov = was[2]; c.updateProjectionMatrix(); this.world.cullTick = 0;
+  }
+  // The first moments in a new place are the hard ones: all that stands there is handed to the graphics chip as it is first drawn, and what was
+  // only roughed out is finished. All that is done behind the black: he looks once all round, and it lifts when the frames come evenly.
+  async arrive() {
+    const p = this.player, yaw = p.yaw, frame = () => new Promise((go) => { const late = setTimeout(go, 250); requestAnimationFrame(() => { clearTimeout(late); go(); }); }), t0 = performance.now(), LOOKS = 10; let last = t0, even = 0;
+    this.beat.steady();
+    for (let i = 0; performance.now() - t0 < 2500 && even < 8; i++) {
+      p.yaw = i < LOOKS ? yaw + (i + 1) / LOOKS * Math.PI * 2 : yaw; await frame(); const now = performance.now(), dt = now - last; last = now; this.perf.clear(30);
+      even = i > LOOKS + 4 && dt < 24 && lodLeft() < 12 ? even + 1 : 0;
+    }
+    p.yaw = yaw; this.arrivedIn = performance.now() - t0; this.perf.clear(60); this.beat.steady();
   }
 
   onKill(killer, victim) {
@@ -841,9 +868,9 @@ class Game {
     if (!this.player.alive) { clearRounds(); this.campaign.redeploy(); if (this.save.finale) this.finishCampaign(); }
   }
 
-  // the finishing pass: on the High and Balanced presets, with bare eyes (night vision and thermal keep their own look)
+  // the finishing pass: on the High and Balanced presets, through goggles as well
   postOn() {
-    const on = !!(DIRECT || (this.quality && this.quality.post)) && (this.optic || 'off') === 'off' && this.settings.post !== false;
+    const on = !!(DIRECT || (this.quality && this.quality.post)) && (SHARED || (this.optic || 'off') === 'off') && this.settings.post !== false;
     this.post.on = on;
     if (on && ((this.postT = (this.postT || 0) - 1) <= 0)) { this.postT = 30; const p = this.player && this.player.pos; this.post.grade({ hour: this.stage.on ? this.stage.hour : this.hourNow(), night: !!(this.tod && this.tod.night) }, p ? this.world.biomeAt(p.x, p.z)[1] || 0 : 0, this.stage.on ? this.stage.look : null); }
   }
@@ -863,7 +890,7 @@ class Game {
       const pl = this.player, held = pl.adsT > 0.05 && pl.held(), def = held && held.kind === 'weapon' ? WEAPONS_MOD.WEAPONS[held.id] : null;
       this.perf.aim(!def ? 0 : def.pip || (def.mag3 && (pl.magOn || pl.flip)) ? 2 : 1);
     }
-    if (this.state === 'play' && !idle) this.perf.frame(rawDt, Math.max(this.beat.due, 1000 / 60), this.busy || 0), this.beat.judge(rawDt); else this.perf.clear(20);
+    if (this.state === 'play' && !idle) this.perf.frame(rawDt, Math.max(this.beat.due, 1000 / 60), this.busy || 0), this.beat.judge(rawDt, this.busyN || 0); else this.perf.clear(20);
     this.frameN = (this.frameN || 0) + 1; if (this.warmer && !(this.state === 'menu' && !this.stage.on)) this.warmer.take();
     if ((this.shadeT = (this.shadeT || 0) + rawDt) > this.perf.cur.shadow / 60 - 0.004) { this.shadeT = 0; this.sun.shadow.needsUpdate = true; } // (by the clock: a fast screen gains nothing from more)
     const input = this.input;

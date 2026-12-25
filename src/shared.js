@@ -7,6 +7,9 @@ import { BENCH, DIRECT } from './look.js';
 import { SLOTS } from './torch.js';
 
 export const SHARED = !DIRECT && !BENCH && !/[?&]loose\b/.test(location.search); // (those two have a block of their own in the same place: look.js)
+// Goggles turn up the light, not the picture: what falls on things is this many times stronger (main.js opticLight; the gun has its own,
+// viewmodel.js), and all else is the same: the same shaders, the same buffer, the same finishing. A second way of drawing had every shader made twice.
+export const AMP = { value: 1 };
 const DIRS = 4, HEMIS = 2, POINTS = 2, SHADES = 3, C = THREE.ShaderChunk;
 // where each begins, and how far apart they are, in numbers (std140: whatever has three parts begins on a multiple of four)
 const DIR = 12, HEMI = DIR + DIRS * 8, POINT = HEMI + HEMIS * 12, SPOT = POINT + POINTS * 12, SHADE = SPOT + SLOTS * 16, PLACE = SHADE + SHADES * 8, SIZE = PLACE + SHADES * 16;
@@ -25,6 +28,7 @@ layout( std140 ) uniform Shared {
   DirectionalLight dirs[ ${DIRS} ]; HemisphereLight hemis[ ${HEMIS} ]; PointLight points[ ${POINTS} ]; SpotLight spots[ ${SLOTS} ];
   DirectionalLightShadow shades[ ${SHADES} ]; highp mat4 places[ ${SHADES} ];
 } shr;
+#define LIGHT_AMP shr.ambient.w
 #define fogColor shr.haze.rgb
 #define fogNear shr.reach.x
 #define fogFar shr.reach.y
@@ -74,14 +78,15 @@ export class Shared {
   }
   fill(scene, L) {
     const v = this.v, gl = this.gl, F = scene.fog, r = this.r;
+    const k = v[11] = AMP.value, tint = (o) => { v[o] *= k; v[o + 1] *= k; v[o + 2] *= k; };
     if (F) { const t = r.getRenderTarget(); F.color.getRGB(_c, t === null ? r.outputColorSpace : t.isXRRenderTarget ? t.texture.colorSpace : THREE.ColorManagement.workingColorSpace); _c.toArray(v, 0); v[4] = F.near; v[5] = F.far; }
     if (L) {
-      const { ambient: a, dirs, hemis, points, spots, shades, places } = L; v[8] = a[0]; v[9] = a[1]; v[10] = a[2];
+      const { ambient: a, dirs, hemis, points, spots, shades, places } = L; v[8] = a[0]; v[9] = a[1]; v[10] = a[2]; tint(8);
       if (!this.told && (dirs.length > DIRS || hemis.length > HEMIS || points.length > POINTS || spots.length > SLOTS || shades.length > SHADES)) { this.told = true; console.error('shared: more lights than there is room for'); }
-      for (let i = 0, o = DIR; i < dirs.length && i < DIRS; i++, o += 8) { dirs[i].direction.toArray(v, o); dirs[i].color.toArray(v, o + 4); }
-      for (let i = 0, o = HEMI; i < hemis.length && i < HEMIS; i++, o += 12) { const h = hemis[i]; h.direction.toArray(v, o); h.skyColor.toArray(v, o + 4); h.groundColor.toArray(v, o + 8); }
-      for (let i = 0, o = POINT; i < points.length && i < POINTS; i++, o += 12) { const p = points[i]; p.position.toArray(v, o); p.color.toArray(v, o + 4); v[o + 7] = p.distance; v[o + 8] = p.decay; }
-      for (let i = 0, o = SPOT; i < spots.length && i < SLOTS; i++, o += 16) { const s = spots[i]; s.position.toArray(v, o); s.direction.toArray(v, o + 4); s.color.toArray(v, o + 8); v[o + 11] = s.distance; v[o + 12] = s.decay; v[o + 13] = s.coneCos; v[o + 14] = s.penumbraCos; }
+      for (let i = 0, o = DIR; i < dirs.length && i < DIRS; i++, o += 8) { dirs[i].direction.toArray(v, o); dirs[i].color.toArray(v, o + 4); tint(o + 4); }
+      for (let i = 0, o = HEMI; i < hemis.length && i < HEMIS; i++, o += 12) { const h = hemis[i]; h.direction.toArray(v, o); h.skyColor.toArray(v, o + 4); h.groundColor.toArray(v, o + 8); tint(o + 4); tint(o + 8); }
+      for (let i = 0, o = POINT; i < points.length && i < POINTS; i++, o += 12) { const p = points[i]; p.position.toArray(v, o); p.color.toArray(v, o + 4); tint(o + 4); v[o + 7] = p.distance; v[o + 8] = p.decay; }
+      for (let i = 0, o = SPOT; i < spots.length && i < SLOTS; i++, o += 16) { const s = spots[i]; s.position.toArray(v, o); s.direction.toArray(v, o + 4); s.color.toArray(v, o + 8); tint(o + 8); v[o + 11] = s.distance; v[o + 12] = s.decay; v[o + 13] = s.coneCos; v[o + 14] = s.penumbraCos; }
       for (let i = 0, o = SHADE; i < shades.length && i < SHADES; i++, o += 8) { const s = shades[i]; v[o] = s.shadowIntensity; v[o + 1] = s.shadowBias; v[o + 2] = s.shadowNormalBias; v[o + 3] = s.shadowRadius; v[o + 4] = s.shadowMapSize.x; v[o + 5] = s.shadowMapSize.y; }
       for (let i = 0, o = PLACE; i < places.length && i < SHADES; i++, o += 16) places[i].toArray(v, o);
     }

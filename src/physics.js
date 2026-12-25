@@ -27,12 +27,11 @@ function shapeTris(g) {
   _tris.set(g, T);
   return T;
 }
-// The big ones made ready while nobody is shooting: left to the first round that comes near, a vehicle's stalled the game.
-// One at a time, in what is left over of the time between two frames.
-export function treesAhead(P, more = []) {
+// The big ones made ready behind the loading screen: left to the first round that comes near, a vehicle's stalled the game.
+export async function treesAhead(P, more = []) {
   const many = new Map(), all = new Set(more); for (const cell of P.grid.values()) for (const c of cell) if (c.shape) all.add(c.shape.geo); for (const g of all) { if (g && !_tris.has(g) && g.attributes && g.attributes.position && !g.userData.heap) { const I = g.index, n = (g.userData.lods ? g.userData.lods[0].count : I ? I.count : g.attributes.position.count) / 3; if (n > 400) many.set(g, n); } }
-  const list = [...many.keys()].sort((a, b) => many.get(b) - many.get(a)), later = window.requestIdleCallback ? (f) => requestIdleCallback(f, { timeout: 1500 }) : (f) => setTimeout(f, 60);
-  P.treesLeft = list.length; const next = () => { const g = list.pop(); P.treesLeft = list.length; if (!g) return; shapeTris(g); later(next); }; later(next);
+  const t0 = performance.now(); let t = t0; for (const g of many.keys()) { shapeTris(g); if (performance.now() - t > 40) { await new Promise((go) => setTimeout(go, 0)); t = performance.now(); } }
+  P.treesLeft = 0; P.treesMs = [many.size, Math.round(performance.now() - t0)];
 }
 // A shape of many triangles is searched as a tree of boxes: split in half along its longest side until a dozen are
 // left in each. Sorts the triangles in place. A node is its box, then its first triangle and how many (or, below 0, the
