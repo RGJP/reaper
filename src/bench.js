@@ -26,7 +26,7 @@ async function go(g, box) {
   g.campaign.store = () => {}; g.save.told = true; p.god = true; g.audio.setPaused(true); g.settings.tod = 'day'; g.settings.weather = 'clear'; g.settings.fps = false; g.enter(); await wait(2500);
   for (let i = 0; i < 150 && !window.__warm; i++) { g.input.locked = true; await wait(200); }
   if (g.tutorial.finish) try { g.tutorial.finish(); } catch (e) { /* not running */ }
-  g.perf.soft = false; g.perf.res = g.perf.work = 0; g.perf.put(); g.recon.combat = () => false; for (const b of g.bots) b.sees = () => false; g.perf.frame = () => {}; // (nothing given up while it is measured)
+  g.perf.soft = 0; g.perf.res = g.perf.work = 0; g.perf.put(); g.recon.combat = () => false; for (const b of g.bots) b.sees = () => false; g.perf.frame = () => {}; // (nothing given up while it is measured)
   const keep = setInterval(() => { g.input.locked = true; }, 50), info = gl.getExtension('WEBGL_debug_renderer_info'), T = gl.getExtension('EXT_disjoint_timer_query_webgl2');
   // as played: the time between frames, the slowest one in twenty, and the game's own work
   const played = async (ms) => { const l = [], w = []; let was = await next(); const end = was + ms; for (;;) { const t = await next(); l.push(t - was); w.push(g.busy || 0); was = t; if (t > end) break; } l.sort((a, b) => a - b); return { fps: 1000 * l.length / l.reduce((a, b) => a + b, 0), slow: l[Math.floor(l.length * 0.95)], js: mid(w) }; };

@@ -4,6 +4,7 @@
 // is in a room gets it: walls, furniture, men, guns, things lying about. Shoot a tube out, or cut the base's power, and
 // its light goes. The shader is in merge.js's roomLit; here is what it reads.
 import * as THREE from 'three';
+import { WORLD_AT } from './carry.js';
 
 const W = 16, LAMPS = 6, OPEN = 6, PEOPLE = 4;
 const tex = (data, w, h, format, type) => { const t = new THREE.DataTexture(data, w, h, format, type); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; };
@@ -16,20 +17,16 @@ export const roomU = {
   uFolk: { value: Array.from({ length: PEOPLE }, () => new THREE.Vector4(0, 0, 0, 0)) }, uFolkN: { value: 0 },
 };
 export const ROOM_VERT = `
-  uniform highp sampler2D uRooms; uniform sampler2D uRoomMap; uniform vec3 uRoomMapAt; attribute float indoor; flat varying float vRoom; varying vec3 vRw;
+  uniform highp sampler2D uRooms; uniform sampler2D uRoomMap; uniform vec3 uRoomMapAt; attribute float indoor; flat varying float vRoom;
 `;
 export const ROOM_VERT_MAIN = `
-  { vec4 rwp = vec4(transformed, 1.0);
-    #ifdef USE_INSTANCING
-    rwp = instanceMatrix * rwp;
-    #endif
-    vRw = (modelMatrix * rwp).xyz; vRoom = indoor; vec3 ro = modelMatrix[3].xyz;
+  { vRoom = indoor; vec3 ro = modelMatrix[3].xyz;
     if (indoor < 0.5 && dot(ro, ro) > 0.01) { // a thing of its own (a man, a gun, a box on the floor): the building it stands in, if any
       ivec2 rc = ivec2((ro.xz + uRoomMapAt.x) * uRoomMapAt.y); if (rc.x >= 0 && rc.y >= 0 && rc.x < int(uRoomMapAt.z) && rc.y < int(uRoomMapAt.z)) { int id = int(texelFetch(uRoomMap, rc, 0).r * 255.0 + 0.5);
         if (id > 0) { vec4 bb = texelFetch(uRooms, ivec2(0, id - 1), 0), fy = texelFetch(uRooms, ivec2(1, id - 1), 0); if (ro.x > bb.x && ro.x < bb.z && ro.z > bb.y && ro.z < bb.w && ro.y > fy.x - 1.0 && ro.y < fy.y) vRoom = float(id); } }
     } }`;
 export const ROOM_FRAG = `
-  uniform highp sampler2D uRooms; uniform sampler2D uRoomSh; uniform float uLampOn, uFolkN; uniform vec3 uDayIn; uniform vec4 uFolk[${PEOPLE}]; flat varying float vRoom; varying vec3 vRw;
+  uniform highp sampler2D uRooms; uniform sampler2D uRoomSh; uniform float uLampOn, uFolkN; uniform vec3 uDayIn; uniform vec4 uFolk[${PEOPLE}]; flat varying float vRoom;
   // how much of the light from L away gets past the people standing about
   float folk(vec3 P, vec3 L) {
     float k = 1.0; for (int i = 0; i < ${PEOPLE}; i++) { if (float(i) >= uFolkN) break; vec4 f = uFolk[i]; vec2 a = f.xz - P.xz; float ll = dot(L.xz, L.xz), t = clamp(dot(a, L.xz) / max(ll, 1e-3), 0.0, 1.0), y = P.y + L.y * t - f.y, far = t * length(L);
@@ -57,7 +54,7 @@ export const ROOM_FRAG = `
     return E; }
 `;
 export const ROOM_FRAG_MAIN = `
-  if (vRoom > 0.5) { float rao; vec3 rN = normalize((vec4(normal, 0.0) * viewMatrix).xyz), rE = roomLight(vRw, rN, int(vRoom + 0.5) - 1, rao);
+  if (vRoom > 0.5) { float rao; vec3 vRw = ${WORLD_AT}, rN = normalize((vec4(normal, 0.0) * viewMatrix).xyz), rE = roomLight(vRw, rN, int(vRoom + 0.5) - 1, rao);
     { vec4 rb = texelFetch(uRooms, ivec2(0, int(vRoom + 0.5) - 1), 0); vec4 rw = vec4(vRw.xz - rb.xy, rb.zw - vRw.xz); float rq = min(min(rw.x, rw.y), min(rw.z, rw.w)); if (rq > -0.06) reflectedLight.directDiffuse *= rN.y > 0.7 ? smoothstep(0.05, 0.13, rq) : abs(rN.y) > 0.5 ? 1.0 : rq < 0.03 && texelFetch(uRooms, ivec2(${W - 1}, int(vRoom + 0.5) - 1), 0).r > 0.5 ? 0.0 : smoothstep(0.1, 0.24, abs(rN.x) > abs(rN.z) ? min(rw.y, rw.w) : min(rw.x, rw.z)); } // (the sun's shadow map lets a thread of light in under the walls, and a saw's teeth of it at the corners; canvas is so thin that none of what falls on its inside is real)
     reflectedLight.indirectDiffuse *= 0.34 * rao; reflectedLight.indirectDiffuse += diffuseColor.rgb * rE; }`; // (little of the open sky's light gets in here)
 

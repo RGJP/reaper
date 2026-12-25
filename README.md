@@ -192,6 +192,7 @@ The campaign (island seed, sites cleared, single objectives done, totals) is kep
 | `src/vehicle.js` | motorbike and armoured 4x4 |
 | `src/recon.js` | drone, marking, compass |
 | `src/manual.js` | the field manual in the pause menu: everything the player can do. Keep it in step with the game |
-| `src/perf.js` | Frame-rate guard: draws as often as the screen asks (120 a second on a 120 Hz phone); gives up view distance, grass and small detail to stay smooth, and sharpness only under 40 fps |
+| `src/perf.js` | Frame-rate guard: 120 frames a second where the phone holds that, otherwise an even 60; gives up view distance, grass and small detail to stay there, a tenth of the sharpness when 60 is missed and a fifth under 40 |
+| `src/carry.js` | What the corners of a triangle hand on to its pixels: as little as can be, the rest is worked out there |
 | `src/look.js` | Another way to draw, straight onto the screen, only with `?direct` in the address: slower on the Pixel 10, kept to measure against `src/post.js` |
 | `src/bench.js` | The measuring page, only from `?bench` in the address: where a frame's time goes on that device |

@@ -1,5 +1,5 @@
-// The frame-rate guard. Sharpness (`res`, how much of the frame buffer is drawn in) is all of it, and SOFT of it while the game
-// runs under SLOW frames a second: never anything lower. What else can be given up, a step at a time, is work: how far one sees, grass, how often shadows move.
+// The frame-rate guard: 60 frames a second, whatever happens. Sharpness (`res`, how much of the frame buffer is drawn in) is all of it;
+// a tenth less, which nobody sees on a phone, the moment 60 is missed (SMOOTH), and SOFT of it under SLOW: never anything lower. What else can be given up, a step at a time, is work: how far one sees, grass, how often shadows move.
 export const PHONE = typeof document !== 'undefined' && document.documentElement.classList.contains('touch');
 
 // What the drawing code reads: res, of each side of the picture; grass, share of the tufts; slop, how many times more a
@@ -8,8 +8,8 @@ export const PHONE = typeof document !== 'undefined' && document.documentElement
 export const detail = { res: 1, top: 1, grass: 1, slop: 1 };
 
 const RES = [1]; // (the guard's own steps: only the one. See pace for the other)
-const SLOW = 40, SOFT = 0.8, FINE = 50; // under SLOW: down to SOFT; at FINE or better for a while: all of it again
-const SPAN = 0.75, BACK = 4; // seconds each count of frames takes; how long it has to run well first (twice as long each time that was too soon)
+const SMOOTH = 57, SLOW = 40, KEEN = 0.9, SOFT = 0.8, FINE = 58.5; // under SMOOTH: KEEN; under SLOW: SOFT; at FINE or better for a while: back up, a step at a time
+const SPAN = 0.5, BACK = 4; // seconds each count of frames takes; how long it has to run well first (twice as long each time that was too soon)
 const WORK = PHONE ? [
   { view: 1, shadow: 2, grass: 0.75, slop: 1.8 },
   { view: 0.86, shadow: 3, grass: 0.6, slop: 1.8 },
@@ -29,7 +29,7 @@ const QUICK = 6;     // the same on a device not yet known, until the first step
 const KEY = 'reaper-pace4';
 
 export class Perf {
-  constructor(onChange) { this.onChange = onChange; this.late = new Float32Array(WINDOW); this.mode = 0; this.begin = 0; this.soft = false; this.spanT = this.spanN = this.well = 0; this.back = BACK; this.sharpAt = -99; this.reset(); }
+  constructor(onChange) { this.onChange = onChange; this.late = new Float32Array(WINDOW); this.mode = 0; this.begin = 0; this.soft = 0; this.spanT = this.spanN = this.well = 0; this.back = BACK; this.sharpAt = -99; this.reset(); }
   // What is being looked through: 0 the bare eye, 1 the sights, 2 a magnifier (the world drawn twice). Each is drawn so many
   // steps less sharp than the first, from its first frame on; and if that is not enough it is that number that grows.
   aim(mode) { if (mode === this.mode) return; this.mode = mode; this.late.fill(0); this.misses = 0; this.put(); }
@@ -45,12 +45,13 @@ export class Perf {
     this.wait = s && s.known ? WAIT : QUICK; this.known = !!(s && s.known); this.top = this.res; this.raisedAt = -99; this.clock = 0; this.cpu = 5; this.clear(60); this.put();
   }
   get cur() { return WORK[this.work]; }
-  put() { this.top = Math.min(this.top, this.sharp); detail.top = PHONE ? RES[this.top] : 1; detail.res = this.soft ? SOFT : RES[this.sharp]; detail.grass = this.cur.grass; detail.slop = this.cur.slop; }
+  put() { this.top = Math.min(this.top, this.sharp); detail.top = PHONE ? RES[this.top] : 1; detail.res = this.soft === 2 ? SOFT : this.soft ? KEEN : RES[this.sharp]; detail.grass = this.cur.grass; detail.slop = this.cur.slop; }
   // the frames of the last moment counted: full sharpness, or a little less while it is slow
   pace(dt) {
     this.spanT += dt; this.spanN++; if (this.spanT < SPAN) return; const fps = this.spanN / this.spanT, t = this.spanT; this.spanT = this.spanN = 0;
-    if (!this.soft) { if (fps >= SLOW) return; if (this.clock - this.sharpAt < 10) this.back = Math.min(64, this.back * 2); else this.back = BACK; this.soft = true; this.well = 0; this.put(); return; }
-    this.well = fps >= FINE ? this.well + t : 0; if (this.well >= this.back) { this.soft = false; this.sharpAt = this.clock; this.put(); }
+    const want = fps < SLOW ? 2 : fps < SMOOTH ? 1 : 0; // (desktops keep to all of it: there it is seen)
+    if (want > this.soft && (PHONE || want === 2)) { if (!this.soft) this.back = this.clock - this.sharpAt < 10 ? Math.min(64, this.back * 2) : BACK; this.soft = want; this.well = 0; this.put(); return; }
+    if (!this.soft) return; this.well = fps >= FINE ? this.well + t : 0; if (this.well >= this.back) { this.soft--; this.well = 0; this.sharpAt = this.clock; this.put(); }
   }
   clear(hold) { this.late.fill(0); this.i = 0; this.misses = 0; this.smooth = 0; this.hold = hold; }
 
@@ -87,15 +88,26 @@ export class Perf {
   }
 }
 
-// When to draw: every time the screen asks for a frame, 120 times a second on a 120 Hz one. (Asked for 2026-12-25; it used to be held to 60.)
+// When to draw: every time the screen asks for a frame, 120 times a second on a 120 Hz one, for as long as the phone keeps that up.
+// Where it does not, an even 60 is far smoother than anything that wanders about in between, and it leaves the chip air: cool, and
+// with half its time to spare for when things get hot. After a while the full rate is tried again, more seldom each time it fails.
+const LATE = 0.12, TRY = 20; // share of late frames that means it is too much; seconds before another try
 export class Beat {
-  constructor() { this.gaps = new Float32Array(30).fill(1000 / 60); this.i = 0; this.at = this.last = 0; this.due = 1000 / 60; }
+  constructor() { this.even = 1; this.n = this.lateN = this.t = this.calm = 0; this.wait = TRY; this.gaps = new Float32Array(30).fill(1000 / 60); this.i = 0; this.at = this.last = 0; this.due = 1000 / 60; }
   // t: the time the browser gives the frame, in ms; rest: 2 for half the rate (paused). True if this one is to be drawn
+  // how the last frame came out, while the game is played. dt: seconds since the one before
+  judge(dt) {
+    const k = Math.round(1000 / 60 / this.due); if (k < 2) { this.even = 1; return; } if (dt > 0.25) return; // (a screen of 60, or 90: every frame it asks for)
+    this.t += dt; if (this.even > 1) { if (this.t > this.wait) { this.even = 1; this.t = this.n = this.lateN = 0; } return; }
+    this.n++; if (dt * 1000 > this.due * 1.4) this.lateN++; if (this.t < 1.5) return;
+    if (this.lateN > this.n * LATE) { this.even = k; this.wait = this.tried && this.calm < 10 ? Math.min(320, this.wait * 2) : TRY; this.tried = true; this.calm = 0; } else this.calm += this.t;
+    this.t = this.n = this.lateN = 0;
+  }
   tick(t, rest = 1) {
     const g = t - this.at; this.at = t; if (g > 3) this.gaps[this.i++ % 30] = g;
     let m = 1000 / 60; for (const q of this.gaps) if (q < m) m = q; // from one refresh of the screen to the next
     this.due = m;
-    if (t - this.last < this.due * rest - m * 0.5) return false;
+    if (t - this.last < this.due * Math.max(rest, this.even) - m * 0.5) return false;
     this.last = t; return true;
   }
 }

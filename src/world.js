@@ -9,6 +9,7 @@ import { crate, silo, stakes, trunk, watchtower } from './yardworks.js';
 import { painted, vertexMat, fineMat, roomLit } from './merge.js';
 import { buildBase } from './bases.js';
 import { AT, DECK, HARBOUR, QUAY, SHORE, builtOver, dredge, inBerth, inTunnel, shoreline, walled, yard } from './harbour.js';
+import { OWN_AT, OWN_GLSL, WORLD_AT } from './carry.js';
 import { ANY_GLSL, cloudMap, moonMap, noiseMap, rockMaterial, surfUniforms, SURF_GLSL, LAY } from './surface.js';
 import { SURF, SURF_MEAN } from './surfdata.js';
 import { ROCKS } from './rockdata.js';
@@ -791,8 +792,9 @@ export class World {
       // The two things that lie thickest here (grass, leaves, soil, sand, snow), the higher parts of one showing
       // through the other along a ragged edge; rock on the steep parts, seen from the side so it never stretches.
       sh.uniforms.uNoise = { value: noiseMap }; sh.uniforms.uTime = this.skyUniforms.uTime; surfUniforms(sh);
-      sh.vertexShader = 'attribute vec4 lie; varying vec4 vLie; varying vec3 vOp; varying vec3 vOn;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vOp = position; vOn = normal; vLie = lie;');
-      sh.fragmentShader = 'uniform sampler2D uNoise; uniform float uTime; uniform vec4 uDive; varying vec4 vLie; varying vec3 vOp; varying vec3 vOn;\n' + GUST_GLSL + SURF_GLSL + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      sh.vertexShader = 'attribute vec4 lie; varying mediump vec4 vLie;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLie = lie;');
+      sh.fragmentShader = 'uniform sampler2D uNoise; uniform float uTime; uniform vec4 uDive; varying mediump vec4 vLie;\n' + OWN_GLSL + GUST_GLSL + SURF_GLSL + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        ${OWN_AT('vOp', 'vOn')}
         vec3 patch3 = texture2D(uNoise, vOp.xz * 0.043).rgb; float broad = texture2D(uNoise, vOp.xz * 0.0113).r;
         // the thickest (A) and the next (B): how much of it, and which scan. (Kept out of an array: picking from one by number is slow.)
         float w0 = vLie.x, w1 = vLie.y, w2 = vLie.z, w3 = vLie.w, snowy = max(0.0, 1.0 - dot(vLie, vec4(1.0)));

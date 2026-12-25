@@ -19,7 +19,7 @@ export class Skyline {
     this.H = new Float32Array(RAYS * RINGS); this.land = new Float32Array(LAND * RINGS).fill(LOW); this.known = 0; this.first = 0; this.count = RAYS;
     const scene = game.scene, before = scene.onBeforeRender, M = game.renderer.shadowMap, draw = M.render, me = this;
     // Hidden only while three.js picks out what to draw: its places are worked out before, its shadow drawn after.
-    scene.onBeforeRender = (r, s, cam, t) => { before(r, s, cam, t); if (me.ready && cam.position.distanceToSquared(me.eye) < 0.01) for (const o of me.put) if (o.visible) { o.visible = false; me.off.push(o); } };
+    scene.onBeforeRender = (r, s, cam, t) => { before(r, s, cam, t); if (me.ready && cam.position.distanceToSquared(me.eye) < 0.01) for (const o of me.put) if (o.visible) { o.visible = false; me.off.push(o); } game.world.horizon.ready(r, cam); };
     M.render = (...a) => { me.back(); draw.apply(M, a); };
   }
   // nothing known: all of it is drawn

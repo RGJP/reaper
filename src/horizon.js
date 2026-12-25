@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { coarse } from './simplify.js';
 import { noiseMap } from './surface.js';
+import { WORLD_AT } from './carry.js';
 
 export const SIDE = 80, REACH = 250, WOOD = 1.9; // metres (SIDE: the same as World's chunks)
 const SLACK = 14, PIECE = 2.6, MANY = 60, _v = new THREE.Vector3(), _n = new THREE.Vector3(), _c = new THREE.Color();
@@ -105,8 +106,8 @@ export class Horizon {
     const mat = (this.mat = new THREE.MeshLambertMaterial({ vertexColors: true }));
     mat.onBeforeCompile = (sh) => { // the sun and the sky, and nothing else there is: no shadows, no torches
       sh.uniforms.uNoise = { value: noiseMap };
-      sh.vertexShader = 'varying vec4 vLand;\n' + sh.vertexShader.replace('#include <shadowmap_pars_vertex>', '').replace('#include <shadowmap_vertex>', '').replace('#include <begin_vertex>', '#include <begin_vertex>\n vLand = vec4(position, color.a * (1.0 - smoothstep(0.7, 0.9, normal.y)));');
-      sh.fragmentShader = 'uniform sampler2D uNoise; varying vec4 vLand;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.a = 1.0; if (vLand.w > 0.0) { vec2 q = vec2(vLand.x + vLand.z * 0.6, vLand.y * 1.7 + vLand.z * 0.4); float a = texture2D(uNoise, q * 0.037).r, b = texture2D(uNoise, q.yx * 0.23).g; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * (0.2 + 0.7 * a + 0.9 * b), vLand.w); } // (the grain of bare rock)').replace('#include <shadowmap_pars_fragment>', '').replace('#include <shadowmask_pars_fragment>', '').replace('#include <lights_fragment_maps>', '').replace('#include <lights_fragment_end>', '').replace('#include <lights_fragment_begin>', `
+      sh.vertexShader = 'varying mediump float vLand;\n' + sh.vertexShader.replace('#include <shadowmap_pars_vertex>', '').replace('#include <shadowmap_vertex>', '').replace('#include <begin_vertex>', '#include <begin_vertex>\n vLand = color.a * (1.0 - smoothstep(0.7, 0.9, normal.y));');
+      sh.fragmentShader = 'uniform sampler2D uNoise; varying mediump float vLand;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.a = 1.0; if (vLand > 0.0) { vec3 lP = ' + WORLD_AT + '; vec2 q = vec2(lP.x + lP.z * 0.6, lP.y * 1.7 + lP.z * 0.4); float a = texture2D(uNoise, q * 0.037).r, b = texture2D(uNoise, q.yx * 0.23).g; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * (0.2 + 0.7 * a + 0.9 * b), vLand); } // (the grain of bare rock)').replace('#include <shadowmap_pars_fragment>', '').replace('#include <shadowmask_pars_fragment>', '').replace('#include <lights_fragment_maps>', '').replace('#include <lights_fragment_end>', '').replace('#include <lights_fragment_begin>', `
         reflectedLight.directDiffuse += saturate(dot(normal, directionalLights[0].direction)) * directionalLights[0].color * BRDF_Lambert(diffuseColor.rgb);
         reflectedLight.indirectDiffuse += (ambientLightColor + getHemisphereLightIrradiance(hemisphereLights[0], normal)) * BRDF_Lambert(diffuseColor.rgb);`);
     };
@@ -125,13 +126,16 @@ export class Horizon {
       const id = B.addGeometry(g), at = B.addInstance(id); B.setMatrixAt(at, one); B.setVisibleAt(at, false); ids[k] = at; start.set(L, B.getGeometryRangeAt(id).start); g.dispose();
     }
     if (lumps === this.lumps) for (const m of this.marks) { const F = m.geo.userData.cut.far || (m.geo.userData.cut.far = new Map()); F.set(m.i, [start.get(m.L) + m.a, m.n]); }
-    scene.add(B); return B;
+    B.onBeforeRender = () => {}; scene.add(B); return B; // (ready: which of them this camera sees)
   }
   // a piece of a building blown away (wreckage.js), or put back
   piece(geo, i, gone) {
     const F = geo.userData.cut && geo.userData.cut.far, q = F && F.get(i); if (!q || !this.mesh) return; const I = this.mesh.geometry.index, [a, n] = q;
     if (gone && !q[2]) { q[2] = I.array.slice(a, a + n); I.array.fill(q[2][0], a, a + n); } else if (!gone && q[2]) { I.array.set(q[2], a); q[2] = null; } else return; I.addUpdateRange(a, n); I.needsUpdate = true;
   }
+
+  // which lumps this camera sees, worked out and handed over before the picture is begun
+  ready(r, cam) { for (const B of [this.mesh, this.treeMesh]) if (B && B.visible) { B._updateDrawParameters(cam, B.geometry, B.material); r.initTexture(B._indirectTexture); r.initTexture(B._matricesTexture); } }
 
   // Which sides of land are there in full. zoom { mag, wide, dir }: what is looked through, if it magnifies: all within that angle of
   // where it points is, that many times further out

@@ -5,6 +5,7 @@ import { mulberry32 } from './util.js';
 import { PHONE } from './perf.js';
 import { BENCH } from './look.js';
 import { FINE, SURF, SURF_MEAN } from './surfdata.js';
+import { OWN_AT, OWN_GLSL } from './carry.js';
 
 // r: soft clouds, g: fine speckle, b: vertical streaks. Tiles.
 export const noiseMap = (() => {
@@ -147,14 +148,17 @@ madeOf.value = Float32Array.from(ALL.flatMap((_, i) => [+f4(TILE[i]), +f4(GLOSS[
 export function weathered(mat, { scale = 0.45, amount = 0.5 } = {}) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uNoise = { value: noiseMap }; sh.uniforms.uMade = madeOf; surfUniforms(sh);
-    sh.vertexShader = 'attribute float lay, hgt; flat varying float vLay; varying float vHg; varying vec3 vOp; varying vec3 vOn;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-      vOp = position; vOn = normal; vLay = lay; vHg = hgt;
+    const many = sh.instancing, own = many ? 'varying vec3 vOp; varying mediump vec3 vOn;\n' : ''; // (a thing drawn on its own: its pixels work these out, see carry.js)
+    sh.vertexShader = 'attribute float lay, hgt; flat varying float vLay; varying mediump float vHg;\n' + own + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vLay = lay; vHg = hgt;
       #ifdef USE_INSTANCING
+      vOp = position; vOn = normal;
       if (lay > 0.5) { vOp = (instanceMatrix * vec4(position, 1.0)).xyz; vOn = normalize(mat3(instanceMatrix) * normal); }
       else vOp *= length(instanceMatrix[0].xyz);
       #endif`);
-    sh.fragmentShader = 'uniform sampler2D uNoise; uniform mat3 normalMatrix; flat varying float vLay; varying float vHg; varying vec3 vOp; varying vec3 vOn;\n' + MADE_GLSL + ANY_GLSL + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-      vec3 an = abs(vOn); int ax = an.y > max(an.x, an.z) ? 1 : an.x > an.z ? 0 : 2;
+    sh.fragmentShader = 'uniform sampler2D uNoise; uniform mat3 normalMatrix; flat varying float vLay; varying mediump float vHg;\n' + (own || OWN_GLSL) + MADE_GLSL + ANY_GLSL + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      ${many ? '' : OWN_AT('vOp', 'vOn')}
+      vec3 an = abs(vOn); int ax = an.y > max(an.x, an.z) + 0.003 ? 1 : an.x > an.z + 0.003 ? 0 : 2; // (a face at exactly 45 degrees must not waver between two)
       bool across = ax == 1 && an.x > an.z + 0.08; // (a roof sloping the other way: its tiles and sheets run down it too)
       vec2 fp = ax == 1 ? (across ? vOp.zx : vOp.xz) : ax == 0 ? vOp.zy : vOp.xy, wq = fp * ${scale.toFixed(3)};
       float made = step(0.5, vLay), li = max(0.0, floor(vLay - 0.5));

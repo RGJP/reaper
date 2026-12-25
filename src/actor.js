@@ -1,6 +1,7 @@
 // Base class for every combatant (player and bots).
 import { afloat } from './swim.js';
 import * as THREE from 'three';
+import { PHONE } from './perf.js';
 import { CharacterModel, GUN_SIZE } from './character.js';
 import { clamp as lim } from './util.js';
 import { Gun } from './guns.js';
@@ -244,7 +245,12 @@ export class Actor {
     }
     // well off and out of the picture (and too far to throw a shadow into it: main.js unseen), a man need not be posed; he
     // is caught up with in one go as he comes back into it
-    if (this.unseen) this.stale = true; else { if (this.stale) { this.stale = false; m.update(0.2, s); m.update(0.2, s); } m.update(dt, s); }
+    if (this.unseen) this.stale = true; else {
+      if (this.stale) { this.stale = false; this.poseT = 0; m.update(0.2, s); m.update(0.2, s); }
+      // on a phone, limbs move at 60 a second close by; at half of it further off, at a third behind one's back: where he is stays smooth
+      const c = this.game.camera.position, d2 = this.isPlayer ? 0 : (this.pos.x - c.x) ** 2 + (this.pos.z - c.z) ** 2, k = !PHONE || this.isPlayer || !this.alive || this.script || this.grab || dt > 0.03 ? 1 : this.out ? 3 : d2 > 35 * 35 && d2 < 60 * 60 && !this.game.player.ads ? 2 : 1;
+      this.poseT = (this.poseT || 0) + dt; this.poseN = (this.poseN ?? Math.floor(Math.random() * 6)) + 1; if (this.poseN % k === 0) { m.update(this.poseT, s); this.poseT = 0; }
+    }
     if (!this.alive) {
       this.deadT += dt;
       const t0 = this.corpseTime ?? 4;

@@ -53,6 +53,7 @@ import { TOUCH, TouchControls } from './touch.js';
 import { lodReady, sortKinds, watch } from './lod.js';
 import { Pace } from './pace.js';
 import { HeadStart, Warmer } from './warm.js';
+import { carryLess } from './carry.js';
 import { BLEND, FAR, STILL, SunShadow, WIDE, WINDOW, slimMap } from './sunshadow.js';
 import { REACH } from './horizon.js';
 import { Skyline } from './skyline.js';
@@ -104,7 +105,11 @@ THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fra
   'shadow = ( texture( shadowMap, vec3( shadowCoord.xy + vec2( 0.6, 0.25 ) * radius, shadowCoord.z ) ) + texture( shadowMap, vec3( shadowCoord.xy - vec2( 0.6, 0.25 ) * radius, shadowCoord.z ) ) ) * 0.5;');
 // Haze by how far off a thing is, not by how deep into the picture: the same all along the horizon.
 THREE.ShaderChunk.fog_vertex = THREE.ShaderChunk.fog_vertex.replace('- mvPosition.z', 'length( mvPosition.xyz )');
+carryLess();
 const OWN = 2; // render layer of the player and what they ride
+// What changes every frame goes over to the graphics chip before any of the picture is drawn: handed over in the middle of it, a phone's
+// may have to put aside all it has drawn so far. (The bones of the men here; which sides of the horizon show: see horizon.js.)
+let ahead = null; { const S = THREE.Skeleton.prototype, up = S.update; S.update = function () { up.call(this); if (ahead && this.boneTexture) ahead.initTexture(this.boneTexture); }; }
 
 // Hidden objects keep stale matrices until they are shown again; with thousands of props,
 // far-off loot and bots in the scene, not walking them every frame is a big saving.
@@ -375,7 +380,7 @@ class Game {
     this.input = new Input(r.domElement);
     this.touch = TOUCH ? new TouchControls(this) : null;
     this.aimAssist = TOUCH ? new AimAssist(this) : null;
-    this.beat = new Beat();
+    this.beat = new Beat(); ahead = this.renderer;
     this.deep = new Underwater(this.scene, this.world); // what a diver sees
     this.wake = new Wake(this.scene, this.world); // the foam behind the boat
     this.stage = new Stage(this); // the start screen's picture, and the opening's (stage.js)
@@ -858,7 +863,7 @@ class Game {
       const pl = this.player, held = pl.adsT > 0.05 && pl.held(), def = held && held.kind === 'weapon' ? WEAPONS_MOD.WEAPONS[held.id] : null;
       this.perf.aim(!def ? 0 : def.pip || (def.mag3 && (pl.magOn || pl.flip)) ? 2 : 1);
     }
-    if (this.state === 'play' && !idle) this.perf.frame(rawDt, Math.max(this.beat.due, 1000 / 60), this.busy || 0); else this.perf.clear(20);
+    if (this.state === 'play' && !idle) this.perf.frame(rawDt, Math.max(this.beat.due, 1000 / 60), this.busy || 0), this.beat.judge(rawDt); else this.perf.clear(20);
     this.frameN = (this.frameN || 0) + 1; if (this.warmer && !(this.state === 'menu' && !this.stage.on)) this.warmer.take();
     if ((this.shadeT = (this.shadeT || 0) + rawDt) > this.perf.cur.shadow / 60 - 0.004) { this.shadeT = 0; this.sun.shadow.needsUpdate = true; } // (by the clock: a fast screen gains nothing from more)
     const input = this.input;
@@ -905,7 +910,7 @@ class Game {
   unseen() {
     const c = this.camera, F = this._uf || (this._uf = new THREE.Frustum()), S = this._us || (this._us = new THREE.Sphere(new THREE.Vector3(), 8)); c.updateMatrixWorld(); F.setFromProjectionMatrix((this._um || (this._um = new THREE.Matrix4())).multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
     for (const b of this.bots) {
-      const d = b.pos.distanceToSquared(c.position); S.center.copy(b.pos); S.center.y += 1; b.unseen = b.alive && b.model.root.visible && d > 52 * 52 && !F.intersectsSphere(S);
+      const d = b.pos.distanceToSquared(c.position); S.center.copy(b.pos); S.center.y += 1; b.out = !F.intersectsSphere(S); b.unseen = b.alive && b.model.root.visible && d > 52 * 52 && b.out;
       if (b.unseen && b.lamp && b.lamp.visible && d < 100 * 100) b.lamp.updateWorldMatrix(true, false); // (his torch still lights the ground)
     }
   }
