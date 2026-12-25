@@ -22,17 +22,17 @@ const _a = V(0, 0, 0), _b = V(0, 0, 0), _m = new THREE.Matrix4(), _q = new THREE
 const LAMP = { cold: [0.62, 0.95, 0.9], warm: [1.0, 0.72, 0.38], red: [1.0, 0.16, 0.08], amber: [1.0, 0.55, 0.12] };
 
 // ---- the one material ---- (deep: the lamps' light on it, and how much of the light from above gets there; 2 and up is a
-// submarine's skin, all of the light and its tiles drawn on: 2 her hull, 3 the missile deck, 4 her sail)
+// submarine's skin, all of the light and its wear drawn on: 2 her hull, 3 the missile deck, 4 her sail)
 const deepU = { uFlash: { value: new THREE.Vector4(0, 0, 0, 0) }, uLamps: { value: 1 } };
-// Rubber tiles about a metre square, each a shade of its own, the welds round her every few metres, and the missile hatches.
-const SKIN = `{ float an = atan(vDl.y, vDl.x) * 0.159155, wa = min(fwidth(an), fwidth(fract(an))), wz = fwidth(vDl.z), wy = fwidth(vDl.y), px = length(vec3(fwidth(vDl.x), wy, wz));
-      if (vDeep.a > 1.5) { bool sail = vDeep.a > 3.5; vec2 t = sail ? vec2(vDl.y / 0.8, vDl.z / 1.05) : vec2(an * 24.0, vDl.z / 1.15), w = sail ? vec2(wy / 0.8, wz / 1.05) : vec2(wa * 24.0, wz / 1.15);
-        float nose = sail ? 0.0 : 1.0 - smoothstep(-28.6, -28.4, vDl.z); if (nose > 0.5) { t.x = an * 8.0; w.x = wa * 8.0; t.y = 0.0; w.y = 0.001; }
-        vec2 e = 0.5 - abs(fract(t) - 0.5), l = (1.0 - smoothstep(vec2(0.0), max(w * 1.3, vec2(0.02)), e)) * min(vec2(1.0), 0.05 / max(w, vec2(1e-4))); if (nose > 0.5) l.y = 0.0;
-        float h = fract(sin(dot(floor(t), vec2(12.99, 78.23))) * 43758.5), far = clamp(1.6 - max(w.x, w.y) * 2.0, 0.0, 1.0), k = 1.0 + (h - 0.5) * 0.22 * far * (1.0 - nose);
-        k *= 1.0 - 0.42 * max(l.x, l.y); if (!sail) { float r = abs(mod(vDl.z + 28.5 + 3.45, 6.9) - 3.45); k *= 1.0 - 0.4 * (1.0 - smoothstep(0.02, 0.02 + max(px * 1.3, 0.015), r)); }
-        if (vDeep.a > 2.5 && !sail && vDl.z > 0.3 && vDl.z < 14.1) { vec2 c = vec2(abs(an - 0.25) * 6.2832 * length(vDl.xy) - 1.2, mod(vDl.z - 0.3, 2.3) - 1.15); float d = abs(length(c) - 0.86); k *= 1.0 - 0.5 * (1.0 - smoothstep(0.014, 0.014 + max(px * 1.3, 0.012), d)); }
-        diffuseColor.rgb *= k; } }`;
+// Plain black rubber, a long time in the water: broad uneven patches, the marks of what has run down her sides, nothing that
+// repeats and no lines but the missile hatches' own. (Tiles and welds drawn on her looked like a drawing program's grid.)
+const HULL = new THREE.MeshLambertMaterial({ color: '#2d3336' }); // (no scan on it: a scan's scratches come round again every metre and a half)
+const SKIN = `if (vDeep.a > 1.5) { float w = smoothstep(0.5, 0.85, abs(normalize(vOn).y)); vec2 hs = vDl.zy, ht = vDl.zx + 0.37;
+      diffuseColor.rgb /= max(1.0 + (grit - 0.5) * mix(1.0, 0.7, made), 0.3); gloss = 0.14;
+      vec3 h1 = mix(texture2D(uNoise, hs * 0.041).rgb, texture2D(uNoise, ht * 0.041).rgb, w), h2 = mix(texture2D(uNoise, hs.yx * 0.173 + 0.21).rgb, texture2D(uNoise, ht.yx * 0.173 + 0.21).rgb, w), h3 = mix(texture2D(uNoise, hs * 1.13).rgb, texture2D(uNoise, ht * 1.13).rgb, w);
+      float run = smoothstep(0.5, 0.85, texture2D(uNoise, vec2(vDl.z * 0.31, vDl.y * 0.021)).r) * (1.0 - w), k = 1.0 + (h1.r - 0.5) * 0.55 + (h2.g - 0.5) * 0.32 + (h3.b - 0.5) * 0.2 - 0.16 * run;
+      if (vDeep.a > 2.5 && vDeep.a < 3.5 && vDl.z > 0.3 && vDl.z < 14.1) { float ha = atan(vDl.y, vDl.x) * 0.159155, px = length(vec3(fwidth(vDl.x), fwidth(vDl.y), fwidth(vDl.z))); vec2 c = vec2(abs(ha - 0.25) * 6.2832 * length(vDl.xy) - 1.2, mod(vDl.z - 0.3, 2.3) - 1.15); float d = abs(length(c) - 0.86); k *= 1.0 - 0.4 * (1.0 - smoothstep(0.014, 0.014 + max(px * 1.3, 0.012), d)); }
+      diffuseColor.rgb *= k; }`;
 const deepMat = weathered(new THREE.MeshLambertMaterial({ vertexColors: true }));
 { const was = deepMat.onBeforeCompile;
   deepMat.onBeforeCompile = (sh, r) => {
@@ -53,10 +53,10 @@ const deepMat = weathered(new THREE.MeshLambertMaterial({ vertexColors: true }))
 const fxU = { uTime: { value: 0 }, uFar: { value: 40 }, uPx: { value: 900 }, uOn: { value: [1, 1, 1, 1, 1, 1, 1, 1] } };
 const add = { transparent: true, depthWrite: false, fog: false, ...SHINE };
 const haloMat = new THREE.ShaderMaterial({ ...add, uniforms: fxU,
-  vertexShader: `attribute vec3 tint; attribute vec3 how; uniform float uTime, uFar, uPx; uniform float uOn[8]; varying vec3 vC;
+  vertexShader: `attribute vec3 tint, how, lo, hi; uniform float uTime, uFar, uPx; uniform float uOn[8]; varying vec3 vC;
     void main() { vec4 v = viewMatrix * vec4(position, 1.0); float d = length(v.xyz), k = uOn[int(how.y + 0.5)];
       if (how.z > 2.5) k *= step(0.5, fract(uTime * 0.9 + how.z)); else if (how.z > 1.5) k *= 0.45 + 0.55 * sin(uTime * 4.0 + position.x); else if (how.z > 0.5) k *= 0.55 + 0.45 * step(0.13, fract(sin(floor(uTime * 11.0) + position.z) * 437.5)) * step(0.2, fract(uTime * 0.37 + position.x));
-      vC = tint * k * (1.0 - smoothstep(uFar * 0.2, uFar * 1.5, d)) * smoothstep(0.25, 1.2, d); gl_Position = projectionMatrix * v; vec4 near = projectionMatrix * vec4(v.xyz * (1.0 - min(0.6, 2.0 / max(d, 0.4))), 1.0); gl_Position.z = near.z / near.w * gl_Position.w; /* (its depth a little nearer than it is, or the wall behind cuts it off along a straight line) */ gl_PointSize = k < 0.01 ? 0.0 : clamp(uPx * how.x / max(d, 0.4), 1.0, 260.0); }`,
+      vC = tint * k * (1.0 - smoothstep(uFar * 0.2, uFar * 1.5, d)) * smoothstep(0.25, 1.2, d); gl_Position = projectionMatrix * v; vec3 to = cameraPosition - position, s = step(0.0, to) * 2.0 - 1.0, w = (mix(lo, hi, s * 0.5 + 0.5) - position) / (to + s * 1e-4); vec4 near = projectionMatrix * vec4(v.xyz * (1.0 - min(min(0.6, 2.0 / max(d, 0.4)), max(0.0, min(w.x, min(w.y, w.z))))), 1.0); gl_Position.z = near.z / near.w * gl_Position.w; /* (its depth a little nearer than it is, or the wall behind cuts it off along a straight line; but never past the walls of the room it hangs in, lo to hi, or it shines through them) */ gl_PointSize = k < 0.01 ? 0.0 : clamp(uPx * how.x / max(d, 0.4), 1.0, 260.0); }`,
   fragmentShader: 'varying vec3 vC; void main() { float r = length(gl_PointCoord - 0.5) * 2.0, g = max(1.0 - r, 0.0); gl_FragColor = vec4(vC * (g * g * 0.55 + smoothstep(0.82, 1.0, g) * 1.2), 1.0);\n#include <finish_light>\n}' });
 const HAZE = { value: new THREE.Color() };
 const burstMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { ...fxU, uHaze: HAZE },
@@ -277,14 +277,15 @@ export class Berth {
     const R = KEEL.r, H = KEEL.half, cuts = [-H, -12.5, 13, H], r = mulberry32(77 + n), at = [b.x, KEEL.y, b.z], K = this.K, sub = { n, b, parts: [], charges: 0, at: 0, dead: false, t: 0, next: 0, points: [], solids: [] };
     const rad = (z) => (z < -H + 9 ? R * Math.sqrt(Math.max(0, 1 - ((-H + 9 - z) / 9) ** 2.2)) : z > H - 20 ? R * (1 - 0.92 * ((z - H + 20) / 20) ** 1.75) : R), SEG = 44;
     const rag = [0, 1].map(() => Array.from({ length: SEG + 1 }, () => (r() - 0.5) * 1.5)); for (const q of rag) q[SEG] = q[0]; // how the plating will tear
-    const top = '#2d3336', DK = '#0f1213', lift = (z) => 0.34 * (1 - smoothstep(14.5, 23, z)), EDGE = 0.72, from = (th) => -10.5 + 5.5 * clamp((Math.abs(th - PI / 2)) / (PI / 2 - EDGE), 0, 1); // (the missile deck: how far it stands up, the angle of its edge, where it begins)
+    const top = HULL, DK = '#0f1213', lift = (z) => 0.34 * (1 - smoothstep(14.5, 23, z)), EDGE = 0.72, from = (th) => -10.5 + 5.5 * clamp((Math.abs(th - PI / 2)) / (PI / 2 - EDGE), 0, 1); // (the missile deck: how far it stands up, the angle of its edge, where it begins)
     for (let s = 0; s < 3; s++) {
-      const a = cuts[s], e = cuts[s + 1], L = Math.round((e - a) / (s === 1 ? 1.3 : 0.9)), pos = [], tint = [], idx = [], w = SEG + 1;
+      const a = cuts[s], e = cuts[s + 1], L = Math.round((e - a) / (s === 1 ? 1.3 : 0.9)), pos = [], nor = [], tint = [], idx = [], w = SEG + 1;
       for (let j = 0; j <= L; j++) for (let i = 0; i <= SEG; i++) {
-        const u = s === 0 ? (j / L) ** 1.7 : j / L, th = i / SEG * PI * 2, z0 = a + (e - a) * u + (j === 0 && s > 0 ? rag[s - 1][i] : 0) + (j === L && s < 2 ? rag[s][i] : 0), rr = rad(z0), y = Math.sin(th) * rr; pos.push(Math.cos(th) * rr, y, z0);
-        const q = Math.sin(th), g2 = 0.95 + r() * 0.08 + 0.05 * Math.sin(z0 * 2.3 + Math.sin(z0 * 0.9) * 3), c = q < -0.35 ? [0.8, 0.8, 0.84] : q > 0.1 ? [1.07, 1.02, 0.96] : [0.96, 0.97, 1]; tint.push(...c.map((v) => v * g2)); }
+        const u = s === 0 ? (j / L) ** 1.7 : j / L, th = i / SEG * PI * 2, z0 = a + (e - a) * u + (j === 0 && s > 0 ? rag[s - 1][i] : 0) + (j === L && s < 2 ? rag[s][i] : 0), rr = rad(z0), y = Math.sin(th) * rr; pos.push(Math.cos(th) * rr, y, z0); { const zl = Math.max(-H, z0 - 0.02), zh = Math.min(H, z0 + 0.02), dr = (rad(zh) - rad(zl)) / (zh - zl), q = Math.hypot(1, dr); nor.push(Math.cos(th) / q, Math.sin(th) / q, -dr / q); } // (from her true shape: worked out from the triangles, a line shows where one piece ends and the next begins)
+       
+        const q = Math.sin(th), g2 = 0.98 + r() * 0.02 + 0.03 * Math.sin(z0 * 2.3 + Math.sin(z0 * 0.9) * 3), c = q < -0.35 ? [0.8, 0.8, 0.84] : q > 0.1 ? [1.07, 1.02, 0.96] : [0.96, 0.97, 1]; tint.push(...c.map((v) => v * g2)); }
       for (let j = 0; j < L; j++) for (let i = 0; i < SEG; i++) { const p = j * w + i, q = p + 1, c = p + w, d = c + 1; idx.push(p, q, c, q, d, c); }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); g.setAttribute('tint', new THREE.Float32BufferAttribute(tint, 3)); K.add(g, top, 'hull', 2);
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx); g.setAttribute('tint', new THREE.Float32BufferAttribute(tint, 3)); K.add(g, top, 'hull', 2);
       // what shows once she is torn open: her decks, frames and a fire inside
       for (const [z, face] of [[a, -1], [e, 1]]) { if (Math.abs(z) > H - 1) continue; const zi = z - face * 1.3, ins = (geo, c, gl) => K.add(geo, c, 'in', 0.25, gl); { const q = new THREE.CircleGeometry(R * 0.97, 24); if (face < 0) q.rotateY(PI); q.translate(0, 0, zi); ins(q, '#4a3226', [0.24, 0.1, 0.035]); }
         const ring = new THREE.CylinderGeometry(R * 0.96, R * 0.96, 2, 24, 1, true); ring.rotateX(PI / 2); { const I = ring.index.array; for (let i = 0; i < I.length; i += 3) { const t = I[i]; I[i] = I[i + 1]; I[i + 1] = t; } } ring.translate(0, 0, zi + face * 0.75); ins(ring, '#5a4436', [0.16, 0.06, 0.02]);
@@ -333,9 +334,14 @@ export class Berth {
     const K = new Kit(); K.raw(bakeGeometry(g), 'far', 1, 0.16); { const q = new THREE.BoxGeometry(0.13, 0.05, 0.02); q.translate(0, -0.05, 0.3); K.add(q, '#ffffff', 'far', 0, [1.6, 0.25, 0.1]); } const geo = K.bake();
     for (const s of this.subs) for (const w of s.points) { const m = new THREE.Mesh(geo, deepMat); m.position.copy(w.local); m.quaternion.copy(w.q); m.visible = false; m.frustumCulled = false; s.parts[w.s].m.add(m); w.m = m; }
   }
+  // the room a lamp hangs in: a stretch of the tunnel, the hall, or the open water before the sea doors
+  room(x, y, z) {
+    const { one: A, shaft: S, two: C } = TUNNEL, H = HALL, out = H.x1 + H.wall, [a, b, c, d, e, f] = x > out ? [out, 1e4, -1e4, 1e4, -1e4, 1e4] : x > H.x0 ? [H.x0, H.x1, H.foot - 5, H.roof, H.z0, H.z1] : x > S[1] ? [C[0], H.x0 - H.wall, ...C.slice(2)] : x > S[0] ? S : A;
+    return [AT.x + a, c, AT.z + e, AT.x + b, d, AT.z + f];
+  }
   glows() {
-    const K = this.K, L = K.halos.map((h) => [AT.x + h[0], h[1], AT.z + h[2], ...h[3], h[4], h[5], h[6]]);
-    const n = L.length, F = (k, f) => new THREE.BufferAttribute(new Float32Array(n * k).map((_, i) => f(L[i / k | 0], i % k)), k); const g = new THREE.BufferGeometry(); g.setAttribute('position', F(3, (l, i) => l[i])); g.setAttribute('tint', F(3, (l, i) => l[3 + i])); g.setAttribute('how', this.how = F(3, (l, i) => l[6 + i]));
+    const K = this.K, L = K.halos.map((h) => [AT.x + h[0], h[1], AT.z + h[2], ...h[3], h[4], h[5], h[6], ...this.room(h[0], h[1], h[2])]);
+    const n = L.length, F = (k, f) => new THREE.BufferAttribute(new Float32Array(n * k).map((_, i) => f(L[i / k | 0], i % k)), k); const g = new THREE.BufferGeometry(); g.setAttribute('position', F(3, (l, i) => l[i])); g.setAttribute('tint', F(3, (l, i) => l[3 + i])); g.setAttribute('how', this.how = F(3, (l, i) => l[6 + i])); g.setAttribute('lo', F(3, (l, i) => l[9 + i])); g.setAttribute('hi', F(3, (l, i) => l[12 + i]));
     const m = (this.halo = new THREE.Points(g, haloMat)); m.frustumCulled = false; m.renderOrder = 63; this.root.add(m);
   }
   bursts() {
