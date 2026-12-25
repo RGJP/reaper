@@ -3,21 +3,16 @@
 const ok = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
 let on = true, busy = 0, busyPri = 0;
 const lastBy = {};
-// Android takes a page's vibration of up to a second for touch feedback, and drops it where that is turned off in the phone's
-// settings, whatever its media vibration is set to. A longer one it plays: so each pulse is begun as a long one and stopped
-// when its time is up. And none shorter than a phone's motor needs to be felt at all.
-const LONG = 1200, LEAST = 24; let due = [];
-const send = (ms) => { try { navigator.vibrate(ms); } catch (e) { /* not allowed yet (no touch so far): never mind */ } };
+// Each pulse is sent at its own length and ends by itself. (Never a long one to be stopped early: the Pixel 10 does not stop, it
+// drones on. Where touch feedback is off in the phone's settings Android may drop pulses this short; that is for the phone's owner to set.)
+// None is shorter than a phone's motor needs to be felt.
+const LEAST = 24;
 function play(p) {
-  for (const t of due) clearTimeout(t); due = []; let at = 0;
-  (Array.isArray(p) ? p : [p]).forEach((ms, i) => {
-    if (i % 2) { at += ms; return; } // (a pause)
-    if (at) due.push(setTimeout(send, at, LONG)); else send(LONG);
-    at += Math.max(LEAST, ms); due.push(setTimeout(send, at, 0));
-  });
-  return at;
+  const l = (Array.isArray(p) ? p : [p]).map((ms, i) => (i % 2 ? ms : Math.max(LEAST, ms)));
+  try { navigator.vibrate(l); } catch (e) { /* not allowed yet (no touch so far): never mind */ }
+  return l.reduce((x, y) => x + y, 0);
 }
-export function setHaptics(v) { on = !!v; if (!on && due.length) { for (const t of due) clearTimeout(t); due = []; if (ok) send(0); } }
+export function setHaptics(v) { on = !!v; }
 // p: milliseconds, or a pattern. gap: the least time (s) between two of the same kind, so nothing drones.
 // pri: a stronger pulse (being hit, a blast) plays out; a weaker one (a shot's tick) doesn't cut it short.
 export function buzz(p, { gap = 0, kind = 'x', pri = 1 } = {}) {
