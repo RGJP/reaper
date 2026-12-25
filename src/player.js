@@ -806,8 +806,8 @@ export class Player extends Actor {
           }
         }
         this.height = this.prone ? 0.8 : this.crouch ? 1.3 : 1.8;
-        const vyBefore = this.vel.y, wasG = this.onGround;
-        g.physics.moveCharacter(this, dt); if (this.prone && this.model.flatK > 0.5) clearFlat(this, dt, g.physics);
+        const vyBefore = this.vel.y, wasG = this.onGround, yBefore = this.pos.y;
+        g.physics.moveCharacter(this, dt); if (this.onGround && wasG) { const up = this.pos.y - yBefore; if (Math.abs(up) > 0.05 + Math.hypot(this.vel.x, this.vel.z) * dt && Math.abs(up) < 0.6) this.hop = clamp((this.hop || 0) - up, -0.6, 0.6); } // up or down a step: the view follows in its own time if (this.prone && this.model.flatK > 0.5) clearFlat(this, dt, g.physics);
         if (this.onGround && !wasG) {
           if (vyBefore < -15) this.takeRaw(Math.round((-vyBefore - 15) * 7), 'fall');
           if (vyBefore < -8) g.campaign.noise(this.pos, 10);
@@ -1480,13 +1480,13 @@ export class Player extends Actor {
     const start = _o.set(pivotBase.x, pivotBase.y + height, pivotBase.z);
     if (this.alive && this.riding && this.ride.heli) { const k = clearLine(pitch, yaw - this.ride.yaw), sy = pivotBase.y + 1.65; start.set(pivotBase.x + Math.sin(yaw) * dy * k, sy + cp * k, pivotBase.z + Math.cos(yaw) * dy * k); } // (over the rotor, whichever way he looks: the dot is always on what lies beyond)
     // weight: the camera trails the body, sinks on landing and bobs with a run
-    this.dip = damp(this.dip, 0, 7, dt);
+    this.dip = damp(this.dip, 0, 7, dt); this.hop = damp(this.hop || 0, 0, 9, dt); this.evenK = damp(this.evenK || 0, g.physics.flights && this.mode === 'ground' && g.physics.flightAt(this.pos.x, this.pos.z, this.pos.y) ? 1 : 0, 8, dt); // (on stairs it does not bob either)
     if (this.alive && this.mode === 'ground' && !this.riding) {
       _d.set(this.vel.x, 0, this.vel.z).multiplyScalar(fp ? 0 : -0.045);
       this.lag.lerp(_d, 1 - Math.exp(-6 * dt));
       if (fp) { start.x += rx * this.leanOff; start.z += rz * this.leanOff; start.y -= Math.abs(this.leanOff) * 0.12; }
-      else { start.add(this.lag); if (this.onGround && !(this.swimK > 0)) start.y += Math.sin(this.model.phase * 2) * (this.sprinting ? 0.028 : 0.008) * Math.min(1, Math.hypot(this.vel.x, this.vel.z) / 4); }
-      start.y -= this.dip;
+      else { start.add(this.lag); if (this.onGround && !(this.swimK > 0)) start.y += Math.sin(this.model.phase * 2) * (1 - this.evenK) * (this.sprinting ? 0.028 : 0.008) * Math.min(1, Math.hypot(this.vel.x, this.vel.z) / 4); }
+      start.y += this.hop - this.dip; if (g.physics.flights) start.y += g.physics.easeAt(this.pos.x, this.pos.z, this.pos.y);
     }
     const desired = _t.set(start.x + rx * shoulder - dx * dist, start.y - dy * dist + (fp ? 0 : 0.15), start.z + rz * shoulder - dz * dist);
     if (this.under) desired.y = Math.max(desired.y, g.world.heightAt(desired.x, desired.z) + 0.35); // over the bottom looking up: along it, not in against his boots
@@ -1494,7 +1494,12 @@ export class Player extends Actor {
     let len = dir.length();
     dir.divideScalar(len);
     if (!fp) {
-      const hit = g.physics.raycast(start, dir, len + 0.3);
+      const P = g.physics, F = this.mode === 'ground' && P.flights && P.flightBy(this.pos.x, this.pos.z, this.pos.y); let up = 0;
+      // coming down stairs, with the flight rising behind him: lifted clear of its even slope, not pushed in and out by every tread
+      if (F) for (let s = 0.3; s < len + 0.1; s += 0.1) { const e = Math.min(s, len); up = Math.max(up, (P.slope(F, start.z + dir.z * e) + 0.4 - start.y - dir.y * e) / e); }
+      this.stairUp = damp(this.stairUp || 0, Math.min(up, 1.2), 5, dt);
+      if (this.stairUp > 1e-3) { dir.y += this.stairUp; const l = dir.length(); dir.divideScalar(l); len *= l; }
+      const hit = P.raycast(start, dir, len + 0.3, F ? (c) => c.tread || c.banister : null);
       if (hit) len = Math.max(0.25, hit.t - 0.3);
       // squeezed right up against the head by a wall behind: see past the body rather than through the helmet
       if (len < (this.under ? 1.3 : 0.75) && this.alive && !this.riding) this.model.root.visible = false;

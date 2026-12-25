@@ -591,8 +591,13 @@ export class Soldier extends Actor {
       return;
     }
     if (o.type !== 'tower' && Math.hypot(o.x - this.pos.x, o.z - this.pos.z) > 1.3) { this.go = { x: o.x, z: o.z, speed: this.R.walk }; return; }
-    // on post: look around, the long way now and then
     const t = this.game.time * 0.32 + this.seed;
+    if (o.beat) { // a lookout with some room to walk in: to and fro, with a good look round at each stop
+      const q = o.beat[(o.n || 0) % o.beat.length];
+      if (Math.hypot(q.x - this.pos.x, q.z - this.pos.z) > 0.45) { this.go = { x: q.x, z: q.z, speed: this.R.walk * 0.8, direct: true, near: true, beat: true }; this.waitT = 5 + this.rng() * 8; return; }
+      this.face = q.yaw + Math.sin(t) * (o.sweep || 0.6); if ((this.waitT -= dt) <= 0) o.n = (o.n || 0) + 1; return;
+    }
+    // on post: look around, the long way now and then
     this.face = o.sweep ? o.yaw + Math.sin(t) * o.sweep : o.yaw + Math.sin(t) * (o.type === 'tower' ? 1.3 : 0.9) + (Math.sin(t * 0.31) > 0.8 ? 1.6 : 0);
   }
 
@@ -891,7 +896,7 @@ export class Soldier extends Actor {
       if (mx || mz) {
         // step round whatever is in the way
         if (this.detourT > 0) { this.detourT -= dt; mx = Math.sin(this.detour); mz = Math.cos(this.detour); }
-        else if (P.blockedAt(this.pos.x + mx * 1.3, this.pos.z + mz * 1.3, this.pos.y, 0.4)) {
+        else if (!this.go.beat && P.blockedAt(this.pos.x + mx * 1.3, this.pos.z + mz * 1.3, this.pos.y, 0.4)) {
           const a0 = Math.atan2(mx, mz);
           for (const o of [0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3]) {
             const a = a0 + o * this.side, x = Math.sin(a), z = Math.cos(a);

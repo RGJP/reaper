@@ -219,8 +219,36 @@ export class Physics {
     return out;
   }
 
+  // A flight of stairs going up towards -z. It is walked as one even slope, so that neither he nor the view is jolted at every tread; the
+  // treads themselves (boxes marked `tread`) still stop a bullet, and give the feet something to stand on (footAt).
+  // z0: its foot, run: how far it goes, y: its foot's height, rise, n: treads
+  flight(x0, x1, z0, run, y, rise, n) { (this.flights || (this.flights = [])).push({ x0, x1, z0, run, y, rise, n }); }
+  flightAt(x, z, y) {
+    for (const f of this.flights || []) { if (x < f.x0 || x > f.x1 || z > f.z0 + 0.12 || z < f.z0 - f.run) continue; const h = this.slope(f, z); if (Math.abs(h - y) < 0.7) return f; }
+    return null;
+  }
+  // (it begins a little before the first tread and is up just before the landing, whose edge reaches 0.24 m out to meet him)
+  slope(f, z) { return f.y + f.rise * clamp((f.z0 + 0.12 - z) / (f.run - 0.12), 0, 1); }
+  // What the view rides on there: the same slope with its two ends rounded off, so that it neither sets off nor stops with a jerk. How much
+  // higher or lower that is than where he stands, x, z; nothing away from any stairs.
+  easeAt(x, z, y) {
+    for (const f of this.flights || []) {
+      const side = 1 - Math.max(f.x0 - x, x - f.x1, 0) / 0.6; if (side <= 0 || z > f.z0 + 1.2 || z < f.z0 - f.run - 1.2) continue; const h = this.slope(f, z); if (Math.abs(h - y) > 0.7) continue;
+      const L = f.run - 0.12, u = f.z0 + 0.12 - z, w = 0.9, I = (v) => (v < 0 ? 0 : v < L ? v * v / 2 : L * L / 2 + L * (v - L));
+      return (f.y + f.rise * (I(u + w) - I(u - w)) / (2 * w * L) - h) * side;
+    }
+    return 0;
+  }
+  // the flight he is on, or has just come off or is about to step on (the view behind him may still be over it)
+  flightBy(x, z, y) { for (const f of this.flights || []) if (x > f.x0 - 0.5 && x < f.x1 + 0.5 && z < f.z0 + 4 && z > f.z0 - f.run - 4 && Math.abs(this.slope(f, z) - y) < 0.9) return f; return null; }
+  footAt(x, z, maxTop, fr) {
+    const h = this.groundAt(x, z, maxTop, fr), f = this.flights && this.flightAt(x, z, h); if (!f) return h;
+    const i = Math.ceil((f.z0 - z) / f.run * f.n); return i < 1 ? h : f.y + f.rise * Math.min(i, f.n) / f.n;
+  }
+
   groundAt(x, z, maxTop, fr = 0.25) {
     let h = this.world.heightAt(x, z);
+    for (const f of this.flights || []) if (x >= f.x0 && x <= f.x1 && z <= f.z0 + 0.12 && z >= f.z0 - f.run) { const s = this.slope(f, z); if (s <= maxTop && s > h) h = s; }
     const list = this.query(x - fr, z - fr, x + fr, z + fr);
     for (const c of list) {
       if (!c.alive) continue;
@@ -229,7 +257,7 @@ export class Physics {
         const dx = x - c.x, dz = z - c.z, rr = c.r + fr * 0.5;
         if (dx * dx + dz * dz <= rr * rr) h = c.maxY;
       } else if (c.type === 'box') {
-        if (c.maxY > maxTop || c.maxY <= h) continue;
+        if (c.maxY > maxTop || c.maxY <= h || c.tread) continue;
         if (x >= c.minX - fr && x <= c.maxX + fr && z >= c.minZ - fr && z <= c.maxZ + fr) h = c.maxY;
       } else if (c.type === 'ramp') {
         if (x >= c.minX && x <= c.maxX && z >= c.minZ && z <= c.maxZ) {
@@ -246,7 +274,7 @@ export class Physics {
     const list = this.query(ch.pos.x - r - 0.5, ch.pos.z - r - 0.5, ch.pos.x + r + 0.5, ch.pos.z + r + 0.5);
     for (let it = 0; it < 2; it++) {
       for (const c of list) {
-        if (!c.alive || c.minY >= head || c.maxY <= feet + STEP) continue;
+        if (!c.alive || c.minY >= head || c.maxY <= feet + (c.tread ? 1.1 : STEP)) continue; // (the next treads up are no wall)
         const px = ch.pos.x, pz = ch.pos.z;
         if (c.type === 'rock') { this._offRock(c, ch, feet + rockStep(r), head); continue; }
         if (c.type === 'cyl') {
@@ -362,7 +390,7 @@ export class Physics {
     const list = this.query(x - r, z - r, x + r, z + r);
     for (const c of list) {
       if (!c.alive || c.type === 'ramp') continue;
-      if (c.maxY <= feetY + STEP || c.minY >= feetY + 1.7) continue;
+      if (c.maxY <= feetY + (c.tread ? 1.1 : STEP) || c.minY >= feetY + 1.7) continue;
       if (c.type === 'rock') {
         // (while the island is being laid out things keep well away, by the circles round it: every saved map stays as it was)
         if (!this.built) { if (c.round.some((q) => q.maxY > feetY + STEP && Math.hypot(x - q.x, z - q.z) < r + q.r)) return c; continue; }

@@ -231,8 +231,8 @@ export class Actor {
     if (!this.alive || this.isPlayer || this.close) { // a body settles on the ground it falls on; this gives that ground's height, from the body's point of view
       const P = this.game.physics, p = this.pos;
       s.deadT = this.deadT;
-      s.ground = (x, z) => lim(P.groundAt(p.x + x * c + z * n, p.z - x * n + z * c, p.y + 0.7, 0.05) - p.y, -0.7, 0.7);
-      s.groundW = (x, z) => P.groundAt(x, z, p.y + 1.5, 0.05); // the same, at a point in the world (where a dropped gun lands)
+      s.ground = (x, z) => lim(P.footAt(p.x + x * c + z * n, p.z - x * n + z * c, p.y + 0.7, 0.05) - p.y, -0.7, 0.7);
+      s.groundW = (x, z) => P.footAt(x, z, p.y + 1.5, 0.05); // the same, at a point in the world (where a dropped gun lands)
     }
     // a wall right in front: how far the gun would go into it, were it held where it is pointed
     s.block = 0;

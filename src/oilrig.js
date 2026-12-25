@@ -34,7 +34,7 @@ export function buildRigs(k) {
   const grp = () => new THREE.Group(), X = p.x, Z = p.z, bulbs = [], reds = [];
   W._floor = y0; // (what is put down stands on the deck, not on the sea bed: World.groundUnder)
   // something to run into, and to be shot at: no part of what a charge can cut (keep)
-  const hard = (x0, x1, y, y1, z0, z1, surf = 'metal') => ph.add({ type: 'box', kind: 'static', surf, keep: true, minX: X + x0, maxX: X + x1, minY: y0 + y, maxY: y0 + y1, minZ: Z + z0, maxZ: Z + z1 });
+  const hard = (x0, x1, y, y1, z0, z1, surf = 'metal', more) => ph.add({ type: 'box', kind: 'static', surf, keep: true, ...more, minX: X + x0, maxX: X + x1, minY: y0 + y, maxY: y0 + y1, minZ: Z + z0, maxZ: Z + z1 });
   const pole = (x, z, r, y, y1) => ph.add({ type: 'cyl', kind: 'static', surf: 'metal', keep: true, x: X + x, z: Z + z, r, minY: y0 + y, maxY: y0 + y1 });
   const deck = (x0, x1, z0, z1) => (W.decks || (W.decks = [])).push({ minX: X + x0, maxX: X + x1, minZ: Z + z0, maxZ: Z + z1, y: y0 });
   const bedAt = (x, z) => W.heightAt(X + x, Z + z) - y0;
@@ -147,7 +147,7 @@ export function buildRigs(k) {
     ladder(cx + 2.9, cz - h - 0.28, 0, -1, 0, F, true);
     place(R.cabin(), cx - 4.9, cz - 1.2, 3.4, 2.4, 2.4, N / 2, F); // the driller's cabin
     // the stairs up its front, and the slide the pipe is dragged up
-    { const run = 9.6, n = 25, sx = cx - h + 1.15, z = cz + h + run; put(R.stairs(F, run, 1.8, n), sx, z); for (let i = 0; i < n; i++) hard(sx - 0.9, sx + 0.9, Math.max(0, F * (i + 1) / n - 0.7), F * (i + 1) / n, z - run * (i + 1) / n, z - run * i / n); for (const s of [-1, 1]) for (let i = 0; i < 8; i++) solid(sx + s * 0.95, z - run * (i + 0.5) / 8, 0.08, 1.0, run / 8, F * (i + 0.5) / 8 + 0.1);
+    { const run = 9.6, n = 25, sx = cx - h + 1.15, z = cz + h + run; put(R.stairs(F, run, 1.8, n), sx, z); for (let i = 0; i < n; i++) hard(sx - 0.9, sx + 0.9, Math.max(0, F * (i + 1) / n - 0.7), F * (i + 1) / n, z - run * (i + 1) / n, z - run * i / n, 'metal', { tread: true }); ph.flight(X + sx - 0.9, X + sx + 0.9, Z + z, run, y0, F, n); for (const s of [-1, 1]) for (let i = 0; i < 8; i++) solid(sx + s * 0.95, z - run * (i + 0.5) / 8, 0.08, 1.0, run / 8, F * (i + 0.5) / 8 + 0.1).banister = true;
       for (let i = 0; i < 4; i++) { const t = (i + 1) / 4.6; box(C.girder, sx - 0.85, 0, z - run * t, 0.14, F * t - 0.2, 0.14, false); box(C.girder, sx + 0.85, 0, z - run * t, 0.14, F * t - 0.2, 0.14, false); } }
     { const g = grp(), z = cz + h, sx = cx + 3.8; R.rod(g, C.steel, 0.1, [sx - 0.9, F, z], [sx - 0.9, 1.1, z + 6.4], 8); R.rod(g, C.steel, 0.1, [sx + 0.9, F, z], [sx + 0.9, 1.1, z + 6.4], 8); P.box(g, '#8a8f8d', 1.7, 0.08, 8.15, sx, (F + 1.1) / 2 - 0.05, z + 3.2, Math.atan2(F - 1.1, 6.4)); P.box(g, C.girder, 2.0, 0.9, 6.6, sx, 0.45, z + 9.6); P.box(g, C.grey[2], 1.9, 0.06, 6.5, sx, 0.93, z + 9.6); R.rod(g, '#5e6264', 0.13, [sx + 0.2, 1.1, z + 11.5], [sx + 0.2, F + 0.9, z - 0.7], 8, false); for (const t of [0.3, 0.65]) for (const s of [-1, 1]) P.box(g, C.girder, 0.12, F - 5.1 * t - 0.2, 0.12, sx + s * 0.85, (F - 5.1 * t) / 2 - 0.1, z + 6.4 * t); put(g, 0, 0);
       for (let i = 0; i < 6; i++) solid(sx, z + 6.4 * (i + 0.5) / 6, 1.9, F - 5.1 * (i + 0.5) / 6 - 0.15, 6.4 / 6); solid(sx, z + 9.6, 2.0, 0.95, 6.6); }
@@ -190,7 +190,7 @@ export function buildRigs(k) {
     // up its west side to the roof, two steps up onto the helideck
     const hx = 43.5, hz = 47.6, HR = 9, HY = 11.4; ladder(cx - w / 2 - 0.63, cz + 1.5, -1, 0, 0, TOP, true); hard(33.6, 35.17, TOP, TOP + 0.45, cz - 1.4, cz + 1.4); box(C.grey[0], 34.385, TOP, cz, 1.57, 0.45, 2.8, false);
     const legs = []; for (const [x, z] of [[35.5, 40.9], [51, 40.9], [35.5, 54], [51, 54]]) legs.push([[x - hx, TOP - HY, z - hz], [x - hx + Math.sign(x - hx) * -1, -0.9, z - hz]]); for (const z of [-7.4, 7.4]) legs.push([[-6, -4.4, z * 0.82], [-3.5, -0.9, z]], [[6, -4.4, z * 0.82], [3.5, -0.9, z]]);
-    put(R.helideck(HR, legs), hx, hz, 0, HY); { const s = HR * 0.924, t = HR * 0.383; hard(hx - s, hx + s, HY - 0.9, HY, hz - t, hz + t); hard(hx - t, hx + t, HY - 0.9, HY, hz - s, hz + s); for (const q of [0.55, 0.75]) hard(hx - s * (1.32 - q * 0.62), hx + s * (1.32 - q * 0.62), HY - 0.9, HY, hz - t - (s - t) * (q - 0.35), hz + t + (s - t) * (q - 0.35)); }
+    put(R.helideck(HR, legs), hx, hz, 0, HY); { const s = HR * 0.924, t = HR * 0.383; hard(hx - s, hx + s, HY - 0.9, HY, hz - t, hz + t); hard(hx - t, hx + t, HY - 0.9, HY, hz - s, hz + s); for (let i = 0; i < 8; i++) { const w = s - (s - t) * (i + 0.5) / 8, e = t + (s - t) * (i + 1) / 8; hard(hx - w, hx + w, HY - 0.9, HY, hz - e, hz + e); } } // (and its four slanting corners, in strips)
     for (let i = 0; i < 8; i++) { const a = i * N / 4; bulbs.push([hx + Math.cos(a) * (HR * 0.93), HY + 0.12, hz + Math.sin(a) * (HR * 0.93)]); }
     // a helicopter stands on it, fuelled: no part of the mission, but the way home for whoever takes the rigs (campaign.js)
     base.ride = { kind: 'heli', ride: true, done: true, pos: V(X + hx, y0 + HY, Z + hz), home: V(X + hx, y0 + HY, Z + hz), yaw: toward(1, 0), mesh: new THREE.Group(), solids: [] };
@@ -226,14 +226,16 @@ export function buildRigs(k) {
   // ---------------- their names, along the edges, to be read from a boat ----------------
   const plate = (lines, w, h, x, y, z, yaw, bg) => { const m = sign(lines, w, h, bg); m.position.set(X + x, y0 + y, Z + z); m.rotation.y = yaw; W.scene.add(m); W.cull(m, X + x, Z + z, w); };
   for (const [t, l, x, z, yaw] of [['IRONWAKE A', 'DRILLING', -36, -13.72, 0], ['IRONWAKE A', 'DRILLING', -58.28, -28, -N / 2], ['IRONWAKE B', 'PRODUCTION', 56.28, -40, N / 2], ['IRONWAKE B', 'PRODUCTION', 41, -15.72, 0], ['IRONWAKE C', 'QUARTERS / CONTROL', 52.28, 24, N / 2], ['IRONWAKE C', 'QUARTERS / CONTROL', 40, 56.28, 0]]) plate([t, l], 6, 1.3, x, -0.74, z, yaw, '#23424f');
-  plate(['CONTROL ROOM', 'AUTHORISED CREW ONLY'], 2.4, 0.75, 18.9, 2.6, 28.28, 0, '#23424f'); plate(['DANGER', 'HIGH PRESSURE GAS'], 1.8, 0.8, 33.4, 1.5, -16.98 - 0.25, N, '#8a2f26');
+  plate(['CONTROL ROOM', 'AUTHORISED CREW ONLY'], 2.4, 0.75, 18.9, 3.3, 28.28, 0, '#23424f'); plate(['DANGER', 'HIGH PRESSURE GAS'], 1.8, 0.8, 33.4, 1.5, -16.98 - 0.25, N, '#8a2f26');
 
   // ---------------- who stands where, and who walks where ----------------
   // (Every ladder's top is out of sight of all of them, as long as nothing has stirred them up: they are placed for that, and turn
   // their heads less than men elsewhere do. Move one, and it wants checking again.)
   // (x, z, and the compass bearing he looks along)
   const facing = (deg) => -deg * N / 180;
-  for (const [x, z, deg, y] of [[-30.6, -34.6, 316, 6.2], [-41.4, -45.4, 301, 6.2], [21, -52.2, 356, 7], [38.4, 41.4, 270, 11.4], [50, 54, 141, 11.4]]) post(x, z, facing(deg), 'sniper', y);
+  // the two up on the drill floor walk a beat, stopping at each end of it to look about: one along its east side, one at the head of the stairs
+  for (const beat of [[[-30.5, -38.5, 10], [-30.5, -43, 345], [-30.5, -34.7, 355]], [[-36.8, -34.5, 60], [-41.2, -34.7, 50], [-41.2, -37.6, 335]]]) { const [x, z, deg] = beat[0]; post(x, z, facing(deg), 'sniper', 6.2); base.posts.at(-1).beat = beat.map(([a, b, d]) => ({ x: X + a, z: Z + b, yaw: facing(d) })); }
+  for (const [x, z, deg, y] of [[21, -52.2, 356, 7], [39.3, 43.9, 315, 11.4], [49.4, 51.2, 141, 11.4]]) post(x, z, facing(deg), 'sniper', y);
   for (const [x, z, deg] of [[-17, -30.6, 160], [-44.6, -17.2, 78], [-28.6, -30.4, 100], [-46.6, -28, 95], [-21.6, -42.6, 195], [19, -29.4, 200], [30.6, -19, 180], [35.6, -41.6, 253], [50.4, -20.4, 275], [29.6, 19.2, 290], [10.8, 34.6, 270], [33, 38.6, 343], [37.4, 22.4, 0], [-39, 35, 10]]) post(x, z, facing(deg));
   for (const [x, z, dx, dz] of [[14, 30, 0, 1], [19.4, 25.4, -0.6, 1]]) post(x, z, toward(dx, dz), 'detail', z < 28 ? 0.2 : 0);
   for (const [x, z] of [[13.4, 41.6], [15.6, 41.4], [18, 41.7], [20.4, 41.4]]) post(x, z, toward(0.2, -1), 'qrf');
@@ -249,7 +251,7 @@ export function buildRigs(k) {
   }
   // who holds it afterwards (bandit.js)
   const crew = (x, z, dx, dz, role = 'rig', y = 0) => ({ x: X + x, z: Z + z, y: y0 + y, yaw: toward(dx, dz), role });
-  p.crew = { posts: [crew(-57, -39, -1, 0), crew(-17, -30.6, 1, 0), crew(-30.6, -34.6, 1, 0.7, 'tower', 6.2), crew(19, -29.4, -1, 0), crew(37, -55, 0, -1), crew(21, -51.6, -0.4, -1, 'tower', 7), crew(29.6, 19.2, 0, -1), crew(51, 31, 1, 0), crew(14, 30, 0, 1), crew(41, 55, 0, 1), crew(12.2, 27, 1, -0.4, 'rig', 0.2)], loop: ring.map(([x, z]) => ({ x: X + x, z: Z + z })), rows: [[-57, -37.4, -1, 0], [-31, -53, 0, -1], [46, -55, 0, -1], [55, -26, 1, 0], [51, 34, 1, 0], [38, 55, 0, 1], [30, 0, 1, 0], [-44, 6, -1, 0]].map(([x, z, dx, dz]) => ({ x: X + x, z: Z + z, dx, dz })) };
+  p.crew = { posts: [crew(-57, -39, -1, 0), crew(-17, -30.6, 1, 0), crew(-30.5, -38.5, 1, 0, 'tower', 6.2), crew(19, -29.4, -1, 0), crew(37, -55, 0, -1), crew(21, -51.6, -0.4, -1, 'tower', 7), crew(29.6, 19.2, 0, -1), crew(51, 31, 1, 0), crew(14, 30, 0, 1), crew(41, 55, 0, 1), crew(12.2, 27, 1, -0.4, 'rig', 0.2)], loop: ring.map(([x, z]) => ({ x: X + x, z: Z + z })), rows: [[-57, -37.4, -1, 0], [-31, -53, 0, -1], [46, -55, 0, -1], [55, -26, 1, 0], [51, 34, 1, 0], [38, 55, 0, 1], [30, 0, 1, 0], [-44, 6, -1, 0]].map(([x, z, dx, dz]) => ({ x: X + x, z: Z + z, dx, dz })) };
 
   W._floor = null; W.rigs = new Rigs(W, p, bulbs.map(([x, y, z]) => [X + x, y0 + y, Z + z]), reds.map(([x, y, z]) => [X + x, y0 + y, Z + z]));
 }
