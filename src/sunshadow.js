@@ -1,6 +1,6 @@
 // The sun's shadows. Nearly all that casts one never moves: buildings, rocks, trees. Those are drawn once, into a map of
-// their own, and again only when the sun has moved, the player has walked off the middle of it or something in it has
-// changed. The live map is a copy of that one with what moves (men, vehicles, animals) drawn on top; from one update to
+// their own, and again only when the sun has moved or something in it has changed; when the player has walked off the middle of it, it is moved
+// over by as much, and only the strip that is new along its edge is drawn. The live map is a copy of that one with what moves (men, vehicles, animals) drawn on top; from one update to
 // the next only the patches where they were are put back. Both are a little wider than the 100 m the shadows reach, and
 // stay put while the player walks about in them: it is the window that is looked through that follows him, texel by texel
 // (main.js, the shadow in lights_fragment_begin). The picture is the one it always was.
@@ -8,7 +8,7 @@ import * as THREE from 'three';
 
 export const STILL = 5; // render layer of what never moves (World.cull); trees throw theirs from layer 3 (World.plants)
 export const WINDOW = 8 / 18; // half the window, in widths of the map
-const HALF = 50, MARGIN = 0.35, _x = new THREE.Vector3(), _y = new THREE.Vector3(), _c = new THREE.Vector3(), _m = new THREE.Matrix4();
+const HALF = 50, MARGIN = 0.35, _x = new THREE.Vector3(), _y = new THREE.Vector3(), _c = new THREE.Vector3(), _m = new THREE.Matrix4(), _p = new THREE.Matrix4(), _f = new THREE.Frustum();
 
 // A shadow map as slim as it can be: 16 bits of depth (6 mm steps, six of them inside the bias) and a token colour
 // layer, where three.js would keep 32 and 32. That is a quarter of the memory to clear, write and read on every update.
@@ -67,7 +67,7 @@ export class SunShadow {
   constructor(renderer, sun, world, own, mine, wide) { // wide: a third, for the wide map
     this.wide = new WideShadow(renderer, wide, world);
     this.r = renderer; this.sun = sun; this.own = own; this.world = world; this.want = 2048; this.size = 0; // want: texels across the 100 m
-    this.dir = new THREE.Vector3(); this.X = this.Y = this.depth = 0; this.due = true; this.seen = -1; this.since = 0; this.rects = []; this.all = true; // rects: where moving things are drawn in the live map now
+    this.dir = new THREE.Vector3(); this.exact = new THREE.Vector3(); this.over = null; this.X = this.Y = this.depth = 0; this.due = true; this.seen = -1; this.since = 0; this.rects = []; this.all = true; // rects: where moving things are drawn in the live map now
     const only = { visible: true, layers: { test: () => false }, children: [], traverse() {} };
     const still = (this.still = new THREE.DirectionalLight('#fff', 0)), a = still.shadow, c = a.camera, S = sun.shadow, s = S.camera;
     c.near = s.near; c.far = s.far; c.layers.set(STILL); c.layers.enable(3);
@@ -80,7 +80,7 @@ export class SunShadow {
       only.children = mine().filter(Boolean); draw.call(M, [own], only, camera);
       this.wide.work(draw, M, only, camera);
       if (!S.needsUpdate) return;
-      if (this.due) { this.due = false; this.all = true; draw.call(M, [still], scene, camera); }
+      if (this.due) { this.due = false; this.all = true; if (!this.over || !this.slide(draw, M, scene, camera)) draw.call(M, [still], scene, camera); this.over = null; }
       const direct = renderer.renderBufferDirect, clear = renderer.clear, now = [];
       renderer.clear = () => {}; renderer.renderBufferDirect = (cam, sc, geo, mat, obj, grp) => { this.mark(obj, geo, now); direct.call(renderer, cam, sc, geo, mat, obj, grp); };
       try { draw.call(M, [sun], scene, camera); } finally { renderer.clear = clear; renderer.renderBufferDirect = direct; }
@@ -95,6 +95,21 @@ export class SunShadow {
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, to); this.all = false;
       return frustum.call(S, i);
     };
+  }
+  // The map of still things moved over by whole texels (over: how many, to the right and up), and what that uncovers drawn: into
+  // the live map, which is about to be made anew, and the two change places.
+  slide(draw, M, scene, camera) {
+    const r = this.r, gl = r.getContext(), a = this.still.shadow, S = this.sun.shadow, n = this.size, [dx, dy] = this.over, fb = (q) => r.properties.get(q).__webglFramebuffer, from = fb(a.map), to = fb(S.map); if (!from || !to) return false;
+    const was = r.getRenderTarget(), x0 = Math.max(0, dx), x1 = Math.min(n, n + dx), y0 = Math.max(0, dy), y1 = Math.min(n, n + dy);
+    r.setRenderTarget(S.map); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from); gl.blitFramebuffer(x0, y0, x1, y1, x0 - dx, y0 - dy, x1 - dx, y1 - dy, gl.DEPTH_BUFFER_BIT, gl.NEAREST); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, to); r.setRenderTarget(was);
+    const map = S.map, c = a.camera, whole = a.getFrustum, h = c.right; S.map = a.map; a.map = map; map.scissorTest = true;
+    const strip = (x, y, w, t) => { // (only what reaches into it is drawn)
+      map.scissor.set(x, y, w, t); a.needsUpdate = true;
+      a.getFrustum = () => { const k = 2 * h / n, m = 2 * k; _p.makeOrthographic(x * k - h - m, (x + w) * k - h + m, (y + t) * k - h + m, y * k - h - m, c.near, c.far); return _f.setFromProjectionMatrix(_p.multiply(c.matrixWorldInverse)); };
+      draw.call(M, [this.still], scene, camera);
+    };
+    try { if (dx) strip(dx > 0 ? n - dx : 0, 0, Math.abs(dx), n); if (dy) strip(0, dy > 0 ? n - dy : 0, n, Math.abs(dy)); } finally { a.getFrustum = whole; map.scissorTest = false; map.scissor.set(0, 0, n, n); }
+    return true;
   }
   // The patch of the map something is drawn in.
   mark(obj, geo, out) {
@@ -130,9 +145,12 @@ export class SunShadow {
     _x.set(0, 1, 0).cross(dir).normalize(); _y.crossVectors(dir, _x);
     const x = focus.dot(_x), y = focus.dot(_y), z = focus.dot(dir), X = Math.round(x / px), Y = Math.round(y / px), W = this.world;
     // (the sun creeps on a degree at a time, and changes are saved up for half a second: drawing it all again is the dearest thing there is)
-    this.since++;
-    if (this.due || dir.distanceToSquared(this.dir) > 3e-4 || Math.abs(X - this.X) > rim || Math.abs(Y - this.Y) > rim || Math.abs(z - this.depth) > 15 || (W.stirred !== this.seen && this.since > 30)) {
-      this.since = 0; this.due = S.needsUpdate = true; this.seen = W.stirred; this.dir.copy(dir); this.X = X; this.Y = Y; this.depth = z;
+    this.since++; const dx = Math.abs(X - this.X) > rim ? X - this.X : 0, dy = Math.abs(Y - this.Y) > rim ? Y - this.Y : 0;
+    if (!this.due && (dx || dy) && this.exact.equals(dir) && Math.abs(dx) < N / 4 && Math.abs(dy) < N / 4 && Math.abs(z - this.depth) <= 15 && (W.stirred === this.seen || this.since <= 30)) { // walked off the middle, and nothing else
+      this.X += dx; this.Y += dy; this.over = [dx, dy]; this.due = S.needsUpdate = true;
+      for (const l of [this.still, sun]) { for (const o of [l.target, l]) { o.position.addScaledVector(_x, dx * px).addScaledVector(_y, dy * px); o.updateMatrixWorld(); } }
+    } else if (this.due || dir.distanceToSquared(this.dir) > 3e-4 || Math.abs(X - this.X) > rim || Math.abs(Y - this.Y) > rim || Math.abs(z - this.depth) > 15 || (W.stirred !== this.seen && this.since > 30)) {
+      this.since = 0; this.over = null; this.due = S.needsUpdate = true; this.seen = W.stirred; this.dir.copy(dir); this.exact.copy(dir); this.X = X; this.Y = Y; this.depth = z;
       for (const l of [this.still, sun]) { l.target.position.copy(focus).addScaledVector(_x, X * px - x).addScaledVector(_y, Y * px - y); l.position.copy(l.target.position).addScaledVector(dir, 150); l.updateMatrixWorld(); l.target.updateMatrixWorld(); }
     }
     // where the window's middle is in the map: handed to the shaders as the two suns' shadow `intensity`, not otherwise used

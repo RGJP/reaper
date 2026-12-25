@@ -131,7 +131,9 @@ export class Horizon {
       const id = B.addGeometry(g), at = B.addInstance(id); B.setMatrixAt(at, one); B.setVisibleAt(at, false); ids[k] = at; const q = B.getGeometryRangeAt(id); start.set(L, q.start); lumpAt.set(L, k); g.computeBoundingBox(); boxes[at] = { box: g.boundingBox, start: q.start, count: q.count, at, d: 0, hid: false, lods: null, hurt: 0, v: q.vertexStart, n }; g.dispose();
     }
     if (lumps === this.lumps) for (const m of this.marks) { const F = m.geo.userData.cut.far || (m.geo.userData.cut.far = new Map()); F.set(m.i, [start.get(m.L) + m.a, m.n, null, boxes[ids[lumpAt.get(m.L)]]]); }
-    B.userData.lumps = boxes; B.onBeforeRender = () => {}; scene.add(B); return B; // (ready: which of them this camera sees)
+    B.userData.lumps = boxes; const due = (B.userData.due = []);
+    B.onBeforeRender = () => { let n = 0; while (due.length && n < 6e4) { const { L, l } = due.shift(), at = l[0].start, k = l[l.length - 1].start + l[l.length - 1].count - at; list.addUpdateRange(at, k); list.needsUpdate = true; L.lods = l; n += k; } }; const list = B.geometry.index; for (const q of [list, ...Object.values(B.geometry.attributes)]) q.clearUpdateRanges(); /* (all of it goes over when it is first drawn: without this, a second time with the first change) */ // (the simpler versions are sent a few at a time, and used from then on: while none of it is in the picture they pile up)
+    scene.add(B); return B; // (ready: which of them this camera sees)
   }
   // the simpler versions, one lump after another in the background
   async thin() {
@@ -140,8 +142,8 @@ export class Horizon {
       for (let i = 0; i < n; i++) { for (let j = 0; j < 3; j++) { nor[i * 3 + j] = N.array[(v + i) * 4 + j] / 127; col[i * 3 + j] = C.array[(v + i) * 4 + j] / 65535; } land[i] = C.array[(v + i) * 4 + 3]; }
       if (L.hurt) { next(); return; } // (it was blown up already: left as it is)
       send({ index: Uint32Array.from(I.array.subarray(L.start, L.start + L.count), (k) => k - v), pos: G.attributes.position.array.slice(v * 3, (v + n) * 3), others: [[nor, 3, 0.5], [col, 3, 1.5]], joins: [land], errs: STRAY }, (lists) => {
-        const l = []; for (const [err, ix] of lists) { const at = B.userData.free; if (at + ix.length > I.array.length) break; for (let k = 0; k < ix.length; k++) I.array[at + k] = ix[k] + v; I.addUpdateRange(at, ix.length); B.userData.free = at + ix.length; l.push({ err, start: at, count: ix.length }); }
-        if (l.length) { I.needsUpdate = true; L.lods = l; } next();
+        const l = []; for (const [err, ix] of lists) { const at = B.userData.free; if (at + ix.length > I.array.length) break; for (let k = 0; k < ix.length; k++) I.array[at + k] = ix[k] + v; B.userData.free = at + ix.length; l.push({ err, start: at, count: ix.length }); }
+        if (l.length) B.userData.due.push({ L, l }); next();
       });
     });
   }
