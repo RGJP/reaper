@@ -417,7 +417,7 @@ export class Berth {
     if (s.dead) return; s.dead = true; s.t = quiet ? 100 : 0; s.down = quiet; for (const w of s.points) { w.set = w.gone = true; w.m.visible = false; } fxU.uOn.value[2 + s.n] = 0;
     for (const c of s.live) this.W.physics.remove(c); s.live = s.solids.map(([a, b, c, d, e, f]) => this.solid(a, b, c - 1.4 - KEEL.fall, d - 1.4 - KEEL.fall, e, f)); if (quiet) { this.lie(s, 20); return; }
     const g = this.g;
-    const other = this.subs[1 - s.n]; if (!other.dead) return; if (g.mate && g.mate.on) g.mate.say('Both boats are finished. We are done here.', true); else g.hud.toast('Both submarines destroyed');
+    const other = this.subs[1 - s.n]; if (!other.dead) return; if (g.mate && g.mate.on) g.mate.say('Both subs are finished. We are done here.', true); else g.hud.toast('Both submarines destroyed');
   }
   restore() { // the site has been taken back: the berth as it was
     this.won = false; for (const s of this.subs) { for (const c of s.live) this.W.physics.remove(c); s.live = s.solids.map((q) => this.solid(...q)); s.dead = s.down = false; s.t = s.at = s.charges = 0; for (const w of s.points) { w.set = w.gone = false; w.m.visible = false; } for (const q of s.parts) { q.m.position.copy(q.home); q.m.quaternion.identity(); } fxU.uOn.value[2 + s.n] = 1; }
@@ -451,7 +451,7 @@ export class Berth {
     hud.progress(null); this.hold = 0; this.work = null; best.set = true; const s = best.sub; s.charges++; const say = (l) => (g.mate && g.mate.on ? g.mate.say(l, true) : hud.toast(l, 3));
     const n = this.subs.reduce((k, q) => k + q.charges, 0), all = this.subs.length * 2;
     // nothing is armed until every charge is on, on both boats: then one clock for them all, the second boat going just after the first
-    if (n < all) say(s.charges === 2 ? 'That is both on this boat. Now the other one.' : 'Charge is on. One more, at the other end of this hull.');
+    if (n < all) say(s.charges === 2 ? 'That is both on this sub. Now the other one.' : 'Charge is on. One more, at the other end of this hull.');
     else { this.subs.forEach((q, i) => { q.at = g.time + FUSE + i * 2.6; q.last = FUSE + 1; }); say('All four are on. Thirty seconds. Swim clear!'); hud.banner('30 SECONDS: GET CLEAR', '#ffc27a'); }
     return true;
   }
