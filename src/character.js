@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { HealAnim } from './healanim.js';
 import { lodded, withLods } from './lod.js';
 import { STROKE, sample } from './stroke.js';
+import * as Chores from './chores.js';
 import { BONES, UPPER, LOWER, WRIST, HAND_SIZE, bindMatrices, buildSoldier, soldierMaterial } from './body.js';
 
 // leg bones: thigh, shin down to the ankle, the ankle's height over the sole, and the ball of the foot ahead of it
@@ -467,6 +468,9 @@ export class CharacterModel {
     const sit = onFeet && !air && s.use && s.use.kind === 'rest'; // sat on the ground, knees up, forearms on them
     if (sit) { hipsY = 0.2 + breath * 0.004; hipsZ = 0.2; hipsRX = 0.12; hipsRY = 0; hipsRZ = 0; torsoRX = -0.32 + breath * 0.02; torsoRY = 0; torsoRZ = 0; }
     if (sit && s.use.seat) { hipsY = 0.62 + breath * 0.004; hipsZ = 0.02; hipsRX = 0.02; torsoRX = -0.3 + breath * 0.02; } // on a log
+    // eating, lying hurt, seeing to him, counting stores: the men of the friendly posts (chores.js)
+    const act = onFeet && !air && s.act ? s.act : null, A = act && act.kind !== 'carry' ? Chores.trunk(this, act, breath) : null; if (!act) Chores.putAway(this);
+    if (A) { hipsX = 0; hipsY = A.y; hipsZ = A.z; hipsRX = A.rx; hipsRY = A.ry; hipsRZ = 0; torsoRX = A.tx; torsoRY = A.ty; torsoRZ = A.tz; this.gy[0] = this.gy[1] = 0; }
     if (s.held) { hipsY = 0.9; hipsRX = 0.08; hipsRY = torsoRY = 0; torsoRX = 0.16; headX = 0.35; }
     if (s.choke) { const w = ease(0, 0.4, s.choke.ko), h = ease(0.4, 0.52, s.choke.ko), o = ease(0.7, 1, s.choke.ko); torsoRX = -0.05 - 0.12 * h * (1 - o); torsoRY = (0.16 - 0.5 * w + 0.75 * h) * (1 - o); headX = -0.05; } // (the wind-up and the blow)
     if (s.grab) { hipsY = 0.93; hipsRX = 0; hipsRY = 0.2; torsoRX = -0.14; torsoRY = -0.1; }
@@ -513,7 +517,8 @@ export class CharacterModel {
 
     // ---- head: looks where its owner does, however the body is bent; cheek down on the stock to aim ----
     const aimed = gun ? rdy * (1 - this.rel) * (1 - (this.blk || 0)) : 0, look = lim(s.look || 0, -1.25, 1.25);
-    if (!s.use) {
+    if (A) Chores.head(this, act, A, inv, k);
+    else if (!s.use) {
       _qh.setFromEuler(_ey.set((s.drag ? s.pitch * 0.15 - 0.4 : s.pitch * 0.75) - 0.2 * aimed + headX - this.rel * 0.3, look * (0.85 + 0.15 * rdy) + 0.05 * aimed + this.rel * 0.12, headZ - 0.2 * aimed));
       _q2.copy(inv).multiply(_qh);
       const bent = 2 * Math.acos(Math.min(1, Math.abs(_q2.w))); if (bent > 1.15) _q2.slerp(_q.identity(), 1 - 1.15 / bent); // necks only go so far
@@ -525,12 +530,13 @@ export class CharacterModel {
     if (this.heal) this.heal.update(dt, use);
     this.throwK += ((s.throwing ? 1 : 0) - this.throwK) * fade(12);
     const toss = !s.grab && s.knife > 0 ? 1 - s.knife : 0, cock = Math.max(this.throwK, s.knife > 0 && !s.grab ? 1 : 0);
-    const mode = s.grab ? 'grab' : s.choke ? 'choke' : s.held ? 'held' : use ? 'use' : s.riding ? 'ride' : gun ? 'gun' + gun.id : 'free';
+    const mode = A ? 'act' : s.grab ? 'grab' : s.choke ? 'choke' : s.held ? 'held' : use ? 'use' : s.riding ? 'ride' : gun ? 'gun' + gun.id : 'free';
     if (mode !== this.armMode) { this.armMode = mode; this.armAge = 0; }
     this.armAge += dt;
     // hands travel to what they take hold of, and from then on stay on it
     const ka = this.armAge > 0.28 ? 1 : fade(22);
-    if (s.flashed && !s.grab) {
+    if (A) Chores.hands(this, act, inv, fade(13));
+    else if (s.flashed && !s.grab) {
       for (const i of [0, 1]) { const o = i ? 1 : -1; this.arm(i, _v.set(o * 0.1, 0.62 + Math.sin(this.clock * 5 + i) * 0.01, 0.01), o, 0.3, -0.6, fade(14)); this.hand(i, _q2.setFromEuler(_eu.set(0.2, 0, o * 1.5)), fade(14)); } // palms flat over the ears
       if (gun) { // let go of: it swings down on its sling across the chest
         const mt = this.weaponMount;
@@ -599,6 +605,7 @@ export class CharacterModel {
     }
     if (this.tdk > 0.02) { this.arm(0, this.toTorso(_v.set(-0.26, 0.12, -0.42)), -1, -0.3, 0.6, this.tdk); this.hand(0, null, this.tdk); } // a hand down to the ground
     if (s.pick > 0.01 && !s.grab) { const kp = lim(s.pick, 0, 1); this.arm(0, this.toTorso(_v.set(-0.1, 0.22, -0.5)), -1, -0.2, 0.6, kp); this.hand(0, null, kp); } // reaching down to pick something up
+    if (act && !A) Chores.hands(this, act, inv, k); // (on his way with it)
     if (s.touch) { this.arm(s.touch.i, this.toTorso(_v.set(s.touch.x, s.touch.y, s.touch.z)), s.touch.i ? 1 : -1, -0.5, 0.3, s.touch.k); this.hand(s.touch.i, null, s.touch.k); } // on something that is there: a vehicle's door (visit.js)
     if (this.heal) {
       if (s.grab && !this.knife) { // made the first time it is drawn
@@ -610,7 +617,8 @@ export class CharacterModel {
     }
 
     // ---- legs last, as planted feet depend on where the hips have got to ----
-    if (s.seat === 'helm' || s.seat === 'crew') for (const i of [0, 1]) { const o = i ? 1 : -1, q = s.seat === 'helm' ? -1 : 1; this.plant(i, q * 0.36 + o * 0.12, 0.03, -0.3 - 0.1 * (o * q < 0 ? 1 : 0), 0.15); } // boots inboard, on the deck
+    if (A) Chores.legs(this, act);
+    else if (s.seat === 'helm' || s.seat === 'crew') for (const i of [0, 1]) { const o = i ? 1 : -1, q = s.seat === 'helm' ? -1 : 1; this.plant(i, q * 0.36 + o * 0.12, 0.03, -0.3 - 0.1 * (o * q < 0 ? 1 : 0), 0.15); } // boots inboard, on the deck
     else if (s.seat === 'gun') for (const i of [0, 1]) { const o = i ? 1 : -1; this.plant(i, o * 0.15, 0.03, i ? 0.06 : -0.1, 0); }
     else if (s.seat) for (const i of [0, 1]) { const o = i ? 1 : -1; this.plant(i, o * 0.13, 0.03, -0.55, 0.15); } // on the pedals
     else if (s.riding) for (const i of [0, 1]) { const o = i ? 1 : -1; this.plant(i, o * 0.22, 0.41, -0.04, 0); }

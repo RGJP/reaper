@@ -90,7 +90,7 @@ export class Loot {
     const rng = this.g.rng, W = this.g.world;
     for (const s of W.lootSpots) {
       if (rng() > 0.6) continue;
-      const it = this.rollFloorItem(rng);
+      const it = this.rollFloorItem(rng); if (W.friendly(s.x, s.z)) continue; // (nobody leaves a rifle on the floor of his own post)
       this.spawnItem(it, s, 0.4);
       if (it.kind === 'weapon') this.spawnItem(ammoFor(it.id), s, 1.4);
     }
@@ -149,6 +149,7 @@ export class Loot {
       for (let k = 0; k < n * n; k++) if (edge(k) && G.free[k]) { seen[k] = 1; q.push(k); }
       if (p.sea) { const k = G.cell(p.base.loops[0][0].x, p.base.loops[0][0].z); if (k >= 0) { seen[k] = 1; q.push(k); } } // (a rig is come up to by its ladders, not across the edge of the map of it)
       while (q.length) { const c = q.pop(); if (edge(c) && q.length > n * 8) continue; for (const d of D) { const k = c + d; if (k < 0 || k >= n * n || seen[k] || !G.free[k] || Math.abs((k % n) - (c % n)) > 1 || !G.step(c, k)) continue; seen[k] = 1; q.push(k); } }
+      if (p.cp && p.cp.c4) { for (const c of p.cp.c4) { const s = { x: c.x, z: c.z, y: this.g.world.floorAt(c.x, c.z), poi: p, gi: null, at: 0 }; this.c4Spots.push(s); this.putC4(s); } return; }
       const at = near.filter((s) => Math.abs(s.x - p.x) < p.half && Math.abs(s.z - p.z) < p.half), all = [];
       for (let k = 0; k < n * n; k++) {
         if (!seen[k] || edge(k) || G.off.has(k)) continue; const c = G.point(k), a = Math.abs(c.x - p.x), b = Math.abs(c.z - p.z); if (Math.max(a, b) > p.half - 3) continue;

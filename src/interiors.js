@@ -249,17 +249,17 @@ function chairOut(p, a, b, s) { // a chair at a table, its back away from it
   p.box(a, 0.44, b, 0.44, 0.04, 0.42, C.plastic); for (const i of [-1, 1]) for (const j of [-1, 1]) p.box(a + i * 0.19, 0, b + j * 0.18, 0.03, 0.44, 0.03, C.steelDark);
   p.box(a, 0.48, b + s * 0.2, 0.42, 0.42, 0.03, C.plastic);
 }
-const bunk = { w: 0.98, d: 2.6, h: 1.65, tall: true, build(p) {
+const bunkOf = (slept) => ({ w: 0.98, d: 2.6, h: 1.65, tall: true, build(p) { // slept: somebody is in the lower one, under a blanket of his own
   for (const i of [-1, 1]) for (const j of [0.05, 2.0]) p.box(i * 0.45, 0, j, 0.05, 1.65, 0.05, C.oliveDark);
   p.box(0, 0, 1.02, 0.95, 1.6, 2.0, C.oliveDark, true, 0, 0, true); // collider only
   for (const y of [0.3, 1.2]) {
     p.box(0, y, 1.02, 0.92, 0.06, 1.98, C.steelDark); p.box(0, y + 0.06, 1.02, 0.86, 0.13, 1.92, C.mattress);
     p.box(0, y + 0.19, 0.25, 0.5, 0.1, 0.32, C.pillow);
-    if (p.rnd() < 0.7) p.box(0, y + 0.19, 1.35, 0.88, 0.05, 1.2, C.blanket); else p.box(0, y + 0.19, 1.85, 0.6, 0.14, 0.3, C.blanket); // made up, or folded at the foot
+    const made = p.rnd() < 0.7; if (slept && y < 1) continue; if (made) p.box(0, y + 0.19, 1.35, 0.88, 0.05, 1.2, C.blanket); else p.box(0, y + 0.19, 1.85, 0.6, 0.14, 0.3, C.blanket); // made up, or folded at the foot
   }
   p.box(0.47, 0.5, 1.9, 0.03, 0.03, 0.03, C.oliveDark); for (let i = 0; i < 3; i++) p.box(0.47, 0.5 + i * 0.3, 1.97, 0.03, 0.03, 0.12, C.steel); // ladder rungs
   p.box(0, 0, 2.3, 0.8, 0.42, 0.45, C.olive, true); p.box(0, 0.42, 2.3, 0.82, 0.03, 0.47, C.oliveDark); p.box(0, 0.3, 2.53, 0.12, 0.06, 0.02, C.steel); // footlocker
-} };
+} }), bunk = bunkOf(false), bunkSlept = bunkOf(true);
 // ---- in the army tents: everything low, along the canvas ----
 const cot = { w: 2.0, d: 0.78, h: 0.55, build(p) { // a folding cot, side on to the wall
   for (const i of [-0.8, 0, 0.8]) { p.box(i, 0, 0.12, 0.035, 0.4, 0.035, C.steelDark); p.box(i, 0, 0.68, 0.035, 0.4, 0.035, C.steelDark); }
@@ -301,6 +301,19 @@ const lockers = { w: 1.25, d: 0.55, h: 1.85, tall: true, build(p) {
   for (let i = 0; i < 3; i++) { const a = -0.4 + i * 0.4; p.box(a, 0.03, 0.515, 0.37, 1.78, 0.01, '#6c776f'); for (let k = 0; k < 4; k++) p.box(a, 1.45 + k * 0.06, 0.522, 0.2, 0.02, 0.005, '#3a403b'); p.box(a + 0.14, 0.95, 0.525, 0.03, 0.1, 0.02, C.steel); }
   if (p.rnd() < 0.6) p.box(0.1, 1.85, 0.25, 0.5, 0.25, 0.4, C.olive); // a kit bag up top
 } };
+// the same with the middle one open: its door open, and what is kept on the shelves (one of the friendly posts' men goes round them, bandit.js)
+const lockersOpen = { w: 1.25, d: 0.55, h: 1.85, tall: true, build(p) {
+  const G = '#5f6a62', I = '#525c55'; p.box(0, 0, 0.26, 1.2, 1.85, 0.5, G, true, 0, 0, true);
+  for (const s of [-1, 1]) { const a = s * 0.4; p.box(a, 0, 0.26, 0.4, 1.85, 0.5, G); p.box(a, 0.03, 0.515, 0.37, 1.78, 0.01, '#6c776f'); for (let k = 0; k < 4; k++) p.box(a, 1.45 + k * 0.06, 0.522, 0.2, 0.02, 0.005, '#3a403b'); p.box(a + 0.14, 0.95, 0.525, 0.03, 0.1, 0.02, C.steel); }
+  p.box(0, 0.004, 0.035, 0.394, 1.84, 0.03, I); p.box(0, 0.006, 0.27, 0.392, 0.05, 0.43, G); p.box(0, 1.79, 0.27, 0.392, 0.052, 0.43, G);
+  for (const y of [0.5, 0.94, 1.36]) p.box(0, y, 0.265, 0.39, 0.02, 0.41, I);
+  p.box(-0.395, 0.035, 0.55, 0.36, 1.77, 0.014, '#6c776f'); p.box(-0.54, 0.95, 0.566, 0.03, 0.1, 0.02, C.steel); // the door, folded right back on its neighbour
+  p.box(-0.09, 0.058, 0.3, 0.11, 0.2, 0.27, '#3b3228'); p.box(0.05, 0.058, 0.3, 0.11, 0.19, 0.26, '#3b3228'); // boots
+  p.box(-0.07, 0.522, 0.27, 0.2, 0.07, 0.3, C.blanket); p.box(-0.068, 0.594, 0.268, 0.19, 0.06, 0.29, C.olive); p.box(0.115, 0.522, 0.29, 0.1, 0.17, 0.26, C.oliveDark); // blankets, an ammunition can
+  p.box(-0.1, 0.962, 0.3, 0.15, 0.12, 0.24, C.crate); p.box(0.075, 0.962, 0.31, 0.15, 0.09, 0.2, C.white); p.box(0.075, 0.99, 0.4125, 0.06, 0.02, 0.003, '#b52a24'); p.box(0.075, 0.97, 0.4125, 0.02, 0.06, 0.003, '#b52a24'); // rations, dressings
+  p.ball(-0.08, 1.382, 0.28, 0.12, '#5d6446', 0.75); for (let i = 0; i < 3; i++) p.box(0.06 + i * 0.045, 1.382, 0.33, 0.028, 0.16, 0.07, C.black); // his helmet, magazines
+  if (p.rnd() < 0.6) p.box(0.1, 1.85, 0.25, 0.5, 0.25, 0.4, C.olive);
+} };
 const rifleRack = { w: 1.2, d: 0.35, h: 1.4, tall: true, build(p) {
   p.box(0, 0, 0.15, 1.2, 0.1, 0.3, C.woodDark, true, 1.4); p.box(0, 1.1, 0.05, 1.2, 0.08, 0.08, C.woodDark);
   for (let i = 0; i < 4; i++) { const a = -0.45 + i * 0.3; p.box(a, 0.1, 0.13, 0.06, 1.0, 0.04, C.black); p.box(a, 0.3, 0.17, 0.05, 0.2, 0.05, C.black); }
@@ -309,6 +322,17 @@ const messTable = { w: 2.2, d: 2.0, h: 0.78, centre: true, build(p) {
   p.box(0, 0.72, 0, 1.9, 0.05, 0.85, C.woodLight, true, 0.78); for (const i of [-1, 1]) for (const j of [-1, 1]) p.box(i * 0.85, 0, j * 0.36, 0.05, 0.72, 0.05, C.steelDark);
   for (let i = 0; i < 4; i++) p.box(-0.5 + p.rnd(), 0.77, -0.2 + p.rnd() * 0.4, 0.06, 0.007, 0.09, C.white); // cards
   for (let i = 0; i < 3; i++) p.cyl(-0.6 + i * 0.55, 0.82, (i % 2 ? 0.2 : -0.25), 0.04, 0.1, i === 1 ? C.olive : C.white);
+  for (const a of [-0.5, 0.5]) for (const s of [-1, 1]) chairOut(p, a, s * 0.75, s);
+} };
+// one laid for two, who sit across from each other at it (bandit.js): bowls of stew, bread, a jug, salt
+const mealTable = { w: 2.2, d: 2.0, h: 0.78, centre: true, build(p) {
+  p.box(0, 0.72, 0, 1.9, 0.05, 0.85, C.woodLight, true, 0.78); for (const i of [-1, 1]) for (const j of [-1, 1]) p.box(i * 0.85, 0, j * 0.36, 0.05, 0.72, 0.05, C.steelDark);
+  for (const s of [-1, 1]) {
+    p.cyl(-0.5, 0.771, s * 0.25, 0.05, 0.006, C.cream); p.shade(-0.5, 0.774, s * 0.25, 0.076, 0.052, 0.018, C.cream); p.shade(-0.5, 0.792, s * 0.25, 0.09, 0.076, 0.036, C.cream); p.shade(-0.5, 0.8, s * 0.25, 0.0875, 0.078, 0.028, C.cream, true); p.ball(-0.5, 0.806, s * 0.25, 0.082, '#5c301a', 0.1); // the bowl, and what is in it
+    for (const [a, b, c, r] of [[-0.035, 0.02, '#c2702a', 0.014], [0.03, 0.035, '#d2b069', 0.017], [0.01, -0.04, '#4f2c18', 0.018], [-0.04, -0.028, '#d2b069', 0.015], [0.045, -0.012, '#c2702a', 0.013]]) p.ball(-0.5 + a, 0.816, s * 0.25 + b, r, c, 0.7);
+  }
+  p.box(-0.1, 0.771, 0, 0.3, 0.014, 0.2, C.wood); p.box(-0.13, 0.786, 0, 0.17, 0.075, 0.1, '#a8743c'); for (let i = 0; i < 2; i++) p.box(-0.005 + i * 0.03, 0.786, 0.005 * i, 0.016, 0.07, 0.095, '#d8b581'); // bread
+  p.cyl(0.24, 0.771, 0.1, 0.055, 0.2, C.steel); p.cyl(0.24, 0.972, 0.1, 0.03, 0.02, C.steelDark); p.cyl(0.36, 0.771, -0.08, 0.018, 0.06, C.white); p.cyl(0.41, 0.771, -0.05, 0.018, 0.06, '#5b4a3a');
   for (const a of [-0.5, 0.5]) for (const s of [-1, 1]) chairOut(p, a, s * 0.75, s);
 } };
 const tvStand = { w: 1.2, d: 0.55, h: 1.25, tall: true, build(p) {
@@ -589,11 +613,13 @@ const KITS = {
   tent: { wall: [cot, cot, fieldTable, cot, cot, footlocker, kitCrates, footlocker, footlocker], centre: [], clutter: L('boots', 'duffel', 'boots', 'helmet', 'backpack', 'ammoCan', 'boots') },
   // the friendly posts' (outpost.js): the operations room round its map table, bunks and lockers under canvas, the mess hall
   cpops: { fixed: [[plotTable, 0, -0.5, 0]], wall: [radioDesk, desk(SCR.map), radioDesk, desk(SCR.sat), board('map'), desk(SCR.radar, { laptop: true }), board('white'), rifleRack, filing, cooler, serverRack], centre: [], decor: [clock, clock, noticeBoard, firstAid, calendar], clutter: L('bin', 'papers', 'backpack', 'ammoCan', 'extinguisher', 'boxes') },
-  cptent: { fixed: [-1, 1].flatMap((s) => [[bunk, s * 2.2, -4.5, 0], [lockers, s * 2.72, -1.6, -s * Math.PI / 2], [bunk, s * 2.2, -0.85, 0], [lockers, s * 2.72, 1.98, -s * Math.PI / 2], [bunk, s * 2.2, 2.7, 0]]), wall: [], centre: [], clutter: L('boots', 'duffel', 'boots', 'helmet', 'backpack', 'boots', 'duffel') },
+  cptent: { fixed: [-1, 1].flatMap((s) => [[bunk, s * 2.2, -4.5, 0], [lockers, s * 2.72, -1.6, -s * Math.PI / 2], [s > 0 ? bunkSlept : bunk, s * 2.2, -0.85, 0], [lockers, s * 2.72, 1.98, -s * Math.PI / 2], [bunk, s * 2.2, 2.7, 0]]), wall: [], centre: [], clutter: L('boots', 'duffel', 'boots', 'helmet', 'backpack', 'boots', 'duffel') },
+  cpstore: { fixed: [-1, 1].flatMap((s) => [[bunk, s * 2.2, -4.5, 0], [lockersOpen, s * 2.72, -1.6, -s * Math.PI / 2], [bunk, s * 2.2, -0.85, 0], [lockersOpen, s * 2.72, 1.98, -s * Math.PI / 2], [bunk, s * 2.2, 2.7, 0]]), wall: [], centre: [], clutter: L('duffel', 'boots', 'helmet', 'boots') },
+  cpaid: { fixed: [[stretcher, 2.1, 0.6, -Math.PI / 2], [medTable, 2.2, -1.4, -Math.PI / 2]], wall: [stretcher, stretcher, kitCrates, footlocker], centre: [], clutter: L('bin', 'boxes', 'backpack') },
   // the air base's own: a dormitory with its bunks in a row, a mess hall that seats the garrison
   abbunks: { fixed: [-5.9, -4.1, -2.3, 2.3, 4.1, 5.9].map((x) => [bunk, x, -3.42, 0]), wall: [lockers, lockers, rifleRack, lockers, tvStand, lockers, lockers, shelfUnit], centre: [], decor: [clock, noticeBoard, poster, firstAid, calendar], clutter: L('boots', 'duffel', 'boots', 'helmet', 'backpack', 'duffel', 'bin') },
   abmess: { wall: [kitchen, stove, fridge, kitchen, cooler, shelfUnit, fridge, sacks, shelfUnit, drums], fixed: [-4.3, 0, 4.3].flatMap((x) => [[messTable, x, 1.7, 0], [messTable, x, -1.1, 0]]), centre: [], decor: [noticeBoard, clock, calendar, poster, firstAid], clutter: L('bin', 'boxes', 'sack', 'bucket', 'extinguisher') },
-  cpmess: { wall: [kitchen, stove, fridge, cooler, shelfUnit, fridge, sacks, shelfUnit], fixed: [[messTable, 4.0, 1.4, 0], [messTable, -3.4, 1.4, 0], [messTable, 0.6, -1.1, 0]], centre: [], decor: [noticeBoard, clock, calendar, poster, firstAid], clutter: L('bin', 'boxes', 'sack', 'bucket', 'extinguisher') },
+  cpmess: { wall: [kitchen, stove, fridge, cooler, shelfUnit, fridge, sacks, shelfUnit], fixed: [[messTable, 4.0, 1.4, 0], [messTable, -3.4, 1.4, 0], [mealTable, 0.6, -1.1, Math.PI / 2]], centre: [], decor: [noticeBoard, clock, calendar, poster, firstAid], clutter: L('bin', 'boxes', 'sack', 'bucket', 'extinguisher') },
   aid: { wall: [stretcher, stretcher, medTable, stretcher, kitCrates, footlocker], centre: [], clutter: L('bin', 'boxes', 'bucket', 'backpack') },
   office: { wall: [desk(SCR.desktop), desk(SCR.map), serverRack, radioDesk, desk(SCR.cctv), filing, filing, board('map'), board('white'), desk(SCR.mail, { laptop: true }), cooler, printerTable, shelfUnit, coatStand, filing, gunSafe, armchair, shelfUnit],
     centre: [meeting], decor: [clock, flag, noticeBoard, calendar, poster, acUnit, firstAid, picture, wallShelf, poster, calendar, picture], clutter: L('bin', 'boxes', 'extinguisher', 'papers', 'bin', 'boxes', 'bottles', 'backpack') },
@@ -681,9 +707,9 @@ export class Interiors {
       const p = {
         rnd,
         // a round thing (sy squashes it): a helmet
-        ball: (a, y, b, r, color, sy = 1) => { const [x, z] = toRoom(F, a, b); W.fmesh(f, new THREE.SphereGeometry(r, 7, 5).scale(1, sy, 1), x, FY + y + yoff + r * sy * 0.5, z, mat(color), 0, F.phi, 0); },
+        ball: (a, y, b, r, color, sy = 1) => { const [x, z] = toRoom(F, a, b); W.fmesh(f, new THREE.SphereGeometry(r, r > 0.06 && sy < 0.3 ? 22 : 7, 5).scale(1, sy, 1), x, FY + y + yoff + r * sy * 0.5, z, mat(color), 0, F.phi, 0); },
         glow: (a, y, b, wa, h, wb) => { const [x, z] = toRoom(F, a, b), alongX = F.ux !== 0; W.fbox(f, x, FY + y + yoff, z, alongX ? wa : wb, h, alongX ? wb : wa, GLOW, false); },
-        shade: (a, y, b, r0, r1, h, color) => { const [x, z] = toRoom(F, a, b); W.fmesh(f, new THREE.CylinderGeometry(r0, r1, h, 10, 1, true).translate(0, h / 2, 0), x, FY + y + yoff, z, mat(color), 0, 0, 0); },
+        shade: (a, y, b, r0, r1, h, color, inside = false) => { const [x, z] = toRoom(F, a, b), g = new THREE.CylinderGeometry(r0, r1, h, r0 < 0.095 ? 22 : 10, 1, true).translate(0, h / 2, 0); if (inside) { const n = g.attributes.normal, i = g.index; for (let k = 0; k < n.array.length; k++) n.array[k] *= -1; for (let k = 0; k < i.count; k += 3) { const t = i.getX(k); i.setX(k, i.getX(k + 1)); i.setX(k + 1, t); } } W.fmesh(f, g, x, FY + y + yoff, z, mat(color), 0, 0, 0); },
         box: (a, y, b, wa, h, wb, color, collide = false, colH = 0, tiltX = 0, hidden = false) => {
           y += yoff;
           const [x, z] = toRoom(F, a, b), alongX = F.ux !== 0;
@@ -702,7 +728,7 @@ export class Interiors {
         cyl: (a, y, b, r, h, color, rx = 0) => {
           y += yoff;
           const [x, z] = toRoom(F, a, b); if (r > 0.1 && y < H - 0.9) occlude(x, z, r * 0.88, r * 0.88, y, y + (rx ? r : h));
-          W.fmesh(f, new THREE.CylinderGeometry(r, r, h, 10).translate(0, rx ? 0 : h / 2, 0), x, FY + y, z, mat(color), rx, F.phi, 0);
+          W.fmesh(f, new THREE.CylinderGeometry(r, r, h, r > 0.03 && r < 0.09 ? 18 : 10).translate(0, rx ? 0 : h / 2, 0), x, FY + y, z, mat(color), rx, F.phi, 0);
         },
         screen: (a, y, b, sw, sh, tile, tilt = 0, back = false) => {
           y += yoff;

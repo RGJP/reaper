@@ -45,6 +45,10 @@ export function buildOutpost(W, p) {
   const cp = (p.cp = { posts: [], loop: [], vehicles: [], fire: null, gate: world(0, H + 3), out: at(0, 1), rows: [] });
   const post = (lx, lz, yaw, role, ly = 0, more = {}) => cp.posts.push({ ...world(lx, lz), y: y0 + ly, yaw: yaw + turn, role, ...more });
 
+  // the same for somebody inside a building or a tent: (x, z) and the way he faces in the room's own frame, floor and all
+  const spot = (f, x, z, dx, dz) => { const a = W.wpos(f, x, 0.2, z), b = W.wpos(f, x + dx, 0.2, z + dz); return { x: a.x, y: a.y, z: a.z, yaw: Math.atan2(a.x - b.x, a.z - b.z) }; };
+  const chore = (job, at, more = {}) => cp.posts.push({ ...at, role: job, job, ...more });
+
   // ---- the ground inside: gravel in the middle and where vehicles stand, trodden earth round the tents ----
   box(C.gravel, 0, -0.28, 7, 8.5, 0.31, 40, false); box(C.gravel, -14, -0.28, 8.5, 18, 0.305, 17, false); box(C.earth, 14, -0.28, -11.5, 16, 0.3, 17, false); box(C.earth, -14, -0.28, -11.5, 18, 0.3, 21, false); box(C.gravel, 0, -0.28, -18.5, 13, 0.32, 12, false); box(C.gravel, 14.5, -0.28, 10, 17, 0.3, 24, false);
 
@@ -86,11 +90,16 @@ export function buildOutpost(W, p) {
   put(P.mast(15), -20.6, -13.6, 0.4); round(-20.6, -13.6, 0.7, 14); put(P.generator(), -20.8, -9.6, N / 2); solid(-20.8, -9.6, 1.2, 1.3, 2.2); bags(-19.3, -9.6, 3, true, 4);
 
   // ---- where they sleep: two tents, bunks and lockers inside ----
-  for (const [z, use] of [[-15.6, 'cptent'], [-7.4, 'cptent']]) { const o = world(14, z); W.tag(() => W.armyTent(o.x, o.z, (1 + q) % 4, 5.6, 10, '#59633f', use)); own(); bags(14, z + 3.5, 8, false, 3); }
+  for (const [z, use] of [[-15.6, 'cptent'], [-7.4, 'cpstore']]) { const o = world(14, z), f = W.armyTent(o.x, o.z, (1 + q) % 4, 5.6, 10, '#59633f', use); own();
+    if (use === 'cptent') chore('sleep', { ...spot(f, 2.2, 0.06, 0, 1), y: W.wpos(f, 0, 0.2, 0).y }, { off: spot(f, 1.1, 0.5, -1, 0) }); // one asleep in a lower bunk, till somebody shoots
+    if (use === 'cpstore') { // one goes round the lockers with a clipboard: up to each, back into the aisle, on to the next
+      const way = []; for (const [s, z1] of [[-1, -1.46], [-1, 2.12], [1, 2.12], [1, -1.46]]) way.push(spot(f, s * 0.95, z1, s, 0), { ...spot(f, s * 1.58, z1, s, -0.12), work: true }, spot(f, s * 0.95, z1, s, 0)); chore('count', way[1], { way }); }
+    bags(14, z + 3.5, 8, false, 3); }
   { const g = new THREE.Group(); for (const e of [-2.4, 2.4]) P.box(g, COL.wood, 0.08, 2.0, 0.08, e, 1.0, 0); P.cyl(g, '#cfc9b0', 0.012, 0.012, 4.8, 0, 1.92, 0, 0, 0, N / 2, 5); for (const [x, c, w, h] of [[-1.8, '#5d6446', 0.5, 0.7], [-1.1, '#c9c5b6', 0.4, 0.55], [-0.4, '#5d6446', 0.34, 0.85], [0.6, '#6b7358', 0.55, 0.65], [1.6, '#c9c5b6', 0.5, 0.9]]) P.box(g, c, w, h, 0.02, x, 1.9 - h / 2, 0); put(g, 21, -11.5, N / 2); } // the washing
 
   // ---- the mess hall, a table outside it, the wash-stand ----
-  { const o = world(14.5, 7), f = W.house(o.x, o.z, (3 + q) % 4, 11, 8, { wall: P.paint('#8d7d5a'), roof: P.paint('#5f6250'), flat: true, base: true, H: 3.0, door: 1.8, use: 'cpmess', chest: false, lit: 1 }); own(); const top = f.y - y0 + 3.75; { const g = new THREE.Group(); P.cyl(g, COL.greyDark, 0.14, 0.14, 1.2, 0, 0.6, 0, 0, 0, 0, 12); P.cyl(g, COL.greyDark, 0.24, 0.05, 0.16, 0, 1.28, 0, 0, 0, 0, 12); put(g, 16.6, 4.2, 0, top); } plate(['CHOW HALL'], 1.6, 0.42, 10.1, 2.95, 7, -N / 2); }
+  { const o = world(14.5, 7), f = W.house(o.x, o.z, (3 + q) % 4, 11, 8, { wall: P.paint('#8d7d5a'), roof: P.paint('#5f6250'), flat: true, base: true, H: 3.0, door: 1.8, use: 'cpmess', chest: false, lit: 1 }); own(); const top = f.y - y0 + 3.75; { const g = new THREE.Group(); P.cyl(g, COL.greyDark, 0.14, 0.14, 1.2, 0, 0.6, 0, 0, 0, 0, 12); P.cyl(g, COL.greyDark, 0.24, 0.05, 0.16, 0, 1.28, 0, 0, 0, 0, 12); put(g, 16.6, 4.2, 0, top); } plate(['CHOW HALL'], 1.6, 0.42, 10.1, 2.95, 7, -N / 2);
+    for (const s of [-1, 1]) chore('eat', spot(f, 0.6 + s * 0.74, -0.6, -s, 0), { off: spot(f, 0.6 + s * 1.42, -0.6, -s, 0) }); } // two at their dinner
   put(P.campTable(), 7.0, 4.2, 0.2); solid(7.0, 4.2, 1.9, 0.85, 1.8); put(P.campTable(), 7.0, 9.8, -0.15); solid(7.0, 9.8, 1.9, 0.85, 1.8);
 
   // ---- latrines ----
@@ -119,7 +128,9 @@ export function buildOutpost(W, p) {
   }
 
   // ---- the aid tent, stores, water ----
-  { const o = world(-14.5, 20.6); W.tag(() => W.armyTent(o.x, o.z, (1 + q) % 4, 4.6, 6.4, '#6b7050', 'aid')); own(); box(C.white, -11.24, 2.25, 20.6, 0.04, 0.5, 0.5, false); box('#b8322a', -11.2, 2.44, 20.6, 0.04, 0.12, 0.36, false); box('#b8322a', -11.2, 2.32, 20.6, 0.04, 0.36, 0.12, false); }
+  { const o = world(-14.5, 20.6), f = W.armyTent(o.x, o.z, (1 + q) % 4, 4.6, 6.4, '#6b7050', 'cpaid'); own();
+    chore('lie', { ...spot(f, 1.7, 0.6, 0, -1) }, { still: true }); const m = spot(f, 1.06, 0.36, 1, 0); chore('tend', m, { still: true }); W.interiors.clear(m.x, m.z, 0.5); // a man on the stretcher, and the one who sees to him
+    box(C.white, -11.24, 2.25, 20.6, 0.04, 0.5, 0.5, false); box('#b8322a', -11.2, 2.44, 20.6, 0.04, 0.12, 0.36, false); box('#b8322a', -11.2, 2.32, 20.6, 0.04, 0.36, 0.12, false); }
   put(P.container('#5d6446'), 12.6, 21.8); solid(12.6, 21.8, 2.44, 2.6, 6.06); put(P.ammoPile(), 13.6, 17.4, 0.2); solid(13.6, 17.4, 2.6, 1.3, 2.4); { const o = world(10.2, 17.2); W.crate(o.x, o.z, 1.1, 2); const c = world(7.0, 20.4); W.crate(c.x, c.z, 1.0, 1); }
   { const g = new THREE.Group(); P.box(g, COL.wood, 2.3, 0.14, 1.7, 0, 0.07, 0); P.cyl(g, '#6d7a55', 0.72, 0.72, 2.1, 0, 0.88, 0, 0, 0, N / 2, 22); for (const x of [-0.7, 0.7]) P.cyl(g, COL.greyDark, 0.735, 0.735, 0.06, x, 0.88, 0, 0, 0, N / 2, 22); P.cyl(g, COL.steel, 0.03, 0.03, 0.3, 1.12, 0.36, 0, 0, 0, N / 2, 8); put(g, 21.6, 1.2, N / 2); solid(21.6, 1.2, 1.7, 1.6, 2.4); }
 
@@ -129,6 +140,8 @@ export function buildOutpost(W, p) {
   { const g = new THREE.Group(); P.cyl(g, COL.wood, 0.05, 0.05, 2.5, 0, 1.25, 0, 0, 0, 0, 8); for (const [y, r, c] of [[2.3, 0.5, GREEN], [2.0, -0.7, '#7a6a4c'], [1.7, 1.9, '#7a6a4c'], [1.4, 2.7, '#7a6a4c']]) { const b = P.box(g, c, 0.85, 0.2, 0.03, 0, y, 0); b.rotation.y = r; b.position.set(Math.cos(r) * 0.4, y, -Math.sin(r) * 0.4); } put(g, 5.2, -1.2); round(5.2, -1.2, 0.08, 2.4); }
   lamp(5.4, 14.5, look(-1, 0.2), 6); lamp(-7.6, 1.8, look(-1, 0.5), 6); lamp(7.2, -11.4, look(1, 0.1), 6);
   { const o = world(9.6, 19.0); W.chestSpots.push({ pos: new THREE.Vector3(o.x, y0, o.z), rot: turn + N, sure: true }); }
+
+  cp.c4 = [world(11.3, 15.6), world(-22.6, 8.6)]; // (the boxes of it: by the ammunition, and by the bench in the vehicle yard)
 
   // ---- who stands where ----
   post(-2.9, H - 1.6, look(-0.15, 1), 'gate'); post(2.7, H + 2.6, look(0.3, 1), 'gate');

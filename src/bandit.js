@@ -19,7 +19,9 @@ const outfit = (o) => ({ military: true, noHeal: true, skin: '#b98a66', hair: '#
   kit: { vest: '#57654b', vc: 0.22, pouch: '#617056', poc: 0.3, pants: '#c4d0b4', web: '#38452f', strap: '#2b3526', glove: '#262723', boot: '#4a4032', belt: '#2c3527', knee: '#38452f' }, ...o });
 // a few faces; the green about the neck and on the helmet is what tells them from Corvane at a glance
 const LOOKS = [outfit({ key: 'bandit0' }), outfit({ key: 'bandit1', skin: '#8c6a55', beard: 0.7, gaiter: true, mask: '#4f6d53' }), outfit({ key: 'bandit2', skin: '#d8ab86', hair: '#6a4a2c', beard: 0 }), outfit({ key: 'bandit3', skin: '#6d5344', beard: 0.2 })];
-const NAMES = ['Lieutenant Aren', 'Sergeant Tamsin', 'Corporal Dov', 'Ilse', 'Marek', 'Joss', 'Petra', 'Tobin', 'Halla', 'Rook'];
+// off duty, or hurt: no helmet, no vest, no pack
+const BARE = (o, glove = o.skin) => { const f = outfit({ light: true, ...o }); f.kit = { ...f.kit, glove }; return f; }, LIGHT = [BARE({ key: 'bandit4', cut: 1, eyes: '#5b6f78', skin: '#c6926d', hair: '#2b1d13', beard: 0.15 }), BARE({ key: 'bandit5', cut: 0, skin: '#80604c', hair: '#15100c', beard: 0.6 }), BARE({ key: 'bandit6', cut: 1.5, eyes: '#5f7a5a', skin: '#dcb190', hair: '#7a5530', beard: 0 }), BARE({ key: 'bandit7', cut: 0.6, skin: '#a87a5c', hair: '#1c140e', beard: 0.3 }, '#4f7ba6'), BARE({ key: 'bandit8', cut: 0.3, skin: '#d2a37e', hair: '#5a3d22', beard: 0.4 }), BARE({ key: 'bandit9', cut: 0.3, asleep: true, skin: '#d2a37e', hair: '#5a3d22', beard: 0.4 })], WEAR = { sleep: [5], eat: [0, 1], count: [2], lie: [4], tend: [3] };
+const NAMES = ['Lieutenant Aren', 'Sergeant Tamsin', 'Corporal Dov', 'Ilse', 'Marek', 'Joss', 'Petra', 'Tobin', 'Halla', 'Rook', 'Brannoch', 'Sefa', 'Corporal Wynn', 'Odell', 'Teska', 'Lukan', 'Mirren', 'Dace'];
 const HELLO = {
   gate: ['Reaper. Good to see you. Come on in.', 'You\'re clear, Reaper. Gate\'s open.', 'Hold your fire, it\'s Reaper!'],
   tower: ['All quiet from up here.', 'I can see the sea and not one Corvane flag.'],
@@ -28,6 +30,11 @@ const HELLO = {
   yard: ['Take any vehicle you need. Bring it back in one piece.', 'She\'s fuelled up. Help yourself.'],
   rig: ['Pumps are turning again. That\'s Veyra\'s oil now.', 'Watch the edge, Reaper. It\'s a long way down.', 'Nobody told me about the ladders.', 'They want these rigs back. They can swim for them.'],
   seat: ['Sit down a minute. The fire\'s free.', 'Coffee\'s terrible. The company\'s all right.', 'When this is over I\'m going home by boat, and I\'m not looking back.'],
+  eat: ['It\'s stew. Don\'t ask what\'s in it.', 'Pull up a chair, Reaper. There\'s plenty.', 'First hot meal in three days.'],
+  sleep: ['Mmf... five more minutes.', '...not my watch...'],
+  count: ['Forty-one, forty-two... now I\'ve lost count.', 'Somebody\'s been at the ration packs again.', 'If you take anything, tell me, so I can write it down.'],
+  tend: ['Clean through the thigh. The leg will be fine.', 'Hold still, I said. Not you, Reaper.', 'If you\'re bleeding, do it outside. I\'ve just cleaned up.'],
+  lie: ['Looks worse than it is.', 'Give me a week and I\'m back on the wall.', 'Get one of them for me, Reaper.'],
   walk: ['Wall\'s sound. Nothing moving out there.', 'Eat something while you\'re here, Reaper.', 'They come sniffing round now and then. Two or three at a time.'],
 };
 
@@ -43,8 +50,10 @@ class Bandit extends Actor {
   takeDamage() { return { shield: false, killed: false }; }
   rayHit() { return null; }
   put(post) {
+    const w = WEAR[post.role]; this.model.wear(w ? LIGHT[w[this.game.bandit.men.indexOf(this) % w.length]] : LOOKS[this.game.bandit.men.indexOf(this) % LOOKS.length]);
     this.post = post; this.orders = { type: post.role === 'tower' ? 'tower' : 'post' }; this.pos.set(post.x, this.game.physics.groundAt(post.x, post.z, post.y + 0.6, 0.2), post.z); this.yaw = this.yaw0 = post.yaw; this.vel.set(0, 0, 0); this.lastPos.copy(this.pos); this.yawV = 0;
-    this.state = 'calm'; this.foe = null; this.spot = null; this.i = 0; this.on = true; this.path = null; this.stuckT = 0; this.detourT = 0; this.stepT = 0; this.repathT = 0; this.fireCd = this.aimT = this.reloadT = this.burst = 0; this.foeT = R(); this.lookT = 0; this.onGround = true; this.jams = 0; this.sat = post.role === 'seat';
+    this.state = 'calm'; this.foe = null; this.spot = null; this.i = 0; this.on = true; this.path = null; this.stuckT = 0; this.detourT = 0; this.stepT = 0; this.repathT = 0; this.fireCd = this.aimT = this.reloadT = this.burst = 0; this.foeT = R(); this.lookT = 0; this.onGround = true; this.jams = 0; this.sat = post.role === 'seat' || !!post.job; this.at = post; this.slide = null; this.leanF = this.leanR = 0;
+    if (post.job) { this.pos.y = post.y; this.i = 1; this.jobT = rnd(12, 40); this.round = true; }
   }
   away() { this.on = false; this.model.root.visible = false; this.foe = null; }
   sees(b, far = SEE) {
@@ -53,30 +62,51 @@ class Bandit extends Actor {
     return false;
   }
   update(dt) {
-    const g = this.game, B = g.bandit, s = this.animState, P = this.post; this.go = null; this.face = null; this.wantCrouch = false; this.aiming = false; this.fireCd -= dt; this.repathT -= dt;
+    const g = this.game, B = g.bandit, s = this.animState, P = this.post; this.go = null; this.led = false; this.face = null; this.wantCrouch = false; this.aiming = false; this.fireCd -= dt; this.repathT -= dt;
     if (this.reloadT > 0 && (this.reloadT -= dt) <= 0) this.weapon.mag = WEAPONS[GUN].mag;
-    if ((this.foeT -= dt) <= 0) { this.foeT = 0.35 + R() * 0.2; const was = this.foe; this.foe = null; let bd = 1e9; for (const b of B.near) { const d = b.pos.distanceTo(this.pos) - (b === was ? 15 : 0); if (d < bd && (b.state === 'combat' || d < 52) && this.sees(b)) { bd = d; this.foe = b; } } if (this.foe && this.foe !== was) { this.aimT = rnd(0.5, 1.3); if (!was) B.contact(this.foe, this); } }
+    if (!P.still && (this.foeT -= dt) <= 0) { this.foeT = 0.35 + R() * 0.2; const was = this.foe; this.foe = null; let bd = 1e9; for (const b of B.near) { const d = b.pos.distanceTo(this.pos) - (b === was ? 15 : 0); if (d < bd && (b.state === 'combat' || d < 52) && this.sees(b)) { bd = d; this.foe = b; } } if (this.foe && this.foe !== was) { this.aimT = rnd(0.5, 1.3); if (!was) B.contact(this.foe, this); } }
     if (this.foe && !this.foe.alive) this.foe = null;
-    const war = B.war, tower = P.role === 'tower';
+    const war = B.war && !P.still, tower = P.role === 'tower';
     if (war || this.foe) { // to the wall, or whatever he is at already
-      this.state = 'combat'; this.sat = false; const q = tower || P.role === 'gate' ? P : this.spot || (this.spot = B.place(this)), far = Math.hypot(q.x - this.pos.x, q.z - this.pos.z);
+      if (this.sat && P.off) { this.hop(P.off); if (P.job === 'sleep') this.model.wear(LIGHT[4]); } // (up from the table, or out of bed)
+      this.state = 'combat'; this.sat = this.round = false; const q = tower || P.role === 'gate' ? P : this.spot || (this.spot = B.place(this)), far = Math.hypot(q.x - this.pos.x, q.z - this.pos.z);
       if (far > 0.7) this.go = { x: q.x, z: q.z, speed: far > 3 ? 4.6 : 2, away: far > 4 }; const t = this.foe ? this.foe.pos : B.at; if (!this.go || this.foe) this.face = Math.atan2(-(t.x - this.pos.x), -(t.z - this.pos.z));
       this.aiming = !this.go; if (this.foe) this.fight(dt); else if (!this.go) this.wantCrouch = !tower && Math.sin(g.time * 0.35 + this.seed) > 0.1;
       if (this.reloadT > 0 && !this.go) this.wantCrouch = true;
     } else {
       this.state = 'calm'; this.spot = null; const pl = g.player, dx = pl.pos.x - this.pos.x, dz = pl.pos.z - this.pos.z, d = Math.hypot(dx, dz);
-      if (P.role === 'walk') this.walk(); else if (Math.hypot(P.x - this.pos.x, P.z - this.pos.z) > (this.sat ? 9 : 0.6)) { this.go = { x: P.x, z: P.z, speed: 1.5, near: true }; } else if (P.role === 'seat') { if (!this.sat) { this.sat = true; this.vel.set(0, 0, 0); } }
-      if (!this.go && !this.sat) { if ((this.lookT -= dt) <= 0) { this.lookT = rnd(3, 8); this.glance = P.role === 'ops' || P.role === 'mortar' ? rnd(-0.25, 0.25) : rnd(-0.9, 0.9); } this.face = P.yaw + (this.glance || 0); }
+      if (P.job) this.work(dt); else if (P.role === 'walk') this.walk(); else if (Math.hypot(P.x - this.pos.x, P.z - this.pos.z) > (this.sat ? 9 : 0.6)) { this.go = { x: P.x, z: P.z, speed: 1.5, near: true }; } else if (P.role === 'seat') { if (!this.sat) { this.sat = true; this.vel.set(0, 0, 0); } }
+      if (!this.go && !this.sat && !P.job) { if ((this.lookT -= dt) <= 0) { this.lookT = rnd(3, 8); this.glance = P.role === 'ops' || P.role === 'mortar' ? rnd(-0.25, 0.25) : rnd(-0.9, 0.9); } this.face = P.yaw + (this.glance || 0); }
       // somebody walks up: a look, and a word
-      if (d < 4.2 && Math.abs(pl.pos.y - this.pos.y) < 1.6 && pl.alive && !pl.riding) { if (!this.go && !this.sat) this.face = Math.atan2(-dx, -dz); B.greet(this, d); }
+      if (d < 4.2 && Math.abs(pl.pos.y - this.pos.y) < 1.6 && pl.alive && !pl.riding) { if (!this.go && !this.sat && !this.led && !P.job) this.face = Math.atan2(-dx, -dz); B.greet(this, d); }
     }
-    if (!this.sat) this.move(dt); else { this.pos.x = P.x; this.pos.z = P.z; this.yaw = P.yaw; this.look = damp(this.look, 0.5 * Math.sin(g.time * 0.23 + this.seed), 2, dt); }
+    if (this.led) this.lastPos.copy(this.pos); else if (!this.sat) this.move(dt); else { const q = this.at; this.pos.x = q.x; this.pos.z = q.z; if (P.job) { this.pos.y = q.y; this.vel.set(0, 0, 0); this.leanF = this.leanR = 0; } this.yaw = q.yaw; this.look = damp(this.look, 0.5 * Math.sin(g.time * 0.23 + this.seed), 2, dt); }
     let pw = 0; if (this.foe) { this.eye(_a); this.foe.chest(_b); pw = Math.atan2(_b.y - _a.y, Math.hypot(_b.x - _a.x, _b.z - _a.z) || 1); } else if (tower) pw = -0.08; this.pitch = damp(this.pitch, pw, 9, dt);
     const cam = g.camera.position, d2 = (this.pos.x - cam.x) ** 2 + (this.pos.z - cam.z) ** 2, hs = Math.hypot(this.vel.x, this.vel.z), rl = this.reloadT > 0 ? clamp(1 - this.reloadT / WEAPONS[GUN].reload, 0, 1) : -1;
-    s.weapon = this.sat || P.role === 'ops' && this.calm && !this.go ? 'none' : 'rifle'; if (s.weapon === 'none') this.setHeld(null); else this.setHeld('rifle', this.weapon);
-    s.use = this.sat ? { kind: 'rest', seat: true, t: 0.5, time: g.time + this.seed, task: true } : null; s.low = this.calm; s.ready = this.aiming ? 1 : 0; s.sprint = hs > 3.8 && !this.aiming; s.reloading = rl >= 0; if (this.gun) { this.gun.pose(rl, g.time - (this.shotAt ?? -9), true); this.gun.takeDrop(); }
-    this.model.root.visible = d2 < Math.min(320, g.scene.fog.far) ** 2 && (d2 > 0.62 * 0.62 || Math.abs(this.pos.y + 1 - cam.y) > 1.4); this.updateModel(dt);
+    const act = this.calm && P.job ? this.doing || (this.doing = { seed: this.seed }) : null; // what his hands are at (chores.js)
+    if (act) { act.kind = this.sat ? P.job : P.job === 'count' ? 'carry' : null; act.time = g.time; const dx = g.player.pos.x - this.pos.x, dz = g.player.pos.z - this.pos.z, a = angleWrap(Math.atan2(-dx, -dz) - this.yaw); act.see = Math.hypot(dx, dz) < 4 && Math.abs(a) < 1.25 && Math.abs(g.player.pos.y - this.pos.y) < 2 ? a : null; const o = P.job === 'tend' && B.men.find((m) => m.on && m.post.job === 'lie'); act.of = o ? o.model : null; if (P.job === 'lie') act.see = null; }
+    s.act = act && act.kind ? act : null; this.script = !!(this.sat && P.job);
+    s.weapon = this.sat || act || P.role === 'ops' && this.calm && !this.go ? 'none' : 'rifle'; if (s.weapon === 'none') this.setHeld(null); else this.setHeld('rifle', this.weapon);
+    s.use = this.sat && !P.job ? { kind: 'rest', seat: true, t: 0.5, time: g.time + this.seed, task: true } : null; s.low = this.calm; s.ready = this.aiming ? 1 : 0; s.sprint = hs > 3.8 && !this.aiming; s.reloading = rl >= 0; if (this.gun) { this.gun.pose(rl, g.time - (this.shotAt ?? -9), true); this.gun.takeDrop(); }
+    this.model.root.visible = d2 < (P.job && this.sat ? 70 : Math.min(320, g.scene.fog.far)) ** 2 && (d2 > 0.62 * 0.62 || Math.abs(this.pos.y + 1 - cam.y) > 1.4); this.updateModel(dt);
   }
+  // at his chore: to his place at it if he is not there, and in the one who counts, on to the next locker when he is done with this one
+  work(dt) {
+    const P = this.post, W = P.way; if (this.sat) { if (W && (this.jobT -= dt) <= 0) { this.sat = false; this.i = (this.i + 1) % W.length; } return; }
+    if (W && this.round) { // the round itself, a step at a time: up to a locker facing it, a step back from it, along the aisle
+      const q = W[this.i], dx = q.x - this.pos.x, dz = q.z - this.pos.z, l = Math.hypot(dx, dz), from = W[(this.i + W.length - 1) % W.length], pl = this.game.player.pos; this.pos.y = q.y;
+      if (l < 0.03) { if (q.work) { this.at = q; this.sat = true; this.jobT = rnd(30, 45); this.vel.set(0, 0, 0); } else this.i = (this.i + 1) % W.length; return; }
+      const f = q.work ? q.yaw : from.work ? from.yaw : Math.atan2(-dx, -dz), off = angleWrap(f - this.yaw); this.yaw += clamp(off, -2.4 * dt, 2.4 * dt); this.yawV = 0; this.look = damp(this.look, clamp(off, -0.8, 0.8), 6, dt);
+      const shut = (pl.x - this.pos.x) * dx + (pl.z - this.pos.z) * dz > 0 && Math.hypot(pl.x - this.pos.x, pl.z - this.pos.z) < 0.85 && Math.abs(pl.y - this.pos.y) < 1.5, v = Math.abs(off) > 0.35 || shut ? 0 : Math.min(q.work || from.work ? 0.6 : 1.15, l * 3 + 0.12);
+      const s = damp(Math.hypot(this.vel.x, this.vel.z), v, 7, dt), m = Math.min(l, s * dt); this.vel.set(dx / l * s, 0, dz / l * s); this.pos.x += dx / l * m; this.pos.z += dz / l * m; this.leanF = this.leanR = 0; this.onGround = true; this.led = true; return;
+    }
+    const q = W ? W[0] : P.off || P, d = Math.hypot(q.x - this.pos.x, q.z - this.pos.z); if (d > (W ? 0.45 : 0.2)) { this.go = { x: q.x, z: q.z, speed: 1.3, near: true }; return; }
+    if (W) { this.round = true; this.i = 0; return; } // (back from somewhere else, in the aisle again)
+    this.face = q.yaw; if (Math.abs(angleWrap(this.yaw - q.yaw)) > 0.12) return; // round to it first
+    this.at = P; this.hop(P); this.sat = true; this.jobT = rnd(30, 45); if (P.job === 'sleep') this.model.wear(LIGHT[5]);
+  }
+  // from where he is to a place a step away, seen to go there
+  hop(q) { this.slide = { k: 1, by: new THREE.Vector3(this.pos.x - q.x, this.pos.y - q.y, this.pos.z - q.z) }; this.pos.set(q.x, q.y, q.z); this.vel.set(0, 0, 0); this.path = null; }
   walk() {
     const L = this.post.loop, p = L[this.i % L.length], lead = this.post.lead;
     if (lead && lead.on) { const x = lead.pos.x + Math.sin(lead.yaw) * 1.9 + Math.cos(lead.yaw) * 0.9, z = lead.pos.z + Math.cos(lead.yaw) * 1.9 - Math.sin(lead.yaw) * 0.9, d = Math.hypot(x - this.pos.x, z - this.pos.z); if (d > 1) this.go = { x, z, speed: d > 6 ? 3 : 1.5 }; else this.face = lead.yaw; return; }
@@ -99,10 +129,11 @@ for (const k of ['move', 'heading', 'wetAt']) Bandit.prototype[k] = Soldier.prot
 // not through one another, nor through the player
 Bandit.prototype.spread = function (mx, mz) { const pl = this.game.player, dx = this.pos.x - pl.pos.x, dz = this.pos.z - pl.pos.z, d = Math.hypot(dx, dz); if (d > 0.01 && d < 1.3) { const k = (1.3 - d) * 1.1; mx += dx / d * k - dz / d * k * 0.5 * this.side; mz += dz / d * k + dx / d * k * 0.5 * this.side; } return Soldier.prototype.spread.call(this, mx, mz); };
 
-const CREW = 13, GAP = [150, 330], FIRST = [55, 150]; // men; seconds the player spends about a post between one probe and the next, and before the first
+const CREW = 18, GAP = [150, 330], FIRST = [55, 150]; // men; seconds the player spends about a post between one probe and the next, and before the first
 export class Friendlies {
   constructor(game) {
     this.g = game; this.posts = game.world.pois.filter((p) => p.cp); this.rigs = game.world.pois.filter((p) => p.crew); this.men = Array.from({ length: CREW }, (_, i) => new Bandit(game, i)); for (const m of this.men) m.group = { members: this.men };
+    for (const o of LIGHT) this.men[0].model.wear(o); this.men[0].model.wear(LOOKS[0]); // (made now, not as the player walks up)
     this.here = null; this.near = []; this.at = new THREE.Vector3(); this.war = false; this.warT = -99; this.scanT = 0; this.dueT = rnd(...FIRST); this.squad = null; this.saidAt = -99; this.greeted = new Map();
   }
   get camp() { return this.here.cp || this.here.crew; }
@@ -124,7 +155,7 @@ export class Friendlies {
     const t = this.g.time; if (t - this.saidAt < 9 || t - (m.saidAt ?? -99) < 75 || d > 3.4) return; m.saidAt = this.saidAt = t; const L = HELLO[m.post.role] || HELLO.walk, k = m.post.role, i = (this.greeted.get(k) ?? ((R() * L.length) | 0)) % L.length; this.greeted.set(k, i + 1); this.g.hud.friend(m.nameOf, L[i], 3, 0);
   }
   // Somebody of theirs in the open near enough for an enemy to see and shoot at (soldier.js)
-  target(b) { if (!this.here || Math.hypot(b.pos.x - this.here.x, b.pos.z - this.here.z) > SEE + 30) return null; let best = null, bd = 1e9; b.eye(_c); for (const m of this.men) { if (!m.on || m.crouch) continue; const d = m.pos.distanceTo(b.pos) - (b.foe === m ? 12 : 0); if (d > (b.state === 'combat' ? 90 : 50) || d > bd) continue; m.eye(_b); _d.copy(_b).sub(_c); const l = _d.length(); if (this.g.physics.raycast(_c, _d.divideScalar(l || 1), l - 0.4, seeThrough) || this.g.campaign.smokeBlocks(_c, _b)) continue; bd = d; best = m; } return best; }
+  target(b) { if (!this.here || Math.hypot(b.pos.x - this.here.x, b.pos.z - this.here.z) > SEE + 30) return null; let best = null, bd = 1e9; b.eye(_c); for (const m of this.men) { if (!m.on || m.crouch || m.post.still) continue; const d = m.pos.distanceTo(b.pos) - (b.foe === m ? 12 : 0); if (d > (b.state === 'combat' ? 90 : 50) || d > bd) continue; m.eye(_b); _d.copy(_b).sub(_c); const l = _d.length(); if (this.g.physics.raycast(_c, _d.divideScalar(l || 1), l - 0.4, seeThrough) || this.g.campaign.smokeBlocks(_c, _b)) continue; bd = d; best = m; } return best; }
 
   // ---- a probe: two or three men who come up on the post across country ----
   send(n = R() < 0.5 ? 2 : 3) {
