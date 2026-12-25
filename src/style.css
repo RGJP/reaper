@@ -299,19 +299,16 @@ html.touch .helihud { display: none !important; } /* on a phone the panel covers
 /* through the drone's camera night vision is its low-light sensor: no goggle tubes */
 #hud.dronecam #nvg { background: none; }
 
-/* injured, and a broken plate: two tags side by side over the item bar, each a button. They flash by colour, not by fading: a fading
-   part of the HUD is drawn as a picture of its own (hud.js) */
+/* injured, and a broken plate: two tags side by side over the item bar, each a button. They do not flash. */
 #tags { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); width: max-content; display: flex; gap: 10px; justify-content: center; align-items: stretch; }
 #bleed, #plate { white-space: nowrap; box-sizing: border-box; padding: 7px 12px; font: bold 12px/1 Bahnschrift, Arial, sans-serif; letter-spacing: 0.12em; text-align: center; text-shadow: 0 1px 2px #000; border: 1px solid transparent; }
-#bleed { background-color: #2a0b08; color: #ff5a44; animation: tagr 1.1s ease-in-out infinite; }
-#plate { background-color: #2b1703; color: #ffa53a; animation: tago 1.1s ease-in-out infinite; }
-@keyframes tagr { 50% { background-color: #7a1a10; color: #ffd9d2; } }
-@keyframes tago { 50% { background-color: #c4660a; color: #fff; } }
+#bleed { background-color: #2a0b08; color: #ff5a44; }
+#plate { background-color: #2b1703; color: #ffa53a; }
 #tags i { font-style: normal; font-weight: normal; letter-spacing: 0.04em; color: #f3e6e1; margin-left: 6px; }
 #tags i b { background: #e6e8e1; color: #14181a; padding: 0 5px; text-shadow: none; }
 #tags em { font-style: normal; color: #d8cdc8; margin-left: 6px; }
 #bleed.can, #plate.can { border-color: #a9aaa5; background-image: linear-gradient(90deg, #8b8480 var(--k, 0%), transparent var(--k, 0%)); }
-#bleed.on, #plate.on { animation: none; color: #fff; }
+#bleed.on, #plate.on { color: #fff; }
 #ammo .wname em.fm { font-style: normal; opacity: 0.65; font-size: 0.85em; margin-left: 6px; letter-spacing: 0.04em; }
 
 
