@@ -1,6 +1,7 @@
 // The open-world campaign: garrisons and patrols, what each group of soldiers knows, base
 // objectives (one site after another, in the order of the story), vehicles, explosives, where the
 // player is put down and the saved progress.
+import { stir } from './places.js';
 import { Lamps, glow, LIGHT_MATS } from './lamps.js';
 import { Lights } from './lights.js';
 import { Alarms } from './alarms.js';
@@ -1235,7 +1236,7 @@ export class Campaign {
       if (d2 > 110 * 110 && (this.n + i) % (dt < 0.02 ? 4 : 2)) return;
       // (on a phone those past 60 m move at half the rate, save down the sights and while getting in or out of something)
       if (PHONE && d2 > 60 * 60 && !pl.ads && !b.script && (this.n + i) % 2) return;
-      b.update(b.lag); b.lag = 0;
+      b.update(b.lag); b.lag = 0; stir(b.model.root); // (last: his places may be asked for halfway through)
     });
     // fresh patrols take over from the ones that were wiped out, once nobody is around to see
     if (this.n % 120 === 60) this.refill(); if (this.n % 20 === 7) this.updateSecure();

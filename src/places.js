@@ -22,8 +22,19 @@ function place(o, force) {
 // What is hidden is passed over, with all that hangs from it, and catches up when it is shown again: far-off loot and men,
 // and thousands of props.
 O.updateMatrixWorld = function (force) {
-  if (!this.visible) return; if (this.matrixAutoUpdate) this.updateMatrix(); place(this, force);
-  const L = this.children; for (let i = 0, n = L.length; i < n; i++) L[i].updateMatrixWorld(force);
+  if (!this.visible) return; if (this.matrixAutoUpdate) this.updateMatrix();
+  if (this._calm === 1 && !force && !this.matrixWorldNeedsUpdate && this._of === (this.parent === null ? 0 : this.parent._ver)) return;
+  place(this, force); const L = this.children; for (let i = 0, n = L.length; i < n; i++) L[i].updateMatrixWorld(force);
+  if (this._calm === 0) this._calm = 1;
+};
+// A man whose turn it is not (campaign.js) has not moved a finger: once his parts have been gone through, they are left alone until he is
+// stirred again, or carried off as a whole.
+export const stir = (o) => { o._calm = 0; };
+// And the bones of a body are only handed over anew when one of them has moved: the newest of their places is newer than it was.
+const S = THREE.Skeleton.prototype, hand = S.update;
+S.update = function () {
+  const B = this.bones; let v = 0; for (let i = 0, n = B.length; i < n; i++) { const b = B[i]; if (!b || b._ver === undefined) { v = -1; break; } if (b._ver > v) v = b._ver; }
+  if (v > 0 && v === this._newest && this.boneTexture !== null) return; this._newest = this.boneTexture === null ? 0 : v; hand.call(this); if (this.onHand) this.onHand();
 };
 O.updateWorldMatrix = function (parents, children, force = false) {
   if (parents === true && this.parent !== null) this.parent.updateWorldMatrix(true, false);

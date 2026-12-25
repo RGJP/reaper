@@ -113,7 +113,7 @@ shareLight(); carryLess();
 const OWN = 2; // render layer of the player and what they ride
 // What changes every frame goes over to the graphics chip before any of the picture is drawn: handed over in the middle of it, a phone's
 // may have to put aside all it has drawn so far. (The bones of the men here; which sides of the horizon show: see horizon.js.)
-let ahead = null; { const S = THREE.Skeleton.prototype, up = S.update; S.update = function () { up.call(this); if (ahead && this.boneTexture) ahead.initTexture(this.boneTexture); }; }
+let ahead = null; THREE.Skeleton.prototype.onHand = function () { if (ahead && this.boneTexture) ahead.initTexture(this.boneTexture); }; // (places.js)
 
 const QUALITY = PHONE ? { // (every one of them in all of the screen's own pixels, always: ratio, pixels are only there to stop at the absurd)
   high: { ratio: 4, pixels: 9e6, shadow: 1536, grass: true, view: 0.9, post: true },
@@ -939,7 +939,9 @@ class Game {
     const look = (b) => { const d = b.pos.distanceToSquared(c.position); S.center.copy(b.pos); S.center.y += 1; b.out = !F.intersectsSphere(S); b.unseen = b.alive && b.model.root.visible && d > 52 * 52 && (b.out || b.behind > 0.3); return d; }; // (behind: for how long hidden by a hill or a wall, with room to spare: skyline.js)
     for (const m of this.bandit.men) if (m.on) look(m); // (the friendly ones as well)
     for (const b of this.bots) {
-      if (b.alive) b.diedAt = 0; else if (!b.diedAt) b.diedAt = this.time || 0.01; chill(b.model.skin, b.alive ? 0 : Math.min(1, (this.time - b.diedAt) / 10)); // (through a thermal sight: ten seconds from white to black)
+      if (b.alive) b.diedAt = 0; else if (!b.diedAt) b.diedAt = this.time || 0.01;
+      if (!b.model.root.visible) { b.unseen = false; continue; } // (asleep, or gone)
+      chill(b.model.skin, b.alive ? 0 : Math.min(1, (this.time - b.diedAt) / 10)); // (through a thermal sight: ten seconds from white to black)
       const d = look(b);
       if (b.unseen && b.lamp && b.lamp.visible && d < 100 * 100) b.lamp.updateWorldMatrix(true, false); // (his torch still lights the ground)
     }
