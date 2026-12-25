@@ -672,7 +672,7 @@ class Game {
       for (let ring = 0; ring < 4; ring++) for (let i = 0; i < 12; i++) {
         const a = pl.yaw + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 6), r = 5.5 + ring * 3.5, x = pl.pos.x - Math.sin(a) * r, z = pl.pos.z - Math.cos(a) * r, y = W.heightAt(x, z);
         if (W.inWater(x, z, y + 0.4) || Math.abs(y - pl.pos.y) > 5) continue; if (W.unevenAt(x, z) > 1.2) continue; const yaw = a + Math.PI / 2, fx = -Math.sin(yaw), fz = -Math.cos(yaw);
-        if ([-2.4, -1.2, 0, 1.2, 2.4].some((k) => Math.abs(W.heightAt(x + fx * k, z + fz * k) - y) > 1.1 || P.blockedAt(x + fx * k, z + fz * k, W.heightAt(x + fx * k, z + fz * k) + 0.4, 1.35))) continue;
+        if ([-2.4, -1.2, 0, 1.2, 2.4].some((k) => Math.abs(W.heightAt(x + fx * k, z + fz * k) - y) > 1.1 || P.blockedAt(x + fx * k, z + fz * k, W.heightAt(x + fx * k, z + fz * k), 1.35))) continue;
         const old = this.ownCar; if (old && old.rider === null) { old.unpark(); old.mesh.root.removeFromParent(); const k = C.vehicles.indexOf(old); if (k >= 0) C.vehicles.splice(k, 1); }
         const car = (this.ownCar = new Car(this, new THREE.Vector3(x, y, z), yaw, W.biomeId(x, z) === 'desert' ? 'tan' : 'olive')); car.park(); C.vehicles.push(car);
         this.hud.toast(TOUCH ? '4x4 ready: walk up to it and tap USE to drive' : '4x4 ready: walk up to it and press E to drive', 3); return;
@@ -684,14 +684,14 @@ class Game {
       if (pl.riding) pl.dismount();
       // try ahead first, then round the player, on level dry ground with nothing in the way
       let spot = null;
-      for (let ring = 0; ring < 3 && !spot; ring++) for (let i = 0; i < 12 && !spot; i++) {
+      for (let ring = 0; ring < 5 && !spot; ring++) for (let i = 0; i < 12 && !spot; i++) {
         const a = pl.yaw + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 6), r = 14 + ring * 6;
         const x = pl.pos.x - Math.sin(a) * r, z = pl.pos.z - Math.cos(a) * r, y = W.heightAt(x, z);
         if (W.inWater(x, z, y + 0.5)) continue;
         let ok = true;
-        for (const [ox, oz] of [[0, 0], [5, 0], [-5, 0], [0, 5], [0, -5], [8, 0], [-8, 0]]) {
+        for (const [ox, oz] of [[0, 0], [5, 0], [-5, 0], [0, 5], [0, -5], [3.6, 3.6], [-3.6, 3.6], [3.6, -3.6], [-3.6, -3.6]]) {
           const gy = P.groundAt(x + ox, z + oz, y + 6, 0.3);
-          if (Math.abs(gy - y) > 1.2 || P.blockedAt(x + ox, z + oz, gy + 0.5, 1.2) || P.blockedAt(x + ox, z + oz, gy + 2.5, 1.2)) { ok = false; break; }
+          if (Math.abs(gy - y) > 1.2 || [0, 1.5, 2.5].some((h) => P.blockedAt(x + ox, z + oz, gy + h, 2.6))) { ok = false; break; }
         }
         if (ok) spot = { x, z, a };
       }

@@ -756,11 +756,6 @@ export class Player extends Actor {
       if (input.hit('KeyP') && !this.riding) this.game.spawnCar(); // an armoured 4x4
       if (input.hit('KeyH') && !this.riding) this.game.spawnHeli(); // a helicopter of your own, set down beside you
       SLOT_KEYS.forEach((k, i) => { if (input.hit(k)) this.select(i + 1); });
-      // dev testing: 0 five times in quick succession toggles invincibility
-      if (input.hit('Digit0')) {
-        this.zeroTaps = g.time - (this.zeroAt || -9) < 1.2 ? (this.zeroTaps || 0) + 1 : 1; this.zeroAt = g.time;
-        if (this.zeroTaps >= 5) { this.zeroTaps = 0; this.god = !this.god; if (this.god) this.health = 100; g.hud.toast(this.god ? 'DEV: invincible ON' : 'DEV: invincible OFF', 2.5); }
-      }
       if (input.wheel) this.select((this.sel - 1 + (input.wheel > 0 ? 1 : -1) + SLOTS) % SLOTS + 1);
     }
     { const h = this.held(); if (h && h.kind === 'weapon') this.lastGun = this.sel; } // the gun to go back to
