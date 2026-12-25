@@ -1121,7 +1121,7 @@ export class Campaign {
           }
           if (f.wet) { f.still = true; f.v.set(0, 0, 0); }
           else if (f.coin) {
-            if (hit.normal.y > 0.6) { f.landed = true; if (!f.orb) this.beacon(f); f.v.multiplyScalar(0.7); if (sp < 2.5) { f.still = true; f.m.rotation.x = Math.PI / 2; p.copy(hit.point).addScaledVector(hit.normal, 0.008); } }
+            if (hit.normal.y > 0.6) { f.landed = true; if (!f.orb && !f.shown) this.beacon(f); f.v.multiplyScalar(0.7); if (sp < 2.5) { f.still = true; f.m.rotation.x = Math.PI / 2; p.copy(hit.point).addScaledVector(hit.normal, 0.008); } }
             if (!f.rang) { f.rang = true; f.t = 30; g.audio.casing(p); f.lurer = this.lure(p, f); } // lies there a while, or until the man who heard it has picked it up
           } else {
             if (f.kind !== 'smoke' && hit.normal.y > 0.6) { f.landed = true; if (!f.orb) this.beacon(f); } // down: mark where it will go off
@@ -1133,6 +1133,7 @@ export class Campaign {
       if (f.enemy && !f.warned && g.player.alive && p.distanceTo(g.player.pos) < 10 && (g.mate.on || this.inSight(p))) { f.warned = true; if (g.mate.on) g.mate.say(['Grenade! Move!', 'Frag! Get clear!', 'Grenade, close! Go!'][(Math.random() * 3) | 0], true, true); else g.hud.warn('Grenade!'); }
       if (f.kind !== 'frag' && f.kind && !f.coin && !f.still && sp > 0.3) f.m.rotation.z += dt * sp; // a canister tumbles in flight
       if (!f.orb && !f.coin && !f.wet && f.kind !== 'smoke' && f.t < 1) this.beacon(f); // about to go off in the air
+      if (f.coin && f.orb && (f.shown = (f.shown || 0) + dt) > 7) this.dropOrb(f); // (seven seconds are enough to see where it landed; the case itself lies on)
       if (f.orb) {
         f.orb.position.copy(p); f.orb.position.y += 0.1; f.orb.material.opacity = (g.time * 1.6) % 1 < 0.55 ? 1 : 0.15; // flashing
         if (!f.coin && (f.losT -= dt) <= 0) { f.losT = 0.15; f.orb.visible = this.inSight(p); }
