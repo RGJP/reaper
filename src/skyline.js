@@ -130,6 +130,7 @@ export class Skyline {
     }
     const thing = (o, p, r, h) => { if (o.visible && this.hides(p.x - r, p.x + r, p.z - r, p.z + r, p.y + h)) put.push(o); };
     for (const b of g.bots) if (!(b.lamp && b.lamp.visible)) thing(b.model.root, b.pos, 1.3, 2.3);
+    for (const m of g.bandit.men) if (m.on) thing(m.model.root, m.pos, 1.3, 2.3);
     if (!(g.tod && g.tod.night)) for (const v of g.campaign.vehicles) if (v.car && !v.dead && v !== g.player.ride && v.mesh) thing(v.mesh.root, v.pos, 3.4, 3.4);
   }
   // where a thing that never moves stands, with room for leaves in the wind

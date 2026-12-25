@@ -413,7 +413,9 @@ export class Traffic {
   // one of their own walking in the road ahead
   blocked(v, fx, fz, far = 11) {
     if (v.speed > 2) v.heldT = 0;
-    for (const b of this.g.bots) {
+    // (who is anywhere near it is looked up four times a second: nobody covers the rest of the way in between)
+    const now = this.g.time; if (!v.by || !(Math.abs(now - v.byAt) < 0.25)) { v.byAt = now - Math.random() * 0.05; v.by = this.g.bots.filter((b) => Math.abs(b.pos.x - v.pos.x) < 24 && Math.abs(b.pos.z - v.pos.z) < 24); }
+    for (const b of v.by) {
       if (!b.alive || b.mode !== 'ground') continue;
       const ox = b.pos.x - v.pos.x, oz = b.pos.z - v.pos.z;
       if (Math.abs(ox) > 16 || Math.abs(oz) > 16) continue;
