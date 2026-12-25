@@ -8,7 +8,7 @@ import { vertexMat } from './merge.js';
 import { fullCount } from './lod.js';
 
 let D = null; // the one instance, set up by the game
-const _v = new THREE.Vector3(), _n = new THREE.Vector3(), _m3 = new THREE.Matrix3(), _c = new THREE.Color();
+const _v = new THREE.Vector3(), _n = new THREE.Vector3(), _m3 = new THREE.Matrix3();
 const CHAR = new THREE.Color('#1c1a18');
 
 export class Debris {
@@ -23,21 +23,26 @@ export class Debris {
       if (!m.isMesh || !m.visible || !m.geometry || m.isInstancedMesh) return;
       const geo = m.geometry, pos = geo.attributes.position, nor = geo.attributes.normal, col = geo.attributes.color, idx = geo.index;
       if (!pos || !nor) return;
-      const base = !col && m.material && m.material.color ? m.material.color : null;
+      const base = !col && m.material && m.material.color ? m.material.color : null, grey = base ? [base.r, base.g, base.b] : [0.12, 0.12, 0.12];
       _m3.getNormalMatrix(m.matrixWorld);
-      const n = fullCount(geo);
-      for (let i = 0; i < n; i++) {
-        const k = idx ? idx.getX(i) : i;
-        _v.fromBufferAttribute(pos, k).applyMatrix4(m.matrixWorld); P.push(_v.x, _v.y, _v.z);
-        _n.fromBufferAttribute(nor, k).applyMatrix3(_m3).normalize(); N.push(_n.x, _n.y, _n.z);
-        if (col) C.push(col.getX(k), col.getY(k), col.getZ(k)); else if (base) C.push(base.r, base.g, base.b); else C.push(0.12, 0.12, 0.12);
+      // (each corner is worked out once, however many triangles meet there; and of a shape that has simpler ones, one no more than 35 mm off will do for wreckage, charred and tumbling in the fire)
+      let u = null; for (const l of geo.userData.lods || []) if (!u || l.err <= 0.035) u = l;
+      const from = u ? u.start : 0, n = u ? u.count : fullCount(geo), at = new Int32Array(pos.count).fill(-1), V = []; let c = 0;
+      for (let i = from; i < from + n; i++) {
+        const k = idx ? idx.getX(i) : i; let j = at[k];
+        if (j < 0) {
+          j = at[k] = c++ * 9; _v.fromBufferAttribute(pos, k).applyMatrix4(m.matrixWorld); _n.fromBufferAttribute(nor, k).applyMatrix3(_m3).normalize(); V.push(_v.x, _v.y, _v.z, _n.x, _n.y, _n.z);
+          if (col) V.push(col.getX(k), col.getY(k), col.getZ(k)); else V.push(grey[0], grey[1], grey[2]);
+        }
+        P.push(V[j], V[j + 1], V[j + 2]); N.push(V[j + 3], V[j + 4], V[j + 5]); C.push(V[j + 6], V[j + 7], V[j + 8]);
       }
     });
     if (!P.length) return;
     // a wall or a roof is a few huge triangles: broken up, longest edge first, so that no sheet of it flies off whole
     for (let i = 0; i < P.length && P.length < 200000;) {
-      const l = (a, b) => (P[i + a] - P[i + b]) ** 2 + (P[i + a + 1] - P[i + b + 1]) ** 2 + (P[i + a + 2] - P[i + b + 2]) ** 2, e = [l(0, 3), l(3, 6), l(6, 0)], m = Math.max(...e); if (m < 1.1) { i += 9; continue; }
-      const a = e.indexOf(m) * 3, b = (a + 3) % 9, c = (a + 6) % 9;
+      const ax = P[i], ay = P[i + 1], az = P[i + 2], bx = P[i + 3], by = P[i + 4], bz = P[i + 5], gx = P[i + 6], gy = P[i + 7], gz = P[i + 8];
+      const l0 = (ax - bx) ** 2 + (ay - by) ** 2 + (az - bz) ** 2, l1 = (bx - gx) ** 2 + (by - gy) ** 2 + (bz - gz) ** 2, l2 = (gx - ax) ** 2 + (gy - ay) ** 2 + (gz - az) ** 2, m = Math.max(l0, l1, l2); if (m < 1.1) { i += 9; continue; }
+      const a = m === l0 ? 0 : m === l1 ? 3 : 6, b = (a + 3) % 9, c = (a + 6) % 9;
       for (const A of [P, N, C]) { const mid = [0, 1, 2].map((k) => (A[i + a + k] + A[i + b + k]) / 2), B = [0, 1, 2].map((k) => A[i + b + k]), Z = [0, 1, 2].map((k) => A[i + c + k]); for (let k = 0; k < 3; k++) A[i + b + k] = mid[k]; A.push(...mid, ...B, ...Z); }
     }
     const tris = P.length / 9;
@@ -51,7 +56,7 @@ export class Debris {
       cells = new Map();
       for (let t = 0; t < tris; t++) {
         const j = t * 9, cx = (P[j] + P[j + 3] + P[j + 6]) / 3, cy = (P[j + 1] + P[j + 4] + P[j + 7]) / 3, cz = (P[j + 2] + P[j + 5] + P[j + 8]) / 3;
-        const key = cy < keep ? 'keep' : `${Math.floor(cx / cs)},${Math.floor(cy / cs)},${Math.floor(cz / cs)}`;
+        const key = cy < keep ? 'keep' : (Math.floor((cx - x0) / cs) * 512 + Math.floor((cy - y0) / cs)) * 512 + Math.floor((cz - z0) / cs);
         let a = cells.get(key); if (!a) cells.set(key, (a = [])); a.push(t);
       }
       if (cells.size <= want * 1.8) break;
@@ -65,12 +70,13 @@ export class Debris {
       const nv = ts.length * 3; mx /= nv; my /= nv; mz /= nv;
       const pa = new Float32Array(nv * 3), na = new Float32Array(nv * 3), ca = new Float32Array(nv * 3);
       const burn = key === 'keep' ? 0.7 : 0.15 + Math.random() * 0.45; // scorched, not painted black: most keep their colour
+      const cr = CHAR.r * burn, cg = CHAR.g * burn, cb = CHAR.b * burn, left = 1 - burn;
       ts.forEach((t, i) => {
         for (let k = 0; k < 9; k++) {
           const j = t * 9 + k, o3 = i * 9 + k, axis = k % 3;
           pa[o3] = P[j] - (axis === 0 ? mx : axis === 1 ? my : mz); na[o3] = N[j];
         }
-        for (let k = 0; k < 3; k++) { const j = t * 9 + k * 3; _c.setRGB(C[j], C[j + 1], C[j + 2]).lerp(CHAR, burn); ca.set([_c.r, _c.g, _c.b], i * 9 + k * 3); }
+        for (let k = 0; k < 3; k++) { const j = t * 9 + k * 3; const q = i * 9 + k * 3; ca[q] = C[j] * left + cr; ca[q + 1] = C[j + 1] * left + cg; ca[q + 2] = C[j + 2] * left + cb; }
       });
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(pa, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(na, 3)); geo.setAttribute('color', new THREE.BufferAttribute(ca, 3));

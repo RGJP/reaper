@@ -1,6 +1,8 @@
 // REAPER: open-world tactical shooter. Two operators, one island, an occupying private army.
 import './quick.js';
 import './places.js';
+import { PILOT } from './heli.js';
+import { treesAhead } from './physics.js';
 import { buzz, setHaptics } from './haptics.js';
 import { makeCanopy } from './canopy.js';
 import { missileMesh } from './airdefence.js';
@@ -421,7 +423,8 @@ class Game {
     await pace.step('settle'); await this.settle();
     this.perf.reset(); this.applyDetail();
     await pace.done('Ready');
-    if (!DIRECT) this.warmer.later(!this.quality.post).then(() => { window.__warm = Math.round(performance.now()); if (!this.quality.post) return this.warmer.turn(() => this.warmer.in(false, () => this.view.warm())); }).catch((e) => console.error('warming up:', e));
+    treesAhead(this.physics, [...this.campaign.vehicles, ...this.campaign.traffic.list].map((v) => v.mesh && v.mesh.hull && v.mesh.hull.geometry).filter(Boolean));
+    if (!DIRECT) this.warmer.later(!this.quality.post).then(() => { this.post.ready(); window.__warm = Math.round(performance.now()); if (!this.quality.post) return this.warmer.turn(() => this.warmer.in(false, () => this.view.warm())); }).catch((e) => console.error('warming up:', e));
     const el = document.getElementById('loading');
     document.getElementById('menu').classList.remove('hidden');
     el.classList.add('done');
@@ -591,7 +594,7 @@ class Game {
     const piece = new THREE.Mesh(this.campaign.fragGeo, this.campaign.fragMat);
     piece.castShadow = true; this.scene.add(piece);
     for (const id of WEAPON_IDS) for (let k = 0; k < RARITY.length; k++) piece.add(new Gun(id, k, true).group, new Gun(id, k, true, true).group);
-    for (const o of [DIVER_OUTFIT, MATE_DIVER]) piece.add(new CharacterModel(o).root); // (the first dive must not stall)
+    for (const o of [DIVER_OUTFIT, MATE_DIVER, PILOT]) piece.add(new CharacterModel(o).root); // (the first dive must not stall, nor the first helicopter)
     piece.add(buildBoatMesh().root, buildBikeMesh().root, new THREE.Mesh(caseGeo(), this.campaign.caseMat));
     // and what only shows up later: canopy, missile and flare, weapon lights, glare and light pools
     const lamp = beam(); piece.add(makeCanopy(), missileMesh(), lamp, new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), ...SHINE, depthWrite: false, transparent: true })), new THREE.Sprite(glintMat()));

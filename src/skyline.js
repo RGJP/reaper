@@ -115,7 +115,7 @@ export class Skyline {
     const g = this.g, put = this.put, all = g.scope.active; F.setFromProjectionMatrix(_v.multiplyMatrices(g.camera.projectionMatrix, g.camera.matrixWorldInverse));
     for (const c of g.world.culled) {
       if (!c.on || !c.obj.visible) continue; const b = c.box || (c.box = this.box(c.obj));
-      if ((all || F.intersectsBox(b)) && this.hides(b.min.x, b.max.x, b.min.z, b.max.z, b.max.y)) put.push(c.obj);
+      if (!all && !F.intersectsBox(b) || this.hides(b.min.x, b.max.x, b.min.z, b.max.z, b.max.y)) put.push(c.obj);
     }
     // the far land, lump by lump (horizon.js)
     const land = g.world.horizon; land.eye = this.eye;

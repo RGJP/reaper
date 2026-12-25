@@ -132,7 +132,7 @@ export function pack(geo) {
 // that is looked at from further off gets simpler versions, every piece in the same place in the list; worked out in the background,
 // one heap at a time, and only where he goes. The first version stays where it was in the index: wreckage.js edits it there.
 const ERRS = [0.01, 0.025, 0.06], WORTH = 400, TINY = PHONE ? 1.4 : 1; let askedAt = 0, asking = 0; // (metres; triangles; pixels: the smallest piece drawn)
-const flatten = (a) => { const n = a.itemSize, o = new Float32Array(a.count * n); for (let i = 0; i < a.count; i++) for (let j = 0; j < n; j++) o[i * n + j] = a.getComponent(i, j); return o; };
+const flatten = (a) => { const n = a.itemSize, o = new Float32Array(a.count * n); if (a.isInterleavedBufferAttribute) { const D = a.data, s = D.array, w = D.stride, at = a.offset, k = !a.normalized ? 1 : s instanceof Int8Array ? 1 / 127 : s instanceof Uint16Array ? 1 / 65535 : 0; if (k) { for (let i = 0, q = 0; i < a.count; i++) for (let j = 0; j < n; j++) o[q++] = Math.max(-1, s[i * w + at + j] * k); return o; } } for (let i = 0; i < a.count; i++) for (let j = 0; j < n; j++) o[i * n + j] = a.getComponent(i, j); return o; };
 function simpler(geo) {
   const C = geo.userData.cut, A = geo.attributes, now = performance.now(); if (asking > 1 || now - askedAt < 30 || C.dead && C.dead.includes(1)) return; C.asked = true;
   let n = 0; for (let i = 0; i < C.upto.length; i++) { const k = (C.upto[i] - (i ? C.upto[i - 1] : 0)) / 3; if (k >= 16) n += k; } if (n < WORTH || !geo.index || !A.normal || A.uv) return;

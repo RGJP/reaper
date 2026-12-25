@@ -1,5 +1,6 @@
 // Things the player can drive (E to get in or out): a dirt motorbike, summoned with B, and the
 // armoured 4x4s parked around the island. Either can run soldiers over.
+import { Whole } from './whole.js';
 import * as THREE from 'three';
 import { HULL, lodded, withLods } from './lod.js';
 import { GRAV } from './actor.js';
@@ -349,7 +350,7 @@ function carMesh(paint) {
 
 export class Car extends Wheels {
   constructor(game, pos, yaw, paint) {
-    super(game, pos, yaw, carMesh(paint));
+    super(game, pos, yaw, carMesh(paint)); this.whole = new Whole('car ' + (paint === 'tan' || paint === 'green' ? paint : 'olive'), this.mesh);
     this.name = 'Armoured 4x4'; this.car = true;
     this.max = 19; this.boost = 25; this.power = 7.5; this.grip = 1.5; this.reach = 2.2;
     this.radius = 1.2; this.height = 2.1; this.spawnT = 1; this.roll = 0; this.dead = false; this.home = { x: pos.x, y: pos.y, z: pos.z, yaw };
@@ -363,7 +364,7 @@ export class Car extends Wheels {
     for (const k of [-1.5, 0, 1.5]) this.colliders.push(this.game.physics.add({ type: 'cyl', kind: 'vehicle', x: this.pos.x + fx * k, z: this.pos.z + fz * k, r: 1.15, minY: this.pos.y - 0.5, maxY: this.pos.y + 2.1, shape: { geo: this.mesh.hull.geometry, of: this.mesh.hull } }));
     this.parked = true; this.settle = 1;
   }
-  unpark() { for (const c of this.colliders) this.game.physics.remove(c); this.colliders.length = 0; this.parked = false; }
+  unpark() { this.whole.off(); for (const c of this.colliders) this.game.physics.remove(c); this.colliders.length = 0; this.parked = false; }
   // Blown up: in pieces, whoever was in it with it. Another stands where it was left at first, once he is well away.
   wreck() {
     if (this.dead) return; const g = this.game, pl = g.player; this.dead = true; this.deadAt = g.time; this.unpark(); this.vel.set(0, 0, 0); this.speed = 0;
@@ -378,7 +379,8 @@ export class Car extends Wheels {
     const c = this.game.camera.position, dx = this.pos.x - c.x, dz = this.pos.z - c.z;
     this.mesh.root.visible = dx * dx + dz * dz < Math.min(450, this.game.scene.fog.far) ** 2;
     this.mesh.hull.userData.bits.visible = dx * dx + dz * dz < NEAR * NEAR;
-    if (this.parked) { if (this.settle > 0 && this.mesh.root.visible) { this.settle -= dt; this.pose(dt, 0, -Math.sin(this.yaw), -Math.cos(this.yaw)); } return; }
+    if (this.parked) { if (this.settle > 0 && this.mesh.root.visible) { this.settle -= dt; this.pose(dt, 0, -Math.sin(this.yaw), -Math.cos(this.yaw)); }
+      if (this.mesh.root.visible) { const T = this.mesh.turret, w = this.mesh.wheels[0].rotation; this.whole.look(this.game, this.pos, T.ring.rotation.y === 0 && T.gun.rotation.x === 0 && T.slide.position.z === 0, w.x !== 0 || w.y !== 0); } return; }
     this.update(dt, null);
     if (Math.abs(this.speed) < 0.3 && this.onGround) { this.speed = 0; this.vel.set(0, 0, 0); this.park(); }
   }

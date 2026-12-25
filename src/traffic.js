@@ -14,6 +14,7 @@ import { dress } from './surface.js';
 import { beam, clipBeam } from './torch.js';
 import { Visit } from './visit.js';
 import { touching } from './spacing.js';
+import { Whole } from './whole.js';
 
 const KINDS = {
   jeep: { spec: JEEP, crew: ['rifle', 'scout'], cruise: 10.5, axle: 1.6, len: 2.7, wide: 1.2, colliders: [-1.5, 0, 1.5] },
@@ -63,7 +64,7 @@ export class Traffic {
         pos: new THREE.Vector3(), colliders: [], crew: [], doors: [0, 0], state: 'drive', group: newGroup(), since: 0 };
       v.group.crew = true;
       for (const role of v.K.crew) { const b = campaign.recruit(role); b.reserve = true; b.group = v.group; v.group.members.push(b); v.crew.push(b); }
-      this.list.push(v); v.n = i; v.jam = 0;
+      v.whole = new Whole(kind + desert, mesh); this.list.push(v); v.n = i; v.jam = 0;
       this.settle(v, rnd);
     }
   }
@@ -279,6 +280,7 @@ export class Traffic {
       else if (d > 350 && g.time - v.since > 180 && !v.group.hot) this.reset(v);
       if (v.mesh.cab) this.ride(v, dt, cd); this.lights(v, cd);
       for (let i = 0; i < 2; i++) { const a = v.doors[i] * (i ? 1.15 : -1.15), q = v.mesh.doors[i].g; if (q.rotation.y !== a) q.rotation.y = a; }
+      if (v.mesh.root.visible) v.whole.look(g, v.pos, (v.state === 'drive' || v.state === 'visit') && !v.doors[0] && !v.doors[1], true); // (its wheels turn, or have done)
       const solid = d < 70 && v.state !== 'gone' && !(v.visit && v.visit.lent); // (gone: left for the taking, a Car of its own now, with its own solidity)
       if (solid && (v.state === 'drive' && v.speed > 0.05 || !v.colliders.length)) this.collide(v, true);
       else if (!solid && v.colliders.length) this.collide(v, false);
@@ -465,7 +467,7 @@ export class Traffic {
   }
   // back on the road as new, crew inside
   reset(v) {
-    const g = this.g;
+    const g = this.g; v.whole.off();
     if (v.visit) { if (v.visit.lent) v.visit.takeBack(); v.visit = null; } v.aboard = undefined; v.doors[0] = v.doors[1] = 0; v.rev = false; v.turn = null;
     for (const d of v.mesh.doors) d.g.visible = true; if (v.men) { for (const m of v.men) m.root.removeFromParent(); v.men = null; }
     for (const b of v.crew) { b.script = null; b.animState.riding = false; b.animState.seat = null; b.animState.touch = null; b.alive = false; b.mode = 'off'; b.model.root.visible = false; b.reserve = true; }
@@ -484,7 +486,7 @@ export class Traffic {
     for (const v of this.list) {
       if (v.state === 'wreck' || v.state === 'gone') continue;
       if (v.pos.distanceTo(p) > radius * 0.7 + 2) continue;
-      const inside = v.state === 'drive'; if (v.visit) { if (v.visit.lent) continue; for (const b of v.crew) if (b.script) b.script.abort(); v.visit = null; } for (const d of v.mesh.doors) d.g.visible = false; v.doors[0] = v.doors[1] = 0;
+      v.whole.off(); const inside = v.state === 'drive'; if (v.visit) { if (v.visit.lent) continue; for (const b of v.crew) if (b.script) b.script.abort(); v.visit = null; } for (const d of v.mesh.doors) d.g.visible = false; v.doors[0] = v.doors[1] = 0;
       v.state = 'wreck'; v.speed = 0; v.since = this.g.time;
       shatter(v.mesh.body, _e.copy(v.pos).setY(v.pos.y + 0.9), { keep: 0.55, pieces: 30 }); // blown to pieces (see debris.js)
       v.mesh.hull.visible = false; for (const w of v.mesh.wheels) w.visible = false; if (v.mesh.cab) v.mesh.cab.glass.visible = v.mesh.cab.col.visible = false;

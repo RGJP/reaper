@@ -160,6 +160,8 @@ export class Post {
   }
   // straight onto the screen: what every shader finishes its own colour by (look.js)
   tune(lens = false, w = 1, h = 1) { if (this.set) { const v = lens ? this.sz.set(w, h) : this.r.getDrawingBufferSize(this.sz); this.set.set(this.fin.uniforms, this.copy.uniforms, this.r.toneMappingExposure, v.x, v.y, this.on, lens, this.fog); } }
+  // the picture the goggles are drawn into, there before they are first put on (making it took a moment out of the switch)
+  ready() { if (DIRECT || this.screenAA) return; const was = this.open; this.open = this.on ? this.flat : this.scene; this.size(); this.r.initRenderTarget(this.open); this.open = was; }
   begin() { if (DIRECT) { this.open = null; this.tune(); this.r.setRenderTarget(null); return; } this.open = this.on ? this.scene : this.screenAA ? null : this.flat; if (!this.open) return; this.size(); this.r.setRenderTarget(this.open); }
   resolve() {
     const t = this.open, gl = this.gl, S = this.r.state, P = this.r.properties.get(t); this.open = null;
