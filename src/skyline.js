@@ -130,8 +130,8 @@ export class Skyline {
     }
     const thing = (o, p, r, h) => { if (o.visible && this.hides(p.x - r, p.x + r, p.z - r, p.z + r, p.y + h)) put.push(o); };
     // (a man well out of the picture is left out whole, or three.js goes through his every bone and buckle to find that none of it shows)
-    const man = (b) => { if (!all && b.out) { if (b.model.root.visible) put.push(b.model.root); } else thing(b.model.root, b.pos, 1.3, 2.3); };
-    for (const b of g.bots) if (!(b.lamp && b.lamp.visible)) man(b);
+    const man = (b) => { if (!all && b.out) { if (b.model.root.visible) put.push(b.model.root); } else if (!(b.lamp && b.lamp.visible)) thing(b.model.root, b.pos, 1.3, 2.3); }; // (the light of his torch is drawn apart: torch.js)
+    for (const b of g.bots) man(b);
     for (const m of g.bandit.men) if (m.on) man(m);
     if (!(g.tod && g.tod.night)) for (const v of g.campaign.vehicles) if (v.car && !v.dead && v !== g.player.ride && v.mesh) thing(v.mesh.root, v.pos, 3.4, 3.4);
   }

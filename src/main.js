@@ -1,5 +1,6 @@
 // REAPER: open-world tactical shooter. Two operators, one island, an occupying private army.
 import './quick.js';
+import './places.js';
 import { buzz, setHaptics } from './haptics.js';
 import { makeCanopy } from './canopy.js';
 import { missileMesh } from './airdefence.js';
@@ -111,11 +112,6 @@ const OWN = 2; // render layer of the player and what they ride
 // What changes every frame goes over to the graphics chip before any of the picture is drawn: handed over in the middle of it, a phone's
 // may have to put aside all it has drawn so far. (The bones of the men here; which sides of the horizon show: see horizon.js.)
 let ahead = null; { const S = THREE.Skeleton.prototype, up = S.update; S.update = function () { up.call(this); if (ahead && this.boneTexture) ahead.initTexture(this.boneTexture); }; }
-
-// Hidden objects keep stale matrices until they are shown again; with thousands of props,
-// far-off loot and bots in the scene, not walking them every frame is a big saving.
-const updateMatrixWorld = THREE.Object3D.prototype.updateMatrixWorld;
-THREE.Object3D.prototype.updateMatrixWorld = function (force) { if (this.visible) updateMatrixWorld.call(this, force); };
 
 const QUALITY = PHONE ? { // (every one of them in all of the screen's own pixels, always: ratio, pixels are only there to stop at the absurd)
   high: { ratio: 4, pixels: 9e6, shadow: 1536, grass: true, view: 0.9, post: true },
