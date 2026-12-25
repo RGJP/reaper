@@ -108,14 +108,14 @@ export function dressHouse(W, f, { w, d, H, door, lintel, front, flat, pitch, wa
     on(Fr, 0, lintel - 0.02, door + 0.42, 0.17, off + 0.05, casing); on(Fr, 0, lintel + 0.15, door + 0.5, 0.04, off + 0.12, casing); // the head of the frame
     B(0, FY - 0.005, d / 2 - 0.1, door, 0.025, 0.34, kind === 'base' ? zinc : timber); // threshold
     { // the leaf, standing open: rails, panels, hinges, a handle and a closer
-      const lx = door / 2 - 0.04, z1 = d / 2 - 0.25 - 0.02, L = door - 0.12, zc = d / 2 - 0.25 - door / 2 + 0.05, h = lintel - 0.04, lm = kind === 'base' || kind === 'shed' ? paint('#4d5a50') : timber;
+      const lx = 0.04 - door / 2, z1 = d / 2 - 0.25 - 0.02, L = door - 0.12, zc = d / 2 - 0.25 - door / 2 + 0.05, h = lintel - 0.04, lm = kind === 'base' || kind === 'shed' ? paint('#4d5a50') : timber;
       for (const s of [-1, 1]) {
         const x = lx + s * 0.034; for (const e of [-1, 1]) B(x, FY, zc + e * (L / 2 - 0.07), 0.022, h, 0.14, lm); for (const y of [0, h * 0.46, h - 0.16]) B(x, FY + y, zc, 0.022, 0.16, L, lm);
         if (kind !== 'base') for (const [y, q] of [[0.24, h * 0.46 - 0.32], [h * 0.46 + 0.24, h * 0.54 - 0.48]]) B(lx + s * 0.03, FY + y, zc, 0.018, q, L - 0.42, lm);
         B(lx + s * 0.055, FY + 1.0, zc - L / 2 + 0.09, 0.03, 0.16, 0.05, zinc); B(lx + s * 0.085, FY + 1.06, zc - L / 2 + 0.14, 0.02, 0.022, 0.14, zinc);
       }
       for (const y of [0.25, h * 0.5, h - 0.3]) B(lx, FY + y, z1, 0.085, 0.12, 0.03, iron);
-      if (kind === 'base') { B(lx - 0.05, FY + 0.02, zc, 0.008, 0.3, L - 0.1, zinc); B(lx - 0.07, FY + h - 0.12, zc + 0.2, 0.06, 0.07, 0.24, zinc); }
+      if (kind === 'base') { B(lx + 0.05, FY + 0.02, zc, 0.008, 0.3, L - 0.1, zinc); B(lx + 0.07, FY + h - 0.12, zc + 0.2, 0.06, 0.07, 0.24, zinc); }
     }
     // over it: a tiled canopy on brackets, a timber awning, or a concrete slab hung on rods
     const cw = door + 0.9, cy = lintel + 0.42, room = H - cy;

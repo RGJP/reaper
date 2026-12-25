@@ -547,7 +547,7 @@ class Game {
   get gain() { return 1.27 ** (this.optic && this.optic !== 'off' ? this.settings[this.gainKey] || 0 : 0); }
   opticLight() {
     const th = this.optic === 'thermal', night = !!(this.tod && this.tod.night);
-    this.renderer.toneMappingExposure = (this.exposure || 1) * (this.nvg ? 7 * this.nvGain : th ? (night ? 3.4 : 0.5) * (1 - 0.72 * (this.thSnow || 0)) : 1) * this.gain;
+    this.renderer.toneMappingExposure = (this.exposure || 1) * (this.nvg ? 7 * this.nvGain : th ? lerp(night ? 3.4 : 0.5, night ? 15 : 2.4, this.thIn || 0) * (1 - 0.72 * (this.thSnow || 0) * (1 - (this.thIn || 0))) : 1) * this.gain;
   }
   dialGain(dt) {
     const I = this.input, up = I.down('BracketRight'), dn = I.down('BracketLeft'), hit = (I.hit('BracketRight') ? 1 : 0) - (I.hit('BracketLeft') ? 1 : 0);
@@ -948,6 +948,11 @@ class Game {
     if (this.optic === 'thermal') fog.color.setRGB(0.05, 0.05, 0.05);
     this.seeFar = fog.far; if (this.deep) this.deep.update(dt, this);
     if (this.nvg) this.nvGain = damp(this.nvGain, this.nvWant(), 3, dt);
+    // (a thermal sight set for sunlit ground shows a room as a black hole: under a roof it turns itself up, as it does at night)
+    if (this.optic === 'thermal') {
+      const e = this.player && !this.recon.drone.on ? this.player.pos : cam; // (his own place: the camera behind him may still be outside the door)
+      this.thIn = damp(this.thIn || 0, this.world.houses.some((h) => e.x > h.minX && e.x < h.maxX && e.z > h.minZ && e.z < h.maxZ && e.y > h.y0 && e.y < h.top - 1) ? 1 : 0, 4, dt);
+    }
     if (this.nvg || this.optic === 'thermal') this.opticLight();
     this.world.setSkyHorizon(fog.color);
     this.weather.update(dt, cam, this.world.biomeAt(cam.x, cam.z), this.post.tall, wx ? wx.rain : 0, this.world.dry || (this.world.dry = [...this.world.houses, ...(this.world.covers || [])]), clamp((this.world.coastAt(cam.x, cam.z) - 4) / 14, 0, 1) * clamp(1 - (cam.y - this.world.heightAt(cam.x, cam.z) - 14) / 16, 0, 1), this.world.ashore(cam.x, cam.z)); this.weather.see(this.optic, !!(this.tod && this.tod.night));

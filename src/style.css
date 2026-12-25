@@ -491,6 +491,14 @@ html.touch #app { touch-action: none; }
 #touch .t-gain { position: absolute; top: 208px; right: calc(14px + var(--sr)); width: 88px; text-align: center; display: none; font-style: normal; font-size: 10px; letter-spacing: 1.4px; opacity: 0.75; pointer-events: none; text-shadow: 0 1px 2px #000; }
 #touch.nods-on .t-side [data-b="gdn"], #touch.nods-on .t-side [data-b="gup"] { display: flex; } #touch.nods-on .t-gain { display: block; }
 #touch.map .t-side { display: none; }
+@media (max-height: 345px) { html.touch #prompt { top: 50%; } } /* (clear of the INJURED tag) */
+/* a short screen (the browser's bars showing): under the goggles' button there is only FIRE, so its gain goes up beside the menu */
+@media (max-height: 396px) {
+  #touch .t-side [data-b="gdn"], #touch .t-side [data-b="gup"] { top: 12px; }
+  #touch .t-side [data-b="gdn"] { right: calc(262px + var(--sr)); }
+  #touch .t-side [data-b="gup"] { right: calc(216px + var(--sr)); }
+  #touch .t-gain { top: 56px; right: calc(215px + var(--sr)); }
+}
 #touch .t-drawer { position: absolute; left: 50%; top: 58px; transform: translateX(-50%); display: grid; grid-template-columns: repeat(4, 112px); gap: 6px;
   padding: 10px; background: rgba(12, 15, 14, 0.82); border: 1px solid rgba(255, 255, 255, 0.08); }
 #touch .t-drawer.hidden { display: none; }
