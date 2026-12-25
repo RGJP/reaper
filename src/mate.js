@@ -22,7 +22,7 @@ import { canDive, checkSwim, endSwim, moveDive, startDive, SWIM } from './swim.j
 export const MATE = 'REAPER 2';
 const OUTFIT = {
   key: 'mate', military: true, noHeal: true, skin: '#9c6a4a', hair: '#17110d', beard: 0.3, mask: '#5a5944', gaiter: true, shell: '#6b6d56', shellCam: 0.3, scarf: ['#5f5c47', '#4f4d3b'],
-  kit: { vest: '#6f7259', vc: 0.25, pouch: '#7b7a5e', poc: 0.35, pants: '#ddd6c2', web: '#45462f', strap: '#33342a', glove: '#262723', boot: '#4c4033', belt: '#2f3026', knee: '#3a3b2f' },
+  kit: { torso: '#7c795c', vest: '#6f7259', vc: 0.25, pouch: '#7b7a5e', poc: 0.35, pants: '#ddd6c2', web: '#45462f', strap: '#33342a', glove: '#262723', boot: '#4c4033', belt: '#2f3026', knee: '#3a3b2f' },
 };
 export const MATE_DIVER = { ...OUTFIT, key: 'matediver', mask: null, gaiter: false, dive: true, scarf: ['#26292b', '#1f2224'] }; // under water (body.js, scuba)
 const GUN = 'ar'; // the MK18, as the player's

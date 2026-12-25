@@ -74,7 +74,7 @@ export class Recon {
     this.shots = new Map(); // bot -> { x, z, yaw, t }: where he last fired from, heard; shown a while (see heard)
     this.drone = { on: false, phase: 'off', t: 0, pos: new THREE.Vector3(), vel: new THREE.Vector3(), from: new THREE.Vector3(), hover: new THREE.Vector3(), yaw: 0, pitch: 0, up: 0, cd: 0, scan: 0, spin: 0, spinV: 0 };
     this.camMix = 0; this.use = null; this.quad = null;
-    this.claw = makeCatch('#4b4a40'); this.claw.visible = false; game.scene.add(this.claw); // (made now, so that it is on the graphics card before it is wanted)
+    this.claw = makeCatch('#80694a'); this.claw.visible = false; game.scene.add(this.claw); // (made now, so that it is on the graphics card before it is wanted)
     this.aimBot = null; this.aimT = 0; this.scanT = 0;
 
     const hud = document.getElementById('hud');
@@ -424,7 +424,7 @@ export class Recon {
       this.palmOn = true; this.palmTop.copy(w).addScaledVector(y, 0.06).addScaledVector(x, 0.066); // on the open palm
       return;
     }
-    if (!this.palm) { this.palm = makePalm('#4b4a40'); this.g.scene.add(this.palm); this.palmTop = this.palmTop || new THREE.Vector3(); }
+    if (!this.palm) { this.palm = makePalm('#80694a'); this.g.scene.add(this.palm); this.palmTop = this.palmTop || new THREE.Vector3(); }
     const wrist = M.ha[1].getWorldPosition(_v), grip = M.handR.getWorldPosition(_o);
     let dx = grip.x - wrist.x, dz = grip.z - wrist.z, l = Math.hypot(dx, dz);
     if (l < 0.02) { dx = -Math.sin(pl.bodyYaw); dz = -Math.cos(pl.bodyYaw); l = 1; }

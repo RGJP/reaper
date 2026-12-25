@@ -107,7 +107,7 @@ export class Player extends Actor {
     this.sel = 1;
     if (kit && kit.primary) { const i = this.inv.findIndex((x) => x.kind === 'weapon' && x.id === kit.primary); if (i >= 0) this.sel = i + 1; }
     this.ads = false; this.adsT = 0;
-    this.fireCd = 0; this.reloadT = 0; this.bloom = 0; this.lastShot = -9;
+    this.fireCd = 0; this.reloadT = 0; this.bloom = 0; this.lastShot = -9; this.upTill = -9; this.pull = false;
     this.useT = 0; this.interactT = 0;
     this.stepT = 0;
     this.sprinting = false;
@@ -663,6 +663,12 @@ export class Player extends Actor {
     this.game.audio.crack(p, k);
     if (!this.fp) this.shakeT = Math.max(this.shakeT, 0.08 + k * 0.1);
   }
+  // Shooting without the sights: over his shoulder there is a small white dot in the middle of the picture (hud.js), and the round goes
+  // exactly there. True whenever he could fire that way.
+  get overShoulder() {
+    const h = this.held(); return this.alive && this.mode === 'ground' && !this.riding && !this.chute && !this.fp && !!h && h.kind === 'weapon' && !this.vault && !this.climb && !this.rest && !this.finisher && !this.drag && !this.hostage && !this.dressing && !this.fragAim
+      && !this.under && !(this.swimK > 0) && !this.game.recon.drone.on && !this.game.hud.mapOpen;
+  }
   currentSpread() {
     const held = this.held();
     if (!held || held.kind !== 'weapon') return 0.01;
@@ -1015,7 +1021,7 @@ export class Player extends Actor {
   // Which way the body faces: along its path when running, at the target when fighting.
   turnBody(dt) {
     const g = this.game, held = this.held();
-    const fighting = this.adsT > 0.15 || g.time - this.lastShot < 1.2 || this.knifeT > 0 || this.coinAim || this.fragAim;
+    const fighting = this.adsT > 0.15 || g.time - this.lastShot < 1.2 || g.time < this.upTill || this.knifeT > 0 || this.coinAim || this.fragAim;
     const gun = held && held.kind === 'weapon';
     this.ready = damp(this.ready, fighting || (this.reloadT > 0 && gun) ? 1 : 0, 10, dt);
     const was = this.bodyYaw, hs = Math.hypot(this.vel.x, this.vel.z);
@@ -1227,7 +1233,10 @@ export class Player extends Actor {
       // V: reach up and swing the magnifier in behind the holo, or out to the side
       if (input.hit('KeyV') && def.mag3 && !this.flip && this.reloadT <= 0) this.flip = { t: 0, to: !this.magOn, clicked: false };
       // Automatic weapons fire while held; the pistol and the DMR need a fresh click.
-      const trigger = def.auto && !held.semi ? input.mouse.l : input.mPressed.l;
+      let trigger = def.auto && !held.semi ? input.mouse.l : input.mPressed.l;
+      // from the shoulder, the rifle comes up first (the view stays where it is); a mere tap still fires, once it is there
+      const over = this.overShoulder; if (over && (trigger || this.pull)) this.upTill = g.time + 1.8;
+      if (!over || this.reloadT > 0 || held.mag <= 0) this.pull = false; else if (this.ready < 0.72) { if (trigger) this.pull = true; trigger = false; } else if (this.pull && this.fireCd <= 0) { this.pull = false; trigger = true; }
       if (trigger && this.fireCd <= 0 && this.reloadT <= 0 && !this.fragAim) {
         if (held.mag > 0) this.shoot(held, def);
         else if (left > 0) startReload();
@@ -1368,6 +1377,7 @@ export class Player extends Actor {
     let spread = this.currentSpread();
     if ((this.scoped || (def.pip && this.adsT > 0.6)) && this.onGround) spread = 0; // through the optic the bullet goes exactly where the chevron points
     if (g.time - this.lastShot > 0.4 && Math.hypot(this.vel.x, this.vel.z) < 0.6 && this.onGround) spread *= 0.2;
+    const over = this.overShoulder; if (over && this.onGround) spread = 0; // (to the dot)
     this.lastShot = g.time; this.shotWith = held;
     if (this.fp) g.view.fire(def, held.id);
     this.bloom = Math.min(2.2, this.bloom + 0.3);
@@ -1399,7 +1409,7 @@ export class Player extends Actor {
       if (res.shield) g.audio.shieldHit(); // no hit-confirm ding
     }
     // Recoil scales with the weapon: a firm DMR kick, a gentle SMG patter.
-    const kick = ((this.adsT > 0.5 ? 0.55 : 1) * (this.rested || this.prone ? 0.6 : 1) * (0.004 + def.recoil * 0.004) + Math.random() * 0.003) * (def.climb ?? 1); // climb: how hard this gun rides up
+    const kick = ((this.adsT > 0.5 || over ? 0.55 : 1) * (this.rested || this.prone ? 0.6 : 1) * (0.004 + def.recoil * 0.004) + Math.random() * 0.003) * (def.climb ?? 1); // climb: how hard this gun rides up
     this.pitch += kick;
     this.recoilPitch = Math.min(0.2, this.recoilPitch + kick * 0.7);
     this.yaw += (Math.random() - 0.5) * 0.006 * def.recoil;

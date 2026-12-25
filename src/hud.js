@@ -171,7 +171,7 @@ export class HUD {
     const spreadPx = pl.currentSpread() / (cam.fov * Math.PI / 180) * window.innerHeight;
     const heli = pl.alive && pl.riding && pl.ride.heli && !pl.ride.landed && !pl.ride.dead && pl.pos.y - g.world.heightAt(pl.pos.x, pl.pos.z) > 4, gap = heli ? 6 : Math.max(4, spreadPx);
     const gs = `${gap.toFixed(1)}px`; if (this.el.cross._gap !== gs) { this.el.cross._gap = gs; this.el.cross.style.setProperty('--gap', gs); }
-    setStyle(this.el.cross, 'display', heli ? 'block' : 'none'); if (this.el.cross._box !== heli) { this.el.cross._box = heli; this.el.cross.classList.toggle('box', !!heli); } // on foot no crosshair (aim down the sights); flying, the helicopter's gun sight
+    const dot = !heli && g.state === 'play' && pl.overShoulder; setStyle(this.el.cross, 'display', heli || dot ? 'block' : 'none'); if (this.el.cross._dot !== dot) { this.el.cross._dot = dot; this.el.cross.classList.toggle('pt', dot); if (dot) setStyle(this.el.cross, 'transform', 'none'); } if (this.el.cross._box !== heli) { this.el.cross._box = heli; this.el.cross.classList.toggle('box', !!heli); } // on foot, over the shoulder, a small dot where the round will go (down the sights, the sights); flying, the helicopter's gun sight
 
     if (heli) { const p = pl.ride.dot(dt); setStyle(this.el.cross, 'transform', `translate(${(p.x * window.innerWidth / 2).toFixed(1)}px, ${(-p.y * window.innerHeight / 2).toFixed(1)}px)`); }
 

@@ -6,7 +6,9 @@
 //  - magnet: a steady draw onto him, which also holds the sights down against the recoil
 //  - settle: raising the sights near an enemy brings them onto him
 //  - breaking away: only a real swipe (about half a centimetre of thumb) lets go of him, and then of him alone, for a moment
-// Firing from the hip gets a softer version of the same, only while the shots go off: walking about, nothing tugs at the view.
+// Over the shoulder (the white dot, no sights) it is the same from the moment the trigger is pulled: the rifle coming up settles the dot
+// on him, and it stays on him while the gun is up. Before that the view only turns more slowly over an enemy, and is bent towards him as
+// the thumb moves: walking about, nothing tugs at it.
 import * as THREE from 'three';
 import { angleWrap, clamp, smoothstep } from './util.js';
 import { seeThrough } from './physics.js';
@@ -31,7 +33,8 @@ const AA = {
   free: 0.45,              // seconds he is left alone after that
   body: 0.22,              // metres either side of the middle of him that count as on him
   neck: 0.42,              // metres from the chest up to the head: anywhere between is left as the player has it
-  hip: 0.7,                // how much of it there is from the hip
+  hip: 0.95,               // how much of it there is over the shoulder, with the rifle up...
+  near: 0.6,               // ...and before it is
 };
 // Through a magnified scope everything moves several times faster on the screen, and the thumb turns the view
 // that much less: a tighter zone, further out, a softer draw, and a smaller turn counts as the thumb moving.
@@ -43,7 +46,7 @@ export class AimAssist {
     this.g = game;
     this.on = true;
     this.bot = null; this.ty = 0; this.tp = 0; // the target last frame, and its bearing then
-    this.wasAds = false; this.settleT = 0; this.settleAt = -99;
+    this.was = 0; this.settleT = 0; this.settleAt = -99;
     this.ax = this.ay = 0; this.left = null; this.leftUntil = -1; // where the thumb has been going of late (a shake adds up to nothing); whom it has just let go of
   }
 
@@ -95,17 +98,17 @@ export class AimAssist {
   assist(pl, dt, turnYaw, turnPitch) {
     const g = this.g, held = pl.held && pl.held(), gun = !!held && held.kind === 'weapon';
     const able = this.on && gun && pl.alive && pl.mode === 'ground' && !pl.riding && !g.recon.drone.on && !g.hud.mapOpen;
-    const ads = able && pl.fp, hip = able && !ads && g.time - pl.lastShot < 0.4;
-    const rising = ads && !this.wasAds; if (ads !== this.wasAds) this.bot = null; this.wasAds = ads; // (seen from another place: nothing to follow yet)
+    const ads = able && pl.fp, over = able && !ads && pl.overShoulder, hip = over && g.time < pl.upTill, soft = over && !hip, mode = ads ? 2 : hip ? 1 : 0;
+    const rising = mode > this.was; if (mode !== this.was) this.bot = null; this.was = mode; // (seen from another place: nothing to follow yet)
     if (rising && g.time - this.settleAt > AA.settleCd) { this.settleT = AA.settleT; this.settleAt = g.time; }
     const none = () => { this.bot = null; return [turnYaw, turnPitch]; };
     { const u = Math.exp(-2 * dt); this.ax = (this.ax + turnYaw * Math.cos(pl.pitch)) * u; this.ay = (this.ay + turnPitch) * u; }
-    if (!ads && !hip) { this.settleT = 0; return none(); }
+    if (!ads && !over) { this.settleT = 0; return none(); }
     if (g.time < this.leftUntil && Math.hypot(this.ax, this.ay) > AA.away * 0.4) this.leftUntil = g.time + AA.free; // (and until it has done with moving on)
     const eye = g.camera.position, glass = ads && !!(pl.scoped || (WEAPONS[held.id] && WEAPONS[held.id].pip && pl.adsT > 0.6));
     const b = this.find(eye, pl.yaw, pl.pitch, glass, this.settleT > 0 ? AA.rise : 1);
     if (!b) { this.settleT = Math.max(0, this.settleT - dt); return none(); }
-    const { ty, low: tp, ry, ey, ep, k, d } = b._aa, K = glass ? GLASS : AA, part = hip ? AA.hip : 1;
+    const { ty, low: tp, ry, ey, ep, k, d } = b._aa, K = glass ? GLASS : AA, part = hip ? AA.hip : soft ? AA.near : 1;
     const cp = Math.max(0.2, Math.cos(pl.pitch)), e = Math.hypot(ey, ep), m = Math.hypot(turnYaw * cp, turnPitch), moving = m > K.still;
     // The player always wins: a swipe away from him breaks the lock. Shaking, or shifting about on his body, does not.
     if (this.bot !== b) this.ax = this.ay = 0;
@@ -119,7 +122,7 @@ export class AimAssist {
     const s = 1 - K.slow * w; turnYaw *= s; turnPitch *= ep ? s : 1 - 0.4 * w;
     // pull, in proportion to the player's own turning and never past the target
     if (m > 0 && e > 1e-5) { const p = Math.min(e, m * AA.pull * w); dy += (ey / e) * p / cp; dp += (ep / e) * p; }
-    if (dt > 0) {
+    if (dt > 0 && !soft) {
       // tracking: his own drift across the view (his walking, and our strafing)
       if (this.bot === b) { dy += clamp(angleWrap(ty - this.ty), -0.06, 0.06) * w; dp += clamp(tp - this.tp, -0.06, 0.06) * w; }
       // the magnet, softer under a moving thumb; the settle on raising the sights

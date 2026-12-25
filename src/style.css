@@ -377,7 +377,8 @@ html.touch .helihud { display: none !important; } /* on a phone the panel covers
 #pause .dev-g .dev-god.on small { color: #e0a63a; }
 
 /* the helicopter's gun sight: a small white dot with a thin black edge, right where the rounds land */
-#crosshair.box i, #crosshair.box .dot { display: none; }
+#crosshair.box i, #crosshair.box .dot, #crosshair.pt i, #crosshair.pt .dot { display: none; }
+#crosshair.pt::before { content: ''; position: absolute; left: -3px; top: -3px; width: 6px; height: 6px; box-sizing: border-box; border-radius: 50%; background: #fff; border: 1px solid #000; }
 #crosshair.box::before { content: ''; position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; box-sizing: border-box; border-radius: 50%; background: #fff; border: 1px solid #000; }
 
 .heliret { display: none !important; } /* the gun sight is the dot alone */

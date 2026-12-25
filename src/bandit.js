@@ -16,7 +16,7 @@ const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3
 const NEAR = 210, FAR = 260; // metres from a post: closer than this its men are out, further than that they are put away
 const SEE = 95; // how far off they take on an enemy
 const outfit = (o) => ({ military: true, noHeal: true, skin: '#b98a66', hair: '#241a12', beard: 0.3, shell: '#57654c', shellCam: 0.25, scarf: ['#56775a', '#435f47'],
-  kit: { vest: '#57654b', vc: 0.22, pouch: '#617056', poc: 0.3, pants: '#c4d0b4', web: '#38452f', strap: '#2b3526', glove: '#262723', boot: '#4a4032', belt: '#2c3527', knee: '#38452f' }, ...o });
+  kit: { torso: '#69745a', cuff: '#98a283', vest: '#57654b', vc: 0.22, pouch: '#617056', poc: 0.3, pants: '#c4d0b4', web: '#38452f', strap: '#2b3526', glove: '#262723', boot: '#4a4032', belt: '#2c3527', knee: '#38452f' }, ...o });
 // a few faces; the green about the neck and on the helmet is what tells them from Corvane at a glance
 const LOOKS = [outfit({ key: 'bandit0' }), outfit({ key: 'bandit1', skin: '#8c6a55', beard: 0.7, gaiter: true, mask: '#4f6d53' }), outfit({ key: 'bandit2', skin: '#d8ab86', hair: '#6a4a2c', beard: 0 }), outfit({ key: 'bandit3', skin: '#6d5344', beard: 0.2 })];
 // off duty, or hurt: no helmet, no vest, no pack

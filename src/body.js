@@ -6,6 +6,7 @@ import { boxGeo } from './quick.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ANY_GLSL, LAY, MADE_GLSL, SHEEN_GLSL, dress, madeOf, surfUniforms } from './surface.js';
 import { roomLit } from './merge.js';
+import { joined, putPart, sculpted } from './sculpted.js';
 
 // The skeleton: [name, parent, offset from the parent]. `an` is the ankle, `ha` the wrist.
 export const BONES = [
@@ -301,11 +302,51 @@ export function sleeveGeometry() { // wrist at the origin, elbow one unit along 
   return S.geometry();
 }
 
+// ---------------- the allied soldier ----------------
+// His parts were sculpted beforehand (sculpted.js); only the head is made here, as everybody's is. Which parts he has on, of what stuff
+// and in what colour.
+const OPER = { shirt: '#ffffff', sc: 1, torso: '#a39066', cuff: '#cfc3a0', pants: '#ece6d6', pc: 1, vest: '#a8966c', vc: 0.25, pouch: '#e4dabb', poc: 0.9, web: '#7b6c49', strap: '#6a5c3e', glove: '#80694a', boot: '#75583c', toe: '#4c3b2a', sole: '#2a2520', lace: '#9a8a66', knee: '#8d7750', belt: '#84744e', hard: '#8a7955', cup: '#8f8161', loop: '#8a7753', chin: '#8b8058', black: '#1f2021' };
+function operator(o) {
+  const S = new Sculpt(), C = { ...OPER, ...(o.kit ? { hard: '#3d3c33', cuff: null, torso: null, loop: '#50503c', chin: '#5b5540', cup: '#54563f', lace: '#4d4634', toe: '#2f2a22' } : {}), ...o.kit }, H = AT.head[1], Hz = AT.head[2], bare = !!o.light, w = (n) => LAY[n] + 1, two = (n, ...a) => { putPart(S, n + 'L', ...a); putPart(S, n + 'R', ...a); };
+  S.of = { [o.skin]: 'skin', '#6e4335': 'skin', '#b9b1a6': 'lens', '#0c0a09': 'lens', [o.eyes || '#4d331f']: 'lens', [o.hair]: 'carpet' };
+  headMesh(S, o, { H, Hz, fine: true, skin: o.skin, hair: o.hair, oper: true });
+  const camo = { cam: C.sc, bare }, cloth = w('cloth'), nylon = w('nylon'), rub = w('rubber'), leather = w('leather'), knit = w('knit'), hard = w('paint'), bareHand = C.glove === o.skin;
+  if (bare) { putPart(S, 'shirt', C.shirt, cloth, camo); putPart(S, 'shirtIn', C.shirt, cloth, camo); putPart(S, 'placket', C.shirt, cloth, camo); }
+  else putPart(S, 'shirt', C.torso || C.vest, knit, {});
+  two('sleeve', C.shirt, cloth, camo); two('patch', '#4c4b38', nylon); two('cuff', C.cuff || '#a9a88c', cloth, { cam: 0.12 }); two('fore', o.skin, SKIN);
+  two(bareHand ? 'hand' : 'glove', C.glove, bareHand ? SKIN : leather); if (!bareHand) two('gauntlet', C.glove, leather);
+  const legs = { cam: C.pc, bare }; putPart(S, 'pants', C.pants, cloth, legs); putPart(S, 'boot', C.boot, leather, { bare }); putPart(S, 'sole', C.sole, rub, { bare }); putPart(S, 'toeCap', C.toe, rub); putPart(S, 'laces', C.lace, nylon);
+  putPart(S, 'belt', C.belt, nylon, { hard: true }); putPart(S, 'buckle', C.black, rub, { hard: true });
+  if (bare) { // his shirt open at the neck over a t-shirt, its collar folded over
+    const TEE = '#6f6650', seg = 20, open = (c) => 0.03 * c - 0.006, at = (y, z, a, b, c, m, k, dy) => [0, y, z, a, b, 'torso', c, m, { k, dy }], tee = (c) => 0.012 * c; S.of[TEE] = 'cloth';
+    S.loft([at(1.6, 0.012, 0.098, 0.088, TEE, 0, 1), at(1.632, 0.012, 0.079, 0.077, TEE, 0, 1, tee), at(1.638, 0.012, 0.075, 0.073, TEE, 0, 1, tee), at(1.632, 0.012, 0.069, 0.067, TEE, 0, 0.7, tee)], { seg, cap0: false, cap1: false });
+    S.loft([at(1.6, 0.012, 0.1, 0.094, C.shirt, C.sc, 0.7, open), at(1.645, 0.014, 0.089, 0.088, C.shirt, C.sc, 0.8, open), at(1.652, 0.014, 0.0935, 0.093, C.shirt, C.sc, 1, open), at(1.645, 0.014, 0.0985, 0.0985, C.shirt, C.sc, 1, open), at(1.598, 0.014, 0.132, 0.112, C.shirt, C.sc, 1, (c) => 0.03 * c - 0.02)], { seg: 22, from: -0.41, to: 0.41, cap0: false, cap1: false });
+    return joined(S);
+  }
+  putPart(S, 'watch', C.black, rub, { hard: true }); putPart(S, 'kneeCloth', C.pants, cloth, { cam: C.pc * 0.6 }); putPart(S, 'kneePad', C.knee, rub, { hard: true });
+  // the vest and what is on it
+  const kit = { cam: C.poc, scale: 1.3 }; putPart(S, 'vest', C.vest, nylon, { cam: C.vc, hard: true }); putPart(S, 'vestWeb', C.web, nylon, { hard: true }); putPart(S, 'magPouch', C.pouch, nylon, kit); putPart(S, 'pouchWeb', C.web, nylon, { hard: true }); putPart(S, 'mags', '#26282a', hard, { hard: true }); putPart(S, 'bungee', '#2b2a25', nylon);
+  putPart(S, 'admin', C.pouch, nylon, kit); putPart(S, 'gadgets', C.black, rub, { hard: true }); putPart(S, 'radioPouch', C.pouch, nylon, kit); putPart(S, 'radio', C.black, rub, { hard: true });
+  putPart(S, 'beltPouch', C.pouch, nylon, kit); putPart(S, 'beltMags', '#26282a', hard, { hard: true }); putPart(S, 'holster', C.hard, rub, { hard: true }); putPart(S, 'pistol', C.black, rub, { hard: true }); putPart(S, 'legStrap', C.strap, nylon);
+  if (o.dive) scuba(S, { H, Hz, fine: true }); // (a diver has his cylinder there instead)
+  else {
+    const pack = { cam: 0.9, scale: 1.1 }; putPart(S, 'pack', o.kit ? '#cfc9a8' : '#ddd3b4', nylon, pack); putPart(S, 'packWeb', C.web, nylon, { hard: true }); putPart(S, 'packStraps', C.strap, nylon, { hard: true }); putPart(S, 'packBits', '#35332b', rub, { hard: true }); putPart(S, 'velcro', '#565340', w('knit')); putPart(S, 'harness', C.vest, nylon, { cam: C.vc }); putPart(S, 'harnessWeb', C.strap, nylon, { hard: true });
+  }
+  putPart(S, 'scarf', o.scarf ? o.scarf[0] : '#94795a', knit, { scale: 1.4 });
+  // the helmet: its shell, the rails, the mount for the goggles, headset and strap
+  const hat = { cam: o.shellCam ?? 0.95, scale: 1.25 }; putPart(S, 'shell', o.shell || '#e2d9bd', hard, hat); putPart(S, 'battery', o.shell || '#e2d9bd', nylon, hat); putPart(S, 'rim', '#34322a', rub); putPart(S, 'padding', '#25241f', knit); putPart(S, 'loops', C.loop, knit);
+  for (const n of ['rails', 'shroud']) putPart(S, n, C.hard, hard, { hard: true }); putPart(S, 'bolts', '#2b2b28', hard, { hard: true }); putPart(S, 'cords', C.strap, nylon); putPart(S, 'clips', C.black, rub); putPart(S, 'nape', '#2b2a25', rub);
+  putPart(S, 'cup', C.cup, hard, { hard: true }); putPart(S, 'arm', C.cup, hard, { hard: true }); putPart(S, 'armBolts', C.black, rub); putPart(S, 'foam', '#1f1f1f', rub); if (!o.dive) { putPart(S, 'mic', C.black, rub); putPart(S, 'muff', '#2a2b2c', knit); }
+  putPart(S, 'straps', C.chin, nylon); putPart(S, 'sliders', C.hard, hard, { hard: true });
+  return joined(S);
+}
+
 // ---------------- the soldier ----------------
 const mix = (a, b, k) => [[a, 1 - k], [b, k]];
 // fill out a loft's rings (x and z radii), for a heavier build and a looser cut of cloth
 const fill = (rows, kx, kz = kx, below = 9) => rows.map((r) => (r[1] < below ? [r[0], r[1], r[2], r[3] * kx, r[4] * kz, ...r.slice(5)] : r));
 export function buildSoldier(o, fine = true) {
+  if (o.military && sculpted()) return operator(o);
   const S = new Sculpt(), oper = !!o.military, heavy = !!o.heavy;
   const C = oper
     ? { shirt: '#ffffff', sc: 1, pants: '#ece6d6', pc: 1, vest: '#e9dfc4', vc: 0.85, pouch: '#d8cfb2', poc: 0.85, web: '#6a6146', strap: '#4d4836', glove: '#4b4a40', pad: '#2c2c29', boot: '#6d5a41', sole: '#2a2520', knee: '#54503c', skin: o.skin, hair: o.hair, belt: '#4a4534', black: '#1e1f1e', ...o.kit }
@@ -629,11 +670,14 @@ function headMesh(S, o, { H, Hz, fine, skin, hair, oper }) {
       const line = 0.239 + (open ? 0.006 * ss(0.2, 0.7, cn) + 0.011 * G(ax, 0.052, 0.013) * ss(0, 0.4, cn) + 0.0022 * Math.sin(i * 2.3) : 0) - 0.045 * ss(0.3, 0, cn) - 0.085 * ss(0, -0.45, cn), top = ss(line - (open ? 0.01 : 0.007), line + (open ? 0.01 : 0.007), y), // (the hairline: over the ears, and down to the nape)
         jaw = 0.137 + 0.055 * ss(0.056, 0.078, ax) - 0.012 * G(ax, 0.034, 0.012), lip = (1 - ss(0.016, 0.022, ax)) * ss(0.1265, 0.129, y) * ss(0.147, 0.1445, y);
       let hairy = cn > -0.25 ? ss(jaw + 0.013, jaw - 0.013, y) * ss(0.055, 0.085, y) * (1 - lip) : 0;
-      if (ax < 0.026 && y > 0.143 && y < 0.156) hairy = Math.max(hairy, 1 - ss(0.151, 0.156, y));
+      if (cn > 0.2) { // the moustache, and down past the corners of the mouth into the beard: one piece
+        const tash = ss(0.1415, 0.1445, y) * (1 - ss(0.152, 0.157, y + 0.28 * Math.max(0, ax - 0.012))) * (1 - ss(0.033, 0.04, ax)), side = ss(0.0205, 0.025, ax) * (1 - ss(0.036, 0.045, ax)) * (1 - ss(0.146, 0.154, y + 0.2 * Math.max(0, ax - 0.026))) * ss(0.09, 0.105, y);
+        hairy = Math.max(hairy, tash * (1 - lip), side);
+      }
       if (ax < 0.012 && y < 0.127 && y > 0.117) hairy *= 0.6;
       hairy *= beard; let mat = SKIN;
       const red = 0.5 * G(ax, 0, 0.016) * G(y, 0.162, 0.012) + 0.35 * G(ax, 0.045, 0.018) * G(y, 0.165, 0.018) + 1.15 * lip, shade = 1 - 0.32 * G(ax, 0.03, 0.014) * G(y, 0.2, 0.012) - 0.25 * (1 - ss(0.018, 0.026, ax)) * G(y, 0.1365, 0.002) - 0.3 * G(ax, 0.008, 0.004) * G(y, 0.153, 0.003) - 0.25 * ss(0.09, 0.05, y);
-      c.copy(cs); c.g *= 1 - 0.22 * red; c.b *= 1 - 0.25 * red; c.multiplyScalar(shade * (1 - 0.3 * hairy)); c.lerp(ch, top * 0.95);
+      c.copy(cs); c.g *= 1 - 0.22 * red; c.b *= 1 - 0.25 * red; c.multiplyScalar(shade * (1 - 0.3 * hairy)); c.lerp(ch, Math.max(top * 0.95, hairy * 0.72));
       mat = SKIN + 0.4 * Math.min(1, Math.max(hairy, top));
       if (cm && (!o.gaiter ? !(y > 0.183 && y < 0.222 && cn > 0.25) : y < 0.176 + 0.012 * G(ax, 0, 0.012) - 0.02 * ss(0.05, 0.08, ax))) { c.copy(cm).multiplyScalar(0.85 + 0.15 * shade); mat = LAY.knit + 1; if (!o.gaiter && y > 0.176 && y < 0.229) z -= 0.002 * f; }
       if (o.light || o.civ) { const cut = o.cut ?? 1, thick = (0.0015 + 0.0055 * cut) * ss(line, line + 0.03, y) * (1 - 0.2 * ss(0.325, 0.3, y) * (1 - Math.sin(i * 1.7 + y * 60)) / 2), up = ss(0.25, 0.32, y); x *= 1 + thick * 11 * (1 - up); z *= 1 + thick * 9 * (1 - up); yy = y + (thick + 0.004 * cut * ss(0.1, 0.8, cn) * ss(0.327, 0.29, y)) * up; } // (nothing over it: the hair stands off the head)

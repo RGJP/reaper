@@ -6,6 +6,7 @@ import { HealAnim } from './healanim.js';
 import { lodded, withLods } from './lod.js';
 import { STROKE, sample } from './stroke.js';
 import * as Chores from './chores.js';
+import { sculpted, slim } from './sculpted.js';
 import { BONES, UPPER, LOWER, WRIST, HAND_SIZE, bindMatrices, buildSoldier, soldierMaterial } from './body.js';
 
 // leg bones: thigh, shin down to the ankle, the ankle's height over the sole, and the ball of the foot ahead of it
@@ -43,7 +44,7 @@ const WRISTS = [1, -1].map((s) => new THREE.Vector3(WRIST[0] * s, WRIST[1], WRIS
 const REST_HAND = [new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -1, 0), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1)), new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1))].map((m) => new THREE.Quaternion().setFromRotationMatrix(m));
 
 // Special-forces kit: multicam, plate carrier, high-cut helmet.
-export const PLAYER_OUTFIT = { key: 'operator', military: true, skin: '#c08a66', hair: '#33231a', beard: 0.85 };
+export const PLAYER_OUTFIT = { key: 'operator', military: true, skin: '#bb9073', hair: '#33261d', beard: 0.85 };
 // the same man under water: a cylinder for the pack, a mask for the glasses (body.js, scuba)
 export const DIVER_OUTFIT = { ...PLAYER_OUTFIT, key: 'diver', dive: true, scarf: ['#26292b', '#1f2224'] };
 
@@ -51,6 +52,7 @@ export const DIVER_OUTFIT = { ...PLAYER_OUTFIT, key: 'diver', dive: true, scarf:
 const bodies = new Map();
 function bodyOf(o) {
   let b = bodies.get(o.key);
+  if (!b && o.military && sculpted()) { const g = slim(withLods(buildSoldier(o), [0.0011, 0.0022, 0.0038, 0.0065, 0.014, 0.03, 0.055])); bodies.set(o.key, (b = { full: g, core: g, mat: soldierMaterial('multicam') })); }
   if (!b) bodies.set(o.key, (b = { full: withLods(buildSoldier(o, true), [0.0025, 0.006, 0.014, 0.03]), core: withLods(buildSoldier(o, false), [0.02, 0.05]), mat: soldierMaterial(o.military ? 'multicam' : 'grey') }));
   return b;
 }
