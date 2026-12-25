@@ -31,12 +31,22 @@ THREE.Mesh.prototype.intersectsFrustum = function (frustum) {
 // there the shape is drawn whole; `now` waits for them.
 const CARE = { normal: 0.5, color: 1.5 }, waiting = new Map(); let count = 0; // (how much a change in shading or colour counts)
 export function withLods(geo, errs, now = false, first = false) {
-  if (geo.userData.asked || !geo.index) return geo; geo.userData.asked = true;
+  if (geo.userData.asked || !geo.index) return geo; geo.userData.asked = true; if (!now && geo.userData.keep && likeOne(geo)) return geo;
   const A = geo.attributes, flat = (k) => A[k] && !A[k].isInterleavedBufferAttribute;
   const job = { index: Uint32Array.from(geo.index.array), pos: Float32Array.from(A.position.array), others: Object.keys(CARE).filter(flat).map((k) => [Float32Array.from(A[k].array), A[k].itemSize, CARE[k]]), joins: ['lay', 'cam'].filter(flat).map((k) => Float32Array.from(A[k].array)), errs, keep: geo.userData.keep || null, keepTo: 0.004 };
   if (now) { add(geo, simplify(job)); return geo; }
   send(job, (lists) => add(geo, lists), first); return geo;
 }
+// Men made in clay are one shape in other colours, to the last triangle (their faces a few millimetres apart): what was worked out for the first of
+// them does for all, at once, and is kept once. Every piece of kit is of one colour, so that whose colours they were makes no difference.
+const firsts = [], NEARLY = 0.015;
+function likeOne(geo) {
+  const I = geo.index.array, P = geo.attributes.position.array;
+  const f = firsts.find((e) => { if (e.n !== I.length || e.P.length !== P.length) return false; const J = e.geo.index.array; for (let i = 0; i < e.n; i++) if (I[i] !== J[i]) return false; for (let i = 0; i < P.length; i++) if (Math.abs(P[i] - e.P[i]) > NEARLY) return false; return true; });
+  if (!f) { firsts.push({ geo, n: I.length, P, like: [] }); return false; }
+  if (f.geo.userData.lods) follow(geo, f.geo); else f.like.push(geo); return true;
+}
+function follow(geo, first) { relist(geo, first.index); geo.setDrawRange(0, first.userData.lods[0].count); geo.userData.lods = first.userData.lods; }
 // Two at it side by side, one shape each at a time; `first`: what is in the picture now goes ahead of what is only going to be.
 const hands = [], idle = [], queue = [];
 export function send(job, done, first) { job.id = count++; waiting.set(job.id, done); if (first) queue.splice(queue.findIndex((q) => !q.first) >>> 0, 0, { job, first }); else queue.push({ job, first }); deal(); }
@@ -52,12 +62,13 @@ function deal() {
   } catch (e) { /* no workers: always whole */ }
 }
 // Another list of triangles for a shape that may have been drawn already: the old one is given back by the graphics chip, the corners stay.
-function relist(geo, all) { const A = geo.attributes; geo.attributes = {}; geo.dispose(); geo.attributes = A; geo.setIndex(new THREE.BufferAttribute(all, 1)); }
+function relist(geo, all) { const A = geo.attributes; geo.attributes = {}; geo.dispose(); geo.attributes = A; geo.setIndex(all.isBufferAttribute ? all : new THREE.BufferAttribute(all, 1)); }
 function add(geo, lists) {
   if (!lists.length) return;
   const full = geo.index.array, lods = [{ start: 0, count: full.length, err: 0 }]; let at = full.length; for (const [err, ix] of lists) { lods.push({ start: at, count: ix.length, err }); at += ix.length; }
   const all = new full.constructor(at); all.set(full); lists.forEach(([, ix], i) => all.set(ix, lods[i + 1].start));
   relist(geo, all); geo.setDrawRange(0, full.length); geo.userData.lods = lods;
+  const f = firsts.find((e) => e.geo === geo); if (f) for (const g of f.like.splice(0)) follow(g, geo);
 }
 // how many of a shape's indices are the shape itself
 export const fullCount = (geo) => (geo.userData.lods ? geo.userData.lods[0].count : geo.index ? geo.index.count : geo.attributes.position.count);
