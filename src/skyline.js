@@ -19,11 +19,11 @@ export class Skyline {
     this.H = new Float32Array(RAYS * RINGS); this.land = new Float32Array(LAND * RINGS).fill(LOW); this.known = 0; this.first = 0; this.count = RAYS;
     const scene = game.scene, before = scene.onBeforeRender, M = game.renderer.shadowMap, draw = M.render, me = this;
     // Hidden only while three.js picks out what to draw: its places are worked out before, its shadow drawn after.
-    scene.onBeforeRender = (r, s, cam, t) => { before(r, s, cam, t); if (me.ready && cam.position.distanceToSquared(me.eye) < 0.01) for (const o of me.put) if (o.visible) { o.visible = false; me.off.push(o); } game.world.horizon.ready(r, cam); };
+    scene.onBeforeRender = (r, s, cam, t) => { before(r, s, cam, t); if (me.ready && cam.position.distanceToSquared(me.eye) < 0.01) for (const o of me.put) if (o.visible) { o.visible = false; me.off.push(o); } };
     M.render = (...a) => { me.back(); draw.apply(M, a); };
   }
   // nothing known: all of it is drawn
-  open() { this.ready = false; for (const m of this.g.world.sea) m.geometry.setDrawRange(0, m.userData.whole); }
+  open() { this.ready = false; this.g.world.horizon.eye = null; for (const m of this.g.world.sea) m.geometry.setDrawRange(0, m.userData.whole); }
   back() { for (const o of this.off) o.visible = true; this.off.length = 0; }
 
   // the arc of directions a rectangle on the ground covers, seen from the eye, and how far off it is; false if he is in it
@@ -117,6 +117,9 @@ export class Skyline {
       if (!c.on || !c.obj.visible) continue; const b = c.box || (c.box = this.box(c.obj));
       if ((all || F.intersectsBox(b)) && this.hides(b.min.x, b.max.x, b.min.z, b.max.z, b.max.y)) put.push(c.obj);
     }
+    // the far land, lump by lump (horizon.js)
+    const land = g.world.horizon; land.eye = this.eye;
+    for (const B of [land.mesh, land.treeMesh]) for (const L of B.userData.lumps) if (B.getVisibleAt(L.at)) { const b = L.box; L.hid = F.intersectsBox(b) && this.hides(b.min.x, b.max.x, b.min.z, b.max.z, b.max.y + 0.3); }
     // the sea, slice by slice (world.js): one run of them, leaving out the widest gap
     const haze = g.world.haze || 420;
     for (const m of g.world.sea) {

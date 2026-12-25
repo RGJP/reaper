@@ -53,8 +53,8 @@ export const DIVER_OUTFIT = { ...PLAYER_OUTFIT, key: 'diver', dive: true, scarf:
 const bodies = new Map();
 function bodyOf(o) {
   let b = bodies.get(o.key);
-  if (!b && o.military && sculpted()) { const g = slim(withLods(buildSoldier(o), [0.0011, 0.0022, 0.0038, 0.0065, 0.014, 0.03, 0.055])); bodies.set(o.key, (b = { full: g, core: g, mat: soldierMaterial('multicam') })); }
-  if (!b) bodies.set(o.key, (b = { full: withLods(buildSoldier(o, true), [0.0025, 0.006, 0.014, 0.03]), core: withLods(buildSoldier(o, false), [0.02, 0.05]), mat: soldierMaterial(o.military ? 'multicam' : 'grey') }));
+  if (!b && o.military && sculpted()) { const g = slim(withLods(buildSoldier(o), [0.0011, 0.0016, 0.0022, 0.0032, 0.0045, 0.0065, 0.0095, 0.014, 0.03, 0.055], false, o.key === 'operator')); bodies.set(o.key, (b = { full: g, core: g, mat: soldierMaterial('multicam') })); }
+  if (!b) bodies.set(o.key, (b = { full: withLods(buildSoldier(o, true), [0.0025, 0.004, 0.0065, 0.01, 0.016, 0.03], false, true), core: withLods(buildSoldier(o, false), [0.02, 0.05], false, true), mat: soldierMaterial(o.military ? 'multicam' : 'grey') }));
   return b;
 }
 
@@ -72,7 +72,7 @@ export class CharacterModel {
     this.look = bodyOf(o);
     const s = (this.skin = lodded(new THREE.SkinnedMesh(this.look.full, this.look.mat)));
     s.bind(new THREE.Skeleton(bones, bindMatrices()), I);
-    s.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.6);
+    s.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.6); s.userData.round = 1; if (this.look.full.userData.keep) s.userData.care = 1.45; // (the ones made in clay are looked at closely)
     s.castShadow = s.receiveShadow = true;
     root.add(s);
     this.detailOn = true;

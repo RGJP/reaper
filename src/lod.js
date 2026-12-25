@@ -2,12 +2,12 @@
 // drawing (so a scope, a drone or the magnifier gets the full thing at its own zoom), and set so that what is left out
 // is smaller than a pixel: it changes how much work a frame is, never how it looks.
 import * as THREE from 'three';
-import { detail } from './perf.js';
+import { PHONE, detail } from './perf.js';
 import { ready, simplify } from './simplify.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const lodReady = ready;
-const OFF = 0.45; // how far, in pixels, a simpler shape may stray from the real one
+const OFF = PHONE ? 0.7 : 0.45; // how far, in pixels, a simpler shape may stray from the real one (a phone's are a sixteenth of a millimetre)
 const _p = new THREE.Vector3(), _q = new THREE.Vector3(), _s = new THREE.Vector2();
 
 // pixels to the metre, a metre from this camera, in the picture it is drawing
@@ -29,23 +29,35 @@ THREE.Mesh.prototype.intersectsFrustum = function (frustum) {
 // The versions share the shape's own vertices: only lists of triangles are added, one after another in its index.
 // `errs`: how far (in the shape's own units) each may stray. They are worked out in the background, and until they are
 // there the shape is drawn whole; `now` waits for them.
-const CARE = { normal: 0.5, color: 1.5 }, waiting = new Map(); let worker = null, count = 0; // (how much a change in shading or colour counts)
-export function withLods(geo, errs, now = false) {
+const CARE = { normal: 0.5, color: 1.5 }, waiting = new Map(); let count = 0; // (how much a change in shading or colour counts)
+export function withLods(geo, errs, now = false, first = false) {
   if (geo.userData.asked || !geo.index) return geo; geo.userData.asked = true;
   const A = geo.attributes, flat = (k) => A[k] && !A[k].isInterleavedBufferAttribute;
-  const job = { index: Uint32Array.from(geo.index.array), pos: Float32Array.from(A.position.array), others: Object.keys(CARE).filter(flat).map((k) => [Float32Array.from(A[k].array), A[k].itemSize, CARE[k]]), joins: ['lay', 'cam'].filter(flat).map((k) => Float32Array.from(A[k].array)), errs };
+  const job = { index: Uint32Array.from(geo.index.array), pos: Float32Array.from(A.position.array), others: Object.keys(CARE).filter(flat).map((k) => [Float32Array.from(A[k].array), A[k].itemSize, CARE[k]]), joins: ['lay', 'cam'].filter(flat).map((k) => Float32Array.from(A[k].array)), errs, keep: geo.userData.keep || null, keepTo: 0.004 };
   if (now) { add(geo, simplify(job)); return geo; }
-  try {
-    if (!worker) { worker = new Worker(new URL('./simplify.js', import.meta.url), { type: 'module' }); worker.onmessage = ({ data }) => { add(waiting.get(data.id), data.lists); waiting.delete(data.id); }; }
-    job.id = count++; waiting.set(job.id, geo); worker.postMessage(job, [job.index.buffer, job.pos.buffer, ...job.others.map((o) => o[0].buffer), ...job.joins.map((o) => o.buffer)]);
-  } catch (e) { /* no workers: always whole */ }
-  return geo;
+  send(job, (lists) => add(geo, lists), first); return geo;
 }
+// Two at it side by side, one shape each at a time; `first`: what is in the picture now goes ahead of what is only going to be.
+const hands = [], idle = [], queue = [];
+function send(job, done, first) { job.id = count++; waiting.set(job.id, done); if (first) queue.splice(queue.findIndex((q) => !q.first) >>> 0, 0, { job, first }); else queue.push({ job, first }); deal(); }
+function deal() {
+  try {
+    while (queue.length) {
+      let w = idle.pop(); if (!w) {
+        if (hands.length > 1) return; w = new Worker(new URL('./simplify.js', import.meta.url), { type: 'module' }); hands.push(w); const me = w;
+        w.onmessage = ({ data }) => { const f = waiting.get(data.id); waiting.delete(data.id); idle.push(me); f(data.lists); deal(); };
+      }
+      const { job } = queue.shift(); w.postMessage(job, [job.index.buffer, job.pos.buffer, ...job.others.map((o) => o[0].buffer), ...job.joins.map((o) => o.buffer)]);
+    }
+  } catch (e) { /* no workers: always whole */ }
+}
+// Another list of triangles for a shape that may have been drawn already: the old one is given back by the graphics chip, the corners stay.
+function relist(geo, all) { const A = geo.attributes; geo.attributes = {}; geo.dispose(); geo.attributes = A; geo.setIndex(new THREE.BufferAttribute(all, 1)); }
 function add(geo, lists) {
   if (!lists.length) return;
   const full = geo.index.array, lods = [{ start: 0, count: full.length, err: 0 }]; let at = full.length; for (const [err, ix] of lists) { lods.push({ start: at, count: ix.length, err }); at += ix.length; }
   const all = new full.constructor(at); all.set(full); lists.forEach(([, ix], i) => all.set(ix, lods[i + 1].start));
-  geo.setIndex(new THREE.BufferAttribute(all, 1)); geo.setDrawRange(0, full.length); geo.userData.lods = lods;
+  relist(geo, all); geo.setDrawRange(0, full.length); geo.userData.lods = lods;
 }
 // how many of a shape's indices are the shape itself
 export const fullCount = (geo) => (geo.userData.lods ? geo.userData.lods[0].count : geo.index ? geo.index.count : geo.attributes.position.count);
@@ -62,9 +74,9 @@ export function lodded(mesh, soft = 0.016) {
   mesh.onBeforeRender = (r, scene, cam, geo) => {
     if (!geo.userData.lods) return;
     const e = mesh.matrixWorld.elements; size = Math.hypot(e[0], e[1], e[2]);
-    const B = mesh.boundingSphere || geo.boundingSphere, R = B ? (B.radius + B.center.length()) * size : 1;
-    const d = Math.max(0.3, _p.setFromMatrixPosition(mesh.matrixWorld).distanceTo(_q.setFromMatrixPosition(cam.matrixWorld)) - R);
-    use(geo, focal(cam) * size / d, 0);
+    const B = mesh.boundingSphere || geo.boundingSphere, R = B ? (mesh.userData.round || B.radius) * size : 1; if (B) _p.copy(B.center).applyMatrix4(mesh.matrixWorld); else _p.setFromMatrixPosition(mesh.matrixWorld); // (`round`: how far round its middle most of it is, where the sphere has to leave room for more)
+    const d = Math.max(0.3, _p.distanceTo(_q.setFromMatrixPosition(cam.matrixWorld)) - R);
+    use(geo, focal(cam) * size / d * (mesh.userData.care || 1), 0);
   };
   mesh.onBeforeShadow = (r, o, cam, sc, geo) => geo.userData.lods && use(geo, 1e9, soft / size);
   return mesh;
@@ -105,15 +117,36 @@ export function pack(geo) {
   const p = new THREE.InterleavedBuffer(a, 4), q = new THREE.InterleavedBuffer(b, 4), at = (k, d, size, off, norm) => geo.setAttribute(k, new THREE.InterleavedBufferAttribute(d, size, off, norm));
   at('normal', p, 3, 0, true); at('indoor', p, 1, 3, false); at('color', q, 3, 0, true); at('lay', q, 1, 3, false); return geo;
 }
+// Its pieces are elaborate for close by: a sandbag or a valve is a hundred triangles, and a few pixels from across the yard. So a heap
+// that is looked at from further off gets simpler versions, every piece in the same place in the list; worked out in the background,
+// one heap at a time, and only where he goes. The first version stays where it was in the index: wreckage.js edits it there.
+const ERRS = [0.01, 0.025, 0.06], WORTH = 400, TINY = PHONE ? 1.4 : 1; let askedAt = 0, asking = 0; // (metres; triangles; pixels: the smallest piece drawn)
+const flatten = (a) => { const n = a.itemSize, o = new Float32Array(a.count * n); for (let i = 0; i < a.count; i++) for (let j = 0; j < n; j++) o[i * n + j] = a.getComponent(i, j); return o; };
+function simpler(geo) {
+  const C = geo.userData.cut, A = geo.attributes, now = performance.now(); if (asking > 1 || now - askedAt < 30 || C.dead && C.dead.includes(1)) return; C.asked = true;
+  let n = 0; for (let i = 0; i < C.upto.length; i++) { const k = (C.upto[i] - (i ? C.upto[i - 1] : 0)) / 3; if (k >= 16) n += k; } if (n < WORTH || !geo.index || !A.normal || A.uv) return;
+  askedAt = now; asking++;
+  send({ index: Uint32Array.from(geo.index.array), pos: Float32Array.from(A.position.array), others: Object.keys(CARE).filter((k) => A[k]).map((k) => [flatten(A[k]), A[k].itemSize, CARE[k]]), joins: ['lay', 'indoor'].filter((k) => A[k]).map((k) => flatten(A[k])), upto: Uint32Array.from(C.upto), errs: ERRS }, (lists) => {
+    asking--; const full = geo.index.array, L = []; let at = full.length; for (const [err, ix, upto] of lists) { L.push({ err, start: at, upto }); at += ix.length; }
+    const all = new full.constructor(at); all.set(full); lists.forEach(([, ix], i) => all.set(ix, L[i].start)); relist(geo, all); C.levels = L; if (C.walls) C.walls.setIndex(geo.index);
+    if (C.dead) C.dead.forEach((d, i) => { if (d) hush(geo, i, true); }); // (blown up meanwhile)
+  }, true);
+}
+// a piece blown away, or put back (wreckage.js sees to the first version itself)
+export function hush(geo, i, gone) {
+  const C = geo.userData.cut; if (!C.levels) return; const K = C.kept || (C.kept = new Map()), I = geo.index, was = K.get(i); if (gone === !!was) return; const keep = [];
+  C.levels.forEach(({ start, upto }, q) => { const a = start + (i ? upto[i - 1] : 0), n = start + upto[i] - a; if (!n) { keep.push(null); return; } if (gone) { keep.push(I.array.slice(a, a + n)); I.array.fill(I.array[a], a, a + n); } else I.array.set(was[q], a); I.addUpdateRange(a, n); }); I.needsUpdate = true;
+  if (gone) K.set(i, keep); else K.delete(i);
+}
 export function trimmed(mesh) { // (these stand where their vertices say: no matrix)
-  const geo = mesh.geometry, { size, upto } = geo.userData.cut;
-  const set = (cam, per, fine = 0.05) => {
-    const least = cam ? geo.boundingBox.distanceToPoint(_q.setFromMatrixPosition(cam.matrixWorld)) / per * detail.slop : fine; // (a texel of the sun's shadow map: of the wide one, far more)
+  const geo = mesh.geometry, C = geo.userData.cut, { size } = C;
+  const set = (off, least) => { // off: how far a piece may stray; least: how large the smallest is; in metres
     let a = 0, b = size.length; while (a < b) { const m = (a + b) >> 1; if (size[m] >= least) a = m + 1; else b = m; }
-    geo.setDrawRange(0, a ? upto[a - 1] : 0);
+    if (off >= ERRS[0] && !C.asked) simpler(geo); let L = null; if (C.levels) for (const l of C.levels) if (l.err <= off) L = l;
+    if (L) geo.setDrawRange(L.start, a ? L.upto[a - 1] : 0); else geo.setDrawRange(0, a ? C.upto[a - 1] : 0);
   };
-  mesh.onBeforeRender = (r, scene, cam) => set(cam, focal(cam));
-  mesh.onBeforeShadow = (r, o, c, sc) => set(null, 0, sc.right > 200 ? 0.5 : 0.05);
+  mesh.onBeforeRender = (r, scene, cam) => { const px = geo.boundingBox.distanceToPoint(_q.setFromMatrixPosition(cam.matrixWorld)) / focal(cam) * detail.slop; set(px * OFF, px * TINY); };
+  mesh.onBeforeShadow = (r, o, c, sc) => (sc.right > 200 ? set(0.06, 0.5) : set(0.01, 0.05)); // (under a texel of the sun's shadow map: of the wide one, far more)
   return mesh;
 }
 // Something standing still in its own world coordinates that has simpler versions of itself (the rocks).
@@ -148,6 +181,6 @@ depthOnly.colorWrite = false;
 export function wallsFirst(mesh) {
   const m = mesh.material, geo = mesh.geometry, { size, upto } = geo.userData.cut; if (!m.isMeshLambertMaterial || m.transparent || m.alphaTest || m.side !== THREE.FrontSide) return null; // (what is painted, and always there: not a pane that is lit only at night)
   let k = 0; while (k < size.length && size[k] >= BIG) k++; if (!k) return null;
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', geo.attributes.position); g.setIndex(geo.index); g.setDrawRange(0, upto[k - 1]); g.boundingSphere = geo.boundingSphere;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', geo.attributes.position); g.setIndex(geo.index); g.setDrawRange(0, upto[k - 1]); g.boundingSphere = geo.boundingSphere; geo.userData.cut.walls = g;
   const w = new THREE.Mesh(g, depthOnly); w.renderOrder = -10; w.matrixAutoUpdate = false; mesh.add(w); return w;
 }

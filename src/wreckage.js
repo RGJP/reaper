@@ -6,6 +6,7 @@
 // undoing the notes in reverse leaves the place exactly as it was built.
 import * as THREE from 'three';
 import { shatter } from './debris.js';
+import { hush } from './lod.js';
 import { vertexMat } from './merge.js';
 
 const REACH = 1.75;   // metres: how far a charge cuts into a wall
@@ -221,7 +222,7 @@ export class Wreckage {
     }
     this.blank(N, geo, i, from, to, I);
   }
-  blank(N, geo, i, from, to, I) { N.edits.push([geo, i, from, I.slice(from, to)]); I.fill(I[from], from, to); geo.index.addUpdateRange(from, to - from); geo.index.needsUpdate = true; geo.userData.cut.dead[i] = 1; this.g.world.horizon.piece(geo, i, true); }
+  blank(N, geo, i, from, to, I) { N.edits.push([geo, i, from, I.slice(from, to)]); I.fill(I[from], from, to); geo.index.addUpdateRange(from, to - from); geo.index.needsUpdate = true; geo.userData.cut.dead[i] = 1; hush(geo, i, true); this.g.world.horizon.piece(geo, i, true); }
   tray(N, mesh, S) {
     const key = mesh.material.uuid + '|' + S.sizes.join(); N.trays = N.trays || new Map(); let T = N.trays.get(key);
     if (!T) N.trays.set(key, (T = { mesh, S, rows: [], upto: [], size: [] })); return T;
@@ -288,7 +289,7 @@ export class Wreckage {
   undo(N) {
     const g = this.g, W = g.world, ph = g.physics;
     for (const m of N.added) { const i = W.culled.findIndex((c) => c.obj === m); if (i >= 0) W.culled.splice(i, 1); m.removeFromParent(); m.geometry.dispose(); }
-    for (let k = N.edits.length - 1; k >= 0; k--) { const [geo, i, from, was] = N.edits[k]; geo.index.array.set(was, from); geo.index.addUpdateRange(from, was.length); geo.index.needsUpdate = true; geo.userData.cut.dead[i] = 0; W.horizon.piece(geo, i, false); }
+    for (let k = N.edits.length - 1; k >= 0; k--) { const [geo, i, from, was] = N.edits[k]; geo.index.array.set(was, from); geo.index.addUpdateRange(from, was.length); geo.index.needsUpdate = true; geo.userData.cut.dead[i] = 0; hush(geo, i, false); W.horizon.piece(geo, i, false); }
     for (const c of N.put) ph.remove(c); for (const c of N.took) if (!c.alive && !N.put.includes(c)) ph.add(c);
     for (const T of N.trees) { for (const [e, m] of T.es) { e.m = m; if (e.block) { if (!e.up) e.block.put(e, m); } else { e.mesh.setMatrixAt(e.i, m); e.mesh.instanceMatrix.needsUpdate = true; } } for (const [k, l] of T.leaves) ph.leaves.get(k).push(l); for (const G of W.groves) if (T.es.some(([e]) => e.block && G.entries.includes(e)) && !(W.todo || (W.todo = [])).includes(G)) W.todo.push(G); }
     for (const [o, m, y] of N.fell) if (!o.gone) m.position.y = o.pos.y = y;
