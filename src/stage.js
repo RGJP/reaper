@@ -132,7 +132,7 @@ export class Stage {
     const s = this.overlook(), fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw), rx = -fz, rz = fx;
     return {
       fov: 34, alive: true, focus: new THREE.Vector3(s.x + fx * 12, s.y, s.z + fz * 12),
-      start: () => { this.men(s); this.light({ ...TOD.dawn, ...COLD }, 6, s.yaw + 0.1, 0.09, WX.clear, MIST, LOOK); },
+      start: () => { this.men(s); this.light({ ...TOD.dawn, ...COLD, bare: true }, 6, s.yaw + 0.1, 0.09, WX.clear, MIST, LOOK); },
       // behind them and to the left, so they stand in the right of the picture, drifting a little
       cam: (k, t) => {
         const d = 3.6 - 0.22 * Math.sin(t * 0.06), o = -1.15 + 0.16 * Math.sin(t * 0.083);

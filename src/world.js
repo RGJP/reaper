@@ -913,10 +913,10 @@ export class World {
       uniforms: {
         uNoise: { value: noiseMap }, uTime: { value: 0 }, uSky: { value: cloudMap },
         top: { value: new THREE.Color('#3f6f9f') }, mid: { value: new THREE.Color('#93b1c8') }, bottom: { value: new THREE.Color('#dcefff') },
-        sunDir: { value: new THREE.Vector3(0.45, 0.75, 0.35).normalize() }, uCover: { value: 0 }, uLight: { value: 1 }, uMoon: { value: 0 }, uMoonMap: { value: moonMap }, uThermal: { value: 0 }, uGlint: { value: new THREE.Color(1.6, 1.44, 1.12) }, // (the last: what the water throws back of the sun or the moon)
+        sunDir: { value: new THREE.Vector3(0.45, 0.75, 0.35).normalize() }, uCover: { value: 0 }, uLight: { value: 1 }, uMoon: { value: 0 }, uDisc: { value: 1 }, uMoonMap: { value: moonMap }, uThermal: { value: 0 }, uGlint: { value: new THREE.Color(1.6, 1.44, 1.12) }, // (the last: what the water throws back of the sun or the moon)
       },
       vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: `uniform sampler2D uNoise, uSky, uMoonMap; uniform float uTime, uCover, uLight, uThermal, uMoon; uniform vec3 top; uniform vec3 mid; uniform vec3 bottom; uniform vec3 sunDir; varying vec3 vP;
+      fragmentShader: `uniform sampler2D uNoise, uSky, uMoonMap; uniform float uTime, uCover, uLight, uThermal, uMoon, uDisc; uniform vec3 top; uniform vec3 mid; uniform vec3 bottom; uniform vec3 sunDir; varying vec3 vP;
         void main(){
           float h = vP.y;
           vec3 c = mix(mid, top, smoothstep(0.0, 0.65, h));
@@ -937,7 +937,7 @@ export class World {
           vec3 sq = floor(vP * 420.0); float star = step(0.9982, fract(sin(dot(sq, vec3(12.9898, 78.233, 37.719))) * 43758.5453));
           c += star * (1.0 - uLight) * smoothstep(0.04, 0.3, h) * (0.5 + 0.5 * fract(sq.x * 0.37 + sq.z * 0.11)) * 0.9;
           // the moon: full, with a clean edge, and only a breath of light in the air round it
-          if (uMoon > 0.0 && s > 0.9) {
+          if (uMoon * uDisc > 0.0 && s > 0.9) {
             vec3 mx = normalize(cross(sunDir, vec3(0.0, 1.0, 0.0))), my = cross(mx, sunDir); mat2 tilt = mat2(0.94, 0.342, -0.342, 0.94);
             vec2 mq = tilt * vec2(dot(normalize(vP), mx), dot(normalize(vP), my)) / 0.033; float mr = length(mq), px = max(fwidth(mr), 0.004);
             c += vec3(0.6, 0.68, 0.85) * uMoon * (0.05 * exp(-max(mr - 1.0, 0.0) * 1.3) + 0.02 * exp(-mr * 0.28));
