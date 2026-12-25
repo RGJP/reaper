@@ -1183,7 +1183,7 @@ export class Player extends Actor {
     const was = this.dressing, aid = this.dressing = this.fix && this.reloadT <= 0 && !this.coinAim && !this.fragAim ? this.fix : false; // (which of the two)
     if (aid !== was) { this.useT = 0; if (!aid) { this.equip = 0; this.fireCd = Math.max(this.fireCd, 0.28); } }
     const adsWanted = input.mouse.r && held && held.kind === 'weapon' && !this.fragAim && !this.drag && !this.hostage && !aid; // (nor with a man in his arms, or a body at his heels: seen from behind, always)
-    if (this.sprinting && input.mouse.l && !this.overShoulder) this.fireCd = Math.max(this.fireCd, 0.16); // bring the gun up first
+    if (this.sprinting && input.mouse.l && held && held.kind === 'weapon' && !this.overShoulder) this.fireCd = Math.max(this.fireCd, 0.16); // bring the gun up first (a grenade is thrown on the run)
     this.adsT = damp(this.adsT, adsWanted && !this.vault ? 1 : 0, held && ADS_RATE[held.id] || 12, dt);
 
     if (input.hit('MouseMiddle') && !this.hostage) {
