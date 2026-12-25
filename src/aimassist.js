@@ -27,6 +27,7 @@ const AA = {
   drag: 7,                 // ...and while the thumb is moving
   settle: 0.96,            // the settle closes this share of the gap...
   settleT: 0.16,           // ...over this many seconds
+  snapT: 0.08,             // the same over the shoulder, where the rifle is up at once
   settleCd: 0.45,          // seconds before raising the sights settles again
   still: 0.0006,           // radians a frame below which the thumb counts as still
   away: 0.075,             // radians the thumb must ask for, away from him, to break the lock (a shake back and forth adds up to nothing)
@@ -46,7 +47,7 @@ export class AimAssist {
     this.g = game;
     this.on = true;
     this.bot = null; this.ty = 0; this.tp = 0; // the target last frame, and its bearing then
-    this.was = 0; this.settleT = 0; this.settleAt = -99;
+    this.was = 0; this.settleT = 0; this.settleLen = AA.settleT; this.settleAt = -99;
     this.ax = this.ay = 0; this.left = null; this.leftUntil = -1; // where the thumb has been going of late (a shake adds up to nothing); whom it has just let go of
   }
 
@@ -83,6 +84,14 @@ export class AimAssist {
     return b._aaClear;
   }
 
+  // The rifle fires over the shoulder a frame after the press, before the dot has got to the man it is being drawn on to: a round
+  // that leaves in that moment goes where the dot is about to be. Turns the direction to him, if so.
+  lead(dir) {
+    const b = this.bot, a = b && b._aa;
+    if (this.broken || this.was !== 1 || !(this.settleT > 0) || !a || !b.alive || a.k > AA.full || Math.hypot(a.ey, a.ep) > 0.14) return;
+    const c = Math.cos(a.tp); dir.set(-Math.sin(a.ty) * c, Math.sin(a.tp), -Math.cos(a.ty) * c);
+  }
+
   // Called with the turn the player asked for this frame (radians, already scaled by sensitivity).
   // Returns the turn to apply.
   // A fault in here must never stop the game: it turns the assist off and the look carries on unassisted.
@@ -100,7 +109,7 @@ export class AimAssist {
     const able = this.on && gun && pl.alive && pl.mode === 'ground' && !pl.riding && !g.recon.drone.on && !g.hud.mapOpen;
     const ads = able && pl.fp, over = able && !ads && pl.overShoulder, hip = over && g.time < pl.upTill, soft = over && !hip, mode = ads ? 2 : hip ? 1 : 0;
     const rising = mode > this.was; if (mode !== this.was) this.bot = null; this.was = mode; // (seen from another place: nothing to follow yet)
-    if (rising && g.time - this.settleAt > AA.settleCd) { this.settleT = AA.settleT; this.settleAt = g.time; }
+    if (rising && g.time - this.settleAt > AA.settleCd) { this.settleT = this.settleLen = hip ? AA.snapT : AA.settleT; this.settleAt = g.time; }
     const none = () => { this.bot = null; return [turnYaw, turnPitch]; };
     { const u = Math.exp(-2 * dt); this.ax = (this.ax + turnYaw * Math.cos(pl.pitch)) * u; this.ay = (this.ay + turnPitch) * u; }
     if (!ads && !over) { this.settleT = 0; return none(); }
@@ -126,7 +135,7 @@ export class AimAssist {
       // tracking: his own drift across the view (his walking, and our strafing)
       if (this.bot === b) { dy += clamp(angleWrap(ty - this.ty), -0.06, 0.06) * w; dp += clamp(tp - this.tp, -0.06, 0.06) * w; }
       // the magnet, softer under a moving thumb; the settle on raising the sights
-      let rate = (moving ? K.drag : K.magnet) * w; if (this.settleT > 0) { this.settleT -= dt; rate = Math.max(rate, Math.log(1 / (1 - AA.settle)) / AA.settleT); }
+      let rate = (moving ? K.drag : K.magnet) * w; if (this.settleT > 0) { this.settleT -= dt; rate = Math.max(rate, Math.log(1 / (1 - AA.settle)) / this.settleLen); }
       const f = 1 - Math.exp(-rate * dt); dy += (ry - dy) * f; dp += (ep - dp) * f;
     }
     // what it takes back of the recoil is not to be taken back again once the trigger is let go (player.js)

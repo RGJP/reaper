@@ -401,7 +401,7 @@ export class CharacterModel {
     const low = onFeet && s.crouch && s.onGround, gun = s.mode === 'ground' && s.weapon === 'rifle' && !s.riding ? s.gun : null;
     const pace = low ? Math.min(1, sp / 0.9) : 0, run = ease(2, 5, sp), reload = gun && (gun.reloading || s.reloading);
     const ready = s.ready ?? (s.low || s.sprint ? 0 : 1); // (a guard's; the player's own is set for him)
-    this.rdy += (ready - this.rdy) * fade(11); this.spr += ((s.sprint ? 1 : 0) - this.spr) * fade(7); this.rel += ((reload ? 1 : 0) - this.rel) * fade(10);
+    this.rdy += (ready - this.rdy) * fade(s.snap ? 60 : 11); this.spr += ((s.sprint && !s.snap ? 1 : 0) - this.spr) * fade(s.snap ? 40 : 7); this.rel += ((reload ? 1 : 0) - this.rel) * fade(10);
     this.lowT = low ? Math.min(1, this.lowT + dt * 4) : 0;
     const rdy = this.rdy, W = this.step * Math.PI * 2, breath = Math.sin(this.clock * 1.5), drop = s.land || 0;
 

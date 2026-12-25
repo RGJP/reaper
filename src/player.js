@@ -1021,9 +1021,10 @@ export class Player extends Actor {
   // Which way the body faces: along its path when running, at the target when fighting.
   turnBody(dt) {
     const g = this.game, held = this.held();
+    const snap = this.animState.snap = g.time < this.upTill && !this.fp; // the trigger pulled over the shoulder: the rifle and the man snap round, all but at once
     const fighting = this.adsT > 0.15 || g.time - this.lastShot < 1.2 || g.time < this.upTill || this.knifeT > 0 || this.coinAim || this.fragAim;
     const gun = held && held.kind === 'weapon';
-    this.ready = damp(this.ready, fighting || (this.reloadT > 0 && gun) ? 1 : 0, 10, dt);
+    this.ready = damp(this.ready, fighting || (this.reloadT > 0 && gun) ? 1 : 0, snap ? 60 : 10, dt);
     const was = this.bodyYaw, hs = Math.hypot(this.vel.x, this.vel.z);
     if (this.mode !== 'ground') { this.bodyYaw = this.yaw; return; }
     // on foot: nothing of a seat or a saddle is left on him, however he got off (a wreck, a bail-out, dying)
@@ -1032,7 +1033,7 @@ export class Player extends Actor {
       this.bodyYaw = this.chute === 'open' ? this.chuteYaw : dampAngle(was, this.yaw, 5, dt);
       this.bank = this.chute === 'open' ? this.chuteBank : damp(this.bank, 0, 5, dt); this.model.body.rotation.z = this.bank; if (this.chute === 'open') this.model.body.rotation.x = this.chutePitch; return; // (he hangs from it: as far over as it is)
     }
-    if (fighting || this.reloadT > 0 || this.useT > 0 || this.lean) this.bodyYaw = dampAngle(was, this.yaw, 18, dt);
+    if (fighting || this.reloadT > 0 || this.useT > 0 || this.lean) this.bodyYaw = dampAngle(was, this.yaw, snap ? 60 : 18, dt);
     else if (this.hostage) this.bodyYaw = this.hostage.ko < 0 ? dampAngle(was, this.yaw, 7, dt) : was; // (the man goes ahead of him, wherever he looks; pulled back, both go backwards)
     else if (this.rest && this.rest.sat) this.bodyYaw = dampAngle(was, this.yaw, 14, dt); // (sat square on the log, facing the fire)
     else if (this.under && this.game.time - (this.workAt ?? -9) < 0.1) this.bodyYaw = dampAngle(was, this.workYaw, 6, dt);
@@ -1171,7 +1172,7 @@ export class Player extends Actor {
     const was = this.dressing, aid = this.dressing = input.down('KeyU') && this.canDress() && this.reloadT <= 0 && !this.coinAim && !this.fragAim;
     if (aid !== was) { this.useT = 0; if (!aid) { this.equip = 0; this.fireCd = Math.max(this.fireCd, 0.28); } }
     const adsWanted = input.mouse.r && held && held.kind === 'weapon' && !this.fragAim && !this.drag && !aid;
-    if (this.sprinting && input.mouse.l) this.fireCd = Math.max(this.fireCd, 0.16); // bring the gun up first
+    if (this.sprinting && input.mouse.l && !this.overShoulder) this.fireCd = Math.max(this.fireCd, 0.16); // bring the gun up first
     this.adsT = damp(this.adsT, adsWanted && !this.vault ? 1 : 0, held && ADS_RATE[held.id] || 12, dt);
 
     if (input.hit('MouseMiddle') && !this.hostage) {
@@ -1235,8 +1236,8 @@ export class Player extends Actor {
       // Automatic weapons fire while held; the pistol and the DMR need a fresh click.
       let trigger = def.auto && !held.semi ? input.mouse.l : input.mPressed.l;
       // from the shoulder, the rifle comes up first (the view stays where it is); a mere tap still fires, once it is there
-      const over = this.overShoulder; if (over && (trigger || this.pull)) this.upTill = g.time + 1.8;
-      if (!over || this.reloadT > 0 || held.mag <= 0) this.pull = false; else if (this.ready < 0.72) { if (trigger) this.pull = true; trigger = false; } else if (this.pull && this.fireCd <= 0) { this.pull = false; trigger = true; }
+      const over = this.overShoulder; if (over && (trigger || input.mPressed.l || this.pull)) this.upTill = g.time + 1.8;
+      if (!over || this.reloadT > 0 || held.mag <= 0) this.pull = false; else if (this.ready < 0.5) { if (trigger || input.mPressed.l) this.pull = true; trigger = false; } else if (this.pull && this.fireCd <= 0) { this.pull = false; trigger = true; }
       if (trigger && this.fireCd <= 0 && this.reloadT <= 0 && !this.fragAim) {
         if (held.mag > 0) this.shoot(held, def);
         else if (left > 0) startReload();
@@ -1388,6 +1389,8 @@ export class Player extends Actor {
     const up = _p.crossVectors(right, _d).normalize();
     const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * spread;
     _d.addScaledVector(right, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r).normalize();
+
+    if (over && g.aimAssist) g.aimAssist.lead(_d);
 
     // The round flies down the crosshair's own line, from level with the shooter's head: what is in
     // the way behind him (between him and the camera) can't stop it, and what the crosshair clears it
