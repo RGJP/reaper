@@ -47,8 +47,8 @@ const MANUAL = [
     ['change your mind about a throw', 'Aim button', 'RMB'],
   ]],
   ['Health and supplies', [
-    ['get back to full health with a bandage, whatever you have in hand', 'Hold the INJURED tag', 'Hold U'],
-    ['put a new armour plate in your vest', 'Its slot, hold USE', '5, hold LMB'],
+    ['get back to full health with a bandage, whatever you have in hand', 'Tap the INJURED tag', 'U'],
+    ['replace a broken armour plate in your vest', 'Tap the BROKEN PLATE tag', 'I'],
     ['rest at a bivouac or a friendly camp’s fire: healed and fully resupplied', 'Hold USE', 'Hold E'],
     ['open supply crates', 'Hold USE', 'Hold E'],
     ['pick up ammunition, grenades and boxes of C4', 'Walk over them'],

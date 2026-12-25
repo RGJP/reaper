@@ -33,13 +33,14 @@ const REST_INPUT = { down: () => false, hit: () => false, mouse: { l: false, r: 
 const FLIP_TIME = 0.3; // seconds for the MK18's magnifier to swing in or out on its hinge
 const REST = { orbit: 8, fade: 1.0, black: 1.0, back: 1.1 };
 const REST_TIME = REST.orbit + REST.fade + REST.black;
-// Everything is carried, always on the hotbar: every gun, spare plates, the grenades
+// Everything is carried, always on the hotbar: every gun, the grenades
 // and a spent case. Every gun keeps the best fit it has been given (the armoury).
-const MEDS = [{ kind: 'heal', id: 'shield_s', count: 2 }], DRESSINGS = 4; // (the dressings have no slot: they go on from the INJURED tag, or with U)
+const DRESSINGS = 4, PLATES = 2; // (no slot for these: they go on from the INJURED and BROKEN PLATE tags, or with U and I)
+const FIX = { bandage: 'KeyU', shield_s: 'KeyI' }, TAP = 0.35; // seconds a finger may rest on a tag and still have tapped it
 const GUNS = ['ar', 'smg', 'sniper', 'pistol'];
 export const THROWN = { frag: 'Frag grenade', smoke: 'Smoke grenade', flash: 'Flashbang' };
-// everything is carried: every gun, the medical kit, the three grenades, the C4 and, always last, a spent case, one key each
-export const SLOTS = 10;
+// everything is carried: every gun, the three grenades, the C4 and, always last, a spent case, one key each
+export const SLOTS = 9;
 const SLOT_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus', 'Equal'];
 const ISSUE = { ar: 2, smg: 1, sniper: 1, pistol: 1 }; // the fit each gun is issued in
 const TAKEDOWN = 1.15, STAB = 0.42; // seconds a takedown lasts, and when the knife goes in
@@ -88,7 +89,7 @@ export class Player extends Actor {
     super(game, { name: 'You', outfit: PLAYER_OUTFIT, isPlayer: true });
     this.res = Object.fromEntries(Object.keys(CALIBRES).map((c) => [c, 0])); this.grenades = 0; // rounds carried, by calibre
     this.armory = { ...ISSUE };
-    this.smokes = 0; this.flashes = 0; this.c4s = C4S; this.dressings = DRESSINGS; this.dressing = false;
+    this.smokes = 0; this.flashes = 0; this.c4s = C4S; this.dressings = DRESSINGS; this.plates = PLATES; this.dressing = false; this.fix = null; this.fixT = 0; this.fixGo = false;
     this.inv = this.buildInv([]);
     // what was carried when the campaign was last saved
     const kit = game.save && game.save.kit;
@@ -97,7 +98,7 @@ export class Player extends Actor {
       if (kit.armory && typeof kit.armory === 'object') Object.assign(this.armory, kit.armory);
       for (const [c, n] of Object.entries(kit.res || {})) if (c in this.res && typeof n === 'number' && Number.isFinite(n)) this.res[c] = n;
       this.grenades = n0(kit.grenades); this.smokes = n0(kit.smokes); this.flashes = n0(kit.flashes); if (kit.c4s !== undefined) this.c4s = n0(kit.c4s);
-      for (const it of this.inv) if (it.kind === 'heal' && kit.meds && typeof kit.meds[it.id] === 'number') it.count = kit.meds[it.id];
+      if (kit.meds && kit.meds.shield_s !== undefined) this.plates = n0(kit.meds.shield_s);
       if (kit.meds && kit.meds.bandage !== undefined) this.dressings = n0(kit.meds.bandage);
     } catch (e) { /* ignore it */ }
     this.coinAim = this.fragAim = false; // ready to throw the spent case, or a grenade
@@ -161,7 +162,7 @@ export class Player extends Actor {
     this.alive = true; this.mode = 'ground'; this.health = 100; this.shield = 100; this.wounds = 0; this.legT = 0; this.deadT = 0;
     endSwim(this); this.crouch = this.prone = false; this.vault = null; this.reloadT = this.useT = this.adsT = 0; this.bloom = 0; this.camYawDeath = 0; this.hurtAt = this.attackedAt = -99;
     this.finisher = null; this.climb = null; this.drag = null; this.coinAim = this.fragAim = false; this.rest = null; this.restReload = false;
-    // every gun, in the best fit the armoury has for it; meds topped up to issue; the gun in hand stays in hand
+    // every gun, in the best fit the armoury has for it; the rest topped up to issue; the gun in hand stays in hand
     const h = this.held(), want = h && h.kind === 'weapon' ? h.id : 'ar';
     this.inv = this.buildInv(this.inv);
     this.resupply(); this.grenades = Math.max(this.grenades, GRENADES); this.smokes = Math.max(this.smokes, GRENADES); this.flashes = Math.max(this.flashes, GRENADES); this.c4s = Math.max(this.c4s, C4S); if (this.game.campaign) this.game.campaign.c4.clear();
@@ -169,13 +170,12 @@ export class Player extends Actor {
     this.model.root.visible = true;
   }
 
-  // The whole kit in slot order: every gun (keeping what is in their magazines), the medical kit topped
-  // up to issue, the three grenades and a spent case.
+  // The whole kit in slot order: every gun (keeping what is in their magazines), 
+  // the three grenades and a spent case.
   buildInv(prev) {
     const had = (kind, id) => prev.find((x) => x && x.kind === kind && x.id === id);
     return [
       ...GUNS.map((id) => had('weapon', id) || this.gunItem(id)),
-      ...MEDS.map((k) => { const h = had(k.kind, k.id); if (!h) return { ...k }; h.count = Math.max(h.count, k.count); return h; }),
       ...Object.keys(THROWN).map((id) => ({ kind: 'throw', id })),
       C4, COIN,
     ];
@@ -197,7 +197,7 @@ export class Player extends Actor {
   // The kit as it goes into the save.
   kitSave() {
     const h = this.held();
-    return { armory: { ...this.armory }, res: { ...this.res }, grenades: this.grenades, smokes: this.smokes, flashes: this.flashes, c4s: this.c4s + (this.game.campaign && this.game.campaign.c4 ? this.game.campaign.c4.count : 0), primary: h && h.kind === 'weapon' ? h.id : 'ar', meds: { bandage: this.dressings, ...Object.fromEntries(this.inv.filter((x) => x && x.kind === 'heal').map((x) => [x.id, x.count])) } };
+    return { armory: { ...this.armory }, res: { ...this.res }, grenades: this.grenades, smokes: this.smokes, flashes: this.flashes, c4s: this.c4s + (this.game.campaign && this.game.campaign.c4 ? this.game.campaign.c4.count : 0), primary: h && h.kind === 'weapon' ? h.id : 'ar', meds: { bandage: this.dressings, shield_s: this.plates } };
   }
   gunItem(id) { return { kind: 'weapon', id, rarity: 0, mag: WEAPONS[id].mag }; }
   // The handguard rests on something: a wall top, a sandbag, a sill just under the line of the barrel,
@@ -212,7 +212,7 @@ export class Player extends Actor {
     return !P.raycast(o, d, 1.1, null, false);
   }
   // Topped up to the issue load of every calibre (never taken away).
-  resupply() { this.dressings = Math.max(this.dressings, DRESSINGS); for (const k of MEDS) { const h = this.inv.find((x) => x && x.kind === 'heal' && x.id === k.id); if (h) h.count = Math.max(h.count, k.count); } for (const [c, C] of Object.entries(CALIBRES)) this.res[c] = Math.max(this.res[c] || 0, C.issue); }
+  resupply() { this.dressings = Math.max(this.dressings, DRESSINGS); this.plates = Math.max(this.plates, PLATES); for (const [c, C] of Object.entries(CALIBRES)) this.res[c] = Math.max(this.res[c] || 0, C.issue); }
 
   // Enemy fire is toned down by the difficulty setting.
   takeDamage(amount, attacker, head, origin, cause) {
@@ -411,7 +411,11 @@ export class Player extends Actor {
   held() { return this.inv[this.sel - 1]; }
   // Hurt, with a dressing left, and both hands free to put it on: the INJURED tag can be held (hud.js, touch.js).
   get hurt() { return this.alive && Math.ceil(this.health) < 100; }
-  canDress() { return this.hurt && this.dressings > 0 && this.mode === 'ground' && !this.riding && !this.swimming && !this.climb && !this.vault && !this.chute && !this.drag && !this.hostage && !this.finisher && !this.rest && !this.game.recon.busy && !this.game.hud.mapOpen; }
+  canDress() { return this.hurt && this.dressings > 0 && this.freeHands(); }
+  // A whole plate's worth of the armour shot away: a new one can go in, the same way.
+  get cracked() { return this.alive && Math.ceil(this.shield) <= HEALS.shield_s.cap - HEALS.shield_s.amount; }
+  canPlate() { return this.cracked && this.plates > 0 && this.freeHands(); }
+  freeHands() { return this.mode === 'ground' && !this.riding && !this.swimming && !this.climb && !this.vault && !this.chute && !this.drag && !this.hostage && !this.finisher && !this.rest && !this.game.recon.busy && !this.game.hud.mapOpen; }
   // where the magnifier is, for the gun models (in the hands, and in first person)
   magState() { return { on: this.magOn, flip: this.flip }; }
   // the flip of the magnifier, run on: it clicks into place partway through, and is done when the hand is back
@@ -870,7 +874,7 @@ export class Player extends Actor {
     else this.setHeld(null);
     // nothing hangs on his back but the pack: the hotbar is a bottomless kit, and a gun shows only in his hands
     // healing: the animation brings its own props, so the held one is put away meanwhile
-    const using = this.mode === 'ground' && this.useT > 0 && !task ? (this.dressing ? HEALS.bandage : held && held.kind === 'heal' ? HEALS[held.id] : null) : null;
+    const using = this.mode === 'ground' && this.useT > 0 && !task ? (this.dressing ? HEALS[this.dressing] : null) : null;
     if (using) this.animState.weapon = 'item';
     this.animState.use = task ? { ...task, task: true } : using ? { kind: using.type === 'hp' ? 'wrap' : 'plate', t: this.useT / using.time, time: this.useT, big: false } : null;
     if (this.heldObj) this.heldObj.visible = !using;
@@ -1167,9 +1171,14 @@ export class Player extends Actor {
     if (this.vault || input.mPressed.r) this.fragAim = false;
     else if (input.hit('KeyF')) { if (this.grenades > 0) { this.fragAim = true; this.useT = 0; } else g.hud.toast('No grenades'); }
     else if (this.fragAim && !input.down('KeyF')) { this.fragAim = false; g.campaign.throwFrag(this); }
-    // a dressing goes on for as long as the INJURED tag (or U) is held, whatever is in hand: the gun is put by meanwhile
+    // A dressing or a plate goes on from its tag (or U, I), whatever is in hand: the gun is put by meanwhile. A tap is enough and it
+    // goes on by itself, until the trigger, the sights or another tap stops it; held down instead, it stops when let go.
     if (input.hit('KeyU') && this.hurt && this.dressings <= 0) g.hud.toast('No bandages left');
-    const was = this.dressing, aid = this.dressing = input.down('KeyU') && this.canDress() && this.reloadT <= 0 && !this.coinAim && !this.fragAim;
+    if (input.hit('KeyI') && this.cracked && this.plates <= 0) g.hud.toast('No plates left');
+    for (const k in FIX) if (input.hit(FIX[k])) { const again = this.fix === k && this.fixGo; this.useT = 0; this.fix = again ? null : k; this.fixT = g.time; this.fixGo = false; }
+    if (this.fix && !this.fixGo && !input.down(FIX[this.fix])) { if (g.time - this.fixT < TAP) this.fixGo = true; else this.fix = null; }
+    if (this.fix && (input.mPressed.l || input.mPressed.r || !(this.fix === 'bandage' ? this.canDress() : this.canPlate()))) this.fix = null;
+    const was = this.dressing, aid = this.dressing = this.fix && this.reloadT <= 0 && !this.coinAim && !this.fragAim ? this.fix : false; // (which of the two)
     if (aid !== was) { this.useT = 0; if (!aid) { this.equip = 0; this.fireCd = Math.max(this.fireCd, 0.28); } }
     const adsWanted = input.mouse.r && held && held.kind === 'weapon' && !this.fragAim && !this.drag && !aid;
     if (this.sprinting && input.mouse.l && !this.overShoulder) this.fireCd = Math.max(this.fireCd, 0.16); // bring the gun up first
@@ -1246,29 +1255,22 @@ export class Player extends Actor {
       // (no spinner for a reload: the hands say it all)
     }
 
-    // consumables
-    if (aid || (held && held.kind === 'heal')) {
-      const h = aid ? HEALS.bandage : HEALS[held.id], can = aid || (held.count > 0 && this.shield < h.cap);
-      if ((aid || input.mouse.l) && can && this.kneelFor()) {
-        // a rustle of cloth or a gulp at a steady beat
-        const beat = Math.floor(this.useT / 0.45);
-        this.useT += dt;
-        if (Math.floor(this.useT / 0.45) !== beat) {
-          if (h.type === 'hp') g.audio.cloth();
-          else if (this.useT / h.time > 0.28 && this.useT / h.time < 0.9) g.audio.gulp();
-        }
-        g.hud.progress('', this.useT / h.time); // the hands show what is being done
-        if (this.useT >= h.time) {
-          if (h.type === 'hp') this.model.heal.keepT = 15; // the bandage stays on for a while
-          if (h.type === 'hp') this.health = h.cap; // one dressing, back to full health
-          else this.shield = Math.min(h.cap, this.shield + h.amount);
-          if (aid) this.dressings--; else held.count--;
-          this.useT = 0;
-          g.audio.heal();
-        }
-      } else {
-        if (input.mPressed.l && !can) g.hud.toast(held.count <= 0 ? `No ${h.name.toLowerCase()} left` : 'Your plates are intact');
-        this.useT = 0;
+    // a dressing or a plate going on
+    if (aid && this.kneelFor()) {
+      const h = HEALS[aid];
+      // a rustle of cloth or a gulp at a steady beat
+      const beat = Math.floor(this.useT / 0.45);
+      this.useT += dt;
+      if (Math.floor(this.useT / 0.45) !== beat) {
+        if (h.type === 'hp') g.audio.cloth();
+        else if (this.useT / h.time > 0.28 && this.useT / h.time < 0.9) g.audio.gulp();
+      }
+      g.hud.progress('', this.useT / h.time); // the hands show what is being done
+      if (this.useT >= h.time) {
+        if (h.type === 'hp') { this.model.heal.keepT = 15; this.health = h.cap; this.dressings--; } // one dressing, back to full health; it stays on for a while
+        else { this.shield = Math.min(h.cap, this.shield + h.amount); this.plates--; }
+        this.useT = 0; this.fix = null; // (each is asked for by itself)
+        g.audio.heal();
       }
     } else this.useT = 0;
 
@@ -1352,16 +1354,11 @@ export class Player extends Actor {
       this.dressings += add; it.count -= add; if (it.count <= 0) g.loot.remove(gi);
       g.audio.pickup(); return;
     }
-    if (it.kind === 'heal') {
-      const ex = this.inv.find((x) => x && x.kind === 'heal' && x.id === it.id);
-      if (ex) {
-        const add = Math.min(HEALS[it.id].max - ex.count, it.count);
-        if (add <= 0) { g.hud.toast('Stack is full'); return; }
-        ex.count += add; it.count -= add;
-        if (it.count <= 0) g.loot.remove(gi);
-        g.audio.pickup();
-        return;
-      }
+    if (it.id === 'shield_s') {
+      const add = Math.min(HEALS.shield_s.max - this.plates, it.count);
+      if (add <= 0) { g.hud.toast('Carrying all the plates you can'); return; }
+      this.plates += add; it.count -= add; if (it.count <= 0) g.loot.remove(gi);
+      g.audio.pickup(); return;
     }
     const idx = this.inv.indexOf(null);
     if (idx < 0) { g.hud.toast('Already carried'); return; } // the kit is fixed: everything has its slot

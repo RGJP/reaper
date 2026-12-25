@@ -115,7 +115,7 @@ export class HUD {
       if (!it) { html += `<div class="slot empty ${sel}" data-i="${i}"><span class="k">${i + 1}</span></div>`; return; }
       const r = RARITY[itemRarity(it)];
       const icon = it.kind === 'weapon' ? (ICONS[it.id] || ICONS.ar) : ICONS[it.id];
-      const n = it.kind === 'heal' ? it.count : it.kind === 'throw' ? pl.throwCount(it.id) : it.kind === 'coin' ? '∞' : null;
+      const n = it.kind === 'throw' ? pl.throwCount(it.id) : it.kind === 'coin' ? '∞' : null;
       const cnt = n != null ? `<span class="cnt">${n}</span>` : '';
       const key = i < 9 ? i + 1 : ['0', '-', '='][i - 9];
       html += `<div class="slot ${sel}${n === 0 ? ' out' : ''}" data-i="${i}" style="--rc:${r.color}"><span class="k">${key}</span><div class="ic">${icon}</div>${cnt}</div>`;
@@ -133,12 +133,15 @@ export class HUD {
     setStyle(this.el.shieldBar, 'width', `${pl.shield}%`);
     setStyle(this.el.shieldTrail, 'width', `${pl.shield}%`);
     setText(this.el.shieldTxt, Math.ceil(pl.shield));
-    // hurt at all: a pulsing red tag beside the bars until a dressing goes on
-    if (!this.el.bleed) { this.el.bleed = document.createElement('div'); this.el.bleed.id = 'bleed'; document.getElementById('vitals').appendChild(this.el.bleed); }
-    // (it is the button too: held down, by a finger or with U, it winds one on, and fills as it goes)
-    const can = pl.canDress(), on = pl.dressing && pl.useT > 0, bl = !pl.hurt ? '' : on ? 'APPLYING BANDAGE' : `INJURED${can ? ` <i>${TOUCH ? 'hold' : 'hold <b>U</b>'} to apply bandage</i> <em>${pl.dressings}</em>` : pl.dressings ? '' : ' <i>no bandages left</i>'}`;
+    // over the item bar, side by side: a red tag while he is hurt at all, until a dressing goes on; an orange one while a plate is broken
+    if (!this.el.bleed) { this.el.bleed = document.createElement('div'); this.el.bleed.id = 'bleed'; this.el.plate = document.createElement('div'); this.el.plate.id = 'plate'; const t = document.createElement('div'); t.id = 'tags'; t.append(this.el.bleed, this.el.plate); document.getElementById('vitals').appendChild(t); }
+    // (they are the buttons too: tapped or held, or with U and I, it goes on, and the tag fills as it does)
+    const can = pl.canDress(), on = pl.dressing === 'bandage' && pl.useT > 0, bl = !pl.hurt ? '' : on ? 'APPLYING BANDAGE' : `INJURED${can ? ` <i>press ${TOUCH ? '' : '<b>U</b> '}to apply bandage</i> <em>${pl.dressings}</em>` : pl.dressings ? '' : ' <i>no bandages left</i>'}`;
     setHTML(this.el.bleed, bl); setStyle(this.el.bleed, 'display', bl ? 'block' : 'none');
     this.el.bleed.classList.toggle('can', can); this.el.bleed.classList.toggle('on', on); if (bl) this.el.bleed.style.setProperty('--k', `${on ? Math.min(100, pl.useT / HEALS.bandage.time * 100).toFixed(1) : 0}%`);
+    const put = pl.canPlate(), going = pl.dressing === 'shield_s' && pl.useT > 0, pt = !pl.cracked ? '' : going ? 'REPLACING PLATE' : `BROKEN PLATE${put ? ` <i>press ${TOUCH ? '' : '<b>I</b> '}to replace</i> <em>${pl.plates}</em>` : pl.plates ? '' : ' <i>no plates left</i>'}`;
+    setHTML(this.el.plate, pt); setStyle(this.el.plate, 'display', pt ? 'block' : 'none');
+    this.el.plate.classList.toggle('can', put); this.el.plate.classList.toggle('on', going); if (pt) this.el.plate.style.setProperty('--k', `${going ? Math.min(100, pl.useT / HEALS.shield_s.time * 100).toFixed(1) : 0}%`);
 
     this.renderHotbar(pl);
     if (!TOUCH) { const n = pl.alive ? g.campaign.c4.count : 0; if (!this.el.deto) { this.el.deto = document.createElement('div'); this.el.deto.id = 'deto'; document.getElementById('hud').appendChild(this.el.deto); } setHTML(this.el.deto, `<b>K</b> DETONATE <i>${n}</i>`); setStyle(this.el.deto, 'display', n ? 'block' : 'none'); }
@@ -153,8 +156,6 @@ export class HUD {
       const low = held.mag <= Math.ceil(WEAPONS[held.id].mag * 0.25) ? ' low' : '';
       const fm = `<em class="fm">${CALIBRES[WEAPONS[held.id].cal].name}${WEAPONS[held.id].auto ? ' · ' + (held.semi ? 'SEMI' : 'AUTO') : ''}</em>`;
       setHTML(this.el.ammo, `<span class="mag${low}">${held.mag}</span><span class="res">/ ${pl.res[WEAPONS[held.id].cal]}</span><div class="wname" style="color:${RARITY[0].color}">${itemName(held)} ${fm}</div>`);
-    } else if (held && held.kind === 'heal') {
-      setHTML(this.el.ammo, `<span class="mag">${held.count}</span><div class="wname" style="color:${RARITY[itemRarity(held)].color}">${HEALS[held.id].name}</div>`);
     } else if (held && held.id === 'c4') {
       const n = g.campaign.c4.count; setHTML(this.el.ammo, `<span class="mag">${pl.c4s}</span><div class="wname">C4 · ${n ? `${n} planted` : 'sticks to anything'}</div>`);
     } else if (held && held.kind === 'throw') {

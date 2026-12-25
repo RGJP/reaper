@@ -107,8 +107,8 @@ export class TouchControls {
     // the minimap opens the map (a tap on the open map closes it: TacMap.press)
     if (!hud.mapOpen && !this.g.recon.busy && hit(document.getElementById('minimap'))) { this.tap('KeyM'); return; }
     if (!hud.mapOpen && !this.g.recon.busy) {
-      // the INJURED tag: a finger held on it puts a bandage on
-      if (hit(hud.el.bleed, 8)) { this.aimOn = false; this.ptr.set(e.pointerId, { kind: 'aid', t: performance.now() }); this.press('KeyU'); return; }
+      // the INJURED and BROKEN PLATE tags: a finger on one, tapped or held, puts a bandage or a new plate on
+      for (const [el, k] of [[hud.el.bleed, 'KeyU'], [hud.el.plate, 'KeyI']]) if (hit(el, 3)) { this.aimOn = false; this.ptr.set(e.pointerId, { kind: 'aid', key: k, t: performance.now() }); this.press(k); return; }
       for (const s of document.querySelectorAll('#hotbar .slot[data-i]')) if (hit(s)) { this.tap(SLOT_KEYS[+s.dataset.i]); return; }
       if (hit(document.getElementById('bikeAb'))) { this.tap('KeyB'); return; }
       if (hit(document.querySelector('.objective'), 10)) { this.tap('KeyJ'); return; }
@@ -138,13 +138,10 @@ export class TouchControls {
     btn.classList.add('dn');
     const p = { kind: 'btn', name, lx: e.clientX, ly: e.clientY, t: performance.now() };
     this.ptr.set(e.pointerId, p);
-    // a plate in hand: USE puts it on (held down, like the trigger on a desktop),
-    // unless there is something right here to pick up or open
-    if (name === 'use' && this.healing()) { p.heal = true; i.mouse.l = true; i.mPressed.l = true; return; }
     // FIRE with a grenade or the spent case in hand throws it, the same as holding a finger on the screen: held
     // down it draws the arc (and dragging turns it), let go it flies. The hotbar is for going back to a gun.
     if (a.mouse && this.throwing()) { p.throw = true; i.mouse.l = true; i.mPressed.l = true; return; }
-    // FIRE or AIM with a plate in hand, AIM with a grenade: back to the last gun, and straight on with it
+    // AIM with a grenade in hand: back to the last gun, and straight on with it
     const swapped = (a.mouse || a.aim) && this.onFoot() && this.g.player.toGun();
     if (swapped && a.mouse) this.g.player.fireCd = 0; // no equip pause: the round goes when the button is pressed
     if (a.mouse) { i.mouse.l = true; i.mPressed.l = true; }
@@ -215,13 +212,13 @@ export class TouchControls {
     const p = this.ptr.get(e.pointerId); if (!p) return;
     this.ptr.delete(e.pointerId);
     const i = this.input;
-    if (p.kind === 'aid') { setTimeout(() => { if (![...this.ptr.values()].some((q) => q.kind === 'aid')) this.release('KeyU'); }, 60); return; }
+    if (p.kind === 'aid') { setTimeout(() => { if (![...this.ptr.values()].some((q) => q.kind === 'aid' && q.key === p.key)) this.release(p.key); }, 60); return; }
     if (p.kind === 'card') { if (!p.moved && !p.board) this.tap('KeyJ'); else if (!p.moved && e.type === 'pointerup' && this.g.hud.mapOpen) this.g.hud.map.press(p.sx, p.sy); return; }
     if (p.kind === 'stick') { p.d = 0; this.applyStick(p); this.stick.classList.remove('on', 'run'); this.knob.style.transform = ''; return; }
     if (p.kind === 'map') { const m = this.g.hud.map; if (!p.drag && e.type === 'pointerup') m.lift(); else m.letGo(); return; }
     if (p.kind === 'look') {
       clearTimeout(p.timer);
-      if (p.throw) { setTimeout(() => { if (![...this.ptr.values()].some((q) => q.name === 'fire' || q.heal || q.throw)) i.mouse.l = false; }, 30); return; }
+      if (p.throw) { setTimeout(() => { if (![...this.ptr.values()].some((q) => q.name === 'fire' || q.throw)) i.mouse.l = false; }, 30); return; }
       // in the sights, a tap anywhere on the look side fires one shot
       if (p.ads && !p.drag && performance.now() - p.t < 300 && this.aimOn && this.g.player.fp) { i.dx -= p.ax || 0; i.dy -= p.ay || 0; this.tapFire(); }
       return;
@@ -230,7 +227,7 @@ export class TouchControls {
     clearTimeout(p.timer);
     // a quick tap still has to last one frame, or a full-auto trigger never sees it
     const later = (f) => { const w = 60 - (performance.now() - p.t); if (w > 0) setTimeout(f, w); else f(); };
-    if (a.mouse || p.heal) later(() => { if (![...this.ptr.values()].some((q) => q.name === 'fire' || q.heal || q.throw)) i.mouse.l = false; });
+    if (a.mouse) later(() => { if (![...this.ptr.values()].some((q) => q.name === 'fire' || q.throw)) i.mouse.l = false; });
     else if (a.hold) later(() => this.release(a.hold));
   }
 
@@ -248,11 +245,6 @@ export class TouchControls {
   throwing() {
     const pl = this.g.player, h = pl.held();
     return !!h && (h.kind === 'throw' || h.kind === 'coin') && pl.mode === 'ground' && !pl.riding && !this.g.recon.busy && !this.g.hud.mapOpen;
-  }
-
-  healing() {
-    const pl = this.g.player, h = pl.held();
-    return !!h && h.kind === 'heal' && !pl.riding && !this.g.recon.busy && !this.ctx.includes('can-use');
   }
 
   tapFire() {
@@ -288,12 +280,12 @@ export class TouchControls {
     if (!show) return;
     const pl = g.player, map = g.hud.mapOpen, drone = g.recon.busy, ride = !!pl.riding;
     const held = pl.held();
-    if (map || drone || ride || pl.swimming || !held || held.kind !== 'weapon') this.aimOn = false; // sights are for guns: a spent case or a dressing in hand drops them
+    if (map || drone || ride || pl.swimming || !held || held.kind !== 'weapon') this.aimOn = false; // sights are for guns: a spent case in hand drops them
     i.mouse.r = this.aimOn;
     const raw = g.hud.promptRaw || '';
     const ctx = (map ? 'map ' : drone ? (g.recon.drone.on ? 'drone ' : 'drone away ') : ride ? (pl.ride.heli ? 'ride heli ' : 'ride ') : 'foot ')
       + (/<b>(Hold )?E<\/b>/.test(raw) ? 'can-use ' : '') + (/<b>G<\/b>/.test(raw) ? 'can-grab ' : '') + (/Knock out/.test(raw) ? 'can-ko ' : /Middle mouse/.test(raw) && /Drag/.test(raw) ? 'can-seize ' : '') + (/Middle mouse/.test(raw) ? 'can-knife ' : '')
-      + (pl.swimming ? 'swim ' : '') + (g.optic && g.optic !== 'off' ? 'nods-on ' : '') + (held && held.kind === 'heal' ? 'heal ' : '') + (this.throwing() ? 'to-throw ' : '') + (this.aimOn ? 'aiming ' : '') + (g.mate && g.mate.on ? 'has-mate ' : '') + (g.mate && g.mate.on && g.mate.amb ? `amb amb-${g.mate.amb.state} ` : '') + (g.recon.inSights ? 'on-target ' : '') + (g.mate && g.mate.on && g.mate.held ? 'has-mark ' : '') + (pl.prone ? 'prone ' : pl.crouch ? 'low ' : '')
+      + (pl.swimming ? 'swim ' : '') + (g.optic && g.optic !== 'off' ? 'nods-on ' : '') + (this.throwing() ? 'to-throw ' : '') + (this.aimOn ? 'aiming ' : '') + (g.mate && g.mate.on ? 'has-mate ' : '') + (g.mate && g.mate.on && g.mate.amb ? `amb amb-${g.mate.amb.state} ` : '') + (g.recon.inSights ? 'on-target ' : '') + (g.mate && g.mate.on && g.mate.held ? 'has-mark ' : '') + (pl.prone ? 'prone ' : pl.crouch ? 'low ' : '')
       + (held && held.kind === 'weapon' && WEAPONS[held.id].mag3 ? 'has-mag ' : '') + ((pl.flip ? pl.flip.to : pl.magOn) ? 'mag-on ' : '') + (g.campaign.c4.count ? 'has-c4 ' : '') + (held && held.id === 'c4' ? 'c4 ' : '');
     { const n = g.campaign.c4.count; if (n && n !== this.c4n) this.btn.deto.dataset.n = n; this.c4n = n; }
     if (g.optic && g.optic !== 'off') { // what the gain stands at, and which way it can still go

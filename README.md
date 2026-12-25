@@ -29,8 +29,8 @@ when nobody has for eight seconds. In such a fight he uses his MK18, and then he
   (PageUp / PageDown on the M4A1 and MK14). The crack of a near miss, and the report of a distant shot,
   arrive at the speed of sound.
 - **Armour and wounds**: a plate carrier stops most of a round to the chest and cracks as it does.
-  Whatever gets through is put right by a bandage: hold the INJURED tag (or U).
-  Swap in spare plates (slot 5). Plates cover the torso only: a leg hit does less damage but gets
+  Whatever gets through is put right by a bandage: tap the INJURED tag (or U).
+  Swap in spare plates with the BROKEN PLATE tag (or I). Plates cover the torso only: a leg hit does less damage but gets
   through. A nearby blast leaves you dazed
   and deafened for a few seconds. The fallen leave blood on the ground, and guards who find it search.
 - **Loadout**: one primary (chosen in Settings, or swapped at a bivouac) and a sidearm. Pick up an
@@ -120,8 +120,8 @@ npm run preview  # serve the production build
 | Key | Action |
 | --- | --- |
 | WASD / Mouse | move / look |
-| 1–4 / 5 / 6–8 / 9 / 0 | guns / armour plate / grenades / C4 / spent case |
-| U (hold) | apply a bandage when injured |
+| 1–4 / 5–7 / 8 / 9 | guns / grenades / C4 / spent case |
+| U / I | apply a bandage when injured / replace a broken plate (tap, or hold) |
 | Z | fire selector (semi / full auto) |
 | PageUp / PageDown | sight zero for range (rifle and DMR) |
 | L | night vision / thermal / off |

@@ -753,7 +753,7 @@ export class Audio {
   land() { if (this.ctx) this._noise(this.master, this.ctx.currentTime, 0.1, 250, 1, 0.35); }
   // boots, on whatever is underfoot: snow up the mountain, boards or concrete on a structure, else earth and grass
   step(pos) {
-    if (!this.ctx) return;
+    if (!this.ctx || (this.game && this.game.stage && this.game.stage.cast)) return; // (none behind the start screen, where the garrison goes about its rounds)
     const { node, gain } = this._out(pos); if (gain < 0.1) return;
     const p = pos || this.listener, w = this.game && this.game.world;
     let s = 'grass';
