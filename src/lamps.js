@@ -81,6 +81,7 @@ export class Lamps {
     const pools = [], poolUv = [];
     LIGHT_MATS.add(poolMat);
     this.group = new THREE.Group(); g.scene.add(this.group);
+    const still = (this.beams = new THREE.Group()); this.group.add(still); // (nothing to be drawn, only where the lights are and which are lit: Torches. Placed once, and left out of the draw: skyline.js)
     for (const l of this.list) {
       const fx = -Math.sin(l.yaw), fz = -Math.cos(l.yaw), reach = (l.y - W.floorAt(l.x, l.z)) * 1.3;
       const rx = Math.cos(l.yaw), rz = -Math.sin(l.yaw), cs = Math.cos(TILT), sn = Math.sin(TILT), ax = [fx * cs, -sn, fz * cs], up = [fx * sn, cs, fz * sn];
@@ -93,7 +94,7 @@ export class Lamps {
         }
         I.push(b, b + 2, b + 1, b, b + 3, b + 2, b, b + 1, b + 2, b, b + 2, b + 3);
       }
-      const b = beam({ haze: 4, spread: 0.75, w: 0.5, range: 60, angle: 0.95, power: 95, bright: 0.16, late: 22, bare: true }); b.position.set(l.x, l.y, l.z); b.lookAt(l.x + fx * reach, W.floorAt(l.x + fx * reach, l.z + fz * reach), l.z + fz * reach); b.rotateY(Math.PI); this.group.add(b); l.beam = b;
+      const b = beam({ haze: 4, spread: 0.75, w: 0.5, range: 60, angle: 0.95, power: 95, bright: 0.16, late: 22, bare: true }); b.position.set(l.x, l.y, l.z); b.lookAt(l.x + fx * reach, W.floorAt(l.x + fx * reach, l.z + fz * reach), l.z + fz * reach); b.rotateY(Math.PI); still.add(b); l.beam = b;
       clipBeam(b, g.physics); // they never move: cut short once, at whatever is in the way
       l.px = l.x + fx * reach; l.pz = l.z + fz * reach; l.pr = l.pr0 = 7.5;
       // the pool of light on the ground, only if the light gets down to it (not through a roof or a wall)
@@ -112,6 +113,7 @@ export class Lamps {
     this.k = new Float32Array(n * 4).fill(1);
     const mk = (p, a, x, mat, order) => { const q = new THREE.BufferGeometry(), F = (d, w) => new THREE.Float32BufferAttribute(d, w); q.setAttribute('position', F(p, 3)); q.setAttribute('at', F(a, 3)); q.setAttribute('ax', F(x, 3)); q.setAttribute('k', this.ka || (this.ka = new THREE.BufferAttribute(this.k, 1))); q.setIndex(I); const m = new THREE.Mesh(q, mat); m.frustumCulled = false; m.renderOrder = order; LIGHT_MATS.add(mat); this.group.add(m); };
     mk(P, A, X, panelMat(), 0); mk(GP, GA, GX, glareMat(), 64);
+    still.updateWorldMatrix(true, true); still.updateMatrixWorld = () => {};
     this.built = true;
     for (const l of this.list) if ((l.heads !== undefined && l.heads < 3) || (l.poi && l.poi.power === false)) this.refresh(l);
   }

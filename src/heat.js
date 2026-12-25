@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { glow, hot } from './hulk.js';
 import { vertexMat } from './merge.js';
 
+const NONE = new THREE.Matrix4().makeScale(0, 0, 0), _c = new THREE.Color();
 const BURNT = 240; // and for a burnt-out aircraft
 const COOL = 75; // seconds for a stopped generator to fade to the warmth of the ground
 
@@ -71,15 +72,20 @@ export class Heat {
       this.items.push({ kind: 'gen', gn, obj: grp, m, k: 1 });
     }
     { const o = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), running(1)); o.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(72).fill(1), 3)); o.visible = false; this.group.add(o); } // (so that its shader is made while the game loads)
-    // the lights: a floodlight's head, a ceiling tube, a bulb
+    // the lights: a floodlight's head, a ceiling tube, a bulb. There are hundreds on the island, so all the boxes are one
+    // draw and all the bulbs another, each light with a place and a warmth of its own.
+    const box = [], ball = [];
     for (const f of L ? L.fixed : []) {
-      const m = mat(); let geo, at;
-      if (f.kind === 'flood') { geo = new THREE.BoxGeometry(f.h.x * 2.1, f.h.y * 2.1, f.h.z * 2.1); at = f.c; }
-      else if (f.kind === 'bulb') { geo = new THREE.SphereGeometry(f.br * 1.25, 10, 8); at = f.at; }
-      else if (f.kind === 'tube') { geo = new THREE.BoxGeometry(f.cover[0] * 1.05, 0.05, f.cover[2] * 1.05); at = f.at; }
-      else continue;
-      const o = new THREE.Mesh(geo, m); o.position.copy(at); o.rotation.y = f.yaw || 0; this.group.add(o);
-      this.items.push({ kind: 'light', f, obj: o, m, k: 1 });
+      if (f.kind === 'flood') box.push([f, f.c, f.h.x * 2.1, f.h.y * 2.1, f.h.z * 2.1]);
+      else if (f.kind === 'bulb') ball.push([f, f.at, f.br * 1.25, f.br * 1.25, f.br * 1.25]);
+      else if (f.kind === 'tube') box.push([f, f.at, f.cover[0] * 1.05, 0.05, f.cover[2] * 1.05]);
+    }
+    for (const [list, geo] of [[box, new THREE.BoxGeometry(1, 1, 1)], [ball, new THREE.SphereGeometry(1, 10, 8)]]) {
+      if (!list.length) continue; const all = new THREE.InstancedMesh(geo, mat(), list.length); all.frustumCulled = false; this.group.add(all);
+      list.forEach(([f, at, x, y, z], i) => {
+        const o = new THREE.Object3D(); o.position.copy(at); o.rotation.y = f.yaw || 0; o.scale.set(x, y, z); o.updateMatrix(); all.setMatrixAt(i, o.matrix); all.setColorAt(i, _c.setRGB(1, 1, 1));
+        this.items.push({ kind: 'light', f, all, i, at: o.matrix, k: 1, said: 1 });
+      });
     }
   }
   // the power of the base a light belongs to (a floodlight's from its lamp, the rest from their building)
@@ -107,7 +113,11 @@ export class Heat {
         want = gn.poi.power === false ? 0 : 1;
         it.k += (want - it.k) * Math.min(1, step / (want ? 4 : COOL) * 3); // warms in seconds, cools over a minute or so
       } else if (it.kind === 'hulk') { const c = 0.12 + 0.88 * (1 - (g.time - it.h.at) / BURNT) ** 1.5; it.m.color.setRGB(c, c, c); continue; }
-      else { want = this.lit(it.f) ? 1 : 0; it.k += (want - it.k) * Math.min(1, step * 0.6); }
+      else {
+        want = this.lit(it.f) ? 1 : 0; it.k += (want - it.k) * Math.min(1, step * 0.6); if (Math.abs(it.k - want) < 0.002) it.k = want;
+        if (it.k === it.said) continue; const shown = it.k > 0.06, c = 0.28 + 0.72 * it.k, A = it.all; if (shown !== it.said > 0.06) { A.setMatrixAt(it.i, shown ? it.at : NONE); A.instanceMatrix.needsUpdate = true; }
+        A.setColorAt(it.i, _c.setRGB(c, c, c)); A.instanceColor.needsUpdate = true; it.said = it.k; continue;
+      }
       it.obj.visible = it.k > 0.06;
       // white-hot running; through grey as it cools (the sight's palette is grey-scale)
       const c = 0.28 + 0.72 * it.k; it.m.color.setRGB(c, c, c);

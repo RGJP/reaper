@@ -128,6 +128,7 @@ export class Skyline {
       if (gap >= N) { m.geometry.setDrawRange(0, m.userData.whole); put.push(m); continue; }
       const a = gap ? (end + 1) % N : 0, z = a + N - gap - 1, to = L[z % N].to + (z >= N ? m.userData.whole : 0); m.geometry.setDrawRange(L[a].from, to - L[a].from);
     }
+    { const L = g.campaign.lamps; if (L.beams && L.group.visible) put.push(L.beams); }
     const thing = (o, p, r, h) => { if (o.visible && this.hides(p.x - r, p.x + r, p.z - r, p.z + r, p.y + h)) put.push(o); };
     // (a man well out of the picture is left out whole, or three.js goes through his every bone and buckle to find that none of it shows)
     const man = (b) => { if (!all && b.out) { if (b.model.root.visible) put.push(b.model.root); } else if (!(b.lamp && b.lamp.visible)) thing(b.model.root, b.pos, 1.3, 2.3); }; // (the light of his torch is drawn apart: torch.js)
