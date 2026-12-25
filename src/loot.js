@@ -94,7 +94,20 @@ export class Loot {
       this.spawnItem(it, s, 0.4);
       if (it.kind === 'weapon') this.spawnItem(ammoFor(it.id), s, 1.4);
     }
-    for (const c of W.chestSpots) if (c.sure || rng() < 0.75) this.addChest(c.pos, c.rot);
+    for (const c of W.chestSpots) if (c.sure || rng() < 0.75) this.addChest(this.openSpot(c.pos), c.rot);
+  }
+
+  // The nearest place to a crate's spot that nothing stands on: things put down after it (a log pile, a desk) may have taken it.
+  // It stays on the same floor, and on the same side of a building's walls.
+  openSpot(p) {
+    const P = this.g.physics, W = this.g.world, free = (x, z, y) => !P.blockedAt(x, z, y, 0.55);
+    if (free(p.x, p.z, p.y)) return p;
+    const inside = (x, z) => W.houses.find((h) => x > h.minX && x < h.maxX && z > h.minZ && z < h.maxZ && p.y > h.y0 - 0.5 && p.y < h.y0 + 3), room = inside(p.x, p.z);
+    for (let r = 0.3; r < 4; r += 0.3) for (let i = 0; i < 16; i++) {
+      const a = i * Math.PI / 8, x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r, y = P.groundAt(x, z, p.y + 0.6, 0.3);
+      if (Math.abs(y - p.y) < 0.5 && inside(x, z) === room && free(x, z, y)) return new THREE.Vector3(x, y, z);
+    }
+    return p;
   }
 
   addChest(pos, rot) {

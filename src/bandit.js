@@ -143,7 +143,7 @@ export class Friendlies {
   update(dt) {
     const g = this.g, pl = g.player; let p = null, bd = NEAR; for (const q of this.posts) { const d = Math.hypot(q.x - pl.pos.x, q.z - pl.pos.z); if (d < bd) { bd = d; p = q; } }
     // the oil rigs, once taken: theirs, from the first time the player is out of sight of them
-    for (const q of this.rigs) { const b = q.base, d = Math.hypot(q.x - pl.pos.x, q.z - pl.pos.z); if (!b.won || b === g.campaign.devBase) { q.held = false; continue; } if (!q.held) { if (d < FAR && g.time > 5) continue; q.held = true; } if (d < bd) { bd = d; p = q; } }
+    for (const q of this.rigs) { const b = q.base, d = Math.hypot(q.x - pl.pos.x, q.z - pl.pos.z); if (!b.won) { q.held = false; continue; } if (!q.held) { if (d < FAR && g.time > 5) continue; q.held = true; } if (d < bd) { bd = d; p = q; } }
     const H = this.here, far = H ? Math.hypot(H.x - pl.pos.x, H.z - pl.pos.z) : 1e9;
     if (p && p !== H) { this.recall(); this.set(p); } else if (H && !p && far > FAR) { for (const m of this.men) if (m.on) m.away(); this.here = null; this.near.length = 0; this.war = false; this.recall(); this.dueT = Math.max(this.dueT, rnd(...FIRST)); }
     if (!this.here) return;

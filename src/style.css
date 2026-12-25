@@ -372,14 +372,9 @@ html.touch .helihud { display: none !important; } /* on a phone the panel covers
 #pause .pz-pane[data-pane="dev"] { display: grid; grid-template-columns: 1fr; gap: 12px; align-content: start; }
 #pause .pz-pane[data-pane="dev"].hidden { display: none; }
 #pause #devPane { display: grid; gap: 12px; }
-#pause .dev-g h4 { margin: 0 0 8px; font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: #e0a63a; }
-#pause .dev-g h4 small { margin-left: 8px; letter-spacing: 0.5px; text-transform: none; color: #7d857c; }
 #pause .dev-g .pz-btn { padding: 8px 12px; font-size: 13px; }
 #pause .dev-g .pz-btn small { color: #7d857c; font-size: 11px; letter-spacing: 1px; text-transform: uppercase; }
 #pause .dev-g .dev-god.on small { color: #e0a63a; }
-#pause .dev > .dev-g:first-child, #pause .pz-pane > .dev-g { column-count: 2; column-gap: 10px; }
-#pause .dev > .dev-g:first-child h4, #pause .pz-pane > .dev-g h4 { column-span: all; }
-#pause .dev > .dev-g:first-child .pz-btn, #pause .pz-pane > .dev-g .pz-btn { break-inside: avoid; }
 
 /* the helicopter's gun sight: a small white dot with a thin black edge, right where the rounds land */
 #crosshair.box i, #crosshair.box .dot { display: none; }

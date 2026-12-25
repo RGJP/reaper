@@ -753,6 +753,7 @@ export class Player extends Actor {
     if (free) {
       if (input.hit('KeyB')) this.summonBike();
       if (input.hit('KeyO')) this.game.spawnBoat(); // an assault boat, on the nearest water
+      if (input.hit('KeyP') && !this.riding) this.game.spawnCar(); // an armoured 4x4
       if (input.hit('KeyH') && !this.riding) this.game.spawnHeli(); // a helicopter of your own, set down beside you
       SLOT_KEYS.forEach((k, i) => { if (input.hit(k)) this.select(i + 1); });
       // dev testing: 0 five times in quick succession toggles invincibility

@@ -137,7 +137,7 @@ npm run preview  # serve the production build
 | T | mark an enemy |
 | N / V | recon drone / suppressor |
 | R, 1-9 and 0, wheel | reload, switch slot |
-| B | summon motorbike |
+| B / P / O / H | motorbike / 4x4 / boat / helicopter brought to you |
 | M | map and missions (click a site: its mission; wheel: zoom) |
 | Esc | pause and settings |
 
@@ -155,7 +155,7 @@ On a touch screen the game shows its own controls (turn the device sideways):
 | Use | pick up, drive, hold to open (lights up when there is something to use) |
 | Knife, Grab | appear when a takedown or a body is in reach |
 | Hotbar, minimap, objective | tap a slot to switch, the minimap for the map (tap a site to activate its mission, pinch to zoom, drag to move, tap the map to close), the objective for the briefing |
-| ⋯ | drone, night vision, mark, motorbike, suppressor, fire mode, prone, shoulder, sight zero, next base, briefing |
+| ⋯ | drone, night vision, mark, motorbike, 4x4, boat, helicopter, suppressor, fire mode, prone, shoulder, sight zero, next base, briefing |
 
 The aim assist makes up for thumbs on a small screen. Raise the sights near an enemy and the view goes onto him
 and stays locked on as he moves, chest to head, recoil and shaky thumbs included; swipe away from him to let go.

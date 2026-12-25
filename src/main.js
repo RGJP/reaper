@@ -204,14 +204,14 @@ const CONTROL_GROUPS = [
   ['Movement', [['W A S D', 'move'], ['Space', 'jump · vault · climb'], ['Shift', 'sprint'], ['C / Ctrl', 'crouch'], ['X', 'prone'], ['In water', 'C dives · swim where you look · Space up'], ['Q', 'swap shoulder']]],
   ['Combat', [['LMB', 'fire · use item'], ['RMB', 'aim down sights'], ['Q / E', 'lean while aiming'], ['T', 'aiming: mark for your teammate · again: execute'], ['Y', 'clear the mark'], ['R', 'reload'], ['9 / K', 'C4 · detonate it'], ['Z', 'semi / full auto'], ['F', 'frag: hold to aim, release'], ['Mouse 3', 'knife takedown'], ['G', 'from behind: drag him off, again: knock out · drag a body']]],
   ['Recon & kit', [['Aim / drone', 'enemies get marked on the map'], ['N', 'recon drone'], ['G', 'drone: hold 2 s for air support, let go to cancel'], ['L', 'nods · thermal'], ['[ ]', 'their gain: darker · brighter'], ['1 – 4', 'rifle · SMG · DMR · pistol'], ['V', 'MK18 magnifier in / out'], ['H', 'helicopter beside you'], ['U', 'injured: hold to apply a bandage'], ['5', 'armour plate'], ['6 7 8', 'frag · smoke · flashbang'], ['9', 'C4: sticks to anything'], ['0', 'bullet casing: throw it to draw a guard']]],
-  ['Vehicles', [['E', 'interact · drive · fly'], ['B', 'call the motorbike'], ['O', 'boat on the nearest water'], ['Heli', 'mouse heading · Space / C up, down'], ['Chute', 'Space opens · A / D steer · W dive · S brake']]],
+  ['Vehicles', [['E', 'interact · drive · fly'], ['B', 'call the motorbike'], ['P', '4x4 beside you'], ['O', 'boat on the nearest water'], ['Heli', 'mouse heading · Space / C up, down'], ['Chute', 'Space opens · A / D steer · W dive · S brake']]],
   ['Interface', [['M', 'map · click a site to activate its mission, wheel to zoom'], ['J', 'mission briefing'], ['Esc', 'pause']]],
 ];
 // The same, for a touch screen.
 const TOUCH_GROUPS = [
   ['Movement', [['Left thumb', 'move: touch anywhere on the left'], ['Push out', 'past the ring to sprint'], ['▲', 'jump · vault · climb'], ['▼', 'crouch · again for prone · again to stand'], ['In water', '▼ dives · swim where you look · ▼ ▲ down, up']]],
   ['Combat', [['Right thumb', 'look: drag anywhere on the right'], ['Fire', 'hold to fire, drag to aim'], ['Detonate', 'sets off all the C4 planted'], ['Air support', 'in the drone: hold 2 s for mortars on the red circle, let go to cancel'], ['Aim', 'aim down sights on / off'], ['Mark', 'aiming: your teammate holds on him'], ['Exec', 'he shoots · so does firing yourself · ✕ clears it'], ['Reload', 'reload'], ['Knife', 'shows when a takedown is on']]],
-  ['Kit', [['Hotbar', 'tap a slot to switch'], ['Use', 'pick up · drive · hold to open · hold to put in an armour plate'], ['Injured', 'hold the tag to apply a bandage'], ['Drag', 'behind a man: take him by the neck, then knock him out'], ['Grab', 'drag a body'], ['2×', 'MK18 magnifier in / out'], ['Nods / Drone', 'under the minimap'], ['G− G+', 'nods on: darker · brighter, hold to run on'], ['⋯', 'bike, helicopter, boat, fire mode and the rest']]],
+  ['Kit', [['Hotbar', 'tap a slot to switch'], ['Use', 'pick up · drive · hold to open · hold to put in an armour plate'], ['Injured', 'hold the tag to apply a bandage'], ['Drag', 'behind a man: take him by the neck, then knock him out'], ['Grab', 'drag a body'], ['2×', 'MK18 magnifier in / out'], ['Nods / Drone', 'under the minimap'], ['G− G+', 'nods on: darker · brighter, hold to run on'], ['⋯', 'bike, 4x4, boat, helicopter, fire mode and the rest']]],
   ['Vehicles', [['Use', 'get in · get out'], ['Driving', 'left thumb: gas, reverse and steering · past the ring for full speed · ▲ brakes'], ['Helicopter', '▲ ▼ up, down · left thumb moves · right thumb turns'], ['Parachute', '▲ opens it · left thumb steers · push up to dive, pull down to brake']]],
   ['Interface', [['Minimap', 'tap for the map'], ['Map', 'tap a site to activate its mission, pinch to zoom, tap the map to close'], ['Objective', 'tap for the briefing'], ['II', 'pause']]],
 ];
@@ -652,23 +652,6 @@ class Game {
       });
     }
     document.getElementById('resumeBtn').addEventListener('click', () => this.lock());
-    // dev testing: drop beside a flyable helicopter (Camp Halberd's, or whichever is left)
-    document.getElementById('heliBtn').addEventListener('click', () => {
-      const C = this.campaign, hs = (C.helis || []).filter((h) => !h.dead);
-      const h = hs.find((x) => C.bases.find((b) => b.tasks.includes(x.task))?.name === 'Camp Halberd') || hs[0];
-      const pl = this.player;
-      if (!h) { this.hud.toast('No flyable helicopter left'); this.lock(); return; }
-      if (pl.riding) pl.dismount();
-      const rx = Math.cos(h.yaw), rz = -Math.sin(h.yaw), x = h.pos.x + rx * 3, z = h.pos.z + rz * 3;
-      pl.pos.set(x, this.physics.groundAt(x, z, h.pos.y + 2, 0.3), z); pl.vel.set(0, 0, 0);
-      pl.yaw = pl.bodyYaw = h.yaw + Math.PI / 2;
-      this.hud.toast(TOUCH ? 'Beside the helicopter: tap USE to fly' : 'Beside the helicopter: press E to fly', 3);
-      this.lock();
-    });
-    // dev testing: a flyable helicopter of your own, set down side-on a good way off so its rotor clears you
-    document.getElementById('heliSpawnBtn').addEventListener('click', () => { this.spawnHeli(); this.lock(); });
-    document.getElementById('boatSpawnBtn').addEventListener('click', () => { this.spawnBoat(); this.lock(); });
-    document.getElementById('carSpawnBtn').addEventListener('click', () => { this.spawnCar(); this.lock(); });
     // an assault boat of your own, on the nearest water with room for it
     this.spawnBoat = () => {
       const C = this.campaign, pl = this.player, W = this.world, P = this.physics; if (pl.riding) return;
@@ -683,7 +666,7 @@ class Game {
       }
       this.hud.toast('No water near enough for a boat');
     };
-    // an armoured 4x4 of your own, a few steps off on clear ground
+    // an armoured 4x4 of your own, a few steps off on clear ground (P)
     this.spawnCar = () => {
       const C = this.campaign, pl = this.player, W = this.world, P = this.physics; if (pl.riding) pl.dismount();
       for (let ring = 0; ring < 4; ring++) for (let i = 0; i < 12; i++) {
@@ -714,63 +697,19 @@ class Game {
       }
       if (!spot) { this.hud.toast('No clear ground for a helicopter here'); return; }
       // the last one spawned goes, unless someone is in it
-      if (this.devHeli && !this.devHeli.rider && !this.devHeli.dead) { const o = this.devHeli; o.dispose(); C.helis = C.helis.filter((h) => h !== o); C.vehicles = C.vehicles.filter((v) => v !== o); }
+      if (this.ownHeli && !this.ownHeli.rider && !this.ownHeli.dead) { const o = this.ownHeli; o.dispose(); C.helis = C.helis.filter((h) => h !== o); C.vehicles = C.vehicles.filter((v) => v !== o); }
       const pos = new THREE.Vector3(spot.x, P.groundAt(spot.x, spot.z, W.heightAt(spot.x, spot.z) + 6, 0.5), spot.z);
       const task = { kind: 'heli', done: true, dev: true, pos, yaw: spot.a + Math.PI / 2, mesh: new THREE.Group(), solids: [] }; // done already: not an objective
       const h = new Helicopter(this, task); h.park();
-      C.helis.push(h); C.vehicles.push(h); this.devHeli = h;
+      C.helis.push(h); C.vehicles.push(h); this.ownHeli = h;
       this.hud.toast(TOUCH ? 'Helicopter ready: walk up and tap USE to fly' : 'Helicopter ready: walk up and press E to fly', 3);
     };
-    // ---- dev: invincibility, and a drop near any place on the map ----
+    // ---- dev: invincibility, and nothing else ----
     const devPane = document.getElementById('devPane');
-    this.renderDev = () => {
-      const pl = this.player, C = this.campaign;
-      const baseRows = C.bases.map((b, i) => `<button class="pz-btn dev-go" data-base="${i}"><span>${b.name}</span><small>${b.cleared ? 'liberated' : b.won ? 'held again' : b.poi.type || ''}</small></button>`).join('');
-      const others = this.world.pois.map((p, i) => [p, i]).filter(([p]) => p.type !== 'base' && p.name);
-      const poiRows = others.map(([p, i]) => `<button class="pz-btn dev-go" data-poi="${i}"><span>${p.name}</span><small>${p.type || ''}</small></button>`).join('');
-      devPane.innerHTML = `<div class="sgroup dev-g"><h4>Player</h4><button class="pz-btn dev-god${pl.god ? ' on' : ''}" id="devGod"><span>Invincible: nothing can kill you</span><small>${pl.god ? 'ON' : 'OFF'}</small></button><button class="pz-btn" id="devSea"><span>Go to the ocean: on the west beach, facing the water</span><small>swim</small></button></div>`
-        + `<div class="sgroup dev-g"><h4>Bases <small>dropped outside, with that base's objectives active</small></h4>${baseRows}</div>`
-        + (poiRows ? `<div class="sgroup dev-g"><h4>Other places</h4>${poiRows}</div>` : '');
-    };
+    this.renderDev = () => { const god = this.player.god; devPane.innerHTML = `<div class="sgroup dev-g"><button class="pz-btn dev-god${god ? ' on' : ''}" id="devGod"><span>Invincible: nothing can kill you</span><small>${god ? 'ON' : 'OFF'}</small></button></div>`; };
     devPane.addEventListener('click', (e) => {
-      const btn = e.target.closest('button'); if (!btn) return;
-      const pl = this.player, C = this.campaign;
-      if (btn.id === 'devGod') { pl.god = !pl.god; if (pl.god) { pl.health = 100; pl.shield = 100; pl.wounds = 0; pl.legT = 0; } this.renderDev(); return; }
-      const drop = (x, z, y, yaw) => {
-        if (pl.riding) pl.dismount();
-        if (pl.drag) pl.dropBody();
-        pl.pos.set(x, this.physics.groundAt(x, z, y + 0.8, 0.3), z); pl.vel.set(0, 0, 0); pl.yaw = pl.bodyYaw = yaw; pl.pitch = 0;
-      };
-      if (btn.id === 'devSea') { // a few steps up the sand from the waterline, on open beach, well away from the bases
-        const W = this.world;
-        for (let i = 0; i < 60; i++) {
-          const z = 60 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 5; let x = -440; while (x > -HALF && W.coastAt(x, z) > 7) x -= 0.5;
-          const y = W.heightAt(x, z); if (W.inWater(x, z, y + 0.3) || W.lakeAt(x, z, 1.4) || this.physics.blockedAt(x, z, y, 1.5)) continue;
-          drop(x, z, y, Math.PI / 2); this.hud.toast('Walk straight in: over the waist you swim', 3); this.lock(); return;
-        }
-        this.hud.toast('No clear beach found'); return;
-      }
-      if (btn.dataset.base != null || btn.dataset.poi != null) { // to a site: its own objectives, there and then, unless it is the one the operation is at anyway
-        C.endTry(); const site = btn.dataset.base != null ? C.bases[+btn.dataset.base] : null; if (site && site !== C.current()) C.tryOut(site);
-      }
-      const b = btn.dataset.base != null ? C.bases[+btn.dataset.base] : null, poi = b ? b.poi : this.world.pois[+btn.dataset.poi];
-      if (!poi) return;
-      // a ring round the place: far enough out that nobody sees the arrival, on dry level ground, clear of
-      // every other base, starting on the side facing the middle of the island
-      const R = b ? (poi.half || poi.r || 40) + 95 : (poi.r || poi.half || 30) + 25, a0 = Math.atan2(-poi.z, -poi.x);
-      let spot = null;
-      for (let ring = 0; ring < (poi.sea ? 12 : 3) && !spot; ring++) for (let i = 0; i < 16 && !spot; i++) {
-        const a = a0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 8), r = R + ring * 25, x = poi.x + Math.cos(a) * r, z = poi.z + Math.sin(a) * r;
-        const y = this.world.heightAt(x, z);
-        if (this.world.inWater(x, z, y + 0.5) || this.physics.blockedAt(x, z, y, 1.2)) continue; // (nor on or in a tree or a rock)
-        if (Math.abs(this.world.heightAt(x + 2, z) - y) > 1.4 || Math.abs(this.world.heightAt(x, z + 2) - y) > 1.4) continue;
-        if (C.bases.some((o) => o !== b && Math.hypot(o.poi.x - x, o.poi.z - z) < (o.poi.half || 40) + 70)) continue;
-        spot = { x, z, y };
-      }
-      if (!spot) { this.hud.toast('No safe spot found near there'); return; }
-      drop(spot.x, spot.z, spot.y, Math.atan2(-(poi.x - spot.x), -(poi.z - spot.z)));
-            this.hud.toast(`${b ? b.name : poi.name}: ${Math.round(Math.hypot(poi.x - spot.x, poi.z - spot.z))} m ahead`, 3);
-      this.lock();
+      if (!e.target.closest('#devGod')) return; const pl = this.player;
+      pl.god = !pl.god; if (pl.god) { pl.health = 100; pl.shield = 100; pl.wounds = 0; pl.legT = 0; } this.renderDev();
     });
     document.querySelector('#pause .pz-tab[data-tab="dev"]').addEventListener('click', () => this.renderDev());
     document.getElementById('quitBtn').addEventListener('click', () => { this.campaign.store(); location.reload(); });

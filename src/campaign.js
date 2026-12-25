@@ -231,7 +231,7 @@ export class Campaign {
     this.bodies = []; this.groups = []; this.burning = []; this.frags = []; this.charges = []; this.chain = [];
     this.pathBudget = 2; this.tokens = new Map();
     const W = game.world;
-    // (in the order the opening mission and the developer menu go by; the player takes them as he likes)
+    // (in the order the opening mission goes by; the player takes them as he likes)
     this.bases = W.pois.filter((p) => p.base).map((p) => p.base).sort((a, b) => CHAIN.indexOf(a.poi.name) - CHAIN.indexOf(b.poi.name));
     for (const b of this.bases) {
       b.name = b.poi.name; b.won = save.cleared.includes(b.name); b.cleared = false; // won: taken once, for the operation. cleared: nobody there now (see reset)
@@ -526,12 +526,9 @@ export class Campaign {
     return null;
   }
   // The active mission: whichever site the player has picked on the map (missions.js), or none.
-  current() { return this.devBase || this.bases.find((b) => b.name === this.save.active && !b.cleared) || null; }
-  activate(b) { if (this.devBase && b) this.take(b); else { this.endTry(); this.save.active = b ? b.name : ''; } this.store(); }
+  current() { return this.bases.find((b) => b.name === this.save.active && !b.cleared) || null; }
+  activate(b) { this.save.active = b ? b.name : ''; this.store(); }
   fromSave(b) { const D = this.save.done || []; if (!b.won) for (const t of b.tasks) if (D.includes(`${b.name}:${t.kind}`)) { t.burnt = D.includes(`${b.name}:${t.kind}:burnt`); this.finish(t, true); } }
-  // From the developer menu: a site to be played now, out of its turn. Nothing done there goes into the save.
-  // (once it is cleared the next one follows, as in the operation: advance)
-  tryOut(b, ...done) { this.endTry(); this.take(b, ...done); }
   // The men of a rig that has been taken (t.secure: the decks that go with it): whose post is there.
   secured(b, s) { return !!s.slot && b.tasks.some((t) => t.secure && t.done && this.belongs(t, s)); }
   belongs(t, s) { const { x, z } = s.slot.at; return t.secure.some(([x0, x1, z0, z1]) => x > x0 - 1 && x < x1 + 1 && z > z0 - 1 && z < z1 + 1); }
@@ -547,8 +544,6 @@ export class Campaign {
       }
     }
   }
-  take(b, ...done) { this.devBase = b; (this.tried || (this.tried = new Set())).add(b); this.reset(b); for (const t of b.tasks) if (done.includes(t.kind)) this.finish(t, true); this.dismiss(b); }
-  endTry() { if (!this.devBase) return; this.devBase = null; const all = [...this.tried]; this.tried.clear(); for (const b of all) { this.reset(b); this.fromSave(b); this.dismiss(b); } }
   // The one the player is busy with: a site he is at and that is still held, active or not, or else the active one.
   focus() { const p = this.g.player.pos; return this.bases.find((b) => !b.cleared && Math.hypot(b.poi.x - p.x, b.poi.z - p.z) < b.poi.half + (b.won ? 60 : 12)) || this.current(); }
   // A site that has been taken does not stay empty: once the player is so far off that its guards would be asleep, and is
@@ -657,14 +652,14 @@ export class Campaign {
     if (silent) return;
     if (t.parts && t.parts.some((q) => !q.gone)) this.chain.push({ t, at: this.g.time + 0.55 });
     const g = this.g, b = this.bases.find((x) => x.tasks.includes(t));
-    if (!b.won && b !== this.devBase) { (this.save.done || (this.save.done = [])).push(`${b.name}:${t.kind}`); const h = t.home && !t.stolen && this.helis.find((q) => q.task === t); if (h && h.dead && h.pos.distanceTo(t.home) < 15) this.save.done.push(`${b.name}:${t.kind}:burnt`); this.store(); }
+    if (!b.won) { (this.save.done || (this.save.done = [])).push(`${b.name}:${t.kind}`); const h = t.home && !t.stolen && this.helis.find((q) => q.task === t); if (h && h.dead && h.pos.distanceTo(t.home) < 15) this.save.done.push(`${b.name}:${t.kind}:burnt`); this.store(); }
     const l = t.set && lines(b.name, b.tasks).find((q) => q.set === t.set); // (one of several: how many so far)
     g.hud.toast(l && !l.done ? t.secure ? `${t.short} secured: ${l.n} of ${l.of}` : `Aircraft destroyed: ${l.n} of ${l.of}` : `Objective complete: ${l ? l.label : t.label}`);
     this.advance();
   }
   // A site is cleared once everything there is done, whichever it is. Nothing takes its place: the next one is the player's to pick.
   advance() {
-    const g = this.g, D = this.devBase; if (D) { if (!D.cleared && D.tasks.every((x) => x.done)) { D.cleared = true; g.player.resupply(); if (D === this.bases[this.bases.length - 1]) { g.finishCampaign(); setTimeout(() => this.endTry(), 7000); } else { this.take(this.bases[this.bases.indexOf(D) + 1]); this.notify('debrief:' + D.name); } } return; }
+    const g = this.g;
     for (const b of this.bases) {
       if (b.cleared || !b.tasks.every((x) => x.done)) continue;
       const again = b.won; b.cleared = b.won = true; if (this.save.active === b.name) this.save.active = '';
