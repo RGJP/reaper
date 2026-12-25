@@ -684,7 +684,7 @@ const BUILD = {
     const mag = new THREE.Group(); mag.position.set(0, -0.182, 0.099);
     box(mag, 0.028, 0.13, 0.05, 0, 0.064, -0.012, '#3c3f43', -0.24); box(mag, 0.016, 0.006, 0.04, 0, 0.128, -0.03, '#b08d4a', -0.24);
     box(mag, 0.04, 0.011, 0.066, 0, -0.0115, 0, P); // floorplate
-    return { mag, bolt: slide, sight: [0, SIGHT, PZ(314)], relief: 0.42, butt: 0.7, muzzle: [0, 0, c1 - 0.011], port: [0.02, 0.008, 0.035], R: [0, -0.093, 0.095], L: IDLE, Lg: VERT, magHold: [0, -0.19, 0.1], boltHold: [0, 0.015, 0.075], boltTravel: 0.06, integral: true, pistol: true };
+    return { mag, bolt: slide, sight: [0, SIGHT, PZ(314)], relief: 0.42, butt: 0.7, muzzle: [0, 0, c1 - 0.011], port: [0.02, 0.008, 0.035], R: [0, -0.093, 0.095], L: IDLE, Lg: VERT, magHold: [0, -0.19, 0.1], boltHold: [0.006, -0.005, 0.075], boltTravel: 0.06, integral: true, pistol: true };
   },
 };
 
@@ -732,6 +732,8 @@ export const PISTOL_WRIST = new THREE.Vector3(0.016, -0.106, 0.215);
 const IDLE = [-0.24, -0.5, 0.16];
 // over the top of the receiver, palm down, two fingers hooked round the charging handle's latch
 const CH_GRIP = turned(0, 0, Math.PI * 0.92).multiply(turned(0.25, 0.3, 0));
+// over a pistol's slide from the left: the palm on its near side, the fingers across the top and down the far one
+const SLIDE_GRIP = turned(0, 0.35, 0).multiply(turned(0, 0, 0.65)).multiply(basis([1, 0, 0], [0, -1, 0], [0, 0, -1]));
 const Z6 = [0, 0, 0, 0, 0, 0];
 
 // sounds at fractions of the reload, played by the player. An empty gun has to be cocked again
@@ -740,7 +742,7 @@ const SOUNDS = {
   ar: [[0.18, 'magOut'], [0.61, 'magIn'], [0.635, 'seat']], arE: [[0.2, 'magOut'], [0.51, 'magIn'], [0.535, 'seat'], [0.71, 'chBack'], [0.762, 'chFwd']],
   smg: [[0.18, 'magOut'], [0.61, 'magIn']], smgE: [[0.2, 'magOut'], [0.5, 'magIn'], [0.75, 'rackBack'], [0.79, 'rackFwd']],
   sniper: [[0.18, 'magOut'], [0.61, 'magIn']],
-  pistol: [[0.18, 'magOut'], [0.61, 'magIn']], pistolE: [[0.18, 'magOut'], [0.58, 'magIn'], [0.715, 'chFwd']], sniperE: [[0.28, 'magOut'], [0.58, 'magIn'], [0.77, 'rackBack'], [0.83, 'rackFwd']],
+  pistol: [[0.18, 'magOut'], [0.61, 'magIn']], pistolE: [[0.18, 'magOut'], [0.48, 'magIn'], [0.655, 'rackBack'], [0.738, 'rackFwd']], sniperE: [[0.28, 'magOut'], [0.58, 'magIn'], [0.77, 'rackBack'], [0.83, 'rackFwd']],
 };
 export const reloadSounds = (id, empty) => SOUNDS[id + (empty ? 'E' : '')] || [];
 // when the spent magazine leaves the gun, on an empty reload
@@ -895,16 +897,17 @@ export class Gun {
       };
     }
     if (this.spec.pistol) {
-      // canted in, thumb the release, the old magazine falls (or is stripped and stowed), a fresh one
-      // from the pouch is pushed up the grip and slapped home; empty, the locked slide is then sent
-      const off = [POUCH[0] - M[0], POUCH[1] - M[1], POUCH[2] - M[2], 0.3];
+      // (only from empty: see tactical) canted in, thumb the release, the old magazine falls, a fresh one from the pouch is pushed up
+      // the grip and slapped home; then the hand comes round over the top of the locked slide, hauls it back and lets it fly
+      const off = [POUCH[0] - M[0], POUCH[1] - M[1], POUCH[2] - M[2], 0.3], CH = 2, W = T + 0.012; this.chGrip = true; // W: a little past where it is locked
       return {
-        gun: [[0, ...Z6], [0.1, 0.02, 0.04, -0.06, 0.32, 0.25, -0.3], [0.62, 0.02, 0.05, -0.06, 0.34, 0.25, -0.32], [0.66, 0.02, 0.06, -0.06, 0.38, 0.25, -0.3], [0.74, 0.01, 0.02, -0.04, 0.16, 0.12, -0.1], [0.9, ...Z6], [1, ...Z6]],
-        mag: [[0, 0, 0, 0, 0], [0.16, 0, 0, 0, 0], [0.22, 0, -0.1, 0.02, 0], [0.32, ...off], [0.4, ...off], [0.52, 0, -0.1, 0.02, 0], [0.6, 0, 0, 0, 0], [1, 0, 0, 0, 0]],
-        left: [[0, ...fore], [0.12, M[0] - 0.02, M[1] - 0.04, M[2], VERT], [0.16, M[0] - 0.02, M[1] - 0.04, M[2], VERT], [0.22, M[0], M[1] - 0.1, M[2] + 0.02, VERT], [0.32, ...pouch], [0.4, ...pouch], [0.52, M[0], M[1] - 0.1, M[2] + 0.02, VERT], [0.6, ...M, VERT], [0.64, M[0], M[1] - 0.03, M[2], VERT], [0.76, ...fore], [1, ...fore]],
-        away: [[0, 0], [0.22, 0], [0.32, 1], [0.4, 1], [0.52, 0], [1, 0]],
-        bolt: empty ? [[0, T], [0.7, T], [0.72, 0], [1, 0]] : [[0, 0]],
-        hidden: empty ? [DROP_AT.pistol, 0.32] : null,
+        gun: [[0, ...Z6], [0.1, 0.02, 0.04, -0.06, 0.32, 0.25, -0.3], [0.49, 0.02, 0.05, -0.06, 0.34, 0.25, -0.32], [0.52, 0.02, 0.065, -0.06, 0.38, 0.25, -0.3], [0.64, 0.02, 0.03, -0.07, 0.1, 0.28, 0.2], [0.73, 0.02, 0.025, -0.055, 0.14, 0.28, 0.2], [0.76, 0.02, 0.03, -0.075, 0.06, 0.26, 0.17], [0.92, ...Z6], [1, ...Z6]],
+        mag: [[0, 0, 0, 0, 0], [0.16, 0, 0, 0, 0], [0.2, 0, -0.1, 0.02, 0], [0.29, ...off], [0.34, ...off], [0.44, 0, -0.1, 0.02, 0], [0.5, 0, 0, 0, 0], [1, 0, 0, 0, 0]],
+        left: [[0, ...fore], [0.12, M[0] - 0.02, M[1] - 0.04, M[2], VERT], [0.16, M[0] - 0.02, M[1] - 0.04, M[2], VERT], [0.2, M[0], M[1] - 0.1, M[2] + 0.02, VERT], [0.29, ...pouch], [0.34, ...pouch], [0.44, M[0], M[1] - 0.1, M[2] + 0.02, VERT], [0.5, ...M, VERT], [0.53, M[0] - 0.02, M[1] - 0.03, M[2], VERT],
+          [0.59, B[0] - 0.13, B[1] - 0.02, B[2] + T, 1.6], [0.625, B[0] - 0.05, B[1] + 0.05, B[2] + T, CH], [0.65, B[0], B[1], B[2] + T, CH], [0.72, B[0], B[1], B[2] + W, CH], [0.735, B[0], B[1], B[2] + W, CH], [0.785, B[0] - 0.05, B[1] + 0.05, B[2] + W + 0.05, CH], [0.93, ...fore], [1, ...fore]],
+        away: [[0, 0], [0.2, 0], [0.29, 1], [0.34, 1], [0.44, 0], [1, 0]],
+        bolt: [[0, T], [0.65, T], [0.72, W], [0.735, W], [0.75, 0], [1, 0]],
+        hidden: [DROP_AT.pistol, 0.3],
       };
     }
     if (this.id === 'sniper') {
@@ -936,7 +939,8 @@ export class Gun {
     this.lastReload = reload;
     // how far into cocking over the top of the receiver (first person holds the gun lower and canted for it)
     this.charging = E && this.id === 'ar' && reload >= 0 ? ramp(0.58, 0.68, reload) * (1 - ramp(0.78, 0.9, reload)) : 0;
-    const hand = (x, y, z, g) => { this.left.position.set(x, y, z); if (g <= 1) this.left.quaternion.copy(FORE_GRIP).slerp(MAG_GRIP, g < 0 ? 0 : g); else this.left.quaternion.copy(MAG_GRIP).slerp(CH_GRIP, Math.min(1, g - 1)); };
+    this.racking = E && s.pistol && reload >= 0 ? ramp(0.5, 0.6, reload) * (1 - ramp(0.78, 0.92, reload)) : 0; // (his arm then comes in from the side: viewmodel.js)
+    const hand = (x, y, z, g) => { this.left.position.set(x, y, z); if (g <= 1) this.left.quaternion.copy(FORE_GRIP).slerp(MAG_GRIP, g < 0 ? 0 : g); else this.left.quaternion.copy(MAG_GRIP).slerp(s.pistol ? SLIDE_GRIP : CH_GRIP, Math.min(1, g - 1)); };
     hand(L[0], L[1], L[2], s.Lg || 0);
     // the magnifier: in line behind the holo or swung away to the side, snapping over on its hinge
     if (this.flipper) {
@@ -963,7 +967,7 @@ export class Gun {
       if (this.id === 'sniper' && E) this.boltHand(ramp(0.66, 0.74, reload) * (1 - ramp(0.83, 0.92, reload)), bolt);
     } else if (this.id === 'sniper' && shot < 0.09) bolt = Math.sin((shot / 0.09) * Math.PI) * T;
     else if (this.id === 'smg' && shot < 0.07) bolt = Math.sin((shot / 0.07) * Math.PI) * 0.03;
-    else if (this.spec.pistol && shot < 0.08) bolt = Math.sin((shot / 0.08) * Math.PI) * T;
+    else if (this.spec.pistol && shot < 0.06) bolt = Math.sin((shot / 0.06) * Math.PI) * T;
 
     this.bolt.position.set(this.boltPos.x, this.boltPos.y, this.boltPos.z + bolt);
     // turn about the pistol grip, which is where the gun is held

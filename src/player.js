@@ -108,7 +108,7 @@ export class Player extends Actor {
     this.sel = 1;
     if (kit && kit.primary) { const i = this.inv.findIndex((x) => x.kind === 'weapon' && x.id === kit.primary); if (i >= 0) this.sel = i + 1; }
     this.ads = false; this.adsT = 0;
-    this.fireCd = 0; this.reloadT = 0; this.bloom = 0; this.lastShot = -9; this.upTill = -9; this.pull = false;
+    this.fireCd = 0; this.reloadT = 0; this.bloom = 0; this.lastShot = -9; this.upTill = -9; this.dueAt = -9; this.pull = false;
     this.useT = 0; this.interactT = 0;
     this.stepT = 0;
     this.sprinting = false;
@@ -1246,6 +1246,8 @@ export class Player extends Actor {
       if (input.hit('KeyV') && def.mag3 && !this.flip && this.reloadT <= 0) this.flip = { t: 0, to: !this.magOn, clicked: false };
       // Automatic weapons fire while held; the pistol and the DMR need a fresh click.
       let trigger = def.auto && !held.semi ? input.mouse.l : input.mPressed.l;
+      // (a pull that comes a moment before the gun is ready again is not lost: it goes off as soon as it is)
+      if (!(def.auto && !held.semi)) { if (trigger && this.fireCd > 0) this.dueAt = g.time; else if (this.fireCd <= 0) { if (g.time - this.dueAt < 0.2) trigger = true; this.dueAt = -9; } }
       // from the shoulder, the rifle comes up first (the view stays where it is); a mere tap still fires, once it is there
       const over = this.overShoulder; if (over && (trigger || input.mPressed.l || this.pull)) this.upTill = g.time + 1.8;
       if (!over || this.reloadT > 0 || held.mag <= 0) this.pull = false; else if (this.ready < 0.5) { if (trigger || input.mPressed.l) this.pull = true; trigger = false; } else if (this.pull && this.fireCd <= 0) { this.pull = false; trigger = true; }

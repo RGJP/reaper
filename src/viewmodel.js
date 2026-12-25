@@ -24,14 +24,14 @@ const MAG = 3; // the MK18's magnifier
 function pipMaterial(map) {
   return new THREE.ShaderMaterial({
     defines: DIRECT ? { FINISHED: 1 } : {}, // (its picture has had its colours finished already)
-    uniforms: { map: { value: map }, box: { value: new THREE.Vector4(0, 0, 1, 1) }, ring: { value: 30 }, px: { value: 1 }, gain: { value: 1 }, acog: { value: 0 }, retK: { value: 1 }, nv: RETICLE_NV },
+    uniforms: { map: { value: map }, box: { value: new THREE.Vector4(0, 0, 1, 1) }, ring: { value: 30 }, px: { value: 1 }, gain: { value: 1 }, acog: { value: 0 }, retK: { value: 1 }, nv: RETICLE_NV, done: { value: 0 } },
     vertexShader: `varying vec2 vQ; void main() { vQ = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `#include <common>
-      uniform sampler2D map; uniform vec4 box; uniform float ring, px, gain, acog, retK, nv; varying vec2 vQ;
+      uniform sampler2D map; uniform vec4 box; uniform float ring, px, gain, acog, retK, nv, done; varying vec2 vQ;
       void main() {
         vec3 c = texture2D(map, (gl_FragCoord.xy - box.xy) / box.zw).rgb;
         #ifndef FINISHED
-        c *= gain;
+        if (done < 0.5) c *= gain;
         #endif
         float r = length(vQ);
         c *= 1.0 - smoothstep(0.8, 1.0, r); // the edge of the eyepiece falls off into its dark rim
@@ -57,8 +57,10 @@ function pipMaterial(map) {
         on *= retK; ink *= retK; // the holo's ring only shows through the magnifier once the two line up
         gl_FragColor = vec4(c, 1.0);
         #ifndef FINISHED
+        if (done < 0.5) { // (else its colours are the screen's own already: see pip)
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        }
         #endif
         // the reticle on top, in the screen's own colours: lit red, never washed out; the etched marks black,
         // through night vision and thermal too (dark lines on a bright picture)
@@ -259,6 +261,7 @@ export class ViewModel {
       if (grip) { gun.pivot.getWorldPosition(h.hand.position); gun.pivot.getWorldQuaternion(h.hand.quaternion); _a.copy(PISTOL_WRIST).applyQuaternion(h.hand.quaternion).add(h.hand.position); }
       if (s.pistol) _b.set(i ? 0.15 : -0.17, -0.34, i ? -0.02 : -0.17); // the arm out in front for a pistol
       else _b.set(i ? 0.27 : -0.3, -0.44, i ? 0.02 : -0.12); // elbows down and out, ahead of the eye: a forearm never sweeps through the view
+      if (s.pistol && !i && gun.racking) _b.lerp(_d.set(-0.52, -0.3, -0.24), gun.racking); // (and out to the side to work its slide, or it would hide the gun)
       _c.copy(_a).sub(_b); const len = Math.max(0.28, _c.length()); _c.normalize();
       if (!h.cuff) { // (never stretched: past the elbow the sleeve goes on, out of sight)
         // the back of the forearm goes round with the back of the hand, and never flips over where the two are nearly in line
@@ -344,13 +347,16 @@ export class ViewModel {
     const cx = (_a.x * 0.5 + 0.5) * W, cy = (_a.y * 0.5 + 0.5) * H, rad = Math.max(8, Math.abs(_c.x - _a.x) * 0.5 * W);
     // the picture's resolution: as sharp as the screen
     const n = Math.min(1024, Math.ceil(rad * 2 / 128) * 128); // (in steps: a new size is a new buffer)
-    if (this.pipRT.width !== n) this.pipRT.setSize(n, n);
+    // Through goggles the world is drawn with its colours finished (post.js), so its picture in here is too, or the two would not match:
+    // what is stone cold through a thermal sight came out grey in the lens.
+    this.g.postOn(); const done = !DIRECT && !this.g.post.on, rt = done ? this.pipFlat || (this.pipFlat = this.g.post.glass(true)) : this.pipRT; u.map.value = rt.texture; u.done.value = done ? 1 : 0;
+    if (rt.width !== n) rt.setSize(n, n);
     const half = Math.tan(cam.fov * Math.PI / 360); this.pipAt = { x: _a.x, y: _a.y, r: rad * 2 / H, t: this.g.time }; // where on the screen, for what the HUD draws over it (recon.js)
     pc.fov = Math.atan(half / this.pipZoom) * 360 / Math.PI; pc.aspect = W / H; pc.near = cam.near; pc.far = cam.far;
     pc.setViewOffset(W, H, cx - rad, H - cy - rad, rad * 2, rad * 2);
     pc.position.copy(cam.position); pc.quaternion.copy(cam.quaternion); pc.updateProjectionMatrix(); pc.updateMatrixWorld();
     pc.layers.mask = cam.layers.mask;
-    const prevRT = r.getRenderTarget(); this.g.postOn(); this.g.post.tune(true, n, n); r.setRenderTarget(this.pipRT); r.clear(); r.render(this.g.scene, pc); r.setRenderTarget(prevRT);
+    const prevRT = r.getRenderTarget(); this.g.post.tune(true, n, n); r.setRenderTarget(rt); r.clear(); r.render(this.g.scene, pc); r.setRenderTarget(prevRT);
     u.box.value.set(cx - rad, cy - rad, rad * 2, rad * 2);
     u.ring.value = Math.tan(0.0115 * MAG) / half * H / 2; // the holo's ring, three times larger
     u.acog.value = this.pipAcog; u.retK.value = this.pipRet;

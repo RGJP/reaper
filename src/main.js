@@ -54,6 +54,7 @@ import { lodReady, sortKinds, watch } from './lod.js';
 import { Pace } from './pace.js';
 import { HeadStart, Warmer } from './warm.js';
 import { carryLess } from './carry.js';
+import { Shared, shareLight } from './shared.js';
 import { BLEND, FAR, STILL, SunShadow, WIDE, WINDOW, slimMap } from './sunshadow.js';
 import { REACH } from './horizon.js';
 import { Skyline } from './skyline.js';
@@ -105,7 +106,7 @@ THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fra
   'shadow = ( texture( shadowMap, vec3( shadowCoord.xy + vec2( 0.6, 0.25 ) * radius, shadowCoord.z ) ) + texture( shadowMap, vec3( shadowCoord.xy - vec2( 0.6, 0.25 ) * radius, shadowCoord.z ) ) ) * 0.5;');
 // Haze by how far off a thing is, not by how deep into the picture: the same all along the horizon.
 THREE.ShaderChunk.fog_vertex = THREE.ShaderChunk.fog_vertex.replace('- mvPosition.z', 'length( mvPosition.xyz )');
-carryLess();
+shareLight(); carryLess();
 const OWN = 2; // render layer of the player and what they ride
 // What changes every frame goes over to the graphics chip before any of the picture is drawn: handed over in the middle of it, a phone's
 // may have to put aside all it has drawn so far. (The bones of the men here; which sides of the horizon show: see horizon.js.)
@@ -299,7 +300,7 @@ class Game {
 
     this.settings = loadSettings();
     const screenAA = DIRECT; // (a phone draws straight onto the screen, look.js; elsewhere post.js has its own)
-    const r = (this.renderer = new THREE.WebGLRenderer({ antialias: screenAA, depth: screenAA, powerPreference: 'high-performance' }));
+    const r = (this.renderer = new THREE.WebGLRenderer({ antialias: screenAA, depth: screenAA, powerPreference: 'high-performance' })); this.shared = new Shared(r); // (lights and haze: once a picture, not once a shader)
     r.setSize(innerWidth, innerHeight);
     r.debug.checkShaderErrors = /[?&]debug/.test(location.search); // (asking after each one costs time)
     r.shadowMap.enabled = true;

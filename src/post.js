@@ -153,8 +153,9 @@ export class Post {
     if (look) { u.uSat.value = look.sat; if (look.gain) u.uGain.value.set(...look.gain); if (look.lift) u.uLift.value.set(...look.lift); } // (the start screen and the opening: stage.js)
   }
   // A picture for something in the picture (the magnifier), of just the kind the world is drawn in.
-  glass() {
-    if (!DIRECT) return new THREE.WebGLRenderTarget(16, 16, this.kind);
+  // finished: with the screen's own colours, as the goggles' is.
+  glass(finished = false) {
+    if (!DIRECT && !finished) return new THREE.WebGLRenderTarget(16, 16, this.kind);
     const t = new THREE.WebGLRenderTarget(16, 16, this.plain); t.texture.internalFormat = 'RGBA8'; t.texture.colorSpace = THREE.SRGBColorSpace; t.isXRRenderTarget = true; return t;
   }
   // straight onto the screen: what every shader finishes its own colour by (look.js)
