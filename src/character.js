@@ -6,8 +6,9 @@ import { HealAnim } from './healanim.js';
 import { lodded, withLods } from './lod.js';
 import { STROKE, sample } from './stroke.js';
 import * as Chores from './chores.js';
-import { sculpted, slim } from './sculpted.js';
-import { BONES, UPPER, LOWER, WRIST, HAND_SIZE, bindMatrices, buildSoldier, soldierMaterial } from './body.js';
+import { hasPart, sculpted, slim } from './sculpted.js';
+import { PISTOL_WRIST } from './guns.js';
+import { BONES, UPPER, LOWER, WRIST, HAND_SIZE, bindMatrices, buildSoldier, gripHand, soldierMaterial } from './body.js';
 
 // leg bones: thigh, shin down to the ankle, the ankle's height over the sole, and the ball of the foot ahead of it
 const THIGH = 0.43, SHIN = 0.385, ANKLE = 0.105, BALL = 0.12;
@@ -77,6 +78,7 @@ export class CharacterModel {
     this.detailOn = true;
     // what the right hand holds sits in the fist
     this.handR = new THREE.Group(); this.handR.position.copy(WRISTS[1]).negate(); this.ha[1].add(this.handR);
+    if (o.military && !o.noHeal && hasPart('gripR')) { const m = (this.grip = new THREE.Mesh(gripHand(), this.look.mat)); m.castShadow = m.receiveShadow = true; m.visible = false; root.add(m); }
     this.weaponMount = new THREE.Group(); this.weaponMount.position.set(0.14, 0.4, -0.45); this.torso.add(this.weaponMount);
     this.heal = o.military && !o.noHeal ? new HealAnim(this) : null; // only the player is ever seen healing
     this.phase = 0; this.step = 0; this.lowT = 0; this.clock = Math.random() * 9;
@@ -382,8 +384,15 @@ export class CharacterModel {
     this.armMode = 'climb';
   }
 
+  // A pistol is held in one hand, and that hand is part of the gun while it is: sculpted round it, it goes where the gun goes. His own
+  // fist is put away meanwhile (body.js, bone fiR).
+  pistolHand(gun) {
+    const on = !!gun && !!gun.spec.pistol && !!this.grip; if (on && this.grip.parent !== gun.pivot) gun.pivot.add(this.grip);
+    if (on !== !!this.gripped) { this.gripped = this.grip.visible = on; this.fist.scale.setScalar(on ? 0.001 : 1); }
+  }
+
   update(dt, s) {
-    this.unfixLegs();
+    this.unfixLegs(); this.pistolHand(s.mode === 'ground' && s.weapon === 'rifle' && !s.riding && !s.climb && !s.vault && !(s.knife > 0 && !s.choke) && !(this.throwK > 0.02) ? s.gun : null);
     if (s.mode === 'dead') { this.lieDown(dt, s); this.dropGun(dt, s); return; }
     this.gunFall = null;
     if (s.climb) { this.fall = null; this.clock += dt; this.climbPose(dt, s); return; }
@@ -828,7 +837,7 @@ export class CharacterModel {
     gun.group.updateMatrix(); gun.pivot.updateMatrix(); _mb.multiplyMatrices(gun.group.matrix, gun.pivot.matrix); _t2.copy(gun.right.position).applyMatrix4(_mb).applyQuaternion(mt.quaternion);
     mt.position.lerp(_t3.copy(P).sub(_t2), kg); mt.updateMatrix(); _gun.multiplyMatrices(mt.matrix, _mb);
     const turn = _qj.copy(mt.quaternion).multiply(gun.pivot.quaternion); _q2.copy(turn).multiply(gun.right.quaternion);
-    _t3.copy(gun.right.position).applyMatrix4(_gun).add(_t2.copy(WRISTS[1]).applyQuaternion(_q2)); _qh.copy(_q2);
+    if (this.gripped) _t3.copy(PISTOL_WRIST).applyMatrix4(_gun); else _t3.copy(gun.right.position).applyMatrix4(_gun).add(_t2.copy(WRISTS[1]).applyQuaternion(_q2)); _qh.copy(_q2);
     this.arm(1, _t3, 1, -0.5, 0.5, 1); this.hand(1, _qh, ka);
   }
   holdGun(dt, s, gun, inv, ka, { cock, toss, vault, look, breath, low }) {
@@ -853,7 +862,7 @@ export class CharacterModel {
       const fk = this.flatK ?? 1, cw = this.crawlW || 0, c = Math.sin(this.crawl || 0);
       P.lerp(_t2.set(0.11 - 0.02 * cw, 0.53 - 0.1 * cw + 0.05 * c * cw, -0.1 - 0.05 * cw), fk); // cradled across the forearms, rocking with each pull
     }
-    if (gun.spec.pistol) { P.x = lerp(0.12, 0.03, up); P.y -= 0.03 * up; } // a pistol: held out in both hands, on the centre line
+    if (gun.spec.pistol) { P.x = lerp(0.16, 0.12, up); P.y -= 0.03 * up; } // a pistol: held out in one hand, from the shoulder
     if (bk > 0.005) P.lerp(_t2.set(gun.spec.pistol ? 0.04 : 0.1, gun.spec.pistol ? 0.36 : 0.2, gun.spec.pistol ? -0.3 : -0.27), bk); // (a pistol: in close to the chest, muzzle up)
     mt.position.copy(P).sub(_t2.set(0, -0.005, gun.spec.butt * GUN_SIZE).applyQuaternion(mt.quaternion));
     mt.updateMatrix(); gun.group.updateMatrix(); gun.pivot.updateMatrix();
@@ -869,13 +878,18 @@ export class CharacterModel {
     else {
       this.cocked = Math.max(0, (this.cocked || 0) - dt);
       const k = this.cocked > 0 ? 1 - Math.exp(-20 * dt) : ka;
-      spot(1, _t3); _qh.copy(_q2);
+      spot(1, _t3); _qh.copy(_q2); if (this.gripped) _t3.copy(PISTOL_WRIST).applyMatrix4(_gun);
       if (s.prone) this.arm(1, _t3, 1, -0.3, -0.85, k); else this.arm(1, _t3, 1, -1.0, 0.25 + 0.3 * this.rdy, k); // prone: the elbow on the ground
       this.hand(1, _qh, k);
     }
     // left hand
     if (vault) { this.vaultHand(0.35); this.hand(0, null, 0.2); this.armAge = 0.1; return; }
     spot(0, _t3); _qh.copy(_q2);
+    if (gun.spec.pistol && rel < 0.98) { // free: it hangs and swings as he goes, or lies under him, and comes up for the magazine
+      const c = Math.cos(W) * Math.min(1, s.speed / 4), low3 = low ? 0.25 : 1;
+      if (s.prone) _v.set(-0.2, 0.6, -0.17); else _v.set(-(0.27 - 0.05 * run), low ? 0 : -0.12 + 0.18 * run + Math.abs(c) * 0.06 * run, -0.08 - 0.12 * run - c * low3 * lerp(0.17, 0.26, run) - (low ? 0.16 : 0));
+      const e = rel * rel * (3 - 2 * rel); _t3.lerp(_v, 1 - e); this.arm(0, _t3, lerp(s.prone ? -0.9 : -0.6, -0.75, e), lerp(s.prone ? -0.2 : -0.1, -1, e), lerp(s.prone ? -0.8 : 1, 0.1, e), Math.min(ka, 0.45)); this.hand(0, rel > 0.35 ? _qh : null, Math.min(ka, 0.3)); return;
+    }
     // as far along the gun as the arm will go
     if (!rel) { _t1.copy(gun.right.position).applyMatrix4(_gun).add(_t2.copy(WRISTS[0]).applyQuaternion(_qh)); for (let n = 0; n < 5 && _t3.distanceTo(SHOULDER[0]) > UPPER + LOWER + 0.06; n++) _t3.lerp(_t1, 0.08); }
     if (s.prone) this.arm(0, _t3, -0.8, -0.45, -0.85, ka); else this.arm(0, _t3, -0.75, -1, 0.1, ka);

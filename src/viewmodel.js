@@ -4,13 +4,10 @@ import * as THREE from 'three';
 import { watch } from './lod.js';
 import { PHONE, detail } from './perf.js';
 import { DIRECT, SHINE } from './look.js';
-import { GLASS_LIGHT, Gun, HOLO_ON, RETICLE_NV } from './guns.js';
+import { GLASS_LIGHT, Gun, HOLO_ON, PISTOL_WRIST, RETICLE_NV } from './guns.js';
 import { WRIST, clothMaterial, handGeometry, sleeveGeometry, soldierMaterial, viewArms } from './body.js';
 import { PLAYER_OUTFIT } from './character.js';
 import { hasPart } from './sculpted.js';
-// thumbs laid forward along the left of the pistol's frame (points in each hand's own frame, see body.js handPart)
-const THUMB_R = [[-0.042, -0.05, -0.014], [-0.04, -0.005, -0.045], [-0.007, 0.042, -0.071], [0.022, 0.069, -0.089]];
-const THUMB_L = [[-0.042, -0.05, -0.014], [-0.004, -0.042, -0.057], [0.027, -0.035, -0.09]];
 import { clamp } from './util.js';
 import { WEAPONS } from './weapons.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -114,10 +111,7 @@ export class ViewModel {
     const hm = !own && dress(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 }), 'leather', { tile: 0.2, depth: 2.2 }); // nylon and leather gloves
     const ag = !own && sleeveGeometry(); // wrist at the origin, elbow at -1
     const cg = new THREE.CylinderGeometry(0.036, 0.04, 0.06, 14), cm = new THREE.MeshPhongMaterial({ color: '#2b2b26', shininess: 10 });
-    // a pistol in both hands, thumbs forward: the right hand high on the grip, index finger on the trigger, its thumb
-    // along the left of the frame; the left hand's palm in the gap the right leaves, its thumb under the right's
-    this.pullGeo = own ? own.pull : handGeometry(true, true, THUMB_R);
-    this.supportGeo = own ? own.hold : handGeometry(false, false, THUMB_L);
+    this.grip = own ? own.grip : null; // the hand round the pistol, sculpted to it: it goes wherever the gun goes, to the hair
     this.hands = [0, 1].map((i) => {
       if (own) { const hand = new THREE.Mesh(own.hands[i], om), arm = new THREE.Mesh(own.arms[i], om); hand.frustumCulled = arm.frustumCulled = false; this.scene.add(hand, arm); return { hand, arm, cuff: null, fresh: true, geo: hand.geometry }; }
       const hand = new THREE.Mesh(handGeometry(!!i), hm), arm = new THREE.Mesh(ag, clothMaterial()), cuff = new THREE.Mesh(cg, cm);
@@ -257,17 +251,18 @@ export class ViewModel {
     // arms
     for (let i = 0; i < 2; i++) {
       const h = this.hands[i], anchor = i ? gun.right : gun.left, first = h.fresh;
-      if (i) h.hand.geometry = s.pistol ? this.pullGeo : h.geo;
-      else h.hand.geometry = s.pistol && gun.support > 0.5 ? this.supportGeo : h.geo;
+      const grip = i && s.pistol && this.grip; h.hand.geometry = grip || h.geo;
       anchor.getWorldPosition(h.hand.position); anchor.getWorldQuaternion(_q);
       if (h.fresh) { h.hand.quaternion.copy(_q); h.fresh = false; } else h.hand.quaternion.slerp(_q, 1 - Math.exp(-22 * dt));
+      if (grip) h.hand.quaternion.copy(_q);
       _a.set(i ? -WRIST[0] : WRIST[0], WRIST[1], WRIST[2]).applyQuaternion(h.hand.quaternion).add(h.hand.position); // wrist
-      if (s.pistol) _b.set(i ? 0.13 : -0.15, -0.32, -0.17); // arms out nearly straight in front for a pistol
+      if (grip) { gun.pivot.getWorldPosition(h.hand.position); gun.pivot.getWorldQuaternion(h.hand.quaternion); _a.copy(PISTOL_WRIST).applyQuaternion(h.hand.quaternion).add(h.hand.position); }
+      if (s.pistol) _b.set(i ? 0.15 : -0.17, -0.34, i ? -0.02 : -0.17); // the arm out in front for a pistol
       else _b.set(i ? 0.27 : -0.3, -0.44, i ? 0.02 : -0.12); // elbows down and out, ahead of the eye: a forearm never sweeps through the view
       _c.copy(_a).sub(_b); const len = Math.max(0.28, _c.length()); _c.normalize();
       if (!h.cuff) { // (never stretched: past the elbow the sleeve goes on, out of sight)
         // the back of the forearm goes round with the back of the hand, and never flips over where the two are nearly in line
-        h.arm.position.copy(_a); _d.copy(_c).negate(); _e.set(0, -1, 0).applyQuaternion(h.hand.quaternion); _e.addScaledVector(_d, -_e.dot(_d)); const k = _e.length();
+        h.arm.position.copy(_a); _d.copy(_c).negate(); _e.set(grip ? 1 : 0, grip ? 0 : -1, 0).applyQuaternion(h.hand.quaternion); _e.addScaledVector(_d, -_e.dot(_d)); const k = _e.length();
         if (first) h.arm.quaternion.setFromUnitVectors(Y, _d); else h.arm.quaternion.premultiply(_q.setFromUnitVectors(_b.copy(Y).applyQuaternion(h.arm.quaternion), _d));
         if (k > 0.05) { _e.divideScalar(k); _q.setFromRotationMatrix(_m.makeBasis(_e, _d, _b.crossVectors(_e, _d))); h.arm.quaternion.slerp(_q, first ? 1 : (1 - Math.exp(-18 * dt)) * Math.min(1, k * 2)); }
         continue;

@@ -348,8 +348,12 @@ export function viewArms(skin) {
   const K = 0.62, C = Object.fromEntries(Object.entries({ ...OPER, skin }).filter(([, v]) => typeof v === 'string').map(([k, v]) => [k, new THREE.Color(v).multiplyScalar(K)])), w = (n) => LAY[n] + 1, make = (f) => { const S = new Sculpt(); f(S); const g = joined(S); g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight'); return g; };
   const hand = (n) => make((S) => putPart(S, n, C.glove, w('leather'))).translate(0, -0.5, 0);
   const arm = (watch) => make((S) => { putPart(S, 'viewSleeve', C.shirt, w('cloth'), { cam: OPER.sc }); putPart(S, 'viewCuff', C.cuff, w('cloth'), { cam: 0.12 }); putPart(S, 'viewFore', C.skin, SKIN); putPart(S, 'viewGauntlet', C.glove, w('leather')); if (watch) putPart(S, 'viewWatch', C.black, w('rubber'), { hard: true }); }).translate(-0.215, -0.935, 0).scale(1 / HAND_SIZE, 1 / HAND_SIZE, 1 / HAND_SIZE);
-  return { hands: [hand('viewL'), hand('viewR')], pull: hand('viewPullR'), hold: hand('viewHoldL'), arms: [arm(true), arm(false)] };
+  return { hands: [hand('viewL'), hand('viewR')], grip: hand('viewGripR'), arms: [arm(true), arm(false)] };
 }
+
+// His hand round the pistol, in the gun's own space, for when he is seen from outside (character.js pistolHand)
+let grip = null;
+export function gripHand() { if (grip) return grip; const S = new Sculpt(); putPart(S, 'gripR', OPER.glove, LAY.leather + 1); grip = joined(S).translate(0, -0.5, 0); grip.deleteAttribute('skinIndex'); grip.deleteAttribute('skinWeight'); return grip; }
 
 // ---------------- the soldier ----------------
 const mix = (a, b, k) => [[a, 1 - k], [b, k]];

@@ -1,11 +1,12 @@
 // Sculpts the allied soldier (the player, his teammate, the men of the friendly posts) and writes public/surf/soldier.bin:
 //   node scripts/sculpt_soldier.mjs
+//   node scripts/sculpt_soldier.mjs gripR,viewGripR    (only these again, the rest as it is in the file)
 // Every part is a solid described by its distance function, so that cloth can fold, swell and lie on what is under it. Each
 // is turned into a mesh, thinned out to what can be seen, and given its shade in the creases, its worn edges and its bones.
 // src/sculpted.js reads the file (count its CUT up by one afterwards); src/body.js puts the parts together and colours them.
 // Bind pose, in body units: feet at y = 0, front towards -z, his right at +x, arms hanging. Bones as in src/body.js.
 import fs from 'node:fs';
-import { gzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { MeshoptSimplifier as S } from 'meshoptimizer/simplifier';
 await S.ready;
@@ -131,6 +132,37 @@ const fist = (trigger) => { const L = []; for (let i = 0; i < 4; i++) { const z 
 const thumb0 = [[-0.042, -0.05, -0.014], [-0.056, -0.014, -0.034], [-0.05, 0.022, -0.05]]; thumb0.r = [0.0158, 0.0145, 0.0115];
 const pinch = [[[0.036, -0.056, -0.038], [0.052, -0.024, -0.045], [0.038, 0.004, -0.052], [0.0185, 0.004, -0.06]], [[0.036, -0.056, -0.0128], [0.055, -0.03, -0.018], [0.04, -0.01, -0.028], [0.017, -0.0125, -0.04]], [[0.036, -0.056, 0.0128], [0.054, -0.034, 0.01], [0.039, -0.016, 0], [0.017, -0.022, -0.008]], [[0.036, -0.056, 0.038], [0.05, -0.037, 0.036], [0.037, -0.02, 0.028], [0.017, -0.026, 0.02]]]; pinch.forEach((f, i) => { const r = i === 3 ? 0.0108 : 0.0122; f.r = [r, r * 0.95, r * 0.86, r * 0.72]; });
 const thumb1 = [[-0.042, -0.05, -0.01], [-0.041, -0.02, -0.032], [-0.019, 0.001, -0.056]]; thumb1.r = [0.0155, 0.0132, 0.0102];
+
+// His right hand round the pistol, in the pistol's own measures (src/guns.js, the M9: bore along z, muzzle towards -z, drawn half as large
+// again as life). It is laid round the gun's own outline and then has the gun cut out of it, so nothing of it can be inside the gun.
+const pistolHand = (() => {
+  const K = 0.000286, P = (l) => l.map(([x, y]) => [(633 - x) * K, (236 - y + (x - 300) * 0.0115) * K]); // (guns.js px)
+  const poly = (pts) => (u, v) => { let d = 9, c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [a, b] = pts[i], [e, f] = pts[j], x = e - a, y = f - b, t = min(1, max(0, ((u - a) * x + (v - b) * y) / (x * x + y * y))); d = min(d, hypot(u - a - x * t, v - b - y * t)); if (b > v !== f > v && u < x * (v - b) / y + a) c = !c; } return c ? -d : d; };
+  const slab = (d, x, h) => { const e = abs(x) - h; return hypot(max(d, 0), max(e, 0)) + min(max(d, e), 0); };
+  const frame = poly(P([[183, 321], [160, 342], [128, 362], [104, 376], [95, 388], [99, 398], [140, 403], [175, 416], [198, 440], [206, 466], [200, 520], [186, 580], [170, 640], [150, 710], [128, 780], [110, 840], [100, 870], [104, 893], [405, 893], [404, 850], [406, 762], [418, 700], [432, 640], [440, 612], [462, 603], [520, 605], [600, 607], [680, 598], [740, 579], [766, 563], [773, 540], [776, 500], [783, 460], [796, 425], [812, 406], [1125, 403], [1131, 332]]));
+  const hole = poly(P([[490, 500], [493, 462], [510, 433], [545, 424], [700, 424], [735, 437], [752, 470], [756, 510], [745, 550], [720, 575], [680, 587], [600, 591], [530, 586], [500, 566], [488, 535]])), panel = poly(P([[245, 405], [440, 405], [428, 470], [416, 560], [404, 660], [392, 760], [384, 846], [136, 848], [139, 770], [152, 690], [176, 605], [205, 525], [230, 455]]));
+  const trig = poly(P([[562, 428], [575, 428], [590, 455], [605, 490], [620, 520], [640, 545], [668, 556], [662, 564], [635, 561], [612, 546], [595, 521], [583, 491], [572, 460]]));
+  const gun = (x, y, z) => min(slab(max(frame(z, y), -hole(z, y)), x, 0.0178), slab(panel(z, y), x, 0.0264), slab(trig(z, y), x, 0.0052), max(hypot(y + 0.0893, z - 0.0509) - 0.0068, abs(x) - 0.0212), box([0, -0.007, 0.03], [0.0195, 0.0178, 0.1], 0.002)(x, y, z));
+  const r = 0.0139, W = 0.0266, front = (y) => 0.0552 + 0.0098 * ss(-0.107, -0.15, y), F = []; // the front strap
+  const finger = (pts, rs) => { pts.r = rs; F.push(pts); };
+  // the first finger along the frame and in through the guard, its pad on the trigger
+  finger([[W + r + 0.003, -0.083, 0.101], [W + r * 0.72, -0.0765, 0.036], [0.0235, -0.0765, -0.0085], [-0.0135, -0.0775, -0.0095]], [r * 1.02, r * 0.94, r * 0.82, r * 0.7]);
+  // the other three one under the other: along the right side, across the front, their ends flat on the left
+  for (let i = 0; i < 3; i++) { const y = -0.1192 - i * 0.0262, z = front(y), k = i === 2 ? 0.9 : 1, q = r * k; finger([[W + q + 0.004, y + 0.0085, z + 0.056 - i * 0.004], [W + q * 0.72, y + 0.0008, z + 0.0005], [-W * 0.66, y - 0.0005, z - q * 0.92], [-(W + q * 0.72), y + 0.001, z + 0.0215 - i * 0.002]], [q, q * 0.97, q * 0.92, q * 0.8]); }
+  const thumb = [[0.018, -0.104, 0.172], [-0.018, -0.0755, 0.1465], [-(W + 0.0128), -0.0795, 0.1015], [-(W + 0.0112), -0.0885, 0.0605]]; thumb.r = [0.0205, 0.0172, 0.0152, 0.0122]; // over the web and forward along the left, above the fingers' ends
+  const wrist = [0.016, -0.106, 0.222], bones = F.map((f, i) => cap([f[0][0] - 0.0015, f[0][1], f[0][2] + 0.002], [0.0245 - i * 0.0025, -0.0905 - i * 0.0125, 0.193], 0.0148, 0.0185)); // the back of the hand
+  const caps = (l) => l.slice(1).map((q, j) => cap(l[j], q, l.r[j], l.r[j + 1])), FC = F.map(caps), TC = caps(thumb);
+  const solid = [cap([0.002, -0.0895, 0.158], [0.012, -0.106, 0.205], 0.0215, 0.0255), cap([0.014, -0.146, 0.1655], [0.014, -0.115, 0.207], 0.0185, 0.0245), cap([0.014, -0.107, 0.193], [0.016, -0.106, 0.224], 0.0275, 0.0365), cap([0.03, -0.1, 0.128], [0.026, -0.138, 0.142], 0.014, 0.0165)]; // ball of the thumb, heel, wrist, the palm down the right side
+  return (x, y, z) => {
+    let d = 9; for (const f of bones) d = smin(d, f(x, y, z), 0.012); for (const f of solid) d = smin(d, f(x, y, z), 0.018); if (d > 0.12) return d;
+    let f = 9, t = 9, base = 9; for (const s of FC) { let q = 9; for (const c of s) q = smin(q, c(x, y, z), 0.005); f = smin(f, q, 0.0026); } for (const c of TC) t = smin(t, c(x, y, z), 0.006);
+    d = smin(d, f, 0.011); d = smin(d, t, 0.013);
+    for (const s of F) base = min(base, hypot(x - s[0][0] - 0.004, y - s[0][1], (z - s[0][2]) * 0.8) - 0.0142); d = smin(d, base, 0.006); // the moulded knuckles
+    d -= 0.0026 * ss(0.004, 0, rect(z - 0.15, y + 0.105, 0.026, 0.026, 0.01)) * ss(0.03, 0.037, x); // the pad on the back
+    d += 0.0011 * crease((z * 0.8 - y) / 0.012 + noise(x * 60, y * 60, z * 60) * 0.5) * G(hypot(x + 0.01, y + 0.085, z - 0.165), 0.028); // the glove drawn into folds at the root of the thumb
+    return smax(d, 0.0005 - gun(x, y, z), 0.0012);
+  };
+})();
 
 // ---------------- what he carries ----------------
 const bend = (x) => 0.95 * x * x;
@@ -278,10 +310,9 @@ for (const q of ['R', 'L']) { const m = q === 'R' ? (f) => f : mirror, bb = (x0,
 }
 // The same hands and forearms again as he sees them himself, down his sights (src/viewmodel.js), finer as they are close to the eye: the
 // hands with what they hold at (0, 0.5, 0), full size; the right arm where it hangs, cut off above the elbow
-{ const at = (f, sx) => (x, y, z) => f(x * sx, y - 0.5, z), hb = B(-0.105, 0.37, -0.13, 0.105, 0.59, 0.09), grip = (fs, t, r) => { t.r = r; return hand(fs, t, true); };
-  const pull = fist(false), z0 = -0.03825; pull[0] = [[0.036, -0.056, z0], [0.064, 0.006, z0 - 0.012], [0.04, 0.062, z0 - 0.004]]; pull[0].r = [0.0128, 0.0122, 0.0102]; // the pad of the finger on the trigger
-  const R4 = [0.0158, 0.0148, 0.0136, 0.0115], thumbR = [[-0.042, -0.05, -0.014], [-0.04, -0.005, -0.045], [-0.007, 0.042, -0.071], [0.022, 0.069, -0.089]], thumbL = [[-0.042, -0.05, -0.014], [-0.004, -0.042, -0.057], [0.027, -0.035, -0.09]]; // laid forward along the left of a pistol's frame
-  for (const [n, f, sx] of [['viewR', grip(fist(true), thumb0, thumb0.r), -1], ['viewL', grip(fist(false), thumb0, thumb0.r), 1], ['viewPullR', grip(pull, thumbR, R4), -1], ['viewHoldL', grip(fist(false), thumbL, [0.0158, 0.0145, 0.0118]), 1]]) put(n, at(f, sx), hb, 0.0018, 0.00022, only('torso'), 'self');
+{ const at = (f, sx) => (x, y, z) => f(x * sx, y - 0.5, z), hb = B(-0.105, 0.37, -0.13, 0.105, 0.59, 0.09);
+  for (const [n, f, sx] of [['viewR', hand(fist(true), thumb0, true), -1], ['viewL', hand(fist(false), thumb0, true), 1]]) put(n, at(f, sx), hb, 0.0018, 0.00022, only('torso'), 'self');
+  put('viewGripR', (x, y, z) => pistolHand(x, y - 0.5, z), B(-0.062, 0.29, -0.035, 0.08, 0.46, 0.255), 0.0018, 0.00022, only('torso'), 'self'); put('gripR', (x, y, z) => pistolHand(x, y - 0.5, z), B(-0.062, 0.29, -0.035, 0.08, 0.46, 0.255), 0.0032, 0.0007, only('torso'), 'self');
   const w = armW('R'); put('viewSleeve', sleeve, B(0.12, 0.97, -0.09, 0.32, 1.36, 0.11), 0.0027, 0.0004, w, 'armR'); put('viewCuff', cuff, B(0.14, 0.97, -0.07, 0.29, 1.06, 0.08), 0.0019, 0.00028, w, 'armR');
   put('viewFore', forearm, B(0.16, 0.93, -0.05, 0.27, 1.06, 0.06), 0.0026, 0.0003, w, 'armR'); put('viewGauntlet', gauntlet, B(0.16, 0.89, -0.05, 0.27, 0.99, 0.06), 0.0018, 0.00025, w, 'armR'); put('viewWatch', any(watchBand, watchFace), B(0.16, 0.965, -0.05, 0.27, 1.015, 0.06), 0.0015, 0.0002, w, 'armR'); }
 put('watch', mirror(any(watchBand, watchFace)), B(-0.27, 0.965, -0.05, -0.16, 1.015, 0.06), 0.0024, 0.0006, armW('L'), 'armL');
@@ -385,9 +416,13 @@ for (const name of names) {
 if (!isMainThread) parentPort.postMessage(out);
 else { // the work shared out over a few threads, the longest first; then all of it in one file
   const cost = (n) => { const q = P[n], b = q.b; return (b[3] - b[0]) * (b[4] - b[1]) * (b[5] - b[2]) / q.h ** 2.5 * (/vest|pack|harness|pants|straps|sliders|clips|cords/i.test(n) ? 4 : 1); }, N = 5, bins = Array.from({ length: N }, () => ({ t: 0, l: [] }));
-  for (const n of Object.keys(P).sort((a, b) => cost(b) - cost(a))) { const b = bins.reduce((a, c) => (c.t < a.t ? c : a)); b.l.push(n); b.t += cost(n); }
-  const got = (await Promise.all(bins.map((b) => new Promise((ok, no) => { const w = new Worker(new URL(import.meta.url), { workerData: b.l }); w.once('message', ok); w.once('error', no); })))).flat(), order = [...Object.keys(P), 'shirtIn'];
-  out.push(...got.sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name)));
+  const only = process.argv[2] ? process.argv[2].split(',') : null, old = []; if (only) { // what the file has already
+    const b = gunzipSync(fs.readFileSync('public/surf/soldier.bin')), L = b.readUInt32LE(0), h = JSON.parse(b.subarray(4, 4 + L).toString()); let o = 4 + L; const take = (T, k) => { const a = new T(b.buffer.slice(b.byteOffset + o, b.byteOffset + o + k * T.BYTES_PER_ELEMENT)); o += a.byteLength; return a; }, q = take(Uint16Array, h.nv * 4), nn = take(Int8Array, h.nv * 4), ex = take(Uint8Array, h.nv * 4), bi = take(Uint8Array, h.nv * 4), bw = take(Uint8Array, h.nv * 4), ix = take(Uint16Array, h.ni);
+    for (const p of h.parts) if (!only.includes(p.name) && (P[p.name] || p.name === 'shirtIn')) { const pos = new Float32Array(p.n * 3), cut = (a) => a.slice(p.v * 4, (p.v + p.n) * 4); for (let i = 0; i < p.n; i++) for (let j = 0; j < 3; j++) pos[i * 3 + j] = h.lo[j] + q[(p.v + i) * 4 + j] / 65535 * h.size; old.push({ name: p.name, pos, nn: cut(nn), ex: cut(ex), bi: cut(bi), bw: cut(bw), jx: Uint32Array.from(ix.subarray(p.i, p.i + p.m)) }); }
+  }
+  for (const n of (only || Object.keys(P)).sort((a, b) => cost(b) - cost(a))) { const b = bins.reduce((a, c) => (c.t < a.t ? c : a)); b.l.push(n); b.t += cost(n); }
+  const got = (await Promise.all(bins.filter((b) => b.l.length).map((b) => new Promise((ok, no) => { const w = new Worker(new URL(import.meta.url), { workerData: b.l }); w.once('message', ok); w.once('error', no); })))).flat(), order = [...Object.keys(P), 'shirtIn'];
+  out.push(...[...got, ...old].sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name)));
 const head = []; let nv = 0, ni = 0; for (const p of out) { head.push({ name: p.name, v: nv, n: p.pos.length / 3, i: ni, m: p.jx.length }); nv += p.pos.length / 3; ni += p.jx.length; }
 // positions to sixteen bits over the whole box they are in; the rest as it is
 const LO = [-0.4, -0.05, -0.3], SIZE = 2.1, hdr = Buffer.from(JSON.stringify({ lo: LO, size: SIZE, nv, ni, parts: head })), pad = Buffer.alloc((4 - ((hdr.length + 4) % 4)) % 4, 32), len = Buffer.alloc(4); len.writeUInt32LE(hdr.length + pad.length);

@@ -3,7 +3,7 @@
 // the shade in the creases goes into the colour, and the cloth is wrapped round each limb so that its pattern never stretches.
 import * as THREE from 'three';
 
-const CUT = 2; // one more whenever the file is made anew: a phone may still have the last one put away
+const CUT = 3; // one more whenever the file is made anew: a phone may still have the last one put away
 let file = null; const parts = new Map();
 export const sculpted = () => !!file, hasPart = (n) => parts.has(n);
 export async function loadSoldier(base = './') {

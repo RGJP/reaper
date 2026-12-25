@@ -684,7 +684,7 @@ const BUILD = {
     const mag = new THREE.Group(); mag.position.set(0, -0.182, 0.099);
     box(mag, 0.028, 0.13, 0.05, 0, 0.064, -0.012, '#3c3f43', -0.24); box(mag, 0.016, 0.006, 0.04, 0, 0.128, -0.03, '#b08d4a', -0.24);
     box(mag, 0.04, 0.011, 0.066, 0, -0.0115, 0, P); // floorplate
-    return { mag, bolt: slide, sight: [0, SIGHT, PZ(314)], relief: 0.42, butt: 0.7, muzzle: [0, 0, c1 - 0.011], port: [0.02, 0.008, 0.035], R: [0, -0.093, 0.095], L: [0, -0.11, 0.072], Lg: 0, magHold: [0, -0.19, 0.1], boltHold: [0, 0.015, 0.075], boltTravel: 0.06, integral: true, pistol: true };
+    return { mag, bolt: slide, sight: [0, SIGHT, PZ(314)], relief: 0.42, butt: 0.7, muzzle: [0, 0, c1 - 0.011], port: [0.02, 0.008, 0.035], R: [0, -0.093, 0.095], L: IDLE, Lg: VERT, magHold: [0, -0.19, 0.1], boltHold: [0, 0.015, 0.075], boltTravel: 0.06, integral: true, pistol: true };
   },
 };
 
@@ -724,11 +724,12 @@ const turned = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(
 // palm left of the magazine, fingers round the front, thumb behind
 const MAG_GRIP = turned(0.12, 0.15, 0).multiply(basis([0, 0, -1], [1, 0, 0], [0, -1, 0]));
 // palm behind and right of the pistol grip, fingers round the front, index finger up by the trigger
-const PISTOL_GRIP = turned(-0.3, 0, 0).multiply(turned(0, -0.8, 0)).multiply(basis([0, 0, 1], [-1, 0, 0], [0, -1, 0]));
+export const PISTOL_GRIP = turned(-0.3, 0, 0).multiply(turned(0, -0.8, 0)).multiply(basis([0, 0, 1], [-1, 0, 0], [0, -1, 0]));
 const FORE_GRIP = turned(0.0, -0.12, 0.25);
-// a pistol's support hand: palm on the left of the grip, fingers wrapped over the right hand's under the guard,
-// the hand canted forward so its thumb lies along the frame, pointing at the target
-const SUPPORT_GRIP = basis([0, -0.66, -0.75], [1, 0, 0], [0, -0.75, 0.66]);
+// The pistol is held in one hand, sculpted round it (scripts/sculpt_soldier.mjs pistolHand): here is its wrist, in the gun's own measures.
+// The left hand is away from it (IDLE) but for a reload.
+export const PISTOL_WRIST = new THREE.Vector3(0.016, -0.106, 0.215);
+const IDLE = [-0.24, -0.5, 0.16];
 // over the top of the receiver, palm down, two fingers hooked round the charging handle's latch
 const CH_GRIP = turned(0, 0, Math.PI * 0.92).multiply(turned(0.25, 0.3, 0));
 const Z6 = [0, 0, 0, 0, 0, 0];
@@ -935,7 +936,7 @@ export class Gun {
     this.lastReload = reload;
     // how far into cocking over the top of the receiver (first person holds the gun lower and canted for it)
     this.charging = E && this.id === 'ar' && reload >= 0 ? ramp(0.58, 0.68, reload) * (1 - ramp(0.78, 0.9, reload)) : 0;
-    const hand = (x, y, z, g) => { this.left.position.set(x, y, z); if (s.pistol) { const k = Math.min(1, Math.max(0, g)); this.left.quaternion.copy(SUPPORT_GRIP).slerp(MAG_GRIP, k); this.support = 1 - k; } else if (g <= 1) this.left.quaternion.copy(FORE_GRIP).slerp(MAG_GRIP, g < 0 ? 0 : g); else this.left.quaternion.copy(MAG_GRIP).slerp(CH_GRIP, Math.min(1, g - 1)); };
+    const hand = (x, y, z, g) => { this.left.position.set(x, y, z); if (g <= 1) this.left.quaternion.copy(FORE_GRIP).slerp(MAG_GRIP, g < 0 ? 0 : g); else this.left.quaternion.copy(MAG_GRIP).slerp(CH_GRIP, Math.min(1, g - 1)); };
     hand(L[0], L[1], L[2], s.Lg || 0);
     // the magnifier: in line behind the holo or swung away to the side, snapping over on its hinge
     if (this.flipper) {

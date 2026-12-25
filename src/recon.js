@@ -191,7 +191,8 @@ export class Recon {
     if (!ok && (dr.phase === 'deploy' || dr.phase === 'stow')) this.putAway();
     if (!ok) return input;
 
-    if (input.hit('KeyN')) { if (dr.phase === 'fly') this.recall(); else if (dr.phase === 'off' && !pl.hostage) this.launch(pl); }
+    if (pl.chute) { if (dr.phase !== 'off') this.putAway(); } // (his hands are on the toggles, from the jump until he has landed)
+    else if (input.hit('KeyN')) { if (dr.phase === 'fly') this.recall(); else if (dr.phase === 'off' && !pl.hostage) this.launch(pl); }
     // hands busy with the drone: standing still, getting it up or putting it away
     if (dr.phase === 'deploy') {
       dr.t += dt;
@@ -413,7 +414,7 @@ export class Recon {
   // up: raised to catch it instead (makeCatch), on the end of the forearm whichever way that points.
   openHand(pl, on, up = false) {
     const M = pl.model;
-    if (M.fist) M.fist.scale.setScalar(on ? 0.001 : 1);
+    if (M.fist) M.fist.scale.setScalar(on || M.gripped ? 0.001 : 1);
     if (this.claw) this.claw.visible = on && up; if (this.palm) this.palm.visible = false;
     if (!on) { this.palmOn = false; return; }
     if (up) {
