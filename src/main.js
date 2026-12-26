@@ -223,14 +223,14 @@ function settingsHTML() {
 const CONTROL_GROUPS = [
   ['Movement', [['W A S D', 'move'], ['Space', 'jump · vault · climb'], ['Shift', 'sprint'], ['C / Ctrl', 'crouch'], ['X', 'prone'], ['In water', 'C dives · swim where you look · Space up'], ['Q', 'swap shoulder']]],
   ['Combat', [['LMB', 'fire: without the sights, at the white dot · use item'], ['RMB', 'aim down sights'], ['Q / E', 'lean while aiming'], ['T', 'aiming: mark for your teammate · again: execute'], ['Y', 'clear the mark'], ['R', 'reload'], ['9 / K', 'C4 · detonate it'], ['Z', 'semi / full auto'], ['F', 'frag: hold to aim, release'], ['Mouse 3', 'knife takedown'], ['G', 'from behind: drag him off, again: knock out · drag a body']]],
-  ['Recon & kit', [['Aim / drone', 'enemies get marked on the map'], ['N', 'recon drone'], ['G', 'drone: hold 2 s for air support, let go to cancel'], ['L', 'nods · thermal'], ['[ ]', 'their gain: darker · brighter'], ['1 – 4', 'rifle · SMG · DMR · pistol'], ['V', 'MK18 magnifier in / out'], ['H', 'helicopter beside you'], ['U', 'injured: apply a bandage'], ['I', 'broken plate: replace it'], ['5 6 7', 'frag · smoke · flashbang'], ['8', 'C4: sticks to anything'], ['9', 'bullet casing: throw it to draw a guard']]],
+  ['Recon & kit', [['Aim / drone', 'enemies get marked on the map'], ['N', 'recon drone'], ['G', 'drone: hold 2 s for air support, let go to cancel'], ['X · E', 'drone: explode · EMP on a generator close by'], ['L', 'nods · thermal'], ['[ ]', 'their gain: darker · brighter'], ['1 – 4', 'rifle · SMG · DMR · pistol'], ['V', 'MK18 magnifier in / out'], ['H', 'helicopter beside you'], ['U', 'injured: apply a bandage'], ['I', 'broken plate: replace it'], ['5 6 7', 'frag · smoke · flashbang'], ['8', 'C4: sticks to anything'], ['9', 'bullet casing: throw it to draw a guard']]],
   ['Vehicles', [['E', 'interact · drive · fly'], ['B', 'call the motorbike'], ['P', '4x4 beside you'], ['O', 'boat on the nearest water'], ['Heli', 'mouse heading · Space / C up, down'], ['Chute', 'Space opens · A / D steer · W dive · S brake']]],
   ['Interface', [['M', 'map · click a site to activate its mission, wheel to zoom'], ['J', 'mission briefing'], ['Esc', 'pause']]],
 ];
 // The same, for a touch screen.
 const TOUCH_GROUPS = [
   ['Movement', [['Left thumb', 'move: touch anywhere on the left'], ['Push out', 'past the ring to sprint'], ['▲', 'jump · vault · climb'], ['▼', 'crouch · again for prone · again to stand'], ['In water', '▼ dives · swim where you look · ▼ ▲ down, up']]],
-  ['Combat', [['Right thumb', 'look: drag anywhere on the right'], ['Fire', 'hold to fire, drag to aim · without the sights, at the white dot'], ['Detonate', 'sets off all the C4 planted'], ['Air support', 'in the drone: hold 2 s for mortars on the red circle, let go to cancel'], ['Aim', 'aim down sights on / off'], ['Mark', 'aiming: your teammate holds on him'], ['Exec', 'he shoots · so does firing yourself · ✕ clears it'], ['Reload', 'reload'], ['Knife', 'shows when a takedown is on']]],
+  ['Combat', [['Right thumb', 'look: drag anywhere on the right'], ['Fire', 'hold to fire, drag to aim · without the sights, at the white dot'], ['Detonate', 'sets off all the C4 planted'], ['Air support', 'in the drone: hold 2 s for mortars on the red circle, let go to cancel'], ['Explode · EMP', 'in the drone: set it off as a charge · cut the power at a generator close by'], ['Aim', 'aim down sights on / off'], ['Mark', 'aiming: your teammate holds on him'], ['Exec', 'he shoots · so does firing yourself · ✕ clears it'], ['Reload', 'reload'], ['Knife', 'shows when a takedown is on']]],
   ['Kit', [['Hotbar', 'tap a slot to switch'], ['Use', 'pick up · drive · hold to open'], ['Injured', 'tap or hold the red tag to apply a bandage'], ['Broken plate', 'tap or hold the orange tag to replace it'], ['Drag', 'behind a man: take him by the neck, then knock him out'], ['Grab', 'drag a body'], ['2×', 'MK18 magnifier in / out'], ['Nods / Drone', 'under the minimap'], ['G− G+', 'nods on: darker · brighter, hold to run on'], ['⋯', 'bike, 4x4, boat, helicopter, fire mode and the rest']]],
   ['Vehicles', [['Use', 'get in · get out'], ['Driving', 'left thumb: gas, reverse and steering · past the ring for full speed · ▲ brakes'], ['Helicopter', '▲ ▼ up, down · left thumb moves · right thumb turns'], ['Parachute', '▲ opens it · left thumb steers · push up to dive, pull down to brake']]],
   ['Interface', [['Minimap', 'tap for the map'], ['Map', 'tap a site to activate its mission, pinch to zoom, tap the map to close'], ['Objective', 'tap for the briefing'], ['II', 'pause']]],
@@ -425,7 +425,7 @@ class Game {
     this.skyline = new Skyline(this); await this.skyline.measure();
     if (!isle) await this.foresee().catch((e) => console.error('foreseeing:', e)); // (never in the way of the game itself)
     this.stage.cut(this.stage.menuShot(TOD, WX)); if (isle) await isle.gather(r, [this.camera.position, this.stage.focus].filter(Boolean), REACH * this.viewScale);
-    if (isle) isle.soon = [this.landing()]; // (where he will be put down: fetched while he is in the menu)
+    if (isle) isle.prime([this.landing()]); // (where he will be put down: its files are had while he is in the menu)
     r.setAnimationLoop((t) => this.frame(t));
     window.__game = this; window.__TOD = TOD; window.__WX = WX; window.__W = WEAPONS_MOD;
     await pace.step('settle'); await this.settle();
@@ -656,7 +656,7 @@ class Game {
     });
     // sound may only start with a touch or a key: the first one brings up the wind and the birds
     for (const t of ['pointerup', 'keydown']) addEventListener(t, () => { if (this.state === 'menu') this.audio.init(); }, { once: true });
-    this.opening = new Opening(this, (name) => { this.stage.cut(this.stage.openingShot(name, TOD, WX)); this.postT = 0; }, (name) => { const I = this.world.isle; if (I) I.soon = name ? this.stage.place(name, TOD, WX) : [this.landing()]; });
+    this.opening = new Opening(this, (name) => { this.stage.cut(this.stage.openingShot(name, TOD, WX)); this.postT = 0; }, (name) => { const I = this.world.isle; if (I) I.prime(name ? this.stage.place(name, TOD, WX) : [this.landing()]); });
   }
 
   setupUI() {
@@ -800,7 +800,7 @@ class Game {
   // only roughed out is finished. All that is done behind the black: he looks once all round, and it lifts when the frames come evenly.
   async arrive() {
     const p = this.player, yaw = p.yaw, frame = () => new Promise((go) => { const late = setTimeout(go, 250); requestAnimationFrame(() => { clearTimeout(late); go(); }); }), LOOKS = 10; let t0 = performance.now(), last = t0, even = 0;
-    this.beat.steady(); if (this.world.isle) { this.world.isle.soon = null; await this.world.isle.gather(this.renderer, [p.pos], REACH * this.viewScale, 10000); last = t0 = performance.now(); }
+    this.beat.steady(); if (this.world.isle) { this.world.isle.clear([p.pos], REACH * this.viewScale + 25); await this.world.isle.gather(this.renderer, [p.pos], REACH * this.viewScale, 10000); last = t0 = performance.now(); }
     for (let i = 0; performance.now() - t0 < 2500 && even < 8; i++) {
       p.yaw = i < LOOKS ? yaw + (i + 1) / LOOKS * Math.PI * 2 : yaw; await frame(); const now = performance.now(), dt = now - last; last = now; this.perf.clear(30);
       even = i > LOOKS + 4 && dt < 24 && lodLeft() < 12 ? even + 1 : 0;
@@ -898,7 +898,7 @@ class Game {
       this.perf.aim(!def ? 0 : def.pip || (def.mag3 && (pl.magOn || pl.flip)) ? 2 : 1);
     }
     if (this.state === 'play' && !idle) this.perf.frame(rawDt, Math.max(this.beat.due, 1000 / 60), this.busy || 0), this.beat.judge(rawDt, this.busyN || 0); else this.perf.clear(20);
-    if (this.world.isle) this.world.isle.pump(this.renderer);
+    if (this.world.isle) { this.world.isle.still = this.stage.on; this.world.isle.pump(this.renderer); }
     this.frameN = (this.frameN || 0) + 1; if (this.warmer && !(this.state === 'menu' && !this.stage.on)) this.warmer.take();
     if ((this.shadeT = (this.shadeT || 0) + rawDt) > this.perf.cur.shadow / 60 - 0.004) { this.shadeT = 0; this.sun.shadow.needsUpdate = true; } // (by the clock: a fast screen gains nothing from more)
     const input = this.input;

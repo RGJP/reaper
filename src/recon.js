@@ -6,6 +6,7 @@ import { clamp, damp } from './util.js';
 import { makeDrone } from './gear.js';
 import { dress } from './surface.js';
 import { TOUCH } from './touch.js';
+import { buzz } from './haptics.js';
 import { fireWeapon } from './weapons.js';
 import { gridOf } from './airsupport.js';
 
@@ -29,7 +30,7 @@ function makePalm(glove) {
 
 const MARK_CONE = 0.07; // radians round the crosshair within which a man can be marked for the teammate
 const MARK_MAX = 30, MARK_RANGE = 170; // tags drawn at once in the drone's feed, and how far off the camera still makes a man out (map marks are unlimited)
-const DRONE = { hear: 7, hearT: 0.35, lose: 26, range: 140, speed: 13, boost: 21, brake: 7.5, hover: 1.4 }; // brake: m/s² coming home; hover: metres over the hand before the let-down
+const DRONE = { hear: 7, hearT: 0.35, lose: 26, range: 140, speed: 13, boost: 21, brake: 7.5, hover: 1.4, emp: 10 }; // brake: m/s² coming home; hover: metres over the hand before the let-down; emp: metres off at which its pulse still stops a generator
 const RUNGS = [-30, -20, -10, 0, 10, 20]; // degrees: the lines of the pitch scale on the drone's feed
 const PX_PER_DEG = 2.4, COMPASS_W = 340;
 
@@ -216,7 +217,7 @@ export class Recon {
     // drone is let go (a fresh one can go up straight away). A fight that was already on when it took off
     // doesn't count, only one that starts, or a round that comes his way.
     if (dr.phase === 'fly' || dr.phase === 'return') {
-      const hot = this.combat(pl), cut = g.time - pl.attackedAt < 0.3 || (hot && !this.wasHot && !g.air.active && !(g.mate && g.mate.amb)); // (nor one that the mortars he called in have stirred up)
+      const hot = this.combat(pl), cut = g.time - pl.attackedAt < 0.3 || (hot && !this.wasHot && !(g.time - this.boomAt < 45) && !g.air.active && !(g.mate && g.mate.amb)); // (nor one that the mortars he called in, or his last drone going off, have stirred up)
       this.wasHot = hot;
       if (cut) { this.cutFeed(); return input; }
       if (this.overheard(dt)) return input;
@@ -307,6 +308,24 @@ export class Recon {
     g.effects.burst(at, new THREE.Vector3(0, 1, 0), 0x2a2b2c, 10, 3);
     this.putAway(); this.fade = 0.55;
     g.hud.toast('Drone shot down');
+  }
+  // Flown into something and set off: a charge bigger than C4, wherever it is, and all that a charge does (charges.js). The next one can go up straight away.
+  explode() {
+    const g = this.g, at = this.drone.pos.clone(); buzz(60);
+    this.boomAt = g.time; this.putAway(); this.fade = 0.55; g.campaign.c4.blow({ pos: at, n: UP, host: null }, { radius: 12, power: 360 });
+  }
+  // The generator its pulse would reach from here: the nearest that still stands
+  get empAt() {
+    const p = this.drone.pos; let best = null, bd = DRONE.emp;
+    for (const gn of this.g.world.gens || []) { if (gn.dead) continue; const d = Math.hypot(gn.x - p.x, gn.y + 1 - p.y, gn.z - p.z); if (d < bd) { bd = d; best = gn; } }
+    return best;
+  }
+  // A pulse that stops it without a scratch: the base goes dark as if someone had thrown the switch, and as after that, a man may come to start it again.
+  emp() {
+    const g = this.g, gn = this.empAt; if (!gn) { g.hud.toast('EMP: fly closer to a generator', 1.8); return; }
+    if (gn.poi.power === false) { g.hud.toast('The power is out already', 1.8); return; }
+    const at = new THREE.Vector3(gn.x, gn.y + 1.2, gn.z); buzz([20, 40, 40]);
+    g.effects.burst(at, UP, 0x9fd8ff, 26, 7); g.effects.burst(this.drone.pos.clone(), UP, 0x9fd8ff, 10, 4); g.campaign.cutPower(gn);
   }
   // the feed dropped: a blink of black, the view back on the operator, the drone gone
   cutFeed() {
@@ -472,6 +491,8 @@ export class Recon {
     dr.pos.y = clamp(dr.pos.y, g.world.topAt(dr.pos.x, dr.pos.z) + 1.2, pl.pos.y + 70);
     const rx = dr.pos.x - pl.pos.x, rz = dr.pos.z - pl.pos.z, r = Math.hypot(rx, rz);
     if (r > DRONE.range) { dr.pos.x = pl.pos.x + rx / r * DRONE.range; dr.pos.z = pl.pos.z + rz / r * DRONE.range; }
+    if (input.hit('KeyX')) { this.explode(); return; }
+    if (input.hit('KeyE')) this.emp();
     g.air.aim(dt, input, dr); // (from where it is now, or the ring trails behind the crosshair)
     // everyone the camera picks out, well into the picture and in the open, is boxed and marked
     dr.scan -= dt;
@@ -592,7 +613,7 @@ export class Recon {
       + item('F', 'FRAG', pl.grenades > 0, String(pl.grenades))
       + item('N', 'DRONE', true, ''));
     if (!dr.on && feed) html(this.uiText, 'AUTOPILOT RETURNING TO OPERATOR');
-    if (dr.on) html(this.uiText, ''); // what the feed shows says it all
+    if (dr.on) { const gn = this.empAt; html(this.uiText, TOUCH ? '' : `<b>X</b> EXPLODE &nbsp;&nbsp; <b>E</b> EMP${gn && gn.poi.power !== false ? ' &middot; GENERATOR IN RANGE' : ''}`); }
   }
 
   // the live read-outs on the drone feed

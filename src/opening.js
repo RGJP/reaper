@@ -38,7 +38,7 @@ export class Opening {
     this.text.innerHTML = (b.tag ? `<h5>${b.tag}</h5>` : '') + b.lines.map((t, k) => `<p style="animation-delay:${(0.5 + k * (b.pace || 1.5)).toFixed(2)}s">${t}</p>`).join('');
     // (a picture can take a moment to be drawn the first time: that is done while the screen is black)
     // (and all that is in it has to be here: isle.js)
-    if (b.shot) { this.shot(b.shot); const isle = g.world.isle, c = g.camera.position, f = g.stage.focus, here = isle ? isle.gather(g.renderer, [c.clone(), f.clone()], SOON, 6000) : Promise.resolve(); this.after(120, () => here.then(() => { if (this.on && this.i === i && !this.busy) g.fadeBlack(false, 1.3); })); } else g.audio.farFight(true);
+    if (b.shot) { this.shot(b.shot); const isle = g.world.isle, c = g.camera.position, f = g.stage.focus, at = [c.clone(), f.clone()]; if (isle) isle.clear(at, SOON + 60); const here = isle ? isle.gather(g.renderer, at, SOON, 6000) : Promise.resolve(); this.after(120, () => here.then(() => { if (this.on && this.i === i && !this.busy) g.fadeBlack(false, 1.3); })); } else g.audio.farFight(true);
     const next = OPENING.slice(i + 1).find((o) => o.shot); this.soon(next && next.shot);
     const words = b.lines.join(' ').replace(/<[^>]*>/g, ' ').split(/\s+/).length;
     if (!last) this.after(3200 + words * 370, () => this.next());

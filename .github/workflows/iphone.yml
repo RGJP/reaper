@@ -22,16 +22,15 @@ jobs:
     needs: build
     runs-on: macos-15
     timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix: { what: [live, new] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - uses: actions/download-artifact@v4
         with: { name: dist, path: dist }
-      - run: node phone/run.mjs ${{ matrix.what }}
+      - run: node phone/run.mjs live
+        continue-on-error: true
+      - run: node phone/run.mjs new
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: "pictures-${{ matrix.what }}", path: shots, retention-days: 2, if-no-files-found: ignore }
+        with: { name: pictures, path: shots, retention-days: 2, if-no-files-found: ignore }

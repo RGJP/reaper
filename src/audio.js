@@ -173,17 +173,21 @@ export class Audio {
     if (radio) this.voiceEnd = t;
     return t - c.currentTime; // seconds until the line is finished
   }
-  // fetch and decode every recording; each sound falls back to its procedural version until it is in
+  // Fetch and unpack every recording; a sound is silent until it is in. One after the other: unpacked they are twelve times the size, and all at
+  // once, in the very moment BEGIN is tapped, was more than an iPhone gives a page. The land's own four, a minute long each, only come where they can be heard (scape).
   loadSamples() {
-    this.buf = {};
-    const base = (import.meta.env && import.meta.env.BASE_URL) || './';
-    for (const [k, files] of Object.entries(SFX)) {
-      this.buf[k] = [];
-      for (const f of files) {
-        fetch(`${base}sfx/${f.includes('.') ? f : f + '.mp3'}`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status)))
-          .then((a) => this.ctx.decodeAudioData(a)).then((b) => { this.buf[k].push(b); if (BRIGHT[k]) this._bake(k, b); }).catch(() => {});
-      }
-    }
+    this.buf = {}; const jobs = []; for (const k in SFX) { this.buf[k] = []; if (!k.startsWith('amb_')) for (const f of SFX[k]) jobs.push([k, f]); }
+    const first = /^(tap|e_|explosion_far|step_|ar$|pistol|smg|sniper)/; jobs.sort((a, b) => first.test(b[0]) - first.test(a[0]));
+    const next = () => { const j = jobs.shift(); if (j) this._fetch(j[1], this.ctx).then((b) => { this.buf[j[0]].push(b); if (BRIGHT[j[0]]) return this._bake(j[0], b); }).catch(() => {}).then(next); }; next(); next();
+  }
+  _fetch(f, c) { return fetch(`${(import.meta.env && import.meta.env.BASE_URL) || './'}sfx/${f.includes('.') ? f : f + '.mp3'}`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status))).then((a) => c.decodeAudioData(a)); }
+  // One of the land's own, had when it is wanted and let go of when it has not been heard for a while (at 32 kHz: there is nothing above that in these recordings)
+  _land(k, want, t) {
+    const A = this.amb, L = A[k];
+    if (want > 0.01) { if (L) { L.t = t; return L; } if (!A.busy && !(t < A.again)) { A.busy = true; const O = window.OfflineAudioContext || window.webkitOfflineAudioContext; let c = this.ctx; try { c = new O(2, 1, 32000); } catch { /* then as it is */ }
+      this._fetch(SFX[k][0], c).then((b) => { const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = b; s.loop = true; g.gain.value = 0; s.connect(g).connect(this.ambBus); s.start(0, Math.random() * b.duration); A[k] = { s, g, t: this.ctx.currentTime }; }).catch(() => { A.again = this.ctx.currentTime + 10; }).then(() => { A.busy = false; }); } return null; }
+    if (L && t - L.t > 20) { L.s.stop(); L.s.disconnect(); L.g.disconnect(); L.s.buffer = null; delete A[k]; return null; }
+    return L;
   }
   // The recon drone's rotors, wherever it is: louder close, panned to its side, higher as it speeds up.
   // level 0..1 is how fast the rotors turn; null pos: it is put away.
@@ -227,7 +231,7 @@ export class Audio {
     const O = window.OfflineAudioContext || window.webkitOfflineAudioContext; if (!O) return;
     const c = new O(b.numberOfChannels, b.length, b.sampleRate), s = c.createBufferSource(); s.buffer = b;
     this._crisp(c, s, BRIGHT[k]).connect(c.destination); s.start();
-    c.startRendering().then((n) => (this.buf[k + '~'] || (this.buf[k + '~'] = [])).push(n)).catch(() => {});
+    return c.startRendering().then((n) => (this.buf[k + '~'] || (this.buf[k + '~'] = [])).push(n)).catch(() => {});
   }
   // Room for one more sound of this loudness? When all the voices are taken, the one that can least be heard by now is faded out
   // for it; if that is the new one itself, it is not played. The player's own are never turned away.
@@ -885,13 +889,7 @@ export class Audio {
       amb_swamp: swamp * 0.8 * land,
     };
     for (const k in want) {
-      if (!this.has(k)) continue;
-      let L = this.amb[k];
-      if (!L && want[k] > 0.01) {
-        const s = c.createBufferSource(), g = c.createGain(); s.buffer = this.buf[k][0]; s.loop = true; g.gain.value = 0;
-        s.connect(g).connect(this.ambBus); s.start(t, Math.random() * s.buffer.duration); L = this.amb[k] = { s, g };
-      }
-      if (L) this._to(L.g.gain, want[k], t, k === 'amb_wind' ? 0.6 : 2.5);
+      const L = this._land(k, want[k], t); if (L) this._to(L.g.gain, want[k], t, k === 'amb_wind' ? 0.6 : 2.5);
     }
     const duck = t - (this.loudAt ?? -99) < 6 ? 0.4 : 1;
     this._to(this.ambBus.gain, (this.ambVol ?? 0.5) * 0.2 * duck * (m.indoor ? 0.45 : 1), t, duck < 1 ? 0.15 : 1.8);
