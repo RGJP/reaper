@@ -66,6 +66,7 @@ const div = (cls, parent, html = '') => { const e = document.createElement('div'
 const style = (e, k, v) => { const c = e._c || (e._c = {}); if (c[k] !== v) { c[k] = v; e.style[k] = v; } };
 const html = (e, v) => { if (e._h !== v) { e._h = v; e.innerHTML = v; } };
 
+const BEGIN = { x: -462, z: -46 }; // where a campaign starts: south of the first site, near the west coast (chosen on the map)
 const FEWER = 0.2; // so much of each garrison was taken away again: there were too many
 
 // Soldiers who share a radio net: a base's garrison, or one patrol.
@@ -354,7 +355,7 @@ export class Campaign {
     const wild = []; // (spread out: no two loops within 150 m of each other)
     for (let i = 0, tries = 0; i < 18 && tries < 800; tries++) {
       const [cx, cz] = W.spot(rng, 120), R = 45 + rng() * 45;
-      if (!firm(cx, cz) || W.friendly(cx, cz, 130) || W.pois.some((p) => Math.hypot(p.x - cx, p.z - cz) < (p.half || p.r || 20) + R) || wild.some((w) => Math.hypot(w.x - cx, w.z - cz) < 150)) continue;
+      if (!firm(cx, cz) || W.friendly(cx, cz, 130) || Math.hypot(cx - BEGIN.x, cz - BEGIN.z) < R * 1.2 + 60 || W.pois.some((p) => Math.hypot(p.x - cx, p.z - cz) < (p.half || p.r || 20) + R) || wild.some((w) => Math.hypot(w.x - cx, w.z - cz) < 150)) continue;
       const pts = [];
       for (let k = 0; k < 6; k++) {
         const a = (k / 6) * Math.PI * 2 + rng() * 0.5, r = R * (0.7 + rng() * 0.5), x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
@@ -606,6 +607,7 @@ export class Campaign {
   // the coast if there is none), out of sight of its guards.
   staging(b) {
     const last = this.lastDone(), prev = last === b ? null : last, p = b.poi;
+    if (!last && b.name === CHAIN[0]) { const s = this.safeSpot(BEGIN.x, BEGIN.z, 0, 120, Math.PI); if (s) return s; }
     const a0 = prev ? Math.atan2(prev.poi.z - p.z, prev.poi.x - p.x) : p.sea ? Math.atan2(-p.z, -p.x) : Math.atan2(p.z, p.x); // (from the middle of the island outwards: the shore)
     return this.safeSpot(p.x, p.z, p.half + 85, p.half + 330, a0);
   }

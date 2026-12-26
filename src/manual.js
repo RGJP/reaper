@@ -72,7 +72,7 @@ const MANUAL = [
     ['sprint as long as you like, you never tire', 'Push past the ring', 'Shift'],
     ['jump, vault walls and climb onto ledges', '▲', 'Space'],
     ['climb ladders and towers', 'Walk into the ladder'],
-    ['airdrop almost anywhere, even onto a roof, when you are not in a fight', 'Hold a spot on the map 2 s'],
+    ['airdrop almost anywhere, even onto a roof, when you are not in a fight', 'Hold a spot on the map 1 s'],
     ['steer the parachute, dive with it, or brake', 'Left thumb', 'A D · W · S'],
     ['call for a motorbike, a 4x4, a boat or a helicopter', '⋯', 'B · P · O · H'],
     ['drive any parked 4x4 at a base, a village or a friendly camp', 'USE', 'E'],

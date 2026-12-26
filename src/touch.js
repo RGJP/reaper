@@ -66,7 +66,7 @@ export class TouchControls {
     this.stick = el.querySelector('.t-stick'); this.knob = this.stick.querySelector('i');
     this.drawer = el.querySelector('.t-drawer');
     this.btn = {}; for (const b of el.querySelectorAll('[data-b]')) this.btn[b.dataset.b] = b;
-    const hint = document.querySelector('#bigmap .hint'); if (hint) hint.innerHTML = '<b>Airdrop: press and hold a spot for 2 seconds</b><br>Tap a site for its mission · pinch to zoom · tap the map to close';
+    const hint = document.querySelector('#bigmap .hint'); if (hint) hint.innerHTML = '<b>Airdrop: press and hold a spot for 1 second</b><br>Tap a site for its mission · pinch to zoom · tap the map to close';
 
     el.addEventListener('pointerdown', (e) => this.down(e));
     el.addEventListener('pointermove', (e) => this.move(e));

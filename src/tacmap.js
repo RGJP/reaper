@@ -8,7 +8,7 @@ import { Missions } from './missions.js';
 import { AT, DOCK, HALL } from './harbour.js';
 
 export const REACH = 960; // how far out from the middle there is anything to go to: as far as he can swim (physics.js)
-const SPAN = REACH * 2 + 50, ZOOM = 9, HOLD = 2000; // metres across the open map before zooming in, how far in it goes
+const SPAN = REACH * 2 + 50, ZOOM = 9, HOLD = 1000; // metres across the open map before zooming in, how far in it goes
 const FONT = 'Bahnschrift, "Roboto Condensed", Arial, sans-serif';
 const PX = 4; // painted pixels to a square of the ground, either way
 const TASK = '255,132,0', YELLOW = '#ffe81f', CAMP = '#e8dcbc'; // what there is to do: orange. A marked enemy who is looking for something: yellow
@@ -23,7 +23,7 @@ export class TacMap {
   constructor(g, mini, big) {
     this.g = g; this.mini = mini; this.big = big; this.mctx = mini.getContext('2d'); this.bctx = big.getContext('2d');
     this.missions = new Missions(g, big.parentNode); this.point = document.createElement('div'); this.point.id = 'mappoint'; if (!TOUCH) big.parentNode.appendChild(this.point);
-    // the airdrop: held for two seconds, a spot is asked about, and yes drops him there
+    // the airdrop: held for a second, a spot is asked about, and yes drops him there
     this.ask = document.createElement('div'); this.ask.id = 'airdrop'; this.ask.innerHTML = '<b>Airdrop here?</b><div><span data-a="yes">Yes</span><span data-a="no">No</span></div>'; big.parentNode.appendChild(this.ask); this.held = this.spot = null; this.spent = false;
     if (!TOUCH) { addEventListener('mousedown', (e) => { if (e.button === 0 && g.input.locked && g.hud.mapOpen) this.down(this.cx, this.cy); }); addEventListener('mouseup', (e) => { if (e.button === 0) this.lift(); }); }
     this.view = { x: 0, z: 0, k: 1 }; this.span = 130; this.tick = 0; this.moved = false;
@@ -167,7 +167,7 @@ export class TacMap {
   down(x, y) { this.spent = false; this.held = { x, y, t: performance.now() }; }
   lift() { const h = this.held; this.held = null; if (this.spent) { this.spent = false; return; } if (h && this.g.hud.mapOpen && (this.spot ? h.t > 0 : performance.now() - h.t < 400)) this.press(h.x, h.y); }
   letGo() { this.held = null; }
-  holding() { // how much of the two seconds has gone by
+  holding() { // how much of that second has gone by
     const h = this.held; if (!h || h.t < 0 || this.spot || this.barred || this.missions.hit(h.x, h.y) || !this.g.player.alive) return 0;
     const p = this.at(h.x, h.y); if (this.g.world.pois.some((q) => q.sea && !(q.base.won && !q.base.again && q.held) && Math.hypot(p.x - q.x, p.z - q.z) < 110)) { if (performance.now() - h.t > 450 && !h.told) { h.told = true; this.g.hud.toast('No airdrop on the rigs. Go in by boat, or swim', 3); } return 0; }
     return Math.max(Math.abs(p.x), Math.abs(p.z)) > REACH - 30 ? 0 : clamp((performance.now() - h.t) / HOLD, 0, 1);

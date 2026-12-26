@@ -25,7 +25,7 @@ import { Scope } from './scope.js';
 import { Effects } from './effects.js';
 import { Debris } from './debris.js';
 import { Wreckage } from './wreckage.js';
-import { AirSupport } from './airsupport.js';
+import { gridOf, AirSupport } from './airsupport.js';
 import { Audio } from './audio.js';
 import { HUD } from './hud.js';
 import { Loot } from './loot.js';
@@ -539,9 +539,9 @@ class Game {
     const el = this.clockEl || (this.clockEl = Object.assign(document.createElement('div'), { id: 'clock24' }));
     if (!el.parentNode) document.getElementById('hud').appendChild(el);
     const h = this.hourNow(), t = String(Math.floor(h)).padStart(2, '0') + String(Math.floor((h % 1) * 60)).padStart(2, '0');
-    if (!el.firstChild) { el.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"></svg><span></span>'; }
+    if (!el.firstChild) { el.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"></svg><span></span><span class="at"></span>'; }
     const wx = this.wx || {}, cold = this.world.biomeAt(this.player.pos.x, this.player.pos.z)[1] * this.world.ashore(this.player.pos.x, this.player.pos.z) > 0.5, is = wx.rain > 0.3 ? (cold ? 'snow' : 'rain') : wx.cover > 0.4 ? 'cloud' : this.tod && this.tod.night ? 'moon' : 'sun';
-    if (el.lastChild.textContent !== t) el.lastChild.textContent = t;
+    const [, time, at] = el.children, p = this.player.pos, here = gridOf(p.x, p.z); if (time.textContent !== t) time.textContent = t; if (at.textContent !== here) at.textContent = here; // (where he stands, to the metre: the same grid as on the drone's feed)
     if (el.dataset.wx !== is) { el.dataset.wx = is; el.firstChild.innerHTML = SKY[is]; }
   }
 
@@ -1032,7 +1032,7 @@ class Game {
     const input = this.input;
     {
       this.time += dt; this.dialGain(dt);
-      if ((this.clockT = (this.clockT || 0) - dt) <= 0) { this.clockT = 0.5; this.showClock(); }
+      if ((this.clockT = (this.clockT || 0) - dt) <= 0) { this.clockT = 0.25; this.showClock(); }
       if (this.cycle) {
         this.save.clock = (this.clock() + dt * 24 / (20 * 60)) % 24;
       }
