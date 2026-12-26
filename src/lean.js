@@ -19,7 +19,7 @@ export function meter(gl) {
   on('bufferData', ([, d]) => (typeof d === 'number' ? d : d ? d.byteLength : 0)); on('compressedTexSubImage3D', (a) => (a[9] && a[9].byteLength) || 0); on('compressedTexSubImage2D', (a) => (a[7] && a[7].byteLength) || 0);
   on('texStorage2D', ([, l, f, w, h]) => (f >= 0x93b0 ? 0 : w * h * 4 * (l > 1 ? 1.33 : 1))); on('texStorage3D', ([, l, f, w, h, d]) => (f >= 0x93b0 ? 0 : w * h * d * 4 * (l > 1 ? 1.33 : 1))); on('renderbufferStorageMultisample', ([, s, , w, h]) => w * h * 4 * s);
 }
-export function played() { mark('playing'); if (still) still(); }// The same numbers, for whoever goes through them by the thousand: each look at a kept rray costs a little more than at a plain one.
+export function played() { mark('start screen'); if (still) still(); }// The same numbers, for whoever goes through them by the thousand: each look at a kept rray costs a little more than at a plain one.
 export const bare = (a) => (a.isInterleavedBufferAttribute ? new THREE.InterleavedBufferAttribute({ array: a.data.array, stride: a.data.stride }, a.itemSize, a.offset, a.normalized) : new THREE.BufferAttribute(a.array, a.itemSize, a.normalized));
 const AWAKE = 3000; // ms a copy that was asked for is kept
 

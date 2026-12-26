@@ -67,6 +67,8 @@ const MANUAL = [
     ['mark an enemy on the map just by aiming at him'],
     ['fly a drone over a base. Every enemy it sees is marked for you', 'Drone button', 'N'],
     ['call mortars on the drone’s red circle, and let go early to call it off', 'Hold AIR SUPPORT', 'Hold G'],
+    ['set the drone off like a big charge, right where it is', 'EXPLODE', 'X'],
+    ['cut a base’s power without blowing the generator: fly close to one', 'EMP', 'E'],
   ]],
   ['Getting around', [
     ['sprint as long as you like, you never tire', 'Push past the ring', 'Shift'],

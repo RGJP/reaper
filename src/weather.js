@@ -90,8 +90,8 @@ export class Weather {
   // Through the goggles the picture is brightened (main.js opticLight), but nothing here is lit by it: it would fall dark on
   // a light picture, and not be seen. So it is given a brightness of its own there.
   see(optic, night) {
-    const nv = optic === 'nvg', th = optic === 'thermal', on = nv || th, l = this.light ?? 1; this.u.uLight.value = nv ? Math.max(l, 0.95) : th ? 0.8 : l;
-    if (this.rain) { this.rain.u.uLight.value = nv ? 1.2 : th ? 1 : l; this.rain.u.uSee.value = on ? (night ? 0.5 : 0.55) : 0.3; }
+    const nv = optic === 'nvg', th = optic === 'thermal', on = nv || th, l = this.light ?? 1; const wet = this.rain ? Math.min(1, this.rain.k) : 0; this.u.uLight.value = nv ? Math.max(l, 0.95 - 0.35 * wet) : th ? 0.8 - 0.45 * wet : l; // (less of it in the rain, which is enough to look through)
+    if (this.rain) { this.rain.u.uLight.value = nv ? 0.75 : th ? 0.6 : l; this.rain.u.uSee.value = on ? 0.17 : SEEN; }
   }
   hide() { this.mesh.visible = false; if (this.rain) this.rain.mesh.visible = false; } // for this frame
   // w: the biome weights where the camera is [forest, snow, desert, swamp, autumn]; near: how much of what the land gives off
@@ -117,14 +117,14 @@ export class Weather {
 }
 
 // Rain: streaks falling past the camera, slanted by the wind, in a box that wraps round it like the flakes.
-const RN = 4200, RS = 24, RT = 14;
+const RN = 2900, RS = 24, RT = 14, SEEN = 0.2; // (SEEN: how much of each streak shows. It is there to be felt, not to be looked at)
 class Rain {
   constructor(scene) {
     const seed = new Float32Array(RN * 2 * 4), pos = new Float32Array(RN * 2 * 3);
     inOrder(Array.from({ length: RN }, () => [Math.random(), Math.random(), Math.random()]), (s) => fr(s[0] * 17.3 + s[1] * 5.1)).forEach(([a, b, c], i) => { for (let e = 0; e < 2; e++) seed.set([a, b, c, e], (i * 2 + e) * 4); });
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('seed', new THREE.BufferAttribute(seed, 4));
-    this.u = { uTime: { value: 0 }, uEye: { value: new THREE.Vector3() }, uAmt: { value: 0 }, uLight: { value: 1 }, uSee: { value: 0.3 }, uRoomA: { value: roomA }, uRoomB: { value: roomB } };
+    this.u = { uTime: { value: 0 }, uEye: { value: new THREE.Vector3() }, uAmt: { value: 0 }, uLight: { value: 1 }, uSee: { value: SEEN }, uRoomA: { value: roomA }, uRoomB: { value: roomB } };
     this.mesh = new THREE.LineSegments(geo, new THREE.ShaderMaterial({
       uniforms: this.u, transparent: true, depthWrite: false,
       vertexShader: `attribute vec4 seed; uniform float uTime, uAmt, uSee; uniform vec3 uEye; uniform vec4 uRoomA[8]; uniform vec2 uRoomB[8]; varying float vA;
@@ -134,7 +134,7 @@ class Rain {
           vec3 p = vec3(seed.x * ${RS.toFixed(1)}, seed.y * ${RT.toFixed(1)}, seed.z * ${RS.toFixed(1)}) + vel * t;
           vec3 box = vec3(${RS.toFixed(1)}, ${RT.toFixed(1)}, ${RS.toFixed(1)});
           p = uEye + mod(p - uEye + box * 0.5, box) - box * 0.5;
-          p -= vel * 0.03 * seed.w; // the streak a drop draws in the eye
+          p -= vel * 0.022 * seed.w; // the streak a drop draws in the eye
           // nothing falls indoors: a flake inside any of the nearest buildings is not drawn
           float outside = 1.0;
           for (int i = 0; i < 8; i++) { vec4 r = uRoomA[i]; vec2 h = uRoomB[i];
@@ -142,7 +142,7 @@ class Rain {
           float on = step(fract(seed.x * 17.3 + seed.y * 5.1), uAmt) * outside;
           float edge = 1.0 - smoothstep(${(RS * 0.3).toFixed(1)}, ${(RS * 0.5).toFixed(1)}, length(p.xz - uEye.xz));
           vec4 mv = viewMatrix * vec4(p, 1.0);
-          vA = on * edge * smoothstep(0.5, 2.0, -mv.z) * uSee;
+          vA = on * edge * smoothstep(1.5, 5.0, -mv.z) * uSee; // (none across the lens)
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: `varying float vA; uniform float uLight; void main() { if (vA < 0.01) discard; gl_FragColor = vec4(vec3(0.78, 0.82, 0.86) * max(uLight, 0.25), vA);

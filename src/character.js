@@ -846,8 +846,12 @@ export class CharacterModel {
     const up = s.prone ? 1 : Math.max(this.rdy, rel), away = Math.max(1 - lim(s.equip ?? 1, 0, 1), cock * 0.8, vault ? 0.9 : 0), sway = run * (1 - up);
     // which way it points, in the body's space
     _q1.setFromEuler(_ey.set(-0.62 + 0.3 * spr + Math.sin(W * 2) * 0.05 * sway + breath * 0.012, 0.62 + 0.28 * spr + Math.cos(W) * 0.09 * sway, 0.18 + 0.25 * spr));
-    const crawling = s.prone ? (this.crawlW || 0) : 0;
-    _qg.setFromEuler(_ey.set(lerp((s.prone ? Math.max(-0.12, s.pitch) : s.pitch) + (s.recoil || 0) * 0.35 - rel * (s.prone ? 0.05 : 0.22), -0.06, crawling), lerp(look * this.rdy, Math.sin(this.crawl || 0) * 0.08, crawling), -rel * 0.1 + crawling * 0.35));
+    // A pistol leaves both his arms free to run with: each swings against the other and against the legs, bent at the elbow, the hand from beside
+    // the hip up in front of the ribs. The gun goes with its hand, muzzle ahead and down. (f: how far forward that arm is, -1 to 1)
+    const beat = Math.cos(W) * Math.min(1, s.speed / 4), pump = gun.spec.pistol && !s.prone && !low && !vault ? ease(0.4, 1.8, s.speed) * (1 - up) * (1 - away) * (1 - (this.blk || 0)) * (1 - lim(cock * 8, 0, 1)) : 0;
+    const reach = (o, f, to) => to.set(o * (0.27 - run * (0.03 + 0.07 * Math.max(0, f))), -0.12 + run * (0.13 + 0.12 * (f + 1) + 0.03 * spr), -0.07 - 0.08 * run - f * lerp(0.17, 0.25 + 0.05 * spr, run));
+    if (pump > 0) _q1.slerp(_q3k.setFromEuler(_ey.set(-1.0 + 0.3 * run - 0.28 * beat * run, 0.1, 0.08)), pump);
+    const crawling = s.prone ? (this.crawlW || 0) : 0;    _qg.setFromEuler(_ey.set(lerp((s.prone ? Math.max(-0.12, s.pitch) : s.pitch) + (s.recoil || 0) * 0.35 - rel * (s.prone ? 0.05 : 0.22), -0.06, crawling), lerp(look * this.rdy, Math.sin(this.crawl || 0) * 0.08, crawling), -rel * 0.1 + crawling * 0.35));
     _qg.copy(_q1.slerp(_qg, up));
     // up against a wall the gun comes back off the shoulder, muzzle up beside the head (high port), so it
     // never goes through the wall; it comes down again as soon as there is room
@@ -867,6 +871,9 @@ export class CharacterModel {
     mt.position.copy(P).sub(_t2.set(0, -0.005, gun.spec.butt * GUN_SIZE).applyQuaternion(mt.quaternion));
     mt.updateMatrix(); gun.group.updateMatrix(); gun.pivot.updateMatrix();
     _gun.multiplyMatrices(mt.matrix, gun.group.matrix).multiply(gun.pivot.matrix);
+    if (pump > 0) { // brought to where the hand is
+      mt.position.addScaledVector(reach(1, -beat, _t2).sub(_t3.copy(PISTOL_WRIST).applyMatrix4(_gun)), pump); mt.updateMatrix(); _gun.multiplyMatrices(mt.matrix, gun.group.matrix).multiply(gun.pivot.matrix);
+    }
     const turn = _qj.copy(mt.quaternion).multiply(gun.pivot.quaternion);
     // a reload fetches its magazine from the pouches on the front of the chest (the hand out at the pouch's face:
     // a pistol's magazine, standing up in the hand, sits further out still)
@@ -879,7 +886,7 @@ export class CharacterModel {
       this.cocked = Math.max(0, (this.cocked || 0) - dt);
       const k = this.cocked > 0 ? 1 - Math.exp(-20 * dt) : ka;
       spot(1, _t3); _qh.copy(_q2); if (this.gripped) _t3.copy(PISTOL_WRIST).applyMatrix4(_gun);
-      if (s.prone) this.arm(1, _t3, 1, -0.3, -0.85, k); else this.arm(1, _t3, 1, -1.0, 0.25 + 0.3 * this.rdy, k); // prone: the elbow on the ground
+      if (s.prone) this.arm(1, _t3, 1, -0.3, -0.85, k); else this.arm(1, _t3, lerp(1, 0.35, pump), lerp(-1.0, -0.35, pump), lerp(0.25 + 0.3 * this.rdy, 1, pump), Math.max(k, pump)); // prone: the elbow on the ground
       this.hand(1, _qh, k);
     }
     // left hand
@@ -888,7 +895,8 @@ export class CharacterModel {
     if (gun.spec.pistol && rel < 0.98) { // free: it hangs and swings as he goes, or lies under him, and comes up for the magazine
       const c = Math.cos(W) * Math.min(1, s.speed / 4), low3 = low ? 0.25 : 1;
       if (s.prone) _v.set(-0.2, 0.6, -0.17); else _v.set(-(0.27 - 0.05 * run), low ? 0 : -0.12 + 0.18 * run + Math.abs(c) * 0.06 * run, -0.08 - 0.12 * run - c * low3 * lerp(0.17, 0.26, run) - (low ? 0.16 : 0));
-      const e = rel * rel * (3 - 2 * rel); _t3.lerp(_v, 1 - e); this.arm(0, _t3, lerp(s.prone ? -0.9 : -0.6, -0.75, e), lerp(s.prone ? -0.2 : -0.1, -1, e), lerp(s.prone ? -0.8 : 1, 0.1, e), Math.min(ka, 0.45)); this.hand(0, rel > 0.35 ? _qh : null, Math.min(ka, 0.3)); return;
+      if (pump > 0) _v.lerp(reach(-1, beat, _t1), pump);
+      const e = rel * rel * (3 - 2 * rel); _t3.lerp(_v, 1 - e); this.arm(0, _t3, lerp(s.prone ? -0.9 : -0.6, -0.75, e), lerp(s.prone ? -0.2 : -0.1, -1, e), lerp(s.prone ? -0.8 : 1, 0.1, e), Math.max(Math.min(ka, 0.45), pump * (1 - e))); this.hand(0, rel > 0.35 ? _qh : null, Math.min(ka, 0.3)); return;
     }
     // as far along the gun as the arm will go
     if (!rel) { _t1.copy(gun.right.position).applyMatrix4(_gun).add(_t2.copy(WRISTS[0]).applyQuaternion(_qh)); for (let n = 0; n < 5 && _t3.distanceTo(SHOULDER[0]) > UPPER + LOWER + 0.06; n++) _t3.lerp(_t1, 0.08); }
