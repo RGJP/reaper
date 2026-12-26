@@ -1000,7 +1000,12 @@ export class World {
           c = mix(c, mix(bottom, top, 0.22), (1.0 - smoothstep(-0.002, 0.002, h - ridge)) * 0.75);
           c = mix(c, mix(bottom, top, 0.36), (1.0 - smoothstep(-0.002, 0.002, h - ridge2)) * 0.75);
           c = mix(bottom, c, smoothstep(-0.02, mix(0.05, 0.42, smoothstep(0.1, 0.85, uCover)), h)); // (under a heavy deck the murk stands higher: a hill lost in it never shows pale against dark cloud)
-          c = mix(c, mix(bottom, vec3(0.03), smoothstep(0.0, 0.4, h)), uThermal); // open sky is the coldest thing a thermal sight sees
+          // open sky is the coldest thing a thermal sight sees; low cloud is warmer, a soft grey by its own heat (no sun or moon in
+          // it), and a heavy deck an even, dull one: always far below the white of a man
+          if (uThermal > 0.5) {
+            float deck = smoothstep(0.1, 0.85, uCover), warm = mix(0.05 + 0.045 * sk.g, 0.048 + 0.02 * dk.b, deck);
+            c = mix(mix(bottom, vec3(0.03), smoothstep(0.0, 0.4, h)), vec3(warm), cover * 0.92 * smoothstep(0.02, mix(0.16, 0.34, deck), h));
+          }
           gl_FragColor = vec4(c, 1.0);
           #include <colorspace_fragment>
         }`,
