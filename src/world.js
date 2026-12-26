@@ -1265,6 +1265,11 @@ export class World {
     const odd = f.rot & 1, W = odd ? d : w, D = odd ? w : d;
     const cx = f.x + wx, cz = f.z + wz, by = f.y + ly;
     if (this.isle) this.part(null, mat); else { const g = boxGeo(W, h, D); g.translate(cx, by + h / 2, cz); this.part(g, mat); }
+    // a slab, an apron, a step, the deck of a flat roof: what lies on something solid and is broad enough to stand on is stood on, whether
+    // or not it was asked for. No boots in the concrete
+    if (!collide && (Math.min(W, D) > 0.59 || (Math.min(W, D) > 0.24 && Math.max(W, D) > 2))) { // (and the rim of a roof, the coping of a wall)
+      const up = by + h - Math.max(this._floor ?? -1e9, this.physics.groundAt(cx, cz, by + h + 0.005, 0.02)); if (up > 0.015 && up < 0.4 && h - up > -0.03) { collide = true; kind = 'static'; }
+    }
     if (collide) { const c = this.physics.add({ type: 'box', minX: cx - W / 2, maxX: cx + W / 2, minY: by, maxY: by + h, minZ: cz - D / 2, maxZ: cz + D / 2, kind }); const p = this.pen && this.pen.get(mat); if (p) c.pen = p; const sf = this.surf && this.surf.get(mat); if (sf) c.surf = sf; }
   }
   // something modelled piece by piece (yardworks.js), put into the scenery as it is; and the plain box that stands for one

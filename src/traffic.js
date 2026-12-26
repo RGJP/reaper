@@ -291,7 +291,7 @@ export class Traffic {
 
   // Headlights after dark: two lamps in the air, and one real light between them on the road ahead.
   lights(v, cd) {
-    const g = this.g, on = !!(g.tod && g.tod.night) && (v.state === 'drive' || (v.visit && v.visit.phase !== 'patrol')) && v.mesh.root.visible && cd < 230;
+    const g = this.g, on = !!(g.tod && g.tod.night && (v.state === 'drive' || (v.visit && v.visit.phase !== 'patrol')) && v.mesh.root.visible && cd < 230); // (true or false, never nothing: a lamp whose 'visible' is null is drawn all the same)
     if (!v.lamps) { if (!on) return; const T = v.kind === 'truck'; v.lamps = [-1, 1].map((s) => { const b = beam({ haze: 3.2, spread: 0.2, w: 0.08, range: 60, angle: 0.5, power: 75, bright: 1.1, lens: 3, real: s < 0 }); b.position.set(s * (T ? 0.86 : 0.67), T ? 1.13 : 1.06, T ? -3.74 : -2.76); b.rotation.x = -0.07; v.mesh.body.add(b); return b; }); }
     for (const b of v.lamps) b.visible = on; if (on && (v.clipT = (v.clipT || 0) - 1) <= 0) { v.clipT = cd < 60 ? 3 : 10; for (const b of v.lamps) clipBeam(b, g.physics); }
   }
