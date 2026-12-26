@@ -1,43 +1,25 @@
-# The game in Safari on a Mac, with what it takes of the memory at every step (phone/run.mjs): the version that crashed, then the live one. Only on this branch.
+# The game in Safari on a Mac, with what it takes of the memory at every step (phone/run.mjs). Only on this branch.
 name: iPhone test
 on:
   push:
     branches: [iphone-test]
 permissions:
   contents: read
+  actions: read
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        include:
-          - { what: old, ref: 51681a6 }
-          - { what: new, ref: 84f8199 }
-    steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      - run: git checkout -q ${{ matrix.ref }}
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
-      - run: npm ci
-      - run: npm run build
-      - run: npm run isle
-        timeout-minutes: 16
-      - uses: actions/upload-artifact@v4
-        with: { name: "dist-${{ matrix.what }}", path: dist, retention-days: 2 }
   phone:
-    needs: build
     runs-on: macos-15
-    timeout-minutes: 25
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        runs: ["micro;new", "old;new first", "new nomsaa"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - uses: actions/download-artifact@v4
-        with: { path: built }
-      - run: node phone/run.mjs old
-        continue-on-error: true
-      - run: node phone/run.mjs new
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: pictures, path: shots, retention-days: 2, if-no-files-found: ignore }
+        with: { path: built, run-id: 51975001032, github-token: "${{ github.token }}", pattern: "dist-*" }
+      - run: |
+          IFS=';' read -ra L <<< "${{ matrix.runs }}"
+          for r in "${L[@]}"; do echo "######## $r"; node phone/run.mjs $r || true; sleep 3; done

@@ -1,0 +1,20 @@
+<!DOCTYPE html><canvas id=c width=640 height=360></canvas><script>
+const gl = c.getContext('webgl2', { antialias: false }), pv = gl.getExtension('WEBGL_provoking_vertex'); let every = () => {}; (function f() { gl.clear(16640); every(); requestAnimationFrame(f); })();
+const prog = (flat, k = 0) => { const p = gl.createProgram(); for (const [t, s] of [[35633, `#version 300 es\nin vec4 p; ${flat ? 'flat ' : ''}out float v; void main(){ v = p.x * ${(k + 1).toFixed(1)}; gl_Position = vec4(p.xyz * 0.001, 1.); }`], [35632, `#version 300 es\nprecision highp float; ${flat ? 'flat ' : ''}in float v; out vec4 o; void main(){ float a = v; for (int i = 0; i < ${k % 7 + 2}; i++) a = sin(a * ${(k + 2).toFixed(1)}) + 0.1; o = vec4(a); }`]]) { const s0 = gl.createShader(t); gl.shaderSource(s0, s); gl.compileShader(s0); gl.attachShader(p, s0); } gl.bindAttribLocation(p, 0, 'p'); gl.linkProgram(p); return p; };
+const N = 200, V = 16384, I = 65536, vb = [], ib = [], va = [], keep = []; let smooth, flat;
+const all = (p) => { gl.useProgram(p); for (const v of va) { gl.bindVertexArray(v); gl.drawElements(4, 65532, 5125, 0); } gl.bindVertexArray(null); };
+window.steps = [
+  ['nothing', 0, () => {}],
+  ['50 MB of corners, 256 KB each, sent', 50, () => { for (let i = 0; i < N; i++) { const b = gl.createBuffer(); gl.bindBuffer(34962, b); gl.bufferData(34962, new Float32Array(V * 4).fill(i), 35044); vb.push(b); } }],
+  ['50 MB of indices, sent', 50, () => { for (let i = 0; i < N; i++) { const v = gl.createVertexArray(); gl.bindVertexArray(v); gl.bindBuffer(34962, vb[i]); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, 5126, false, 0, 0); const b = gl.createBuffer(); gl.bindBuffer(34963, b); gl.bufferData(34963, new Uint32Array(I).map((_, j) => (j * 7) % V), 35044); ib.push(b); va.push(v); } gl.bindVertexArray(null); }],
+  ['all drawn, smooth', 0, () => { smooth = prog(false); every = () => all(smooth); }],
+  ['all drawn, flat', 0, () => { flat = prog(true); every = () => all(flat); }],
+  ['drawn flat, first corner counts', 0, () => { pv && pv.provokingVertexWEBGL(pv.FIRST_VERTEX_CONVENTION_WEBGL); }],
+  ['drawing stopped', 0, () => { every = () => {}; }],
+  ['every shape read back', 0, () => { const o = new Float32Array(V * 4); for (const b of vb) { gl.bindBuffer(36662, b); gl.getBufferSubData(36662, 0, o); } }],
+  ['shapes deleted', -100, () => { for (const b of [...vb, ...ib]) gl.deleteBuffer(b); for (const v of va) gl.deleteVertexArray(v); va.length = 0; }],
+  ['72 MB picture, layers and mips', 72, () => { const t = gl.createTexture(); gl.bindTexture(35866, t); gl.texStorage3D(35866, 11, 0x8c43, 1024, 1024, 13); const d = new Uint8Array(1024 * 1024 * 4 * 13).fill(99); gl.texSubImage3D(35866, 0, 0, 0, 0, 1024, 1024, 13, 6408, 5121, d); gl.generateMipmap(35866); keep.push(t); }],
+  ['82 MB smooth-edged target', 82, () => { const f = gl.createFramebuffer(); gl.bindFramebuffer(36160, f); for (const [k, at] of [[0x8c43, 36064], [0x81a6, 36096]]) { const r = gl.createRenderbuffer(); gl.bindRenderbuffer(36161, r); gl.renderbufferStorageMultisample(36161, 4, k, 2419, 1115); gl.framebufferRenderbuffer(36160, at, 36161, r); } gl.clear(16640); gl.bindFramebuffer(36160, null); every = () => { gl.bindFramebuffer(36160, f); gl.clear(16640); gl.bindFramebuffer(36160, null); }; }],
+  ['140 shaders', 0, () => { const b = gl.createBuffer(); gl.bindBuffer(34962, b); gl.bufferData(34962, 4096, 35044); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, 5126, false, 0, 0); for (let i = 0; i < 140; i++) { gl.useProgram(prog(false, i)); gl.drawArrays(4, 0, 3); } }],
+];
+</script>
