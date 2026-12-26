@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runs: ["micro;new", "old;new first", "new nomsaa"]
+        runs: ["old;new noflat", "new menflat;new noflat", "new noflat;new first"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,4 +22,4 @@ jobs:
         with: { path: built, run-id: 51975001032, github-token: "${{ github.token }}", pattern: "dist-*" }
       - run: |
           IFS=';' read -ra L <<< "${{ matrix.runs }}"
-          for r in "${L[@]}"; do echo "######## $r"; node phone/run.mjs $r || true; sleep 3; done
+          for r in "${L[@]}"; do echo "######## $r"; node phone/run.mjs $r || { echo "######## again $r"; sleep 5; node phone/run.mjs $r; } || true; sleep 3; done

@@ -1,6 +1,9 @@
 (() => { const V = window.__variant || '', P = WebGL2RenderingContext.prototype, L = (window.__L = { buf: 0, idx: 0, tex: 0, rb: 0, prog: 0, sub: 0, sent: 0, draws: 0, nb: 0 }), size = new WeakMap(), tx = new WeakMap(), rs = new WeakMap(), bt = {}, tt = {}; let rb = null;
   const w = (k, h) => { const o = P[k]; P[k] = function (...a) { const r = o.apply(this, a); try { h.call(this, a); } catch (e) {} return r; }; };
   if (V === 'nomsaa') { P.renderbufferStorageMultisample = function (t, s, f, a, b) { return this.renderbufferStorage(t, f, a, b); }; }
+  // noflat: nothing goes to the pixels unblended; menflat: only what the men are drawn with
+  if (V === 'noflat' || V === 'menflat') { const o = P.shaderSource; P.shaderSource = function (s, t) { if (!(V === 'menflat' && /vHair/.test(t))) t = t.replace(/\bflat varying\b/g, 'varying'); return o.call(this, s, t); }; }
+  addEventListener('webglcontextlost', () => { const k = 'lost'; localStorage.setItem(k, (+localStorage.getItem(k) || 0) + 1); }, true);
   const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { const c = get.call(this, k, ...a); if (c && k === 'webgl2' && !c.__seen) { c.__seen = 1; const e = c.getExtension('WEBGL_provoking_vertex'); L.pv = !!e; if (V === 'first' && e) e.provokingVertexWEBGL(e.FIRST_VERTEX_CONVENTION_WEBGL); } return c; };
   w('bindBuffer', ([t, b]) => { bt[t] = b; });
   const bva = P.bindVertexArray; P.bindVertexArray = function (v) { bva.call(this, v); bt[34963] = null; };
