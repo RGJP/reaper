@@ -1,7 +1,7 @@
 // REAPER: open-world tactical shooter. Two operators, one island, an occupying private army.
 import './quick.js';
 import './places.js';
-import { LEAN, Lean } from './lean.js';
+import { Lean, chipLost, meter } from './lean.js';
 import { BAKING } from './isle.js';
 import { PILOT } from './heli.js';
 import { treesAhead } from './physics.js';
@@ -117,10 +117,10 @@ const OWN = 2; // render layer of the player and what they ride
 // may have to put aside all it has drawn so far. (The bones of the men here; which sides of the horizon show: see horizon.js.)
 let ahead = null; THREE.Skeleton.prototype.onHand = function () { if (ahead && this.boneTexture) ahead.initTexture(this.boneTexture); }; // (places.js)
 
-const QUALITY = PHONE ? { // (every one of them in all of the screen's own pixels, always: ratio, pixels are only there to stop at the absurd)
-  high: { ratio: 4, pixels: 9e6, shadow: 1536, grass: true, view: 0.9, post: true },
-  balanced: { ratio: 4, pixels: 9e6, shadow: 1024, grass: true, view: 0.85, post: true },
-  performance: { ratio: 4, pixels: 9e6, shadow: 1024, grass: true, view: 0.75 },
+const QUALITY = PHONE ? { // (the same for every phone. pixels: no phone draws more of them than fill a Pixel 10, in all of its own; a screen finer than that is a little less than fully sharp, which nobody sees, and the memory it takes is the same)
+  high: { ratio: 4, pixels: 2.7e6, shadow: 1536, grass: true, view: 0.9, post: true },
+  balanced: { ratio: 4, pixels: 2.7e6, shadow: 1024, grass: true, view: 0.85, post: true },
+  performance: { ratio: 4, pixels: 2.7e6, shadow: 1024, grass: true, view: 0.75 },
 } : {
   high: { ratio: 4, pixels: 9e6, shadow: 2048, grass: true, view: 1, post: true },
   balanced: { ratio: 4, pixels: 9e6, shadow: 2048, grass: true, view: 1, post: true },
@@ -300,7 +300,7 @@ class Game {
 
     this.settings = loadSettings();
     const screenAA = DIRECT; // (a phone draws straight onto the screen, look.js; elsewhere post.js has its own)
-    const r = (this.renderer = new THREE.WebGLRenderer({ antialias: screenAA, depth: screenAA, powerPreference: 'high-performance' })); this.shared = new Shared(r); // (lights and haze: once a picture, not once a shader)
+    const r = (this.renderer = new THREE.WebGLRenderer({ antialias: screenAA, depth: screenAA, powerPreference: 'high-performance' })); meter(r.getContext()); this.shared = new Shared(r); // (lights and haze: once a picture, not once a shader)
     r.setSize(innerWidth, innerHeight);
     r.debug.checkShaderErrors = /[?&]debug/.test(location.search); // (asking after each one costs time)
     r.shadowMap.enabled = true;
@@ -311,7 +311,7 @@ class Game {
     document.getElementById('app').appendChild(r.domElement);
     // The graphics card can be taken from a game in the background, and everything on it is gone. Start again from the save
     // as soon as it is looked at (once: a card that keeps failing is left to three.js to bring back).
-    r.domElement.addEventListener('webglcontextlost', () => {
+    r.domElement.addEventListener('webglcontextlost', () => { chipLost();
       let last = 0; try { last = +sessionStorage.getItem('reaper_lost') || 0; } catch (e) { /* private browsing */ } if (Date.now() - last < 30000) return;
       try { if (this.campaign && this.state !== 'menu') this.campaign.store(); } catch (e) { console.error(e); }
       const go = () => { if (document.hidden) return; try { sessionStorage.setItem('reaper_lost', Date.now()); } catch (e) { /* */ } location.reload(); };
@@ -418,14 +418,14 @@ class Game {
     pace.early(); await pace.step('scans', 'Final checks');
     await surf; this.world.paintFar(r);
     this.torches = new Torches(this); for (const m of torchMats(this.torches)) LIGHT_MATS.add(m);
-    const isle = this.world.isle; if (LEAN) { this.lean = new Lean(r); if (isle) { isle.lean = this.lean; } else for (const c of this.world.culled) c.obj.traverse((o) => { if (o.isMesh && o.geometry) this.lean.shape(o.geometry); }); }
-    if (isle) await isle.gather(r, [this.landing()], REACH * this.viewScale + 60); // (where he will be put down)
+    const isle = this.world.isle; { this.lean = new Lean(r); if (isle) isle.lean = this.lean; else for (const c of this.world.culled) c.obj.traverse((o) => { if (o.isMesh && o.geometry) this.lean.shape(o.geometry); }); }
     head.done(); await this.warmUp(pace); head.letGo();
     this.renderCareer();
     await treesAhead(this.physics, [...this.campaign.vehicles, ...this.campaign.traffic.list].map((v) => v.mesh && v.mesh.hull && v.mesh.hull.geometry).filter(Boolean));
     this.skyline = new Skyline(this); await this.skyline.measure();
-    await this.foresee().catch((e) => console.error('foreseeing:', e)); // (never in the way of the game itself)
+    if (!isle) await this.foresee().catch((e) => console.error('foreseeing:', e)); // (never in the way of the game itself)
     this.stage.cut(this.stage.menuShot(TOD, WX)); if (isle) await isle.gather(r, [this.camera.position, this.stage.focus].filter(Boolean), REACH * this.viewScale);
+    if (isle) isle.soon = [this.landing()]; // (where he will be put down: fetched while he is in the menu)
     r.setAnimationLoop((t) => this.frame(t));
     window.__game = this; window.__TOD = TOD; window.__WX = WX; window.__W = WEAPONS_MOD;
     await pace.step('settle'); await this.settle();
@@ -619,7 +619,7 @@ class Game {
     // Shaders first, all of them, then everything drawn once: whatever is not ready here stalls the game when it is wanted.
     // Only for the kind of picture that is played in; the other (goggles) follows while the menu is up. See warm.js.
     const post = !!this.quality.post && this.settings.post !== false, on = this.post.on; vm.studio(); vm.light('off');
-    const W = (this.warmer = new Warmer(r, this.post, [{ scene: this.scene, camera: this.camera, draw: () => r.render(this.scene, this.camera) }, { scene: vm.scene, camera: vm.cam, draw: () => vm.render() }]));
+    const W = (this.warmer = new Warmer(r, this.post, [{ scene: this.scene, camera: this.camera, draw: () => r.render(this.scene, this.camera) }, { scene: vm.scene, camera: vm.cam, draw: () => vm.render() }], this.world.isle));
     await W.now(post, pace);
     await pace.step('finish');
     W.in(post, () => vm.warm());
@@ -800,7 +800,7 @@ class Game {
   // only roughed out is finished. All that is done behind the black: he looks once all round, and it lifts when the frames come evenly.
   async arrive() {
     const p = this.player, yaw = p.yaw, frame = () => new Promise((go) => { const late = setTimeout(go, 250); requestAnimationFrame(() => { clearTimeout(late); go(); }); }), LOOKS = 10; let t0 = performance.now(), last = t0, even = 0;
-    this.beat.steady(); if (this.world.isle) { this.world.isle.soon = null; await this.world.isle.gather(this.renderer, [p.pos], REACH, 10000); last = t0 = performance.now(); }
+    this.beat.steady(); if (this.world.isle) { this.world.isle.soon = null; await this.world.isle.gather(this.renderer, [p.pos], REACH * this.viewScale, 10000); last = t0 = performance.now(); }
     for (let i = 0; performance.now() - t0 < 2500 && even < 8; i++) {
       p.yaw = i < LOOKS ? yaw + (i + 1) / LOOKS * Math.PI * 2 : yaw; await frame(); const now = performance.now(), dt = now - last; last = now; this.perf.clear(30);
       even = i > LOOKS + 4 && dt < 24 && lodLeft() < 12 ? even + 1 : 0;

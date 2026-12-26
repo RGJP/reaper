@@ -7,7 +7,7 @@ import { trimmed, layered, wallsFirst } from './lod.js';
 import { PHONE } from './perf.js';
 
 export const FORMAT = 1, BAKING = typeof location !== 'undefined' && /[?&]bake\b/.test(location.search);
-const AHEAD = 130, LEAVE = 210, LINGER = 8000, FLIGHT = 4; // metres past what is drawn in full: fetched from, let go of at; ms; how many at once
+const AHEAD = 110, LEAVE = 160, LINGER = 4000, FLIGHT = 4, CLOSE = 350, HOLD = 70; // metres past what is drawn in full: fetched from, let go of at; ms; how many at once; metres off from which men, vehicles and the like are sent to the chip; and within which the page keeps its own copy too
 export const SOON = 160; // how much of the place he is about to be shown or put down at (isle.soon) is sent for beforehand
 const BUDGET = 5e5; // bytes handed to the graphics chip in one frame
 
@@ -76,12 +76,20 @@ export class Isle {
     // a little ahead of where he is going, the faster the further
     const was = this.eye, dt = was ? Math.max(0.05, (now - this.when) / 1000) : 1, vx = was ? (eye.x - was.x) / dt : 0, vz = was ? (eye.z - was.z) / dt : 0, v = Math.hypot(vx, vz), k = v > 120 ? 0 : 2.5; this.eye = { x: eye.x, z: eye.z }; this.when = now; const ax = eye.x + vx * k, az = eye.z + vz * k;
     for (const c of this.cells.values()) {
-      const d = this.dist(c.k, eye.x, eye.z), e = Math.min(d, this.dist(c.k, ax, az)); c.d = e; const soon = this.soon && e >= reach + AHEAD && this.soon.some((p) => this.dist(c.k, p.x, p.z) < SOON); if (soon) c.d += 1000; // (what is here comes first)
+      const d = this.dist(c.k, eye.x, eye.z), e = Math.min(d, this.dist(c.k, ax, az)); c.d = e; if (this.lean && c.files) { if (d < HOLD && c.on && !c.held && now > (c.holdAt || 0)) this.hold(c); else if (c.held && d > HOLD + 40) this.loose(c); } const soon = this.soon && e >= reach + AHEAD && this.soon.some((p) => this.dist(c.k, p.x, p.z) < SOON); if (soon) c.d += 1000; // (what is here comes first)
       if (e < reach + AHEAD || soon) { c.used = now; if (!c.state) want.push(c); } else if (c.state === 3 && d > reach + LEAVE && now - c.used > LINGER && !this.land.near[c.k] && !this.hurt(c)) this.drop(c);
     }
     for (const c of this.wish) if (!c.state && !want.includes(c)) want.push(c); this.wish.clear();
     want.sort((a, b) => a.d - b.d); for (const c of want) { if (this.flying >= FLIGHT) break; this.ask(c); }
   }
+  // What stands close by may be blown up any moment, and that takes the page's own copy of it (lean.js). Read back from the chip it would hold
+  // the picture up right then; so it is had from the file again, by the worker, as he comes near.
+  own(c, fn) { for (const { geo, sig, make } of c.list) if (!make) { const of = (a) => a && (a.isInterleavedBufferAttribute ? a.data : a)._lean, I = of(geo.index); for (const [name, i] of sig.attrs) { const s = of(geo.attributes[name]); if (s) fn(s, i, sig); } if (I) fn(I, sig.arrays.length, sig); fn(null, 0, sig); } }
+  async hold(c) {
+    const me = (c.held = {}); try { const { b } = await fetchPart(`${this.dir}${c.k}.isl`); if (c.held !== me || !c.on) { if (c.held === me) c.held = null; return; } let at = 0; this.own(c, (s, i, sig) => { if (s) s.give(b[at + i]); else at += sig.arrays.length + 1; }); }
+    catch (e) { if (c.held === me) c.held = null; c.holdAt = performance.now() + 5000; }
+  }
+  loose(c) { c.held = null; this.own(c, (s) => { if (s) s.free(); }); }
   hurt(c) { return c.list.some(({ geo }) => { const C = geo.userData.cut; return C && C.dead && C.dead.includes(1); }); } // (blown up, and not put back yet)
   async ask(c) {
     if (c.state || performance.now() < c.again) return; c.state = 1; if (c.files) this.flying++;
@@ -102,21 +110,27 @@ export class Isle {
       e.obj.removeFromParent(); e.obj.visible = false; e.on = false; if (this.lean) this.lean.forget(geo); geo.dispose(); this.empty(geo, sig);
       const w = geo.userData.cut && geo.userData.cut.walls; if (w) { w.dispose(); w.setAttribute('position', geo.attributes.position); w.setIndex(geo.index); }
     }
-    c.on = false; c.state = 0; this.gone = (this.gone || 0) + 1;
+    c.on = false; c.state = 0; c.held = null; this.gone = (this.gone || 0) + 1;
   }
+  // What was not drawn behind the loading screen (men, vehicles, guns): sent over a little each frame, as he comes near it, while there is nothing else to send. (What has no place of its own, such as what is held in the hands: at once.)
+  rest = [];
+  spare(list) { const seen = new Set(); for (const o of list) { const geo = o.geometry; if (!geo || seen.has(geo) || geo.userData.off || !geo.attributes.position) continue; seen.add(geo); let bytes = geo.index ? geo.index.array.byteLength : 0; for (const a of new Set(Object.values(geo.attributes).map((a) => a.data || a))) bytes += a.array.byteLength; this.rest.push({ c: null, geo, bytes, o }); } this.rest.sort((a, b) => a.bytes - b.bytes); }
+  hand(renderer, geo) { const S = this.stage, { start, count } = geo.drawRange; geo.setDrawRange(0, 0); S.m.geometry = geo; renderer.render(S.scene, S.cam); geo.setDrawRange(start, count); }
   // Hand some of what has come to the graphics chip: drawn, but not one triangle of it. Before anything else in a frame.
   pump(renderer, all = this.rush) {
+    if (!this.queue.length) { const now = performance.now(), E = this.eye; if (!this.rest.length || this.flying || now < (this.restAt || 0)) return; let n = 0;
+      this.rest = this.rest.filter((q) => { if (q.geo.userData.off) return false; if (n >= BUDGET / 2) return true; const m = q.o.matrixWorld.elements, x = m[12], z = m[14]; if (Math.abs(x) + Math.abs(z) > 1 && !(E && Math.hypot(x - E.x, z - E.z) < CLOSE)) return true; this.queue.push(q); n += q.bytes; return false; }); if (!n) this.restAt = now + 400; }
     if (!this.queue.length) return; if (!this.stage) { const g = new THREE.BufferGeometry(), m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ fog: false, colorWrite: false, depthWrite: false })); m.frustumCulled = false; this.stage = { scene: new THREE.Scene(), cam: new THREE.Camera(), m, rt: new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false }) }; this.stage.scene.add(m); this.stage.scene.matrixWorldAutoUpdate = false; }
     const S = this.stage, was = renderer.getRenderTarget(), auto = renderer.autoClear; let n = 0; renderer.setRenderTarget(S.rt); renderer.autoClear = false;
-    while (this.queue.length && (all || n < BUDGET)) {
-      const { c, geo, bytes } = this.queue.shift(); if (c.state === 2) { const { start, count } = geo.drawRange; geo.setDrawRange(0, 0); S.m.geometry = geo; renderer.render(S.scene, S.cam); geo.setDrawRange(start, count); n += bytes; this.loaded += bytes; if (!--c.left) { c.state = 3; c.on = true; c.used = performance.now(); this.world.cullTick = 0; this.world.stirred++; if (!this.eye || this.dist(c.k, this.eye.x, this.eye.z) > 300) this.world.passing++; } } // (nearer than that, the shadows of all that stands far off were drawn without it: sunshadow.js)
+    while (this.queue.length && (all || n < (this.rushing ? BUDGET * 6 : BUDGET))) {
+      const { c, geo, bytes } = this.queue.shift(); if (!c) { this.hand(renderer, geo); n += bytes; } else if (c.state === 2) { this.hand(renderer, geo); n += bytes; this.loaded += bytes; if (!--c.left) { c.state = 3; c.on = true; c.used = performance.now(); this.world.cullTick = 0; this.world.stirred++; if (!this.eye || this.dist(c.k, this.eye.x, this.eye.z) > 300) this.world.passing++; } } // (nearer than that, the shadows of all that stands far off were drawn without it: sunshadow.js)
     }
     renderer.autoClear = auto; renderer.setRenderTarget(was);
   }
   // All that lies within r of these places, now: behind the loading screen, or a black one. (ms: at the most)
   async gather(renderer, places, r, ms = 20000) {
-    const end = performance.now() + ms, list = [...this.cells.values()].filter((c) => (c.d = Math.min(...places.map((p) => this.dist(c.k, p.x, p.z)))) < r).sort((a, b) => a.d - b.d);
-    for (;;) { let left = 0; for (const c of list) { c.used = performance.now(); if (c.on) continue; left++; if (!c.state && this.flying < FLIGHT * 2) this.ask(c); } this.pump(renderer, true); if (!left || performance.now() > end) return !left; await new Promise((go) => setTimeout(go, 15)); }
+    this.rushing = true; const end = performance.now() + ms, list = [...this.cells.values()].filter((c) => (c.d = Math.min(...places.map((p) => this.dist(c.k, p.x, p.z)))) < r).sort((a, b) => a.d - b.d);
+    for (;;) { let left = 0; for (const c of list) { c.used = performance.now(); if (c.on) continue; left++; if (!c.state && this.flying < FLIGHT * 2) this.ask(c); } this.pump(renderer); if (!left || performance.now() > end) { this.rushing = false; return !left; } await new Promise((go) => setTimeout(go, 15)); }
   }
   near(p, r) { for (const c of this.cells.values()) if (!c.on && this.dist(c.k, p.x, p.z) < r) return false; return true; }
 }

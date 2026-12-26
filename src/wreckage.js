@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { shatter } from './debris.js';
 import { hush } from './lod.js';
+import { bare } from './lean.js';
 import { vertexMat } from './merge.js';
 
 const REACH = 1.75;   // metres: how far a charge cuts into a wall
@@ -27,7 +28,7 @@ export class Wreckage {
   // the box of a piece, worked out the first time anything goes off near it
   boxes(geo) {
     const C = geo.userData.cut; if (C.box) return C.box;
-    const n = C.upto.length, B = (C.box = new Float32Array(n * 6)), I = geo.index.array, P = geo.attributes.position; C.dead = new Uint8Array(n);
+    const n = C.upto.length, B = (C.box = new Float32Array(n * 6)), I = geo.index.array, P = bare(geo.attributes.position); C.dead = new Uint8Array(n);
     for (let i = 0, k = 0; i < n; i++) {
       let a = 1e9, b = -1e9, c = 1e9, d = -1e9, e = 1e9, f = -1e9;
       for (; k < C.upto[i]; k++) { const v = I[k], x = P.getX(v), y = P.getY(v), z = P.getZ(v); if (x < a) a = x; if (x > b) b = x; if (y < c) c = y; if (y > d) d = y; if (z < e) e = z; if (z > f) f = z; }
@@ -193,13 +194,13 @@ export class Wreckage {
   // ---------------- triangles ----------------
   // is this piece a plain box, square to the world?
   square(mesh, i, b) {
-    const geo = mesh.geometry, C = geo.userData.cut, from = i ? C.upto[i - 1] : 0; if (C.upto[i] - from !== 36) return false; const I = geo.index.array, P = geo.attributes.position, e = 0.004;
+    const geo = mesh.geometry, C = geo.userData.cut, from = i ? C.upto[i - 1] : 0; if (C.upto[i] - from !== 36) return false; const I = geo.index.array, P = bare(geo.attributes.position), e = 0.004;
     for (let k = from; k < C.upto[i]; k++) { const v = I[k], x = P.getX(v), y = P.getY(v), z = P.getZ(v); if (Math.min(x - b[0], b[1] - x) > e || Math.min(y - b[2], b[3] - y) > e || Math.min(z - b[4], b[5] - z) > e) return false; }
     return true;
   }
   corners(mesh, i) { // each corner of its triangles, all that is known of it in one row
-    const geo = mesh.geometry, C = geo.userData.cut, A = Object.entries(geo.attributes).map(([k, a]) => [k, a, a.itemSize]), out = []; let at = 0; const pos = {}; for (const [k, , n] of A) { pos[k] = at; at += n; }
-    for (let k = i ? C.upto[i - 1] : 0; k < C.upto[i]; k++) { const v = geo.index.array[k], row = new Float32Array(at); let o = 0; for (const [, a, n] of A) for (let q = 0; q < n; q++) row[o++] = a.getComponent(v, q); out.push(row); }
+    const geo = mesh.geometry, C = geo.userData.cut, I = geo.index.array, A = Object.entries(geo.attributes).map(([k, a]) => [k, bare(a), a.itemSize]), out = []; let at = 0; const pos = {}; for (const [k, , n] of A) { pos[k] = at; at += n; }
+    for (let k = i ? C.upto[i - 1] : 0; k < C.upto[i]; k++) { const v = I[k], row = new Float32Array(at); let o = 0; for (const [, a, n] of A) for (let q = 0; q < n; q++) row[o++] = a.getComponent(v, q); out.push(row); }
     return { rows: out, pos, sizes: A.map(([k, , n]) => [k, n]), width: at };
   }
   // take a piece out, and lay these boxes in its place
@@ -258,7 +259,7 @@ export class Wreckage {
 
   // ---------------- what flies ----------------
   scrap(mesh, i) {
-    if (this.chunks > 24000 || mesh.material.transparent) return; const geo = mesh.geometry, C = geo.userData.cut, from = i ? C.upto[i - 1] : 0, n = C.upto[i] - from, I = geo.index.array, A = geo.attributes; if (!A.color || !A.normal) return;
+    if (this.chunks > 24000 || mesh.material.transparent) return; const geo = mesh.geometry, C = geo.userData.cut, from = i ? C.upto[i - 1] : 0, n = C.upto[i] - from, I = geo.index.array; if (!geo.attributes.color || !geo.attributes.normal) return; const A = { position: bare(geo.attributes.position), normal: bare(geo.attributes.normal), color: bare(geo.attributes.color) };
     const P = new Float32Array(n * 3), Q = new Float32Array(n * 3), K = new Float32Array(n * 3); for (let k = 0; k < n; k++) { const v = I[from + k]; for (let a = 0; a < 3; a++) { P[k * 3 + a] = A.position.getComponent(v, a); Q[k * 3 + a] = A.normal.getComponent(v, a); K[k * 3 + a] = A.color.getComponent(v, a); } }
     this.bits.push([P, Q, K]); this.chunks += n;
   }

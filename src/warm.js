@@ -36,7 +36,8 @@ export class HeadStart {
 
 export class Warmer {
   // looks: [{ scene, camera, draw }], the world and what is held in the hands
-  constructor(renderer, post, looks) {
+  constructor(renderer, post, looks, isle = null) {
+    this.isle = isle;
     this.r = renderer; this.post = post; this.gl = renderer.getContext(); this.px = new Uint8Array(4);
     this.looks = looks.map((l) => {
       const kinds = new Map(), all = [];
@@ -45,7 +46,7 @@ export class Warmer {
         if (!drawable(o)) return; const k = [].concat(o.material)[0].uuid + !!o.receiveShadow + !!o.isInstancedMesh; if (!kinds.has(k)) kinds.set(k, []); kinds.get(k).push(o);
       });
       for (const q of kinds.values()) all.push(...q);
-      return { ...l, all, few: [...kinds.values()].flatMap((q) => q.slice(0, 2)) };
+      return { ...l, all, few: [...kinds.values()].flatMap((q) => q.slice(0, isle ? 1 : 2)) };
     });
   }
   // speck: only a corner of the picture is filled in, as nobody will look at it
@@ -76,10 +77,17 @@ export class Warmer {
   }
   // Behind the loading screen.
   async now(post, pace) {
+    const { isle } = this;
     await pace.step('shaders');
     for (const l of this.looks) this.ask(post, l, l.all);
     for (const end = performance.now() + 90000; performance.now() < end;) { const k = this.ready(); if (k === 1) break; await sleep(40); await pace.at(k); }
     await pace.step('upload');
+    // one of each kind, a few at a time, and the chip let through in between: all at once is more than an iPhone will take. The rest goes over as he comes near it (isle.js)
+    if (isle) {
+      const FEW = 6, n = this.looks.reduce((s, l) => s + l.few.length, 0); let k = 0;
+      for (const l of this.looks) for (let i = 0; i < l.few.length; i += FEW) { this.draw(post, l, l.few.slice(i, i + FEW), true, !k); k += FEW; pace.k = Math.min(1, k / n); pace.aim(); await sleep(8); }
+      isle.spare(this.looks.flatMap((l) => l.all)); return;
+    }
     this.draw(post, this.looks[0], this.looks[0].few, true, true); // the shadow maps, which all the rest looks into
     const total = this.looks.reduce((n, l) => n + l.all.length, 0); let done = 0;
     for (const l of this.looks) for (let i = 0, n = 20; i < l.all.length;) {

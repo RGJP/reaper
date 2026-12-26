@@ -2,7 +2,8 @@
 // device the last time, or a fair guess the first. The long steps are cut into small pieces, with the screen let through
 // between them (at), and the bar glides on at the pace the step is going. Its glide is a CSS one, which the browser
 // carries on with even while a piece keeps the page busy.
-import { LEAN } from './lean.js';
+import { LEFT, mark, played } from './lean.js';
+const JUMPY = !!(window.CSS && CSS.supports && CSS.supports('-webkit-touch-callout', 'none')); // (Safari lets a glide that is replaced by another jump back to its beginning: there the bar goes in steps)
 const STEPS = { // milliseconds, a guess: only how they compare matters
   start: 300, ground: 4000, terrain: 1500, bases: 5000, rocks: 2500, trees: 5000, brush: 3000, litter: 800, join: 5000, supplies: 2500, gear: 1400, patrols: 2300, scans: 800, shaders: 9000, upload: 2500, finish: 2500, settle: 900,
 };
@@ -11,15 +12,10 @@ const KEY = 'reaper-boot', BREATH = 160; // ms of work between two looks at the 
 const now = () => performance.now();
 const drawn = () => new Promise((go) => { let n = 0; const once = () => { if (!n++) go(); }; setTimeout(once, 250); requestAnimationFrame(() => setTimeout(once)); }); // (the timer is for hidden tabs, which never draw)
 
-// How far it got, kept until it is done. A page that is closed or left says so (pagehide); one the phone has ended does not, and the
-// next time an iPhone loads it the loading screen says how far it was: there is nothing else to go by.
-const LEFT = 'reaper-load', mark = (v) => { try { if (v) localStorage.setItem(LEFT, v); else localStorage.removeItem(LEFT); } catch (e) { /* not kept */ } };
-if (typeof addEventListener === 'function') addEventListener('pagehide', () => mark(null));
-
 export class Pace {
   constructor() {
     this.bar = document.getElementById('loadBar'); this.num = document.getElementById('loadPart'); this.said = document.getElementById('loadStage');
-    let left = null; try { left = localStorage.getItem(LEFT); } catch (e) { /* none */ } if (left && LEAN) { const d = document.createElement('div'); d.textContent = `Last try stopped at ${left}`; d.style.cssText = 'margin-top:10px;font-size:12px;opacity:.6'; this.bar.parentElement.after(d); }
+    if (LEFT) { const d = document.createElement('div'); d.textContent = `Last try stopped at ${LEFT}`; d.style.cssText = 'margin-top:10px;font-size:12px;opacity:.6'; this.bar.parentElement.after(d); }
     let last = {}; try { last = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { /* none kept */ }
     const names = Object.keys(STEPS), known = names.every((n) => last[n] >= 0);
     const want = (this.want = { ...(known ? last : STEPS) }); this.took = {};
@@ -32,7 +28,7 @@ export class Pace {
   shown() { return this.a + (this.b - this.a) * Math.min(1, (now() - this.t0) / this.ms); }
   glide(to, ms) {
     const x = this.shown(); this.a = x; this.b = Math.max(x, Math.min(1, to)); this.t0 = now(); this.ms = Math.max(120, ms);
-    if (LEAN) { if (to >= 1) this.a = this.b; const x = this.a; this.bar.style.transition = 'none'; this.bar.style.transform = `scaleX(${x.toFixed(4)})`; this.num.textContent = `${Math.floor(x * 100)}%`; return; } // (Safari lets a glide that is replaced by another jump back to its beginning)
+    if (JUMPY) { if (to >= 1) this.a = this.b; const x = this.a; this.bar.style.transition = 'none'; this.bar.style.transform = `scaleX(${x.toFixed(4)})`; this.num.textContent = `${Math.floor(x * 100)}%`; return; }
     this.bar.style.transition = `transform ${this.ms | 0}ms linear`; this.bar.style.transform = `scaleX(${this.b.toFixed(4)})`; this.num.textContent = `${Math.floor(x * 100)}%`;
   }
   // On to the next step; `text` is read out to those who cannot see the bar.
@@ -54,7 +50,7 @@ export class Pace {
   }
   close() { if (this.is) this.took[this.is] = Math.round(now() - this.t); }
   async done(text) {
-    this.close(); mark(null); this.said.textContent = text; try { localStorage.setItem(KEY, JSON.stringify(this.took)); } catch (e) { /* not kept */ }
+    this.close(); played(); this.said.textContent = text; try { localStorage.setItem(KEY, JSON.stringify(this.took)); } catch (e) { /* not kept */ }
     this.glide(1, 350); await new Promise((go) => setTimeout(go, 420)); this.num.textContent = '100%';
   }
 }

@@ -43,7 +43,7 @@ export class Debris {
       const ax = P[i], ay = P[i + 1], az = P[i + 2], bx = P[i + 3], by = P[i + 4], bz = P[i + 5], gx = P[i + 6], gy = P[i + 7], gz = P[i + 8];
       const l0 = (ax - bx) ** 2 + (ay - by) ** 2 + (az - bz) ** 2, l1 = (bx - gx) ** 2 + (by - gy) ** 2 + (bz - gz) ** 2, l2 = (gx - ax) ** 2 + (gy - ay) ** 2 + (gz - az) ** 2, m = Math.max(l0, l1, l2); if (m < 1.1) { i += 9; continue; }
       const a = m === l0 ? 0 : m === l1 ? 3 : 6, b = (a + 3) % 9, c = (a + 6) % 9;
-      for (const A of [P, N, C]) { const mid = [0, 1, 2].map((k) => (A[i + a + k] + A[i + b + k]) / 2), B = [0, 1, 2].map((k) => A[i + b + k]), Z = [0, 1, 2].map((k) => A[i + c + k]); for (let k = 0; k < 3; k++) A[i + b + k] = mid[k]; A.push(...mid, ...B, ...Z); }
+      for (const A of [P, N, C]) { const q = i + b, z = i + c, b0 = A[q], b1 = A[q + 1], b2 = A[q + 2], m0 = (A[i + a] + b0) / 2, m1 = (A[i + a + 1] + b1) / 2, m2 = (A[i + a + 2] + b2) / 2; A[q] = m0; A[q + 1] = m1; A[q + 2] = m2; A.push(m0, m1, m2, b0, b1, b2, A[z], A[z + 1], A[z + 2]); }
     }
     const tris = P.length / 9;
     // the ground under it, and its size, set the grid
