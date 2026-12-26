@@ -42,7 +42,7 @@ export function buildPort(k) {
   for (const [a, b] of [[-62.5, -31], [-31, 1], [1, DOCK - 7], [DOCK + 7, 62.5]]) box(C.quay, (QUAY[0] + QUAY[1]) / 2, -depth, (a + b) / 2, QUAY[1] - QUAY[0], depth + 0.06, b - a);
   box(C.quay, 47.5, -1.2, DOCK, 25, 1.26, 14); deck(19, 24.4, -72, 72); deck(35, 60, -62.4, 62.4); // (whatever the ground does under their edges)
   // over the dock's tunnel the quay is only a deck
-  for (const x of [35.75, 59.25]) { for (const s of [-1, 1]) box(C.quayDark, x, -depth, DOCK + s * 5, 1.5, depth - 1.2, 4); box(C.quayDark, x, -7.3, DOCK, 1.5, 6.1, 6); }
+  for (const x of [35.75, 59.25]) { for (const s of [-1, 1]) box(C.quayDark, x, -depth, DOCK + s * 5, 1.5, depth - 1.2, 4); box(C.quayDark, x, -7.3, DOCK, 1.5, 6.1, 6); box(C.quayDark, x, -depth, DOCK, 1.5, depth - 11.52, 6); } // (its sides, what is over it, and the sill it stands on, down into the bed)
   // sheet piling down their faces, a darker edge along the top, bollards
   const pile = (x, a, b, face) => { const n = Math.ceil((b - a) / 24), l = (b - a) / n; for (let i = 0; i < n; i++) { const z = a + (i + 0.5) * l, ry = face > 0 ? -N / 2 : N / 2; x += face * 0.09; mesh(K.piles(l, 4.3), x, -4.6, z, K.S.pile, 0, ry); mesh(K.piles(l, 0.5, 0.035), x, -1.95, z, K.S.weed, 0, ry); mesh(K.piles(l, 0.1, 0.03), x, -1.38, z, '#77736a', 0, ry); } };
   pile(SHORE + 0.5, -72, 72, 1); pile(QUAY[0], -62.5, DOCK - 4, -1); pile(QUAY[0], DOCK + 4, 62.5, -1); pile(QUAY[1], -62.5, 62.5, 1); // (weed as high as the tide comes)
@@ -153,7 +153,8 @@ export function buildPort(k) {
     put(K.bottles(9), 13.45, DOCK - 1.7, 0, 0.06); solid(13.45, DOCK - 1.7, 0.4, 0.9, 2.9);
     put(K.torpedo(), 15.2, DOCK + 2.7, 0, 0.06); solid(15.2, DOCK + 2.7, 0.9, 1.1, 5); put(K.torpedo(), 16.4, DOCK + 7.6, 0.05, 0.06); solid(16.4, DOCK + 7.6, 0.9, 1.1, 5);
     for (const [g, a, b, yaw, ww, hh, dd] of [[K.bench(), 42.75, DOCK - 1, -N / 2, 0.9, 2.1, 2.6], [K.suits(), 42.7, DOCK + 13.2, -N / 2, 0.8, 1.9, 2.7], [K.lockers(5), 13.25, DOCK + 11.6, N / 2, 0.6, 1.9, 2.2], [K.compressor(), 13.9, DOCK - 5, N / 2, 0.7, 1.2, 1.6], [K.cableReel(), 41.6, DOCK + 7.6, 0.2, 1.3, 1.7, 1.8]]) { put(g, a, b, yaw, 0.06); solid(a + (yaw < 0 ? -0.4 : yaw > 1 && ww < 0.65 ? 0.27 : 0), b, ww, hh, dd); }
-    W.crate(p.x + 41.4, p.z + DOCK + 10, 1.2, 2); W.crate(p.x + 41.5, p.z + DOCK + 4, 1.1, 1); chest(14.4, z1 - 2, toward(1, 0)); loot(39.4, DOCK + 6.4);
+    { const was = W._floor; W._floor = DECK + 0.06; W.crate(p.x + 41.4, p.z + DOCK + 10, 1.2, 2); W.crate(p.x + 41.5, p.z + DOCK + 4, 1.1, 1); W._floor = was; } // (on the deck: the ground there is the canal's bed)
+     chest(14.4, z1 - 2, toward(1, 0)); loot(39.4, DOCK + 6.4);
     for (const zz of [DOCK - 12, DOCK - 3, DOCK + 6]) for (const xx of [SHORE + 0.45, QUAY[0] + 0.05]) box(COL.yellow, xx, 0.065, zz, 0.5, 0.02, 2.4, false); // the dock's edge, marked
     ladder(SHORE + 0.72, DOCK - 4, 1, 0, 0.06); ladder(QUAY[0] - 0.22, DOCK - 7.6, -1, 0, 0.06);
     lampIn(15, DOCK + 11, toward(1, -0.6)); lampIn(41.4, DOCK - 11.5, toward(-1, 0.6));
