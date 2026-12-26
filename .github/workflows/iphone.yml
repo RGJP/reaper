@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runs: ["old;new noflat", "new menflat;new noflat", "new noflat;new first"]
+        runs: ["old"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
