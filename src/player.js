@@ -789,7 +789,7 @@ export class Player extends Actor {
 
     if (free && this.chute) this.updateChute(dt, input);
     else if (free) {
-      if (!this.climb) this.updateStance(dt, input, f > 0 && ml > 0);
+      if (!this.climb) this.updateStance(dt, input, f > 0 && ml > 0, ml > 0);
       const inWater = g.world.inWater(this.pos.x, this.pos.z, this.pos.y);
       const lad = this.climb ? null : !this.vault && this.ladderToMount(mx, mz, f > 0 && ml > 0);
       if (lad) this.mountLadder(lad);
@@ -909,12 +909,14 @@ export class Player extends Actor {
   }
 
   // Crouch, prone and sprint. (He never tires: he runs, swims and climbs flat out for as long as he likes.)
-  updateStance(dt, input, forward) {
+  // Any way he likes: he turns and runs there. Only while he has to face the view (aiming, throwing, the knife) is it ahead or not at all.
+  get squared() { return this.adsT > 0.15 || this.knifeT > 0 || this.coinAim || this.fragAim || this.game.time < this.upTill - 1.5; }
+  updateStance(dt, input, forward, moving) {
     const g = this.game;
     const busy = this.adsT > 0.3 || this.useT > 0 || this.vault || g.time - this.lastShot < 0.3;
     // down out of a run: he stays down until the sprint is let go of and asked for again
-    if (!input.down('ShiftLeft') || !forward || !(this.crouch || this.prone)) this.noRun = false;
-    let sprint = input.down('ShiftLeft') && forward && !this.noRun && !busy && this.landT <= 0;
+    if (!input.down('ShiftLeft') || !moving || !(this.crouch || this.prone)) this.noRun = false;
+    let sprint = input.down('ShiftLeft') && moving && (forward || !this.squared) && !this.drag && !this.noRun && !busy && this.landT <= 0;
     if (this.wasFlat) { // down again when the job is done, unless he has other ideas
       if (input.hit('KeyC') || input.hit('KeyX') || input.hit('ControlLeft') || input.hit('Space') || sprint || !this.crouch || this.prone) this.wasFlat = false;
       else if (g.time - this.kneltAt > 0.35 && this.onGround) { this.wasFlat = false; this.prone = this.crouch = true; g.audio.cloth(); }
@@ -929,7 +931,7 @@ export class Player extends Actor {
       g.audio.cloth(); if (this.prone) g.audio.land();
     }
     if (sprint && (this.crouch || this.prone)) this.crouch = this.prone = false;
-    this.sprinting = sprint;
+    this.sprinting = sprint; this.away = sprint && !forward; if (this.away) this.upTill = -9; // (his back to the view: the rifle comes down)
     this.landT = Math.max(0, this.landT - dt); this.knifeT = Math.max(0, this.knifeT - dt); this.touchT = Math.max(0, (this.touchT || 0) - dt);
   }
 
@@ -970,7 +972,7 @@ export class Player extends Actor {
     if (this.drag) speed = Math.min(speed, DRAG.walk); // hauling a dead weight
     if (this.hostage) speed = this.hostage.t < HOLD.seize || this.hostage.ko >= 0 ? 0 : Math.min(speed, HOLD.walk);
     if (this.task) speed = this.task.kind === 'plant' ? 0 : Math.min(speed, SPEED.heal);
-    if (f < 0) speed *= 0.8;
+    if (f < 0 && !this.sprinting) speed *= 0.8;
     if (this.swimK > 0) speed = lerp(SPEED.jog * 0.5, (this.sprinting ? SWIM.hard : SWIM.easy) * surge(this.stroke), this.swimK);
     else if (inWater) speed *= lerp(0.85, 0.48, clamp((this.game.world.waterLevel(this.pos.x, this.pos.z) - this.pos.y) / 1.1, 0, 1)); // the deeper, the heavier going
     if (this.landT > 0) speed *= 0.45;
@@ -1035,7 +1037,7 @@ export class Player extends Actor {
   turnBody(dt) {
     const g = this.game, held = this.held();
     const snap = this.animState.snap = g.time < this.upTill && !this.fp; // the trigger pulled over the shoulder: the rifle and the man snap round, all but at once
-    const fighting = this.adsT > 0.15 || g.time - this.lastShot < 1.2 || g.time < this.upTill || this.knifeT > 0 || this.coinAim || this.fragAim;
+    const away = this.away && this.sprinting, fighting = this.adsT > 0.15 || (g.time - this.lastShot < 1.2 && !away) || g.time < this.upTill || this.knifeT > 0 || this.coinAim || this.fragAim;
     const gun = held && held.kind === 'weapon';
     this.ready = damp(this.ready, fighting || (this.reloadT > 0 && gun) ? 1 : 0, snap ? 60 : 10, dt);
     const was = this.bodyYaw, hs = Math.hypot(this.vel.x, this.vel.z);
@@ -1046,7 +1048,7 @@ export class Player extends Actor {
       this.bodyYaw = this.chute === 'open' ? this.chuteYaw : dampAngle(was, this.yaw, 5, dt);
       this.bank = this.chute === 'open' ? this.chuteBank : damp(this.bank, 0, 5, dt); this.model.body.rotation.z = this.bank; if (this.chute === 'open') this.model.body.rotation.x = this.chutePitch; return; // (he hangs from it: as far over as it is)
     }
-    if (fighting || this.reloadT > 0 || this.useT > 0 || this.lean) this.bodyYaw = dampAngle(was, this.yaw, snap ? 60 : 18, dt);
+    if (fighting || ((this.reloadT > 0 || this.useT > 0 || this.lean) && !away)) this.bodyYaw = dampAngle(was, this.yaw, snap ? 60 : 18, dt);
     else if (this.hostage) this.bodyYaw = this.hostage.ko < 0 ? dampAngle(was, this.yaw, 7, dt) : was; // (the man goes ahead of him, wherever he looks; pulled back, both go backwards)
     else if (this.rest && this.rest.sat) this.bodyYaw = dampAngle(was, this.yaw, 14, dt); // (sat square on the log, facing the fire)
     else if (this.under && this.game.time - (this.workAt ?? -9) < 0.1) this.bodyYaw = dampAngle(was, this.workYaw, 6, dt);
