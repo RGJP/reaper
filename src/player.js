@@ -84,6 +84,7 @@ export function buildNods() {
   return hinge;
 }
 
+const _tip = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1);
 export class Player extends Actor {
   constructor(game) {
     super(game, { name: 'You', outfit: PLAYER_OUTFIT, isPlayer: true });
@@ -354,15 +355,15 @@ export class Player extends Actor {
     }
   }
   dropCanopy() { if (this.canopy) this.canopy.drop = 0; }
-  // the canopy over the head, opening out; on landing it sags forward to the ground, empties, and is gone into it
+  // the canopy over the head, opening out; on landing it glides down behind him, empties, and is slowly gone into the ground
   updateCanopy(dt) {
     if (!this.canopy && this.chute !== 'open') return;
     if (!this.canopy) { this.canopy = makeCanopy(); this.game.scene.add(this.canopy); }
     const c = this.canopy;
-    const u = c.userData; u.shade(this.game.weather.light ?? 1); wind.time.value = this.game.time % 1000;
+    const P0 = wind.pull.value, u = c.userData; u.shade(this.game.weather.light ?? 1); wind.time.value = this.game.time % 1000;
     if (this.chute === 'open') {
       const o = Math.min(1, this.chuteT / 1.4), e = 1 - (1 - o) ** 3, k = Math.min(1, dt * 5), P = wind.pull.value;
-      c.visible = u.lines.visible = u.slider.visible = u.risers.visible = true; c.drop = undefined;
+      c.visible = u.lines.visible = u.slider.visible = u.risers.visible = true; u.lines.material.opacity = 0.75; c.drop = undefined;
       c.rotation.set(this.chutePitch, this.chuteYaw, this.chuteBank, 'YXZ');
       c.scale.set(0.15 + 0.85 * e, 0.3 + 0.7 * o, 0.3 + 0.7 * e);
       { const up = 1.48 * (1 - c.scale.y), l = Math.sin(this.chuteBank) * up; c.position.set(this.pos.x - Math.cos(this.chuteYaw) * l, this.pos.y + Math.cos(this.chuteBank) * up, this.pos.z + Math.sin(this.chuteYaw) * l); } // (it opens out from his shoulders, not from his feet)
@@ -370,13 +371,21 @@ export class Player extends Actor {
       u.slider.position.y = 5.4 - 2.85 * Math.min(1, this.chuteT / 1.9) ** 2; // down the lines as the cells fill
       P.x += ((this.toggles ? this.toggles[0] : 0) - P.x) * k; P.y += ((this.toggles ? this.toggles[1] : 0) - P.y) * k;
     } else if (c.drop !== undefined && c.visible) { u.skin.castShadow = true;
-      // it falls ahead of him, onto the lie of the ground there, the air goes out of it, and it sinks away
-      if (!c.drop) { const W = this.game.world, y = this.chuteYaw, d = 6; c.lie = Math.asin(Math.max(-0.7, Math.min(0.7, (W.heightAt(c.position.x - Math.sin(y) * d, c.position.z - Math.cos(y) * d) - c.position.y) / d))); c.foot = c.position.y; }
-      c.drop += dt;
-      const t = Math.min(1, c.drop / 1.5), gone = Math.max(0, Math.min(1, (c.drop - 1.7) / 1.6));
-      c.rotation.set((-1.5 + c.lie) * t * t + (this.chutePitch || 0) * (1 - t), this.chuteYaw, this.chuteBank * (1 - t), 'YXZ');
-      c.scale.set(1 - 0.12 * t, 1 - 0.1 * t, 1 - 0.72 * t - 0.2 * gone); c.position.y = c.foot - gone * gone * 1.3;
-      u.slider.visible = u.risers.visible = false; u.lines.visible = t < 0.75; // he is out of the harness
+      // Let go of, it drifts back over his shoulders and down behind him, nose a little up, and settles on the lie of the ground
+      // there; the air goes out of it, and it sinks slowly away. It is led by a point under its middle, as high as its tips.
+      const W = this.game.world, y = this.chuteYaw, fx = -Math.sin(y), fz = -Math.cos(y);
+      if (!c.drop) {
+        const G = this.game.physics, BACK = 6.8, x = this.pos.x - fx * BACK, z = this.pos.z - fz * BACK, h = W.heightAt(x, z), sea = W.waterLevel(x, z), floor = Math.max(G.groundAt(x, z, this.pos.y + 4), sea);
+        const lie = (dx, dz) => (floor > h + 0.3 ? 0 : Math.max(-0.6, Math.min(0.6, Math.atan((W.heightAt(x + dx, z + dz) - W.heightAt(x - dx, z - dz)) / 3)))); // (flat on a roof or on water)
+        c.lie = lie(fx * 1.5, fz * 1.5); c.lean = lie(-fz * 1.5, fx * 1.5); c.from = _tip.set(0, 4.4, 0.45).multiply(c.scale).applyQuaternion(c.quaternion).add(c.position).clone(); c.to = new THREE.Vector3(x, floor + 0.04, z); c.was = c.scale.clone();
+      }
+      c.drop += dt; P0.x *= 1 - Math.min(1, dt * 2); P0.y *= 1 - Math.min(1, dt * 2);
+      const soft = (a, b) => { const q = Math.max(0, Math.min(1, (c.drop - a) / (b - a))); return q * q * (3 - 2 * q); }, k = Math.min(1, c.drop / 2.3), flat = soft(1.7, 3.5), gone = Math.max(0, Math.min(1, (c.drop - 3.8) / 4));
+      c.rotation.set((this.chutePitch || 0) * (1 - k) + 0.45 * Math.sin(Math.PI * k) + c.lie * k * k, y, this.chuteBank * (1 - k) + c.lean * k * k, 'YXZ');
+      c.scale.set(1 + 0.03 * flat, 1 - 0.9 * flat, 1 - 0.05 * flat).multiply(_tip.copy(c.was).lerp(_one, k));
+      c.position.lerpVectors(c.from, c.to, soft(0, 2.3)); c.position.y = c.from.y + (c.to.y - c.from.y) * k * k * (2 - k) - gone * 0.38;
+      c.position.sub(_tip.set(0, 4.4, 0.45).multiply(c.scale).applyQuaternion(c.quaternion));
+      u.slider.visible = u.risers.visible = false; u.lines.material.opacity = 0.75 * (1 - soft(0.1, 0.9)); u.lines.visible = c.drop < 0.9; // he is out of the harness
       if (gone >= 1) { c.visible = false; c.drop = undefined; }
     } else if (!this.chute) c.visible = false;
   }
