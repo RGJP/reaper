@@ -1,6 +1,7 @@
 // REAPER: open-world tactical shooter. Two operators, one island, an occupying private army.
 import './quick.js';
 import './places.js';
+import { LEAN, Lean } from './lean.js';
 import { PILOT } from './heli.js';
 import { treesAhead } from './physics.js';
 import { buzz, setHaptics } from './haptics.js';
@@ -415,6 +416,7 @@ class Game {
     pace.early(); await pace.step('scans', 'Final checks');
     await surf; this.world.paintFar(r);
     this.torches = new Torches(this); for (const m of torchMats(this.torches)) LIGHT_MATS.add(m);
+    if (LEAN) { this.lean = new Lean(r); for (const c of this.world.culled) c.obj.traverse((o) => { if (o.isMesh && o.geometry) this.lean.shape(o.geometry); }); }
     head.done(); await this.warmUp(pace); head.letGo();
     this.renderCareer();
     await treesAhead(this.physics, [...this.campaign.vehicles, ...this.campaign.traffic.list].map((v) => v.mesh && v.mesh.hull && v.mesh.hull.geometry).filter(Boolean));

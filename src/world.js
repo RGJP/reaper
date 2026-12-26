@@ -229,6 +229,13 @@ class Pictures {
   }
 }
 
+// A piece all of one colour is kept with just that until the pieces are joined, and not with one for each of its corners.
+function plainly(g, on) {
+  if (!on) { const c = g.userData.plain; if (!c) return; const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = c[0]; a[i * 3 + 1] = c[1]; a[i * 3 + 2] = c[2]; } const A = g.attributes; g.attributes = {}; for (const k in A) { g.setAttribute(k, A[k]); if (k === g.userData.after) g.setAttribute('color', new THREE.BufferAttribute(a, 3)); } delete g.userData.plain; delete g.userData.after; return; }
+  const C = g.attributes.color; if (!C || C.itemSize !== 3 || !(C.array instanceof Float32Array)) return; const a = C.array; for (let i = 3; i < a.length; i++) if (a[i] !== a[i % 3]) return;
+  const names = Object.keys(g.attributes), at = names.indexOf('color'); if (at < 1) return; g.userData.after = names[at - 1]; g.userData.plain = a.slice(0, 3); g.deleteAttribute('color'); // (put back in the same place: they are joined in that order)
+}
+
 export class World {
   constructor(scene, rng) {
     this.scene = scene;
@@ -1234,7 +1241,7 @@ export class World {
     const p = painted(geo, mat, null, !!mat.map, true); if (this._wall) p.userData.wall = this._wall; if (this._dust != null) dusty(p, this._dust);
     if (this._thing >= 0) { p.userData.thing = this._thing; this.claim(bb); }
     if (this._drawn) { const x = bb.max.x - bb.min.x, y = bb.max.y - bb.min.y, z = bb.max.z - bb.min.z; if ((x > 0.06) + (y > 0.06) + (z > 0.06) > 1) { p.boundingBox = bb.clone(); this._drawn.push(p); } } // (wire stops nothing)
-    e.geos.push(p); // a textured material keeps its uv
+    plainly(p, true); e.geos.push(p); // a textured material keeps its uv
   }
   fbox(f, lx, ly, lz, w, h, d, mat, collide = true, kind = 'static') {
     const [wx, wz] = rotXZ(lx, lz, f.rot);
@@ -1995,10 +2002,11 @@ export class World {
   }
   async finalizeParts(pace) {
     const all = [...this.parts.values()], sum = all.reduce((n, p) => n + p.geos.length, 0); let done = 0;
-    for (const { mat, geos, fine, own } of all) {
+    for (const { mat, geos, fine, own } of all) { // (each let go of as soon as it is joined: all of them twice over is more than an iPhone will hold)
       await pace.at(0.95 * done / sum); done += geos.length;
       if (!geos.length) continue;
       const lam = mat.isMeshLambertMaterial || mat.isMeshStandardMaterial || mat.isMeshPhongMaterial;
+      for (const g of geos) plainly(g, false);
       if (lam && !mat.transparent) { for (const g of geos) { this.markIndoor(g); this.markWall(g); } roomLit(mat); }
       for (const g of heaps(geos)) { // (lod.js: what is too small to see from where the camera is, is not drawn)
         const solid = lam && !mat.transparent && !fine && !own; if (solid) this.horizon.built(g, g.boundingSphere.center.x, g.boundingSphere.center.z, this.houses);
@@ -2007,6 +2015,7 @@ export class World {
         this.scene.add(mesh);
         const e = this.cull(mesh, c.center.x, c.center.z, c.radius, fine ? 140 : null); e.side = solid || !!mat.transparent && !mat.isMeshBasicMaterial; if (own) this.apart.list.push(e); if (!fine && !PHONE) e.walls = wallsFirst(mesh); // (a phone's chip sorts out by itself what hides what)
       }
+      geos.length = 0;
     }
     this.parts.clear(); this.horizon.high = this.pois.filter((p) => p.sea).flatMap((p) => [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0], [0, 1], [1, 0], [0, -1], [-1, 0]].map(([a, b]) => [p.x + a * p.half, p.z + b * p.half, p.h + 28])); this.horizon.finish(this.scene);
   }
