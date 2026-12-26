@@ -17,6 +17,8 @@ vec3 gunScan(out float grain, out float mot, out float wear) {
   vec2 q = ay ? vGP.xz : ax ? vGP.zy : vGP.xy, p = q * 4.2, s = q * 9.0;
   vec3 c = surfC(p, ${LAY.paint}.0), r = surfR(p, ${LAY.paint}.0), t = anyR(s, ${LAY.rubber}.0, dFdx(s), dFdy(s));
   vec3 b = surfC(q * 1.3 + 0.37, ${LAY.paint}.0); // broad handling marks under the fine scratches
+  float calm = 1.0 - smoothstep(0.013, 0.021, distance(vGP, vec3(-0.040, 0.149, 0.003))); // (a pale blotch of the scan fell on the left post of the MK18's holo, always in view when aiming: plain there)
+  c = mix(c, vec3(1.0), calm); b = mix(b, vec3(1.0), calm); r.xy *= 1.0 - calm;
   mot = clamp(0.5 + (c.g - 1.0) * 1.1 + (b.g - 1.0) * 1.3, 0.0, 1.0); wear = smoothstep(1.1, 1.45, c.g * 0.6 + b.g * 0.4); grain = t.z;
   vec2 n = r.xy * 1.6 + t.xy * 0.7;
   return (ax ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0)) * n.x + (ay ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0)) * n.y;
