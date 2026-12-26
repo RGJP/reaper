@@ -1,0 +1,37 @@
+# The game in real iOS Safari, on a simulated iPhone, with what it takes of the memory at every step (phone/run.mjs). Only on this branch.
+name: iPhone test
+on:
+  push:
+    branches: [iphone-test]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: npm run isle
+        timeout-minutes: 16
+      - uses: actions/upload-artifact@v4
+        with: { name: dist, path: dist, retention-days: 2 }
+  phone:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix: { what: [live, new] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: dist, path: dist }
+      - run: node phone/run.mjs ${{ matrix.what }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "pictures-${{ matrix.what }}", path: shots, retention-days: 2, if-no-files-found: ignore }
