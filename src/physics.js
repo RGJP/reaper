@@ -29,7 +29,7 @@ function shapeTris(g) {
 }
 // The big ones made ready behind the loading screen: left to the first round that comes near, a vehicle's stalled the game.
 export async function treesAhead(P, more = []) {
-  const many = new Map(), all = new Set(more); for (const cell of P.grid.values()) for (const c of cell) if (c.shape) all.add(c.shape.geo); for (const g of all) { if (g && !_tris.has(g) && g.attributes && g.attributes.position && !g.userData.heap) { const I = g.index, n = (g.userData.lods ? g.userData.lods[0].count : I ? I.count : g.attributes.position.count) / 3; if (n > 400) many.set(g, n); } }
+  const many = new Map(), all = new Set(more); for (const cell of P.grid.values()) for (const c of cell) if (c.shape) all.add(c.shape.geo); for (const g of all) { if (g && !_tris.has(g) && g.attributes && g.attributes.position && !g.userData.heap && !g.userData.late) { const I = g.index, n = (g.userData.lods ? g.userData.lods[0].count : I ? I.count : g.attributes.position.count) / 3; if (n > 400) many.set(g, n); } }
   const t0 = performance.now(); let t = t0; for (const g of many.keys()) { shapeTris(g); if (performance.now() - t > 40) { await new Promise((go) => setTimeout(go, 0)); t = performance.now(); } }
   P.treesLeft = 0; P.treesMs = [many.size, Math.round(performance.now() - t0)];
 }
@@ -149,6 +149,7 @@ export class Physics {
   // Give things that were blocked out roughly, to keep people from walking through them, their true shape for rays:
   // whatever is drawn in each one's space. `drawn`: geometries, placed in the world.
   trueShapes(list, drawn) {
+    const W = this.world, call = this.shaped = (this.shaped || 0) + 1; if (W.isle) { const P = W.isle.get('triP'), I = W.isle.get('triI'); for (const [n, i, surf, v, nv, at, ni] of W.isle.d.shapes) if (n === call) { const c = list[i]; if (surf && !c.surf) c.surf = surf; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P.subarray(v * 3, (v + nv) * 3), 3)); g.setIndex(new THREE.BufferAttribute((nv < 65536 ? Uint16Array : Uint32Array).from(I.subarray(at, at + ni)), 1)); g.userData.late = true; c.shape = { geo: g, m: new THREE.Matrix4() }; } return; } // (late: laid out as one list when the first round comes near)
     const id = new THREE.Matrix4(), N = drawn.length, B = new Float64Array(N * 6);
     drawn.forEach((g, i) => { if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox; B.set([b.min.x, b.max.x, b.min.y, b.max.y, b.min.z, b.max.z], i * 6); });
     for (const c of list) {
@@ -166,7 +167,7 @@ export class Physics {
       }
       if (!out.length) continue;
       if (!c.surf) { let all = 0, top = null; for (const m in made) { all += made[m]; if (!top || made[m] > made[top]) top = m; } if (top && top !== '-' && made[top] > all * 0.4) c.surf = top; } // (and what a round strikes there: steel or wood)
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(out.length > 900 ? coarse(new Float32Array(out), 0.015) : new Float32Array(out), 3)); g.userData.heap = true; c.shape = { geo: g, m: id };
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(out.length > 900 ? coarse(new Float32Array(out), 0.015) : new Float32Array(out), 3)); g.userData.heap = true; c.shape = { geo: g, m: id }; if (W.rec) W.rec.shapes.push({ call, i: list.indexOf(c), surf: c.surf || '', tri: g.attributes.position.array });
     }
   }
   // How many metres of leaves lie between two points. Blobs around the viewer's own head don't count.

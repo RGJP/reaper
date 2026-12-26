@@ -27,6 +27,7 @@ import { burn, fire, hearth } from './campfire.js';
 import { WAVES_GLSL, waveMap } from './ripples.js';
 import { STILL } from './sunshadow.js';
 import { PHONE } from './perf.js';
+import { BAKING, openIsle } from './isle.js';
 import { Interiors } from './interiors.js';
 import { AIRBASE, RIGS } from './story.js';
 import { buildOutpost } from './outpost.js';
@@ -267,16 +268,18 @@ export class World {
     // backwards-compatible handle on the main lake
     this.lake = this.lakes[0];
 
-    this.heights = new Float32Array(W1 * W1); this.coast = new Float32Array(W1 * W1);
+    // (made ready beforehand, if it was: isle.js)
+    const isle = (this.isle = await openIsle(import.meta.env.BASE_URL)); if (BAKING) this.rec = { pieces: [], shapes: [], dice: 0 };
+    this.heights = isle ? isle.get('heights') : new Float32Array(W1 * W1); this.coast = isle ? isle.get('coast') : new Float32Array(W1 * W1);
     let maxH = -1e9;
-    for (let iz = 0; iz <= RES; iz++) {
+    if (!isle) for (let iz = 0; iz <= RES; iz++) {
       for (let ix = 0; ix <= RES; ix++) {
         const h = this.computeHeight(-HALF + ix * CS, -HALF + iz * CS);
         this.heights[iz * W1 + ix] = h; this.coast[iz * W1 + ix] = this.coastFrom(-HALF + ix * CS, -HALF + iz * CS);
       }
       if (iz % 8 === 7) await pace.at(0.1 + 0.8 * iz / RES);
     }
-    await this.settleSnow((k) => pace.at(0.9 + 0.1 * k)); for (const h of this.heights) if (h > maxH) maxH = h;
+    if (!isle) await this.settleSnow((k) => pace.at(0.9 + 0.1 * k)); for (const h of this.heights) if (h > maxH) maxH = h;
     this.maxH = maxH + 0.5;
 
     this.cDirt = new THREE.Color('#b9915f'); this.cMud = new THREE.Color('#7f6a4a');
@@ -295,7 +298,7 @@ export class World {
     this.stirred = this.passing = 0; // stirred goes up when anything that never moves comes, goes or changes; passing, with it, when that is only because he has moved
     this.culled = []; // { obj, x, z, r, maxDist }
     this.grassOn = true;
-    this.groves = []; this.pictures = []; this.horizon = new Horizon(HALF);
+    this.groves = []; this.pictures = []; this.horizon = new Horizon(HALF); if (isle) { this.horizon.isle = isle; this.horizon.tall = isle.get('tall'); isle.begin(this); } this.matList = new Map([[vertexMat, 0], [fineMat, 1]]);
     this.cullTick = 0;
     this.time = 0;
 
@@ -803,10 +806,10 @@ export class World {
   // from the shared height grid, so tile borders shade seamlessly.
   buildTerrain() {
     const H = this.heights, c = new THREE.Color();
-    this.pathD = new Float32Array(W1 * W1);
-    const col = new Float32Array(W1 * W1 * 3), nrm = new Float32Array(W1 * W1 * 3), lies = new Uint8Array(W1 * W1 * 4);
+    const isle = this.isle, had = (k, make) => (isle ? isle.get(k) : make()); this.pathD = had('pathD', () => new Float32Array(W1 * W1));
+    const col = had('colors', () => new Float32Array(W1 * W1 * 3)), nrm = had('nrm', () => new Float32Array(W1 * W1 * 3)), lies = had('lies', () => new Uint8Array(W1 * W1 * 4)); if (this.rec) this.nrm = nrm;
     const hAt = (ix, iz) => H[clamp(iz, 0, RES) * W1 + clamp(ix, 0, RES)];
-    for (let iz = 0; iz <= RES; iz++) for (let ix = 0; ix <= RES; ix++) {
+    if (!isle) for (let iz = 0; iz <= RES; iz++) for (let ix = 0; ix <= RES; ix++) {
       const i = iz * W1 + ix, x = -HALF + ix * CS, z = -HALF + iz * CS;
       let hx = (hAt(ix + 1, iz) - hAt(ix - 1, iz)) / (2 * CS), hz = (hAt(ix, iz + 1) - hAt(ix, iz - 1)) / (2 * CS);
       if (walled(x, z)) { // at the foot of the harbour's walls, or their top: the lie of the ground on this side of them only, or the flat bottom is drawn as a cliff
@@ -869,8 +872,8 @@ export class World {
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         normal = normalize(normal + mat3(viewMatrix) * dn);`);
     };
-    const T1 = TILE + 1;
-    for (let tz = 0; tz < RES; tz += TILE) for (let tx = 0; tx < RES; tx += TILE) {
+    const T1 = TILE + 1, half = (TILE * CS) / 2, SIG = { arrays: [[0, 3], [0, 3], [0, 3], [5, 4]], attrs: [['position', 0, 3, 0, false], ['color', 1, 3, 0, false], ['normal', 2, 3, 0, false], ['lie', 3, 4, 0, true]] };
+    const tile = (tx, tz) => {
       const pos = new Float32Array(T1 * T1 * 3), tc = new Float32Array(T1 * T1 * 3), tn = new Float32Array(T1 * T1 * 3), tl = new Uint8Array(T1 * T1 * 4);
       for (let j = 0; j <= TILE; j++) for (let i = 0; i <= TILE; i++) {
         const gi = (tz + j) * W1 + (tx + i), li = j * T1 + i;
@@ -885,7 +888,16 @@ export class World {
         idx[k++] = a; idx[k++] = b; idx[k++] = d;
         idx[k++] = b; idx[k++] = cc; idx[k++] = d;
       }
-      const geo = new THREE.BufferGeometry();
+      return [[pos, tc, tn, tl], idx];
+    };
+    for (let tz = 0; tz < RES; tz += TILE) for (let tx = 0; tx < RES; tx += TILE) {
+      const geo = new THREE.BufferGeometry(), at = { x: -HALF + tx * CS + half, z: -HALF + tz * CS + half, r: half * 1.42, side: true };
+      if (isle) { // (its corners are laid out when he comes near)
+        let lo = 1e9, hi = -1e9; for (let j = 0; j <= TILE; j++) for (let i = 0; i <= TILE; i++) { const h = H[(tz + j) * W1 + tx + i]; if (h < lo) lo = h; if (h > hi) hi = h; }
+        geo.boundingBox = new THREE.Box3(new THREE.Vector3(at.x - half, lo, at.z - half), new THREE.Vector3(at.x + half, hi, at.z + half)); geo.boundingSphere = geo.boundingBox.getBoundingSphere(new THREE.Sphere());
+        const m = isle.stand(geo, mat, SIG, at, () => tile(tx, tz)).obj; m.receiveShadow = true; m.renderOrder = 20; continue;
+      }
+      const [[pos, tc, tn, tl], idx] = tile(tx, tz);
       geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       geo.setAttribute('color', new THREE.BufferAttribute(tc, 3));
       geo.setAttribute('normal', new THREE.BufferAttribute(tn, 3));
@@ -895,10 +907,9 @@ export class World {
       const mesh = new THREE.Mesh(geo, mat);
       mesh.receiveShadow = true; mesh.renderOrder = 20; // after what stands on it, which hides much of it
       this.scene.add(mesh);
-      const half = (TILE * CS) / 2;
-      this.cull(mesh, -HALF + tx * CS + half, -HALF + tz * CS + half, half * 1.42).side = true;
+      this.cull(mesh, at.x, at.z, at.r).side = true;
     }
-    this.horizon.ground(H, this.farColors(col, nrm, lies), nrm, W1, CS, SEA);
+    if (!isle) this.horizon.ground(H, this.farColors(col, nrm, lies), nrm, W1, CS, SEA);
 
     // the bed of the sea past the edge of the grid, for as far out as it can still be made out through the water
     const OUT = [0, 5, 15, 35], K = OUT.length; this.strips = [];
@@ -1230,6 +1241,7 @@ export class World {
   tag(fn) { const was = this._thing; this._thing = this.things.push(null) - 1; try { return fn(); } finally { this._thing = was; } }
   claim(bb) { const b = this.things[this._thing] || (this.things[this._thing] = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9]); ['x', 'y', 'z'].forEach((k, i) => { b[i * 2] = Math.min(b[i * 2], bb.min[k]); b[i * 2 + 1] = Math.max(b[i * 2 + 1], bb.max[k]); }); }
   part(geo, mat) {
+    const plainLit = mat.isMeshLambertMaterial; if (!plainLit && !this.matList.has(mat)) this.matList.set(mat, this.matList.size); if (this.isle) return; // (it is all made already)
     geo.computeBoundingBox();
     const bb = geo.boundingBox, cx = (bb.min.x + bb.max.x) / 2, cz = (bb.min.z + bb.max.z) / 2;
     // everything with a plain lit colour shares one mesh per chunk
@@ -1247,14 +1259,14 @@ export class World {
     const [wx, wz] = rotXZ(lx, lz, f.rot);
     const odd = f.rot & 1, W = odd ? d : w, D = odd ? w : d;
     const cx = f.x + wx, cz = f.z + wz, by = f.y + ly;
-    const g = boxGeo(W, h, D); g.translate(cx, by + h / 2, cz);
-    this.part(g, mat);
+    if (this.isle) this.part(null, mat); else { const g = boxGeo(W, h, D); g.translate(cx, by + h / 2, cz); this.part(g, mat); }
     if (collide) { const c = this.physics.add({ type: 'box', minX: cx - W / 2, maxX: cx + W / 2, minY: by, maxY: by + h, minZ: cz - D / 2, maxZ: cz + D / 2, kind }); const p = this.pen && this.pen.get(mat); if (p) c.pen = p; const sf = this.surf && this.surf.get(mat); if (sf) c.surf = sf; }
   }
   // something modelled piece by piece (yardworks.js), put into the scenery as it is; and the plain box that stands for one
-  model(f, g, turn = 0) { g.position.set(f.x, f.y, f.z); g.rotation.y = f.rot * Math.PI / 2 + turn; g.updateWorldMatrix(true, true); g.traverse((o) => { if (o.isMesh) this.part(o.geometry.clone().applyMatrix4(o.matrixWorld), o.material); }); }
+  model(f, g, turn = 0) { if (this.isle) { g.traverse((o) => { if (o.isMesh) this.part(null, o.material); }); return; } g.position.set(f.x, f.y, f.z); g.rotation.y = f.rot * Math.PI / 2 + turn; g.updateWorldMatrix(true, true); g.traverse((o) => { if (o.isMesh) this.part(o.geometry.clone().applyMatrix4(o.matrixWorld), o.material); }); }
   fsolid(f, lx, ly, lz, w, h, d, mat) { const [wx, wz] = rotXZ(lx, lz, f.rot), odd = f.rot & 1, W = odd ? d : w, D = odd ? w : d, x = f.x + wx, y = f.y + ly, z = f.z + wz, c = this.physics.add({ type: 'box', minX: x - W / 2, maxX: x + W / 2, minY: y, maxY: y + h, minZ: z - D / 2, maxZ: z + D / 2, kind: 'static' }), p = this.pen && this.pen.get(mat), s = this.surf && this.surf.get(mat); if (p) c.pen = p; if (s) c.surf = s; }
   fmesh(f, geo, lx, ly, lz, mat, rx = 0, ry = 0, rz = 0) {
+    if (this.isle) { this.part(null, mat); return; }
     const [wx, wz] = rotXZ(lx, lz, f.rot);
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry + f.rot * Math.PI / 2, rz, 'YXZ'));
     const m = new THREE.Matrix4().compose(new THREE.Vector3(f.x + wx, f.y + ly, f.z + wz), q, new THREE.Vector3(1, 1, 1));
@@ -1688,6 +1700,7 @@ export class World {
       this.rockColliders(g, m, x, z, y);
       if (big && rng() < 0.02 && this.coastAt(x, z) > 8) this.chestSpots.push({ pos: new THREE.Vector3(x + sc + 0.8, this.heightAt(x + sc + 0.8, z), z), rot: -Math.PI / 2 });
     }
+    if (this.isle) { this.rockMats = mats; return; }
     // the stones of one stretch of country are one mesh, simpler the further off it is
     const errs = [0.012, 0.03, 0.07], lod = geos.map((g) => { const c = new THREE.BufferGeometry(); c.setAttribute('position', g.attributes.position); c.setAttribute('normal', g.attributes.normal); c.setIndex(g.index); return withLods(c, errs, true); }), beds = new Map(), nm = new THREE.Matrix3(), v = new THREE.Vector3();
     for (const [key, entries] of groups) for (const en of entries) { const k = (key >> 2) + '|' + this.chunkOf(en.x, en.z); if (!beds.has(k)) beds.set(k, []); beds.get(k).push([lod[key % 4], en]); }
@@ -1700,7 +1713,7 @@ export class World {
       }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(lists.flat());
       let at = 0; g.userData.lods = lists.map((l, q) => { const o = { start: at, count: l.length, err: q ? errs[q - 1] * big : 0 }; at += l.length; return o; }); g.computeBoundingBox(); g.computeBoundingSphere();
-      const mesh = layered(new THREE.Mesh(g, mats[+k[0]])), s = g.boundingSphere; mesh.castShadow = mesh.receiveShadow = true; this.scene.add(mesh); const [bx, bz] = k.split('|')[1].split(':').map((v) => (+v + 0.5) * CHUNK); Object.assign(this.cull(mesh, s.center.x, s.center.z, s.radius), { side: true, sx: bx, sz: bz }); this.horizon.stones(stones, bx, bz);
+      const mesh = layered(new THREE.Mesh(g, mats[+k[0]])), s = g.boundingSphere; mesh.castShadow = mesh.receiveShadow = true; this.scene.add(mesh); const [bx, bz] = k.split('|')[1].split(':').map((v) => (+v + 0.5) * CHUNK); const en = Object.assign(this.cull(mesh, s.center.x, s.center.z, s.radius), { side: true, sx: bx, sz: bz }); if (this.rec) this.rec.pieces.push({ e: en, mat: +k[0] }); this.horizon.stones(stones, bx, bz);
     }
   }
 
@@ -1915,7 +1928,7 @@ export class World {
     buildDesert(this, this.desertSpots, tufts.filter(inland), DESERT);
 
     // how much grass grows where (the numbers drawn here also keep the rest of the island in place)
-    let grass = 0;
+    let grass = this.isle ? 1e9 : 0;
     const N = Math.round(55000 * AREA * 0.75);
     tries = 0;
     while (grass < N && tries++ < N * 3) {
@@ -1927,8 +1940,9 @@ export class World {
       if (this.inFootprint(x, z)) continue;
       rng(); rng(); rng(); grass++;
     }
-    const ground = new Uint8Array(W1 * W1 * 4), fern = new Uint8Array(W1 * W1 * 4), broad = new Uint8Array(W1 * W1 * 4);
-    for (let iz = 0; iz < W1; iz++) for (let ix = 0; ix < W1; ix++) {
+    if (this.isle) rng.at(this.isle.d.dice); else if (this.rec) this.rec.dice = rng.at();
+    const [ground, fern, broad] = this.isle ? [0, 1, 2].map((i) => this.isle.get('map' + i)) : [0, 1, 2].map(() => new Uint8Array(W1 * W1 * 4)); if (this.rec) this.maps = [ground, fern, broad];
+    if (!this.isle) for (let iz = 0; iz < W1; iz++) for (let ix = 0; ix < W1; ix++) {
       const i = iz * W1 + ix, x = -HALF + ix * CS, z = -HALF + iz * CS, w = this.biomeAt(x, z);
       let k = 0;
       for (let b = 0; b < NB; b++) k += w[b] * Math.min(1, BIOMES[b].grass);
@@ -2001,19 +2015,24 @@ export class World {
     }
   }
   async finalizeParts(pace) {
+    if (this.isle) {
+      const isle = this.isle, mats = [...this.matList.keys()], T = isle.get('things'); this.things = []; for (let i = 0; i < T.length; i += 6) this.things.push(T[i] > T[i + 1] ? null : [...T.subarray(i, i + 6)]);
+      for (const i of isle.d.lit) roomLit(mats[i]); this.horizon.finish(this.scene); isle.raise(mats, this.rockMats); isle.done(); return;
+    }
     const all = [...this.parts.values()], sum = all.reduce((n, p) => n + p.geos.length, 0); let done = 0;
     for (const { mat, geos, fine, own } of all) { // (each let go of as soon as it is joined: all of them twice over is more than an iPhone will hold)
       await pace.at(0.95 * done / sum); done += geos.length;
       if (!geos.length) continue;
       const lam = mat.isMeshLambertMaterial || mat.isMeshStandardMaterial || mat.isMeshPhongMaterial;
       for (const g of geos) plainly(g, false);
+      if (this.rec && lam && !mat.transparent) (this.rec.lit || (this.rec.lit = new Set())).add(this.matList.get(mat));
       if (lam && !mat.transparent) { for (const g of geos) { this.markIndoor(g); this.markWall(g); } roomLit(mat); }
       for (const g of heaps(geos)) { // (lod.js: what is too small to see from where the camera is, is not drawn)
         const solid = lam && !mat.transparent && !fine && !own; if (solid) this.horizon.built(g, g.boundingSphere.center.x, g.boundingSphere.center.z, this.houses);
         const mesh = trimmed(new THREE.Mesh(pack(g), mat)), c = g.boundingSphere;
         mesh.castShadow = mesh.receiveShadow = !mat.transparent; // sunlight comes in through glass
         this.scene.add(mesh);
-        const e = this.cull(mesh, c.center.x, c.center.z, c.radius, fine ? 140 : null); e.side = solid || !!mat.transparent && !mat.isMeshBasicMaterial; if (own) this.apart.list.push(e); if (!fine && !PHONE) e.walls = wallsFirst(mesh); // (a phone's chip sorts out by itself what hides what)
+        const e = this.cull(mesh, c.center.x, c.center.z, c.radius, fine ? 140 : null); e.side = solid || !!mat.transparent && !mat.isMeshBasicMaterial; if (own) this.apart.list.push(e); if (this.rec) this.rec.pieces.push({ e, mat: this.matList.get(mat), fine, own }); if (!fine && !PHONE) e.walls = wallsFirst(mesh); // (a phone's chip sorts out by itself what hides what)
       }
       geos.length = 0;
     }
@@ -2030,14 +2049,14 @@ export class World {
     this.skyUniforms.uTime.value = this.time;
     for (const u of this.waterUniforms) u.value = this.time;
     this.sky.position.copy(camPos);
-    this.tend(camPos); const land = this.horizon; if (this.cullTick <= 0 || !!zoom !== this.zoomed) { this.zoomed = !!zoom; if (land.update(camPos, reach, zoom)) this.cullTick = 0; }
+    this.tend(camPos); const land = this.horizon; if (this.isle) this.isle.follow(camPos, reach); if (this.cullTick <= 0 || !!zoom !== this.zoomed) { this.zoomed = !!zoom; if (land.update(camPos, reach, zoom)) this.cullTick = 0; }
     for (const p of this.pictures) p.pick(camPos, fogFar, cam, land);
     // distance culling: anything beyond the fog (or its own draw distance) is skipped entirely
     // (checked every few frames; what is hidden leaves the scene so nothing has to walk over it)
     if (this.cullTick-- <= 0) { this.cullTick = 5; for (const c of this.culled) {
       const lim = c.maxDist ? Math.min(c.maxDist, fogFar) + c.r : c.side ? 1e4 : Math.min(c.obj.isMesh && c.r > 60 ? 1e4 : OUT, fogFar) + c.r, dx = c.x - camPos.x, dz = c.z - camPos.z;
       const d2 = dx * dx + dz * dz;
-      const on = d2 < lim * lim && (!c.side || land.isNear(c.sx ?? c.x, c.sz ?? c.z));
+      const on = d2 < lim * lim && !(c.cell && !c.cell.on) && (!c.side || land.isNear(c.sx ?? c.x, c.sz ?? c.z));
       c.obj.visible = on; if (c.walls) c.walls.visible = d2 < (WALLS + c.r) ** 2;
       if (on) { if (!c.obj.parent) this.scene.add(c.obj); } else if (c.obj.parent) this.scene.remove(c.obj);
       if (on !== c.on) { c.on = on; if (c.obj.castShadow && d2 < (75 + c.r) ** 2) { this.stirred++; this.passing++; } }

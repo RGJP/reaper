@@ -49,13 +49,13 @@ function likeOne(geo) {
 }
 function follow(geo, first) { relist(geo, first.index); geo.setDrawRange(0, first.userData.lods[0].count); geo.userData.lods = first.userData.lods; }
 // Two at it side by side, one shape each at a time; `first`: what is in the picture now goes ahead of what is only going to be.
-const hands = [], idle = [], queue = [];
+const hands = [], idle = [], queue = []; let most = 2;
 export function send(job, done, first) { job.id = count++; waiting.set(job.id, done); if (first) queue.splice(queue.findIndex((q) => !q.first) >>> 0, 0, { job, first }); else queue.push({ job, first }); deal(); }
 function deal() {
   try {
     while (queue.length) {
       let w = idle.pop(); if (!w) {
-        if (hands.length > 1) return; w = new Worker(new URL('./simplify.js', import.meta.url), { type: 'module' }); hands.push(w); const me = w;
+        if (hands.length >= most) return; w = new Worker(new URL('./simplify.js', import.meta.url), { type: 'module' }); hands.push(w); const me = w;
         w.onmessage = ({ data }) => { const f = waiting.get(data.id); waiting.delete(data.id); idle.push(me); f(data.lists); deal(); };
       }
       const { job } = queue.shift(); w.postMessage(job, [job.index.buffer, job.pos.buffer, ...job.others.map((o) => o[0].buffer), ...job.joins.map((o) => o.buffer)]);
@@ -134,16 +134,19 @@ export function pack(geo) {
 // one heap at a time, and only where he goes. The first version stays where it was in the index: wreckage.js edits it there.
 const ERRS = [0.01, 0.025, 0.06], WORTH = 400, TINY = PHONE ? 1.4 : 1; let askedAt = 0, asking = 0; // (metres; triangles; pixels: the smallest piece drawn)
 const flatten = (a) => { const n = a.itemSize, o = new Float32Array(a.count * n); if (a.isInterleavedBufferAttribute) { const D = a.data, s = D.array, w = D.stride, at = a.offset, k = !a.normalized ? 1 : s instanceof Int8Array ? 1 / 127 : s instanceof Uint16Array ? 1 / 65535 : 0; if (k) { for (let i = 0, q = 0; i < a.count; i++) for (let j = 0; j < n; j++) o[q++] = Math.max(-1, s[i * w + at + j] * k); return o; } } for (let i = 0; i < a.count; i++) for (let j = 0; j < n; j++) o[i * n + j] = a.getComponent(i, j); return o; };
-function simpler(geo) {
-  const C = geo.userData.cut, A = geo.attributes, now = performance.now(); if (asking > 1 || now - askedAt < 30 || C.dead && C.dead.includes(1)) return; C.asked = true;
-  let n = 0; for (let i = 0; i < C.upto.length; i++) { const k = (C.upto[i] - (i ? C.upto[i - 1] : 0)) / 3; if (k >= 16) n += k; } if (n < WORTH || !geo.index || !A.normal || A.uv) return;
+function simpler(geo, then = null) {
+  const C = geo.userData.cut, A = geo.attributes, now = performance.now(); if (!then && (asking > 1 || now - askedAt < 30 || C.dead && C.dead.includes(1))) return; C.asked = true;
+  let n = 0; for (let i = 0; i < C.upto.length; i++) { const k = (C.upto[i] - (i ? C.upto[i - 1] : 0)) / 3; if (k >= 16) n += k; } if (n < WORTH || !geo.index || !A.normal || A.uv) { if (then) then(); return; }
   askedAt = now; asking++;
   send({ index: Uint32Array.from(geo.index.array), pos: Float32Array.from(A.position.array), others: Object.keys(CARE).filter((k) => A[k]).map((k) => [flatten(A[k]), A[k].itemSize, CARE[k]]), joins: ['lay', 'indoor'].filter((k) => A[k]).map((k) => flatten(A[k])), upto: Uint32Array.from(C.upto), errs: ERRS }, (lists) => {
     asking--; const full = geo.index.array, L = []; let at = full.length; for (const [err, ix, upto] of lists) { L.push({ err, start: at, upto }); at += ix.length; }
     const all = new full.constructor(at); all.set(full); lists.forEach(([, ix], i) => all.set(ix, L[i].start)); relist(geo, all); C.levels = L; if (C.walls) C.walls.setIndex(geo.index);
     if (C.dead) C.dead.forEach((d, i) => { if (d) hush(geo, i, true); }); // (blown up meanwhile)
+    if (then) then();
   }, true);
 }
+// all of them, when the island is made ready (islebake.js)
+export function allLevels(geos, say) { most = Math.max(2, Math.min(8, (navigator.hardwareConcurrency || 4) - 1)); let left = geos.length; return new Promise((go) => { if (!left) go(); for (const g of geos) simpler(g, () => { if (--left % 200 === 0) say(1 - left / geos.length); if (!left) go(); }); }); }
 // a piece blown away, or put back (wreckage.js sees to the first version itself)
 export function hush(geo, i, gone) {
   const C = geo.userData.cut; if (!C.levels) return; const K = C.kept || (C.kept = new Map()), I = geo.index, was = K.get(i); if (gone === !!was) return; const keep = [];
@@ -152,7 +155,7 @@ export function hush(geo, i, gone) {
 }
 export function trimmed(mesh) { // (these stand where their vertices say: no matrix)
   const geo = mesh.geometry, C = geo.userData.cut, { size } = C;
-  const set = (off, least) => { // off: how far a piece may stray; least: how large the smallest is; in metres
+  const set = (off, least) => { if (geo.userData.off) return; // (not here yet, or gone again: isle.js) off: how far a piece may stray; least: how large the smallest is; in metres
     let a = 0, b = size.length; while (a < b) { const m = (a + b) >> 1; if (size[m] >= least) a = m + 1; else b = m; }
     if (off >= ERRS[0] && !C.asked) simpler(geo); let L = null; if (C.levels) for (const l of C.levels) if (l.err <= off) L = l;
     if (L) geo.setDrawRange(L.start, a ? L.upto[a - 1] : 0); else geo.setDrawRange(0, a ? C.upto[a - 1] : 0);
@@ -163,8 +166,8 @@ export function trimmed(mesh) { // (these stand where their vertices say: no mat
 }
 // Something standing still in its own world coordinates that has simpler versions of itself (the rocks).
 export function layered(mesh) {
-  const geo = mesh.geometry, set = (cam, per) => use(geo, per / Math.max(0.3, geo.boundingBox.distanceToPoint(_q.setFromMatrixPosition(cam.matrixWorld))), 0);
-  mesh.onBeforeRender = (r, scene, cam) => set(cam, focal(cam)); mesh.onBeforeShadow = (r, o, c, sc) => use(geo, 1e9, sc.right > 200 ? 0.2 : 0.03);
+  const geo = mesh.geometry, set = (cam, per) => geo.userData.off || use(geo, per / Math.max(0.3, geo.boundingBox.distanceToPoint(_q.setFromMatrixPosition(cam.matrixWorld))), 0);
+  mesh.onBeforeRender = (r, scene, cam) => set(cam, focal(cam)); mesh.onBeforeShadow = (r, o, c, sc) => geo.userData.off || use(geo, 1e9, sc.right > 200 ? 0.2 : 0.03);
   return mesh;
 }
 

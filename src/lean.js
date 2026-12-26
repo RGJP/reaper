@@ -22,5 +22,7 @@ export class Lean {
     Object.defineProperty(a, 'array', { configurable: true, enumerable: true, get() { if (!own) s.wake(); return own; }, set(v) { own = v; } });
     const told = a.onUploadCallback; a.onUploadCallback = function () { told.call(a); if (s.buffer !== me.bound) { s.buffer = me.bound; me.of.set(s.buffer, s); } s.version = a.version; s.sleep(); }; // (called right after it has gone over, whole or in part)
   }
+  // let go of for good, without reading any of it back first
+  forget(g) { for (const a of [g.index, ...Object.values(g.attributes)]) { const s = a && (a.isInterleavedBufferAttribute ? a.data : a)._lean; if (s && s.buffer) { this.of.delete(s.buffer); this.up.delete(s); s.buffer = null; } } }
   shape(g) { if (g.index) this.keep(g.index); for (const k in g.attributes) { const a = g.attributes[k]; this.keep(a.isInterleavedBufferAttribute ? a.data : a); } }
 }

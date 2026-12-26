@@ -1,14 +1,15 @@
 // Small math / random helpers shared by every module.
 
 export function mulberry32(seed) {
-  let a = seed >>> 0;
-  return function () {
+  let a = seed >>> 0; const next = function () {
     a |= 0; a = (a + 0x6D2B79F5) | 0;
     let t = Math.imul(a ^ (a >>> 15), 1 | a);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+  next.at = (v) => (v === undefined ? a : (a = v)); return next; // (how far along it is)
 }
+export const ISLAND = 31337; // the dice the island was thrown with: the same one for everybody, made ready beforehand (isle.js)
 
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const lerp = (a, b, t) => a + (b - a) * t;

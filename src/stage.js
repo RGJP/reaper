@@ -143,6 +143,8 @@ export class Stage {
     };
   }
 
+  // where a shot begins, and what it looks at
+  place(name, TOD, WX) { this.openingShot(name, TOD, WX).cam(0, 0); return [{ x: _c.x, z: _c.z }, { x: _a.x, z: _a.z }]; }
   // The shots of the opening, by name (story.js OPENING says which goes with which words).
   openingShot(name, TOD, WX) {
     const g = this.g, C = g.campaign, W = g.world, base = (n) => C.bases.find((b) => b.name === n) || C.bases[0], task = (b, k) => b.tasks.find((t) => t.kind === k) || b.tasks[0];

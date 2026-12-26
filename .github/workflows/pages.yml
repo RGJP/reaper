@@ -26,6 +26,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      # builds the island once, in the runner's own Chrome, and cuts it up into dist/isle (nothing is published if that fails)
+      - run: npm run isle
+        timeout-minutes: 16
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

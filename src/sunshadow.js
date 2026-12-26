@@ -33,7 +33,7 @@ class WideShadow {
   // what throws them: the island's pieces that reach into it, and every tree and bush
   list(at) {
     const W = this.world, L = [], R = WIDE * 1.15, near = (x, z, r) => (x - at.x) ** 2 + (z - at.z) ** 2 < (R + r) ** 2;
-    for (const c of W.culled) if (c.obj.castShadow && !(c.maxDist && c.maxDist < 200) && near(c.x, c.z, c.r)) L.push(c.obj);
+    for (const c of W.culled) if (c.obj.castShadow && !(c.cell && !c.cell.on) && !(c.maxDist && c.maxDist < 200) && near(c.x, c.z, c.r)) L.push(c.obj);
     if (!this.trees.length) for (const g of W.groves) if (g.shade.isMesh) { const m = new THREE.InstancedMesh(g.shade.geometry, g.shade.material, g.entries.length); m.castShadow = true; m.frustumCulled = false; m.layers.set(3); if (g.shade.customDepthMaterial) m.customDepthMaterial = g.shade.customDepthMaterial; this.trees.push({ m, g }); }
     for (const { m, g } of this.trees) { let n = 0; for (const e of g.entries) if (near(e.x, e.z, 0)) m.setMatrixAt(n++, e.m); m.count = n; if (!n) continue; m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, n * 16); m.instanceMatrix.needsUpdate = true; L.push(m); }
     return L;

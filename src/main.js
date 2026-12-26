@@ -2,6 +2,7 @@
 import './quick.js';
 import './places.js';
 import { LEAN, Lean } from './lean.js';
+import { BAKING } from './isle.js';
 import { PILOT } from './heli.js';
 import { treesAhead } from './physics.js';
 import { buzz, setHaptics } from './haptics.js';
@@ -13,7 +14,7 @@ import * as THREE from 'three';
 import { DIRECT, SHINE } from './look.js';
 import { Helicopter } from './heli.js';
 import { HEAT, chill } from './body.js';
-import { mulberry32, lerp, clamp, damp, smoothstep } from './util.js';
+import { ISLAND, mulberry32, lerp, clamp, damp, smoothstep } from './util.js';
 import { World, HALF, glassU } from './world.js';
 import { Underwater } from './underwater.js';
 import { Physics } from './physics.js';
@@ -292,8 +293,8 @@ class Game {
     const pace = new Pace();
     const men = loadSoldier(import.meta.env.BASE_URL); // (what his own side look like: the player is made of it)
     await pace.step('start', 'Charting the island');
-    this.save = loadSave(); // the island is generated from the saved seed, so a campaign keeps its map
-    this.rng = mulberry32(this.save.seed);
+    this.save = loadSave(); // (the island is the same for everybody; who and what is on it goes by the campaign's own dice)
+    this.rng = mulberry32(ISLAND);
     this.time = 0;
     this.state = 'menu';
 
@@ -343,12 +344,13 @@ class Game {
     // and a third the shadows of all that stands further off (sunshadow.js)
     const wide = new THREE.DirectionalLight('#fff', 0); wide.castShadow = true; this.scene.add(wide);
 
-    const Q = QUALITY[this.settings.quality] || QUALITY.balanced, head = new HeadStart(r, this.post, !!Q.post, this.scene, this.camera); pace.early = () => head.ask(this.scene);
+    const Q = QUALITY[this.settings.quality] || QUALITY.balanced, head = new HeadStart(r, this.post, !!Q.post, this.scene, this.camera); pace.early = BAKING ? () => {} : () => head.ask(this.scene);
     const surf = Promise.all([loadSurfaces(import.meta.env.BASE_URL, this.settings.quality === 'performance'), loadPlants(import.meta.env.BASE_URL), loadDesert(import.meta.env.BASE_URL), loadSky(import.meta.env.BASE_URL)]); // the scanned surfaces, fetched while the island is built
     await Promise.all([lodReady, men]); this.world = new World(this.scene, this.rng); await this.world.build(pace); this.sunShadow = new SunShadow(r, sun, this.world, own, () => [this.player.model.root, this.ownRide, this.ownMate], wide);
     this.weather = new Weather(this.scene);
     this.physics = new Physics(this.world);
-    pace.early(); await this.world.populate(this.physics, pace); pace.early();
+    pace.early(); await this.world.populate(this.physics, pace); pace.early(); if (this.save.seed !== ISLAND) this.rng = mulberry32(this.save.seed);
+    if (BAKING) { const { bake } = await import('./islebake.js'); await bake(this.world).then(() => console.log('BAKE done'), (e) => console.log('BAKE failed ' + e.stack)); return; }
     await pace.step('supplies', 'Stocking supplies');
     this.effects = new Effects(this.scene); this.effects.ground = (x, z, y) => this.physics.groundAt(x, z, y + 0.5, 0.05); this.debris = new Debris(this); this.wreckage = new Wreckage(this);
     // a blast close by is felt: harder and longer the nearer it is, nothing past 45 m
@@ -416,13 +418,14 @@ class Game {
     pace.early(); await pace.step('scans', 'Final checks');
     await surf; this.world.paintFar(r);
     this.torches = new Torches(this); for (const m of torchMats(this.torches)) LIGHT_MATS.add(m);
-    if (LEAN) { this.lean = new Lean(r); for (const c of this.world.culled) c.obj.traverse((o) => { if (o.isMesh && o.geometry) this.lean.shape(o.geometry); }); }
+    const isle = this.world.isle; if (LEAN) { this.lean = new Lean(r); if (isle) { isle.lean = this.lean; } else for (const c of this.world.culled) c.obj.traverse((o) => { if (o.isMesh && o.geometry) this.lean.shape(o.geometry); }); }
+    if (isle) await isle.gather(r, [this.landing()], REACH * this.viewScale + 60); // (where he will be put down)
     head.done(); await this.warmUp(pace); head.letGo();
     this.renderCareer();
     await treesAhead(this.physics, [...this.campaign.vehicles, ...this.campaign.traffic.list].map((v) => v.mesh && v.mesh.hull && v.mesh.hull.geometry).filter(Boolean));
     this.skyline = new Skyline(this); await this.skyline.measure();
     await this.foresee().catch((e) => console.error('foreseeing:', e)); // (never in the way of the game itself)
-    this.stage.cut(this.stage.menuShot(TOD, WX));
+    this.stage.cut(this.stage.menuShot(TOD, WX)); if (isle) await isle.gather(r, [this.camera.position, this.stage.focus].filter(Boolean), REACH * this.viewScale);
     r.setAnimationLoop((t) => this.frame(t));
     window.__game = this; window.__TOD = TOD; window.__WX = WX; window.__W = WEAPONS_MOD;
     await pace.step('settle'); await this.settle();
@@ -653,7 +656,7 @@ class Game {
     });
     // sound may only start with a touch or a key: the first one brings up the wind and the birds
     for (const t of ['pointerup', 'keydown']) addEventListener(t, () => { if (this.state === 'menu') this.audio.init(); }, { once: true });
-    this.opening = new Opening(this, (name) => { this.stage.cut(this.stage.openingShot(name, TOD, WX)); this.postT = 0; });
+    this.opening = new Opening(this, (name) => { this.stage.cut(this.stage.openingShot(name, TOD, WX)); this.postT = 0; }, (name) => { const I = this.world.isle; if (I) I.soon = name ? this.stage.place(name, TOD, WX) : [this.landing()]; });
   }
 
   setupUI() {
@@ -782,8 +785,9 @@ class Game {
 
   // Behind the loading screen: the place he will be put down in, looked at all round, so that what stands there is on the graphics chip already and
   // the simpler shapes of it are being made while he is in the menu.
+  landing() { const C = this.campaign, b = C.current() || C.lastDone() || C.bases[0]; return C.staging(b) || C.fallback(b); }
   async foresee() {
-    const C = this.campaign, b = C.current() || C.lastDone() || C.bases[0], at = C.staging(b) || C.fallback(b), c = this.camera, was = [c.position.clone(), c.quaternion.clone(), c.fov];
+    const at = this.landing(), c = this.camera, was = [c.position.clone(), c.quaternion.clone(), c.fov];
     c.fov = this.settings.fov; c.updateProjectionMatrix(); this.world.cullTick = 0; const LOOKS = 8;
     for (let round = 0; round < 2; round++) for (let i = 0; i < LOOKS; i++) {
       c.position.set(at.x, this.world.floorAt(at.x, at.z) + 2, at.z); c.rotation.set(-0.05, i / LOOKS * Math.PI * 2, 0, 'YXZ'); c.updateMatrixWorld();
@@ -795,8 +799,8 @@ class Game {
   // The first moments in a new place are the hard ones: all that stands there is handed to the graphics chip as it is first drawn, and what was
   // only roughed out is finished. All that is done behind the black: he looks once all round, and it lifts when the frames come evenly.
   async arrive() {
-    const p = this.player, yaw = p.yaw, frame = () => new Promise((go) => { const late = setTimeout(go, 250); requestAnimationFrame(() => { clearTimeout(late); go(); }); }), t0 = performance.now(), LOOKS = 10; let last = t0, even = 0;
-    this.beat.steady();
+    const p = this.player, yaw = p.yaw, frame = () => new Promise((go) => { const late = setTimeout(go, 250); requestAnimationFrame(() => { clearTimeout(late); go(); }); }), LOOKS = 10; let t0 = performance.now(), last = t0, even = 0;
+    this.beat.steady(); if (this.world.isle) { this.world.isle.soon = null; await this.world.isle.gather(this.renderer, [p.pos], REACH, 10000); last = t0 = performance.now(); }
     for (let i = 0; performance.now() - t0 < 2500 && even < 8; i++) {
       p.yaw = i < LOOKS ? yaw + (i + 1) / LOOKS * Math.PI * 2 : yaw; await frame(); const now = performance.now(), dt = now - last; last = now; this.perf.clear(30);
       even = i > LOOKS + 4 && dt < 24 && lodLeft() < 12 ? even + 1 : 0;
@@ -865,10 +869,10 @@ class Game {
   redeploy() {
     document.documentElement.classList.remove('fallen');
     document.getElementById('endscreen').className = 'hidden';
-    this.fadeBlack(false, 1.6);
     this.state = 'play';
     this.lock();
     if (!this.player.alive) { clearRounds(); this.campaign.redeploy(); if (this.save.finale) this.finishCampaign(); }
+    const isle = this.world.isle; if (isle && !isle.near(this.player.pos, 120)) { this.fadeBlack(true, 0); isle.gather(this.renderer, [this.player.pos], 160, 8000).then(() => this.fadeBlack(false, 1.6)); } else this.fadeBlack(false, 1.6); // (what stands there is fetched behind the black)
   }
 
   // the finishing pass: on the High and Balanced presets, through goggles as well
@@ -894,6 +898,7 @@ class Game {
       this.perf.aim(!def ? 0 : def.pip || (def.mag3 && (pl.magOn || pl.flip)) ? 2 : 1);
     }
     if (this.state === 'play' && !idle) this.perf.frame(rawDt, Math.max(this.beat.due, 1000 / 60), this.busy || 0), this.beat.judge(rawDt, this.busyN || 0); else this.perf.clear(20);
+    if (this.world.isle) this.world.isle.pump(this.renderer);
     this.frameN = (this.frameN || 0) + 1; if (this.warmer && !(this.state === 'menu' && !this.stage.on)) this.warmer.take();
     if ((this.shadeT = (this.shadeT || 0) + rawDt) > this.perf.cur.shadow / 60 - 0.004) { this.shadeT = 0; this.sun.shadow.needsUpdate = true; } // (by the clock: a fast screen gains nothing from more)
     const input = this.input;

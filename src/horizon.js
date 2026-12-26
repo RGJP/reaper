@@ -45,7 +45,7 @@ export class Horizon {
   lump(x, z, all = this.lumps) { const k = this.at(x, z); let L = all.get(k); if (!L) all.set(k, (L = new Lump())); return L; }
 
   // the ground: every other corner of the height grid, with a skirt let down all round so that no gap shows beside its neighbours
-  ground(H, col, nrm, W1, CS, sea) {
+  ground(H, col, nrm, W1, CS, sea) { if (this.isle) return;
     const n = Math.round(SIDE / CS), S = 2, m = n / S, N = this.N;
     for (let tz = 0; tz < N; tz++) for (let tx = 0; tx < N; tx++) {
       let top = -1e9; for (let j = 0; j <= n; j += S) for (let i = 0; i <= n; i += S) top = Math.max(top, H[(tz * n + j) * W1 + tx * n + i]);
@@ -61,7 +61,7 @@ export class Horizon {
       edge((k) => [k, 0], (k) => k); edge((k) => [k, m], (k) => m * w + k); edge((k) => [0, k], (k) => k * w); edge((k) => [m, k], (k) => k * w + m); L.land = L.p.length / 3;
     }
   }
-  plants(kind, entries, tint = null) {
+  plants(kind, entries, tint = null) { if (this.isle) return;
     const S = PLANTS[kind]; if (!S) return;
     for (const e of entries) {
       const L = this.lump(e.x, e.z, kind === 'dead' ? this.lumps : this.trees), base = L.p.length / 3, c = tint ? tint(e, _c) : e.c, E = e.m.elements;
@@ -82,7 +82,7 @@ export class Horizon {
   }
   // What is built (lod.js, heaps: its pieces from the largest down). Taken over as they are, and the few elaborate ones made simpler;
   // nothing small, nothing thin, and nothing that is inside a house.
-  built(geo, x, z, houses) {
+  built(geo, x, z, houses) { if (this.isle) return;
     const C = geo.userData.cut, A = geo.attributes, P = A.position, N = A.normal, K = A.color, I = geo.index; if (!C || !N || !K) return; const L = this.lump(x, z), hs = houses.filter((h) => Math.abs((h.minX + h.maxX) / 2 - x) < 90 && Math.abs((h.minZ + h.maxZ) / 2 - z) < 90);
     const ix = (k) => (I ? I.array[k] : k);
     for (let i = 0; i < C.size.length && C.size[i] >= PIECE; i++) {
@@ -97,7 +97,7 @@ export class Horizon {
       if (L.i.length > a) this.marks.push({ geo, i, L, a, n: L.i.length - a });
     }
   }
-  stones(list, x, z) { // [shape, { m, c }]: the simplest version of each, the large ones only
+  stones(list, x, z) { if (this.isle) return; // [shape, { m, c }]: the simplest version of each, the large ones only
     const L = this.lump(x, z);
     for (const [geo, { m, c }] of list) {
       if (m.getMaxScaleOnAxis() < 0.9) continue; const O = geo.userData.lods, U = O[O.length - 1], P = geo.attributes.position, I = geo.index.array, T = new Float32Array(U.count * 3);
@@ -117,13 +117,25 @@ export class Horizon {
     };
     mat.customProgramCacheKey = () => 'horizon';
     for (const [x, z, top] of this.high || []) { const k = this.at(x, z); this.tall[k] = Math.max(this.tall[k], top); } // (what stands in the sea)
+    if (this.isle) { [this.mesh, this.treeMesh] = [this.id, this.idWood].map((ids, i) => this.again(i, ids, mat, scene)); this.hook(scene); this.near.fill(0); this.wood.fill(1); for (const L of this.mesh.userData.lumps) this.mesh.setVisibleAt(L.at, true); this.turn++; this.lumps = this.trees = this.marks = null; this.thinned = true; return; }
     this.size = []; this.mesh = this.join(this.lumps, this.id, mat, scene); this.treeMesh = this.join(this.trees, this.idWood, mat, scene);
-    const before = scene.onBeforeRender; scene.onBeforeRender = (r, s, cam, t) => { before(r, s, cam, t); this.ready(cam); };
+    this.hook(scene);
     this.lumps = this.trees = this.marks = null; this.near.fill(1); this.wood.fill(1); this.turn++; this.thin();
+  }
+  hook(scene) { const before = scene.onBeforeRender; scene.onBeforeRender = (r, s, cam, t) => { before(r, s, cam, t); this.ready(cam); }; }
+  bare(n, nv, ni, mat) { const B = new THREE.BatchedMesh(n, nv, ni, mat); B.name = 'horizon'; B.castShadow = B.receiveShadow = false; B.frustumCulled = false; B.matrixAutoUpdate = false; B.renderOrder = 21; return B; } // (last of what is solid: all that is near hides much of it)
+  // the same, made ready beforehand (isle.js)
+  again(i, ids, mat, scene) {
+    const D = this.isle.d.far[i], [P, N, C, I] = ['farP', 'farN', 'farC', 'farI'].map((k) => this.isle.get(k + i)), B = this.bare(D.lumps.length, D.nv, D.free, mat), one = new THREE.Matrix4(), boxes = [];
+    for (const l of D.lumps) {
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P.subarray(l.v * 3, (l.v + l.n) * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(N.subarray(l.v * 4, (l.v + l.n) * 4), 4, true)); g.setAttribute('color', new THREE.BufferAttribute(C.subarray(l.v * 4, (l.v + l.n) * 4), 4, true)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(l.count), 1));
+      const id = B.addGeometry(g), at = B.addInstance(id); B.setMatrixAt(at, one); B.setVisibleAt(at, false); ids[l.k] = at; boxes[at] = { box: new THREE.Box3(new THREE.Vector3(...l.b), new THREE.Vector3(...l.b.slice(3))), start: l.start, count: l.count, at, d: 0, hid: false, lods: l.lods, hurt: 0, v: l.v, n: l.n };
+    }
+    const G = B.geometry; G.index.array.set(I); for (const q of [G.index, ...Object.values(G.attributes)]) q.clearUpdateRanges(); B.userData.lumps = boxes; B.userData.due = []; B.userData.free = D.free; scene.add(B); return B;
   }
   join(lumps, ids, mat, scene) {
     let nv = 0, ni = 0; for (const L of lumps.values()) { nv += L.p.length / 3; ni += L.i.length; } this.size.push(nv, ni / 3);
-    const B = new THREE.BatchedMesh(lumps.size, nv, ni + Math.ceil(ni * ROOM), mat); B.userData.free = ni; B.name = 'horizon'; B.castShadow = B.receiveShadow = false; B.frustumCulled = false; B.matrixAutoUpdate = false; B.renderOrder = 21; // (last of what is solid: all that is near hides much of it)
+    const B = this.bare(lumps.size, nv, ni + Math.ceil(ni * ROOM), mat); B.userData.free = ni;
     const one = new THREE.Matrix4(), start = new Map(), boxes = [], lumpAt = new Map();
     for (const [k, L] of lumps) {
       const g = new THREE.BufferGeometry(), n = L.p.length / 3, N = new Int8Array(n * 4), C = new Uint16Array(n * 4); for (let i = 0; i < n; i++) for (let q = 0; q < 3; q++) { N[i * 4 + q] = Math.round(L.n[i * 3 + q] * 127); C[i * 4 + q] = Math.round(Math.max(0, Math.min(1, L.c[i * 3 + q])) * 65535); }
@@ -145,7 +157,7 @@ export class Horizon {
         const l = []; for (const [err, ix] of lists) { const at = B.userData.free; if (at + ix.length > I.array.length) break; for (let k = 0; k < ix.length; k++) I.array[at + k] = ix[k] + v; B.userData.free = at + ix.length; l.push({ err, start: at, count: ix.length }); }
         if (l.length) B.userData.due.push({ L, l }); next();
       });
-    });
+    }); this.thinned = true;
   }
   // a piece of a building blown away (wreckage.js), or put back
   piece(geo, i, gone) {
@@ -176,6 +188,7 @@ export class Horizon {
       const k = j * N + i, x0 = -this.half + i * SIDE, z0 = -this.half + j * SIDE, dx = Math.max(x0 - eye.x, 0, eye.x - x0 - SIDE), dz = Math.max(z0 - eye.z, 0, eye.z - z0 - SIDE), dy = Math.max(0, eye.y - this.tall[k] - 12), d = Math.sqrt(dx * dx + dz * dz + dy * dy);
       let on = d < reach + (near[k] ? SLACK : 0);
       if (!on && z > 1.2 && d < far + (near[k] ? SLACK : 0)) { _v.set(x0 + SIDE / 2 - eye.x, this.tall[k] - eye.y, z0 + SIDE / 2 - eye.z); const l = _v.length(); on = Math.acos(Math.max(-1, Math.min(1, _v.dot(zoom.dir) / l))) < wide + Math.atan(62 / l) + (near[k] ? 0.06 : 0); }
+      if (on && this.isle && near === this.near && !this.isle.ready(k)) on = false; // (not till all of it is here)
       if (on !== (near[k] === 1)) { near[k] = on ? 1 : 0; changed = true; if (ids[k] >= 0) mesh.setVisibleAt(ids[k], !on); }
     }
     return changed;

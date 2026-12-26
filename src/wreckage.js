@@ -79,7 +79,7 @@ export class Wreckage {
   // A charge goes off at p. Returns how much of anything went with it.
   // shell: come down from above, so that a house takes it through the roof, and comes down
   blast(p, shell = false) {
-    const g = this.g, W = g.world, ph = g.physics; this.safe = this.keep();
+    const g = this.g, W = g.world, ph = g.physics; if (W.isle && !W.isle.near(p, 24)) { W.isle.gather(g.renderer, [p], 24, 8000).then(() => this.blast(p, shell)); p = p.clone(); return 0; } this.safe = this.keep(); // (so far off that what stands there has to be fetched first)
     const N = { p: p.clone(), r: 3, edits: [], added: [], fell: [], took: [], put: [], trees: [], ladders: [], lights: [], houses: [], things: [] };
     const fl = W.floorAt(p.x, p.z), rig = W.pois.find((q) => q.sea && Math.max(Math.abs(p.x - q.x), Math.abs(p.z - q.z)) < q.half + 20), ground = p.y > fl - 0.6 ? fl : W.heightAt(p.x, p.z), toc = W.toc, own = (b) => toc && toc.in({ x: (b[0] + b[1]) / 2, z: (b[4] + b[5]) / 2 }, 0.5); // (the command centre goes down its own way: toc.js)
     const reach = [p.x - 3, p.x + 3, p.y - 3, p.y + 3, p.z - 3, p.z + 3], hit = new Set(), left = [];
@@ -129,7 +129,7 @@ export class Wreckage {
   each(box, fn) {
     const W = this.g.world, own = W.apart ? W.apart.list : [];
     for (const c of [...W.culled]) {
-      const m = c.obj, geo = m.geometry, C = geo && geo.userData.cut; if (!C || !geo.index || own.includes(c)) continue;
+      const m = c.obj, geo = m.geometry, C = geo && geo.userData.cut; if (!C || !geo.index || geo.userData.off || own.includes(c)) continue;
       const q = geo.boundingBox || (geo.computeBoundingBox(), geo.boundingBox); if (q.min.x > box[1] || q.max.x < box[0] || q.min.z > box[5] || q.max.z < box[4] || q.min.y > box[3] || q.max.y < box[2]) continue;
       const B = this.boxes(geo), n = C.upto.length; for (let i = 0; i < n; i++) { const o = i * 6; if (C.dead[i] || B[o] > box[1] || B[o + 1] < box[0] || B[o + 2] > box[3] || B[o + 3] < box[2] || B[o + 4] > box[5] || B[o + 5] < box[4]) continue; fn(m, i, [B[o], B[o + 1], B[o + 2], B[o + 3], B[o + 4], B[o + 5]], C.thing ? C.thing[i] : -1); }
     }
