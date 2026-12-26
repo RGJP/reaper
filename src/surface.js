@@ -149,14 +149,16 @@ export function weathered(mat, { scale = 0.45, amount = 0.5 } = {}) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uNoise = { value: noiseMap }; sh.uniforms.uMade = madeOf; surfUniforms(sh);
     const many = sh.instancing, own = many ? 'varying vec3 vOp; varying mediump vec3 vOn;\n' : ''; // (a thing drawn on its own: its pixels work these out, see carry.js)
-    sh.vertexShader = 'attribute float lay, hgt; flat varying float vLay; varying mediump float vHg;\n' + own + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    // (Nothing goes to the pixels as a `flat` value, here or anywhere: Safari then keeps another copy of the triangles for every part of a list that is ever
+    // drawn, 600 MB of them, which no iPhone has. All three corners of a triangle have the same number, and it is rounded.)
+    sh.vertexShader = 'attribute float lay, hgt; varying float vLay; varying mediump float vHg;\n' + own + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vLay = lay; vHg = hgt;
       #ifdef USE_INSTANCING
       vOp = position; vOn = normal;
       if (lay > 0.5) { vOp = (instanceMatrix * vec4(position, 1.0)).xyz; vOn = normalize(mat3(instanceMatrix) * normal); }
       else vOp *= length(instanceMatrix[0].xyz);
       #endif`);
-    sh.fragmentShader = 'uniform sampler2D uNoise; uniform mat3 normalMatrix; flat varying float vLay; varying mediump float vHg;\n' + (own || OWN_GLSL) + MADE_GLSL + ANY_GLSL + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    sh.fragmentShader = 'uniform sampler2D uNoise; uniform mat3 normalMatrix; varying float vLay; varying mediump float vHg;\n' + (own || OWN_GLSL) + MADE_GLSL + ANY_GLSL + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       ${many ? '' : OWN_AT('vOp', 'vOn')}
       vec3 an = abs(vOn); int ax = an.y > max(an.x, an.z) + 0.003 ? 1 : an.x > an.z + 0.003 ? 0 : 2; // (a face at exactly 45 degrees must not waver between two)
       bool across = ax == 1 && an.x > an.z + 0.08; // (a roof sloping the other way: its tiles and sheets run down it too)

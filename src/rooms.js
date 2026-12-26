@@ -17,7 +17,7 @@ export const roomU = {
   uFolk: { value: Array.from({ length: PEOPLE }, () => new THREE.Vector4(0, 0, 0, 0)) }, uFolkN: { value: 0 },
 };
 export const ROOM_VERT = `
-  uniform highp sampler2D uRooms; uniform sampler2D uRoomMap; uniform vec3 uRoomMapAt; attribute float indoor; flat varying float vRoom;
+  uniform highp sampler2D uRooms; uniform sampler2D uRoomMap; uniform vec3 uRoomMapAt; attribute float indoor; varying float vRoom;
 `;
 export const ROOM_VERT_MAIN = `
   { vRoom = indoor; vec3 ro = modelMatrix[3].xyz;
@@ -26,7 +26,7 @@ export const ROOM_VERT_MAIN = `
         if (id > 0) { vec4 bb = texelFetch(uRooms, ivec2(0, id - 1), 0), fy = texelFetch(uRooms, ivec2(1, id - 1), 0); if (ro.x > bb.x && ro.x < bb.z && ro.z > bb.y && ro.z < bb.w && ro.y > fy.x - 1.0 && ro.y < fy.y) vRoom = float(id); } }
     } }`;
 export const ROOM_FRAG = `
-  uniform highp sampler2D uRooms; uniform sampler2D uRoomSh; uniform float uLampOn, uFolkN; uniform vec3 uDayIn; uniform vec4 uFolk[${PEOPLE}]; flat varying float vRoom;
+  uniform highp sampler2D uRooms; uniform sampler2D uRoomSh; uniform float uLampOn, uFolkN; uniform vec3 uDayIn; uniform vec4 uFolk[${PEOPLE}]; varying float vRoom;
   // how much of the light from L away gets past the people standing about
   float folk(vec3 P, vec3 L) {
     float k = 1.0; for (int i = 0; i < ${PEOPLE}; i++) { if (float(i) >= uFolkN) break; vec4 f = uFolk[i]; vec2 a = f.xz - P.xz; float ll = dot(L.xz, L.xz), t = clamp(dot(a, L.xz) / max(ll, 1e-3), 0.0, 1.0), y = P.y + L.y * t - f.y, far = t * length(L);

@@ -2016,6 +2016,11 @@ export class World {
       x /= 3; y /= 3; z /= 3;
       for (const h of hs) if (x > h.minX + 0.02 && x < h.maxX - 0.02 && z > h.minZ + 0.02 && z < h.maxZ - 0.02 && y > h.y0 && y < h.top && (!h.under || y < h.under(x, z))) { a[i0] = a[i1] = a[i2] = 1 + this.houses.indexOf(h); break; }
     }
+    // a face that shares corners with another room's, or with the outside: corners of its own, all three with its number (see surface.js)
+    if (!I) return; const more = [], its = [];
+    for (let t = 0; t < tris; t += 3) { const v = a[I[t + 2]]; for (let k = 0; k < 2; k++) if (a[I[t + k]] !== v) { more.push(I[t + k]); its.push(v); I[t + k] = n + more.length - 1; } }
+    if (!more.length) return; if (n + more.length > 65535 && I instanceof Uint16Array) geo.setIndex(new THREE.BufferAttribute(Uint32Array.from(I), 1));
+    for (const k in geo.attributes) { const A = geo.attributes[k], s = A.itemSize, b = new A.array.constructor((n + more.length) * s); b.set(A.array); more.forEach((from, j) => { for (let q = 0; q < s; q++) b[(n + j) * s + q] = k === 'indoor' ? its[j] : A.array[from * s + q]; }); geo.setAttribute(k, new THREE.BufferAttribute(b, s, A.normalized)); }
   }
   async finalizeParts(pace) {
     if (this.isle) {

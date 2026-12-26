@@ -74,11 +74,11 @@ export function soldierMaterial(kind) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, map: camoMap(kind) });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uHeat = HEAT; sh.uniforms.uMade = madeOf; surfUniforms(sh);
-    sh.vertexShader = 'attribute float cam; attribute float lay; varying float vCam, vHair; flat varying float vLay;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCam = cam; vLay = lay; vHair = lay > 89.5 && lay < 90.5 ? (lay - 90.0) * 2.5 : 0.0;'); // (skin: how much hair grows on it)
+    sh.vertexShader = 'attribute float cam; attribute float lay; varying float vCam, vHair, vBare, vLay;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCam = cam; vBare = lay > 90.5 ? 2.0 : lay > 89.5 ? 1.0 : 0.0; vLay = vBare > 0.5 ? 0.0 : lay; vHair = lay > 89.5 && lay < 90.5 ? (lay - 90.0) * 2.5 : 0.0;'); // (skin: how much hair grows on it. Where it meets cloth in one triangle, vLay / (1 - vBare) is still the cloth's own number)
     // each part in the stuff it is made of: twill, webbing, knit, leather, rubber; and over the uniform, its folds
-    sh.fragmentShader = 'varying float vCam, vHair; flat varying float vLay; uniform float uHeat; uniform highp mat4 bindMatrix;\n' + MADE_GLSL + ANY_GLSL + sh.fragmentShader.replace('#include <map_fragment>', `diffuseColor.rgb *= mix(vec3(1.0), texture2D(map, vMapUv).rgb, vCam);
-      bool skin = vLay > 89.5 && vLay < 90.5, lens = vLay > 90.5;
-      float worn = lens ? 0.0 : step(0.5, vLay), li = skin ? ${LAY.leather}.0 : lens ? ${LAY.rubber}.0 : max(0.0, vLay - 1.0), gloss = lens ? 0.95 : skin ? 0.2 : uMade[int(li)].y * worn, folds = (li == ${LAY.cloth}.0 ? 1.0 : li == ${LAY.knit}.0 ? 0.5 : 0.0) * worn;
+    sh.fragmentShader = 'varying float vCam, vHair, vBare, vLay; uniform float uHeat; uniform highp mat4 bindMatrix;\n' + MADE_GLSL + ANY_GLSL + sh.fragmentShader.replace('#include <map_fragment>', `diffuseColor.rgb *= mix(vec3(1.0), texture2D(map, vMapUv).rgb, vCam);
+      bool lens = vBare > 1.5, skin = vBare > 0.5 && !lens; float lay = skin || lens ? 0.0 : min(floor(vLay / (1.0 - vBare) + 0.5), 80.0);
+      float worn = lens ? 0.0 : step(0.5, lay), li = skin ? ${LAY.leather}.0 : lens ? ${LAY.rubber}.0 : max(0.0, lay - 1.0), gloss = lens ? 0.95 : skin ? 0.2 : uMade[int(li)].y * worn, folds = (li == ${LAY.cloth}.0 ? 1.0 : li == ${LAY.knit}.0 ? 0.5 : 0.0) * worn;
       vec2 mq = vMapUv * ${(1 / UVS).toFixed(4)}, wq = mq * (skin ? 11.0 : li == ${LAY.carpet}.0 ? 9.0 : li == ${LAY.leather}.0 ? 4.0 : li == ${LAY.rubber}.0 ? 5.0 : li == ${LAY.nylon}.0 ? 8.0 : 6.0), wx = dFdx(wq), wy = dFdy(wq), fq = mq * 1.9, fx = dFdx(fq), fy = dFdy(fq);
       vec3 wr = anyR(wq, li, wx, wy), fr = anyR(fq, ${LAY.canvas}.0, fx, fy);
       diffuseColor.rgb *= mix(vec3(1.0), anyC(wq, li, wx, wy), skin ? 0.3 : worn) * mix(1.0, anyC(fq, ${LAY.canvas}.0, fx, fy).g, folds * 0.55) * (1.0 + (fr.z - 0.5) * 0.35 * folds);
