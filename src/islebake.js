@@ -3,6 +3,8 @@
 import { MeshoptEncoder as E } from 'meshoptimizer/encoder';
 import { allLevels, lodLeft, lodReady } from './lod.js';
 import { FORMAT, TYPES } from './isle.js';
+import { paint } from './seamines.js';
+import { TacMap } from './tacmap.js';
 
 const sleep = (ms) => new Promise((go) => setTimeout(go, ms));
 const bytes = (a) => new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
@@ -26,8 +28,10 @@ export async function bake(world) {
   await allLevels(R.pieces.filter((p) => p.e.obj.geometry.userData.cut).map((p) => p.e.obj.geometry), (k) => say(`simpler versions ${Math.round(k * 100)}%`));
   while (!land.thinned || lodLeft()) await sleep(200); for (const B of [land.mesh, land.treeMesh]) for (const { L, l } of B.userData.due.splice(0)) L.lods = l;
 
-  const core = new Pack(), named = {}, name = (k, a, n) => { named[k] = core.put(a, n); }, W = world;
-  name('heights', W.heights, 1); name('coast', W.coast, 1); name('pathD', W.pathD, 1); name('colors', W.colors, 3); name('nrm', W.nrm, 3); name('lies', W.lieAt, 4); W.maps.forEach((m, i) => name('map' + i, m, 4));
+  const core = new Pack(), named = {}, scale = {}, name = (k, a, n) => { named[k] = core.put(a, n); }, W = world;
+  // three numbers to a node, each to a 32000th of the largest: finer than any screen shows, for half the traffic (isle.js puts them back)
+  const fine = (k, a) => { let m = 0; for (const v of a) m = Math.max(m, Math.abs(v)); scale[k] = m / 32767; const out = new Int16Array(a.length / 3 * 4); for (let i = 0, j = 0; i < a.length; i += 3, j += 4) for (let q = 0; q < 3; q++) out[j + q] = Math.round(a[i + q] / scale[k]); name(k, out, 4); };
+  name('heights', W.heights, 1); name('coast', W.coast, 1); name('pathD', W.pathD, 1); fine('colors', W.colors); fine('nrm', W.nrm); name('lies', W.lieAt, 4); W.maps.forEach((m, i) => name('map' + i, m, 4));
   name('tall', land.tall); name('things', Float32Array.from(W.things.flatMap((b) => b || [1, 0, 0, 0, 0, 0])), 3); // (nothing built: its least is more than its most)
 
   // the far land
@@ -55,9 +59,12 @@ export async function bake(world) {
   const tp = [], ti = [], shapes = R.shapes.map((s) => { // (each corner once)
     const seen = new Map(), v0 = tp.length / 3, i0 = ti.length, q = s.tri; for (let i = 0; i < q.length; i += 3) { const k = q[i] + ',' + q[i + 1] + ',' + q[i + 2]; let v = seen.get(k); if (v === undefined) { seen.set(k, (v = seen.size)); tp.push(q[i], q[i + 1], q[i + 2]); } ti.push(v); }
     return [s.call, s.i, s.surf, v0, seen.size, i0, ti.length - i0];
-  }); name('triP', Float32Array.from(tp), 3); name('triI', Uint32Array.from(ti), -1);
+  }); name('triP', Float32Array.from(tp), 3); name('triI', shapes.every((s) => s[4] < 65536) ? Uint16Array.from(ti) : Uint32Array.from(ti), -1);
+  name('roomSh', R.roomSh, 4);
 
-  const files = new Map(); files.set('core.isl', await core.file({ named, far, sigs, pieces, shapes, dice: R.dice, lit: [...R.lit] })); for (const [k, P] of cells) files.set(k + '.isl', await P.file(null));
+  const files = new Map(); files.set('core.isl', await core.file({ named, scale, far, sigs, pieces, shapes, ways: R.ways, dice: R.dice, lit: [...R.lit] })); for (const [k, P] of cells) files.set(k + '.isl', await P.file(null));
+  const map = Object.create(TacMap.prototype); map.g = { world: W, physics: W.physics }; await map.build({ at: async () => {} }); for (const [i, c] of [map.land, map.far, map.sea].entries()) files.set(`map${i}.webp`, new Uint8Array(await (await new Promise((go) => c.toBlob(go, 'image/webp', 0.86))).arrayBuffer()));
+  for (const [i, t] of paint().entries()) files.set(`mine${i}.webp`, new Uint8Array(await (await new Promise((go) => t.image.toBlob(go, 'image/webp', 0.92))).arrayBuffer()));
   let sum = 0; for (const f of files.values()) sum += f.length; const h = new Uint8Array(await crypto.subtle.digest('SHA-256', await new Blob([...files.values()]).arrayBuffer())), v = [...h.subarray(0, 6)].map((x) => x.toString(16).padStart(2, '0')).join('');
   say(`${files.size} files, ${(sum / 1048576).toFixed(1)} MB, core ${(files.get('core.isl').length / 1048576).toFixed(1)} MB; the core's largest: ${Object.entries(named).map(([k, i]) => [k, core.b[i][5]]).sort((a, b) => b[1] - a[1]).slice(0, 9).map(([k, n]) => k + ' ' + (n / 1048576).toFixed(1)).join(', ')} (before gzip)`);
   for (const [k, f] of files) { const r = await fetch(`/__bake/${v}/${k}`, { method: 'POST', body: f }); if (!r.ok) throw new Error('not kept: ' + k); }

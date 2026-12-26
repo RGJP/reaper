@@ -327,7 +327,7 @@ class Game {
     this.scene.add(hemi);
     const sun = (this.sun = new THREE.DirectionalLight('#fff1d6', 2.6));
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    { const n = (QUALITY[this.settings.quality] || QUALITY.balanced).shadow; sun.shadow.mapSize.set(n, n); }
     const sc = sun.shadow.camera;
     sun.shadow.autoUpdate = false; // refreshed every few frames, see frame()
     sc.left = -50; sc.right = 50; sc.top = 50; sc.bottom = -50; sc.near = 1; sc.far = 400;

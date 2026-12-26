@@ -32,6 +32,7 @@ export class TacMap {
 
   // ---------------- painting it, once ----------------
   async build(pace) {
+    if (this.g.world.isle) { this.ready(); return; }
     const W = this.g.world, n = Math.round(Math.sqrt(W.heights.length)) - 1, cs = 2 * HALF / n, w = n + 1, all = w * w;
     // the island: every node of the ground
     const lake = new Float32Array(all).fill(-99), murky = new Uint8Array(all), rgb = new Float32Array(all * 3);
@@ -52,6 +53,13 @@ export class TacMap {
     const sea = await this.raster({ n: m, cs: cs * 2, h, co, wide: 1, hole: -off / 2 }, pace, 0.8, 0.95);
     this.sea = canvas(m * PX); this.sea.getContext('2d').putImageData(sea, 0, 0);
   }
+
+  // painted when the game was published (islebake.js): fetched while the rest is loaded, and there well before he can open it
+  ready() {
+    this.all(); this.plan(); const dir = this.g.world.isle.dir, get = (i, again = 3) => { const im = new Image(); im.src = `${dir}map${i}.webp`; return im.decode().then(() => im, (e) => { if (!again) throw e; return new Promise((go) => setTimeout(go, 1500)).then(() => get(i, again - 1)); }); };
+    Promise.all([0, 1, 2].map((i) => get(i))).then(([land, far, sea]) => { this.land = land; this.far = far; this.sea = sea; this.tick = 0; }, (e) => console.warn('map', e));
+  }
+  all() { this.solids = new Set(); for (const l of this.g.physics.grid.values()) for (const c of l) this.solids.add(c); }
 
   // One picture from a grid of heights: lit from the north-west, with contour lines, and water by its depth.
   // wide: how many nodes off the slope of the sea bed is taken, so that both pictures show it alike. hole: leave out what the other picture covers.
@@ -108,7 +116,7 @@ export class TacMap {
     for (const [k, d] of road) { const x = k % N, y = (k / N) | 0; if (d < 2.7) mix(x, y, 214, 194, 150, 0.82 * Math.min(1, 3.4 - d)); else mix(x, y, 58, 46, 30, 0.42 * clamp(4.4 - d, 0, 1)); }
     // a round thing, rx by ry pixels, lit from the north-west
     const blob = (x, y, rx, ry, c, k) => { for (let j = Math.floor(y - ry - 1); j <= y + ry + 1; j++) for (let i = Math.floor(x - rx - 1); i <= x + rx + 1; i++) { const u = (i + 0.5 - x) / rx, v = (j + 0.5 - y) / ry, d = Math.hypot(u, v), e = c ? 1 - (u + v) * 0.34 : 0; mix(i, j, c ? c[0] * e : 0, c ? c[1] * e : 0, c ? c[2] * e : 0, k * clamp((1 - d) * Math.min(rx, ry) + 0.5, 0, 1)); } };
-    this.solids = new Set(); for (const l of this.g.physics.grid.values()) for (const c of l) this.solids.add(c);
+    this.all();
     const rocks = [...this.solids].filter((c) => c.type === 'rock'), size = (t) => (t.type === 'dead' ? 1 : t.type === 'pine' ? 1.9 : t.type === 'round' ? 2.3 : 1.2) * (t.s || 1) * q;
     for (const c of rocks) blob(at((c.minX + c.maxX) / 2) + 1, at((c.minZ + c.maxZ) / 2) + 1, (c.maxX - c.minX) / 2 * q, (c.maxZ - c.minZ) / 2 * q, null, 0.35);
     for (const c of rocks) if (c.maxY > SEA) blob(at((c.minX + c.maxX) / 2), at((c.minZ + c.maxZ) / 2), (c.maxX - c.minX) / 2 * q, (c.maxZ - c.minZ) / 2 * q, [150, 146, 138], 0.9);

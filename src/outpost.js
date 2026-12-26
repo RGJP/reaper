@@ -33,6 +33,7 @@ export function buildOutpost(W, p) {
   const solid = (lx, lz, w, h, d, ly = 0) => { const [x, z] = at(lx, lz), [a, b] = wide(w, d), c = { type: 'box', kind: 'static', minX: p.x + x - a / 2, maxX: p.x + x + a / 2, minY: y0 + ly - 0.3, maxY: y0 + ly + h, minZ: p.z + z - b / 2, maxZ: p.z + z + b / 2 }; W.physics.add(c); return c; };
   const round = (lx, lz, r, h) => { const [x, z] = at(lx, lz); W.physics.add({ type: 'cyl', kind: 'static', x: p.x + x, z: p.z + z, r, minY: y0 - 0.4, maxY: y0 + h }); };
   const put = (g, lx, lz, yaw = 0, ly = 0) => {
+    if (W.isle) { W.tag(() => W.noted(g)); return; }
     const [x, z] = at(lx, lz); g.position.set(p.x + x, y0 + ly, p.z + z); g.rotation.y = yaw + turn; g.updateMatrixWorld(true);
     const parts = g.userData.vehicle ? P.twoParts(g) : [g]; W._dust = g.userData.vehicle ? y0 + ly : null;
     W.tag(() => parts.forEach((o, i) => { W._fine = i === 1; o.updateWorldMatrix(true, true); o.traverse((m) => { if (m.isMesh) W.part(m.geometry.clone().applyMatrix4(m.matrixWorld), m.material); }); })); W._dust = null; W._fine = false;

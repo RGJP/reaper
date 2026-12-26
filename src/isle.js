@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { trimmed, layered, wallsFirst } from './lod.js';
 import { PHONE } from './perf.js';
 
-export const FORMAT = 1, BAKING = typeof location !== 'undefined' && /[?&]bake\b/.test(location.search);
+export const FORMAT = 2, BAKING = typeof location !== 'undefined' && /[?&]bake\b/.test(location.search);
 const AHEAD = 110, LEAVE = 160, LINGER = 4000, FLIGHT = 4, CLOSE = 350, HOLD = 70; // metres past what is drawn in full: fetched from, let go of at; ms; how many at once; metres off from which men, vehicles and the like are sent to the chip; and within which the page keeps its own copy too
 export const SOON = 160; // how much of the place he is about to be shown or put down at (isle.soon) is sent for beforehand
 const BUDGET = 5e5; // bytes handed to the graphics chip in one frame
@@ -16,19 +16,24 @@ function fetchPart(url) {
   if (!hand) { hand = new Worker(new URL('./isleload.js', import.meta.url), { type: 'module' }); hand.onmessage = ({ data }) => { const [go, no] = waits.get(data.id); waits.delete(data.id); if (data.err) no(new Error(data.err)); else go(data); }; hand.onerror = (e) => { for (const [, no] of waits.values()) no(new Error(e.message || 'worker')); waits.clear(); }; }
   return new Promise((go, no) => { const id = ++calls; waits.set(id, [go, no]); hand.postMessage({ id, url: new URL(url, document.baseURI).href }); });
 }
+// (the core comes by a worker of its own, which goes when it is done, and with it all the room that unpacking took)
+const fetchCore = (url) => new Promise((go, no) => { const w = new Worker(new URL('./isleload.js', import.meta.url), { type: 'module' }), end = (fn, v) => { w.terminate(); fn(v); }; w.onmessage = ({ data }) => (data.err ? end(no, new Error(data.err)) : end(go, data)); w.onerror = (e) => end(no, new Error(e.message || 'worker')); w.postMessage({ id: 0, url: new URL(url, document.baseURI).href }); });
 // What was made ready of it, or null (then the island is built here, as it always was).
 export async function openIsle(base) {
   if (BAKING || /[?&]build\b/.test(location.search) || typeof DecompressionStream === 'undefined') return null;
   try {
     const r = await fetch(`${base}isle/now.json`, { cache: 'no-store' }); if (!r.ok) return null; const now = await r.json(); if (now.format !== FORMAT) return null;
-    const dir = `${base}isle/${now.v}/`; return new Isle(dir, await fetchPart(dir + 'core.isl'));
+    const dir = `${base}isle/${now.v}/`; return new Isle(dir, await fetchCore(dir + 'core.isl'));
   } catch (e) { console.warn('no island made ready:', e.message); return null; }
 }
 
 const stubs = new Map();
 export class Isle {
   constructor(dir, core) { this.dir = dir; this.d = core.d; this.b = core.b; this.cells = new Map(); this.flying = 0; this.queue = []; this.calls = 0; this.loaded = 0; this.rush = false; }
-  get(name) { return this.b[this.d.named[name]]; }
+  get(name) {
+    const a = this.b[this.d.named[name]], s = this.d.scale[name]; if (!s) return a;
+    const out = new Float32Array(a.length / 4 * 3); for (let i = 0, j = 0; i < out.length; i += 3, j += 4) { out[i] = a[j] * s; out[i + 1] = a[j + 1] * s; out[i + 2] = a[j + 2] * s; } return out;
+  }
   done() { this.b = null; } // (all that was in the core has been taken over)
 
   // ---------------- setting it up ----------------

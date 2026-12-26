@@ -84,7 +84,7 @@ export class Warmer {
     await pace.step('upload');
     // one of each kind, a few at a time, and the chip let through in between: all at once is more than an iPhone will take. The rest goes over as he comes near it (isle.js)
     if (isle) {
-      const FEW = 6, n = this.looks.reduce((s, l) => s + l.few.length, 0); let k = 0;
+      const FEW = 16, n = this.looks.reduce((s, l) => s + l.few.length, 0); let k = 0;
       for (const l of this.looks) for (let i = 0; i < l.few.length; i += FEW) { this.draw(post, l, l.few.slice(i, i + FEW), true, !k); k += FEW; pace.k = Math.min(1, k / n); pace.aim(); await sleep(8); }
       isle.spare(this.looks.flatMap((l) => l.all)); return;
     }

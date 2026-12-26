@@ -67,14 +67,16 @@ const hull = (p) => { p.sort((a, b) => a[0] - b[0] || a[1] - b[1]); const c = (o
 export class Rooms {
   constructor(world, half) {
     this.w = world; const H = world.houses, n = H.length, D = (this.data = new Float32Array(W * 4 * Math.max(1, n))), occ = world.occ || [], lights = (world.lights || []).filter((l) => l.kind !== 'flood');
-    const set = (r, i, a, b, c, d) => D.set([a, b, c, d], (r * W + i) * 4), cols = Math.ceil(Math.sqrt(n)), CELL = 128, S = THREE.MathUtils.ceilPowerOfTwo(cols * CELL), cv = document.createElement('canvas'); cv.width = cv.height = S; const x = cv.getContext('2d', { willReadFrequently: true });
-    x.fillStyle = '#000'; x.fillRect(0, 0, S, S); x.globalCompositeOperation = 'lighter'; this.lamps = [];
+    const set = (r, i, a, b, c, d) => D.set([a, b, c, d], (r * W + i) * 4), cols = Math.ceil(Math.sqrt(n)) || 1, CELL = 128, SX = cols * CELL, SY = Math.ceil(n / cols) * CELL || CELL, done = world.isle && world.isle.get('roomSh'); // (done: the floors' shadows, made ready beforehand: islebake.js)
+    const cv = done ? null : document.createElement('canvas'), x = done ? null : ((cv.width = SX), (cv.height = SY), cv.getContext('2d', { willReadFrequently: true }));
+    if (x) { x.fillStyle = '#000'; x.fillRect(0, 0, SX, SY); x.globalCompositeOperation = 'lighter'; } this.lamps = [];
     H.forEach((h, r) => {
       const t = h.canvas || 0.25, X0 = h.minX + t, X1 = h.maxX - t, Z0 = h.minZ + t, Z1 = h.maxZ - t, fy = h.y0 + 1.2, cy = h.top - 0.3, in3 = (p) => p.x > h.minX && p.x < h.maxX && p.z > h.minZ && p.z < h.maxZ && p.y > h.y0 && p.y < h.top;
       const L = lights.filter((l) => in3(l.at)).slice(0, LAMPS), c0 = (r % cols) * CELL, r0 = Math.floor(r / cols) * CELL;
-      set(r, 0, X0, Z0, X1, Z1); set(r, 1, fy, cy, L.length, 1); set(r, W - 1, h.canvas ? 1 : 0, 0, 0, 0); set(r, 2, (c0 + 1) / S, (r0 + 1) / S, (CELL - 2) / S, (CELL - 2) / S);
+      set(r, 0, X0, Z0, X1, Z1); set(r, 1, fy, cy, L.length, 1); set(r, W - 1, h.canvas ? 1 : 0, 0, 0, 0); set(r, 2, (c0 + 1) / SX, (r0 + 1) / SY, (CELL - 2) / SX, (CELL - 2) / SY);
       L.forEach((l, i) => { l.room = r; const p = l.kind === 'tube' ? -1.15 : 0.85; set(r, 3 + i, l.at.x, l.at.y - 0.03, l.at.z, p); this.lamps.push({ l, i, r, p, h }); });
       const O = (h.open || []).slice(0, OPEN); O.forEach((o, i) => set(r, 3 + LAMPS + i, o.x, o.y, o.z, Math.min(9.9, o.area) + 10 * o.dir));
+      if (done) return;
       // the floor's shadows: everything that stands on it, thrown away from each light several times over from a little to
       // either side, as light from something with a size to it is: sharp at the foot of a thing and soft further off
       const px = (a) => c0 + 1 + (a - X0) / (X1 - X0) * (CELL - 2), pz = (a) => r0 + 1 + (a - Z0) / (Z1 - Z0) * (CELL - 2), mine = occ.filter((o) => o.maxX > X0 && o.minX < X1 && o.maxZ > Z0 && o.minZ < Z1 && o.y0 < cy && o.y1 > fy - 0.1 && (o.maxX - o.minX) * (o.maxZ - o.minZ) + (o.y1 - o.y0) * 0.1 > 0.02);
@@ -85,7 +87,8 @@ export class Rooms {
       x.fillStyle = 'rgba(0,255,0,0.085)'; for (const o of mine) if (o.y0 < fy + 0.5 && o.y1 > fy + 0.12) for (const e of [0.02, 0.05, 0.09, 0.14, 0.2, 0.28, 0.38, 0.5, 0.64].map((v) => v * Math.min(1.15, 0.3 + (o.y1 - fy) * 0.75))) x.fillRect(px(o.minX - e), pz(o.minZ - e), px(o.maxX + e) - px(o.minX - e), pz(o.maxZ + e) - pz(o.minZ - e));
       x.restore();
     });
-    const t = new THREE.DataTexture(new Uint8Array(x.getImageData(0, 0, S, S).data.buffer), S, S); t.magFilter = t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; roomU.uRoomSh.value = t;
+    const dark = done || new Uint8Array(x.getImageData(0, 0, SX, SY).data.buffer); if (world.rec) world.rec.roomSh = dark;
+    const t = new THREE.DataTexture(dark, SX, SY); t.onUpdate = () => { t.image.data = null; t.onUpdate = null; }; t.magFilter = t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; roomU.uRoomSh.value = t;
     roomU.uRooms.value = this.tex = tex(D, W, Math.max(1, n), THREE.RGBAFormat, THREE.FloatType);
     const M = Math.ceil(half), map = new Uint8Array(M * M); H.forEach((h, r) => { if (r > 254) return; for (let j = Math.floor((h.minZ + half) / 2); j <= (h.maxZ + half) / 2; j++) for (let i = Math.floor((h.minX + half) / 2); i <= (h.maxX + half) / 2; i++) if (i >= 0 && j >= 0 && i < M && j < M) map[j * M + i] = r + 1; });
     roomU.uRoomMap.value = tex(map, M, M, THREE.RedFormat, THREE.UnsignedByteType); roomU.uRoomMapAt.value.set(half, 0.5, M); this.t = 0;

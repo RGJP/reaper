@@ -34,7 +34,7 @@ export class Lean {
   // a: a BufferAttribute, or the InterleavedBuffer that several share; not on the chip yet
   keep(a) {
     if (!a || a._lean || !a.array || a.array.byteLength < 2048) return; const me = this, { gl } = this, Kind = a.array.constructor, n = a.array.length; let own = a.array;
-    const s = (a._lean = { a, buffer: null, version: -1, at: 0,
+    const s = (a._lean = { a, buffer: null, version: -1, at: 0, get here() { return !!own; },
       // what is close by is kept (Isle.hold): v, its copy as it came out of the file, still good if nothing has been changed since
       give(v) { s.held = true; if (own || !s.buffer || a.version || s.version || v.length !== n || v.constructor !== Kind) return; own = v; me.slept -= n * Kind.BYTES_PER_ELEMENT; },
       free() { s.held = false; if (!own || !s.buffer) return; s.at = 0; me.up.add(s); },

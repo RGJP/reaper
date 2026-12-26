@@ -56,7 +56,7 @@ export const loadSky = (base = './') => Promise.all(['sky', 'deck', 'moon'].map(
     x.setTransform(1, 0, 0, -1, 0, im.height); x.drawImage(im, 0, 0); const px = new Uint8Array(x.getImageData(0, 0, im.width, im.height).data.buffer);
     if (deck) { x.imageSmoothingQuality = 'high'; x.drawImage(deck, 0, 0, im.width, im.height); const d = x.getImageData(0, 0, im.width, im.height).data; for (let i = 2; i < px.length; i += 4) px[i] = d[i]; }
     cloudMap.dispose(); cloudMap.image = { data: px, width: im.width, height: im.height };
-    cloudMap.wrapS = THREE.RepeatWrapping; cloudMap.magFilter = cloudMap.minFilter = THREE.LinearFilter; cloudMap.generateMipmaps = false; cloudMap.needsUpdate = true; return true;
+    cloudMap.wrapS = THREE.RepeatWrapping; cloudMap.magFilter = cloudMap.minFilter = THREE.LinearFilter; cloudMap.generateMipmaps = false; cloudMap.onUpdate = () => { cloudMap.image.data = null; cloudMap.onUpdate = null; }; cloudMap.needsUpdate = true; return true;
   }
 });
 // Fetches the pictures and fills the arrays; until then (or if they cannot be had) everything is plain.

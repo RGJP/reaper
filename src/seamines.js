@@ -18,7 +18,7 @@ const dir = (az, el) => V(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az
 // One picture, 1024 square: the top three quarters go round the body twice, the bottom quarter holds four squares: rust, red
 // lead, black steel, old wire. A second one holds the relief (red) and how dull it is (green).
 const W = 1024, H = 768;
-function paint() {
+export function paint() {
   const r = mulberry32(730), T = new Float32Array(65536).map(() => r());
   const n = (x, y, per) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v), i0 = ((i % per) + per) % per, i1 = (i0 + 1) % per, y0 = (j & 255) * 256, y1 = ((j + 1) & 255) * 256; return (T[y0 + i0] * (1 - a) + T[y0 + i1] * a) * (1 - b) + (T[y1 + i0] * (1 - a) + T[y1 + i1] * a) * b; };
   const make = () => { const c = document.createElement('canvas'); c.width = c.height = W; return c; }, A = make(), B = make(), a = A.getContext('2d'), b = B.getContext('2d'), I = a.createImageData(W, W), J = b.createImageData(W, W), p = I.data, q = J.data;
@@ -65,6 +65,11 @@ function paint() {
   return [tex(A, true), tex(B, false)];
 }
 
+// the same two, painted when the game was published (islebake.js)
+const made = (dir) => ['mine0', 'mine1'].map((k, i) => {
+  const c = document.createElement('canvas'); c.width = c.height = 4; const t = new THREE.Texture(c); t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; if (!i) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true;
+  const im = new Image(); im.onload = () => { t.dispose(); t.image = im; t.needsUpdate = true; }; im.src = `${dir}${k}.webp`; return t;
+});
 // ---------------- its shape ----------------
 // fine 2: beside him; 1: across the water; 0: a dot with horns
 function shape(fine) {
@@ -115,7 +120,7 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Eule
 export class SeaMines {
   constructor(game) {
     this.g = game; this.t = 0; this.list = []; this.lay();
-    const [map, relief] = paint(), n = this.list.length, scene = game.scene, u = (this.u = { uTime: { value: 0 }, uLight: { value: 1 }, uNoise: { value: noiseMap }, uMap: { value: map }, fogNear: { value: 1 }, fogFar: { value: 400 } });
+    const [map, relief] = game.world.isle ? made(game.world.isle.dir) : paint(), n = this.list.length, scene = game.scene, u = (this.u = { uTime: { value: 0 }, uLight: { value: 1 }, uNoise: { value: noiseMap }, uMap: { value: map }, fogNear: { value: 1 }, fogFar: { value: 400 } });
     const mat = new THREE.MeshStandardMaterial({ map, bumpMap: relief, bumpScale: 1.6, roughnessMap: relief, roughness: 1, metalness: 0.12 });
     mat.onBeforeCompile = (sh) => { // wet to a hand's breadth over the water, which laps at it in a thin bright line
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vHigh;').replace('#include <project_vertex>', `#include <project_vertex>\nvHigh = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).y - ${SEA.toFixed(1)};`);

@@ -36,7 +36,8 @@ G.clone = function () { return this.isInstancedBufferGeometry ? copyAny.call(thi
 
 // A plain box: the unit one, stretched.
 const unit = new THREE.BoxGeometry(1, 1, 1), P = unit.attributes.position.array, N = unit.attributes.normal.array, U = unit.attributes.uv.array, I = unit.index.array;
-export function boxGeo(w, h, d) {
+export const boxGeo = (w, h, d) => THREE.lately('BufferGeometry', () => box(w, h, d));
+function box(w, h, d) {
   const g = new THREE.BufferGeometry(), p = new Float32Array(P.length); for (let i = 0; i < p.length; i += 3) { p[i] = P[i] * w; p[i + 1] = P[i + 1] * h; p[i + 2] = P[i + 2] * d; }
   g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N.slice(), 3)); g.setAttribute('uv', new THREE.BufferAttribute(U.slice(), 2)); g.setIndex(new THREE.BufferAttribute(I.slice(), 1));
   for (const q of unit.groups) g.addGroup(q.start, q.count, q.materialIndex); return g;

@@ -1263,7 +1263,9 @@ export class World {
     if (collide) { const c = this.physics.add({ type: 'box', minX: cx - W / 2, maxX: cx + W / 2, minY: by, maxY: by + h, minZ: cz - D / 2, maxZ: cz + D / 2, kind }); const p = this.pen && this.pen.get(mat); if (p) c.pen = p; const sf = this.surf && this.surf.get(mat); if (sf) c.surf = sf; }
   }
   // something modelled piece by piece (yardworks.js), put into the scenery as it is; and the plain box that stands for one
-  model(f, g, turn = 0) { if (this.isle) { g.traverse((o) => { if (o.isMesh) this.part(null, o.material); }); return; } g.position.set(f.x, f.y, f.z); g.rotation.y = f.rot * Math.PI / 2 + turn; g.updateWorldMatrix(true, true); g.traverse((o) => { if (o.isMesh) this.part(o.geometry.clone().applyMatrix4(o.matrixWorld), o.material); }); }
+  // (made ready beforehand: only what it is made of is wanted, the shapes themselves are there already)
+  noted(g) { g.traverse((o) => { if (o.isMesh) this.part(null, o.material); }); }
+  model(f, g, turn = 0) { if (this.isle) { this.noted(g); return; } g.position.set(f.x, f.y, f.z); g.rotation.y = f.rot * Math.PI / 2 + turn; g.updateWorldMatrix(true, true); g.traverse((o) => { if (o.isMesh) this.part(o.geometry.clone().applyMatrix4(o.matrixWorld), o.material); }); }
   fsolid(f, lx, ly, lz, w, h, d, mat) { const [wx, wz] = rotXZ(lx, lz, f.rot), odd = f.rot & 1, W = odd ? d : w, D = odd ? w : d, x = f.x + wx, y = f.y + ly, z = f.z + wz, c = this.physics.add({ type: 'box', minX: x - W / 2, maxX: x + W / 2, minY: y, maxY: y + h, minZ: z - D / 2, maxZ: z + D / 2, kind: 'static' }), p = this.pen && this.pen.get(mat), s = this.surf && this.surf.get(mat); if (p) c.pen = p; if (s) c.surf = s; }
   fmesh(f, geo, lx, ly, lz, mat, rx = 0, ry = 0, rz = 0) {
     if (this.isle) { this.part(null, mat); return; }
@@ -1618,7 +1620,7 @@ export class World {
     await pace.step('brush'); this.buildUnderbrush();
     pace.early(); await pace.step('litter'); buildLitter(this, { FOREST, SNOW, DESERT, SWAMP, AUTUMN });
     await pace.step('join'); await this.finalizeParts(pace);
-    this.rooms = new Rooms(this, HALF);
+    this.rooms = new Rooms(this, HALF); if (this.isle) this.isle.done();
     // freight containers and the big fuel tanks are steel, wherever they were put down: sparks and a ping, not chips of stone (weapons.js)
     for (const l of physics.grid.values()) for (const c of l) if (!c.surf && c.kind === 'static') { const w = c.maxX - c.minX, d = c.maxZ - c.minZ; if (c.type === 'cyl' ? c.r === 2.35 : c.type === 'box' && Math.abs(Math.min(w, d) - 2.44) < 0.01 && Math.abs(Math.max(w, d) - 6.06) < 0.01) c.surf = 'metal'; }
     physics.built = true;
@@ -1670,7 +1672,8 @@ export class World {
         list.push([stone.x + Math.cos(a) * d, stone.z + Math.sin(a) * d, 2.2 + rng() * 4.5]);
       }
     }
-    this.approaches(list); // (with its own dice: the rest of the map stays as it was)
+    if (this.isle) { list.push(...this.isle.d.ways); for (const p of this.pois) if (p.breach) p.breach.cover = true; }
+    else { const n = list.length; this.approaches(list); if (this.rec) this.rec.ways = list.slice(n); } // (with its own dice: the rest of the map stays as it was)
     let tries = 0;
     const target = Math.round(340 * AREA);
     while (list.length < target && tries++ < target * 14) {
@@ -2017,7 +2020,7 @@ export class World {
   async finalizeParts(pace) {
     if (this.isle) {
       const isle = this.isle, mats = [...this.matList.keys()], T = isle.get('things'); this.things = []; for (let i = 0; i < T.length; i += 6) this.things.push(T[i] > T[i + 1] ? null : [...T.subarray(i, i + 6)]);
-      for (const i of isle.d.lit) roomLit(mats[i]); this.horizon.finish(this.scene); isle.raise(mats, this.rockMats); isle.done(); return;
+      for (const i of isle.d.lit) roomLit(mats[i]); this.horizon.finish(this.scene); isle.raise(mats, this.rockMats); return;
     }
     const all = [...this.parts.values()], sum = all.reduce((n, p) => n + p.geos.length, 0); let done = 0;
     for (const { mat, geos, fine, own } of all) { // (each let go of as soon as it is joined: all of them twice over is more than an iPhone will hold)

@@ -89,9 +89,10 @@ export function buildBase(W, p) {
   const place = (g, lx, lz, yaw, ly) => { g.position.set(p.x + lx, y0 + ly, p.z + lz); g.rotation.y = yaw; g.updateMatrixWorld(true); };
   // scenery: folded into the world's merged geometry
   const put = (g, lx, lz, yaw = 0, ly = 0) => {
-    place(g, lx, lz, yaw, ly);
     let gen = false;
     g.traverse((o) => { if (o.userData.gen) gen = true; });
+    if (!gen && W.isle) { W.tag(() => W.noted(g)); return; }
+    place(g, lx, lz, yaw, ly);
     if (!gen) { 
       const parts = g.userData.vehicle ? P.twoParts(g) : [g]; W._dust = g.userData.vehicle ? y0 + ly : null;
       W.tag(() => parts.forEach((q, i) => { W._fine = i === 1; q.updateWorldMatrix(true, true); q.traverse((o) => { if (o.isMesh) W.part(o.geometry.clone().applyMatrix4(o.matrixWorld), o.material); }); })); W._dust = null; W._fine = false; return;
