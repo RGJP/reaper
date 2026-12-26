@@ -43,11 +43,11 @@ export async function bake(world) {
 
   // what is built, and the rocks: what is known of each, and in what square it lies
   const sigs = [], sigOf = new Map(), cells = new Map(), size = [], upto = [], thing = [], lev = [], marks = [], pieces = [], num = (a) => { for (let i = 0; i < a.length; i++) if (!Number.isFinite(a[i])) throw new Error('not a number'); };
-  for (const { e, mat, fine, own } of R.pieces) {
+  for (const { e, mat, fine, own, deep } of R.pieces) {
     const g = e.obj.geometry, arrays = [], attrs = []; for (const [k, a] of Object.entries(g.attributes)) { const src = a.data || a; let i = arrays.indexOf(src); if (i < 0) { i = arrays.length; arrays.push(src); num(src.array); } attrs.push([k, i, a.itemSize, a.offset || 0, !!a.normalized]); }
     const sig = { arrays: arrays.map((s) => [TYPES.findIndex((T) => s.array instanceof T), s.stride || s.itemSize, !!s.stride]), attrs }, sk = JSON.stringify(sig); if (!sigOf.has(sk)) { sigOf.set(sk, sigs.length); sigs.push(sig); }
     const s = g.boundingSphere, b = g.boundingBox, C = g.userData.cut, p = { g: sigOf.get(sk), m: mat, x: e.x, z: e.z, r: e.r, side: e.side, s: [...s.center.toArray(), s.radius], b: [...b.min.toArray(), ...b.max.toArray()] };
-    if (e.maxDist) p.maxDist = e.maxDist; if (e.sx !== undefined) { p.sx = e.sx; p.sz = e.sz; } if (fine) p.fine = 1; if (own) p.own = 1;
+    if (e.maxDist) p.maxDist = e.maxDist; if (e.sx !== undefined) { p.sx = e.sx; p.sz = e.sz; } if (fine) p.fine = 1; if (own) p.own = 1; if (deep) p.deep = 1;
     if (C) { p.n = C.upto.length; for (let i = 0; i < p.n; i++) { size.push(C.size[i]); upto.push(C.upto[i]); thing.push(C.thing[i]); } if (C.levels) p.levels = C.levels.map((l) => { for (const v of l.upto) lev.push(v); return [l.err, l.start]; }); if (C.far) { p.far = C.far.size; for (const [i, [a, n, , box]] of C.far) marks.push(i, a, n, land.mesh.userData.lumps.indexOf(box)); } }
     else p.lods = g.userData.lods;
     pieces.push(p); const k = land.at(e.sx ?? e.x, e.sz ?? e.z); if (!cells.has(k)) cells.set(k, new Pack()); const P = cells.get(k);

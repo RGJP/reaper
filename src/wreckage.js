@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { shatter } from './debris.js';
 import { hush } from './lod.js';
 import { bare } from './lean.js';
+import { TOP, below } from './hollow.js';
 import { vertexMat } from './merge.js';
 
 const REACH = 1.75;   // metres: how far a charge cuts into a wall
@@ -82,7 +83,7 @@ export class Wreckage {
   blast(p, shell = false) {
     const g = this.g, W = g.world, ph = g.physics; if (W.isle && !W.isle.near(p, 24)) { W.isle.gather(g.renderer, [p], 24, 8000).then(() => this.blast(p, shell)); p = p.clone(); return 0; } this.safe = this.keep(); // (so far off that what stands there has to be fetched first)
     const N = { p: p.clone(), r: 3, edits: [], added: [], fell: [], took: [], put: [], trees: [], ladders: [], lights: [], houses: [], things: [] };
-    const fl = W.floorAt(p.x, p.z), rig = W.pois.find((q) => q.sea && Math.max(Math.abs(p.x - q.x), Math.abs(p.z - q.z)) < q.half + 20), ground = p.y > fl - 0.6 ? fl : W.heightAt(p.x, p.z), toc = W.toc, own = (b) => toc && toc.in({ x: (b[0] + b[1]) / 2, z: (b[4] + b[5]) / 2 }, 0.5); // (the command centre goes down its own way: toc.js)
+    const fl = W.floorAt(p.x, p.z, p.y), rig = W.pois.find((q) => q.sea && Math.max(Math.abs(p.x - q.x), Math.abs(p.z - q.z)) < q.half + 20), ground = p.y > fl - 0.6 ? fl : W.heightAt(p.x, p.z), toc = W.toc, own = (b) => toc && toc.in({ x: (b[0] + b[1]) / 2, z: (b[4] + b[5]) / 2 }, 0.5); // (the command centre goes down its own way: toc.js)
     const reach = [p.x - 3, p.x + 3, p.y - 3, p.y + 3, p.z - 3, p.z + 3], hit = new Set(), left = [];
     W.things.forEach((b, id) => {
       if (!b || this.gone.has(id) || Math.max(b[1] - b[0], b[5] - b[4]) > WHOLE || !meets(b, reach) || own(b)) return;
@@ -96,6 +97,7 @@ export class Wreckage {
     this.each(reach, (mesh, i, b, thing) => {
       if (thing >= 0) { const t = W.things[thing]; if (t && Math.max(t[1] - t[0], t[5] - t[4]) <= WHOLE) return; } // (whole, or not at all)
       if (b[3] < ground + 0.32 && b[3] < p.y || own(b) || this.kept(b)) return;
+      if (thing < 0 && b[3] < TOP + 0.05 && below((b[0] + b[1]) / 2, TOP - 1, (b[4] + b[5]) / 2)) return; // (the bunker's own walls and its roof are too thick for any charge: bunker.js)
       if (rig && b[3] < rig.h + 0.32 && b[3] > rig.h - 2) return; // (a rig's deck holds: there is nothing under it but the sea)
       const most = Math.max(b[1] - b[0], b[3] - b[2], b[5] - b[4]);
       if (this.square(mesh, i, b)) { const rest = this.carve(b, p, REACH); if (rest) { this.rubble(mesh, i, b, rest, p); this.swap(N, mesh, i, rest, b); } return; }

@@ -16,6 +16,7 @@ import { buildPort } from './port.js';
 import { tyre } from './portparts.js';
 import { buildAirbase } from './airbase.js';
 import { buildRigs } from './oilrig.js';
+import { buildBunker } from './bunker.js';
 
 const { COL } = P;
 export const LANE = 5; // half-width of the clear lanes
@@ -33,6 +34,8 @@ const KINDS = {
   outpost: { wall: 'hesco', mods: ['hq', 'ammo', 'tents', 'mast'], towers: 1, tasks: ['hack', 'ammo', 'rescue'] },
   port: { wall: 'block', mods: [], towers: 0, tasks: ['comms', 'hack', 'subs'], port: true }, // (not laid out in quarters: port.js)
   airbase: { wall: 'fence', mods: [], towers: 4, tasks: ['boss', ...Array.from({ length: 9 }, (_, i) => `air${i + 1}`), 'heli'], air: true }, // (nor is this: airbase.js)
+  // a walled yard, half of it the roof of a bunker (bunker.js); only its western quarters are laid out like the others'
+  bunker: { wall: 'twall', mods: [null, ['barracks', 'gens'], null, ['motor', 'mess']], towers: 4, tasks: ['array', 'hack', 'stores', 'boss'], deep: true, breach: 3 },
   rig: { wall: 'none', mods: [], towers: 0, tasks: ['rig1', 'rig2', 'rig3', 'hack'], sea: true }, // (nor these, which stand in the sea: oilrig.js)
 };
 // What each site of the operation is for: its own objectives, and at the airstrip the last shells
@@ -74,6 +77,7 @@ function chainlink() {
 
 export function buildBase(W, p) {
   const def = { ...KINDS[p.kind], ...SITE[p.name] }, H = p.half, y0 = p.h, f0 = { x: p.x, z: p.z, y: y0, rot: 0 };
+  if (def.deep) W._floor = y0; // (what is put down stands on the yard, also where that is the bunker's roof)
   const base = (p.base = { poi: p, posts: [], loops: [], tasks: [], vehicles: [], gates: [] });
   const desert = W.biomeId(p.x, p.z) === 'desert', snow = W.biomeId(p.x, p.z) === 'snow';
   const paints = desert ? [COL.tan, COL.tanDark, COL.canvasTan] : [COL.olive, COL.oliveDark, COL.canvas];
@@ -157,7 +161,7 @@ export function buildBase(W, p) {
       // blown up: the model comes apart (see debris.js); nothing is left of it, so the blocks that
       // stood for it go too
       wreck(quiet = false) {
-        shatter(m, new THREE.Vector3(p.x + lx, y0 + 1.0, p.z + lz), { quiet }); if (!t.lost) t.lost = [];
+        shatter(m, new THREE.Vector3(p.x + lx, y0 + Math.min(ly, 0) + 1.0, p.z + lz), { quiet }); if (!t.lost) t.lost = [];
         const ci = W.culled.findIndex((c) => c.obj === m); if (ci >= 0) { t.lost.push(...W.culled.splice(ci, 1)); W.stirred++; }
         const bb = new THREE.Box3().setFromObject(m), P0 = t.hulk && shapeOf(m); m.removeFromParent();
         if (t.own) { for (const c of t.own) if (c.alive) { W.physics.remove(c); t.lost.push(c); } } // (only what stood for it: not the crates beside it)
@@ -250,7 +254,7 @@ export function buildBase(W, p) {
     }
   };
   const fences = [];
-  const breach = [0, 1, 2, 3].find((s) => !T.has(s)); // a way in round the back
+  const breach = def.breach ?? [0, 1, 2, 3].find((s) => !T.has(s)); // a way in round the back
   for (let s = 0; s < 4 && !def.sea; s++) {
     if (def.port && s === 0) continue; // (the sea)
     const [sx, sz] = SIDE[s], ext = H + (sx ? 0.6 : -0.6), end = def.port && s > 1 ? 20.5 : ext;
@@ -278,7 +282,7 @@ export function buildBase(W, p) {
   if (fences.length) { const g = mergeGeometries(fences), m = new THREE.Mesh(g, chainlink()); g.userData.cut = { size: Float32Array.from(fences, () => 9), upto: Uint32Array.from(fences, (_, i) => (i + 1) * 6) }; W.scene.add(m); W.cull(m, p.x, p.z, H * 1.4); }
 
   // concrete slabs down the lanes
-  if (!def.port && !def.air && !def.sea) for (let t = -H + 3; t < H - 1; t += 4) for (const ax of [0, 1]) {
+  if (!def.port && !def.air && !def.sea && !def.deep) for (let t = -H + 3; t < H - 1; t += 4) for (const ax of [0, 1]) {
     const gate = T.has(ax ? (t > 0 ? 2 : 3) : t > 0 ? 0 : 1);
     if (ax && Math.abs(t) < LANE || (!gate && Math.abs(t) > H * 0.7)) continue;
     for (const o of [-1.95, 1.95]) { const k = rnd(), c = snow ? ['#b4babd', '#a9b0b3', '#bcc2c4'] : desert ? ['#a29171', '#998969', '#a89778'] : ['#78756d', '#716e66', '#7f7c73']; box(c[k * 3 | 0], ax ? o : t, -0.3, ax ? t : o, ax ? 3.8 : 3.9, 0.335 + ax * 0.008, ax ? 3.9 : 3.8, false); }
@@ -609,6 +613,7 @@ export function buildBase(W, p) {
     solid(mx, mz, along ? len : 0.12, 2.0, along ? 0.12 : len, 0, 'fence');
   };
   def.mods.forEach((m, i) => {
+    if (!m) return;
     const [qx, qz] = quads[i], list = Array.isArray(m) ? m : [m];
     list.forEach((k, j) => {
       const R = rectOf(qx, qz, j, list.length), gr = GROUND[k];
@@ -624,6 +629,7 @@ export function buildBase(W, p) {
   if (def.port) buildPort({ W, p, base, box, solid, round, put, lamp, post, loot, chest, bags, house, parked, paints, fenceLine, y0, f0, rnd });
   if (def.air) buildAirbase({ W, p, base, box, solid, round, put, lamp, post, loot, chest, bags, house, parked, paints, target, y0, f0, rnd, snow });
   if (def.sea) buildRigs({ W, p, base, box, solid, round, put, lamp, post, loot, chest, bags, house, y0, f0 });
+  const deep = def.deep ? buildBunker({ W, p, base, box, solid, round, put, lamp, post, loot, chest, bags, target, together, y0, f0 }) : [];
   for (const f of huts) f(); // the gate huts last, and only where nothing else has been put
   if (inner.length) { const m = new THREE.Mesh(mergeGeometries(inner), chainlink()); W.scene.add(m); W.cull(m, p.x, p.z, H * 1.4); }
 
@@ -643,7 +649,7 @@ export function buildBase(W, p) {
   });
   // two parked trucks by the lanes and some clutter
   for (const [x, z, y] of [[-LANE + 1.5, H * 0.72, 0], [LANE - 1.5, -H * 0.7, Math.PI]]) if (rnd() < 0.7 && H > 28 && !def.port && !def.air && !def.sea) parked(P.truck(...paints), P.TRUCK, x, z, y);
-  if (!def.port && !def.air && !def.sea) { bags(0, LANE + 0.5, 3.5, 0, 4); bags(0, -LANE - 0.5, 3.5, 0, 4); }
+  if (!def.port && !def.air && !def.sea && !def.deep) { bags(0, LANE + 0.5, 3.5, 0, 4); bags(0, -LANE - 0.5, 3.5, 0, 4); }
   if (p.kind === 'airfield') for (let i = -4; i <= 4; i++) if (i) { box(COL.white, 0, 0.02, i * 9, 0.4, 0.03, 4, false); box(COL.white, i * 9, 0.02, 0, 4, 0.03, 0.4, false); }
 
   // ---- detention cell: a barred cage on a slab, with prisoners inside ----
@@ -702,9 +708,10 @@ export function buildBase(W, p) {
   W.physics.trueShapes(blocks, W._drawn); W._drawn = null; ready(W.scene);
 
   // ---- patrols ----
+  W.houses.push(...deep); if (def.deep) W._floor = null; // (its rooms: only now, or nothing would have been put over them)
   const k = H - 2.6, o = H + 7, wpt = (a) => a.map(([x, z]) => ({ x: p.x + x, z: p.z + z }));
-  if (!def.port && !def.air && !def.sea) base.loops.push(wpt([[k, -LANE - 1], [LANE - 1, -LANE + 1], [LANE - 1, -k], [-LANE + 1, -k], [-LANE + 1, -LANE + 1], [-k, -LANE + 1], [-k, LANE - 1], [-LANE + 1, LANE - 1], [-LANE + 1, k], [LANE - 1, k], [LANE - 1, LANE - 1], [k, LANE - 1]]));
-  if (!def.port && !def.air && !def.sea) base.loops.push(wpt([[o, 0], [o, o], [0, o], [-o, o], [-o, 0], [-o, -o], [0, -o], [o, -o]]));
+  if (!def.port && !def.air && !def.sea && !def.deep) base.loops.push(wpt([[k, -LANE - 1], [LANE - 1, -LANE + 1], [LANE - 1, -k], [-LANE + 1, -k], [-LANE + 1, -LANE + 1], [-k, -LANE + 1], [-k, LANE - 1], [-LANE + 1, LANE - 1], [-LANE + 1, k], [LANE - 1, k], [LANE - 1, LANE - 1], [k, LANE - 1]]));
+  if (!def.port && !def.air && !def.sea && !def.deep) base.loops.push(wpt([[o, 0], [o, o], [0, o], [-o, o], [-o, 0], [-o, -o], [0, -o], [o, -o]]));
   base.tasks = base.tasks.filter((t) => def.tasks.includes(t.kind)).sort((a, b) => def.tasks.indexOf(a.kind) - def.tasks.indexOf(b.kind)); // in the order the site lists them
   if (def.tasks.includes('boss')) base.tasks.unshift({ kind: 'boss', label: 'Eliminate the commander', done: false, pos: new THREE.Vector3(base.boss.x, base.boss.y, base.boss.z) });
 }

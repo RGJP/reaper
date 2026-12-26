@@ -533,7 +533,7 @@ class Game {
     const on = !!(this.tod && this.tod.night) && this.optic !== 'thermal'; const M = this.world.mats;
     M.winWarm.visible = M.winCool.visible = false;
     for (const m of [M.winHaloWarm, M.winHaloCool]) { m.visible = on; m.opacity = 0.16; }
-    const t = this.tod, th = this.optic === 'thermal'; roomU.uLampOn.value = on ? 1 : 0; glassU.value = th || !t ? 1 : 0.15 + 0.85 * Math.min(1, t.light ?? 1);
+    const t = this.tod, th = this.optic === 'thermal'; roomU.uLampOn.value = on ? 1 : 0; roomU.uLampLow.value = th || !t ? 0 : t.night ? 1.2 : 1.9; glassU.value = th || !t ? 1 : 0.15 + 0.85 * Math.min(1, t.light ?? 1);
     roomU.uDayIn.value.set(t ? t.sky : '#cfe0f0').lerp(_ca.set(t ? t.sun : '#fff1d6'), 0.62).multiplyScalar(th || !t ? 0 : 1.7 * (t.light ?? 1) * (this.wx ? 0.45 + 0.55 * this.wx.sun : 1)); // what comes in at the windows
   }
   // The campaign's clock, in hours: 20 minutes of play make a day. It begins at 1500: some four minutes of daylight, then night.
@@ -570,7 +570,7 @@ class Game {
   // The tubes turn themselves up where there is less to see by: under cloud, out over dark water, and most of all down in it.
   // By day they turn themselves right down: a little brighter than the bare eye sees, not a white sheet.
   nvWant() {
-    const p = this.player, cover = (this.wx && this.wx.cover) || 0; if (!this.tod || !this.tod.night) return p && p.under ? lerp(0.24, 0.7, clamp((p.level - p.pos.y) / 30, 0, 1)) : 0.2 + 0.06 * cover; if (!p || !p.pos) return 1;
+    const p = this.player, cover = (this.wx && this.wx.cover) || 0; if (!this.tod || !(p && p.pos ? this.world.dim(p.pos, this) : this.tod.night)) return p && p.under ? lerp(0.24, 0.7, clamp((p.level - p.pos.y) / 30, 0, 1)) : 0.2 + 0.06 * cover; if (!p || !p.pos) return 1;
     if (p.under) return lerp(4, 13, Math.sqrt(clamp((p.level - p.pos.y) / 14, 0, 1)));
     return (1.9 + 1.1 * cover) * lerp(1, 1.7, smoothstep(6, -10, this.world.coastAt(p.pos.x, p.pos.z)));
   }
@@ -954,7 +954,7 @@ class Game {
   // is posed, placed or looked through for drawing. hide(true) before a frame is drawn, hide(false) after.
   unseen() {
     const c = this.camera, F = this._uf || (this._uf = new THREE.Frustum()), S = this._us || (this._us = new THREE.Sphere(new THREE.Vector3(), 8)); c.updateMatrixWorld(); F.setFromProjectionMatrix((this._um || (this._um = new THREE.Matrix4())).multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
-    const look = (b) => { const d = b.pos.distanceToSquared(c.position); S.center.copy(b.pos); S.center.y += 1; b.out = !F.intersectsSphere(S); b.unseen = b.alive && b.model.root.visible && d > 52 * 52 && (b.out || b.behind > 0.3); return d; }; // (behind: for how long hidden by a hill or a wall, with room to spare: skyline.js)
+    const look = (b) => { const d = b.pos.distanceToSquared(c.position); S.center.copy(b.pos); S.center.y += 1; b.out = !F.intersectsSphere(S); b.unseen = b.alive && b.model.root.visible && d > 52 * 52 && (b.out || b.behind > 0.3) || b.alive && !this.world.deepSeen && this.world.below(b.pos); return d; }; // (behind: for how long hidden by a hill or a wall, with room to spare: skyline.js)
     for (const m of this.bandit.men) if (m.on) look(m); // (the friendly ones as well)
     for (const b of this.bots) {
       if (b.alive) b.diedAt = 0; else if (!b.diedAt) b.diedAt = this.time || 0.01;
@@ -1062,7 +1062,7 @@ class Game {
       this.effects.eye = this.camera.position; this.effects.update(dt); this.debris.update(dt); this.wreckage.update(dt); this.campaign.c4.follow();
       this.audio.ambience(dt, this.player);
       { // the soundscape round the camera
-        const c = this.camera.position, inside = this.world.houses.some((h) => h.top !== undefined && c.x > h.minX && c.x < h.maxX && c.z > h.minZ && c.z < h.maxZ && c.y < h.top);
+        const c = this.camera.position, inside = this.world.houses.some((h) => h.top !== undefined && c.x > h.minX && c.x < h.maxX && c.z > h.minZ && c.z < h.maxZ && c.y < h.top && (!h.deep || c.y > h.y0));
         this.audio.scape(dt, { w: this.world.biomeAt(c.x, c.z), land: this.world.ashore(c.x, c.z), night: !!(this.tod && this.tod.night), gust: gustAt(c.x, c.z, this.world.time), indoor: inside });
       }
     }

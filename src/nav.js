@@ -3,13 +3,14 @@
 const REACH = 16; // metres covered outside the walls
 
 export class NavGrid {
-  constructor(world, physics, p) {
-    const r = p.half + REACH; this.w = world; this.ph = physics;
+  // floor: what is stood on at each place, where there is more than one storey (a bunker under a yard has a grid for each: campaign.js)
+  constructor(world, physics, p, floor = (x, z) => world.floorAt(x, z)) {
+    this.floor = floor; const r = p.half + REACH; this.w = world; this.ph = physics;
     this.x0 = Math.floor(p.x - r); this.z0 = Math.floor(p.z - r); this.n = Math.ceil(r * 2);
     const n = this.n;
     this.free = new Uint8Array(n * n);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const x = this.x0 + i + 0.5, z = this.z0 + j + 0.5, h = world.floorAt(x, z);
+      const x = this.x0 + i + 0.5, z = this.z0 + j + 0.5, h = floor(x, z);
       this.free[j * n + i] = physics.blockedAt(x, z, h, 0.48) || world.inWater(x, z, h) ? 0 : 1;
     }
     // A doorway narrower than two squares may miss the middle of both: such a square is stood on a little to one side,
@@ -17,7 +18,7 @@ export class NavGrid {
     this.off = new Map(); this.cut = new Set(); const D = [[0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3], [0.3, 0.3], [-0.3, 0.3], [0.3, -0.3], [-0.3, -0.3]], ROOM = [0.42, 0.48, 0.54, 0.6], S4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
     for (const H of world.houses) for (let j = Math.max(1, Math.floor(H.minZ - this.z0) - 1); j < Math.min(n - 1, H.maxZ - this.z0 + 1); j++) for (let i = Math.max(1, Math.floor(H.minX - this.x0) - 1); i < Math.min(n - 1, H.maxX - this.x0 + 1); i++) {
       const c = j * n + i; if (this.free[c]) continue;
-      const x = this.x0 + i + 0.5, z = this.z0 + j + 0.5, h = world.floorAt(x, z); if (world.inWater(x, z, h)) continue;
+      const x = this.x0 + i + 0.5, z = this.z0 + j + 0.5, h = floor(x, z); if (world.inWater(x, z, h)) continue;
       let most = 0, a, b; for (const [p, q] of D) { let m = 0; while (m < ROOM.length && !physics.blockedAt(x + p, z + q, h, ROOM[m])) m++; if (m > most) { most = m; a = p; b = q; } } // (where there is the most room)
       if (most) {
         const u = x + a, v = z + b;
@@ -35,7 +36,7 @@ export class NavGrid {
     const n = this.n, i = Math.max(0, Math.min(n - 1, Math.floor(x - this.x0))), j = Math.max(0, Math.min(n - 1, Math.floor(z - this.z0)));
     if (this.free[j * n + i]) return j * n + i;
     let best = -1, bd = 1e9, near = -1, nd = 1e9; // the nearest walkable cell that is on this side of whatever wall or wire is close by; failing that, the nearest
-    const y = this.w.floorAt(x, z), same = (u, v) => { const k = Math.ceil(Math.hypot(u - x, v - z) / 0.12); for (let q = 1; q <= k; q++) if (this.ph.blockedAt(x + (u - x) * q / k, z + (v - z) * q / k, y, 0.06)) return false; return true; };
+    const y = this.floor(x, z), same = (u, v) => { const k = Math.ceil(Math.hypot(u - x, v - z) / 0.12); for (let q = 1; q <= k; q++) if (this.ph.blockedAt(x + (u - x) * q / k, z + (v - z) * q / k, y, 0.06)) return false; return true; };
     for (let r = 1; r < 7 && best < 0; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
       if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue;
       const a = i + di, b = j + dj;

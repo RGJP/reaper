@@ -126,7 +126,7 @@ export class TacMap {
 
   // everything built, as outlines in metres: one set for the picture, and one for each place, to be drawn sharp when zoomed in on it
   plan() {
-    const W = this.g.world, set = () => ({ shade: new Path2D(), deck: new Path2D(), low: new Path2D(), wall: new Path2D(), roof: new Path2D(), ridge: new Path2D() });
+    const W = this.g.world, set = () => ({ shade: new Path2D(), deck: new Path2D(), low: new Path2D(), wall: new Path2D(), roof: new Path2D(), ridge: new Path2D(), under: new Path2D() });
     this.works = set(); this.places = W.pois.map((p) => ({ x: p.x, z: p.z, r: (p.half || p.r) + 26, set: set() }));
     const into = (x, z, f) => { f(this.works); for (const p of this.places) if (Math.abs(x - p.x) < p.r && Math.abs(z - p.z) < p.r) f(p.set); };
     const box = (k, b, o = 0) => into((b.minX + b.maxX) / 2, (b.minZ + b.maxZ) / 2, (s) => s[k].rect(b.minX + o, b.minZ + o, b.maxX - b.minX, b.maxZ - b.minZ));
@@ -135,12 +135,13 @@ export class TacMap {
       if (c.type === 'rock' || c.kind === 'tree' || c.kind === 'vehicle' || !(c.maxY > SEA + 0.3)) continue;
       const round = c.type === 'cyl', x = round ? c.x : (c.minX + c.maxX) / 2, z = round ? c.z : (c.minZ + c.maxZ) / 2; if (!(Math.abs(x) < HALF && Math.abs(z) < HALF)) continue;
       const low = Math.max(SEA, W.floorAt(x, z)), up = c.maxY - low; if (up < 0.45 || c.minY > low + 2.6) continue;
-      if (W.houses.some((h) => x > h.minX + 0.3 && x < h.maxX - 0.3 && z > h.minZ + 0.3 && z < h.maxZ - 0.3)) continue; // (furniture: the roof is over it)
+      if (W.houses.some((h) => !h.deep && x > h.minX + 0.3 && x < h.maxX - 0.3 && z > h.minZ + 0.3 && z < h.maxZ - 0.3)) continue; // (furniture: the roof is over it)
       const k = up < 1.35 ? 'low' : 'wall';
       if (round) { if (c.r > 0.25 && c.r < 9) into(x, z, (s) => { s[k].moveTo(x + c.r, z); s[k].arc(x, z, c.r, 0, 7); if (k === 'wall') { s.shade.moveTo(x + c.r + 1, z + 1); s.shade.arc(x + 1, z + 1, c.r, 0, 7); } }); }
       else if ((c.maxX - c.minX) * (c.maxZ - c.minZ) < 90) { box(k, c); if (k === 'wall') box('shade', c, 1); }
     }
     for (const h of W.houses) {
+      if (h.deep) { box('under', h); continue; } // (seen only from down there)
       box('shade', h, 1.6); box('roof', h); const wide = h.maxX - h.minX > h.maxZ - h.minZ, x = (h.minX + h.maxX) / 2, z = (h.minZ + h.maxZ) / 2;
       into(x, z, (s) => { if (wide) { s.ridge.moveTo(h.minX, z); s.ridge.lineTo(h.maxX, z); } else { s.ridge.moveTo(x, h.minZ); s.ridge.lineTo(x, h.maxZ); } });
     }
@@ -216,7 +217,7 @@ export class TacMap {
     const g = this.g, C = g.campaign, W = el._w, H = el._h, d = el._d, t = performance.now() / 1000, X = (x) => (x - cx) * s + W / 2, Y = (z) => (z - cz) * s + H / 2, seen = (x, y, m = 20) => x > -m && y > -m && x < W + m && y < H + m;
     ctx.setTransform(d, 0, 0, d, 0, 0); ctx.globalAlpha = 1; ctx.fillStyle = '#071019'; ctx.fillRect(0, 0, W, H); if (!this.sea) return;
     ctx.imageSmoothingEnabled = true; ctx.drawImage(this.sea, X(-REACH), Y(-REACH), 2 * REACH * s, 2 * REACH * s); ctx.drawImage(s * d < 0.75 ? this.far : this.land, X(-HALF), Y(-HALF), 2 * HALF * s, 2 * HALF * s);
-    if (s * d > 1.9) for (const p of this.places) if (seen(X(p.x), Y(p.z), p.r * s)) { ctx.save(); ctx.translate(X(0), Y(0)); ctx.scale(s, s); this.structures(ctx, p.set, 0.7); ctx.restore(); }
+    if (s * d > 1.9) for (const p of this.places) if (seen(X(p.x), Y(p.z), p.r * s)) { ctx.save(); ctx.translate(X(0), Y(0)); ctx.scale(s, s); this.structures(ctx, p.set, 0.7); if (this.g.world.below(this.g.player.pos)) { ctx.fillStyle = 'rgba(38,42,46,0.94)'; ctx.fill(p.set.under); ctx.strokeStyle = '#c9b98a'; ctx.lineWidth = 0.5; ctx.stroke(p.set.under); } ctx.restore(); }
     this.hall(ctx, X, Y, s);
     if (full) { ctx.strokeStyle = 'rgba(225,240,245,0.4)'; ctx.lineWidth = 1; ctx.strokeRect(X(-REACH), Y(-REACH), 2 * REACH * s, 2 * REACH * s); } // the edge of the world
     // off the edge, a mark is held at the rim and points the way

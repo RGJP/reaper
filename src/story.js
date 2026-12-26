@@ -1,5 +1,5 @@
 // The story: Operation NOX. A private army is selling stolen binary chemical shells to a foreign agent; a team of four went in
-// to stop the sale, was ambushed, and two of them are left. One operation, twelve sites, taken in whatever order the player
+// to stop the sale, was ambushed, and two of them are left. One operation, thirteen sites, taken in whatever order the player
 // likes. So no text here may count on another site being done or not: each stands by itself. CHAIN is only the order they are
 // listed in; its first is the mission a new campaign starts with.
 // What the text promises the game does: hacking a terminal marks the garrison on the map, the relay going down slows their
@@ -7,6 +7,8 @@
 // are those on the ground too: seven crates in every stack (props.js ammoPile), four stacks on the island, and as many
 // people in a cage as `captives` says (three where it says nothing).
 // How it is told: orders and reports, as a headquarters would write them. The chemistry stays out of it.
+
+import { HOLLOW } from './hollow.js';
 
 export const OP = 'OPERATION NOX';
 export const HANDLER = 'ANVIL'; // the task force's operations centre
@@ -20,7 +22,7 @@ export const BANDIT = 'BANDIT';
 export const CHAIN = [
   'Amberleaf Checkpoint', 'Ridgeway Relay', 'Station Whiteout', 'Glacier Outpost', 'Fort Copper Ridge',
   'Timberline Depot', 'Camp Halberd', 'Murkwater Fuel Depot', 'Dustline Airfield',
-  AIRBASE, RIGS,
+  AIRBASE, RIGS, HOLLOW,
   'Saltreach Harbour',
 ];
 
@@ -32,7 +34,7 @@ export const INTRO = {
     `<b>What happened.</b> Reaper, a GBTF Tier One fireteam of 4 operators, went ashore to put eyes on the handover at Timberline Depot, confirm the shells and stop the sale. Corvane knew you were coming. The team walked into a prepared ambush 400 metres short of the objective. Reaper Three, Sergeant First Class Marcus Hale, and Reaper Four, Staff Sergeant Owen Whitlock, were killed in action. You and Reaper Two broke contact and went to ground on the west coast. That was thirty-one hours ago.`,
     `<b>Extraction.</b> The aircraft sent for you was tracked by a surface-to-air missile system at Fort Copper Ridge and had to turn back. Nothing flies to Kestrel while that launcher works, and since the ambush the west coast is watched too closely for a boat.`,
     `<b>Friendly forces.</b> You are no longer alone. Kestrel lies in Veyran waters, and Veyra has decided to take it back. Two nights ago two platoons of its security force came ashore from small boats on the far east and south coasts, where Corvane has nothing. They hold two temporary posts, BANDIT CP 1 and BANDIT CP 2, marked in green on your map. They are too few to attack Corvane's sites, but they have a bunk, a hot meal, ammunition, vehicles and mortars, and all of it is yours. Corvane knows they are somewhere out there and sends small patrols to find them. If one does while you are there, lend a hand.`,
-    `<b>Mission.</b> The ambush ended the handover before any money was paid. The shells are still on the island, split over four sites. Satellite passes have fixed twelve Corvane sites in all, and every one of them is on your map. The order is yours to choose. You are the only force on the island that can take them. Reaper One and Reaper Two will locate and destroy all fifty-six shells, take down the air defence, and eliminate those running the sale. Corvane is also holding the security team Veyra landed last week to find out what was happening here. Free them where you find them. Extraction follows once the airspace is open and the count is closed.`,
+    `<b>Mission.</b> The ambush ended the handover before any money was paid. The shells are still on the island, split over four sites. Satellite passes have fixed thirteen Corvane sites in all, and every one of them is on your map. The order is yours to choose. You are the only force on the island that can take them. Reaper One and Reaper Two will locate and destroy all fifty-six shells, take down the air defence, and eliminate those running the sale. Corvane is also holding the security team Veyra landed last week to find out what was happening here. Free them where you find them. Extraction follows once the airspace is open and the count is closed.`,
     `<b>Reaper Two</b> is on your shoulder with a suppressed MK18. Mark a man and Two holds on him until you give the word or fire yourself. If it goes loud, he fights alongside you.`,
   ],
   sign: `${HANDLER}: They think you are dead or running. Use that for as long as it lasts.`,
@@ -204,6 +206,21 @@ export const SITES = {
     debrief: [
       'All three platforms are quiet. BANDIT is sending men out by boat to hold them, and a Veyran crew will have the pumps running again within the week.',
       'The production data covers two years of tankers, buyers and bank accounts. Corvane\'s other operations were paid for with this oil too, and all of them have just lost their income.',
+    ],
+  },
+  [HOLLOW]: {
+    tag: 'UNDERGROUND COMMAND BUNKER // SUNSCAR COAST', chief: 'Major Drago',
+    sit: 'A walled compound on a desert cape in the south-east, and most of it is under your feet. An air raid bunker was cut into the rock here decades ago. Corvane has reopened it: two operations rooms, an armoury, stores, bunks and a missile hall, five metres down along two tunnels. There are four ways in. The ramp behind the gate leads to the great doors, and everyone watches it. On the concrete roof there is a hut with stairs and a hooded air shaft with a ladder. In the cliff on the sea side, a smaller door opens towards the beach.',
+    tasks: {
+      boss: ['Eliminate Major Drago', 'Runs Corvane\'s war from underground and has not been seen in daylight for a month. The command room is off the west tunnel, next to the main operations room.'],
+      hack: ['Copy the war plans', 'On the console in the main operations room, at the north end of the bunker. They show what Corvane means to do with what is stored down there.'],
+      stores: ['Destroy the missiles', 'Four surface-to-surface missiles on trolleys in the long hall. A charge on any one of them sets off the rest, so be round a corner when it goes.'],
+      array: ['Destroy the satellite dishes', 'Three of them, on the roof of the bunker. They are how it gives its orders.'],
+    },
+    word: 'Four ways in means four ways out for them too. A shot down there carries along the tunnels, but hardly reaches the yard. Cut the power and they are blind; you have night vision and they do not.',
+    debrief: [
+      'The bunker is silent and its missiles are scrap. Drago never got a message out.',
+      'The plans name three ports on the Veyran coast. The missiles were to be Corvane\'s answer if Veyra ever tried to take the island back.',
     ],
   },
   'Saltreach Harbour': {

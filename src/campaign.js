@@ -28,6 +28,7 @@ import { Prisoners } from './prisoners.js';
 import { TAPS } from './healanim.js';
 import { Searchlights } from './airbase.js';
 import { OP, HANDLER, CHAIN, INTRO, site, label, lines } from './story.js';
+import { TOP, below, built } from './hollow.js';
 import { SIZE } from './character.js';
 import { seeThrough } from './physics.js';
 import { clamp } from './util.js';
@@ -246,7 +247,8 @@ export class Campaign {
       // single objectives already done at a site not finished yet stay done; one that was taken has been taken back by now
       this.fromSave(b);
     }
-    this.grids = this.bases.map((b) => (b.grid = new NavGrid(W, game.physics, b.poi)));
+    // (a bunker has a second storey to find one's way in: its own rooms, the ramp and the yard; soldier.js heading goes from the one to the other)
+    this.grids = this.bases.map((b) => { b.grid = new NavGrid(W, game.physics, b.poi); if (b.poi.deep) b.grid.low = new NavGrid(W, game.physics, b.poi, (x, z) => W.floorAt(x, z, -99)); return b.grid; });
     const posts = W.pois.filter((p) => p.cp); for (const p of posts) this.grids.push(new NavGrid(W, game.physics, p)); // (the friendly posts': outpost.js)
     game.loot.stockC4(this.grids, [...this.bases.map((b) => b.poi), ...posts]);
     this.camps = W.pois.filter((p) => p.type === 'camp'); this.fires = [...this.camps, ...W.pois.filter((p) => p.cp).map((p) => ({ ...p.cp.fire, cp: true }))]; // (where one can rest)
@@ -305,7 +307,7 @@ export class Campaign {
     for (const b of this.bases) {
       const group = (b.group = new Group(this, b)); this.groups.push(group);
       const small = b.poi.half < 28, add = (role, at, orders) => { const s = this.recruit(role); s.slot = { at, orders }; s.group = group; group.members.push(s); return s; };
-      let guards = 0; const big = b.air || b.poi.sea, most = big ? 99 : small ? 4 : 7; b.qrf = [];
+      let guards = 0; const big = b.air || b.poi.sea || b.poi.deep, most = big ? 99 : small ? 4 : 7; b.qrf = [];
       // (a hut may have been built over a corner of a patrol's round: that corner is moved to the nearest open ground)
       b.loops = b.loops.map((loop) => loop.map((q) => this.openGround(q)));
       // a fifth of them stay away (FEWER), alike from the towers, the rounds and the posts; never the commander, his detail, the heavy or those on call
@@ -314,22 +316,22 @@ export class Campaign {
       const pick = (n, out) => new Set(Array.from({ length: Math.max(0, out) }, (_, i) => Math.floor(((i + 0.5) * n) / out))), noTower = pick(towers, fromTowers), noPost = pick(stand, all - Math.round(all * (1 - FEWER)) - fromTowers - fromRounds); let nth = 0;
       for (const p of b.posts) {
         if (p.role === 'sniper' && noTower.has(nth++)) continue;
-        if (p.role === 'sniper') add('sniper', p, { type: 'tower', x: p.x, z: p.z, yaw: p.yaw, sweep: p.sweep, beat: p.beat });
-        else if (p.role === 'detail') add('rifle', p, { type: 'post', x: p.x, z: p.z, yaw: p.yaw, sweep: p.sweep }); // (the commander's own men)
+        if (p.role === 'sniper') add('sniper', p, { type: 'tower', x: p.x, y: p.y, z: p.z, yaw: p.yaw, sweep: p.sweep, beat: p.beat });
+        else if (p.role === 'detail') add('rifle', p, { type: 'post', x: p.x, y: p.y, z: p.z, yaw: p.yaw, sweep: p.sweep }); // (the commander's own men)
         else if (p.role === 'qrf') b.qrf.push(add(b.qrf.length === 2 ? 'heavy' : 'rifle', p, { type: 'post', x: p.x, z: p.z, yaw: p.yaw, sweep: p.sweep }));
-        else if (guards++ < most && !noPost.has(guards - 1)) add(guards % 4 === 3 ? 'scout' : 'rifle', p, { type: 'post', x: p.x, z: p.z, yaw: p.yaw, sweep: p.sweep });
+        else if (guards++ < most && !noPost.has(guards - 1)) add(guards % 4 === 3 ? 'scout' : 'rifle', p, { type: 'post', x: p.x, y: p.y, z: p.z, yaw: p.yaw, sweep: p.sweep });
       }
       // a pair inside the wire, a pair walking round the outside
       for (const loop of loops) {
         let lead = null; const alone = loops.indexOf(loop) >= loops.length - fromRounds;
         for (let i = 0; i < (alone ? 1 : 2); i++) {
-          const at = loop[0], s = add(i ? 'scout' : 'rifle', this.openGround({ x: at.x - i * 1.8, z: at.z, yaw: 0 }), { type: 'patrol', points: loop, i: 1, lead, place: i });
+          const at = loop[0], s = add(i ? 'scout' : 'rifle', this.openGround({ x: at.x - i * 1.8, y: at.y, z: at.z, yaw: 0 }), { type: 'patrol', points: loop, i: 1, lead, place: i });
           if (!i) lead = s;
         }
       }
       if (small) { const at = b.loops[1][0]; add('rifle', { ...at, yaw: 0 }, { type: 'patrol', points: b.loops[1], i: 1 }); }
       if (b.boss) {
-        if (b.tasks.some((t) => t.kind === 'boss')) { b.commander = add('boss', b.boss, { type: 'post', x: b.boss.x, z: b.boss.z, yaw: b.boss.yaw }); const who = site(b.name) && site(b.name).chief; if (who) { b.commander.name = who; b.commander.callsign = who.split(' ').pop(); } b.commander.gone = b.tasks.some((t) => t.kind === 'boss' && t.done); }
+        if (b.tasks.some((t) => t.kind === 'boss')) { b.commander = add('boss', b.boss, { type: 'post', x: b.boss.x, y: b.boss.y, z: b.boss.z, yaw: b.boss.yaw }); const who = site(b.name) && site(b.name).chief; if (who) { b.commander.name = who; b.commander.callsign = who.split(' ').pop(); } b.commander.gone = b.tasks.some((t) => t.kind === 'boss' && t.done); }
         if (!small && !b.air) { const lane = b.loops[0][4]; add('heavy', { x: lane.x, z: lane.z, yaw: 0 }, { type: 'post', x: lane.x, z: lane.z, yaw: rng() * 6 }); }
       }
     }
@@ -382,13 +384,13 @@ export class Campaign {
   // put a soldier (back) at the start of their duties
   // the same place, or if something stands there (a hut, a tree, a rock, water) the nearest open ground to it
   openGround(q) {
-    const W = this.g.world, P = this.g.physics;
-    const shut = (x, z) => { const y = P.groundAt(x, z, W.floorAt(x, z) + 0.5, 0.2); return P.blockedAt(x, z, y, 0.4) || W.inFootprint(x, z, 0.4) || W.inWater(x, z, y); };
+    const W = this.g.world, P = this.g.physics, low = q.y !== undefined && (W.below(q) || (q.y < TOP - 2 && built(q.x, q.z)));
+    const shut = (x, z) => { const y = P.groundAt(x, z, W.floorAt(x, z, q.y) + 0.5, 0.2); return P.blockedAt(x, z, y, 0.4) || (!low && W.inFootprint(x, z, 0.4)) || W.inWater(x, z, y); };
     if (shut(q.x, q.z)) for (let r = 0.5; r <= 6; r += 0.5) for (let a = 0; a < 16; a++) { const x = q.x + Math.cos(a * Math.PI / 8) * r, z = q.z + Math.sin(a * Math.PI / 8) * r; if (!shut(x, z)) return { ...q, x, z }; }
     return q;
   }
   muster(s) {
-    const { at, orders } = s.slot, y = at.y !== undefined && orders.type !== 'patrol' ? at.y : this.g.world.floorAt(at.x, at.z);
+    const { at, orders } = s.slot, y = at.y !== undefined && orders.type !== 'patrol' ? at.y : this.g.world.floorAt(at.x, at.z, at.y);
     s.deploy(at.x, at.z, this.g.physics.groundAt(at.x, at.z, y + 0.5, 0.2), at.yaw || 0, s.group, { ...orders, i: 1, lead: orders.lead });
   }
 
@@ -405,8 +407,9 @@ export class Campaign {
     this.tokens.set(s, t + 2.2);
     return true;
   }
-  gridAt(x, z) { for (const gr of this.grids) if (gr.inside(x, z)) return gr; return null; }
-  walkable(x, z) { const gr = this.gridAt(x, z); if (!gr) return { x: clamp(x, -HALF + 8, HALF - 8), z: clamp(z, -HALF + 8, HALF - 8) }; const c = gr.cell(x, z); return c < 0 ? { x, z } : gr.point(c); }
+  // (y: about how high, where there are two storeys)
+  gridAt(x, z, y) { for (const gr of this.grids) if (gr.inside(x, z)) return gr.low && y !== undefined && below(x, y, z) ? gr.low : gr; return null; }
+  walkable(x, z, y) { const gr = this.gridAt(x, z, y); if (!gr) return { x: clamp(x, -HALF + 8, HALF - 8), z: clamp(z, -HALF + 8, HALF - 8), y }; const c = gr.cell(x, z); return c < 0 ? { x, z, y } : { ...gr.point(c), y }; }
 
   // The enemy's own guns are not suppressed. A firefight close by puts every guard who hears it straight into it, whatever
   // group he belongs to; further off they are on edge, and a patrol comes to look. They make for where the man firing
@@ -416,7 +419,7 @@ export class Campaign {
     const hear = this.g.wx ? this.g.wx.hear : 1, near = 60 * Math.max(0.75, hear), far = 110 * hear, p = shooter.point || this.g.player.pos, sure = shooter.visible || !shooter.point;
     for (const b of this.g.bots) {
       if (!b.alive || b.reserve || b === shooter || b.mode !== 'ground' || !b.group) continue;
-      const d = Math.hypot(b.pos.x - shooter.pos.x, b.pos.z - shooter.pos.z), G = b.group; if (d > far) continue;
+      const d = this.g.world.earshot(b.pos, shooter.pos), G = b.group; if (d > far) continue;
       if (d > near) { G.waryUntil = Math.max(G.waryUntil, t + 120); if (b.state === 'calm' && b.orders && b.orders.type === 'patrol') b.investigate(shooter.pos, 10); continue; }
       if (b.state !== 'combat' && !b.grab) { b.duckT = Math.max(b.duckT, 0.2 + Math.random() * 0.4); b.engage(_v.set(p.x + (Math.random() - 0.5) * 10, p.y, p.z + (Math.random() - 0.5) * 10)); b.called = true; }
       // his group is in it for as long as the man firing has somebody to fire at
@@ -430,7 +433,7 @@ export class Campaign {
     if (this.g.wildlife) this.g.wildlife.noise(p, far * k, false);
     for (const b of this.g.bots) {
       if (!b.alive || b.reserve || b.mode !== 'ground' || b.state === 'combat' || b.grab || !b.group) continue;
-      const d = Math.hypot(b.pos.x - p.x, b.pos.z - p.z); if (d > far * k) continue;
+      const d = this.g.world.earshot(b.pos, p); if (d > far * k) continue;
       b.group.waryUntil = Math.max(b.group.waryUntil, t + 90);
       if (d > near * k) { b.investigate(p, 4 + d * 0.12); continue; }
       b.shotsHeard = t - (b.shotHeardAt ?? -99) < 6 ? b.shotsHeard + 1 : 1; b.shotHeardAt = t;
@@ -447,7 +450,7 @@ export class Campaign {
     if (!loud) range *= (DIFFICULTY[this.g.settings.difficulty] || DIFFICULTY.normal).keen; // footsteps, a suppressed gun
     for (const b of this.g.bots) {
       if (!b.alive || b.state === 'combat') continue;
-      const d = Math.hypot(b.pos.x - p.x, b.pos.z - p.z);
+      const d = this.g.world.earshot(b.pos, p);
       if (d < range) b.hear(p, loud);
     }
   }
@@ -608,7 +611,7 @@ export class Campaign {
   staging(b) {
     const last = this.lastDone(), prev = last === b ? null : last, p = b.poi;
     if (!last && b.name === CHAIN[0]) { const s = this.safeSpot(BEGIN.x, BEGIN.z, 0, 120, Math.PI); if (s) return s; }
-    const a0 = prev ? Math.atan2(prev.poi.z - p.z, prev.poi.x - p.x) : p.sea ? Math.atan2(-p.z, -p.x) : Math.atan2(p.z, p.x); // (from the middle of the island outwards: the shore)
+    const a0 = prev ? Math.atan2(prev.poi.z - p.z, prev.poi.x - p.x) : p.sea ? Math.atan2(-p.z, -p.x) : p.deep ? Math.PI : Math.atan2(p.z, p.x); // (from the middle of the island outwards: the shore)
     return this.safeSpot(p.x, p.z, p.half + 85, p.half + 330, a0);
   }
   lastDone() { const n = this.save.cleared[this.save.cleared.length - 1]; return this.bases.find((b) => b.name === n) || null; }
@@ -1030,7 +1033,7 @@ export class Campaign {
   enemyFrag(s, at) {
     const g = this.g, m = new THREE.Mesh(this.fragGeo, this.fragMat); m.castShadow = true;
     m.position.set(s.pos.x, s.pos.y + 1.7, s.pos.z); g.scene.add(m);
-    const tx = at.x + (Math.random() - 0.5) * 5, tz = at.z + (Math.random() - 0.5) * 5, ty = g.world.floorAt(tx, tz) + 0.2;
+    const tx = at.x + (Math.random() - 0.5) * 5, tz = at.z + (Math.random() - 0.5) * 5, ty = g.world.floorAt(tx, tz, at.y) + 0.2;
     const d = Math.hypot(tx - m.position.x, tz - m.position.z), T = clamp(d / 14, 0.9, 1.8);
     const v = new THREE.Vector3((tx - m.position.x) / T, (ty - m.position.y + 0.5 * 16 * T * T) / T, (tz - m.position.z) / T);
     this.frags.push({ m, v, t: T + 1.5 + Math.random() * 0.8, enemy: true });

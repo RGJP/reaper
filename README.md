@@ -4,7 +4,7 @@ A single-player, open-world tactical stealth shooter in the browser. Operation N
 military company, Corvane, is selling stolen binary chemical shells to a foreign agent on an uninhabited 1.1 km
 island. A special forces team of four was sent to stop the sale and was ambushed; two are left, cut
 off, with the job still to do. You are Reaper One. With Reaper Two at your shoulder you work inland
-through twelve Corvane sites in any order you like: all of them are on the map, and you activate whichever mission
+through thirteen Corvane sites in any order you like: all of them are on the map, and you activate whichever mission
 you want next (`src/missions.js`). What you do at a site counts whether it is active or not. You start outside the site of the
 active mission, and if you are killed you
 come to a short way off, out of reach, with everything done so far kept. Soldiers only ever fight you.

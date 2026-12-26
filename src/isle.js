@@ -65,7 +65,7 @@ export class Isle {
       if (h.levels) C.levels = h.levels.map(([err, start]) => { const l = { err, start, upto: lev.slice(q, q + n) }; q += n; return l; });
       if (h.far) { C.far = new Map(); for (let i = 0; i < h.far; i++, f += 4) C.far.set(far[f], [far[f + 1], far[f + 2], null, land.mesh.userData.lumps[far[f + 3]]]); }
       const mat = mats[h.m], c = this.stand(g, mat, sig, h), m = trimmed(c.obj); m.castShadow = m.receiveShadow = !mat.transparent;
-      if (h.own) W.apart.list.push(c); if (!h.fine && !PHONE) { c.walls = wallsFirst(m); if (c.walls) c.walls.visible = false; }
+      if (h.own) W.apart.list.push(c); if (h.deep) c.deep = true; if (!h.fine && !PHONE) { c.walls = wallsFirst(m); if (c.walls) c.walls.visible = false; }
     }
     for (const c of this.cells.values()) this.sort(c);
   }

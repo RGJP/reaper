@@ -30,6 +30,7 @@ import { PHONE } from './perf.js';
 import { BAKING, openIsle } from './isle.js';
 import { Interiors } from './interiors.js';
 import { AIRBASE, RIGS } from './story.js';
+import * as HP from './hollow.js';
 import { buildOutpost } from './outpost.js';
 
 export const HALF = 800; // half the width of the height grid: the island and the sea close round it
@@ -131,6 +132,9 @@ export const POIS = [
   { name: 'BANDIT CP 2', camp: 'SENTINEL', x: -100, z: 560, half: 26, flat: 42, r: 80, type: 'cp', friendly: true, late: true, low: 5, high: 12 },
   // Three oil rigs in deep water off the north-west coast (oilrig.js). sea: no land is made for it, no road leads there; level: its decks
   { ...base(RIGS, 'rig', -600, -600, 64), level: SEA + 13, late: true, sea: true },
+  // The compound with a bunker under it, on a cape of its own (hollow.js). fresh: what is strewn over the island is dealt out as if it
+  // were not there (see isClear), and then left out where it is
+  { ...base(HP.HOLLOW, 'bunker', HP.AT.x, HP.AT.z, HP.HALF_YARD), level: HP.TOP, low: HP.TOP, high: HP.TOP, late: true, fresh: true, deep: true },
 ];
 // Land outside the square, as rounds that run together with it and with each other: the northern cape, the headland in the
 // east, the one in the south. x, z, radius.
@@ -139,6 +143,7 @@ const LANDS = [
   [590, -320, 112], [500, -300, 95], [555, -395, 70],
   [-100, 560, 112], [-95, 490, 100], [-185, 520, 72],
 ];
+const CAPE = [[580, 470, 112], [495, 425, 90]], ALL_LANDS = [...LANDS, ...CAPE]; // (the last to be added: Hollow Point's)
 const LAND_BOX = [[-150, 480, -790, -480], [480, 710, -460, -200], [-260, 20, 480, 680]]; // (what each of the three lies in: x, x, z, z)
 
 const LAKES = [
@@ -486,7 +491,7 @@ export class World {
   }
   // How far inland a point lies from the waterline, in metres; less than nothing out at sea. A rounded square with bays and
   // points along it, bending out round whatever stands near.
-  coastFrom(x, z) {
+  coastFrom(x, z, before = false) {
     const ax = Math.abs(x), az = Math.abs(z), m = Math.max(ax, az); if (m < 400) return 200;
     const R = 170, qx = ax - 516 + R, qz = az - 516 + R;
     let d = R - Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) - Math.min(Math.max(qx, qz), 0);
@@ -495,7 +500,7 @@ export class World {
     d += fbm(this.n2, x * 0.045, z * 0.045, 2) * 3; if (x > 370 && az < 140) d = shoreline(x, z, d);
     d = Math.min(d, 553 - m);
     // and the lands beyond it, each with a ragged edge of its own
-    if (m > 390) { let w = null; for (const [lx, lz, r] of LANDS) { const q = Math.hypot(x - lx, z - lz); if (q > r + 60 && d > r - q) continue; if (w === null) w = fbm(this.n4, x * 0.013 + 3.1, z * 0.013 + 8.4, 3) * 20; const b = r - q + w, h = Math.max(24 - Math.abs(d - b), 0) / 24; d = Math.max(d, b) + h * h * 6; } }
+    if (m > 390) { let w = null; for (const [lx, lz, r] of before ? LANDS : ALL_LANDS) { const q = Math.hypot(x - lx, z - lz); if (q > r + 60 && d > r - q) continue; if (w === null) w = fbm(this.n4, x * 0.013 + 3.1, z * 0.013 + 8.4, 3) * 20; const b = r - q + w, h = Math.max(24 - Math.abs(d - b), 0) / 24; d = Math.max(d, b) + h * h * 6; } }
     return Math.min(d, HALF - 7 - m); // (always under water by the edge of the grid)
   }
   // the same, looked up
@@ -507,6 +512,8 @@ export class World {
     const ix = fx | 0, iz = fz | 0, tx = fx - ix, tz = fz - iz, A = this.coast, i = iz * W1 + ix;
     return (A[i] * (1 - tx) + A[i + 1] * tx) * (1 - tz) + (A[i + W1] * (1 - tx) + A[i + W1 + 1] * tx) * tz - Math.hypot(x - cx, z - cz);
   }
+  // (and as it was before the last cape was there: before)
+  coastWas(x, z) { return x > 380 && z > 300 ? this.coastFrom(x, z, true) : this.coastAt(x, z); }
   // The lie of the land, running down through a beach to the bed of the sea.
   rawHeight(x, z) {
     const d = this.coastFrom(x, z); if (d <= 0) return this.bedRoll(x, z, bedDown(-d));
@@ -591,11 +598,17 @@ export class World {
     }
   }
   // the harbour's channel and the deep berth beyond it, dug out of the bed
-  dug(x, z, h) { return x > 480 && Math.abs(z) < 345 ? dredge(x, z, h, (y) => this.bedRoll(x, z, y) - y) : h; }
+  dug(x, z, h) { return x > 560 && z > 400 && z < 540 ? HP.dig(x, z, h) : x > 480 && Math.abs(z) < 345 ? dredge(x, z, h, (y) => this.bedRoll(x, z, y) - y) : h; }
   // where nothing grows or swims: something is built there
-  covered(x, z) { return x > 480 && builtOver(x, z); }
+  covered(x, z) { return x > 480 && (builtOver(x, z) || HP.built(x, z)); }
   // what a man on foot stands on there: a bridge or a deck over the water (decks: filled in by who builds them), or the ground
-  floorAt(x, z) { if (this.decks) for (const d of this.decks) if (x > d.minX && x < d.maxX && z > d.minZ && z < d.maxZ) return d.y; return this.heightAt(x, z); }
+  // (y: about how high he is. Under a deck that has rooms below it, that is the floor of those)
+  floorAt(x, z, y) { if (this.decks) for (const d of this.decks) if (x > d.minX && x < d.maxX && z > d.minZ && z < d.maxZ) { if (d.under && y < d.y - 0.9) break; return d.y; } return this.heightAt(x, z); }
+  // is it dark there? By night, out of doors; and down in the bunker whenever its power is cut
+  dim(p, g) { if (!this.below(p)) return !!(g.tod && g.tod.night); return (this.vault || (this.vault = this.pois.find((q) => q.deep))).power === false; }
+  // in the bunker (hollow.js), and how far a sound has to go from one place to another: through a metre of concrete it is as if from much further off
+  below(p) { return HP.below(p.x, p.y, p.z); }
+  earshot(a, b) { return Math.hypot(a.x - b.x, a.z - b.z) * (this.below(a) !== this.below(b) ? 2.3 : 1); }
   // terrain colour (linear RGB) interpolated from the vertex colour grid
   colorAt(x, z, out) {
     let fx = (x + HALF) / CS, fz = (z + HALF) / CS;
@@ -652,9 +665,9 @@ export class World {
     }
     { // the air base's road, and the tracks to the friendly posts (no road of theirs: W.roads is what the enemy drives and walks along)
       const L = this.pois.filter((p) => p.late && !p.sea), open = P.filter((p) => p.type !== 'base');
-      for (const a of L) { const b = open.reduce((u, v) => (Math.hypot(v.x - a.x, v.z - a.z) < Math.hypot(u.x - a.x, u.z - a.z) ? v : u)), [ax, az] = this.gateToward(a, b); if (!a.friendly) this.roads.push({ a, b, pts: [[ax, az], [b.x, b.z]] }); add(ax, az, b.x, b.z); }
+      for (const a of L) { const n = this.paths.length, b = open.reduce((u, v) => (Math.hypot(v.x - a.x, v.z - a.z) < Math.hypot(u.x - a.x, u.z - a.z) ? v : u)), [ax, az] = this.gateToward(a, b); if (!a.friendly) this.roads.push({ a, b, pts: [[ax, az], [b.x, b.z]] }); add(ax, az, b.x, b.z); if (a.fresh) this.paths[n].fresh = true; }
     }
-    for (const p of this.pois) if (p.gates) for (const s of p.gates) add(p.x, p.z, p.x + [p.half + 1, -p.half - 1, 0, 0][s], p.z + [0, 0, p.half + 1, -p.half - 1][s]);
+    for (const p of this.pois) if (p.gates) for (const s of p.gates) { add(p.x, p.z, p.x + [p.half + 1, -p.half - 1, 0, 0][s], p.z + [0, 0, p.half + 1, -p.half - 1][s]); if (p.fresh) this.paths[this.paths.length - 1].fresh = true; }
     // bucket segments into a coarse grid; a lookup then only tests the few nearby ones
     this.pathCells = new Map();
     for (const seg of this.paths) {
@@ -680,11 +693,14 @@ export class World {
   spot(rng, m) { const a = rng(), b = rng(), c = rng(); if (c > 0.17) return [(a - 0.5) * 2 * (CORE - m), (b - 0.5) * 2 * (CORE - m)]; const L = LAND_BOX[c < 0.115 ? 0 : c < 0.143 ? 1 : 2]; return [L[0] + a * (L[1] - L[0]), L[2] + b * (L[3] - L[2])]; }
   gatesOf(p) { return p.gates || (p.gates = new Set([0])); }
   // distance to the nearest path; anything over ~5 m away just reports "far"
-  pathDist(x, z) {
+  // (dealing: how far it was before the last place had a road, see isClear)
+  nearPath(x, z, r) { return this.pathDist(x, z) < r && (!this.dealing || this.pathDist(x, z, true) < r); }
+  pathDist(x, z, before = false) {
     let best = 1e9;
     const list = this.pathCells.get(Math.floor(x / 32) * 4096 + Math.floor(z / 32));
     if (!list) return 1e3;
-    for (const [ax, az, bx, bz, x0, x1, z0, z1] of list) {
+    for (const s of list) {
+      const [ax, az, bx, bz, x0, x1, z0, z1] = s; if (before && s.fresh) continue;
       if (x < x0 || x > x1 || z < z0 || z > z1) continue;
       const vx = bx - ax, vz = bz - az, l2 = vx * vx + vz * vz;
       const t = clamp(((x - ax) * vx + (z - az) * vz) / l2, 0, 1);
@@ -1252,9 +1268,9 @@ export class World {
     // everything with a plain lit colour shares one mesh per chunk
     const lit = mat.isMeshLambertMaterial;
     const ap = this.apart, own = !!ap && cx > ap.minX && cx < ap.maxX && cz > ap.minZ && cz < ap.maxZ && (bb.min.y + bb.max.y) / 2 > ap.y; // (a building that can be blown up: toc.js)
-    const key = (lit ? '' : mat.uuid) + '|' + this.chunkOf(cx, cz) + (this._fine ? '|fine' : '') + (own ? '|own' : '');
+    const key = (lit ? '' : mat.uuid) + '|' + this.chunkOf(cx, cz) + (this._fine ? '|fine' : '') + (own ? '|own' : '') + (this._deep || this.below({ x: cx, y: bb.max.y, z: cz }) ? '|deep' : '');
     let e = this.parts.get(key);
-    if (!e) { e = { mat: lit ? (this._fine ? fineMat : vertexMat) : mat, geos: [], k: this.chunkOf(cx, cz), fine: this._fine, own }; this.parts.set(key, e); }
+    if (!e) { e = { mat: lit ? (this._fine ? fineMat : vertexMat) : mat, geos: [], k: this.chunkOf(cx, cz), fine: this._fine, own, deep: key.endsWith('|deep') }; this.parts.set(key, e); }
     const p = painted(geo, mat, null, !!mat.map, true); if (this._wall) p.userData.wall = this._wall; if (this._dust != null) dusty(p, this._dust);
     if (this._thing >= 0) { p.userData.thing = this._thing; this.claim(bb); }
     if (this._drawn) { const x = bb.max.x - bb.min.x, y = bb.max.y - bb.min.y, z = bb.max.z - bb.min.z; if ((x > 0.06) + (y > 0.06) + (z > 0.06) > 1) { p.boundingBox = bb.clone(); this._drawn.push(p); } } // (wire stops nothing)
@@ -1659,16 +1675,20 @@ export class World {
   }
   // How far the ground rises or falls within a car's length of a spot.
   unevenAt(x, z, r = 2.6) { const y = this.heightAt(x, z); let m = 0; for (let a = 0; a < 8; a++) m = Math.max(m, Math.abs(this.heightAt(x + Math.cos(a * Math.PI / 4) * r, z + Math.sin(a * Math.PI / 4) * r) - y)); return m; }
+  // dealing: while trees, stones and all that are dealt out over the island. One place more or less that says no shifts every throw of
+  // the dice after it, and with that everything that grows; so then a fresh place does not count, and `taken` keeps its ground clear after
+  taken(x, z, m = 1) { return HP.built(x, z, 2 + m) || (x > 360 && z > 280 && this.pathDist(x, z) < 3.2 && !(this.pathDist(x, z, true) < 3.2)); }
   isClear(x, z, margin) {
     if (Math.abs(x) > HALF - 4 || Math.abs(z) > HALF - 4) return false;
     for (const p of this.pois) {
+      if (p.fresh && this.dealing) continue;
       const core = p.flat ? p.flat / p.r : p.type === 'rocks' ? 0.35 : p.type === 'camp' ? 0.85 : 0.62;
       const dx = x - p.x, dz = z - p.z, rr = p.r * core;
       if (dx * dx + dz * dz < rr * rr) return false;
     }
     for (const L of this.lakes) if (Math.abs(x - L.x) < L.r * 2.6 && Math.abs(z - L.z) < L.r * 2.6 && this.lakeDist(L, x, z) < L.r * 1.15) return false;
-    if (this.pathDist(x, z) < 3.2) return false;
-    return !this.inFootprint(x, z, margin);
+    if (this.nearPath(x, z, 3.2)) return false;
+    return !this.inFootprint(x, z, margin) || !!this.dealing && HP.built(x, z, 4);
   }
 
   buildRocks() {
@@ -1684,7 +1704,7 @@ export class World {
     }
     if (this.isle) { list.push(...this.isle.d.ways); for (const p of this.pois) if (p.breach) p.breach.cover = true; }
     else { const n = list.length; this.approaches(list); if (this.rec) this.rec.ways = list.slice(n); } // (with its own dice: the rest of the map stays as it was)
-    let tries = 0;
+    let tries = 0; this.dealing = true;
     const target = Math.round(340 * AREA);
     while (list.length < target && tries++ < target * 14) {
       const [x, z] = this.spot(rng, 10);
@@ -1694,12 +1714,13 @@ export class World {
       if (rng() > rocky) continue;
       list.push([x, z, 0.5 + Math.pow(rng(), 2.2) * (3.2 + w[DESERT] * 2.5)]);
     }
+    for (const [x, z, sc] of HP.STONES) list.push(Object.assign([HP.AT.x + x, HP.AT.z + z, sc], { own: true })); const mine = mulberry32(7717);
     const mats = [rockMaterial('moss', '#4c5630', 0.62), rockMaterial('snow', '#e4ecf2', 0.42), rockMaterial('sand', '#a98a5c', 0.8)], groups = new Map();
     const q = new THREE.Quaternion(), e = new THREE.Euler();
     // (the mountains' coming to rest made one stone a little larger, large enough for a throw of the dice it never had: without it, the rest of the island stays as it was)
     const grown = list[87];
     for (const stone of list) {
-      const [x, z, sc, tall] = stone, big = sc > 1.5 && stone !== grown; let y = this.heightAt(x, z) - sc * 0.25, hangs = false;
+      const rng = stone.own ? mine : this.rng, [x, z, sc, tall] = stone, big = sc > 1.5 && stone !== grown; let y = this.heightAt(x, z) - sc * 0.25, hangs = false;
       if (!tall && this.biomeAt(x, z)[SNOW] > 0.3) { // bedded in where the ground is lowest under it, and none where it would stick out over a slope
         let low = y; for (let a = 0; a < 8; a++) low = Math.min(low, this.heightAt(x + Math.cos(a * Math.PI / 4) * sc, z + Math.sin(a * Math.PI / 4) * sc) - sc * 0.1); hangs = y - low > sc * 0.3; y = low;
       }
@@ -1707,7 +1728,7 @@ export class World {
       q.setFromEuler(e.set(0, rng() * 6.28, 0));
       const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(sc * (0.9 + rng() * 0.4), sy, sc * (0.9 + rng() * 0.4)));
       const b = this.dominantBiome(x, z), cols = BIOMES[b].cRocks, kind = Math.abs(Math.round(x * 13 + z * 7)) % 4, key = (b === SNOW ? 1 : b === DESERT ? 2 : 0) * 4 + kind, g = geos[kind];
-      if (hangs || this.coastAt(x, z) < -9) { rng(); if (big) rng(); continue; } // (or out on the bed of the sea)
+      if (hangs || this.coastAt(x, z) < -9 || this.taken(x, z, sc)) { rng(); if (big) rng(); continue; } // (or out on the bed of the sea)
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push({ m, c: cols[Math.floor(rng() * cols.length)].clone().multiplyScalar(0.8), x, z });
       this.rockColliders(g, m, x, z, y);
@@ -1741,7 +1762,7 @@ export class World {
       && !this.lakes.some((L) => Math.abs(x - L.x) < L.r * 2.6 && Math.abs(z - L.z) < L.r * 2.6 && this.lakeDist(L, x, z) < L.r * 1.15 + r);
     const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
     for (const p of this.pois) {
-      if (!p.breach) continue;
+      if (!p.breach || p.fresh) continue; // (the fresh one has its own: HP.STONES)
       const H = p.half, gates = this.gatesOf(p), rng = mulberry32((Math.round(p.x * 7919) ^ Math.round(p.z * 104729) ^ 0x5bd1e995) >>> 0);
       // the guards' posts, and whether one could see a man crouched at e if no rock were there
       const posts = (p.base ? p.base.posts : []).map((q) => new THREE.Vector3(q.x, (q.y ?? this.heightAt(q.x, q.z)) + 1.6, q.z));
@@ -1845,7 +1866,7 @@ export class World {
     const lists = { pine: [], round: [], dead: [] }; this.desertSpots = []; // (what grows in the desert is decided in desert.js)
     const step = 4.6;
     for (let x = -HALF + 4; x < HALF - 4; x += step) for (let z = -HALF + 4; z < HALF - 4; z += step) {
-      if (Math.max(Math.abs(x), Math.abs(z)) > CORE && this.coastAt(x, z) < 8) continue; // (the sea)
+      if (Math.max(Math.abs(x), Math.abs(z)) > CORE && this.coastWas(x, z) < 8) continue; // (the sea)
       const px = x + (rng() - 0.5) * step * 0.9, pz = z + (rng() - 0.5) * step * 0.9;
       const w = this.biomeAt(px, pz);
       let dens = 0;
@@ -1864,7 +1885,7 @@ export class World {
       const fol = earthy(cols[Math.floor(rng() * cols.length)]);
       const y = this.heightAt(px, pz);
       const t = { x: px, z: pz, y, s: 0.8 + rng() * 0.6, rot: rng() * Math.PI * 2, type: kind, folCol: fol };
-      if (this.coastAt(px, pz) < 15 + fbm(this.n2, px * 0.05, pz * 0.05, 2) * 12) continue; // (nothing that tall on the beach, but the dice are thrown all the same)
+      if (this.coastAt(px, pz) < 15 + fbm(this.n2, px * 0.05, pz * 0.05, 2) * 12 || this.taken(px, pz, 2)) continue; // (nothing that tall on the beach, but the dice are thrown all the same)
       (b === DESERT ? this.desertSpots : lists[kind]).push(t); if (b === DESERT) this.trees.push(t);
     }
 
@@ -1896,14 +1917,14 @@ export class World {
     const nLoot = 60, nChest = 14;
     while (n < nLoot && tries++ < nLoot * 40) {
       const [x, z] = this.spot(rng, 15);
-      if (!this.isClear(x, z, 1) || this.coastAt(x, z) < 6) continue;
+      if (!this.isClear(x, z, 1) || this.coastWas(x, z) < 6) continue;
       if (this.physics.blockedAt(x, z, this.heightAt(x, z), 0.8)) continue;
       this.lootSpots.push(new THREE.Vector3(x, this.heightAt(x, z), z)); n++;
     }
     tries = 0; n = 0;
     while (n < nChest && tries++ < nChest * 190) {
       const [x, z] = this.spot(rng, 20);
-      if (!this.isClear(x, z, 1) || this.coastAt(x, z) < 6) continue;
+      if (!this.isClear(x, z, 1) || this.coastWas(x, z) < 6) continue;
       if (this.physics.blockedAt(x, z, this.heightAt(x, z), 1.2)) continue;
       this.chestSpots.push({ pos: new THREE.Vector3(x, this.heightAt(x, z), z), rot: (rng() * 4 | 0) * Math.PI / 2 }); n++;
     }
@@ -1932,28 +1953,28 @@ export class World {
       if (!this.isClear(x, z, 1)) continue;
       const sc = (0.8 + rng() * 0.9) * (b === DESERT ? 0.6 : 1);
       q.setFromEuler(e.set(0, rng() * 6, 0)); q.premultiply(lean.setFromUnitVectors(up, this.normalAt(x, z, nor))); // (it lies along the slope, or half of it would hang in the air)
-      const cols = BIOMES[b].cBush, beach = this.coastAt(x, z) < 11 && { x, z, beach: true };
+      const cols = BIOMES[b].cBush, beach = (this.coastAt(x, z) < 11 || this.taken(x, z)) && { x, z, beach: true };
       if (b === DESERT) { rng(); tufts.push(beach || { x, z }); continue; } if (beach) { rng(); bushes.push(beach); continue; } // (counted, and taken out below)
       this.physics.addLeaves(x, this.heightAt(x, z) + sc * 0.35, z, sc * 1.25 * 0.94, sc * 0.85 * 0.94);
       bushes.push({ m: new THREE.Matrix4().compose(new THREE.Vector3(x, this.heightAt(x, z) + sc * 0.35, z), q, new THREE.Vector3(sc * 1.25, sc * 0.85, sc * 1.25)), c: cols[Math.floor(rng() * cols.length)], x, z });
     }
     const inland = (e) => !e.beach; this.horizon.plants('bush', bushes.filter(inland)); this.plants(bushGeometry(), bushFar(), bushes.filter(inland), 28, 200);
-    buildDesert(this, this.desertSpots, tufts.filter(inland), DESERT);
+    this.dealing = false; buildDesert(this, this.desertSpots, tufts.filter(inland), DESERT); this.dealing = true;
 
     // how much grass grows where (the numbers drawn here also keep the rest of the island in place)
-    let grass = this.isle ? 1e9 : 0;
+    this.dealing = true; let grass = this.isle ? 1e9 : 0;
     const N = Math.round(55000 * AREA * 0.75);
     tries = 0;
     while (grass < N && tries++ < N * 3) {
       const [x, z] = this.spot(rng, 6);
       const w = this.biomeAt(x, z), b = pickBiome(w);
       if (rng() > BIOMES[b].grass) continue;
-      if (this.lakeAt(x, z, 1.0, true) || this.inBase(x, z, 2)) continue;
-      if (this.pathDist(x, z) < 1.8) continue;
-      if (this.inFootprint(x, z)) continue;
+      if (this.lakeAt(x, z, 1.0, true) || (this.inBase(x, z, 2) && !HP.built(x, z, 4))) continue;
+      if (this.nearPath(x, z, 1.8)) continue;
+      if (this.inFootprint(x, z) && !HP.built(x, z, 4)) continue;
       rng(); rng(); rng(); grass++;
     }
-    if (this.isle) rng.at(this.isle.d.dice); else if (this.rec) this.rec.dice = rng.at();
+    this.dealing = false; if (this.isle) rng.at(this.isle.d.dice); else if (this.rec) this.rec.dice = rng.at();
     const [ground, fern, broad] = this.isle ? [0, 1, 2].map((i) => this.isle.get('map' + i)) : [0, 1, 2].map(() => new Uint8Array(W1 * W1 * 4)); if (this.rec) this.maps = [ground, fern, broad];
     if (!this.isle) for (let iz = 0; iz < W1; iz++) for (let ix = 0; ix < W1; ix++) {
       const i = iz * W1 + ix, x = -HALF + ix * CS, z = -HALF + iz * CS, w = this.biomeAt(x, z);
@@ -1982,7 +2003,7 @@ export class World {
     const fcols = ['#e9e6dc', '#d9c25a', '#b98aa0', '#9a8bbd', '#e0ddd0'].map((x) => new THREE.Color(x));
     const flowers = [];
     const F = Math.round(2500 * AREA * 0.6);
-    tries = 0;
+    tries = 0; this.dealing = true;
     while (flowers.length < F && tries++ < F * 6) {
       const [x, z] = this.spot(rng, 6);
       const w = this.biomeAt(x, z), b = pickBiome(w);
@@ -1991,12 +2012,12 @@ export class World {
       if (this.forestDensity(x, z) > 0.75) continue;
       flowers.push({ m: new THREE.Matrix4().makeTranslation(x, this.heightAt(x, z) - 0.02, z), c: fcols[flowers.length % 5], x, z });
     }
-    const bloom = []; // a few small heads on stems
+    this.dealing = false; const bloom = []; // a few small heads on stems
     for (let i = 0; i < 5; i++) {
       const a = i * 2.4, x = Math.cos(a) * 0.16 * Math.sqrt(i / 5), z = Math.sin(a) * 0.16 * Math.sqrt(i / 5), h = 0.2 + (i % 3) * 0.06;
       bloom.push(painted(new THREE.ConeGeometry(0.035, 0.02, 5).rotateX(Math.PI + (i - 2) * 0.2).translate(x, h, z), { color: new THREE.Color(1, 1, 1) }), painted(new THREE.ConeGeometry(0.008, h, 3, 1, true).translate(x, h / 2, z), { color: new THREE.Color('#3f4a22') }));
     }
-    this.instanced(mergeGeometries(bloom), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), flowers.filter((f) => this.coastAt(f.x, f.z) > 17), { cast: false, receive: false, maxDist: 45 });
+    this.instanced(mergeGeometries(bloom), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), flowers.filter((f) => this.coastAt(f.x, f.z) > 17 && !this.taken(f.x, f.z)), { cast: false, receive: false, maxDist: 45 });
   }
 
   // Which faces are indoors: a point a few cm off the face, along its normal, inside a building's walls and
@@ -2038,7 +2059,7 @@ export class World {
       for (const i of isle.d.lit) roomLit(mats[i]); this.horizon.finish(this.scene); isle.raise(mats, this.rockMats); return;
     }
     const all = [...this.parts.values()], sum = all.reduce((n, p) => n + p.geos.length, 0); let done = 0;
-    for (const { mat, geos, fine, own } of all) { // (each let go of as soon as it is joined: all of them twice over is more than an iPhone will hold)
+    for (const { mat, geos, fine, own, deep } of all) { // (each let go of as soon as it is joined: all of them twice over is more than an iPhone will hold)
       await pace.at(0.95 * done / sum); done += geos.length;
       if (!geos.length) continue;
       const lam = mat.isMeshLambertMaterial || mat.isMeshStandardMaterial || mat.isMeshPhongMaterial;
@@ -2046,11 +2067,11 @@ export class World {
       if (this.rec && lam && !mat.transparent) (this.rec.lit || (this.rec.lit = new Set())).add(this.matList.get(mat));
       if (lam && !mat.transparent) { for (const g of geos) { this.markIndoor(g); this.markWall(g); } roomLit(mat); }
       for (const g of heaps(geos)) { // (lod.js: what is too small to see from where the camera is, is not drawn)
-        const solid = lam && !mat.transparent && !fine && !own; if (solid) this.horizon.built(g, g.boundingSphere.center.x, g.boundingSphere.center.z, this.houses);
+        const solid = lam && !mat.transparent && !fine && !own && !deep; if (solid) this.horizon.built(g, g.boundingSphere.center.x, g.boundingSphere.center.z, this.houses);
         const mesh = trimmed(new THREE.Mesh(pack(g), mat)), c = g.boundingSphere;
         mesh.castShadow = mesh.receiveShadow = !mat.transparent; // sunlight comes in through glass
         this.scene.add(mesh);
-        const e = this.cull(mesh, c.center.x, c.center.z, c.radius, fine ? 140 : null); e.side = solid || !!mat.transparent && !mat.isMeshBasicMaterial; if (own) this.apart.list.push(e); if (this.rec) this.rec.pieces.push({ e, mat: this.matList.get(mat), fine, own }); if (!fine && !PHONE) e.walls = wallsFirst(mesh); // (a phone's chip sorts out by itself what hides what)
+        const e = this.cull(mesh, c.center.x, c.center.z, c.radius, fine ? 140 : deep ? 230 : null); if (deep) e.deep = true; e.side = solid || !!mat.transparent && !mat.isMeshBasicMaterial; if (own) this.apart.list.push(e); if (this.rec) this.rec.pieces.push({ e, mat: this.matList.get(mat), fine, own, deep }); if (!fine && !PHONE) e.walls = wallsFirst(mesh); // (a phone's chip sorts out by itself what hides what)
       }
       geos.length = 0;
     }
@@ -2071,10 +2092,12 @@ export class World {
     for (const p of this.pictures) p.pick(camPos, fogFar, cam, land);
     // distance culling: anything beyond the fog (or its own draw distance) is skipped entirely
     // (checked every few frames; what is hidden leaves the scene so nothing has to walk over it)
+    // the bunker under Hollow Point: not drawn from where none of it can be seen, and nothing else from inside it but near its doors
+    const deep = HP.opensTo(camPos), shut = HP.shutIn(camPos); if (deep !== this.deepSeen || shut !== this.shutIn) { this.deepSeen = deep; this.shutIn = shut; this.cullTick = 0; }
     if (this.cullTick-- <= 0) { this.cullTick = 5; for (const c of this.culled) {
       const lim = c.maxDist ? Math.min(c.maxDist, fogFar) + c.r : c.side ? 1e4 : Math.min(c.obj.isMesh && c.r > 60 ? 1e4 : OUT, fogFar) + c.r, dx = c.x - camPos.x, dz = c.z - camPos.z;
       const d2 = dx * dx + dz * dz;
-      const on = d2 < lim * lim && !(c.cell && !c.cell.on) && (!c.side || land.isNear(c.sx ?? c.x, c.sz ?? c.z));
+      const on = d2 < lim * lim && !(c.cell && !c.cell.on) && (c.deep ? deep : !shut) && (!c.side || land.isNear(c.sx ?? c.x, c.sz ?? c.z));
       c.obj.visible = on; if (c.walls) c.walls.visible = d2 < (WALLS + c.r) ** 2;
       if (on) { if (!c.obj.parent) this.scene.add(c.obj); } else if (c.obj.parent) this.scene.remove(c.obj);
       if (on !== c.on) { c.on = on; if (c.obj.castShadow && d2 < (75 + c.r) ** 2) { this.stirred++; this.passing++; } }

@@ -13,7 +13,7 @@ export const roomU = {
   uRoomMap: { value: tex(new Uint8Array(1), 1, 1, THREE.RedFormat, THREE.UnsignedByteType) }, // which building stands where, on a 2 m grid
   uRoomMapAt: { value: new THREE.Vector3(0, 0.5, 1) }, // half the island, cells per metre, cells across
   uRoomSh: { value: tex(new Uint8Array(4), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType) }, // floor shadows: r from the lamps, g the foot of things, b from the windows
-  uLampOn: { value: 0 }, uDayIn: { value: new THREE.Color(0, 0, 0) }, // the lamps' strength by the hour, and the colour of the daylight outside
+  uLampOn: { value: 0 }, uLampLow: { value: 0 }, uDayIn: { value: new THREE.Color(0, 0, 0) }, // the lamps' strength by the hour, and the colour of the daylight outside
   uFolk: { value: Array.from({ length: PEOPLE }, () => new THREE.Vector4(0, 0, 0, 0)) }, uFolkN: { value: 0 },
 };
 export const ROOM_VERT = `
@@ -26,7 +26,7 @@ export const ROOM_VERT_MAIN = `
         if (id > 0) { vec4 bb = texelFetch(uRooms, ivec2(0, id - 1), 0), fy = texelFetch(uRooms, ivec2(1, id - 1), 0); if (ro.x > bb.x && ro.x < bb.z && ro.z > bb.y && ro.z < bb.w && ro.y > fy.x - 1.0 && ro.y < fy.y) vRoom = float(id); } }
     } }`;
 export const ROOM_FRAG = `
-  uniform highp sampler2D uRooms; uniform sampler2D uRoomSh; uniform float uLampOn, uFolkN; uniform vec3 uDayIn; uniform vec4 uFolk[${PEOPLE}]; varying float vRoom;
+  uniform highp sampler2D uRooms; uniform sampler2D uRoomSh; uniform float uLampOn, uLampLow, uFolkN; uniform vec3 uDayIn; uniform vec4 uFolk[${PEOPLE}]; varying float vRoom;
   // how much of the light from L away gets past the people standing about
   float folk(vec3 P, vec3 L) {
     float k = 1.0; for (int i = 0; i < ${PEOPLE}; i++) { if (float(i) >= uFolkN) break; vec4 f = uFolk[i]; vec2 a = f.xz - P.xz; float ll = dot(L.xz, L.xz), t = clamp(dot(a, L.xz) / max(ll, 1e-3), 0.0, 1.0), y = P.y + L.y * t - f.y, far = t * length(L);
@@ -39,13 +39,13 @@ export const ROOM_FRAG = `
     vec3 lo = P - vec3(bb.x, fy.x, bb.y), hi = vec3(bb.z, fy.y, bb.w) - P, q = 1.0 - 0.5 * (exp(-max(lo, 0.0) * 3.4) + exp(-max(hi, 0.0) * 3.4)); q = mix(q, vec3(1.0), smoothstep(0.35, 0.8, A)); ao = q.x * q.y * q.z;
     if (N.y > 0.7 && lo.y < 0.09) { vec4 at = texelFetch(uRooms, ivec2(2, r), 0); sh = texture2D(uRoomSh, at.xy + clamp((P.xz - bb.xy) / (bb.zw - bb.xy), 0.0, 1.0) * at.zw); ao *= 1.0 - 0.8 * sh.g; sh.r = max(sh.r, sh.g * 0.55); sh.b = max(sh.b, sh.g * 0.6); }
     for (int i = 0; i < ${PEOPLE}; i++) { if (float(i) >= uFolkN) break; vec2 a = uFolk[i].xz - P.xz; if (lo.y < 0.09 && N.y > 0.7) ao *= 1.0 - 0.55 * exp(-dot(a, a) * 9.0); }
-    vec3 E = vec3(0.0); float sum = 0.0;
-    if (uLampOn > 0.0 && fy.w > 0.0) {
+    vec3 E = vec3(0.0); float sum = 0.0, on = texelFetch(uRooms, ivec2(${W - 1}, r), 0).g > 0.5 ? uLampLow : uLampOn; // (deep underground they burn day and night)
+    if (on > 0.0 && fy.w > 0.0) {
       for (int i = 0; i < ${LAMPS}; i++) { if (float(i) >= fy.z) break; vec4 l = texelFetch(uRooms, ivec2(3 + i, r), 0); float I = abs(l.w); if (I <= 0.0) continue;
         vec3 L = l.xyz - P; float d2 = dot(L, L), c = max((dot(N, L) / sqrt(d2) + 0.12) / 1.12, 0.0), a = I / (0.7 + d2); sum += a; vec3 col = l.w > 0.0 ? vec3(1.0, 0.80, 0.55) : vec3(0.93, 1.0, 0.95);
         float under = l.w > 0.0 ? 1.0 : mix(0.16, 1.0, smoothstep(-0.75, 0.12, L.y / sqrt(d2))); // (a tube hangs under its tray: little of it goes up)
         E += col * a * c * under * folk(P, L); }
-      E = E * (1.0 - 0.94 * sh.r) + vec3(1.0, 0.93, 0.82) * sum * 0.085 * ao * (0.8 + 0.2 * N.y); E *= uLampOn * 2.5;
+      E = E * (1.0 - 0.94 * sh.r) + vec3(1.0, 0.93, 0.82) * sum * 0.085 * ao * (0.8 + 0.2 * N.y); E *= on * 2.5;
     }
     if (uDayIn.r + uDayIn.g > 0.001) { vec3 D = vec3(0.0); float all = 0.0;
       for (int i = 0; i < ${OPEN}; i++) { vec4 o = texelFetch(uRooms, ivec2(${3 + LAMPS} + i, r), 0); if (o.w <= 0.0) break; float dir = floor(o.w / 10.0), area = o.w - dir * 10.0; vec3 n = dir < 0.5 ? vec3(1.0, 0.0, 0.0) : dir < 1.5 ? vec3(-1.0, 0.0, 0.0) : dir < 2.5 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 0.0, -1.0);
@@ -55,8 +55,9 @@ export const ROOM_FRAG = `
 `;
 export const ROOM_FRAG_MAIN = `
   if (vRoom > 0.5) { float rao; vec3 vRw = ${WORLD_AT}, rN = normalize((vec4(normal, 0.0) * viewMatrix).xyz), rE = roomLight(vRw, rN, int(vRoom + 0.5) - 1, rao);
+    float low = texelFetch(uRooms, ivec2(${W - 1}, int(vRoom + 0.5) - 1), 0).g; if (low > 0.5) reflectedLight.directDiffuse *= 0.0; else // (no sun ever comes down there)
     { vec4 rb = texelFetch(uRooms, ivec2(0, int(vRoom + 0.5) - 1), 0); vec4 rw = vec4(vRw.xz - rb.xy, rb.zw - vRw.xz); float rq = min(min(rw.x, rw.y), min(rw.z, rw.w)); if (rq > -0.06) reflectedLight.directDiffuse *= rN.y > 0.7 ? smoothstep(0.05, 0.13, rq) : abs(rN.y) > 0.5 ? 1.0 : rq < 0.03 && texelFetch(uRooms, ivec2(${W - 1}, int(vRoom + 0.5) - 1), 0).r > 0.5 ? 0.0 : smoothstep(0.1, 0.24, abs(rN.x) > abs(rN.z) ? min(rw.y, rw.w) : min(rw.x, rw.z)); } // (the sun's shadow map lets a thread of light in under the walls, and a saw's teeth of it at the corners; canvas is so thin that none of what falls on its inside is real)
-    reflectedLight.indirectDiffuse *= 0.34 * rao; 
+    reflectedLight.indirectDiffuse *= (low > 0.5 && uLampLow > 0.0 ? 0.11 : 0.34) * rao; 
 #ifdef LIGHT_AMP
  rE *= LIGHT_AMP;
 #endif
@@ -73,7 +74,7 @@ export class Rooms {
     H.forEach((h, r) => {
       const t = h.canvas || 0.25, X0 = h.minX + t, X1 = h.maxX - t, Z0 = h.minZ + t, Z1 = h.maxZ - t, fy = h.y0 + 1.2, cy = h.top - 0.3, in3 = (p) => p.x > h.minX && p.x < h.maxX && p.z > h.minZ && p.z < h.maxZ && p.y > h.y0 && p.y < h.top;
       const L = lights.filter((l) => in3(l.at)).slice(0, LAMPS), c0 = (r % cols) * CELL, r0 = Math.floor(r / cols) * CELL;
-      set(r, 0, X0, Z0, X1, Z1); set(r, 1, fy, cy, L.length, 1); set(r, W - 1, h.canvas ? 1 : 0, 0, 0, 0); set(r, 2, (c0 + 1) / SX, (r0 + 1) / SY, (CELL - 2) / SX, (CELL - 2) / SY);
+      set(r, 0, X0, Z0, X1, Z1); set(r, 1, fy, cy, L.length, 1); set(r, W - 1, h.canvas ? 1 : 0, h.deep ? 1 : 0, 0, 0); set(r, 2, (c0 + 1) / SX, (r0 + 1) / SY, (CELL - 2) / SX, (CELL - 2) / SY);
       L.forEach((l, i) => { l.room = r; const p = l.kind === 'tube' ? -1.15 : 0.85; set(r, 3 + i, l.at.x, l.at.y - 0.03, l.at.z, p); this.lamps.push({ l, i, r, p, h }); });
       const O = (h.open || []).slice(0, OPEN); O.forEach((o, i) => set(r, 3 + LAMPS + i, o.x, o.y, o.z, Math.min(9.9, o.area) + 10 * o.dir));
       if (done) return;
@@ -98,7 +99,7 @@ export class Rooms {
   at(p) {
     const r = this.find(p); if (r < 0) return 0; const D = this.data, o = r * W * 4; let s = 0;
     if (D[o + 7] > 0) for (let i = 0; i < D[o + 6]; i++) { const q = o + (3 + i) * 4; s += Math.abs(D[q + 3]) / (0.7 + (D[q] - p.x) ** 2 + (D[q + 1] - p.y - 1.4) ** 2 + (D[q + 2] - p.z) ** 2); }
-    return Math.min(1, s * roomU.uLampOn.value * 1.5);
+    return Math.min(1, s * (this.w.houses[r].deep ? roomU.uLampLow : roomU.uLampOn).value * 1.5);
   }
   update(dt, g) {
     // who is near enough for his shadow to be seen
