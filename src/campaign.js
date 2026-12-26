@@ -28,7 +28,7 @@ import { Prisoners } from './prisoners.js';
 import { TAPS } from './healanim.js';
 import { Searchlights } from './airbase.js';
 import { OP, HANDLER, CHAIN, INTRO, site, label, lines } from './story.js';
-import { TOP, below, built } from './hollow.js';
+import { TOP, below, built, inDen } from './hollow.js';
 import { SIZE } from './character.js';
 import { seeThrough } from './physics.js';
 import { clamp } from './util.js';
@@ -89,7 +89,7 @@ class Group {
   // round. With half of them down the others lose heart: they stay behind cover and wait for help.
   tactics(t) {
     if (t < (this.tacT || 0)) return; this.tacT = t + 1.2;
-    const men = this.members.filter((m) => m.alive && !m.reserve && m.state === 'combat' && m.pos.distanceTo(this.at) < 90), fit = men.filter((m) => m.orders.type !== 'tower' && !m.marksman && m.role !== 'heavy' && !m.hurtBack);
+    const men = this.members.filter((m) => m.alive && !m.reserve && m.state === 'combat' && m.pos.distanceTo(this.at) < 90), fit = men.filter((m) => m.orders.type !== 'tower' && !m.den && !m.marksman && m.role !== 'heavy' && !m.hurtBack);
     const lost = this.members.filter((m) => !m.alive && m.diedAt !== undefined && m.diedAt > this.hotSince - 5).length, was = this.shaken;
     this.shaken = lost >= 2 && lost >= men.length && this !== this.c.response;
     if (this.shaken && !was) { const m = men.find((q) => q.orders.type !== 'tower'); if (m) m.shout(['Fall back! Hold here!', 'We\'re losing men! Stay down!', 'Hold until help gets here!'], true); }
@@ -335,6 +335,8 @@ export class Campaign {
         if (!small && !b.air) { const lane = b.loops[0][4]; add('heavy', { x: lane.x, z: lane.z, yaw: 0 }, { type: 'post', x: lane.x, z: lane.z, yaw: rng() * 6 }); }
       }
     }
+    // Who is posted in a bunker stays in it, whatever goes on over his head: each has a place there to make his stand (soldier.js holdDen)
+    for (const b of this.bases) if (b.stands) { const free = [...b.stands]; let n = 0; for (const s of b.group.members) { const at = s.slot.at; if (at.y === undefined || !inDen(at.x, at.y, at.z)) continue; let q = at; if (s !== b.commander && at.role !== 'detail' && below(at.x, at.y, at.z) && free.length) { let bd = 1e9; for (const f of free) { const d = Math.hypot(f.x - at.x, f.z - at.z); if (d < bd) { bd = d; q = f; } } free.splice(free.indexOf(q), 1); } s.den = { hard: s === b.commander || at.role === 'detail' || n++ % 2 === 0, post: { type: 'post', x: q.x, y: q.y, z: q.z, yaw: q.yaw, sweep: 0.45 } }; } }
     for (const b of this.bases) for (const s of b.group.members) if (b.cleared || this.secured(b, s)) s.gone = true;
     // patrols along the roads between bases
     const roads = g.world.roads.filter((r) => Math.hypot(r.pts[0][0] - r.pts[1][0], r.pts[0][1] - r.pts[1][1]) > 90);
@@ -738,7 +740,7 @@ export class Campaign {
         if (!p.called) { p.called = true; const c = live[0]; if (c.shout) c.shout(["Power's out!", 'Who killed the lights?', 'Generator just died!'], true); }
         gr.waryUntil = Math.max(gr.waryUntil || 0, t + 120);
         let best = null, bd = 1e9;
-        for (const m of live) { if (m.state === 'combat' || m.orders.type === 'tower') continue; const d = m.pos.distanceTo(at); if (d < bd) { bd = d; best = m; } }
+        for (const m of live) { if (m.state === 'combat' || m.orders.type === 'tower' || (m.den && !inDen(gn.x, gn.y, gn.z))) continue; const d = m.pos.distanceTo(at); if (d < bd) { bd = d; best = m; } }
         if (!best) { p.fixAt = t + 20; continue; }
         p.fixer = s = best; p.fixT = 0; if (s.fixing === undefined) s.fixing = false;
       }
@@ -769,11 +771,11 @@ export class Campaign {
     let wait = null;
     for (const b of this.bases) {
       if (Math.hypot(b.poi.x - pl.pos.x, b.poi.z - pl.pos.z) > b.poi.half + 8) continue;
-      for (const t of b.tasks) if (t.parts && !t.done && !t.armed) for (const q of t.parts) if (q.pos.distanceToSquared(pl.pos) < t.pos.distanceToSquared(pl.pos)) t.pos = q.pos; // (whichever of them he is at)
+      for (const t of b.tasks) if (t.kind === 'track' && !t.done) { for (const q of t.todo()) if (t.parts.some((o) => o.gone && o.pos === t.pos) || q.pos.distanceToSquared(pl.pos) < t.pos.distanceToSquared(pl.pos)) t.pos = q.pos; } else if (t.parts && !t.done && !t.armed) for (const q of t.parts) if (q.pos.distanceToSquared(pl.pos) < t.pos.distanceToSquared(pl.pos)) t.pos = q.pos; // (whichever of them he is at)
       for (const t of b.tasks) if (!t.done && !t.armed && t.kind !== 'boss' && Math.hypot(t.pos.x - pl.pos.x, t.pos.z - pl.pos.z) < t.reach && Math.abs(t.pos.y - pl.pos.y) < 2.5 && (t.kind === 'rescue' || this.atHand(pl, t.pos, t.screen))) {
         // (at each site its objectives in the order that makes sense)
         if (t.after && !t.after.done) wait = `${t.after.label} first`;
-        else job = { t, b, label: t.plant ? 'Set the charge' : t.kind === 'rescue' ? 'Cut the padlock' : t.label, time: t.plant ? SET.time : t.kind === 'rescue' ? 2.6 : 4 };
+        else job = { t, b, label: t.plant ? 'Set the charge' : t.kind === 'rescue' ? 'Cut the padlock' : t.kind === 'track' ? 'Plant the tracker beacon' : t.label, time: t.plant ? SET.time : t.kind === 'rescue' ? 2.6 : t.kind === 'track' ? 2.4 : 4 };
       }
     }
     // a base's generator: cut its power (only while it is on)
@@ -790,9 +792,9 @@ export class Campaign {
       if (hunted) { this.hold = 0; this.holdTask = null; g.hud.prompt('Cannot rest: enemies are hunting you nearby'); return true; }
       job = { camp: c, label: c.cp ? 'Rest at the fire' : 'Rest at the bivouac', time: 2 };
     }
-    const cut = !!(job && job.t && job.t.kind === 'rescue'); // with the bolt cutters
+    const tag = !!(job && job.t && job.t.kind === 'track'), cut = !!(job && job.t && job.t.kind === 'rescue'); // with the bolt cutters
     if (!job) { if (this.hold) g.hud.progress(null); this.hold = 0; this.holdTask = null; return false; }
-    if (job.t && this.hold > 0) pl.task = { kind: job.t.plant ? 'plant' : cut ? 'cut' : 'phone', t: Math.min(1, this.hold / job.time), time: this.hold };
+    if (job.t && this.hold > 0) pl.task = { kind: job.t.plant ? 'plant' : cut ? 'cut' : tag ? 'tag' : 'phone', t: Math.min(1, this.hold / job.time), time: this.hold };
     g.hud.prompt(`<b>Hold E</b> ${job.label}`);
     if (!input.down('KeyE')) { if (this.hold) g.hud.progress(null); this.hold = 0; this.holdTask = null; return true; }
     if (!job.gen && !job.camp && !pl.kneelFor()) return true; // (off his belly first)
@@ -805,10 +807,11 @@ export class Campaign {
       for (const [x] of SET.keys) if (at(x)) { A.charge('key', p, 0.9); A.charge('beep', p, 0.22); buzz(8, { kind: 'tap', pri: 0 }); }
       if (at(SET.cover)) A.charge('key', p, 0.7); if (at(SET.arm)) { A.charge('switch', p, 1); buzz(18, { kind: 'tap', pri: 1 }); } if (at(SET.arm + 0.02) || at(SET.arm + 0.16)) A.charge('beep', p, 0.35);
     }
+    if (tag) for (const [x, k, v] of [[0.1, 'pouch', 0.7], [1.38, 'key', 1], [1.9, 'switch', 0.8], [2.1, 'beep', 0.35], [2.25, 'beep', 0.35]]) if (this.hold >= x && this.hold - dt < x) { g.audio.charge(k, pl.pos, v); buzz(k === 'key' ? 16 : 7, { kind: 'tap', pri: 0 }); }
     if (cut) for (const [x, k, v] of CUT) if (this.hold >= x && this.hold - dt < x) { g.audio.lock(k, job.t.pos, v); buzz(k === 'strain' ? 14 : 8, { kind: 'tap', pri: 0 }); } // the jaws set, shifted, the handles worked shut
     if (job.gen) { g.hud.progress(doing(job.label), this.hold / job.time); if (this.hold >= job.time) { this.hold = 0; g.hud.progress(null); this.cutPower(job.gen); } return true; }
     if (Math.floor(this.hold / 0.5) !== beat) job.camp ? g.audio.cloth() : null;
-    if (job.t && !job.t.plant && !cut) { for (const a of TAPS) if (this.hold >= a && this.hold - dt < a) g.audio.phoneTap(); } // fingertips on the phone's screen
+    if (job.t && !job.t.plant && !cut && !tag) { for (const a of TAPS) if (this.hold >= a && this.hold - dt < a) g.audio.phoneTap(); } // fingertips on the phone's screen
     g.hud.progress(doing(job.label), this.hold / job.time);
     if (this.hold >= job.time) {
       this.hold = 0; g.hud.progress(null);
@@ -828,6 +831,9 @@ export class Campaign {
         const halo = new THREE.Sprite(this.glowMat.clone()); halo.material.color.set('#ff2a12'); halo.scale.setScalar(0.07); c4.led.add(halo); c4.cover.rotation.x = -2.0; const fuse = job.t.fuse || FUSE, words = fuse === 20 ? 'twenty' : 'nine'; c4.show('00:' + String(fuse).padStart(2, '0')); c4.halo = halo;
         this.charges.push({ t: job.t, at: g.time + fuse, last: fuse, c4 });
         if (g.mate && g.mate.on) g.mate.say(`Charge is set. ${words[0].toUpperCase() + words.slice(1)} seconds. Move.`, true); else g.hud.toast(`Charge set: ${words} seconds`);
+      } else if (tag) {
+        const t = job.t, q = t.parts.find((o) => !o.gone && o.pos === t.pos) || t.todo()[0]; if (q) t.place(q); const n = t.todo().length;
+        if (!n) { this.finish(t); if (g.mate && g.mate.on) g.mate.say('That is the last beacon. BANDIT can track all of it.', true); } else g.hud.toast(`Beacon is live: ${t.parts.length - n} of ${t.parts.length}`);
       } else if (job.t.kind === 'rescue') {
         g.audio.lock('snap', job.t.pos, 1.2); g.audio.lock('drop', job.t.pos, 0.9, 0.42); buzz([35, 60, 15], { pri: 2 }); this.finish(job.t);
       } else {
@@ -1267,6 +1273,7 @@ export class Campaign {
     this.traffic.update(dt); this.prisoners.update(dt);
     // an engine carries
     if (pl.riding && (Math.abs(pl.ride.speed) > 2 || pl.ride.heli && pl.ride.rpm > 0.5) && (this.engT = (this.engT || 0) - dt) <= 0) { this.engT = 1.2; const h = pl.ride.heli ? 70 * (1 - (pl.pos.y - this.g.world.heightAt(pl.pos.x, pl.pos.z)) / 40) : 32; if (h > 5) this.noise(pl.pos, h); } // (a helicopter high up is nothing new here, they have their own: only one right down among them brings anybody to look)
+    for (const b of this.bases) if (b.poi.deep) for (const k of b.tasks) if (k.tick) k.tick(t); // (the beacons' lamps)
     this.c4.update(dt); this.updateFrags(dt); this.showArc(); this.updateClouds(dt); this.updateFlash(dt); this.updateIntel();
     // a site he has been close to: where its alarm posts are goes on the map
     for (const b of this.bases) if (!b.scouted && Math.hypot(b.poi.x - cam.x, b.poi.z - cam.z) < b.poi.half + 70) b.scouted = true;

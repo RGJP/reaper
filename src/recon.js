@@ -9,6 +9,7 @@ import { TOUCH } from './touch.js';
 import { buzz } from './haptics.js';
 import { fireWeapon } from './weapons.js';
 import { gridOf } from './airsupport.js';
+import { Orbs } from './orbs.js';
 
 // A gloved right hand held out flat, palm up: the launch pad and landing pad for the drone.
 // The heel of the hand at the origin, fingers together along -z, the thumb out to the left.
@@ -94,7 +95,7 @@ export class Recon {
     for (let i = 0; i < MARK_MAX; i++) { this.pips.push(el('pip', this.compass)); this.tags.push(el('mark', hud, '<i></i><span></span>')); }
     // the drone feed picks out the generators of a base it is over (cut or shoot one: campaign.js)
     this.genTags = []; for (let i = 0; i < 12; i++) this.genTags.push(el('gentag', hud, '<b><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></b>'));
-    this.ball = el('killball', hud, '<i></i>');
+    this.ball = el('killball', hud, '<i></i>'); this.orbs = new Orbs(game, () => { const e = el('objorb', hud, '<i></i>'); hud.prepend(e); return e; });
     const ring = el('detect', hud);
     for (let i = 0; i < 4; i++) this.arcs.push(el('d', ring, '<u></u>'));
     this.kit = el('kit', hud);
@@ -182,6 +183,7 @@ export class Recon {
 
   // Returns the input the soldier should act on this frame.
   update(dt, input, pl) {
+    this.dt = dt;
     const g = this.g, dr = this.drone;
     for (const b of this.marks.keys()) if (!b.alive || b.mode === 'off') this.marks.delete(b);
 
@@ -584,6 +586,9 @@ export class Recon {
         const px = clamp(H * 0.2 * this.mag / (2 * _o.distanceTo(cam.position) * Math.tan(cam.fov * Math.PI / 360)), 3.5, 13);
         style(this.ball, 'transform', `translate3d(${((_v.x * 0.5 + 0.5) * W).toFixed(1)}px,${((-_v.y * 0.5 + 0.5) * H).toFixed(1)}px,0) scale(${(px / 12).toFixed(2)})`);
       } }
+
+    // an orange orb on what there is to be done
+    this.orbs.update(this.dt || 1 / 60, cam, show && !dr.on && g.state === 'play', (p) => this.onScreen(p, cam) && { x: (_v.x * 0.5 + 0.5) * W, y: (-_v.y * 0.5 + 0.5) * H, mag: this.mag }, style);
 
     // no detection meters: whether they have seen you is for your eyes and ears to judge
     let n = 0;

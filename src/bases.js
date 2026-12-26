@@ -35,7 +35,7 @@ const KINDS = {
   port: { wall: 'block', mods: [], towers: 0, tasks: ['comms', 'hack', 'subs'], port: true }, // (not laid out in quarters: port.js)
   airbase: { wall: 'fence', mods: [], towers: 4, tasks: ['boss', ...Array.from({ length: 9 }, (_, i) => `air${i + 1}`), 'heli'], air: true }, // (nor is this: airbase.js)
   // a walled yard, half of it the roof of a bunker (bunker.js); only its western quarters are laid out like the others'
-  bunker: { wall: 'twall', mods: [null, ['barracks', 'gens'], null, ['motor', 'mess']], towers: 4, tasks: ['array', 'hack', 'stores', 'boss'], deep: true, breach: 3 },
+  bunker: { wall: 'twall', mods: [null, ['barracks', 'gens'], null, ['motor', 'mess']], towers: 4, tasks: ['array', 'hack', 'track', 'boss'], deep: true, breach: 3 },
   rig: { wall: 'none', mods: [], towers: 0, tasks: ['rig1', 'rig2', 'rig3', 'hack'], sea: true }, // (nor these, which stand in the sea: oilrig.js)
 };
 // What each site of the operation is for: its own objectives, and at the airstrip the last shells

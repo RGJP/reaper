@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { UPPER, LOWER } from './body.js';
 import { makeC4, makePhone, SET } from './gear.js';
+import { makeBeacon } from './beacons.js';
 import { dress } from './surface.js';
 
 const WRAPS = 7;                 // rings of bandage
@@ -47,7 +48,7 @@ export class HealAnim {
     this.cork = mesh(new THREE.CylinderGeometry(0.027, 0.027, 0.035, 10), lambert('#232521'), model.torso);
 
     // the jobs at an objective: a charge to plant, a phone to download onto
-    this.c4 = makeC4(); model.torso.add(this.c4.group);
+    this.c4 = makeC4(); model.torso.add(this.c4.group); this.tag = makeBeacon(); model.torso.add(this.tag.group);
     this.phone = makePhone(); model.torso.add(this.phone.group);
     this.inv = new THREE.Quaternion();
     // an armour plate: a ceramic insert in its olive cover, slid into the carrier
@@ -61,7 +62,7 @@ export class HealAnim {
   }
 
   hide() {
-    this.roll.visible = this.strip.visible = this.bottle.visible = this.cork.visible = this.c4.group.visible = this.phone.group.visible = this.plateM.visible = false;
+    this.roll.visible = this.strip.visible = this.bottle.visible = this.cork.visible = this.c4.group.visible = this.tag.group.visible = this.phone.group.visible = this.plateM.visible = false;
     for (const w of this.wraps) w.visible = this.keepT > 0;
   }
 
@@ -78,13 +79,13 @@ export class HealAnim {
   // use: null, or { kind: 'wrap' | 'drink', t: 0..1, big, time (seconds elapsed) }
   update(dt, use) {
     if (this.keepT > 0) this.keepT -= dt;
-    const turn = !use ? 0 : use.kind === 'wrap' ? 0.9 : use.kind === 'plant' ? 0.55 : use.kind === 'phone' ? -0.75 : use.kind === 'drone' ? -0.45 : use.kind === 'cut' ? 0.3 : use.kind === 'plate' ? 0.6 : use.kind === 'rest' ? 0 : -0.9; // a little side-on, so the camera sees it
+    const turn = !use ? 0 : use.kind === 'wrap' ? 0.9 : use.kind === 'plant' ? 0.55 : use.kind === 'tag' ? 0.25 : use.kind === 'phone' ? -0.75 : use.kind === 'drone' ? -0.45 : use.kind === 'cut' ? 0.3 : use.kind === 'plate' ? 0.6 : use.kind === 'rest' ? 0 : -0.9; // a little side-on, so the camera sees it
     this.turn += (turn - this.turn) * (1 - Math.exp(-9 * dt));
     this.hide();
     if (!use) return;
     const k = 1 - Math.exp(-20 * dt);
     this.inv.copy(this.m.hips.quaternion).multiply(this.m.torso.quaternion).invert();
-    if (use.kind === 'wrap') this.wrap(use, k); else if (use.kind === 'plant') this.plant(use, k); else if (use.kind === 'phone') this.call(use, k); else if (use.kind === 'drone') this.fly(use, k); else if (use.kind === 'cut') this.cut(use, k); else if (use.kind === 'plate') this.plate(use, k); else if (use.kind === 'rest') this.rest(use, k); else this.drink(use, k);
+    if (use.kind === 'wrap') this.wrap(use, k); else if (use.kind === 'plant') this.plant(use, k); else if (use.kind === 'tag') this.beacon(use, k); else if (use.kind === 'phone') this.call(use, k); else if (use.kind === 'drone') this.fly(use, k); else if (use.kind === 'cut') this.cut(use, k); else if (use.kind === 'plate') this.plate(use, k); else if (use.kind === 'rest') this.rest(use, k); else this.drink(use, k);
   }
 
   // Sat at a bivouac: forearms resting on the knees, hands hanging loose over them.
@@ -163,6 +164,17 @@ export class HealAnim {
     this.reach(0, m.toTorso(_t.copy(_p).add(_w.set(-0.13 + 0.05 * lean - 0.05 * end, 0.03 + 0.3 * (1 - out) + 0.06 * lean + 0.16 * end, 0.02))), -1, -0.6, 0.4, k2);
     m.head.rotation.x += (-0.5 + 0.35 * down * (1 - end) - m.head.rotation.x) * k;
     m.head.rotation.y += (0.06 - m.head.rotation.y) * k;
+  }
+
+  // A tracker beacon (2.4 s): out of the vest, a look at it, set down on the case in front of him at the height of his belt and pressed
+  // home; a turn of the ring wakes it.
+  beacon(use, k) {
+    const m = this.m, t = use.time, out = ease(0.3, 0.8, t), down = ease(0.8, 1.3, t), press = ease(1.32, 1.45, t) * (1 - ease(1.62, 1.8, t)), end = ease(2.12, 2.38, t);
+    _p.set(0.16, 1.18, -0.2).lerp(_e.set(0.06, 1.22, -0.4), out).lerp(_h.set(0.04, 1.03 - 0.008 * press, -0.56), down);
+    const g = this.tag.group; g.visible = t > 0.28; g.position.copy(m.toTorso(_c.copy(_p))); g.quaternion.copy(this.inv).multiply(_q.setFromAxisAngle(Y, 0.7 * ease(1.75, 2.05, t))).multiply(_q.setFromAxisAngle(X, 0.7 * out * (1 - down))); g.scale.setScalar(1.25 / 0.92); this.tag.blink(t > 2.06 && t % 0.3 < 0.15);
+    const k2 = Math.min(1, k * 1.5);
+    if (t < 0.28) this.reach(1, m.toTorso(_t.set(0.17, 1.18, -0.18)), 1, -0.7, 0.3, k2); else this.reach(1, m.toTorso(_t.copy(_p).add(_w.set(0.055, 0.075 - 0.02 * press + 0.16 * end, 0.045 + 0.1 * end))), 1, -0.6, 0.4, k2);
+    m.head.rotation.x += (-0.42 - m.head.rotation.x) * k; m.head.rotation.y += (0.05 - m.head.rotation.y) * k;
   }
 
   // A fresh plate (3 s): the right hand draws it from the pouch at the hip and brings it up in front of the

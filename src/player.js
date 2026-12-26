@@ -971,7 +971,7 @@ export class Player extends Actor {
     if (this.useT > 0) speed = Math.min(speed, SPEED.heal);
     if (this.drag) speed = Math.min(speed, DRAG.walk); // hauling a dead weight
     if (this.hostage) speed = this.hostage.t < HOLD.seize || this.hostage.ko >= 0 ? 0 : Math.min(speed, HOLD.walk);
-    if (this.task) speed = this.task.kind === 'plant' ? 0 : Math.min(speed, SPEED.heal);
+    if (this.task) speed = this.task.kind === 'plant' || this.task.kind === 'tag' ? 0 : Math.min(speed, SPEED.heal);
     if (f < 0 && !this.sprinting) speed *= 0.8;
     if (this.swimK > 0) speed = lerp(SPEED.jog * 0.5, (this.sprinting ? SWIM.hard : SWIM.easy) * surge(this.stroke), this.swimK);
     else if (inWater) speed *= lerp(0.85, 0.48, clamp((this.game.world.waterLevel(this.pos.x, this.pos.z) - this.pos.y) / 1.1, 0, 1)); // the deeper, the heavier going

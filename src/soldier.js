@@ -5,7 +5,7 @@
 //   combat   has been told, or can see, where the player is
 //   search   lost the player, combing the area
 // What one soldier knows reaches the others through their group (see campaign.js).
-import { LINK, below, onRoof } from './hollow.js';
+import { LINK, below, inDen, onRoof } from './hollow.js';
 import { SWIM, checkSwim, moveSwim, surge } from './swim.js';
 import * as THREE from 'three';
 import { Actor, GRAV } from './actor.js';
@@ -541,6 +541,7 @@ export class Soldier extends Actor {
     else if (this.state === 'suspect') this.doSuspect(dt, post);
     else if (this.state === 'search') this.doSearch(dt, post);
     else this.doCombat(dt, post);
+    if (this.den && !blind && !this.flee && !this.sky) this.holdDen();
     if (this.duckT > 0 && !blind && !this.flee && !(this.go && this.go.speed > 3.2)) { this.go = null; this.wantCrouch = true; } // ducked
     this.move(dt);
 
@@ -558,6 +559,17 @@ export class Soldier extends Actor {
     this.updateModel(dt);
     this.torch();
     if (this.role === 'sniper') this.glint(dt);
+  }
+
+  // One of a bunker's own (campaign.js garrison). A fight up in the yard does not bring him out: he takes up his place, covers the way in he
+  // has been given, and stays there from then on. Once the player is inside, half of them come for him; the others keep to their rooms
+  // until they see him, or he is a few metres off.
+  holdDen() {
+    const D = this.den, q = D.post, p = this.point, g = this.go;
+    if (this.state !== 'calm' && !this.visible && (!inDen(p.x, p.y, p.z) || (D.hard && Math.hypot(p.x - this.pos.x, p.z - this.pos.z) > 9))) {
+      if (this.orders !== q) this.orders = q; this.cover = null; this.goal = null; this.job = null; const d = Math.hypot(q.x - this.pos.x, q.z - this.pos.z);
+      if (d > 0.6) this.go = { x: q.x, y: q.y, z: q.z, speed: d > 5 ? this.R.run * 0.85 : 2.4 }; else { this.go = null; this.scanning = false; this.face = q.yaw + Math.sin(this.game.time * 0.7 + this.seed) * 0.35; }
+    } else if (g && !inDen(g.x, g.y ?? this.pos.y, g.z)) { this.go = null; this.goal = null; this.cover = null; }
   }
 
   updateBody(dt) {
@@ -1010,9 +1022,7 @@ export class Soldier extends Actor {
     let { x, z } = go;
     let grid = go.direct ? null : C.gridAt(px, pz);
     if (grid && grid.low) { // two storeys: from the one to the other by way of the yard at the head of the ramp, which both know
-      const y = go.y ?? this.pos.y, o = this.orders, me = this.game.world.below(this.pos), up = onRoof(px, this.pos.y, pz); let to = below(x, y, z);
-      // most of the garrison down there, and its commander, do not run up after an alarm in the yard: they stand by their posts and let him come
-      if (me && !to && o && o.type === 'post' && below(o.x, o.y ?? 99, o.z) && (this.role === 'boss' || Math.abs(Math.round(o.x * 3 + o.z * 7)) % 4)) { ({ x, z } = o); to = true; }
+      const y = go.y ?? this.pos.y, me = this.game.world.below(this.pos), up = onRoof(px, this.pos.y, pz), to = below(x, y, z);
       if ((me && !to && onRoof(x, y, z)) || (to && up)) ({ x, z } = LINK); if ((me || to) && !up) grid = grid.low;
     }
     if (grid) {

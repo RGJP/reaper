@@ -210,17 +210,17 @@ export const SITES = {
   },
   [HOLLOW]: {
     tag: 'UNDERGROUND COMMAND BUNKER // SUNSCAR COAST', chief: 'Major Drago',
-    sit: 'A walled compound on a desert cape in the south-east, and most of it is under your feet. An air raid bunker was cut into the rock here decades ago. Corvane has reopened it: two operations rooms, an armoury, stores, bunks and a missile hall, five metres down along two tunnels. There are four ways in. The ramp behind the gate leads to the great doors, and everyone watches it. On the concrete roof there is a hut with stairs and a hooded air shaft with a ladder. In the cliff on the sea side, a smaller door opens towards the beach.',
+    sit: 'A walled compound on a desert cape in the south-east, and most of it is under your feet. An air raid bunker was cut into the rock here decades ago. Corvane has reopened it: two operations rooms, an armoury, stores, bunks and a depot, five metres down along two tunnels. There are four ways in. The ramp behind the gate leads to the great doors, and everyone watches it. On the concrete roof there is a hut with stairs and a hooded air shaft with a ladder. In the cliff on the sea side, a smaller door opens towards the beach.',
     tasks: {
       boss: ['Eliminate Major Drago', 'Runs Corvane\'s war from underground and has not been seen in daylight for a month. The command room is off the west tunnel, next to the main operations room.'],
-      hack: ['Copy the war plans', 'On the console in the main operations room, at the north end of the bunker. They show what Corvane means to do with what is stored down there.'],
-      stores: ['Destroy the missiles', 'Four surface-to-surface missiles on trolleys in the long hall. A charge on any one of them sets off the rest, so be round a corner when it goes.'],
+      hack: ['Copy the war plans', 'On the console in the main operations room, at the north end of the bunker. They should say where the cargo in the depot came from, and who it was meant for.'],
+      track: ['Tag the weapons cargo', 'Cases of weapons with no markings, in the depot in the middle of the bunker. Nobody on our side has seen anything like them. Do not blow them up: plant a tracker beacon on each of the three lots, and BANDIT will recover the cargo and take it apart to find out who builds it.'],
       array: ['Destroy the satellite dishes', 'Three of them, on the roof of the bunker. They are how it gives its orders.'],
     },
-    word: 'Four ways in means four ways out for them too. A shot down there carries along the tunnels, but hardly reaches the yard. Cut the power and they are blind; you have night vision and they do not.',
+    word: 'Four ways in means four ways out for them too. The men down there will not come up to help the yard, whatever happens: they dig in and wait for you, room by room. Cut the power and they are blind; you have night vision and they do not.',
     debrief: [
-      'The bunker is silent and its missiles are scrap. Drago never got a message out.',
-      'The plans name three ports on the Veyran coast. The missiles were to be Corvane\'s answer if Veyra ever tried to take the island back.',
+      'The bunker is silent and all three beacons are live. BANDIT is on the way for the cargo. Drago never got a message out.',
+      'The plans give no name for whoever built those weapons, only a delivery date: the second shipment was due next month. Now we will be watching for it.',
     ],
   },
   'Saltreach Harbour': {

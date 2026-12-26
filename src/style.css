@@ -195,6 +195,9 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font
 /* the man marked for the teammate */
 .killball { position: absolute; left: 0; top: 0; display: none; }
 .killball i { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; border-radius: 50%; background: #e8291c; }
+/* on the thing an objective is about (orbs.js) */
+.objorb { position: absolute; left: 0; top: 0; display: none; pointer-events: none; }
+.objorb i { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; border-radius: 50%; background: radial-gradient(circle at 36% 32%, #ffd9a0 0%, #ff9a1f 38%, #ff8400 70%, #d96400 100%); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), 0 0 9px 3px rgba(255, 132, 0, 0.5); }
 .mark span { display: none; } /* no range under the box */
 /* who is about to see you */
 .detect { position: absolute; left: 50%; top: 50%; } .detect .d { position: absolute; left: -150px; top: -150px; width: 300px; height: 300px; opacity: 0; }
