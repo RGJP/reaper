@@ -949,7 +949,7 @@ export class Soldier extends Actor {
     this.vel.x += wx * q; this.vel.z += wz * q;
     const ax = dt > 0 ? wx * q / dt : 0, az = dt > 0 ? wz * q / dt : 0, sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     this.leanF = damp(this.leanF, -ax * sy - az * cy, 9, dt); this.leanR = damp(this.leanR, ax * cy - az * sy, 9, dt);
-    if (!swims && !speed && this.onGround && Math.abs(this.vel.x) + Math.abs(this.vel.z) < 0.02) { this.vel.set(0, 0, 0); this.height = this.crouch ? 1.3 : 1.8; return; } // standing still costs nothing
+    if (!swims && !speed && this.onGround && Math.abs(this.vel.x) + Math.abs(this.vel.z) < 0.02) { this.vel.set(0, 0, 0); this.height = this.crouch ? 1.3 : 1.8; if ((this.footT = (this.footT ?? this.rng() * 0.5) - dt) > 0) return; this.footT = 0.5; if (this.pos.y - P.groundAt(this.pos.x, this.pos.z, this.pos.y + 0.3, 0.21) < 0.45) return; this.onGround = false; } // standing still costs nothing (but a look now and then at whether what he stands on is still there)
     if (swims) moveSwim(this, dt, g.world, P, speed > 0.2, speed > 3.2); else {
     const x0 = this.pos.x, z0 = this.pos.z; this.vel.y -= GRAV * dt;
     this.height = this.crouch ? 1.3 : 1.8;

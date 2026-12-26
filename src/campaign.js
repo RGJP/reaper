@@ -1197,19 +1197,19 @@ export class Campaign {
     g.effects.explosion(p, radius / 8); g.audio.explosion(p);
     this.traffic.blast(p, radius);
     for (const h of this.helis || []) h.blast(p, radius, power);
-    this.noise(p, 140, true);
+    this.noise(p, 140, true); const from = p.clone(); from.y += 0.15; // (clear of the floor it lies on, or that would not count as something in between)
     for (const a of g.actors) {
       if (!a.alive || a.mode !== 'ground') continue;
       a.chest(_o); const d = _o.distanceTo(p);
       if (d > radius) continue;
       _d.copy(_o).sub(p).divideScalar(d || 1);
-      if (d > 1 && g.physics.raycast(p, _d, d - 0.3, seeThrough, false)) continue; // something solid in between
+      if (d > 1 && g.physics.raycast(from, _d.copy(_o).sub(from).normalize(), d - 0.3, seeThrough, false)) continue; // something solid in between
       const dmg = Math.round(power * (1 - d / radius) ** 1.2);
       if (a.isPlayer) a.takeRaw(Math.min(90, dmg), 'blast'); else a.takeDamage(dmg, g.player, false, p, 'blast');
     }
     const d = g.player.pos.distanceTo(p); if (d < 45) g.player.shakeT = Math.max(g.player.shakeT, 0.45 * (1 - d / 45));
     // close enough and the blast rings the ears and blurs the eyes for a while
-    if (d < radius * 2 && g.player.alive) { const k = Math.min(1, 1.15 - d / (radius * 2)); g.player.dazeT = Math.max(g.player.dazeT || 0, 1 + k * 4); g.audio.concuss(k); }
+    if (d < radius * 2 && g.player.alive && g.world.below(p) === g.world.below(g.player.pos)) { const k = Math.min(1, 1.15 - d / (radius * 2)); g.player.dazeT = Math.max(g.player.dazeT || 0, 1 + k * 4); g.audio.concuss(k); }
   }
 
   // ---------------- vehicles ----------------

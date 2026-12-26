@@ -52,7 +52,9 @@ export class Orbs {
     const g = this.g, pl = g.player;
     if (show && (this.at -= dt) <= 0) { // ten times a second is plenty
       this.at = 0.1; const next = []; for (const [k, p, s] of this.things()) { if (next.length >= MAX * 2) break; let o = this.on.find((q) => q.k === k); if (!o) o = { k, p: p.clone(), to: p.clone(), a: 0 }; o.to.copy(p); o.s = s; next.push(o); }
-      for (const o of next) { o.d = o.to.distanceTo(cam.position); o.see = o.d < FAR && (this.clear(o.to, cam.position) || this.clear(o.to, _e.copy(pl.pos).setY(pl.pos.y + 1.6))); } next.sort((a, b) => a.d - b.d); this.on = next;
+      const seen = (o) => this.clear(o.to, cam.position) || this.clear(o.to, _e.copy(pl.pos).setY(pl.pos.y + 1.6));
+      for (const o of next) { o.d = o.to.distanceTo(cam.position); o.see = o.d < FAR && seen(o); if (!o.see && o.k.top && o.d < FAR) { o.to.y += 0.75; o.see = seen(o); } } // (a case with its lid up between: over the lid)
+      next.sort((a, b) => a.d - b.d); this.on = next;
     }
     let i = 0; if (show) for (const o of this.on) {
       if (i >= MAX) break; for (const k of 'xyz') o.p[k] = damp(o.p[k], o.to[k], 12, dt); o.a = damp(o.a, o.see ? 1 : 0, 12, dt); if (o.a < 0.03) continue;

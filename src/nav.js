@@ -13,6 +13,8 @@ export class NavGrid {
       const x = this.x0 + i + 0.5, z = this.z0 + j + 0.5, h = floor(x, z);
       this.free[j * n + i] = physics.blockedAt(x, z, h, 0.48) || world.inWater(x, z, h) ? 0 : 1;
     }
+    // Under the edge of a roof he may walk on (the ledge over a bunker's doors): the square at the foot of the drop is no way on from the one above
+    if (p.deep) { const H = Float32Array.from({ length: n * n }, (_, c) => floor(this.x0 + (c % n) + 0.5, this.z0 + Math.floor(c / n) + 0.5)); for (let c = n; c < n * n - n; c++) if (this.free[c] && [1, -1, n, -n].some((k) => H[c + k] > H[c] + 1.5)) this.free[c] = 0; }
     // A doorway narrower than two squares may miss the middle of both: such a square is stood on a little to one side,
     // and there is no going to or from a square beside it if that is through something (cut).
     this.off = new Map(); this.cut = new Set(); const D = [[0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3], [0.3, 0.3], [-0.3, 0.3], [0.3, -0.3], [-0.3, -0.3]], ROOM = [0.42, 0.48, 0.54, 0.6], S4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];

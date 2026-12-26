@@ -502,7 +502,7 @@ export function buildBase(W, p) {
       box(COL.steel, mx + qx * 1.2, f.y - y0 + 3.9, mz + qz * w / 3, 0.35, 1.6, 0.35, false); // the kitchen flue
       const pu = -hu + 2.4, px = U(R, pu), pz = V(R, -hv + 3.2); shelter(px, pz, 4, 5, 2.7, desert ? '#a08a62' : '#59613f');
       for (const k of [-1, 1]) { put(P.campTable(), px, pz + k * 1.1); solid(px, pz + k * 1.1, 1.9, 0.85, 1.8); }
-      { const g = grp(); for (const s of [-1, 1]) P.cyl(g, '#3f5a3a', 0.32, 0.3, 0.95, s * 0.75, 0.48, 0); put(g, U(R, pu), V(R, hv - 0.8)); }
+      { const g = grp(); for (const s of [-1, 1]) P.cyl(g, '#3f5a3a', 0.32, 0.3, 0.95, s * 0.75, 0.48, 0); put(g, U(R, pu), V(R, hv - 0.8)); for (const s of [-1, 1]) round(U(R, pu) + s * 0.75, V(R, hv - 0.8), 0.33, 0.96); }
       { const g = grp(), bx = U(R, -hu + 1.6), bz = V(R, hv - 3.2); P.cyl(g, '#4f5a3c', 0.65, 0.65, 2.6, 0, 1.15, 0, Math.PI / 2, 0, 0, 12); P.box(g, COL.greyDark, 1.1, 0.12, 3, 0, 0.45, 0); for (const s of [-1, 1]) P.cyl(g, COL.tire, 0.32, 0.32, 0.2, s * 0.6, 0.32, 0.5, 0, 0, Math.PI / 2); P.box(g, COL.greyDark, 0.06, 0.06, 1, 0, 0.45, -1.9); put(g, bx, bz, 0); solid(bx, bz, 1.4, 1.8, 3.2); }
       post(U(R, pu + 0.4), V(R, -hv + 1), laneYaw(qx), 'guard');
     },

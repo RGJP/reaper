@@ -562,15 +562,16 @@ export class Audio {
   _spatial(pos) {
     if (!pos) return { gain: 1, pan: 0 };
     const L = this.listener, dx = pos.x - L.x, dz = pos.z - L.z, dy = pos.y - L.y;
-    const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-    const gain = 1 / (1 + d / 18);
+    let d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    const w = this.game && this.game.world, off = w && w.walled && w.walled(pos, L); if (off) d = d * 2.3 + 6; // (through the roof of the bunker: as from much further off, and fainter)
+    const gain = (off ? 0.5 : 1) / (1 + d / 18);
     const rx = Math.cos(L.yaw), rz = -Math.sin(L.yaw);
     const pan = d > 0.1 ? Math.max(-1, Math.min(1, (dx * rx + dz * rz) / d)) : 0;
     return { gain: d > 260 ? 0 : gain, pan, d };
   }
   _alarmMix(a, now) {
     const L = this.listener, d = Math.hypot(a.at.x - L.x, a.at.y - L.y, a.at.z - L.z), t = this.ctx.currentTime;
-    const gain = 0.28 / (1 + d / 120), cut = Math.max(900, 9000 / (1 + d / 90));
+    const w = this.game && this.game.world, off = w && w.walled && w.walled(a.at, L), gain = (off ? 0.4 : 1) * 0.28 / (1 + d / 120), cut = off ? 620 : Math.max(900, 9000 / (1 + d / 90)); // (down in the bunker: a dull wail through the concrete)
     const rx = Math.cos(L.yaw), rz = -Math.sin(L.yaw), pan = d > 1 ? Math.max(-1, Math.min(1, ((a.at.x - L.x) * rx + (a.at.z - L.z) * rz) / d)) * 0.7 : 0;
     if (now) { a.g.gain.value = gain; a.f.frequency.value = cut; a.p.pan.value = pan; return; }
     this._to(a.g.gain, gain, t, 0.15); this._to(a.f.frequency, cut, t, 0.15); this._to(a.p.pan, pan, t, 0.15);

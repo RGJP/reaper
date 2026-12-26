@@ -413,6 +413,21 @@ export class Player extends Actor {
     }
   }
 
+  // Beside a wall the edge of the picture would cut into it and show what is behind: the camera keeps this far off anything upright
+  offWall(c, m = 0.23) {
+    const P = this.game.physics, x0 = c.x, z0 = c.z;
+    for (let k = 0; k < 3; k++) {
+      let moved = false;
+      for (const q of P.query(c.x - m, c.z - m, c.x + m, c.z + m)) {
+        if (!q.alive || q.kind === 'vehicle' || q.shape || q.tread || (q.type !== 'box' && q.type !== 'cyl') || c.y < q.minY - 0.1 || c.y > q.maxY + 0.1) continue;
+        const box = q.type === 'box', dx = c.x - (box ? clamp(c.x, q.minX, q.maxX) : q.x), dz = c.z - (box ? clamp(c.z, q.minZ, q.maxZ) : q.z), d = Math.hypot(dx, dz), to = box ? m : q.r + m;
+        if (d < 1e-4 && k) { c.x = x0; c.z = z0; return; } // (no room for it there: as it was)
+        if (d < 1e-4 || d >= to) continue; c.x += dx / d * (to - d); c.z += dz / d * (to - d); moved = true;
+      }
+      if (!moved) return;
+    }
+  }
+
   // Eye height, easing between standing, crouched and prone, and shifted by leaning.
   get eyeY() { return this.eyeCur; }
   eye(out) { return out.set(this.pos.x + Math.cos(this.yaw) * this.leanOff, this.pos.y + this.eyeCur - Math.abs(this.leanOff) * 0.12, this.pos.z - Math.sin(this.yaw) * this.leanOff); }
@@ -1519,7 +1534,7 @@ export class Player extends Actor {
       // squeezed right up against the head by a wall behind: see past the body rather than through the helmet
       if (len < (this.under ? 1.3 : 0.75) && this.alive && !this.riding) this.model.root.visible = false;
     }
-    cam.position.copy(start).addScaledVector(dir, len);
+    cam.position.copy(start).addScaledVector(dir, len); if (!fp) this.offWall(cam.position);
     if (this.under) cam.position.y = Math.min(cam.position.y, this.level - 0.25); // under with him: the surface is crossed in one go, never cut through by the picture
     else if (g.world.inWater(cam.position.x, cam.position.z, g.world.heightAt(cam.position.x, cam.position.z))) cam.position.y = Math.max(cam.position.y, g.world.waterLevel(cam.position.x, cam.position.z) + 0.22); // never under the water
     cam.lookAt(cam.position.x + dx, cam.position.y + dy, cam.position.z + dz);

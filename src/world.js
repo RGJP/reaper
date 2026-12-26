@@ -608,6 +608,7 @@ export class World {
   dim(p, g) { if (!this.below(p)) return !!(g.tod && g.tod.night); return (this.vault || (this.vault = this.pois.find((q) => q.deep))).power === false; }
   // in the bunker (hollow.js), and how far a sound has to go from one place to another: through a metre of concrete it is as if from much further off
   below(p) { return HP.below(p.x, p.y, p.z); }
+  walled(a, b) { const i = this.below(a); return i !== this.below(b) && HP.shutIn(i ? a : b); } // (one of them down there, well away from the ways in and out, and the other not)
   earshot(a, b) { return Math.hypot(a.x - b.x, a.z - b.z) * (this.below(a) !== this.below(b) ? 2.3 : 1); }
   // terrain colour (linear RGB) interpolated from the vertex colour grid
   colorAt(x, z, out) {
