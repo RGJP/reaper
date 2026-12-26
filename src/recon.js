@@ -332,6 +332,8 @@ export class Recon {
     this.putAway(); this.fade = 0.55;
     this.g.hud.toast('Drone feed cut');
   }
+  // its operator is dead: a blink of black, and the view is on him
+  lose() { this.putAway(); this.fade = 0.55; }
   // into the pouch, or gone for good if its operator could not catch it
   putAway() {
     const dr = this.drone;

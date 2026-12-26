@@ -185,9 +185,14 @@ function loadSettings() {
     for (let r = rev + 1; r <= SETTINGS_REV; r++) Object.assign(saved, REV_KEYS[r] || {});
     if (rev < 6 && saved.weather === 'clear') delete saved.weather; // (that was only the old default; overcast or rain was somebody's choice)
     saved.rev = SETTINGS_REV;
+    for (const s of SETTINGS) if (s.k in saved) { // (one of the wrong kind, from an old version or a hand: as it comes)
+      const v = saved[s.k], ok = s.type === 'range' ? typeof v === 'number' && v >= s.min && v <= s.max : s.type === 'select' ? s.opts.some((o) => o[0] === v) : typeof v === 'boolean'; if (!ok) delete saved[s.k];
+    }
     return { ...DEFAULTS, ...saved };
   } catch (e) { return { ...DEFAULTS, rev: SETTINGS_REV }; }
 }
+// (where the browser keeps nothing, or has no room left, they hold until the page is closed)
+const keepSettings = (st) => { try { localStorage.setItem('reaper-settings', JSON.stringify(st)); } catch (e) { /* storage full or blocked */ } };
 // One spec drives both the main-menu and the pause-menu settings panels.
 const SETTINGS = [
   { k: 'difficulty', group: 'Gameplay', label: 'Difficulty', type: 'select', opts: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard'], ['realistic', 'Realistic (few hits kill, both ways)']] },
@@ -296,7 +301,7 @@ class Game {
     this.save = loadSave(); // (the island is the same for everybody; who and what is on it goes by the campaign's own dice)
     this.rng = mulberry32(ISLAND);
     this.time = 0;
-    this.state = 'menu';
+    this.state = 'menu'; this.coming = []; // (see later())
 
     this.settings = loadSettings();
     const screenAA = DIRECT; // (a phone draws straight onto the screen, look.js; elsewhere post.js has its own)
@@ -491,7 +496,7 @@ class Game {
       const d = SETTINGS.find((x) => x.k === el.dataset.val);
       el.textContent = d.fmt(Number(st[d.k]));
     }
-    localStorage.setItem('reaper-settings', JSON.stringify(st));
+    keepSettings(st);
   }
 
   // The weather now: the one chosen in the settings, or wherever the changing weather has got to (kept in the save).
@@ -583,7 +588,7 @@ class Game {
     let by = hit; if (hit) this.gainT = 0; else if (up !== dn && (this.gainT = (this.gainT || 0) + dt) > 0.4) { this.gainT -= 0.11; by = up ? 1 : -1; }
     if (!up && !dn) this.gainT = 0; if (!by) return;
     const k = this.gainKey, was = this.settings[k] || 0, now = clamp(was + by, -5, 5); if (now === was) return;
-    this.settings[k] = now; localStorage.setItem('reaper-settings', JSON.stringify(this.settings)); this.audio.click(); this.opticLight();
+    this.settings[k] = now; keepSettings(this.settings); this.audio.click(); this.opticLight();
     if (!TOUCH) this.hud.toast(`${this.nvg ? 'Night vision' : 'Thermal'} gain ${now > 0 ? '+' : ''}${now}`);
   }
   // What the frame-rate guard has settled on (perf.js); how much of the picture's size is drawn, it sets itself.
@@ -821,9 +826,11 @@ class Game {
     this.mined = p.deathCause === 'blast' && this.time - (this.minedAt ?? -9) < 0.5 ? (this.minedBoat ? 'boat' : 'near') : ''; this.diedIn = this.world.waterName(p.pos, this.physics); // (for the page that follows)
     this.shotFrom = killer && killer !== p ? { m: Math.round(killer.pos.distanceTo(p.pos)), way: bearing(killer.pos, p.pos) } : null; // (where it came from, for the page that follows)
     if (p.riding) p.dismount();
-    this.recon.recall();
-    setTimeout(() => this.killedInAction(killer), 2200);
+    if (this.recon.drone.phase !== 'off') this.recon.lose(); if (this.hud.mapOpen) this.hud.toggleMap(); // (on his feet again he has his own eyes, and his hands free)
+    this.later(2.2, () => { if (!p.alive) this.killedInAction(killer); });
   }
+  // something that comes a little later in the game's own time: while it is paused, that waits too
+  later(sec, fn) { this.coming.push({ t: this.time + sec, fn }); }
 
   overlay(cls, html) {
     this.state = 'over';
@@ -854,11 +861,12 @@ class Game {
   }
   finishCampaign() {
     this.save.finale = 1; this.campaign.store(); // (owed until it has been seen: he may die of the last blast, or close the game)
-    setTimeout(() => { if (this.player.alive) this.fadeBlack(true, 2.8); }, 2500);
-    setTimeout(() => {
-      if (!this.player.alive) { this.fadeBlack(false, 1); return; }
-      if (this.state !== 'play') { this.fadeBlack(false, 1); return; }
-      this.audio.victory();
+    const n = this.endN = (this.endN || 0) + 1; // (begun again when he gets back up: only the last one counts)
+    this.later(2.5, () => { if (n === this.endN && this.player.alive) this.fadeBlack(true, 2.8); });
+    this.later(5.6, () => {
+      if (n !== this.endN) return;
+      if (!this.player.alive || this.state !== 'play') { this.fadeBlack(false, 1); return; }
+      this.audio.victory(); this.player.spared = true; // (the war goes on behind the page: he is not to be shot while he reads it)
       const c = this.save; delete c.finale; this.campaign.store();
       this.overlay('win', `
         <div class="title">${FINALE.title.toUpperCase()}</div>
@@ -866,12 +874,12 @@ class Game {
         <div class="story">${FINALE.body.map((t) => `<p>${t}</p>`).join('')}<p class="sign">${FINALE.sign}</p></div>
         <div class="stats"><div><b>${c.kills}</b><span>Kills</span></div><div><b>${c.deaths}</b><span>Deaths</span></div><div><b>${Math.floor(c.time / 60)} min</b><span>In the field</span></div></div>
         <div class="btns"><button id="againBtn">Keep playing</button></div>`);
-    }, 5600);
+    });
   }
   redeploy() {
     document.documentElement.classList.remove('fallen');
     document.getElementById('endscreen').className = 'hidden';
-    this.state = 'play';
+    this.state = 'play'; this.player.spared = false;
     this.lock();
     if (!this.player.alive) { clearRounds(); this.campaign.redeploy(); if (this.save.finale) this.finishCampaign(); }
     const isle = this.world.isle; if (isle && !isle.near(this.player.pos, 120)) { this.fadeBlack(true, 0); isle.gather(this.renderer, [this.player.pos], 160, 8000).then(() => this.fadeBlack(false, 1.6)); } else this.fadeBlack(false, 1.6); // (what stands there is fetched behind the black)
@@ -1034,6 +1042,7 @@ class Game {
     const input = this.input;
     {
       this.time += dt; this.dialGain(dt);
+      if (this.coming.length) { const now = this.coming.filter((c) => c.t <= this.time); if (now.length) { this.coming = this.coming.filter((c) => c.t > this.time); for (const c of now) c.fn(); } }
       if ((this.clockT = (this.clockT || 0) - dt) <= 0) { this.clockT = 0.25; this.showClock(); }
       if (this.cycle) {
         this.save.clock = (this.clock() + dt * 24 / (20 * 60)) % 24;
@@ -1072,5 +1081,5 @@ try {
   document.getElementById('loading').remove();
   const m = document.getElementById('menu');
   m.classList.remove('hidden');
-  m.classList.add('fail'); m.innerHTML = `<div class="brand z"><h1>REAPER</h1><p>OPERATION NOX</p></div><p>The game could not start. It needs WebGL: check that hardware acceleration is enabled in your browser settings, then reload.</p>`;
+  m.classList.add('fail'); m.innerHTML = `<div class="brand z"><h1>REAPER</h1><p>OPERATION NOX</p></div><p>The game could not start. ${document.createElement('canvas').getContext('webgl2') ? 'Close other tabs and apps, then reload the page.' : 'It needs WebGL: check that hardware acceleration is enabled in your browser settings, then reload.'}</p>`;
 }

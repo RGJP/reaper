@@ -124,7 +124,7 @@ export class Actor {
   }
 
   takeRaw(amount, cause) {
-    if (!this.alive || this.god) return;
+    if (!this.alive || this.god || this.spared) return;
     this.health -= amount;
     this.felt(amount, null);
     if (this.health <= 0) { this.health = 0; this.die(null, cause); }
@@ -135,7 +135,7 @@ export class Actor {
   onDamaged() {}
 
   die(killer, cause) {
-    if (!this.alive || this.god) { if (this.god) this.health = Math.max(this.health, 1); return; } // dev: invincible, whatever it was
+    if (!this.alive || this.god || this.spared) { if (this.alive) this.health = Math.max(this.health, 1); return; } // dev: invincible, whatever it was
     this.deathCause = cause;
     this.alive = false;
     if (this.callsign && this.game.audio && this.game.audio.hush) this.game.audio.hush(this.callsign); // cut off mid-sentence

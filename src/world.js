@@ -1383,7 +1383,7 @@ export class World {
     } else for (const s of [-1, 1]) { this.fbox(f, 0, fy + H + 0.52, s * (d / 2 + 0.22), w + 0.5, 0.18, 0.08, M.trim, false); this.fbox(f, s * (w / 2 + 0.22), fy + H + 0.52, 0, 0.08, 0.18, d + 0.5, M.trim, false); }
     // (hung on the left as he comes in: the camera looks over his right shoulder, and on that side it hid half the room)
     if (door < 3) this.fbox(f, 0.04 - door / 2, fy, d / 2 - t - door / 2 + 0.05, 0.05, lintel - 0.04, door - 0.12, M.woodDark || M.wood); // (solid: walked round, not through)
-    this.fbox(f, 0, fy - 0.4, d / 2 + 0.45, door + 0.6, 0.4, 0.7, M.stone, false);
+    this.fbox(f, 0, fy - 0.4, d / 2 + 0.445, door + 0.6, 0.4, 0.69, M.stone, false);
     // how it is built and all that is fixed to it (facade.js)
     const is = (...n) => n.some((k) => wallM === M[k]);
     this._fine = true; // (small things: only drawn from near enough to be made out)
@@ -1410,7 +1410,7 @@ export class World {
 
   crate(x, z, s = 1.2, stack = 1) { return this.tag(() => this.buildCrate(x, z, s, stack)); }
   buildCrate(x, z, s = 1.2, stack = 1) {
-    const y = this.groundUnder(x, z) - 0.05, f = { x, z, y, rot: 0 };
+    const y = this.groundUnder(x, z) - 0.06, f = { x, z, y, rot: 0 };
     for (let i = 0; i < stack; i++) {
       this.fsolid(f, 0, i * s, 0, s, s, s, this.mats.plank); this.model({ ...f, y: y + i * s }, crate(s, this.mats.plank, this.mats.crateWood, Math.abs(Math.round(x * 7 + z * 3 + i)) % 9973), i ? 0.06 * ((i * 7 + Math.round(x)) % 3 - 1) : 0);
     }

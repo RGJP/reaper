@@ -500,7 +500,7 @@ const printerTable = { w: 0.9, d: 0.65, h: 1.1, build(p) {
   p.box(0, 0.2, 0.32, 0.5, 0.25, 0.35, C.paper); // reams of paper
 } };
 const trough = { w: 1.7, d: 0.65, h: 0.55, build(p) {
-  p.box(0, 0, 0.32, 1.6, 0.5, 0.55, C.woodDark, true); p.box(0, 0.38, 0.32, 1.45, 0.12, 0.4, C.hay);
+  p.box(0, 0, 0.32, 1.6, 0.5, 0.55, C.woodDark, true); p.box(0, 0.38, 0.32, 1.45, 0.15, 0.4, C.hay);
 } };
 const wheelbarrow = { w: 0.75, d: 1.4, h: 0.75, build(p) {
   p.box(0, 0.35, 0.75, 0.62, 0.3, 0.7, '#5d6446', false, 0, 0.08); p.cyl(0, 0.2, 1.2, 0.2, 0.06, C.black, Math.PI / 2);

@@ -225,7 +225,7 @@ export function buildBase(W, p) {
       const n = Math.round(len / 1.5), w = len / n;
       for (let i = 0; i < n; i++) {
         const t = a + (i + 0.5) * w, k = rnd();
-        bx(k < 0.5 ? '#8d8b84' : '#979590', t, -0.4, w - 0.06, 3.6, 0.35); bx('#84827b', t, -0.4, w - 0.06, 0.8, 1.0); bx('#67655f', t, 1.3, 0.12, 0.12, 0.4);
+        bx(k < 0.5 ? '#8d8b84' : '#979590', t, -0.4, w - 0.06, 3.6, 0.35); bx('#84827b', t, -0.4, w - 0.04, 0.8, 1.0); bx('#67655f', t, 1.3, 0.12, 0.12, 0.4);
         if (i % 4 === 0) bx('#b08a2c', t, 2.4, w - 0.1, 0.18, 0.37);
       }
       bx('#6f6d66', mid, -0.4, len, 3.55, 0.1); // (grouted between the panels: nothing is to be seen through a wall)

@@ -218,7 +218,7 @@ export class Player extends Actor {
   // Enemy fire is toned down by the difficulty setting.
   takeDamage(amount, attacker, head, origin, cause) {
     if (this.under && attacker !== this && cause !== 'blast') return { shield: false, killed: false }; // a round breaks up in the first of the water
-    if (this.god) { if (attacker && attacker !== this) this.attackedAt = this.game.time; return { shield: false, killed: false }; } // dev: invincible
+    if (this.god || this.spared) { if (attacker && attacker !== this) this.attackedAt = this.game.time; return { shield: false, killed: false }; } // dev: invincible
     // in the helicopter the airframe stops most of what is fired at it
     if (this.riding && this.ride.heli) { this.ride.hit(amount * 0.5); amount *= 0.25; }
     // damage is only damage: no bleeding, no limp. A field dressing puts it all back.

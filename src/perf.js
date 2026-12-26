@@ -37,7 +37,7 @@ export class Perf {
   // begin: the step an unknown device starts from. fresh: forget what this device was found to manage (the graphics setting has changed)
   reset(fresh = false, begin = this.begin) {
     this.begin = begin;
-    let s = null; if (fresh) localStorage.removeItem(KEY); else try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* none kept */ }
+    let s = null; try { if (fresh) localStorage.removeItem(KEY); else s = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* none kept */ }
     const at = (v, n) => (Number.isInteger(v) && v > 0 && v < n ? v - 1 : 0);
     // (one step above where it ended last time, which may have been a hot phone)
     this.res = s ? at(s.res, RES.length) : begin; this.work = at(s && s.work, WORK.length);

@@ -48,7 +48,8 @@ export function dressHouse(W, f, { w, d, H, door, lintel, front, flat, pitch, wa
   } else if (kind === 'board') { // weatherboards, each lapping the one below
     const h = 0.21, n = Math.floor(H / h);
     for (const F of faces) for (let i = 0; i < n; i++) for (const [a, b] of spans(F, i * h, (i + 1) * h, 0.08)) {
-      const [x, z] = F.at((a + b) / 2, 0.028); G(new THREE.BoxGeometry(b - a, h + 0.03, 0.026), x, FY + (i + 0.5) * h, z, i % 5 === 2 ? M.bogWood2 : wallM, F.n === 'F' ? -0.1 : F.n === 'B' ? 0.1 : 0, F.x ? 0 : F.n === 'L' ? -PI / 2 : PI / 2, 0);
+      const [x, z] = F.at((a + b) / 2, 0.028); G(new THREE.BoxGeometry(b - a, h + 0.03, 0.026), x, FY + (i + 0.5) * h, z, i % 5 === 2 ? M.bogWood2 : wallM, F.n === 'B' ? 0.1 : -0.1, // (the sides too: hung upright, they lay in one plane and shimmered)
+        F.x ? 0 : F.n === 'L' ? -PI / 2 : PI / 2, 0);
     }
   } else if (kind === 'barn') { // battens over the joints of the boards
     for (const F of faces) for (let u = -F.len / 2 + 0.3; u < F.len / 2 - 0.1; u += 0.46) {
@@ -92,13 +93,13 @@ export function dressHouse(W, f, { w, d, H, door, lintel, front, flat, pitch, wa
     if (shut) for (const s of [-1, 1]) { // louvred shutters, folded back against the wall
       const u = c + s * (WW / 2 + 0.41), P = paint(shutter); if (Math.abs(u) + 0.32 > F.len / 2 || (F.door && Math.abs(u) - 0.32 < door / 2 + 0.1)) continue;
       for (const e of [-1, 1]) on(F, u + e * 0.245, SILL - 0.04, 0.06, WH + 0.04, 0.045, P, 0.045); for (const y of [SILL - 0.04, SILL + WH * 0.5, y1 - 0.07]) on(F, u, y, 0.46, 0.07, 0.045, P, 0.045);
-      for (let i = 0; i < 12; i++) { const y = SILL + 0.06 + i / 12 * (WH - 0.12), [x, z] = F.at(u, 0.042); if (Math.abs(y + 0.03 - SILL - WH * 0.5) < 0.06) continue; G(new THREE.BoxGeometry(0.44, 0.075, 0.01), x, FY + y + 0.04, z, P, F.n === 'F' ? 0.55 : F.n === 'B' ? -0.55 : 0, F.x ? 0 : F.n === 'L' ? -PI / 2 : PI / 2, 0); }
+      for (let i = 0; i < 12; i++) { const y = SILL + 0.06 + i / 12 * (WH - 0.12), [x, z] = F.at(u, 0.042); if (Math.abs(y + 0.03 - SILL - WH * 0.5) < 0.06) continue; G(new THREE.BoxGeometry(0.44, 0.075, 0.01), x, FY + y + 0.04, z, P, F.n === 'B' ? -0.55 : 0.55, F.x ? 0 : F.n === 'L' ? -PI / 2 : PI / 2, 0); }
       for (const y of [SILL + 0.12, y1 - 0.16]) on(F, c + s * (WW / 2 + 0.13), y, 0.08, 0.05, 0.03, iron, 0.07);
     }
     if (kind === 'base' || kind === 'shed') { // bars, and a steel hood against the rain
       for (let i = 0; i < 7; i++) up(F, c - WW / 2 + (i + 0.5) / 7 * WW, SILL - 0.02, y1 + 0.02, 0.085, 0.0095, iron, 6);
       for (const y of [SILL + 0.18, y1 - 0.22]) on(F, c, y, WW + 0.16, 0.035, 0.012, iron, 0.085);
-      const [x, z] = F.at(c, 0.19); G(new THREE.BoxGeometry(WW + 0.42, 0.02, 0.36), x, FY + y1 + 0.24, z, zinc, F.n === 'F' ? 0.35 : F.n === 'B' ? -0.35 : 0, F.x ? 0 : F.n === 'L' ? -PI / 2 : PI / 2, 0); for (const s of [-1, 1]) on(F, c + s * (WW / 2 + 0.19), y1 + 0.12, 0.02, 0.18, 0.28, zinc, 0.15);
+      const [x, z] = F.at(c, 0.19); G(new THREE.BoxGeometry(WW + 0.42, 0.02, 0.36), x, FY + y1 + 0.24, z, zinc, F.n === 'B' ? -0.35 : 0.35, F.x ? 0 : F.n === 'L' ? -PI / 2 : PI / 2, 0); for (const s of [-1, 1]) on(F, c + s * (WW / 2 + 0.196), y1 + 0.114, 0.02, 0.186, 0.28, zinc, 0.15); // (its cheeks just outside the drip, not level with its ends)
     }
   }
 
@@ -110,7 +111,7 @@ export function dressHouse(W, f, { w, d, H, door, lintel, front, flat, pitch, wa
     { // the leaf, standing open: rails, panels, hinges, a handle and a closer
       const lx = 0.04 - door / 2, z1 = d / 2 - 0.25 - 0.02, L = door - 0.12, zc = d / 2 - 0.25 - door / 2 + 0.05, h = lintel - 0.04, lm = kind === 'base' || kind === 'shed' ? paint('#4d5a50') : timber;
       for (const s of [-1, 1]) {
-        const x = lx + s * 0.034; for (const e of [-1, 1]) B(x, FY, zc + e * (L / 2 - 0.07), 0.022, h, 0.14, lm); for (const y of [0, h * 0.46, h - 0.16]) B(x, FY + y, zc, 0.022, 0.16, L, lm);
+        const x = lx + s * 0.037; for (const e of [-1, 1]) B(x, FY, zc + e * (L / 2 - 0.07), 0.022, h, 0.14, lm); for (const y of [0, h * 0.46, h - 0.16]) B(x, FY + y, zc, 0.022, 0.16, L, lm);
         if (kind !== 'base') for (const [y, q] of [[0.24, h * 0.46 - 0.32], [h * 0.46 + 0.24, h * 0.54 - 0.48]]) B(lx + s * 0.03, FY + y, zc, 0.018, q, L - 0.42, lm);
         B(lx + s * 0.055, FY + 1.0, zc - L / 2 + 0.09, 0.03, 0.16, 0.05, zinc); B(lx + s * 0.085, FY + 1.06, zc - L / 2 + 0.14, 0.02, 0.022, 0.14, zinc);
       }
@@ -134,7 +135,7 @@ export function dressHouse(W, f, { w, d, H, door, lintel, front, flat, pitch, wa
     B(0, FY - 0.52, d / 2 + 0.95, door + 1.0, 0.32, 0.5, M.stone); // a second, lower step
     for (let i = 0; i < 5; i++) B(-0.32 + i * 0.16, FY + 0.001, d / 2 + 0.42, 0.13, 0.018, 0.46, dark); // mat
   } else {
-    on(Fr, 0, lintel, door + 0.5, 0.26, 0.1, casing); for (const s of [-1, 1]) on(Fr, s * (door / 2 + 0.14), 0, 0.28, lintel, 0.09, casing);
+    on(Fr, 0, lintel, door + 0.5, 0.26, 0.1, casing); for (const s of [-1, 1]) on(Fr, s * (door / 2 + 0.14), 0, 0.28, lintel, 0.096, casing);
     if (kind === 'barn') { // the rail its doors slid along, one leaf hung back as far as the window lets it, and the hoist for the loft
       on(Fr, 0, lintel + 0.3, Math.min(w - 0.3, door * 2), 0.07, 0.08, iron, 0.1); for (let u = -door; u <= door; u += door / 4) if (Math.abs(u) < w / 2 - 0.2) on(Fr, u, lintel + 0.24, 0.05, 0.2, 0.05, iron, 0.06);
     }
