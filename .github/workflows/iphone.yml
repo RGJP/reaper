@@ -1,4 +1,4 @@
-# The game in real iOS Safari, on a simulated iPhone, with what it takes of the memory at every step (phone/run.mjs). Only on this branch.
+# The game in Safari on a Mac, with what it takes of the memory at every step (phone/run.mjs): the version that crashed, then the live one. Only on this branch.
 name: iPhone test
 on:
   push:
@@ -8,8 +8,15 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - { what: old, ref: 51681a6 }
+          - { what: new, ref: 84f8199 }
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: git checkout -q ${{ matrix.ref }}
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
@@ -17,7 +24,7 @@ jobs:
       - run: npm run isle
         timeout-minutes: 16
       - uses: actions/upload-artifact@v4
-        with: { name: dist, path: dist, retention-days: 2 }
+        with: { name: "dist-${{ matrix.what }}", path: dist, retention-days: 2 }
   phone:
     needs: build
     runs-on: macos-15
@@ -27,8 +34,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - uses: actions/download-artifact@v4
-        with: { name: dist, path: dist }
-      - run: node phone/run.mjs live
+        with: { path: built }
+      - run: node phone/run.mjs old
         continue-on-error: true
       - run: node phone/run.mjs new
       - if: always()

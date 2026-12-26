@@ -1,11 +1,11 @@
-// node phone/run.mjs live|new : loads the game in Safari on a Mac (the engine and the kind of chip an iPhone has), taps BEGIN, watches the opening, plays, and logs the memory all the way.
+// node phone/run.mjs old|new : loads the game in Safari on a Mac (the engine and the kind of chip an iPhone has), taps BEGIN, watches the opening, plays, and logs the memory all the way.
 import { execFileSync, spawn } from 'child_process'; import fs from 'fs'; import http from 'http'; import path from 'path';
 const what = process.argv[2], t0 = Date.now(), log = (...a) => console.log(((Date.now() - t0) / 1000).toFixed(0).padStart(4) + 's', ...a), wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const sh = (c, ...a) => { try { return execFileSync(c, a, { encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { return (e.stdout || '') + (e.stderr || ''); } };
-fs.mkdirSync('shots', { recursive: true });
+fs.mkdirSync('shots', { recursive: true }); const PORT = what === 'old' ? 4190 : 4191; // (each its own, so that neither finds what the other left)
 const type = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.woff2': 'font/woff2' };
-http.createServer((q, s) => { const f = path.join('dist', decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html')); fs.readFile(f, (e, b) => { if (e) { s.writeHead(404); s.end(); } else { s.writeHead(200, { 'content-type': type[path.extname(f)] || 'application/octet-stream' }); s.end(b); } }); }).listen(4191);
-const url = what === 'live' ? 'https://rgjp.github.io/reaper/?touch=1' : 'http://127.0.0.1:4191/?touch=1';
+http.createServer((q, s) => { const f = path.join('built/dist-' + what, decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html')); fs.readFile(f, (e, b) => { if (e) { s.writeHead(404); s.end(); } else { s.writeHead(200, { 'content-type': type[path.extname(f)] || 'application/octet-stream' }); s.end(b); } }); }).listen(PORT);
+const url = 'http://127.0.0.1:' + PORT + '/?touch=1';
 sh('sudo', 'safaridriver', '--enable'); const drv = spawn('safaridriver', ['-p', '4444'], { stdio: 'inherit' }); await wait(2500);
 const wd = async (m, p, b) => { const r = await fetch('http://127.0.0.1:4444' + p, { method: m, body: b ? JSON.stringify(b) : undefined, headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(60000) }); const j = await r.json(); if (j.value && j.value.error) throw new Error(j.value.error + ': ' + j.value.message); return j.value; };
 let S = null; for (let i = 0; i < 4 && !S; i++) try { S = await wd('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'safari' } } }); } catch (e) { log('session:', e.message); await wait(6000); }
