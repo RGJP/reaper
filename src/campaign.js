@@ -66,6 +66,8 @@ const div = (cls, parent, html = '') => { const e = document.createElement('div'
 const style = (e, k, v) => { const c = e._c || (e._c = {}); if (c[k] !== v) { c[k] = v; e.style[k] = v; } };
 const html = (e, v) => { if (e._h !== v) { e._h = v; e.innerHTML = v; } };
 
+const FEWER = 0.2; // so much of each garrison was taken away again: there were too many
+
 // Soldiers who share a radio net: a base's garrison, or one patrol.
 class Group {
   constructor(campaign, base = null) {
@@ -305,16 +307,21 @@ export class Campaign {
       let guards = 0; const big = b.air || b.poi.sea, most = big ? 99 : small ? 4 : 7; b.qrf = [];
       // (a hut may have been built over a corner of a patrol's round: that corner is moved to the nearest open ground)
       b.loops = b.loops.map((loop) => loop.map((q) => this.openGround(q)));
+      // a fifth of them stay away (FEWER), alike from the towers, the rounds and the posts; never the commander, his detail, the heavy or those on call
+      const loops = b.loops.slice(0, big ? 3 : small ? 1 : 2), is = (r) => b.posts.filter((p) => p.role === r).length, towers = is('sniper'), walkers = loops.length * 2 + (small ? 1 : 0), stand = Math.min(most, b.posts.length - towers - is('detail') - is('qrf'));
+      const all = towers + walkers + stand + is('detail') + is('qrf') + (b.boss ? (b.tasks.some((t) => t.kind === 'boss') ? 1 : 0) + (!small && !b.air ? 1 : 0) : 0), fromTowers = Math.round(towers * FEWER), fromRounds = Math.min(loops.length, Math.round(walkers * FEWER));
+      const pick = (n, out) => new Set(Array.from({ length: Math.max(0, out) }, (_, i) => Math.floor(((i + 0.5) * n) / out))), noTower = pick(towers, fromTowers), noPost = pick(stand, all - Math.round(all * (1 - FEWER)) - fromTowers - fromRounds); let nth = 0;
       for (const p of b.posts) {
+        if (p.role === 'sniper' && noTower.has(nth++)) continue;
         if (p.role === 'sniper') add('sniper', p, { type: 'tower', x: p.x, z: p.z, yaw: p.yaw, sweep: p.sweep, beat: p.beat });
         else if (p.role === 'detail') add('rifle', p, { type: 'post', x: p.x, z: p.z, yaw: p.yaw, sweep: p.sweep }); // (the commander's own men)
         else if (p.role === 'qrf') b.qrf.push(add(b.qrf.length === 2 ? 'heavy' : 'rifle', p, { type: 'post', x: p.x, z: p.z, yaw: p.yaw, sweep: p.sweep }));
-        else if (guards++ < most) add(guards % 4 === 3 ? 'scout' : 'rifle', p, { type: 'post', x: p.x, z: p.z, yaw: p.yaw, sweep: p.sweep });
+        else if (guards++ < most && !noPost.has(guards - 1)) add(guards % 4 === 3 ? 'scout' : 'rifle', p, { type: 'post', x: p.x, z: p.z, yaw: p.yaw, sweep: p.sweep });
       }
       // a pair inside the wire, a pair walking round the outside
-      for (const loop of b.loops.slice(0, big ? 3 : small ? 1 : 2)) {
-        let lead = null;
-        for (let i = 0; i < 2; i++) {
+      for (const loop of loops) {
+        let lead = null; const alone = loops.indexOf(loop) >= loops.length - fromRounds;
+        for (let i = 0; i < (alone ? 1 : 2); i++) {
           const at = loop[0], s = add(i ? 'scout' : 'rifle', this.openGround({ x: at.x - i * 1.8, z: at.z, yaw: 0 }), { type: 'patrol', points: loop, i: 1, lead, place: i });
           if (!i) lead = s;
         }
