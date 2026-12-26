@@ -153,7 +153,7 @@ class Group {
       for (const b of this.members) if (b.alive) { any = true; if (b.state === 'combat' && !b.visible) b.point.lerp(this.at, 0.05); }
       if (!any) { this.hot = false; return; }
       this.tactics(t);
-      if (this.base && t - this.hotSince > 6 && t - this.sirenAt > 150 && t - this.seenAt < 4) { this.sirenAt = t; this.c.siren(this); }
+      if (this.base && t - this.hotSince > 6 && t - this.sirenAt > 150 && t - this.seenAt < 4 && this.c.alarms.canSound(this.base)) { this.sirenAt = t; this.c.siren(this); }
       if (t - this.seenAt > 9) { // lost them
         this.hot = false; this.flanking = this.shaken = false; this.searchUntil = t + 35;
         for (const b of this.members) if (b.alive && b.state === 'combat') b.startSearch(this.at);
@@ -454,7 +454,7 @@ export class Campaign {
 
   siren(group) {
     const g = this.g, b = group.base, R = this.response;
-    if (!this.alarms.canSound(b)) return; // the post is wrecked: nobody can raise the alarm
+    if (!this.alarms.canSound(b)) return; // the post is wrecked, or has no power: nobody can raise the alarm
     g.audio.siren(b.alarm ? { x: b.alarm.c.x, y: b.alarm.c.y, z: b.alarm.c.z, key: b.poi } : b.poi);
     const slow = this.done('Ridgeway Relay', 'relay'), dry = this.done('Murkwater Fuel Depot', 'fuel');
     // those standing by to answer an alarm (the air base) go straight for where the trouble is
@@ -698,7 +698,8 @@ export class Campaign {
     this.setPower(p, false);
     g.audio.charge('switch', new THREE.Vector3(gn.x, gn.y + 1, gn.z), 1); // the breaker thrown
     this.noise(new THREE.Vector3(gn.x, gn.y, gn.z), 6);
-    g.hud.toast(g.tod && g.tod.night ? 'Power cut: the base is dark' : 'Power cut', 2.5);
+    const b = this.bases.find((q) => q.poi === p), mute = b && b.alarm && !b.alarm.dead && !b.cleared, dark = g.tod && g.tod.night;
+    g.hud.toast(dark ? (mute ? 'Power cut: lights and alarm are out' : 'Power cut: the base is dark') : mute ? 'Power cut: the alarm is out' : 'Power cut', 2.5);
   }
   // shot to pieces: a fuel fire and a bang the whole base hears, and the power is gone for good
   blowGen(gn) {
@@ -718,7 +719,7 @@ export class Campaign {
     const g = this.g, W = g.world;
     p.power = on;
     for (const l of W.lamps || []) if (l.poi === p) this.lamps.refresh(l);
-    this.lights.power(p, on);
+    this.lights.power(p, on); if (!on) g.audio.stopSiren(p, 2); // (the siren runs down with it)
   }
   updatePower(dt) {
     const g = this.g, t = g.time;

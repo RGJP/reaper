@@ -10,7 +10,7 @@ const MANUAL = [
     ['lure a guard away from the others with a bullet casing. You never run out', 'Last slot, hold FIRE', '– then hold LMB'],
     ['drag a body out of sight before somebody finds it', 'GRAB', 'G'],
     ['shoot out floodlights and ceiling lights, and work in the dark'],
-    ['cut the power of a whole base at its generator', 'Hold USE', 'Hold E'],
+    ['cut the power of a whole base at its generator: no lights, and no alarm', 'Hold USE', 'Hold E'],
     ['shoot the generator to pieces, so nobody can switch it back on'],
     ['shoot the siren off its pole: no alarm, no reinforcements'],
     ['slip in through the gap in a base’s wall. The briefing says which side it is on', 'OBJECTIVES', 'J'],

@@ -1,7 +1,8 @@
 // Every base has an alarm post: a steel mast with two horns and a red strobe on top (alarmpost.js). The strobe
 // blinks slowly the whole time, so the post can be found and shot out before anything starts. Once
 // it is wrecked the base cannot sound the alarm (no siren, no reinforcements, no helicopter). Shoot it
-// while it is wailing and the siren dies with it.
+// while it is wailing and the siren dies with it. It runs on the base's own power: with that cut, at the switch, by an EMP or
+// with the generator blown up, it is as dead, strobe and all, until somebody has the power back on.
 import * as THREE from 'three';
 import { SHINE } from './look.js';
 import { softGlow, LIGHT_MATS } from './lamps.js';
@@ -48,7 +49,7 @@ export class Alarms {
   }
 
   // the post a base would sound from, if it still can
-  canSound(b) { return !b.alarm || !b.alarm.dead; }
+  canSound(b) { return b.poi.power !== false && !(b.alarm && b.alarm.dead); }
 
   // A round through the horn or the beacon: sparks, a dead lens, the head knocked askew.
   hit(a, point) {
@@ -89,8 +90,7 @@ export class Alarms {
       // a slow blink, all the time; quick and urgent while the siren is going
       const wailing = g.audio.sirenOn && g.audio.sirenOn(a.base.poi);
       const cycle = wailing ? 0.5 : 2.2, k = ((t + a.phase) % cycle) / cycle, on = wailing ? Math.max(0, Math.sin(k * Math.PI * 2)) : k < 0.12 ? Math.sin(k / 0.12 * Math.PI) : 0;
-      const cleared = a.base.cleared;
-      const lvl = cleared ? 0 : on;
+      const lvl = a.base.cleared || a.base.poi.power === false ? 0 : on;
       a.lensMat.emissiveIntensity = 0.05 + 1.15 * lvl;
       a.halo.material.opacity = lvl; a.halo.visible = lvl > 0.02;
       const d = Math.sqrt(a.c.distanceToSquared(g.camera.position));
