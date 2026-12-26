@@ -363,7 +363,7 @@ export class Mate extends Actor {
       return { x: c.x, z: c.z, trail: true };
     }
     let run = q; for (let i = 1; i < T.length; i++) run += Math.hypot(T[i].x - T[i - 1].x, T[i].z - T[i - 1].z);
-    if (run < 9 && d < 11) return null; // close enough behind
+    if (run < 9 && d < 11 && !(run > 2.5 && this.game.physics.flightAt(this.pos.x, this.pos.z, this.pos.y))) return null; // close enough behind (but he does not stop halfway up a flight of stairs)
     if (q < 0.6 && T.length > 1) { T.shift(); return { x: T[0].x, z: T[0].z, trail: true }; }
     return { x: c.x, z: c.z, trail: true };
   }

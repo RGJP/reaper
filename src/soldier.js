@@ -5,7 +5,7 @@
 //   combat   has been told, or can see, where the player is
 //   search   lost the player, combing the area
 // What one soldier knows reaches the others through their group (see campaign.js).
-import { LINK, below, inDen, onRoof } from './hollow.js';
+import { LINK, inDen, onRoof, under } from './hollow.js';
 import { SWIM, checkSwim, moveSwim, surge } from './swim.js';
 import * as THREE from 'three';
 import { Actor, GRAV } from './actor.js';
@@ -1022,7 +1022,7 @@ export class Soldier extends Actor {
     let { x, z } = go;
     let grid = go.direct ? null : C.gridAt(px, pz);
     if (grid && grid.low) { // two storeys: from the one to the other by way of the yard at the head of the ramp, which both know
-      const y = go.y ?? this.pos.y, me = this.game.world.below(this.pos), up = onRoof(px, this.pos.y, pz), to = below(x, y, z);
+      const y = go.y ?? this.pos.y, me = under(px, this.pos.y, pz), up = onRoof(px, this.pos.y, pz), to = under(x, y, z);
       if ((me && !to && onRoof(x, y, z)) || (to && up)) ({ x, z } = LINK); if ((me || to) && !up) grid = grid.low;
     }
     if (grid) {

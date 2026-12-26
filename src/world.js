@@ -2046,7 +2046,7 @@ export class World {
       let x = 0, y = 0, z = 0;
       for (const i of [i0, i1, i2]) { x += P[i * 3] + N[i * 3] * e; y += P[i * 3 + 1] + N[i * 3 + 1] * e; z += P[i * 3 + 2] + N[i * 3 + 2] * e; }
       x /= 3; y /= 3; z /= 3;
-      for (const h of hs) if (x > h.minX + 0.02 && x < h.maxX - 0.02 && z > h.minZ + 0.02 && z < h.maxZ - 0.02 && y > h.y0 && y < h.top && (!h.under || y < h.under(x, z))) { a[i0] = a[i1] = a[i2] = 1 + this.houses.indexOf(h); break; }
+      for (const h of hs) if (x > h.minX + 0.02 && x < h.maxX - 0.02 && z > h.minZ + 0.02 && z < h.maxZ - 0.02 && y > (h.over ?? h.y0) && y < h.top && (!h.under || y < h.under(x, z))) { a[i0] = a[i1] = a[i2] = 1 + this.houses.indexOf(h); break; }
     }
     // a face that shares corners with another room's, or with the outside: corners of its own, all three with its number (see surface.js)
     if (!I) return; const more = [], its = [];

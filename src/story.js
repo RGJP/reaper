@@ -210,7 +210,7 @@ export const SITES = {
   },
   [HOLLOW]: {
     tag: 'UNDERGROUND COMMAND BUNKER // SUNSCAR COAST', chief: 'Major Drago',
-    sit: 'A walled compound on a desert cape in the south-east, and most of it is under your feet. An air raid bunker was cut into the rock here decades ago. Corvane has reopened it: two operations rooms, an armoury, stores, bunks and a depot, five metres down along two tunnels. There are four ways in. The ramp behind the gate leads to the great doors, and everyone watches it. On the concrete roof there is a hut with stairs and a hooded air shaft with a ladder. In the cliff on the sea side, a smaller door opens towards the beach.',
+    sit: 'A walled compound on a desert cape in the south-east, and most of it is under your feet. An air raid bunker was cut into the rock here decades ago. Corvane has reopened it: two operations rooms, an armoury, stores, bunks and a depot, ten metres down along two tunnels. There are four ways in. The ramp behind the gate leads to the great doors, and everyone watches it. On the concrete roof there is a hut with two flights of stairs and a hooded air shaft with a long ladder. In the cliff on the sea side, a smaller door opens towards the beach.',
     tasks: {
       boss: ['Eliminate Major Drago', 'Runs Corvane\'s war from underground and has not been seen in daylight for a month. The command room is off the west tunnel, next to the main operations room.'],
       hack: ['Copy the war plans', 'On the console in the main operations room, at the north end of the bunker. They should say where the cargo in the depot came from, and who it was meant for.'],

@@ -23,7 +23,8 @@ export const ROOM_VERT_MAIN = `
   { vRoom = indoor; vec3 ro = modelMatrix[3].xyz;
     if (indoor < 0.5 && dot(ro, ro) > 0.01) { // a thing of its own (a man, a gun, a box on the floor): the building it stands in, if any
       ivec2 rc = ivec2((ro.xz + uRoomMapAt.x) * uRoomMapAt.y); if (rc.x >= 0 && rc.y >= 0 && rc.x < int(uRoomMapAt.z) && rc.y < int(uRoomMapAt.z)) { int id = int(texelFetch(uRoomMap, rc, 0).r * 255.0 + 0.5);
-        if (id > 0) { vec4 bb = texelFetch(uRooms, ivec2(0, id - 1), 0), fy = texelFetch(uRooms, ivec2(1, id - 1), 0); if (ro.x > bb.x && ro.x < bb.z && ro.z > bb.y && ro.z < bb.w && ro.y > fy.x - 1.0 && ro.y < fy.y) vRoom = float(id); } }
+        if (id > 0) { vec4 bb = texelFetch(uRooms, ivec2(0, id - 1), 0), fy = texelFetch(uRooms, ivec2(1, id - 1), 0); if (ro.y > fy.y && id > 1) { id--; bb = texelFetch(uRooms, ivec2(0, id - 1), 0); fy = texelFetch(uRooms, ivec2(1, id - 1), 0); } // (over that one: the room above it, if there is one, is the one before it)
+        if (ro.x > bb.x && ro.x < bb.z && ro.z > bb.y && ro.z < bb.w && ro.y > fy.x - 1.0 && ro.y < fy.y) vRoom = float(id); } }
     } }`;
 export const ROOM_FRAG = `
   uniform highp sampler2D uRooms; uniform sampler2D uRoomSh; uniform float uLampOn, uLampLow, uFolkN; uniform vec3 uDayIn; uniform vec4 uFolk[${PEOPLE}]; varying float vRoom;

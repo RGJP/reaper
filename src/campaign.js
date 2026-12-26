@@ -311,13 +311,14 @@ export class Campaign {
       // (a hut may have been built over a corner of a patrol's round: that corner is moved to the nearest open ground)
       b.loops = b.loops.map((loop) => loop.map((q) => this.openGround(q)));
       // a fifth of them stay away (FEWER), alike from the towers, the rounds and the posts; never the commander, his detail, the heavy or those on call
-      const loops = b.loops.slice(0, big ? 3 : small ? 1 : 2), is = (r) => b.posts.filter((p) => p.role === r).length, towers = is('sniper'), walkers = loops.length * 2 + (small ? 1 : 0), stand = Math.min(most, b.posts.length - towers - is('detail') - is('qrf'));
-      const all = towers + walkers + stand + is('detail') + is('qrf') + (b.boss ? (b.tasks.some((t) => t.kind === 'boss') ? 1 : 0) + (!small && !b.air ? 1 : 0) : 0), fromTowers = Math.round(towers * FEWER), fromRounds = Math.min(loops.length, Math.round(walkers * FEWER));
+      const loops = b.loops.slice(0, big ? 3 : small ? 1 : 2), is = (r) => b.posts.filter((p) => p.role === r).length, towers = is('sniper'), walkers = loops.length * 2 + (small ? 1 : 0), stand = Math.min(most, b.posts.length - towers - is('perch') - is('detail') - is('qrf'));
+      const all = towers + walkers + stand + is('perch') + is('detail') + is('qrf') + (b.boss ? (b.tasks.some((t) => t.kind === 'boss') ? 1 : 0) + (!small && !b.air ? 1 : 0) : 0), fromTowers = Math.round(towers * FEWER), fromRounds = Math.min(loops.length, Math.round(walkers * FEWER));
       const pick = (n, out) => new Set(Array.from({ length: Math.max(0, out) }, (_, i) => Math.floor(((i + 0.5) * n) / out))), noTower = pick(towers, fromTowers), noPost = pick(stand, all - Math.round(all * (1 - FEWER)) - fromTowers - fromRounds); let nth = 0;
       for (const p of b.posts) {
         if (p.role === 'sniper' && noTower.has(nth++)) continue;
         if (p.role === 'sniper') add('sniper', p, { type: 'tower', x: p.x, y: p.y, z: p.z, yaw: p.yaw, sweep: p.sweep, beat: p.beat });
-        else if (p.role === 'detail') add('rifle', p, { type: 'post', x: p.x, y: p.y, z: p.z, yaw: p.yaw, sweep: p.sweep }); // (the commander's own men)
+        else if (p.role === 'perch') add('rifle', p, { type: 'tower', x: p.x, y: p.y, z: p.z, yaw: p.yaw, sweep: p.sweep }); // (on a landing: he does not leave it)
+      else if (p.role === 'detail') add('rifle', p, { type: 'post', x: p.x, y: p.y, z: p.z, yaw: p.yaw, sweep: p.sweep }); // (the commander's own men)
         else if (p.role === 'qrf') b.qrf.push(add(b.qrf.length === 2 ? 'heavy' : 'rifle', p, { type: 'post', x: p.x, z: p.z, yaw: p.yaw, sweep: p.sweep }));
         else if (guards++ < most && !noPost.has(guards - 1)) add(guards % 4 === 3 ? 'scout' : 'rifle', p, { type: 'post', x: p.x, y: p.y, z: p.z, yaw: p.yaw, sweep: p.sweep });
       }
@@ -336,7 +337,7 @@ export class Campaign {
       }
     }
     // Who is posted in a bunker stays in it, whatever goes on over his head: each has a place there to make his stand (soldier.js holdDen)
-    for (const b of this.bases) if (b.stands) { const free = [...b.stands]; let n = 0; for (const s of b.group.members) { const at = s.slot.at; if (at.y === undefined || !inDen(at.x, at.y, at.z)) continue; let q = at; if (s !== b.commander && at.role !== 'detail' && below(at.x, at.y, at.z) && free.length) { let bd = 1e9; for (const f of free) { const d = Math.hypot(f.x - at.x, f.z - at.z); if (d < bd) { bd = d; q = f; } } free.splice(free.indexOf(q), 1); } s.den = { hard: s === b.commander || at.role === 'detail' || n++ % 2 === 0, post: { type: 'post', x: q.x, y: q.y, z: q.z, yaw: q.yaw, sweep: 0.45 } }; } }
+    for (const b of this.bases) if (b.stands) { const free = [...b.stands]; let n = 0; for (const s of b.group.members) { const at = s.slot.at; if (at.y === undefined || at.role === 'perch' || !inDen(at.x, at.y, at.z)) continue; let q = at; if (s !== b.commander && at.role !== 'detail' && below(at.x, at.y, at.z) && free.length) { let bd = 1e9; for (const f of free) { const d = Math.hypot(f.x - at.x, f.z - at.z); if (d < bd) { bd = d; q = f; } } free.splice(free.indexOf(q), 1); } s.den = { hard: s === b.commander || at.role === 'detail' || n++ % 2 === 0, post: { type: 'post', x: q.x, y: q.y, z: q.z, yaw: q.yaw, sweep: 0.45 } }; } }
     for (const b of this.bases) for (const s of b.group.members) if (b.cleared || this.secured(b, s)) s.gone = true;
     // patrols along the roads between bases
     const roads = g.world.roads.filter((r) => Math.hypot(r.pts[0][0] - r.pts[1][0], r.pts[0][1] - r.pts[1][1]) > 90);
