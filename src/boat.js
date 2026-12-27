@@ -208,6 +208,15 @@ export class Boat {
     if (this.dead) return; const g = this.game, pl = g.player, m = this.mesh; this.dead = true; this.deadAt = g.time;
     shatter(m.root, _g.copy(from || this.pos).setY(this.level + 0.2), { keep: 0, pieces: 40, force: 1.8 }); m.root.visible = false; this.vel.set(0, 0, 0); this.speed = this.gas = this.turn = this.steer = 0;
     if (pl.ride === this) { pl.dismount(); pl.takeRaw(9999, 'blast'); }
+<<<<<<< HEAD
+=======
+    if (this.manned) { for (const m of this.patrol.men) if (m.alive) m.takeDamage(9999, pl, false, this.pos.clone(), 'blast'); if (this.manned) this.patrol.lost(); }
+  }
+  // The helicopter's guns: a burst of them that finds the boat and it goes up, petrol and all.
+  strike(p) {
+    if (this.dead || this.game.player.ride === this || Math.hypot(p.x - this.pos.x, p.z - this.pos.z) > 3 || Math.abs(p.y - this.level) > 1.6 || (this.holes = (this.holes || 0) + 1) < 12) return;
+    this.holes = 0; this.wreck(p); this.game.campaign.explode(this.pos.clone().setY(this.level + 0.5), 6, 200);
+>>>>>>> 584f3f60c11bfe5e38aa371c4fec0147cad3ea9c
   }
   // Another one is moored where it lay, once he is well away and some time has gone by.
   renew() {
