@@ -38,7 +38,7 @@ function shellCrate(k, i) {
   for (const x of [-0.1, 0.62, -0.62].slice(0, 1 + (i % 3))) { box(k, COL.greyDark, 0.028, 0.004, 0.8, x, 0.462, 0); for (const s of [-1, 1]) box(k, COL.greyDark, 0.028, 0.45, 0.004, x, 0.24, s * 0.401); } // banding
 }
 export function ammoPile() {
-  const g = grp(), at = [[-0.75, 0, 0, 0.1], [0.75, 0, 0.1, -0.06], [-0.7, 0, 1.0, 0], [0.8, 0, 1.1, 0.12], [-0.4, 0.485, 0.3, 0.3], [0.7, 0.485, 0.6, -0.1], [0, 0.97, 0.5, 0.05]];
+  const g = grp(), at = [[-0.75, 0, 0, 0.1], [0.75, 0, 0.1, -0.06], [-0.7, 0, 1.0, 0], [0.8, 0, 1.1, 0.12], [-0.65, 0.485, 0.3, 0.12], [0.8, 0.485, 0.6, -0.1], [0, 0.97, 0.5, 0.05]];
   at.forEach(([x, y, z, r], i) => { const k = grp(); k.position.set(x, y, z - 0.5); k.rotation.y = r; g.add(k); shellCrate(k, i); });
   return g;
 }

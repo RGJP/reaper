@@ -53,7 +53,7 @@ const DRAG = { walk: 2.9, reach: 0.42, back: 0.5 };
 export const LADDER = { d: 0.42, gap: 0.4, speed: 1.75, fast: 2.6, slide: 5.2 }; // stand-off from the rungs, rung spacing, climb speeds, and down the rails
 const JUMP = 5.4;
 
-const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3(), _t = new THREE.Vector3(); const _wp = new THREE.Vector3();
+const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3(), _t = new THREE.Vector3(); const _wp = new THREE.Vector3(), _qs = new THREE.Quaternion();
 const UP = new THREE.Vector3(0, 1, 0), _ro = new THREE.Vector3(), _rd = new THREE.Vector3();
 
 
@@ -84,6 +84,7 @@ export function buildNods() {
   return hinge;
 }
 
+const _tip = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1);
 export class Player extends Actor {
   constructor(game) {
     super(game, { name: 'You', outfit: PLAYER_OUTFIT, isPlayer: true });
@@ -158,7 +159,7 @@ export class Player extends Actor {
     if (this.riding) this.dismount();
     this.pos.set(x, y, z); this.vel.set(0, 0, 0);
     this.yaw = this.bodyYaw = yaw; this.pitch = -0.05;
-    this.chute = null; if (this.canopy) this.canopy.visible = false;
+    if (this.chute) this.game.audio.setWind(0); this.chute = null; this.animState.limp = false; if (this.canopy) this.canopy.visible = false;
     this.alive = true; this.mode = 'ground'; this.health = 100; this.shield = 100; this.wounds = 0; this.legT = 0; this.deadT = 0;
     endSwim(this); this.crouch = this.prone = false; this.vault = null; this.reloadT = this.useT = this.adsT = 0; this.bloom = 0; this.camYawDeath = 0; this.hurtAt = this.attackedAt = -99;
     this.finisher = null; this.climb = null; this.drag = null; this.coinAim = this.fragAim = false; this.rest = null; this.restReload = false;
@@ -217,7 +218,7 @@ export class Player extends Actor {
   // Enemy fire is toned down by the difficulty setting.
   takeDamage(amount, attacker, head, origin, cause) {
     if (this.under && attacker !== this && cause !== 'blast') return { shield: false, killed: false }; // a round breaks up in the first of the water
-    if (this.god) { if (attacker && attacker !== this) this.attackedAt = this.game.time; return { shield: false, killed: false }; } // dev: invincible
+    if (this.god || this.spared) { if (attacker && attacker !== this) this.attackedAt = this.game.time; return { shield: false, killed: false }; } // dev: invincible
     // in the helicopter the airframe stops most of what is fired at it
     if (this.riding && this.ride.heli) { this.ride.hit(amount * 0.5); amount *= 0.25; }
     // damage is only damage: no bleeding, no limp. A field dressing puts it all back.
@@ -256,7 +257,7 @@ export class Player extends Actor {
     if (this.drag) this.dropBody(); this.letGo();
     if (this.swimK > 0 || this.swimming) endSwim(this); // (hauled himself in over the side)
     this.riding = true; b.rider = this; this.climb = null;
-    this.crouch = this.prone = false; this.vault = null; this.reloadT = 0; this.useT = 0; this.interactT = 0;
+    this.crouch = this.prone = false; this.vault = null; this.reloadT = 0; this.useT = 0; this.interactT = 0; this.mountedAt = this.game.time; if (b.boat) { this.toGun(); this.animState.psi = 0; this.equip = 0; this.upTill = -9; }
     this.game.audio.bikeSpawn(true, !!(b.car || b.heli || b.boat));
   }
   dismount() {
@@ -269,12 +270,12 @@ export class Player extends Actor {
       const x = b.pos.x - rx * s * 1.75, z = b.pos.z - rz * s * 1.75, W = g.world, y = W.heightAt(x, z); if (placed || g.physics.blockedAt(x, z, Math.max(y, b.level - 1), this.radius)) continue;
       this.pos.set(x, Math.max(y, b.level - 1.12), z); placed = true;
     }
-    else for (const s of [1, -1]) {
+    else if (!placed) for (const s of [1, -1]) {
       const off = b.heli ? 2.4 : b.car ? 1.9 : 1.1, x = b.pos.x - rx * s * off, z = b.pos.z - rz * s * off;
       const y = g.physics.groundAt(x, z, b.pos.y + 1.2, 0.3);
       if (Math.abs(y - b.pos.y) < 1.5 && !g.physics.blockedAt(x, z, y, this.radius)) { this.pos.set(x, y, z); placed = true; break; }
     }
-    if (!placed) this.pos.copy(b.pos).setY(b.pos.y + (b.car ? 2.3 : 1.2));
+    if (!placed) { this.pos.copy(b.pos).setY(b.pos.y + (b.car && !b.heli ? 2.3 : 1.2)); if (b.heli) { this.pos.x -= rx * 2.6; this.pos.z -= rz * 2.6; } } // (killed at the controls high up: out of the door, not onto the rotor)
     this.vel.set(b.vel.x * 0.3, 0, b.vel.z * 0.3);
     this.model.body.rotation.set(0, 0, 0);
     this.animState.riding = false; this.animState.seat = null;
@@ -298,7 +299,7 @@ export class Player extends Actor {
     if (this.drag) this.dropBody(); this.letGo(); g.recon.recall(); endSwim(this); if (this.canopy) this.canopy.drop = undefined;
     this.finisher = this.climb = this.vault = this.rest = this.task = null; this.coinAim = this.fragAim = false; this.reloadT = this.useT = this.adsT = this.touchT = 0;
     // (a roof will do to land on; not a tree, a rock or the top of a wall: then it is the open ground right beside it)
-    const c = P.blockedAt(x, z, W.heightAt(x, z), 0.4); if (c && (c.type !== 'box' || Math.min(c.maxX - c.minX, c.maxZ - c.minZ) < 1.5)) ({ x, z } = g.campaign.openGround({ x, z }));
+    const c = P.blockedAt(x, z, W.floorAt(x, z), 0.4); if (c && (c.type !== 'box' || Math.min(c.maxX - c.minX, c.maxZ - c.minZ) < 1.5)) ({ x, z } = g.campaign.openGround({ x, z }));
     // straight over the very spot, to the metre: where he asked to be is where the map shows him, and where he lands
     this.dropTo = { x, z }; this.pos.set(x, Math.max(P.groundAt(x, z, 1e4), W.waterLevel(x, z)) + 200, z); this.yaw = this.bodyYaw = this.chuteYaw = Math.atan2(x, z); this.vel.set(0, -5, 0);
     this.pitch = -0.35; // (looking inland, and down)
@@ -354,15 +355,29 @@ export class Player extends Actor {
     }
   }
   dropCanopy() { if (this.canopy) this.canopy.drop = 0; }
-  // the canopy over the head, opening out; on landing it sags forward to the ground, empties, and is gone into it
+  // Killed off the ground (in a jump, on a ladder, out of a helicopter) he drops. Under an open canopy he hangs limp in the harness
+  // and drifts down with it, and only falls over once his boots touch.
+  fallDead(dt) {
+    const g = this.game, P = g.physics, W = g.world, p = this.pos, v = this.vel, hung = this.chute === 'open'; if (this.chute === 'fall') { this.chute = null; g.audio.setWind(0); }
+    const low = Math.max(P.groundAt(p.x, p.z, p.y + 0.5, 0.2), W.waterLevel(p.x, p.z, p.y) - 0.5); this.animState.chute = this.chute; this.animState.limp = hung;
+    if (p.y > low + 0.06) {
+      this.height = 1.8; this.deadT = hung ? 0 : Math.min(this.deadT, 2);
+      if (hung) { this.mode = 'ground'; this.chuteT += dt; this.toggles = null; this.pitch = damp(this.pitch, -0.9, 3, dt); this.chutePitch = damp(this.chutePitch, 0, 2, dt); this.chuteBank = damp(this.chuteBank, 0, 2, dt); v.x = damp(v.x, -Math.sin(this.chuteYaw) * 5, 1, dt); v.z = damp(v.z, -Math.cos(this.chuteYaw) * 5, 1, dt); v.y = damp(v.y, -6, 2, dt); }
+      else v.y = Math.max(v.y - GRAV * dt, -55);
+      const vy = v.y; P.moveCharacter(this, dt); if (!this.onGround && p.y > low + 0.06) return; if (vy < -4) g.audio.land();
+    }
+    if (hung) { this.dropCanopy(); this.chute = this.animState.chute = null; this.animState.limp = false; this.mode = 'dead'; this.deadT = 0; g.audio.setWind(0); }
+    v.set(0, 0, 0);
+  }
+  // the canopy over the head, opening out; on landing it glides down behind him, empties, and is slowly gone into the ground
   updateCanopy(dt) {
     if (!this.canopy && this.chute !== 'open') return;
     if (!this.canopy) { this.canopy = makeCanopy(); this.game.scene.add(this.canopy); }
     const c = this.canopy;
-    const u = c.userData; u.shade(this.game.weather.light ?? 1); wind.time.value = this.game.time % 1000;
+    const P0 = wind.pull.value, u = c.userData; u.shade(this.game.weather.light ?? 1); wind.time.value = this.game.time % 1000;
     if (this.chute === 'open') {
       const o = Math.min(1, this.chuteT / 1.4), e = 1 - (1 - o) ** 3, k = Math.min(1, dt * 5), P = wind.pull.value;
-      c.visible = u.lines.visible = u.slider.visible = u.risers.visible = true; c.drop = undefined;
+      c.visible = u.lines.visible = u.slider.visible = u.risers.visible = true; u.lines.material.opacity = 0.75; c.drop = undefined;
       c.rotation.set(this.chutePitch, this.chuteYaw, this.chuteBank, 'YXZ');
       c.scale.set(0.15 + 0.85 * e, 0.3 + 0.7 * o, 0.3 + 0.7 * e);
       { const up = 1.48 * (1 - c.scale.y), l = Math.sin(this.chuteBank) * up; c.position.set(this.pos.x - Math.cos(this.chuteYaw) * l, this.pos.y + Math.cos(this.chuteBank) * up, this.pos.z + Math.sin(this.chuteYaw) * l); } // (it opens out from his shoulders, not from his feet)
@@ -370,13 +385,21 @@ export class Player extends Actor {
       u.slider.position.y = 5.4 - 2.85 * Math.min(1, this.chuteT / 1.9) ** 2; // down the lines as the cells fill
       P.x += ((this.toggles ? this.toggles[0] : 0) - P.x) * k; P.y += ((this.toggles ? this.toggles[1] : 0) - P.y) * k;
     } else if (c.drop !== undefined && c.visible) { u.skin.castShadow = true;
-      // it falls ahead of him, onto the lie of the ground there, the air goes out of it, and it sinks away
-      if (!c.drop) { const W = this.game.world, y = this.chuteYaw, d = 6; c.lie = Math.asin(Math.max(-0.7, Math.min(0.7, (W.heightAt(c.position.x - Math.sin(y) * d, c.position.z - Math.cos(y) * d) - c.position.y) / d))); c.foot = c.position.y; }
-      c.drop += dt;
-      const t = Math.min(1, c.drop / 1.5), gone = Math.max(0, Math.min(1, (c.drop - 1.7) / 1.6));
-      c.rotation.set((-1.5 + c.lie) * t * t + (this.chutePitch || 0) * (1 - t), this.chuteYaw, this.chuteBank * (1 - t), 'YXZ');
-      c.scale.set(1 - 0.12 * t, 1 - 0.1 * t, 1 - 0.72 * t - 0.2 * gone); c.position.y = c.foot - gone * gone * 1.3;
-      u.slider.visible = u.risers.visible = false; u.lines.visible = t < 0.75; // he is out of the harness
+      // Let go of, it drifts back over his shoulders and down behind him, nose a little up, and settles on the lie of the ground
+      // there; the air goes out of it, and it sinks slowly away. It is led by a point under its middle, as high as its tips.
+      const W = this.game.world, y = this.chuteYaw, fx = -Math.sin(y), fz = -Math.cos(y);
+      if (!c.drop) {
+        const G = this.game.physics, BACK = 6.8, x = this.pos.x - fx * BACK, z = this.pos.z - fz * BACK, h = W.heightAt(x, z), sea = W.waterLevel(x, z), floor = Math.max(G.groundAt(x, z, this.pos.y + 4), sea);
+        const lie = (dx, dz) => (floor > h + 0.3 ? 0 : Math.max(-0.6, Math.min(0.6, Math.atan((W.heightAt(x + dx, z + dz) - W.heightAt(x - dx, z - dz)) / 3)))); // (flat on a roof or on water)
+        c.lie = lie(fx * 1.5, fz * 1.5); c.lean = lie(-fz * 1.5, fx * 1.5); c.from = _tip.set(0, 4.4, 0.45).multiply(c.scale).applyQuaternion(c.quaternion).add(c.position).clone(); c.to = new THREE.Vector3(x, floor + 0.04, z); c.was = c.scale.clone();
+      }
+      c.drop += dt; P0.x *= 1 - Math.min(1, dt * 2); P0.y *= 1 - Math.min(1, dt * 2);
+      const soft = (a, b) => { const q = Math.max(0, Math.min(1, (c.drop - a) / (b - a))); return q * q * (3 - 2 * q); }, k = Math.min(1, c.drop / 2.3), flat = soft(1.7, 3.5), gone = Math.max(0, Math.min(1, (c.drop - 3.8) / 4));
+      c.rotation.set((this.chutePitch || 0) * (1 - k) + 0.45 * Math.sin(Math.PI * k) + c.lie * k * k, y, this.chuteBank * (1 - k) + c.lean * k * k, 'YXZ');
+      c.scale.set(1 + 0.03 * flat, 1 - 0.9 * flat, 1 - 0.05 * flat).multiply(_tip.copy(c.was).lerp(_one, k));
+      c.position.lerpVectors(c.from, c.to, soft(0, 2.3)); c.position.y = c.from.y + (c.to.y - c.from.y) * k * k * (2 - k) - gone * 0.38;
+      c.position.sub(_tip.set(0, 4.4, 0.45).multiply(c.scale).applyQuaternion(c.quaternion));
+      u.slider.visible = u.risers.visible = false; u.lines.material.opacity = 0.75 * (1 - soft(0.1, 0.9)); u.lines.visible = c.drop < 0.9; // he is out of the harness
       if (gone >= 1) { c.visible = false; c.drop = undefined; }
     } else if (!this.chute) c.visible = false;
   }
@@ -385,34 +408,81 @@ export class Player extends Actor {
     b.update(dt, input);
     if (this.ride !== b) return; // the vehicle threw us out (a wreck): we are on foot again
     this.pos.copy(b.pos); this.vel.copy(b.vel); this.onGround = b.onGround;
-    this.adsT = damp(this.adsT, 0, 14, dt);
+    if (!b.boat) this.adsT = damp(this.adsT, 0, 14, dt);
     this.sprinting = false; this.crouch = this.prone = false; this.height = 1.8; this.bodyYaw = this.yaw; this.lag.set(0, 0, 0); this.lean = this.leanOff = 0; this.eyeCur = 1.65;
-    g.hud.prompt(b.heli ? null : Math.abs(b.speed) < 4 ? `<b>E</b> Get ${b.car || b.boat ? 'out' : 'off'}` : null);
+    g.hud.prompt(b.heli ? null : Math.abs(b.speed) < 4 && !(this.adsT > 0.4) ? `<b>E</b> Get ${b.car || b.boat ? 'out' : 'off'}` : null);
     g.hud.progress(null);
     if (!b.heli) g.audio.setEngine(b.boat ? Math.abs(b.speed) / 20 : Math.abs(b.speed) / 32, b.boat ? Math.abs(b.gas) : input.down('KeyW') ? 1 : 0, b.car ? 'car' : b.boat ? 'boat' : 'bike');
     g.loot.autoPickup(this);
     this.animState.riding = true; this.animState.steer = b.steer;
-    this.animState.weapon = 'none';
-    this.setHeld(null);
+    if (b.boat) this.atHelm(dt, input); else { this.animState.weapon = 'none'; this.setHeld(null); }
     this.updateModel(dt);
     this.animState.seat = b.heli ? 'heli' : b.boat ? 'helm' : b.car ? 'car' : null;
     if (b.heli || b.car || b.boat) b.seatRider(this.model, this.animState); else placeRider(b, this.model);
-<<<<<<< HEAD
-    this.updateCamera(dt);
-    if (input.hit('KeyE')) {
-      if (b.heli && !b.landed && b.pos.y - g.world.heightAt(b.pos.x, b.pos.z) > 2) this.bail();
-=======
     this.updateCamera(dt); if (b.heli) b.shoot(dt);
     if (input.hit('KeyE') && (TOUCH || !(this.adsT > 0.4))) { // (E with the sights up is for leaning, on foot: nobody means to go over the side with it)
       if (b.heli && !b.landed && b.pos.y - g.world.floorAt(b.pos.x, b.pos.z, b.pos.y) > 2) this.bail();
->>>>>>> 584f3f60c11bfe5e38aa371c4fec0147cad3ea9c
       else this.dismount(); // at speed too: bailing out of a bike or a car is allowed
+    }
+  }
+
+  // Sat on the side of a boat that he is steering: one hand for the tiller, the other for a gun; both for the gun while he aims it.
+  get aboard() { return !!this.riding && !!this.ride && !!this.ride.boat && !this.ride.dead; }
+  atHelm(dt, input) {
+    const g = this.game, b = this.ride, s = this.animState, gunAt = (i) => !!this.inv[i - 1] && this.inv[i - 1].kind === 'weapon';
+    SLOT_KEYS.forEach((k, i) => { if (input.hit(k) && i < SLOTS) { if (gunAt(i + 1)) this.select(i + 1); else g.hud.toast('Only guns can be used in the boat', 1.6); } });
+    if (input.wheel) for (let i = this.sel, n = 0; n < SLOTS; n++) { i = (i - 1 + (input.wheel > 0 ? 1 : -1) + SLOTS) % SLOTS + 1; if (gunAt(i)) { this.select(i); break; } }
+    const seat = b.mesh.cab.seats[0]; seat.updateWorldMatrix(true, false); seat.localToWorld((this.seatEye || (this.seatEye = new THREE.Vector3())).set(0, 1.1, -0.06)); // (his eyes, wherever the sea has put them)
+    this.gunOnly(dt, input); this.stepFlip(dt); const held = this.held(), gun = !!held && held.kind === 'weapon'; if (gun) this.lastGun = this.sel;
+    const snap = s.snap = g.time < this.upTill && !this.fp, up = this.adsT > 0.15 || g.time - this.lastShot < 1.2 || g.time < this.upTill || this.reloadT > 0; this.ready = damp(this.ready, gun && up ? 1 : 0, snap ? 60 : 10, dt);
+    // Which way the gun points, as he sits there on a boat that pitches and turns. He faces the bow; to aim he comes round on his seat,
+    // boots inboard, as far as looking astern, and only twists the rest of the way: never more than to his side.
+    const cp = Math.cos(this.pitch); seat.getWorldQuaternion(_qs).invert(); _d.set(-Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp).applyQuaternion(_qs);
+    const a = Math.atan2(-_d.x, -_d.z), was = s.psi || 0, miss = (q) => Math.abs(q - clamp(q, 0, Math.PI)) + 0.1 * Math.abs(clamp(q, 0, Math.PI) - was), way = miss(a) <= miss(a + Math.PI * 2) ? a : a + Math.PI * 2;
+    s.psi = damp(was, clamp(way, 0, Math.PI) * clamp(this.ready * 1.5, 0, 1), snap ? 26 : 9, dt); this.look = angleWrap(a - s.psi); this.seatPitch = Math.asin(clamp(_d.y, -1, 1));
+    s.weapon = gun ? 'rifle' : 'none'; if (gun) this.setHeld('rifle', held); else this.setHeld(null); this.poseGun(held, b.level - 1.5);
+    if (this.swapOf !== held) { this.swapOf = held; this.equip = 0; } s.equip = this.equip = Math.min(1, this.equip + dt / 0.38);
+    s.ready = this.ready; s.sprint = s.prone = s.throwing = false; s.use = s.vault = s.climb = s.rim = null; s.knife = s.grab = s.drag = s.turn = s.land = s.touchdown = 0;
+  }
+  // The gun he holds, its parts where they belong: the slide or the bolt, the magazine on its way out or in. (floor: what a dropped one falls to)
+  poseGun(held, floor) {
+    const g = this.game, gs = this.gunState; gs.shot = this.shotWith === held ? g.time - this.lastShot : 9; gs.reload = this.reloadT > 0 && held && held.kind === 'weapon' ? clamp(1 - this.reloadT / WEAPONS[held.id].reload, 0, 1) : -1; if (!this.gun) return;
+    this.gun.magState = this.magState(); this.gun.pose(gs.reload, gs.shot, gs.empty); this.gun.setSuppressed(this.suppressed);
+    const drop = this.gun.takeDrop(); if (drop) g.effects.dropMag(drop, floor ?? g.physics.groundAt(drop.pos.x, drop.pos.z, this.pos.y + 1, 0.1));
+  }
+
+  // Swimming takes both hands, and his guns are away. Under water there is one he can use: the pistol comes to hand by itself, and as he
+  // comes up what he had before.
+  get pistolAt() { return this.inv.findIndex((it) => it && it.id === 'pistol') + 1; }
+  handsWet(dt, input) {
+    const g = this.game, B = g.world.berth, N = g.world.lab, i = this.under ? this.pistolAt : 0; this.task = null; this.useT = this.interactT = 0; this.coinAim = this.fragAim = false;
+    const job = !!(this.under && B && B.use(this, dt, input)) || !!(N && N.use(this, dt, input)); if (!job) { g.hud.prompt(null); g.hud.progress(null); this.toBoat(input); }
+    if (i && this.sel !== i) { if (this.dryGun === undefined) this.dryGun = this.sel; else g.hud.toast('Only the pistol works under water', 1.8); this.select(i); } else if (i && this.dryGun === undefined) this.dryGun = i;
+    this.busyWet = job && input.down('KeyE') || !!this.grip && g.time - this.grip.at < 0.1 || g.time - (this.workAt ?? -9) < 0.1;
+    if (i && !this.busyWet) this.gunOnly(dt, input);
+    else { this.adsT = damp(this.adsT, 0, 16, dt); this.reloadT = 0; this.fireCd = Math.max(this.fireCd, 0.25); this.bloom = 0; this.flip = null; this.pull = false; }
+  }
+  // drawn, under water: only while he uses it, his arms are for swimming the rest of the time
+  get wetGun() { return this.under && this.sel === this.pistolAt && !this.busyWet && this.mode === 'ground' && !this.finisher && (this.adsT > 0.1 || this.reloadT > 0 || this.pull || this.ready > 0.03 || this.game.time < this.upTill); }
+
+  // Beside a wall the edge of the picture would cut into it and show what is behind: the camera keeps this far off anything upright
+  offWall(c, m = 0.23) {
+    const P = this.game.physics, x0 = c.x, z0 = c.z;
+    for (let k = 0; k < 3; k++) {
+      let moved = false;
+      for (const q of P.query(c.x - m, c.z - m, c.x + m, c.z + m)) {
+        if (!q.alive || q.kind === 'vehicle' || q.shape || q.tread || (q.type !== 'box' && q.type !== 'cyl') || c.y < q.minY - 0.1 || c.y > q.maxY + 0.1) continue;
+        const box = q.type === 'box', dx = c.x - (box ? clamp(c.x, q.minX, q.maxX) : q.x), dz = c.z - (box ? clamp(c.z, q.minZ, q.maxZ) : q.z), d = Math.hypot(dx, dz), to = box ? m : q.r + m;
+        if (d < 1e-4 && k) { c.x = x0; c.z = z0; return; } // (no room for it there: as it was)
+        if (d < 1e-4 || d >= to) continue; c.x += dx / d * (to - d); c.z += dz / d * (to - d); moved = true;
+      }
+      if (!moved) return;
     }
   }
 
   // Eye height, easing between standing, crouched and prone, and shifted by leaning.
   get eyeY() { return this.eyeCur; }
-  eye(out) { return out.set(this.pos.x + Math.cos(this.yaw) * this.leanOff, this.pos.y + this.eyeCur - Math.abs(this.leanOff) * 0.12, this.pos.z - Math.sin(this.yaw) * this.leanOff); }
+  eye(out) { return this.aboard && this.seatEye ? out.copy(this.seatEye) : out.set(this.pos.x + Math.cos(this.yaw) * this.leanOff, this.pos.y + this.eyeCur - Math.abs(this.leanOff) * 0.12, this.pos.z - Math.sin(this.yaw) * this.leanOff); }
 
   held() { return this.inv[this.sel - 1]; }
   // Hurt, with a dressing left, and both hands free to put it on: the INJURED tag can be held (hud.js, touch.js).
@@ -676,8 +746,8 @@ export class Player extends Actor {
   // Shooting without the sights: over his shoulder there is a small white dot in the middle of the picture (hud.js), and the round goes
   // exactly there. True whenever he could fire that way.
   get overShoulder() {
-    const h = this.held(); return this.alive && this.mode === 'ground' && !this.riding && !this.chute && !this.fp && !!h && h.kind === 'weapon' && !this.vault && !this.climb && !this.rest && !this.finisher && !this.drag && !this.hostage && !this.dressing && !this.fragAim
-      && !this.under && !(this.swimK > 0) && !this.game.recon.drone.on && !this.game.hud.mapOpen;
+    const h = this.held(); return this.alive && this.mode === 'ground' && (!this.riding || this.aboard) && !this.chute && !this.fp && !!h && h.kind === 'weapon' && !this.vault && !this.climb && !this.rest && !this.finisher && !this.drag && !this.hostage && !this.dressing && !this.fragAim
+      && (this.under ? h.id === 'pistol' && !this.busyWet : !(this.swimK > 0)) && !this.game.recon.drone.on && !this.game.hud.mapOpen;
   }
   currentSpread() {
     const held = this.held();
@@ -712,7 +782,7 @@ export class Player extends Actor {
         if (r.from) { const u = clamp(r.t / 0.5, 0, 1), q = u * u * (3 - 2 * u); this.pos.x = lerp(r.from.x, r.seat.x, q); this.pos.z = lerp(r.from.z, r.seat.z, q); this.yaw = lerp(r.from.yaw, r.yaw, q); this.vel.x = this.vel.z = 0; } } // round to the fire and down onto it
     }
     if (!this.alive || this.riding) endSwim(this);
-    if (!this.alive) { this.letGo(); if (this.drag) this.dropBody(); this.finisher = null; this.climb = null; this.animState.climb = null; this.animState.grab = 0; this.prone = this.animState.prone = false; this.vault = null; this.model.body.rotation.x = this.model.body.rotation.z = 0; if (this.riding) this.dismount(); this.vel.set(0, 0, 0); this.updateModel(dt); this.updateCamera(dt); return; }
+    if (!this.alive) { this.letGo(); if (this.drag) this.dropBody(); this.finisher = null; this.climb = null; this.animState.climb = null; this.animState.grab = 0; this.prone = this.animState.prone = false; this.vault = null; this.model.body.rotation.x = this.model.body.rotation.z = 0; if (this.riding) this.dismount(); this.fallDead(dt); this.updateModel(dt); this.updateCanopy(dt); this.updateCamera(dt); return; }
 
     // the tactical map open: the mouse moves the map instead of the view
     if (this.game.hud.mapOpen) { this.game.hud.map.steer(input); input.dx = input.dy = 0; input.mouse.l = input.mouse.r = false; input.mPressed.l = input.mPressed.r = false; }
@@ -739,7 +809,7 @@ export class Player extends Actor {
     // leaning round corners while aiming; otherwise Q swaps shoulders
     const aiming = this.adsT > 0.4 && this.mode === 'ground' && !this.vault;
     if (input.hit('KeyQ') && !aiming && this.mode === 'ground') this.side *= -1;
-    this.leanWant = aiming && !this.prone ? (input.down('KeyE') ? 1 : 0) - (input.down('KeyQ') ? 1 : 0) : 0;
+    this.leanWant = aiming && !this.prone && !this.riding && !this.under ? (input.down('KeyE') ? 1 : 0) - (input.down('KeyQ') ? 1 : 0) : 0;
     this.lean = damp(this.lean, this.leanWant, 11, dt);
     let off = this.lean * 0.45;
     if (Math.abs(off) > 0.02) { // not through walls
@@ -761,8 +831,9 @@ export class Player extends Actor {
       this.dazeShown = b > 0.05;
       if (b > 0.05) { this.yaw += Math.sin(g.time * 1.7) * dt * 0.06 * b; this.pitch += Math.sin(g.time * 1.3 + 1) * dt * 0.04 * b; }
     }
-    if (this.riding) { this.updateRiding(dt, input); return; }
+    if (this.riding) { this.dryGun = undefined; this.updateRiding(dt, input); return; }
 
+    if (!this.under && this.dryGun !== undefined) { if (this.sel === this.pistolAt) this.select(this.dryGun); this.dryGun = undefined; } // (up again: back to the gun he had)
     if (this.finisher) this.updateFinisher(dt);
     const free = this.mode === 'ground' && !this.finisher;
     // ---- inventory / mode selection ----
@@ -786,7 +857,7 @@ export class Player extends Actor {
 
     if (free && this.chute) this.updateChute(dt, input);
     else if (free) {
-      if (!this.climb) this.updateStance(dt, input, f > 0 && ml > 0);
+      if (!this.climb) this.updateStance(dt, input, f > 0 && ml > 0, ml > 0);
       const inWater = g.world.inWater(this.pos.x, this.pos.z, this.pos.y);
       const lad = this.climb ? null : !this.vault && this.ladderToMount(mx, mz, f > 0 && ml > 0);
       if (lad) this.mountLadder(lad);
@@ -796,7 +867,7 @@ export class Player extends Actor {
       else if (checkSwim(this, g.world, g.physics)) this.swim(dt, input, mx, mz, ml > 0, f, fx, fz);
       else {
         if (inWater && this.crouch) { // no lying or crouching with his head under
-          const d = g.world.waterLevel(this.pos.x, this.pos.z) - this.pos.y; if (d > 0.35) this.prone = false; if (d > 0.7) this.crouch = false;
+          const d = g.world.waterLevel(this.pos.x, this.pos.z, this.pos.y) - this.pos.y; if (d > 0.35) this.prone = false; if (d > 0.7) this.crouch = false;
         }
         this.steer(dt, mx, mz, ml > 0, f, inWater);
         this.vel.y -= GRAV * dt;
@@ -813,7 +884,8 @@ export class Player extends Actor {
         }
         this.height = this.prone ? 0.8 : this.crouch ? 1.3 : 1.8;
         const vyBefore = this.vel.y, wasG = this.onGround, yBefore = this.pos.y;
-        g.physics.moveCharacter(this, dt); if (this.onGround && wasG) { const up = this.pos.y - yBefore; if (Math.abs(up) > 0.05 + Math.hypot(this.vel.x, this.vel.z) * dt && Math.abs(up) < 0.6) this.hop = clamp((this.hop || 0) - up, -0.6, 0.6); } // up or down a step: the view follows in its own time if (this.prone && this.model.flatK > 0.5) clearFlat(this, dt, g.physics);
+        g.physics.moveCharacter(this, dt); if (this.onGround && wasG) { const up = this.pos.y - yBefore; if (Math.abs(up) > 0.05 + Math.hypot(this.vel.x, this.vel.z) * dt && Math.abs(up) < 0.6) this.hop = clamp((this.hop || 0) - up, -0.6, 0.6); } // up or down a step: the view follows in its own time
+        if (this.prone && this.model.flatK > 0.5) clearFlat(this, dt, g.physics);
         if (this.onGround && !wasG) {
           if (vyBefore < -15) this.takeRaw(Math.round((-vyBefore - 15) * 7), 'fall');
           if (vyBefore < -8) g.campaign.noise(this.pos, 10);
@@ -826,7 +898,7 @@ export class Player extends Actor {
         this.wasWet = inWater;
         const sp = Math.hypot(hs, Math.abs(this.vel.y));
         if (inWater && sp > 1.2) {
-          const at = _wp.set(this.pos.x, g.world.waterLevel(this.pos.x, this.pos.z), this.pos.z);
+          const at = _wp.set(this.pos.x, g.world.waterLevel(this.pos.x, this.pos.z, this.pos.y), this.pos.z);
           g.audio.splash(at, clamp(sp / 7, 0.25, 1)); if (g.effects) g.effects.wallow(at, clamp((Math.abs(this.vel.y) - 1) / 7, 0, 1)); g.campaign.noise(at, sp > 6 ? 18 : 9);
         }
       }
@@ -853,7 +925,7 @@ export class Player extends Actor {
     const lc = this.climb;
     this.animState.climb = lc && free ? { base: lc.l.rung0 - this.pos.y, gap: LADDER.gap, d: LADDER.d, move: lc.move ? lc.move.t : 1, v: lc.v, slide: lc.slide || 0 } : null;
     const wet = this.swimK > (this.swimming ? 0.12 : 0.3); // both hands are for swimming: the gun is away, and comes out again as he stands up
-    if (wet && free) { this.task = null; this.adsT = damp(this.adsT, 0, 16, dt); this.reloadT = this.useT = this.interactT = 0; this.fireCd = Math.max(this.fireCd, 0.25); this.coinAim = this.fragAim = false; this.bloom = 0; this.flip = null; const B = g.world.berth; if (!(this.under && B && B.use(this, dt, input))) { g.hud.prompt(null); g.hud.progress(null); this.toBoat(input); } }
+    if (wet && free) this.handsWet(dt, input);
     else if (free && !this.finisher && !this.chute && !this.climb && !this.rest) this.handleActions(dt, input);
     else if (!this.chute) { g.hud.prompt(null); g.hud.progress(null); }
     // sat down for the rest: down a moment after it starts, and back on his feet while the screen is black
@@ -863,17 +935,15 @@ export class Player extends Actor {
     this.animState.grab = this.finisher ? this.finisher.t / TAKEDOWN : 0;
     this.animState.weapon = this.finisher ? 'none' : (this.held() ? (this.held().kind === 'weapon' ? 'rifle' : 'item') : 'none');
     const held = this.held();
-    const gs = this.gunState;
-    gs.shot = this.shotWith === held ? g.time - this.lastShot : 9;
-    gs.reload = this.reloadT > 0 && held && held.kind === 'weapon' ? clamp(1 - this.reloadT / WEAPONS[held.id].reload, 0, 1) : -1;
+    const away = wet && !this.wetGun;
     const task = this.mode === 'ground' && !this.finisher ? (this.task || g.recon.use) : null;
     if (task) this.animState.weapon = 'none';
     this.animState.chute = this.chute;
-    if (this.climb || this.drag || wet) this.animState.weapon = 'none';
+    if (this.climb || this.drag || away) this.animState.weapon = 'none';
     const hs = this.hostage; if (hs) this.animState.weapon = 'rifle';
     this.animState.choke = hs ? { ko: hs.ko < 0 ? 0 : clamp(hs.ko / HOLD.ko, 0, 1) } : null;
     this.animState.drag = this.drag ? 1 : 0;
-    if (this.mode !== 'ground' || this.finisher || task || this.chute || this.climb || this.drag || wet) this.setHeld(null);
+    if (this.mode !== 'ground' || this.finisher || task || this.chute || this.climb || this.drag || away) this.setHeld(null);
     else if (hs) { const gun = this.inv.find((it) => it && it.id === 'pistol'); if (gun) this.setHeld('rifle', gun); else this.setHeld(null); this.equip = 0; }
     else if (held && held.kind === 'weapon') this.setHeld('rifle', held);
     else if (held) this.setHeld('item', held);
@@ -884,20 +954,16 @@ export class Player extends Actor {
     if (using) this.animState.weapon = 'item';
     this.animState.use = task ? { ...task, task: true } : using ? { kind: using.type === 'hp' ? 'wrap' : 'plate', t: this.useT / using.time, time: this.useT, big: false } : null;
     if (this.heldObj) this.heldObj.visible = !using;
-    if (this.gun) {
-      this.gun.magState = this.magState(); this.gun.pose(gs.reload, gs.shot, gs.empty); this.gun.setSuppressed(this.suppressed);
-      const drop = this.gun.takeDrop();
-      if (drop) g.effects.dropMag(drop, g.physics.groundAt(drop.pos.x, drop.pos.z, this.pos.y + 1, 0.1));
-    }
+    this.poseGun(held);
     if (!this.finisher && !this.climb) this.turnBody(dt);
     this.animState.ready = this.ready; this.animState.sprint = this.sprinting; this.animState.prone = this.prone; this.animState.knife = this.knifeT / 0.45;
     this.animState.turn = this.turnRate; this.animState.land = this.dip; this.animState.touchdown = this.touchT || 0; this.animState.vault = this.vault; this.animState.throwing = this.coinAim || this.fragAim;
-    { const W = g.world, d = W.inWater(this.pos.x, this.pos.z, this.pos.y) && free && !this.under ? W.waterLevel(this.pos.x, this.pos.z) - this.pos.y : 0, v = Math.min(1, Math.hypot(this.vel.x, this.vel.z)); // the water round him (world.js)
+    { const W = g.world, d = W.inWater(this.pos.x, this.pos.z, this.pos.y) && free && !this.under ? W.waterLevel(this.pos.x, this.pos.z, this.pos.y) - this.pos.y : 0, v = Math.min(1, Math.hypot(this.vel.x, this.vel.z)); // the water round him (world.js)
       W.wake.set(this.pos.x, this.pos.z, this.bodyYaw, d > 0 ? Math.min(1, d * 2.5) * (0.45 + 0.55 * v) + (this.swimK > 0.5 ? 1 - 0.45 * (1 - v) : 0) : 0); }
-    if (wet) { this.equip = 0; if (!this.wasAfloat) { g.audio.gear(); g.audio.cloth(); } } else if (this.wasAfloat) g.audio.gear(); this.wasAfloat = wet;
+    if (away) this.equip = 0; if (wet) { if (!this.wasAfloat) { g.audio.gear(); g.audio.cloth(); } } else if (this.wasAfloat) g.audio.gear(); this.wasAfloat = wet;
     if (this.swapOf !== held) { this.swapOf = held; this.equip = 0; }
     this.animState.equip = this.equip = Math.min(1, this.equip + dt / 0.38);
-    this.look = angleWrap(this.yaw - this.bodyYaw); this.animState.work = damp(this.animState.work || 0, this.under && g.time - (this.workAt ?? -9) < 0.1 ? 1 : 0, 5, dt); // (his hands on a hull: berth.js)
+    this.look = angleWrap(this.yaw - this.bodyYaw); this.animState.rim = this.grip && g.time - this.grip.at < 0.1 ? this.grip : null; this.animState.work = damp(this.animState.work || 0, this.under && g.time - (this.workAt ?? -9) < 0.1 ? 1 : 0, 5, dt); // (his hands on a hull: berth.js)
     this.animState.toggles = this.toggles; this.updateModel(dt);
     if (this.chute === 'open') this.updateCanopy(dt);
     if (this.drag) this.haulBody(dt);
@@ -906,12 +972,14 @@ export class Player extends Actor {
   }
 
   // Crouch, prone and sprint. (He never tires: he runs, swims and climbs flat out for as long as he likes.)
-  updateStance(dt, input, forward) {
+  // Any way he likes: he turns and runs there. Only while he has to face the view (aiming, throwing, the knife) is it ahead or not at all.
+  get squared() { return this.adsT > 0.15 || this.knifeT > 0 || this.coinAim || this.fragAim || this.game.time < this.upTill - 1.5; }
+  updateStance(dt, input, forward, moving) {
     const g = this.game;
     const busy = this.adsT > 0.3 || this.useT > 0 || this.vault || g.time - this.lastShot < 0.3;
     // down out of a run: he stays down until the sprint is let go of and asked for again
-    if (!input.down('ShiftLeft') || !forward || !(this.crouch || this.prone)) this.noRun = false;
-    let sprint = input.down('ShiftLeft') && forward && !this.noRun && !busy && this.landT <= 0;
+    if (!input.down('ShiftLeft') || !moving || !(this.crouch || this.prone)) this.noRun = false;
+    let sprint = input.down('ShiftLeft') && moving && (forward || !this.squared) && !this.drag && !this.noRun && !busy && this.landT <= 0;
     if (this.wasFlat) { // down again when the job is done, unless he has other ideas
       if (input.hit('KeyC') || input.hit('KeyX') || input.hit('ControlLeft') || input.hit('Space') || sprint || !this.crouch || this.prone) this.wasFlat = false;
       else if (g.time - this.kneltAt > 0.35 && this.onGround) { this.wasFlat = false; this.prone = this.crouch = true; g.audio.cloth(); }
@@ -926,7 +994,7 @@ export class Player extends Actor {
       g.audio.cloth(); if (this.prone) g.audio.land();
     }
     if (sprint && (this.crouch || this.prone)) this.crouch = this.prone = false;
-    this.sprinting = sprint;
+    this.sprinting = sprint; this.away = sprint && !forward; if (this.away) this.upTill = -9; // (his back to the view: the rifle comes down)
     this.landT = Math.max(0, this.landT - dt); this.knifeT = Math.max(0, this.knifeT - dt); this.touchT = Math.max(0, (this.touchT || 0) - dt);
   }
 
@@ -966,14 +1034,14 @@ export class Player extends Actor {
     if (this.useT > 0) speed = Math.min(speed, SPEED.heal);
     if (this.drag) speed = Math.min(speed, DRAG.walk); // hauling a dead weight
     if (this.hostage) speed = this.hostage.t < HOLD.seize || this.hostage.ko >= 0 ? 0 : Math.min(speed, HOLD.walk);
-    if (this.task) speed = this.task.kind === 'plant' ? 0 : Math.min(speed, SPEED.heal);
-    if (f < 0) speed *= 0.8;
+    if (this.task) speed = this.task.kind === 'plant' || this.task.kind === 'tag' || this.task.kind === 'case' ? 0 : Math.min(speed, SPEED.heal);
+    if (f < 0 && !this.sprinting) speed *= 0.8;
     if (this.swimK > 0) speed = lerp(SPEED.jog * 0.5, (this.sprinting ? SWIM.hard : SWIM.easy) * surge(this.stroke), this.swimK);
-    else if (inWater) speed *= lerp(0.85, 0.48, clamp((this.game.world.waterLevel(this.pos.x, this.pos.z) - this.pos.y) / 1.1, 0, 1)); // the deeper, the heavier going
+    else if (inWater) speed *= lerp(0.85, 0.48, clamp((this.game.world.waterLevel(this.pos.x, this.pos.z, this.pos.y) - this.pos.y) / 1.1, 0, 1)); // the deeper, the heavier going
     if (this.landT > 0) speed *= 0.45;
     if (this.touchT > 0) speed = 0; // still taking the parachute landing
     if (moving && this.onGround) { // hills are work
-      const W = this.game.world, rise = W.heightAt(this.pos.x + mx, this.pos.z + mz) - W.heightAt(this.pos.x, this.pos.z);
+      const W = this.game.world, y = this.pos.y, rise = W.floorAt(this.pos.x + mx, this.pos.z + mz, y) - W.floorAt(this.pos.x, this.pos.z, y); // (of what he walks on: not of the ground under a quay, or under the bunker's roof)
       speed *= clamp(1 - rise * 0.35, 0.62, 1.06);
     }
     const dx = (moving ? mx * speed : 0) - this.vel.x, dz = (moving ? mz * speed : 0) - this.vel.z, d = Math.hypot(dx, dz);
@@ -1032,9 +1100,9 @@ export class Player extends Actor {
   turnBody(dt) {
     const g = this.game, held = this.held();
     const snap = this.animState.snap = g.time < this.upTill && !this.fp; // the trigger pulled over the shoulder: the rifle and the man snap round, all but at once
-    const fighting = this.adsT > 0.15 || g.time - this.lastShot < 1.2 || g.time < this.upTill || this.knifeT > 0 || this.coinAim || this.fragAim;
+    const away = this.away && this.sprinting, fighting = this.adsT > 0.15 || (g.time - this.lastShot < 1.2 && !away) || g.time < this.upTill || this.knifeT > 0 || this.coinAim || this.fragAim;
     const gun = held && held.kind === 'weapon';
-    this.ready = damp(this.ready, fighting || (this.reloadT > 0 && gun) ? 1 : 0, snap ? 60 : 10, dt);
+    this.ready = damp(this.ready, fighting && !(this.swimK > 0.3 && !this.under) || (this.reloadT > 0 && gun) ? 1 : 0, snap ? 60 : 10, dt);
     const was = this.bodyYaw, hs = Math.hypot(this.vel.x, this.vel.z);
     if (this.mode !== 'ground') { this.bodyYaw = this.yaw; return; }
     // on foot: nothing of a seat or a saddle is left on him, however he got off (a wreck, a bail-out, dying)
@@ -1043,10 +1111,10 @@ export class Player extends Actor {
       this.bodyYaw = this.chute === 'open' ? this.chuteYaw : dampAngle(was, this.yaw, 5, dt);
       this.bank = this.chute === 'open' ? this.chuteBank : damp(this.bank, 0, 5, dt); this.model.body.rotation.z = this.bank; if (this.chute === 'open') this.model.body.rotation.x = this.chutePitch; return; // (he hangs from it: as far over as it is)
     }
-    if (fighting || this.reloadT > 0 || this.useT > 0 || this.lean) this.bodyYaw = dampAngle(was, this.yaw, snap ? 60 : 18, dt);
+    if (fighting || ((this.reloadT > 0 || this.useT > 0 || this.lean) && !away)) this.bodyYaw = dampAngle(was, this.yaw, snap ? 60 : 18, dt);
     else if (this.hostage) this.bodyYaw = this.hostage.ko < 0 ? dampAngle(was, this.yaw, 7, dt) : was; // (the man goes ahead of him, wherever he looks; pulled back, both go backwards)
     else if (this.rest && this.rest.sat) this.bodyYaw = dampAngle(was, this.yaw, 14, dt); // (sat square on the log, facing the fire)
-    else if (this.under && this.game.time - (this.workAt ?? -9) < 0.1) this.bodyYaw = dampAngle(was, this.workYaw, 6, dt);
+    else if ((this.under || this.animState.rim || (this.task && this.task.kind === 'case')) && this.game.time - (this.workAt ?? -9) < 0.1) this.bodyYaw = dampAngle(was, this.workYaw, 6, dt);
     else if (this.diving && hs < 0.7) this.bodyYaw = dampAngle(was, this.yaw, 3, dt);
     else if (hs > 0.6) this.bodyYaw = dampAngle(was, Math.atan2(-this.vel.x, -this.vel.z), this.prone ? 4 : this.swimming ? 3 : 9, dt);
     else if (Math.abs(angleWrap(this.yaw - was)) > 1.2) this.bodyYaw = dampAngle(was, this.yaw, 4, dt);
@@ -1062,7 +1130,7 @@ export class Player extends Actor {
     if (this.prone || this.vault) return null;
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
     for (const b of this.game.bots) {
-      if (!b.alive || b.mode !== 'ground') continue;
+      if (!b.alive || b.deck || b.mode !== 'ground') continue;
       // stealthy or not: an unaware man can be reached from a couple of steps; one who is on to you
       // has to be right at arm's length
       const dx = b.pos.x - this.pos.x, dz = b.pos.z - this.pos.z, d = Math.hypot(dx, dz), aware = b.target === this && b.visible;
@@ -1126,7 +1194,7 @@ export class Player extends Actor {
     const h = this.hostage, b = h.b, g = this.game, P = g.physics, W = g.world; if (h.hit) return;
     const seizing = h.t < HOLD.seize, fits = (x, z, yaw) => {
       const u = x - Math.sin(yaw) * HOLD.gap, v = z - Math.cos(yaw) * HOLD.gap, y = P.groundAt(u, v, this.pos.y + 0.7, 0.15);
-      return !P.blockedAt(u, v, y, 0.27) && Math.abs(y - this.pos.y) < 0.75 && !(W.inWater(u, v, y) && W.waterLevel(u, v) - y > 0.8);
+      return !P.blockedAt(u, v, y, 0.27) && Math.abs(y - this.pos.y) < 0.75 && !(W.inWater(u, v, y) && W.waterLevel(u, v, y) - y > 0.8);
     };
     if (!seizing) {
       const { x, z } = this.pos, w = this.bodyYaw, o = h;
@@ -1160,13 +1228,61 @@ export class Player extends Actor {
     if (was < 0.3 && f.t >= 0.3) g.audio.swing();
     if (!f.done && f.t >= STAB) {
       f.done = true; this.knifeT = 0.45; buzz(50, { pri: 1 }); // silent: see Campaign.onKill
-      g.audio.stab();
+      g.audio.stab(); if (g.audio.hush && b.callsign) g.audio.hush(b.callsign); g.audio.cry(b, b.pos, true, f.behind ? 1700 : 3200); // (into the hand over his mouth: the player's to hear, nobody comes for it)
       b.animState.faceDown = f.behind; b.grab = null; b.animState.held = 0;
       g.effects.burst(new THREE.Vector3(b.pos.x - Math.sin(f.yaw) * 0.12, b.pos.y + 1.5, b.pos.z - Math.cos(f.yaw) * 0.12), new THREE.Vector3(Math.cos(f.yaw), 0.2, -Math.sin(f.yaw)), 0xa33a30, 8); // from the throat, out along the cut
       b.takeDamage(999, this, false, null, 'knife');
       g.hud.hitmarker(false, true);
     }
     if (f.t >= TAKEDOWN) this.finisher = null;
+  }
+
+  // The gun in his hands: a fresh magazine, the selector, the magnifier, the trigger. On foot, at the helm of a boat, and with a pistol under water.
+  handleGun(dt, input, held) {
+    const g = this.game;
+    const def = WEAPONS[held.id];
+    if (this.reloadT > 0) {
+      const total = def.reload, was = 1 - this.reloadT / total;
+      this.reloadT -= dt;
+      const now = 1 - this.reloadT / total;
+      for (const [t, sound] of this.reloadSounds) if (was < t && now >= t) g.audio[sound]();
+      if (this.reloadT <= 0) {
+        // one stays in the chamber when a magazine is changed before it runs dry
+        const take = Math.min(def.mag + (this.plusOne ? 1 : 0) - held.mag, this.res[def.cal]);
+        held.mag += take; this.res[def.cal] -= take;
+      }
+    }
+    const startReload = () => {
+      this.reloadT = def.reload;
+      const empty = this.gunState.empty = held.mag === 0;
+      this.plusOne = !empty;
+      this.reloadSounds = reloadSounds(held.id, empty);
+    };
+    const left = this.res[def.cal];
+    if ((input.hit('KeyR') || this.restReload) && held.mag < def.mag && left > 0 && this.reloadT <= 0) startReload();
+    this.restReload = false;
+    // Z: the fire selector, on the guns that have one
+    if (input.hit('KeyZ') && def.auto) { held.semi = !held.semi; g.audio.click(); g.hud.toast(held.semi ? 'Semi-automatic' : 'Full auto'); }
+    // V: reach up and swing the magnifier in behind the holo, or out to the side
+    if (input.hit('KeyV') && def.mag3 && !this.flip && this.reloadT <= 0) this.flip = { t: 0, to: !this.magOn, clicked: false };
+    // Automatic weapons fire while held; the pistol and the DMR need a fresh click.
+    let trigger = def.auto && !held.semi ? input.mouse.l : input.mPressed.l;
+    // (a pull that comes a moment before the gun is ready again is not lost: it goes off as soon as it is)
+    if (!(def.auto && !held.semi)) { if (trigger && this.fireCd > 0) this.dueAt = g.time; else if (this.fireCd <= 0) { if (g.time - this.dueAt < 0.2) trigger = true; this.dueAt = -9; } }
+    // from the shoulder, the rifle comes up first (the view stays where it is); a mere tap still fires, once it is there
+    const over = this.overShoulder; if (over && (trigger || input.mPressed.l || this.pull)) this.upTill = g.time + 1.8;
+    if (!over || this.reloadT > 0 || held.mag <= 0) this.pull = false; else if (this.ready < 0.5) { if (trigger || input.mPressed.l) this.pull = true; trigger = false; } else if (this.pull && this.fireCd <= 0) { this.pull = false; trigger = true; }
+    if (trigger && this.fireCd <= 0 && this.reloadT <= 0 && !this.fragAim) {
+      if (held.mag > 0) this.shoot(held, def);
+      else if (left > 0) startReload();
+      else if (input.mPressed.l) { g.audio.click(); g.hud.toast('Out of ammo'); }
+    } else if (held.mag === 0 && left > 0 && this.reloadT <= 0) startReload();
+    // (no spinner for a reload: the hands say it all)
+  }
+  // There is nothing else for his hands to do but the gun and its sights: in a boat, or under water.
+  gunOnly(dt, input) {
+    const held = this.held(), gun = !!held && held.kind === 'weapon'; this.fireCd -= dt; this.bloom = Math.max(0, this.bloom - dt * 2.4);
+    this.adsT = damp(this.adsT, input.mouse.r && gun ? 1 : 0, gun && ADS_RATE[held.id] || 12, dt); if (gun) this.handleGun(dt, input, held);
   }
 
   handleActions(dt, input) {
@@ -1223,52 +1339,13 @@ export class Player extends Actor {
     else if (input.mPressed.l && this.fireCd <= 0) { if (held.kind === 'throw' && this.throwCount(held.id) <= 0) g.hud.toast(held.id === 'c4' ? 'No C4 left' : `No ${THROWN[held.id].toLowerCase()}s left`); else this.coinAim = true; }
     else if (this.coinAim && !input.mouse.l) { this.coinAim = false; if (held.kind === 'coin') g.campaign.throwCase(this); else if (held.id === 'c4') g.campaign.c4.use(this); else g.campaign.throwFrag(this, held.id); }
 
-    // weapon
-    if (held && held.kind === 'weapon' && !aid) {
-      const def = WEAPONS[held.id];
-      if (this.reloadT > 0) {
-        const total = def.reload, was = 1 - this.reloadT / total;
-        this.reloadT -= dt;
-        const now = 1 - this.reloadT / total;
-        for (const [t, sound] of this.reloadSounds) if (was < t && now >= t) g.audio[sound]();
-        if (this.reloadT <= 0) {
-          // one stays in the chamber when a magazine is changed before it runs dry
-          const take = Math.min(def.mag + (this.plusOne ? 1 : 0) - held.mag, this.res[def.cal]);
-          held.mag += take; this.res[def.cal] -= take;
-        }
-      }
-      const startReload = () => {
-        this.reloadT = def.reload;
-        const empty = this.gunState.empty = held.mag === 0;
-        this.plusOne = !empty;
-        this.reloadSounds = reloadSounds(held.id, empty);
-      };
-      const left = this.res[def.cal];
-      if ((input.hit('KeyR') || this.restReload) && held.mag < def.mag && left > 0 && this.reloadT <= 0) startReload();
-      this.restReload = false;
-      // Z: the fire selector, on the guns that have one
-      if (input.hit('KeyZ') && def.auto) { held.semi = !held.semi; g.audio.click(); g.hud.toast(held.semi ? 'Semi-automatic' : 'Full auto'); }
-      // V: reach up and swing the magnifier in behind the holo, or out to the side
-      if (input.hit('KeyV') && def.mag3 && !this.flip && this.reloadT <= 0) this.flip = { t: 0, to: !this.magOn, clicked: false };
-      // Automatic weapons fire while held; the pistol and the DMR need a fresh click.
-      let trigger = def.auto && !held.semi ? input.mouse.l : input.mPressed.l;
-      // (a pull that comes a moment before the gun is ready again is not lost: it goes off as soon as it is)
-      if (!(def.auto && !held.semi)) { if (trigger && this.fireCd > 0) this.dueAt = g.time; else if (this.fireCd <= 0) { if (g.time - this.dueAt < 0.2) trigger = true; this.dueAt = -9; } }
-      // from the shoulder, the rifle comes up first (the view stays where it is); a mere tap still fires, once it is there
-      const over = this.overShoulder; if (over && (trigger || input.mPressed.l || this.pull)) this.upTill = g.time + 1.8;
-      if (!over || this.reloadT > 0 || held.mag <= 0) this.pull = false; else if (this.ready < 0.5) { if (trigger || input.mPressed.l) this.pull = true; trigger = false; } else if (this.pull && this.fireCd <= 0) { this.pull = false; trigger = true; }
-      if (trigger && this.fireCd <= 0 && this.reloadT <= 0 && !this.fragAim) {
-        if (held.mag > 0) this.shoot(held, def);
-        else if (left > 0) startReload();
-        else if (input.mPressed.l) { g.audio.click(); g.hud.toast('Out of ammo'); }
-      } else if (held.mag === 0 && left > 0 && this.reloadT <= 0) startReload();
-      // (no spinner for a reload: the hands say it all)
-    }
+    if (held && held.kind === 'weapon' && !aid) this.handleGun(dt, input, held);
 
     // a dressing or a plate going on
     if (aid && this.kneelFor()) {
       const h = HEALS[aid];
       // a rustle of cloth or a gulp at a steady beat
+      if (!this.useT && h.type === 'sh') g.audio.velcro(); // the flap torn open, then the plate goes in
       const beat = Math.floor(this.useT / 0.45);
       this.useT += dt;
       if (Math.floor(this.useT / 0.45) !== beat) {
@@ -1428,7 +1505,7 @@ export class Player extends Actor {
 
   // Gunfire carries: a suppressed shot brings the men close by, a loud one the whole base.
   alertNearby(id) {
-    const g = this.game;
+    const g = this.game; if (this.under) return; // (a thud in the water: nobody in the air hears it)
     if (g.time < (this.alertT || 0)) return;
     this.alertT = g.time + 0.8;
     if (!this.suppressed) { g.campaign.noise(this.pos, id === 'sniper' ? 150 : 110, true); return; }
@@ -1450,14 +1527,14 @@ export class Player extends Actor {
     let dist, shoulder, height, yaw = this.yaw, pitch = this.pitch;
     const pivotBase = _p.copy(this.pos);
     const heldW = this.held();
-    const scoped = this.scoped = this.alive && this.mode === 'ground' && !this.riding && heldW && heldW.kind === 'weapon' && WEAPONS[heldW.id].scoped && !WEAPONS[heldW.id].pip && this.adsT > 0.55 && this.reloadT <= 0 && !this.vault;
+    const scoped = this.scoped = this.alive && this.mode === 'ground' && (!this.riding || this.aboard) && heldW && heldW.kind === 'weapon' && WEAPONS[heldW.id].scoped && !WEAPONS[heldW.id].pip && this.adsT > 0.55 && this.reloadT <= 0 && !this.vault;
     // aiming down the sights is first person with every gun
-    const fp = this.fp = this.alive && this.mode === 'ground' && !this.riding && !this.vault && !!heldW && heldW.kind === 'weapon' && this.adsT > 0.42 && !this.drag && !this.hostage;
+    const fp = this.fp = this.alive && this.mode === 'ground' && (!this.riding || this.aboard) && !this.vault && !!heldW && heldW.kind === 'weapon' && this.adsT > 0.42 && !this.drag && !this.hostage;
     if (!this.alive) {
       this.camYawDeath += dt * 0.25;
       yaw = this.yaw + this.camYawDeath; pitch = -0.35; dist = 6; shoulder = 0; height = 1.2;
     } else if (this.chute) { dist = this.chute === 'open' ? 8.5 : 6; shoulder = 0; height = this.chute === 'open' ? 2.6 : 1.4; }
-    else if (this.riding) { dist = this.ride.heli ? 12 : this.ride.car || this.ride.boat ? 8 : 5.4; shoulder = 0; height = this.ride.heli ? 3.6 : this.ride.car || this.ride.boat ? 2.6 : 2.0; }
+    else if (this.riding && !fp) { dist = this.ride.heli ? 12 : this.ride.car || this.ride.boat ? 8 : 5.4; shoulder = 0; height = this.ride.heli ? 3.6 : this.ride.car || this.ride.boat ? 2.6 : 2.0; }
     else if (fp) {
       // straight down the sights: no shoulder offset
       dist = 0.02; shoulder = 0; height = this.eyeY;
@@ -1482,13 +1559,14 @@ export class Player extends Actor {
     this.model.root.visible = !fp; // (at the wheel or the controls he sits behind glass, in plain sight)
     // Down the sights the view holds exactly where it is pointed: no drift, no breathing sway (easier to
     // play). Whether the rifle is rested on cover is still worked out, for the stance readout.
-    if (fp && this.alive) { if ((this.restT2 = (this.restT2 || 0) - dt) <= 0) { this.restT2 = 0.15; this.rested = !this.prone && this.restCheck(); } }
+    if (fp && this.alive) { if ((this.restT2 = (this.restT2 || 0) - dt) <= 0) { this.restT2 = 0.15; this.rested = !this.prone && !this.riding && !this.under && this.restCheck(); } }
     else this.rested = false;
     const cp = Math.cos(pitch);
     const dx = -Math.sin(yaw) * cp, dy = Math.sin(pitch), dz = -Math.cos(yaw) * cp;
     const rx = Math.cos(yaw), rz = -Math.sin(yaw);
     const start = _o.set(pivotBase.x, pivotBase.y + height, pivotBase.z);
     if (this.alive && this.riding && this.ride.heli) { const k = clearLine(pitch, yaw - this.ride.yaw), sy = pivotBase.y + 1.65; start.set(pivotBase.x + Math.sin(yaw) * dy * k, sy + cp * k, pivotBase.z + Math.cos(yaw) * dy * k); } // (over the rotor, whichever way he looks: the dot is always on what lies beyond)
+    if (this.alive && this.aboard) { const k = fp ? 1 : clamp(this.adsT / 0.42, 0, 1); start.lerp(this.seatEye || start, k); if (!fp) dist = lerp(dist, 0.9, k); } // (raising the gun, the view comes in to his eye, where he sits)
     // weight: the camera trails the body, sinks on landing and bobs with a run
     this.dip = damp(this.dip, 0, 7, dt); this.hop = damp(this.hop || 0, 0, 9, dt); this.evenK = damp(this.evenK || 0, g.physics.flights && this.mode === 'ground' && g.physics.flightAt(this.pos.x, this.pos.z, this.pos.y) ? 1 : 0, 8, dt); // (on stairs it does not bob either)
     if (this.alive && this.mode === 'ground' && !this.riding) {
@@ -1499,14 +1577,14 @@ export class Player extends Actor {
       start.y += this.hop - this.dip; if (g.physics.flights) start.y += g.physics.easeAt(this.pos.x, this.pos.z, this.pos.y);
     }
     const desired = _t.set(start.x + rx * shoulder - dx * dist, start.y - dy * dist + (fp ? 0 : 0.15), start.z + rz * shoulder - dz * dist);
-    if (this.under) desired.y = Math.max(desired.y, g.world.heightAt(desired.x, desired.z) + 0.35); // over the bottom looking up: along it, not in against his boots
+    if (this.under && !fp) desired.y = Math.max(desired.y, g.world.heightAt(desired.x, desired.z) + 0.35); // over the bottom looking up: along it, not in against his boots
     const dir = _d.copy(desired).sub(start);
     let len = dir.length();
     dir.divideScalar(len);
     if (!fp) {
       const P = g.physics, F = this.mode === 'ground' && P.flights && P.flightBy(this.pos.x, this.pos.z, this.pos.y); let up = 0;
       // coming down stairs, with the flight rising behind him: lifted clear of its even slope, not pushed in and out by every tread
-      if (F) for (let s = 0.3; s < len + 0.1; s += 0.1) { const e = Math.min(s, len); up = Math.max(up, (P.slope(F, start.z + dir.z * e) + 0.4 - start.y - dir.y * e) / e); }
+      if (F) for (let s = 0.3; s < len + 0.1; s += 0.1) { const e = Math.min(s, len); up = Math.max(up, (P.slope(F, P.up(F, start.x + dir.x * e, start.z + dir.z * e)) + 0.4 - start.y - dir.y * e) / e); }
       this.stairUp = damp(this.stairUp || 0, Math.min(up, 1.2), 5, dt);
       if (this.stairUp > 1e-3) { dir.y += this.stairUp; const l = dir.length(); dir.divideScalar(l); len *= l; }
       const hit = P.raycast(start, dir, len + 0.3, F ? (c) => c.tread || c.banister : null);
@@ -1514,8 +1592,9 @@ export class Player extends Actor {
       // squeezed right up against the head by a wall behind: see past the body rather than through the helmet
       if (len < (this.under ? 1.3 : 0.75) && this.alive && !this.riding) this.model.root.visible = false;
     }
-    cam.position.copy(start).addScaledVector(dir, len);
+    cam.position.copy(start).addScaledVector(dir, len); if (!fp) this.offWall(cam.position);
     if (this.under) cam.position.y = Math.min(cam.position.y, this.level - 0.25); // under with him: the surface is crossed in one go, never cut through by the picture
+    else if (g.world.lab && g.world.lab.zone(this.pos)) cam.position.y = Math.max(cam.position.y, g.world.waterLevel(this.pos.x, this.pos.z, this.pos.y) + 0.22); // (its own water, or none)
     else if (g.world.inWater(cam.position.x, cam.position.z, g.world.heightAt(cam.position.x, cam.position.z))) cam.position.y = Math.max(cam.position.y, g.world.waterLevel(cam.position.x, cam.position.z) + 0.22); // never under the water
     cam.lookAt(cam.position.x + dx, cam.position.y + dy, cam.position.z + dz);
     if (fp) {

@@ -5,6 +5,8 @@
 //   combat   has been told, or can see, where the player is
 //   search   lost the player, combing the area
 // What one soldier knows reaches the others through their group (see campaign.js).
+import { LINK, inDen, onRoof, under } from './hollow.js';
+import { sameFloor } from './nereid.js';
 import { SWIM, checkSwim, moveSwim, surge } from './swim.js';
 import * as THREE from 'three';
 import { Actor, GRAV } from './actor.js';
@@ -30,10 +32,12 @@ export const ROLES = {
   scout: { title: 'Scout', gun: 'smg', health: 58, armor: 0, sight: 55, walk: 1.6, run: 5.2, range: 12, outfit: gear({ key: 'scout', shirt: '#857f70', pants: '#6c675b', vest: '#54524a', cap: '#5f5d50', mask: '#4d4b45', gaiter: true }) },
   sniper: { title: 'Sniper', gun: 'sniper', health: 58, armor: 0, sight: 95, walk: 1.4, run: 4.4, range: 60, outfit: gear({ key: 'sniper', shirt: '#7d7f60', pants: '#6c6e54', vest: '#565943', cap: '#666947', mask: '#5a5d44' }) },
   heavy: { title: 'Heavy', gun: 'ar', health: 100, armor: 110, sight: 52, walk: 1.25, run: 3.4, range: 16, outfit: gear({ key: 'heavy', heavy: true, shirt: '#595c60', pants: '#4e5154', vest: '#36383b', helmet: '#3c3f43', mask: '#2e3032' }) },
+  // in the station under the sea: chemical protection suits, a gas mask, a short gun (lab.js)
+  hazmat: { title: 'Site Guard', gun: 'smg', health: 58, armor: 0, sight: 50, walk: 1.35, run: 4.4, range: 11, outfit: gear({ key: 'hazmat', shirt: '#545a48', pants: '#4e5443', vest: '#2f3430', cap: '#4a503f', mask: '#1d2021', gloves: '#1f2222', shoes: '#1f2222' }) },
   boss: { title: 'Commander', gun: 'ar', health: 90, armor: 40, sight: 55, walk: 1.3, run: 4.4, range: 20, outfit: gear({ key: 'boss', shirt: '#646b5c', pants: '#565c50', vest: '#42463c', beret: '#6e2420', beard: 0.5 }) },
 };
 const SURNAMES = ['Vance', 'Kolt', 'Dressler', 'Marsh', 'Okafor', 'Renner', 'Lindqvist', 'Brandt', 'Sato', 'Kessler', 'Moreau', 'Haddad',
-  'Novak', 'Petrov', 'Hale', 'Duarte', 'Mbeki', 'Fischer', 'Rourke', 'Castillo', 'Weiss', 'Tanaka', 'Bishop', 'Kowalski', 'Ferro', 'Ivanov',
+  'Novak', 'Petrov', 'Harte', 'Duarte', 'Mbeki', 'Fischer', 'Rourke', 'Castillo', 'Weiss', 'Tanaka', 'Bishop', 'Kowalski', 'Ferro', 'Ivanov',
   'Lund', 'Garza', 'Pryce', 'Adeyemi', 'Vance', 'Carver', 'Sokolov', 'Quinn', 'Albrecht', 'Mercer', 'Ruiz', 'Hollis', 'Stavros', 'Nyberg'];
 
 const _e = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3();
@@ -72,6 +76,8 @@ export class Soldier extends Actor {
     this.seed = this.rng() * 100;
   }
   get armed() { return true; }
+  get eyeY() { return this.deck ? 1.12 : super.eyeY; }
+  get fullMag() { return WEAPONS[this.weapon.id].mag; }
   get prof() { return DIFFICULTY[this.game.settings.difficulty] || DIFFICULTY.normal; }
   get calm() { return this.state === 'calm'; }
 
@@ -81,7 +87,7 @@ export class Soldier extends Actor {
     this.alive = true; this.mode = 'ground'; this.health = this.R.health; this.shield = this.R.armor; this.deadT = 0;
     this.crouch = false; this.found = false; this.missed = false; this.diedAt = undefined; this.checking = false; this.dragged = false; this.grab = null; this.animState.held = 0; this.animState.faceDown = null; this.animState.hauled = null; this.lastAttacker = null; this.attackedAt = -99; this.kills = 0; this.supp = 0;
     // (nothing left over from the last time he was alive: how he fell, a stun, a leg wound, a drone he was watching)
-    Object.assign(this.animState, { fallPlan: null, fallK: 0, fellBy: 0, flashed: 0, riding: false, seat: null, touch: null, knife: 0 }); this.flashT = 0; this.legT = 0; this.sky = null; this.fallPlan = null; this.deadTwist = 0;
+    Object.assign(this.animState, { fallPlan: null, fallK: 0, fellBy: 0, flashed: 0, riding: false, seat: null, touch: null, knife: 0 }); this.flashT = 0; this.legT = 0; this.sky = null; this.fallPlan = null; this.deadTwist = 0; this.dropV = undefined;
     this.weapon.mag = WEAPONS[this.weapon.id].mag;
     this.yawV = 0; this.duckT = 0; this.shock = null; this.hurtBack = false; this.look = this.leanF = this.leanR = 0; this.stride = 0.93 + this.rng() * 0.14; // (no two men walk alike)
     this.foe = null; this.lostFoe = false; this.script = null; this.nades = this.role === 'sniper' ? 0 : this.role === 'heavy' ? 2 : 1; this.throwT = 0; this.nadeT = 3;
@@ -128,7 +134,7 @@ export class Soldier extends Actor {
   }
   // at night the rifle's weapon light is on
   torch() {
-    const night = this.game.tod && this.game.tod.night;
+    const night = this.game.world.dim(this.pos, this.game);
     if (!night && !this.lamp) return;
     if (night && this.gun && this.lampOn !== this.gun) {
       if (this.lamp) dropBeam(this.lamp);
@@ -146,25 +152,26 @@ export class Soldier extends Actor {
   perceive() {
     const g = this.game, pl = g.player, since = Math.min(0.7, g.time - this.senseAt); this.senseAt = g.time;
     let seen = false, showing = 0;
-    if (pl.alive && pl.mode === 'ground' && !pl.under) {
+    if (pl.alive && pl.mode === 'ground' && !pl.under && !pl.cloak) { // (cloak: dev, invisible: main.js)
       const dx = pl.pos.x - this.pos.x, dz = pl.pos.z - this.pos.z, fight = this.state === 'combat', flatD = Math.hypot(dx, dz), up = pl.pos.y - this.pos.y;
-      const aloft = (!!pl.chute || (pl.riding && pl.ride.heli && !pl.ride.landed)) && pl.pos.y - g.world.heightAt(pl.pos.x, pl.pos.z) > 3, d = aloft ? Math.hypot(flatD, up) : flatD;
+      const aloft = (!!pl.chute || (pl.riding && pl.ride.heli && !pl.ride.landed)) && pl.pos.y - g.world.floorAt(pl.pos.x, pl.pos.z, pl.pos.y) > 3, d = aloft ? Math.hypot(flatD, up) : flatD;
       const recent = g.time - this.attackedAt < 4, keen = fight ? 1 : this.prof.keen;
       // Men on watch look along the ground, not at the sky: somebody up there, on a canopy or in a helicopter, is only made
       // out low down and close by. Unless he is shooting, or they are in a fight with him already.
       const above = aloft && !fight && !recent && g.time - pl.lastShot > 3;
-      let maxD = this.R.sight * this.prof.sight * keen * (fight ? 1.6 : this.calm ? 1 : 1.25) * (g.wx ? g.wx.sight : 1) * (g.tod && g.tod.night && !pl.lit && !(d < 32 && Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw)) < 0.3) ? 0.42 : 1); // in the dark, unless caught in the torch beam
+      let maxD = this.R.sight * this.prof.sight * keen * (fight ? 1.6 : this.calm ? 1 : 1.25) * (g.wx ? g.wx.sight : 1) * (g.world.dim(pl.pos, g) && !pl.lit && !(d < 32 && Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw)) < 0.3) ? 0.42 : 1); // in the dark, unless caught in the torch beam
       // lying in long grass a man all but disappears, as long as he keeps still
       const sp0 = Math.hypot(pl.vel.x, pl.vel.z), grass = pl.riding ? 0 : g.world.grassAt(pl.pos.x, pl.pos.z) * (sp0 > 0.4 ? 0.5 : 1);
       if (above) maxD *= pl.riding ? 0.75 : 0.4; else if (pl.riding) maxD = Math.max(maxD, 85); else if (pl.flat) maxD *= 0.4 * (1 - grass * 0.5); else if (pl.crouch) maxD *= 0.68 * (1 - grass * 0.2);
       // A few steps off there is no missing him, dark or not, on any difficulty: within `close` metres and anywhere in
       // front (the corner of the eye too) he is made out in a second or so. Low and still shortens it, long grass more.
-      const close = pl.riding || aloft ? 0 : (g.tod && g.tod.night && !pl.lit ? 8 : 12) * (pl.flat ? 0.5 * (1 - grass * 0.6) : pl.crouch ? 0.82 * (1 - grass * 0.25) : 1);
+      const close = pl.riding || aloft ? 0 : (g.world.dim(pl.pos, g) && !pl.lit ? 8 : 12) * (pl.flat ? 0.5 * (1 - grass * 0.6) : pl.crouch ? 0.82 * (1 - grass * 0.25) : 1);
       maxD = Math.max(maxD, close);
       if (recent) maxD = 170;
       // a rifle is not much use past a hundred-odd metres: only a marksman with a scope keeps a man in sight, and
       // fires, much further than that. Out beyond it, a man in the open is simply not picked out any more.
       maxD = Math.min(maxD, this.marksman ? 210 : 125);
+      if (this.deck && !fight && !recent) maxD = Math.min(125, maxD * 2); // (a watch kept over open water, and nothing in the way)
       if (d < maxD) {
         const ang = Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw)), sp = Math.hypot(pl.vel.x, pl.vel.z);
         // close by, it comes down to how much noise you make
@@ -202,13 +209,14 @@ export class Soldier extends Actor {
       if (seen && this.aware > (this.prof.cool ? 0.5 : 0.35) && this.calm) this.investigate(pl.pos, 1);
       else if (seen && this.state === 'suspect' && (!this.lured || this.aware > 0.6)) { this.point.copy(pl.pos); this.lured = false; this.coin = null; }
     }
+    if (this.deck) return;
     if (spotted) this.foe = null; else this.seekFoe();
     if (this.state !== 'combat') { this.lookForBodies(); if (this.state === 'calm') this.lookForTracks(); }
   }
   // The friendly forces' men (bandit.js): with no player in sight, one of them will do to shoot at. It is a fight between those
   // two: it puts nobody on to the player.
   seekFoe() {
-    const g = this.game, f = this.grab || this.flashT > 0 ? null : (g.mate && g.mate.decoy(this)) || (g.bandit ? g.bandit.target(this) : null);
+    const g = this.game, f = this.grab || this.flashT > 0 ? null : (g.mate && !g.player.cloak && g.mate.decoy(this)) || (g.bandit ? g.bandit.target(this) : null);
     if (f) this.takeOn(f); else if (this.foe) { this.foe = null; this.visible = false; this.lostFoe = true; }
   }
   takeOn(f) {
@@ -229,7 +237,7 @@ export class Soldier extends Actor {
       // away from it, or behind something if there is anything near enough
       const P = g.physics, a0 = Math.atan2(dz, dx); let best = null, bs = -1e9;
       for (let i = 0; i < 9; i++) {
-        const a = a0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.42, r = 6.5, x = this.pos.x + Math.cos(a) * r, z = this.pos.z + Math.sin(a) * r, y = g.world.floorAt(x, z);
+        const a = a0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.42, r = 6.5, x = this.pos.x + Math.cos(a) * r, z = this.pos.z + Math.sin(a) * r, y = g.world.floorAt(x, z, this.pos.y);
         if (Math.abs(y - this.pos.y) > 2.2 || this.wetAt(x, z) > WADE || P.blockedAt(x, z, y, 0.4) || P.blockedAt(this.pos.x + Math.cos(a) * 1.5, this.pos.z + Math.sin(a) * 1.5, this.pos.y, 0.4)) continue;
         _e.set(p.x, p.y + 0.3, p.z); _d.set(x - p.x, y + 0.7 - _e.y, z - p.z); const l = _d.length();
         const sc = Math.hypot(x - p.x, z - p.z) + (P.raycast(_e, _d.divideScalar(l), l, seeThrough) ? 7 : 0);
@@ -253,7 +261,7 @@ export class Soldier extends Actor {
     const p = new THREE.Vector3().copy(victim.pos), knife = victim.lastHit && (victim.lastHit.cause === 'knife' || victim.lastHit.cause === 'ko');
     if (killer && killer.isPlayer && !knife) {
       const kx = killer.pos.x - victim.pos.x, kz = killer.pos.z - victim.pos.z, kd = Math.hypot(kx, kz) || 1, r = Math.min(kd, 45), a = Math.atan2(kz, kx) + (this.rng() - 0.5) * (kd < 25 ? 0.3 : 0.9);
-      p.x += Math.cos(a) * r; p.z += Math.sin(a) * r; p.y = this.game.world.floorAt(p.x, p.z);
+      p.x += Math.cos(a) * r; p.z += Math.sin(a) * r; p.y = this.game.world.floorAt(p.x, p.z, killer.pos.y);
     }
     this.shock = { t: (0.3 + this.rng() * 0.45) * this.prof.react, p, victim, quiet: !!(killer && killer.isPlayer && (knife || killer.suppressed)) };
   }
@@ -271,7 +279,7 @@ export class Soldier extends Actor {
     this.eye(_e);
     const part = (w, side, back, y) => {
       _c.set(pl.pos.x + rx * side - rz * back, pl.pos.y + y, pl.pos.z + rz * side + rx * back);
-      if (low) _c.y = Math.max(_c.y, W.floorAt(_c.x, _c.z) + 0.2);
+      if (low) _c.y = Math.max(_c.y, W.floorAt(_c.x, _c.z, pl.pos.y) + 0.2);
       return this.lineTo(_c) ? w : 0;
     };
     let n = this.lineTo(pl.eye(_c)) ? 0.28 : 0;
@@ -287,7 +295,7 @@ export class Soldier extends Actor {
     const E = this.game.effects, L = E.prints, t = this.game.time;
     if (!L || !L.length || t < (this.trackT || 0)) return;
     this.trackT = t + 0.6 + this.rng() * 0.4; // a look round now and then, not every frame
-    const night = this.game.tod && this.game.tod.night, reach = night ? (this.lamp ? 7 : 3.5) : 9 * this.prof.keen;
+    const night = this.game.world.dim(this.pos, this.game), reach = night ? (this.lamp ? 7 : 3.5) : 9 * this.prof.keen;
     let hit = null;
     for (const p of L) {
       if (p.seen || p.t > 150) continue;
@@ -355,10 +363,12 @@ export class Soldier extends Actor {
   }
   // Heard gunfire, an engine, an explosion...
   hear(p, loud = false) {
+    if (this.game.player.cloak) return;
     if (loud && this.pos.distanceToSquared(p) < 24 * 24) this.duckT = Math.max(this.duckT, 0.5 + this.rng() * 0.5); // a bang that near: head down before anything else
     if (loud) this.group.search(p); else this.investigate(p, 6);
   }
   engage(p, first = false) {
+    if (this.game.player.cloak) return;
     this.target = this.game.player; this.point.copy(p);
     if (this.state === 'combat') return;
     // he has the player: the "!" sting, if this is where the quiet ends (nobody was already fighting)
@@ -370,6 +380,7 @@ export class Soldier extends Actor {
   }
   get marksman() { return this.role === 'sniper' || !!(this.weapon && WEAPONS[this.weapon.id] && WEAPONS[this.weapon.id].scoped); }
   startSearch(p) {
+    if (this.game.player.cloak) { this.stand(); return; }
     if (this.state === 'combat' && this.visible) return;
     this.job = null; this.sector = this.group.sectorFor(this);
     this.state = 'search'; this.stateT = 0; this.target = null; this.path = null; this.cover = null;
@@ -418,12 +429,12 @@ export class Soldier extends Actor {
       if (this.supp > 0.5 && !this.cover && this.orders.type !== 'tower' && this.rng() < 0.7) this.dashToCover(2.5 + this.rng() * 2);
       return;
     }
-    if (this.grab) return;
+    if (this.grab || g.player.cloak) return;
     this.duckT = Math.max(this.duckT, 0.35 + this.rng() * 0.4);
     this.group.waryUntil = Math.max(this.group.waryUntil, g.time + 90);
     if (sonic) { // the crack of a round going by is not to be mistaken for anything else: he is being shot at
       const d = Math.hypot(from.x - this.pos.x, from.z - this.pos.z), r = Math.min(d, 60), a = Math.atan2(from.z - this.pos.z, from.x - this.pos.x) + (this.rng() - 0.5) * 0.7;
-      const p = new THREE.Vector3(this.pos.x + Math.cos(a) * r, 0, this.pos.z + Math.sin(a) * r); p.y = g.world.floorAt(p.x, p.z);
+      const p = new THREE.Vector3(this.pos.x + Math.cos(a) * r, 0, this.pos.z + Math.sin(a) * r); p.y = g.world.floorAt(p.x, p.z, this.pos.y);
       this.engage(p, true); if (this.orders.type !== 'tower') this.dashToCover(4);
       return;
     }
@@ -474,7 +485,7 @@ export class Soldier extends Actor {
   // ---------------- something overhead ----------------
   // A drone close by. He stops where he is and looks for the noise, swings round to it, brings the rifle up, settles,
   // and fires once. p: where it is (it moves); far: how far off he loses it.
-  get canLookUp() { return !this.sky && !this.grab && !this.script && !this.flee && !this.shock && !(this.flashT > 0) && !(this.reloadT > 0) && !(this.state === 'combat' && this.visible) && !!this.weapon; }
+  get canLookUp() { return !this.deck && !this.sky && !this.grab && !this.script && !this.flee && !this.shock && !(this.flashT > 0) && !(this.reloadT > 0) && !(this.state === 'combat' && this.visible) && !!this.weapon; }
   watchSky(p, far) { this.sky = { p, far, t: 0, aimT: 0, fire: false, after: 0, sure: 0.32 + this.rng() * 0.16 }; this.burst = 0; this.shout(['What is that?', 'You hear that?', 'What the hell is that?'], true); }
   doSky(dt) {
     const s = this.sky; s.t += dt; this.go = null; this.scanning = false;
@@ -496,7 +507,8 @@ export class Soldier extends Actor {
   // ---------------- brain ----------------
   update(dt) {
     const g = this.game;
-    if (!this.alive) { if (this.lamp) this.lamp.visible = false; if (this.glare) this.glare.visible = false; this.updateBody(dt); return; }
+    if (!this.alive) { if (this.lamp) this.lamp.visible = false; if (this.glare) this.glare.visible = false; if (this.deck) this.deck.fallen(this, dt); else this.updateBody(dt); return; }
+    if (this.deck) { this.deck.man(this, dt); return; } // in a patrol boat
     if (this.grab) { // in the player's hands
       if (g.player.hostage === this.grab) return; // (walked about by him, and drawn by him: player.js holdMan)
       if (g.player.finisher !== this.grab) { this.grab = null; this.animState.held = 0; } else { this.vel.set(0, 0, 0); this.model.root.visible = true; this.animState.held = this.grab.t > 0.12 ? 1 : 0; this.updateModel(dt); return; }
@@ -540,6 +552,7 @@ export class Soldier extends Actor {
     else if (this.state === 'suspect') this.doSuspect(dt, post);
     else if (this.state === 'search') this.doSearch(dt, post);
     else this.doCombat(dt, post);
+    if (this.den && !blind && !this.flee && !this.sky) this.holdDen();
     if (this.duckT > 0 && !blind && !this.flee && !(this.go && this.go.speed > 3.2)) { this.go = null; this.wantCrouch = true; } // ducked
     this.move(dt);
 
@@ -559,10 +572,25 @@ export class Soldier extends Actor {
     if (this.role === 'sniper') this.glint(dt);
   }
 
+  // One of a bunker's own (campaign.js garrison). A fight up in the yard does not bring him out: he takes up his place, covers the way in he
+  // has been given, and stays there from then on. Once the player is inside, half of them come for him; the others keep to their rooms
+  // until they see him, or he is a few metres off.
+  holdDen() {
+    const D = this.den, q = D.post, p = this.point, g = this.go, away = D.lab ? (x, y, z) => !sameFloor({ x, y, z }, q) : (x, y, z) => !inDen(x, y, z);
+    if (this.state === 'suspect' && this.mending > this.game.time) return; // (on his way to the generator)
+    if (this.state !== 'calm' && !this.visible && (away(p.x, p.y, p.z) || (D.hard && Math.hypot(p.x - this.pos.x, p.z - this.pos.z) > 9))) {
+      if (this.orders !== q) this.orders = q; this.cover = null; this.goal = null; this.job = null; const d = Math.hypot(q.x - this.pos.x, q.z - this.pos.z);
+      if (d > 0.6) this.go = { x: q.x, y: q.y, z: q.z, speed: d > 5 ? this.R.run * 0.85 : 2.4 }; else { this.go = null; this.scanning = false; this.face = q.yaw + Math.sin(this.game.time * 0.7 + this.seed) * 0.35; }
+    } else if (g && away(g.x, g.y ?? this.pos.y, g.z)) { this.go = null; this.goal = null; this.cover = null; }
+  }
+
   updateBody(dt) {
     if (this.mode === 'off') return;
     const cam = this.game.camera.position, dx = this.pos.x - cam.x, dz = this.pos.z - cam.z;
-    if (this.deadT < 2 || this.deadT > this.corpseTime) { this.vel.set(0, 0, 0); this.updateModel(dt); } else this.deadT += dt;
+    if (this.dropV !== undefined) { // what he lay on has been blown away: down he comes (wreckage.js drop)
+      const p = this.pos, low = Math.max(this.game.physics.groundAt(p.x, p.z, p.y + 0.3, 0.1), this.game.world.waterLevel(p.x, p.z, p.y) - 0.5);
+      this.dropV += GRAV * dt; p.y = Math.max(low, p.y - this.dropV * dt); if (p.y <= low) this.dropV = undefined; this.vel.set(0, 0, 0); this.updateModel(dt);
+    } else if (this.deadT < 2 || this.deadT > this.corpseTime) { this.vel.set(0, 0, 0); this.updateModel(dt); } else this.deadT += dt;
     if (this.deadT > this.corpseTime + 2) { this.mode = 'off'; this.model.root.visible = false; } else this.model.root.visible = dx * dx + dz * dz < 170 * 170;
   }
 
@@ -577,7 +605,7 @@ export class Soldier extends Actor {
         const fx = -Math.sin(lead.yaw), fz = -Math.cos(lead.yaw), k = o.place || 1;
         const x = lead.pos.x - fx * 1.9 * k + fz * 1.0 * (k % 2 ? 1 : -1), z = lead.pos.z - fz * 1.9 * k - fx * 1.0 * (k % 2 ? 1 : -1);
         const d = Math.hypot(x - this.pos.x, z - this.pos.z);
-        if (d > 1) this.go = { x, z, speed: d > 6 ? 3 : d > 2 ? this.R.walk * 1.25 : this.R.walk };
+        if (d > 1) this.go = { x, y: lead.pos.y, z, speed: d > 6 ? 3 : d > 2 ? this.R.walk * 1.25 : this.R.walk };
         else this.face = lead.yaw + Math.sin(this.game.time * 0.5 + this.seed) * 0.9;
         return;
       }
@@ -587,10 +615,10 @@ export class Soldier extends Actor {
       if (Math.hypot(p.x - this.pos.x, p.z - this.pos.z) < 1.6 || this.stateT > 70) {
         this.stateT = 0; o.i++; this.path = null; this.yaw0 = this.yaw;
         if (this.rng() < 0.45) this.waitT = 2 + this.rng() * 4;
-      } else this.go = { x: p.x, z: p.z, speed: this.R.walk };
+      } else this.go = { x: p.x, y: p.y, z: p.z, speed: this.R.walk };
       return;
     }
-    if (o.type !== 'tower' && Math.hypot(o.x - this.pos.x, o.z - this.pos.z) > 1.3) { this.go = { x: o.x, z: o.z, speed: this.R.walk }; return; }
+    if (o.type !== 'tower' && Math.hypot(o.x - this.pos.x, o.z - this.pos.z) > 1.3) { this.go = { x: o.x, y: o.y, z: o.z, speed: this.R.walk }; return; }
     const t = this.game.time * 0.32 + this.seed;
     if (o.beat) { // a lookout with some room to walk in: to and fro, with a good look round at each stop
       const q = o.beat[(o.n || 0) % o.beat.length];
@@ -608,7 +636,7 @@ export class Soldier extends Actor {
       const c = this.coin;
       if (c && !c.taken && !this.lureT) this.point.copy(c.m.position);
       if (this.stateT < 0.7 || post) { this.face = Math.atan2(-dx, -dz); if (post && this.stateT > 7) this.stand(); }
-      else if (!this.lureT && d > 0.55 && this.stateT < 45) this.go = { x: this.point.x, z: this.point.z, speed: 2.0, direct: d < 2.5 };
+      else if (!this.lureT && d > 0.55 && this.stateT < 45) this.go = { x: this.point.x, y: this.point.y, z: this.point.z, speed: 2.0, direct: d < 2.5 };
       else {
         // right on it: crouch, pick it up and turn it over in his fingers for a while, facing
         // much the same way (so he can be reached from behind), then poke about the area
@@ -640,17 +668,17 @@ export class Soldier extends Actor {
     else { // rifle up, some steps and a stop to listen, slower the nearer he gets
       const w = (this.stateT * 0.27 + this.seed) % 1;
       if (w > 0.82 && d > 4) { this.face = Math.atan2(-dx, -dz) + Math.sin(this.stateT * 2.1) * 0.5; this.scanning = true; }
-      else this.go = { x: this.point.x, z: this.point.z, speed: d > 14 ? 2.4 : 1.6 };
+      else this.go = { x: this.point.x, y: this.point.y, z: this.point.z, speed: d > 14 ? 2.4 : 1.6 };
     }
   }
 
   // Wander round a point: walk to a spot a few metres off, stop and look about, then another.
   searchNear(dt, c, r0, r1, speed) {
-    if (this.goal && Math.hypot(this.goal.x - this.pos.x, this.goal.z - this.pos.z) > 1.2 && (this.goalT -= dt) > 0) { this.go = { x: this.goal.x, z: this.goal.z, speed }; return; }
+    if (this.goal && Math.hypot(this.goal.x - this.pos.x, this.goal.z - this.pos.z) > 1.2 && (this.goalT -= dt) > 0) { this.go = { x: this.goal.x, y: this.goal.y, z: this.goal.z, speed }; return; }
     if (this.goal && (this.lookT -= dt) > 0) { this.face = this.lookYaw + Math.sin(this.lookT * 1.3) * 0.8; return; }
     if (this.goal || this.lookT <= 0) {
       const a = this.rng() * Math.PI * 2, r = r0 + this.rng() * (r1 - r0);
-      this.goal = this.game.campaign.walkable(c.x + Math.cos(a) * r, c.z + Math.sin(a) * r); this.goalT = 10;
+      this.goal = this.game.campaign.walkable(c.x + Math.cos(a) * r, c.z + Math.sin(a) * r, c.y); this.goalT = 10;
       this.lookT = 2 + this.rng() * 2.5; this.lookYaw = this.yaw;
     }
   }
@@ -674,11 +702,11 @@ export class Soldier extends Actor {
       const S = this.searchR ? null : this.sector, far = this.searchR || (S ? Math.min(46, 9 + this.stateT * 1.3) : 22), near = S ? far * 0.55 : Math.min(3, far * 0.4);
       const a = S ? S.a + (this.rng() - 0.5) * S.w : this.rng() * Math.PI * 2, r = near + this.rng() * (far - near);
       if (S && this.stateT > 4 && this.rng() < 0.3) this.shout(['Nothing here.', 'Clear.', 'Keep looking, he can\'t be far.', 'Check behind that!', 'Moving up.']);
-      this.goal = this.game.campaign.walkable(this.point.x + Math.cos(a) * r, this.point.z + Math.sin(a) * r);
+      this.goal = this.game.campaign.walkable(this.point.x + Math.cos(a) * r, this.point.z + Math.sin(a) * r, this.point.y);
       // that is out in the water: along the shore instead, near where he is
-      for (let i = 0; i < 8 && this.wetAt(this.goal.x, this.goal.z) > WADE; i++) { const b = this.rng() * Math.PI * 2, q = 4 + this.rng() * 10; this.goal = this.game.campaign.walkable(this.pos.x + Math.cos(b) * q, this.pos.z + Math.sin(b) * q); }
+      for (let i = 0; i < 8 && this.wetAt(this.goal.x, this.goal.z) > WADE; i++) { const b = this.rng() * Math.PI * 2, q = 4 + this.rng() * 10; this.goal = this.game.campaign.walkable(this.pos.x + Math.cos(b) * q, this.pos.z + Math.sin(b) * q, this.pos.y); }
     }
-    this.go = { x: this.goal.x, z: this.goal.z, speed: this.searchR ? 2.2 : this.stateT < 6 ? 3.8 : 2.6 }; // alone, he goes carefully
+    this.go = { x: this.goal.x, y: this.goal.y, z: this.goal.z, speed: this.searchR ? 2.2 : this.stateT < 6 ? 3.8 : 2.6 }; // alone, he goes carefully
   }
 
   doCombat(dt, post) {
@@ -732,7 +760,7 @@ export class Soldier extends Actor {
     }
     if (!this.visible) {
       if (this.tact === 'hold') { this.wantCrouch = this.stateT > 2; return; } // cover the angle
-      if (d > 3 && G.mayMove(this)) this.go = { x: this.point.x, z: this.point.z, speed: d > 30 ? this.R.run : d > 12 ? 3.2 : 1.9 }; else this.wantCrouch = true; // closing on the spot, slower and slower
+      if (d > 3 && G.mayMove(this)) this.go = { x: this.point.x, y: this.point.y, z: this.point.z, speed: d > 30 ? this.R.run : d > 12 ? 3.2 : 1.9 }; else this.wantCrouch = true; // closing on the spot, slower and slower
       return;
     }
     // right on top of him: give ground, firing; nobody stands still to be hit
@@ -742,7 +770,7 @@ export class Soldier extends Actor {
       return;
     }
     // out in the open with him in sight: he plants his feet (or a knee) and shoots, and before long goes for cover
-    if (d > this.R.range + 10 && this.tact === 'push') this.go = { x: this.point.x, z: this.point.z, speed: this.role === 'heavy' ? 2.4 : 3, keep: true };
+    if (d > this.R.range + 10 && this.tact === 'push') this.go = { x: this.point.x, y: this.point.y, z: this.point.z, speed: this.role === 'heavy' ? 2.4 : 3, keep: true };
     else this.wantCrouch = d > 12 && this.role !== 'heavy';
   }
 
@@ -761,10 +789,10 @@ export class Soldier extends Actor {
     if (!f.p || Math.hypot(f.p.x - this.pos.x, f.p.z - this.pos.z) < 2 || (f.pt -= dt) < 0) {
       if (Math.abs(f.end - f.a) < 0.1) return done();
       f.a += Math.sign(f.end - f.a) * Math.min(0.5, Math.abs(f.end - f.a)); const r = clamp(d, 13, 34);
-      f.p = g.campaign.walkable(this.point.x + Math.cos(f.a) * r, this.point.z + Math.sin(f.a) * r); f.pt = 6;
-      if (g.world.inWater(f.p.x, f.p.z, g.world.floorAt(f.p.x, f.p.z))) return done();
+      f.p = g.campaign.walkable(this.point.x + Math.cos(f.a) * r, this.point.z + Math.sin(f.a) * r, this.point.y); f.pt = 6;
+      if (g.world.inWater(f.p.x, f.p.z, g.world.floorAt(f.p.x, f.p.z, this.point.y))) return done();
     }
-    this.go = { x: f.p.x, z: f.p.z, speed: this.R.run * 0.92, away: !this.visible };
+    this.go = { x: f.p.x, y: f.p.y, z: f.p.z, speed: this.R.run * 0.92, away: !this.visible };
     return true;
   }
 
@@ -799,7 +827,7 @@ export class Soldier extends Actor {
     const toward = Math.atan2(T.z - this.pos.z, T.x - this.pos.x), d0 = Math.hypot(T.x - this.pos.x, T.z - this.pos.z);
     for (let i = 0; i < 14; i++) {
       const a = advance ? toward + (this.rng() - 0.5) * 1.8 : back ? toward + Math.PI + (this.rng() - 0.5) * 2.2 : this.rng() * Math.PI * 2, r = advance || back ? 5 + this.rng() * 10 : 1.5 + this.rng() * 10;
-      const x = this.pos.x + Math.cos(a) * r, z = this.pos.z + Math.sin(a) * r, y = g.world.floorAt(x, z);
+      const x = this.pos.x + Math.cos(a) * r, z = this.pos.z + Math.sin(a) * r, y = g.world.floorAt(x, z, this.pos.y);
       if (advance && Math.hypot(T.x - x, T.z - z) > d0 - 4) continue; // has to gain ground
       if (Math.abs(y - this.pos.y) > 2 || P.blockedAt(x, z, y, 0.45) || this.wetAt(x, z) > WADE) continue;
       if (this.group.members.some((m) => m !== this && m.alive && (Math.hypot(m.pos.x - x, m.pos.z - z) < 1.8 || (m.cover && Math.hypot(m.cover.x - x, m.cover.z - z) < 1.8)))) continue; // taken
@@ -825,7 +853,7 @@ export class Soldier extends Actor {
   shoot(dt, pl, d) {
     if (this.duckT > 0 || this.flee || this.crouch) return; // (on his feet first)
     if (this.reactT > 0 || this.reloadT > 0 || this.fireCd > 0) return;
-    if (this.role !== 'heavy' && Math.hypot(this.vel.x, this.vel.z) > 3.2) return; // running for cover: no firing from the hip on the move
+    if (this.role !== 'heavy' && !this.deck && Math.hypot(this.vel.x, this.vel.z) > 3.2) return; // running for cover: no firing from the hip on the move
     const g = this.game, w = this.weapon, def = WEAPONS[w.id];
     if (w.mag <= 0) { this.reloadT = def.reload + 0.4; if (this.rng() < 0.5) this.shout(['Reloading!', 'Changing mags!', 'Cover me, reloading!']); return; }
     if (Math.abs(angleWrap(this.face - this.yaw)) > 0.35) return;
@@ -844,7 +872,7 @@ export class Soldier extends Actor {
     let err = def.scoped ? 0.004 + d * 0.00006 : def.aiSpread * 0.7 + 0.015 + d * 0.0003;
     err *= 1 + Math.min(1, Math.hypot(pl.vel.x, pl.vel.z) / 6) * 0.7;
     if (pl.flat) err *= 1.25;
-    if (Math.hypot(this.vel.x, this.vel.z) > 1) err *= 1.3;
+    if (Math.hypot(this.vel.x, this.vel.z) > 1) err *= this.deck ? 1.05 + 0.04 * Math.hypot(this.vel.x, this.vel.z) : 1.3;
     pl.firedOn = g.time; // (the teammate may shoot now: mate.js)
     if (this.stateT < 2.5) err *= 1.6; // the first rounds go wide
     if (this.supp) err *= 1 + this.supp * 1.6; // rounds snapping past spoil his aim
@@ -883,7 +911,7 @@ export class Soldier extends Actor {
   // ---------------- legs ----------------
   // How much water a man standing here would be in, over whatever he would stand on (a quay, a bridge, the bottom).
   wetAt(x, z) {
-    const g = this.game, W = g.world, l = W.waterLevel(x, z); if (l === -Infinity || l - W.heightAt(x, z) < WADE) return 0;
+    const g = this.game, W = g.world, l = W.waterLevel(x, z, this.pos.y); if (l === -Infinity || l - W.heightAt(x, z) < WADE) return 0;
     return Math.max(0, l - g.physics.groundAt(x, z, this.pos.y + 0.6, 0.2));
   }
   get atShore() { return this.game.time < (this.shoreT ?? -9); } // the water has just stopped him
@@ -936,7 +964,7 @@ export class Soldier extends Actor {
     this.vel.x += wx * q; this.vel.z += wz * q;
     const ax = dt > 0 ? wx * q / dt : 0, az = dt > 0 ? wz * q / dt : 0, sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     this.leanF = damp(this.leanF, -ax * sy - az * cy, 9, dt); this.leanR = damp(this.leanR, ax * cy - az * sy, 9, dt);
-    if (!swims && !speed && this.onGround && Math.abs(this.vel.x) + Math.abs(this.vel.z) < 0.02) { this.vel.set(0, 0, 0); this.height = this.crouch ? 1.3 : 1.8; return; } // standing still costs nothing
+    if (!swims && !speed && this.onGround && Math.abs(this.vel.x) + Math.abs(this.vel.z) < 0.02) { this.vel.set(0, 0, 0); this.height = this.crouch ? 1.3 : 1.8; if ((this.footT = (this.footT ?? this.rng() * 0.5) - dt) > 0) return; this.footT = 0.5; if (this.pos.y - P.groundAt(this.pos.x, this.pos.z, this.pos.y + 0.3, 0.21) < 0.45) return; this.onGround = false; } // standing still costs nothing (but a look now and then at whether what he stands on is still there)
     if (swims) moveSwim(this, dt, g.world, P, speed > 0.2, speed > 3.2); else {
     const x0 = this.pos.x, z0 = this.pos.z; this.vel.y -= GRAV * dt;
     this.height = this.crouch ? 1.3 : 1.8;
@@ -1007,7 +1035,11 @@ export class Soldier extends Actor {
   heading(go) {
     const C = this.game.campaign, px = this.pos.x, pz = this.pos.z;
     let { x, z } = go;
-    const grid = go.direct ? null : C.gridAt(px, pz);
+    let grid = go.direct ? null : C.gridAt(px, pz); if (grid && grid.levels) grid = C.gridAt(px, pz, this.pos.y);
+    if (grid && grid.low) { // two storeys: from the one to the other by way of the yard at the head of the ramp, which both know
+      const y = go.y ?? this.pos.y, me = under(px, this.pos.y, pz), up = onRoof(px, this.pos.y, pz), to = under(x, y, z);
+      if ((me && !to && onRoof(x, y, z)) || (to && up)) ({ x, z } = LINK); if ((me || to) && !up) grid = grid.low;
+    }
     if (grid) {
       if (!grid.inside(x, z)) { // leaving: head for the edge of the grid first
         const m = 1.6; x = clamp(x, grid.x0 + m, grid.x0 + grid.n - m); z = clamp(z, grid.z0 + m, grid.z0 + grid.n - m);

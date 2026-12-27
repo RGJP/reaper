@@ -90,7 +90,7 @@ export class Weather {
   // Through the goggles the picture is brightened (main.js opticLight), but nothing here is lit by it: it would fall dark on
   // a light picture, and not be seen. So it is given a brightness of its own there.
   see(optic, night) {
-    const nv = optic === 'nvg', th = optic === 'thermal', on = nv || th, l = this.light ?? 1; this.u.uLight.value = nv ? Math.max(l, 0.95) : th ? 0.8 : l;
+    const nv = optic === 'nvg', th = optic === 'thermal', on = nv || th, l = this.light ?? 1; const wet = this.rain ? Math.min(1, this.rain.k) : 0; this.u.uLight.value = nv ? Math.max(l, 0.95 - 0.35 * wet) : th ? 0.8 - 0.45 * wet : l; // (less of it in the rain, which is enough to look through)
     if (this.rain) { this.rain.u.uLight.value = nv ? 0.75 : th ? 0.6 : l; this.rain.u.uSee.value = on ? 0.17 : SEEN; }
   }
   hide() { this.mesh.visible = false; if (this.rain) this.rain.mesh.visible = false; } // for this frame

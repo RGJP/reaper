@@ -37,8 +37,8 @@ export class Ambush {
 
   // the word
   execute() {
-    const m = this.m; if (this.state === 'go') { m.say('Not in position yet.', true); return false; } if (this.state !== 'set') return false;
-    this.state = 'hot'; this.t = 0; this.foeT = 0; m.suppressed = false; m.fireCd = 0.25; m.aimT = 0; buzz([30, 40, 60], { pri: 2 }); m.say(any(['Opening fire!', 'Engaging! They\'re all mine!', 'Going loud!']), true); return true;
+    const m = this.m; if (this.state === 'go') { m.say('Not set yet. Wait one.', true); return false; } if (this.state !== 'set') return false;
+    this.state = 'hot'; this.t = 0; this.foeT = 0; m.suppressed = false; m.fireCd = 0.25; m.aimT = 0; buzz([30, 40, 60], { pri: 2 }); m.say(any(['Going loud!', 'Engaging!', 'Contact! On the gun!']), true); return true;
   }
 
   // ---- what he does, in place of following ----
@@ -47,7 +47,7 @@ export class Ambush {
     if (this.state === 'go') this.travel(dt); else if (this.state === 'set') this.wait(dt); else this.fight(dt);
     if (this.state !== 'go' && (this.clearT -= dt) <= 0) {
       this.clearT = 1; const b = this.base, left = b ? !b.cleared && b.group.members.some((s) => s.alive && !s.reserve && s.mode === 'ground') : this.foes(110).length > 0;
-      if (!left) m.regroup(any(['Site\'s clear. Coming back to you.', 'That\'s all of them. On my way to you.']));
+      if (!left) m.regroup(any(['Site\'s clear. Coming to you.', 'That\'s all of them. Coming to you, don\'t shoot me.']));
       else if (this.state === 'hot' && this.quiet > QUIET) m.regroup('Nobody left in sight from here. Coming back to you.');
     }
   }
@@ -65,7 +65,7 @@ export class Ambush {
     else if (this.t > this.limit + 25) { this.put(p); this.arrive(); }
   }
   put(p) { const m = this.m; m.pos.copy(p); m.vel.set(0, 0, 0); m.lastPos.copy(p); m.path = null; m.climb = m.vault = null; m.onGround = true; }
-  arrive() { const m = this.m; this.state = 'set'; this.t = 0; this.lookT = 0; m.moving = false; m.path = null; this.stand.copy(m.pos); this.at.copy(m.pos); m.say(any(['In position. On your call.', 'I\'m set. Give me the word.']), true); buzz(40); }
+  arrive() { const m = this.m; this.state = 'set'; this.t = 0; this.lookT = 0; m.moving = false; m.path = null; this.stand.copy(m.pos); this.at.copy(m.pos); m.say(any(['Set. On your call.', 'In position. I have the whole yard. Say when.']), true); buzz(40); }
   // On one knee, the gun on the nearest of them.
   wait(dt) {
     const m = this.m; m.wantCrouch = true;

@@ -23,7 +23,7 @@ export class CommandCentre {
 
   // once the building stands. roof: how high its top is over the yard
   finish(k, roof, mastAt) {
-    const { base, y0 } = k, W = this.W, a = this.at, still = (geo, at, r) => { const m = new THREE.Mesh(geo, vertexMat); m.position.copy(at); m.castShadow = m.receiveShadow = true; W.scene.add(m); W.cull(m, a.x, a.z, r); return m; };
+    const { base, y0 } = k, W = this.W, a = this.at, still = (geo, at, r) => { const m = new THREE.Mesh(geo, vertexMat); m.position.copy(at); m.castShadow = m.receiveShadow = true; W.scene.add(m); this.own.push(W.cull(m, a.x, a.z, r)); return m; }; this.own = [];
     this.house = W.houses[W.houses.length - 1];
     this.mast = still(bakeGeometry(P.mast(17)), V(a.x + mastAt[0], y0 + roof, a.z + mastAt[1]), 20); this.mastTop = y0 + roof;
     this.ruin = still(this.rubble(), a, 14); this.show(this.ruin, false);
@@ -31,7 +31,7 @@ export class CommandCentre {
     const g = new THREE.BoxGeometry(1, 1, 1, 2, 2, 2).toNonIndexed(), pos = g.attributes.position, r = this.rnd, seen = new Map();
     for (let i = 0; i < pos.count; i++) { const key = [pos.getX(i), pos.getY(i), pos.getZ(i)].join(); if (!seen.has(key)) seen.set(key, [0, 0, 0].map(() => 1 - r() * 0.3)); const j = seen.get(key); pos.setXYZ(i, pos.getX(i) * j[0], pos.getY(i) * j[1], pos.getZ(i) * j[2]); }
     g.computeVertexNormals(); const one = new THREE.Group(); one.add(new THREE.Mesh(g, P.paint('#77746a')));
-    const fly = (this.fly = new THREE.InstancedMesh(bakeGeometry(one), vertexMat, N)); fly.position.copy(a); fly.receiveShadow = true; fly.castShadow = false; fly.boundingSphere = new THREE.Sphere(V(0, 4, 0), 38); W.scene.add(fly); W.cull(fly, a.x, a.z, 34); this.show(fly, false);
+    const fly = (this.fly = new THREE.InstancedMesh(bakeGeometry(one), vertexMat, N)); fly.position.copy(a); fly.receiveShadow = true; fly.castShadow = false; fly.boundingSphere = new THREE.Sphere(V(0, 4, 0), 38); W.scene.add(fly); this.own.push(W.cull(fly, a.x, a.z, 34)); this.show(fly, false);
     this.bits = []; for (let i = 0; i < N; i++) {
       const slab = i < SLABS, ang = r() * 6.283, far = slab ? r() * 0.55 : i < 54 ? 0.3 + r() * 0.9 : 1.3 + r() * 1.5, s = slab ? V(3 + r() * 2.2, 0.34, 2.4 + r() * 1.6) : (() => { const q = 0.22 + r() ** 2 * 1.15; return V(q * (0.8 + r() * 0.8), q * (0.6 + r() * 0.5), q); })();
       const end = V(Math.cos(ang) * far * 9.2, 0, Math.sin(ang) * far * 6.6), up = slab || r() < 0.4;
@@ -43,6 +43,10 @@ export class CommandCentre {
   }
 
   show(m, on) { m.scale.setScalar(on ? 1 : NONE); m.updateMatrix(); }
+
+  // How much room its pieces take up, for skyline.js, which leaves out what stands behind something: all that they fly through; else as they are,
+  // to be measured again. (It had measured them behind the loading screen, shrunk to nothing: a row of sandbags hid the whole heap.)
+  room(fly) { const a = this.at; for (const e of this.own) e.box = fly ? new THREE.Box3(V(a.x - 32, a.y - 6, a.z - 26), V(a.x + 32, a.y + 26, a.z + 26)) : null; }
 
   // what stands afterwards: stumps of the walls, the heap in the middle, bars and burnt racks sticking out of it
   rubble() {
@@ -80,7 +84,7 @@ export class CommandCentre {
     this.blocks = this.stumps.map(([x, z, w, d, t]) => box(x, z, w, d, 0.15 + t)); for (const [w, d, t] of [[15, 9.4, 0.4], [11, 7, 0.8], [7, 4.4, 1.15]]) this.blocks.push(box(0, 0, w, d, t));
     // and where each piece will lie: on the heap, on the quay, on a container, or at the bottom of the canal
     for (const b of this.bits) { const x = b.end.x, z = b.end.z, on = Math.abs(x) < 9 && Math.abs(z) < 6; b.end.y = (on ? 0.15 + this.high(x, z) : ph.groundAt(this.at.x + x, this.at.z + z, y0 + 7, 0.1) - y0) + b.s.y * (b.slab ? 0.9 : 0.3); b.done = false; }
-    this.show(this.ruin, true); this.show(this.fly, true); this.fly.castShadow = false; W.stirred++;
+    this.show(this.ruin, true); this.show(this.fly, true); this.fly.castShadow = false; this.room(true); W.stirred++;
   }
   // every piece t seconds after the roof went
   pose(t, g) {
@@ -92,7 +96,7 @@ export class CommandCentre {
     // the mast: its foot drops with the roof, and it leans over inland until it lies across the heap
     const k = Math.min(1, t / 2.7), lean = k * k * (1.9 - 0.9 * k) * 1.47, M = this.mast; M.position.y = this.mastTop + (this.at.y + 1.7 - this.mastTop) * smooth(Math.min(1, t / 1.5)); M.rotation.set(0.12 * k, 0.3, lean, 'ZXY'); M.updateMatrix();
   }
-  settle() { this.pose(99, null); this.fly.castShadow = true; this.W.stirred++; }
+  settle() { this.pose(99, null); this.fly.castShadow = true; this.room(false); this.W.stirred++; }
 
   update(dt, g) {
     if (this.t < 0 || this.t >= 99) return; const t0 = this.t, t = (this.t += dt), a = this.at, E = g.effects, C = g.campaign, at = (x) => t0 < x && t >= x, R = () => Math.random() - 0.5, near = g.camera.position.distanceToSquared(a) < 230 * 230;
@@ -122,6 +126,6 @@ export class CommandCentre {
     if (!this.down) { this.t = -1; return; } const W = this.W, h = this.house; this.down = false; this.t = -1;
     for (const e of W.apart.list) { W.culled.push(e); W.scene.add(e.obj); } for (const c of this.blocks) W.physics.remove(c); for (const c of this.lost) W.physics.add(c); this.lost = this.blocks = [];
     h.top = h.tall; if (W.rooms) { W.rooms.data[(W.houses.indexOf(h) * W.rooms.tex.image.width + 1) * 4 + 1] = h.top - 0.3; W.rooms.tex.needsUpdate = true; } for (const L of this.dark) L.dead = false;
-    this.show(this.ruin, false); this.show(this.fly, false); this.mast.position.y = this.mastTop; this.mast.rotation.set(0, 0.3, 0); this.mast.updateMatrix(); W.stirred++;
+    this.show(this.ruin, false); this.show(this.fly, false); this.mast.position.y = this.mastTop; this.mast.rotation.set(0, 0.3, 0); this.mast.updateMatrix(); this.room(false); W.stirred++;
   }
 }

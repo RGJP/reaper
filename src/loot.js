@@ -130,13 +130,13 @@ export class Loot {
     const front = new THREE.Vector3(-Math.sin(ch.rot), 0, -Math.cos(ch.rot));
     p.addScaledVector(front, 0.35);
     const w = rollWeapon(rng, 1);
-    this.spawnItem(w, p, 0, front);
-    this.spawnItem(ammoFor(w.id, rng, CALIBRES[WEAPONS[w.id].cal].box * 2), p, 0, front);
-    this.spawnItem(ammoFor(null, rng), p, 0, front);
+    this.spawnItem(w, p, 0, front).box = ch;
+    this.spawnItem(ammoFor(w.id, rng, CALIBRES[WEAPONS[w.id].cal].box * 2), p, 0, front).box = ch;
+    this.spawnItem(ammoFor(null, rng), p, 0, front).box = ch;
     const h = rollHeal(rng); h.count = healCount(h.id, rng);
-    this.spawnItem(h, p, 0, front);
-    this.spawnItem({ kind: 'frag', amount: 2 }, p, 0, front);
-    this.spawnItem({ kind: 'c4', amount: C4_BOX }, p, 0, front);
+    this.spawnItem(h, p, 0, front).box = ch;
+    this.spawnItem({ kind: 'frag', amount: 2 }, p, 0, front).box = ch;
+    this.spawnItem({ kind: 'c4', amount: C4_BOX }, p, 0, front).box = ch;
     this.g.audio.chest(opener && !opener.isPlayer ? ch.pos : null);
   }
 
@@ -163,8 +163,8 @@ export class Loot {
   }
   putC4(s) { s.gi = this.spawnItem({ kind: 'c4', amount: C4_BOX }, new THREE.Vector3(s.x, s.y, s.z)); s.gi.spot = s; }
 
-  // chests within reach of a place, shut and filled again
-  restock(x, z, r) { for (const ch of this.chests) if (ch.opened && Math.abs(ch.pos.x - x) < r && Math.abs(ch.pos.z - z) < r) { ch.opened = false; ch.openT = 0; ch.lid.rotation.x = 0; } }
+  // chests within reach of a place, shut and filled again (what is still lying in front of them goes back in)
+  restock(x, z, r) { for (const ch of this.chests) if (ch.opened && Math.abs(ch.pos.x - x) < r && Math.abs(ch.pos.z - z) < r) { ch.opened = false; ch.openT = 0; ch.lid.rotation.x = 0; for (const gi of this.items.filter((o) => o.box === ch)) this.remove(gi); } }
 
   dropFrom(actor, items) {
     for (const it of items) this.spawnItem(it, actor.pos.clone().setY(actor.pos.y + 0.5), 2.0).left = true;

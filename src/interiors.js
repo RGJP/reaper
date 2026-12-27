@@ -354,7 +354,7 @@ const rack = { w: 2.5, d: 1.05, h: 2.7, tall: true, build(p) {
 } };
 const crateStack = { w: 1.4, d: 1.4, h: 1.9, tall: true, build(p) {
   const n = 1 + Math.floor(p.rnd() * 3);
-  for (let i = 0; i < n; i++) { const s = 1.2 - i * 0.12; p.box((p.rnd() - 0.5) * 0.08, i * 0.6, 0.7, s, 0.6, s * 0.9, i % 2 ? C.oliveDark : C.crate, true); p.box(0, i * 0.6 + 0.27, 0.7, s + 0.02, 0.06, s * 0.9 + 0.02, C.woodDark); p.box(0, i * 0.6 + 0.2, 0.7 + s * 0.45 + 0.012, 0.3, 0.12, 0.005, C.yellow || '#c79a2c'); }
+  for (let i = 0; i < n; i++) { const s = 1.2 - i * 0.12, x = (p.rnd() - 0.5) * 0.08; p.box(x, i * 0.6, 0.7, s, 0.6, s * 0.9, i % 2 ? C.oliveDark : C.crate, true); p.box(x, i * 0.6 + 0.27, 0.7, s + 0.02, 0.06, s * 0.9 + 0.02, C.woodDark); p.box(x, i * 0.6 + 0.2, 0.7 + s * 0.45 + 0.012, 0.3, 0.12, 0.005, C.yellow || '#c79a2c'); }
 } };
 const pallet = { w: 1.3, d: 1.2, h: 1.0, build(p) {
   p.box(0, 0, 0.6, 1.2, 0.14, 1.0, C.woodLight, true, 1.0);
@@ -500,7 +500,7 @@ const printerTable = { w: 0.9, d: 0.65, h: 1.1, build(p) {
   p.box(0, 0.2, 0.32, 0.5, 0.25, 0.35, C.paper); // reams of paper
 } };
 const trough = { w: 1.7, d: 0.65, h: 0.55, build(p) {
-  p.box(0, 0, 0.32, 1.6, 0.5, 0.55, C.woodDark, true); p.box(0, 0.38, 0.32, 1.45, 0.12, 0.4, C.hay);
+  p.box(0, 0, 0.32, 1.6, 0.5, 0.55, C.woodDark, true); p.box(0, 0.38, 0.32, 1.45, 0.15, 0.4, C.hay);
 } };
 const wheelbarrow = { w: 0.75, d: 1.4, h: 0.75, build(p) {
   p.box(0, 0.35, 0.75, 0.62, 0.3, 0.7, '#5d6446', false, 0, 0.08); p.cyl(0, 0.2, 1.2, 0.2, 0.06, C.black, Math.PI / 2);
@@ -605,11 +605,57 @@ const plotTable = { w: 2.8, d: 1.7, h: 0.92, centre: true, build(p) {
 const DEPOT_ROWS = [-18.4, -15.9, -13.4, -10.9, 8.6, 11.1, 13.6].flatMap((x) => [[rack, x, 0.02, 0], [rack, x, -0.02, Math.PI]]);
 const tallPallet = { w: 1.3, d: 1.25, h: 1.5, build(p) { p.box(0, 0, 0.6, 1.2, 0.14, 1.1, C.woodDark, true, 1.5); p.box(0, 0.14, 0.6, 1.12, 1.3, 1.02, '#a39a80'); for (const y of [0.5, 0.95]) p.box(0, y, 0.6, 1.14, 0.03, 1.04, C.black); for (const a of [-0.3, 0.3]) p.box(a, 0.14, 0.6, 0.03, 1.32, 1.04, C.black); } };
 
+// ---- the station under the sea (lab.js) ----
+const flask = (p, a, y, b, c, s = 1) => { p.cyl(a, y, b, 0.055 * s, 0.1 * s, c); p.cyl(a, y + 0.1 * s, b, 0.02 * s, 0.08 * s, C.white); };
+const LIQ = ['#c9d3d0', '#a9824a', '#7a2f28', '#8fa3aa', '#d8d8d2'], dish = (p, a, y, b) => { p.cyl(a, y, b, 0.05, 0.015, C.white); p.cyl(a, y + 0.015, b, 0.042, 0.004, LIQ[Math.floor(p.rnd() * 4)]); };
+const scope = (p, a, y, b) => { p.box(a, y, b, 0.16, 0.03, 0.22, C.black); p.box(a, y + 0.03, b - 0.08, 0.05, 0.28, 0.05, C.white); p.box(a, y + 0.13, b + 0.01, 0.11, 0.015, 0.11, C.black); p.box(a, y + 0.24, b - 0.01, 0.06, 0.07, 0.16, C.white); p.cyl(a, y + 0.16, b + 0.02, 0.018, 0.09, C.steelDark); p.box(a, y + 0.31, b + 0.05, 0.05, 0.07, 0.05, C.black, false, 0, 0.5); };
+const fumeHood = { w: 1.8, d: 0.9, h: 2.4, tall: true, build(p) { // a cupboard one works in through a gap under its sash
+  p.box(0, 0, 0.44, 1.76, 0.85, 0.84, '#c4ccca', true); p.box(0, 0.85, 0.44, 1.8, 0.05, 0.88, '#2c3133'); for (const s of [-1, 1]) p.box(s * 0.86, 0.9, 0.44, 0.08, 1.5, 0.86, '#c4ccca', true); p.box(0, 0.9, 0.05, 1.64, 1.5, 0.06, '#dfe4e2'); p.box(0, 2.05, 0.44, 1.64, 0.35, 0.86, '#c4ccca', true); p.glow(0, 2.03, 0.4, 1.3, 0.02, 0.08);
+  for (const y of [1.42, 1.98]) p.box(0, y, 0.84, 1.64, 0.05, 0.04, C.steel); for (const a of [-0.8, 0, 0.8]) p.box(a, 1.45, 0.84, 0.03, 0.55, 0.03, C.steel); for (let i = 0; i < 5; i++) flask(p, -0.62 + i * 0.3 + p.rnd() * 0.08, 0.9, 0.3 + p.rnd() * 0.25, LIQ[Math.floor(p.rnd() * 5)], 1 + p.rnd() * 0.5); for (const s of [-0.44, 0.44]) { p.box(s, 0.08, 0.87, 0.82, 0.7, 0.015, '#b3bcb9'); p.box(s * 0.3, 0.42, 0.89, 0.02, 0.16, 0.02, C.steelDark); }
+} };
+const labTable = { w: 3.4, d: 1.5, h: 0.92, centre: true, build(p) { // work on both sides of it, a shelf of bottles down the middle
+  p.box(0, 0, 0, 3.2, 0.86, 1.3, '#c4ccca', true, 0.92); p.box(0, 0.86, 0, 3.4, 0.06, 1.5, '#30383a', true, 0.92); for (const a of [-1.55, 0, 1.55]) p.box(a, 0.92, 0, 0.05, 0.62, 0.05, C.steel); for (const y of [1.18, 1.5]) p.box(0, y, 0, 3.2, 0.025, 0.28, '#dfe4e2');
+  for (const y of [1.205, 1.525]) for (let i = 0; i < 11; i++) if (p.rnd() < 0.8) { const a = -1.45 + i * 0.29, r = 0.035 + p.rnd() * 0.025; p.cyl(a, y, (p.rnd() - 0.5) * 0.1, r, 0.12 + p.rnd() * 0.08, LIQ[Math.floor(p.rnd() * 5)]); }
+  for (const s of [-1, 1]) { scope(p, s * 1.1, 0.92, s * 0.42); for (let i = 0; i < 4; i++) dish(p, -s * 0.35 + i * 0.13, 0.92, s * (0.4 + p.rnd() * 0.15)); flask(p, -s * 1.2, 0.92, s * 0.45, LIQ[Math.floor(p.rnd() * 4)], 1.5); p.box(s * 0.45, 0.92, s * 0.5, 0.3, 0.015, 0.22, C.paper); for (const a of [-0.7, 0.8]) { p.cyl(a * s, 0, s * 1.02, 0.03, 0.55, C.steelDark); p.cyl(a * s, 0.55, s * 1.02, 0.17, 0.06, C.black); p.cyl(a * s, 0, s * 1.02, 0.2, 0.04, C.steelDark); } }
+} };
+const incubator = { w: 1.0, d: 0.8, h: 2.0, tall: true, build(p) { // a warm cupboard full of dishes, lit
+  p.box(0, 0, 0.38, 0.98, 2.0, 0.74, '#c4ccca', true); p.box(0, 0.3, 0.755, 0.8, 1.45, 0.012, '#1a2426'); for (let i = 0; i < 5; i++) { p.box(0, 0.42 + i * 0.27, 0.765, 0.76, 0.015, 0.01, C.steel); for (let k = 0; k < 5; k++) p.box(-0.3 + k * 0.15, 0.435 + i * 0.27, 0.766, 0.11, 0.05 + p.rnd() * 0.05, 0.008, p.rnd() < 0.6 ? '#b99a72' : '#8a3a30'); } p.box(0, 1.8, 0.76, 0.5, 0.12, 0.02, C.black); p.box(-0.1, 1.83, 0.772, 0.2, 0.05, 0.005, C.led); p.box(0.44, 0.9, 0.78, 0.03, 0.4, 0.03, C.steelDark);
+} };
+const bottles = { w: 1.6, d: 0.5, h: 1.65, tall: true, build(p) { // gas in tall bottles, chained to the wall
+  p.box(0, 0, 0.25, 1.55, 0.06, 0.46, C.steelDark); p.box(0, 0.8, 0.44, 1.55, 0.04, 0.02, C.steelDark); p.box(0, 0, 0.24, 1.5, 1.5, 0.34, C.steel, true, 0, 0, true); for (let i = 0; i < 5; i++) { const a = -0.6 + i * 0.3, c = ['#3e5a78', '#5d6446', '#8e2f28', '#7c8389', '#b9a13a'][Math.floor(p.rnd() * 5)]; p.cyl(a, 0.06, 0.24, 0.12, 1.25, c); p.ball(a, 1.28, 0.24, 0.12, c, 0.8); p.cyl(a, 1.38, 0.24, 0.03, 0.14, C.steel); p.box(a, 1.48, 0.24, 0.1, 0.03, 0.03, C.red); }
+} };
+const suitRack = { w: 2.4, d: 0.75, h: 2.15, tall: true, build(p) { // sealed suits hung up by the neck, their helmets over them
+  p.box(0, 2.02, 0.35, 2.4, 0.05, 0.05, C.steelDark); for (const s of [-1.18, 1.18]) p.box(s, 0, 0.35, 0.05, 2.05, 0.3, C.steelDark, true); for (const a of [-0.8, 0, 0.8]) { const c = p.rnd() < 0.6 ? '#aab8be' : '#c9cfc9'; p.cyl(a, 1.88, 0.35, 0.012, 0.15, C.steel); p.box(a, 0.95, 0.35, 0.44, 0.68, 0.24, c, true); for (const s of [-1, 1]) { p.box(a + s * 0.12, 0.2, 0.35, 0.19, 0.76, 0.2, c); p.box(a + s * 0.12, 0.08, 0.39, 0.17, 0.13, 0.3, C.black); p.box(a + s * 0.28, 0.92, 0.35, 0.13, 0.66, 0.15, c); p.box(a + s * 0.28, 0.8, 0.35, 0.11, 0.13, 0.12, '#2b2f31'); } p.ball(a, 1.63, 0.35, 0.17, c); p.box(a, 1.66, 0.51, 0.24, 0.13, 0.03, C.black); p.box(a, 1.2, 0.485, 0.2, 0.14, 0.05, C.black); }
+} };
+const diveRack = { w: 2.2, d: 0.6, h: 1.7, tall: true, build(p) { // cylinders in pairs, fins and hoses over them
+  p.box(0, 0, 0.3, 2.2, 0.25, 0.56, C.steelDark, true); p.box(0, 0.85, 0.08, 2.2, 0.06, 0.08, C.steelDark); p.box(0, 0.25, 0.28, 2.0, 0.75, 0.3, C.steel, true, 0, 0, true); for (let i = 0; i < 4; i++) { const a = -0.8 + i * 0.53, c = i % 2 ? '#c4a12c' : '#d8d8d2'; for (const s of [-0.1, 0.1]) { p.cyl(a + s, 0.25, 0.28, 0.09, 0.62, c); p.ball(a + s, 0.84, 0.28, 0.09, c, 0.9); } p.box(a, 0.9, 0.28, 0.26, 0.04, 0.04, C.black); p.box(a, 0.45, 0.39, 0.32, 0.05, 0.02, C.black); for (const s of [-0.08, 0.08]) { p.box(a + s, 1.15, 0.06, 0.13, 0.5, 0.03, i % 2 ? '#1f2c3a' : '#2c2f2e'); p.box(a + s, 1.05, 0.1, 0.1, 0.14, 0.1, C.black); } }
+} };
 const KITS = {
+  labgear: { wall: [diveRack, suitRack, lockers, diveRack, bottles, workbench, diveRack, lockers, suitRack, drums, footlocker, bottles], centre: [], decor: [clock, noticeBoard, firstAid, acUnit], clutter: L('duffel', 'boots', 'bucket', 'boxes', 'jerry', 'extinguisher') },
+  labcrew: { wall: [bunk, bunk, lockers, bunk, tvStand, bunk, lockers, bookshelf, fridge, bunk, armchair, lockers, shelfUnit], centre: [mealTable], decor: [poster, clock, picture, coatHooks, acUnit, calendar], clutter: L('boots', 'shoes', 'duffel', 'bin', 'backpack', 'papers') },
+  labstore: { wall: [rack, bottles, tallPallet, rack, crateStack, rack, bottles, tallPallet, drums, rack, crateStack, toolChest], centre: [], decor: [clock, firstAid], clutter: L('boxes', 'extinguisher', 'bucket', 'boxes') },
+  labcontrol: { fixed: [[videoWall, -4.4, 'back', 0], [consoleRow([SCR.graphs, SCR.cctv, SCR.terminal, SCR.radar]), -6.7, -1.7, 0], [consoleRow([SCR.cctv, SCR.graphs, SCR.mail, SCR.sat]), -2.1, -1.7, 0], [plotTable, 3.2, -0.4, 0]], wall: [serverRack, serverRack, serverRack, serverRack, desk(SCR.graphs), filing], centre: [], decor: [clock, acUnit, noticeBoard], clutter: L('bin', 'papers', 'extinguisher') },
+  laboffice: { wall: [desk(SCR.graphs), desk(SCR.mail), board('white'), filing, desk(SCR.desktop), bookshelf, filing, printerTable, desk(SCR.stock), cooler, bookshelf, coatStand, serverRack], centre: [meeting], decor: [clock, noticeBoard, calendar, acUnit, picture], clutter: L('bin', 'papers', 'boxes', 'papers') },
+  labbench: { wall: [fumeHood, fumeHood, incubator, bottles, fumeHood, incubator, desk(SCR.graphs), board('white'), incubator, fumeHood, shelfUnit, serverRack], centre: [labTable, labTable, labTable], decor: [clock, firstAid, acUnit, noticeBoard], clutter: L('bin', 'extinguisher', 'papers', 'bucket') },
+  labplant: { wall: [workbench, toolChest, drums, serverRack, bottles, rack, generator, toolChest, workbench, drums, serverRack], centre: [], decor: [clock, noticeBoard, firstAid], clutter: L('bucket', 'jerry', 'extinguisher', 'boxes') },
   depot: { fixed: DEPOT_ROWS, wall: [rack, rack, rack, desk(SCR.stock), rack, rack, crateStack, tallPallet, tallPallet, drums, rack, rack, crateStack, tallPallet, pallet, rack, crateStack, filing, ammoStack, pallet, drums, tallPallet, jerrycans, shelfUnit, crateStack, rack, rack, tallPallet],
     centre: [pallet, crateStack], decor: [noticeBoard, clock, firstAid, poster, acUnit, calendar], clutter: L('boxes', 'jerry', 'extinguisher', 'ammoCan', 'boxes', 'bin', 'sack', 'boxes', 'ammoCan', 'boxes', 'extinguisher') },
   toc: { fixed: [[videoWall, 0, 'back', 0], [consoleRow([SCR.terminal, SCR.radar, SCR.cctv, SCR.map]), -3.0, -3.7, 0], [consoleRow([SCR.sat, SCR.mail, SCR.graphs, SCR.terminal, SCR.radar]), 3.0, -3.7, 0], [consoleRow([SCR.cctv, SCR.desktop, SCR.sat]), -5.6, -0.9, 0], [consoleRow([SCR.radar, SCR.terminal, SCR.folder, SCR.map]), 5.6, -0.9, 0], [plotTable, 0, 0.9, 0]],
     wall: [serverRack, serverRack, serverRack, serverRack, serverRack, serverRack, radioDesk, radioDesk, board('white'), filing, cooler, printerTable, gunSafe, coatStand, filing], centre: [], decor: [clock, clock, flag, noticeBoard, acUnit, firstAid, clock], clutter: L('bin', 'boxes', 'extinguisher', 'papers', 'bin', 'backpack') },
+  // under Hollow Point (bunker.js): a second operations room, all listening posts; the arms; the engines; and what gathers along its tunnels
+  signals: { fixed: [[consoleRow([SCR.graphs, SCR.sat, SCR.terminal, SCR.radar]), -5.6, -3.4, 0], [consoleRow([SCR.map, SCR.radar, SCR.cctv]), 0, -3.4, 0], [consoleRow([SCR.terminal, SCR.graphs, SCR.folder, SCR.sat]), 5.6, -3.4, 0], [plotTable, 0, 0.6, 0]],
+    wall: [serverRack, serverRack, serverRack, serverRack, serverRack, serverRack, serverRack, radioDesk, radioDesk, board('map'), radioDesk, desk(SCR.cctv), filing, cooler, gunSafe, serverRack, coatStand], centre: [], decor: [clock, clock, flag, noticeBoard, acUnit, clock, firstAid], clutter: L('bin', 'papers', 'extinguisher', 'boxes', 'backpack') },
+  command: { fixed: [[meeting, 1.6, 2.6, 0]], wall: [desk(SCR.map), radioDesk, board('map'), gunSafe, bunkSlept, desk(SCR.cctv), filing, armchair, cooler, coatStand, filing, shelfUnit, armchair], centre: [], decor: [flag, clock, picture, noticeBoard, poster, wallShelf, picture, firstAid], clutter: L('bin', 'bottles', 'papers', 'boots', 'backpack') },
+  armoury: { fixed: [-1, 1].flatMap((s) => [...[-4.6, -3.3, -2.0, -0.7].map((z) => [rifleRack, s * 2.5, z, -s * Math.PI / 2]), [ammoStack, s * 2.2, 1.0, -s * Math.PI / 2]]), wall: [rifleRack, rifleRack, gunSafe, rifleRack, ammoStack, rifleRack, workbench, ammoStack, gunSafe, crateStack, rifleRack, ammoStack, lockers, kitCrates, ammoStack], centre: [], decor: [noticeBoard, clock, firstAid, poster, wallShelf], clutter: L('ammoCan', 'ammoCan', 'boxes', 'ammoCan', 'helmet', 'duffel', 'extinguisher') },
+  plant: { fixed: [...[2.0, 3.0, 4.0].map((z) => [serverRack, 3.0, z, -Math.PI / 2]), [generator, 3.0, -3.6, -Math.PI / 2]], wall: [generator, serverRack, serverRack, serverRack, serverRack, toolChest, workbench, drums, jerrycans, generator, shelfUnit], centre: [], decor: [clock, noticeBoard, firstAid, poster], clutter: L('extinguisher', 'jerry', 'bucket', 'boxes', 'jerry') },
+  stores: { wall: [rack, crateStack, tallPallet, ammoStack, rack, tallPallet, crateStack, toolChest, workbench, drums, tallPallet, pallet, rack], centre: [], decor: [noticeBoard, clock, firstAid, poster, calendar], clutter: L('boxes', 'extinguisher', 'ammoCan', 'boxes', 'jerry', 'ammoCan', 'bin') },
+  bay: { wall: [crateStack, tallPallet, drums, pallet, crateStack, lockers, tyres, jerrycans], centre: [], decor: [noticeBoard, clock, firstAid], clutter: L('jerry', 'boxes', 'extinguisher', 'ammoCan', 'bin') },
+  vault: { fixed: [-1, 1].flatMap((s) => [-4.7, -2.1, 0.5].map((z) => [rack, s * 3.05, z, -s * Math.PI / 2])), wall: [rack, desk(SCR.stock), crateStack, tallPallet, rack, drums, tallPallet, filing, rack, crateStack, pallet, jerrycans, ammoStack, shelfUnit, tallPallet], centre: [], decor: [noticeBoard, clock, firstAid, calendar], clutter: L('boxes', 'extinguisher', 'boxes', 'jerry', 'bin', 'sack') },
+  canteen: { wall: [kitchen, stove, fridge, kitchen, cooler, shelfUnit, fridge, sacks, shelfUnit, drums, tvStand], fixed: [-1, 1].flatMap((s) => [-2.2, 0.8, 3.8].map((z) => [messTable, s * 2.4, z, 0])), centre: [], decor: [noticeBoard, clock, calendar, poster, firstAid], clutter: L('bin', 'boxes', 'sack', 'bucket', 'extinguisher') },
+  berths: { fixed: [-1, 1].flatMap((s) => [-5.6, -2.9, -0.2, 2.5].map((z) => [bunk, s * 2.1, z, 0])), wall: [lockers, bunk, lockers, bunk, rifleRack, tvStand, bunk, lockers, bunk, fridge, armchair, shelfUnit, lockers, gunSafe], centre: [], decor: [clock, noticeBoard, poster, firstAid, calendar, poster], clutter: L('boots', 'duffel', 'boots', 'helmet', 'backpack', 'duffel', 'bin') },
+  sickbay: { fixed: [-1, 1].flatMap((s) => [0.4, 2.4, 4.4].map((z) => [stretcher, s * 2.9, z, 0])), wall: [medTable, kitCrates, stretcher, medTable, footlocker, shelfUnit, cooler, lockers, desk(SCR.folder), kitCrates], centre: [], decor: [clock, firstAid, firstAid, noticeBoard], clutter: L('bin', 'boxes', 'bucket', 'backpack', 'extinguisher') },
+  tunnel: { wall: [], centre: [], decor: [], clutter: L('extinguisher', 'ammoCan', 'boxes', 'jerry') },
+  passage: { wall: [], centre: [], clutter: [] },
   tent: { wall: [cot, cot, fieldTable, cot, cot, footlocker, kitCrates, footlocker, footlocker], centre: [], clutter: L('boots', 'duffel', 'boots', 'helmet', 'backpack', 'ammoCan', 'boots') },
   // the friendly posts' (outpost.js): the operations room round its map table, bunks and lockers under canvas, the mess hall
   cpops: { fixed: [[plotTable, 0, -0.5, 0]], wall: [radioDesk, desk(SCR.map), radioDesk, desk(SCR.sat), board('map'), desk(SCR.radar, { laptop: true }), board('white'), rifleRack, filing, cooler, serverRack], centre: [], decor: [clock, clock, noticeBoard, firstAid, calendar], clutter: L('bin', 'papers', 'backpack', 'ammoCan', 'extinguisher', 'boxes') },
@@ -644,8 +690,8 @@ export class Interiors {
   constructor(world) { this.W = world; this.jobs = []; this.keep = []; this.rooms = []; }
   // World.house hands each building over; it is furnished once the place around it is built.
   add(f, w, d, H, door, front, use) { this.jobs.push({ f, w, d, H, door, front, use }); }
-  // somewhere that must stay clear: x, z, radius
-  clear(x, z, r) { this.keep.push({ x, z, r }); }
+  // somewhere that must stay clear: x, z, radius (y: the floor it is on, where there are several)
+  clear(x, z, r, y) { this.keep.push({ x, z, r, y }); }
 
   furnishAll() {
     const W = this.W;
@@ -694,7 +740,7 @@ export class Interiors {
       }
       for (const q of placed) if (hit(R, q)) return false;
       const B = worldBox(R);
-      for (const k of this.keep) if (k.x + k.r > B.minX && k.x - k.r < B.maxX && k.z + k.r > B.minZ && k.z - k.r < B.maxZ) return false;
+      for (const k of this.keep) if ((k.y === undefined || Math.abs(k.y - floor) < 2.5) && k.x + k.r > B.minX && k.x - k.r < B.maxX && k.z + k.r > B.minZ && k.z - k.r < B.maxZ) return false;
       for (const c of W.physics.query(B.minX, B.minZ, B.maxX, B.maxZ)) {
         if (!c.alive || c.maxY <= floor + 0.05 || c.minY >= floor + Math.max(h, 1.0)) continue;
         if (c.minX < B.maxX - 0.02 && c.maxX > B.minX + 0.02 && c.minZ < B.maxZ - 0.02 && c.maxZ > B.minZ + 0.02) return false;
@@ -804,6 +850,8 @@ export class Interiors {
           if (!c.alive || c.maxY <= floor + y0 || c.minY >= floor + y1) continue;
           if (c.minX < B.maxX - 0.02 && c.maxX > B.minX + 0.02 && c.minZ < B.maxZ - 0.02 && c.maxZ > B.minZ + 0.02) return null;
         }
+        // and wall behind the whole of it: not over a doorway, nor half past the edge of one
+        for (const a of [at - item.w / 2 - 0.1, at, at + item.w / 2 + 0.1]) for (const y of [y0 + 0.02, y1 + 0.02]) { const [rx, rz] = toRoom(F, a, -0.13), q = W.wpos(f, rx, 0, rz); let is = false; for (const c of W.physics.query(q.x, q.z, q.x, q.z)) if (c.alive && c.type === 'box' && q.x > c.minX && q.x < c.maxX && q.z > c.minZ && q.z < c.maxZ && c.minY < floor + y && c.maxY > floor + y) { is = true; break; } if (!is) return null; }
         return R;
       });
       if (got) { const [F, at, R] = got; put(item, frame(...toRoom(F, at, 0), F.phi), y0); R.y0 = y0; R.y1 = y1; hung.push(R); }
@@ -836,7 +884,7 @@ export class Interiors {
     }
     if (screens.length) {
       const m = new THREE.Mesh(mergeGeometries(screens), screenMaterial()); m.geometry.userData.cut = { size: Float32Array.from(screens, () => 1), upto: Uint32Array.from(screens, (_, i) => (i + 1) * 6), thing: Int32Array.from(screens, (q) => q.userData.thing) };
-      W.scene.add(m); const e = W.cull(m, f.x, f.z, Math.max(w, d), 90); if (use === 'toc' && W.toc && W.toc.in(f)) W.apart.list.push(e); // (the harbour's, which can be blown up: toc.js)
+      W.scene.add(m); const e = W.cull(m, f.x, f.z, Math.max(w, d), 90); if (W.below(f)) e.deep = true; if (use === 'toc' && W.toc && W.toc.in(f)) W.apart.list.push(e); // (the harbour's, which can be blown up: toc.js)
     }
   }
 }

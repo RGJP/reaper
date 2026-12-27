@@ -6,6 +6,7 @@ import { clamp } from './util.js';
 import { TOUCH } from './touch.js';
 import { Missions } from './missions.js';
 import { AT, DOCK, HALL } from './harbour.js';
+import { fetchImage } from './files.js';
 
 export const REACH = 960; // how far out from the middle there is anything to go to: as far as he can swim (physics.js)
 const SPAN = REACH * 2 + 50, ZOOM = 9, HOLD = 1000; // metres across the open map before zooming in, how far in it goes
@@ -56,7 +57,7 @@ export class TacMap {
 
   // painted when the game was published (islebake.js): fetched while the rest is loaded, and there well before he can open it
   ready() {
-    this.all(); this.plan(); const dir = this.g.world.isle.dir, get = (i, again = 3) => { const im = new Image(); im.src = `${dir}map${i}.webp`; return im.decode().then(() => im, (e) => { if (!again) throw e; return new Promise((go) => setTimeout(go, 1500)).then(() => get(i, again - 1)); }); };
+    this.all(); this.plan(); const { isle } = this.g.world, get = (i, again = 3) => { return fetchImage(isle.at(`map${i}.webp`)).catch((e) => { if (!again) throw e; return new Promise((go) => setTimeout(go, 1500)).then(() => get(i, again - 1)); }); };
     Promise.all([0, 1, 2].map((i) => get(i))).then(([land, far, sea]) => { this.land = land; this.far = far; this.sea = sea; this.tick = 0; }, (e) => console.warn('map', e));
   }
   all() { this.solids = new Set(); for (const l of this.g.physics.grid.values()) for (const c of l) this.solids.add(c); }
@@ -126,21 +127,22 @@ export class TacMap {
 
   // everything built, as outlines in metres: one set for the picture, and one for each place, to be drawn sharp when zoomed in on it
   plan() {
-    const W = this.g.world, set = () => ({ shade: new Path2D(), deck: new Path2D(), low: new Path2D(), wall: new Path2D(), roof: new Path2D(), ridge: new Path2D() });
+    const W = this.g.world, set = () => ({ shade: new Path2D(), deck: new Path2D(), low: new Path2D(), wall: new Path2D(), roof: new Path2D(), ridge: new Path2D(), under: new Path2D() });
     this.works = set(); this.places = W.pois.map((p) => ({ x: p.x, z: p.z, r: (p.half || p.r) + 26, set: set() }));
     const into = (x, z, f) => { f(this.works); for (const p of this.places) if (Math.abs(x - p.x) < p.r && Math.abs(z - p.z) < p.r) f(p.set); };
     const box = (k, b, o = 0) => into((b.minX + b.maxX) / 2, (b.minZ + b.maxZ) / 2, (s) => s[k].rect(b.minX + o, b.minZ + o, b.maxX - b.minX, b.maxZ - b.minZ));
-    for (const d of W.decks || []) box('deck', d);
+    for (const d of W.decks || []) if (d.y > SEA) box('deck', d); // (not the floors of what is under the sea)
     for (const c of this.solids) {
       if (c.type === 'rock' || c.kind === 'tree' || c.kind === 'vehicle' || !(c.maxY > SEA + 0.3)) continue;
       const round = c.type === 'cyl', x = round ? c.x : (c.minX + c.maxX) / 2, z = round ? c.z : (c.minZ + c.maxZ) / 2; if (!(Math.abs(x) < HALF && Math.abs(z) < HALF)) continue;
       const low = Math.max(SEA, W.floorAt(x, z)), up = c.maxY - low; if (up < 0.45 || c.minY > low + 2.6) continue;
-      if (W.houses.some((h) => x > h.minX + 0.3 && x < h.maxX - 0.3 && z > h.minZ + 0.3 && z < h.maxZ - 0.3)) continue; // (furniture: the roof is over it)
+      if (W.houses.some((h) => !h.deep && x > h.minX + 0.3 && x < h.maxX - 0.3 && z > h.minZ + 0.3 && z < h.maxZ - 0.3)) continue; // (furniture: the roof is over it)
       const k = up < 1.35 ? 'low' : 'wall';
       if (round) { if (c.r > 0.25 && c.r < 9) into(x, z, (s) => { s[k].moveTo(x + c.r, z); s[k].arc(x, z, c.r, 0, 7); if (k === 'wall') { s.shade.moveTo(x + c.r + 1, z + 1); s.shade.arc(x + 1, z + 1, c.r, 0, 7); } }); }
       else if ((c.maxX - c.minX) * (c.maxZ - c.minZ) < 90) { box(k, c); if (k === 'wall') box('shade', c, 1); }
     }
     for (const h of W.houses) {
+      if (h.deep) { box('under', h); continue; } // (seen only from down there)
       box('shade', h, 1.6); box('roof', h); const wide = h.maxX - h.minX > h.maxZ - h.minZ, x = (h.minX + h.maxX) / 2, z = (h.minZ + h.maxZ) / 2;
       into(x, z, (s) => { if (wide) { s.ridge.moveTo(h.minX, z); s.ridge.lineTo(h.maxX, z); } else { s.ridge.moveTo(x, h.minZ); s.ridge.lineTo(x, h.maxZ); } });
     }
@@ -216,7 +218,7 @@ export class TacMap {
     const g = this.g, C = g.campaign, W = el._w, H = el._h, d = el._d, t = performance.now() / 1000, X = (x) => (x - cx) * s + W / 2, Y = (z) => (z - cz) * s + H / 2, seen = (x, y, m = 20) => x > -m && y > -m && x < W + m && y < H + m;
     ctx.setTransform(d, 0, 0, d, 0, 0); ctx.globalAlpha = 1; ctx.fillStyle = '#071019'; ctx.fillRect(0, 0, W, H); if (!this.sea) return;
     ctx.imageSmoothingEnabled = true; ctx.drawImage(this.sea, X(-REACH), Y(-REACH), 2 * REACH * s, 2 * REACH * s); ctx.drawImage(s * d < 0.75 ? this.far : this.land, X(-HALF), Y(-HALF), 2 * HALF * s, 2 * HALF * s);
-    if (s * d > 1.9) for (const p of this.places) if (seen(X(p.x), Y(p.z), p.r * s)) { ctx.save(); ctx.translate(X(0), Y(0)); ctx.scale(s, s); this.structures(ctx, p.set, 0.7); ctx.restore(); }
+    if (s * d > 1.9) for (const p of this.places) if (seen(X(p.x), Y(p.z), p.r * s)) { ctx.save(); ctx.translate(X(0), Y(0)); ctx.scale(s, s); this.structures(ctx, p.set, 0.7); if (this.g.world.below(this.g.player.pos)) { ctx.fillStyle = 'rgba(38,42,46,0.94)'; ctx.fill(p.set.under); ctx.strokeStyle = '#c9b98a'; ctx.lineWidth = 0.5; ctx.stroke(p.set.under); } ctx.restore(); }
     this.hall(ctx, X, Y, s);
     if (full) { ctx.strokeStyle = 'rgba(225,240,245,0.4)'; ctx.lineWidth = 1; ctx.strokeRect(X(-REACH), Y(-REACH), 2 * REACH * s, 2 * REACH * s); } // the edge of the world
     // off the edge, a mark is held at the rim and points the way
@@ -228,7 +230,7 @@ export class TacMap {
     // stand so close that they would run into one heap, one stands for them. (Before the sites: their marks lie on top.)
     { const least = full ? 10 : 8, put = [];
       for (const v of C.vehicles) {
-        const x = X(v.pos.x), y = Y(v.pos.z), kind = v.heli ? 'heli' : v.boat ? 'boat' : 'truck'; if (v === g.player.ride || v.dead || !seen(x, y)) continue; const r = Math.max(least * SIZE[kind], REAL[kind] * s);
+        const x = X(v.pos.x), y = Y(v.pos.z), kind = v.heli ? 'heli' : v.boat ? 'boat' : 'truck'; if (v === g.player.ride || v.dead || v.manned || !seen(x, y)) continue; const r = Math.max(least * SIZE[kind], REAL[kind] * s);
         if (put.some((q) => q[2] === kind && Math.hypot(q[0] - x, q[1] - y) < r * 1.05)) continue; put.push([x, y, kind]); this.craft(ctx, kind, x, y, v.yaw || 0, r / 10);
       } }
     for (const b of C.bases) {
@@ -276,10 +278,14 @@ export class TacMap {
     const me = g.player, mx = X(me.pos.x), my = Y(me.pos.z);
     // the active mission from afar, and each task left to do at the site he is at.
     if (lit && me.alive) {
-      const there = focus && C.dist(focus) < focus.poi.half + 25, marks = there ? focus.tasks.filter((k) => !k.done).map((k) => (k.kind === 'boss' ? focus.boss : k.pos)) : [lit.poi];
+      const there = focus && C.dist(focus) < focus.poi.half + 25, marks = there ? focus.tasks.filter((k) => !k.done).map((k) => (k.kind === 'boss' ? focus.boss : k.goal || k.pos)) : [lit.poi];
       if (there && cur && cur !== focus) marks.push(cur.poi);
       for (const p of marks) {
-        if (!p) continue; const q = rim(X(p.x), Y(p.z), full ? 16 : 9), r = full ? 4.5 : 2.5; // (a small plain orange dot, with a thin dark edge to stand out on any ground)
+        if (!p) continue; const lv = this.storey(p, me.pos), q = rim(X(p.x), Y(p.z), full ? 16 : 9), r = lv ? (full ? 10 : 7) : full ? 4.5 : 2.5; // (a small plain orange dot, with a thin dark edge to stand out on any ground)
+        if (lv) { // on another floor: a ring with an arrow in it, up or down
+          const h = r * 0.56, v = -lv; ctx.fillStyle = 'rgba(12,16,18,0.82)'; ctx.beginPath(); ctx.arc(q.x, q.y, r + 0.6, 0, 7); ctx.fill(); ctx.strokeStyle = `rgb(${TASK})`; ctx.lineWidth = full ? 2 : 1.6; ctx.beginPath(); ctx.arc(q.x, q.y, r - 0.6, 0, 7); ctx.stroke();
+          ctx.lineCap = ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo(q.x, q.y - v * h); ctx.lineTo(q.x, q.y + v * h); ctx.moveTo(q.x - h * 0.75, q.y + v * h * 0.25); ctx.lineTo(q.x, q.y + v * h); ctx.lineTo(q.x + h * 0.75, q.y + v * h * 0.25); ctx.stroke(); notch(q, r + 2, `rgb(${TASK})`); continue;
+        }
         ctx.fillStyle = `rgb(${TASK})`; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = full ? 1.2 : 0.8; ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, 7); ctx.fill(); ctx.stroke(); notch(q, r + 3, `rgb(${TASK})`);
       }
     }
@@ -292,6 +298,11 @@ export class TacMap {
     if (full) this.margin(ctx, W, H);
   }
 
+  // Is it a floor above him or a floor below? 1, -1, or 0 for about level. (Further off it takes more: a slope is not a staircase. And
+  // half a metre more to change than to stay, so that it does not flicker on the stairs.)
+  storey(p, me) {
+    const d = p.y - me.y; if (!(Math.abs(d) > 1.5)) return 0; const was = (this.storeys ||= new WeakMap()).get(p) || 0, need = 2.4 + 0.05 * Math.hypot(p.x - me.x, p.z - me.z), s = Math.sign(d), on = Math.abs(d) > need - (was === s ? 0.5 : 0) ? s : 0; this.storeys.set(p, on); return on;
+  }
   // the player: a plain arrow, edged so that it shows on snow as well as on the sea
   me(ctx, q, yaw, full, notch) {
     const k = full ? 0.6 : 0.5; ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(-yaw); ctx.scale(k, k); ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(7.5, 8); ctx.lineTo(0, 3.8); ctx.lineTo(-7.5, 8); ctx.closePath(); ctx.lineJoin = 'round';

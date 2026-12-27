@@ -5,8 +5,8 @@ import { PHONE } from './perf.js';
 import { CharacterModel, GUN_SIZE } from './character.js';
 import { clamp as lim } from './util.js';
 import { Gun } from './guns.js';
+import { nearWalls } from './nearwalls.js';
 import { createItemModel } from './weapons.js';
-const _bs = new THREE.Vector3(), _bm = new THREE.Vector3(), _bd = new THREE.Vector3(); // the gun-against-a-wall check
 
 export const GRAV = 20;
 
@@ -67,7 +67,7 @@ export class Actor {
   get eyeY() { return this.crouch ? 1.3 : 1.65; }
   eye(out) { return out.set(this.pos.x, this.pos.y + this.eyeY, this.pos.z); }
   get flat() { return this.prone || !!this.swimming; } // lying down, on the ground or in the water
-  chest(out) { return out.set(this.pos.x, this.pos.y + (this.flat ? 0.3 : this.crouch ? 0.95 : 1.2), this.pos.z); }
+  chest(out) { return out.set(this.pos.x, this.pos.y + (this.deck ? 0.75 : this.flat ? 0.3 : this.crouch ? 0.95 : 1.2), this.pos.z); }
   muzzle(out) {
     if (this.model.muzzle && this.model.root.visible) { this.model.root.updateMatrixWorld(true); return this.model.muzzle.getWorldPosition(out); }
     return this.eye(out);
@@ -76,8 +76,8 @@ export class Actor {
   // Analytic hit test: head sphere + body cylinder.
   rayHit(o, d, maxT) {
     const p = this.pos;
-    const lying = this.flat;
-    const headY = p.y + (lying ? (this.prone ? 0.42 : 0.55) : this.crouch ? 1.36 : 1.72), bodyTop = p.y + (lying ? 0.55 : this.crouch ? 1.2 : 1.52);
+    const lying = this.flat, sat = !!this.deck; // (deck: sat in a boat, seapatrol.js)
+    const headY = p.y + (sat ? 1.16 : lying ? (this.prone ? 0.42 : 0.55) : this.crouch ? 1.36 : 1.72), bodyTop = p.y + (sat ? 0.98 : lying ? 0.55 : this.crouch ? 1.2 : 1.52);
     let best = maxT, head = false, hit = false, limb = false;
     // head sphere
     {
@@ -98,7 +98,7 @@ export class Actor {
           const t = (-b - Math.sqrt(disc)) / a;
           if (t > 0 && t < best) {
             const y = o.y + d.y * t;
-            if (y >= p.y && y <= bodyTop) { best = t; head = false; hit = true; limb = !lying && y < p.y + (this.crouch ? 0.45 : 0.82); }
+            if (y >= p.y && y <= bodyTop) { best = t; head = false; hit = true; limb = !lying && y < p.y + (sat ? 0.3 : this.crouch ? 0.45 : 0.82); }
           }
         }
       }
@@ -124,7 +124,7 @@ export class Actor {
   }
 
   takeRaw(amount, cause) {
-    if (!this.alive || this.god) return;
+    if (!this.alive || this.god || this.spared) return;
     this.health -= amount;
     this.felt(amount, null);
     if (this.health <= 0) { this.health = 0; this.die(null, cause); }
@@ -135,7 +135,7 @@ export class Actor {
   onDamaged() {}
 
   die(killer, cause) {
-    if (!this.alive || this.god) { if (this.god) this.health = Math.max(this.health, 1); return; } // dev: invincible, whatever it was
+    if (!this.alive || this.god || this.spared) { if (this.alive) this.health = Math.max(this.health, 1); return; } // dev: invincible, whatever it was
     this.deathCause = cause;
     this.alive = false;
     if (this.callsign && this.game.audio && this.game.audio.hush) this.game.audio.hush(this.callsign); // cut off mid-sentence
@@ -222,7 +222,7 @@ export class Actor {
     // the same velocity as the body sees it, for feet that step where it is really going
     const turned = m.root.rotation.y, c = Math.cos(turned), n = Math.sin(turned);
     s.fwd = -this.vel.x * n - this.vel.z * c; s.side = this.vel.x * c - this.vel.z * n;
-    s.crouch = this.crouch; s.onGround = this.onGround; s.mode = this.mode; s.pitch = this.pitch - (this.tilt || 0); s.under = !!this.diving;
+    s.crouch = this.crouch; s.onGround = this.onGround; s.mode = this.mode; s.pitch = this.aboard ? this.seatPitch || 0 : this.pitch - (this.tilt || 0); s.under = !!this.diving;
     this.recoil *= Math.exp(-14 * dt);
     s.recoil = this.recoil;
     if (this.jolted !== undefined) { s.hitAge = this.game.time - this.jolted; s.hitF = this.hitF; s.hitR = this.hitR; s.hitK = this.hitK; }
@@ -232,17 +232,12 @@ export class Actor {
     if (!this.alive || this.isPlayer || this.close) { // a body settles on the ground it falls on; this gives that ground's height, from the body's point of view
       const P = this.game.physics, p = this.pos;
       s.deadT = this.deadT;
+      if (this.over) { s.ground = () => 0; s.groundW = () => p.y - 6; } else {
       s.ground = (x, z) => lim(P.footAt(p.x + x * c + z * n, p.z - x * n + z * c, p.y + 0.7, 0.05) - p.y, -0.7, 0.7);
-      s.groundW = (x, z) => P.footAt(x, z, p.y + 1.5, 0.05); // the same, at a point in the world (where a dropped gun lands)
+      s.groundW = (x, z) => P.footAt(x, z, p.y + 1.5, 0.05); } // the same, at a point in the world (where a dropped gun lands)
     }
-    // a wall right in front: how far the gun would go into it, were it held where it is pointed
-    s.block = 0;
-    if (this.alive && s.weapon === 'rifle' && this.gun && m.muzzle && s.mode === 'ground' && !s.riding && !this.prone && (this.isPlayer || this.close)) {
-      const sh = m.sh[1].getWorldPosition(_bs), reach = sh.distanceTo(m.muzzle.getWorldPosition(_bm)) + 0.06;
-      const yaw = this.yaw, pt = (m.rdy ?? 1) * this.pitch - (1 - (m.rdy ?? 1)) * 0.6, cp = Math.cos(pt);
-      const hit = this.game.physics.raycast(sh, _bd.set(-Math.sin(yaw) * cp, Math.sin(pt), -Math.cos(yaw) * cp), reach, null, false);
-      if (hit) s.block = Math.min(1, (reach - hit.t) / 0.4);
-    }
+    // the walls within reach of him: neither his gun nor his hands go into them (character.js)
+    s.walls = this.alive && s.mode === 'ground' && !s.riding && !this.prone && (this.isPlayer || this.close) && !this.unseen ? nearWalls(this) : null;
     // well off and out of the picture (and too far to throw a shadow into it: main.js unseen), a man need not be posed; he
     // is caught up with in one go as he comes back into it
     if (this.unseen) this.stale = true; else {

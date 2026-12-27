@@ -3,7 +3,8 @@
 // small two-bone arm solver, on top of the normal character animation.
 import * as THREE from 'three';
 import { UPPER, LOWER } from './body.js';
-import { makeC4, makePhone, SET } from './gear.js';
+import { KIT, makeC4, makePhone, makePouch, SET } from './gear.js';
+import { makeBeacon } from './beacons.js';
 import { dress } from './surface.js';
 
 const WRAPS = 7;                 // rings of bandage
@@ -47,8 +48,9 @@ export class HealAnim {
     this.cork = mesh(new THREE.CylinderGeometry(0.027, 0.027, 0.035, 10), lambert('#232521'), model.torso);
 
     // the jobs at an objective: a charge to plant, a phone to download onto
-    this.c4 = makeC4(); model.torso.add(this.c4.group);
+    this.c4 = makeC4(); model.torso.add(this.c4.group); this.tag = makeBeacon(); model.torso.add(this.tag.group);
     this.phone = makePhone(); model.torso.add(this.phone.group);
+    this.pouch = makePouch(); model.torso.add(this.pouch.group, ...this.pouch.vial);
     this.inv = new THREE.Quaternion();
     // an armour plate: a ceramic insert in its olive cover, slid into the carrier
     this.plateM = new THREE.Group(); model.torso.add(this.plateM);
@@ -61,7 +63,7 @@ export class HealAnim {
   }
 
   hide() {
-    this.roll.visible = this.strip.visible = this.bottle.visible = this.cork.visible = this.c4.group.visible = this.phone.group.visible = this.plateM.visible = false;
+    this.roll.visible = this.strip.visible = this.bottle.visible = this.cork.visible = this.c4.group.visible = this.tag.group.visible = this.phone.group.visible = this.plateM.visible = this.pouch.group.visible = false; for (const v of this.pouch.vial) v.visible = false;
     for (const w of this.wraps) w.visible = this.keepT > 0;
   }
 
@@ -78,13 +80,13 @@ export class HealAnim {
   // use: null, or { kind: 'wrap' | 'drink', t: 0..1, big, time (seconds elapsed) }
   update(dt, use) {
     if (this.keepT > 0) this.keepT -= dt;
-    const turn = !use ? 0 : use.kind === 'wrap' ? 0.9 : use.kind === 'plant' ? 0.55 : use.kind === 'phone' ? -0.75 : use.kind === 'drone' ? -0.45 : use.kind === 'cut' ? 0.3 : use.kind === 'plate' ? 0.6 : use.kind === 'rest' ? 0 : -0.9; // a little side-on, so the camera sees it
+    const turn = !use ? 0 : use.kind === 'wrap' ? 0.9 : use.kind === 'plant' ? 0.55 : use.kind === 'tag' ? 0.25 : use.kind === 'phone' ? -0.75 : use.kind === 'drone' ? -0.45 : use.kind === 'cut' ? 0.3 : use.kind === 'case' ? 0 : use.kind === 'plate' ? 0.6 : use.kind === 'rest' ? 0 : -0.9; // a little side-on, so the camera sees it
     this.turn += (turn - this.turn) * (1 - Math.exp(-9 * dt));
     this.hide();
     if (!use) return;
     const k = 1 - Math.exp(-20 * dt);
     this.inv.copy(this.m.hips.quaternion).multiply(this.m.torso.quaternion).invert();
-    if (use.kind === 'wrap') this.wrap(use, k); else if (use.kind === 'plant') this.plant(use, k); else if (use.kind === 'phone') this.call(use, k); else if (use.kind === 'drone') this.fly(use, k); else if (use.kind === 'cut') this.cut(use, k); else if (use.kind === 'plate') this.plate(use, k); else if (use.kind === 'rest') this.rest(use, k); else this.drink(use, k);
+    if (use.kind === 'wrap') this.wrap(use, k); else if (use.kind === 'plant') this.plant(use, k); else if (use.kind === 'tag') this.beacon(use, k); else if (use.kind === 'phone') this.call(use, k); else if (use.kind === 'drone') this.fly(use, k); else if (use.kind === 'cut') this.cut(use, k); else if (use.kind === 'case') this.samples(use, k); else if (use.kind === 'plate') this.plate(use, k); else if (use.kind === 'rest') this.rest(use, k); else this.drink(use, k);
   }
 
   // Sat at a bivouac: forearms resting on the knees, hands hanging loose over them.
@@ -163,6 +165,43 @@ export class HealAnim {
     this.reach(0, m.toTorso(_t.copy(_p).add(_w.set(-0.13 + 0.05 * lean - 0.05 * end, 0.03 + 0.3 * (1 - out) + 0.06 * lean + 0.16 * end, 0.02))), -1, -0.6, 0.4, k2);
     m.head.rotation.x += (-0.5 + 0.35 * down * (1 - end) - m.head.rotation.x) * k;
     m.head.rotation.y += (0.06 - m.head.rotation.y) * k;
+  }
+
+  // A tracker beacon (2.4 s): out of the vest, a look at it, set down on the case in front of him at the height of his belt and pressed
+  // home; a turn of the ring wakes it.
+  beacon(use, k) {
+    const m = this.m, t = use.time, out = ease(0.3, 0.8, t), down = ease(0.8, 1.3, t), press = ease(1.32, 1.45, t) * (1 - ease(1.62, 1.8, t)), end = ease(2.12, 2.38, t);
+    _p.set(0.16, 1.18, -0.2).lerp(_e.set(0.06, 1.22, -0.4), out).lerp(_h.set(0.04, 1.03 - 0.008 * press, -0.56), down);
+    const g = this.tag.group; g.visible = t > 0.28; g.position.copy(m.toTorso(_c.copy(_p))); g.quaternion.copy(this.inv).multiply(_q.setFromAxisAngle(Y, 0.7 * ease(1.75, 2.05, t))).multiply(_q.setFromAxisAngle(X, 0.7 * out * (1 - down))); g.scale.setScalar(1.25 / 0.92); this.tag.blink(t > 2.06 && t % 0.3 < 0.15);
+    const k2 = Math.min(1, k * 1.5);
+    if (t < 0.28) this.reach(1, m.toTorso(_t.set(0.17, 1.18, -0.18)), 1, -0.7, 0.3, k2); else this.reach(1, m.toTorso(_t.copy(_p).add(_w.set(0.055, 0.075 - 0.02 * press + 0.16 * end, 0.045 + 0.1 * end))), 1, -0.6, 0.4, k2);
+    m.head.rotation.x += (-0.42 - m.head.rotation.x) * k; m.head.rotation.y += (0.05 - m.head.rotation.y) * k;
+  }
+
+  // The case with the samples (gear.js KIT), wherever it stands: both thumbs on the latches, the lid lifted with both hands; the left
+  // hand brings a pouch and holds it open while the right takes the vials by their caps, one by one; the flap down, and away with it.
+  samples(use, k) {
+    const m = this.m, t = use.time, c = use.box, K = KIT, q = this.pouch, k2 = Math.min(1, k * 1.5);
+    const near = (v) => m.toTorso(m.body.worldToLocal(v)), at = (v, x, y, z) => near(c.point(v.set(x, y, z)));
+    const vest = m.toTorso(_h.set(-0.15, 1.12, -0.2)), out = ease(K.pouch, K.from + 0.05, t), stow = ease(K.stow, K.time - 0.1, t), shut = ease(K.shut - 0.1, K.shut + 0.1, t);
+    const P = at(_p, -0.17, 0.31, 0.25).multiplyScalar(1), H = V3a.copy(vest).lerp(P, out * (1 - stow)); // the pouch
+    q.group.visible = t > K.pouch + 0.04 && t < K.time - 0.12; q.group.position.copy(H); q.group.quaternion.copy(this.inv).multiply(_q.setFromAxisAngle(X, 0.28)); q.group.scale.setScalar(1 / 0.92); q.flap.rotation.x = -2.2 * (1 - shut);
+    const up = _w.set(0, 1, 0).applyQuaternion(this.inv), back = _u.set(0, 0, 1).applyQuaternion(this.inv), side = _d.set(1, 0, 0).applyQuaternion(this.inv);
+    const off = (v, x, y, z) => v.addScaledVector(side, x).addScaledVector(up, y).addScaledVector(back, z);
+    const lids = (i, v) => { const o = i ? 1 : -1; if (t < K.lid - 0.06) return off(at(v, o * 0.16, 0.14, 0.2), o * 0.012, 0.03 - 0.02 * ease(K.latch[i ? 0 : 1] - 0.06, K.latch[i ? 0 : 1] + 0.04, t), 0.085); return off(near(c.edge(v, o)), o * 0.012, 0.02, 0.08); };
+    // the left: latch, lid, vest, pouch
+    lids(0, _t); if (t > K.lid + 0.4) _t.lerp(off(_e.copy(H), -0.095, -0.02, 0.045), ease(K.lid + 0.4, K.pouch + 0.08, t)); this.reach(0, _t, -1, -0.7, 0.3, k2);
+    // the right: latch, lid, then to and fro between the foam and the pouch
+    const mouth = off(V3b.copy(H), 0.02, 0.15, 0.0), n = Math.min(2, Math.max(0, Math.floor((t - K.from) / K.each))), a = t - K.from - n * K.each, grip = (v) => off(v, 0.03, 0.055, 0.07);
+    if (t < K.lid + 0.42) lids(1, _t);
+    else if (t < K.from + 3 * K.each) {
+      const s = at(V3c, K.slot[n], K.foam + 0.045, K.z), high = off(_c.copy(s), 0, 0.12, 0.02);
+      if (a < K.grab) { _t.copy(n || a >= 0 ? (n ? mouth : high) : high).lerp(high, ease(0, 0.14, a)).lerp(s, ease(0.1, K.grab, a)); }
+      else { _t.copy(s).lerp(high, ease(K.grab, K.grab + 0.12, a)).lerp(mouth, ease(K.grab + 0.08, K.drop - 0.08, a)); off(_t, 0, -0.085 * ease(K.drop - 0.1, K.drop, a), 0); const v = q.vial[n]; if (a < K.drop) { v.visible = true; v.position.copy(_t); v.quaternion.copy(this.inv); v.scale.setScalar(1 / 0.92); } }
+      grip(_t); if (t < K.from) { lids(1, _e); _t.lerp(_e, 1 - ease(K.lid + 0.42, K.from, t)); }
+    } else { grip(_t.copy(mouth)); off(_t, 0, -0.06 * shut, 0.02 * shut); _t.lerp(off(m.toTorso(_e.set(0.2, 1.0, -0.3)), 0, 0, 0), ease(K.stow - 0.02, K.time - 0.2, t)); }
+    this.reach(1, _t, 1, -0.7, 0.3, k2);
+    m.head.rotation.x += (-0.42 + 0.3 * stow - m.head.rotation.x) * k; m.head.rotation.y += ((t > K.from && a > K.grab + 0.1 ? 0.12 : 0) - m.head.rotation.y) * k * 0.6;
   }
 
   // A fresh plate (3 s): the right hand draws it from the pouch at the hip and brings it up in front of the

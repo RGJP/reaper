@@ -70,19 +70,19 @@ export class Mate extends Actor {
     const g = this.game;
     if (!b || !b.alive || this.amb) return false;
     this.marks = [{ b, due: 0, fired: false }];
-    g.recon.mark(b); g.audio.click(); this.say(any(['On him. Your call.', 'I have him. Holding.', 'Set. On your word.']), true);
+    g.recon.mark(b); g.audio.click(); this.say(any(['On him. Your call.', 'I have him. Holding.', 'Got him. Send it when you\'re ready.', 'He\'s mine. Say when.']), true);
     return true;
   }
   get held() { const m = this.marks[0]; return m && !m.fired && m.b.alive ? m : null; } // a man marked and waiting
   // The word is given: the round is on its way at once.
   execute() { const m = this.held; if (m && !m.due) m.due = this.game.time + Math.min(0.12, m.b.pos.distanceTo(this.pos) / WEAPONS[GUN].mv); return !!m; }
-  clearMark() { if (this.held && !this.held.due) { this.marks.length = 0; this.game.audio.click(); this.say('Copy, standing down.', true); } }
+  clearMark() { if (this.held && !this.held.due) { this.marks.length = 0; this.game.audio.click(); this.say('Copy. Coming off him.', true); } }
   // Sent off by himself to a place seen from the drone, to wait there for the word (ambush.js); and back again.
   ambush(p) {
     if (!p || !this.on || this.amb) return false; const pl = this.game.player;
     if (this.seat) { if (this.seat.heli && !this.seat.landed) return false; const b = this.seat; this.seat = null; const s = this.animState; s.riding = false; s.seat = null; this.model.body.rotation.set(0, 0, 0); this.pos.copy(b.pos); this.warp(); }
     endSwim(this); this.marks.length = 0; this.foe = this.alert = this.cover = this.plan = this.watch = null; this.path = null; this.welcome = false; this.prone = this.wantCrouch = false; this.jam = 0; this.detourT = 0;
-    this.amb = new Ambush(this, p); this.game.audio.click(); this.say(any(['Copy. Moving to that position.', 'On my way. I\'ll call when I\'m set.', 'Got it. Moving.']), true); return true;
+    this.amb = new Ambush(this, p); this.game.audio.click(); this.say(any(['Copy. Moving to that position.', 'Moving. I\'ll call when I\'m set.', 'Roger. Stay off the net until I call.']), true); return true;
   }
   regroup(line) {
     if (!this.amb) return; this.amb = null; this.suppressed = true; this.foe = this.alert = this.cover = this.plan = this.watch = null; this.path = null; this.trail.length = 0; this.anchor = null; this.form = true; this.moving = false; this.jam = 0; this.fought = 0; this.burst = 0; this.wantCrouch = false; this.game.player.firedOn = -99;
@@ -118,7 +118,7 @@ export class Mate extends Actor {
     if (b.alive) b.die(this, 'gun');
     if (at.distanceToSquared(g.camera.position) < 250 * 250) g.effects.burst(at, null, 0xa33a30, 9);
     g.recon.marks.delete(b);
-    this.say(any(['Target down.', 'He\'s down.', 'Good effect.', 'Tango down.']), true);
+    this.say(any(['Target down.', 'He\'s down.', 'Good hit. He\'s down.', 'Dropped him. Move when you like.']), true);
   }
 
   // ---------------- brain ----------------
@@ -144,7 +144,7 @@ export class Mate extends Actor {
       const fight = this.pickFoe(dt, pl), m = fight && !(this.marks[0] && this.marks[0].due) ? null : this.marks[0]; // (a fight does not wait for a man who is only marked)
       if (m) this.aimAt(m.b.eye(_b)); else if (fight) this.fight(dt, pl); else { this.foe = null; this.cover = null; }
       this.follow(dt, pl, !!m || fight);
-      if (this.fought > 0 && g.time - this.fought > 6) { this.fought = 0; this.say(any(['Clear.', 'All clear. On you.', 'No movement. Your lead.'])); }
+      if (this.fought > 0 && g.time - this.fought > 6) { this.fought = 0; this.say(any(['Clear. Check your mags.', 'All clear. On you.', 'No movement. You good?', 'Clear. Your lead.'])); }
       if (!this.vault && !this.climb) this.step(dt);
     }
     this.pose(dt);
@@ -163,7 +163,7 @@ export class Mate extends Actor {
     this.crouch = this.prone = this.wantCrouch = false; this.foe = this.cover = this.plan = this.watch = null; this.trail.length = 0; this.anchor = null; this.look = damp(this.look, 0, 5, dt); this.leanF = this.leanR = this.yawV = 0; this.lastPos.copy(this.pos);
     this.fy = dampAngle(this.fy, pl.yaw, 1.4, dt);
     const fx = -Math.sin(this.fy), fz = -Math.cos(this.fy), dx = this.pos.x - pl.pos.x, dz = this.pos.z - pl.pos.z, side = dx * -fz + dz * fx; if (Math.abs(side) > 1.2) this.side = Math.sign(side);
-    const crumb = this.crumb(pl), w = 3.7 * this.side, to = crumb ? _a.copy(crumb).sub(this.pos) : _a.set(pl.pos.x + fx * 0.9 - fz * w, pl.diving ? pl.pos.y + 0.35 : this.level, pl.pos.z + fz * 0.9 + fx * w).sub(this.pos), near = to.length(), d = crumb ? Math.max(0, this.crumbs.length * 0.8 - 2.6) : near, ps = pl.vel.length();
+    const crumb = this.crumb(pl, dt), w = 3.7 * this.side, to = crumb ? _a.copy(crumb).sub(this.pos) : _a.set(pl.pos.x + fx * 0.9 - fz * w, pl.diving ? pl.pos.y + 0.35 : this.level, pl.pos.z + fz * 0.9 + fx * w).sub(this.pos), near = to.length(), d = crumb ? Math.max(0, this.crumbs.length * 0.8 - 2.6) : near, ps = pl.vel.length();
     // as fast as the player and a little more for every metre he is behind; in his place he hangs there
     this.moving = d > (this.moving ? 0.5 : 1.5) || (ps > 0.8 && !crumb); const hard = pl.sprinting || d > 6, want = this.moving ? Math.min(SWIM.hard * 1.7, ps + Math.max(0, d - 0.4) * 0.9) : 0;
     to.multiplyScalar(near > 0.05 ? want / near : 0); if (d < 1.5 && !crumb) to.lerp(_b.copy(pl.vel), 0.6); to.divideScalar(hard ? SWIM.hard : SWIM.easy);
@@ -174,13 +174,13 @@ export class Mate extends Actor {
   }
 
   // In the tunnel under the harbour, and until he is out of it, he swims where the player swam.
-  crumb(pl) {
-    const B = this.game.world.berth, L = this.crumbs || (this.crumbs = []); if (!B || !B.near || !pl.diving) { L.length = 0; return null; }
+  crumb(pl, dt) {
+    const B = this.game.world.berth, N = this.game.world.lab, L = this.crumbs || (this.crumbs = []), tight = (p) => !!N && N.tight(p); if (!((B && B.near) || (N && N.close(pl.pos))) || !pl.diving) { L.length = 0; return null; }
     const last = L[L.length - 1]; if (!last || last.distanceTo(pl.pos) > 0.8) L.push(pl.pos.clone());
-    if (!inTunnel(pl.pos, 1.5) && !inTunnel(this.pos, 1.5) && inBerth(pl.pos) === inBerth(this.pos)) { // (and through the doors of the hall after him, not into its walls)
+    if (!inTunnel(pl.pos, 1.5) && !inTunnel(this.pos, 1.5) && inBerth(pl.pos) === inBerth(this.pos) && !tight(pl.pos) && !tight(this.pos)) { // (and through the doors of the hall after him, not into its walls)
       while (L.length > 6) L.shift(); return null; }
     while (L.length > 1 && L[0].distanceTo(this.pos) < 1.1) { L.shift(); this.lostT = 0; }
-    if (L[0].distanceTo(this.pos) > 1.1 && L.length > 5 && (this.lostT = (this.lostT || 0) + 1 / 60) > 6) { this.lostT = 0; this.pos.copy(L[0]); this.vel.set(0, 0, 0); } // (stuck: he is a few strokes behind, out of sight)
+    if (L[0].distanceTo(this.pos) > 1.1 && L.length > 5 && (this.lostT = (this.lostT || 0) + dt) > 6) { this.lostT = 0; this.pos.copy(L[0]); this.vel.set(0, 0, 0); } // (stuck: he is a few strokes behind, out of sight)
     return L[0];
   }
 
@@ -213,7 +213,7 @@ export class Mate extends Actor {
   walk(ax, ay, az, bx, bz, by, trees = false) {
     const P = this.game.physics, W = this.game.world, d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / 0.45); let y = ay;
     for (let i = 1; i <= n; i++) {
-      const x = ax + (bx - ax) * i / n, z = az + (bz - az) * i / n, g0 = P.groundAt(x, z, y + 0.55, 0.24), wl = W.waterLevel(x, z), q = wl - g0 > 1 ? wl - 0.5 : g0; // (over his depth he is on the surface)
+      const x = ax + (bx - ax) * i / n, z = az + (bz - az) * i / n, g0 = P.groundAt(x, z, y + 0.55, 0.24), wl = W.waterLevel(x, z, y), q = wl - g0 > 1 ? wl - 0.5 : g0; // (over his depth he is on the surface)
       const c = P.blockedAt(x, z, q, 0.42);
       if (q < y - 0.7 || (c && !(trees && c.kind === 'tree' && i < n)) || (W.inWater(x, z, q) && !this.game.player.wasWet)) return false;
       y = q;
@@ -290,8 +290,10 @@ export class Mate extends Actor {
         for (const r of [1.5, 1.1]) for (const o of [2.4, -2.4, Math.PI, 1.6, -1.6]) { if (this.plan) break; const a = pl.yaw + o, x = pl.pos.x - Math.sin(a) * r, z = pl.pos.z - Math.cos(a) * r; if (this.walk(pl.pos.x, pl.pos.y, pl.pos.z, x, z)) this.plan = { x, z, hurry: true }; }
       }
       if (!this.plan && (this.form || (this.cover && busy))) {
-        const q = this.cover && busy ? this.cover : this.slot(pl, busy), T = this.trail;
-        if (q && this.walk(this.pos.x, this.pos.y, this.pos.z, q.x, q.z, undefined, true)) {
+        // (a storey apart, in a building or below ground: a place beside him has to be on his floor, not under or over it; and no cover here is worth staying for)
+        const T = this.trail, H = this.game.world, apart = Math.abs(this.pos.y - pl.pos.y) > 2 && [this.pos, pl.pos].some((v) => Math.abs(v.y - H.heightAt(v.x, v.z)) > 1.5); if (apart) this.cover = null;
+        const q = this.cover && busy ? this.cover : this.slot(pl, busy);
+        if (q && this.walk(this.pos.x, this.pos.y, this.pos.z, q.x, q.z, apart ? pl.pos.y : undefined, true)) {
           this.plan = { x: q.x, z: q.z };
           // the trail is only needed from here on
           if (Math.abs(this.pos.y - pl.pos.y) < 1 && this.walk(this.pos.x, this.pos.y, this.pos.z, pl.pos.x, pl.pos.z, pl.pos.y)) T.splice(0, Math.max(0, T.length - 1));
@@ -363,7 +365,7 @@ export class Mate extends Actor {
       return { x: c.x, z: c.z, trail: true };
     }
     let run = q; for (let i = 1; i < T.length; i++) run += Math.hypot(T[i].x - T[i - 1].x, T[i].z - T[i - 1].z);
-    if (run < 9 && d < 11) return null; // close enough behind
+    if (run < 9 && d < 11 && !(run > 2.5 && this.game.physics.flightAt(this.pos.x, this.pos.z, this.pos.y))) return null; // close enough behind (but he does not stop halfway up a flight of stairs)
     if (q < 0.6 && T.length > 1) { T.shift(); return { x: T[0].x, z: T[0].z, trail: true }; }
     return { x: c.x, z: c.z, trail: true };
   }
@@ -422,7 +424,7 @@ export class Mate extends Actor {
   pickFoe(dt, pl) {
     const g = this.game;
     if (g.time - (pl.firedOn ?? -99) > FREE) {
-      if (this.alert && g.bots.some((b) => b.alive && b.mode === 'ground' && (b.state === 'combat' || b.state === 'search') && b.pos.distanceTo(pl.pos) < NEAR)) { this.fought = 0; this.say('Holding fire.'); } // (they are still about: not "clear")
+      if (this.alert && g.bots.some((b) => b.alive && b.mode === 'ground' && (b.state === 'combat' || b.state === 'search') && b.pos.distanceTo(pl.pos) < NEAR)) { this.fought = 0; this.say('Holding fire. They\'re still out there.'); } // (they are still about: not "clear")
       this.foe = this.alert = null; this.foeT = 0; this.burst = 0; return false;
     }
     if ((this.foeT -= dt) > 0 && !(this.foe && !this.foe.alive) && !(this.alert && !this.alert.alive)) return !!this.alert;
@@ -528,10 +530,10 @@ export class Mate extends Actor {
         this.trail.length = 0; this.prone = this.wantCrouch = this.aiming = false; this.go = { x: b.pos.x, z: b.pos.z, speed: 7.5, direct: true }; this.face = null; this.state = 'combat'; this.climb = this.vault = null;
         this.step(dt); this.pose(dt); return true;
       }
-      this.seat = b; this.setHeld(null); this.climb = this.vault = null; this.prone = this.crouch = false; this.trail.length = 0; this.marks.length = 0;
+      this.seat = b; if (b.boat) this.setHeld('rifle', this.weapon); else this.setHeld(null); this.climb = this.vault = null; this.prone = this.crouch = false; this.trail.length = 0; this.marks.length = 0;
     }
     this.pos.copy(b.pos); this.vel.copy(b.vel); this.yaw = b.yaw; this.onGround = true; this.look = 0;
-    s.riding = true; s.steer = 0; s.weapon = 'none'; s.seat = b.mesh.turret ? 'gun' : b.boat ? 'crew' : b.heli || b.car ? 'pass' : null; if (b.mesh.turret) this.gunner(dt, b); s.climb = null; s.vault = null; s.prone = false; s.sprint = false; s.ready = 0; this.recoil = 0;
+    s.riding = true; s.steer = 0; s.weapon = b.boat ? 'rifle' : 'none'; if (b.boat) s.equip = 1; s.seat = b.mesh.turret ? 'gun' : b.boat ? 'crew' : b.heli || b.car ? 'pass' : null; if (b.mesh.turret) this.gunner(dt, b); s.climb = null; s.vault = null; s.prone = false; s.sprint = false; s.ready = 0; this.recoil = 0;
     this.model.root.visible = true; this.updateModel(dt);
     const cab = b.mesh.cab;
     if (b.heli) { const q = b.mesh.seat; q.updateWorldMatrix(true, false); _m.copy(q.matrixWorld).multiply(_off.makeTranslation(-2 * q.position.x, 0, 0)); _m.decompose(this.model.root.position, this.model.root.quaternion, _sc); this.model.body.rotation.set(0, 0, 0); }
@@ -546,7 +548,7 @@ export class Mate extends Actor {
   gunner(dt, b) {
     const g = this.game, T = b.mesh.turret, s = this.animState, G = this.mg && this.mg.car === b ? this.mg : (this.mg = { car: b, yaw: T.ring.rotation.y, pitch: 0, left: 0, cd: 1.2, foeT: 0, foe: null, kick: 0, scan: 0, scanT: 0, rest: 0 });
     b.mesh.root.updateMatrixWorld(true); T.gun.getWorldPosition(_a); const pivot = (G.pivot || (G.pivot = new THREE.Vector3())).copy(_a);
-    if (G.foe && !G.foe.alive) { G.foe = null; G.foeT = Math.max(G.foeT, 0.25); G.left = 0; G.rest = g.time + rnd(0.5, 1.0); if (R() < 0.6) this.say(any(['He\u2019s down.', 'Target down.', 'Got him.'])); }
+    if (G.foe && !G.foe.alive) { G.foe = null; G.foeT = Math.max(G.foeT, 0.25); G.left = 0; G.rest = g.time + rnd(0.5, 1.0); if (R() < 0.6) this.say(any(['He\u2019s down.', 'One down.', 'Got him.'])); }
     if ((G.foeT -= dt) <= 0) {
       G.foeT = 0.4; let best = null, bs = 1e9; const was = G.foe;
       for (const q of g.bots) {

@@ -24,17 +24,17 @@ const BARE = (o, glove = o.skin) => { const f = outfit({ light: true, ...o }); f
 const NAMES = ['Lieutenant Aren', 'Sergeant Tamsin', 'Corporal Dov', 'Ilse', 'Marek', 'Joss', 'Petra', 'Tobin', 'Halla', 'Rook', 'Brannoch', 'Sefa', 'Corporal Wynn', 'Odell', 'Teska', 'Lukan', 'Mirren', 'Dace'];
 const HELLO = {
   gate: ['Reaper. Good to see you. Come on in.', 'You\'re clear, Reaper. Gate\'s open.', 'Hold your fire, it\'s Reaper!'],
-  tower: ['All quiet from up here.', 'I can see the sea and not one Corvane flag.'],
-  ops: ['We count twelve Corvane sites. You\'re the only one who can get inside them.', 'Corvane still thinks we\'re a rumour. Let\'s keep it that way.', 'Mark a target from your drone and we\'ll put mortars on it.'],
-  mortar: ['Ten rounds on the ground, whenever you call.', 'You mark it, we hit it.'],
+  tower: ['All quiet from up here.', 'On a clear night I can see the lights of home. That\'s why I ask for this post.'],
+  ops: ['We count fourteen Corvane sites. We can hold a wall. You can walk through theirs.', 'Corvane still thinks we\'re a rumour. Let\'s keep it that way.', 'Mark a target from your drone and we\'ll put mortars on it.', 'I heard about your two men. I\'m sorry. We drink to them here, when there is something to drink.'],
+  mortar: ['Tubes are laid and the crew is awake. Just call.', 'You mark it, we hit it.'],
   yard: ['Take any vehicle you need. Bring it back in one piece.', 'She\'s fuelled up. Help yourself.'],
   rig: ['Pumps are turning again. That\'s Veyra\'s oil now.', 'Watch the edge, Reaper. It\'s a long way down.', 'Nobody told me about the ladders.', 'They want these rigs back. They can swim for them.'],
-  seat: ['Sit down a minute. The fire\'s free.', 'Coffee\'s terrible. The company\'s all right.', 'When this is over I\'m going home by boat, and I\'m not looking back.'],
+  seat: ['Sit down a minute. The fire\'s free.', 'Coffee\'s terrible. The company\'s all right.', 'My wife\'s in Port Asher. She thinks I\'m on an exercise.'],
   eat: ['It\'s stew. Don\'t ask what\'s in it.', 'Pull up a chair, Reaper. There\'s plenty.', 'First hot meal in three days.'],
   sleep: ['Mmf... five more minutes.', '...not my watch...'],
   count: ['Forty-one, forty-two... now I\'ve lost count.', 'Somebody\'s been at the ration packs again.', 'If you take anything, tell me, so I can write it down.'],
   tend: ['Clean through the thigh. The leg will be fine.', 'Hold still, I said. Not you, Reaper.', 'If you\'re bleeding, do it outside. I\'ve just cleaned up.'],
-  lie: ['Looks worse than it is.', 'Give me a week and I\'m back on the wall.', 'Get one of them for me, Reaper.'],
+  lie: ['Looks worse than it is.', 'Two days and I\'m back on the wall. The medic says ten.', 'Get one of them for me, Reaper.'],
   walk: ['Wall\'s sound. Nothing moving out there.', 'Eat something while you\'re here, Reaper.', 'They come sniffing round now and then. Two or three at a time.'],
 };
 

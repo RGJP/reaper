@@ -5,6 +5,7 @@ import { bakeGeometry, vertexMat } from './merge.js';
 import { seeThrough } from './physics.js';
 import { plainGun } from './guns.js';
 import { LAY } from './surface.js';
+import { SEA } from './world.js';
 
 // One version of each weapon, as issued. (RARITY stays as a single neutral entry for the code that
 // still colours items by it.)
@@ -214,8 +215,10 @@ export function fireWeapon(game, shooter, origin, dir, item, opts = {}) {
   if (zero) { _fd.y += G * zero / (2 * mv * mv); _fd.normalize(); }
   const r = {
     shooter, item, def, res, seen, tracer: !!opts.tracer,
-    start: origin.clone(), pos: origin.clone(), vel: _fd.clone().multiplyScalar(mv), dist: 0, near: null, born: game.time,
+    start: origin.clone(), pos: origin.clone(), vel: _fd.clone().multiplyScalar(mv), dist: 0, near: null, born: game.time, wet: !!shooter.under,
   };
+  // Under water a round is spent in a few metres: it goes straight, leaves a thread of bubbles, and never gets out into the air
+  if (r.wet && game.deep) { game.deep.breathe(_muz, 7, 0.1); for (let i = 1; i < 9; i++) game.deep.breathe(_q.copy(_muz).addScaledVector(_fd, i * 0.55), 1, 0.05); }
   if (!flyRound(game, r, FIRST)) { if (rounds.length < 300) rounds.push(r); }
   if (gunVisible && !shooter.suppressed) game.effects.flash(shooter, def.scoped ? 1.35 : 1); // a suppressor shows no flame
   if (seen && !shooter.suppressed && game.tod && game.tod.night && game.campaign) game.campaign.muzzleLight(_muz); // lights the dark
@@ -239,6 +242,7 @@ export function updateRounds(game, dt) {
 export function clearRounds() { rounds.length = 0; }
 
 // One leg of a round's flight. Returns true once it has struck something or run out of range.
+const WET = 14; // metres
 const VOICES = ['e_ak', 'e_car', 'e_smgx', 'e_rifle']; let dealt = 0;
 function flyRound(game, r, dt) {
   if (r.ghost) { // the teammate's marked shot: only the streak of it, the hit is settled in mate.js
@@ -251,13 +255,17 @@ function flyRound(game, r, dt) {
   if (len < 1e-6) return true;
   _fd.divideScalar(len);
   let spent = false;
-  if (r.dist + len >= def.range) { len = Math.max(0, def.range - r.dist); spent = true; }
+  const range = r.wet ? WET : def.range; if (r.dist + len >= range) { len = Math.max(0, range - r.dist); spent = true; }
   const shooter = r.shooter, mine = shooter.isPlayer || !!shooter.mate, heard = shooter.isPlayer; // (nothing the teammate fires is ever noticed)
   let env = game.physics.raycast(_a, _fd, len, seeThrough);
   let maxT = env ? env.t : len, hitA = null, head = false, limb = false;
   // into a lake: the round breaks up within a metre of the surface, so it stops there
   let water = false;
-  if (_fd.y < 0) {
+  if (r.wet) { const top = game.world.waterLevel(_a.x, _a.z, _a.y), t = _fd.y > 1e-4 && top > _a.y ? (top - _a.y) / _fd.y : 1e9; if (t < maxT) { maxT = t; env = null; water = true; } }
+  else if (_fd.y < 0 && _a.y > SEA && _a.y + _fd.y * maxT < SEA) { // and into the sea
+    const t = (_a.y - SEA) / -_fd.y, x = _a.x + _fd.x * t, z = _a.z + _fd.z * t; if (t < maxT && game.world.waterLevel(x, z, SEA - 0.5) === SEA) { maxT = t; env = null; water = true; }
+  }
+  if (!r.wet && !water && _fd.y < 0) {
     _fu.copy(_a).addScaledVector(_fd, maxT);
     const L = game.world.lakeAt(_fu.x, _fu.z) || game.world.lakeAt(_a.x, _a.z);
     if (L && _a.y > L.level && _fu.y < L.level) { const t = (_a.y - L.level) / -_fd.y; if (t < maxT) { maxT = t; env = null; water = true; } }
@@ -305,7 +313,7 @@ function flyRound(game, r, dt) {
   passBy(game, r, _a, _fd, maxT, hitA);
   // a faint streak of the round's path, never right at the muzzle
   const camD = _q.copy(_a).sub(game.camera.position).lengthSq();
-  if ((r.seen || r.tracer) && camD < 300 * 300 && r.dist + maxT > 9) {
+  if ((r.seen || r.tracer) && !r.wet && camD < 300 * 300 && r.dist + maxT > 9) {
     const from = Math.max(0, maxT - (r.tracer ? 12 : 6), 9 - r.dist);
     if (maxT - from > 0.3) game.effects.streak(_q.copy(_a).addScaledVector(_fd, from), _fu.copy(_a).addScaledVector(_fd, maxT), r.tracer);
   }
@@ -322,6 +330,7 @@ function flyRound(game, r, dt) {
     res.total += dmg; if (dmg > res.best) { res.best = dmg; res.actor = b; res.head = crew.head; res.damage = dmg; res.shield = false; res.point = point; } res.killed = res.killed || h.killed;
     res.hits.push({ actor: b, damage: dmg, head: crew.head, shield: false, killed: h.killed, point }); if (shooter.onRoundHit) shooter.onRoundHit(b, dmg, crew.head, h, travelled);
   } else if (water) {
+    if (r.wet) return true; // (from below: spent)
     if (seen) game.effects.impact(point, null, 'water');
     if (camD < 200 * 200) game.audio.splash(point);
     if (heard && game.campaign) game.campaign.noise(point, 5);
@@ -336,7 +345,7 @@ function flyRound(game, r, dt) {
   } else if (hitA) {
     // legs: no plate there, but nothing vital either: it slows a man down rather than drops him
     let dmg = def.dmg * (head ? def.headMul * (mine ? 1.5 : 1) : limb ? 0.7 : 1) * (r.dmgK ?? 1); // (less, through a wall)
-    if (travelled > def.falloffStart) dmg *= lerp(1, def.falloffMin, clamp((travelled - def.falloffStart) / (def.range - def.falloffStart), 0, 1));
+    if (r.wet) dmg *= lerp(1, 0.35, clamp((travelled - 4) / (WET - 4), 0, 1)); else if (travelled > def.falloffStart) dmg *= lerp(1, def.falloffMin, clamp((travelled - def.falloffStart) / (def.range - def.falloffStart), 0, 1));
     dmg = Math.round(dmg);
     hitA.limbHit = limb; hitA.hitAt = point;
     const h = hitA.takeDamage(dmg, shooter, head, r.start);
@@ -353,7 +362,7 @@ function flyRound(game, r, dt) {
     const col = !c ? 0x8a6a45 : c.kind === 'tree' ? 0x7a5230 : 0x857f76;
     // what it struck: the ground (its own colour; snow), a tree, a vehicle, or a wall of wood, tin, canvas or stone
     const surf = !c ? (game.world.biomeId(point.x, point.z) === 'snow' ? 'snow' : 'ground') : c.kind === 'tree' ? 'wood' : c.kind === 'vehicle' || c.kind === 'jeep' ? 'metal' : c.surf || 'stone';
-    if (seen) game.effects.impact(point, env.normal, surf, !c ? game.world.groundTint(point.x, point.z) : undefined);
+    if (r.wet) { if (game.deep) game.deep.breathe(point, 5, 0.12); } else if (seen) game.effects.impact(point, env.normal, surf, !c ? game.world.groundTint(point.x, point.z) : undefined);
     if (seen && c && c.kind !== 'tree' && !c.buoy && surf !== 'cloth') game.effects.hole(point, env.normal);
     if (surf === 'metal' && camD < 150 * 150) game.audio.metal(point, 0.45); // the ping of a round off steel
     else if (seen && travelled > 12) game.audio.impact && game.audio.impact(point, c ? (surf === 'wood' ? 'tree' : c.kind) : 'ground');

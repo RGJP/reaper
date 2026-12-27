@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32 } from './util.js';
 import { PHONE, detail } from './perf.js';
 import { LAY, SURF_GLSL, fetchNative, native, surfUniforms } from './surface.js';
+import { fetchImage, file } from './files.js';
 
 // ---------------- textures ----------------
 // The sheet every plant is cut from: photographed twigs, leaves, fronds and grass (scripts/bake_plants.py), as
@@ -15,7 +16,7 @@ const still = (w, h, px) => { const t = new THREE.DataTexture(px || new Uint8Arr
 const sheet = still(2, 2);
 // A picture's bytes, read through a small shader rather than a canvas: a canvas would throw away the colour under clear pixels
 export async function readSheet(url) {
-  const im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
+  const im = await fetchImage(url);
   const c = document.createElement('canvas'), gl = c.getContext('webgl2', { premultipliedAlpha: false }), w = im.width, h = im.height;
   const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im);
@@ -31,8 +32,8 @@ export async function nativeSheet(t, url, w, h) {
   t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true; return true;
 }
 export async function loadPlants(base = './') {
-  if (await nativeSheet(sheet, `${base}surf/plants.astc`, 1024, 1024)) return true;
-  try { const im = await readSheet(`${base}surf/plants.webp`); sheet.dispose(); sheet.image = im; sheet.needsUpdate = true; return true; } catch (e) { console.warn('plants', e); return false; }
+  if (await nativeSheet(sheet, file(base, 'surf/plants.astc'), 1024, 1024)) return true;
+  try { const im = await readSheet(file(base, 'surf/plants.webp')); sheet.dispose(); sheet.image = im; sheet.needsUpdate = true; return true; } catch (e) { console.warn('plants', e); return false; }
 }
 // The trees far off are flat pictures of the near ones, taken once at load: [0] a fir, [1] a leafy tree, [2] a bush.
 const FAR = new THREE.WebGLRenderTarget(1024, 1024, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 });

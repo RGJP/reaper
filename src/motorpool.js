@@ -79,7 +79,7 @@ function chassis(g, z0, z1, y, wx, axles, r) {
     if (i) rod(g, COL.greyDark, 0.036, [0.08, r + 0.03, z - 0.3], [0.05, y - 0.02, (axles[i - 1] + z) / 2], 8);
   }); rod(g, COL.greyDark, 0.036, [0.08, r + 0.03, axles[0] + 0.3], [0.05, y - 0.02, (axles[0] + axles[1]) / 2], 8); soft(g, COL.greyDark, 0.38, 0.3, 0.6, 0.05, y - 0.05, (axles[0] + axles[1]) / 2, 0.06);
 }
-const flap = (g, x, y, z) => { box(g, COL.black, 0.36, 0.34, 0.014, x, y, z, 0.06); box(g, COL.steel, 0.3, 0.025, 0.02, x, y - 0.13, z - 0.006, 0.06); };
+const flap = (g, x, y, z) => { box(g, COL.black, 0.36, 0.34, 0.014, x, y, z, 0.06); box(g, COL.steel, 0.3, 0.025, 0.02, x, y - 0.13, z, 0.06); };
 
 // ---------------- the armoured 4x4, about 5.4 m long ----------------
 const LEAN = (y) => 0.985 - Math.max(0, y - 1.46) * 0.17; // its cabin leans in toward the roof

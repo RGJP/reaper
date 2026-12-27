@@ -33,8 +33,8 @@ export function watchtower(H, deck) {
   for (let s = 0; s < 4; s++) { const k = grp(); k.rotation.y = s * PI / 2; g.add(k); // (s = 0: the +z face)
     for (const y of [mid, H - 0.12]) { plain(k, D, 3.72, 0.17, 0.02, 0, y, 2.16); for (const e of [-1, 1]) plain(k, D, 3.72, 0.02, 0.08, 0, y + e * 0.075, 2.12); }
     for (const [y0, y1] of s ? [[0.35, mid], [mid, H - 0.12]] : [[mid, H - 0.12]]) {
-      angle(k, D, 0.075, [-1.88, y0 + 0.12, 2.14], [1.88, y1 - 0.14, 2.14]); angle(k, D, 0.075, [1.88, y0 + 0.12, 2.18], [-1.88, y1 - 0.14, 2.18]); plain(k, F, 0.26, 0.26, 0.016, 0, (y0 + y1) / 2, 2.17, 0, 0, PI / 4); for (const e of [-1, 1]) for (const v of [-1, 1]) nut(k, e * 0.08, (y0 + y1) / 2 + v * 0.05, 2.185, PI / 2);
-      for (const e of [-1, 1]) for (const y of [y0 + 0.18, y1 - 0.2]) { plain(k, F, 0.24, 0.26, 0.014, e * 1.82, y, 2.163); for (const v of [-0.07, 0.07]) nut(k, e * 1.8, y + v, 2.178, PI / 2); }
+      angle(k, D, 0.075, [-1.88, y0 + 0.12, 2.14], [1.88, y1 - 0.14, 2.14]); angle(k, D, 0.075, [1.88, y0 + 0.12, 2.18], [-1.88, y1 - 0.14, 2.18]); plain(k, F, 0.26, 0.26, 0.016, 0, (y0 + y1) / 2, 2.172, 0, 0, PI / 4); for (const e of [-1, 1]) for (const v of [-1, 1]) nut(k, e * 0.08, (y0 + y1) / 2 + v * 0.05, 2.185, PI / 2);
+      for (const e of [-1, 1]) for (const y of [y0 + 0.18, y1 - 0.2]) { plain(k, F, 0.24, 0.26, 0.014, e * 1.82, y, 2.167); for (const v of [-0.07, 0.07]) nut(k, e * 1.8, y + v, 2.178, PI / 2); }
     }
   }
   // the deck: joists, an edge channel, boards
@@ -102,7 +102,7 @@ export function crate(s, wood, pale, seed) {
     for (const y of [b / 2 + 0.004, s - b / 2 - 0.004]) soft(k, pale, s + 0.04, b, 0.032, 0, y, H + 0.014, 0.005); for (const e of [-1, 1]) soft(k, pale, b, s - b * 2 - 0.01, 0.03, e * (H - b / 2 + 0.014), H, H + 0.013, 0.005);
     const L = Math.hypot(s - b * 2, s - b * 2) - b * 0.9; soft(k, pale, b * 0.9, L, 0.024, 0, H, H + 0.01, 0.004, 0, 0, f & 1 ? PI / 4 : -PI / 4);
     for (const e of [-1, 1]) for (const y of [b * 0.5, s - b * 0.5]) for (const v of [-0.25, 0.25]) cyl(k, COL.greyDark, 0.007, 0.007, 0.004, e * (H - b * 0.5) + v * b, y + v * b, H + 0.031, PI / 2, 0, 0, 6);
-    if (f === 0 || f === 2) { box(k, COL.black, s * 0.26, s * 0.022, 0.002, s * 0.16, s * 0.24, H + 0.001); box(k, COL.black, s * 0.18, s * 0.022, 0.002, s * 0.12, s * 0.19, H + 0.001); }
+    if (f === 0 || f === 2) { box(k, COL.black, s * 0.26, s * 0.022, 0.002, s * 0.16, s * 0.24, H + 0.005); box(k, COL.black, s * 0.18, s * 0.022, 0.002, s * 0.12, s * 0.19, H + 0.005); }
   }
   for (let i = 0; i < n; i++) plain(g, T[(R() * 1.6) | 0], w - 0.006, 0.02, s - 0.01, -s / 2 + 0.015 + w * (i + 0.5), s - 0.008 + R() * 0.004, 0); for (const z of [-0.3, 0.3]) soft(g, pale, s - 0.02, 0.024, b, 0, s + 0.008, z * s, 0.004); plain(g, '#2e261d', s - 0.05, s - 0.05, s - 0.05, 0, H, 0);
   return g;

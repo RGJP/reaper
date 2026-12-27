@@ -202,16 +202,17 @@ export class TouchControls {
     const d = p.d || 0, nx = d ? p.vx / d : 0, ny = d ? p.vy / d : 0, on = d > 0.25;
     const set = (code, v) => (v ? this.press(code) : this.release(code));
     set('KeyW', on && ny < -0.38); set('KeyS', on && ny > 0.38); set('KeyA', on && nx < -0.38); set('KeyD', on && nx > 0.38);
-    // pushed out past the ring it runs, but only from standing: crouched or prone it just keeps moving
+    // pushed out past the ring it runs, whichever way (at the wheel or the controls: only ahead), but only from standing: crouched or prone it just keeps moving
     const pl = this.g.player, low = !pl.riding && !this.g.recon.busy && (pl.crouch || pl.prone);
-    const run = on && d > 1.3 && ny < -0.38 && !low;
+    const run = on && d > 1.3 && (!pl.riding || ny < -0.38) && !low;
     set('ShiftLeft', run); this.stick.classList.toggle('run', run);
   }
 
   up(e) {
     const p = this.ptr.get(e.pointerId); if (!p) return;
     this.ptr.delete(e.pointerId);
-    const i = this.input;
+    // taken away by the phone, not lifted (a swipe in from the edge, a palm): nothing is fired or thrown for it
+    const i = this.input, lost = e.type !== 'pointerup'; if (lost && p.throw) this.g.player.coinAim = false;
     if (p.kind === 'aid') { setTimeout(() => { if (![...this.ptr.values()].some((q) => q.kind === 'aid' && q.key === p.key)) this.release(p.key); }, 60); return; }
     if (p.kind === 'card') { if (!p.moved && !p.board) this.tap('KeyJ'); else if (!p.moved && e.type === 'pointerup' && this.g.hud.mapOpen) this.g.hud.map.press(p.sx, p.sy); return; }
     if (p.kind === 'stick') { p.d = 0; this.applyStick(p); this.stick.classList.remove('on', 'run'); this.knob.style.transform = ''; return; }
@@ -220,7 +221,7 @@ export class TouchControls {
       clearTimeout(p.timer);
       if (p.throw) { setTimeout(() => { if (![...this.ptr.values()].some((q) => q.name === 'fire' || q.throw)) i.mouse.l = false; }, 30); return; }
       // in the sights, a tap anywhere on the look side fires one shot
-      if (p.ads && !p.drag && performance.now() - p.t < 300 && this.aimOn && this.g.player.fp) { i.dx -= p.ax || 0; i.dy -= p.ay || 0; this.tapFire(); }
+      if (!lost && p.ads && !p.drag && performance.now() - p.t < 300 && this.aimOn && this.g.player.fp) { i.dx -= p.ax || 0; i.dy -= p.ay || 0; this.tapFire(); }
       return;
     }
     const a = ACT[p.name]; this.btn[p.name].classList.remove('dn');
@@ -280,12 +281,12 @@ export class TouchControls {
     if (!show) return;
     const pl = g.player, map = g.hud.mapOpen, drone = g.recon.busy, ride = !!pl.riding;
     const held = pl.held();
-    if (map || drone || ride || pl.swimming || pl.hostage || pl.drag || pl.finisher || !held || held.kind !== 'weapon') this.aimOn = false; // sights are for guns: a spent case in hand drops them
+    if (map || drone || ride && !pl.aboard || pl.swimming && !pl.under || pl.hostage || pl.drag || pl.finisher || !held || held.kind !== 'weapon') this.aimOn = false; // sights are for guns: a spent case in hand drops them
     i.mouse.r = this.aimOn;
     const raw = g.hud.promptRaw || '';
-    const ctx = (map ? 'map ' : drone ? (g.recon.drone.on ? 'drone ' : 'drone away ') : ride ? (pl.ride.heli ? 'ride heli ' : 'ride ') : 'foot ')
+    const ctx = (map ? 'map ' : drone ? (g.recon.drone.on ? 'drone ' : 'drone away ') : ride ? (pl.ride.heli ? 'ride heli ' : pl.aboard ? 'ride boat ' : 'ride ') : 'foot ')
       + (/<b>(Hold )?E<\/b>/.test(raw) ? 'can-use ' : '') + (/<b>G<\/b>/.test(raw) ? 'can-grab ' : '') + (/Knock out/.test(raw) ? 'can-ko ' : /Middle mouse/.test(raw) && /Drag/.test(raw) ? 'can-seize ' : '') + (/Middle mouse/.test(raw) ? 'can-knife ' : '')
-      + (pl.swimming ? 'swim ' : '') + (pl.chute ? 'aloft ' : '') + (g.optic && g.optic !== 'off' ? 'nods-on ' : '') + (this.throwing() ? 'to-throw ' : '') + (this.aimOn ? 'aiming ' : '') + (g.mate && g.mate.on ? 'has-mate ' : '') + (g.mate && g.mate.on && g.mate.amb ? `amb amb-${g.mate.amb.state} ` : '') + (g.recon.inSights ? 'on-target ' : '') + (g.mate && g.mate.on && g.mate.held ? 'has-mark ' : '') + (pl.prone ? 'prone ' : pl.crouch ? 'low ' : '')
+      + (pl.swimming ? pl.under && pl.pistolAt ? 'swim under ' : 'swim ' : '') + (pl.chute ? 'aloft ' : '') + (g.optic && g.optic !== 'off' ? 'nods-on ' : '') + (this.throwing() ? 'to-throw ' : '') + (this.aimOn ? 'aiming ' : '') + (g.mate && g.mate.on ? 'has-mate ' : '') + (g.mate && g.mate.on && g.mate.amb ? `amb amb-${g.mate.amb.state} ` : '') + (g.recon.inSights ? 'on-target ' : '') + (g.mate && g.mate.on && g.mate.held ? 'has-mark ' : '') + (pl.prone ? 'prone ' : pl.crouch ? 'low ' : '')
       + (held && held.kind === 'weapon' && WEAPONS[held.id].mag3 ? 'has-mag ' : '') + ((pl.flip ? pl.flip.to : pl.magOn) ? 'mag-on ' : '') + (g.campaign.c4.count ? 'has-c4 ' : '') + (held && held.id === 'c4' ? 'c4 ' : '');
     { const n = g.campaign.c4.count; if (n && n !== this.c4n) this.btn.deto.dataset.n = n; this.c4n = n; }
     if (g.optic && g.optic !== 'off') { // what the gain stands at, and which way it can still go

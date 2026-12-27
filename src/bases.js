@@ -16,6 +16,8 @@ import { buildPort } from './port.js';
 import { tyre } from './portparts.js';
 import { buildAirbase } from './airbase.js';
 import { buildRigs } from './oilrig.js';
+import { buildBunker } from './bunker.js';
+import { buildLab } from './lab.js';
 
 const { COL } = P;
 export const LANE = 5; // half-width of the clear lanes
@@ -33,6 +35,9 @@ const KINDS = {
   outpost: { wall: 'hesco', mods: ['hq', 'ammo', 'tents', 'mast'], towers: 1, tasks: ['hack', 'ammo', 'rescue'] },
   port: { wall: 'block', mods: [], towers: 0, tasks: ['comms', 'hack', 'subs'], port: true }, // (not laid out in quarters: port.js)
   airbase: { wall: 'fence', mods: [], towers: 4, tasks: ['boss', ...Array.from({ length: 9 }, (_, i) => `air${i + 1}`), 'heli'], air: true }, // (nor is this: airbase.js)
+  // a walled yard, half of it the roof of a bunker (bunker.js); only its western quarters are laid out like the others'
+  bunker: { wall: 'twall', mods: [null, ['barracks', 'gens'], null, ['motor', 'mess']], towers: 4, tasks: ['array', 'hack', 'track', 'boss'], deep: true, breach: 3 },
+  lab: { wall: 'none', mods: [], towers: 0, tasks: ['hack', 'sample', 'flood'], sea: true, lab: true }, // (under the sea: lab.js)
   rig: { wall: 'none', mods: [], towers: 0, tasks: ['rig1', 'rig2', 'rig3', 'hack'], sea: true }, // (nor these, which stand in the sea: oilrig.js)
 };
 // What each site of the operation is for: its own objectives, and at the airstrip the last shells
@@ -74,6 +79,7 @@ function chainlink() {
 
 export function buildBase(W, p) {
   const def = { ...KINDS[p.kind], ...SITE[p.name] }, H = p.half, y0 = p.h, f0 = { x: p.x, z: p.z, y: y0, rot: 0 };
+  if (def.deep) W._floor = y0; // (what is put down stands on the yard, also where that is the bunker's roof)
   const base = (p.base = { poi: p, posts: [], loops: [], tasks: [], vehicles: [], gates: [] });
   const desert = W.biomeId(p.x, p.z) === 'desert', snow = W.biomeId(p.x, p.z) === 'snow';
   const paints = desert ? [COL.tan, COL.tanDark, COL.canvasTan] : [COL.olive, COL.oliveDark, COL.canvas];
@@ -157,7 +163,7 @@ export function buildBase(W, p) {
       // blown up: the model comes apart (see debris.js); nothing is left of it, so the blocks that
       // stood for it go too
       wreck(quiet = false) {
-        shatter(m, new THREE.Vector3(p.x + lx, y0 + 1.0, p.z + lz), { quiet }); if (!t.lost) t.lost = [];
+        shatter(m, new THREE.Vector3(p.x + lx, y0 + Math.min(ly, 0) + 1.0, p.z + lz), { quiet }); if (!t.lost) t.lost = [];
         const ci = W.culled.findIndex((c) => c.obj === m); if (ci >= 0) { t.lost.push(...W.culled.splice(ci, 1)); W.stirred++; }
         const bb = new THREE.Box3().setFromObject(m), P0 = t.hulk && shapeOf(m); m.removeFromParent();
         if (t.own) { for (const c of t.own) if (c.alive) { W.physics.remove(c); t.lost.push(c); } } // (only what stood for it: not the crates beside it)
@@ -225,7 +231,7 @@ export function buildBase(W, p) {
       const n = Math.round(len / 1.5), w = len / n;
       for (let i = 0; i < n; i++) {
         const t = a + (i + 0.5) * w, k = rnd();
-        bx(k < 0.5 ? '#8d8b84' : '#979590', t, -0.4, w - 0.06, 3.6, 0.35); bx('#84827b', t, -0.4, w - 0.06, 0.8, 1.0); bx('#67655f', t, 1.3, 0.12, 0.12, 0.4);
+        bx(k < 0.5 ? '#8d8b84' : '#979590', t, -0.4, w - 0.06, 3.6, 0.35); bx('#84827b', t, -0.4, w - 0.04, 0.8, 1.0); bx('#67655f', t, 1.3, 0.12, 0.12, 0.4);
         if (i % 4 === 0) bx('#b08a2c', t, 2.4, w - 0.1, 0.18, 0.37);
       }
       bx('#6f6d66', mid, -0.4, len, 3.55, 0.1); // (grouted between the panels: nothing is to be seen through a wall)
@@ -250,7 +256,7 @@ export function buildBase(W, p) {
     }
   };
   const fences = [];
-  const breach = [0, 1, 2, 3].find((s) => !T.has(s)); // a way in round the back
+  const breach = def.breach ?? [0, 1, 2, 3].find((s) => !T.has(s)); // a way in round the back
   for (let s = 0; s < 4 && !def.sea; s++) {
     if (def.port && s === 0) continue; // (the sea)
     const [sx, sz] = SIDE[s], ext = H + (sx ? 0.6 : -0.6), end = def.port && s > 1 ? 20.5 : ext;
@@ -278,7 +284,7 @@ export function buildBase(W, p) {
   if (fences.length) { const g = mergeGeometries(fences), m = new THREE.Mesh(g, chainlink()); g.userData.cut = { size: Float32Array.from(fences, () => 9), upto: Uint32Array.from(fences, (_, i) => (i + 1) * 6) }; W.scene.add(m); W.cull(m, p.x, p.z, H * 1.4); }
 
   // concrete slabs down the lanes
-  if (!def.port && !def.air && !def.sea) for (let t = -H + 3; t < H - 1; t += 4) for (const ax of [0, 1]) {
+  if (!def.port && !def.air && !def.sea && !def.deep) for (let t = -H + 3; t < H - 1; t += 4) for (const ax of [0, 1]) {
     const gate = T.has(ax ? (t > 0 ? 2 : 3) : t > 0 ? 0 : 1);
     if (ax && Math.abs(t) < LANE || (!gate && Math.abs(t) > H * 0.7)) continue;
     for (const o of [-1.95, 1.95]) { const k = rnd(), c = snow ? ['#b4babd', '#a9b0b3', '#bcc2c4'] : desert ? ['#a29171', '#998969', '#a89778'] : ['#78756d', '#716e66', '#7f7c73']; box(c[k * 3 | 0], ax ? o : t, -0.3, ax ? t : o, ax ? 3.8 : 3.9, 0.335 + ax * 0.008, ax ? 3.9 : 3.8, false); }
@@ -317,7 +323,7 @@ export function buildBase(W, p) {
       const w = Math.min(17, R.sz - 2), d = Math.min(11, R.sx - 5), cx = qx * (LANE + 3 + d / 2);
       house(cx, R.cz, laneRot(qx), w, d, { H: 5, door: 4.4, wall: P.paint('#6f7a80'), parapet: false, use: 'storage' });
       for (let i = -3; i <= 3; i++) if (Math.abs((i + Math.sign(i || 1) * 0.6) * (w / 9)) > 2.3) box('#667077', cx - qx * (d / 2 + 0.08), 0.2, R.cz + (i + Math.sign(i || 1) * 0.6) * (w / 9), 0.06, 4.9, 0.12, false);
-      put(P.ammoPile(), cx + qx * (d / 2 - 2), R.cz + 3, 0.2, 0.2); W.interiors.clear(p.x + cx + qx * (d / 2 - 2), p.z + R.cz + 3, 1.8); put(P.barrels(4), cx - qx * (d / 2 + 1.3), R.cz + w / 2 - 1.2); solid(cx - qx * (d / 2 + 1.3), R.cz + w / 2 - 1.2, 1.3, 0.9, 1.3);
+      put(P.ammoPile(), cx + qx * (d / 2 - 2), R.cz + 3, 0.2, 0.2); solid(cx + qx * (d / 2 - 2), R.cz + 3, 2.6, 1.5, 2.4); W.interiors.clear(p.x + cx + qx * (d / 2 - 2), p.z + R.cz + 3, 1.8); put(P.barrels(4), cx - qx * (d / 2 + 1.3), R.cz + w / 2 - 1.2); solid(cx - qx * (d / 2 + 1.3), R.cz + w / 2 - 1.2, 1.3, 0.9, 1.3);
       put(P.console3(), cx + qx * 2, R.cz - w / 2 + 1.2, 0, 0.2); solid(cx + qx * 2, R.cz - w / 2 + 1.2, 1.8, 1.1, 0.8);
       base.tasks.push({ kind: 'hack', label: 'Copy the shipping records', pos: new THREE.Vector3(p.x + cx + qx * 2, y0, p.z + R.cz - w / 2 + 2), reach: 2.4, done: false, screen: { x: p.x + cx + qx * 2, y: y0 + 0.2, z: p.z + R.cz - w / 2 + 1.2, yaw: 0 } });
       base.boss = base.boss || { x: p.x + cx, z: p.z + R.cz, y: y0 + 0.2, yaw: laneYaw(qx) };
@@ -346,7 +352,7 @@ export function buildBase(W, p) {
       const n = w > 12 ? 2 : 1;
       for (let i = 0; i < n; i++) parked(i ? P.jeep(...paints) : P.truck(...paints), i ? P.JEEP : P.TRUCK, cx, cz + (n > 1 ? (i ? 1 : -1) * 3 : 0), laneYaw(qx));
       put(P.barrels(4), cx + qx * (d / 2 + 2), cz); solid(cx + qx * (d / 2 + 2), cz, 1.3, 0.9, 1.3);
-      for (let i = 0; i < 3; i++) { const g = new THREE.Group(); for (let k = 0; k < 3; k++) tyreAt(g, 0, 0.15 + k * 0.3, 0); put(g, cx + qx * (d / 2 - 0.6), cz + (i - 1) * 1.2 + w / 2 - 2); }
+      for (let i = 0; i < 3; i++) { const g = new THREE.Group(); for (let k = 0; k < 3; k++) tyreAt(g, 0, 0.15 + k * 0.3, 0); put(g, cx + qx * (d / 2 - 0.6), cz + (i - 1) * 1.2 + w / 2 - 2); round(cx + qx * (d / 2 - 0.6), cz + (i - 1) * 1.2 + w / 2 - 2, 0.5, 0.9); }
       loot(cx - qx * 2.6, cz + w / 2 - 1);
       if (R.sx > 22 && R.sz > 9) { const x = qx * (H - 7), z = cz; parked(P.apc(...paints), { w: 2.8, l: 7, h: 2.8 }, x, z, qz > 0 ? 0 : Math.PI); }
       base.vehicles.push({ kind: 'jeep', x: p.x + qx * (LANE - 1.4), z: p.z + qz * (H * 0.45), yaw: qz > 0 ? Math.PI : 0 });
@@ -498,7 +504,7 @@ export function buildBase(W, p) {
       box(COL.steel, mx + qx * 1.2, f.y - y0 + 3.9, mz + qz * w / 3, 0.35, 1.6, 0.35, false); // the kitchen flue
       const pu = -hu + 2.4, px = U(R, pu), pz = V(R, -hv + 3.2); shelter(px, pz, 4, 5, 2.7, desert ? '#a08a62' : '#59613f');
       for (const k of [-1, 1]) { put(P.campTable(), px, pz + k * 1.1); solid(px, pz + k * 1.1, 1.9, 0.85, 1.8); }
-      { const g = grp(); for (const s of [-1, 1]) P.cyl(g, '#3f5a3a', 0.32, 0.3, 0.95, s * 0.75, 0.48, 0); put(g, U(R, pu), V(R, hv - 0.8)); }
+      { const g = grp(); for (const s of [-1, 1]) P.cyl(g, '#3f5a3a', 0.32, 0.3, 0.95, s * 0.75, 0.48, 0); put(g, U(R, pu), V(R, hv - 0.8)); for (const s of [-1, 1]) round(U(R, pu) + s * 0.75, V(R, hv - 0.8), 0.33, 0.96); }
       { const g = grp(), bx = U(R, -hu + 1.6), bz = V(R, hv - 3.2); P.cyl(g, '#4f5a3c', 0.65, 0.65, 2.6, 0, 1.15, 0, Math.PI / 2, 0, 0, 12); P.box(g, COL.greyDark, 1.1, 0.12, 3, 0, 0.45, 0); for (const s of [-1, 1]) P.cyl(g, COL.tire, 0.32, 0.32, 0.2, s * 0.6, 0.32, 0.5, 0, 0, Math.PI / 2); P.box(g, COL.greyDark, 0.06, 0.06, 1, 0, 0.45, -1.9); put(g, bx, bz, 0); solid(bx, bz, 1.4, 1.8, 3.2); }
       post(U(R, pu + 0.4), V(R, -hv + 1), laneYaw(qx), 'guard');
     },
@@ -609,6 +615,7 @@ export function buildBase(W, p) {
     solid(mx, mz, along ? len : 0.12, 2.0, along ? 0.12 : len, 0, 'fence');
   };
   def.mods.forEach((m, i) => {
+    if (!m) return;
     const [qx, qz] = quads[i], list = Array.isArray(m) ? m : [m];
     list.forEach((k, j) => {
       const R = rectOf(qx, qz, j, list.length), gr = GROUND[k];
@@ -623,7 +630,8 @@ export function buildBase(W, p) {
   });
   if (def.port) buildPort({ W, p, base, box, solid, round, put, lamp, post, loot, chest, bags, house, parked, paints, fenceLine, y0, f0, rnd });
   if (def.air) buildAirbase({ W, p, base, box, solid, round, put, lamp, post, loot, chest, bags, house, parked, paints, target, y0, f0, rnd, snow });
-  if (def.sea) buildRigs({ W, p, base, box, solid, round, put, lamp, post, loot, chest, bags, house, y0, f0 });
+  if (def.sea && !def.lab) buildRigs({ W, p, base, box, solid, round, put, lamp, post, loot, chest, bags, house, y0, f0 });
+  const deep = def.deep ? buildBunker({ W, p, base, box, solid, round, put, lamp, post, loot, chest, bags, target, together, y0, f0 }) : def.lab ? buildLab({ W, p, base, put, lamp, loot, chest, y0 }) : [];
   for (const f of huts) f(); // the gate huts last, and only where nothing else has been put
   if (inner.length) { const m = new THREE.Mesh(mergeGeometries(inner), chainlink()); W.scene.add(m); W.cull(m, p.x, p.z, H * 1.4); }
 
@@ -643,7 +651,7 @@ export function buildBase(W, p) {
   });
   // two parked trucks by the lanes and some clutter
   for (const [x, z, y] of [[-LANE + 1.5, H * 0.72, 0], [LANE - 1.5, -H * 0.7, Math.PI]]) if (rnd() < 0.7 && H > 28 && !def.port && !def.air && !def.sea) parked(P.truck(...paints), P.TRUCK, x, z, y);
-  if (!def.port && !def.air && !def.sea) { bags(0, LANE + 0.5, 3.5, 0, 4); bags(0, -LANE - 0.5, 3.5, 0, 4); }
+  if (!def.port && !def.air && !def.sea && !def.deep) { bags(0, LANE + 0.5, 3.5, 0, 4); bags(0, -LANE - 0.5, 3.5, 0, 4); }
   if (p.kind === 'airfield') for (let i = -4; i <= 4; i++) if (i) { box(COL.white, 0, 0.02, i * 9, 0.4, 0.03, 4, false); box(COL.white, i * 9, 0.02, 0, 4, 0.03, 0.4, false); }
 
   // ---- detention cell: a barred cage on a slab, with prisoners inside ----
@@ -702,9 +710,10 @@ export function buildBase(W, p) {
   W.physics.trueShapes(blocks, W._drawn); W._drawn = null; ready(W.scene);
 
   // ---- patrols ----
+  W.houses.push(...deep); if (def.deep) W._floor = null; // (its rooms: only now, or nothing would have been put over them)
   const k = H - 2.6, o = H + 7, wpt = (a) => a.map(([x, z]) => ({ x: p.x + x, z: p.z + z }));
-  if (!def.port && !def.air && !def.sea) base.loops.push(wpt([[k, -LANE - 1], [LANE - 1, -LANE + 1], [LANE - 1, -k], [-LANE + 1, -k], [-LANE + 1, -LANE + 1], [-k, -LANE + 1], [-k, LANE - 1], [-LANE + 1, LANE - 1], [-LANE + 1, k], [LANE - 1, k], [LANE - 1, LANE - 1], [k, LANE - 1]]));
-  if (!def.port && !def.air && !def.sea) base.loops.push(wpt([[o, 0], [o, o], [0, o], [-o, o], [-o, 0], [-o, -o], [0, -o], [o, -o]]));
+  if (!def.port && !def.air && !def.sea && !def.deep) base.loops.push(wpt([[k, -LANE - 1], [LANE - 1, -LANE + 1], [LANE - 1, -k], [-LANE + 1, -k], [-LANE + 1, -LANE + 1], [-k, -LANE + 1], [-k, LANE - 1], [-LANE + 1, LANE - 1], [-LANE + 1, k], [LANE - 1, k], [LANE - 1, LANE - 1], [k, LANE - 1]]));
+  if (!def.port && !def.air && !def.sea && !def.deep) base.loops.push(wpt([[o, 0], [o, o], [0, o], [-o, o], [-o, 0], [-o, -o], [0, -o], [o, -o]]));
   base.tasks = base.tasks.filter((t) => def.tasks.includes(t.kind)).sort((a, b) => def.tasks.indexOf(a.kind) - def.tasks.indexOf(b.kind)); // in the order the site lists them
   if (def.tasks.includes('boss')) base.tasks.unshift({ kind: 'boss', label: 'Eliminate the commander', done: false, pos: new THREE.Vector3(base.boss.x, base.boss.y, base.boss.z) });
 }

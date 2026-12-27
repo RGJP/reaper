@@ -185,7 +185,7 @@ export class Wake {
 
 // ---------------- on the water ----------------
 const TOP = 15.5, BOOST = 20, EDGE = 950, DRAFT = 0.42; // m/s (56 and 72 km/h); how far out; the least water it floats in
-const _end = { pos: V(0, 0, 0), radius: 0.85, height: 0.9 }, _g = V(0, 0, 0);
+const _round = new THREE.Quaternion(), _end = { pos: V(0, 0, 0), radius: 0.85, height: 0.9 }, _g = V(0, 0, 0);
 export const swell = (x, z, t) => 0.05 * Math.sin(0.36 * x + 0.17 * z + 1.5 * t) + 0.035 * Math.sin(-0.21 * x + 0.52 * z + 1.9 * t);
 
 // Is there water for it here, all the way round?
@@ -208,15 +208,12 @@ export class Boat {
     if (this.dead) return; const g = this.game, pl = g.player, m = this.mesh; this.dead = true; this.deadAt = g.time;
     shatter(m.root, _g.copy(from || this.pos).setY(this.level + 0.2), { keep: 0, pieces: 40, force: 1.8 }); m.root.visible = false; this.vel.set(0, 0, 0); this.speed = this.gas = this.turn = this.steer = 0;
     if (pl.ride === this) { pl.dismount(); pl.takeRaw(9999, 'blast'); }
-<<<<<<< HEAD
-=======
     if (this.manned) { for (const m of this.patrol.men) if (m.alive) m.takeDamage(9999, pl, false, this.pos.clone(), 'blast'); if (this.manned) this.patrol.lost(); }
   }
   // The helicopter's guns: a burst of them that finds the boat and it goes up, petrol and all.
   strike(p) {
     if (this.dead || this.game.player.ride === this || Math.hypot(p.x - this.pos.x, p.z - this.pos.z) > 3 || Math.abs(p.y - this.level) > 1.6 || (this.holes = (this.holes || 0) + 1) < 12) return;
     this.holes = 0; this.wreck(p); this.game.campaign.explode(this.pos.clone().setY(this.level + 0.5), 6, 200);
->>>>>>> 584f3f60c11bfe5e38aa371c4fec0147cad3ea9c
   }
   // Another one is moored where it lay, once he is well away and some time has gone by.
   renew() {
@@ -224,25 +221,30 @@ export class Boat {
     this.dead = false; this.pos.set(h.x, this.level, h.z); this.yaw = h.yaw; this.lift = this.liftV = this.pitch = this.roll = 0; this.pose(0.016);
   }
   // his place on the tube, and where the grip of the tiller is from there
-  seatRider(model, s) { const m = this.mesh; sit(m.cab.seats[0], model); m.grip.getWorldPosition(_g); s.tiller = (s.tiller || V(0, 0, 0)).copy(m.cab.seats[0].worldToLocal(_g)); }
+  seatRider(model, s, i = 0) { const m = this.mesh; sit(m.cab.seats[i], model); if (s.psi) model.root.quaternion.multiply(_round.setFromAxisAngle(UP, s.psi)); if (i) return; m.grip.getWorldPosition(_g); s.tiller = (s.tiller || V(0, 0, 0)).copy(m.cab.seats[0].worldToLocal(_g)); }
   // Left to itself it drifts to a stop and rides the swell; whoever swims against it is kept outside the tubes.
   idle(dt) {
+    if (this.patrol && (this.manned || this.dead)) return; // (seapatrol.js)
     if (this.dead) { this.renew(); return; }
     const g = this.game, c = g.camera.position, d2 = (this.pos.x - c.x) ** 2 + (this.pos.z - c.z) ** 2; this.mesh.root.visible = d2 < Math.min(450, g.scene.fog.far) ** 2 && !(g.player.under && d2 > 900);
     if (Math.hypot(this.vel.x, this.vel.z) > 0.03 || Math.abs(this.turn) > 0.01) { this.move(dt, 0, 0, false, false); if (this.dead) return; } else this.vel.set(0, 0, 0);
     if (this.mesh.root.visible) this.pose(dt);
-    if (d2 < 900) for (const a of [g.player, g.mate]) if (a && !a.riding && !a.seat && Math.abs(a.pos.y + 0.6 - this.level) < 1.1) {
+    if (d2 < 900) this.fend();
+  }
+  fend() {
+    const g = this.game; for (const a of [g.player, g.mate]) if (a && !a.riding && !a.seat && Math.abs(a.pos.y + 0.6 - this.level) < 1.1) {
       const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), dx = a.pos.x - this.pos.x, dz = a.pos.z - this.pos.z, al = clamp(dx * fx + dz * fz, -1.4, 1.35), ox = dx - fx * al, oz = dz - fz * al, d = Math.hypot(ox, oz) || 0.01, need = 1.28; if (d < need) { a.pos.x += ox / d * (need - d); a.pos.z += oz / d * (need - d); }
     }
   }
   update(dt, input) {
     const k = (c) => !!input && input.down(c), f = (k('KeyW') ? 1 : 0) - (k('KeyS') ? 1 : 0), s = (k('KeyA') ? 1 : 0) - (k('KeyD') ? 1 : 0);
     this.move(dt, f, s, k('ShiftLeft') && f > 0, k('Space')); if (this.dead) return; this.mesh.root.visible = true; this.pose(dt);
-    const p = clamp(Math.abs(this.speed) / 10, 0, 1); this.game.wake.update(dt, this.game, this, Math.max(smooth(1.2, 7, Math.abs(this.speed)), 0.3 * Math.abs(this.gas)) * (0.75 + 0.25 * p)); this.foam = true; this.throwSpray(dt);
+    const p = clamp(Math.abs(this.speed) / 10, 0, 1); this.game.wake.update(dt, this.game, this, Math.max(smooth(1.2, 7, Math.abs(this.speed)), 0.3 * Math.abs(this.gas)) * (0.75 + 0.25 * p)); this.throwSpray(dt);
   }
   // The engine pushes along the way it points; the water takes speed off it, much faster sideways than along its keel, so
   // that it slides wide in a turn, carries its way when the throttle is let go, and climbs over its own bow wave to plane.
   move(dt, f, s, boost, brake) {
+    if (!(dt > 0)) return; // (two pictures in the same instant)
     const g = this.game, W = g.world, P = g.physics, n = clamp(Math.ceil(dt / 0.017), 1, 4), h = dt / n, v0 = this.speed, mines = g.mines ? g.mines.near(this.pos.x, this.pos.z, 7) : []; let bump = 0;
     this.gas = damp(this.gas, f, f ? 2.4 : 4, dt); this.steer = damp(this.steer, s, 5, dt);
     for (let i = 0; i < n; i++) {
@@ -280,8 +282,8 @@ export class Boat {
     // coming down off a wave: a slap, and water thrown out from under the bow
     if (this.rider && fast > 0.4 && this.liftV < -0.33 && t - this.slamT > 0.55) { this.slamT = t; this.slam = 1; g.audio.wade(null); }
   }
-  throwSpray(dt) {
-    const K = this.game.wake, v = Math.abs(this.speed), fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = -fz, rz = fx, y = this.level, R = Math.random, vx = this.vel.x, vz = this.vel.z;
+  throwSpray(dt, K = this.game.wake) {
+    const v = Math.abs(this.speed), fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = -fz, rz = fx, y = this.level, R = Math.random, vx = this.vel.x, vz = this.vel.z;
     this.jet = (this.jet || 0) + dt * (v > 2.5 ? 12 + v * 13 : 0) + (this.slam ? 34 : 0); this.slam = 0; let n = Math.min(44, this.jet | 0); this.jet -= n; if (this.jet > 1) this.jet = 0;
     while (n-- > 0) {
       if (R() < 0.68) { // sheets thrown out from both sides of the bow, more on the outside of a turn

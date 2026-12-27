@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { dress } from './surface.js';
 import { chamfer } from './body.js';
+import * as P from './props.js';
 
 const lambert = (color, scan = 'rubber') => dress(new THREE.MeshLambertMaterial({ color }), scan, { tile: 0.25 });
 const box = (g, w, h, d, x, y, z, mat) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
@@ -20,6 +21,20 @@ const mats = () => M || (M = {
 // How a charge is set, in seconds from its start: out of the pouch, pressed down hard so that it holds, the delay typed in on the
 // timer (time, key), the cover over the arming switch flipped up and the switch thrown. Heard in campaign.js, seen in healanim.js.
 export const SET = { time: 3.7, pouch: 0.1, out: 0.55, press: 1.42, keys: [[1.86, 10], [2.06, 10], [2.24, 10], [2.5, 8], [2.8, 11]], cover: 3.02, arm: 3.2 };
+
+// The virus samples (4.2 s): two latches, the lid up, three vials out of the foam one after the other into a padded pouch, the pouch shut and
+// put away. Seconds from the start; and in the case's own metres (its front towards him, +z) where each of them stands.
+export const KIT = { time: 4.2, latch: [0.42, 0.55], lid: 0.68, pouch: 1.14, from: 1.4, each: 0.66, grab: 0.24, drop: 0.58, shut: 3.42, stow: 3.68, slot: [0.11, 0, -0.11], z: 0.045, foam: 0.105, stand: 0.62 };
+export function sampleVial(g, i, x, y, z) { // its foot at y
+  P.cyl(g, '#b9c3c2', 0.0145, 0.0135, 0.076, x, y + 0.038, z, 0, 0, 0, 14); P.cyl(g, '#d8d5c6', 0.0151, 0.0149, 0.03, x, y + 0.05, z, 0, 0, 0, 14); P.cyl(g, i === 1 ? '#3f6377' : '#8f3a2c', 0.0168, 0.0168, 0.022, x, y + 0.087, z, 0, 0, 0, 14);
+}
+export function makePouch() { // olive, padded, its mouth up and its flap hinged at the far edge. Its middle at 0. Returns { group, flap, vial }
+  const m = mats(), g = new THREE.Group(), B = (w, h, d, x, y, z, mat, at = g, c = 0.006) => { const q = new THREE.Mesh(chamfer(w, h, d, c), mat); q.position.set(x, y, z); q.castShadow = true; at.add(q); return q; };
+  B(0.15, 0.15, 0.066, 0, 0, 0, m.wrap, g, 0.014); B(0.126, 0.006, 0.044, 0, 0.0735, 0, m.det, g, 0.002); B(0.03, 0.12, 0.004, 0, -0.01, 0.0335, m.tape, g, 0.001); B(0.152, 0.012, 0.068, 0, -0.045, 0, m.tape, g, 0.004);
+  const flap = new THREE.Group(); flap.position.set(0, 0.078, -0.031); g.add(flap); B(0.146, 0.008, 0.07, 0, 0.004, 0.035, m.wrap, flap, 0.003); B(0.04, 0.045, 0.006, 0, -0.018, 0.0705, m.tape, flap, 0.002);
+  const vial = [0, 1, 2].map((i) => { const q = new THREE.Group(); sampleVial(q, i, 0, -0.087, 0); q.traverse((o) => { if (o.isMesh) o.castShadow = true; }); return q; }); // (held by the cap)
+  return { group: g, flap, vial };
+}
 
 // Two demolition blocks in their olive wrappers, side by side and strapped with tape, and on them a firing timer: a sealed box
 // with a display, twelve rubber keys, a covered arming switch and a lamp, its two leads running to the caps in the ends of the

@@ -277,7 +277,8 @@ export class Traffic {
       }
       else if (v.state === 'visit') { v.visit.update(dt, d); if (v.visit && v.visit.lent) v.mesh.root.visible = false; }
       // long after a fight, with nobody about, the road gets a fresh vehicle and crew
-      else if (d > 350 && g.time - v.since > 180 && !v.group.hot) this.reset(v);
+      // (nor while the player has their 4x4, or is anywhere near where he left it)
+      else if (d > 350 && g.time - v.since > 180 && !v.group.hot && !(v.car && !v.car.dead && v.car.pos.distanceTo(pl.pos) < 350)) this.reset(v);
       if (v.mesh.cab) this.ride(v, dt, cd); this.lights(v, cd);
       for (let i = 0; i < 2; i++) { const a = v.doors[i] * (i ? 1.15 : -1.15), q = v.mesh.doors[i].g; if (q.rotation.y !== a) q.rotation.y = a; }
       if (v.mesh.root.visible) v.whole.look(g, v.pos, (v.state === 'drive' || v.state === 'visit') && !v.doors[0] && !v.doors[1], true); // (its wheels turn, or have done)
@@ -291,7 +292,7 @@ export class Traffic {
 
   // Headlights after dark: two lamps in the air, and one real light between them on the road ahead.
   lights(v, cd) {
-    const g = this.g, on = !!(g.tod && g.tod.night) && (v.state === 'drive' || (v.visit && v.visit.phase !== 'patrol')) && v.mesh.root.visible && cd < 230;
+    const g = this.g, on = !!(g.tod && g.tod.night && (v.state === 'drive' || (v.visit && v.visit.phase !== 'patrol')) && v.mesh.root.visible && cd < 230); // (true or false, never nothing: a lamp whose 'visible' is null is drawn all the same)
     if (!v.lamps) { if (!on) return; const T = v.kind === 'truck'; v.lamps = [-1, 1].map((s) => { const b = beam({ haze: 3.2, spread: 0.2, w: 0.08, range: 60, angle: 0.5, power: 75, bright: 1.1, lens: 3, real: s < 0 }); b.position.set(s * (T ? 0.86 : 0.67), T ? 1.13 : 1.06, T ? -3.74 : -2.76); b.rotation.x = -0.07; v.mesh.body.add(b); return b; }); }
     for (const b of v.lamps) b.visible = on; if (on && (v.clipT = (v.clipT || 0) - 1) <= 0) { v.clipT = cd < 60 ? 3 : 10; for (const b of v.lamps) clipBeam(b, g.physics); }
   }
@@ -416,7 +417,7 @@ export class Traffic {
   blocked(v, fx, fz, far = 11) {
     if (v.speed > 2) v.heldT = 0;
     // (who is anywhere near it is looked up four times a second: nobody covers the rest of the way in between)
-    const now = this.g.time; if (!v.by || !(Math.abs(now - v.byAt) < 0.25)) { v.byAt = now - Math.random() * 0.05; v.by = this.g.bots.filter((b) => Math.abs(b.pos.x - v.pos.x) < 24 && Math.abs(b.pos.z - v.pos.z) < 24); }
+    const now = this.g.time; if (!v.by || !(Math.abs(now - v.byAt) < 0.25)) { v.byAt = now - Math.random() * 0.05; const me = this.g.player.pos; v.by = this.g.bots.filter((b) => Math.abs(b.pos.x - v.pos.x) < 24 && Math.abs(b.pos.z - v.pos.z) < 24 && (Math.hypot(b.pos.x - me.x, b.pos.z - me.z) < 260 || b.group && b.group.hot)); } // (those asleep, campaign.js, are not to be seen and would never step aside: it stood behind them for most of the game)
     for (const b of v.by) {
       if (!b.alive || b.mode !== 'ground') continue;
       const ox = b.pos.x - v.pos.x, oz = b.pos.z - v.pos.z;
@@ -433,6 +434,7 @@ export class Traffic {
   spots(v, d) {
     const g = this.g, pl = g.player, fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw);
     const ox = (pl.pos.x - v.pos.x) / (d || 1), oz = (pl.pos.z - v.pos.z) / (d || 1), front = ox * fx + oz * fz;
+    if (pl.cloak) return false;
     const range = (pl.crouch || pl.prone ? 0.5 : 1) * (front > 0.3 ? 30 : 9);
     if (d > range) return false;
     _e.set(v.pos.x + fx * 1.2, v.pos.y + 1.9, v.pos.z + fz * 1.2); pl.chest(_t);
@@ -440,7 +442,7 @@ export class Traffic {
     return !g.physics.raycast(_e, dir.divideScalar(L), L - 0.5, null, true);
   }
   // stop, and the crew pile out either side, weapons up
-  dismount(v, hot) {
+  dismount(v, hot) { if (this.g.player.cloak) hot = false;
     if (v.state !== 'drive') return; // they are out already
     const g = this.g;
     v.state = 'stopped'; v.speed = 0; v.since = this.g.time;
@@ -469,7 +471,7 @@ export class Traffic {
   reset(v) {
     const g = this.g; v.whole.off();
     if (v.visit) { if (v.visit.lent) v.visit.takeBack(); v.visit = null; } v.aboard = undefined; v.doors[0] = v.doors[1] = 0; v.rev = false; v.turn = null;
-    for (const d of v.mesh.doors) d.g.visible = true; if (v.men) { for (const m of v.men) m.root.removeFromParent(); v.men = null; }
+    for (const d of v.mesh.doors) d.g.visible = true; if (v.men) { for (const m of v.men) { m.root.removeFromParent(); m.skin.skeleton.dispose(); } v.men = null; }
     for (const b of v.crew) { b.script = null; b.animState.riding = false; b.animState.seat = null; b.animState.touch = null; b.alive = false; b.mode = 'off'; b.model.root.visible = false; b.reserve = true; }
     v.group.hot = false; v.group.searchUntil = v.group.waryUntil = -1;
     if (v.car && v.car !== g.player.ride) { const i = this.c.vehicles.indexOf(v.car); if (i >= 0) { v.car.unpark(); v.car.mesh.root.removeFromParent(); this.c.vehicles.splice(i, 1); } }
@@ -482,7 +484,7 @@ export class Traffic {
     this.settle(v);
   }
   // a blast: anything close enough is wrecked, and whoever was still inside goes with it
-  blast(p, radius) {
+  blast(p, radius, by) {
     for (const v of this.list) {
       if (v.state === 'wreck' || v.state === 'gone') continue;
       if (v.pos.distanceTo(p) > radius * 0.7 + 2) continue;
@@ -492,7 +494,7 @@ export class Traffic {
       v.mesh.hull.visible = false; for (const w of v.mesh.wheels) w.visible = false; if (v.mesh.cab) v.mesh.cab.glass.visible = v.mesh.cab.col.visible = false;
       this.collide(v, false);
       this.c.burning.push({ p: v.pos.clone().setY(v.pos.y + 1.5), until: this.g.time + 6, t: 0 });
-      if (inside) for (const b of v.crew) { b.reserve = false; b.alive = false; b.mode = 'off'; }
+      if (inside) { for (const b of v.crew) { b.reserve = false; b.alive = false; b.mode = 'off'; } if (by && by.isPlayer) { const n = v.aboard ?? v.crew.length; by.kills += n; this.c.save.kills += n; } }
     }
   }
 }

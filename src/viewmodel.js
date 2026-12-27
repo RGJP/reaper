@@ -202,10 +202,18 @@ export class ViewModel {
     this.ejectIn = 0.02;
   }
   eject(gun) {
+    if (this.g.player.under) return this.sink(gun);
     const c = this.cases[this.ci++ % this.cases.length];
     c.m.position.copy(gun.pivot.localToWorld(_a.set(...gun.spec.port)));
     c.v.set(1.5 + Math.random() * 0.6, 0.8 + Math.random() * 0.5, -0.15 - Math.random() * 0.25); c.t = 0.4; // out to the right and a little forward, never into the eye
     c.m.visible = true;
+  }
+
+  // Under water it does not fly out of the picture but hangs there and sinks: a real one, out in the world, from where the port is seen.
+  sink(gun) {
+    const g = this.g, cam = g.camera, c = g.effects.brass(), R = Math.random, p = gun.pivot.localToWorld(_a.set(...gun.spec.port)), k = Math.tan(cam.fov * Math.PI / 360) / Math.tan(this.cam.fov * Math.PI / 360);
+    c.p.set(p.x * k, p.y * k, p.z).applyMatrix4(cam.matrixWorld);
+    c.v.set(1.5 + R() * 0.6, 0.8 + R() * 0.5, -0.4 - R() * 0.3).applyQuaternion(cam.quaternion).addScaledVector(g.player.vel, 0.6); c.sea = g.player.level ?? 1e9;
   }
 
   update(dt, input) {
@@ -214,7 +222,7 @@ export class ViewModel {
     for (let i = 0; i < 4; i++) { const h = dt / 4; this.kickV += (-this.kick * 420 - this.kickV * 30) * h; this.kick = clamp(this.kick + this.kickV * h, -0.05, 0.14); }
     this.swayX += (clamp(input.dx * 0.0009, -0.02, 0.02) - this.swayX) * (1 - Math.exp(-9 * dt));
     this.swayY += (clamp(input.dy * 0.0009, -0.02, 0.02) - this.swayY) * (1 - Math.exp(-9 * dt));
-    const speed = pl.onGround ? Math.hypot(pl.vel.x, pl.vel.z) : 0;
+    const speed = pl.riding ? 0 : pl.onGround ? Math.hypot(pl.vel.x, pl.vel.z) * (pl.under ? 0.4 : 1) : 0; // (sat in a boat his hands are still, however fast it goes)
     this.bob += dt * (1.2 + speed * 1.9);
     this.flameT -= dt;
     if (!this.active || !held || held.kind !== 'weapon') { this.ejectIn = -1; if (this.gun) this.gun.group.visible = false; this.gun = null; return; }
@@ -290,11 +298,16 @@ export class ViewModel {
   // gun's own muzzle flash bring it back up. Night vision and thermal keep the full light they were tuned with.
   light(optic) {
     const g = this.g, t = g.tod || {};
-    const day = optic !== 'off' ? 1 : clamp(((t.light ?? 1) - 0.1) / 0.9, 0, 1), dark = 1 - day;
+    const day = optic !== 'off' ? 1 : clamp(((t.light ?? 1) - 0.1) / 0.9, 0, 1); let dark = 1 - day;
     let k = 0.16 + 0.84 * day; // moonlight is about a sixth of the daylight on the gun
     if (g.hemi && g.hemiBase !== undefined) k += Math.max(0, g.hemi.intensity - g.hemiBase) / 1.55 * dark; // parachute flares
     if (g.player.lit) k = Math.max(k, 0.16 + 0.4 * dark); // standing in a floodlight's pool
     if (dark > 0 && g.world.rooms) k = Math.max(k, 0.16 + 0.5 * dark * g.world.rooms.at(g.player.pos)); // in a lit room
+    // down in the bunker there is no day, only its lamps while they burn and what comes in at its doors (in: how far he is out of the daylight, so that it does not change at a stroke)
+    const p = g.player.pos, low = !!g.world.rooms && g.world.below(p); this.in = (this.in || 0) + ((low ? 1 : 0) - (this.in || 0)) * 0.07;
+    if (low) { const l = Math.min(1, 0.75 * g.world.rooms.at(p) + 0.7 * g.world.rooms.spill(p) * (t.light ?? 1)); this.lamps = (this.lamps ?? l) + (l - (this.lamps ?? l)) * 0.12; }
+    if (this.in > 0.01 && optic !== 'thermal') { k += ((optic === 'nvg' ? 0.2 + 0.5 * this.lamps : 0.05 + 0.6 * this.lamps) - k) * this.in; dark += (1 - dark) * this.in; }
+    if (g.player.under && optic === 'off') { k *= 0.62; dark = Math.max(dark, 0.8); } // (the light down there, blue and dim)
     k = Math.min(k, 1); GLASS_LIGHT.value = k * k; // (what the sight's glass catches falls off faster still: the dark world is seen through it)
     if (this.flameT > 0) k = Math.min(1, k + 0.5 * dark); // the muzzle flash lights the gun for an instant
     this.hemi.intensity = 2.2 * k; this.sun.intensity = 2.4 * k; this.fill.intensity = 1.1 * k;

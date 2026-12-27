@@ -3,6 +3,7 @@
 // reading pace; a tap, a click or a key goes on sooner, Skip goes straight in, and the last one waits for the player.
 import { SOON } from './isle.js';
 import { OPENING } from './story.js';
+import { mark } from './lean.js';
 
 const FADE = 650; // ms to black or back
 const el = (id) => document.getElementById(id);
@@ -32,7 +33,7 @@ export class Opening {
     this.after(FADE + 60, () => { el('menu').classList.add('hidden'); this.beat(0); });
   }
   beat(i) {
-    const g = this.g, b = OPENING[i], last = i === OPENING.length - 1; this.i = i; this.busy = false; this.clear(); g.audio.farFight(false);
+    const g = this.g, b = OPENING[i], last = i === OPENING.length - 1; this.i = i; mark(`intro ${i + 1}`); this.busy = false; this.clear(); g.audio.farFight(false);
     [...this.marks.children].forEach((m, k) => { m.className = k < i ? 'done' : k === i ? 'now' : ''; });
     this.text.className = b.shot ? '' : 'dark'; this.go.classList.toggle('hidden', !last); el('opSkip').classList.toggle('hidden', last);
     this.text.innerHTML = (b.tag ? `<h5>${b.tag}</h5>` : '') + b.lines.map((t, k) => `<p style="animation-delay:${(0.5 + k * (b.pace || 1.5)).toFixed(2)}s">${t}</p>`).join('');

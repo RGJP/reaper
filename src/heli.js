@@ -29,7 +29,7 @@ const ENEMY = {
   acc: 9, brake: 12, vacc: 7, yawRate: 1.15, spool: 6, hp: 100,
 };
 // the player's: a light machine flown by somebody who knows it. Quick off the mark, quicker to stop, and it turns and slides on the spot
-const AGILE = { ...ENEMY, fwd: 46, boost: 66, back: 24, side: 28, climb: 14, sink: 12, acc: 24, brake: 34, vacc: 20, yawRate: 2.5, spool: 3.2 };
+const AGILE = { ...ENEMY, fwd: 34, boost: 46, back: 24, side: 28, climb: 14, sink: 12, acc: 24, brake: 34, vacc: 20, yawRate: 2.5, spool: 3.2 };
 dress(paint('#26282a'), 'paint', { tile: 1.2 }); // rotor blades
 const burnt = dress(new THREE.MeshLambertMaterial({ color: '#2b2826' }), 'chipped', { tile: 1.6 });
 const HULKED = [[0, -0.6, 1.7, 0, 3.2], [0, 3.4, 0.6, 0, 3.2]]; // where its hulk is solid: x, z, width, , length
@@ -125,7 +125,7 @@ export class Helicopter {
     s.matrixWorld.decompose(model.root.position, model.root.quaternion, _sc);
     model.body.rotation.set(0, 0, 0);
   }
-  dispose() { this.unpark(); if (this.left) { this.left.remove(); this.left = null; } this.mesh.root.removeFromParent(); this.mesh.root.traverse((o) => o.geometry && o.geometry.dispose()); /* (what others share comes back by itself) */ if (this.crew) this.crew.root.removeFromParent(); }
+  dispose() { this.unpark(); if (this.left) { this.left.remove(); this.left = null; } this.mesh.root.removeFromParent(); this.mesh.root.traverse((o) => o.geometry && o.geometry.dispose()); /* (what others share comes back by itself) */ if (this.crew) { this.crew.root.removeFromParent(); this.crew.skin.skeleton.dispose(); this.crew = null; } }
   // An enemy machine has its own pilot at the controls, posed only when someone is near enough to see him.
   poseCrew(dt) {
     const near = !this.rider && !this.shattered && !this.dead && this.ai && this.ai.phase !== 'crew' && this.mesh.root.visible && this.game.camera.position.distanceToSquared(this.pos) < 160 * 160;
@@ -209,7 +209,7 @@ export class Helicopter {
   // can the crew make the player out from up here?
   spot() {
     const g = this.game, pl = g.player, P = g.physics;
-    if (!pl.alive) return false;
+    if (!pl.alive || pl.cloak) return false;
     const o = _v.set(this.pos.x, this.pos.y + 1, this.pos.z), t = _d.set(pl.pos.x, pl.pos.y + (pl.prone ? 0.3 : pl.crouch ? 0.9 : 1.3), pl.pos.z);
     const d = o.distanceTo(t), range = pl.riding ? 420 : pl.prone ? 110 : pl.crouch ? 170 : 240;
     if (d > range) return false;
@@ -224,17 +224,12 @@ export class Helicopter {
     if (!q || !q.length) return;
     for (let i = q.length - 1; i >= 0; i--) {
       const s = q[i]; if (g.time < s.at) continue; q.splice(i, 1);
-<<<<<<< HEAD
-      g.effects.burst(s.p, s.n, 0x6b5d48, 7, 8); g.effects.hole(s.p, s.n);
-      if (Math.random() < 0.35) { const d = g.effects.soften(s.p.x, s.p.y + 0.3, s.p.z, 0x75674f, 1.1 + Math.random() * 0.9, 1.4 + Math.random()); d.vel.set((Math.random() - 0.5) * 2, 2.5 + Math.random() * 3, (Math.random() - 0.5) * 2); d.grow = 2.6; d.alpha = 0.5; d.rise = 0.6; }
-=======
       if (!s.wet) g.effects.hole(s.p, s.n);
       if (!s.foe) { // his own: the place disappears in dust the colour of what it was
         const W = g.world, { x, y, z } = s.p, wet = !!s.wet, b = W.biomeId(x, z);
         g.effects.strafe(s.p, s.n, wet ? 0xdfe8ea : y > W.heightAt(x, z) + 0.3 ? 0xa39b8f : b === 'snow' ? 0xe4eaee : b === 'desert' ? 0xb39263 : 0x7a6a50, wet);
       } else g.effects.burst(s.p, s.n, s.wet ? 0xcfdadd : 0x6b5d48, 7, 8);
       if (s.foe && !s.wet && Math.random() < 0.35) { const d = g.effects.soften(s.p.x, s.p.y + 0.3, s.p.z, 0x75674f, 1.1 + Math.random() * 0.9, 1.4 + Math.random()); d.vel.set((Math.random() - 0.5) * 2, 2.5 + Math.random() * 3, (Math.random() - 0.5) * 2); d.grow = 2.6; d.alpha = 0.5; d.rise = 0.6; }
->>>>>>> 584f3f60c11bfe5e38aa371c4fec0147cad3ea9c
       if (s.foe) { // theirs: on the player alone, little of it, and nothing through cover
         const pl = g.player, d = Math.hypot(pl.pos.x - s.p.x, pl.pos.z - s.p.z);
         if (pl.alive && d < 7) { pl.suppr = Math.min(1, (pl.suppr || 0) + 0.06); pl.attackedAt = g.time; }
@@ -253,6 +248,7 @@ export class Helicopter {
         if (d > HURT || dy > 2.4 || d > 1.2 && this.shielded(s, a)) continue;
         a.takeDamage(d < KILL ? 999 : Math.round(12 + 38 * (HURT - d) / (HURT - KILL)), g.player, false, s.p, 'blast'); // (heavy armour is no help either)
       }
+      for (const b of g.campaign.vehicles) if (b.boat) b.strike(s.p);
     }
   }
   // Something solid between him and where the round came down, high enough to cover all of him: the wall of a house, not a crate or some sandbags.

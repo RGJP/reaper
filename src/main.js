@@ -1,8 +1,8 @@
 // REAPER: open-world tactical shooter. Two operators, one island, an occupying private army.
 import './quick.js';
 import './places.js';
-import { Lean, chipLost, meter } from './lean.js';
-import { BAKING } from './isle.js';
+import { Lean, chipLost, meter, mark as noteAt, LEFT } from './lean.js';
+import { BAKING, openIsle } from './isle.js';
 import { PILOT } from './heli.js';
 import { treesAhead } from './physics.js';
 import { buzz, setHaptics } from './haptics.js';
@@ -49,6 +49,7 @@ import { FINALE } from './story.js';
 import { Mate, bearing, MATE_DIVER } from './mate.js';
 import { CharacterModel, DIVER_OUTFIT } from './character.js';
 import { SeaMines } from './seamines.js';
+import { SeaPatrols } from './seapatrol.js';
 import { Boat, buildBoatMesh, floats, Wake } from './boat.js';
 import { Stage } from './stage.js';
 import { Opening } from './opening.js';
@@ -63,6 +64,7 @@ import { AMP, SHARED, Shared, shareLight } from './shared.js';
 import { BLEND, FAR, STILL, SunShadow, WIDE, WINDOW, slimMap } from './sunshadow.js';
 import { REACH } from './horizon.js';
 import { Skyline } from './skyline.js';
+import { hashes } from './files.js'; import { tidy } from './keep.js';
 
 // The player has a small, sharp shadow map of their own (see shadows()); it darkens the sunlight too. The sun's own is
 // looked at through a window that follows the player (sunshadow.js). The second sun gives no light: it is there for its
@@ -112,7 +114,7 @@ THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fra
 // Haze by how far off a thing is, not by how deep into the picture: the same all along the horizon.
 THREE.ShaderChunk.fog_vertex = THREE.ShaderChunk.fog_vertex.replace('- mvPosition.z', 'length( mvPosition.xyz )');
 shareLight(); carryLess();
-const OWN = 2; // render layer of the player and what they ride
+const OWN = 2, CRAFT = 4; // render layers: of the player, and of what they ride (with whoever rides along)
 // What changes every frame goes over to the graphics chip before any of the picture is drawn: handed over in the middle of it, a phone's
 // may have to put aside all it has drawn so far. (The bones of the men here; which sides of the horizon show: see horizon.js.)
 let ahead = null; THREE.Skeleton.prototype.onHand = function () { if (ahead && this.boneTexture) ahead.initTexture(this.boneTexture); }; // (places.js)
@@ -185,9 +187,15 @@ function loadSettings() {
     for (let r = rev + 1; r <= SETTINGS_REV; r++) Object.assign(saved, REV_KEYS[r] || {});
     if (rev < 6 && saved.weather === 'clear') delete saved.weather; // (that was only the old default; overcast or rain was somebody's choice)
     saved.rev = SETTINGS_REV;
+    for (const s of SETTINGS) if (s.k in saved) { // (one of the wrong kind, from an old version or a hand: as it comes)
+      const v = saved[s.k], ok = s.type === 'range' ? typeof v === 'number' && v >= s.min && v <= s.max : s.type === 'select' ? s.opts.some((o) => o[0] === v) : typeof v === 'boolean'; if (!ok) delete saved[s.k];
+    }
+    for (const k of ['gainNv', 'gainTh']) if (k in saved && !(Math.abs(saved[k]) <= 5)) delete saved[k]; // (how bright the goggles were turned)
     return { ...DEFAULTS, ...saved };
   } catch (e) { return { ...DEFAULTS, rev: SETTINGS_REV }; }
 }
+// (where the browser keeps nothing, or has no room left, they hold until the page is closed)
+const keepSettings = (st) => { try { localStorage.setItem('reaper-settings', JSON.stringify(st)); } catch (e) { /* storage full or blocked */ } };
 // One spec drives both the main-menu and the pause-menu settings panels.
 const SETTINGS = [
   { k: 'difficulty', group: 'Gameplay', label: 'Difficulty', type: 'select', opts: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard'], ['realistic', 'Realistic (few hits kill, both ways)']] },
@@ -222,7 +230,7 @@ function settingsHTML() {
 // Controls by what they are for, drawn as key caps.
 const CONTROL_GROUPS = [
   ['Movement', [['W A S D', 'move'], ['Space', 'jump · vault · climb'], ['Shift', 'sprint'], ['C / Ctrl', 'crouch'], ['X', 'prone'], ['In water', 'C dives · swim where you look · Space up'], ['Q', 'swap shoulder']]],
-  ['Combat', [['LMB', 'fire: without the sights, at the white dot · use item'], ['RMB', 'aim down sights'], ['Q / E', 'lean while aiming'], ['T', 'aiming: mark for your teammate · again: execute'], ['Y', 'clear the mark'], ['R', 'reload'], ['9 / K', 'C4 · detonate it'], ['Z', 'semi / full auto'], ['F', 'frag: hold to aim, release'], ['Mouse 3', 'knife takedown'], ['G', 'from behind: drag him off, again: knock out · drag a body']]],
+  ['Combat', [['LMB', 'fire: without the sights, at the white dot · use item'], ['RMB', 'aim down sights'], ['Q / E', 'lean while aiming'], ['T', 'aiming: mark for your teammate · again: execute'], ['Y', 'clear the mark'], ['R', 'reload'], ['8 / K', 'C4 · detonate it'], ['Z', 'semi / full auto'], ['F', 'frag: hold to aim, release'], ['Mouse 3', 'knife takedown'], ['G', 'from behind: drag him off, again: knock out · drag a body']]],
   ['Recon & kit', [['Aim / drone', 'enemies get marked on the map'], ['N', 'recon drone'], ['G', 'drone: hold 2 s for air support, let go to cancel'], ['X · E', 'drone: explode · EMP on a generator close by'], ['L', 'nods · thermal'], ['[ ]', 'their gain: darker · brighter'], ['1 – 4', 'rifle · SMG · DMR · pistol'], ['V', 'MK18 magnifier in / out'], ['H', 'helicopter beside you'], ['U', 'injured: apply a bandage'], ['I', 'broken plate: replace it'], ['5 6 7', 'frag · smoke · flashbang'], ['8', 'C4: sticks to anything'], ['9', 'bullet casing: throw it to draw a guard']]],
   ['Vehicles', [['E', 'interact · drive · fly'], ['B', 'call the motorbike'], ['P', '4x4 beside you'], ['O', 'boat on the nearest water'], ['Heli', 'mouse heading · Space / C up, down'], ['Chute', 'Space opens · A / D steer · W dive · S brake']]],
   ['Interface', [['M', 'map · click a site to activate its mission, wheel to zoom'], ['J', 'mission briefing'], ['Esc', 'pause']]],
@@ -290,13 +298,13 @@ class Input {
 class Game {
   // Build everything a piece at a time, so the loading screen can show how far along it is.
   async boot() {
-    const pace = new Pace();
+    const pace = new Pace(), coming = openIsle(import.meta.env.BASE_URL); // (the island first: nothing can be begun without it)
     const men = loadSoldier(import.meta.env.BASE_URL); // (what his own side look like: the player is made of it)
     await pace.step('start', 'Charting the island');
     this.save = loadSave(); // (the island is the same for everybody; who and what is on it goes by the campaign's own dice)
     this.rng = mulberry32(ISLAND);
     this.time = 0;
-    this.state = 'menu';
+    this.state = 'menu'; this.coming = []; // (see later())
 
     this.settings = loadSettings();
     const screenAA = DIRECT; // (a phone draws straight onto the screen, look.js; elsewhere post.js has its own)
@@ -339,20 +347,20 @@ class Game {
     own.castShadow = true; own.shadow.mapSize.set(512, 512); own.shadow.map = slimMap(512);
     oc.left = oc.bottom = -4; oc.right = oc.top = 4; oc.near = 1; oc.far = 60;
     own.shadow.bias = -0.0005; own.shadow.normalBias = 0.02;
-    oc.layers.set(OWN); this.camera.layers.enable(OWN); this.camera.layers.enable(STILL);
+    oc.layers.set(OWN); oc.layers.enable(CRAFT); this.camera.layers.enable(OWN); this.camera.layers.enable(CRAFT); this.camera.layers.enable(STILL);
     this.scene.add(own); this.scene.add(own.target);
     // and a third the shadows of all that stands further off (sunshadow.js)
     const wide = new THREE.DirectionalLight('#fff', 0); wide.castShadow = true; this.scene.add(wide);
 
     const Q = QUALITY[this.settings.quality] || QUALITY.balanced, head = new HeadStart(r, this.post, !!Q.post, this.scene, this.camera); pace.early = BAKING ? () => {} : () => head.ask(this.scene);
     const surf = Promise.all([loadSurfaces(import.meta.env.BASE_URL, this.settings.quality === 'performance'), loadPlants(import.meta.env.BASE_URL), loadDesert(import.meta.env.BASE_URL), loadSky(import.meta.env.BASE_URL)]); // the scanned surfaces, fetched while the island is built
-    await Promise.all([lodReady, men]); this.world = new World(this.scene, this.rng); await this.world.build(pace); this.sunShadow = new SunShadow(r, sun, this.world, own, () => [this.player.model.root, this.ownRide, this.ownMate], wide);
+    await pace.fetching(Promise.all([coming, lodReady, men])); await Promise.all([lodReady, men]); this.world = new World(this.scene, this.rng); await this.world.build(pace); this.sunShadow = new SunShadow(r, sun, this.world, own, () => [this.player.model.root, this.ownRide, this.ownMate], wide);
     this.weather = new Weather(this.scene);
     this.physics = new Physics(this.world);
     pace.early(); await this.world.populate(this.physics, pace); pace.early(); if (this.save.seed !== ISLAND) this.rng = mulberry32(this.save.seed);
     if (BAKING) { const { bake } = await import('./islebake.js'); await bake(this.world).then(() => console.log('BAKE done'), (e) => console.log('BAKE failed ' + e.stack)); return; }
     await pace.step('supplies', 'Stocking supplies');
-    this.effects = new Effects(this.scene); this.effects.ground = (x, z, y) => this.physics.groundAt(x, z, y + 0.5, 0.05); this.debris = new Debris(this); this.wreckage = new Wreckage(this);
+    this.effects = new Effects(this.scene); this.effects.ground = (x, z, y) => this.physics.groundAt(x, z, y + 0.5, 0.05); this.effects.sea = (x, z, y) => this.world.waterLevel(x, z, y); this.debris = new Debris(this); this.wreckage = new Wreckage(this);
     // a blast close by is felt: harder and longer the nearer it is, nothing past 45 m
     this.effects.onBoom = (at, k) => { if (this.campaign && this.campaign.lights) this.campaign.lights.blast(at, k); const d = at.distanceTo(this.player.pos); if (d < 45) { const f = 1 - d / 45; buzz([Math.round(40 + 160 * f * Math.min(1.5, k)), 40, Math.round(30 + 90 * f)], { gap: 0.15, kind: 'boom', pri: 2 }); } };
     this.audio = new Audio(); this.audio.game = this;
@@ -374,6 +382,7 @@ class Game {
     for (const b of this.campaign.bases) if (b.boat) this.campaign.vehicles.push(new Boat(this, b.boat.x, b.boat.z, b.boat.yaw)); // (moored at the harbour's quay)
     await pace.at(0.8);
     this.mines = new SeaMines(this); // afloat off the harbour and round the coasts
+    this.campaign.seas = new SeaPatrols(this, this.campaign); // the enemy's own boats, out beyond them
     this.wildlife = new Wildlife(this);
     this.mate = new Mate(this); // the other operator (never among the actors: nobody can see or hit him)
     this.bandit = new Friendlies(this); // the men of the two friendly posts (nor are they)
@@ -425,6 +434,7 @@ class Game {
     this.skyline = new Skyline(this); await this.skyline.measure();
     if (!isle) await this.foresee().catch((e) => console.error('foreseeing:', e)); // (never in the way of the game itself)
     this.stage.cut(this.stage.menuShot(TOD, WX)); if (isle) await isle.gather(r, [this.camera.position, this.stage.focus].filter(Boolean), REACH * this.viewScale);
+    if (isle && isle.hashes.length && !import.meta.env.DEV) tidy(new Set([...hashes(), ...isle.hashes])).catch(() => {}); // (what the last version had and this one has not)
     if (isle) isle.prime([this.landing()]); // (where he will be put down: its files are had while he is in the menu)
     r.setAnimationLoop((t) => this.frame(t));
     window.__game = this; window.__TOD = TOD; window.__WX = WX; window.__W = WEAPONS_MOD;
@@ -491,7 +501,7 @@ class Game {
       const d = SETTINGS.find((x) => x.k === el.dataset.val);
       el.textContent = d.fmt(Number(st[d.k]));
     }
-    localStorage.setItem('reaper-settings', JSON.stringify(st));
+    keepSettings(st);
   }
 
   // The weather now: the one chosen in the settings, or wherever the changing weather has got to (kept in the save).
@@ -511,12 +521,12 @@ class Game {
     this.sunDir.set(...t.dir).normalize(); this.sun.color.set(t.sun); this.sun.intensity = t.si * wx.sun;
     this.hemi.color.set(t.sky); (this.hemiCol || (this.hemiCol = new THREE.Color())).copy(this.hemi.color); this.hemi.groundColor.set(t.ground); this.hemi.intensity = this.hemiBase = t.hi * wx.hemi; this.world.skyUniforms.uCover.value = wx.cover;
     this.airSun = this.sun.color.clone(); this.airSky = this.hemi.color.clone(); this.airGround = this.hemi.groundColor.clone(); // (as they are above water: underwater.js tints them)
-    const u = this.world.skyUniforms; u.sunDir.value.copy(this.sunDir); u.uMoon.value = t.night ? 1 : 0; u.uDisc.value = t.bare ? 0 : 1; // (bare: moonlight, but the moon itself out of the picture)
+    const u = this.world.skyUniforms; u.sunDir.value.copy(this.sunDir); u.uMoon.value = 1 - smoothstep(0.3, 0.6, t.light ?? 1); // (it comes out as the light goes)
+     u.uDisc.value = t.bare ? 0 : 1; // (bare: moonlight, but the moon itself out of the picture)
     u.top.value.set(t.top); u.mid.value.set(t.mid);
     { const k = 1.6 * (t.light ?? 1) ** 1.5 * (1 - smoothstep(0.05, 0.6, wx.cover || 0)), m = 1 - (t.light ?? 1); u.uGlint.value.setRGB(k * (1 - 0.3 * m), k * (0.9 - 0.08 * m), k * (0.7 + 0.3 * m)); } // no sun or moon on the water through a closed sky
     this.exposure = t.exp * (wx.exp || 1); this.setOptic(this.optic); this.sun.shadow.needsUpdate = true;
     this.windowsLit(); // lit windows after dark
-    if (this.optic === 'thermal' && this.player) { const s = this.world.biomeAt(this.player.pos.x, this.player.pos.z)[1] || 0; if (Math.abs(s - (this.thSnow || 0)) > 0.05) this.setOptic('thermal'); }
     const light = (t.light ?? 1) * (wx.cover ? 1 - wx.cover * 0.3 : 1); u.uLight.value = light; this.weather.setLight(light); this.effects.light = light;
     if (!night && t.night && this.state === 'play' && this.hud) this.hud.toast(TOUCH ? 'Night falls. Goggles button: tap for night vision, again for thermal' : 'Night falls. Press L for night vision, again for thermal', 6);
   }
@@ -528,7 +538,7 @@ class Game {
     const on = !!(this.tod && this.tod.night) && this.optic !== 'thermal'; const M = this.world.mats;
     M.winWarm.visible = M.winCool.visible = false;
     for (const m of [M.winHaloWarm, M.winHaloCool]) { m.visible = on; m.opacity = 0.16; }
-    const t = this.tod, th = this.optic === 'thermal'; roomU.uLampOn.value = on ? 1 : 0; glassU.value = th || !t ? 1 : 0.15 + 0.85 * Math.min(1, t.light ?? 1);
+    const t = this.tod, th = this.optic === 'thermal'; roomU.uLampOn.value = on ? 1 : 0; roomU.uLampLow.value = th || !t ? 0 : lerp(1.9, 1.2, this.darkness); roomU.uDeep.value = 0.2 / Math.max(0.02, (this.hemiBase || 1) * (0.21 * this.hemi.color.r + 0.72 * this.hemi.color.g + 0.07 * this.hemi.color.b)); glassU.value = th || !t ? 1 : 0.15 + 0.85 * Math.min(1, t.light ?? 1);
     roomU.uDayIn.value.set(t ? t.sky : '#cfe0f0').lerp(_ca.set(t ? t.sun : '#fff1d6'), 0.62).multiplyScalar(th || !t ? 0 : 1.7 * (t.light ?? 1) * (this.wx ? 0.45 + 0.55 * this.wx.sun : 1)); // what comes in at the windows
   }
   // The campaign's clock, in hours: 20 minutes of play make a day. It begins at 1500: some four minutes of daylight, then night.
@@ -549,33 +559,44 @@ class Game {
   // worth it at night) and a white-hot thermal sight (bodies glow, the land a cool grey, the sky black).
   // Switched from the player (see player.js).
   setOptic(mode = 'off') {
-    this.optic = mode; this.nvg = mode === 'nvg';
-    const th = mode === 'thermal', night = !!(this.tod && this.tod.night);
+    const fresh = mode !== this.optic; this.optic = mode; this.nvg = mode === 'nvg'; // (fresh: just switched on, and not only the hour or the weather that has moved on)
+    const th = mode === 'thermal';
     // snow is ice cold: through the thermal sight a snowfield goes near black, so the men (drawn at a fixed
     // white-hot, see body.js) stand out against it; the snow weight where the player is sets how far
-    const p = this.player && this.player.pos, snow = th && p ? this.world.biomeAt(p.x, p.z)[1] || 0 : 0;
-    this.thSnow = snow;
-    this.nvGain = this.nvWant(); this.opticLight();
+    if (fresh) { this.thSnow = this.snowHere(); this.darkNow = this.darkHere(); this.nvGain = this.nvWant(); } this.opticLight();
     this.post.look(mode); this.postT = 0;
     HEAT.value = th ? 1 : 0;
     for (const m of LIGHT_MATS) m.visible = !th; this.windowsLit();
     if (this.world.skyUniforms) this.world.skyUniforms.uThermal.value = th ? 1 : 0;
     const el = document.getElementById('nvg'); el.classList.toggle('on', mode !== 'off'); el.classList.toggle('thermal', th);
   }
+  snowHere() { const p = this.player && this.player.pos; return p ? this.world.biomeAt(p.x, p.z)[1] || 0 : 0; }
+  // How dark the hour is: 0 in daylight, 1 at night. As the goggles' gain goes by it, their picture stays as bright as it is while the
+  // light fades: a tenth of the light left, ten times the gain.
+  get darkness() { return clamp(-Math.log10(Math.max(0.1, (this.tod && this.tod.light) ?? 1)), 0, 1); }
+  darkHere() { return this.player && this.player.pos && this.world.below(this.player.pos) ? 0.73 : this.darkness; } // (down in the bunker the hour makes no difference)
+  // Automatic gain: in the time it takes a real pair, and as much of it up as down, never at a stroke.
+  autoGain(dt) {
+    if (this.nvg) this.nvGain = Math.exp(damp(Math.log(this.nvGain), Math.log(this.nvWant()), 1.8, dt));
+    else { this.darkNow = damp(this.darkNow ?? this.darkness, this.darkHere(), 1.8, dt); this.thSnow = damp(this.thSnow || 0, this.snowHere(), 1.8, dt); }
+  }
   // The tubes turn themselves up where there is less to see by: under cloud, out over dark water, and most of all down in it.
   // By day they turn themselves right down: a little brighter than the bare eye sees, not a white sheet.
   nvWant() {
-    const p = this.player, cover = (this.wx && this.wx.cover) || 0; if (!this.tod || !this.tod.night) return p && p.under ? lerp(0.24, 0.7, clamp((p.level - p.pos.y) / 30, 0, 1)) : 0.2 + 0.06 * cover; if (!p || !p.pos) return 1;
-    if (p.under) return lerp(4, 13, Math.sqrt(clamp((p.level - p.pos.y) / 14, 0, 1)));
-    return (1.9 + 1.1 * cover) * lerp(1, 1.7, smoothstep(6, -10, this.world.coastAt(p.pos.x, p.pos.z)));
+    const p = this.player, cover = (this.wx && this.wx.cover) || 0, at = p && p.pos, deep = at && p.under ? p.level - at.y : 0;
+    if (at && this.tod && this.world.below(at)) return this.world.dim(at, this) ? 6 / (1 + 120 * this.world.rooms.spill(at) * (this.tod.light ?? 1)) : 0.2; // (down in the bunker it goes by the lamps, and by the day at its doors)
+    const n = this.tod ? this.darkness : 0;
+    const day = at && p.under ? lerp(0.24, 0.7, clamp(deep / 30, 0, 1)) : 0.2 + 0.06 * cover;
+    const dark = !at ? 1 : p.under ? lerp(4, 13, Math.sqrt(clamp(deep / 14, 0, 1))) : (1.9 + 1.1 * cover) * lerp(1, 1.7, smoothstep(6, -10, this.world.coastAt(at.x, at.z)));
+    return day * (dark / day) ** n;
   }
   // How bright the picture is drawn, and on top of that the gain he has dialled in himself: G- and G+, five steps either
   // way, kept apart for night vision and thermal. (A tap is a step; held, it runs on.)
   get gainKey() { return this.nvg ? 'gainNv' : 'gainTh'; }
   get gain() { return 1.27 ** (this.optic && this.optic !== 'off' ? this.settings[this.gainKey] || 0 : 0); }
   opticLight() {
-    const th = this.optic === 'thermal', night = !!(this.tod && this.tod.night);
-    const k = (this.nvg ? 7 * this.nvGain : th ? lerp(night ? 3.4 : 0.5, night ? 15 : 2.4, this.thIn || 0) * (1 - 0.72 * (this.thSnow || 0) * (1 - (this.thIn || 0))) : 1) * this.gain; AMP.value = SHARED ? k : 1; this.renderer.toneMappingExposure = (this.exposure || 1) * (SHARED ? 1 : k);
+    const th = this.optic === 'thermal', n = this.darkNow ?? 0;
+    const k = (this.nvg ? 7 * this.nvGain : th ? (0.5 * 6.8 ** n) ** (1 - (this.thIn || 0)) * (2.4 * 6.25 ** n) ** (this.thIn || 0) * (1 - 0.72 * (this.thSnow || 0) * (1 - (this.thIn || 0))) : 1) * this.gain; AMP.value = SHARED ? k : 1; this.renderer.toneMappingExposure = (this.exposure || 1) * (SHARED ? 1 : k);
   }
   dialGain(dt) {
     const I = this.input, up = I.down('BracketRight'), dn = I.down('BracketLeft'), hit = (I.hit('BracketRight') ? 1 : 0) - (I.hit('BracketLeft') ? 1 : 0);
@@ -583,7 +604,7 @@ class Game {
     let by = hit; if (hit) this.gainT = 0; else if (up !== dn && (this.gainT = (this.gainT || 0) + dt) > 0.4) { this.gainT -= 0.11; by = up ? 1 : -1; }
     if (!up && !dn) this.gainT = 0; if (!by) return;
     const k = this.gainKey, was = this.settings[k] || 0, now = clamp(was + by, -5, 5); if (now === was) return;
-    this.settings[k] = now; localStorage.setItem('reaper-settings', JSON.stringify(this.settings)); this.audio.click(); this.opticLight();
+    this.settings[k] = now; keepSettings(this.settings); this.audio.click(); this.opticLight();
     if (!TOUCH) this.hud.toast(`${this.nvg ? 'Night vision' : 'Thermal'} gain ${now > 0 ? '+' : ''}${now}`);
   }
   // What the frame-rate guard has settled on (perf.js); how much of the picture's size is drawn, it sets itself.
@@ -733,11 +754,12 @@ class Game {
       C.helis.push(h); C.vehicles.push(h); this.ownHeli = h;
       this.hud.toast(TOUCH ? 'Helicopter ready: walk up and tap USE to fly' : 'Helicopter ready: walk up and press E to fly', 3);
     };
-    // ---- dev: invincibility, and nothing else ----
+    // ---- dev: invincible; and invisible, to look round in peace ----
     const devPane = document.getElementById('devPane');
-    this.renderDev = () => { const god = this.player.god; devPane.innerHTML = `<div class="sgroup dev-g"><button class="pz-btn dev-god${god ? ' on' : ''}" id="devGod"><span>Invincible: nothing can kill you</span><small>${god ? 'ON' : 'OFF'}</small></button></div>`; };
+    this.renderDev = () => { const god = this.player.god, cloak = this.player.cloak; devPane.innerHTML = `<div class="sgroup dev-g"><button class="pz-btn dev-god${god ? ' on' : ''}" id="devGod"><span>Invincible: nothing can kill you</span><small>${god ? 'ON' : 'OFF'}</small></button><button class="pz-btn dev-god${cloak ? ' on' : ''}" id="devCloak"><span>Invisible: enemies never see or hear you</span><small>${cloak ? 'ON' : 'OFF'}</small></button></div>`; };
     devPane.addEventListener('click', (e) => {
-      if (!e.target.closest('#devGod')) return; const pl = this.player;
+      const pl = this.player; if (e.target.closest('#devCloak')) { pl.cloak = !pl.cloak; if (pl.cloak) this.campaign.standDown(); this.renderDev(); return; }
+      if (!e.target.closest('#devGod')) return;
       pl.god = !pl.god; if (pl.god) { pl.health = 100; pl.shield = 100; pl.wounds = 0; pl.legT = 0; } this.renderDev();
     });
     document.querySelector('#pause .pz-tab[data-tab="dev"]').addEventListener('click', () => this.renderDev());
@@ -765,7 +787,8 @@ class Game {
     this.audio.init();
     if (this.touch) this.touch.fullscreen();
     // a campaign with nothing done yet is told how it came to this first, once
-    if (!this.save.told && !this.save.cleared.length) this.opening.play(() => { this.save.told = true; this.enter(); });
+    // (a device that gave up in the middle of it last time goes straight in: he has waited long enough)
+    if (!this.save.told && !this.save.cleared.length && !/^(intro|start)/.test(LEFT || '')) this.opening.play(() => { this.save.told = true; this.enter(); });
     else this.enter();
   }
   // Out of the menu and onto the island, through black.
@@ -799,13 +822,14 @@ class Game {
   // The first moments in a new place are the hard ones: all that stands there is handed to the graphics chip as it is first drawn, and what was
   // only roughed out is finished. All that is done behind the black: he looks once all round, and it lifts when the frames come evenly.
   async arrive() {
+    noteAt('going in');
     const p = this.player, yaw = p.yaw, frame = () => new Promise((go) => { const late = setTimeout(go, 250); requestAnimationFrame(() => { clearTimeout(late); go(); }); }), LOOKS = 10; let t0 = performance.now(), last = t0, even = 0;
     this.beat.steady(); if (this.world.isle) { this.world.isle.clear([p.pos], REACH * this.viewScale + 25); await this.world.isle.gather(this.renderer, [p.pos], REACH * this.viewScale, 10000); last = t0 = performance.now(); }
     for (let i = 0; performance.now() - t0 < 2500 && even < 8; i++) {
       p.yaw = i < LOOKS ? yaw + (i + 1) / LOOKS * Math.PI * 2 : yaw; await frame(); const now = performance.now(), dt = now - last; last = now; this.perf.clear(30);
       even = i > LOOKS + 4 && dt < 24 && lodLeft() < 12 ? even + 1 : 0;
     }
-    p.yaw = yaw; this.arrivedIn = performance.now() - t0; this.perf.clear(60); this.beat.steady();
+    noteAt('playing'); p.yaw = yaw; this.arrivedIn = performance.now() - t0; this.perf.clear(60); this.beat.steady();
   }
 
   onKill(killer, victim) {
@@ -819,9 +843,11 @@ class Game {
     this.mined = p.deathCause === 'blast' && this.time - (this.minedAt ?? -9) < 0.5 ? (this.minedBoat ? 'boat' : 'near') : ''; this.diedIn = this.world.waterName(p.pos, this.physics); // (for the page that follows)
     this.shotFrom = killer && killer !== p ? { m: Math.round(killer.pos.distanceTo(p.pos)), way: bearing(killer.pos, p.pos) } : null; // (where it came from, for the page that follows)
     if (p.riding) p.dismount();
-    this.recon.recall();
-    setTimeout(() => this.killedInAction(killer), 2200);
+    if (this.recon.drone.phase !== 'off') this.recon.lose(); if (this.hud.mapOpen) this.hud.toggleMap(); // (on his feet again he has his own eyes, and his hands free)
+    this.later(2.2, () => { if (!p.alive) this.killedInAction(killer); });
   }
+  // something that comes a little later in the game's own time: while it is paused, that waits too
+  later(sec, fn) { this.coming.push({ t: this.time + sec, fn }); }
 
   overlay(cls, html) {
     this.state = 'over';
@@ -852,11 +878,12 @@ class Game {
   }
   finishCampaign() {
     this.save.finale = 1; this.campaign.store(); // (owed until it has been seen: he may die of the last blast, or close the game)
-    setTimeout(() => { if (this.player.alive) this.fadeBlack(true, 2.8); }, 2500);
-    setTimeout(() => {
-      if (!this.player.alive) { this.fadeBlack(false, 1); return; }
-      if (this.state !== 'play') { this.fadeBlack(false, 1); return; }
-      this.audio.victory();
+    const n = this.endN = (this.endN || 0) + 1; // (begun again when he gets back up: only the last one counts)
+    this.later(2.5, () => { if (n === this.endN && this.player.alive) this.fadeBlack(true, 2.8); });
+    this.later(5.6, () => {
+      if (n !== this.endN) return;
+      if (!this.player.alive || this.state !== 'play') { this.fadeBlack(false, 1); return; }
+      this.audio.victory(); this.player.spared = true; // (the war goes on behind the page: he is not to be shot while he reads it)
       const c = this.save; delete c.finale; this.campaign.store();
       this.overlay('win', `
         <div class="title">${FINALE.title.toUpperCase()}</div>
@@ -864,12 +891,12 @@ class Game {
         <div class="story">${FINALE.body.map((t) => `<p>${t}</p>`).join('')}<p class="sign">${FINALE.sign}</p></div>
         <div class="stats"><div><b>${c.kills}</b><span>Kills</span></div><div><b>${c.deaths}</b><span>Deaths</span></div><div><b>${Math.floor(c.time / 60)} min</b><span>In the field</span></div></div>
         <div class="btns"><button id="againBtn">Keep playing</button></div>`);
-    }, 5600);
+    });
   }
   redeploy() {
     document.documentElement.classList.remove('fallen');
     document.getElementById('endscreen').className = 'hidden';
-    this.state = 'play';
+    this.state = 'play'; this.player.spared = false; if (!this.player.alive) this.player.dazeT = this.player.suppr = 0; // (the blast that killed him does not blur the next man's eyes)
     this.lock();
     if (!this.player.alive) { clearRounds(); this.campaign.redeploy(); if (this.save.finale) this.finishCampaign(); }
     const isle = this.world.isle; if (isle && !isle.near(this.player.pos, 120)) { this.fadeBlack(true, 0); isle.gather(this.renderer, [this.player.pos], 160, 8000).then(() => this.fadeBlack(false, 1.6)); } else this.fadeBlack(false, 1.6); // (what stands there is fetched behind the black)
@@ -879,7 +906,7 @@ class Game {
   postOn() {
     const on = !!(DIRECT || (this.quality && this.quality.post)) && (SHARED || (this.optic || 'off') === 'off') && this.settings.post !== false;
     this.post.on = on;
-    if (on && ((this.postT = (this.postT || 0) - 1) <= 0)) { this.postT = 30; const p = this.player && this.player.pos; this.post.grade({ hour: this.stage.on ? this.stage.hour : this.hourNow(), night: !!(this.tod && this.tod.night) }, p ? this.world.biomeAt(p.x, p.z)[1] || 0 : 0, this.stage.on ? this.stage.look : null); }
+    if (on && ((this.postT = (this.postT || 0) - 1) <= 0)) { this.postT = 30; const p = this.player && this.player.pos; this.post.grade({ hour: this.stage.on ? this.stage.hour : this.hourNow(), dark: this.tod ? 1 - smoothstep(0.3, 0.6, this.tod.light ?? 1) : 0 }, p ? this.world.biomeAt(p.x, p.z)[1] || 0 : 0, this.stage.on ? this.stage.look : null); }
   }
   frame(t) {
     const idle = this.state === 'play' && !this.input.locked, was = this.beat.last;
@@ -944,7 +971,7 @@ class Game {
   // is posed, placed or looked through for drawing. hide(true) before a frame is drawn, hide(false) after.
   unseen() {
     const c = this.camera, F = this._uf || (this._uf = new THREE.Frustum()), S = this._us || (this._us = new THREE.Sphere(new THREE.Vector3(), 8)); c.updateMatrixWorld(); F.setFromProjectionMatrix((this._um || (this._um = new THREE.Matrix4())).multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
-    const look = (b) => { const d = b.pos.distanceToSquared(c.position); S.center.copy(b.pos); S.center.y += 1; b.out = !F.intersectsSphere(S); b.unseen = b.alive && b.model.root.visible && d > 52 * 52 && (b.out || b.behind > 0.3); return d; }; // (behind: for how long hidden by a hill or a wall, with room to spare: skyline.js)
+    const look = (b) => { const d = b.pos.distanceToSquared(c.position); S.center.copy(b.pos); S.center.y += 1; b.out = !F.intersectsSphere(S); b.unseen = b.alive && b.model.root.visible && d > 52 * 52 && (b.out || b.behind > 0.3) || b.alive && !(b.pos.x < 0 ? this.world.labSeen : this.world.deepSeen) && this.world.below(b.pos); return d; }; // (behind: for how long hidden by a hill or a wall, with room to spare: skyline.js)
     for (const m of this.bandit.men) if (m.on) look(m); // (the friendly ones as well)
     for (const b of this.bots) {
       if (b.alive) b.diedAt = 0; else if (!b.diedAt) b.diedAt = this.time || 0.01;
@@ -961,14 +988,14 @@ class Game {
     const dir = this.sunDir, own = this.ownSun, pl = this.player;
     this.sunShadow.aim(focus, dir);
     own.target.position.copy(pl.pos); own.position.copy(pl.pos).addScaledVector(dir, 30);
-    const mine = (o) => o.layers.set(OWN), back = (o) => o.layers.set(0), ride = pl.riding && pl.ride ? pl.ride.mesh.root : null;
+    const mine = (o) => o.layers.set(OWN), craft = (o) => o.layers.set(CRAFT), back = (o) => o.layers.set(0), ride = pl.riding && pl.ride ? pl.ride.mesh.root : null;
     pl.model.root.traverse(mine);
     if (this.ownRide && this.ownRide !== ride) this.ownRide.traverse(back);
-    if (ride) ride.traverse(mine);
+    if (ride) ride.traverse(craft);
     this.ownRide = ride;
     // and whoever rides along: the other map is only redrawn every few frames, and on something fast his shadow fell behind him and caught up again
     const m = this.mate && this.mate.model.root, along = ride && this.mate.seat === pl.ride ? m : null, swap = (o, a, b) => o.traverse((q) => { if (q.layers.mask === 1 << a) q.layers.set(b); });
-    if (along) swap(along, 0, OWN); else if (this.ownMate) swap(this.ownMate, OWN, 0);
+    if (along) swap(along, 0, CRAFT); else if (this.ownMate) swap(this.ownMate, CRAFT, 0);
     this.ownMate = along;
   }
 
@@ -1010,19 +1037,20 @@ class Game {
       fog.color.lerp(wc, wx.fk); fog.near *= wx.near; fog.far *= wx.far;
     }
     const mist = this.stage.on && this.stage.mist; if (mist) { fog.color.copy(mist.color); fog.near = mist.near; fog.far = mist.far; }
+    if (this.world.lab) this.world.lab.haze(dt, this); // (the air on each floor of the station)
     // a thermal sight sees no further than the eye: what is far off sinks into the same cold grey as the sky behind it
     if (this.optic === 'thermal') fog.color.setRGB(0.05, 0.05, 0.05);
     this.seeFar = fog.far; if (this.deep) this.deep.update(dt, this);
-    if (this.nvg) this.nvGain = damp(this.nvGain, this.nvWant(), 3, dt);
+    if (this.nvg || this.optic === 'thermal') this.autoGain(dt);
     // (a thermal sight set for sunlit ground shows a room as a black hole: under a roof it turns itself up, as it does at night)
     if (this.optic === 'thermal') {
       const e = this.player && !this.recon.drone.on ? this.player.pos : cam; // (his own place: the camera behind him may still be outside the door)
-      this.thIn = damp(this.thIn || 0, this.world.houses.some((h) => e.x > h.minX && e.x < h.maxX && e.z > h.minZ && e.z < h.maxZ && e.y > h.y0 && e.y < h.top - 1) ? 1 : 0, 4, dt);
+      this.thIn = damp(this.thIn || 0, this.world.houses.some((h) => e.x > h.minX && e.x < h.maxX && e.z > h.minZ && e.z < h.maxZ && e.y > h.y0 && e.y < h.top - 1) ? 1 : 0, 2.5, dt);
     }
     if (this.nvg || this.optic === 'thermal') this.opticLight();
     this.world.setSkyHorizon(fog.color);
     this.weather.update(dt, cam, this.world.biomeAt(cam.x, cam.z), this.post.tall, wx ? wx.rain : 0, this.world.dry || (this.world.dry = [...this.world.houses, ...(this.world.covers || [])]), clamp((this.world.coastAt(cam.x, cam.z) - 4) / 14, 0, 1) * clamp(1 - (cam.y - this.world.heightAt(cam.x, cam.z) - 14) / 16, 0, 1), this.world.ashore(cam.x, cam.z)); this.weather.see(this.optic, !!(this.tod && this.tod.night));
-    { const b = this.ownBoat; if (!(b && b.rider)) this.wake.update(dt, this, null, 0); } // (what is left of it fades)
+    { const b = this.player && this.player.ride; if (!(b && b.boat && !b.dead)) this.wake.update(dt, this, null, 0); } // (what is left of it fades; under way, whichever boat it is sees to it itself: boat.js)
     if (this.player && this.player.under) this.weather.hide(); // (no rain, snow or falling leaves under water)
     // rain hiss (audio.setRain) is off for now: the white noise sounded bad
   }
@@ -1032,6 +1060,7 @@ class Game {
     const input = this.input;
     {
       this.time += dt; this.dialGain(dt);
+      if (this.coming.length) { const now = this.coming.filter((c) => c.t <= this.time); if (now.length) { this.coming = this.coming.filter((c) => c.t > this.time); for (const c of now) c.fn(); } }
       if ((this.clockT = (this.clockT || 0) - dt) <= 0) { this.clockT = 0.25; this.showClock(); }
       if (this.cycle) {
         this.save.clock = (this.clock() + dt * 24 / (20 * 60)) % 24;
@@ -1051,7 +1080,7 @@ class Game {
       this.effects.eye = this.camera.position; this.effects.update(dt); this.debris.update(dt); this.wreckage.update(dt); this.campaign.c4.follow();
       this.audio.ambience(dt, this.player);
       { // the soundscape round the camera
-        const c = this.camera.position, inside = this.world.houses.some((h) => h.top !== undefined && c.x > h.minX && c.x < h.maxX && c.z > h.minZ && c.z < h.maxZ && c.y < h.top);
+        const c = this.camera.position, inside = this.world.houses.some((h) => h.top !== undefined && c.x > h.minX && c.x < h.maxX && c.z > h.minZ && c.z < h.maxZ && c.y < h.top && (!h.deep || c.y > h.y0));
         this.audio.scape(dt, { w: this.world.biomeAt(c.x, c.z), land: this.world.ashore(c.x, c.z), night: !!(this.tod && this.tod.night), gust: gustAt(c.x, c.z, this.world.time), indoor: inside });
       }
     }
@@ -1070,5 +1099,5 @@ try {
   document.getElementById('loading').remove();
   const m = document.getElementById('menu');
   m.classList.remove('hidden');
-  m.classList.add('fail'); m.innerHTML = `<div class="brand z"><h1>REAPER</h1><p>OPERATION NOX</p></div><p>The game could not start. It needs WebGL: check that hardware acceleration is enabled in your browser settings, then reload.</p>`;
+  m.classList.add('fail'); m.innerHTML = `<div class="brand z"><h1>REAPER</h1><p>OPERATION NOX</p></div><p>The game could not start. ${document.createElement('canvas').getContext('webgl2') ? 'Close other tabs and apps, then reload the page.' : 'It needs WebGL: check that hardware acceleration is enabled in your browser settings, then reload.'}</p>`;
 }

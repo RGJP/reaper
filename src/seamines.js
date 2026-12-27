@@ -8,6 +8,7 @@ import { swell } from './boat.js';
 import { noiseMap } from './surface.js';
 import { SEA } from './world.js';
 import { clamp, lerp, mulberry32, smoothstep } from './util.js';
+import { fetchImage } from './files.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), PI = Math.PI, RAD = PI / 180;
 const R = 0.5, RIDE = 0.08, TILT = 42 * RAD, HORNS = [45, 135, 225, 315]; // its size, how high its middle floats, where the horns stand
@@ -66,9 +67,9 @@ export function paint() {
 }
 
 // the same two, painted when the game was published (islebake.js)
-const made = (dir) => ['mine0', 'mine1'].map((k, i) => {
+const made = (at) => ['mine0', 'mine1'].map((k, i) => {
   const c = document.createElement('canvas'); c.width = c.height = 4; const t = new THREE.Texture(c); t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; if (!i) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true;
-  const im = new Image(); im.onload = () => { t.dispose(); t.image = im; t.needsUpdate = true; }; im.src = `${dir}${k}.webp`; return t;
+  fetchImage(at(`${k}.webp`)).then((im) => { t.dispose(); t.image = im; t.needsUpdate = true; }, (e) => console.warn(e)); return t;
 });
 // ---------------- its shape ----------------
 // fine 2: beside him; 1: across the water; 0: a dot with horns
@@ -120,7 +121,7 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Eule
 export class SeaMines {
   constructor(game) {
     this.g = game; this.t = 0; this.list = []; this.lay();
-    const [map, relief] = game.world.isle ? made(game.world.isle.dir) : paint(), n = this.list.length, scene = game.scene, u = (this.u = { uTime: { value: 0 }, uLight: { value: 1 }, uNoise: { value: noiseMap }, uMap: { value: map }, fogNear: { value: 1 }, fogFar: { value: 400 } });
+    const [map, relief] = game.world.isle ? made(game.world.isle.at) : paint(), n = this.list.length, scene = game.scene, u = (this.u = { uTime: { value: 0 }, uLight: { value: 1 }, uNoise: { value: noiseMap }, uMap: { value: map }, fogNear: { value: 1 }, fogFar: { value: 400 } });
     const mat = new THREE.MeshStandardMaterial({ map, bumpMap: relief, bumpScale: 1.6, roughnessMap: relief, roughness: 1, metalness: 0.12 });
     mat.onBeforeCompile = (sh) => { // wet to a hand's breadth over the water, which laps at it in a thin bright line
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vHigh;').replace('#include <project_vertex>', `#include <project_vertex>\nvHigh = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).y - ${SEA.toFixed(1)};`);

@@ -1,6 +1,7 @@
 // WebAudio sound effects. Real recordings where we have them (public/sfx, CC0 but for the diver: the Free Firearm
 // Sound Library, Kenney's Impact Sounds, OpenGameArt reload foley), procedural sound otherwise and
 // until the files have loaded.
+import { fetchRaw, file } from './files.js';
 const SYNTH = false; // procedural sound is off: only recordings play. true brings it back.
 const VOICE_CLIPS = false; // spoken lines are off: text only until real lines are recorded. true brings the TTS clips back (move tools/voice-tts to public/voice).
 const SFX = {
@@ -14,6 +15,7 @@ const SFX = {
   alarm: ['alarm'],
   c4_beep: ['c4_beep'], c4_key: ['c4_key0', 'c4_key1', 'c4_key2', 'c4_key3'], c4_switch: ['c4_switch'], c4_pouch: ['c4_pouch'], // a real timer, its keys and an arming switch (CC0: scripts/cut_charge.py)
   lock_bite: ['lock_bite0', 'lock_bite1'], lock_strain: ['lock_strain0', 'lock_strain1'], lock_snap: ['lock_snap'], lock_drop: ['lock_drop'], // bolt cutters on a real padlock (CC0: scripts/cut_lock.py)
+  velcro: ['velcro'], // the flap of the plate carrier torn open (CC0: scripts/cut_velcro.py)
   tap: ['tap0', 'tap1', 'tap2', 'tap3', 'tap4', 'tap5'], // fingertips on a phone screen (CC0)
   magout: ['magout'], magin: ['magin'], seat: ['seat'], chback: ['chback'], chfwd: ['chfwd'], boltback: ['boltback'], boltfwd: ['boltfwd'],
   explosion: ['explosion'], explosion_far: ['explosion_far'],
@@ -114,18 +116,19 @@ export class Audio {
   // heard from where the player stands, however near a scope makes the man look.
   // A man is hit and cries out, always in his own voice and never the same take twice running. A burst into him is one cry,
   // not five: he has to get his breath back first, and two men never cry out on the very same instant.
-  cry(who, pos, dying = false) {
+  // (low: a hand is over his mouth: how high it lets anything through, in Hz)
+  cry(who, pos, dying = false, low = 0) {
     if (!this.ctx) return false;
     const c = this.ctx, t = c.currentTime, V = who.voiceOf || (who.voiceOf = { k: 'pain_' + 'abc'[(Math.random() * 3) | 0], rate: 0.9 + Math.random() * 0.12, last: -1, next: 0, s: null });
     const sp = this._spatial(pos), d = sp.d || 0, list = this.buf && this.buf[V.k];
     if (!list || !list.length || d > CRY) return false;
-    if (dying ? t < V.next - 1.2 : t < V.next) return false; // (killed a moment after he cried out: that was it)
-    if (t - (this.criedAt ?? -9) < 0.22) return false;
+    if (!low && (dying ? t < V.next - 1.2 : t < V.next)) return false; // (killed a moment after he cried out: that was it)
+    if (!low && t - (this.criedAt ?? -9) < 0.22) return false;
     let i = (Math.random() * list.length) | 0; if (i === V.last) i = (i + 1) % list.length;
     V.last = i; V.next = t + 1.9 + Math.random() * 1.6; this.criedAt = t;
     const s = c.createBufferSource(), f = c.createBiquadFilter(), { node } = this._out(pos), g = c.createGain();
     s.buffer = list[i]; s.playbackRate.value = V.rate * (dying ? 0.93 : 1) * (0.98 + Math.random() * 0.04);
-    f.type = 'lowpass'; f.frequency.value = Math.max(1200, 14000 - d * 300); const k = Math.max(0, d - 12) / (CRY - 12); g.gain.value = (dying ? 0.95 : 1.15) * (1 - k * k * (3 - 2 * k));
+    f.type = 'lowpass'; f.frequency.value = low || Math.max(1200, 14000 - d * 300); const k = Math.max(0, d - 12) / (CRY - 12); g.gain.value = (dying ? 0.95 : 1.15) * (1 - k * k * (3 - 2 * k));
     const to = this._real(node); s.connect(f).connect(g).connect(to); s.onended = () => { g.disconnect(); to.disconnect(); }; s.start(t + 0.03 + d / SPEED_OF_SOUND);
     return true;
   }
@@ -180,7 +183,7 @@ export class Audio {
     const first = /^(tap|e_|explosion_far|step_|ar$|pistol|smg|sniper)/; jobs.sort((a, b) => first.test(b[0]) - first.test(a[0]));
     const next = () => { const j = jobs.shift(); if (j) this._fetch(j[1], this.ctx).then((b) => { this.buf[j[0]].push(b); if (BRIGHT[j[0]]) return this._bake(j[0], b); }).catch(() => {}).then(next); }; next(); next();
   }
-  _fetch(f, c) { return fetch(`${(import.meta.env && import.meta.env.BASE_URL) || './'}sfx/${f.includes('.') ? f : f + '.mp3'}`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status))).then((a) => c.decodeAudioData(a)); }
+  _fetch(f, c) { return fetchRaw(file((import.meta.env && import.meta.env.BASE_URL) || './', `sfx/${f.includes('.') ? f : f + '.mp3'}`)).then((b) => c.decodeAudioData(b.buffer)); }
   // One of the land's own, had when it is wanted and let go of when it has not been heard for a while (at 32 kHz: there is nothing above that in these recordings)
   _land(k, want, t) {
     const A = this.amb, L = A[k];
@@ -522,6 +525,18 @@ export class Audio {
   }
   // The assault boat's outboard: a burble at the stern while it lies still, the steady howl of it under way, and over both
   // the water rushing past, which goes by the speed alone and so is still there when the gas is let go.
+  // The outboard of a patrol boat somewhere out there: muffled by the distance, and from where it is.
+  patrolBoat(pos, k) {
+    if (!this.ctx || !this.has('boat_run')) return;
+    const c = this.ctx, t = c.currentTime; let B = this.offshore;
+    if (!B) {
+      if (!pos) return;
+      const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = this.buf.boat_run[0]; s.loop = true; f.type = 'lowpass'; g.gain.value = 0; s.connect(f).connect(g).connect(p).connect(this.master); s.start(t, Math.random() * 5); B = this.offshore = { s, f, g, p };
+    }
+    if (!pos) { this._to(B.g.gain, 0, t, 0.5); if (!B.off) B.off = t; else if (t - B.off > 4) { B.s.stop(); this.offshore = null; } return; }
+    B.off = 0; const sp = this._spatial(pos), d = sp.d ?? 99;
+    this._to(B.g.gain, (0.12 + 0.4 * k) * sp.gain * 1.6, t, 0.25); this._to(B.p.pan, sp.pan * 0.8, t, 0.15); this._to(B.f.frequency, 500 + 4500 / (1 + d / 40), t, 0.25); this._to(B.s.playbackRate, 0.5 + 0.45 * k, t, 0.3);
+  }
   boatEngine(on, speedFrac, gas) {
     if (!this.has('boat_idle') || !this.has('boat_run') || !this.has('boat_wash')) return;
     const c = this.ctx, t = c.currentTime;
@@ -562,15 +577,16 @@ export class Audio {
   _spatial(pos) {
     if (!pos) return { gain: 1, pan: 0 };
     const L = this.listener, dx = pos.x - L.x, dz = pos.z - L.z, dy = pos.y - L.y;
-    const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-    const gain = 1 / (1 + d / 18);
+    let d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    const w = this.game && this.game.world, off = w && w.walled && w.walled(pos, L); if (off) d = d * 2.3 + 6; // (through the roof of the bunker: as from much further off, and fainter)
+    const gain = (off ? 0.5 : 1) / (1 + d / 18);
     const rx = Math.cos(L.yaw), rz = -Math.sin(L.yaw);
     const pan = d > 0.1 ? Math.max(-1, Math.min(1, (dx * rx + dz * rz) / d)) : 0;
     return { gain: d > 260 ? 0 : gain, pan, d };
   }
   _alarmMix(a, now) {
     const L = this.listener, d = Math.hypot(a.at.x - L.x, a.at.y - L.y, a.at.z - L.z), t = this.ctx.currentTime;
-    const gain = 0.28 / (1 + d / 120), cut = Math.max(900, 9000 / (1 + d / 90));
+    const w = this.game && this.game.world, off = w && w.walled && w.walled(a.at, L), gain = (off ? 0.4 : 1) * 0.28 / (1 + d / 120), cut = off ? 620 : Math.max(900, 9000 / (1 + d / 90)); // (down in the bunker: a dull wail through the concrete)
     const rx = Math.cos(L.yaw), rz = -Math.sin(L.yaw), pan = d > 1 ? Math.max(-1, Math.min(1, ((a.at.x - L.x) * rx + (a.at.z - L.z) * rz) / d)) * 0.7 : 0;
     if (now) { a.g.gain.value = gain; a.f.frequency.value = cut; a.p.pan.value = pan; return; }
     this._to(a.g.gain, gain, t, 0.15); this._to(a.f.frequency, cut, t, 0.15); this._to(a.p.pan, pan, t, 0.15);
@@ -652,7 +668,7 @@ export class Audio {
       return;
     }
     if (id.startsWith('e_')) id = id === 'e_smgx' ? 'smg' : id === 'e_rifle' ? 'sniper' : 'ar'; // (not loaded yet)
-    if (isPlayer && suppressed && this.has(key)) { this._sample(key, node, t, 0.9, { vary: 0.012 }); return; } // his own: recorded through a suppressor, so just as they are
+    if (isPlayer && suppressed && this.has(key)) { this._sample(key, node, t, this.sunk ? 1.9 : 0.9, { vary: 0.012 }); return; } // (under water: a thump) his own: recorded through a suppressor, so just as they are
     if (friend && this.has(key)) { this._sample(key, node, t, 1.1, { vary: 0.012, lp: Math.max(3000, 16000 - d * 120) }); return; } // and so is his teammate's
     if (this.has(key)) {
       const lp = isPlayer ? 0 : Math.max(1400, 17000 - d * 55);
@@ -751,6 +767,7 @@ export class Audio {
     [880, 1100, 1320, 1760].forEach((f, i) => this._tone(node, t + i * 0.06, 0.25, f, f, 0.12));
   }
   heal() { if (this.ctx) { const t = this.ctx.currentTime; this._tone(this.master, t, 0.3, 500, 900, 0.15); } }
+  velcro() { if (this.ctx) this._sample('velcro', this.master, this.ctx.currentTime, 0.6, { vary: 0.05 }); }
   cloth() { if (this.ctx) this._noise(this.master, this.ctx.currentTime, 0.2, 2400 + Math.random() * 800, 0.8, 0.1); }
   gulp() { if (this.ctx) { const t = this.ctx.currentTime; this._tone(this.master, t, 0.09, 190, 90, 0.3); this._tone(this.master, t + 0.08, 0.08, 120, 210, 0.16); } }
   jump() { if (this.ctx) this._noise(this.master, this.ctx.currentTime, 0.06, 500, 1, 0.15); }
@@ -763,7 +780,7 @@ export class Audio {
     let s = 'grass';
     if (w) {
       const up = p.y - w.heightAt(p.x, p.z);
-      if (up > 0.25) s = up > 1.5 && !(w.rigs && w.decks.some((d) => Math.abs(p.x - (d.minX + d.maxX) / 2) < 60 && Math.abs(p.z - (d.minZ + d.maxZ) / 2) < 60)) ? 'wood' : 'concrete'; // (no boards on the oil rigs, or on the harbour's quays)
+      if (w.below(p)) s = 'concrete'; else if (up > 0.25) s = up > 1.5 && !(w.rigs && w.decks.some((d) => Math.abs(p.x - (d.minX + d.maxX) / 2) < 60 && Math.abs(p.z - (d.minZ + d.maxZ) / 2) < 60)) ? 'wood' : 'concrete'; // (no boards on the oil rigs, or on the harbour's quays)
       else if (w.biomeId(p.x, p.z) === 'snow') s = 'snow';
     }
     if (!this._sample('step_' + s, node, this.ctx.currentTime, pos ? 0.25 : 0.055, { vary: 0.08 })) this._noise(node, this.ctx.currentTime, 0.05, 400 + Math.random() * 200, 1.5, 0.1);
