@@ -11,9 +11,12 @@ const STILL = 25, AHEAD = 110, LEAVE = 50, LINGER = 4000, FLIGHT = 4, CLOSE = 35
 export const SOON = 160; // how much of the place he is about to be shown or put down at (isle.soon) has to be there before it is shown
 const BUDGET = 5e5; // bytes handed to the graphics chip in one frame
 
-let hand = null, calls = 0; const waits = new Map();
+let hand = null, calls = 0, quiet = 0, watch = 0; const waits = new Map(), SILENT = 90000; // SILENT: ms without one answer after which the worker is taken for dead (a phone may end it, or lose the net halfway, without a word); counted while the page runs, not while the phone is locked
+// All that was asked of it goes back to whoever asked (they ask again), and the next one to ask gets a new worker.
+function lose(why) { if (hand) hand.terminate(); hand = null; const L = [...waits.values()]; waits.clear(); for (const [, no] of L) no(new Error(why)); }
 function fetchPart(url) {
-  if (!hand) { hand = new Worker(new URL('./isleload.js', import.meta.url), { type: 'module' }); hand.onmessage = ({ data }) => { const [go, no] = waits.get(data.id); waits.delete(data.id); if (data.err) no(new Error(data.err)); else go(data); }; hand.onerror = (e) => { for (const [, no] of waits.values()) no(new Error(e.message || 'worker')); waits.clear(); }; }
+  if (!hand) { hand = new Worker(new URL('./isleload.js', import.meta.url), { type: 'module' }); hand.onmessage = ({ data }) => { quiet = 0; const w = waits.get(data.id); if (!w) return; waits.delete(data.id); if (data.err) w[1](new Error(data.err)); else w[0](data); }; hand.onerror = (e) => lose(e.message || 'worker'); }
+  if (!waits.size) quiet = 0; if (!watch) watch = setInterval(() => { if (!waits.size) { clearInterval(watch); watch = 0; } else if ((quiet += 5000) > SILENT) lose('no answer'); }, 5000);
   return new Promise((go, no) => { const id = ++calls; waits.set(id, [go, no]); hand.postMessage({ id, url: new URL(url, document.baseURI).href }); });
 }
 // (the core comes by a worker of its own, which goes when it is done, and with it all the room that unpacking took)

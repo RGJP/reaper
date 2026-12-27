@@ -61,7 +61,7 @@ export function dressHouse(W, f, { w, d, H, door, lintel, front, flat, pitch, wa
     for (const F of faces) for (let k = 0, n = 2 + Math.floor(rnd() * 3); k < n; k++) {
       const s = 0.22 + rnd() * 0.42, u = (rnd() < 0.5 ? -1 : 1) * (F.len / 2 - 0.25 - rnd() * F.len * 0.32), y = rnd() < 0.7 ? 0.42 + rnd() * 0.3 : H - 0.5 - rnd() * 0.5; if (!clear(F, u, s, y - s * 0.6, y + s * 0.6)) continue;
       const P = []; for (let i = 0; i < 11; i++) { const a = i / 11 * PI * 2, q = s * (0.55 + rnd() * 0.45); P.push(new THREE.Vector2(Math.cos(a) * q, Math.max(0.37 - y, Math.sin(a) * q * 0.72))); }
-      const g = new THREE.ExtrudeGeometry(new THREE.Shape(P), { depth: 0.008, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.006, bevelSegments: 1 }), [x, z] = F.at(u, 0.001);
+      const g = new THREE.ExtrudeGeometry(new THREE.Shape(P), { depth: 0.008 + k * 0.007, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.006, bevelSegments: 1 }), [x, z] = F.at(u, 0.001); // (each a little thicker than the last: where two of them meet they lay in one plane, and shimmered)
       G(g, x, FY + y, z, under, 0, F.n === 'F' ? 0 : F.n === 'B' ? PI : F.n === 'L' ? -PI / 2 : PI / 2);
     }
   } else if (kind === 'base') { // cast in panels: the joints between, the tie holes, a bumper at each corner
@@ -153,7 +153,7 @@ export function dressHouse(W, f, { w, d, H, door, lintel, front, flat, pitch, wa
       // gutter on its brackets, and a downpipe at one corner, swan-necked back to the wall
       const gz = s * (half + 0.07), gy = FY + H + 0.27; G(new THREE.CylinderGeometry(0.075, 0.075, w + 0.86, 8, 1, true, PI / 2, PI), 0, gy, gz, zinc, 0, 0, PI / 2); G(new THREE.CylinderGeometry(0.066, 0.066, w + 0.84, 8, 1, true, PI / 2, PI).scale(-1, 1, 1), 0, gy + 0.004, gz, dark, 0, 0, PI / 2);
       const px = s * (w / 2 - 0.16), wz = s * (d / 2 + 0.09 + off * 0.8), dz = gz - wz; rod(0.036, 0.16, px, gy - 0.13, gz, zinc); G(new THREE.CylinderGeometry(0.036, 0.036, Math.hypot(dz, 0.34), 8), px, gy - 0.36, (gz + wz) / 2, zinc, Math.atan2(dz, 0.34), 0, 0);
-      rod(0.036, gy - 0.5 - FY + 0.1, px, (gy - 0.5 + FY - 0.1) / 2, wz, zinc); for (const y of [0.6, H * 0.5, H - 0.5]) B(px, FY + y, wz - s * 0.01, 0.11, 0.035, 0.09, iron); G(new THREE.CylinderGeometry(0.036, 0.04, 0.2, 8), px, FY - 0.08, wz + s * 0.07, zinc, s * -0.9, 0, 0);
+      rod(0.036, gy - 0.5 - FY + 0.1, px, (gy - 0.5 + FY - 0.1) / 2, wz, zinc); for (const y of [0.6, H * 0.5, H - 0.5]) B(px, FY + y, wz, 0.11, 0.035, 0.09, iron); G(new THREE.CylinderGeometry(0.036, 0.04, 0.2, 8), px, FY - 0.08, wz + s * 0.07, zinc, s * -0.9, 0, 0);
       // rafter ends under the eaves
       for (let x = -over + 0.25; x < over - 0.1; x += 0.62) { const [z, y] = slope(s, 0.13, -0.15); G(new THREE.BoxGeometry(0.075, 0.12, 0.62), x, y, z, timber, s * pitch, 0, 0); }
       // bargeboards up both gables, with the roof's edge turned over them

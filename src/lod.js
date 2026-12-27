@@ -49,18 +49,20 @@ function likeOne(geo) {
 }
 function follow(geo, first) { relist(geo, first.index); geo.setDrawRange(0, first.userData.lods[0].count); geo.userData.lods = first.userData.lods; }
 // Two at it side by side, one shape each at a time; `first`: what is in the picture now goes ahead of what is only going to be.
-const hands = [], idle = [], queue = []; let most = 2, rest = 0;
+const hands = [], idle = [], queue = []; let most = 2, rest = 0, broke = 0;
 // (nothing to do for a while: sent home, as each takes a good deal of memory just by being there)
 const home = () => { clearTimeout(rest); rest = setTimeout(() => { if (!queue.length && idle.length === hands.length) { for (const w of hands) w.terminate(); hands.length = idle.length = 0; } }, 4000); };
 export function send(job, done, first) { job.id = count++; waiting.set(job.id, done); if (first) queue.splice(queue.findIndex((q) => !q.first) >>> 0, 0, { job, first }); else queue.push({ job, first }); deal(); }
 function deal() {
   try {
     while (queue.length) {
+      if (broke > 4) { const { job } = queue.shift(), f = waiting.get(job.id); waiting.delete(job.id); f([]); continue; } // (none of them will run here: all stays whole)
       let w = idle.pop(); if (!w) {
         if (hands.length >= most) return; w = new Worker(new URL('./simplify.js', import.meta.url), { type: 'module' }); hands.push(w); const me = w;
-        w.onmessage = ({ data }) => { const f = waiting.get(data.id); waiting.delete(data.id); idle.push(me); f(data.lists); deal(); home(); };
+        w.onmessage = ({ data }) => { broke = 0; const f = waiting.get(data.id); waiting.delete(data.id); idle.push(me); f(data.lists); deal(); home(); };
+        w.onerror = () => { broke++; me.terminate(); const f = waiting.get(me.job); for (const l of [hands, idle]) if (l.includes(me)) l.splice(l.indexOf(me), 1); waiting.delete(me.job); if (f) f([]); deal(); }; // (it broke down: that shape stays whole, and another takes over)
       }
-      const { job } = queue.shift(); w.postMessage(job, [job.index.buffer, job.pos.buffer, ...job.others.map((o) => o[0].buffer), ...job.joins.map((o) => o.buffer)]);
+      const { job } = queue.shift(); w.job = job.id; w.postMessage(job, [job.index.buffer, job.pos.buffer, ...job.others.map((o) => o[0].buffer), ...job.joins.map((o) => o.buffer)]);
     }
   } catch (e) { /* no workers: always whole */ }
 }

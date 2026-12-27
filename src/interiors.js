@@ -354,7 +354,7 @@ const rack = { w: 2.5, d: 1.05, h: 2.7, tall: true, build(p) {
 } };
 const crateStack = { w: 1.4, d: 1.4, h: 1.9, tall: true, build(p) {
   const n = 1 + Math.floor(p.rnd() * 3);
-  for (let i = 0; i < n; i++) { const s = 1.2 - i * 0.12; p.box((p.rnd() - 0.5) * 0.08, i * 0.6, 0.7, s, 0.6, s * 0.9, i % 2 ? C.oliveDark : C.crate, true); p.box(0, i * 0.6 + 0.27, 0.7, s + 0.02, 0.06, s * 0.9 + 0.02, C.woodDark); p.box(0, i * 0.6 + 0.2, 0.7 + s * 0.45 + 0.012, 0.3, 0.12, 0.005, C.yellow || '#c79a2c'); }
+  for (let i = 0; i < n; i++) { const s = 1.2 - i * 0.12, x = (p.rnd() - 0.5) * 0.08; p.box(x, i * 0.6, 0.7, s, 0.6, s * 0.9, i % 2 ? C.oliveDark : C.crate, true); p.box(x, i * 0.6 + 0.27, 0.7, s + 0.02, 0.06, s * 0.9 + 0.02, C.woodDark); p.box(x, i * 0.6 + 0.2, 0.7 + s * 0.45 + 0.012, 0.3, 0.12, 0.005, C.yellow || '#c79a2c'); }
 } };
 const pallet = { w: 1.3, d: 1.2, h: 1.0, build(p) {
   p.box(0, 0, 0.6, 1.2, 0.14, 1.0, C.woodLight, true, 1.0);

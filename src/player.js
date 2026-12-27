@@ -870,7 +870,8 @@ export class Player extends Actor {
         }
         this.height = this.prone ? 0.8 : this.crouch ? 1.3 : 1.8;
         const vyBefore = this.vel.y, wasG = this.onGround, yBefore = this.pos.y;
-        g.physics.moveCharacter(this, dt); if (this.onGround && wasG) { const up = this.pos.y - yBefore; if (Math.abs(up) > 0.05 + Math.hypot(this.vel.x, this.vel.z) * dt && Math.abs(up) < 0.6) this.hop = clamp((this.hop || 0) - up, -0.6, 0.6); } // up or down a step: the view follows in its own time if (this.prone && this.model.flatK > 0.5) clearFlat(this, dt, g.physics);
+        g.physics.moveCharacter(this, dt); if (this.onGround && wasG) { const up = this.pos.y - yBefore; if (Math.abs(up) > 0.05 + Math.hypot(this.vel.x, this.vel.z) * dt && Math.abs(up) < 0.6) this.hop = clamp((this.hop || 0) - up, -0.6, 0.6); } // up or down a step: the view follows in its own time
+        if (this.prone && this.model.flatK > 0.5) clearFlat(this, dt, g.physics);
         if (this.onGround && !wasG) {
           if (vyBefore < -15) this.takeRaw(Math.round((-vyBefore - 15) * 7), 'fall');
           if (vyBefore < -8) g.campaign.noise(this.pos, 10);

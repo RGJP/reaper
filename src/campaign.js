@@ -603,8 +603,8 @@ export class Campaign {
   reset(b) {
     const g = this.g, p = b.poi, G = b.group; g.wreckage.reset(p);
     for (const t of b.tasks) {
-      const was = t.done; t.done = t.armed = t.stolen = false; t.left = undefined;
-      if (t.kind === 'heli') this.newHeli(t); else if (was && t.restore) t.restore();
+      t.done = t.armed = t.stolen = false; t.left = undefined;
+      if (t.kind === 'heli') this.newHeli(t); else if (t.restore) t.restore(); // (half done as well: two beacons of three, a valve)
     }
     b.cleared = false; if (b.ride) this.newHeli(b.ride);
     for (const q of this.c4.list) if (!q.v && !q.host && Math.hypot(q.pos.x - p.x, q.pos.z - p.z) < p.half + 30 && !g.physics.raycast(_v.copy(q.pos).addScaledVector(q.n, 0.1), _d.copy(q.n).negate(), 0.3)) this.c4.drop(q); // (it was on a wreck that is gone)
@@ -717,7 +717,7 @@ export class Campaign {
   // works on it for a while, the power comes back; drop him first and it stays off until someone else goes.
   cutPower(gn) {
     const g = this.g, p = gn.poi; if (p.power === false) return;
-    p.power = false; p.powerGen = gn; p.fixer = null; p.fixAt = g.time + 4 + Math.random() * 3; p.fixT = 0;
+    p.power = false; p.powerGen = gn; p.fixer = null; p.fixAt = g.time + 4 + Math.random() * 3; p.fixT = 0; p.called = false;
     this.setPower(p, false);
     g.audio.charge('switch', new THREE.Vector3(gn.x, gn.y + 1, gn.z), 1); // the breaker thrown
     this.noise(new THREE.Vector3(gn.x, gn.y, gn.z), 6);
@@ -812,6 +812,7 @@ export class Campaign {
     }
     const tag = !!(job && job.t && job.t.kind === 'track'), wheel = !!(job && job.t && job.t.kind === 'flood'), cut = !!(job && job.t && job.t.kind === 'rescue'), open = !!(job && job.t && job.t.kind === 'sample'); // with the bolt cutters; the case with the vials
     if (!job) { if (this.hold) g.hud.progress(null); this.hold = 0; this.holdTask = null; return false; }
+    { const o = job.t || job.gen || job.camp; if (this.holdOf !== o) { this.holdOf = o; this.hold = 0; } } // (each is held for from the start)
     if (job.t && !wheel && this.hold > 0) pl.task = { kind: job.t.plant ? 'plant' : cut ? 'cut' : tag ? 'tag' : open ? 'case' : 'phone', t: Math.min(1, this.hold / job.time), time: this.hold, box: open ? g.world.lab.kit : null };
     g.hud.prompt(`<b>Hold E</b> ${job.label}`);
     if (!input.down('KeyE')) { if (this.hold) g.hud.progress(null); this.hold = 0; this.holdTask = null; return true; }
@@ -1187,8 +1188,8 @@ export class Campaign {
       if (f.t <= 0 || f.taken) {
         f.m.removeFromParent(); this.frags.splice(i, 1); this.dropOrb(f);
         if (f.coin || f.wet && f.kind && f.kind !== 'frag') continue; // (the men's own have no kind)
-        if (f.wet) { p.y = Math.max(p.y, lv); g.effects.waterspout(p, 0.4); g.audio.splash(p, 1); this.explode(p.clone(), 7, 170); }
-        else if (f.kind === 'smoke') this.smoke(p.clone()); else if (f.kind === 'flash') this.flash(p.clone()); else this.explode(p.clone(), 8, 170);
+        if (f.wet) { p.y = Math.max(p.y, lv); g.effects.waterspout(p, 0.4); g.audio.splash(p, 1); this.explode(p.clone(), 7, 170, f.enemy ? null : g.player); }
+        else if (f.kind === 'smoke') this.smoke(p.clone()); else if (f.kind === 'flash') this.flash(p.clone()); else this.explode(p.clone(), 8, 170, f.enemy ? null : g.player);
       }
     }
     for (let i = this.charges.length - 1; i >= 0; i--) {
@@ -1217,10 +1218,10 @@ export class Campaign {
     }
   }
   goUp(t, at) { const p = at.clone(); p.y += 1.5; this.explode(p, t.blast, 260); this.burning.push({ p: p.clone(), until: this.g.time + (t.hulk ? 50 : 6), slow: this.g.time + 6, t: 0 }); }
-  explode(p, radius, power) {
+  explode(p, radius, power, by = this.g.player) { // by: whose doing it is (nobody's: a grenade of their own)
     const g = this.g;
     g.effects.explosion(p, radius / 8); g.audio.explosion(p);
-    this.traffic.blast(p, radius);
+    this.traffic.blast(p, radius, by);
     for (const h of this.helis || []) h.blast(p, radius, power);
     this.noise(p, 140, true); const from = p.clone(); from.y += 0.15; // (clear of the floor it lies on, or that would not count as something in between)
     for (const a of g.actors) {
@@ -1230,7 +1231,7 @@ export class Campaign {
       _d.copy(_o).sub(p).divideScalar(d || 1);
       if (d > 1 && g.physics.raycast(from, _d.copy(_o).sub(from).normalize(), d - 0.3, seeThrough, false)) continue; // something solid in between
       const dmg = Math.round(power * (1 - d / radius) ** 1.2);
-      if (a.isPlayer) a.takeRaw(Math.min(90, dmg), 'blast'); else a.takeDamage(dmg, g.player, false, p, 'blast');
+      if (a.isPlayer) a.takeRaw(Math.min(90, dmg), 'blast'); else a.takeDamage(dmg, by, false, p, 'blast');
     }
     const d = g.player.pos.distanceTo(p); if (d < 45) g.player.shakeT = Math.max(g.player.shakeT, 0.45 * (1 - d / 45));
     // close enough and the blast rings the ears and blurs the eyes for a while

@@ -1047,7 +1047,7 @@ class Game {
     if (this.nvg || this.optic === 'thermal') this.opticLight();
     this.world.setSkyHorizon(fog.color);
     this.weather.update(dt, cam, this.world.biomeAt(cam.x, cam.z), this.post.tall, wx ? wx.rain : 0, this.world.dry || (this.world.dry = [...this.world.houses, ...(this.world.covers || [])]), clamp((this.world.coastAt(cam.x, cam.z) - 4) / 14, 0, 1) * clamp(1 - (cam.y - this.world.heightAt(cam.x, cam.z) - 14) / 16, 0, 1), this.world.ashore(cam.x, cam.z)); this.weather.see(this.optic, !!(this.tod && this.tod.night));
-    { const b = this.ownBoat; if (!(b && b.rider)) this.wake.update(dt, this, null, 0); } // (what is left of it fades)
+    { const b = this.player && this.player.ride; if (!(b && b.boat && !b.dead)) this.wake.update(dt, this, null, 0); } // (what is left of it fades; under way, whichever boat it is sees to it itself: boat.js)
     if (this.player && this.player.under) this.weather.hide(); // (no rain, snow or falling leaves under water)
     // rain hiss (audio.setRain) is off for now: the white noise sounded bad
   }

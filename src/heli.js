@@ -124,7 +124,7 @@ export class Helicopter {
     s.matrixWorld.decompose(model.root.position, model.root.quaternion, _sc);
     model.body.rotation.set(0, 0, 0);
   }
-  dispose() { this.unpark(); if (this.left) { this.left.remove(); this.left = null; } this.mesh.root.removeFromParent(); this.mesh.root.traverse((o) => o.geometry && o.geometry.dispose()); /* (what others share comes back by itself) */ if (this.crew) this.crew.root.removeFromParent(); }
+  dispose() { this.unpark(); if (this.left) { this.left.remove(); this.left = null; } this.mesh.root.removeFromParent(); this.mesh.root.traverse((o) => o.geometry && o.geometry.dispose()); /* (what others share comes back by itself) */ if (this.crew) { this.crew.root.removeFromParent(); this.crew.skin.skeleton.dispose(); this.crew = null; } }
   // An enemy machine has its own pilot at the controls, posed only when someone is near enough to see him.
   poseCrew(dt) {
     const near = !this.rider && !this.shattered && !this.dead && this.ai && this.ai.phase !== 'crew' && this.mesh.root.visible && this.game.camera.position.distanceToSquared(this.pos) < 160 * 160;

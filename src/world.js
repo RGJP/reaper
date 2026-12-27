@@ -1403,7 +1403,7 @@ export class World {
     for (const s of [-1, 1]) { this.fbox(f, 0, fy, s * (d / 2 + 0.02), w + 0.04, 0.35, 0.04, M.stone, false); this.fbox(f, s * (w / 2 + 0.02), fy, 0, 0.04, 0.35, d, M.stone, false); }
     if (!flat) {
       const a = o.pitch || 0.55, half = d / 2 + 0.5, rise = half * Math.tan(a);
-      for (const s of [-1, 1]) this.fbox(f, 0, fy + H + 0.12, s * half, w + 0.84, 0.24, 0.06, M.trim, false);
+      for (const s of [-1, 1]) this.fbox(f, 0, fy + H + 0.12, s * half, w + 0.84, 0.24, 0.084, M.trim, false); // (in front of the roof's sloping edge all the way up: any thinner and the two cross just under the tiles, a line that sparkles from afar)
       this.fbox(f, 0, fy + H + 0.32 + rise, 0, w + 0.86, 0.12, 0.3, M.trim, false);
     } else for (const s of [-1, 1]) { this.fbox(f, 0, fy + H + 0.52, s * (d / 2 + 0.22), w + 0.5, 0.18, 0.08, M.trim, false); this.fbox(f, s * (w / 2 + 0.22), fy + H + 0.52, 0, 0.08, 0.18, d + 0.5, M.trim, false); }
     // (hung on the left as he comes in: the camera looks over his right shoulder, and on that side it hid half the room)

@@ -341,7 +341,7 @@ export class Physics {
   // a man lying along in the water (swim.js). Whatever is no higher than `low` is not in his way.
   clearBall(p, r, low = -Infinity) {
     for (const c of this.query(p.x - r, p.z - r, p.x + r, p.z + r)) {
-      if (!c.alive || c.minY >= p.y + r || c.maxY <= p.y - r || c.maxY <= low) continue;
+      if (!c.alive || c.minY >= p.y + r || c.maxY <= p.y - r || c.maxY <= low + (c.tread ? 1.1 - STEP : 0)) continue; // (nor are the next treads up)
       if (c.type === 'rock') { const b = this._ball || (this._ball = { pos: null, radius: 0 }); b.pos = p; b.radius = r; this._offRock(c, b, Math.max(low, p.y - r), p.y + r); continue; }
       if (c.type === 'cyl') {
         const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz) || 1e-4, y = clamp(p.y, c.minY, c.maxY), dy = p.y - y, out = d - c.r;
