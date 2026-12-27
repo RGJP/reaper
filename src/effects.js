@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { SHINE } from './look.js';
 import { noiseMap } from './surface.js';
 import { printMesh } from './bootprint.js';
+import { Splashes } from './splash.js';
 
 const _d = new THREE.Vector3(), _s = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1), _one = new THREE.Vector3(1, 1, 1), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(); const _e0 = new THREE.Euler();
 const _sv = new THREE.Vector3(), _ss = new THREE.Vector3(), _tc = new THREE.Color(), _tc2 = new THREE.Color();
@@ -116,6 +117,8 @@ export class Effects {
         }`,
     }));
     this.puffs.frustumCulled = false; this.puffs.visible = false; this.puffs.renderOrder = 60; scene.add(this.puffs);
+
+    this.water = new Splashes(scene); // (water struck: splash.js)
 
     // bullet holes
     const hg = new THREE.CircleGeometry(0.035, 7), H = 60;
@@ -256,9 +259,10 @@ export class Effects {
   // veil of dust that rolls outward. All of it is to be seen through, so that he never loses what he fires at. Over water it is spray.
   strafe(at, normal, color, wet) {
     const R = () => Math.random() - 0.5, n = this.hail = (this.hail || 0) + 1, c = _tc.setHex(color).multiplyScalar(0.85 + Math.random() * 0.3).getHex();
-    for (let i = 0; i < 11; i++) {
-      const p = this.particles[this.pi++ % this.particles.length], clod = !wet && i < 3; p.pos.copy(at); p.vel.set(R() * 11, (clod ? 7 : 4) + Math.random() * (clod ? 9 : 13), R() * 11).addScaledVector(normal, 3); p.grav = 15;
-      p.color.setHex(color).multiplyScalar(wet ? 1 : 0.35 + Math.random() * 0.5); p.size = clod ? 3.5 + Math.random() * 3.5 : 1 + Math.random() * 1.6; p.life = p.max = 0.7 + Math.random() * 0.7;
+    if (wet) this.water.add(at.x, at.y, at.z, 2 + Math.random() * 1.6, { ring: 1.3 });
+    else for (let i = 0; i < 11; i++) {
+      const p = this.particles[this.pi++ % this.particles.length], clod = i < 3; p.pos.copy(at); p.vel.set(R() * 11, (clod ? 7 : 4) + Math.random() * (clod ? 9 : 13), R() * 11).addScaledVector(normal, 3); p.grav = 15;
+      p.color.setHex(color).multiplyScalar(0.35 + Math.random() * 0.5); p.size = clod ? 3.5 + Math.random() * 3.5 : 1 + Math.random() * 1.6; p.life = p.max = 0.7 + Math.random() * 0.7;
     }
     if (n % 2) { // the jet: earth, darker than the dust that comes off it
       const s = this.thick(at.x + R(), at.y + 0.3, at.z + R(), c, wet ? 0.9 + Math.random() * 0.8 : 2 + Math.random() * 1.4, wet ? 0.7 + Math.random() * 0.45 : 0.9 + Math.random() * 0.5); if (!wet) s.color.multiplyScalar(0.45 + Math.random() * 0.3);
@@ -284,7 +288,7 @@ export class Effects {
     const R = () => Math.random() - 0.5;
     for (let i = 0; i < 34; i++) { const u = i / 34, s = this.soften(at.x + R() * 2.5 * k, at.y + 0.4, at.z + R() * 2.5 * k, i % 3 ? 0xdfe8ea : 0xb9c8cc, (2.2 + Math.random() * 1.8) * k, 2 + Math.random() * 1.4); s.vel.set(R() * 7 * k, (6 + 30 * u) * k, R() * 7 * k); s.grow = 2.1; s.alpha = 0.7; s.rise = -8; s.drag = 1.1; }
     for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283, s = this.soften(at.x + Math.cos(a) * 2 * k, at.y + 0.2, at.z + Math.sin(a) * 2 * k, 0xe6eef0, 2.2 * k, 1.5 + Math.random() * 0.6); s.vel.set(Math.cos(a) * 16 * k, 1.5 + Math.random() * 2, Math.sin(a) * 16 * k); s.grow = 2.2; s.alpha = 0.6; s.rise = -1; s.drag = 2.2; }
-    for (let i = 0; i < 70; i++) { const p = this.particles[this.pi++ % this.particles.length], a = Math.random() * 6.283, v = 3 + Math.random() * 11; p.pos.copy(at); p.vel.set(Math.cos(a) * v * k, 8 + Math.random() * 18, Math.sin(a) * v * k); p.color.setHex(0xcfdadd); p.size = 0.6 + Math.random() * 1.2; p.life = p.max = 1.4 + Math.random() * 1.2; p.grav = 13; }
+    for (let i = 0; i < 5; i++) this.water.add(at.x + R() * 2 * k, at.y, at.z + R() * 2 * k, (9 + Math.random() * 6) * Math.sqrt(k), { jet: i ? 0.6 : 1, out: 1.6, ring: i ? 0.01 : 4 });
   }
   smoke(at) {
     const R = () => Math.random() - 0.5, ember = Math.random() < 0.15;
@@ -373,7 +377,7 @@ export class Effects {
     this.casM.instanceMatrix.needsUpdate = true; if (!any) this.casM.count = 0; else this.casM.count = n;
   }
   update(dt) {
-    this.updateMags(dt); this.updatePools(dt); this.updateCasings(dt); this.updatePrints(dt);
+    this.water.update(dt, this.light ?? 1); this.updateMags(dt); this.updatePools(dt); this.updateCasings(dt); this.updatePrints(dt);
     const SPEED = 520, MAX_LIFE = 2; // a tracer can never live longer than 2 seconds
     for (const tr of this.tracers) {
       if (!tr.active) continue;
@@ -457,23 +461,15 @@ export class Effects {
   // A round striking something: what flies off depends on what it is.
   // A body going into the water or coming out of it: drops thrown out low all round him, no spout. k: 0 a step in, 1 a fall
   wallow(at, k) {
-    for (let i = 0, n = 14 + k * 20; i < n; i++) {
-      const p = this.particles[this.pi++ % this.particles.length], a = Math.random() * 6.283, r = 0.22 + Math.random() * 0.2, v = 0.7 + Math.random() * (0.7 + k * 1.4);
-      p.pos.set(at.x + Math.cos(a) * r, at.y + 0.02, at.z + Math.sin(a) * r); p.vel.set(Math.cos(a) * v, 0.8 + Math.random() * (0.9 + k * 1.8), Math.sin(a) * v);
-      p.grav = 9.8; p.color.setHex(0xc4d0d3).multiplyScalar(0.8 + Math.random() * 0.3); p.life = p.max = 0.3 + Math.random() * 0.2 + k * 0.2; p.size = 0.5 + Math.random() * 0.45;
-    }
+    for (let i = 0; i < 4; i++) { const a = i * 2.09 + Math.random(), r = i ? 0.26 : 0; this.water.add(at.x + Math.cos(a) * r, at.y, at.z + Math.sin(a) * r, 0.14 + k * 0.4, { jet: 0, out: 3.4, ring: i ? 0.01 : 1 + k }); }
   }
   // surf: 'metal' | 'wood' | 'cloth' | 'water' | 'ground' | 'snow' | anything else (stone, concrete)
   // tint: the colour of the ground there, for dirt, sand and snow
   impact(pos, normal, surf, tint) {
     const R = () => Math.random() - 0.5;
-    if (surf === 'water') { // a white spout and a little mist, no hole
-      for (let i = 0; i < 20; i++) {
-        const p = this.particles[this.pi++ % this.particles.length];
-        p.pos.copy(pos); p.grav = 12; p.color.setHex(0xe8eef0).multiplyScalar(0.9 + Math.random() * 0.25);
-        p.vel.set(R() * 1.3, 4 + Math.random() * 4.5, R() * 1.3); p.life = p.max = 0.6 + Math.random() * 0.35; p.size = 0.6 + Math.random() * 0.8;
-      }
-      for (let i = 0; i < 4; i++) { const s = this.soften(pos.x + R() * 0.2, pos.y + 0.15 + i * 0.35, pos.z + R() * 0.2, 0xe3eaec, 0.18 + i * 0.04, 0.6 + i * 0.15); s.vel.set(R() * 0.4, 1.6 + i * 0.5, R() * 0.4); s.grow = 2.4; s.alpha = 0.55; }
+    if (surf === 'water') { // a thin white jet, drops and a ring of foam, a breath of mist; no hole
+      const k = 0.75 + Math.random() * 0.6; this.water.add(pos.x, pos.y, pos.z, k);
+      for (let i = 0; i < 2; i++) { const s = this.soften(pos.x, pos.y + 0.12 + i * 0.3, pos.z, 0xe3eaec, 0.16 + i * 0.05, 0.5 + i * 0.2); s.vel.set(R() * 0.4, 1.2 + i * 0.8, R() * 0.4); s.grow = 2.6; s.alpha = 0.2; }
       return;
     }
     if (surf === 'metal') {
