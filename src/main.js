@@ -358,7 +358,7 @@ class Game {
     pace.early(); await this.world.populate(this.physics, pace); pace.early(); if (this.save.seed !== ISLAND) this.rng = mulberry32(this.save.seed);
     if (BAKING) { const { bake } = await import('./islebake.js'); await bake(this.world).then(() => console.log('BAKE done'), (e) => console.log('BAKE failed ' + e.stack)); return; }
     await pace.step('supplies', 'Stocking supplies');
-    this.effects = new Effects(this.scene); this.effects.ground = (x, z, y) => this.physics.groundAt(x, z, y + 0.5, 0.05); this.debris = new Debris(this); this.wreckage = new Wreckage(this);
+    this.effects = new Effects(this.scene); this.effects.ground = (x, z, y) => this.physics.groundAt(x, z, y + 0.5, 0.05); this.effects.sea = (x, z, y) => this.world.waterLevel(x, z, y); this.debris = new Debris(this); this.wreckage = new Wreckage(this);
     // a blast close by is felt: harder and longer the nearer it is, nothing past 45 m
     this.effects.onBoom = (at, k) => { if (this.campaign && this.campaign.lights) this.campaign.lights.blast(at, k); const d = at.distanceTo(this.player.pos); if (d < 45) { const f = 1 - d / 45; buzz([Math.round(40 + 160 * f * Math.min(1.5, k)), 40, Math.round(30 + 90 * f)], { gap: 0.15, kind: 'boom', pri: 2 }); } };
     this.audio = new Audio(); this.audio.game = this;

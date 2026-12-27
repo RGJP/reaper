@@ -202,10 +202,18 @@ export class ViewModel {
     this.ejectIn = 0.02;
   }
   eject(gun) {
+    if (this.g.player.under) return this.sink(gun);
     const c = this.cases[this.ci++ % this.cases.length];
     c.m.position.copy(gun.pivot.localToWorld(_a.set(...gun.spec.port)));
     c.v.set(1.5 + Math.random() * 0.6, 0.8 + Math.random() * 0.5, -0.15 - Math.random() * 0.25); c.t = 0.4; // out to the right and a little forward, never into the eye
     c.m.visible = true;
+  }
+
+  // Under water it does not fly out of the picture but hangs there and sinks: a real one, out in the world, from where the port is seen.
+  sink(gun) {
+    const g = this.g, cam = g.camera, c = g.effects.brass(), R = Math.random, p = gun.pivot.localToWorld(_a.set(...gun.spec.port)), k = Math.tan(cam.fov * Math.PI / 360) / Math.tan(this.cam.fov * Math.PI / 360);
+    c.p.set(p.x * k, p.y * k, p.z).applyMatrix4(cam.matrixWorld);
+    c.v.set(1.5 + R() * 0.6, 0.8 + R() * 0.5, -0.4 - R() * 0.3).applyQuaternion(cam.quaternion).addScaledVector(g.player.vel, 0.6); c.sea = g.player.level ?? 1e9;
   }
 
   update(dt, input) {
@@ -281,7 +289,7 @@ export class ViewModel {
     if (this.ejectIn >= 0) { this.ejectIn -= dt; if (this.ejectIn < 0) { this.ejectIn = -1; this.eject(gun); } }
     for (const c of this.cases) {
       if (c.t <= 0) { c.m.visible = false; continue; }
-      c.t -= dt; c.v.y -= 6 * dt; if (pl.under) c.v.multiplyScalar(Math.exp(-9 * dt)); c.m.position.addScaledVector(c.v, dt); c.m.rotation.x += dt * 14; c.m.rotation.y += dt * 9;
+      c.t -= dt; c.v.y -= 6 * dt; c.m.position.addScaledVector(c.v, dt); c.m.rotation.x += dt * 14; c.m.rotation.y += dt * 9;
     }
   }
 

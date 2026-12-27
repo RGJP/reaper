@@ -222,7 +222,7 @@ export function fireWeapon(game, shooter, origin, dir, item, opts = {}) {
   if (!flyRound(game, r, FIRST)) { if (rounds.length < 300) rounds.push(r); }
   if (gunVisible && !shooter.suppressed) game.effects.flash(shooter, def.scoped ? 1.35 : 1); // a suppressor shows no flame
   if (seen && !shooter.suppressed && game.tod && game.tod.night && game.campaign) game.campaign.muzzleLight(_muz); // lights the dark
-  if (gunVisible && !r.wet && !def.scoped && origin.distanceToSquared(game.camera.position) < 40 * 40) game.effects.casing(_muz, _fd, shooter); // the brass
+  if (gunVisible && !def.scoped && origin.distanceToSquared(game.camera.position) < 40 * 40) game.effects.casing(_muz, _fd, shooter); // the brass
   // every enemy has one of four real guns, his own for as long as he lives, dealt out in turn so that men side by side
   // differ; a marksman's is always the big rifle
   const voice = shooter.isPlayer || shooter.mate ? item.id : item.id === 'sniper' ? 'e_rifle' : (shooter.gunVoice || (shooter.gunVoice = VOICES[(dealt++) % VOICES.length]));

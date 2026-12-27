@@ -228,7 +228,7 @@ export class Effects {
     if (this.mags.length >= 12) { const o = this.mags.shift(); o.m.removeFromParent(); }
     const m = new THREE.Mesh(d.geo, d.mat); m.position.copy(d.pos); m.quaternion.copy(d.quat); m.scale.setScalar(d.scale); m.castShadow = true;
     this.scene.add(m);
-    this.mags.push({ m, v: new THREE.Vector3((Math.random() - 0.5) * 0.4, -0.6, (Math.random() - 0.5) * 0.4), spin: new THREE.Vector3((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 6), floor, t: 0, rest: false, bounced: false });
+    this.mags.push({ m, v: new THREE.Vector3((Math.random() - 0.5) * 0.4, -0.6, (Math.random() - 0.5) * 0.4), spin: new THREE.Vector3((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 6), floor, sea: this.sea ? this.sea(d.pos.x, d.pos.z, d.pos.y) : -1e9, t: 0, rest: false, bounced: false });
   }
   hole(pos, normal) {
     if (Math.abs(normal.y) > 0.97 && Math.random() < 0.5) return;
@@ -281,27 +281,34 @@ export class Effects {
     for (const o of this.mags || []) {
       o.t += dt;
       if (o.rest) continue;
-      o.v.y -= 14 * dt; o.m.position.addScaledVector(o.v, dt);
+      if (o.m.position.y < o.sea) { if (!o.wet) { o.wet = true; o.spin.multiplyScalar(0.3); } o.v.multiplyScalar(Math.exp(-6 * dt)); o.v.y -= 5.4 * dt; } else o.v.y -= 14 * dt; // (it sinks at a walking pace)
+      o.m.position.addScaledVector(o.v, dt);
       o.m.rotation.x += o.spin.x * dt; o.m.rotation.y += o.spin.y * dt; o.m.rotation.z += o.spin.z * dt;
       if (o.m.position.y <= o.floor + 0.025) {
         o.m.position.y = o.floor + 0.025;
         if (!o.bounced && o.v.y < -2) { o.bounced = true; o.v.multiplyScalar(0.25); o.v.y = -o.v.y; o.spin.multiplyScalar(0.4); }
-        else { o.rest = true; o.m.rotation.set(0, o.m.rotation.y, Math.PI / 2); o.m.position.y = o.floor + 0.022; } // flat on its side
+        else { o.rest = true; o.m.rotation.set(0, o.m.rotation.y, Math.PI / 2); o.m.position.y = o.floor + 0.022; if (o.wet) o.t = 0; } // flat on its side
       }
     }
-    if (this.mags) for (let i = this.mags.length - 1; i >= 0; i--) if (this.mags[i].t > 60) { this.mags[i].m.removeFromParent(); this.mags.splice(i, 1); }
+    if (this.mags) for (let i = this.mags.length - 1; i >= 0; i--) if (this.mags[i].t > (this.mags[i].wet && !this.mags[i].rest ? 150 : 60)) { this.mags[i].m.removeFromParent(); this.mags.splice(i, 1); }
   }
   // One case out of the port: up and to the right, a little back, spinning. Only for guns that eject at the shot.
   casing(muz, dir, shooter) {
-    const right = _sv.set(dir.z, 0, -dir.x).normalize(), r = Math.random;
-    const c = this.cas[this.casI] || (this.cas[this.casI] = { p: new THREE.Vector3(), v: new THREE.Vector3(), q: new THREE.Quaternion(), ax: new THREE.Vector3(), w: 0, rest: false, t: 0 });
-    this.casI = (this.casI + 1) % 56;
+    const right = _sv.set(dir.z, 0, -dir.x).normalize(), r = Math.random, c = this.brass();
     c.p.copy(muz).addScaledVector(dir, -0.36).addScaledVector(right, 0.045); c.p.y -= 0.035;
     c.v.copy(right).multiplyScalar(1.7 + r() * 0.9).addScaledVector(dir, -(0.2 + r() * 0.5)); c.v.y += 1.3 + r() * 0.9;
     if (shooter && shooter.vel) c.v.addScaledVector(shooter.vel, 0.6);
+    c.sea = this.sea ? this.sea(c.p.x, c.p.z, c.p.y) : -1e9;
+  }
+  // The next one of the pool, for whoever throws it to place (p, v, and sea: how high the water stands there).
+  brass() {
+    const r = Math.random, c = this.cas[this.casI] || (this.cas[this.casI] = { p: new THREE.Vector3(), v: new THREE.Vector3(), q: new THREE.Quaternion(), ax: new THREE.Vector3(), w: 0, rest: false, t: 0 });
+    this.casI = (this.casI + 1) % 56;
     c.q.setFromEuler(_e0.set(r() * 6, r() * 6, r() * 6)); c.ax.set(r() - 0.5, r() - 0.5, r() - 0.5).normalize(); c.w = 14 + r() * 18;
     c.rest = false; c.t = 0; c.bounced = false; c.live = true;
+    c.wet = false; c.sea = -1e9; c.gy = null; c.gt = 0;
     if (this.casM.count < 56) this.casM.count = Math.max(this.casM.count, this.cas.length);
+    return c;
   }
   // One boot print: newest last in this.prints (by n, the order they were made, so a trail can be followed)
   // side: 1 the right boot, -1 the left; nx, ny, nz: the way the ground faces there
@@ -334,15 +341,17 @@ export class Effects {
       const c = this.cas[i]; if (!c.live) { _m.makeScale(0, 0, 0); this.casM.setMatrixAt(i, _m); continue; }
       c.t += dt; any = true;
       if (!c.rest) {
-        c.v.y -= 9.8 * dt; c.p.addScaledVector(c.v, dt);
-        c.q.premultiply(_q.setFromAxisAngle(c.ax, c.w * dt));
-        const gy = this.ground ? this.ground(c.p.x, c.p.z, c.p.y) : -1e9;
+        if (c.p.y < c.sea) { // in water it is stopped within a hand's breadth, and sinks from there, turning over slowly, however deep it is
+          c.wet = true; const k = Math.exp(-9 * dt); c.v.multiplyScalar(k); c.v.y -= 5.4 * dt; c.w += (2.2 - c.w) * (1 - Math.exp(-3 * dt)); c.p.x += Math.sin(c.t * 2.1 + c.ax.x * 9) * 0.035 * dt; c.p.z += Math.cos(c.t * 1.7 + c.ax.z * 9) * 0.035 * dt;
+        } else c.v.y -= 9.8 * dt;
+        c.p.addScaledVector(c.v, dt); c.q.premultiply(_q.setFromAxisAngle(c.ax, c.w * dt));
+        if (!c.wet || c.gy === null || (c.gt -= dt) <= 0) { c.gy = this.ground ? this.ground(c.p.x, c.p.z, c.p.y) : -1e9; c.gt = 0.4; } const gy = c.gy;
         if (c.p.y <= gy + 0.006) {
           c.p.y = gy + 0.006;
           if (!c.bounced && c.v.y < -1.2) { c.bounced = true; c.v.y *= -0.38; c.v.x *= 0.5; c.v.z *= 0.5; c.w *= 0.5; this.onCasing && this.onCasing(c.p); }
-          else { c.rest = true; c.q.setFromEuler(_e0.set(0, Math.random() * 6.28, 0)); c.p.y = gy + 0.006; }
+          else { c.rest = true; c.q.setFromEuler(_e0.set(0, Math.random() * 6.28, 0)); c.p.y = gy + 0.006; if (c.wet) c.t = 0; }
         }
-        if (c.t > 6) c.live = false; // never landed (fell off the world)
+        if (c.t > (c.wet ? 150 : 6)) c.live = false; // never landed (fell off the world)
       } else if (c.t > 40) c.live = false;
       const k = c.rest && c.t > 36 ? Math.max(0, (40 - c.t) / 4) : 1; // shrinks away at the end
       _m.compose(c.p, c.q, _ss.set(k, k, k)); this.casM.setMatrixAt(i, _m);

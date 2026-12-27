@@ -19,7 +19,7 @@ const LOOP = [
   [363, -884], [388, -822], [415, -776], [439, -729], [463, -690], [492, -664], [531, -652], [581, -652], [626, -640], [659, -614], [671, -568], [678, -521],
   [673, -469], [696, -438], [723, -411], [748, -380], [770, -348], [821, -326], [847, -291], [844, -247], [822, -201], [803, -158], [806, -120], [820, -83],
 ];
-const BOATS = 6, CRUISE = 7.8; // m/s: 28 km/h
+const BOATS = 12, CRUISE = 7.8; // m/s: 28 km/h
 const NEAR = 460; // within this of the player they sail; beyond it they only move along the loop
 const FRESH = 260; // seconds before a boat that was lost is replaced
 const EDGE = 935, SIGHT = 450;
