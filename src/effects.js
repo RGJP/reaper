@@ -77,7 +77,7 @@ export class Effects {
 
     const pg = new THREE.TetrahedronGeometry(0.05);
     this.particles = [];
-    const N = 400;
+    const N = 640;
     for (let i = 0; i < N; i++) this.particles.push({ pos: new THREE.Vector3(), color: new THREE.Color(), size: 1, vel: new THREE.Vector3(), life: 0, max: 1 });
     // all particles are one instanced draw call
     this.bits = new THREE.InstancedMesh(pg, new THREE.MeshLambertMaterial({ color: 0xffffff }), N);
@@ -252,16 +252,21 @@ export class Effects {
     s.pos.set(x, y, z); s.vel.set(0, 0, 0); s.color.setHex(color); s.size = size; s.grow = 2; s.life = s.max = life; s.rise = 0.3; s.alpha = 0.6; s.drag = 2.5; s.roll = Math.random(); s.fire = s.hold = false;
     return s;
   }
-  // A gunship's rounds coming down, forty a second: each throws clods, every other one a jet of dirt, the rest a cloud each that
-  // swells to a dozen metres and more and hangs there, half of them dark. Over water it is all spray.
+  // A gunship's rounds coming down, forty a second: each tears clods and grit out of the ground, every other one a jet of dirt, the rest a
+  // veil of dust that rolls outward. All of it is to be seen through, so that he never loses what he fires at. Over water it is spray.
   strafe(at, normal, color, wet) {
     const R = () => Math.random() - 0.5, n = this.hail = (this.hail || 0) + 1, c = _tc.setHex(color).multiplyScalar(0.85 + Math.random() * 0.3).getHex();
-    for (let i = 0; i < 6; i++) {
-      const p = this.particles[this.pi++ % this.particles.length]; p.pos.copy(at); p.vel.set(R() * 9, 4 + Math.random() * 9, R() * 9).addScaledVector(normal, 4); p.grav = 14;
-      p.color.setHex(color).multiplyScalar(wet ? 1 : 0.4 + Math.random() * 0.4); p.size = 0.9 + Math.random() * 1.7; p.life = p.max = 0.6 + Math.random() * 0.6;
+    for (let i = 0; i < 11; i++) {
+      const p = this.particles[this.pi++ % this.particles.length], clod = !wet && i < 3; p.pos.copy(at); p.vel.set(R() * 11, (clod ? 7 : 4) + Math.random() * (clod ? 9 : 13), R() * 11).addScaledVector(normal, 3); p.grav = 15;
+      p.color.setHex(color).multiplyScalar(wet ? 1 : 0.35 + Math.random() * 0.5); p.size = clod ? 3.5 + Math.random() * 3.5 : 1 + Math.random() * 1.6; p.life = p.max = 0.7 + Math.random() * 0.7;
     }
-    if (n % 2) { const s = this.thick(at.x, at.y + 0.4, at.z, c, 1.5 + Math.random() * 0.8, 1.1 + Math.random() * 0.5); s.vel.set(R() * 5, 13 + Math.random() * 11, R() * 5).addScaledVector(normal, 6); s.grow = 4; s.alpha = 1; s.hold = true; s.drag = 2.3; s.rise = wet ? -6 : -1; }
-    else { const k = n % 8, dark = !wet && (k === 2 || k === 6), s = this.thick(at.x + R() * 3, at.y + 1.4, at.z + R() * 3, dark ? (k === 2 ? 0x3d3832 : 0x5c5145) : c, 4.7 + Math.random() * 2.6, wet ? 1.6 : 3.2 + Math.random() * 2); s.vel.set(R() * 10, 3 + Math.random() * 6, R() * 10).addScaledVector(normal, 2); s.grow = 2.8; s.alpha = dark ? 0.8 : 0.95; s.hold = true; s.drag = 1.5; s.rise = wet ? -2 : 0.7; }
+    if (n % 2) { // the jet: earth, darker than the dust that comes off it
+      const s = this.thick(at.x + R(), at.y + 0.3, at.z + R(), c, wet ? 0.9 + Math.random() * 0.8 : 2 + Math.random() * 1.4, wet ? 0.7 + Math.random() * 0.45 : 0.9 + Math.random() * 0.5); if (!wet) s.color.multiplyScalar(0.45 + Math.random() * 0.3);
+      s.vel.set(R() * 9, (wet ? 10 : 13) + Math.random() * (wet ? 13 : 17), R() * 9).addScaledVector(normal, 3); s.grow = 3.4; s.alpha = wet ? 0.4 : 0.55; s.drag = wet ? 2.8 : 2.3; s.rise = -8;
+    } else { // the veil
+      const a = Math.random() * 6.283, v = 7 + Math.random() * 9, s = this.thick(at.x + Math.cos(a) * 1.5, at.y + (wet ? 1.4 : 1.2), at.z + Math.sin(a) * 1.5, c, wet ? 2.2 + Math.random() * 1.6 : 4.6 + Math.random() * 2.8, wet ? 1 : 2 + Math.random() * 1.2); if (!wet) s.color.multiplyScalar(n % 6 ? 1.3 : 0.6);
+      s.vel.set(Math.cos(a) * v, 1 + Math.random() * (wet ? 2.5 : 4.5), Math.sin(a) * v).addScaledVector(normal, 0.8); s.grow = 3; s.alpha = wet ? 0.13 : 0.24; s.drag = wet ? 1.7 : 1.4; s.rise = 0.3;
+    }
   }
   // Fire, dirt and smoke. No light and no screen flash.
   explosion(at, k = 1) {

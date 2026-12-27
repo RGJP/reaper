@@ -212,7 +212,7 @@ export class Boat {
   }
   // The helicopter's guns: a burst of them that finds the boat and it goes up, petrol and all.
   strike(p) {
-    if (this.dead || this.game.player.ride === this || Math.hypot(p.x - this.pos.x, p.z - this.pos.z) > 2.2 || Math.abs(p.y - this.level) > 1.6 || (this.holes = (this.holes || 0) + 1) < 12) return;
+    if (this.dead || this.game.player.ride === this || Math.hypot(p.x - this.pos.x, p.z - this.pos.z) > 3 || Math.abs(p.y - this.level) > 1.6 || (this.holes = (this.holes || 0) + 1) < 12) return;
     this.holes = 0; this.wreck(p); this.game.campaign.explode(this.pos.clone().setY(this.level + 0.5), 6, 200);
   }
   // Another one is moored where it lay, once he is well away and some time has gone by.

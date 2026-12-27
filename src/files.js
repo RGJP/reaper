@@ -7,13 +7,14 @@ export const hashes = () => Object.values(FILES).map((v) => v.split('.')[0]);
 export const flow = { want: 0, got: 0, at: 0 };
 export const count = ([want, got]) => { flow.want += want; flow.got += got; flow.at = performance.now(); };
 
-let hand = null, calls = 0, quiet = 0, watch = 0; const waits = new Map(), SILENT = 90000; // SILENT: ms without one answer after which the worker is taken for dead (a phone may end it, or lose the net halfway, without a word); counted while the page runs, not while the phone is locked
+let hand = null, calls = 0, quiet = 0, idle = 0, watch = 0; const waits = new Map(), SILENT = 90000; // SILENT: ms without one answer after which the worker is taken for dead (a phone may end it, or lose the net halfway, without a word); counted while the page runs, not while the phone is locked
 const start = () => new Worker(new URL('./isleload.js', import.meta.url), { type: 'module' });
+// (with nothing to do for a while it is ended too: Safari does not give back the room that all those files took for as long as it lives)
 // All that was asked of it goes back to whoever asked (they ask again), and the next one to ask gets a new worker.
 function lose(why) { if (hand) hand.terminate(); hand = null; const L = [...waits.values()]; waits.clear(); for (const [, no] of L) no(new Error(why)); }
 function ask(q) {
   if (!hand) { hand = start(); hand.onmessage = ({ data }) => { quiet = 0; if (data.more) { count(data.more); return; } const w = waits.get(data.id); if (!w) return; waits.delete(data.id); if (data.err) w[1](new Error(data.err)); else w[0](data); }; hand.onerror = (e) => lose(e.message || 'worker'); }
-  if (!waits.size) quiet = 0; if (!watch) watch = setInterval(() => { if (!waits.size) { clearInterval(watch); watch = 0; } else if ((quiet += 5000) > SILENT) lose('no answer'); }, 5000);
+  if (!waits.size) quiet = 0; idle = 0; if (!watch) watch = setInterval(() => { if (!waits.size) { if ((idle += 5000) >= 20000) { clearInterval(watch); watch = 0; lose('idle'); } } else if ((quiet += 5000) > SILENT) lose('no answer'); }, 5000);
   return new Promise((go, no) => { const id = ++calls; waits.set(id, [go, no]); hand.postMessage({ id, ...q, url: new URL(q.url, document.baseURI).href }); });
 }
 export const fetchPart = (url) => ask({ url }); // a square of the island, unpacked

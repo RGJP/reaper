@@ -419,7 +419,7 @@ export class Player extends Actor {
     this.updateModel(dt);
     this.animState.seat = b.heli ? 'heli' : b.boat ? 'helm' : b.car ? 'car' : null;
     if (b.heli || b.car || b.boat) b.seatRider(this.model, this.animState); else placeRider(b, this.model);
-    this.updateCamera(dt);
+    this.updateCamera(dt); if (b.heli) b.shoot(dt);
     if (input.hit('KeyE') && (TOUCH || !(this.adsT > 0.4))) { // (E with the sights up is for leaning, on foot: nobody means to go over the side with it)
       if (b.heli && !b.landed && b.pos.y - g.world.floorAt(b.pos.x, b.pos.z, b.pos.y) > 2) this.bail();
       else this.dismount(); // at speed too: bailing out of a bike or a car is allowed

@@ -23,6 +23,7 @@ import { dress } from './surface.js';
 export const PILOT = { key: 'helipilot', shirt: '#5b6150', pants: '#545a4a', vest: '#3e4236', pouch: '#4b5041', shoes: '#2b2723', skin: '#b68663', hair: '#2a2119', helmet: '#3f443a' };
 const CREW_STATE = { speed: 0, back: false, crouch: false, onGround: true, mode: 'ground', pitch: 0, weapon: 'none', recoil: 0, using: false, riding: true, seat: 'heli' };
 
+const KILL = 3, HURT = 5.5; // metres from where a round of the player's guns comes down: within the one a man is dead, out to the other hurt
 const ENEMY = {
   fwd: 42, boost: 60, back: 10, side: 14, climb: 9, sink: 7, // m/s
   acc: 9, brake: 12, vacc: 7, yawRate: 1.15, spool: 6, hp: 100,
@@ -223,12 +224,12 @@ export class Helicopter {
     if (!q || !q.length) return;
     for (let i = q.length - 1; i >= 0; i--) {
       const s = q[i]; if (g.time < s.at) continue; q.splice(i, 1);
-      g.effects.hole(s.p, s.n);
+      if (!s.wet) g.effects.hole(s.p, s.n);
       if (!s.foe) { // his own: the place disappears in dust the colour of what it was
-        const W = g.world, { x, y, z } = s.p, sea = W.waterLevel(x, z), wet = sea > y + 0.1, b = W.biomeId(x, z);
-        g.effects.strafe(wet ? s.p.setY(sea) : s.p, s.n, wet ? 0xdfe8ea : y > W.heightAt(x, z) + 0.3 ? 0xa39b8f : b === 'snow' ? 0xe4eaee : b === 'desert' ? 0xb39263 : 0x7a6a50, wet);
-      } else g.effects.burst(s.p, s.n, 0x6b5d48, 7, 8);
-      if (s.foe && Math.random() < 0.35) { const d = g.effects.soften(s.p.x, s.p.y + 0.3, s.p.z, 0x75674f, 1.1 + Math.random() * 0.9, 1.4 + Math.random()); d.vel.set((Math.random() - 0.5) * 2, 2.5 + Math.random() * 3, (Math.random() - 0.5) * 2); d.grow = 2.6; d.alpha = 0.5; d.rise = 0.6; }
+        const W = g.world, { x, y, z } = s.p, wet = !!s.wet, b = W.biomeId(x, z);
+        g.effects.strafe(s.p, s.n, wet ? 0xdfe8ea : y > W.heightAt(x, z) + 0.3 ? 0xa39b8f : b === 'snow' ? 0xe4eaee : b === 'desert' ? 0xb39263 : 0x7a6a50, wet);
+      } else g.effects.burst(s.p, s.n, s.wet ? 0xcfdadd : 0x6b5d48, 7, 8);
+      if (s.foe && !s.wet && Math.random() < 0.35) { const d = g.effects.soften(s.p.x, s.p.y + 0.3, s.p.z, 0x75674f, 1.1 + Math.random() * 0.9, 1.4 + Math.random()); d.vel.set((Math.random() - 0.5) * 2, 2.5 + Math.random() * 3, (Math.random() - 0.5) * 2); d.grow = 2.6; d.alpha = 0.5; d.rise = 0.6; }
       if (s.foe) { // theirs: on the player alone, little of it, and nothing through cover
         const pl = g.player, d = Math.hypot(pl.pos.x - s.p.x, pl.pos.z - s.p.z);
         if (pl.alive && d < 7) { pl.suppr = Math.min(1, (pl.suppr || 0) + 0.06); pl.attackedAt = g.time; }
@@ -244,11 +245,17 @@ export class Helicopter {
       for (const a of g.actors) {
         if (!a.alive || a.isPlayer || a.mode !== 'ground') continue;
         const d = Math.hypot(a.pos.x - s.p.x, a.pos.z - s.p.z), dy = Math.abs(a.pos.y + 0.9 - s.p.y);
-        if (d > 2.4 || dy > 2.2) continue;
-        a.takeDamage(Math.round(30 + 55 * (1 - d / 2.4)), g.player, false, s.p, 'blast');
+        if (d > HURT || dy > 2.4 || d > 1.2 && this.shielded(s, a)) continue;
+        a.takeDamage(d < KILL ? 999 : Math.round(12 + 38 * (HURT - d) / (HURT - KILL)), g.player, false, s.p, 'blast'); // (heavy armour is no help either)
       }
       for (const b of g.campaign.vehicles) if (b.boat) b.strike(s.p);
     }
+  }
+  // Something solid between him and where the round came down, high enough to cover all of him: the wall of a house, not a crate or some sandbags.
+  shielded(s, a) {
+    const o = _v.copy(s.p).addScaledVector(s.n, 0.3); o.y += 0.9;
+    for (const up of [1.6, 0.9]) { const d = _d.set(a.pos.x, a.pos.y + (a.prone ? 0.3 : a.crouch ? up * 0.65 : up), a.pos.z).sub(o), l = d.length(); if (l < 0.5 || !this.game.physics.raycast(o, d.divideScalar(l), l - 0.35, seeThrough)) return false; }
+    return true;
   }
   // the pilot: returns the speeds wanted (m/s, along and across the nose, and up) and the heading
   think(dt, alt, lift) {
@@ -307,8 +314,8 @@ export class Helicopter {
         A.n = (A.n || 0) + 1; pl.firedOn = g.time;
         if (A.n % 5 === 0) fireWeapon(g, this.gunner, o, dir, { id: 'ar', rarity: 0, mag: 99 }, { zero: d, tracer: A.n % 15 === 0 });
         else if (A.n % 3 === 0) g.effects.tracer(o.clone(), o.clone().addScaledVector(dir, Math.min(600, d * 1.3)));
-        const h = g.physics.raycast(o, dir, 700, seeThrough);
-        if (h) (this.strikes || (this.strikes = [])).push({ p: o.clone().addScaledVector(dir, h.t), n: h.normal ? h.normal.clone() : new THREE.Vector3(0, 1, 0), at: g.time + h.t / 850, foe: A });
+        const h = this.meets(o, dir, 700);
+        if (h) (this.strikes || (this.strikes = [])).push({ p: o.clone().addScaledVector(dir, h.t), n: h.normal ? h.normal.clone() : new THREE.Vector3(0, 1, 0), wet: h.wet, at: g.time + h.t / 850, foe: A });
       }
       if (A.burst <= 0 && A.gunT <= -2.4 - Math.random() * 1.6) { A.burst = A.burstN = 35 + Math.floor(Math.random() * 20); A.gunT = 0; A.dealt = 0; }
     }
@@ -389,21 +396,10 @@ export class Helicopter {
     // the nose gun: fires where the pilot looks, in long bursts until the barrels overheat
     this.heat = Math.max(0, this.heat - dt * (this.over ? 0.22 : 0.3));
     if (this.over && this.heat <= 0.35) this.over = false;
-    this.gunT -= dt;
     // an M134: 2,400 rounds a minute of 7.62, every burst chewing up the ground where it lands
     const firing = flying && !ai && !this.landed && input.mouse.l && !this.over;
     if (firing !== !!this.firing) { this.firing = firing; g.audio.setMinigun(firing); }
     this.chew(dt);
-    if (firing && this.gunT <= 0) {
-      this.gunT = Math.max(this.gunT + 0.025, -0.05); this.heat += 0.025 / 7;
-      if (this.heat >= 1) { this.over = true; g.hud.toast('Gun overheated'); }
-      const { o, dir, far } = this.lay(true); const J = () => (Math.random() - 0.5) * 0.003; // (tight: they land on the dot)
-      dir.x += J(); dir.y += J(); dir.z += J(); dir.normalize();
-      fireWeapon(g, pl, o, dir, { id: 'ar', rarity: 0, mag: 99 }, { zero: far, tracer: (this.gunN = (this.gunN || 0) + 1) % 3 === 0 }); pl.lastShot = g.time;
-      const h = g.physics.raycast(o, dir, 900, seeThrough);
-      if (h) (this.strikes || (this.strikes = [])).push({ p: o.clone().addScaledVector(dir, h.t), n: h.normal ? h.normal.clone() : new THREE.Vector3(0, 1, 0), at: g.time + h.t / 850 });
-      if (this.gunN % 6 === 0) g.campaign.noise(pl.pos, 400, true);
-    }
     if (this.task && !this.task.done && this.rider && !this.landed && alt > 4) this.stolen();
     if (!this.task.done) this.task.pos.copy(this.pos);
 
@@ -423,11 +419,31 @@ export class Helicopter {
     if (this.rider && this.rider.isPlayer) this.readout(alt);
   }
 
+  // The trigger held: fired once the camera is where it will be drawn from this frame (player.js), so that the guns are laid on what is
+  // under the dot now, not a frame ago.
+  shoot(dt) {
+    const g = this.game, pl = g.player; this.gunT -= dt; if (!this.firing || this.dead || this.gunT > 0) return;
+    this.gunT = Math.max(this.gunT + 0.025, -0.05); this.heat += 0.025 / 7;
+    if (this.heat >= 1) { this.over = true; g.hud.toast('Gun overheated'); }
+    const { o, dir, far } = this.lay(true); const J = () => (Math.random() - 0.5) * 0.003; // (tight: they land on the dot)
+    dir.x += J(); dir.y += J(); dir.z += J(); dir.normalize();
+    fireWeapon(g, pl, o, dir, { id: 'ar', rarity: 0, mag: 99 }, { zero: far, tracer: (this.gunN = (this.gunN || 0) + 1) % 3 === 0 }); pl.lastShot = g.time;
+    const h = this.meets(o, dir, 900);
+    if (h) (this.strikes || (this.strikes = [])).push({ p: o.clone().addScaledVector(dir, h.t), n: h.normal ? h.normal.clone() : new THREE.Vector3(0, 1, 0), wet: h.wet, at: g.time + h.t / 1400 }); // (a little ahead of the round itself: turning or under way, the dot has moved on less by then)
+    if (this.gunN % 6 === 0) g.campaign.noise(pl.pos, 400, true);
+  }
+  // What a line from the air meets first: the ground and what stands on it, or the water over it (which nothing solid stands for:
+  // without this the guns were laid on the bed of the sea, and struck far beyond the dot).
+  meets(o, d, max) {
+    const W = this.game.world, h = this.game.physics.raycast(o, d, max, seeThrough); if (d.y > -1e-4) return h;
+    const t = h ? h.t : max, L = W.waterLevel(o.x + d.x * t, o.z + d.z * t), k = (o.y - L) / -d.y;
+    return L > o.y + d.y * t && k > 0 && k < t && W.waterLevel(o.x + d.x * k, o.z + d.z * k) === L ? { t: k, normal: null, wet: true } : h;
+  }
   // The gun laid on what is under the dot: from the nose to where the pilot's line of sight ends, or to the man or the machine
   // it passes over on the way (the gun sits lower than the eye, so the two lines only meet at the one distance).
   lay(foes) {
     const g = this.game, C = g.camera.position, o = _v.set(this.pos.x - Math.sin(this.yaw) * 2.2, this.pos.y + 0.95, this.pos.z - Math.cos(this.yaw) * 2.2), d = g.camera.getWorldDirection(_d);
-    const h = g.physics.raycast(_w.copy(C).addScaledVector(d, 12), d, 900, seeThrough); let t = 12 + (h ? h.t : 900); // (from beyond the helicopter: what is behind it is not in the way)
+    const h = this.meets(_w.copy(C).addScaledVector(d, 12), d, 900); let t = 12 + (h ? h.t : 900); // (from beyond the helicopter: what is behind it is not in the way)
     const near = (x, y, z, r) => { const ax = x - C.x, ay = y - C.y, az = z - C.z, k = ax * d.x + ay * d.y + az * d.z; if (k > 16 && k < t && ax * ax + ay * ay + az * az - k * k < r * r) t = k; };
     if (foes) { for (const a of g.actors) if (a.alive && !a.isPlayer && !a.mate) near(a.pos.x, a.pos.y + 0.9, a.pos.z, 1.3); for (const m of g.campaign.helis) if (m !== this && !m.dead) near(m.pos.x, m.pos.y + 1.8, m.pos.z, 3); }
     const dir = _w.copy(C).addScaledVector(d, t).sub(o), far = dir.length(); dir.divideScalar(far); return { o, dir, far };
@@ -437,7 +453,7 @@ export class Helicopter {
   dot(dt) {
     const D = this.dotAt || (this.dotAt = { x: 0, y: 0, tx: 0, ty: 0, n: 0 });
     if ((D.n = (D.n + 1) % 3) === 1) {
-      const { o, dir, far } = this.lay(false), h = this.game.physics.raycast(o, dir, far, seeThrough); D.tx = D.ty = 0;
+      const { o, dir, far } = this.lay(false), h = this.meets(o, dir, far); D.tx = D.ty = 0;
       if (h && far - h.t > Math.max(3, far * 0.06)) { const p = dir.multiplyScalar(h.t).add(o).project(this.game.camera); if (p.z < 1) { D.tx = clamp(p.x, -0.9, 0.9); D.ty = clamp(p.y, -0.9, 0.9); } }
     }
     D.x = damp(D.x, D.tx, 18, dt); D.y = damp(D.y, D.ty, 18, dt); return D;
