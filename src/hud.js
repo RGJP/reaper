@@ -182,7 +182,7 @@ export class HUD {
     if (this.hitT > 0) { this.hitT -= dt; if (this.hitT <= 0) this.el.hit.className = ''; }
     this.el.hud.classList.toggle('over', g.state === 'over' || !pl.alive);
 
-    if (!pl.rest && !(this.blackRate > 0) && this.blackV > 0) this.blackRate = 3; // the rest was cut short some other way
+    if (!pl.rest && !(pl.ship && pl.ship.dark) && !(this.blackRate > 0) && this.blackV > 0) this.blackRate = 3; // the rest was cut short some other way
     if (this.blackRate > 0) this.blackV = Math.max(0, (this.blackV || 0) - this.blackRate * dt);
     if (!this.el.black) { this.el.black = document.createElement('div'); this.el.black.id = 'blackout'; document.body.appendChild(this.el.black); }
     setStyle(this.el.black, 'opacity', String(Math.round((this.blackV || 0) * 100) / 100));

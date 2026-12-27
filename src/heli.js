@@ -21,7 +21,7 @@ import { CharacterModel } from './character.js';
 import { dress } from './surface.js';
 // the enemy's pilot, seen through the glass: flight suit, plate carrier, helmet
 export const PILOT = { key: 'helipilot', shirt: '#5b6150', pants: '#545a4a', vest: '#3e4236', pouch: '#4b5041', shoes: '#2b2723', skin: '#b68663', hair: '#2a2119', helmet: '#3f443a' };
-const CREW_STATE = { speed: 0, back: false, crouch: false, onGround: true, mode: 'ground', pitch: 0, weapon: 'none', recoil: 0, using: false, riding: true, seat: 'heli' };
+export const CREW_STATE = { speed: 0, back: false, crouch: false, onGround: true, mode: 'ground', pitch: 0, weapon: 'none', recoil: 0, using: false, riding: true, seat: 'heli' };
 
 const KILL = 3, HURT = 5.5; // metres from where a round of the player's guns comes down: within the one a man is dead, out to the other hurt
 const ENEMY = {
@@ -34,13 +34,18 @@ dress(paint('#26282a'), 'paint', { tile: 1.2 }); // rotor blades
 const burnt = dress(new THREE.MeshLambertMaterial({ color: '#2b2826' }), 'chipped', { tile: 1.6 });
 const HULKED = [[0, -0.6, 1.7, 0, 3.2], [0, 3.4, 0.6, 0, 3.2]]; // where its hulk is solid: x, z, width, , length
 const discMat = new THREE.MeshBasicMaterial({ color: '#161718', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
-let hullGeo = null, glassGeo = null;
+let hullGeo = null, glassGeo = null, benchGeo = null;
 // the canopy: tinted, a little shine, the pilot plain to see through it
 const glassMat = new THREE.MeshPhongMaterial({ color: '#7d939a', specular: '#ffffff', shininess: 90, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const _v = new THREE.Vector3(), _d = new THREE.Vector3(), _w = new THREE.Vector3();
 const _b = new THREE.Vector3(), _sc = new THREE.Vector3(); // for blast() alone, so the point it is handed is never its own scratch
 
+// the one that only carries men (ship.js), its rotors always turning
+export function benchMesh() {
+  if (!benchGeo) { const h = helicopter(undefined, undefined, false, true); h.remove(h.children.find((o) => o.userData.glass)); benchGeo = withLods(bakeGeometry(h), HULL); }
+  const m = heliMesh(); m.hull.geometry = benchGeo; m.disc.material = m.tdisc.material = discMat.clone(); m.disc.material.opacity = 0.28; for (const b of m.blades) b.visible = false; return m;
+}
 function heliMesh() {
   if (!hullGeo) { // the canopy is kept out of the bake: it is glass, to see the pilot through
     const h = helicopter(undefined, undefined, false), gl = h.children.find((o) => o.userData.glass);

@@ -381,7 +381,7 @@ export class Audio {
   // pos null: we are in it.
   // The Huey, from a recording: the rotor's beat speeds up as it spools, heavier under load, and carries a
   // long way; from inside it is everywhere at once.
-  heliRec(pos, rpm, load) {
+  heliRec(pos, rpm, load, vol = 1) {
     const c = this.ctx, t = c.currentTime;
     if (!this.hr) {
       if (rpm <= 0) return;
@@ -394,7 +394,7 @@ export class Audio {
     const h = this.hr, sp = pos ? this._spatial(pos) : null, far = sp ? 1 / (1 + sp.d / 70) : 1;
     this._to(h.s.playbackRate, Math.max(0.3, 0.55 + 0.45 * rpm + load * 0.04), t, 0.4);
     this._to(h.lp.frequency, sp ? Math.max(600, 9000 * far) : 5200 + load * 2000, t, 0.3);
-    this._to(h.g.gain, rpm > 0 ? (sp ? far * 1.1 : 0.42 + load * 0.08) * Math.min(1, rpm * 1.4) : 0, t, 0.3);
+    this._to(h.g.gain, rpm > 0 ? (sp ? far * 1.1 : 0.42 + load * 0.08) * vol * Math.min(1, rpm * 1.4) : 0, t, 0.3);
     this._to(h.pan.pan, sp ? sp.pan * 0.7 : 0, t, 0.1);
     if (rpm <= 0 && this.hr) { const o = this.hr; this.hr = null; o.s.stop(t + 1.5); }
   }
@@ -435,8 +435,8 @@ export class Audio {
       this._sample('minigun_stop', out, t, 0.7 * far, { vary: 0.03 });
     }
   }
-  setHeli(pos, rpm, load) {
-    if (this.ctx && this.has('heli_loop')) return this.heliRec(pos, rpm, load);
+  setHeli(pos, rpm, load, vol = 1) {
+    if (this.ctx && this.has('heli_loop')) return this.heliRec(pos, rpm, load, vol);
     if (!this.ctx || !SYNTH) return;
     const c = this.ctx, t = c.currentTime;
     if (!this.hl) {

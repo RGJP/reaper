@@ -16,6 +16,7 @@ import { SWIM, afloat, canDive, checkSwim, clearFlat, endSwim, moveDive, moveSwi
 import { Motorbike, BIKE_COOLDOWN, placeRider } from './vehicle.js';
 import { dress } from './surface.js';
 import { BOX, HideBox } from './box.js';
+import { DropShip, SHIP } from './ship.js';
 
 // Metres per second: a loaded soldier, but a fit one.
 const SPEED = { jog: 4.5, sprint: 7.1, crouch: 2.6, prone: 1.1, ads: 2.7, heal: 2.0 };
@@ -291,11 +292,11 @@ export class Player extends Actor {
     this.pos.set(b.pos.x - rx * 2.6, b.pos.y + 0.4, b.pos.z - rz * 2.6);
     this.vel.copy(b.vel); this.vel.x -= rx * 2.5; this.vel.z -= rz * 2.5; this.vel.y = Math.min(this.vel.y, 0);
     this.model.body.rotation.set(0, 0, 0); this.animState.riding = false; this.animState.seat = null;
-    this.onGround = false; this.chute = 'fall'; this.dropTo = null; this.chuteYaw = this.bodyYaw = this.yaw; this.chuteBank = 0;
+    this.onGround = false; this.chute = 'fall'; this.ripT = 0; this.dropTo = null; this.chuteYaw = this.bodyYaw = this.yaw; this.chuteBank = 0;
     b.abandon();
     g.audio.gear();
   }
-  // Dropped by air from the map: under an open canopy already, straight over the spot, and left alone he comes down right on it.
+  // Dropped by air from the map: a helicopter flies him in, he jumps, the canopy opens over the spot, and left alone he comes down right on it.
   airdrop(x, z) {
     const g = this.game, W = g.world, P = g.physics; this.box.off(true);
     if (this.riding) { const b = this.ride; if (b.heli && !b.landed) this.bail(); else this.dismount(); }
@@ -303,17 +304,23 @@ export class Player extends Actor {
     this.finisher = this.climb = this.vault = this.rest = this.task = null; this.coinAim = this.fragAim = false; this.reloadT = this.useT = this.adsT = this.touchT = 0;
     // (a roof will do to land on; not a tree, a rock or the top of a wall: then it is the open ground right beside it)
     const c = P.blockedAt(x, z, W.floorAt(x, z), 0.4); if (c && (c.type !== 'box' || Math.min(c.maxX - c.minX, c.maxZ - c.minZ) < 1.5)) ({ x, z } = g.campaign.openGround({ x, z }));
-    // straight over the very spot, to the metre: where he asked to be is where the map shows him, and where he lands
-    this.dropTo = { x, z }; this.pos.set(x, Math.max(P.groundAt(x, z, 1e4), W.waterLevel(x, z)) + 200, z); this.yaw = this.bodyYaw = this.chuteYaw = Math.atan2(x, z); this.vel.set(0, -5, 0);
-    this.pitch = -0.35; // (looking inland, and down)
-    this.mode = 'ground'; this.onGround = false; this.crouch = this.prone = false; this.chute = 'open'; this.chuteT = 2; this.chuteBank = this.chutePitch = this.turnT = 0;
-    g.audio.setEngine(0, 0); g.audio.chute(); g.hud.blackout(1); g.hud.unblack(0.9); // (out of the dark, while the ground there is brought in)
+    // onto the very spot, to the metre: where he asked to be is where the map shows him, and where he lands
+    this.dropTo = { x, z }; this.yaw = this.chuteYaw = Math.atan2(x, z); this.vel.set(0, 0, 0); this.pitch = -0.16; // (looking inland)
+    const S = this.ship || (this.ship = new DropShip(g)); S.start(x, z, Math.max(P.groundAt(x, z, 1e4), W.waterLevel(x, z)), this.yaw + 0.6); S.seat(this.pos); this.bodyYaw = S.out; this.lag.set(0, 0, 0); this.skyCam = 7.5;
+    this.mode = 'ground'; this.onGround = false; this.crouch = this.prone = false; this.chute = 'lift'; this.ripT = 0; this.chuteT = 0; this.chuteBank = this.chutePitch = this.turnT = 0; if (this.canopy) this.canopy.visible = false;
+    g.audio.setEngine(0, 0); g.hud.prompt(null); g.hud.blackout(1); // (rotors in the dark first, while the ground there is brought in)
+  }
+  // Sat on the helicopter's bench, until he pushes off (ship.js)
+  updateLift() {
+    const g = this.game, S = this.ship; if (S.dark) g.hud.blackout(1); else if (this.ripT === 0) { this.ripT = -1; g.hud.unblack(0.8); }
+    S.seat(this.pos); this.vel.set(0, 0, 0); this.onGround = false; g.audio.setWind(0.35);
+    if (S.ready) { S.push(this.vel); this.chute = 'fall'; this.ripT = SHIP.rip; g.audio.gear(); g.audio.cloth(); }
   }
   // Free fall, belly to earth, tracking where you look; then under a steerable ram-air canopy.
   updateChute(dt, input) {
     const g = this.game, W = g.world, P = g.physics, k = (c) => input.down(c);
     this.crouch = this.prone = this.sprinting = false; this.height = 1.8; this.task = null;
-    this.adsT = damp(this.adsT, 0, 14, dt);
+    this.adsT = damp(this.adsT, 0, 14, dt); if (this.chute === 'lift') { this.updateLift(); return; }
     const alt = Math.max(0, this.pos.y - W.heightAt(this.pos.x, this.pos.z)), up = k('Space'), s = (k('KeyD') ? 1 : 0) - (k('KeyA') ? 1 : 0);
     if (!up) this.ripcord = false; // (the press that opens it is not yet one to dive)
     const f = (k('KeyW') || (up && !this.ripcord && this.chute === 'open') ? 1 : 0) - (k('KeyS') || (k('KeyC') && this.chute === 'open') ? 1 : 0);
@@ -324,8 +331,9 @@ export class Player extends Actor {
       const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = -fz, rz = fx, sp = f > 0 ? 15 : f < 0 ? 0 : 3;
       toward(fx * sp + rx * s * 5, fz * sp + rz * s * 5, 4);
       this.chuteYaw = this.bodyYaw;
-      if (input.hit('Space')) { this.chute = 'open'; this.ripcord = true; this.chuteT = 0; this.chuteBank = this.chutePitch = 0; this.chuteYaw = this.yaw; g.audio.chute(); }
-      g.hud.prompt(`<b>Space</b> Open parachute &nbsp; <b>${Math.round(alt)}</b> m`, true);
+      const rip = this.ripT > 0 && (this.ripT -= dt) <= 0; if (this.ripT > 0) this.pitch = damp(this.pitch, -0.35, 1.6, dt); // (dropped off: it opens by itself)
+      if (input.hit('Space') || rip) { this.ripT = 0; this.chute = 'open'; this.ripcord = !rip; this.chuteT = 0; this.chuteBank = this.chutePitch = 0; this.chuteYaw = this.yaw; g.audio.chute(); }
+      if (!rip && !(this.ripT > 0)) g.hud.prompt(`<b>Space</b> Open parachute &nbsp; <b>${Math.round(alt)}</b> m`, true);
     } else {
       // canopy: always gliding ahead. A/D pull a toggle: it banks round, and the view comes round with it. W noses it over: height
       // traded for speed, well ahead and steeply down with it, levelled out in time by itself near the ground. S hauls both toggles down: it
@@ -361,7 +369,7 @@ export class Player extends Actor {
   // Killed off the ground (in a jump, on a ladder, out of a helicopter) he drops. Under an open canopy he hangs limp in the harness
   // and drifts down with it, and only falls over once his boots touch.
   fallDead(dt) {
-    const g = this.game, P = g.physics, W = g.world, p = this.pos, v = this.vel, hung = this.chute === 'open'; if (this.chute === 'fall') { this.chute = null; g.audio.setWind(0); }
+    const g = this.game, P = g.physics, W = g.world, p = this.pos, v = this.vel, hung = this.chute === 'open'; if (this.chute === 'fall' || this.chute === 'lift') { this.chute = null; g.audio.setWind(0); }
     const low = Math.max(P.groundAt(p.x, p.z, p.y + 0.5, 0.2), W.waterLevel(p.x, p.z, p.y) - 0.5); this.animState.chute = this.chute; this.animState.limp = hung;
     if (p.y > low + 0.06) {
       this.height = 1.8; this.deadT = hung ? 0 : Math.min(this.deadT, 2);
@@ -944,7 +952,7 @@ export class Player extends Actor {
     const away = wet && !this.wetGun;
     const task = this.mode === 'ground' && !this.finisher ? (this.task || g.recon.use) : null;
     if (task) this.animState.weapon = 'none';
-    this.animState.chute = this.chute;
+    this.animState.chute = this.chute === 'lift' ? null : this.chute;
     if (this.climb || this.drag || away || this.box.on) this.animState.weapon = 'none'; this.animState.boxed = this.box.on;
     const hs = this.hostage; if (hs) this.animState.weapon = 'rifle';
     this.animState.choke = hs ? { ko: hs.ko < 0 ? 0 : clamp(hs.ko / HOLD.ko, 0, 1) } : null;
@@ -1040,7 +1048,7 @@ export class Player extends Actor {
     const held = this.held(), ads = held && ADS_SPEED[held.id] || SPEED.ads;
     let speed = this.prone ? SPEED.prone : this.adsT > 0.5 ? (this.crouch ? Math.min(SPEED.crouch, ads * 0.7) : ads) : this.crouch ? SPEED.crouch : this.sprinting ? SPEED.sprint : SPEED.jog;
     if (this.useT > 0) speed = Math.min(speed, SPEED.heal);
-    if (this.box.on) speed = this.box.cover ? Math.min(speed, BOX.speed) : 0;
+    if (this.box.on) speed = this.box.cover ? BOX.speed : 0;
     if (this.drag) speed = Math.min(speed, DRAG.walk); // hauling a dead weight
     if (this.hostage) speed = this.hostage.t < HOLD.seize || this.hostage.ko >= 0 ? 0 : Math.min(speed, HOLD.walk);
     if (this.task) speed = this.task.kind === 'plant' || this.task.kind === 'tag' || this.task.kind === 'case' ? 0 : Math.min(speed, SPEED.heal);
@@ -1116,6 +1124,7 @@ export class Player extends Actor {
     if (this.mode !== 'ground') { this.bodyYaw = this.yaw; return; }
     // on foot: nothing of a seat or a saddle is left on him, however he got off (a wreck, a bail-out, dying)
     if (!this.riding) { this.animState.seat = null; this.animState.riding = false; this.model.body.rotation.x = this.tilt || 0; this.model.body.rotation.y = 0; }
+    if (this.chute === 'lift') { this.animState.riding = true; this.animState.seat = 'bench'; this.bodyYaw = this.ship.out; this.bank = 0; this.model.body.rotation.x = this.model.body.rotation.z = 0; return; }
     if (this.chute) {
       this.bodyYaw = this.chute === 'open' ? this.chuteYaw : dampAngle(was, this.yaw, 5, dt);
       this.bank = this.chute === 'open' ? this.chuteBank : damp(this.bank, 0, 5, dt); this.model.body.rotation.z = this.bank; if (this.chute === 'open') this.model.body.rotation.x = this.chutePitch; return; // (he hangs from it: as far over as it is)
@@ -1543,7 +1552,7 @@ export class Player extends Actor {
     if (!this.alive) {
       this.camYawDeath += dt * 0.25;
       yaw = this.yaw + this.camYawDeath; pitch = -0.35; dist = 6; shoulder = 0; height = 1.2;
-    } else if (this.chute) { dist = this.chute === 'open' ? 8.5 : 6; shoulder = 0; height = this.chute === 'open' ? 2.6 : 1.4; }
+    } else if (this.chute) { const far = this.chute === 'open' ? 8.5 : this.chute === 'lift' ? 7.5 : this.ripT > 0 ? 6.5 : 6; dist = this.skyCam = this.ship && this.ship.on ? damp(this.skyCam || far, far, 2.5, dt) : far; shoulder = 0; height = this.chute === 'open' ? 2.6 : 1.4; }
     else if (this.riding && !fp) { dist = this.ride.heli ? 12 : this.ride.car || this.ride.boat ? 8 : 5.4; shoulder = 0; height = this.ride.heli ? 3.6 : this.ride.car || this.ride.boat ? 2.6 : 2.0; }
     else if (fp) {
       // straight down the sights: no shoulder offset

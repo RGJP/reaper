@@ -52,6 +52,7 @@ import { SeaMines } from './seamines.js';
 import { SeaPatrols } from './seapatrol.js';
 import { Boat, buildBoatMesh, floats, Wake } from './boat.js';
 import { crateMesh } from './box.js';
+import { DropShip } from './ship.js';
 import { Stage } from './stage.js';
 import { Opening } from './opening.js';
 import { setupManual } from './manual.js';
@@ -624,6 +625,7 @@ class Game {
     piece.castShadow = true; this.scene.add(piece);
     for (const id of WEAPON_IDS) for (let k = 0; k < RARITY.length; k++) piece.add(new Gun(id, k, true).group, new Gun(id, k, true, true).group);
     for (const o of [DIVER_OUTFIT, MATE_DIVER, PILOT]) piece.add(new CharacterModel(o).root); // (the first dive must not stall, nor the first helicopter)
+    if (!this.player.ship) this.player.ship = new DropShip(this); const ship = this.player.ship; ship.m.root.visible = true; // (the one that brings him to an airdrop: ship.js)
     piece.add(crateMesh(), buildBoatMesh().root, buildBikeMesh().root, new THREE.Mesh(caseGeo(), this.campaign.caseMat));
     // and what only shows up later: canopy, missile and flare, weapon lights, glare and light pools
     const lamp = beam(); piece.add(makeCanopy(), missileMesh(), lamp, new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), ...SHINE, depthWrite: false, transparent: true })), new THREE.Sprite(glintMat()));
@@ -647,7 +649,7 @@ class Game {
     W.in(post, () => vm.warm());
     vm.drawHolo(true);
     this.post.on = on;
-    this.scene.remove(piece); dropBeam(lamp);
+    this.scene.remove(piece); dropBeam(lamp); if (!ship.on) ship.end();
   }
 
   // What the first line of the menu offers: a new campaign, or the one in progress and where it stands.
@@ -1071,7 +1073,8 @@ class Game {
         this.todT = 0.5; const wx = this.sky(), t = this.cycle ? todAt(this.save.clock) : TOD[this.settings.tod] || TOD.day;
         if (this.cycle || this.wx !== wx) this.applyTod(t, wx);
       }
-      this.player.update(dt, input);
+      if (this.player.ship) this.player.ship.update(dt);
+    this.player.update(dt, input);
       const bike = this.player.bike;
       if (bike && bike !== this.player.ride) bike.update(dt, null);
       this.mate.update(dt); this.bandit.update(dt); this.campaign.update(dt); this.air.update(dt); this.world.rooms.update(dt, this); this.torches.update(dt);

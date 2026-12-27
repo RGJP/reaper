@@ -1297,7 +1297,8 @@ export class Campaign {
     // the loudest rotor about
     let hb = null, hk = 0;
     for (const h of this.helis) { if (h.rpm <= 0) continue; const k = h.rpm / (1 + h.pos.distanceTo(pl.pos) / 60); if (k > hk) { hk = k; hb = h; } }
-    g.audio.setHeli(hb && hb !== pl.ride ? hb.pos : null, hb ? hb.rpm : 0, hb ? Math.min(1, hb.speed / 40 + Math.abs(hb.vel.y) / 8) : 0);
+    const sh = pl.ship; if (sh && sh.on) g.audio.setHeli(sh.pos, 1, sh.load, sh.loud); // (the one that is dropping him off)
+    else g.audio.setHeli(hb && hb !== pl.ride ? hb.pos : null, hb ? hb.rpm : 0, hb ? Math.min(1, hb.speed / 40 + Math.abs(hb.vel.y) / 8) : 0);
     if (!(pl.riding && pl.ride.heli)) Helicopter.hideHud();
     this.traffic.update(dt); this.prisoners.update(dt);
     // an engine carries

@@ -9,8 +9,8 @@ import { dress } from './surface.js';
 import { TOUCH } from './touch.js';
 import { clamp, damp } from './util.js';
 
-const W = 1.06, D = 1.2, H = 1.2, FWD = 0.07, ON = 0.42, OFF = 0.36; // metres: wide, deep, high, how far ahead of him its middle is; seconds to let it down, and to throw it off
-export const BOX = { speed: 1.65, radius: 0.5 };
+const W = 1.06, D = 1.27, H = 1.2, FWD = 0.07, ON = 0.42, OFF = 0.36; // metres: wide, deep, high, how far ahead of him its middle is; seconds to let it down, and to throw it off
+export const BOX = { speed: 3.3, radius: 0.56 };
 const PI = Math.PI, _p = new THREE.Vector3(), _d = new THREE.Vector3(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _q = new THREE.Quaternion(), _v = new THREE.Vector3();
 
 // What is stencilled on it, worn by handling. Two panels: the long lines for the sides, the short ones for the ends.
@@ -64,7 +64,7 @@ export class HideBox {
   get moving() { return this.on && this.g.time - this.stirAt < 0.25; }
 
   toggle() {
-    const g = this.g, pl = this.pl; if (this.on) { this.off(); return; }
+    const g = this.g, pl = this.pl; if (this.on) { this.off(false, true); return; }
     if (!pl.alive || pl.mode !== 'ground' || pl.riding || pl.chute || pl.climb || pl.vault || pl.drag || pl.hostage || pl.finisher || pl.rest || pl.swimming || pl.under || !pl.onGround || g.recon.busy) { if (pl.alive) g.hud.toast('Not now: he needs both hands and his feet on the ground', 2); return; }
     if (this.wet()) { g.hud.toast('Not in the water', 1.8); return; }
     if (g.physics.blockedAt(pl.pos.x, pl.pos.z, pl.pos.y, 0.44)) { g.hud.toast('No room for the crate here', 1.8); return; }
@@ -78,9 +78,11 @@ export class HideBox {
   known() { for (const b of this.g.bots) if (b.alive && b.visible && !b.foe) b.boxN = this.n; }
   wet() { const W0 = this.g.world, p = this.pl.pos; return W0.inWater(p.x, p.z, p.y) && W0.waterLevel(p.x, p.z, p.y) - p.y > 0.35; }
   // Off, at once: he is out in the open and can shoot from this moment on. The crate goes over backwards, or to whichever side there is room.
-  off(quiet = false) {
+  // Taken off because he gets up or lies down (or is done with it) it is simply gone, with a breath of dust.
+  off(quiet = false, away = false) {
     if (!this.on) return; const g = this.g, pl = this.pl, P = g.physics; this.on = false; this.unsolid(); pl.radius = 0.4; pl.fireCd = Math.max(0, Math.min(pl.fireCd, 0.05)); pl.equip = Math.max(pl.equip || 0, 0.55);
     if (quiet) { this.gone(); return; }
+    if (away) { g.audio.crate(0.1, 1.1); g.audio.cloth(); for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.6, q = g.effects.soften(pl.pos.x + Math.cos(a) * 0.45, pl.pos.y + 0.08, pl.pos.z + Math.sin(a) * 0.45, 0x9a8f7c, 0.2, 0.6); q.vel.set(Math.cos(a) * 0.7, 0.2, Math.sin(a) * 0.7); q.alpha = 0.2; q.grow = 2.6; } this.gone(); return; }
     g.audio.crate(0.16, 1.05); const yaw = this.yaw ?? pl.bodyYaw; let best = null;
     for (const [a, half] of [[0, D / 2 - FWD], [PI / 2, W / 2], [-PI / 2, W / 2]]) { // (0: behind him)
       const dx = Math.sin(yaw + a), dz = Math.cos(yaw + a), r = half + H / 2 + 0.06, x = pl.pos.x + dx * r, z = pl.pos.z + dz * r, y = P.groundAt(x, z, pl.pos.y + 0.5, 0.3);
@@ -99,7 +101,8 @@ export class HideBox {
   steer(input) {
     if (input.hit('Digit0')) this.toggle(); if (!this.on) return;
     const pl = this.pl, m = input.mouse, q = input.mPressed;
-    if (m.l || m.r || q.l || q.r || ['Space', 'KeyC', 'ControlLeft', 'KeyX', 'KeyF', 'MouseMiddle'].some((k) => input.hit(k))) this.off();
+    if (['Space', 'KeyC', 'ControlLeft', 'KeyX'].some((k) => input.hit(k))) this.off(false, true); // (up, or flat on the ground)
+    else if (m.l || m.r || q.l || q.r || ['KeyF', 'MouseMiddle'].some((k) => input.hit(k))) this.off();
     else if (this.g.recon.busy || pl.riding || pl.chute || pl.climb || pl.vault || pl.swimming || pl.finisher || pl.mode !== 'ground' || this.wet() || !pl.onGround && (this.airT = (this.airT || 0) + 1) > 20) this.off();
     if (pl.onGround) this.airT = 0;
   }
@@ -113,7 +116,7 @@ export class HideBox {
     if (this.t < ON || hs > 0.22) { this.stirAt = g.time; this.unsolid(); } else if (g.time - this.stirAt > 0.3) this.makeSolid();
     // The lie of the ground under its four sides
     const gy = (a, b) => clamp(P.groundAt(pl.pos.x + rx * a + fx * b, pl.pos.z + rz * a + fz * b, pl.pos.y + 0.4, 0.08) - pl.pos.y, -0.3, 0.3);
-    const F = gy(0, 0.5), B = gy(0, -0.45), L = gy(-0.45, 0), R = gy(0.45, 0); this.tiltF = damp(this.tiltF, Math.atan2(F - B, 0.95), 9, dt); this.tiltR = damp(this.tiltR, Math.atan2(R - L, 0.9), 9, dt); this.base = damp(this.base ?? 0, clamp((F + B + L + R) / 4, -0.03, 0.12), 14, dt);
+    const F = gy(0, 0.5), B = gy(0, -0.45), L = gy(-0.45, 0), R = gy(0.45, 0); this.tiltF = damp(this.tiltF, clamp(Math.atan2(F - B, 0.95) * 0.7, -0.24, 0.24), 9, dt); this.tiltR = damp(this.tiltR, clamp(Math.atan2(R - L, 0.9) * 0.7, -0.24, 0.24), 9, dt); this.base = damp(this.base ?? 0, clamp((F + B + L + R) / 4, -0.03, 0.12), 14, dt);
     // Carried on his back and his hands: it comes up a hand's breadth as he sets off, rides with his steps, leans into the way he goes, and is set down
     // again with a knock. Springs, not a curve, so that it is never quite the same twice.
     const w = pl.model.phase, sway = Math.sin(w) * 0.034 * go, h = Math.min(dt, 0.033), to = go * (0.085 + 0.013 * Math.cos(w * 2)), turn = clamp(pl.turnRate || 0, -4, 4) * 0.012 * go;
@@ -122,14 +125,14 @@ export class HideBox {
     const st = Math.floor(w / PI); if (go > 0.3 && st !== this.step) g.audio.crate(0.035 + Math.random() * 0.03, 0.9); this.step = st;
     // Clear of the walls: what of it would stick into something upright pushes it, and him in it, the other way
     let px = 0, pz = 0; _p.set(pl.pos.x + fx * FWD, pl.pos.y + 0.6, pl.pos.z + fz * FWD); if (down >= 1) for (let i = 0; i < 8; i++) { const a = [0, W / 2, W / 2, W / 2, 0, -W / 2, -W / 2, -W / 2][i], b = [D / 2, D / 2, 0, -D / 2, -D / 2, -D / 2, 0, D / 2][i], l = Math.hypot(a, b); _d.set((rx * a + fx * b) / l, 0, (rz * a + fz * b) / l); const q = P.raycast(_p, _d, l + 0.02, null, false); if (q) { const k = l + 0.02 - q.t; if (Math.abs(_d.x * k) > Math.abs(px)) px = -_d.x * k; if (Math.abs(_d.z * k) > Math.abs(pz)) pz = -_d.z * k; } }
-    this.sx = damp(this.sx, clamp(px, -0.3, 0.3), 16, dt); this.sz = damp(this.sz, clamp(pz, -0.3, 0.3), 16, dt); this.back = 0.13 * (1 - go); this.seat(); // (at rest he sits further back in it: his knee and hand are out in front of him)
+    this.sx = damp(this.sx, clamp(px, -0.3, 0.3), 34, dt); this.sz = damp(this.sz, clamp(pz, -0.3, 0.3), 34, dt); this.back = 0.13 * (1 - go); this.seat(); // (at rest he sits further back in it: his knee and hand are out in front of him)
     // and coming down over him, from over his head and a little behind
     const e = 1 - down * down * (2.2 - 1.2 * down);
     M.position.set(pl.pos.x + fx * (FWD - 0.45 * e) + this.sx, pl.pos.y + this.base + this.lift + 0.92 * e + Math.abs(this.roll) * W * 0.42 * (this.lift > 0.02 ? 0 : 1), pl.pos.z + fz * (FWD - 0.45 * e) + this.sz);
     M.quaternion.setFromEuler(_e.set(this.tiltF - this.nod + 0.75 * e, yaw, this.tiltR - this.roll, 'YXZ'));
     this.show(true);
   }
-  seat() { const r = this.pl.model.root.position, b = this.back || 0, y = this.pl.bodyYaw, s = Math.sin(y), c = Math.cos(y), u = -Math.sin(this.tiltR) * 0.6, v = Math.sin(this.tiltF) * 0.6 + b; r.x += this.sx + u * c + v * s; r.z += this.sz - u * s + v * c; } // (on a slope it leans, and he with it)
+  seat() { const r = this.pl.model.root.position, b = this.back || 0, y = this.pl.bodyYaw, s = Math.sin(y), c = Math.cos(y), u = -Math.sin(this.tiltR) * 0.3, v = Math.sin(this.tiltF) * 0.3 + b; r.x += this.sx + u * c + v * s; r.z += this.sz - u * s + v * c; } // (on a slope it leans, and he with it)
   // Over it goes: about its lower edge on that side, clear of his head, down onto its side.
   tip(dt) {
     const f = this.flip, M = this.m; f.t += dt; const u = clamp(f.t / OFF, 0, 1), k = u * (0.55 + 0.45 * u), a = k * PI / 2, up = 0.42 * Math.sin(PI * Math.min(1, u * 1.15)) * (u < 0.87 ? 1 : 0);

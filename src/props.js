@@ -97,7 +97,8 @@ export function truck(c, dark, cover) {
 // canopy and the doors off, a slim boom to a T of a tail with its rotor on the left, skids, and an M134
 // minigun outboard on each side with its ammunition can. About 7.3 m from nose to tail, 2.7 m tall;
 // the six-blade main rotor, 8.2 m across, turns on a hub at 2.7 m, over the front seats. Faces -Z.
-export function helicopter(c = '#4a4c40', dark = '#33352d', rotors = true) {
+// `bench`: the unarmed one that carries men, a plank along each side for them to sit on (ship.js).
+export function helicopter(c = '#4a4c40', dark = '#33352d', rotors = true, bench = false) {
   const g = new THREE.Group(), V3 = (x, y, z) => new THREE.Vector3(x, y, z), glass = '#4a5a60';
   // The cabin, turned on a lathe about its own length: a blunt round nose, the fullest a little ahead of the
   // middle, the back rounded off and swept up into the boom (each ring lifted more towards the rear), as
@@ -124,7 +125,7 @@ export function helicopter(c = '#4a4c40', dark = '#33352d', rotors = true) {
   shell(0.43, 0.64, 1, c, Math.PI - 0.32, 0.64, 8); // the roof between the doorways
   shell(0.43, 0.64, 1, c, Math.PI + 0.32 + DW, Math.PI * 2 - 0.64 - 2 * DW, 12); // and the floor
   shell(0.64, 1, 1, c);
-  shell(0.02, 0.64, 0.965, '#2b2d2b', 0, Math.PI * 2, 20, true); // the lining, seen from inside
+  shell(0.001, 0.64, 0.965, '#2b2d2b', 0, Math.PI * 2, 20, true); // the lining, seen from inside
   shell(0.03, 0.4, 1.012, glass, G0, GL, 16).userData.glass = true; // the canopy
   box(g, dark, 0.05, 0.05, 1.45, 0, 2.2, -1.05, -0.42); // its centre frame
   // inside: floor, the bulkhead behind the seats, two seats, the instrument panel, dual controls
@@ -165,8 +166,12 @@ export function helicopter(c = '#4a4c40', dark = '#33352d', rotors = true) {
     for (const z of [-0.75, 0.85]) { rod(g, dark, 0.055, V3(s * 0.95, 0.07, z), V3(s * 0.62, 0.62, z), 8); rod(g, dark, 0.055, V3(s * 0.62, 0.62, z), V3(s * 0.3, 0.82, z), 8); }
   }
   // the miniguns: a pylon through the cabin floor, the six barrels forward, the ammunition can and its feed
-  rod(g, dark, 0.05, V3(-1.4, 0.98, -0.2), V3(1.4, 0.98, -0.2), 8);
-  for (const s of [-1, 1]) {
+  if (bench) for (const s of [-1, 1]) {
+    box(g, '#3a3c36', 0.36, 0.05, 1.7, s * 1.0, 0.915, 0.1); rod(g, dark, 0.022, V3(s * 1.17, 0.9, -0.72), V3(s * 1.17, 0.9, 0.92), 6); // the plank and its edge
+    for (const z of [-0.55, 0.75]) { rod(g, dark, 0.025, V3(s * 0.55, 0.86, z), V3(s * 1.16, 0.88, z), 6); rod(g, dark, 0.02, V3(s * 0.66, 0.6, z), V3(s * 1.1, 0.87, z), 6); }
+  }
+  else rod(g, dark, 0.05, V3(-1.4, 0.98, -0.2), V3(1.4, 0.98, -0.2), 8);
+  if (!bench) for (const s of [-1, 1]) {
     const x = s * 1.42;
     box(g, COL.black, 0.2, 0.22, 0.55, x, 0.95, -0.3); // gun body
     cyl(g, COL.black, 0.085, 0.085, 0.8, x, 0.95, -0.95, Math.PI / 2, 0, 0, 10); // barrel cluster
@@ -179,7 +184,7 @@ export function helicopter(c = '#4a4c40', dark = '#33352d', rotors = true) {
   cyl(g, dark, 0.08, 0.08, 0.16, 0, 0.82, -1.45, 0, 0, 0, 8);
   const flir = new THREE.Mesh(new THREE.SphereGeometry(0.21, 14, 10), paint('#6c6f6a')); flir.position.set(0, 0.62, -1.45); g.add(flir);
   box(g, COL.black, 0.16, 0.14, 0.04, 0, 0.62, -1.66);
-  cyl(g, COL.lamp, 0.07, 0.07, 0.03, 0.3, 1.05, -1.85, Math.PI / 2 - 0.5, 0, 0, 10);
+  cyl(g, COL.lamp, 0.07, 0.07, 0.03, 0.27, 1.21, -1.85, Math.PI / 2 - 0.5, 0, 0, 10);
   rod(g, COL.black, 0.012, V3(0, 2.25, 1.0), V3(0, 2.65, 1.25), 4); rod(g, COL.black, 0.01, V3(0.35, 0.72, -0.4), V3(0.35, 0.45, -0.5), 4);
   if (!rotors) return g;
   // parked: six blades drooping on the hub, the tail rotor's two

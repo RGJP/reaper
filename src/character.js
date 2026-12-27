@@ -597,7 +597,7 @@ export class CharacterModel {
       this.arm(0, this.toTorso(_v.set(-0.27, 0.47, -0.22)), -1, -0.3, 0.6, k); this.hand(0, null, k); this.arm(1, this.toTorso(_v.set(0.24, 0.56, -0.28)), 1, -0.6, 0.5, k); this.hand(1, null, k);
     } else if (s.seat === 'gun') for (const i of [0, 1]) { // a hand on each of its grips, which rise as the muzzle drops
       const o = i ? 1 : -1; this.arm(i, this.toTorso(_v.set(o * 0.095, s.grip[0], s.grip[1])), o, -0.7, 0.35, k); _qh.setFromEuler(_eu.set(1.25, o * Math.PI / 2, 0)); this.hand(i, _q2.copy(inv).multiply(_qh), k); }
-    else if (s.seat === 'pass') for (const i of [0, 1]) { const o = i ? 1 : -1; this.arm(i, this.toTorso(_v.set(o * 0.13, 0.55, -0.2)), o, -0.6, 0.5, k); this.hand(i, null, k); } // hands on his knees
+    else if (s.seat === 'pass' || s.seat === 'bench') for (const i of [0, 1]) { const o = i ? 1 : -1; this.arm(i, this.toTorso(_v.set(o * 0.13, 0.55, -0.2)), o, -0.6, 0.5, k); this.hand(i, null, k); } // hands on his knees
     else if (s.seat) { // the cyclic in the right hand between the knees, the collective in the left
       this.arm(1, this.toTorso(_v.set(0.03, 0.59, -0.33)), 1, -0.6, 0.3, k); _qh.setFromEuler(_eu.set(1.35, Math.PI / 2, 0)); this.hand(1, _q2.copy(inv).multiply(_qh), k);
       this.arm(0, this.toTorso(_v.set(-0.24, 0.47, -0.1)), -1, -0.7, 0.2, k); _qh.setFromEuler(_eu.set(0.9, -Math.PI / 2, 0)); this.hand(0, _q2.copy(inv).multiply(_qh), k);
@@ -646,6 +646,7 @@ export class CharacterModel {
     if (A) Chores.legs(this, act);
     else if (s.seat === 'helm' || s.seat === 'crew') for (const i of [0, 1]) { const o = i ? 1 : -1, q = s.seat === 'helm' ? -1 : 1, r = s.psi || 0; this.plant(i, q * 0.36 * Math.cos(r) + o * 0.12, 0.03, -0.3 - 0.1 * (o * q < 0 ? 1 : 0) * Math.cos(r) + 0.06 * q * Math.sin(r), 0.15); } // boots inboard, on the deck
     else if (s.seat === 'gun') for (const i of [0, 1]) { const o = i ? 1 : -1; this.plant(i, o * 0.15, 0.03, i ? 0.06 : -0.1, 0); }
+    else if (s.seat === 'bench') for (const i of [0, 1]) { const o = i ? 1 : -1; this.plant(i, o * 0.15, -0.1 - i * 0.03, -0.4 - i * 0.05, 0.25); } // over the side, nothing under them
     else if (s.seat) for (const i of [0, 1]) { const o = i ? 1 : -1; this.plant(i, o * 0.13, 0.03, -0.55, 0.15); } // on the pedals
     else if (s.riding) for (const i of [0, 1]) { const o = i ? 1 : -1; this.plant(i, o * 0.22, 0.41, -0.04, 0); }
     else if (s.chute) for (const i of [0, 1]) { const o = i ? 1 : -1, leg = this.legs[i], ff = s.chute === 'fall'; leg.q.setFromEuler(_eu.set(ff ? 0.15 : -0.12 - i * 0.1, 0, o * (ff ? 0.32 : 0.06))); leg.knee = ff ? -1.1 : -0.35 - i * 0.12; leg.ankle = ff ? -0.6 : -0.4; }
