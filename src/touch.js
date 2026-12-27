@@ -211,7 +211,8 @@ export class TouchControls {
   up(e) {
     const p = this.ptr.get(e.pointerId); if (!p) return;
     this.ptr.delete(e.pointerId);
-    const i = this.input;
+    // taken away by the phone, not lifted (a swipe in from the edge, a palm): nothing is fired or thrown for it
+    const i = this.input, lost = e.type !== 'pointerup'; if (lost && p.throw) this.g.player.coinAim = false;
     if (p.kind === 'aid') { setTimeout(() => { if (![...this.ptr.values()].some((q) => q.kind === 'aid' && q.key === p.key)) this.release(p.key); }, 60); return; }
     if (p.kind === 'card') { if (!p.moved && !p.board) this.tap('KeyJ'); else if (!p.moved && e.type === 'pointerup' && this.g.hud.mapOpen) this.g.hud.map.press(p.sx, p.sy); return; }
     if (p.kind === 'stick') { p.d = 0; this.applyStick(p); this.stick.classList.remove('on', 'run'); this.knob.style.transform = ''; return; }
@@ -220,7 +221,7 @@ export class TouchControls {
       clearTimeout(p.timer);
       if (p.throw) { setTimeout(() => { if (![...this.ptr.values()].some((q) => q.name === 'fire' || q.throw)) i.mouse.l = false; }, 30); return; }
       // in the sights, a tap anywhere on the look side fires one shot
-      if (p.ads && !p.drag && performance.now() - p.t < 300 && this.aimOn && this.g.player.fp) { i.dx -= p.ax || 0; i.dy -= p.ay || 0; this.tapFire(); }
+      if (!lost && p.ads && !p.drag && performance.now() - p.t < 300 && this.aimOn && this.g.player.fp) { i.dx -= p.ax || 0; i.dy -= p.ay || 0; this.tapFire(); }
       return;
     }
     const a = ACT[p.name]; this.btn[p.name].classList.remove('dn');
