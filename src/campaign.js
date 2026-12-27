@@ -258,7 +258,7 @@ export class Campaign {
     this.garrison();
     this.spawnVehicles();
     this.prisoners = new Prisoners(game, this);
-    this.traffic = new Traffic(game, this, () => { const gr = new Group(this); this.groups.push(gr); return gr; }, save.seed || 1);
+    this.traffic = new Traffic(game, this, () => this.squad(), save.seed || 1);
     this.fragGeo = new THREE.SphereGeometry(0.07, 8, 6); this.fragMat = dress(new THREE.MeshLambertMaterial({ color: '#3d4630' }), 'paint', { tile: 0.3 });
 
     // a spent case to throw, and the dotted arc that shows where it would land
@@ -302,6 +302,7 @@ export class Campaign {
   }
 
   // ---------------- soldiers ----------------
+  squad() { const gr = new Group(this); this.groups.push(gr); return gr; }
   recruit(role) { const s = new Soldier(this.g, role); this.g.bots.push(s); return s; }
 
   garrison() {
@@ -513,7 +514,7 @@ export class Campaign {
     const g = this.g;
     this.bodies.push(victim); if (this.bodies.length > 24) this.bodies.shift();
     victim.diedAt = g.time; victim.deathPos = victim.pos.clone(); victim.missed = false;
-    if (victim.pos.distanceToSquared(g.camera.position) < 150 * 150 && !(victim.lastHit && victim.lastHit.cause === 'ko')) { // (knocked out: no blood)
+    if (victim.pos.distanceToSquared(g.camera.position) < 150 * 150 && !victim.deck && !(victim.lastHit && victim.lastHit.cause === 'ko')) { // (knocked out: no blood)
       const { x, z } = victim.pos, top = victim.pos.y + 0.5, G = (a, b) => g.physics.groundAt(x + a, z + b, top, 0.1), e = 0.45;
       const y = G(0, 0), dx = G(e, 0) - G(-e, 0), dz = G(0, e) - G(0, -e);
       // the slope under him, unless a step or a kerb is in it (then the pool lies flat)
@@ -663,6 +664,7 @@ export class Campaign {
     }
     this.response.due = null; if (g.bandit) g.bandit.reset();
     if (this.traffic) for (const v of this.traffic.list) this.traffic.reset(v);
+    if (this.seas) this.seas.reset();
     this.tokens.clear();
     const away = b ? Math.atan2(at.z - b.poi.z, at.x - b.poi.x) : 0;
     const p = this.safeSpot(at.x, at.z, 30, 420, away) || (b && this.staging(b)) || this.fallback(b || this.bases[0]);
@@ -1255,7 +1257,7 @@ export class Campaign {
       }
     }
   }
-  nearestVehicle(p) { let best = null, bd = 99; for (const v of this.vehicles) { if (v.dead) continue; const d = Math.hypot(v.pos.x - p.x, v.pos.z - p.z); if (d < (v.enterR || 3.4) && d < bd && Math.abs(v.pos.y - p.y) < 1.8) { bd = d; best = v; } } return best; }
+  nearestVehicle(p) { let best = null, bd = 99; for (const v of this.vehicles) { if (v.dead || v.manned) continue; const d = Math.hypot(v.pos.x - p.x, v.pos.z - p.z); if (d < (v.enterR || 3.4) && d < bd && Math.abs(v.pos.y - p.y) < 1.8) { bd = d; best = v; } } return best; }
 
   // ---------------- each frame ----------------
   update(dt) {
@@ -1265,13 +1267,15 @@ export class Campaign {
     this.pathBudget = 2;
     for (const gr of this.groups) gr.update(t);
     this.updatePower(dt); if (g.world.berth) g.world.berth.update(dt, g); if (g.world.toc) g.world.toc.update(dt, g); if (g.world.rigs) g.world.rigs.update(dt, g); if (g.world.lab) g.world.lab.update(dt, g); this.heat.update(dt);
+    if (this.seas) this.seas.update(dt);
     // far-off soldiers sleep; the ones in between think in longer steps
     this.n = (this.n || 0) + 1;
     const cam = pl.pos;
     g.bots.forEach((b, i) => {
       if (b.mode === 'off') return;
       const dx = b.pos.x - cam.x, dz = b.pos.z - cam.z, d2 = dx * dx + dz * dz;
-      if (d2 > SLEEP * SLEEP && !(b.alive && b.group.hot)) { if (b.model.root.visible) b.model.root.visible = false; if (b.icon) b.icon.visible = false; b.lag = 0; if (!b.alive) b.deadT += dt; return; }
+      const nap = b.deck ? 440 : SLEEP; // (out on the water a man is seen from further off)
+      if (d2 > nap * nap && !(b.alive && b.group.hot)) { if (b.model.root.visible) b.model.root.visible = false; if (b.icon) b.icon.visible = false; b.lag = 0; if (!b.alive) b.deadT += dt; return; }
       b.lag = Math.min(0.2, (b.lag || 0) + dt);
       if (d2 > 110 * 110 && (this.n + i) % (dt < 0.02 ? 4 : 2)) return;
       // (on a phone those past 60 m move at half the rate, save down the sights and while getting in or out of something)

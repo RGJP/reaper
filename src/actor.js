@@ -67,7 +67,7 @@ export class Actor {
   get eyeY() { return this.crouch ? 1.3 : 1.65; }
   eye(out) { return out.set(this.pos.x, this.pos.y + this.eyeY, this.pos.z); }
   get flat() { return this.prone || !!this.swimming; } // lying down, on the ground or in the water
-  chest(out) { return out.set(this.pos.x, this.pos.y + (this.flat ? 0.3 : this.crouch ? 0.95 : 1.2), this.pos.z); }
+  chest(out) { return out.set(this.pos.x, this.pos.y + (this.deck ? 0.75 : this.flat ? 0.3 : this.crouch ? 0.95 : 1.2), this.pos.z); }
   muzzle(out) {
     if (this.model.muzzle && this.model.root.visible) { this.model.root.updateMatrixWorld(true); return this.model.muzzle.getWorldPosition(out); }
     return this.eye(out);
@@ -76,8 +76,8 @@ export class Actor {
   // Analytic hit test: head sphere + body cylinder.
   rayHit(o, d, maxT) {
     const p = this.pos;
-    const lying = this.flat;
-    const headY = p.y + (lying ? (this.prone ? 0.42 : 0.55) : this.crouch ? 1.36 : 1.72), bodyTop = p.y + (lying ? 0.55 : this.crouch ? 1.2 : 1.52);
+    const lying = this.flat, sat = !!this.deck; // (deck: sat in a boat, seapatrol.js)
+    const headY = p.y + (sat ? 1.16 : lying ? (this.prone ? 0.42 : 0.55) : this.crouch ? 1.36 : 1.72), bodyTop = p.y + (sat ? 0.98 : lying ? 0.55 : this.crouch ? 1.2 : 1.52);
     let best = maxT, head = false, hit = false, limb = false;
     // head sphere
     {
@@ -98,7 +98,7 @@ export class Actor {
           const t = (-b - Math.sqrt(disc)) / a;
           if (t > 0 && t < best) {
             const y = o.y + d.y * t;
-            if (y >= p.y && y <= bodyTop) { best = t; head = false; hit = true; limb = !lying && y < p.y + (this.crouch ? 0.45 : 0.82); }
+            if (y >= p.y && y <= bodyTop) { best = t; head = false; hit = true; limb = !lying && y < p.y + (sat ? 0.3 : this.crouch ? 0.45 : 0.82); }
           }
         }
       }
@@ -232,8 +232,9 @@ export class Actor {
     if (!this.alive || this.isPlayer || this.close) { // a body settles on the ground it falls on; this gives that ground's height, from the body's point of view
       const P = this.game.physics, p = this.pos;
       s.deadT = this.deadT;
+      if (this.over) { s.ground = () => 0; s.groundW = () => p.y - 6; } else {
       s.ground = (x, z) => lim(P.footAt(p.x + x * c + z * n, p.z - x * n + z * c, p.y + 0.7, 0.05) - p.y, -0.7, 0.7);
-      s.groundW = (x, z) => P.footAt(x, z, p.y + 1.5, 0.05); // the same, at a point in the world (where a dropped gun lands)
+      s.groundW = (x, z) => P.footAt(x, z, p.y + 1.5, 0.05); } // the same, at a point in the world (where a dropped gun lands)
     }
     // the walls within reach of him: neither his gun nor his hands go into them (character.js)
     s.walls = this.alive && s.mode === 'ground' && !s.riding && !this.prone && (this.isPlayer || this.close) && !this.unseen ? nearWalls(this) : null;

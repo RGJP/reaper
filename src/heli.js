@@ -247,6 +247,7 @@ export class Helicopter {
         if (d > 2.4 || dy > 2.2) continue;
         a.takeDamage(Math.round(30 + 55 * (1 - d / 2.4)), g.player, false, s.p, 'blast');
       }
+      for (const b of g.campaign.vehicles) if (b.boat) b.strike(s.p);
     }
   }
   // the pilot: returns the speeds wanted (m/s, along and across the nose, and up) and the heading

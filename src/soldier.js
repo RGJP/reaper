@@ -76,6 +76,8 @@ export class Soldier extends Actor {
     this.seed = this.rng() * 100;
   }
   get armed() { return true; }
+  get eyeY() { return this.deck ? 1.12 : super.eyeY; }
+  get fullMag() { return WEAPONS[this.weapon.id].mag; }
   get prof() { return DIFFICULTY[this.game.settings.difficulty] || DIFFICULTY.normal; }
   get calm() { return this.state === 'calm'; }
 
@@ -169,6 +171,7 @@ export class Soldier extends Actor {
       // a rifle is not much use past a hundred-odd metres: only a marksman with a scope keeps a man in sight, and
       // fires, much further than that. Out beyond it, a man in the open is simply not picked out any more.
       maxD = Math.min(maxD, this.marksman ? 210 : 125);
+      if (this.deck && !fight && !recent) maxD = Math.min(125, maxD * 2); // (a watch kept over open water, and nothing in the way)
       if (d < maxD) {
         const ang = Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw)), sp = Math.hypot(pl.vel.x, pl.vel.z);
         // close by, it comes down to how much noise you make
@@ -206,6 +209,7 @@ export class Soldier extends Actor {
       if (seen && this.aware > (this.prof.cool ? 0.5 : 0.35) && this.calm) this.investigate(pl.pos, 1);
       else if (seen && this.state === 'suspect' && (!this.lured || this.aware > 0.6)) { this.point.copy(pl.pos); this.lured = false; this.coin = null; }
     }
+    if (this.deck) return;
     if (spotted) this.foe = null; else this.seekFoe();
     if (this.state !== 'combat') { this.lookForBodies(); if (this.state === 'calm') this.lookForTracks(); }
   }
@@ -481,7 +485,7 @@ export class Soldier extends Actor {
   // ---------------- something overhead ----------------
   // A drone close by. He stops where he is and looks for the noise, swings round to it, brings the rifle up, settles,
   // and fires once. p: where it is (it moves); far: how far off he loses it.
-  get canLookUp() { return !this.sky && !this.grab && !this.script && !this.flee && !this.shock && !(this.flashT > 0) && !(this.reloadT > 0) && !(this.state === 'combat' && this.visible) && !!this.weapon; }
+  get canLookUp() { return !this.deck && !this.sky && !this.grab && !this.script && !this.flee && !this.shock && !(this.flashT > 0) && !(this.reloadT > 0) && !(this.state === 'combat' && this.visible) && !!this.weapon; }
   watchSky(p, far) { this.sky = { p, far, t: 0, aimT: 0, fire: false, after: 0, sure: 0.32 + this.rng() * 0.16 }; this.burst = 0; this.shout(['What is that?', 'You hear that?', 'What the hell is that?'], true); }
   doSky(dt) {
     const s = this.sky; s.t += dt; this.go = null; this.scanning = false;
@@ -503,7 +507,8 @@ export class Soldier extends Actor {
   // ---------------- brain ----------------
   update(dt) {
     const g = this.game;
-    if (!this.alive) { if (this.lamp) this.lamp.visible = false; if (this.glare) this.glare.visible = false; this.updateBody(dt); return; }
+    if (!this.alive) { if (this.lamp) this.lamp.visible = false; if (this.glare) this.glare.visible = false; if (this.deck) this.deck.fallen(this, dt); else this.updateBody(dt); return; }
+    if (this.deck) { this.deck.man(this, dt); return; } // in a patrol boat
     if (this.grab) { // in the player's hands
       if (g.player.hostage === this.grab) return; // (walked about by him, and drawn by him: player.js holdMan)
       if (g.player.finisher !== this.grab) { this.grab = null; this.animState.held = 0; } else { this.vel.set(0, 0, 0); this.model.root.visible = true; this.animState.held = this.grab.t > 0.12 ? 1 : 0; this.updateModel(dt); return; }
@@ -845,7 +850,7 @@ export class Soldier extends Actor {
   shoot(dt, pl, d) {
     if (this.duckT > 0 || this.flee || this.crouch) return; // (on his feet first)
     if (this.reactT > 0 || this.reloadT > 0 || this.fireCd > 0) return;
-    if (this.role !== 'heavy' && Math.hypot(this.vel.x, this.vel.z) > 3.2) return; // running for cover: no firing from the hip on the move
+    if (this.role !== 'heavy' && !this.deck && Math.hypot(this.vel.x, this.vel.z) > 3.2) return; // running for cover: no firing from the hip on the move
     const g = this.game, w = this.weapon, def = WEAPONS[w.id];
     if (w.mag <= 0) { this.reloadT = def.reload + 0.4; if (this.rng() < 0.5) this.shout(['Reloading!', 'Changing mags!', 'Cover me, reloading!']); return; }
     if (Math.abs(angleWrap(this.face - this.yaw)) > 0.35) return;
@@ -864,7 +869,7 @@ export class Soldier extends Actor {
     let err = def.scoped ? 0.004 + d * 0.00006 : def.aiSpread * 0.7 + 0.015 + d * 0.0003;
     err *= 1 + Math.min(1, Math.hypot(pl.vel.x, pl.vel.z) / 6) * 0.7;
     if (pl.flat) err *= 1.25;
-    if (Math.hypot(this.vel.x, this.vel.z) > 1) err *= 1.3;
+    if (Math.hypot(this.vel.x, this.vel.z) > 1) err *= this.deck ? 1.05 + 0.04 * Math.hypot(this.vel.x, this.vel.z) : 1.3;
     pl.firedOn = g.time; // (the teammate may shoot now: mate.js)
     if (this.stateT < 2.5) err *= 1.6; // the first rounds go wide
     if (this.supp) err *= 1 + this.supp * 1.6; // rounds snapping past spoil his aim

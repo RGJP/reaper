@@ -421,7 +421,7 @@ export class CharacterModel {
 
     // ---- trunk ----
     let hipsY = 0.955, hipsZ = 0, hipsX = 0, hipsRX = 0, hipsRY = 0, hipsRZ = 0, torsoRX = 0, torsoRY = 0, torsoRZ = 0, headX = 0, headZ = 0;
-    if (s.seat === 'helm' || s.seat === 'crew') { hipsY = 0.41; hipsZ = 0.03; hipsRX = -0.06; torsoRX = -0.2 + 0.03 * breath; torsoRY = s.seat === 'helm' ? -0.12 : 0.1; headX = 0.1; if (gun && s.seat === 'helm') { const t = lim(s.look || 0, -1.6, 1.6) * rdy; hipsRY = t * 0.3; torsoRY = -0.12 * (1 - rdy) + t * 0.45; torsoRX += 0.06 * rdy; } } // sat on the side of a boat, leaning forward a little
+    if (s.seat === 'helm' || s.seat === 'crew') { hipsY = 0.41; hipsZ = 0.03; hipsRX = -0.06; torsoRX = -0.2 + 0.03 * breath; const b = s.seat === 'helm' ? -0.12 : 0.1; torsoRY = b; headX = 0.1; if (gun) { const t = lim(s.look || 0, -1.6, 1.6) * rdy; hipsRY = t * 0.3; torsoRY = b * (1 - rdy) + t * 0.45; torsoRX += 0.06 * rdy; } } // sat on the side of a boat, leaning forward a little
     else if (s.seat === 'gun') { hipsRX = -0.03; torsoRX = -0.16 + 0.02 * breath; headX = 0.1 + (s.lay || 0) * 0.5; } // stood in the roof hatch, leaning into the gun
     else if (s.seat) { hipsY = 0.43; hipsZ = 0.06; hipsRX = 0; torsoRX = -0.06; headX = 0.05; } // in the pilot's seat
     else if (s.riding) { hipsY = 0.98; hipsZ = 0.17; hipsRX = -0.2; torsoRX = -0.28; headX = 0.02; } // sat on a real-sized bike
@@ -641,7 +641,7 @@ export class CharacterModel {
 
     // ---- legs last, as planted feet depend on where the hips have got to ----
     if (A) Chores.legs(this, act);
-    else if (s.seat === 'helm' || s.seat === 'crew') for (const i of [0, 1]) { const o = i ? 1 : -1, q = s.seat === 'helm' ? -1 : 1, r = s.seat === 'helm' ? s.psi || 0 : 0; this.plant(i, q * 0.36 * Math.cos(r) + o * 0.12, 0.03, -0.3 - 0.1 * (o * q < 0 ? 1 : 0) * Math.cos(r) - 0.06 * Math.sin(r), 0.15); } // boots inboard, on the deck
+    else if (s.seat === 'helm' || s.seat === 'crew') for (const i of [0, 1]) { const o = i ? 1 : -1, q = s.seat === 'helm' ? -1 : 1, r = s.psi || 0; this.plant(i, q * 0.36 * Math.cos(r) + o * 0.12, 0.03, -0.3 - 0.1 * (o * q < 0 ? 1 : 0) * Math.cos(r) + 0.06 * q * Math.sin(r), 0.15); } // boots inboard, on the deck
     else if (s.seat === 'gun') for (const i of [0, 1]) { const o = i ? 1 : -1; this.plant(i, o * 0.15, 0.03, i ? 0.06 : -0.1, 0); }
     else if (s.seat) for (const i of [0, 1]) { const o = i ? 1 : -1; this.plant(i, o * 0.13, 0.03, -0.55, 0.15); } // on the pedals
     else if (s.riding) for (const i of [0, 1]) { const o = i ? 1 : -1; this.plant(i, o * 0.22, 0.41, -0.04, 0); }

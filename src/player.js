@@ -1115,7 +1115,7 @@ export class Player extends Actor {
     if (this.prone || this.vault) return null;
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
     for (const b of this.game.bots) {
-      if (!b.alive || b.mode !== 'ground') continue;
+      if (!b.alive || b.deck || b.mode !== 'ground') continue;
       // stealthy or not: an unaware man can be reached from a couple of steps; one who is on to you
       // has to be right at arm's length
       const dx = b.pos.x - this.pos.x, dz = b.pos.z - this.pos.z, d = Math.hypot(dx, dz), aware = b.target === this && b.visible;

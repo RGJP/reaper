@@ -49,6 +49,7 @@ import { FINALE } from './story.js';
 import { Mate, bearing, MATE_DIVER } from './mate.js';
 import { CharacterModel, DIVER_OUTFIT } from './character.js';
 import { SeaMines } from './seamines.js';
+import { SeaPatrols } from './seapatrol.js';
 import { Boat, buildBoatMesh, floats, Wake } from './boat.js';
 import { Stage } from './stage.js';
 import { Opening } from './opening.js';
@@ -379,6 +380,7 @@ class Game {
     for (const b of this.campaign.bases) if (b.boat) this.campaign.vehicles.push(new Boat(this, b.boat.x, b.boat.z, b.boat.yaw)); // (moored at the harbour's quay)
     await pace.at(0.8);
     this.mines = new SeaMines(this); // afloat off the harbour and round the coasts
+    this.campaign.seas = new SeaPatrols(this, this.campaign); // the enemy's own boats, out beyond them
     this.wildlife = new Wildlife(this);
     this.mate = new Mate(this); // the other operator (never among the actors: nobody can see or hit him)
     this.bandit = new Friendlies(this); // the men of the two friendly posts (nor are they)

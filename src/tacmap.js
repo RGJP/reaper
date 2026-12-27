@@ -229,7 +229,7 @@ export class TacMap {
     // stand so close that they would run into one heap, one stands for them. (Before the sites: their marks lie on top.)
     { const least = full ? 10 : 8, put = [];
       for (const v of C.vehicles) {
-        const x = X(v.pos.x), y = Y(v.pos.z), kind = v.heli ? 'heli' : v.boat ? 'boat' : 'truck'; if (v === g.player.ride || v.dead || !seen(x, y)) continue; const r = Math.max(least * SIZE[kind], REAL[kind] * s);
+        const x = X(v.pos.x), y = Y(v.pos.z), kind = v.heli ? 'heli' : v.boat ? 'boat' : 'truck'; if (v === g.player.ride || v.dead || v.manned || !seen(x, y)) continue; const r = Math.max(least * SIZE[kind], REAL[kind] * s);
         if (put.some((q) => q[2] === kind && Math.hypot(q[0] - x, q[1] - y) < r * 1.05)) continue; put.push([x, y, kind]); this.craft(ctx, kind, x, y, v.yaw || 0, r / 10);
       } }
     for (const b of C.bases) {

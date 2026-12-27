@@ -524,6 +524,18 @@ export class Audio {
   }
   // The assault boat's outboard: a burble at the stern while it lies still, the steady howl of it under way, and over both
   // the water rushing past, which goes by the speed alone and so is still there when the gas is let go.
+  // The outboard of a patrol boat somewhere out there: muffled by the distance, and from where it is.
+  patrolBoat(pos, k) {
+    if (!this.ctx || !this.has('boat_run')) return;
+    const c = this.ctx, t = c.currentTime; let B = this.offshore;
+    if (!B) {
+      if (!pos) return;
+      const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = this.buf.boat_run[0]; s.loop = true; f.type = 'lowpass'; g.gain.value = 0; s.connect(f).connect(g).connect(p).connect(this.master); s.start(t, Math.random() * 5); B = this.offshore = { s, f, g, p };
+    }
+    if (!pos) { this._to(B.g.gain, 0, t, 0.5); if (!B.off) B.off = t; else if (t - B.off > 4) { B.s.stop(); this.offshore = null; } return; }
+    B.off = 0; const sp = this._spatial(pos), d = sp.d ?? 99;
+    this._to(B.g.gain, (0.12 + 0.4 * k) * sp.gain * 1.6, t, 0.25); this._to(B.p.pan, sp.pan * 0.8, t, 0.15); this._to(B.f.frequency, 500 + 4500 / (1 + d / 40), t, 0.25); this._to(B.s.playbackRate, 0.5 + 0.45 * k, t, 0.3);
+  }
   boatEngine(on, speedFrac, gas) {
     if (!this.has('boat_idle') || !this.has('boat_run') || !this.has('boat_wash')) return;
     const c = this.ctx, t = c.currentTime;
