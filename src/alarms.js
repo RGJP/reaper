@@ -4,14 +4,21 @@
 // while it is wailing and the siren dies with it. It runs on the base's own power: with that cut, at the switch, by an EMP or
 // with the generator blown up, it is as dead, strobe and all, until somebody has the power back on.
 import * as THREE from 'three';
-import { SHINE } from './look.js';
-import { softGlow, LIGHT_MATS } from './lamps.js';
+import { LIGHT_MATS } from './lamps.js';
 import { LANE } from './bases.js';
 import { POLE, alarmShapes } from './alarmpost.js';
 import { lodded } from './lod.js';
 import { vertexMat } from './merge.js';
 
-let glow = null; const soft = () => { if (!glow) LIGHT_MATS.add(glow = new THREE.SpriteMaterial({ map: softGlow(), color: '#ff2a12', ...SHINE, depthWrite: false, transparent: true, fog: false })); return glow; };
+// The strobe's glare: a tight red heart and a soft fall-off round it. Laid over what is behind it, not added to it: red added to a
+// bright sky is still a bright sky, and by day nobody saw it blink.
+let glow = null; const glare = () => {
+  if (glow) return glow;
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  for (let i = 0; i <= 24; i++) { const r = i / 24, a = Math.min(1, 1.15 * Math.exp(-((r / 0.2) ** 2)) + 0.42 * Math.exp(-r * 3.2) * (1 - r) ** 2), hot = Math.exp(-((r / 0.08) ** 2)); gr.addColorStop(r, `rgba(255,${30 + 120 * hot | 0},${16 + 90 * hot | 0},${a.toFixed(4)})`); }
+  x.fillStyle = gr; x.fillRect(0, 0, 64, 64); const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
+  return glow = new THREE.SpriteMaterial({ map, color: new THREE.Color(1.8, 1.8, 1.8), depthWrite: false, transparent: true, fog: false });
+};
 
 const RING = 60; // the siren goes on at least this long, and then for as long as they are fighting or hunting him
 export class Alarms {
@@ -25,8 +32,8 @@ export class Alarms {
       const root = new THREE.Group(); root.position.set(x, y, z);
       const part = (geo, mat, parent) => { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
       lodded(part(S.post, vertexMat, root)); const head = new THREE.Group(); head.position.y = POLE; root.add(head); lodded(part(S.head, vertexMat, head));
-      const lensMat = new THREE.MeshLambertMaterial({ color: '#c4190e', emissive: '#ff0e06', emissiveIntensity: 0, transparent: true, opacity: 0.86, side: THREE.DoubleSide, forceSinglePass: true }), lens = part(S.dome, lensMat, head); lens.castShadow = false;
-      const halo = new THREE.Sprite(soft().clone()); LIGHT_MATS.add(halo.material);
+      const lensMat = new THREE.MeshLambertMaterial({ color: '#c4190e', emissive: '#ff0e06', emissiveIntensity: 0, transparent: true, opacity: 0.86, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false }), lens = part(S.dome, lensMat, head); lens.castShadow = false;
+      const halo = new THREE.Sprite(glare().clone()); LIGHT_MATS.add(halo.material);
       halo.position.set(0, 0.28, 0); halo.scale.setScalar(1.6); halo.renderOrder = 62; head.add(halo);
       game.scene.add(root);
       P.add({ type: 'box', minX: x - 0.1, maxX: x + 0.1, minY: y, maxY: y + POLE - 0.2, minZ: z - 0.1, maxZ: z + 0.1, kind: 'static', keep: true });
@@ -87,14 +94,14 @@ export class Alarms {
       const near = a.pos.distanceToSquared(pl.pos) < 400 * 400;
       a.root.visible = near;
       if (!near) continue;
-      // a slow blink, all the time; quick and urgent while the siren is going
+      // a slow pulse, all the time; quick and urgent while the siren is going
       const wailing = g.audio.sirenOn && g.audio.sirenOn(a.base.poi);
-      const cycle = wailing ? 0.5 : 2.2, k = ((t + a.phase) % cycle) / cycle, on = wailing ? Math.max(0, Math.sin(k * Math.PI * 2)) : k < 0.12 ? Math.sin(k / 0.12 * Math.PI) : 0;
+      const cycle = wailing ? 0.5 : 1.7, k = ((t + a.phase) % cycle) / cycle, on = wailing ? Math.max(0, Math.sin(k * Math.PI * 2)) : k < 0.42 ? Math.sin(k / 0.42 * Math.PI) : 0;
       const lvl = a.base.cleared || a.base.poi.power === false ? 0 : on;
-      a.lensMat.emissiveIntensity = 0.05 + 1.15 * lvl;
+      a.lensMat.emissiveIntensity = 0.05 + 2.4 * lvl;
       a.halo.material.opacity = lvl; a.halo.visible = lvl > 0.02;
       const d = Math.sqrt(a.c.distanceToSquared(g.camera.position));
-      a.halo.scale.setScalar((wailing ? 2.8 : 2) * (1 + d / 60));
+      a.halo.scale.setScalar((wailing ? 4.2 : 2.8) * (0.6 + d / 55));
     }
   }
 
