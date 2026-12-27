@@ -749,11 +749,12 @@ class Game {
       C.helis.push(h); C.vehicles.push(h); this.ownHeli = h;
       this.hud.toast(TOUCH ? 'Helicopter ready: walk up and tap USE to fly' : 'Helicopter ready: walk up and press E to fly', 3);
     };
-    // ---- dev: invincibility, and nothing else ----
+    // ---- dev: invincible; and invisible, to look round in peace ----
     const devPane = document.getElementById('devPane');
-    this.renderDev = () => { const god = this.player.god; devPane.innerHTML = `<div class="sgroup dev-g"><button class="pz-btn dev-god${god ? ' on' : ''}" id="devGod"><span>Invincible: nothing can kill you</span><small>${god ? 'ON' : 'OFF'}</small></button></div>`; };
+    this.renderDev = () => { const god = this.player.god, cloak = this.player.cloak; devPane.innerHTML = `<div class="sgroup dev-g"><button class="pz-btn dev-god${god ? ' on' : ''}" id="devGod"><span>Invincible: nothing can kill you</span><small>${god ? 'ON' : 'OFF'}</small></button><button class="pz-btn dev-god${cloak ? ' on' : ''}" id="devCloak"><span>Invisible: enemies never see or hear you</span><small>${cloak ? 'ON' : 'OFF'}</small></button></div>`; };
     devPane.addEventListener('click', (e) => {
-      if (!e.target.closest('#devGod')) return; const pl = this.player;
+      const pl = this.player; if (e.target.closest('#devCloak')) { pl.cloak = !pl.cloak; if (pl.cloak) this.campaign.standDown(); this.renderDev(); return; }
+      if (!e.target.closest('#devGod')) return;
       pl.god = !pl.god; if (pl.god) { pl.health = 100; pl.shield = 100; pl.wounds = 0; pl.legT = 0; } this.renderDev();
     });
     document.querySelector('#pause .pz-tab[data-tab="dev"]').addEventListener('click', () => this.renderDev());
@@ -965,7 +966,7 @@ class Game {
   // is posed, placed or looked through for drawing. hide(true) before a frame is drawn, hide(false) after.
   unseen() {
     const c = this.camera, F = this._uf || (this._uf = new THREE.Frustum()), S = this._us || (this._us = new THREE.Sphere(new THREE.Vector3(), 8)); c.updateMatrixWorld(); F.setFromProjectionMatrix((this._um || (this._um = new THREE.Matrix4())).multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
-    const look = (b) => { const d = b.pos.distanceToSquared(c.position); S.center.copy(b.pos); S.center.y += 1; b.out = !F.intersectsSphere(S); b.unseen = b.alive && b.model.root.visible && d > 52 * 52 && (b.out || b.behind > 0.3) || b.alive && !this.world.deepSeen && this.world.below(b.pos); return d; }; // (behind: for how long hidden by a hill or a wall, with room to spare: skyline.js)
+    const look = (b) => { const d = b.pos.distanceToSquared(c.position); S.center.copy(b.pos); S.center.y += 1; b.out = !F.intersectsSphere(S); b.unseen = b.alive && b.model.root.visible && d > 52 * 52 && (b.out || b.behind > 0.3) || b.alive && !(b.pos.x < 0 ? this.world.labSeen : this.world.deepSeen) && this.world.below(b.pos); return d; }; // (behind: for how long hidden by a hill or a wall, with room to spare: skyline.js)
     for (const m of this.bandit.men) if (m.on) look(m); // (the friendly ones as well)
     for (const b of this.bots) {
       if (b.alive) b.diedAt = 0; else if (!b.diedAt) b.diedAt = this.time || 0.01;
@@ -1031,6 +1032,7 @@ class Game {
       fog.color.lerp(wc, wx.fk); fog.near *= wx.near; fog.far *= wx.far;
     }
     const mist = this.stage.on && this.stage.mist; if (mist) { fog.color.copy(mist.color); fog.near = mist.near; fog.far = mist.far; }
+    if (this.world.lab) this.world.lab.haze(dt, this); // (the air on each floor of the station)
     // a thermal sight sees no further than the eye: what is far off sinks into the same cold grey as the sky behind it
     if (this.optic === 'thermal') fog.color.setRGB(0.05, 0.05, 0.05);
     this.seeFar = fog.far; if (this.deep) this.deep.update(dt, this);

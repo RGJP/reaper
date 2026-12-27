@@ -130,7 +130,7 @@ export class TacMap {
     this.works = set(); this.places = W.pois.map((p) => ({ x: p.x, z: p.z, r: (p.half || p.r) + 26, set: set() }));
     const into = (x, z, f) => { f(this.works); for (const p of this.places) if (Math.abs(x - p.x) < p.r && Math.abs(z - p.z) < p.r) f(p.set); };
     const box = (k, b, o = 0) => into((b.minX + b.maxX) / 2, (b.minZ + b.maxZ) / 2, (s) => s[k].rect(b.minX + o, b.minZ + o, b.maxX - b.minX, b.maxZ - b.minZ));
-    for (const d of W.decks || []) box('deck', d);
+    for (const d of W.decks || []) if (d.y > SEA) box('deck', d); // (not the floors of what is under the sea)
     for (const c of this.solids) {
       if (c.type === 'rock' || c.kind === 'tree' || c.kind === 'vehicle' || !(c.maxY > SEA + 0.3)) continue;
       const round = c.type === 'cyl', x = round ? c.x : (c.minX + c.maxX) / 2, z = round ? c.z : (c.minZ + c.maxZ) / 2; if (!(Math.abs(x) < HALF && Math.abs(z) < HALF)) continue;

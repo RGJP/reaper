@@ -11,6 +11,7 @@ export class NavGrid {
     this.free = new Uint8Array(n * n);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const x = this.x0 + i + 0.5, z = this.z0 + j + 0.5, h = floor(x, z);
+      if (p.y !== undefined && Math.abs(h - p.y) > 0.6) continue; // (one floor of several: only what is of that floor)
       this.free[j * n + i] = physics.blockedAt(x, z, h, 0.48) || world.inWater(x, z, h) ? 0 : 1;
     }
     // Under the edge of a roof he may walk on (the ledge over a bunker's doors): the square at the foot of the drop is no way on from the one above
@@ -18,9 +19,9 @@ export class NavGrid {
     // A doorway narrower than two squares may miss the middle of both: such a square is stood on a little to one side,
     // and there is no going to or from a square beside it if that is through something (cut).
     this.off = new Map(); this.cut = new Set(); const D = [[0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3], [0.3, 0.3], [-0.3, 0.3], [0.3, -0.3], [-0.3, -0.3]], ROOM = [0.42, 0.48, 0.54, 0.6], S4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-    for (const H of world.houses) for (let j = Math.max(1, Math.floor(H.minZ - this.z0) - 1); j < Math.min(n - 1, H.maxZ - this.z0 + 1); j++) for (let i = Math.max(1, Math.floor(H.minX - this.x0) - 1); i < Math.min(n - 1, H.maxX - this.x0 + 1); i++) {
+    for (const H of world.houses) if (p.y === undefined || (H.y0 < p.y && H.top > p.y)) for (let j = Math.max(1, Math.floor(H.minZ - this.z0) - 1); j < Math.min(n - 1, H.maxZ - this.z0 + 1); j++) for (let i = Math.max(1, Math.floor(H.minX - this.x0) - 1); i < Math.min(n - 1, H.maxX - this.x0 + 1); i++) {
       const c = j * n + i; if (this.free[c]) continue;
-      const x = this.x0 + i + 0.5, z = this.z0 + j + 0.5, h = floor(x, z); if (world.inWater(x, z, h)) continue;
+      const x = this.x0 + i + 0.5, z = this.z0 + j + 0.5, h = floor(x, z); if (world.inWater(x, z, h) || (p.y !== undefined && Math.abs(h - p.y) > 0.6)) continue;
       let most = 0, a, b; for (const [p, q] of D) { let m = 0; while (m < ROOM.length && !physics.blockedAt(x + p, z + q, h, ROOM[m])) m++; if (m > most) { most = m; a = p; b = q; } } // (where there is the most room)
       if (most) {
         const u = x + a, v = z + b;

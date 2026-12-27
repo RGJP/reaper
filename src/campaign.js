@@ -29,6 +29,7 @@ import { TAPS } from './healanim.js';
 import { Searchlights } from './airbase.js';
 import { OP, HANDLER, CHAIN, INTRO, site, label, lines } from './story.js';
 import { TOP, below, built, inDen, parted } from './hollow.js';
+import * as NR from './nereid.js';
 import { SIZE } from './character.js';
 import { seeThrough } from './physics.js';
 import { clamp } from './util.js';
@@ -111,6 +112,7 @@ class Group {
   }
   // ...and has got the word out
   contact(p, by) {
+    if (this.c.g.player.cloak) return;
     const t = this.c.g.time;
     if (!this.hot) { this.hot = true; this.hotSince = t; }
     this.seenAt = t; this.at.copy(p);
@@ -248,7 +250,7 @@ export class Campaign {
       this.fromSave(b);
     }
     // (a bunker has a second storey to find one's way in: its own rooms, the ramp and the yard; soldier.js heading goes from the one to the other)
-    this.grids = this.bases.map((b) => { b.grid = new NavGrid(W, game.physics, b.poi); if (b.poi.deep) b.grid.low = new NavGrid(W, game.physics, b.poi, (x, z) => W.floorAt(x, z, -99)); return b.grid; });
+    this.grids = this.bases.map((b) => { b.grid = new NavGrid(W, game.physics, b.poi); if (b.poi.deep) b.grid.low = new NavGrid(W, game.physics, b.poi, (x, z) => W.floorAt(x, z, -99)); if (b.poi.lab) b.grid.levels = []; return b.grid; });
     const posts = W.pois.filter((p) => p.cp); for (const p of posts) this.grids.push(new NavGrid(W, game.physics, p)); // (the friendly posts': outpost.js)
     game.loot.stockC4(this.grids, [...this.bases.map((b) => b.poi), ...posts]);
     this.camps = W.pois.filter((p) => p.type === 'camp'); this.fires = [...this.camps, ...W.pois.filter((p) => p.cp).map((p) => ({ ...p.cp.fire, cp: true }))]; // (where one can rest)
@@ -320,7 +322,7 @@ export class Campaign {
         else if (p.role === 'perch') add('rifle', p, { type: 'tower', x: p.x, y: p.y, z: p.z, yaw: p.yaw, sweep: p.sweep }); // (on a landing: he does not leave it)
       else if (p.role === 'detail') add('rifle', p, { type: 'post', x: p.x, y: p.y, z: p.z, yaw: p.yaw, sweep: p.sweep }); // (the commander's own men)
         else if (p.role === 'qrf') b.qrf.push(add(b.qrf.length === 2 ? 'heavy' : 'rifle', p, { type: 'post', x: p.x, z: p.z, yaw: p.yaw, sweep: p.sweep }));
-        else if (guards++ < most && !noPost.has(guards - 1)) add(guards % 4 === 3 ? 'scout' : 'rifle', p, { type: 'post', x: p.x, y: p.y, z: p.z, yaw: p.yaw, sweep: p.sweep });
+        else if (guards++ < most && !noPost.has(guards - 1)) add(p.role === 'hazmat' ? 'hazmat' : guards % 4 === 3 ? 'scout' : 'rifle', p, { type: 'post', x: p.x, y: p.y, z: p.z, yaw: p.yaw, sweep: p.sweep });
       }
       // a pair inside the wire, a pair walking round the outside
       for (const loop of loops) {
@@ -338,6 +340,8 @@ export class Campaign {
     }
     // Who is posted in a bunker stays in it, whatever goes on over his head: each has a place there to make his stand (soldier.js holdDen)
     for (const b of this.bases) if (b.stands) { const free = [...b.stands]; let n = 0; for (const s of b.group.members) { const at = s.slot.at; if (at.y === undefined || at.role === 'perch' || !inDen(at.x, at.y, at.z)) continue; let q = at; if (s !== b.commander && at.role !== 'detail' && below(at.x, at.y, at.z) && free.length) { let bd = 1e9; for (const f of free) { const d = Math.hypot(f.x - at.x, f.z - at.z); if (d < bd) { bd = d; q = f; } } free.splice(free.indexOf(q), 1); } s.den = { hard: s === b.commander || at.role === 'detail' || n++ % 2 === 0, post: { type: 'post', x: q.x, y: q.y, z: q.z, yaw: q.yaw, sweep: 0.45 } }; } }
+    // (and in the station under the sea every man keeps to his own floor)
+    for (const b of this.bases) if (b.poi.lab) { let n = 0; for (const s of b.group.members) { const q = s.slot.at; if (q.y !== undefined && NR.below(q.x, q.y, q.z)) s.den = { lab: true, hard: n++ % 2 === 0, post: { type: 'post', x: q.x, y: q.y, z: q.z, yaw: q.yaw || 0, sweep: 0.5 } }; } }
     for (const b of this.bases) for (const s of b.group.members) if (b.cleared || this.secured(b, s)) s.gone = true;
     // patrols along the roads between bases
     const roads = g.world.roads.filter((r) => Math.hypot(r.pts[0][0] - r.pts[1][0], r.pts[0][1] - r.pts[1][1]) > 90);
@@ -411,7 +415,9 @@ export class Campaign {
     return true;
   }
   // (y: about how high, where there are two storeys)
-  gridAt(x, z, y) { for (const gr of this.grids) if (gr.inside(x, z)) return gr.low && y !== undefined && below(x, y, z) ? gr.low : gr; return null; }
+  gridAt(x, z, y) { for (const gr of this.grids) if (gr.inside(x, z)) return gr.low && y !== undefined && below(x, y, z) ? gr.low : gr.levels && y !== undefined && NR.below(x, y, z) ? this.level(gr, NR.floorOf(y)) : gr; return null; }
+  // one floor of the station under the sea: laid out the first time it is wanted
+  level(gr, i) { const W = this.g.world, y = NR.BED + NR.FLOORS[i]; return gr.levels[i] || (gr.levels[i] = new NavGrid(W, this.g.physics, { x: NR.AT.x, z: NR.AT.z, half: 8, y }, (x, z) => W.floorAt(x, z, y + 0.3))); }
   walkable(x, z, y) { const gr = this.gridAt(x, z, y); if (!gr) return { x: clamp(x, -HALF + 8, HALF - 8), z: clamp(z, -HALF + 8, HALF - 8), y }; const c = gr.cell(x, z); return c < 0 ? { x, z, y } : { ...gr.point(c), y }; }
 
   // The enemy's own guns are not suppressed. A firefight close by puts every guard who hears it straight into it, whatever
@@ -433,7 +439,7 @@ export class Campaign {
   // comes hunting for where it came from; if it goes on he is in a fight. Out to `far` it is an odd noise worth a look.
   muffled(p, near, far) {
     const t = this.g.time, k = (this.g.wx ? this.g.wx.hear : 1) * (0.6 + 0.4 * (DIFFICULTY[this.g.settings.difficulty] || DIFFICULTY.normal).keen);
-    if (this.g.wildlife) this.g.wildlife.noise(p, far * k, false);
+    if (this.g.wildlife) this.g.wildlife.noise(p, far * k, false); if (this.g.player.cloak) return;
     for (const b of this.g.bots) {
       if (!b.alive || b.reserve || b.mode !== 'ground' || b.state === 'combat' || b.grab || !b.group) continue;
       const d = this.g.world.earshot(b.pos, p); if (d > far * k) continue;
@@ -458,7 +464,15 @@ export class Campaign {
     }
   }
 
+  // dev, invisible: whoever is after the player gives it up, there and then, and nobody else takes it up (soldier.js)
+  standDown() {
+    const g = this.g; if (this.response) this.response.due = null;
+    for (const gr of this.groups) { gr.hot = gr.flanking = gr.shaken = false; gr.searchUntil = gr.waryUntil = -1; gr.check = null; if (gr.base) g.audio.stopSiren(gr.base.poi, 2); }
+    for (const b of g.bots) if (b.alive && !b.grab && !b.foe && b.state !== 'calm') b.stand();
+    for (const h of this.helis) if (h.ai && h.ai.phase !== 'crew') h.ai.sees = false;
+  }
   siren(group) {
+    if (this.g.player.cloak) return;
     const g = this.g, b = group.base, R = this.response;
     if (!this.alarms.canSound(b)) return; // the post is wrecked, or has no power: nobody can raise the alarm
     g.audio.siren(b.alarm ? { x: b.alarm.c.x, y: b.alarm.c.y, z: b.alarm.c.z, key: b.poi } : b.poi);
@@ -704,8 +718,8 @@ export class Campaign {
     this.setPower(p, false);
     g.audio.charge('switch', new THREE.Vector3(gn.x, gn.y + 1, gn.z), 1); // the breaker thrown
     this.noise(new THREE.Vector3(gn.x, gn.y, gn.z), 6);
-    const b = this.bases.find((q) => q.poi === p), mute = b && b.alarm && !b.alarm.dead && !b.cleared, dark = g.tod && g.tod.night;
-    g.hud.toast(dark ? (mute ? 'Power cut: lights and alarm are out' : 'Power cut: the base is dark') : mute ? 'Power cut: the alarm is out' : 'Power cut', 2.5);
+    const b = this.bases.find((q) => q.poi === p), mute = b && b.alarm && !b.alarm.dead && !b.cleared, dark = p.lab || (g.tod && g.tod.night);
+    g.hud.toast(p.lab && mute ? 'Power cut: the station is dark, the alarm is out' : p.lab ? 'Power cut: the station is dark' : dark ? (mute ? 'Power cut: lights and alarm are out' : 'Power cut: the base is dark') : mute ? 'Power cut: the alarm is out' : 'Power cut', 2.5);
   }
   // shot to pieces: a fuel fire and a bang the whole base hears, and the power is gone for good
   blowGen(gn) {
@@ -741,12 +755,12 @@ export class Campaign {
         if (!p.called) { p.called = true; const c = live[0]; if (c.shout) c.shout(["Power's out!", 'Who killed the lights?', 'Generator just died!'], true); }
         gr.waryUntil = Math.max(gr.waryUntil || 0, t + 120);
         let best = null, bd = 1e9;
-        for (const m of live) { if (m.state === 'combat' || m.orders.type === 'tower' || (m.den && !inDen(gn.x, gn.y, gn.z))) continue; const d = m.pos.distanceTo(at); if (d < bd) { bd = d; best = m; } }
+        for (const m of live) { if (m.state === 'combat' || m.orders.type === 'tower' || (p.lab ? !m.den || !NR.sameFloor(gn, m.den.post) : m.den && !inDen(gn.x, gn.y, gn.z))) continue; const d = m.pos.distanceTo(at); if (d < bd) { bd = d; best = m; } }
         if (!best) { p.fixAt = t + 20; continue; }
         p.fixer = s = best; p.fixT = 0; if (s.fixing === undefined) s.fixing = false;
       }
       if (s.state === 'combat') { p.fixAt = t + 30; p.fixer = null; continue; }
-      const d = Math.hypot(s.pos.x - gn.x, s.pos.z - gn.z);
+      const d = Math.hypot(s.pos.x - gn.x, s.pos.z - gn.z); s.mending = t + 1; // (soldier.js holdDen: his post can wait)
       if (d > 6) { if (s.state !== 'suspect' || s.point.distanceTo(at) > 2) s.investigate(at, 0.4); else if (s.stateT > 15) s.stateT = 15; continue; } // on his way (kept from giving up and going back to his post)
       // at it: a while of work, a cough of the engine, and the lights come back
       s.face = Math.atan2(-(gn.x - s.pos.x), -(gn.z - s.pos.z)); if (s.stateT > 15) s.stateT = 15;
@@ -767,16 +781,16 @@ export class Campaign {
   }
   canCharge(pl, t) { return !!t.plant && !t.done && !t.armed && !(t.after && !t.after.done) && Math.hypot(t.pos.x - pl.pos.x, t.pos.z - pl.pos.z) < t.reach && Math.abs(t.pos.y - pl.pos.y) < 2.5 && this.atHand(pl, t.pos, t.screen); }
   interact(pl, dt, input) {
-    const g = this.g;
+    const g = this.g; if (g.world.lab && g.world.lab.use(pl, dt, input)) return true;
     let job = null;
     let wait = null;
     for (const b of this.bases) {
       if (Math.hypot(b.poi.x - pl.pos.x, b.poi.z - pl.pos.z) > b.poi.half + 8) continue;
-      for (const t of b.tasks) if (t.kind === 'track' && !t.done) { for (const q of t.todo()) if (t.parts.some((o) => o.gone && o.pos === t.pos) || q.pos.distanceToSquared(pl.pos) < t.pos.distanceToSquared(pl.pos)) t.pos = q.pos; } else if (t.parts && !t.done && !t.armed) for (const q of t.parts) if (q.pos.distanceToSquared(pl.pos) < t.pos.distanceToSquared(pl.pos)) t.pos = q.pos; // (whichever of them he is at)
-      for (const t of b.tasks) if (!t.done && !t.armed && t.kind !== 'boss' && Math.hypot(t.pos.x - pl.pos.x, t.pos.z - pl.pos.z) < t.reach && Math.abs(t.pos.y - pl.pos.y) < 2.5 && (t.kind === 'rescue' || this.atHand(pl, t.pos, t.screen))) {
+      for (const t of b.tasks) if (t.todo && !t.done) { for (const q of t.todo()) if (t.parts.some((o) => o.gone && o.pos === t.pos) || q.pos.distanceToSquared(pl.pos) < t.pos.distanceToSquared(pl.pos)) t.pos = q.pos; } else if (t.parts && !t.done && !t.armed) for (const q of t.parts) if (q.pos.distanceToSquared(pl.pos) < t.pos.distanceToSquared(pl.pos)) t.pos = q.pos; // (whichever of them he is at)
+      for (const t of b.tasks) if (!t.done && !t.armed && t.kind !== 'boss' && !(t.todo && !t.todo().length) && Math.hypot(t.pos.x - pl.pos.x, t.pos.z - pl.pos.z) < t.reach && Math.abs(t.pos.y - pl.pos.y) < 2.5 && (t.kind === 'rescue' || this.atHand(pl, t.pos, t.screen))) {
         // (at each site its objectives in the order that makes sense)
         if (t.after && !t.after.done) wait = `${t.after.label} first`;
-        else job = { t, b, label: t.plant ? 'Set the charge' : t.kind === 'rescue' ? 'Cut the padlock' : t.kind === 'track' ? 'Plant the tracker beacon' : t.label, time: t.plant ? SET.time : t.kind === 'rescue' ? 2.6 : t.kind === 'track' ? 2.4 : 4 };
+        else job = { t, b, label: t.plant ? 'Set the charge' : t.kind === 'rescue' ? 'Cut the padlock' : t.kind === 'track' ? 'Plant the tracker beacon' : t.kind === 'flood' ? 'Open the sea valve' : t.label, time: t.plant ? SET.time : t.kind === 'rescue' ? 2.6 : t.kind === 'track' ? 2.4 : t.kind === 'flood' ? 3 : 4 };
       }
     }
     // a base's generator: cut its power (only while it is on)
@@ -793,9 +807,9 @@ export class Campaign {
       if (hunted) { this.hold = 0; this.holdTask = null; g.hud.prompt('Cannot rest: enemies are hunting you nearby'); return true; }
       job = { camp: c, label: c.cp ? 'Rest at the fire' : 'Rest at the bivouac', time: 2 };
     }
-    const tag = !!(job && job.t && job.t.kind === 'track'), cut = !!(job && job.t && job.t.kind === 'rescue'); // with the bolt cutters
+    const tag = !!(job && job.t && job.t.kind === 'track'), wheel = !!(job && job.t && job.t.kind === 'flood'), cut = !!(job && job.t && job.t.kind === 'rescue'); // with the bolt cutters
     if (!job) { if (this.hold) g.hud.progress(null); this.hold = 0; this.holdTask = null; return false; }
-    if (job.t && this.hold > 0) pl.task = { kind: job.t.plant ? 'plant' : cut ? 'cut' : tag ? 'tag' : 'phone', t: Math.min(1, this.hold / job.time), time: this.hold };
+    if (job.t && !wheel && this.hold > 0) pl.task = { kind: job.t.plant ? 'plant' : cut ? 'cut' : tag ? 'tag' : 'phone', t: Math.min(1, this.hold / job.time), time: this.hold };
     g.hud.prompt(`<b>Hold E</b> ${job.label}`);
     if (!input.down('KeyE')) { if (this.hold) g.hud.progress(null); this.hold = 0; this.holdTask = null; return true; }
     if (!job.gen && !job.camp && !pl.kneelFor()) return true; // (off his belly first)
@@ -812,7 +826,8 @@ export class Campaign {
     if (cut) for (const [x, k, v] of CUT) if (this.hold >= x && this.hold - dt < x) { g.audio.lock(k, job.t.pos, v); buzz(k === 'strain' ? 14 : 8, { kind: 'tap', pri: 0 }); } // the jaws set, shifted, the handles worked shut
     if (job.gen) { g.hud.progress(doing(job.label), this.hold / job.time); if (this.hold >= job.time) { this.hold = 0; g.hud.progress(null); this.cutPower(job.gen); } return true; }
     if (Math.floor(this.hold / 0.5) !== beat) job.camp ? g.audio.cloth() : null;
-    if (job.t && !job.t.plant && !cut && !tag) { for (const a of TAPS) if (this.hold >= a && this.hold - dt < a) g.audio.phoneTap(); } // fingertips on the phone's screen
+    if (wheel && Math.floor(this.hold / 0.6) !== Math.floor((this.hold - dt) / 0.6)) { g.audio.lock('strain', pl.pos, 0.9); buzz(14, { kind: 'tap', pri: 0 }); }
+    if (job.t && !job.t.plant && !cut && !tag && !wheel) { for (const a of TAPS) if (this.hold >= a && this.hold - dt < a) g.audio.phoneTap(); } // fingertips on the phone's screen
     g.hud.progress(doing(job.label), this.hold / job.time);
     if (this.hold >= job.time) {
       this.hold = 0; g.hud.progress(null);
@@ -835,11 +850,15 @@ export class Campaign {
       } else if (tag) {
         const t = job.t, q = t.parts.find((o) => !o.gone && o.pos === t.pos) || t.todo()[0]; if (q) t.place(q); const n = t.todo().length;
         if (!n) { this.finish(t); if (g.mate && g.mate.on) g.mate.say('That is the last beacon. BANDIT can track all of it.', true); } else g.hud.toast(`Beacon is live: ${t.parts.length - n} of ${t.parts.length}`);
+      } else if (wheel) {
+        const t = job.t, q = t.todo().sort((a, b) => a.pos.distanceToSquared(pl.pos) - b.pos.distanceToSquared(pl.pos))[0]; if (q) t.place(q); const n = t.todo().length; g.audio.metal(pl.pos, 1); if (n) g.hud.toast(`Sea valve open: ${t.parts.length - n} of ${t.parts.length}`);
+      } else if (job.t.kind === 'sample') {
+        this.finish(job.t); if (g.mate && g.mate.on) g.mate.say('Got it. Do not drop that.', true);
       } else if (job.t.kind === 'rescue') {
         g.audio.lock('snap', job.t.pos, 1.2); g.audio.lock('drop', job.t.pos, 0.9, 0.42); buzz([35, 60, 15], { pri: 2 }); this.finish(job.t);
       } else {
         for (const s of job.b.group.members) if (s.alive) g.recon.mark(s);
-        this.finish(job.t); g.hud.toast(job.b.poi.port ? 'Data logs downloaded' : job.b.poi.sea ? 'Production data downloaded. Enemy positions marked' : 'Enemy positions downloaded');
+        this.finish(job.t); g.hud.toast(job.b.poi.port ? 'Data logs downloaded' : job.b.poi.lab ? 'Research files copied. Enemy positions marked' : job.b.poi.sea ? 'Production data downloaded. Enemy positions marked' : 'Enemy positions downloaded');
       }
     }
     return true;
@@ -1090,7 +1109,7 @@ export class Campaign {
         break;
       }
       p.addScaledVector(v, dt); pts[n * 3] = p.x; pts[n * 3 + 1] = p.y; pts[n * 3 + 2] = p.z; n++;
-      if (!c4) { const lv = g.world.waterLevel(p.x, p.z); if (p.y < lv) { mark({ point: _splash.set(p.x, lv, p.z), normal: UPWARD }); break; } } // (into the water: it goes no further)
+      if (!c4) { const lv = g.world.waterLevel(p.x, p.z, p.y); if (p.y < lv) { mark({ point: _splash.set(p.x, lv, p.z), normal: UPWARD }); break; } } // (into the water: it goes no further)
     }
     // one segment between each pair of points, leaving out the first two right at the hand
     const buf = this.arcSeg.attributes.instanceStart.data, a = buf.array; let k = 0;
@@ -1126,7 +1145,7 @@ export class Campaign {
       const f = this.frags[i], p = f.m.position;
       f.t -= dt; f.v.y -= (f.grav ?? 16) * dt; if (f.coin && !f.still) f.m.rotation.x += dt * 14;
       // into the water: a splash, and it sinks. A case is lost, a smoke or a flash is drowned, a grenade goes up in a spout (below)
-      const lv = g.world.waterLevel(p.x, p.z);
+      const lv = g.world.waterLevel(p.x, p.z, p.y);
       if (!f.wet && p.y < lv - 0.05) { f.wet = true; f.v.multiplyScalar(0.2); f.grav = 3; _splash.set(p.x, lv, p.z); g.audio.splash(_splash, 0.45); g.effects.wallow(_splash, 0.15); if (f.coin || f.kind && f.kind !== 'frag') f.t = Math.min(f.t, 1.5); this.dropOrb(f); }
       const sp = f.v.length();
       if (sp > 0.3 && !f.still) {
@@ -1244,7 +1263,7 @@ export class Campaign {
     if ((this.saveT += dt) > 20) { this.saveT = 0; this.store(); }
     this.pathBudget = 2;
     for (const gr of this.groups) gr.update(t);
-    this.updatePower(dt); if (g.world.berth) g.world.berth.update(dt, g); if (g.world.toc) g.world.toc.update(dt, g); if (g.world.rigs) g.world.rigs.update(dt, g); this.heat.update(dt);
+    this.updatePower(dt); if (g.world.berth) g.world.berth.update(dt, g); if (g.world.toc) g.world.toc.update(dt, g); if (g.world.rigs) g.world.rigs.update(dt, g); if (g.world.lab) g.world.lab.update(dt, g); this.heat.update(dt);
     // far-off soldiers sleep; the ones in between think in longer steps
     this.n = (this.n || 0) + 1;
     const cam = pl.pos;
@@ -1358,6 +1377,7 @@ export class Campaign {
       }
     }
     if (show && g.world.berth) g.world.berth.pins(pl).forEach(([p], i) => pin(p.x, p.y + 0.7, p.z, 'task', '', i === 0)); // (a diamond says enough)
+    if (show && g.world.lab) g.world.lab.pins(pl).forEach(([p]) => pin(p.x, p.y + 0.7, p.z, 'task', '', true));
     for (; n < this.pins.length; n++) style(this.pins[n], 'display', 'none');
     if (this.tick++ % 10) return;
     style(this.panel, 'display', show && (b || this.open()) ? 'block' : 'none');

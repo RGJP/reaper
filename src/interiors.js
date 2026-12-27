@@ -605,7 +605,39 @@ const plotTable = { w: 2.8, d: 1.7, h: 0.92, centre: true, build(p) {
 const DEPOT_ROWS = [-18.4, -15.9, -13.4, -10.9, 8.6, 11.1, 13.6].flatMap((x) => [[rack, x, 0.02, 0], [rack, x, -0.02, Math.PI]]);
 const tallPallet = { w: 1.3, d: 1.25, h: 1.5, build(p) { p.box(0, 0, 0.6, 1.2, 0.14, 1.1, C.woodDark, true, 1.5); p.box(0, 0.14, 0.6, 1.12, 1.3, 1.02, '#a39a80'); for (const y of [0.5, 0.95]) p.box(0, y, 0.6, 1.14, 0.03, 1.04, C.black); for (const a of [-0.3, 0.3]) p.box(a, 0.14, 0.6, 0.03, 1.32, 1.04, C.black); } };
 
+// ---- the station under the sea (lab.js) ----
+const flask = (p, a, y, b, c, s = 1) => { p.cyl(a, y, b, 0.055 * s, 0.1 * s, c); p.cyl(a, y + 0.1 * s, b, 0.02 * s, 0.08 * s, C.white); };
+const LIQ = ['#2fae86', '#3f8fae', '#b9a13a', '#8a4a9a', '#c9d3d0'], dish = (p, a, y, b) => { p.cyl(a, y, b, 0.05, 0.015, C.white); p.cyl(a, y + 0.015, b, 0.042, 0.004, LIQ[Math.floor(p.rnd() * 4)]); };
+const scope = (p, a, y, b) => { p.box(a, y, b, 0.16, 0.03, 0.22, C.black); p.box(a, y + 0.03, b - 0.08, 0.05, 0.28, 0.05, C.white); p.box(a, y + 0.13, b + 0.01, 0.11, 0.015, 0.11, C.black); p.box(a, y + 0.24, b - 0.01, 0.06, 0.07, 0.16, C.white); p.cyl(a, y + 0.16, b + 0.02, 0.018, 0.09, C.steelDark); p.box(a, y + 0.31, b + 0.05, 0.05, 0.07, 0.05, C.black, false, 0, 0.5); };
+const fumeHood = { w: 1.8, d: 0.9, h: 2.4, tall: true, build(p) { // a cupboard one works in through a gap under its sash
+  p.box(0, 0, 0.44, 1.76, 0.85, 0.84, '#c4ccca', true); p.box(0, 0.85, 0.44, 1.8, 0.05, 0.88, '#2c3133'); for (const s of [-1, 1]) p.box(s * 0.86, 0.9, 0.44, 0.08, 1.5, 0.86, '#c4ccca', true); p.box(0, 0.9, 0.05, 1.64, 1.5, 0.06, '#dfe4e2'); p.box(0, 2.05, 0.44, 1.64, 0.35, 0.86, '#c4ccca', true); p.glow(0, 2.03, 0.4, 1.3, 0.02, 0.08);
+  for (const y of [1.42, 1.98]) p.box(0, y, 0.84, 1.64, 0.05, 0.04, C.steel); for (const a of [-0.8, 0, 0.8]) p.box(a, 1.45, 0.84, 0.03, 0.55, 0.03, C.steel); for (let i = 0; i < 5; i++) flask(p, -0.62 + i * 0.3 + p.rnd() * 0.08, 0.9, 0.3 + p.rnd() * 0.25, LIQ[Math.floor(p.rnd() * 5)], 1 + p.rnd() * 0.5); for (const s of [-0.44, 0.44]) { p.box(s, 0.08, 0.87, 0.82, 0.7, 0.015, '#b3bcb9'); p.box(s * 0.3, 0.42, 0.89, 0.02, 0.16, 0.02, C.steelDark); }
+} };
+const labTable = { w: 3.4, d: 1.5, h: 0.92, centre: true, build(p) { // work on both sides of it, a shelf of bottles down the middle
+  p.box(0, 0, 0, 3.2, 0.86, 1.3, '#c4ccca', true, 0.92); p.box(0, 0.86, 0, 3.4, 0.06, 1.5, '#30383a', true, 0.92); for (const a of [-1.55, 0, 1.55]) p.box(a, 0.92, 0, 0.05, 0.62, 0.05, C.steel); for (const y of [1.18, 1.5]) p.box(0, y, 0, 3.2, 0.025, 0.28, '#dfe4e2');
+  for (const y of [1.205, 1.525]) for (let i = 0; i < 11; i++) if (p.rnd() < 0.8) { const a = -1.45 + i * 0.29, r = 0.035 + p.rnd() * 0.025; p.cyl(a, y, (p.rnd() - 0.5) * 0.1, r, 0.12 + p.rnd() * 0.08, LIQ[Math.floor(p.rnd() * 5)]); }
+  for (const s of [-1, 1]) { scope(p, s * 1.1, 0.92, s * 0.42); for (let i = 0; i < 4; i++) dish(p, -s * 0.35 + i * 0.13, 0.92, s * (0.4 + p.rnd() * 0.15)); flask(p, -s * 1.2, 0.92, s * 0.45, LIQ[Math.floor(p.rnd() * 4)], 1.5); p.box(s * 0.45, 0.92, s * 0.5, 0.3, 0.015, 0.22, C.paper); for (const a of [-0.7, 0.8]) { p.cyl(a * s, 0, s * 1.02, 0.03, 0.55, C.steelDark); p.cyl(a * s, 0.55, s * 1.02, 0.17, 0.06, C.black); p.cyl(a * s, 0, s * 1.02, 0.2, 0.04, C.steelDark); } }
+} };
+const incubator = { w: 1.0, d: 0.8, h: 2.0, tall: true, build(p) { // a warm cupboard full of dishes, lit
+  p.box(0, 0, 0.38, 0.98, 2.0, 0.74, '#c4ccca', true); p.box(0, 0.3, 0.755, 0.8, 1.45, 0.012, '#10201c'); for (let i = 0; i < 5; i++) { p.box(0, 0.42 + i * 0.27, 0.765, 0.76, 0.015, 0.01, C.steel); for (let k = 0; k < 5; k++) p.box(-0.3 + k * 0.15, 0.435 + i * 0.27, 0.766, 0.11, 0.05 + p.rnd() * 0.05, 0.008, p.rnd() < 0.75 ? '#2fae86' : '#b9a13a'); } p.box(0, 1.8, 0.76, 0.5, 0.12, 0.02, C.black); p.box(-0.1, 1.83, 0.772, 0.2, 0.05, 0.005, C.led); p.box(0.44, 0.9, 0.78, 0.03, 0.4, 0.03, C.steelDark);
+} };
+const bottles = { w: 1.6, d: 0.5, h: 1.65, tall: true, build(p) { // gas in tall bottles, chained to the wall
+  p.box(0, 0, 0.25, 1.55, 0.06, 0.46, C.steelDark); p.box(0, 0.8, 0.44, 1.55, 0.04, 0.02, C.steelDark); p.box(0, 0, 0.24, 1.5, 1.5, 0.34, C.steel, true, 0, 0, true); for (let i = 0; i < 5; i++) { const a = -0.6 + i * 0.3, c = ['#3e5a78', '#5d6446', '#8e2f28', '#7c8389', '#b9a13a'][Math.floor(p.rnd() * 5)]; p.cyl(a, 0.06, 0.24, 0.12, 1.25, c); p.ball(a, 1.28, 0.24, 0.12, c, 0.8); p.cyl(a, 1.38, 0.24, 0.03, 0.14, C.steel); p.box(a, 1.48, 0.24, 0.1, 0.03, 0.03, C.red); }
+} };
+const suitRack = { w: 2.4, d: 0.75, h: 2.15, tall: true, build(p) { // sealed suits hung up by the neck, their helmets over them
+  p.box(0, 2.02, 0.35, 2.4, 0.05, 0.05, C.steelDark); for (const s of [-1.18, 1.18]) p.box(s, 0, 0.35, 0.05, 2.05, 0.3, C.steelDark, true); for (const a of [-0.8, 0, 0.8]) { const c = p.rnd() < 0.75 ? '#b39a38' : '#c9cfc9'; p.cyl(a, 1.88, 0.35, 0.012, 0.15, C.steel); p.box(a, 0.95, 0.35, 0.44, 0.68, 0.24, c, true); for (const s of [-1, 1]) { p.box(a + s * 0.12, 0.2, 0.35, 0.19, 0.76, 0.2, c); p.box(a + s * 0.12, 0.08, 0.39, 0.17, 0.13, 0.3, C.black); p.box(a + s * 0.28, 0.92, 0.35, 0.13, 0.66, 0.15, c); p.box(a + s * 0.28, 0.8, 0.35, 0.11, 0.13, 0.12, '#2f5a52'); } p.ball(a, 1.63, 0.35, 0.17, c); p.box(a, 1.66, 0.51, 0.24, 0.13, 0.03, C.black); p.box(a, 1.2, 0.485, 0.2, 0.14, 0.05, C.black); }
+} };
+const diveRack = { w: 2.2, d: 0.6, h: 1.7, tall: true, build(p) { // cylinders in pairs, fins and hoses over them
+  p.box(0, 0, 0.3, 2.2, 0.25, 0.56, C.steelDark, true); p.box(0, 0.85, 0.08, 2.2, 0.06, 0.08, C.steelDark); p.box(0, 0.25, 0.28, 2.0, 0.75, 0.3, C.steel, true, 0, 0, true); for (let i = 0; i < 4; i++) { const a = -0.8 + i * 0.53, c = i % 2 ? '#c4a12c' : '#d8d8d2'; for (const s of [-0.1, 0.1]) { p.cyl(a + s, 0.25, 0.28, 0.09, 0.62, c); p.ball(a + s, 0.84, 0.28, 0.09, c, 0.9); } p.box(a, 0.9, 0.28, 0.26, 0.04, 0.04, C.black); p.box(a, 0.45, 0.39, 0.32, 0.05, 0.02, C.black); for (const s of [-0.08, 0.08]) { p.box(a + s, 1.15, 0.06, 0.13, 0.5, 0.03, i % 2 ? '#1f2c3a' : '#2c2f2e'); p.box(a + s, 1.05, 0.1, 0.1, 0.14, 0.1, C.black); } }
+} };
 const KITS = {
+  labgear: { wall: [diveRack, suitRack, lockers, diveRack, bottles, workbench, diveRack, lockers, suitRack, drums, footlocker, bottles], centre: [], decor: [clock, noticeBoard, firstAid, acUnit], clutter: L('duffel', 'boots', 'bucket', 'boxes', 'jerry', 'extinguisher') },
+  labcrew: { wall: [bunk, bunk, lockers, bunk, tvStand, bunk, lockers, bookshelf, fridge, bunk, armchair, lockers, shelfUnit], centre: [mealTable], decor: [poster, clock, picture, coatHooks, acUnit, calendar], clutter: L('boots', 'shoes', 'duffel', 'bin', 'backpack', 'papers') },
+  labstore: { wall: [rack, bottles, tallPallet, rack, crateStack, rack, bottles, tallPallet, drums, rack, crateStack, toolChest], centre: [], decor: [clock, firstAid], clutter: L('boxes', 'extinguisher', 'bucket', 'boxes') },
+  labcontrol: { fixed: [[videoWall, -4.4, 'back', 0], [consoleRow([SCR.graphs, SCR.cctv, SCR.terminal, SCR.radar]), -6.7, -1.7, 0], [consoleRow([SCR.cctv, SCR.graphs, SCR.mail, SCR.sat]), -2.1, -1.7, 0], [plotTable, 3.2, -0.4, 0]], wall: [serverRack, serverRack, serverRack, serverRack, desk(SCR.graphs), filing], centre: [], decor: [clock, acUnit, noticeBoard], clutter: L('bin', 'papers', 'extinguisher') },
+  laboffice: { wall: [desk(SCR.graphs), desk(SCR.mail), board('white'), filing, desk(SCR.desktop), bookshelf, filing, printerTable, desk(SCR.stock), cooler, bookshelf, coatStand, serverRack], centre: [meeting], decor: [clock, noticeBoard, calendar, acUnit, picture], clutter: L('bin', 'papers', 'boxes', 'papers') },
+  labbench: { wall: [fumeHood, fumeHood, incubator, bottles, fumeHood, incubator, desk(SCR.graphs), board('white'), incubator, fumeHood, shelfUnit, serverRack], centre: [labTable, labTable, labTable], decor: [clock, firstAid, acUnit, noticeBoard], clutter: L('bin', 'extinguisher', 'papers', 'bucket') },
+  labplant: { wall: [workbench, toolChest, drums, serverRack, bottles, rack, generator, toolChest, workbench, drums, serverRack], centre: [], decor: [clock, noticeBoard, firstAid], clutter: L('bucket', 'jerry', 'extinguisher', 'boxes') },
   depot: { fixed: DEPOT_ROWS, wall: [rack, rack, rack, desk(SCR.stock), rack, rack, crateStack, tallPallet, tallPallet, drums, rack, rack, crateStack, tallPallet, pallet, rack, crateStack, filing, ammoStack, pallet, drums, tallPallet, jerrycans, shelfUnit, crateStack, rack, rack, tallPallet],
     centre: [pallet, crateStack], decor: [noticeBoard, clock, firstAid, poster, acUnit, calendar], clutter: L('boxes', 'jerry', 'extinguisher', 'ammoCan', 'boxes', 'bin', 'sack', 'boxes', 'ammoCan', 'boxes', 'extinguisher') },
   toc: { fixed: [[videoWall, 0, 'back', 0], [consoleRow([SCR.terminal, SCR.radar, SCR.cctv, SCR.map]), -3.0, -3.7, 0], [consoleRow([SCR.sat, SCR.mail, SCR.graphs, SCR.terminal, SCR.radar]), 3.0, -3.7, 0], [consoleRow([SCR.cctv, SCR.desktop, SCR.sat]), -5.6, -0.9, 0], [consoleRow([SCR.radar, SCR.terminal, SCR.folder, SCR.map]), 5.6, -0.9, 0], [plotTable, 0, 0.9, 0]],
@@ -658,8 +690,8 @@ export class Interiors {
   constructor(world) { this.W = world; this.jobs = []; this.keep = []; this.rooms = []; }
   // World.house hands each building over; it is furnished once the place around it is built.
   add(f, w, d, H, door, front, use) { this.jobs.push({ f, w, d, H, door, front, use }); }
-  // somewhere that must stay clear: x, z, radius
-  clear(x, z, r) { this.keep.push({ x, z, r }); }
+  // somewhere that must stay clear: x, z, radius (y: the floor it is on, where there are several)
+  clear(x, z, r, y) { this.keep.push({ x, z, r, y }); }
 
   furnishAll() {
     const W = this.W;
@@ -708,7 +740,7 @@ export class Interiors {
       }
       for (const q of placed) if (hit(R, q)) return false;
       const B = worldBox(R);
-      for (const k of this.keep) if (k.x + k.r > B.minX && k.x - k.r < B.maxX && k.z + k.r > B.minZ && k.z - k.r < B.maxZ) return false;
+      for (const k of this.keep) if ((k.y === undefined || Math.abs(k.y - floor) < 2.5) && k.x + k.r > B.minX && k.x - k.r < B.maxX && k.z + k.r > B.minZ && k.z - k.r < B.maxZ) return false;
       for (const c of W.physics.query(B.minX, B.minZ, B.maxX, B.maxZ)) {
         if (!c.alive || c.maxY <= floor + 0.05 || c.minY >= floor + Math.max(h, 1.0)) continue;
         if (c.minX < B.maxX - 0.02 && c.maxX > B.minX + 0.02 && c.minZ < B.maxZ - 0.02 && c.maxZ > B.minZ + 0.02) return false;

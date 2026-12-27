@@ -1,0 +1,359 @@
+// Nereid Station (nereid.js says where everything lies). From above it is a landing stage with a crane and a hut. Under it, thirty metres
+// down, there is a hatch; under that a flooded shaft and a lock that is pumped dry; and then six floors round one open well, with a column
+// of living, glowing water standing in the middle of it from the bottom to the top. A flight of stairs winds down round the column.
+// Arrivals; control; the growth halls; the bloom, a floor that got away from them and is sealed and full of its gas; the cold store; the pumps.
+// Three sea valves at the very bottom drown the whole of it, floor by floor, and whoever opened them swims up and out with the water.
+import * as THREE from 'three';
+import * as P from './props.js';
+import * as K from './portparts.js';
+import * as R from './rigparts.js';
+import { SHINE } from './look.js';
+import { GLOW } from './interiors.js';
+import { bakeGeometry, vertexMat } from './merge.js';
+import { SEA } from './world.js';
+import { AT, BED, CLEAR, CORE, CRAWL, FLOORS, FOOT, HALL, LOCK, NEREID, PIT, RAFT, RISE, SHAFT, STAGE, STAIR, WELL, below, floorOf, inLock, inStation, inWay, near, zone } from './nereid.js';
+import { clamp, damp, lerp, smoothstep } from './util.js';
+import { buzz } from './haptics.js';
+
+const { COL } = P, N = Math.PI, V = (x, y, z) => new THREE.Vector3(x, y, z), X = AT.x, Z = AT.z, Y = BED, T = 0.25;
+const WALLC = ['#b9c0bf', '#aeb6b8', '#a9b8b2', '#8f9a8e', '#c3ccd2', '#8d8f8a'], BAND = ['#3f6f7a', '#44566b', '#2f7a63', '#6d7f35', '#5f8fb0', '#a4552c'], FLOORC = ['#6c7476', '#666b70', '#5f6e6a', '#59604f', '#8a959c', '#5d5f5d'];
+const STEEL = '#4a5357', DARK = '#23282b', PALE = '#cfd5d3', GROWN = '#46524a', YEL = '#c79a2c', RED = '#a3271c';
+// the lamps' colour on each floor (rooms.js), and the haze in its air: near, far, colour
+const TINT = [[1, 1, 1], [0.94, 1, 1.05], [0.62, 1.12, 0.98], [0.72, 1.0, 0.42], [0.7, 0.98, 1.3], [1.16, 0.92, 0.7]];
+const AIR = [[8, 95, '#5a666a'], [8, 95, '#4e5a62'], [5, 60, '#2f6a60'], [0.6, 15, '#6f8a32'], [3, 38, '#9fc0d6'], [6, 70, '#5c5348']];
+// the blocks of rooms, the same on every floor so that they stand over one another: x0, x1, z0, z1, the side their door to the gallery is on (as in interiors.js)
+const STACKS = { core: [-CORE, CORE, -CORE, CORE, 0], nw: [-HALL, 0, -HALL, -CORE, 0], ne: [0, HALL, -HALL, -CORE, 0], w: [-HALL, -CORE, -CORE, CORE, 1], e: [CORE, HALL, -CORE, CORE, 3], sw: [-HALL, -3.75, CORE, HALL, 2], sm: [-3.75, 3.75, CORE, HALL, 2], se: [3.75, HALL, CORE, HALL, 2] };
+const USE = [
+  { nw: 'labgear', ne: 'labgear', w: 'labcrew', e: 'labstore', sw: 'labstore', se: 'labcrew' },
+  { nw: 'labcontrol', ne: 'labcontrol', w: 'laboffice', e: 'laboffice', sw: 'labcrew', sm: 'labstore', se: 'labcrew' },
+  { nw: 'passage', ne: 'passage', w: 'labbench', e: 'labbench', sw: 'passage', sm: 'labstore', se: 'passage' },
+  { nw: 'labbench', ne: 'passage', w: 'labbench', e: 'passage', sw: 'passage', sm: 'passage', se: 'labbench' },
+  { nw: 'passage', ne: 'passage', w: 'labstore', e: 'labbench', sw: 'passage', sm: 'labstore', se: 'passage' },
+  { nw: 'passage', ne: 'passage', w: 'passage', e: 'passage', sw: 'labplant', sm: 'labstore', se: 'labplant' },
+];
+const POUR = 0.37, SURGE = 6; // metres a second the water rises, seconds from the last valve to the first of it
+const say = (g, l, s = 4) => (g.mate && g.mate.on ? g.mate.say(l, true) : g.hud.toast(l, s));
+
+export function buildLab(k) {
+  const { W, p, base, y0 } = k, ph = W.physics, f0 = { x: X, y: Y, z: Z, rot: 0 }, up = Y - y0, grp = () => new THREE.Group();
+  const block = (c, x0, x1, y, y1, z0, z1, hit = true, surf) => { if (c) W.fbox(f0, (x0 + x1) / 2, y, (z0 + z1) / 2, x1 - x0, y1 - y, z1 - z0, P.paint(c), false); if (hit) return ph.add({ type: 'box', kind: 'static', keep: true, ...(surf && { surf }), minX: X + x0, maxX: X + x1, minY: Y + y, maxY: Y + y1, minZ: Z + z0, maxZ: Z + z1 }); };
+  const round = (x, z, r, y, y1, surf = 'metal') => ph.add({ type: 'cyl', kind: 'static', keep: true, surf, x: X + x, z: Z + z, r, minY: Y + y, maxY: Y + y1 });
+  const stand = (g, x, z, yaw = 0, y = 0) => { g.position.set(0, 0, 0); W.tag(() => W.model({ x: X + x, y: Y + y, z: Z + z, rot: 0 }, g, yaw)); };
+  const post = (x, z, yaw, role, y) => base.posts.push({ x: X + x, z: Z + z, y: Y + y, yaw, role, sweep: 0.7 });
+  const L = { p, mov: {}, tubes: [], blooms: [], valves: [], glow: [], mist: [] }; // (what lives: the class below)
+  W.decks ||= [];
+
+  // ---------------- the landing stage, and what hangs from it ----------------
+  stage(k, L);
+
+  // ---------------- under water: the raft, the hatch in it, the guide lamps down to it ----------------
+  const wasFloor = W._floor ?? null; W._floor = Y; W.decks.push({ minX: X - RAFT, maxX: X + RAFT, minZ: Z - RAFT, maxZ: Z + RAFT, y: Y, under: true });
+  const [sx0, sx1, , , sz0, sz1] = SHAFT;
+  for (const [a, b, c, d] of [[-RAFT, RAFT, -RAFT, sz0], [-RAFT, RAFT, sz1, RAFT], [-RAFT, sx0, sz0, sz1], [sx1, RAFT, sz0, sz1]]) block('#5d6660', a, b, -1.2, 0, c, d);
+  for (let i = -4; i <= 4; i++) { const q = i * 5.4; for (const [a, b] of [[-RAFT, -6.5], [6.5, RAFT]]) block('#525b56', a, b, 0, 0.35, q - 0.3, q + 0.3); }
+  for (const s of [-1, 1]) { block('#525b56', -RAFT, RAFT, 0, 0.55, s * RAFT - 0.5, s * RAFT + 0.5); block('#525b56', s * RAFT - 0.5, s * RAFT + 0.5, 0, 0.55, -RAFT + 0.5, RAFT - 0.5); }
+  { // the collar round the hatch, the cables that come down to it, and the domes that let the station breathe
+    const g = grp(); for (const [a, b, c, d] of [[sx0 - 0.5, sx1 + 0.5, sz0 - 0.5, sz0], [sx0 - 0.5, sx1 + 0.5, sz1, sz1 + 0.5], [sx0 - 0.5, sx0, sz0, sz1], [sx1, sx1 + 0.5, sz0, sz1]]) block('#77705a', a, b, 0, 0.42, c, d);
+    for (const [x, z, r] of [[-14, -12, 2.6], [14, -12, 2.6], [-15, 12, 2.1], [15, 12, 2.1], [0, -4, 3.4]]) { K.add(g, new THREE.SphereGeometry(r, 24, 10, 0, N * 2, 0, N / 2), GROWN, x, 0, z); P.cyl(g, '#525b56', r + 0.18, r + 0.25, 0.35, x, 0.17, z, 0, 0, 0, 28); for (let i = 0; i < 6; i++) { const a = i * N / 3; R.rod(g, '#38423d', 0.07, [x + Math.cos(a) * r, 0.3, z + Math.sin(a) * r], [x + Math.cos(a) * r * 0.45, r * 0.9, z + Math.sin(a) * r * 0.45], 6); } round(x, z, r, 0, r * 0.75, 'stone'); L.glow.push([x, r + 0.25, z, 1, 0.25, 0.12, 1.4, 2]); P.cyl(g, DARK, 0.1, 0.14, 0.3, x, r + 0.08, z, 0, 0, 0, 10); }
+    for (const [i, x] of [-2.4, 2.4].entries()) { const top = SEA + 0.4 - Y; for (let j = 0; j < 6; j++) { const a = j / 6, b = (j + 1) / 6, at = (t) => [x * lerp(1.4, 1, t), lerp(top, 0.5, t) + Math.sin(t * N) * -1.2, lerp(33, 20.8, t) + Math.sin(t * N) * 2]; R.rod(g, i ? '#2c2f2e' : '#6b4a22', i ? 0.12 : 0.17, at(a), at(b), 8); if (j) { const q = at(a); L.glow.push([q[0], q[1] + 0.2, q[2], 0.5, 1, 0.85, 1.7, 0]); P.cyl(g, STEEL, 0.22, 0.22, 0.3, ...q, 0, 0, 0, 10); } } }
+    for (const x of [-1.95, 1.95]) for (const z of [16.8, 20.6]) { P.cyl(g, STEEL, 0.07, 0.09, 1.1, x, 0.55, z, 0, 0, 0, 8); L.glow.push([x, 1.15, z, 1, 0.75, 0.35, 1.5, 0]); }
+    stand(g, 0, 0); }
+  W.interiors.clear(X, Z + 18.7, 3, Y);
+
+  // ---------------- the rock over the station, the shaft, the crawlway and the lock ----------------
+  const first = W.culled.length; W._deep = true; const top = FLOORS[0] + CLEAR, wet = '#6a746e';
+  for (const [a, b, c, d] of [[-PIT, PIT, -PIT, sz0 - 0.3], [-PIT, PIT, sz1 + 0.3, PIT], [-PIT, sx0 - 0.3, sz0 - 0.3, sz1 + 0.3], [sx1 + 0.3, PIT, sz0 - 0.3, sz1 + 0.3]]) block(null, a, b, top, -1.2, c, d);
+  for (const [a, b, c, d] of [[sx0 - 0.3, sx1 + 0.3, sz0 - 0.3, sz0], [sx0 - 0.3, sx1 + 0.3, sz1, sz1 + 0.3], [sx0 - 0.3, sx0, sz0, sz1], [sx1, sx1 + 0.3, sz0, sz1]]) { const door = c < sz0 && d <= sz0; block(wet, a, b, door ? CRAWL[3] : FLOORS[0] - 0.4, -1.2, c, d); }
+  { const g = grp(); for (let y = -2; y > FLOORS[0] + 1; y -= 2.4) { for (const [a, b, c, d] of [[0, sz0 + 0.06, 2.6, 0.12], [0, sz1 - 0.06, 2.6, 0.12], [sx0 + 0.06, 18.7, 0.12, 2.6], [sx1 - 0.06, 18.7, 0.12, 2.6]]) P.box(g, STEEL, c, 0.22, d, a, y, b); L.glow.push([sx0 + 0.25, y - 1.1, sz1 - 0.25, 0.55, 1, 0.9, 1.3, 0]); P.box(g, PALE, 0.12, 0.4, 0.12, sx0 + 0.12, y - 1.1, sz1 - 0.12); } for (const s of [-1, 1]) P.box(g, YEL, 0.05, -FLOORS[0], 0.06, s * 0.26, FLOORS[0] / 2, sz1 - 0.12); for (let y = FLOORS[0] + 0.4; y < 0; y += 0.42) P.box(g, COL.steel, 0.52, 0.035, 0.04, 0, y, sz1 - 0.12); stand(g, 0, 0); }
+  // (the crawlway's sides and roof; the lock's)
+  for (const s of [-1, 1]) block(wet, s < 0 ? -3.5 : 1.3, s < 0 ? -1.3 : 3.5, FLOORS[0], top, LOCK[5], sz0); block(wet, -1.3, 1.3, CRAWL[3], top, LOCK[5], sz0 - 0.3);
+  for (const s of [-1, 1]) block(wet, s < 0 ? -3.5 : sx1 + 0.3, s < 0 ? sx0 - 0.3 : 3.5, FLOORS[0], top, sz0, HALL, true);
+  { const g = grp(); for (const z of [10.6, 12.5, 14.4]) { P.box(g, STEEL, 0.16, CLEAR, 0.22, -3.4, FLOORS[0] + CLEAR / 2, z); P.box(g, STEEL, 0.16, CLEAR, 0.22, 3.4, FLOORS[0] + CLEAR / 2, z); P.box(g, STEEL, 6.7, 0.18, 0.22, 0, top - 0.12, z); }
+    for (const s of [-1, 1]) { R.rod(g, '#2f7a63', 0.16, [s * 3.1, top - 0.5, 10], [s * 3.1, top - 0.5, 15], 12); for (const z of [11.5, 13.4]) { R.rod(g, '#2f7a63', 0.11, [s * 3.1, top - 0.5, z], [s * 3.1, FLOORS[0] + 0.3, z], 10); P.box(g, DARK, 0.5, 0.05, 0.5, s * 3.05, FLOORS[0] + 0.03, z); } } P.box(g, DARK, 1.6, 0.012, 3.6, 0, FLOORS[0] + 0.007, 12.5); for (let i = 0; i < 12; i++) P.box(g, '#59646b', 1.5, 0.02, 0.05, 0, FLOORS[0] + 0.02, 10.95 + i * 0.28);
+    P.box(g, '#d8d2b8', 0.12, 0.85, 0.6, -3.32, FLOORS[0] + 1.35, 11.55); P.box(g, DARK, 0.04, 0.3, 0.42, -3.25, FLOORS[0] + 1.55, 11.55); stand(g, 0, 0); }
+
+  // ---------------- the station ----------------
+  const D = 2.4, rooms = [];
+  FLOORS.forEach((F, i) => {
+    const C = F + CLEAR, wc = WALLC[i], bc = BAND[i];
+    // a wall from a to b at `at`, with openings [middle, width, height]
+    const wall = (along, at, a, b, holes = [], lo = T, hi = T) => {
+      const put = (u, v, y, y1, c = wc, out = 0, hit = true) => (along === 'z' ? block(c, at - lo - out, at + hi + out, y, y1, u, v, hit) : block(c, u, v, y, y1, at - lo - out, at + hi + out, hit)), cuts = [-CORE, -3.75, 0, 3.75, CORE];
+      const run = (u, v) => { for (const q of [...cuts.filter((l) => l > u + 0.3 && l < v - 0.3), v]) { put(u, q, F - 0.05, C); put(u, q, F, F + 0.95, bc, 0.012, false); put(u, q, F + 0.95, F + 1.0, PALE, 0.016, false); u = q; } };
+      for (const [c, w, h] of [...holes].sort((q, r) => q[0] - r[0])) { if (c - w / 2 > a + 0.02) run(a, c - w / 2); put(c - w / 2, c + w / 2, F + h, C); a = c + w / 2; const f = (u, v, y, y1) => (along === 'z' ? block(STEEL, at - lo - 0.05, at + hi + 0.05, y, y1, u, v, false) : block(STEEL, u, v, y, y1, at - lo - 0.05, at + hi + 0.05, false)); f(c - w / 2 - 0.12, c - w / 2 + 0.03, F, F + h + 0.12); f(c + w / 2 - 0.03, c + w / 2 + 0.12, F, F + h + 0.12); f(c - w / 2 + 0.03, c + w / 2 - 0.03, F + h - 0.03, F + h + 0.12); for (const s of [-1, 1]) W.interiors.clear(X + (along === 'z' ? at + s * 1.2 : c), Z + (along === 'z' ? c : at + s * 1.2), 1.2, Y + F); }
+      if (b - a > 0.02) run(a, b);
+    };
+    // the floor: whole at the bottom, open over the well elsewhere but for a landing at the corners where the stairs come and go
+    const slab = (x0, x1, z0, z1, c = FLOORC[i]) => { block(c, x0, x1, F - (i < 5 ? RISE - CLEAR : 0.6), F, z0, z1); W.decks.push({ minX: X + x0, maxX: X + x1, minZ: Z + z0, maxZ: Z + z1, y: Y + F, under: true }); };
+    // (in as many pieces as there are rooms: each is lit by the lamps of its own)
+    for (const [n, [x0, x1, z0, z1]] of Object.entries(STACKS)) if (n !== 'core' || i === 5) slab(x0, x1, z0, z1); else { slab(-CORE, CORE, -CORE, -WELL); slab(-CORE, CORE, WELL, CORE); slab(-CORE, -WELL, -WELL, WELL); slab(WELL, CORE, -WELL, WELL); }
+    const turn = [[-1, -1], [1, -1], [1, 1], [-1, 1]], corner = (n) => { const [a, b] = turn[n & 3], x = a < 0 ? -WELL : WELL - STAIR, z = b < 0 ? -WELL : WELL - STAIR; slab(x, x + STAIR, z, z + STAIR, '#7d8584'); }; if (i < 5) corner(i); // (the flight that comes down and the one that goes on share it)
+    // ceilings and the outer walls
+    if (!i) for (const [n, [x0, x1, z0, z1]] of Object.entries(STACKS)) block(n === 'sm' ? '#7f8a86' : '#99a19f', x0, x1, C, C + 0.05, z0, n === 'sm' ? LOCK[5] : z1, false);
+    for (const s of [-1, 1]) { wall('z', s * HALL, -HALL, HALL, [], s < 0 ? PIT - HALL : T, s < 0 ? T : PIT - HALL); wall('x', s * HALL, -HALL + T, HALL - T, [], s < 0 ? PIT - HALL : T, s < 0 ? T : PIT - HALL); }
+    if (i < 5) for (const [a, b, c, d] of [[-PIT, PIT, -PIT, -HALL], [-PIT, PIT, HALL, PIT], [-PIT, -HALL, -HALL, HALL], [HALL, PIT, -HALL, HALL]]) block(null, a, b, F - RISE + CLEAR, F, c, d);
+    // the gallery's walls: wide openings on the floors where there is something to see
+    const wide = i === 2 || i === 4 ? 3.4 : i === 5 ? 3 : 2, hh = wide > 2 ? 3 : D, outer = [[-15, 1.8, D], [15, 1.8, D]]; // (outer: from block to block round the outside, so that there is always a second way)
+    wall('x', -CORE, -HALL + T, HALL - T, [[-5.5, wide, hh], [5.5, wide, hh], ...outer]); wall('x', CORE, -HALL + T, HALL - T, [[-6.5, wide, hh], i ? [0, 1.6, D] : [0, 2.4, 2.6], [6.5, wide, hh], ...outer]);
+    wall('z', -CORE, -CORE + T, CORE - T, [[0, wide, hh]]); wall('z', CORE, -CORE + T, CORE - T, [[0, wide, hh]]);
+    for (const s of [-1, 1]) wall('z', s * 3.75, CORE + T, HALL - T); wall('z', 0, -HALL + T, -CORE - T, [[-15, 1.8, D]]);
+
+    for (const [n, [x0, x1, z0, z1, rot]] of Object.entries(STACKS)) {
+      const w = rot & 1 ? z1 - z0 : x1 - x0, d = rot & 1 ? x1 - x0 : z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, use = n === 'core' ? 'passage' : n === 'sm' && !i ? 'passage' : USE[i][n], [ox, oz] = [[0, 1], [1, 0], [0, -1], [-1, 0]][rot];
+      const lock = n === 'sm' && !i; if (n !== 'core' && !lock) W.interiors.add({ x: X + cx, z: Z + cz, y: Y + F - 0.2, rot }, w, d, CLEAR - 0.03, wide, [], use);
+      rooms.push({ n, i, open: [], minX: X + x0, maxX: X + x1, minZ: Z + z0, maxZ: Z + z1, y0: Y + F - 1.2, top: Y + C + 0.3, over: Y + F - 0.75, door: { x: X + cx + ox * d / 2, z: Z + cz + oz * d / 2, ox, oz, sx: oz, sz: -ox, w: wide }, poi: p, firm: true, deep: true, tint: TINT[i], flick: i === 3 });
+    }
+    // lamps round the gallery, hung as interiors.js hangs its own
+    for (const [x, z, a] of [[0, -7.8, 0], [0, 7.8, 0], [-7.8, 0, 1], [7.8, 0, 1]]) tube(x, z, C, a); if (!i) tube(0, 12.6, C, 1);
+  });
+  function tube(x, z, C, a) { const g = grp(); P.box(g, COL.steel, a ? 0.24 : 1.3, 0.06, a ? 1.3 : 0.24, x, C - 0.2, z); stand(g, 0, 0); W.fbox(f0, x, C - 0.235, z, a ? 0.08 : 1.2, 0.03, a ? 1.2 : 0.08, GLOW, false); (W.lights ||= []).push({ kind: 'tube', yaw: 0, at: V(X + x, Y + C - 0.22, Z + z), cover: [a ? 0.09 : 1.21, 0.034, a ? 1.21 : 0.09], c: V(X + x, Y + C - 0.19, Z + z), h: V(a ? 0.12 : 0.65, 0.05, a ? 0.65 : 0.12), r: 0.68 }); }
+
+
+  // the stairs, winding down round the column inside the well, one flight to a floor; a rail wherever the edge is open
+  const run = WELL * 2 - STAIR * 2, n = 25;
+  for (let i = 0; i < 5; i++) {
+    const s = i & 3, hi = FLOORS[i], lo = FLOORS[i + 1], alongX = !(s & 1), side = s === 0 || s === 3 ? -1 : 1, q = side * (WELL - STAIR / 2), dir = s === 0 || s === 1 ? 1 : -1; // (down it goes: east along the north side, south along the east side, west, north)
+    for (let j = 0; j < n; j++) { const y = hi - RISE * j / n, a = dir * (-run / 2 + run * j / n), b = dir * (-run / 2 + run * (j + 1) / n), u0 = Math.min(a, b), u1 = Math.max(a, b), o0 = q - STAIR / 2 + 0.06, o1 = q + STAIR / 2 - 0.06, bx = alongX ? [u0, u1, o0, o1] : [o0, o1, u0, u1];
+      block(j % 2 ? '#7b8382' : '#747c7b', bx[0], bx[1], y - RISE / n - 0.02, y - RISE / n + 0.03, bx[2], bx[3], false); ph.add({ type: 'box', kind: 'static', surf: 'metal', keep: true, tread: true, minX: X + bx[0], maxX: X + bx[1], minY: Y + Math.max(lo, y - RISE / n - 0.5), maxY: Y + y - RISE / n + 0.03, minZ: Z + bx[2], maxZ: Z + bx[3] }); }
+    { const c = alongX ? Z : X, foot = (alongX ? X : Z) + dir * run / 2; ph.flight(c + q - STAIR / 2 + 0.06, c + q + STAIR / 2 - 0.06, foot, run, Y + lo, RISE, n, alongX ? (dir > 0 ? 2 : 3) : dir > 0 ? 0 : 1); }
+    const g = grp(), A = [dir * -run / 2, hi], B = [dir * run / 2, lo]; for (const e of [-1, 1]) { const o = q + e * (STAIR / 2 - 0.03), at = (t, y) => (alongX ? [lerp(A[0], B[0], t), lerp(A[1], B[1], t) + y, o] : [o, lerp(A[1], B[1], t) + y, lerp(A[0], B[0], t)]); R.rod(g, STEEL, 0.09, at(0, -0.22), at(1, -0.22), 6); R.rod(g, YEL, 0.03, at(0, 1.0), at(1, 1.0), 6); R.rod(g, YEL, 0.02, at(0, 0.55), at(1, 0.55), 6); for (let j = 0; j <= 8; j++) R.rod(g, YEL, 0.022, at(j / 8, 0), at(j / 8, 1.0), 6);
+      for (let j = 0; j < 8; j++) { const a = at((j + 0.5) / 8, 0), h = run / 16; (block(null, alongX ? a[0] - h : a[0] - 0.03, alongX ? a[0] + h : a[0] + 0.03, a[1] - 0.2, a[1] + 1.0, alongX ? a[2] - 0.03 : a[2] - h, alongX ? a[2] + 0.03 : a[2] + h, true, 'metal')).banister = true; } }
+    stand(g, 0, 0);
+  }
+  for (let i = 0; i < 5; i++) { // the edge of the well: every side of it, but not at the landings
+    const F = FLOORS[i], g = grp(), at = [[-1, -1], [1, -1], [1, 1], [-1, 1]][i & 3];
+    for (const [ax, s] of [['x', -1], ['x', 1], ['z', -1], ['z', 1]]) { const mine = (ax === 'x' ? at[1] : at[0]) === s, e = ax === 'x' ? at[0] : at[1], a = mine && e < 0 ? -WELL + STAIR : -WELL, b = mine && e > 0 ? WELL - STAIR : WELL, o = s * (WELL + 0.06); ax === 'x' ? K.rail(g, [a, o], [b, o], F, 1.1, YEL) : K.rail(g, [o, a], [o, b], F, 1.1, YEL); ax === 'x' ? block(null, a, b, F - 0.1, F + 1.12, o - 0.04, o + 0.04, true, 'metal') : block(null, o - 0.04, o + 0.04, F - 0.1, F + 1.12, a, b, true, 'metal'); block(YEL, ...(ax === 'x' ? [a, b, F, F + 0.02, o - (s > 0 ? 0 : 0.12), o + (s > 0 ? 0.12 : 0)] : [o - (s > 0 ? 0 : 0.12), o + (s > 0 ? 0.12 : 0), F, F + 0.02, a, b]), false); }
+    // the landing's own two open sides, towards the column: one of them is where the next flight goes down
+    const [cx, cz] = at, lx = cx * (WELL - STAIR), lz = cz * (WELL - STAIR), alongX = !(i & 1), from = i > 0; // (the flight that arrives comes along the other side)
+    if (!from) { alongX ? (K.rail(g, [cx * WELL, lz], [lx, lz], F, 1.1, YEL), block(null, Math.min(cx * WELL, lx), Math.max(cx * WELL, lx), F, F + 1.12, lz - 0.04, lz + 0.04, true, 'metal')) : 0; }
+    stand(g, 0, 0);
+  }
+  // the column's foot, its collars and its cap
+  { const g = grp(), low = FLOORS[5], high = FLOORS[0] + 2.6; P.cyl(g, STEEL, 3.25, 3.5, 1.1, 0, low + 0.55, 0, 0, 0, 0, 40); P.cyl(g, STEEL, 3.2, 3.2, 0.7, 0, high + 0.1, 0, 0, 0, 0, 40); P.cyl(g, DARK, 1.1, 1.1, FLOORS[0] + CLEAR - high - 0.4, 0, (high + 0.45 + FLOORS[0] + CLEAR) / 2, 0, 0, 0, 0, 24);
+    for (let i = 0; i < 5; i++) { P.cyl(g, STEEL, 3.12, 3.12, 0.34, 0, FLOORS[i] - 0.3, 0, 0, 0, 0, 40); for (let a = 0; a < 4; a++) { const c = Math.cos(a * N / 2 + N / 4), s = Math.sin(a * N / 2 + N / 4); if (a !== [2, 3, 0, 1][i & 3]) R.rod(g, STEEL, 0.1, [c * 3, FLOORS[i] - 0.3, s * 3], [c * WELL * 1.36, FLOORS[i] - 0.3, s * WELL * 1.36], 8); } }
+    for (let a = 0; a < 8; a++) { const c = Math.cos(a * N / 4 + 0.39) * 3.06, s = Math.sin(a * N / 4 + 0.39) * 3.06; R.rod(g, DARK, 0.06, [c, low + 1, s], [c, high, s], 6); } for (let a = 0; a < 6; a++) { const c = Math.cos(a * N / 3), s = Math.sin(a * N / 3); R.rod(g, ['#2f7a63', '#6b4a22', '#7f878a'][a % 3], 0.2, [c * 3.3, low + 0.45, s * 3.3], [c * 5.6, low + 0.45, s * 5.6], 12); }
+    stand(g, 0, 0); round(0, 0, 3.2, low, high + 0.4, 'glass'); L.column = [low + 1.1, high - 0.25]; }
+
+  furnish({ W, k, up, base, block, round, stand, post, L, grp });
+  base.sirenAt = [0, 36];
+  for (let i = first; i < W.culled.length; i++) W.culled[i].deep = true; W._deep = false; W._floor = wasFloor;
+  (W.covers ||= []).push({ minX: X - PIT, maxX: X + PIT, minZ: Z - PIT, maxZ: Z + PIT, y0: Y + FOOT, top: Y - 1 });
+
+  // ---------------- what there is to do ----------------
+  const at = (x, i, z) => V(X + x, Y + FLOORS[i], Z + z);
+  base.tasks.push({ kind: 'hack', label: 'Copy the research files', pos: at(-3.2, 1, -18.9), reach: 2.4, done: false, screen: { x: X - 3.2, y: Y + FLOORS[1], z: Z - 19.6, yaw: 0 } });
+  base.tasks.push({ kind: 'sample', label: 'Take the seed culture', pos: at(12, 4, -15.3), reach: 2.2, done: false, restore() { W.lab.vial.visible = true; }, wreck() { W.lab.vial.visible = false; } });
+  W.lab = new Lab(W, p, L); base.tasks.push(W.lab.task);
+  return rooms.sort((a, b) => (a.n < b.n ? -1 : a.n > b.n ? 1 : a.i - b.i)); // (one over the other, from the top down: rooms.js goes by that)
+}
+
+function stage(k, L) {
+  const { W, p, base, y0 } = k, ph = W.physics, S = STAGE, f = { x: X, y: y0, z: Z, rot: 0 }, g = new THREE.Group(), bed = (x, z) => W.heightAt(X + x, Z + z) - y0, cx = (S.x0 + S.x1) / 2, cz = (S.z0 + S.z1) / 2;
+  const hard = (x0, x1, y, y1, z0, z1, surf = 'metal') => ph.add({ type: 'box', kind: 'static', keep: true, surf, minX: X + x0, maxX: X + x1, minY: y0 + y, maxY: y0 + y1, minZ: Z + z0, maxZ: Z + z1 }), at = (x, z, yaw, role = 'guard') => base.posts.push({ x: X + x, z: Z + z, y: y0, yaw, role, sweep: 0.8 });
+  W.decks.push({ minX: X + S.x0, maxX: X + S.x1, minZ: Z + S.z0, maxZ: Z + S.z1, y: y0 }); hard(S.x0, S.x1, -0.6, 0, S.z0, S.z1, 'wood');
+  for (let x = S.x0 + 0.14; x < S.x1; x += 0.28) P.box(g, ['#7a6a52', '#6f604a', '#83735a'][Math.abs(Math.round(x * 37)) % 3], 0.262, 0.09, S.z1 - S.z0, x, -0.045, cz);
+  for (const z of [S.z0 + 0.2, cz, S.z1 - 0.2]) P.box(g, STEEL, S.x1 - S.x0, 0.36, 0.3, cx, -0.28, z); for (const x of [S.x0 + 0.15, S.x1 - 0.15]) P.box(g, STEEL, 0.3, 0.36, S.z1 - S.z0, x, -0.281, cz);
+  for (const x of [S.x0 + 0.8, S.x1 - 0.8]) for (const z of [S.z0 + 0.8, S.z1 - 0.8]) { const b = bed(x, z) - 1; P.cyl(g, '#5b5348', 0.32, 0.32, 1.1 - 0.1, x, 0.4, z, 0, 0, 0, 14); P.cyl(g, '#4c5148', 0.3, 0.32, -b, x, b / 2, z, 0, 0, 0, 14); ph.add({ type: 'cyl', kind: 'static', keep: true, surf: 'metal', x: X + x, z: Z + z, r: 0.33, minY: y0 + b, maxY: y0 + 0.9 }); }
+  // the hut, the crane over the side, stores, a rail on the seaward side, ladders into the water
+  const wall = (x0, x1, y, y1, z0, z1, c = '#7d8a86') => { W.fbox(f, (x0 + x1) / 2, y, (z0 + z1) / 2, x1 - x0, y1 - y, z1 - z0, P.paint(c), false); hard(x0, x1, y, y1, z0, z1); };
+  wall(-6.6, -2.8, 0.01, 2.5, 42.2, 42.4); wall(-6.6, -6.4, 0.01, 2.5, 38.8, 42.2); wall(-3, -2.8, 0.01, 2.5, 40.4, 42.2); wall(-3, -2.8, 2.05, 2.5, 39, 40.4); wall(-6.4, -5.6, 0.01, 2.5, 38.8, 39); wall(-3.8, -2.8, 0.01, 2.5, 38.8, 39); wall(-5.6, -3.8, 0.01, 1.05, 38.8, 39); wall(-5.6, -3.8, 2.0, 2.5, 38.8, 39); wall(-6.9, -2.5, 2.5, 2.64, 38.5, 42.7, '#4d5759');
+  P.box(g, '#6d6452', 1.6, 0.06, 0.6, -5.4, 0.78, 41.8); for (const x of [-6.1, -4.7]) P.box(g, STEEL, 0.05, 0.75, 0.5, x, 0.38, 41.8); hard(-6.2, -4.6, 0, 0.8, 41.5, 42.2);
+  P.cyl(g, YEL, 0.22, 0.28, 3.6, 5.2, 1.8, 32.4, 0, 0, 0, 14); R.rod(g, YEL, 0.13, [5.2, 3.5, 32.4], [1.2, 4.7, 30.2], 10); R.rod(g, DARK, 0.02, [1.3, 4.65, 30.25], [1.3, 1.2, 30.25], 5); P.box(g, DARK, 0.2, 0.3, 0.2, 1.3, 1.1, 30.25); hard(4.9, 5.5, 0, 3.6, 32.1, 32.7);
+  for (const [x, z, c, w, h] of [[5.4, 41.4, '#59646b', 1.5, 1.1], [3.7, 41.7, '#7a4a2a', 1.2, 0.8], [5.7, 39.6, '#59646b', 1.1, 0.9]]) { P.box(g, c, w, h, 1.1, x, h / 2, z); P.box(g, DARK, w + 0.03, 0.05, 1.13, x, h * 0.75, z); hard(x - w / 2, x + w / 2, 0, h, z - 0.55, z + 0.55); }
+  K.rail(g, [S.x0 + 0.1, S.z1 - 0.1], [S.x1 - 0.1, S.z1 - 0.1], 0, 1.1, YEL); hard(S.x0, S.x1, 0, 1.12, S.z1 - 0.14, S.z1 - 0.06);
+  for (const s of [-1, 1]) { const x = s < 0 ? S.x0 - 0.12 : S.x1 + 0.12, foot = SEA - y0 - 1.4; for (const e of [-0.28, 0.28]) P.box(g, YEL, 0.07, 1.0 - foot, 0.05, x, (1.0 + foot) / 2, 35 + e); for (let y = foot + 0.3; y < 0; y += 0.4) P.box(g, COL.steel, 0.04, 0.04, 0.54, x, y, 35); W.ladders.push({ x: X + x, z: Z + 35, nx: s, nz: 0, rung0: y0 + foot + 0.3, top: y0 + 0.02, r: 0.85, minY: y0 + foot - 1.5, maxY: y0 + 0.3 }); for (const z of [32.2, 37.6]) { const q = K.bitts(); q.position.set(s * 6.3, 0, z); g.add(q); } }
+  W.tag(() => W.model({ x: X, y: y0, z: Z, rot: 0 }, g)); (W.landings ||= []).push({ x: X + S.x1 - 1.4, z: Z + 35, y: y0 }, { x: X + S.x0 + 1.4, z: Z + 35, y: y0 });
+  k.put(P.floodlight(5), -1.8, 42.1, N, 0); hard(-2.0, -1.6, 0, 5, 41.9, 42.3); k.lamp(-1.8, 42.1, N, 5); k.loot(4.4, 40.2); k.chest(-5.9, 40.4, -N / 2);
+  L.glow.push([-6.8, y0 + 3.1 - Y, 38.6, 1, 0.2, 0.1, 2.2, 2]);
+  at(-1.5, 32.2, 0); at(6.2, 37.4, -N / 2); at(-4.4, 40.6, 0);
+  base.loops.push([[-5.6, 33], [3.6, 33.6], [3.2, 38.4], [-1.6, 38.2]].map(([x, z]) => ({ x: X + x, z: Z + z })));
+}
+
+// What stands on each floor besides the furniture (interiors.js)
+function furnish({ W, k, up, base, block, round, stand, post, L, grp }) {
+  const F = FLOORS, W1 = N / 2, E1 = -N / 2;
+  const box = (x, z, w, h, d, y, surf = 'metal') => block(null, x - w / 2, x + w / 2, y, y + h, z - d / 2, z + d / 2, true, surf);
+  // arrivals: showers that wash whatever comes in off it, and suits on their hooks
+  { const g = grp(); for (const s of [-1, 1]) { for (const z of [7.2, 8.4]) { R.rod(g, '#7f878a', 0.05, [s * 1.55, F[0], z], [s * 1.55, F[0] + 2.5, z], 8); R.rod(g, '#7f878a', 0.04, [s * 1.55, F[0] + 2.5, z], [s * 0.5, F[0] + 2.6, z], 8); P.cyl(g, STEEL, 0.13, 0.05, 0.08, s * 0.5, F[0] + 2.55, z, 0, 0, 0, 14); } } P.box(g, YEL, 2.8, 0.012, 2.1, 0, F[0] + 0.007, 7.95); P.box(g, DARK, 2.5, 0.014, 1.8, 0, F[0] + 0.009, 7.95); stand(g, 0, 0); }
+  // control: one long desk looking down into the well, a wall of screens is the furniture's; the console that is copied
+  { const g = P.console3(); stand(g, -3.2, -19.6, 0, F[1]); box(-3.2, -19.6, 1.8, 1.1, 0.8, F[1]); }
+  // the growth halls: racks of glowing tubes, end to end, with a walk between
+  const rackOf = (x, z, along, n, y, tall = 2.5) => { const g = grp(), l = n * 0.62, w = along ? 0.7 : l, d = along ? l : 0.7; P.box(g, STEEL, w, 0.25, d, x, y + 0.125, z); P.box(g, STEEL, w, 0.16, d, x, y + tall + 0.33, z); for (const e of [-1, 1]) P.box(g, DARK, along ? 0.6 : 0.06, tall + 0.3, along ? 0.06 : 0.6, x + (along ? 0 : e * (l / 2 - 0.03)), y + tall / 2 + 0.2, z + (along ? e * (l / 2 - 0.03) : 0)); R.rod(g, '#2f7a63', 0.07, along ? [x, y + tall + 0.5, z - l / 2] : [x - l / 2, y + tall + 0.5, z], along ? [x, y + tall + 0.5, z + l / 2] : [x + l / 2, y + tall + 0.5, z], 8); stand(g, 0, 0); box(x, z, w, tall + 0.4, d, y, 'glass'); for (let i = 0; i < n; i++) { const q = -l / 2 + (i + 0.5) * 0.62; L.tubes.push([x + (along ? 0 : q), y + 0.25, z + (along ? q : 0), 0.2, tall]); } };
+  for (const s of [-1, 1]) { for (const x of [3.2, 8.1, 10.6, 13.1, 15.6, 18.1]) rackOf(s * x, -16.4, 1, 10, F[2]); for (const x of [10.2, 12.7, 15.2, 17.7]) rackOf(s * x, 16.0, 1, 10, F[2]); }
+  // the bloom: nobody has worked here since it got out. It grows over the floor, the walls, the benches
+  { let seed = 77; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647; const spot = (x, y, z, s, n) => { for (let i = 0; i < n; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * s; L.blooms.push([x + Math.cos(a) * d, y, z + Math.sin(a) * d, 0.12 + r() * 0.34 * (1 - d / s * 0.6), r()]); } };
+    for (const [x, z, s, n] of [[10, -15, 4.2, 60], [16, -12.6, 3, 34], [15, 3, 3.6, 46], [15, -5, 3, 34], [-13, 15, 4, 54], [0, 15.5, 2.6, 34], [7.8, -7.6, 1.5, 18], [-7.7, 7.6, 1.5, 18], [7.8, 4, 1.3, 14], [-7.8, -3, 1.3, 12], [3, -8, 1.3, 12], [-15, -14, 3.4, 44], [14, 15, 3.4, 44], [-16, 4, 3, 40], [-5, -16, 2.6, 34]]) { spot(x, F[3], z, s, n * 1.4 | 0); for (let i = 0; i < 7; i++) { const a = r() * 6.28, d = r() * s * 0.8; L.blooms.push([x + Math.cos(a) * d, F[3], z + Math.sin(a) * d, 0.6 + r() * 0.7, 2 + r()]); } } // (2 and over: a mat, thick as a hand, with the rest growing out of it)
+    for (let i = 0; i < 230; i++) { const s = i % 4, u = (r() * 2 - 1) * 8.6, y = F[3] + r() ** 2 * 2.6; L.blooms.push(s === 0 ? [u, y, -CORE + T, 0.1 + r() * 0.22, r()] : s === 1 ? [u, y, CORE - T, 0.1 + r() * 0.22, r()] : s === 2 ? [-CORE + T, y, u, 0.1 + r() * 0.22, r()] : [CORE - T, y, u, 0.1 + r() * 0.22, r()]); }
+    for (const [at, u0, u1, ax, side] of [[-HALL + T, -20, -1, 'z', 1], [HALL - T, -20, 20, 'x', -1], [HALL - T, 4.4, 20, 'z', -1], [-HALL + T, -20, 20, 'x', 1]]) for (let i = 0; i < 80; i++) { const c = u0 + (u1 - u0) * (0.5 + 0.36 * Math.sin(i * 2.4) + (r() - 0.5) * 0.25), y = F[3] + r() ** 1.7 * 3.4, s = 0.12 + r() * 0.34; if (![[-9.5, 1.2], [9.5, 1.2], [-3.75, 1], [0, 0.8]].some(([q, w]) => Math.abs(c - q) < w)) L.blooms.push(ax === 'z' ? [c, y, at, s, r()] : [at, y, c, s, r()]); } // (up the outer walls, as damp does)
+    // (through the doorways as well as on the walls: it does not mind)
+    const g = grp(); for (const [x, z, a] of [[12, -17, 0.4], [16, -1, 1.2], [-12, 17.6, 0.2]]) { P.cyl(g, STEEL, 1.1, 1.1, 0.5, x, F[3] + 0.25, z, 0, a, 0, 20); P.cyl(g, DARK, 0.95, 0.95, 0.06, x, F[3] + 0.52, z, 0, a, 0, 20); round(x, z, 1.1, F[3], F[3] + 0.55); } for (const [x, z] of [[-3.2, -8.6], [8.6, -2.6], [2.8, 8.7]]) { P.box(g, YEL, 1.5, 0.12, 0.05, x, F[3] + 0.95, z); for (const e of [-0.6, 0.6]) P.box(g, STEEL, 0.05, 1.0, 0.3, x + e, F[3] + 0.5, z); } stand(g, 0, 0); }
+  // the cold store: cabinets in rows, their doors lit from inside; the seed culture under a hood of its own
+  const cold = (x, z, along, n) => { const g = grp(), l = n * 0.9, y = F[4]; for (let i = 0; i < n; i++) { const q = -l / 2 + (i + 0.5) * 0.9, px = x + (along ? 0 : q), pz = z + (along ? q : 0); P.box(g, '#c9d3d8', along ? 1.1 : 0.88, 2.3, along ? 0.88 : 1.1, px, y + 1.15, pz); for (const e of [-1, 1]) { P.box(g, '#7f8f98', along ? 0.03 : 0.7, 1.9, along ? 0.7 : 0.03, px + (along ? e * 0.555 : 0), y + 1.2, pz + (along ? 0 : e * 0.555)); L.glow.push([px + (along ? e * 0.7 : 0), y + 2.0, pz + (along ? 0 : e * 0.7), 0.35, 0.75, 1, 0.55, 0]); } } stand(g, 0, 0); box(x, z, along ? 1.12 : l, 2.32, along ? l : 1.12, y); };
+  for (const s of [-1, 1]) { for (const x of s > 0 ? [2.6, 16, 18.9] : [2.6, 10.2, 14, 17.8]) cold(s * x, -16.4, 1, 6); for (const x of [10.4, 14, 17.6]) cold(s * x, 16, 1, 6); }
+  { const g = grp(), y = F[4]; P.cyl(g, '#c9d3d8', 0.75, 0.9, 0.95, 12, y + 0.475, -16.4, 0, 0, 0, 24); P.cyl(g, STEEL, 0.8, 0.8, 0.06, 12, y + 0.98, -16.4, 0, 0, 0, 24); for (let a = 0; a < 6; a++) R.rod(g, STEEL, 0.025, [12 + Math.cos(a) * 0.7, y + 1, -16.4 + Math.sin(a) * 0.7], [12 + Math.cos(a) * 0.28, y + 2.1, -16.4 + Math.sin(a) * 0.28], 6); P.cyl(g, STEEL, 0.32, 0.36, 0.16, 12, y + 2.16, -16.4, 0, 0, 0, 20); R.rod(g, '#2f5f8a', 0.09, [12, y + 2.2, -16.4], [12, y + CLEAR, -16.4], 10); stand(g, 0, 0); round(12, -16.4, 0.88, y, y + 2.2); L.vial = [12, y + 1.0, -16.4]; }
+  // the pumps: six of them, the mains they feed, and the three valves that hold back the sea
+  { const g = grp(), y = F[5]; const pump = (x, z) => { P.box(g, '#4d5254', 2.6, 0.3, 1.7, x, y + 0.15, z); P.cyl(g, '#2f5f6a', 0.62, 0.62, 1.5, x - 0.35, y + 0.95, z, 0, 0, N / 2, 24); P.cyl(g, '#a4552c', 0.75, 0.75, 0.45, x + 0.75, y + 0.95, z, 0, 0, N / 2, 24); R.rod(g, '#2f5f6a', 0.24, [x + 0.75, y + 1.5, z], [x + 0.75, y + CLEAR, z], 14); for (let i = 0; i < 5; i++) P.box(g, DARK, 0.04, 1.3, 1.3, x - 0.95 + i * 0.26, y + 0.95, z); box(x, z, 2.6, 1.75, 1.7, y); };
+    for (const s of [-1, 1]) for (const [x, z] of [[4.2, -18.4], [9.4, -18.4], [14.6, -18.4]]) pump(s * x, z);
+    for (const s of [-1, 1]) for (const e of [0, 0.8]) R.rod(g, e ? '#7f878a' : '#2f5f6a', 0.3, [s * (HALL - T - 0.45), y + 3.1 + e * 0.9, -8.9], [s * (HALL - T - 0.45), y + 3.1 + e * 0.9, 8.9], 14);
+    // a valve: a main as thick as a man coming out of the rock, a gate across it, a wheel on it
+    for (const [x, z, yaw] of [[-HALL + T, 4.4, W1], [HALL - T, -4.4, E1], [-10.6, -HALL + T, 0]]) { const s = Math.sin(yaw), c = Math.cos(yaw), q = (o, a) => [x + s * o + c * a, z + c * o - s * a], [ax, az] = q(0, 0), [bx, bz] = q(1.5, 0), [wx, wz] = q(1.95, 0); R.rod(g, '#3c5560', 0.62, [ax, y + 1.25, az], [bx, y + 1.25, bz], 24); for (const o of [0.25, 0.85, 1.42]) { const [m, n] = q(o, 0), [m1, n1] = q(o + 0.14, 0); R.rod(g, STEEL, 0.76, [m, y + 1.25, n], [m1, y + 1.25, n1], 24); } const [hx, hz] = q(1.1, 0); P.box(g, STEEL, 1.2, 0.3, 1.2, hx, y + 0.15, hz); P.box(g, '#a3271c', 0.7, 0.9, 0.7, hx, y + 2.2, hz); box(q(0.8, 0)[0], q(0.8, 0)[1], s ? 1.7 : 1.5, 2.6, s ? 1.5 : 1.7, y); const [px, pz] = q(2.35, 0); L.valves.push({ x: wx - s * 0.32, y: y + 1.25, z: wz - c * 0.32, yaw, foot: [px, pz] }); W.interiors.clear(X + px, Z + pz, 1.3, Y + y); }
+    stand(g, 0, 0); }
+  // power for all of it
+  k.put(P.powerGen(), 14.5, 2.2, N / 2, up + F[5]); box(14.5, 2.2, 1.7, 2.05, 3.6, F[5]); W.interiors.clear(X + 14.5, Z + 2.2, 3, Y + F[5]);
+  // who is down there. Nobody on the floor of the bloom
+  for (const q of [[-4, -7.8, 0], [7.8, 3, -W1], [-15, 2, E1], [14, 14.5, N * 0.8]]) post(...q, 'hazmat', F[0]);
+  for (const q of [[-7.6, 5, W1], [7.7, -5.4, E1], [-6.5, -13.2, N], [8, -13, 0.3], [-15.5, -1.4, E1], [15, 13.6, 2.2]]) post(...q, q[0] > 7 ? 'guard' : 'hazmat', F[1]);
+  for (const q of [[5.4, -12.2, 0], [-5.8, -12.4, 0], [-15.2, 4.8, E1], [6.8, 11.8, N], [7.8, 1, -W1]]) post(...q, 'hazmat', F[2]);
+  for (const q of [[5.8, -12.3, 0], [9.2, -14.4, W1], [-6, 12.2, N], [-7.8, -4.4, E1], [15, -3, W1]]) post(...q, q[0] > 8 ? 'guard' : 'hazmat', F[4]);
+  for (const q of [[-6, -13, 0], [6, -13, 0], [-14, -2, E1], [14, 3, W1], [0, 7.8, N], [7.9, -6.8, W1]]) post(...q, q[1] > 5 ? 'guard' : 'hazmat', F[5]);
+  const loop = (i, l) => base.loops.push(l.map(([x, z]) => ({ x: X + x, y: Y + F[i], z: Z + z }))), all = [[-7.8, -7.8], [7.8, -7.8], [7.8, 7.8], [-7.8, 7.8]]; loop(1, all); loop(4, all.slice().reverse());
+  for (const [x, z, yaw, i] of [[-19.6, 11, N, 0], [19.8, -11, 0, 1], [-19.8, -10.6, 0, 2], [19.8, 19.6, W1, 4], [2.6, 19.8, W1, 5]]) W.chestSpots.push({ pos: V(X + x, Y + F[i], Z + z), rot: yaw }); for (const [x, z, i] of [[-13, 6, 0], [13, -6, 0], [16, 6, 1], [-16, 15, 1], [1.6, 17, 1], [2, 13, 2], [-17, -7, 2], [-18, 2, 4], [1, 16, 4], [-1.6, 13, 5], [18, 13, 5]]) W.lootSpots.push(V(X + x, Y + F[i], Z + z));
+}
+
+// ---------------- what lives, moves and glows ----------------
+const U = { uTime: { value: 0 }, uPx: { value: 900 }, uFar: { value: 60 }, uLife: { value: 1 }, uOn: { value: 1 }, uAir: { value: new THREE.Vector4(0, 0, 0, 0) }, uNear: { value: 8 } }; // (uAir: the haze's colour, and 1 when the view is in it)
+const HAZED = 'uniform vec4 uAir; uniform float uNear, uFar; vec3 hazed(vec3 c, float d, float k) { return mix(c, uAir.rgb, uAir.a * k * smoothstep(uNear, uFar, d)); }';
+const glowV = (more) => `uniform float uTime; varying vec3 vP, vN, vV; varying float vS; ${more[0]} void main() { ${more[1]} vP = p; vec4 v = modelViewMatrix * vec4(p, 1.0); vN = normalize(normalMatrix * normal); vV = -v.xyz; gl_Position = projectionMatrix * v; }`;
+// living water: it drifts, it brightens and dims in slow bands, bubbles climb through it
+const LIVING = `${HAZED} uniform float uTime, uLife; varying vec3 vP, vN, vV; varying float vS; float h21(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
+  void main() { float a = atan(vP.z - vS * 0.0, vP.x), y = vP.y, f = clamp(abs(dot(normalize(vN), normalize(vV))), 0.0, 1.0);
+    float w = 0.55 + 0.2 * sin(y * 1.7 - uTime * 0.6 + sin(a * 2.0 + uTime * 0.25) * 1.4) + 0.16 * sin(y * 4.3 + a * 3.0 + uTime * 0.9) + 0.1 * sin(a * 7.0 - y * 2.1 - uTime * 0.5);
+    vec2 g = vec2(a * 5.5, y * 2.6 - uTime * 1.1), id = floor(g), q = fract(g) - 0.5; float r = h21(id), b = step(0.78, r) * (1.0 - smoothstep(0.05, 0.12 + 0.1 * r, length(q + vec2(sin(uTime + r * 40.0) * 0.18, 0.0))));
+    vec3 c = mix(vec3(0.005, 0.1, 0.085), vec3(0.09, 0.85, 0.56), w * w) * (0.35 + 0.75 * f) + vec3(0.5, 1.0, 0.8) * b * 0.5 + vec3(0.2, 0.5, 0.5) * pow(1.0 - f, 3.0) * 0.6; gl_FragColor = vec4(hazed(c * uLife, vV.z, 0.75), 1.0);
+    #include <finish_plain>
+  }`;
+const columnMat = new THREE.ShaderMaterial({ fog: false, uniforms: U, vertexShader: glowV(['', 'vec3 p = position; vS = 0.0;']), fragmentShader: LIVING });
+const tubeMat = new THREE.ShaderMaterial({ fog: false, uniforms: U, vertexShader: 'uniform float uTime; varying vec3 vP, vN, vV; varying float vS; void main() { vec4 p = instanceMatrix * vec4(position, 1.0); vS = 0.0; vP = vec3(position.x, p.y + p.x * 1.3 + p.z * 0.7, position.z); vec4 v = modelViewMatrix * p; vN = normalize(normalMatrix * normal); vV = -v.xyz; gl_Position = projectionMatrix * v; }', fragmentShader: LIVING });
+const bloomMat = new THREE.ShaderMaterial({ fog: false, uniforms: U, vertexShader: 'attribute float seed; uniform float uTime; varying vec3 vN, vV; varying float vK; void main() { float s = 1.0 + 0.05 * sin(uTime * 1.3 + seed * 40.0); vec4 v = modelViewMatrix * instanceMatrix * vec4(position * s, 1.0); vN = normalize(normalMatrix * mat3(instanceMatrix) * normal); vV = -v.xyz; vK = 0.5 + 0.5 * sin(uTime * 0.7 + seed * 6.28 + v.x * 0.1); gl_Position = projectionMatrix * v; }',
+  fragmentShader: HAZED + 'uniform float uLife; varying vec3 vN, vV; varying float vK; void main() { float f = clamp(abs(dot(normalize(vN), normalize(vV))), 0.0, 1.0); vec3 c = mix(vec3(0.03, 0.07, 0.02), vec3(0.42, 0.62, 0.1), pow(1.0 - f, 1.6) * (0.35 + 0.65 * vK)) + vec3(0.25, 0.5, 0.06) * smoothstep(0.75, 1.0, f) * vK * 0.35; gl_FragColor = vec4(hazed(c * uLife, vV.z, 1.0), 1.0);\n#include <finish_plain>\n}' });
+const lampMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, ...SHINE, uniforms: U,
+  vertexShader: 'attribute vec3 tint; attribute vec2 how; uniform float uTime, uPx, uFar, uOn; varying vec3 vC; void main() { vec4 v = viewMatrix * vec4(position, 1.0); float d = length(v.xyz), k = how.y > 1.5 ? step(0.62, fract(uTime * 0.55 + position.x * 0.1)) : 1.0; vC = tint * k * (1.0 - smoothstep(uFar * 0.35, uFar * 1.6, d)) * smoothstep(0.2, 1.0, d); gl_Position = projectionMatrix * v; gl_Position.z -= 0.0006 * gl_Position.w; gl_PointSize = clamp(uPx * how.x / max(d, 0.4), 1.0, 220.0); }',
+  fragmentShader: 'varying vec3 vC; void main() { float r = length(gl_PointCoord - 0.5) * 2.0, g = max(1.0 - r, 0.0); gl_FragColor = vec4(vC * (g * g * 0.5 + smoothstep(0.8, 1.0, g) * 1.1), 1.0);\n#include <finish_light>\n}' });
+const waterMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, uniforms: { ...U, uCol: { value: new THREE.Color('#1c4a4a') } },
+  vertexShader: 'varying vec3 vW, vV; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vV = cameraPosition - w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+  fragmentShader: `uniform float uTime, uOn; uniform vec3 uCol; varying vec3 vW, vV; float wv(vec2 p) { p += 0.45 * vec2(sin(p.y * 1.3 + uTime * 0.7), sin(p.x * 1.7 - uTime * 0.6)); mat2 m = mat2(0.8, 0.6, -0.6, 0.8); float s = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { s += a * sin(p.x * 1.9 + uTime * 1.3 + 1.5 * sin(p.y * 1.4 - uTime * 0.8)); p = m * p * 1.83; a *= 0.52; } return s; }
+    void main() { float e = 0.08, a = wv(vW.xz); vec3 n = normalize(vec3((a - wv(vW.xz + vec2(e, 0.0))) * 0.5, 1.0, (a - wv(vW.xz + vec2(0.0, e))) * 0.5)), v = normalize(vV); float f = pow(1.0 - abs(dot(n, v)), 3.0), s = pow(max(0.0, dot(reflect(-v, n), normalize(vec3(0.3, 1.0, 0.2)))), 60.0);
+      vec3 c = uCol * (0.38 + 0.08 * a) * (0.35 + 0.65 * uOn) + vec3(0.3, 0.46, 0.46) * f * (0.25 + 0.75 * uOn) + vec3(0.9, 1.0, 1.0) * s * uOn; gl_FragColor = vec4(c, 0.62 + 0.3 * f);
+      #include <finish_plain>
+    }` });
+
+export class Lab {
+  constructor(W, p, L) {
+    this.W = W; this.p = p; this.root = new THREE.Group(); this.root.position.set(X, Y, Z); this.root.visible = false; W.scene.add(this.root); this.t = 0; this.hatch = 0; this.hatchUp = false;
+    this.lock = { y: LOCK[3], to: 0, outer: 1, inner: 0 }; this.flood = null; this.full = false; this.gas = 1; this.purge = false; this.hazeK = 0; this.blend = new THREE.Color(); this.valves = [];
+    const add = (o, at = this.root) => { at.add(o); return o; }, group = (g, at = this.root) => { const p = g.position.clone(), r = g.rotation.clone(); g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); const m = new THREE.Mesh(bakeGeometry(g), vertexMat); m.position.copy(p); m.rotation.copy(r); return add(m, at); }; // (all of one thing in one piece)
+    // the column, the tubes, the bloom
+    const [c0, c1] = L.column, col = add(new THREE.Mesh(new THREE.CylinderGeometry(3, 3, c1 - c0, 48, 1, true).translate(0, (c0 + c1) / 2, 0), columnMat)); col.frustumCulled = false;
+    const m4 = new THREE.Matrix4(), tubes = add(new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 14, 1, true).translate(0, 0.5, 0), tubeMat, L.tubes.length)); L.tubes.forEach(([x, y, z, r, h], i) => tubes.setMatrixAt(i, m4.makeScale(r, h, r).setPosition(x, y, z))); tubes.frustumCulled = false; this.tubes = tubes;
+    const bg = new THREE.SphereGeometry(1, 10, 7), blooms = add(new THREE.InstancedMesh(bg, bloomMat, L.blooms.length)); bg.setAttribute('seed', new THREE.InstancedBufferAttribute(Float32Array.from(L.blooms, (b) => b[4]), 1)); L.blooms.forEach(([x, y, z, r, s], i) => { const wall = Math.abs(y - FLOORS[3]) > 0.001; blooms.setMatrixAt(i, m4.makeScale(r, r * (wall ? 1 : s >= 2 ? 0.14 : 0.45 + s * 0.5), r).setPosition(x, y, z)); }); blooms.frustumCulled = false; this.blooms = blooms;
+    // small lamps, seen as points of light
+    { const g = new THREE.BufferGeometry(), G = L.glow; g.setAttribute('position', new THREE.Float32BufferAttribute(G.flatMap((l) => [X + l[0], Y + l[1], Z + l[2]]), 3)); g.setAttribute('tint', new THREE.Float32BufferAttribute(G.flatMap((l) => l.slice(3, 6)), 3)); g.setAttribute('how', new THREE.Float32BufferAttribute(G.flatMap((l) => l.slice(6, 8)), 2)); this.lamps = new THREE.Points(g, lampMat); this.lamps.frustumCulled = false; this.lamps.renderOrder = 63; W.scene.add(this.lamps); }
+    // the water in the lock and in the station
+    const pane = (w, d, x, z) => { const m = add(new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-N / 2), waterMat)); m.position.set(x, 0, z); m.renderOrder = 61; m.visible = false; return m; };
+    this.lockTop = pane(LOCK[1] - LOCK[0], LOCK[5] - LOCK[4], 0, (LOCK[4] + LOCK[5]) / 2); this.floodTop = pane(HALL * 2 - T * 2, HALL * 2 - T * 2, 0, 0);
+    // doors: the hatch, the lock's two
+    const lit = new THREE.MeshBasicMaterial({ color: '#ff5a2a' }), solid = (x0, x1, y, y1, z0, z1) => { const c = { type: 'box', kind: 'static', keep: true, surf: 'metal', minX: X + x0, maxX: X + x1, minY: Y + y, maxY: Y + y1, minZ: Z + z0, maxZ: Z + z1 }; W.physics.add(c); return c; };
+    { const q = new THREE.Group(), v = new THREE.Group(); P.box(q, '#8a6a2a', 2.9, 0.16, 2.9, 0, 0.08, -1.45); P.box(q, '#5f4a20', 2.3, 0.1, 2.3, 0, 0.2, -1.45); for (const a of [0, N / 2]) P.box(q, '#8a6a2a', a ? 0.2 : 2.6, 0.12, a ? 2.6 : 0.2, 0, 0.24, -1.45); P.cyl(q, STEEL, 0.06, 0.06, 0.3, 0, 0.35, -1.45, 0, 0, 0, 10); K.add(v, new THREE.TorusGeometry(0.42, 0.04, 8, 28).rotateX(N / 2), RED); for (const a of [0, 1, 2]) P.box(v, RED, 0.8, 0.035, 0.05, 0, 0, 0, 0, a * N / 3); q.position.set(0, 0.42, 20.15); v.position.set(0, 0.5, -1.45); this.lid = group(q); this.wheel = group(v, this.lid); this.lidC = solid(-1.4, 1.4, 0.3, 0.75, 17.25, 20.15); }
+    const leaf = (w, h, z) => { const g = new THREE.Group(); P.box(g, '#7b8784', w, h, 0.16, 0, h / 2, 0); for (const e of [-1, 1]) { P.box(g, STEEL, 0.14, h - 0.1, 0.24, e * (w / 2 - 0.1), h / 2, 0); P.box(g, YEL, w - 0.4, 0.16, 0.2, 0, h / 2 + e * h * 0.32, 0); } P.cyl(g, DARK, 0.26, 0.26, 0.2, 0, h * 0.62, 0, N / 2, 0, 0, 24); g.position.set(0, FLOORS[0], z); return group(g); };
+    this.outer = leaf(2.6, 2.5, 15.36); this.outerC = solid(-1.3, 1.3, FLOORS[0], FLOORS[0] + 2.5, 15.24, 15.48); this.inner = leaf(2.4, 2.6, CORE); this.innerC = solid(-1.2, 1.2, FLOORS[0], FLOORS[0] + 2.6, CORE - 0.1, CORE + 0.1);
+    this.beacon = add(new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.14, 0.12), lit)); this.beacon.position.set(0, FLOORS[0] + 2.95, CORE + T + 0.08); this.beacon2 = add(this.beacon.clone()); this.beacon2.position.z = CORE - T - 0.08;
+    // the valves' wheels, the switch for the fans on the control floor, the culture
+    L.valves.forEach((v, i) => { const g = new THREE.Group(); K.add(g, new THREE.TorusGeometry(0.46, 0.045, 8, 30), RED); for (const a of [0, 1, 2]) P.box(g, RED, 0.9, 0.05, 0.04, 0, 0, 0, 0, 0, a * N / 3); P.cyl(g, STEEL, 0.06, 0.06, 0.35, 0, 0, -0.17, N / 2, 0, 0, 12); g.position.set(v.x, v.y, v.z); g.rotation.set(0, v.yaw, 0); this.valves.push({ g: group(g), k: 0, pos: V(X + v.foot[0], Y + FLOORS[5], Z + v.foot[1]), top: V(X + v.x, Y + v.y, Z + v.z), gone: false }); });
+    { const g = new THREE.Group(); P.box(g, '#d8d2b8', 0.6, 0.9, 0.14, 0, 1.4, 0); P.box(g, DARK, 0.44, 0.3, 0.03, 0, 1.62, 0.075); P.box(g, RED, 0.1, 0.24, 0.12, 0, 1.2, 0.1); P.box(g, YEL, 0.5, 0.06, 0.02, 0, 1.38, 0.075); g.position.set(3.0, FLOORS[1], -CORE + T + 0.07); group(g); this.fan = V(X + 3.0, Y + FLOORS[1], Z - CORE + 1.0); }
+    this.vial = add(new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.34, 18), columnMat)); this.vial.position.set(L.vial[0], L.vial[1] + 0.2, L.vial[2]);
+    this.panel = V(X - 2.7, Y + FLOORS[0], Z + 11.55); this.call = V(X + 1.9, Y + FLOORS[0], Z + CORE - 0.85); { const g = new THREE.Group(); P.box(g, '#d8d2b8', 0.4, 0.6, 0.1, 0, 1.35, 0); P.box(g, DARK, 0.28, 0.2, 0.03, 0, 1.48, -0.055); g.position.set(1.9, FLOORS[0], CORE - T - 0.05); group(g); }
+    this.mouth = V(X, Y + 0.42, Z + 18.7);
+    const own = this; this.task = { kind: 'flood', label: 'Open the three sea valves', reach: 1.7, pos: this.valves[0].pos, done: false, parts: this.valves, get after() { return p.base.tasks.find((t) => t !== own.task && !t.done); }, set after(v) {}, todo() { return own.valves.filter((q) => !q.gone); }, place(q) { own.turn(q); }, wreck() { for (const q of own.valves) { q.gone = true; q.k = 1; } own.full = true; own.flood = { y: LOCK[3], at: 0 }; own.hatchUp = true; }, restore() { own.dry(); } };
+  }
+  dry() { for (const q of this.valves) { q.gone = false; q.k = 0; q.g.rotation.z = 0; } this.flood = null; this.full = false; this.purge = false; this.gas = 1; this.hatchUp = false; Object.assign(this.lock, { y: LOCK[3], to: 0 }); }
+  turn(q) { if (q.gone) return; q.gone = true; const n = this.valves.filter((v) => v.gone).length; if (n === 3 && !this.flood) { this.flood = { y: FLOORS[5], at: SURGE }; this.told = -1; } }
+  get flooding() { return !!this.flood && !this.full; }
+
+  // How high the water stands there, or nothing if it is dry (world.js waterLevel). Undefined: not in here at all
+  level(x, z, y) {
+    if (y === undefined || !near(x, z)) return undefined; const p = _p; p.x = x; p.y = y; p.z = z;
+    if (inLock(p)) { if (this.flood && this.flood.at <= 0 && this.flood.y > LOCK[2] && !this.full) return Y + Math.max(this.lock.y, this.flood.y); if (this.full || this.lock.y >= LOCK[3] - 0.02) return SEA; return this.lock.y <= LOCK[2] + 0.03 ? -Infinity : Y + this.lock.y; }
+    if (inWay(p)) return SEA; if (!inStation(p)) return undefined;
+    if (this.full) return SEA; if (!this.flood || this.flood.at > 0) return -Infinity; const l = Y + this.flood.y; return l < y - 3 ? -Infinity : l;
+  }
+  // is there a ceiling between him and the water's surface? Then he is under water, whether he meant to dive or not
+  roofed(a, level) { const p = a.pos; if (level === -Infinity || !below(p.x, p.y, p.z)) return false; const u = Math.abs(p.x - X), v = Math.abs(p.z - Z), roof = inLock(p) ? LOCK[3] : FLOORS[floorOf(p.y)] + CLEAR; return level - Y > roof - 0.45 && (inLock(p) || Math.max(u, v) > WELL || floorOf(p.y) === 0); }
+
+  // Whatever he can do here with his hands: the hatch, the lock, the fans. True if there was something (player.js, campaign.js)
+  use(pl, dt, input) {
+    const g = this.g; if (!g || !pl.alive || !near(pl.pos.x, pl.pos.z, 10) || pl.pos.y > SEA - 4) { return false; }
+    const hud = g.hud, at = (v, r, h = 2) => Math.hypot(pl.pos.x - v.x, pl.pos.z - v.z) < r && Math.abs(pl.pos.y - v.y) < h, K1 = this.lock, busy = K1.to; let job = null;
+    if (!this.hatchUp && at(this.mouth, 3, 2.6)) job = { k: 'hatch', label: 'Open the hatch', doing: 'Opening the hatch', time: 2.6, go: () => { this.hatchUp = true; say(g, 'Hatch is open. Down the shaft, Reaper.'); } };
+    else if (!this.flood && inLock(pl.pos) && !busy) { const wet = K1.y > LOCK[2] + 0.1; job = { k: 'lock', label: wet ? 'Seal the lock and pump it dry' : 'Seal the lock and let the sea in', doing: wet ? 'Starting the pumps' : 'Opening the lock to the sea', time: 1.4, go: () => { K1.to = wet ? -1 : 1; K1.t = 0; this.fetch(g); } }; }
+    else if (!this.flood && K1.y > LOCK[2] + 0.1 && !busy && inStation(pl.pos) && at(this.call, 1.7)) job = { k: 'call', label: 'Pump the lock dry', doing: 'Calling the lock', time: 1.2, go: () => { K1.to = -1; K1.t = 0; } };
+    else if (!this.purge && !this.flood && at(this.fan, 1.7)) job = { k: 'fan', label: 'Start the fans on the sealed floor', doing: 'Starting the fans', time: 1.6, go: () => { this.purge = true; say(g, 'Fans are running. Give that floor half a minute to clear.'); } };
+    if (busy && inLock(pl.pos)) { hud.prompt(K1.to < 0 ? 'The water is being pumped out' : 'The lock is filling: get ready to swim'); this.hold = 0; return true; }
+    if (!job) { if (this.hold) { hud.progress(null); this.hold = 0; } return false; } if (this.job !== job.k) { this.job = job.k; this.hold = 0; }
+    hud.prompt(`<b>Hold E</b> ${job.label}`); if (!input.down('KeyE')) { if (this.hold) hud.progress(null); this.hold = 0; return true; }
+    const was = this.hold || 0; this.hold = was + dt; if (Math.floor(this.hold / 0.45) !== Math.floor(was / 0.45)) { g.audio.lock('bite', pl.pos, 0.8); buzz(10, { kind: 'tap', pri: 0 }); }
+    hud.progress(job.doing, this.hold / job.time); if (this.hold < job.time) return true; hud.progress(null); this.hold = 0; job.go(); g.audio.lock('strain', pl.pos, 1.3); buzz(30, { kind: 'tap', pri: 1 }); return true;
+  }
+  // whoever is with him comes through the lock with him
+  fetch(g) { const m = g.mate; if (!m || !m.on || inLock(m.pos)) return; const p = g.player.pos, s = p.x > X ? -1 : 1; m.pos.set(p.x + s * 1.5, p.y, clamp(p.z, Z + LOCK[4] + 0.8, Z + LOCK[5] - 0.8)); m.vel.set(0, 0, 0); if (m.trail) m.trail.length = 0; if (m.crumbs) m.crumbs.length = 0; }
+  // what is to be done next, for the orange marks: [thing, where]
+  marks(pl) {
+    const C = this.p.base, T = C.tasks, open = (k) => T.find((t) => t.kind === k && !t.done), out = [];
+    if (this.flooding || this.full) { if (!this.task.done) out.push([this, V(X, Y + 1.2, Z + 18.7)]); return out; }
+    if (!this.hatchUp) out.push([this.lid, _m.copy(this.mouth).setY(Y + 1.1).clone()]); else if (pl.under && !inStation(pl.pos)) out.push([this.panel, this.panel.clone().setY(Y + FLOORS[0] + 1.55).setX(X - 3.15)]);
+    if (inStation(pl.pos)) { if (!this.purge) out.push([this.fan, this.fan.clone().setY(Y + FLOORS[1] + 1.35).setZ(Z - CORE + T + 0.25)]); if (!open('hack') && !open('sample')) for (const q of this.valves) if (!q.gone) out.push([q, q.top]); }
+    const s = open('sample'); if (s && inStation(pl.pos)) out.push([s, V(this.vial.position.x + X, this.vial.position.y + Y + 0.3, this.vial.position.z + Z)]); return out;
+  }
+  zone(p) { return zone(p); }
+  close(p) { return near(p.x, p.z, -50); } // over the raft or in under it: the teammate swims where the player swam
+  tight(p) { return zone(p) !== '' || (Math.abs(p.x - X) < 4 && Math.abs(p.z - Z - 18.7) < 4 && p.y < Y + 3); }
+  // the way in for who is in the water over it, and the way out for who has let the sea in: diamonds on the screen
+  pins(pl) {
+    if (this.g && this.g.campaign.focus() !== this.p.base) return []; const wet = pl.under || pl.swimming, d = pl.pos.distanceTo(this.mouth);
+    if (this.flood && !this.task.done) return [[this.out || (this.out = this.mouth.clone().setY(Y + 2)), 'out']];
+    if (this.task.done || !wet || d > 95 || inStation(pl.pos) || inLock(pl.pos)) return []; return inWay(pl.pos, 0.6) ? [[this.panel, 'lock']] : [[this.mouth, 'hatch']];
+  }
+
+  update(dt, g) {
+    this.g = g; const pl = g.player, c = g.camera.position, by = near(c.x, c.z, 60); this.lamps.visible = by; const under = by && c.y < SEA + 1; this.root.visible = under; if (!by && !this.flooding) return;
+    if (g.campaign.level && near(c.x, c.z, 45) && (this.gridT = (this.gridT || 0) - dt) <= 0) { this.gridT = 0.5; const L = this.p.base.grid.levels, i = FLOORS.findIndex((_, q) => !L[q]); if (i >= 0) g.campaign.level(this.p.base.grid, i); } // (their ways about, a floor at a time as he comes near)
+    this.t += dt; U.uTime.value = this.t % 3000; U.uPx.value = g.renderer.domElement.height; U.uFar.value = g.scene.fog.far; const on = this.p.power !== false && !(this.flood && this.flood.y > FLOORS[2]); U.uOn.value = damp(U.uOn.value, on ? 1 : 0.08, 3, dt); U.uLife.value = damp(U.uLife.value, this.full ? 0.25 : g.optic === 'thermal' ? 0.3 : 1, 1.5, dt);
+    this.tubes.visible = this.blooms.visible = c.y < Y + FLOORS[0]; const F = floorOf(c.y); if (this.tubes.visible) { this.tubes.visible = F >= 1 && F <= 3; this.blooms.visible = F >= 2 && F <= 4; }
+    // the hatch
+    this.hatch = clamp(this.hatch + (this.hatchUp ? dt / 1.8 : -dt), 0, 1); this.lid.rotation.x = smoothstep(0, 1, this.hatch) * 1.85; this.wheel.rotation.z = this.hold && this.job === 'hatch' ? this.hold * 3 : 0; this.solid(this.lidC, this.hatch < 0.4);
+    // the lock: both doors shut, then the water goes, then the other door
+    const K1 = this.lock; if (this.full) { K1.outer = K1.inner = 1; K1.y = LOCK[3]; K1.to = 0; } else {
+      const wet = K1.y > LOCK[2] + 0.05, wantO = !K1.to && wet && K1.y > LOCK[3] - 0.05, wantI = !K1.to && !wet; K1.outer = clamp(K1.outer + (wantO ? dt : -dt) / 1.6, 0, 1); K1.inner = clamp(K1.inner + (wantI ? dt : -dt) / 1.6, 0, 1);
+      if (K1.to && !K1.outer && !K1.inner) { const was = K1.t; K1.t += dt; if (Math.floor(was / 2.2) !== Math.floor(K1.t / 2.2)) g.audio.wade(this.panel); K1.y = clamp(K1.y + K1.to * dt * 0.62, LOCK[2], LOCK[3]); if (K1.y === LOCK[2] || K1.y === LOCK[3]) { const down = K1.to < 0; K1.to = 0; g.audio.lock('strain', this.panel, 1.5); if (down && !this.in) { this.in = true; say(g, 'Dry. Gun up. They do not get many visitors.'); } } }
+    }
+    this.outer.position.y = FLOORS[0] + smoothstep(0, 1, K1.outer) * 2.48; this.inner.position.y = FLOORS[0] + smoothstep(0, 1, K1.inner) * 2.58; this.solid(this.outerC, K1.outer < 0.75); this.solid(this.innerC, K1.inner < 0.75);
+    this.outer.visible = K1.outer < 0.99; this.inner.visible = K1.inner < 0.99; this.beacon.material.color.set(K1.to ? (this.t % 0.8 < 0.4 ? '#ffae2a' : '#3a2408') : K1.y > LOCK[2] + 0.05 ? '#ff4a22' : '#4dff8a');
+    this.lockTop.visible = K1.y > LOCK[2] + 0.04 && K1.y < LOCK[3] - 0.02 && !pl.under; this.lockTop.position.y = K1.y;
+    for (const q of this.valves) if (q.gone && q.k < 1) { q.k = Math.min(1, q.k + dt / 1.6); q.g.rotation.z = q.k * N * 3; }
+    // the gas on the sealed floor: gone half a minute after the fans are started
+    if (this.purge) this.gas = Math.max(0, this.gas - dt / 28); const inside = pl.alive && inStation(pl.pos), fl = floorOf(pl.pos.y);
+    if (inside && fl === 3 && this.gas > 0.25 && !pl.under) { if (!this.coughed) { this.coughed = true; say(g, 'That is their agent in the air. Get off this floor, or start the fans from the control floor.'); } if ((this.burn = (this.burn || 0) - dt) <= 0) { this.burn = 1; pl.takeRaw(5 * this.gas, 'gas'); } }
+    this.pour(dt, g, inside, fl);
+  }
+  solid(c, on) { const P1 = this.W.physics; if (on && !c.alive) P1.add(c); else if (!on && c.alive) P1.remove(c); }
+  // The sea comes in: up through one floor after another, the lamps go, whoever is still down there is lost
+  pour(dt, g, inside, fl) {
+    const f = this.flood, pl = g.player; this.floodTop.visible = !!f && !this.full && f.at <= 0 && !pl.under; if (!f) return;
+    if ((this.full || f.y > FLOORS[2]) && this.p.power !== false) { this.p.powerDead = true; g.campaign.setPower(this.p, false); }
+    if (!this.full) {
+      if (f.at > 0) { f.at -= dt; if (this.told < 0) { this.told = 0; g.hud.banner('THE SEA IS COMING IN', '#8fd8e6'); say(g, 'All three are open. Up the stairs, or let the water carry you. Go!', 5); } if (f.at <= 0) g.player.shakeT = Math.max(g.player.shakeT || 0, 1.2); }
+      else {
+        f.y += POUR * dt; this.floodTop.position.y = f.y; const n = Math.floor((f.y - FLOORS[5]) / RISE); if (n > this.told) { this.told = n; if (inside) { pl.shakeT = Math.max(pl.shakeT || 0, 0.5); g.audio.metal(pl.pos, 1); } if (n === 3) say(g, 'Lights are going. Keep swimming up.'); }
+        if ((this.rush = (this.rush || 0) - dt) <= 0) { this.rush = 1.7; if (inside || inLock(pl.pos)) g.audio.wade(pl.pos); }
+        for (const s of this.p.base.group.members) if (s.alive && inStation(s.pos) && s.pos.y - Y + 1.3 < f.y) s.die(null, 'drown');
+        if (f.y >= LOCK[3] - 0.1) { this.full = true; g.hud.toast('The lock has given way. Out through the shaft', 4); }
+      }
+    }
+    if (this.full && !this.task.done && (!pl.alive || !(inStation(pl.pos) || inLock(pl.pos) || inWay(pl.pos)))) g.campaign.finish(this.task);
+  }
+  // the air in there, and what is left of the light when the water is on its way (main.js, after everything else that has a say in it)
+  haze(dt, g) {
+    const c = g.camera.position, in1 = below(c.x, c.y, c.z) && !g.player.under; this.hazeK = U.uAir.value.w = in1 ? 1 : 0; if (!in1) return; const A = AIR[inLock(c) ? 0 : floorOf(c.y)], gas = floorOf(c.y) === 3 ? 1 - this.gas : 0, fog = g.scene.fog;
+    _c.set(A[2]).multiplyScalar(lerp(0.12, 0.42, U.uOn.value)); fog.color.copy(_c); fog.near = lerp(A[0], 6, gas); fog.far = lerp(A[1], 60, gas); U.uAir.value.set(_c.r, _c.g, _c.b, 1); U.uNear.value = fog.near; U.uFar.value = fog.far;
+  }
+}
+const _p = { x: 0, y: 0, z: 0 }, _c = new THREE.Color(), _m = V(0, 0, 0);

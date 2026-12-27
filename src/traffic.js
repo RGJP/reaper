@@ -433,6 +433,7 @@ export class Traffic {
   spots(v, d) {
     const g = this.g, pl = g.player, fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw);
     const ox = (pl.pos.x - v.pos.x) / (d || 1), oz = (pl.pos.z - v.pos.z) / (d || 1), front = ox * fx + oz * fz;
+    if (pl.cloak) return false;
     const range = (pl.crouch || pl.prone ? 0.5 : 1) * (front > 0.3 ? 30 : 9);
     if (d > range) return false;
     _e.set(v.pos.x + fx * 1.2, v.pos.y + 1.9, v.pos.z + fz * 1.2); pl.chest(_t);
@@ -440,7 +441,7 @@ export class Traffic {
     return !g.physics.raycast(_e, dir.divideScalar(L), L - 0.5, null, true);
   }
   // stop, and the crew pile out either side, weapons up
-  dismount(v, hot) {
+  dismount(v, hot) { if (this.g.player.cloak) hot = false;
     if (v.state !== 'drive') return; // they are out already
     const g = this.g;
     v.state = 'stopped'; v.speed = 0; v.since = this.g.time;

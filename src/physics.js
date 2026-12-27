@@ -228,34 +228,38 @@ export class Physics {
 
   // A flight of stairs going up towards -z. It is walked as one even slope, so that neither he nor the view is jolted at every tread; the
   // treads themselves (boxes marked `tread`) still stop a bullet, and give the feet something to stand on (footAt).
-  // z0: its foot, run: how far it goes, y: its foot's height, rise, n: treads
-  flight(x0, x1, z0, run, y, rise, n) { (this.flights || (this.flights = [])).push({ x0, x1, z0, run, y, rise, n }); }
+  // x0, x1: from side to side; z0: its foot, run: how far it goes, y: its foot's height, rise, n: treads. way: 0 up towards -z, 1 towards +z,
+  // and 2 towards -x, 3 towards +x (those two with x0, x1 along z, and z0 along x)
+  flight(x0, x1, z0, run, y, rise, n, way = 0) { (this.flights || (this.flights = [])).push({ x0, x1, z0, run, y, rise, n, way }); }
+  // how far up it he is, from its foot; and where from side to side
+  up(f, x, z) { return f.way === 0 ? f.z0 - z : f.way === 1 ? z - f.z0 : f.way === 2 ? f.z0 - x : x - f.z0; }
+  side(f, x, z) { return f.way < 2 ? x : z; }
   flightAt(x, z, y) {
-    for (const f of this.flights || []) { if (x < f.x0 || x > f.x1 || z > f.z0 + 0.12 || z < f.z0 - f.run) continue; const h = this.slope(f, z); if (Math.abs(h - y) < 0.7) return f; }
+    for (const f of this.flights || []) { const s = this.side(f, x, z), u = this.up(f, x, z); if (s < f.x0 || s > f.x1 || u < -0.12 || u > f.run) continue; const h = this.slope(f, u); if (Math.abs(h - y) < 0.7) return f; }
     return null;
   }
   // (it begins a little before the first tread and is up just before the landing, whose edge reaches 0.24 m out to meet him)
-  slope(f, z) { return f.y + f.rise * clamp((f.z0 + 0.12 - z) / (f.run - 0.12), 0, 1); }
+  slope(f, u) { return f.y + f.rise * clamp((u + 0.12) / (f.run - 0.12), 0, 1); }
   // What the view rides on there: the same slope with its two ends rounded off, so that it neither sets off nor stops with a jerk. How much
   // higher or lower that is than where he stands, x, z; nothing away from any stairs.
   easeAt(x, z, y) {
     for (const f of this.flights || []) {
-      const side = 1 - Math.max(f.x0 - x, x - f.x1, 0) / 0.6; if (side <= 0 || z > f.z0 + 1.2 || z < f.z0 - f.run - 1.2) continue; const h = this.slope(f, z); if (Math.abs(h - y) > 0.7) continue;
-      const L = f.run - 0.12, u = f.z0 + 0.12 - z, w = 0.9, I = (v) => (v < 0 ? 0 : v < L ? v * v / 2 : L * L / 2 + L * (v - L));
+      const s = this.side(f, x, z), at = this.up(f, x, z), side = 1 - Math.max(f.x0 - s, s - f.x1, 0) / 0.6; if (side <= 0 || at < -1.2 || at > f.run + 1.2) continue; const h = this.slope(f, at); if (Math.abs(h - y) > 0.7) continue;
+      const L = f.run - 0.12, u = at + 0.12, w = 0.9, I = (v) => (v < 0 ? 0 : v < L ? v * v / 2 : L * L / 2 + L * (v - L));
       return (f.y + f.rise * (I(u + w) - I(u - w)) / (2 * w * L) - h) * side;
     }
     return 0;
   }
   // the flight he is on, or has just come off or is about to step on (the view behind him may still be over it)
-  flightBy(x, z, y) { for (const f of this.flights || []) if (x > f.x0 - 0.5 && x < f.x1 + 0.5 && z < f.z0 + 4 && z > f.z0 - f.run - 4 && Math.abs(this.slope(f, z) - y) < 0.9) return f; return null; }
+  flightBy(x, z, y) { for (const f of this.flights || []) { const s = this.side(f, x, z), u = this.up(f, x, z); if (s > f.x0 - 0.5 && s < f.x1 + 0.5 && u > -4 && u < f.run + 4 && Math.abs(this.slope(f, u) - y) < 0.9) return f; } return null; }
   footAt(x, z, maxTop, fr) {
     const h = this.groundAt(x, z, maxTop, fr), f = this.flights && this.flightAt(x, z, h); if (!f) return h;
-    const i = Math.ceil((f.z0 - z) / f.run * f.n); return i < 1 ? h : f.y + f.rise * Math.min(i, f.n) / f.n;
+    const i = Math.ceil(this.up(f, x, z) / f.run * f.n); return i < 1 ? h : f.y + f.rise * Math.min(i, f.n) / f.n;
   }
 
   groundAt(x, z, maxTop, fr = 0.25) {
     let h = this.world.heightAt(x, z);
-    for (const f of this.flights || []) if (x >= f.x0 && x <= f.x1 && z <= f.z0 + 0.12 && z >= f.z0 - f.run) { const s = this.slope(f, z); if (s <= maxTop && s > h) h = s; }
+    for (const f of this.flights || []) { const q = this.side(f, x, z), u = this.up(f, x, z); if (q >= f.x0 && q <= f.x1 && u >= -0.12 && u <= f.run) { const s = this.slope(f, u); if (s <= maxTop && s > h) h = s; } }
     const list = this.query(x - fr, z - fr, x + fr, z + fr);
     for (const c of list) {
       if (!c.alive) continue;

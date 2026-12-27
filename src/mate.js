@@ -175,9 +175,9 @@ export class Mate extends Actor {
 
   // In the tunnel under the harbour, and until he is out of it, he swims where the player swam.
   crumb(pl) {
-    const B = this.game.world.berth, L = this.crumbs || (this.crumbs = []); if (!B || !B.near || !pl.diving) { L.length = 0; return null; }
+    const B = this.game.world.berth, N = this.game.world.lab, L = this.crumbs || (this.crumbs = []), tight = (p) => !!N && N.tight(p); if (!((B && B.near) || (N && N.close(pl.pos))) || !pl.diving) { L.length = 0; return null; }
     const last = L[L.length - 1]; if (!last || last.distanceTo(pl.pos) > 0.8) L.push(pl.pos.clone());
-    if (!inTunnel(pl.pos, 1.5) && !inTunnel(this.pos, 1.5) && inBerth(pl.pos) === inBerth(this.pos)) { // (and through the doors of the hall after him, not into its walls)
+    if (!inTunnel(pl.pos, 1.5) && !inTunnel(this.pos, 1.5) && inBerth(pl.pos) === inBerth(this.pos) && !tight(pl.pos) && !tight(this.pos)) { // (and through the doors of the hall after him, not into its walls)
       while (L.length > 6) L.shift(); return null; }
     while (L.length > 1 && L[0].distanceTo(this.pos) < 1.1) { L.shift(); this.lostT = 0; }
     if (L[0].distanceTo(this.pos) > 1.1 && L.length > 5 && (this.lostT = (this.lostT || 0) + 1 / 60) > 6) { this.lostT = 0; this.pos.copy(L[0]); this.vel.set(0, 0, 0); } // (stuck: he is a few strokes behind, out of sight)
@@ -213,7 +213,7 @@ export class Mate extends Actor {
   walk(ax, ay, az, bx, bz, by, trees = false) {
     const P = this.game.physics, W = this.game.world, d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / 0.45); let y = ay;
     for (let i = 1; i <= n; i++) {
-      const x = ax + (bx - ax) * i / n, z = az + (bz - az) * i / n, g0 = P.groundAt(x, z, y + 0.55, 0.24), wl = W.waterLevel(x, z), q = wl - g0 > 1 ? wl - 0.5 : g0; // (over his depth he is on the surface)
+      const x = ax + (bx - ax) * i / n, z = az + (bz - az) * i / n, g0 = P.groundAt(x, z, y + 0.55, 0.24), wl = W.waterLevel(x, z, y), q = wl - g0 > 1 ? wl - 0.5 : g0; // (over his depth he is on the surface)
       const c = P.blockedAt(x, z, q, 0.42);
       if (q < y - 0.7 || (c && !(trees && c.kind === 'tree' && i < n)) || (W.inWater(x, z, q) && !this.game.player.wasWet)) return false;
       y = q;
@@ -290,8 +290,10 @@ export class Mate extends Actor {
         for (const r of [1.5, 1.1]) for (const o of [2.4, -2.4, Math.PI, 1.6, -1.6]) { if (this.plan) break; const a = pl.yaw + o, x = pl.pos.x - Math.sin(a) * r, z = pl.pos.z - Math.cos(a) * r; if (this.walk(pl.pos.x, pl.pos.y, pl.pos.z, x, z)) this.plan = { x, z, hurry: true }; }
       }
       if (!this.plan && (this.form || (this.cover && busy))) {
-        const q = this.cover && busy ? this.cover : this.slot(pl, busy), T = this.trail;
-        if (q && this.walk(this.pos.x, this.pos.y, this.pos.z, q.x, q.z, undefined, true)) {
+        // (a storey apart, in a building or below ground: a place beside him has to be on his floor, not under or over it; and no cover here is worth staying for)
+        const T = this.trail, H = this.game.world, apart = Math.abs(this.pos.y - pl.pos.y) > 2 && [this.pos, pl.pos].some((v) => Math.abs(v.y - H.heightAt(v.x, v.z)) > 1.5); if (apart) this.cover = null;
+        const q = this.cover && busy ? this.cover : this.slot(pl, busy);
+        if (q && this.walk(this.pos.x, this.pos.y, this.pos.z, q.x, q.z, apart ? pl.pos.y : undefined, true)) {
           this.plan = { x: q.x, z: q.z };
           // the trail is only needed from here on
           if (Math.abs(this.pos.y - pl.pos.y) < 1 && this.walk(this.pos.x, this.pos.y, this.pos.z, pl.pos.x, pl.pos.z, pl.pos.y)) T.splice(0, Math.max(0, T.length - 1));

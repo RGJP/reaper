@@ -814,7 +814,7 @@ export class Player extends Actor {
       else if (checkSwim(this, g.world, g.physics)) this.swim(dt, input, mx, mz, ml > 0, f, fx, fz);
       else {
         if (inWater && this.crouch) { // no lying or crouching with his head under
-          const d = g.world.waterLevel(this.pos.x, this.pos.z) - this.pos.y; if (d > 0.35) this.prone = false; if (d > 0.7) this.crouch = false;
+          const d = g.world.waterLevel(this.pos.x, this.pos.z, this.pos.y) - this.pos.y; if (d > 0.35) this.prone = false; if (d > 0.7) this.crouch = false;
         }
         this.steer(dt, mx, mz, ml > 0, f, inWater);
         this.vel.y -= GRAV * dt;
@@ -844,7 +844,7 @@ export class Player extends Actor {
         this.wasWet = inWater;
         const sp = Math.hypot(hs, Math.abs(this.vel.y));
         if (inWater && sp > 1.2) {
-          const at = _wp.set(this.pos.x, g.world.waterLevel(this.pos.x, this.pos.z), this.pos.z);
+          const at = _wp.set(this.pos.x, g.world.waterLevel(this.pos.x, this.pos.z, this.pos.y), this.pos.z);
           g.audio.splash(at, clamp(sp / 7, 0.25, 1)); if (g.effects) g.effects.wallow(at, clamp((Math.abs(this.vel.y) - 1) / 7, 0, 1)); g.campaign.noise(at, sp > 6 ? 18 : 9);
         }
       }
@@ -871,7 +871,7 @@ export class Player extends Actor {
     const lc = this.climb;
     this.animState.climb = lc && free ? { base: lc.l.rung0 - this.pos.y, gap: LADDER.gap, d: LADDER.d, move: lc.move ? lc.move.t : 1, v: lc.v, slide: lc.slide || 0 } : null;
     const wet = this.swimK > (this.swimming ? 0.12 : 0.3); // both hands are for swimming: the gun is away, and comes out again as he stands up
-    if (wet && free) { this.task = null; this.adsT = damp(this.adsT, 0, 16, dt); this.reloadT = this.useT = this.interactT = 0; this.fireCd = Math.max(this.fireCd, 0.25); this.coinAim = this.fragAim = false; this.bloom = 0; this.flip = null; const B = g.world.berth; if (!(this.under && B && B.use(this, dt, input))) { g.hud.prompt(null); g.hud.progress(null); this.toBoat(input); } }
+    if (wet && free) { this.task = null; this.adsT = damp(this.adsT, 0, 16, dt); this.reloadT = this.useT = this.interactT = 0; this.fireCd = Math.max(this.fireCd, 0.25); this.coinAim = this.fragAim = false; this.bloom = 0; this.flip = null; const B = g.world.berth, N = g.world.lab; if (!(this.under && B && B.use(this, dt, input)) && !(N && N.use(this, dt, input))) { g.hud.prompt(null); g.hud.progress(null); this.toBoat(input); } }
     else if (free && !this.finisher && !this.chute && !this.climb && !this.rest) this.handleActions(dt, input);
     else if (!this.chute) { g.hud.prompt(null); g.hud.progress(null); }
     // sat down for the rest: down a moment after it starts, and back on his feet while the screen is black
@@ -910,7 +910,7 @@ export class Player extends Actor {
     if (!this.finisher && !this.climb) this.turnBody(dt);
     this.animState.ready = this.ready; this.animState.sprint = this.sprinting; this.animState.prone = this.prone; this.animState.knife = this.knifeT / 0.45;
     this.animState.turn = this.turnRate; this.animState.land = this.dip; this.animState.touchdown = this.touchT || 0; this.animState.vault = this.vault; this.animState.throwing = this.coinAim || this.fragAim;
-    { const W = g.world, d = W.inWater(this.pos.x, this.pos.z, this.pos.y) && free && !this.under ? W.waterLevel(this.pos.x, this.pos.z) - this.pos.y : 0, v = Math.min(1, Math.hypot(this.vel.x, this.vel.z)); // the water round him (world.js)
+    { const W = g.world, d = W.inWater(this.pos.x, this.pos.z, this.pos.y) && free && !this.under ? W.waterLevel(this.pos.x, this.pos.z, this.pos.y) - this.pos.y : 0, v = Math.min(1, Math.hypot(this.vel.x, this.vel.z)); // the water round him (world.js)
       W.wake.set(this.pos.x, this.pos.z, this.bodyYaw, d > 0 ? Math.min(1, d * 2.5) * (0.45 + 0.55 * v) + (this.swimK > 0.5 ? 1 - 0.45 * (1 - v) : 0) : 0); }
     if (wet) { this.equip = 0; if (!this.wasAfloat) { g.audio.gear(); g.audio.cloth(); } } else if (this.wasAfloat) g.audio.gear(); this.wasAfloat = wet;
     if (this.swapOf !== held) { this.swapOf = held; this.equip = 0; }
@@ -989,7 +989,7 @@ export class Player extends Actor {
     if (this.task) speed = this.task.kind === 'plant' || this.task.kind === 'tag' ? 0 : Math.min(speed, SPEED.heal);
     if (f < 0 && !this.sprinting) speed *= 0.8;
     if (this.swimK > 0) speed = lerp(SPEED.jog * 0.5, (this.sprinting ? SWIM.hard : SWIM.easy) * surge(this.stroke), this.swimK);
-    else if (inWater) speed *= lerp(0.85, 0.48, clamp((this.game.world.waterLevel(this.pos.x, this.pos.z) - this.pos.y) / 1.1, 0, 1)); // the deeper, the heavier going
+    else if (inWater) speed *= lerp(0.85, 0.48, clamp((this.game.world.waterLevel(this.pos.x, this.pos.z, this.pos.y) - this.pos.y) / 1.1, 0, 1)); // the deeper, the heavier going
     if (this.landT > 0) speed *= 0.45;
     if (this.touchT > 0) speed = 0; // still taking the parachute landing
     if (moving && this.onGround) { // hills are work
@@ -1146,7 +1146,7 @@ export class Player extends Actor {
     const h = this.hostage, b = h.b, g = this.game, P = g.physics, W = g.world; if (h.hit) return;
     const seizing = h.t < HOLD.seize, fits = (x, z, yaw) => {
       const u = x - Math.sin(yaw) * HOLD.gap, v = z - Math.cos(yaw) * HOLD.gap, y = P.groundAt(u, v, this.pos.y + 0.7, 0.15);
-      return !P.blockedAt(u, v, y, 0.27) && Math.abs(y - this.pos.y) < 0.75 && !(W.inWater(u, v, y) && W.waterLevel(u, v) - y > 0.8);
+      return !P.blockedAt(u, v, y, 0.27) && Math.abs(y - this.pos.y) < 0.75 && !(W.inWater(u, v, y) && W.waterLevel(u, v, y) - y > 0.8);
     };
     if (!seizing) {
       const { x, z } = this.pos, w = this.bodyYaw, o = h;
@@ -1526,7 +1526,7 @@ export class Player extends Actor {
     if (!fp) {
       const P = g.physics, F = this.mode === 'ground' && P.flights && P.flightBy(this.pos.x, this.pos.z, this.pos.y); let up = 0;
       // coming down stairs, with the flight rising behind him: lifted clear of its even slope, not pushed in and out by every tread
-      if (F) for (let s = 0.3; s < len + 0.1; s += 0.1) { const e = Math.min(s, len); up = Math.max(up, (P.slope(F, start.z + dir.z * e) + 0.4 - start.y - dir.y * e) / e); }
+      if (F) for (let s = 0.3; s < len + 0.1; s += 0.1) { const e = Math.min(s, len); up = Math.max(up, (P.slope(F, P.up(F, start.x + dir.x * e, start.z + dir.z * e)) + 0.4 - start.y - dir.y * e) / e); }
       this.stairUp = damp(this.stairUp || 0, Math.min(up, 1.2), 5, dt);
       if (this.stairUp > 1e-3) { dir.y += this.stairUp; const l = dir.length(); dir.divideScalar(l); len *= l; }
       const hit = P.raycast(start, dir, len + 0.3, F ? (c) => c.tread || c.banister : null);
@@ -1536,6 +1536,7 @@ export class Player extends Actor {
     }
     cam.position.copy(start).addScaledVector(dir, len); if (!fp) this.offWall(cam.position);
     if (this.under) cam.position.y = Math.min(cam.position.y, this.level - 0.25); // under with him: the surface is crossed in one go, never cut through by the picture
+    else if (g.world.lab && g.world.lab.zone(this.pos)) cam.position.y = Math.max(cam.position.y, g.world.waterLevel(this.pos.x, this.pos.z, this.pos.y) + 0.22); // (its own water, or none)
     else if (g.world.inWater(cam.position.x, cam.position.z, g.world.heightAt(cam.position.x, cam.position.z))) cam.position.y = Math.max(cam.position.y, g.world.waterLevel(cam.position.x, cam.position.z) + 0.22); // never under the water
     cam.lookAt(cam.position.x + dx, cam.position.y + dy, cam.position.z + dz);
     if (fp) {

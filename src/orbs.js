@@ -29,6 +29,7 @@ export class Orbs {
   // What there is to be done here, and where exactly
   *things() {
     const g = this.g, C = g.campaign, pl = g.player, b = C.focus(); if (!b || b.cleared || C.dist(b) > b.poi.half + 60) return;
+    if (b.poi.lab) for (const [k, p] of g.world.lab.marks(pl)) yield [k, _e.copy(p)];
     for (const t of b.tasks) {
       if (t.done || t.armed || (t.after && !t.after.done)) continue;
       if (t.kind === 'hack' && t.screen) { const s = t.screen; yield [t, _e.set(s.x - Math.sin(s.yaw) * 0.14, s.y + 1.38, s.z - Math.cos(s.yaw) * 0.14)]; }

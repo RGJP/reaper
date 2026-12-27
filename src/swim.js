@@ -20,8 +20,9 @@ export function endSwim(a) { a.swimming = a.diving = a.under = false; a.swimK = 
 
 // Is he swimming? Asked every frame before he is moved; true for as long as the water has hold of him.
 export function checkSwim(a, W, P) {
-  const level = W.waterLevel(a.pos.x, a.pos.z);
+  const level = W.waterLevel(a.pos.x, a.pos.z, a.pos.y);
   if (level === -Infinity) { if (a.swimK > 0 || a.swimming) endSwim(a); return false; }
+  if (!a.diving && roofed(a, W, level)) { a.swimming = a.diving = true; a.swimK = Math.max(a.swimK || 0, 0.6); a.duck = 0; a.sink = a.sinkV = 0; a.stroke = a.stroke || 0; } // (the last of the air under a ceiling)
   const deep = (a.deep = level - P.groundAt(a.pos.x, a.pos.z, (a.diving ? a.pos.y : Math.max(a.pos.y, level - FLOAT)) + STEP * 0.5, 0.2)); a.level = level;
   if (a.diving) return true;
   if (a.swimming) { if (deep < OUT) a.swimming = false; } else if (deep > IN && a.pos.y < level - IN + 0.12) {
@@ -68,7 +69,7 @@ export function moveSwim(a, dt, W, P, going, hard) {
   a.stroke = (a.stroke + dt * lerp(0.36, hard ? 1.12 : 0.8, a.swimGo)) % 1; a.tilt = damp(a.tilt || 0, 0, 5, dt);
   a.height = lerp(1.8, 0.75, e); a.vel.y = 0; a.onGround = true;
   P.moveCharacter(a, dt); if (e > 0.5) clearBody(a, dt, W, P, e);
-  const level = W.waterLevel(a.pos.x, a.pos.z); if (level === -Infinity) { endSwim(a); return null; }
+  const level = W.waterLevel(a.pos.x, a.pos.z, a.pos.y); if (level === -Infinity) { endSwim(a); return null; }
   const ground = P.groundAt(a.pos.x, a.pos.z, Math.max(a.pos.y, level - FLOAT) + STEP * 0.5, 0.2);
   // under by how much he fell, and back up like a cork, slowly
   const h = Math.min(dt, 0.04); a.sinkV += (-10 * a.sink - 6.3 * a.sinkV) * h; a.sink += a.sinkV * h;
@@ -86,6 +87,7 @@ export function moveSwim(a, dt, W, P, going, hard) {
 const DIVE = 1.7, SHALLOW = 1.45, OFF = 0.3; // water it takes to go under, less than this puts him back up, how far off the bottom he keeps
 export const canDive = (a) => a.swimming && !a.diving && a.swimK > 0.5 && a.deep > DIVE;
 export function startDive(a) { a.diving = true; a.duck = 0.75; a.vel.y = clamp(-(a.sinkV || 0), -3, 1); }
+const roofed = (a, W, level) => !!W.lab && W.lab.roofed(a, level); // water up to the ceiling over him: there is no surface to come up to
 function surface(a, top) { a.diving = a.under = false; a.sink = top - a.pos.y; a.sinkV = clamp(-a.vel.y, -2.5, 2.5); a.vel.y = 0; }
 
 // dir: which way he wants to go, of length 1 or 0; down, up: the buttons held for straight down or up.
@@ -103,9 +105,9 @@ export function moveDive(a, dt, W, P, dir, hard, down, up) {
   a.height = 0.75; a.onGround = false; P.moveCharacter(a, dt); clearBody(a, dt, W, P); a.onGround = true; // (nothing is falling)
   const hs = Math.hypot(v.x, v.z), sp = Math.hypot(hs, v.y);
   a.tilt = damp(a.tilt || 0, Math.atan2(v.y, Math.max(hs, 0.05)) * clamp((sp - 0.15) / 0.9, 0, 1) * 0.92, 5, dt);
-  const level = W.waterLevel(a.pos.x, a.pos.z); if (level === -Infinity) { endSwim(a); return null; }
+  const level = W.waterLevel(a.pos.x, a.pos.z, a.pos.y); if (level === -Infinity) { endSwim(a); return null; }
   a.level = level; const now = level - FLOAT - a.pos.y;
-  if ((a.duck <= 0 && now < 0.12) || (a.duck <= 0 && a.deep < SHALLOW)) { surface(a, level - FLOAT); return 'up'; }
+  if ((a.duck <= 0 && now < 0.12) || (a.duck <= 0 && a.deep < SHALLOW)) if (!roofed(a, W, level)) { surface(a, level - FLOAT); return 'up'; }
   if (!a.under && now > 0.35) { a.under = true; return 'down'; }
   if (a.swimGo > 0.4) { if (was < 0.32 && a.stroke >= 0.32) return 'pull'; if (was < 0.68 && a.stroke >= 0.68) return 'kick'; }
   return null;

@@ -208,7 +208,7 @@ export class Helicopter {
   // can the crew make the player out from up here?
   spot() {
     const g = this.game, pl = g.player, P = g.physics;
-    if (!pl.alive) return false;
+    if (!pl.alive || pl.cloak) return false;
     const o = _v.set(this.pos.x, this.pos.y + 1, this.pos.z), t = _d.set(pl.pos.x, pl.pos.y + (pl.prone ? 0.3 : pl.crouch ? 0.9 : 1.3), pl.pos.z);
     const d = o.distanceTo(t), range = pl.riding ? 420 : pl.prone ? 110 : pl.crouch ? 170 : 240;
     if (d > range) return false;

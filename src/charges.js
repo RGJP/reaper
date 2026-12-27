@@ -77,7 +77,7 @@ export class Charges {
       if (q.host && this.lost(q.host)) this.drop(q);
       if (q.v) {
         q.v.y -= G * dt; const sp = q.v.length(); if (sp > 1e-3) { const h = this.cast(q.pos.clone(), _d.copy(q.v).divideScalar(sp).clone(), sp * dt + 0.06); if (h) this.stick(q, h); else { q.pos.addScaledVector(q.v, dt); if (sp > 2) q.k.group.rotateX(dt * 7); } }
-        if (q.pos.y < -60) { this.list.splice(this.list.indexOf(q), 1); q.k.group.removeFromParent(); this.free(q); continue; }
+        if (q.pos.y < -90) { this.list.splice(this.list.indexOf(q), 1); q.k.group.removeFromParent(); this.free(q); continue; }
       }
       q.halo.visible = (g.time - q.blink) % 1.2 < 0.14; q.k.led.material = q.halo.visible ? q.k.on : q.k.off; q.k.group.visible = q.pos.distanceToSquared(g.camera.position) < 70 * 70;
     }

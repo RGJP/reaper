@@ -6,6 +6,7 @@
 //   search   lost the player, combing the area
 // What one soldier knows reaches the others through their group (see campaign.js).
 import { LINK, inDen, onRoof, under } from './hollow.js';
+import { sameFloor } from './nereid.js';
 import { SWIM, checkSwim, moveSwim, surge } from './swim.js';
 import * as THREE from 'three';
 import { Actor, GRAV } from './actor.js';
@@ -31,6 +32,8 @@ export const ROLES = {
   scout: { title: 'Scout', gun: 'smg', health: 58, armor: 0, sight: 55, walk: 1.6, run: 5.2, range: 12, outfit: gear({ key: 'scout', shirt: '#857f70', pants: '#6c675b', vest: '#54524a', cap: '#5f5d50', mask: '#4d4b45', gaiter: true }) },
   sniper: { title: 'Sniper', gun: 'sniper', health: 58, armor: 0, sight: 95, walk: 1.4, run: 4.4, range: 60, outfit: gear({ key: 'sniper', shirt: '#7d7f60', pants: '#6c6e54', vest: '#565943', cap: '#666947', mask: '#5a5d44' }) },
   heavy: { title: 'Heavy', gun: 'ar', health: 100, armor: 110, sight: 52, walk: 1.25, run: 3.4, range: 16, outfit: gear({ key: 'heavy', heavy: true, shirt: '#595c60', pants: '#4e5154', vest: '#36383b', helmet: '#3c3f43', mask: '#2e3032' }) },
+  // in the station under the sea: sealed yellow suits, a breathing mask, a short gun (lab.js)
+  hazmat: { title: 'Lab Guard', gun: 'smg', health: 58, armor: 0, sight: 50, walk: 1.35, run: 4.4, range: 11, outfit: gear({ key: 'hazmat', shirt: '#b39a38', pants: '#a99135', vest: '#3a4644', cap: '#b39a38', mask: '#262c2c', gloves: '#2f5a52', shoes: '#2b3230' }) },
   boss: { title: 'Commander', gun: 'ar', health: 90, armor: 40, sight: 55, walk: 1.3, run: 4.4, range: 20, outfit: gear({ key: 'boss', shirt: '#646b5c', pants: '#565c50', vest: '#42463c', beret: '#6e2420', beard: 0.5 }) },
 };
 const SURNAMES = ['Vance', 'Kolt', 'Dressler', 'Marsh', 'Okafor', 'Renner', 'Lindqvist', 'Brandt', 'Sato', 'Kessler', 'Moreau', 'Haddad',
@@ -147,7 +150,7 @@ export class Soldier extends Actor {
   perceive() {
     const g = this.game, pl = g.player, since = Math.min(0.7, g.time - this.senseAt); this.senseAt = g.time;
     let seen = false, showing = 0;
-    if (pl.alive && pl.mode === 'ground' && !pl.under) {
+    if (pl.alive && pl.mode === 'ground' && !pl.under && !pl.cloak) { // (cloak: dev, invisible: main.js)
       const dx = pl.pos.x - this.pos.x, dz = pl.pos.z - this.pos.z, fight = this.state === 'combat', flatD = Math.hypot(dx, dz), up = pl.pos.y - this.pos.y;
       const aloft = (!!pl.chute || (pl.riding && pl.ride.heli && !pl.ride.landed)) && pl.pos.y - g.world.floorAt(pl.pos.x, pl.pos.z, pl.pos.y) > 3, d = aloft ? Math.hypot(flatD, up) : flatD;
       const recent = g.time - this.attackedAt < 4, keen = fight ? 1 : this.prof.keen;
@@ -209,7 +212,7 @@ export class Soldier extends Actor {
   // The friendly forces' men (bandit.js): with no player in sight, one of them will do to shoot at. It is a fight between those
   // two: it puts nobody on to the player.
   seekFoe() {
-    const g = this.game, f = this.grab || this.flashT > 0 ? null : (g.mate && g.mate.decoy(this)) || (g.bandit ? g.bandit.target(this) : null);
+    const g = this.game, f = this.grab || this.flashT > 0 ? null : (g.mate && !g.player.cloak && g.mate.decoy(this)) || (g.bandit ? g.bandit.target(this) : null);
     if (f) this.takeOn(f); else if (this.foe) { this.foe = null; this.visible = false; this.lostFoe = true; }
   }
   takeOn(f) {
@@ -356,10 +359,12 @@ export class Soldier extends Actor {
   }
   // Heard gunfire, an engine, an explosion...
   hear(p, loud = false) {
+    if (this.game.player.cloak) return;
     if (loud && this.pos.distanceToSquared(p) < 24 * 24) this.duckT = Math.max(this.duckT, 0.5 + this.rng() * 0.5); // a bang that near: head down before anything else
     if (loud) this.group.search(p); else this.investigate(p, 6);
   }
   engage(p, first = false) {
+    if (this.game.player.cloak) return;
     this.target = this.game.player; this.point.copy(p);
     if (this.state === 'combat') return;
     // he has the player: the "!" sting, if this is where the quiet ends (nobody was already fighting)
@@ -371,6 +376,7 @@ export class Soldier extends Actor {
   }
   get marksman() { return this.role === 'sniper' || !!(this.weapon && WEAPONS[this.weapon.id] && WEAPONS[this.weapon.id].scoped); }
   startSearch(p) {
+    if (this.game.player.cloak) { this.stand(); return; }
     if (this.state === 'combat' && this.visible) return;
     this.job = null; this.sector = this.group.sectorFor(this);
     this.state = 'search'; this.stateT = 0; this.target = null; this.path = null; this.cover = null;
@@ -419,7 +425,7 @@ export class Soldier extends Actor {
       if (this.supp > 0.5 && !this.cover && this.orders.type !== 'tower' && this.rng() < 0.7) this.dashToCover(2.5 + this.rng() * 2);
       return;
     }
-    if (this.grab) return;
+    if (this.grab || g.player.cloak) return;
     this.duckT = Math.max(this.duckT, 0.35 + this.rng() * 0.4);
     this.group.waryUntil = Math.max(this.group.waryUntil, g.time + 90);
     if (sonic) { // the crack of a round going by is not to be mistaken for anything else: he is being shot at
@@ -565,11 +571,12 @@ export class Soldier extends Actor {
   // has been given, and stays there from then on. Once the player is inside, half of them come for him; the others keep to their rooms
   // until they see him, or he is a few metres off.
   holdDen() {
-    const D = this.den, q = D.post, p = this.point, g = this.go;
-    if (this.state !== 'calm' && !this.visible && (!inDen(p.x, p.y, p.z) || (D.hard && Math.hypot(p.x - this.pos.x, p.z - this.pos.z) > 9))) {
+    const D = this.den, q = D.post, p = this.point, g = this.go, away = D.lab ? (x, y, z) => !sameFloor({ x, y, z }, q) : (x, y, z) => !inDen(x, y, z);
+    if (this.state === 'suspect' && this.mending > this.game.time) return; // (on his way to the generator)
+    if (this.state !== 'calm' && !this.visible && (away(p.x, p.y, p.z) || (D.hard && Math.hypot(p.x - this.pos.x, p.z - this.pos.z) > 9))) {
       if (this.orders !== q) this.orders = q; this.cover = null; this.goal = null; this.job = null; const d = Math.hypot(q.x - this.pos.x, q.z - this.pos.z);
       if (d > 0.6) this.go = { x: q.x, y: q.y, z: q.z, speed: d > 5 ? this.R.run * 0.85 : 2.4 }; else { this.go = null; this.scanning = false; this.face = q.yaw + Math.sin(this.game.time * 0.7 + this.seed) * 0.35; }
-    } else if (g && !inDen(g.x, g.y ?? this.pos.y, g.z)) { this.go = null; this.goal = null; this.cover = null; }
+    } else if (g && away(g.x, g.y ?? this.pos.y, g.z)) { this.go = null; this.goal = null; this.cover = null; }
   }
 
   updateBody(dt) {
@@ -896,7 +903,7 @@ export class Soldier extends Actor {
   // ---------------- legs ----------------
   // How much water a man standing here would be in, over whatever he would stand on (a quay, a bridge, the bottom).
   wetAt(x, z) {
-    const g = this.game, W = g.world, l = W.waterLevel(x, z); if (l === -Infinity || l - W.heightAt(x, z) < WADE) return 0;
+    const g = this.game, W = g.world, l = W.waterLevel(x, z, this.pos.y); if (l === -Infinity || l - W.heightAt(x, z) < WADE) return 0;
     return Math.max(0, l - g.physics.groundAt(x, z, this.pos.y + 0.6, 0.2));
   }
   get atShore() { return this.game.time < (this.shoreT ?? -9); } // the water has just stopped him
@@ -1020,7 +1027,7 @@ export class Soldier extends Actor {
   heading(go) {
     const C = this.game.campaign, px = this.pos.x, pz = this.pos.z;
     let { x, z } = go;
-    let grid = go.direct ? null : C.gridAt(px, pz);
+    let grid = go.direct ? null : C.gridAt(px, pz); if (grid && grid.levels) grid = C.gridAt(px, pz, this.pos.y);
     if (grid && grid.low) { // two storeys: from the one to the other by way of the yard at the head of the ramp, which both know
       const y = go.y ?? this.pos.y, me = under(px, this.pos.y, pz), up = onRoof(px, this.pos.y, pz), to = under(x, y, z);
       if ((me && !to && onRoof(x, y, z)) || (to && up)) ({ x, z } = LINK); if ((me || to) && !up) grid = grid.low;

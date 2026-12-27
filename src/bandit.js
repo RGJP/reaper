@@ -25,7 +25,7 @@ const NAMES = ['Lieutenant Aren', 'Sergeant Tamsin', 'Corporal Dov', 'Ilse', 'Ma
 const HELLO = {
   gate: ['Reaper. Good to see you. Come on in.', 'You\'re clear, Reaper. Gate\'s open.', 'Hold your fire, it\'s Reaper!'],
   tower: ['All quiet from up here.', 'I can see the sea and not one Corvane flag.'],
-  ops: ['We count thirteen Corvane sites. You\'re the only one who can get inside them.', 'Corvane still thinks we\'re a rumour. Let\'s keep it that way.', 'Mark a target from your drone and we\'ll put mortars on it.'],
+  ops: ['We count fourteen Corvane sites. You\'re the only one who can get inside them.', 'Corvane still thinks we\'re a rumour. Let\'s keep it that way.', 'Mark a target from your drone and we\'ll put mortars on it.'],
   mortar: ['Ten rounds on the ground, whenever you call.', 'You mark it, we hit it.'],
   yard: ['Take any vehicle you need. Bring it back in one piece.', 'She\'s fuelled up. Help yourself.'],
   rig: ['Pumps are turning again. That\'s Veyra\'s oil now.', 'Watch the edge, Reaper. It\'s a long way down.', 'Nobody told me about the ladders.', 'They want these rigs back. They can swim for them.'],

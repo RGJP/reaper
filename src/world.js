@@ -31,6 +31,7 @@ import { BAKING, openIsle } from './isle.js';
 import { Interiors } from './interiors.js';
 import { AIRBASE, RIGS } from './story.js';
 import * as HP from './hollow.js';
+import * as NR from './nereid.js';
 import { buildOutpost } from './outpost.js';
 
 export const HALF = 800; // half the width of the height grid: the island and the sea close round it
@@ -135,6 +136,8 @@ export const POIS = [
   // The compound with a bunker under it, on a cape of its own (hollow.js). fresh: what is strewn over the island is dealt out as if it
   // were not there (see isClear), and then left out where it is
   { ...base(HP.HOLLOW, 'bunker', HP.AT.x, HP.AT.z, HP.HALF_YARD), level: HP.TOP, low: HP.TOP, high: HP.TOP, late: true, fresh: true, deep: true },
+  // The landing stage off the west coast, and the station under the sea bed below it (nereid.js, lab.js). level: the stage's deck
+  { ...base(NR.NEREID, 'lab', NR.AT.x, NR.AT.z, 46), level: NR.STAGE.y, late: true, sea: true, lab: true },
 ];
 // Land outside the square, as rounds that run together with it and with each other: the northern cape, the headland in the
 // east, the one in the south. x, z, radius.
@@ -448,8 +451,8 @@ export class World {
   }
   // Where a man is, as a report would put it, if that is on or in the water: '' on land, on a quay or on a jetty.
   waterName(p, P) {
-    const level = this.waterLevel(p.x, p.z); if (level === -Infinity || P.groundAt(p.x, p.z, Math.max(p.y, level) + 0.5, 0.1) > level - 0.5) return '';
-    if (level === SEA && this.seaAt(p.x, p.z)) { const x = p.x - AT.x; return x > SHORE - 4 && x < QUAY[1] && Math.abs(p.z - AT.z) < 72 && p.y > SEA - 12 && !inTunnel(p) ? 'Harbour canal' : inTunnel(p) ? 'Harbour tunnel' : inBerth(p) ? 'Submarine pen' : p.y < SEA - 2 ? 'Under the sea' : 'At sea'; }
+    const level = this.waterLevel(p.x, p.z, p.y); if (level === -Infinity || P.groundAt(p.x, p.z, Math.max(p.y, level) + 0.5, 0.1) > level - 0.5) return '';
+    if (level === SEA && this.seaAt(p.x, p.z)) { const x = p.x - AT.x; return x > SHORE - 4 && x < QUAY[1] && Math.abs(p.z - AT.z) < 72 && p.y > SEA - 12 && !inTunnel(p) ? 'Harbour canal' : inTunnel(p) ? 'Harbour tunnel' : inBerth(p) ? 'Submarine pen' : this.lab && this.lab.zone(p) ? NR.NEREID : p.y < SEA - 2 ? 'Under the sea' : 'At sea'; }
     const L = this.lakeAt(p.x, p.z); return (L && L.name) || 'In the water';
   }
   // Blended fog for the region around a point (used for per-biome atmosphere).
@@ -598,18 +601,18 @@ export class World {
     }
   }
   // the harbour's channel and the deep berth beyond it, dug out of the bed
-  dug(x, z, h) { return x > 560 && z > 400 && z < 540 ? HP.dig(x, z, h) : x > 480 && Math.abs(z) < 345 ? dredge(x, z, h, (y) => this.bedRoll(x, z, y) - y) : h; }
+  dug(x, z, h) { return x < -540 ? NR.dig(x, z, h) : x > 560 && z > 400 && z < 540 ? HP.dig(x, z, h) : x > 480 && Math.abs(z) < 345 ? dredge(x, z, h, (y) => this.bedRoll(x, z, y) - y) : h; }
   // where nothing grows or swims: something is built there
-  covered(x, z) { return x > 480 && (builtOver(x, z) || HP.built(x, z)); }
+  covered(x, z) { return x > 480 ? builtOver(x, z) || HP.built(x, z) : x < -540 && NR.built(x, z); }
   // what a man on foot stands on there: a bridge or a deck over the water (decks: filled in by who builds them), or the ground
   // (y: about how high he is. Under a deck that has rooms below it, that is the floor of those)
-  floorAt(x, z, y) { if (this.decks) for (const d of this.decks) if (x > d.minX && x < d.maxX && z > d.minZ && z < d.maxZ) { if (d.under && y < d.y - 0.9) break; return d.y; } return this.heightAt(x, z); }
+  floorAt(x, z, y) { if (this.decks) for (const d of this.decks) if (x > d.minX && x < d.maxX && z > d.minZ && z < d.maxZ) { if (d.under && y < d.y - 0.9) continue; return d.y; } return this.heightAt(x, z); }
   // is it dark there? By night, out of doors; and down in the bunker whenever its power is cut
-  dim(p, g) { if (!this.below(p)) return !!(g.tod && g.tod.night); return (this.vault || (this.vault = this.pois.find((q) => q.deep))).power === false; }
+  dim(p, g) { if (!this.below(p)) return !!(g.tod && g.tod.night); if (NR.below(p.x, p.y, p.z)) return (this.station || (this.station = this.pois.find((q) => q.lab))).power === false; return (this.vault || (this.vault = this.pois.find((q) => q.deep))).power === false; }
   // in the bunker (hollow.js), and how far a sound has to go from one place to another: through a metre of concrete it is as if from much further off
-  below(p) { return HP.below(p.x, p.y, p.z); }
-  walled(a, b) { const i = this.below(a); return i !== this.below(b) && HP.shutIn(i ? a : b); } // (one of them down there, well away from the ways in and out, and the other not)
-  earshot(a, b) { return Math.hypot(a.x - b.x, a.z - b.z) * (this.below(a) !== this.below(b) ? 2.3 : 1); }
+  below(p) { return HP.below(p.x, p.y, p.z) || NR.below(p.x, p.y, p.z); }
+  walled(a, b) { const i = this.below(a); return i !== this.below(b) && (HP.shutIn(i ? a : b) || NR.shutIn(i ? a : b)); } // (one of them down there, well away from the ways in and out, and the other not)
+  earshot(a, b) { return Math.hypot(a.x - b.x, a.z - b.z) * (this.below(a) !== this.below(b) ? 2.3 : NR.below(a.x, a.y, a.z) && NR.floorOf(a.y) !== NR.floorOf(b.y) ? 1.7 : 1); } // (or from one floor of the station to another)
   // terrain colour (linear RGB) interpolated from the vertex colour grid
   colorAt(x, z, out) {
     let fx = (x + HALF) / CS, fz = (z + HALF) / CS;
@@ -718,6 +721,7 @@ export class World {
     return null;
   }
   inWater(x, z, y) {
+    if (this.lab && y !== undefined) { const l = this.lab.level(x, z, y); if (l !== undefined) return y < l - 0.2; }
     if (this.seaAt(x, z)) return y < SEA - 0.2;
     const L = this.lakeAt(x, z);
     return !!L && y < L.level - 0.2;
@@ -730,9 +734,11 @@ export class World {
     this.terrainColor(x, z, this.heightAt(x, z), 0, c);
     return c.getHex();
   }
+  // (y: about how high. There is a place under the sea with air in it, and water of its own height: lab.js)
   // the ground there, or the water over it
   topAt(x, z) { return Math.max(this.heightAt(x, z), this.waterLevel(x, z)); }
-  waterLevel(x, z) {
+  waterLevel(x, z, y) {
+    if (this.lab && y !== undefined) { const l = this.lab.level(x, z, y); if (l !== undefined) return l; }
     if (this.seaAt(x, z)) return SEA;
     const L = this.lakeAt(x, z);
     return L ? L.level : -Infinity;
@@ -2096,11 +2102,11 @@ export class World {
     // distance culling: anything beyond the fog (or its own draw distance) is skipped entirely
     // (checked every few frames; what is hidden leaves the scene so nothing has to walk over it)
     // the bunker under Hollow Point: not drawn from where none of it can be seen, and nothing else from inside it but near its doors
-    const deep = HP.opensTo(camPos), shut = HP.shutIn(camPos); if (deep !== this.deepSeen || shut !== this.shutIn) { this.deepSeen = deep; this.shutIn = shut; this.cullTick = 0; }
+    const deep = HP.opensTo(camPos), lab = NR.opensTo(camPos), shut = HP.shutIn(camPos) || NR.shutIn(camPos); if (deep !== this.deepSeen || lab !== this.labSeen || shut !== this.shutIn) { this.deepSeen = deep; this.labSeen = lab; this.shutIn = shut; this.cullTick = 0; }
     if (this.cullTick-- <= 0) { this.cullTick = 5; for (const c of this.culled) {
       const lim = c.maxDist ? Math.min(c.maxDist, fogFar) + c.r : c.side ? 1e4 : Math.min(c.obj.isMesh && c.r > 60 ? 1e4 : OUT, fogFar) + c.r, dx = c.x - camPos.x, dz = c.z - camPos.z;
       const d2 = dx * dx + dz * dz;
-      const on = d2 < lim * lim && !(c.cell && !c.cell.on) && (c.deep ? deep : !shut) && (!c.side || land.isNear(c.sx ?? c.x, c.sz ?? c.z));
+      const on = d2 < lim * lim && !(c.cell && !c.cell.on) && (c.deep ? (c.x < 0 ? lab : deep) : !shut) && (!c.side || land.isNear(c.sx ?? c.x, c.sz ?? c.z));
       c.obj.visible = on; if (c.walls) c.walls.visible = d2 < (WALLS + c.r) ** 2;
       if (on) { if (!c.obj.parent) this.scene.add(c.obj); } else if (c.obj.parent) this.scene.remove(c.obj);
       if (on !== c.on) { c.on = on; if (c.obj.castShadow && d2 < (75 + c.r) ** 2) { this.stirred++; this.passing++; } }
