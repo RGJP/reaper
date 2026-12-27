@@ -37,7 +37,7 @@ export const ROLES = {
   boss: { title: 'Commander', gun: 'ar', health: 90, armor: 40, sight: 55, walk: 1.3, run: 4.4, range: 20, outfit: gear({ key: 'boss', shirt: '#646b5c', pants: '#565c50', vest: '#42463c', beret: '#6e2420', beard: 0.5 }) },
 };
 const SURNAMES = ['Vance', 'Kolt', 'Dressler', 'Marsh', 'Okafor', 'Renner', 'Lindqvist', 'Brandt', 'Sato', 'Kessler', 'Moreau', 'Haddad',
-  'Novak', 'Petrov', 'Hale', 'Duarte', 'Mbeki', 'Fischer', 'Rourke', 'Castillo', 'Weiss', 'Tanaka', 'Bishop', 'Kowalski', 'Ferro', 'Ivanov',
+  'Novak', 'Petrov', 'Harte', 'Duarte', 'Mbeki', 'Fischer', 'Rourke', 'Castillo', 'Weiss', 'Tanaka', 'Bishop', 'Kowalski', 'Ferro', 'Ivanov',
   'Lund', 'Garza', 'Pryce', 'Adeyemi', 'Vance', 'Carver', 'Sokolov', 'Quinn', 'Albrecht', 'Mercer', 'Ruiz', 'Hollis', 'Stavros', 'Nyberg'];
 
 const _e = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3();

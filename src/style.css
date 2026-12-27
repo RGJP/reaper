@@ -552,7 +552,7 @@ html.touch .card.show { transform: translate(-50%, 0); }
 html.touch .card .tag { font-size: 9px; letter-spacing: 1.2px; } html.touch .card h3 { font-size: 15px; margin-bottom: 4px; }
 html.touch .card h5 { font-size: 9px; margin: 6px 0 1px; } html.touch .card p { font-size: 11.5px; line-height: 1.38; margin-bottom: 4px; }
 html.touch .card li { font-size: 11px; line-height: 1.32; margin-bottom: 4px; padding-left: 15px; } html.touch .card li::before { top: 4px; width: 5px; height: 5px; }
-html.touch .card small { position: sticky; bottom: 0; margin: 6px -14px -8px; padding: 5px 14px; font-size: 9.5px; letter-spacing: 1px; text-transform: uppercase; opacity: 1; color: rgba(230, 232, 225, 0.6); background: rgba(10, 13, 12, 0.95); }
+html.touch .card small { position: sticky; bottom: -8px; margin: 6px -14px -8px; padding: 5px 14px; font-size: 9.5px; letter-spacing: 1px; text-transform: uppercase; opacity: 1; color: rgba(230, 232, 225, 0.6); background: rgba(10, 13, 12, 0.95); }
 html.touch .helihud { left: calc(12px + env(safe-area-inset-left, 0px)); bottom: auto; top: 112px; }
 html.touch #toasts { bottom: 120px; }
 html.touch #prompt.low { bottom: 122px; }

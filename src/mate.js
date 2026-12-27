@@ -70,19 +70,19 @@ export class Mate extends Actor {
     const g = this.game;
     if (!b || !b.alive || this.amb) return false;
     this.marks = [{ b, due: 0, fired: false }];
-    g.recon.mark(b); g.audio.click(); this.say(any(['On him. Your call.', 'I have him. Holding.', 'Set. On your word.']), true);
+    g.recon.mark(b); g.audio.click(); this.say(any(['On him. Your call.', 'I have him. Holding.', 'Got him. Send it when you\'re ready.', 'He\'s mine. Say when.']), true);
     return true;
   }
   get held() { const m = this.marks[0]; return m && !m.fired && m.b.alive ? m : null; } // a man marked and waiting
   // The word is given: the round is on its way at once.
   execute() { const m = this.held; if (m && !m.due) m.due = this.game.time + Math.min(0.12, m.b.pos.distanceTo(this.pos) / WEAPONS[GUN].mv); return !!m; }
-  clearMark() { if (this.held && !this.held.due) { this.marks.length = 0; this.game.audio.click(); this.say('Copy, standing down.', true); } }
+  clearMark() { if (this.held && !this.held.due) { this.marks.length = 0; this.game.audio.click(); this.say('Copy. Coming off him.', true); } }
   // Sent off by himself to a place seen from the drone, to wait there for the word (ambush.js); and back again.
   ambush(p) {
     if (!p || !this.on || this.amb) return false; const pl = this.game.player;
     if (this.seat) { if (this.seat.heli && !this.seat.landed) return false; const b = this.seat; this.seat = null; const s = this.animState; s.riding = false; s.seat = null; this.model.body.rotation.set(0, 0, 0); this.pos.copy(b.pos); this.warp(); }
     endSwim(this); this.marks.length = 0; this.foe = this.alert = this.cover = this.plan = this.watch = null; this.path = null; this.welcome = false; this.prone = this.wantCrouch = false; this.jam = 0; this.detourT = 0;
-    this.amb = new Ambush(this, p); this.game.audio.click(); this.say(any(['Copy. Moving to that position.', 'On my way. I\'ll call when I\'m set.', 'Got it. Moving.']), true); return true;
+    this.amb = new Ambush(this, p); this.game.audio.click(); this.say(any(['Copy. Moving to that position.', 'Moving. I\'ll call when I\'m set.', 'Roger. Stay off the net until I call.']), true); return true;
   }
   regroup(line) {
     if (!this.amb) return; this.amb = null; this.suppressed = true; this.foe = this.alert = this.cover = this.plan = this.watch = null; this.path = null; this.trail.length = 0; this.anchor = null; this.form = true; this.moving = false; this.jam = 0; this.fought = 0; this.burst = 0; this.wantCrouch = false; this.game.player.firedOn = -99;
@@ -118,7 +118,7 @@ export class Mate extends Actor {
     if (b.alive) b.die(this, 'gun');
     if (at.distanceToSquared(g.camera.position) < 250 * 250) g.effects.burst(at, null, 0xa33a30, 9);
     g.recon.marks.delete(b);
-    this.say(any(['Target down.', 'He\'s down.', 'Good effect.', 'Tango down.']), true);
+    this.say(any(['Target down.', 'He\'s down.', 'Good hit. He\'s down.', 'Dropped him. Move when you like.']), true);
   }
 
   // ---------------- brain ----------------
@@ -144,7 +144,7 @@ export class Mate extends Actor {
       const fight = this.pickFoe(dt, pl), m = fight && !(this.marks[0] && this.marks[0].due) ? null : this.marks[0]; // (a fight does not wait for a man who is only marked)
       if (m) this.aimAt(m.b.eye(_b)); else if (fight) this.fight(dt, pl); else { this.foe = null; this.cover = null; }
       this.follow(dt, pl, !!m || fight);
-      if (this.fought > 0 && g.time - this.fought > 6) { this.fought = 0; this.say(any(['Clear.', 'All clear. On you.', 'No movement. Your lead.'])); }
+      if (this.fought > 0 && g.time - this.fought > 6) { this.fought = 0; this.say(any(['Clear. Check your mags.', 'All clear. On you.', 'No movement. You good?', 'Clear. Your lead.'])); }
       if (!this.vault && !this.climb) this.step(dt);
     }
     this.pose(dt);
@@ -424,7 +424,7 @@ export class Mate extends Actor {
   pickFoe(dt, pl) {
     const g = this.game;
     if (g.time - (pl.firedOn ?? -99) > FREE) {
-      if (this.alert && g.bots.some((b) => b.alive && b.mode === 'ground' && (b.state === 'combat' || b.state === 'search') && b.pos.distanceTo(pl.pos) < NEAR)) { this.fought = 0; this.say('Holding fire.'); } // (they are still about: not "clear")
+      if (this.alert && g.bots.some((b) => b.alive && b.mode === 'ground' && (b.state === 'combat' || b.state === 'search') && b.pos.distanceTo(pl.pos) < NEAR)) { this.fought = 0; this.say('Holding fire. They\'re still out there.'); } // (they are still about: not "clear")
       this.foe = this.alert = null; this.foeT = 0; this.burst = 0; return false;
     }
     if ((this.foeT -= dt) > 0 && !(this.foe && !this.foe.alive) && !(this.alert && !this.alert.alive)) return !!this.alert;
@@ -548,7 +548,7 @@ export class Mate extends Actor {
   gunner(dt, b) {
     const g = this.game, T = b.mesh.turret, s = this.animState, G = this.mg && this.mg.car === b ? this.mg : (this.mg = { car: b, yaw: T.ring.rotation.y, pitch: 0, left: 0, cd: 1.2, foeT: 0, foe: null, kick: 0, scan: 0, scanT: 0, rest: 0 });
     b.mesh.root.updateMatrixWorld(true); T.gun.getWorldPosition(_a); const pivot = (G.pivot || (G.pivot = new THREE.Vector3())).copy(_a);
-    if (G.foe && !G.foe.alive) { G.foe = null; G.foeT = Math.max(G.foeT, 0.25); G.left = 0; G.rest = g.time + rnd(0.5, 1.0); if (R() < 0.6) this.say(any(['He\u2019s down.', 'Target down.', 'Got him.'])); }
+    if (G.foe && !G.foe.alive) { G.foe = null; G.foeT = Math.max(G.foeT, 0.25); G.left = 0; G.rest = g.time + rnd(0.5, 1.0); if (R() < 0.6) this.say(any(['He\u2019s down.', 'One down.', 'Got him.'])); }
     if ((G.foeT -= dt) <= 0) {
       G.foeT = 0.4; let best = null, bs = 1e9; const was = G.foe;
       for (const q of g.bots) {

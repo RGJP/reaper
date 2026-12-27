@@ -90,7 +90,7 @@ export class AirSupport {
     say(0, ME, `${BANDIT[0] + BANDIT.slice(1).toLowerCase()}, this is Reaper 1. Fire for effect, grid ${grid}. Over.`, 3.9);
     say(3.9, ME, `Direction ${String(mils).padStart(4, '0')} mils. ${what}${near ? ', danger close' : ''}. Over.`, 3.3);
     say(7.2, BANDIT, `Reaper 1, Bandit. Fire for effect, grid ${grid}. Out.`, 3.6);
-    say(10.8, BANDIT, `Request confirmed. 3 tubes, HE. Rounds land in ${FLIGHT} seconds. Out.`, 3.6);
+    say(10.8, BANDIT, `Three tubes, high explosive. Shot, over. Splash in ${FLIGHT} seconds.`, 3.6);
     this.script.push({ t: 10.8, fn: () => { this.state = 'flight'; this.due = this.t + FLIGHT; for (let i = 0; i < 3; i++) g.audio.tube(0.5 + i * 0.42); this.plan(); } });
   }
   // where and when each one falls: spread over the whole of the zone, no two in the same place
@@ -127,7 +127,7 @@ export class AirSupport {
   }
   complete() {
     const g = this.g, T = this.target, n = this.alive.filter((b) => !b.alive && Math.hypot(b.pos.x - T.x, b.pos.z - T.z) < RADIUS + 14).length; this.state = 'done'; this.t = 0;
-    this.script = [{ t: 0.9, fn: () => g.hud.friend(BANDIT, 'Rounds complete. Over.', 2.4, 2) }, { t: 3.4, fn: () => g.hud.friend(ME, `End of mission. ${n ? `${n} enemy killed` : 'Target area hit'}. Out.`, 3, 2) }];
+    this.script = [{ t: 0.9, fn: () => g.hud.friend(BANDIT, 'Rounds complete, over.', 2.4, 2) }, { t: 3.4, fn: () => g.hud.friend(ME, `End of mission. ${n ? `${n} enemy killed` : 'Target area hit'}. Good shooting, Bandit. Out.`, 3, 2) }];
   }
 
   // ---- what is seen of it ----

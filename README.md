@@ -2,8 +2,8 @@
 
 A single-player, open-world tactical stealth shooter in the browser. Operation NOX: a private
 military company, Corvane, is selling stolen binary chemical shells to a foreign agent on an uninhabited 1.1 km
-island. A special forces team of four was sent to stop the sale and was ambushed; two are left, cut
-off, with the job still to do. You are Reaper One. With Reaper Two at your shoulder you work inland
+island. A special forces team of four was sent to stop the sale and walked into an ambush; two are left, cut
+off, with the job still to do. The story is in `src/story.js`, the radio traffic that goes with it in `src/radio.js`. You are Reaper One. With Reaper Two at your shoulder you work inland
 through fourteen Corvane sites in any order you like: all of them are on the map, and you activate whichever mission
 you want next (`src/missions.js`). What you do at a site counts whether it is active or not. You start outside the site of the
 active mission, and if you are killed you

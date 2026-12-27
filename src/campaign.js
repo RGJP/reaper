@@ -5,6 +5,7 @@ import { stir } from './places.js';
 import { Lamps, glow, LIGHT_MATS } from './lamps.js';
 import { Lights } from './lights.js';
 import { Alarms } from './alarms.js';
+import { Radio } from './radio.js';
 import { AirDefence } from './airdefence.js';
 import { Helicopter } from './heli.js';
 import { tend } from './hulk.js';
@@ -695,7 +696,7 @@ export class Campaign {
     const g = this.g, b = this.bases.find((x) => x.tasks.includes(t));
     if (!b.won) { (this.save.done || (this.save.done = [])).push(`${b.name}:${t.kind}`); const h = t.home && !t.stolen && this.helis.find((q) => q.task === t); if (h && h.dead && h.pos.distanceTo(t.home) < 15) this.save.done.push(`${b.name}:${t.kind}:burnt`); this.store(); }
     const l = t.set && lines(b.name, b.tasks).find((q) => q.set === t.set); // (one of several: how many so far)
-    g.hud.toast(l && !l.done ? t.secure ? `${t.short} secured: ${l.n} of ${l.of}` : `Aircraft destroyed: ${l.n} of ${l.of}` : `Objective complete: ${l ? l.label : t.label}`);
+    g.hud.toast(l && !l.done ? t.secure ? `${t.short} secured: ${l.n} of ${l.of}` : `Aircraft destroyed: ${l.n} of ${l.of}` : `Objective complete: ${l ? l.label : t.label}`); if (!b.won && (!l || l.done)) this.radio.play(b, t.set || t.kind, 4.4);
     this.advance();
   }
   // A site is cleared once everything there is done, whichever it is. Nothing takes its place: the next one is the player's to pick.
@@ -706,7 +707,7 @@ export class Campaign {
       const again = b.won; b.cleared = b.won = true; if (this.save.active === b.name) this.save.active = ''; if (b.again) { b.again = false; this.save.again = this.save.again.filter((n) => n !== b.name); }
       g.player.resupply();
       if (again) g.hud.banner(`${b.name.toUpperCase()} CLEARED AGAIN`, '#e6e8e1');
-      else { this.save.cleared.push(b.name); if (this.open()) this.notify('debrief:' + b.name); else g.finishCampaign(); }
+      else { this.save.cleared.push(b.name); if (this.open()) { this.radio.play(b, 'done', 4.4); this.notify('debrief:' + b.name); } else g.finishCampaign(); }
       this.store();
     }
   }
@@ -852,14 +853,14 @@ export class Campaign {
         g.scene.add(c4.group);
         const halo = new THREE.Sprite(this.glowMat.clone()); halo.material.color.set('#ff2a12'); halo.scale.setScalar(0.07); c4.led.add(halo); c4.cover.rotation.x = -2.0; const fuse = job.t.fuse || FUSE, words = fuse === 20 ? 'twenty' : 'nine'; c4.show('00:' + String(fuse).padStart(2, '0')); c4.halo = halo;
         this.charges.push({ t: job.t, at: g.time + fuse, last: fuse, c4 });
-        if (g.mate && g.mate.on) g.mate.say(`Charge is set. ${words[0].toUpperCase() + words.slice(1)} seconds. Move.`, true); else g.hud.toast(`Charge set: ${words} seconds`);
+        if (g.mate && g.mate.on) g.mate.say(`Charge set. ${words[0].toUpperCase() + words.slice(1)} seconds. Move!`, true); else g.hud.toast(`Charge set: ${words} seconds`);
       } else if (tag) {
         const t = job.t, q = t.parts.find((o) => !o.gone && o.pos === t.pos) || t.todo()[0]; if (q) t.place(q); const n = t.todo().length;
-        if (!n) { this.finish(t); if (g.mate && g.mate.on) g.mate.say('That is the last beacon. BANDIT can track all of it.', true); } else g.hud.toast(`Beacon is live: ${t.parts.length - n} of ${t.parts.length}`);
+        if (!n) { this.finish(t); if (g.mate && g.mate.on) g.mate.say('Last beacon is on. Bandit can follow all of it now.', true); } else g.hud.toast(`Beacon is live: ${t.parts.length - n} of ${t.parts.length}`);
       } else if (wheel) {
         const t = job.t, q = t.todo().sort((a, b) => a.pos.distanceToSquared(pl.pos) - b.pos.distanceToSquared(pl.pos))[0]; if (q) t.place(q); const n = t.todo().length; g.audio.metal(pl.pos, 1); if (n) g.hud.toast(`Sea valve open: ${t.parts.length - n} of ${t.parts.length}`);
       } else if (job.t.kind === 'sample') {
-        this.finish(job.t); if (g.mate && g.mate.on) g.mate.say('Got it. Do not drop that.', true);
+        this.finish(job.t); if (g.mate && g.mate.on) g.mate.say('That\'s the one. Whatever you do, don\'t drop it.', true);
       } else if (job.t.kind === 'rescue') {
         g.audio.lock('snap', job.t.pos, 1.2); g.audio.lock('drop', job.t.pos, 0.9, 0.42); buzz([35, 60, 15], { pri: 2 }); this.finish(job.t);
       } else {
@@ -1248,7 +1249,7 @@ export class Campaign {
     this.helis = []; this.c4 = new Charges(g, this);
     this.air = new AirDefence(g, this);
     this.lamps = new Lamps(g); this.sweep = new Searchlights(g); this.lights = new Lights(g, this); this.heat = new Heat(g);
-    this.alarms = new Alarms(g, this);
+    this.alarms = new Alarms(g, this); this.radio = new Radio(g, this);
     for (const b of this.bases) if (b.ride) this.newHeli(b.ride);
     for (const b of this.bases) for (const t of b.tasks) if (t.kind === 'heli' && t.mesh) { t.home = t.pos.clone(); if (t.done && !t.burnt) continue; const h = new Helicopter(g, t); this.helis.push(h); this.vehicles.push(h); if (t.done) h.wreck(false, true); } // (its burnt-out hull is still there after a break)
     for (const p of g.world.pois) { // and one by the road at each village
@@ -1292,7 +1293,7 @@ export class Campaign {
       const a = gr.members[0].slot.at; if (Math.hypot(a.x - cam.x, a.z - cam.z) > 230) for (const s of gr.members) this.muster(s);
     }
     for (const v of this.vehicles) if (v !== pl.ride) v.idle(dt);
-    this.air.update(dt); this.sweep.update(dt); this.lamps.update(dt); this.alarms.update(dt);
+    this.air.update(dt); this.sweep.update(dt); this.lamps.update(dt); this.alarms.update(dt); this.radio.update(dt);
     // the loudest rotor about
     let hb = null, hk = 0;
     for (const h of this.helis) { if (h.rpm <= 0) continue; const k = h.rpm / (1 + h.pos.distanceTo(pl.pos) / 60); if (k > hk) { hk = k; hb = h; } }

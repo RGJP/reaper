@@ -1,4 +1,4 @@
-// Prisoners in the detention cells: the security team Veyra, the nearest country, sent to look into the island.
+// Prisoners in the detention cells: the recon team Veyra, the nearest country, sent to look into the island.
 // They are in its blue-grey fatigues, stripped of every piece of kit. They kneel
 // with their hands tied until REAPER cuts the padlock; then they are told to stay down until the
 // prisoners cut loose get to their feet and run for it: out of the cell, through the nearest gate and
@@ -56,7 +56,7 @@ export class Prisoners {
     // one at a time, the nearest to the door first, and no two at the same pace: they never run side by side, or in step
     const ex = cell.exit || cell.people[0]?.m.root.position, off = (p) => Math.hypot(p.m.root.position.x - ex.x, p.m.root.position.z - ex.z);
     [...cell.people].sort((a, b) => off(a) - off(b)).forEach((p, i) => { p.st.captive = false; p.st.crouch = true; p.freed = this.g.time; p.rank = i; p.n = cell.people.length; p.crew = cell.people; p.pace = JOG * (1.04 - i * 0.05 + Math.random() * 0.02); p.go = this.g.time + 1.3 + i * 1.7 + Math.random() * 0.5; });
-    if (cell.people.length) cell.people.length > 1 ? this.g.hud.friend('Prisoner', 'We can walk. Which gate is clear?', 4) : this.g.hud.friend('Captain Reyes', 'I can walk. Just point me at the coast.', 4);
+    if (cell.people.length) { const b = this.c.bases.find((q) => q.cell === cell), [who, line] = (b && (site(b.name) || {}).freed) || ['Prisoner', 'We can walk. Which gate is clear?']; this.g.hud.friend(who, line, 4.2); }
   }
   // a way out: through the nearest gate, then far off into the wild, fanned out from one another
   route(p, base) {
