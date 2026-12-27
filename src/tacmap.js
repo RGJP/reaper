@@ -6,6 +6,7 @@ import { clamp } from './util.js';
 import { TOUCH } from './touch.js';
 import { Missions } from './missions.js';
 import { AT, DOCK, HALL } from './harbour.js';
+import { fetchImage } from './files.js';
 
 export const REACH = 960; // how far out from the middle there is anything to go to: as far as he can swim (physics.js)
 const SPAN = REACH * 2 + 50, ZOOM = 9, HOLD = 1000; // metres across the open map before zooming in, how far in it goes
@@ -56,7 +57,7 @@ export class TacMap {
 
   // painted when the game was published (islebake.js): fetched while the rest is loaded, and there well before he can open it
   ready() {
-    this.all(); this.plan(); const dir = this.g.world.isle.dir, get = (i, again = 3) => { const im = new Image(); im.src = `${dir}map${i}.webp`; return im.decode().then(() => im, (e) => { if (!again) throw e; return new Promise((go) => setTimeout(go, 1500)).then(() => get(i, again - 1)); }); };
+    this.all(); this.plan(); const { isle } = this.g.world, get = (i, again = 3) => { return fetchImage(isle.at(`map${i}.webp`)).catch((e) => { if (!again) throw e; return new Promise((go) => setTimeout(go, 1500)).then(() => get(i, again - 1)); }); };
     Promise.all([0, 1, 2].map((i) => get(i))).then(([land, far, sea]) => { this.land = land; this.far = far; this.sea = sea; this.tick = 0; }, (e) => console.warn('map', e));
   }
   all() { this.solids = new Set(); for (const l of this.g.physics.grid.values()) for (const c of l) this.solids.add(c); }

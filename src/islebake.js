@@ -5,6 +5,7 @@ import { allLevels, lodLeft, lodReady } from './lod.js';
 import { FORMAT, TYPES } from './isle.js';
 import { paint } from './seamines.js';
 import { TacMap } from './tacmap.js';
+import { hashOf } from './keep.js';
 
 const sleep = (ms) => new Promise((go) => setTimeout(go, ms));
 const bytes = (a) => new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
@@ -68,5 +69,6 @@ export async function bake(world) {
   let sum = 0; for (const f of files.values()) sum += f.length; const h = new Uint8Array(await crypto.subtle.digest('SHA-256', await new Blob([...files.values()]).arrayBuffer())), v = [...h.subarray(0, 6)].map((x) => x.toString(16).padStart(2, '0')).join('');
   say(`${files.size} files, ${(sum / 1048576).toFixed(1)} MB, core ${(files.get('core.isl').length / 1048576).toFixed(1)} MB; the core's largest: ${Object.entries(named).map(([k, i]) => [k, core.b[i][5]]).sort((a, b) => b[1] - a[1]).slice(0, 9).map(([k, n]) => k + ' ' + (n / 1048576).toFixed(1)).join(', ')} (before gzip)`);
   for (const [k, f] of files) { const r = await fetch(`/__bake/${v}/${k}`, { method: 'POST', body: f }); if (!r.ok) throw new Error('not kept: ' + k); }
-  await fetch('/__bake/now.json', { method: 'POST', body: JSON.stringify({ format: FORMAT, v }) }); return v;
+  const own = {}; for (const [k, f] of files) own[k] = `${await hashOf(f)}.${f.length}`; // (what is in each, so that a device that has it need not fetch it again: keep.js)
+  await fetch('/__bake/now.json', { method: 'POST', body: JSON.stringify({ format: FORMAT, v, h: own }) }); return v;
 }

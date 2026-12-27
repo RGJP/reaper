@@ -6,6 +6,7 @@ import { PHONE } from './perf.js';
 import { BENCH } from './look.js';
 import { FINE, SURF, SURF_MEAN } from './surfdata.js';
 import { OWN_AT, OWN_GLSL } from './carry.js';
+import { count, fetchImage, fetchRaw, file } from './files.js';
 
 // r: soft clouds, g: fine speckle, b: vertical streaks. Tiles.
 export const noiseMap = (() => {
@@ -44,11 +45,11 @@ surfA.value.colorSpace = fineA.value.colorSpace = THREE.SRGBColorSpace;
 // the clouds (scripts/bake_sky.py); none until they have loaded
 export const cloudMap = new THREE.DataTexture(new Uint8Array([0, 0, 128, 255]), 1, 1); cloudMap.needsUpdate = true;
 // (The heavy deck comes as a small picture of its own: in one with the others, their edges showed in it as thin outlines.)
-const picture = (url) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = url; });
+const picture = (url) => fetchImage(url).catch(() => null);
 // the moon (scripts/bake_moon.py): a plain grey disc until it has loaded
 export const moonMap = new THREE.Texture(); moonMap.colorSpace = THREE.SRGBColorSpace; moonMap.anisotropy = 4;
 { const c = document.createElement('canvas'); c.width = c.height = 4; const x = c.getContext('2d'); x.fillStyle = '#c4c4c0'; x.fillRect(0, 0, 4, 4); moonMap.image = c; moonMap.needsUpdate = true; }
-export const loadSky = (base = './') => Promise.all(['sky', 'deck', 'moon'].map((k) => picture(`${base}surf/${k}.webp`))).then(([im, deck, moon]) => {
+export const loadSky = (base = './') => Promise.all(['sky', 'deck', 'moon'].map((k) => picture(file(base, `surf/${k}.webp`)))).then(([im, deck, moon]) => {
   if (moon) { moonMap.dispose(); moonMap.image = moon; moonMap.needsUpdate = true; }
   if (!im) return false;
   {
@@ -66,7 +67,7 @@ function unpack(urls, size) {
     try {
       if (typeof OffscreenCanvas === 'undefined') { go(null); return; }
       const w = new Worker(new URL('./unpack.js', import.meta.url), { type: 'module' }), end = (v) => { w.terminate(); go(v); };
-      w.onmessage = ({ data }) => end(data.out || null); w.onerror = () => end(null); w.postMessage({ urls, size });
+      w.onmessage = ({ data }) => (data.more ? count(data.more) : end(data.out || null)); w.onerror = () => end(null); w.postMessage({ urls, size });
     } catch (e) { go(null); }
   });
 }
@@ -83,13 +84,13 @@ async function unpackHere(urls, size) {
 // traffic to it, sharp at a distance without being worked out again, and nothing to unpack. native: can this device read them?
 let astc; export function native() { if (astc === undefined) { const c = document.createElement('canvas').getContext('webgl2'); astc = !!(c && c.getExtension('WEBGL_compressed_texture_astc')); const x = c && c.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); } return astc; }
 export async function fetchNative(url, w, h, layers, block) {
-  const r = await fetch(url); if (!r.ok) throw new Error(url); const data = new Uint8Array(await r.arrayBuffer()), mips = []; let at = 0;
+  const data = await fetchRaw(url), mips = []; let at = 0;
   for (;;) { const n = Math.ceil(w / block) * Math.ceil(h / block) * 16 * layers; mips.push({ data: data.subarray(at, at + n), width: w, height: h }); at += n; if (w === 1 && h === 1) break; w = Math.max(1, w >> 1); h = Math.max(1, h >> 1); }
   if (at !== data.length) throw new Error('size of ' + url); return mips;
 }
 export async function loadSurfaces(base = './', small = false) {
   const load = async (set, tag, suffix, size, srgb) => {
-    const urls = set.map((_, i) => new URL(`${base}surf/${tag}${i}${suffix}.webp`, document.baseURI).href), data = (await unpack(urls, size)) || (await unpackHere(urls, size));
+    const urls = set.map((_, i) => file(base, `surf/${tag}${i}${suffix}.webp`)), data = (await unpack(urls, size)) || (await unpackHere(urls, size));
     const t = new THREE.DataArrayTexture(data, size, size, set.length);
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = srgb ? 8 : PHONE ? 1 : 2; // (the colour is what blurs into streaks on ground seen from the side)
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
@@ -99,7 +100,7 @@ export async function loadSurfaces(base = './', small = false) {
   };
   if (native()) try {
     const get = async (name, size, layers, block, srgb) => {
-      const t = new THREE.CompressedArrayTexture(await fetchNative(`${base}surf/${name}.astc`, size, size, layers, block), size, size, layers, block === 5 ? THREE.RGBA_ASTC_5x5_Format : THREE.RGBA_ASTC_6x6_Format);
+      const t = new THREE.CompressedArrayTexture(await fetchNative(file(base, `surf/${name}.astc`), size, size, layers, block), size, size, layers, block === 5 ? THREE.RGBA_ASTC_5x5_Format : THREE.RGBA_ASTC_6x6_Format);
       t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = srgb ? 4 : 1; if (srgb) t.colorSpace = THREE.SRGBColorSpace;
       t.onUpdate = () => { for (const m of t.mipmaps) m.data = null; t.onUpdate = null; }; t.needsUpdate = true; return t;
     };

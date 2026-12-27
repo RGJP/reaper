@@ -5,34 +5,27 @@
 import * as THREE from 'three';
 import { trimmed, layered, wallsFirst } from './lod.js';
 import { PHONE } from './perf.js';
+import { fetchAhead, fetchCore, fetchPart } from './files.js';
 
 export const FORMAT = 2, BAKING = typeof location !== 'undefined' && /[?&]bake\b/.test(location.search);
 const STILL = 25, AHEAD = 110, LEAVE = 50, LINGER = 4000, FLIGHT = 4, CLOSE = 350, HOLD = 70; // metres past what is drawn in full that land is fetched from: when he stands still, and at most when he is on the move; how much further off it is let go of; ms; how many at once; metres off from which men, vehicles and the like are sent to the chip; and within which the page keeps its own copy too
 export const SOON = 160; // how much of the place he is about to be shown or put down at (isle.soon) has to be there before it is shown
 const BUDGET = 5e5; // bytes handed to the graphics chip in one frame
 
-let hand = null, calls = 0, quiet = 0, watch = 0; const waits = new Map(), SILENT = 90000; // SILENT: ms without one answer after which the worker is taken for dead (a phone may end it, or lose the net halfway, without a word); counted while the page runs, not while the phone is locked
-// All that was asked of it goes back to whoever asked (they ask again), and the next one to ask gets a new worker.
-function lose(why) { if (hand) hand.terminate(); hand = null; const L = [...waits.values()]; waits.clear(); for (const [, no] of L) no(new Error(why)); }
-function fetchPart(url) {
-  if (!hand) { hand = new Worker(new URL('./isleload.js', import.meta.url), { type: 'module' }); hand.onmessage = ({ data }) => { quiet = 0; const w = waits.get(data.id); if (!w) return; waits.delete(data.id); if (data.err) w[1](new Error(data.err)); else w[0](data); }; hand.onerror = (e) => lose(e.message || 'worker'); }
-  if (!waits.size) quiet = 0; if (!watch) watch = setInterval(() => { if (!waits.size) { clearInterval(watch); watch = 0; } else if ((quiet += 5000) > SILENT) lose('no answer'); }, 5000);
-  return new Promise((go, no) => { const id = ++calls; waits.set(id, [go, no]); hand.postMessage({ id, url: new URL(url, document.baseURI).href }); });
-}
-// (the core comes by a worker of its own, which goes when it is done, and with it all the room that unpacking took)
-const fetchCore = (url) => new Promise((go, no) => { const w = new Worker(new URL('./isleload.js', import.meta.url), { type: 'module' }), end = (fn, v) => { w.terminate(); fn(v); }; w.onmessage = ({ data }) => (data.err ? end(no, new Error(data.err)) : end(go, data)); w.onerror = (e) => end(no, new Error(e.message || 'worker')); w.postMessage({ id: 0, url: new URL(url, document.baseURI).href }); });
 // What was made ready of it, or null (then the island is built here, as it always was).
-export async function openIsle(base) {
+let opened = null; export const openIsle = (base) => (opened ||= open(base)); // (asked for first thing of all, main.js; the world is given the same one)
+async function open(base) {
   if (BAKING || /[?&]build\b/.test(location.search) || typeof DecompressionStream === 'undefined') return null;
   try {
-    const r = await fetch(`${base}isle/now.json`, { cache: 'no-store' }); if (!r.ok) return null; const now = await r.json(); if (now.format !== FORMAT) return null;
-    const dir = `${base}isle/${now.v}/`; return new Isle(dir, await fetchCore(dir + 'core.isl'));
+    let r = null; for (let go = 1; !r; go++) try { r = await fetch(`${base}isle/now.json`, { cache: 'no-store' }); } catch (e) { if (go > 20) throw e; await new Promise((ok) => setTimeout(ok, 1500)); } // (no connection for a moment: to wait takes far less long than to build it all here)
+    if (!r.ok) return null; const now = await r.json(); if (now.format !== FORMAT) return null;
+    const dir = `${base}isle/${now.v}/`, at = (k) => `${dir}${k}${now.h && now.h[k] ? '#' + now.h[k] : ''}`, isle = new Isle(at, await fetchCore(at('core.isl'))); isle.hashes = now.h ? Object.values(now.h).map((v) => v.split('.')[0]) : []; return isle;
   } catch (e) { console.warn('no island made ready:', e.message); return null; }
 }
 
 const stubs = new Map();
 export class Isle {
-  constructor(dir, core) { this.dir = dir; this.d = core.d; this.b = core.b; this.cells = new Map(); this.flying = 0; this.queue = []; this.calls = 0; this.loaded = 0; this.rush = false; }
+  constructor(at, core) { this.at = at; /* (where a file of it is: 'core.isl') */ this.d = core.d; this.b = core.b; this.cells = new Map(); this.flying = 0; this.queue = []; this.calls = 0; this.loaded = 0; this.rush = false; }
   get(name) {
     const a = this.b[this.d.named[name]], s = this.d.scale[name]; if (!s) return a;
     const out = new Float32Array(a.length / 4 * 3); for (let i = 0, j = 0; i < out.length; i += 3, j += 4) { out[i] = a[j] * s; out[i + 1] = a[j + 1] * s; out[i + 2] = a[j + 2] * s; } return out;
@@ -94,14 +87,14 @@ export class Isle {
   // the picture up right then; so it is had from the file again, by the worker, as he comes near.
   own(c, fn) { for (const { geo, sig, make } of c.list) if (!make) { const of = (a) => a && (a.isInterleavedBufferAttribute ? a.data : a)._lean, I = of(geo.index); for (const [name, i] of sig.attrs) { const s = of(geo.attributes[name]); if (s) fn(s, i, sig); } if (I) fn(I, sig.arrays.length, sig); fn(null, 0, sig); } }
   async hold(c) {
-    const me = (c.held = {}); try { const { b } = await fetchPart(`${this.dir}${c.k}.isl`); if (c.held !== me || !c.on) { if (c.held === me) c.held = null; return; } let at = 0; this.own(c, (s, i, sig) => { if (s) s.give(b[at + i]); else at += sig.arrays.length + 1; }); }
+    const me = (c.held = {}); try { const { b } = await fetchPart(this.at(`${c.k}.isl`)); if (c.held !== me || !c.on) { if (c.held === me) c.held = null; return; } let at = 0; this.own(c, (s, i, sig) => { if (s) s.give(b[at + i]); else at += sig.arrays.length + 1; }); }
     catch (e) { if (c.held === me) c.held = null; c.holdAt = performance.now() + 5000; }
   }
   loose(c) { c.held = null; this.own(c, (s) => { if (s) s.free(); }); }
   hurt(c) { return c.list.some(({ geo }) => { const C = geo.userData.cut; return C && C.dead && C.dead.includes(1); }); } // (blown up, and not put back yet)
   async ask(c) {
     if (c.state || performance.now() < c.again) return; c.state = 1; if (c.files) this.flying++;
-    try { const got = c.files ? await fetchPart(`${this.dir}${c.k}.isl`).finally(() => this.flying--) : null; this.fill(c, got && got.b); }
+    try { const got = c.files ? await fetchPart(this.at(`${c.k}.isl`)).finally(() => this.flying--) : null; this.fill(c, got && got.b); }
     catch (e) { c.state = 0; c.again = performance.now() + 2500; this.lost = (this.lost || 0) + 1; }
   }
   fill(c, b) {
@@ -142,10 +135,10 @@ export class Isle {
   }
   // He is somewhere else from one moment to the next, behind a black screen: what lay round the old place goes before the new one comes, so that there are never two of them
   clear(places, r) { for (const c of this.cells.values()) if (c.state === 3 && !this.hurt(c) && !places.some((p) => this.dist(c.k, p.x, p.z) < r)) this.drop(c); }
-  // The place that comes next: its files only, into the browser's own store, still packed. Nothing of it is held here.
+  // The place that comes next: its files only, put away on the device (keep.js), still packed. Nothing of it is held here.
   async prime(places, r = SOON) {
     const me = (this.primed = {}), list = [...this.cells.values()].filter((c) => c.files && !c.state && !c.had && places.some((p) => this.dist(c.k, p.x, p.z) < r));
-    for (const c of list) { if (this.primed !== me) return; try { const q = await fetch(`${this.dir}${c.k}.isl`, { priority: 'low' }); if (q.body) { const R = q.body.getReader(); while (!(await R.read()).done); } c.had = true; } catch { return; } }
+    for (const c of list) { if (this.primed !== me) return; try { await fetchAhead(this.at(`${c.k}.isl`)); c.had = true; } catch { return; } }
   }
   near(p, r) { for (const c of this.cells.values()) if (!c.on && this.dist(c.k, p.x, p.z) < r) return false; return true; }
 }

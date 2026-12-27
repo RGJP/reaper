@@ -1,6 +1,7 @@
 // WebAudio sound effects. Real recordings where we have them (public/sfx, CC0 but for the diver: the Free Firearm
 // Sound Library, Kenney's Impact Sounds, OpenGameArt reload foley), procedural sound otherwise and
 // until the files have loaded.
+import { fetchRaw, file } from './files.js';
 const SYNTH = false; // procedural sound is off: only recordings play. true brings it back.
 const VOICE_CLIPS = false; // spoken lines are off: text only until real lines are recorded. true brings the TTS clips back (move tools/voice-tts to public/voice).
 const SFX = {
@@ -182,7 +183,7 @@ export class Audio {
     const first = /^(tap|e_|explosion_far|step_|ar$|pistol|smg|sniper)/; jobs.sort((a, b) => first.test(b[0]) - first.test(a[0]));
     const next = () => { const j = jobs.shift(); if (j) this._fetch(j[1], this.ctx).then((b) => { this.buf[j[0]].push(b); if (BRIGHT[j[0]]) return this._bake(j[0], b); }).catch(() => {}).then(next); }; next(); next();
   }
-  _fetch(f, c) { return fetch(`${(import.meta.env && import.meta.env.BASE_URL) || './'}sfx/${f.includes('.') ? f : f + '.mp3'}`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status))).then((a) => c.decodeAudioData(a)); }
+  _fetch(f, c) { return fetchRaw(file((import.meta.env && import.meta.env.BASE_URL) || './', `sfx/${f.includes('.') ? f : f + '.mp3'}`)).then((b) => c.decodeAudioData(b.buffer)); }
   // One of the land's own, had when it is wanted and let go of when it has not been heard for a while (at 32 kHz: there is nothing above that in these recordings)
   _land(k, want, t) {
     const A = this.amb, L = A[k];

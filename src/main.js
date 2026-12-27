@@ -2,7 +2,7 @@
 import './quick.js';
 import './places.js';
 import { Lean, chipLost, meter, mark as noteAt, LEFT } from './lean.js';
-import { BAKING } from './isle.js';
+import { BAKING, openIsle } from './isle.js';
 import { PILOT } from './heli.js';
 import { treesAhead } from './physics.js';
 import { buzz, setHaptics } from './haptics.js';
@@ -64,6 +64,7 @@ import { AMP, SHARED, Shared, shareLight } from './shared.js';
 import { BLEND, FAR, STILL, SunShadow, WIDE, WINDOW, slimMap } from './sunshadow.js';
 import { REACH } from './horizon.js';
 import { Skyline } from './skyline.js';
+import { hashes } from './files.js'; import { tidy } from './keep.js';
 
 // The player has a small, sharp shadow map of their own (see shadows()); it darkens the sunlight too. The sun's own is
 // looked at through a window that follows the player (sunshadow.js). The second sun gives no light: it is there for its
@@ -297,7 +298,7 @@ class Input {
 class Game {
   // Build everything a piece at a time, so the loading screen can show how far along it is.
   async boot() {
-    const pace = new Pace();
+    const pace = new Pace(), coming = openIsle(import.meta.env.BASE_URL); // (the island first: nothing can be begun without it)
     const men = loadSoldier(import.meta.env.BASE_URL); // (what his own side look like: the player is made of it)
     await pace.step('start', 'Charting the island');
     this.save = loadSave(); // (the island is the same for everybody; who and what is on it goes by the campaign's own dice)
@@ -353,7 +354,7 @@ class Game {
 
     const Q = QUALITY[this.settings.quality] || QUALITY.balanced, head = new HeadStart(r, this.post, !!Q.post, this.scene, this.camera); pace.early = BAKING ? () => {} : () => head.ask(this.scene);
     const surf = Promise.all([loadSurfaces(import.meta.env.BASE_URL, this.settings.quality === 'performance'), loadPlants(import.meta.env.BASE_URL), loadDesert(import.meta.env.BASE_URL), loadSky(import.meta.env.BASE_URL)]); // the scanned surfaces, fetched while the island is built
-    await Promise.all([lodReady, men]); this.world = new World(this.scene, this.rng); await this.world.build(pace); this.sunShadow = new SunShadow(r, sun, this.world, own, () => [this.player.model.root, this.ownRide, this.ownMate], wide);
+    await pace.fetching(Promise.all([coming, lodReady, men])); await Promise.all([lodReady, men]); this.world = new World(this.scene, this.rng); await this.world.build(pace); this.sunShadow = new SunShadow(r, sun, this.world, own, () => [this.player.model.root, this.ownRide, this.ownMate], wide);
     this.weather = new Weather(this.scene);
     this.physics = new Physics(this.world);
     pace.early(); await this.world.populate(this.physics, pace); pace.early(); if (this.save.seed !== ISLAND) this.rng = mulberry32(this.save.seed);
@@ -433,6 +434,7 @@ class Game {
     this.skyline = new Skyline(this); await this.skyline.measure();
     if (!isle) await this.foresee().catch((e) => console.error('foreseeing:', e)); // (never in the way of the game itself)
     this.stage.cut(this.stage.menuShot(TOD, WX)); if (isle) await isle.gather(r, [this.camera.position, this.stage.focus].filter(Boolean), REACH * this.viewScale);
+    if (isle && isle.hashes.length && !import.meta.env.DEV) tidy(new Set([...hashes(), ...isle.hashes])).catch(() => {}); // (what the last version had and this one has not)
     if (isle) isle.prime([this.landing()]); // (where he will be put down: its files are had while he is in the menu)
     r.setAnimationLoop((t) => this.frame(t));
     window.__game = this; window.__TOD = TOD; window.__WX = WX; window.__W = WEAPONS_MOD;

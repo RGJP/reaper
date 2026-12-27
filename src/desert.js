@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { GUST_GLSL, nativeSheet, readSheet, thin } from './flora.js';
 import { PLANTS } from './desertdata.js';
 import { fbm, mulberry32 } from './util.js';
+import { fetchRaw, file } from './files.js';
 
 const COLS = 8, sheet = new THREE.DataTexture(new Uint8Array(4), 1, 1), geos = PLANTS.map(() => new THREE.BufferGeometry());
 const ball = () => new THREE.Sphere(new THREE.Vector3(0, 0.5, 0), 1.6);
@@ -13,7 +14,7 @@ for (const g of geos) { g.boundingSphere = ball(); for (const [k, n] of [['posit
 // Fetches their shapes and pictures (while the island is built).
 export async function loadDesert(base = './') {
   try {
-    const [im, bin] = await Promise.all([nativeSheet(sheet, `${base}surf/desert.astc`, 2048, 1536).then((ok) => (ok ? null : readSheet(`${base}surf/desert.webp`))), fetch(`${base}surf/desert.bin`).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })]);
+    const [im, bin] = await Promise.all([nativeSheet(sheet, file(base, 'surf/desert.astc'), 2048, 1536).then((ok) => (ok ? null : readSheet(file(base, 'surf/desert.webp')))), fetchRaw(file(base, 'surf/desert.bin')).then((b) => b.buffer)]);
     if (im) { sheet.dispose(); sheet.image = im; sheet.colorSpace = THREE.SRGBColorSpace; sheet.magFilter = THREE.LinearFilter; sheet.minFilter = THREE.LinearMipmapLinearFilter; sheet.generateMipmaps = true; sheet.anisotropy = 4; sheet.needsUpdate = true; } else sheet.anisotropy = 2;
     PLANTS.forEach(({ v, i, at }, k) => {
       const P = new Int16Array(bin, at, v * 4), N = new Int8Array(bin, at + v * 8, v * 4), C = new Uint8Array(bin, at + v * 12, v * 4), U = new Uint16Array(bin, at + v * 16, v * 2), X = new Uint16Array(bin, at + v * 20, i);
