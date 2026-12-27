@@ -603,7 +603,7 @@ export class Campaign {
   reset(b) {
     const g = this.g, p = b.poi, G = b.group; g.wreckage.reset(p);
     for (const t of b.tasks) {
-      t.done = t.armed = t.stolen = false; t.left = undefined;
+      t.done = t.armed = t.stolen = false; if (t.secure) t.left = undefined; // (an aircraft's is its burnt-out hull, which restore takes away)
       if (t.kind === 'heli') this.newHeli(t); else if (t.restore) t.restore(); // (half done as well: two beacons of three, a valve)
     }
     b.cleared = false; if (b.ride) this.newHeli(b.ride);
