@@ -9,10 +9,13 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include: [{ name: old, at: ed644f5 }, { name: new, at: a7099e12e9142343d2b60bb9494d7fab54610c32 }]
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
-      - run: git checkout -q a2c1138
+      - run: git checkout -q ${{ matrix.at }}
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
@@ -20,7 +23,7 @@ jobs:
       - run: npm run isle
         timeout-minutes: 16
       - uses: actions/upload-artifact@v4
-        with: { name: dist-new, path: dist, retention-days: 2 }
+        with: { name: "dist-${{ matrix.name }}", path: dist, retention-days: 2 }
   phone:
     needs: build
     runs-on: macos-15
@@ -36,7 +39,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: dist-new, path: built/dist-new }
       - uses: actions/download-artifact@v4
-        with: { name: dist-old, path: built/dist-old, run-id: 51975001032, github-token: "${{ github.token }}" }
+        with: { name: dist-old, path: built/dist-old }
       - run: |
           IFS=';' read -ra L <<< "${{ matrix.runs }}"
           for r in "${L[@]}"; do echo "######## $r"; node phone/run.mjs $r || { echo "######## again $r"; sleep 5; node phone/run.mjs $r; } || true; sleep 3; done
