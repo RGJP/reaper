@@ -28,7 +28,7 @@ const ENEMY = {
   acc: 9, brake: 12, vacc: 7, yawRate: 1.15, spool: 6, hp: 100,
 };
 // the player's: a light machine flown by somebody who knows it. Quick off the mark, quicker to stop, and it turns and slides on the spot
-const AGILE = { ...ENEMY, fwd: 46, boost: 66, back: 24, side: 28, climb: 14, sink: 12, acc: 24, brake: 34, vacc: 20, yawRate: 2.5, spool: 3.2 };
+const AGILE = { ...ENEMY, fwd: 34, boost: 46, back: 24, side: 28, climb: 14, sink: 12, acc: 24, brake: 34, vacc: 20, yawRate: 2.5, spool: 3.2 };
 dress(paint('#26282a'), 'paint', { tile: 1.2 }); // rotor blades
 const burnt = dress(new THREE.MeshLambertMaterial({ color: '#2b2826' }), 'chipped', { tile: 1.6 });
 const HULKED = [[0, -0.6, 1.7, 0, 3.2], [0, 3.4, 0.6, 0, 3.2]]; // where its hulk is solid: x, z, width, , length
@@ -223,8 +223,12 @@ export class Helicopter {
     if (!q || !q.length) return;
     for (let i = q.length - 1; i >= 0; i--) {
       const s = q[i]; if (g.time < s.at) continue; q.splice(i, 1);
-      g.effects.burst(s.p, s.n, 0x6b5d48, 7, 8); g.effects.hole(s.p, s.n);
-      if (Math.random() < 0.35) { const d = g.effects.soften(s.p.x, s.p.y + 0.3, s.p.z, 0x75674f, 1.1 + Math.random() * 0.9, 1.4 + Math.random()); d.vel.set((Math.random() - 0.5) * 2, 2.5 + Math.random() * 3, (Math.random() - 0.5) * 2); d.grow = 2.6; d.alpha = 0.5; d.rise = 0.6; }
+      g.effects.hole(s.p, s.n);
+      if (!s.foe) { // his own: the place disappears in dust the colour of what it was
+        const W = g.world, { x, y, z } = s.p, sea = W.waterLevel(x, z), wet = sea > y + 0.1, b = W.biomeId(x, z);
+        g.effects.strafe(wet ? s.p.setY(sea) : s.p, s.n, wet ? 0xdfe8ea : y > W.heightAt(x, z) + 0.3 ? 0xa39b8f : b === 'snow' ? 0xe4eaee : b === 'desert' ? 0xb39263 : 0x7a6a50, wet);
+      } else g.effects.burst(s.p, s.n, 0x6b5d48, 7, 8);
+      if (s.foe && Math.random() < 0.35) { const d = g.effects.soften(s.p.x, s.p.y + 0.3, s.p.z, 0x75674f, 1.1 + Math.random() * 0.9, 1.4 + Math.random()); d.vel.set((Math.random() - 0.5) * 2, 2.5 + Math.random() * 3, (Math.random() - 0.5) * 2); d.grow = 2.6; d.alpha = 0.5; d.rise = 0.6; }
       if (s.foe) { // theirs: on the player alone, little of it, and nothing through cover
         const pl = g.player, d = Math.hypot(pl.pos.x - s.p.x, pl.pos.z - s.p.z);
         if (pl.alive && d < 7) { pl.suppr = Math.min(1, (pl.suppr || 0) + 0.06); pl.attackedAt = g.time; }

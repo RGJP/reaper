@@ -2,8 +2,8 @@
 // down, there is a hatch; under that a flooded shaft and a lock that is pumped dry; and then six floors round one open well, the stairs
 // winding down round the core that carries their air, power and water. A medical site nobody admits to: a virus made into a weapon there, and
 // the only serum for it. It is under the sea because the sea is its last wall: if anything gets out, three valves drown the whole of it.
-// Lock and decontamination; control; the ward and its cells; containment, sealed since an accident and full of what they fumigate it
-// with; the cold store; the pumps. Whoever opens the valves swims up and out with the water.
+// Lock and decontamination; control; the ward and its cells; containment, where nobody
+// works since an accident; the cold store; the pumps. Whoever opens the valves swims up and out with the water.
 import * as THREE from 'three';
 import * as P from './props.js';
 import * as K from './portparts.js';
@@ -23,7 +23,7 @@ const WALLC = ['#b9c0bf', '#aeb6b8', '#bcc2c0', '#aeb1aa', '#bcc4c8', '#8d8f8a']
 const STEEL = '#4a5357', DARK = '#23282b', PALE = '#cfd5d3', GROWN = '#46524a', YEL = '#c79a2c', RED = '#a3271c';
 // the lamps' colour on each floor (rooms.js), and the haze in its air: near, far, colour
 const TINT = [[1, 1, 1], [0.97, 1, 1.03], [1, 1.02, 1.01], [1.02, 0.96, 0.84], [0.92, 1, 1.1], [1.1, 0.95, 0.8]];
-const AIR = [[8, 95, '#5a6466'], [8, 95, '#4e5860'], [8, 95, '#5e6666'], [1.2, 21, '#83867f'], [6, 75, '#626d74'], [6, 70, '#5a544a']];
+const AIR = [[8, 95, '#5a6466'], [8, 95, '#4e5860'], [8, 95, '#5e6666'], [6, 62, '#5c6666'], [6, 75, '#626d74'], [6, 70, '#5a544a']];
 // the blocks of rooms, the same on every floor so that they stand over one another: x0, x1, z0, z1, the side their door to the gallery is on (as in interiors.js)
 const STACKS = { core: [-CORE, CORE, -CORE, CORE, 0], nw: [-HALL, 0, -HALL, -CORE, 0], ne: [0, HALL, -HALL, -CORE, 0], w: [-HALL, -CORE, -CORE, CORE, 1], e: [CORE, HALL, -CORE, CORE, 3], sw: [-HALL, -3.75, CORE, HALL, 2], sm: [-3.75, 3.75, CORE, HALL, 2], se: [3.75, HALL, CORE, HALL, 2] };
 const USE = [
@@ -34,7 +34,7 @@ const USE = [
   { nw: 'passage', ne: 'passage', w: 'labstore', e: 'labbench', sw: 'passage', sm: 'labstore', se: 'passage' },
   { nw: 'passage', ne: 'passage', w: 'passage', e: 'passage', sw: 'labplant', sm: 'labstore', se: 'labplant' },
 ];
-const POUR = 0.37, SURGE = 6; // metres a second the water rises, seconds from the last valve to the first of it
+const POUR = 0.74, SURGE = 6; // metres a second the water rises, seconds from the last valve to the first of it
 const HOVER = [0.62, 0.7]; // where the diver is while he turns the hatch's wheel: over the raft, and short of the wheel
 const say = (g, l, s = 4) => (g.mate && g.mate.on ? g.mate.say(l, true) : g.hud.toast(l, s));
 
@@ -105,7 +105,7 @@ export function buildLab(k) {
     for (const [n, [x0, x1, z0, z1, rot]] of Object.entries(STACKS)) {
       const w = rot & 1 ? z1 - z0 : x1 - x0, d = rot & 1 ? x1 - x0 : z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, use = n === 'core' ? 'passage' : n === 'sm' && !i ? 'passage' : USE[i][n], [ox, oz] = [[0, 1], [1, 0], [0, -1], [-1, 0]][rot];
       const lock = n === 'sm' && !i; if (n !== 'core' && !lock) W.interiors.add({ x: X + cx, z: Z + cz, y: Y + F - 0.2, rot }, w, d, CLEAR - 0.03, wide, [], use);
-      rooms.push({ n, i, open: [], minX: X + x0, maxX: X + x1, minZ: Z + z0, maxZ: Z + z1, y0: Y + F - 1.2, top: Y + C + 0.3, over: Y + F - 0.75, door: { x: X + cx + ox * d / 2, z: Z + cz + oz * d / 2, ox, oz, sx: oz, sz: -ox, w: wide }, poi: p, firm: true, deep: true, tint: TINT[i], flick: i === 3 });
+      rooms.push({ n, i, open: [], minX: X + x0, maxX: X + x1, minZ: Z + z0, maxZ: Z + z1, y0: Y + F - 1.2, top: Y + C + 0.3, over: Y + F - 0.75, door: { x: X + cx + ox * d / 2, z: Z + cz + oz * d / 2, ox, oz, sx: oz, sz: -ox, w: wide }, poi: p, firm: true, deep: true, tint: TINT[i] });
     }
     // what holds it up, and what runs along under its ceilings: pillars, air ducts with their grilles, pipes
     { const g = grp(), duct = (x0, x1, z0, z1) => { const w = x1 - x0, d = z1 - z0, long = w > d, m = [(x0 + x1) / 2, (z0 + z1) / 2]; P.box(g, COL.steel, w, 0.38, d, m[0], C - 0.24, m[1]); for (let q = (long ? x0 : z0) + 1.1; q < (long ? x1 : z1) - 0.4; q += 2.6) { P.box(g, STEEL, long ? 0.07 : w + 0.06, 0.44, long ? d + 0.06 : 0.07, long ? q : m[0], C - 0.24, long ? m[1] : q); P.box(g, DARK, long ? 0.6 : w * 0.6, 0.012, long ? d * 0.6 : 0.6, long ? q + 1.1 : m[0], C - 0.436, long ? m[1] : q + 1.1); } };
@@ -212,11 +212,12 @@ function furnish({ W, k, up, base, block, round, stand, post, L, grp }) {
   const cold = (x, z, along, n) => { const g = grp(), l = n * 0.9, y = F[4]; for (let i = 0; i < n; i++) { const q = -l / 2 + (i + 0.5) * 0.9, px = x + (along ? 0 : q), pz = z + (along ? q : 0); P.box(g, '#d1d5d3', along ? 1.1 : 0.88, 2.3, along ? 0.88 : 1.1, px, y + 1.15, pz); for (const e of [-1, 1]) { const on = (a, b, w, h, d, c, o) => P.box(g, c, along ? d : w, h, along ? w : d, px + (along ? e * o : a), y + b, pz + (along ? a : e * o)); on(0, 1.05, 0.8, 1.86, 0.03, '#b7bcba', 0.555); on(0.33, 1.1, 0.03, 0.5, 0.05, COL.steel, 0.59); on(0, 2.13, 0.8, 0.2, 0.03, DARK, 0.555); on(-0.2, 2.13, 0.16, 0.07, 0.01, (i + e) % 4 ? '#5f8f9f' : '#9a4a35', 0.575); on(-0.15, 1.6, 0.18, 0.12, 0.004, '#c9c5b6', 0.573); } } stand(g, 0, 0); box(x, z, along ? 1.12 : l, 2.32, along ? l : 1.12, y); };
   for (const s of [-1, 1]) { for (const x of s > 0 ? [2.6, 16, 18.9] : [2.6, 10.2, 14, 17.8]) cold(s * x, -16.4, 1, 6); for (const x of [10.4, 14, 17.6]) cold(s * x, 16, 1, 6); }
   { const g = grp(), y = F[4]; P.box(g, '#b7bcba', 1.9, 0.05, 0.85, 12, y + 0.92, -16.4); for (const a of [-0.88, 0.88]) for (const b of [-0.36, 0.36]) P.box(g, COL.steel, 0.05, 0.9, 0.05, 12 + a, y + 0.45, -16.4 + b); P.box(g, COL.steel, 1.75, 0.03, 0.7, 12, y + 0.25, -16.4); M.dewar(g, 10.7, y, -16.7); M.dewar(g, 10.75, y, -16.0, 0.8); M.dewar(g, 13.35, y, -16.45); P.box(g, DARK, 0.42, 0.3, 0.03, 12.68, y + 1.13, -16.6, 0, -0.4); P.box(g, '#c9c5b6', 0.22, 0.02, 0.3, 11.35, y + 0.956, -16.35, 0, 0.3); stand(g, 0, 0); box(12, -16.4, 1.95, 0.98, 0.9, y); box(10.72, -16.4, 0.6, 1.0, 1.2, y); box(13.35, -16.45, 0.6, 1.0, 0.6, y); L.vial = [12, y + 0.945, -16.4]; }  // the pumps: six of them, the mains they feed, and the three valves that hold back the sea
-  { const g = grp(), y = F[5]; const pump = (x, z) => { P.box(g, '#4d5254', 2.6, 0.3, 1.7, x, y + 0.15, z); P.cyl(g, '#4c5a5a', 0.62, 0.62, 1.5, x - 0.35, y + 0.95, z, 0, 0, N / 2, 24); P.cyl(g, '#6a4c3c', 0.75, 0.75, 0.45, x + 0.75, y + 0.95, z, 0, 0, N / 2, 24); R.rod(g, '#4c5a5a', 0.24, [x + 0.75, y + 1.5, z], [x + 0.75, y + CLEAR, z], 14); for (let i = 0; i < 5; i++) P.box(g, DARK, 0.04, 1.3, 1.3, x - 0.95 + i * 0.26, y + 0.95, z); box(x, z, 2.6, 1.75, 1.7, y); };
+  { const g = grp(), y = F[5]; const pump = (x, z) => { M.pump(g, x, y, z, CLEAR); box(x, z, 2.6, 1.75, 1.4, y); };
     for (const s of [-1, 1]) for (const [x, z] of [[4.2, -18.4], [9.4, -18.4], [14.6, -18.4]]) pump(s * x, z);
-    for (const s of [-1, 1]) for (const e of [0, 0.8]) R.rod(g, e ? '#7f878a' : '#4c5a5a', 0.3, [s * (HALL - T - 0.45), y + 3.1 + e * 0.9, -8.9], [s * (HALL - T - 0.45), y + 3.1 + e * 0.9, 8.9], 14);
-    // a valve: a main as thick as a man coming out of the rock, a gate across it, a wheel on it
-    for (const [x, z, yaw] of [[-HALL + T, 4.4, W1], [HALL - T, -4.4, E1], [-10.6, -HALL + T, 0]]) { const s = Math.sin(yaw), c = Math.cos(yaw), q = (o, a) => [x + s * o + c * a, z + c * o - s * a], [ax, az] = q(0, 0), [bx, bz] = q(1.5, 0), [wx, wz] = q(1.95, 0); R.rod(g, '#465252', 0.62, [ax, y + 1.25, az], [bx, y + 1.25, bz], 24); for (const o of [0.25, 0.85, 1.42]) { const [m, n] = q(o, 0), [m1, n1] = q(o + 0.14, 0); R.rod(g, STEEL, 0.76, [m, y + 1.25, n], [m1, y + 1.25, n1], 24); } const [hx, hz] = q(1.1, 0); P.box(g, STEEL, 1.2, 0.3, 1.2, hx, y + 0.15, hz); P.box(g, '#a3271c', 0.7, 0.9, 0.7, hx, y + 2.2, hz); box(q(0.8, 0)[0], q(0.8, 0)[1], s ? 1.7 : 1.5, 2.6, s ? 1.5 : 1.7, y); const [px, pz] = q(2.35, 0); L.valves.push({ x: wx - s * 0.32, y: y + 1.25, z: wz - c * 0.32, yaw, foot: [px, pz] }); W.interiors.clear(X + px, Z + pz, 1.3, Y + y); }
+    // the two mains along either wall: held to it every few metres, at each end a bend into the rock
+    for (const s of [-1, 1]) for (const e of [0, 1]) { const c = e ? '#7f878a' : '#4c5a5a', mx = s * (HALL - T - 0.45), wx = s * (HALL - T), my = y + 3.1 + e * 0.72; R.rod(g, c, 0.3, [mx, my, -8.6], [mx, my, 8.6], 20); for (const b of [-1, 1]) { const q = K.add(g, new THREE.SphereGeometry(0.3, 20, 12), c, mx, my, b * 8.6); q.rotation.x = N / 2; R.rod(g, c, 0.3, [mx, my, b * 8.6], [wx, my, b * 8.6], 20); P.cyl(g, STEEL, 0.39, 0.39, 0.05, wx - s * 0.025, my, b * 8.6, 0, 0, N / 2, 24); } for (const b of [-6.9, -2.3, 2.3, 6.9]) { P.cyl(g, STEEL, 0.315, 0.315, 0.07, mx, my, b, N / 2, 0, 0, 20); P.box(g, STEEL, 0.45, 0.07, 0.07, mx + s * 0.225, my - 0.3, b); } }
+    // the three valves that hold back the sea, each in a pipe of its own with room to stand before it
+    for (const [x, z, yaw] of [[-HALL + T, 4.4, W1], [HALL - T, -4.4, E1], [-18.2, -HALL + T, 0]]) { const s = Math.sin(yaw), c = Math.cos(yaw), q = (o) => [x + s * o, z + c * o], side = Math.abs(s) > 0.5; M.seaValve(g, x, y, z, yaw, side ? 3.1 : CLEAR, side); const [bx, bz] = q(0.78), [wx, wz] = q(1.63), [px, pz] = q(2.35); box(bx, bz, side ? 1.56 : 0.95, 2.6, side ? 0.95 : 1.56, y); L.valves.push({ x: wx, y: y + 1.25, z: wz, yaw, foot: [px, pz] }); W.interiors.clear(X + px, Z + pz, 1.3, Y + y); }
     stand(g, 0, 0); }
   // power for all of it
   k.put(P.powerGen(), 14.5, 2.2, N / 2, up + F[5]); box(14.5, 2.2, 1.7, 2.05, 3.6, F[5]); W.interiors.clear(X + 14.5, Z + 2.2, 3, Y + F[5]);
@@ -247,7 +248,7 @@ const waterMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false
 export class Lab {
   constructor(W, p, L) {
     this.W = W; this.p = p; this.root = new THREE.Group(); this.root.position.set(X, Y, Z); this.root.visible = false; W.scene.add(this.root); this.t = 0; this.hatch = 0; this.hatchUp = false;
-    this.lock = { y: LOCK[3], to: 0, outer: 1, inner: 0 }; this.flood = null; this.full = false; this.gas = 1; this.purge = false; this.valves = [];
+    this.lock = { y: LOCK[3], to: 0, outer: 1, inner: 0 }; this.flood = null; this.full = false; this.valves = [];
     const add = (o, at = this.root) => { at.add(o); return o; }, group = (g, at = this.root) => { const p = g.position.clone(), r = g.rotation.clone(); g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); const m = new THREE.Mesh(bakeGeometry(g), vertexMat); m.position.copy(p); m.rotation.copy(r); return add(m, at); }; // (all of one thing in one piece)
     // the glass of the cells and the showers (x0, x1, y0, y1, z; or across: x, null, y0, y1, z0, z1), and the signs
     { const gs = L.glass.map(([a, b, y0, y1, z0, z1]) => (b === null ? new THREE.PlaneGeometry(z1 - z0, y1 - y0).rotateY(N / 2).translate(a, (y0 + y1) / 2, (z0 + z1) / 2) : new THREE.PlaneGeometry(b - a, y1 - y0).translate((a + b) / 2, (y0 + y1) / 2, z0))); this.glass = add(new THREE.Mesh(mergeGeometries(gs), glassMat)); this.glass.renderOrder = 60; }
@@ -262,15 +263,14 @@ export class Lab {
     const leaf = (w, h, z) => { const g = new THREE.Group(); P.box(g, '#7b8784', w, h, 0.16, 0, h / 2, 0); for (const e of [-1, 1]) { P.box(g, STEEL, 0.14, h - 0.1, 0.24, e * (w / 2 - 0.1), h / 2, 0); P.box(g, YEL, w - 0.4, 0.16, 0.2, 0, h / 2 + e * h * 0.32, 0); } P.cyl(g, DARK, 0.26, 0.26, 0.2, 0, h * 0.62, 0, N / 2, 0, 0, 24); g.position.set(0, FLOORS[0], z); return group(g); };
     this.outer = leaf(2.6, 2.5, 15.36); this.outerC = solid(-1.3, 1.3, FLOORS[0], FLOORS[0] + 2.5, 15.24, 15.48); this.inner = leaf(2.4, 2.6, CORE); this.innerC = solid(-1.2, 1.2, FLOORS[0], FLOORS[0] + 2.6, CORE - 0.1, CORE + 0.1);
     this.beacon = add(new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.14, 0.12), lit)); this.beacon.position.set(0, FLOORS[0] + 2.95, CORE + T + 0.08); this.beacon2 = add(this.beacon.clone()); this.beacon2.position.z = CORE - T - 0.08;
-    // the valves' wheels, the switch for the fans on the control floor, the case with the samples
-    L.valves.forEach((v, i) => { const g = new THREE.Group(); K.add(g, new THREE.TorusGeometry(0.46, 0.045, 8, 30), RED); for (const a of [0, 1, 2]) P.box(g, RED, 0.9, 0.05, 0.04, 0, 0, 0, 0, 0, a * N / 3); P.cyl(g, STEEL, 0.06, 0.06, 0.35, 0, 0, -0.17, N / 2, 0, 0, 12); g.position.set(v.x, v.y, v.z); g.rotation.set(0, v.yaw, 0); this.valves.push({ g: group(g), k: 0, pos: V(X + v.foot[0], Y + FLOORS[5], Z + v.foot[1]), top: V(X + v.x, Y + v.y, Z + v.z), yaw: v.yaw, spin: 0, gone: false }); });
-    { const g = new THREE.Group(); P.box(g, '#d8d2b8', 0.6, 0.9, 0.14, 0, 1.4, 0); P.box(g, DARK, 0.44, 0.3, 0.03, 0, 1.62, 0.075); P.box(g, RED, 0.1, 0.24, 0.12, 0, 1.2, 0.1); P.box(g, YEL, 0.5, 0.06, 0.02, 0, 1.38, 0.075); g.position.set(3.0, FLOORS[1], -CORE + T + 0.07); group(g); this.fan = V(X + 3.0, Y + FLOORS[1], Z - CORE + 1.0); }
+    // the valves' wheels, the case with the samples
+    L.valves.forEach((v, i) => { const g = new THREE.Group(); M.valveWheel(g, RED); g.position.set(v.x, v.y, v.z); g.rotation.set(0, v.yaw, 0); this.valves.push({ g: group(g), k: 0, pos: V(X + v.foot[0], Y + FLOORS[5], Z + v.foot[1]), top: V(X + v.x, Y + v.y, Z + v.z), yaw: v.yaw, spin: 0, gone: false }); });
     { const g = new THREE.Group(); P.box(g, '#4d5338', 0.54, 0.2, 0.38, 0, 0.1, 0); P.box(g, '#454b31', 0.56, 0.03, 0.4, 0, 0.135, 0); for (const a of [-0.16, 0.16]) P.box(g, COL.steel, 0.05, 0.07, 0.02, a, 0.13, 0.2); P.box(g, DARK, 0.16, 0.025, 0.03, 0, 0.1, 0.215); P.box(g, YEL, 0.2, 0.004, 0.14, 0, 0.202, 0); P.box(g, DARK, 0.09, 0.006, 0.09, 0, 0.202, 0, 0, N / 4); g.position.set(L.vial[0], L.vial[1], L.vial[2]); this.vial = group(g); } // the case
     this.panel = V(X - 2.7, Y + FLOORS[0], Z + 11.55); this.call = V(X + 1.9, Y + FLOORS[0], Z + CORE - 0.85); { const g = new THREE.Group(); P.box(g, '#d8d2b8', 0.4, 0.6, 0.1, 0, 1.35, 0); P.box(g, DARK, 0.28, 0.2, 0.03, 0, 1.48, -0.055); g.position.set(1.9, FLOORS[0], CORE - T - 0.05); group(g); }
     this.mouth = V(X, Y + 0.42, Z + 18.7);
     const own = this; this.task = { kind: 'flood', label: 'Open the three sea valves', reach: 1.7, pos: this.valves[0].pos, done: false, parts: this.valves, get after() { return p.base.tasks.find((t) => t !== own.task && !t.done); }, set after(v) {}, todo() { return own.valves.filter((q) => !q.gone); }, place(q) { own.turn(q); }, wreck() { for (const q of own.valves) { q.gone = true; q.k = 1; } own.full = true; own.flood = { y: LOCK[3], at: 0 }; own.hatchUp = true; }, restore() { own.dry(); } };
   }
-  dry() { for (const q of this.valves) { q.gone = false; q.k = 0; q.spin = 0; } this.flood = null; this.full = false; this.purge = false; this.gas = 1; this.hatchUp = false; Object.assign(this.lock, { y: LOCK[3], to: 0 }); }
+  dry() { for (const q of this.valves) { q.gone = false; q.k = 0; q.spin = 0; } this.flood = null; this.full = false; this.hatchUp = false; Object.assign(this.lock, { y: LOCK[3], to: 0 }); }
   turn(q) { if (q.gone) return; q.gone = true; const n = this.valves.filter((v) => v.gone).length; if (n === 3 && !this.flood) { this.flood = { y: FLOORS[5], at: SURGE }; this.told = -1; } }
   get flooding() { return !!this.flood && !this.full; }
 
@@ -284,14 +284,13 @@ export class Lab {
   // is there a ceiling between him and the water's surface? Then he is under water, whether he meant to dive or not
   roofed(a, level) { const p = a.pos; if (level === -Infinity || !below(p.x, p.y, p.z)) return false; const u = Math.abs(p.x - X), v = Math.abs(p.z - Z), roof = inLock(p) ? LOCK[3] : FLOORS[floorOf(p.y)] + CLEAR; return level - Y > roof - 0.45 && (inLock(p) || Math.max(u, v) > WELL || floorOf(p.y) === 0); }
 
-  // Whatever he can do here with his hands: the hatch, the lock, the fans. True if there was something (player.js, campaign.js)
+  // Whatever he can do here with his hands: the hatch, the lock. True if there was something (player.js, campaign.js)
   use(pl, dt, input) {
     const g = this.g; if (!g || !pl.alive || !near(pl.pos.x, pl.pos.z, 10) || pl.pos.y > SEA - 4) { return false; }
     const hud = g.hud, at = (v, r, h = 2) => Math.hypot(pl.pos.x - v.x, pl.pos.z - v.z) < r && Math.abs(pl.pos.y - v.y) < h, K1 = this.lock, busy = K1.to; let job = null;
     if (!this.hatchUp && at(this.mouth, 3, 2.6)) job = { k: 'hatch', label: 'Open the hatch', doing: 'Opening the hatch', time: 2.6, go: () => { this.hatchUp = true; this.latch = 0.8; say(g, 'Hatch is open. Down the shaft, Reaper.'); } };
     else if (!this.flood && inLock(pl.pos) && !busy) { const wet = K1.y > LOCK[2] + 0.1; job = { k: 'lock', label: wet ? 'Seal the lock and pump it dry' : 'Seal the lock and let the sea in', doing: wet ? 'Starting the pumps' : 'Opening the lock to the sea', time: 1.4, go: () => { K1.to = wet ? -1 : 1; K1.t = 0; this.fetch(g); } }; }
     else if (!this.flood && K1.y > LOCK[2] + 0.1 && !busy && inStation(pl.pos) && at(this.call, 1.7)) job = { k: 'call', label: 'Pump the lock dry', doing: 'Calling the lock', time: 1.2, go: () => { K1.to = -1; K1.t = 0; } };
-    else if (!this.purge && !this.flood && at(this.fan, 1.7)) job = { k: 'fan', label: 'Start the fans on the sealed floor', doing: 'Starting the fans', time: 1.6, go: () => { this.purge = true; say(g, 'Fans are running. Give that floor half a minute to clear.'); } };
     if (busy && inLock(pl.pos)) { hud.prompt(K1.to < 0 ? 'The water is being pumped out' : 'The lock is filling: get ready to swim'); this.hold = 0; return true; }
     if (!job) { if (this.hold) { hud.progress(null); this.hold = 0; } return false; } if (this.job !== job.k) { this.job = job.k; this.hold = 0; }
     hud.prompt(`<b>Hold E</b> ${job.label}`); if (!input.down('KeyE')) { if (this.hold) hud.progress(null); this.hold = 0; return true; }
@@ -310,7 +309,7 @@ export class Lab {
     const C = this.p.base, T = C.tasks, open = (k) => T.find((t) => t.kind === k && !t.done), out = [];
     if (this.flooding || this.full) { if (!this.task.done) out.push([this, V(X, Y + 1.2, Z + 18.7)]); return out; }
     if (!this.hatchUp) out.push([this.lid, _m.copy(this.mouth).setY(Y + 1.1).clone()]); else if (pl.under && !inStation(pl.pos)) out.push([this.panel, this.panel.clone().setY(Y + FLOORS[0] + 1.55).setX(X - 3.15)]);
-    if (inStation(pl.pos)) { if (!this.purge) out.push([this.fan, this.fan.clone().setY(Y + FLOORS[1] + 1.35).setZ(Z - CORE + T + 0.25)]); if (!open('hack') && !open('sample')) for (const q of this.valves) if (!q.gone) out.push([q, q.top]); }
+    if (inStation(pl.pos)) { if (!open('hack') && !open('sample')) for (const q of this.valves) if (!q.gone) out.push([q, q.top]); }
     const s = open('sample'); if (s && inStation(pl.pos)) out.push([s, V(this.vial.position.x + X, this.vial.position.y + Y + 0.3, this.vial.position.z + Z)]); return out;
   }
   zone(p) { return zone(p); }
@@ -342,9 +341,7 @@ export class Lab {
     this.outer.visible = K1.outer < 0.99; this.inner.visible = K1.inner < 0.99; this.beacon.material.color.set(K1.to ? (this.t % 0.8 < 0.4 ? '#ffae2a' : '#3a2408') : K1.y > LOCK[2] + 0.05 ? '#ff4a22' : '#4dff8a');
     this.lockTop.visible = K1.y > LOCK[2] + 0.04 && K1.y < LOCK[3] - 0.02 && !pl.under; this.lockTop.position.y = K1.y;
     for (const q of this.valves) { if (q.gone && q.k < 1) { q.k = Math.min(1, q.k + dt / 1.2); q.spin += 2.2 * (1 - q.k) * dt; } q.g.rotation.z = q.spin; } // (let go of, it runs on a little)
-    // the gas on the sealed floor: gone half a minute after the fans are started
-    if (this.purge) this.gas = Math.max(0, this.gas - dt / 28); const inside = pl.alive && inStation(pl.pos), fl = floorOf(pl.pos.y);
-    if (inside && fl === 3 && this.gas > 0.25 && !pl.under) { if (!this.coughed) { this.coughed = true; say(g, 'They are fumigating that floor. It will kill you as well. Get off it, or start the fans from control.'); } if ((this.burn = (this.burn || 0) - dt) <= 0) { this.burn = 1; pl.takeRaw(5 * this.gas, 'gas'); } }
+    const inside = pl.alive && inStation(pl.pos), fl = floorOf(pl.pos.y);
     this.pour(dt, g, inside, fl);
   }
   solid(c, on) { const P1 = this.W.physics; if (on && !c.alive) P1.add(c); else if (!on && c.alive) P1.remove(c); }
@@ -355,7 +352,7 @@ export class Lab {
     if (!this.full) {
       if (f.at > 0) { f.at -= dt; if (this.told < 0) { this.told = 0; g.hud.banner('THE SEA IS COMING IN', '#8fd8e6'); say(g, 'All three are open. Up the stairs, or let the water carry you. Go!', 5); } if (f.at <= 0) g.player.shakeT = Math.max(g.player.shakeT || 0, 1.2); }
       else {
-        f.y += POUR * dt; this.floodTop.position.y = f.y; const n = Math.floor((f.y - FLOORS[5]) / RISE); if (n > this.told) { this.told = n; if (inside) { pl.shakeT = Math.max(pl.shakeT || 0, 0.5); g.audio.metal(pl.pos, 1); } if (n === 3) say(g, 'Lights are going. Keep swimming up.'); }
+        f.y += POUR * dt; this.floodTop.position.y = f.y; const n = Math.floor((f.y - FLOORS[5]) / RISE); if (n > this.told) { this.told = n; if (inside) pl.shakeT = Math.max(pl.shakeT || 0, 0.3); if (n === 3) say(g, 'Lights are going. Keep swimming up.'); }
         if ((this.rush = (this.rush || 0) - dt) <= 0) { this.rush = 1.7; if (inside || inLock(pl.pos)) g.audio.wade(pl.pos); }
         for (const s of this.p.base.group.members) if (s.alive && inStation(s.pos) && s.pos.y - Y + 1.3 < f.y) s.die(null, 'drown');
         if (f.y >= LOCK[3] - 0.1) { this.full = true; g.hud.toast('The lock has given way. Out through the shaft', 4); }
@@ -365,8 +362,8 @@ export class Lab {
   }
   // the air in there, and what is left of the light when the water is on its way (main.js, after everything else that has a say in it)
   haze(dt, g) {
-    const c = g.camera.position, in1 = below(c.x, c.y, c.z) && !g.player.under; if (!in1) return; const A = AIR[inLock(c) ? 0 : floorOf(c.y)], gas = floorOf(c.y) === 3 ? 1 - this.gas : 0, fog = g.scene.fog;
-    _c.set(A[2]).multiplyScalar(lerp(0.12, 0.42, U.uOn.value)); fog.color.copy(_c); fog.near = lerp(A[0], 6, gas); fog.far = lerp(A[1], 60, gas); U.uFar.value = fog.far;
+    const c = g.camera.position, in1 = below(c.x, c.y, c.z) && !g.player.under; if (!in1) return; const A = AIR[inLock(c) ? 0 : floorOf(c.y)], fog = g.scene.fog;
+    _c.set(A[2]).multiplyScalar(lerp(0.12, 0.42, U.uOn.value)); fog.color.copy(_c); fog.near = A[0]; fog.far = A[1]; U.uFar.value = fog.far;
   }
 }
 const _p = { x: 0, y: 0, z: 0 }, _c = new THREE.Color(), _m = V(0, 0, 0);

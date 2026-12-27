@@ -214,7 +214,7 @@ export class ViewModel {
     for (let i = 0; i < 4; i++) { const h = dt / 4; this.kickV += (-this.kick * 420 - this.kickV * 30) * h; this.kick = clamp(this.kick + this.kickV * h, -0.05, 0.14); }
     this.swayX += (clamp(input.dx * 0.0009, -0.02, 0.02) - this.swayX) * (1 - Math.exp(-9 * dt));
     this.swayY += (clamp(input.dy * 0.0009, -0.02, 0.02) - this.swayY) * (1 - Math.exp(-9 * dt));
-    const speed = pl.onGround ? Math.hypot(pl.vel.x, pl.vel.z) : 0;
+    const speed = pl.riding ? 0 : pl.onGround ? Math.hypot(pl.vel.x, pl.vel.z) * (pl.under ? 0.4 : 1) : 0; // (sat in a boat his hands are still, however fast it goes)
     this.bob += dt * (1.2 + speed * 1.9);
     this.flameT -= dt;
     if (!this.active || !held || held.kind !== 'weapon') { this.ejectIn = -1; if (this.gun) this.gun.group.visible = false; this.gun = null; return; }
@@ -281,7 +281,7 @@ export class ViewModel {
     if (this.ejectIn >= 0) { this.ejectIn -= dt; if (this.ejectIn < 0) { this.ejectIn = -1; this.eject(gun); } }
     for (const c of this.cases) {
       if (c.t <= 0) { c.m.visible = false; continue; }
-      c.t -= dt; c.v.y -= 6 * dt; c.m.position.addScaledVector(c.v, dt); c.m.rotation.x += dt * 14; c.m.rotation.y += dt * 9;
+      c.t -= dt; c.v.y -= 6 * dt; if (pl.under) c.v.multiplyScalar(Math.exp(-9 * dt)); c.m.position.addScaledVector(c.v, dt); c.m.rotation.x += dt * 14; c.m.rotation.y += dt * 9;
     }
   }
 
@@ -299,6 +299,7 @@ export class ViewModel {
     const p = g.player.pos, low = !!g.world.rooms && g.world.below(p); this.in = (this.in || 0) + ((low ? 1 : 0) - (this.in || 0)) * 0.07;
     if (low) { const l = Math.min(1, 0.75 * g.world.rooms.at(p) + 0.7 * g.world.rooms.spill(p) * (t.light ?? 1)); this.lamps = (this.lamps ?? l) + (l - (this.lamps ?? l)) * 0.12; }
     if (this.in > 0.01 && optic !== 'thermal') { k += ((optic === 'nvg' ? 0.2 + 0.5 * this.lamps : 0.05 + 0.6 * this.lamps) - k) * this.in; dark += (1 - dark) * this.in; }
+    if (g.player.under && optic === 'off') { k *= 0.62; dark = Math.max(dark, 0.8); } // (the light down there, blue and dim)
     k = Math.min(k, 1); GLASS_LIGHT.value = k * k; // (what the sight's glass catches falls off faster still: the dark world is seen through it)
     if (this.flameT > 0) k = Math.min(1, k + 0.5 * dark); // the muzzle flash lights the gun for an instant
     this.hemi.intensity = 2.2 * k; this.sun.intensity = 2.4 * k; this.fill.intensity = 1.1 * k;

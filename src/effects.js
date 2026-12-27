@@ -8,6 +8,8 @@ const _d = new THREE.Vector3(), _s = new THREE.Vector3(), Z = new THREE.Vector3(
 const _sv = new THREE.Vector3(), _ss = new THREE.Vector3(), _tc = new THREE.Color(), _tc2 = new THREE.Color();
 const _m2 = new THREE.Matrix4(), _pq = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0);
 
+const SOFT = 420, THICK = 220; // puffs for everything; and those kept for the big slow clouds, so that a hail of small ones never cuts them short
+
 // Four pools of blood, drawn once: a field of overlapping blobs (one big body, lobes pushing out of its
 // edge, a few drops off to the side) cut at a level, so the edge comes out rounded and irregular. The
 // colour runs from near-black where it is deep to a brighter, thinner red at the rim.
@@ -88,9 +90,9 @@ export class Effects {
     this.pi = 0;
 
     // smoke, dust, fire and blood: soft round sprites that swell and fade, one draw call
-    const M = 420;
+    const M = SOFT + THICK;
     this.soft = []; for (let i = 0; i < M; i++) this.soft.push({ pos: new THREE.Vector3(), vel: new THREE.Vector3(), color: new THREE.Color(), size: 1, grow: 1, life: 0, max: 1, rise: 0, alpha: 1, roll: 0, d: 0 });
-    this.si = 0;
+    this.si = this.bi = 0;
     const q = new THREE.PlaneGeometry(1, 1), sg = new THREE.InstancedBufferGeometry();
     sg.index = q.index; sg.setAttribute('position', q.attributes.position); sg.setAttribute('uv', q.attributes.uv);
     const attr = (k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(M * 4), 4); a.setUsage(THREE.DynamicDrawUsage); sg.setAttribute(k, a); return a; };
@@ -234,9 +236,23 @@ export class Effects {
     this.holes.setMatrixAt(this.hi++ % this.holes.count, _m); this.holes.instanceMatrix.needsUpdate = true;
   }
   soften(x, y, z, color, size, life) {
-    const s = this.soft[this.si++ % this.soft.length];
-    s.pos.set(x, y, z); s.vel.set(0, 0, 0); s.color.setHex(color); s.size = size; s.grow = 2; s.life = s.max = life; s.rise = 0.3; s.alpha = 0.6; s.drag = 2.5; s.roll = Math.random(); s.fire = false;
+    return this.puff(this.soft[this.si++ % SOFT], x, y, z, color, size, life);
+  }
+  thick(x, y, z, color, size, life) { return this.puff(this.soft[SOFT + this.bi++ % THICK], x, y, z, color, size, life); }
+  puff(s, x, y, z, color, size, life) {
+    s.pos.set(x, y, z); s.vel.set(0, 0, 0); s.color.setHex(color); s.size = size; s.grow = 2; s.life = s.max = life; s.rise = 0.3; s.alpha = 0.6; s.drag = 2.5; s.roll = Math.random(); s.fire = s.hold = false;
     return s;
+  }
+  // A gunship's rounds coming down, forty a second: each throws clods, every other one a jet of dirt, the rest a cloud each that
+  // swells to a dozen metres and more and hangs there, half of them dark. Over water it is all spray.
+  strafe(at, normal, color, wet) {
+    const R = () => Math.random() - 0.5, n = this.hail = (this.hail || 0) + 1, c = _tc.setHex(color).multiplyScalar(0.85 + Math.random() * 0.3).getHex();
+    for (let i = 0; i < 6; i++) {
+      const p = this.particles[this.pi++ % this.particles.length]; p.pos.copy(at); p.vel.set(R() * 9, 4 + Math.random() * 9, R() * 9).addScaledVector(normal, 4); p.grav = 14;
+      p.color.setHex(color).multiplyScalar(wet ? 1 : 0.4 + Math.random() * 0.4); p.size = 0.9 + Math.random() * 1.7; p.life = p.max = 0.6 + Math.random() * 0.6;
+    }
+    if (n % 2) { const s = this.thick(at.x, at.y + 0.4, at.z, c, 1.5 + Math.random() * 0.8, 1.1 + Math.random() * 0.5); s.vel.set(R() * 5, 13 + Math.random() * 11, R() * 5).addScaledVector(normal, 6); s.grow = 4; s.alpha = 1; s.hold = true; s.drag = 2.3; s.rise = wet ? -6 : -1; }
+    else { const k = n % 8, dark = !wet && (k === 2 || k === 6), s = this.thick(at.x + R() * 3, at.y + 1.4, at.z + R() * 3, dark ? (k === 2 ? 0x3d3832 : 0x5c5145) : c, 4.7 + Math.random() * 2.6, wet ? 1.6 : 3.2 + Math.random() * 2); s.vel.set(R() * 10, 3 + Math.random() * 6, R() * 10).addScaledVector(normal, 2); s.grow = 2.8; s.alpha = dark ? 0.8 : 0.95; s.hold = true; s.drag = 1.5; s.rise = wet ? -2 : 0.7; }
   }
   // Fire, dirt and smoke. No light and no screen flash.
   explosion(at, k = 1) {
@@ -396,7 +412,7 @@ export class Effects {
         const t = 1 - s.life / s.max, j = i * 4, dim = s.fire ? 1 - t * 0.7 : (this.light ?? 1);
         A[j] = s.pos.x; A[j + 1] = s.pos.y; A[j + 2] = s.pos.z; A[j + 3] = s.size * (1 + (s.grow - 1) * Math.sqrt(t)) * 1.3;
         D[j] = s.roll; D[j + 1] = t * (s.roll - 0.5) * 1.5;
-        B[j] = s.color.r * dim; B[j + 1] = s.color.g * dim * (s.fire ? 1 - t * 0.4 : 1); B[j + 2] = s.color.b * dim; B[j + 3] = s.alpha * Math.min(1, t * 12) * (1 - t) ** 1.2;
+        B[j] = s.color.r * dim; B[j + 1] = s.color.g * dim * (s.fire ? 1 - t * 0.4 : 1); B[j + 2] = s.color.b * dim; B[j + 3] = s.alpha * Math.min(1, t * 12) * (s.hold ? 1 - t * t : (1 - t) ** 1.2); // (hold: thick until near its end)
       });
       this.softA.needsUpdate = this.softB.needsUpdate = this.softC.needsUpdate = true; this.puffs.geometry.instanceCount = live.length;
     }

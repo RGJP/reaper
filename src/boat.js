@@ -185,7 +185,7 @@ export class Wake {
 
 // ---------------- on the water ----------------
 const TOP = 15.5, BOOST = 20, EDGE = 950, DRAFT = 0.42; // m/s (56 and 72 km/h); how far out; the least water it floats in
-const _end = { pos: V(0, 0, 0), radius: 0.85, height: 0.9 }, _g = V(0, 0, 0);
+const _round = new THREE.Quaternion(), _end = { pos: V(0, 0, 0), radius: 0.85, height: 0.9 }, _g = V(0, 0, 0);
 export const swell = (x, z, t) => 0.05 * Math.sin(0.36 * x + 0.17 * z + 1.5 * t) + 0.035 * Math.sin(-0.21 * x + 0.52 * z + 1.9 * t);
 
 // Is there water for it here, all the way round?
@@ -215,7 +215,7 @@ export class Boat {
     this.dead = false; this.pos.set(h.x, this.level, h.z); this.yaw = h.yaw; this.lift = this.liftV = this.pitch = this.roll = 0; this.pose(0.016);
   }
   // his place on the tube, and where the grip of the tiller is from there
-  seatRider(model, s) { const m = this.mesh; sit(m.cab.seats[0], model); m.grip.getWorldPosition(_g); s.tiller = (s.tiller || V(0, 0, 0)).copy(m.cab.seats[0].worldToLocal(_g)); }
+  seatRider(model, s) { const m = this.mesh; sit(m.cab.seats[0], model); if (s.psi) model.root.quaternion.multiply(_round.setFromAxisAngle(UP, s.psi)); m.grip.getWorldPosition(_g); s.tiller = (s.tiller || V(0, 0, 0)).copy(m.cab.seats[0].worldToLocal(_g)); }
   // Left to itself it drifts to a stop and rides the swell; whoever swims against it is kept outside the tubes.
   idle(dt) {
     if (this.dead) { this.renew(); return; }
@@ -234,6 +234,7 @@ export class Boat {
   // The engine pushes along the way it points; the water takes speed off it, much faster sideways than along its keel, so
   // that it slides wide in a turn, carries its way when the throttle is let go, and climbs over its own bow wave to plane.
   move(dt, f, s, boost, brake) {
+    if (!(dt > 0)) return; // (two pictures in the same instant)
     const g = this.game, W = g.world, P = g.physics, n = clamp(Math.ceil(dt / 0.017), 1, 4), h = dt / n, v0 = this.speed, mines = g.mines ? g.mines.near(this.pos.x, this.pos.z, 7) : []; let bump = 0;
     this.gas = damp(this.gas, f, f ? 2.4 : 4, dt); this.steer = damp(this.steer, s, 5, dt);
     for (let i = 0; i < n; i++) {

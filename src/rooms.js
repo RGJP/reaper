@@ -41,7 +41,7 @@ export const ROOM_FRAG = `
     vec4 bb = texelFetch(uRooms, ivec2(0, r), 0), fy = texelFetch(uRooms, ivec2(1, r), 0), sh = vec4(0.0); vec3 A = abs(N);
     vec3 lo = P - vec3(bb.x, fy.x, bb.y), hi = vec3(bb.z, fy.y, bb.w) - P, q = 1.0 - 0.5 * (exp(-max(lo, 0.0) * 3.4) + exp(-max(hi, 0.0) * 3.4)); q = mix(q, vec3(1.0), smoothstep(0.35, 0.8, A)); ao = q.x * q.y * q.z;
     if (N.y > 0.7 && lo.y < 0.09) { vec4 at = texelFetch(uRooms, ivec2(2, r), 0); sh = texture2D(uRoomSh, at.xy + clamp((P.xz - bb.xy) / (bb.zw - bb.xy), 0.0, 1.0) * at.zw); ao *= 1.0 - 0.8 * sh.g; sh.r = max(sh.r, sh.g * 0.55); sh.b = max(sh.b, sh.g * 0.6); }
-    for (int i = 0; i < ${PEOPLE}; i++) { if (float(i) >= uFolkN) break; vec2 a = uFolk[i].xz - P.xz; if (lo.y < 0.09 && N.y > 0.7) ao *= 1.0 - 0.55 * exp(-dot(a, a) * 9.0); }
+    for (int i = 0; i < ${PEOPLE}; i++) { if (float(i) >= uFolkN) break; vec2 a = uFolk[i].xz - P.xz; if (lo.y < 0.09 && N.y > 0.7 && abs(uFolk[i].y - P.y) < 0.8) ao *= 1.0 - 0.55 * exp(-dot(a, a) * 9.0); }
     vec4 own = texelFetch(uRooms, ivec2(${W - 1}, r), 0); vec3 E = vec3(0.0); float sum = 0.0, on = own.g > 0.5 ? uLampLow : uLampOn; // (deep underground they burn day and night)
     if (on > 0.0 && fy.w > 0.0) {
       for (int i = 0; i < ${LAMPS}; i++) { if (float(i) >= fy.z) break; vec4 l = texelFetch(uRooms, ivec2(3 + i, r), 0); float I = abs(l.w); if (I <= 0.0) continue;
@@ -108,10 +108,10 @@ export class Rooms {
   }
   update(dt, g) {
     // who is near enough for his shadow to be seen
-    const c = g.camera.position, L = []; for (const a of g.mate && g.mate.on ? [...g.actors, g.mate] : g.actors) { if (!a.model.root.visible || a.riding) continue; const d = (a.pos.x - c.x) ** 2 + (a.pos.z - c.z) ** 2; if (d < 260) L.push([d, a]); } L.sort((a, b) => a[0] - b[0]);
+    const c = g.camera.position, L = []; for (const a of g.mate && g.mate.on ? [...g.actors, g.mate] : g.actors) { if (!a.model.root.visible || a.riding) continue; const d = (a.pos.x - c.x) ** 2 + (a.pos.z - c.z) ** 2 + 4 * Math.max(0, Math.abs(a.pos.y + 1.5 - c.y) - 1.5) ** 2; if (d < 260) /* (his own floor before the ones over and under it) */ L.push([d, a]); } L.sort((a, b) => a[0] - b[0]);
     const inR = L.filter(([, a]) => this.find(a.pos) >= 0).slice(0, PEOPLE); inR.forEach(([, a], i) => roomU.uFolk.value[i].set(a.pos.x, a.pos.y, a.pos.z, !a.alive || a.prone ? 0.35 : a.crouch ? 1.2 : 1.72)); roomU.uFolkN.value = inR.length;
     if ((this.t -= dt) > 0) return; this.t = 0.2; let ch = false;
-    for (const e of this.lamps) { const k = (e.r * W + 3 + e.i) * 4 + 3, v = e.l.dead || (e.h.flick && this.w.labSeen && Math.random() < 0.16) ? 0 : Math.fround(e.p); if (this.data[k] !== v) { this.data[k] = v; ch = true; } }
+    for (const e of this.lamps) { const k = (e.r * W + 3 + e.i) * 4 + 3, v = e.l.dead ? 0 : Math.fround(e.p); if (this.data[k] !== v) { this.data[k] = v; ch = true; } }
     this.w.houses.forEach((h, r) => { const k = (r * W + 1) * 4 + 3, v = h.poi && h.poi.power === false ? 0 : 1; if (this.data[k] !== v) { this.data[k] = v; ch = true; } });
     if (ch) this.tex.needsUpdate = true;
   }

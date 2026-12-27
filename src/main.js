@@ -112,7 +112,7 @@ THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fra
 // Haze by how far off a thing is, not by how deep into the picture: the same all along the horizon.
 THREE.ShaderChunk.fog_vertex = THREE.ShaderChunk.fog_vertex.replace('- mvPosition.z', 'length( mvPosition.xyz )');
 shareLight(); carryLess();
-const OWN = 2; // render layer of the player and what they ride
+const OWN = 2, CRAFT = 4; // render layers: of the player, and of what they ride (with whoever rides along)
 // What changes every frame goes over to the graphics chip before any of the picture is drawn: handed over in the middle of it, a phone's
 // may have to put aside all it has drawn so far. (The bones of the men here; which sides of the horizon show: see horizon.js.)
 let ahead = null; THREE.Skeleton.prototype.onHand = function () { if (ahead && this.boneTexture) ahead.initTexture(this.boneTexture); }; // (places.js)
@@ -344,7 +344,7 @@ class Game {
     own.castShadow = true; own.shadow.mapSize.set(512, 512); own.shadow.map = slimMap(512);
     oc.left = oc.bottom = -4; oc.right = oc.top = 4; oc.near = 1; oc.far = 60;
     own.shadow.bias = -0.0005; own.shadow.normalBias = 0.02;
-    oc.layers.set(OWN); this.camera.layers.enable(OWN); this.camera.layers.enable(STILL);
+    oc.layers.set(OWN); oc.layers.enable(CRAFT); this.camera.layers.enable(OWN); this.camera.layers.enable(CRAFT); this.camera.layers.enable(STILL);
     this.scene.add(own); this.scene.add(own.target);
     // and a third the shadows of all that stands further off (sunshadow.js)
     const wide = new THREE.DirectionalLight('#fff', 0); wide.castShadow = true; this.scene.add(wide);
@@ -983,14 +983,14 @@ class Game {
     const dir = this.sunDir, own = this.ownSun, pl = this.player;
     this.sunShadow.aim(focus, dir);
     own.target.position.copy(pl.pos); own.position.copy(pl.pos).addScaledVector(dir, 30);
-    const mine = (o) => o.layers.set(OWN), back = (o) => o.layers.set(0), ride = pl.riding && pl.ride ? pl.ride.mesh.root : null;
+    const mine = (o) => o.layers.set(OWN), craft = (o) => o.layers.set(CRAFT), back = (o) => o.layers.set(0), ride = pl.riding && pl.ride ? pl.ride.mesh.root : null;
     pl.model.root.traverse(mine);
     if (this.ownRide && this.ownRide !== ride) this.ownRide.traverse(back);
-    if (ride) ride.traverse(mine);
+    if (ride) ride.traverse(craft);
     this.ownRide = ride;
     // and whoever rides along: the other map is only redrawn every few frames, and on something fast his shadow fell behind him and caught up again
     const m = this.mate && this.mate.model.root, along = ride && this.mate.seat === pl.ride ? m : null, swap = (o, a, b) => o.traverse((q) => { if (q.layers.mask === 1 << a) q.layers.set(b); });
-    if (along) swap(along, 0, OWN); else if (this.ownMate) swap(this.ownMate, OWN, 0);
+    if (along) swap(along, 0, CRAFT); else if (this.ownMate) swap(this.ownMate, CRAFT, 0);
     this.ownMate = along;
   }
 

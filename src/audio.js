@@ -14,6 +14,7 @@ const SFX = {
   alarm: ['alarm'],
   c4_beep: ['c4_beep'], c4_key: ['c4_key0', 'c4_key1', 'c4_key2', 'c4_key3'], c4_switch: ['c4_switch'], c4_pouch: ['c4_pouch'], // a real timer, its keys and an arming switch (CC0: scripts/cut_charge.py)
   lock_bite: ['lock_bite0', 'lock_bite1'], lock_strain: ['lock_strain0', 'lock_strain1'], lock_snap: ['lock_snap'], lock_drop: ['lock_drop'], // bolt cutters on a real padlock (CC0: scripts/cut_lock.py)
+  velcro: ['velcro'], // the flap of the plate carrier torn open (CC0: scripts/cut_velcro.py)
   tap: ['tap0', 'tap1', 'tap2', 'tap3', 'tap4', 'tap5'], // fingertips on a phone screen (CC0)
   magout: ['magout'], magin: ['magin'], seat: ['seat'], chback: ['chback'], chfwd: ['chfwd'], boltback: ['boltback'], boltfwd: ['boltfwd'],
   explosion: ['explosion'], explosion_far: ['explosion_far'],
@@ -654,7 +655,7 @@ export class Audio {
       return;
     }
     if (id.startsWith('e_')) id = id === 'e_smgx' ? 'smg' : id === 'e_rifle' ? 'sniper' : 'ar'; // (not loaded yet)
-    if (isPlayer && suppressed && this.has(key)) { this._sample(key, node, t, 0.9, { vary: 0.012 }); return; } // his own: recorded through a suppressor, so just as they are
+    if (isPlayer && suppressed && this.has(key)) { this._sample(key, node, t, this.sunk ? 1.9 : 0.9, { vary: 0.012 }); return; } // (under water: a thump) his own: recorded through a suppressor, so just as they are
     if (friend && this.has(key)) { this._sample(key, node, t, 1.1, { vary: 0.012, lp: Math.max(3000, 16000 - d * 120) }); return; } // and so is his teammate's
     if (this.has(key)) {
       const lp = isPlayer ? 0 : Math.max(1400, 17000 - d * 55);
@@ -753,6 +754,7 @@ export class Audio {
     [880, 1100, 1320, 1760].forEach((f, i) => this._tone(node, t + i * 0.06, 0.25, f, f, 0.12));
   }
   heal() { if (this.ctx) { const t = this.ctx.currentTime; this._tone(this.master, t, 0.3, 500, 900, 0.15); } }
+  velcro() { if (this.ctx) this._sample('velcro', this.master, this.ctx.currentTime, 0.6, { vary: 0.05 }); }
   cloth() { if (this.ctx) this._noise(this.master, this.ctx.currentTime, 0.2, 2400 + Math.random() * 800, 0.8, 0.1); }
   gulp() { if (this.ctx) { const t = this.ctx.currentTime; this._tone(this.master, t, 0.09, 190, 90, 0.3); this._tone(this.master, t + 0.08, 0.08, 120, 210, 0.16); } }
   jump() { if (this.ctx) this._noise(this.master, this.ctx.currentTime, 0.06, 500, 1, 0.15); }

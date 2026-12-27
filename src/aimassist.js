@@ -56,7 +56,7 @@ export class AimAssist {
     const g = this.g, cp = Math.cos(pitch);
     let best = null, bestK = 1;
     for (const b of g.bots) {
-      if (!b.alive || b.mode !== 'ground' || b.reserve || (b === this.left && g.time < this.leftUntil)) continue;
+      if (!b.alive || b.mode !== 'ground' || b.reserve || g.player.under && b.pos.y + 1 > g.player.level || (b === this.left && g.time < this.leftUntil)) continue;
       b.chest(_v);
       const x = _v.x - eye.x, y = _v.y - eye.y, z = _v.z - eye.z, h = Math.hypot(x, z), d = Math.hypot(h, y);
       if (d > (glass ? GLASS.range : AA.range) || d < 0.8) continue;
@@ -106,7 +106,7 @@ export class AimAssist {
 
   assist(pl, dt, turnYaw, turnPitch) {
     const g = this.g, held = pl.held && pl.held(), gun = !!held && held.kind === 'weapon';
-    const able = this.on && gun && pl.alive && pl.mode === 'ground' && !pl.riding && !g.recon.drone.on && !g.hud.mapOpen;
+    const able = this.on && gun && pl.alive && pl.mode === 'ground' && (!pl.riding || pl.aboard) && !g.recon.drone.on && !g.hud.mapOpen;
     const ads = able && pl.fp, over = able && !ads && pl.overShoulder, hip = over && g.time < pl.upTill, soft = over && !hip, mode = ads ? 2 : hip ? 1 : 0;
     const rising = mode > this.was; if (mode !== this.was) this.bot = null; this.was = mode; // (seen from another place: nothing to follow yet)
     if (rising && g.time - this.settleAt > AA.settleCd) { this.settleT = this.settleLen = hip ? AA.snapT : AA.settleT; this.settleAt = g.time; }

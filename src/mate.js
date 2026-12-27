@@ -530,10 +530,10 @@ export class Mate extends Actor {
         this.trail.length = 0; this.prone = this.wantCrouch = this.aiming = false; this.go = { x: b.pos.x, z: b.pos.z, speed: 7.5, direct: true }; this.face = null; this.state = 'combat'; this.climb = this.vault = null;
         this.step(dt); this.pose(dt); return true;
       }
-      this.seat = b; this.setHeld(null); this.climb = this.vault = null; this.prone = this.crouch = false; this.trail.length = 0; this.marks.length = 0;
+      this.seat = b; if (b.boat) this.setHeld('rifle', this.weapon); else this.setHeld(null); this.climb = this.vault = null; this.prone = this.crouch = false; this.trail.length = 0; this.marks.length = 0;
     }
     this.pos.copy(b.pos); this.vel.copy(b.vel); this.yaw = b.yaw; this.onGround = true; this.look = 0;
-    s.riding = true; s.steer = 0; s.weapon = 'none'; s.seat = b.mesh.turret ? 'gun' : b.boat ? 'crew' : b.heli || b.car ? 'pass' : null; if (b.mesh.turret) this.gunner(dt, b); s.climb = null; s.vault = null; s.prone = false; s.sprint = false; s.ready = 0; this.recoil = 0;
+    s.riding = true; s.steer = 0; s.weapon = b.boat ? 'rifle' : 'none'; if (b.boat) s.equip = 1; s.seat = b.mesh.turret ? 'gun' : b.boat ? 'crew' : b.heli || b.car ? 'pass' : null; if (b.mesh.turret) this.gunner(dt, b); s.climb = null; s.vault = null; s.prone = false; s.sprint = false; s.ready = 0; this.recoil = 0;
     this.model.root.visible = true; this.updateModel(dt);
     const cab = b.mesh.cab;
     if (b.heli) { const q = b.mesh.seat; q.updateWorldMatrix(true, false); _m.copy(q.matrixWorld).multiply(_off.makeTranslation(-2 * q.position.x, 0, 0)); _m.decompose(this.model.root.position, this.model.root.quaternion, _sc); this.model.body.rotation.set(0, 0, 0); }

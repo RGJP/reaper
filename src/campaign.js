@@ -858,8 +858,8 @@ export class Campaign {
       } else if (job.t.kind === 'rescue') {
         g.audio.lock('snap', job.t.pos, 1.2); g.audio.lock('drop', job.t.pos, 0.9, 0.42); buzz([35, 60, 15], { pri: 2 }); this.finish(job.t);
       } else {
-        for (const s of job.b.group.members) if (s.alive) g.recon.mark(s);
-        this.finish(job.t); g.hud.toast(job.b.poi.port ? 'Data logs downloaded' : job.b.poi.lab ? 'Trial records copied. Enemy positions marked' : job.b.poi.sea ? 'Production data downloaded. Enemy positions marked' : 'Enemy positions downloaded');
+        const keys = job.b.tasks.some((t) => t.kind === 'relay'); if (keys) for (const s of job.b.group.members) if (s.alive) g.recon.mark(s); // (with their radio keys one hears where they all are; no other file says where a guard is standing)
+        this.finish(job.t); { const [, how, what] = /^(Copy|Download) (?:the )?(.*)$/.exec(job.t.label) || [0, 'Copy', 'files']; g.hud.toast(`${what[0].toUpperCase()}${what.slice(1)} ${how === 'Copy' ? 'copied' : 'downloaded'}${keys ? '. Their radio gives their positions away' : ''}`); }
       }
     }
     return true;
@@ -1332,7 +1332,7 @@ export class Campaign {
     return `<em class="tag">${OP} // ${s.tag}</em><h3>${b.name}</h3>${this.briefHTML(b)}${foot}`;
   }
   briefHTML(b) {
-    const now = (t) => { const n = t.done ? '' : t.armed ? 'charge set' : t.note || (t.after && !t.after.done ? 'after the keys' : ''); return n ? ` <em>${n}</em>` : ''; }; // where it stands
+    const now = (t) => { const n = t.done ? '' : t.armed ? 'charge set' : t.note || (t.after && !t.after.done ? `first: ${t.after.label[0].toLowerCase()}${t.after.label.slice(1)}` : ''); return n ? ` <em>${n}</em>` : ''; }; // where it stands
     const s = site(b.name), tasks = lines(b.name, b.tasks).map((l) => `<li class="${l.done ? 'done' : ''}"><b>${l.label}${l.of > 1 ? ` (${l.n} of ${l.of})` : now(l.t)}</b>${l.why}</li>`).join('');
     return `<h5>Situation</h5><p>${s.sit}</p>${s.gain ? `<h5>What it changes</h5><p>${s.gain}</p>` : ''}${this.approachHTML(b)}<h5>Objectives</h5><ul>${tasks}</ul><p class="sign">${HANDLER}: ${s.word}</p>`;
   }

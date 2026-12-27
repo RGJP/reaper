@@ -136,10 +136,10 @@ export class HUD {
     // over the item bar, side by side: a red tag while he is hurt at all, until a dressing goes on; an orange one while a plate is broken
     if (!this.el.bleed) { this.el.bleed = document.createElement('div'); this.el.bleed.id = 'bleed'; this.el.plate = document.createElement('div'); this.el.plate.id = 'plate'; const t = document.createElement('div'); t.id = 'tags'; t.append(this.el.bleed, this.el.plate); document.getElementById('vitals').appendChild(t); }
     // (they are the buttons too: tapped or held, or with U and I, it goes on, and the tag fills as it does)
-    const can = pl.canDress(), on = pl.dressing === 'bandage' && pl.useT > 0, bl = !pl.hurt ? '' : on ? 'APPLYING BANDAGE' : `INJURED${can ? ` <i>press ${TOUCH ? '' : '<b>U</b> '}to apply bandage</i> <em>${pl.dressings}</em>` : pl.dressings ? '' : ' <i>no bandages left</i>'}`;
+    const can = pl.canDress(), on = pl.dressing === 'bandage' && pl.useT > 0, bl = !pl.hurt || !(pl.dressings || on) ? '' : on ? 'APPLYING BANDAGE' : `INJURED${can ? ` <i>press ${TOUCH ? '' : '<b>U</b> '}to apply bandage</i> <em>${pl.dressings}</em>` : ''}`;
     setHTML(this.el.bleed, bl); setStyle(this.el.bleed, 'display', bl ? 'block' : 'none');
     this.el.bleed.classList.toggle('can', can); this.el.bleed.classList.toggle('on', on); if (bl) this.el.bleed.style.setProperty('--k', `${on ? Math.min(100, pl.useT / HEALS.bandage.time * 100).toFixed(1) : 0}%`);
-    const put = pl.canPlate(), going = pl.dressing === 'shield_s' && pl.useT > 0, pt = !pl.cracked ? '' : going ? 'REPLACING PLATE' : `BROKEN PLATE${put ? ` <i>press ${TOUCH ? '' : '<b>I</b> '}to replace</i> <em>${pl.plates}</em>` : pl.plates ? '' : ' <i>no plates left</i>'}`;
+    const put = pl.canPlate(), going = pl.dressing === 'shield_s' && pl.useT > 0, pt = !pl.cracked || !(pl.plates || going) ? '' : going ? 'REPLACING PLATE' : `BROKEN PLATE${put ? ` <i>press ${TOUCH ? '' : '<b>I</b> '}to replace</i> <em>${pl.plates}</em>` : ''}`; // (nothing to put it right with: nothing said)
     setHTML(this.el.plate, pt); setStyle(this.el.plate, 'display', pt ? 'block' : 'none');
     this.el.plate.classList.toggle('can', put); this.el.plate.classList.toggle('on', going); if (pt) this.el.plate.style.setProperty('--k', `${going ? Math.min(100, pl.useT / HEALS.shield_s.time * 100).toFixed(1) : 0}%`);
 
@@ -150,12 +150,12 @@ export class HUD {
     const bikeTxt = pl.bikeCd > 0 ? `<b>B</b> Motorbike <i>${Math.ceil(pl.bikeCd)}s</i>` : '<b>B</b> Motorbike';
     setHTML(this.el.bikeAb, bikeTxt);
     this.el.bikeAb.classList.toggle('ready', pl.bikeCd <= 0);
-    if (pl.riding) {
+    if (pl.riding && !(pl.aboard && held && held.kind === 'weapon' && g.time - (pl.mountedAt || 0) > 5)) {
       setHTML(this.el.ammo, `${pl.ride.heli ? '' : `<span class="mag">${Math.round(Math.abs(pl.ride.speed) * 3.6)}</span><span class="res">km/h</span>`}<div class="wname">${pl.ride.heli ? (TOUCH ? '' : 'MH-6 Little Bird · Space climb · C descend') : TOUCH ? `${pl.ride.name} · stick out to boost · ▲ brake` : `${pl.ride.name} · Shift boost · Space brake`}</div>`);
     } else if (held && held.kind === 'weapon') {
       const low = held.mag <= Math.ceil(WEAPONS[held.id].mag * 0.25) ? ' low' : '';
       const fm = `<em class="fm">${CALIBRES[WEAPONS[held.id].cal].name}${WEAPONS[held.id].auto ? ' · ' + (held.semi ? 'SEMI' : 'AUTO') : ''}</em>`;
-      setHTML(this.el.ammo, `<span class="mag${low}">${held.mag}</span><span class="res">/ ${pl.res[WEAPONS[held.id].cal]}</span><div class="wname" style="color:${RARITY[0].color}">${itemName(held)} ${fm}</div>`);
+      setHTML(this.el.ammo, `<span class="mag${low}">${held.mag}</span><span class="res">/ ${pl.res[WEAPONS[held.id].cal]}</span><div class="wname" style="color:${RARITY[0].color}">${itemName(held)} ${fm}</div>${pl.aboard ? `<div class="wname">${Math.round(Math.abs(pl.ride.speed) * 3.6)} km/h</div>` : ""}`);
     } else if (held && held.id === 'c4') {
       const n = g.campaign.c4.count; setHTML(this.el.ammo, `<span class="mag">${pl.c4s}</span><div class="wname">C4 · ${n ? `${n} planted` : 'sticks to anything'}</div>`);
     } else if (held && held.kind === 'throw') {
