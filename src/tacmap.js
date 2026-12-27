@@ -277,7 +277,7 @@ export class TacMap {
     const me = g.player, mx = X(me.pos.x), my = Y(me.pos.z);
     // the active mission from afar, and each task left to do at the site he is at.
     if (lit && me.alive) {
-      const there = focus && C.dist(focus) < focus.poi.half + 25, marks = there ? focus.tasks.filter((k) => !k.done).map((k) => (k.kind === 'boss' ? focus.boss : k.pos)) : [lit.poi];
+      const there = focus && C.dist(focus) < focus.poi.half + 25, marks = there ? focus.tasks.filter((k) => !k.done).map((k) => (k.kind === 'boss' ? focus.boss : k.goal || k.pos)) : [lit.poi];
       if (there && cur && cur !== focus) marks.push(cur.poi);
       for (const p of marks) {
         if (!p) continue; const lv = this.storey(p, me.pos), q = rim(X(p.x), Y(p.z), full ? 16 : 9), r = lv ? (full ? 10 : 7) : full ? 4.5 : 2.5; // (a small plain orange dot, with a thin dark edge to stand out on any ground)

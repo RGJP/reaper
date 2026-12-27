@@ -1019,7 +1019,7 @@ export class Player extends Actor {
     if (this.useT > 0) speed = Math.min(speed, SPEED.heal);
     if (this.drag) speed = Math.min(speed, DRAG.walk); // hauling a dead weight
     if (this.hostage) speed = this.hostage.t < HOLD.seize || this.hostage.ko >= 0 ? 0 : Math.min(speed, HOLD.walk);
-    if (this.task) speed = this.task.kind === 'plant' || this.task.kind === 'tag' ? 0 : Math.min(speed, SPEED.heal);
+    if (this.task) speed = this.task.kind === 'plant' || this.task.kind === 'tag' || this.task.kind === 'case' ? 0 : Math.min(speed, SPEED.heal);
     if (f < 0 && !this.sprinting) speed *= 0.8;
     if (this.swimK > 0) speed = lerp(SPEED.jog * 0.5, (this.sprinting ? SWIM.hard : SWIM.easy) * surge(this.stroke), this.swimK);
     else if (inWater) speed *= lerp(0.85, 0.48, clamp((this.game.world.waterLevel(this.pos.x, this.pos.z, this.pos.y) - this.pos.y) / 1.1, 0, 1)); // the deeper, the heavier going
@@ -1099,7 +1099,7 @@ export class Player extends Actor {
     if (fighting || ((this.reloadT > 0 || this.useT > 0 || this.lean) && !away)) this.bodyYaw = dampAngle(was, this.yaw, snap ? 60 : 18, dt);
     else if (this.hostage) this.bodyYaw = this.hostage.ko < 0 ? dampAngle(was, this.yaw, 7, dt) : was; // (the man goes ahead of him, wherever he looks; pulled back, both go backwards)
     else if (this.rest && this.rest.sat) this.bodyYaw = dampAngle(was, this.yaw, 14, dt); // (sat square on the log, facing the fire)
-    else if ((this.under || this.animState.rim) && this.game.time - (this.workAt ?? -9) < 0.1) this.bodyYaw = dampAngle(was, this.workYaw, 6, dt);
+    else if ((this.under || this.animState.rim || (this.task && this.task.kind === 'case')) && this.game.time - (this.workAt ?? -9) < 0.1) this.bodyYaw = dampAngle(was, this.workYaw, 6, dt);
     else if (this.diving && hs < 0.7) this.bodyYaw = dampAngle(was, this.yaw, 3, dt);
     else if (hs > 0.6) this.bodyYaw = dampAngle(was, Math.atan2(-this.vel.x, -this.vel.z), this.prone ? 4 : this.swimming ? 3 : 9, dt);
     else if (Math.abs(angleWrap(this.yaw - was)) > 1.2) this.bodyYaw = dampAngle(was, this.yaw, 4, dt);

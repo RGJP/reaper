@@ -482,6 +482,7 @@ export class CharacterModel {
     if (captive) { hipsY = 0.47; hipsZ = 0.14; hipsRX = 0.12; hipsRY = 0; torsoRX = -0.22 + breath * 0.015; torsoRY = 0; torsoRZ = 0.04; headX = -0.4; }
     if (kneel) { const down = ease(0.62, 1.25, s.use.time) * (1 - ease(3.4, 3.72, s.use.time)); hipsY = 0.52 - 0.06 * down; hipsZ = 0.06; hipsRX = 0.05 - 0.13 * down; hipsRY = 0; torsoRX = -0.5 - 0.6 * down + breath * 0.01; // (right down over it, close enough to work the keys)
       torsoRY = 0; torsoRZ = 0; }
+    if (onFeet && !air && s.use && s.use.kind === 'case') { const l = ease(0, 0.4, s.use.time) * (1 - ease(3.7, 4.1, s.use.time)); torsoRX = lerp(torsoRX, -0.36, l); hipsRX = lerp(hipsRX, -0.08, l); hipsZ += 0.05 * l; hipsRY *= 1 - l; torsoRY *= 1 - l; torsoRZ *= 1 - l; } // (bent over what lies on the bench)
     const sit = onFeet && !air && s.use && s.use.kind === 'rest'; // sat on the ground, knees up, forearms on them
     if (sit) { hipsY = 0.2 + breath * 0.004; hipsZ = 0.2; hipsRX = 0.12; hipsRY = 0; hipsRZ = 0; torsoRX = -0.32 + breath * 0.02; torsoRY = 0; torsoRZ = 0; }
     if (sit && s.use.seat) { hipsY = 0.62 + breath * 0.004; hipsZ = 0.02; hipsRX = 0.02; torsoRX = -0.3 + breath * 0.02; } // on a log

@@ -26,6 +26,7 @@ import { buzz } from './haptics.js';
 import { Traffic } from './traffic.js';
 import { Prisoners } from './prisoners.js';
 import { TAPS } from './healanim.js';
+import { KIT } from './gear.js';
 import { Searchlights } from './airbase.js';
 import { OP, HANDLER, CHAIN, INTRO, site, label, lines } from './story.js';
 import { TOP, below, built, inDen, parted } from './hollow.js';
@@ -789,10 +790,10 @@ export class Campaign {
     for (const b of this.bases) {
       if (Math.hypot(b.poi.x - pl.pos.x, b.poi.z - pl.pos.z) > b.poi.half + 8) continue;
       for (const t of b.tasks) if (t.todo && !t.done) { for (const q of t.todo()) if (t.parts.some((o) => o.gone && o.pos === t.pos) || q.pos.distanceToSquared(pl.pos) < t.pos.distanceToSquared(pl.pos)) t.pos = q.pos; } else if (t.parts && !t.done && !t.armed) for (const q of t.parts) if (q.pos.distanceToSquared(pl.pos) < t.pos.distanceToSquared(pl.pos)) t.pos = q.pos; // (whichever of them he is at)
-      for (const t of b.tasks) if (!t.done && !t.armed && t.kind !== 'boss' && !(t.todo && !t.todo().length) && Math.hypot(t.pos.x - pl.pos.x, t.pos.z - pl.pos.z) < t.reach && Math.abs(t.pos.y - pl.pos.y) < 2.5 && (t.kind === 'rescue' || this.atHand(pl, t.pos, t.screen))) {
+      for (const t of b.tasks) if (!t.done && !t.armed && t.kind !== 'boss' && !(t.todo && !t.todo().length) && Math.hypot(t.pos.x - pl.pos.x, t.pos.z - pl.pos.z) < t.reach && Math.abs(t.pos.y - pl.pos.y) < 2.5 && !(t.kind === 'sample' && pl.pos.z < t.pos.z - 0.7) && (t.kind === 'rescue' || this.atHand(pl, t.pos, t.screen))) {
         // (at each site its objectives in the order that makes sense)
         if (t.after && !t.after.done) wait = `${t.after.label} first`;
-        else job = { t, b, label: t.plant ? 'Set the charge' : t.kind === 'rescue' ? 'Cut the padlock' : t.kind === 'track' ? 'Plant the tracker beacon' : t.kind === 'flood' ? 'Open the sea valve' : t.label, time: t.plant ? SET.time : t.kind === 'rescue' ? 2.6 : t.kind === 'track' ? 2.4 : t.kind === 'flood' ? 3 : 4 };
+        else job = { t, b, label: t.plant ? 'Set the charge' : t.kind === 'rescue' ? 'Cut the padlock' : t.kind === 'track' ? 'Plant the tracker beacon' : t.kind === 'flood' ? 'Open the sea valve' : t.label, time: t.plant ? SET.time : t.kind === 'rescue' ? 2.6 : t.kind === 'track' ? 2.4 : t.kind === 'flood' ? 3 : t.kind === 'sample' ? KIT.time : 4 };
       }
     }
     // a base's generator: cut its power (only while it is on)
@@ -809,9 +810,9 @@ export class Campaign {
       if (hunted) { this.hold = 0; this.holdTask = null; g.hud.prompt('Cannot rest: enemies are hunting you nearby'); return true; }
       job = { camp: c, label: c.cp ? 'Rest at the fire' : 'Rest at the bivouac', time: 2 };
     }
-    const tag = !!(job && job.t && job.t.kind === 'track'), wheel = !!(job && job.t && job.t.kind === 'flood'), cut = !!(job && job.t && job.t.kind === 'rescue'); // with the bolt cutters
+    const tag = !!(job && job.t && job.t.kind === 'track'), wheel = !!(job && job.t && job.t.kind === 'flood'), cut = !!(job && job.t && job.t.kind === 'rescue'), open = !!(job && job.t && job.t.kind === 'sample'); // with the bolt cutters; the case with the vials
     if (!job) { if (this.hold) g.hud.progress(null); this.hold = 0; this.holdTask = null; return false; }
-    if (job.t && !wheel && this.hold > 0) pl.task = { kind: job.t.plant ? 'plant' : cut ? 'cut' : tag ? 'tag' : 'phone', t: Math.min(1, this.hold / job.time), time: this.hold };
+    if (job.t && !wheel && this.hold > 0) pl.task = { kind: job.t.plant ? 'plant' : cut ? 'cut' : tag ? 'tag' : open ? 'case' : 'phone', t: Math.min(1, this.hold / job.time), time: this.hold, box: open ? g.world.lab.kit : null };
     g.hud.prompt(`<b>Hold E</b> ${job.label}`);
     if (!input.down('KeyE')) { if (this.hold) g.hud.progress(null); this.hold = 0; this.holdTask = null; return true; }
     if (!job.gen && !job.camp && !pl.kneelFor()) return true; // (off his belly first)
@@ -826,11 +827,12 @@ export class Campaign {
     }
     if (tag) for (const [x, k, v] of [[0.1, 'pouch', 0.7], [1.38, 'key', 1], [1.9, 'switch', 0.8], [2.1, 'beep', 0.35], [2.25, 'beep', 0.35]]) if (this.hold >= x && this.hold - dt < x) { g.audio.charge(k, pl.pos, v); buzz(k === 'key' ? 16 : 7, { kind: 'tap', pri: 0 }); }
     if (cut) for (const [x, k, v] of CUT) if (this.hold >= x && this.hold - dt < x) { g.audio.lock(k, job.t.pos, v); buzz(k === 'strain' ? 14 : 8, { kind: 'tap', pri: 0 }); } // the jaws set, shifted, the handles worked shut
+    if (open) { if (!g.world.lab.unpack(pl, this.hold, dt)) this.hold = Math.min(this.hold, 0.05); } // (squarely in front of it first)
     if (job.gen) { g.hud.progress(doing(job.label), this.hold / job.time); if (this.hold >= job.time) { this.hold = 0; g.hud.progress(null); this.cutPower(job.gen); } return true; }
     if (Math.floor(this.hold / 0.5) !== beat) job.camp ? g.audio.cloth() : null;
     if (wheel) { const q = job.t.todo().sort((a, b) => a.pos.distanceToSquared(pl.pos) - b.pos.distanceToSquared(pl.pos))[0]; if (q) { const k = 1 - Math.exp(-6 * dt); pl.pos.x += (q.pos.x - pl.pos.x) * k; pl.pos.z += (q.pos.z - pl.pos.z) * k; pl.vel.x = pl.vel.z = 0; g.world.lab.grip(pl, 'spin', q, q.top, true, q.yaw, 0.46, dt); } }
     if (wheel && Math.floor(this.hold / 0.6) !== Math.floor((this.hold - dt) / 0.6)) { g.audio.lock('strain', pl.pos, 0.9); buzz(14, { kind: 'tap', pri: 0 }); }
-    if (job.t && !job.t.plant && !cut && !tag && !wheel) { for (const a of TAPS) if (this.hold >= a && this.hold - dt < a) g.audio.phoneTap(); } // fingertips on the phone's screen
+    if (job.t && !job.t.plant && !cut && !tag && !wheel && !open) { for (const a of TAPS) if (this.hold >= a && this.hold - dt < a) g.audio.phoneTap(); } // fingertips on the phone's screen
     g.hud.progress(doing(job.label), this.hold / job.time);
     if (this.hold >= job.time) {
       this.hold = 0; g.hud.progress(null);
@@ -1367,7 +1369,8 @@ export class Campaign {
       _v.set(x, y, z).project(cam);
       const behind = _v.z > 1;
       if (!edge && (behind || Math.abs(_v.x) > 1 || Math.abs(_v.y) > 1)) { n--; return; }
-      let sx = behind ? -Math.sign(_v.x || 1) * 0.93 : clamp(_v.x, -0.93, 0.93), sy = behind ? -0.2 : clamp(_v.y, -0.7, 0.72);
+      const rise = behind ? clamp(Math.atan2(y - cam.position.y, Math.hypot(x - cam.position.x, z - cam.position.z)) / 0.9, -0.7, 0.72) : 0; // (behind him: as high at the edge as it lies above him or below)
+      let sx = behind ? -Math.sign(_v.x || 1) * 0.93 : clamp(_v.x, -0.93, 0.93), sy = behind ? rise : clamp(_v.y, -0.7, 0.72);
       style(e, 'display', 'block'); e.className = 'pin ' + cls;
       style(e, 'transform', `translate3d(${((sx * 0.5 + 0.5) * W).toFixed(0)}px,${((-sy * 0.5 + 0.5) * H).toFixed(0)}px,0)`);
       html(e.lastChild, text);
