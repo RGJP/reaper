@@ -149,7 +149,7 @@ export class Soldier extends Actor {
     let seen = false, showing = 0;
     if (pl.alive && pl.mode === 'ground' && !pl.under) {
       const dx = pl.pos.x - this.pos.x, dz = pl.pos.z - this.pos.z, fight = this.state === 'combat', flatD = Math.hypot(dx, dz), up = pl.pos.y - this.pos.y;
-      const aloft = (!!pl.chute || (pl.riding && pl.ride.heli && !pl.ride.landed)) && pl.pos.y - g.world.heightAt(pl.pos.x, pl.pos.z) > 3, d = aloft ? Math.hypot(flatD, up) : flatD;
+      const aloft = (!!pl.chute || (pl.riding && pl.ride.heli && !pl.ride.landed)) && pl.pos.y - g.world.floorAt(pl.pos.x, pl.pos.z, pl.pos.y) > 3, d = aloft ? Math.hypot(flatD, up) : flatD;
       const recent = g.time - this.attackedAt < 4, keen = fight ? 1 : this.prof.keen;
       // Men on watch look along the ground, not at the sky: somebody up there, on a canopy or in a helicopter, is only made
       // out low down and close by. Unless he is shooting, or they are in a fight with him already.

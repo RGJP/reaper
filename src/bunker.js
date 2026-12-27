@@ -80,7 +80,7 @@ export function buildBunker(k) {
     if (up) { ceiling(LOBBY.x0, LOBBY.x1, LOBBY.z0, LOBBY.z1, LOBBY.top); W.interiors.add({ x: X + cx, z: Z + cz, y: y0 + MID - 0.2, rot }, w, d, LOBBY.top - MID - 0.03, door, [], 'passage'); return { open: [], minX: X + x0, maxX: X + x1, minZ: Z + z0, maxZ: Z + z1, y0: y0 + MID - 1.2, top: y0 + LOBBY.top + 0.3, over: y0 + MID - 0.1, door: { x: X + 8.9, z: Z + 31, ox: 0, oz: -1, sx: 1, sz: 0, w: 1.2 }, poi: p, firm: true, deep: true }; }
     block(tunnel ? '#77766f' : use === 'toc' || use === 'signals' || use === 'command' ? '#7b7f7e' : '#86847b', x0, x1, FLOOR - 0.35, FLOOR, z0, z1); ceiling(x0 + 0.25, x1 - 0.25, z0 + 0.25, z1 - 0.25);
     W.interiors.add({ x: X + cx, z: Z + cz, y: y0 + FLOOR - 0.2, rot }, w, d, CEIL - FLOOR - 0.03, door, [], use);
-    const [ox, oz] = [[0, 1], [1, 0], [0, -1], [-1, 0]][rot], open = use === 'bay' ? [{ x: X + 6.4, y: y0 + FLOOR + 1.8, z: Z, area: 9, dir: 0 }] : x0 === 40.5 && z0 === 25 ? [{ x: X + 44.6, y: y0 + FLOOR + 1.7, z: Z + SEAWAY.z, area: 7, dir: 1 }] : [];
+    const [ox, oz] = [[0, 1], [1, 0], [0, -1], [-1, 0]][rot], open = use === 'bay' ? [{ x: X + 6.4, y: y0 + FLOOR + 1.8, z: Z, area: 0.4, dir: 0 }] /* (what daylight gets to the foot of a cutting ten metres deep is little) */ : x0 === 40.5 && z0 === 25 ? [{ x: X + 44.6, y: y0 + FLOOR + 1.7, z: Z + SEAWAY.z, area: 0.5, dir: 1 }] : [];
     return { open, minX: X + x0, maxX: X + x1, minZ: Z + z0, maxZ: Z + z1, y0: y0 + FLOOR - 1.2, top: y0 + CEIL + 0.3, door: { x: X + cx + ox * d / 2, z: Z + cz + oz * d / 2, ox, oz, sx: oz, sz: -ox, w: door }, poi: p, firm: true, deep: true };
   });
 
@@ -106,7 +106,6 @@ export function buildBunker(k) {
   // ---------------- what stands in it (the rest: interiors.js) ----------------
   const thing = (g, x, z, w, h, d, yaw = 0) => { put(g, x, z, yaw, FLOOR); const t = Math.abs(Math.sin(yaw)) > 0.5; return solid(x, z, t ? d : w, h, t ? w : d, FLOOR); };
   { const t = P.jeep(COL.tan, COL.tanDark); put(t, 12.6, -4.9, -N / 2, FLOOR); solid(12.6, -4.9, P.JEEP.l, P.JEEP.h, P.JEEP.w, FLOOR); }
-  { const s = (x, z, len, yaw) => { put(P.sandbags(len, 4), x, z, yaw, FLOOR); const t = Math.abs(Math.sin(yaw)) > 0.5; solid(x, z, t ? 0.5 : len, 1.0, t ? len : 0.5, FLOOR).surf = 'cloth'; }; s(16.4, 3.4, 2.6, N / 2); s(23.6, 27.5, 1.5, N / 2); s(42.75, -21.9, 1.3, 0); }
   const tx = 29.4, tz = -41.65; thing(P.console3(), tx, tz, 1.8, 1.1, 0.8);
   base.tasks.push({ kind: 'hack', label: 'Copy the war plans', pos: new THREE.Vector3(X + tx, y0 + FLOOR, Z + tz + 0.75), reach: 2.4, done: false, screen: { x: X + tx, y: y0 + FLOOR, z: Z + tz, yaw: 0 } });
   // the cargo: three lots of it to be tagged with a beacon each (beacons.js), and more of the same cases stood about
@@ -125,11 +124,11 @@ export function buildBunker(k) {
     for (let i = 0; i < n; i++) ph.add({ type: 'box', kind: 'static', surf: 'metal', keep: true, tread: true, minX: X + sx - 0.85, maxX: X + sx + 0.85, minY: y0 + foot + Math.max(0, up * (i + 1) / n - 0.7), maxY: y0 + foot + up * (i + 1) / n, minZ: Z + sz - run * (i + 1) / n, maxZ: Z + sz - run * i / n });
     ph.flight(X + sx - 0.85, X + sx + 0.85, Z + sz, run, y0 + foot, up, n); for (const s of [-1, 1]) for (let i = 0; i < 8; i++) solid(sx + s * 0.9, sz - run * (i + 0.5) / 8, 0.08, 1.0, run / 8, foot + up * (i + 0.5) / 8 + 0.1).banister = true;
   }
-  { // the landing: a rail along the drop, the space under the upper flight closed off, sandbags for the man who watches it
+  { // the landing: a rail along the drop, the space under the upper flight closed off, a man who watches it
     const g = grp(), rx = 10.0; for (const y of [0.55, 1.05]) P.box(g, COL.yellow, 0.05, 0.05, 5.1, rx, MID + y, 35.45); for (let i = 0; i < 5; i++) P.box(g, COL.yellow, 0.05, 1.05, 0.05, rx, MID + 0.525, 32.93 + i * 1.26); put(g, 0, 0); solid(rx, 35.45, 0.08, 1.08, 5.1, MID).surf = 'metal';
     block(HATCH, 7.95, 9.85, MID, MID + 1.2, 38.04, 38.12); for (const s of [-1, 1]) block(HATCH, sx + s * 0.9 - 0.02, sx + s * 0.9 + 0.02, MID, MID + 0.35, 38.12, 40.2, false);
     const { x0, x1, z0, z1 } = LOBBY; for (const [a, b, c, d] of [[x0, x1, z0, z0 + 0.012], [x0, x1, z1 - 0.012, z1], [x0, x0 + 0.012, z0 + 0.012, z1 - 0.012], [x1 - 0.012, x1, z0 + 0.012, z1 - 0.012]]) { block(BAND, a, b, MID, MID + 1.15, c, d, false); block(LINE, a, b, MID + 1.15, MID + 1.2, c, d, false); }
-    put(P.sandbags(1.5, 4), 11.8, 39.4, 0, MID); solid(11.8, 39.4, 1.5, 1.0, 0.5, MID).surf = 'cloth'; post(11.7, 40.6, 0.25, 'perch', MID);
+    post(11.7, 40.6, 0.25, 'perch', MID);
   }
   W.interiors.clear(X + sx, Z + 41.4, 1.3); W.interiors.clear(X + 11, Z + 40.6, 1.2); W.interiors.clear(X + 13, Z - 40.6, 1.5);
   const lx = 13, lz = -41.95; { const g = grp(); for (const s of [-1, 1]) P.box(g, COL.yellow, 0.05, -FLOOR + 1.0, 0.08, lx + s * 0.28, FLOOR + (-FLOOR + 1.0) / 2, lz); for (let y = FLOOR + 0.35; y < 0; y += 0.4) P.box(g, COL.steel, 0.56, 0.04, 0.04, lx, y, lz); put(g, 0, 0); }

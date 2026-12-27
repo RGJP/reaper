@@ -619,6 +619,8 @@ export class World {
     const f = (k) => (A[a + k] * (1 - tx) + A[b + k] * tx) * (1 - tz) + (A[c + k] * (1 - tx) + A[d + k] * tx) * tz;
     return out.setRGB(f(0), f(1), f(2));
   }
+  // the ground, or the yard over the bunker for who is up there (y): what is laid out along the ground follows that, not the bunker's floor
+  landAt(x, z, y) { if (this.decks) for (const d of this.decks) if (d.under && x > d.minX && x < d.maxX && z > d.minZ && z < d.maxZ && y > d.y - 0.9) return d.y; return this.heightAt(x, z); }
   heightAt(x, z) {
     if (x < -HALF || x > HALF || z < -HALF || z > HALF) { // out past the grid: the bed of the sea, going on down
       const gx = (x + HALF) / CS, gz = (z + HALF) / CS, i = Math.floor(gx), j = Math.floor(gz), u = gx - i, v = gz - j, p = this.nodeAt(i + 1, j), q = this.nodeAt(i, j + 1);

@@ -254,7 +254,7 @@ class Wheels extends Motorbike {
       if (riding && input.down('Space')) this.speed = damp(this.speed, 0, 4, dt); // hand brake
       this.speed = clamp(this.speed, -REVERSE, Math.max(cap, this.speed - 10 * dt));
       // gravity along the slope: slower uphill, faster downhill
-      const hHere = g.world.heightAt(this.pos.x, this.pos.z), hAhead = g.world.heightAt(this.pos.x + fwdX * 1.5, this.pos.z + fwdZ * 1.5);
+      const y0 = this.pos.y, hHere = g.world.floorAt(this.pos.x, this.pos.z, y0), hAhead = g.world.floorAt(this.pos.x + fwdX * 1.5, this.pos.z + fwdZ * 1.5, y0);
       this.speed -= clamp((hAhead - hHere) / 1.5, -1, 1) * GRAV * 0.55 * dt;
     }
     // steering is sharper at low speed and gentler when fast; it reverses when backing up
@@ -387,7 +387,7 @@ export class Car extends Wheels {
   pose(dt, sp, fwdX, fwdZ) {
     this.mesh.hull.userData.bits.visible = this.pos.distanceToSquared(this.game.camera.position) < NEAR * NEAR;
     const W = this.game.world, m = this.mesh, { x, y, z } = this.pos, rx = -fwdZ, rz = fwdX;
-    const at = (a, b) => { const h = W.heightAt(x + fwdX * a + rx * b, z + fwdZ * a + rz * b); return Math.abs(h - y) < 1.8 ? h : y; };
+    const at = (a, b) => { const h = W.floorAt(x + fwdX * a + rx * b, z + fwdZ * a + rz * b, y); return Math.abs(h - y) < 1.8 ? h : y; };
     const tilt = this.onGround ? Math.atan2((at(1.6, 0.9) + at(1.6, -0.9) - at(-1.6, 0.9) - at(-1.6, -0.9)) / 2, 3.2) : clamp(this.vel.y * 0.02, -0.25, 0.25);
     const roll = this.onGround ? Math.atan2((at(1.6, 0.9) + at(-1.6, 0.9) - at(1.6, -0.9) - at(-1.6, -0.9)) / 2, 1.8) : 0;
     this.tilt = damp(this.tilt, tilt, 8, dt);

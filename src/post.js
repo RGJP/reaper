@@ -147,10 +147,9 @@ export class Post {
   }
   // the hour's grade: warm low sun, a cool blue night, a clean neutral midday
   grade(tod, snow = 0, look = null) {
-    const u = this.fin.uniforms, h = tod ? tod.hour ?? 12 : 12, night = tod && tod.night;
+    const u = this.fin.uniforms, h = tod ? tod.hour ?? 12 : 12, n = (tod && tod.dark) || 0, mix = (a, b) => a + (b - a) * n; // (n: how far into the night)
     const low = Math.max(0, 1 - Math.abs(Math.min(Math.abs(h - 7), Math.abs(h - 18.5))) / 2.5); // near sunrise or sunset
-    if (night) { u.uGain.value.set(0.92, 0.98, 1.1); u.uLift.value.set(0.0, 0.004, 0.012); u.uSat.value = 0.95; }
-    else { u.uGain.value.set(1 + 0.08 * low, 1 + 0.01 * low, 1 - 0.07 * low - 0.02 * snow); u.uLift.value.set(0.0, 0.003, 0.008 + 0.006 * snow); u.uSat.value = 1.06 - 0.04 * snow; }
+    u.uGain.value.set(mix(1 + 0.08 * low, 0.92), mix(1 + 0.01 * low, 0.98), mix(1 - 0.07 * low - 0.02 * snow, 1.1)); u.uLift.value.set(0.0, mix(0.003, 0.004), mix(0.008 + 0.006 * snow, 0.012)); u.uSat.value = mix(1.06 - 0.04 * snow, 0.95);
     if (this.goggles) { u.uGain.value.set(1, 1, 1); u.uLift.value.set(0, 0, 0); u.uSat.value = 1; u.uVig.value = 0; return; }
     u.uVig.value = (look && look.vig) || 0.32;
     if (look) { u.uSat.value = look.sat; if (look.gain) u.uGain.value.set(...look.gain); if (look.lift) u.uLift.value.set(...look.lift); } // (the start screen and the opening: stage.js)

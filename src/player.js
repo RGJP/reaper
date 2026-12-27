@@ -299,7 +299,7 @@ export class Player extends Actor {
     if (this.drag) this.dropBody(); this.letGo(); g.recon.recall(); endSwim(this); if (this.canopy) this.canopy.drop = undefined;
     this.finisher = this.climb = this.vault = this.rest = this.task = null; this.coinAim = this.fragAim = false; this.reloadT = this.useT = this.adsT = this.touchT = 0;
     // (a roof will do to land on; not a tree, a rock or the top of a wall: then it is the open ground right beside it)
-    const c = P.blockedAt(x, z, W.heightAt(x, z), 0.4); if (c && (c.type !== 'box' || Math.min(c.maxX - c.minX, c.maxZ - c.minZ) < 1.5)) ({ x, z } = g.campaign.openGround({ x, z }));
+    const c = P.blockedAt(x, z, W.floorAt(x, z), 0.4); if (c && (c.type !== 'box' || Math.min(c.maxX - c.minX, c.maxZ - c.minZ) < 1.5)) ({ x, z } = g.campaign.openGround({ x, z }));
     // straight over the very spot, to the metre: where he asked to be is where the map shows him, and where he lands
     this.dropTo = { x, z }; this.pos.set(x, Math.max(P.groundAt(x, z, 1e4), W.waterLevel(x, z)) + 200, z); this.yaw = this.bodyYaw = this.chuteYaw = Math.atan2(x, z); this.vel.set(0, -5, 0);
     this.pitch = -0.35; // (looking inland, and down)
@@ -408,7 +408,7 @@ export class Player extends Actor {
     if (b.heli || b.car || b.boat) b.seatRider(this.model, this.animState); else placeRider(b, this.model);
     this.updateCamera(dt);
     if (input.hit('KeyE')) {
-      if (b.heli && !b.landed && b.pos.y - g.world.heightAt(b.pos.x, b.pos.z) > 2) this.bail();
+      if (b.heli && !b.landed && b.pos.y - g.world.floorAt(b.pos.x, b.pos.z, b.pos.y) > 2) this.bail();
       else this.dismount(); // at speed too: bailing out of a bike or a car is allowed
     }
   }
@@ -993,7 +993,7 @@ export class Player extends Actor {
     if (this.landT > 0) speed *= 0.45;
     if (this.touchT > 0) speed = 0; // still taking the parachute landing
     if (moving && this.onGround) { // hills are work
-      const W = this.game.world, rise = W.heightAt(this.pos.x + mx, this.pos.z + mz) - W.heightAt(this.pos.x, this.pos.z);
+      const W = this.game.world, y = this.pos.y, rise = W.floorAt(this.pos.x + mx, this.pos.z + mz, y) - W.floorAt(this.pos.x, this.pos.z, y); // (of what he walks on: not of the ground under a quay, or under the bunker's roof)
       speed *= clamp(1 - rise * 0.35, 0.62, 1.06);
     }
     const dx = (moving ? mx * speed : 0) - this.vel.x, dz = (moving ? mz * speed : 0) - this.vel.z, d = Math.hypot(dx, dz);

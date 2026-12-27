@@ -516,12 +516,12 @@ class Game {
     this.sunDir.set(...t.dir).normalize(); this.sun.color.set(t.sun); this.sun.intensity = t.si * wx.sun;
     this.hemi.color.set(t.sky); (this.hemiCol || (this.hemiCol = new THREE.Color())).copy(this.hemi.color); this.hemi.groundColor.set(t.ground); this.hemi.intensity = this.hemiBase = t.hi * wx.hemi; this.world.skyUniforms.uCover.value = wx.cover;
     this.airSun = this.sun.color.clone(); this.airSky = this.hemi.color.clone(); this.airGround = this.hemi.groundColor.clone(); // (as they are above water: underwater.js tints them)
-    const u = this.world.skyUniforms; u.sunDir.value.copy(this.sunDir); u.uMoon.value = t.night ? 1 : 0; u.uDisc.value = t.bare ? 0 : 1; // (bare: moonlight, but the moon itself out of the picture)
+    const u = this.world.skyUniforms; u.sunDir.value.copy(this.sunDir); u.uMoon.value = 1 - smoothstep(0.3, 0.6, t.light ?? 1); // (it comes out as the light goes)
+     u.uDisc.value = t.bare ? 0 : 1; // (bare: moonlight, but the moon itself out of the picture)
     u.top.value.set(t.top); u.mid.value.set(t.mid);
     { const k = 1.6 * (t.light ?? 1) ** 1.5 * (1 - smoothstep(0.05, 0.6, wx.cover || 0)), m = 1 - (t.light ?? 1); u.uGlint.value.setRGB(k * (1 - 0.3 * m), k * (0.9 - 0.08 * m), k * (0.7 + 0.3 * m)); } // no sun or moon on the water through a closed sky
     this.exposure = t.exp * (wx.exp || 1); this.setOptic(this.optic); this.sun.shadow.needsUpdate = true;
     this.windowsLit(); // lit windows after dark
-    if (this.optic === 'thermal' && this.player) { const s = this.world.biomeAt(this.player.pos.x, this.player.pos.z)[1] || 0; if (Math.abs(s - (this.thSnow || 0)) > 0.05) this.setOptic('thermal'); }
     const light = (t.light ?? 1) * (wx.cover ? 1 - wx.cover * 0.3 : 1); u.uLight.value = light; this.weather.setLight(light); this.effects.light = light;
     if (!night && t.night && this.state === 'play' && this.hud) this.hud.toast(TOUCH ? 'Night falls. Goggles button: tap for night vision, again for thermal' : 'Night falls. Press L for night vision, again for thermal', 6);
   }
@@ -533,7 +533,7 @@ class Game {
     const on = !!(this.tod && this.tod.night) && this.optic !== 'thermal'; const M = this.world.mats;
     M.winWarm.visible = M.winCool.visible = false;
     for (const m of [M.winHaloWarm, M.winHaloCool]) { m.visible = on; m.opacity = 0.16; }
-    const t = this.tod, th = this.optic === 'thermal'; roomU.uLampOn.value = on ? 1 : 0; roomU.uLampLow.value = th || !t ? 0 : t.night ? 1.2 : 1.9; glassU.value = th || !t ? 1 : 0.15 + 0.85 * Math.min(1, t.light ?? 1);
+    const t = this.tod, th = this.optic === 'thermal'; roomU.uLampOn.value = on ? 1 : 0; roomU.uLampLow.value = th || !t ? 0 : lerp(1.9, 1.2, this.darkness); roomU.uDeep.value = 0.2 / Math.max(0.02, (this.hemiBase || 1) * (0.21 * this.hemi.color.r + 0.72 * this.hemi.color.g + 0.07 * this.hemi.color.b)); glassU.value = th || !t ? 1 : 0.15 + 0.85 * Math.min(1, t.light ?? 1);
     roomU.uDayIn.value.set(t ? t.sky : '#cfe0f0').lerp(_ca.set(t ? t.sun : '#fff1d6'), 0.62).multiplyScalar(th || !t ? 0 : 1.7 * (t.light ?? 1) * (this.wx ? 0.45 + 0.55 * this.wx.sun : 1)); // what comes in at the windows
   }
   // The campaign's clock, in hours: 20 minutes of play make a day. It begins at 1500: some four minutes of daylight, then night.
@@ -554,33 +554,44 @@ class Game {
   // worth it at night) and a white-hot thermal sight (bodies glow, the land a cool grey, the sky black).
   // Switched from the player (see player.js).
   setOptic(mode = 'off') {
-    this.optic = mode; this.nvg = mode === 'nvg';
-    const th = mode === 'thermal', night = !!(this.tod && this.tod.night);
+    const fresh = mode !== this.optic; this.optic = mode; this.nvg = mode === 'nvg'; // (fresh: just switched on, and not only the hour or the weather that has moved on)
+    const th = mode === 'thermal';
     // snow is ice cold: through the thermal sight a snowfield goes near black, so the men (drawn at a fixed
     // white-hot, see body.js) stand out against it; the snow weight where the player is sets how far
-    const p = this.player && this.player.pos, snow = th && p ? this.world.biomeAt(p.x, p.z)[1] || 0 : 0;
-    this.thSnow = snow;
-    this.nvGain = this.nvWant(); this.opticLight();
+    if (fresh) { this.thSnow = this.snowHere(); this.darkNow = this.darkHere(); this.nvGain = this.nvWant(); } this.opticLight();
     this.post.look(mode); this.postT = 0;
     HEAT.value = th ? 1 : 0;
     for (const m of LIGHT_MATS) m.visible = !th; this.windowsLit();
     if (this.world.skyUniforms) this.world.skyUniforms.uThermal.value = th ? 1 : 0;
     const el = document.getElementById('nvg'); el.classList.toggle('on', mode !== 'off'); el.classList.toggle('thermal', th);
   }
+  snowHere() { const p = this.player && this.player.pos; return p ? this.world.biomeAt(p.x, p.z)[1] || 0 : 0; }
+  // How dark the hour is: 0 in daylight, 1 at night. As the goggles' gain goes by it, their picture stays as bright as it is while the
+  // light fades: a tenth of the light left, ten times the gain.
+  get darkness() { return clamp(-Math.log10(Math.max(0.1, (this.tod && this.tod.light) ?? 1)), 0, 1); }
+  darkHere() { return this.player && this.player.pos && this.world.below(this.player.pos) ? 0.73 : this.darkness; } // (down in the bunker the hour makes no difference)
+  // Automatic gain: in the time it takes a real pair, and as much of it up as down, never at a stroke.
+  autoGain(dt) {
+    if (this.nvg) this.nvGain = Math.exp(damp(Math.log(this.nvGain), Math.log(this.nvWant()), 1.8, dt));
+    else { this.darkNow = damp(this.darkNow ?? this.darkness, this.darkHere(), 1.8, dt); this.thSnow = damp(this.thSnow || 0, this.snowHere(), 1.8, dt); }
+  }
   // The tubes turn themselves up where there is less to see by: under cloud, out over dark water, and most of all down in it.
   // By day they turn themselves right down: a little brighter than the bare eye sees, not a white sheet.
   nvWant() {
-    const p = this.player, cover = (this.wx && this.wx.cover) || 0; if (!this.tod || !(p && p.pos ? this.world.dim(p.pos, this) : this.tod.night)) return p && p.under ? lerp(0.24, 0.7, clamp((p.level - p.pos.y) / 30, 0, 1)) : 0.2 + 0.06 * cover; if (!p || !p.pos) return 1;
-    if (p.under) return lerp(4, 13, Math.sqrt(clamp((p.level - p.pos.y) / 14, 0, 1)));
-    return (1.9 + 1.1 * cover) * lerp(1, 1.7, smoothstep(6, -10, this.world.coastAt(p.pos.x, p.pos.z)));
+    const p = this.player, cover = (this.wx && this.wx.cover) || 0, at = p && p.pos, deep = at && p.under ? p.level - at.y : 0;
+    if (at && this.tod && this.world.below(at)) return this.world.dim(at, this) ? 6 / (1 + 120 * this.world.rooms.spill(at) * (this.tod.light ?? 1)) : 0.2; // (down in the bunker it goes by the lamps, and by the day at its doors)
+    const n = this.tod ? this.darkness : 0;
+    const day = at && p.under ? lerp(0.24, 0.7, clamp(deep / 30, 0, 1)) : 0.2 + 0.06 * cover;
+    const dark = !at ? 1 : p.under ? lerp(4, 13, Math.sqrt(clamp(deep / 14, 0, 1))) : (1.9 + 1.1 * cover) * lerp(1, 1.7, smoothstep(6, -10, this.world.coastAt(at.x, at.z)));
+    return day * (dark / day) ** n;
   }
   // How bright the picture is drawn, and on top of that the gain he has dialled in himself: G- and G+, five steps either
   // way, kept apart for night vision and thermal. (A tap is a step; held, it runs on.)
   get gainKey() { return this.nvg ? 'gainNv' : 'gainTh'; }
   get gain() { return 1.27 ** (this.optic && this.optic !== 'off' ? this.settings[this.gainKey] || 0 : 0); }
   opticLight() {
-    const th = this.optic === 'thermal', night = !!(this.tod && this.tod.night);
-    const k = (this.nvg ? 7 * this.nvGain : th ? lerp(night ? 3.4 : 0.5, night ? 15 : 2.4, this.thIn || 0) * (1 - 0.72 * (this.thSnow || 0) * (1 - (this.thIn || 0))) : 1) * this.gain; AMP.value = SHARED ? k : 1; this.renderer.toneMappingExposure = (this.exposure || 1) * (SHARED ? 1 : k);
+    const th = this.optic === 'thermal', n = this.darkNow ?? 0;
+    const k = (this.nvg ? 7 * this.nvGain : th ? (0.5 * 6.8 ** n) ** (1 - (this.thIn || 0)) * (2.4 * 6.25 ** n) ** (this.thIn || 0) * (1 - 0.72 * (this.thSnow || 0) * (1 - (this.thIn || 0))) : 1) * this.gain; AMP.value = SHARED ? k : 1; this.renderer.toneMappingExposure = (this.exposure || 1) * (SHARED ? 1 : k);
   }
   dialGain(dt) {
     const I = this.input, up = I.down('BracketRight'), dn = I.down('BracketLeft'), hit = (I.hit('BracketRight') ? 1 : 0) - (I.hit('BracketLeft') ? 1 : 0);
@@ -889,7 +900,7 @@ class Game {
   postOn() {
     const on = !!(DIRECT || (this.quality && this.quality.post)) && (SHARED || (this.optic || 'off') === 'off') && this.settings.post !== false;
     this.post.on = on;
-    if (on && ((this.postT = (this.postT || 0) - 1) <= 0)) { this.postT = 30; const p = this.player && this.player.pos; this.post.grade({ hour: this.stage.on ? this.stage.hour : this.hourNow(), night: !!(this.tod && this.tod.night) }, p ? this.world.biomeAt(p.x, p.z)[1] || 0 : 0, this.stage.on ? this.stage.look : null); }
+    if (on && ((this.postT = (this.postT || 0) - 1) <= 0)) { this.postT = 30; const p = this.player && this.player.pos; this.post.grade({ hour: this.stage.on ? this.stage.hour : this.hourNow(), dark: this.tod ? 1 - smoothstep(0.3, 0.6, this.tod.light ?? 1) : 0 }, p ? this.world.biomeAt(p.x, p.z)[1] || 0 : 0, this.stage.on ? this.stage.look : null); }
   }
   frame(t) {
     const idle = this.state === 'play' && !this.input.locked, was = this.beat.last;
@@ -1023,11 +1034,11 @@ class Game {
     // a thermal sight sees no further than the eye: what is far off sinks into the same cold grey as the sky behind it
     if (this.optic === 'thermal') fog.color.setRGB(0.05, 0.05, 0.05);
     this.seeFar = fog.far; if (this.deep) this.deep.update(dt, this);
-    if (this.nvg) this.nvGain = damp(this.nvGain, this.nvWant(), 3, dt);
+    if (this.nvg || this.optic === 'thermal') this.autoGain(dt);
     // (a thermal sight set for sunlit ground shows a room as a black hole: under a roof it turns itself up, as it does at night)
     if (this.optic === 'thermal') {
       const e = this.player && !this.recon.drone.on ? this.player.pos : cam; // (his own place: the camera behind him may still be outside the door)
-      this.thIn = damp(this.thIn || 0, this.world.houses.some((h) => e.x > h.minX && e.x < h.maxX && e.z > h.minZ && e.z < h.maxZ && e.y > h.y0 && e.y < h.top - 1) ? 1 : 0, 4, dt);
+      this.thIn = damp(this.thIn || 0, this.world.houses.some((h) => e.x > h.minX && e.x < h.maxX && e.z > h.minZ && e.z < h.maxZ && e.y > h.y0 && e.y < h.top - 1) ? 1 : 0, 2.5, dt);
     }
     if (this.nvg || this.optic === 'thermal') this.opticLight();
     this.world.setSkyHorizon(fog.color);

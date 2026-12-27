@@ -290,11 +290,15 @@ export class ViewModel {
   // gun's own muzzle flash bring it back up. Night vision and thermal keep the full light they were tuned with.
   light(optic) {
     const g = this.g, t = g.tod || {};
-    const day = optic !== 'off' ? 1 : clamp(((t.light ?? 1) - 0.1) / 0.9, 0, 1), dark = 1 - day;
+    const day = optic !== 'off' ? 1 : clamp(((t.light ?? 1) - 0.1) / 0.9, 0, 1); let dark = 1 - day;
     let k = 0.16 + 0.84 * day; // moonlight is about a sixth of the daylight on the gun
     if (g.hemi && g.hemiBase !== undefined) k += Math.max(0, g.hemi.intensity - g.hemiBase) / 1.55 * dark; // parachute flares
     if (g.player.lit) k = Math.max(k, 0.16 + 0.4 * dark); // standing in a floodlight's pool
     if (dark > 0 && g.world.rooms) k = Math.max(k, 0.16 + 0.5 * dark * g.world.rooms.at(g.player.pos)); // in a lit room
+    // down in the bunker there is no day, only its lamps while they burn and what comes in at its doors (in: how far he is out of the daylight, so that it does not change at a stroke)
+    const p = g.player.pos, low = !!g.world.rooms && g.world.below(p); this.in = (this.in || 0) + ((low ? 1 : 0) - (this.in || 0)) * 0.07;
+    if (low) { const l = Math.min(1, 0.75 * g.world.rooms.at(p) + 0.7 * g.world.rooms.spill(p) * (t.light ?? 1)); this.lamps = (this.lamps ?? l) + (l - (this.lamps ?? l)) * 0.12; }
+    if (this.in > 0.01 && optic !== 'thermal') { k += ((optic === 'nvg' ? 0.2 + 0.5 * this.lamps : 0.05 + 0.6 * this.lamps) - k) * this.in; dark += (1 - dark) * this.in; }
     k = Math.min(k, 1); GLASS_LIGHT.value = k * k; // (what the sight's glass catches falls off faster still: the dark world is seen through it)
     if (this.flameT > 0) k = Math.min(1, k + 0.5 * dark); // the muzzle flash lights the gun for an instant
     this.hemi.intensity = 2.2 * k; this.sun.intensity = 2.4 * k; this.fill.intensity = 1.1 * k;

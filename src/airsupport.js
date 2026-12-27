@@ -37,7 +37,7 @@ class Zone {
   // p: its middle. If that is up on something (a roof, the deck of a rig), all of it lies that much higher
   lay(p) {
     const { x, z } = p; if (Math.abs(x - this.at.x) + Math.abs(p.y - this.at.y) + Math.abs(z - this.at.z) < 0.04) return; this.at.copy(p);
-    const W = this.g.world, lv = W.waterLevel(x, z), up = p.y - Math.max(W.heightAt(x, z), lv) + 0.3, y = (a, b) => Math.max(W.heightAt(a, b), lv) + up, P = this.pos; P.setXYZ(0, x, y(x, z), z);
+    const W = this.g.world, lv = W.waterLevel(x, z), up = p.y - Math.max(W.landAt(x, z, p.y), lv) + 0.3, y = (a, b) => Math.max(W.landAt(a, b, p.y), lv) + up, P = this.pos; P.setXYZ(0, x, y(x, z), z);
     for (let i = 0; i < RINGS; i++) { const l = RADIUS * (i + 1) / RINGS; for (let s = 0; s <= SEGS; s++) { const q = s / SEGS * Math.PI * 2, a = x + Math.cos(q) * l, b = z + Math.sin(q) * l; P.setXYZ(1 + i * (SEGS + 1) + s, a, y(a, b), b); } }
     P.needsUpdate = true;
   }
@@ -72,7 +72,7 @@ export class AirSupport {
   // Where the ring's middle has to be for the crosshair to sit in the middle of it as it is seen: the far half of a ring looks
   // smaller than the near half, so that is a little beyond the point under the crosshair (p).
   middle(p, dr) {
-    const W = this.g.world, sy = Math.sin(dr.yaw), cy = Math.cos(dr.yaw), sp = Math.sin(dr.pitch), lv = W.waterLevel(p.x, p.z), y = (a, b) => Math.max(W.heightAt(a, b), lv), up = Math.max(0, p.y - y(p.x, p.z)); _u.set(sy * sp, Math.cos(dr.pitch), cy * sp);
+    const W = this.g.world, sy = Math.sin(dr.yaw), cy = Math.cos(dr.yaw), sp = Math.sin(dr.pitch), lv = W.waterLevel(p.x, p.z), y = (a, b) => Math.max(W.landAt(a, b, p.y), lv), up = Math.max(0, p.y - y(p.x, p.z)); _u.set(sy * sp, Math.cos(dr.pitch), cy * sp);
     let near = -RADIUS, far = RADIUS; for (let n = 0; n < 14; n++) {
       const s = (near + far) / 2, x = p.x - sy * s, z = p.z - cy * s; let lo = 1e9, hi = -1e9;
       for (let i = 0; i < 16; i++) { const a = x + Math.cos(i * Math.PI / 8) * RADIUS, b = z + Math.sin(i * Math.PI / 8) * RADIUS; _o.set(a, y(a, b) + up, b).sub(dr.pos); const t = _o.dot(_u) / Math.max(0.5, _o.dot(_d)); if (t < lo) lo = t; if (t > hi) hi = t; }

@@ -28,6 +28,8 @@ export const onRoof = (wx, y, wz) => { const x = wx - AT.x, z = wz - AT.z; retur
 export const below = (wx, y, wz) => { const x = wx - AT.x; return y < TOP - 0.9 && x > PIT.x0 && x < PIT.x1 + 0.6 && Math.abs(wz - AT.z) < PIT.z; };
 // down there or on the last of the ramp, which runs in under the edge of the roof: the way from there is not the one over his head
 export const under = (wx, y, wz) => { const x = wx - AT.x; return below(wx, y, wz) || (y < TOP - 2.2 && x > PIT.x0 - 4.5 && x < PIT.x0 + 1 && Math.abs(wz - AT.z) < RAMP.z); };
+// one on the roof, the other under it: ten metres of concrete between them
+export const parted = (a, b) => (onRoof(a.x, a.y, a.z) && under(b.x, b.y, b.z)) || (onRoof(b.x, b.y, b.z) && under(a.x, a.y, a.z));
 // what its garrison holds: the bunker, and the cutting outside its back door
 export const inDen = (wx, y, wz) => { const x = wx - AT.x, z = wz - AT.z; return y < TOP - 2.2 && x > PIT.x0 && Math.abs(z) < PIT.z && (x < PIT.x1 + 0.6 || (x < 66 && Math.abs(z - SEAWAY.z) < SEAWAY.z1)); };
 // What is built or dug there, where nothing grows

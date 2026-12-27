@@ -13,7 +13,8 @@ export const roomU = {
   uRoomMap: { value: tex(new Uint8Array(1), 1, 1, THREE.RedFormat, THREE.UnsignedByteType) }, // which building stands where, on a 2 m grid
   uRoomMapAt: { value: new THREE.Vector3(0, 0.5, 1) }, // half the island, cells per metre, cells across
   uRoomSh: { value: tex(new Uint8Array(4), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType) }, // floor shadows: r from the lamps, g the foot of things, b from the windows
-  uLampOn: { value: 0 }, uLampLow: { value: 0 }, uDayIn: { value: new THREE.Color(0, 0, 0) }, // the lamps' strength by the hour, and the colour of the daylight outside
+  uLampOn: { value: 0 }, uLampLow: { value: 0 }, uDeep: { value: 1 }, // (uDeep: against the open sky's light, how much less or more of it makes the same dimness down in the bunker at any hour)
+  uDayIn: { value: new THREE.Color(0, 0, 0) }, // the lamps' strength by the hour, and the colour of the daylight outside
   uFolk: { value: Array.from({ length: PEOPLE }, () => new THREE.Vector4(0, 0, 0, 0)) }, uFolkN: { value: 0 },
 };
 export const ROOM_VERT = `
@@ -27,7 +28,7 @@ export const ROOM_VERT_MAIN = `
         if (ro.x > bb.x && ro.x < bb.z && ro.z > bb.y && ro.z < bb.w && ro.y > fy.x - 1.0 && ro.y < fy.y) vRoom = float(id); } }
     } }`;
 export const ROOM_FRAG = `
-  uniform highp sampler2D uRooms; uniform sampler2D uRoomSh; uniform float uLampOn, uLampLow, uFolkN; uniform vec3 uDayIn; uniform vec4 uFolk[${PEOPLE}]; varying float vRoom;
+  uniform highp sampler2D uRooms; uniform sampler2D uRoomSh; uniform float uLampOn, uLampLow, uFolkN, uDeep; uniform vec3 uDayIn; uniform vec4 uFolk[${PEOPLE}]; varying float vRoom;
   // how much of the light from L away gets past the people standing about
   float folk(vec3 P, vec3 L) {
     float k = 1.0; for (int i = 0; i < ${PEOPLE}; i++) { if (float(i) >= uFolkN) break; vec4 f = uFolk[i]; vec2 a = f.xz - P.xz; float ll = dot(L.xz, L.xz), t = clamp(dot(a, L.xz) / max(ll, 1e-3), 0.0, 1.0), y = P.y + L.y * t - f.y, far = t * length(L);
@@ -58,7 +59,7 @@ export const ROOM_FRAG_MAIN = `
   if (vRoom > 0.5) { float rao; vec3 vRw = ${WORLD_AT}, rN = normalize((vec4(normal, 0.0) * viewMatrix).xyz), rE = roomLight(vRw, rN, int(vRoom + 0.5) - 1, rao);
     float low = texelFetch(uRooms, ivec2(${W - 1}, int(vRoom + 0.5) - 1), 0).g; if (low > 0.5) reflectedLight.directDiffuse *= 0.0; else // (no sun ever comes down there)
     { vec4 rb = texelFetch(uRooms, ivec2(0, int(vRoom + 0.5) - 1), 0); vec4 rw = vec4(vRw.xz - rb.xy, rb.zw - vRw.xz); float rq = min(min(rw.x, rw.y), min(rw.z, rw.w)); if (rq > -0.06) reflectedLight.directDiffuse *= rN.y > 0.7 ? smoothstep(0.05, 0.13, rq) : abs(rN.y) > 0.5 ? 1.0 : rq < 0.03 && texelFetch(uRooms, ivec2(${W - 1}, int(vRoom + 0.5) - 1), 0).r > 0.5 ? 0.0 : smoothstep(0.1, 0.24, abs(rN.x) > abs(rN.z) ? min(rw.y, rw.w) : min(rw.x, rw.z)); } // (the sun's shadow map lets a thread of light in under the walls, and a saw's teeth of it at the corners; canvas is so thin that none of what falls on its inside is real)
-    reflectedLight.indirectDiffuse *= (low > 0.5 && uLampLow > 0.0 ? 0.11 : 0.34) * rao; 
+    reflectedLight.indirectDiffuse *= (low > 0.5 ? (uLampLow > 0.0 ? 0.11 : 0.34) * uDeep : 0.34) * rao; 
 #ifdef LIGHT_AMP
  rE *= LIGHT_AMP;
 #endif
@@ -96,6 +97,8 @@ export class Rooms {
     roomU.uRoomMap.value = tex(map, M, M, THREE.RedFormat, THREE.UnsignedByteType); roomU.uRoomMapAt.value.set(half, 0.5, M); this.t = 0;
   }
   find(p) { return this.w.houses.findIndex((h) => p.x > h.minX && p.x < h.maxX && p.z > h.minZ && p.z < h.maxZ && p.y > h.y0 - 0.5 && p.y < h.top); }
+  // how much daylight reaches this place in at the doors and windows, 0 to 1 (at noon)
+  spill(p) { const h = this.w.houses[this.find(p)]; let s = 0; if (h) for (const o of h.open || []) s += o.area / (o.area * 0.6 + (o.x - p.x) ** 2 + (o.z - p.z) ** 2); return Math.min(1, s); }
   // how brightly a man standing here is lit by the room, about 0 to 1 (for the gun in first person); 0 outdoors
   at(p) {
     const r = this.find(p); if (r < 0) return 0; const D = this.data, o = r * W * 4; let s = 0;

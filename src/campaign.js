@@ -28,7 +28,7 @@ import { Prisoners } from './prisoners.js';
 import { TAPS } from './healanim.js';
 import { Searchlights } from './airbase.js';
 import { OP, HANDLER, CHAIN, INTRO, site, label, lines } from './story.js';
-import { TOP, below, built, inDen } from './hollow.js';
+import { TOP, below, built, inDen, parted } from './hollow.js';
 import { SIZE } from './character.js';
 import { seeThrough } from './physics.js';
 import { clamp } from './util.js';
@@ -1210,7 +1210,7 @@ export class Campaign {
     }
     const d = g.player.pos.distanceTo(p); if (d < 45) g.player.shakeT = Math.max(g.player.shakeT, 0.45 * (1 - d / 45));
     // close enough and the blast rings the ears and blurs the eyes for a while
-    if (d < radius * 2 && g.player.alive && g.world.below(p) === g.world.below(g.player.pos)) { const k = Math.min(1, 1.15 - d / (radius * 2)); g.player.dazeT = Math.max(g.player.dazeT || 0, 1 + k * 4); g.audio.concuss(k); }
+    if (d < radius * 2 && g.player.alive && !parted(p, g.player.pos)) { const k = Math.min(1, 1.15 - d / (radius * 2)); g.player.dazeT = Math.max(g.player.dazeT || 0, 1 + k * 4); g.audio.concuss(k); }
   }
 
   // ---------------- vehicles ----------------
