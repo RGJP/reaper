@@ -39,7 +39,7 @@ export class Tutorial {
     });
   }
   // then(): once it is over, or skipped
-  start(then) { this.then = then || null; this.on = true; this.show(0); }
+  start(then) { this.then = then || (this.on ? this.then : null); this.on = true; this.show(0); } // (started again half way: what was to come after it still does)
   show(i) {
     this.i = i; this.ok = 0; this.t = 0; const g = this.g, s = STEPS[i], q = (x) => this.el.querySelector(x);
     this.was = { x: g.player.pos.x, z: g.player.pos.z, ...(s.from ? s.from(g) : {}) };

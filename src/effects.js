@@ -172,6 +172,15 @@ export class Effects {
     if (this.poolList.length >= 32) this.poolList.shift();
     this.poolList.push({ x: p.x + (Math.random() - 0.5) * 0.3, y: y + 0.03, n: n ? n.clone() : null, z: p.z + (Math.random() - 0.5) * 0.3, r: 0, max: 0.65 + Math.random() * 0.35, rot: Math.random() * 6, t: -1.5, tile: Math.floor(Math.random() * 4), sq: 0.8 + Math.random() * 0.25 });
   }
+  // Blood and bullet holes on something that has just been blown away go with it.
+  bare(p, r, P) {
+    const n = this.poolList.length; this.poolList = this.poolList.filter((b) => Math.hypot(b.x - p.x, b.z - p.z) > r || b.y - P.groundAt(b.x, b.z, b.y + 0.3, 0.05) < 0.2); if (this.poolList.length !== n) this.pools.count = this.poolList.length;
+    for (let i = 0; i < this.holes.count; i++) {
+      this.holes.getMatrixAt(i, _m); const e = _m.elements; if (!(e[10] || e[8] || e[9]) || Math.hypot(e[12] - p.x, e[14] - p.z) > r) continue;
+      _d.set(e[8], e[9], e[10]); _s.set(e[12], e[13], e[14]).addScaledVector(_d, 0.1); if (P.raycast(_s, _d.negate(), 0.25)) continue;
+      this.holes.setMatrixAt(i, _m.makeScale(0, 0, 0)); this.holes.instanceMatrix.needsUpdate = true;
+    }
+  }
   updatePools(dt) {
     const L = this.poolList;
     if (!L.length) return;

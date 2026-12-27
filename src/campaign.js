@@ -54,7 +54,7 @@ export function loadSave() {
   const num = (v, lo, hi, d) => (typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : d);
   const names = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
   const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
-  s.cleared = names(s.cleared); s.done = names(s.done); s.again = names(s.again);
+  s.cleared = names(s.cleared); s.done = names(s.done); s.again = names(s.again); s.heard = names(s.heard);
   s.kills = num(s.kills, 0, 1e7, 0); s.deaths = num(s.deaths, 0, 1e7, 0); s.time = num(s.time, 0, 1e9, 0);
   if (!(typeof s.clock === 'number' && s.clock >= 0 && s.clock < 24)) delete s.clock; // (the sky takes its default hour)
   { const w = s.wx, ok = ['clear', 'overcast', 'rain']; if (!(w && ok.includes(w.is) && ok.includes(w.was) && w.t >= 0 && w.left > 0 && w.left < 900)) delete s.wx; } // (the changing weather starts over, clear)
@@ -141,7 +141,7 @@ class Group {
     this.check = null; this.radioAt = Math.max(this.radioAt ?? 0, t + 60);
     by.searchAlone(b.pos, 35 + Math.random() * 15, 10);
   }
-  update(t) {
+  update(t, dt) {
     this.radio(t);
     // dived a few metres down: contact is broken there and then, and they are left searching the shore
     const pl = this.c.g.player;
@@ -155,7 +155,7 @@ class Group {
     }
     if (this.hot) {
       let any = false;
-      for (const b of this.members) if (b.alive) { any = true; if (b.state === 'combat' && !b.visible) b.point.lerp(this.at, 0.05); }
+      for (const b of this.members) if (b.alive) { any = true; if (b.state === 'combat' && !b.visible) b.point.lerp(this.at, 1 - Math.exp(-3 * dt)); }
       if (!any) { this.hot = false; return; }
       this.tactics(t);
       if (this.base && t - this.hotSince > 6 && t - this.sirenAt > 150 && t - this.seenAt < 4 && this.c.alarms.canSound(this.base)) { this.sirenAt = t; this.c.siren(this); }
@@ -1269,7 +1269,7 @@ export class Campaign {
     this.save.time += dt;
     if ((this.saveT += dt) > 20) { this.saveT = 0; this.store(); }
     this.pathBudget = 2;
-    for (const gr of this.groups) gr.update(t);
+    for (const gr of this.groups) gr.update(t, dt);
     this.updatePower(dt); if (g.world.berth) g.world.berth.update(dt, g); if (g.world.toc) g.world.toc.update(dt, g); if (g.world.rigs) g.world.rigs.update(dt, g); if (g.world.lab) g.world.lab.update(dt, g); this.heat.update(dt);
     if (this.seas) this.seas.update(dt);
     // far-off soldiers sleep; the ones in between think in longer steps

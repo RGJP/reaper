@@ -102,7 +102,7 @@ class Crew {
     if (b.dead) return; // (onto a mine)
     const seen = (b.mesh.root.visible = d2 < Math.min(SIGHT, g.scene.fog.far) ** 2 && !(pl.under && d2 > 900)); if (seen) b.pose(dt);
     if (d2 < 900) b.fend();
-    const o = pl.ride; if (o && o.boat && !o.dead) { const dx = o.pos.x - b.pos.x, dz = o.pos.z - b.pos.z, q = Math.hypot(dx, dz) || 0.01; if (q < 3.1) { const k = (3.1 - q) / 2 / q; o.pos.x += dx * k; o.pos.z += dz * k; b.pos.x -= dx * k; b.pos.z -= dz * k; o.vel.multiplyScalar(0.94); b.vel.multiplyScalar(0.94); } } // (hull against hull)
+    const o = pl.ride; if (o && o.boat && !o.dead) { const dx = o.pos.x - b.pos.x, dz = o.pos.z - b.pos.z, q = Math.hypot(dx, dz) || 0.01; if (q < 3.1) { const k = (3.1 - q) / 2 / q; o.pos.x += dx * k; o.pos.z += dz * k; b.pos.x -= dx * k; b.pos.z -= dz * k; const s = Math.exp(-3.7 * dt); o.vel.multiplyScalar(s); b.vel.multiplyScalar(s); } } // (hull against hull)
     const c = Math.cos(b.yaw), n = Math.sin(b.yaw);
     for (const m of this.men) if (m.alive) { // (all of them, every picture: they sit still in a boat that does not)
       const S = SEATS[m.berth], seat = b.mesh.cab.seats[m.berth]; if (seen) { seat.updateWorldMatrix(true, false); seat.getWorldPosition(m.pos); } else m.pos.set(b.pos.x + S.x * c + S.z * n, b.level + 0.2, b.pos.z - S.x * n + S.z * c); m.vel.copy(b.vel);

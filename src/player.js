@@ -159,7 +159,7 @@ export class Player extends Actor {
     if (this.riding) this.dismount();
     this.pos.set(x, y, z); this.vel.set(0, 0, 0);
     this.yaw = this.bodyYaw = yaw; this.pitch = -0.05;
-    this.chute = null; if (this.canopy) this.canopy.visible = false;
+    if (this.chute) this.game.audio.setWind(0); this.chute = null; this.animState.limp = false; if (this.canopy) this.canopy.visible = false;
     this.alive = true; this.mode = 'ground'; this.health = 100; this.shield = 100; this.wounds = 0; this.legT = 0; this.deadT = 0;
     endSwim(this); this.crouch = this.prone = false; this.vault = null; this.reloadT = this.useT = this.adsT = 0; this.bloom = 0; this.camYawDeath = 0; this.hurtAt = this.attackedAt = -99;
     this.finisher = null; this.climb = null; this.drag = null; this.coinAim = this.fragAim = false; this.rest = null; this.restReload = false;
@@ -270,12 +270,12 @@ export class Player extends Actor {
       const x = b.pos.x - rx * s * 1.75, z = b.pos.z - rz * s * 1.75, W = g.world, y = W.heightAt(x, z); if (placed || g.physics.blockedAt(x, z, Math.max(y, b.level - 1), this.radius)) continue;
       this.pos.set(x, Math.max(y, b.level - 1.12), z); placed = true;
     }
-    else for (const s of [1, -1]) {
+    else if (!placed) for (const s of [1, -1]) {
       const off = b.heli ? 2.4 : b.car ? 1.9 : 1.1, x = b.pos.x - rx * s * off, z = b.pos.z - rz * s * off;
       const y = g.physics.groundAt(x, z, b.pos.y + 1.2, 0.3);
       if (Math.abs(y - b.pos.y) < 1.5 && !g.physics.blockedAt(x, z, y, this.radius)) { this.pos.set(x, y, z); placed = true; break; }
     }
-    if (!placed) this.pos.copy(b.pos).setY(b.pos.y + (b.car ? 2.3 : 1.2));
+    if (!placed) { this.pos.copy(b.pos).setY(b.pos.y + (b.car && !b.heli ? 2.3 : 1.2)); if (b.heli) { this.pos.x -= rx * 2.6; this.pos.z -= rz * 2.6; } } // (killed at the controls high up: out of the door, not onto the rotor)
     this.vel.set(b.vel.x * 0.3, 0, b.vel.z * 0.3);
     this.model.body.rotation.set(0, 0, 0);
     this.animState.riding = false; this.animState.seat = null;
@@ -355,6 +355,20 @@ export class Player extends Actor {
     }
   }
   dropCanopy() { if (this.canopy) this.canopy.drop = 0; }
+  // Killed off the ground (in a jump, on a ladder, out of a helicopter) he drops. Under an open canopy he hangs limp in the harness
+  // and drifts down with it, and only falls over once his boots touch.
+  fallDead(dt) {
+    const g = this.game, P = g.physics, W = g.world, p = this.pos, v = this.vel, hung = this.chute === 'open'; if (this.chute === 'fall') { this.chute = null; g.audio.setWind(0); }
+    const low = Math.max(P.groundAt(p.x, p.z, p.y + 0.5, 0.2), W.waterLevel(p.x, p.z, p.y) - 0.5); this.animState.chute = this.chute; this.animState.limp = hung;
+    if (p.y > low + 0.06) {
+      this.height = 1.8; this.deadT = hung ? 0 : Math.min(this.deadT, 2);
+      if (hung) { this.mode = 'ground'; this.chuteT += dt; this.toggles = null; this.pitch = damp(this.pitch, -0.9, 3, dt); this.chutePitch = damp(this.chutePitch, 0, 2, dt); this.chuteBank = damp(this.chuteBank, 0, 2, dt); v.x = damp(v.x, -Math.sin(this.chuteYaw) * 5, 1, dt); v.z = damp(v.z, -Math.cos(this.chuteYaw) * 5, 1, dt); v.y = damp(v.y, -6, 2, dt); }
+      else v.y = Math.max(v.y - GRAV * dt, -55);
+      const vy = v.y; P.moveCharacter(this, dt); if (!this.onGround && p.y > low + 0.06) return; if (vy < -4) g.audio.land();
+    }
+    if (hung) { this.dropCanopy(); this.chute = this.animState.chute = null; this.animState.limp = false; this.mode = 'dead'; this.deadT = 0; g.audio.setWind(0); }
+    v.set(0, 0, 0);
+  }
   // the canopy over the head, opening out; on landing it glides down behind him, empties, and is slowly gone into the ground
   updateCanopy(dt) {
     if (!this.canopy && this.chute !== 'open') return;
@@ -768,7 +782,7 @@ export class Player extends Actor {
         if (r.from) { const u = clamp(r.t / 0.5, 0, 1), q = u * u * (3 - 2 * u); this.pos.x = lerp(r.from.x, r.seat.x, q); this.pos.z = lerp(r.from.z, r.seat.z, q); this.yaw = lerp(r.from.yaw, r.yaw, q); this.vel.x = this.vel.z = 0; } } // round to the fire and down onto it
     }
     if (!this.alive || this.riding) endSwim(this);
-    if (!this.alive) { this.letGo(); if (this.drag) this.dropBody(); this.finisher = null; this.climb = null; this.animState.climb = null; this.animState.grab = 0; this.prone = this.animState.prone = false; this.vault = null; this.model.body.rotation.x = this.model.body.rotation.z = 0; if (this.riding) this.dismount(); this.vel.set(0, 0, 0); this.updateModel(dt); this.updateCamera(dt); return; }
+    if (!this.alive) { this.letGo(); if (this.drag) this.dropBody(); this.finisher = null; this.climb = null; this.animState.climb = null; this.animState.grab = 0; this.prone = this.animState.prone = false; this.vault = null; this.model.body.rotation.x = this.model.body.rotation.z = 0; if (this.riding) this.dismount(); this.fallDead(dt); this.updateModel(dt); this.updateCanopy(dt); this.updateCamera(dt); return; }
 
     // the tactical map open: the mouse moves the map instead of the view
     if (this.game.hud.mapOpen) { this.game.hud.map.steer(input); input.dx = input.dy = 0; input.mouse.l = input.mouse.r = false; input.mPressed.l = input.mPressed.r = false; }

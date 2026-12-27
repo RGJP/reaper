@@ -189,6 +189,7 @@ function loadSettings() {
     for (const s of SETTINGS) if (s.k in saved) { // (one of the wrong kind, from an old version or a hand: as it comes)
       const v = saved[s.k], ok = s.type === 'range' ? typeof v === 'number' && v >= s.min && v <= s.max : s.type === 'select' ? s.opts.some((o) => o[0] === v) : typeof v === 'boolean'; if (!ok) delete saved[s.k];
     }
+    for (const k of ['gainNv', 'gainTh']) if (k in saved && !(Math.abs(saved[k]) <= 5)) delete saved[k]; // (how bright the goggles were turned)
     return { ...DEFAULTS, ...saved };
   } catch (e) { return { ...DEFAULTS, rev: SETTINGS_REV }; }
 }
@@ -228,7 +229,7 @@ function settingsHTML() {
 // Controls by what they are for, drawn as key caps.
 const CONTROL_GROUPS = [
   ['Movement', [['W A S D', 'move'], ['Space', 'jump · vault · climb'], ['Shift', 'sprint'], ['C / Ctrl', 'crouch'], ['X', 'prone'], ['In water', 'C dives · swim where you look · Space up'], ['Q', 'swap shoulder']]],
-  ['Combat', [['LMB', 'fire: without the sights, at the white dot · use item'], ['RMB', 'aim down sights'], ['Q / E', 'lean while aiming'], ['T', 'aiming: mark for your teammate · again: execute'], ['Y', 'clear the mark'], ['R', 'reload'], ['9 / K', 'C4 · detonate it'], ['Z', 'semi / full auto'], ['F', 'frag: hold to aim, release'], ['Mouse 3', 'knife takedown'], ['G', 'from behind: drag him off, again: knock out · drag a body']]],
+  ['Combat', [['LMB', 'fire: without the sights, at the white dot · use item'], ['RMB', 'aim down sights'], ['Q / E', 'lean while aiming'], ['T', 'aiming: mark for your teammate · again: execute'], ['Y', 'clear the mark'], ['R', 'reload'], ['8 / K', 'C4 · detonate it'], ['Z', 'semi / full auto'], ['F', 'frag: hold to aim, release'], ['Mouse 3', 'knife takedown'], ['G', 'from behind: drag him off, again: knock out · drag a body']]],
   ['Recon & kit', [['Aim / drone', 'enemies get marked on the map'], ['N', 'recon drone'], ['G', 'drone: hold 2 s for air support, let go to cancel'], ['X · E', 'drone: explode · EMP on a generator close by'], ['L', 'nods · thermal'], ['[ ]', 'their gain: darker · brighter'], ['1 – 4', 'rifle · SMG · DMR · pistol'], ['V', 'MK18 magnifier in / out'], ['H', 'helicopter beside you'], ['U', 'injured: apply a bandage'], ['I', 'broken plate: replace it'], ['5 6 7', 'frag · smoke · flashbang'], ['8', 'C4: sticks to anything'], ['9', 'bullet casing: throw it to draw a guard']]],
   ['Vehicles', [['E', 'interact · drive · fly'], ['B', 'call the motorbike'], ['P', '4x4 beside you'], ['O', 'boat on the nearest water'], ['Heli', 'mouse heading · Space / C up, down'], ['Chute', 'Space opens · A / D steer · W dive · S brake']]],
   ['Interface', [['M', 'map · click a site to activate its mission, wheel to zoom'], ['J', 'mission briefing'], ['Esc', 'pause']]],
@@ -893,7 +894,7 @@ class Game {
   redeploy() {
     document.documentElement.classList.remove('fallen');
     document.getElementById('endscreen').className = 'hidden';
-    this.state = 'play'; this.player.spared = false;
+    this.state = 'play'; this.player.spared = false; if (!this.player.alive) this.player.dazeT = this.player.suppr = 0; // (the blast that killed him does not blur the next man's eyes)
     this.lock();
     if (!this.player.alive) { clearRounds(); this.campaign.redeploy(); if (this.save.finale) this.finishCampaign(); }
     const isle = this.world.isle; if (isle && !isle.near(this.player.pos, 120)) { this.fadeBlack(true, 0); isle.gather(this.renderer, [this.player.pos], 160, 8000).then(() => this.fadeBlack(false, 1.6)); } else this.fadeBlack(false, 1.6); // (what stands there is fetched behind the black)

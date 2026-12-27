@@ -87,7 +87,7 @@ export class Soldier extends Actor {
     this.alive = true; this.mode = 'ground'; this.health = this.R.health; this.shield = this.R.armor; this.deadT = 0;
     this.crouch = false; this.found = false; this.missed = false; this.diedAt = undefined; this.checking = false; this.dragged = false; this.grab = null; this.animState.held = 0; this.animState.faceDown = null; this.animState.hauled = null; this.lastAttacker = null; this.attackedAt = -99; this.kills = 0; this.supp = 0;
     // (nothing left over from the last time he was alive: how he fell, a stun, a leg wound, a drone he was watching)
-    Object.assign(this.animState, { fallPlan: null, fallK: 0, fellBy: 0, flashed: 0, riding: false, seat: null, touch: null, knife: 0 }); this.flashT = 0; this.legT = 0; this.sky = null; this.fallPlan = null; this.deadTwist = 0;
+    Object.assign(this.animState, { fallPlan: null, fallK: 0, fellBy: 0, flashed: 0, riding: false, seat: null, touch: null, knife: 0 }); this.flashT = 0; this.legT = 0; this.sky = null; this.fallPlan = null; this.deadTwist = 0; this.dropV = undefined;
     this.weapon.mag = WEAPONS[this.weapon.id].mag;
     this.yawV = 0; this.duckT = 0; this.shock = null; this.hurtBack = false; this.look = this.leanF = this.leanR = 0; this.stride = 0.93 + this.rng() * 0.14; // (no two men walk alike)
     this.foe = null; this.lostFoe = false; this.script = null; this.nades = this.role === 'sniper' ? 0 : this.role === 'heavy' ? 2 : 1; this.throwT = 0; this.nadeT = 3;
@@ -587,7 +587,10 @@ export class Soldier extends Actor {
   updateBody(dt) {
     if (this.mode === 'off') return;
     const cam = this.game.camera.position, dx = this.pos.x - cam.x, dz = this.pos.z - cam.z;
-    if (this.deadT < 2 || this.deadT > this.corpseTime) { this.vel.set(0, 0, 0); this.updateModel(dt); } else this.deadT += dt;
+    if (this.dropV !== undefined) { // what he lay on has been blown away: down he comes (wreckage.js drop)
+      const p = this.pos, low = Math.max(this.game.physics.groundAt(p.x, p.z, p.y + 0.3, 0.1), this.game.world.waterLevel(p.x, p.z, p.y) - 0.5);
+      this.dropV += GRAV * dt; p.y = Math.max(low, p.y - this.dropV * dt); if (p.y <= low) this.dropV = undefined; this.vel.set(0, 0, 0); this.updateModel(dt);
+    } else if (this.deadT < 2 || this.deadT > this.corpseTime) { this.vel.set(0, 0, 0); this.updateModel(dt); } else this.deadT += dt;
     if (this.deadT > this.corpseTime + 2) { this.mode = 'off'; this.model.root.visible = false; } else this.model.root.visible = dx * dx + dz * dz < 170 * 170;
   }
 

@@ -163,7 +163,7 @@ export class Mate extends Actor {
     this.crouch = this.prone = this.wantCrouch = false; this.foe = this.cover = this.plan = this.watch = null; this.trail.length = 0; this.anchor = null; this.look = damp(this.look, 0, 5, dt); this.leanF = this.leanR = this.yawV = 0; this.lastPos.copy(this.pos);
     this.fy = dampAngle(this.fy, pl.yaw, 1.4, dt);
     const fx = -Math.sin(this.fy), fz = -Math.cos(this.fy), dx = this.pos.x - pl.pos.x, dz = this.pos.z - pl.pos.z, side = dx * -fz + dz * fx; if (Math.abs(side) > 1.2) this.side = Math.sign(side);
-    const crumb = this.crumb(pl), w = 3.7 * this.side, to = crumb ? _a.copy(crumb).sub(this.pos) : _a.set(pl.pos.x + fx * 0.9 - fz * w, pl.diving ? pl.pos.y + 0.35 : this.level, pl.pos.z + fz * 0.9 + fx * w).sub(this.pos), near = to.length(), d = crumb ? Math.max(0, this.crumbs.length * 0.8 - 2.6) : near, ps = pl.vel.length();
+    const crumb = this.crumb(pl, dt), w = 3.7 * this.side, to = crumb ? _a.copy(crumb).sub(this.pos) : _a.set(pl.pos.x + fx * 0.9 - fz * w, pl.diving ? pl.pos.y + 0.35 : this.level, pl.pos.z + fz * 0.9 + fx * w).sub(this.pos), near = to.length(), d = crumb ? Math.max(0, this.crumbs.length * 0.8 - 2.6) : near, ps = pl.vel.length();
     // as fast as the player and a little more for every metre he is behind; in his place he hangs there
     this.moving = d > (this.moving ? 0.5 : 1.5) || (ps > 0.8 && !crumb); const hard = pl.sprinting || d > 6, want = this.moving ? Math.min(SWIM.hard * 1.7, ps + Math.max(0, d - 0.4) * 0.9) : 0;
     to.multiplyScalar(near > 0.05 ? want / near : 0); if (d < 1.5 && !crumb) to.lerp(_b.copy(pl.vel), 0.6); to.divideScalar(hard ? SWIM.hard : SWIM.easy);
@@ -174,13 +174,13 @@ export class Mate extends Actor {
   }
 
   // In the tunnel under the harbour, and until he is out of it, he swims where the player swam.
-  crumb(pl) {
+  crumb(pl, dt) {
     const B = this.game.world.berth, N = this.game.world.lab, L = this.crumbs || (this.crumbs = []), tight = (p) => !!N && N.tight(p); if (!((B && B.near) || (N && N.close(pl.pos))) || !pl.diving) { L.length = 0; return null; }
     const last = L[L.length - 1]; if (!last || last.distanceTo(pl.pos) > 0.8) L.push(pl.pos.clone());
     if (!inTunnel(pl.pos, 1.5) && !inTunnel(this.pos, 1.5) && inBerth(pl.pos) === inBerth(this.pos) && !tight(pl.pos) && !tight(this.pos)) { // (and through the doors of the hall after him, not into its walls)
       while (L.length > 6) L.shift(); return null; }
     while (L.length > 1 && L[0].distanceTo(this.pos) < 1.1) { L.shift(); this.lostT = 0; }
-    if (L[0].distanceTo(this.pos) > 1.1 && L.length > 5 && (this.lostT = (this.lostT || 0) + 1 / 60) > 6) { this.lostT = 0; this.pos.copy(L[0]); this.vel.set(0, 0, 0); } // (stuck: he is a few strokes behind, out of sight)
+    if (L[0].distanceTo(this.pos) > 1.1 && L.length > 5 && (this.lostT = (this.lostT || 0) + dt) > 6) { this.lostT = 0; this.pos.copy(L[0]); this.vel.set(0, 0, 0); } // (stuck: he is a few strokes behind, out of sight)
     return L[0];
   }
 

@@ -282,6 +282,8 @@ export class Wreckage {
   drop(N, p, r) {
     const g = this.g; for (const o of [...g.loot.items, ...g.loot.chests]) { const m = o.holder || o.group; if (Math.hypot(m.position.x - p.x, m.position.z - p.z) > r) continue; const y = g.physics.groundAt(m.position.x, m.position.z, m.position.y + 0.3, 0.1); if (m.position.y - y > 0.15) { N.fell.push([o, m, m.position.y]); m.position.y = o.pos.y = y; } }
     for (const b of g.bots) { if (!b.alive || b.mode !== 'ground' || Math.hypot(b.pos.x - p.x, b.pos.z - p.z) > r) continue; if (b.pos.y - g.physics.groundAt(b.pos.x, b.pos.z, b.pos.y + 0.3) > 1.4) b.takeDamage(999, g.player, false, p, 'blast'); }
+    for (const b of new Set([...g.bots, ...g.campaign.bodies])) if (b.mode === 'dead' && Math.hypot(b.pos.x - p.x, b.pos.z - p.z) < r && b.pos.y - g.physics.groundAt(b.pos.x, b.pos.z, b.pos.y + 0.3, 0.1) > 0.15) b.dropV = 0; // (and the dead: soldier.js updateBody)
+    g.effects.bare(p, r, g.physics);
   }
 
   // ---------------- and back ----------------
