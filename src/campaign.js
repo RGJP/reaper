@@ -71,7 +71,7 @@ const style = (e, k, v) => { const c = e._c || (e._c = {}); if (c[k] !== v) { c[
 const html = (e, v) => { if (e._h !== v) { e._h = v; e.innerHTML = v; } };
 
 const BEGIN = { x: -462, z: -46 }; // where a campaign starts: south of the first site, near the west coast (chosen on the map)
-const FEWER = 0.2; // so much of each garrison was taken away again: there were too many
+const FEWER = 0.2; // (not on the oil rigs, where every man is counted out by hand: oilrig.js) so much of each garrison was taken away again: there were too many
 
 // Soldiers who share a radio net: a base's garrison, or one patrol.
 class Group {
@@ -317,8 +317,8 @@ export class Campaign {
       b.loops = b.loops.map((loop) => loop.map((q) => this.openGround(q)));
       // a fifth of them stay away (FEWER), alike from the towers, the rounds and the posts; never the commander, his detail, the heavy or those on call
       const loops = b.loops.slice(0, big ? 3 : small ? 1 : 2), is = (r) => b.posts.filter((p) => p.role === r).length, towers = is('sniper'), walkers = loops.length * 2 + (small ? 1 : 0), stand = Math.min(most, b.posts.length - towers - is('perch') - is('detail') - is('qrf'));
-      const all = towers + walkers + stand + is('perch') + is('detail') + is('qrf') + (b.boss ? (b.tasks.some((t) => t.kind === 'boss') ? 1 : 0) + (!small && !b.air ? 1 : 0) : 0), fromTowers = Math.round(towers * FEWER), fromRounds = Math.min(loops.length, Math.round(walkers * FEWER));
-      const pick = (n, out) => new Set(Array.from({ length: Math.max(0, out) }, (_, i) => Math.floor(((i + 0.5) * n) / out))), noTower = pick(towers, fromTowers), noPost = pick(stand, all - Math.round(all * (1 - FEWER)) - fromTowers - fromRounds); let nth = 0;
+      const all = towers + walkers + stand + is('perch') + is('detail') + is('qrf') + (b.boss ? (b.tasks.some((t) => t.kind === 'boss') ? 1 : 0) + (!small && !b.air ? 1 : 0) : 0), few = b.poi.sea ? 0 : FEWER, fromTowers = Math.round(towers * few), fromRounds = b.poi.sea ? loops.length : Math.min(loops.length, Math.round(walkers * few));
+      const pick = (n, out) => new Set(Array.from({ length: Math.max(0, out) }, (_, i) => Math.floor(((i + 0.5) * n) / out))), noTower = pick(towers, fromTowers), noPost = pick(stand, all - Math.round(all * (1 - few)) - fromTowers - fromRounds); let nth = 0;
       for (const p of b.posts) {
         if (p.role === 'sniper' && noTower.has(nth++)) continue;
         if (p.role === 'sniper') add('sniper', p, { type: 'tower', x: p.x, y: p.y, z: p.z, yaw: p.yaw, sweep: p.sweep, beat: p.beat });

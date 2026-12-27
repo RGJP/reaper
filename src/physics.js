@@ -140,6 +140,9 @@ export class Physics {
     return c;
   }
 
+  // Keeps a man's body out of what is drawn but was never solid, and nothing else (bodies.js): a round, a look, a wheel and a boot go by as if it were not there
+  addBody(x0, z0, w, d, y0, h) { return this.add({ type: 'box', kind: 'static', body: true, minX: x0, maxX: x0 + w, minY: y0, maxY: y0 + h, minZ: z0, maxZ: z0 + d }); }
+
   // A blob of leaves: an ellipsoid round (x, y, z), or a cone with its base at y and height ry.
   addLeaves(x, y, z, r, ry, cone = false) {
     const L = { x, y, z, r, ry, cone };
@@ -262,7 +265,7 @@ export class Physics {
     for (const f of this.flights || []) { const q = this.side(f, x, z), u = this.up(f, x, z); if (q >= f.x0 && q <= f.x1 && u >= -0.12 && u <= f.run) { const s = this.slope(f, u); if (s <= maxTop && s > h) h = s; } }
     const list = this.query(x - fr, z - fr, x + fr, z + fr);
     for (const c of list) {
-      if (!c.alive) continue;
+      if (!c.alive || c.body) continue;
       if (c.type === 'cyl') {
         if (c.maxY > maxTop || c.maxY <= h) continue;
         const dx = x - c.x, dz = z - c.z, rr = c.r + fr * 0.5;
@@ -424,7 +427,7 @@ export class Physics {
   boxHits(b, y, m = 0, low = 0.3, tall = 2.6) {
     const s = Math.sin(b.yaw), k = Math.cos(b.yaw), ex = Math.abs(s) * b.l + Math.abs(k) * b.w + m, ez = Math.abs(k) * b.l + Math.abs(s) * b.w + m;
     for (const c of this.query(b.x - ex, b.z - ez, b.x + ex, b.z + ez)) {
-      if (!c.alive || c.kind === 'vehicle' || c.minY >= y + tall || c.maxY <= y + low) continue;
+      if (!c.alive || c.body || c.kind === 'vehicle' || c.minY >= y + tall || c.maxY <= y + low) continue;
       if (c.type === 'cyl') {
         const dx = c.x - b.x, dz = c.z - b.z, u = Math.max(0, Math.abs(dx * s + dz * k) - b.l), v = Math.max(0, Math.abs(dx * k - dz * s) - b.w), r = c.r + m;
         if (u * u + v * v < r * r) return c;
@@ -456,7 +459,7 @@ export class Physics {
       const a = this.grid.get(this._key(cx, cz));
       if (a) {
         for (const c of a) {
-          if (c._s === s || !c.alive) continue;
+          if (c._s === s || !c.alive || c.body) continue;
           c._s = s;
           if (ignore && ignore(c)) continue;
           let th;

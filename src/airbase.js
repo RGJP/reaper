@@ -9,6 +9,7 @@ import { AIRBASE } from './story.js';
 import { bakeGeometry, vertexMat } from './merge.js';
 import * as K from './portparts.js';
 import * as P from './props.js';
+import { cage } from './cage.js';
 import { beam } from './torch.js';
 import { glow, LIGHT_MATS } from './lamps.js';
 import { sign } from './outpost.js';
@@ -111,7 +112,7 @@ export function buildAirbase(k) {
       box('#3a4043', x, top, z - 2.35, 5.4, 0.8, 0.75); box('#3a4043', x + 2.4, top, z + 0.3, 0.75, 0.8, 4.2); box('#2c3133', x, top + 0.8, z - 2.5, 5.2, 0.14, 0.3, false); for (let i = 0; i < 5; i++) { box('#4a86a0', x - 2 + i, top + 0.88, z - 2.33, 0.62, 0.34, 0.03, false); box(COL.black, x - 2 + i, top + 0.84, z - 2.36, 0.7, 0.42, 0.04, false); } mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.03, 20), x + 2.35, top + 0.83, z + 0.9, '#2f6a4a'); for (const lx of [-1.2, 0.9]) { box(COL.black, x + lx, top, z - 1.3, 0.5, 0.5, 0.5); box(COL.black, x + lx, top + 0.5, z - 1.08, 0.5, 0.55, 0.08, false); }
       // on its roof: aerials, a beacon, the wind-sock's mast beside it
       for (const [a, b, h] of [[-2.4, -2.4, 4.2], [2.2, 2.4, 3.2], [-2.2, 2.2, 2.4]]) mesh(new THREE.CylinderGeometry(0.02, 0.04, h, 6), x + a, top + 3 + h / 2, z + b, COL.white); mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.3, 12), x, top + 3.15, z, COL.red); box(COL.greyDark, x + 0.9, top + 3, z - 1.4, 1.2, 0.8, 0.9, false); { const g = P.radome(); g.scale.setScalar(0.24); put(g, x - 1.2, z + 0.6, 0, top + 2.98); }
-      for (const k2 of [-0.35, 0.35]) box(COL.greyDark, x + k2, 0, z + 5.05, 0.07, top + 1.1, 0.07, false); for (let y = 0.38; y < top + 1; y += 0.4) box(COL.steel, x, y, z + 5.05, 0.7, 0.05, 0.05, false); for (let y = 2.6; y < top + 0.9; y += 1.2) mesh(new THREE.TorusGeometry(0.44, 0.02, 5, 14, N).rotateX(N / 2), x, y, z + 5.08, COL.greyDark); for (const y of [3.5, 7]) for (const k2 of [-0.35, 0.35]) box(COL.greyDark, x + k2, y, z + 3.8, 0.05, 0.05, 2.5, false);
+      for (const k2 of [-0.35, 0.35]) box(COL.greyDark, x + k2, 0, z + 5.05, 0.07, top + 1.1, 0.07, false); for (let y = 0.38; y < top + 1; y += 0.4) box(COL.steel, x, y, z + 5.05, 0.7, 0.05, 0.05, false); mesh(cage(0.35, 2.5, top + 1.0, { r: 0.46, deep: 0.88 }), x, 0, z + 5.05, COL.greyDark); box(COL.greyDark, x, top - 0.05, z + 4.87, 0.64, 0.04, 0.34, false); for (const y of [3.5, 7]) for (const k2 of [-0.35, 0.35]) box(COL.greyDark, x + k2, y, z + 3.8, 0.05, 0.05, 2.5, false);
     });
     W.ladders.push({ x: p.x + x, z: p.z + z + 5.05, nx: 0, nz: 1, rung0: y0 + 0.4, top: y0 + top, r: 0.8, minY: y0 - 0.5, maxY: y0 + top + 0.3 });
     post(x - 3.8, z - 3.8, face(-1, -0.4), 'sniper', top + 0.02); loot(x - 1.9, z + 1.6, top); chest(x + 1.2, z + 2.2, N, top);

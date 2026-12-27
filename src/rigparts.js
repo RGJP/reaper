@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import * as P from './props.js';
 import * as K from './portparts.js';
+import { cage } from './cage.js';
 
 const { COL } = P, N = Math.PI, grp = () => new THREE.Group(), V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
 export const C = {
@@ -118,7 +119,7 @@ export function vessel(L, r, c = C.vessel) { // a separator lying on two saddles
 export function column(r, h, c = C.vessel) { // one that stands: its skirt, a walkway round it, a caged ladder
   const g = grp(); P.cyl(g, C.steel, r * 1.02, r * 1.15, 0.9, 0, 0.45, 0, 0, 0, 0, 22); P.cyl(g, c, r, r, h - 0.9 - r * 0.4, 0, (h + 0.9 - r * 0.4) / 2, 0, 0, 0, 0, 24); K.add(g, new THREE.SphereGeometry(r, 22, 7, 0, N * 2, 0, N / 2).scale(1, 0.42, 1), c, 0, h - r * 0.4, 0); for (let i = 1; i < 5; i++) P.cyl(g, C.white2, r + 0.012, r + 0.012, 0.05, 0, 0.9 + i * (h - 1.6) / 5, 0, 0, 0, 0, 24);
   const y = h * 0.68; P.cyl(g, C.grey[0], r + 0.95, r + 0.95, 0.07, 0, y, 0, 0, 0, 0, 20); for (let i = 0; i < 10; i++) { const a = i / 10 * N * 2, b = (i + 1) / 10 * N * 2, q = r + 0.9, A = [Math.cos(a) * q, Math.sin(a) * q], B = [Math.cos(b) * q, Math.sin(b) * q]; rod(g, C.rail, 0.022, [A[0], y, A[1]], [A[0], y + 1.05, A[1]], 5); for (const k of [0.55, 1.05]) rod(g, C.rail, 0.022, [A[0], y + k, A[1]], [B[0], y + k, B[1]], 5); if (i % 2) rod(g, C.steel, 0.04, [Math.cos(a) * r, y - 0.9, Math.sin(a) * r], [A[0], y, A[1]], 5); }
-  for (const s of [-0.2, 0.2]) rod(g, C.zinc, 0.022, [s, 0.2, r + 0.22], [s, y + 1, r + 0.22], 5); for (let i = 0; i < y / 0.4; i++) P.box(g, C.zinc, 0.4, 0.025, 0.025, 0, 0.4 + i * 0.4, r + 0.22); for (let i = 0; i < (y - 2.4) / 1.1; i++) K.add(g, new THREE.TorusGeometry(0.36, 0.014, 4, 10, N), C.zinc, 0, 2.6 + i * 1.1, r + 0.24, N / 2);
+  for (const s of [-0.2, 0.2]) rod(g, C.zinc, 0.022, [s, 0.2, r + 0.22], [s, y + 1, r + 0.22], 5); for (let i = 0; i < y / 0.4; i++) P.box(g, C.zinc, 0.4, 0.025, 0.025, 0, 0.4 + i * 0.4, r + 0.22); if (y > 3.4) K.add(g, cage(0.2, 2.4, y - 0.2, { r: 0.34, deep: 0.68 }), C.zinc, 0, 0, r + 0.22); for (let q = 1.1; q < y; q += 1.6) for (const s of [-0.2, 0.2]) rod(g, C.zinc, 0.016, [s, q, r + 0.22], [s, q, Math.sqrt(r * r - s * s) - 0.02], 5); P.box(g, C.dark, 0.6, 0.02, 0.62, 0, y + 0.045, r + 0.5); // (its cage, the brackets that hold it to the shell, and the hatch it comes up through)
   pipe(g, C.pipe, 0.13, [[0, h, 0], [0, h + 0.5, 0], [-r - 0.45, h + 0.5, 0], [-r - 0.45, 0.4, 0]], 10); pipe(g, C.pipeY, 0.09, [[r, h * 0.35, 0], [r + 0.5, h * 0.35, 0], [r + 0.5, 0.4, 0]], 8); return g;
 }
 export function wellhead(k = 0) { // a Christmas tree: valve on valve, a wing to one side

@@ -80,6 +80,7 @@ const MANUAL = [
     ['drive any parked 4x4 at a base, a village or a friendly camp', 'USE', 'E'],
     ['run enemies over'],
     ['swim, and dive for as long as you like', '▼ dives', 'C dives'],
+    ['fire the pistol from the water, afloat or under it. It comes to hand by itself'],
     ['swim safely past sea mines. A boat sets them off'],
     ['reach the oil rigs by boat or by swimming, then climb a ladder from one of seven landings'],
     ['fly home from them: a helicopter stands on the roof of the crew quarters, up a ladder on their west side', 'USE', 'E'],

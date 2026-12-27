@@ -281,12 +281,12 @@ export class TouchControls {
     if (!show) return;
     const pl = g.player, map = g.hud.mapOpen, drone = g.recon.busy, ride = !!pl.riding;
     const held = pl.held();
-    if (map || drone || ride && !pl.aboard || pl.swimming && !pl.under || pl.hostage || pl.drag || pl.finisher || !held || held.kind !== 'weapon') this.aimOn = false; // sights are for guns: a spent case in hand drops them
+    if (map || drone || ride && !pl.aboard || pl.swimming && !pl.wetArms || pl.hostage || pl.drag || pl.finisher || !held || held.kind !== 'weapon') this.aimOn = false; // sights are for guns: a spent case in hand drops them
     i.mouse.r = this.aimOn;
     const raw = g.hud.promptRaw || '';
     const ctx = (map ? 'map ' : drone ? (g.recon.drone.on ? 'drone ' : 'drone away ') : ride ? (pl.ride.heli ? 'ride heli ' : pl.aboard ? 'ride boat ' : 'ride ') : 'foot ')
       + (/<b>(Hold )?E<\/b>/.test(raw) ? 'can-use ' : '') + (/<b>G<\/b>/.test(raw) ? 'can-grab ' : '') + (/Knock out/.test(raw) ? 'can-ko ' : /Middle mouse/.test(raw) && /Drag/.test(raw) ? 'can-seize ' : '') + (/Middle mouse/.test(raw) ? 'can-knife ' : '')
-      + (pl.swimming ? pl.under && pl.pistolAt ? 'swim under ' : 'swim ' : '') + (pl.chute ? 'aloft ' : '') + (g.optic && g.optic !== 'off' ? 'nods-on ' : '') + (this.throwing() ? 'to-throw ' : '') + (this.aimOn ? 'aiming ' : '') + (g.mate && g.mate.on ? 'has-mate ' : '') + (g.mate && g.mate.on && g.mate.amb ? `amb amb-${g.mate.amb.state} ` : '') + (g.recon.inSights ? 'on-target ' : '') + (g.mate && g.mate.on && g.mate.held ? 'has-mark ' : '') + (pl.prone ? 'prone ' : pl.crouch ? 'low ' : '')
+      + (pl.swimming ? pl.wetArms && pl.pistolAt ? 'swim armed ' : 'swim ' : '') + (pl.chute ? 'aloft ' : '') + (g.optic && g.optic !== 'off' ? 'nods-on ' : '') + (this.throwing() ? 'to-throw ' : '') + (this.aimOn ? 'aiming ' : '') + (g.mate && g.mate.on ? 'has-mate ' : '') + (g.mate && g.mate.on && g.mate.amb ? `amb amb-${g.mate.amb.state} ` : '') + (g.recon.inSights ? 'on-target ' : '') + (g.mate && g.mate.on && g.mate.held ? 'has-mark ' : '') + (pl.prone ? 'prone ' : pl.crouch ? 'low ' : '')
       + (held && held.kind === 'weapon' && WEAPONS[held.id].mag3 ? 'has-mag ' : '') + ((pl.flip ? pl.flip.to : pl.magOn) ? 'mag-on ' : '') + (g.campaign.c4.count ? 'has-c4 ' : '') + (held && held.id === 'c4' ? 'c4 ' : '');
     { const n = g.campaign.c4.count; if (n && n !== this.c4n) this.btn.deto.dataset.n = n; this.c4n = n; }
     if (g.optic && g.optic !== 'off') { // what the gain stands at, and which way it can still go

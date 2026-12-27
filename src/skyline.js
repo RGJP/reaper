@@ -65,7 +65,7 @@ export class Skyline {
   find() {
     const e = this.eye, P = this.g.physics, W = this.g.world; this.walls.length = 0; this.from.copy(e); this.seen = P.turn;
     for (const c of P.query(e.x - REACH, e.z - REACH, e.x + REACH, e.z + REACH)) {
-      if (c.type !== 'box' || c.kind !== 'static' || !c.alive || c.surf === 'cloth' || c.maxY - c.minY < 0.9 || Math.max(c.maxX - c.minX, c.maxZ - c.minZ) < 0.9) continue;
+      if (c.type !== 'box' || c.body || c.kind !== 'static' || !c.alive || c.surf === 'cloth' || c.maxY - c.minY < 0.9 || Math.max(c.maxX - c.minX, c.maxZ - c.minZ) < 0.9) continue;
       let low = W.heightAt((c.minX + c.maxX) / 2, (c.minZ + c.maxZ) / 2); for (let q = 0; q < 4; q++) low = Math.min(low, W.heightAt(q & 1 ? c.maxX : c.minX, q & 2 ? c.maxZ : c.minZ));
       if (c.minY >= low + 0.6) continue;
       if (!c.shape) this.walls.push(c); else if (c.blind) this.walls.push(c.blind); else if (c.blind === undefined && !this.ask.includes(c)) this.ask.push(c);

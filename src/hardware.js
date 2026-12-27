@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { chamfer } from './body.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, COL, cyl, paint, truckBody, truckGlass, TRUCK, wheel } from './props.js';
+import { cage } from './cage.js';
 
 const PI = Math.PI, V = (p) => new THREE.Vector3(...p), grp = () => new THREE.Group();
 const put = (g, geo, c, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, paint(c)); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); g.add(m); return m; };
@@ -59,7 +60,7 @@ export function fuelTank() {
   // the ladder in its cage
   for (const s of [-1, 1]) { box(g, S, 0.05, 5.1, 0.014, s * 0.23 + 1.2, 2.75, 2.24); rod(g, S, 0.014, [s * 0.23 + 1.2, 1.2, 2.24], [s * 0.23 + 1.2, 1.2, 1.96]); rod(g, S, 0.014, [s * 0.23 + 1.2, 3.6, 2.24], [s * 0.23 + 1.2, 3.6, 1.96]); }
   for (let y = 0.35; y < 5.2; y += 0.3) rod(g, S, 0.012, [0.98, y, 2.24], [1.42, y, 2.24]);
-  for (let y = 2.3; y < 5.3; y += 0.58) { const p = []; for (let i = 0; i <= 8; i++) { const a = i / 8 * PI; p.push([1.2 - Math.cos(a) * 0.32, y, 2.26 + Math.sin(a) * 0.62]); } pipe(g, S, 0.011, p, 14, 5); } for (const a of [0.6, 1.57, 2.54]) rod(g, S, 0.01, [1.2 - Math.cos(a) * 0.32, 2.3, 2.26 + Math.sin(a) * 0.62], [1.2 - Math.cos(a) * 0.32, 5.2, 2.26 + Math.sin(a) * 0.62], 5);
+  put(g, cage(0.23, 2.3, 5.2, { r: 0.35, deep: 0.68, step: 0.8 }), S, 1.2, 0, 2.24);
   // the manway, bolted shut
   { const k = grp(); k.rotation.y = -0.62; g.add(k); cyl(k, P1, 0.36, 0.36, 0.3, 0, 0.85, 2.36, PI / 2, 0, 0, 26); cyl(k, P2, 0.44, 0.44, 0.04, 0, 0.85, 2.49, PI / 2, 0, 0, 26); cyl(k, P1, 0.44, 0.44, 0.03, 0, 0.85, 2.53, PI / 2, 0, 0, 26); for (let i = 0; i < 14; i++) { const a = i / 14 * PI * 2; nut(k, Math.cos(a) * 0.39, 0.85 + Math.sin(a) * 0.39, 2.555, PI / 2, 0, 0.022); } rod(k, F, 0.02, [-0.48, 1.3, 2.5], [-0.48, 0.5, 2.5]); rod(k, F, 0.018, [-0.12, 0.92, 2.6], [0.12, 0.92, 2.6]); }
   // the gauge board with its marks, and the plates: what is in it, and the diamond

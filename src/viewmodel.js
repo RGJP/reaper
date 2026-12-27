@@ -222,7 +222,7 @@ export class ViewModel {
     for (let i = 0; i < 4; i++) { const h = dt / 4; this.kickV += (-this.kick * 420 - this.kickV * 30) * h; this.kick = clamp(this.kick + this.kickV * h, -0.05, 0.14); }
     this.swayX += (clamp(input.dx * 0.0009, -0.02, 0.02) - this.swayX) * (1 - Math.exp(-9 * dt));
     this.swayY += (clamp(input.dy * 0.0009, -0.02, 0.02) - this.swayY) * (1 - Math.exp(-9 * dt));
-    const speed = pl.riding ? 0 : pl.onGround ? Math.hypot(pl.vel.x, pl.vel.z) * (pl.under ? 0.4 : 1) : 0; // (sat in a boat his hands are still, however fast it goes)
+    const speed = pl.riding ? 0 : pl.onGround ? Math.hypot(pl.vel.x, pl.vel.z) * (pl.wetArms ? 0.4 : 1) : 0; // (sat in a boat his hands are still, however fast it goes)
     this.bob += dt * (1.2 + speed * 1.9);
     this.flameT -= dt;
     if (!this.active || !held || held.kind !== 'weapon') { this.ejectIn = -1; if (this.gun) this.gun.group.visible = false; this.gun = null; return; }

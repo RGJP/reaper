@@ -198,11 +198,11 @@ export function buildBase(W, p) {
     // (the parapet proud of the roof slab and its fascia, never level with them: level faces flicker)
     // parapet, roof plant and a stained band along the wall, so it reads as a service building
     if (o.parapet !== false) for (const s of [-1, 1]) { W.fbox(fr, 0, -0.1, s * (d / 2 + 0.175), w + 0.66, 0.41, 0.2, wallMat, false); W.fbox(fr, s * (w / 2 + 0.175), -0.1, 0, 0.2, 0.4, d + 0.4, wallMat, false); }
-    W.fbox(fr, w / 4, 0, -d / 5, 1.5, 0.9, 1.1, P.paint(COL.steel), false); W.fbox(fr, w / 4, 0.9, -d / 5, 1.1, 0.06, 0.8, P.paint(COL.black), false);
-    W.fbox(fr, -w / 4, 0, d / 6, 0.5, 0.6, 0.5, P.paint(COL.steel), false);
+    W.fbox(fr, w / 4, 0, -d / 5, 1.5, 0.9, 1.1, P.paint(COL.steel)); W.fbox(fr, w / 4, 0.9, -d / 5, 1.1, 0.06, 0.8, P.paint(COL.black), false);
+    W.fbox(fr, -w / 4, 0, d / 6, 0.5, 0.6, 0.5, P.paint(COL.steel));
     W.fbox({ ...f, y: f.y }, 0, 0.2, -d / 2 - 0.02, w + 0.02, 0.8, 0.02, P.paint('#5a5c55'), false);
     for (const s of [-1, 1]) W.fbox({ ...f, y: f.y }, s * (w / 2 + 0.06), 0.4, -d / 2 + 0.5, 0.1, h - 0.4, 0.1, P.paint(COL.greyDark), false);
-    W.fbox({ ...f, y: f.y }, w / 2 - 1.2, 1.6, d / 2 + 0.3, 0.9, 0.7, 0.5, P.paint(COL.steel), false); // air conditioner
+    W.fbox({ ...f, y: f.y }, w / 2 - 1.2, 1.6, d / 2 + 0.3, 0.9, 0.7, 0.5, P.paint(COL.steel)); // air conditioner (at the height of a man's head: solid, or he stood with his head in it)
     return f;
   };
   // is a square of ground clear of everything a man could not step over?
@@ -299,7 +299,7 @@ export function buildBase(W, p) {
       const f = house(cx, cz, r, w, d, { H: 3.6, door: 2.2, use: 'office' });
       const top = f.y - y0 + 4.02, back = cx + qx * (d / 2 + 0.35), lz = cz + 2.2; // (beside the window in the middle of that wall, away from the mast)
       W.ladders.push({ x: p.x + back, z: p.z + lz, nx: qx, nz: 0, rung0: y0 + 0.38, top: f.y + 4.02, r: 0.85, minY: y0 - 0.5, maxY: y0 + top + 0.2 }); // up the back wall
-      for (const k of [-0.3, 0.3]) box(COL.greyDark, back, 0, lz + k, 0.06, top + 0.9, 0.06, false); for (let y = 0.35; y < top; y += 0.4) box(COL.greyDark, back, y, lz, 0.05, 0.05, 0.6, false);
+      for (const k of [-0.3, 0.3]) { box(COL.greyDark, back, 0, lz + k, 0.06, top + 0.9, 0.06, false); for (const y of [0.9, 2.5, top - 0.35]) box(COL.greyDark, back - qx * 0.18, y, lz + k, 0.36, 0.05, 0.05, false); } for (let y = 0.35; y < top; y += 0.4) box(COL.greyDark, back, y, lz, 0.05, 0.05, 0.6, false);
       const m = P.mast(9); put(m, cx + qx * (d / 2 + 1.4), cz - w / 2 + 1, 0); round(cx + qx * (d / 2 + 1.4), cz - w / 2 + 1, 0.8, 9);
       for (const e of [-1, 1]) bags(cx - qx * (d / 2 + 1.5), cz + e * 2.6, 2.6, Math.PI / 2);
       put(P.generator(), cx + qx * 1, cz + qz * (w / 2 + 1.4)); solid(cx + qx, cz + qz * (w / 2 + 1.4), 2.2, 1.3, 1.2);

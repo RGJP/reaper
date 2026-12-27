@@ -170,7 +170,7 @@ export class Wreckage {
     });
     for (const c of [...g.physics.query(box[0], box[4], box[1], box[5])]) {
       if (!c.alive || !['static', 'glass'].includes(c.kind) || c.type === 'rock' || c.keep || c.maxY < floor + 0.14 || c.minY > top + 8) continue; const b = of(c); if (!inside(b, 0.5)) continue;
-      this.take(N, c); if (c.type === 'box' && c.kind === 'static') for (const q of this.stub(b, floor)) this.give(N, c, q);
+      this.take(N, c); if (c.type === 'box' && c.kind === 'static' && !c.body) for (const q of this.stub(b, floor)) this.give(N, c, q);
     }
     this.fittings(N, [h.minX - 0.6, h.maxX + 0.6, h.y0, top + 3, h.minZ - 0.6, h.maxZ + 0.6]); this.open(N, h); N.down = h; N.r = Math.max(N.r, Math.hypot(h.maxX - h.minX, h.maxZ - h.minZ) / 2 + 3);
     // whoever was in it

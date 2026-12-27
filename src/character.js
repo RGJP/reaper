@@ -523,13 +523,14 @@ export class CharacterModel {
     // stopped in deep water, more upright, treading it. (swim.js says how far he is into it.)
     const swim = onFeet && !vault ? s.swim || 0 : 0;
     if (swim > 0) {
-      const S = (this.stk = sample(STROKE.body, s.stroke, this.stk)), tread = (this.tread = (this.tread || 0) + ((s.rim ? 0.12 : 1) * (1 - s.swimGo) * ease(1.3, 2.1, s.deep) * (s.under ? 0.45 : 1) - (this.tread || 0)) * fade(4)), idle = 1 - s.swimGo;
+      const S = (this.stk = sample(STROKE.body, s.stroke, this.stk)), tread = (this.tread = (this.tread || 0) + ((s.rim ? 0.12 : 1) * (1 - s.swimGo) * (s.gunUp ? 1 : ease(1.3, 2.1, s.deep)) * (s.under ? 0.45 : 1) - (this.tread || 0)) * fade(s.gunUp ? 9 : 4)), idle = 1 - s.swimGo;
       const rise = lerp(S[0], 0.35 + breath * 0.08, idle), to = (a, b) => lerp(a, b, swim);
-      hipsY = to(hipsY, lerp(0.38 + 0.01 * rise, 0.02 + breath * 0.012, tread)); hipsZ = to(hipsZ, lerp(0.16, 0.02, tread)); hipsX = to(hipsX, 0);
+      this.heave = (this.heave || 0) + ((s.gunUp ? 0.17 : 0) - (this.heave || 0)) * fade(6); hipsY = to(hipsY, lerp(0.38 + 0.01 * rise, 0.02 + breath * 0.012, tread) + this.heave); // (kicking himself up, to keep the gun clear of the water)
+      hipsZ = to(hipsZ, lerp(0.16, 0.02, tread)); hipsX = to(hipsX, 0);
       hipsRX = to(hipsRX, lerp(-1.5 + 0.19 * rise, -0.42, tread)); torsoRX = to(torsoRX, lerp(0.05 + 0.25 * rise, 0.06, tread));
       hipsRY = to(hipsRY, 0); torsoRY = to(torsoRY, 0); hipsRZ = to(hipsRZ, 0); torsoRZ = to(torsoRZ, 0);
       headX = to(headX, lerp(-0.5 * (1 - rise) + 0.06, 0.08, tread) - (s.pitch || 0) * 0.45);
-    } else this.tread = 0;
+    } else this.tread = this.heave = 0;
     const L = (o, p, t) => { o[p] += (t - o[p]) * k; };
     const hp = this.hips.position, hr = this.hips.rotation, tr = this.torso.rotation;
     L(hp, 'x', hipsX); L(hp, 'y', hipsY); L(hp, 'z', hipsZ); L(hr, 'x', hipsRX); L(hr, 'y', hipsRY); L(hr, 'z', hipsRZ); L(tr, 'x', torsoRX); L(tr, 'y', torsoRY); L(tr, 'z', torsoRZ);
@@ -608,7 +609,7 @@ export class CharacterModel {
       const go = Math.min(1, sp / 1.5), tug = Math.sin(W * 2) * 0.035 * go;
       this.arm(1, _v.set(0.29, -0.13 + tug * 0.5, 0.12 + tug), 1, -0.3, 0.6, k); this.hand(1, null, k);
       this.arm(0, _v.set(-0.27, -0.1 + Math.abs(Math.cos(W)) * 0.03 * go, -0.14 + Math.cos(W) * 0.12 * go), -0.6, -0.1, 1, k); this.hand(0, null, k);
-    } else if (swim > 0.2) { this.swimArms(s, fade(swim < 1 ? 11 : 26), gun); if (gun) this.holdGun(dt, s, gun, inv, ka, { cock, toss, vault, look, breath, low }); } // (a pistol, under water)
+    } else if (swim > 0.2) { this.swimArms(s, fade(swim < 1 ? 11 : 26), gun); if (gun) this.holdGun(dt, s, gun, inv, ka, { cock, toss, vault, look, breath, low }); } // (a pistol, under water or held up out of it)
     else if (!use) {
       const sw = Math.min(1, sp / 4) * (low ? 0.25 : 1), c = Math.cos(W) * sw, item = s.weapon === 'item', bend = 0.25 + 1.0 * run;
       for (const i of [0, 1]) {
@@ -869,7 +870,7 @@ export class CharacterModel {
     mt.position.copy(T.worldToLocal(T.localToWorld(mt.position).add(by))); mt.updateMatrix(); _gun.multiplyMatrices(mt.matrix, gun.group.matrix).multiply(gun.pivot.matrix);
   }
   holdGun(dt, s, gun, inv, ka, { cock, toss, vault, look, breath, low }) {
-    const mt = this.weaponMount, W = this.step * Math.PI * 2, rel = this.rel, seat = s.riding ? s.seat : null, wet = !!s.under && s.swim > 0.2, going = seat || wet ? 0 : s.speed, spr = this.spr, run = ease(2, 5, going); // (seat: sat in a boat)
+    const mt = this.weaponMount, W = this.step * Math.PI * 2, rel = this.rel, seat = s.riding ? s.seat : null, wet = (s.under || s.gunUp) && s.swim > 0.2, going = seat || wet ? 0 : s.speed, spr = this.spr, run = ease(2, 5, going); // (seat: sat in a boat)
     if (this.dropped) this.dropped = false;
     const up = s.prone ? 1 : Math.max(this.rdy, rel), away = Math.max(1 - lim(s.equip ?? 1, 0, 1), cock * 0.8, vault ? 0.9 : 0), sway = run * (1 - up);
     // which way it points, in the body's space

@@ -9,6 +9,7 @@ import * as P from './props.js';
 import * as K from './portparts.js';
 import * as R from './rigparts.js';
 import { C } from './rigparts.js';
+import { cage as hoops } from './cage.js';
 import { sign } from './outpost.js';
 import { softGlow, LIGHT_MATS } from './lamps.js';
 import { flare } from './campfire.js';
@@ -44,13 +45,13 @@ export function buildRigs(k) {
     R.rod(g, c, r, a, b, seg); const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], flat = d.filter((v) => Math.abs(v) > 0.01).length === 1, n = flat ? 1 : Math.ceil(Math.hypot(...d) / 1.4);
     for (let i = 0; i < n; i++) { const lo = (q) => Math.min(a[q] + d[q] * i / n, a[q] + d[q] * (i + 1) / n) - r * (flat ? 1 : 0.75), hi = (q) => Math.max(a[q] + d[q] * i / n, a[q] + d[q] * (i + 1) / n) + r * (flat ? 1 : 0.75); hard(lo(0), hi(0), lo(1), hi(1), lo(2), hi(2)); }
   };
-  const ladder = (x, z, nx, nz, foot, top, cage) => { // rungs from foot to top on the edge they lean against; nx, nz: out from it
+  // rungs from foot to top on the edge they lean against; nx, nz: out from it; back: how far off that edge it stands, on brackets at the heights in grips
+  const ladder = (x, z, nx, nz, foot, top, cage, back = 0, grips = []) => {
     const g = grp(), sx = nx ? 0 : 0.3, sz = nz ? 0 : 0.3, rise = top - foot; for (const s of [-1, 1]) P.box(g, C.rail, nx ? 0.09 : 0.05, rise + 1.0, nz ? 0.09 : 0.05, x + s * sx, foot + (rise + 1.0) / 2, z + s * sz);
     for (let y = foot + 0.3; y < top; y += 0.4) P.box(g, C.zinc, nx ? 0.04 : 0.6, 0.04, nz ? 0.04 : 0.6, x, y, z);
-    if (cage) { // hoops and straps behind whoever climbs
-      const a = Math.atan2(nx, nz); for (let y = foot + 2.7; y < top + 0.9; y += 1.15) K.add(g, new THREE.TorusGeometry(0.62, 0.018, 4, 12, N).rotateX(N / 2), C.rail, x + nx * 0.24, y, z + nz * 0.24, 0, a);
-      for (const q of [0.35, 0.5, 0.65]) { const u = Math.cos(q * N) * 0.62, v = Math.sin(q * N) * 0.62 + 0.24, px = x + Math.cos(a) * u + nx * v, pz = z - Math.sin(a) * u + nz * v; P.box(g, C.rail, 0.03, rise - 2.0, 0.03, px, foot + 2.7 + (rise - 2.0) / 2, pz); }
-    }
+    if (cage) K.add(g, hoops(0.3, foot + 2.5, top + 0.95, { r: 0.46, deep: 0.88 }), C.rail, x, 0, z, 0, Math.atan2(nx, nz)); // behind whoever climbs
+    for (const y of grips) for (const s of [-1, 1]) P.box(g, C.rail, nx ? back : 0.05, 0.06, nz ? back : 0.05, x + s * sx - nx * back / 2, y, z + s * sz - nz * back / 2);
+    if (back > 0.2) P.box(g, C.walk, nx ? back - 0.05 : 0.55, 0.03, nz ? back - 0.05 : 0.55, x - nx * (back / 2 + 0.03), top - 0.02, z - nz * (back / 2 + 0.03)); // a plate over the gap, to step off onto
     put(g, 0, 0); W.ladders.push({ x: X + x, z: Z + z, nx, nz, rung0: y0 + foot + 0.3, top: y0 + top, r: 0.85, minY: y0 + foot - 1.5, maxY: y0 + top + 0.3 });
   };
   const pale = { wall: P.paint(C.module), roof: P.paint('#5d6467') }, blue = { wall: P.paint(C.module2), roof: P.paint('#5d6467') }; // ribbed steel modules, as they were lifted aboard
@@ -116,7 +117,7 @@ export function buildRigs(k) {
     { const [m0, m1, n0, n1] = rect(2.72, 2.92, -2.5, 2.5); hard(m0, m1, LAND - 2.3, LAND - 0.35, n0, n1); for (let i = 0; i < 3; i++) P.box(g, i ? C.under : C.dark, ox ? 0.2 : 5.0, 0.42, ox ? 5.0 : 0.2, (m0 + m1) / 2, LAND - 0.62 - i * 0.6, (n0 + n1) / 2); }
     for (const a of [-1, 1]) { const A = at(0.3, a * 2.45), B = at(2.4, a * 2.45); K.rail(g, A, B, LAND, 1.05, C.rail); ox ? solid((A[0] + B[0]) / 2, A[1], 2.1, 1.1, 0.08, LAND) : solid(A[0], (A[1] + B[1]) / 2, 0.08, 1.1, 2.1, LAND); }
     { const A = at(2.5, 1.5); put(K.bitts(), A[0], A[1], ox ? N / 2 : 0, LAND); const B = at(-0.9, -1.5); put(K.lifering(), B[0], B[1], Math.atan2(ox, oz), LAND); }
-    put(g, 0, 0); const A = at(3.36, 0), B = at(0.28, 0); ladder(A[0], A[1], ox, oz, SEAL - 1.3, LAND, false); ladder(B[0], B[1], ox, oz, LAND, 0, true); { const [x, z] = at(1.7, 0); (W.landings || (W.landings = [])).push({ x: X + x, z: Z + z, y: y0 + LAND }); } // where one steps to out of a boat (player.js dismount)
+    put(g, 0, 0); const A = at(3.36, 0), B = at(0.28, 0); ladder(A[0], A[1], ox, oz, SEAL - 1.3, LAND, false); ladder(B[0], B[1], ox, oz, LAND, 0, true, 0.28, [-0.3, -1.15]); { const [x, z] = at(1.7, 0); (W.landings || (W.landings = [])).push({ x: X + x, z: Z + z, y: y0 + LAND }); } // where one steps to out of a boat (player.js dismount)
     const L = at(0.4, -1.2); bulbs.push([L[0], LAND + 2.6, L[1]]);
   }
 
@@ -145,7 +146,7 @@ export function buildRigs(k) {
     // breast-high plating round it, open at the stairs, at the ladder and where the pipe comes up
     { const g = grp(), wall = (a, b, q, along) => { const m = (a + b) / 2, l = b - a; along === 'x' ? P.box(g, '#7b8286', l, 1.2, 0.07, m, F + 0.6, q) : P.box(g, '#7b8286', 0.07, 1.2, l, q, F + 0.6, m); along === 'x' ? P.box(g, C.walk, l, 0.08, 0.14, m, F + 1.22, q) : P.box(g, C.walk, 0.14, 0.08, l, q, F + 1.22, m); along === 'x' ? solid(m, q, l, 1.25, 0.12, F) : solid(q, m, 0.12, 1.25, l, F); };
       wall(cx - h, cx + 2.3, cz - h, 'x'); wall(cx + 3.5, cx + h, cz - h, 'x'); wall(cz - h, cz + h, cx - h, 'z'); wall(cz - h, cz + h, cx + h, 'z'); wall(cx - h + 2.2, cx + 2.2, cz + h, 'x'); wall(cx + 5.4, cx + h, cz + h, 'x'); put(g, 0, 0); }
-    ladder(cx + 2.9, cz - h - 0.28, 0, -1, 0, F, true);
+    ladder(cx + 2.9, cz - h - 0.28, 0, -1, 0, F, true, 0.28, [F - 0.2]);
     place(R.cabin(), cx - 4.9, cz - 1.2, 3.4, 2.4, 2.4, N / 2, F); // the driller's cabin
     // the stairs up its front, and the slide the pipe is dragged up
     { const run = 9.6, n = 25, sx = cx - h + 1.15, z = cz + h + run; put(R.stairs(F, run, 1.8, n), sx, z); for (let i = 0; i < n; i++) hard(sx - 0.9, sx + 0.9, Math.max(0, F * (i + 1) / n - 0.7), F * (i + 1) / n, z - run * (i + 1) / n, z - run * i / n, 'metal', { tread: true }); ph.flight(X + sx - 0.9, X + sx + 0.9, Z + z, run, y0, F, n); for (const s of [-1, 1]) for (let i = 0; i < 8; i++) solid(sx + s * 0.95, z - run * (i + 0.5) / 8, 0.08, 1.0, run / 8, F * (i + 0.5) / 8 + 0.1).banister = true;
@@ -170,7 +171,7 @@ export function buildRigs(k) {
   put(R.rackway(28, 6), 39, -36.6); for (let i = 0; i < 6; i++) for (const s of [-1, 1]) solid(39 - 14 + i * 28 / 5, -36.6 + s * 1.7, 0.3, 4, 0.3); for (const x of [32, 43.2]) round(x, -34.3, 0.16, 4);
   for (const [x, z, r, h] of [[20.4, -42.6, 1.1, 10.5], [24.6, -42.6, 0.9, 8.6], [22.4, -38.6, 0.75, 7.4]]) { put(R.column(r, h), x, z, x < 22 ? N : 0); round(x, z, r + 0.2, h); }
   { const [x, z, w, d, F] = [21.5, -51, 5, 4.4, 7]; put(R.frame(w, d, F), x, z); for (const a of [-1, 1]) for (const b of [-1, 1]) solid(x + a * w / 2, z + b * d / 2, 0.3, F, 0.3); hard(x - w / 2 - 0.15, x + w / 2 + 0.15, F - 0.35, F, z - d / 2 - 0.15, z + d / 2 + 0.15); hard(x - w / 2 - 0.15, x + w / 2 + 0.15, F / 2 - 0.35, F / 2, z - d / 2 - 0.15, z + d / 2 + 0.15); // the lookout
-    const g = grp(); railed(g, 'x', z - d / 2 - 0.1, x - w / 2 - 0.1, x + w / 2 + 0.1, [], F); railed(g, 'x', z + d / 2 + 0.1, x - w / 2 - 0.1, x + w / 2 + 0.1, [[x + 1.0, x + 2.0]], F); railed(g, 'z', x - w / 2 - 0.1, z - d / 2 - 0.1, z + d / 2 + 0.1, [], F); railed(g, 'z', x + w / 2 + 0.1, z - d / 2 - 0.1, z + d / 2 + 0.1, [], F); put(g, 0, 0); ladder(x + 1.5, z + d / 2 + 0.45, 0, 1, 0, F, true); sacks(x, z - d / 2 + 0.5, 3, 3, F); }
+    const g = grp(); railed(g, 'x', z - d / 2 - 0.1, x - w / 2 - 0.1, x + w / 2 + 0.1, [], F); railed(g, 'x', z + d / 2 + 0.1, x - w / 2 - 0.1, x + w / 2 + 0.1, [[x + 1.0, x + 2.0]], F); railed(g, 'z', x - w / 2 - 0.1, z - d / 2 - 0.1, z + d / 2 + 0.1, [], F); railed(g, 'z', x + w / 2 + 0.1, z - d / 2 - 0.1, z + d / 2 + 0.1, [], F); put(g, 0, 0); ladder(x + 1.5, z + d / 2 + 0.45, 0, 1, 0, F, true, 0.45, [F - 0.2, F / 2 - 0.2]); sacks(x, z - d / 2 + 0.5, 3, 3, F); }
   for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) { const x = 30 + i * 3, z = -48 + j * 3.4; put(R.wellhead(i + j), x, z); round(x, z, 0.42, 2.6); }
   { const g = grp(); P.box(g, C.dark, 8.6, 0.03, 6.2, 33, 0.012, -46.3); for (const s of [-1, 1]) P.box(g, C.walk, 8.6, 0.034, 0.12, 33, 0.014, -46.3 + s * 3.1); put(g, 0, 0); }
   { const f = house(47, -47, 0, 11, 7, { use: 'workshop', H: 3.5, ...blue }), T = f.y - y0 + 4.05; for (const x of [-2.9, 2.9]) { put(R.cooler(4.8, 2.4), 47 + x, -48, 0, T); solid(47 + x, -48, 4.8, 1.5, 2.4, T); } } // compressors, the coolers on their roof
@@ -189,7 +190,7 @@ export function buildRigs(k) {
     for (const y of [5.6, 8.9]) { for (let i = 0; i < 6; i++) for (const s of [-1, 1]) { const x = cx - w / 2 + 1.7 + i * 2.72; P.box(g, C.steel, 1.2, 0.95, 0.06, x, y, cz + s * (d / 2 + 0.37)); P.box(g, (i * 3 + (s > 0 ? 1 : 0)) % 4 ? K.S.glass : '#d9c48a', 1.02, 0.77, 0.06, x, y, cz + s * (d / 2 + 0.39)); P.box(g, C.rust, 0.05, 0.9, 0.012, x + 0.5, y - 0.95, cz + s * (d / 2 + 0.358)); } for (const z of [-3, 0, 3]) for (const s of [-1, 1]) { P.box(g, C.steel, 0.06, 0.95, 1.2, cx + s * (w / 2 + 0.37), y, cz + z); P.box(g, K.S.glass, 0.06, 0.77, 1.02, cx + s * (w / 2 + 0.39), y, cz + z); } }
     for (const x of [-6, 5.4]) R.pipe(g, C.white2, 0.09, [[cx + x, TOP, cz - d / 2 - 0.5], [cx + x, 0.2, cz - d / 2 - 0.5]], 8, false); put(g, 0, 0);
     // up its west side to the roof, two steps up onto the helideck
-    const hx = 43.5, hz = 47.6, HR = 9, HY = 11.4; ladder(cx - w / 2 - 0.63, cz + 1.5, -1, 0, 0, TOP, true); hard(33.6, 35.17, TOP, TOP + 0.45, cz - 1.4, cz + 1.4); box(C.grey[0], 34.385, TOP, cz, 1.57, 0.45, 2.8, false);
+    const hx = 43.5, hz = 47.6, HR = 9, HY = 11.4; ladder(cx - w / 2 - 0.63, cz + 1.5, -1, 0, 0, TOP, true, 0.63, [1.2, 3.6, 6, TOP - 0.3].filter((y) => y < TOP - 0.2)); hard(33.6, 35.17, TOP, TOP + 0.45, cz - 1.4, cz + 1.4); box(C.grey[0], 34.385, TOP, cz, 1.57, 0.45, 2.8, false);
     const legs = []; for (const [x, z] of [[35.5, 40.9], [51, 40.9], [35.5, 54], [51, 54]]) legs.push([[x - hx, TOP - HY, z - hz], [x - hx + Math.sign(x - hx) * -1, -0.9, z - hz]]); for (const z of [-7.4, 7.4]) legs.push([[-6, -4.4, z * 0.82], [-3.5, -0.9, z]], [[6, -4.4, z * 0.82], [3.5, -0.9, z]]);
     put(R.helideck(HR, legs), hx, hz, 0, HY); { const s = HR * 0.924, t = HR * 0.383; hard(hx - s, hx + s, HY - 0.9, HY, hz - t, hz + t); hard(hx - t, hx + t, HY - 0.9, HY, hz - s, hz + s); for (let i = 0; i < 8; i++) { const w = s - (s - t) * (i + 0.5) / 8, e = t + (s - t) * (i + 1) / 8; hard(hx - w, hx + w, HY - 0.9, HY, hz - e, hz + e); } } // (and its four slanting corners, in strips)
     for (let i = 0; i < 8; i++) { const a = i * N / 4; bulbs.push([hx + Math.cos(a) * (HR * 0.93), HY + 0.12, hz + Math.sin(a) * (HR * 0.93)]); }
@@ -234,12 +235,13 @@ export function buildRigs(k) {
   // their heads less than men elsewhere do. Move one, and it wants checking again.)
   // (x, z, and the compass bearing he looks along)
   const facing = (deg) => -deg * N / 180;
-  // the two up on the drill floor walk a beat, stopping at each end of it to look about: one along its east side, one at the head of the stairs
-  for (const beat of [[[-30.5, -38.5, 10], [-30.5, -43, 345], [-30.5, -34.7, 355]], [[-36.8, -34.5, 60], [-41.2, -34.7, 50], [-41.2, -37.6, 335]]]) { const [x, z, deg] = beat[0]; post(x, z, facing(deg), 'sniper', 6.2); base.posts.at(-1).beat = beat.map(([a, b, d]) => ({ x: X + a, z: Z + b, yaw: facing(d) })); }
+  // (These are all of them, thirteen with the two on their rounds: campaign.js takes none away here. A platform is a small place, and an alarm brings them all together)
+  // the one up on the drill floor walks a beat along its east side, stopping at each end of it to look about
+  for (const beat of [[[-30.5, -38.5, 10], [-30.5, -43, 345], [-30.5, -34.7, 355]]]) { const [x, z, deg] = beat[0]; post(x, z, facing(deg), 'sniper', 6.2); base.posts.at(-1).beat = beat.map(([a, b, d]) => ({ x: X + a, z: Z + b, yaw: facing(d) })); }
   post(21, -52.2, facing(356), 'sniper', 7); // (and nobody on the helideck, ever: that is the player's own perch, to shoot the rest from)
-  for (const [x, z, deg] of [[-17, -30.6, 160], [-44.6, -17.2, 78], [-28.6, -30.4, 100], [-46.6, -28, 95], [-21.6, -42.6, 195], [19, -29.4, 200], [30.6, -19, 180], [35.6, -41.6, 253], [50.4, -20.4, 275], [29.6, 19.2, 290], [10.8, 34.6, 270], [33, 38.6, 343], [37.4, 22.4, 0], [-39, 35, 10]]) post(x, z, facing(deg));
-  for (const [x, z, dx, dz] of [[14, 30, 0, 1], [19.4, 25.4, -0.6, 1]]) post(x, z, toward(dx, dz), 'detail', z < 28 ? 0.2 : 0);
-  for (const [x, z] of [[13.4, 41.6], [15.6, 41.4], [18, 41.7], [20.4, 41.4]]) post(x, z, toward(0.2, -1), 'qrf');
+  for (const [x, z, deg] of [[-44.6, -17.2, 78], [-21.6, -42.6, 195], [19, -29.4, 200], [50.4, -20.4, 275], [29.6, 19.2, 290], [-39, 35, 10]]) post(x, z, facing(deg));
+  for (const [x, z, dx, dz] of [[19.4, 25.4, -0.6, 1]]) post(x, z, toward(dx, dz), 'detail', z < 28 ? 0.2 : 0);
+  for (const [x, z] of [[13.4, 41.6], [18, 41.7]]) post(x, z, toward(0.2, -1), 'qrf');
   const way = (l) => base.loops.push(l.map(([x, z]) => ({ x: X + x, z: Z + z }))), ring = [[-24.6, -30], [1, -30], [28, -28], [30, -14], [30, 0], [30, 14], [30, 33], [22, 34], [-12, 34], [-40, 33], [-44, 28], [-44, 6], [-44, -16], [-28.6, -17]];
   way(ring); way([[30, 33], ...ring.slice(0, 6).reverse(), ...ring.slice(6).reverse()]);
   for (const q of base.posts) q.sweep = 0.45;

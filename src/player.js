@@ -451,19 +451,20 @@ export class Player extends Actor {
     const drop = this.gun.takeDrop(); if (drop) g.effects.dropMag(drop, floor ?? g.physics.groundAt(drop.pos.x, drop.pos.z, this.pos.y + 1, 0.1));
   }
 
-  // Swimming takes both hands, and his guns are away. Under water there is one he can use: the pistol comes to hand by itself, and as he
-  // comes up what he had before.
+  // Swimming takes both hands, and his guns are away but for one he can use, under water and afloat on top of it: the pistol comes to hand by
+  // itself, and as he gets out what he had before. (afloat: once he lies in the water; not in the moment his head goes under)
+  get wetArms() { return !!this.under || !!this.swimming && !this.diving && this.swimK > 0.5; }
   get pistolAt() { return this.inv.findIndex((it) => it && it.id === 'pistol') + 1; }
   handsWet(dt, input) {
-    const g = this.game, B = g.world.berth, N = g.world.lab, i = this.under ? this.pistolAt : 0; this.task = null; this.useT = this.interactT = 0; this.coinAim = this.fragAim = false;
+    const g = this.game, B = g.world.berth, N = g.world.lab, i = this.wetArms ? this.pistolAt : 0; this.task = null; this.useT = this.interactT = 0; this.coinAim = this.fragAim = false;
     const job = !!(this.under && B && B.use(this, dt, input)) || !!(N && N.use(this, dt, input)); if (!job) { g.hud.prompt(null); g.hud.progress(null); this.toBoat(input); }
-    if (i && this.sel !== i) { if (this.dryGun === undefined) this.dryGun = this.sel; else g.hud.toast('Only the pistol works under water', 1.8); this.select(i); } else if (i && this.dryGun === undefined) this.dryGun = i;
+    if (i && this.sel !== i) { if (this.dryGun === undefined) this.dryGun = this.sel; else g.hud.toast('Only the pistol can be used in the water', 1.8); this.select(i); } else if (i && this.dryGun === undefined) this.dryGun = i;
     this.busyWet = job && input.down('KeyE') || !!this.grip && g.time - this.grip.at < 0.1 || g.time - (this.workAt ?? -9) < 0.1;
     if (i && !this.busyWet) this.gunOnly(dt, input);
     else { this.adsT = damp(this.adsT, 0, 16, dt); this.reloadT = 0; this.fireCd = Math.max(this.fireCd, 0.25); this.bloom = 0; this.flip = null; this.pull = false; }
   }
-  // drawn, under water: only while he uses it, his arms are for swimming the rest of the time
-  get wetGun() { return this.under && this.sel === this.pistolAt && !this.busyWet && this.mode === 'ground' && !this.finisher && (this.adsT > 0.1 || this.reloadT > 0 || this.pull || this.ready > 0.03 || this.game.time < this.upTill); }
+  // drawn, in the water: only while he uses it, his arms are for swimming the rest of the time
+  get wetGun() { return this.wetArms && this.sel === this.pistolAt && !this.busyWet && this.mode === 'ground' && !this.finisher && (this.adsT > 0.1 || this.reloadT > 0 || this.pull || this.ready > 0.03 || this.game.time < this.upTill); }
 
   // Beside a wall the edge of the picture would cut into it and show what is behind: the camera keeps this far off anything upright
   offWall(c, m = 0.23) {
@@ -747,7 +748,7 @@ export class Player extends Actor {
   // exactly there. True whenever he could fire that way.
   get overShoulder() {
     const h = this.held(); return this.alive && this.mode === 'ground' && (!this.riding || this.aboard) && !this.chute && !this.fp && !!h && h.kind === 'weapon' && !this.vault && !this.climb && !this.rest && !this.finisher && !this.drag && !this.hostage && !this.dressing && !this.fragAim
-      && (this.under ? h.id === 'pistol' && !this.busyWet : !(this.swimK > 0)) && !this.game.recon.drone.on && !this.game.hud.mapOpen;
+      && (this.wetArms ? h.id === 'pistol' && !this.busyWet : !(this.swimK > 0)) && !this.game.recon.drone.on && !this.game.hud.mapOpen;
   }
   currentSpread() {
     const held = this.held();
@@ -809,7 +810,7 @@ export class Player extends Actor {
     // leaning round corners while aiming; otherwise Q swaps shoulders
     const aiming = this.adsT > 0.4 && this.mode === 'ground' && !this.vault;
     if (input.hit('KeyQ') && !aiming && this.mode === 'ground') this.side *= -1;
-    this.leanWant = aiming && !this.prone && !this.riding && !this.under ? (input.down('KeyE') ? 1 : 0) - (input.down('KeyQ') ? 1 : 0) : 0;
+    this.leanWant = aiming && !this.prone && !this.riding && !this.swimming ? (input.down('KeyE') ? 1 : 0) - (input.down('KeyQ') ? 1 : 0) : 0;
     this.lean = damp(this.lean, this.leanWant, 11, dt);
     let off = this.lean * 0.45;
     if (Math.abs(off) > 0.02) { // not through walls
@@ -831,9 +832,9 @@ export class Player extends Actor {
       this.dazeShown = b > 0.05;
       if (b > 0.05) { this.yaw += Math.sin(g.time * 1.7) * dt * 0.06 * b; this.pitch += Math.sin(g.time * 1.3 + 1) * dt * 0.04 * b; }
     }
-    if (this.riding) { this.dryGun = undefined; this.updateRiding(dt, input); return; }
+    if (!this.under && !this.swimming && this.dryGun !== undefined) { if (this.sel === this.pistolAt) this.select(this.dryGun); this.dryGun = undefined; } // (out of the water, or into a boat: back to the gun he had)
+    if (this.riding) { this.updateRiding(dt, input); return; }
 
-    if (!this.under && this.dryGun !== undefined) { if (this.sel === this.pistolAt) this.select(this.dryGun); this.dryGun = undefined; } // (up again: back to the gun he had)
     if (this.finisher) this.updateFinisher(dt);
     const free = this.mode === 'ground' && !this.finisher;
     // ---- inventory / mode selection ----
@@ -956,7 +957,7 @@ export class Player extends Actor {
     if (this.heldObj) this.heldObj.visible = !using;
     this.poseGun(held);
     if (!this.finisher && !this.climb) this.turnBody(dt);
-    this.animState.ready = this.ready; this.animState.sprint = this.sprinting; this.animState.prone = this.prone; this.animState.knife = this.knifeT / 0.45;
+    this.animState.gunUp = !this.under && this.wetGun; this.animState.ready = this.ready; this.animState.sprint = this.sprinting; this.animState.prone = this.prone; this.animState.knife = this.knifeT / 0.45;
     this.animState.turn = this.turnRate; this.animState.land = this.dip; this.animState.touchdown = this.touchT || 0; this.animState.vault = this.vault; this.animState.throwing = this.coinAim || this.fragAim;
     { const W = g.world, d = W.inWater(this.pos.x, this.pos.z, this.pos.y) && free && !this.under ? W.waterLevel(this.pos.x, this.pos.z, this.pos.y) - this.pos.y : 0, v = Math.min(1, Math.hypot(this.vel.x, this.vel.z)); // the water round him (world.js)
       W.wake.set(this.pos.x, this.pos.z, this.bodyYaw, d > 0 ? Math.min(1, d * 2.5) * (0.45 + 0.55 * v) + (this.swimK > 0.5 ? 1 - 0.45 * (1 - v) : 0) : 0); }
@@ -1017,7 +1018,7 @@ export class Player extends Actor {
     }
     this.steer(dt, mx, mz, moving, f, true);
     if (input.hit('Space') && (moving ? this.tryVault(mx, mz) : this.tryVault(fx, fz))) { endSwim(this); return; } // up out of it onto a rock or a jetty
-    const k = moveSwim(this, dt, g.world, g.physics, moving, hard);
+    const up = this.wetGun, k = moveSwim(this, dt, g.world, g.physics, moving && !up, hard && !up); // (the gun up: upright, treading water, and only his legs to get him along)
     if (k) { g.audio.wade(null); g.campaign.noise(this.pos, k === 'kick' ? (hard ? 7 : 2.5) : 1.5); }
   }
 
@@ -1036,7 +1037,7 @@ export class Player extends Actor {
     if (this.hostage) speed = this.hostage.t < HOLD.seize || this.hostage.ko >= 0 ? 0 : Math.min(speed, HOLD.walk);
     if (this.task) speed = this.task.kind === 'plant' || this.task.kind === 'tag' || this.task.kind === 'case' ? 0 : Math.min(speed, SPEED.heal);
     if (f < 0 && !this.sprinting) speed *= 0.8;
-    if (this.swimK > 0) speed = lerp(SPEED.jog * 0.5, (this.sprinting ? SWIM.hard : SWIM.easy) * surge(this.stroke), this.swimK);
+    if (this.swimK > 0) speed = lerp(SPEED.jog * 0.5, (this.sprinting ? SWIM.hard : SWIM.easy) * surge(this.stroke), this.swimK); if (this.swimming && !this.under && this.wetGun) speed = Math.min(speed, 1.1);
     else if (inWater) speed *= lerp(0.85, 0.48, clamp((this.game.world.waterLevel(this.pos.x, this.pos.z, this.pos.y) - this.pos.y) / 1.1, 0, 1)); // the deeper, the heavier going
     if (this.landT > 0) speed *= 0.45;
     if (this.touchT > 0) speed = 0; // still taking the parachute landing
@@ -1102,7 +1103,7 @@ export class Player extends Actor {
     const snap = this.animState.snap = g.time < this.upTill && !this.fp; // the trigger pulled over the shoulder: the rifle and the man snap round, all but at once
     const away = this.away && this.sprinting, fighting = this.adsT > 0.15 || (g.time - this.lastShot < 1.2 && !away) || g.time < this.upTill || this.knifeT > 0 || this.coinAim || this.fragAim;
     const gun = held && held.kind === 'weapon';
-    this.ready = damp(this.ready, fighting && !(this.swimK > 0.3 && !this.under) || (this.reloadT > 0 && gun) ? 1 : 0, snap ? 60 : 10, dt);
+    this.ready = damp(this.ready, fighting && !(this.swimK > 0.3 && !this.wetArms) || (this.reloadT > 0 && gun) ? 1 : 0, snap ? 60 : 10, dt);
     const was = this.bodyYaw, hs = Math.hypot(this.vel.x, this.vel.z);
     if (this.mode !== 'ground') { this.bodyYaw = this.yaw; return; }
     // on foot: nothing of a seat or a saddle is left on him, however he got off (a wreck, a bail-out, dying)
@@ -1279,7 +1280,7 @@ export class Player extends Actor {
     } else if (held.mag === 0 && left > 0 && this.reloadT <= 0) startReload();
     // (no spinner for a reload: the hands say it all)
   }
-  // There is nothing else for his hands to do but the gun and its sights: in a boat, or under water.
+  // There is nothing else for his hands to do but the gun and its sights: in a boat, or in the water.
   gunOnly(dt, input) {
     const held = this.held(), gun = !!held && held.kind === 'weapon'; this.fireCd -= dt; this.bloom = Math.max(0, this.bloom - dt * 2.4);
     this.adsT = damp(this.adsT, input.mouse.r && gun ? 1 : 0, gun && ADS_RATE[held.id] || 12, dt); if (gun) this.handleGun(dt, input, held);
@@ -1559,7 +1560,7 @@ export class Player extends Actor {
     this.model.root.visible = !fp; // (at the wheel or the controls he sits behind glass, in plain sight)
     // Down the sights the view holds exactly where it is pointed: no drift, no breathing sway (easier to
     // play). Whether the rifle is rested on cover is still worked out, for the stance readout.
-    if (fp && this.alive) { if ((this.restT2 = (this.restT2 || 0) - dt) <= 0) { this.restT2 = 0.15; this.rested = !this.prone && !this.riding && !this.under && this.restCheck(); } }
+    if (fp && this.alive) { if ((this.restT2 = (this.restT2 || 0) - dt) <= 0) { this.restT2 = 0.15; this.rested = !this.prone && !this.riding && !this.swimming && this.restCheck(); } }
     else this.rested = false;
     const cp = Math.cos(pitch);
     const dx = -Math.sin(yaw) * cp, dy = Math.sin(pitch), dz = -Math.cos(yaw) * cp;
