@@ -915,7 +915,7 @@ export class Player extends Actor {
     if (wet) { this.equip = 0; if (!this.wasAfloat) { g.audio.gear(); g.audio.cloth(); } } else if (this.wasAfloat) g.audio.gear(); this.wasAfloat = wet;
     if (this.swapOf !== held) { this.swapOf = held; this.equip = 0; }
     this.animState.equip = this.equip = Math.min(1, this.equip + dt / 0.38);
-    this.look = angleWrap(this.yaw - this.bodyYaw); this.animState.work = damp(this.animState.work || 0, this.under && g.time - (this.workAt ?? -9) < 0.1 ? 1 : 0, 5, dt); // (his hands on a hull: berth.js)
+    this.look = angleWrap(this.yaw - this.bodyYaw); this.animState.rim = this.grip && g.time - this.grip.at < 0.1 ? this.grip : null; this.animState.work = damp(this.animState.work || 0, this.under && g.time - (this.workAt ?? -9) < 0.1 ? 1 : 0, 5, dt); // (his hands on a hull: berth.js)
     this.animState.toggles = this.toggles; this.updateModel(dt);
     if (this.chute === 'open') this.updateCanopy(dt);
     if (this.drag) this.haulBody(dt);
@@ -1066,7 +1066,7 @@ export class Player extends Actor {
     if (fighting || ((this.reloadT > 0 || this.useT > 0 || this.lean) && !away)) this.bodyYaw = dampAngle(was, this.yaw, snap ? 60 : 18, dt);
     else if (this.hostage) this.bodyYaw = this.hostage.ko < 0 ? dampAngle(was, this.yaw, 7, dt) : was; // (the man goes ahead of him, wherever he looks; pulled back, both go backwards)
     else if (this.rest && this.rest.sat) this.bodyYaw = dampAngle(was, this.yaw, 14, dt); // (sat square on the log, facing the fire)
-    else if (this.under && this.game.time - (this.workAt ?? -9) < 0.1) this.bodyYaw = dampAngle(was, this.workYaw, 6, dt);
+    else if ((this.under || this.animState.rim) && this.game.time - (this.workAt ?? -9) < 0.1) this.bodyYaw = dampAngle(was, this.workYaw, 6, dt);
     else if (this.diving && hs < 0.7) this.bodyYaw = dampAngle(was, this.yaw, 3, dt);
     else if (hs > 0.6) this.bodyYaw = dampAngle(was, Math.atan2(-this.vel.x, -this.vel.z), this.prone ? 4 : this.swimming ? 3 : 9, dt);
     else if (Math.abs(angleWrap(this.yaw - was)) > 1.2) this.bodyYaw = dampAngle(was, this.yaw, 4, dt);
@@ -1180,7 +1180,7 @@ export class Player extends Actor {
     if (was < 0.3 && f.t >= 0.3) g.audio.swing();
     if (!f.done && f.t >= STAB) {
       f.done = true; this.knifeT = 0.45; buzz(50, { pri: 1 }); // silent: see Campaign.onKill
-      g.audio.stab();
+      g.audio.stab(); if (g.audio.hush && b.callsign) g.audio.hush(b.callsign); g.audio.cry(b, b.pos, true, f.behind ? 1700 : 3200); // (into the hand over his mouth: the player's to hear, nobody comes for it)
       b.animState.faceDown = f.behind; b.grab = null; b.animState.held = 0;
       g.effects.burst(new THREE.Vector3(b.pos.x - Math.sin(f.yaw) * 0.12, b.pos.y + 1.5, b.pos.z - Math.cos(f.yaw) * 0.12), new THREE.Vector3(Math.cos(f.yaw), 0.2, -Math.sin(f.yaw)), 0xa33a30, 8); // from the throat, out along the cut
       b.takeDamage(999, this, false, null, 'knife');

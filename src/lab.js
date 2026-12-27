@@ -1,26 +1,29 @@
 // Nereid Station (nereid.js says where everything lies). From above it is a landing stage with a crane and a hut. Under it, thirty metres
-// down, there is a hatch; under that a flooded shaft and a lock that is pumped dry; and then six floors round one open well, with a column
-// of living, glowing water standing in the middle of it from the bottom to the top. A flight of stairs winds down round the column.
-// Arrivals; control; the growth halls; the bloom, a floor that got away from them and is sealed and full of its gas; the cold store; the pumps.
-// Three sea valves at the very bottom drown the whole of it, floor by floor, and whoever opened them swims up and out with the water.
+// down, there is a hatch; under that a flooded shaft and a lock that is pumped dry; and then six floors round one open well, the stairs
+// winding down round the core that carries their air, power and water. A medical site nobody admits to: a virus made into a weapon there, and
+// the only serum for it. It is under the sea because the sea is its last wall: if anything gets out, three valves drown the whole of it.
+// Lock and decontamination; control; the ward and its cells; containment, sealed since an accident and full of what they fumigate it
+// with; the cold store; the pumps. Whoever opens the valves swims up and out with the water.
 import * as THREE from 'three';
 import * as P from './props.js';
 import * as K from './portparts.js';
 import * as R from './rigparts.js';
 import { SHINE } from './look.js';
 import { GLOW } from './interiors.js';
-import { bakeGeometry, vertexMat } from './merge.js';
+import * as M from './labkit.js';
+import { bakeGeometry, roomLit, vertexMat } from './merge.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SEA } from './world.js';
 import { AT, BED, CLEAR, CORE, CRAWL, FLOORS, FOOT, HALL, LOCK, NEREID, PIT, RAFT, RISE, SHAFT, STAGE, STAIR, WELL, below, floorOf, inLock, inStation, inWay, near, zone } from './nereid.js';
 import { clamp, damp, lerp, smoothstep } from './util.js';
 import { buzz } from './haptics.js';
 
 const { COL } = P, N = Math.PI, V = (x, y, z) => new THREE.Vector3(x, y, z), X = AT.x, Z = AT.z, Y = BED, T = 0.25;
-const WALLC = ['#b9c0bf', '#aeb6b8', '#a9b8b2', '#8f9a8e', '#c3ccd2', '#8d8f8a'], BAND = ['#3f6f7a', '#44566b', '#2f7a63', '#6d7f35', '#5f8fb0', '#a4552c'], FLOORC = ['#6c7476', '#666b70', '#5f6e6a', '#59604f', '#8a959c', '#5d5f5d'];
+const WALLC = ['#b9c0bf', '#aeb6b8', '#bcc2c0', '#aeb1aa', '#bcc4c8', '#8d8f8a'], BAND = ['#4d6469', '#454f5a', '#5f767a', '#7a6f45', '#566b76', '#73503b'], FLOORC = ['#6c7476', '#666b70', '#737a7a', '#6b6d69', '#7d868b', '#5d5f5d'];
 const STEEL = '#4a5357', DARK = '#23282b', PALE = '#cfd5d3', GROWN = '#46524a', YEL = '#c79a2c', RED = '#a3271c';
 // the lamps' colour on each floor (rooms.js), and the haze in its air: near, far, colour
-const TINT = [[1, 1, 1], [0.94, 1, 1.05], [0.62, 1.12, 0.98], [0.72, 1.0, 0.42], [0.7, 0.98, 1.3], [1.16, 0.92, 0.7]];
-const AIR = [[8, 95, '#5a666a'], [8, 95, '#4e5a62'], [5, 60, '#2f6a60'], [0.6, 15, '#6f8a32'], [3, 38, '#9fc0d6'], [6, 70, '#5c5348']];
+const TINT = [[1, 1, 1], [0.97, 1, 1.03], [1, 1.02, 1.01], [1.02, 0.96, 0.84], [0.92, 1, 1.1], [1.1, 0.95, 0.8]];
+const AIR = [[8, 95, '#5a6466'], [8, 95, '#4e5860'], [8, 95, '#5e6666'], [1.2, 21, '#83867f'], [6, 75, '#626d74'], [6, 70, '#5a544a']];
 // the blocks of rooms, the same on every floor so that they stand over one another: x0, x1, z0, z1, the side their door to the gallery is on (as in interiors.js)
 const STACKS = { core: [-CORE, CORE, -CORE, CORE, 0], nw: [-HALL, 0, -HALL, -CORE, 0], ne: [0, HALL, -HALL, -CORE, 0], w: [-HALL, -CORE, -CORE, CORE, 1], e: [CORE, HALL, -CORE, CORE, 3], sw: [-HALL, -3.75, CORE, HALL, 2], sm: [-3.75, 3.75, CORE, HALL, 2], se: [3.75, HALL, CORE, HALL, 2] };
 const USE = [
@@ -32,6 +35,7 @@ const USE = [
   { nw: 'passage', ne: 'passage', w: 'passage', e: 'passage', sw: 'labplant', sm: 'labstore', se: 'labplant' },
 ];
 const POUR = 0.37, SURGE = 6; // metres a second the water rises, seconds from the last valve to the first of it
+const HOVER = [0.62, 0.7]; // where the diver is while he turns the hatch's wheel: over the raft, and short of the wheel
 const say = (g, l, s = 4) => (g.mate && g.mate.on ? g.mate.say(l, true) : g.hud.toast(l, s));
 
 export function buildLab(k) {
@@ -40,7 +44,7 @@ export function buildLab(k) {
   const round = (x, z, r, y, y1, surf = 'metal') => ph.add({ type: 'cyl', kind: 'static', keep: true, surf, x: X + x, z: Z + z, r, minY: Y + y, maxY: Y + y1 });
   const stand = (g, x, z, yaw = 0, y = 0) => { g.position.set(0, 0, 0); W.tag(() => W.model({ x: X + x, y: Y + y, z: Z + z, rot: 0 }, g, yaw)); };
   const post = (x, z, yaw, role, y) => base.posts.push({ x: X + x, z: Z + z, y: Y + y, yaw, role, sweep: 0.7 });
-  const L = { p, mov: {}, tubes: [], blooms: [], valves: [], glow: [], mist: [] }; // (what lives: the class below)
+  const L = { p, mov: {}, signs: [], glass: [], valves: [], glow: [], mist: [] }; // (what lives: the class below)
   W.decks ||= [];
 
   // ---------------- the landing stage, and what hangs from it ----------------
@@ -55,7 +59,7 @@ export function buildLab(k) {
   { // the collar round the hatch, the cables that come down to it, and the domes that let the station breathe
     const g = grp(); for (const [a, b, c, d] of [[sx0 - 0.5, sx1 + 0.5, sz0 - 0.5, sz0], [sx0 - 0.5, sx1 + 0.5, sz1, sz1 + 0.5], [sx0 - 0.5, sx0, sz0, sz1], [sx1, sx1 + 0.5, sz0, sz1]]) block('#77705a', a, b, 0, 0.42, c, d);
     for (const [x, z, r] of [[-14, -12, 2.6], [14, -12, 2.6], [-15, 12, 2.1], [15, 12, 2.1], [0, -4, 3.4]]) { K.add(g, new THREE.SphereGeometry(r, 24, 10, 0, N * 2, 0, N / 2), GROWN, x, 0, z); P.cyl(g, '#525b56', r + 0.18, r + 0.25, 0.35, x, 0.17, z, 0, 0, 0, 28); for (let i = 0; i < 6; i++) { const a = i * N / 3; R.rod(g, '#38423d', 0.07, [x + Math.cos(a) * r, 0.3, z + Math.sin(a) * r], [x + Math.cos(a) * r * 0.45, r * 0.9, z + Math.sin(a) * r * 0.45], 6); } round(x, z, r, 0, r * 0.75, 'stone'); L.glow.push([x, r + 0.25, z, 1, 0.25, 0.12, 1.4, 2]); P.cyl(g, DARK, 0.1, 0.14, 0.3, x, r + 0.08, z, 0, 0, 0, 10); }
-    for (const [i, x] of [-2.4, 2.4].entries()) { const top = SEA + 0.4 - Y; for (let j = 0; j < 6; j++) { const a = j / 6, b = (j + 1) / 6, at = (t) => [x * lerp(1.4, 1, t), lerp(top, 0.5, t) + Math.sin(t * N) * -1.2, lerp(33, 20.8, t) + Math.sin(t * N) * 2]; R.rod(g, i ? '#2c2f2e' : '#6b4a22', i ? 0.12 : 0.17, at(a), at(b), 8); if (j) { const q = at(a); L.glow.push([q[0], q[1] + 0.2, q[2], 0.5, 1, 0.85, 1.7, 0]); P.cyl(g, STEEL, 0.22, 0.22, 0.3, ...q, 0, 0, 0, 10); } } }
+    for (const [i, x] of [-2.4, 2.4].entries()) { const top = SEA + 0.4 - Y; for (let j = 0; j < 6; j++) { const a = j / 6, b = (j + 1) / 6, at = (t) => [x * lerp(1.4, 1, t), lerp(top, 0.5, t) + Math.sin(t * N) * -1.2, lerp(33, 20.8, t) + Math.sin(t * N) * 2]; R.rod(g, i ? '#2c2f2e' : '#6b4a22', i ? 0.12 : 0.17, at(a), at(b), 8); if (j) { const q = at(a); L.glow.push([q[0], q[1] + 0.2, q[2], 1, 0.9, 0.7, 1.6, 0]); P.cyl(g, STEEL, 0.22, 0.22, 0.3, ...q, 0, 0, 0, 10); } } }
     for (const x of [-1.95, 1.95]) for (const z of [16.8, 20.6]) { P.cyl(g, STEEL, 0.07, 0.09, 1.1, x, 0.55, z, 0, 0, 0, 8); L.glow.push([x, 1.15, z, 1, 0.75, 0.35, 1.5, 0]); }
     stand(g, 0, 0); }
   W.interiors.clear(X, Z + 18.7, 3, Y);
@@ -64,12 +68,12 @@ export function buildLab(k) {
   const first = W.culled.length; W._deep = true; const top = FLOORS[0] + CLEAR, wet = '#6a746e';
   for (const [a, b, c, d] of [[-PIT, PIT, -PIT, sz0 - 0.3], [-PIT, PIT, sz1 + 0.3, PIT], [-PIT, sx0 - 0.3, sz0 - 0.3, sz1 + 0.3], [sx1 + 0.3, PIT, sz0 - 0.3, sz1 + 0.3]]) block(null, a, b, top, -1.2, c, d);
   for (const [a, b, c, d] of [[sx0 - 0.3, sx1 + 0.3, sz0 - 0.3, sz0], [sx0 - 0.3, sx1 + 0.3, sz1, sz1 + 0.3], [sx0 - 0.3, sx0, sz0, sz1], [sx1, sx1 + 0.3, sz0, sz1]]) { const door = c < sz0 && d <= sz0; block(wet, a, b, door ? CRAWL[3] : FLOORS[0] - 0.4, -1.2, c, d); }
-  { const g = grp(); for (let y = -2; y > FLOORS[0] + 1; y -= 2.4) { for (const [a, b, c, d] of [[0, sz0 + 0.06, 2.6, 0.12], [0, sz1 - 0.06, 2.6, 0.12], [sx0 + 0.06, 18.7, 0.12, 2.6], [sx1 - 0.06, 18.7, 0.12, 2.6]]) P.box(g, STEEL, c, 0.22, d, a, y, b); L.glow.push([sx0 + 0.25, y - 1.1, sz1 - 0.25, 0.55, 1, 0.9, 1.3, 0]); P.box(g, PALE, 0.12, 0.4, 0.12, sx0 + 0.12, y - 1.1, sz1 - 0.12); } for (const s of [-1, 1]) P.box(g, YEL, 0.05, -FLOORS[0], 0.06, s * 0.26, FLOORS[0] / 2, sz1 - 0.12); for (let y = FLOORS[0] + 0.4; y < 0; y += 0.42) P.box(g, COL.steel, 0.52, 0.035, 0.04, 0, y, sz1 - 0.12); stand(g, 0, 0); }
+  { const g = grp(); for (let y = -2; y > FLOORS[0] + 1; y -= 2.4) { for (const [a, b, c, d] of [[0, sz0 + 0.06, 2.6, 0.12], [0, sz1 - 0.06, 2.6, 0.12], [sx0 + 0.06, 18.7, 0.12, 2.6], [sx1 - 0.06, 18.7, 0.12, 2.6]]) P.box(g, STEEL, c, 0.22, d, a, y, b); L.glow.push([sx0 + 0.25, y - 1.1, sz1 - 0.25, 1, 0.95, 0.85, 1.2, 0]); P.box(g, PALE, 0.12, 0.4, 0.12, sx0 + 0.12, y - 1.1, sz1 - 0.12); } for (const s of [-1, 1]) P.box(g, YEL, 0.05, -FLOORS[0], 0.06, s * 0.26, FLOORS[0] / 2, sz1 - 0.12); for (let y = FLOORS[0] + 0.4; y < 0; y += 0.42) P.box(g, COL.steel, 0.52, 0.035, 0.04, 0, y, sz1 - 0.12); stand(g, 0, 0); }
   // (the crawlway's sides and roof; the lock's)
   for (const s of [-1, 1]) block(wet, s < 0 ? -3.5 : 1.3, s < 0 ? -1.3 : 3.5, FLOORS[0], top, LOCK[5], sz0); block(wet, -1.3, 1.3, CRAWL[3], top, LOCK[5], sz0 - 0.3);
   for (const s of [-1, 1]) block(wet, s < 0 ? -3.5 : sx1 + 0.3, s < 0 ? sx0 - 0.3 : 3.5, FLOORS[0], top, sz0, HALL, true);
   { const g = grp(); for (const z of [10.6, 12.5, 14.4]) { P.box(g, STEEL, 0.16, CLEAR, 0.22, -3.4, FLOORS[0] + CLEAR / 2, z); P.box(g, STEEL, 0.16, CLEAR, 0.22, 3.4, FLOORS[0] + CLEAR / 2, z); P.box(g, STEEL, 6.7, 0.18, 0.22, 0, top - 0.12, z); }
-    for (const s of [-1, 1]) { R.rod(g, '#2f7a63', 0.16, [s * 3.1, top - 0.5, 10], [s * 3.1, top - 0.5, 15], 12); for (const z of [11.5, 13.4]) { R.rod(g, '#2f7a63', 0.11, [s * 3.1, top - 0.5, z], [s * 3.1, FLOORS[0] + 0.3, z], 10); P.box(g, DARK, 0.5, 0.05, 0.5, s * 3.05, FLOORS[0] + 0.03, z); } } P.box(g, DARK, 1.6, 0.012, 3.6, 0, FLOORS[0] + 0.007, 12.5); for (let i = 0; i < 12; i++) P.box(g, '#59646b', 1.5, 0.02, 0.05, 0, FLOORS[0] + 0.02, 10.95 + i * 0.28);
+    for (const s of [-1, 1]) { R.rod(g, '#4c5a5a', 0.16, [s * 3.1, top - 0.5, 10], [s * 3.1, top - 0.5, 15], 12); for (const z of [11.5, 13.4]) { R.rod(g, '#4c5a5a', 0.11, [s * 3.1, top - 0.5, z], [s * 3.1, FLOORS[0] + 0.3, z], 10); P.box(g, DARK, 0.5, 0.05, 0.5, s * 3.05, FLOORS[0] + 0.03, z); } } P.box(g, DARK, 1.6, 0.012, 3.6, 0, FLOORS[0] + 0.007, 12.5); for (let i = 0; i < 12; i++) P.box(g, '#59646b', 1.5, 0.02, 0.05, 0, FLOORS[0] + 0.02, 10.95 + i * 0.28);
     P.box(g, '#d8d2b8', 0.12, 0.85, 0.6, -3.32, FLOORS[0] + 1.35, 11.55); P.box(g, DARK, 0.04, 0.3, 0.42, -3.25, FLOORS[0] + 1.55, 11.55); stand(g, 0, 0); }
 
   // ---------------- the station ----------------
@@ -80,7 +84,7 @@ export function buildLab(k) {
     const wall = (along, at, a, b, holes = [], lo = T, hi = T) => {
       const put = (u, v, y, y1, c = wc, out = 0, hit = true) => (along === 'z' ? block(c, at - lo - out, at + hi + out, y, y1, u, v, hit) : block(c, u, v, y, y1, at - lo - out, at + hi + out, hit)), cuts = [-CORE, -3.75, 0, 3.75, CORE];
       const run = (u, v) => { for (const q of [...cuts.filter((l) => l > u + 0.3 && l < v - 0.3), v]) { put(u, q, F - 0.05, C); put(u, q, F, F + 0.95, bc, 0.012, false); put(u, q, F + 0.95, F + 1.0, PALE, 0.016, false); u = q; } };
-      for (const [c, w, h] of [...holes].sort((q, r) => q[0] - r[0])) { if (c - w / 2 > a + 0.02) run(a, c - w / 2); put(c - w / 2, c + w / 2, F + h, C); a = c + w / 2; const f = (u, v, y, y1) => (along === 'z' ? block(STEEL, at - lo - 0.05, at + hi + 0.05, y, y1, u, v, false) : block(STEEL, u, v, y, y1, at - lo - 0.05, at + hi + 0.05, false)); f(c - w / 2 - 0.12, c - w / 2 + 0.03, F, F + h + 0.12); f(c + w / 2 - 0.03, c + w / 2 + 0.12, F, F + h + 0.12); f(c - w / 2 + 0.03, c + w / 2 - 0.03, F + h - 0.03, F + h + 0.12); for (const s of [-1, 1]) W.interiors.clear(X + (along === 'z' ? at + s * 1.2 : c), Z + (along === 'z' ? c : at + s * 1.2), 1.2, Y + F); }
+      for (const [c, w, h] of [...holes].sort((q, r) => q[0] - r[0])) { if (c - w / 2 > a + 0.02) run(a, c - w / 2); put(c - w / 2, c + w / 2, F + h, C); a = c + w / 2; const f = (u, v, y, y1) => (along === 'z' ? block(STEEL, at - lo - 0.05, at + hi + 0.05, y, y1, u, v, false) : block(STEEL, u, v, y, y1, at - lo - 0.05, at + hi + 0.05, false)); f(c - w / 2 - 0.12, c - w / 2 + 0.03, F, F + h + 0.12); f(c + w / 2 - 0.03, c + w / 2 + 0.12, F, F + h + 0.12); f(c - w / 2 + 0.03, c + w / 2 - 0.03, F + h - 0.03, F + h + 0.12); for (const s of [-1, 1]) for (const e of [-1, 0, 1]) { const v = c + e * Math.max(0, w / 2 - 0.9); W.interiors.clear(X + (along === 'z' ? at + s * 1.2 : v), Z + (along === 'z' ? v : at + s * 1.2), 1.2, Y + F); } }
       if (b - a > 0.02) run(a, b);
     };
     // the floor: whole at the bottom, open over the well elsewhere but for a landing at the corners where the stairs come and go
@@ -103,6 +107,10 @@ export function buildLab(k) {
       const lock = n === 'sm' && !i; if (n !== 'core' && !lock) W.interiors.add({ x: X + cx, z: Z + cz, y: Y + F - 0.2, rot }, w, d, CLEAR - 0.03, wide, [], use);
       rooms.push({ n, i, open: [], minX: X + x0, maxX: X + x1, minZ: Z + z0, maxZ: Z + z1, y0: Y + F - 1.2, top: Y + C + 0.3, over: Y + F - 0.75, door: { x: X + cx + ox * d / 2, z: Z + cz + oz * d / 2, ox, oz, sx: oz, sz: -ox, w: wide }, poi: p, firm: true, deep: true, tint: TINT[i], flick: i === 3 });
     }
+    // what holds it up, and what runs along under its ceilings: pillars, air ducts with their grilles, pipes
+    { const g = grp(), duct = (x0, x1, z0, z1) => { const w = x1 - x0, d = z1 - z0, long = w > d, m = [(x0 + x1) / 2, (z0 + z1) / 2]; P.box(g, COL.steel, w, 0.38, d, m[0], C - 0.24, m[1]); for (let q = (long ? x0 : z0) + 1.1; q < (long ? x1 : z1) - 0.4; q += 2.6) { P.box(g, STEEL, long ? 0.07 : w + 0.06, 0.44, long ? d + 0.06 : 0.07, long ? q : m[0], C - 0.24, long ? m[1] : q); P.box(g, DARK, long ? 0.6 : w * 0.6, 0.012, long ? d * 0.6 : 0.6, long ? q + 1.1 : m[0], C - 0.436, long ? m[1] : q + 1.1); } };
+      for (const s of [-1, 1]) for (const e of [-1, 1]) { const at0 = e > 0 && !i ? 4.2 : e > 0 ? 4.4 : 0.7; duct(Math.min(s * at0, s * 20.2), Math.max(s * at0, s * 20.2), e * 12.6 - 0.35, e * 12.6 + 0.35); for (const [k, c, r] of [[0, '#4f6a78', 0.055], [1, '#7d5138', 0.04], [2, '#858b90', 0.05]]) R.rod(g, c, r, [s * at0, C - 0.18 - (k === 1 ? 0.02 : 0), e * (10.15 + k * 0.17)], [s * 20.4, C - 0.18 - (k === 1 ? 0.02 : 0), e * (10.15 + k * 0.17)], 8); const px = s * 10.2, pz = e * 11.4; P.box(g, wc, 0.5, CLEAR, 0.5, px, F + CLEAR / 2, pz); P.box(g, bc, 0.52, 0.95, 0.52, px, F + 0.475, pz); for (const a of [-0.255, 0.255]) for (const b of [-0.255, 0.255]) P.box(g, STEEL, 0.035, 1.5, 0.035, px + a, F + 0.75, pz + b); ph.add({ type: 'box', kind: 'static', keep: true, minX: X + px - 0.27, maxX: X + px + 0.27, minY: Y + F, maxY: Y + C, minZ: Z + pz - 0.27, maxZ: Z + pz + 0.27 }); }
+      for (const s of [-1, 1]) { duct(s * 12.6 - 0.35, s * 12.6 + 0.35, -9, 9); for (const [k, c, r] of [[0, '#4f6a78', 0.055], [1, '#7d5138', 0.04]]) { R.rod(g, c, r, [s * (8.95 - k * 0.16), C - 0.16, -9.1], [s * (8.95 - k * 0.16), C - 0.16, 9.1], 8); R.rod(g, c, r, [-8.75, C - 0.16, s * (8.95 - k * 0.16)], [8.75, C - 0.16, s * (8.95 - k * 0.16)], 8); } } stand(g, 0, 0); }
     // lamps round the gallery, hung as interiors.js hangs its own
     for (const [x, z, a] of [[0, -7.8, 0], [0, 7.8, 0], [-7.8, 0, 1], [7.8, 0, 1]]) tube(x, z, C, a); if (!i) tube(0, 12.6, C, 1);
   });
@@ -131,9 +139,13 @@ export function buildLab(k) {
   // the column's foot, its collars and its cap
   { const g = grp(), low = FLOORS[5], high = FLOORS[0] + 2.6; P.cyl(g, STEEL, 3.25, 3.5, 1.1, 0, low + 0.55, 0, 0, 0, 0, 40); P.cyl(g, STEEL, 3.2, 3.2, 0.7, 0, high + 0.1, 0, 0, 0, 0, 40); P.cyl(g, DARK, 1.1, 1.1, FLOORS[0] + CLEAR - high - 0.4, 0, (high + 0.45 + FLOORS[0] + CLEAR) / 2, 0, 0, 0, 0, 24);
     for (let i = 0; i < 5; i++) { P.cyl(g, STEEL, 3.12, 3.12, 0.34, 0, FLOORS[i] - 0.3, 0, 0, 0, 0, 40); for (let a = 0; a < 4; a++) { const c = Math.cos(a * N / 2 + N / 4), s = Math.sin(a * N / 2 + N / 4); if (a !== [2, 3, 0, 1][i & 3]) R.rod(g, STEEL, 0.1, [c * 3, FLOORS[i] - 0.3, s * 3], [c * WELL * 1.36, FLOORS[i] - 0.3, s * WELL * 1.36], 8); } }
-    for (let a = 0; a < 8; a++) { const c = Math.cos(a * N / 4 + 0.39) * 3.06, s = Math.sin(a * N / 4 + 0.39) * 3.06; R.rod(g, DARK, 0.06, [c, low + 1, s], [c, high, s], 6); } for (let a = 0; a < 6; a++) { const c = Math.cos(a * N / 3), s = Math.sin(a * N / 3); R.rod(g, ['#2f7a63', '#6b4a22', '#7f878a'][a % 3], 0.2, [c * 3.3, low + 0.45, s * 3.3], [c * 5.6, low + 0.45, s * 5.6], 12); }
-    stand(g, 0, 0); round(0, 0, 3.2, low, high + 0.4, 'glass'); L.column = [low + 1.1, high - 0.25]; }
-
+    for (let a = 0; a < 8; a++) { const c = Math.cos(a * N / 4 + 0.39) * 3.06, s = Math.sin(a * N / 4 + 0.39) * 3.06; R.rod(g, DARK, 0.06, [c, low + 1, s], [c, high, s], 6); } for (let a = 0; a < 6; a++) { const c = Math.cos(a * N / 3), s = Math.sin(a * N / 3); R.rod(g, ['#4c5a5a', '#5d4a38', '#7f878a'][a % 3], 0.2, [c * 3.3, low + 0.45, s * 3.3], [c * 5.6, low + 0.45, s * 5.6], 12); }
+    stand(g, 0, 0); round(0, 0, 3.2, low, high + 0.4, 'concrete'); }
+  // the core itself, in as many pieces as there are floors (each lit by the lamps of its own): the wall of the shaft, two ducts, the cables, a painted ring
+  FLOORS.forEach((F, i) => { const g = grp(), y = i === 5 ? F + 1.05 : F - (RISE - CLEAR), h = (i ? F + CLEAR : F + 2.5) - y; K.add(g, new THREE.CylinderGeometry(3, 3, h, 40, 1, true), '#8b908e', 0, y + h / 2, 0); K.add(g, new THREE.CylinderGeometry(3.012, 3.012, 0.22, 40, 1, true), BAND[i], 0, F + 0.62, 0);
+    for (const a of [N * 0.25, N * 1.25]) { const c = Math.cos(a), s = Math.sin(a); P.box(g, COL.steel, 0.42, h, 0.8, c * 3.17, y + h / 2, s * 3.17, 0, -a); P.box(g, STEEL, 0.5, 0.08, 0.88, c * 3.17, F + 1.9, s * 3.17, 0, -a); P.box(g, DARK, 0.03, 0.4, 0.55, c * 3.39, F + 2.35 - (i ? 0 : 0.5), s * 3.39, 0, -a); }
+    for (const a of [N * 0.75, N * 1.75]) for (let k = -2; k <= 2; k++) { const b = a + k * 0.045; R.rod(g, ['#1d1e1f', '#3a3d3a', '#73503b'][(k + 2) % 3], 0.045, [Math.cos(b) * 3.06, y, Math.sin(b) * 3.06], [Math.cos(b) * 3.06, y + h, Math.sin(b) * 3.06], 6); }
+    stand(g, 0, 0); for (let a = 0; a < 4; a++) L.signs.push([i, 0, F + 1.75 - (i ? 0 : 0.1), 0, a * N / 2, 2.0, 1.0, 3.03]); });
   furnish({ W, k, up, base, block, round, stand, post, L, grp });
   base.sirenAt = [0, 36];
   for (let i = first; i < W.culled.length; i++) W.culled[i].deep = true; W._deep = false; W._floor = wasFloor;
@@ -142,7 +154,7 @@ export function buildLab(k) {
   // ---------------- what there is to do ----------------
   const at = (x, i, z) => V(X + x, Y + FLOORS[i], Z + z);
   base.tasks.push({ kind: 'hack', label: 'Copy the research files', pos: at(-3.2, 1, -18.9), reach: 2.4, done: false, screen: { x: X - 3.2, y: Y + FLOORS[1], z: Z - 19.6, yaw: 0 } });
-  base.tasks.push({ kind: 'sample', label: 'Take the seed culture', pos: at(12, 4, -15.3), reach: 2.2, done: false, restore() { W.lab.vial.visible = true; }, wreck() { W.lab.vial.visible = false; } });
+  base.tasks.push({ kind: 'sample', label: 'Take the virus samples', pos: at(12, 4, -15.3), reach: 2.2, done: false, restore() { W.lab.vial.visible = true; }, wreck() { W.lab.vial.visible = false; } });
   W.lab = new Lab(W, p, L); base.tasks.push(W.lab.task);
   return rooms.sort((a, b) => (a.n < b.n ? -1 : a.n > b.n ? 1 : a.i - b.i)); // (one over the other, from the top down: rooms.js goes by that)
 }
@@ -177,30 +189,38 @@ function furnish({ W, k, up, base, block, round, stand, post, L, grp }) {
   { const g = grp(); for (const s of [-1, 1]) { for (const z of [7.2, 8.4]) { R.rod(g, '#7f878a', 0.05, [s * 1.55, F[0], z], [s * 1.55, F[0] + 2.5, z], 8); R.rod(g, '#7f878a', 0.04, [s * 1.55, F[0] + 2.5, z], [s * 0.5, F[0] + 2.6, z], 8); P.cyl(g, STEEL, 0.13, 0.05, 0.08, s * 0.5, F[0] + 2.55, z, 0, 0, 0, 14); } } P.box(g, YEL, 2.8, 0.012, 2.1, 0, F[0] + 0.007, 7.95); P.box(g, DARK, 2.5, 0.014, 1.8, 0, F[0] + 0.009, 7.95); stand(g, 0, 0); }
   // control: one long desk looking down into the well, a wall of screens is the furniture's; the console that is copied
   { const g = P.console3(); stand(g, -3.2, -19.6, 0, F[1]); box(-3.2, -19.6, 1.8, 1.1, 0.8, F[1]); }
-  // the growth halls: racks of glowing tubes, end to end, with a walk between
-  const rackOf = (x, z, along, n, y, tall = 2.5) => { const g = grp(), l = n * 0.62, w = along ? 0.7 : l, d = along ? l : 0.7; P.box(g, STEEL, w, 0.25, d, x, y + 0.125, z); P.box(g, STEEL, w, 0.16, d, x, y + tall + 0.33, z); for (const e of [-1, 1]) P.box(g, DARK, along ? 0.6 : 0.06, tall + 0.3, along ? 0.06 : 0.6, x + (along ? 0 : e * (l / 2 - 0.03)), y + tall / 2 + 0.2, z + (along ? e * (l / 2 - 0.03) : 0)); R.rod(g, '#2f7a63', 0.07, along ? [x, y + tall + 0.5, z - l / 2] : [x - l / 2, y + tall + 0.5, z], along ? [x, y + tall + 0.5, z + l / 2] : [x + l / 2, y + tall + 0.5, z], 8); stand(g, 0, 0); box(x, z, w, tall + 0.4, d, y, 'glass'); for (let i = 0; i < n; i++) { const q = -l / 2 + (i + 0.5) * 0.62; L.tubes.push([x + (along ? 0 : q), y + 0.25, z + (along ? q : 0), 0.2, tall]); } };
-  for (const s of [-1, 1]) { for (const x of [3.2, 8.1, 10.6, 13.1, 15.6, 18.1]) rackOf(s * x, -16.4, 1, 10, F[2]); for (const x of [10.2, 12.7, 15.2, 17.7]) rackOf(s * x, 16.0, 1, 10, F[2]); }
-  // the bloom: nobody has worked here since it got out. It grows over the floor, the walls, the benches
-  { let seed = 77; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647; const spot = (x, y, z, s, n) => { for (let i = 0; i < n; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * s; L.blooms.push([x + Math.cos(a) * d, y, z + Math.sin(a) * d, 0.12 + r() * 0.34 * (1 - d / s * 0.6), r()]); } };
-    for (const [x, z, s, n] of [[10, -15, 4.2, 60], [16, -12.6, 3, 34], [15, 3, 3.6, 46], [15, -5, 3, 34], [-13, 15, 4, 54], [0, 15.5, 2.6, 34], [7.8, -7.6, 1.5, 18], [-7.7, 7.6, 1.5, 18], [7.8, 4, 1.3, 14], [-7.8, -3, 1.3, 12], [3, -8, 1.3, 12], [-15, -14, 3.4, 44], [14, 15, 3.4, 44], [-16, 4, 3, 40], [-5, -16, 2.6, 34]]) { spot(x, F[3], z, s, n * 1.4 | 0); for (let i = 0; i < 7; i++) { const a = r() * 6.28, d = r() * s * 0.8; L.blooms.push([x + Math.cos(a) * d, F[3], z + Math.sin(a) * d, 0.6 + r() * 0.7, 2 + r()]); } } // (2 and over: a mat, thick as a hand, with the rest growing out of it)
-    for (let i = 0; i < 230; i++) { const s = i % 4, u = (r() * 2 - 1) * 8.6, y = F[3] + r() ** 2 * 2.6; L.blooms.push(s === 0 ? [u, y, -CORE + T, 0.1 + r() * 0.22, r()] : s === 1 ? [u, y, CORE - T, 0.1 + r() * 0.22, r()] : s === 2 ? [-CORE + T, y, u, 0.1 + r() * 0.22, r()] : [CORE - T, y, u, 0.1 + r() * 0.22, r()]); }
-    for (const [at, u0, u1, ax, side] of [[-HALL + T, -20, -1, 'z', 1], [HALL - T, -20, 20, 'x', -1], [HALL - T, 4.4, 20, 'z', -1], [-HALL + T, -20, 20, 'x', 1]]) for (let i = 0; i < 80; i++) { const c = u0 + (u1 - u0) * (0.5 + 0.36 * Math.sin(i * 2.4) + (r() - 0.5) * 0.25), y = F[3] + r() ** 1.7 * 3.4, s = 0.12 + r() * 0.34; if (![[-9.5, 1.2], [9.5, 1.2], [-3.75, 1], [0, 0.8]].some(([q, w]) => Math.abs(c - q) < w)) L.blooms.push(ax === 'z' ? [c, y, at, s, r()] : [at, y, c, s, r()]); } // (up the outer walls, as damp does)
-    // (through the doorways as well as on the walls: it does not mind)
-    const g = grp(); for (const [x, z, a] of [[12, -17, 0.4], [16, -1, 1.2], [-12, 17.6, 0.2]]) { P.cyl(g, STEEL, 1.1, 1.1, 0.5, x, F[3] + 0.25, z, 0, a, 0, 20); P.cyl(g, DARK, 0.95, 0.95, 0.06, x, F[3] + 0.52, z, 0, a, 0, 20); round(x, z, 1.1, F[3], F[3] + 0.55); } for (const [x, z] of [[-3.2, -8.6], [8.6, -2.6], [2.8, 8.7]]) { P.box(g, YEL, 1.5, 0.12, 0.05, x, F[3] + 0.95, z); for (const e of [-0.6, 0.6]) P.box(g, STEEL, 0.05, 1.0, 0.3, x + e, F[3] + 0.5, z); } stand(g, 0, 0); }
-  // the cold store: cabinets in rows, their doors lit from inside; the seed culture under a hood of its own
-  const cold = (x, z, along, n) => { const g = grp(), l = n * 0.9, y = F[4]; for (let i = 0; i < n; i++) { const q = -l / 2 + (i + 0.5) * 0.9, px = x + (along ? 0 : q), pz = z + (along ? q : 0); P.box(g, '#c9d3d8', along ? 1.1 : 0.88, 2.3, along ? 0.88 : 1.1, px, y + 1.15, pz); for (const e of [-1, 1]) { P.box(g, '#7f8f98', along ? 0.03 : 0.7, 1.9, along ? 0.7 : 0.03, px + (along ? e * 0.555 : 0), y + 1.2, pz + (along ? 0 : e * 0.555)); L.glow.push([px + (along ? e * 0.7 : 0), y + 2.0, pz + (along ? 0 : e * 0.7), 0.35, 0.75, 1, 0.55, 0]); } } stand(g, 0, 0); box(x, z, along ? 1.12 : l, 2.32, along ? l : 1.12, y); };
+  // on the walls of each gallery: which floor this is, and what is the matter with it
+  F.forEach((y, i) => { const w = -CORE + T + 0.03, S = M.SIGN; L.signs.push([S.level + i, w, y + 1.95, 4.9, W1, 1.2, 0.6], [S.level + i, -w, y + 1.95, -4.9, E1, 1.2, 0.6], [[S.staff, S.staff, S.bio, S.fume, S.cold, S.valve][i], w, y + 1.95, -4.9, W1, 1.3, 0.65], [[S.staff, S.staff, S.suit, S.suit, S.cold, S.valve][i], -w, y + 1.95, 4.9, E1, 1.3, 0.65]); if (i === 3) L.signs.push([S.fume, 0, y + 1.95, w, 0, 1.5, 0.75], [S.bio, 3.2, y + 1.95, -w, N, 1.5, 0.75]); });
+  // the ward: beds along the north wall with a curtain between them, a pressure chamber, the nurses' desk; cells along the south
+  { const y = F[2], how = ['held', 'used', '', 'dead', 'held', 'used', '']; for (const s of [-1, 1]) { const g = grp(); for (let i = 0; i < 7; i++) { const x = s * (2.5 + i * 2.75); M.bed(g, x, y, -19.65, 0, how[(i + (s > 0 ? 3 : 0)) % 7]); M.drip(g, x + 0.68, y, -20.2); if (i % 2 === 0) M.monitor(g, x - 0.72, y, -20.3); box(x, -19.65, 0.95, 0.8, 2.1, y); if (i < 6) M.curtain(g, x + s * 1.375, y, -20.6, -18.5); } stand(g, 0, 0); }
+    { const g = grp(); M.chamber(g, 10.4, y, -14.6); stand(g, 0, 0); box(10.3, -14.6, 5.0, 2.5, 2.25, y); box(10.2, -12.88, 1.3, 1.6, 0.4, y); }
+    { const g = grp(); P.box(g, '#d7dad8', 4.6, 1.02, 0.12, -10.4, y + 0.51, -13.2); P.box(g, DARK, 4.7, 0.05, 0.42, -10.4, y + 1.05, -13.28); for (const e of [-1, 1]) P.box(g, '#d7dad8', 0.12, 1.02, 1.6, -10.4 + e * 2.24, y + 0.51, -14.0); P.box(g, '#b7bcba', 4.3, 0.05, 0.7, -10.4, y + 0.74, -13.62); for (const e of [-1.2, 0.4]) { P.box(g, DARK, 0.52, 0.34, 0.03, -10.4 + e, y + 1.02, -13.5, 0.1); P.box(g, '#1f3036', 0.47, 0.29, 0.005, -10.4 + e, y + 1.02, -13.518, 0.1); P.box(g, DARK, 0.42, 0.02, 0.15, -10.4 + e, y + 0.775, -13.8); } P.box(g, '#c9c5b6', 0.24, 0.05, 0.32, -9.3, y + 0.79, -13.7, 0, 0.3); stand(g, 0, 0); box(-10.4, -13.3, 4.7, 1.08, 0.45, y); for (const e of [-1, 1]) box(-10.4 + e * 2.24, -14.0, 0.14, 1.05, 1.6, y); }
+    for (const s of [-1, 1]) { const g = grp(), z0 = 17.4, z1 = HALL - T, w = 4.05; for (let i = 0; i < 4; i++) { const a = s * (4.35 + i * w), b = s * (4.35 + (i + 1) * w), m = (a + b) / 2, d = a + s * 0.85, n = (s < 0 ? 0 : 4) + i, lo = Math.min(a, b), hi = Math.max(a, b);
+        P.box(g, '#d7dad8', 0.1, 2.8, z1 - z0, b, y + 1.4, (z0 + z1) / 2); if (!i) P.box(g, '#d7dad8', 0.1, 2.8, z1 - z0, a, y + 1.4, (z0 + z1) / 2); P.box(g, '#b7bcba', w, 0.12, z1 - z0 + 0.1, m, y + 2.86, (z0 + z1) / 2 - 0.05); P.box(g, '#b7bcba', w - 0.1, 0.3, 0.1, m, y + 2.65, z0);
+        const u0 = Math.min(d + s * 0.6, b), u1 = Math.max(d + s * 0.6, b); P.box(g, '#d7dad8', u1 - u0, 0.95, 0.1, (u0 + u1) / 2, y + 0.475, z0); L.glass.push([u0 + 0.05, u1 - 0.05, y + 0.95, y + 2.5, z0]); // the window
+        for (const e of [-0.6, 0.6]) P.box(g, STEEL, 0.09, 2.5, 0.14, d + e, y + 1.25, z0); P.box(g, COL.steel, 1.1, 1.0, 0.06, d, y + 0.52, z0); P.box(g, COL.steel, 1.1, 0.12, 0.06, d, y + 2.43, z0); for (const e of [-0.5, 0.5]) P.box(g, COL.steel, 0.1, 1.36, 0.06, d + e, y + 1.7, z0); L.glass.push([d - 0.45, d + 0.45, y + 1.02, y + 2.37, z0]); R.rod(g, DARK, 0.018, [d + s * 0.4, y + 0.9, z0 - 0.08], [d + s * 0.4, y + 1.25, z0 - 0.08], 6); P.box(g, DARK, 0.1, 0.18, 0.05, d + s * 0.76, y + 1.3, z0 - 0.06); P.box(g, i === 1 ? '#8e2f28' : '#5f9a72', 0.03, 0.015, 0.005, d + s * 0.76, y + 1.35, z0 - 0.087);
+        M.bed(g, m + s * 0.55, y, z1 - 1.12, N, ['held', 'dead', 'used', 'held'][i]); M.drip(g, m - s * 0.2, y, z1 - 0.5); M.monitor(g, m + s * 1.35, y, z1 - 0.5, N); P.box(g, '#d7dad8', 0.4, 0.42, 0.36, lo + 0.35, y + 0.21, z1 - 1.8); P.cyl(g, '#d7dad8', 0.2, 0.16, 0.06, lo + 0.35, y + 0.45, z1 - 1.8, 0, 0, 0, 16); P.box(g, DARK, 0.14, 0.09, 0.1, hi - 0.2, y + 2.6, z1 - 0.2); L.signs.push([M.SIGN.cell + n, d, y + 2.65, z0 - 0.06, N, 0.56, 0.28]); }
+      M.gurney(g, s * 12.2, y, 14.4, N / 2 + 0.2, s > 0); stand(g, 0, 0); box(s * 12.5, (17.35 + z1) / 2, 16.4, 2.9, z1 - 17.35, y, 'glass'); box(s * 12.2, 14.4, 2.0, 0.95, 0.75, y); } }
+  // containment: nobody has worked here since the accident. Glove-box cabinets, the air lines over them; what they took the dead apart on; showers and suits
+  { const y = F[3], g = grp(); let seed = 91; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647; for (const x of [6.4, 10.0, 13.6, 17.2]) { M.isolator(g, x, y, -16.0, 0, CLEAR); box(x + 0.1, -16.0, 2.8, 2.3, 0.95, y); for (const s of [-1, 1]) if (r() < 0.8) M.airLine(g, x + s * 0.5, y, -16.0 + s * 1.35, CLEAR); } R.rod(g, STEEL, 0.04, [4.6, y + CLEAR - 0.08, -14.65], [19, y + CLEAR - 0.08, -14.65], 6); R.rod(g, STEEL, 0.04, [4.6, y + CLEAR - 0.08, -17.35], [19, y + CLEAR - 0.08, -17.35], 6);
+    M.counter(g, 3.6, 19.6, y, -HALL + T + 0.38, 11); box(11.6, -HALL + T + 0.38, 16, 0.95, 0.75, y); stand(g, 0, 0);
+    const e = grp(); for (const [x, z, full] of [[13, -5.2, 1], [17.4, -5.2, 0], [13, 5.0, 0], [17.4, 5.0, 1]]) { M.steelTable(e, x, y, z, 0, !!full, CLEAR); box(x, z + 0.25, 0.9, 0.95, 2.8, y); } for (const z of [-1.6, 0.2, 2.0]) { M.gurney(e, 19.5, y, z, N / 2, true); box(19.5, z, 2.05, 1.1, 0.65, y); } stand(e, 0, 0);
+    const w = grp(); for (const x of [-6.4, -8.6, -10.8]) { M.shower(w, x, y, 19.9); box(x, 20.62, 1.4, 2.3, 0.1, y); for (const s of [-1, 1]) { L.glass.push([x + s * 0.7, null, y + 0.1, y + 2.24, 19.22, 20.58]); box(x + s * 0.7, 19.9, 0.06, 2.3, 1.4, y, 'glass'); } } R.rod(w, STEEL, 0.03, [-13.2, y + 2.22, 20.2], [-20, y + 2.22, 20.2], 8); for (const x of [-13.2, -16.6, -20]) R.rod(w, STEEL, 0.02, [x, y + 2.22, 20.2], [x, y + CLEAR, 20.2], 6); for (let i = 0; i < 6; i++) if (i !== 2) M.suit(w, -13.9 - i * 1.1, y, 20.2, N + (r() - 0.5) * 0.5); box(-16.6, 20.3, 6.4, 1.95, 0.4, y, 'cloth'); for (const x of [-13.5, -17]) M.airLine(w, x, y, 13.2, CLEAR); M.gurney(w, -10.4, y, 13.4, 1.25, false); box(-10.4, 13.4, 1.95, 0.95, 1.1, y); stand(w, 0, 0);
+    const b = grp(); for (const x of [-2.9, -2.0, -1.1]) for (const z of [14.2, 16.9]) M.bodyBag(b, x, y, z, (r() - 0.5) * 0.12); for (const z of [14.2, 16.9]) box(-2.0, z, 2.5, 0.28, 2.0, y, 'cloth'); for (let i = 0; i < 46; i++) { const [x0, x1, z0, z1] = [[4, 19, -14, -10.4], [-8.6, 8.6, -8.8, -6.6], [10.4, 12.2, -8, 8], [-19, -5, 10.6, 17.5]][i % 4]; P.box(b, '#cfcdc2', 0.21, 0.003, 0.297, x0 + r() * (x1 - x0), y + 0.004 + (i % 7) * 0.001, z0 + r() * (z1 - z0), 0, r() * 6.28); } // (papers, where they were dropped)
+    for (const [x, z] of [[-3.2, -8.6], [8.6, -2.6], [2.8, 8.7]]) { P.box(b, YEL, 1.5, 0.12, 0.05, x, y + 0.95, z); for (let i = 0; i < 5; i++) P.box(b, DARK, 0.1, 0.122, 0.052, x - 0.6 + i * 0.3, y + 0.95, z); for (const q of [-0.6, 0.6]) P.box(b, STEEL, 0.05, 1.0, 0.3, x + q, y + 0.5, z); } stand(b, 0, 0); }
+  // the cold store: freezers in rows, a lamp on each; the bench with the case that is to be taken, and the flasks it was filled from
+  const cold = (x, z, along, n) => { const g = grp(), l = n * 0.9, y = F[4]; for (let i = 0; i < n; i++) { const q = -l / 2 + (i + 0.5) * 0.9, px = x + (along ? 0 : q), pz = z + (along ? q : 0); P.box(g, '#d1d5d3', along ? 1.1 : 0.88, 2.3, along ? 0.88 : 1.1, px, y + 1.15, pz); for (const e of [-1, 1]) { const on = (a, b, w, h, d, c, o) => P.box(g, c, along ? d : w, h, along ? w : d, px + (along ? e * o : a), y + b, pz + (along ? a : e * o)); on(0, 1.05, 0.8, 1.86, 0.03, '#b7bcba', 0.555); on(0.33, 1.1, 0.03, 0.5, 0.05, COL.steel, 0.59); on(0, 2.13, 0.8, 0.2, 0.03, DARK, 0.555); on(-0.2, 2.13, 0.16, 0.07, 0.01, (i + e) % 4 ? '#5f8f9f' : '#9a4a35', 0.575); on(-0.15, 1.6, 0.18, 0.12, 0.004, '#c9c5b6', 0.573); } } stand(g, 0, 0); box(x, z, along ? 1.12 : l, 2.32, along ? l : 1.12, y); };
   for (const s of [-1, 1]) { for (const x of s > 0 ? [2.6, 16, 18.9] : [2.6, 10.2, 14, 17.8]) cold(s * x, -16.4, 1, 6); for (const x of [10.4, 14, 17.6]) cold(s * x, 16, 1, 6); }
-  { const g = grp(), y = F[4]; P.cyl(g, '#c9d3d8', 0.75, 0.9, 0.95, 12, y + 0.475, -16.4, 0, 0, 0, 24); P.cyl(g, STEEL, 0.8, 0.8, 0.06, 12, y + 0.98, -16.4, 0, 0, 0, 24); for (let a = 0; a < 6; a++) R.rod(g, STEEL, 0.025, [12 + Math.cos(a) * 0.7, y + 1, -16.4 + Math.sin(a) * 0.7], [12 + Math.cos(a) * 0.28, y + 2.1, -16.4 + Math.sin(a) * 0.28], 6); P.cyl(g, STEEL, 0.32, 0.36, 0.16, 12, y + 2.16, -16.4, 0, 0, 0, 20); R.rod(g, '#2f5f8a', 0.09, [12, y + 2.2, -16.4], [12, y + CLEAR, -16.4], 10); stand(g, 0, 0); round(12, -16.4, 0.88, y, y + 2.2); L.vial = [12, y + 1.0, -16.4]; }
-  // the pumps: six of them, the mains they feed, and the three valves that hold back the sea
-  { const g = grp(), y = F[5]; const pump = (x, z) => { P.box(g, '#4d5254', 2.6, 0.3, 1.7, x, y + 0.15, z); P.cyl(g, '#2f5f6a', 0.62, 0.62, 1.5, x - 0.35, y + 0.95, z, 0, 0, N / 2, 24); P.cyl(g, '#a4552c', 0.75, 0.75, 0.45, x + 0.75, y + 0.95, z, 0, 0, N / 2, 24); R.rod(g, '#2f5f6a', 0.24, [x + 0.75, y + 1.5, z], [x + 0.75, y + CLEAR, z], 14); for (let i = 0; i < 5; i++) P.box(g, DARK, 0.04, 1.3, 1.3, x - 0.95 + i * 0.26, y + 0.95, z); box(x, z, 2.6, 1.75, 1.7, y); };
+  { const g = grp(), y = F[4]; P.box(g, '#b7bcba', 1.9, 0.05, 0.85, 12, y + 0.92, -16.4); for (const a of [-0.88, 0.88]) for (const b of [-0.36, 0.36]) P.box(g, COL.steel, 0.05, 0.9, 0.05, 12 + a, y + 0.45, -16.4 + b); P.box(g, COL.steel, 1.75, 0.03, 0.7, 12, y + 0.25, -16.4); M.dewar(g, 10.7, y, -16.7); M.dewar(g, 10.75, y, -16.0, 0.8); M.dewar(g, 13.35, y, -16.45); P.box(g, DARK, 0.42, 0.3, 0.03, 12.68, y + 1.13, -16.6, 0, -0.4); P.box(g, '#c9c5b6', 0.22, 0.02, 0.3, 11.35, y + 0.956, -16.35, 0, 0.3); stand(g, 0, 0); box(12, -16.4, 1.95, 0.98, 0.9, y); box(10.72, -16.4, 0.6, 1.0, 1.2, y); box(13.35, -16.45, 0.6, 1.0, 0.6, y); L.vial = [12, y + 0.945, -16.4]; }  // the pumps: six of them, the mains they feed, and the three valves that hold back the sea
+  { const g = grp(), y = F[5]; const pump = (x, z) => { P.box(g, '#4d5254', 2.6, 0.3, 1.7, x, y + 0.15, z); P.cyl(g, '#4c5a5a', 0.62, 0.62, 1.5, x - 0.35, y + 0.95, z, 0, 0, N / 2, 24); P.cyl(g, '#6a4c3c', 0.75, 0.75, 0.45, x + 0.75, y + 0.95, z, 0, 0, N / 2, 24); R.rod(g, '#4c5a5a', 0.24, [x + 0.75, y + 1.5, z], [x + 0.75, y + CLEAR, z], 14); for (let i = 0; i < 5; i++) P.box(g, DARK, 0.04, 1.3, 1.3, x - 0.95 + i * 0.26, y + 0.95, z); box(x, z, 2.6, 1.75, 1.7, y); };
     for (const s of [-1, 1]) for (const [x, z] of [[4.2, -18.4], [9.4, -18.4], [14.6, -18.4]]) pump(s * x, z);
-    for (const s of [-1, 1]) for (const e of [0, 0.8]) R.rod(g, e ? '#7f878a' : '#2f5f6a', 0.3, [s * (HALL - T - 0.45), y + 3.1 + e * 0.9, -8.9], [s * (HALL - T - 0.45), y + 3.1 + e * 0.9, 8.9], 14);
+    for (const s of [-1, 1]) for (const e of [0, 0.8]) R.rod(g, e ? '#7f878a' : '#4c5a5a', 0.3, [s * (HALL - T - 0.45), y + 3.1 + e * 0.9, -8.9], [s * (HALL - T - 0.45), y + 3.1 + e * 0.9, 8.9], 14);
     // a valve: a main as thick as a man coming out of the rock, a gate across it, a wheel on it
-    for (const [x, z, yaw] of [[-HALL + T, 4.4, W1], [HALL - T, -4.4, E1], [-10.6, -HALL + T, 0]]) { const s = Math.sin(yaw), c = Math.cos(yaw), q = (o, a) => [x + s * o + c * a, z + c * o - s * a], [ax, az] = q(0, 0), [bx, bz] = q(1.5, 0), [wx, wz] = q(1.95, 0); R.rod(g, '#3c5560', 0.62, [ax, y + 1.25, az], [bx, y + 1.25, bz], 24); for (const o of [0.25, 0.85, 1.42]) { const [m, n] = q(o, 0), [m1, n1] = q(o + 0.14, 0); R.rod(g, STEEL, 0.76, [m, y + 1.25, n], [m1, y + 1.25, n1], 24); } const [hx, hz] = q(1.1, 0); P.box(g, STEEL, 1.2, 0.3, 1.2, hx, y + 0.15, hz); P.box(g, '#a3271c', 0.7, 0.9, 0.7, hx, y + 2.2, hz); box(q(0.8, 0)[0], q(0.8, 0)[1], s ? 1.7 : 1.5, 2.6, s ? 1.5 : 1.7, y); const [px, pz] = q(2.35, 0); L.valves.push({ x: wx - s * 0.32, y: y + 1.25, z: wz - c * 0.32, yaw, foot: [px, pz] }); W.interiors.clear(X + px, Z + pz, 1.3, Y + y); }
+    for (const [x, z, yaw] of [[-HALL + T, 4.4, W1], [HALL - T, -4.4, E1], [-10.6, -HALL + T, 0]]) { const s = Math.sin(yaw), c = Math.cos(yaw), q = (o, a) => [x + s * o + c * a, z + c * o - s * a], [ax, az] = q(0, 0), [bx, bz] = q(1.5, 0), [wx, wz] = q(1.95, 0); R.rod(g, '#465252', 0.62, [ax, y + 1.25, az], [bx, y + 1.25, bz], 24); for (const o of [0.25, 0.85, 1.42]) { const [m, n] = q(o, 0), [m1, n1] = q(o + 0.14, 0); R.rod(g, STEEL, 0.76, [m, y + 1.25, n], [m1, y + 1.25, n1], 24); } const [hx, hz] = q(1.1, 0); P.box(g, STEEL, 1.2, 0.3, 1.2, hx, y + 0.15, hz); P.box(g, '#a3271c', 0.7, 0.9, 0.7, hx, y + 2.2, hz); box(q(0.8, 0)[0], q(0.8, 0)[1], s ? 1.7 : 1.5, 2.6, s ? 1.5 : 1.7, y); const [px, pz] = q(2.35, 0); L.valves.push({ x: wx - s * 0.32, y: y + 1.25, z: wz - c * 0.32, yaw, foot: [px, pz] }); W.interiors.clear(X + px, Z + pz, 1.3, Y + y); }
     stand(g, 0, 0); }
   // power for all of it
   k.put(P.powerGen(), 14.5, 2.2, N / 2, up + F[5]); box(14.5, 2.2, 1.7, 2.05, 3.6, F[5]); W.interiors.clear(X + 14.5, Z + 2.2, 3, Y + F[5]);
-  // who is down there. Nobody on the floor of the bloom
+  // who is down there. Nobody in containment
   for (const q of [[-4, -7.8, 0], [7.8, 3, -W1], [-15, 2, E1], [14, 14.5, N * 0.8]]) post(...q, 'hazmat', F[0]);
   for (const q of [[-7.6, 5, W1], [7.7, -5.4, E1], [-6.5, -13.2, N], [8, -13, 0.3], [-15.5, -1.4, E1], [15, 13.6, 2.2]]) post(...q, q[0] > 7 ? 'guard' : 'hazmat', F[1]);
   for (const q of [[5.4, -12.2, 0], [-5.8, -12.4, 0], [-15.2, 4.8, E1], [6.8, 11.8, N], [7.8, 1, -W1]]) post(...q, 'hazmat', F[2]);
@@ -211,21 +231,8 @@ function furnish({ W, k, up, base, block, round, stand, post, L, grp }) {
 }
 
 // ---------------- what lives, moves and glows ----------------
-const U = { uTime: { value: 0 }, uPx: { value: 900 }, uFar: { value: 60 }, uLife: { value: 1 }, uOn: { value: 1 }, uAir: { value: new THREE.Vector4(0, 0, 0, 0) }, uNear: { value: 8 } }; // (uAir: the haze's colour, and 1 when the view is in it)
-const HAZED = 'uniform vec4 uAir; uniform float uNear, uFar; vec3 hazed(vec3 c, float d, float k) { return mix(c, uAir.rgb, uAir.a * k * smoothstep(uNear, uFar, d)); }';
-const glowV = (more) => `uniform float uTime; varying vec3 vP, vN, vV; varying float vS; ${more[0]} void main() { ${more[1]} vP = p; vec4 v = modelViewMatrix * vec4(p, 1.0); vN = normalize(normalMatrix * normal); vV = -v.xyz; gl_Position = projectionMatrix * v; }`;
-// living water: it drifts, it brightens and dims in slow bands, bubbles climb through it
-const LIVING = `${HAZED} uniform float uTime, uLife; varying vec3 vP, vN, vV; varying float vS; float h21(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
-  void main() { float a = atan(vP.z - vS * 0.0, vP.x), y = vP.y, f = clamp(abs(dot(normalize(vN), normalize(vV))), 0.0, 1.0);
-    float w = 0.55 + 0.2 * sin(y * 1.7 - uTime * 0.6 + sin(a * 2.0 + uTime * 0.25) * 1.4) + 0.16 * sin(y * 4.3 + a * 3.0 + uTime * 0.9) + 0.1 * sin(a * 7.0 - y * 2.1 - uTime * 0.5);
-    vec2 g = vec2(a * 5.5, y * 2.6 - uTime * 1.1), id = floor(g), q = fract(g) - 0.5; float r = h21(id), b = step(0.78, r) * (1.0 - smoothstep(0.05, 0.12 + 0.1 * r, length(q + vec2(sin(uTime + r * 40.0) * 0.18, 0.0))));
-    vec3 c = mix(vec3(0.005, 0.1, 0.085), vec3(0.09, 0.85, 0.56), w * w) * (0.35 + 0.75 * f) + vec3(0.5, 1.0, 0.8) * b * 0.5 + vec3(0.2, 0.5, 0.5) * pow(1.0 - f, 3.0) * 0.6; gl_FragColor = vec4(hazed(c * uLife, vV.z, 0.75), 1.0);
-    #include <finish_plain>
-  }`;
-const columnMat = new THREE.ShaderMaterial({ fog: false, uniforms: U, vertexShader: glowV(['', 'vec3 p = position; vS = 0.0;']), fragmentShader: LIVING });
-const tubeMat = new THREE.ShaderMaterial({ fog: false, uniforms: U, vertexShader: 'uniform float uTime; varying vec3 vP, vN, vV; varying float vS; void main() { vec4 p = instanceMatrix * vec4(position, 1.0); vS = 0.0; vP = vec3(position.x, p.y + p.x * 1.3 + p.z * 0.7, position.z); vec4 v = modelViewMatrix * p; vN = normalize(normalMatrix * normal); vV = -v.xyz; gl_Position = projectionMatrix * v; }', fragmentShader: LIVING });
-const bloomMat = new THREE.ShaderMaterial({ fog: false, uniforms: U, vertexShader: 'attribute float seed; uniform float uTime; varying vec3 vN, vV; varying float vK; void main() { float s = 1.0 + 0.05 * sin(uTime * 1.3 + seed * 40.0); vec4 v = modelViewMatrix * instanceMatrix * vec4(position * s, 1.0); vN = normalize(normalMatrix * mat3(instanceMatrix) * normal); vV = -v.xyz; vK = 0.5 + 0.5 * sin(uTime * 0.7 + seed * 6.28 + v.x * 0.1); gl_Position = projectionMatrix * v; }',
-  fragmentShader: HAZED + 'uniform float uLife; varying vec3 vN, vV; varying float vK; void main() { float f = clamp(abs(dot(normalize(vN), normalize(vV))), 0.0, 1.0); vec3 c = mix(vec3(0.03, 0.07, 0.02), vec3(0.42, 0.62, 0.1), pow(1.0 - f, 1.6) * (0.35 + 0.65 * vK)) + vec3(0.25, 0.5, 0.06) * smoothstep(0.75, 1.0, f) * vK * 0.35; gl_FragColor = vec4(hazed(c * uLife, vV.z, 1.0), 1.0);\n#include <finish_plain>\n}' });
+const U = { uTime: { value: 0 }, uPx: { value: 900 }, uFar: { value: 60 }, uOn: { value: 1 } };
+const glassMat = new THREE.MeshBasicMaterial({ color: '#a9c0c4', transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide });
 const lampMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, ...SHINE, uniforms: U,
   vertexShader: 'attribute vec3 tint; attribute vec2 how; uniform float uTime, uPx, uFar, uOn; varying vec3 vC; void main() { vec4 v = viewMatrix * vec4(position, 1.0); float d = length(v.xyz), k = how.y > 1.5 ? step(0.62, fract(uTime * 0.55 + position.x * 0.1)) : 1.0; vC = tint * k * (1.0 - smoothstep(uFar * 0.35, uFar * 1.6, d)) * smoothstep(0.2, 1.0, d); gl_Position = projectionMatrix * v; gl_Position.z -= 0.0006 * gl_Position.w; gl_PointSize = clamp(uPx * how.x / max(d, 0.4), 1.0, 220.0); }',
   fragmentShader: 'varying vec3 vC; void main() { float r = length(gl_PointCoord - 0.5) * 2.0, g = max(1.0 - r, 0.0); gl_FragColor = vec4(vC * (g * g * 0.5 + smoothstep(0.8, 1.0, g) * 1.1), 1.0);\n#include <finish_light>\n}' });
@@ -240,32 +247,30 @@ const waterMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false
 export class Lab {
   constructor(W, p, L) {
     this.W = W; this.p = p; this.root = new THREE.Group(); this.root.position.set(X, Y, Z); this.root.visible = false; W.scene.add(this.root); this.t = 0; this.hatch = 0; this.hatchUp = false;
-    this.lock = { y: LOCK[3], to: 0, outer: 1, inner: 0 }; this.flood = null; this.full = false; this.gas = 1; this.purge = false; this.hazeK = 0; this.blend = new THREE.Color(); this.valves = [];
+    this.lock = { y: LOCK[3], to: 0, outer: 1, inner: 0 }; this.flood = null; this.full = false; this.gas = 1; this.purge = false; this.valves = [];
     const add = (o, at = this.root) => { at.add(o); return o; }, group = (g, at = this.root) => { const p = g.position.clone(), r = g.rotation.clone(); g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); const m = new THREE.Mesh(bakeGeometry(g), vertexMat); m.position.copy(p); m.rotation.copy(r); return add(m, at); }; // (all of one thing in one piece)
-    // the column, the tubes, the bloom
-    const [c0, c1] = L.column, col = add(new THREE.Mesh(new THREE.CylinderGeometry(3, 3, c1 - c0, 48, 1, true).translate(0, (c0 + c1) / 2, 0), columnMat)); col.frustumCulled = false;
-    const m4 = new THREE.Matrix4(), tubes = add(new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 14, 1, true).translate(0, 0.5, 0), tubeMat, L.tubes.length)); L.tubes.forEach(([x, y, z, r, h], i) => tubes.setMatrixAt(i, m4.makeScale(r, h, r).setPosition(x, y, z))); tubes.frustumCulled = false; this.tubes = tubes;
-    const bg = new THREE.SphereGeometry(1, 10, 7), blooms = add(new THREE.InstancedMesh(bg, bloomMat, L.blooms.length)); bg.setAttribute('seed', new THREE.InstancedBufferAttribute(Float32Array.from(L.blooms, (b) => b[4]), 1)); L.blooms.forEach(([x, y, z, r, s], i) => { const wall = Math.abs(y - FLOORS[3]) > 0.001; blooms.setMatrixAt(i, m4.makeScale(r, r * (wall ? 1 : s >= 2 ? 0.14 : 0.45 + s * 0.5), r).setPosition(x, y, z)); }); blooms.frustumCulled = false; this.blooms = blooms;
-    // small lamps, seen as points of light
+    // the glass of the cells and the showers (x0, x1, y0, y1, z; or across: x, null, y0, y1, z0, z1), and the signs
+    { const gs = L.glass.map(([a, b, y0, y1, z0, z1]) => (b === null ? new THREE.PlaneGeometry(z1 - z0, y1 - y0).rotateY(N / 2).translate(a, (y0 + y1) / 2, (z0 + z1) / 2) : new THREE.PlaneGeometry(b - a, y1 - y0).translate((a + b) / 2, (y0 + y1) / 2, z0))); this.glass = add(new THREE.Mesh(mergeGeometries(gs), glassMat)); this.glass.renderOrder = 60; }
+    { const gs = L.signs.map(([n, x, y, z, yaw, w, h, round]) => M.signGeometry(n, w, h, round || 0).rotateY(yaw).translate(x, y, z)); this.signs = add(new THREE.Mesh(mergeGeometries(gs), roomLit(new THREE.MeshLambertMaterial({ map: M.signSheet() })))); }    // small lamps, seen as points of light
     { const g = new THREE.BufferGeometry(), G = L.glow; g.setAttribute('position', new THREE.Float32BufferAttribute(G.flatMap((l) => [X + l[0], Y + l[1], Z + l[2]]), 3)); g.setAttribute('tint', new THREE.Float32BufferAttribute(G.flatMap((l) => l.slice(3, 6)), 3)); g.setAttribute('how', new THREE.Float32BufferAttribute(G.flatMap((l) => l.slice(6, 8)), 2)); this.lamps = new THREE.Points(g, lampMat); this.lamps.frustumCulled = false; this.lamps.renderOrder = 63; W.scene.add(this.lamps); }
     // the water in the lock and in the station
     const pane = (w, d, x, z) => { const m = add(new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-N / 2), waterMat)); m.position.set(x, 0, z); m.renderOrder = 61; m.visible = false; return m; };
     this.lockTop = pane(LOCK[1] - LOCK[0], LOCK[5] - LOCK[4], 0, (LOCK[4] + LOCK[5]) / 2); this.floodTop = pane(HALL * 2 - T * 2, HALL * 2 - T * 2, 0, 0);
     // doors: the hatch, the lock's two
     const lit = new THREE.MeshBasicMaterial({ color: '#ff5a2a' }), solid = (x0, x1, y, y1, z0, z1) => { const c = { type: 'box', kind: 'static', keep: true, surf: 'metal', minX: X + x0, maxX: X + x1, minY: Y + y, maxY: Y + y1, minZ: Z + z0, maxZ: Z + z1 }; W.physics.add(c); return c; };
-    { const q = new THREE.Group(), v = new THREE.Group(); P.box(q, '#8a6a2a', 2.9, 0.16, 2.9, 0, 0.08, -1.45); P.box(q, '#5f4a20', 2.3, 0.1, 2.3, 0, 0.2, -1.45); for (const a of [0, N / 2]) P.box(q, '#8a6a2a', a ? 0.2 : 2.6, 0.12, a ? 2.6 : 0.2, 0, 0.24, -1.45); P.cyl(q, STEEL, 0.06, 0.06, 0.3, 0, 0.35, -1.45, 0, 0, 0, 10); K.add(v, new THREE.TorusGeometry(0.42, 0.04, 8, 28).rotateX(N / 2), RED); for (const a of [0, 1, 2]) P.box(v, RED, 0.8, 0.035, 0.05, 0, 0, 0, 0, a * N / 3); q.position.set(0, 0.42, 20.15); v.position.set(0, 0.5, -1.45); this.lid = group(q); this.wheel = group(v, this.lid); this.lidC = solid(-1.4, 1.4, 0.3, 0.75, 17.25, 20.15); }
+    { const q = new THREE.Group(), v = new THREE.Group(); P.box(q, '#8a6a2a', 2.9, 0.16, 2.9, 0, 0.08, -1.45); P.box(q, '#5f4a20', 2.3, 0.1, 2.3, 0, 0.2, -1.45); for (const a of [0, N / 2]) P.box(q, '#8a6a2a', a ? 0.2 : 2.6, 0.12, a ? 2.6 : 0.2, 0, 0.24, -1.45); P.cyl(q, STEEL, 0.06, 0.06, 0.3, 0, 0.35, -1.45, 0, 0, 0, 10); K.add(v, new THREE.TorusGeometry(0.42, 0.04, 8, 28).rotateX(N / 2), RED); for (const a of [0, 1, 2]) P.box(v, RED, 0.8, 0.035, 0.05, 0, 0, 0, 0, a * N / 3); q.position.set(0, 0.42, 20.15); v.position.set(0, 0.5, -1.45); this.lid = group(q); this.wheel = group(v, this.lid); this.lidC = solid(-1.4, 1.4, 0.3, 0.75, 17.25, 20.15); this.spin = 0; this.latch = 0; this.hub = V(X, Y + 0.92, Z + 18.7); }
     const leaf = (w, h, z) => { const g = new THREE.Group(); P.box(g, '#7b8784', w, h, 0.16, 0, h / 2, 0); for (const e of [-1, 1]) { P.box(g, STEEL, 0.14, h - 0.1, 0.24, e * (w / 2 - 0.1), h / 2, 0); P.box(g, YEL, w - 0.4, 0.16, 0.2, 0, h / 2 + e * h * 0.32, 0); } P.cyl(g, DARK, 0.26, 0.26, 0.2, 0, h * 0.62, 0, N / 2, 0, 0, 24); g.position.set(0, FLOORS[0], z); return group(g); };
     this.outer = leaf(2.6, 2.5, 15.36); this.outerC = solid(-1.3, 1.3, FLOORS[0], FLOORS[0] + 2.5, 15.24, 15.48); this.inner = leaf(2.4, 2.6, CORE); this.innerC = solid(-1.2, 1.2, FLOORS[0], FLOORS[0] + 2.6, CORE - 0.1, CORE + 0.1);
     this.beacon = add(new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.14, 0.12), lit)); this.beacon.position.set(0, FLOORS[0] + 2.95, CORE + T + 0.08); this.beacon2 = add(this.beacon.clone()); this.beacon2.position.z = CORE - T - 0.08;
-    // the valves' wheels, the switch for the fans on the control floor, the culture
-    L.valves.forEach((v, i) => { const g = new THREE.Group(); K.add(g, new THREE.TorusGeometry(0.46, 0.045, 8, 30), RED); for (const a of [0, 1, 2]) P.box(g, RED, 0.9, 0.05, 0.04, 0, 0, 0, 0, 0, a * N / 3); P.cyl(g, STEEL, 0.06, 0.06, 0.35, 0, 0, -0.17, N / 2, 0, 0, 12); g.position.set(v.x, v.y, v.z); g.rotation.set(0, v.yaw, 0); this.valves.push({ g: group(g), k: 0, pos: V(X + v.foot[0], Y + FLOORS[5], Z + v.foot[1]), top: V(X + v.x, Y + v.y, Z + v.z), gone: false }); });
+    // the valves' wheels, the switch for the fans on the control floor, the case with the samples
+    L.valves.forEach((v, i) => { const g = new THREE.Group(); K.add(g, new THREE.TorusGeometry(0.46, 0.045, 8, 30), RED); for (const a of [0, 1, 2]) P.box(g, RED, 0.9, 0.05, 0.04, 0, 0, 0, 0, 0, a * N / 3); P.cyl(g, STEEL, 0.06, 0.06, 0.35, 0, 0, -0.17, N / 2, 0, 0, 12); g.position.set(v.x, v.y, v.z); g.rotation.set(0, v.yaw, 0); this.valves.push({ g: group(g), k: 0, pos: V(X + v.foot[0], Y + FLOORS[5], Z + v.foot[1]), top: V(X + v.x, Y + v.y, Z + v.z), yaw: v.yaw, spin: 0, gone: false }); });
     { const g = new THREE.Group(); P.box(g, '#d8d2b8', 0.6, 0.9, 0.14, 0, 1.4, 0); P.box(g, DARK, 0.44, 0.3, 0.03, 0, 1.62, 0.075); P.box(g, RED, 0.1, 0.24, 0.12, 0, 1.2, 0.1); P.box(g, YEL, 0.5, 0.06, 0.02, 0, 1.38, 0.075); g.position.set(3.0, FLOORS[1], -CORE + T + 0.07); group(g); this.fan = V(X + 3.0, Y + FLOORS[1], Z - CORE + 1.0); }
-    this.vial = add(new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.34, 18), columnMat)); this.vial.position.set(L.vial[0], L.vial[1] + 0.2, L.vial[2]);
+    { const g = new THREE.Group(); P.box(g, '#4d5338', 0.54, 0.2, 0.38, 0, 0.1, 0); P.box(g, '#454b31', 0.56, 0.03, 0.4, 0, 0.135, 0); for (const a of [-0.16, 0.16]) P.box(g, COL.steel, 0.05, 0.07, 0.02, a, 0.13, 0.2); P.box(g, DARK, 0.16, 0.025, 0.03, 0, 0.1, 0.215); P.box(g, YEL, 0.2, 0.004, 0.14, 0, 0.202, 0); P.box(g, DARK, 0.09, 0.006, 0.09, 0, 0.202, 0, 0, N / 4); g.position.set(L.vial[0], L.vial[1], L.vial[2]); this.vial = group(g); } // the case
     this.panel = V(X - 2.7, Y + FLOORS[0], Z + 11.55); this.call = V(X + 1.9, Y + FLOORS[0], Z + CORE - 0.85); { const g = new THREE.Group(); P.box(g, '#d8d2b8', 0.4, 0.6, 0.1, 0, 1.35, 0); P.box(g, DARK, 0.28, 0.2, 0.03, 0, 1.48, -0.055); g.position.set(1.9, FLOORS[0], CORE - T - 0.05); group(g); }
     this.mouth = V(X, Y + 0.42, Z + 18.7);
     const own = this; this.task = { kind: 'flood', label: 'Open the three sea valves', reach: 1.7, pos: this.valves[0].pos, done: false, parts: this.valves, get after() { return p.base.tasks.find((t) => t !== own.task && !t.done); }, set after(v) {}, todo() { return own.valves.filter((q) => !q.gone); }, place(q) { own.turn(q); }, wreck() { for (const q of own.valves) { q.gone = true; q.k = 1; } own.full = true; own.flood = { y: LOCK[3], at: 0 }; own.hatchUp = true; }, restore() { own.dry(); } };
   }
-  dry() { for (const q of this.valves) { q.gone = false; q.k = 0; q.g.rotation.z = 0; } this.flood = null; this.full = false; this.purge = false; this.gas = 1; this.hatchUp = false; Object.assign(this.lock, { y: LOCK[3], to: 0 }); }
+  dry() { for (const q of this.valves) { q.gone = false; q.k = 0; q.spin = 0; } this.flood = null; this.full = false; this.purge = false; this.gas = 1; this.hatchUp = false; Object.assign(this.lock, { y: LOCK[3], to: 0 }); }
   turn(q) { if (q.gone) return; q.gone = true; const n = this.valves.filter((v) => v.gone).length; if (n === 3 && !this.flood) { this.flood = { y: FLOORS[5], at: SURGE }; this.told = -1; } }
   get flooding() { return !!this.flood && !this.full; }
 
@@ -283,7 +288,7 @@ export class Lab {
   use(pl, dt, input) {
     const g = this.g; if (!g || !pl.alive || !near(pl.pos.x, pl.pos.z, 10) || pl.pos.y > SEA - 4) { return false; }
     const hud = g.hud, at = (v, r, h = 2) => Math.hypot(pl.pos.x - v.x, pl.pos.z - v.z) < r && Math.abs(pl.pos.y - v.y) < h, K1 = this.lock, busy = K1.to; let job = null;
-    if (!this.hatchUp && at(this.mouth, 3, 2.6)) job = { k: 'hatch', label: 'Open the hatch', doing: 'Opening the hatch', time: 2.6, go: () => { this.hatchUp = true; say(g, 'Hatch is open. Down the shaft, Reaper.'); } };
+    if (!this.hatchUp && at(this.mouth, 3, 2.6)) job = { k: 'hatch', label: 'Open the hatch', doing: 'Opening the hatch', time: 2.6, go: () => { this.hatchUp = true; this.latch = 0.8; say(g, 'Hatch is open. Down the shaft, Reaper.'); } };
     else if (!this.flood && inLock(pl.pos) && !busy) { const wet = K1.y > LOCK[2] + 0.1; job = { k: 'lock', label: wet ? 'Seal the lock and pump it dry' : 'Seal the lock and let the sea in', doing: wet ? 'Starting the pumps' : 'Opening the lock to the sea', time: 1.4, go: () => { K1.to = wet ? -1 : 1; K1.t = 0; this.fetch(g); } }; }
     else if (!this.flood && K1.y > LOCK[2] + 0.1 && !busy && inStation(pl.pos) && at(this.call, 1.7)) job = { k: 'call', label: 'Pump the lock dry', doing: 'Calling the lock', time: 1.2, go: () => { K1.to = -1; K1.t = 0; } };
     else if (!this.purge && !this.flood && at(this.fan, 1.7)) job = { k: 'fan', label: 'Start the fans on the sealed floor', doing: 'Starting the fans', time: 1.6, go: () => { this.purge = true; say(g, 'Fans are running. Give that floor half a minute to clear.'); } };
@@ -291,8 +296,13 @@ export class Lab {
     if (!job) { if (this.hold) { hud.progress(null); this.hold = 0; } return false; } if (this.job !== job.k) { this.job = job.k; this.hold = 0; }
     hud.prompt(`<b>Hold E</b> ${job.label}`); if (!input.down('KeyE')) { if (this.hold) hud.progress(null); this.hold = 0; return true; }
     const was = this.hold || 0; this.hold = was + dt; if (Math.floor(this.hold / 0.45) !== Math.floor(was / 0.45)) { g.audio.lock('bite', pl.pos, 0.8); buzz(10, { kind: 'tap', pri: 0 }); }
+    if (job.k === 'hatch') { // he lies in the water over the edge of the lid that lifts, both hands on the wheel
+      const k = 1 - Math.exp(-5 * dt); pl.vel.multiplyScalar(1 - k); _m.set(X, Y + HOVER[0], Z + 18.7 - HOVER[1]); pl.pos.lerp(_m, k * 0.8); this.grip(pl, 'spin', this, this.hub, false, Math.PI, 0.42, dt);
+    }
     hud.progress(job.doing, this.hold / job.time); if (this.hold < job.time) return true; hud.progress(null); this.hold = 0; job.go(); g.audio.lock('strain', pl.pos, 1.3); buzz(30, { kind: 'tap', pri: 1 }); return true;
   }
+  // His hands on a wheel, going round with it (character.js onWheel). o[key]: how far it has been turned; up: it stands upright in front of him
+  grip(pl, key, o, c, up, yaw, r, dt) { this.turnV = damp(this.turnV || 0, 2.2, 5, dt); o[key] += this.turnV * dt; this.turnAt = this.g.time; pl.workAt = this.g.time; pl.workYaw = yaw; const G = pl.grip || (pl.grip = {}); G.c = c; G.up = up; G.yaw = yaw; G.r = r; G.turn = o[key]; G.at = this.g.time; }
   // whoever is with him comes through the lock with him
   fetch(g) { const m = g.mate; if (!m || !m.on || inLock(m.pos)) return; const p = g.player.pos, s = p.x > X ? -1 : 1; m.pos.set(p.x + s * 1.5, p.y, clamp(p.z, Z + LOCK[4] + 0.8, Z + LOCK[5] - 0.8)); m.vel.set(0, 0, 0); if (m.trail) m.trail.length = 0; if (m.crumbs) m.crumbs.length = 0; }
   // what is to be done next, for the orange marks: [thing, where]
@@ -316,10 +326,13 @@ export class Lab {
   update(dt, g) {
     this.g = g; const pl = g.player, c = g.camera.position, by = near(c.x, c.z, 60); this.lamps.visible = by; const under = by && c.y < SEA + 1; this.root.visible = under; if (!by && !this.flooding) return;
     if (g.campaign.level && near(c.x, c.z, 45) && (this.gridT = (this.gridT || 0) - dt) <= 0) { this.gridT = 0.5; const L = this.p.base.grid.levels, i = FLOORS.findIndex((_, q) => !L[q]); if (i >= 0) g.campaign.level(this.p.base.grid, i); } // (their ways about, a floor at a time as he comes near)
-    this.t += dt; U.uTime.value = this.t % 3000; U.uPx.value = g.renderer.domElement.height; U.uFar.value = g.scene.fog.far; const on = this.p.power !== false && !(this.flood && this.flood.y > FLOORS[2]); U.uOn.value = damp(U.uOn.value, on ? 1 : 0.08, 3, dt); U.uLife.value = damp(U.uLife.value, this.full ? 0.25 : g.optic === 'thermal' ? 0.3 : 1, 1.5, dt);
-    this.tubes.visible = this.blooms.visible = c.y < Y + FLOORS[0]; const F = floorOf(c.y); if (this.tubes.visible) { this.tubes.visible = F >= 1 && F <= 3; this.blooms.visible = F >= 2 && F <= 4; }
+    this.t += dt; U.uTime.value = this.t % 3000; U.uPx.value = g.renderer.domElement.height; U.uFar.value = g.scene.fog.far; const on = this.p.power !== false && !(this.flood && this.flood.y > FLOORS[2]); U.uOn.value = damp(U.uOn.value, on ? 1 : 0.08, 3, dt); glassMat.color.setRGB(0.4, 0.52, 0.54).multiplyScalar(0.1 + 0.9 * U.uOn.value);
+    const F = c.y < Y + FLOORS[0] + CLEAR ? floorOf(c.y) : -1; this.glass.visible = F >= 1 && F <= 4; this.signs.visible = F >= 0;
     // the hatch
-    this.hatch = clamp(this.hatch + (this.hatchUp ? dt / 1.8 : -dt), 0, 1); this.lid.rotation.x = smoothstep(0, 1, this.hatch) * 1.85; this.wheel.rotation.z = this.hold && this.job === 'hatch' ? this.hold * 3 : 0; this.solid(this.lidC, this.hatch < 0.4);
+    if (g.time - (this.turnAt ?? -9) > 0.1) this.turnV = 0;
+    // (the latch lets go; whoever is over the lid backs off it before it comes up)
+    if (this.latch > 0) { this.latch -= dt; if (pl.under && Math.abs(pl.pos.x - X) < 2 && pl.pos.y < Y + 4 && pl.pos.z > Z + 16.1 && pl.pos.z < Z + 20) { pl.vel.set(0, 0, 0); pl.pos.z -= 3 * dt * smoothstep(0, 0.25, 0.8 - this.latch); } }
+    this.hatch = clamp(this.hatch + (this.hatchUp ? (this.latch > 0 ? 0 : dt / 1.8) : -dt), 0, 1); this.lid.rotation.x = smoothstep(0, 1, this.hatch) * 1.85; this.wheel.rotation.y = this.spin; this.solid(this.lidC, this.hatch < 0.4);
     // the lock: both doors shut, then the water goes, then the other door
     const K1 = this.lock; if (this.full) { K1.outer = K1.inner = 1; K1.y = LOCK[3]; K1.to = 0; } else {
       const wet = K1.y > LOCK[2] + 0.05, wantO = !K1.to && wet && K1.y > LOCK[3] - 0.05, wantI = !K1.to && !wet; K1.outer = clamp(K1.outer + (wantO ? dt : -dt) / 1.6, 0, 1); K1.inner = clamp(K1.inner + (wantI ? dt : -dt) / 1.6, 0, 1);
@@ -328,10 +341,10 @@ export class Lab {
     this.outer.position.y = FLOORS[0] + smoothstep(0, 1, K1.outer) * 2.48; this.inner.position.y = FLOORS[0] + smoothstep(0, 1, K1.inner) * 2.58; this.solid(this.outerC, K1.outer < 0.75); this.solid(this.innerC, K1.inner < 0.75);
     this.outer.visible = K1.outer < 0.99; this.inner.visible = K1.inner < 0.99; this.beacon.material.color.set(K1.to ? (this.t % 0.8 < 0.4 ? '#ffae2a' : '#3a2408') : K1.y > LOCK[2] + 0.05 ? '#ff4a22' : '#4dff8a');
     this.lockTop.visible = K1.y > LOCK[2] + 0.04 && K1.y < LOCK[3] - 0.02 && !pl.under; this.lockTop.position.y = K1.y;
-    for (const q of this.valves) if (q.gone && q.k < 1) { q.k = Math.min(1, q.k + dt / 1.6); q.g.rotation.z = q.k * N * 3; }
+    for (const q of this.valves) { if (q.gone && q.k < 1) { q.k = Math.min(1, q.k + dt / 1.2); q.spin += 2.2 * (1 - q.k) * dt; } q.g.rotation.z = q.spin; } // (let go of, it runs on a little)
     // the gas on the sealed floor: gone half a minute after the fans are started
     if (this.purge) this.gas = Math.max(0, this.gas - dt / 28); const inside = pl.alive && inStation(pl.pos), fl = floorOf(pl.pos.y);
-    if (inside && fl === 3 && this.gas > 0.25 && !pl.under) { if (!this.coughed) { this.coughed = true; say(g, 'That is their agent in the air. Get off this floor, or start the fans from the control floor.'); } if ((this.burn = (this.burn || 0) - dt) <= 0) { this.burn = 1; pl.takeRaw(5 * this.gas, 'gas'); } }
+    if (inside && fl === 3 && this.gas > 0.25 && !pl.under) { if (!this.coughed) { this.coughed = true; say(g, 'They are fumigating that floor. It will kill you as well. Get off it, or start the fans from control.'); } if ((this.burn = (this.burn || 0) - dt) <= 0) { this.burn = 1; pl.takeRaw(5 * this.gas, 'gas'); } }
     this.pour(dt, g, inside, fl);
   }
   solid(c, on) { const P1 = this.W.physics; if (on && !c.alive) P1.add(c); else if (!on && c.alive) P1.remove(c); }
@@ -352,8 +365,8 @@ export class Lab {
   }
   // the air in there, and what is left of the light when the water is on its way (main.js, after everything else that has a say in it)
   haze(dt, g) {
-    const c = g.camera.position, in1 = below(c.x, c.y, c.z) && !g.player.under; this.hazeK = U.uAir.value.w = in1 ? 1 : 0; if (!in1) return; const A = AIR[inLock(c) ? 0 : floorOf(c.y)], gas = floorOf(c.y) === 3 ? 1 - this.gas : 0, fog = g.scene.fog;
-    _c.set(A[2]).multiplyScalar(lerp(0.12, 0.42, U.uOn.value)); fog.color.copy(_c); fog.near = lerp(A[0], 6, gas); fog.far = lerp(A[1], 60, gas); U.uAir.value.set(_c.r, _c.g, _c.b, 1); U.uNear.value = fog.near; U.uFar.value = fog.far;
+    const c = g.camera.position, in1 = below(c.x, c.y, c.z) && !g.player.under; if (!in1) return; const A = AIR[inLock(c) ? 0 : floorOf(c.y)], gas = floorOf(c.y) === 3 ? 1 - this.gas : 0, fog = g.scene.fog;
+    _c.set(A[2]).multiplyScalar(lerp(0.12, 0.42, U.uOn.value)); fog.color.copy(_c); fog.near = lerp(A[0], 6, gas); fog.far = lerp(A[1], 60, gas); U.uFar.value = fog.far;
   }
 }
 const _p = { x: 0, y: 0, z: 0 }, _c = new THREE.Color(), _m = V(0, 0, 0);

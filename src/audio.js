@@ -114,18 +114,19 @@ export class Audio {
   // heard from where the player stands, however near a scope makes the man look.
   // A man is hit and cries out, always in his own voice and never the same take twice running. A burst into him is one cry,
   // not five: he has to get his breath back first, and two men never cry out on the very same instant.
-  cry(who, pos, dying = false) {
+  // (low: a hand is over his mouth: how high it lets anything through, in Hz)
+  cry(who, pos, dying = false, low = 0) {
     if (!this.ctx) return false;
     const c = this.ctx, t = c.currentTime, V = who.voiceOf || (who.voiceOf = { k: 'pain_' + 'abc'[(Math.random() * 3) | 0], rate: 0.9 + Math.random() * 0.12, last: -1, next: 0, s: null });
     const sp = this._spatial(pos), d = sp.d || 0, list = this.buf && this.buf[V.k];
     if (!list || !list.length || d > CRY) return false;
-    if (dying ? t < V.next - 1.2 : t < V.next) return false; // (killed a moment after he cried out: that was it)
-    if (t - (this.criedAt ?? -9) < 0.22) return false;
+    if (!low && (dying ? t < V.next - 1.2 : t < V.next)) return false; // (killed a moment after he cried out: that was it)
+    if (!low && t - (this.criedAt ?? -9) < 0.22) return false;
     let i = (Math.random() * list.length) | 0; if (i === V.last) i = (i + 1) % list.length;
     V.last = i; V.next = t + 1.9 + Math.random() * 1.6; this.criedAt = t;
     const s = c.createBufferSource(), f = c.createBiquadFilter(), { node } = this._out(pos), g = c.createGain();
     s.buffer = list[i]; s.playbackRate.value = V.rate * (dying ? 0.93 : 1) * (0.98 + Math.random() * 0.04);
-    f.type = 'lowpass'; f.frequency.value = Math.max(1200, 14000 - d * 300); const k = Math.max(0, d - 12) / (CRY - 12); g.gain.value = (dying ? 0.95 : 1.15) * (1 - k * k * (3 - 2 * k));
+    f.type = 'lowpass'; f.frequency.value = low || Math.max(1200, 14000 - d * 300); const k = Math.max(0, d - 12) / (CRY - 12); g.gain.value = (dying ? 0.95 : 1.15) * (1 - k * k * (3 - 2 * k));
     const to = this._real(node); s.connect(f).connect(g).connect(to); s.onended = () => { g.disconnect(); to.disconnect(); }; s.start(t + 0.03 + d / SPEED_OF_SOUND);
     return true;
   }

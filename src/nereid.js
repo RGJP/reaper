@@ -9,7 +9,7 @@ export const AT = { x: -655, z: 90 }; // (on a corner of the ground's own square
 export const BED = -29; // the raft on the sea bed, thirty metres down
 export const PIT = 22.5, RAFT = 25; // what is dug out, and the raft that closes it, half their width
 export const RISE = 5, CLEAR = 4.2; // from floor to floor, and from floor to ceiling
-export const FLOORS = [0, 1, 2, 3, 4, 5].map((i) => -14 - i * RISE); // arrivals, control, the growth halls, the bloom, the cold store, the pumps
+export const FLOORS = [0, 1, 2, 3, 4, 5].map((i) => -14 - i * RISE); // arrivals, control, the ward, containment, the cold store, the pumps
 export const FOOT = FLOORS[5] - 0.35; // how deep it is dug
 export const HALL = 21, CORE = 9.5, WELL = 6; // half the width of the station, of the gallery's outer wall, of the open well
 export const STAIR = 1.8; // how wide a flight is; at each corner of the well a landing as wide

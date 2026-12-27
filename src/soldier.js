@@ -32,8 +32,8 @@ export const ROLES = {
   scout: { title: 'Scout', gun: 'smg', health: 58, armor: 0, sight: 55, walk: 1.6, run: 5.2, range: 12, outfit: gear({ key: 'scout', shirt: '#857f70', pants: '#6c675b', vest: '#54524a', cap: '#5f5d50', mask: '#4d4b45', gaiter: true }) },
   sniper: { title: 'Sniper', gun: 'sniper', health: 58, armor: 0, sight: 95, walk: 1.4, run: 4.4, range: 60, outfit: gear({ key: 'sniper', shirt: '#7d7f60', pants: '#6c6e54', vest: '#565943', cap: '#666947', mask: '#5a5d44' }) },
   heavy: { title: 'Heavy', gun: 'ar', health: 100, armor: 110, sight: 52, walk: 1.25, run: 3.4, range: 16, outfit: gear({ key: 'heavy', heavy: true, shirt: '#595c60', pants: '#4e5154', vest: '#36383b', helmet: '#3c3f43', mask: '#2e3032' }) },
-  // in the station under the sea: sealed yellow suits, a breathing mask, a short gun (lab.js)
-  hazmat: { title: 'Lab Guard', gun: 'smg', health: 58, armor: 0, sight: 50, walk: 1.35, run: 4.4, range: 11, outfit: gear({ key: 'hazmat', shirt: '#b39a38', pants: '#a99135', vest: '#3a4644', cap: '#b39a38', mask: '#262c2c', gloves: '#2f5a52', shoes: '#2b3230' }) },
+  // in the station under the sea: chemical protection suits, a gas mask, a short gun (lab.js)
+  hazmat: { title: 'Site Guard', gun: 'smg', health: 58, armor: 0, sight: 50, walk: 1.35, run: 4.4, range: 11, outfit: gear({ key: 'hazmat', shirt: '#545a48', pants: '#4e5443', vest: '#2f3430', cap: '#4a503f', mask: '#1d2021', gloves: '#1f2222', shoes: '#1f2222' }) },
   boss: { title: 'Commander', gun: 'ar', health: 90, armor: 40, sight: 55, walk: 1.3, run: 4.4, range: 20, outfit: gear({ key: 'boss', shirt: '#646b5c', pants: '#565c50', vest: '#42463c', beret: '#6e2420', beard: 0.5 }) },
 };
 const SURNAMES = ['Vance', 'Kolt', 'Dressler', 'Marsh', 'Okafor', 'Renner', 'Lindqvist', 'Brandt', 'Sato', 'Kessler', 'Moreau', 'Haddad',

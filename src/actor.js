@@ -5,8 +5,8 @@ import { PHONE } from './perf.js';
 import { CharacterModel, GUN_SIZE } from './character.js';
 import { clamp as lim } from './util.js';
 import { Gun } from './guns.js';
+import { nearWalls } from './nearwalls.js';
 import { createItemModel } from './weapons.js';
-const _bs = new THREE.Vector3(), _bm = new THREE.Vector3(), _bd = new THREE.Vector3(); // the gun-against-a-wall check
 
 export const GRAV = 20;
 
@@ -235,14 +235,8 @@ export class Actor {
       s.ground = (x, z) => lim(P.footAt(p.x + x * c + z * n, p.z - x * n + z * c, p.y + 0.7, 0.05) - p.y, -0.7, 0.7);
       s.groundW = (x, z) => P.footAt(x, z, p.y + 1.5, 0.05); // the same, at a point in the world (where a dropped gun lands)
     }
-    // a wall right in front: how far the gun would go into it, were it held where it is pointed
-    s.block = 0;
-    if (this.alive && s.weapon === 'rifle' && this.gun && m.muzzle && s.mode === 'ground' && !s.riding && !this.prone && (this.isPlayer || this.close)) {
-      const sh = m.sh[1].getWorldPosition(_bs), reach = sh.distanceTo(m.muzzle.getWorldPosition(_bm)) + 0.06;
-      const yaw = this.yaw, pt = (m.rdy ?? 1) * this.pitch - (1 - (m.rdy ?? 1)) * 0.6, cp = Math.cos(pt);
-      const hit = this.game.physics.raycast(sh, _bd.set(-Math.sin(yaw) * cp, Math.sin(pt), -Math.cos(yaw) * cp), reach, null, false);
-      if (hit) s.block = Math.min(1, (reach - hit.t) / 0.4);
-    }
+    // the walls within reach of him: neither his gun nor his hands go into them (character.js)
+    s.walls = this.alive && s.mode === 'ground' && !s.riding && !this.prone && (this.isPlayer || this.close) && !this.unseen ? nearWalls(this) : null;
     // well off and out of the picture (and too far to throw a shadow into it: main.js unseen), a man need not be posed; he
     // is caught up with in one go as he comes back into it
     if (this.unseen) this.stale = true; else {

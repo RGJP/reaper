@@ -280,7 +280,11 @@ export class TacMap {
       const there = focus && C.dist(focus) < focus.poi.half + 25, marks = there ? focus.tasks.filter((k) => !k.done).map((k) => (k.kind === 'boss' ? focus.boss : k.pos)) : [lit.poi];
       if (there && cur && cur !== focus) marks.push(cur.poi);
       for (const p of marks) {
-        if (!p) continue; const q = rim(X(p.x), Y(p.z), full ? 16 : 9), r = full ? 4.5 : 2.5; // (a small plain orange dot, with a thin dark edge to stand out on any ground)
+        if (!p) continue; const lv = this.storey(p, me.pos), q = rim(X(p.x), Y(p.z), full ? 16 : 9), r = lv ? (full ? 10 : 7) : full ? 4.5 : 2.5; // (a small plain orange dot, with a thin dark edge to stand out on any ground)
+        if (lv) { // on another floor: a ring with an arrow in it, up or down
+          const h = r * 0.56, v = -lv; ctx.fillStyle = 'rgba(12,16,18,0.82)'; ctx.beginPath(); ctx.arc(q.x, q.y, r + 0.6, 0, 7); ctx.fill(); ctx.strokeStyle = `rgb(${TASK})`; ctx.lineWidth = full ? 2 : 1.6; ctx.beginPath(); ctx.arc(q.x, q.y, r - 0.6, 0, 7); ctx.stroke();
+          ctx.lineCap = ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo(q.x, q.y - v * h); ctx.lineTo(q.x, q.y + v * h); ctx.moveTo(q.x - h * 0.75, q.y + v * h * 0.25); ctx.lineTo(q.x, q.y + v * h); ctx.lineTo(q.x + h * 0.75, q.y + v * h * 0.25); ctx.stroke(); notch(q, r + 2, `rgb(${TASK})`); continue;
+        }
         ctx.fillStyle = `rgb(${TASK})`; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = full ? 1.2 : 0.8; ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, 7); ctx.fill(); ctx.stroke(); notch(q, r + 3, `rgb(${TASK})`);
       }
     }
@@ -293,6 +297,11 @@ export class TacMap {
     if (full) this.margin(ctx, W, H);
   }
 
+  // Is it a floor above him or a floor below? 1, -1, or 0 for about level. (Further off it takes more: a slope is not a staircase. And
+  // half a metre more to change than to stay, so that it does not flicker on the stairs.)
+  storey(p, me) {
+    const d = p.y - me.y; if (!(Math.abs(d) > 1.5)) return 0; const was = (this.storeys ||= new WeakMap()).get(p) || 0, need = 2.4 + 0.05 * Math.hypot(p.x - me.x, p.z - me.z), s = Math.sign(d), on = Math.abs(d) > need - (was === s ? 0.5 : 0) ? s : 0; this.storeys.set(p, on); return on;
+  }
   // the player: a plain arrow, edged so that it shows on snow as well as on the sea
   me(ctx, q, yaw, full, notch) {
     const k = full ? 0.6 : 0.5; ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(-yaw); ctx.scale(k, k); ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(7.5, 8); ctx.lineTo(0, 3.8); ctx.lineTo(-7.5, 8); ctx.closePath(); ctx.lineJoin = 'round';

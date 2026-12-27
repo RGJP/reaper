@@ -225,17 +225,17 @@ export const SITES = {
     ],
   },
   [NEREID]: {
-    tag: 'UNDERWATER LABORATORY // WEST COAST',
-    sit: 'From the air it is nothing: one small landing stage off the west coast, a hut, a crane and three bored guards. But supply boats leave four times more there than three men can eat. Thirty metres under the stage, a hatch is set into the sea bed. Below it lies Nereid Station, six floors cut down into the rock round one deep well. Corvane is growing something there: a living culture that glows in the dark and that nobody on our side has a name for. One whole floor got away from them last month and has been sealed since. The only way in is the way their divers use. Go down to the hatch, through the flooded shaft, and into the lock at the end of it, which pumps itself dry around you.',
+    tag: 'COVERT MEDICAL SITE // WEST COAST',
+    sit: 'From the air it is nothing: one small landing stage off the west coast, a hut, a crane and three bored guards. But supply boats leave four times more there than three men can eat. Thirty metres under the stage, a hatch is set into the sea bed. Below it lies Nereid Station, six floors cut down into the rock. It was built to treat divers. Corvane runs it as a containment laboratory: a haemorrhagic virus is being made into a weapon there, together with the only serum against it, and both are tested on prisoners. It is under the sea for one reason. If the virus ever gets out, they open the valves and the sea buries it, along with everyone inside. Last month there was an accident on the containment floor. It has been sealed and fumigated since. The only way in is the way their divers use. Go down to the hatch, through the flooded shaft, and into the lock at the end of it, which pumps itself dry around you.',
     tasks: {
-      hack: ['Copy the research files', 'On the console in the control room, one floor down from the lock. They should tell us what this place was built to make, and who has asked for it.'],
-      sample: ['Take the seed culture', 'In the cold store, two floors from the bottom, under a hood of its own. All the rest was grown from this one. Our people need it to find out how to stop it.'],
-      flood: ['Drown the station', 'Three big wheels in the pump hall on the lowest floor hold back the sea. Open all three and get out: up the stairs if you are quick, or let the water lift you up the well. The lock gives way when the water reaches it.'],
+      hack: ['Copy the trial records', 'On the console in the control room, one floor down from the lock. They should tell us who was tested on, how far they have got, and who has asked for it.'],
+      sample: ['Take the virus samples', 'A sealed green case on the bench in the cold store, two floors from the bottom. It holds the strain and the serum. Our doctors need both to make a vaccine.'],
+      flood: ['Drown the station', 'Use their own last resort. Three big wheels in the pump hall on the lowest floor hold back the sea. Open all three and get out: up the stairs if you are quick, or let the water lift you up the well. The lock gives way when the water reaches it.'],
     },
-    word: 'Every man down there keeps to his own floor, so take them one at a time. Do not stay on the sealed floor unless the fans are running: the switch is on the control floor. And once those wheels are open, nobody can shut them again.',
+    word: 'Every man down there keeps to his own floor, so take them one at a time. What they fumigate the containment floor with will kill you as fast as it kills the virus: do not stay there unless the fans are running. The switch is on the control floor. And once those wheels are open, nobody can shut them again.',
     debrief: [
-      'Nereid Station is under water, all six floors of it, and nothing that was growing down there can live in the sea.',
-      'The files call it a crop. It was meant to be let loose on somebody\'s fields and seas and to choke them, with nobody to blame. The first order was three months away. The seed culture is already on its way to people who can make sure there is no second one.',
+      'Nereid Station is under water, all six floors of it. Salt water and thirty metres of sea have done what it was built to do.',
+      'The records name forty-one people who were brought in, and none who left. The plan was to let it loose in a city, wait, and then sell the serum to whoever was still standing. The first shipment was three months away. The case is on its way to a military hospital, and there will be a vaccine.',
     ],
   },
   'Saltreach Harbour': {

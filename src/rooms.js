@@ -26,14 +26,14 @@ export const ROOM_VERT_MAIN = `
       ivec2 rc = ivec2((ro.xz + uRoomMapAt.x) * uRoomMapAt.y); if (rc.x >= 0 && rc.y >= 0 && rc.x < int(uRoomMapAt.z) && rc.y < int(uRoomMapAt.z)) { int id = int(texelFetch(uRoomMap, rc, 0).r * 255.0 + 0.5);
         if (id > 0) { vec4 bb = texelFetch(uRooms, ivec2(0, id - 1), 0), fy = texelFetch(uRooms, ivec2(1, id - 1), 0); for (int up = 0; up < 5; up++) { if (ro.y <= fy.y || id <= 1) break; id--; bb = texelFetch(uRooms, ivec2(0, id - 1), 0); fy = texelFetch(uRooms, ivec2(1, id - 1), 0); } // (over that one: the room above it, if there is one, is the one before it)
         float by = texelFetch(uRooms, ivec2(${W - 1}, id - 1), 0).a; bb += vec4(-by, -by, by, by); // (rooms wall to wall: a step past one's edge is still its light)
-        if (ro.x > bb.x && ro.x < bb.z && ro.z > bb.y && ro.z < bb.w && ro.y > fy.x - 1.0 && ro.y < fy.y) vRoom = float(id); } }
+        if (ro.x > bb.x && ro.x < bb.z && ro.z > bb.y && ro.z < bb.w && ro.y > fy.x - 1.0 && ro.y < fy.y) vRoom = float(id) + 0.25; } } // (and a quarter: that it is such a thing, and not part of the building)
     } }`;
 export const ROOM_FRAG = `
   uniform highp sampler2D uRooms; uniform sampler2D uRoomSh; uniform float uLampOn, uLampLow, uFolkN, uDeep; uniform vec3 uDayIn; uniform vec4 uFolk[${PEOPLE}]; varying float vRoom;
   // how much of the light from L away gets past the people standing about
   float folk(vec3 P, vec3 L) {
     float k = 1.0; for (int i = 0; i < ${PEOPLE}; i++) { if (float(i) >= uFolkN) break; vec4 f = uFolk[i]; vec2 a = f.xz - P.xz; float ll = dot(L.xz, L.xz), t = clamp(dot(a, L.xz) / max(ll, 1e-3), 0.0, 1.0), y = P.y + L.y * t - f.y, far = t * length(L);
-      if (dot(a, a) < 0.2 && P.y > f.y + 0.05) continue; // (not on himself)
+      if (dot(a, a) < 0.2 && P.y > f.y + 0.05 && fract(vRoom + 0.05) > 0.15) continue; // (not on himself; on the wall he stands against, yes)
       float w = 0.07 + far * 0.13; k *= 1.0 - 0.85 * (1.0 - smoothstep(0.17 - w * 0.4, 0.17 + w, length(a - L.xz * t))) * (1.0 - smoothstep(f.w - 0.12, f.w + 0.1 + w, y)) * smoothstep(-0.1, 0.02, y + 0.06); }
     return k; }
   // ao: how enclosed the point is; returns the room's own light on it

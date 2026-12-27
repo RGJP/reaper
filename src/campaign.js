@@ -826,6 +826,7 @@ export class Campaign {
     if (cut) for (const [x, k, v] of CUT) if (this.hold >= x && this.hold - dt < x) { g.audio.lock(k, job.t.pos, v); buzz(k === 'strain' ? 14 : 8, { kind: 'tap', pri: 0 }); } // the jaws set, shifted, the handles worked shut
     if (job.gen) { g.hud.progress(doing(job.label), this.hold / job.time); if (this.hold >= job.time) { this.hold = 0; g.hud.progress(null); this.cutPower(job.gen); } return true; }
     if (Math.floor(this.hold / 0.5) !== beat) job.camp ? g.audio.cloth() : null;
+    if (wheel) { const q = job.t.todo().sort((a, b) => a.pos.distanceToSquared(pl.pos) - b.pos.distanceToSquared(pl.pos))[0]; if (q) { const k = 1 - Math.exp(-6 * dt); pl.pos.x += (q.pos.x - pl.pos.x) * k; pl.pos.z += (q.pos.z - pl.pos.z) * k; pl.vel.x = pl.vel.z = 0; g.world.lab.grip(pl, 'spin', q, q.top, true, q.yaw, 0.46, dt); } }
     if (wheel && Math.floor(this.hold / 0.6) !== Math.floor((this.hold - dt) / 0.6)) { g.audio.lock('strain', pl.pos, 0.9); buzz(14, { kind: 'tap', pri: 0 }); }
     if (job.t && !job.t.plant && !cut && !tag && !wheel) { for (const a of TAPS) if (this.hold >= a && this.hold - dt < a) g.audio.phoneTap(); } // fingertips on the phone's screen
     g.hud.progress(doing(job.label), this.hold / job.time);
@@ -858,7 +859,7 @@ export class Campaign {
         g.audio.lock('snap', job.t.pos, 1.2); g.audio.lock('drop', job.t.pos, 0.9, 0.42); buzz([35, 60, 15], { pri: 2 }); this.finish(job.t);
       } else {
         for (const s of job.b.group.members) if (s.alive) g.recon.mark(s);
-        this.finish(job.t); g.hud.toast(job.b.poi.port ? 'Data logs downloaded' : job.b.poi.lab ? 'Research files copied. Enemy positions marked' : job.b.poi.sea ? 'Production data downloaded. Enemy positions marked' : 'Enemy positions downloaded');
+        this.finish(job.t); g.hud.toast(job.b.poi.port ? 'Data logs downloaded' : job.b.poi.lab ? 'Trial records copied. Enemy positions marked' : job.b.poi.sea ? 'Production data downloaded. Enemy positions marked' : 'Enemy positions downloaded');
       }
     }
     return true;
