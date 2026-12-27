@@ -417,7 +417,7 @@ export class Traffic {
   blocked(v, fx, fz, far = 11) {
     if (v.speed > 2) v.heldT = 0;
     // (who is anywhere near it is looked up four times a second: nobody covers the rest of the way in between)
-    const now = this.g.time; if (!v.by || !(Math.abs(now - v.byAt) < 0.25)) { v.byAt = now - Math.random() * 0.05; v.by = this.g.bots.filter((b) => Math.abs(b.pos.x - v.pos.x) < 24 && Math.abs(b.pos.z - v.pos.z) < 24); }
+    const now = this.g.time; if (!v.by || !(Math.abs(now - v.byAt) < 0.25)) { v.byAt = now - Math.random() * 0.05; const me = this.g.player.pos; v.by = this.g.bots.filter((b) => Math.abs(b.pos.x - v.pos.x) < 24 && Math.abs(b.pos.z - v.pos.z) < 24 && (Math.hypot(b.pos.x - me.x, b.pos.z - me.z) < 260 || b.group && b.group.hot)); } // (those asleep, campaign.js, are not to be seen and would never step aside: it stood behind them for most of the game)
     for (const b of v.by) {
       if (!b.alive || b.mode !== 'ground') continue;
       const ox = b.pos.x - v.pos.x, oz = b.pos.z - v.pos.z;
