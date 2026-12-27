@@ -434,7 +434,7 @@ export class Traffic {
   spots(v, d) {
     const g = this.g, pl = g.player, fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw);
     const ox = (pl.pos.x - v.pos.x) / (d || 1), oz = (pl.pos.z - v.pos.z) / (d || 1), front = ox * fx + oz * fz;
-    if (pl.cloak) return false;
+    if (pl.cloak || pl.box.cover) return false;
     const range = (pl.crouch || pl.prone ? 0.5 : 1) * (front > 0.3 ? 30 : 9);
     if (d > range) return false;
     _e.set(v.pos.x + fx * 1.2, v.pos.y + 1.9, v.pos.z + fz * 1.2); pl.chest(_t);

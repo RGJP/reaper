@@ -15,6 +15,7 @@ import { angleWrap, clamp, damp, dampAngle, lerp } from './util.js';
 import { SWIM, afloat, canDive, checkSwim, clearFlat, endSwim, moveDive, moveSwim, startDive, surge } from './swim.js';
 import { Motorbike, BIKE_COOLDOWN, placeRider } from './vehicle.js';
 import { dress } from './surface.js';
+import { BOX, HideBox } from './box.js';
 
 // Metres per second: a loaded soldier, but a fit one.
 const SPEED = { jog: 4.5, sprint: 7.1, crouch: 2.6, prone: 1.1, ads: 2.7, heal: 2.0 };
@@ -132,6 +133,7 @@ export class Player extends Actor {
     this.recoilPitch = 0; // part of the recoil kick that drifts back once you stop firing
     this.shakeT = 0;
     this.damageDealt = 0;
+    this.box = new HideBox(game, this); // the crate he hides under (box.js)
     this.bike = null; this.ride = null; this.riding = false; this.bikeCd = 0; // the summoned bike; whatever is being driven
   }
 
@@ -156,7 +158,7 @@ export class Player extends Actor {
   }
   // Arrive on the island: standard kit, full health.
   deploy(x, z, y, yaw) {
-    if (this.riding) this.dismount();
+    if (this.riding) this.dismount(); this.box.off(true);
     this.pos.set(x, y, z); this.vel.set(0, 0, 0);
     this.yaw = this.bodyYaw = yaw; this.pitch = -0.05;
     if (this.chute) this.game.audio.setWind(0); this.chute = null; this.animState.limp = false; if (this.canopy) this.canopy.visible = false;
@@ -218,6 +220,7 @@ export class Player extends Actor {
   // Enemy fire is toned down by the difficulty setting.
   takeDamage(amount, attacker, head, origin, cause) {
     if (this.under && attacker !== this && cause !== 'blast') return { shield: false, killed: false }; // a round breaks up in the first of the water
+    this.box.off(); // (shot at, that is no hiding place any more: it is off him before anything else)
     if (this.god || this.spared) { if (attacker && attacker !== this) this.attackedAt = this.game.time; return { shield: false, killed: false }; } // dev: invincible
     // in the helicopter the airframe stops most of what is fired at it
     if (this.riding && this.ride.heli) { this.ride.hit(amount * 0.5); amount *= 0.25; }
@@ -294,7 +297,7 @@ export class Player extends Actor {
   }
   // Dropped by air from the map: under an open canopy already, straight over the spot, and left alone he comes down right on it.
   airdrop(x, z) {
-    const g = this.game, W = g.world, P = g.physics;
+    const g = this.game, W = g.world, P = g.physics; this.box.off(true);
     if (this.riding) { const b = this.ride; if (b.heli && !b.landed) this.bail(); else this.dismount(); }
     if (this.drag) this.dropBody(); this.letGo(); g.recon.recall(); endSwim(this); if (this.canopy) this.canopy.drop = undefined;
     this.finisher = this.climb = this.vault = this.rest = this.task = null; this.coinAim = this.fragAim = false; this.reloadT = this.useT = this.adsT = this.touchT = 0;
@@ -492,7 +495,7 @@ export class Player extends Actor {
   // A whole plate's worth of the armour shot away: a new one can go in, the same way.
   get cracked() { return this.alive && Math.ceil(this.shield) <= HEALS.shield_s.cap - HEALS.shield_s.amount; }
   canPlate() { return this.cracked && this.plates > 0 && this.freeHands(); }
-  freeHands() { return this.mode === 'ground' && !this.riding && !this.swimming && !this.climb && !this.vault && !this.chute && !this.drag && !this.hostage && !this.finisher && !this.rest && !this.game.recon.busy && !this.game.hud.mapOpen; }
+  freeHands() { return this.mode === 'ground' && !this.riding && !this.swimming && !this.climb && !this.vault && !this.chute && !this.drag && !this.hostage && !this.finisher && !this.rest && !this.box.on && !this.game.recon.busy && !this.game.hud.mapOpen; }
   // where the magnifier is, for the gun models (in the hands, and in first person)
   magState() { return { on: this.magOn, flip: this.flip }; }
   // the flip of the magnifier, run on: it clicks into place partway through, and is done when the hand is back
@@ -739,6 +742,7 @@ export class Player extends Actor {
   // a near miss: the crack of a round going past, a flinch, and the urge to get down
   nearMiss(p, miss) {
     if (this.riding && this.ride.heli) return;
+    if (miss < 1.3) this.box.off(); // (somebody is shooting at it)
     const k = 1 - miss / 3.2;
     this.suppr = Math.min(1, (this.suppr || 0) + 0.12 + k * 0.3);
     this.game.audio.crack(p, k);
@@ -747,7 +751,7 @@ export class Player extends Actor {
   // Shooting without the sights: over his shoulder there is a small white dot in the middle of the picture (hud.js), and the round goes
   // exactly there. True whenever he could fire that way.
   get overShoulder() {
-    const h = this.held(); return this.alive && this.mode === 'ground' && (!this.riding || this.aboard) && !this.chute && !this.fp && !!h && h.kind === 'weapon' && !this.vault && !this.climb && !this.rest && !this.finisher && !this.drag && !this.hostage && !this.dressing && !this.fragAim
+    const h = this.held(); return this.alive && this.mode === 'ground' && (!this.riding || this.aboard) && !this.chute && !this.fp && !!h && h.kind === 'weapon' && !this.box.on && !this.vault && !this.climb && !this.rest && !this.finisher && !this.drag && !this.hostage && !this.dressing && !this.fragAim
       && (this.wetArms ? h.id === 'pistol' && !this.busyWet : !(this.swimK > 0)) && !this.game.recon.drone.on && !this.game.hud.mapOpen;
   }
   currentSpread() {
@@ -783,7 +787,8 @@ export class Player extends Actor {
         if (r.from) { const u = clamp(r.t / 0.5, 0, 1), q = u * u * (3 - 2 * u); this.pos.x = lerp(r.from.x, r.seat.x, q); this.pos.z = lerp(r.from.z, r.seat.z, q); this.yaw = lerp(r.from.yaw, r.yaw, q); this.vel.x = this.vel.z = 0; } } // round to the fire and down onto it
     }
     if (!this.alive || this.riding) endSwim(this);
-    if (!this.alive) { this.letGo(); if (this.drag) this.dropBody(); this.finisher = null; this.climb = null; this.animState.climb = null; this.animState.grab = 0; this.prone = this.animState.prone = false; this.vault = null; this.model.body.rotation.x = this.model.body.rotation.z = 0; if (this.riding) this.dismount(); this.fallDead(dt); this.updateModel(dt); this.updateCanopy(dt); this.updateCamera(dt); return; }
+    if (!this.alive && this.box.on) this.box.off(); else if (this.alive && !this.rest && !g.hud.mapOpen) this.box.steer(input);
+    if (!this.alive) { this.letGo(); if (this.drag) this.dropBody(); this.finisher = null; this.climb = null; this.animState.climb = null; this.animState.grab = 0; this.prone = this.animState.prone = false; this.vault = null; this.model.body.rotation.x = this.model.body.rotation.z = 0; if (this.riding) this.dismount(); this.fallDead(dt); this.updateModel(dt); this.updateCanopy(dt); this.box.update(dt); this.updateCamera(dt); return; }
 
     // the tactical map open: the mouse moves the map instead of the view
     if (this.game.hud.mapOpen) { this.game.hud.map.steer(input); input.dx = input.dy = 0; input.mouse.l = input.mouse.r = false; input.mPressed.l = input.mPressed.r = false; }
@@ -833,7 +838,7 @@ export class Player extends Actor {
       if (b > 0.05) { this.yaw += Math.sin(g.time * 1.7) * dt * 0.06 * b; this.pitch += Math.sin(g.time * 1.3 + 1) * dt * 0.04 * b; }
     }
     if (!this.under && !this.swimming && this.dryGun !== undefined) { if (this.sel === this.pistolAt) this.select(this.dryGun); this.dryGun = undefined; } // (out of the water, or into a boat: back to the gun he had)
-    if (this.riding) { this.updateRiding(dt, input); return; }
+    if (this.riding) { this.box.update(dt); this.updateRiding(dt, input); return; }
 
     if (this.finisher) this.updateFinisher(dt);
     const free = this.mode === 'ground' && !this.finisher;
@@ -860,7 +865,7 @@ export class Player extends Actor {
     else if (free) {
       if (!this.climb) this.updateStance(dt, input, f > 0 && ml > 0, ml > 0);
       const inWater = g.world.inWater(this.pos.x, this.pos.z, this.pos.y);
-      const lad = this.climb ? null : !this.vault && this.ladderToMount(mx, mz, f > 0 && ml > 0);
+      const lad = this.climb || this.box.on ? null : !this.vault && this.ladderToMount(mx, mz, f > 0 && ml > 0);
       if (lad) this.mountLadder(lad);
       if (this.climb || this.vault) endSwim(this);
       if (this.climb) this.updateClimb(dt, input, f);
@@ -872,7 +877,7 @@ export class Player extends Actor {
         }
         this.steer(dt, mx, mz, ml > 0, f, inWater);
         this.vel.y -= GRAV * dt;
-        if (input.hit('Space') && !(this.touchT > 0)) {
+        if (input.hit('Space') && !(this.touchT > 0) && !this.box.on) {
           const climb = ml > 0 ? this.tryVault(mx, mz) : this.tryVault(fx, fz);
           if (climb) { /* on our way up */ }
           else if (this.prone || (this.crouch && !inWater)) { this.prone = this.crouch = false; } // first get up
@@ -940,11 +945,11 @@ export class Player extends Actor {
     const task = this.mode === 'ground' && !this.finisher ? (this.task || g.recon.use) : null;
     if (task) this.animState.weapon = 'none';
     this.animState.chute = this.chute;
-    if (this.climb || this.drag || away) this.animState.weapon = 'none';
+    if (this.climb || this.drag || away || this.box.on) this.animState.weapon = 'none'; this.animState.boxed = this.box.on;
     const hs = this.hostage; if (hs) this.animState.weapon = 'rifle';
     this.animState.choke = hs ? { ko: hs.ko < 0 ? 0 : clamp(hs.ko / HOLD.ko, 0, 1) } : null;
     this.animState.drag = this.drag ? 1 : 0;
-    if (this.mode !== 'ground' || this.finisher || task || this.chute || this.climb || this.drag || away) this.setHeld(null);
+    if (this.mode !== 'ground' || this.finisher || task || this.chute || this.climb || this.drag || away || this.box.on) this.setHeld(null);
     else if (hs) { const gun = this.inv.find((it) => it && it.id === 'pistol'); if (gun) this.setHeld('rifle', gun); else this.setHeld(null); this.equip = 0; }
     else if (held && held.kind === 'weapon') this.setHeld('rifle', held);
     else if (held) this.setHeld('item', held);
@@ -966,6 +971,7 @@ export class Player extends Actor {
     this.animState.equip = this.equip = Math.min(1, this.equip + dt / 0.38);
     this.look = angleWrap(this.yaw - this.bodyYaw); this.animState.rim = this.grip && g.time - this.grip.at < 0.1 ? this.grip : null; this.animState.work = damp(this.animState.work || 0, this.under && g.time - (this.workAt ?? -9) < 0.1 ? 1 : 0, 5, dt); // (his hands on a hull: berth.js)
     this.animState.toggles = this.toggles; this.updateModel(dt);
+    this.box.update(dt);
     if (this.chute === 'open') this.updateCanopy(dt);
     if (this.drag) this.haulBody(dt);
     if (this.hostage) this.holdMan(dt);
@@ -977,6 +983,7 @@ export class Player extends Actor {
   get squared() { return this.adsT > 0.15 || this.knifeT > 0 || this.coinAim || this.fragAim || this.game.time < this.upTill - 1.5; }
   updateStance(dt, input, forward, moving) {
     const g = this.game;
+    if (this.box.on) { this.crouch = true; this.prone = this.wasFlat = this.sprinting = this.away = false; this.landT = Math.max(0, this.landT - dt); this.knifeT = 0; return; } // (squatting under his crate)
     const busy = this.adsT > 0.3 || this.useT > 0 || this.vault || g.time - this.lastShot < 0.3;
     // down out of a run: he stays down until the sprint is let go of and asked for again
     if (!input.down('ShiftLeft') || !moving || !(this.crouch || this.prone)) this.noRun = false;
@@ -1033,6 +1040,7 @@ export class Player extends Actor {
     const held = this.held(), ads = held && ADS_SPEED[held.id] || SPEED.ads;
     let speed = this.prone ? SPEED.prone : this.adsT > 0.5 ? (this.crouch ? Math.min(SPEED.crouch, ads * 0.7) : ads) : this.crouch ? SPEED.crouch : this.sprinting ? SPEED.sprint : SPEED.jog;
     if (this.useT > 0) speed = Math.min(speed, SPEED.heal);
+    if (this.box.on) speed = this.box.cover ? Math.min(speed, BOX.speed) : 0;
     if (this.drag) speed = Math.min(speed, DRAG.walk); // hauling a dead weight
     if (this.hostage) speed = this.hostage.t < HOLD.seize || this.hostage.ko >= 0 ? 0 : Math.min(speed, HOLD.walk);
     if (this.task) speed = this.task.kind === 'plant' || this.task.kind === 'tag' || this.task.kind === 'case' ? 0 : Math.min(speed, SPEED.heal);
@@ -1118,7 +1126,7 @@ export class Player extends Actor {
     else if ((this.under || this.animState.rim || (this.task && this.task.kind === 'case')) && this.game.time - (this.workAt ?? -9) < 0.1) this.bodyYaw = dampAngle(was, this.workYaw, 6, dt);
     else if (this.diving && hs < 0.7) this.bodyYaw = dampAngle(was, this.yaw, 3, dt);
     else if (hs > 0.6) this.bodyYaw = dampAngle(was, Math.atan2(-this.vel.x, -this.vel.z), this.prone ? 4 : this.swimming ? 3 : 9, dt);
-    else if (Math.abs(angleWrap(this.yaw - was)) > 1.2) this.bodyYaw = dampAngle(was, this.yaw, 4, dt);
+    else if (Math.abs(angleWrap(this.yaw - was)) > 1.2 && !this.box.on) this.bodyYaw = dampAngle(was, this.yaw, 4, dt);
     // lean into turns
     const rate = dt > 0 ? angleWrap(this.bodyYaw - was) / dt : 0;
     this.turnRate = rate;
@@ -1292,6 +1300,7 @@ export class Player extends Actor {
     this.fireCd -= dt;
     this.bloom = Math.max(0, this.bloom - dt * 2.4);
     const held = this.held();
+    if (this.box.on) { this.adsT = damp(this.adsT, 0, 16, dt); this.useT = this.interactT = 0; this.coinAim = this.fragAim = false; g.hud.prompt(null); g.hud.progress(null); g.loot.autoPickup(this); return; } // (both hands are holding it)
     // grenade: the same way with F, whatever is in hand; the right button puts it away again
     if (this.vault || input.mPressed.r) this.fragAim = false;
     else if (input.hit('KeyF')) { if (this.grenades > 0) { this.fragAim = true; this.useT = 0; } else g.hud.toast('No grenades'); }
@@ -1545,6 +1554,7 @@ export class Player extends Actor {
       dist = lerp(this.prone ? 2.2 : 2.6 + 0.7 * afloat(this), 0.9, k);
       shoulder = lerp(0.6, 0.3, k) * this.sideCur;
       height = lerp(Math.max(0.7, this.eyeY + 0.03), this.eyeY, k);
+      const bx = this.boxCam = damp(this.boxCam || 0, this.box.on ? 1 : 0, this.box.on ? 6 : 14, dt); if (bx > 0.01) { dist += 0.75 * bx; height += 0.3 * bx; shoulder *= 1 + 0.35 * bx; } // (over the top of it)
     }
     if (this.rest) { // resting: the view lifts off and drifts slowly round him, pulling out as it goes
       // (no swing back at the end: the screen is black by then, and it comes back on the usual view)

@@ -787,6 +787,8 @@ export class Audio {
   }
   // a body scraping over the ground
   drag() { if (this.ctx) { const t = this.ctx.currentTime; this._noise(this.master, t, 0.45, 380, 0.7, 0.09); this._noise(this.master, t + 0.1, 0.3, 1100, 1, 0.03); } }
+  // his crate set down, bumped or carried along (box.js): boards, lower than any step on them
+  crate(vol, rate = 0.8) { if (this.ctx) this._sample('step_wood', this.master, this.ctx.currentTime, vol, { rate, vary: 0.07 }); }
   // a boot on a ladder's rung: his own footstep, now and then (player.js)
   rung() { if (this.ctx) this._sample('step_concrete', this.master, this.ctx.currentTime, 0.06, { rate: 0.92, vary: 0.08 }); }
   victory() {

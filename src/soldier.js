@@ -46,6 +46,7 @@ const GLIMPSE = 0.25; // how much of the player must show to be noticed: a head 
 const UP = new THREE.Vector3(0, 1, 0);
 // a spent case: seconds spent right where it lay, picking it up and turning it over (time enough to creep up on him), then
 // seconds poking about the area before going back
+const CRATE = { close: 7, by: 1.6, look: 5.5 }; // a crate that moved: metres from which a second time gives him away, how near he comes, seconds he stands over it
 const LURE = { hold: 15, holdVar: 4, search: 14 };
 // Looking about from one spot, as offsets from the way he was facing, each held for SCAN_STEP seconds:
 // a turn to one side, a hold, across to the other, back towards the front, a look over the shoulder.
@@ -99,7 +100,7 @@ export class Soldier extends Actor {
   }
   // back to the daily routine
   stand() {
-    this.state = 'calm'; this.lured = false; this.coin = null; this.animState.pick = 0; this.target = null; this.visible = false; this.aware = 0; this.path = null; this.cover = null;
+    this.state = 'calm'; this.crate = null; this.lured = false; this.coin = null; this.animState.pick = 0; this.target = null; this.visible = false; this.aware = 0; this.path = null; this.cover = null;
     this.job = null; this.flee = null; this.sector = null; this.fl = null; this.inCover = false; this.stateT = 0; this.pauseT = 0; this.waitT = 1 + this.rng() * 3; this.fireCd = 0; this.reloadT = 0; this.burst = 0; this.reactT = 0; this.called = false; this.repathT = 0; this.tactT = 0; this.yaw0 = this.yaw;
   }
 
@@ -152,7 +153,8 @@ export class Soldier extends Actor {
   perceive() {
     const g = this.game, pl = g.player, since = Math.min(0.7, g.time - this.senseAt); this.senseAt = g.time;
     let seen = false, showing = 0;
-    if (pl.alive && pl.mode === 'ground' && !pl.under && !pl.cloak) { // (cloak: dev, invisible: main.js)
+    if (pl.box.cover && this.boxN !== pl.box.n) { if (pl.alive && !pl.cloak) this.crateMoved(pl, since); } // (under his crate: nobody to be seen)
+    else if (pl.alive && pl.mode === 'ground' && !pl.under && !pl.cloak) { // (cloak: dev, invisible: main.js)
       const dx = pl.pos.x - this.pos.x, dz = pl.pos.z - this.pos.z, fight = this.state === 'combat', flatD = Math.hypot(dx, dz), up = pl.pos.y - this.pos.y;
       const aloft = (!!pl.chute || (pl.riding && pl.ride.heli && !pl.ride.landed)) && pl.pos.y - g.world.floorAt(pl.pos.x, pl.pos.z, pl.pos.y) > 3, d = aloft ? Math.hypot(flatD, up) : flatD;
       const recent = g.time - this.attackedAt < 4, keen = fight ? 1 : this.prof.keen;
@@ -212,6 +214,30 @@ export class Soldier extends Actor {
     if (this.deck) return;
     if (spotted) this.foe = null; else this.seekFoe();
     if (this.state !== 'combat') { this.lookForBodies(); if (this.state === 'calm') this.lookForTracks(); }
+  }
+  // A crate, as far as he can tell, and so not worth a look, unless he sees it move. Then he goes and stands over it. If it moves again with him
+  // close by and looking, or with men out hunting, he knows what is in it.
+  crateMoved(pl, since) {
+    const g = this.game, B = pl.box, dx = pl.pos.x - this.pos.x, dz = pl.pos.z - this.pos.z, d = Math.hypot(dx, dz), hunt = this.state === 'combat' || this.state === 'search'; this.odd = Math.max(0, (this.odd || 0) - (B.moving ? 0 : 0.12 * since));
+    if (!B.moving || this.foe || Math.abs(pl.pos.y - this.pos.y) > 14) return;
+    const dark = g.world.dim(pl.pos, g) && !pl.lit && !(d < 32 && Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw)) < 0.3), far = Math.min(this.marksman ? 110 : 75, this.R.sight * this.prof.sight * (g.wx ? g.wx.sight : 1) * (dark ? 0.42 : 1) * (this.calm ? 0.75 : 1));
+    if (d > Math.max(far, 6) || d > 2.4 && Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw)) > (this.calm ? 1 : 1.35) || this.exposure(pl) < GLIMPSE) return; // (within a couple of steps he hears it scrape)
+    this.odd += (0.55 + 2 * Math.max(0, 1 - d / Math.max(far, 6)) ** 1.5) * this.prof.notice * this.prof.keen * since;
+    if (this.odd < (this.crate ? 0.75 : 0.5)) return;
+    if (hunt || this.crate && d < CRATE.close) { this.boxN = B.n; this.aware = 1; this.crate = null; this.shoutAt = -9; this.shout(['He\'s in the crate!', 'The crate! He\'s under the crate!', 'That\'s no crate! Contact!'], true); return; }
+    this.odd = 0; const first = !this.crate; this.point.copy(pl.pos); this.lured = false; this.coin = null; this.crate = { t: 0, wait: first ? 0.9 + this.rng() * 0.8 : 0.3 }; this.path = null;
+    if (this.state !== 'suspect') { this.state = 'suspect'; this.called = false; this.arriveT = null; } this.stateT = 0; this.aware = Math.max(this.aware, 0.35);
+    if (first) this.shout(['Did that crate just move?', 'Hold on. That crate moved.', 'Hey. Was that crate there before?', 'That crate... I\'m going to take a look.'], true);
+  }
+  // Over to it, right up to it, a good look, down on his haunches and up again, and back to what he was doing.
+  doCrate(dt, post, dx, dz, d) {
+    const c = this.crate, to = Math.atan2(-dx, -dz), pl = this.game.player; this.face = to;
+    if (this.stateT > 45 || post && this.stateT > 7) { this.stand(); return; }
+    if (post || this.stateT < c.wait) return;
+    if (d > CRATE.by && !c.t) { this.go = { x: this.point.x, y: this.point.y, z: this.point.z, speed: d > 12 ? 2.4 : d > 5 ? 1.7 : 1.2, direct: d < 3.4, near: true, beat: d < 3.4 }; if (d < 2.4 && (c.shut = (c.shut || 0) + dt) > 2.5) c.t = 0.01; return; }
+    if (!c.t && !(pl.box.on && pl.pos.distanceTo(this.point) < 1.5)) { this.shout(['Where did it go?', 'There was a crate here a minute ago.'], true); this.searchAlone(_c.copy(this.point), 22, 8); return; } // gone while he was not looking
+    c.t += dt; this.face = to + Math.sin(c.t * 0.9) * 0.22; this.wantCrouch = c.t > 1.4 && c.t < 3.4;
+    if (c.t > CRATE.look) { this.shout(['Just a crate.', 'It\'s nothing. Just a crate.', 'I need some sleep.'], true); this.stand(); }
   }
   // The friendly forces' men (bandit.js): with no player in sight, one of them will do to shoot at. It is a fight between those
   // two: it puts nobody on to the player.
@@ -347,7 +373,7 @@ export class Soldier extends Actor {
   investigate(p, jitter = 5) {
     if (this.state === 'combat') return;
     if (this.lured && this.state === 'suspect' && this.lureT < this.lureHold) return; // set on that case: small sounds go unheeded
-    this.lured = false;
+    this.lured = false; this.crate = null;
     this.point.set(p.x + (this.rng() - 0.5) * jitter * 2, p.y, p.z + (this.rng() - 0.5) * jitter * 2);
     if (this.state === 'search') return;
     if (this.state !== 'suspect') { this.state = 'suspect'; this.stateT = 0; this.path = null; this.called = false; this.arriveT = null; this.hesitate = 1.1 + this.rng() * 1.3; if (this.rng() < 0.6) this.shout(['What was that?', 'Did you hear that?', 'Hold on... something over there.', 'Hey, {dir}. You see that?', 'Who is there?']); }
@@ -356,7 +382,7 @@ export class Soldier extends Actor {
   // A spent case landed somewhere: walk over, right up to it, and stare at the ground for a while.
   lure(p, coin = null) {
     if (this.state === 'combat' || this.grab) return;
-    this.point.copy(p); this.path = null; this.goal = null; this.waitT = 0;
+    this.point.copy(p); this.path = null; this.goal = null; this.waitT = 0; this.crate = null;
     this.state = 'suspect'; this.stateT = 0; this.called = false; this.lured = true; this.lureT = 0; this.coin = coin;
     this.lureHold = LURE.hold + this.rng() * LURE.holdVar;
     this.aware = Math.max(this.aware, 0.3);
@@ -382,7 +408,7 @@ export class Soldier extends Actor {
   startSearch(p) {
     if (this.game.player.cloak) { this.stand(); return; }
     if (this.state === 'combat' && this.visible) return;
-    this.job = null; this.sector = this.group.sectorFor(this);
+    this.job = null; this.crate = null; this.sector = this.group.sectorFor(this);
     this.state = 'search'; this.stateT = 0; this.target = null; this.path = null; this.cover = null;
     this.point.copy(p); this.goal = null; this.looking = false; this.searchEnd = 0; this.searchR = 0;
   }
@@ -631,6 +657,7 @@ export class Soldier extends Actor {
 
   doSuspect(dt, post) {
     const dx = this.point.x - this.pos.x, dz = this.point.z - this.pos.z, d = Math.hypot(dx, dz);
+    if (this.crate) { this.doCrate(dt, post, dx, dz, d); return; }
     if (this.lured) {
       // the case may still be rolling: follow it to where it actually ends up
       const c = this.coin;

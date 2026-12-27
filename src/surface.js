@@ -192,12 +192,13 @@ export function weathered(mat, { scale = 0.45, amount = 0.5 } = {}) {
 }
 
 // One scan over any single thing with a material of its own (gloves, goggles, cans, a canopy), in that thing's own
-// space: `tile` is the metres one repeat covers, `depth` how strong its relief is.
-export function dress(mat, name, { tile = 0.4, depth = 1, amount = 1 } = {}) {
+// space: `tile` is the metres one repeat covers, `depth` how strong its relief is. `own`: each piece of it brings its own
+// places for the scan (attributes dp, dn), so that the grain runs along every board (box.js).
+export function dress(mat, name, { tile = 0.4, depth = 1, amount = 1, own = false } = {}) {
   const l = LAY[name], prev = mat.onBeforeCompile, lit = !mat.isMeshStandardMaterial;
   mat.onBeforeCompile = (sh, r) => {
     if (prev) prev(sh, r); surfUniforms(sh);
-    sh.vertexShader = 'varying vec3 vDp; varying vec3 vDn;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vDp = position; vDn = normal;');
+    sh.vertexShader = (own ? 'attribute vec3 dp; attribute vec3 dn;\n' : '') + 'varying vec3 vDp; varying vec3 vDn;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n ' + (own ? 'vDp = dp; vDn = dn;' : 'vDp = position; vDn = normal;'));
     sh.fragmentShader = 'uniform mat3 normalMatrix; varying vec3 vDp; varying vec3 vDn;\n' + ANY_GLSL + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       vec3 dA = abs(vDn); int dx = dA.y > max(dA.x, dA.z) ? 1 : dA.x > dA.z ? 0 : 2;
       vec2 dq = (dx == 1 ? vDp.xz : dx == 0 ? vDp.zy : vDp.xy) * ${f4(1 / tile)}, dqx = dFdx(dq), dqy = dFdy(dq);
@@ -207,7 +208,7 @@ export function dress(mat, name, { tile = 0.4, depth = 1, amount = 1 } = {}) {
       normal = normalize(normal + normalMatrix * ((dx == 0 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0)) * dR.x + (dx == 1 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0)) * dR.y) * ${f4(depth)});`)
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + (lit ? SHEEN_GLSL : ''));
   };
-  const key = mat.customProgramCacheKey.bind(mat), tag = `|${name}${tile}${depth}${amount}`;
+  const key = mat.customProgramCacheKey.bind(mat), tag = `|${name}${tile}${depth}${amount}${own ? 'own' : ''}`;
   mat.customProgramCacheKey = () => key() + tag;
   return mat;
 }

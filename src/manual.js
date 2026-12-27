@@ -77,6 +77,7 @@ const MANUAL = [
     ['airdrop almost anywhere, even onto a roof, when you are not in a fight', 'Hold a spot on the map 1 s'],
     ['steer the parachute, dive with it, or brake', 'Left thumb', 'A D · W · S'],
     ['call for a motorbike, a 4x4, a boat or a helicopter', '⋯', 'B · P · O · H'],
+    ['hide under a wooden crate and shuffle along with it. Still, it is only a crate; seen to move, somebody comes to look. Fire or aim to throw it off', '⋯ Box', '0'],
     ['drive any parked 4x4 at a base, a village or a friendly camp', 'USE', 'E'],
     ['run enemies over'],
     ['swim, and dive for as long as you like', '▼ dives', 'C dives'],

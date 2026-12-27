@@ -446,6 +446,7 @@ export class CharacterModel {
       const w = W - 0.56 * Math.PI, roll = Math.cos(w);
       hipsY = 0.6 + (0.05 - Math.cos(w * 2) * 0.016) * pace; hipsX = -roll * 0.03 * pace;
       hipsRX = -0.2 - 0.16 * pace; torsoRX = -0.16 - 0.14 * pace;
+      const bx = (this.boxK = (this.boxK || 0) + ((s.boxed ? 1 : 0) - (this.boxK || 0)) * fade(s.boxed ? 12 : 20)); if (bx > 0.01) { hipsY -= 0.16 * bx; hipsZ += 0.12 * bx; hipsRX -= 0.12 * bx; torsoRX -= 0.38 * bx; headX += 0.36 * bx; } // (squatting under his crate: box.js)
       hipsRY = Math.sin(w) * 0.13 * pace * Math.sign(s.fwd ?? 1) - 0.2 * rdy; torsoRY = -hipsRY - 0.3 * rdy;
     } else {
       // upright: the hips sink over the planted foot and rise as it pushes off

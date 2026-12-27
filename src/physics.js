@@ -288,7 +288,7 @@ export class Physics {
     const list = this.query(ch.pos.x - r - 0.5, ch.pos.z - r - 0.5, ch.pos.x + r + 0.5, ch.pos.z + r + 0.5);
     for (let it = 0; it < 2; it++) {
       for (const c of list) {
-        if (!c.alive || c.minY >= head || c.maxY <= feet + (c.tread ? 1.1 : STEP)) continue; // (the next treads up are no wall)
+        if (!c.alive || c.owner === ch || c.minY >= head || c.maxY <= feet + (c.tread ? 1.1 : STEP)) continue; // (the next treads up are no wall)
         const px = ch.pos.x, pz = ch.pos.z;
         if (c.type === 'rock') { this._offRock(c, ch, feet + rockStep(r), head); continue; }
         if (c.type === 'cyl') {
