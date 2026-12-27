@@ -507,7 +507,8 @@ export class CharacterModel {
       const heave = Math.max(0, Math.sin(W * 2)) * Math.min(1, sp / 1.2);
       torsoRX -= 0.27 + 0.07 * heave; hipsRX -= 0.1; hipsY -= 0.05 + 0.02 * heave; hipsZ += 0.03; torsoRY += 0.2; torsoRZ += 0.05 * Math.sin(W);
     }
-    if (s.flashed && onFeet) { torsoRX -= 0.55; hipsY -= 0.08; hipsRX -= 0.15; headX += 0.5; torsoRZ += Math.sin(this.clock * 3.1) * 0.08; torsoRY += Math.sin(this.clock * 1.7) * 0.12; } // doubled over, reeling
+    const daze = s.flashed && !s.grab && !s.held, dc = this.clock;
+    if (daze && onFeet) { torsoRX -= 0.16 + Math.sin(dc * 1.6) * 0.04; torsoRY += 0.12 + Math.sin(dc * 1.3) * 0.1; torsoRZ += Math.sin(dc * 1.9) * 0.05; hipsY -= 0.03; } // down in a crouch, reeling
     if (s.leanF !== undefined && onFeet && !s.choke && !s.held) { // the weight goes ahead of the feet setting off, back over the heels stopping, into a turn
       const f = lim(s.leanF, -12, 12), r = lim(s.leanR, -12, 12); hipsRX -= f * 0.011; torsoRX -= f * 0.013; headX += f * 0.012; hipsRZ -= r * 0.012; torsoRZ -= r * 0.009; hipsY -= Math.min(0.05, (Math.abs(f) + Math.abs(r)) * 0.004);
     }
@@ -542,6 +543,7 @@ export class CharacterModel {
     if (A) Chores.head(this, act, A, inv, k);
     else if (!s.use) {
       _qh.setFromEuler(_ey.set((s.drag ? s.pitch * 0.15 - 0.4 : s.pitch * 0.75) - 0.2 * aimed + headX - this.rel * 0.3, look * (0.85 + 0.15 * rdy) + 0.05 * aimed + this.rel * 0.12, headZ - 0.2 * aimed));
+      if (daze) _qh.setFromEuler(_ey.set(-0.34 + Math.sin(dc * 1.6) * 0.08, -0.12 + Math.sin(dc * 2.7) * 0.24 + Math.sin(dc * 4.3 + 1) * 0.08, 0.06 + Math.sin(dc * 2.1 + 0.6) * 0.13)); // chin down behind his arm, the head rolling from side to side, as if to shake the ringing out of it
       _q2.copy(inv).multiply(_qh);
       const bent = 2 * Math.acos(Math.min(1, Math.abs(_q2.w))); if (bent > 1.15) _q2.slerp(_q.identity(), 1 - 1.15 / bent); // necks only go so far
       this.head.quaternion.slerp(_q2, k);
@@ -552,19 +554,18 @@ export class CharacterModel {
     if (this.heal) this.heal.update(dt, use);
     this.throwK += ((s.throwing ? 1 : 0) - this.throwK) * fade(12);
     const toss = !s.grab && s.knife > 0 ? 1 - s.knife : 0, cock = Math.max(this.throwK, s.knife > 0 && !s.grab ? 1 : 0);
-    const mode = A ? 'act' : s.grab ? 'grab' : s.choke ? 'choke' : s.held ? 'held' : use ? 'use' : s.riding && !gun ? 'ride' : gun ? 'gun' + gun.id : 'free';
+    const mode = A ? 'act' : daze ? 'daze' : s.grab ? 'grab' : s.choke ? 'choke' : s.held ? 'held' : use ? 'use' : s.riding && !gun ? 'ride' : gun ? 'gun' + gun.id : 'free';
     if (mode !== this.armMode) { this.armMode = mode; this.armAge = 0; }
     this.armAge += dt;
     this.near = s.walls && !(swim > 0.2) && (gun || mode === 'free') && !A && !vault && !s.drag ? s.walls : null; if (this.near) { this.torso.updateWorldMatrix(true, false); if (!this.near.n && !gun) this.near = null; }
     // hands travel to what they take hold of, and from then on stay on it
     const ka = this.armAge > 0.28 ? 1 : fade(22);
     if (A) Chores.hands(this, act, inv, fade(13));
-    else if (s.flashed && !s.grab) {
-      for (const i of [0, 1]) { const o = i ? 1 : -1; this.arm(i, _v.set(o * 0.1, 0.62 + Math.sin(this.clock * 5 + i) * 0.01, 0.01), o, 0.3, -0.6, fade(14)); this.hand(i, _q2.setFromEuler(_eu.set(0.2, 0, o * 1.5)), fade(14)); } // palms flat over the ears
-      if (gun) { // let go of: it swings down on its sling across the chest
-        const mt = this.weaponMount;
-        mt.position.lerp(_v.set(0.04, 0.2, -0.2), fade(8)); mt.quaternion.slerp(_q.setFromEuler(_eu.set(-1.25, 0.15, 0.4)), fade(8));
-      }
+    else if (daze) { // the left forearm flung up across his eyes, going with his head; the gun forgotten in the other hand, sagging
+      const q = this.head.quaternion;
+      this.arm(0, _v.set(0.1, 0.2, -0.185).applyQuaternion(q).add(this.head.position), -0.7, 0.62, -0.62, ka); this.hand(0, null, ka);
+      _gv.set(0.3, 0.13 + Math.sin(dc * 1.9 + 1) * 0.015, -0.24); _qg.setFromEuler(_ey.set(-0.42 + Math.sin(dc * 1.6) * 0.06, -0.3 + Math.sin(dc * 1.3) * 0.08, -0.25));
+      if (gun) this.carry(gun, _gv, _qg, inv, fade(9), ka); else { this.arm(1, _gv, 1, -0.6, 0.5, ka); this.hand(1, null, ka); }
     } else if (s.choke) this.chokeHold(s, gun, inv, ka, fade);
     else if (s.held && gun) { // his hands go to the arm round his neck; the rifle swings on its sling
       for (const i of [0, 1]) { const o = i ? 1 : -1; this.arm(i, _v.set(o * 0.09, 0.47, -0.17), o, -0.8, -0.3, k); this.hand(i, null, k); }
@@ -855,7 +856,11 @@ export class CharacterModel {
     const P = _t1.set(0.27, 0.36, -0.2); P.lerp(_t2.set(0.33, 0.78, -0.02), wind); P.lerp(_t2.set(0.1, 0.6, -0.36), hit); P.lerp(_t2.set(0.26, 0.2, -0.24), out);
     _qg.setFromEuler(_ey.set(lerp(lerp(lerp(0.75, 1.5, wind), 0.1, hit), -0.7, out), lerp(0.1, 0.5, hit) * (1 - out), lerp(-0.1, 0.35, hit) * (1 - out)));
     if (!gun) { this.arm(1, P, 1, -0.6, 0.5, kg); this.hand(1, null, kg); return; }
-    const mt = this.weaponMount; mt.quaternion.slerp(_q3k.copy(inv).multiply(_qg), kg);
+    this.carry(gun, P, _qg, inv, kg, ka);
+  }
+  // The gun in the right hand alone: its grip at P, turned as q is in the body's space.
+  carry(gun, P, q, inv, kg, ka) {
+    const mt = this.weaponMount; mt.quaternion.slerp(_q3k.copy(inv).multiply(q), kg);
     // (the hand goes where the grip is: so the gun is set down with its grip at P)
     gun.group.updateMatrix(); gun.pivot.updateMatrix(); _mb.multiplyMatrices(gun.group.matrix, gun.pivot.matrix); _t2.copy(gun.right.position).applyMatrix4(_mb).applyQuaternion(mt.quaternion);
     mt.position.lerp(_t3.copy(P).sub(_t2), kg); mt.updateMatrix(); _gun.multiplyMatrices(mt.matrix, _mb);

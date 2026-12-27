@@ -962,7 +962,7 @@ export class Campaign {
       if (d > 1 && g.physics.raycast(eye, _d, d - 0.4, seeThrough, false)) return 0; // behind a wall
       return 1;
     };
-    // anyone close is out of it for five seconds: half blind, ears ringing, doubled over clutching his head
+    // anyone close is out of it for five seconds: blind, ears ringing, crouched with an arm across his eyes
     for (const b of g.bots) {
       if (!b.alive || b.reserve || b.grab) continue;
       b.eye(_o); const d = _o.distanceTo(p);

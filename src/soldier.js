@@ -569,7 +569,7 @@ export class Soldier extends Actor {
     }
     const blind = this.flashT > 0 && (this.flashT -= dt) > 0;
     this.animState.flashed = blind ? 1 : 0;
-    if (blind) { this.wantCrouch = true; this.fireCd = Math.max(this.fireCd, 0.3); this.scanning = false; this.go = null; } // doubled over, hands over his ears
+    if (blind) { this.wantCrouch = true; this.fireCd = Math.max(this.fireCd, 0.3); this.scanning = false; this.go = null; } // down in a crouch, an arm across his eyes
     else if (this.flee) { // clear of a grenade: flat out, then down
       const f = this.flee; f.t -= dt; if (f.t <= 0) this.flee = null;
       if ((f.wait -= dt) <= 0) { if (!f.there && Math.hypot(f.x - this.pos.x, f.z - this.pos.z) > 0.9) this.go = { x: f.x, z: f.z, speed: this.R.run * 1.12, direct: true, away: true }; else { f.there = true; this.wantCrouch = true; } }
