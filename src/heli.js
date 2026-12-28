@@ -29,7 +29,7 @@ const ENEMY = {
   acc: 9, brake: 12, vacc: 7, yawRate: 1.15, spool: 6, hp: 100,
 };
 // the player's: a light machine flown by somebody who knows it. Quick off the mark, quicker to stop, and it turns and slides on the spot
-const AGILE = { ...ENEMY, fwd: 27, boost: 37, back: 16, side: 19, climb: 11, sink: 10, acc: 16, brake: 26, vacc: 20, yawRate: 2.5, spool: 3.2 };
+const AGILE = { ...ENEMY, fwd: 22, boost: 30, back: 13, side: 15, climb: 9.5, sink: 9, acc: 14, brake: 26, vacc: 20, yawRate: 2.5, spool: 3.2 };
 dress(paint('#26282a'), 'paint', { tile: 1.2 }); // rotor blades
 const burnt = dress(new THREE.MeshLambertMaterial({ color: '#2b2826' }), 'chipped', { tile: 1.6 });
 const HULKED = [[0, -0.6, 1.7, 0, 3.2], [0, 3.4, 0.6, 0, 3.2]]; // where its hulk is solid: x, z, width, , length

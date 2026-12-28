@@ -13,7 +13,7 @@ import { BOUND as EDGE, STEP } from './physics.js';
 export const BIKE_COOLDOWN = 20;
 // PULL: gravity for the bike (a little over the real thing, so that a jump hangs but does not float); SPRING: how far the wheels drop before they leave the ground
 const PULL = 13, BRAKES = 14, SPRING = 0.09, AXLE = 0.62, _foot = { y: 0, a: 0, v: new THREE.Vector3() };
-const MAX_SPEED = 16.5, BOOST_SPEED = 22, REVERSE = 5; // m/s (59 and 79 km/h: this is rough ground)
+const MAX_SPEED = 13.5, BOOST_SPEED = 17.5, REVERSE = 4; // m/s (49 and 63 km/h: this is rough ground)
 export const BIKE_SCALE = 0.86; // the model is drawn oversize: this brings it to a real enduro's (21-inch front wheel, seat at 0.9 m)
 
 // An enduro bike in army trim: frame, fork and one wheel, each baked into a single mesh.
@@ -353,7 +353,7 @@ export class Car extends Wheels {
   constructor(game, pos, yaw, paint) {
     super(game, pos, yaw, carMesh(paint)); this.whole = new Whole('car ' + (paint === 'tan' || paint === 'green' ? paint : 'olive'), this.mesh);
     this.name = 'Armoured 4x4'; this.car = true;
-    this.max = 13.5; this.boost = 18; /* (49 and 65 km/h) */ this.power = 4.3; this.low = 3.2; this.grip = 1.5; this.reach = 2.2;
+    this.max = 11; this.boost = 14.5; /* (40 and 52 km/h) */ this.power = 4.3; this.low = 3.2; this.grip = 1.5; this.reach = 2.2;
     this.radius = 1.2; this.height = 2.1; this.spawnT = 1; this.roll = 0; this.dead = false; this.home = { x: pos.x, y: pos.y, z: pos.z, yaw };
     this.colliders = [];
   }
