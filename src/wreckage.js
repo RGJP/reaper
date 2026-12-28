@@ -31,7 +31,7 @@ const meets = (a, b) => a[0] < b[1] && a[1] > b[0] && a[2] < b[3] && a[3] > b[2]
 const of = (c) => [c.minX, c.maxX, c.minY, c.maxY, c.minZ, c.maxZ];
 
 export class Wreckage {
-  constructor(game) { this.g = game; this.sites = []; this.gone = new Set(); this.t = 0; }
+  constructor(game) { this.g = game; this.sites = []; this.gone = new Set(); this.t = 0; this.later = []; }
 
   // the box of a piece, worked out the first time anything goes off near it
   boxes(geo) {
@@ -132,17 +132,22 @@ export class Wreckage {
       const H = Math.min(4.5, h.top - h.y0 - 1.2); N.houses.push({ h, hurt: h.hurt || 0 }); h.hurt = (h.hurt || 0) + cut / (2 * (h.maxX - h.minX + h.maxZ - h.minZ) * H);
       if (h.hurt > FALL && !this.kept([h.minX, h.maxX, h.y0, h.top, h.minZ, h.maxZ])) { this.settle(N); this.collapse(N, h); } // (what the hole left of its walls goes too)
     }
-    if (dig) { this.settle(N); this.dent(N); }
+    if (dig) { this.settle(N); this.dent(N, +dig); }
     const some = N.edits.length + N.took.length + N.trees.length + N.houses.length + (N.dent ? 1 : 0);
     if (some) { this.settle(N); this.debris(p, N.down ? 46 : hit.size ? 30 : 14); this.keepNote(N); W.stirred++; this.drop(N, p, N.r + 3); if (g.bandit) g.bandit.shaken(p, N.r + 1); }
     return some;
   }
 
   // A hand grenade breaks nothing that stands, but it leaves a small crater
-  scrape(at) {
+  scrape(at, s = FRAG) {
     const g = this.g, W = g.world; if (W.isle && !W.isle.near(at, 6)) return; this.safe = this.keep();
     const N = { p: at.clone().setY(at.y + 0.08), r: 1, edits: [], added: [], fell: [], took: [], put: [], trees: [], ladders: [], lights: [], houses: [], things: [] };
-    this.dent(N, FRAG); if (!N.dent) return; this.settle(N); this.keepNote(N); W.stirred++; this.drop(N, N.p, N.r + 0.5);
+    this.dent(N, s); if (!N.dent) return; this.settle(N); this.keepNote(N); W.stirred++; this.drop(N, N.p, N.r + 0.5);
+  }
+
+  // Anything else that goes up on the ground, or no more than `reach` above it: a vehicle, a generator, the drone (soft: the higher, the less)
+  pit(at, s, reach, soft = false) {
+    const y = this.g.physics.groundAt(at.x, at.z, at.y + 0.3, 0.1), h = Math.max(0, at.y - y); if (h < reach) this.scrape(at.clone().setY(y), soft ? s * (1 - 0.6 * h / reach) : s);
   }
 
   // ---------------- the ground itself ----------------
@@ -168,7 +173,7 @@ export class Wreckage {
     const D = (N.dent = { note: (laid.solid ? W.scars : W.craters).dig(p, open, low, s, laid), grass: [], sown: [], lays: [] }); N.r = Math.max(N.r, D.note.r);
     this.breach(N, laid, rim, s);
     // what grew there, and the small things lying about
-    const maps = [W.grass, ...(W.under || [])], w = W.grassW, cs = W.grassCs, half = (w - 1) * cs / 2, r = s < 1 ? 1.8 : BOWL + 2.3;
+    const maps = [W.grass, ...(W.under || [])], w = W.grassW, cs = W.grassCs, half = (w - 1) * cs / 2, r = Math.max(1.8, (BOWL + 2.3) * s);
     for (let j = Math.max(0, Math.ceil((p.z - r + half) / cs)); j <= Math.min(w - 1, Math.floor((p.z + r + half) / cs)); j++) for (let i = Math.max(0, Math.ceil((p.x - r + half) / cs)); i <= Math.min(w - 1, Math.floor((p.x + r + half) / cs)); i++) {
       if (Math.hypot(i * cs - half - p.x, j * cs - half - p.z) > r) continue; const at = (j * w + i) * 4; D.grass.push([at, maps.map((m) => m.gTex.image.data[at + 3])]);
     }
@@ -450,6 +455,7 @@ export class Wreckage {
   reset(poi) { const m = poi.half + 25; this.rebuild((s) => s.some((N) => Math.abs(N.p.x - poi.x) < m && Math.abs(N.p.z - poi.z) < m)); }
   // Anywhere else, or at a site still held: once he is far off and looking another way
   update(dt) {
+    for (const q of [...this.later]) if (--q.n < 0) { this.later.splice(this.later.indexOf(q), 1); this.pit(q.at, q.s, 3); } // (once what blew up is out of the way)
     if (!this.sites.length || (this.t -= dt) > 0) return; this.t = 1; const g = this.g, pl = g.player.pos, cam = g.camera.position, d = g.camera.getWorldDirection(new THREE.Vector3());
     this.rebuild((s) => s.every((N) => { const x = N.p.x - cam.x, z = N.p.z - cam.z, l = Math.hypot(x, z); return Math.hypot(N.p.x - pl.x, N.p.z - pl.z) > AWAY + N.r && l > AWAY + N.r && ((x * d.x + z * d.z) / l < 0.2 || l > 420 + N.r); }));
   }

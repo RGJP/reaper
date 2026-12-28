@@ -460,7 +460,7 @@ html.touch #app { touch-action: none; }
 .droneui .air { position: absolute; left: 50%; top: 50%; margin: 50px 0 0 -160px; width: 320px; text-align: center; display: none; } .droneui .air b { display: none; width: 150px; height: 4px; margin: 5px auto 0; background: rgba(0, 0, 0, 0.5); }
 .droneui .air.on b { display: block; } .droneui .air b i { display: block; height: 100%; background: #ff3a22; } .droneui .air.on span { color: #ffb0a4; }
 #toasts { width: max-content; max-width: 84vw; } /* (a radio call on one line) */
-.droneui .air.raid { margin-top: 84px; } .droneui .air.raid.on { margin-top: 50px; } .droneui .air.raid b i { background: #5fe08c; } .droneui .air.raid.on span { color: #b6f0c8; }
+.droneui .air.raid { margin-top: 84px; } .droneui .air.raid.on { margin-top: 50px; } .droneui .air.on ~ .air.raid.on { margin-top: 84px; } .droneui .air.raid b i { background: #5fe08c; } .droneui .air.raid.on span { color: #b6f0c8; }
 /* the shells on their way: a quiet countdown under the messages */
 #fires { position: absolute; left: 50%; top: 84px; transform: translateX(-50%); display: none; padding: 3px 10px; background: rgba(10, 12, 11, 0.6); color: rgba(230, 232, 225, 0.85); font-size: 12px; letter-spacing: 0.8px; white-space: nowrap; zoom: var(--ui, 1); } #fires b { margin-left: 5px; color: #ff9484; font-variant-numeric: tabular-nums; }
 /* C4 planted: the one big red button, whatever he is doing on the ground */

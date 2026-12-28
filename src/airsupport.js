@@ -6,7 +6,7 @@ import { TOUCH } from './touch.js';
 import { buzz } from './haptics.js';
 
 export const BOOM = 0.5; // seconds the button is held before the drone goes off (recon.js): a touch by mistake does nothing
-const HOLD = 2, RADIUS = 26, FLIGHT = 15, FIRE = 11, SHELLS = 30, RELOAD = 10, SEE = 300;
+const HOLD = 2, RADIUS = 26, FLIGHT = 15, FIRE = 11, SHELLS = 30, RELOAD = 10, SEE = 300, PIT = 0.75; // (PIT: how much of a charge's crater each round leaves)
 const SAFE = RADIUS + 14;  // nearer to himself than this it is not fired
 const CLOSE = 120;         // nearer than this it is called danger close
 const ME = 'REAPER 1', BANDIT = 'BANDIT', RINGS = 10, SEGS = 48;
@@ -48,7 +48,7 @@ export class Zone {
 
 export class AirSupport {
   constructor(game) {
-    this.g = game; this.state = 'ready'; this.hold = 0; this.held = false; this.t = 0; this.spot = null; this.near = false; this.target = null; this.shells = []; this.script = [];
+    this.g = game; this.state = 'ready'; this.hold = 0; this.held = false; this.t = 0; this.spot = null; this.near = false; this.target = null; this.shells = []; this.script = []; this.free = 0; this.wait = [];
     this.aimZone = new Zone(game); this.lockZone = new Zone(game);
     this.el = document.createElement('div'); this.el.id = 'fires'; document.getElementById('hud').appendChild(this.el);
     this.ui = document.createElement('div'); this.ui.className = 'air'; this.ui.innerHTML = '<span></span><b><i></i></b>'; game.recon.ui.appendChild(this.ui);
@@ -67,8 +67,8 @@ export class AirSupport {
   aim(dt, input, at) {
     const g = this.g, W = g.world; if (this.state !== 'ready') { this.hold = 0; this.held = false; return; } this.spot = at;
     this.near = !!this.spot && Math.hypot(this.spot.x - g.player.pos.x, this.spot.z - g.player.pos.z) < SAFE;
-    this.own = !!this.spot && (!!W.friendly(this.spot.x, this.spot.z, RADIUS + 14) || g.raid.by(this.spot, RADIUS + 14)); // (nor on BANDIT's own posts, or those of them he has sent in: raid.js)
-    const on = input.down('KeyG') && !!this.spot && !this.near && !this.own && g.raid.state !== 'call' && !g.raid.held; if (on && !this.held) buzz(12);
+    this.own = !!this.spot && !!W.friendly(this.spot.x, this.spot.z, RADIUS + 14); // (nor on BANDIT's own posts. The men he has sent in keep out from under it by themselves: raid.js)
+    const on = input.down('KeyG') && !!this.spot && !this.near && !this.own; if (on && !this.held) buzz(12);
     this.held = on; this.hold = on ? this.hold + dt : 0; // (let go before it is sent, and it is off)
     if (this.hold >= HOLD) this.request(this.spot);
   }
@@ -85,11 +85,16 @@ export class AirSupport {
     const s = (near + far) / 2, x = p.x - sy * s, z = p.z - cy * s; return new THREE.Vector3(x, y(x, z) + up, z);
   }
 
+  // Everything said over the radio about the mortars and the ambush: one after another, nobody talks over anybody
+  talk(who, line, secs) { if (this.g.time < this.free - 0.05 || this.wait.length) { this.wait.push([who, line, secs, this.g.time]); return; } this.free = this.g.time + secs; this.g.hud.friend(who, line, secs, 2); }
+  // where rounds are about to come down, or are coming down
+  get falling() { return this.state === 'call' || this.state === 'flight' || this.state === 'fire' ? this.target : null; }
+
   request(p) {
     const g = this.g, pl = g.player, grid = gridOf(p.x, p.z), dx = p.x - pl.pos.x, dz = p.z - pl.pos.z; this.hold = 0; this.state = 'call'; this.t = 0; this.target = p.clone(); this.sentAt = g.time; buzz([40, 50, 70], { pri: 2 });
     const mils = Math.round(((Math.atan2(dx, -dz) * 3200 / Math.PI) + 6400) % 6400 / 10) * 10 % 6400, near = Math.hypot(dx, dz) < CLOSE;
     const seen = [...g.recon.marks.keys()].filter((b) => b.alive && Math.hypot(b.pos.x - p.x, b.pos.z - p.z) < RADIUS + 4).length, what = seen > 1 ? `${seen} infantry in the open` : seen ? 'Rifleman in the open' : 'Enemy position';
-    const say = (t, who, line, secs) => this.script.push({ t, fn: () => g.hud.friend(who, line, secs, 2) });
+    const say = (t, who, line, secs) => this.script.push({ t, fn: () => this.talk(who, line, secs) });
     this.script = [];
     say(0, ME, `${BANDIT[0] + BANDIT.slice(1).toLowerCase()}, this is Reaper 1. Fire for effect, grid ${grid}. Over.`, 3.9);
     say(3.9, ME, `Direction ${String(mils).padStart(4, '0')} mils. ${what}${near ? ', danger close' : ''}. Over.`, 3.3);
@@ -105,7 +110,7 @@ export class AirSupport {
   land(s) {
     const g = this.g, W = g.world, lv = W.waterLevel(s.x, s.z), p = this.fall(s);
     if (p.y < lv - 0.3) { p.y = lv; g.effects.waterspout(p, 0.55); g.audio.splash(p, 1); g.campaign.explode(p, 9, 300); for (const v of g.campaign.vehicles) if (v.boat && !v.dead && v.pos.distanceTo(p) < 5) v.wreck(p); for (const m of g.mines.near(p.x, p.z, 7)) g.mines.blow(m); return; }
-    g.campaign.c4.blow({ pos: p, n: UP, host: null }, { radius: 11, power: 340, shell: true });
+    g.campaign.c4.blow({ pos: p, n: UP, host: null }, { radius: 11, power: 340, shell: true, dig: PIT });
   }
   // the first thing under the sky there
   fall(s) { if (s.p) return s.p; const y = this.g.world.heightAt(s.x, s.z), h = this.g.physics.raycast(_o.set(s.x, y + 90, s.z), DOWN, 140, through); return h ? h.point.clone() : new THREE.Vector3(s.x, y, s.z); }
@@ -113,6 +118,7 @@ export class AirSupport {
   update(dt) {
     const g = this.g; this.t += dt;
     if (!g.player.alive && this.state !== 'ready') { this.state = 'ready'; this.script = []; this.shells = []; }
+    if (!g.player.alive) this.wait.length = 0; if (this.wait.length && g.time >= this.free) { const [who, line, secs, at] = this.wait.shift(); if (g.time - at < 9) { this.free = g.time + secs; g.hud.friend(who, line, secs, 2); } }
     for (const e of this.script.filter((q) => q.t <= this.t)) { this.script.splice(this.script.indexOf(e), 1); e.fn(); }
     if (this.state === 'flight' && this.t >= this.due) { this.state = 'fire'; this.alive = g.bots.filter((b) => b.alive && b.mode !== 'off'); }
     if (this.state === 'flight' || this.state === 'fire') {
@@ -131,7 +137,7 @@ export class AirSupport {
   }
   complete() {
     const g = this.g, T = this.target, n = this.alive.filter((b) => !b.alive && Math.hypot(b.pos.x - T.x, b.pos.z - T.z) < RADIUS + 14).length; this.state = 'done'; this.t = 0;
-    this.script = [{ t: 0.9, fn: () => g.hud.friend(BANDIT, 'Rounds complete, over.', 2.4, 2) }, { t: 3.4, fn: () => g.hud.friend(ME, `End of mission. ${n ? `${n} enemy killed` : 'Target area hit'}. Good shooting, Bandit. Out.`, 3, 2) }];
+    this.script = [{ t: 0.9, fn: () => this.talk(BANDIT, 'Rounds complete, over.', 2.4) }, { t: 3.4, fn: () => this.talk(ME, `End of mission. ${n ? `${n} enemy killed` : 'Target area hit'}. Good shooting, Bandit. Out.`, 3) }];
   }
 
   // ---- what is seen of it ----
@@ -143,7 +149,7 @@ export class AirSupport {
     const left = Math.ceil(this.due - this.t), txt = S === 'flight' ? `Rounds inbound <b>0:${String(Math.max(0, left)).padStart(2, '0')}</b>` : S === 'fire' ? 'Rounds impacting' : '';
     if (txt !== this.txt) { this.txt = txt; this.el.innerHTML = txt; this.el.style.display = txt ? 'block' : 'none'; }
     // under the crosshair: how far the request has got
-    const sent = S === 'call' && g.time - this.sentAt < 1.6, boom = g.recon.boomK / BOOM, line = !fly ? '' : boom > 0 ? 'Setting off the drone · keep holding' : sent ? 'Request sent' : S !== 'ready' || g.raid.hold > 0 || g.raid.state === 'call' ? '' : k > 0 ? 'Requesting air support · keep holding' : this.near ? 'Air support: too close to you' : this.own ? g.raid.active ? '' : 'Air support: friendly forces there' : !TOUCH && this.spot ? 'Hold G for air support' : '';
+    const sent = S === 'call' && g.time - this.sentAt < 1.6, boom = g.recon.boomK / BOOM, line = !fly ? '' : boom > 0 ? 'Setting off the drone · keep holding' : sent ? 'Request sent' : S !== 'ready' ? '' : k > 0 ? 'Requesting air support · keep holding' : g.raid.hold > 0 || g.time - g.raid.sentAt < 1.6 ? '' : this.near ? 'Air support: too close to you' : this.own ? 'Air support: friendly forces there' : !TOUCH && this.spot ? 'Hold G for air support' : '';
     const sig = line + (boom > 0 ? boom.toFixed(2) : k > 0 ? k.toFixed(2) : sent ? 'x' : ''); if (sig === this.sig) return; this.sig = sig;
     this.ui.style.display = line ? 'block' : 'none'; this.ui.classList.toggle('on', boom > 0 || k > 0 || sent); this.ui.firstChild.textContent = line; this.ui.querySelector('i').style.width = `${boom > 0 ? boom * 100 : sent ? 100 : k * 100}%`;
   }

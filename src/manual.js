@@ -57,7 +57,7 @@ const MANUAL = [
     ['stick C4 to anything: a wall, a tree, a passing truck, a man', 'PLANT', '9 then LMB'],
     ['throw C4 from a distance', 'Hold PLANT', '9, hold LMB'],
     ['set off all your C4 at once, from anywhere, once the drone is put away', 'DETONATE', 'K'],
-    ['blow a crater with C4 or an AT4, in earth, concrete or a ground floor: nearly two metres deep, enough to crouch in out of sight, and always walked out of. A frag grenade leaves a small one'],
+    ['blow a crater with C4 or an AT4, in earth, concrete or a ground floor: nearly two metres deep, enough to crouch in out of sight, and always walked out of. Every other explosion leaves its own: mortar rounds, the drone, a vehicle or a generator going up. A frag grenade makes a small one'],
     ['blow a hole in a wall and make your own way in'],
     ['bring down houses, towers and trees'],
     ['change your mind about a throw', 'Aim button', 'RMB'],

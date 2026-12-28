@@ -91,7 +91,7 @@ export class Charges {
   clear() { for (const q of this.list) { q.k.group.removeFromParent(); this.free(q); } this.list.length = 0; }
 
   // (shell: a mortar round, coming down on it instead of planted: airsupport.js)
-  blow(q, { radius = 9, power = 280, shell = false, dig = false } = {}) { // (dig: on the ground, it leaves a crater)
+  blow(q, { radius = 9, power = 280, shell = false, dig = false } = {}) { // (dig: on the ground, it leaves a crater, that much of a charge's)
     const g = this.g, C = this.c, p = q.pos.clone().addScaledVector(q.n, 0.15), h = q.host, flat = (o) => Math.hypot(o.x - p.x, o.z - p.z);
     if (h && h.what === 'heli') h.v.hit(9999, 'missile');
     for (const v of [...C.vehicles]) { if (v.dead) continue; if (v.car && (h && h.v === v || v.pos.distanceTo(p) < 3.6)) v.wreck(); else if (v.boat && (h && h.v === v || v.pos.distanceTo(p) < 5)) v.wreck(p); }
@@ -100,7 +100,7 @@ export class Charges {
     for (const a of C.alarms.list) if (!a.dead && (a.c.distanceTo(p) < 3.5 || flat(a.c) < 1.4 && p.y > a.pos.y - 1 && p.y < a.c.y + 1)) C.alarms.hit(a, a.c.clone());
     for (const m of g.mines.near(p.x, p.z, 7)) if (Math.abs(m.y - p.y) < 6) g.mines.blow(m);
     this.targets(p, shell);
-    g.wreckage.blast(p, shell, dig && !h && q.n.y > 0.5);
+    g.wreckage.blast(p, shell, !h && q.n.y > 0.5 ? +dig : 0);
     C.explode(p, radius, power);
     for (const o of this.list) if (!o.v && !o.host && o.pos.distanceTo(p) < 25 && !this.held(o)) this.drop(o); // (what it was on has gone)
   }

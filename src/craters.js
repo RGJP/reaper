@@ -20,7 +20,7 @@ const between = (a, b, c, d, u, v) => (u + v <= 1 ? a + (b - a) * u + (c - a) * 
 
 export class Craters {
   // solid: these are not in the land, but in concrete with no earth under it (a quay, the roof of a bunker): the land stays whole
-  constructor(world, { col, nrm, lies, W1, CS, HALF }, solid = false) { Object.assign(this, { W: world, col, nrm, lies, W1, CS, HALF, solid }); this.cells = new Map(); this.notes = new Set(); }
+  constructor(world, { col, nrm, lies, W1, CS, HALF }, solid = false) { Object.assign(this, { W: world, col, nrm, lies, W1, CS, HALF, solid }); this.cells = new Map(); this.notes = new Set(); this.count = 0; }
   get(key) { return this.cells.get(key); }
 
   // how high it is in a square that has been laid out afresh
@@ -30,6 +30,7 @@ export class Craters {
 
   // Is that spot in a crater? (nobody is ever shut in by one: World.cut)
   inside(x, z) { for (const n of this.notes) if (Math.hypot(x - n.p.x, z - n.p.z) < n.b * 1.3) return true; return false; }
+  near(x, z, m) { for (const n of this.notes) if (Math.hypot(x - n.p.x, z - n.p.z) < n.b * 1.6 + m) return true; return false; }
   // and how high the ground was there before (whatever lies flat at that height, a broken slab's edge say, is no wall to who climbs out: physics.js)
   brim(x, z, feet) { let y = -1e9; for (const n of this.notes) if (n.top > y && n.top - feet < MOST + 0.5 && Math.hypot(x - n.p.x, z - n.p.z) < n.b * 1.6) y = n.top; return y; }
   // The top of a quay or a deck at height y, with a crater in it: the hole's own floor, or what was thrown out on it, if that is higher
@@ -43,7 +44,7 @@ export class Craters {
   // (s: how large, 1 for a charge; pave: what is laid on the ground there, pave.top(x, z) how high, and pave.rim(a) how far out it is
   // broken away. The hole goes down from the top of it, and what is thrown out lies on it)
   dig(p, open, low, s = 1, pave = null) {
-    const { W, W1, CS, HALF } = this, B = BOWL * s, deep = DEEP * (s < 1 ? s * 0.75 : 1), rise = RISE * (s < 1 ? s * 0.8 : 1), most = s < 1 ? 0.8 : MOST, lumpy = Math.min(1, s * 1.5), R = B * LIP * 1.12, seed = p.x * 3.1 + p.z * 1.7, note = { p, seed, by: this, cells: [], keys: [], mesh: null, r: R, b: B, top: Math.max(this.solid ? pave.base : W.heightAt(p.x, p.z), pave ? pave.top(p.x, p.z) : -1e9), room: W.houses.findIndex((h) => p.x > h.minX && p.x < h.maxX && p.z > h.minZ && p.z < h.maxZ && p.y > h.y0 && p.y < h.top) };
+    const { W, W1, CS, HALF } = this, B = BOWL * s, deep = DEEP * (s < 1 ? s * 0.75 : 1), rise = RISE * (s < 1 ? s * 0.8 : 1), most = s < 1 ? Math.max(0.8, MOST * s * 0.9) : MOST, lumpy = Math.min(1, s * 1.5), R = B * LIP * 1.12, seed = p.x * 3.1 + p.z * 1.7, note = { p, seed, by: this, cells: [], keys: [], mesh: null, r: R, b: B, top: Math.max(this.solid ? pave.base : W.heightAt(p.x, p.z), pave ? pave.top(p.x, p.z) : -1e9), room: W.houses.findIndex((h) => p.x > h.minX && p.x < h.maxX && p.z > h.minZ && p.z < h.maxZ && p.y > h.y0 && p.y < h.top) };
     const x0 = Math.floor((p.x - R + HALF) / CS), x1 = Math.floor((p.x + R + HALF) / CS), z0 = Math.floor((p.z - R + HALF) / CS), z1 = Math.floor((p.z + R + HALF) / CS), touched = new Set();
     for (let iz = Math.max(0, z0); iz <= Math.min(W1 - 2, z1); iz++) for (let ix = Math.max(0, x0); ix <= Math.min(W1 - 2, x1); ix++) {
       const X = ix * CS - HALF, Z = iz * CS - HALF; if (Math.hypot(Math.max(X - p.x, 0, p.x - X - CS), Math.max(Z - p.z, 0, p.z - Z - CS)) >= R) continue;
@@ -65,10 +66,10 @@ export class Craters {
     }
     // (lumps of it lying about: how many, and where, is settled now)
     note.lumps = []; for (let i = 0; i < (this.solid ? 60 : 26) * Math.min(1, s * 1.2); i++) { const a = spin(seed + i) * 6.283, d = B * (i < 6 ? 0.25 + spin(seed + i * 3.3) * 0.6 : 0.95 + spin(seed + i * 5.1) ** 1.4 * 0.85), x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d; if (open(x, z) > 0.85) note.lumps.push([x, z, (0.05 + spin(seed + i * 7.7) ** 2 * 0.13) * (s < 1 ? 0.55 : 1), i]); }
-    this.tell(note.keys); touched.add(note); for (const n of touched) this.lay(n); this.notes.add(note); return note;
+    this.tell(note.keys); touched.add(note); for (const n of touched) this.lay(n); this.notes.add(note); this.count++; return note;
   }
   undo(note, bare = false) {
-    this.notes.delete(note);
+    this.notes.delete(note); this.count++;
     const touched = new Set(), gone = [];
     for (const [key, was] of note.cells) { const q = this.cells.get(key); if (!q) continue; if (was) { Object.assign(q, was); touched.add(q.of); } else { this.cells.delete(key); gone.push(key); } }
     this.tell(gone); if (note.mesh) this.drop(note); if (!bare) for (const n of touched) if (n !== note) this.lay(n);

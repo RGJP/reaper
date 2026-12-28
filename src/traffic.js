@@ -21,6 +21,7 @@ const KINDS = {
   jeep: { spec: JEEP, crew: ['rifle', 'scout'], cruise: 10.5, axle: 1.6, len: 2.7, wide: 1.2, colliders: [-1.5, 0, 1.5] },
   truck: { spec: TRUCK, crew: ['rifle', 'rifle', 'scout'], cruise: 8.5, axle: 2.45, len: 3.6, wide: 1.25, colliders: [-2.4, -0.8, 0.8, 2.4] },
 };
+const NONE = [], ROUND = 0.3; // (no holes; how fast it goes over to one side to get round one, for each metre covered)
 const burnt = dress(new THREE.MeshLambertMaterial({ color: '#2f2b28' }), 'chipped', { tile: 1.6 });
 const hulls = new Map(), tyres = new Map(), doorSets = new Map();
 function vehicleMesh(kind, desert) {
@@ -150,7 +151,40 @@ export class Traffic {
   // is a vehicle there (box) in a wall, a prop, a tree or a rock?
   walled(b, m = 0) { return this.g.physics.boxHits(b, this.g.world.heightAt(b.x, b.z), m); }
   // how far to the right of the middle (looking along the route) it should be
-  side(v, s = v.s) { return v.dir * v.route.lane[clamp(Math.round(s / 3), 0, v.route.lane.length - 1)]; }
+  side(v, s = v.s) {
+    const own = v.dir * v.route.lane[clamp(Math.round(s / 3), 0, v.route.lane.length - 1)];
+    for (const h of this.holes(v)) if (h.lat !== null) { const run = Math.abs(h.lat - own) / ROUND + 2; if (s > h.from - (v.dir > 0 ? run : 0) && s < h.to + (v.dir < 0 ? run : 0)) return h.lat; }
+    return own;
+  }
+  // how fast it goes over to one side, for each metre covered: quicker round a hole, and back from there
+  over(v) { return Math.abs(v.lat) > 1.9 || this.holes(v).length ? ROUND : 0.12; }
+  // The deep craters in that road, one after another: from where to where, and how far to the side there is a way round them all (null: none)
+  holes(v) {
+    const W = this.g.world, R = v.route; if (!W.dents) return NONE; const key = v.kind + v.dir; if (R.dug !== W.craters.count) { R.dug = W.craters.count; R.round = {}; } if (R.round[key]) return R.round[key];
+    const L = v.K.len, wide = v.K.wide, found = []; let s0 = 0;
+    R.segs.forEach((l, i) => { // (where the road comes by each)
+      const a = R.pts[i], b = R.pts[i + 1], ux = (b.x - a.x) / (l || 1), uz = (b.z - a.z) / (l || 1);
+      for (const n of W.craters.notes) { if (n.b < 1.6) continue; const k = clamp((n.p.x - a.x) * ux + (n.p.z - a.z) * uz, 0, l); if (Math.hypot(a.x + ux * k - n.p.x, a.z + uz * k - n.p.z) < n.b + wide + 2.2) found.push({ from: s0 + k - n.b - L, to: s0 + k + n.b + L, notes: [n] }); }
+      s0 += l;
+    });
+    found.sort((a, b) => a.from - b.from); const out = [];
+    for (const f of found) { const q = out[out.length - 1]; if (q && f.from < q.to + 6) { q.to = Math.max(q.to, f.to); q.notes.push(...f.notes); } else out.push(f); }
+    const clear = (x, z, yaw, notes, y0) => { const y = W.heightAt(x, z); if (Math.abs(y - y0) > 1.6 || W.inWater(x, z, y)) return false; for (const n of notes) if (Math.hypot(x - n.p.x, z - n.p.z) < n.b * 1.1 + wide) return false; return !this.walled({ x, z, yaw, l: L, w: wide }, 0.15); };
+    for (const h of out) {
+      const own = v.dir * R.lane[clamp(Math.round((h.from + h.to) / 6), 0, R.lane.length - 1)], e0 = this.at(R, h.from - 1, {}), e1 = this.at(R, h.to + 1, {}), y0 = W.heightAt(e0.x, e0.z), y1 = W.heightAt(e1.x, e1.z); h.lat = null;
+      for (let k = 0; k < 34 && h.lat === null; k++) {
+        const lat = own + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.5, run = Math.abs(lat - own) / ROUND; let ok = true;
+        for (let s = Math.max(0, h.from - run); ok && s <= Math.min(R.len, h.to + run); s += 1.5) {
+          const p = this.at(R, s, _tq), t = own + (lat - own) * clamp(1 - Math.max(h.from - s, s - h.to) / (run || 1), 0, 1);
+          ok = clear(p.x - p.dz * t, p.z + p.dx * t, Math.atan2(-p.dx, -p.dz), h.notes, y0 + (y1 - y0) * clamp((s - h.from) / (h.to - h.from), 0, 1));
+        }
+        if (ok) h.lat = lat;
+      }
+    }
+    return (R.round[key] = out);
+  }
+  // the next one it comes to, or is passing
+  hole(v) { for (const h of this.holes(v)) { const d = v.dir > 0 ? h.from - v.s : v.s - h.to; if (d < 16 && d > -(h.to - h.from)) return h; } return null; }
 
   // ---- never into one another ----
   box(v, x = v.pos.x, z = v.pos.z, yaw = v.yaw) { return { x, z, yaw, l: v.K.len, w: v.K.wide }; }
@@ -165,10 +199,10 @@ export class Traffic {
   sweep(v) {
     const out = [];
     if (v.turn) { const t = v.turn; for (let k = 0.12; k < 0.7; k += 0.14) { const a = t.a + (t.undo ? -k : k); if (a < 0 || a > Math.PI / 2 + 0.1) break; const q = this.turnAt(t, t.leg, a, _tq); out.push(this.box(v, q.x, q.z, q.yaw)); } return out; }
-    const reach = 3.5 + v.speed; let lat = v.lat;
+    const reach = 3.5 + v.speed, over = this.over(v) * 1.5; let lat = v.lat;
     for (let k = 1; k <= reach; k += 1.5) {
       const s = v.s + v.dir * k; if (s < 0 || s > v.route.len) break;
-      const p = this.at(v.route, s, _tq); lat += clamp(this.side(v, s) - lat, -0.18, 0.18);
+      const p = this.at(v.route, s, _tq); lat += clamp(this.side(v, s) - lat, -over, over);
       out.push(this.box(v, p.x - p.dz * lat, p.z + p.dx * lat, Math.atan2(-p.dx, -p.dz)));
     }
     return out;
@@ -225,10 +259,10 @@ export class Traffic {
   // Where it is on its road and which way it is turned, having come `far` metres since the last time. It all goes by the way
   // covered, never by time: however fast it is driven, or stopped and started, it takes the very same line (see rehearse).
   line(v, snap, far) {
-    v.lat += clamp(this.side(v) - v.lat, -0.12 * far, 0.12 * far); // (over to its own side as it goes)
+    const over = this.over(v); v.lat += clamp(this.side(v) - v.lat, -over * far, over * far); // (over to its own side as it goes)
     const p = this.at(v.route, v.s, _at);
     // aim at a point a little ahead, so corners are taken in an arc
-    const q = this.at(v.route, v.s + v.dir * 4, _ah), l2 = v.lat + clamp(this.side(v, v.s + v.dir * 4) - v.lat, -0.48, 0.48);
+    const q = this.at(v.route, v.s + v.dir * 4, _ah), l2 = v.lat + clamp(this.side(v, v.s + v.dir * 4) - v.lat, -over * 4, over * 4);
     p.x -= p.dz * v.lat; p.z += p.dx * v.lat; q.x -= q.dz * l2; q.z += q.dx * l2; const hx = q.x - p.x, hz = q.z - p.z;
     const want = (Math.hypot(hx, hz) > 0.2 ? Math.atan2(-hx, -hz) : Math.atan2(-p.dx * v.dir, -p.dz * v.dir)) + (v.rev ? Math.PI : 0); // (backing up: tail first)
     if (snap) { v.yaw = want; v.off = null; } else {
@@ -248,6 +282,7 @@ export class Traffic {
     v.tilt = snap ? tilt : damp(v.tilt, tilt, 8, dt); v.roll = snap ? roll : damp(v.roll, roll, 7, dt);
     // the body sits on the highest of the wheels, not sunk into the slope
     v.pos.y = Math.max(v.pos.y, (h(A, 0) + h(-A, 0)) / 2);
+    if (W.dents && W.craters.near(p.x, p.z, A + 1)) { let up = 0; const a = Math.sin(v.tilt), b = Math.sin(v.roll); for (const [x, z] of v.K.spec.wheels) up = Math.max(up, h(-z * Math.cos(v.tilt), x) - v.pos.y + z * a - x * b); v.pos.y += up; } // (nor any wheel in the side of a crater)
     m.root.position.copy(v.pos); m.root.rotation.set(0, v.yaw, 0);
     m.body.rotation.set(v.tilt, 0, v.roll);
     v.spin += (((v.turn ? !v.turn.leg !== !!v.turn.undo : v.rev) ? -1 : 1) * v.speed / v.K.spec.wheelR) * dt;
@@ -355,6 +390,7 @@ export class Traffic {
     let target = left < 18 ? Math.max(2.5, left * 0.35) : v.K.cruise;
     if (Math.abs(v.steer || 0) > 0.4) target = Math.min(target, 5);
     if (v.rev) target = 2.6;
+    const hole = this.hole(v); if (hole) target = Math.min(target, hole.lat === null ? 1.7 : 4.5); // (a crater in the road: round it, or down through it at a crawl)
     const shut = this.ahead(v); if (!shut) { if (v.speed > 0.5) v.jam = 0; } else if (v.speed < 0.6 && !(shut.car && shut.car === pl.ride)) v.jam += dt;
     if (inRoad || v.alarm || v.odd || shut || this.blocked(v, fx, fz)) target = 0;
     v.speed = damp(v.speed, target, v.dead ? 1.1 : v.alarm || v.odd || shut ? 5 : target < v.speed ? 3 : 0.8, dt);

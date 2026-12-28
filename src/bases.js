@@ -165,7 +165,7 @@ export function buildBase(W, p) {
       // blown up: the model comes apart (see debris.js); nothing is left of it, so the blocks that
       // stood for it go too
       wreck(quiet = false) {
-        shatter(m, new THREE.Vector3(p.x + lx, y0 + Math.min(ly, 0) + 1.0, p.z + lz), { quiet }); if (!t.lost) t.lost = [];
+        shatter(m, new THREE.Vector3(p.x + lx, y0 + Math.min(ly, 0) + 1.0, p.z + lz), { quiet, whole: !!t.hulk }); if (!t.lost) t.lost = [];
         const ci = W.culled.findIndex((c) => c.obj === m); if (ci >= 0) { t.lost.push(...W.culled.splice(ci, 1)); W.stirred++; }
         const bb = new THREE.Box3().setFromObject(m), P0 = t.hulk && shapeOf(m); m.removeFromParent();
         if (t.own) { for (const c of t.own) if (c.alive) { W.physics.remove(c); t.lost.push(c); } } // (only what stood for it: not the crates beside it)

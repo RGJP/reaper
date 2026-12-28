@@ -33,16 +33,16 @@ export class Raid {
   }
   // from the moment they are on their way until the last of them is gone
   get active() { return this.state === 'move' || this.state === 'fight' || this.state === 'leave'; }
-  // are any of them about there (no mortars on their heads)
-  by(p, r) { return this.active && (Math.hypot(this.at.x - p.x, this.at.z - p.z) < r + RADIUS || this.men.some((m) => m.on && Math.hypot(m.pos.x - p.x, m.pos.z - p.z) < r)); }
-  say(who, line, secs = 3) { this.g.hud.friend(who, line, secs, 2); }
+  // mortars called in on the same place, or next to it (their middle): nobody goes in under them
+  get shells() { const p = this.g.air.falling; return p && Math.hypot(this.at.x - p.x, this.at.z - p.z) < RADIUS * 2 + 4 ? p : null; }
+  say(who, line, secs = 3) { this.g.air.talk(who, line, secs); }
 
   // ---- the drone's crosshair (recon.js, every frame it is flown; at: the middle of the ring, airsupport.js point) ----
   aim(dt, input, at) {
     const g = this.g, W = g.world; if (this.state !== 'ready') { this.hold = 0; this.held = false; return; }
-    this.spot = at; const busy = g.air.state !== 'ready' && g.air.state !== 'reload' && g.air.state !== 'done';
-    this.no = !at ? 'far' : busy ? 'busy' : W.friendly(at.x, at.z, RADIUS + 14) ? 'own' : W.below(g.recon.drone.pos) || W.heightAt(at.x, at.z) < 0.2 || W.inWater(at.x, at.z, W.heightAt(at.x, at.z) + 0.2) ? 'way' : '';
-    const on = input.down('KeyT') && !this.no && !g.air.held; if (on && !this.held) buzz(12);
+    this.spot = at;
+    this.no = !at ? 'far' : W.friendly(at.x, at.z, RADIUS + 14) ? 'own' : W.below(g.recon.drone.pos) || W.heightAt(at.x, at.z) < 0.2 || W.inWater(at.x, at.z, W.heightAt(at.x, at.z) + 0.2) ? 'way' : '';
+    const on = input.down('KeyT') && !this.no; if (on && !this.held) buzz(12);
     this.held = on; this.hold = on ? this.hold + dt : 0;
     if (this.hold >= HOLD) this.request(at);
   }
@@ -95,14 +95,14 @@ export class Raid {
     return q.three.every((o) => o.y > 0.3 && !this.watched(o.x, o.y, o.z));
   }
   enter(p) {
-    const g = this.g, q = this.start; this.state = 'move'; this.t = 0; this.near.length = 0; this.scanT = 0; this.met = false; this.team.members = [...this.men]; if (!q.three.every((o) => !this.watched(o.x, o.y, o.z))) this.stand(this.ways(p) || q, p); // (the picture may have turned that way since)
+    const g = this.g, q = this.start; this.state = 'move'; this.t = 0; this.near.length = 0; this.scanT = 0; this.met = this.waiting = false; this.team.members = [...this.men]; if (!q.three.every((o) => !this.watched(o.x, o.y, o.z))) this.stand(this.ways(p) || q, p); // (the picture may have turned that way since)
     const L = this.start.three; this.men.forEach((m, i) => m.put(L[i]));
   }
   // A place to fight from: in the ring, on his side of it, with one of them in sight, and nobody at it yet
   place(m) {
-    if (this.state === 'leave') return this.exit(m); const g = this.g, W = g.world, C = g.campaign, T = this.at, grid = C.gridAt(T.x, T.z), L = [];
+    if (this.state === 'leave') return this.exit(m); const g = this.g, W = g.world, C = g.campaign, T = this.at, grid = C.gridAt(T.x, T.z), L = [], S = this.waiting ? this.shells : null, side = S ? Math.atan2(m.pos.z - S.z, m.pos.x - S.x) : 0; // (S: round the edge of where the rounds fall, on his side of it)
     for (let i = 0; i < 22; i++) {
-      const a = R() * 6.283, r = Math.sqrt(R()) * (RADIUS - 3), x = T.x + Math.cos(a) * r, z = T.z + Math.sin(a) * r, y = W.floorAt(x, z, T.y + 1);
+      const a = S ? side + rnd(-0.9, 0.9) : R() * 6.283, r = S ? RADIUS + rnd(9, 22) : Math.sqrt(R()) * (RADIUS - 3), M = S || T, x = M.x + Math.cos(a) * r, z = M.z + Math.sin(a) * r, y = W.floorAt(x, z, T.y + 1);
       if (grid ? !grid.open(x, z) : g.physics.blockedAt(x, z, y + 0.3, 0.5) || W.inWater(x, z, y + 0.1)) continue; if (this.men.some((o) => o !== m && o.on && o.spot && Math.hypot(o.spot.x - x, o.spot.z - z) < 4)) continue;
       let see = this.near.length ? 24 : 0, close = 0; _a.set(x, y + 1.6, z); for (const b of this.near.slice(0, 6)) { b.chest(_b); const l = _a.distanceTo(_b); if (l < 9) close = 26; if (see && l < 60 && !g.physics.raycast(_a, _c.copy(_b).sub(_a).divideScalar(l || 1), l - 0.4, seeThrough)) see = 0; }
       L.push({ x, z, s: Math.hypot(x - m.pos.x, z - m.pos.z) + see + close });
@@ -136,14 +136,16 @@ export class Raid {
     if (this.active) {
       const T = this.at, pl = g.player; if (Math.hypot(pl.pos.x - T.x, pl.pos.z - T.z) > 420) { this.reset(); this.state = 'reload'; }
       if ((this.scanT -= dt) <= 0) { this.scanT = 0.4; this.near = g.bots.filter((b) => b.alive && b.mode === 'ground' && !b.reserve && !b.grab && (Math.hypot(b.pos.x - T.x, b.pos.z - T.z) < RADIUS + 34 || this.men.some((m) => m.on && b.pos.distanceToSquared(m.pos) < 45 * 45))).sort((a, b) => Math.hypot(a.pos.x - T.x, a.pos.z - T.z) - Math.hypot(b.pos.x - T.x, b.pos.z - T.z)); }
-      const out = this.state === 'leave';
+      const out = this.state === 'leave', wait = !out && !!this.shells;
+      if (wait !== !!this.waiting) { this.waiting = wait; for (const m of this.men) m.spot = m.path = m.goal = null; if (wait) this.say(BANDIT, 'We hear the call. My men hold short until the last round is in.', 3); }
+      if (wait) this.t -= dt; // (their time does not run meanwhile)
       for (const m of this.men) {
         if (!m.on) continue; const far = m.spot ? Math.hypot(m.spot.x - m.pos.x, m.spot.z - m.pos.z) : 9; m.shiftT -= dt; m.pushT -= dt; const inside = Math.hypot(m.pos.x - T.x, m.pos.z - T.z) < RADIUS;
         if (out) { m.foe = null; m.foeT = 1; if (far < 1.5 && m.via) { m.spot = m.via; m.via = null; } }
         else if (m.goal) { if (m.shiftT <= 0) { m.spot = m.goal; m.goal = null; m.pushT = inside ? rnd(2, 4) : rnd(6, 9); } } // (and on)
         else if (m.foe && far > 3 && m.pushT <= 0 && m.foe.pos.distanceTo(m.pos) < 48) { m.goal = m.spot; m.spot = { x: m.pos.x, z: m.pos.z }; m.shiftT = inside ? rnd(3, 5) : rnd(1.2, 2); } // somebody to deal with on the way: he stops, a burst or two, and on
         else if (far < 1 && m.shiftT <= 0) { if (m.shiftT < -rnd(5, 9) || !m.foe && m.shiftT < -2) { m.spot = null; m.shiftT = 0; } }
-        if (this.state === 'move' && inside && (m.foe || far < 1)) this.begin();
+        if (this.state === 'move' && inside && !wait && (m.foe || far < 1)) this.begin();
         m.update(dt);
       }
       if (this.state === 'move' && this.t > LATE) this.begin();

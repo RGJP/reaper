@@ -98,6 +98,7 @@ export class Debris {
   // the blast that goes with it: bigger than a grenade's, a pillar of smoke, and cook-offs after
   boom(at, span, height, o) {
     const g = this.g, k = Math.min(2.6, 1.1 + span * 0.18); g.effects.explosion(at, k, { fuel: true, span, height });
+    if (g.wreckage && !o.whole) g.wreckage.later.push({ at: at.clone(), s: Math.max(0.3, Math.min(0.6, 0.25 + span * 0.05)), n: 0 }); // (and the ground under it. whole: it stays lying there, burnt out)
     const n = o.cookoffs ?? 2;
     for (let i = 0; i < n; i++) this.later.push({ t: 0.35 + Math.random() * 1.6 + i * 0.4, p: new THREE.Vector3(at.x + (Math.random() - 0.5) * span, at.y + Math.random() * height * 0.6, at.z + (Math.random() - 0.5) * span), k: k * (0.45 + Math.random() * 0.3), sound: i === 0 });
     const C = g.campaign;

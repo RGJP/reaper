@@ -95,14 +95,23 @@ export function glow(h) {
   g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.boundingSphere = m.geometry.boundingSphere; const o = new THREE.Mesh(g, ember()); o.position.copy(m.position); o.rotation.copy(m.rotation); return o;
 }
 
+// The burnt ground round each: no more of it where a crater has been dug since (nothing lies stretched over a hole)
+const marks = new Set();
+function open(q) {
+  const { W, s, uv, was, cs, sn } = q, B = s.geometry.attributes.position, T = s.geometry.attributes.uv; q.seen = W.craters.count + W.scars.count;
+  for (let i = 0; i < B.count; i++) { const u = B.getX(i), v = B.getZ(i), hole = W.cratered(q.x + u * cs + v * sn, q.z - u * sn + v * cs); if (!was) q.dug[i] = hole ? 1 : 0; const off = was && hole && !was[i]; T.setXY(i, off ? 0 : uv[i * 2], off ? 0 : uv[i * 2 + 1]); } // (the corner of the picture: clear)
+  if (!was) q.was = q.dug; T.needsUpdate = true;
+}
+
 // Lays it there. boxes: [x, z, width, , depth] in its own space, where it may be solid (as tall as what is left there).
 function lay(W, g, { x, y, z, yaw, boxes, flat = false }) {
-  const m = new THREE.Mesh(g, vertexMat), A = g.attributes.position, n = A.count / 2, R = g.boundingSphere.radius, s = scorch(R * 0.95, flat ? 1 : 14), shape = { geo: new THREE.BufferGeometry(), m: null }, cols = [], cs = Math.cos(yaw), sn = Math.sin(yaw);
+  if (!flat && W.cratered(x, z)) { let t = 0; for (const [a, b] of [[-0.9, -1.4], [0.9, -1.4], [-0.9, 1.4], [0.9, 1.4]]) t += W.physics.groundAt(x + a, z + b, y + 0.6, 0.05) / 4; y = Math.min(y, t); } // (down in the hole it made)
+  const m = new THREE.Mesh(g, vertexMat), A = g.attributes.position, n = A.count / 2, R = g.boundingSphere.radius, s = scorch(R * 0.95, 14), shape = { geo: new THREE.BufferGeometry(), m: null }, cols = [], cs = Math.cos(yaw), sn = Math.sin(yaw);
   const h = (u, v) => W.physics.groundAt(x + u * cs + v * sn, z - u * sn + v * cs, y + 1.2, 0.05), lie = (a, b) => Math.max(-0.35, Math.min(0.35, Math.atan2(a, b)));
   const pitch = flat ? 0 : lie(h(0, -2.2) - h(0, 2.2), 4.4), roll = flat ? 0 : lie(h(1.3, 0) - h(-1.3, 0), 2.6); // (on a slope it lies as the slope does)
   for (const o of [m, s]) { o.rotation.order = 'YXZ'; o.position.set(x, y + (o === s ? 0.065 : 0.02), z); o.rotation.set(o === s ? 0 : pitch, yaw, o === s ? 0 : roll); W.scene.add(o); W.cull(o, x, z, R); }
-  m.castShadow = m.receiveShadow = s.receiveShadow = true;
-  if (!flat) { const B = s.geometry.attributes.position; for (let i = 0; i < B.count; i++) { const u = B.getX(i), v = B.getZ(i); B.setY(i, Math.max(h(u, v), W.heightAt(x + u * cs + v * sn, z - u * sn + v * cs)) - y); } s.geometry.computeVertexNormals(); s.geometry.computeBoundingSphere(); } // (the ground it burnt is not always level)
+  m.castShadow = m.receiveShadow = s.receiveShadow = true;   if (!flat) { const B = s.geometry.attributes.position; for (let i = 0; i < B.count; i++) { const u = B.getX(i), v = B.getZ(i); B.setY(i, Math.max(h(u, v), W.heightAt(x + u * cs + v * sn, z - u * sn + v * cs)) - y); } s.geometry.computeVertexNormals(); s.geometry.computeBoundingSphere(); } // (the ground it burnt is not always level)
+  const burnt = { W, s, uv: s.geometry.attributes.uv.array.slice(), dug: new Uint8Array(s.geometry.attributes.position.count), was: flat ? new Uint8Array(s.geometry.attributes.position.count) : null, cs, sn, x, z, seen: -1 }; marks.add(burnt); open(burnt); // (was: craters that it already lies down into)
   for (const [bx, bz, w, , d] of boxes) {
     if (w < 0.55) continue; const cx = bx + g.userData.shift(bz), Y = []; for (let i = 0; i < n; i++) if (Math.abs(A.getX(i) - cx) < w / 2 && Math.abs(A.getZ(i) - bz) < d / 2) Y.push(A.getY(i));
     if (Y.length < 6) continue; Y.sort((a, b) => a - b); if (Y[Y.length * 0.1 | 0] > 1.7) continue; const top = Math.min(2.6, Y[Y.length * 0.85 | 0]); if (top < 0.35) continue;
@@ -114,7 +123,7 @@ function lay(W, g, { x, y, z, yaw, boxes, flat = false }) {
   // for rounds and eyes it is no bigger than it looks
   shape.geo.setAttribute('position', new THREE.BufferAttribute(A.array.slice(0, n * 3), 3)); shape.geo.userData.heap = true; m.updateMatrixWorld(true); shape.m = m.matrixWorld.clone();
   const hi = y + g.boundingBox.max.y; for (const c of cols) { W.physics.add(c); c.reach = { minX: c.minX - 0.3, maxX: c.maxX + 0.3, minY: y - 0.2, maxY: hi + 0.2, minZ: c.minZ - 0.3, maxZ: c.maxZ + 0.3 }; }
-  return { mesh: m, cols, remove() { for (const c of cols) if (c.alive) W.physics.remove(c); for (const o of [m, s]) { const i = W.culled.findIndex((e) => e.obj === o); if (i >= 0) W.culled.splice(i, 1); o.removeFromParent(); o.geometry.dispose(); } W.stirred++; } };
+  return { mesh: m, cols, remove() { marks.delete(burnt); for (const c of cols) if (c.alive) W.physics.remove(c); for (const o of [m, s]) { const i = W.culled.findIndex((e) => e.obj === o); if (i >= 0) W.culled.splice(i, 1); o.removeFromParent(); o.geometry.dispose(); } W.stirred++; } };
 }
 
 // Leaves it behind: at once, or (now = false) worked out over the next few frames, while the fireball hides the place.
@@ -124,6 +133,7 @@ export function leave(W, shape, o, now = true) {
   if (now) { let r; do r = it.next(); while (!r.done); h.left = lay(W, r.value, o); } else jobs.push(h); return h;
 }
 export function tend(time) { // (3 ms a frame, or one piece of the work if that takes longer)
+  for (const q of marks) if (q.seen !== q.W.craters.count + q.W.scars.count) open(q);
   const t = performance.now(); while (jobs.length) {
     const h = jobs[0]; if (h.off) { jobs.shift(); continue; } const r = h.it.next(); if (r.done) { jobs.shift(); h.left = lay(h.W, r.value, h.o); h.at = time; hot.add(h); }
     if (performance.now() - t > 3) return;

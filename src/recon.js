@@ -313,7 +313,7 @@ export class Recon {
   // Flown into something and set off: a charge bigger than C4, wherever it is, and all that a charge does (charges.js). The next one can go up straight away.
   explode() {
     const g = this.g, at = this.drone.pos.clone(); buzz(60);
-    this.boomAt = g.time; this.putAway(); this.fade = 0.55; g.campaign.c4.blow({ pos: at, n: UP, host: null }, { radius: 12, power: 360 });
+    this.boomAt = g.time; this.putAway(); this.fade = 0.55; g.campaign.c4.blow({ pos: at, n: UP, host: null }, { radius: 12, power: 360 }); g.wreckage.pit(at, 0.85, 3, true);
   }
   // The generator its pulse would reach from here: the nearest that still stands
   get empAt() {
