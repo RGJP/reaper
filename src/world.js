@@ -1717,7 +1717,7 @@ export class World {
     this.rooms = new Rooms(this, HALF); if (this.isle) this.isle.done();
     // freight containers and the big fuel tanks are steel, wherever they were put down: sparks and a ping, not chips of stone (weapons.js)
     for (const l of physics.grid.values()) for (const c of l) if (!c.surf && c.kind === 'static') { const w = c.maxX - c.minX, d = c.maxZ - c.minZ; if (c.type === 'cyl' ? c.r === 2.35 : c.type === 'box' && Math.abs(Math.min(w, d) - 2.44) < 0.01 && Math.abs(Math.max(w, d) - 6.06) < 0.01) c.surf = 'metal'; }
-    physics.built = true; for (let i = 0; i < BODIES.length; i += 6) physics.addBody(...BODIES.slice(i, i + 6).map((v) => v / 100)); // (last of all, so that nothing is laid out differently for them)
+    physics.built = true; for (const [c, q] of this.heaps || []) physics.heap(c, q); this.heaps = null; for (let i = 0; i < BODIES.length; i += 6) physics.addBody(...BODIES.slice(i, i + 6).map((v) => v / 100)); // (last of all, so that nothing is laid out differently for them)
   }
 
   // footprints bucketed by 16 m cell (each footprint is listed in every cell it touches, padded)

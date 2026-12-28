@@ -214,8 +214,8 @@ export class Mate extends Actor {
     const P = this.game.physics, W = this.game.world, d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / 0.45); let y = ay;
     for (let i = 1; i <= n; i++) {
       const x = ax + (bx - ax) * i / n, z = az + (bz - az) * i / n, g0 = P.groundAt(x, z, y + 0.55, 0.24), wl = W.waterLevel(x, z, y), q = wl - g0 > 1 ? wl - 0.5 : g0; // (over his depth he is on the surface)
-      const c = P.blockedAt(x, z, q, 0.42);
-      if (q < y - 0.7 || (c && !(trees && c.kind === 'tree' && i < n)) || (W.inWater(x, z, q) && !this.game.player.wasWet)) return false;
+      const c = P.blockedAt(x, z, q, 0.42, true);
+      if (q < y - (W.cut(x, z) ? 1.2 : 0.7) || (c && !(trees && c.kind === 'tree' && i < n)) || (W.inWater(x, z, q) && !this.game.player.wasWet)) return false;
       y = q;
     }
     return by === undefined || Math.abs(y - by) < 0.9;
@@ -274,7 +274,8 @@ export class Mate extends Actor {
     const vx = -Math.sin(pl.yaw), vz = -Math.cos(pl.yaw), av = dx * vx + dz * vz, block = !armed && on && av > 0.1 && av < 22 && Math.abs(dx * -vz + dz * vx) < 1.2 + av * 0.3;
     const look = armed || block ? pl.yaw : way, fx = -Math.sin(look), fz = -Math.cos(look), al = dx * fx + dz * fz, across = dx * -fz + dz * fx;
     const caught = Math.abs(this.pos.y - pl.pos.y) < 2.2 && (armed ? al > -0.2 && al < 40 && Math.abs(across) < Math.min(2.6, 1.1 + al * 0.14) : this.welcome ? false : block || (on && al > 0 && al < 4.5 && Math.abs(across) < 0.95));
-    const cap = this.prone ? 1.25 : this.wantCrouch ? 3.1 : RUN + (d > 23 ? 1.6 : 0); // (a burst to make up ground)
+    const H = this.game.world, { x: hx, z: hz } = this.pos, steep = this.steep = H.cut(hx, hz) && Math.hypot(H.heightAt(hx + 0.5, hz) - H.heightAt(hx - 0.5, hz), H.heightAt(hx, hz + 0.5) - H.heightAt(hx, hz - 0.5)) > 0.9; // (up or down a face of the mine: slowly, as the player)
+    const cap = this.prone ? 1.25 : steep ? 1.5 : this.wantCrouch ? 3.1 : RUN + (d > 23 ? 1.6 : 0); // (a burst to make up ground)
     let to = null, speed = 0, left = 0;
     if ((this.planT -= dt) <= 0) {
       this.planT = 0.2; this.plan = null;

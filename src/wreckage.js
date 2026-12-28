@@ -336,7 +336,7 @@ export class Wreckage {
 
   // ---------------- colliders ----------------
   take(N, c) { this.g.physics.remove(c); N.took.push(c); }
-  give(N, c, q) { const o = { type: 'box', kind: c.kind, minX: q[0], maxX: q[1], minY: q[2], maxY: q[3], minZ: q[4], maxZ: q[5] }; if (c.pen) o.pen = c.pen; if (c.surf) o.surf = c.surf; N.put.push(this.g.physics.add(o)); }
+  give(N, c, q) { const o = { type: 'box', kind: c.kind, minX: q[0], maxX: q[1], minY: q[2], maxY: q[3], minZ: q[4], maxZ: q[5] }; if (c.pen) o.pen = c.pen; if (c.surf) o.surf = c.surf; N.put.push(this.g.physics.add(o)); if (c.heap) this.g.physics.heap(o, c.heap); }
 
   // ---------------- triangles ----------------
   // is this piece a plain box, square to the world?

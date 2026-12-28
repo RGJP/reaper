@@ -11,7 +11,7 @@ import { WEAPONS, HEALS, CALIBRES, fireWeapon, itemName, RARITY, itemRarity, GRE
 import { seeThrough } from './physics.js';
 import { clearLine } from './heli.js';
 import { TOUCH } from './touch.js';
-import { angleWrap, clamp, damp, dampAngle, lerp } from './util.js';
+import { angleWrap, clamp, damp, dampAngle, lerp, smoothstep } from './util.js';
 import { SWIM, afloat, canDive, checkSwim, clearFlat, endSwim, moveDive, moveSwim, startDive, surge } from './swim.js';
 import { Motorbike, BIKE_COOLDOWN, placeRider } from './vehicle.js';
 import { dress } from './surface.js';
@@ -1066,6 +1066,9 @@ export class Player extends Actor {
     if (moving && this.onGround) { // hills are work
       const W = this.game.world, y = this.pos.y, rise = W.floorAt(this.pos.x + mx, this.pos.z + mz, y) - W.floorAt(this.pos.x, this.pos.z, y); // (of what he walks on: not of the ground under a quay, or under the bunker's roof)
       speed *= clamp(1 - rise * 0.35, 0.62, 1.06);
+      // a steep slope, up or down, he takes slowly, the steeper the slower: down to a scramble (not a crater's, and not a drop: that is no slope)
+      const P = this.game.physics, at = (d) => P.groundAt(this.pos.x + mx * d, this.pos.z + mz * d, y + 0.3, 0.05), y0 = at(0), a = at(0.4) - y0, b = at(0.8) - y0;
+      if (Math.abs(b - 2 * a) < 0.4 && !W.cratered(this.pos.x, this.pos.z)) speed *= lerp(1, b > 0 ? 0.3 : 0.4, smoothstep(0.85, 1.4, Math.abs(b) / 0.8));
     }
     const dx = (moving ? mx * speed : 0) - this.vel.x, dz = (moving ? mz * speed : 0) - this.vel.z, d = Math.hypot(dx, dz);
     if (d < 1e-4) return;

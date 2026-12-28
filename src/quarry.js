@@ -9,14 +9,14 @@ import { bakeGeometry, vertexMat } from './merge.js';
 import { buildWorks, grounding } from './pitworks.js';
 import { buildYards } from './pityards.js';
 import { sign } from './outpost.js';
-import { buzz } from './haptics.js';
 import { noiseMap } from './surface.js';
+import { rockField } from './physics.js';
 import { AT, DROP, EDGE, LADDERS, RAMPS, SUMP, WIDE, inPool, spot } from './pit.js';
 
 const { COL } = P, N = Math.PI, Q = M.Q, LOW = -3 * DROP;
 const face = (dx, dz) => Math.atan2(-dx, -dz), grp = () => new THREE.Group();
 const BELT = { z0: 14, z1: 68, y0: LOW + 3.5, y1: 4 }, CRUSHER = { x: 0, z: 10.6 };
-const WALL = [2.75, 3.75]; // the stretch of the topmost face that is being blasted
+const SHOTS = 9, WALL = [2.75, 3.75]; // the stretch of the topmost face that is drilled and wired: they mean to bring it down over the floor
 
 // Pictures of what is there, for the file: parts, each a place to stand (pos) and what is looked at
 function pictures(label, parts) {
@@ -42,18 +42,20 @@ export function buildQuarry(k) {
     P.box(g, COL.woodDark, 1.9, 0.12, 1.1, 0.95, 0.06, -3.85); for (let i = 0; i < 9; i++) { const b = M.sack(i % 4 ? '#a6946f' : '#98875f'), l = Math.floor(i / 4); b.position.set(i === 8 ? 0.95 : 0.5 + (i % 2) * 0.88, 0.12 + l * 0.17, i === 8 ? -3.85 : -3.6 - ((i >> 1) % 2) * 0.5); b.rotation.y = (i * 7 % 5 - 2) * 0.05; g.add(b); } for (const [x, y] of [[-1.3, 0.09], [-1.24, 0.25], [-2.15, 0.09]]) K.add(g, new THREE.TorusGeometry(0.3, 0.09, 8, 22), Q.hat, x, y, -3.75, N / 2);
     const t = target('store', 'Destroy the explosives store', g, -58, 60, 0, 16); t.own = [solid(-58, 60, 5.9, 2.6, 6.06)]; solid(-57.05, 56.15, 1.9, 0.5, 1.1); for (const [a, b, l, y] of [[-6, 0, 9, 1], [6, 0, 9, 1], [0, 6.4, 8, 0]]) bags(-58 + a, 60 + b, l, y ? N / 2 : 0, 5); post(-53.4, 53.4, face(0.6, -1), 'guard'); }
   parked(P.truck(...paints), P.TRUCK, -40, -66, N / 2); thing(M.haulTruck(false), 26, -67.4, M.HAUL.w, M.HAUL.h, M.HAUL.l, N / 2); base.vehicles.push({ kind: 'jeep', x: X + 40, z: Z - 66, yaw: -N / 2 });
-  { const g = grp(); P.box(g, COL.white, 3.2, 1.5, 0.06, 0, 2, 0); for (const s of [-1.4, 1.4]) P.box(g, COL.greyDark, 0.09, 2.9, 0.09, s, 1.35, -0.07); put(g, -10.5, -79.5, N); const m = sign(['REDWATER COPPER MINE', 'BLASTING DAILY - NO ENTRY', 'THREE BLASTS OF THE SIREN: TAKE COVER'], 3.1, 1.4, '#74241f'); m.position.set(X - 10.5, y0 + 2, Z - 79.56); m.rotation.y = N; W.scene.add(m); W.cull(m, m.position.x, m.position.z, 3.2); }
+  { const g = grp(); P.box(g, COL.white, 3.2, 1.5, 0.06, 0, 2, 0); for (const s of [-1.4, 1.4]) P.box(g, COL.greyDark, 0.09, 2.9, 0.09, s, 1.35, -0.07); put(g, -10.5, -79.5, N); const m = sign(['REDWATER COPPER MINE', 'RESTRICTED AREA'], 3.1, 1.4, '#74241f'); m.position.set(X - 10.5, y0 + 2, Z - 79.56); m.rotation.y = N; W.scene.add(m); W.cull(m, m.position.x, m.position.z, 3.2); }
   for (const a of [0.42, 2.45, -2.5, -0.62]) { const [x, z] = spot(EDGE[0] + 6.4, a); flood(x, z, inward(x, z) + N * 0.62); } flood(-49.4, 51.2, face(-7, 3.6)); flood(45.6, 58.6, face(4.5, -3)); // (and one on the doors of the store, one on the men's table) // (along the rim: light that falls over an edge is cut to pieces)
 
   // ---- banks of earth along the edges, as every pit has, with gaps where the road comes down and where men have driven through them ----
   const bank = (e, out, gaps) => {
     const n = Math.floor(N * 2 * (EDGE[e] + out) / 1.15), at = (i) => i / n * N * 2 - N, h = (i, k = 0) => { const v = Math.sin((((i % n) + n) % n) * 12.9898 + k * 78.233 + e * 7.1) * 43758.5453; return v - Math.floor(v); };
     const on = Array.from({ length: n }, (_, i) => { const a = at(i), [x, z] = spot(EDGE[e] + out, a); return !gaps.some(([u, v]) => ((a - u) % (N * 2) + N * 2) % (N * 2) < v - u) && i % 31 >= 5 && !(Math.abs(x) < 2.6 && z > 0) && Math.abs(W.heightAt(X + x, Z + z) - y0 + DROP * e) < 0.4; }), is = (i) => on[((i % n) + n) % n];
-    for (let i = 0; i < n; i++) if (on[i]) { const [x, z] = spot(EDGE[e] + out, at(i)); solid(x, z, 1.2, 0.8, 1.2, -DROP * e).surf = 'dirt'; }
+    const boxes = []; for (let i = 0; i < n; i++) if (on[i]) { const [x, z] = spot(EDGE[e] + out, at(i)); (boxes[i] = solid(x, z, 1.2, 0.8, 1.2, -DROP * e)).surf = 'dirt'; }
     // (one long heap, not a row of them: cut across every 60 cm, no two cuts alike, running out at either end; in lengths of 7 m)
     const cut = (j) => { const i = Math.floor(j / 2), a = at(j / 2), end = !is(i) || (j % 2 && !is(i + 1)) || !is(i - 1), k = end ? 0.25 : 1; return [[-1.25, 0], [-0.75, 0.5], [-0.2, 0.92], [0.3, 0.86], [0.8, 0.42], [1.3, 0]].map(([r, y], q) => { const f = h(j, q), [x, z] = spot(EDGE[e] + out + (r + (f - 0.5) * 0.3) * (end ? 0.6 : 1), a + (h(j, q + 9) - 0.5) * 0.006); return [x, (y ? y * k * (0.82 + f * 0.36) : -0.12) + Math.max(-2.5, Math.min(0.4, W.heightAt(X + x, Z + z) - y0 + DROP * e)), z]; }); }; // (lying on the ground as it falls away)
-    for (let i = 0; i < n; i += 6) { const rows = []; const flush = () => { if (rows.length > 1) { const o = rows[rows.length >> 1][2], v = rows.flat().flatMap(([x, y, z]) => [x - o[0], y, z - o[2]]), ix = []; for (let r = 0; r + 1 < rows.length; r++) for (let q = 0; q < 5; q++) { const c = r * 6 + q; ix.push(c, c + 1, c + 6, c + 1, c + 7, c + 6); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(v.length / 3 * 2), 2)); g.setIndex(ix); g.computeVertexNormals(); if (g.attributes.normal.getY(8) < 0) { for (let q = 0; q < ix.length; q += 3) [ix[q], ix[q + 1]] = [ix[q + 1], ix[q]]; g.setIndex(ix); g.computeVertexNormals(); } W.fmesh(f0, M.airy(g, 0.4), o[0], -DROP * e, o[2], P.paint(Q.dirt)); } rows.length = 0; };
-      for (let j = i * 2; j <= Math.min(n, i + 6) * 2; j++) { if (is(j >> 1) || (j % 2 === 0 && is((j >> 1) - 1))) rows.push(cut(j)); else flush(); } flush(); }
+    for (let i = 0; i < n; i += 6) { const rows = []; let from = 0; const flush = () => { if (rows.length > 1) { const o = rows[rows.length >> 1][2], v = rows.flat().flatMap(([x, y, z]) => [x - o[0], y, z - o[2]]), ix = []; for (let r = 0; r + 1 < rows.length; r++) for (let q = 0; q < 5; q++) { const c = r * 6 + q; ix.push(c, c + 1, c + 6, c + 1, c + 7, c + 6); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(v.length / 3 * 2), 2)); g.setIndex(ix); g.computeVertexNormals(); if (g.attributes.normal.getY(8) < 0) { for (let q = 0; q < ix.length; q += 3) [ix[q], ix[q + 1]] = [ix[q + 1], ix[q]]; g.setIndex(ix); g.computeVertexNormals(); }
+        { const f = rockField(g, new THREE.Matrix4().makeTranslation(X + o[0], y0 - DROP * e, Z + o[2]), X + o[0], Z + o[2], () => -1e9); for (let k = from >> 1; k * 2 < from + rows.length - 1; k++) if (boxes[k]) { const [x, z] = spot(EDGE[e] + out, at(k)), [u, v2] = spot(EDGE[e] + out, at(k + 1)), l = Math.hypot(u - x, v2 - z); (W.heaps ||= []).push([boxes[k], { f: [f], x: X + x, z: Z + z, tx: (u - x) / l, tz: (v2 - z) / l, a: -0.08, b: l + 0.08 }]); } } // (walked over as it is drawn: physics.js)
+        W.fmesh(f0, M.airy(g, 0.4), o[0], -DROP * e, o[2], P.paint(Q.dirt)); } rows.length = 0; };
+      for (let j = i * 2; j <= Math.min(n, i + 6) * 2; j++) { if (is(j >> 1) || (j % 2 === 0 && is((j >> 1) - 1))) { if (!rows.length) from = j; rows.push(cut(j)); } else flush(); } flush(); }
   };
   bank(0, 3.4, [[-1.75, -1.4], [-0.1, 0.1], [1.977, 2.023]]); bank(1, 3.4, [[RAMPS[1][0] - 0.12, RAMPS[1][1] + 0.05], [N - 0.1, N + 0.1], [RAMPS[0][0] - 0.05, RAMPS[0][1] + 0.05], [1.968, 2.032]]); bank(2, 3.4, [[RAMPS[2][0] - 0.14, RAMPS[2][1] + 0.05], [-0.14, 0.14], [RAMPS[1][0] - 0.05, RAMPS[1][1] + 0.18], [1.95, 2.05]]);
 
@@ -118,27 +120,14 @@ export function buildQuarry(k) {
   // ---- who stands where, and who walks where ----
   post(8.4, -12, face(-0.4, -1), 'guard', LOW); post(11, 2.4, face(-1, 0.2), 'guard', LOW); post(-3.8, 6.4, face(-1, -0.6), 'guard', LOW); { const [x, z, y] = yard(1, 1.75, 6); post(x, z, inward(x, z), 'guard', y); } { const [x, z, y] = yard(0, -2.2, 9); post(x, z, inward(x, z), 'guard', y); } { const [x, z] = spot(EDGE[0] + 7, 1.35); post(x, z, inward(x, z), 'guard'); } { const [x, z] = spot(EDGE[0] + 7, N); post(x, z, inward(x, z), 'guard'); }
   const ring = (r, n, a0 = 0, k = -1) => Array.from({ length: n }, (_, i) => { const a = a0 + i / n * N * 2, on = k >= 0 && RAMPS[k].some((_, j, [u, v]) => !j && ((a - u + 0.12) % (N * 2) + N * 2) % (N * 2) < v - u + 0.24), [x, z] = spot(on ? EDGE[k] - WIDE - 4.8 : r, a); return { x: X + x, z: Z + z }; });
-  base.loops.push(ring(EDGE[0] - 11.2, 16, 0.2, 0), ring(EDGE[1] - 11.2, 12, 0.3, 1), ring(EDGE[0] + 8.2, 14, 0.1)); base.mine = true; motors.push(k.belt.pump); W.mine = new Blasting(base, y0, k.drum, k.belt, motors);
+  base.loops.push(ring(EDGE[0] - 11.2, 16, 0.2, 0), ring(EDGE[1] - 11.2, 12, 0.3, 1), ring(EDGE[0] + 8.2, 14, 0.1)); base.mine = true; motors.push(k.belt.pump); W.mine = new Workings(base, y0, k.drum, k.belt, motors);
 }
 
-// The blasting. Every couple of minutes three blasts of a siren, then a row of charges goes off along the western face. For as long as the roar of it rolls round
-// the pit nobody hears a shot. And close to the crusher, while it runs, steps and suppressed guns do not carry far. No power, or no explosives left: no blasting.
-const EVERY = 105, WARN = 11, SHOTS = 9, GAP = 0.42, ROLL = 3.2, REACH = 190, READY = 45, _c = new THREE.Vector3();
-export class Blasting {
-  constructor(base, y, drum, belt, motors) { this.base = base; this.motors = motors; this.drum = drum; this.belt = belt; this.spin = 1; this.dustT = 0; this.y = y; this.t = 40; this.n = -1; this.roarT = 0; this.holes = Array.from({ length: SHOTS }, (_, i) => { const a = WALL[0] + (WALL[1] - WALL[0]) * (i + 0.5) / SHOTS, [x, z] = spot(EDGE[0] - 1.4, a); return new THREE.Vector3(AT.x + x, y - 3.2 + (i % 3) * 0.7, AT.z + z); }); this.outs = this.holes.map((_, i) => { const a = WALL[0] + (WALL[1] - WALL[0]) * (i + 0.5) / SHOTS, [x, z] = spot(EDGE[0] + 0.95, a); return { top: new THREE.Vector3(AT.x + x, y + 0.1, AT.z + z), out: new THREE.Vector3(-Math.cos(a), 0, -Math.sin(a)) }; }); this.crusher = new THREE.Vector3(AT.x + CRUSHER.x, y + LOW + 2, AT.z + CRUSHER.z); }
-  get on() { const b = this.base, t = b.tasks.find((q) => q.kind === 'store'); return b.poi.power !== false && !b.cleared && !(t && t.done); }
+// What runs here: the crusher and its belt, the pump, the light carts. Close to the crusher, while it runs, steps and suppressed guns do not carry far.
+// (nobody blasts any more: the explosives lie in the store, and the west wall is only wired)
+export class Workings {
+  constructor(base, y, drum, belt, motors) { this.base = base; this.motors = motors; this.drum = drum; this.belt = belt; this.spin = 1; this.dustT = 0; this.crusher = new THREE.Vector3(AT.x + CRUSHER.x, y + LOW + 2, AT.z + CRUSHER.z); }
   get running() { return this.base.poi.power !== false && !this.base.cleared; } // (the crusher)
-  // Their own firing box, on its own battery: he can turn it himself, with no siren before it, whenever a row stands ready
-  get box() { return this.belt.box; }
-  ready(pl, r = 2.3) { const b = this.box, t = this.base.tasks.find((q) => q.kind === 'store'); return this.n < 0 && this.t < EVERY - READY && !(t && t.done) && Math.hypot(b.x - pl.pos.x, b.z - pl.pos.z) < r && Math.abs(b.y - pl.pos.y) < 1.6; }
-  fire(g) { this.own = true; this.n = 0; this.t = 0.3; this.rang = 0; g.audio.charge('switch', new THREE.Vector3(this.box.x, this.box.y + 0.5, this.box.z), 1); }
-  // what is under the wall when it comes down; and whoever is near and calm goes to see who gave the order
-  caught(g, p, out) { _c.copy(p).addScaledVector(out, 2); _c.y -= 1.5; for (const s of g.bots) { if (!s.alive || s.mode !== 'ground') continue; const d = s.pos.distanceTo(_c); if (d < 9) s.takeDamage(Math.round(300 * (1 - d / 9)), g.player, false, p, 'blast'); } }
-  wonder(g) { const at = this.holes[SHOTS >> 1].clone().addScaledVector(this.outs[SHOTS >> 1].out, 6); at.y = g.world.heightAt(at.x, at.z); const near = this.base.group.members.filter((s) => s.alive && s.mode === 'ground' && s.state === 'calm' && s.role !== 'sniper').sort((a, b) => a.pos.distanceToSquared(at) - b.pos.distanceToSquared(at)).slice(0, 3); near.forEach((s, i) => { s.investigate(at, 0.4); if (!i && s.shout) s.shout(['Who fired that? There was no siren!', 'Who gave the order to blast?', 'That was not on the clock. Go and look!'], true); }); }
-  // the warning passed on by word of mouth: whoever of them is nearest him and at ease
-  warn(g) { let best = null, bd = 42; for (const s of this.base.group.members) { if (!s.alive || s.mode !== 'ground' || s.state !== 'calm') continue; const d = s.pos.distanceTo(g.player.pos); if (d < bd) { bd = d; best = s; } } if (best) best.shout(['Blasting! Get clear of the west wall!', 'That is the siren. Heads down.', 'Fire in the hole! Cover your ears!', 'Blasting. Stay off the west side.']); }
-  // is a shot fired at p lost in it?
-  drowns(p) { return this.roarT > 0 && Math.hypot(p.x - AT.x, p.z - AT.z) < REACH; }
   // how much of its usual way a quiet noise made at p still carries
   hush(p) { return this.running && this.crusher.distanceTo(p) < 22 ? 0.45 : this.motor(p, 7) ? 0.65 : 1; }
   // the nearest small engine that is running, no further than r: the pump always, the light carts by night while there is power
@@ -147,20 +136,8 @@ export class Blasting {
   // it is heard and seen: the drum turns, dust stands over the hopper
   grind(dt, g, d) {
     this.dark = !!(g.tod && g.tod.night); g.audio.chug(this.motor(g.player.pos, 32));
-    if (!this.shown && this.ready(g.player, 9) && g.mate && g.mate.on) { this.shown = true; g.mate.say('That\'s their firing box, and the wall is wired. You could set it off yourself.', true); }
     this.spin += ((this.running ? 1 : 0) - this.spin) * Math.min(1, dt * 0.5); g.audio.mill(d < 120 && this.spin > 0.05 ? this.crusher : null, this.spin); if (d > 200 || this.spin < 0.02) return;
     this.drum.rotation.x += dt * 2.1 * this.spin; this.drum.updateMatrix(); this.belt.run(dt, this.spin, g.player); if (this.running && d < 110 && (this.dustT -= dt) < 0) { this.dustT = 0.55; const c = this.crusher, s = g.effects.soften(c.x + (Math.random() - 0.5) * 2.4, c.y + 3.9, c.z + (Math.random() - 0.5) * 2.4, 0xa08a68, 1.1, 2.6); s.alpha = 0.16; s.rise = 0.55; }
   }
-  update(dt, g) {
-    if (this.roarT > 0) this.roarT -= dt; this.belt.fall.step(dt); const pl = g.player, d = Math.hypot(pl.pos.x - AT.x, pl.pos.z - AT.z); if (d > 330 && this.n < 0) return; /* (nobody to hear it) */ this.grind(dt, g, d);
-    if (!this.on && !this.own) { this.t = Math.max(this.n < 0 ? Math.min(this.t, EVERY) - dt : 0, WARN + 6); this.n = -1; this.rang = 0; return; }
-    if (this.n < 0) {
-      this.t -= dt; const due = this.t < WARN ? Math.min(3, 1 + Math.floor((WARN - this.t) / 2.6)) : 0;
-      if (due > (this.rang || 0)) { this.rang = due; if (due === 2) this.warn(g); g.audio.blastHorn({ x: AT.x, y: this.y + 9, z: AT.z }); if (due === 1 && d < 130 && !this.told) { this.told = true; if (g.mate && g.mate.on) g.mate.say('That\'s their blasting siren. When it blows, nobody hears a shot. Wait for it.', true); else g.hud.toast('Blasting siren: nobody hears a shot while the charges go off', 5); } }
-      if (this.t > 0) return; this.n = 0; this.t = 0;
-    }
-    if ((this.t -= dt) > 0) return; const p = this.holes[this.n]; this.t = GAP; this.roarT = GAP + ROLL;
-    const { top, out } = this.outs[this.n]; g.effects.shot(p, top, out); this.belt.fall.throw(p, out); g.audio.explosion(p); if (this.own) this.caught(g, p, out); const near = pl.pos.distanceTo(p); if (near < 70) { pl.shakeT = Math.max(pl.shakeT, 0.4 * (1 - near / 70)); buzz(14, { pri: 1 }); } if (near < 6.5 && pl.alive) pl.takeRaw(Math.round(95 * (1 - near / 8)), 'blast');
-    if (++this.n >= SHOTS) { if (this.own) { this.own = false; this.wonder(g); } this.n = -1; this.t = EVERY; this.rang = 0; }
-  }
+  update(dt, g) { const p = g.player.pos, d = Math.hypot(p.x - AT.x, p.z - AT.z); if (d < 330) this.grind(dt, g, d); } // (further off there is nobody to hear it)
 }

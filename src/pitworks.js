@@ -1,6 +1,6 @@
 // What makes Redwater Copper Mine a place where work is done, and not only a hole with machines in it: rock that has come down at the foot of every face, the ruts of the
-// trucks from the gate to the floor, half-buried tyres along the drop, the pump that keeps the red water down and its pipe to the sea, the next row of shots
-// with its firing line, what the last one brought down, the ore going up the belt. (quarry.js puts down the rest; positions in the pit's own metres)
+// trucks from the gate to the floor, half-buried tyres along the drop, the pump that keeps the red water down and its pipe to the sea, the holes drilled and wired
+// along the west wall, what has come down from it, the ore going up the belt. (quarry.js puts down the rest; positions in the pit's own metres)
 import * as THREE from 'three';
 import * as P from './props.js';
 import * as K from './portparts.js';
@@ -9,6 +9,7 @@ import { chamfer } from './body.js';
 import { rod } from './rigparts.js';
 import { bakeGeometry, vertexMat } from './merge.js';
 import { DROP, EDGE, FACE, RAMPS, WIDE, onRoad, spot } from './pit.js';
+import { rockField } from './physics.js';
 
 const { COL } = P, N = Math.PI, LOW = -3 * DROP, grp = () => new THREE.Group(), V = (a) => new THREE.Vector3(...a);
 const dice = (k) => () => (k = (k * 16807) % 2147483647) / 2147483647;
@@ -45,12 +46,6 @@ function pump() {
   P.cyl(g, Q.frame, 0.2, 0.2, 0.16, 0, 0.52, -0.14, N / 2, 0, 0, 16); P.cyl(g, '#3f5a63', 0.31, 0.31, 0.2, 0, 0.52, -0.42, N / 2, 0, 0, 22); put1(g, new THREE.TorusGeometry(0.29, 0.1, 10, 24), '#3f5a63', 0, 0.52, -0.42); for (let i = 0; i < 8; i++) { const a = i / 8 * N * 2; P.cyl(g, Q.steel, 0.018, 0.018, 0.05, Math.cos(a) * 0.25, 0.52 + Math.sin(a) * 0.25, -0.54, N / 2, 0, 0, 6); }
   P.cyl(g, '#3f5a63', 0.1, 0.1, 0.3, 0, 0.52, -0.68, N / 2, 0, 0, 14); P.cyl(g, Q.steel, 0.15, 0.15, 0.04, 0, 0.52, -0.82, N / 2, 0, 0, 14); P.cyl(g, '#3f5a63', 0.1, 0.1, 0.42, 0.3, 0.72, -0.42, 0, 0, 0, 14); P.cyl(g, Q.steel, 0.15, 0.15, 0.04, 0.3, 0.95, -0.42, 0, 0, 0, 14); soft(g, '#59646a', 0.3, 0.36, 0.12, -0.44, 0.78, 0.1, 0.02); return g;
 }
-// The box the shots are fired from, on an ammunition crate, a reel of cord beside it
-function exploder() {
-  const g = grp(); soft(g, COL.woodDark, 0.8, 0.34, 0.5, 0, 0.17, 0, 0.01); for (const s of [-1, 1]) P.box(g, COL.wood, 0.05, 0.36, 0.52, s * 0.3, 0.18, 0); soft(g, '#8a6f24', 0.28, 0.17, 0.2, -0.12, 0.43, 0, 0.03); P.cyl(g, COL.black, 0.035, 0.04, 0.05, -0.18, 0.54, 0, 0, 0, 0, 12); P.box(g, COL.black, 0.09, 0.02, 0.022, -0.18, 0.575, 0); for (const x of [-0.08, -0.03]) P.cyl(g, '#a8894a', 0.012, 0.012, 0.04, x, 0.53, 0.05, 0, 0, 0, 8);
-  for (const s of [-1, 1]) P.cyl(g, COL.woodDark, 0.2, 0.2, 0.025, 0.75, 0.2, s * 0.11, N / 2, 0, 0, 18); P.cyl(g, Q.hat, 0.13, 0.13, 0.2, 0.75, 0.2, 0, N / 2, 0, 0, 16); return g;
-}
-
 export function buildWorks({ W, X, Z, y0, put, solid, post, wall, shots, belt }) {
   const H = (x, z) => W.heightAt(X + x, Z + z) - y0, floor = (n) => -DROP * (n + 1), rockC = [Q.fall, Q.fall, Q.fall];
 
@@ -85,36 +80,18 @@ export function buildWorks({ W, X, Z, y0, put, solid, post, wall, shots, belt })
     for (let i = 0; i < line.length - 1; i += 12) { const q = line.slice(i, i + 13); if (q.length < 2) break; const o = q[q.length >> 1], g = grp(); put1(g, tube(q.map((a) => [a[0] - o[0], a[1] - o[1], a[2] - o[2]]), 0.085, 8, 1.4), '#232526'); const e = q[q.length - 1], f = q[q.length - 2], c = P.cyl(g, Q.steel, 0.125, 0.125, 0.16, e[0] - o[0], e[1] - o[1], e[2] - o[2], 0, 0, 0, 12); if (c) c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), V(e).sub(V(f)).normalize()); if (i > 0) P.box(g, COL.woodDark, 0.7, 0.1, 0.2, 0, -0.1, 0, 0, -A + N / 2); put(g, o[0], o[2], 0, o[1]); }
     { const [x, y, z] = line[line.length - 1], g = grp(); soft(g, COL.concrete, 1.5, 0.75, 0.3, 0, 0.12, -0.25, 0.04); soft(g, COL.concrete, 1.3, 0.12, 1.1, 0, -0.08, 0.4, 0.03); put(g, x, z, 0, y - 0.1); } }
 
-  let firing = null; // (where the box stands that they are fired from)
-  // ---- the next row of shots along the western edge: heaps of what the drill brought up, a stake at each, the cord from one to the next and back through the gap in the bank ----
+  // ---- the holes along the western edge: heaps of what the drill brought up, a stake at each, the cord from one to the next ----
   { const pts = []; for (let i = 0; i < shots; i++) { const a = HOLE(i, shots, wall), [x, z] = spot(EDGE[0] + 0.95, a), y = H(x, z), g = grp(); put1(g, mound(0.42, 0.38, 0.17, i + 60, 4, 14), '#8d8a80'); P.cyl(g, COL.black, 0.06, 0.06, 0.03, 0, 0.16, 0, 0, 0, 0, 12); rod(g, COL.wood, 0.016, [0.5, -0.1, 0.1], [0.53, 0.72, 0.12], 6); P.box(g, Q.hat, 0.2, 0.13, 0.006, 0.64, 0.63, 0.12, 0, 0.3, -0.12); put(g, x, z, -a, y); pts.push([x, y + 0.19, z]); if (i < shots - 1) { const [u, w] = spot(EDGE[0] + 1.05, HOLE(i + 0.5, shots, wall)); pts.push([u, H(u, w) + 0.025, w]); } }
-    const a1 = HOLE(shots - 1, shots, wall) + 0.03, over = [[1.7, 0.03], [2.3, 0.03], [2.9, 0.03], [3.5, 0.03], [4.1, 0.03], [4.7, 0.03], [5.3, 0.03]].map(([o, u]) => { const [x, z] = spot(EDGE[0] + o, a1 + Math.sin(o * 1.7) * 0.004); return [x, H(x, z) + u, z]; }), [bx, bz] = spot(EDGE[0] + 6.1, a1 + 0.02), by = H(bx, bz); pts.push(...over, [bx + 0.3, by + 0.3, bz], [bx + 0.1, by + 0.53, bz + 0.04]);
-    for (let i = 0; i < pts.length - 1; i += 8) { const q = pts.slice(i, i + 9); if (q.length < 2) break; const o = q[0], g = grp(); put1(g, tube(q.map((a) => [a[0] - o[0], a[1] - o[1], a[2] - o[2]]), 0.013, 5, 5), Q.hat); put(g, o[0], o[2], 0, o[1]); } put(exploder(), bx, bz, 0, by); solid(bx, bz, 0.9, 0.42, 0.6, by); firing = { x: X + bx, y: y0 + by, z: Z + bz };
-    // what the last row brought down, along the foot of the same face
-    const r = dice(41), path = []; for (let a = wall[0] + 0.03; a < wall[1] - 0.03; a += 0.017) path.push(spot(EDGE[0] - FACE - 0.55 + Math.sin(a * 9) * 0.35, a)); for (let i = 0; i < path.length - 1; i += 9) { const q = path.slice(i, i + 10), o = q[q.length >> 1], g = grp(); if (q.length < 3) break; { const geo = ridge(q.map(([x, z]) => [x - o[0], z - o[1]]), 3.0, 1.0, 77), v = geo.attributes.position, n = v.count / 6, all = path.length - 1; for (let u = 0; u < v.count; u++) { const at = i + Math.floor(u / 6), t = Math.min(1, at / 3, (all - at) / 3); if (v.getY(u) > 0) v.setY(u, v.getY(u) * (0.12 + 0.88 * t) * (0.95 + 0.3 * Math.sin(at * 0.7))); } if (n) put1(g, drape(geo, o[0], o[1], floor(0)), Q.dirt); } for (let j = 0; j < 13; j++) { const e = q[Math.floor(r() * q.length)], s = 0.1 + r() ** 2 * 0.34; put1(g, stone(s, i + j, 1), j % 3 ? Q.fall : Q.fall2, e[0] - o[0] + (r() - 0.5) * 3, 0.28 + s * 0.2 - r() * 0.25, e[1] - o[1] + (r() - 0.5) * 3, 0, r() * 6); } put(g, o[0], o[1], 0, floor(0)); }
-    for (let i = 2; i < path.length - 2; i += 2) solid(path[i][0], path[i][1], 1.7, 0.5, 1.7, floor(0)).surf = 'dirt'; }
+    for (let i = 0; i < pts.length - 1; i += 8) { const q = pts.slice(i, i + 9); if (q.length < 2) break; const o = q[0], g = grp(); put1(g, tube(q.map((a) => [a[0] - o[0], a[1] - o[1], a[2] - o[2]]), 0.013, 5, 5), Q.hat); put(g, o[0], o[2], 0, o[1]); }
+    // what has come down from it, along the foot of the same face
+    const r = dice(41), path = [], lie = []; for (let a = wall[0] + 0.03; a < wall[1] - 0.03; a += 0.017) path.push(spot(EDGE[0] - FACE - 0.55 + Math.sin(a * 9) * 0.35, a)); for (let i = 0; i < path.length - 1; i += 9) { const q = path.slice(i, i + 10), o = q[q.length >> 1], g = grp(); if (q.length < 3) break; { const geo = ridge(q.map(([x, z]) => [x - o[0], z - o[1]]), 3.0, 1.0, 77), v = geo.attributes.position, n = v.count / 6, all = path.length - 1; for (let u = 0; u < v.count; u++) { const at = i + Math.floor(u / 6), t = Math.min(1, at / 3, (all - at) / 3); if (v.getY(u) > 0) v.setY(u, v.getY(u) * (0.12 + 0.88 * t) * (0.95 + 0.3 * Math.sin(at * 0.7))); } if (n) { const m = put1(g, drape(geo, o[0], o[1], floor(0)), Q.dirt); lie.push([i, i + 9, rockField(m.geometry, new THREE.Matrix4().makeTranslation(X + o[0], y0 + floor(0), Z + o[1]), X + o[0], Z + o[1], () => -1e9)]); } } for (let j = 0; j < 13; j++) { const e = q[Math.floor(r() * q.length)], s = 0.1 + r() ** 2 * 0.34; put1(g, stone(s, i + j, 1), j % 3 ? Q.fall : Q.fall2, e[0] - o[0] + (r() - 0.5) * 3, 0.28 + s * 0.2 - r() * 0.25, e[1] - o[1] + (r() - 0.5) * 3, 0, r() * 6); } put(g, o[0], o[1], 0, floor(0)); }
+    for (let i = 2; i < path.length - 2; i += 2) { const c = solid(path[i][0], path[i][1], 1.7, 0.5, 1.7, floor(0)), [x, z] = path[i], [u, v] = path[i + 1], l = Math.hypot(u - x, v - z); c.surf = 'dirt'; (W.heaps ||= []).push([c, { f: lie.filter(([a, b]) => a <= i + 1 && b >= i - 1).map((q) => q[2]), x: X + x, z: Z + z, tx: (u - x) / l, tz: (v - z) / l, a: i > 2 ? -1.1 : -3, b: i < path.length - 4 ? 1.1 : 4 }]); } }
 
   // ---- cover, and a fire for whoever has the night watch on the floor ----
   for (const [x, z, t, y] of [[2.4, -7.0, 0, LOW], [8.7, -3.6, 1, LOW], [-9.4, -7.2, 2, LOW], [...spot(56.6, -0.26), 1, floor(0)], [...spot(53.2, 1.85), 0, floor(0)], [...spot(39.2, 1.72), 0, floor(1)], [...spot(38.9, -1.62), 0, floor(1)]]) { put(t === 2 ? K.cableReel() : P.barrier(), x, z, t === 1 ? N / 2 : 0, y); if (t === 2) solid(x, z, 1.15, 1.7, 1.7, y); else solid(x, z, t ? 0.6 : 2.4, 0.95, t ? 2.4 : 0.6, y); }
   { const fx = 12.4, fz = 14.2; W.tag(() => W.campfire(X + fx, Z + fz)); for (const a of [1.45, 3.54]) { const x = Math.cos(a) * 1.75, z = Math.sin(a) * 1.75; post(fx + x, fz + z, Math.atan2(x, z), 'guard', LOW); } }
 
-  { const b = new Belt(W, X, Z, y0, belt), [wx, wz] = spot(EDGE[0] - 6, (wall[0] + wall[1]) / 2); b.fall = new Tumble(W, X + wx, Z + wz); b.box = firing; b.pump = { x: X - 10.4, y: y0 + LOW + 0.6, z: Z + 7.4, yaw: -0.42 }; return b; }
-}
-
-// What a shot brings down with it: lumps that leap off the face, strike it again and roll out over the step, and lie there until the next one
-const _n = new THREE.Vector3();
-class Tumble {
-  constructor(W, x, z) {
-    this.W = W; const g = grp(); put1(g, stone(1, 12, 1), Q.fall); const n = 54; this.m = new THREE.InstancedMesh(bakeGeometry(g), vertexMat, n); this.m.castShadow = true; this.m.receiveShadow = true; this.m.frustumCulled = false; this.i = 0; this.live = 0;
-    this.r = Array.from({ length: n }, (_, i) => { this.m.setMatrixAt(i, _m.makeScale(0, 0, 0)); return { p: new THREE.Vector3(), v: new THREE.Vector3(), w: new THREE.Vector3(), q: new THREE.Quaternion(), s: 0.1, on: false, t: 0 }; }); W.scene.add(this.m); W.cull(this.m, x, z, 44);
-  }
-  throw(at, out) { const R = () => Math.random() - 0.5; for (let k = 0; k < 6; k++) { const o = this.r[this.i++ % this.r.length], v = 1.5 + Math.random() * 6; o.p.set(at.x + R() * 4 + out.x, at.y + 1.6 + R() * 3, at.z + R() * 4 + out.z); o.s = 0.09 + Math.random() ** 2 * 0.36; o.p.y = Math.max(o.p.y, this.W.heightAt(o.p.x, o.p.z) + o.s); o.v.set(out.x * v + R() * 3, 1 + Math.random() * 5, out.z * v + R() * 3); o.w.set(R() * 14, R() * 14, R() * 14); o.on = true; o.t = 0; } this.live = 1; }
-  step(dt) {
-    if (!this.live) return; this.live = 0; const H = (x, z) => this.W.heightAt(x, z);
-    this.r.forEach((o, i) => { if (!o.on) return; o.t += dt; o.v.y -= 9.8 * dt; o.p.addScaledVector(o.v, dt); const y = H(o.p.x, o.p.z) + o.s * 0.5;
-      if (o.p.y < y) { o.p.y = y; _n.set(H(o.p.x - 0.3, o.p.z) - H(o.p.x + 0.3, o.p.z), 0.6, H(o.p.x, o.p.z - 0.3) - H(o.p.x, o.p.z + 0.3)).normalize(); const d = o.v.dot(_n); if (d < 0) { o.v.addScaledVector(_n, -d * (d < -2 ? 1.32 : 1)); o.v.multiplyScalar(_n.y > 0.94 ? Math.exp(-dt * 5) * (d < -2 ? 0.7 : 1) : 0.985); } const a = o.v.length() / o.s; o.w.set(o.v.z, 0, -o.v.x).normalize().multiplyScalar(Math.min(16, a)); if (_n.y > 0.94 && o.v.length() < 0.35 || o.t > 9) o.on = false; }
-      const a = o.w.length() * dt; if (a > 1e-4) o.q.premultiply(_q.setFromAxisAngle(_n.copy(o.w).normalize(), a)); this.m.setMatrixAt(i, _m.compose(o.p, o.q, _s.setScalar(o.s))); if (o.on) this.live = 1; }); this.m.instanceMatrix.needsUpdate = true;
-  }
+  { const b = new Belt(W, X, Z, y0, belt); b.pump = { x: X - 10.4, y: y0 + LOW + 0.6, z: Z + 7.4, yaw: -0.42 }; return b; }
 }
 
 // The ore on the conveyor: lumps of it one behind the other the whole way up, sliding down the chute at the top and rolling off the heap. They stand still when the power is cut.

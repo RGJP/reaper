@@ -281,7 +281,7 @@ html.touch .helihud { display: none !important; } /* on a phone the panel covers
 .compass .strip { height: 20px; border-bottom: 1px solid rgba(230, 232, 225, 0.2); }
 .compass .strip b { top: 1px; font-size: 8.5px; opacity: 1; color: rgba(230, 232, 225, 0.5); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); } .compass .strip b.cd { font-size: 11px; top: 0; font-weight: 600; color: rgba(230, 232, 225, 0.95); text-shadow: 0 1px 2px #000; }
 .compass .strip i { height: 3px; background: rgba(230, 232, 225, 0.4); } .compass .strip i.big { height: 5px; }
-.compass .heading { bottom: 0; font-size: 9.5px; line-height: 10px; padding: 0 4px; background: none; text-shadow: 0 1px 2px #000; }
+.compass .heading { bottom: 0; height: 10px; font-size: 9.5px; line-height: 10px; padding: 0 4px; background: none; text-shadow: 0 1px 2px #000; }
 .compass .heading::before { content: ''; position: absolute; left: 50%; top: -3px; margin-left: -3px; border: 3px solid transparent; border-top: 0; border-bottom-color: #e0a63a; }
 .alert { top: 38px; font-size: 10.5px; padding: 1px 10px; letter-spacing: 2px; }
 #vitals { left: 18px; bottom: 16px; width: 190px; gap: 3px; }

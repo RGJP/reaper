@@ -89,7 +89,7 @@ export class Recon {
       s += `<i class="${h % 15 === 0 ? 'big' : ''}" style="left:${x}px"></i>`;
     }
     strip.innerHTML = s;
-    this.heading = el('heading', this.compass);
+    this.heading = el('heading', this.compass); // (only the small mark in the middle: no figure)
     this.pips = []; this.tags = []; this.arcs = [];
     for (let i = 0; i < MARK_MAX; i++) { this.pips.push(el('pip', this.compass)); this.tags.push(el('mark', hud, '<i></i><span></span>')); }
     this.ours = [0, 1, 2].map(() => el('mark ours', hud, '<i></i>'));
@@ -532,8 +532,7 @@ export class Recon {
     if (show) {
       const deg = (((-yaw * 180 / Math.PI) % 360) + 360) % 360;
       style(this.strip, 'transform', `translate3d(${(COMPASS_W / 2 - (deg + 180) * PX_PER_DEG).toFixed(1)}px,0,0)`);
-      html(this.heading, String(Math.round(deg) % 360).padStart(3, '0'));
-    }
+      }
 
     // marked enemies: nothing floats over them to the naked eye; they are on the map, and the
     // drone's own camera boxes them in its feed

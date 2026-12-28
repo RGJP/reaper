@@ -983,11 +983,11 @@ export class Soldier extends Actor {
       if (mx || mz) {
         // step round whatever is in the way
         if (this.detourT > 0) { this.detourT -= dt; mx = Math.sin(this.detour); mz = Math.cos(this.detour); }
-        else if (!this.go.beat && P.blockedAt(this.pos.x + mx * 1.3, this.pos.z + mz * 1.3, this.pos.y, 0.4)) {
+        else if (!this.go.beat && P.blockedAt(this.pos.x + mx * 1.3, this.pos.z + mz * 1.3, this.pos.y + (this.mate && this.game.world.cut(this.pos.x, this.pos.z) ? 2 : 0), 0.4, this.mate)) {
           const a0 = Math.atan2(mx, mz);
           for (const o of [0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3]) {
             const a = a0 + o * this.side, x = Math.sin(a), z = Math.cos(a);
-            if (!P.blockedAt(this.pos.x + x * 1.3, this.pos.z + z * 1.3, this.pos.y, 0.4)) { mx = x; mz = z; break; }
+            if (!P.blockedAt(this.pos.x + x * 1.3, this.pos.z + z * 1.3, this.pos.y, 0.4, this.mate)) { mx = x; mz = z; break; }
           }
         }
         // in a fight they keep facing the enemy; otherwise they look where they walk
@@ -1019,7 +1019,7 @@ export class Soldier extends Actor {
       const cur = Math.hypot(this.vel.x, this.vel.z); if (cur > 1.5) speed *= clamp(0.62 + (this.vel.x * mx + this.vel.z * mz) / cur * 0.45, 0.3, 1); // a hard turn costs him his speed
     }
     // boots can only push so hard: a couple of strides to get going, a couple to stop
-    const wx = mx * speed - this.vel.x, wz = mz * speed - this.vel.z, wl = Math.hypot(wx, wz), push = (speed ? (fight ? 11 : 5) : fight ? 12 : 7) * dt, q = wl > push ? push / wl : 1;
+    const wx = mx * speed - this.vel.x, wz = mz * speed - this.vel.z, wl = Math.hypot(wx, wz), push = (this.steep ? 40 : speed ? (fight ? 11 : 5) : fight ? 12 : 7) * dt, q = wl > push ? push / wl : 1;
     this.vel.x += wx * q; this.vel.z += wz * q;
     const ax = dt > 0 ? wx * q / dt : 0, az = dt > 0 ? wz * q / dt : 0, sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     this.leanF = damp(this.leanF, -ax * sy - az * cy, 9, dt); this.leanR = damp(this.leanR, ax * cy - az * sy, 9, dt);
@@ -1033,7 +1033,7 @@ export class Soldier extends Actor {
     // never one man inside another
     for (const m of this.group.members) {
       if (m === this || !m.alive || m.mode !== 'ground') continue; const dx = this.pos.x - m.pos.x, dz = this.pos.z - m.pos.z, d = Math.hypot(dx, dz); if (d > 0.7 || d < 0.01 || Math.abs(this.pos.y - m.pos.y) > 1) continue;
-      const k = Math.min(1.4 * dt, 0.7 - d) / d, x = this.pos.x + dx * k, z = this.pos.z + dz * k; if (!P.blockedAt(x, z, this.pos.y, 0.35)) { this.pos.x = x; this.pos.z = z; }
+      const k = Math.min(1.4 * dt, 0.7 - d) / d, x = this.pos.x + dx * k, z = this.pos.z + dz * k; if (!P.blockedAt(x, z, this.pos.y, 0.35, this.mate)) { this.pos.x = x; this.pos.z = z; }
     }
     // boots the player can hear
     const hs = Math.hypot(this.vel.x, this.vel.z);

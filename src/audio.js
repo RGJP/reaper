@@ -828,8 +828,6 @@ export class Audio {
       this._tone(this.master, t + 0.2, 0.12, 62, 40, 0.3);
     }
   }
-  // the siren at the mine: one blast of the alarm's horn, cut off short
-  blastHorn(pos) { if (!this.ctx) return; const { node } = this._out(pos); this._sample('alarm', node, this.ctx.currentTime, 1.5, { rate: 0.72, vary: 0, dur: 1.5, lp: 2600 }); }
   // his own AT4: a flat, hard crack, over at once
   at4() { if (!this.ctx) return; const t = this.ctx.currentTime; this._sample('explosion', this.master, t, 1.5, { rate: 1.55, vary: 0.02, dur: 0.75 }); this._sample('e_rifle', this.master, t, 1.1, { rate: 0.62, vary: 0.02 }); }
   explosion(pos) {

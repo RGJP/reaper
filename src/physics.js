@@ -100,6 +100,19 @@ function rockIn(c, x, z, lim, head) {
   const H = c.H, k = Math.floor((z - H.z0) / H.s) * H.w + Math.floor((x - H.x0) / H.s), u = H.under;
   return Math.min(u[k], u[k + 1], u[k + H.w], u[k + H.w + 1]) < head;
 }
+// Loose earth heaped up (a bank along an edge): whoever is on foot goes up and over it as it is drawn. The boxes along it are there for wheels, rounds and the
+// ways of the guards. c.heap: { f: the fields (rockField) of what is drawn there, x, z, tx, tz: where it lies and which way it runs, a, b: from where to where along it }
+function heapH(c, x, z) {
+  const q = c.heap, t = (x - q.x) * q.tx + (z - q.z) * q.tz; let top = -Infinity; if (t < q.a || t > q.b) return top;
+  for (const f of q.f) {
+    if (x < f.minX - 0.1 || x > f.maxX + 0.1 || z < f.minZ - 0.1 || z > f.maxZ + 0.1) continue;
+    const H = f.H || fieldOf(f), u = (x - H.x0) / H.s, v = (z - H.z0) / H.s, i = Math.floor(u), j = Math.floor(v); if (i < 0 || j < 0 || i >= H.w - 1 || j >= H.d - 1) continue;
+    const k = j * H.w + i, a = u - i, b = v - j; let sum = 0, all = 0; // (only of the corners that lie on it: no notch where two lengths of it meet)
+    for (const [n, e] of [[k, (1 - a) * (1 - b)], [k + 1, a * (1 - b)], [k + H.w, (1 - a) * b], [k + H.w + 1, a * b]]) if (H.h[n] > H.low) { sum += H.h[n] * e; all += e; }
+    if (all > 1e-3) top = Math.max(top, sum / all);
+  }
+  return top;
+}
 const RING = Array.from({ length: 8 }, (_, k) => [Math.cos(k * Math.PI / 4), Math.sin(k * Math.PI / 4)]);
 const CUT = { type: 'cut', kind: 'static', alive: true, minX: 0, maxX: 0, minY: 0, maxY: 1e3, minZ: 0, maxZ: 0 }; // (what stands in the way at the foot of a cut face)
 const rockStep = (r) => (r < 0.5 ? STEP + 0.2 : STEP); // a man on foot gets up a slope of some 60 degrees; wheels less
@@ -140,6 +153,9 @@ export class Physics {
     }
     return c;
   }
+
+  // (when all is laid out: nothing is to lie differently for it)
+  heap(c, q) { if (!c.alive) return; c.heap = q; this.remove(c); c.round = [{ x: q.x, z: q.z, r: 2.6 }]; this.add(c); } // (round: it reaches out further than its box)
 
   // Keeps a man's body out of what is drawn but was never solid, and nothing else (bodies.js): a round, a look, a wheel and a boot go by as if it were not there
   addBody(x0, z0, w, d, y0, h) { return this.add({ type: 'box', kind: 'static', body: true, minX: x0, maxX: x0 + w, minY: y0, maxY: y0 + h, minZ: z0, maxZ: z0 + d }); }
@@ -272,6 +288,7 @@ export class Physics {
         const dx = x - c.x, dz = z - c.z, rr = c.r + fr * 0.5;
         if (dx * dx + dz * dz <= rr * rr) h = c.maxY;
       } else if (c.type === 'box') {
+        if (c.heap) { const s = heapH(c, x, z); if (s <= maxTop + 1.2 && s > h) h = s; continue; }
         if (c.maxY > maxTop || c.maxY <= h || c.tread) continue;
         if (x >= c.minX - fr && x <= c.maxX + fr && z >= c.minZ - fr && z <= c.maxZ + fr) h = c.maxY;
       } else if (c.type === 'ramp') {
@@ -289,7 +306,7 @@ export class Physics {
     const list = this.query(ch.pos.x - r - 0.5, ch.pos.z - r - 0.5, ch.pos.x + r + 0.5, ch.pos.z + r + 0.5), brim = this.world.brim(ch.pos.x, ch.pos.z, feet) + 0.35; // (nobody is shut in by a crater)
     for (let it = 0; it < 2; it++) {
       for (const c of list) {
-        if (!c.alive || c.owner === ch || c.minY >= head || c.maxY <= feet + (c.tread ? 1.1 : STEP) || c.maxY <= brim) continue; // (the next treads up are no wall)
+        if (!c.alive || c.owner === ch || (c.heap && r < 0.5) || c.minY >= head || c.maxY <= feet + (c.tread ? 1.1 : STEP) || c.maxY <= brim) continue; // (the next treads up are no wall)
         const px = ch.pos.x, pz = ch.pos.z;
         if (c.type === 'rock') { this._offRock(c, ch, feet + rockStep(r), head); continue; }
         if (c.type === 'cyl') {
@@ -321,7 +338,7 @@ export class Physics {
         }
       }
     }
-    if (this.world.cut(ch.pos.x, ch.pos.z)) this._offCut(ch, feet + r * 1.12);
+    if (this.world.cut(ch.pos.x, ch.pos.z)) this._offCut(ch, feet + r * ((ch.group && !ch.mate) || r >= 0.5 ? 1.12 : 2.6)); // (he scrambles up anything but a sheer drop; a guard keeps to the road)
   }
 
   // The same for a face men have cut into the ground (world.js cut): up to `lim` he steps, above that it is a wall. From above, he walks off the edge; a guard, who knows the place, does not.
@@ -363,7 +380,7 @@ export class Physics {
   // a man lying along in the water (swim.js). Whatever is no higher than `low` is not in his way.
   clearBall(p, r, low = -Infinity) {
     for (const c of this.query(p.x - r, p.z - r, p.x + r, p.z + r)) {
-      if (!c.alive || c.minY >= p.y + r || c.maxY <= p.y - r || c.maxY <= low + (c.tread ? 1.1 - STEP : 0)) continue; // (nor are the next treads up)
+      if (!c.alive || c.heap || c.minY >= p.y + r || c.maxY <= p.y - r || c.maxY <= low + (c.tread ? 1.1 - STEP : 0)) continue; // (nor are the next treads up)
       if (c.type === 'rock') { const b = this._ball || (this._ball = { pos: null, radius: 0 }); b.pos = p; b.radius = r; this._offRock(c, b, Math.max(low, p.y - r), p.y + r); continue; }
       if (c.type === 'cyl') {
         const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz) || 1e-4, y = clamp(p.y, c.minY, c.maxY), dy = p.y - y, out = d - c.r;
@@ -419,10 +436,11 @@ export class Physics {
   }
 
   // Probe whether a character standing at feetY would be blocked at (x,z).
-  blockedAt(x, z, feetY, r = 0.5) {
+  // (climbs: he scrambles up a steep face too, as the player does)
+  blockedAt(x, z, feetY, r = 0.5, climbs = false) {
     const list = this.query(x - r, z - r, x + r, z + r), brim = this.world.brim(x, z, feetY) + 0.35;
     for (const c of list) {
-      if (!c.alive || c.type === 'ramp' || c.maxY <= brim) continue;
+      if (!c.alive || c.type === 'ramp' || c.maxY <= brim || (c.heap && r < 0.5 && heapH(c, x, z) <= feetY + STEP)) continue;
       if (c.maxY <= feetY + (c.tread ? 1.1 : STEP) || c.minY >= feetY + 1.7) continue;
       if (c.type === 'rock') {
         // (while the island is being laid out things keep well away, by the circles round it: every saved map stays as it was)
@@ -438,7 +456,7 @@ export class Physics {
         if (dx * dx + dz * dz < r * r) return c;
       }
     }
-    if (this.world.cut(x, z)) { const lim = feetY + r * 1.12; for (const [ux, uz] of RING) if (this.world.heightAt(x + ux * r, z + uz * r) > lim) return CUT; }
+    if (this.world.cut(x, z)) { const lim = feetY + r * (climbs ? 2.6 : 1.12); for (const [ux, uz] of RING) if (this.world.heightAt(x + ux * r, z + uz * r) > lim) return CUT; }
     return null;
   }
 
