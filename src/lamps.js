@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { SHINE } from './look.js';
 import { airs, beam, beamed, clipBeam } from './torch.js';
 import { seeThrough } from './physics.js';
+import { LAY, SURF_GLSL, surfUniforms } from './surface.js';
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), FIRE = 6; // metres
 
 let glowTex = null;
@@ -85,7 +86,11 @@ export class Lamps {
     const g = this.g, W = g.world;
     const n = this.list.length * 3, P = [], A = [], X = [], I = [], GP = [], GA = [], GX = []; // every panel and every glare on the map, a draw call each
     const poolMat = new THREE.MeshBasicMaterial({ map: glow(), ...SHINE, depthWrite: false, transparent: true, opacity: 0.75, color: '#ffe3b0', vertexColors: true, polygonOffset: true, polygonOffsetFactor: -4 });
-    const pools = [], poolUv = [], poolIx = [], still1 = (c) => seeThrough(c) || c.kind === 'vehicle';
+    // (on bare earth, l.earth, the light shows the stones and grit it falls on: laid on evenly it hid them, like a fog on the ground)
+    poolMat.onBeforeCompile = (sh) => { surfUniforms(sh); sh.vertexShader = 'attribute float earth; varying vec3 vE;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vE = vec3(position.xz + position.y * 0.7, earth);');
+      sh.fragmentShader = 'varying vec3 vE;\n' + SURF_GLSL + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+ float grit = surfC(vE.xy * 0.42, ${LAY.soil}.0).g * (0.4 + 0.6 * surfC(vec2(vE.x * 0.8 - vE.y * 0.6, vE.x * 0.6 + vE.y * 0.8) * 0.081, ${LAY.soil}.0).g); diffuseColor.rgb *= mix(1.0, 0.3 + 0.6 * min(grit * sqrt(grit), 1.6), vE.z);`); };
+    const pools = [], poolUv = [], poolEarth = [], poolIx = [], still1 = (c) => seeThrough(c) || c.kind === 'vehicle';
     LIGHT_MATS.add(poolMat);
     this.group = new THREE.Group(); g.scene.add(this.group);
     const still = (this.beams = new THREE.Group()); this.group.add(still); // (nothing to be drawn, only where the lights are and which are lit: Torches. Placed once, and left out of the draw: skyline.js)
@@ -114,14 +119,14 @@ export class Lamps {
       if (!l.pr) continue;
       const w = l.pr * 1.2, py = W.floorAt(l.px, l.pz); l.pool = pools.length / 3; let even = true; // (its own corners in the one mesh, to dim as its heads are shot out)
       for (let a = 0; a < 24 && even; a++) { const r = a & 1 ? 7.5 : 4, y = W.floorAt(l.px + Math.cos(a * 0.262) * r, l.pz + Math.sin(a * 0.262) * r) - py; if (y > 0.12 || y < -0.3) even = false; }
-      const n = even ? 1 : 24, Y = [], T = [], lift = (a, b) => Math.min(0.35, 0.1 + 0.15 * (Math.abs(W.heightAt(a + 0.4, b) - W.heightAt(a - 0.4, b)) + Math.abs(W.heightAt(a, b + 0.4) - W.heightAt(a, b - 0.4)))); // (on a slope it lies along the ground, and it ends where a deck or a quay does)
-      for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const u = i / n * 2 - 1, v = 1 - j / n * 2, X = l.px + u * w, Z = l.pz - v * w, y = even ? py : W.floorAt(X, Z); Y.push(y); const t = !even && Math.abs(y - W.heightAt(X, Z)) < 0.05; T.push(t); pools.push(X, y + (even ? 0.06 : t ? lift(X, Z) : 0.1), Z); poolUv.push(u * 0.5 + 0.5, v * 0.5 + 0.5); }
+      const over = l.earth && l.earth.over, n = over ? 40 : even ? 1 : 24, Y = [], T = [], lift = (a, b) => Math.min(0.35, 0.1 + 0.15 * (Math.abs(W.heightAt(a + 0.4, b) - W.heightAt(a - 0.4, b)) + Math.abs(W.heightAt(a, b + 0.4) - W.heightAt(a, b - 0.4)))); // (on a slope it lies along the ground, and it ends where a deck or a quay does)
+      for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const u = i / n * 2 - 1, v = 1 - j / n * 2, X = l.px + u * w, Z = l.pz - v * w, y = even ? py : W.floorAt(X, Z); Y.push(y); const t = !even && Math.abs(y - W.heightAt(X, Z)) < 0.05; T.push(t); pools.push(X, y + (even ? 0.06 : t ? lift(X, Z) : 0.1) + (over ? over(X, Z) : 0), Z); poolEarth.push(l.earth ? 1 : 0); poolUv.push(u * 0.5 + 0.5, v * 0.5 + 0.5); }
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, c = a + n + 1, q = [Y[a], Y[a + 1], Y[c], Y[c + 1]], o = l.pool; if (Math.max(...q) - Math.min(...q) > (T[a] && T[a + 1] && T[c] && T[c + 1] ? 6 : 1.8) || Math.abs(q[0] - py) > 7) continue; poolIx.push(o + a, o + c, o + c + 1, o + a, o + c + 1, o + a + 1); }
       l.poolN = pools.length / 3 - l.pool;
     }
     if (pools.length) {
       const q = new THREE.BufferGeometry();
-      q.setAttribute('position', new THREE.Float32BufferAttribute(pools, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(poolUv, 2)); q.setAttribute('color', this.pa = new THREE.BufferAttribute(new Float32Array(pools.length).fill(1), 3)); q.setIndex(poolIx);
+      q.setAttribute('position', new THREE.Float32BufferAttribute(pools, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(poolUv, 2)); q.setAttribute('earth', new THREE.Float32BufferAttribute(poolEarth, 1)); q.setAttribute('color', this.pa = new THREE.BufferAttribute(new Float32Array(pools.length).fill(1), 3)); q.setIndex(poolIx);
       const m = new THREE.Mesh(q, poolMat); m.frustumCulled = false; m.renderOrder = 61; this.group.add(m);
     }
     if (this.list.length) this.group.add(this.air = airs(this.list.map((l) => l.beam))), LIGHT_MATS.add(this.air.material);
@@ -130,7 +135,7 @@ export class Lamps {
     mk(P, A, X, panelMat(), 0); mk(GP, GA, GX, glareMat(), 64);
     still.updateWorldMatrix(true, true); still.updateMatrixWorld = () => {};
     this.built = true;
-    for (const l of this.list) if ((l.heads !== undefined && l.heads < 3) || (l.poi && l.poi.power === false)) this.refresh(l);
+    for (const l of this.list) if (l.earth || (l.heads !== undefined && l.heads < 3) || (l.poi && l.poi.power === false)) this.refresh(l);
   }
   // a lamp head shot out: a third less light, none with the last of them (lights.js)
   refresh(l) {
@@ -140,7 +145,7 @@ export class Lamps {
     l.beam.userData.k = Math.sqrt(k); if (k > 0) clipBeam(l.beam, this.g.physics);
     l.pr = (l.pr0 || 0) * Math.sqrt(k);
     // (in its colour: how see-through a corner is never reaches the shader, carry.js)
-    if (l.pool !== undefined) { for (let i = 0; i < l.poolN; i++) this.pa.setXYZ(l.pool + i, k, k, k); this.pa.needsUpdate = true; }
+    if (l.pool !== undefined) { const [r, v, b] = l.earth ? l.earth.tint : [1, 1, 1]; for (let i = 0; i < l.poolN; i++) this.pa.setXYZ(l.pool + i, k * r, k * v, k * b); this.pa.needsUpdate = true; }
     this.air.put();
   }
   // Is there light on somebody at p: a floodlight's pool, a room with its lamps on, a wood fire a few steps off, or a torch, headlights or a searchlight turned on him?

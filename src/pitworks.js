@@ -26,6 +26,18 @@ function layer(v, c, deep, way, ix) {
   return new THREE.Mesh(g, q);
 }
 
+// Where small things touch the ground: a soft dark patch under each, all of them in one lay. (Things this small are lost in the sun's shadows, and
+// look laid on top of the picture.) things: [group, x, z, yaw], the group as it is given to put
+export function grounding({ W, X, Z, y0 }, things) {
+  const v = [], c = [], deep = [], way = [], ix = [], box = new THREE.Box3(), at = [], S = 12; let mx = 0, mz = 0;
+  for (const [g, x, z, yaw] of things) { g.updateMatrixWorld(true); const cs = Math.cos(yaw), sn = Math.sin(yaw), done = []; for (const o of g.children) {
+    box.setFromObject(o); if (box.min.y > 0.12) continue; const ax = (box.min.x + box.max.x) / 2, az = (box.min.z + box.max.z) / 2, rx = (box.max.x - box.min.x) / 2, rz = (box.max.z - box.min.z) / 2; if (rx < 0.03 || box.max.y < 0.03 || done.some((q) => Math.hypot(q[0] - ax, q[1] - az) < 0.05)) continue; done.push([ax, az]);
+    const n = v.length / 3, put = (px, pz, k) => { const wx = X + x + px * cs + pz * sn, wz = Z + z - px * sn + pz * cs; v.push(wx, W.heightAt(wx, wz) + 0.012, wz); c.push(0.034, 0.023, 0.015); deep.push(k); way.push(0.25, 0); }; put(ax, az, 0.62); at.push([X + x + ax * cs + az * sn, Z + z - ax * sn + az * cs]);
+    for (const [f, e, k] of [[0.88, 0, 0.6], [1, 0.05 + Math.min(rx, rz) * 0.4, 0]]) for (let i = 0; i < S; i++) { const a = i / S * N * 2; put(ax + Math.cos(a) * (rx * f + e), az + Math.sin(a) * (rz * f + e), k); }
+    for (let i = 0; i < S; i++) { const j = (i + 1) % S, p = n + 1 + i, q = n + 1 + j; ix.push(n, q, p, p, q, p + S, q, q + S, p + S); } } }
+  for (const [x, z] of at) { mx += x / at.length; mz += z / at.length; } const m = layer(v, c, deep, way, ix), r = Math.max(...at.map(([x, z]) => Math.hypot(x - mx, z - mz))) + 1; m.receiveShadow = true; m.renderOrder = 21; W.scene.add(m); W.cull(m, mx, mz, r).maxDist = 45;
+}
+
 // The pump on its skid: an engine, the casing it turns, what sucks and what presses. Its front (the pool) toward -z
 function pump() {
   const g = grp(); for (const s of [-1, 1]) { P.box(g, Q.frame, 0.1, 0.14, 2.0, s * 0.42, 0.09, 0); put1(g, new THREE.CylinderGeometry(0.07, 0.07, 0.1, 10).rotateZ(N / 2), Q.frame, s * 0.42, 0.11, -1.0); } for (const z of [-0.75, 0.05, 0.85]) P.box(g, Q.frame, 0.86, 0.09, 0.1, 0, 0.15, z);
