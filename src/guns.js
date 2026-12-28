@@ -709,12 +709,10 @@ const BUILD = {
     box(b, 0.032, 0.018, 0.34, 0.012, r + 0.004, 0.22, OL); box(b, 0.02, 0.012, 0.3, 0.012, r + 0.015, 0.23, '#35362a'); for (const z of [0.1, 0.24, 0.36]) box(b, 0.036, 0.006, 0.014, 0.012, r + 0.014, z, '#22241d');
     box(b, 0.012, 0.016, 0.07, 0.03, r + 0.012, 0.195, '#1d1e1c', 0, 0, -0.4); tube(b, 0.0065, 0.0065, 0.03, 0.041, r + 0.011, 0.17, '#1d1e1c', 10, 0, 0, Math.PI / 2 - 0.4); // the lever and its knob
     box(b, 0.026, 0.02, 0.0345, 0.0075, r + 0.008, 0.0548, OL); const bolt = new THREE.Group(); tube(bolt, 0.0076, 0.0076, 0.012, 0.01, r + 0.023, PUSH, RED, 14, 0); /* (it goes in under his finger) */ box(b, 0.007, 0.022, 0.036, -0.0165, r + 0.006, 0.05, RED, 0, 0, 0.35); // trigger, and the safety catch beside it
-    // the sights. Both stand on hinges in a housing on the left shoulder of the tube, their ribbed covers slid back
-    const SX = -0.06, SY = 0.118, house = (z) => { box(b, 0.036, 0.03, 0.1, -0.05, 0.05, z, OL, 0, 0, 0.62); box(b, 0.04, 0.012, 0.062, -0.0585, 0.0625, z + 0.028, '#33382a', 0, 0, 0.62); for (let i = 0; i < 6; i++) box(b, 0.041, 0.0135, 0.003, -0.0585, 0.0625, z + 0.004 + i * 0.0095, '#25281e', 0, 0, 0.62); box(b, 0.03, 0.02, 0.012, SX, 0.069, z - 0.03, '#1b1c1b'); };
-    house(-0.09); house(-0.41);
-    const rz = -0.12, fz = -0.44; for (const sx of [-1, 1]) { box(b, 0.0035, 0.046, 0.0035, SX + sx * 0.0145, SY - 0.018, rz, P); box(b, 0.0032, 0.034, 0.0035, SX + sx * 0.017, SY - 0.017, fz, P); }
-    box(b, 0.0325, 0.0035, 0.0035, SX, SY + 0.0045 + 0.0085, rz, P); box(b, 0.0325, 0.018, 0.003, SX, SY - 0.0245, rz, P); ring(b, 0.0075, 0.0016, SX, SY, rz, P, FINE ? 28 : 12); for (const sx of [-1, 1]) box(b, 0.0075, 0.0025, 0.0025, SX + sx * 0.0115, SY, rz, P); // the rear one: a ring to look through, set in a frame
-    box(b, 0.037, 0.006, 0.0035, SX, SY - 0.034, fz, P); box(b, 0.0024, 0.034, 0.0024, SX, SY - 0.017, fz, P); box(b, 0.0024, 0.0022, 0.0006, SX, SY - 0.0016, fz + 0.0014, '#c9cabd'); // the front one: a post between two others, its tip where the round goes
+    // the sights, on the left shoulder of the tube: a plain ring on one stem to look through, and a single post in front of it, its tip where the round goes
+    const SX = -0.06, SY = 0.118, rz = -0.12, fz = -0.44, house = (z) => { box(b, 0.034, 0.028, 0.09, -0.05, 0.05, z + 0.03, OL, 0, 0, 0.62); box(b, 0.016, 0.022, 0.02, SX, 0.069, z, '#1b1c1b'); }; house(rz); house(fz);
+    { const R1 = 0.0088, foot = 0.078, top = SY - R1; box(b, 0.0042, top - foot + 0.0006, 0.0034, SX, (top + foot) / 2, rz, P); ring(b, R1, 0.0012, SX, SY, rz, P, FINE ? 36 : 14); } // the rear one
+    box(b, 0.0046, 0.014, 0.0034, SX, 0.084, fz, P); box(b, 0.0022, SY - 0.09, 0.0026, SX, (SY + 0.09) / 2, fz, P); box(b, 0.0022, 0.002, 0.0006, SX, SY - 0.001, fz + 0.0014, '#c9cabd'); // the front one
     // the shoulder stop folded down, and the grip under the front
     plate(b, 0.052, [[0.2, -r + 0.004], [0.222, -r + 0.004], [0.214, -r - 0.05], [0.196, -r - 0.062], [0.19, -r - 0.05]], '#24261f'); box(b, 0.056, 0.012, 0.05, 0, -r - 0.004, 0.215, OL);
     box(b, 0.05, 0.014, 0.09, 0, -r - 0.003, -0.28, OL); // (as thick as his closed hand is hollow)
