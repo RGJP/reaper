@@ -45,6 +45,14 @@ export const inPit = (p) => near(p.x, p.z) && Math.hypot(p.x - AT.x, p.z - AT.z)
 // What is built or dug there, where nothing grows
 export const built = (wx, wz, m = 0) => Math.max(Math.abs(wx - AT.x), Math.abs(wz - AT.z)) < HALF_YARD + 3 + m;
 
+// The cliffs of the cape, from the flat ground round the wire down to the sea: how much of that height there is at a place, 1 to 0. Worn rock: ledges
+// that come and go, gullies, a rounded brow, never steeper than there is room for. (c: metres inland from the water; n: smooth noise)
+export function crag(wx, wz, c, n) {
+  const x = wx - AT.x, z = wz - AT.z, s = Math.hypot(Math.max(Math.abs(x) - 74, 0), Math.max(Math.abs(z) - 74, 0)) - 6; if (s <= 0 || c > 34) return 1;
+  const run = clamp(s + c, 14, 22 + 7 * n(wx * 0.03 + 1.7, wz * 0.03)); let u = clamp((c - 2) / (run - 2), 0, 1);
+  u = clamp(u + 4 * u * (1 - u) * (0.2 * n(wx * 0.075, wz * 0.075 + 9) + 0.08 * n(wx * 0.17 + 4, wz * 0.17)), 0, 1);
+  return u - lerp(0.35, 0.95, 0.5 + n(wx * 0.022 + 5, wz * 0.022)) * Math.sin(TURN * 3 * u) / (TURN * 3);
+}
 // The colours of the cut rock: ochre and rust in beds, and a green seam of the copper they were after. k: how much of it shows
 const BEDS = [[0, '#9c7650'], [-3, '#85583c'], [-6.6, '#a9875e'], [-9.4, '#71503f'], [-11.2, '#6b7059'], [-13.2, '#94663f'], [-16.5, '#6d4a3a'], [-20, '#8a6b4c']];
 export function bed(h, n, slope) { const y = h - TOP + n * 2.2; let i = 0; while (i < BEDS.length - 2 && y < BEDS[i + 1][0]) i++; const [a, c] = BEDS[i], [b, d] = BEDS[i + 1]; return { a: c, b: d, t: clamp((a - y) / (a - b), 0, 1), k: 0.55 + 0.4 * smoothstep(0.3, 1.1, slope) }; }

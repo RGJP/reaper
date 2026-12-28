@@ -49,6 +49,9 @@ const AREA = (CORE / 250) ** 2;
 const CHUNK = 80, SLICES = 32; // (of the sea)
 const OUT = 650; // how far off the few large things that stand apart (an objective, a lit window) are still drawn
 const TILE = 32; // (a side of land: horizon.js) terrain tile size in grid cells (RES must be a multiple)
+// Which way a square of the ground is split into its two triangles: one way everywhere, but along the slope where the usual way runs straight down a steep
+// one (or its edge stands out in teeth). Not where men have dug: their walls, ladders and roads are laid out on the usual one. a b / c d: its corners' heights
+const athwart = (a, b, c, d, x, z) => Math.abs(b - c) - Math.abs(a - d) > 0.7 && !(x > 480 && Math.abs(z) < 345) && !(x > 556 && z > 396 && z < 544) && x > -540 && !(Math.abs(x + CS / 2 - PT.AT.x) < 77.5 && Math.abs(z + CS / 2 - PT.AT.z) < 77.5);
 const f1 = (v) => v.toFixed(6); // a number written into a shader
 
 // ---------------- biomes ----------------
@@ -558,7 +561,7 @@ export class World {
     for (const p of this.flats) {
       if (Math.abs(x - p.x) >= p.r || Math.abs(z - p.z) >= p.r) continue;
       const d = Math.hypot(x - p.x, z - p.z);
-      if (d < p.r) h = lerp(h, p.h, smoothstep(p.r, p.flat || p.r * 0.55, d) * (p.port ? yard(x, z) : p.late && d > p.flat ? smoothstep(2, 26, this.coastFrom(x, z)) : 1)); // (down to the sea where that is near)
+      if (d < p.r) h = lerp(h, p.h, smoothstep(p.r, p.flat || p.r * 0.55, d) * (p.port ? yard(x, z) : p.mine ? PT.crag(x, z, this.coastFrom(x, z), this.crags || (this.crags = (u, v) => this.n1.noise(u, v))) : p.late && d > p.flat ? smoothstep(2, 26, this.coastFrom(x, z)) : 1)); // (down to the sea where that is near)
     }
     return h;
   }
@@ -641,6 +644,7 @@ export class World {
     const ix = fx | 0, iz = fz | 0, tx = fx - ix, tz = fz - iz;
     const H = this.heights, i = iz * W1 + ix;
     const h00 = H[i], h10 = H[i + 1], h01 = H[i + W1], h11 = H[i + W1 + 1];
+    if (athwart(h00, h10, h01, h11, ix * CS - HALF, iz * CS - HALF)) return tx > tz ? h00 + (h10 - h00) * tx + (h11 - h10) * tz : h00 + (h11 - h01) * tx + (h01 - h00) * tz;
     if (tx + tz <= 1) return h00 + (h10 - h00) * tx + (h01 - h00) * tz;
     return h11 + (h01 - h11) * (1 - tx) + (h10 - h11) * (1 - tz);
   }
@@ -919,6 +923,7 @@ export class World {
       let k = 0;
       for (let j = 0; j < TILE; j++) for (let i = 0; i < TILE; i++) {
         const a = j * T1 + i, b = a + T1, cc = b + 1, d = a + 1;
+        if (athwart(pos[a * 3 + 1], pos[d * 3 + 1], pos[b * 3 + 1], pos[cc * 3 + 1], pos[a * 3], pos[a * 3 + 2])) { idx[k++] = a; idx[k++] = b; idx[k++] = cc; idx[k++] = a; idx[k++] = cc; idx[k++] = d; continue; }
         idx[k++] = a; idx[k++] = b; idx[k++] = d;
         idx[k++] = b; idx[k++] = cc; idx[k++] = d;
       }
@@ -1733,6 +1738,14 @@ export class World {
       list.push([x, z, 0.5 + Math.pow(rng(), 2.2) * (3.2 + w[DESERT] * 2.5)]);
     }
     for (const [x, z, sc] of HP.STONES) list.push(Object.assign([HP.AT.x + x, HP.AT.z + z, sc], { own: true })); for (const [x, z, sc] of PT.STONES) list.push(Object.assign([PT.AT.x + x, PT.AT.z + z, sc], { own: true })); const mine = mulberry32(7717);
+    { // the rock standing out of the cliffs of Redwater's cape, and what has come down to the foot of them
+      const r = mulberry32(4211), P = PT.AT, on = []; for (let i = 0; i < 9000 && on.length < 150; i++) {
+        const near = on.length && r() < 0.35 ? on[r() * on.length | 0] : null, by = near && near[2] > 1.7 ? near : null, a = r() * 6.283, d = by ? by[2] * (1 + r() * 1.6) : 84 + r() * 56, x = (by ? by[0] : P.x) + Math.cos(a) * d, z = (by ? by[1] : P.z) + Math.sin(a) * d, sc = by ? by[2] * (0.35 + r() * 0.4) : 1.8 + r() * r() * 3.4, c = this.coastAt(x, z); if (Math.max(Math.abs(x - P.x), Math.abs(z - P.z)) < 84 + sc || c < 0 || c > 30) continue;
+        const w = 2.5, sl = Math.hypot(this.heightAt(x + w, z) - this.heightAt(x - w, z), this.heightAt(x, z + w) - this.heightAt(x, z - w)) / (2 * w), foot = c < 9; if (sc < 0.7 || sl < (foot ? 0.05 : 0.8) || sl > 1.6 || foot && r() < 0.6 || on.some((o) => Math.hypot(o[0] - x, o[1] - z) < (o[2] + sc) * (by ? 0.55 : 1.05))) continue;
+        on.push(Object.assign([x, z, sc], { own: true, crag: !foot }));
+      }
+      list.push(...on);
+    }
     const mats = [rockMaterial('moss', '#4c5630', 0.62), rockMaterial('snow', '#e4ecf2', 0.42), rockMaterial('sand', '#a98a5c', 0.8)], groups = new Map();
     const q = new THREE.Quaternion(), e = new THREE.Euler();
     // (the mountains' coming to rest made one stone a little larger, large enough for a throw of the dice it never had: without it, the rest of the island stays as it was)
@@ -1743,9 +1756,9 @@ export class World {
         let low = y; for (let a = 0; a < 8; a++) low = Math.min(low, this.heightAt(x + Math.cos(a * Math.PI / 4) * sc, z + Math.sin(a * Math.PI / 4) * sc) - sc * 0.1); hangs = y - low > sc * 0.3; y = low;
       } else { // elsewhere it lies with the slope, sunk in by as much as the ground falls away from under it
         const w = sc * 0.8, gx = (this.heightAt(x + w, z) - this.heightAt(x - w, z)) / (2 * w), gz = (this.heightAt(x, z + w) - this.heightAt(x, z - w)) / (2 * w), sl = Math.hypot(gx, gz);
-        if (sl > 0.22) { lean = new THREE.Vector3(-gx, 1, -gz).normalize(); const y0 = this.heightAt(x, z); let sag = 0; for (let a = 0; a < 8; a++) { const dx = Math.cos(a * Math.PI / 4) * sc, dz = Math.sin(a * Math.PI / 4) * sc; sag = Math.max(sag, y0 + gx * dx + gz * dz - this.heightAt(x + dx, z + dz)); } y -= Math.min(sag, sc * 0.5) + sc * 0.12 * Math.min(1, sl); hangs = sl > 1.15 || sag > sc * 0.75; }
+        if (sl > 0.22) { lean = new THREE.Vector3(-gx, 1, -gz).normalize(); const y0 = this.heightAt(x, z); let sag = 0; for (let a = 0; a < 8; a++) { const dx = Math.cos(a * Math.PI / 4) * sc, dz = Math.sin(a * Math.PI / 4) * sc; sag = Math.max(sag, y0 + gx * dx + gz * dz - this.heightAt(x + dx, z + dz)); } y -= Math.min(sag, sc * 0.5) + sc * 0.12 * Math.min(1, sl); hangs = !stone.crag && (sl > 1.15 || sag > sc * 0.75); if (stone.crag) { lean.set(-gx * 0.55, 1, -gz * 0.55).normalize(); y -= sc * 0.16 * Math.min(sl, 1.6); } }
       }
-      let sy = sc * (0.7 + rng() * 0.5); if (tall) sy = tall + (lean ? (y1 - y) * 1.2 : 0); // (cover by a way in: always tall enough)
+      let sy = sc * (0.7 + rng() * 0.5) * (stone.crag ? 1.35 : 1); if (tall) sy = tall + (lean ? (y1 - y) * 1.2 : 0); // (cover by a way in: always tall enough)
       q.setFromEuler(e.set(0, rng() * 6.28, 0)); const was = lean ? q.clone() : null; if (lean) q.premultiply(new THREE.Quaternion().setFromUnitVectors(THREE.Object3D.DEFAULT_UP, lean));
       const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(sc * (0.9 + rng() * 0.4), sy, sc * (0.9 + rng() * 0.4)));
       const b = this.dominantBiome(x, z), cols = BIOMES[b].cRocks, kind = Math.abs(Math.round(x * 13 + z * 7)) % 4, key = (b === SNOW ? 1 : b === DESERT ? 2 : 0) * 4 + kind, g = geos[kind];

@@ -56,7 +56,7 @@ export class Horizon {
         L.c.push(col[q * 3], col[q * 3 + 1], col[q * 3 + 2]);
       };
       for (let j = 0; j <= m; j++) for (let i = 0; i <= m; i++) put(i, j, 0);
-      for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const a = base + j * w + i, b = a + w; L.i.push(a, b, a + 1, b, b + 1, a + 1); }
+      for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const a = base + j * w + i, b = a + w, h = (k) => L.p[k * 3 + 1]; if (Math.abs(h(a + 1) - h(b)) - Math.abs(h(a) - h(b + 1)) > 1.4) L.i.push(a, b, b + 1, a, b + 1, a + 1); else L.i.push(a, b, a + 1, b, b + 1, a + 1); }
       const edge = (at, ix) => { const s = L.p.length / 3; for (let k = 0; k <= m; k++) put(...at(k), 3); for (let k = 0; k < m; k++) { const a = base + ix(k), b = base + ix(k + 1), c = s + k, d = s + k + 1; L.i.push(a, c, b, b, c, d, a, b, c, b, d, c); } };
       edge((k) => [k, 0], (k) => k); edge((k) => [k, m], (k) => m * w + k); edge((k) => [0, k], (k) => k * w); edge((k) => [m, k], (k) => k * w + m); L.land = L.p.length / 3;
     }
