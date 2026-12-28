@@ -72,14 +72,16 @@ export class Isle {
   follow(eye, reach) {
     const now = performance.now(), want = []; if (this.eye && now - this.last < 200 && !this.wish.size) return; this.last = now;
     // a little ahead of where he is going, the faster the further
-    const was = this.eye, dt = was ? Math.max(0.05, (now - this.when) / 1000) : 1, vx = was ? (eye.x - was.x) / dt : 0, vz = was ? (eye.z - was.z) / dt : 0, v = Math.hypot(vx, vz), k = v > 120 ? 0 : 2.5; this.eye = { x: eye.x, z: eye.z }; this.when = now; const ax = eye.x + vx * k, az = eye.z + vz * k; if (v < 120) this.pace = Math.max(v, (this.pace || 0) * Math.exp(-dt / 6)); const ahead = this.still ? STILL : Math.min(AHEAD, STILL + 15 + (this.pace || 0) * 5); // (the faster, the more is kept in hand; not at once less when he slows down)
+    const was = this.eye, dt = was ? Math.max(0.05, (now - this.when) / 1000) : 1, vx = was ? (eye.x - was.x) / dt : 0, vz = was ? (eye.z - was.z) / dt : 0, v = Math.hypot(vx, vz), k = v > 120 ? 0 : 2.5; this.eye = { x: eye.x, z: eye.z }; this.when = now; const ax = eye.x + vx * k, az = eye.z + vz * k; if (v < 120) this.pace = Math.max(v, (this.pace || 0) * Math.exp(-dt / 6)); const ahead = this.still ? STILL : Math.min(AHEAD, STILL + 15 + (this.pace || 0) * 5); this.far = reach + ahead + LEAVE; // (the faster, the more is kept in hand; not at once less when he slows down)
     for (const c of this.cells.values()) {
       const d = this.dist(c.k, eye.x, eye.z), e = Math.min(d, this.dist(c.k, ax, az)); c.d = e; if (this.lean && c.files) { if (d < HOLD && c.on && !c.held && now > (c.holdAt || 0)) this.hold(c); else if (c.held && d > HOLD + 40) this.loose(c); }
-      if (e < reach + ahead) { c.used = now; if (!c.state) want.push(c); } else if (c.state === 3 && d > reach + ahead + LEAVE && now - c.used > LINGER && !this.land.near[c.k] && !this.hurt(c)) this.drop(c);
+      if (e < reach + ahead) { c.used = now; if (!c.state) want.push(c); } else if (c.state > 1 && this.passed(c, d, now) && !this.land.near[c.k] && !this.hurt(c)) this.drop(c);
     }
     for (const c of this.wish) if (!c.state && !want.includes(c)) want.push(c); this.wish.clear();
     want.sort((a, b) => a.d - b.d); for (const c of want) { if (this.flying >= FLIGHT) break; this.ask(c); }
   }
+  // well behind him, and not looked at for a while (through a magnifier, say)
+  passed(c, d, now) { return d > this.far && now - c.used > LINGER; }
   // What stands close by may be blown up any moment, and that takes the page's own copy of it (lean.js). Read back from the chip it would hold
   // the picture up right then; so it is had from the file again, by the worker, as he comes near.
   own(c, fn) { for (const { geo, sig, make } of c.list) if (!make) { const of = (a) => a && (a.isInterleavedBufferAttribute ? a.data : a)._lean, I = of(geo.index); for (const [name, i] of sig.attrs) { const s = of(geo.attributes[name]); if (s) fn(s, i, sig); } if (I) fn(I, sig.arrays.length, sig); fn(null, 0, sig); } }
@@ -91,7 +93,7 @@ export class Isle {
   hurt(c) { return c.list.some(({ geo }) => { const C = geo.userData.cut; return C && C.dead && C.dead.includes(1); }); } // (blown up, and not put back yet)
   async ask(c) {
     if (c.state || performance.now() < c.again) return; c.state = 1; if (c.files) this.flying++;
-    try { const got = c.files ? await fetchPart(this.at(`${c.k}.isl`)).finally(() => this.flying--) : null; this.fill(c, got && got.b); }
+    try { const got = c.files ? await fetchPart(this.at(`${c.k}.isl`)).finally(() => this.flying--) : null; if (!this.rushing && this.passed(c, c.d, performance.now())) { c.state = 0; return; } /* (he has gone by meanwhile) */ this.fill(c, got && got.b); }
     catch (e) { c.state = 0; c.again = performance.now() + 2500; this.lost = (this.lost || 0) + 1; }
   }
   fill(c, b) {
@@ -102,8 +104,10 @@ export class Isle {
       if (this.lean) this.lean.shape(geo); this.queue.push({ c, geo, bytes: arrays.reduce((n, a) => n + a.byteLength, index.byteLength) });
     }
     c.left = c.list.length; c.state = 2; if (!c.left) { c.state = 3; c.on = true; }
+    this.queue.sort((a, b) => (a.c ? a.c.d : 1e9) - (b.c ? b.c.d : 1e9)); // (the nearest goes over first, each square's own in their order)
   }
   drop(c) {
+    if (c.state === 2) this.queue = this.queue.filter((q) => q.c !== c); // (it never got as far as the chip)
     for (const { c: e, geo, sig } of c.list) {
       e.obj.removeFromParent(); e.obj.visible = false; e.on = false; if (this.lean) this.lean.forget(geo); geo.dispose(); this.empty(geo, sig);
       const w = geo.userData.cut && geo.userData.cut.walls; if (w) { w.dispose(); w.setAttribute('position', geo.attributes.position); w.setIndex(geo.index); }
@@ -112,7 +116,7 @@ export class Isle {
   }
   // What was not drawn behind the loading screen (men, vehicles, guns): sent over a little each frame, as he comes near it, while there is nothing else to send. (What has no place of its own, such as what is held in the hands: at once.)
   rest = [];
-  spare(list) { const seen = new Set(); for (const o of list) { const geo = o.geometry; if (!geo || seen.has(geo) || geo.userData.off || !geo.attributes.position) continue; seen.add(geo); let bytes = geo.index ? geo.index.array.byteLength : 0; for (const a of new Set(Object.values(geo.attributes).map((a) => a.data || a))) bytes += a.array.byteLength; this.rest.push({ c: null, geo, bytes, o }); } this.rest.sort((a, b) => a.bytes - b.bytes); }
+  spare(list) { const seen = new Set(); for (const o of list) { const geo = o.geometry; if (!geo || o.isBatchedMesh || seen.has(geo) || geo.userData.off || !geo.attributes.position) continue; seen.add(geo); let bytes = geo.index ? geo.index.array.byteLength : 0; for (const a of new Set(Object.values(geo.attributes).map((a) => a.data || a))) bytes += a.array.byteLength; this.rest.push({ c: null, geo, bytes, o }); } this.rest.sort((a, b) => a.bytes - b.bytes); } // (not the land from afar: it is there from the first picture on, and going through its corners takes a tenth of a second)
   hand(renderer, geo) { const S = this.stage, { start, count } = geo.drawRange; geo.setDrawRange(0, 0); S.m.geometry = geo; renderer.render(S.scene, S.cam); geo.setDrawRange(start, count); }
   // Hand some of what has come to the graphics chip: drawn, but not one triangle of it. Before anything else in a frame.
   pump(renderer, all = this.rush) {

@@ -432,7 +432,7 @@ class Game {
     pace.early(); await pace.step('scans', 'Final checks');
     await surf; this.world.paintFar(r);
     this.torches = new Torches(this); for (const m of torchMats(this.torches)) LIGHT_MATS.add(m);
-    const isle = this.world.isle; { this.lean = new Lean(r); if (isle) isle.lean = this.lean; else for (const c of this.world.culled) c.obj.traverse((o) => { if (o.isMesh && o.geometry) this.lean.shape(o.geometry); }); }
+    const isle = this.world.isle; { this.lean = new Lean(r); if (isle) { isle.lean = this.lean; const H = this.world.horizon; for (const B of [H.mesh, H.treeMesh]) for (const a of Object.values(B.geometry.attributes)) this.lean.keep(a); /* (its corners are never looked at again; its triangles are, when a building goes: horizon.js `piece`) */ } else for (const c of this.world.culled) c.obj.traverse((o) => { if (o.isMesh && o.geometry) this.lean.shape(o.geometry); }); }
     head.done(); await this.warmUp(pace); head.letGo();
     this.renderCareer();
     await treesAhead(this.physics, [...this.campaign.vehicles, ...this.campaign.traffic.list].map((v) => v.mesh && v.mesh.hull && v.mesh.hull.geometry).filter(Boolean));
