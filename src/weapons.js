@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { clamp, lerp } from './util.js';
 import { bakeGeometry, vertexMat } from './merge.js';
 import { seeThrough } from './physics.js';
+import { roundModel } from './at4.js';
 import { plainGun } from './guns.js';
 import { LAY } from './surface.js';
 import { SEA } from './world.js';
@@ -40,6 +41,11 @@ Object.assign(WEAPONS, {
     reload: 2.1, spreadHip: 0.022, spreadAds: 0.005, range: 120, falloffStart: 25, falloffMin: 0.45,
     auto: false, recoil: 0.9, aiSpread: 0.04, adsFov: 66, mv: 300, zero: 25, silenced: true, pen: 0.12,
   },
+  at4: { // one round at a time, and that goes up like a block of C4 (at4.js)
+    name: 'AT4', short: 'AT', tube: true, dmg: 0, headMul: 1, rate: 1, mag: 1,
+    reload: 3.6, spreadHip: 0.012, spreadAds: 0.0015, range: 700, falloffStart: 700, falloffMin: 1,
+    auto: false, recoil: 0.8, aiSpread: 0.02, adsFov: 50, mv: 290, zero: 100, pen: 0,
+  },
 });
 
 // The heavy machine gun on the 4x4's roof (mate.js, gunner). It is nobody's to carry, so it is in no list of guns.
@@ -54,8 +60,9 @@ export const CALIBRES = {
   '4.6': { name: '4.6 mm', max: 240, issue: 120, box: 40 },
   '7.62': { name: '7.62 mm', max: 120, issue: 60, box: 20 },
   '9mm': { name: '9 mm', max: 90, issue: 45, box: 15 },
+  '84': { name: '84 mm', max: 4, issue: 2, box: 1 }, // (rounds for the AT4, besides the one in the tube)
 };
-const CAL_OF = { ar: '5.56', smg: '4.6', sniper: '7.62', pistol: '9mm' };
+const CAL_OF = { ar: '5.56', smg: '4.6', sniper: '7.62', pistol: '9mm', at4: '84' };
 for (const id of WEAPON_IDS) WEAPONS[id].cal = CAL_OF[id];
 // a box of rounds for a gun, or of a random calibre (weighted towards the common rifle round)
 export function ammoFor(id, rng = Math.random, n = 0) {
@@ -75,6 +82,7 @@ export function itemRarity(it) {
 export function itemName(it) {
   if (it.kind === 'weapon') return WEAPONS[it.id].name;
   if (it.kind === 'heal') return `${HEALS[it.id].name}${it.count > 1 ? ' x' + it.count : ''}`;
+  if (it.kind === 'ammo' && it.cal === '84') return 'AT4 round';
   if (it.kind === 'ammo') return `${CALIBRES[it.cal || '5.56'].name} ×${it.amount}`;
   if (it.kind === 'coin') return 'Bullet casing';
   if (it.kind === 'throw') return { frag: 'Frag grenade', smoke: 'Smoke grenade', flash: 'Flashbang', c4: 'C4' }[it.id];
@@ -115,7 +123,7 @@ function buildItemModel(item) {
       r.rotation.y = Math.PI / 2; r.scale.setScalar(0.8);
       g.add(r); break;
     }
-    case 'ammo': { // a steel ammo can: lid with a rim, carry handle, latch and a stencilled band
+    case 'ammo': if (item.id === 'at4') { const r = roundModel(true); r.rotation.set(0, Math.PI / 2, 0); r.scale.setScalar(1.15); r.position.y = -0.07; g.add(r); break; } { // a steel ammo can: lid with a rim, carry handle, latch and a stencilled band
       const od = mat('#6b7149', 0.8, 0.2), dk = mat('#51573a', 0.8, 0.2), y = mat('#c9a838', 0.7, 0.1);
       box(g, 0.29, 0.18, 0.15, 0, 0, 0, od); box(g, 0.3, 0.035, 0.16, 0, 0.1, 0, dk);
       box(g, 0.14, 0.015, 0.025, 0, 0.125, 0, dk); for (const x of [-0.06, 0.06]) box(g, 0.015, 0.025, 0.02, x, 0.115, 0, dk);

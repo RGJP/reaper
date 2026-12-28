@@ -138,6 +138,7 @@ export class Loot {
     const h = rollHeal(rng); h.count = healCount(h.id, rng);
     this.spawnItem(h, p, 0, front).box = ch;
     this.spawnItem({ kind: 'frag', amount: 2 }, p, 0, front).box = ch;
+    this.spawnItem({ kind: 'ammo', id: 'at4', cal: '84', amount: 1 }, p, 0, front).box = ch;
     this.spawnItem({ kind: 'c4', amount: C4_BOX }, p, 0, front).box = ch;
     this.g.audio.chest(opener && !opener.isPlayer ? ch.pos : null);
   }

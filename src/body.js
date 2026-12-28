@@ -359,6 +359,17 @@ export function viewArms(skin) {
 let grip = null;
 export function gripHand() { if (grip) return grip; const S = new Sculpt(); putPart(S, 'gripR', OPER.glove, LAY.leather + 1); grip = joined(S).translate(0, -0.5, 0); grip.deleteAttribute('skinIndex'); grip.deleteAttribute('skinWeight'); return grip; }
 
+// His right hand laid round something thicker than his fist closes on, R to its surface, that lies along z: the left one mirrored and
+// bent open round it, every part of it as far from that surface as it was from a rifle. userData.wrist: where the arm joins it.
+export function openHand(R, size, bright = 1) {
+  const S = new Sculpt(); putPart(S, 'viewL', new THREE.Color(OPER.glove).multiplyScalar(bright), LAY.leather + 1); const g = joined(S).translate(0, -0.5, 0); g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight');
+  const d = R - 0.0405 * size, mid = 0.0605 * size, f = mid / (mid + d), p = g.attributes.position, n = g.attributes.normal, I = g.index.array;
+  const bend = (x, y) => { const a = Math.atan2(x, -y), r = Math.hypot(x, y) * size + d; return [-Math.sin(a * f) * r, -Math.cos(a * f) * r, a * (f - 1)]; };
+  for (let i = 0; i < p.count; i++) { const [x, y, a] = bend(p.getX(i), p.getY(i)), t = Math.atan2(n.getX(i), -n.getY(i)) + a, l = Math.hypot(n.getX(i), n.getY(i)); p.setXYZ(i, x, y, p.getZ(i) * size); n.setXYZ(i, -Math.sin(t) * l, -Math.cos(t) * l, n.getZ(i)); }
+  for (let i = 0; i < I.length; i += 3) { const t = I[i]; I[i] = I[i + 1]; I[i + 1] = t; }
+  const [x, y] = bend(WRIST[0], WRIST[1]); g.userData.wrist = new THREE.Vector3(x, y, WRIST[2] * size); g.computeBoundingSphere(); return g;
+}
+
 // ---------------- the soldier ----------------
 const mix = (a, b, k) => [[a, 1 - k], [b, k]];
 // fill out a loft's rings (x and z radii), for a heavier build and a looser cut of cloth

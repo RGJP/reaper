@@ -7,9 +7,9 @@ import { lodded, withLods } from './lod.js';
 import { STROKE, sample } from './stroke.js';
 import * as Chores from './chores.js';
 import { hasPart, sculpted, slim } from './sculpted.js';
-import { PISTOL_WRIST } from './guns.js';
+import { PISTOL_WRIST, TUBE_GRIP } from './guns.js';
 import { outOf } from './nearwalls.js';
-import { BONES, UPPER, LOWER, WRIST, HAND_SIZE, bindMatrices, buildSoldier, gripHand, soldierMaterial } from './body.js';
+import { BONES, UPPER, LOWER, WRIST, HAND_SIZE, bindMatrices, buildSoldier, gripHand, openHand, soldierMaterial } from './body.js';
 
 // leg bones: thigh, shin down to the ankle, the ankle's height over the sole, and the ball of the foot ahead of it
 const THIGH = 0.43, SHIN = 0.385, ANKLE = 0.105, BALL = 0.12;
@@ -395,7 +395,10 @@ export class CharacterModel {
   // fist is put away meanwhile (body.js, bone fiR).
   pistolHand(gun) {
     const on = !!gun && !!gun.spec.pistol && !!this.grip; if (on && this.grip.parent !== gun.pivot) gun.pivot.add(this.grip);
-    if (on !== !!this.gripped) { this.gripped = this.grip.visible = on; this.fist.scale.setScalar(on ? 0.001 : 1); }
+    // (and round a launcher's tube one that is open that wide)
+    const wide = !!gun && !!gun.spec.tube && !!this.grip; if (wide && !this.wide) { this.wide = new THREE.Mesh(openHand(0.0675, HAND_SIZE / GUN_SIZE), this.look.mat); this.wide.castShadow = this.wide.receiveShadow = true; this.wide.position.set(...gun.spec.R); this.wide.quaternion.copy(TUBE_GRIP); this.wideWrist = this.wide.geometry.userData.wrist.clone().applyQuaternion(TUBE_GRIP).add(this.wide.position); }
+    if (wide && this.wide.parent !== gun.pivot) gun.pivot.add(this.wide);
+    const holds = on ? 1 : wide ? 2 : 0; if (holds !== (this.holds || 0)) { this.holds = holds; this.gripped = holds ? (on ? PISTOL_WRIST : this.wideWrist) : null; this.grip.visible = on; if (this.wide) this.wide.visible = wide; this.fist.scale.setScalar(holds ? 0.001 : 1); }
   }
 
   update(dt, s) {
@@ -867,7 +870,7 @@ export class CharacterModel {
     gun.group.updateMatrix(); gun.pivot.updateMatrix(); _mb.multiplyMatrices(gun.group.matrix, gun.pivot.matrix); _t2.copy(gun.right.position).applyMatrix4(_mb).applyQuaternion(mt.quaternion);
     mt.position.lerp(_t3.copy(P).sub(_t2), kg); mt.updateMatrix(); _gun.multiplyMatrices(mt.matrix, _mb);
     const turn = _qj.copy(mt.quaternion).multiply(gun.pivot.quaternion); _q2.copy(turn).multiply(gun.right.quaternion);
-    if (this.gripped) _t3.copy(PISTOL_WRIST).applyMatrix4(_gun); else _t3.copy(gun.right.position).applyMatrix4(_gun).add(_t2.copy(WRISTS[1]).applyQuaternion(_q2)); _qh.copy(_q2);
+    if (this.gripped) _t3.copy(this.gripped).applyMatrix4(_gun); else _t3.copy(gun.right.position).applyMatrix4(_gun).add(_t2.copy(WRISTS[1]).applyQuaternion(_q2)); _qh.copy(_q2);
     this.arm(1, _t3, 1, -0.5, 0.5, 1); this.hand(1, _qh, ka);
   }
   // Gun and all, the whole of it is moved back out of a wall by as much as the muzzle or a hand on it would be in it.
@@ -881,10 +884,11 @@ export class CharacterModel {
   holdGun(dt, s, gun, inv, ka, { cock, toss, vault, look, breath, low }) {
     const mt = this.weaponMount, W = this.step * Math.PI * 2, rel = this.rel, seat = s.riding ? s.seat : null, wet = (s.under || s.gunUp) && s.swim > 0.2, going = seat || wet ? 0 : s.speed, spr = this.spr, run = ease(2, 5, going); // (seat: sat in a boat)
     if (this.dropped) this.dropped = false;
-    const up = s.prone ? 1 : Math.max(this.rdy, rel), away = Math.max(1 - lim(s.equip ?? 1, 0, 1), cock * 0.8, vault ? 0.9 : 0), sway = run * (1 - up);
+    const pipe = !!gun.spec.tube, up = s.prone ? 1 : Math.max(this.rdy, rel), away = Math.max(1 - lim(s.equip ?? 1, 0, 1), cock * 0.8, vault ? 0.9 : 0), sway = run * (1 - up);
     // which way it points, in the body's space
     _q1.setFromEuler(_ey.set(-0.62 + 0.3 * spr + Math.sin(W * 2) * 0.05 * sway + breath * 0.012, 0.62 + 0.28 * spr + Math.cos(W) * 0.09 * sway, 0.18 + 0.25 * spr));
     if (seat) _q1.setFromEuler(gun.spec.pistol ? _ey.set(-0.35, 0.15, 0) : _ey.set(1.05 + breath * 0.012, seat === 'helm' ? -0.45 : 0.45, 0)); // resting on his thigh, muzzle up and away over the side; a pistol, down along it
+    if (pipe) _q1.setFromEuler(_ey.set(-0.1 + breath * 0.012 + Math.sin(W * 2) * 0.035 * run, 0.05 + Math.cos(W) * 0.03 * run, 0)); // a launcher stays up on the shoulder, whatever he does, its nose a little down
     // A pistol leaves both his arms free to run with: each swings against the other and against the legs, bent at the elbow, the hand from beside
     // the hip up in front of the ribs. The gun goes with its hand, muzzle ahead and down. (f: how far forward that arm is, -1 to 1)
     const beat = Math.cos(W) * Math.min(1, going / 4), pump = gun.spec.pistol && !s.prone && !low && !vault && !seat && !wet ? ease(0.4, 1.8, going) * (1 - up) * (1 - away) * (1 - (this.blk || 0)) * (1 - lim(cock * 8, 0, 1)) : 0;
@@ -900,6 +904,7 @@ export class CharacterModel {
     }
     if (seat) P.lerp(gun.spec.pistol ? _t2.set(0.2, 0.42, 0.02) : _t2.set(0.2, 0.05, -0.2), 1 - up);
     if (gun.spec.pistol) { P.x = lerp(0.16, 0.12, up); P.y -= 0.03 * up; } // a pistol: held out in one hand, from the shoulder
+    if (pipe) { P.set(0.212, 0.585 - 0.12 * away - 0.05 * Math.abs(Math.sin(W)) * 0.3 * run, 0.0 + (s.recoil || 0) * 0.35); if (s.prone) P.lerp(_t2.set(0.268, 0.5, 0.1), this.flatK ?? 1); } // (across the top of it, clear of his neck)
     // Up against a wall a long gun comes back off the shoulder, muzzle up beside the head (high port), and a pistol goes down beside the
     // leg, muzzle to the ground: it comes up again as soon as there is room. (Asked of where the muzzle would be were there no wall, or
     // it would come back out, find room, and go in again.)
@@ -913,7 +918,7 @@ export class CharacterModel {
     this.blk = (this.blk || 0) + (block - (this.blk || 0)) * (1 - Math.exp(-(block > this.blk ? 14 : 8) * dt));
     const bk = this.blk * this.blk * (3 - 2 * this.blk);
     if (bk > 0.005) _qg.slerp(pistol ? _q1.setFromEuler(_ey.set(-1.3, 0.08, 0.05)) : _q1.setFromEuler(_ey.set(1.32, look * this.rdy * 0.5 + 0.2, -0.45)), bk);
-    if (away > 0.01) _qg.slerp(_q1.setFromEuler(_ey.set(-0.95, 0.75, 0.3)), away * 0.85);
+    if (away > 0.01) _qg.slerp(_q1.setFromEuler(pipe ? _ey.set(-0.55, 0.12, 0) : _ey.set(-0.95, 0.75, 0.3)), away * 0.85);
     mt.quaternion.copy(inv).multiply(_qg);
     if (bk > 0.005 && !pistol) P.lerp(_t2.set(0.12, 0.2, -0.22), bk);
     mt.position.copy(P).sub(_t2.set(0, -0.005, gun.spec.butt * GUN_SIZE).applyQuaternion(mt.quaternion));
@@ -929,6 +934,7 @@ export class CharacterModel {
     // a pistol's magazine, standing up in the hand, sits further out still)
     // (lying down the belly is on the ground: the hand goes to one higher up, under the raised chest)
     gun.pouch.set(lerp(-0.07, -0.13, s.prone ? this.flatK ?? 1 : 0), lerp(0.17, 0.3, s.prone ? this.flatK ?? 1 : 0), lerp(gun.spec.pistol ? -0.29 : -0.265, -0.2, s.prone ? this.flatK ?? 1 : 0)).applyMatrix4(_mb.copy(_gun).invert());
+    if (pipe) gun.pouch.set(-0.27, 0.1, -0.04).applyMatrix4(_mb.copy(_gun).invert()); // (a round for the launcher hangs at his left hip)
     const spot = (i, o) => { const a = i ? gun.right : gun.left; o.copy(a.position).applyMatrix4(_gun); _q2.copy(turn).multiply(a.quaternion); return o.add(_t2.copy(WRISTS[i]).applyQuaternion(_q2)); };
     // right hand
     const hang = Math.max(pump, pistol ? bk : 0);
@@ -936,8 +942,8 @@ export class CharacterModel {
     else {
       this.cocked = Math.max(0, (this.cocked || 0) - dt);
       const k = this.cocked > 0 ? 1 - Math.exp(-20 * dt) : ka;
-      spot(1, _t3); _qh.copy(_q2); if (this.gripped) _t3.copy(PISTOL_WRIST).applyMatrix4(_gun);
-      if (s.prone) this.arm(1, _t3, 1, -0.3, -0.85, k); else this.arm(1, _t3, lerp(1, 0.35, hang), lerp(-1.0, -0.35, hang), lerp(0.25 + 0.3 * this.rdy, 1, hang), Math.max(k, pump)); // prone: the elbow on the ground
+      spot(1, _t3); _qh.copy(_q2); if (this.gripped) _t3.copy(this.gripped).applyMatrix4(_gun);
+      if (s.prone) this.arm(1, _t3, 1, -0.3, -0.85, k); else if (pipe && rel > 0) { const e = lim((gun.gunV[3] - 0.3) / 0.3, 0, 1); this.arm(1, _t3, 1, lerp(-1, 0.45, e), lerp(0.25, 0.1, e), k); } /* (the elbow up and out, over the launcher) */ else this.arm(1, _t3, lerp(1, 0.35, hang), lerp(-1.0, -0.35, hang), lerp(0.25 + 0.3 * this.rdy, 1, hang), Math.max(k, pump)); // prone: the elbow on the ground
       this.hand(1, _qh, k);
     }
     // left hand

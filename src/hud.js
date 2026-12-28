@@ -14,6 +14,8 @@ export const ICONS = {
   smg: '<svg viewBox="0 0 96 40"><path d="M14 13h40l3-3h9v4h26v6H68l-4 4H52l-2 12h-8l1-12H32l-5 9h-9l4-9h-8z" fill="currentColor"/></svg>',
   sniper: '<svg viewBox="0 0 96 40"><path d="M2 16h6v12H2zM8 17h14v3H8zM22 15h50v7H22zM30 22h6l-3 10h-6zM42 22h10v11H42z" fill="currentColor"/><rect x="72" y="16" width="22" height="3" rx="1" fill="currentColor"/><rect x="34" y="8" width="22" height="6" rx="2" fill="currentColor"/><rect x="40" y="14" width="4" height="4" fill="currentColor"/></svg>',
   pistol: '<svg viewBox="0 0 96 40"><path d="M4 12h34v7H4zM38 9h40v10H38zM62 19h17l7 18H70z" fill="currentColor"/><path d="M48 19v8h14" fill="none" stroke="currentColor" stroke-width="3"/></svg>',
+  // a launcher: the flared ends, the tube, the grip, the sights
+  at4: '<svg viewBox="0 0 96 40"><path d="M3 8h6l5 5h66l5-5h7v22h-7l-5-5H14l-5 5H3z" fill="currentColor"/><path d="M20 25h7v11h-6zM26 6h3v7h-3zM40 7h3v6h-3zM52 10h22v3H52z" fill="currentColor"/><path d="M34 13h4v12h-4z" fill="#123" fill-opacity=".45"/></svg>',
   // a spent case standing on its rim: neck, shoulder, body, groove
   coin: '<svg viewBox="0 0 64 64"><g transform="rotate(38 32 32)"><path d="M26.5 4h11v12l3.5 7v26H23V23l3.500-7z" fill="currentColor"/><path d="M24.500 51.500h15v2.500h-15zM22 56h20v5H22z" fill="currentColor"/><path d="M27.500 25v21" stroke="#123" stroke-width="2.500" fill-opacity=".35" stroke-opacity=".35" stroke-linecap="round"/><ellipse cx="32" cy="4.500" rx="5.500" ry="1.800" fill="#123" fill-opacity=".6" stroke-opacity=".6"/></g></svg>',
   // a bandage strip with its pad, and a red medical cross on it
@@ -106,7 +108,7 @@ export class HUD {
   }
 
   renderHotbar(pl) {
-    const sig = pl.inv.map((it) => (it ? `${it.kind}${it.id}${it.count}` : '-')).join('|') + pl.sel + `|${pl.grenades}|${pl.smokes}|${pl.flashes}|${pl.c4s}`;
+    const sig = pl.inv.map((it) => (it ? `${it.kind}${it.id}${it.count}` : '-')).join('|') + pl.sel + `|${pl.grenades}|${pl.smokes}|${pl.flashes}|${pl.c4s}|${pl.tubes}`;
     if (sig === this.hotbarSig) return;
     this.hotbarSig = sig;
     let html = '';
@@ -115,9 +117,9 @@ export class HUD {
       if (!it) { html += `<div class="slot empty ${sel}" data-i="${i}"><span class="k">${i + 1}</span></div>`; return; }
       const r = RARITY[itemRarity(it)];
       const icon = it.kind === 'weapon' ? (ICONS[it.id] || ICONS.ar) : ICONS[it.id];
-      const n = it.kind === 'throw' ? pl.throwCount(it.id) : it.kind === 'coin' ? '∞' : null;
+      const n = it.kind === 'throw' ? pl.throwCount(it.id) : it.id === 'at4' ? pl.tubes : it.kind === 'coin' ? '∞' : null;
       const cnt = n != null ? `<span class="cnt">${n}</span>` : '';
-      const key = i < 9 ? i + 1 : ['0', '-', '='][i - 9];
+      const key = i < 9 ? i + 1 : ['-', '='][i - 9]; // (0 is the crate he hides under)
       html += `<div class="slot ${sel}${n === 0 ? ' out' : ''}" data-i="${i}" style="--rc:${r.color}"><span class="k">${key}</span><div class="ic">${icon}</div>${cnt}</div>`;
     });
     this.el.hotbar.innerHTML = html;
@@ -153,7 +155,7 @@ export class HUD {
     if (pl.riding && !(pl.aboard && held && held.kind === 'weapon' && g.time - (pl.mountedAt || 0) > 5)) {
       setHTML(this.el.ammo, `${pl.ride.heli ? '' : `<span class="mag">${Math.round(Math.abs(pl.ride.speed) * 3.6)}</span><span class="res">km/h</span>`}<div class="wname">${pl.ride.heli ? (TOUCH ? '' : 'MH-6 Little Bird · Space climb · C descend') : TOUCH ? `${pl.ride.name} · stick out to boost · ▲ brake` : `${pl.ride.name} · Shift boost · Space brake`}</div>`);
     } else if (held && held.kind === 'weapon') {
-      const low = held.mag <= Math.ceil(WEAPONS[held.id].mag * 0.25) ? ' low' : '';
+      const low = held.mag <= Math.floor(WEAPONS[held.id].mag * 0.27) ? ' low' : '';
       const fm = `<em class="fm">${CALIBRES[WEAPONS[held.id].cal].name}${WEAPONS[held.id].auto ? ' · ' + (held.semi ? 'SEMI' : 'AUTO') : ''}</em>`;
       setHTML(this.el.ammo, `<span class="mag${low}">${held.mag}</span><span class="res">/ ${pl.res[WEAPONS[held.id].cal]}</span><div class="wname" style="color:${RARITY[0].color}">${itemName(held)} ${fm}</div>${pl.aboard ? `<div class="wname">${Math.round(Math.abs(pl.ride.speed) * 3.6)} km/h</div>` : ""}`);
     } else if (held && held.id === 'c4') {

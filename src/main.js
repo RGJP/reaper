@@ -37,6 +37,7 @@ import { loadSoldier } from './sculpted.js';
 import { COLD, RIME, loadSky, loadSurfaces } from './surface.js';
 import { Friendlies } from './bandit.js';
 import { Raid } from './raid.js';
+import { Rockets } from './at4.js';
 import { WEAPON_IDS, RARITY, updateRounds, clearRounds, caseGeo } from './weapons.js';
 import { Gun } from './guns.js';
 import { Car, buildBikeMesh } from './vehicle.js';
@@ -234,8 +235,8 @@ function settingsHTML() {
 // Controls by what they are for, drawn as key caps.
 const CONTROL_GROUPS = [
   ['Movement', [['W A S D', 'move'], ['Space', 'jump · vault · climb'], ['Shift', 'sprint'], ['C / Ctrl', 'crouch'], ['X', 'prone'], ['0', 'hide under a crate · keep still when they look'], ['In water', 'C dives · swim where you look · Space up'], ['Q', 'swap shoulder']]],
-  ['Combat', [['LMB', 'fire: without the sights, at the white dot · use item'], ['RMB', 'aim down sights'], ['Q / E', 'lean while aiming'], ['T', 'aiming: mark for your teammate · again: execute'], ['Y', 'clear the mark'], ['R', 'reload'], ['8 / K', 'C4 · detonate it'], ['Z', 'semi / full auto'], ['F', 'frag: hold to aim, release'], ['Mouse 3', 'knife takedown'], ['G', 'from behind: drag him off, again: knock out · drag a body']]],
-  ['Recon & kit', [['Aim / drone', 'enemies get marked on the map'], ['N', 'recon drone'], ['G', 'drone: hold 2 s for air support, let go to cancel'], ['T', 'drone: hold 2 s to send three of BANDIT\'s men in'], ['X · E', 'drone: hold to explode · EMP on a generator close by'], ['L', 'nods · thermal'], ['[ ]', 'their gain: darker · brighter'], ['1 – 4', 'rifle · SMG · DMR · pistol'], ['V', 'MK18 magnifier in / out'], ['H', 'helicopter beside you'], ['U', 'injured: apply a bandage'], ['I', 'broken plate: replace it'], ['5 6 7', 'frag · smoke · flashbang'], ['8', 'C4: sticks to anything'], ['9', 'bullet casing: throw it to draw a guard']]],
+  ['Combat', [['LMB', 'fire: without the sights, at the white dot · use item'], ['RMB', 'aim down sights'], ['Q / E', 'lean while aiming'], ['T', 'aiming: mark for your teammate · again: execute'], ['Y', 'clear the mark'], ['R', 'reload'], ['9 / K', 'C4 · detonate it'], ['Z', 'semi / full auto'], ['F', 'frag: hold to aim, release'], ['Mouse 3', 'knife takedown'], ['G', 'from behind: drag him off, again: knock out · drag a body']]],
+  ['Recon & kit', [['Aim / drone', 'enemies get marked on the map'], ['N', 'recon drone'], ['G', 'drone: hold 2 s for air support, let go to cancel'], ['T', 'drone: hold 2 s to send three of BANDIT\'s men in'], ['X · E', 'drone: hold to explode · EMP on a generator close by'], ['L', 'nods · thermal'], ['[ ]', 'their gain: darker · brighter'], ['1 – 5', 'rifle · SMG · DMR · pistol · AT4'], ['V', 'MK18 magnifier in / out'], ['H', 'helicopter beside you'], ['U', 'injured: apply a bandage'], ['I', 'broken plate: replace it'], ['6 7 8', 'frag · smoke · flashbang'], ['9', 'C4: sticks to anything'], ['-', 'bullet casing: throw it to draw a guard']]],
   ['Vehicles', [['E', 'interact · drive · fly'], ['B', 'call the motorbike'], ['P', '4x4 beside you'], ['O', 'boat on the nearest water'], ['Heli', 'mouse heading · Space / C up, down'], ['Chute', 'Space opens · A / D steer · W dive · S brake']]],
   ['Interface', [['M', 'map · click a site to activate its mission, wheel to zoom'], ['J', 'mission briefing'], ['Esc', 'pause']]],
 ];
@@ -364,7 +365,7 @@ class Game {
     pace.early(); await this.world.populate(this.physics, pace); pace.early(); if (this.save.seed !== ISLAND) this.rng = mulberry32(this.save.seed);
     if (BAKING) { const { bake } = await import('./islebake.js'); await bake(this.world).then(() => console.log('BAKE done'), (e) => console.log('BAKE failed ' + e.stack)); return; }
     await pace.step('supplies', 'Stocking supplies');
-    this.effects = new Effects(this.scene); this.effects.blasts.g = this; this.lasers = new Lasers(this); this.effects.ground = (x, z, y) => this.physics.groundAt(x, z, y + 0.5, 0.05); this.effects.sea = (x, z, y) => this.world.waterLevel(x, z, y); this.debris = new Debris(this); this.wreckage = new Wreckage(this);
+    this.effects = new Effects(this.scene); this.effects.blasts.g = this; this.lasers = new Lasers(this); this.rockets = new Rockets(this); this.effects.ground = (x, z, y) => this.physics.groundAt(x, z, y + 0.5, 0.05); this.effects.sea = (x, z, y) => this.world.waterLevel(x, z, y); this.debris = new Debris(this); this.wreckage = new Wreckage(this);
     // a blast close by is felt: harder and longer the nearer it is, nothing past 45 m
     this.effects.onBoom = (at, k) => { if (this.campaign && this.campaign.lights) this.campaign.lights.blast(at, k); const d = at.distanceTo(this.player.pos); if (d < 45) { const f = 1 - d / 45; buzz([Math.round(40 + 160 * f * Math.min(1.5, k)), 40, Math.round(30 + 90 * f)], { gap: 0.15, kind: 'boom', pri: 2 }); } };
     this.audio = new Audio(); this.audio.game = this;
@@ -904,7 +905,7 @@ class Game {
     document.getElementById('endscreen').className = 'hidden';
     this.state = 'play'; this.player.spared = false; if (!this.player.alive) this.player.dazeT = this.player.suppr = 0; // (the blast that killed him does not blur the next man's eyes)
     this.lock();
-    if (!this.player.alive) { clearRounds(); this.campaign.redeploy(); if (this.save.finale) this.finishCampaign(); }
+    if (!this.player.alive) { clearRounds(); this.rockets.clear(); this.campaign.redeploy(); if (this.save.finale) this.finishCampaign(); }
     const isle = this.world.isle; if (isle && !isle.near(this.player.pos, 120)) { this.fadeBlack(true, 0); isle.gather(this.renderer, [this.player.pos], 160, 8000).then(() => this.fadeBlack(false, 1.6)); } else this.fadeBlack(false, 1.6); // (what stands there is fetched behind the black)
   }
 
@@ -1083,7 +1084,7 @@ class Game {
       this.mate.update(dt); this.bandit.update(dt); this.campaign.update(dt); this.air.update(dt); this.raid.update(dt); this.world.rooms.update(dt, this); this.torches.update(dt);
       this.wildlife.update(dt); this.mines.update(dt);
       this.loot.update(dt, this.player.pos);
-      updateRounds(this, dt);
+      updateRounds(this, dt); this.rockets.update(dt);
       this.effects.eye = this.camera.position; this.effects.update(dt); this.effects.blasts.update(dt, this); this.lasers.update(dt); this.debris.update(dt); this.wreckage.update(dt); this.campaign.c4.follow();
       this.audio.ambience(dt, this.player);
       { // the soundscape round the camera

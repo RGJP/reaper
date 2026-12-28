@@ -23,9 +23,9 @@ const SPEED = { jog: 4.5, sprint: 7.1, crouch: 2.6, prone: 1.1, ads: 2.7, heal: 
 // Metres per second gained or lost each second. Getting going is quick, reaching a full
 // sprint and turning back on yourself take weight.
 const ACCEL = { start: 21, sprint: 8, stop: 25, air: 4 };
-const ADS_RATE = { pistol: 16, smg: 14, ar: 11.5, sniper: 8.5 }; // heavier guns come up slower
+const ADS_RATE = { pistol: 16, smg: 14, ar: 11.5, sniper: 8.5, at4: 6.5 }; // heavier guns come up slower
 // walking pace down the sights, m/s, by how heavy the gun is (jogging is 4.5); crouched, 30% less
-const ADS_SPEED = { pistol: 4.0, smg: 3.6, ar: 2.9, sniper: 2.2 };
+const ADS_SPEED = { pistol: 4.0, smg: 3.6, ar: 2.9, sniper: 2.2, at4: 2.2 };
 const C4 = { kind: 'throw', id: 'c4' };
 const COIN = { kind: 'coin', id: 'coin' }; // a spent case, to throw for its sound: there are always more in his pocket
 const TO_SEAT = { down: (c) => c === 'KeyW', hit: () => false, mouse: { l: false, r: false }, mPressed: { l: false, r: false }, dx: 0, dy: 0, wheel: 0 }; // walking over to a log to sit down
@@ -39,12 +39,12 @@ const REST_TIME = REST.orbit + REST.fade + REST.black;
 // and a spent case. Every gun keeps the best fit it has been given (the armoury).
 const DRESSINGS = 4, PLATES = 2; // (no slot for these: they go on from the INJURED and BROKEN PLATE tags, or with U and I)
 const FIX = { bandage: 'KeyU', shield_s: 'KeyI' }, TAP = 0.35; // seconds a finger may rest on a tag and still have tapped it
-const GUNS = ['ar', 'smg', 'sniper', 'pistol'];
+const GUNS = ['ar', 'smg', 'sniper', 'pistol', 'at4'];
 export const THROWN = { frag: 'Frag grenade', smoke: 'Smoke grenade', flash: 'Flashbang' };
 // everything is carried: every gun, the three grenades, the C4 and, always last, a spent case, one key each
-export const SLOTS = 9;
-const SLOT_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus', 'Equal'];
-const ISSUE = { ar: 2, smg: 1, sniper: 1, pistol: 1 }; // the fit each gun is issued in
+export const SLOTS = 10;
+const SLOT_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Minus', 'Equal']; // (0: the crate)
+const ISSUE = { ar: 2, smg: 1, sniper: 1, pistol: 1, at4: 1 }; // the fit each gun is issued in
 const TAKEDOWN = 1.15, STAB = 0.42; // seconds a takedown lasts, and when the knife goes in
 // a man held from behind: how long the seizing takes, how fast he is walked about, how far in front he is; the blow that
 // puts him out: how long it lasts, and when it lands
@@ -184,6 +184,7 @@ export class Player extends Actor {
       C4, COIN,
     ];
   }
+  get tubes() { const h = this.inv.find((x) => x && x.id === 'at4'); return this.res['84'] + (h ? h.mag : 0); } // rounds for the AT4, the one in it among them
   throwCount(id) { return id === 'smoke' ? this.smokes : id === 'flash' ? this.flashes : id === 'c4' ? this.c4s : this.grenades; }
   // Sit down at a bivouac for a few seconds; `done` (the healing and resupply) runs once he is back up.
   startRest(done) {
@@ -440,8 +441,9 @@ export class Player extends Actor {
   // Sat on the side of a boat that he is steering: one hand for the tiller, the other for a gun; both for the gun while he aims it.
   get aboard() { return !!this.riding && !!this.ride && !!this.ride.boat && !this.ride.dead; }
   atHelm(dt, input) {
-    const g = this.game, b = this.ride, s = this.animState, gunAt = (i) => !!this.inv[i - 1] && this.inv[i - 1].kind === 'weapon';
-    SLOT_KEYS.forEach((k, i) => { if (input.hit(k) && i < SLOTS) { if (gunAt(i + 1)) this.select(i + 1); else g.hud.toast('Only guns can be used in the boat', 1.6); } });
+    const g = this.game, b = this.ride, s = this.animState, gunAt = (i) => !!this.inv[i - 1] && this.inv[i - 1].kind === 'weapon' && this.inv[i - 1].id !== 'at4'; // (what comes out at the back of that is no good in a boat)
+    if (this.held() && this.held().id === 'at4') this.select(1);
+    SLOT_KEYS.forEach((k, i) => { if (input.hit(k) && i < SLOTS) { if (gunAt(i + 1)) this.select(i + 1); else g.hud.toast(i === 4 ? 'No AT4 from the boat: the backblast' : 'Only guns can be used in the boat', 1.6); } });
     if (input.wheel) for (let i = this.sel, n = 0; n < SLOTS; n++) { i = (i - 1 + (input.wheel > 0 ? 1 : -1) + SLOTS) % SLOTS + 1; if (gunAt(i)) { this.select(i); break; } }
     const seat = b.mesh.cab.seats[0]; seat.updateWorldMatrix(true, false); seat.localToWorld((this.seatEye || (this.seatEye = new THREE.Vector3())).set(0, 1.1, -0.06)); // (his eyes, wherever the sea has put them)
     this.gunOnly(dt, input); this.stepFlip(dt); const held = this.held(), gun = !!held && held.kind === 'weapon'; if (gun) this.lastGun = this.sel;
@@ -505,7 +507,7 @@ export class Player extends Actor {
   canPlate() { return this.cracked && this.plates > 0 && this.freeHands(); }
   freeHands() { return this.mode === 'ground' && !this.riding && !this.swimming && !this.climb && !this.vault && !this.chute && !this.drag && !this.hostage && !this.finisher && !this.rest && !this.box.on && !this.game.recon.busy && !this.game.hud.mapOpen; }
   // where the magnifier is, for the gun models (in the hands, and in first person)
-  magState() { return { on: this.magOn, flip: this.flip }; }
+  magState() { const h = this.held(); return { on: this.magOn, flip: this.flip, spent: !!h && h.id === 'at4' && h.mag <= 0 }; }
   // the flip of the magnifier, run on: it clicks into place partway through, and is done when the hand is back
   stepFlip(dt) {
     const f = this.flip; if (!f) return;
@@ -1293,7 +1295,7 @@ export class Player extends Actor {
     if (trigger && this.fireCd <= 0 && this.reloadT <= 0 && !this.fragAim) {
       if (held.mag > 0) this.shoot(held, def);
       else if (left > 0) startReload();
-      else if (input.mPressed.l) { g.audio.click(); g.hud.toast('Out of ammo'); }
+      else if (input.mPressed.l) { g.audio.click(); g.hud.toast(def.tube ? 'No rounds left for the AT4' : 'Out of ammo'); }
     } else if (held.mag === 0 && left > 0 && this.reloadT <= 0) startReload();
     // (no spinner for a reload: the hands say it all)
   }
@@ -1474,7 +1476,15 @@ export class Player extends Actor {
     if (this.sel === idx + 1) { this.reloadT = 0; }
   }
 
+  // The AT4, to the dot or the tip of the front sight. It hardly kicks: what would goes out behind him
+  launch(held, def) {
+    const g = this.game, cam = g.camera; held.mag--; this.fireCd = 0.7; this.lastShot = g.time; this.shotWith = held; if (this.fp) g.view.fire(def, held.id);
+    cam.getWorldDirection(_d); this.eye(_t); _o.copy(cam.position).addScaledVector(_d, Math.max(0, _t.sub(cam.position).dot(_d)));
+    g.rockets.fire(this, _o, _p.copy(_d).clone()); buzz([90, 30, 60], { pri: 2 }); if (g.mate) g.mate.execute();
+    this.shakeT = Math.max(this.shakeT, 0.22); this.pitch += 0.012; this.recoilPitch = Math.min(0.2, this.recoilPitch + 0.009); this.recoil = 0.07;
+  }
   shoot(held, def) {
+    if (def.tube) { this.launch(held, def); return; }
     const g = this.game, cam = g.camera;
     held.mag--;
     this.fireCd = Math.max(this.fireCd, -0.02) + 1 / def.rate; // carries the fraction of a frame over, so the rate is true at any frame rate

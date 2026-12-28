@@ -23,8 +23,9 @@ export class Charges {
     if (bike) yield { what: 'bike', v: bike, root: bike.mesh.root, pos: bike.pos };
   }
   // The first thing on a line: { t, point, normal, host } or null
-  cast(o, d, len) {
-    const g = this.g; let best = null; const h = g.physics.raycast(o, d, len, parked); if (h) best = { t: h.t, point: h.point.clone(), normal: h.normal.clone(), host: null };
+  // (solid: what stands in the way, asked in another manner; past: his teammate is not in it)
+  cast(o, d, len, solid = null, past = false) {
+    const g = this.g; let best = null; const h = solid ? solid() : g.physics.raycast(o, d, len, parked); if (h) best = { t: h.t, point: h.point.clone(), normal: h.normal.clone(), host: null };
     for (const q of this.movers()) {
       if (!q.root.parent || !q.root.visible) continue; _a.subVectors(q.pos, o); const along = Math.max(0, Math.min(len, _a.dot(d))); if (_a.addScaledVector(d, -along).lengthSq() > 64) continue;
       q.root.updateWorldMatrix(true, true); ray.set(o, d); ray.near = 0; ray.far = best ? best.t : len;
@@ -34,7 +35,7 @@ export class Charges {
       });
     }
     for (const a of g.actors) {
-      if (a.isPlayer || a.mode !== 'ground' || !a.model.root.visible || a.reserve) continue; const k = a.rayHit(o, d, best ? best.t : len); if (!k) continue;
+      if (a.isPlayer || past && (a.mate || !a.alive) || a.mode !== 'ground' || !a.model.root.visible || a.reserve) continue; const k = a.rayHit(o, d, best ? best.t : len); if (!k) continue;
       const p = o.clone().addScaledVector(d, k.t), n = a.alive ? new THREE.Vector3(p.x - a.pos.x, 0, p.z - a.pos.z).normalize() : new THREE.Vector3(0, 1, 0); if (n.lengthSq() < 0.5) n.copy(d).negate();
       if (a.alive) { p.x = a.pos.x + n.x * 0.2; p.z = a.pos.z + n.z * 0.2; p.y = Math.min(p.y, a.pos.y + (a.flat ? 0.4 : a.crouch ? 1.0 : 1.35)); }
       best = { t: k.t, point: p, normal: n, host: { what: 'man', v: a, obj: a.model.torso, pos: a.pos } };

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { bakeGeometry, roomLit } from './merge.js';
 import { ANY_GLSL, LAY, surfUniforms } from './surface.js';
 import { lodded, withLods } from './lod.js';
+import { TUBE, roundModel, tubeSkin } from './at4.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
@@ -688,6 +689,44 @@ const BUILD = {
     box(mag, 0.04, 0.011, 0.066, 0, -0.0115, 0, P); // floorplate
     return { mag, bolt: slide, sight: [0, SIGHT, PZ(314)], relief: 0.42, butt: 0.7, muzzle: [0, 0, c1 - 0.011], port: [0.02, 0.008, 0.035], R: [0, -0.093, 0.095], L: IDLE, Lg: VERT, magHold: [0, -0.19, 0.1], boltHold: [0.006, -0.005, 0.075], boltTravel: 0.06, integral: true, pistol: true };
   },
+  at4(b, p) { // AT4: a tube of wound glass fibre between two eight-sided rubber bumpers, sights that stand up on its left, the firing mechanism on top
+    const OD = '#575438', OL = '#4a4a30', RED = '#a8231a', RUB = '#222426', WEB = '#23241c', r = TUBE.r, len = TUBE.z1 - TUBE.z0;
+    if (FINE || p) p.add(tubeSkin(FINE)); tube(b, r - 0.0008, r - 0.0008, len, 0, 0, (TUBE.z0 + TUBE.z1) / 2, OD, 20);
+    const oct = (q, turn = Math.PI / 8) => Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4 + turn) * q, Math.sin(i * Math.PI / 4 + turn) * q]);
+    // a bumper: flared out from the tube, a thick lip, the round hole in it (s: which way it faces)
+    const cap = (z, s) => {
+      put(b, new THREE.CylinderGeometry(s > 0 ? 0.112 : r + 0.006, s > 0 ? r + 0.006 : 0.112, 0.06, 8, 1).rotateY(Math.PI / 8).rotateX(Math.PI / 2), RUB, 0, 0, z - s * 0.052);
+      const lip = new THREE.Shape(oct(0.114).map(([x, y]) => new THREE.Vector2(x, y))), hole = new THREE.Path(); hole.absarc(0, 0, 0.063, 0, Math.PI * 2, true); lip.holes.push(hole);
+      const g = new THREE.ExtrudeGeometry(lip, { depth: 0.032, bevelEnabled: true, bevelThickness: 0.007, bevelSize: 0.007, bevelSegments: FINE ? 3 : 1, curveSegments: FINE ? 24 : 10 }); g.translate(0, 0, -0.016); put(b, g, RUB, 0, 0, z);
+      ring(b, 0.064, 0.0045, 0, 0, z + s * 0.021, '#0e0f10', FINE ? 32 : 14); ring(b, r + 0.004, 0.005, 0, 0, z - s * 0.084, RUB, FINE ? 32 : 14);
+      { const g = new THREE.CylinderGeometry(0.0625, 0.0625, 0.22, FINE ? 28 : 12, 1, true).rotateX(Math.PI / 2), I = g.index.array, N = g.attributes.normal.array; for (let i = 0; i < I.length; i += 3) [I[i], I[i + 1]] = [I[i + 1], I[i]]; for (let i = 0; i < N.length; i++) N[i] *= -1; put(b, g, '#1b1c1a', 0, 0, z - s * 0.09); } tube(b, 0.0625, 0.0625, 0.002, 0, 0, z - s * 0.19, '#050505', 16); // (the bore, and the dark further in)
+    };
+    cap(-0.535, -1); cap(0.92, 1);
+    // clamps round it
+    for (const z of [0.262, 0.52]) { tube(b, r + 0.0032, r + 0.0032, 0.024, 0, 0, z, '#26271f', 20); box(b, 0.012, 0.01, 0.026, 0.035, -0.06, z, '#1c1d1b', 0, 0, 0.6); }
+    tube(b, r + 0.0022, r + 0.0022, 0.05, 0, 0, 0.8, OL, 20);
+    // the firing mechanism: a channel along the top, the cocking lever lying in it, the red button at its front end under his thumb
+    box(b, 0.032, 0.018, 0.34, 0.012, r + 0.004, 0.22, OL); box(b, 0.02, 0.012, 0.3, 0.012, r + 0.015, 0.23, '#35362a'); for (const z of [0.1, 0.24, 0.36]) box(b, 0.036, 0.006, 0.014, 0.012, r + 0.014, z, '#22241d');
+    const bolt = new THREE.Group(); box(bolt, 0.012, 0.016, 0.07, 0.03, r + 0.012, 0.195, '#1d1e1c', 0, 0, -0.4); tube(bolt, 0.0065, 0.0065, 0.03, 0.041, r + 0.011, 0.17, '#1d1e1c', 10, 0, 0, Math.PI / 2 - 0.4); // the lever and its knob
+    box(b, 0.034, 0.024, 0.044, 0.01, r + 0.01, 0.05, OL); tube(b, 0.0085, 0.0085, 0.008, 0.01, r + 0.025, 0.045, RED, 14, 0); box(b, 0.007, 0.022, 0.036, -0.0165, r + 0.006, 0.05, RED, 0, 0, 0.35); // trigger, and the safety catch beside it
+    // the sights. Both stand on hinges in a housing on the left shoulder of the tube, their ribbed covers slid back
+    const SX = -0.06, SY = 0.118, house = (z) => { box(b, 0.036, 0.03, 0.1, -0.05, 0.05, z, OL, 0, 0, 0.62); box(b, 0.04, 0.012, 0.062, -0.0585, 0.0625, z + 0.028, '#33382a', 0, 0, 0.62); for (let i = 0; i < 6; i++) box(b, 0.041, 0.0135, 0.003, -0.0585, 0.0625, z + 0.004 + i * 0.0095, '#25281e', 0, 0, 0.62); box(b, 0.03, 0.02, 0.012, SX, 0.069, z - 0.03, '#1b1c1b'); };
+    house(-0.09); house(-0.41);
+    const rz = -0.12, fz = -0.44; for (const sx of [-1, 1]) { box(b, 0.0035, 0.046, 0.0035, SX + sx * 0.0145, SY - 0.018, rz, P); box(b, 0.0032, 0.034, 0.0035, SX + sx * 0.017, SY - 0.017, fz, P); }
+    box(b, 0.0325, 0.0035, 0.0035, SX, SY + 0.0045 + 0.0085, rz, P); box(b, 0.0325, 0.018, 0.003, SX, SY - 0.0245, rz, P); ring(b, 0.0075, 0.0016, SX, SY, rz, P, FINE ? 28 : 12); for (const sx of [-1, 1]) box(b, 0.0075, 0.0025, 0.0025, SX + sx * 0.0115, SY, rz, P); // the rear one: a ring to look through, set in a frame
+    box(b, 0.037, 0.006, 0.0035, SX, SY - 0.034, fz, P); box(b, 0.0024, 0.034, 0.0024, SX, SY - 0.017, fz, P); box(b, 0.0024, 0.0022, 0.0006, SX, SY - 0.0016, fz + 0.0014, '#c9cabd'); // the front one: a post between two others, its tip where the round goes
+    // the shoulder stop folded down, and the grip under the front
+    plate(b, 0.052, [[0.2, -r + 0.004], [0.222, -r + 0.004], [0.214, -r - 0.05], [0.196, -r - 0.062], [0.19, -r - 0.05]], '#24261f'); box(b, 0.056, 0.012, 0.05, 0, -r - 0.004, 0.215, OL);
+    box(b, 0.05, 0.014, 0.09, 0, -r - 0.003, -0.28, OL); // (as thick as his closed hand is hollow)
+    for (const [a, q, l, c] of [[0.08, 0.0355, 0.142, RUB], [0.154, 0.0385, 0.01, '#141516'], [0.0135, 0.0385, 0.007, '#141516']]) put(b, new THREE.CylinderGeometry(q, q, l, FINE ? 28 : 10), c, 0, -r - a, -0.28); for (let i = 0; i < 9; i++) put(b, new THREE.CylinderGeometry(0.0368, 0.0368, 0.005, FINE ? 28 : 10), '#17181a', 0, -r - 0.03 - i * 0.0125, -0.28);
+    // its sling, drawn tight along the right side, a buckle on it
+    const strap = Array.from({ length: 13 }, (_, i) => { const u = i / 12, q = r + 0.004 + 0.016 * Math.sin(u * Math.PI), a = -0.62; return [Math.cos(a) * q, Math.sin(a) * q, 0.09 + u * 0.71]; }); // (it starts behind his hand)
+    for (let i = 0; i < 12; i++) { const [x0, y0, z0] = strap[i], [x1, y1, z1] = strap[i + 1], l = Math.hypot(x1 - x0, y1 - y0, z1 - z0); box(b, 0.003, 0.03, l + 0.002, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, WEB, 0, Math.atan2(Math.hypot(x1 - x0, y1 - y0) * (i < 6 ? 1 : -1), z1 - z0), -0.62); }
+    box(b, 0.007, 0.036, 0.03, 0.0675, -0.048, 0.3, '#121313', 0, 0, -0.62); for (const z of [0.09, 0.8]) box(b, 0.008, 0.034, 0.012, 0.058, -0.0415, z, '#121313', 0, 0, -0.62);
+    // its "magazine": the round, seen by its nose down the bore while it is loaded
+    const mag = new THREE.Group(), rd = roundModel(true); rd.scale.setScalar(ROUND); mag.add(rd); mag.position.z = ROUND_AT;
+    return { mag, bolt, sight: [SX, SY, rz], relief: 0.4, butt: 0.36, muzzle: [0, 0, -0.56], port: [0, 0, 0], R: [0, 0, -0.036], L: [0, -r - 0.085, -0.28], Lg: VERT, magHold: [0, 0, ROUND_AT], boltHold: [0, 0, 0], boltTravel: 0, integral: true, tube: true };
+  },
 };
 
 // The mark's colour, worn down to something that belongs on a gun.
@@ -725,7 +764,7 @@ function at(keys, t, out) {
   for (let j = 1; j < a.length; j++) out[j - 1] = a[j] + (b[j] - a[j]) * k;
   return out;
 }
-const POUCH = [-0.2, -0.52, 0.12];
+const POUCH = [-0.2, -0.52, 0.12], P2 = POUCH;
 const DUMP = [0.06, -0.14, 0.16]; // the dump pouch at the hip, from the magazine pouches: where a part-used magazine is stowed // where fresh magazines come from in first person; a whole body has real pouches
 const VERT = 1; // the grip for something upright, such as a magazine; 0 is under the handguard
 const basis = (x, y, z) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(...x), new THREE.Vector3(...y), new THREE.Vector3(...z)));
@@ -735,6 +774,11 @@ const MAG_GRIP = turned(0.12, 0.15, 0).multiply(basis([0, 0, -1], [1, 0, 0], [0,
 // palm behind and right of the pistol grip, fingers round the front, index finger up by the trigger
 export const PISTOL_GRIP = turned(-0.3, 0, 0).multiply(turned(0, -0.8, 0)).multiply(basis([0, 0, 1], [-1, 0, 0], [0, -1, 0]));
 const FORE_GRIP = turned(0.0, -0.12, 0.25);
+// on a launcher's tube: laid against it from the right (a hand of its own, opened as wide as that is: body.js openHand), the fingers
+// up over the top, just ahead of the firing mechanism; and the left, straight round the grip under its front
+export const TUBE_GRIP = basis([0, -1, 0], [-1, 0, 0], [0, 0, -1]).multiply(turned(0, 0, 0.15));
+const POST_GRIP = basis([0, 0, -1], [1, 0, 0], [0, -1, 0]);
+const ROUND = 1.4, ROUND_AT = -0.178; // the round beside the tube's measures; where it lies in it
 // The pistol is held in one hand, sculpted round it (scripts/sculpt_soldier.mjs pistolHand): here is its wrist, in the gun's own measures.
 // The left hand is away from it (IDLE) but for a reload.
 export const PISTOL_WRIST = new THREE.Vector3(0.016, -0.106, 0.215);
@@ -751,7 +795,7 @@ const SOUNDS = {
   ar: [[0.18, 'magOut'], [0.61, 'magIn'], [0.635, 'seat']], arE: [[0.2, 'magOut'], [0.51, 'magIn'], [0.535, 'seat'], [0.71, 'chBack'], [0.762, 'chFwd']],
   smg: [[0.18, 'magOut'], [0.61, 'magIn']], smgE: [[0.2, 'magOut'], [0.5, 'magIn'], [0.75, 'rackBack'], [0.79, 'rackFwd']],
   sniper: [[0.18, 'magOut'], [0.61, 'magIn']],
-  pistol: [[0.18, 'magOut'], [0.61, 'magIn']], pistolE: [[0.18, 'magOut'], [0.48, 'magIn'], [0.655, 'rackBack'], [0.738, 'rackFwd']], sniperE: [[0.28, 'magOut'], [0.58, 'magIn'], [0.77, 'rackBack'], [0.83, 'rackFwd']],
+  pistol: [[0.18, 'magOut'], [0.61, 'magIn']], at4E: [[0.52, 'magIn'], [0.655, 'seat']], pistolE: [[0.18, 'magOut'], [0.48, 'magIn'], [0.655, 'rackBack'], [0.738, 'rackFwd']], sniperE: [[0.28, 'magOut'], [0.58, 'magIn'], [0.77, 'rackBack'], [0.83, 'rackFwd']],
 };
 export const reloadSounds = (id, empty) => SOUNDS[id + (empty ? 'E' : '')] || [];
 // when the spent magazine leaves the gun, on an empty reload
@@ -919,6 +963,18 @@ export class Gun {
         hidden: [DROP_AT.pistol, 0.3],
       };
     }
+    // The launcher comes down off the shoulder, its mouth up in front of him; a fresh round out of his kit, tail first into it, and
+    // pushed home with the flat of the hand; then back up on the shoulder
+    if (s.tube) {
+      const C = this.tp ? [0.24, -0.34, 0.2, 0.72, 0.34, 0] : [0.12, -0.44, 0.4, 0.64, 0.34, 0], O = this.tp ? 0.3 : 0.08, hold = (z) => M[2] + z - 0.2; // (he has it by the nose, where it is thin)
+      return {
+        gun: [[0, ...Z6], [0.08, 0.05, 0.05, 0.02, 0.1, 0.06, 0], [0.15, O, 0.02, 0.06, 0.3, 0.2, 0], [0.24, ...C], // (out round the shoulder)
+          [0.6, ...C], [0.655, C[0], C[1] - 0.03, C[2] + 0.02, C[3], C[4], 0], [0.69, ...C], [0.78, O, 0.02, 0.06, 0.3, 0.2, 0], [0.86, 0.05, 0.05, 0.02, 0.1, 0.06, 0], [0.94, ...Z6], [1, ...Z6]],
+        mag: [[0, P2[0], P2[1], P2[2] - M[2], -0.5], [0.36, P2[0], P2[1], P2[2] - M[2], -0.5], [0.47, 0, 0.0, -0.74, 0], [0.52, 0, 0, -0.67, 0], [0.6, 0, 0, -0.27, 0], [0.655, 0, 0, 0, 0], [1, 0, 0, 0, 0]],
+        left: [[0, ...fore], [0.12, ...fore], [0.29, P2[0], P2[1], P2[2], 0], [0.36, P2[0], P2[1], P2[2] - 0.2, 0], [0.47, 0, 0, hold(-0.74), 0], [0.52, 0, 0, hold(-0.67), 0], [0.6, 0, 0, hold(-0.27), 0], [0.655, 0, 0, hold(-0.25), 0], [0.69, -0.03, -0.05, hold(-0.36), 0], [0.76, -0.09, -0.17, hold(-0.2), 0.5], [0.86, ...fore], [1, ...fore]],
+        away: [[0, 0], [0.12, 0], [0.29, 1], [0.36, 1], [0.47, 0], [1, 0]], bolt: [[0, 0]], hidden: [0, 0.33],
+      };
+    }
     if (this.id === 'sniper') {
       const off = [POUCH[0] - M[0], POUCH[1] - M[1], POUCH[2] - M[2], 0.4];
       return {
@@ -949,7 +1005,7 @@ export class Gun {
     // how far into cocking over the top of the receiver (first person holds the gun lower and canted for it)
     this.charging = E && this.id === 'ar' && reload >= 0 ? ramp(0.58, 0.68, reload) * (1 - ramp(0.78, 0.9, reload)) : 0;
     this.racking = E && s.pistol && reload >= 0 ? ramp(0.5, 0.6, reload) * (1 - ramp(0.78, 0.92, reload)) : 0; // (his arm then comes in from the side: viewmodel.js)
-    const hand = (x, y, z, g) => { this.left.position.set(x, y, z); if (g <= 1) this.left.quaternion.copy(FORE_GRIP).slerp(MAG_GRIP, g < 0 ? 0 : g); else this.left.quaternion.copy(MAG_GRIP).slerp(s.pistol ? SLIDE_GRIP : CH_GRIP, Math.min(1, g - 1)); };
+    const hand = (x, y, z, g) => { this.left.position.set(x, y, z); if (g <= 1) this.left.quaternion.copy(FORE_GRIP).slerp(s.tube ? POST_GRIP : MAG_GRIP, g < 0 ? 0 : g); else this.left.quaternion.copy(MAG_GRIP).slerp(s.pistol ? SLIDE_GRIP : CH_GRIP, Math.min(1, g - 1)); };
     hand(L[0], L[1], L[2], s.Lg || 0);
     // the magnifier: in line behind the holo or swung away to the side, snapping over on its hinge
     if (this.flipper) {
@@ -958,10 +1014,10 @@ export class Gun {
       this.flipper.rotation.z = f ? ang(!f.to) + (ang(f.to) - ang(!f.to)) * e : ang(!!ms.on);
     }
     this.reloading = reload >= 0 && reload < 0.94;
-    this.right.position.set(...s.R); this.right.quaternion.copy(PISTOL_GRIP);
+    this.right.position.set(...s.R); this.right.quaternion.copy(s.tube ? TUBE_GRIP : PISTOL_GRIP);
     const far = [this.pouch.x - POUCH[0], this.pouch.y - POUCH[1], this.pouch.z - POUCH[2]];
     this.mag.position.copy(this.magPos); this.mag.rotation.x = 0;
-    this.mag.visible = !this.whole || reload >= 0; if (this.whole) this.main.geometry = reload >= 0 ? this.bare : this.whole; // (a guard's gun with its magazine in is one piece, to draw)
+    this.mag.visible = (!this.whole || reload >= 0) && !(s.tube && reload < 0 && this.magState && this.magState.spent); if (this.whole) this.main.geometry = reload >= 0 ? this.bare : this.whole; // (a guard's gun with its magazine in is one piece, to draw)
 
     if (reload >= 0) {
       at(this.tr.gun, reload, gun);
@@ -980,7 +1036,7 @@ export class Gun {
 
     this.bolt.position.set(this.boltPos.x, this.boltPos.y, this.boltPos.z + bolt);
     // turn about the pistol grip, which is where the gun is held
-    const k = this.tp ? 0.25 : 1, t = this.tp ? 0.55 : 1, p = this.pivot, r = this.tmp;
+    const k = this.tp ? s.tube ? 0.8 : 0.25 : 1, t = this.tp && !s.tube ? 0.55 : 1, p = this.pivot, r = this.tmp;
     p.rotation.set(gun[3] * t, gun[4] * t, gun[5] * t);
     r.set(...s.R).applyEuler(p.rotation);
     p.position.set(s.R[0] - r.x + gun[0] * k, s.R[1] - r.y + gun[1] * k, s.R[2] - r.z + gun[2] * k);

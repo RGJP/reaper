@@ -9,7 +9,7 @@ import { shatter } from './debris.js';
 import { hush } from './lod.js';
 import { bare } from './lean.js';
 import { TOP, below } from './hollow.js';
-import { BOWL, LIP } from './craters.js';
+import { BOWL, FRAG, LIP } from './craters.js';
 import { AT, SUMP } from './pit.js';
 import { smoothstep } from './util.js';
 import { vertexMat } from './merge.js';
@@ -135,42 +135,49 @@ export class Wreckage {
     return some;
   }
 
+  // A hand grenade breaks nothing that is built, but going off on bare earth it leaves a small crater
+  scrape(at) {
+    const g = this.g, W = g.world; if (W.isle && !W.isle.near(at, 6)) return; this.safe = this.keep();
+    const N = { p: at.clone().setY(at.y + 0.08), r: 1, edits: [], added: [], fell: [], took: [], put: [], trees: [], ladders: [], lights: [], houses: [], things: [] };
+    this.dent(N, FRAG); if (!N.dent) return; this.keepNote(N); W.stirred++; this.drop(N, N.p, N.r + 0.5);
+  }
+
   // ---------------- the ground itself ----------------
-  dent(N) {
-    const g = this.g, W = g.world, ph = g.physics, p = N.p, y0 = W.heightAt(p.x, p.z), R = BOWL * LIP + 0.6, out = [], box = [p.x - R, p.x + R, y0 - 0.9, y0 + 0.9, p.z - R, p.z + R];
+  dent(N, s = 1) {
+    const g = this.g, W = g.world, ph = g.physics, p = N.p, y0 = W.heightAt(p.x, p.z), B = BOWL * s, R = B * LIP + 0.6, out = [], box = [p.x - R, p.x + R, y0 - 0.9, y0 + 0.9, p.z - R, p.z + R];
     if (Math.abs(p.y - 0.15 - y0) > 0.18 || W.floorAt(p.x, p.z, p.y) !== y0 || W.below(p) || W.depthAt(p.x, p.z) > -0.1 || W.houses.some((h) => p.x > h.minX && p.x < h.maxX && p.z > h.minZ && p.z < h.maxZ && y0 < (h.top ?? 1e9) && y0 > h.y0 - 3)) return;
     // What stands on the ground holds it: nothing is left hanging over a hole. Trees in the middle of it go.
-    for (const c of [...ph.query(box[0], box[4], box[1], box[5])]) if (c.alive && c.type === 'cyl' && c.kind === 'tree' && c.maxY - c.minY > 1.5 && Math.hypot(c.x - p.x, c.z - p.z) < BOWL * 0.85 + c.r && c.minY < p.y + 1 && c.maxY > p.y - 1.5) this.tree(N, c);
+    if (s === 1) for (const c of [...ph.query(box[0], box[4], box[1], box[5])]) if (c.alive && c.type === 'cyl' && c.kind === 'tree' && c.maxY - c.minY > 1.5 && Math.hypot(c.x - p.x, c.z - p.z) < BOWL * 0.85 + c.r && c.minY < p.y + 1 && c.maxY > p.y - 1.5) this.tree(N, c);
     const trunks = []; for (const c of ph.query(box[0], box[4], box[1], box[5])) {
       if (!c.alive || c.body || c.kind === 'vehicle' || c.minY > box[3] || c.maxY < box[2]) continue; if (c.type === 'cyl') { out.push([c.x, c.x, c.z, c.z, c.r]); if (c.kind === 'tree') trunks.push(c); } else out.push([c.minX, c.maxX, c.minZ, c.maxZ, c.type === 'rock' ? -0.12 * (c.maxX - c.minX) : 0]);
     }
-    const F = this.footing(p, y0); if (F.slab) return; out.push(...F.out);
+    const F = this.footing(p, y0, s); if (F.slab) return; out.push(...F.out);
     for (const k of this.safe) if (Math.abs(k.y - y0) < 2 && Math.hypot(k.x - p.x, k.z - p.z) < R + k.r) out.push([k.x, k.x, k.z, k.z, k.r]);
     const among = (l) => (x, z) => { let m = 1; for (const q of l) { const d = Math.hypot(Math.max(q[0] - x, 0, x - q[1]), Math.max(q[2] - z, 0, z - q[3])) - q[4]; if (d < 0.8) m = Math.min(m, smoothstep(0.1, 0.8, d)); if (m <= 0) return 0; } return W.floorAt(x, z, y0) !== W.heightAt(x, z) ? 0 : m; }, open = among(out); open.within = (x, z, s) => among(out.filter((q) => q[0] - q[4] - 0.8 < x + s && q[1] + q[4] + 0.8 > x && q[2] - q[4] - 0.8 < z + s && q[3] + q[4] + 0.8 > z)); // (within: the same for one square of the land)
     if (open(p.x, p.z) < 0.2) return;
     const low = Math.max(SEA + 0.12, ...W.lakes.filter((l) => !l.sunk && W.lakeDist(l, p.x, p.z) < l.r * 1.12 + 5).map((l) => l.level + 0.1)); // (never down to the water)
-    const D = (N.dent = { note: W.craters.dig(p, open, low), grass: [], sown: [], lays: [] }); N.r = Math.max(N.r, D.note.r);
+    const D = (N.dent = { note: W.craters.dig(p, open, low, s), grass: [], sown: [], lays: [] }); N.r = Math.max(N.r, D.note.r);
     // what grew there, and the small things lying about
-    const maps = [W.grass, ...(W.under || [])], w = W.grassW, cs = W.grassCs, half = (w - 1) * cs / 2, r = BOWL + 2.3;
+    const maps = [W.grass, ...(W.under || [])], w = W.grassW, cs = W.grassCs, half = (w - 1) * cs / 2, r = s < 1 ? 1.8 : BOWL + 2.3;
     for (let j = Math.max(0, Math.ceil((p.z - r + half) / cs)); j <= Math.min(w - 1, Math.floor((p.z + r + half) / cs)); j++) for (let i = Math.max(0, Math.ceil((p.x - r + half) / cs)); i <= Math.min(w - 1, Math.floor((p.x + r + half) / cs)); i++) {
       if (Math.hypot(i * cs - half - p.x, j * cs - half - p.z) > r) continue; const at = (j * w + i) * 4; D.grass.push([at, maps.map((m) => m.gTex.image.data[at + 3])]);
     }
     this.mow(D.grass, true);
-    const near = (x, z) => Math.hypot(x - p.x, z - p.z) < BOWL * 1.06 && open(x, z) > 0.4, T = { es: [], leaves: [] }, M = new THREE.Matrix4();
+    const near = (x, z) => Math.hypot(x - p.x, z - p.z) < B * 1.06 && open(x, z) > 0.4, T = { es: [], leaves: [] }, M = new THREE.Matrix4();
     for (const G of W.groves) for (const e of G.entries) if (e.m !== NOWHERE && near(e.x, e.z) && !trunks.some((c) => Math.hypot(c.x - e.x, c.z - e.z) < 0.4)) { T.es.push([e, e.m]); e.m = NOWHERE; e.block.put(e, NOWHERE); W.todo = W.todo || []; if (!W.todo.includes(G)) W.todo.push(G); for (let x = -1; x <= 1; x++) for (let z = -1; z <= 1; z++) { const k = ph._key(Math.floor(e.x / 8) + x, Math.floor(e.z / 8) + z), a = ph.leaves.get(k); if (a) for (let i = a.length - 1; i >= 0; i--) if (Math.hypot(a[i].x - e.x, a[i].z - e.z) < 0.5) T.leaves.push([k, a.splice(i, 1)[0]]); } }
     if (T.es.length) N.trees.push(T);
     for (const c of W.culled) {
       const m = c.obj; if (Math.hypot(c.x - p.x, c.z - p.z) > c.r + R + 20) continue;
-      if (m.isInstancedMesh && !m.position.lengthSq()) { const s = (m.geometry.boundingSphere || (m.geometry.computeBoundingSphere(), m.geometry.boundingSphere)).radius, A = m.instanceMatrix.array; for (let i = 0; i < m.count; i++) { const o = i * 16; if (Math.abs(A[o + 13] - y0) > 2.5 || !near(A[o + 12], A[o + 14]) || s * Math.hypot(A[o], A[o + 1], A[o + 2]) > 1.7) continue; m.getMatrixAt(i, M); if (!A[o + 15] || !M.determinant()) continue; D.sown.push([m, i, M.clone()]); m.setMatrixAt(i, NOWHERE); m.instanceMatrix.needsUpdate = true; } }
-      else if (m.isMesh && m.renderOrder === 21 && m.geometry.index && !m.geometry.userData.cut && !m.position.lengthSq()) this.unlay(D, m, p); // (gravel, tracks and dirt laid over the ground)
+      if (m.isInstancedMesh && !m.position.lengthSq()) { const wide = (m.geometry.boundingSphere || (m.geometry.computeBoundingSphere(), m.geometry.boundingSphere)).radius, A = m.instanceMatrix.array; for (let i = 0; i < m.count; i++) { const o = i * 16; if (Math.abs(A[o + 13] - y0) > 2.5 || !near(A[o + 12], A[o + 14]) || wide * Math.hypot(A[o], A[o + 1], A[o + 2]) > (s < 1 ? 1.2 : 1.7)) continue; m.getMatrixAt(i, M); if (!A[o + 15] || !M.determinant()) continue; D.sown.push([m, i, M.clone()]); m.setMatrixAt(i, NOWHERE); m.instanceMatrix.needsUpdate = true; } }
+      else if (m.isMesh && m.renderOrder === 21 && m.geometry.index && !m.geometry.userData.cut && !m.position.lengthSq()) this.unlay(D, m, p, B * 1.25); // (gravel, tracks and dirt laid over the ground)
     }
     for (const v of g.campaign.vehicles) if (v.car && !v.dead && v.parked && Math.hypot(v.pos.x - p.x, v.pos.z - p.z) < 8) { const y = W.floorAt(v.pos.x, v.pos.z, v.pos.y); if (Math.abs(y - v.pos.y) < 0.8) { v.pos.y = y; v.settle = 1; } }
-    for (let i = 0; i < 3; i++) g.effects.burst(p.clone().setY(y0 + 0.3), null, [0x4a3626, 0x5d4732, 0x3a2b1f][i], 12, 5 + i * 2); // (earth thrown up)
+    for (let i = 0; i < 3; i++) g.effects.burst(p.clone().setY(y0 + 0.3), null, [0x4a3626, 0x5d4732, 0x3a2b1f][i], s < 1 ? 7 : 12, s < 1 ? 3 + i : 5 + i * 2); // (earth thrown up)
   }
   // What is built on the ground round p, as boxes a hole has to keep clear of; and whether p itself is on a slab or a floor
-  footing(p, y0) {
+  footing(p, y0, s = 1) {
     { const x = AT.x + SUMP[0], z = AT.z + SUMP[1], r = SUMP[2] * 1.22, d = Math.hypot(p.x - x, p.z - z); if (d < r + 0.8) return { slab: true, out: [] }; if (d < 14) this.pool = [x, x, z, z, r]; else this.pool = null; } // (the red water on the floor of the mine is a sheet: it stays whole)
-    const R = BOWL * LIP + 0.6, box = [p.x - R, p.x + R, y0 - 0.9, y0 + 0.9, p.z - R, p.z + R], out = []; let slab = false; this.each(box, (mesh, i, b) => {
+    const R = BOWL * s * LIP + 0.6, box = [p.x - R, p.x + R, y0 - 0.9, y0 + 0.9, p.z - R, p.z + R], out = []; let slab = false; this.each(box, (mesh, i, b) => {
       if (b[2] > y0 + 0.35 || b[3] < y0 - 0.3 || slab) return; const on = p.x > b[0] && p.x < b[1] && p.z > b[4] && p.z < b[5];
       if (this.square(mesh, i, b)) { if (on) { if (b[3] > y0 - 0.02) slab = true; return; } out.push([b[0], b[1], b[4], b[5], 0]); return; }
       if (Math.min(b[1] - b[0], b[5] - b[4]) < 1 && !on) { out.push([b[0], b[1], b[4], b[5], 0]); return; }
@@ -180,8 +187,8 @@ export class Wreckage {
     if (this.pool) out.push(this.pool); return { slab, out };
   }
   mow(list, off) { const W = this.g.world; [W.grass, ...(W.under || [])].forEach((m, n) => { const t = m.gTex; for (const [at, was] of list) { t.image.data[at + 3] = off ? 0 : was[n]; t.addUpdateRange(at, 4); } if (list.length) t.needsUpdate = true; }); }
-  unlay(D, m, p) {
-    const geo = m.geometry, I = geo.index.array, P = bare(geo.attributes.position), r = BOWL * 1.25;
+  unlay(D, m, p, r) {
+    const geo = m.geometry, I = geo.index.array, P = bare(geo.attributes.position);
     for (let k = 0; k < I.length; k += 3) { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let a = 0; a < 3; a++) { const x = P.getX(I[k + a]), z = P.getZ(I[k + a]); if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; } if (I[k] === I[k + 1] || Math.hypot(Math.max(x0 - p.x, 0, p.x - x1), Math.max(z0 - p.z, 0, p.z - z1)) > r) continue; D.lays.push([geo, k, I.slice(k, k + 3)]); I.fill(I[k], k, k + 3); geo.index.addUpdateRange(k, 3); geo.index.needsUpdate = true; }
   }
   fillIn(N) {

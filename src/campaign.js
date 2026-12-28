@@ -1166,7 +1166,7 @@ export class Campaign {
         f.m.removeFromParent(); this.frags.splice(i, 1); this.dropOrb(f);
         if (f.coin || f.wet && f.kind && f.kind !== 'frag') continue; // (the men's own have no kind)
         if (f.wet) { p.y = Math.max(p.y, lv); g.effects.waterspout(p, 0.4); g.audio.splash(p, 1); this.explode(p.clone(), 7, 170, f.enemy ? null : g.player); }
-        else if (f.kind === 'smoke') this.smoke(p.clone()); else if (f.kind === 'flash') this.flash(p.clone()); else this.explode(p.clone(), 8, 170, f.enemy ? null : g.player);
+        else if (f.kind === 'smoke') this.smoke(p.clone()); else if (f.kind === 'flash') this.flash(p.clone()); else { g.wreckage.scrape(p); this.explode(p.clone(), 8, 170, f.enemy ? null : g.player); }
       }
     }
     for (let i = this.charges.length - 1; i >= 0; i--) {

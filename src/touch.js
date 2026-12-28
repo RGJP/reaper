@@ -7,7 +7,7 @@ import { WEAPONS } from './weapons.js';
 import { BOOM } from './airsupport.js';
 export const TOUCH = document.documentElement.classList.contains('touch');
 
-const SLOT_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus', 'Equal'];
+const SLOT_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Minus', 'Equal'];
 
 // What the keyboard prompts read as on a touch screen.
 const NAMES = {

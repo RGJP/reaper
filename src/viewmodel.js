@@ -6,7 +6,7 @@ import { watch } from './lod.js';
 import { PHONE, detail } from './perf.js';
 import { DIRECT, SHINE } from './look.js';
 import { GLASS_LIGHT, Gun, HOLO_ON, PISTOL_WRIST, RETICLE_NV } from './guns.js';
-import { WRIST, clothMaterial, handGeometry, sleeveGeometry, soldierMaterial, viewArms } from './body.js';
+import { WRIST, clothMaterial, handGeometry, openHand, sleeveGeometry, soldierMaterial, viewArms } from './body.js';
 import { PLAYER_OUTFIT } from './character.js';
 import { hasPart } from './sculpted.js';
 import { clamp } from './util.js';
@@ -195,6 +195,7 @@ export class ViewModel {
   }
 
   fire(def, id) {
+    if (def.tube) { this.kickV += 1.1; this.flameT = 0; return; } // (no brass; its fire is out in the world: at4.js)
     this.kickV += 1.5 + def.recoil * 0.55;
     const quiet = this.g.player.suppressed;
     this.flameT = quiet ? 0 : 0.035; // suppressed (all the player's guns): no flame at the muzzle
@@ -262,15 +263,16 @@ export class ViewModel {
     // arms
     for (let i = 0; i < 2; i++) {
       const h = this.hands[i], anchor = i ? gun.right : gun.left, first = h.fresh;
-      const grip = i && s.pistol && this.grip; h.hand.geometry = grip || h.geo;
+      const grip = i && s.pistol && this.grip; const wide = i && s.tube && this.grip ? this.wide || (this.wide = openHand(0.0675, 1, 0.62)) : null; h.hand.geometry = grip || wide || h.geo;
       anchor.getWorldPosition(h.hand.position); anchor.getWorldQuaternion(_q);
       if (h.fresh) { h.hand.quaternion.copy(_q); h.fresh = false; } else h.hand.quaternion.slerp(_q, 1 - Math.exp(-22 * dt));
-      if (grip) h.hand.quaternion.copy(_q);
-      _a.set(i ? -WRIST[0] : WRIST[0], WRIST[1], WRIST[2]).applyQuaternion(h.hand.quaternion).add(h.hand.position); // wrist
+      if (grip || s.tube) h.hand.quaternion.copy(_q);
+      _a.set(i ? -WRIST[0] : WRIST[0], WRIST[1], WRIST[2]); if (wide) _a.copy(wide.userData.wrist); _a.applyQuaternion(h.hand.quaternion).add(h.hand.position); // wrist
       if (grip) { gun.pivot.getWorldPosition(h.hand.position); gun.pivot.getWorldQuaternion(h.hand.quaternion); _a.copy(PISTOL_WRIST).applyQuaternion(h.hand.quaternion).add(h.hand.position); }
       if (s.pistol) _b.set(i ? 0.15 : -0.17, -0.34, i ? -0.02 : -0.17); // the arm out in front for a pistol
       else _b.set(i ? 0.27 : -0.3, -0.44, i ? 0.02 : -0.12); // elbows down and out, ahead of the eye: a forearm never sweeps through the view
       if (s.pistol && !i && gun.racking) _b.lerp(_d.set(-0.52, -0.3, -0.24), gun.racking); // (and out to the side to work its slide, or it would hide the gun)
+      if (s.tube && !i && gun.reloading) _b.lerp(_d.set(-0.3, -0.6, -0.42), work); // (reaching out to its mouth)
       _c.copy(_a).sub(_b); const len = Math.max(0.28, _c.length()); _c.normalize();
       if (!h.cuff) { // (never stretched: past the elbow the sleeve goes on, out of sight)
         // the back of the forearm goes round with the back of the hand, and never flips over where the two are nearly in line

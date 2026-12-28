@@ -6,7 +6,8 @@ import * as THREE from 'three';
 import { clamp, smoothstep } from './util.js';
 
 const F = 8, N1 = F + 1, NN = N1 * N1;   // small squares along a side of a large one
-export const BOWL = 2.9, LIP = 1.75;     // metres from its middle to its edge; and how many times that far what was thrown out lies
+export const BOWL = 2.9, LIP = 1.75;     // metres from its middle to its edge (a charge's; a hand grenade's is FRAG of that); and how many times that far what was thrown out lies
+export const FRAG = 0.34;
 const DEEP = 0.95, RISE = 0.2, MOST = 1.35; // how deep, how high its lip, and the most that several on one spot can dig
 const SOIL = [0.088, 0.062, 0.042];
 const spin = (n) => { const s = Math.sin(n * 91.7 + 11.3) * 24634.6345; return s - Math.floor(s); };
@@ -25,8 +26,9 @@ export class Craters {
   }
 
   // p: where; open(x, z): how freely the ground can give there, 0 (something stands on it) to 1. Returns the note to undo it by.
-  dig(p, open, low) {
-    const { W, W1, CS, HALF } = this, R = BOWL * LIP * 1.12, seed = p.x * 3.1 + p.z * 1.7, note = { p, seed, cells: [], keys: [], mesh: null, r: R };
+  // (s: how large, 1 for a charge)
+  dig(p, open, low, s = 1) {
+    const { W, W1, CS, HALF } = this, B = BOWL * s, deep = DEEP * (s < 1 ? s * 0.75 : 1), rise = RISE * (s < 1 ? s * 0.8 : 1), most = s < 1 ? 0.5 : MOST, lumpy = Math.min(1, s * 1.5), R = B * LIP * 1.12, seed = p.x * 3.1 + p.z * 1.7, note = { p, seed, cells: [], keys: [], mesh: null, r: R };
     const x0 = Math.floor((p.x - R + HALF) / CS), x1 = Math.floor((p.x + R + HALF) / CS), z0 = Math.floor((p.z - R + HALF) / CS), z1 = Math.floor((p.z + R + HALF) / CS), touched = new Set();
     for (let iz = Math.max(0, z0); iz <= Math.min(W1 - 2, z1); iz++) for (let ix = Math.max(0, x0); ix <= Math.min(W1 - 2, x1); ix++) {
       const X = ix * CS - HALF, Z = iz * CS - HALF; if (Math.hypot(Math.max(X - p.x, 0, p.x - X - CS), Math.max(Z - p.z, 0, p.z - Z - CS)) >= R) continue;
@@ -35,18 +37,18 @@ export class Craters {
       note.cells.push([key, was]); touched.add(q.of); const give = open.within ? open.within(X, Z, CS) : open;
       for (let k = 0; k < NN; k++) {
         const x = X + (k % N1) / F * CS, z = Z + Math.floor(k / N1) / F * CS, dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz), a = Math.atan2(dz, dx);
-        const ray = rough(Math.cos(a) * 2.2 + seed, Math.sin(a) * 2.2 - seed), fine = rough(x * 1.7, z * 1.7), u = d / (BOWL * (1 + 0.1 * ray)); if (u >= LIP) continue;
+        const ray = rough(Math.cos(a) * 2.2 + seed, Math.sin(a) * 2.2 - seed), fine = rough(x * 1.7, z * 1.7), u = d / (B * (1 + 0.1 * ray)); if (u >= LIP) continue;
         const free = give(x, z); if (free <= 0) continue; const out = Math.max(0, (LIP - u) / (LIP - 1));
         // a bowl, a lip thrown up round it, and lumps
-        let y = u < 1 ? (RISE + DEEP) * u ** 2.3 - DEEP : RISE * out * out * (1 + 0.5 * ray); y += (fine * 0.05 + rough(x * 3.6, z * 3.6) * 0.03) * Math.min(1, out * 1.5);
-        const h = q.h[k] + y * free; q.h[k] = Math.min(Math.max(h, q.h0[k] - MOST, Math.min(q.h0[k], low)), q.h0[k] + 0.4);
+        let y = u < 1 ? (rise + deep) * u ** 2.3 - deep : rise * out * out * (1 + 0.5 * ray); y += (fine * 0.05 + rough(x * 3.6, z * 3.6) * 0.03) * Math.min(1, out * 1.5) * lumpy;
+        const h = q.h[k] + y * free; q.h[k] = Math.min(Math.max(h, Math.min(q.h[k], q.h0[k] - most), Math.min(q.h0[k], low)), q.h0[k] + 0.4); // (a grenade does not dig a charge's hole any deeper)
         // bare earth, flung out in streaks; burnt black in the middle
         q.soil[k] = Math.max(q.soil[k], free * clamp(u < 1.05 ? 1 : out * (1.5 + 1.6 * ray) + fine * 0.25 * out, 0, 1)); q.burnt[k] = Math.max(q.burnt[k], free * clamp(smoothstep(0.75, 0.1, u) * 0.75 + smoothstep(1.5, 0.8, u) * 0.35 * (0.6 + ray), 0, 0.85));
       }
       if (!was) this.cells.set(key, q);
     }
     // (lumps of it lying about: how many, and where, is settled now)
-    note.lumps = []; for (let i = 0; i < 26; i++) { const a = spin(seed + i) * 6.283, d = BOWL * (i < 6 ? 0.25 + spin(seed + i * 3.3) * 0.6 : 0.95 + spin(seed + i * 5.1) ** 1.4 * 0.85), x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d; if (open(x, z) > 0.85) note.lumps.push([x, z, 0.05 + spin(seed + i * 7.7) ** 2 * 0.13, i]); }
+    note.lumps = []; for (let i = 0; i < 26 * Math.min(1, s * 1.2); i++) { const a = spin(seed + i) * 6.283, d = B * (i < 6 ? 0.25 + spin(seed + i * 3.3) * 0.6 : 0.95 + spin(seed + i * 5.1) ** 1.4 * 0.85), x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d; if (open(x, z) > 0.85) note.lumps.push([x, z, (0.05 + spin(seed + i * 7.7) ** 2 * 0.13) * (s < 1 ? 0.55 : 1), i]); }
     W.dents = this.cells.size ? this.cells : null; this.holes(note.keys); touched.add(note); for (const n of touched) this.lay(n); return note;
   }
   undo(note, bare = false) {
