@@ -135,7 +135,7 @@ export class Soldier extends Actor {
   }
   // at night the rifle's weapon light is on
   torch() {
-    const night = this.game.world.dim(this.pos, this.game);
+    const night = this.game.world.dark(this.pos, this.game);
     if (!night && !this.lamp) return;
     if (night && this.gun && this.lampOn !== this.gun) {
       if (this.lamp) dropBeam(this.lamp);
@@ -163,13 +163,13 @@ export class Soldier extends Actor {
       // Men on watch look along the ground, not at the sky: somebody up there, on a canopy or in a helicopter, is only made
       // out low down and close by. Unless he is shooting, or they are in a fight with him already.
       const above = aloft && !fight && !recent && g.time - pl.lastShot > 3;
-      let maxD = this.R.sight * this.prof.sight * keen * (fight ? 1.6 : this.calm ? 1 : 1.25) * (g.wx ? g.wx.sight : 1) * (g.world.dim(pl.pos, g) && !pl.lit && !this.beams(dx, dz, d) ? 0.42 : 1); // in the dark, unless caught in the torch beam
+      let maxD = this.R.sight * this.prof.sight * keen * (fight ? 1.6 : this.calm ? 1 : 1.25) * (g.wx ? g.wx.sight : 1) * (g.world.dark(pl.pos, g) && !pl.lit && !this.beams(dx, dz, d) ? 0.42 : 1); // in the dark, unless caught in the torch beam
       // lying in long grass a man all but disappears, as long as he keeps still
       const sp0 = Math.hypot(pl.vel.x, pl.vel.z), grass = pl.riding ? 0 : g.world.grassAt(pl.pos.x, pl.pos.z) * (sp0 > 0.4 ? 0.5 : 1);
       if (above) maxD *= pl.riding ? 0.75 : 0.4; else if (pl.riding) maxD = Math.max(maxD, 85); else if (pl.flat) maxD *= 0.4 * (1 - grass * 0.5); else if (pl.crouch) maxD *= 0.68 * (1 - grass * 0.2);
       // A few steps off there is no missing him, dark or not, on any difficulty: within `close` metres and anywhere in
       // front (the corner of the eye too) he is made out in a second or so. Low and still shortens it, long grass more.
-      const close = pl.riding || aloft ? 0 : (g.world.dim(pl.pos, g) && !pl.lit ? 8 : 12) * (pl.flat ? 0.5 * (1 - grass * 0.6) : pl.crouch ? 0.82 * (1 - grass * 0.25) : 1);
+      const close = pl.riding || aloft ? 0 : (g.world.dark(pl.pos, g) && !pl.lit ? 8 : 12) * (pl.flat ? 0.5 * (1 - grass * 0.6) : pl.crouch ? 0.82 * (1 - grass * 0.25) : 1);
       maxD = Math.max(maxD, close);
       if (recent) maxD = 170;
       // a rifle is not much use past a hundred-odd metres: only a marksman with a scope keeps a man in sight, and
@@ -222,7 +222,7 @@ export class Soldier extends Actor {
   crateMoved(pl, since) {
     const g = this.game, B = pl.box, dx = pl.pos.x - this.pos.x, dz = pl.pos.z - this.pos.z, d = Math.hypot(dx, dz), hunt = this.state === 'combat' || this.state === 'search'; this.odd = Math.max(0, (this.odd || 0) - (B.moving ? 0 : 0.12 * since));
     if (!B.moving || this.foe || Math.abs(pl.pos.y - this.pos.y) > 14) return;
-    const dark = g.world.dim(pl.pos, g) && !pl.lit && !this.beams(dx, dz, d), far = Math.min(this.marksman ? 110 : 75, this.R.sight * this.prof.sight * (g.wx ? g.wx.sight : 1) * (dark ? 0.42 : 1) * (this.calm ? 0.75 : 1));
+    const dark = g.world.dark(pl.pos, g) && !pl.lit && !this.beams(dx, dz, d), far = Math.min(this.marksman ? 110 : 75, this.R.sight * this.prof.sight * (g.wx ? g.wx.sight : 1) * (dark ? 0.42 : 1) * (this.calm ? 0.75 : 1));
     if (d > Math.max(far, 6) || d > 2.4 && Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw)) > (this.calm ? 1 : 1.35) || this.exposure(pl) < GLIMPSE) return; // (within a couple of steps he hears it scrape)
     this.odd += (0.55 + 2 * Math.max(0, 1 - d / Math.max(far, 6)) ** 1.5) * this.prof.notice * this.prof.keen * since;
     if (this.odd < (this.crate ? 0.75 : 0.5)) return;
@@ -323,7 +323,7 @@ export class Soldier extends Actor {
     const E = this.game.effects, L = E.prints, t = this.game.time;
     if (!L || !L.length || t < (this.trackT || 0)) return;
     this.trackT = t + 0.6 + this.rng() * 0.4; // a look round now and then, not every frame
-    const night = this.game.world.dim(this.pos, this.game), reach = night ? (this.lamp && this.lamp.visible ? 7 : 3.5) : 9 * this.prof.keen;
+    const night = this.game.world.dark(this.pos, this.game), reach = night ? (this.lamp && this.lamp.visible ? 7 : 3.5) : 9 * this.prof.keen;
     let hit = null;
     for (const p of L) {
       if (p.seen || p.t > 150) continue;
@@ -341,13 +341,15 @@ export class Soldier extends Actor {
     this.searchAlone(_c.set(end.x, end.y, end.z), 30 + this.rng() * 15, 8);
     this.group.waryUntil = Math.max(this.group.waryUntil, t + 120);
   }
+  // what lies on the ground out there he makes out from as far off as by day only if there is light on it, his own or any other
+  makesOut(p, dx, dz, d, far) { const g = this.game; return d < far * 0.42 || !g.world.dark(p, g) || this.beams(dx, dz, d) || g.campaign.lamps.shone(p, 0.35); }
   lookForBodies() {
     // blood on the ground where somebody fell, even with no body left beside it
     const E = this.game.effects;
     for (const p of E.poolList) {
       if (p.seen || p.r < 0.3) continue;
       const dx = p.x - this.pos.x, dz = p.z - this.pos.z, d = Math.hypot(dx, dz);
-      if (d > 14 * this.prof.keen || Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw)) > 0.9) continue;
+      if (d > 14 * this.prof.keen || Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw)) > 0.9 || !this.makesOut(p, dx, dz, d, 14 * this.prof.keen)) continue;
       this.eye(_e);
       if (!this.lineTo(_c.set(p.x, p.y + 0.1, p.z))) continue;
       if (this.game.campaign.bodies.some((b) => b.mode === 'dead' && !b.dragged && b.deadT < b.corpseTime && Math.hypot(b.pos.x - p.x, b.pos.z - p.z) < 3)) continue; // the body is right there: that is what he will notice
@@ -360,7 +362,7 @@ export class Soldier extends Actor {
     for (const b of this.game.campaign.bodies) {
       if (b.found || b.mode !== 'dead' || b.deadT > b.corpseTime || b.dragged) continue;
       const dx = b.pos.x - this.pos.x, dz = b.pos.z - this.pos.z, d = Math.hypot(dx, dz);
-      if (d > 26 * this.prof.keen || Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw)) > 1.1) continue;
+      if (d > 26 * this.prof.keen || Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw)) > 1.1 || !this.makesOut(b.pos, dx, dz, d, 26 * this.prof.keen)) continue;
       this.eye(_e);
       if (!this.lineTo(_c.set(b.pos.x, b.pos.y + 0.4, b.pos.z))) continue;
       b.found = true;

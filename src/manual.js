@@ -14,6 +14,8 @@ const MANUAL = [
     ['lure a guard away from the others with a bullet casing. You never run out', 'Last slot, hold FIRE', '9, hold LMB'],
     ['drag a body out of sight before somebody finds it', 'GRAB', 'G'],
     ['shoot out any light, and work in the dark: floodlights, searchlights, ceiling lights, headlights, the torch on a rifle'],
+    ['be seen from much further off at night in any light: a lit room, a floodlight, a fire, headlights, a torch. Put the lamps out before you go in'],
+    ['leave a body in the dark: a guard has to come much closer to notice it there'],
     ['cut the power of a whole base at its generator: no lights, and no alarm, until they switch it back on', 'Hold USE', 'Hold E'],
     ['shoot the generator to pieces, so nobody can switch it back on'],
     ['shoot the alarm post, the mast with the red light: no siren, no reinforcements'],

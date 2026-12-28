@@ -127,10 +127,16 @@ export class Rooms {
   // how much daylight reaches this place in at the doors and windows, 0 to 1 (at noon)
   spill(p) { const h = this.w.houses[this.find(p)]; let s = 0; if (h) for (const o of h.open || []) s += o.area / (o.area * 0.6 + (o.x - p.x) ** 2 + (o.z - p.z) ** 2); return Math.min(1, s); }
   // how brightly a man standing here is lit by the room, about 0 to 1 (for the gun in first person); 0 outdoors
-  at(p) {
-    const r = this.find(p); if (r < 0) return 0; const D = this.data, o = r * W * 4; let s = 0;
+  at(p) { const r = this.find(p); return r < 0 ? 0 : Math.min(1, this.burning(p, r) * (this.w.houses[r].deep ? roomU.uLampLow : roomU.uLampOn).value); }
+  // is he plain to see by the lamps of the room he is in, for the guards: whatever the player's own goggles make of it.
+  shines(p) { const r = this.find(p); return r >= 0 && this.burning(p, r) > 0.06; }
+  // a room that has lamps, and not one of them burning
+  out(p) { const r = this.find(p); if (r < 0) return false; const D = this.data, o = r * W * 4, n = D[o + 6]; if (!n) return false; for (let i = 0; i < n; i++) if (D[o + (3 + i) * 4 + 3]) return false; return true; }
+  // what the lamps that still burn in that room throw on him; none on its roof
+  burning(p, r) {
+    const D = this.data, o = r * W * 4; let s = 0; if (p.y > this.w.houses[r].top - 1) return 0;
     if (D[o + 7] > 0) for (let i = 0; i < D[o + 6]; i++) { const q = o + (3 + i) * 4; s += Math.abs(D[q + 3]) / (0.7 + (D[q] - p.x) ** 2 + (D[q + 1] - p.y - 1.4) ** 2 + (D[q + 2] - p.z) ** 2); }
-    return Math.min(1, s * (this.w.houses[r].deep ? roomU.uLampLow : roomU.uLampOn).value * 1.5);
+    return s * 1.5;
   }
   update(dt, g) {
     // who is near enough for his shadow to be seen

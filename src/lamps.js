@@ -3,9 +3,9 @@
 // guards see you as well as by day.
 import * as THREE from 'three';
 import { SHINE } from './look.js';
-import { airs, beam, clipBeam } from './torch.js';
+import { airs, beam, beamed, clipBeam } from './torch.js';
 import { seeThrough } from './physics.js';
-const _a = new THREE.Vector3(), _b = new THREE.Vector3();
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), FIRE = 6; // metres
 
 let glowTex = null;
 export function glow() {
@@ -68,10 +68,11 @@ const glareMat = () => new THREE.ShaderMaterial({ ...add,
 #include <finish_light>
  }` });
 
-// whether a lamp's light gets to the player where he is: not under the deck it stands on, nor indoors, nor behind a wall
-export function falls(g, l) {
-  const P = g.player; if (P.pos.y > l.y) return false; _a.set(l.x, l.y, l.z); _b.set(P.pos.x - l.x, P.pos.y + (P.prone ? 0.3 : P.crouch ? 0.8 : 1.2) - l.y, P.pos.z - l.z); const d = _b.length(); _b.divideScalar(d);
-  const h = g.physics.raycast(_a, _b, d, seeThrough); return !h || h.t > d - (P.riding ? 2.5 : 0.6);
+// whether a lamp's light gets to the player where he is (or to somebody at p, h: how high the middle of him is, near: how much of what is round him does not count): not under the deck it stands on, nor indoors, nor behind a wall
+const mid = (P) => (P.prone ? 0.3 : P.crouch ? 0.8 : 1.2);
+export function falls(g, l, p = g.player.pos, h0 = mid(g.player), near = g.player.riding ? 2.5 : 0.6) {
+  if (p.y > l.y) return false; _a.set(l.x, l.y, l.z); _b.set(p.x - l.x, p.y + h0 - l.y, p.z - l.z); const d = _b.length(); _b.divideScalar(d);
+  const h = g.physics.raycast(_a, _b, d, seeThrough); return !h || h.t > d - near;
 }
 
 // visible light only: glows, pools and beams, which a thermal sight does not see
@@ -142,15 +143,21 @@ export class Lamps {
     if (l.pool !== undefined) { for (let i = 0; i < l.poolN; i++) this.pa.setXYZ(l.pool + i, k, k, k); this.pa.needsUpdate = true; }
     this.air.put();
   }
+  // Is there light on somebody at p: a floodlight's pool, a room with its lamps on, a wood fire a few steps off, or a torch, headlights or a searchlight turned on him?
+  pooled(p, h, near) { for (const l of this.list) if (Math.hypot(p.x - l.px, p.z - l.pz) < l.pr && falls(this.g, l, p, h, near)) return true; return false; }
+  shone(p, h = 1.2, near = 0.6) {
+    const g = this.g, W = g.world; if ((W.rooms && W.rooms.shines(p)) || this.pooled(p, h, near)) return true; _c.set(p.x, p.y + h, p.z);
+    for (const f of W.hearths || []) { const d = f.distanceTo(_c); if (d < FIRE && (d < 1 || !g.physics.raycast(_a.copy(f).setY(f.y + 0.3), _b.copy(_c).sub(_a).normalize(), d - near, seeThrough))) return true; }
+    return beamed(g, _c, near);
+  }
   update(dt) {
     const g = this.g, night = g.tod && g.tod.night;
     if (night && !this.built) this.build();
     if (this.group) this.group.visible = !!night;
-    if (!night) { g.player.lit = false; return; }
+    const pl = g.player, p = pl.pos; if (!night && !g.world.below(p)) { pl.lit = pl.pool = false; return; }
     if ((this.t -= dt) > 0) return;
     this.t = 0.25;
-    const p = g.player.pos; let lit = false;
-    for (const l of this.list) if (Math.hypot(p.x - l.px, p.z - l.pz) < l.pr && falls(g, l)) { lit = true; break; }
-    g.player.lit = lit || !!(g.campaign.sweep && g.campaign.sweep.lit); // (or in a searchlight: airbase.js)
+    const h = mid(pl), near = pl.riding ? 2.5 : 0.6; pl.pool = this.pooled(p, h, near) || !!(g.campaign.sweep && g.campaign.sweep.lit); // (or in a searchlight: airbase.js)
+    pl.lit = pl.pool || this.shone(p, h, near); // (then the guards see him as by day)
   }
 }

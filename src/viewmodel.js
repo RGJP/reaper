@@ -301,7 +301,7 @@ export class ViewModel {
     const day = optic !== 'off' ? 1 : clamp(((t.light ?? 1) - 0.1) / 0.9, 0, 1); let dark = 1 - day;
     let k = 0.16 + 0.84 * day; // moonlight is about a sixth of the daylight on the gun
     if (g.hemi && g.hemiBase !== undefined) k += Math.max(0, g.hemi.intensity - g.hemiBase) / 1.55 * dark; // parachute flares
-    if (g.player.lit) k = Math.max(k, 0.16 + 0.4 * dark); // standing in a floodlight's pool
+    if (g.player.pool) k = Math.max(k, 0.16 + 0.4 * dark); // standing in a floodlight's pool
     if (dark > 0 && g.world.rooms) k = Math.max(k, 0.16 + 0.5 * dark * g.world.rooms.at(g.player.pos)); // in a lit room
     // down in the bunker there is no day, only its lamps while they burn and what comes in at its doors (in: how far he is out of the daylight, so that it does not change at a stroke)
     const p = g.player.pos, low = !!g.world.rooms && g.world.below(p); this.in = (this.in || 0) + ((low ? 1 : 0) - (this.in || 0)) * 0.07;

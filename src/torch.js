@@ -125,6 +125,17 @@ export function clipBeam(m, physics) {
   const h = physics.raycast(_o, _d, u.range, seeThrough); u.hit = h ? h.t : u.range; for (const q of m.children) q.visible = u.hit > 0.05; return u.hit / u.range;
 }
 
+// Does any lamp that is carried, driven or turned about fall on somebody there: a guard's torch, headlights, a searchlight? (c: his chest)
+export function beamed(g, c, near = 0.4) {
+  for (const m of lamps) {
+    const u = m.userData; if (u.bare || u.k <= 0 || !m.visible) continue; const e = m.matrixWorld.elements, x = c.x - e[12], y = c.y - e[13], z = c.z - e[14], d = Math.hypot(x, y, z); if (d > u.range * 0.7 || d < 0.1) continue;
+    if (-(x * e[8] + y * e[9] + z * e[10]) / (d * Math.hypot(e[8], e[9], e[10])) < Math.cos(u.angle * 0.85)) continue;
+    let p = m; while (p && p.visible && p !== g.scene) p = p.parent; if (p !== g.scene) continue; // (put away with whoever has it)
+    if (!g.physics.raycast(_o.set(e[12], e[13], e[14]), _d.set(x / d, y / d, z / d), d - near, seeThrough)) return true;
+  }
+  return false;
+}
+
 // ---- the real light ----
 export const SLOTS = PHONE ? 2 : 4; // (every pixel of the night looks at each of them)
 export class Torches {

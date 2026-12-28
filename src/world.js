@@ -611,9 +611,10 @@ export class World {
   // is it dark there? By night, out of doors; and down in the bunker whenever its power is cut
   dim(p, g) { if (!this.below(p)) return !!(g.tod && g.tod.night); if (NR.below(p.x, p.y, p.z)) return (this.station || (this.station = this.pois.find((q) => q.lab))).power === false; return (this.vault || (this.vault = this.pois.find((q) => q.deep))).power === false; }
   // in the bunker (hollow.js), and how far a sound has to go from one place to another: through a metre of concrete it is as if from much further off
+  dark(p, g) { return this.dim(p, g) || (this.below(p) && this.rooms.out(p)); } // is there nothing to see by there but what lamps a man brings: by night in the open; far underground with the power cut, or that room's lamps shot out
   below(p) { return HP.below(p.x, p.y, p.z) || NR.below(p.x, p.y, p.z); }
   walled(a, b) { const i = this.below(a); return i !== this.below(b) && (HP.shutIn(i ? a : b) || NR.shutIn(i ? a : b)); } // (one of them down there, well away from the ways in and out, and the other not)
-  earshot(a, b) { return Math.hypot(a.x - b.x, a.z - b.z) * (this.below(a) !== this.below(b) ? 2.3 : NR.below(a.x, a.y, a.z) && NR.floorOf(a.y) !== NR.floorOf(b.y) ? 1.7 : 1); } // (or from one floor of the station to another)
+  earshot(a, b) { return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) * (this.below(a) !== this.below(b) ? 2.3 : NR.below(a.x, a.y, a.z) && NR.floorOf(a.y) !== NR.floorOf(b.y) ? 1.7 : 1); } // (or from one floor of the station to another)
   // terrain colour (linear RGB) interpolated from the vertex colour grid
   colorAt(x, z, out) {
     let fx = (x + HALF) / CS, fz = (z + HALF) / CS;
