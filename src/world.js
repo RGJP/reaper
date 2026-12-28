@@ -32,6 +32,7 @@ import { BAKING, openIsle } from './isle.js';
 import { Interiors } from './interiors.js';
 import { AIRBASE, RIGS } from './story.js';
 import * as HP from './hollow.js';
+import * as PT from './pit.js';
 import * as NR from './nereid.js';
 import { buildOutpost } from './outpost.js';
 
@@ -139,6 +140,8 @@ export const POIS = [
   { ...base(HP.HOLLOW, 'bunker', HP.AT.x, HP.AT.z, HP.HALF_YARD), level: HP.TOP, low: HP.TOP, high: HP.TOP, late: true, fresh: true, deep: true },
   // The landing stage off the west coast, and the station under the sea bed below it (nereid.js, lab.js). level: the stage's deck
   { ...base(NR.NEREID, 'lab', NR.AT.x, NR.AT.z, 46), level: NR.STAGE.y, late: true, sea: true, lab: true },
+  // The open mine on the south coast (pit.js, quarry.js). mine: the ground inside its wire is cut away in steps
+  { ...base(PT.REDWATER, 'mine', PT.AT.x, PT.AT.z, PT.HALF_YARD), r: 168, level: PT.TOP, low: PT.TOP, high: PT.TOP, late: true, fresh: true, mine: true },
 ];
 // Land outside the square, as rounds that run together with it and with each other: the northern cape, the headland in the
 // east, the one in the south. x, z, radius.
@@ -147,7 +150,7 @@ const LANDS = [
   [590, -320, 112], [500, -300, 95], [555, -395, 70],
   [-100, 560, 112], [-95, 490, 100], [-185, 520, 72],
 ];
-const CAPE = [[580, 470, 112], [495, 425, 90]], ALL_LANDS = [...LANDS, ...CAPE]; // (the last to be added: Hollow Point's)
+const CAPE = [[580, 470, 112], [495, 425, 90]], ALL_LANDS = [...LANDS, ...CAPE, ...PT.LAND]; // (the last to be added: Hollow Point's, Redwater's)
 const LAND_BOX = [[-150, 480, -790, -480], [480, 710, -460, -200], [-260, 20, 480, 680]]; // (what each of the three lies in: x, x, z, z)
 
 const LAKES = [
@@ -517,7 +520,7 @@ export class World {
     return (A[i] * (1 - tx) + A[i + 1] * tx) * (1 - tz) + (A[i + W1] * (1 - tx) + A[i + W1 + 1] * tx) * tz - Math.hypot(x - cx, z - cz);
   }
   // (and as it was before the last cape was there: before)
-  coastWas(x, z) { return x > 380 && z > 300 ? this.coastFrom(x, z, true) : this.coastAt(x, z); }
+  coastWas(x, z) { return (x > 380 && z > 300) || (z > 440 && x > 90) ? this.coastFrom(x, z, true) : this.coastAt(x, z); }
   // The lie of the land, running down through a beach to the bed of the sea.
   rawHeight(x, z) {
     const d = this.coastFrom(x, z); if (d <= 0) return this.bedRoll(x, z, bedDown(-d));
@@ -602,9 +605,9 @@ export class World {
     }
   }
   // the harbour's channel and the deep berth beyond it, dug out of the bed
-  dug(x, z, h) { return x < -540 ? NR.dig(x, z, h) : x > 560 && z > 400 && z < 540 ? HP.dig(x, z, h) : x > 480 && Math.abs(z) < 345 ? dredge(x, z, h, (y) => this.bedRoll(x, z, y) - y) : h; }
+  dug(x, z, h) { return x < -540 ? NR.dig(x, z, h) : x > 560 && z > 400 && z < 540 ? HP.dig(x, z, h) : PT.near(x, z) ? PT.dig(x, z, h) : x > 480 && Math.abs(z) < 345 ? dredge(x, z, h, (y) => this.bedRoll(x, z, y) - y) : h; }
   // where nothing grows or swims: something is built there
-  covered(x, z) { return x > 480 ? builtOver(x, z) || HP.built(x, z) : x < -540 && NR.built(x, z); }
+  covered(x, z) { return PT.built(x, z) || (x > 480 ? builtOver(x, z) || HP.built(x, z) : x < -540 && NR.built(x, z)); }
   // what a man on foot stands on there: a bridge or a deck over the water (decks: filled in by who builds them), or the ground
   // (y: about how high he is. Under a deck that has rooms below it, that is the floor of those)
   floorAt(x, z, y) { if (this.decks) for (const d of this.decks) if (x > d.minX && x < d.maxX && z > d.minZ && z < d.maxZ) { if (d.under && y < d.y - 0.9) continue; return d.y; } return this.heightAt(x, z); }
@@ -641,6 +644,8 @@ export class World {
     if (tx + tz <= 1) return h00 + (h10 - h00) * tx + (h01 - h00) * tz;
     return h11 + (h01 - h11) * (1 - tx) + (h10 - h11) * (1 - tz);
   }
+  // Ground cut so steep there that nobody walks up it (physics.js, nav.js): only where men have dug
+  cut(x, z) { return PT.near(x, z, 1); }
   normalAt(x, z, out) {
     const e = 0.6;
     const hx = this.heightAt(x + e, z) - this.heightAt(x - e, z);
@@ -816,6 +821,7 @@ export class World {
     { let r = 0, g = 0, b = 0, k = 0; for (let i = 0; i < 4; i++) { const m = LIE_MEAN[i], q = S[i]; r += m[0] * q; g += m[1] * q; b += m[2] * q; k += q; }
       if (k > 0.01) { t.setRGB(r / k, g / k, b / k); out.lerp(t, 0.55 * Math.min(1, k)); } }
     out.lerp(rock, smoothstep(0.55, 0.95, slope));
+    if (PT.near(x, z) && h < PT.TOP - 0.3) { const q = PT.bed(h, n, slope); out.lerp(rock.set(q.a).lerp(t.set(q.b), q.t), q.k); } // (the beds of rock the mine is cut through)
     if (cd < 0) out.multiplyScalar(this.silt(h - bedDown(-cd)));
     if (shoreWet > 0) out.multiplyScalar(1 - 0.42 * shoreWet); // sand the waves have just been over
     return out;
@@ -1688,7 +1694,7 @@ export class World {
   unevenAt(x, z, r = 2.6) { const y = this.heightAt(x, z); let m = 0; for (let a = 0; a < 8; a++) m = Math.max(m, Math.abs(this.heightAt(x + Math.cos(a * Math.PI / 4) * r, z + Math.sin(a * Math.PI / 4) * r) - y)); return m; }
   // dealing: while trees, stones and all that are dealt out over the island. One place more or less that says no shifts every throw of
   // the dice after it, and with that everything that grows; so then a fresh place does not count, and `taken` keeps its ground clear after
-  taken(x, z, m = 1) { return HP.built(x, z, 2 + m) || (x > 360 && z > 280 && this.pathDist(x, z) < 3.2 && !(this.pathDist(x, z, true) < 3.2)); }
+  taken(x, z, m = 1) { return HP.built(x, z, 2 + m) || PT.built(x, z, 2 + m) || (x > 200 && z > 280 && this.pathDist(x, z) < 3.2 && !(this.pathDist(x, z, true) < 3.2)); }
   isClear(x, z, margin) {
     if (Math.abs(x) > HALF - 4 || Math.abs(z) > HALF - 4) return false;
     for (const p of this.pois) {
@@ -1699,7 +1705,7 @@ export class World {
     }
     for (const L of this.lakes) if (Math.abs(x - L.x) < L.r * 2.6 && Math.abs(z - L.z) < L.r * 2.6 && this.lakeDist(L, x, z) < L.r * 1.15) return false;
     if (this.nearPath(x, z, 3.2)) return false;
-    return !this.inFootprint(x, z, margin) || !!this.dealing && HP.built(x, z, 4);
+    return !this.inFootprint(x, z, margin) || !!this.dealing && (HP.built(x, z, 4) || PT.built(x, z, 4));
   }
 
   buildRocks() {
@@ -1725,7 +1731,7 @@ export class World {
       if (rng() > rocky) continue;
       list.push([x, z, 0.5 + Math.pow(rng(), 2.2) * (3.2 + w[DESERT] * 2.5)]);
     }
-    for (const [x, z, sc] of HP.STONES) list.push(Object.assign([HP.AT.x + x, HP.AT.z + z, sc], { own: true })); const mine = mulberry32(7717);
+    for (const [x, z, sc] of HP.STONES) list.push(Object.assign([HP.AT.x + x, HP.AT.z + z, sc], { own: true })); for (const [x, z, sc] of PT.STONES) list.push(Object.assign([PT.AT.x + x, PT.AT.z + z, sc], { own: true })); const mine = mulberry32(7717);
     const mats = [rockMaterial('moss', '#4c5630', 0.62), rockMaterial('snow', '#e4ecf2', 0.42), rockMaterial('sand', '#a98a5c', 0.8)], groups = new Map();
     const q = new THREE.Quaternion(), e = new THREE.Euler();
     // (the mountains' coming to rest made one stone a little larger, large enough for a throw of the dice it never had: without it, the rest of the island stays as it was)
@@ -1980,9 +1986,9 @@ export class World {
       const [x, z] = this.spot(rng, 6);
       const w = this.biomeAt(x, z), b = pickBiome(w);
       if (rng() > BIOMES[b].grass) continue;
-      if (this.lakeAt(x, z, 1.0, true) || (this.inBase(x, z, 2) && !HP.built(x, z, 4))) continue;
+      if (this.lakeAt(x, z, 1.0, true) || (this.inBase(x, z, 2) && !HP.built(x, z, 4) && !PT.built(x, z, 4))) continue;
       if (this.nearPath(x, z, 1.8)) continue;
-      if (this.inFootprint(x, z) && !HP.built(x, z, 4)) continue;
+      if (this.inFootprint(x, z) && !HP.built(x, z, 4) && !PT.built(x, z, 4)) continue;
       rng(); rng(); rng(); grass++;
     }
     this.dealing = false; if (this.isle) rng.at(this.isle.d.dice); else if (this.rec) this.rec.dice = rng.at();

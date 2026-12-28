@@ -42,7 +42,7 @@ export class Wreckage {
     const out = [];
     for (const b of this.g.campaign.bases) for (const t of b.tasks) {
       if (t.plant) continue;
-      if (t.kind === 'track') { for (const q of t.parts) out.push({ x: q.pos.x, z: q.pos.z, r: 1.5, y: q.pos.y }); continue; }
+      if (t.kind === 'track' || t.kind === 'photo') { for (const q of t.parts) out.push({ x: q.pos.x, z: q.pos.z, r: 1.5, y: q.pos.y }); continue; }
       if (t.kind === 'hack' && !t.done) { const s = t.screen || t.pos; out.push({ x: s.x, z: s.z, r: 1.4, y: s.y }); }
       if (t.kind === 'rescue') { const c = b.poi.base && b.poi.base.cell; if (c) out.push({ x: c.exit.x, z: c.exit.z, r: 4, y: b.poi.h }); }
     }

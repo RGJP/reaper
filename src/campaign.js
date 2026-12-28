@@ -312,7 +312,7 @@ export class Campaign {
     for (const b of this.bases) {
       const group = (b.group = new Group(this, b)); this.groups.push(group);
       const small = b.poi.half < 28, add = (role, at, orders) => { const s = this.recruit(role); s.slot = { at, orders }; s.group = group; group.members.push(s); return s; };
-      let guards = 0; const big = b.air || b.poi.sea || b.poi.deep, most = big ? 99 : small ? 4 : 7; b.qrf = [];
+      let guards = 0; const big = b.air || b.poi.sea || b.poi.deep || b.mine, most = big ? 99 : small ? 4 : 7; b.qrf = [];
       // (a hut may have been built over a corner of a patrol's round: that corner is moved to the nearest open ground)
       b.loops = b.loops.map((loop) => loop.map((q) => this.openGround(q)));
       // a fifth of them stay away (FEWER), alike from the towers, the rounds and the posts; never the commander, his detail, the heavy or those on call
@@ -441,7 +441,8 @@ export class Campaign {
   // The player's own guns, suppressed: quieter, not silent. Within `near` metres it is plainly a shot, and whoever hears it
   // comes hunting for where it came from; if it goes on he is in a fight. Out to `far` it is an odd noise worth a look.
   muffled(p, near, far) {
-    const t = this.g.time, k = (this.g.wx ? this.g.wx.hear : 1) * (0.6 + 0.4 * (DIFFICULTY[this.g.settings.difficulty] || DIFFICULTY.normal).keen);
+    const mine = this.g.world.mine; if (mine && mine.drowns(p)) return; // (lost in the blasting: quarry.js)
+    const t = this.g.time, k = (mine ? mine.hush(p) : 1) * (this.g.wx ? this.g.wx.hear : 1) * (0.6 + 0.4 * (DIFFICULTY[this.g.settings.difficulty] || DIFFICULTY.normal).keen);
     if (this.g.wildlife) this.g.wildlife.noise(p, far * k, false); if (this.g.player.cloak) return;
     for (const b of this.g.bots) {
       if (!b.alive || b.reserve || b.mode !== 'ground' || b.state === 'combat' || b.grab || !b.group) continue;
@@ -457,6 +458,7 @@ export class Campaign {
   }
   // Something made a noise. Everyone within earshot goes to look; loud noises put them on a hunt.
   noise(p, range, loud = false) {
+    const mine = this.g.world.mine; if (mine) { if (mine.drowns(p)) return; if (!loud) range *= mine.hush(p); }
     range *= this.g.wx ? this.g.wx.hear : 1; // rain drowns out a good deal
     if (this.g.wildlife) this.g.wildlife.noise(p, range, loud); // and the animals bolt
     if (!loud) range *= (DIFFICULTY[this.g.settings.difficulty] || DIFFICULTY.normal).keen; // footsteps, a suppressed gun
@@ -794,7 +796,7 @@ export class Campaign {
       for (const t of b.tasks) if (!t.done && !t.armed && t.kind !== 'boss' && !(t.todo && !t.todo().length) && Math.hypot(t.pos.x - pl.pos.x, t.pos.z - pl.pos.z) < t.reach && Math.abs(t.pos.y - pl.pos.y) < 2.5 && !(t.kind === 'sample' && pl.pos.z < t.pos.z - 0.7) && (t.kind === 'rescue' || this.atHand(pl, t.pos, t.screen))) {
         // (at each site its objectives in the order that makes sense)
         if (t.after && !t.after.done) wait = `${t.after.label} first`;
-        else job = { t, b, label: t.plant ? 'Set the charge' : t.kind === 'rescue' ? 'Cut the padlock' : t.kind === 'track' ? 'Plant the tracker beacon' : t.kind === 'flood' ? 'Open the sea valve' : t.label, time: t.plant ? SET.time : t.kind === 'rescue' ? 2.6 : t.kind === 'track' ? 2.4 : t.kind === 'flood' ? 3 : t.kind === 'sample' ? KIT.time : 4 };
+        else job = { t, b, label: t.plant ? 'Set the charge' : t.kind === 'rescue' ? 'Cut the padlock' : t.kind === 'track' ? 'Plant the tracker beacon' : t.kind === 'flood' ? 'Open the sea valve' : t.kind === 'photo' ? 'Take pictures' : t.label, time: t.plant ? SET.time : t.kind === 'rescue' ? 2.6 : t.kind === 'track' ? 2.4 : t.kind === 'flood' ? 3 : t.kind === 'sample' ? KIT.time : t.kind === 'photo' ? 2.6 : 4 };
       }
     }
     // a base's generator: cut its power (only while it is on)
@@ -859,6 +861,8 @@ export class Campaign {
         if (!n) { this.finish(t); if (g.mate && g.mate.on) g.mate.say('Last beacon is on. Bandit can follow all of it now.', true); } else g.hud.toast(`Beacon is live: ${t.parts.length - n} of ${t.parts.length}`);
       } else if (wheel) {
         const t = job.t, q = t.todo().sort((a, b) => a.pos.distanceToSquared(pl.pos) - b.pos.distanceToSquared(pl.pos))[0]; if (q) t.place(q); const n = t.todo().length; g.audio.metal(pl.pos, 1); if (n) g.hud.toast(`Sea valve open: ${t.parts.length - n} of ${t.parts.length}`);
+      } else if (job.t.kind === 'photo') {
+        const t = job.t, q = t.parts.find((o) => !o.gone && o.pos === t.pos) || t.todo()[0]; if (q) t.place(q); const n = t.todo().length; if (n) g.hud.toast(`Photographed ${q.name}: ${t.parts.length - n} of ${t.parts.length}`); else this.finish(t);
       } else if (job.t.kind === 'sample') {
         this.finish(job.t); if (g.mate && g.mate.on) g.mate.say('That\'s the one. Whatever you do, don\'t drop it.', true);
       } else if (job.t.kind === 'rescue') {
@@ -1272,7 +1276,7 @@ export class Campaign {
     if ((this.saveT += dt) > 20) { this.saveT = 0; this.store(); }
     this.pathBudget = 2;
     for (const gr of this.groups) gr.update(t, dt);
-    this.updatePower(dt); if (g.world.berth) g.world.berth.update(dt, g); if (g.world.toc) g.world.toc.update(dt, g); if (g.world.rigs) g.world.rigs.update(dt, g); if (g.world.lab) g.world.lab.update(dt, g); this.heat.update(dt);
+    this.updatePower(dt); if (g.world.berth) g.world.berth.update(dt, g); if (g.world.toc) g.world.toc.update(dt, g); if (g.world.rigs) g.world.rigs.update(dt, g); if (g.world.lab) g.world.lab.update(dt, g); if (g.world.mine) g.world.mine.update(dt, g); this.heat.update(dt);
     if (this.seas) this.seas.update(dt);
     // far-off soldiers sleep; the ones in between think in longer steps
     this.n = (this.n || 0) + 1;

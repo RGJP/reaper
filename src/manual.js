@@ -117,6 +117,8 @@ const MANUAL = [
     ['free prisoners by cutting the padlock', 'Hold USE', 'Hold E'],
     ['put tracker beacons on enemy cargo', 'Hold USE', 'Hold E'],
     ['set a timed charge on a target, or use your own C4 on it', 'Hold USE', 'Hold E'],
+    ['at Redwater Pit, shoot while the charges go off: three blasts of the siren come first, and nobody hears a shot in the roar. Beside the crusher, while it runs, quiet noises do not carry far'],
+    ['get down into Redwater Pit by the haul road, the ladders from step to step, or the conveyor'],
     ['get into the bunker at Hollow Point four ways: the ramp, the stairs in the hut, the air shaft, or the door on the beach'],
     ['enter Nereid Station under the sea: dive below its landing stage off the west coast and open the hatch', 'Hold USE', 'Hold E'],
     ['reach the submarines at Saltreach Harbour through the divers’ tunnel under the boat shed'],

@@ -537,6 +537,13 @@ export class Audio {
     B.off = 0; const sp = this._spatial(pos), d = sp.d ?? 99;
     this._to(B.g.gain, (0.12 + 0.4 * k) * sp.gain * 1.6, t, 0.25); this._to(B.p.pan, sp.pan * 0.8, t, 0.15); this._to(B.f.frequency, 500 + 4500 / (1 + d / 40), t, 0.25); this._to(B.s.playbackRate, 0.5 + 0.45 * k, t, 0.3);
   }
+  // The crusher at the mine: a big diesel labouring, from where it stands. k: how fast it is turning
+  mill(pos, k) {
+    if (!this.ctx || !this.has('truck_drive')) return; const c = this.ctx, t = c.currentTime; let B = this.crush;
+    if (!B) { if (!pos) return; const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = this.buf.truck_drive[0]; s.loop = true; f.type = 'lowpass'; g.gain.value = 0; s.connect(f).connect(g).connect(p).connect(this.master); s.start(t, Math.random() * 5); B = this.crush = { s, f, g, p, off: 0 }; }
+    if (!pos) { this._to(B.g.gain, 0, t, 0.5); if (!B.off) B.off = t; else if (t - B.off > 4) { B.s.stop(); this.crush = null; } return; }
+    B.off = 0; const sp = this._spatial(pos), d = sp.d ?? 99; this._to(B.g.gain, 0.75 * sp.gain * k, t, 0.25); this._to(B.p.pan, sp.pan * 0.7, t, 0.15); this._to(B.f.frequency, 350 + 2200 / (1 + d / 25), t, 0.25); this._to(B.s.playbackRate, 0.2 + 0.38 * k, t, 0.3);
+  }
   boatEngine(on, speedFrac, gas) {
     if (!this.has('boat_idle') || !this.has('boat_run') || !this.has('boat_wash')) return;
     const c = this.ctx, t = c.currentTime;
@@ -812,6 +819,8 @@ export class Audio {
       this._tone(this.master, t + 0.2, 0.12, 62, 40, 0.3);
     }
   }
+  // the siren at the mine: one blast of the alarm's horn, cut off short
+  blastHorn(pos) { if (!this.ctx) return; const { node } = this._out(pos); this._sample('alarm', node, this.ctx.currentTime, 1.5, { rate: 0.72, vary: 0, dur: 1.5, lp: 2600 }); }
   explosion(pos) {
     if (!this.ctx) return;
     const { node } = this._out(pos), d = this._spatial(pos).d || 0, t = this.ctx.currentTime + Math.min(1.2, d / SPEED_OF_SOUND);

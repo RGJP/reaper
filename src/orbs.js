@@ -35,6 +35,7 @@ export class Orbs {
       if (t.kind === 'hack' && t.screen) { const s = t.screen; yield [t, _e.set(s.x - Math.sin(s.yaw) * 0.14, s.y + 1.38, s.z - Math.cos(s.yaw) * 0.14)]; }
       else if (t.kind === 'rescue' && t.cell) { if (t.cell.lock && t.cell.lock.visible) { t.cell.lock.getWorldPosition(_e); _d.copy(t.pos).sub(_e).setY(0).normalize(); yield [t, _e.addScaledVector(_d, 0.1)]; } }
       else if (t.kind === 'track') { for (const o of t.todo()) yield [o, _e.copy(o.top).setY(o.top.y + 0.13)]; }
+      else if (t.kind === 'photo') { for (const o of t.todo()) yield [o, _e.copy(o.top)]; }
       else if (t.kind === 'subs') { const q = b.poi.berth; if (q && q.ready && pl.under) for (const s of q.subs) if (!s.dead && !s.at) for (const w of s.points) if (!w.set) yield [w, _e.copy(w.pos)]; }
       else if (t.plant) for (const o of t.parts || [t]) if (!o.gone) {
         if (Math.hypot(o.pos.x - pl.pos.x, o.pos.z - pl.pos.z) > FAR + 10) continue;

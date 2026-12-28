@@ -1,5 +1,5 @@
 // The story: Operation NOX. A private army is selling stolen nerve agent shells to a foreign intelligence officer. A team of four
-// went in to stop the sale, was ambushed, and two of them are left. One operation, fourteen sites, taken in whatever order the
+// went in to stop the sale, was ambushed, and two of them are left. One operation, fifteen sites, taken in whatever order the
 // player likes. So no text here may count on another site being done or not: each stands by itself, and each turns up one piece of
 // the same thing. CHAIN is only the order they are listed in; its first is the mission a new campaign starts with.
 //
@@ -9,6 +9,7 @@
 //    markings, and stay (Hollow Point); its aircraft were to keep everybody else out (Blackfrost).
 //  - Captain Reyes was taken before the team landed and was made to report the way in as clear. He put the duress word in it. The
 //    operations centre logged the word, and nobody acted on it (Whiteout, Glacier). That is what killed Hale and Whitlock.
+//  - The crews of the Ironwake rigs were never sent home, as Corvane said they were: they are at the bottom of the mine (Redwater).
 //  - Hale stayed on the gun, Whitlock went back for him. They are at Camp Halberd, and they are going home (the ending).
 // What the text promises the game does: hacking the relay marks its garrison on the map, the relay going down slows their
 // reinforcements, burning the fuel keeps their helicopters on the ground, and the prisoners cut loose run for it. The numbers
@@ -19,6 +20,7 @@
 
 import { HOLLOW } from './hollow.js';
 import { NEREID } from './nereid.js';
+import { REDWATER } from './pit.js';
 
 export const OP = 'OPERATION NOX';
 export const HANDLER = 'ANVIL'; // the task force's operations centre
@@ -32,7 +34,7 @@ export const BANDIT = 'BANDIT';
 export const CHAIN = [
   'Amberleaf Checkpoint', 'Ridgeway Relay', 'Station Whiteout', 'Glacier Outpost', 'Fort Copper Ridge',
   'Timberline Depot', 'Camp Halberd', 'Murkwater Fuel Depot', 'Dustline Airfield',
-  AIRBASE, RIGS, HOLLOW, NEREID,
+  AIRBASE, RIGS, REDWATER, HOLLOW, NEREID,
   'Saltreach Harbour',
 ];
 
@@ -46,7 +48,7 @@ export const INTRO = {
     `<b>Friendly forces.</b> Kestrel lies in Veyran waters, and Veyra wants it back. Two nights ago two of its platoons came ashore on the far east and south coasts. Their call sign is BANDIT. They hold two posts, CP 1 and CP 2, marked in green on your map: a bunk, a hot meal, ammunition, vehicles and mortars. They are too few to hit Corvane's sites, but their tubes are yours. Corvane sends small patrols out to find them. If one does while you are there, lend a hand.`,
     `<b>The sea.</b> Corvane runs armed inflatables round the island, two men in each, a short way off the beaches. They cut the engine now and then to watch the shore. Near the water stay low, or go under it.`,
     `<b>Mission.</b> Reaper finds and destroys all fifty-six shells, takes down the air defence, and kills the men running the sale, in order to stop a chemical attack on a civilian population.`,
-    `<b>Execution.</b> The ambush broke up the handover before any money was paid. The shells are still here, split over four sites. We have fixed fourteen Corvane sites in all, and every one is on your map. Which one, when and how is your call. The nine men and women of the Veyran recon team are being held on this island. Bring them out where you find them.`,
+    `<b>Execution.</b> The ambush broke up the handover before any money was paid. The shells are still here, split over four sites. We have fixed fifteen Corvane sites in all, and every one is on your map. Which one, when and how is your call. The nine men and women of the Veyran recon team are being held on this island. Bring them out where you find them.`,
     `<b>Rules of engagement.</b> Corvane is declared hostile: you do not need to be fired on first. Near the cages, identify your target before every shot.`,
     `<b>Reaper Two</b>, Sergeant First Class Eli Tanner, is on your shoulder with a suppressed MK18. Mark a man and he holds on him until you give the word or fire yourself. If it goes loud, he fights beside you.`,
   ],
@@ -295,6 +297,29 @@ export const SITES = {
       'The books go back two years: tankers, buyers, bank accounts. The first eleven payments into them are not for oil. They came from a front company belonging to SALTMARSH\'s own service, before the first hut on Kestrel was built. He did not find Corvane. He put them here.',
     ],
   },
+  [REDWATER]: {
+    tag: 'OPEN COPPER MINE // SOUTH COAST', chief: 'Joost Harrow',
+    sit: 'An open copper mine on the south coast, shut for thirty years. The hole is a hundred and twenty metres across and goes down in three steps. Corvane has the crusher running and blasts the west face every couple of minutes, but not one ton of copper has left this island. When Corvane seized the Ironwake oil platforms two years ago, it told Veyra that the crews had been sent home. Nineteen of them never arrived. Three weeks ago a drone pass showed fresh earth on the floor of this pit. Joost Harrow runs the site from the office on the north-east rim.',
+    tasks: {
+      photo: ['Photograph the evidence', 'Three places on the floor of the pit. Take pictures of whatever is there, and touch nothing. Nineteen families have been told to wait for a phone call.'],
+      hack: ['Copy the pit records', 'On the console in the site office. They pay by the hour here, so somebody wrote down who worked, when, and at what.'],
+      store: ['Destroy the explosives store', 'Two red containers on the south-west rim. They mean to bring the west wall down on that floor and be done with it. Without explosives they cannot. It also ends the blasting, and the noise that hides you.'],
+      boss: ['Eliminate Joost Harrow', 'HVT 5. He ran security on the platforms the week the crews disappeared. Now he runs the hole.'],
+    },
+    word: 'Everybody on the rim can see down, and nobody at the bottom can see up. Three blasts of the siren mean the charges are about to go: for a few seconds nobody in there will hear a shot. Use that.',
+    net: {
+      go: [[2, 'All that machinery, and not one ore truck on the road.'], [2, 'Listen for the siren. When it blows, we shoot.']],
+      photo: [['R', 'Anvil, pictures are on their way. It\'s the rig crews. Hard hats, boots, life jackets. All of them.'], ['A', 'We have them, Reaper. Take your time.'], [2, 'They lined the boots up. Who does that?']],
+      hack: [['A', 'Records received. There is a night shift in here with nineteen names on it, and no morning.']],
+      store: [['R', 'Anvil, the explosives are gone. That wall is staying where it is.'], ['A', 'Good copy. Then they can be brought up properly.']],
+      boss: [['R', 'Anvil, jackpot. Harrow is dead.'], ['A', 'Copy jackpot.']],
+      done: [['B', 'Reaper, Bandit. We\'ve seen the pictures. My brother-in-law worked on Bravo.'], [2, 'I\'m sorry, Bandit.'], ['B', 'Leave the lights on down there. We\'re coming to get them.']],
+    },
+    debrief: [
+      'Nineteen men and women of the Ironwake crews are at the bottom of Redwater Pit. They were brought ashore the night the platforms were taken, and shot before morning. BANDIT is bringing them up one at a time, by name.',
+      'The records show the order and the hour. They also show that the west wall was to be blown down over the grave this week. In a few days there would have been nothing to find, and nobody left to ask.',
+    ],
+  },
   [HOLLOW]: {
     tag: 'UNDERGROUND COMMAND BUNKER // SUNSCAR COAST', chief: 'Major Drago',
     sit: 'A walled compound on a desert cape in the south-east, and most of it is under your feet. An air raid bunker was cut into the rock here decades ago. Corvane has reopened it: two operations rooms, an armoury, stores, bunks and a depot, ten metres down along two tunnels. There are four ways in. The ramp behind the gate leads to the great doors, and everyone watches it. On the concrete roof there is a hut with two flights of stairs and a hooded air shaft with a long ladder. In the cliff on the sea side, a smaller door opens towards the beach.',
@@ -361,7 +386,7 @@ export const SITES = {
 export const FINALE = {
   title: 'Mission Complete',
   body: [
-    'Fifty-six of fifty-six shells destroyed, confirmed by serial number. Varga, Keller, Rusk and Drago are dead. Both submarines are on the bottom, and the sea has Nereid.',
+    'Fifty-six of fifty-six shells destroyed, confirmed by serial number. Varga, Keller, Rusk, Drago and Harrow are dead. Both submarines are on the bottom, and the sea has Nereid.',
     'In Port Asher, four hundred thousand people got up this morning and went to work. Nobody is ever going to tell them.',
     'The first aircraft into Kestrel landed at Camp Halberd. The Veyran recon team lined the ramp, all nine of them alive. Captain Reyes asked if he could take a corner of the litter. Marcus Hale went aboard first, then Owen Whitlock. Nobody gave an order, and nobody on that field was sitting down.',
     'There will be no press release. The file will be sealed, and the word that was missed will be on its first page. The last line will say that a team of four went ashore on Kestrel, and that all four came home.',

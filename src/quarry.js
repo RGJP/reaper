@@ -1,0 +1,124 @@
+// Redwater Pit: what bases.js does not lay out by itself. An old copper mine, shut for thirty years and opened again by Corvane: not for the copper.
+// The offices, quarters and explosives store stand on the rim, inside the wire; the haul road winds down three steps to the floor, where the crusher
+// is, and what they are burying. Down by the road, by ladder from step to step, or along the conveyor. (pit.js says where the rock is cut away)
+import * as THREE from 'three';
+import * as P from './props.js';
+import * as K from './portparts.js';
+import * as M from './pitparts.js';
+import { bakeGeometry, vertexMat } from './merge.js';
+import { sign } from './outpost.js';
+import { buzz } from './haptics.js';
+import { AT, DROP, EDGE, RAMPS, radius, spot } from './pit.js';
+
+const { COL } = P, N = Math.PI, Q = M.Q, LOW = -3 * DROP;
+const face = (dx, dz) => Math.atan2(-dx, -dz), grp = () => new THREE.Group();
+const BELT = { z0: 14, z1: 68, y0: LOW + 3.5, y1: 4 }, CRUSHER = { x: 0, z: 10.6 };
+const WALL = [2.75, 3.75]; // the stretch of the topmost face that is being blasted
+
+// Pictures of what is there, for the file: parts, each a place to stand (pos) and what is looked at
+function pictures(label, parts) {
+  const t = { kind: 'photo', label, pos: parts[0].pos, reach: 2.3, done: false, parts, note: '',
+    todo() { return parts.filter((q) => !q.gone); }, place(q) { q.gone = true; t.say(); },
+    say() { const n = parts.length - t.todo().length; t.note = n && n < parts.length ? `${n} of ${parts.length} photographed` : ''; },
+    wreck() { for (const q of parts) q.gone = true; t.say(); }, restore() { for (const q of parts) q.gone = false; t.say(); } };
+  return t;
+}
+
+export function buildQuarry(k) {
+  const { W, p, base, box, solid, round, put, lamp, post, loot, chest, bags, house, parked, paints, target, y0, f0 } = k, ph = W.physics, X = p.x, Z = p.z;
+  const flood = (x, z, yaw, ly = 0) => { put(ly ? M.lightCart() : P.floodlight(7), x, z, yaw, ly); solid(x, z, 0.6, ly ? 6 : 7, 0.6, ly); lamp(x, z, yaw, ly + (ly ? 6 : 7)); };
+  const inward = (x, z) => face(-x, -z), thing = (g, x, z, w, h, d, yaw = 0, ly = 0) => { put(g, x, z, yaw, ly); const t = Math.abs(Math.sin(yaw)) > 0.5; return solid(x, z, t ? d : w, h, t ? w : d, ly); };
+
+  // ---- the rim: the site office with the foreman in it, the men's quarters, the changing house, the explosives store, the power ----
+  const ox = 55, oz = -60; house(ox, oz, 0, 12, 8, { H: 3.4, door: 2, use: 'office' }); { const tx = ox - 3, tz = oz - 2.85; put(P.console3(), tx, tz, 0, 0.2); solid(tx, tz, 1.8, 1.1, 0.8);
+    base.tasks.push({ kind: 'hack', label: 'Copy the pit records', pos: new THREE.Vector3(X + tx, y0, Z + tz + 0.75), reach: 2.4, done: false, screen: { x: X + tx, y: y0 + 0.2, z: Z + tz, yaw: 0 } }); }
+  base.boss = { x: X + ox + 2, z: Z + oz + 0.5, y: y0 + 0.2, yaw: N }; post(ox - 3.4, oz + 6.2, N, 'guard'); post(ox + 3.6, oz + 6, N, 'detail'); put(P.mast(9), ox + 8, oz - 2); round(ox + 8, oz - 2, 0.8, 9); bags(ox - 5, oz + 7.4, 3, 0);
+  house(-56, -60, 0, 13, 7, { H: 3.0, use: 'storage', chest: true }); house(57, 60, 2, 11.5, 6.4, { H: 3.0, use: 'barracks', chest: true }); put(P.campTable(), 49, 54.4, 0.2); solid(49, 54.4, 1.9, 0.85, 1.8); post(52, 53.4, face(-1, -0.6), 'guard');
+  put(P.powerGen(), 66, -34, N / 2); solid(66, -34, 1.7, 2.05, 3.6); put(P.barrels(4, COL.red), 69.6, -38); solid(69.6, -38, 1.3, 0.9, 1.3);
+  { const g = grp(); for (const s of [-1, 1]) { const c = P.container(s < 0 ? '#8a3a2a' : '#7b4436'); c.position.x = s * 1.7; g.add(c); } P.box(g, COL.yellow, 0.9, 0.9, 0.03, -1.7, 1.5, -3.06, 0, 0, N / 4); P.box(g, COL.black, 0.12, 0.42, 0.035, -1.7, 1.56, -3.07); for (let i = 0; i < 5; i++) P.box(g, '#a6946f', 0.9, 0.22, 0.5, 0.9 + (i % 2) * 0.95, 0.12 + (i >> 1) * 0.23, -3.6); K.add(g, new THREE.TorusGeometry(0.32, 0.09, 6, 16), Q.hat, 3.4, 0.1, -3.7, N / 2);
+    const t = target('store', 'Destroy the explosives store', g, -58, 60, N, 16); t.own = [solid(-58, 60, 5.9, 2.6, 6.06)]; for (const [a, b, l, y] of [[-6, 0, 9, 1], [6, 0, 9, 1], [0, 6.4, 8, 0]]) bags(-58 + a, 60 + b, l, y ? N / 2 : 0, 5); post(-52.6, 53.8, face(0.6, -1), 'guard'); }
+  parked(P.truck(...paints), P.TRUCK, -40, -66, N / 2); thing(M.haulTruck(false), 26, -67.4, M.HAUL.w, M.HAUL.h, M.HAUL.l, N / 2); base.vehicles.push({ kind: 'jeep', x: X + 40, z: Z - 66, yaw: -N / 2 });
+  { const g = grp(); P.box(g, COL.white, 3.2, 1.5, 0.06, 0, 2, 0); for (const s of [-1.4, 1.4]) P.box(g, COL.greyDark, 0.09, 2.9, 0.09, s, 1.35, -0.07); put(g, -10.5, -79.5, N); const m = sign(['REDWATER PIT', 'BLASTING DAILY - NO ENTRY', 'THREE BLASTS OF THE SIREN: TAKE COVER'], 3.1, 1.4, '#74241f'); m.position.set(X - 10.5, y0 + 2, Z - 79.56); m.rotation.y = N; W.scene.add(m); W.cull(m, m.position.x, m.position.z, 3.2); }
+  for (const a of [0.42, 2.45, -2.5, -0.62]) { const [x, z] = spot(EDGE[0] + 6.4, a); flood(x, z, inward(x, z) + N * 0.62); } // (along the rim: light that falls over an edge is cut to pieces)
+
+  // ---- banks of earth along the edges, as every pit has, with gaps where the road comes down and where men have driven through them ----
+  const bank = (e, out, gaps) => {
+    const n = Math.floor(N * 2 * (EDGE[e] + out) / 1.15), at = (i) => i / n * N * 2 - N, h = (i, k = 0) => { const v = Math.sin((((i % n) + n) % n) * 12.9898 + k * 78.233 + e * 7.1) * 43758.5453; return v - Math.floor(v); };
+    const on = Array.from({ length: n }, (_, i) => { const a = at(i), [x, z] = spot(EDGE[e] + out, a); return !gaps.some(([u, v]) => ((a - u) % (N * 2) + N * 2) % (N * 2) < v - u) && i % 31 >= 5 && !(Math.abs(x) < 2.6 && z > 0) && Math.abs(W.heightAt(X + x, Z + z) - y0 + DROP * e) < 0.4; }), is = (i) => on[((i % n) + n) % n];
+    for (let i = 0; i < n; i++) if (on[i]) { const [x, z] = spot(EDGE[e] + out, at(i)); solid(x, z, 1.2, 0.8, 1.2, -DROP * e).surf = 'dirt'; }
+    // (one long heap, not a row of them: cut across every 60 cm, no two cuts alike, running out at either end; in lengths of 7 m)
+    const cut = (j) => { const i = Math.floor(j / 2), a = at(j / 2), end = !is(i) || (j % 2 && !is(i + 1)) || !is(i - 1), k = end ? 0.25 : 1; return [[-1.25, 0], [-0.75, 0.5], [-0.2, 0.92], [0.3, 0.86], [0.8, 0.42], [1.3, 0]].map(([r, y], q) => { const f = h(j, q), [x, z] = spot(EDGE[e] + out + (r + (f - 0.5) * 0.3) * (end ? 0.6 : 1), a + (h(j, q + 9) - 0.5) * 0.006); return [x, y ? y * k * (0.82 + f * 0.36) : -0.12, z]; }); };
+    for (let i = 0; i < n; i += 6) { const rows = []; const flush = () => { if (rows.length > 1) { const o = rows[rows.length >> 1][2], v = rows.flat().flatMap(([x, y, z]) => [x - o[0], y, z - o[2]]), ix = []; for (let r = 0; r + 1 < rows.length; r++) for (let q = 0; q < 5; q++) { const c = r * 6 + q; ix.push(c, c + 1, c + 6, c + 1, c + 7, c + 6); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(v.length / 3 * 2), 2)); g.setIndex(ix); g.computeVertexNormals(); if (g.attributes.normal.getY(8) < 0) { for (let q = 0; q < ix.length; q += 3) [ix[q], ix[q + 1]] = [ix[q + 1], ix[q]]; g.setIndex(ix); g.computeVertexNormals(); } W.fmesh(f0, g, o[0], -DROP * e, o[2], P.paint(Q.dirt)); } rows.length = 0; };
+      for (let j = i * 2; j <= Math.min(n, i + 6) * 2; j++) { if (is(j >> 1) || (j % 2 === 0 && is((j >> 1) - 1))) rows.push(cut(j)); else flush(); } flush(); }
+  };
+  bank(0, 3.4, [[-1.75, -1.4], [-0.1, 0.1]]); bank(1, 3.4, [[RAMPS[1][0] - 0.12, RAMPS[1][1] + 0.05], [N - 0.1, N + 0.1]]); bank(2, 3.4, [[RAMPS[2][0] - 0.14, RAMPS[2][1] + 0.05], [-0.14, 0.14]]);
+
+  // ---- ladders from step to step, each with a landing over the edge ----
+  const ladder = (n, east) => { // on the east side of the step, or on the west
+    const s = east ? 1 : -1, foot = Math.floor(radius(n, east ? 0 : N) / 2.5) * 2.5, y = -DROP * (n + 1), x = s * (foot - 0.55), g = grp();
+    for (const e of [-0.3, 0.3]) P.box(g, Q.body2, 0.06, DROP + 1.1, 0.06, 0, DROP / 2 + 0.55, e); for (let h = 0.35; h < DROP; h += 0.4) P.box(g, Q.body2, 0.045, 0.045, 0.6, 0, h, 0); for (const h of [1.2, 3.4, 5.6]) for (const e of [-0.3, 0.3]) P.box(g, Q.steel, 0.5, 0.05, 0.05, s * 0.25, h, e); put(g, x, 0, 0, y);
+    box(Q.steel, s * (foot + 1.35), y + DROP - 0.04, 0, 3.4, 0.09, 1.5); for (const e of [-1, 1]) { box(Q.body2, s * (foot + 0.9), y + DROP + 1.0, e * 0.74, 2.4, 0.05, 0.05, false); for (const u of [-0.25, 2.05]) box(Q.body2, s * (foot + u), y + DROP, e * 0.74, 0.05, 1.05, 0.05, false); }
+    W.ladders.push({ x: X + x, z: Z, nx: -s, nz: 0, rung0: y0 + y + 0.35, top: y0 + y + DROP + 0.05, r: 0.85, minY: y0 + y - 0.5, maxY: y0 + y + DROP + 0.35 });
+  };
+  ladder(0, true); ladder(1, false); ladder(2, true);
+
+  // ---- the crusher on the floor and the conveyor that takes what it has broken up to the rim ----
+  { const { x, z } = CRUSHER; put(M.crusher(), x, z, 0, LOW); const m = new THREE.Mesh(bakeGeometry(M.drum()), vertexMat); m.castShadow = m.receiveShadow = true; m.position.set(X + x, y0 + LOW + 1.9, Z + z); W.scene.add(m); W.cull(m, X + x, Z + z, 2.4); k.drum = m; for (const a of [-1, 1]) for (const b of [-1, 1]) solid(x + a * 2.9, z + b * 2.7, 0.7, 4.3, 0.7, LOW); solid(x, z, 4.2, 3.2, 2.9, LOW); solid(x - 2.1, z + 1.7, 1.4, 2, 1.1, LOW); solid(x, z, 5.2, 2.1, 5.2, LOW + 4.2);
+    const L = BELT.z1 - BELT.z0, rise = BELT.y1 - BELT.y0, feet = [20, 33, 38, 51, 57, 66].map((q) => [q - BELT.z0, W.heightAt(X, Z + q) - y0 - BELT.y0]); put(M.conveyor(L, rise, feet), 0, BELT.z0, 0, BELT.y0); for (const [q, y] of feet) for (const s of [-1, 1]) solid(s * 1.2, BELT.z0 + q, 0.35, 2.2, 0.35, BELT.y0 + y);
+    ph.add({ type: 'ramp', kind: 'static', dir: 2, minX: X - 1.35, maxX: X + 1.35, minZ: Z + BELT.z0, maxZ: Z + BELT.z1, minY: y0 + BELT.y0 + 0.06, maxY: y0 + BELT.y1 + 0.06 });
+    for (let i = 0; i < 20; i++) solid(0, BELT.z0 + (i + 0.5) * L / 20, 1.5, 0.3, L / 20, BELT.y0 + i * rise / 20 - 0.35); // (what a round meets there)
+    // where it ends: a landing, a chute, the heap under it, and a ladder down; and at the foot a ladder up
+    box(Q.steel, 0, BELT.y1 - 0.05, BELT.z1 + 1.2, 3.4, 0.11, 2.4); for (const a of [-1, 1]) for (const b of [0.3, 2.1]) box(Q.frame, a * 1.55, -0.3, BELT.z1 + b, 0.18, BELT.y1 + 0.3, 0.18); for (const a of [-1, 1]) box(Q.body2, a * 1.66, BELT.y1 + 1.0, BELT.z1 + 1.2, 0.05, 0.05, 2.4, false); put(M.heap(3.1, 2.6, Q.ore, 9), -5.2, 70.6); round(-5.2, 70.6, 1.9, 1.5); round(-5.2, 70.6, 1.0, 2.2);
+    const up = (lx, lz, nz, y, top) => { const g = grp(); for (const e of [-0.3, 0.3]) P.box(g, Q.body2, 0.06, top + 1, 0.06, e, top / 2 + 0.5, 0); for (let h = 0.35; h < top; h += 0.4) P.box(g, Q.body2, 0.6, 0.045, 0.045, 0, h, 0); put(g, lx, lz, 0, y); W.ladders.push({ x: X + lx, z: Z + lz, nx: 0, nz, rung0: y0 + y + 0.35, top: y0 + y + top + 0.02, r: 0.8, minY: y0 + y - 0.5, maxY: y0 + y + top + 0.3 }); };
+    up(0.9, BELT.z1 + 2.5, 1, 0, BELT.y1 + 0.04); box(Q.steel, 2.15, BELT.y0 - 0.05, BELT.z0 + 0.7, 1.7, 0.11, 1.4); for (const b of [0.1, 1.3]) box(Q.frame, 2.9, LOW - 0.2, BELT.z0 + b, 0.14, BELT.y0 - LOW + 0.2, 0.14); up(2.3, BELT.z0 + 1.52, 1, LOW, BELT.y0 - LOW + 0.04);
+    put(M.heap(3.4, 2.5, Q.ore2, 5), 7.6, 8.5, 0, LOW); solid(7.6, 8.5, 3.4, 1.3, 3.4, LOW); }
+
+  // ---- on the steps ----
+  const yard = (n, a, out = 12.5) => { const [x, z] = spot(EDGE[n] - out, a); return [x, z, -DROP * (n + 1)]; };
+  { const [x, z, y] = yard(0, 2.35, 7); thing(M.drill(), x, z, 2.4, 2.6, 3.4, 0, y); } { const [x, z, y] = yard(0, 0.75, 6.5); put(P.barrels(4, Q.rust), x, z, 0, y); solid(x, z, 1.3, 0.9, 1.3, y); W.crate(X + x + 1.8, Z + z, 1.1, 2); W.crate(X + x + 1.6, Z + z + 1.7, 0.9); }
+  { const [x, z, y] = yard(1, -1.0, 7); thing(M.haulTruck(true), x, z, M.HAUL.w, M.HAUL.h, M.HAUL.l, N / 2, y); } { const [x, z, y] = yard(1, -2.5, 7); put(P.container('#5f6f7c'), x, z, 0, y); solid(x, z, 2.44, 2.6, 6.06, y); loot(x + 2.4, z, y); }
+  { const [x, z, y] = yard(0, -2.6, 7); put(M.heap(3.2, 2.4, Q.dirt, 21), x, z, 0, y); solid(x, z, 3.2, 1.2, 3.2, y); } { const [x, z, y] = yard(1, 0.0, 6); put(M.heap(2.8, 2.1, Q.ore2, 33), x, z + 5, 0, y); solid(x, z + 5, 2.8, 1.1, 2.8, y); }
+  for (const [n, a] of [[0, 0.25], [1, -1.75], [0, -1.95]]) { const [x, z, y] = yard(n, a, 6.5); flood(x, z, inward(x, z) + N / 2, y); }
+
+  // ---- the floor: the red water the place is named for, and what is being buried ----
+  for (const [k, up, c] of [[1.22, 0.02, '#7a5136'], [1.08, 0.028, '#4f2a1b'], [1, 0.036, '#2c1611']]) { const g = new THREE.CircleGeometry(4.6, 28), v = g.attributes.position; for (let i = 1; i < v.count; i++) { const a = Math.atan2(v.getY(i), v.getX(i)), r = 4.2 + 0.7 * Math.sin(a * 3 + 1) + 0.4 * Math.sin(a * 5) + (k - 1) * 5 * (1 + 0.5 * Math.sin(a * 7)); v.setXY(i, Math.cos(a) * r, Math.sin(a) * r); } g.rotateX(-N / 2); W.fmesh(f0, g, -8.5, LOW + up, 3.5, P.paint(c)); }
+  put(M.grave(), 3.5, -15.5, 0, LOW); for (const s of [-1, 1]) solid(3.5, -15.5 + s * 1.8, 9.6, 0.42, 0.9, LOW); thing(M.excavator(), -4.4, -11.6, M.DIGGER.w, M.DIGGER.h, M.DIGGER.l, -N / 2, LOW);
+  put(M.helmets(), 13.4, -7.4, -N / 2, LOW); put(M.belongings(), 15.6, 6.2, 0.4, LOW); solid(15.6, 6.2, 1.7, 0.42, 1.7, LOW); for (let i = 0; i < 6; i++) W.fbox(f0, 9.4 + (i % 3) * 0.62, LOW + (i > 2 ? 0.2 : 0), -18.6, 0.56, 0.2, 0.9, P.paint(Q.lime), i < 1);
+  const spotAt = (x, z, up = 0) => new THREE.Vector3(X + x, y0 + LOW + up, Z + z); base.tasks.push(pictures('Photograph the evidence', [{ pos: spotAt(3.5, -12.6), top: spotAt(3.5, -14.8, 0.6), name: 'the grave' }, { pos: spotAt(11.6, -7.4), top: spotAt(13.0, -7.4, 0.5), name: 'the hard hats' }, { pos: spotAt(13.2, 5.4), top: spotAt(14.9, 6.0, 0.8), name: 'their belongings' }]));
+  flood(9.5, -11, face(-0.7, -1), LOW); flood(-3.5, 17.5, face(0, -1), LOW); chest(-6.2, 12.4, N, LOW);
+
+  // ---- who stands where, and who walks where ----
+  post(8.4, -12, face(-0.4, -1), 'guard', LOW); post(11, 2.4, face(-1, 0.2), 'guard', LOW); post(-3.8, 6.4, face(-1, -0.6), 'guard', LOW); { const [x, z, y] = yard(1, 1.75, 6); post(x, z, inward(x, z), 'guard', y); } { const [x, z, y] = yard(0, -2.2, 9); post(x, z, inward(x, z), 'guard', y); } { const [x, z] = spot(EDGE[0] + 7, 1.35); post(x, z, inward(x, z), 'guard'); } { const [x, z] = spot(EDGE[0] + 7, N); post(x, z, inward(x, z), 'guard'); }
+  const ring = (r, n, a0 = 0) => Array.from({ length: n }, (_, i) => { const [x, z] = spot(r, a0 + i / n * N * 2); return { x: X + x, z: Z + z }; });
+  base.loops.push(ring(EDGE[0] - 11.2, 16, 0.2), ring(EDGE[1] - 11.2, 12, 0.3), ring(EDGE[0] + 8.2, 14, 0.1)); base.mine = true; W.mine = new Blasting(base, y0, k.drum);
+}
+
+// The blasting. Every couple of minutes three blasts of a siren, then a row of charges goes off along the western face. For as long as the roar of it rolls round
+// the pit nobody hears a shot. And close to the crusher, while it runs, steps and suppressed guns do not carry far. No power, or no explosives left: no blasting.
+const EVERY = 105, WARN = 11, SHOTS = 9, GAP = 0.42, ROLL = 3.2, REACH = 190;
+export class Blasting {
+  constructor(base, y, drum) { this.base = base; this.drum = drum; this.spin = 1; this.dustT = 0; this.y = y; this.t = 40; this.n = -1; this.roarT = 0; this.holes = Array.from({ length: SHOTS }, (_, i) => { const a = WALL[0] + (WALL[1] - WALL[0]) * (i + 0.5) / SHOTS, [x, z] = spot(EDGE[0] + 1.2, a); return new THREE.Vector3(AT.x + x, y - 3.4 + (i % 3) * 0.8, AT.z + z); }); this.crusher = new THREE.Vector3(AT.x + CRUSHER.x, y + LOW + 2, AT.z + CRUSHER.z); }
+  get on() { const b = this.base, t = b.tasks.find((q) => q.kind === 'store'); return b.poi.power !== false && !b.cleared && !(t && t.done); }
+  get running() { return this.base.poi.power !== false && !this.base.cleared; } // (the crusher)
+  // is a shot fired at p lost in it?
+  drowns(p) { return this.roarT > 0 && Math.hypot(p.x - AT.x, p.z - AT.z) < REACH; }
+  // how much of its usual way a quiet noise made at p still carries
+  hush(p) { return this.running && this.crusher.distanceTo(p) < 22 ? 0.45 : 1; }
+  // it is heard and seen: the drum turns, dust stands over the hopper
+  grind(dt, g, d) {
+    this.spin += ((this.running ? 1 : 0) - this.spin) * Math.min(1, dt * 0.5); g.audio.mill(d < 120 && this.spin > 0.05 ? this.crusher : null, this.spin); if (d > 200 || this.spin < 0.02) return;
+    this.drum.rotation.x += dt * 2.1 * this.spin; this.drum.updateMatrix(); if (this.running && d < 110 && (this.dustT -= dt) < 0) { this.dustT = 0.55; const c = this.crusher, s = g.effects.soften(c.x + (Math.random() - 0.5) * 2.4, c.y + 3.9, c.z + (Math.random() - 0.5) * 2.4, 0xa08a68, 1.1, 2.6); s.alpha = 0.16; s.rise = 0.55; }
+  }
+  update(dt, g) {
+    if (this.roarT > 0) this.roarT -= dt; const pl = g.player, d = Math.hypot(pl.pos.x - AT.x, pl.pos.z - AT.z); if (d > 330 && this.n < 0) return; /* (nobody to hear it) */ this.grind(dt, g, d);
+    if (!this.on) { this.t = Math.max(this.t, WARN + 6); this.n = -1; this.rang = 0; return; }
+    if (this.n < 0) {
+      this.t -= dt; const due = this.t < WARN ? Math.min(3, 1 + Math.floor((WARN - this.t) / 2.6)) : 0;
+      if (due > (this.rang || 0)) { this.rang = due; g.audio.blastHorn({ x: AT.x, y: this.y + 9, z: AT.z }); if (due === 1 && d < 130 && !this.told) { this.told = true; if (g.mate && g.mate.on) g.mate.say('That\'s their blasting siren. When it blows, nobody hears a shot. Wait for it.', true); else g.hud.toast('Blasting siren: nobody hears a shot while the charges go off', 5); } }
+      if (this.t > 0) return; this.n = 0; this.t = 0;
+    }
+    if ((this.t -= dt) > 0) return; const p = this.holes[this.n]; this.t = GAP; this.roarT = GAP + ROLL;
+    g.effects.explosion(p, 0.95); g.audio.explosion(p); const near = pl.pos.distanceTo(p); if (near < 70) { pl.shakeT = Math.max(pl.shakeT, 0.4 * (1 - near / 70)); buzz(14, { pri: 1 }); } if (near < 6.5 && pl.alive) pl.takeRaw(Math.round(95 * (1 - near / 8)), 'blast');
+    if (++this.n >= SHOTS) { this.n = -1; this.t = EVERY; this.rang = 0; }
+  }
+}

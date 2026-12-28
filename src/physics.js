@@ -101,6 +101,7 @@ function rockIn(c, x, z, lim, head) {
   return Math.min(u[k], u[k + 1], u[k + H.w], u[k + H.w + 1]) < head;
 }
 const RING = Array.from({ length: 8 }, (_, k) => [Math.cos(k * Math.PI / 4), Math.sin(k * Math.PI / 4)]);
+const CUT = { type: 'cut', kind: 'static', alive: true, minX: 0, maxX: 0, minY: 0, maxY: 1e3, minZ: 0, maxZ: 0 }; // (what stands in the way at the foot of a cut face)
 const rockStep = (r) => (r < 0.5 ? STEP + 0.2 : STEP); // a man on foot gets up a slope of some 60 degrees; wheels less
 
 export class Physics {
@@ -320,6 +321,20 @@ export class Physics {
         }
       }
     }
+    if (this.world.cut(ch.pos.x, ch.pos.z)) this._offCut(ch, feet + Math.max(0.5, r * 1.3));
+  }
+
+  // The same for a face men have cut into the ground (world.js cut): up to `lim` he steps, above that it is a wall. From above, he walks off the edge.
+  _offCut(ch, lim) {
+    const W = this.world, { x, z } = ch.pos, r = ch.radius;
+    if (W.heightAt(x, z) > lim) { let gx = W.heightAt(x - 0.6, z) - W.heightAt(x + 0.6, z), gz = W.heightAt(x, z - 0.6) - W.heightAt(x, z + 0.6); const l = Math.hypot(gx, gz); if (l > 0.05) { ch.pos.x += gx / l * 0.2; ch.pos.z += gz / l * 0.2; } return; }
+    let x0 = 0, x1 = 0, z0 = 0, z1 = 0;
+    for (const [ux, uz] of RING) {
+      if (!(W.heightAt(x + ux * r, z + uz * r) > lim)) continue;
+      let lo = 0, hi = r; for (let i = 0; i < 5; i++) { const m = (lo + hi) / 2; if (W.heightAt(x + ux * m, z + uz * m) > lim) hi = m; else lo = m; }
+      const dx = -ux * (r - lo), dz = -uz * (r - lo); x0 = Math.min(x0, dx); x1 = Math.max(x1, dx); z0 = Math.min(z0, dz); z1 = Math.max(z1, dz);
+    }
+    ch.pos.x += x0 + x1; ch.pos.z += z0 + z1;
   }
 
   // Keep clear of the parts of a boulder too steep to walk up: out of every direction it is too high in, by as much as it is in the way.
@@ -419,6 +434,7 @@ export class Physics {
         if (dx * dx + dz * dz < r * r) return c;
       }
     }
+    if (this.world.cut(x, z)) { const lim = feetY + Math.max(0.5, r * 1.3); for (const [ux, uz] of RING) if (this.world.heightAt(x + ux * r, z + uz * r) > lim) return CUT; }
     return null;
   }
 
