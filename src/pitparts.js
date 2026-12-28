@@ -9,8 +9,8 @@ import * as P from './props.js';
 import { lattice, rod } from './rigparts.js';
 
 const { COL } = P, N = Math.PI, grp = () => new THREE.Group(), V = (a) => new THREE.Vector3(...a);
-export const Q = { body: '#b58a2e', body2: '#a37a28', worn: '#8f6c2a', frame: '#3d4144', steel: '#6f7679', tin: '#7a8076', belt: '#1d1e1f', ore: '#7d5f43', ore2: '#6b6354', dirt: '#8f7552', lime: '#d8d6cc', tarp: '#4b5a63', hat: '#c8661f', hat2: '#d3d6d4', vest: '#c05a22', rust: '#7a4a30', boot: '#54402e', sole: '#1c1a18' };
-P.made({ soil: [Q.ore, Q.ore2, Q.dirt], canvas: [Q.tarp, Q.vest, '#3d4f63', '#4b4a3c', '#6a5a44', '#2f3b46', '#51606b', '#43525a'], plaster: [Q.lime], paint: [Q.body, Q.body2, Q.worn, Q.frame, Q.steel, Q.hat, Q.hat2], corrugated: [Q.tin], leather: [Q.boot], rubber: [Q.sole] });
+export const Q = { body: '#b58a2e', body2: '#a37a28', worn: '#8f6c2a', frame: '#3d4144', steel: '#6f7679', tin: '#7a8076', belt: '#1d1e1f', ore: '#7d5f43', ore2: '#6b6354', dirt: '#8f7552', fall: '#8e7053', fall2: '#867358', lime: '#d8d6cc', tarp: '#4b5a63', hat: '#c8661f', hat2: '#d3d6d4', vest: '#c05a22', rust: '#7a4a30', boot: '#54402e', sole: '#1c1a18' };
+P.made({ soil: [Q.ore, Q.ore2, Q.dirt, Q.fall, Q.fall2], canvas: [Q.tarp, Q.vest, '#3d4f63', '#4b4a3c', '#6a5a44', '#2f3b46', '#51606b', '#43525a'], plaster: [Q.lime], paint: [Q.body, Q.body2, Q.worn, Q.frame, Q.steel, Q.hat, Q.hat2], corrugated: [Q.tin], leather: [Q.boot], rubber: [Q.sole] });
 
 const put = (g, geo, c, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, P.paint(c)); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); g.add(m); return m; };
 const soft = (g, c, w, h, d, x, y, z, r = 0.04, rx = 0, ry = 0, rz = 0) => put(g, chamfer(w, h, d, Math.min(r, w * 0.4, h * 0.4, d * 0.4)), c, x, y, z, rx, ry, rz); // (a box with its edges broken)
@@ -19,7 +19,15 @@ const dice = (k) => () => (k = (k * 16807) % 2147483647) / 2147483647;
 // a hydraulic ram: its barrel, the bright rod out of it, an eye at either end
 const ram = (g, a, b, r = 0.09, k = 0.58) => { const m = [0, 1, 2].map((i) => a[i] + (b[i] - a[i]) * k); rod(g, Q.frame, r, a, m, 12, false); rod(g, '#b9bfc2', r * 0.55, m, b, 10, false); for (const e of [a, b]) P.cyl(g, Q.steel, r * 1.05, r * 1.05, r * 2.4, ...e, 0, 0, N / 2, 12); };
 // a broken stone; no two alike, and never a ball
-export function stone(r, seed) { const q = new THREE.IcosahedronGeometry(r, 1), v = q.attributes.position, h = (x, y, z) => { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7 + seed * 19.3) * 43758.5453; return s - Math.floor(s); }; for (let i = 0; i < v.count; i++) { const x = v.getX(i), y = v.getY(i), z = v.getZ(i), k = 0.72 + 0.5 * h(Math.round(x / r * 50), Math.round(y / r * 50), Math.round(z / r * 50)); v.setXYZ(i, x * k * 1.12, y * k * 0.78, z * k); } q.computeVertexNormals(); return q; }
+// the open sky reaches round into the shade of whatever lies out on the ground: its faces are turned a little toward it
+export const airy = (g, k = 0.55) => { const n = g.attributes.normal, v = new THREE.Vector3(); for (let i = 0; i < n.count; i++) { v.fromBufferAttribute(n, i); v.y += k; if (v.lengthSq() < 1e-4) v.set(0, 1, 0); v.normalize(); n.setXYZ(i, v.x, v.y, v.z); } return g; };
+// broken rock: a lump with its sides split off flat, so that it has faces and edges and no dents
+export function stone(r, seed, detail = 1) {
+  const q = new THREE.IcosahedronGeometry(1, detail), v = q.attributes.position, d = dice(Math.floor(seed * 131) % 99991 + 17); for (let i = 0; i < 4; i++) d();
+  const cuts = Array.from({ length: detail ? 9 : 4 }, () => { const y = d() * 2 - 1, a = d() * N * 2, k = Math.sqrt(1 - y * y); return [Math.cos(a) * k, y, Math.sin(a) * k, 0.6 + d() * 0.3]; }), wx = 1.0 + d() * 0.35, wy = 0.68 + d() * 0.22;
+  for (let i = 0; i < v.count; i++) { const x = v.getX(i), y = v.getY(i), z = v.getZ(i); let k = 1 + 0.05 * Math.sin(x * 5 + seed) * Math.cos(z * 6 + y * 4); for (const [a, b, c, e] of cuts) { const t = x * a + y * b + z * c; if (t * k > e) k = e / t; } v.setXYZ(i, x * k * r * wx, y * k * r * wy, z * k * r); }
+  q.computeVertexNormals(); return airy(q);
+}
 // loose stuff that has been tipped: steeper toward the top, its foot running out unevenly, lumps all over it
 export function mound(rx, rz, h, seed, rings = 7, seg = 26) {
   const r = dice(seed), v = [0, h * 0.86, 0], ix = [], wob = [r() * 6, r() * 6, r() * 6]; for (let i = 1; i <= rings; i++) for (let j = 0; j < seg; j++) { const t = i / rings, a = j / seg * N * 2, o = 1 + 0.09 * Math.sin(a * 2 + wob[0]) + 0.06 * Math.sin(a * 5 + wob[1]) + (r() - 0.5) * 0.05, y = h * Math.min(0.87 - t * 0.12, (1 - t) ** 1.12) * (1 + 0.1 * Math.sin(a * 3 + wob[2] + t * 4)) + (i < rings ? (r() - 0.5) * h * 0.07 : -0.12); v.push(Math.cos(a) * t * rx * o, y, Math.sin(a) * t * rz * o); }
@@ -133,10 +141,9 @@ export function flywheels() {
 
 // A stretch of conveyor going up toward +z: L along the ground, rise over it, standing on trestles down to the ground (feet: how far under its low end, by z)
 export function conveyor(L, rise, feet) {
-  const g = grp(), a = Math.atan2(rise, L), len = Math.hypot(L, rise), at = (t) => [t * L, t * rise], r = dice(51);
+  const g = grp(), a = Math.atan2(rise, L), len = Math.hypot(L, rise), at = (t) => [t * L, t * rise]; // (the ore on it moves: pitworks.js)
   const lay = (c, w, h, x, y) => P.box(g, c, w, h, len, x, rise / 2 + y, L / 2, -a);
-  lay(Q.belt, 0.5, 0.04, 0, -0.07); for (const s of [-1, 1]) P.box(g, Q.belt, 0.4, 0.04, len, s * 0.42, rise / 2 - 0.02, L / 2, -a, 0, s * 0.24); lay(Q.ore, 0.62, 0.07, 0, -0.02); lay(Q.belt, 1.1, 0.04, 0, -0.5); for (const s of [-1, 1]) { lay(Q.body2, 0.08, 0.3, s * 0.74, -0.14); lay(Q.body2, 0.16, 0.03, s * 0.74, 0.02); lay(Q.steel, 0.09, 0.09, s * 0.72, -0.72); lay(Q.steel, 0.6, 0.04, s * 1.1, -0.06); lay(Q.frame, 0.04, 0.14, s * 1.4, -0.08); lay(Q.steel, 0.04, 0.04, s * 1.38, 1.0); lay(Q.steel, 0.035, 0.035, s * 1.38, 0.52); }
-  for (let i = 0; i < 90; i++) { const [z, y] = at((i + r()) / 90), s = 0.045 + r() ** 2 * 0.1; put(g, stone(s, i), i % 4 ? Q.ore : Q.ore2, (r() - 0.5) * 0.52, y + 0.03 + s * 0.3, z, 0, r() * 6); }
+  lay(Q.belt, 0.5, 0.04, 0, -0.07); for (const s of [-1, 1]) P.box(g, Q.belt, 0.4, 0.04, len, s * 0.42, rise / 2 - 0.02, L / 2, -a, 0, s * 0.24); lay(Q.belt, 1.1, 0.04, 0, -0.5); for (const s of [-1, 1]) { lay(Q.body2, 0.08, 0.3, s * 0.74, -0.14); lay(Q.body2, 0.16, 0.03, s * 0.74, 0.02); lay(Q.steel, 0.09, 0.09, s * 0.72, -0.72); lay(Q.steel, 0.6, 0.04, s * 1.1, -0.06); lay(Q.frame, 0.04, 0.14, s * 1.4, -0.08); lay(Q.steel, 0.04, 0.04, s * 1.38, 1.0); lay(Q.steel, 0.035, 0.035, s * 1.38, 0.52); }
   const n = Math.round(len / 1.35); for (let i = 0; i <= n; i++) { const [z, y] = at(i / n); for (const s of [-1, 0, 1]) P.cyl(g, Q.steel, 0.05, 0.05, 0.44, s * 0.44, y - 0.13 + Math.abs(s) * 0.05, z, 0, 0, N / 2 + s * 0.24, 7); for (const s of [-1, 1]) { P.box(g, Q.steel, 0.05, 0.62, 0.05, s * 0.72, y - 0.42, z); rod(g, Q.steel, 0.02, [s * 0.74, y - 0.62, z], [s * 1.36, y - 0.1, z], 4); if (i % 2 === 0 || i === n) P.box(g, Q.steel, 0.04, 1.14, 0.04, s * 1.38, y + 0.45, z); if (i < n) { const [z1, y1] = at((i + 1) / n); rod(g, Q.steel, 0.022, [s * 0.72, y - 0.7, z], [s * 0.72, y1 - 0.2, z1], 4); } } }
   for (const [z, y] of [at(0), at(1)]) { P.cyl(g, Q.belt, 0.25, 0.25, 1.2, 0, y - 0.28, z, 0, 0, N / 2, 18); P.cyl(g, Q.steel, 0.06, 0.06, 1.7, 0, y - 0.28, z, 0, 0, N / 2, 10); for (const s of [-1, 1]) soft(g, Q.frame, 0.16, 0.3, 0.3, s * 0.76, y - 0.28, z, 0.04); }
   { const [z, y] = at(0.985); soft(g, '#4f6473', 0.5, 0.42, 0.42, 1.12, y - 0.36, z, 0.08); P.cyl(g, '#4f6473', 0.18, 0.18, 0.6, 1.3, y - 0.36, z - 0.5, N / 2, 0, 0, 16); } // (what drives it)

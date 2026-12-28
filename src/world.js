@@ -1552,7 +1552,7 @@ export class World {
     // log benches round it, each lying side on to the fire, so that whoever sits on one faces it
     for (let i = 0; i < 3; i++) {
       const a = (i / 3) * Math.PI * 2 + 0.4, bx = x + Math.cos(a) * 2.35, bz = z + Math.sin(a) * 2.35;
-      const by = this.heightAt(bx, bz);
+      const by = Math.min(...[-0.9, 0, 0.9].map((k) => this.heightAt(bx - Math.sin(a) * k, bz + Math.cos(a) * k))) - 0.03;
       this.model({ x: bx, z: bz, y: by + 0.2, rot: 0 }, trunk(0.24, 1.9, i + 3, this.mats.bark), -a);
       (this.seats || (this.seats = [])).push({ x: bx, z: bz, yaw: Math.atan2(bx - x, bz - z) }); // (and the way he faces)
     }

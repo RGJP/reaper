@@ -1533,6 +1533,8 @@ export class Player extends Actor {
     g.campaign.muffled(this.pos, near, far);
   }
 
+  // beside a steep face of rock: clear of the ground on every side of it, not only straight down
+  offRock(p) { let y = this.game.world.heightAt(p.x, p.z) + 0.14; for (let i = 0; i < 8; i++) y = Math.max(y, this.game.world.heightAt(p.x + Math.cos(i * Math.PI / 4) * 0.2, p.z + Math.sin(i * Math.PI / 4) * 0.2) + 0.06); if (p.y < y && p.y > y - 1.2) p.y = y; }
   updateCamera(dt) {
     const g = this.game, cam = g.camera;
     if (this.model.wear(this.under ? DIVER_OUTFIT : PLAYER_OUTFIT) && this.alive) g.audio.gear(); // (changed on the frame the view goes through the surface, so it is never seen to happen)
@@ -1612,7 +1614,7 @@ export class Player extends Actor {
       // squeezed right up against the head by a wall behind: see past the body rather than through the helmet
       if (len < (this.under ? 1.3 : 0.75) && this.alive && !this.riding) this.model.root.visible = false;
     }
-    cam.position.copy(start).addScaledVector(dir, len); if (!fp) this.offWall(cam.position);
+    cam.position.copy(start).addScaledVector(dir, len); if (!fp) { this.offWall(cam.position); if (g.world.cut(cam.position.x, cam.position.z)) this.offRock(cam.position); }
     if (this.under) cam.position.y = Math.min(cam.position.y, this.level - 0.25); // under with him: the surface is crossed in one go, never cut through by the picture
     else if (g.world.lab && g.world.lab.zone(this.pos)) cam.position.y = Math.max(cam.position.y, g.world.waterLevel(this.pos.x, this.pos.z, this.pos.y) + 0.22); // (its own water, or none)
     else if (g.world.inWater(cam.position.x, cam.position.z, g.world.heightAt(cam.position.x, cam.position.z))) cam.position.y = Math.max(cam.position.y, g.world.waterLevel(cam.position.x, cam.position.z) + 0.22); // never under the water
