@@ -301,7 +301,9 @@ export class CharacterModel {
     const t = (this.legTurn || 0) + lim(sp0 / 0.8, 0, 1) * (this.bladeT || 0), ct = Math.cos(t), st = Math.sin(t);
     const f = f0 * ct + r0 * st, r = r0 * ct - f0 * st, sp = Math.hypot(f, r), ux = sp > 0.05 ? r / sp : 0, uz = sp > 0.05 ? -f / sp : 0, ax = Math.abs(ux);
     const run = low ? 0 : ease(2.0, 5, sp), fast = low ? 0 : ease(5, 7.2, sp);
-    const ON = low ? 0.56 : lerp(lerp(0.6, 0.31, run), 0.25, fast), A = low ? 0.48 - 0.24 * ax : lerp(lerp(0.36, 0.45, run), 0.52, fast) * (1 - 0.38 * ax);
+    // Half a stride on the ground (A), and for how much of it a foot is down (ON). Going faster he takes longer strides, not more of them: some 170
+    // steps a minute from a brisk walk to a jog, 220 only at a sprint. His arms swing with his steps, and the sound of them goes by the same.
+    const A = low ? 0.48 - 0.24 * ax : lerp(lerp(0.36, 0.5, ease(1.2, 3.6, sp)), 0.52, fast) * (1 - 0.38 * ax), ON = low ? 0.56 : (this.duty = lerp(lim(1.42 * 2 * A * SIZE / Math.max(sp, 0.1), 0.24, 0.6), 0.25, fast));
     const turning = sp < 0.4 && Math.abs(s.turn || 0) > 0.7 ? 1 : 0;
     this.shuffle = (this.shuffle || 0) + (turning - (this.shuffle || 0)) * (1 - Math.exp(-9 * dt));
     const go = lim(sp / (low ? 0.9 : 0.8), 0, 1), lift = low ? 0.13 : lerp(0.085, 0.15, run), kick = 0.26 * run + 0.08 * fast;
@@ -450,7 +452,7 @@ export class CharacterModel {
       hipsRY = Math.sin(w) * 0.13 * pace * Math.sign(s.fwd ?? 1) - 0.2 * rdy; torsoRY = -hipsRY - 0.3 * rdy;
     } else {
       // upright: the hips sink over the planted foot and rise as it pushes off
-      const go = Math.min(1, sp / 1.2), fwd = lim((s.fwd ?? sp) / (sp || 1), -1, 1), bob = Math.cos((W - (run > 0.5 ? 0.31 : 0.6) * Math.PI) * 2);
+      const go = Math.min(1, sp / 1.2), fwd = lim((s.fwd ?? sp) / (sp || 1), -1, 1), bob = Math.cos((W - (this.duty ?? 0.6) * Math.PI) * 2);
       hipsY = 0.974 - 0.026 * rdy - go * lerp(0.022, 0.045, run) - bob * go * lerp(0.016, 0.034, run); hipsX = -Math.sin(W + 0.5) * 0.018 * go * (1 - run);
       hipsRX = -0.05 * run * fwd; hipsRY = -0.3 * rdy * (1 - run * 0.5) - Math.cos(W) * lerp(0.07, 0.16, run) * go * fwd;
       torsoRX = -0.02 - 0.09 * rdy - (0.1 * run + 0.16 * this.spr) * fwd + breath * 0.01;
