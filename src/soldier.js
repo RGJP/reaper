@@ -514,6 +514,7 @@ export class Soldier extends Actor {
   die(killer, cause) {
     this.sky = null;
     const was = this.alive; super.die(killer, cause); const h = this.lastHit;
+    if (was && !this.alive && !this.deck && !this.animState.riding) { const dug = this.game.world.cratered(this.pos.x, this.pos.z), y = this.pos.y - this.game.physics.groundAt(this.pos.x, this.pos.z, this.pos.y + (dug ? 0.6 : 0.3), 0.1); if (y > 0.3 || dug && y < -0.03) this.dropV = 0; } // (the ground gone from under him in the same moment, or thrown up over him)
     if (was && !this.alive && cause !== 'knife' && cause !== 'ko' && !(h && h.head) && this.rng() < 0.55) this.game.audio.cry(this, this.pos, true);
   }
   takeDamage(amount, attacker, head = false, origin = null, cause = 'gun') {
@@ -630,9 +631,12 @@ export class Soldier extends Actor {
     if (this.mode === 'off') return;
     const cam = this.game.camera.position, dx = this.pos.x - cam.x, dz = this.pos.z - cam.z;
     if (this.dropV !== undefined) { // what he lay on has been blown away: down he comes (wreckage.js drop)
-      const p = this.pos, low = Math.max(this.game.physics.groundAt(p.x, p.z, p.y + 0.3, 0.1), this.game.world.waterLevel(p.x, p.z, p.y) - 0.5);
+      const p = this.pos, low = Math.max(this.game.physics.groundAt(p.x, p.z, p.y + (this.game.world.cratered(p.x, p.z) ? 0.6 : 0.3), 0.1), this.game.world.waterLevel(p.x, p.z, p.y) - 0.5);
       this.dropV += GRAV * dt; p.y = Math.max(low, p.y - this.dropV * dt); if (p.y <= low) this.dropV = undefined; this.vel.set(0, 0, 0); this.updateModel(dt);
-    } else if (this.deadT < 2 || this.deadT > this.corpseTime) { this.vel.set(0, 0, 0); this.updateModel(dt); } else this.deadT += dt;
+    } else if (this.deadT < 2 || this.deadT > this.corpseTime) {
+      this.vel.set(0, 0, 0); this.updateModel(dt);
+      const p = this.pos, W = this.game.world; if (this.deadT < 2 && !this.deck && !this.animState.riding && W.brim(p.x, p.z, p.y) > -1e8) { const y = this.game.physics.groundAt(p.x, p.z, p.y + 0.6, 0.1); if (p.y - y < 2.5) p.y = damp(p.y, y, y > p.y ? 16 : 9, dt); } // (thrown along the side of a crater: over its lip, or down into it)
+    } else this.deadT += dt;
     if (this.deadT > this.corpseTime + 2) { this.mode = 'off'; this.model.root.visible = false; } else this.model.root.visible = dx * dx + dz * dz < 170 * 170;
   }
 

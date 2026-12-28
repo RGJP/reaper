@@ -81,6 +81,9 @@ export class Craters {
   // how much a point of the fine grid has been lowered or raised (gx, gz: counted over the whole island)
   moved(gx, gz) { const ix = Math.floor(gx / F), iz = Math.floor(gz / F), q = this.cells.get(iz * this.W1 + ix); if (!q) return 0; const k = (gz - iz * F) * N1 + gx - ix * F; return q.h[k] - q.s[k]; }
 
+  // how high a point of the fine grid is where a blast has changed it, or far down
+  fine(gx, gz) { const ix = Math.floor(gx / F), iz = Math.floor(gz / F), q = this.cells.get(iz * this.W1 + ix); if (!q) return -1e9; const k = (gz - iz * F) * N1 + gx - ix * F; return q.on[k] ? q.h[k] : -1e9; }
+
   // The mesh of the squares that came with this blast
   lay(note) {
     const { W, W1, CS, HALF, col, nrm, lies } = this, keys = note.keys; if (!keys.length) return; const pos = [], tc = [], tn = [], tl = [], ix = [], n = new THREE.Vector3(), step = CS / F;

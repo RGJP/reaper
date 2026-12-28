@@ -48,7 +48,7 @@ export class Raid {
   }
   request(p) {
     const g = this.g, ways = this.ways(p); this.hold = 0; this.held = false; this.sentAt = g.time; this.t = 0; this.script = []; buzz([40, 50, 70], { pri: 2 });
-    this.at.copy(p); this.at.y = g.world.heightAt(p.x, p.z); this.down = 0; this.state = 'call';
+    this.at.copy(p); this.at.y = g.world.floorAt(p.x, p.z, p.y + 1); this.down = 0; this.state = 'call';
     this.say(ME, `Bandit, this is Reaper 1. Request ambush, grid ${gridOf(p.x, p.z)}. Over.`, 3.4);
     if (!ways) { this.script.push({ t: 3.4, fn: () => { this.say(BANDIT, 'Reaper 1, Bandit. There\'s no way in there for my people. Give me another spot. Over.', 3.6); this.state = 'ready'; } }); return; }
     this.script.push({ t: 3.4, fn: () => { this.say(BANDIT, any(['Reaper 1, Bandit. I have three men close to you. They\'re moving in now. Out.', 'Reaper 1, Bandit. Three men on their way in. Watch your fire. Out.']), 3.6); this.enter(p); } });
@@ -102,7 +102,7 @@ export class Raid {
   place(m) {
     if (this.state === 'leave') return this.exit(m); const g = this.g, W = g.world, C = g.campaign, T = this.at, grid = C.gridAt(T.x, T.z), L = [];
     for (let i = 0; i < 22; i++) {
-      const a = R() * 6.283, r = Math.sqrt(R()) * (RADIUS - 3), x = T.x + Math.cos(a) * r, z = T.z + Math.sin(a) * r, y = W.heightAt(x, z);
+      const a = R() * 6.283, r = Math.sqrt(R()) * (RADIUS - 3), x = T.x + Math.cos(a) * r, z = T.z + Math.sin(a) * r, y = W.floorAt(x, z, T.y + 1);
       if (grid ? !grid.open(x, z) : g.physics.blockedAt(x, z, y + 0.3, 0.5) || W.inWater(x, z, y + 0.1)) continue; if (this.men.some((o) => o !== m && o.on && o.spot && Math.hypot(o.spot.x - x, o.spot.z - z) < 4)) continue;
       let see = this.near.length ? 24 : 0, close = 0; _a.set(x, y + 1.6, z); for (const b of this.near.slice(0, 6)) { b.chest(_b); const l = _a.distanceTo(_b); if (l < 9) close = 26; if (see && l < 60 && !g.physics.raycast(_a, _c.copy(_b).sub(_a).divideScalar(l || 1), l - 0.4, seeThrough)) see = 0; }
       L.push({ x, z, s: Math.hypot(x - m.pos.x, z - m.pos.z) + see + close });

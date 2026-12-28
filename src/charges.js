@@ -100,7 +100,7 @@ export class Charges {
     for (const a of C.alarms.list) if (!a.dead && (a.c.distanceTo(p) < 3.5 || flat(a.c) < 1.4 && p.y > a.pos.y - 1 && p.y < a.c.y + 1)) C.alarms.hit(a, a.c.clone());
     for (const m of g.mines.near(p.x, p.z, 7)) if (Math.abs(m.y - p.y) < 6) g.mines.blow(m);
     this.targets(p, shell);
-    g.wreckage.blast(p, shell, dig && !h && q.n.y > 0.7);
+    g.wreckage.blast(p, shell, dig && !h && q.n.y > 0.5);
     C.explode(p, radius, power);
     for (const o of this.list) if (!o.v && !o.host && o.pos.distanceTo(p) < 25 && !this.held(o)) this.drop(o); // (what it was on has gone)
   }

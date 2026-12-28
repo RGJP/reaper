@@ -91,7 +91,7 @@ export class Lamps {
       sh.fragmentShader = 'varying vec3 vE;\n' + SURF_GLSL + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
  if (vE.z > 0.5) { float grit = surfC(vE.xy * 0.42, ${LAY.soil}.0).g * (0.4 + 0.6 * surfC(vec2(vE.x * 0.8 - vE.y * 0.6, vE.x * 0.6 + vE.y * 0.8) * 0.081, ${LAY.soil}.0).g); diffuseColor.rgb *= (0.3 + 0.6 * min(grit * sqrt(grit), 1.6)) * (1.0 - 0.94 * clamp(vE.z - 1.0, 0.0, 1.0)); }`); };
     const pools = [], poolUv = [], poolEarth = [], poolIx = [], still1 = (c) => seeThrough(c) || c.kind === 'vehicle';
-    LIGHT_MATS.add(poolMat);
+    LIGHT_MATS.add(poolMat); this.poolMat = poolMat;
     this.group = new THREE.Group(); g.scene.add(this.group);
     const still = (this.beams = new THREE.Group()); this.group.add(still); // (nothing to be drawn, only where the lights are and which are lit: Torches. Placed once, and left out of the draw: skyline.js)
     for (const l of this.list) {
@@ -119,7 +119,7 @@ export class Lamps {
       if (!l.pr) continue;
       const w = l.pr * 1.2, py = W.floorAt(l.px, l.pz); l.pool = pools.length / 3; let even = true; // (its own corners in the one mesh, to dim as its heads are shot out)
       for (let a = 0; a < 24 && even; a++) { const r = a & 1 ? 7.5 : 4, y = W.floorAt(l.px + Math.cos(a * 0.262) * r, l.pz + Math.sin(a * 0.262) * r) - py; if (y > 0.12 || y < -0.3) even = false; }
-      const over = l.earth && l.earth.over, n = over ? 40 : even ? 1 : 24, Y = [], T = [], lift = (a, b) => Math.min(0.35, 0.1 + 0.15 * (Math.abs(W.heightAt(a + 0.4, b) - W.heightAt(a - 0.4, b)) + Math.abs(W.heightAt(a, b + 0.4) - W.heightAt(a, b - 0.4)))); // (on a slope it lies along the ground, and it ends where a deck or a quay does)
+      l.py = py; l.even = even; const over = l.earth && l.earth.over, n = over ? 40 : even ? 1 : 24, Y = [], T = [], lift = (a, b) => Math.min(0.35, 0.1 + 0.15 * (Math.abs(W.heightAt(a + 0.4, b) - W.heightAt(a - 0.4, b)) + Math.abs(W.heightAt(a, b + 0.4) - W.heightAt(a, b - 0.4)))); // (on a slope it lies along the ground, and it ends where a deck or a quay does)
       for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const u = i / n * 2 - 1, v = 1 - j / n * 2, X = l.px + u * w, Z = l.pz - v * w, y = even ? py : W.floorAt(X, Z); Y.push(y); const t = !even && Math.abs(y - W.heightAt(X, Z)) < 0.05; T.push(t); pools.push(X, y + (even ? 0.06 : t ? lift(X, Z) : 0.1) + (over ? over(X, Z) : 0), Z); poolEarth.push(l.earth ? 1 + l.earth.wet(X, Z) : 0); poolUv.push(u * 0.5 + 0.5, v * 0.5 + 0.5); }
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, c = a + n + 1, q = [Y[a], Y[a + 1], Y[c], Y[c + 1]], o = l.pool; if (Math.max(...q) - Math.min(...q) > (T[a] && T[a + 1] && T[c] && T[c + 1] ? 6 : 1.8) || Math.abs(q[0] - py) > 7) continue; poolIx.push(o + a, o + c, o + c + 1, o + a, o + c + 1, o + a + 1); }
       l.poolN = pools.length / 3 - l.pool;
@@ -145,8 +145,32 @@ export class Lamps {
     l.beam.userData.k = Math.sqrt(k); if (k > 0) clipBeam(l.beam, this.g.physics);
     l.pr = (l.pr0 || 0) * Math.sqrt(k);
     // (in its colour: how see-through a corner is never reaches the shader, carry.js)
-    if (l.pool !== undefined) { const [r, v, b] = l.earth ? l.earth.tint : [1, 1, 1]; for (let i = 0; i < l.poolN; i++) this.pa.setXYZ(l.pool + i, k * r, k * v, k * b); this.pa.needsUpdate = true; }
+    if (l.pool !== undefined) { const [r, v, b] = l.earth ? l.earth.tint : [1, 1, 1]; const own = l.hole ? 0 : k; for (let i = 0; i < l.poolN; i++) this.pa.setXYZ(l.pool + i, own * r, own * v, own * b); this.pa.needsUpdate = true;
+      if (l.hole) { const { m, shade } = l.hole, c = m.geometry.attributes.color; for (let i = 0; i < shade.length; i++) c.setXYZ(i, k * r * shade[i], k * v * shade[i], k * b * shade[i]); c.needsUpdate = true; } }
     this.air.put();
+  }
+  // A crater blown where a lamp shines, or filled in again (wreckage.js)
+  dug(p, r) { if (this.built) for (const l of this.list) if (l.pool !== undefined && Math.hypot(l.px - p.x, l.pz - p.z) < r + l.pr0 * 1.7) l.stale = this.stale = true; }
+  // The pool of that lamp laid out afresh, on the small squares of the craters themselves: down into the hole, bright on the side of it that
+  // faces the lamp and dark behind the edge that is in between
+  relay(l) {
+    const g = this.g, W = g.world, { CS, HALF } = W.craters, F = 8, S = CS / F, w = l.pr0 * 1.2, gx0 = Math.floor((l.px - w + HALF) / S), gz0 = Math.floor((l.pz - w + HALF) / S), N = Math.ceil(2 * w / S) + 2, n = N * N, H = new Float32Array(n), on = new Uint8Array(n), over = l.earth && l.earth.over; let any = false; l.stale = false;
+    if (l.hole) { l.hole.m.removeFromParent(); l.hole.m.geometry.dispose(); l.hole = null; }
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const gx = gx0 + i, gz = gz0 + j, y = Math.max(W.craters.fine(gx, gz), W.scars.fine(gx, gz)); if (y > -1e8) { H[j * N + i] = y + 0.05; on[j * N + i] = 1; any = true; } }
+    if (any) {
+      const pos = new Float32Array(n * 3), uv = new Float32Array(n * 2), earth = new Float32Array(n), shade = new Float32Array(n).fill(1), ix = [];
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const o = j * N + i, X = (gx0 + i) * S - HALF, Z = (gz0 + j) * S - HALF; if (!on[o]) H[o] = (l.even ? l.py + 0.06 : W.floorAt(X, Z) + 0.12) + (over ? over(X, Z) : 0); pos[o * 3] = X; pos[o * 3 + 1] = H[o]; pos[o * 3 + 2] = Z; uv[o * 2] = (X - l.px) / w * 0.5 + 0.5; uv[o * 2 + 1] = (l.pz - Z) / w * 0.5 + 0.5; earth[o] = on[o] ? 1 : l.earth ? 1 + l.earth.wet(X, Z) : 0; }
+      for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) {
+        const o = j * N + i; if (!on[o]) continue; const x = l.x - pos[o * 3], y = l.y - H[o], z = l.z - pos[o * 3 + 2], far = Math.hypot(x, z) || 1, a = (H[o - 1] - H[o + 1]) / (2 * S), b = (H[o - N] - H[o + N]) / (2 * S); let k = Math.max(0, (a * x + y + b * z) / (y * Math.hypot(a, 1, b)));
+        for (let q = 1; q < 14 && k > 0; q++) { const d = q * S, u = Math.round(i + x / far * q), v = Math.round(j + z / far * q); if (u < 0 || v < 0 || u >= N || v >= N || d > far) break; const up = H[v * N + u] - (H[o] + y / far * d); if (up > 0) k *= Math.max(0, 1 - up * 2.5); }
+        shade[o] = 0.2 + 0.8 * Math.min(1.15, k); // (never quite black: the far side of the hole throws some of it back)
+      }
+      for (let q = 0; q < 2; q++) { const was = shade.slice(); for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) { const o = j * N + i; if (on[o]) shade[o] = was[o] * 0.4 + (was[o - 1] + was[o + 1] + was[o - N] + was[o + N]) * 0.15; } } // (a lamp is no point: a soft edge)
+      for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) { const a = j * N + i, b = a + 1, c = a + N, d = c + 1, q = [H[a], H[b], H[c], H[d]]; if (!(on[a] || on[b] || on[c] || on[d]) && Math.max(...q) - Math.min(...q) > 1.8 || Math.abs(q[0] - l.py) > 7) continue; ix.push(a, c, b, c, d, b); }
+      const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(pos, 3)); q.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); q.setAttribute('earth', new THREE.BufferAttribute(earth, 1)); q.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); q.setIndex(ix);
+      const m = new THREE.Mesh(q, this.poolMat); m.renderOrder = 58; this.group.add(m); l.hole = { m, shade };
+    }
+    this.refresh(l);
   }
   // Is there light on somebody at p: a floodlight's pool, a room with its lamps on, a wood fire a few steps off, or a torch, headlights or a searchlight turned on him?
   pooled(p, h, near) { for (const l of this.list) if (Math.hypot(p.x - l.px, p.z - l.pz) < l.pr && falls(this.g, l, p, h, near)) return true; return false; }
@@ -158,7 +182,7 @@ export class Lamps {
   update(dt) {
     const g = this.g, night = g.tod && g.tod.night;
     if (night && !this.built) this.build();
-    if (this.group) this.group.visible = !!night;
+    if (this.group) this.group.visible = !!night; if (night && this.stale) { this.stale = false; for (const l of this.list) if (l.stale) this.relay(l); }
     const pl = g.player, p = pl.pos; if (!night && !g.world.below(p)) { pl.lit = pl.pool = false; return; }
     if ((this.t -= dt) > 0) return;
     this.t = 0.25;
