@@ -255,7 +255,8 @@ class Wheels extends Motorbike {
       this.speed = clamp(this.speed, -REVERSE, Math.max(cap, this.speed - 10 * dt));
       // gravity along the slope: slower uphill, faster downhill
       const y0 = this.pos.y, hHere = g.world.floorAt(this.pos.x, this.pos.z, y0), hAhead = g.world.floorAt(this.pos.x + fwdX * 1.5, this.pos.z + fwdZ * 1.5, y0);
-      this.speed -= clamp((hAhead - hHere) / 1.5, -1, 1) * GRAV * 0.55 * dt;
+      const pull = clamp((hAhead - hHere) / 1.5, -1, 1) * GRAV * 0.55, dig = thr > 0 && pull > 0 ? Math.min(pull, this.low * (boost ? 1.35 : 1)) : 0; // (heavy to get going on the level; up a hill, in low gear, it has more to give)
+      this.speed -= (pull - dig) * dt;
     }
     // steering is sharper at low speed and gentler when fast; it reverses when backing up
     this.steer = damp(this.steer, steerIn, 8, dt);
@@ -352,7 +353,7 @@ export class Car extends Wheels {
   constructor(game, pos, yaw, paint) {
     super(game, pos, yaw, carMesh(paint)); this.whole = new Whole('car ' + (paint === 'tan' || paint === 'green' ? paint : 'olive'), this.mesh);
     this.name = 'Armoured 4x4'; this.car = true;
-    this.max = 13.5; this.boost = 18; /* (49 and 65 km/h) */ this.power = 7.5; this.grip = 1.5; this.reach = 2.2;
+    this.max = 13.5; this.boost = 18; /* (49 and 65 km/h) */ this.power = 4.3; this.low = 3.2; this.grip = 1.5; this.reach = 2.2;
     this.radius = 1.2; this.height = 2.1; this.spawnT = 1; this.roll = 0; this.dead = false; this.home = { x: pos.x, y: pos.y, z: pos.z, yaw };
     this.colliders = [];
   }
