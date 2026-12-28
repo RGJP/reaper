@@ -262,11 +262,11 @@ export class Physics {
   }
 
   groundAt(x, z, maxTop, fr = 0.25) {
-    let h = this.world.heightAt(x, z);
+    let h = this.world.heightAt(x, z); if (this.world.pits) { const s = this.world.scars.over(x, z, -1e9); if (s <= maxTop + 1.2 && s > h) h = s; } // (as on any ground, however steep: or he slips in between two layers of the concrete)
     for (const f of this.flights || []) { const q = this.side(f, x, z), u = this.up(f, x, z); if (q >= f.x0 && q <= f.x1 && u >= -0.12 && u <= f.run) { const s = this.slope(f, u); if (s <= maxTop && s > h) h = s; } }
     const list = this.query(x - fr, z - fr, x + fr, z + fr);
     for (const c of list) {
-      if (!c.alive || c.body) continue;
+      if (!c.alive || c.body || c.bowl) continue; // (bowl: a crater's floor as a bullet meets it; it is walked as it is drawn)
       if (c.type === 'cyl') {
         if (c.maxY > maxTop || c.maxY <= h) continue;
         const dx = x - c.x, dz = z - c.z, rr = c.r + fr * 0.5;
@@ -286,10 +286,10 @@ export class Physics {
 
   resolveH(ch) {
     const r = ch.radius, feet = ch.pos.y, head = feet + ch.height;
-    const list = this.query(ch.pos.x - r - 0.5, ch.pos.z - r - 0.5, ch.pos.x + r + 0.5, ch.pos.z + r + 0.5);
+    const list = this.query(ch.pos.x - r - 0.5, ch.pos.z - r - 0.5, ch.pos.x + r + 0.5, ch.pos.z + r + 0.5), brim = this.world.brim(ch.pos.x, ch.pos.z, feet) + 0.35; // (nobody is shut in by a crater)
     for (let it = 0; it < 2; it++) {
       for (const c of list) {
-        if (!c.alive || c.owner === ch || c.minY >= head || c.maxY <= feet + (c.tread ? 1.1 : STEP)) continue; // (the next treads up are no wall)
+        if (!c.alive || c.owner === ch || c.minY >= head || c.maxY <= feet + (c.tread ? 1.1 : STEP) || c.maxY <= brim) continue; // (the next treads up are no wall)
         const px = ch.pos.x, pz = ch.pos.z;
         if (c.type === 'rock') { this._offRock(c, ch, feet + rockStep(r), head); continue; }
         if (c.type === 'cyl') {
@@ -420,9 +420,9 @@ export class Physics {
 
   // Probe whether a character standing at feetY would be blocked at (x,z).
   blockedAt(x, z, feetY, r = 0.5) {
-    const list = this.query(x - r, z - r, x + r, z + r);
+    const list = this.query(x - r, z - r, x + r, z + r), brim = this.world.brim(x, z, feetY) + 0.35;
     for (const c of list) {
-      if (!c.alive || c.type === 'ramp') continue;
+      if (!c.alive || c.type === 'ramp' || c.maxY <= brim) continue;
       if (c.maxY <= feetY + (c.tread ? 1.1 : STEP) || c.minY >= feetY + 1.7) continue;
       if (c.type === 'rock') {
         // (while the island is being laid out things keep well away, by the circles round it: every saved map stays as it was)

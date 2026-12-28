@@ -255,7 +255,7 @@ class Wheels extends Motorbike {
       this.speed = clamp(this.speed, -REVERSE, Math.max(cap, this.speed - 10 * dt));
       // gravity along the slope: slower uphill, faster downhill
       const y0 = this.pos.y, hHere = g.world.floorAt(this.pos.x, this.pos.z, y0), hAhead = g.world.floorAt(this.pos.x + fwdX * 1.5, this.pos.z + fwdZ * 1.5, y0);
-      const pull = clamp((hAhead - hHere) / 1.5, -1, 1) * GRAV * 0.55, dig = thr > 0 && pull > 0 ? Math.min(pull, this.low * (boost ? 1.35 : 1)) : 0; // (heavy to get going on the level; up a hill, in low gear, it has more to give)
+      const pull = clamp((hAhead - hHere) / 1.5, -1, 1) * GRAV * (g.world.cratered(this.pos.x, this.pos.z) ? 0.2 : 0.55), dig = thr > 0 && pull > 0 ? Math.min(pull, this.low * (boost ? 1.35 : 1)) : 0; // (heavy to get going on the level; up a hill, in low gear, it has more to give)
       this.speed -= (pull - dig) * dt;
     }
     // steering is sharper at low speed and gentler when fast; it reverses when backing up

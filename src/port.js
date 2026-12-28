@@ -24,7 +24,7 @@ function rounded(w, h, d, r) {
 export function buildPort(k) {
   const { W, p, base, box, solid, round, put, lamp, post, loot, chest, bags, house, parked, paints, fenceLine, y0, f0, rnd } = k, M = W.mats, N = Math.PI;
   const grp = () => new THREE.Group(), mesh = (geo, x, y, z, c, rx = 0, ry = 0, rz = 0) => W.fmesh(f0, geo, x, y, z, P.paint(c), rx, ry, rz);
-  const deck = (x0, x1, z0, z1, y = DECK + 0.06) => (W.decks || (W.decks = [])).push({ minX: p.x + x0, maxX: p.x + x1, minZ: p.z + z0, maxZ: p.z + z1, y });
+  const deck = (x0, x1, z0, z1, y = DECK + 0.06) => (W.decks || (W.decks = [])).push({ minX: p.x + x0, maxX: p.x + x1, minZ: p.z + z0, maxZ: p.z + z1, y, solid: true });
   const ladder = (x, z, nx, nz, top, foot = SEA - y0 - 1.2) => { // set against a wall, its rungs from under the water up to the edge
     for (const s of [-0.3, 0.3]) box(K.S.zinc, x + (nx ? 0 : s), foot, z + (nz ? 0 : s), 0.06, top - foot + 0.95, 0.06, false);
     for (const s of [-0.3, 0.3]) for (const y of [top - 0.35, top - 1.1]) box(K.S.zinc, x + (nx ? -nx * 0.11 : s), y, z + (nz ? -nz * 0.11 : s), nx ? 0.22 : 0.05, 0.05, nz ? 0.22 : 0.05, false); // held off the wall

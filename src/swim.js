@@ -54,7 +54,7 @@ export function clearBody(a, dt, W, P, e = 1) {
 const FLAT = [[0.5, 0.26, 0.32], [0.86, 0.16, 0.22], [-0.82, 0.16, 0.16]]; // how far ahead, how big, how high
 export function clearFlat(a, dt, P) {
   const fx = -Math.sin(a.bodyYaw), fz = -Math.cos(a.bodyYaw); _d.set(0, 0, 0);
-  for (const [l, r, h] of FLAT) { const x = a.pos.x + _d.x + fx * l, z = a.pos.z + _d.z + fz * l; _p.set(x, a.pos.y + h, z); P.clearBall(_p, r, a.pos.y + STEP); _d.x += _p.x - x; _d.z += _p.z - z; }
+  for (const [l, r, h] of FLAT) { const x = a.pos.x + _d.x + fx * l, z = a.pos.z + _d.z + fz * l; _p.set(x, a.pos.y + h, z); P.clearBall(_p, r, Math.max(a.pos.y + STEP, P.world.brim(a.pos.x, a.pos.z, a.pos.y) + 0.35)); _d.x += _p.x - x; _d.z += _p.z - z; }
   const l = _d.length(); if (l < 1e-5) return;
   a.pos.addScaledVector(_d, Math.min(1, (3 * dt + 0.01) / l)); _d.divideScalar(l); const into = a.vel.x * _d.x + a.vel.z * _d.z; if (into < 0) { a.vel.x -= _d.x * into; a.vel.z -= _d.z * into; }
   P.resolveH(a);

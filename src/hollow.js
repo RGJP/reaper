@@ -22,16 +22,19 @@ export function dig(wx, wz, h) {
   if (x > SEAWAY.x0 && x < 130 && Math.abs(z - SEAWAY.z) <= SEAWAY.z1) return Math.min(h, low - 0.2 * smoothstep(62, 84, x));
   return h;
 }
+// A crater blown in that roof: how high its floor is there (set by world.js; far down where there is none). Who is in it is out in the open, not in the bunker.
+export const bowl = { at: () => -1e9 };
+const inBowl = (wx, y, wz) => { const b = bowl.at(wx, wz); return b > -1e8 && y > b - 0.9; };
 // up on the roof (not on the ramp or in the cutting, which reach in under the edge of it)
-export const onRoof = (wx, y, wz) => { const x = wx - AT.x, z = wz - AT.z; return y > TOP - 0.9 && x > PIT.x0 - 2.5 && x < PIT.x1 + 2.5 && Math.abs(z) < PIT.z + 2.5; };
+export const onRoof = (wx, y, wz) => { const x = wx - AT.x, z = wz - AT.z; return x > PIT.x0 - 2.5 && x < PIT.x1 + 2.5 && Math.abs(z) < PIT.z + 2.5 && (y > TOP - 0.9 || inBowl(wx, y, wz)); };
 // in the bunker itself, not above it
-export const below = (wx, y, wz) => { const x = wx - AT.x; return y < TOP - 0.9 && x > PIT.x0 && x < PIT.x1 + 0.6 && Math.abs(wz - AT.z) < PIT.z; };
+export const below = (wx, y, wz) => { const x = wx - AT.x; return y < TOP - 0.9 && x > PIT.x0 && x < PIT.x1 + 0.6 && Math.abs(wz - AT.z) < PIT.z && !inBowl(wx, y, wz); };
 // down there or on the last of the ramp, which runs in under the edge of the roof: the way from there is not the one over his head
 export const under = (wx, y, wz) => { const x = wx - AT.x; return below(wx, y, wz) || (y < TOP - 2.2 && x > PIT.x0 - 4.5 && x < PIT.x0 + 1 && Math.abs(wz - AT.z) < RAMP.z); };
 // one on the roof, the other under it: ten metres of concrete between them
 export const parted = (a, b) => (onRoof(a.x, a.y, a.z) && under(b.x, b.y, b.z)) || (onRoof(b.x, b.y, b.z) && under(a.x, a.y, a.z));
 // what its garrison holds: the bunker, and the cutting outside its back door
-export const inDen = (wx, y, wz) => { const x = wx - AT.x, z = wz - AT.z; return y < TOP - 2.2 && x > PIT.x0 && Math.abs(z) < PIT.z && (x < PIT.x1 + 0.6 || (x < 66 && Math.abs(z - SEAWAY.z) < SEAWAY.z1)); };
+export const inDen = (wx, y, wz) => { const x = wx - AT.x, z = wz - AT.z; return y < TOP - 2.2 && x > PIT.x0 && Math.abs(z) < PIT.z && (x < PIT.x1 + 0.6 || (x < 66 && Math.abs(z - SEAWAY.z) < SEAWAY.z1)) && !inBowl(wx, y, wz); };
 // What is built or dug there, where nothing grows
 export const built = (wx, wz, m = 0) => { const x = wx - AT.x, z = wz - AT.z; return Math.max(Math.abs(x), Math.abs(z)) < HALF_YARD + 3 + m || (x > 40 && x < 90 + m && Math.abs(z - SEAWAY.z) < 9 + m); };
 

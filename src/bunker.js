@@ -150,7 +150,7 @@ export function buildBunker(k) {
       const x = (xs[i] + xs[i + 1]) / 2, z = (zs[j] + zs[j + 1]) / 2, near = x > 6 && x < 20 && z > 25, L = (c, y, y1) => block(c, xs[i], xs[i + 1], y, y1, zs[j], zs[j + 1]);
       if (!hole(x, z)) { L(near ? '#77766f' : ROOF, CEIL, MID); L(ROOF, LOBBY.top, 0.02); } if (!hall(x, z) && !hole(x, z)) L(near ? WALL : ROOF, MID, LOBBY.top);
     }
-    W.covers = W.covers || []; (W.decks || (W.decks = [])).push({ minX: X + 2.5, maxX: X + 47.5, minZ: Z - 45, maxZ: Z + 45, y: y0, under: true }); }
+    W.covers = W.covers || []; (W.decks || (W.decks = [])).push({ minX: X + 2.5, maxX: X + 47.5, minZ: Z - 45, maxZ: Z + 45, y: y0, under: true, solid: true }); }
   W.covers.push({ minX: X + 2.5, maxX: X + 47.5, minZ: Z - 45, maxZ: Z + 45, y0: y0 + FLOOR - 1, top: y0 - 0.05 }); // (no rain or dust under it, however many rooms there are)
   const cut = -DROP - 0.6;
   for (const s of [-1, 1]) { const zz = s < 0 ? [-7.7, -4.6] : [4.6, 7.7], rim = s < 0 ? [-4.9, -4.6] : [4.6, 4.9];

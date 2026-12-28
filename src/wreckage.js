@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { shatter } from './debris.js';
 import { hush } from './lod.js';
 import { bare } from './lean.js';
-import { TOP, below } from './hollow.js';
+import { AT as HOLLOW, LOBBY, TOP, below } from './hollow.js';
 import { BOWL, FRAG, LIP } from './craters.js';
 import { AT, SUMP } from './pit.js';
 import { smoothstep } from './util.js';
@@ -18,6 +18,9 @@ const SEA = 1; // (world.js)
 const REACH = 1.75;   // metres: how far a charge cuts into a wall
 const TOUCH = 1.5;    // how near a whole thing has to be to go up
 const WHOLE = 9.6;    // things up to this wide go up in one; larger ones get a hole
+const RIM = 28;       // the edge of a hole in paving is laid out in so many pieces
+const THIN = [[LOBBY.x0, LOBBY.x1, LOBBY.z0, LOBBY.z1], [12.4, 13.6, -42, -40.6]]; // (where the bunker's roof has little under it: the head of its stairs, the air shaft)
+const THICK = 1.3;    // the most there can be between what he walks on and the earth under it, for a crater
 const FALL = 0.2;     // the share of its walls a house can lose
 const STRIP = 0.35;   // height of the courses a hole is made of
 const AWAY = 260;     // metres off at which it is all put back
@@ -90,7 +93,7 @@ export class Wreckage {
     const g = this.g, W = g.world, ph = g.physics; if (W.isle && !W.isle.near(p, 24)) { W.isle.gather(g.renderer, [p], 24, 8000).then(() => this.blast(p, shell, dig)); p = p.clone(); return 0; } this.safe = this.keep(); // (so far off that what stands there has to be fetched first)
     const N = { p: p.clone(), r: 3, edits: [], added: [], fell: [], took: [], put: [], trees: [], ladders: [], lights: [], houses: [], things: [] };
     const fl = W.floorAt(p.x, p.z, p.y), rig = W.pois.find((q) => q.sea && Math.max(Math.abs(p.x - q.x), Math.abs(p.z - q.z)) < q.half + 20), ground = p.y > fl - 0.6 ? fl : W.heightAt(p.x, p.z), toc = W.toc, own = (b) => toc && toc.in({ x: (b[0] + b[1]) / 2, z: (b[4] + b[5]) / 2 }, 0.5); // (the command centre goes down its own way: toc.js)
-    const reach = [p.x - 3, p.x + 3, p.y - 3, p.y + 3, p.z - 3, p.z + 3], hit = new Set(), left = []; if (dig && this.footing(p, W.heightAt(p.x, p.z)).slab) dig = false; // (on concrete)
+    const reach = [p.x - 3, p.x + 3, p.y - 3, p.y + 3, p.z - 3, p.z + 3], hit = new Set(), left = [];
     W.things.forEach((b, id) => {
       if (!b || this.gone.has(id) || Math.max(b[1] - b[0], b[5] - b[4]) > WHOLE || !meets(b, reach) || own(b)) return;
       if (gap(b, p) < TOUCH && !this.kept(b)) hit.add(id); else left.push(b);
@@ -135,28 +138,32 @@ export class Wreckage {
     return some;
   }
 
-  // A hand grenade breaks nothing that is built, but going off on bare earth it leaves a small crater
+  // A hand grenade breaks nothing that stands, but it leaves a small crater
   scrape(at) {
     const g = this.g, W = g.world; if (W.isle && !W.isle.near(at, 6)) return; this.safe = this.keep();
     const N = { p: at.clone().setY(at.y + 0.08), r: 1, edits: [], added: [], fell: [], took: [], put: [], trees: [], ladders: [], lights: [], houses: [], things: [] };
-    this.dent(N, FRAG); if (!N.dent) return; this.keepNote(N); W.stirred++; this.drop(N, N.p, N.r + 0.5);
+    this.dent(N, FRAG); if (!N.dent) return; this.settle(N); this.keepNote(N); W.stirred++; this.drop(N, N.p, N.r + 0.5);
   }
 
   // ---------------- the ground itself ----------------
   dent(N, s = 1) {
-    const g = this.g, W = g.world, ph = g.physics, p = N.p, y0 = W.heightAt(p.x, p.z), B = BOWL * s, R = B * LIP + 0.6, out = [], box = [p.x - R, p.x + R, y0 - 0.9, y0 + 0.9, p.z - R, p.z + R];
-    if (Math.abs(p.y - 0.15 - y0) > 0.18 || W.floorAt(p.x, p.z, p.y) !== y0 || W.below(p) || W.depthAt(p.x, p.z) > -0.1 || W.houses.some((h) => p.x > h.minX && p.x < h.maxX && p.z > h.minZ && p.z < h.maxZ && y0 < (h.top ?? 1e9) && y0 > h.y0 - 3)) return;
+    const g = this.g, W = g.world, ph = g.physics, p = N.p, B = BOWL * s, R = B * LIP + 0.6, out = [], laid = this.paving(p, R), y0 = laid.solid ? laid.solid.y : W.heightAt(p.x, p.z), ys = Math.max(y0, laid.top(p.x, p.z)), box = [p.x - R, p.x + R, y0 - 0.9, ys + 0.9, p.z - R, p.z + R];
+    if (Math.abs(p.y - 0.15 - ys) > 0.24 || ys - y0 > THICK || laid.firm(p.x, p.z) || W.below(p) || !laid.solid && W.depthAt(p.x, p.z) > -0.1 || W.toc && W.toc.in(p, 0.5)) return; // (not on an upper floor, a rig, a ship or in the bunker: there is no ground there)
     // What stands on the ground holds it: nothing is left hanging over a hole. Trees in the middle of it go.
     if (s === 1) for (const c of [...ph.query(box[0], box[4], box[1], box[5])]) if (c.alive && c.type === 'cyl' && c.kind === 'tree' && c.maxY - c.minY > 1.5 && Math.hypot(c.x - p.x, c.z - p.z) < BOWL * 0.85 + c.r && c.minY < p.y + 1 && c.maxY > p.y - 1.5) this.tree(N, c);
     const trunks = []; for (const c of ph.query(box[0], box[4], box[1], box[5])) {
-      if (!c.alive || c.body || c.kind === 'vehicle' || c.minY > box[3] || c.maxY < box[2]) continue; if (c.type === 'cyl') { out.push([c.x, c.x, c.z, c.z, c.r]); if (c.kind === 'tree') trunks.push(c); } else out.push([c.minX, c.maxX, c.minZ, c.maxZ, c.type === 'rock' ? -0.12 * (c.maxX - c.minX) : 0]);
+      if (!c.alive || c.body || c.kind === 'vehicle' || c.minY > box[3] || c.maxY < box[2] || laid.flat(c)) continue; if (c.type === 'cyl') { out.push([c.x, c.x, c.z, c.z, c.r]); if (c.kind === 'tree') trunks.push(c); } else out.push([c.minX, c.maxX, c.minZ, c.maxZ, c.type === 'rock' ? -0.12 * (c.maxX - c.minX) : 0]);
     }
-    const F = this.footing(p, y0, s); if (F.slab) return; out.push(...F.out);
+    const F = this.footing(p, y0, s, ys); if (F.slab) return; out.push(...F.out);
     for (const k of this.safe) if (Math.abs(k.y - y0) < 2 && Math.hypot(k.x - p.x, k.z - p.z) < R + k.r) out.push([k.x, k.x, k.z, k.z, k.r]);
-    const among = (l) => (x, z) => { let m = 1; for (const q of l) { const d = Math.hypot(Math.max(q[0] - x, 0, x - q[1]), Math.max(q[2] - z, 0, z - q[3])) - q[4]; if (d < 0.8) m = Math.min(m, smoothstep(0.1, 0.8, d)); if (m <= 0) return 0; } return W.floorAt(x, z, y0) !== W.heightAt(x, z) ? 0 : m; }, open = among(out); open.within = (x, z, s) => among(out.filter((q) => q[0] - q[4] - 0.8 < x + s && q[1] + q[4] + 0.8 > x && q[2] - q[4] - 0.8 < z + s && q[3] + q[4] + 0.8 > z)); // (within: the same for one square of the land)
-    if (open(p.x, p.z) < 0.2) return;
-    const low = Math.max(SEA + 0.12, ...W.lakes.filter((l) => !l.sunk && W.lakeDist(l, p.x, p.z) < l.r * 1.12 + 5).map((l) => l.level + 0.1)); // (never down to the water)
-    const D = (N.dent = { note: W.craters.dig(p, open, low, s), grass: [], sown: [], lays: [] }); N.r = Math.max(N.r, D.note.r);
+    const among = (l) => (x, z) => { let m = 1; for (const q of l) { const d = Math.hypot(Math.max(q[0] - x, 0, x - q[1]), Math.max(q[2] - z, 0, z - q[3])) - q[4]; if (d < 0.8) m = Math.min(m, smoothstep(0.1, 0.8, d)); if (m <= 0) return 0; } return laid.firm(x, z) ? 0 : laid.solid ? m * laid.edge(x, z) : m; }, open = among(out); open.within = (x, z, s) => among(out.filter((q) => q[0] - q[4] - 0.8 < x + s && q[1] + q[4] + 0.8 > x && q[2] - q[4] - 0.8 < z + s && q[3] + q[4] + 0.8 > z)); // (within: the same for one square of the land)
+    if (open(p.x, p.z) < 0.2) return; laid.clear = (x, z) => open(x, z) > 0.6;
+    const low = Math.max(W.coastAt(p.x, p.z) < 24 ? SEA + 0.12 : -1e9, laid.solid && laid.solid.under && THIN.some(([a, b, c, d]) => Math.hypot(Math.max(HOLLOW.x + a - p.x, 0, p.x - HOLLOW.x - b), Math.max(HOLLOW.z + c - p.z, 0, p.z - HOLLOW.z - d)) < R) ? TOP - 0.45 : -1e9, ...W.lakes.filter((l) => !l.sunk && W.lakeDist(l, p.x, p.z) < l.r * 1.12 + 5).map((l) => l.level + 0.1)); // (never down to the water)
+    // how far out the paving breaks away, all the way round: up to whatever stands on it
+    const big = among(out.filter((q) => q[1] - q[0] + q[4] * 2 > 0.7 || q[3] - q[2] + q[4] * 2 > 0.7)), rim = Array.from({ length: RIM }, (_, k) => { const a = k / RIM * Math.PI * 2, to = B * (0.86 + 0.15 * noise(k * 1.7 + p.x * 3.1 + p.z)); let r = 0.15; while (r < to) { const x = p.x + Math.cos(a) * (r + 0.1), z = p.z + Math.sin(a) * (r + 0.1); if (big(x, z) < 0.3 || laid.firm(x, z) || laid.solid && laid.edge(x, z) < 0.3) break; r += 0.1; } return Math.min(r, to); });
+    laid.rim = (a) => { const k = ((a / (Math.PI * 2)) % 1 + 1) % 1 * RIM, i = Math.floor(k); return rim[i] + (rim[(i + 1) % RIM] - rim[i]) * (k - i); };
+    const D = (N.dent = { note: (laid.solid ? W.scars : W.craters).dig(p, open, low, s, laid), grass: [], sown: [], lays: [] }); N.r = Math.max(N.r, D.note.r);
+    this.breach(N, laid, rim, s);
     // what grew there, and the small things lying about
     const maps = [W.grass, ...(W.under || [])], w = W.grassW, cs = W.grassCs, half = (w - 1) * cs / 2, r = s < 1 ? 1.8 : BOWL + 2.3;
     for (let j = Math.max(0, Math.ceil((p.z - r + half) / cs)); j <= Math.min(w - 1, Math.floor((p.z + r + half) / cs)); j++) for (let i = Math.max(0, Math.ceil((p.x - r + half) / cs)); i <= Math.min(w - 1, Math.floor((p.x + r + half) / cs)); i++) {
@@ -171,18 +178,80 @@ export class Wreckage {
       if (m.isInstancedMesh && !m.position.lengthSq()) { const wide = (m.geometry.boundingSphere || (m.geometry.computeBoundingSphere(), m.geometry.boundingSphere)).radius, A = m.instanceMatrix.array; for (let i = 0; i < m.count; i++) { const o = i * 16; if (Math.abs(A[o + 13] - y0) > 2.5 || !near(A[o + 12], A[o + 14]) || wide * Math.hypot(A[o], A[o + 1], A[o + 2]) > (s < 1 ? 1.2 : 1.7)) continue; m.getMatrixAt(i, M); if (!A[o + 15] || !M.determinant()) continue; D.sown.push([m, i, M.clone()]); m.setMatrixAt(i, NOWHERE); m.instanceMatrix.needsUpdate = true; } }
       else if (m.isMesh && m.renderOrder === 21 && m.geometry.index && !m.geometry.userData.cut && !m.position.lengthSq()) this.unlay(D, m, p, B * 1.25); // (gravel, tracks and dirt laid over the ground)
     }
-    for (const v of g.campaign.vehicles) if (v.car && !v.dead && v.parked && Math.hypot(v.pos.x - p.x, v.pos.z - p.z) < 8) { const y = W.floorAt(v.pos.x, v.pos.z, v.pos.y); if (Math.abs(y - v.pos.y) < 0.8) { v.pos.y = y; v.settle = 1; } }
+    for (const v of g.campaign.vehicles) if (v.car && !v.dead && v.parked && Math.hypot(v.pos.x - p.x, v.pos.z - p.z) < 8) { const y = W.floorAt(v.pos.x, v.pos.z, v.pos.y); if (Math.abs(y - v.pos.y) < 2.2) { v.pos.y = y; v.settle = 1; } }
     for (let i = 0; i < 3; i++) g.effects.burst(p.clone().setY(y0 + 0.3), null, [0x4a3626, 0x5d4732, 0x3a2b1f][i], s < 1 ? 7 : 12, s < 1 ? 3 + i : 5 + i * 2); // (earth thrown up)
   }
-  // What is built on the ground round p, as boxes a hole has to keep clear of; and whether p itself is on a slab or a floor
-  footing(p, y0, s = 1) {
+  // What is laid flat on the ground round p, and gives way with it: concrete, tarmac, a house's floor, the top of a quay.
+  // top(x, z): how high it is there; firm: a deck with nothing under it to dig in; flat(c): is that what a man walks on there
+  paving(p, R) {
+    const W = this.g.world, ys = p.y - 0.15, list = [], tops = [], decks = (W.decks || []).filter((d) => d.minX < p.x + R && d.maxX > p.x - R && d.minZ < p.z + R && d.maxZ > p.z - R && !(d.under && ys < d.y - 0.9));
+    const hung = (x, z) => decks.find((d) => x > d.minX && x < d.maxX && z > d.minZ && z < d.maxZ), none = (x, z, d) => !!d && (d.under || d.y - W.heightAt(x, z) > THICK || W.depthAt(x, z) > -0.1), D0 = hung(p.x, p.z), solid = D0 && D0.solid && none(p.x, p.z, D0) ? D0 : null, down = solid ? 2.2 : 0.5; // (solid: concrete all the way down, and no earth)
+    this.each([p.x - R, p.x + R, ys - down, ys + 0.3, p.z - R, p.z + R], (mesh, i, b) => {
+      if (b[3] > ys + 0.3) return; const sq = this.square(mesh, i, b); list.push({ mesh, i, b, sq }); if (Math.min(b[1] - b[0], b[5] - b[4]) < 0.5) return; if (sq) { tops.push([b[0], b[1], b[4], b[5], b[3]]); return; }
+      const geo = mesh.geometry, C = geo.userData.cut, I = geo.index.array, P = bare(geo.attributes.position);
+      for (let k = i ? C.upto[i - 1] : 0; k < C.upto[i]; k += 3) { const v = [0, 1, 2].map((m) => [P.getX(I[k + m]), P.getY(I[k + m]), P.getZ(I[k + m])]), [A, B, D] = v, area = (B[2] - A[2]) * (D[0] - A[0]) - (B[0] - A[0]) * (D[2] - A[2]); if (area < 1e-4) continue; tops.push([Math.min(A[0], B[0], D[0]), Math.max(A[0], B[0], D[0]), Math.min(A[2], B[2], D[2]), Math.max(A[2], B[2], D[2]), Math.max(A[1], B[1], D[1]), v, area]); }
+    });
+    const in3 = (v, area, x, z) => { let y = 0; for (let m = 0; m < 3; m++) { const a = v[(m + 1) % 3], b = v[(m + 2) % 3], f = ((b[2] - a[2]) * (x - a[0]) - (b[0] - a[0]) * (z - a[2])) / area; if (f < -1e-4) return -1e9; y += f * v[m][1]; } return y; };
+    return { list, ys, down, solid, base: solid ? solid.y - 0.06 : 0, firm: (x, z) => (solid ? hung(x, z) !== solid : none(x, z, hung(x, z))),
+      edge: (x, z) => smoothstep(0.1, 0.8, Math.min(x - solid.minX, solid.maxX - x, z - solid.minZ, solid.maxZ - z)),
+      top: (x, z) => { const d = hung(x, z); let y = d && !(W.dents && W.floorAt(x, z, ys) !== d.y) ? d.y : -1e9; for (const t of tops) if (t[4] > y && x >= t[0] && x <= t[1] && z >= t[2] && z <= t[3]) { const h = t[5] ? in3(t[5], t[6], x, z) : t[4]; if (h > y) y = h; } return y; },
+      flat: (c) => (solid || !c.keep) && !c.bowl && c.kind === 'static' && (c.type === 'box' || c.type === 'cyl' && c.r > 0.6) && c.maxY < ys + 0.3 && Math.min(c.maxX - c.minX, c.maxZ - c.minZ) > 0.5 };
+  }
+  // The paving taken out along the rim, the broken side of it showing, and pieces of it thrown out round the hole
+  breach(N, laid, rim, s) {
+    const p = N.p, ph = this.g.physics, W = this.g.world, V = rim.map((r, k) => [Math.cos(k / RIM * Math.PI * 2) * r, Math.sin(k / RIM * Math.PI * 2) * r]), far = Math.max(...rim); let best = null;
+    const split = (poly, f) => { const keep = [], go = [], seam = []; for (let k = 0; k < poly.length; k++) { const A = poly[k], B = poly[(k + 1) % poly.length], x = f(A), y = f(B); (x > 0 ? keep : go).push(A); if (x > 0 !== y > 0) { const m = x / (x - y), M = A.map((q, n) => q + (B[n] - q) * m); keep.push(M); go.push(M); seam.push(M); } } return [keep, go, seam]; };
+    for (const { mesh, i, b } of laid.list) {
+      if (Math.hypot(Math.max(b[0] - p.x, 0, p.x - b[1]), Math.max(b[4] - p.z, 0, p.z - b[5])) >= far) continue;
+      const S = this.corners(mesh, i), o = S.pos.position, nrm = S.pos.normal, col = S.pos.color, thick = Math.max(0.02, Math.min(b[3] - b[2], s < 1 ? 0.12 : 0.24)), deep = b[3] < laid.ys - 0.5, out = []; let cut = false;
+      for (let t = 0; t < S.rows.length; t += 3) {
+        const tri = [S.rows[t], S.rows[t + 1], S.rows[t + 2]], X = tri.map((v) => v[o] - p.x), Z = tri.map((v) => v[o + 2] - p.z);
+        if (Math.min(...X) > far || Math.max(...X) < -far || Math.min(...Z) > far || Math.max(...Z) < -far) { out.push(...tri); continue; }
+        const kept = [], sides = []; let any = false;
+        for (let k = 0; k < RIM; k++) { // (a slice of the round at a time)
+          const A = V[k], B = V[(k + 1) % RIM], side = (q, f) => (v) => ((v[o + 2] - p.z) * q[0] - (v[o] - p.x) * q[1]) * f; let poly = split(tri, side(A, 1))[0]; if (poly.length < 3) continue; poly = split(poly, side(B, -1))[0]; if (poly.length < 3) continue;
+          const [keep, go, seam] = split(poly, (v) => (v[o] - p.x - A[0]) * (B[1] - A[1]) - (v[o + 2] - p.z - A[1]) * (B[0] - A[0])); if (go.length > 2) any = true; if (keep.length > 2) kept.push(keep);
+          if (seam.length === 2 && !deep && nrm !== undefined && tri[0][nrm + 1] > 0.5) sides.push([seam, (A[0] + B[0]) / 2, (A[1] + B[1]) / 2]);
+        }
+        if (!any) { out.push(...tri); continue; }
+        cut = true; for (const q of kept) for (let k = 1; k < q.length - 1; k++) out.push(q[0], q[k], q[k + 1]);
+        for (const [[m, n], nx, nz] of sides) {
+          const l = Math.hypot(nx, nz) || 1, flip = (n[o] - m[o]) * nz - (n[o + 2] - m[o + 2]) * nx < 0, [a, c] = flip ? [n, m] : [m, n], make = (v, d) => { const r = v.slice(); r[o + 1] -= d; r[nrm] = -nx / l; r[nrm + 1] = 0; r[nrm + 2] = -nz / l; if (col !== undefined) for (let k = 0; k < 3; k++) r[col + k] *= 0.62 - d * 0.8; return r; };
+          out.push(make(a, 0), make(c, 0), make(a, thick), make(c, 0), make(c, thick), make(a, thick));
+        }
+      }
+      if (!cut) continue; const C = mesh.geometry.userData.cut, wide = (b[1] - b[0]) * (b[5] - b[4]); if (nrm !== undefined && b[3] - b[2] > 0.1 && wide > (best ? best.wide : 1)) best = { wide, mesh, S, row: S.rows.find((r) => r[nrm + 1] > 0.5) || S.rows[0] };
+      if (out.length) { const T = this.tray(N, mesh, S); T.rows.push(...out); T.upto.push(T.rows.length); T.size.push(C.size[i]); } this.blank(N, mesh.geometry, i, i ? C.upto[i - 1] : 0, C.upto[i], mesh.geometry.index.array);
+    }
+    // what he walks on there, in courses
+    for (const c of [...ph.query(p.x - far, p.z - far, p.x + far, p.z + far)]) {
+      if (!c.alive || c.body || !laid.flat(c) || c.maxY < laid.ys - laid.down) continue; const z0 = Math.max(c.minZ, p.z - far), z1 = Math.min(c.maxZ, p.z + far), wide = (z) => { if (c.type !== 'cyl') return [c.minX, c.maxX]; const w = Math.sqrt(Math.max(0, c.r * c.r - (z - c.z) ** 2)); return [c.x - w, c.x + w]; }; if (z1 - z0 < 0.02) continue;
+      const add = (a, e, l, h) => { if (h - l > 0.03 && e - a > 0.02) this.give(N, c, [l, h, c.minY, c.maxY, a, e]); }; this.take(N, c); const solid = (a, e) => { if (c.type !== 'cyl') { add(a, e, c.minX, c.maxX); return; } for (let z = a; z < e - 1e-3; z += STRIP) { const q = Math.min(e, z + STRIP); add(z, q, ...wide((z + q) / 2)); } };
+      solid(c.minZ, z0); solid(z1, c.maxZ);
+      for (let z = z0; z < z1 - 1e-3; z += STRIP) { const e = Math.min(z1, z + STRIP), m = (z + e) / 2 - p.z, [l, h] = wide((z + e) / 2); let a = 1e9, q = -1e9; for (let k = 0; k < RIM; k++) { const A = V[k], B = V[(k + 1) % RIM]; if (A[1] > m === B[1] > m) continue; const x = p.x + A[0] + (B[0] - A[0]) * (m - A[1]) / (B[1] - A[1]); a = Math.min(a, x); q = Math.max(q, x); } if (a > q) { add(z, e, l, h); continue; } add(z, e, l, Math.min(h, a)); add(z, e, Math.max(l, q), h); }
+    }
+    if (laid.solid) for (let x = -far; x < far; x += 0.4) for (let z = -far; z < far; z += 0.4) { const X = p.x + x + 0.2, Z = p.z + z + 0.2, d = Math.hypot(x + 0.2, z + 0.2); if (d > laid.rim(Math.atan2(z + 0.2, x + 0.2)) + 0.3) continue; const y = Math.min(W.scars.over(X, Z, -1e9), laid.ys); if (y > -1e8) N.put.push(ph.add({ type: 'box', kind: 'static', bowl: true, minX: X - 0.2, maxX: X + 0.2, minY: laid.ys - 2.7, maxY: y, minZ: Z - 0.2, maxZ: Z + 0.2 })); }
+    // slabs of it, lying tilted on what was thrown out
+    if (!best) return; const T = this.tray(N, best.mesh, best.S), { position: o, normal: nrm, color: col } = best.S.pos, M = new THREE.Matrix4(), E = new THREE.Euler(), Q = new THREE.Quaternion(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+    for (let i = 0; i < (s < 1 ? 5 : 13); i++) {
+      const r = (n) => noise(i * 7.3 + n + p.x + p.z * 1.7), a = r(1) * 6.283, d = BOWL * s * (i % 4 === 0 ? 0.55 + r(2) * 0.3 : 1.02 + r(2) * 0.6), x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d; if (laid.firm(x, z) || !laid.clear(x, z)) continue;
+      const k = s < 1 ? 0.3 : 1, size = [(0.28 + r(3) * 0.6) * k, (0.09 + r(4) * 0.08) * (s < 1 ? 0.5 : 1), (0.22 + r(5) * 0.45) * k], y = Math.max(laid.solid ? W.scars.over(x, z, -1e9) : W.heightAt(x, z), d < laid.rim(a) ? -1e9 : laid.top(x, z)) + size[1] * 0.3; if (y > laid.ys + 0.5) continue;
+      const g = new THREE.BoxGeometry(...size).toNonIndexed(), P = g.attributes.position, G = g.attributes.normal; for (let q = 0; q < P.count; q++) if (P.getX(q) > 0 && P.getZ(q) > 0) { P.setX(q, P.getX(q) * 0.55); P.setZ(q, P.getZ(q) * 0.8); } // (a corner broken off)
+      E.set((r(6) - 0.5) * 0.8, r(7) * 6.283, (r(8) - 0.5) * 0.8); M.compose(v.set(x, y, z), Q.setFromEuler(E), one);
+      for (let q = 0; q < P.count; q++) { const n = best.row.slice(); v.fromBufferAttribute(P, q).applyMatrix4(M); n[o] = v.x; n[o + 1] = v.y; n[o + 2] = v.z; v.fromBufferAttribute(G, q); const up = v.y > 0.5; v.applyQuaternion(Q); n[nrm] = v.x; n[nrm + 1] = v.y; n[nrm + 2] = v.z; if (col !== undefined) for (let c = 0; c < 3; c++) n[col + c] *= up ? 0.9 : 0.62; T.rows.push(n); }
+      T.upto.push(T.rows.length); T.size.push(Math.hypot(...size));
+    }
+  }
+  // What stands on the ground round p, as boxes a hole has to keep clear of; and whether p itself is on something that cannot be dug in
+  footing(p, y0, s = 1, ys = y0) {
     { const x = AT.x + SUMP[0], z = AT.z + SUMP[1], r = SUMP[2] * 1.22, d = Math.hypot(p.x - x, p.z - z); if (d < r + 0.8) return { slab: true, out: [] }; if (d < 14) this.pool = [x, x, z, z, r]; else this.pool = null; } // (the red water on the floor of the mine is a sheet: it stays whole)
-    const R = BOWL * s * LIP + 0.6, box = [p.x - R, p.x + R, y0 - 0.9, y0 + 0.9, p.z - R, p.z + R], out = []; let slab = false; this.each(box, (mesh, i, b) => {
-      if (b[2] > y0 + 0.35 || b[3] < y0 - 0.3 || slab) return; const on = p.x > b[0] && p.x < b[1] && p.z > b[4] && p.z < b[5];
-      if (this.square(mesh, i, b)) { if (on) { if (b[3] > y0 - 0.02) slab = true; return; } out.push([b[0], b[1], b[4], b[5], 0]); return; }
+    const R = BOWL * s * LIP + 0.6, box = [p.x - R, p.x + R, y0 - 0.9, ys + 0.9, p.z - R, p.z + R], out = []; let slab = false; this.each(box, (mesh, i, b) => {
+      if (b[2] > ys + 0.35 || b[3] < p.y + 0.15 || slab) return; // (what is laid flat gives way: paving)
+      const on = p.x > b[0] && p.x < b[1] && p.z > b[4] && p.z < b[5];
+      if (this.square(mesh, i, b)) { if (on) { return; } out.push([b[0], b[1], b[4], b[5], 0]); return; }
       if (Math.min(b[1] - b[0], b[5] - b[4]) < 1 && !on) { out.push([b[0], b[1], b[4], b[5], 0]); return; }
       // (something large, or lying askew: each of its triangles for itself)
-      const geo = mesh.geometry, C = geo.userData.cut, I = geo.index.array, P = bare(geo.attributes.position); for (let k = i ? C.upto[i - 1] : 0; k < C.upto[i]; k += 3) { const x = [0, 1, 2].map((m) => P.getX(I[k + m])), y = [0, 1, 2].map((m) => P.getY(I[k + m])), z = [0, 1, 2].map((m) => P.getZ(I[k + m])), q = [Math.min(...x), Math.max(...x), Math.min(...z), Math.max(...z), 0]; if (q[0] > box[1] || q[1] < box[0] || q[2] > box[5] || q[3] < box[4] || Math.min(...y) > y0 + 0.35 || Math.max(...y) < y0 - 0.3) continue; if (p.x > q[0] && p.x < q[1] && p.z > q[2] && p.z < q[3]) { const s = (m, n) => (x[n] - x[m]) * (p.z - z[m]) - (z[n] - z[m]) * (p.x - x[m]), a = s(0, 1), e = s(1, 2), f = s(2, 0); if (a > 0 === e > 0 && e > 0 === f > 0 && Math.max(...y) > y0 - 0.02) slab = true; continue; } out.push(q); }
+      const geo = mesh.geometry, C = geo.userData.cut, I = geo.index.array, P = bare(geo.attributes.position); for (let k = i ? C.upto[i - 1] : 0; k < C.upto[i]; k += 3) { const x = [0, 1, 2].map((m) => P.getX(I[k + m])), y = [0, 1, 2].map((m) => P.getY(I[k + m])), z = [0, 1, 2].map((m) => P.getZ(I[k + m])), q = [Math.min(...x), Math.max(...x), Math.min(...z), Math.max(...z), 0]; if (q[0] > box[1] || q[1] < box[0] || q[2] > box[5] || q[3] < box[4] || Math.min(...y) > ys + 0.35 || Math.max(...y) < y0 - 0.3) continue; if (p.x > q[0] && p.x < q[1] && p.z > q[2] && p.z < q[3]) { const s = (m, n) => (x[n] - x[m]) * (p.z - z[m]) - (z[n] - z[m]) * (p.x - x[m]), a = s(0, 1), e = s(1, 2), f = s(2, 0); if (a > 0 === e > 0 && e > 0 === f > 0 && Math.max(...y) > y0 - 0.02) slab = true; continue; } out.push(q); }
     });
     if (this.pool) out.push(this.pool); return { slab, out };
   }
@@ -192,8 +261,8 @@ export class Wreckage {
     for (let k = 0; k < I.length; k += 3) { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let a = 0; a < 3; a++) { const x = P.getX(I[k + a]), z = P.getZ(I[k + a]); if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; } if (I[k] === I[k + 1] || Math.hypot(Math.max(x0 - p.x, 0, p.x - x1), Math.max(z0 - p.z, 0, p.z - z1)) > r) continue; D.lays.push([geo, k, I.slice(k, k + 3)]); I.fill(I[k], k, k + 3); geo.index.addUpdateRange(k, 3); geo.index.needsUpdate = true; }
   }
   fillIn(N) {
-    const D = N.dent, W = this.g.world; N.dent = null; W.craters.undo(D.note); this.mow(D.grass, false); for (const [m, i, was] of D.sown) { m.setMatrixAt(i, was); m.instanceMatrix.needsUpdate = true; } for (const [geo, k, was] of D.lays) { geo.index.array.set(was, k); geo.index.addUpdateRange(k, 3); geo.index.needsUpdate = true; }
-    for (const v of this.g.campaign.vehicles) if (v.car && !v.dead && v.parked && Math.hypot(v.pos.x - N.p.x, v.pos.z - N.p.z) < 8) { const y = W.floorAt(v.pos.x, v.pos.z, v.pos.y); if (Math.abs(y - v.pos.y) < 1.5) { v.pos.y = y; v.settle = 1; } }
+    const D = N.dent, W = this.g.world; N.dent = null; D.note.by.undo(D.note); this.mow(D.grass, false); for (const [m, i, was] of D.sown) { m.setMatrixAt(i, was); m.instanceMatrix.needsUpdate = true; } for (const [geo, k, was] of D.lays) { geo.index.array.set(was, k); geo.index.addUpdateRange(k, 3); geo.index.needsUpdate = true; }
+    for (const v of this.g.campaign.vehicles) if (v.car && !v.dead && v.parked && Math.hypot(v.pos.x - N.p.x, v.pos.z - N.p.z) < 8) { const y = W.floorAt(v.pos.x, v.pos.z, v.pos.y); if (Math.abs(y - v.pos.y) < 2.6) { v.pos.y = y; v.settle = 1; } }
   }
   // every piece of scenery whose box meets this one
   each(box, fn) {
@@ -347,7 +416,7 @@ export class Wreckage {
   // what stood or lay on it comes down; so do men left standing on nothing
   drop(N, p, r) {
     const g = this.g; for (const o of [...g.loot.items, ...g.loot.chests]) { const m = o.holder || o.group; if (Math.hypot(m.position.x - p.x, m.position.z - p.z) > r) continue; const y = g.physics.groundAt(m.position.x, m.position.z, m.position.y + 0.3, 0.1); if (m.position.y - y > 0.15) { N.fell.push([o, m, m.position.y]); m.position.y = o.pos.y = y; } }
-    for (const b of g.bots) { if (!b.alive || b.mode !== 'ground' || Math.hypot(b.pos.x - p.x, b.pos.z - p.z) > r) continue; if (b.pos.y - g.physics.groundAt(b.pos.x, b.pos.z, b.pos.y + 0.3) > 1.4) b.takeDamage(999, g.player, false, p, 'blast'); }
+    for (const b of g.bots) { if (!b.alive || b.mode !== 'ground' || Math.hypot(b.pos.x - p.x, b.pos.z - p.z) > r) continue; if (b.pos.y - g.physics.groundAt(b.pos.x, b.pos.z, b.pos.y + 0.3) > (N.dent ? 2.4 : 1.4)) b.takeDamage(999, g.player, false, p, 'blast'); }
     for (const b of new Set([...g.bots, ...g.campaign.bodies])) if (b.mode === 'dead' && Math.hypot(b.pos.x - p.x, b.pos.z - p.z) < r && b.pos.y - g.physics.groundAt(b.pos.x, b.pos.z, b.pos.y + 0.3, 0.1) > 0.15) b.dropV = 0; // (and the dead: soldier.js updateBody)
     g.effects.bare(p, r, g.physics);
   }

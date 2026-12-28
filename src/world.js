@@ -614,7 +614,7 @@ export class World {
   covered(x, z) { return PT.built(x, z) || (x > 480 ? builtOver(x, z) || HP.built(x, z) : x < -540 && NR.built(x, z)); }
   // what a man on foot stands on there: a bridge or a deck over the water (decks: filled in by who builds them), or the ground
   // (y: about how high he is. Under a deck that has rooms below it, that is the floor of those)
-  floorAt(x, z, y) { if (this.decks) for (const d of this.decks) if (x > d.minX && x < d.maxX && z > d.minZ && z < d.maxZ) { if (d.under && y < d.y - 0.9) continue; return d.y; } return this.heightAt(x, z); }
+  floorAt(x, z, y) { if (this.decks) for (const d of this.decks) if (x > d.minX && x < d.maxX && z > d.minZ && z < d.maxZ) { if (d.under && y < d.y - 0.9 && !(d.solid && this.inPit(x, z, y))) continue; const a = this.dents && !d.under ? this.craters.over(x, z, d.y) : d.y, b = this.pits ? this.scars.over(x, z, d.y) : d.y; return Math.min(a, b) < d.y ? Math.min(a, b) : Math.max(a, b); } return this.heightAt(x, z); }
   // is it dark there? By night, out of doors; and down in the bunker whenever its power is cut
   dim(p, g) { if (!this.below(p)) return !!(g.tod && g.tod.night); if (NR.below(p.x, p.y, p.z)) return (this.station || (this.station = this.pois.find((q) => q.lab))).power === false; return (this.vault || (this.vault = this.pois.find((q) => q.deep))).power === false; }
   // in the bunker (hollow.js), and how far a sound has to go from one place to another: through a metre of concrete it is as if from much further off
@@ -632,7 +632,7 @@ export class World {
     return out.setRGB(f(0), f(1), f(2));
   }
   // the ground, or the yard over the bunker for who is up there (y): what is laid out along the ground follows that, not the bunker's floor
-  landAt(x, z, y) { if (this.decks) for (const d of this.decks) if (d.under && x > d.minX && x < d.maxX && z > d.minZ && z < d.maxZ && y > d.y - 0.9) return d.y; return this.heightAt(x, z); }
+  landAt(x, z, y) { if (this.decks) for (const d of this.decks) if (d.under && x > d.minX && x < d.maxX && z > d.minZ && z < d.maxZ && (y > d.y - 0.9 || d.solid && this.inPit(x, z, y))) return d.y; return this.heightAt(x, z); }
   heightAt(x, z) {
     if (x < -HALF || x > HALF || z < -HALF || z > HALF) { // out past the grid: the bed of the sea, going on down
       const gx = (x + HALF) / CS, gz = (z + HALF) / CS, i = Math.floor(gx), j = Math.floor(gz), u = gx - i, v = gz - j, p = this.nodeAt(i + 1, j), q = this.nodeAt(i, j + 1);
@@ -650,7 +650,11 @@ export class World {
     return h11 + (h01 - h11) * (1 - tx) + (h10 - h11) * (1 - tz);
   }
   // Ground cut so steep there that nobody walks up it (physics.js, nav.js): only where men have dug
-  cut(x, z) { return PT.near(x, z, 1); }
+  cut(x, z) { return PT.near(x, z, 1) && !this.cratered(x, z); } // (a crater is always walked out of)
+  inPit(x, z, y) { if (!this.pits) return false; const b = this.scars.over(x, z, -1e9); return b > -1e8 && y > b - 0.9; }
+  // is that spot in a crater; and how high the ground was there before (feet: how high he stands who asks)
+  cratered(x, z) { return !!this.dents && this.craters.inside(x, z) || !!this.pits && this.scars.inside(x, z); }
+  brim(x, z, feet) { return Math.max(this.dents ? this.craters.brim(x, z, feet) : -1e9, this.pits ? this.scars.brim(x, z, feet) : -1e9); }
   normalAt(x, z, out) {
     const e = 0.6;
     const hx = this.heightAt(x + e, z) - this.heightAt(x - e, z);
@@ -923,7 +927,7 @@ export class World {
       }
       return idx;
     };
-    const tiles = new Map(); this.craters = new Craters(this, { col, nrm, lies, W1, CS, HALF });
+    const tiles = new Map(); this.craters = new Craters(this, { col, nrm, lies, W1, CS, HALF }); this.scars = new Craters(this, { col, nrm, lies, W1, CS, HALF }, true); HP.bowl.at = (x, z) => (this.pits ? this.scars.over(x, z, -1e9) : -1e9);
     this.tileOf = (key) => tiles.get(Math.floor(Math.floor(key / W1) / TILE) * 1000 + Math.floor((key % W1) / TILE)); this.tileAt = (x, z) => this.tileOf(clamp(Math.floor((z + HALF) / CS), 0, RES - 1) * W1 + clamp(Math.floor((x + HALF) / CS), 0, RES - 1));
     this.recut = (t, keys) => { const I = t.geo.index; if (!I || t.geo.userData.off) return; I.array = squares(t.tx, t.tz); for (const k of keys) I.addUpdateRange(((Math.floor(k / W1) - t.tz) * TILE + (k % W1) - t.tx) * 6, 6); I.needsUpdate = true; }; // (or it is laid out so when he comes near)
     const tile = (tx, tz) => {
