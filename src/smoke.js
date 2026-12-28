@@ -44,7 +44,7 @@ function lumps() {
 
 export class Smoke {
   constructor(scene) {
-    this.list = []; this.order = []; const [a, b] = lumps();
+    this.list = []; this.order = []; const [a, b] = (this.maps = lumps());
     const q = new THREE.CircleGeometry(0.541, 8, Math.PI / 8), g = (this.geo = new THREE.InstancedBufferGeometry()); g.index = q.index; g.setAttribute('position', q.attributes.position); // (eight corners: a square's own are empty, and cost as much as the rest)
     const attr = (k, n) => { const t = new THREE.InstancedBufferAttribute(new Float32Array(CAP * n), n); t.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, t); return t; };
     this.A = attr('place', 4); this.B = attr('look', 4); this.C = attr('ball', 4); this.D = attr('foot', 2); g.instanceCount = 0;
@@ -99,7 +99,7 @@ export class Smoke {
 
   update(dt, g) {
     const L = this.list, O = this.order; if (!L.length) { if (this.mesh.visible) this.mesh.visible = false; return; }
-    const eye = g.camera.position, u = this.u; O.length = 0; u.uTime.value += dt; u.uSun.value.copy(g.sunDir); let murk = 0, din = null;
+    const eye = g.camera.position, u = this.u; O.length = 0; u.uTime.value += dt; let murk = 0, din = null;
     const put = (x, y, z, size, tile, turn, alpha, c, foot, n, veil = 0) => { const d = Math.hypot(x - eye.x, y - eye.y, z - eye.z); if (!veil) alpha *= smoothstep(0.5, 2.6, d); if (alpha > 0.012 && O.length < CAP) O.push({ x, y, z, size, tile, turn, alpha, c, foot, n, d: veil || d }); };
     for (let i = L.length - 1; i >= 0; i--) {
       const c = L[i]; c.t += dt; if (c.t > c.life) { L.splice(i, 1); continue; }
@@ -120,8 +120,12 @@ export class Smoke {
     for (let i = 0; i < O.length; i++) { const o = O[i], j = i * 4; A.array[j] = o.x; A.array[j + 1] = o.y; A.array[j + 2] = o.z; A.array[j + 3] = o.size; B.array[j] = o.tile; B.array[j + 1] = o.turn; B.array[j + 2] = o.alpha; B.array[j + 3] = o.c.sun; C.array[j] = o.c.c.x; C.array[j + 1] = o.c.c.y; C.array[j + 2] = o.c.c.z; C.array[j + 3] = Math.max(1, o.c.r); D.array[i * 2] = o.foot; D.array[i * 2 + 1] = o.n; }
     for (const a of [A, B, C, D]) { a.clearUpdateRanges(); a.addUpdateRange(0, O.length * a.itemSize); a.needsUpdate = true; }
     this.geo.instanceCount = O.length; this.mesh.visible = O.length > 0;
-    // pale grey smoke in whatever light there is
-    const s = g.sun, h = g.hemi, dark = g.tod && g.tod.night, k = (dark ? 0.5 : 0.8) / Math.PI; u.uSunC.value.copy(s.color).multiplyScalar(s.intensity * k * 1.15); u.uSky.value.copy(h.color).multiplyScalar(h.intensity * k); u.uEarth.value.copy(h.groundColor).lerp(_c.copy(h.color), 0.35).multiplyScalar(h.intensity * k);
-    if (dark) for (const c of [u.uSunC.value, u.uSky.value, u.uEarth.value]) { const v = 0.21 * c.r + 0.72 * c.g + 0.07 * c.b; c.lerp(_c.setRGB(v, v, v), 0.45); } // (by the moon it is grey, not blue)
+    lightUp(u, g);
   }
+}
+
+// Pale grey smoke in whatever light there is
+export function lightUp(u, g) {
+  u.uSun.value.copy(g.sunDir); const s = g.sun, h = g.hemi, dark = g.tod && g.tod.night, k = (dark ? 0.5 : 0.8) / Math.PI; u.uSunC.value.copy(s.color).multiplyScalar(s.intensity * k * 1.15); u.uSky.value.copy(h.color).multiplyScalar(h.intensity * k); u.uEarth.value.copy(h.groundColor).lerp(_c.copy(h.color), 0.35).multiplyScalar(h.intensity * k);
+  if (dark) for (const c of [u.uSunC.value, u.uSky.value, u.uEarth.value]) { const v = 0.21 * c.r + 0.72 * c.g + 0.07 * c.b; c.lerp(_c.setRGB(v, v, v), 0.45); } // (by the moon it is grey, not blue)
 }

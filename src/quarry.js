@@ -1,4 +1,4 @@
-// Redwater Pit: what bases.js does not lay out by itself. An old copper mine, shut for thirty years and opened again by Corvane: not for the copper.
+// Redwater Copper Mine: what bases.js does not lay out by itself. An old copper mine, shut for thirty years and opened again by Corvane: not for the copper.
 // The offices, quarters and explosives store stand on the rim, inside the wire; the haul road winds down three steps to the floor, where the crusher
 // is, and what they are burying. Down by the road, by ladder from step to step, or along the conveyor. (pit.js says where the rock is cut away)
 import * as THREE from 'three';
@@ -34,7 +34,7 @@ export function buildQuarry(k) {
 
   // ---- the rim: the site office with the foreman in it, the men's quarters, the changing house, the explosives store, the power ----
   const ox = 55, oz = -60; house(ox, oz, 0, 12, 8, { H: 3.4, door: 2, use: 'pitoffice' }); { const tx = ox - 3, tz = oz - 2.85; put(P.console3(), tx, tz, 0, 0.2); solid(tx, tz, 1.8, 1.1, 0.8);
-    base.tasks.push({ kind: 'hack', label: 'Copy the pit records', pos: new THREE.Vector3(X + tx, y0, Z + tz + 0.75), reach: 2.4, done: false, screen: { x: X + tx, y: y0 + 0.2, z: Z + tz, yaw: 0 } }); }
+    base.tasks.push({ kind: 'hack', label: 'Copy the mine records', pos: new THREE.Vector3(X + tx, y0, Z + tz + 0.75), reach: 2.4, done: false, screen: { x: X + tx, y: y0 + 0.2, z: Z + tz, yaw: 0 } }); }
   base.boss = { x: X + ox + 2, z: Z + oz + 0.5, y: y0 + 0.2, yaw: N }; post(ox - 3.4, oz + 6.2, N, 'guard'); post(ox + 3.6, oz + 6, N, 'detail'); put(P.mast(9), ox + 8, oz - 2); round(ox + 8, oz - 2, 0.8, 9); bags(ox - 5, oz + 7.4, 3, 0);
   house(-56, -60, 0, 13, 7, { H: 3.0, use: 'changing', chest: true }); house(57, 60, 2, 11.5, 6.4, { H: 3.0, use: 'barracks', chest: true }); put(P.campTable(), 49, 54.4, 0.2); solid(49, 54.4, 1.9, 0.85, 1.8); post(52, 53.4, face(-1, -0.6), 'guard');
   put(P.powerGen(), 66, -34, N / 2); solid(66, -34, 1.7, 2.05, 3.6); put(P.barrels(4, COL.red), 69.6, -38); solid(69.6, -38, 1.3, 0.9, 1.3);
@@ -42,7 +42,7 @@ export function buildQuarry(k) {
     P.box(g, COL.woodDark, 1.9, 0.12, 1.1, 0.95, 0.06, -3.85); for (let i = 0; i < 9; i++) { const b = M.sack(i % 4 ? '#a6946f' : '#98875f'), l = Math.floor(i / 4); b.position.set(i === 8 ? 0.95 : 0.5 + (i % 2) * 0.88, 0.12 + l * 0.17, i === 8 ? -3.85 : -3.6 - ((i >> 1) % 2) * 0.5); b.rotation.y = (i * 7 % 5 - 2) * 0.05; g.add(b); } for (const [x, y] of [[-1.3, 0.09], [-1.24, 0.25], [-2.15, 0.09]]) K.add(g, new THREE.TorusGeometry(0.3, 0.09, 8, 22), Q.hat, x, y, -3.75, N / 2);
     const t = target('store', 'Destroy the explosives store', g, -58, 60, 0, 16); t.own = [solid(-58, 60, 5.9, 2.6, 6.06)]; solid(-57.05, 56.15, 1.9, 0.5, 1.1); for (const [a, b, l, y] of [[-6, 0, 9, 1], [6, 0, 9, 1], [0, 6.4, 8, 0]]) bags(-58 + a, 60 + b, l, y ? N / 2 : 0, 5); post(-53.4, 53.4, face(0.6, -1), 'guard'); }
   parked(P.truck(...paints), P.TRUCK, -40, -66, N / 2); thing(M.haulTruck(false), 26, -67.4, M.HAUL.w, M.HAUL.h, M.HAUL.l, N / 2); base.vehicles.push({ kind: 'jeep', x: X + 40, z: Z - 66, yaw: -N / 2 });
-  { const g = grp(); P.box(g, COL.white, 3.2, 1.5, 0.06, 0, 2, 0); for (const s of [-1.4, 1.4]) P.box(g, COL.greyDark, 0.09, 2.9, 0.09, s, 1.35, -0.07); put(g, -10.5, -79.5, N); const m = sign(['REDWATER PIT', 'BLASTING DAILY - NO ENTRY', 'THREE BLASTS OF THE SIREN: TAKE COVER'], 3.1, 1.4, '#74241f'); m.position.set(X - 10.5, y0 + 2, Z - 79.56); m.rotation.y = N; W.scene.add(m); W.cull(m, m.position.x, m.position.z, 3.2); }
+  { const g = grp(); P.box(g, COL.white, 3.2, 1.5, 0.06, 0, 2, 0); for (const s of [-1.4, 1.4]) P.box(g, COL.greyDark, 0.09, 2.9, 0.09, s, 1.35, -0.07); put(g, -10.5, -79.5, N); const m = sign(['REDWATER COPPER MINE', 'BLASTING DAILY - NO ENTRY', 'THREE BLASTS OF THE SIREN: TAKE COVER'], 3.1, 1.4, '#74241f'); m.position.set(X - 10.5, y0 + 2, Z - 79.56); m.rotation.y = N; W.scene.add(m); W.cull(m, m.position.x, m.position.z, 3.2); }
   for (const a of [0.42, 2.45, -2.5, -0.62]) { const [x, z] = spot(EDGE[0] + 6.4, a); flood(x, z, inward(x, z) + N * 0.62); } flood(-49.4, 51.2, face(-7, 3.6)); flood(45.6, 58.6, face(4.5, -3)); // (and one on the doors of the store, one on the men's table) // (along the rim: light that falls over an edge is cut to pieces)
 
   // ---- banks of earth along the edges, as every pit has, with gaps where the road comes down and where men have driven through them ----

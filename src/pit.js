@@ -1,9 +1,9 @@
-// The lie of Redwater Pit: an open copper mine on a cape of its own on the south coast, dug down in three steps with a haul road winding
+// The lie of Redwater Copper Mine: an open one on a cape of its own on the south coast, dug down in three steps with a haul road winding
 // from the rim to the floor. Only numbers, for the ground (world.js), what is built there (quarry.js) and what is too steep to walk up
 // (physics.js, nav.js). In its own metres: x east, z south, from the middle; angles as atan2(z, x): 0 east, a quarter turn on south.
 import { clamp, smoothstep } from './util.js';
 
-export const REDWATER = 'Redwater Pit';
+export const REDWATER = 'Redwater Copper Mine';
 export const AT = { x: 270, z: 655 }; // (on a corner of the ground's own squares, 2.5 m each)
 export const HALF_YARD = 76;
 export const TOP = 22, DROP = 6.5; // the rim over the sea; how far down each step goes

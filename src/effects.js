@@ -5,6 +5,7 @@ import { noiseMap } from './surface.js';
 import { printMesh } from './bootprint.js';
 import { Splashes } from './splash.js';
 import { Smoke } from './smoke.js';
+import { Blasts } from './blast.js';
 
 const _d = new THREE.Vector3(), _s = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1), _one = new THREE.Vector3(1, 1, 1), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(); const _e0 = new THREE.Euler();
 const _sv = new THREE.Vector3(), _ss = new THREE.Vector3(), _tc = new THREE.Color(), _tc2 = new THREE.Color();
@@ -121,6 +122,7 @@ export class Effects {
 
     this.water = new Splashes(scene); // (water struck: splash.js)
     this.clouds = new Smoke(scene); // (smoke grenades: smoke.js)
+    this.blasts = new Blasts(scene, this.clouds.maps); // (whatever blows up: blast.js)
 
     // bullet holes
     const hg = new THREE.CircleGeometry(0.035, 7), H = 60;
@@ -274,12 +276,11 @@ export class Effects {
       s.vel.set(Math.cos(a) * v, 1 + Math.random() * (wet ? 2.5 : 4.5), Math.sin(a) * v).addScaledVector(normal, 0.8); s.grow = 3; s.alpha = wet ? 0.13 : 0.24; s.drag = wet ? 1.7 : 1.4; s.rise = 0.3;
     }
   }
-  // Fire, dirt and smoke. No light and no screen flash.
-  explosion(at, k = 1) {
-    if (this.onBoom) this.onBoom(at, k);
-    const R = () => Math.random() - 0.5, pick = (a, i) => a[i % a.length];
-    for (let i = 0; i < 16; i++) { const s = this.soften(at.x + R() * k, at.y + 0.3 + Math.random() * k, at.z + R() * k, pick([0xfff0b0, 0xffb84e, 0xf08a2c, 0xb8501c], i), (1.6 + Math.random() * 1.4) * k, 0.3 + Math.random() * 0.35); s.vel.set(R() * 9, Math.random() * 7, R() * 9).multiplyScalar(k); s.grow = 2; s.alpha = 0.95; s.drag = 5; s.fire = true; }
-    for (let i = 0; i < 34; i++) { const s = this.soften(at.x + R() * 2.5 * k, at.y + 0.2 + Math.random() * k, at.z + R() * 1.5 * k, pick([0x2c2926, 0x45403a, 0x6a6052, 0x565049], i), (1.5 + Math.random() * 1.6) * k, 1.6 + Math.random() * 2.2); s.vel.set(R() * 13 * k, 1 + Math.random() * 9, R() * 13 * k); s.grow = 2.4; s.alpha = 0.55; s.rise = 0.9; }
+  // Fire, dirt and smoke (blast.js), clods and sparks. No light and no screen flash.
+  explosion(at, k = 1, o) {
+    if (this.onBoom) this.onBoom(at, k); this.blasts.add(at, k, o);
+    const R = () => Math.random() - 0.5;
+    for (let i = 0; i < 12; i++) { const p = this.sparks[this.ski++ % this.sparks.length]; p.pos.copy(at); p.vel.set(R(), R() * 0.7 + 0.35, R()).normalize().multiplyScalar((9 + Math.random() * 14) * Math.sqrt(k)); p.life = p.max = 0.35 + Math.random() * 0.5; p.size = 1.4 + Math.random(); }
     for (let i = 0; i < 34; i++) {
       const p = this.particles[this.pi++ % this.particles.length];
       p.pos.copy(at); p.vel.set(R() * 16 * k, 4 + Math.random() * 10, R() * 16 * k); p.color.setHex(0x4a3d2e); p.size = 0.7 + Math.random() * 1.8; p.life = p.max = 0.7 + Math.random() * 0.8; p.grav = 16;
@@ -291,21 +292,16 @@ export class Effects {
     if (this.onBoom) this.onBoom(at, 0.95); const R = () => Math.random() - 0.5, tan = [0xa98a66, 0xb79a76, 0x8f6f50, 0xc0a988];
     for (let i = 0; i < 2; i++) { const s = this.soften(top.x + R() * 0.3, top.y + 0.2 + i * 0.4, top.z + R() * 0.3, 0xffc878, 0.7, 0.09 + i * 0.05); s.alpha = 0.8; s.fire = true; }
     for (let i = 0; i < 7; i++) { const s = this.soften(top.x + R() * 0.4, top.y + 0.2, top.z + R() * 0.4, i % 2 ? 0xb8aa92 : 0x9c8a70, 0.6 + i * 0.12, 1.3 + Math.random() * 0.9); s.vel.set(R() * 1.8 + out.x, 5 + i * 3.2, R() * 1.8 + out.z); s.grow = 3.4; s.alpha = 0.55; s.drag = 1.5; s.rise = -4; }
-    for (let i = 0; i < 12; i++) { const v = 3 + Math.random() * 10, s = this.thick(at.x + R() * 4, at.y - 1.4 + Math.random() * 3.6, at.z + R() * 4, tan[i % 4], 1.7 + Math.random() * 1.5, 3.2 + Math.random() * 3.6); s.vel.set(out.x * v + R() * 3, Math.random() * 4.5, out.z * v + R() * 3); if (i < 4) { s.pos.y -= 2; s.vel.y *= 0.2; } s.grow = 3.2; s.alpha = i < 4 ? 0.42 : 0.38; s.drag = i < 4 ? 1.1 : 1.5; s.rise = i < 4 ? 0 : 0.12; }
+    this.blasts.heap(at, 9, 4, 3.6, 4, { s0: 1.6, s1: 5.2, rate: 0.9, life: 4.4, rise: 0.12, d0: 1.6, d1: 1.1, a: 0.6, tint: [0.86, 0.66, 0.46] }, (i) => { const v = 3 + Math.random() * 10; return { y: (i < 3 ? -3 : -1.4) + Math.random() * 3.4, late: i * 0.02, life: 3.2 + Math.random() * 3, v: [out.x * v + R() * 3, Math.random() * (i < 3 ? 0.9 : 4.5), out.z * v + R() * 3] }; });
     for (let i = 0; i < 26; i++) { const p = this.particles[this.pi++ % this.particles.length], v = 3 + Math.random() * 11; p.pos.set(at.x + R() * 2.4, at.y - 1 + Math.random() * 3.6, at.z + R() * 2.4); p.vel.set(out.x * v + R() * 5, 2 + Math.random() * 8, out.z * v + R() * 5); p.color.setHex(tan[i % 3]).multiplyScalar(0.45 + Math.random() * 0.4); p.size = 1.6 + Math.random() * 4; p.life = p.max = 1 + Math.random() * 0.7; p.grav = 15; }
   }
   // Water thrown up by a blast in the sea: a white column, a skirt of spray round its foot, and the rain of it coming down.
   waterspout(at, k = 1) {
     const R = () => Math.random() - 0.5;
-    for (let i = 0; i < 34; i++) { const u = i / 34, s = this.soften(at.x + R() * 2.5 * k, at.y + 0.4, at.z + R() * 2.5 * k, i % 3 ? 0xdfe8ea : 0xb9c8cc, (2.2 + Math.random() * 1.8) * k, 2 + Math.random() * 1.4); s.vel.set(R() * 7 * k, (6 + 30 * u) * k, R() * 7 * k); s.grow = 2.1; s.alpha = 0.7; s.rise = -8; s.drag = 1.1; }
-    for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283, s = this.soften(at.x + Math.cos(a) * 2 * k, at.y + 0.2, at.z + Math.sin(a) * 2 * k, 0xe6eef0, 2.2 * k, 1.5 + Math.random() * 0.6); s.vel.set(Math.cos(a) * 16 * k, 1.5 + Math.random() * 2, Math.sin(a) * 16 * k); s.grow = 2.2; s.alpha = 0.6; s.rise = -1; s.drag = 2.2; }
+    this.blasts.spout(at, k);
     for (let i = 0; i < 5; i++) this.water.add(at.x + R() * 2 * k, at.y, at.z + R() * 2 * k, (9 + Math.random() * 6) * Math.sqrt(k), { jet: i ? 0.6 : 1, out: 1.6, ring: i ? 0.01 : 4 });
   }
-  smoke(at) {
-    const R = () => Math.random() - 0.5, ember = Math.random() < 0.15;
-    const s = this.soften(at.x + R() * 1.6, at.y, at.z + R() * 1.6, ember ? 0xd8742a : 0x2e2b28, ember ? 0.8 : 1.2 + Math.random(), ember ? 0.6 : 4);
-    s.vel.set(R() * 0.6 + 0.6, 2.2, R() * 0.6); s.grow = ember ? 0.8 : 3.2; s.alpha = 0.6; s.rise = 1.4; s.drag = 0.3;
-  }
+  smoke(at) { this.blasts.fume(at); } // (something burning on)
   updateMags(dt) {
     for (const o of this.mags || []) {
       o.t += dt;

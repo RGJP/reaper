@@ -97,18 +97,7 @@ export class Debris {
 
   // the blast that goes with it: bigger than a grenade's, a pillar of smoke, and cook-offs after
   boom(at, span, height, o) {
-    const g = this.g, E = g.effects, k = Math.min(2.6, 1.1 + span * 0.18), R = () => Math.random() - 0.5;
-    E.explosion(at, k); E.explosion(_v.copy(at).setY(at.y + height * 0.5), k * 0.8);
-    // the fireball: a rolling ball of flame that swells and climbs for a second and more
-    for (let i = 0; i < 26; i++) {
-      const s = E.soften(at.x + R() * span * 0.6, at.y + Math.random() * height, at.z + R() * span * 0.6, [0xfff0b0, 0xffc860, 0xf59a34, 0xe0702a, 0xb8501c][i % 5], (2.2 + Math.random() * 2.2) * k * 0.8, 0.8 + Math.random() * 0.8);
-      s.vel.set(R() * 7, 3 + Math.random() * 7, R() * 7); s.grow = 1.8; s.alpha = 0.95; s.drag = 2.2; s.rise = 2.5; s.fire = true;
-    }
-    // and the column of black smoke it leaves, climbing and spreading (once the flames have shown)
-    this.later.push({ t: 0.5, fn: () => { for (let i = 0; i < 30; i++) {
-      const s = E.soften(at.x + R() * span * 0.5, at.y + height * 0.5 + Math.random() * 4, at.z + R() * span * 0.5, [0x1e1c1a, 0x2c2926, 0x3a3631][i % 3], (2.4 + Math.random() * 2.4) * k * 0.7, 4 + Math.random() * 4);
-      s.vel.set(R() * 3, 4 + Math.random() * 6, R() * 3); s.grow = 3.2; s.alpha = 0.62; s.drag = 0.7; s.rise = 2.2;
-    } } });
+    const g = this.g, k = Math.min(2.6, 1.1 + span * 0.18); g.effects.explosion(at, k, { fuel: true, span, height });
     const n = o.cookoffs ?? 2;
     for (let i = 0; i < n; i++) this.later.push({ t: 0.35 + Math.random() * 1.6 + i * 0.4, p: new THREE.Vector3(at.x + (Math.random() - 0.5) * span, at.y + Math.random() * height * 0.6, at.z + (Math.random() - 0.5) * span), k: k * (0.45 + Math.random() * 0.3), sound: i === 0 });
     const C = g.campaign;

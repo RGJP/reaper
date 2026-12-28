@@ -298,11 +298,11 @@ export const SITES = {
     ],
   },
   [REDWATER]: {
-    tag: 'OPEN COPPER MINE // SOUTH COAST', chief: 'Joost Harrow',
-    sit: 'An open copper mine on the south coast, shut for thirty years. The hole is a hundred and twenty metres across and goes down in three steps. Corvane has the crusher running and blasts the west face every couple of minutes, but not one ton of copper has left this island. When Corvane seized the Ironwake oil platforms two years ago, it told Veyra that the crews had been sent home. Nineteen of them never arrived. Three weeks ago a drone pass showed fresh earth on the floor of this pit. Joost Harrow runs the site from the office on the north-east rim.',
+    tag: 'OPENCAST WORKINGS // SOUTH COAST', chief: 'Joost Harrow',
+    sit: 'An open copper mine on the south coast, shut for thirty years. The hole is a hundred and twenty metres across and goes down in three steps. Corvane has the crusher running and blasts the west face every couple of minutes, but not one ton of copper has left this island. When Corvane seized the Ironwake oil platforms two years ago, it told Veyra that the crews had been sent home. Nineteen of them never arrived. Three weeks ago a drone pass showed fresh earth on the floor of this mine. Joost Harrow runs the site from the office on the north-east rim.',
     tasks: {
-      photo: ['Photograph the evidence', 'Two places on the floor of the pit. Take pictures of whatever is there, and touch nothing. Nineteen families have been told to wait for a phone call.'],
-      hack: ['Copy the pit records', 'On the console in the site office. They pay by the hour here, so somebody wrote down who worked, when, and at what.'],
+      photo: ['Photograph the evidence', 'Two places on the floor of the mine. Take pictures of whatever is there, and touch nothing. Nineteen families have been told to wait for a phone call.'],
+      hack: ['Copy the mine records', 'On the console in the site office. They pay by the hour here, so somebody wrote down who worked, when, and at what.'],
       store: ['Destroy the explosives store', 'Two red containers on the south-west rim. They mean to bring the west wall down on that floor and be done with it. Without explosives they cannot. It also ends the blasting, and the noise that hides you.'],
       boss: ['Eliminate Joost Harrow', 'HVT 5. He ran security on the platforms the week the crews disappeared. Now he runs the hole.'],
     },
@@ -316,7 +316,7 @@ export const SITES = {
       done: [['B', 'Reaper, Bandit. We\'ve seen the pictures. My brother-in-law worked on Bravo.'], [2, 'I\'m sorry, Bandit.'], ['B', 'Leave the lights on down there. We\'re coming to get them.']],
     },
     debrief: [
-      'Nineteen men and women of the Ironwake crews are at the bottom of Redwater Pit. They were brought ashore the night the platforms were taken, and shot before morning. BANDIT is bringing them up one at a time, by name.',
+      'Nineteen men and women of the Ironwake crews are at the bottom of Redwater Copper Mine. They were brought ashore the night the platforms were taken, and shot before morning. BANDIT is bringing them up one at a time, by name.',
       'The records show the order and the hour. They also show that the west wall was to be blown down over the grave this week. In a few days there would have been nothing to find, and nobody left to ask.',
     ],
   },

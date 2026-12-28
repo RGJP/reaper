@@ -10,6 +10,7 @@ import { hush } from './lod.js';
 import { bare } from './lean.js';
 import { TOP, below } from './hollow.js';
 import { BOWL, LIP } from './craters.js';
+import { AT, SUMP } from './pit.js';
 import { smoothstep } from './util.js';
 import { vertexMat } from './merge.js';
 const SEA = 1; // (world.js)
@@ -168,6 +169,7 @@ export class Wreckage {
   }
   // What is built on the ground round p, as boxes a hole has to keep clear of; and whether p itself is on a slab or a floor
   footing(p, y0) {
+    { const x = AT.x + SUMP[0], z = AT.z + SUMP[1], r = SUMP[2] * 1.22, d = Math.hypot(p.x - x, p.z - z); if (d < r + 0.8) return { slab: true, out: [] }; if (d < 14) this.pool = [x, x, z, z, r]; else this.pool = null; } // (the red water on the floor of the mine is a sheet: it stays whole)
     const R = BOWL * LIP + 0.6, box = [p.x - R, p.x + R, y0 - 0.9, y0 + 0.9, p.z - R, p.z + R], out = []; let slab = false; this.each(box, (mesh, i, b) => {
       if (b[2] > y0 + 0.35 || b[3] < y0 - 0.3 || slab) return; const on = p.x > b[0] && p.x < b[1] && p.z > b[4] && p.z < b[5];
       if (this.square(mesh, i, b)) { if (on) { if (b[3] > y0 - 0.02) slab = true; return; } out.push([b[0], b[1], b[4], b[5], 0]); return; }
@@ -175,7 +177,7 @@ export class Wreckage {
       // (something large, or lying askew: each of its triangles for itself)
       const geo = mesh.geometry, C = geo.userData.cut, I = geo.index.array, P = bare(geo.attributes.position); for (let k = i ? C.upto[i - 1] : 0; k < C.upto[i]; k += 3) { const x = [0, 1, 2].map((m) => P.getX(I[k + m])), y = [0, 1, 2].map((m) => P.getY(I[k + m])), z = [0, 1, 2].map((m) => P.getZ(I[k + m])), q = [Math.min(...x), Math.max(...x), Math.min(...z), Math.max(...z), 0]; if (q[0] > box[1] || q[1] < box[0] || q[2] > box[5] || q[3] < box[4] || Math.min(...y) > y0 + 0.35 || Math.max(...y) < y0 - 0.3) continue; if (p.x > q[0] && p.x < q[1] && p.z > q[2] && p.z < q[3]) { const s = (m, n) => (x[n] - x[m]) * (p.z - z[m]) - (z[n] - z[m]) * (p.x - x[m]), a = s(0, 1), e = s(1, 2), f = s(2, 0); if (a > 0 === e > 0 && e > 0 === f > 0 && Math.max(...y) > y0 - 0.02) slab = true; continue; } out.push(q); }
     });
-    return { slab, out };
+    if (this.pool) out.push(this.pool); return { slab, out };
   }
   mow(list, off) { const W = this.g.world; [W.grass, ...(W.under || [])].forEach((m, n) => { const t = m.gTex; for (const [at, was] of list) { t.image.data[at + 3] = off ? 0 : was[n]; t.addUpdateRange(at, 4); } if (list.length) t.needsUpdate = true; }); }
   unlay(D, m, p) {
@@ -233,7 +235,7 @@ export class Wreckage {
     // whoever was in it
     for (const a of g.actors) { const q = a.pos; if (!a.alive || a.mode !== 'ground' || q.x < h.minX || q.x > h.maxX || q.z < h.minZ || q.z > h.maxZ || q.y > top + 1.5 || q.y < h.y0) continue; if (a.isPlayer) a.takeRaw(60, 'blast'); else a.takeDamage(999, g.player, false, N.p, 'blast'); }
     const at = new THREE.Vector3((h.minX + h.maxX) / 2, floor + 1.5, (h.minZ + h.maxZ) / 2), E = g.effects;
-    for (let i = 0; i < 40; i++) { const s = E.soften(at.x + (Math.random() - 0.5) * (h.maxX - h.minX), floor + Math.random() * 2.5, at.z + (Math.random() - 0.5) * (h.maxZ - h.minZ), [0x8d877b, 0x7a746a, 0x9c968a][i % 3], 1.6 + Math.random() * 1.8, 3 + Math.random() * 3); s.vel.set((Math.random() - 0.5) * 5, 0.6 + Math.random() * 2, (Math.random() - 0.5) * 5); s.grow = 2.6; s.alpha = 0.55; s.drag = 0.9; s.rise = 0.5; } // the dust of it
+    E.blasts.heap(at.setY(floor + 0.3), 15, h.maxX - h.minX, 2.5, h.maxZ - h.minZ, { s0: 1.6, s1: 5.4, rate: 1.1, rise: 0.45, d0: 1, d1: 0.9, a: 0.7, tint: [0.64, 0.6, 0.53] }, () => ({ life: 3 + Math.random() * 2.6 })); // the dust of it
   }
 
   tree(N, c) {

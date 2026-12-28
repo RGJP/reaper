@@ -698,6 +698,13 @@ function trim(g) {
   const size = new THREE.Vector3();
   for (const m of [...g.children]) if (m.isMesh) { m.geometry.computeBoundingBox(); m.geometry.boundingBox.getSize(size); if (Math.max(size.x, size.y, size.z) < 0.062 || Math.min(size.x, size.y, size.z) < 0.0045) g.remove(m); }
 }
+// The enemy's aiming laser, an AN/PEQ-15 in tan at the front of the top rail; returns where its beam comes out (lasers.js)
+function peq(b, id) {
+  const at = { ar: [0.105, -0.4], smg: [0.091, -0.235], sniper: [0.098, -0.555] }[id]; if (!at) return null; const [y, z] = at, T = '#84745a', D = '#5f5341';
+  box(b, 0.05, 0.014, 0.05, 0, y + 0.012, z + 0.012, K); box(b, 0.056, 0.027, 0.084, 0, y + 0.031, z, T); box(b, 0.03, 0.008, 0.05, 0.004, y + 0.048, z + 0.008, D);
+  tube(b, 0.0115, 0.0115, 0.03, -0.015, y + 0.032, z - 0.05, D, 10); tube(b, 0.0095, 0.0095, 0.024, 0.014, y + 0.032, z - 0.048, D, 10); tube(b, 0.012, 0.012, 0.022, 0.015, y + 0.032, z + 0.05, D, 10); tube(b, 0.008, 0.008, 0.003, -0.015, y + 0.032, z - 0.066, '#5a1512', 10);
+  return new THREE.Vector3(-0.015, y + 0.032, z - 0.07);
+}
 // A whole gun in one piece, for lying on the ground.
 export function plainGun(id, rarity) {
   const g = new THREE.Group(), spec = BUILD[id](g, new THREE.Group(), paint(rarity));
@@ -810,7 +817,7 @@ export class Gun {
       const spec = stretch(id, body, glass, BUILD[id](body, glass, paint(rarity)));
       FINE = false;
       spec.magAt = spec.mag.position.clone(); spec.boltAt = spec.bolt.position.clone(); if (spec.flip) spec.flipAt = spec.flip.position.clone();
-      if (plain) { body.add(spec.bolt); if (spec.flip) { spec.flip.rotation.z = spec.flipOff; body.add(spec.flip); } trim(body); glass.clear(); }
+      if (plain) { body.add(spec.bolt); if (spec.flip) { spec.flip.rotation.z = spec.flipOff; body.add(spec.flip); } trim(body); spec.emit = peq(body, id); glass.clear(); }
       b = { spec, body: bakeGeometry(body), glass, mag: bakeGeometry(spec.mag), bolt: plain ? null : bakeGeometry(spec.bolt), flip: spec.flip && !plain ? bakeGeometry(spec.flip) : null };
       if (thirdPerson) for (const g of [b.body, b.mag, b.bolt, b.flip]) if (g) withLods(g, [0.0012, 0.003, 0.008, 0.02, 0.05]); // (lod.js: seen from a way off)
       if (plain) b.whole = withLods(mergeGeometries([b.body, b.mag.clone().translate(spec.magAt.x, spec.magAt.y, spec.magAt.z)]), [0.0012, 0.003, 0.008, 0.02, 0.05]);
@@ -828,7 +835,7 @@ export class Gun {
     if (b.flip) { this.flipper = part(b.flip); this.flipper.position.copy(spec.flipAt); this.flipper.rotation.z = spec.flipOff; for (const o of spec.flipGlass.children) this.flipper.add(o.clone()); }
     if (plain) this.mag.castShadow = false;
     for (const o of b.glass.children) this.pivot.add(o.clone());
-    this.muzzle = new THREE.Object3D(); this.muzzle.position.set(...spec.muzzle); this.pivot.add(this.muzzle);
+    this.muzzle = new THREE.Object3D(); this.muzzle.position.set(...spec.muzzle); this.pivot.add(this.muzzle); this.emit = plain ? spec.emit : null; // (the laser is the enemy's alone)
     const s0 = spec.muzzle; // suppressor
     this.can = plain ? new THREE.Object3D() : part(canGeo); this.can.position.set(s0[0], s0[1], s0[2] - 0.07); this.can.visible = false;
     this.left = new THREE.Object3D(); this.right = new THREE.Object3D(); this.pivot.add(this.left, this.right);

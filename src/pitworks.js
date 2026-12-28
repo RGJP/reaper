@@ -1,4 +1,4 @@
-// What makes Redwater Pit a place where work is done, and not only a hole with machines in it: rock that has come down at the foot of every face, the ruts of the
+// What makes Redwater Copper Mine a place where work is done, and not only a hole with machines in it: rock that has come down at the foot of every face, the ruts of the
 // trucks from the gate to the floor, half-buried tyres along the drop, the pump that keeps the red water down and its pipe to the sea, the next row of shots
 // with its firing line, what the last one brought down, the ore going up the belt. (quarry.js puts down the rest; positions in the pit's own metres)
 import * as THREE from 'three';

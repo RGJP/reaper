@@ -81,7 +81,7 @@ export function buildLakeLife(world, { SNOW, DESERT }) {
     if (L.name && L.r >= 22) for (let i = 0; i < 2 + Math.floor(r() * 2); i++) gulls.push({ L, rad: L.r * (0.5 + r() * 0.6), h: 16 + r() * 16, w: (0.18 + r() * 0.1) * (r() < 0.5 ? -1 : 1), ph: r() * 6.28, fl: r() * 6.28 });
   }
 
-  for (const [x, z, rad, h, w, ph] of [[8, -14, 24, 9, 0.2, 0], [-6, -4, 34, 14, 0.17, 2.1], [14, 10, 28, 18, -0.19, 4.0], [0, -18, 17, 6, 0.24, 5.2]]) gulls.push({ L: { x: AT.x + x, z: AT.z + z, r: 40, level: TOP }, rad, h, w, ph, fl: ph * 1.7 }); // (they have found Redwater Pit as well)
+  for (const [x, z, rad, h, w, ph] of [[8, -14, 24, 9, 0.2, 0], [-6, -4, 34, 14, 0.17, 2.1], [14, 10, 28, 18, -0.19, 4.0], [0, -18, 17, 6, 0.24, 5.2]]) gulls.push({ L: { x: AT.x + x, z: AT.z + z, r: 40, level: TOP }, rad, h, w, ph, fl: ph * 1.7 }); // (they have found the copper mine as well)
 
   // one instanced mesh per kind and 80 m square, drawn with the shared vertex-colour material and left
   // out of the scene when far off (one mesh across the whole map was drawn, reeds and all, from anywhere)

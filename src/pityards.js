@@ -1,4 +1,4 @@
-// Round the rim of Redwater Pit: the shed where the trucks are mended, the geologist's cores, the diesel, how the men live, what the store is loaded with.
+// Round the rim of Redwater Copper Mine: the shed where the trucks are mended, the geologist's cores, the diesel, how the men live, what the store is loaded with.
 // (all of it out past the way the guards walk, 70 m from the middle; positions in the pit's own metres, the ground at 0)
 import * as THREE from 'three';
 import * as P from './props.js';

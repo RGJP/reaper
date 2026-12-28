@@ -101,21 +101,21 @@ export class CommandCentre {
   update(dt, g) {
     if (this.t < 0 || this.t >= 99) return; const t0 = this.t, t = (this.t += dt), a = this.at, E = g.effects, C = g.campaign, at = (x) => t0 < x && t >= x, R = () => Math.random() - 0.5, near = g.camera.position.distanceToSquared(a) < 230 * 230;
     const puff = (x, y, z, c, size, life, vx, vy, vz, o = {}) => { const s = E.soften(a.x + x, a.y + y, a.z + z, c, size, life); s.vel.set(vx, vy, vz); Object.assign(s, o); };
-    if (t0 === 0 && near) for (const [x, z, nx, nz] of [[0, 6.8, 0, 1], [-4.8, 6.8, 0, 1], [4.8, 6.8, 0, 1], [-9.8, 0, -1, 0], [9.8, 0, 1, 0]]) for (let i = 0; i < 7; i++) puff(x + R(), 1.4 + Math.random(), z + R(), [0xfff0b0, 0xffb84e, 0xf08a2c][i % 3], 0.9 + Math.random(), 0.3 + Math.random() * 0.3, nx * (6 + Math.random() * 12) + R() * 3, 1 + Math.random() * 3, nz * (6 + Math.random() * 12) + R() * 3, { fire: true, alpha: 0.95, grow: 2.2, drag: 3 }); // out through the door and the windows
+    if (t0 === 0 && near) for (const [x, z, nx, nz] of [[0, 6.8, 0, 1], [-4.8, 6.8, 0, 1], [4.8, 6.8, 0, 1], [-9.8, 0, -1, 0], [9.8, 0, 1, 0]]) E.blasts.heap(V(a.x + x + nx * 0.6, a.y + 1.4, a.z + z + nz * 0.6), 4, 0.8, 1, 0.8, { s0: 0.9, s1: 3, rate: 5, heat: 2.1, tau: 0.22, life: 1.6, rise: 1.6, d0: 3 }, (i) => ({ v: [nx * (5 + i * 4) + R() * 3, 1 + Math.random() * 3, nz * (5 + i * 4) + R() * 3] })); // out through the door and the windows
     if (at(0.26)) {
       for (const q of [...g.actors]) if (q.alive && this.in(q.pos, -0.6) && q.pos.y < a.y + 9) { if (q.isPlayer) q.takeRaw(999, 'blast'); else q.takeDamage(999, g.player, false, a, 'blast'); }
       const m = g.mate; if (m && m.on && this.in(m.pos) && m.reset) this.fetch = m;
       this.fall(); if (this.fetch) { this.fetch.reset(); this.fetch = null; }
       C.explode(V(a.x, a.y + 3.4, a.z), 22, 240);
       if (near) {
-        for (let i = 0; i < 26; i++) puff(R() * 13, 2 + Math.random() * 4, R() * 8, [0xfff0b0, 0xffc860, 0xf59a34, 0xe0702a, 0xb8501c][i % 5], 3.4 + Math.random() * 3, 0.9 + Math.random() * 0.9, R() * 11, 5 + Math.random() * 10, R() * 11, { fire: true, alpha: 0.95, grow: 1.9, drag: 1.9, rise: 2.5 });
-        for (let i = 0; i < 30; i++) { const q = i / 30 * 6.283 + R() * 0.2, c = Math.cos(q), s = Math.sin(q), v = 9 + Math.random() * 9; puff(c * 8, 0.6 + Math.random() * 0.8, s * 6, [0x8a8478, 0x746f65, 0x9b9588][i % 3], 2.2 + Math.random() * 1.6, 3 + Math.random() * 2.4, c * v, 0.6 + Math.random(), s * v, { alpha: 0.5, grow: 2.8, drag: 1.5, rise: 0.35 }); } // the dust, rolling out along the ground
+        E.blasts.heap(V(a.x, a.y + 2, a.z), 13, 13, 4, 8, { s0: 3, s1: 7.5, rate: 2.4, d0: 1.9, d1: 0.9, rise: 3.6, tint: [0.085, 0.08, 0.076] }, () => ({ heat: 1.6 + Math.random() * 0.6, tau: 0.6 + Math.random() * 0.5, life: 3.6 + Math.random() * 2, v: [R() * 10, 5 + Math.random() * 8, R() * 10] }));
+        E.blasts.heap(V(a.x, a.y + 0.4, a.z), 16, 1, 1, 1, { s0: 2, s1: 6, rate: 1.5, d0: 1.6, d1: 1.3, rise: 0.3, a: 0.62, tint: [0.62, 0.58, 0.52], hug: true }, (i) => { const q = (i + R() * 0.6) / 16 * 6.283, c = Math.cos(q), s = Math.sin(q), v = 9 + Math.random() * 9; return { x: c * 8, z: s * 6, life: 3 + Math.random() * 2.4, v: [c * v, 0.6 + Math.random(), s * v] }; }); // the dust, rolling out along the ground
       }
       const d = g.player.pos.distanceTo(a); if (d < 130) { g.player.shakeT = Math.max(g.player.shakeT, 0.85 * (1 - d / 130)); buzz([180, 40, 120, 60, 240], { gap: 0, kind: 'boom', pri: 3 }); }
       for (let i = 0; i < 3; i++) C.burning.push({ p: V(a.x + (i - 1) * 5.5, a.y + 1.5, a.z + R() * 5), until: g.time + 26 + i * 7, t: 0 });
     }
     if (near) {
-      if (at(0.75)) for (let i = 0; i < 22; i++) puff(R() * 11, 4 + Math.random() * 6, R() * 8, [0x1e1c1a, 0x2c2926, 0x3a3631][i % 3], 3.2 + Math.random() * 2.6, 5 + Math.random() * 3, R() * 3, 5 + Math.random() * 6, R() * 3, { alpha: 0.6, grow: 3, drag: 0.7, rise: 2.2 });
+      if (at(0.75)) E.blasts.heap(V(a.x, a.y + 4, a.z), 13, 10, 5, 7, { s0: 3, s1: 9, rate: 0.7, heat: 0.7, tau: 0.4, rise: 2.4, d0: 0.8, d1: 0.7, tint: [0.085, 0.08, 0.076] }, (i) => ({ late: i * 0.07, life: 5 + Math.random() * 2.5, v: [R() * 3, 4 + Math.random() * 6, R() * 3] }));
       for (const [x, k] of [[0.95, 1.3], [1.7, 0.9], [2.9, 0.7]]) if (at(x)) { _p.set(a.x + R() * 12, a.y + 1.2, a.z + R() * 7); E.explosion(_p, k); if (k > 0.8) g.audio.explosion(_p); }
       if (at(2.55)) { for (let i = 0; i < 9; i++) puff(5 - i * 1.7, 1.2, -1 + R() * 2, 0x8a8478, 1.6, 2, R() * 2, 1, R() * 2, { alpha: 0.45, grow: 2.4 }); if (g.player.pos.distanceTo(a) < 60) g.player.shakeT = Math.max(g.player.shakeT, 0.22); }
     }
