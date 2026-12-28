@@ -283,6 +283,15 @@ export class Effects {
       p.pos.copy(at); p.vel.set(R() * 16 * k, 4 + Math.random() * 10, R() * 16 * k); p.color.setHex(0x4a3d2e); p.size = 0.7 + Math.random() * 1.8; p.life = p.max = 0.7 + Math.random() * 0.8; p.grav = 16;
     }
   }
+  // A charge at the bottom of a drilled hole, one of a row: hardly any fire to see. The hole spouts at the top, the face heaves out (out: which way that is)
+  // and falls, and the dust of it rolls off and hangs there for a while.
+  shot(at, top, out) {
+    if (this.onBoom) this.onBoom(at, 0.95); const R = () => Math.random() - 0.5, tan = [0xa98a66, 0xb79a76, 0x8f6f50, 0xc0a988];
+    for (let i = 0; i < 2; i++) { const s = this.soften(top.x + R() * 0.3, top.y + 0.2 + i * 0.4, top.z + R() * 0.3, 0xffc878, 0.7, 0.09 + i * 0.05); s.alpha = 0.8; s.fire = true; }
+    for (let i = 0; i < 7; i++) { const s = this.soften(top.x + R() * 0.4, top.y + 0.2, top.z + R() * 0.4, i % 2 ? 0xb8aa92 : 0x9c8a70, 0.6 + i * 0.12, 1.3 + Math.random() * 0.9); s.vel.set(R() * 1.8 + out.x, 5 + i * 3.2, R() * 1.8 + out.z); s.grow = 3.4; s.alpha = 0.55; s.drag = 1.5; s.rise = -4; }
+    for (let i = 0; i < 12; i++) { const v = 3 + Math.random() * 10, s = this.thick(at.x + R() * 4, at.y - 1.4 + Math.random() * 3.6, at.z + R() * 4, tan[i % 4], 1.7 + Math.random() * 1.5, 3.2 + Math.random() * 3.6); s.vel.set(out.x * v + R() * 3, Math.random() * 4.5, out.z * v + R() * 3); if (i < 4) { s.pos.y -= 2; s.vel.y *= 0.2; } s.grow = 3.2; s.alpha = i < 4 ? 0.42 : 0.38; s.drag = i < 4 ? 1.1 : 1.5; s.rise = i < 4 ? 0 : 0.12; }
+    for (let i = 0; i < 26; i++) { const p = this.particles[this.pi++ % this.particles.length], v = 3 + Math.random() * 11; p.pos.set(at.x + R() * 2.4, at.y - 1 + Math.random() * 3.6, at.z + R() * 2.4); p.vel.set(out.x * v + R() * 5, 2 + Math.random() * 8, out.z * v + R() * 5); p.color.setHex(tan[i % 3]).multiplyScalar(0.45 + Math.random() * 0.4); p.size = 1.6 + Math.random() * 4; p.life = p.max = 1 + Math.random() * 0.7; p.grav = 15; }
+  }
   // Water thrown up by a blast in the sea: a white column, a skirt of spray round its foot, and the rain of it coming down.
   waterspout(at, k = 1) {
     const R = () => Math.random() - 0.5;

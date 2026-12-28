@@ -7,6 +7,7 @@ import * as K from './portparts.js';
 import * as M from './pitparts.js';
 import { bakeGeometry, vertexMat } from './merge.js';
 import { buildWorks } from './pitworks.js';
+import { buildYards } from './pityards.js';
 import { sign } from './outpost.js';
 import { buzz } from './haptics.js';
 import { AT, DROP, EDGE, LADDERS, RAMPS, SUMP, WIDE, spot } from './pit.js';
@@ -87,13 +88,14 @@ export function buildQuarry(k) {
   // ---- the floor: the red water the place is named for, and what is being buried ----
   { // (the mud round it is the ground's own colour: world.js) thin at the edge, so that the ground shows through, dark in the middle
     const lie = (a, b) => W.heightAt(X + SUMP[0] + a, Z + SUMP[1] + b) - y0 - LOW, v = [0, lie(0, 0), 0], c = [0.045, 0.017, 0.01], deep = [0.95], ix = [], S = 56, R = 6; for (let i = 1; i <= R; i++) for (let j = 0; j < S; j++) { const a = j / S * N * 2, t = i / R, r = SUMP[2] * t * (1 + 0.14 * Math.sin(a * 2 + 1) + 0.08 * Math.sin(a * 3 + 4) + 0.03 * Math.sin(a * 7)); v.push(Math.cos(a) * r, lie(Math.cos(a) * r, Math.sin(a) * r), Math.sin(a) * r); c.push(0.045 + t * 0.045, 0.017 + t * 0.02, 0.01 + t * 0.012); deep.push(0.95 * Math.min(1, (1 - t) * 2.4)); } for (let j = 0; j < S; j++) { const n = (j + 1) % S; ix.push(0, 1 + n, 1 + j); for (let i = 0; i < R - 1; i++) { const a = 1 + i * S + j, b = 1 + i * S + n; ix.push(a, b, a + S, b, b + S, a + S); } }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('deep', new THREE.Float32BufferAttribute(deep, 1)); g.setAttribute('normal', new THREE.Float32BufferAttribute(v.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(ix); const q = new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, specular: '#2e2823', shininess: 420 }); q.onBeforeCompile = (s) => { s.vertexShader = 'attribute float deep; varying float vDeep;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vDeep = deep;'); s.fragmentShader = 'varying float vDeep;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.a = 0.95 * smoothstep(0.2, 0.62, vDeep);').replace('#include <opaque_fragment>', '#ifdef USE_FOG\n outgoingLight = mix(outgoingLight, fogColor * vec3(0.52, 0.43, 0.36), 0.6 * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0));\n#endif\n#include <opaque_fragment>'); }; const m = new THREE.Mesh(g, q); // (at a low angle it gives back the rock over it)
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('deep', new THREE.Float32BufferAttribute(deep, 1)); g.setAttribute('normal', new THREE.Float32BufferAttribute(v.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(ix); const q = new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, specular: '#2e2823', shininess: 420 }); q.onBeforeCompile = (s) => { s.vertexShader = 'attribute float deep; varying float vDeep;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vDeep = deep;'); s.fragmentShader = 'varying float vDeep;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.a = 0.95 * smoothstep(0.2, 0.62, vDeep);').replace('#include <opaque_fragment>', '#ifdef USE_FOG\n outgoingLight = mix(outgoingLight, fogColor * vec3(0.5, 0.36, 0.28), 0.42 * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0));\n#endif\n#include <opaque_fragment>'); }; const m = new THREE.Mesh(g, q); // (at a low angle it gives back the rock over it)
     m.position.set(X + SUMP[0], y0 + LOW + 0.02, Z + SUMP[1]); m.receiveShadow = true; m.renderOrder = 21; W.scene.add(m); W.cull(m, m.position.x, m.position.z, 5); }
   put(M.grave(), 3.5, -15.5, 0, LOW); for (const s of [-1, 1]) solid(3.5, -15.5 + s * 1.8, 9.6, 0.42, 0.9, LOW); thing(M.excavator(), -4.4, -11.6, M.DIGGER.w, M.DIGGER.h, M.DIGGER.l, -N / 2, LOW);
   put(M.helmets(), 13.4, -7.4, -N / 2, LOW); put(M.belongings(), 15.6, 6.2, 0.4, LOW); solid(15.6, 6.2, 1.7, 0.42, 1.7, LOW); for (let i = 0; i < 6; i++) W.fbox(f0, 9.4 + (i % 3) * 0.62, LOW + (i > 2 ? 0.2 : 0), -18.6, 0.56, 0.2, 0.9, P.paint(Q.lime), i < 1);
   const spotAt = (x, z, up = 0) => new THREE.Vector3(X + x, y0 + LOW + up, Z + z); base.tasks.push(pictures('Photograph the evidence', [{ pos: spotAt(3.5, -12.6), top: spotAt(3.5, -14.8, 0.6), name: 'the grave' }, { pos: spotAt(11.6, -7.4), top: spotAt(13.0, -7.4, 0.5), name: 'the hard hats' }, { pos: spotAt(13.2, 5.4), top: spotAt(14.9, 6.0, 0.8), name: 'their belongings' }]));
   flood(9.5, -11, face(-0.7, -1), LOW); flood(-3.5, 17.5, face(0, -1), LOW); chest(-6.2, 12.4, N, LOW);
 
+  buildYards({ y0, put, solid, round, post, loot, cover: (q, top) => (W.covers ||= []).push({ minX: X + q.minX, maxX: X + q.maxX, minZ: Z + q.minZ, maxZ: Z + q.maxZ, y0: y0 - 1, top: y0 + top }) }); // (no rain under a roof)
   k.belt = buildWorks({ W, X, Z, y0, put, solid, post, wall: WALL, shots: SHOTS, belt: BELT });
 
   // ---- who stands where, and who walks where ----
@@ -106,7 +108,7 @@ export function buildQuarry(k) {
 // the pit nobody hears a shot. And close to the crusher, while it runs, steps and suppressed guns do not carry far. No power, or no explosives left: no blasting.
 const EVERY = 105, WARN = 11, SHOTS = 9, GAP = 0.42, ROLL = 3.2, REACH = 190;
 export class Blasting {
-  constructor(base, y, drum, belt) { this.base = base; this.drum = drum; this.belt = belt; this.spin = 1; this.dustT = 0; this.y = y; this.t = 40; this.n = -1; this.roarT = 0; this.holes = Array.from({ length: SHOTS }, (_, i) => { const a = WALL[0] + (WALL[1] - WALL[0]) * (i + 0.5) / SHOTS, [x, z] = spot(EDGE[0] - 1.4, a); return new THREE.Vector3(AT.x + x, y - 3.2 + (i % 3) * 0.7, AT.z + z); }); this.crusher = new THREE.Vector3(AT.x + CRUSHER.x, y + LOW + 2, AT.z + CRUSHER.z); }
+  constructor(base, y, drum, belt) { this.base = base; this.drum = drum; this.belt = belt; this.spin = 1; this.dustT = 0; this.y = y; this.t = 40; this.n = -1; this.roarT = 0; this.holes = Array.from({ length: SHOTS }, (_, i) => { const a = WALL[0] + (WALL[1] - WALL[0]) * (i + 0.5) / SHOTS, [x, z] = spot(EDGE[0] - 1.4, a); return new THREE.Vector3(AT.x + x, y - 3.2 + (i % 3) * 0.7, AT.z + z); }); this.outs = this.holes.map((_, i) => { const a = WALL[0] + (WALL[1] - WALL[0]) * (i + 0.5) / SHOTS, [x, z] = spot(EDGE[0] + 0.95, a); return { top: new THREE.Vector3(AT.x + x, y + 0.1, AT.z + z), out: new THREE.Vector3(-Math.cos(a), 0, -Math.sin(a)) }; }); this.crusher = new THREE.Vector3(AT.x + CRUSHER.x, y + LOW + 2, AT.z + CRUSHER.z); }
   get on() { const b = this.base, t = b.tasks.find((q) => q.kind === 'store'); return b.poi.power !== false && !b.cleared && !(t && t.done); }
   get running() { return this.base.poi.power !== false && !this.base.cleared; } // (the crusher)
   // is a shot fired at p lost in it?
@@ -119,7 +121,7 @@ export class Blasting {
     this.drum.rotation.x += dt * 2.1 * this.spin; this.drum.updateMatrix(); this.belt.run(dt, this.spin, g.player); if (this.running && d < 110 && (this.dustT -= dt) < 0) { this.dustT = 0.55; const c = this.crusher, s = g.effects.soften(c.x + (Math.random() - 0.5) * 2.4, c.y + 3.9, c.z + (Math.random() - 0.5) * 2.4, 0xa08a68, 1.1, 2.6); s.alpha = 0.16; s.rise = 0.55; }
   }
   update(dt, g) {
-    if (this.roarT > 0) this.roarT -= dt; const pl = g.player, d = Math.hypot(pl.pos.x - AT.x, pl.pos.z - AT.z); if (d > 330 && this.n < 0) return; /* (nobody to hear it) */ this.grind(dt, g, d);
+    if (this.roarT > 0) this.roarT -= dt; this.belt.fall.step(dt); const pl = g.player, d = Math.hypot(pl.pos.x - AT.x, pl.pos.z - AT.z); if (d > 330 && this.n < 0) return; /* (nobody to hear it) */ this.grind(dt, g, d);
     if (!this.on) { this.t = Math.max(this.t, WARN + 6); this.n = -1; this.rang = 0; return; }
     if (this.n < 0) {
       this.t -= dt; const due = this.t < WARN ? Math.min(3, 1 + Math.floor((WARN - this.t) / 2.6)) : 0;
@@ -127,7 +129,7 @@ export class Blasting {
       if (this.t > 0) return; this.n = 0; this.t = 0;
     }
     if ((this.t -= dt) > 0) return; const p = this.holes[this.n]; this.t = GAP; this.roarT = GAP + ROLL;
-    g.effects.explosion(p, 0.95); g.audio.explosion(p); const near = pl.pos.distanceTo(p); if (near < 70) { pl.shakeT = Math.max(pl.shakeT, 0.4 * (1 - near / 70)); buzz(14, { pri: 1 }); } if (near < 6.5 && pl.alive) pl.takeRaw(Math.round(95 * (1 - near / 8)), 'blast');
+    const { top, out } = this.outs[this.n]; g.effects.shot(p, top, out); this.belt.fall.throw(p, out); g.audio.explosion(p); const near = pl.pos.distanceTo(p); if (near < 70) { pl.shakeT = Math.max(pl.shakeT, 0.4 * (1 - near / 70)); buzz(14, { pri: 1 }); } if (near < 6.5 && pl.alive) pl.takeRaw(Math.round(95 * (1 - near / 8)), 'blast');
     if (++this.n >= SHOTS) { this.n = -1; this.t = EVERY; this.rang = 0; }
   }
 }

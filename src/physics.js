@@ -335,6 +335,8 @@ export class Physics {
       const dx = -ux * (r - lo), dz = -uz * (r - lo); x0 = Math.min(x0, dx); x1 = Math.max(x1, dx); z0 = Math.min(z0, dz); z1 = Math.max(z1, dz);
     }
     if (ch.group && ch.group.base && ch.onGround && !x0 && !x1 && !z0 && !z1) { const R = r * 1.6, low = lim - r * 1.12 - R * 0.95;
+      // (he is well down the face already, fallen or driven there: nothing to hold him back from, down he comes. Only just over the edge he is held, and gets back up)
+      const gx = W.heightAt(x - 0.25, z) - W.heightAt(x + 0.25, z), gz = W.heightAt(x, z - 0.25) - W.heightAt(x, z + 0.25), l = Math.hypot(gx, gz); if (l > 0.45 && W.heightAt(x - gx / l * 1.3, z - gz / l * 1.3) - W.heightAt(x, z) > 1.25) { ch.pos.x += gx / l * 0.05; ch.pos.z += gz / l * 0.05; return; }
       for (const [ux, uz] of RING) { if (!(W.heightAt(x + ux * R, z + uz * R) < low)) continue; let lo = 0, hi = R; for (let i = 0; i < 5; i++) { const m = (lo + hi) / 2; if (W.heightAt(x + ux * m, z + uz * m) < low) hi = m; else lo = m; } const dx = -ux * (R - lo), dz = -uz * (R - lo); x0 = Math.min(x0, dx); x1 = Math.max(x1, dx); z0 = Math.min(z0, dz); z1 = Math.max(z1, dz); } }
     ch.pos.x += x0 + x1; ch.pos.z += z0 + z1;
   }

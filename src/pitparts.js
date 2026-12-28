@@ -24,7 +24,7 @@ export const airy = (g, k = 0.55) => { const n = g.attributes.normal, v = new TH
 // broken rock: a lump with its sides split off flat, so that it has faces and edges and no dents
 export function stone(r, seed, detail = 1) {
   const q = new THREE.IcosahedronGeometry(1, detail), v = q.attributes.position, d = dice(Math.floor(seed * 131) % 99991 + 17); for (let i = 0; i < 4; i++) d();
-  const cuts = Array.from({ length: detail ? 9 : 4 }, () => { const y = d() * 2 - 1, a = d() * N * 2, k = Math.sqrt(1 - y * y); return [Math.cos(a) * k, y, Math.sin(a) * k, 0.6 + d() * 0.3]; }), wx = 1.0 + d() * 0.35, wy = 0.68 + d() * 0.22;
+  const cuts = Array.from({ length: detail ? 8 : 4 }, () => { const y = d() * 2 - 1, a = d() * N * 2, k = Math.sqrt(1 - y * y); return [Math.cos(a) * k, y, Math.sin(a) * k, 0.48 + d() * 0.38]; }), wx = 1.05 + d() * 0.5, wy = 0.62 + d() * 0.24;
   for (let i = 0; i < v.count; i++) { const x = v.getX(i), y = v.getY(i), z = v.getZ(i); let k = 1 + 0.05 * Math.sin(x * 5 + seed) * Math.cos(z * 6 + y * 4); for (const [a, b, c, e] of cuts) { const t = x * a + y * b + z * c; if (t * k > e) k = e / t; } v.setXYZ(i, x * k * r * wx, y * k * r * wy, z * k * r); }
   q.computeVertexNormals(); return airy(q);
 }
@@ -34,7 +34,7 @@ export function mound(rx, rz, h, seed, rings = 7, seg = 26) {
   for (let j = 0; j < seg; j++) { const k = (j + 1) % seg; ix.push(0, 1 + k, 1 + j); for (let i = 0; i < rings - 1; i++) { const a = 1 + i * seg + j, b = 1 + i * seg + k, c = a + seg, d = b + seg; ix.push(a, b, c, b, d, c); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(v.length / 3 * 2), 2)); g.setIndex(ix); g.computeVertexNormals(); return g;
 }
-export function heap(r, h, c = Q.ore, seed = 3) { const g = grp(), d = dice(seed); put(g, mound(r, r, h, seed), c); for (let i = 0; i < 16; i++) { const a = d() * 7, k = r * (0.62 + d() * 0.5), s = 0.08 + d() ** 2 * 0.26; put(g, stone(s, i + seed), c, Math.cos(a) * k, Math.max(0, h * Math.max(0, 1 - k / r) ** 1.18) + s * 0.3, Math.sin(a) * k, 0, d() * 6); } return g; }
+export function heap(r, h, c = Q.ore, seed = 3) { const g = grp(), d = dice(seed); put(g, mound(r, r, h, seed), c); for (let i = 0; i < 16; i++) { const a = d() * 7, k = r * (0.62 + d() * 0.5), s = 0.08 + d() ** 2 * 0.26; put(g, stone(s, i + seed), c, Math.cos(a) * k, h * Math.max(0, 1 - k / (r * 0.88)) ** 1.12 * 0.94 + s * 0.14, Math.sin(a) * k, 0, d() * 6); } return g; }
 // earth thrown up in a long bank: along these points [x, z], w wide, h high
 export function ridge(pts, w, h, seed, closed = false) {
   const n = pts.length, H = (i, k) => { const v = Math.sin((i % n) * 12.9898 + k * 78.233 + seed * 7.1) * 43758.5453; return v - Math.floor(v); }, v = [], ix = [], X = [[-0.5, 0], [-0.32, 0.5], [-0.1, 0.95], [0.12, 0.88], [0.34, 0.44], [0.5, 0]];

@@ -12,9 +12,9 @@ import { DROP, EDGE, FACE, RAMPS, WIDE, onRoad, spot } from './pit.js';
 
 const { COL } = P, N = Math.PI, LOW = -3 * DROP, grp = () => new THREE.Group(), V = (a) => new THREE.Vector3(...a);
 const dice = (k) => () => (k = (k * 16807) % 2147483647) / 2147483647;
-const put1 = (g, geo, c, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, P.paint(c)); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); g.add(m); return m; };
-const soft = (g, c, w, h, d, x, y, z, r = 0.03, rx = 0, ry = 0, rz = 0) => put1(g, chamfer(w, h, d, Math.min(r, w * 0.4, h * 0.4, d * 0.4)), c, x, y, z, rx, ry, rz);
-const tube = (pts, r, seg = 6, per = 1) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(V), false, 'centripetal'), Math.max(2, Math.round((pts.length - 1) * per)), r, seg);
+export const put1 = (g, geo, c, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, P.paint(c)); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); g.add(m); return m; };
+export const soft = (g, c, w, h, d, x, y, z, r = 0.03, rx = 0, ry = 0, rz = 0) => put1(g, chamfer(w, h, d, Math.min(r, w * 0.4, h * 0.4, d * 0.4)), c, x, y, z, rx, ry, rz);
+export const tube = (pts, r, seg = 6, per = 1) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(V), false, 'centripetal'), Math.max(2, Math.round((pts.length - 1) * per)), r, seg);
 export const HOLE = (i, n, wall) => wall[0] + (wall[1] - wall[0]) * (i + 0.5) / n;
 
 // A thin lay of something over the ground: dark where it is thick, nothing at its edge. deep: how thick at each corner. way: along and across, for a tread
@@ -85,7 +85,23 @@ export function buildWorks({ W, X, Z, y0, put, solid, post, wall, shots, belt })
   for (const [x, z, t, y] of [[2.4, -7.0, 0, LOW], [8.7, -3.6, 1, LOW], [-9.4, -7.2, 2, LOW], [...spot(56.6, -0.26), 1, floor(0)], [...spot(53.2, 1.85), 0, floor(0)], [...spot(39.2, 1.72), 0, floor(1)], [...spot(38.9, -1.62), 0, floor(1)]]) { put(t === 2 ? K.cableReel() : P.barrier(), x, z, t === 1 ? N / 2 : 0, y); if (t === 2) solid(x, z, 1.15, 1.7, 1.7, y); else solid(x, z, t ? 0.6 : 2.4, 0.95, t ? 2.4 : 0.6, y); }
   { const fx = 12.4, fz = 14.2; W.tag(() => W.campfire(X + fx, Z + fz)); for (const a of [1.45, 3.54]) { const x = Math.cos(a) * 1.75, z = Math.sin(a) * 1.75; post(fx + x, fz + z, Math.atan2(x, z), 'guard', LOW); } }
 
-  return new Belt(W, X, Z, y0, belt);
+  { const b = new Belt(W, X, Z, y0, belt), [wx, wz] = spot(EDGE[0] - 6, (wall[0] + wall[1]) / 2); b.fall = new Tumble(W, X + wx, Z + wz); return b; }
+}
+
+// What a shot brings down with it: lumps that leap off the face, strike it again and roll out over the step, and lie there until the next one
+const _n = new THREE.Vector3();
+class Tumble {
+  constructor(W, x, z) {
+    this.W = W; const g = grp(); put1(g, stone(1, 12, 1), Q.fall); const n = 54; this.m = new THREE.InstancedMesh(bakeGeometry(g), vertexMat, n); this.m.castShadow = true; this.m.receiveShadow = true; this.m.frustumCulled = false; this.i = 0; this.live = 0;
+    this.r = Array.from({ length: n }, (_, i) => { this.m.setMatrixAt(i, _m.makeScale(0, 0, 0)); return { p: new THREE.Vector3(), v: new THREE.Vector3(), w: new THREE.Vector3(), q: new THREE.Quaternion(), s: 0.1, on: false, t: 0 }; }); W.scene.add(this.m); W.cull(this.m, x, z, 44);
+  }
+  throw(at, out) { const R = () => Math.random() - 0.5; for (let k = 0; k < 6; k++) { const o = this.r[this.i++ % this.r.length], v = 1.5 + Math.random() * 6; o.p.set(at.x + R() * 4 + out.x, at.y + 1.6 + R() * 3, at.z + R() * 4 + out.z); o.s = 0.09 + Math.random() ** 2 * 0.36; o.p.y = Math.max(o.p.y, this.W.heightAt(o.p.x, o.p.z) + o.s); o.v.set(out.x * v + R() * 3, 1 + Math.random() * 5, out.z * v + R() * 3); o.w.set(R() * 14, R() * 14, R() * 14); o.on = true; o.t = 0; } this.live = 1; }
+  step(dt) {
+    if (!this.live) return; this.live = 0; const H = (x, z) => this.W.heightAt(x, z);
+    this.r.forEach((o, i) => { if (!o.on) return; o.t += dt; o.v.y -= 9.8 * dt; o.p.addScaledVector(o.v, dt); const y = H(o.p.x, o.p.z) + o.s * 0.5;
+      if (o.p.y < y) { o.p.y = y; _n.set(H(o.p.x - 0.3, o.p.z) - H(o.p.x + 0.3, o.p.z), 0.6, H(o.p.x, o.p.z - 0.3) - H(o.p.x, o.p.z + 0.3)).normalize(); const d = o.v.dot(_n); if (d < 0) { o.v.addScaledVector(_n, -d * (d < -2 ? 1.32 : 1)); o.v.multiplyScalar(_n.y > 0.94 ? Math.exp(-dt * 5) * (d < -2 ? 0.7 : 1) : 0.985); } const a = o.v.length() / o.s; o.w.set(o.v.z, 0, -o.v.x).normalize().multiplyScalar(Math.min(16, a)); if (_n.y > 0.94 && o.v.length() < 0.35 || o.t > 9) o.on = false; }
+      const a = o.w.length() * dt; if (a > 1e-4) o.q.premultiply(_q.setFromAxisAngle(_n.copy(o.w).normalize(), a)); this.m.setMatrixAt(i, _m.compose(o.p, o.q, _s.setScalar(o.s))); if (o.on) this.live = 1; }); this.m.instanceMatrix.needsUpdate = true;
+  }
 }
 
 // The ore on the conveyor: lumps of it one behind the other the whole way up, sliding down the chute at the top and rolling off the heap. They stand still when the power is cut.
