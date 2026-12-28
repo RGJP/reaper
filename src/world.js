@@ -15,7 +15,7 @@ import { ANY_GLSL, cloudMap, moonMap, noiseMap, rockMaterial, surfUniforms, SURF
 import { SURF, SURF_MEAN } from './surfdata.js';
 import { ROCKS } from './rockdata.js';
 import { dressHouse } from './facade.js';
-import { Rooms } from './rooms.js';
+import { Rooms, paneLit } from './rooms.js';
 import { dusty, paint, COL } from './props.js';
 import { Horizon, REACH } from './horizon.js';
 import { GUST_GLSL, Grass, bushFar, bushGeometry, fernGeometry, firFar, firGeometry, leafMaterial, leafyFar, leafyGeometry, paintFar, thin } from './flora.js';
@@ -201,7 +201,7 @@ function haloMaterial(color) {
     for (let i = 0; i <= 16; i++) gr.addColorStop(i / 16, `rgba(255,255,255,${(0.75 * (1 - i / 16) ** 3.2).toFixed(4)})`); // (fading faster than it looks it should: against a dark wall any end to it shows as a rim)
     x.fillStyle = gr; x.fillRect(0, 0, 64, 64); haloTex = new THREE.CanvasTexture(c);
   }
-  return new THREE.MeshBasicMaterial({ map: haloTex, color, transparent: true, opacity: 0.32, ...SHINE, depthWrite: false, visible: false });
+  return paneLit(new THREE.MeshBasicMaterial({ map: haloTex, color, transparent: true, opacity: 0.32, ...SHINE, depthWrite: false, visible: false }));
 }
 
 const NOWHERE = new THREE.Matrix4().makeScale(0, 0, 0);

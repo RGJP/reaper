@@ -86,7 +86,7 @@ export class Soldier extends Actor {
     this.pos.set(x, y, z); this.vel.set(0, 0, 0); this.yaw = yaw;
     this.group = group; this.orders = orders;
     this.alive = true; this.mode = 'ground'; this.health = this.R.health; this.shield = this.R.armor; this.deadT = 0;
-    this.crouch = false; this.found = false; this.missed = false; this.diedAt = undefined; this.checking = false; this.dragged = false; this.grab = null; this.animState.held = 0; this.animState.faceDown = null; this.animState.hauled = null; this.lastAttacker = null; this.attackedAt = -99; this.kills = 0; this.supp = 0;
+    this.crouch = false; this.found = false; this.missed = false; this.diedAt = undefined; this.checking = false; this.dragged = false; this.grab = null; this.animState.held = 0; this.animState.faceDown = null; this.animState.hauled = null; this.lastAttacker = null; this.attackedAt = -99; this.kills = 0; this.supp = 0; this.lampDead = false;
     // (nothing left over from the last time he was alive: how he fell, a stun, a leg wound, a drone he was watching)
     Object.assign(this.animState, { fallPlan: null, fallK: 0, fellBy: 0, flashed: 0, riding: false, seat: null, touch: null, knife: 0 }); this.flashT = 0; this.legT = 0; this.sky = null; this.fallPlan = null; this.deadTwist = 0; this.dropV = undefined;
     this.weapon.mag = WEAPONS[this.weapon.id].mag;
@@ -150,6 +150,8 @@ export class Soldier extends Actor {
     }
   }
   // ---------------- senses ----------------
+  // whether that light of his, if he still has one, is on somebody there
+  beams(dx, dz, d) { return d < 32 && !!this.lamp && this.lamp.visible && Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw)) < 0.3; }
   perceive() {
     const g = this.game, pl = g.player, since = Math.min(0.7, g.time - this.senseAt); this.senseAt = g.time;
     let seen = false, showing = 0;
@@ -161,7 +163,7 @@ export class Soldier extends Actor {
       // Men on watch look along the ground, not at the sky: somebody up there, on a canopy or in a helicopter, is only made
       // out low down and close by. Unless he is shooting, or they are in a fight with him already.
       const above = aloft && !fight && !recent && g.time - pl.lastShot > 3;
-      let maxD = this.R.sight * this.prof.sight * keen * (fight ? 1.6 : this.calm ? 1 : 1.25) * (g.wx ? g.wx.sight : 1) * (g.world.dim(pl.pos, g) && !pl.lit && !(d < 32 && Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw)) < 0.3) ? 0.42 : 1); // in the dark, unless caught in the torch beam
+      let maxD = this.R.sight * this.prof.sight * keen * (fight ? 1.6 : this.calm ? 1 : 1.25) * (g.wx ? g.wx.sight : 1) * (g.world.dim(pl.pos, g) && !pl.lit && !this.beams(dx, dz, d) ? 0.42 : 1); // in the dark, unless caught in the torch beam
       // lying in long grass a man all but disappears, as long as he keeps still
       const sp0 = Math.hypot(pl.vel.x, pl.vel.z), grass = pl.riding ? 0 : g.world.grassAt(pl.pos.x, pl.pos.z) * (sp0 > 0.4 ? 0.5 : 1);
       if (above) maxD *= pl.riding ? 0.75 : 0.4; else if (pl.riding) maxD = Math.max(maxD, 85); else if (pl.flat) maxD *= 0.4 * (1 - grass * 0.5); else if (pl.crouch) maxD *= 0.68 * (1 - grass * 0.2);
@@ -220,7 +222,7 @@ export class Soldier extends Actor {
   crateMoved(pl, since) {
     const g = this.game, B = pl.box, dx = pl.pos.x - this.pos.x, dz = pl.pos.z - this.pos.z, d = Math.hypot(dx, dz), hunt = this.state === 'combat' || this.state === 'search'; this.odd = Math.max(0, (this.odd || 0) - (B.moving ? 0 : 0.12 * since));
     if (!B.moving || this.foe || Math.abs(pl.pos.y - this.pos.y) > 14) return;
-    const dark = g.world.dim(pl.pos, g) && !pl.lit && !(d < 32 && Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw)) < 0.3), far = Math.min(this.marksman ? 110 : 75, this.R.sight * this.prof.sight * (g.wx ? g.wx.sight : 1) * (dark ? 0.42 : 1) * (this.calm ? 0.75 : 1));
+    const dark = g.world.dim(pl.pos, g) && !pl.lit && !this.beams(dx, dz, d), far = Math.min(this.marksman ? 110 : 75, this.R.sight * this.prof.sight * (g.wx ? g.wx.sight : 1) * (dark ? 0.42 : 1) * (this.calm ? 0.75 : 1));
     if (d > Math.max(far, 6) || d > 2.4 && Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw)) > (this.calm ? 1 : 1.35) || this.exposure(pl) < GLIMPSE) return; // (within a couple of steps he hears it scrape)
     this.odd += (0.55 + 2 * Math.max(0, 1 - d / Math.max(far, 6)) ** 1.5) * this.prof.notice * this.prof.keen * since;
     if (this.odd < (this.crate ? 0.75 : 0.5)) return;
@@ -321,7 +323,7 @@ export class Soldier extends Actor {
     const E = this.game.effects, L = E.prints, t = this.game.time;
     if (!L || !L.length || t < (this.trackT || 0)) return;
     this.trackT = t + 0.6 + this.rng() * 0.4; // a look round now and then, not every frame
-    const night = this.game.world.dim(this.pos, this.game), reach = night ? (this.lamp ? 7 : 3.5) : 9 * this.prof.keen;
+    const night = this.game.world.dim(this.pos, this.game), reach = night ? (this.lamp && this.lamp.visible ? 7 : 3.5) : 9 * this.prof.keen;
     let hit = null;
     for (const p of L) {
       if (p.seen || p.t > 150) continue;

@@ -68,6 +68,12 @@ const glareMat = () => new THREE.ShaderMaterial({ ...add,
 #include <finish_light>
  }` });
 
+// whether a lamp's light gets to the player where he is: not under the deck it stands on, nor indoors, nor behind a wall
+export function falls(g, l) {
+  const P = g.player; if (P.pos.y > l.y) return false; _a.set(l.x, l.y, l.z); _b.set(P.pos.x - l.x, P.pos.y + (P.prone ? 0.3 : P.crouch ? 0.8 : 1.2) - l.y, P.pos.z - l.z); const d = _b.length(); _b.divideScalar(d);
+  const h = g.physics.raycast(_a, _b, d, seeThrough); return !h || h.t > d - (P.riding ? 2.5 : 0.6);
+}
+
 // visible light only: glows, pools and beams, which a thermal sight does not see
 export const LIGHT_MATS = new Set();
 export class Lamps {
@@ -78,7 +84,7 @@ export class Lamps {
     const g = this.g, W = g.world;
     const n = this.list.length * 3, P = [], A = [], X = [], I = [], GP = [], GA = [], GX = []; // every panel and every glare on the map, a draw call each
     const poolMat = new THREE.MeshBasicMaterial({ map: glow(), ...SHINE, depthWrite: false, transparent: true, opacity: 0.75, color: '#ffe3b0', vertexColors: true, polygonOffset: true, polygonOffsetFactor: -4 });
-    const pools = [], poolUv = [];
+    const pools = [], poolUv = [], poolIx = [], still1 = (c) => seeThrough(c) || c.kind === 'vehicle';
     LIGHT_MATS.add(poolMat);
     this.group = new THREE.Group(); g.scene.add(this.group);
     const still = (this.beams = new THREE.Group()); this.group.add(still); // (nothing to be drawn, only where the lights are and which are lit: Torches. Placed once, and left out of the draw: skyline.js)
@@ -96,17 +102,25 @@ export class Lamps {
       }
       const b = beam({ haze: 4, spread: 0.75, w: 0.5, range: 60, angle: 0.95, power: 95, bright: 0.16, late: 22, bare: true }); b.position.set(l.x, l.y, l.z); b.lookAt(l.x + fx * reach, W.floorAt(l.x + fx * reach, l.z + fz * reach), l.z + fz * reach); b.rotateY(Math.PI); still.add(b); l.beam = b;
       clipBeam(b, g.physics); // they never move: cut short once, at whatever is in the way
-      l.px = l.x + fx * reach; l.pz = l.z + fz * reach; l.pr = l.pr0 = 7.5;
-      // the pool of light on the ground, only if the light gets down to it (not through a roof or a wall)
-      const py = W.floorAt(l.px, l.pz); _a.set(l.x, l.y, l.z); _b.set(l.px - l.x, py - l.y, l.pz - l.z); const dl = _b.length(); _b.divideScalar(dl);
-      const h = g.physics.raycast(_a, _b, dl, seeThrough), reaches = !h || h.terrain || h.t > dl - 0.6;
-      if (!reaches) { l.pr = l.pr0 = 0; continue; }
-      const w = l.pr * 1.2; l.pool = pools.length / 12; // (its own four corners in the one mesh, to dim as its heads are shot out)
-      for (const [u, v] of [[-1, 1], [1, 1], [1, -1], [-1, -1]]) { pools.push(l.px + u * w, py + 0.06, l.pz - v * w); poolUv.push(u * 0.5 + 0.5, v * 0.5 + 0.5); }
+      // the pool of light on the ground: as far out as the lamp is aimed, or nearer in if a wall, a roof or the edge of a deck comes first
+      const foot = W.floorAt(l.x, l.z), down = (X, Z) => { const y = W.floorAt(X, Z); _a.set(l.x, l.y, l.z); _b.set(X - l.x, y - l.y, Z - l.z); const dl = _b.length(), h = g.physics.raycast(_a, _b.divideScalar(dl), dl, still1); return !h || h.terrain || h.t > dl - 0.6; };
+      l.px = l.x + fx * reach; l.pz = l.z + fz * reach; l.pr = l.pr0 = 0;
+      for (const k of [1, 0.8, 0.6, 0.45, 0.3]) {
+        const X = l.x + fx * reach * k, Z = l.z + fz * reach * k; if (Math.abs(W.floorAt(X, Z) - foot) > 3) continue;
+        let n = 0; if (!down(X, Z)) for (let a = 0; a < 8; a++) { const r = a & 1 ? 4.5 : 2.5; if (down(X + Math.cos(a * 0.785) * r, Z + Math.sin(a * 0.785) * r)) n++; } else n = 8; // (something stands in the middle of it: most of it is lit all the same)
+        if (n > 4) { l.px = X; l.pz = Z; l.pr = l.pr0 = 7.5; break; }
+      }
+      if (!l.pr) continue;
+      const w = l.pr * 1.2, py = W.floorAt(l.px, l.pz); l.pool = pools.length / 3; let even = true; // (its own corners in the one mesh, to dim as its heads are shot out)
+      for (let a = 0; a < 24 && even; a++) { const r = a & 1 ? 7.5 : 4, y = W.floorAt(l.px + Math.cos(a * 0.262) * r, l.pz + Math.sin(a * 0.262) * r) - py; if (y > 0.12 || y < -0.3) even = false; }
+      const n = even ? 1 : 24, Y = []; // (on a slope it lies along the ground, and it ends where a deck or a quay does)
+      for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const u = i / n * 2 - 1, v = 1 - j / n * 2, X = l.px + u * w, Z = l.pz - v * w, y = even ? py : W.floorAt(X, Z); Y.push(y); pools.push(X, y + (even ? 0.06 : 0.1), Z); poolUv.push(u * 0.5 + 0.5, v * 0.5 + 0.5); }
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, c = a + n + 1, q = [Y[a], Y[a + 1], Y[c], Y[c + 1]], o = l.pool; if (Math.max(...q) - Math.min(...q) > 1.8 || Math.abs(q[0] - py) > 7) continue; poolIx.push(o + a, o + c, o + c + 1, o + a, o + c + 1, o + a + 1); }
+      l.poolN = pools.length / 3 - l.pool;
     }
     if (pools.length) {
-      const q = new THREE.BufferGeometry(), nP = pools.length / 12, ix = []; for (let i = 0; i < nP; i++) ix.push(i * 4, i * 4 + 3, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 1);
-      q.setAttribute('position', new THREE.Float32BufferAttribute(pools, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(poolUv, 2)); q.setAttribute('color', this.pa = new THREE.BufferAttribute(new Float32Array(nP * 12).fill(1), 3)); q.setIndex(ix);
+      const q = new THREE.BufferGeometry();
+      q.setAttribute('position', new THREE.Float32BufferAttribute(pools, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(poolUv, 2)); q.setAttribute('color', this.pa = new THREE.BufferAttribute(new Float32Array(pools.length).fill(1), 3)); q.setIndex(poolIx);
       const m = new THREE.Mesh(q, poolMat); m.frustumCulled = false; m.renderOrder = 61; this.group.add(m);
     }
     if (this.list.length) this.group.add(this.air = airs(this.list.map((l) => l.beam))), LIGHT_MATS.add(this.air.material);
@@ -125,7 +139,7 @@ export class Lamps {
     l.beam.userData.k = Math.sqrt(k); if (k > 0) clipBeam(l.beam, this.g.physics);
     l.pr = (l.pr0 || 0) * Math.sqrt(k);
     // (in its colour: how see-through a corner is never reaches the shader, carry.js)
-    if (l.pool !== undefined) { for (let i = 0; i < 4; i++) this.pa.setXYZ(l.pool * 4 + i, k, k, k); this.pa.needsUpdate = true; }
+    if (l.pool !== undefined) { for (let i = 0; i < l.poolN; i++) this.pa.setXYZ(l.pool + i, k, k, k); this.pa.needsUpdate = true; }
     this.air.put();
   }
   update(dt) {
@@ -136,7 +150,7 @@ export class Lamps {
     if ((this.t -= dt) > 0) return;
     this.t = 0.25;
     const p = g.player.pos; let lit = false;
-    for (const l of this.list) if (Math.hypot(p.x - l.px, p.z - l.pz) < l.pr) { lit = true; break; }
+    for (const l of this.list) if (Math.hypot(p.x - l.px, p.z - l.pz) < l.pr && falls(g, l)) { lit = true; break; }
     g.player.lit = lit || !!(g.campaign.sweep && g.campaign.sweep.lit); // (or in a searchlight: airbase.js)
   }
 }

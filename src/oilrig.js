@@ -267,6 +267,10 @@ export class Rigs {
     this.fire = flare(W.skyUniforms.uLight); this.fire.position.copy(p.base.flame); W.scene.add(this.fire);
     this.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: softGlow(), color: '#ff8a32', ...SHINE, depthWrite: false, transparent: true, fog: false })); LIGHT_MATS.add(this.halo.material); this.halo.position.copy(p.base.flame).add(V(0, 3, 0)); this.halo.renderOrder = 61; W.scene.add(this.halo);
   }
+  // each of them to be shot out (lights.js)
+  dots(L) {
+    for (const m of [this.white, this.red]) { const P = m.geometry.attributes.position; for (let i = 0; i < P.count; i++) { const c = new THREE.Vector3().fromBufferAttribute(P, i), r = m === this.red ? 0.22 : 0.16; L.push({ kind: 'dot', poi: this.p, yaw: 0, c, h: new THREE.Vector3(r, r, r), r: r * 1.75, show: (on) => { P.setY(i, on ? c.y : -900); P.needsUpdate = true; } }); } m.frustumCulled = false; }
+  }
   update(dt, g) {
     const t = g.time, dark = 1 - Math.min(1, this.W.skyUniforms.uLight.value * 1.6), on = this.p.power !== false;
     this.white.visible = on && dark > 0.12; this.white.material.opacity = Math.min(1, dark * 1.3); this.red.visible = on && t % 2 < 1.1; this.red.material.opacity = 0.35 + 0.65 * dark;

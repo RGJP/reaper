@@ -11,7 +11,7 @@ import * as K from './portparts.js';
 import * as P from './props.js';
 import { cage } from './cage.js';
 import { beam } from './torch.js';
-import { glow, LIGHT_MATS } from './lamps.js';
+import { falls, glow, LIGHT_MATS } from './lamps.js';
 import { sign } from './outpost.js';
 import { GLOW } from './interiors.js';
 
@@ -203,7 +203,10 @@ export class Searchlights {
     E.forEach((e, i) => { const c = e.end ? [0.35, 1, 0.5] : [1, 0.93, 0.76]; at.push(e.x, e.y + 0.2, e.z); col.push(...c); for (const [u, v] of [[-1, 1], [1, 1], [1, -1], [-1, -1]]) { P2.push(e.x + u * 2.2, e.y + 0.06, e.z + v * 2.2); U.push(u / 2 + 0.5, v / 2 + 0.5); C2.push(...c); } I.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3); });
     const A = (g, k, d, n) => g.setAttribute(k, new THREE.Float32BufferAttribute(d, n)); A(pt, 'position', at, 3); A(pt, 'color', col, 3); A(fl, 'position', P2, 3); A(fl, 'color', C2, 3); A(fl, 'uv', U, 2); fl.setIndex(I);
     const o = { map: glow(), vertexColors: true, ...SHINE, depthWrite: false, transparent: true, fog: false }, a = new THREE.Points(pt, new THREE.PointsMaterial({ ...o, size: 0.8 })), b = new THREE.Mesh(fl, new THREE.MeshBasicMaterial({ ...o, opacity: 0.35, polygonOffset: true, polygonOffsetFactor: -4 }));
-    a.renderOrder = 64; LIGHT_MATS.add(a.material); LIGHT_MATS.add(b.material); const g = new THREE.Group(); g.add(a, b); this.g.scene.add(g); return { p, g };
+    a.renderOrder = 64; LIGHT_MATS.add(a.material); LIGHT_MATS.add(b.material); const g = new THREE.Group(); g.add(a, b); g.visible = false; this.g.scene.add(g);
+    // (each can be shot out: lights.js)
+    const L = this.g.world.lights; if (L) E.forEach((e, i) => L.push({ kind: 'dot', poi: p, yaw: 0, c: new THREE.Vector3(e.x, e.y + 0.18, e.z), h: new THREE.Vector3(0.12, 0.13, 0.12), r: 0.22, shell: 0.088, show: (on) => { const c = on ? C2.slice(i * 12, i * 12 + 12) : new Array(12).fill(0); pt.attributes.position.setY(i, on ? e.y + 0.2 : -900); pt.attributes.position.needsUpdate = true; fl.attributes.color.array.set(c, i * 12); fl.attributes.color.needsUpdate = true; } }));
+    a.frustumCulled = false; return { p, g };
   }
   // where a searchlight falls: a patch of light laid over the ground, longer the lower it looks
   pool(l, x, z, a, long) {
@@ -213,16 +216,16 @@ export class Searchlights {
   make() {
     this.made = true; const box = grpHead(), pm = new THREE.MeshBasicMaterial({ map: glow(), color: '#dfe8ff', ...SHINE, depthWrite: false, transparent: true, opacity: 0.6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 }); LIGHT_MATS.add(pm);
     for (const p of this.g.world.pois) if (p.base && p.base.edge) this.runs.push(this.edges(p));
-    this.list.forEach((l, i) => { l.b = beam({ haze: 26, spread: 0.06, w: 0.22, range: 130, angle: 0.1, power: 1100, bright: 1.3, lens: 7 }); l.b.position.set(l.x, l.y, l.z); l.b.rotation.order = 'YXZ'; l.t = i * 7.3; this.g.scene.add(l.b); l.head = new THREE.Mesh(box, vertexMat); l.head.rotation.order = 'YXZ'; this.g.scene.add(l.head); l.pool = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 8, 8), pm); l.pool.frustumCulled = false; this.g.scene.add(l.pool); });
+    this.list.forEach((l, i) => { l.b = beam({ haze: 26, spread: 0.06, w: 0.22, range: 130, angle: 0.1, power: 1100, bright: 1.3, lens: 7 }); l.b.position.set(l.x, l.y, l.z); l.b.rotation.order = 'YXZ'; l.t = i * 7.3; this.g.scene.add(l.b); l.head = new THREE.Mesh(box, vertexMat); l.head.rotation.order = 'YXZ'; this.g.scene.add(l.head); l.pool = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 8, 8), pm); l.pool.frustumCulled = false; this.g.scene.add(l.pool); l.b.visible = l.pool.visible = l.head.visible = false; });
   }
   update(dt) {
     const g = this.g; if (!this.list.length) return; const p = g.player.pos, near = this.list.some((l) => Math.hypot(l.x - g.camera.position.x, l.z - g.camera.position.z) < 420), night = !!(g.tod && g.tod.night) && near; if (!night && !this.made) return; if (!this.made) this.make(); this.lit = false; for (const r of this.runs) r.g.visible = night && r.p.power !== false;
     for (const l of this.list) {
-      l.b.visible = night && l.poi.power !== false && !l.poi.base.cleared; l.head.visible = near; l.pool.visible = l.b.visible; if (!near) continue;
+      l.b.visible = night && l.poi.power !== false && !l.poi.base.cleared && !(l.L && l.L.dead); l.head.visible = near && !(l.L && l.L.gone); l.pool.visible = l.b.visible; if (!near) continue;
       if (l.b.visible) l.t += dt; const a = l.yaw + Math.PI + Math.sin(l.t * 0.21) * 1.9, down = 0.2 + 0.09 * Math.sin(l.t * 0.13 + 1);
       l.b.rotation.set(-down, a, 0); l.head.rotation.set(-down, a, 0); l.head.position.set(l.x, l.y, l.z); if (!l.b.visible) continue;
       let len = 4; const sd = Math.sin(down), cd = Math.cos(down); while (len < 80 && l.y - sd * len > g.world.heightAt(l.x - Math.sin(a) * cd * len, l.z - Math.cos(a) * cd * len)) len += 2; // (to where it meets the ground, which may be a hillside)
-      l.b.userData.hit = Math.min(len, 60); const X = l.x - Math.sin(a) * len * Math.cos(down), Z = l.z - Math.cos(a) * len * Math.cos(down); this.pool(l, X, Z, a, 1.6); if (Math.hypot(p.x - X, p.z - Z) < 5) this.lit = true;
+      l.b.userData.hit = Math.min(len, 60); const X = l.x - Math.sin(a) * len * Math.cos(down), Z = l.z - Math.cos(a) * len * Math.cos(down); this.pool(l, X, Z, a, 1.6); if (Math.hypot(p.x - X, p.z - Z) < 5 && falls(g, l)) this.lit = true;
     }
   }
 }

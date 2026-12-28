@@ -12,7 +12,7 @@ import { bakeGeometry, vertexMat } from './merge.js';
 import { clamp, damp } from './util.js';
 import { fireWeapon } from './weapons.js';
 import { DIFFICULTY } from './soldier.js';
-import { beam, clipBeam } from './torch.js';
+import { beam, clipBeam, dropBeam } from './torch.js';
 import { seeThrough } from './physics.js';
 import { touchKeys, TOUCH } from './touch.js';
 import { shatter } from './debris.js';
@@ -130,7 +130,7 @@ export class Helicopter {
     s.matrixWorld.decompose(model.root.position, model.root.quaternion, _sc);
     model.body.rotation.set(0, 0, 0);
   }
-  dispose() { this.unpark(); if (this.left) { this.left.remove(); this.left = null; } this.mesh.root.removeFromParent(); this.mesh.root.traverse((o) => o.geometry && o.geometry.dispose()); /* (what others share comes back by itself) */ if (this.crew) { this.crew.root.removeFromParent(); this.crew.skin.skeleton.dispose(); this.crew = null; } }
+  dispose() { this.unpark(); if (this.search) { dropBeam(this.search); this.search = null; } if (this.left) { this.left.remove(); this.left = null; } this.mesh.root.removeFromParent(); this.mesh.root.traverse((o) => o.geometry && o.geometry.dispose()); /* (what others share comes back by itself) */ if (this.crew) { this.crew.root.removeFromParent(); this.crew.skin.skeleton.dispose(); this.crew = null; } }
   // An enemy machine has its own pilot at the controls, posed only when someone is near enough to see him.
   poseCrew(dt) {
     const near = !this.rider && !this.shattered && !this.dead && this.ai && this.ai.phase !== 'crew' && this.mesh.root.visible && this.game.camera.position.distanceToSquared(this.pos) < 160 * 160;
@@ -216,7 +216,7 @@ export class Helicopter {
     const g = this.game, pl = g.player, P = g.physics;
     if (!pl.alive || pl.cloak || pl.box.cover && !pl.box.moving) return false; // (a crate, from up there)
     const o = _v.set(this.pos.x, this.pos.y + 1, this.pos.z), t = _d.set(pl.pos.x, pl.pos.y + (pl.prone ? 0.3 : pl.crouch ? 0.9 : 1.3), pl.pos.z);
-    const d = o.distanceTo(t), range = pl.riding ? 420 : pl.prone ? 110 : pl.crouch ? 170 : 240;
+    const d = o.distanceTo(t), range = (pl.riding ? 420 : pl.prone ? 110 : pl.crouch ? 170 : 240) * (this.searchDead && g.tod && g.tod.night && !pl.lit ? 0.42 : 1); // (by night, its searchlight shot out: as little as a man on the ground makes out)
     if (d > range) return false;
     const dir = _w.copy(t).sub(o).normalize();
     if (P.raycast(o, dir, d - 0.6, seeThrough)) return false;
@@ -336,6 +336,7 @@ export class Helicopter {
     const H = this.rider && this.rider.isPlayer ? AGILE : ENEMY;
     if (this.rider) this.ai = null; // whoever is in the seat flies it
     const ai = this.ai && !this.falling ? this.ai : null;
+    if (!ai && this.search) this.search.visible = false;
     if (!ai && this.efiring) { this.efiring = false; g.audio.setMinigunAt(this, null); } // its crew no longer at the gun
     const flying = (!!this.rider && !!input || !!ai) && !this.falling;
     // the rotor spools up with a pilot aboard and winds down without

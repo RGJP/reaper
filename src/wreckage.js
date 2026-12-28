@@ -154,7 +154,7 @@ export class Wreckage {
   fittings(N, b) {
     const g = this.g, W = g.world, L = g.campaign.lights;
     W.ladders = W.ladders.filter((l) => { const on = l.x > b[0] - 0.8 && l.x < b[1] + 0.8 && l.z > b[4] - 0.8 && l.z < b[5] + 0.8 && l.minY < b[3] && l.maxY > b[2]; if (on) N.ladders.push(l); return !on; });
-    for (const l of L.fixed) if (!l.dead && l.c.x > b[0] - 0.3 && l.c.x < b[1] + 0.3 && l.c.y > b[2] && l.c.y < b[3] + 0.5 && l.c.z > b[4] - 0.3 && l.c.z < b[5] + 0.3) { L.hit(l, null, true); if (l.husk) l.husk.visible = false; N.lights.push(l); }
+    for (const l of L.fixed) if (!l.gone && l.c.x > b[0] - 0.3 && l.c.x < b[1] + 0.3 && l.c.y > b[2] && l.c.y < b[3] + 0.5 && l.c.z > b[4] - 0.3 && l.c.z < b[5] + 0.3) { N.lights.push([l, l.dead]); L.hit(l, null, true); l.gone = true; for (const q of [l.husk, l.off]) if (q) q.visible = false; } // (nor is a lamp that was out already left hanging there)
   }
   // no longer a room: daylight and rain come in (as toc.js does it)
   open(N, h) { const W = this.g.world; N.houses.push({ h, hurt: h.hurt || 0, top: h.top }); h.top = undefined; this.room(h, -999); W.stirred++; }
@@ -299,7 +299,7 @@ export class Wreckage {
     for (const c of N.put) ph.remove(c); for (const c of N.took) if (!c.alive && !N.put.includes(c)) ph.add(c);
     for (const T of N.trees) { for (const [e, m] of T.es) { e.m = m; if (e.block) { if (!e.up) e.block.put(e, m); } else { e.mesh.setMatrixAt(e.i, m); e.mesh.instanceMatrix.needsUpdate = true; } } for (const [k, l] of T.leaves) ph.leaves.get(k).push(l); for (const G of W.groves) if (T.es.some(([e]) => e.block && G.entries.includes(e)) && !(W.todo || (W.todo = [])).includes(G)) W.todo.push(G); }
     for (const [o, m, y] of N.fell) if (!o.gone) m.position.y = o.pos.y = y;
-    W.ladders.push(...N.ladders); for (const l of N.lights) g.campaign.lights.revive(l); for (const id of N.things) this.gone.delete(id);
+    W.ladders.push(...N.ladders); for (const [l, out] of N.lights) { l.gone = false; if (!out) g.campaign.lights.revive(l); for (const q of [l.husk, l.off]) if (q) q.visible = true; } for (const id of N.things) this.gone.delete(id);
     for (let k = N.houses.length - 1; k >= 0; k--) { const { h, hurt, top } = N.houses[k]; h.hurt = hurt; if (top !== undefined) { h.top = top; this.room(h, top - 0.3); } }
     W.stirred++;
   }

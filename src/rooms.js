@@ -66,19 +66,34 @@ export const ROOM_FRAG_MAIN = `
 #endif
  reflectedLight.indirectDiffuse += diffuseColor.rgb * rE; }`; // (little of the open sky's light gets in here)
 
+// The glow round a window by night (world.js wall): there only while a lamp burns in the room behind it. Each corner works out the
+// middle of its window, and looks up the building a step in from that.
+export function paneLit(mat) {
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { uRooms: roomU.uRooms, uRoomMap: roomU.uRoomMap, uRoomMapAt: roomU.uRoomMapAt });
+    sh.vertexShader = `uniform highp sampler2D uRooms; uniform sampler2D uRoomMap; uniform vec3 uRoomMapAt; varying float vPane;\n` + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+  { vec3 pn = normalize(normal), pc = position - vec3(pn.z, 0.0, -pn.x) * (uv.x - 0.5) * 2.99 - vec3(0.0, (uv.y - 0.5) * 3.12, 0.0) - pn * 0.6; vPane = 0.0; ivec2 rc = ivec2((pc.xz + uRoomMapAt.x) * uRoomMapAt.y);
+    if (rc.x >= 0 && rc.y >= 0 && rc.x < int(uRoomMapAt.z) && rc.y < int(uRoomMapAt.z)) { int id = int(texelFetch(uRoomMap, rc, 0).r * 255.0 + 0.5);
+      if (id > 0) { vec4 bb = texelFetch(uRooms, ivec2(0, id - 1), 0), fy = texelFetch(uRooms, ivec2(1, id - 1), 0); for (int up = 0; up < 5; up++) { if (pc.y <= fy.y || id <= 1) break; id--; bb = texelFetch(uRooms, ivec2(0, id - 1), 0); fy = texelFetch(uRooms, ivec2(1, id - 1), 0); }
+        if (pc.x > bb.x - 0.3 && pc.x < bb.z + 0.3 && pc.z > bb.y - 0.3 && pc.z < bb.w + 0.3 && pc.y > fy.x - 1.0 && pc.y < fy.y && fy.w > 0.0) for (int i = 0; i < ${LAMPS}; i++) { if (float(i) >= fy.z) break; if (texelFetch(uRooms, ivec2(3 + i, id - 1), 0).w != 0.0) vPane = 1.0; } } } }`);
+    sh.fragmentShader = 'varying float vPane;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.a *= vPane;');
+  };
+  mat.customProgramCacheKey = () => 'paneLit'; return mat;
+}
+
 // ---- built once, when everything is furnished ----
 const hull = (p) => { p.sort((a, b) => a[0] - b[0] || a[1] - b[1]); const c = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), h = []; for (const q of [p, p.slice().reverse()]) { const s = h.length; for (const v of q) { while (h.length >= s + 2 && c(h[h.length - 2], h[h.length - 1], v) <= 0) h.pop(); h.push(v); } h.pop(); } return h; };
 export class Rooms {
   constructor(world, half) {
-    this.w = world; const H = world.houses, n = H.length, D = (this.data = new Float32Array(W * 4 * Math.max(1, n))), occ = world.occ || [], lights = (world.lights || []).filter((l) => l.kind !== 'flood');
+    this.w = world; const H = world.houses, n = H.length, D = (this.data = new Float32Array(W * 4 * Math.max(1, n))), occ = world.occ || [], lights = (world.lights || []).filter((l) => l.at);
     const set = (r, i, a, b, c, d) => D.set([a, b, c, d], (r * W + i) * 4), cols = Math.ceil(Math.sqrt(n)) || 1, CELL = 128, SX = cols * CELL, SY = Math.ceil(n / cols) * CELL || CELL, done = world.isle && world.isle.get('roomSh'); // (done: the floors' shadows, made ready beforehand: islebake.js)
     const cv = done ? null : document.createElement('canvas'), x = done ? null : ((cv.width = SX), (cv.height = SY), cv.getContext('2d', { willReadFrequently: true }));
     if (x) { x.fillStyle = '#000'; x.fillRect(0, 0, SX, SY); x.globalCompositeOperation = 'lighter'; } this.lamps = [];
     H.forEach((h, r) => {
       const t = h.canvas || 0.25, X0 = h.minX + t, X1 = h.maxX - t, Z0 = h.minZ + t, Z1 = h.maxZ - t, fy = h.y0 + 1.2, cy = h.top - 0.3, in3 = (p) => p.x > h.minX && p.x < h.maxX && p.z > h.minZ && p.z < h.maxZ && p.y > h.y0 && p.y < h.top;
-      const L = lights.filter((l) => in3(l.at)).slice(0, LAMPS), c0 = (r % cols) * CELL, r0 = Math.floor(r / cols) * CELL;
-      set(r, 0, X0, Z0, X1, Z1); set(r, 1, fy, cy, L.length, 1); set(r, W - 1, h.canvas ? 1 : 0, h.deep ? 1 : 0, h.tint ? h.tint.map((v) => Math.min(63, Math.round(v * 32))).reduce((s, v, i) => s + v * 64 ** i, 0) : 0, h.tint ? 1.1 : 0); set(r, 2, (c0 + 1) / SX, (r0 + 1) / SY, (CELL - 2) / SX, (CELL - 2) / SY);
-      L.forEach((l, i) => { l.room = r; const p = l.kind === 'tube' ? -1.15 : 0.85; set(r, 3 + i, l.at.x, l.at.y - 0.03, l.at.z, p); this.lamps.push({ l, i, r, p, h }); });
+      const L = lights.filter((l) => in3(l.at)), S = this.share(L), c0 = (r % cols) * CELL, r0 = Math.floor(r / cols) * CELL;
+      set(r, 0, X0, Z0, X1, Z1); set(r, 1, fy, cy, S.length, 1); set(r, W - 1, h.canvas ? 1 : 0, h.deep ? 1 : 0, h.tint ? h.tint.map((v) => Math.min(63, Math.round(v * 32))).reduce((s, v, i) => s + v * 64 ** i, 0) : 0, h.tint ? 1.1 : 0); set(r, 2, (c0 + 1) / SX, (r0 + 1) / SY, (CELL - 2) / SX, (CELL - 2) / SY);
+      S.forEach((ls, i) => { for (const l of ls) l.room = r; const e = { ls, o: (r * W + 3 + i) * 4, p: ls[0].kind === 'tube' ? -1.15 : 0.85 }; this.lamps.push(e); this.burn(e); });
       const O = (h.open || []).slice(0, OPEN); O.forEach((o, i) => set(r, 3 + LAMPS + i, o.x, o.y, o.z, Math.min(9.9, o.area) + 10 * o.dir));
       if (done) return;
       // the floor's shadows: everything that stands on it, thrown away from each light several times over from a little to
@@ -97,6 +112,17 @@ export class Rooms {
     const M = Math.ceil(half), map = new Uint8Array(M * M); H.forEach((h, r) => { if (r > 254) return; for (let j = Math.floor((h.minZ + half) / 2); j <= (h.maxZ + half) / 2; j++) for (let i = Math.floor((h.minX + half) / 2); i <= (h.maxX + half) / 2; i++) if (i >= 0 && j >= 0 && i < M && j < M && !(h.tint && (i * 2 + 1 - half < h.minX || i * 2 + 1 - half > h.maxX || j * 2 + 1 - half < h.minZ || j * 2 + 1 - half > h.maxZ))) map[j * M + i] = r + 1; }); // (tint: the station's, wall to wall: a square on the edge goes to the room that has most of it)
     roomU.uRoomMap.value = tex(map, M, M, THREE.RedFormat, THREE.UnsignedByteType); roomU.uRoomMapAt.value.set(half, 0.5, M); this.t = 0;
   }
+  // A room has places for six lamps. Where more hang in it, neighbours share one: a light between them as strong as those of them still burning.
+  share(L) {
+    const S = L.map((l) => [l]), mid = (s, k) => s.reduce((a, l) => a + l.at[k], 0) / s.length;
+    while (S.length > LAMPS) { let bd = 1e9, bi = 0, bj = 1; for (let i = 0; i < S.length; i++) for (let j = i + 1; j < S.length; j++) { const d = ((mid(S[i], 'x') - mid(S[j], 'x')) ** 2 + (mid(S[i], 'y') - mid(S[j], 'y')) ** 2 + (mid(S[i], 'z') - mid(S[j], 'z')) ** 2 + 0.1) * S[i].length * S[j].length * (S[i][0].kind === S[j][0].kind ? 1 : 100); if (d < bd) { bd = d; bi = i; bj = j; } } S[bi].push(...S.splice(bj, 1)[0]); }
+    return S;
+  }
+  // what is left of a place's light, into the table the shader reads; whether that has changed
+  burn(e) {
+    const D = this.data, on = e.ls.filter((l) => !l.dead), v = Math.fround(e.p * on.length); if (D[e.o + 3] === v) return false; D[e.o + 3] = v;
+    if (on.length) ['x', 'y', 'z'].forEach((k, i) => { D[e.o + i] = on.reduce((a, l) => a + l.at[k], 0) / on.length - (i === 1 ? 0.03 : 0); }); return true;
+  }
   find(p) { return this.w.houses.findIndex((h) => p.x > h.minX && p.x < h.maxX && p.z > h.minZ && p.z < h.maxZ && p.y > h.y0 - 0.5 && p.y < h.top); }
   // how much daylight reaches this place in at the doors and windows, 0 to 1 (at noon)
   spill(p) { const h = this.w.houses[this.find(p)]; let s = 0; if (h) for (const o of h.open || []) s += o.area / (o.area * 0.6 + (o.x - p.x) ** 2 + (o.z - p.z) ** 2); return Math.min(1, s); }
@@ -111,7 +137,7 @@ export class Rooms {
     const c = g.camera.position, L = []; for (const a of g.mate && g.mate.on ? [...g.actors, g.mate] : g.actors) { if (!a.model.root.visible || a.riding) continue; const d = (a.pos.x - c.x) ** 2 + (a.pos.z - c.z) ** 2 + 4 * Math.max(0, Math.abs(a.pos.y + 1.5 - c.y) - 1.5) ** 2; if (d < 260) /* (his own floor before the ones over and under it) */ L.push([d, a]); } L.sort((a, b) => a[0] - b[0]);
     const inR = L.filter(([, a]) => this.find(a.pos) >= 0).slice(0, PEOPLE); inR.forEach(([, a], i) => roomU.uFolk.value[i].set(a.pos.x, a.pos.y, a.pos.z, !a.alive || a.prone ? 0.35 : a.crouch ? 1.2 : 1.72)); roomU.uFolkN.value = inR.length;
     if ((this.t -= dt) > 0) return; this.t = 0.2; let ch = false;
-    for (const e of this.lamps) { const k = (e.r * W + 3 + e.i) * 4 + 3, v = e.l.dead ? 0 : Math.fround(e.p); if (this.data[k] !== v) { this.data[k] = v; ch = true; } }
+    for (const e of this.lamps) if (this.burn(e)) ch = true;
     this.w.houses.forEach((h, r) => { const k = (r * W + 1) * 4 + 3, v = h.poi && h.poi.power === false ? 0 : 1; if (this.data[k] !== v) { this.data[k] = v; ch = true; } });
     if (ch) this.tex.needsUpdate = true;
   }

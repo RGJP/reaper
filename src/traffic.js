@@ -294,7 +294,7 @@ export class Traffic {
   lights(v, cd) {
     const g = this.g, on = !!(g.tod && g.tod.night && (v.state === 'drive' || (v.visit && v.visit.phase !== 'patrol')) && v.mesh.root.visible && cd < 230); // (true or false, never nothing: a lamp whose 'visible' is null is drawn all the same)
     if (!v.lamps) { if (!on) return; const T = v.kind === 'truck'; v.lamps = [-1, 1].map((s) => { const b = beam({ haze: 3.2, spread: 0.2, w: 0.08, range: 60, angle: 0.5, power: 75, bright: 1.1, lens: 3, real: s < 0 }); b.position.set(s * (T ? 0.86 : 0.67), T ? 1.13 : 1.06, T ? -3.74 : -2.76); b.rotation.x = -0.07; v.mesh.body.add(b); return b; }); }
-    for (const b of v.lamps) b.visible = on; if (on && (v.clipT = (v.clipT || 0) - 1) <= 0) { v.clipT = cd < 60 ? 3 : 10; for (const b of v.lamps) clipBeam(b, g.physics); }
+    for (const b of v.lamps) b.visible = on && !b.dead; if (on && (v.clipT = (v.clipT || 0) - 1) <= 0) { v.clipT = cd < 60 ? 3 : 10; for (const b of v.lamps) clipBeam(b, g.physics); }
   }
   // The two men in the cab of a vehicle going by, sat behind its glass: only when near enough to be made out.
   ride(v, dt, cd) {
@@ -475,7 +475,7 @@ export class Traffic {
     for (const b of v.crew) { b.script = null; b.animState.riding = false; b.animState.seat = null; b.animState.touch = null; b.alive = false; b.mode = 'off'; b.model.root.visible = false; b.reserve = true; }
     v.group.hot = false; v.group.searchUntil = v.group.waryUntil = -1;
     if (v.car && v.car !== g.player.ride) { const i = this.c.vehicles.indexOf(v.car); if (i >= 0) { v.car.unpark(); v.car.mesh.root.removeFromParent(); this.c.vehicles.splice(i, 1); } }
-    v.car = null; v.down = null; v.hurt = null; v.dead = false; v.slump = 0;
+    v.car = null; v.down = null; v.hurt = null; v.dead = false; v.slump = 0; if (v.lamps) v.lamps.forEach((b, i) => { b.dead = false; b.userData.real = !i; });
     v.mesh.hull.material = vertexMat; v.mesh.hull.visible = true; for (const w of v.mesh.wheels) w.visible = true; if (v.mesh.cab) v.mesh.cab.glass.visible = v.mesh.cab.col.visible = true;
     v.mesh.body.position.y = 0;
     if (!v.mesh.root.parent) g.scene.add(v.mesh.root);

@@ -637,7 +637,7 @@ class Game {
     // every shader (torch.js)
     const C = this.campaign;
     if (!C.flashLight) { C.flashLight = new THREE.PointLight('#fff6e8', 0, 0.001, 1.6); this.scene.add(C.flashLight); }
-    if (!C.lamps.built) { C.lamps.build(); C.lamps.group.visible = false; } // (else the first nightfall stalls)
+    if (!C.lamps.built) { C.lamps.build(); C.lamps.group.visible = false; } if (C.sweep.list.length && !C.sweep.made) C.sweep.make(); // (else the first nightfall stalls)
     C.heat.prime(); // (what a thermal sight adds to the world)
     const vm = this.view;
     // Shaders first, all of them, then everything drawn once: whatever is not ready here stalls the game when it is wanted.

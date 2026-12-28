@@ -13,7 +13,7 @@ const MANUAL = [
     ['shoot with a silencer on every gun. The M9 is the quietest of them', 'Fourth slot', '4'],
     ['lure a guard away from the others with a bullet casing. You never run out', 'Last slot, hold FIRE', '9, hold LMB'],
     ['drag a body out of sight before somebody finds it', 'GRAB', 'G'],
-    ['shoot out floodlights and ceiling lights, and work in the dark'],
+    ['shoot out any light, and work in the dark: floodlights, searchlights, ceiling lights, headlights, the torch on a rifle'],
     ['cut the power of a whole base at its generator: no lights, and no alarm, until they switch it back on', 'Hold USE', 'Hold E'],
     ['shoot the generator to pieces, so nobody can switch it back on'],
     ['shoot the alarm post, the mast with the red light: no siren, no reinforcements'],
