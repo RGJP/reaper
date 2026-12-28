@@ -25,7 +25,7 @@ export class Pace {
     this.share();
     // how much is still to come over the net is said, or a slow one looks like a game that hangs
     this.says = document.getElementById('loadSays'); this.talk = setInterval(() => this.net(), 300); let still = 0;
-    this.net = () => { const left = flow.want - flow.got; still = left > 2e5 && now() - flow.at > 6000 ? still + 1 : 0; this.says.textContent = left <= 2e5 ? 'Loading' : still > 2 ? 'Waiting for the connection' : `Downloading ${Math.floor(flow.got / 1e6)} of ${Math.ceil(flow.want / 1e6)} MB`; };
+    this.net = () => { const left = flow.want - flow.got; still = left > 2e5 && now() - flow.at > 6000 ? still + 1 : 0; this.says.textContent = left <= 2e5 ? 'Loading' : still > 2 ? 'Waiting for the connection' : 'Downloading'; this.tell(); };
     this.a = this.b = 0; this.t0 = 0; this.ms = 1; this.began = this.breath = now(); this.is = null; this.speed = 1;
   }
   share() { const W = this.want; this.sum = Object.keys(STEPS).reduce((s, n) => s + W[n], 0) || 1; let at = 0; this.from = {}; for (const n in STEPS) { this.from[n] = at / this.sum; at += W[n]; } }
@@ -35,11 +35,16 @@ export class Pace {
     while (!over) { if (flow.want > 1e6) { this.want.files = rest * Math.min(0.9, flow.want / 4e7); this.share(); this.glide(this.from.files + this.want.files / this.sum * Math.min(1, flow.got / flow.want), 300); } await Promise.race([all.catch(() => {}), new Promise((go) => setTimeout(go, 250))]); }
     this.began += Math.max(0, now() - t0 - this.want.files * this.speed); // (how fast the net is says nothing of how fast this device is)
   }
+  // How far along it all is, and beside it what has come over the net of what has to (nothing worth a word, once the device has it).
+  tell(x = this.part || 0) {
+    this.part = x; const mb = (n) => (n / 1e6).toFixed(1), s = `${Math.floor(x * 100)}%${flow.want > 1e6 ? ` (${mb(Math.min(flow.got, flow.want))} / ${mb(flow.want)} MB)` : ''}`;
+    if (s !== this.told) this.num.textContent = this.told = s;
+  }
   shown() { return this.a + (this.b - this.a) * Math.min(1, (now() - this.t0) / this.ms); }
   glide(to, ms) {
     const x = this.shown(); this.a = x; this.b = Math.max(x, Math.min(1, to)); this.t0 = now(); this.ms = Math.max(120, ms);
-    if (JUMPY) { if (to >= 1) this.a = this.b; const x = this.a; this.bar.style.transition = 'none'; this.bar.style.transform = `scaleX(${x.toFixed(4)})`; this.num.textContent = `${Math.floor(x * 100)}%`; return; }
-    this.bar.style.transition = `transform ${this.ms | 0}ms linear`; this.bar.style.transform = `scaleX(${this.b.toFixed(4)})`; this.num.textContent = `${Math.floor(x * 100)}%`;
+    if (JUMPY) { if (to >= 1) this.a = this.b; const x = this.a; this.bar.style.transition = 'none'; this.bar.style.transform = `scaleX(${x.toFixed(4)})`; this.tell(x); return; }
+    this.bar.style.transition = `transform ${this.ms | 0}ms linear`; this.bar.style.transform = `scaleX(${this.b.toFixed(4)})`; this.tell(x);
   }
   // On to the next step; `text` is read out to those who cannot see the bar.
   async step(name, text) {
@@ -61,6 +66,6 @@ export class Pace {
   close() { if (this.is) this.took[this.is] = Math.round(now() - this.t); }
   async done(text) {
     this.close(); played(); clearInterval(this.talk); this.says.textContent = 'Loading'; this.said.textContent = text; try { localStorage.setItem(KEY, JSON.stringify(this.took)); } catch (e) { /* not kept */ }
-    this.glide(1, 350); await new Promise((go) => setTimeout(go, 420)); this.num.textContent = '100%';
+    this.glide(1, 350); await new Promise((go) => setTimeout(go, 420)); this.tell(1);
   }
 }

@@ -25,7 +25,7 @@
 #loading .load { position: absolute; left: var(--edge); right: var(--edge-r); bottom: calc((max(6.5vh, 22px) + env(safe-area-inset-bottom, 0px)) / var(--u)); transition: opacity 0.35s; }
 #loading.done .load { opacity: 0; }
 #loading .row { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px; font-weight: 600; font-size: 14px; color: var(--dim); }
-#loading .row b { font-weight: 600; font-size: 15px; color: var(--bone); font-variant-numeric: tabular-nums; }
+#loading .row b { font-weight: 600; font-size: 15px; color: var(--bone); font-variant-numeric: tabular-nums; white-space: nowrap; }
 #loading .track { height: 2px; background: rgba(233, 232, 226, 0.16); overflow: hidden; }
 #loading .track i { display: block; height: 100%; background: var(--bone); transform: scaleX(0); transform-origin: left; transition: transform 1.6s cubic-bezier(0.2, 0.7, 0.2, 1); will-change: transform; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
