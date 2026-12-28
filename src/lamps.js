@@ -86,10 +86,10 @@ export class Lamps {
     const g = this.g, W = g.world;
     const n = this.list.length * 3, P = [], A = [], X = [], I = [], GP = [], GA = [], GX = []; // every panel and every glare on the map, a draw call each
     const poolMat = new THREE.MeshBasicMaterial({ map: glow(), ...SHINE, depthWrite: false, transparent: true, opacity: 0.75, color: '#ffe3b0', vertexColors: true, polygonOffset: true, polygonOffsetFactor: -4 });
-    // (on bare earth, l.earth, the light shows the stones and grit it falls on: laid on evenly it hid them, like a fog on the ground)
+    // (on bare earth, l.earth, 1 there and 2 where water lies on it, the light shows the stones and grit it falls on: laid on evenly it hid them, like a fog on the ground)
     poolMat.onBeforeCompile = (sh) => { surfUniforms(sh); sh.vertexShader = 'attribute float earth; varying vec3 vE;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vE = vec3(position.xz + position.y * 0.7, earth);');
       sh.fragmentShader = 'varying vec3 vE;\n' + SURF_GLSL + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
- float grit = surfC(vE.xy * 0.42, ${LAY.soil}.0).g * (0.4 + 0.6 * surfC(vec2(vE.x * 0.8 - vE.y * 0.6, vE.x * 0.6 + vE.y * 0.8) * 0.081, ${LAY.soil}.0).g); diffuseColor.rgb *= mix(1.0, 0.3 + 0.6 * min(grit * sqrt(grit), 1.6), vE.z);`); };
+ if (vE.z > 0.5) { float grit = surfC(vE.xy * 0.42, ${LAY.soil}.0).g * (0.4 + 0.6 * surfC(vec2(vE.x * 0.8 - vE.y * 0.6, vE.x * 0.6 + vE.y * 0.8) * 0.081, ${LAY.soil}.0).g); diffuseColor.rgb *= (0.3 + 0.6 * min(grit * sqrt(grit), 1.6)) * (1.0 - 0.94 * clamp(vE.z - 1.0, 0.0, 1.0)); }`); };
     const pools = [], poolUv = [], poolEarth = [], poolIx = [], still1 = (c) => seeThrough(c) || c.kind === 'vehicle';
     LIGHT_MATS.add(poolMat);
     this.group = new THREE.Group(); g.scene.add(this.group);
@@ -120,7 +120,7 @@ export class Lamps {
       const w = l.pr * 1.2, py = W.floorAt(l.px, l.pz); l.pool = pools.length / 3; let even = true; // (its own corners in the one mesh, to dim as its heads are shot out)
       for (let a = 0; a < 24 && even; a++) { const r = a & 1 ? 7.5 : 4, y = W.floorAt(l.px + Math.cos(a * 0.262) * r, l.pz + Math.sin(a * 0.262) * r) - py; if (y > 0.12 || y < -0.3) even = false; }
       const over = l.earth && l.earth.over, n = over ? 40 : even ? 1 : 24, Y = [], T = [], lift = (a, b) => Math.min(0.35, 0.1 + 0.15 * (Math.abs(W.heightAt(a + 0.4, b) - W.heightAt(a - 0.4, b)) + Math.abs(W.heightAt(a, b + 0.4) - W.heightAt(a, b - 0.4)))); // (on a slope it lies along the ground, and it ends where a deck or a quay does)
-      for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const u = i / n * 2 - 1, v = 1 - j / n * 2, X = l.px + u * w, Z = l.pz - v * w, y = even ? py : W.floorAt(X, Z); Y.push(y); const t = !even && Math.abs(y - W.heightAt(X, Z)) < 0.05; T.push(t); pools.push(X, y + (even ? 0.06 : t ? lift(X, Z) : 0.1) + (over ? over(X, Z) : 0), Z); poolEarth.push(l.earth ? 1 : 0); poolUv.push(u * 0.5 + 0.5, v * 0.5 + 0.5); }
+      for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const u = i / n * 2 - 1, v = 1 - j / n * 2, X = l.px + u * w, Z = l.pz - v * w, y = even ? py : W.floorAt(X, Z); Y.push(y); const t = !even && Math.abs(y - W.heightAt(X, Z)) < 0.05; T.push(t); pools.push(X, y + (even ? 0.06 : t ? lift(X, Z) : 0.1) + (over ? over(X, Z) : 0), Z); poolEarth.push(l.earth ? 1 + l.earth.wet(X, Z) : 0); poolUv.push(u * 0.5 + 0.5, v * 0.5 + 0.5); }
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, c = a + n + 1, q = [Y[a], Y[a + 1], Y[c], Y[c + 1]], o = l.pool; if (Math.max(...q) - Math.min(...q) > (T[a] && T[a + 1] && T[c] && T[c + 1] ? 6 : 1.8) || Math.abs(q[0] - py) > 7) continue; poolIx.push(o + a, o + c, o + c + 1, o + a, o + c + 1, o + a + 1); }
       l.poolN = pools.length / 3 - l.pool;
     }

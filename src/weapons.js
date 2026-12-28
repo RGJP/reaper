@@ -6,6 +6,7 @@ import { seeThrough } from './physics.js';
 import { plainGun } from './guns.js';
 import { LAY } from './surface.js';
 import { SEA } from './world.js';
+import { inPool } from './pit.js';
 
 // One version of each weapon, as issued. (RARITY stays as a single neutral entry for the code that
 // still colours items by it.)
@@ -361,7 +362,7 @@ function flyRound(game, r, dt) {
     const c = env.c;
     const col = !c ? 0x8a6a45 : c.kind === 'tree' ? 0x7a5230 : 0x857f76;
     // what it struck: the ground (its own colour; snow), a tree, a vehicle, or a wall of wood, tin, canvas or stone
-    const surf = !c ? (game.world.biomeId(point.x, point.z) === 'snow' ? 'snow' : 'ground') : c.kind === 'tree' ? 'wood' : c.kind === 'vehicle' || c.kind === 'jeep' ? 'metal' : c.surf || 'stone';
+    const surf = !c ? inPool(point.x, point.z) > 0.2 ? 'water' : (game.world.biomeId(point.x, point.z) === 'snow' ? 'snow' : 'ground') : c.kind === 'tree' ? 'wood' : c.kind === 'vehicle' || c.kind === 'jeep' ? 'metal' : c.surf || 'stone';
     if (r.wet) { if (game.deep) game.deep.breathe(point, 5, 0.12); } else if (seen) game.effects.impact(point, env.normal, surf, !c ? game.world.groundTint(point.x, point.z) : undefined);
     if (seen && c && c.kind !== 'tree' && !c.buoy && surf !== 'cloth') game.effects.hole(point, env.normal);
     if (surf === 'metal' && camD < 150 * 150) game.audio.metal(point, 0.45); // the ping of a round off steel

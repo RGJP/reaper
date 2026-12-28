@@ -2,6 +2,7 @@
 // Sound Library, Kenney's Impact Sounds, OpenGameArt reload foley), procedural sound otherwise and
 // until the files have loaded.
 import { fetchRaw, file } from './files.js';
+import { inPool } from './pit.js';
 const SYNTH = false; // procedural sound is off: only recordings play. true brings it back.
 const VOICE_CLIPS = false; // spoken lines are off: text only until real lines are recorded. true brings the TTS clips back (move tools/voice-tts to public/voice).
 const SFX = {
@@ -793,6 +794,7 @@ export class Audio {
     const p = pos || this.listener, w = this.game && this.game.world;
     let s = 'grass';
     if (w) {
+      if (p.y < 10 && inPool(p.x, p.z) > 0.2) this._noise(node, this.ctx.currentTime, 0.13, 1100 + Math.random() * 500, 0.8, pos ? 0.16 : 0.05); // (through the red pool on the floor of the pit)
       const up = p.y - w.heightAt(p.x, p.z);
       if (w.below(p)) s = 'concrete'; else if (up > 0.25) s = up > 1.5 && !(w.rigs && w.decks.some((d) => Math.abs(p.x - (d.minX + d.maxX) / 2) < 60 && Math.abs(p.z - (d.minZ + d.maxZ) / 2) < 60)) ? 'wood' : 'concrete'; // (no boards on the oil rigs, or on the harbour's quays)
       else if (w.biomeId(p.x, p.z) === 'snow') s = 'snow';

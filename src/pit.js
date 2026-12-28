@@ -36,6 +36,8 @@ export function lie(x, z) {
 }
 // the red pool on the floor the place is named for: x, z, radius
 export const SUMP = [-7.6, 0.4, 3.7];
+// how far into its water a place is: 0 outside, 1 well in (its edge as quarry.js draws it)
+export function inPool(wx, wz) { const dx = wx - AT.x - SUMP[0], dz = wz - AT.z - SUMP[1], r = Math.hypot(dx, dz); if (r > SUMP[2] * 1.3) return 0; const a = Math.atan2(dz, dx); return clamp((0.98 - r / (SUMP[2] * (1 + 0.14 * Math.sin(a * 2 + 1) + 0.08 * Math.sin(a * 3 + 4)))) * 5, 0, 1); }
 export const stained = (wx, wz) => 1 - smoothstep(SUMP[2] * 0.9, SUMP[2] * 2.1, Math.hypot(wx - AT.x - SUMP[0], wz - AT.z - SUMP[1]));
 export const near = (wx, wz, m = 0) => Math.abs(wx - AT.x) < 72 + m && Math.abs(wz - AT.z) < 72 + m;
 export function dig(wx, wz, h) { if (!near(wx, wz)) return h; const d = lie(wx - AT.x, wz - AT.z); return d < 0 ? TOP + d : h; }

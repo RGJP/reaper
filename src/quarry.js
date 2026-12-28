@@ -10,7 +10,8 @@ import { buildWorks, grounding } from './pitworks.js';
 import { buildYards } from './pityards.js';
 import { sign } from './outpost.js';
 import { buzz } from './haptics.js';
-import { AT, DROP, EDGE, LADDERS, RAMPS, SUMP, WIDE, spot } from './pit.js';
+import { noiseMap } from './surface.js';
+import { AT, DROP, EDGE, LADDERS, RAMPS, SUMP, WIDE, inPool, spot } from './pit.js';
 
 const { COL } = P, N = Math.PI, Q = M.Q, LOW = -3 * DROP;
 const face = (dx, dz) => Math.atan2(-dx, -dz), grp = () => new THREE.Group();
@@ -88,7 +89,20 @@ export function buildQuarry(k) {
   // ---- the floor: the red water the place is named for, and what is being buried ----
   { // (the mud round it is the ground's own colour: world.js) thin at the edge, so that the ground shows through, dark in the middle
     const lie = (a, b) => W.heightAt(X + SUMP[0] + a, Z + SUMP[1] + b) - y0 - LOW, v = [0, lie(0, 0), 0], c = [0.045, 0.017, 0.01], deep = [0.95], ix = [], S = 56, R = 6; for (let i = 1; i <= R; i++) for (let j = 0; j < S; j++) { const a = j / S * N * 2, t = i / R, r = SUMP[2] * t * (1 + 0.14 * Math.sin(a * 2 + 1) + 0.08 * Math.sin(a * 3 + 4) + 0.03 * Math.sin(a * 7)); v.push(Math.cos(a) * r, lie(Math.cos(a) * r, Math.sin(a) * r), Math.sin(a) * r); c.push(0.045 + t * 0.045, 0.017 + t * 0.02, 0.01 + t * 0.012); deep.push(0.95 * Math.min(1, (1 - t) * 2.4)); } for (let j = 0; j < S; j++) { const n = (j + 1) % S; ix.push(0, 1 + n, 1 + j); for (let i = 0; i < R - 1; i++) { const a = 1 + i * S + j, b = 1 + i * S + n; ix.push(a, b, a + S, b, b + S, a + S); } }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('deep', new THREE.Float32BufferAttribute(deep, 1)); g.setAttribute('normal', new THREE.Float32BufferAttribute(v.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(ix); const q = new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, specular: '#2e2823', shininess: 420 }); q.onBeforeCompile = (s) => { s.vertexShader = 'attribute float deep; varying float vDeep;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vDeep = deep;'); s.fragmentShader = 'varying float vDeep;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.a = 0.95 * smoothstep(0.2, 0.62, vDeep);').replace('#include <opaque_fragment>', '#ifdef USE_FOG\n outgoingLight = mix(outgoingLight, fogColor * vec3(0.5, 0.36, 0.28), 0.42 * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0));\n#endif\n#include <opaque_fragment>'); }; const m = new THREE.Mesh(g, q); // (at a low angle it gives back the rock over it)
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('deep', new THREE.Float32BufferAttribute(deep, 1)); g.setAttribute('normal', new THREE.Float32BufferAttribute(v.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(ix); const q = new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, specular: '#1c1916', shininess: 1600 }); q.onBeforeCompile = (s) => {
+      // Still water: a line where it ends, the bottom showing through close to it, and over the red of it the walls of the pit and, looking further down, the sky
+      const S = W.skyUniforms; Object.assign(s.uniforms, { uNoise: { value: noiseMap }, uTime: S.uTime, uTop: S.top, uMid: S.mid, uBot: S.bottom, uThermal: S.uThermal });
+      s.vertexShader = 'attribute float deep; varying float vDeep; varying vec3 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vDeep = deep; vW = (modelMatrix * vec4(position, 1.0)).xyz;');
+      s.fragmentShader = 'uniform sampler2D uNoise; uniform float uTime, uThermal; uniform vec3 uTop, uMid, uBot; varying float vDeep; varying vec3 vW;\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        float wet = vDeep + (texture2D(uNoise, vW.xz * 0.11).r - 0.5) * 0.3 + (texture2D(uNoise, vW.zx * 0.47).g - 0.5) * 0.1; diffuseColor.a = smoothstep(0.24, 0.28, wet) * mix(0.55, 0.96, smoothstep(0.25, 0.7, wet));`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        vec2 rip = vec2(texture2D(uNoise, vW.xz * 0.21 + uTime * 0.008).r - texture2D(uNoise, vW.zx * 0.19 - uTime * 0.007).r, texture2D(uNoise, vW.zx * 0.23 + uTime * 0.009).g - texture2D(uNoise, vW.xz * 0.2 - uTime * 0.006).g) * 0.05;
+        vec2 suck = vW.xz - vec2(${(X - 8.6).toFixed(1)}, ${(Z + 2.5).toFixed(1)}); float sd = length(suck) + 1e-3; rip += suck / sd * sin(sd * 13.0 - uTime * 4.0) * 0.035 * exp(-sd * 1.1); // (where the pump draws on it)
+        normal = normalize(normal + (viewMatrix * vec4(rip.x, 0.0, rip.y, 0.0)).xyz);`)
+        .replace('#include <opaque_fragment>', `vec3 rW = reflect(normalize(vW - cameraPosition), normalize(vec3(rip.x, 1.0, rip.y))); float up = max(rW.y, 0.0), fres = 0.03 + 0.97 * pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 5.0), amb = dot(uMid, vec3(0.33));
+        vec3 rock = mix(vec3(0.42, 0.2, 0.12), vec3(0.6, 0.38, 0.24), smoothstep(0.08, 0.26, up)) * amb, sky = mix(mix(uBot, uMid, smoothstep(0.0, 0.25, up)), uTop, smoothstep(0.2, 0.8, up));
+        outgoingLight = mix(outgoingLight, mix(rock, sky, smoothstep(0.27, 0.34, up)), fres); if (uThermal > 0.5) outgoingLight = reflectedLight.indirectDiffuse * 0.5; diffuseColor.a = mix(diffuseColor.a, 1.0, fres * step(0.3, diffuseColor.a));
+        #include <opaque_fragment>`); }; const m = new THREE.Mesh(g, q);
     m.position.set(X + SUMP[0], y0 + LOW + 0.02, Z + SUMP[1]); m.receiveShadow = true; m.renderOrder = 21; W.scene.add(m); W.cull(m, m.position.x, m.position.z, 5); }
   put(M.grave(), 3.5, -15.5, 0, LOW); for (const s of [-1, 1]) solid(3.5, -15.5 + s * 1.8, 9.6, 0.42, 0.9, LOW); thing(M.excavator(), -4.4, -11.6, M.DIGGER.w, M.DIGGER.h, M.DIGGER.l, -N / 2, LOW);
   { const hats = M.helmets(), bags = M.belongings(); grounding({ W, X, Z, y0 }, [[hats, 13.4, -7.4, -N / 2], [bags, 15.6, 6.2, 0.4]]); put(hats, 13.4, -7.4, -N / 2, LOW); put(bags, 15.6, 6.2, 0.4, LOW); } solid(15.6, 6.2, 1.7, 0.42, 1.7, LOW); for (let i = 0; i < 6; i++) W.fbox(f0, 9.4 + (i % 3) * 0.62, LOW + (i > 2 ? 0.2 : 0), -18.6, 0.56, 0.2, 0.9, P.paint(Q.lime), i < 1);
@@ -99,7 +113,7 @@ export function buildQuarry(k) {
   k.belt = buildWorks({ W, X, Z, y0, put, solid, post, wall: WALL, shots: SHOTS, belt: BELT });
 
   // the lamps' light falls on red earth, and over the banks round the grave
-  { const q = (x, z) => { const a = Math.abs(x - X - 3.5) - 4.05, b = Math.abs(z - Z + 15.5) - 1.05, d = Math.abs(Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - 0.7); return d < 0.85 ? 0.5 * Math.cos(d / 0.85 * N / 2) : 0; }; for (const l of W.lamps) if (l.poi === p) l.earth = { tint: [0.8, 0.62, 0.52], over: Math.hypot(l.x - X - 9.5, l.z - Z + 11) < 1.5 ? q : null }; }
+  { const q = (x, z) => { const a = Math.abs(x - X - 3.5) - 4.05, b = Math.abs(z - Z + 15.5) - 1.05, d = Math.abs(Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - 0.7); return d < 0.85 ? 0.5 * Math.cos(d / 0.85 * N / 2) : 0; }; for (const l of W.lamps) if (l.poi === p) l.earth = { tint: [0.8, 0.62, 0.52], wet: inPool, over: Math.hypot(l.x - X - 9.5, l.z - Z + 11) < 1.5 ? q : null }; }
 
   // ---- who stands where, and who walks where ----
   post(8.4, -12, face(-0.4, -1), 'guard', LOW); post(11, 2.4, face(-1, 0.2), 'guard', LOW); post(-3.8, 6.4, face(-1, -0.6), 'guard', LOW); { const [x, z, y] = yard(1, 1.75, 6); post(x, z, inward(x, z), 'guard', y); } { const [x, z, y] = yard(0, -2.2, 9); post(x, z, inward(x, z), 'guard', y); } { const [x, z] = spot(EDGE[0] + 7, 1.35); post(x, z, inward(x, z), 'guard'); } { const [x, z] = spot(EDGE[0] + 7, N); post(x, z, inward(x, z), 'guard'); }
