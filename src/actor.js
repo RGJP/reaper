@@ -202,7 +202,7 @@ export class Actor {
         else { this.pos.x = nx; this.pos.z = nz; this.fallSlid = as.fellBy; }
       }
     }
-    m.root.position.copy(this.pos);
+    m.root.position.copy(this.pos); if (this.box) this.box.loose();
     if (this.slide) { const S = this.slide; S.k -= dt / 0.35; if (S.k > 0) m.root.position.addScaledVector(S.by, S.k * S.k * (3 - 2 * S.k)); else this.slide = null; } // (seen to jump down, where he is on the ground at once)
     const face = this.bodyYaw ?? this.yaw;
     // all of it, not just the turn: a seat sets the whole of it (Helicopter.seatRider), and a turn past
@@ -232,7 +232,7 @@ export class Actor {
     if (!this.alive || this.isPlayer || this.close) { // a body settles on the ground it falls on; this gives that ground's height, from the body's point of view
       const P = this.game.physics, p = this.pos;
       s.deadT = this.deadT;
-      if (this.over) { s.ground = () => 0; s.groundW = () => p.y - 6; } else {
+      if (this.over) { s.ground = () => 0; s.groundW = () => p.y - 6; } else if (this.box && this.box.on) { s.ground = () => 0; s.groundW = () => p.y; } else { // (under his crate he leans with it: box.js)
       s.ground = (x, z) => lim(P.footAt(p.x + x * c + z * n, p.z - x * n + z * c, p.y + 0.7, 0.05) - p.y, -0.7, 0.7);
       s.groundW = (x, z) => P.footAt(x, z, p.y + 1.5, 0.05); } // the same, at a point in the world (where a dropped gun lands)
     }

@@ -9,8 +9,12 @@ import { dress } from './surface.js';
 import { TOUCH } from './touch.js';
 import { clamp, damp } from './util.js';
 
-const W = 1.06, D = 1.27, H = 1.2, FWD = 0.07, ON = 0.42, OFF = 0.36; // metres: wide, deep, high, how far ahead of him its middle is; seconds to let it down, and to throw it off
+const W = 1.06, D = 1.27, H = 1.2, FWD = 0.07, DUCK = 0.24, ON = 0.52, OFF = 0.36; // metres: wide, deep, high, how far ahead of him its middle is; seconds until he has squatted, to have it down over him, and to throw it off
 export const BOX = { speed: 3.3, radius: 0.56 };
+// He never shows through it. On the ground it is all there is to see: he is not drawn. Lifted, he goes with it, leaning as it leans, and is drawn that much
+// narrower than he is, so that the longest step he takes stays between its walls; only his boots show under it, and nobody can tell.
+// (his longest reach sideways, up and fore and aft is measured by tools/rig/boxroom: 0.54, 1.19, and 0.69 ahead to 0.47 behind)
+const FIT = new THREE.Vector3(0.74, 0.94, 0.88), MID = 0.09, GAP = 0.012;
 const PI = Math.PI, _p = new THREE.Vector3(), _d = new THREE.Vector3(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _q = new THREE.Quaternion(), _v = new THREE.Vector3();
 
 // What is stencilled on it, worn by handling. Two panels: the long lines for the sides, the short ones for the ends.
@@ -61,6 +65,7 @@ export function crateMesh() {
 export class HideBox {
   constructor(game, pl) { this.g = game; this.pl = pl; this.m = null; this.on = false; this.n = 0; this.t = 0; this.stirAt = -9; this.solid = null; this.lying = null; this.flip = null; this.lift = this.liftV = this.roll = this.rollV = this.nod = this.nodV = 0; this.tiltF = this.tiltR = 0; this.sx = this.sz = 0; this.step = 0; }
   get cover() { return this.on && this.t >= ON; } // it is down over him: there is nobody to be seen
+  get hides() { return this.on && this.t >= ON && this.lift < GAP; } // nothing of him to be seen
   get moving() { return this.on && this.g.time - this.stirAt < 0.25; }
 
   toggle() {
@@ -111,7 +116,7 @@ export class HideBox {
   update(dt) {
     const g = this.g, pl = this.pl, M = this.m; if (this.flip) this.tip(dt);
     if (this.lying && g.time - this.lying.at > 20) { const c = g.camera.position, far = c.distanceToSquared(M.position); if (far > 80 * 80 || far > 18 * 18 && _v.copy(M.position).sub(c).dot(g.camera.getWorldDirection(_d)) < 0) this.gone(); } // (left behind: gone once it is out of sight)
-    if (!this.on) return; if (dt <= 0) { this.seat(); return; } const P = g.physics, was = this.t; this.t += dt; const down = clamp(this.t / ON, 0, 1), yaw = (this.yaw = pl.bodyYaw), fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = -fz, rz = fx, hs = Math.hypot(pl.vel.x, pl.vel.z), go = clamp(hs / 1.1, 0, 1);
+    if (!this.on) return; if (dt <= 0) { if (this.t >= ON) this.fit(); else this.seat(); return; } const P = g.physics, was = this.t; this.t += dt; const down = clamp(this.t / ON, 0, 1), yaw = (this.yaw = pl.bodyYaw), fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = -fz, rz = fx, hs = Math.hypot(pl.vel.x, pl.vel.z), go = clamp(hs / 1.1, 0, 1);
     if (was < ON && this.t >= ON) { g.audio.crate(0.3, 0.72); this.liftV = 0.35; this.rollV = 0.5; this.known(); for (const s of [-1, 1]) for (const e of [-1, 1]) { const q = g.effects.soften(pl.pos.x + rx * s * 0.5 + fx * e * 0.5, pl.pos.y + 0.06, pl.pos.z + rz * s * 0.5 + fz * e * 0.5, 0x9a8f7c, 0.16, 0.6); q.vel.set((rx * s + fx * e) * 0.6, 0.15, (rz * s + fz * e) * 0.6); q.alpha = 0.22; q.grow = 2.6; } }
     if (this.t < ON || hs > 0.22) { this.stirAt = g.time; this.unsolid(); } else if (g.time - this.stirAt > 0.3) this.makeSolid();
     // The lie of the ground under its four sides
@@ -125,13 +130,16 @@ export class HideBox {
     const st = Math.floor(w / PI); if (go > 0.3 && st !== this.step) g.audio.crate(0.035 + Math.random() * 0.03, 0.9); this.step = st;
     // Clear of the walls: what of it would stick into something upright pushes it, and him in it, the other way
     let px = 0, pz = 0; _p.set(pl.pos.x + fx * FWD, pl.pos.y + 0.6, pl.pos.z + fz * FWD); if (down >= 1) for (let i = 0; i < 8; i++) { const a = [0, W / 2, W / 2, W / 2, 0, -W / 2, -W / 2, -W / 2][i], b = [D / 2, D / 2, 0, -D / 2, -D / 2, -D / 2, 0, D / 2][i], l = Math.hypot(a, b); _d.set((rx * a + fx * b) / l, 0, (rz * a + fz * b) / l); const q = P.raycast(_p, _d, l + 0.02, null, false); if (q) { const k = l + 0.02 - q.t; if (Math.abs(_d.x * k) > Math.abs(px)) px = -_d.x * k; if (Math.abs(_d.z * k) > Math.abs(pz)) pz = -_d.z * k; } }
-    this.sx = damp(this.sx, clamp(px, -0.3, 0.3), 34, dt); this.sz = damp(this.sz, clamp(pz, -0.3, 0.3), 34, dt); this.back = 0.13 * (1 - go); this.seat(); // (at rest he sits further back in it: his knee and hand are out in front of him)
-    // and coming down over him, from over his head and a little behind
-    const e = 1 - down * down * (2.2 - 1.2 * down);
-    M.position.set(pl.pos.x + fx * (FWD - 0.45 * e) + this.sx, pl.pos.y + this.base + this.lift + 0.92 * e + Math.abs(this.roll) * W * 0.42 * (this.lift > 0.02 ? 0 : 1), pl.pos.z + fz * (FWD - 0.45 * e) + this.sz);
-    M.quaternion.setFromEuler(_e.set(this.tiltF - this.nod + 0.75 * e, yaw, this.tiltR - this.roll, 'YXZ'));
-    this.show(true);
+    this.sx = damp(this.sx, clamp(px, -0.3, 0.3), 34, dt); this.sz = damp(this.sz, clamp(pz, -0.3, 0.3), 34, dt); this.back = 0.13 * clamp(this.t / DUCK, 0, 1); // (squatting, his knee and hand are out in front of him)
+    // held over his head while he ducks under it, and then straight down over him
+    const e = 1 - clamp(this.t / DUCK, 0, 1), f = clamp((this.t - DUCK) / (ON - DUCK), 0, 1), up = this.t < ON ? (1.32 + 0.62 * e) * (1 - f * f) : 0;
+    M.position.set(pl.pos.x + fx * (FWD - 0.3 * e) + this.sx, pl.pos.y + this.base + this.lift + up + Math.abs(this.roll) * W * 0.42 * (this.lift > 0.02 ? 0 : 1), pl.pos.z + fz * (FWD - 0.3 * e) + this.sz);
+    M.quaternion.setFromEuler(_e.set(this.tiltF - this.nod + 0.2 * e, yaw, this.tiltR - this.roll, 'YXZ'));
+    if (this.t < ON) this.seat(); else this.fit(); this.show(true);
   }
+  // (his pose is made for a man as he is, standing upright: player.updateModel asks for that back first)
+  loose() { if (this.thin) { this.thin = false; this.pl.model.root.scale.setScalar(1); } }
+  fit() { const r = this.pl.model.root, M = this.m; this.thin = true; r.scale.copy(FIT); r.quaternion.copy(M.quaternion); r.position.set(0, -Math.max(this.lift, 0), MID).applyQuaternion(M.quaternion).add(M.position); }
   seat() { const r = this.pl.model.root.position, b = this.back || 0, y = this.pl.bodyYaw, s = Math.sin(y), c = Math.cos(y), u = -Math.sin(this.tiltR) * 0.3, v = Math.sin(this.tiltF) * 0.3 + b; r.x += this.sx + u * c + v * s; r.z += this.sz - u * s + v * c; } // (on a slope it leans, and he with it)
   // Over it goes: about its lower edge on that side, clear of his head, down onto its side.
   tip(dt) {

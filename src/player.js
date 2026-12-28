@@ -1578,7 +1578,7 @@ export class Player extends Actor {
       yaw += 0.75 * this.side * e; pitch = lerp(pitch, -0.12, e); shoulder *= 1 - 0.6 * e; dist = lerp(dist, 2.5, e);
     }
     // Hide our own body in first person, but keep the ragdoll on death.
-    this.model.root.visible = !fp; // (at the wheel or the controls he sits behind glass, in plain sight)
+    this.model.root.visible = !fp && !this.box.hides; // (at the wheel or the controls he sits behind glass, in plain sight)
     // Down the sights the view holds exactly where it is pointed: no drift, no breathing sway (easier to
     // play). Whether the rifle is rested on cover is still worked out, for the stance readout.
     if (fp && this.alive) { if ((this.restT2 = (this.restT2 || 0) - dt) <= 0) { this.restT2 = 0.15; this.rested = !this.prone && !this.riding && !this.swimming && this.restCheck(); } }
