@@ -4,6 +4,7 @@
 // index.html decides whether this is a touch device (it sets html.touch before anything loads, so the
 // CSS is right from the first frame); ?touch=1 forces it on a desktop, ?touch=0 turns it off.
 import { WEAPONS } from './weapons.js';
+import { BOOM } from './airsupport.js';
 export const TOUCH = document.documentElement.classList.contains('touch');
 
 const SLOT_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus', 'Equal'];
@@ -31,14 +32,14 @@ const I = {
 const BUTTONS = [
   ['fire', 'THROW', 'fire'], ['aim', '', 'aim'], ['jump', '', 'jump'], ['crouch', '', 'crouch'], ['reload', '', 'reload'],
   ['use', 'USE', 'use'], ['knife', 'KNIFE', 'knife'], ['grab', 'GRAB', 'grab'],
-  ['recall', 'RECALL', 'recall'], ['mark', 'MARK', 'mark'], ['unmark', '', 'unmark'], ['mag', '2×', 'mag'], ['deto', 'DETONATE', 'deto'], ['air', 'AIR SUPPORT', 'air'], ['boom', 'EXPLODE', 'boom'], ['emp', 'EMP', 'emp'],
+  ['recall', 'RECALL', 'recall'], ['mark', 'MARK', 'mark'], ['unmark', '', 'unmark'], ['mag', '2×', 'mag'], ['deto', 'DETONATE', 'deto'], ['air', 'AIR SUPPORT', 'air'], ['raid', 'AMBUSH', 'raid'], ['boom', 'EXPLODE', 'boom'], ['emp', 'EMP', 'emp'],
 ];
 const ACT = {
   fire: { mouse: true, look: true }, aim: { aim: true }, jump: { hold: 'Space' }, crouch: { hold: 'KeyC', cycle: true },
   reload: { tap: 'KeyR' }, use: { hold: 'KeyE' }, knife: { tap: 'MouseMiddle' }, grab: { tap: 'KeyG' },
   recall: { tap: 'KeyN' }, pause: { pause: true }, more: { more: true },
   gdn: { hold: 'BracketLeft' }, gup: { hold: 'BracketRight' }, // the goggles' gain
-  nods: { tap: 'KeyL' }, drone: { tap: 'KeyN' }, mag: { tap: 'KeyV' }, mark: { tap: 'KeyT' }, unmark: { tap: 'KeyY' }, deto: { tap: 'KeyK' }, boom: { tap: 'KeyX' }, emp: { tap: 'KeyE' }, air: { hold: 'KeyG', look: true },
+  nods: { tap: 'KeyL' }, drone: { tap: 'KeyN' }, mag: { tap: 'KeyV' }, mark: { tap: 'KeyT' }, unmark: { tap: 'KeyY' }, deto: { tap: 'KeyK' }, boom: { hold: 'KeyX' }, raid: { hold: 'KeyT', look: true }, emp: { tap: 'KeyE' }, air: { hold: 'KeyG', look: true },
 };
 // The drawer: everything used now and then.
 const DRAWER = [
@@ -294,6 +295,8 @@ export class TouchControls {
     }
     if (g.recon.drone.on) { const gn = g.recon.empAt, near = !!gn && gn.poi.power !== false; if (near !== this.empOn) { this.empOn = near; this.btn.emp.classList.toggle('off', !near); } }
     if (g.recon.drone.on) { const a = g.air.button(), b = this.btn.air, sig = a.text + a.off + a.k.toFixed(2); if (sig !== this.airSig) { this.airSig = sig; b.classList.toggle('off', a.off); b.style.setProperty('--k', `${a.k * 360}deg`); b.querySelector('span').textContent = a.text; } }
+    if (g.recon.drone.on) { const a = g.raid.button(), b = this.btn.raid, sig = a.text + a.off + a.k.toFixed(2); if (sig !== this.raidSig) { this.raidSig = sig; b.classList.toggle('off', a.off); b.style.setProperty('--k', `${a.k * 360}deg`); b.querySelector('span').textContent = a.text; } }
+    if (g.recon.drone.on) { const k = Math.min(1, (g.recon.boomK || 0) / BOOM), sig = k.toFixed(2); if (sig !== this.boomSig) { this.boomSig = sig; this.btn.boom.style.setProperty('--k', `${k * 360}deg`); this.btn.boom.querySelector('span').textContent = k > 0 ? 'HOLD' : 'EXPLODE'; } }
     if (ctx !== this.ctx) {
       this.ctx = ctx; this.el.className = ctx;
       // the same button drags a man off alive, knocks him out, or drags a body: it says which

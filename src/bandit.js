@@ -38,7 +38,7 @@ const HELLO = {
   walk: ['Wall\'s sound. Nothing moving out there.', 'Eat something while you\'re here, Reaper.', 'They come sniffing round now and then. Two or three at a time.'],
 };
 
-class Bandit extends Actor {
+export class Bandit extends Actor {
   constructor(game, i) {
     super(game, { name: 'Bandit', outfit: LOOKS[i % LOOKS.length] });
     this.mate = true; this.bandit = true; this.weapon = { kind: 'weapon', id: GUN, rarity: 0, mag: WEAPONS[GUN].mag }; this.R = { health: 100, run: 5 }; this.rng = R; this.prof = { react: 1 };
@@ -62,7 +62,7 @@ class Bandit extends Actor {
     return false;
   }
   update(dt) {
-    const g = this.game, B = g.bandit, s = this.animState, P = this.post; this.go = null; this.led = false; this.face = null; this.wantCrouch = false; this.aiming = false; this.fireCd -= dt; this.repathT -= dt;
+    const g = this.game, B = this.crew || g.bandit, s = this.animState, P = this.post; this.go = null; this.led = false; this.face = null; this.wantCrouch = false; this.aiming = false; this.fireCd -= dt; this.repathT -= dt;
     if (this.reloadT > 0 && (this.reloadT -= dt) <= 0) this.weapon.mag = WEAPONS[GUN].mag;
     if (!P.still && (this.foeT -= dt) <= 0) { this.foeT = 0.35 + R() * 0.2; const was = this.foe; this.foe = null; let bd = 1e9; for (const b of B.near) { const d = b.pos.distanceTo(this.pos) - (b === was ? 15 : 0); if (d < bd && (b.state === 'combat' || d < 52) && this.sees(b)) { bd = d; this.foe = b; } } if (this.foe && this.foe !== was) { this.aimT = rnd(0.5, 1.3); if (!was) B.contact(this.foe, this); } }
     if (this.foe && !this.foe.alive) this.foe = null;
@@ -70,7 +70,7 @@ class Bandit extends Actor {
     if (war || this.foe) { // to the wall, or whatever he is at already
       if (this.sat && P.off) { this.hop(P.off); if (P.job === 'sleep') this.model.wear(LIGHT[4]); } // (up from the table, or out of bed)
       this.state = 'combat'; this.sat = this.round = false; const q = tower || P.role === 'gate' ? P : this.spot || (this.spot = B.place(this)), far = Math.hypot(q.x - this.pos.x, q.z - this.pos.z);
-      if (far > 0.7) this.go = { x: q.x, z: q.z, speed: far > 3 ? 4.6 : 2, away: far > 4 }; const t = this.foe ? this.foe.pos : B.at; if (!this.go || this.foe) this.face = Math.atan2(-(t.x - this.pos.x), -(t.z - this.pos.z));
+      if (far > 0.7) this.go = { x: q.x, z: q.z, speed: far > 3 ? this.pace || 4.6 : 2, away: far > 4 }; const t = this.foe ? this.foe.pos : B.at; if (!this.go || this.foe) this.face = Math.atan2(-(t.x - this.pos.x), -(t.z - this.pos.z));
       this.aiming = !this.go; if (this.foe) this.fight(dt); else if (!this.go) this.wantCrouch = !tower && Math.sin(g.time * 0.35 + this.seed) > 0.1;
       if (this.reloadT > 0 && !this.go) this.wantCrouch = true;
     } else {
@@ -120,7 +120,7 @@ class Bandit extends Actor {
     this.eye(_a); const d = _a.distanceTo(_b), tof = d / def.mv; _b.x += b.vel.x * tof; _b.z += b.vel.z * tof; _d.copy(_b).sub(_a).normalize();
     // (not past the player's head)
     const pl = g.player, px = pl.pos.x - _a.x, pz = pl.pos.z - _a.z, al = px * _d.x + pz * _d.z; if (al > 0 && al < d && Math.abs(px * _d.z - pz * _d.x) < 0.8) { this.aimT = 0.4; return; }
-    if (R() > (d < 25 ? 0.12 : d < 50 ? 0.05 : 0.03)) { _c.crossVectors(_d, UP).normalize(); _d.addScaledVector(_c, (R() < 0.5 ? -1 : 1) * rnd(0.55, 1.6) / d).addScaledVector(UP, rnd(-0.3, 0.8) / d).normalize(); }
+    if (R() > (d < 25 ? 0.12 : d < 50 ? 0.05 : 0.03) * (this.deadly || 1)) { _c.crossVectors(_d, UP).normalize(); _d.addScaledVector(_c, (R() < 0.5 ? -1 : 1) * rnd(0.55, 1.6) / d).addScaledVector(UP, rnd(-0.3, 0.8) / d).normalize(); }
     fireWeapon(g, this, _a.clone(), _d.clone(), this.weapon, { zero: d }); this.weapon.mag--; this.recoil = 0.1; this.shotAt = g.time; b.shotAtBy && b.shotAtBy(this);
     if (!(this.burst > 0)) this.burst = 2 + ((R() * 2) | 0); if (--this.burst > 0) { this.fireCd = rnd(1, 1.35) / def.rate; this.aimT = 0; } else { this.fireCd = rnd(0.9, 2.2); this.aimT = rnd(0.2, 0.6); }
   }
@@ -128,6 +128,11 @@ class Bandit extends Actor {
 for (const k of ['move', 'heading', 'wetAt']) Bandit.prototype[k] = Soldier.prototype[k];
 // not through one another, nor through the player
 Bandit.prototype.spread = function (mx, mz) { const pl = this.game.player, dx = this.pos.x - pl.pos.x, dz = this.pos.z - pl.pos.z, d = Math.hypot(dx, dz); if (d > 0.01 && d < 1.3) { const k = (1.3 - d) * 1.1; mx += dx / d * k - dz / d * k * 0.5 * this.side; mz += dz / d * k + dx / d * k * 0.5 * this.side; } return Soldier.prototype.spread.call(this, mx, mz); };
+
+// The one of those men (m) an enemy (b) would shoot at: in his sight, and the nearest
+export function seek(g, men, b) {
+  let best = null, bd = 1e9; b.eye(_c); for (const m of men) { if (!m.on || m.crouch || m.post.still) continue; const d = m.pos.distanceTo(b.pos) - (b.foe === m ? 12 : 0); if (d > (b.state === 'combat' ? 90 : 50) || d > bd) continue; m.eye(_b); _d.copy(_b).sub(_c); const l = _d.length(); if (g.physics.raycast(_c, _d.divideScalar(l || 1), l - 0.4, seeThrough) || g.campaign.smokeBlocks(_c, _b)) continue; bd = d; best = m; } return best;
+}
 
 const CREW = 18, GAP = [150, 330], FIRST = [55, 150]; // men; seconds the player spends about a post between one probe and the next, and before the first
 export class Friendlies {
@@ -160,7 +165,7 @@ export class Friendlies {
     const t = this.g.time; if (t - this.saidAt < 9 || t - (m.saidAt ?? -99) < 75 || d > 3.4) return; m.saidAt = this.saidAt = t; const L = HELLO[m.post.role] || HELLO.walk, k = m.post.role, i = (this.greeted.get(k) ?? ((R() * L.length) | 0)) % L.length; this.greeted.set(k, i + 1); this.g.hud.friend(m.nameOf, L[i], 3, 0);
   }
   // Somebody of theirs in the open near enough for an enemy to see and shoot at (soldier.js)
-  target(b) { if (!this.here || Math.hypot(b.pos.x - this.here.x, b.pos.z - this.here.z) > SEE + 30) return null; let best = null, bd = 1e9; b.eye(_c); for (const m of this.men) { if (!m.on || m.crouch || m.post.still) continue; const d = m.pos.distanceTo(b.pos) - (b.foe === m ? 12 : 0); if (d > (b.state === 'combat' ? 90 : 50) || d > bd) continue; m.eye(_b); _d.copy(_b).sub(_c); const l = _d.length(); if (this.g.physics.raycast(_c, _d.divideScalar(l || 1), l - 0.4, seeThrough) || this.g.campaign.smokeBlocks(_c, _b)) continue; bd = d; best = m; } return best; }
+  target(b) { if (!this.here || Math.hypot(b.pos.x - this.here.x, b.pos.z - this.here.z) > SEE + 30) return null; return seek(this.g, this.men, b); }
 
   // ---- a probe: two or three men who come up on the post across country ----
   send(n = R() < 0.5 ? 2 : 3) {

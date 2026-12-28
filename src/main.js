@@ -36,6 +36,7 @@ import { Post } from './post.js';
 import { loadSoldier } from './sculpted.js';
 import { COLD, RIME, loadSky, loadSurfaces } from './surface.js';
 import { Friendlies } from './bandit.js';
+import { Raid } from './raid.js';
 import { WEAPON_IDS, RARITY, updateRounds, clearRounds, caseGeo } from './weapons.js';
 import { Gun } from './guns.js';
 import { Car, buildBikeMesh } from './vehicle.js';
@@ -233,14 +234,14 @@ function settingsHTML() {
 const CONTROL_GROUPS = [
   ['Movement', [['W A S D', 'move'], ['Space', 'jump · vault · climb'], ['Shift', 'sprint'], ['C / Ctrl', 'crouch'], ['X', 'prone'], ['0', 'hide under a crate · keep still when they look'], ['In water', 'C dives · swim where you look · Space up'], ['Q', 'swap shoulder']]],
   ['Combat', [['LMB', 'fire: without the sights, at the white dot · use item'], ['RMB', 'aim down sights'], ['Q / E', 'lean while aiming'], ['T', 'aiming: mark for your teammate · again: execute'], ['Y', 'clear the mark'], ['R', 'reload'], ['8 / K', 'C4 · detonate it'], ['Z', 'semi / full auto'], ['F', 'frag: hold to aim, release'], ['Mouse 3', 'knife takedown'], ['G', 'from behind: drag him off, again: knock out · drag a body']]],
-  ['Recon & kit', [['Aim / drone', 'enemies get marked on the map'], ['N', 'recon drone'], ['G', 'drone: hold 2 s for air support, let go to cancel'], ['X · E', 'drone: explode · EMP on a generator close by'], ['L', 'nods · thermal'], ['[ ]', 'their gain: darker · brighter'], ['1 – 4', 'rifle · SMG · DMR · pistol'], ['V', 'MK18 magnifier in / out'], ['H', 'helicopter beside you'], ['U', 'injured: apply a bandage'], ['I', 'broken plate: replace it'], ['5 6 7', 'frag · smoke · flashbang'], ['8', 'C4: sticks to anything'], ['9', 'bullet casing: throw it to draw a guard']]],
+  ['Recon & kit', [['Aim / drone', 'enemies get marked on the map'], ['N', 'recon drone'], ['G', 'drone: hold 2 s for air support, let go to cancel'], ['T', 'drone: hold 2 s to send three of BANDIT\'s men in'], ['X · E', 'drone: hold to explode · EMP on a generator close by'], ['L', 'nods · thermal'], ['[ ]', 'their gain: darker · brighter'], ['1 – 4', 'rifle · SMG · DMR · pistol'], ['V', 'MK18 magnifier in / out'], ['H', 'helicopter beside you'], ['U', 'injured: apply a bandage'], ['I', 'broken plate: replace it'], ['5 6 7', 'frag · smoke · flashbang'], ['8', 'C4: sticks to anything'], ['9', 'bullet casing: throw it to draw a guard']]],
   ['Vehicles', [['E', 'interact · drive · fly'], ['B', 'call the motorbike'], ['P', '4x4 beside you'], ['O', 'boat on the nearest water'], ['Heli', 'mouse heading · Space / C up, down'], ['Chute', 'Space opens · A / D steer · W dive · S brake']]],
   ['Interface', [['M', 'map · click a site to activate its mission, wheel to zoom'], ['J', 'mission briefing'], ['Esc', 'pause']]],
 ];
 // The same, for a touch screen.
 const TOUCH_GROUPS = [
   ['Movement', [['Left thumb', 'move: touch anywhere on the left'], ['Push out', 'past the ring to sprint'], ['▲', 'jump · vault · climb'], ['▼', 'crouch · again for prone · again to stand'], ['In water', '▼ dives · swim where you look · ▼ ▲ down, up']]],
-  ['Combat', [['Right thumb', 'look: drag anywhere on the right'], ['Fire', 'hold to fire, drag to aim · without the sights, at the white dot'], ['Detonate', 'sets off all the C4 planted'], ['Air support', 'in the drone: hold 2 s for mortars on the red circle, let go to cancel'], ['Explode · EMP', 'in the drone: set it off as a charge · cut the power at a generator close by'], ['Aim', 'aim down sights on / off'], ['Mark', 'aiming: your teammate holds on him'], ['Exec', 'he shoots · so does firing yourself · ✕ clears it'], ['Reload', 'reload'], ['Knife', 'shows when a takedown is on']]],
+  ['Combat', [['Right thumb', 'look: drag anywhere on the right'], ['Fire', 'hold to fire, drag to aim · without the sights, at the white dot'], ['Detonate', 'sets off all the C4 planted'], ['Air support', 'in the drone: hold 2 s for mortars on the red circle, let go to cancel'], ['Ambush', 'in the drone: hold 2 s to send three of BANDIT\'s men to the green circle'], ['Explode · EMP', 'in the drone: hold to set it off as a charge · cut the power at a generator close by'], ['Aim', 'aim down sights on / off'], ['Mark', 'aiming: your teammate holds on him'], ['Exec', 'he shoots · so does firing yourself · ✕ clears it'], ['Reload', 'reload'], ['Knife', 'shows when a takedown is on']]],
   ['Kit', [['Hotbar', 'tap a slot to switch'], ['Use', 'pick up · drive · hold to open'], ['Injured', 'tap or hold the red tag to apply a bandage'], ['Broken plate', 'tap or hold the orange tag to replace it'], ['Drag', 'behind a man: take him by the neck, then knock him out'], ['Grab', 'drag a body'], ['2×', 'MK18 magnifier in / out'], ['Nods / Drone', 'under the minimap'], ['G− G+', 'nods on: darker · brighter, hold to run on'], ['⋯', 'bike, 4x4, boat, helicopter, box, fire mode and the rest'], ['Box', 'hide under a crate: keep still when they look · fire or aim throws it off']]],
   ['Vehicles', [['Use', 'get in · get out'], ['Driving', 'left thumb: gas, reverse and steering · past the ring for full speed · ▲ brakes'], ['Helicopter', '▲ ▼ up, down · left thumb moves · right thumb turns'], ['Parachute', '▲ opens it · left thumb steers · push up to dive, pull down to brake']]],
   ['Interface', [['Minimap', 'tap for the map'], ['Map', 'tap a site to activate its mission, pinch to zoom, tap the map to close'], ['Objective', 'tap for the briefing'], ['II', 'pause']]],
@@ -388,6 +389,7 @@ class Game {
     this.wildlife = new Wildlife(this);
     this.mate = new Mate(this); // the other operator (never among the actors: nobody can see or hit him)
     this.bandit = new Friendlies(this); // the men of the two friendly posts (nor are they)
+    this.raid = new Raid(this); this.allies = [...this.bandit.men, ...this.raid.men]; // and three more, who come when they are called
     this.actors = [this.player, ...this.bots];
 
     this.input = new Input(r.domElement);
@@ -975,7 +977,7 @@ class Game {
   unseen() {
     const c = this.camera, F = this._uf || (this._uf = new THREE.Frustum()), S = this._us || (this._us = new THREE.Sphere(new THREE.Vector3(), 8)); c.updateMatrixWorld(); F.setFromProjectionMatrix((this._um || (this._um = new THREE.Matrix4())).multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
     const look = (b) => { const d = b.pos.distanceToSquared(c.position); S.center.copy(b.pos); S.center.y += 1; b.out = !F.intersectsSphere(S); b.unseen = b.alive && b.model.root.visible && d > 52 * 52 && (b.out || b.behind > 0.3) || b.alive && !(b.pos.x < 0 ? this.world.labSeen : this.world.deepSeen) && this.world.below(b.pos); return d; }; // (behind: for how long hidden by a hill or a wall, with room to spare: skyline.js)
-    for (const m of this.bandit.men) if (m.on) look(m); // (the friendly ones as well)
+    for (const m of this.allies) if (m.on) look(m); // (the friendly ones as well)
     for (const b of this.bots) {
       if (b.alive) b.diedAt = 0; else if (!b.diedAt) b.diedAt = this.time || 0.01;
       if (!b.model.root.visible) { b.unseen = false; continue; } // (asleep, or gone)
@@ -984,7 +986,7 @@ class Game {
       if (b.unseen && b.lamp && b.lamp.visible && d < 100 * 100) b.lamp.updateWorldMatrix(true, false); // (his torch still lights the ground)
     }
   }
-  hide(on) { const L = this._hid || (this._hid = []); if (on) { L.length = 0; for (const l of [this.bots, this.bandit.men]) for (const b of l) if (b.unseen && b.model.root.visible) { b.model.root.visible = false; L.push(b.model.root); } } else { for (const r of L) r.visible = true; L.length = 0; } }
+  hide(on) { const L = this._hid || (this._hid = []); if (on) { L.length = 0; for (const l of [this.bots, this.allies]) for (const b of l) if (b.unseen && b.model.root.visible) { b.model.root.visible = false; L.push(b.model.root); } } else { for (const r of L) r.visible = true; L.length = 0; } }
 
   // Point the sun's shadow at a place (sunshadow.js), and the player's own at the player.
   shadows(focus) {
@@ -1077,7 +1079,7 @@ class Game {
     this.player.update(dt, input);
       const bike = this.player.bike;
       if (bike && bike !== this.player.ride) bike.update(dt, null);
-      this.mate.update(dt); this.bandit.update(dt); this.campaign.update(dt); this.air.update(dt); this.world.rooms.update(dt, this); this.torches.update(dt);
+      this.mate.update(dt); this.bandit.update(dt); this.campaign.update(dt); this.air.update(dt); this.raid.update(dt); this.world.rooms.update(dt, this); this.torches.update(dt);
       this.wildlife.update(dt); this.mines.update(dt);
       this.loot.update(dt, this.player.pos);
       updateRounds(this, dt);

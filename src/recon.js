@@ -8,7 +8,7 @@ import { dress } from './surface.js';
 import { TOUCH } from './touch.js';
 import { buzz } from './haptics.js';
 import { fireWeapon } from './weapons.js';
-import { gridOf } from './airsupport.js';
+import { BOOM, gridOf } from './airsupport.js';
 import { Orbs } from './orbs.js';
 
 // A gloved right hand held out flat, palm up: the launch pad and landing pad for the drone.
@@ -93,6 +93,7 @@ export class Recon {
     this.heading = el('heading', this.compass);
     this.pips = []; this.tags = []; this.arcs = [];
     for (let i = 0; i < MARK_MAX; i++) { this.pips.push(el('pip', this.compass)); this.tags.push(el('mark', hud, '<i></i><span></span>')); }
+    this.ours = [0, 1, 2].map(() => el('mark ours', hud, '<i></i>'));
     // the drone feed picks out the generators of a base it is over (cut or shoot one: campaign.js)
     this.genTags = []; for (let i = 0; i < 12; i++) this.genTags.push(el('gentag', hud, '<b><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></b>'));
     this.ball = el('killball', hud, '<i></i>'); this.orbs = new Orbs(game, () => { const e = el('objorb', hud, '<i></i>'); hud.prepend(e); return e; });
@@ -219,7 +220,7 @@ export class Recon {
     // drone is let go (a fresh one can go up straight away). A fight that was already on when it took off
     // doesn't count, only one that starts, or a round that comes his way.
     if (dr.phase === 'fly' || dr.phase === 'return') {
-      const hot = this.combat(pl), cut = g.time - pl.attackedAt < 0.3 || (hot && !this.wasHot && !(g.time - this.boomAt < 45) && !g.air.active && !(g.mate && g.mate.amb)); // (nor one that the mortars he called in, or his last drone going off, have stirred up)
+      const hot = this.combat(pl), cut = g.time - pl.attackedAt < 0.3 || (hot && !this.wasHot && !(g.time - this.boomAt < 45) && !g.air.active && !g.raid.active && !(g.mate && g.mate.amb)); // (nor one that the mortars or the men he called in, or his last drone going off, have stirred up)
       this.wasHot = hot;
       if (cut) { this.cutFeed(); return input; }
       if (this.overheard(dt)) return input;
@@ -264,7 +265,7 @@ export class Recon {
   // the view has gone over to the drone: the operator's hands are on the controller now
   takeOff(pl) {
     const dr = this.drone;
-    dr.phase = 'fly'; dr.on = true; dr.up = this.g.time; this.camMix = 1; this.use = null; this.wasHot = this.combat(pl);
+    dr.phase = 'fly'; dr.on = true; this.boomK = 0; dr.up = this.g.time; this.camMix = 1; this.use = null; this.wasHot = this.combat(pl);
     dr.pitch = -0.2;
   }
   recall() {
@@ -341,7 +342,7 @@ export class Recon {
   putAway() {
     const dr = this.drone;
     if (this.hunter) { if (this.hunter.sky && !this.hunter.sky.fire) this.hunter.sky = null; this.hunter = null; } this.hearT = 0;
-    dr.phase = 'off'; dr.on = false; this.use = null; this.camMix = 0; this.openHand(this.g.player, false);
+    dr.phase = 'off'; dr.on = false; this.boomK = 0; this.use = null; this.camMix = 0; this.openHand(this.g.player, false);
     if (this.quad) this.quad.group.visible = false;
   }
   // Where the drone is drawn, once the operator's hands have been posed for the frame.
@@ -496,9 +497,10 @@ export class Recon {
     dr.pos.y = clamp(dr.pos.y, (g.world.below(dr.pos) ? g.world.heightAt(dr.pos.x, dr.pos.z) : g.world.topAt(dr.pos.x, dr.pos.z)) + 1.2, pl.pos.y + 70); // (in the station under the sea it is the sea that is over it)
     const rx = dr.pos.x - pl.pos.x, rz = dr.pos.z - pl.pos.z, r = Math.hypot(rx, rz);
     if (r > DRONE.range) { dr.pos.x = pl.pos.x + rx / r * DRONE.range; dr.pos.z = pl.pos.z + rz / r * DRONE.range; }
-    if (input.hit('KeyX')) { this.explode(); return; }
+    if (input.hit('KeyX')) { this.boomK = 1e-6; buzz(12); } else if (!input.down('KeyX')) this.boomK = 0;
+    if (this.boomK > 0 && (this.boomK += dt) >= BOOM) { this.explode(); return; }
     if (input.hit('KeyE')) this.emp();
-    g.air.aim(dt, input, dr); // (from where it is now, or the ring trails behind the crosshair)
+    const at = g.air.state === 'ready' || g.raid.state === 'ready' ? g.air.point(dr) : null; g.air.aim(dt, input, at); g.raid.aim(dt, input, at); // (from where it is now, or the ring trails behind the crosshair)
     // everyone the camera picks out, well into the picture and in the open, is boxed and marked
     dr.scan -= dt;
     if (dr.scan <= 0) {
@@ -581,6 +583,9 @@ export class Recon {
     }
     for (; gi < this.genTags.length; gi++) style(this.genTags[gi], 'display', 'none');
 
+    // BANDIT's men on their way in or at it (raid.js): boxed as the enemy is, in green, so nobody takes them for him
+    { const L = show && dr.on && g.raid ? g.raid.men : []; this.ours.forEach((tag, k) => { const b = L[k]; let vis = !!b && b.on; if (vis) { _v.set(b.pos.x, b.pos.y + 1, b.pos.z).project(cam); vis = _v.z < 1 && Math.abs(_v.x) < 1.05 && Math.abs(_v.y) < 1.05; } style(tag, 'display', vis ? 'block' : 'none'); if (!vis) return; const sc = clamp(H * 1.8 / (b.pos.distanceTo(cam.position) * 2 * Math.tan(cam.fov * Math.PI / 360)) / 44, 0.6, 3); style(tag, 'transform', `translate3d(${((_v.x * 0.5 + 0.5) * W).toFixed(1)}px,${((-_v.y * 0.5 + 0.5) * H).toFixed(1)}px,0) scale(${sc.toFixed(2)})`); }); }
+
     // the man marked for the teammate: a small red sphere over his head
     { const m = show && g.mate && g.mate.held, vis = !!m && (m.b.eye(_o), _o.y += 0.42, this.onScreen(_o, cam)); style(this.ball, 'display', vis ? 'block' : 'none');
       if (vis) { // as big as a thing of 20 cm would look there: small on a man far off, never quite gone
@@ -621,7 +626,7 @@ export class Recon {
       + item('F', 'FRAG', pl.grenades > 0, String(pl.grenades))
       + item('N', 'DRONE', true, ''));
     if (!dr.on && feed) html(this.uiText, 'AUTOPILOT RETURNING TO OPERATOR');
-    if (dr.on) { const gn = this.empAt; html(this.uiText, TOUCH ? '' : `<b>X</b> EXPLODE &nbsp;&nbsp; <b>E</b> EMP${gn && gn.poi.power !== false ? ' &middot; GENERATOR IN RANGE' : ''}`); }
+    if (dr.on) { const gn = this.empAt; html(this.uiText, TOUCH ? '' : `<b>Hold X</b> EXPLODE &nbsp;&nbsp; <b>E</b> EMP${gn && gn.poi.power !== false ? ' &middot; GENERATOR IN RANGE' : ''}`); }
   }
 
   // the live read-outs on the drone feed

@@ -23,7 +23,7 @@ export class Skyline {
     M.render = (...a) => { me.back(); draw.apply(M, a); };
   }
   // nothing known: all of it is drawn
-  open() { this.ready = false; for (const L of [this.g.bots, this.g.bandit.men]) for (const b of L) b.behind = 0; this.g.world.horizon.eye = null; for (const m of this.g.world.sea) m.geometry.setDrawRange(0, m.userData.whole); }
+  open() { this.ready = false; for (const L of [this.g.bots, this.g.allies]) for (const b of L) b.behind = 0; this.g.world.horizon.eye = null; for (const m of this.g.world.sea) m.geometry.setDrawRange(0, m.userData.whole); }
   back() { for (const o of this.off) o.visible = true; this.off.length = 0; }
 
   // the arc of directions a rectangle on the ground covers, seen from the eye, and how far off it is; false if he is in it
@@ -139,7 +139,7 @@ export class Skyline {
       if (!all && b.out) { if (b.model.root.visible) put.push(b.model.root); } else if (!lit) thing(b.model.root, p, 1.3, 2.3);
     }; // (the light of his torch is drawn apart: torch.js)
     for (const b of g.bots) man(b);
-    for (const m of g.bandit.men) if (m.on) man(m);
+    for (const m of g.allies) if (m.on) man(m);
     if (!(g.tod && g.tod.night)) for (const v of g.campaign.vehicles) if (v.car && !v.dead && v !== g.player.ride && v.mesh) thing(v.mesh.root, v.pos, 3.4, 3.4);
   }
   // Every piece of the island measured behind the loading screen, not as he first comes near it

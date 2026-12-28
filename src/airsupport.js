@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { TOUCH } from './touch.js';
 import { buzz } from './haptics.js';
 
+export const BOOM = 0.5; // seconds the button is held before the drone goes off (recon.js): a touch by mistake does nothing
 const HOLD = 2, RADIUS = 26, FLIGHT = 15, FIRE = 11, SHELLS = 30, RELOAD = 10, SEE = 300;
 const SAFE = RADIUS + 14;  // nearer to himself than this it is not fired
 const CLOSE = 120;         // nearer than this it is called danger close
@@ -15,10 +16,10 @@ const through = (c) => c.kind === 'tree' || c.kind === 'fence'; // (what a shell
 // the grid reference of a place, as on the drone's feed: metres east and north
 export const gridOf = (x, z) => `KS ${String(Math.round(x + 5000)).padStart(5, '0')} ${String(Math.round(5000 - z)).padStart(5, '0')}`;
 
-// a red disc that lies on the ground. k: how much of it is filled in, from the middle out (below nought: its edge alone)
-class Zone {
-  constructor(g) {
-    this.g = g; const n = 1 + RINGS * (SEGS + 1), p = new Float32Array(n * 3), r = new Float32Array(n), ix = [];
+// a disc that lies on the ground, red for mortars. k: how much of it is filled in, from the middle out (below nought: its edge alone)
+export class Zone {
+  constructor(g, rgb = [1, 0.07, 0.03]) {
+    this.g = g; this.rgb = rgb; const n = 1 + RINGS * (SEGS + 1), p = new Float32Array(n * 3), r = new Float32Array(n), ix = [];
     for (let i = 0; i < RINGS; i++) for (let s = 0; s <= SEGS; s++) r[1 + i * (SEGS + 1) + s] = (i + 1) / RINGS;
     for (let s = 0; s < SEGS; s++) { ix.push(0, 2 + s, 1 + s); for (let i = 0; i < RINGS - 1; i++) { const a = 1 + i * (SEGS + 1) + s, b = a + SEGS + 1; ix.push(a, a + 1, b, a + 1, b + 1, b); } }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', (this.pos = new THREE.BufferAttribute(p, 3).setUsage(THREE.DynamicDrawUsage))); geo.setAttribute('r', new THREE.BufferAttribute(r, 1)); geo.setIndex(ix);
@@ -42,7 +43,7 @@ class Zone {
     P.needsUpdate = true;
   }
   // over: drawn over everything, as the feed's own overlay; seen with his own eyes it lies on the ground
-  show(on, k = 0, a = 1, over = true) { this.m.visible = on; this.u.k.value = k; this.u.a.value = a; this.m.material.depthTest = !over; const o = this.g.optic; if (o && o !== 'off') this.u.c.value.setRGB(1, 1, 1); else this.u.c.value.setRGB(1, 0.07, 0.03); } // (red would be all but black through night vision)
+  show(on, k = 0, a = 1, over = true) { this.m.visible = on; this.u.k.value = k; this.u.a.value = a; this.m.material.depthTest = !over; const o = this.g.optic; if (o && o !== 'off') this.u.c.value.setRGB(1, 1, 1); else this.u.c.value.setRGB(...this.rgb); } // (red would be all but black through night vision)
 }
 
 export class AirSupport {
@@ -57,14 +58,17 @@ export class AirSupport {
   get active() { return this.state !== 'ready' && this.state !== 'reload'; }
 
   // ---- the drone's crosshair (recon.js, every frame it is flown) ----
-  aim(dt, input, dr) {
-    const g = this.g, W = g.world; if (this.state !== 'ready') { this.hold = 0; this.held = false; return; }
-    _d.set(-Math.sin(dr.yaw) * Math.cos(dr.pitch), Math.sin(dr.pitch), -Math.cos(dr.yaw) * Math.cos(dr.pitch));
-    const h = g.physics.raycast(dr.pos, _d, SEE, through); this.spot = null;
-    if (h) { const p = h.point.clone(), lv = W.waterLevel(p.x, p.z, p.y); if (p.y < lv && dr.pos.y > lv && _d.y < 0) p.copy(dr.pos).addScaledVector(_d, (lv - dr.pos.y) / _d.y); this.spot = this.middle(p, dr); }
+  // the middle of the ring for where it points; null where that is nowhere
+  point(dr) {
+    const g = this.g, W = g.world; _d.set(-Math.sin(dr.yaw) * Math.cos(dr.pitch), Math.sin(dr.pitch), -Math.cos(dr.yaw) * Math.cos(dr.pitch));
+    const h = g.physics.raycast(dr.pos, _d, SEE, through); if (!h) return null;
+    const p = h.point.clone(), lv = W.waterLevel(p.x, p.z, p.y); if (p.y < lv && dr.pos.y > lv && _d.y < 0) p.copy(dr.pos).addScaledVector(_d, (lv - dr.pos.y) / _d.y); return this.middle(p, dr);
+  }
+  aim(dt, input, at) {
+    const g = this.g, W = g.world; if (this.state !== 'ready') { this.hold = 0; this.held = false; return; } this.spot = at;
     this.near = !!this.spot && Math.hypot(this.spot.x - g.player.pos.x, this.spot.z - g.player.pos.z) < SAFE;
-    this.own = !!this.spot && !!W.friendly(this.spot.x, this.spot.z, RADIUS + 14); // (nor on BANDIT's own posts)
-    const on = input.down('KeyG') && !!this.spot && !this.near && !this.own; if (on && !this.held) buzz(12);
+    this.own = !!this.spot && (!!W.friendly(this.spot.x, this.spot.z, RADIUS + 14) || g.raid.by(this.spot, RADIUS + 14)); // (nor on BANDIT's own posts, or those of them he has sent in: raid.js)
+    const on = input.down('KeyG') && !!this.spot && !this.near && !this.own && g.raid.state !== 'call' && !g.raid.held; if (on && !this.held) buzz(12);
     this.held = on; this.hold = on ? this.hold + dt : 0; // (let go before it is sent, and it is off)
     if (this.hold >= HOLD) this.request(this.spot);
   }
@@ -139,9 +143,9 @@ export class AirSupport {
     const left = Math.ceil(this.due - this.t), txt = S === 'flight' ? `Rounds inbound <b>0:${String(Math.max(0, left)).padStart(2, '0')}</b>` : S === 'fire' ? 'Rounds impacting' : '';
     if (txt !== this.txt) { this.txt = txt; this.el.innerHTML = txt; this.el.style.display = txt ? 'block' : 'none'; }
     // under the crosshair: how far the request has got
-    const sent = S === 'call' && g.time - this.sentAt < 1.6, line = !fly ? '' : sent ? 'Request sent' : S !== 'ready' ? '' : k > 0 ? 'Requesting air support · keep holding' : this.near ? 'Air support: too close to you' : this.own ? 'Air support: friendly forces there' : !TOUCH && this.spot ? 'Hold G for air support' : '';
-    const sig = line + (k > 0 ? k.toFixed(2) : sent ? 'x' : ''); if (sig === this.sig) return; this.sig = sig;
-    this.ui.style.display = line ? 'block' : 'none'; this.ui.classList.toggle('on', k > 0 || sent); this.ui.firstChild.textContent = line; this.ui.querySelector('i').style.width = `${sent ? 100 : k * 100}%`;
+    const sent = S === 'call' && g.time - this.sentAt < 1.6, boom = g.recon.boomK / BOOM, line = !fly ? '' : boom > 0 ? 'Setting off the drone · keep holding' : sent ? 'Request sent' : S !== 'ready' || g.raid.hold > 0 || g.raid.state === 'call' ? '' : k > 0 ? 'Requesting air support · keep holding' : this.near ? 'Air support: too close to you' : this.own ? g.raid.active ? '' : 'Air support: friendly forces there' : !TOUCH && this.spot ? 'Hold G for air support' : '';
+    const sig = line + (boom > 0 ? boom.toFixed(2) : k > 0 ? k.toFixed(2) : sent ? 'x' : ''); if (sig === this.sig) return; this.sig = sig;
+    this.ui.style.display = line ? 'block' : 'none'; this.ui.classList.toggle('on', boom > 0 || k > 0 || sent); this.ui.firstChild.textContent = line; this.ui.querySelector('i').style.width = `${boom > 0 ? boom * 100 : sent ? 100 : k * 100}%`;
   }
   // for the button (touch.js): what it says, how full its ring is, whether it can be used
   button() {

@@ -198,6 +198,7 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font
 /* on the thing an objective is about (orbs.js) */
 .objorb { position: absolute; left: 0; top: 0; display: none; pointer-events: none; }
 .objorb i { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; border-radius: 50%; background: radial-gradient(circle at 36% 32%, #ffd9a0 0%, #ff9a1f 38%, #ff8400 70%, #d96400 100%); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), 0 0 9px 3px rgba(255, 132, 0, 0.5); }
+.mark.ours i, .mark.ours i::before, .mark.ours i::after { border-color: #5fe08c; box-shadow: 0 0 2.5px rgba(70, 220, 120, 0.9); } .mark.ours i::before, .mark.ours i::after { background: #5fe08c; }
 .mark span { display: none; } /* no range under the box */
 /* who is about to see you */
 .detect { position: absolute; left: 50%; top: 50%; } .detect .d { position: absolute; left: -150px; top: -150px; width: 300px; height: 300px; opacity: 0; }
@@ -446,18 +447,23 @@ html.touch #app { touch-action: none; }
 /* flying the drone: air support, held for two seconds, a ring closing round it meanwhile */
 #touch .t-air { right: calc(114px + var(--sr)); bottom: 162px; width: 86px; height: 86px; display: none; --bc: rgba(255, 120, 100, 0.75); color: #fff; }
 #touch .t-air span { width: 70px; text-align: center; font-size: 11.5px; line-height: 1.25; letter-spacing: 1.2px; }
-#touch .t-air::before { content: ''; position: absolute; inset: -6px; border-radius: 50%; background: conic-gradient(#ff3a22 var(--k, 0deg), transparent 0); -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); mask: radial-gradient(closest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); }
+#touch .t-air::before, #touch .t-raid::before, #touch .t-boom::before { content: ''; position: absolute; inset: -6px; border-radius: 50%; background: conic-gradient(var(--ring, #ff3a22) var(--k, 0deg), transparent 0); -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); mask: radial-gradient(closest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); }
 #touch.drone:not(.away) .tb.t-air { display: flex; } #touch .t-air.off { --o: 0.45; --bc: rgba(255, 120, 100, 0.34); color: rgba(255, 255, 255, 0.45); }
-/* and itself: set off as a charge, or a pulse that stops a generator (lit when one is in reach) */
-#touch .t-boom { right: calc(112px + var(--sr)); bottom: 84px; width: 68px; height: 68px; display: none; background: rgba(196, 34, 22, 0.6); --bc: rgba(255, 150, 134, 0.85); color: #fff; } #touch .t-boom span { font-size: 10.5px; letter-spacing: 0.7px; font-weight: 700; } #touch .t-boom.dn { background: #ff3a22; --bc: #fff; }
+/* three of BANDIT's men, the same way */
+#touch .t-raid { right: calc(190px + var(--sr)); bottom: 82px; width: 76px; height: 76px; display: none; --bc: rgba(120, 214, 150, 0.8); --ring: #5fe08c; color: #fff; } #touch .t-raid span { width: 66px; text-align: center; font-size: 11px; line-height: 1.2; letter-spacing: 1px; }
+#touch.drone:not(.away) .tb.t-raid { display: flex; } #touch .t-raid.off { --o: 0.45; --bc: rgba(120, 214, 150, 0.34); color: rgba(255, 255, 255, 0.45); } #touch .t-raid.dn:not(.off) { background: rgba(38, 120, 66, 0.55); --bc: #8fe8ac; }
+/* and itself: held for half a second, set off as a charge, or a pulse that stops a generator (lit when one is in reach) */
+#touch .t-boom { right: calc(112px + var(--sr)); bottom: 84px; width: 68px; height: 68px; display: none; background: rgba(196, 34, 22, 0.6); --bc: rgba(255, 150, 134, 0.85); color: #fff; } #touch .t-boom span { font-size: 10.5px; letter-spacing: 0.7px; font-weight: 700; } #touch .t-boom { --ring: #fff; } #touch .t-boom.dn { background: rgba(226, 48, 30, 0.85); --bc: rgba(255, 255, 255, 0.5); }
 #touch .t-emp { right: calc(212px + var(--sr)); bottom: 172px; width: 66px; height: 66px; display: none; background: rgba(40, 120, 190, 0.6); --bc: rgba(160, 216, 255, 0.9); color: #fff; } #touch .t-emp span { font-size: 13px; letter-spacing: 1.2px; font-weight: 700; } #touch .t-emp.off { --o: 0.5; background: rgba(12, 15, 14, 0.3); --bc: rgba(160, 216, 255, 0.4); }
 #touch.drone:not(.away) .tb.t-boom, #touch.drone:not(.away) .tb.t-emp { display: flex; }
 #touch .t-air.dn:not(.off) { background: rgba(196, 34, 22, 0.55); --bc: #ff8a78; }
 .droneui .air { position: absolute; left: 50%; top: 50%; margin: 50px 0 0 -160px; width: 320px; text-align: center; display: none; } .droneui .air b { display: none; width: 150px; height: 4px; margin: 5px auto 0; background: rgba(0, 0, 0, 0.5); }
 .droneui .air.on b { display: block; } .droneui .air b i { display: block; height: 100%; background: #ff3a22; } .droneui .air.on span { color: #ffb0a4; }
 #toasts { width: max-content; max-width: 84vw; } /* (a radio call on one line) */
-/* the shells on their way: a quiet countdown under the messages */
-#fires { position: absolute; left: 50%; top: 84px; transform: translateX(-50%); display: none; padding: 3px 10px; background: rgba(10, 12, 11, 0.6); color: rgba(230, 232, 225, 0.85); font-size: 12px; letter-spacing: 0.8px; white-space: nowrap; zoom: var(--ui, 1); } #fires b { margin-left: 5px; color: #ff9484; font-variant-numeric: tabular-nums; }
+.droneui .air.raid { margin-top: 84px; } .droneui .air.raid.on { margin-top: 50px; } .droneui .air.raid b i { background: #5fe08c; } .droneui .air.raid.on span { color: #b6f0c8; }
+/* the shells on their way, and the men: a quiet countdown under the messages */
+#raidline { margin-top: 26px; } #raidline b { color: #9fe8b6 !important; }
+#fires, #raidline { position: absolute; left: 50%; top: 84px; transform: translateX(-50%); display: none; padding: 3px 10px; background: rgba(10, 12, 11, 0.6); color: rgba(230, 232, 225, 0.85); font-size: 12px; letter-spacing: 0.8px; white-space: nowrap; zoom: var(--ui, 1); } #fires b, #raidline b { margin-left: 5px; color: #ff9484; font-variant-numeric: tabular-nums; }
 /* C4 planted: the one big red button, whatever he is doing */
 #touch .t-deto { right: calc(182px + var(--sr)); bottom: 84px; width: 112px; height: 68px; border-radius: 34px; display: none; background: rgba(196, 34, 22, 0.72); box-shadow: inset 0 0 0 2px var(--bc); --bc: rgba(255, 150, 134, 0.85); color: #fff; }
 #touch .t-deto span { font-size: 15px; letter-spacing: 1.2px; font-weight: 700; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }

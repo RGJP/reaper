@@ -529,7 +529,7 @@ export class Campaign {
       g.effects.bloodPool(victim.pos, y, n); if (killer && killer.mate) g.effects.poolList[g.effects.poolList.length - 1].seen = true;
     }
     if (killer && killer.isPlayer) this.save.kills++;
-    victim.group.wipedAt = g.time; if (g.bandit) g.bandit.killed(victim, killer);
+    victim.group.wipedAt = g.time; if (g.bandit) { g.bandit.killed(victim, killer); g.raid.killed(victim, killer); }
     for (const b of this.bases) if (b.commander === victim) { const t = b.tasks.find((x) => x.kind === 'boss'); if (t) this.finish(t); }
     // in a fight, the men nearby shout it out
     if (victim.group.hot) { let near = null, nd = 30; for (const b of g.bots) { if (!b.alive || b.group !== victim.group) continue; const d = b.pos.distanceTo(victim.pos); if (d < nd) { nd = d; near = b; } } if (near) near.shout(['Man down!', `${victim.callsign} is down!`, "He's down! Man down!"], true); }
@@ -669,7 +669,7 @@ export class Campaign {
         if (!gr.base || !gr.base.cleared) this.muster(s);
       }
     }
-    this.response.due = null; if (g.bandit) g.bandit.reset();
+    this.response.due = null; if (g.bandit) { g.bandit.reset(); g.raid.reset(); }
     if (this.traffic) for (const v of this.traffic.list) this.traffic.reset(v);
     if (this.seas) this.seas.reset();
     this.tokens.clear();

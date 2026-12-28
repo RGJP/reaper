@@ -77,7 +77,8 @@ const MANUAL = [
     ['fly a drone over a base. Every enemy it sees is marked for you', 'Drone button', 'N'],
     ['bring the drone back. You lose its picture as soon as a fight starts', 'RECALL', 'N'],
     ['call mortars on the drone’s red circle, and let go early to call it off', 'Hold AIR SUPPORT', 'Hold G'],
-    ['set the drone off like a big charge, right where it is', 'EXPLODE', 'X'],
+    ['send three of BANDIT’s soldiers to attack the drone’s green circle for half a minute', 'Hold AMBUSH', 'Hold T'],
+    ['set the drone off like a big charge, right where it is', 'Hold EXPLODE', 'Hold X'],
     ['cut a base’s power without blowing the generator: fly close to one', 'EMP', 'E'],
   ]],
   ['Getting around', [

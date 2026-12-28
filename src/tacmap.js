@@ -257,7 +257,7 @@ export class TacMap {
       const ax = -Math.sin(yaw), ay = -Math.cos(yaw); ctx.globalAlpha = a * 0.6; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(x, y, R + (full ? 1.2 : 0.8), 0, 7); ctx.fill(); ctx.globalAlpha = a; ctx.fillStyle = col;
       ctx.beginPath(); ctx.moveTo(x + ax * (R + Q), y + ay * (R + Q)); ctx.lineTo(x - ay * R, y + ax * R); ctx.lineTo(x + ay * R, y - ax * R); ctx.closePath(); ctx.fill(); ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
     };
-    if (g.bandit && g.bandit.here) for (const m of g.bandit.men) if (m.on) man(X(m.pos.x), Y(m.pos.z), m.yaw, '#5fe08c');
+    if (g.allies) for (const m of g.allies) if (m.on) man(X(m.pos.x), Y(m.pos.z), m.yaw, '#5fe08c');
     if (g.mate && g.mate.on && !g.player.riding) man(X(g.mate.pos.x), Y(g.mate.pos.z), g.mate.yaw, '#8fe0c8');
     // marked enemies stay on the map until they are dead. Steady red: going about his business. Yellow: investigating
     // something. Red and slowly flashing: alerted, in the fight.
