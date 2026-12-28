@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32 } from './util.js';
 import { PHONE, detail } from './perf.js';
-import { LAY, SURF_GLSL, fetchNative, native, surfUniforms } from './surface.js';
+import { LAY, RIME, RIME_GLSL, SURF_GLSL, fetchNative, native, surfUniforms } from './surface.js';
 import { fetchImage, file } from './files.js';
 
 // ---------------- textures ----------------
@@ -204,7 +204,7 @@ export function leafMaterial(distant = false) {
   const time = { value: 0 };
   m.userData.time = time;
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = time; surfUniforms(sh);
+    sh.uniforms.uTime = time; sh.uniforms.uRime = RIME; surfUniforms(sh);
     sh.vertexShader = 'attribute float leaf; varying float vLeaf; varying vec2 vBk; uniform float uTime;\n' + GUST_GLSL + sh.vertexShader
       .replace('#include <color_vertex>', `#include <color_vertex>
         vLeaf = leaf; vBk = vec2((abs(normal.x) > abs(normal.z) ? position.z : position.x) * 1.1, position.y * 0.55);
@@ -220,7 +220,7 @@ export function leafMaterial(distant = false) {
         float sc = length(instanceMatrix[0].xyz); vec3 lw = transpose(mat3(instanceMatrix)) * vec3(WIND.x, 0.0, WIND.y) / max(1e-4, sc * sc);
         transformed.xz += lw.xz * gs * leaf * 0.022 * position.y * (1.0 + 0.25 * sin(uTime * 4.0 + instanceMatrix[3].x));
         #endif`);
-    sh.fragmentShader = 'varying float vLeaf; varying vec2 vBk;\n' + SURF_GLSL + sh.fragmentShader
+    sh.fragmentShader = 'varying float vLeaf; varying vec2 vBk; uniform float uRime;\n' + SURF_GLSL + sh.fragmentShader
       // sun through the leaves: looking toward it, a crown glows a warm green at its edges and thin parts
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         #if NUM_DIR_LIGHTS > 0
@@ -232,7 +232,7 @@ export function leafMaterial(distant = false) {
         vec2 px = vMapUv * vec2(textureSize(map, 0)), ddx = dFdx(px), ddy = dFdy(px); tx.a *= 1.0 + 0.16 * max(0.0, 0.5 * log2(max(dot(ddx, ddx), dot(ddy, ddy))));
         ${distant ? 'vec3 br = vec3(0.0); diffuseColor.rgb *= tx.rgb * 2.7; diffuseColor.a *= tx.a; // (a picture is all leaf)' : `vec3 bk = surfC(vBk, ${BARK_L}), br = surfR(vBk, ${BARK_L});
         diffuseColor.rgb *= mix(bk, tx.rgb * 2.7, vLeaf); diffuseColor.a *= mix(1.0, tx.a, vLeaf);`}
-`)
+        ${RIME_GLSL}`)
       .replace('#include <alphatest_fragment>', `#include <alphatest_fragment>
         ${thin('mix(1.0, smoothstep(1.3, 2.2, vViewPosition.z), vLeaf)')} // leaves right in front of the eye melt away`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(normal + (vec3(1.0, 0.0, 0.0) * br.x + mat3(viewMatrix) * vec3(0.0, 1.0, 0.0) * br.y) * 1.4 * (1.0 - vLeaf));')

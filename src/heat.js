@@ -1,5 +1,5 @@
 // What a thermal sight shows as hot besides the men (body.js): vehicles with their engines running, a running generator's engine bay and its
-// exhaust stack, every lit floodlight head, ceiling tube and bulb. Each is a shape drawn over the thing,
+// exhaust stack, the pump and the light carts at the pit, every lit floodlight head, ceiling tube and bulb. Each is a shape drawn over the thing,
 // seen only through the thermal sight, white-hot while it runs and cooling off once it stops (power cut,
 // shot out, blown up). Not tone-mapped, so it reads at full white whatever the exposure.
 import * as THREE from 'three';
@@ -71,6 +71,12 @@ export class Heat {
       grp.position.set(gn.x, gn.y, gn.z); grp.rotation.y = gn.yaw || 0; this.group.add(grp);
       this.items.push({ kind: 'gen', gn, obj: grp, m, k: 1 });
     }
+    // the pit's pump and the engines of its light carts: the block or the hood over it, and the exhaust (pitparts.js, pitworks.js)
+    for (const mo of (W.mine && W.mine.motors) || []) {
+      const grp = new THREE.Group(), m = mat(), [w, h, l, y, z, ex, ey, ez, eh] = mo.light ? [1.2, 0.9, 1.7, 0.23, 1.22, 0.35, 0.82, 1.8, 0.32] : [0.66, 0.59, 0.99, -0.05, 0.42, 0.2, 0.45, 0.25, 0.47];
+      const block = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), m); block.position.set(0, y, z); const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, eh, 10), m); pipe.position.set(ex, ey, ez); grp.add(block, pipe);
+      grp.position.set(mo.x, mo.y, mo.z); grp.rotation.y = mo.yaw || 0; this.group.add(grp); this.items.push({ kind: 'motor', mo, obj: grp, m, k: W.mine.turns(mo) ? 1 : 0 });
+    }
     { const o = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), running(1)); o.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(72).fill(1), 3)); o.visible = false; this.group.add(o); } // (so that its shader is made while the game loads)
     // the lights: a floodlight's head, a ceiling tube, a bulb. There are hundreds on the island, so all the boxes are one
     // draw and all the bulbs another, each light with a place and a warmth of its own.
@@ -112,6 +118,7 @@ export class Heat {
         const gn = it.gn; if (gn.dead) { it.obj.visible = false; continue; }
         want = gn.poi.power === false ? 0 : 1;
         it.k += (want - it.k) * Math.min(1, step / (want ? 4 : COOL) * 3); // warms in seconds, cools over a minute or so
+      } else if (it.kind === 'motor') { want = g.world.mine.turns(it.mo) ? 1 : 0; it.k += (want - it.k) * Math.min(1, step / (want ? 4 : COOL) * 3);
       } else if (it.kind === 'hulk') { const c = 0.12 + 0.88 * (1 - (g.time - it.h.at) / BURNT) ** 1.5; it.m.color.setRGB(c, c, c); continue; }
       else {
         want = this.lit(it.f) ? 1 : 0; it.k += (want - it.k) * Math.min(1, step * 0.6); if (Math.abs(it.k - want) < 0.002) it.k = want;

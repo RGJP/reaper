@@ -28,7 +28,7 @@ function pictures(label, parts) {
 
 export function buildQuarry(k) {
   const { W, p, base, box, solid, round, put, lamp, post, loot, chest, bags, house, parked, paints, target, y0, f0 } = k, ph = W.physics, X = p.x, Z = p.z;
-  const motors = [], flood = (x, z, yaw, ly = 0) => { if (ly) motors.push({ x: X + x, y: y0 + ly + 0.7, z: Z + z, light: true }); put(ly ? M.lightCart() : P.floodlight(7), x, z, yaw, ly); solid(x, z, ly ? 0.36 : 0.6, ly ? 6 : 7, ly ? 0.36 : 0.6, ly); if (ly) for (const q of [0.75, 1.65]) solid(x + Math.sin(yaw) * q, z + Math.cos(yaw) * q, 1.15, 1.4, 1.15, ly); lamp(x, z, yaw, ly + (ly ? 6 : 7)); };
+  const motors = [], flood = (x, z, yaw, ly = 0) => { if (ly) motors.push({ x: X + x, y: y0 + ly + 0.7, z: Z + z, yaw, light: true }); put(ly ? M.lightCart() : P.floodlight(7), x, z, yaw, ly); solid(x, z, ly ? 0.36 : 0.6, ly ? 6 : 7, ly ? 0.36 : 0.6, ly); if (ly) for (const q of [0.75, 1.65]) solid(x + Math.sin(yaw) * q, z + Math.cos(yaw) * q, 1.15, 1.4, 1.15, ly); lamp(x, z, yaw, ly + (ly ? 6 : 7)); };
   const inward = (x, z) => face(-x, -z), thing = (g, x, z, w, h, d, yaw = 0, ly = 0) => { put(g, x, z, yaw, ly); const t = Math.abs(Math.sin(yaw)) > 0.5; return solid(x, z, t ? d : w, h, t ? w : d, ly); };
 
   // ---- the rim: the site office with the foreman in it, the men's quarters, the changing house, the explosives store, the power ----
@@ -128,6 +128,7 @@ export class Blasting {
   // how much of its usual way a quiet noise made at p still carries
   hush(p) { return this.running && this.crusher.distanceTo(p) < 22 ? 0.45 : this.motor(p, 7) ? 0.65 : 1; }
   // the nearest small engine that is running, no further than r: the pump always, the light carts by night while there is power
+  turns(m) { return this.running && (!m.light || this.dark); } // is its engine going (heat.js)
   motor(p, r) { let best = null; for (const m of this.motors) { if (m.light && !(this.dark && this.running)) continue; const d = Math.hypot(m.x - p.x, m.y - p.y, m.z - p.z); if (d < r) { r = d; best = m; } } return best; }
   // it is heard and seen: the drum turns, dust stands over the hopper
   grind(dt, g, d) {

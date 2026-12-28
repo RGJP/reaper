@@ -11,7 +11,7 @@ import { painted, vertexMat, fineMat, roomLit } from './merge.js';
 import { buildBase } from './bases.js';
 import { AT, DECK, HARBOUR, QUAY, SHORE, builtOver, dredge, inBerth, inTunnel, shoreline, walled, yard } from './harbour.js';
 import { OWN_AT, OWN_GLSL, WORLD_AT } from './carry.js';
-import { ANY_GLSL, cloudMap, moonMap, noiseMap, rockMaterial, surfUniforms, SURF_GLSL, LAY } from './surface.js';
+import { ANY_GLSL, COLD, cloudMap, moonMap, noiseMap, rockMaterial, surfUniforms, SURF_GLSL, LAY } from './surface.js';
 import { SURF, SURF_MEAN } from './surfdata.js';
 import { ROCKS } from './rockdata.js';
 import { dressHouse } from './facade.js';
@@ -862,9 +862,9 @@ export class World {
       sh.uniforms.uDive = this.uDive;
       // The two things that lie thickest here (grass, leaves, soil, sand, snow), the higher parts of one showing
       // through the other along a ragged edge; rock on the steep parts, seen from the side so it never stretches.
-      sh.uniforms.uNoise = { value: noiseMap }; sh.uniforms.uTime = this.skyUniforms.uTime; surfUniforms(sh);
+      sh.uniforms.uNoise = { value: noiseMap }; sh.uniforms.uTime = this.skyUniforms.uTime; sh.uniforms.uCold = COLD; surfUniforms(sh);
       sh.vertexShader = 'attribute vec4 lie; varying mediump vec4 vLie;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLie = lie;');
-      sh.fragmentShader = 'uniform sampler2D uNoise; uniform float uTime; uniform vec4 uDive; varying mediump vec4 vLie;\n' + OWN_GLSL + GUST_GLSL + SURF_GLSL + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      sh.fragmentShader = 'uniform sampler2D uNoise; uniform float uTime, uCold; uniform vec4 uDive; varying mediump vec4 vLie;\n' + OWN_GLSL + GUST_GLSL + SURF_GLSL + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
         ${OWN_AT('vOp', 'vOn')}
         vec3 patch3 = texture2D(uNoise, vOp.xz * 0.043).rgb; float broad = texture2D(uNoise, vOp.xz * 0.0113).r;
         // the thickest (A) and the next (B): how much of it, and which scan. (Kept out of an array: picking from one by number is slow.)
@@ -897,7 +897,7 @@ export class World {
           // in the mountains the snow holds on every ledge and the bare rock breaks through dark between
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.1, 0.092, 0.085), bare * snowy);
         }
-        diffuseColor.rgb *= gc * (0.86 + broad * 0.32);
+        diffuseColor.rgb *= gc * (0.86 + broad * 0.32) * (1.0 - uCold * snowy);
         float gw = w0 * (1.0 - steep); if (gw > 0.0) diffuseColor.rgb *= 1.0 + 0.17 * gust(vOp.xz, uTime) * gw; // gusts rolling over the grassland, the blades showing their pale side
         if (uDive.x > 0.0) { // light gathered by the waves into a net that plays over the bottom
           float dp = uDive.y - vOp.y, na = texture2D(uNoise, vOp.xz * 0.075 + uDive.w * 0.011).r - texture2D(uNoise, vOp.zx * 0.083 - uDive.w * 0.013).r, nb = texture2D(uNoise, vOp.zx * 0.14 + uDive.w * 0.016).r - texture2D(uNoise, vOp.xz * 0.15 - uDive.w * 0.014).r;

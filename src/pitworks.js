@@ -98,7 +98,7 @@ export function buildWorks({ W, X, Z, y0, put, solid, post, wall, shots, belt })
   for (const [x, z, t, y] of [[2.4, -7.0, 0, LOW], [8.7, -3.6, 1, LOW], [-9.4, -7.2, 2, LOW], [...spot(56.6, -0.26), 1, floor(0)], [...spot(53.2, 1.85), 0, floor(0)], [...spot(39.2, 1.72), 0, floor(1)], [...spot(38.9, -1.62), 0, floor(1)]]) { put(t === 2 ? K.cableReel() : P.barrier(), x, z, t === 1 ? N / 2 : 0, y); if (t === 2) solid(x, z, 1.15, 1.7, 1.7, y); else solid(x, z, t ? 0.6 : 2.4, 0.95, t ? 2.4 : 0.6, y); }
   { const fx = 12.4, fz = 14.2; W.tag(() => W.campfire(X + fx, Z + fz)); for (const a of [1.45, 3.54]) { const x = Math.cos(a) * 1.75, z = Math.sin(a) * 1.75; post(fx + x, fz + z, Math.atan2(x, z), 'guard', LOW); } }
 
-  { const b = new Belt(W, X, Z, y0, belt), [wx, wz] = spot(EDGE[0] - 6, (wall[0] + wall[1]) / 2); b.fall = new Tumble(W, X + wx, Z + wz); b.box = firing; b.pump = { x: X - 10.4, y: y0 + LOW + 0.6, z: Z + 7.4 }; return b; }
+  { const b = new Belt(W, X, Z, y0, belt), [wx, wz] = spot(EDGE[0] - 6, (wall[0] + wall[1]) / 2); b.fall = new Tumble(W, X + wx, Z + wz); b.box = firing; b.pump = { x: X - 10.4, y: y0 + LOW + 0.6, z: Z + 7.4, yaw: -0.42 }; return b; }
 }
 
 // What a shot brings down with it: lumps that leap off the face, strike it again and roll out over the step, and lie there until the next one

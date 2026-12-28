@@ -114,6 +114,8 @@ export const SURF_GLSL = `
   vec3 surfC(vec2 uv, float l) { ${LEFT('vec3(1.0)')}return texture(uSA, vec3(uv, l)${PHONE ? ', -0.5' : ''}).rgb * ${(1 / SURF_MEAN).toFixed(4)}; }
   vec3 surfR(vec2 uv, float l) { ${LEFT('vec3(0.0, 0.0, 0.5)')}vec3 t = texture(uSN, vec3(uv, l)).rgb; return vec3(t.xy * 2.0 - 1.0, t.z); }
 `;
+// Through a thermal sight snow is cold, not white: how much of the ground's snow is taken off (against a sight that has already turned itself down among it), and whether what is white with it, leaves and far hills, is held to the grey of the rest
+export const COLD = { value: 0 }, RIME = { value: 0 }, RIME_GLSL = 'diffuseColor.rgb /= 1.0 + uRime * 5.0 * max(0.0, min(diffuseColor.r, diffuseColor.g) - 0.1);\n';
 export const surfUniforms = (sh) => { sh.uniforms.uSA = surfA; sh.uniforms.uSN = surfN; sh.uniforms.uFA = fineA; sh.uniforms.uFN = fineN; };
 // either set, by one number (the change of uv from pixel to pixel is worked out by the caller, outside any branch)
 const f4 = (v) => v.toFixed(4);
