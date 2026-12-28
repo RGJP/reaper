@@ -63,13 +63,13 @@ const lamps = new Set();
 // cone; power: candela, more or less; real: false for a light that lights nothing itself (its pool is drawn)
 export function beam({ haze = 1.5, spread = 0.2, w = 0.028, range = 45, angle = 0.44, power = 46, bright = 1, real = true, lens = 1, late = 0, bare = false } = {}) { // bare: the air only, its lens and glare drawn by someone else
   if (!hazeMat) make();
-  const m = new THREE.Mesh(strip, hazeMat); m.renderOrder = 63;
+  const m = new THREE.Mesh(strip, hazeMat); m.renderOrder = 58.4;
   const u = (m.userData = { haze, spread, w, range, angle, power, bright, real, late, bare, lens, hit: range, k: 1 }); // late: metres by which others go before it, when there are not lights enough
   m.onBeforeRender = () => { const q = hazeMat.uniforms; q.uLen.value = Math.min(u.hit, u.haze * 3.2); q.uHaze.value = u.haze; q.uSpread.value = u.spread; q.uW.value = u.w; q.uPow.value = u.bright * u.k; hazeMat.uniformsNeedUpdate = true; };
   m.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1 + haze * 3.2 * (1 + spread)); // (their shaders place them: no nearer than this will do)
   if (bare) { lamps.add(m); return m; }
   const l = new THREE.Mesh(lensGeo, lensMat); l.scale.setScalar(lens); m.add(l);
-  const g = new THREE.Mesh(quad, glareMat); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 16 * Math.sqrt(Math.max(1, bright * lens))); g.renderOrder = 64; g.onBeforeRender = () => { glareMat.uniforms.uPow.value = u.bright * u.k * lens; glareMat.uniformsNeedUpdate = true; }; m.add(g); m.layers.mask = g.layers.mask = 0; // (drawn with all the others: Glows)
+  const g = new THREE.Mesh(quad, glareMat); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 16 * Math.sqrt(Math.max(1, bright * lens))); g.renderOrder = 58.6; g.onBeforeRender = () => { glareMat.uniforms.uPow.value = u.bright * u.k * lens; glareMat.uniformsNeedUpdate = true; }; m.add(g); m.layers.mask = g.layers.mask = 0; // (drawn with all the others: Glows)
   lamps.add(m); return m;
 }
 // The air lit by lamps that never move, all in one draw. put(): after one of them has changed.
@@ -85,7 +85,7 @@ export function airs(list) {
     uniforms: { uHaze: { value: u0.haze }, uSpread: { value: u0.spread }, uW: { value: u0.w }, uAir: TORCH_AIR, uT: clock, uNoise: { value: noiseMap } },
     vertexShader: swapped(hazeMat.vertexShader, [['uniform float uLen, uSpread, uW;', 'uniform float uSpread, uW; attribute vec3 from, way; attribute vec2 lit; varying vec2 vL;'], ['(modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0))', '(viewMatrix * vec4(from, 1.0))'], ['(modelViewMatrix * vec4(0.0, 0.0, -1.0, 0.0))', '(viewMatrix * vec4(way, 0.0))'], ['* uLen;', '* lit.x; vL = lit;']]),
     fragmentShader: swapped(hazeMat.fragmentShader, [['uniform float uLen, uHaze, uPow, uAir, uT;', 'uniform float uHaze, uAir, uT; varying vec2 vL;'], ['uLen * 0.7, uLen', 'vL.x * 0.7, vL.x'], ['* uPow', '* vL.y']]) });
-  const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = 63;
+  const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = 58.4;
   mesh.put = () => { list.forEach((m, i) => { const u = m.userData; for (let k = 0; k < n; k++) { L[(i * n + k) * 2] = Math.min(u.hit, u.haze * 3.2); L[(i * n + k) * 2 + 1] = m.visible ? u.bright * u.k : 0; } }); g.attributes.lit.needsUpdate = true; };
   mesh.put(); return mesh;
 }
@@ -102,7 +102,7 @@ export class Glows {
       fragmentShader: swapped(hazeMat.fragmentShader, [['uniform float uLen, uHaze, uPow, uAir, uT;', 'uniform float uAir, uT; varying vec3 vL;'], ['uLen * 0.7, uLen', 'vL.x * 0.7, vL.x'], ['exp(-vD / uHaze', 'exp(-vD / vL.z'], ['1.1 / uHaze', '1.1 / vL.z'], ['* uPow', '* vL.y']]) }));
     this.glare = new THREE.Mesh(geo(quad, [['eye', this.eye], ['way', this.way]]), new THREE.ShaderMaterial({ ...add, uniforms: {},
       vertexShader: swapped(glareMat.vertexShader, [['uniform float uPow;', 'attribute vec4 eye; attribute vec3 way;'], ['(modelViewMatrix * vec4(0.0, 0.0, -0.02, 1.0))', '(viewMatrix * vec4(eye.xyz, 1.0))'], ['(modelViewMatrix * vec4(0.0, 0.0, -1.0, 0.0))', '(viewMatrix * vec4(way, 0.0))'], ['sqrt(uPow)', 'sqrt(eye.w)']]), fragmentShader: glareMat.fragmentShader }));
-    this.air.renderOrder = 63; this.glare.renderOrder = 64; for (const m of [this.air, this.glare]) { m.frustumCulled = false; m.matrixAutoUpdate = false; scene.add(m); }
+    this.air.renderOrder = 58.4; this.glare.renderOrder = 58.6; for (const m of [this.air, this.glare]) { m.frustumCulled = false; m.matrixAutoUpdate = false; scene.add(m); }
   }
   // just before the frame is drawn, everything being where it will be
   gather(scene) {

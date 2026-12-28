@@ -69,7 +69,7 @@ function make(light) {
 // light: how bright the hour is (World.skyUniforms.uLight). The fire itself, to be put where it burns
 export function fire(light) {
   if (!mat) make(light);
-  const m = new THREE.Mesh(geo, mat); m.renderOrder = 61; return m;
+  const m = new THREE.Mesh(geo, mat); m.renderOrder = 58.3; return m;
 }
 // The same flame far larger and with nothing under it, for the gas burnt off at sea (oilrig.js): no coals, no light on the ground
 export function flare(light, size = 5.2) {
@@ -77,7 +77,7 @@ export function flare(light, size = 5.2) {
   const L = PARTS.filter((p) => p[0] === SMOKE || p[0] === FLAME), g = new THREE.InstancedBufferGeometry(); g.setIndex(geo.index); g.setAttribute('position', geo.attributes.position); g.instanceCount = L.length;
   g.setAttribute('part', new THREE.InstancedBufferAttribute(Float32Array.from(L.flatMap((p) => [p[0], p[1]])), 2)); g.setAttribute('spot', new THREE.InstancedBufferAttribute(Float32Array.from(L.flatMap((p) => [p[2], p[3], p[4]])), 3)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.6 * size, 0), 4.4 * size);
   const M = mat.clone(); M.uniforms.uNoise = { value: noiseMap }; M.uniforms.uT = T; M.uniforms.uLight = light; M.vertexShader = mat.vertexShader.replace('gl_Position =', `w = at.xyz + (w - at.xyz) * ${size.toFixed(2)}; gl_Position =`);
-  const m = new THREE.Mesh(g, M); m.renderOrder = 61; return m;
+  const m = new THREE.Mesh(g, M); m.renderOrder = 58.3; return m;
 }
 export const burn = (t) => { T.value = t % 3600; };
 // The wood: split logs leant together over the coals, burnt black where they meet; and the ring of stones, sooty on the inside

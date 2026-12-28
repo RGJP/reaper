@@ -897,50 +897,12 @@ export class Campaign {
     pl.knifeT = 0.45; pl.fireCd = Math.max(pl.fireCd, 0.5);
   }
   // A smoke grenade: a thick grey cloud billows out to some fifteen metres across and hangs for most of a
-  // minute. Nobody sees through it, in either direction.
-  smoke(p) {
-    const g = this.g;
-    if (!this.smokeTex) {
-      const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
-      for (let i = 0; i < 7; i++) { // a lumpy puff rather than a perfect disc
-        const cx = 64 + (Math.random() - 0.5) * 34, cy = 64 + (Math.random() - 0.5) * 34, r = 30 + Math.random() * 22;
-        const gr = x.createRadialGradient(cx, cy, 0, cx, cy, r); gr.addColorStop(0, 'rgba(255,255,255,0.55)'); gr.addColorStop(0.6, 'rgba(255,255,255,0.22)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-        x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
-      }
-      this.smokeTex = new THREE.CanvasTexture(c); this.smokeTex.colorSpace = THREE.SRGBColorSpace;
-    }
-    const grp = new THREE.Group(); grp.position.copy(p); g.scene.add(grp);
-    const puffs = [];
-    for (let i = 0; i < 44; i++) {
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.smokeTex, transparent: true, depthWrite: false, opacity: 0, rotation: Math.random() * 6.3 }));
-      s.userData = { a: Math.random() * Math.PI * 2, r: Math.sqrt(Math.random()), h: Math.random(), sz: 3.2 + Math.random() * 2.6, spin: (Math.random() - 0.5) * 0.15, o: 0.65 + Math.random() * 0.35, late: Math.random() * 2.5 };
-      grp.add(s); puffs.push(s);
-    }
-    (this.clouds || (this.clouds = [])).push({ p, grp, puffs, t: 0, life: 48, r: 0, c: new THREE.Vector3() });
-    this.noise(p, 25); // the pop and the hiss of the can
-  }
-  updateClouds(dt) {
-    if (!this.clouds || !this.clouds.length) return;
-    const g = this.g, lit = THREE.MathUtils.clamp((g.hemi ? g.hemi.intensity : 1.5) / 1.55, 0.06, 1);
-    for (let i = this.clouds.length - 1; i >= 0; i--) {
-      const c = this.clouds[i]; c.t += dt;
-      const grow = 1 - Math.exp(-c.t / 2.8), fade = THREE.MathUtils.clamp((c.life - c.t) / 12, 0, 1);
-      const R = (2 + 5.5 * grow + c.t * 0.025) * (0.75 + 0.25 * fade), drift = c.t * 0.12; // spreading, and carried off a little by the air
-      c.r = R * Math.min(1, fade * 1.6); c.c.set(c.p.x + drift, c.p.y + R * 0.45, c.p.z + drift * 0.5);
-      for (const s of c.puffs) {
-        const u = s.userData, k = THREE.MathUtils.clamp((c.t - u.late * (1 - grow)) * 1.2, 0, 1);
-        s.position.set(Math.cos(u.a) * u.r * R + drift, 0.4 + u.h * R * 0.9, Math.sin(u.a) * u.r * R + drift * 0.5);
-        s.scale.setScalar(u.sz * (0.45 + 0.75 * grow));
-        s.material.opacity = 0.9 * u.o * k * fade; s.material.rotation += u.spin * dt;
-        s.material.color.setRGB(0.8 * lit, 0.81 * lit, 0.79 * lit);
-      }
-      if (c.t > c.life) { c.grp.removeFromParent(); for (const s of c.puffs) s.material.dispose(); this.clouds.splice(i, 1); }
-    }
-  }
+  // minute (smoke.js). Nobody sees through it, in either direction.
+  smoke(p) { this.g.effects.clouds.add(p, this.g); this.noise(p, 25); } // (the pop and the hiss of the can)
   // Is the straight line from a to b through a smoke cloud?
   smokeBlocks(a, b) {
-    if (!this.clouds) return false;
-    for (const c of this.clouds) {
+    const L = this.g.effects.clouds.list; if (!L.length) return false;
+    for (const c of L) {
       if (c.r < 1.5) continue;
       const r = c.r * 0.85, abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z, l2 = abx * abx + aby * aby + abz * abz || 1;
       const t = THREE.MathUtils.clamp(((c.c.x - a.x) * abx + (c.c.y - a.y) * aby + (c.c.z - a.z) * abz) / l2, 0, 1);
@@ -1316,7 +1278,7 @@ export class Campaign {
     // an engine carries
     if (pl.riding && (Math.abs(pl.ride.speed) > 2 || pl.ride.heli && pl.ride.rpm > 0.5) && (this.engT = (this.engT || 0) - dt) <= 0) { this.engT = 1.2; const h = pl.ride.heli ? 70 * (1 - (pl.pos.y - this.g.world.heightAt(pl.pos.x, pl.pos.z)) / 40) : 32; if (h > 5) this.noise(pl.pos, h); } // (a helicopter high up is nothing new here, they have their own: only one right down among them brings anybody to look)
     for (const b of this.bases) if (b.poi.deep) for (const k of b.tasks) if (k.tick) k.tick(t); // (the beacons' lamps)
-    this.c4.update(dt); this.updateFrags(dt); this.showArc(); this.updateClouds(dt); this.updateFlash(dt); this.updateIntel();
+    this.c4.update(dt); this.updateFrags(dt); this.showArc(); g.effects.clouds.update(dt, g); this.updateFlash(dt); this.updateIntel();
     // a site he has been close to: where its alarm posts are goes on the map
     for (const b of this.bases) if (!b.scouted && Math.hypot(b.poi.x - cam.x, b.poi.z - cam.z) < b.poi.half + 70) b.scouted = true;
     // the reinforcements called without the relay, arriving at last

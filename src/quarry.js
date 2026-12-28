@@ -105,8 +105,8 @@ export function buildQuarry(k) {
         #include <opaque_fragment>`); }; const m = new THREE.Mesh(g, q);
     m.position.set(X + SUMP[0], y0 + LOW + 0.02, Z + SUMP[1]); m.receiveShadow = true; m.renderOrder = 21; W.scene.add(m); W.cull(m, m.position.x, m.position.z, 5); }
   put(M.grave(), 3.5, -15.5, 0, LOW); for (const s of [-1, 1]) solid(3.5, -15.5 + s * 1.8, 9.6, 0.42, 0.9, LOW); thing(M.excavator(), -4.4, -11.6, M.DIGGER.w, M.DIGGER.h, M.DIGGER.l, -N / 2, LOW);
-  { const hats = M.helmets(), bags = M.belongings(); grounding({ W, X, Z, y0 }, [[hats, 13.4, -7.4, -N / 2], [bags, 15.6, 6.2, 0.4]]); put(hats, 13.4, -7.4, -N / 2, LOW); put(bags, 15.6, 6.2, 0.4, LOW); } solid(15.6, 6.2, 1.7, 0.42, 1.7, LOW); for (let i = 0; i < 6; i++) W.fbox(f0, 9.4 + (i % 3) * 0.62, LOW + (i > 2 ? 0.2 : 0), -18.6, 0.56, 0.2, 0.9, P.paint(Q.lime), i < 1);
-  const spotAt = (x, z, up = 0) => new THREE.Vector3(X + x, y0 + LOW + up, Z + z); base.tasks.push(pictures('Photograph the evidence', [{ pos: spotAt(3.5, -12.6), top: spotAt(3.5, -14.8, 0.6), name: 'the grave' }, { pos: spotAt(11.6, -7.4), top: spotAt(13.0, -7.4, 0.5), name: 'the hard hats' }, { pos: spotAt(13.2, 5.4), top: spotAt(14.9, 6.0, 0.8), name: 'their belongings' }]));
+  { const bags = M.belongings(); grounding({ W, X, Z, y0 }, [[bags, 15.6, 6.2, 0.4]]); put(bags, 15.6, 6.2, 0.4, LOW); } solid(15.6, 6.2, 1.7, 0.42, 1.7, LOW); for (let i = 0; i < 6; i++) W.fbox(f0, 9.4 + (i % 3) * 0.62, LOW + (i > 2 ? 0.2 : 0), -18.6, 0.56, 0.2, 0.9, P.paint(Q.lime), i < 1);
+  const spotAt = (x, z, up = 0) => new THREE.Vector3(X + x, y0 + LOW + up, Z + z); base.tasks.push(pictures('Photograph the evidence', [{ pos: spotAt(3.5, -12.6), top: spotAt(3.5, -14.8, 0.6), name: 'the grave' }, { pos: spotAt(13.2, 5.4), top: spotAt(14.9, 6.0, 0.8), name: 'their belongings' }]));
   flood(9.5, -11, face(-0.7, -1), LOW); flood(-3.5, 17.5, face(0, -1), LOW); chest(-6.2, 12.4, N, LOW);
 
   buildYards({ y0, put, solid, round, post, loot, cover: (q, top) => (W.covers ||= []).push({ minX: X + q.minX, maxX: X + q.maxX, minZ: Z + q.minZ, maxZ: Z + q.maxZ, y0: y0 - 1, top: y0 + top }) }); // (no rain under a roof)

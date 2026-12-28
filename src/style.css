@@ -463,11 +463,11 @@ html.touch #app { touch-action: none; }
 .droneui .air.raid { margin-top: 84px; } .droneui .air.raid.on { margin-top: 50px; } .droneui .air.raid b i { background: #5fe08c; } .droneui .air.raid.on span { color: #b6f0c8; }
 /* the shells on their way: a quiet countdown under the messages */
 #fires { position: absolute; left: 50%; top: 84px; transform: translateX(-50%); display: none; padding: 3px 10px; background: rgba(10, 12, 11, 0.6); color: rgba(230, 232, 225, 0.85); font-size: 12px; letter-spacing: 0.8px; white-space: nowrap; zoom: var(--ui, 1); } #fires b { margin-left: 5px; color: #ff9484; font-variant-numeric: tabular-nums; }
-/* C4 planted: the one big red button, whatever he is doing */
+/* C4 planted: the one big red button, whatever he is doing on the ground */
 #touch .t-deto { right: calc(182px + var(--sr)); bottom: 84px; width: 112px; height: 68px; border-radius: 34px; display: none; background: rgba(196, 34, 22, 0.72); box-shadow: inset 0 0 0 2px var(--bc); --bc: rgba(255, 150, 134, 0.85); color: #fff; }
 #touch .t-deto span { font-size: 15px; letter-spacing: 1.2px; font-weight: 700; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
 #touch .t-deto::after { content: attr(data-n); position: absolute; top: -5px; right: 6px; min-width: 20px; height: 20px; box-sizing: border-box; padding: 0 5px; border-radius: 10px; background: #fff; color: #a81a10; font-size: 13px; font-weight: 700; line-height: 20px; text-align: center; }
-#touch.has-c4:not(.map) .t-deto { display: flex; }
+#touch.has-c4:not(.map):not(.drone) .t-deto { display: flex; } /* (the drone's own buttons are there while it is up) */
 #touch .t-deto.dn { background: #ff3a22; --bc: #fff; }
 #deto { position: absolute; right: 24px; bottom: 130px; display: none; padding: 9px 16px; background: rgba(176, 30, 20, 0.82); border: 1px solid rgba(255, 150, 134, 0.8); color: #fff; font-size: 16px; font-weight: 700; letter-spacing: 1.6px; }
 #deto b { padding: 1px 7px; margin-right: 6px; background: rgba(0, 0, 0, 0.35); } #deto i { font-style: normal; margin-left: 6px; opacity: 0.8; }

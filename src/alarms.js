@@ -34,7 +34,7 @@ export class Alarms {
       lodded(part(S.post, vertexMat, root)); const head = new THREE.Group(); head.position.y = POLE; root.add(head); lodded(part(S.head, vertexMat, head));
       const lensMat = new THREE.MeshLambertMaterial({ color: '#c4190e', emissive: '#ff0e06', emissiveIntensity: 0, transparent: true, opacity: 0.86, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false }), lens = part(S.dome, lensMat, head); lens.castShadow = false;
       const halo = new THREE.Sprite(glare().clone()); LIGHT_MATS.add(halo.material);
-      halo.position.set(0, 0.28, 0); halo.scale.setScalar(1.6); halo.renderOrder = 62; head.add(halo);
+      halo.position.set(0, 0.28, 0); halo.scale.setScalar(1.6); halo.renderOrder = 58.6; head.add(halo);
       game.scene.add(root);
       P.add({ type: 'box', minX: x - 0.1, maxX: x + 0.1, minY: y, maxY: y + POLE - 0.2, minZ: z - 0.1, maxZ: z + 0.1, kind: 'static', keep: true });
       const a = { base: b, root, head, lens, lensMat, halo, pos: new THREE.Vector3(x, y, z), c: new THREE.Vector3(x, y + POLE + 0.05, z), r: 0.42, dead: false, phase: Math.random() * 3, fall: 0, seen: false };

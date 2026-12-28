@@ -72,7 +72,7 @@ export class Charges {
     [...this.list].forEach((q, i) => { q.at = g.time + 0.12 + i * BEAT; });
   }
   update(dt) {
-    const g = this.g, pl = g.player; if (pl.alive && g.input.hit('KeyK')) this.detonate();
+    const g = this.g, pl = g.player; if (pl.alive && !g.recon.busy && g.input.hit('KeyK')) this.detonate();
     const look = (this.lookT = (this.lookT || 0) - dt) <= 0; if (look) this.lookT = 0.3;
     for (const q of [...this.list]) {
       if (q.at && g.time >= q.at) { this.list.splice(this.list.indexOf(q), 1); q.k.group.removeFromParent(); this.free(q); this.blow(q); continue; }

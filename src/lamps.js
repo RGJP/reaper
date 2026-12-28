@@ -127,12 +127,12 @@ export class Lamps {
     if (pools.length) {
       const q = new THREE.BufferGeometry();
       q.setAttribute('position', new THREE.Float32BufferAttribute(pools, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(poolUv, 2)); q.setAttribute('earth', new THREE.Float32BufferAttribute(poolEarth, 1)); q.setAttribute('color', this.pa = new THREE.BufferAttribute(new Float32Array(pools.length).fill(1), 3)); q.setIndex(poolIx);
-      const m = new THREE.Mesh(q, poolMat); m.frustumCulled = false; m.renderOrder = 61; this.group.add(m);
+      const m = new THREE.Mesh(q, poolMat); m.frustumCulled = false; m.renderOrder = 58; this.group.add(m); // (all light is drawn before smoke, which hides it: smoke.js, 59)
     }
     if (this.list.length) this.group.add(this.air = airs(this.list.map((l) => l.beam))), LIGHT_MATS.add(this.air.material);
     this.k = new Float32Array(n * 4).fill(1);
     const mk = (p, a, x, mat, order) => { const q = new THREE.BufferGeometry(), F = (d, w) => new THREE.Float32BufferAttribute(d, w); q.setAttribute('position', F(p, 3)); q.setAttribute('at', F(a, 3)); q.setAttribute('ax', F(x, 3)); q.setAttribute('k', this.ka || (this.ka = new THREE.BufferAttribute(this.k, 1))); q.setIndex(I); const m = new THREE.Mesh(q, mat); m.frustumCulled = false; m.renderOrder = order; LIGHT_MATS.add(mat); this.group.add(m); };
-    mk(P, A, X, panelMat(), 0); mk(GP, GA, GX, glareMat(), 64);
+    mk(P, A, X, panelMat(), 0); mk(GP, GA, GX, glareMat(), 58.6);
     still.updateWorldMatrix(true, true); still.updateMatrixWorld = () => {};
     this.built = true;
     for (const l of this.list) if (l.earth || (l.heads !== undefined && l.heads < 3) || (l.poi && l.poi.power === false)) this.refresh(l);

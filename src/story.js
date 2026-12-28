@@ -301,15 +301,15 @@ export const SITES = {
     tag: 'OPEN COPPER MINE // SOUTH COAST', chief: 'Joost Harrow',
     sit: 'An open copper mine on the south coast, shut for thirty years. The hole is a hundred and twenty metres across and goes down in three steps. Corvane has the crusher running and blasts the west face every couple of minutes, but not one ton of copper has left this island. When Corvane seized the Ironwake oil platforms two years ago, it told Veyra that the crews had been sent home. Nineteen of them never arrived. Three weeks ago a drone pass showed fresh earth on the floor of this pit. Joost Harrow runs the site from the office on the north-east rim.',
     tasks: {
-      photo: ['Photograph the evidence', 'Three places on the floor of the pit. Take pictures of whatever is there, and touch nothing. Nineteen families have been told to wait for a phone call.'],
+      photo: ['Photograph the evidence', 'Two places on the floor of the pit. Take pictures of whatever is there, and touch nothing. Nineteen families have been told to wait for a phone call.'],
       hack: ['Copy the pit records', 'On the console in the site office. They pay by the hour here, so somebody wrote down who worked, when, and at what.'],
       store: ['Destroy the explosives store', 'Two red containers on the south-west rim. They mean to bring the west wall down on that floor and be done with it. Without explosives they cannot. It also ends the blasting, and the noise that hides you.'],
       boss: ['Eliminate Joost Harrow', 'HVT 5. He ran security on the platforms the week the crews disappeared. Now he runs the hole.'],
     },
-    word: 'Everybody on the rim can see down, and nobody at the bottom can see up. Three blasts of the siren mean the charges are about to go: for a few seconds nobody in there will hear a shot. Use that.',
+    word: 'Three blasts of the siren mean the charges are about to go: for a few seconds nobody in there will hear a shot. Use that.',
     net: {
       go: [[2, 'All that machinery, and not one ore truck on the road.'], [2, 'Listen for the siren. When it blows, we shoot.']],
-      photo: [['R', 'Anvil, pictures are on their way. It\'s the rig crews. Hard hats, boots, life jackets. All of them.'], ['A', 'We have them, Reaper. Take your time.'], [2, 'They lined the boots up. Who does that?']],
+      photo: [['R', 'Anvil, pictures are on their way. It\'s the rig crews. Their bags, their coveralls, their life jackets. All of them.'], ['A', 'We have them, Reaper. Take your time.'], [2, 'They burned the papers in a drum and left the bags where they fell.']],
       hack: [['A', 'Records received. There is a night shift in here with nineteen names on it, and no morning.']],
       store: [['R', 'Anvil, the explosives are gone. That wall is staying where it is.'], ['A', 'Good copy. Then they can be brought up properly.']],
       boss: [['R', 'Anvil, jackpot. Harrow is dead.'], ['A', 'Copy jackpot.']],

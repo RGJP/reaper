@@ -262,10 +262,10 @@ export function buildRigs(k) {
 // What of the field is never still: the flare, and after dark its lights, which are seen from the shore.
 export class Rigs {
   constructor(W, p, bulbs, reds) {
-    this.p = p; const points = (list, color, size) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(list.flat(), 3)); const m = new THREE.PointsMaterial({ map: softGlow(), color, size, sizeAttenuation: true, transparent: true, depthWrite: false, ...SHINE, fog: false }); LIGHT_MATS.add(m); const o = new THREE.Points(g, m); o.renderOrder = 62; o.matrixAutoUpdate = false; W.scene.add(o); return o; };
+    this.p = p; const points = (list, color, size) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(list.flat(), 3)); const m = new THREE.PointsMaterial({ map: softGlow(), color, size, sizeAttenuation: true, transparent: true, depthWrite: false, ...SHINE, fog: false }); LIGHT_MATS.add(m); const o = new THREE.Points(g, m); o.renderOrder = 58.6; o.matrixAutoUpdate = false; W.scene.add(o); return o; };
     this.white = points(bulbs, '#ffe9c0', 1.9); this.red = points(reds, '#ff3a22', 3.4); this.W = W;
     this.fire = flare(W.skyUniforms.uLight); this.fire.position.copy(p.base.flame); W.scene.add(this.fire);
-    this.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: softGlow(), color: '#ff8a32', ...SHINE, depthWrite: false, transparent: true, fog: false })); LIGHT_MATS.add(this.halo.material); this.halo.position.copy(p.base.flame).add(V(0, 3, 0)); this.halo.renderOrder = 61; W.scene.add(this.halo);
+    this.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: softGlow(), color: '#ff8a32', ...SHINE, depthWrite: false, transparent: true, fog: false })); LIGHT_MATS.add(this.halo.material); this.halo.position.copy(p.base.flame).add(V(0, 3, 0)); this.halo.renderOrder = 58.5; W.scene.add(this.halo);
   }
   // each of them to be shot out (lights.js)
   dots(L) {

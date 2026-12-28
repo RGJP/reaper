@@ -4,6 +4,7 @@ import { SHINE } from './look.js';
 import { noiseMap } from './surface.js';
 import { printMesh } from './bootprint.js';
 import { Splashes } from './splash.js';
+import { Smoke } from './smoke.js';
 
 const _d = new THREE.Vector3(), _s = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1), _one = new THREE.Vector3(1, 1, 1), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(); const _e0 = new THREE.Euler();
 const _sv = new THREE.Vector3(), _ss = new THREE.Vector3(), _tc = new THREE.Color(), _tc2 = new THREE.Color();
@@ -119,6 +120,7 @@ export class Effects {
     this.puffs.frustumCulled = false; this.puffs.visible = false; this.puffs.renderOrder = 60; scene.add(this.puffs);
 
     this.water = new Splashes(scene); // (water struck: splash.js)
+    this.clouds = new Smoke(scene); // (smoke grenades: smoke.js)
 
     // bullet holes
     const hg = new THREE.CircleGeometry(0.035, 7), H = 60;
