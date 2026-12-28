@@ -118,6 +118,7 @@ const MANUAL = [
     ['put tracker beacons on enemy cargo', 'Hold USE', 'Hold E'],
     ['set a timed charge on a target, or use your own C4 on it', 'Hold USE', 'Hold E'],
     ['at Redwater Pit, shoot while the charges go off: three blasts of the siren come first, and nobody hears a shot in the roar. Beside the crusher, while it runs, quiet noises do not carry far'],
+    ['set off the charges at Redwater Pit yourself: the firing box stands on the western rim, at the end of the orange cord. No siren, and whoever is under that wall is buried', 'Hold USE', 'Hold E'],
     ['get down into Redwater Pit by the haul road, the ladders from step to step, or the conveyor'],
     ['get into the bunker at Hollow Point four ways: the ramp, the stairs in the hut, the air shaft, or the door on the beach'],
     ['enter Nereid Station under the sea: dive below its landing stage off the west coast and open the hatch', 'Hold USE', 'Hold E'],

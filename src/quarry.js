@@ -28,14 +28,14 @@ function pictures(label, parts) {
 
 export function buildQuarry(k) {
   const { W, p, base, box, solid, round, put, lamp, post, loot, chest, bags, house, parked, paints, target, y0, f0 } = k, ph = W.physics, X = p.x, Z = p.z;
-  const flood = (x, z, yaw, ly = 0) => { put(ly ? M.lightCart() : P.floodlight(7), x, z, yaw, ly); solid(x, z, ly ? 0.36 : 0.6, ly ? 6 : 7, ly ? 0.36 : 0.6, ly); if (ly) for (const q of [0.75, 1.65]) solid(x + Math.sin(yaw) * q, z + Math.cos(yaw) * q, 1.15, 1.4, 1.15, ly); lamp(x, z, yaw, ly + (ly ? 6 : 7)); };
+  const motors = [], flood = (x, z, yaw, ly = 0) => { if (ly) motors.push({ x: X + x, y: y0 + ly + 0.7, z: Z + z, light: true }); put(ly ? M.lightCart() : P.floodlight(7), x, z, yaw, ly); solid(x, z, ly ? 0.36 : 0.6, ly ? 6 : 7, ly ? 0.36 : 0.6, ly); if (ly) for (const q of [0.75, 1.65]) solid(x + Math.sin(yaw) * q, z + Math.cos(yaw) * q, 1.15, 1.4, 1.15, ly); lamp(x, z, yaw, ly + (ly ? 6 : 7)); };
   const inward = (x, z) => face(-x, -z), thing = (g, x, z, w, h, d, yaw = 0, ly = 0) => { put(g, x, z, yaw, ly); const t = Math.abs(Math.sin(yaw)) > 0.5; return solid(x, z, t ? d : w, h, t ? w : d, ly); };
 
   // ---- the rim: the site office with the foreman in it, the men's quarters, the changing house, the explosives store, the power ----
-  const ox = 55, oz = -60; house(ox, oz, 0, 12, 8, { H: 3.4, door: 2, use: 'office' }); { const tx = ox - 3, tz = oz - 2.85; put(P.console3(), tx, tz, 0, 0.2); solid(tx, tz, 1.8, 1.1, 0.8);
+  const ox = 55, oz = -60; house(ox, oz, 0, 12, 8, { H: 3.4, door: 2, use: 'pitoffice' }); { const tx = ox - 3, tz = oz - 2.85; put(P.console3(), tx, tz, 0, 0.2); solid(tx, tz, 1.8, 1.1, 0.8);
     base.tasks.push({ kind: 'hack', label: 'Copy the pit records', pos: new THREE.Vector3(X + tx, y0, Z + tz + 0.75), reach: 2.4, done: false, screen: { x: X + tx, y: y0 + 0.2, z: Z + tz, yaw: 0 } }); }
   base.boss = { x: X + ox + 2, z: Z + oz + 0.5, y: y0 + 0.2, yaw: N }; post(ox - 3.4, oz + 6.2, N, 'guard'); post(ox + 3.6, oz + 6, N, 'detail'); put(P.mast(9), ox + 8, oz - 2); round(ox + 8, oz - 2, 0.8, 9); bags(ox - 5, oz + 7.4, 3, 0);
-  house(-56, -60, 0, 13, 7, { H: 3.0, use: 'storage', chest: true }); house(57, 60, 2, 11.5, 6.4, { H: 3.0, use: 'barracks', chest: true }); put(P.campTable(), 49, 54.4, 0.2); solid(49, 54.4, 1.9, 0.85, 1.8); post(52, 53.4, face(-1, -0.6), 'guard');
+  house(-56, -60, 0, 13, 7, { H: 3.0, use: 'changing', chest: true }); house(57, 60, 2, 11.5, 6.4, { H: 3.0, use: 'barracks', chest: true }); put(P.campTable(), 49, 54.4, 0.2); solid(49, 54.4, 1.9, 0.85, 1.8); post(52, 53.4, face(-1, -0.6), 'guard');
   put(P.powerGen(), 66, -34, N / 2); solid(66, -34, 1.7, 2.05, 3.6); put(P.barrels(4, COL.red), 69.6, -38); solid(69.6, -38, 1.3, 0.9, 1.3);
   { const g = grp(); for (const s of [-1, 1]) { const c = P.container(s < 0 ? '#8a3a2a' : '#7b4436'); c.position.x = s * 1.7; c.rotation.y = N; g.add(c); P.box(g, COL.yellow, 0.44, 0.44, 0.012, s * 1.7 - 0.54, 1.72, -3.08, 0, 0, N / 4); P.box(g, COL.black, 0.055, 0.22, 0.016, s * 1.7 - 0.54, 1.77, -3.082); P.box(g, COL.black, 0.055, 0.055, 0.016, s * 1.7 - 0.54, 1.59, -3.082); }
     P.box(g, COL.woodDark, 1.9, 0.12, 1.1, 0.95, 0.06, -3.85); for (let i = 0; i < 9; i++) { const b = M.sack(i % 4 ? '#a6946f' : '#98875f'), l = Math.floor(i / 4); b.position.set(i === 8 ? 0.95 : 0.5 + (i % 2) * 0.88, 0.12 + l * 0.17, i === 8 ? -3.85 : -3.6 - ((i >> 1) % 2) * 0.5); b.rotation.y = (i * 7 % 5 - 2) * 0.05; g.add(b); } for (const [x, y] of [[-1.3, 0.09], [-1.24, 0.25], [-2.15, 0.09]]) K.add(g, new THREE.TorusGeometry(0.3, 0.09, 8, 22), Q.hat, x, y, -3.75, N / 2);
@@ -101,35 +101,46 @@ export function buildQuarry(k) {
   // ---- who stands where, and who walks where ----
   post(8.4, -12, face(-0.4, -1), 'guard', LOW); post(11, 2.4, face(-1, 0.2), 'guard', LOW); post(-3.8, 6.4, face(-1, -0.6), 'guard', LOW); { const [x, z, y] = yard(1, 1.75, 6); post(x, z, inward(x, z), 'guard', y); } { const [x, z, y] = yard(0, -2.2, 9); post(x, z, inward(x, z), 'guard', y); } { const [x, z] = spot(EDGE[0] + 7, 1.35); post(x, z, inward(x, z), 'guard'); } { const [x, z] = spot(EDGE[0] + 7, N); post(x, z, inward(x, z), 'guard'); }
   const ring = (r, n, a0 = 0, k = -1) => Array.from({ length: n }, (_, i) => { const a = a0 + i / n * N * 2, on = k >= 0 && RAMPS[k].some((_, j, [u, v]) => !j && ((a - u + 0.12) % (N * 2) + N * 2) % (N * 2) < v - u + 0.24), [x, z] = spot(on ? EDGE[k] - WIDE - 4.8 : r, a); return { x: X + x, z: Z + z }; });
-  base.loops.push(ring(EDGE[0] - 11.2, 16, 0.2, 0), ring(EDGE[1] - 11.2, 12, 0.3, 1), ring(EDGE[0] + 8.2, 14, 0.1)); base.mine = true; W.mine = new Blasting(base, y0, k.drum, k.belt);
+  base.loops.push(ring(EDGE[0] - 11.2, 16, 0.2, 0), ring(EDGE[1] - 11.2, 12, 0.3, 1), ring(EDGE[0] + 8.2, 14, 0.1)); base.mine = true; motors.push(k.belt.pump); W.mine = new Blasting(base, y0, k.drum, k.belt, motors);
 }
 
 // The blasting. Every couple of minutes three blasts of a siren, then a row of charges goes off along the western face. For as long as the roar of it rolls round
 // the pit nobody hears a shot. And close to the crusher, while it runs, steps and suppressed guns do not carry far. No power, or no explosives left: no blasting.
-const EVERY = 105, WARN = 11, SHOTS = 9, GAP = 0.42, ROLL = 3.2, REACH = 190;
+const EVERY = 105, WARN = 11, SHOTS = 9, GAP = 0.42, ROLL = 3.2, REACH = 190, READY = 45, _c = new THREE.Vector3();
 export class Blasting {
-  constructor(base, y, drum, belt) { this.base = base; this.drum = drum; this.belt = belt; this.spin = 1; this.dustT = 0; this.y = y; this.t = 40; this.n = -1; this.roarT = 0; this.holes = Array.from({ length: SHOTS }, (_, i) => { const a = WALL[0] + (WALL[1] - WALL[0]) * (i + 0.5) / SHOTS, [x, z] = spot(EDGE[0] - 1.4, a); return new THREE.Vector3(AT.x + x, y - 3.2 + (i % 3) * 0.7, AT.z + z); }); this.outs = this.holes.map((_, i) => { const a = WALL[0] + (WALL[1] - WALL[0]) * (i + 0.5) / SHOTS, [x, z] = spot(EDGE[0] + 0.95, a); return { top: new THREE.Vector3(AT.x + x, y + 0.1, AT.z + z), out: new THREE.Vector3(-Math.cos(a), 0, -Math.sin(a)) }; }); this.crusher = new THREE.Vector3(AT.x + CRUSHER.x, y + LOW + 2, AT.z + CRUSHER.z); }
+  constructor(base, y, drum, belt, motors) { this.base = base; this.motors = motors; this.drum = drum; this.belt = belt; this.spin = 1; this.dustT = 0; this.y = y; this.t = 40; this.n = -1; this.roarT = 0; this.holes = Array.from({ length: SHOTS }, (_, i) => { const a = WALL[0] + (WALL[1] - WALL[0]) * (i + 0.5) / SHOTS, [x, z] = spot(EDGE[0] - 1.4, a); return new THREE.Vector3(AT.x + x, y - 3.2 + (i % 3) * 0.7, AT.z + z); }); this.outs = this.holes.map((_, i) => { const a = WALL[0] + (WALL[1] - WALL[0]) * (i + 0.5) / SHOTS, [x, z] = spot(EDGE[0] + 0.95, a); return { top: new THREE.Vector3(AT.x + x, y + 0.1, AT.z + z), out: new THREE.Vector3(-Math.cos(a), 0, -Math.sin(a)) }; }); this.crusher = new THREE.Vector3(AT.x + CRUSHER.x, y + LOW + 2, AT.z + CRUSHER.z); }
   get on() { const b = this.base, t = b.tasks.find((q) => q.kind === 'store'); return b.poi.power !== false && !b.cleared && !(t && t.done); }
   get running() { return this.base.poi.power !== false && !this.base.cleared; } // (the crusher)
+  // Their own firing box, on its own battery: he can turn it himself, with no siren before it, whenever a row stands ready
+  get box() { return this.belt.box; }
+  ready(pl, r = 2.3) { const b = this.box, t = this.base.tasks.find((q) => q.kind === 'store'); return this.n < 0 && this.t < EVERY - READY && !(t && t.done) && Math.hypot(b.x - pl.pos.x, b.z - pl.pos.z) < r && Math.abs(b.y - pl.pos.y) < 1.6; }
+  fire(g) { this.own = true; this.n = 0; this.t = 0.3; this.rang = 0; g.audio.charge('switch', new THREE.Vector3(this.box.x, this.box.y + 0.5, this.box.z), 1); }
+  // what is under the wall when it comes down; and whoever is near and calm goes to see who gave the order
+  caught(g, p, out) { _c.copy(p).addScaledVector(out, 2); _c.y -= 1.5; for (const s of g.bots) { if (!s.alive || s.mode !== 'ground') continue; const d = s.pos.distanceTo(_c); if (d < 9) s.takeDamage(Math.round(300 * (1 - d / 9)), g.player, false, p, 'blast'); } }
+  wonder(g) { const at = this.holes[SHOTS >> 1].clone().addScaledVector(this.outs[SHOTS >> 1].out, 6); at.y = g.world.heightAt(at.x, at.z); const near = this.base.group.members.filter((s) => s.alive && s.mode === 'ground' && s.state === 'calm' && s.role !== 'sniper').sort((a, b) => a.pos.distanceToSquared(at) - b.pos.distanceToSquared(at)).slice(0, 3); near.forEach((s, i) => { s.investigate(at, 0.4); if (!i && s.shout) s.shout(['Who fired that? There was no siren!', 'Who gave the order to blast?', 'That was not on the clock. Go and look!'], true); }); }
   // is a shot fired at p lost in it?
   drowns(p) { return this.roarT > 0 && Math.hypot(p.x - AT.x, p.z - AT.z) < REACH; }
   // how much of its usual way a quiet noise made at p still carries
-  hush(p) { return this.running && this.crusher.distanceTo(p) < 22 ? 0.45 : 1; }
+  hush(p) { return this.running && this.crusher.distanceTo(p) < 22 ? 0.45 : this.motor(p, 7) ? 0.65 : 1; }
+  // the nearest small engine that is running, no further than r: the pump always, the light carts by night while there is power
+  motor(p, r) { let best = null; for (const m of this.motors) { if (m.light && !(this.dark && this.running)) continue; const d = Math.hypot(m.x - p.x, m.y - p.y, m.z - p.z); if (d < r) { r = d; best = m; } } return best; }
   // it is heard and seen: the drum turns, dust stands over the hopper
   grind(dt, g, d) {
+    this.dark = !!(g.tod && g.tod.night); g.audio.chug(this.motor(g.player.pos, 32));
+    if (!this.shown && this.ready(g.player, 9) && g.mate && g.mate.on) { this.shown = true; g.mate.say('That\'s their firing box, and the wall is wired. You could set it off yourself.', true); }
     this.spin += ((this.running ? 1 : 0) - this.spin) * Math.min(1, dt * 0.5); g.audio.mill(d < 120 && this.spin > 0.05 ? this.crusher : null, this.spin); if (d > 200 || this.spin < 0.02) return;
     this.drum.rotation.x += dt * 2.1 * this.spin; this.drum.updateMatrix(); this.belt.run(dt, this.spin, g.player); if (this.running && d < 110 && (this.dustT -= dt) < 0) { this.dustT = 0.55; const c = this.crusher, s = g.effects.soften(c.x + (Math.random() - 0.5) * 2.4, c.y + 3.9, c.z + (Math.random() - 0.5) * 2.4, 0xa08a68, 1.1, 2.6); s.alpha = 0.16; s.rise = 0.55; }
   }
   update(dt, g) {
     if (this.roarT > 0) this.roarT -= dt; this.belt.fall.step(dt); const pl = g.player, d = Math.hypot(pl.pos.x - AT.x, pl.pos.z - AT.z); if (d > 330 && this.n < 0) return; /* (nobody to hear it) */ this.grind(dt, g, d);
-    if (!this.on) { this.t = Math.max(this.t, WARN + 6); this.n = -1; this.rang = 0; return; }
+    if (!this.on && !this.own) { this.t = Math.max(this.n < 0 ? Math.min(this.t, EVERY) - dt : 0, WARN + 6); this.n = -1; this.rang = 0; return; }
     if (this.n < 0) {
       this.t -= dt; const due = this.t < WARN ? Math.min(3, 1 + Math.floor((WARN - this.t) / 2.6)) : 0;
       if (due > (this.rang || 0)) { this.rang = due; g.audio.blastHorn({ x: AT.x, y: this.y + 9, z: AT.z }); if (due === 1 && d < 130 && !this.told) { this.told = true; if (g.mate && g.mate.on) g.mate.say('That\'s their blasting siren. When it blows, nobody hears a shot. Wait for it.', true); else g.hud.toast('Blasting siren: nobody hears a shot while the charges go off', 5); } }
       if (this.t > 0) return; this.n = 0; this.t = 0;
     }
     if ((this.t -= dt) > 0) return; const p = this.holes[this.n]; this.t = GAP; this.roarT = GAP + ROLL;
-    const { top, out } = this.outs[this.n]; g.effects.shot(p, top, out); this.belt.fall.throw(p, out); g.audio.explosion(p); const near = pl.pos.distanceTo(p); if (near < 70) { pl.shakeT = Math.max(pl.shakeT, 0.4 * (1 - near / 70)); buzz(14, { pri: 1 }); } if (near < 6.5 && pl.alive) pl.takeRaw(Math.round(95 * (1 - near / 8)), 'blast');
-    if (++this.n >= SHOTS) { this.n = -1; this.t = EVERY; this.rang = 0; }
+    const { top, out } = this.outs[this.n]; g.effects.shot(p, top, out); this.belt.fall.throw(p, out); g.audio.explosion(p); if (this.own) this.caught(g, p, out); const near = pl.pos.distanceTo(p); if (near < 70) { pl.shakeT = Math.max(pl.shakeT, 0.4 * (1 - near / 70)); buzz(14, { pri: 1 }); } if (near < 6.5 && pl.alive) pl.takeRaw(Math.round(95 * (1 - near / 8)), 'blast');
+    if (++this.n >= SHOTS) { if (this.own) { this.own = false; this.wonder(g); } this.n = -1; this.t = EVERY; this.rang = 0; }
   }
 }

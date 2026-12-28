@@ -544,6 +544,13 @@ export class Audio {
     if (!pos) { this._to(B.g.gain, 0, t, 0.5); if (!B.off) B.off = t; else if (t - B.off > 4) { B.s.stop(); this.crush = null; } return; }
     B.off = 0; const sp = this._spatial(pos), d = sp.d ?? 99; this._to(B.g.gain, 0.75 * sp.gain * k, t, 0.25); this._to(B.p.pan, sp.pan * 0.7, t, 0.15); this._to(B.f.frequency, 350 + 2200 / (1 + d / 25), t, 0.25); this._to(B.s.playbackRate, 0.2 + 0.38 * k, t, 0.3);
   }
+  // A small diesel ticking over somewhere near, a pump's or a light cart's: heard thirty metres off, no further
+  chug(pos) {
+    if (!this.ctx || !this.has('truck_idle')) return; const c = this.ctx, t = c.currentTime; let B = this.small;
+    if (!B) { if (!pos) return; const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = this.buf.truck_idle[0]; s.loop = true; s.playbackRate.value = 1.32; f.type = 'lowpass'; g.gain.value = 0; s.connect(f).connect(g).connect(p).connect(this.master); s.start(t, Math.random() * 4); B = this.small = { s, f, g, p, off: 0 }; }
+    if (!pos) { this._to(B.g.gain, 0, t, 0.4); if (!B.off) B.off = t; else if (t - B.off > 3) { B.s.stop(); this.small = null; } return; }
+    B.off = 0; const sp = this._spatial(pos), d = sp.d ?? 99; this._to(B.g.gain, 0.42 * sp.gain * Math.max(0, 1 - d / 32), t, 0.25); this._to(B.p.pan, sp.pan * 0.7, t, 0.15); this._to(B.f.frequency, 500 + 2600 / (1 + d / 12), t, 0.25);
+  }
   boatEngine(on, speedFrac, gas) {
     if (!this.has('boat_idle') || !this.has('boat_run') || !this.has('boat_wash')) return;
     const c = this.ctx, t = c.currentTime;

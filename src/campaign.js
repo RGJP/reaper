@@ -804,6 +804,8 @@ export class Campaign {
       if (gn.dead || gn.poi.power === false || Math.hypot(gn.x - pl.pos.x, gn.z - pl.pos.z) > 3 || Math.abs(gn.y - pl.pos.y) > 2 || !this.atHand(pl, gn)) continue;
       job = { gen: gn, label: 'Cut the power', time: 2.2 }; break;
     }
+    // the firing box at Redwater Pit (quarry.js)
+    if (!job && !wait && g.world.mine && g.world.mine.ready(pl) && this.atHand(pl, g.world.mine.box)) job = { shots: g.world.mine, label: 'Fire the charges', time: 1.4 };
     if (!job && wait) { if (this.hold) g.hud.progress(null); this.hold = 0; this.holdTask = null; g.hud.prompt(wait); return true; }
     if (!job) for (const c of this.fires) {
       if (Math.hypot(c.x - pl.pos.x, c.z - pl.pos.z) >= 3.6) continue;
@@ -815,11 +817,11 @@ export class Campaign {
     }
     const tag = !!(job && job.t && job.t.kind === 'track'), wheel = !!(job && job.t && job.t.kind === 'flood'), cut = !!(job && job.t && job.t.kind === 'rescue'), open = !!(job && job.t && job.t.kind === 'sample'); // with the bolt cutters; the case with the vials
     if (!job) { if (this.hold) g.hud.progress(null); this.hold = 0; this.holdTask = null; return false; }
-    { const o = job.t || job.gen || job.camp; if (this.holdOf !== o) { this.holdOf = o; this.hold = 0; } } // (each is held for from the start)
+    { const o = job.t || job.gen || job.shots || job.camp; if (this.holdOf !== o) { this.holdOf = o; this.hold = 0; } } // (each is held for from the start)
     if (job.t && !wheel && this.hold > 0) pl.task = { kind: job.t.plant ? 'plant' : cut ? 'cut' : tag ? 'tag' : open ? 'case' : 'phone', t: Math.min(1, this.hold / job.time), time: this.hold, box: open ? g.world.lab.kit : null };
     g.hud.prompt(`<b>Hold E</b> ${job.label}`);
     if (!input.down('KeyE')) { if (this.hold) g.hud.progress(null); this.hold = 0; this.holdTask = null; return true; }
-    if (!job.gen && !job.camp && !pl.kneelFor()) return true; // (off his belly first)
+    if (!job.gen && !job.shots && !job.camp && !pl.kneelFor()) return true; // (off his belly first)
     this.holdTask = job.t || null;
     const beat = Math.floor(this.hold / 0.5);
     this.hold += dt;
@@ -833,6 +835,7 @@ export class Campaign {
     if (cut) for (const [x, k, v] of CUT) if (this.hold >= x && this.hold - dt < x) { g.audio.lock(k, job.t.pos, v); buzz(k === 'strain' ? 14 : 8, { kind: 'tap', pri: 0 }); } // the jaws set, shifted, the handles worked shut
     if (open) { if (!g.world.lab.unpack(pl, this.hold, dt)) this.hold = Math.min(this.hold, 0.05); } // (squarely in front of it first)
     if (job.gen) { g.hud.progress(doing(job.label), this.hold / job.time); if (this.hold >= job.time) { this.hold = 0; g.hud.progress(null); this.cutPower(job.gen); } return true; }
+    if (job.shots) { g.hud.progress(doing(job.label), this.hold / job.time); if (this.hold >= job.time) { this.hold = 0; g.hud.progress(null); job.shots.fire(g); } return true; }
     if (Math.floor(this.hold / 0.5) !== beat) job.camp ? g.audio.cloth() : null;
     if (wheel) { const q = job.t.todo().sort((a, b) => a.pos.distanceToSquared(pl.pos) - b.pos.distanceToSquared(pl.pos))[0]; if (q) { const k = 1 - Math.exp(-6 * dt); pl.pos.x += (q.pos.x - pl.pos.x) * k; pl.pos.z += (q.pos.z - pl.pos.z) * k; pl.vel.x = pl.vel.z = 0; g.world.lab.grip(pl, 'spin', q, q.top, true, q.yaw, 0.46, dt); } }
     if (wheel && Math.floor(this.hold / 0.6) !== Math.floor((this.hold - dt) / 0.6)) { g.audio.lock('strain', pl.pos, 0.9); buzz(14, { kind: 'tap', pri: 0 }); }

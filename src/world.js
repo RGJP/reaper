@@ -1662,7 +1662,7 @@ export class World {
     pace.early(); await pace.step('rocks'); this.buildRocks();
     pace.early(); await pace.step('trees'); this.buildTrees();
     await pace.step('brush'); this.buildUnderbrush();
-    pace.early(); await pace.step('litter'); buildLitter(this, { FOREST, SNOW, DESERT, SWAMP, AUTUMN });
+    pace.early(); await pace.step('litter'); buildLitter(this, { FOREST, SNOW, DESERT, SWAMP, AUTUMN }); for (const [was, a] of this.reseat) { if (was) physics.remove(was); if (a) this.rockColliders(...a); } this.reseat = null;
     await pace.step('join'); await this.finalizeParts(pace);
     this.rooms = new Rooms(this, HALF); if (this.isle) this.isle.done();
     // freight containers and the big fuel tanks are steel, wherever they were put down: sparks and a ping, not chips of stone (weapons.js)
@@ -1713,7 +1713,7 @@ export class World {
     const rng = this.rng;
     // four scanned boulders (rockdata.js), so no two in sight look the same
     const geos = ROCKS.map(({ p, i }) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p.map((v) => v / 1000), 3)); g.setIndex(i); g.computeVertexNormals(); return g; });
-    const list = [];
+    const list = []; this.reseat = []; // (stones that lie otherwise than they used to: the old outline keeps its place until all else is laid out, and nothing else on the island moves)
     for (const stone of this.pois.filter((q) => q.type === 'rocks')) {
       for (let i = 0; i < 26; i++) {
         const a = rng() * Math.PI * 2, d = 6 + rng() * stone.r * 0.9;
@@ -1738,18 +1738,23 @@ export class World {
     // (the mountains' coming to rest made one stone a little larger, large enough for a throw of the dice it never had: without it, the rest of the island stays as it was)
     const grown = list[87];
     for (const stone of list) {
-      const rng = stone.own ? mine : this.rng, [x, z, sc, tall] = stone, big = sc > 1.5 && stone !== grown; let y = this.heightAt(x, z) - sc * 0.25, hangs = false;
+      const rng = stone.own ? mine : this.rng, [x, z, sc, tall] = stone, big = sc > 1.5 && stone !== grown; let y = this.heightAt(x, z) - sc * 0.25, hangs = false, lean = null; const y1 = y;
       if (!tall && this.biomeAt(x, z)[SNOW] > 0.3) { // bedded in where the ground is lowest under it, and none where it would stick out over a slope
         let low = y; for (let a = 0; a < 8; a++) low = Math.min(low, this.heightAt(x + Math.cos(a * Math.PI / 4) * sc, z + Math.sin(a * Math.PI / 4) * sc) - sc * 0.1); hangs = y - low > sc * 0.3; y = low;
+      } else { // elsewhere it lies with the slope, sunk in by as much as the ground falls away from under it
+        const w = sc * 0.8, gx = (this.heightAt(x + w, z) - this.heightAt(x - w, z)) / (2 * w), gz = (this.heightAt(x, z + w) - this.heightAt(x, z - w)) / (2 * w), sl = Math.hypot(gx, gz);
+        if (sl > 0.22) { lean = new THREE.Vector3(-gx, 1, -gz).normalize(); const y0 = this.heightAt(x, z); let sag = 0; for (let a = 0; a < 8; a++) { const dx = Math.cos(a * Math.PI / 4) * sc, dz = Math.sin(a * Math.PI / 4) * sc; sag = Math.max(sag, y0 + gx * dx + gz * dz - this.heightAt(x + dx, z + dz)); } y -= Math.min(sag, sc * 0.5) + sc * 0.12 * Math.min(1, sl); hangs = sl > 1.15 || sag > sc * 0.75; }
       }
-      let sy = sc * (0.7 + rng() * 0.5); if (tall) sy = tall; // (cover by a way in: always tall enough)
-      q.setFromEuler(e.set(0, rng() * 6.28, 0));
+      let sy = sc * (0.7 + rng() * 0.5); if (tall) sy = tall + (lean ? (y1 - y) * 1.2 : 0); // (cover by a way in: always tall enough)
+      q.setFromEuler(e.set(0, rng() * 6.28, 0)); const was = lean ? q.clone() : null; if (lean) q.premultiply(new THREE.Quaternion().setFromUnitVectors(THREE.Object3D.DEFAULT_UP, lean));
       const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(sc * (0.9 + rng() * 0.4), sy, sc * (0.9 + rng() * 0.4)));
       const b = this.dominantBiome(x, z), cols = BIOMES[b].cRocks, kind = Math.abs(Math.round(x * 13 + z * 7)) % 4, key = (b === SNOW ? 1 : b === DESERT ? 2 : 0) * 4 + kind, g = geos[kind];
-      if (hangs || this.coastAt(x, z) < -9 || this.taken(x, z, sc)) { rng(); if (big) rng(); continue; } // (or out on the bed of the sea)
+      const gone = this.coastAt(x, z) < -9 || this.taken(x, z, sc);
+      if (lean && !gone) { const n = m.clone(), size = new THREE.Vector3().setFromMatrixScale(m); this.reseat.push([this.rockColliders(g, n.compose(new THREE.Vector3(x, y1, z), was, size), x, z, y1), hangs ? null : [g, m, x, z, y]]); }
+      if (hangs || gone) { rng(); if (big) rng(); continue; } // (or out on the bed of the sea)
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push({ m, c: cols[Math.floor(rng() * cols.length)].clone().multiplyScalar(0.8), x, z });
-      this.rockColliders(g, m, x, z, y);
+      if (!lean) this.rockColliders(g, m, x, z, y);
       if (big && rng() < 0.02 && this.coastAt(x, z) > 8) this.chestSpots.push({ pos: new THREE.Vector3(x + sc + 0.8, this.heightAt(x + sc + 0.8, z), z), rot: -Math.PI / 2 });
     }
     if (this.isle) { this.rockMats = mats; return; }
@@ -1849,7 +1854,7 @@ export class World {
     const shape = { geo: g, m: m.clone() }; // what rays hit: the stone itself
     const c = rockField(g, m, x, z, (a, b) => this.heightAt(a, b) - 0.3); if (!c) return;
     c.kind = 'static'; c.shape = shape; c.round = centres.map((q, k) => ({ x: x + ux * q, z: z + uz * q, r: r[k], maxY: top })).filter((q) => q.r > 0.05);
-    this.physics.add(c);
+    this.physics.add(c); return c;
   }
 
   treeGeometries() {
