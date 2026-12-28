@@ -257,7 +257,7 @@ function flyRound(game, r, dt) {
   let spent = false;
   const range = r.wet ? WET : def.range; if (r.dist + len >= range) { len = Math.max(0, range - r.dist); spent = true; }
   const shooter = r.shooter, mine = shooter.isPlayer || !!shooter.mate, heard = shooter.isPlayer; // (nothing the teammate fires is ever noticed)
-  let env = game.physics.raycast(_a, _fd, len, seeThrough);
+  let env = mine ? game.physics.roundcast(_a, _fd, len, r.start, r.past || (r.past = [])) : game.physics.raycast(_a, _fd, len, seeThrough);
   let maxT = env ? env.t : len, hitA = null, head = false, limb = false;
   // into a lake: the round breaks up within a metre of the surface, so it stops there
   let water = false;
@@ -274,7 +274,7 @@ function flyRound(game, r, dt) {
   let crew = null;
   if (heard && game.campaign && game.campaign.traffic) { // (heard: a stray round of the teammate's breaks nothing that anyone would notice)
     const h = game.campaign.traffic.rayHit(_a, _fd, len);
-    if (h && h.t < maxT + 4) { const e2 = game.physics.raycast(_a, _fd, h.t, (c) => seeThrough(c) || h.v.colliders.includes(c)); if (!e2 && !water) { crew = h; maxT = h.t; env = null; } }
+    if (h && h.t < maxT + 4) { const e2 = game.physics.raycast(_a, _fd, h.t, (c) => seeThrough(c) || h.v.colliders.includes(c) || (mine && r.past.includes(c))); if (!e2 && !water) { crew = h; maxT = h.t; env = null; } }
   }
   for (const a of game.actors) {
     if (a === shooter || !a.alive || (shooter.mate && a.isPlayer)) continue;

@@ -11,7 +11,6 @@
 // the thumb moves: walking about, nothing tugs at it.
 import * as THREE from 'three';
 import { angleWrap, clamp, smoothstep } from './util.js';
-import { seeThrough } from './physics.js';
 import { WEAPONS } from './weapons.js';
 
 const AA = {
@@ -80,7 +79,7 @@ export class AimAssist {
     if (b._aaT !== undefined && t - b._aaT < 0.12) return b._aaClear;
     b._aaT = t;
     _dir.set(x / d, y / d, z / d);
-    b._aaClear = !this.g.physics.raycast(eye, _dir, d - 0.6, seeThrough);
+    b._aaClear = !this.g.physics.roundcast(eye, _dir, d - 0.6, eye, []);
     return b._aaClear;
   }
 

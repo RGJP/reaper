@@ -490,6 +490,17 @@ export class Physics {
     };
   }
 
+  // What stops a round of his fired from `from`, now at o. Leaves never do; and a trunk that cannot be seen for the leaves before it lets it by too,
+  // or it would seem that they had. `past`: the trunks it has gone by so far, filled in here.
+  roundcast(o, d, maxDist, from, past) {
+    const by = (c) => seeThrough(c) || past.includes(c);
+    for (;;) {
+      const h = this.raycast(o, d, maxDist, past.length ? by : seeThrough), c = h && h.c;
+      if (!c || c.kind !== 'tree' || !c.shape || this.leavesBetween(from, h.point) < 0.3) return h;
+      past.push(c);
+    }
+  }
+
   _inside(c, o) { return o.x >= c.minX && o.x <= c.maxX && o.y >= c.minY && o.y <= c.maxY && o.z >= c.minZ && o.z <= c.maxZ; }
   // c.shape = { geo, m }: the triangles of the mesh (its world matrix m), tested in its own space
   _rayShape(c, o, d, maxT, n) {
