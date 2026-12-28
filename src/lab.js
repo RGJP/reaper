@@ -160,6 +160,7 @@ export function buildLab(k) {
   return rooms.sort((a, b) => (a.n < b.n ? -1 : a.n > b.n ? 1 : a.i - b.i)); // (one over the other, from the top down: rooms.js goes by that)
 }
 
+const LANTERN = [-6.6, 2.64, 38.8]; // on the corner of the hut's roof
 function stage(k, L) {
   const { W, p, base, y0 } = k, ph = W.physics, S = STAGE, f = { x: X, y: y0, z: Z, rot: 0 }, g = new THREE.Group(), bed = (x, z) => W.heightAt(X + x, Z + z) - y0, cx = (S.x0 + S.x1) / 2, cz = (S.z0 + S.z1) / 2;
   const hard = (x0, x1, y, y1, z0, z1, surf = 'metal') => ph.add({ type: 'box', kind: 'static', keep: true, surf, minX: X + x0, maxX: X + x1, minY: y0 + y, maxY: y0 + y1, minZ: Z + z0, maxZ: Z + z1 }), at = (x, z, yaw, role = 'guard') => base.posts.push({ x: X + x, z: Z + z, y: y0, yaw, role, sweep: 0.8 });
@@ -175,9 +176,16 @@ function stage(k, L) {
   for (const [x, z, c, w, h] of [[5.4, 41.4, '#59646b', 1.5, 1.1], [3.7, 41.7, '#7a4a2a', 1.2, 0.8], [5.7, 39.6, '#59646b', 1.1, 0.9]]) { P.box(g, c, w, h, 1.1, x, h / 2, z); P.box(g, DARK, w + 0.03, 0.05, 1.13, x, h * 0.75, z); hard(x - w / 2, x + w / 2, 0, h, z - 0.55, z + 0.55); }
   K.rail(g, [S.x0 + 0.1, S.z1 - 0.1], [S.x1 - 0.1, S.z1 - 0.1], 0, 1.1, YEL); hard(S.x0, S.x1, 0, 1.12, S.z1 - 0.14, S.z1 - 0.06);
   for (const s of [-1, 1]) { const x = s < 0 ? S.x0 - 0.12 : S.x1 + 0.12, foot = SEA - y0 - 1.4; for (const e of [-0.28, 0.28]) P.box(g, YEL, 0.07, 1.0 - foot, 0.05, x, (1.0 + foot) / 2, 35 + e); for (let y = foot + 0.3; y < 0; y += 0.4) P.box(g, COL.steel, 0.04, 0.04, 0.54, x, y, 35); W.ladders.push({ x: X + x, z: Z + 35, nx: s, nz: 0, rung0: y0 + foot + 0.3, top: y0 + 0.02, r: 0.85, minY: y0 + foot - 1.5, maxY: y0 + 0.3 }); for (const z of [32.2, 37.6]) { const q = K.bitts(); q.position.set(s * 6.3, 0, z); g.add(q); } }
+  { // the warning light on the hut's roof: a plate, a short pipe with its cable, and a red glass in a wire cage
+    const [x, y, z] = LANTERN; P.box(g, STEEL, 0.26, 0.025, 0.26, x, y + 0.012, z); for (const a of [-0.1, 0.1]) for (const b of [-0.1, 0.1]) P.cyl(g, DARK, 0.014, 0.014, 0.02, x + a, y + 0.034, z + b, 0, 0, 0, 6);
+    P.cyl(g, STEEL, 0.03, 0.03, 0.28, x, y + 0.16, z, 0, 0, 0, 10); P.cyl(g, DARK, 0.085, 0.07, 0.07, x, y + 0.325, z, 0, 0, 0, 16); P.cyl(g, STEEL, 0.095, 0.095, 0.018, x, y + 0.365, z, 0, 0, 0, 16);
+    P.cyl(g, '#b3241a', 0.052, 0.06, 0.12, x, y + 0.434, z, 0, 0, 0, 14); K.add(g, new THREE.SphereGeometry(0.052, 14, 6, 0, N * 2, 0, N / 2), '#b3241a', x, y + 0.494, z);
+    for (let i = 0; i < 6; i++) { const a = i * N / 3, c = Math.cos(a), s = Math.sin(a), at = (r, h) => [x + c * r, y + h, z + s * r]; R.rod(g, DARK, 0.006, at(0.084, 0.37), at(0.084, 0.51), 5); R.rod(g, DARK, 0.006, at(0.084, 0.51), at(0.02, 0.575), 5); }
+    for (const h of [0.42, 0.48]) { const q = K.add(g, new THREE.TorusGeometry(0.084, 0.005, 5, 18), DARK, x, y + h, z); q.rotation.x = N / 2; } P.cyl(g, DARK, 0.028, 0.034, 0.018, x, y + 0.578, z, 0, 0, 0, 10);
+    P.box(g, DARK, 0.11, 0.09, 0.08, x + 0.3, y + 0.045, z + 0.02); R.rod(g, DARK, 0.009, [x + 0.26, y + 0.03, z + 0.02], [x + 0.03, y + 0.1, z], 5); }
   W.tag(() => W.model({ x: X, y: y0, z: Z, rot: 0 }, g)); (W.landings ||= []).push({ x: X + S.x1 - 1.4, z: Z + 35, y: y0 }, { x: X + S.x0 + 1.4, z: Z + 35, y: y0 });
   k.put(P.floodlight(5), -1.8, 42.1, N, 0); hard(-2.0, -1.6, 0, 5, 41.9, 42.3); k.lamp(-1.8, 42.1, N, 5); k.loot(4.4, 40.2); k.chest(-5.9, 40.4, -N / 2);
-  L.glow.push([-6.8, y0 + 3.1 - Y, 38.6, 1, 0.2, 0.1, 2.2, 2]);
+  L.glow.push([LANTERN[0], y0 + LANTERN[1] + 0.44 - Y, LANTERN[2], 1, 0.2, 0.1, 2.2, 2]);
   at(-1.5, 32.2, 0); at(6.2, 37.4, -N / 2); at(-4.4, 40.6, 0);
   base.loops.push([[-5.6, 33], [3.6, 33.6], [3.2, 38.4], [-1.6, 38.2]].map(([x, z]) => ({ x: X + x, z: Z + z })));
 }
@@ -236,7 +244,7 @@ function furnish({ W, k, up, base, block, round, stand, post, L, grp }) {
 const U = { uTime: { value: 0 }, uPx: { value: 900 }, uFar: { value: 60 }, uOn: { value: 1 } };
 const glassMat = new THREE.MeshBasicMaterial({ color: '#a9c0c4', transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide });
 const lampMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, ...SHINE, uniforms: U,
-  vertexShader: 'attribute vec3 tint; attribute vec2 how; uniform float uTime, uPx, uFar, uOn; varying vec3 vC; void main() { vec4 v = viewMatrix * vec4(position, 1.0); float d = length(v.xyz), k = how.y > 1.5 ? step(0.62, fract(uTime * 0.55 + position.x * 0.1)) : 1.0; vC = tint * k * (1.0 - smoothstep(uFar * 0.35, uFar * 1.6, d)) * smoothstep(0.2, 1.0, d); gl_Position = projectionMatrix * v; gl_Position.z -= 0.0006 * gl_Position.w; gl_PointSize = clamp(uPx * how.x / max(d, 0.4), 1.0, 220.0); }',
+  vertexShader: 'attribute vec3 tint; attribute vec2 how; uniform float uTime, uPx, uFar, uOn; varying vec3 vC; void main() { vec4 v = viewMatrix * vec4(position, 1.0); float d = length(v.xyz), k = how.y > 1.5 ? step(0.62, fract(uTime * 0.55 + position.x * 0.1)) : 1.0; vC = tint * k * (1.0 - smoothstep(uFar * 0.35, uFar * 1.6, d)) * smoothstep(0.2, 1.0, d); gl_Position = projectionMatrix * v; gl_Position.z -= 0.0006 * gl_Position.w; if (how.y > 1.5) { vec4 q = projectionMatrix * vec4(v.xyz * (1.0 - min(0.13 / d, 0.5)), 1.0); gl_Position.z = q.z / q.w * gl_Position.w; } gl_PointSize = clamp(uPx * how.x / max(d, 0.4), 1.0, 220.0); }',
   fragmentShader: 'varying vec3 vC; void main() { float r = length(gl_PointCoord - 0.5) * 2.0, g = max(1.0 - r, 0.0); gl_FragColor = vec4(vC * (g * g * 0.5 + smoothstep(0.8, 1.0, g) * 1.1), 1.0);\n#include <finish_light>\n}' });
 const waterMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, uniforms: { ...U, uCol: { value: new THREE.Color('#1c4a4a') } },
   vertexShader: 'varying vec3 vW, vV; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vV = cameraPosition - w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
