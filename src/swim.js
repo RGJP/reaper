@@ -22,7 +22,7 @@ export function endSwim(a) { a.swimming = a.diving = a.under = false; a.swimK = 
 export function checkSwim(a, W, P) {
   const level = W.waterLevel(a.pos.x, a.pos.z, a.pos.y);
   if (level === -Infinity) { if (a.swimK > 0 || a.swimming) endSwim(a); return false; }
-  if (!a.diving && roofed(a, W, level)) { a.swimming = a.diving = true; a.swimK = Math.max(a.swimK || 0, 0.6); a.duck = 0; a.sink = a.sinkV = 0; a.stroke = a.stroke || 0; } // (the last of the air under a ceiling)
+  if (!a.diving && roofed(a, W, level)) { a.swimming = a.diving = true; a.swimK = Math.max(a.swimK || 0, 0.6); a.duck = 0; a.sink = a.sinkV = 0; a.stroke = a.stroke || 0; a.swimGo = a.swimGo || 0; } // (the last of the air under a ceiling)
   const deep = (a.deep = level - P.groundAt(a.pos.x, a.pos.z, (a.diving ? a.pos.y : Math.max(a.pos.y, level - FLOAT)) + STEP * 0.5, 0.2)); a.level = level;
   if (a.diving) return true;
   if (a.swimming) { if (deep < OUT) a.swimming = false; } else if (deep > IN && a.pos.y < level - IN + 0.12) {
