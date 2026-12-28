@@ -29,7 +29,6 @@ export class Raid {
     this.g = game; this.state = 'ready'; this.t = 0; this.hold = 0; this.held = false; this.spot = null; this.no = ''; this.script = []; this.near = []; this.at = new THREE.Vector3(); this.war = true; this.scanT = this.dinT = this.goneT = 0; this.down = 0; this.sentAt = -99;
     this.men = Array.from({ length: MEN }, (_, i) => new Raider(game, i, this)); this.team = { members: [] }; for (const m of this.men) m.group = this.team;
     this.zone = new Zone(game, GREEN);
-    this.el = document.createElement('div'); this.el.id = 'raidline'; document.getElementById('hud').appendChild(this.el);
     this.ui = document.createElement('div'); this.ui.className = 'air raid'; this.ui.innerHTML = '<span></span><b><i></i></b>'; game.recon.ui.appendChild(this.ui);
   }
   // from the moment they are on their way until the last of them is gone
@@ -162,8 +161,7 @@ export class Raid {
   // ---- what is seen of it ----
   draw() {
     const g = this.g, fly = g.recon.drone.on, S = this.state, k = this.hold / HOLD; this.zone.show(fly && S === 'ready' && this.held && !!this.spot, k, 0.55 + 0.45 * Math.min(1, k * 5)); if (this.zone.m.visible) this.zone.lay(this.spot);
-    const left = Math.max(0, Math.ceil(FIGHT - this.t)), txt = S === 'move' ? 'Bandit moving in' : S === 'fight' ? `Bandit engaging <b>0:${String(left).padStart(2, '0')}</b>` : S === 'leave' ? 'Bandit pulling out' : '';
-    if (txt !== this.txt) { this.txt = txt; this.el.innerHTML = txt; this.el.style.display = txt ? 'block' : 'none'; }
+    // (nothing on the screen says how they are getting on: BANDIT does, on the radio)
     const sent = g.time - this.sentAt < 1.6, line = !fly ? '' : sent ? 'Request sent' : S !== 'ready' ? '' : k > 0 ? 'Requesting ambush · keep holding' : TOUCH ? '' : this.no === 'own' ? 'Ambush: friendly forces there' : this.no === 'way' ? 'Ambush: no way in on foot' : this.spot && !this.no ? 'Hold T for an ambush' : '';
     const sig = line + (k > 0 ? k.toFixed(2) : sent ? 'x' : ''); if (sig === this.sig) return; this.sig = sig;
     this.ui.style.display = line ? 'block' : 'none'; this.ui.classList.toggle('on', k > 0 || sent); this.ui.firstChild.textContent = line; this.ui.querySelector('i').style.width = `${sent ? 100 : k * 100}%`;

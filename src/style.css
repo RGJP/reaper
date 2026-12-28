@@ -461,9 +461,8 @@ html.touch #app { touch-action: none; }
 .droneui .air.on b { display: block; } .droneui .air b i { display: block; height: 100%; background: #ff3a22; } .droneui .air.on span { color: #ffb0a4; }
 #toasts { width: max-content; max-width: 84vw; } /* (a radio call on one line) */
 .droneui .air.raid { margin-top: 84px; } .droneui .air.raid.on { margin-top: 50px; } .droneui .air.raid b i { background: #5fe08c; } .droneui .air.raid.on span { color: #b6f0c8; }
-/* the shells on their way, and the men: a quiet countdown under the messages */
-#raidline { margin-top: 26px; } #raidline b { color: #9fe8b6 !important; }
-#fires, #raidline { position: absolute; left: 50%; top: 84px; transform: translateX(-50%); display: none; padding: 3px 10px; background: rgba(10, 12, 11, 0.6); color: rgba(230, 232, 225, 0.85); font-size: 12px; letter-spacing: 0.8px; white-space: nowrap; zoom: var(--ui, 1); } #fires b, #raidline b { margin-left: 5px; color: #ff9484; font-variant-numeric: tabular-nums; }
+/* the shells on their way: a quiet countdown under the messages */
+#fires { position: absolute; left: 50%; top: 84px; transform: translateX(-50%); display: none; padding: 3px 10px; background: rgba(10, 12, 11, 0.6); color: rgba(230, 232, 225, 0.85); font-size: 12px; letter-spacing: 0.8px; white-space: nowrap; zoom: var(--ui, 1); } #fires b { margin-left: 5px; color: #ff9484; font-variant-numeric: tabular-nums; }
 /* C4 planted: the one big red button, whatever he is doing */
 #touch .t-deto { right: calc(182px + var(--sr)); bottom: 84px; width: 112px; height: 68px; border-radius: 34px; display: none; background: rgba(196, 34, 22, 0.72); box-shadow: inset 0 0 0 2px var(--bc); --bc: rgba(255, 150, 134, 0.85); color: #fff; }
 #touch .t-deto span { font-size: 15px; letter-spacing: 1.2px; font-weight: 700; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
