@@ -259,7 +259,7 @@ export class Soldier extends Actor {
     for (const f of F) {
       if (f.coin || f.kind === 'smoke' || f.t > 3 || (f.dodged && f.dodged.has(this)) || !(f.landed || f.still || f.t < 1.4)) continue;
       const p = f.m.position, dx = this.pos.x - p.x, dz = this.pos.z - p.z, d = Math.hypot(dx, dz);
-      if (d > 7.5 || Math.abs(p.y - this.pos.y) > 2.5) continue;
+      if (d > 7.5 || Math.abs(p.y - this.pos.y) > 2.5 || d > 1.5 && g.campaign.walled(this.eye(_e), p)) continue; // (nor through a wall)
       (f.dodged || (f.dodged = new Set())).add(this);
       if (this.rng() < 0.2) { this.duckT = f.t + 0.5; continue; } // some only freeze and curl up
       // away from it, or behind something if there is anything near enough

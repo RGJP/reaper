@@ -5,6 +5,7 @@ import { shatter } from './debris.js';
 import * as THREE from 'three';
 import { HULL, lodded, withLods } from './lod.js';
 import { bakeGeometry, vertexMat } from './merge.js';
+import { seeThrough } from './physics.js';
 import { NEAR, twoParts, dusty, jeepBody, truckBody, doorsOf, wheel, JEEP, TRUCK, COL } from './props.js';
 import { Car, hullOf, jeepCab, sit } from './vehicle.js';
 import { CharacterModel } from './character.js';
@@ -346,14 +347,17 @@ export class Traffic {
     const inRoad = pl.alive && ahead > 0 && ahead < 14 && side < 2.6 && Math.abs(pl.pos.y - v.pos.y) < 3;
     if (!v.alarm && pl.alive && d < 120 && this.c.groups.some((gr) => gr.hot && gr.at.distanceTo(v.pos) < 90)) v.alarm = true;
     if (!v.alarm && pl.alive && d < 30 && !pl.riding && this.spots(v, d)) v.alarm = true;
+    // one of their own lying dead in the road, or right beside it: they pull up, get out and look for whoever did it
+    if (!v.alarm && !v.dead && !v.odd && !v.rev && d < 180) v.odd = this.fallen(v, fx, fz);
+    if (v.odd && !v.alarm && v.speed < 0.6) { const b = v.odd; v.odd = null; if (!b.found) return this.finds(v, b); }
     if (v.alarm && v.speed < 0.6) { v.alarm = false; return this.dismount(v, true); }
     const left = v.dir > 0 ? v.route.len - v.s : v.s;
     let target = left < 18 ? Math.max(2.5, left * 0.35) : v.K.cruise;
     if (Math.abs(v.steer || 0) > 0.4) target = Math.min(target, 5);
     if (v.rev) target = 2.6;
     const shut = this.ahead(v); if (!shut) { if (v.speed > 0.5) v.jam = 0; } else if (v.speed < 0.6 && !(shut.car && shut.car === pl.ride)) v.jam += dt;
-    if (inRoad || v.alarm || shut || this.blocked(v, fx, fz)) target = 0;
-    v.speed = damp(v.speed, target, v.dead ? 1.1 : v.alarm || shut ? 5 : target < v.speed ? 3 : 0.8, dt);
+    if (inRoad || v.alarm || v.odd || shut || this.blocked(v, fx, fz)) target = 0;
+    v.speed = damp(v.speed, target, v.dead ? 1.1 : v.alarm || v.odd || shut ? 5 : target < v.speed ? 3 : 0.8, dt);
     v.s += v.speed * v.dir * dt;
     if (left < 0.6) { v.speed = 0; v.rev = false; if (d < 180 && !v.dead) return void new Visit(this, v); v.wait = 25 + Math.random() * 35; }
     if (v.rev) { // out through the gate backwards, until there is room to turn round, or nobody looking
@@ -430,16 +434,28 @@ export class Traffic {
     }
     return false;
   }
+  fallen(v, fx, fz) {
+    for (const b of this.c.bodies) {
+      if (b.found || b.mode !== 'dead' || b.dragged || b.deadT > b.corpseTime || Math.abs(b.pos.y - v.pos.y) > 3) continue;
+      const ox = b.pos.x - v.pos.x, oz = b.pos.z - v.pos.z, a = ox * fx + oz * fz; if (a < 3 || a > 24 || Math.abs(ox * fz - oz * fx) > 4) continue;
+      _e.set(v.pos.x + fx * 1.2, v.pos.y + 1.9, v.pos.z + fz * 1.2); _t.copy(b.pos).setY(b.pos.y + 0.35); if (this.c.smokeBlocks(_e, _t)) continue; const L = _t.sub(_e).length(); if (!this.g.physics.raycast(_e, _t.divideScalar(L), L - 0.5, (c) => seeThrough(c) || v.colliders.includes(c), true)) return b;
+    }
+    return null;
+  }
+  finds(v, b) {
+    this.dismount(v, false); b.found = true; const m = v.crew.find((q) => q.alive && !q.reserve); if (!m || this.g.player.cloak) return;
+    m.shoutAt = -9; m.shout(['Stop! Man down in the road!', 'That\'s one of ours. Out! Everybody out!', 'Body in the road! Look around!'], true); v.group.search(b.pos);
+  }
   // does the crew see the player? Out in the open and in front, or very close
   spots(v, d) {
     const g = this.g, pl = g.player, fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw);
     const ox = (pl.pos.x - v.pos.x) / (d || 1), oz = (pl.pos.z - v.pos.z) / (d || 1), front = ox * fx + oz * fz;
-    if (pl.cloak || pl.box.cover) return false;
+    if (pl.cloak || pl.box.cover || pl.under) return false;
     const range = (pl.crouch || pl.prone ? 0.5 : 1) * (front > 0.3 ? 30 : 9);
     if (d > range) return false;
-    _e.set(v.pos.x + fx * 1.2, v.pos.y + 1.9, v.pos.z + fz * 1.2); pl.chest(_t);
+    _e.set(v.pos.x + fx * 1.2, v.pos.y + 1.9, v.pos.z + fz * 1.2); pl.chest(_t); if (this.c.smokeBlocks(_e, _t)) return false;
     const dir = _t.sub(_e), L = dir.length();
-    return !g.physics.raycast(_e, dir.divideScalar(L), L - 0.5, null, true);
+    return !g.physics.raycast(_e, dir.divideScalar(L), L - 0.5, (c) => seeThrough(c) || v.colliders && v.colliders.includes(c), true); // (past their own cab, which in a truck comes up over their eyes)
   }
   // stop, and the crew pile out either side, weapons up
   dismount(v, hot) { if (this.g.player.cloak) hot = false;
@@ -469,7 +485,7 @@ export class Traffic {
   }
   // back on the road as new, crew inside
   reset(v) {
-    const g = this.g; v.whole.off();
+    const g = this.g; v.whole.off(); v.odd = null;
     if (v.visit) { if (v.visit.lent) v.visit.takeBack(); v.visit = null; } v.aboard = undefined; v.doors[0] = v.doors[1] = 0; v.rev = false; v.turn = null;
     for (const d of v.mesh.doors) d.g.visible = true; if (v.men) { for (const m of v.men) { m.root.removeFromParent(); m.skin.skeleton.dispose(); } v.men = null; }
     for (const b of v.crew) { b.script = null; b.animState.riding = false; b.animState.seat = null; b.animState.touch = null; b.alive = false; b.mode = 'off'; b.model.root.visible = false; b.reserve = true; }

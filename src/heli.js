@@ -214,12 +214,12 @@ export class Helicopter {
   // can the crew make the player out from up here?
   spot() {
     const g = this.game, pl = g.player, P = g.physics;
-    if (!pl.alive || pl.cloak || pl.box.cover && !pl.box.moving) return false; // (a crate, from up there)
+    if (!pl.alive || pl.cloak || pl.under || pl.box.cover && !pl.box.moving) return false; // (a crate, from up there)
     const o = _v.set(this.pos.x, this.pos.y + 1, this.pos.z), t = _d.set(pl.pos.x, pl.pos.y + (pl.prone ? 0.3 : pl.crouch ? 0.9 : 1.3), pl.pos.z);
-    const d = o.distanceTo(t), range = (pl.riding ? 420 : pl.prone ? 110 : pl.crouch ? 170 : 240) * (this.searchDead && g.tod && g.tod.night && !pl.lit ? 0.42 : 1); // (by night, its searchlight shot out: as little as a man on the ground makes out)
+    const d = o.distanceTo(t), range = (pl.riding ? 420 : pl.prone ? 110 : pl.crouch ? 170 : 240) * (this.searchDead && g.tod && g.tod.night && !pl.lit ? 0.42 : 1) * (g.wx ? g.wx.sight : 1); // (by night, its searchlight shot out: as little as a man on the ground makes out)
     if (d > range) return false;
     const dir = _w.copy(t).sub(o).normalize();
-    if (P.raycast(o, dir, d - 0.6, seeThrough)) return false;
+    if (P.raycast(o, dir, d - 0.6, seeThrough) || g.campaign.smokeBlocks(o, t)) return false;
     return P.leavesBetween(o, t) < 0.4;
   }
   // Where the rounds come down: a fountain of dirt, holes, and anyone within a couple of metres torn up

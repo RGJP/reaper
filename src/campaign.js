@@ -121,7 +121,7 @@ class Group {
     for (const b of this.c.g.bots) {
       if (!b.alive || b === by) continue;
       const near = Math.hypot(b.pos.x - by.pos.x, b.pos.z - by.pos.z);
-      if (b.group === this ? near < 85 : near < 35) { b.engage(p); b.group.hot = true; b.group.seenAt = t; b.group.at.copy(p); if (b.group !== this) b.group.hotSince = t; }
+      if (b.group === this ? near < 85 : this.c.g.world.earshot(b.pos, by.pos) < 35) { b.engage(p); b.group.hot = true; b.group.seenAt = t; b.group.at.copy(p); if (b.group !== this) b.group.hotSince = t; }
     }
   }
   search(p) {
@@ -484,7 +484,7 @@ export class Campaign {
     for (const s of b.qrf || []) if (s.alive && s.state !== 'combat' && s.mode === 'ground') { s.called = true; s.engage(group.at); } if (b.qrf && b.qrf.length) { group.hot = true; group.hotSince = g.time; group.seenAt = Math.max(group.seenAt, g.time); }
     // (nothing on the screen says so: the siren is heard, and who comes is seen when he comes)
     // and the helicopter on the pad is crewed and sent up to hunt, if there is fuel to fly it
-    for (const h of this.helis) if (b.tasks.includes(h.task) && h.landed && !h.rider && !dry) h.scramble(g.player.pos);
+    for (const h of this.helis) if (b.tasks.includes(h.task) && h.landed && !h.rider && !dry) h.scramble(group.at);
     if (R.members.some((s) => s.alive) || this.response.due) return;
     // with the relay down, the call goes out by whatever radio is left and the team is a minute coming
     if (slow) { this.response.due = { t: g.time + 55, group }; return; }
@@ -534,7 +534,7 @@ export class Campaign {
     if (victim.group.hot || !killer) return;
     // the thump of someone going down
     const quiet = g.player.knifeT > 0;
-    for (const b of g.bots) if (b.alive && b !== victim && !b.shock && Math.hypot(b.pos.x - victim.pos.x, b.pos.z - victim.pos.z) < (quiet ? 3.5 : 8)) b.investigate(victim.pos, 1);
+    for (const b of g.bots) if (b.alive && b !== victim && !b.shock && g.world.earshot(b.pos, victim.pos) < (quiet ? 3.5 : 8)) b.investigate(victim.pos, 1);
   }
 
   // ---------------- deployment ----------------
@@ -939,6 +939,8 @@ export class Campaign {
     }
     return false;
   }
+  // Is there a wall between his eyes and what lies at p, not just something low that it lies behind?
+  walled(eye, p) { const P = this.g.physics; for (const up of [0.15, 1.3]) { _d.set(p.x - eye.x, p.y + up - eye.y, p.z - eye.z); const l = _d.length(); if (l < 0.5 || !P.raycast(eye, _d.divideScalar(l), l - 0.2, seeThrough, false)) return false; } return true; }
   // A flashbang: a blinding light and a deafening bang. Any enemy near it is blind and helpless for a few
   // seconds, unless a wall is in between. It hurts nobody.
   // A shot fired in the dark lights up its surroundings for a blink: walls, ground, the shooter. One light, the
@@ -966,7 +968,7 @@ export class Campaign {
     for (const b of g.bots) {
       if (!b.alive || b.reserve || b.grab) continue;
       b.eye(_o); const d = _o.distanceTo(p);
-      if (d > 14 || (d > 6 && !seen(_o, 14))) continue; // further off, a wall in between spares him
+      if (d > 14 || (d > 2 && !seen(_o, 14) && (d > 6 || this.walled(_o, p)))) continue; // a wall in between spares him; close by, something low does not
       b.flashT = 5;
       b.shout(['Ahh! My ears!', "Argh, I can't see!", 'My eyes! My eyes!', "I can't hear anything!"], true);
     }
