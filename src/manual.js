@@ -49,7 +49,7 @@ const MANUAL = [
   ['Explosives', [
     ['fire the AT4 rocket launcher. It hits as hard as a block of C4: trucks, boats, helicopters, walls, men', 'Fifth slot, FIRE', '5, LMB'],
     ['aim it at the white dot or over its sights. The range is allowed for', 'Aim button', 'RMB'],
-    ['push a fresh round into it. You bring three, and supply crates hold more', 'Round arrow', 'R'],
+    ['push a fresh round into it. You bring ten, and supply crates hold more', 'Round arrow', 'R'],
     ['knock down whoever stands close behind you with its backblast. The whole base hears it'],
     ['throw a frag grenade', 'Its slot, hold FIRE', 'F'],
     ['hide behind a smoke grenade: a thick cloud for most of a minute, that nobody sees through', 'Its slot, hold FIRE', '7'],

@@ -39,6 +39,7 @@ const REST_TIME = REST.orbit + REST.fade + REST.black;
 // and a spent case. Every gun keeps the best fit it has been given (the armoury).
 const DRESSINGS = 4, PLATES = 2; // (no slot for these: they go on from the INJURED and BROKEN PLATE tags, or with U and I)
 const FIX = { bandage: 'KeyU', shield_s: 'KeyI' }, TAP = 0.35; // seconds a finger may rest on a tag and still have tapped it
+const PRESS = 0.28; // seconds from the pull to the AT4's button being in
 const GUNS = ['ar', 'smg', 'sniper', 'pistol', 'at4'];
 export const THROWN = { frag: 'Frag grenade', smoke: 'Smoke grenade', flash: 'Flashbang' };
 // everything is carried: every gun, the three grenades, the C4 and, always last, a spent case, one key each
@@ -100,6 +101,7 @@ export class Player extends Actor {
       const n0 = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
       if (kit.armory && typeof kit.armory === 'object') Object.assign(this.armory, kit.armory);
       for (const [c, n] of Object.entries(kit.res || {})) if (c in this.res && typeof n === 'number' && Number.isFinite(n)) this.res[c] = n;
+      if (kit.at4 !== CALIBRES['84'].issue) this.res['84'] = CALIBRES['84'].issue; // (saved when he was given fewer rounds for it)
       this.grenades = n0(kit.grenades); this.smokes = n0(kit.smokes); this.flashes = n0(kit.flashes); if (kit.c4s !== undefined) this.c4s = n0(kit.c4s);
       if (kit.meds && kit.meds.shield_s !== undefined) this.plates = n0(kit.meds.shield_s);
       if (kit.meds && kit.meds.bandage !== undefined) this.dressings = n0(kit.meds.bandage);
@@ -202,7 +204,7 @@ export class Player extends Actor {
   // The kit as it goes into the save.
   kitSave() {
     const h = this.held();
-    return { armory: { ...this.armory }, res: { ...this.res }, grenades: this.grenades, smokes: this.smokes, flashes: this.flashes, c4s: this.c4s + (this.game.campaign && this.game.campaign.c4 ? this.game.campaign.c4.count : 0), primary: h && h.kind === 'weapon' ? h.id : 'ar', meds: { bandage: this.dressings, shield_s: this.plates } };
+    return { at4: CALIBRES['84'].issue, armory: { ...this.armory }, res: { ...this.res }, grenades: this.grenades, smokes: this.smokes, flashes: this.flashes, c4s: this.c4s + (this.game.campaign && this.game.campaign.c4 ? this.game.campaign.c4.count : 0), primary: h && h.kind === 'weapon' ? h.id : 'ar', meds: { bandage: this.dressings, shield_s: this.plates } };
   }
   gunItem(id) { return { kind: 'weapon', id, rarity: 0, mag: WEAPONS[id].mag }; }
   // The handguard rests on something: a wall top, a sandbag, a sill just under the line of the barrel,
@@ -507,7 +509,9 @@ export class Player extends Actor {
   canPlate() { return this.cracked && this.plates > 0 && this.freeHands(); }
   freeHands() { return this.mode === 'ground' && !this.riding && !this.swimming && !this.climb && !this.vault && !this.chute && !this.drag && !this.hostage && !this.finisher && !this.rest && !this.box.on && !this.game.recon.busy && !this.game.hud.mapOpen; }
   // where the magnifier is, for the gun models (in the hands, and in first person)
-  magState() { const h = this.held(); return { on: this.magOn, flip: this.flip, spent: !!h && h.id === 'at4' && h.mag <= 0 }; }
+  magState() { const h = this.held(); return { on: this.magOn, flip: this.flip, spent: !!h && h.id === 'at4' && h.mag <= 0, press: this.pressing() }; }
+  // the hand that fires the AT4: how far it is over to the button, and how far the button is in
+  pressing() { const p = this.press; if (!p || p.held !== this.held()) return null; const t = this.game.time - p.at; return [clamp(Math.min(t / 0.22, (0.8 - t) / 0.24), 0, 1), clamp(Math.min((t - PRESS + 0.06) / 0.06, (0.5 - t) / 0.07), 0, 1)]; }
   // the flip of the magnifier, run on: it clicks into place partway through, and is done when the hand is back
   stepFlip(dt) {
     const f = this.flip; if (!f) return;
@@ -1260,7 +1264,8 @@ export class Player extends Actor {
   // The gun in his hands: a fresh magazine, the selector, the magnifier, the trigger. On foot, at the helm of a boat, and with a pistol under water.
   handleGun(dt, input, held) {
     const g = this.game;
-    const def = WEAPONS[held.id];
+    const def = WEAPONS[held.id], pr = this.press;
+    if (pr) { const t = g.time - pr.at; if (pr.held !== held || t > 0.82 || !pr.done && (t > PRESS + 0.2 || held.mag <= 0)) this.press = null; else if (!pr.done && t >= PRESS) { pr.done = true; this.launch(held, def); } }
     if (this.reloadT > 0) {
       const total = def.reload, was = 1 - this.reloadT / total;
       this.reloadT -= dt;
@@ -1292,11 +1297,12 @@ export class Player extends Actor {
     // from the shoulder, the rifle comes up first (the view stays where it is); a mere tap still fires, once it is there
     const over = this.overShoulder; if (over && (trigger || input.mPressed.l || this.pull)) this.upTill = g.time + 1.8;
     if (!over || this.reloadT > 0 || held.mag <= 0) this.pull = false; else if (this.ready < 0.5) { if (trigger || input.mPressed.l) this.pull = true; trigger = false; } else if (this.pull && this.fireCd <= 0) { this.pull = false; trigger = true; }
-    if (trigger && this.fireCd <= 0 && this.reloadT <= 0 && !this.fragAim) {
-      if (held.mag > 0) this.shoot(held, def);
+    if (trigger && this.fireCd <= 0 && this.reloadT <= 0 && !this.fragAim && !this.press) {
+      if (held.mag > 0 && def.tube) this.press = { at: g.time, held, done: false }; // (his hand goes over to the button first)
+      else if (held.mag > 0) this.shoot(held, def);
       else if (left > 0) startReload();
       else if (input.mPressed.l) { g.audio.click(); g.hud.toast(def.tube ? 'No rounds left for the AT4' : 'Out of ammo'); }
-    } else if (held.mag === 0 && left > 0 && this.reloadT <= 0) startReload();
+    } else if (held.mag === 0 && left > 0 && this.reloadT <= 0 && !this.press) startReload();
     // (no spinner for a reload: the hands say it all)
   }
   // There is nothing else for his hands to do but the gun and its sights: in a boat, or in the water.
@@ -1484,7 +1490,6 @@ export class Player extends Actor {
     this.shakeT = Math.max(this.shakeT, 0.22); this.pitch += 0.012; this.recoilPitch = Math.min(0.2, this.recoilPitch + 0.009); this.recoil = 0.07;
   }
   shoot(held, def) {
-    if (def.tube) { this.launch(held, def); return; }
     const g = this.game, cam = g.camera;
     held.mag--;
     this.fireCd = Math.max(this.fireCd, -0.02) + 1 / def.rate; // carries the fraction of a frame over, so the rate is true at any frame rate

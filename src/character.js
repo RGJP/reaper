@@ -9,7 +9,7 @@ import * as Chores from './chores.js';
 import { hasPart, sculpted, slim } from './sculpted.js';
 import { PISTOL_WRIST, TUBE_GRIP } from './guns.js';
 import { outOf } from './nearwalls.js';
-import { BONES, UPPER, LOWER, WRIST, HAND_SIZE, bindMatrices, buildSoldier, gripHand, openHand, soldierMaterial } from './body.js';
+import { BONES, UPPER, LOWER, WRIST, HAND_SIZE, bindMatrices, buildSoldier, gripHand, liftFinger, openHand, soldierMaterial } from './body.js';
 
 // leg bones: thigh, shin down to the ankle, the ankle's height over the sole, and the ball of the foot ahead of it
 const THIGH = 0.43, SHIN = 0.385, ANKLE = 0.105, BALL = 0.12;
@@ -396,7 +396,8 @@ export class CharacterModel {
   pistolHand(gun) {
     const on = !!gun && !!gun.spec.pistol && !!this.grip; if (on && this.grip.parent !== gun.pivot) gun.pivot.add(this.grip);
     // (and round a launcher's tube one that is open that wide)
-    const wide = !!gun && !!gun.spec.tube && !!this.grip; if (wide && !this.wide) { this.wide = new THREE.Mesh(openHand(0.0675, HAND_SIZE / GUN_SIZE), this.look.mat); this.wide.castShadow = this.wide.receiveShadow = true; this.wide.position.set(...gun.spec.R); this.wide.quaternion.copy(TUBE_GRIP); this.wideWrist = this.wide.geometry.userData.wrist.clone().applyQuaternion(TUBE_GRIP).add(this.wide.position); }
+    const wide = !!gun && !!gun.spec.tube && !!this.grip; if (wide && !this.wide) { this.wide = new THREE.Mesh(openHand(0.0675, HAND_SIZE / GUN_SIZE), this.look.mat); this.wide.castShadow = this.wide.receiveShadow = true; this.wide.quaternion.copy(TUBE_GRIP); this.wideWrist = new THREE.Vector3(); }
+    if (wide) { this.wide.position.copy(gun.right.position); this.wideWrist.copy(this.wide.geometry.userData.wrist).applyQuaternion(this.wide.quaternion.copy(gun.right.quaternion)).add(this.wide.position); liftFinger(this.wide.geometry, gun.lift || 0); }
     if (wide && this.wide.parent !== gun.pivot) gun.pivot.add(this.wide);
     const holds = on ? 1 : wide ? 2 : 0; if (holds !== (this.holds || 0)) { this.holds = holds; this.gripped = holds ? (on ? PISTOL_WRIST : this.wideWrist) : null; this.grip.visible = on; if (this.wide) this.wide.visible = wide; this.fist.scale.setScalar(holds ? 0.001 : 1); }
   }

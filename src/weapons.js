@@ -60,7 +60,7 @@ export const CALIBRES = {
   '4.6': { name: '4.6 mm', max: 240, issue: 120, box: 40 },
   '7.62': { name: '7.62 mm', max: 120, issue: 60, box: 20 },
   '9mm': { name: '9 mm', max: 90, issue: 45, box: 15 },
-  '84': { name: '84 mm', max: 4, issue: 2, box: 1 }, // (rounds for the AT4, besides the one in the tube)
+  '84': { name: '84 mm', max: 9, issue: 9, box: 1 }, // (rounds for the AT4, besides the one in the tube)
 };
 const CAL_OF = { ar: '5.56', smg: '4.6', sniper: '7.62', pistol: '9mm', at4: '84' };
 for (const id of WEAPON_IDS) WEAPONS[id].cal = CAL_OF[id];

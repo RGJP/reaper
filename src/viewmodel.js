@@ -6,7 +6,7 @@ import { watch } from './lod.js';
 import { PHONE, detail } from './perf.js';
 import { DIRECT, SHINE } from './look.js';
 import { GLASS_LIGHT, Gun, HOLO_ON, PISTOL_WRIST, RETICLE_NV } from './guns.js';
-import { WRIST, clothMaterial, handGeometry, openHand, sleeveGeometry, soldierMaterial, viewArms } from './body.js';
+import { WRIST, clothMaterial, handGeometry, liftFinger, openHand, sleeveGeometry, soldierMaterial, viewArms } from './body.js';
 import { PLAYER_OUTFIT } from './character.js';
 import { hasPart } from './sculpted.js';
 import { clamp } from './util.js';
@@ -263,7 +263,7 @@ export class ViewModel {
     // arms
     for (let i = 0; i < 2; i++) {
       const h = this.hands[i], anchor = i ? gun.right : gun.left, first = h.fresh;
-      const grip = i && s.pistol && this.grip; const wide = i && s.tube && this.grip ? this.wide || (this.wide = openHand(0.0675, 1, 0.62)) : null; h.hand.geometry = grip || wide || h.geo;
+      const grip = i && s.pistol && this.grip; const wide = i && s.tube && this.grip ? this.wide || (this.wide = openHand(0.0675, 1, 0.62)) : null; h.hand.geometry = grip || wide || h.geo; if (wide) liftFinger(wide, gun.lift || 0);
       anchor.getWorldPosition(h.hand.position); anchor.getWorldQuaternion(_q);
       if (h.fresh) { h.hand.quaternion.copy(_q); h.fresh = false; } else h.hand.quaternion.slerp(_q, 1 - Math.exp(-22 * dt));
       if (grip || s.tube) h.hand.quaternion.copy(_q);

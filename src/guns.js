@@ -707,8 +707,8 @@ const BUILD = {
     tube(b, r + 0.0022, r + 0.0022, 0.05, 0, 0, 0.8, OL, 20);
     // the firing mechanism: a channel along the top, the cocking lever lying in it, the red button at its front end under his thumb
     box(b, 0.032, 0.018, 0.34, 0.012, r + 0.004, 0.22, OL); box(b, 0.02, 0.012, 0.3, 0.012, r + 0.015, 0.23, '#35362a'); for (const z of [0.1, 0.24, 0.36]) box(b, 0.036, 0.006, 0.014, 0.012, r + 0.014, z, '#22241d');
-    const bolt = new THREE.Group(); box(bolt, 0.012, 0.016, 0.07, 0.03, r + 0.012, 0.195, '#1d1e1c', 0, 0, -0.4); tube(bolt, 0.0065, 0.0065, 0.03, 0.041, r + 0.011, 0.17, '#1d1e1c', 10, 0, 0, Math.PI / 2 - 0.4); // the lever and its knob
-    box(b, 0.034, 0.024, 0.044, 0.01, r + 0.01, 0.05, OL); tube(b, 0.0085, 0.0085, 0.008, 0.01, r + 0.025, 0.045, RED, 14, 0); box(b, 0.007, 0.022, 0.036, -0.0165, r + 0.006, 0.05, RED, 0, 0, 0.35); // trigger, and the safety catch beside it
+    box(b, 0.012, 0.016, 0.07, 0.03, r + 0.012, 0.195, '#1d1e1c', 0, 0, -0.4); tube(b, 0.0065, 0.0065, 0.03, 0.041, r + 0.011, 0.17, '#1d1e1c', 10, 0, 0, Math.PI / 2 - 0.4); // the lever and its knob
+    box(b, 0.026, 0.02, 0.0345, 0.0075, r + 0.008, 0.0548, OL); const bolt = new THREE.Group(); tube(bolt, 0.0076, 0.0076, 0.012, 0.01, r + 0.023, PUSH, RED, 14, 0); /* (it goes in under his finger) */ box(b, 0.007, 0.022, 0.036, -0.0165, r + 0.006, 0.05, RED, 0, 0, 0.35); // trigger, and the safety catch beside it
     // the sights. Both stand on hinges in a housing on the left shoulder of the tube, their ribbed covers slid back
     const SX = -0.06, SY = 0.118, house = (z) => { box(b, 0.036, 0.03, 0.1, -0.05, 0.05, z, OL, 0, 0, 0.62); box(b, 0.04, 0.012, 0.062, -0.0585, 0.0625, z + 0.028, '#33382a', 0, 0, 0.62); for (let i = 0; i < 6; i++) box(b, 0.041, 0.0135, 0.003, -0.0585, 0.0625, z + 0.004 + i * 0.0095, '#25281e', 0, 0, 0.62); box(b, 0.03, 0.02, 0.012, SX, 0.069, z - 0.03, '#1b1c1b'); };
     house(-0.09); house(-0.41);
@@ -770,8 +770,9 @@ const FORE_GRIP = turned(0.0, -0.12, 0.25);
 // on a launcher's tube: laid against it from the right (a hand of its own, opened as wide as that is: body.js openHand), the fingers
 // up over the top, just ahead of the firing mechanism; and the left, straight round the grip under its front
 export const TUBE_GRIP = basis([0, -1, 0], [-1, 0, 0], [0, 0, -1]).multiply(turned(0, 0, 0.15));
+const _over = new THREE.Quaternion(), _z = new THREE.Vector3(0, 0, 1);
 const POST_GRIP = basis([0, 0, -1], [1, 0, 0], [0, -1, 0]);
-const ROUND = 1.4, ROUND_AT = -0.178; // the round beside the tube's measures; where it lies in it
+const ROUND = 1.4, ROUND_AT = -0.178, PUSH = 0.045, OVER = 0.24; // the round beside the tube's measures; where it lies in it
 // The pistol is held in one hand, sculpted round it (scripts/sculpt_soldier.mjs pistolHand): here is its wrist, in the gun's own measures.
 // The left hand is away from it (IDLE) but for a reload.
 export const PISTOL_WRIST = new THREE.Vector3(0.016, -0.106, 0.215);
@@ -1008,6 +1009,8 @@ export class Gun {
     }
     this.reloading = reload >= 0 && reload < 0.94;
     this.right.position.set(...s.R); this.right.quaternion.copy(s.tube ? TUBE_GRIP : PISTOL_GRIP);
+    // firing a launcher: the forefinger comes up, the hand slides back over the button, and down it goes (press: how far over, how far in)
+    if (s.tube) { const q = this.magState && this.magState.press, m = q ? q[0] : 0; this.lift = 0.0345 * ramp(0, 0.45, m) - 0.0092 * (q ? q[1] : 0); const o = ramp(0.25, 1, m); this.right.position.z += (PUSH - 0.0355 * (this.tp ? 1.167 : 1) - s.R[2]) * o; this.right.quaternion.multiply(_over.setFromAxisAngle(_z, -OVER * o * (this.tp ? 0.3 : 1))); }
     const far = [this.pouch.x - POUCH[0], this.pouch.y - POUCH[1], this.pouch.z - POUCH[2]];
     this.mag.position.copy(this.magPos); this.mag.rotation.x = 0;
     this.mag.visible = (!this.whole || reload >= 0) && !(s.tube && reload < 0 && this.magState && this.magState.spent); if (this.whole) this.main.geometry = reload >= 0 ? this.bare : this.whole; // (a guard's gun with its magazine in is one piece, to draw)
@@ -1027,7 +1030,7 @@ export class Gun {
     else if (this.id === 'smg' && shot < 0.07) bolt = Math.sin((shot / 0.07) * Math.PI) * 0.03;
     else if (this.spec.pistol && shot < 0.06) bolt = Math.sin((shot / 0.06) * Math.PI) * T;
 
-    this.bolt.position.set(this.boltPos.x, this.boltPos.y, this.boltPos.z + bolt);
+    this.bolt.position.set(this.boltPos.x, this.boltPos.y, this.boltPos.z + bolt); if (s.tube && this.magState && this.magState.press) this.bolt.position.y -= 0.003 * this.magState.press[1];
     // turn about the pistol grip, which is where the gun is held
     const k = this.tp ? s.tube ? 0.8 : 0.25 : 1, t = this.tp && !s.tube ? 0.55 : 1, p = this.pivot, r = this.tmp;
     p.rotation.set(gun[3] * t, gun[4] * t, gun[5] * t);

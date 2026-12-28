@@ -7,6 +7,7 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ANY_GLSL, LAY, MADE_GLSL, SHEEN_GLSL, dress, madeOf, surfUniforms } from './surface.js';
 import { roomLit } from './merge.js';
 import { joined, putPart, sculpted } from './sculpted.js';
+import { clamp, smoothstep } from './util.js';
 
 // The skeleton: [name, parent, offset from the parent]. `an` is the ankle, `ha` the wrist.
 export const BONES = [
@@ -367,7 +368,41 @@ export function openHand(R, size, bright = 1) {
   const bend = (x, y) => { const a = Math.atan2(x, -y), r = Math.hypot(x, y) * size + d; return [-Math.sin(a * f) * r, -Math.cos(a * f) * r, a * (f - 1)]; };
   for (let i = 0; i < p.count; i++) { const [x, y, a] = bend(p.getX(i), p.getY(i)), t = Math.atan2(n.getX(i), -n.getY(i)) + a, l = Math.hypot(n.getX(i), n.getY(i)); p.setXYZ(i, x, y, p.getZ(i) * size); n.setXYZ(i, -Math.sin(t) * l, -Math.cos(t) * l, n.getZ(i)); }
   for (let i = 0; i < I.length; i += 3) { const t = I[i]; I[i] = I[i + 1]; I[i + 1] = t; }
-  const [x, y] = bend(WRIST[0], WRIST[1]); g.userData.wrist = new THREE.Vector3(x, y, WRIST[2] * size); g.computeBoundingSphere(); return g;
+  freeFinger(g, R, size); const [x, y] = bend(WRIST[0], WRIST[1]); g.userData.wrist = new THREE.Vector3(x, y, WRIST[2] * size); g.computeBoundingSphere(); return g;
+}
+// Its forefinger can come up off what it lies on and press something there. The fingers are sculpted as one skin, so from the knuckle
+// (KNUCK, an angle round the tube) to the tip it is cut from the next one, and both sides of the cut are closed.
+const KNUCK = Math.PI / 6, TIP = 1.78, round = (P, i) => Math.atan2(-P[i * 3], -P[i * 3 + 1]);
+function freeFinger(g, R, size) {
+  const cut = -0.0265 * size, Rm = R + 0.0105 * size, I = [...g.index.array], P = [...g.attributes.position.array], N = [...g.attributes.normal.array], src = P.map((_, i) => i).slice(0, P.length / 3), ids = new Map(), at = [];
+  const key = (i) => [0, 1, 2].map((k) => Math.round(P[i * 3 + k] * 2e4)).join(), add = (from, x, y, z, n) => { P.push(x, y, z); N.push(...n); at.push(at[from]); src.push(src[from]); return src.length - 1; };
+  for (let i = 0, k; i < src.length; i++) { k = key(i); if (!ids.has(k)) ids.set(k, i); at.push(ids.get(k)); }
+  const mine = [], edges = new Map(), own = new Map(), F = new Set();
+  for (let t = 0; t < I.length; t += 3) {
+    let z = 0, a = 0; for (let k = 0; k < 3; k++) { z += P[I[t + k] * 3 + 2] / 3; a += round(P, I[t + k]) / 3; }
+    mine.push(z < cut && a > KNUCK); for (let k = 0; k < 3; k++) { const p = at[I[t + k]], q = at[I[t + (k + 1) % 3]], e = p < q ? p + '_' + q : q + '_' + p; if (!edges.has(e)) edges.set(e, []); edges.get(e).push([t, k, z < cut]); }
+  }
+  mine.forEach((m, j) => { if (m) for (let k = 0; k < 3; k++) { const i = I[j * 3 + k]; if (!own.has(i)) { const n = add(i, P[i * 3], P[i * 3 + 1], P[i * 3 + 2], N.slice(i * 3, i * 3 + 3)); own.set(i, n); F.add(n); } I[j * 3 + k] = own.get(i); } });
+  const seam = new Set(), sides = []; for (const E of edges.values()) if (E.length === 2 && mine[E[0][0] / 3] !== mine[E[1][0] / 3] && E[0][2] !== E[1][2]) for (const [t, k, low] of E) { const p = I[t + k], q = I[t + (k + 1) % 3]; sides.push([p, q, low]); seam.add(at[p]); seam.add(at[q]); }
+  for (let i = 0; i < src.length; i++) if (seam.has(at[i])) P[i * 3 + 2] += (cut - P[i * 3 + 2]) * smoothstep(KNUCK, KNUCK + 0.15, round(P, i));
+  for (const [p, q, low] of sides) { // (a wall from each edge of the cut to the middle of the finger, a little rounded)
+    const n = [0, 0, low ? 1 : -1], v = [p, q].map((i) => { const a = round(P, i), o = add(i, P[i * 3], P[i * 3 + 1], P[i * 3 + 2], n), m = add(i, -Math.sin(a) * Rm, -Math.cos(a) * Rm, P[i * 3 + 2] + n[2] * 0.0015 * size, n); if (low) { F.add(o); F.add(m); } return [o, m]; });
+    I.push(v[1][0], v[0][0], v[0][1], v[1][0], v[0][1], v[1][1]);
+  }
+  const used = [...new Set(I)], to = new Map(used.map((i, j) => [i, j])); // (what was cut away is not kept)
+  for (const [name, A] of Object.entries(g.attributes)) { const c = A.itemSize, o = new A.array.constructor(used.length * c), from = name === 'position' ? P : name === 'normal' ? N : null; used.forEach((i, j) => { for (let k = 0; k < c; k++) o[j * c + k] = from ? from[i * c + k] : A.array[src[i] * c + k]; }); g.setAttribute(name, new THREE.BufferAttribute(o, c, A.normalized)); }
+  g.setIndex(I.map((i) => to.get(i))); const finger = []; for (const i of F) { const a = round(P, i), sn = Math.sin(a), cs = Math.cos(a), x = P[i * 3], y = P[i * 3 + 1]; if (a > KNUCK) finger.push([to.get(i), (a - KNUCK) * Rm, Math.hypot(x, y) - Rm, -N[i * 3] * cs + N[i * 3 + 1] * sn, -N[i * 3] * sn - N[i * 3 + 1] * cs]); }
+  Object.assign(g.userData, { finger, Rm, R, half: 0.0105 * size, by: 0 });
+}
+// That finger bent so that its pad is `by` off the surface: straighter from the knuckle, the last of it curled down.
+export function liftFinger(g, by) {
+  const U = g.userData; if (U.by === by) return; U.by = by; const { Rm, half } = U, S = Rm * (TIP - KNUCK), L = S * 0.6, k2 = 1 + 0.8 * clamp(by / 0.0265, 0, 1), o = [0, 0, 0];
+  const arc = (c, l) => { const h = o[2], e = h + c * l; if (Math.abs(c * l) < 1e-4) { o[0] += Math.cos(h) * l; o[1] += Math.sin(h) * l; } else { o[0] += (Math.sin(e) - Math.sin(h)) / c; o[1] -= (Math.cos(e) - Math.cos(h)) / c; } o[2] = e; };
+  const to = (k, s) => { o[0] = o[1] = o[2] = 0; arc(k / Rm, Math.min(s, L)); if (s > L) arc(k2 / Rm, s - L); };
+  let lo = -2, hi = 1; if (by > 0) for (let i = 0; i < 18; i++) { const k = (lo + hi) / 2; to(k, S - half); if (Math.hypot(o[0] - Math.sin(o[2]) * half, Rm - o[1] - Math.cos(o[2]) * half) - U.R > by) lo = k; else hi = k; } else lo = 1;
+  const p = g.attributes.position, n = g.attributes.normal, sn = Math.sin(KNUCK), cs = Math.cos(KNUCK);
+  for (const [i, s, r, nt, nr] of U.finger) { to(lo, s); const c = Math.cos(o[2]), q = Math.sin(o[2]), x = o[0] + q * r, y = o[1] - c * r - Rm, u = nt * c + nr * q, v = nt * q - nr * c; p.setXY(i, -cs * x + sn * y, sn * x + cs * y); n.setXY(i, -cs * u + sn * v, sn * u + cs * v); }
+  p.needsUpdate = n.needsUpdate = true;
 }
 
 // ---------------- the soldier ----------------
