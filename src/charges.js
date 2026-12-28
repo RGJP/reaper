@@ -75,7 +75,7 @@ export class Charges {
     const g = this.g, pl = g.player; if (pl.alive && !g.recon.busy && g.input.hit('KeyK')) this.detonate();
     const look = (this.lookT = (this.lookT || 0) - dt) <= 0; if (look) this.lookT = 0.3;
     for (const q of [...this.list]) {
-      if (q.at && g.time >= q.at) { this.list.splice(this.list.indexOf(q), 1); q.k.group.removeFromParent(); this.free(q); this.blow(q); continue; }
+      if (q.at && g.time >= q.at) { this.list.splice(this.list.indexOf(q), 1); q.k.group.removeFromParent(); this.free(q); this.blow(q, { dig: true }); continue; }
       if (q.host && this.lost(q.host)) this.drop(q); else if (look && !q.v && !q.host && !this.held(q)) this.drop(q); // (a cage door swung open, a tank gone up: it does not hang in the air)
       if (q.v) {
         q.v.y -= G * dt; const sp = q.v.length(); if (sp > 1e-3) { const h = this.cast(q.pos.clone(), _d.copy(q.v).divideScalar(sp).clone(), sp * dt + 0.06); if (h) this.stick(q, h); else { q.pos.addScaledVector(q.v, dt); if (sp > 2) q.k.group.rotateX(dt * 7); } }
@@ -90,7 +90,7 @@ export class Charges {
   clear() { for (const q of this.list) { q.k.group.removeFromParent(); this.free(q); } this.list.length = 0; }
 
   // (shell: a mortar round, coming down on it instead of planted: airsupport.js)
-  blow(q, { radius = 9, power = 280, shell = false } = {}) {
+  blow(q, { radius = 9, power = 280, shell = false, dig = false } = {}) { // (dig: on the ground, it leaves a crater)
     const g = this.g, C = this.c, p = q.pos.clone().addScaledVector(q.n, 0.15), h = q.host, flat = (o) => Math.hypot(o.x - p.x, o.z - p.z);
     if (h && h.what === 'heli') h.v.hit(9999, 'missile');
     for (const v of [...C.vehicles]) { if (v.dead) continue; if (v.car && (h && h.v === v || v.pos.distanceTo(p) < 3.6)) v.wreck(); else if (v.boat && (h && h.v === v || v.pos.distanceTo(p) < 5)) v.wreck(p); }
@@ -99,7 +99,7 @@ export class Charges {
     for (const a of C.alarms.list) if (!a.dead && (a.c.distanceTo(p) < 3.5 || flat(a.c) < 1.4 && p.y > a.pos.y - 1 && p.y < a.c.y + 1)) C.alarms.hit(a, a.c.clone());
     for (const m of g.mines.near(p.x, p.z, 7)) if (Math.abs(m.y - p.y) < 6) g.mines.blow(m);
     this.targets(p, shell);
-    g.wreckage.blast(p, shell);
+    g.wreckage.blast(p, shell, dig && !h && q.n.y > 0.7);
     C.explode(p, radius, power);
     for (const o of this.list) if (!o.v && !o.host && o.pos.distanceTo(p) < 25 && !this.held(o)) this.drop(o); // (what it was on has gone)
   }

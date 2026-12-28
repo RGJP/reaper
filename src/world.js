@@ -35,6 +35,7 @@ import * as HP from './hollow.js';
 import * as PT from './pit.js';
 import * as NR from './nereid.js';
 import { buildOutpost } from './outpost.js';
+import { Craters } from './craters.js';
 
 export const HALF = 800; // half the width of the height grid: the island and the sea close round it
 export const CORE = 560; // the island proper, a square of five kinds of country; LANDS were added to it
@@ -642,7 +643,7 @@ export class World {
     if (fx < 0) fx = 0; else if (fx > RES - 1e-4) fx = RES - 1e-4;
     if (fz < 0) fz = 0; else if (fz > RES - 1e-4) fz = RES - 1e-4;
     const ix = fx | 0, iz = fz | 0, tx = fx - ix, tz = fz - iz;
-    const H = this.heights, i = iz * W1 + ix;
+    const H = this.heights, i = iz * W1 + ix; if (this.dents) { const q = this.dents.get(i); if (q) return this.craters.height(q, tx, tz); } // (blown up there: craters.js)
     const h00 = H[i], h10 = H[i + 1], h01 = H[i + W1], h11 = H[i + W1 + 1];
     if (athwart(h00, h10, h01, h11, ix * CS - HALF, iz * CS - HALF)) return tx > tz ? h00 + (h10 - h00) * tx + (h11 - h10) * tz : h00 + (h11 - h01) * tx + (h01 - h00) * tz;
     if (tx + tz <= 1) return h00 + (h10 - h00) * tx + (h01 - h00) * tz;
@@ -911,6 +912,20 @@ export class World {
         normal = normalize(normal + mat3(viewMatrix) * dn);`);
     };
     const T1 = TILE + 1, half = (TILE * CS) / 2, SIG = { arrays: [[0, 3], [0, 3], [0, 3], [5, 4]], attrs: [['position', 0, 3, 0, false], ['color', 1, 3, 0, false], ['normal', 2, 3, 0, false], ['lie', 3, 4, 0, true]] };
+    // its triangles, but for the squares that a crater has taken the place of
+    const squares = (tx, tz) => {
+      const idx = new Uint16Array(TILE * TILE * 6), D = this.dents; let k = 0;
+      for (let j = 0; j < TILE; j++) for (let i = 0; i < TILE; i++) {
+        const a = j * T1 + i, b = a + T1, cc = b + 1, d = a + 1, g = (tz + j) * W1 + tx + i; if (D && D.has(g)) { k += 6; continue; }
+        if (athwart(H[g], H[g + 1], H[g + W1], H[g + W1 + 1], -HALF + (tx + i) * CS, -HALF + (tz + j) * CS)) { idx[k++] = a; idx[k++] = b; idx[k++] = cc; idx[k++] = a; idx[k++] = cc; idx[k++] = d; continue; }
+        idx[k++] = a; idx[k++] = b; idx[k++] = d;
+        idx[k++] = b; idx[k++] = cc; idx[k++] = d;
+      }
+      return idx;
+    };
+    const tiles = new Map(); this.craters = new Craters(this, { col, nrm, lies, W1, CS, HALF });
+    this.tileOf = (key) => tiles.get(Math.floor(Math.floor(key / W1) / TILE) * 1000 + Math.floor((key % W1) / TILE)); this.tileAt = (x, z) => this.tileOf(clamp(Math.floor((z + HALF) / CS), 0, RES - 1) * W1 + clamp(Math.floor((x + HALF) / CS), 0, RES - 1));
+    this.recut = (t, keys) => { const I = t.geo.index; if (!I || t.geo.userData.off) return; I.array = squares(t.tx, t.tz); for (const k of keys) I.addUpdateRange(((Math.floor(k / W1) - t.tz) * TILE + (k % W1) - t.tx) * 6, 6); I.needsUpdate = true; }; // (or it is laid out so when he comes near)
     const tile = (tx, tz) => {
       const pos = new Float32Array(T1 * T1 * 3), tc = new Float32Array(T1 * T1 * 3), tn = new Float32Array(T1 * T1 * 3), tl = new Uint8Array(T1 * T1 * 4);
       for (let j = 0; j <= TILE; j++) for (let i = 0; i <= TILE; i++) {
@@ -919,18 +934,10 @@ export class World {
         for (let k = 0; k < 3; k++) { tc[li * 3 + k] = col[gi * 3 + k]; tn[li * 3 + k] = nrm[gi * 3 + k]; }
         for (let k = 0; k < 4; k++) tl[li * 4 + k] = lies[gi * 4 + k];
       }
-      const idx = new Uint16Array(TILE * TILE * 6);
-      let k = 0;
-      for (let j = 0; j < TILE; j++) for (let i = 0; i < TILE; i++) {
-        const a = j * T1 + i, b = a + T1, cc = b + 1, d = a + 1;
-        if (athwart(pos[a * 3 + 1], pos[d * 3 + 1], pos[b * 3 + 1], pos[cc * 3 + 1], pos[a * 3], pos[a * 3 + 2])) { idx[k++] = a; idx[k++] = b; idx[k++] = cc; idx[k++] = a; idx[k++] = cc; idx[k++] = d; continue; }
-        idx[k++] = a; idx[k++] = b; idx[k++] = d;
-        idx[k++] = b; idx[k++] = cc; idx[k++] = d;
-      }
-      return [[pos, tc, tn, tl], idx];
+      return [[pos, tc, tn, tl], squares(tx, tz)];
     };
     for (let tz = 0; tz < RES; tz += TILE) for (let tx = 0; tx < RES; tx += TILE) {
-      const geo = new THREE.BufferGeometry(), at = { x: -HALF + tx * CS + half, z: -HALF + tz * CS + half, r: half * 1.42, side: true };
+      const geo = new THREE.BufferGeometry(), at = { x: -HALF + tx * CS + half, z: -HALF + tz * CS + half, r: half * 1.42, side: true }; tiles.set(tz / TILE * 1000 + tx / TILE, { geo, tx, tz, x: at.x, z: at.z });
       if (isle) { // (its corners are laid out when he comes near)
         let lo = 1e9, hi = -1e9; for (let j = 0; j <= TILE; j++) for (let i = 0; i <= TILE; i++) { const h = H[(tz + j) * W1 + tx + i]; if (h < lo) lo = h; if (h > hi) hi = h; }
         geo.boundingBox = new THREE.Box3(new THREE.Vector3(at.x - half, lo, at.z - half), new THREE.Vector3(at.x + half, hi, at.z + half)); geo.boundingSphere = geo.boundingBox.getBoundingSphere(new THREE.Sphere());

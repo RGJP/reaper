@@ -252,7 +252,7 @@ export class Grass {
   // geo, tint: another plant in place of grass, of its own colour (ferns, broad leaves); hTex: a height texture to share
   constructor(heights, ground, W1, half, count = 7000, { geo: own = null, tint = null, hTex: shared = null, seed: dice = 77 } = {}) {
     const hTex = shared || new THREE.DataTexture(heights, W1, W1, THREE.RedFormat, THREE.FloatType); if (!shared) hTex.needsUpdate = true; this.hTex = hTex;
-    const gTex = new THREE.DataTexture(ground, W1, W1); gTex.magFilter = gTex.minFilter = THREE.LinearFilter; gTex.needsUpdate = true;
+    const gTex = new THREE.DataTexture(ground, W1, W1); gTex.magFilter = gTex.minFilter = THREE.LinearFilter; gTex.needsUpdate = true; this.gTex = gTex;
     const one = new THREE.PlaneGeometry(0.86, 0.43).translate(0, 0.195, 0), base = own || mergeGeometries([one, one.clone().rotateY(1.57)]);
     const geo = (this.geo = new THREE.InstancedBufferGeometry()); geo.index = base.index; for (const k of own ? ['position', 'normal', 'uv', 'color'] : ['position', 'normal', 'uv']) geo.setAttribute(k, base.attributes[k]);
     const r = mulberry32(dice), seed = new Float32Array(count * 4); for (let i = 0; i < seed.length; i++) seed[i] = r();
