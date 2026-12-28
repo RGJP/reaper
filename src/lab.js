@@ -205,7 +205,7 @@ function stage(k, L) {
   W.tag(() => W.model({ x: X, y: y0, z: Z, rot: 0 }, g)); (W.landings ||= []).push({ x: X + S.x1 - 1.4, z: Z + 35, y: y0 }, { x: X + S.x0 + 1.4, z: Z + 35, y: y0 });
   k.put(P.floodlight(5), -1.8, 42.1, N, 0); hard(-2.0, -1.6, 0, 5, 41.9, 42.3); k.lamp(-1.8, 42.1, N, 5); k.loot(4.4, 40.2); k.chest(-5.9, 40.4, -N / 2);
   L.glow.push([LANTERN[0], y0 + LANTERN[1] + 0.44 - Y, LANTERN[2], 1, 0.2, 0.1, 2.2, 2]);
-  at(-1.5, 32.2, 0); at(6.2, 37.4, -N / 2); at(-4.4, 40.6, 0);
+  at(6.2, 37.4, -N / 2); at(-4.4, 40.6, 0); // (two at their posts and one who walks: the three men the briefing speaks of, story.js)
   base.loops.push([[-5.6, 33], [3.6, 33.6], [3.2, 38.4], [-1.6, 38.2]].map(([x, z]) => ({ x: X + x, z: Z + z })));
 }
 
