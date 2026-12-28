@@ -1,6 +1,6 @@
 // The crate he hides under: an army packing crate without a bottom, let down over himself. He squats inside and shuffles along with it; as long as
 // it does not move it is a crate like any other, and nobody gives it a second look (soldier.js, crateMoved). Seen to move, somebody comes to see.
-// The trigger, the sights or getting up throws it off, and so does the first round that comes his way: it tips over backwards and lies where it falls.
+// The trigger, the sights or getting up rids him of it, and so does the first round that comes his way: it is gone at once, and never left lying about.
 // It is only ever something to look at: it stops no round, hides nothing by itself and cannot be broken. Men do not walk through it, that is all.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -9,7 +9,7 @@ import { dress } from './surface.js';
 import { TOUCH } from './touch.js';
 import { clamp, damp } from './util.js';
 
-const W = 1.06, D = 1.27, H = 1.2, FWD = 0.07, DUCK = 0.24, ON = 0.52, OFF = 0.36; // metres: wide, deep, high, how far ahead of him its middle is; seconds until he has squatted, to have it down over him, and to throw it off
+const W = 1.06, D = 1.27, H = 1.2, FWD = 0.07, DUCK = 0.24, ON = 0.52; // metres: wide, deep, high, how far ahead of him its middle is; seconds until he has squatted, and to have it down over him
 export const BOX = { speed: 3.3, radius: 0.56 };
 // He never shows through it. On the ground it is all there is to see: he is not drawn. Lifted, he goes with it, leaning as it leans, and is drawn that much
 // narrower than he is, so that the longest step he takes stays between its walls; only his boots show under it, and nobody can tell.
@@ -63,18 +63,18 @@ export function crateMesh() {
 }
 
 export class HideBox {
-  constructor(game, pl) { this.g = game; this.pl = pl; this.m = null; this.on = false; this.n = 0; this.t = 0; this.stirAt = -9; this.solid = null; this.lying = null; this.flip = null; this.lift = this.liftV = this.roll = this.rollV = this.nod = this.nodV = 0; this.tiltF = this.tiltR = 0; this.sx = this.sz = 0; this.step = 0; }
+  constructor(game, pl) { this.g = game; this.pl = pl; this.m = null; this.on = false; this.n = 0; this.t = 0; this.stirAt = -9; this.solid = null; this.lift = this.liftV = this.roll = this.rollV = this.nod = this.nodV = 0; this.tiltF = this.tiltR = 0; this.sx = this.sz = 0; this.step = 0; }
   get cover() { return this.on && this.t >= ON; } // it is down over him: there is nobody to be seen
   get hides() { return this.on && this.t >= ON && this.lift < GAP; } // nothing of him to be seen
   get moving() { return this.on && this.g.time - this.stirAt < 0.25; }
 
   toggle() {
-    const g = this.g, pl = this.pl; if (this.on) { this.off(false, true); return; }
+    const g = this.g, pl = this.pl; if (this.on) { this.off(); return; }
     if (!pl.alive || pl.mode !== 'ground' || pl.riding || pl.chute || pl.climb || pl.vault || pl.drag || pl.hostage || pl.finisher || pl.rest || pl.swimming || pl.under || !pl.onGround || g.recon.busy) { if (pl.alive) g.hud.toast('Not now: he needs both hands and his feet on the ground', 2); return; }
     if (this.wet()) { g.hud.toast('Not in the water', 1.8); return; }
     if (g.physics.blockedAt(pl.pos.x, pl.pos.z, pl.pos.y, 0.44)) { g.hud.toast('No room for the crate here', 1.8); return; }
-    this.clear(); if (!this.m) this.m = crateMesh(); if (!this.m.parent) g.scene.add(this.m);
-    this.on = true; this.n++; this.t = 0; this.lift = this.liftV = this.roll = this.rollV = this.nod = this.nodV = 0; this.sx = this.sz = 0; this.stirAt = g.time; this.flip = null; pl.radius = BOX.radius;
+    if (!this.m) this.m = crateMesh(); if (!this.m.parent) g.scene.add(this.m);
+    this.on = true; this.n++; this.t = 0; this.lift = this.liftV = this.roll = this.rollV = this.nod = this.nodV = 0; this.sx = this.sz = 0; this.stirAt = g.time; pl.radius = BOX.radius;
     if (g.touch) g.touch.aimOn = false; g.input.mouse.r = false; pl.crouch = true; pl.prone = pl.wasFlat = pl.sprinting = false; pl.reloadT = pl.useT = pl.interactT = 0; pl.fix = null; pl.dressing = false; pl.coinAim = pl.fragAim = pl.pull = false; pl.upTill = -9; g.hud.progress(null); g.audio.gear(); g.audio.cloth();
     if (!this.told) { this.told = true; g.hud.toast(TOUCH ? 'Keep still and it is only a crate · FIRE or AIM throws it off' : 'Keep still and it is only a crate · fire or aim to throw it off', 4.5); }
     this.known();
@@ -82,22 +82,12 @@ export class HideBox {
   // Whoever has his eyes on him while it goes over him knows very well who is in it.
   known() { for (const b of this.g.bots) if (b.alive && b.visible && !b.foe) b.boxN = this.n; }
   wet() { const W0 = this.g.world, p = this.pl.pos; return W0.inWater(p.x, p.z, p.y) && W0.waterLevel(p.x, p.z, p.y) - p.y > 0.35; }
-  // Off, at once: he is out in the open and can shoot from this moment on. The crate goes over backwards, or to whichever side there is room.
-  // Taken off because he gets up or lies down (or is done with it) it is simply gone, with a breath of dust.
-  off(quiet = false, away = false) {
+  // Off, at once and whatever the reason: he is out in the open and can shoot from this moment on, and the crate is simply gone, with a breath of dust.
+  off(quiet = false) {
     if (!this.on) return; const g = this.g, pl = this.pl, P = g.physics; this.on = false; this.unsolid(); pl.radius = 0.4; pl.fireCd = Math.max(0, Math.min(pl.fireCd, 0.05)); pl.equip = Math.max(pl.equip || 0, 0.55);
-    if (quiet) { this.gone(); return; }
-    if (away) { g.audio.crate(0.1, 1.1); g.audio.cloth(); for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.6, q = g.effects.soften(pl.pos.x + Math.cos(a) * 0.45, pl.pos.y + 0.08, pl.pos.z + Math.sin(a) * 0.45, 0x9a8f7c, 0.2, 0.6); q.vel.set(Math.cos(a) * 0.7, 0.2, Math.sin(a) * 0.7); q.alpha = 0.2; q.grow = 2.6; } this.gone(); return; }
-    g.audio.crate(0.16, 1.05); const yaw = this.yaw ?? pl.bodyYaw; let best = null;
-    for (const [a, half] of [[0, D / 2 - FWD], [PI / 2, W / 2], [-PI / 2, W / 2]]) { // (0: behind him)
-      const dx = Math.sin(yaw + a), dz = Math.cos(yaw + a), r = half + H / 2 + 0.06, x = pl.pos.x + dx * r, z = pl.pos.z + dz * r, y = P.groundAt(x, z, pl.pos.y + 0.5, 0.3);
-      if (Math.abs(y - pl.pos.y) > 0.4 || g.world.inWater(x, z, y + 0.1) || P.blockedAt(x, z, y, 0.62) || g.bots.some((b) => b.alive && Math.hypot(b.pos.x - x, b.pos.z - z) < 1.1)) continue; best = { a, half, dx, dz, x, z, y }; break;
-    }
-    if (!best) { this.gone(); return; } // (nowhere to put it)
-    this.flip = { ...best, yaw, t: 0, p0: this.m.position.clone(), q0: this.m.quaternion.clone() };
+    if (!quiet) { g.audio.crate(0.13, 1.08); g.audio.cloth(); for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.6, q = g.effects.soften(pl.pos.x + Math.cos(a) * 0.45, pl.pos.y + 0.08, pl.pos.z + Math.sin(a) * 0.45, 0x9a8f7c, 0.2, 0.6); q.vel.set(Math.cos(a) * 0.7, 0.2, Math.sin(a) * 0.7); q.alpha = 0.2; q.grow = 2.6; } }
+    if (this.m) this.m.removeFromParent();
   }
-  gone() { this.flip = null; this.clear(); if (this.m) this.m.removeFromParent(); }
-  clear() { if (this.lying) { const P = this.g.physics, n = P.turn; P.remove(this.lying); P.turn = n; this.lying = null; } }
   // Standing still, it is in other men's way like any crate (not in his own: physics.js resolveH)
   makeSolid() { if (this.solid) return; const P = this.g.physics, p = this.m.position, n = P.turn; this.solid = P.add({ type: 'cyl', kind: 'static', body: true, owner: this.pl, x: p.x, z: p.z, r: 0.58, minY: this.pl.pos.y, maxY: this.pl.pos.y + H }); P.turn = n; }
   unsolid() { if (!this.solid) return; const P = this.g.physics, n = P.turn; P.remove(this.solid); P.turn = n; this.solid = null; }
@@ -106,7 +96,7 @@ export class HideBox {
   steer(input) {
     if (input.hit('Digit0')) this.toggle(); if (!this.on) return;
     const pl = this.pl, m = input.mouse, q = input.mPressed;
-    if (['Space', 'KeyC', 'ControlLeft', 'KeyX'].some((k) => input.hit(k))) this.off(false, true); // (up, or flat on the ground)
+    if (['Space', 'KeyC', 'ControlLeft', 'KeyX'].some((k) => input.hit(k))) this.off(); // (up, or flat on the ground)
     else if (m.l || m.r || q.l || q.r || ['KeyF', 'MouseMiddle'].some((k) => input.hit(k))) this.off();
     else if (this.g.recon.busy || pl.riding || pl.chute || pl.climb || pl.vault || pl.swimming || pl.finisher || pl.mode !== 'ground' || this.wet() || !pl.onGround && (this.airT = (this.airT || 0) + 1) > 20) this.off();
     if (pl.onGround) this.airT = 0;
@@ -114,8 +104,7 @@ export class HideBox {
 
   // After he has been posed, before the camera is put behind him.
   update(dt) {
-    const g = this.g, pl = this.pl, M = this.m; if (this.flip) this.tip(dt);
-    if (this.lying && g.time - this.lying.at > 20) { const c = g.camera.position, far = c.distanceToSquared(M.position); if (far > 80 * 80 || far > 18 * 18 && _v.copy(M.position).sub(c).dot(g.camera.getWorldDirection(_d)) < 0) this.gone(); } // (left behind: gone once it is out of sight)
+    const g = this.g, pl = this.pl, M = this.m;
     if (!this.on) return; if (dt <= 0) { if (this.t >= ON) this.fit(); else this.seat(); return; } const P = g.physics, was = this.t; this.t += dt; const down = clamp(this.t / ON, 0, 1), yaw = (this.yaw = pl.bodyYaw), fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = -fz, rz = fx, hs = Math.hypot(pl.vel.x, pl.vel.z), go = clamp(hs / 1.1, 0, 1);
     if (was < ON && this.t >= ON) { g.audio.crate(0.3, 0.72); this.liftV = 0.35; this.rollV = 0.5; this.known(); for (const s of [-1, 1]) for (const e of [-1, 1]) { const q = g.effects.soften(pl.pos.x + rx * s * 0.5 + fx * e * 0.5, pl.pos.y + 0.06, pl.pos.z + rz * s * 0.5 + fz * e * 0.5, 0x9a8f7c, 0.16, 0.6); q.vel.set((rx * s + fx * e) * 0.6, 0.15, (rz * s + fz * e) * 0.6); q.alpha = 0.22; q.grow = 2.6; } }
     if (this.t < ON || hs > 0.22) { this.stirAt = g.time; this.unsolid(); } else if (g.time - this.stirAt > 0.3) this.makeSolid();
@@ -141,17 +130,6 @@ export class HideBox {
   loose() { if (this.thin) { this.thin = false; this.pl.model.root.scale.setScalar(1); } }
   fit() { const r = this.pl.model.root, M = this.m; this.thin = true; r.scale.copy(FIT); r.quaternion.copy(M.quaternion); r.position.set(0, -Math.max(this.lift, 0), MID).applyQuaternion(M.quaternion).add(M.position); }
   seat() { const r = this.pl.model.root.position, b = this.back || 0, y = this.pl.bodyYaw, s = Math.sin(y), c = Math.cos(y), u = -Math.sin(this.tiltR) * 0.3, v = Math.sin(this.tiltF) * 0.3 + b; r.x += this.sx + u * c + v * s; r.z += this.sz - u * s + v * c; } // (on a slope it leans, and he with it)
-  // Over it goes: about its lower edge on that side, clear of his head, down onto its side.
-  tip(dt) {
-    const f = this.flip, M = this.m; f.t += dt; const u = clamp(f.t / OFF, 0, 1), k = u * (0.55 + 0.45 * u), a = k * PI / 2, up = 0.42 * Math.sin(PI * Math.min(1, u * 1.15)) * (u < 0.87 ? 1 : 0);
-    // the edge it turns on; the middle of its foot from there, turned with it
-    const ex = f.p0.x + f.dx * f.half, ez = f.p0.z + f.dz * f.half, y0 = THREE.MathUtils.lerp(f.p0.y, f.y, k);
-    M.position.set(ex - f.dx * f.half * Math.cos(a), y0 + up + f.half * Math.sin(a), ez - f.dz * f.half * Math.cos(a));
-    _q.setFromAxisAngle(_v.set(f.dz, 0, -f.dx), a); M.quaternion.copy(_q).multiply(f.q0); this.show(false);
-    if (u < 1) return; this.g.audio.crate(0.34, 0.8); const P = this.g.physics, n = P.turn, hh = f.half * 2; this.flip = null;
-    this.lying = P.add({ type: 'cyl', kind: 'static', body: true, x: ex + f.dx * H / 2, z: ez + f.dz * H / 2, r: 0.56, minY: f.y - 0.2, maxY: f.y + hh - 0.02 }); P.turn = n; this.lying.at = this.g.time; M.visible = true;
-    for (let i = 0; i < 5; i++) { const q = this.g.effects.soften(ex + f.dx * Math.random() * H, f.y + 0.06, ez + f.dz * Math.random() * H, 0x9a8f7c, 0.2, 0.7); q.vel.set((Math.random() - 0.5) * 1.4, 0.25, (Math.random() - 0.5) * 1.4); q.alpha = 0.24; q.grow = 2.8; }
-  }
   // While it is on him it is drawn, and throws its shadow, with him (main.js, shadows); it never stands in the way of his sights.
-  show(worn) { const l = this.pl.model.root.children[0].layers.mask; for (const c of this.m.children) c.layers.mask = worn ? l : 1; this.m.visible = !((this.pl.fp || this.pl.adsT > 0.3) && this.flip); }
+  show(worn) { const l = this.pl.model.root.children[0].layers.mask; for (const c of this.m.children) c.layers.mask = worn ? l : 1; this.m.visible = true; }
 }
