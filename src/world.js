@@ -821,7 +821,7 @@ export class World {
     { let r = 0, g = 0, b = 0, k = 0; for (let i = 0; i < 4; i++) { const m = LIE_MEAN[i], q = S[i]; r += m[0] * q; g += m[1] * q; b += m[2] * q; k += q; }
       if (k > 0.01) { t.setRGB(r / k, g / k, b / k); out.lerp(t, 0.55 * Math.min(1, k)); } }
     out.lerp(rock, smoothstep(0.55, 0.95, slope));
-    if (PT.near(x, z) && h < PT.TOP - 0.3) { const q = PT.bed(h, n, slope); out.lerp(rock.set(q.a).lerp(t.set(q.b), q.t), q.k); } // (the beds of rock the mine is cut through)
+    if (PT.near(x, z) && h < PT.TOP - 0.3) { const q = PT.bed(h, n, slope); out.lerp(rock.set(q.a).lerp(t.set(q.b), q.t), q.k); const m = h < PT.TOP - 19 ? PT.stained(x, z) : 0; if (m > 0) out.lerp(t.set('#4e3020'), m * 0.7); } // (the beds of rock the mine is cut through; the red mud round the pool)
     if (cd < 0) out.multiplyScalar(this.silt(h - bedDown(-cd)));
     if (shoreWet > 0) out.multiplyScalar(1 - 0.42 * shoreWet); // sand the waves have just been over
     return out;
@@ -885,10 +885,11 @@ export class World {
         gc *= 0.45 + 0.55 * surfC(vec2(vOp.x * 0.8 - vOp.z * 0.6, vOp.x * 0.6 + vOp.z * 0.8) * 0.081, la).g;
         vec3 gr = mix(ra, rb, t), dn = vec3(gr.x, 0.0, gr.y) * 1.25;
         // rock where it is too steep for anything to lie, sooner where the ground is worn
-        float steep = 1.0 - smoothstep(0.60, 0.74 + 0.14 * snowy, vOn.y + (patch3.r - 0.5) * 0.22 + (gr.z - 0.5) * 0.08);
-        vec2 sq = vec2(abs(vOn.x) > abs(vOn.z) ? vOp.z : vOp.x, vOp.y) * 0.27, dqx = dFdx(sq), dqy = dFdy(sq);
+        // (fN: the way this very face lies. At the edge of a cliff the smoothed one still says flat, and what lies flat was smeared down it)
+        vec3 fN = abs(normalize(cross(dFdx(vOp), dFdy(vOp)))); float steep = 1.0 - smoothstep(0.60, 0.74 + 0.14 * snowy, min(vOn.y, fN.y + 0.16) + (patch3.r - 0.5) * 0.22 + (gr.z - 0.5) * 0.08);
+        vec2 sq = vec2(fN.x > fN.z ? vOp.z : vOp.x, vOp.y) * 0.27, dqx = dFdx(sq), dqy = dFdy(sq);
         if (steep > 0.0) {
-          float xs = step(abs(vOn.z), abs(vOn.x));
+          float xs = step(fN.z, fN.x);
           vec3 rc = textureGrad(uSA, vec3(sq, ${LAY.rock}.0), dqx, dqy).rgb * 3.3333; rc *= 0.5 + 0.5 * textureGrad(uSA, vec3(sq * 0.23 + 0.4, ${LAY.rock}.0), dqx * 0.23, dqy * 0.23).g * 3.3333;
           vec3 rr = textureGrad(uSN, vec3(sq, ${LAY.rock}.0), dqx, dqy).rgb;
                     float bare = mix(steep, smoothstep(0.66, 0.74, steep + (0.5 - rr.z) * 0.35 + (patch3.r - 0.5) * 0.9), smoothstep(0.15, 0.5, snowy));

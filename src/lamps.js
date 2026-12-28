@@ -114,9 +114,9 @@ export class Lamps {
       if (!l.pr) continue;
       const w = l.pr * 1.2, py = W.floorAt(l.px, l.pz); l.pool = pools.length / 3; let even = true; // (its own corners in the one mesh, to dim as its heads are shot out)
       for (let a = 0; a < 24 && even; a++) { const r = a & 1 ? 7.5 : 4, y = W.floorAt(l.px + Math.cos(a * 0.262) * r, l.pz + Math.sin(a * 0.262) * r) - py; if (y > 0.12 || y < -0.3) even = false; }
-      const n = even ? 1 : 24, Y = []; // (on a slope it lies along the ground, and it ends where a deck or a quay does)
-      for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const u = i / n * 2 - 1, v = 1 - j / n * 2, X = l.px + u * w, Z = l.pz - v * w, y = even ? py : W.floorAt(X, Z); Y.push(y); pools.push(X, y + (even ? 0.06 : 0.1), Z); poolUv.push(u * 0.5 + 0.5, v * 0.5 + 0.5); }
-      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, c = a + n + 1, q = [Y[a], Y[a + 1], Y[c], Y[c + 1]], o = l.pool; if (Math.max(...q) - Math.min(...q) > 1.8 || Math.abs(q[0] - py) > 7) continue; poolIx.push(o + a, o + c, o + c + 1, o + a, o + c + 1, o + a + 1); }
+      const n = even ? 1 : 24, Y = [], T = [], lift = (a, b) => Math.min(0.35, 0.1 + 0.15 * (Math.abs(W.heightAt(a + 0.4, b) - W.heightAt(a - 0.4, b)) + Math.abs(W.heightAt(a, b + 0.4) - W.heightAt(a, b - 0.4)))); // (on a slope it lies along the ground, and it ends where a deck or a quay does)
+      for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const u = i / n * 2 - 1, v = 1 - j / n * 2, X = l.px + u * w, Z = l.pz - v * w, y = even ? py : W.floorAt(X, Z); Y.push(y); const t = !even && Math.abs(y - W.heightAt(X, Z)) < 0.05; T.push(t); pools.push(X, y + (even ? 0.06 : t ? lift(X, Z) : 0.1), Z); poolUv.push(u * 0.5 + 0.5, v * 0.5 + 0.5); }
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, c = a + n + 1, q = [Y[a], Y[a + 1], Y[c], Y[c + 1]], o = l.pool; if (Math.max(...q) - Math.min(...q) > (T[a] && T[a + 1] && T[c] && T[c + 1] ? 6 : 1.8) || Math.abs(q[0] - py) > 7) continue; poolIx.push(o + a, o + c, o + c + 1, o + a, o + c + 1, o + a + 1); }
       l.poolN = pools.length / 3 - l.pool;
     }
     if (pools.length) {

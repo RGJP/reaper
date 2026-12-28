@@ -321,10 +321,10 @@ export class Physics {
         }
       }
     }
-    if (this.world.cut(ch.pos.x, ch.pos.z)) this._offCut(ch, feet + Math.max(0.5, r * 1.3));
+    if (this.world.cut(ch.pos.x, ch.pos.z)) this._offCut(ch, feet + r * 1.12);
   }
 
-  // The same for a face men have cut into the ground (world.js cut): up to `lim` he steps, above that it is a wall. From above, he walks off the edge.
+  // The same for a face men have cut into the ground (world.js cut): up to `lim` he steps, above that it is a wall. From above, he walks off the edge; a guard, who knows the place, does not.
   _offCut(ch, lim) {
     const W = this.world, { x, z } = ch.pos, r = ch.radius;
     if (W.heightAt(x, z) > lim) { let gx = W.heightAt(x - 0.6, z) - W.heightAt(x + 0.6, z), gz = W.heightAt(x, z - 0.6) - W.heightAt(x, z + 0.6); const l = Math.hypot(gx, gz); if (l > 0.05) { ch.pos.x += gx / l * 0.2; ch.pos.z += gz / l * 0.2; } return; }
@@ -334,6 +334,8 @@ export class Physics {
       let lo = 0, hi = r; for (let i = 0; i < 5; i++) { const m = (lo + hi) / 2; if (W.heightAt(x + ux * m, z + uz * m) > lim) hi = m; else lo = m; }
       const dx = -ux * (r - lo), dz = -uz * (r - lo); x0 = Math.min(x0, dx); x1 = Math.max(x1, dx); z0 = Math.min(z0, dz); z1 = Math.max(z1, dz);
     }
+    if (ch.group && ch.group.base && ch.onGround && !x0 && !x1 && !z0 && !z1) { const R = r * 1.6, low = lim - r * 1.12 - R * 0.95;
+      for (const [ux, uz] of RING) { if (!(W.heightAt(x + ux * R, z + uz * R) < low)) continue; let lo = 0, hi = R; for (let i = 0; i < 5; i++) { const m = (lo + hi) / 2; if (W.heightAt(x + ux * m, z + uz * m) < low) hi = m; else lo = m; } const dx = -ux * (R - lo), dz = -uz * (R - lo); x0 = Math.min(x0, dx); x1 = Math.max(x1, dx); z0 = Math.min(z0, dz); z1 = Math.max(z1, dz); } }
     ch.pos.x += x0 + x1; ch.pos.z += z0 + z1;
   }
 
@@ -434,7 +436,7 @@ export class Physics {
         if (dx * dx + dz * dz < r * r) return c;
       }
     }
-    if (this.world.cut(x, z)) { const lim = feetY + Math.max(0.5, r * 1.3); for (const [ux, uz] of RING) if (this.world.heightAt(x + ux * r, z + uz * r) > lim) return CUT; }
+    if (this.world.cut(x, z)) { const lim = feetY + r * 1.12; for (const [ux, uz] of RING) if (this.world.heightAt(x + ux * r, z + uz * r) > lim) return CUT; }
     return null;
   }
 
