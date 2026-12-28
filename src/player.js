@@ -350,7 +350,7 @@ export class Player extends Actor {
       this.vel.y += clamp(-sink - this.vel.y, -18 * dt, 32 * dt * o); // the opening shock, then a steady descent
       this.chutePitch = damp(this.chutePitch, f > 0 ? -0.66 * clamp((sink - 4) / 14, 0, 1) : f < 0 ? 0.24 * clamp(Math.hypot(this.vel.x, this.vel.z, this.vel.y + 1.8) / 6, 0.3, 1) : 0, 4, dt);
       this.chuteBank = damp(this.chuteBank, -s * 0.38, 3, dt);
-      g.hud.prompt(`<b>A/D</b> steer &nbsp; <b>W</b> dive &nbsp; <b>S</b> brake &nbsp; <b>${Math.round(alt)}</b> m`, true);
+      g.hud.prompt(null); // (flying it needs no telling)
     }
     g.audio.setWind(this.chute === 'fall' ? Math.min(1, -this.vel.y / 50) : Math.min(0.6, Math.hypot(this.vel.x, this.vel.z, this.vel.y) / 44));
     const vy = this.vel.y;

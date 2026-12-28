@@ -106,7 +106,7 @@ export class Lamps {
     }
     if (pools.length) {
       const q = new THREE.BufferGeometry(), nP = pools.length / 12, ix = []; for (let i = 0; i < nP; i++) ix.push(i * 4, i * 4 + 3, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 1);
-      q.setAttribute('position', new THREE.Float32BufferAttribute(pools, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(poolUv, 2)); q.setAttribute('color', this.pa = new THREE.BufferAttribute(new Float32Array(nP * 16).fill(1), 4)); q.setIndex(ix);
+      q.setAttribute('position', new THREE.Float32BufferAttribute(pools, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(poolUv, 2)); q.setAttribute('color', this.pa = new THREE.BufferAttribute(new Float32Array(nP * 12).fill(1), 3)); q.setIndex(ix);
       const m = new THREE.Mesh(q, poolMat); m.frustumCulled = false; m.renderOrder = 61; this.group.add(m);
     }
     if (this.list.length) this.group.add(this.air = airs(this.list.map((l) => l.beam))), LIGHT_MATS.add(this.air.material);
@@ -124,7 +124,8 @@ export class Lamps {
     l.beam.visible = k > 0; HEADS.forEach((h, i) => { const on = k > 0 && !(l.hs && l.hs[i] && l.hs[i].dead) ? 1 : 0; this.k.fill(on, (l.first + i) * 4, (l.first + i) * 4 + 4); }); this.ka.needsUpdate = true;
     l.beam.userData.k = Math.sqrt(k); if (k > 0) clipBeam(l.beam, this.g.physics);
     l.pr = (l.pr0 || 0) * Math.sqrt(k);
-    if (l.pool !== undefined) { for (let i = 0; i < 4; i++) this.pa.setW(l.pool * 4 + i, k); this.pa.needsUpdate = true; }
+    // (in its colour: how see-through a corner is never reaches the shader, carry.js)
+    if (l.pool !== undefined) { for (let i = 0; i < 4; i++) this.pa.setXYZ(l.pool * 4 + i, k, k, k); this.pa.needsUpdate = true; }
     this.air.put();
   }
   update(dt) {
