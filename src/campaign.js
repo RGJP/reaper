@@ -507,7 +507,7 @@ export class Campaign {
       s.deploy(x, z, g.physics.groundAt(x, z, g.world.heightAt(x, z) + 1, 0.3), 0, R, { type: 'patrol', points: b.loops[1], i: i, lead: null });
       s.called = true; s.engage(group.at);
     });
-    R.hot = true; R.seenAt = g.time + 20; R.hotSince = g.time; R.at.copy(group.at);
+    R.hot = true; R.seenAt = g.time + Math.max(20, (bd - 60) / 2.6); /* (the way there is long at the pit and the air base) */ R.hotSince = g.time; R.at.copy(group.at);
   }
 
   // has that objective been done (whether or not its site is cleared yet)

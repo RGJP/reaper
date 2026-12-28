@@ -887,9 +887,9 @@ export class World {
         // rock where it is too steep for anything to lie, sooner where the ground is worn
         // (fN: the way this very face lies. At the edge of a cliff the smoothed one still says flat, and what lies flat was smeared down it)
         vec3 fN = abs(normalize(cross(dFdx(vOp), dFdy(vOp)))); float steep = 1.0 - smoothstep(0.60, 0.74 + 0.14 * snowy, min(vOn.y, fN.y + 0.16) + (patch3.r - 0.5) * 0.22 + (gr.z - 0.5) * 0.08);
-        vec2 sq = vec2(fN.x > fN.z ? vOp.z : vOp.x, vOp.y) * 0.27 + vec2(broad, broad * 0.6) * 1.7 + patch3.gb * 0.12, dqx = dFdx(sq), dqy = dFdy(sq);
+        vec2 sq = vec2(fN.x > fN.z ? vOp.z : vOp.x, vOp.y) * 0.27 + vec2(0.3 * sin(vOp.y * 0.37 + vOp.x * 0.05), 0.7 * sin(vOp.x * 0.113 + vOp.z * 0.09) + 0.35 * sin(vOp.z * 0.17 - vOp.x * 0.14)), dqx = dFdx(sq), dqy = dFdy(sq);
         if (steep > 0.0) {
-          float xs = step(fN.z, fN.x); // (pushed about by the lie of the land, or the same stones stand in rows along a cliff)
+          float xs = step(fN.z, fN.x); // (its beds rise and dip a little, or the same stones stand in rows along a cliff)
           vec3 rc = textureGrad(uSA, vec3(sq, ${LAY.rock}.0), dqx, dqy).rgb * 3.3333; rc *= 0.5 + 0.5 * textureGrad(uSA, vec3(sq * 0.23 + 0.4, ${LAY.rock}.0), dqx * 0.23, dqy * 0.23).g * 3.3333;
           vec3 rr = textureGrad(uSN, vec3(sq, ${LAY.rock}.0), dqx, dqy).rgb;
                     float bare = mix(steep, smoothstep(0.66, 0.74, steep + (0.5 - rr.z) * 0.35 + (patch3.r - 0.5) * 0.9), smoothstep(0.15, 0.5, snowy));
