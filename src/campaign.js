@@ -1211,8 +1211,8 @@ export class Campaign {
       if (a.isPlayer) a.takeRaw(Math.min(90, dmg), 'blast'); else a.takeDamage(dmg, by, false, p, 'blast');
     }
     const d = g.player.pos.distanceTo(p); if (d < 45) g.player.shakeT = Math.max(g.player.shakeT, 0.45 * (1 - d / 45));
-    // close enough and the blast rings the ears and blurs the eyes for a while
-    if (d < radius * 2 && g.player.alive && !parted(p, g.player.pos)) { const k = Math.min(1, 1.15 - d / (radius * 2)); g.player.dazeT = Math.max(g.player.dazeT || 0, 1 + k * 4); g.audio.concuss(k); }
+    // close enough and the blast rings the ears and blurs the eyes for a while (not through a floor or a wall that is still standing, unless he is right behind it)
+    if (d < radius * 2 && g.player.alive && !parted(p, g.player.pos)) { g.player.chest(_o); const l = _o.distanceTo(p), shut = l > 1 && !!g.physics.raycast(from, _d.copy(_o).sub(from).normalize(), l - 0.3, seeThrough, false), k = Math.min(1, 1.15 - d / (radius * 2)) * (shut ? 0.5 : 1); if (!shut || l < 3) g.player.dazeT = Math.max(g.player.dazeT || 0, 1 + k * 4); if (!shut || l < 7) g.audio.concuss(k); }
   }
 
   // ---------------- vehicles ----------------

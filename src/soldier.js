@@ -236,6 +236,8 @@ export class Soldier extends Actor {
     if (this.state !== 'suspect') { this.state = 'suspect'; this.called = false; this.arriveT = null; } this.stateT = 0; this.aware = Math.max(this.aware, 0.35);
     if (first) this.shout(['Did that crate just move?', 'Hold on. That crate moved.', 'Hey. Was that crate there before?', 'That crate... I\'m going to take a look.'], true);
   }
+  // (or it stands where no crate should be, in the middle of the road: traffic.js)
+  seeCrate(p, lines) { this.point.copy(p); this.lured = this.glance = false; this.coin = null; this.crate = { t: 0, wait: 0.5 }; this.path = null; this.state = 'suspect'; this.called = false; this.arriveT = null; this.stateT = 0; this.shoutAt = -9; this.shout(lines, true); }
   // Over to it, right up to it, a good look, down on his haunches and up again, and back to what he was doing.
   doCrate(dt, post, dx, dz, d) {
     const c = this.crate, to = Math.atan2(-dx, -dz), pl = this.game.player; this.face = to;
@@ -329,13 +331,14 @@ export class Soldier extends Actor {
     if (!L || !L.length || t < (this.trackT || 0)) return;
     this.trackT = t + 0.6 + this.rng() * 0.4; // a look round now and then, not every frame
     const night = this.game.world.dark(this.pos, this.game), reach = night ? (this.lamp && this.lamp.visible ? 7 : 3.5) : 9 * this.prof.keen;
-    let hit = null;
+    const near = [];
     for (const p of L) {
       if (p.seen || p.t > 150) continue;
       const dx = p.x - this.pos.x, dz = p.z - this.pos.z, d = Math.hypot(dx, dz);
       if (d > reach || Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw)) > 1.0) continue;
-      if (!hit || p.n > hit.n) hit = p;
+      near.push(p);
     }
+    if (!near.length) return; this.eye(_e); const hit = near.sort((a, b) => b.n - a.n).slice(0, 4).find((p) => this.lineTo(_c.set(p.x, p.y + 0.15, p.z))); // (the freshest he can see from there: not through the wall of a hut)
     if (!hit) return;
     // follow the trail on from there: the newest print within about 40 strides of it, and fresh
     let end = hit;
@@ -398,7 +401,7 @@ export class Soldier extends Actor {
   lure(p, coin = null) {
     if (this.state === 'combat' || this.grab) return;
     this.point.copy(p); this.path = null; this.goal = null; this.waitT = 0; this.crate = null;
-    this.state = 'suspect'; this.stateT = 0; this.called = false; this.lured = true; this.lureT = 0; this.coin = coin;
+    this.state = 'suspect'; this.stateT = 0; this.called = false; this.lured = true; this.glance = false; this.lureT = 0; this.coin = coin;
     this.lureHold = LURE.hold + this.rng() * LURE.holdVar;
     this.aware = Math.max(this.aware, 0.3);
   }
@@ -406,7 +409,15 @@ export class Soldier extends Actor {
   hear(p, loud = false) {
     if (this.game.player.cloak) return;
     if (loud && this.pos.distanceToSquared(p) < 24 * 24) this.duckT = Math.max(this.duckT, 0.5 + this.rng() * 0.5); // a bang that near: head down before anything else
-    if (loud) this.group.search(p); else this.investigate(p, 6);
+    if (!loud) { this.investigate(p, 6); return; }
+    this.group.search(p); if (this.state !== 'calm' || !this.group) return; // (near enough to go and look: they are on their way)
+    this.group.waryUntil = Math.max(this.group.waryUntil, this.game.time + 90); this.investigate(p, 4 + Math.hypot(p.x - this.pos.x, p.z - this.pos.z) * 0.08); this.glance = this.state === 'suspect'; // further off: he stops and stares that way
+  }
+  // A rocket is fired within his sight: the bang turns his head, and the white cloud hanging there gives the place away.
+  sawLaunch(p) {
+    const g = this.game, d = Math.hypot(p.x - this.pos.x, p.z - this.pos.z), off = 1 + d * 0.04; if (!this.alive || this.reserve || this.mode !== 'ground' || this.deck || this.grab || this.flashT > 0 || !this.group || g.player.cloak || d > 170) return;
+    this.eye(_e); if (!this.lineTo(_c.set(p.x, p.y + 1.5, p.z))) return; if (this.state === 'combat') { this.placeHim(p, off); return; }
+    this.engage(new THREE.Vector3(p.x + (this.rng() - 0.5) * 2 * off, p.y, p.z + (this.rng() - 0.5) * 2 * off), true); if (this.orders.type !== 'tower') this.dashToCover(4);
   }
   engage(p, first = false) {
     if (this.game.player.cloak) return;

@@ -380,6 +380,7 @@ export class Traffic {
     // trouble: someone in the road ahead, a fight nearby, or the player spotted close by
     const ox = pl.pos.x - v.pos.x, oz = pl.pos.z - v.pos.z, ahead = ox * fx + oz * fz, side = Math.abs(ox * fz - oz * fx);
     const inRoad = pl.alive && ahead > 0 && ahead < 14 && side < 2.6 && Math.abs(pl.pos.y - v.pos.y) < 3;
+    v.boxT = inRoad && pl.box.cover && !pl.cloak && v.speed < 0.6 ? (v.boxT || 0) + dt : 0; if (v.boxT > 3.5 && !v.alarm && !v.dead) return this.crated(v);
     if (!v.alarm && pl.alive && d < 120 && this.c.groups.some((gr) => gr.hot && gr.at.distanceTo(v.pos) < 90)) v.alarm = true;
     if (!v.alarm && pl.alive && d < 40 && !pl.riding && this.spots(v, d)) v.alarm = true;
     // one of their own lying dead in the road, or right beside it: they pull up, get out and look for whoever did it
@@ -481,6 +482,11 @@ export class Traffic {
   finds(v, b) {
     this.dismount(v, false); b.found = true; const m = v.crew.find((q) => q.alive && !q.reserve); if (!m || this.g.player.cloak) return;
     m.shoutAt = -9; m.shout(['Stop! Man down in the road!', 'That\'s one of ours. Out! Everybody out!', 'Body in the road! Look around!'], true); v.group.search(b.pos);
+  }
+  // a crate standing in the road, and nobody about: one of them has to get out and see about it
+  crated(v) {
+    v.boxT = 0; this.dismount(v, false); const p = this.g.player.pos, m = v.crew.filter((q) => q.alive && !q.reserve).sort((a, b) => a.pos.distanceToSquared(p) - b.pos.distanceToSquared(p))[0];
+    if (m) m.seeCrate(p, ['There\'s a crate in the road. Hold on.', 'Who left that there? I\'ll have a look.', 'Stop. Something fell off a truck.']);
   }
   // does the crew see the player? Out in the open and in front, or very close
   spots(v, d) {

@@ -84,7 +84,7 @@ export class Rockets {
     const g = this.g, h = this.cast(o, d, 420, o, []), far = h ? h.t : 420, dir = _d.copy(d); dir.y += G * far / (2 * V * V); dir.normalize();
     const mz = pl.muzzle(new THREE.Vector3()); if (pl.fp) mz.copy(g.camera.position).addScaledVector(d, 0.9).add(_a.set(0.06, -0.12, 0).applyQuaternion(g.camera.quaternion));
     const m = this.idle.pop() || (this.make(), this.idle.pop()); m.visible = true; this.list.push({ m, pos: o.clone(), start: o.clone(), vel: dir.clone().multiplyScalar(V), off: mz.clone().sub(o), past: [], gone: 0, roll: 0, by: pl });
-    this.blast(pl, mz, d); g.audio.at4(); g.campaign.noise(pl.pos, 150, true); if (g.tod && g.tod.night) g.campaign.muzzleLight(mz);
+    this.blast(pl, mz, d); g.audio.at4(); g.campaign.noise(pl.pos, 150, true); for (const b of g.bots) b.sawLaunch(pl.pos); if (g.tod && g.tod.night) g.campaign.muzzleLight(mz);
   }
   // As much goes out at the back as at the front: flame, white smoke, the dust off the ground. Nobody ought to stand there.
   blast(pl, mz, d) {
