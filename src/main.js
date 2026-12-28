@@ -63,7 +63,6 @@ import { TOUCH, TouchControls } from './touch.js';
 import { lodLeft, lodReady, sortKinds, watch } from './lod.js';
 import { Pace } from './pace.js';
 import { HeadStart, Warmer } from './warm.js';
-import { Lasers } from './lasers.js';
 import { carryLess } from './carry.js';
 import { AMP, SHARED, Shared, shareLight } from './shared.js';
 import { BLEND, FAR, STILL, SunShadow, WIDE, WINDOW, slimMap } from './sunshadow.js';
@@ -365,7 +364,7 @@ class Game {
     pace.early(); await this.world.populate(this.physics, pace); pace.early(); if (this.save.seed !== ISLAND) this.rng = mulberry32(this.save.seed);
     if (BAKING) { const { bake } = await import('./islebake.js'); await bake(this.world).then(() => console.log('BAKE done'), (e) => console.log('BAKE failed ' + e.stack)); return; }
     await pace.step('supplies', 'Stocking supplies');
-    this.effects = new Effects(this.scene); this.effects.blasts.g = this; this.lasers = new Lasers(this); this.rockets = new Rockets(this); this.effects.ground = (x, z, y) => this.physics.groundAt(x, z, y + 0.5, 0.05); this.effects.sea = (x, z, y) => this.world.waterLevel(x, z, y); this.debris = new Debris(this); this.wreckage = new Wreckage(this);
+    this.effects = new Effects(this.scene); this.effects.blasts.g = this; this.rockets = new Rockets(this); this.effects.ground = (x, z, y) => this.physics.groundAt(x, z, y + 0.5, 0.05); this.effects.sea = (x, z, y) => this.world.waterLevel(x, z, y); this.debris = new Debris(this); this.wreckage = new Wreckage(this);
     // a blast close by is felt: harder and longer the nearer it is, nothing past 45 m
     this.effects.onBoom = (at, k) => { if (this.campaign && this.campaign.lights) this.campaign.lights.blast(at, k); const d = at.distanceTo(this.player.pos); if (d < 45) { const f = 1 - d / 45; buzz([Math.round(40 + 160 * f * Math.min(1.5, k)), 40, Math.round(30 + 90 * f)], { gap: 0.15, kind: 'boom', pri: 2 }); } };
     this.audio = new Audio(); this.audio.game = this;
@@ -1085,7 +1084,7 @@ class Game {
       this.wildlife.update(dt); this.mines.update(dt);
       this.loot.update(dt, this.player.pos);
       updateRounds(this, dt); this.rockets.update(dt);
-      this.effects.eye = this.camera.position; this.effects.update(dt); this.effects.blasts.update(dt, this); this.lasers.update(dt); this.debris.update(dt); this.wreckage.update(dt); this.campaign.c4.follow();
+      this.effects.eye = this.camera.position; this.effects.update(dt); this.effects.blasts.update(dt, this); this.debris.update(dt); this.wreckage.update(dt); this.campaign.c4.follow();
       this.audio.ambience(dt, this.player);
       { // the soundscape round the camera
         const c = this.camera.position, inside = this.world.houses.some((h) => h.top !== undefined && c.x > h.minX && c.x < h.maxX && c.z > h.minZ && c.z < h.maxZ && c.y < h.top && (!h.deep || c.y > h.y0));

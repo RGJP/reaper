@@ -43,7 +43,6 @@ const MANUAL = [
     ['look over your other shoulder', '⋯ Shoulder', 'Q'],
     ['lie flat, or rest the gun on a wall, for less recoil'],
     ['shoot through leaves, wood, tin and tents. Stone and concrete stop a round'],
-    ['see who is aiming at you: every enemy rifle has a laser that comes on in a fight. Follow the thin red line back to him'],
     ['be found by your own shots: in a fight, every rifle round past a guard tells him better where you are. Shoot, then move'],
     ['shoot the driver of a truck through its window'],
   ]],
