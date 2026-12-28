@@ -13,7 +13,7 @@ import { BOUND as EDGE, STEP } from './physics.js';
 export const BIKE_COOLDOWN = 20;
 // PULL: gravity for the bike (a little over the real thing, so that a jump hangs but does not float); SPRING: how far the wheels drop before they leave the ground
 const PULL = 13, BRAKES = 14, SPRING = 0.09, AXLE = 0.62, _foot = { y: 0, a: 0, v: new THREE.Vector3() };
-const MAX_SPEED = 24, BOOST_SPEED = 32, REVERSE = 6;
+const MAX_SPEED = 16.5, BOOST_SPEED = 22, REVERSE = 5; // m/s (59 and 79 km/h: this is rough ground)
 export const BIKE_SCALE = 0.86; // the model is drawn oversize: this brings it to a real enduro's (21-inch front wheel, seat at 0.9 m)
 
 // An enduro bike in army trim: frame, fork and one wheel, each baked into a single mesh.
@@ -96,7 +96,7 @@ export function buildBikeMesh() {
 export class Motorbike {
   constructor(game, pos, yaw, mesh = buildBikeMesh()) {
     this.game = game;
-    this.name = 'Motorbike'; this.max = MAX_SPEED; this.boost = BOOST_SPEED; this.power = 9.5; this.grip = 2.6; this.reach = 1.3;
+    this.name = 'Motorbike'; this.max = MAX_SPEED; this.boost = BOOST_SPEED; this.power = 7; this.grip = 2.6; this.reach = 1.3;
     this.pos = pos.clone();
     this.vel = new THREE.Vector3();
     this.yaw = yaw; this.speed = 0;
@@ -152,7 +152,7 @@ export class Motorbike {
         if (brake) this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), BRAKES * h);
         if (up < 0 || thr === 0) this.speed -= PULL * 0.55 * Math.sin(a) * h; // downhill it runs away with you; off the throttle a climb slows it
         if (thr === 0 && Math.abs(this.speed) < 0.6) this.speed = 0; // a boot down: it does not creep away
-        this.speed = clamp(this.speed, -REVERSE, 42);
+        this.speed = clamp(this.speed, -REVERSE, 29);
         this.vel.set(fx * this.speed * Math.cos(a), this.vel.y, fz * this.speed * Math.cos(a));
       } else this.vel.y -= PULL * h;
       // one step along
@@ -248,7 +248,7 @@ class Wheels extends Motorbike {
     const cap = inWater ? 6 : boost ? this.boost : this.max;
 
     if (this.onGround) {
-      if (thr > 0) this.speed += (this.speed < cap ? this.power * (boost ? 1.35 : 1) : -6) * dt;
+      if (thr > 0) this.speed += (this.speed < cap ? this.power * (boost ? 1.35 : 1) * (1 - 0.5 * Math.max(0, this.speed / cap) ** 2) : -6) * dt;
       else if (thr < 0) this.speed -= (this.speed > 0.5 ? 26 : 7) * dt;
       else this.speed = damp(this.speed, 0, riding ? 0.5 : 2.5, dt);
       if (riding && input.down('Space')) this.speed = damp(this.speed, 0, 4, dt); // hand brake
@@ -352,7 +352,7 @@ export class Car extends Wheels {
   constructor(game, pos, yaw, paint) {
     super(game, pos, yaw, carMesh(paint)); this.whole = new Whole('car ' + (paint === 'tan' || paint === 'green' ? paint : 'olive'), this.mesh);
     this.name = 'Armoured 4x4'; this.car = true;
-    this.max = 19; this.boost = 25; this.power = 7.5; this.grip = 1.5; this.reach = 2.2;
+    this.max = 13.5; this.boost = 18; /* (49 and 65 km/h) */ this.power = 7.5; this.grip = 1.5; this.reach = 2.2;
     this.radius = 1.2; this.height = 2.1; this.spawnT = 1; this.roll = 0; this.dead = false; this.home = { x: pos.x, y: pos.y, z: pos.z, yaw };
     this.colliders = [];
   }

@@ -18,12 +18,13 @@ import { beam, clipBeam, dropBeam } from './torch.js';
 
 // react: reaction-time multiplier, aim: aim-error multiplier, sight: spotting range, notice: how fast they make you out,
 // hurt: share of a weapon's damage the player takes, guns: soldiers firing at once, keen: how sharp their eyes and ears
-// are until the fighting starts, close: how fast a man a few steps in front of them is made out, cool: a man dropped beside them by a quiet gun starts a search, not a firefight
+// are until the fighting starts, close: how fast a man a few steps in front of them is made out, cool: a man dropped beside them by a quiet gun starts a search, not a firefight,
+// open: how much further off than `sight` a man in plain view is made out in the end
 export const DIFFICULTY = {
-  easy: { react: 1.4, aim: 1.6, sight: 0.6, notice: 0.7, hurt: 0.45, guns: 2, keen: 0.85, cool: true, close: 0.75 },
-  normal: { react: 1.0, aim: 1.15, sight: 1.0, notice: 1, hurt: 0.72, guns: 3, keen: 0.75, cool: true, close: 0.9 },
-  hard: { react: 0.75, aim: 0.85, sight: 1.2, notice: 1, hurt: 1.0, guns: 4, keen: 0.88, close: 1 },
-  realistic: { react: 0.65, aim: 0.75, sight: 1.25, notice: 1.1, hurt: 1.35, guns: 5, keen: 1, taken: 1.6, close: 1.25 },
+  easy: { react: 1.4, aim: 1.6, sight: 0.6, notice: 0.7, hurt: 0.45, guns: 2, keen: 0.85, cool: true, close: 0.75, open: 1.6 },
+  normal: { react: 1.0, aim: 1.15, sight: 1.0, notice: 1, hurt: 0.72, guns: 3, keen: 0.75, cool: true, close: 0.9, open: 2.1 },
+  hard: { react: 0.75, aim: 0.85, sight: 1.2, notice: 1, hurt: 1.0, guns: 4, keen: 0.88, close: 1, open: 2 },
+  realistic: { react: 0.65, aim: 0.75, sight: 1.25, notice: 1.1, hurt: 1.35, guns: 5, keen: 1, taken: 1.6, close: 1.25, open: 1.9 },
 };
 
 const gear = (o) => ({ guard: true, skin: '#c69a77', hair: '#2b1d14', shoes: '#25231f', gloves: '#22231f', accent: '#22231f', pack: '#2a2c27', ...o });
@@ -176,7 +177,11 @@ export class Soldier extends Actor {
       // fires, much further than that. Out beyond it, a man in the open is simply not picked out any more.
       maxD = Math.min(maxD, this.marksman ? 210 : 125);
       if (this.deck && !fight && !recent) maxD = Math.min(125, maxD * 2); // (a watch kept over open water, and nothing in the way)
-      if (d < maxD) {
+      if (fight && g.time - pl.lastShot < 1.5) maxD = Math.max(maxD, Math.min(this.marksman ? 210 : 125, maxD * 1.35)); // (he gives himself away)
+      // Past that he is not gone from the world: a man in plain view, on his feet in the open, catches the eye in the end, only later the
+      // further off he is. Low down, or in the dark, much less so.
+      const dim = g.world.dark(pl.pos, g) && !pl.lit && !this.beams(dx, dz, d), far = this.deck || above || fight || recent ? maxD : Math.max(maxD, Math.min(this.marksman ? 150 : 125, maxD * (dim ? 1.3 : pl.flat && !pl.riding ? 1.35 : this.marksman ? 1.5 : this.prof.open)));
+      if (d < far) {
         const ang = Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw)), sp = Math.hypot(pl.vel.x, pl.vel.z);
         // close by, it comes down to how much noise you make
         const ears = aloft ? 0 : pl.riding ? 35 : pl.prone ? 1 : pl.crouch ? (sp > 0.5 ? 2 : 1.2) : pl.sprinting ? 11 * keen : sp > 1 ? 6 * keen : 2;
@@ -184,15 +189,15 @@ export class Soldier extends Actor {
         const upon = d < close && ang < 1.35 && !(this.lured && this.lureT > 0);
         if (above && Math.atan2(up, flatD) > (this.calm ? 0.3 : 0.6)) showing = 0; // over his head: nobody looks up there
         else if (upon || ang < (fight || recent ? 1.9 : this.calm || absorbed ? (this.prof.notice < 1 ? 0.8 : 1.0) : 1.3) || d < ears) {
-          showing = this.exposure(pl);
-          seen = showing >= GLIMPSE;
+          showing = d > maxD && !this.lineTo((this.eye(_e), pl.chest(_c))) ? 0 : this.exposure(pl); // (far off, one look first: mostly there is something in between)
+          seen = showing >= (d > maxD ? 0.6 : GLIMPSE);
         }
         if (seen) {
-          let rate = 0.32 + 1.7 * (1 - d / maxD) ** 1.5;
+          let rate = d < maxD ? 0.32 + 1.7 * (1 - d / maxD) ** 1.5 : lerp(0.32, 0.08, (d - maxD) / (far - maxD));
           if (pl.flat && !pl.riding) rate *= (sp < 0.3 ? 0.25 : 0.45) * (1 - grass * 0.6); else if (pl.crouch) rate *= 0.6 * (1 - grass * 0.3);
           if (sp < 0.3) rate *= 0.75; else if (sp > 6 && !above) rate *= 1.4;
           if (above) rate *= 0.5;
-          if (g.time - pl.lastShot < 0.5) rate *= pl.suppressed ? 1.8 : 5;
+          if (g.time - pl.lastShot < 0.5) rate *= pl.suppressed ? (pl.held()?.id === 'pistol' ? 1.8 : 3) : 5; // (a rifle, silencer or not, kicks up dust and gas)
           if ((!this.calm && !(this.lured && this.lureT > 0)) || g.time < this.group.waryUntil) rate *= 1 + 0.5 * keen * keen;
           if (d < 4) rate *= 3;
           rate *= Math.min(1, showing * 1.15); // half hidden takes far longer to make out
@@ -211,7 +216,7 @@ export class Soldier extends Actor {
     } else {
       this.visible = false;
       if (seen && this.aware > (this.prof.cool ? 0.5 : 0.35) && this.calm) this.investigate(pl.pos, 1);
-      else if (seen && this.state === 'suspect' && (!this.lured || this.aware > 0.6)) { this.point.copy(pl.pos); this.lured = false; this.coin = null; }
+      else if (seen && this.state === 'suspect' && (!this.lured || this.aware > 0.6)) { this.point.copy(pl.pos); this.lured = this.glance = false; this.coin = null; }
     }
     if (this.deck) return;
     if (spotted) this.foe = null; else this.seekFoe();
@@ -377,11 +382,17 @@ export class Soldier extends Actor {
   investigate(p, jitter = 5) {
     if (this.state === 'combat') return;
     if (this.lured && this.state === 'suspect' && this.lureT < this.lureHold) return; // set on that case: small sounds go unheeded
-    this.lured = false; this.crate = null;
+    this.lured = this.glance = false; this.crate = null;
     this.point.set(p.x + (this.rng() - 0.5) * jitter * 2, p.y, p.z + (this.rng() - 0.5) * jitter * 2);
     if (this.state === 'search') return;
     if (this.state !== 'suspect') { this.state = 'suspect'; this.stateT = 0; this.path = null; this.called = false; this.arriveT = null; this.hesitate = 1.1 + this.rng() * 1.3; if (this.rng() < 0.6) this.shout(['What was that?', 'Did you hear that?', 'Hold on... something over there.', 'Hey, {dir}. You see that?', 'Who is there?']); }
     this.aware = Math.max(this.aware, 0.35);
+  }
+  // In a fight with nobody in sight: every round fired at them tells him a little better where it comes from, and keeps them at it.
+  placeHim(p, off) {
+    const G = this.group, t = this.game.time; if (this.visible || this.foe || this.game.player.cloak) return;
+    this.point.set(p.x + (this.rng() - 0.5) * 2 * off, p.y, p.z + (this.rng() - 0.5) * 2 * off); this.shotHeardAt = t;
+    if (G.hot) { G.at.copy(this.point); G.seenAt = Math.max(G.seenAt, t - 4); }
   }
   // A spent case landed somewhere: walk over, right up to it, and stare at the ground for a while.
   lure(p, coin = null) {
@@ -453,6 +464,7 @@ export class Soldier extends Actor {
     const g = this.game, k = clamp(1 - miss / (sonic ? 4 : 1.5), 0, 1);
     this.supp = Math.min(1, (this.supp || 0) + 0.25 + 0.55 * k); this.suppAt = g.time;
     if (this.state === 'combat') {
+      if (sonic) this.placeHim(from, 2 + Math.hypot(from.x - this.pos.x, from.z - this.pos.z) * 0.15);
       this.pauseT = Math.max(this.pauseT, 0.25 + this.supp * 0.9);
       if (this.supp > 0.7) this.shout(['Taking fire!', "I'm pinned!", 'Suppressed, can\'t move!', 'Get down, get down!']);
       if (this.cover && k > 0.4) { this.peek = false; this.peekT = 0.9 + this.rng() * 1.6; } // that was close: back down
@@ -567,7 +579,7 @@ export class Soldier extends Actor {
       const { p, victim, quiet } = this.shock; this.shock = null; victim.found = true;
       if (this.state !== 'combat' && quiet && this.prof.cool) { // no bang, nobody in sight: he calls out, and those near enough to hear look for whoever did it
         this.shoutAt = -9; this.shout(['Man down! Man down!', 'He\'s down! Look around!', 'Somebody got him! Find them!'], true); this.duckT = 0.5;
-        for (const b of this.group.members) if (b.alive && b.state !== 'combat' && (b === this || b.pos.distanceToSquared(this.pos) < 18 * 18)) b.searchAlone(victim.pos, 28 + this.rng() * 12, 10);
+        for (const b of this.group.members) if (b.alive && b.state !== 'combat' && (b === this || b.pos.distanceToSquared(this.pos) < 18 * 18)) b.searchAlone(b === this && !post ? p : victim.pos, 28 + this.rng() * 12, 10); // (he saw which way the man fell)
         this.group.waryUntil = Math.max(this.group.waryUntil, g.time + 120);
       } else if (this.state !== 'combat') { this.shoutAt = g.time; this.engage(p, true); this.shoutAt = -9; this.duckT = 0.4; this.shout(['Man down! Man down!', 'He\'s hit! Get to cover!', 'Sniper! Get down!', 'Contact! Man down!'], true); if (!post) this.dashToCover(5); }
     }
@@ -662,6 +674,7 @@ export class Soldier extends Actor {
   doSuspect(dt, post) {
     const dx = this.point.x - this.pos.x, dz = this.point.z - this.pos.z, d = Math.hypot(dx, dz);
     if (this.crate) { this.doCrate(dt, post, dx, dz, d); return; }
+    if (this.glance) post = true; // (too far off to walk over for: he stops and stares that way)
     if (this.lured) {
       // the case may still be rolling: follow it to where it actually ends up
       const c = this.coin;
@@ -752,7 +765,7 @@ export class Soldier extends Actor {
       // slipped out of sight 100 m away is not worth the ammunition, and the hunt goes to a search of the
       // last place he was seen. Up close, where he may well be just behind the next thing, they hold on longer,
       // and longer still while others are working round to where they can see him.
-      const ref = Math.max(this.sawAt ?? -99, g.time - this.stateT, this.attackedAt ?? -99), pd = Math.hypot(pl.pos.x - this.pos.x, pl.pos.z - this.pos.z);
+      const ref = Math.max(this.sawAt ?? -99, g.time - this.stateT, this.attackedAt ?? -99, this.shotHeardAt ?? -99), pd = Math.hypot(pl.pos.x - this.pos.x, pl.pos.z - this.pos.z);
       const lose = (pd < 20 ? 8 : pd < 50 ? 5 : pd < 100 ? 3.5 : 2.5) + (G.flanking && g.time - G.seenAt < 8 ? 5 : 0);
       if (pl.alive && g.time - ref > lose) { this.shout(['Lost him!', 'Where did he go?', 'Spread out, find him!', 'He\'s gone, search the area!']); if (this.lostFoe) this.searchAlone(this.point, 25, 9); else this.startSearch(this.point); return; }
       if (g.time - ref < (G.flanking && this.job === 'fix' ? 8 : 3.5) && this.stateT > 2 && d > 12 && d < 90 && this.job !== 'flank' && (this.cover || this.tact === 'hold' || post)) this.suppressFire(dt, d);

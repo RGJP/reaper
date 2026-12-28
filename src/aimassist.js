@@ -1,44 +1,47 @@
 // Aim assist for touch screens. A thumb on glass shakes, and hides what it is aiming at, so with the sights up near an enemy the
-// view locks on to him, chest to head, and stays with him as he moves, until the player swipes away from him on purpose.
+// view leans towards him, chest to head. It helps a thumb that is aiming; it does not aim. Nothing draws the view with the thumb off
+// the glass and the trigger let go, nor while he is changing magazines, and a man who moves has to be followed.
 //  - slowdown: the view turns more slowly over an enemy
 //  - pull: the player's own turning is bent towards him
-//  - tracking: the view follows his movement across the screen (and makes up for the player's own steps)
-//  - magnet: a steady draw onto him, which also holds the sights down against the recoil
-//  - settle: raising the sights near an enemy brings them onto him
+//  - tracking: the view goes along with part of his movement across the screen (and of the player's own steps)
+//  - magnet: a slight draw onto him, which takes a little off the recoil
+//  - settle: raising the sights near an enemy brings them closer to him
 //  - breaking away: only a real swipe (about half a centimetre of thumb) lets go of him, and then of him alone, for a moment
-// Over the shoulder (the white dot, no sights) it is the same from the moment the trigger is pulled: the rifle coming up settles the dot
-// on him, and it stays on him while the gun is up. Before that the view only turns more slowly over an enemy, and is bent towards him as
+// Over the shoulder (the white dot, no sights) it is the same from the moment the trigger is pulled: the rifle coming up brings the dot
+// closer to him. Before that the view only turns more slowly over an enemy, and is bent towards him as
 // the thumb moves: walking about, nothing tugs at it.
 import * as THREE from 'three';
 import { angleWrap, clamp, smoothstep } from './util.js';
 import { WEAPONS } from './weapons.js';
 
 const AA = {
-  radius: 3.4,             // metres round the chest where help starts...
-  minA: 0.055, maxA: 0.26, // ...as an angle: about 3° far off up to 15° close in
-  range: 170,              // metres
-  full: 0.75,              // full strength inside this share of the zone, fading to none at its edge
-  keep: 1.35,              // the zone of whoever it is locked on to is this much wider
-  rise: 1.6,               // and everyone's is, at the moment the sights come up
-  slow: 0.8,               // the look slows by up to this much over the target
-  pull: 0.95,              // up to this share of the player's own turning goes towards the target
-  magnet: 14,              // the steady draw onto him, a rate per second...
-  drag: 7,                 // ...and while the thumb is moving
-  settle: 0.96,            // the settle closes this share of the gap...
+  radius: 2.0,             // metres round the chest where help starts...
+  minA: 0.035, maxA: 0.14, // ...as an angle: about 2° far off up to 8° close in
+  range: 130,              // metres
+  full: 0.6,               // full strength inside this share of the zone, fading to none at its edge
+  keep: 1.15,              // the zone of whoever it is locked on to is this much wider
+  rise: 1.25,              // and everyone's is, at the moment the sights come up
+  slow: 0.5,               // the look slows by up to this much over the target
+  pull: 0.5,               // up to this share of the player's own turning goes towards the target
+  track: 0.5,              // this share of his movement is followed
+  magnet: 0.7,             // the slight draw onto him while firing, a rate per second...
+  drag: 2,                 // ...and while the thumb is moving; none under a thumb that only rests there
+  linger: 0.2,             // seconds both go on after the thumb is lifted
+  settle: 0.6,             // the settle closes this share of the gap...
   settleT: 0.16,           // ...over this many seconds
   snapT: 0.08,             // the same over the shoulder, where the rifle is up at once
   settleCd: 0.45,          // seconds before raising the sights settles again
   still: 0.0006,           // radians a frame below which the thumb counts as still
-  away: 0.075,             // radians the thumb must ask for, away from him, to break the lock (a shake back and forth adds up to nothing)
+  away: 0.05,              // radians the thumb must ask for, away from him, to break the lock (a shake back and forth adds up to nothing)
   free: 0.45,              // seconds he is left alone after that
   body: 0.22,              // metres either side of the middle of him that count as on him
   neck: 0.42,              // metres from the chest up to the head: anywhere between is left as the player has it
-  hip: 0.95,               // how much of it there is over the shoulder, with the rifle up...
-  near: 0.6,               // ...and before it is
+  hip: 0.75,               // how much of it there is over the shoulder, with the rifle up...
+  near: 0.45,              // ...and before it is
 };
 // Through a magnified scope everything moves several times faster on the screen, and the thumb turns the view
 // that much less: a tighter zone, further out, a softer draw, and a smaller turn counts as the thumb moving.
-const GLASS = { minA: 0.034, range: 320, magnet: 9, drag: 4.5, still: 0.0001, slow: 0.7, away: 0.022 };
+const GLASS = { minA: 0.02, range: 250, magnet: 0.5, drag: 1.4, still: 0.0001, slow: 0.5, away: 0.015 };
 const _v = new THREE.Vector3(), _dir = new THREE.Vector3();
 
 export class AimAssist {
@@ -46,7 +49,7 @@ export class AimAssist {
     this.g = game;
     this.on = true;
     this.bot = null; this.ty = 0; this.tp = 0; // the target last frame, and its bearing then
-    this.was = 0; this.settleT = 0; this.settleLen = AA.settleT; this.settleAt = -99;
+    this.was = 0; this.settleT = 0; this.settleLen = AA.settleT; this.settleAt = this.liveAt = -99;
     this.ax = this.ay = 0; this.left = null; this.leftUntil = -1; // where the thumb has been going of late (a shake adds up to nothing); whom it has just let go of
   }
 
@@ -87,7 +90,7 @@ export class AimAssist {
   // that leaves in that moment goes where the dot is about to be. Turns the direction to him, if so.
   lead(dir) {
     const b = this.bot, a = b && b._aa;
-    if (this.broken || this.was !== 1 || !(this.settleT > 0) || !a || !b.alive || a.k > AA.full || Math.hypot(a.ey, a.ep) > 0.14) return;
+    if (this.broken || this.was !== 1 || !(this.settleT > 0) || !a || !b.alive || a.k > AA.full || Math.hypot(a.ey, a.ep) > 0.05) return;
     const c = Math.cos(a.tp); dir.set(-Math.sin(a.ty) * c, Math.sin(a.tp), -Math.cos(a.ty) * c);
   }
 
@@ -103,7 +106,7 @@ export class AimAssist {
     catch (e) { this.broken = true; console.error('aim assist turned off:', e); return [turnYaw, turnPitch]; }
   }
 
-  assist(pl, dt, turnYaw, turnPitch) {
+  assist(pl, dt, turnYaw, turnPitch, fingerDown) {
     const g = this.g, held = pl.held && pl.held(), gun = !!held && held.kind === 'weapon';
     const able = this.on && gun && pl.alive && pl.mode === 'ground' && (!pl.riding || pl.aboard) && !g.recon.drone.on && !g.hud.mapOpen;
     const ads = able && pl.fp, over = able && !ads && pl.overShoulder, hip = over && g.time < pl.upTill, soft = over && !hip, mode = ads ? 2 : hip ? 1 : 0;
@@ -111,7 +114,8 @@ export class AimAssist {
     if (rising && g.time - this.settleAt > AA.settleCd) { this.settleT = this.settleLen = hip ? AA.snapT : AA.settleT; this.settleAt = g.time; }
     const none = () => { this.bot = null; return [turnYaw, turnPitch]; };
     { const u = Math.exp(-2 * dt); this.ax = (this.ax + turnYaw * Math.cos(pl.pitch)) * u; this.ay = (this.ay + turnPitch) * u; }
-    if (!ads && !over) { this.settleT = 0; return none(); }
+    if (!ads && !over || pl.reloadT > 0 || held.mag <= 0 || pl.dressing) { this.settleT = 0; return none(); } // (nothing to shoot with: his eyes are on the gun)
+    if (fingerDown || g.input.mouse.l) this.liveAt = g.time; const live = g.time - this.liveAt < AA.linger;
     if (g.time < this.leftUntil && Math.hypot(this.ax, this.ay) > AA.away * 0.4) this.leftUntil = g.time + AA.free; // (and until it has done with moving on)
     const eye = g.camera.position, glass = ads && !!(pl.scoped || (WEAPONS[held.id] && WEAPONS[held.id].pip && pl.adsT > 0.6));
     const b = this.find(eye, pl.yaw, pl.pitch, glass, this.settleT > 0 ? AA.rise : 1);
@@ -130,11 +134,11 @@ export class AimAssist {
     const s = 1 - K.slow * w; turnYaw *= s; turnPitch *= ep ? s : 1 - 0.4 * w;
     // pull, in proportion to the player's own turning and never past the target
     if (m > 0 && e > 1e-5) { const p = Math.min(e, m * AA.pull * w); dy += (ey / e) * p / cp; dp += (ep / e) * p; }
-    if (dt > 0 && !soft) {
+    if (dt > 0 && !soft && (live || this.settleT > 0)) {
       // tracking: his own drift across the view (his walking, and our strafing)
-      if (this.bot === b) { dy += clamp(angleWrap(ty - this.ty), -0.06, 0.06) * w; dp += clamp(tp - this.tp, -0.06, 0.06) * w; }
+      if (this.bot === b) { dy += clamp(angleWrap(ty - this.ty), -0.06, 0.06) * w * AA.track; dp += clamp(tp - this.tp, -0.06, 0.06) * w * AA.track; }
       // the magnet, softer under a moving thumb; the settle on raising the sights
-      let rate = (moving ? K.drag : K.magnet) * w; if (this.settleT > 0) { this.settleT -= dt; rate = Math.max(rate, Math.log(1 / (1 - AA.settle)) / this.settleLen); }
+      let rate = (moving ? K.drag : g.input.mouse.l ? K.magnet : 0) * w; if (this.settleT > 0) { this.settleT -= dt; rate = Math.max(rate, Math.log(1 / (1 - AA.settle)) / this.settleLen); }
       const f = 1 - Math.exp(-rate * dt); dy += (ry - dy) * f; dp += (ep - dp) * f;
     }
     // what it takes back of the recoil is not to be taken back again once the trigger is let go (player.js)

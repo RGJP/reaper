@@ -439,19 +439,22 @@ export class Campaign {
     }
   }
   // The player's own guns, suppressed: quieter, not silent. Within `near` metres it is plainly a shot, and whoever hears it
-  // comes hunting for where it came from; if it goes on he is in a fight. Out to `far` it is an odd noise worth a look.
+  // comes hunting for where it came from; if it goes on he is in a fight. Out to `far` it is an odd noise worth a look, and a hunt
+  // too if it goes on; a rifle further off than that makes him stop and stare that way. Those in a fight already place him by it.
   muffled(p, near, far) {
     const mine = this.g.world.mine; if (mine && mine.drowns(p)) return; // (lost in the blasting: quarry.js)
     const t = this.g.time, k = (mine ? mine.hush(p) : 1) * (this.g.wx ? this.g.wx.hear : 1) * (0.6 + 0.4 * (DIFFICULTY[this.g.settings.difficulty] || DIFFICULTY.normal).keen);
     if (this.g.wildlife) this.g.wildlife.noise(p, far * k, false); if (this.g.player.cloak) return;
     for (const b of this.g.bots) {
-      if (!b.alive || b.reserve || b.mode !== 'ground' || b.state === 'combat' || b.grab || !b.group) continue;
-      const d = this.g.world.earshot(b.pos, p); if (d > far * k) continue;
+      if (!b.alive || b.reserve || b.mode !== 'ground' || b.grab || !b.group) continue;
+      const d = this.g.world.earshot(b.pos, p), out = far * k * (far > 20 ? 1.6 : 1); if (d > out) continue;
+      if (b.state === 'combat') { b.placeHim(p, 2 + d * 0.12); continue; }
       b.group.waryUntil = Math.max(b.group.waryUntil, t + 90);
-      if (d > near * k) { b.investigate(p, 4 + d * 0.12); continue; }
+      if (d > far * k) { if (b.state === 'calm') { b.investigate(p, 4 + d * 0.12); b.glance = b.state === 'suspect'; } continue; }
       b.shotsHeard = t - (b.shotHeardAt ?? -99) < 6 ? b.shotsHeard + 1 : 1; b.shotHeardAt = t;
+      if (d > near * k && (b.shotsHeard < 3 || b.state === 'search')) { b.investigate(p, 4 + d * 0.12); continue; }
       const off = 2 + d * 0.12, at = _v.set(p.x + (Math.random() - 0.5) * 2 * off, p.y, p.z + (Math.random() - 0.5) * 2 * off);
-      if (b.shotsHeard >= 3) b.engage(at, true);
+      if (b.shotsHeard >= 3 && d <= near * k) b.engage(at, true);
       else if (b.state === 'search') b.point.copy(at);
       else { b.duckT = Math.max(b.duckT, 0.2 + Math.random() * 0.3); b.lured = false; b.searchAlone(at, 30 + Math.random() * 10, 9); b.shout(['Shots, {dir}!', 'That was a gunshot!', 'Suppressed fire, {dir}!', 'Gunfire, {dir}!'], true); }
     }

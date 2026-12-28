@@ -346,7 +346,7 @@ export class Traffic {
     const ox = pl.pos.x - v.pos.x, oz = pl.pos.z - v.pos.z, ahead = ox * fx + oz * fz, side = Math.abs(ox * fz - oz * fx);
     const inRoad = pl.alive && ahead > 0 && ahead < 14 && side < 2.6 && Math.abs(pl.pos.y - v.pos.y) < 3;
     if (!v.alarm && pl.alive && d < 120 && this.c.groups.some((gr) => gr.hot && gr.at.distanceTo(v.pos) < 90)) v.alarm = true;
-    if (!v.alarm && pl.alive && d < 30 && !pl.riding && this.spots(v, d)) v.alarm = true;
+    if (!v.alarm && pl.alive && d < 40 && !pl.riding && this.spots(v, d)) v.alarm = true;
     // one of their own lying dead in the road, or right beside it: they pull up, get out and look for whoever did it
     if (!v.alarm && !v.dead && !v.odd && !v.rev && d < 180) v.odd = this.fallen(v, fx, fz);
     if (v.odd && !v.alarm && v.speed < 0.6) { const b = v.odd; v.odd = null; if (!b.found) return this.finds(v, b); }
@@ -451,7 +451,7 @@ export class Traffic {
     const g = this.g, pl = g.player, fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw);
     const ox = (pl.pos.x - v.pos.x) / (d || 1), oz = (pl.pos.z - v.pos.z) / (d || 1), front = ox * fx + oz * fz;
     if (pl.cloak || pl.box.cover || pl.under) return false;
-    const range = (pl.crouch || pl.prone ? 0.5 : 1) * (front > 0.3 ? 30 : 9);
+    const range = (pl.crouch || pl.prone ? 0.5 : front > 0.3 ? 1.33 : 1) * (front > 0.3 ? 30 : 9);
     if (d > range) return false;
     _e.set(v.pos.x + fx * 1.2, v.pos.y + 1.9, v.pos.z + fz * 1.2); pl.chest(_t); if (this.c.smokeBlocks(_e, _t)) return false;
     const dir = _t.sub(_e), L = dir.length();
