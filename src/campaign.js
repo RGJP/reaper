@@ -608,7 +608,7 @@ export class Campaign {
       if (t.kind === 'heli') this.newHeli(t); else if (t.restore) t.restore(); // (half done as well: two beacons of three, a valve)
     }
     b.cleared = false; if (b.ride) this.newHeli(b.ride);
-    for (const q of this.c4.list) if (!q.v && !q.host && Math.hypot(q.pos.x - p.x, q.pos.z - p.z) < p.half + 30 && !g.physics.raycast(_v.copy(q.pos).addScaledVector(q.n, 0.1), _d.copy(q.n).negate(), 0.3)) this.c4.drop(q); // (it was on a wreck that is gone)
+    for (const q of this.c4.list) if (!q.v && (q.host ? q.host.what === 'man' && G.members.includes(q.host.v) : Math.hypot(q.pos.x - p.x, q.pos.z - p.z) < p.half + 30 && !this.c4.held(q))) this.c4.drop(q); // (it was on a wreck that is gone, or on a dead man who is about to be a live one)
     for (const s of G.members) this.muster(s);
     G.hot = G.flanking = G.shaken = false; G.searchUntil = G.waryUntil = -1; G.seenAt = -99; G.sirenAt = -999; G.check = null; G.radioAt = undefined;
     this.bodies = this.bodies.filter((s) => !G.members.includes(s));

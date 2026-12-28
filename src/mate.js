@@ -359,7 +359,7 @@ export class Mate extends Actor {
         const n = T[1]; if (!n) return null; // nothing after it yet: the player is still on it
         T.shift();
         if (c.vault) { const v = c.vault; this.vault = { t: 0, dur: v.dur * rnd(1, 1.15), from: this.pos.clone(), to: v.to.clone(), top: v.top, over: v.over, dx: v.dx, dz: v.dz, edge: v.edge }; this.vel.set(0, 0, 0); this.prone = this.wantCrouch = this.crouch = false; }
-        else if (Math.abs(n.y - this.pos.y) > 1) this.mountLadder(c.ladder, n.y > this.pos.y);
+        else if (Math.abs(n.y - this.pos.y) > 1 && this.game.world.ladders.includes(c.ladder)) this.mountLadder(c.ladder, n.y > this.pos.y);
         return null;
       }
       return { x: c.x, z: c.z, trail: true };
@@ -374,7 +374,8 @@ export class Mate extends Actor {
     this.climb = { l, up, v: 0, move: { from: this.pos.clone(), to, t: 0, dur: up ? 0.3 : 0.7 } }; this.vel.set(0, 0, 0); this.prone = this.wantCrouch = this.crouch = false; this.height = 1.8;
   }
   updateClimb(dt) {
-    const c = this.climb, l = c.l, g = this.game; this.yaw = dampAngle(this.yaw, Math.atan2(l.nx, l.nz), 9, dt); this.yawV = 0; this.look = damp(this.look, 0, 5, dt); this.vel.set(0, 0, 0); this.onGround = false;
+    const c = this.climb, l = c.l, g = this.game; if (!g.world.ladders.includes(l)) { this.climb = null; this.onGround = false; return; } // (it has been blown away)
+    this.yaw = dampAngle(this.yaw, Math.atan2(l.nx, l.nz), 9, dt); this.yawV = 0; this.look = damp(this.look, 0, 5, dt); this.vel.set(0, 0, 0); this.onGround = false;
     if (c.move) { const m = c.move; m.t = Math.min(1, m.t + dt / m.dur); this.pos.lerpVectors(m.from, m.to, m.t * m.t * (3 - 2 * m.t)); if (m.t >= 1) c.move = null; return; }
     c.v = damp(c.v, c.up ? LADDER.speed * 1.1 : -LADDER.speed * 1.15, 9, dt);
     const u = (this.pos.y - l.rung0) / LADDER.gap; this.pos.y += c.v * (1 + 0.24 * Math.cos((u - 0.62) * Math.PI * 2)) * dt;

@@ -139,6 +139,11 @@ export class Friendlies {
   get camp() { return this.here.cp || this.here.crew; }
   get team() { return this.g.campaign.probe; } // Corvane's men who come looking: three of them, kept for it, off the map otherwise (campaign.js garrison)
   say(line, rank = 1, secs = 2.8) { this.saidAt = this.g.time; this.g.hud.friend(this.here ? this.here.name.replace('CP ', '') : 'BANDIT', line, secs, rank); }
+  // A blast has taken the table or the bed of whoever was at it (wreckage.js): up, and on his feet from now on; the wounded man lies on the ground.
+  shaken(p, r) {
+    for (const m of this.men) { const P = m.post; if (!m.on || !P || !P.job || Math.hypot(m.pos.x - p.x, m.pos.z - p.z) > r || Math.abs(m.pos.y - p.y) > 6) continue; const q = P.off || (P.way ? P.way[0] : P), y = this.g.physics.groundAt(q.x, q.z, m.pos.y + 0.6, 0.2);
+      if (P.still) { m.post = m.at = { ...P, y }; continue; } if (m.sat && P.job === 'sleep') m.model.wear(LIGHT[4]); if (m.sat && P.off) m.hop({ ...q, y }); m.post = { x: q.x, z: q.z, y, yaw: P.yaw, role: 'yard' }; m.sat = m.round = false; }
+  }
   reset() { for (const m of this.men) if (m.on) m.away(); this.here = null; this.near.length = 0; this.war = false; this.recall(); this.dueT = rnd(...FIRST); }
   set(p) {
     this.here = p; const c = this.camp, L = [...c.posts, { ...c.loop[0], y: p.h, yaw: 0, role: 'walk', loop: c.loop }]; L.push({ ...L[L.length - 1], z: L[L.length - 1].z + 1.6, lead: this.men[L.length - 1] });

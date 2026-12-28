@@ -64,6 +64,7 @@ export class Charges {
     g.audio.charge('key', q.pos, 1); g.audio.charge('switch', q.pos, 0.8); this.c.noise(q.pos, 5);
   }
   lost(h) { const v = h.v; return h.what === 'man' ? v.mode === 'off' || !v.model.root.parent : h.what === 'traffic' ? v.state === 'wreck' || v.state === 'gone' || !!(v.visit && v.visit.lent) : h.what === 'bike' ? this.g.player.bike !== v : v.dead || !h.root.parent; }
+  held(q) { return !!this.g.physics.raycast(_a.copy(q.pos).addScaledVector(q.n, 0.1), _d.copy(q.n).negate(), 0.3); } // (what it was put on is still there)
   drop(q) { q.host = null; q.v = new THREE.Vector3(); }
 
   detonate() {
@@ -72,9 +73,10 @@ export class Charges {
   }
   update(dt) {
     const g = this.g, pl = g.player; if (pl.alive && g.input.hit('KeyK')) this.detonate();
+    const look = (this.lookT = (this.lookT || 0) - dt) <= 0; if (look) this.lookT = 0.3;
     for (const q of [...this.list]) {
       if (q.at && g.time >= q.at) { this.list.splice(this.list.indexOf(q), 1); q.k.group.removeFromParent(); this.free(q); this.blow(q); continue; }
-      if (q.host && this.lost(q.host)) this.drop(q);
+      if (q.host && this.lost(q.host)) this.drop(q); else if (look && !q.v && !q.host && !this.held(q)) this.drop(q); // (a cage door swung open, a tank gone up: it does not hang in the air)
       if (q.v) {
         q.v.y -= G * dt; const sp = q.v.length(); if (sp > 1e-3) { const h = this.cast(q.pos.clone(), _d.copy(q.v).divideScalar(sp).clone(), sp * dt + 0.06); if (h) this.stick(q, h); else { q.pos.addScaledVector(q.v, dt); if (sp > 2) q.k.group.rotateX(dt * 7); } }
         if (q.pos.y < -90) { this.list.splice(this.list.indexOf(q), 1); q.k.group.removeFromParent(); this.free(q); continue; }
@@ -99,7 +101,7 @@ export class Charges {
     this.targets(p, shell);
     g.wreckage.blast(p, shell);
     C.explode(p, radius, power);
-    for (const o of this.list) if (!o.v && !o.host && o.pos.distanceTo(p) < 25 && !g.physics.raycast(_a.copy(o.pos).addScaledVector(o.n, 0.1), _d.copy(o.n).negate(), 0.3)) this.drop(o); // (what it was on has gone)
+    for (const o of this.list) if (!o.v && !o.host && o.pos.distanceTo(p) < 25 && !this.held(o)) this.drop(o); // (what it was on has gone)
   }
   // objectives that are there to be blown up: a charge on one does it, however it got there
   targets(p, quiet = false) {

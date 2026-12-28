@@ -270,6 +270,7 @@ export class Recon {
   recall() {
     const dr = this.drone;
     if (!dr.on) return;
+    if (this.g.world.below(dr.pos)) { dr.on = false; dr.phase = 'stow'; dr.t = 0; this.camMix = 0; this.fade = 1; this.use = null; return; } // (with a roof over it, no flight home over the tops of things: a blink of black and he has it in his hand)
     dr.on = false; dr.phase = 'return'; dr.t = 0; dr.home = false; dr.homeT = 0; dr.abort = false; dr.land = false;
   }
   // is a fight on round the operator: a group near him that has gone to combat
@@ -492,7 +493,7 @@ export class Recon {
       if (hit) dr.vel.set(0, 0, 0);
       dr.pos.addScaledVector(dr.vel, dt);
     }
-    dr.pos.y = clamp(dr.pos.y, g.world.topAt(dr.pos.x, dr.pos.z) + 1.2, pl.pos.y + 70);
+    dr.pos.y = clamp(dr.pos.y, (g.world.below(dr.pos) ? g.world.heightAt(dr.pos.x, dr.pos.z) : g.world.topAt(dr.pos.x, dr.pos.z)) + 1.2, pl.pos.y + 70); // (in the station under the sea it is the sea that is over it)
     const rx = dr.pos.x - pl.pos.x, rz = dr.pos.z - pl.pos.z, r = Math.hypot(rx, rz);
     if (r > DRONE.range) { dr.pos.x = pl.pos.x + rx / r * DRONE.range; dr.pos.z = pl.pos.z + rz / r * DRONE.range; }
     if (input.hit('KeyX')) { this.explode(); return; }

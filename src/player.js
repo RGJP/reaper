@@ -697,7 +697,7 @@ export class Player extends Actor {
   // On a ladder: locked to it. W climbs, S goes down, Shift hurries, Space lets go and drops off.
   // The body moves in pulls, one rung at a time: slow while a hand reaches, quick as it hauls.
   updateClimb(dt, input, f) {
-    const c = this.climb, l = c.l, g = this.game;
+    const c = this.climb, l = c.l, g = this.game; if (!g.world.ladders.includes(l)) { this.climb = null; this.climbCd = 0.7; this.onGround = false; return; } // (blown away under him: wreckage.js)
     const ax = l.x + l.nx * LADDER.d, az = l.z + l.nz * LADDER.d, face = Math.atan2(l.nx, l.nz);
     this.vel.set(0, 0, 0); this.onGround = false; this.sprinting = false; this.crouch = this.prone = false; this.height = 1.8;
     this.bodyYaw = dampAngle(this.bodyYaw, face, c.move ? 9 : 16, dt);
@@ -1443,7 +1443,7 @@ export class Player extends Actor {
         const slot = it.id === 'pistol' ? 1 : 0, old = this.inv[slot];
         this.inv[slot] = it; it.rarity = 0;
         g.loot.remove(gi); g.audio.pickup(); g.audio.magIn();
-        if (old) { const p = this.pos.clone(); p.x += -Math.sin(this.yaw) * 1.1; p.z += -Math.cos(this.yaw) * 1.1; p.y += 0.5; g.loot.spawnItem(old, p, 0.3); }
+        if (old) { const p = this.pos.clone(); p.x += -Math.sin(this.yaw) * 1.1; p.z += -Math.cos(this.yaw) * 1.1; if (this.pos.y - g.physics.groundAt(p.x, p.z, this.pos.y + 0.6, 0.1) > 1) p.copy(this.pos); p.y += 0.5; g.loot.spawnItem(old, p, 0.3); } // (not over an edge)
         if (this.sel === slot + 1) { this.reloadT = 0; this.fireCd = 0.5; }
         g.hud.toast(`${itemName(it)} taken${old ? `, ${WEAPONS[old.id].name} left behind` : ''}`, 2.4);
         return;

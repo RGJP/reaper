@@ -235,7 +235,7 @@ function furnish({ W, k, up, base, block, round, stand, post, L, grp }) {
   for (const q of [[-7.6, 5, W1], [7.7, -5.4, E1], [-6.5, -13.2, N], [8, -13, 0.3], [-15.5, -1.4, E1], [15, 13.6, 2.2]]) post(...q, q[0] > 7 ? 'guard' : 'hazmat', F[1]);
   for (const q of [[5.4, -12.2, 0], [-5.8, -12.4, 0], [-15.2, 4.8, E1], [6.8, 11.8, N], [7.8, 1, -W1]]) post(...q, 'hazmat', F[2]);
   for (const q of [[5.8, -12.3, 0], [9.2, -14.4, W1], [-6, 12.2, N], [-7.8, -4.4, E1], [15, -3, W1]]) post(...q, q[0] > 8 ? 'guard' : 'hazmat', F[4]);
-  for (const q of [[-6, -13, 0], [6, -13, 0], [-14, -2, E1], [14, 3, W1], [0, 7.8, N], [7.9, -6.8, W1]]) post(...q, q[1] > 5 ? 'guard' : 'hazmat', F[5]);
+  for (const q of [[-6, -13, 0], [6, -13, 0], [-14, -2, E1], [13.1, 3, W1], [0, 7.8, N], [7.9, -6.8, W1]]) post(...q, q[1] > 5 ? 'guard' : 'hazmat', F[5]);
   const loop = (i, l) => base.loops.push(l.map(([x, z]) => ({ x: X + x, y: Y + F[i], z: Z + z }))), all = [[-7.8, -7.8], [7.8, -7.8], [7.8, 7.8], [-7.8, 7.8]]; loop(1, all); loop(4, all.slice().reverse());
   for (const [x, z, yaw, i] of [[-19.6, 11, N, 0], [19.8, -11, 0, 1], [-19.8, -10.6, 0, 2], [19.8, 19.6, W1, 4], [2.6, 19.8, W1, 5]]) W.chestSpots.push({ pos: V(X + x, Y + F[i], Z + z), rot: yaw }); for (const [x, z, i] of [[-13, 6, 0], [13, -6, 0], [16, 6, 1], [-16, 15, 1], [1.6, 17, 1], [2, 13, 2], [-17, -7, 2], [-18, 2, 4], [1, 16, 4], [-1.6, 13, 5], [18, 13, 5]]) W.lootSpots.push(V(X + x, Y + F[i], Z + z));
 }

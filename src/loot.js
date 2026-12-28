@@ -57,6 +57,8 @@ export class Loot {
         const hit = ph.raycast(o, d, len + 0.35, null, false);
         const k = hit ? Math.max(0, hit.t - 0.35) : len;
         p.x += d.x * k; p.z += d.z * k;
+        const own = ph.groundAt(pos.x, pos.z, pos.y + 1.2, 0.1); // (nor over the edge of a deck, a roof or a quay: it lies nearer to where it came from)
+        for (let i = 0; i < 4 && own - ph.groundAt(p.x, p.z, pos.y + 1.2, 0.1) > 1; i++) { const q = i < 3 ? 0.5 : 0; p.x = pos.x + (p.x - pos.x) * q; p.z = pos.z + (p.z - pos.z) * q; }
       }
     }
     p.y = ph.groundAt(p.x, p.z, pos.y + 1.2, 0.1);
