@@ -3,9 +3,10 @@
 // The ground is cut away down to the bunker's floor, and the yard over it is a concrete roof, thick enough to park on.
 // In the compound's own metres: x east (out to sea), z south, from the middle of the yard.
 import { smoothstep } from './util.js';
+import { moved } from './layout.js';
 
 export const HOLLOW = 'Hollow Point';
-export const AT = { x: 590, z: 470 }; // (on a corner of the ground's own squares, 2.5 m each, so that its walls stand exactly on the steps)
+export const AT = moved(590, 470); // (on a corner of the ground's own squares, 2.5 m each, so that its walls stand exactly on the steps)
 export const HALF_YARD = 46;
 export const TOP = 12, DROP = 10, FLOOR = -9.85, CEIL = -5.95; // the yard; how deep it is dug; the bunker's floor and ceiling, from the yard: two storeys down, six metres of rock and concrete over it
 export const MID = -4.9, LOBBY = { x0: 7.6, x1: 12.6, z0: 30.25, z1: 42.25, top: -0.8 }; // the landing halfway down the stairs

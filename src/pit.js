@@ -2,14 +2,15 @@
 // from the rim to the floor. Only numbers, for the ground (world.js), what is built there (quarry.js) and what is too steep to walk up
 // (physics.js, nav.js). In its own metres: x east, z south, from the middle; angles as atan2(z, x): 0 east, a quarter turn on south.
 import { clamp, smoothstep } from './util.js';
+import { moved } from './layout.js';
 
 export const REDWATER = 'Redwater Copper Mine';
-export const AT = { x: 270, z: 655 }; // (on a corner of the ground's own squares, 2.5 m each)
+export const AT = moved(270, 655); // (on a corner of the ground's own squares, 2.5 m each)
 export const HALF_YARD = 76;
 export const TOP = 22, DROP = 6.5; // the rim over the sea; how far down each step goes
 export const EDGE = [62, 45, 27], WIDE = 9; // where each step ends, from the middle; how wide the haul road is
 export const RAMPS = [[-1.62, -0.8], [0.15, 1.25], [2.25, 3.85]]; // the haul road down from each step to the next: from this angle to that
-export const LAND = [[270, 655, 128], [236, 575, 92]]; // the cape: x, z, radius
+export const LAND = [[270, 655, 128], [236, 575, 92]]; // the cape: x, z, radius (in the old measures: layout.js)
 const TURN = Math.PI * 2;
 
 // (nobody digs a perfect circle)

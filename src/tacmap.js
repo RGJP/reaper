@@ -8,10 +8,10 @@ import { Missions } from './missions.js';
 import { AT, DOCK, HALL } from './harbour.js';
 import { fetchImage } from './files.js';
 
-export const REACH = 960; // how far out from the middle there is anything to go to: as far as he can swim (physics.js)
-const SPAN = REACH * 2 + 50, ZOOM = 9, HOLD = 1000; // metres across the open map before zooming in, how far in it goes
+export const REACH = HALF + 160; // how far out from the middle there is anything to go to: as far as he can swim (physics.js)
+const SPAN = REACH * 2 + 50, ZOOM = 13.5, HOLD = 1000; // metres across the open map before zooming in, how far in it goes
 const FONT = 'Bahnschrift, "Roboto Condensed", Arial, sans-serif';
-const PX = 4; // painted pixels to a square of the ground, either way
+const PX = 3; // painted pixels to a square of the ground, either way
 const TASK = '255,132,0', YELLOW = '#ffe81f', CAMP = '#e8dcbc'; // what there is to do: orange. A marked enemy who is looking for something: yellow
 // the sea by how deep it is: metres, then the colour
 const DEEP = [[0, 146, 204, 198], [1.5, 92, 174, 186], [5, 50, 128, 160], [10, 32, 94, 134], [16, 23, 70, 108], [30, 15, 48, 80], [62, 8, 28, 52]];

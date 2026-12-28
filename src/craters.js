@@ -20,7 +20,7 @@ const between = (a, b, c, d, u, v) => (u + v <= 1 ? a + (b - a) * u + (c - a) * 
 
 export class Craters {
   // solid: these are not in the land, but in concrete with no earth under it (a quay, the roof of a bunker): the land stays whole
-  constructor(world, { col, nrm, lies, W1, CS, HALF }, solid = false) { Object.assign(this, { W: world, col, nrm, lies, W1, CS, HALF, solid }); this.cells = new Map(); this.notes = new Set(); this.count = 0; }
+  constructor(world, { col, lay, lies, W1, CS, HALF }, solid = false) { Object.assign(this, { W: world, col, slope: lay, lies, W1, CS, HALF, solid }); this.cells = new Map(); this.notes = new Set(); this.count = 0; }
   get(key) { return this.cells.get(key); }
 
   // how high it is in a square that has been laid out afresh
@@ -87,13 +87,13 @@ export class Craters {
 
   // The mesh of the squares that came with this blast
   lay(note) {
-    const { W, W1, CS, HALF, col, nrm, lies } = this, keys = note.keys; if (!keys.length) return; const pos = [], tc = [], tn = [], tl = [], ix = [], n = new THREE.Vector3(), step = CS / F;
+    const { W, W1, CS, HALF, col, lies } = this, keys = note.keys; if (!keys.length) return; const pos = [], tc = [], tn = [], tl = [], ix = [], n = new THREE.Vector3(), step = CS / F;
     const put = (x, y, z, c, m, l) => { pos.push(x, y, z); tc.push(c[0], c[1], c[2]); tn.push(m.x, m.y, m.z); tl.push(l[0], l[1], l[2], l[3]); return pos.length / 3 - 1; }, sand = clamp(W.biomeAt(note.p.x, note.p.z)[2], 0, 1), hard = this.solid;
     const tone = (base, soil, burnt) => (hard ? RUBBLE.map((v) => v * (1 - 0.72 * burnt)) : base).map((v, i) => { const e = SOIL[i] * (1 - 0.62 * sand) + v * (0.14 + 0.5 * sand); return hard ? v : (v + (e - v) * soil) * (1 - 0.72 * burnt); });
     for (const key of keys) {
-      const q = this.cells.get(key), a = key, b = key + 1, c = key + W1, d = c + 1, at = (A, s, k, u, v) => between(A[a * s + k], A[b * s + k], A[c * s + k], A[d * s + k], u, v), first = pos.length / 3;
+      const q = this.cells.get(key), a = key, b = key + 1, c = key + W1, d = c + 1, at = (A, s, k, u, v) => between(A[a * s + k], A[b * s + k], A[c * s + k], A[d * s + k], u, v), nn = hard ? null : [a, b, c, d].map((g) => [...this.slope(g % W1, Math.floor(g / W1))]), face = (k, u, v) => between(nn[0][k], nn[1][k], nn[2][k], nn[3][k], u, v), first = pos.length / 3;
       for (let k = 0; k < NN; k++) {
-        const i = k % N1, j = Math.floor(k / N1), u = i / F, v = j / F, gx = q.ix * F + i, gz = q.iz * F + j, s = q.soil[k], y = hard ? 1 : at(nrm, 3, 1, u, v) || 1, nx = hard ? 0 : at(nrm, 3, 0, u, v), nz = hard ? 0 : at(nrm, 3, 2, u, v);
+        const i = k % N1, j = Math.floor(k / N1), u = i / F, v = j / F, gx = q.ix * F + i, gz = q.iz * F + j, s = q.soil[k], y = hard ? 1 : face(1, u, v) || 1, nx = hard ? 0 : face(0, u, v), nz = hard ? 0 : face(2, u, v);
         // (the lie of the land as it was, and on top of that how the blast has bent it: at the edge the one runs into the other unseen)
         n.set(nx / y - (this.moved(gx + 1, gz) - this.moved(gx - 1, gz)) / (2 * step), 1, nz / y - (this.moved(gx, gz + 1) - this.moved(gx, gz - 1)) / (2 * step)).normalize();
         const l = [0, 1, 2, 3].map((m) => { const o = at(lies, 4, m, u, v); return clamp(o + ((m === 2 ? 255 - 150 * sand : m === 3 ? 150 * sand : 0) - o) * s, 0, 255); });

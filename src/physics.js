@@ -11,7 +11,7 @@ const MADE = ['-', ...[...SURF, ...FINE].map((s) => ({ corrugated: 'metal', pain
 export const CELL = 8;
 export const STEP = 0.5;
 export const BOUND = HALF - 3;
-const SWIM = 960; // how far out a man can go: he can swim on well past the edge of the land
+const SWIM = HALF + 160; // how far out a man can go: he can swim on well past the edge of the land
 // chain-link fences and window panes stop people, not eyes or bullets
 export const seeThrough = (c) => c.kind === 'fence' || c.kind === 'glass';
 

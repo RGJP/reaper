@@ -165,8 +165,8 @@ export class SeaMines {
     for (const [x, z] of [[72, -66], [81, -44], [70, -21], [82, -4], [73, 13], [80, 66], [69, 78]]) put(AT.x + x, AT.z + z, 9); // and off the quay itself
     this.harbour = L.length;
     // strings of four or five along the other shores
-    for (let k = 0, tries = 0; k < 13 && tries < 400; tries++) {
-      const a = r() * 2 * PI, s = Math.sin(a), c = Math.cos(a); let d = 380; while (d < 900 && World.coastAt(s * d, c * d) > -(45 + (tries % 5) * 18)) d += 4;
+    for (let k = 0, tries = 0; k < 19 && tries < 600; tries++) {
+      const a = r() * 2 * PI, s = Math.sin(a), c = Math.cos(a); let d = 600; while (d < 1420 && World.coastAt(s * d, c * d) > -(45 + (tries % 5) * 18)) d += 4;
       const x = s * d, z = c * d; if (Math.hypot(x - AT.x - 130, z - AT.z) < 290 || L.some((m, i) => i >= this.harbour && Math.hypot(m.x - x, m.z - z) < 170)) continue;
       const e = 6, gx = World.coastAt(x + e, z) - World.coastAt(x - e, z), gz = World.coastAt(x, z + e) - World.coastAt(x, z - e), l = Math.hypot(gx, gz) || 1, q = 4 + (r() * 2 | 0); let laid = 0;
       for (let i = 0; i < q; i++) { const al = (i - (q - 1) / 2) * (21 + r() * 5), off = (i % 2) * 11 + r() * 5; if (put(x - gz / l * al - gx / l * off, z + gx / l * al - gz / l * off, 10)) laid++; } if (laid) k++;

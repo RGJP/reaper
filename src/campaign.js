@@ -72,7 +72,7 @@ const div = (cls, parent, html = '') => { const e = document.createElement('div'
 const style = (e, k, v) => { const c = e._c || (e._c = {}); if (c[k] !== v) { c[k] = v; e.style[k] = v; } };
 const html = (e, v) => { if (e._h !== v) { e._h = v; e.innerHTML = v; } };
 
-const BEGIN = { x: -462, z: -46 }; // where a campaign starts: south of the first site, near the west coast (chosen on the map)
+const BEGIN = { x: -737, z: -76 }; // where a campaign starts: south of the first site, near the west coast (chosen on the map)
 const FEWER = 0.2; // (not on the oil rigs, where every man is counted out by hand: oilrig.js) so much of each garrison was taken away again: there were too many
 
 // Soldiers who share a radio net: a base's garrison, or one patrol.
@@ -350,7 +350,7 @@ export class Campaign {
     for (const b of this.bases) for (const s of b.group.members) if (b.cleared || this.secured(b, s)) s.gone = true;
     // patrols along the roads between bases
     const roads = g.world.roads.filter((r) => Math.hypot(r.pts[0][0] - r.pts[1][0], r.pts[0][1] - r.pts[1][1]) > 90);
-    for (let i = 0; i < 11 && roads.length; i++) {
+    for (let i = 0; i < 13 && roads.length; i++) {
       const r = roads.splice((rng() * roads.length) | 0, 1)[0], group = new Group(this); this.groups.push(group); group.road = r;
       const n = Math.max(2, Math.round(Math.hypot(r.pts[0][0] - r.pts[1][0], r.pts[0][1] - r.pts[1][1]) / 30)), pts = [];
       const A = r.pts[0], B = r.pts[1], at = (k) => ({ x: A[0] + (B[0] - A[0]) * k, z: A[1] + (B[1] - A[1]) * k });
@@ -366,10 +366,10 @@ export class Campaign {
     }
     // and patrols out in the wild: a loop through the woods and fields, away from roads and bases
     const W = g.world, firm = (x, z) => { const y = W.heightAt(x, z); return Math.abs(x) < HALF - 30 && Math.abs(z) < HALF - 30 && !W.inWater(x, z, y) && !W.inBase(x, z, 12) && !g.physics.blockedAt(x, z, y + 0.3, 1.2) && Math.abs(W.heightAt(x + 3, z) - y) < 1.6 && Math.abs(W.heightAt(x, z + 3) - y) < 1.6; };
-    const wild = []; // (spread out: no two loops within 150 m of each other)
-    for (let i = 0, tries = 0; i < 18 && tries < 800; tries++) {
+    const wild = []; // (spread out: no two loops within 190 m of each other)
+    for (let i = 0, tries = 0; i < 28 && tries < 1200; tries++) {
       const [cx, cz] = W.spot(rng, 120), R = 45 + rng() * 45;
-      if (!firm(cx, cz) || W.friendly(cx, cz, 130) || Math.hypot(cx - BEGIN.x, cz - BEGIN.z) < R * 1.2 + 60 || W.pois.some((p) => Math.hypot(p.x - cx, p.z - cz) < (p.half || p.r || 20) + R) || wild.some((w) => Math.hypot(w.x - cx, w.z - cz) < 150)) continue;
+      if (!firm(cx, cz) || W.friendly(cx, cz, 130) || Math.hypot(cx - BEGIN.x, cz - BEGIN.z) < R * 1.2 + 60 || W.pois.some((p) => Math.hypot(p.x - cx, p.z - cz) < (p.half || p.r || 20) + R) || wild.some((w) => Math.hypot(w.x - cx, w.z - cz) < 190)) continue;
       const pts = [];
       for (let k = 0; k < 6; k++) {
         const a = (k / 6) * Math.PI * 2 + rng() * 0.5, r = R * (0.7 + rng() * 0.5), x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;

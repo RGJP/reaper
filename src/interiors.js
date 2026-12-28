@@ -735,7 +735,7 @@ export class Interiors {
   furnish({ f, w, d, H, door, front, use }) {
     const W = this.W, kit = KITS[use] || KITS.home;
     this.rooms.push({ x: f.x, y: f.y, z: f.z, rot: f.rot, w, d, H, use }); // (where each furnished room is)
-    let seed = (Math.abs(Math.round(f.x * 73 + f.z * 151)) + (/^lab/.test(use) ? Math.round(Math.abs(f.y) * 977) : 0)) % 2147483646 + 1; // (in the station the same rooms stand over one another: no two alike)
+    const [ox, oz] = W.old(f.x, f.z); let seed = (Math.abs(Math.round(ox * 73 + oz * 151)) + (/^lab/.test(use) ? Math.round(Math.abs(f.y) * 977) : 0)) % 2147483646 + 1; // (in the station the same rooms stand over one another: no two alike)
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const iw = w / 2 - T - 0.03, id = d / 2 - T - 0.03; // inner half sizes, with a hair of gap
     const floor = f.y + FY, placed = [], screens = [];

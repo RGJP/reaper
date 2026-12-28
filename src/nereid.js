@@ -3,9 +3,10 @@
 // Only numbers, for the sea bed (world.js), what is built there (lab.js), the water in it, and who may walk where.
 // In the station's own metres: x east, z south, from the middle of the well; y from the top of the raft.
 import { clamp, smoothstep } from './util.js';
+import { moved } from './layout.js';
 
 export const NEREID = 'Nereid Station';
-export const AT = { x: -655, z: 90 }; // (on a corner of the ground's own squares, 2.5 m each)
+export const AT = moved(-655, 90); // (on a corner of the ground's own squares, 2.5 m each)
 export const BED = -29; // the raft on the sea bed, thirty metres down
 export const PIT = 22.5, RAFT = 25; // what is dug out, and the raft that closes it, half their width
 export const RISE = 5, CLEAR = 4.2; // from floor to floor, and from floor to ceiling

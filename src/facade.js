@@ -11,7 +11,7 @@ const PI = Math.PI;
 
 // kind: home (render), log, board, barn, adobe, shed (sheet metal), base (concrete)
 export function dressHouse(W, f, { w, d, H, door, lintel, front, flat, pitch, wallM, roofM, kind, hangar, blind }) {
-  const M = W.mats, rnd = mulberry32((Math.round(f.x * 131) ^ Math.round(f.z * 7177) ^ 0x51f15e) >>> 0), WH = Math.min(1.2, H - SILL - 0.35);
+  const M = W.mats, [ox, oz] = W.old(f.x, f.z), rnd = mulberry32((Math.round(ox * 131) ^ Math.round(oz * 7177) ^ 0x51f15e) >>> 0), WH = Math.min(1.2, H - SILL - 0.35);
   const iron = paint('#3b3f42'), zinc = paint('#7c8286'), dark = paint('#2a2c2e'), timber = kind === 'board' ? M.bogWood : M.woodDark;
   const B = (x, y, z, bw, bh, bd, m) => W.fbox(f, x, y, z, bw, bh, bd, m, false);
   const G = (geo, x, y, z, m, rx = 0, ry = 0, rz = 0) => W.fmesh(f, geo, x, y, z, m, rx, ry, rz);

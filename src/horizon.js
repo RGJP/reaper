@@ -123,7 +123,7 @@ export class Horizon {
     this.lumps = this.trees = this.marks = null; this.near.fill(1); this.wood.fill(1); this.turn++; this.thin();
   }
   hook(scene) { const before = scene.onBeforeRender; scene.onBeforeRender = (r, s, cam, t) => { before(r, s, cam, t); this.ready(cam); }; }
-  bare(n, nv, ni, mat) { const B = new THREE.BatchedMesh(n, nv, ni, mat); B.name = 'horizon'; B.castShadow = B.receiveShadow = false; B.frustumCulled = false; B.matrixAutoUpdate = false; B.renderOrder = 21; return B; } // (last of what is solid: all that is near hides much of it)
+  bare(n, nv, ni, mat) { const B = new THREE.BatchedMesh(n, nv, ni, mat); B.name = 'horizon'; B.castShadow = B.receiveShadow = false; B.frustumCulled = false; B.matrixAutoUpdate = false; B.renderOrder = 21; B.onBeforeRender = () => {}; return B; } // (last of what is solid: all that is near hides much of it)
   // the same, made ready beforehand (isle.js)
   again(i, ids, mat, scene) {
     const D = this.isle.d.far[i], [P, N, C, I] = ['farP', 'farN', 'farC', 'farI'].map((k) => this.isle.get(k + i)), B = this.bare(D.lumps.length, D.nv, D.free, mat), one = new THREE.Matrix4(), boxes = [];

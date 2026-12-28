@@ -37,13 +37,14 @@ import * as NR from './nereid.js';
 import { buildOutpost } from './outpost.js';
 import { Craters } from './craters.js';
 
-export const HALF = 800; // half the width of the height grid: the island and the sea close round it
-export const CORE = 560; // the island proper, a square of five kinds of country; LANDS were added to it
+import { GROW, HALF, moved } from './layout.js';
+export { HALF };
+export const CORE = 560 * GROW; // the island proper, a square of five kinds of country; LANDS were added to it
 // The sea all round: how high it stands, and (measured inland from the waterline) how the beach rises and the bed falls away.
 export const SEA = 1;
 const beachUp = (d) => SEA + 0.05 * d + 0.0006 * d * d, bedDown = (s) => SEA - Math.min(16, 0.045 * s + 0.0009 * s * s);
 const FALL = 0.1; // past the edge of the height grid the bed goes on down this steeply
-const RES = 640, CS = (HALF * 2) / RES, W1 = RES + 1;
+const RES = 1024, CS = (HALF * 2) / RES, W1 = RES + 1;
 // how many times larger (by area) than the original 500 m island; prop counts scale with it
 const AREA = (CORE / 250) ** 2;
 // props are bucketed into squares this size so whole buckets can be culled at once
@@ -52,7 +53,7 @@ const OUT = 650; // how far off the few large things that stand apart (an object
 const TILE = 32; // (a side of land: horizon.js) terrain tile size in grid cells (RES must be a multiple)
 // Which way a square of the ground is split into its two triangles: one way everywhere, but along the slope where the usual way runs straight down a steep
 // one (or its edge stands out in teeth). Not where men have dug: their walls, ladders and roads are laid out on the usual one. a b / c d: its corners' heights
-const athwart = (a, b, c, d, x, z) => Math.abs(b - c) - Math.abs(a - d) > 0.7 && !(x > 480 && Math.abs(z) < 345) && !(x > 556 && z > 396 && z < 544) && x > -540 && !(Math.abs(x + CS / 2 - PT.AT.x) < 77.5 && Math.abs(z + CS / 2 - PT.AT.z) < 77.5);
+const athwart = (a, b, c, d, x, z) => Math.abs(b - c) - Math.abs(a - d) > 0.7 && !(x > AT.x + 10 && Math.abs(z - AT.z) < 340) && !(x > HP.AT.x - 34 && Math.abs(z - HP.AT.z) < 74) && x > NR.AT.x + 115 && !(Math.abs(x + CS / 2 - PT.AT.x) < 77.5 && Math.abs(z + CS / 2 - PT.AT.z) < 77.5);
 const f1 = (v) => v.toFixed(6); // a number written into a shader
 
 // ---------------- biomes ----------------
@@ -98,6 +99,7 @@ const ANCHORS = [
 
 // The snow is a belt of its own across the island, from shore to shore, over whatever the anchors say: the mountains, and the
 // headland in the east. North of it, round the air base, the cape is swamp. z where the one ends and the other begins.
+// (all of this, and the places, the lakes and the lands below, in the old measures: layout.js)
 const SNOW_N = -490, SNOW_S = -277, NORTH_POOLS = [[72, -590, 9], [330, -640, 10], [331, -562, 8], [-18, -522, 8], [414, -552, 8], [0, -558, 9], [-90, -528, 7]];
 
 // `base` places are walled compounds: `half` is half their width, and the ground is levelled
@@ -131,22 +133,22 @@ export const POIS = [
   base('Amberleaf Checkpoint', 'outpost', -430, -215, 20),
   { name: 'Mossy Farm', x: 420, z: -140, r: 46, type: 'farm' },
   // on the east shore, half of it in the water (harbour.js)
-  { ...base(HARBOUR, 'port', AT.x, AT.z, 62), r: 122, level: DECK, port: true },
+  { ...base(HARBOUR, 'port', AT.ox, AT.oz, 62), r: 122, level: DECK, port: true, keep: [150, 260] },
   // On the LANDS outside the square. late: they come after the rest in everything, and nothing that was there makes way for them.
   // Corvane's air base in the far north (airbase.js), and the two posts of the friendly forces (outpost.js)
-  { ...base(AIRBASE, 'airbase', 205, -610, 100), r: 215, late: true, low: 10, high: 17 },
-  { name: 'BANDIT CP 1', camp: 'WARHORSE', x: 590, z: -320, half: 26, flat: 42, r: 80, type: 'cp', friendly: true, late: true, low: 5, high: 12 },
-  { name: 'BANDIT CP 2', camp: 'SENTINEL', x: -100, z: 560, half: 26, flat: 42, r: 80, type: 'cp', friendly: true, late: true, low: 5, high: 12 },
+  { ...base(AIRBASE, 'airbase', 205, -610, 100), r: 215, late: true, low: 10, high: 17, keep: [225, 330] },
+  { name: 'BANDIT CP 1', camp: 'WARHORSE', x: 590, z: -320, half: 26, flat: 42, r: 80, type: 'cp', friendly: true, late: true, low: 5, high: 12, keep: [125, 200] },
+  { name: 'BANDIT CP 2', camp: 'SENTINEL', x: -100, z: 560, half: 26, flat: 42, r: 80, type: 'cp', friendly: true, late: true, low: 5, high: 12, keep: [125, 200] },
   // Three oil rigs in deep water off the north-west coast (oilrig.js). sea: no land is made for it, no road leads there; level: its decks
-  { ...base(RIGS, 'rig', -600, -600, 64), level: SEA + 13, late: true, sea: true },
+  { ...base(RIGS, 'rig', -600, -600, 64), level: SEA + 13, late: true, sea: true, keep: [95, 125] },
   // The compound with a bunker under it, on a cape of its own (hollow.js). fresh: what is strewn over the island is dealt out as if it
   // were not there (see isClear), and then left out where it is
-  { ...base(HP.HOLLOW, 'bunker', HP.AT.x, HP.AT.z, HP.HALF_YARD), level: HP.TOP, low: HP.TOP, high: HP.TOP, late: true, fresh: true, deep: true },
+  { ...base(HP.HOLLOW, 'bunker', HP.AT.ox, HP.AT.oz, HP.HALF_YARD), keep: [150, 230], level: HP.TOP, low: HP.TOP, high: HP.TOP, late: true, fresh: true, deep: true },
   // The landing stage off the west coast, and the station under the sea bed below it (nereid.js, lab.js). level: the stage's deck
-  { ...base(NR.NEREID, 'lab', NR.AT.x, NR.AT.z, 46), level: NR.STAGE.y, late: true, sea: true, lab: true },
+  { ...base(NR.NEREID, 'lab', NR.AT.ox, NR.AT.oz, 46), keep: [55, 110], level: NR.STAGE.y, late: true, sea: true, lab: true },
   // The open mine on the south coast (pit.js, quarry.js). mine: the ground inside its wire is cut away in steps
-  { ...base(PT.REDWATER, 'mine', PT.AT.x, PT.AT.z, PT.HALF_YARD), r: 168, level: PT.TOP, low: PT.TOP, high: PT.TOP, late: true, fresh: true, mine: true },
-];
+  { ...base(PT.REDWATER, 'mine', PT.AT.ox, PT.AT.oz, PT.HALF_YARD), keep: [160, 240], r: 168, level: PT.TOP, low: PT.TOP, high: PT.TOP, late: true, fresh: true, mine: true },
+].map((p) => ({ ...p, ...moved(p.x, p.z) }));
 // Land outside the square, as rounds that run together with it and with each other: the northern cape, the headland in the
 // east, the one in the south. x, z, radius.
 const LANDS = [
@@ -155,7 +157,11 @@ const LANDS = [
   [-100, 560, 112], [-95, 490, 100], [-185, 520, 72],
 ];
 const CAPE = [[580, 470, 112], [495, 425, 90]], ALL_LANDS = [...LANDS, ...CAPE, ...PT.LAND]; // (the last to be added: Hollow Point's, Redwater's)
-const LAND_BOX = [[-150, 480, -790, -480], [480, 710, -460, -200], [-260, 20, 480, 680]]; // (what each of the three lies in: x, x, z, z)
+// The same as they lie now, each as large as it was, and the country that joins them to the rest.
+const by = (at, l) => { const m = moved(...at); return l.map(([x, z, r]) => [x + m.x - m.ox, z + m.z - m.oz, r]); };
+const NOW = [...by([205, -610], LANDS.slice(0, 4)), ...by([590, -320], LANDS.slice(4, 7)), ...by([-100, 560], LANDS.slice(7)), ...by([590, 470], CAPE), ...by([270, 655], PT.LAND),
+  [330, -850, 175], [130, -850, 130], [530, -850, 135], [800, -520, 135], [-190, 800, 130], [760, 640, 115], [440, 905, 115], [385, 820, 130]];
+const LAND_BOX = [[-40, 640, -1160, -820], [820, 1060, -650, -390], [-330, -40, 800, 1015]]; // (what each of the three lies in: x, x, z, z)
 
 const LAKES = [
   { name: 'Mirror Lake', x: 90, z: -60, r: 38 },
@@ -263,17 +269,18 @@ export class World {
     const rng = this.rng; await pace.step('ground');
     this.n1 = new Noise2D(rng); this.n2 = new Noise2D(rng); this.n3 = new Noise2D(rng); this.n4 = new Noise2D(rng);
     this._w = new Float32Array(NB); this._w2 = new Float32Array(NB);
+    this.kept = POIS.map((p) => { const [r0, r1] = p.keep || [p.r, p.r + 70]; return { dx: p.x - p.ox, dz: p.z - p.oz, x: p.x, z: p.z, r0, r1, shore: !!p.keep }; }).sort((a, b) => b.shore - a.shore); // (see `keep`)
     this.buildBiomeGrid();
 
     this.pois = POIS.map((p) => ({ ...p }));
     this.flats = [...this.pois.filter((p) => p.late && !p.sea), ...this.pois.filter((p) => !p.late)]; // (the older a place, the more the ground is as it wants it)
     for (const p of this.pois) { p.h = p.level ?? this.naturalHeight(p.x, p.z); if (p.late && !p.sea) p.h = clamp(p.h, p.low, p.high); p.biome = this.dominantBiome(p.x, p.z); }
-    this.lakes = LAKES.map((l) => ({ ...l }));
+    this.lakes = LAKES.map((l) => ({ ...l, ...moved(l.x, l.z) }));
     this.buildPaths();
     this.addSwampPools(rng);
     // The coast bends out round every place and named lake near it, so nothing that was dry gets wet. A little pool caught by it
     // is given up (`sunk`), but still counts wherever the island's dice are thrown, so the rest of the map stays as it was.
-    this.capes = this.pois.filter((p) => !p.port && !p.late).map((p) => ({ x: p.x, z: p.z, r: p.flat ? p.flat + 22 : p.r * 0.9 + 18 })).concat(this.lakes.filter((L) => !L.pool).map((L) => ({ x: L.x, z: L.z, r: L.r * 1.75 + 14 })))
+    this.capes = this.pois.filter((p) => !p.port && !p.late).map((p) => ({ x: p.ox, z: p.oz, r: p.flat ? p.flat + 22 : p.r * 0.9 + 18 })).concat(this.lakes.filter((L) => !L.pool).map((L) => ({ x: L.ox, z: L.oz, r: L.r * 1.75 + 14 })))
       .filter((c) => Math.max(Math.abs(c.x), Math.abs(c.z)) + c.r > 440);
     for (const L of this.lakes) L.sunk = !!L.pool && this.coastFrom(L.x, L.z) < L.r * 1.75 + 14;
     for (const L of this.lakes) {
@@ -359,7 +366,7 @@ export class World {
   // A natural outline for each lake: a few lobes and bays round the circle it was planned as,
   // and on the bigger ones a reedy islet. Fixed by where the lake is, not by the island's dice.
   shapeLake(L) {
-    const r = mulberry32((Math.round(L.x * 7919) ^ Math.round(L.z * 104729) ^ 0x9e3779b9) >>> 0);
+    const r = mulberry32((Math.round((L.ox ?? L.x) * 7919) ^ Math.round((L.oz ?? L.z) * 104729) ^ 0x9e3779b9) >>> 0);
     L.harm = [2, 3, 4, 5, 7].map((k, i) => ({ k, a: [0.15, 0.1, 0.07, 0.045, 0.03][i] * (0.6 + r() * 0.8), p: r() * Math.PI * 2 }));
     L.seed = (r() * 1e9) >>> 0;
     if (L.r >= 30 && !L.pool) { const a = r() * Math.PI * 2, d = L.r * (0.22 + r() * 0.2); L.isle = { x: L.x + Math.cos(a) * d, z: L.z + Math.sin(a) * d, r: L.r * (0.15 + r() * 0.06) }; }
@@ -377,9 +384,9 @@ export class World {
   // Scatter small stagnant pools through the swamp.
   addSwampPools(rng) {
     let n = 0;
-    for (let i = 0; i < 600 && n < 16; i++) {
+    for (let i = 0; i < 1500 && n < 38; i++) {
       const x = (rng() - 0.5) * 2 * (CORE - 50), z = (rng() - 0.5) * 2 * (CORE - 50);
-      if (z < -400 || this.biomeAt(x, z)[SWAMP] < 0.85) continue;
+      if (z < -400 * GROW || this.biomeAt(x, z)[SWAMP] < 0.85) continue;
       const r = 7 + rng() * 9;
       if (this.pois.some((p) => Math.hypot(x - p.x, z - p.z) < p.r + r * 1.8 + 8)) continue;
       if (this.lakes.some((L) => Math.hypot(x - L.x, z - L.z) < (L.r + r) * 1.8 + 6)) continue;
@@ -387,11 +394,24 @@ export class World {
       this.lakes.push({ name: null, x, z, r, murky: true, pool: true });
       n++;
     }
-    for (const [x, z, r] of NORTH_POOLS) this.lakes.push({ name: null, x, z, r, murky: true, pool: true }); // (these without dice)
+    for (const [x, z, r] of by([205, -610], NORTH_POOLS)) this.lakes.push({ name: null, x, z, r, murky: true, pool: true }); // (these without dice)
   }
 
   // ---------------- biome field ----------------
+  // What lies close round a place is what always lay there: f(x, z), asked in the old measures, in place of `v`, what the larger island has
+  // there; from r0 metres off it goes over into that, and is gone at r1. shore: only of those whose own coast was kept. more: metres further
+  keep(x, z, v, f, shore = false, more = 0) {
+    for (const q of this.kept) { if (shore && !q.shore) break; const r1 = q.r1 + more, dx = x - q.x, dz = z - q.z; if (Math.abs(dx) >= r1 || Math.abs(dz) >= r1) continue; const d = Math.hypot(dx, dz); if (d < r1) v = lerp(v, f(x - q.dx, z - q.dz), smoothstep(r1, q.r0 + more, d)); }
+    return v;
+  }
+  // the old place of what stands here, for whatever was made up from its numbers (which window is lit, how a room is furnished)
+  old(x, z) { for (const p of this.pois) if (Math.abs(x - p.x) < p.r && Math.abs(z - p.z) < p.r) return [x - p.x + p.ox, z - p.z + p.oz]; return [x, z]; }
   computeBiome(x, z, out) {
+    this.oldBiome(x / GROW, z / GROW, out); const o = this._ob || (this._ob = new Float32Array(NB));
+    for (const q of this.kept) { const dx = x - q.x, dz = z - q.z; if (Math.abs(dx) >= q.r1 || Math.abs(dz) >= q.r1) continue; const k = smoothstep(q.r1, q.r0, Math.hypot(dx, dz)); if (k <= 0) continue; this.oldBiome(x - q.dx, z - q.dz, o); for (let b = 0; b < NB; b++) out[b] = lerp(out[b], o[b], k); }
+    return out;
+  }
+  oldBiome(x, z, out) {
     const wx = x + fbm(this.n4, x * 0.0028, z * 0.0028, 3) * 120;
     const wz = z + fbm(this.n4, x * 0.0028 + 51.3, z * 0.0028 - 17.9, 3) * 120;
     const ds = this._ds || (this._ds = new Float32Array(ANCHORS.length));
@@ -416,7 +436,7 @@ export class World {
   // Biome weights are sampled on a coarse grid once, then interpolated: far cheaper than the
   // warped anchor search for the hundreds of thousands of lookups world generation needs.
   buildBiomeGrid() {
-    const BR = 320, BW = BR + 1;
+    const BR = 512, BW = BR + 1;
     this.bRes = BR; this.bCs = (HALF * 2) / BR; this.bW = BW;
     const grid = (this.bGrid = new Float32Array(BW * BW * NB));
     const tmp = new Float32Array(NB);
@@ -481,13 +501,13 @@ export class World {
   }
 
   // ---------------- terrain ----------------
-  biomeHeight(b, x, z, base) {
+  biomeHeight(b, x, z, base, u, v) { // (u, v: the same place in the old measures, for the bounds of the belt)
     switch (b) {
       case SNOW: {
         // ridged mountains
         const r = 1 - Math.abs(fbm(this.n3, x * 0.0042, z * 0.0042, 4));
         // (running out into foothills toward either edge of the belt, and on the headland)
-        const k = 1 - Math.max(0.9 * smoothstep(SNOW_S - 95, SNOW_S - 15, z), 0.7 * smoothstep(SNOW_N + 50, SNOW_N, z), 0.7 * smoothstep(400, 500, x));
+        const k = 1 - Math.max(0.9 * smoothstep(SNOW_S - 95, SNOW_S - 15, v), 0.7 * smoothstep(SNOW_N + 50, SNOW_N, v), 0.7 * smoothstep(400, 500, u));
         return base * lerp(0.6, 1.2, k) + 8 * k + r * r * r * 72 * k;
       }
       case DESERT: {
@@ -502,29 +522,40 @@ export class World {
   }
   // How far inland a point lies from the waterline, in metres; less than nothing out at sea. A rounded square with bays and
   // points along it, bending out round whatever stands near.
-  coastFrom(x, z, before = false) {
+  coastFrom(x, z) {
+    const m = Math.max(Math.abs(x), Math.abs(z)); if (m < 400 * GROW) return 200;
+    const d = this.lands(x, z, Math.min(this.shore(x / GROW, z / GROW) * GROW, 553 * GROW - m) + fbm(this.n4, x * 0.021 + 1.3, z * 0.021 - 6.2, 2) * 7, NOW);
+    return Math.min(this.keep(x, z, d, (u, v) => this.oldCoast(u, v), true), HALF - 7 - m); // (always under water by the edge of the grid)
+  }
+  oldCoast(x, z) {
+    const m = Math.max(Math.abs(x), Math.abs(z)); if (m < 400) return 200; let d = this.shore(x, z); if (x > 370 && Math.abs(z) < 140) d = shoreline(x - AT.ox + AT.x, z - AT.oz + AT.z, d);
+    return this.lands(x, z, Math.min(d, 553 - m), ALL_LANDS);
+  }
+  // the island proper, in the old measures
+  shore(x, z) {
     const ax = Math.abs(x), az = Math.abs(z), m = Math.max(ax, az); if (m < 400) return 200;
     const R = 170, qx = ax - 516 + R, qz = az - 516 + R;
     let d = R - Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) - Math.min(Math.max(qx, qz), 0);
     d += fbm(this.n4, x * 0.009 + 7.7, z * 0.009 - 3.1, 3) * 26;
     for (const c of this.capes) { const b = c.r - Math.hypot(x - c.x, z - c.z), h = Math.max(14 - Math.abs(d - b), 0) / 14; d = Math.max(d, b) + h * h * 3.5; }
-    d += fbm(this.n2, x * 0.045, z * 0.045, 2) * 3; if (x > 370 && az < 140) d = shoreline(x, z, d);
-    d = Math.min(d, 553 - m);
-    // and the lands beyond it, each with a ragged edge of its own
-    if (m > 390) { let w = null; for (const [lx, lz, r] of before ? LANDS : ALL_LANDS) { const q = Math.hypot(x - lx, z - lz); if (q > r + 60 && d > r - q) continue; if (w === null) w = fbm(this.n4, x * 0.013 + 3.1, z * 0.013 + 8.4, 3) * 20; const b = r - q + w, h = Math.max(24 - Math.abs(d - b), 0) / 24; d = Math.max(d, b) + h * h * 6; } }
-    return Math.min(d, HALF - 7 - m); // (always under water by the edge of the grid)
+    return d + fbm(this.n2, x * 0.045, z * 0.045, 2) * 3;
+  }
+  // and the lands beyond it, each with a ragged edge of its own (d: how far inland without them)
+  lands(x, z, d, list) {
+    let w = null; for (const [lx, lz, r] of list) { const q = Math.hypot(x - lx, z - lz); if (q > r + 60 && d > r - q) continue; if (w === null) w = fbm(this.n4, x * 0.013 + 3.1, z * 0.013 + 8.4, 3) * 20; const b = r - q + w, h = Math.max(24 - Math.abs(d - b), 0) / 24; d = Math.max(d, b) + h * h * 6; }
+    return d;
   }
   // the same, looked up
   // 1 on land, fading to 0 at the water's edge: a region's snow, birds and insects end where its land does
   ashore(x, z) { return clamp(this.coastAt(x, z) / 14, 0, 1); }
   coastAt(x, z) {
-    if (Math.abs(x) < 400 && Math.abs(z) < 400) return 200;
+    if (Math.abs(x) < 400 * GROW && Math.abs(z) < 400 * GROW) return 200;
     const cx = clamp(x, -HALF, HALF), cz = clamp(z, -HALF, HALF), fx = Math.min((cx + HALF) / CS, RES - 1e-4), fz = Math.min((cz + HALF) / CS, RES - 1e-4);
     const ix = fx | 0, iz = fz | 0, tx = fx - ix, tz = fz - iz, A = this.coast, i = iz * W1 + ix;
     return (A[i] * (1 - tx) + A[i + 1] * tx) * (1 - tz) + (A[i + W1] * (1 - tx) + A[i + W1 + 1] * tx) * tz - Math.hypot(x - cx, z - cz);
   }
-  // (and as it was before the last cape was there: before)
-  coastWas(x, z) { return (x > 380 && z > 300) || (z > 440 && x > 90) ? this.coastFrom(x, z, true) : this.coastAt(x, z); }
+  // (for what is strewn about: the capes of the bunker and the mine have their own, and are left bare)
+  coastWas(x, z) { return Math.hypot(x - HP.AT.x, z - HP.AT.z) < 150 || Math.hypot(x - PT.AT.x, z - PT.AT.z) < 160 ? -50 : this.coastAt(x, z); }
   // The lie of the land, running down through a beach to the bed of the sea.
   rawHeight(x, z) {
     const d = this.coastFrom(x, z); if (d <= 0) return this.bedRoll(x, z, bedDown(-d));
@@ -535,9 +566,10 @@ export class World {
   // all of it dying away toward the beach. (y: how high it would lie without)
   bedRoll(x, z, y) {
     const d = SEA - y, k = smoothstep(1.2, 7, d); if (k <= 0) return y;
-    const n = k * (this.n1.noise(x * 0.047 + 3.3, z * 0.047 - 8.1) * 4.4 + this.n2.noise(x * 0.115 - 5.7, z * 0.115 + 2.9) * 1.6 + this.n3.noise(x * 0.17 + 1.9, z * 0.17 + 6.4) * 0.4), top = d * 0.65;
+    const n = k * this.keep(x, z, this.bedNoise(x, z), (u, v) => this.bedNoise(u, v), true, 150), top = d * 0.65;
     return y + (n > 0 ? n * top / (n + top) : n); // (never near the surface)
   }
+  bedNoise(x, z) { return this.n1.noise(x * 0.047 + 3.3, z * 0.047 - 8.1) * 4.4 + this.n2.noise(x * 0.115 - 5.7, z * 0.115 + 2.9) * 1.6 + this.n3.noise(x * 0.17 + 1.9, z * 0.17 + 6.4) * 0.4; }
   // pale sand on the crests, darker silt in the hollows (n: how far it stands above the lie of the bed)
   silt(n) { return clamp(1 + n * 0.13, 0.55, 1.4); }
   // The same squares go on past the edge of the height grid for as far as anyone can swim; the ones last asked for are kept.
@@ -550,11 +582,11 @@ export class World {
     }
     return N.h[at];
   }
-  naturalHeight(x, z) {
-    const w = this.biomeAt(x, z);
+  naturalHeight(x, z) { const w = this.biomeAt(x, z); return this.keep(x, z, this.hills(x, z, w, x / GROW, z / GROW), (u, v) => this.hills(u, v, w, u, v)); }
+  hills(x, z, w, u, v) {
     const base = fbm(this.n1, x * 0.0045, z * 0.0045, 4) * 26 + fbm(this.n2, x * 0.018, z * 0.018, 3) * 4 + 8;
     let h = 0;
-    for (let b = 0; b < NB; b++) if (w[b] > 0.002) h += w[b] * this.biomeHeight(b, x, z, base);
+    for (let b = 0; b < NB; b++) if (w[b] > 0.002) h += w[b] * this.biomeHeight(b, x, z, base, u, v);
     return h;
   }
   flatHeight(x, z) {
@@ -609,9 +641,9 @@ export class World {
     }
   }
   // the harbour's channel and the deep berth beyond it, dug out of the bed
-  dug(x, z, h) { return x < -540 ? NR.dig(x, z, h) : x > 560 && z > 400 && z < 540 ? HP.dig(x, z, h) : PT.near(x, z) ? PT.dig(x, z, h) : x > 480 && Math.abs(z) < 345 ? dredge(x, z, h, (y) => this.bedRoll(x, z, y) - y) : h; }
+  dug(x, z, h) { return NR.near(x, z) ? NR.dig(x, z, h) : x > HP.AT.x - 30 && Math.abs(z - HP.AT.z) < 70 ? HP.dig(x, z, h) : PT.near(x, z) ? PT.dig(x, z, h) : x > AT.x + 10 && Math.abs(z - AT.z) < 335 ? dredge(x, z, h, (y) => this.bedRoll(x, z, y) - y) : h; }
   // where nothing grows or swims: something is built there
-  covered(x, z) { return PT.built(x, z) || (x > 480 ? builtOver(x, z) || HP.built(x, z) : x < -540 && NR.built(x, z)); }
+  covered(x, z) { return PT.built(x, z) || HP.built(x, z) || NR.built(x, z) || (x > AT.x + 10 && builtOver(x, z)); }
   // what a man on foot stands on there: a bridge or a deck over the water (decks: filled in by who builds them), or the ground
   // (y: about how high he is. Under a deck that has rooms below it, that is the floor of those)
   floorAt(x, z, y) { if (this.decks) for (const d of this.decks) if (x > d.minX && x < d.maxX && z > d.minZ && z < d.maxZ) { if (d.under && y < d.y - 0.9 && !(d.solid && this.inPit(x, z, y))) continue; const a = this.dents && !d.under ? this.craters.over(x, z, d.y) : d.y, b = this.pits ? this.scars.over(x, z, d.y) : d.y; return Math.min(a, b) < d.y ? Math.min(a, b) : Math.max(a, b); } return this.heightAt(x, z); }
@@ -672,7 +704,7 @@ export class World {
     this.paths = []; this.roads = [];
     const add = (ax, az, bx, bz) => this.paths.push([ax, az, bx, bz, Math.min(ax, bx) - 5, Math.max(ax, bx) + 5, Math.min(az, bz) - 5, Math.max(az, bz) + 5]);
     P.forEach((a, i) => {
-      const near = P.map((b, j) => [j, Math.hypot(a.x - b.x, a.z - b.z)]).filter(([j]) => j !== i).sort((u, v) => u[1] - v[1]).slice(0, 2);
+      const near = P.map((b, j) => [j, Math.hypot(a.ox - b.ox, a.oz - b.oz)]).filter(([j]) => j !== i).sort((u, v) => u[1] - v[1]).slice(0, 2);
       for (const [j] of near) {
         const key = Math.min(i, j) + ':' + Math.max(i, j);
         if (seen.has(key)) continue;
@@ -687,7 +719,7 @@ export class World {
     }
     { // the air base's road, and the tracks to the friendly posts (no road of theirs: W.roads is what the enemy drives and walks along)
       const L = this.pois.filter((p) => p.late && !p.sea), open = P.filter((p) => p.type !== 'base');
-      for (const a of L) { const n = this.paths.length, b = open.reduce((u, v) => (Math.hypot(v.x - a.x, v.z - a.z) < Math.hypot(u.x - a.x, u.z - a.z) ? v : u)), [ax, az] = this.gateToward(a, b); if (!a.friendly) this.roads.push({ a, b, pts: [[ax, az], [b.x, b.z]] }); add(ax, az, b.x, b.z); if (a.fresh) this.paths[n].fresh = true; }
+      for (const a of L) { const n = this.paths.length, b = open.reduce((u, v) => (Math.hypot(v.ox - a.ox, v.oz - a.oz) < Math.hypot(u.ox - a.ox, u.oz - a.oz) ? v : u)), [ax, az] = this.gateToward(a, b); if (!a.friendly) this.roads.push({ a, b, pts: [[ax, az], [b.x, b.z]] }); add(ax, az, b.x, b.z); if (a.fresh) this.paths[n].fresh = true; }
     }
     for (const p of this.pois) if (p.gates) for (const s of p.gates) { add(p.x, p.z, p.x + [p.half + 1, -p.half - 1, 0, 0][s], p.z + [0, 0, p.half + 1, -p.half - 1][s]); if (p.fresh) this.paths[this.paths.length - 1].fresh = true; }
     // bucket segments into a coarse grid; a lookup then only tests the few nearby ones
@@ -704,7 +736,7 @@ export class World {
   // Where the road from a towards b leaves a: the middle of one side for a walled base.
   gateToward(a, b) {
     if (a.type !== 'base' && a.type !== 'cp') return [a.x, a.z];
-    const dx = b.x - a.x, dz = b.z - a.z, s = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 0 : 1) : dz > 0 ? 2 : 3;
+    const dx = b.ox - a.ox, dz = b.oz - a.oz, s = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 0 : 1) : dz > 0 ? 2 : 3; // (in the old measures, so that its gates stay where they were)
     (a.gates || (a.gates = new Set())).add(s);
     return [a.x + [a.half + 2, -a.half - 2, 0, 0][s], a.z + [0, 0, a.half + 2, -a.half - 2][s]];
   }
@@ -742,7 +774,7 @@ export class World {
     const L = this.lakeAt(x, z);
     return !!L && y < L.level - 0.2;
   }
-  seaAt(x, z) { return (x < -430 || x > 430 || z < -430 || z > 430) && this.coastAt(x, z) < 5; }
+  seaAt(x, z) { return (x < -430 * GROW || x > 430 * GROW || z < -430 * GROW || z > 430 * GROW) && this.coastAt(x, z) < 5; }
   // how deep the water is here, from its surface to the ground (0 or less: none)
   depthAt(x, z) { return this.waterLevel(x, z) - this.heightAt(x, z); }
   groundTint(x, z) {
@@ -848,21 +880,23 @@ export class World {
   // from the shared height grid, so tile borders shade seamlessly.
   buildTerrain() {
     const H = this.heights, c = new THREE.Color();
-    const isle = this.isle, had = (k, make) => (isle ? isle.get(k) : make()); this.pathD = had('pathD', () => new Float32Array(W1 * W1));
-    const col = had('colors', () => new Float32Array(W1 * W1 * 3)), nrm = had('nrm', () => new Float32Array(W1 * W1 * 3)), lies = had('lies', () => new Uint8Array(W1 * W1 * 4)); if (this.rec) this.nrm = nrm;
+    const isle = this.isle, had = (k, make) => (isle ? isle.get(k) : make()); this.pathD = isle ? null : new Float32Array(W1 * W1); // (only for sowing the grass)
+    const col = had('colors', () => new Float32Array(W1 * W1 * 3)), nrm = isle ? null : new Float32Array(W1 * W1 * 3), lies = had('lies', () => new Uint8Array(W1 * W1 * 4));
     const hAt = (ix, iz) => H[clamp(iz, 0, RES) * W1 + clamp(ix, 0, RES)];
-    if (!isle) for (let iz = 0; iz <= RES; iz++) for (let ix = 0; ix <= RES; ix++) {
+    // which way the ground faces at a node (and `fall`: how steep it is), worked out whenever it is asked for
+    const up = [0, 1, 0]; let fall = 0; const lay = (ix, iz) => {
       const i = iz * W1 + ix, x = -HALF + ix * CS, z = -HALF + iz * CS;
       let hx = (hAt(ix + 1, iz) - hAt(ix - 1, iz)) / (2 * CS), hz = (hAt(ix, iz + 1) - hAt(ix, iz - 1)) / (2 * CS);
       if (walled(x, z)) { // at the foot of the harbour's walls, or their top: the lie of the ground on this side of them only, or the flat bottom is drawn as a cliff
         const own = (a, b) => (Math.max(Math.abs(a), Math.abs(b)) > 6 ? (Math.abs(a) < Math.abs(b) ? a : b) / CS : (a + b) / (2 * CS));
         hx = own(hAt(ix + 1, iz) - H[i], H[i] - hAt(ix - 1, iz)); hz = own(hAt(ix, iz + 1) - H[i], H[i] - hAt(ix, iz - 1));
       }
-      this.terrainColor(x, z, H[i], Math.hypot(hx, hz), c, i);
+      const l = Math.hypot(hx, 1, hz); up[0] = -hx / l; up[1] = 1 / l; up[2] = -hz / l; fall = Math.hypot(hx, hz); return up;
+    };
+    if (!isle) for (let iz = 0; iz <= RES; iz++) for (let ix = 0; ix <= RES; ix++) {
+      const i = iz * W1 + ix; nrm.set(lay(ix, iz), i * 3); this.terrainColor(-HALF + ix * CS, -HALF + iz * CS, H[i], fall, c, i);
       col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
       for (let k = 0; k < 4; k++) lies[i * 4 + k] = clamp(this._lie[k], 0, 1) * 255; // (what is left over is snow)
-      const l = Math.hypot(hx, 1, hz);
-      nrm[i * 3] = -hx / l; nrm[i * 3 + 1] = 1 / l; nrm[i * 3 + 2] = -hz / l;
     }
     this.lieAt = lies; this.colors = col; // reused by the HUD map
     this.uDive = { value: new THREE.Vector4() }; // under water (underwater.js): on, the level, the light, the time
@@ -927,7 +961,7 @@ export class World {
       }
       return idx;
     };
-    const tiles = new Map(); this.craters = new Craters(this, { col, nrm, lies, W1, CS, HALF }); this.scars = new Craters(this, { col, nrm, lies, W1, CS, HALF }, true); HP.bowl.at = (x, z) => (this.pits ? this.scars.over(x, z, -1e9) : -1e9);
+    const tiles = new Map(); this.craters = new Craters(this, { col, lay, lies, W1, CS, HALF }); this.scars = new Craters(this, { col, lay, lies, W1, CS, HALF }, true); HP.bowl.at = (x, z) => (this.pits ? this.scars.over(x, z, -1e9) : -1e9);
     this.tileOf = (key) => tiles.get(Math.floor(Math.floor(key / W1) / TILE) * 1000 + Math.floor((key % W1) / TILE)); this.tileAt = (x, z) => this.tileOf(clamp(Math.floor((z + HALF) / CS), 0, RES - 1) * W1 + clamp(Math.floor((x + HALF) / CS), 0, RES - 1));
     this.recut = (t, keys) => { const I = t.geo.index; if (!I || t.geo.userData.off) return; I.array = squares(t.tx, t.tz); for (const k of keys) I.addUpdateRange(((Math.floor(k / W1) - t.tz) * TILE + (k % W1) - t.tx) * 6, 6); I.needsUpdate = true; }; // (or it is laid out so when he comes near)
     const tile = (tx, tz) => {
@@ -935,7 +969,7 @@ export class World {
       for (let j = 0; j <= TILE; j++) for (let i = 0; i <= TILE; i++) {
         const gi = (tz + j) * W1 + (tx + i), li = j * T1 + i;
         pos[li * 3] = -HALF + (tx + i) * CS; pos[li * 3 + 1] = H[gi]; pos[li * 3 + 2] = -HALF + (tz + j) * CS;
-        for (let k = 0; k < 3; k++) { tc[li * 3 + k] = col[gi * 3 + k]; tn[li * 3 + k] = nrm[gi * 3 + k]; }
+        const n = lay(tx + i, tz + j); for (let k = 0; k < 3; k++) { tc[li * 3 + k] = col[gi * 3 + k]; tn[li * 3 + k] = n[k]; }
         for (let k = 0; k < 4; k++) tl[li * 4 + k] = lies[gi * 4 + k];
       }
       return [[pos, tc, tn, tl], squares(tx, tz)];
@@ -968,7 +1002,7 @@ export class World {
       for (let i = 0; i < W1; i++) for (let j = 0; j < K; j++) {
         const gx = ex ? (ex > 0 ? RES : 0) : i, gz = ez ? (ez > 0 ? RES : 0) : i, gi = gz * W1 + gx, v = i * K + j, x = -HALF + gx * CS + ex * OUT[j], z = -HALF + gz * CS + ez * OUT[j];
         pos.set([x, this.heightAt(x, z), z], v * 3);
-        for (let k = 0; k < 3; k++) { tc[v * 3 + k] = col[gi * 3 + k]; tn[v * 3 + k] = nrm[gi * 3 + k]; }
+        const n3 = lay(gx, gz); for (let k = 0; k < 3; k++) { tc[v * 3 + k] = col[gi * 3 + k]; tn[v * 3 + k] = n3[k]; }
         for (let k = 0; k < 4; k++) tl[v * 4 + k] = lies[gi * 4 + k];
         if (i < RES && j < K - 1) { const a = v, b = v + 1, c2 = v + K, d = v + K + 1; if (ex - ez > 0) idx.push(a, c2, b, b, c2, d); else idx.push(a, b, c2, b, d, c2); }
       }
@@ -1164,7 +1198,7 @@ export class World {
 
   // The open sea: one flat sheet from the waterline out past the haze, in two parts (see mk above).
   buildSea(mk) {
-    const line = []; for (let v = -HALF; v <= HALF; v += 10) line.push(v); line.unshift(-3700, -2200, -1300); line.push(1300, 2200, 3700); // (past the sky's own edge, wherever on the island one stands)
+    const line = []; for (let v = -HALF; v <= HALF; v += 10) line.push(v); line.unshift(-4400, -2700, -1700); line.push(1700, 2700, 4400); // (past the sky's own edge, wherever on the island one stands)
     const N = line.length, pos = [], at = new Map(), parts = [[], []];
     const vert = (i, j) => { const k = j * N + i; let v = at.get(k); if (v === undefined) { v = pos.length / 3; at.set(k, v); pos.push(line[i], SEA, line[j]); } return v; };
     for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) {
@@ -1373,7 +1407,7 @@ export class World {
       // a lit room behind it at night, on some windows: a pane facing out, just inside the glass, so
       // it is never seen from within (outward is the side of the house the wall stands on)
       const out = Math.sign(alongX ? lz : lx), lit = this._winLit || 0;
-      if (out && lit && Math.abs(Math.sin(f.x * 12.9898 + f.z * 78.233 + c * 37.719 + lx * 3.1 + lz * 5.3) * 43758.5) % 1 < lit) {
+      if (out && lit && Math.abs(Math.sin(this.old(f.x, f.z)[0] * 12.9898 + this.old(f.x, f.z)[1] * 78.233 + c * 37.719 + lx * 3.1 + lz * 5.3) * 43758.5) % 1 < lit) {
         const pg = new THREE.PlaneGeometry(WW - 2 * F, WH - F), py = fy + SILL + (WH - F) / 2;
         const hg = new THREE.PlaneGeometry(WW * 2.3, WH * 2.6), halo = this._winMat === M.winCool ? M.winHaloCool : M.winHaloWarm, ho = t / 2 + 0.11;
         if (alongX) { this.fmesh(f, pg, lx + c, py, lz - out * 0.015, this._winMat, 0, out > 0 ? 0 : Math.PI, 0); this.fmesh(f, hg, lx + c, py, lz + out * ho, halo, 0, out > 0 ? 0 : Math.PI, 0); }
@@ -1389,7 +1423,7 @@ export class World {
     const M = this.mats, S = this.style || {};
     let wallM = o.wall || M.wallCream, roofM = o.roof || M.roofRed;
     // the local biome restyles the building (adobe in the desert, snowy roofs up north...)
-    if (S.walls && wallM !== M.metal) wallM = M[S.walls[Math.abs(Math.round(x * 7 + z * 13)) % S.walls.length]];
+    if (S.walls && wallM !== M.metal) { const [u, v] = this.old(x, z); wallM = M[S.walls[Math.abs(Math.round(u * 7 + v * 13)) % S.walls.length]]; }
     if (S.roof) roofM = M[S.roof];
     const flat = o.flat || S.flat;
     const H = o.H || 3.3, door = o.door || 1.8, t = 0.25, fy = 0.2;
@@ -1462,7 +1496,7 @@ export class World {
   buildCrate(x, z, s = 1.2, stack = 1) {
     const y = this.groundUnder(x, z) - 0.06, f = { x, z, y, rot: 0 };
     for (let i = 0; i < stack; i++) {
-      this.fsolid(f, 0, i * s, 0, s, s, s, this.mats.plank); this.model({ ...f, y: y + i * s }, crate(s, this.mats.plank, this.mats.crateWood, Math.abs(Math.round(x * 7 + z * 3 + i)) % 9973), i ? 0.06 * ((i * 7 + Math.round(x)) % 3 - 1) : 0);
+      this.fsolid(f, 0, i * s, 0, s, s, s, this.mats.plank); this.model({ ...f, y: y + i * s }, crate(s, this.mats.plank, this.mats.crateWood, Math.abs(Math.round(this.old(x, z)[0] * 7 + this.old(x, z)[1] * 3 + i)) % 9973), i ? 0.06 * ((i * 7 + Math.round(this.old(x, z)[0])) % 3 - 1) : 0);
     }
   }
   logPile(x, z, rot) { return this.tag(() => this.buildLogPile(x, z, rot)); }
@@ -1562,7 +1596,7 @@ export class World {
   }
   campfire(x, z) {
     const y = this.heightAt(x, z), f = { x, z, y, rot: 0 };
-    { let q = Math.abs(Math.round(x * 13 + z * 29)) + 5; const rnd = () => (q = (q * 16807) % 2147483647) / 2147483647; for (const [g, c] of hearth(rnd)) this.fmesh(f, g, 0, 0, 0, paint(c)); }
+    { const [u, v] = this.old(x, z); let q = Math.abs(Math.round(u * 13 + v * 29)) + 5; const rnd = () => (q = (q * 16807) % 2147483647) / 2147483647; for (const [g, c] of hearth(rnd)) this.fmesh(f, g, 0, 0, 0, paint(c)); }
     const fl = fire(this.skyUniforms.uLight); fl.position.set(x, y, z); this.scene.add(fl); this.cull(fl, x, z, 4, 320); (this.hearths || (this.hearths = [])).push(new THREE.Vector3(x, y + 0.8, z));
     if (!this.fireTick) { this.fireTick = true; this.animated.push(burn); }
     // log benches round it, each lying side on to the fire, so that whoever sits on one faces it
@@ -1602,7 +1636,7 @@ export class World {
 
   async populate(physics, pace) {
     await pace.step('bases', 'Building bases and roads');
-    this.physics = physics;
+    this.physics = physics; this.rng.at(-1559115703); // (the dice as they always lay when the places are built, however many were thrown for the country round them)
     // the rocks along the lake shores are solid too
     if (this.shoreRocks) {
       const q = new THREE.Quaternion(), e = new THREE.Euler(), m = new THREE.Matrix4(), p = new THREE.Vector3(), s = new THREE.Vector3();
@@ -1711,7 +1745,7 @@ export class World {
   unevenAt(x, z, r = 2.6) { const y = this.heightAt(x, z); let m = 0; for (let a = 0; a < 8; a++) m = Math.max(m, Math.abs(this.heightAt(x + Math.cos(a * Math.PI / 4) * r, z + Math.sin(a * Math.PI / 4) * r) - y)); return m; }
   // dealing: while trees, stones and all that are dealt out over the island. One place more or less that says no shifts every throw of
   // the dice after it, and with that everything that grows; so then a fresh place does not count, and `taken` keeps its ground clear after
-  taken(x, z, m = 1) { return HP.built(x, z, 2 + m) || PT.built(x, z, 2 + m) || (x > 200 && z > 280 && this.pathDist(x, z) < 3.2 && !(this.pathDist(x, z, true) < 3.2)); }
+  taken(x, z, m = 1) { return HP.built(x, z, 2 + m) || PT.built(x, z, 2 + m) || (this.pathDist(x, z) < 3.2 && !(this.pathDist(x, z, true) < 3.2)); }
   isClear(x, z, margin) {
     if (Math.abs(x) > HALF - 4 || Math.abs(z) > HALF - 4) return false;
     for (const p of this.pois) {
@@ -1810,7 +1844,7 @@ export class World {
     const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
     for (const p of this.pois) {
       if (!p.breach || p.fresh) continue; // (the fresh one has its own: HP.STONES)
-      const H = p.half, gates = this.gatesOf(p), rng = mulberry32((Math.round(p.x * 7919) ^ Math.round(p.z * 104729) ^ 0x5bd1e995) >>> 0);
+      const H = p.half, gates = this.gatesOf(p), rng = mulberry32((Math.round(p.ox * 7919) ^ Math.round(p.oz * 104729) ^ 0x5bd1e995) >>> 0);
       // the guards' posts, and whether one could see a man crouched at e if no rock were there
       const posts = (p.base ? p.base.posts : []).map((q) => new THREE.Vector3(q.x, (q.y ?? this.heightAt(q.x, q.z)) + 1.6, q.z));
       const _e = new THREE.Vector3(), _d = new THREE.Vector3();
@@ -1961,7 +1995,7 @@ export class World {
 
     // scattered world loot and chests between the named places
     let tries = 0, n = 0;
-    const nLoot = 60, nChest = 14;
+    const nLoot = 130, nChest = 30;
     while (n < nLoot && tries++ < nLoot * 40) {
       const [x, z] = this.spot(rng, 15);
       if (!this.isClear(x, z, 1) || this.coastWas(x, z) < 6) continue;
@@ -2022,18 +2056,17 @@ export class World {
       rng(); rng(); rng(); grass++;
     }
     this.dealing = false; if (this.isle) rng.at(this.isle.d.dice); else if (this.rec) this.rec.dice = rng.at();
-    const [ground, fern, broad] = this.isle ? [0, 1, 2].map((i) => this.isle.get('map' + i)) : [0, 1, 2].map(() => new Uint8Array(W1 * W1 * 4)); if (this.rec) this.maps = [ground, fern, broad];
+    const [ground, fern, broad] = [0, 1, 2].map((q) => { const m = new Uint8Array(W1 * W1 * 4), a = this.isle && this.isle.get('map' + q); if (a) for (let i = 0; i < a.length; i++) m[i * 4 + 3] = a[i]; return m; }); if (this.rec) this.maps = [ground, fern, broad];
+    for (let i = 0; i < W1 * W1; i++) for (let n = 0; n < 3; n++) ground[i * 4 + n] = fern[i * 4 + n] = broad[i * 4 + n] = Math.sqrt(Math.min(1, this.colors[i * 3 + n])) * 255;
     if (!this.isle) for (let iz = 0; iz < W1; iz++) for (let ix = 0; ix < W1; ix++) {
       const i = iz * W1 + ix, x = -HALF + ix * CS, z = -HALF + iz * CS, w = this.biomeAt(x, z);
       let k = 0;
       for (let b = 0; b < NB; b++) k += w[b] * Math.min(1, BIOMES[b].grass);
       if (k > 0.02) k *= smoothstep(1.6, 3.2, this.pathD[i]) * smoothstep(9, 21, this.coast[i]);
       if (k > 0.02 && (this.lakeAt(x, z, 1.02) || this.inBase(x, z, 2) || this.inFootprint(x, z, 0.5))) k = 0;
-      for (let n = 0; n < 3; n++) ground[i * 4 + n] = Math.sqrt(Math.min(1, this.colors[i * 3 + n])) * 255;
       // the undergrowth: ferns where the trees stand close and in the swamp, broad-leaved plants in patches between
       if (k > 0.02) {
         const wood = smoothstep(0.3, 0.8, this.forestDensity(x, z)), damp = w[FOREST] * (0.12 + 0.88 * wood) + w[SWAMP] * 0.9 + w[AUTUMN] * 0.4 * wood, q = fbm(this.n3, x * 0.07 + 5.2, z * 0.07 - 1.4, 2);
-        for (let n = 0; n < 3; n++) fern[i * 4 + n] = broad[i * 4 + n] = ground[i * 4 + n];
         fern[i * 4 + 3] = damp * smoothstep(-0.12, 0.2, q) * 255; broad[i * 4 + 3] = damp * smoothstep(0.1, -0.18, q) * 255;
       }
       const lum = (this.colors[i * 3] + this.colors[i * 3 + 1] + this.colors[i * 3 + 2]) / 3;

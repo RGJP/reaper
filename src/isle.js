@@ -7,7 +7,7 @@ import { trimmed, layered, wallsFirst } from './lod.js';
 import { PHONE } from './perf.js';
 import { fetchAhead, fetchCore, fetchPart } from './files.js';
 
-export const FORMAT = 2, BAKING = typeof location !== 'undefined' && /[?&]bake\b/.test(location.search);
+export const FORMAT = 3, BAKING = typeof location !== 'undefined' && /[?&]bake\b/.test(location.search);
 const STILL = 25, AHEAD = 110, LEAVE = 50, LINGER = 4000, FLIGHT = 4, CLOSE = 350, HOLD = 70; // metres past what is drawn in full that land is fetched from: when he stands still, and at most when he is on the move; how much further off it is let go of; ms; how many at once; metres off from which men, vehicles and the like are sent to the chip; and within which the page keeps its own copy too
 export const SOON = 160; // how much of the place he is about to be shown or put down at (isle.soon) has to be there before it is shown
 const BUDGET = 5e5; // bytes handed to the graphics chip in one frame
@@ -26,10 +26,7 @@ async function open(base) {
 const stubs = new Map();
 export class Isle {
   constructor(at, core) { this.at = at; /* (where a file of it is: 'core.isl') */ this.d = core.d; this.b = core.b; this.cells = new Map(); this.flying = 0; this.queue = []; this.calls = 0; this.loaded = 0; this.rush = false; }
-  get(name) {
-    const a = this.b[this.d.named[name]], s = this.d.scale[name]; if (!s) return a;
-    const out = new Float32Array(a.length / 4 * 3); for (let i = 0, j = 0; i < out.length; i += 3, j += 4) { out[i] = a[j] * s; out[i + 1] = a[j + 1] * s; out[i + 2] = a[j + 2] * s; } return out;
-  }
+  get(name) { return this.b[this.d.named[name]]; }
   done() { this.b = null; } // (all that was in the core has been taken over)
 
   // ---------------- setting it up ----------------

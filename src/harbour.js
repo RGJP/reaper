@@ -2,9 +2,10 @@
 // numbers, for the ground (world.js), the port that stands on it (port.js) and what lies under the water (berth.js).
 // In the port's own metres: x out to sea (east), z along the shore (south), from the middle of the yard.
 import { clamp, lerp, smoothstep } from './util.js';
+import { moved } from './layout.js';
 
 export const HARBOUR = 'Saltreach Harbour';
-export const AT = { x: 470, z: 10 }; // (on a corner of the ground's own squares, so that its walls stand exactly on the steps)
+export const AT = moved(470, 10); // (on a corner of the ground's own squares, so that its walls stand exactly on the steps)
 export const DECK = 2.5; // the yard and the quay, above nothing: the sea stands at 1
 export const SHORE = 22.5, QUAY = [35, 60], CUT = -10.5, BED = -62; // the canal's near wall, the quay beyond it, the channel's bottom, the berth's
 export const DOCK = 40; // the boat shed over the canal, and the tunnel's mouth in it, stand here along the shore

@@ -28,7 +28,7 @@ export function sign(lines, w, h, bg = '#24583a') {
 export function buildOutpost(W, p) {
   const y0 = W.heightAt(p.x, p.z), gate = [...W.gatesOf(p)][0], q = [1, 3, 0, 2][gate], cos = [1, 0, -1, 0][q], sin = [0, 1, 0, -1][q], M = W.mats, f0 = { x: p.x, z: p.z, y: y0, rot: 0 };
   const at = (x, z) => [x * cos + z * sin, -x * sin + z * cos], turn = q * N / 2, wide = (w, d) => (q & 1 ? [d, w] : [w, d]);
-  let s = Math.abs(Math.round(p.x * 31 + p.z * 17)) + 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  let s = Math.abs(Math.round(p.ox * 31 + p.oz * 17)) + 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
   const box = (c, lx, ly, lz, w, h, d, solid = true) => { const [x, z] = at(lx, lz), [a, b] = wide(w, d); W.fbox(f0, x, ly, z, a, h, b, P.paint(c), solid); };
   const solid = (lx, lz, w, h, d, ly = 0) => { const [x, z] = at(lx, lz), [a, b] = wide(w, d), c = { type: 'box', kind: 'static', minX: p.x + x - a / 2, maxX: p.x + x + a / 2, minY: y0 + ly - 0.3, maxY: y0 + ly + h, minZ: p.z + z - b / 2, maxZ: p.z + z + b / 2 }; W.physics.add(c); return c; };
   const round = (lx, lz, r, h) => { const [x, z] = at(lx, lz); W.physics.add({ type: 'cyl', kind: 'static', x: p.x + x, z: p.z + z, r, minY: y0 - 0.4, maxY: y0 + h }); };

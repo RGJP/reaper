@@ -86,7 +86,7 @@ export function buildBase(W, p) {
   const desert = W.biomeId(p.x, p.z) === 'desert', snow = W.biomeId(p.x, p.z) === 'snow';
   const paints = desert ? [COL.tan, COL.tanDark, COL.canvasTan] : [COL.olive, COL.oliveDark, COL.canvas];
   const M = W.mats, wallMat = P.paint(desert ? '#b39c74' : snow ? '#8d9496' : '#7f8274'), roofMat = P.paint(snow ? '#dfe5e8' : '#54575a');
-  let seed = Math.abs(p.x * 31 + p.z * 17) | 1;
+  let seed = Math.abs(p.ox * 31 + p.oz * 17) | 1; // (by where it first stood: layout.js)
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
   const box = (c, lx, ly, lz, w, h, d, solid = true, kind) => W.fbox(f0, lx, ly, lz, w, h, d, P.paint(c), solid, kind);
@@ -555,7 +555,7 @@ export function buildBase(W, p) {
     // A water tower to climb: a tank on four legs (watertower.js), a gallery round it with a man on watch.
     water(qx, qz, R) {
       const hu = R.sx / 2, tx = U(R, Math.min(1, hu - 3)), tz = V(R, 0), Ht = 8;
-      put(waterTower({ shell: snow ? '#aab4b8' : desert ? '#b5a380' : '#7f8b7c', roof: snow ? '#dfe5e8' : desert ? '#a08f6d' : '#667064', seed: Math.abs(p.x * 7 + p.z * 13) | 1 }), tx, tz);
+      put(waterTower({ shell: snow ? '#aab4b8' : desert ? '#b5a380' : '#7f8b7c', roof: snow ? '#dfe5e8' : desert ? '#a08f6d' : '#667064', seed: Math.abs(p.ox * 7 + p.oz * 13) | 1 }), tx, tz);
       const K = TOWER, drum = (x, z, r, a, b) => block({ type: 'cyl', kind: 'static', x: p.x + x, z: p.z + z, r, minY: y0 + a, maxY: y0 + b });
       for (const a of [-1, 1]) for (const b of [-1, 1]) for (let y = -0.3; y < Ht - 0.4; y += 1.9) { const q = K.foot + (K.head - K.foot) * (y + 0.95) / Ht; drum(tx + a * q, tz + b * q, 0.28, y, Math.min(y + 1.9, Ht)); } // the leaning legs, which end under the gallery
       for (const [w, d] of [[5.3, 2.2], [2.2, 5.3], [4.2, 4.2]]) solid(tx, tz, w, 0.2, d, Ht); // the gallery, near enough round
@@ -659,7 +659,7 @@ export function buildBase(W, p) {
 
   // ---- detention cell: a barred cage on a slab, with prisoners inside ----
   if (def.tasks.includes('rescue') && !base.cell) {
-    let s2 = Math.abs(p.x * 13 + p.z * 7) | 1; const r2 = () => (s2 = (s2 * 16807) % 2147483647) / 2147483647; // its own numbers, so the rest stays put
+    let s2 = Math.abs(p.ox * 13 + p.oz * 7) | 1; const r2 = () => (s2 = (s2 * 16807) % 2147483647) / 2147483647; // its own numbers, so the rest stays put
     for (let i = 0; i < 300; i++) {
       const x = (r2() * 2 - 1) * (H - 7), z = (r2() * 2 - 1) * (H - 7);
       if (Math.min(Math.abs(x), Math.abs(z)) < LANE + 3.2) continue;
