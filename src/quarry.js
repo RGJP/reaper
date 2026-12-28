@@ -42,7 +42,7 @@ export function buildQuarry(k) {
     const t = target('store', 'Destroy the explosives store', g, -58, 60, 0, 16); t.own = [solid(-58, 60, 5.9, 2.6, 6.06)]; solid(-57.05, 56.15, 1.9, 0.5, 1.1); for (const [a, b, l, y] of [[-6, 0, 9, 1], [6, 0, 9, 1], [0, 6.4, 8, 0]]) bags(-58 + a, 60 + b, l, y ? N / 2 : 0, 5); post(-53.4, 53.4, face(0.6, -1), 'guard'); }
   parked(P.truck(...paints), P.TRUCK, -40, -66, N / 2); thing(M.haulTruck(false), 26, -67.4, M.HAUL.w, M.HAUL.h, M.HAUL.l, N / 2); base.vehicles.push({ kind: 'jeep', x: X + 40, z: Z - 66, yaw: -N / 2 });
   { const g = grp(); P.box(g, COL.white, 3.2, 1.5, 0.06, 0, 2, 0); for (const s of [-1.4, 1.4]) P.box(g, COL.greyDark, 0.09, 2.9, 0.09, s, 1.35, -0.07); put(g, -10.5, -79.5, N); const m = sign(['REDWATER PIT', 'BLASTING DAILY - NO ENTRY', 'THREE BLASTS OF THE SIREN: TAKE COVER'], 3.1, 1.4, '#74241f'); m.position.set(X - 10.5, y0 + 2, Z - 79.56); m.rotation.y = N; W.scene.add(m); W.cull(m, m.position.x, m.position.z, 3.2); }
-  for (const a of [0.42, 2.45, -2.5, -0.62]) { const [x, z] = spot(EDGE[0] + 6.4, a); flood(x, z, inward(x, z) + N * 0.62); } // (along the rim: light that falls over an edge is cut to pieces)
+  for (const a of [0.42, 2.45, -2.5, -0.62]) { const [x, z] = spot(EDGE[0] + 6.4, a); flood(x, z, inward(x, z) + N * 0.62); } flood(-49.4, 51.2, face(-7, 3.6)); flood(45.6, 58.6, face(4.5, -3)); // (and one on the doors of the store, one on the men's table) // (along the rim: light that falls over an edge is cut to pieces)
 
   // ---- banks of earth along the edges, as every pit has, with gaps where the road comes down and where men have driven through them ----
   const bank = (e, out, gaps) => {
@@ -118,6 +118,8 @@ export class Blasting {
   // what is under the wall when it comes down; and whoever is near and calm goes to see who gave the order
   caught(g, p, out) { _c.copy(p).addScaledVector(out, 2); _c.y -= 1.5; for (const s of g.bots) { if (!s.alive || s.mode !== 'ground') continue; const d = s.pos.distanceTo(_c); if (d < 9) s.takeDamage(Math.round(300 * (1 - d / 9)), g.player, false, p, 'blast'); } }
   wonder(g) { const at = this.holes[SHOTS >> 1].clone().addScaledVector(this.outs[SHOTS >> 1].out, 6); at.y = g.world.heightAt(at.x, at.z); const near = this.base.group.members.filter((s) => s.alive && s.mode === 'ground' && s.state === 'calm' && s.role !== 'sniper').sort((a, b) => a.pos.distanceToSquared(at) - b.pos.distanceToSquared(at)).slice(0, 3); near.forEach((s, i) => { s.investigate(at, 0.4); if (!i && s.shout) s.shout(['Who fired that? There was no siren!', 'Who gave the order to blast?', 'That was not on the clock. Go and look!'], true); }); }
+  // the warning passed on by word of mouth: whoever of them is nearest him and at ease
+  warn(g) { let best = null, bd = 42; for (const s of this.base.group.members) { if (!s.alive || s.mode !== 'ground' || s.state !== 'calm') continue; const d = s.pos.distanceTo(g.player.pos); if (d < bd) { bd = d; best = s; } } if (best) best.shout(['Blasting! Get clear of the west wall!', 'That is the siren. Heads down.', 'Fire in the hole! Cover your ears!', 'Blasting. Stay off the west side.']); }
   // is a shot fired at p lost in it?
   drowns(p) { return this.roarT > 0 && Math.hypot(p.x - AT.x, p.z - AT.z) < REACH; }
   // how much of its usual way a quiet noise made at p still carries
@@ -136,7 +138,7 @@ export class Blasting {
     if (!this.on && !this.own) { this.t = Math.max(this.n < 0 ? Math.min(this.t, EVERY) - dt : 0, WARN + 6); this.n = -1; this.rang = 0; return; }
     if (this.n < 0) {
       this.t -= dt; const due = this.t < WARN ? Math.min(3, 1 + Math.floor((WARN - this.t) / 2.6)) : 0;
-      if (due > (this.rang || 0)) { this.rang = due; g.audio.blastHorn({ x: AT.x, y: this.y + 9, z: AT.z }); if (due === 1 && d < 130 && !this.told) { this.told = true; if (g.mate && g.mate.on) g.mate.say('That\'s their blasting siren. When it blows, nobody hears a shot. Wait for it.', true); else g.hud.toast('Blasting siren: nobody hears a shot while the charges go off', 5); } }
+      if (due > (this.rang || 0)) { this.rang = due; if (due === 2) this.warn(g); g.audio.blastHorn({ x: AT.x, y: this.y + 9, z: AT.z }); if (due === 1 && d < 130 && !this.told) { this.told = true; if (g.mate && g.mate.on) g.mate.say('That\'s their blasting siren. When it blows, nobody hears a shot. Wait for it.', true); else g.hud.toast('Blasting siren: nobody hears a shot while the charges go off', 5); } }
       if (this.t > 0) return; this.n = 0; this.t = 0;
     }
     if ((this.t -= dt) > 0) return; const p = this.holes[this.n]; this.t = GAP; this.roarT = GAP + ROLL;
