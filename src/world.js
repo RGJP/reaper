@@ -2141,6 +2141,7 @@ export class World {
     // (checked every few frames; what is hidden leaves the scene so nothing has to walk over it)
     // the bunker under Hollow Point: not drawn from where none of it can be seen, and nothing else from inside it but near its doors
     const deep = HP.opensTo(camPos), lab = NR.opensTo(camPos), shut = HP.shutIn(camPos) || NR.shutIn(camPos); if (deep !== this.deepSeen || lab !== this.labSeen || shut !== this.shutIn) { this.deepSeen = deep; this.labSeen = lab; this.shutIn = shut; this.cullTick = 0; }
+    if (land.mesh) land.mesh.visible = land.treeMesh.visible = !shut; // (nor the island from afar)
     if (this.cullTick-- <= 0) { this.cullTick = 5; for (const c of this.culled) {
       const lim = c.maxDist ? Math.min(c.maxDist, fogFar) + c.r : c.side ? 1e4 : Math.min(c.obj.isMesh && c.r > 60 ? 1e4 : OUT, fogFar) + c.r, dx = c.x - camPos.x, dz = c.z - camPos.z;
       const d2 = dx * dx + dz * dz;

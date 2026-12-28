@@ -25,7 +25,7 @@ export const LANE = 5; // half-width of the clear lanes
 dress(P.paint('#3c3f40'), 'paint', { tile: 0.8 }); // the cage door's bars, which swing on their own
 const burnt = dress(new THREE.MeshLambertMaterial({ color: '#3a3531' }), 'chipped', { tile: 1.6 }); // what is left of a blown-up target
 
-let genGeo = null;
+const genGeo = [];
 const KINDS = {
   fob: { wall: 'hesco', mods: ['hq', 'barracks', 'motor', 'heli'], towers: 2, tasks: ['boss', 'hack', 'heli', 'rescue'] },
   fort: { wall: 'twall', mods: ['hq', 'sam', 'barracks', 'ammo'], towers: 3, tasks: ['boss', 'sam', 'rescue'] },
@@ -106,9 +106,9 @@ export function buildBase(W, p) {
       W.tag(() => parts.forEach((q, i) => { W._fine = i === 1; q.updateWorldMatrix(true, true); q.traverse((o) => { if (o.isMesh) W.part(o.geometry.clone().applyMatrix4(o.matrixWorld), o.material); }); })); W._dust = null; W._fine = false; return;
     }
     // a generator is its own mesh, so a burst of fire can blow it apart (see lights.js, campaign.js blowGen)
-    if (!genGeo) { g.position.set(0, 0, 0); g.rotation.y = 0; genGeo = withLods(bakeGeometry(g), HULL); } // (one model for all of them)
-    const m = lodded(new THREE.Mesh(genGeo, vertexMat), 0.03); m.castShadow = m.receiveShadow = true; m.position.set(p.x + lx, y0 + ly, p.z + lz); m.rotation.y = yaw; W.scene.add(m); m.updateMatrixWorld(true);
-    { const q = new THREE.BufferGeometry(); q.setAttribute('position', genGeo.attributes.position.clone()); q.setIndex(genGeo.index); if (genGeo.attributes.lay) q.setAttribute('lay', genGeo.attributes.lay); q.applyMatrix4(m.matrixWorld); W._drawn.push(q); }
+    const kind = g.userData.skid ? 1 : 0; if (!genGeo[kind]) { g.position.set(0, 0, 0); g.rotation.y = 0; genGeo[kind] = withLods(bakeGeometry(g), HULL); } // (one model for all of a kind)
+    const m = lodded(new THREE.Mesh(genGeo[kind], vertexMat), 0.03); m.castShadow = m.receiveShadow = true; m.position.set(p.x + lx, y0 + ly, p.z + lz); m.rotation.y = yaw; W.scene.add(m); m.updateMatrixWorld(true);
+    { const q = new THREE.BufferGeometry(); q.setAttribute('position', genGeo[kind].attributes.position.clone()); q.setIndex(genGeo[kind].index); if (genGeo[kind].attributes.lay) q.setAttribute('lay', genGeo[kind].attributes.lay); q.applyMatrix4(m.matrixWorld); W._drawn.push(q); }
     W.cull(m, p.x + lx, p.z + lz, 8);
     slot(); (W.gens || (W.gens = [])).push({ x: p.x + lx, y: y0 + ly, z: p.z + lz, yaw, poi: p, mesh: m, hp: 1 });
   };
