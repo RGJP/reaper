@@ -6,8 +6,8 @@ import { watch } from './lod.js';
 import { PHONE, detail } from './perf.js';
 import { DIRECT, SHINE } from './look.js';
 import { poolOff } from './poollight.js';
-import { GLASS_LIGHT, Gun, HOLO_ON, PISTOL_WRIST, RETICLE_NV } from './guns.js';
-import { WRIST, clothMaterial, handGeometry, liftFinger, openHand, sleeveGeometry, soldierMaterial, viewArms } from './body.js';
+import { GLASS_LIGHT, Gun, HOLO_ON, RETICLE_NV } from './guns.js';
+import { GLOVES, VIEW_HAND, WRIST, clothMaterial, handGeometry, liftFinger, openHand, sleeveGeometry, soldierMaterial, viewArms } from './body.js';
 import { PLAYER_OUTFIT } from './character.js';
 import { hasPart } from './sculpted.js';
 import { clamp } from './util.js';
@@ -115,7 +115,7 @@ export class ViewModel {
     const hm = !own && dress(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 }), 'leather', { tile: 0.2, depth: 2.2 }); // nylon and leather gloves
     const ag = !own && sleeveGeometry(); // wrist at the origin, elbow at -1
     const cg = new THREE.CylinderGeometry(0.036, 0.04, 0.06, 14), cm = new THREE.MeshPhongMaterial({ color: '#2b2b26', shininess: 10 });
-    this.grip = own ? own.grip : null; // the hand round the pistol, sculpted to it: it goes wherever the gun goes, to the hair
+    this.own = own; this.trig = 0; // (own.on: his hands closed on each gun: they go wherever the gun goes, to the hair)
     this.hands = [0, 1].map((i) => {
       if (own) { const hand = new THREE.Mesh(own.hands[i], om), arm = new THREE.Mesh(own.arms[i], om); hand.frustumCulled = arm.frustumCulled = false; this.scene.add(hand, arm); return { hand, arm, cuff: null, fresh: true, geo: hand.geometry }; }
       const hand = new THREE.Mesh(handGeometry(!!i), hm), arm = new THREE.Mesh(ag, clothMaterial()), cuff = new THREE.Mesh(cg, cm);
@@ -163,16 +163,6 @@ export class ViewModel {
     if (s.flipEye || s.pipEye) { // a disc in the eyepiece that shows the magnified world
       const e = s.flipEye || s.pipEye, d = (gun.pipDisc = new THREE.Mesh(new THREE.CircleGeometry(1, 48), this.pipMat));
       d.position.set(e[0], e[1], e[2]); d.scale.setScalar(e[3]); d.renderOrder = 5; (s.flipEye ? gun.flipper : gun.pivot).add(d);
-    }
-    // The MP7's red dot is a short wide tube, so that down the sights the view is one clean circle; seen from the
-    // side (reloading, running) that reads as a ring. A longer housing in front of it fills it out to a proper
-    // tube, shown only while the sights are not up, so the view through it never changes.
-    if (id === 'smg') {
-      const m = this.hoodMat || (this.hoodMat = dress(new THREE.MeshStandardMaterial({ color: '#2a2c2f', roughness: 0.55, metalness: 0.35, side: THREE.DoubleSide }), 'paint', { tile: 0.2 }));
-      const h = (gun.dotHood = new THREE.Group()), add = (geo, z) => { const t = new THREE.Mesh(geo, m); t.position.set(0, 0.168, z); h.add(t); };
-      add(new THREE.CylinderGeometry(0.0285, 0.0285, 0.044, 32, 1, true).rotateX(Math.PI / 2), -0.058);
-      add(new THREE.TorusGeometry(0.0285, 0.0026, 8, 32), -0.08); add(new THREE.TorusGeometry(0.0287, 0.0022, 8, 32), -0.05);
-      gun.pivot.add(h);
     }
   }
   // Everything this view will ever draw, drawn once for real (main.js warmUp): the reflections, every gun, hand and
@@ -234,7 +224,6 @@ export class ViewModel {
     const s = gun.spec, st = pl.gunState;
     gun.magState = pl.magState(); gun.pose(st.reload, st.shot, st.empty);
     const def = WEAPONS[held.id];
-    if (gun.dotHood) gun.dotHood.visible = !(pl.adsT > 0.3 && st.reload < 0); // hidden only while actually sighting
     // the MK18's magnifier when it is swung in; a scope's eyepiece whenever it is up at the eye
     // (the magnifier's glass shows the zoomed world all the way through its swing, never a blank lens)
     if (gun.pipDisc) gun.pipDisc.visible = !!(def.pip || pl.magOn || pl.flip) && pl.adsT > 0.6 && st.reload < 0;
@@ -262,14 +251,15 @@ export class ViewModel {
     this.root.updateMatrixWorld(true);
 
     // arms
+    const H = this.own && !s.tube ? this.own.on(gun.id) : null; this.trig = clamp(this.trig + (st.shot < 0.25 ? dt / 0.05 : -dt / 0.2), 0, 1);
     for (let i = 0; i < 2; i++) {
       const h = this.hands[i], anchor = i ? gun.right : gun.left, first = h.fresh;
-      const grip = i && s.pistol && this.grip; const wide = i && s.tube && this.grip ? this.wide || (this.wide = openHand(0.0675, 1, 0.62)) : null; h.hand.geometry = grip || wide || h.geo; if (wide) liftFinger(wide, gun.lift || 0);
+      const grip = H && H.W[i] && gun.home(i), wide = i && s.tube && this.own ? this.wide || (this.wide = openHand(GLOVES, 0.62)) : null; h.hand.geometry = grip ? H.shape(i ? 'right' : 'left', this.trig) : wide || h.geo; if (wide) liftFinger(wide, gun.lift || 0);
       anchor.getWorldPosition(h.hand.position); anchor.getWorldQuaternion(_q);
       if (h.fresh) { h.hand.quaternion.copy(_q); h.fresh = false; } else h.hand.quaternion.slerp(_q, 1 - Math.exp(-22 * dt));
       if (grip || s.tube) h.hand.quaternion.copy(_q);
-      _a.set(i ? -WRIST[0] : WRIST[0], WRIST[1], WRIST[2]); if (wide) _a.copy(wide.userData.wrist); _a.applyQuaternion(h.hand.quaternion).add(h.hand.position); // wrist
-      if (grip) { gun.pivot.getWorldPosition(h.hand.position); gun.pivot.getWorldQuaternion(h.hand.quaternion); _a.copy(PISTOL_WRIST).applyQuaternion(h.hand.quaternion).add(h.hand.position); }
+      _a.set(i ? -WRIST[0] : WRIST[0], WRIST[1], WRIST[2]); if (this.own) _a.multiplyScalar(VIEW_HAND); if (wide) _a.copy(wide.userData.wrist); _a.applyQuaternion(h.hand.quaternion).add(h.hand.position); // wrist
+      if (grip) { gun.pivot.getWorldPosition(h.hand.position); gun.pivot.getWorldQuaternion(h.hand.quaternion); _a.copy(H.W[i]).applyQuaternion(h.hand.quaternion).add(h.hand.position); }
       if (s.pistol) _b.set(i ? 0.15 : -0.17, -0.34, i ? -0.02 : -0.17); // the arm out in front for a pistol
       else _b.set(i ? 0.27 : -0.3, -0.44, i ? 0.02 : -0.12); // elbows down and out, ahead of the eye: a forearm never sweeps through the view
       if (s.pistol && !i && gun.racking) _b.lerp(_d.set(-0.52, -0.3, -0.24), gun.racking); // (and out to the side to work its slide, or it would hide the gun)
@@ -277,7 +267,7 @@ export class ViewModel {
       _c.copy(_a).sub(_b); const len = Math.max(0.28, _c.length()); _c.normalize();
       if (!h.cuff) { // (never stretched: past the elbow the sleeve goes on, out of sight)
         // the back of the forearm goes round with the back of the hand, and never flips over where the two are nearly in line
-        h.arm.position.copy(_a); _d.copy(_c).negate(); _e.set(grip ? 1 : 0, grip ? 0 : -1, 0).applyQuaternion(h.hand.quaternion); _e.addScaledVector(_d, -_e.dot(_d)); const k = _e.length();
+        h.arm.position.copy(_a); _d.copy(_c).negate(); _e.set(grip && i ? 1 : 0, grip && i ? 0 : -1, 0).applyQuaternion(h.hand.quaternion); _e.addScaledVector(_d, -_e.dot(_d)); const k = _e.length();
         if (first) h.arm.quaternion.setFromUnitVectors(Y, _d); else h.arm.quaternion.premultiply(_q.setFromUnitVectors(_b.copy(Y).applyQuaternion(h.arm.quaternion), _d));
         if (k > 0.05) { _e.divideScalar(k); _q.setFromRotationMatrix(_m.makeBasis(_e, _d, _b.crossVectors(_e, _d))); h.arm.quaternion.slerp(_q, first ? 1 : (1 - Math.exp(-18 * dt)) * Math.min(1, k * 2)); }
         continue;

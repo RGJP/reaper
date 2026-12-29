@@ -98,7 +98,7 @@ export const GLASS_LIGHT = { value: 1 };
 function sightMaterial(kind) {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
-    uniforms: { nv: RETICLE_NV, holoOn: HOLO_ON, amb: GLASS_LIGHT, holo: { value: kind === 'holo' ? 1 : 0 }, dotR: { value: kind === 'reflex' ? 0.0042 : 0.0034 }, tube: { value: kind === 'tube' ? 1 : 0 } },
+    uniforms: { nv: RETICLE_NV, holoOn: HOLO_ON, amb: GLASS_LIGHT, holo: { value: kind === 'holo' ? 1 : 0 }, dotR: { value: 0.0042 }, tube: { value: kind === 'tube' ? 1 : 0 } },
     vertexShader: `varying vec3 vP, vF, vR, vU; varying vec2 vQ;
       void main() {
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
@@ -138,7 +138,7 @@ function sightMaterial(kind) {
         if (holo > 0.5) { holographic(a, d, w); return; }
         // coated glass: a faint tint, stronger towards the rim
         float edge = tube > 0.5 ? dot(vQ, vQ) : max(abs(vQ.x), abs(vQ.y));
-        float g = 0.03 + 0.06 * smoothstep(0.7, 1.0, edge), on = min(1.0, lit + halo);
+        float g = tube > 0.5 ? 0.0 : 0.03 + 0.06 * smoothstep(0.7, 1.0, edge), on = min(1.0, lit + halo * (1.0 - 0.7 * tube)); // (the tube's: perfectly clear, a clean dot)
         gl_FragColor = vec4(mix(vec3(0.35, 0.5, 0.62) * amb, mix(vec3(1.0, 0.07, 0.04), vec3(1.0, 0.94, 0.9), nv), on), max(g, on));
 #include <finish_plain>
 
@@ -210,7 +210,7 @@ function pistolGrip(g, z, y) {
 function guard(g, z0, z1, y) { // trigger guard and trigger
   box(g, 0.016, 0.007, z1 - z0, 0, y - 0.05, (z0 + z1) / 2, K);
   box(g, 0.016, 0.052, 0.007, 0, y - 0.026, z0, K);
-  box(g, 0.01, 0.034, 0.008, 0, y - 0.018, z0 + (z1 - z0) * 0.55, ST, -0.25);
+  box(g, 0.01, 0.034, 0.008, 0, y - 0.018, z0 + (z1 - z0) * 0.66, ST, -0.25); // (as far from the grip as a finger reaches)
 }
 
 // Holographic weapon sight: a squared-off body in black anodised aluminium, the battery across the
@@ -440,6 +440,26 @@ function m9Hammer(g) {
   for (let i = 0; i < 4; i++) { const [z, y] = px(176 + i * 3.5, 214 - i * 2.5); box(g, 0.009, 0.0011, 0.0016, 0, y, z, '#0b0c0d', -0.6); }
 }
 
+// A tube red dot as on the MP7 (an Aimpoint Micro): a stout little body between two flared ends, its big brightness dial on the right, a
+// capped screw on top, on a low mount held to the rail by two cross bolts. Open from end to end: the glass is clear, with nothing in it but
+// the dot. (y: its axis; z: its middle; the gun is stretched along z after this, see LONG)
+function microDot(b, p, y, z) {
+  const DK = '#17191b', ED = '#26282b', MK = '#8d9194', turned = (r, z0, z1, c) => put(b, new THREE.CylinderGeometry(r[0], r[1], z1 - z0, 32, 1, true), c, 0, y, z + (z0 + z1) / 2, Math.PI / 2); // (r: at the back, at the front)
+  liner(b, 0.0262, 0.0246, 0.072, 0, y, z);
+  for (const [r, z0, z1, c] of [[[0.0268, 0.0272], 0.0325, 0.036, ED], [[0.0296, 0.0268], 0.0305, 0.0325, ED], [[0.0296, 0.0296], 0.019, 0.0305, K], [[0.0272, 0.0296], 0.016, 0.019, K], [[0.0272, 0.0272], -0.016, 0.016, K], [[0.0302, 0.0272], -0.019, -0.016, K], [[0.0302, 0.0302], -0.0325, -0.019, K], [[0.0284, 0.0302], -0.036, -0.0325, ED]]) turned([r[1], r[0]], z0, z1, c);
+  for (const [r0, r1, e] of [[0.0246, 0.0272, 0.036], [0.0262, 0.0284, -0.036]]) { const g = new THREE.RingGeometry(r0, r1, 32); if (e < 0) g.rotateY(Math.PI); put(b, g, DK, 0, y, z + e); }
+  for (const e of [0.0225, 0.0265, -0.0225, -0.0265]) ring(b, 0.0299, 0.0009, 0, y, z + e, DK, 32); // the grooves round each end
+  // the housing that joins them: a flat side with the dial, a flat top with the capped screw
+  box(b, 0.006, 0.034, 0.03, 0.0285, y, z, K); box(b, 0.03, 0.006, 0.026, 0, y + 0.0285, z, K); box(b, 0.036, 0.006, 0.03, 0, y - 0.0285, z, K);
+  const side = [0, 0, Math.PI / 2]; tube(b, 0.0165, 0.0175, 0.008, 0.0345, y + 0.001, z, DK, 20, ...side); tube(b, 0.0148, 0.0148, 0.0035, 0.0398, y + 0.001, z, ED, 20, ...side); // brightness dial, its battery cap
+  for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; box(b, 0.0062, 0.0026, 0.0022, 0.0345, y + 0.001 + Math.sin(a) * 0.0172, z + Math.cos(a) * 0.0172 / LONG.smg, ED, -a); } // knurled
+  for (let i = 0; i < 6; i++) { const a = 0.5 + i * 0.36; box(b, 0.0008, 0.0034, 0.0009, 0.0418, y + 0.001 + Math.sin(a) * 0.0118, z + Math.cos(a) * 0.0118 / LONG.smg, MK, Math.PI / 2 - a); } // its settings, in white
+  tube(b, 0.0115, 0.0115, 0.008, 0, y + 0.0345, z, DK, 16, 0); tube(b, 0.0095, 0.0095, 0.003, 0, y + 0.0395, z, ED, 16, 0); box(b, 0.014, 0.0012, 0.0022, 0, y + 0.0412, z, DK);
+  // the mount: a saddle under the body, a waist, the clamp on the rail; its two bolts across it
+  plate(b, 0.03, [[z - 0.027, 0.112], [z + 0.027, 0.112], [z + 0.02, y - 0.03], [z - 0.02, y - 0.03]], K); box(b, 0.046, 0.017, 0.062, 0, 0.1035, z, D);
+  for (const e of [-0.017, 0.017]) { tube(b, 0.0075, 0.0075, 0.007, 0.0255, 0.106, z + e, DK, 12, ...side); tube(b, 0.004, 0.004, 0.0085, 0.0258, 0.106, z + e, '#4a4e52', 6, ...side); tube(b, 0.005, 0.005, 0.05, 0, 0.106, z + e, DK, 10, ...side); }
+  lens(p, 'tube', 0.0505, 0.0505, 0, y, z - 0.03);
+}
 // Each builder fills `b` (the fixed parts) and `p` (glass) and returns the moving parts
 // plus the points everything else lines up with: sight (eye line), muzzle, hands...
 const BUILD = {
@@ -473,6 +493,10 @@ const BUILD = {
     // the short barrel out of the front, and the muzzle device the suppressor locks onto
     tube(b, 0.012, 0.012, 0.06, 0, 0.055, -0.455, ST, 12); tube(b, 0.017, 0.016, 0.045, 0, 0.055, -0.505, K, 14);
     for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; box(b, 0.003, 0.003, 0.02, Math.cos(a) * 0.0168, 0.055 + Math.sin(a) * 0.0168, -0.512, P, 0, 0, a); }
+    // the vertical grip his left hand holds it by, clamped under the bottom rail: a waisted stem, ribs, a ridged cap
+    { const z = -0.24, V = [0, 0, 0], at = (r1, r2, y0, y1, c, n = 16) => tube(b, r2, r1, y0 - y1, 0, (y0 + y1) / 2, z, c, n, ...V);
+      box(b, 0.034, 0.014, 0.05, 0, 0.012, z, D); box(b, 0.028, 0.008, 0.042, 0, 0.003, z, K); tube(b, 0.006, 0.006, 0.04, 0, 0.012, z, S, 10, 0, 0, Math.PI / 2);
+      at(0.0175, 0.0155, 0.001, -0.02, K); at(0.0155, 0.0168, -0.02, -0.055, K); at(0.0168, 0.0172, -0.055, -0.106, K); for (let i = 0; i < 6; i++) at(0.0182, 0.0182, -0.06 - i * 0.0075, -0.064 - i * 0.0075, D); at(0.0186, 0.018, -0.106, -0.118, P); }
     // weapon light on the right rail, at the front: head, body, tail cap, and its switch cable
     box(b, 0.014, 0.018, 0.04, 0.044, 0.056, -0.385, K);
     tube(b, 0.0175, 0.0175, 0.03, 0.06, 0.06, -0.42, D, 18); tube(b, 0.0125, 0.0125, 0.075, 0.06, 0.06, -0.367, K, 16); tube(b, 0.0135, 0.0135, 0.014, 0.06, 0.06, -0.325, D, 16);
@@ -509,11 +533,16 @@ const BUILD = {
     }
     // magazine (30 rounds, curved) and charging handle
     const mag = new THREE.Group(); mag.position.set(0, -0.06, -0.08);
-    for (let i = 0; i < 5; i++) box(mag, 0.044, 0.056, 0.078, 0, -i * 0.047, -i * i * 0.0032, i % 2 ? '#35383d' : '#2e3135', i * 0.075);
-    box(mag, 0.05, 0.014, 0.088, 0, -0.222, -0.052, P, 0.36);
+    { // one curved shell: straight where it goes up into the well, then round an arc, a spine down its back, grip ribs across the lower half
+      const at = (l, off = 0) => { const a = Math.max(0, l - 0.05) / 0.44, y = -Math.min(l, 0.05) - 0.44 * Math.sin(a), z = -0.44 * (1 - Math.cos(a)); return [z + off * Math.cos(a), y - off * Math.sin(a), a]; }; // (l: how far down; off: to the back)
+      const strip = (w, l0, l1, f, r, c, bev) => { const o = []; for (let i = 0; i <= 16; i++) o.push(at(l0 + (l1 - l0) * i / 16, f).slice(0, 2)); for (let i = 16; i >= 0; i--) o.push(at(l0 + (l1 - l0) * i / 16, r).slice(0, 2)); plate(mag, w, o, c, 0, null, bev); };
+      strip(0.044, -0.026, 0.214, -0.035, 0.035, '#2f3236', 0.004); strip(0.0476, 0.055, 0.208, 0.021, 0.0355, '#292c2f', 0.0015); strip(0.0468, 0.055, 0.208, -0.0365, -0.028, '#292c2f', 0.0015);
+      for (let i = 0; i < 5; i++) { const [z, y, a] = at(0.112 + i * 0.02, -0.004); box(mag, 0.0466, 0.0065, 0.042, 0, y, z, '#26292c', a); }
+      const [z, y, a] = at(0.218); box(mag, 0.05, 0.015, 0.086, 0, y, z, P, a); const [u, v, w] = at(0.213, -0.043); box(mag, 0.034, 0.012, 0.01, 0, v, u, P, w);
+    }
     const bolt = new THREE.Group(); bolt.position.set(0, 0.088, 0.16);
     box(bolt, 0.018, 0.012, 0.1, 0, 0, -0.03, S); box(bolt, 0.075, 0.013, 0.018, 0, 0, 0.018, S);
-    return { mag, bolt, flip, flipGlass, flipOff: -3.4, flipEye: [-0.026, 0.026, 0.0795, 0.0215], sight: [0, 0.168, -0.04], relief: 0.27, magRelief: 0.295, butt: 0.48, muzzle: [0, 0.055, -0.528], port: [0.04, 0.066, -0.05], R: [0, -0.1, 0.135], L: [0, 0.045, -0.34], magHold: [0, -0.2, -0.1], boltHold: [-0.03, 0.088, 0.19], boltTravel: 0.085 };
+    return { mag, bolt, flip, flipGlass, flipOff: -3.4, flipEye: [-0.026, 0.026, 0.0795, 0.0215], sight: [0, 0.168, -0.04], relief: 0.27, magRelief: 0.295, butt: 0.48, muzzle: [0, 0.055, -0.528], port: [0.04, 0.066, -0.05], R: [0, -0.1, 0.135], L: [0, -0.055, -0.24], Lg: VERT, magHold: [0, -0.2, -0.1], boltHold: [-0.03, 0.088, 0.19], boltTravel: 0.085 };
   },
   smg(b, p, rc) { // MP7: a squared-off polymer block with a rail along its whole top, the magazine up the grip
     const PK = '#2a2c2f', PD = '#1d1f21', SL = '#0b0c0d';
@@ -556,16 +585,7 @@ const BUILD = {
     box(b, 0.05, 0.03, 0.012, 0, 0.05, 0.128, PD); // where they go in
     plate(b, 0.044, [[0.33, 0.082], [0.352, 0.082], [0.36, -0.058], [0.346, -0.072], [0.33, -0.03]], PK);
     box(b, 0.046, 0.15, 0.008, 0, 0.004, 0.359, '#181a1b'); // rubber pad
-    // a red dot (Aimpoint style) on a riser: a wide, short tube, so through it the view is one clean circle
-    // the riser, clamped on the rail: it stops under the tube, and only a narrow neck reaches up into the
-    // tube's wall (never past it), so nothing shows inside the circle
-    box(b, 0.03, 0.0445, 0.044, 0, 0.1163, -0.02, K); box(b, 0.014, 0.006, 0.03, 0, 0.1395, -0.02, K);
-    box(b, 0.04, 0.01, 0.058, 0, 0.098, -0.02, D);
-    pipe(b, 0.027, 0.002, 0.03, 0, 0.168, -0.02, K);
-    pipe(b, 0.0285, 0.0025, 0.006, 0, 0.168, -0.036, K); pipe(b, 0.0285, 0.0025, 0.006, 0, 0.168, -0.004, K); // objective and eyepiece ends
-    for (const z of [-0.028, -0.012]) ring(b, 0.0278, 0.0025, 0, 0.168, z, D, 32); // its rings
-    tube(b, 0.009, 0.009, 0.012, 0.032, 0.168, -0.02, S, 12, 0, 0, Math.PI / 2); tube(b, 0.009, 0.009, 0.012, 0, 0.198, -0.02, S, 12, 0); // turrets
-    lens(p, 'tube', 0.05, 0.05, 0, 0.168, -0.03);
+    microDot(b, p, 0.168, -0.034);
     // 40 rounds of 4.6 mm, up inside the grip: only the lower half shows
     const mag = new THREE.Group(); mag.position.set(0, -0.03, 0.074);
     box(mag, 0.028, 0.2, 0.04, 0, -0.1, 0.013, '#2e3134', -0.13);
@@ -641,7 +661,7 @@ const BUILD = {
     // bolt and the operating rod's handle, on the right
     const bolt = new THREE.Group(); bolt.position.set(0.03, 0.064, -0.045);
     box(bolt, 0.006, 0.02, 0.1, -0.002, 0, 0, ST); box(bolt, 0.03, 0.012, 0.016, 0.014, 0, -0.03, S); box(bolt, 0.01, 0.022, 0.02, 0.028, 0, -0.03, S);
-    return { mag, bolt, pipEye: [0, 0.165, 0.2335, 0.023], sight: [0, 0.165, 0.17], relief: 0.118, butt: 0.49, muzzle: [0, 0.05, -0.9], port: [0.04, 0.07, -0.06], R: [0, -0.11, 0.135], L: [0, 0.015, -0.42], magHold: [0, -0.16, -0.11], boltHold: [0.07, 0.05, -0.07], boltTravel: 0.085 };
+    return { mag, bolt, pipEye: [0, 0.165, 0.2335, 0.023], sight: [0, 0.165, 0.17], relief: 0.118, butt: 0.49, muzzle: [0, 0.05, -0.9], port: [0.04, 0.07, -0.06], R: [0, -0.11, 0.135], L: [0, 0.015, -0.42], slide: 0.06, magHold: [0, -0.16, -0.11], boltHold: [0.07, 0.05, -0.07], boltTravel: 0.085 };
   },
   pistol(b, p, rc) { // Beretta M9, traced off photographs, with a can on a threaded barrel and suppressor-height sights
     const W = '#e9e6da', C = '#2a2c2e', CK = '#1f2123', SL = '#26282b'; // the front dot, the can, the slide
@@ -767,11 +787,11 @@ export const PISTOL_GRIP = turned(-0.3, 0, 0).multiply(turned(0, -0.8, 0)).multi
 const FORE_GRIP = turned(0.0, -0.12, 0.25);
 // on a launcher's tube: laid against it from the right (a hand of its own, opened as wide as that is: body.js openHand), the fingers
 // up over the top, just ahead of the firing mechanism; and the left, straight round the grip under its front
-export const TUBE_GRIP = basis([0, -1, 0], [-1, 0, 0], [0, 0, -1]).multiply(turned(0, 0, 0.15));
+export const TUBE_GRIP = basis([0, -1, 0], [-1, 0, 0], [0, 0, -1]).multiply(turned(0, 0, -0.03));
 const _over = new THREE.Quaternion(), _z = new THREE.Vector3(0, 0, 1);
 const POST_GRIP = basis([0, 0, -1], [1, 0, 0], [0, -1, 0]);
 const ROUND = 1.4, ROUND_AT = -0.178, PUSH = 0.045, OVER = 0.24; // the round beside the tube's measures; where it lies in it
-// The pistol is held in one hand, sculpted round it (scripts/sculpt_soldier.mjs pistolHand): here is its wrist, in the gun's own measures.
+// The pistol is held in one hand, sculpted round it (scripts/hands.mjs): here is its wrist, in the gun's own measures (set from there).
 // The left hand is away from it (IDLE) but for a reload.
 export const PISTOL_WRIST = new THREE.Vector3(0.016, -0.106, 0.215);
 const IDLE = [-0.24, -0.5, 0.16];
@@ -879,7 +899,7 @@ export class Gun {
     this.pouch = new THREE.Vector3(...POUCH); this.reloading = false;
     this.empty = true; this.lastReload = -1; this.dropped = false;
     this.tracks = [false, true].map((e) => this.buildTracks(e)); this.tr = this.tracks[1];
-    this.pose(-1, 0, 9);
+    this.pose(-1, 0, 9); this.shotAge = 9;
   }
 
   // empty: the magazine is dropped, not stowed, and the gun is cocked once the new one is in
@@ -982,11 +1002,14 @@ export class Gun {
 
   setSuppressed(on) { if (this.spec.integral) return; this.can.visible = on; this.muzzle.position.z = this.spec.muzzle[2] - (on ? 0.17 : 0); }
 
+  // Is his hand (0 left, 1 right) where it belongs on the gun, not on its magazine or its bolt?
+  home(i) { const a = i ? this.right : this.left, b = i ? this.spec.R : this.spec.L; return !this.spec.tube && Math.hypot(a.position.x - b[0], a.position.y - b[1], a.position.z - b[2]) < 0.004; }
+
   // reload: 0..1 or -1; shot: seconds since firing
   // empty: the magazine ran dry (so it is dropped, and the gun cocked afterwards)
   pose(reload, shot, empty = true) {
     const s = this.spec, T = s.boltTravel, v = this.v, gun = this.gunV, L = s.L;
-    let bolt = 0;
+    let bolt = 0; this.shotAge = shot;
     gun.fill(0);
     if (reload >= 0 && (this.lastReload < 0 || reload < this.lastReload)) this.empty = empty; // decided as a reload starts
     const E = this.empty;
@@ -1008,7 +1031,7 @@ export class Gun {
     this.reloading = reload >= 0 && reload < 0.94;
     this.right.position.set(...s.R); this.right.quaternion.copy(s.tube ? TUBE_GRIP : PISTOL_GRIP);
     // firing a launcher: the forefinger comes up, the hand slides back over the button, and down it goes (press: how far over, how far in)
-    if (s.tube) { const q = this.magState && this.magState.press, m = q ? q[0] : 0; this.lift = 0.0345 * ramp(0, 0.45, m) - 0.0092 * (q ? q[1] : 0); const o = ramp(0.25, 1, m); this.right.position.z += (PUSH - 0.0355 * (this.tp ? 1.167 : 1) - s.R[2]) * o; this.right.quaternion.multiply(_over.setFromAxisAngle(_z, -OVER * o * (this.tp ? 0.3 : 1))); }
+    if (s.tube) { const q = this.magState && this.magState.press, m = q ? q[0] : 0; this.lift = 0.0345 * ramp(0, 0.45, m) - 0.0092 * (q ? q[1] : 0); const o = ramp(0.25, 1, m); this.right.position.z += (PUSH - 0.0229 - s.R[2]) * o; this.right.quaternion.multiply(_over.setFromAxisAngle(_z, -OVER * o)); }
     const far = [this.pouch.x - POUCH[0], this.pouch.y - POUCH[1], this.pouch.z - POUCH[2]];
     this.mag.position.copy(this.magPos); this.mag.rotation.x = 0;
     this.mag.visible = (!this.whole || reload >= 0) && !(s.tube && reload < 0 && this.magState && this.magState.spent); if (this.whole) this.main.geometry = reload >= 0 ? this.bare : this.whole; // (a guard's gun with its magazine in is one piece, to draw)

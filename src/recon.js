@@ -447,7 +447,7 @@ export class Recon {
       this.palmOn = true; this.palmTop.copy(w).addScaledVector(y, 0.06).addScaledVector(x, 0.066); // on the open palm
       return;
     }
-    if (!this.palm) { this.palm = makePalm('#80694a'); this.g.scene.add(this.palm); this.palmTop = this.palmTop || new THREE.Vector3(); }
+    if (!this.palm) { this.palm = makePalm('#8a7c5c'); this.g.scene.add(this.palm); this.palmTop = this.palmTop || new THREE.Vector3(); }
     const wrist = M.ha[1].getWorldPosition(_v), grip = M.handR.getWorldPosition(_o);
     let dx = grip.x - wrist.x, dz = grip.z - wrist.z, l = Math.hypot(dx, dz);
     if (l < 0.02) { dx = -Math.sin(pl.bodyYaw); dz = -Math.cos(pl.bodyYaw); l = 1; }

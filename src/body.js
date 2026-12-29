@@ -3,10 +3,11 @@
 // Everything is modelled standing straight, arms at the sides, facing -Z, feet at y = 0.
 import * as THREE from 'three';
 import { boxGeo } from './quick.js';
-import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ANY_GLSL, LAY, MADE_GLSL, SHEEN_GLSL, dress, madeOf, surfUniforms } from './surface.js';
 import { roomLit } from './merge.js';
-import { joined, putPart, sculpted } from './sculpted.js';
+import { handInfo, hasPart, joined, putPart, sculpted, slim } from './sculpted.js';
+import { follow, withLods } from './lod.js';
 import { clamp, smoothstep } from './util.js';
 
 // The skeleton: [name, parent, offset from the parent]. `an` is the ankle, `ha` the wrist.
@@ -16,11 +17,28 @@ export const BONES = [
   ['shR', 'torso', [0.215, 0.445, 0.01]], ['elR', 'shR', [0, -0.33, 0]], ['haR', 'elR', [0, -0.28, 0]],
   ['hpL', 'hips', [-0.1, -0.06, 0]], ['knL', 'hpL', [0, -0.43, 0]], ['anL', 'knL', [0, -0.385, 0]],
   ['hpR', 'hips', [0.1, -0.06, 0]], ['knR', 'hpR', [0, -0.43, 0]], ['anR', 'knR', [0, -0.385, 0]],
-  ['fiR', 'haR', [0, 0, 0]], // the right fist on its own, so it can open flat (the drone launch and catch)
+  ['fiR', 'haR', [0, 0, 0]], // the right fist on its own, so it can open flat (the drone launch and catch), or make way for one that is closed on a gun
+  ['fiL', 'haL', [0, 0, 0]],
+  ['cuL', 'haL', [0, 0, 0]], ['cuR', 'haR', [0, 0, 0]], // the end of the forearm, with the glove's cuff: it bends with the hand (bendWrists; cuffTurn)
 ];
 export const UPPER = 0.33, LOWER = 0.28;
 const INDEX = {}, AT = {};
 BONES.forEach(([n, p, o], i) => { INDEX[n] = i; const q = p ? AT[p] : [0, 0, 0]; AT[n] = [q[0] + o[0], q[1] + o[1], q[2] + o[2]]; });
+
+// What his cuffs are turned by to lie along a hand that points `d`, its palm facing `n` (i: 0 left, 1 right); and along his own fists
+export function cuffTurn(i, d, n) {
+  const D = d.clone().normalize(), N = n.clone().addScaledVector(D, -n.dot(D)).normalize(), a = new THREE.Vector3(i ? -1 : 1, 0, 0), b = new THREE.Vector3(0, -1, 0), M = new THREE.Matrix4().makeBasis(N, D, N.clone().cross(D)), O = new THREE.Matrix4().makeBasis(a, b, a.clone().cross(b));
+  return new THREE.Quaternion().setFromRotationMatrix(M.multiply(O.transpose()));
+}
+export const FIST_CUFF = [0, 1].map((i) => cuffTurn(i, new THREE.Vector3(i ? -0.9 : 0.9, 0.42, -0.16), new THREE.Vector3(i ? 0.42 : -0.42, 0.9, 0)));
+// The end of each forearm goes over from the elbow's bone to the cuff's. binds: the bones' inverse matrices
+export function bendWrists(pos, si, sw, binds) {
+  const v = new THREE.Vector3(), of = { [INDEX.elL]: INDEX.cuL, [INDEX.elR]: INDEX.cuR };
+  for (let i = 0; i < pos.length / 3; i++) for (let j = 0; j < 4; j++) {
+    const to = of[si[i * 4 + j]], w = sw[i * 4 + j]; if (to === undefined || !w) continue; const y = v.fromArray(pos, i * 3).applyMatrix4(binds[si[i * 4 + j]]).y, k = Math.round(w * (1 - smoothstep(-LOWER - 0.012, -LOWER + 0.03, y))); if (!k) continue;
+    if (k === w) { si[i * 4 + j] = to; continue; } const e = [0, 1, 2, 3].find((q) => !sw[i * 4 + q]); if (e === undefined) continue; sw[i * 4 + j] -= k; si[i * 4 + e] = to; sw[i * 4 + e] = k; break;
+  }
+}
 
 const UVS = 1.9; // camouflage repeats per metre
 // ---------------- textures ----------------
@@ -312,7 +330,7 @@ export function sleeveGeometry() { // wrist at the origin, elbow one unit along 
 // ---------------- the allied soldier ----------------
 // His parts were sculpted beforehand (sculpted.js); only the head is made here, as everybody's is. Which parts he has on, of what stuff
 // and in what colour.
-const OPER = { shirt: '#ffffff', sc: 1, torso: '#a39066', cuff: '#cfc3a0', pants: '#ece6d6', pc: 1, vest: '#a8966c', vc: 0.25, pouch: '#e4dabb', poc: 0.9, web: '#7b6c49', strap: '#6a5c3e', glove: '#80694a', boot: '#75583c', toe: '#4c3b2a', sole: '#2a2520', lace: '#9a8a66', knee: '#8d7750', belt: '#84744e', hard: '#8a7955', cup: '#8f8161', loop: '#8a7753', chin: '#8b8058', black: '#1f2021' };
+const OPER = { shirt: '#ffffff', sc: 1, torso: '#a39066', cuff: '#cfc3a0', pants: '#ece6d6', pc: 1, vest: '#a8966c', vc: 0.25, pouch: '#e4dabb', poc: 0.9, web: '#7b6c49', strap: '#6a5c3e', glove: '#8a7c5c', boot: '#75583c', toe: '#4c3b2a', sole: '#2a2520', lace: '#9a8a66', knee: '#8d7750', belt: '#84744e', hard: '#8a7955', cup: '#8f8161', loop: '#8a7753', chin: '#8b8058', black: '#1f2021' };
 function operator(o) {
   const S = new Sculpt(), C = { ...OPER, ...(o.kit ? { hard: '#3d3c33', cuff: null, torso: null, loop: '#50503c', chin: '#5b5540', cup: '#54563f', lace: '#4d4634', toe: '#2f2a22' } : {}), ...o.kit }, H = AT.head[1], Hz = AT.head[2], bare = !!o.light, w = (n) => LAY[n] + 1, two = (n, ...a) => { putPart(S, n + 'L', ...a); putPart(S, n + 'R', ...a); };
   S.of = { [o.skin]: 'skin', '#6e4335': 'skin', '#b9b1a6': 'lens', '#0c0a09': 'lens', [o.eyes || '#4d331f']: 'lens', [o.hair]: 'carpet' };
@@ -321,7 +339,7 @@ function operator(o) {
   if (bare) { putPart(S, 'shirt', C.shirt, cloth, camo); putPart(S, 'shirtIn', C.shirt, cloth, camo); putPart(S, 'placket', C.shirt, cloth, camo); }
   else putPart(S, 'shirt', C.torso || C.vest, knit, {});
   two('sleeve', C.shirt, cloth, camo); two('patch', '#4c4b38', nylon); two('cuff', C.cuff || '#a9a88c', cloth, { cam: 0.12 }); two('fore', o.skin, SKIN);
-  two(bareHand ? 'hand' : 'glove', C.glove, bareHand ? SKIN : leather); if (!bareHand) two('gauntlet', C.glove, leather);
+  two(bareHand ? 'hand' : 'glove', C.glove, bareHand ? SKIN : cloth); if (!bareHand) { two('gauntlet', C.glove, cloth); for (const n of ['gloveRt', 'gloveLt']) putPart(S, n, GLOVES[1], rub, { hard: true }); }
   const legs = { cam: C.pc, bare }; putPart(S, 'pants', C.pants, cloth, legs); putPart(S, 'boot', C.boot, leather, { bare }); putPart(S, 'sole', C.sole, rub, { bare }); putPart(S, 'toeCap', C.toe, rub); putPart(S, 'laces', C.lace, nylon);
   putPart(S, 'belt', C.belt, nylon, { hard: true }); putPart(S, 'buckle', C.black, rub, { hard: true });
   if (bare) { // his shirt open at the neck over a t-shirt, its collar folded over
@@ -349,67 +367,59 @@ function operator(o) {
 }
 
 // What the soldiers from Blender (operator.js) still have from here: their hands, made to the grip of a gun, and the diving kit
-export function operatorHands(glove) { const S = new Sculpt(); for (const n of ['R', 'L']) { putPart(S, 'glove' + n, glove, LAY.leather + 1); putPart(S, 'gauntlet' + n, glove, LAY.leather + 1); } return joined(S); }
+const PLAIN = 0; // (no scan over it: the weave of the clothes is far too coarse for a glove)
+export function operatorHands([glove, shell]) { const S = new Sculpt(); for (const n of ['R', 'L']) { putPart(S, 'glove' + n, glove, PLAIN); putPart(S, `glove${n}t`, shell, LAY.rubber + 1, { hard: true }); putPart(S, 'gauntlet' + n, glove, PLAIN); } return joined(S); }
 export function operatorBeret(color) { const S = new Sculpt(); S.of = {}; S.baked = []; beret(S, color, AT.head[1], AT.head[2], true); return joined(S); }
 function beret(S, color, H, Hz, fine) { S.loft([[0, H + 0.23, Hz + 0.004, 0.088, 0.112, 'head', '#1d1a18'], [0, H + 0.25, Hz + 0.004, 0.092, 0.115, 'head', color], [0.02, H + 0.283, Hz + 0.01, 0.112, 0.125, 'head', color, 0, { dy: (c, t) => t * -0.022 }], [0.03, H + 0.315, Hz + 0.012, 0.088, 0.1, 'head', color, 0, { dy: (c, t) => t * -0.028 }], [0.03, H + 0.328, Hz + 0.012, 0.02, 0.02, 'head', color]], { seg: fine ? 16 : 8, cap0: false }); }
 export function operatorScuba() { const S = new Sculpt(); S.of = {}; S.baked = []; scuba(S, { H: AT.head[1], Hz: AT.head[2], fine: true }); return joined(S); }
 
 // His hands and forearms as he sees them himself (viewmodel.js), in the same stuff and colours: each hand with what it grips at the
 // origin; the arms with the wrist there and the elbow up the y axis, 0.33 away, the back of the hand towards +x.
+export const GLOVES = ['#8a7c5c', '#38332a'], VIEW_HAND = 1 / 0.855; // (glove, and the shell over its knuckles; hands as large beside a gun as those that are closed on one)
 export function viewArms(skin) {
   // (K: the lamps the gun is shown by up close are brighter than the day outside: this brings him back to how he looks from behind)
   const K = 0.62, C = Object.fromEntries(Object.entries({ ...OPER, skin }).filter(([, v]) => typeof v === 'string').map(([k, v]) => [k, new THREE.Color(v).multiplyScalar(K)])), w = (n) => LAY[n] + 1, make = (f) => { const S = new Sculpt(); f(S); const g = joined(S); g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight'); return g; };
-  const hand = (n) => make((S) => putPart(S, n, C.glove, w('leather'))).translate(0, -0.5, 0);
-  const arm = (watch) => make((S) => { putPart(S, 'viewSleeve', C.shirt, w('cloth'), { cam: OPER.sc }); putPart(S, 'viewCuff', C.cuff, w('cloth'), { cam: 0.12 }); putPart(S, 'viewFore', C.skin, SKIN); putPart(S, 'viewGauntlet', C.glove, w('leather')); if (watch) putPart(S, 'viewWatch', C.black, w('rubber'), { hard: true }); }).translate(-0.215, -0.935, 0).scale(1 / HAND_SIZE, 1 / HAND_SIZE, 1 / HAND_SIZE);
-  return { hands: [hand('viewL'), hand('viewR')], grip: hand('viewGripR'), arms: [arm(true), arm(false)] };
+  const hand = (n) => make((S) => { putPart(S, n, C.glove, PLAIN); putPart(S, n + 't', new THREE.Color(GLOVES[1]).multiplyScalar(K), w('rubber'), { hard: true }); }).translate(0, -0.5, 0).scale(VIEW_HAND, VIEW_HAND, VIEW_HAND);
+  const arm = (watch) => make((S) => { putPart(S, 'viewSleeve', C.shirt, w('cloth'), { cam: OPER.sc }); putPart(S, 'viewCuff', C.cuff, w('cloth'), { cam: 0.12 }); putPart(S, 'viewFore', C.skin, SKIN); putPart(S, 'viewGauntlet', C.glove, PLAIN); if (watch) putPart(S, 'viewWatch', C.black, w('rubber'), { hard: true }); }).translate(-0.215, -0.935, 0).scale(1 / HAND_SIZE, 1 / HAND_SIZE, 1 / HAND_SIZE);
+  return { hands: [hand('viewL'), hand('viewR')], on: (id) => gunHands(id, GLOVES, K), arms: [arm(true), arm(false)] };
 }
 
-// His hand round the pistol, in the gun's own space, for when he is seen from outside (character.js pistolHand)
-let grip = null;
-export function gripHand() { if (grip) return grip; const S = new Sculpt(); putPart(S, 'gripR', OPER.glove, LAY.leather + 1); grip = joined(S).translate(0, -0.5, 0); grip.deleteAttribute('skinIndex'); grip.deleteAttribute('skinWeight'); return grip; }
+// His hands closed on gun `id`, in the gun's own space (scripts/hands.mjs): `right`, `left`, and `both` in one piece, each with the wrists W
+// (left, right). The forefinger lies along the receiver; to fire it folds into the guard, onto the trigger: STEPS pictures of that, 0 to 1.
+const STEPS = 5, held = new Map();
+export function gunHands(id, [glove, shell], K = 1) {
+  if (!hasPart(id + 'R')) return null; const key = [id, glove, K].join(); let H = held.get(key); if (H) return H;
+  const make = (n) => { const S = new Sculpt(); putPart(S, n, new THREE.Color(glove).multiplyScalar(K), PLAIN); putPart(S, n + 't', new THREE.Color(shell).multiplyScalar(K), LAY.rubber + 1, { hard: true }); return joined(S).translate(0, -0.5, -0.3); };
+  const R = make(id + 'R'), L = hasPart(id + 'L') ? make(id + 'L') : null, I = handInfo(id + 'R'), w = R.attributes.skinWeight.array, si = R.attributes.skinIndex.array, moves = [];
+  for (let i = 0; i < w.length; i += 4) { const g = [0, 0, 0, 0]; for (let k = 0; k < 4; k++) g[si[i + k]] += w[i + k] / 255; if (g[0] < 0.999) moves.push([i / 4, ...g]); } // (which corners go with the forefinger, and with which bone of it)
+  const V = (a) => new THREE.Vector3(...a), d = V(I.d), n = V(I.n), t = V(I.t), bones = (q) => { const u = d.clone().addScaledVector(t, Math.tan(q[0])).normalize(), ax = u.clone().cross(n).normalize(), p = V(I.at); return I.l.map((l, j) => { u.applyAxisAngle(ax, q[j + 1]); const m = new THREE.Matrix4().makeBasis(u, ax, u.clone().cross(ax)).setPosition(p); p.addScaledVector(u, l); return m; }); };
+  const rest = bones(I.off).map((m) => m.invert()), steps = (g) => {
+    for (const k of ['skinIndex', 'skinWeight']) g.deleteAttribute(k); g.userData = {}; const P = g.attributes.position.array, N = g.attributes.normal.array, out = [g]; g.computeBoundingSphere(); withLods(g, [0.0008, 0.0016, 0.003, 0.006, 0.012, 0.025]); slim(g);
+    for (let k = 1; k < STEPS; k++) {
+      const M = bones(I.off.map((a, i) => a + (I.on[i] - a) * k / (STEPS - 1))).map((m, j) => m.multiply(rest[j])), p = P.slice(), nn = new Int8Array(g.attributes.normal.data.array), v = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3();
+      for (const [i, g0, ...gs] of moves) { v.fromArray(P, i * 3); a.copy(v).multiplyScalar(g0); gs.forEach((q, j) => { if (q) a.addScaledVector(b.copy(v).applyMatrix4(M[j]), q); }); a.toArray(p, i * 3); v.fromArray(N, i * 3); a.copy(v).multiplyScalar(g0); gs.forEach((q, j) => { if (q) a.addScaledVector(b.copy(v).transformDirection(M[j]), q); }); a.normalize(); for (let j = 0; j < 3; j++) nn[i * 4 + j] = Math.round(a.getComponent(j) * 127); }
+      const f = new THREE.BufferGeometry(); for (const n of Object.keys(g.attributes)) f.setAttribute(n, g.attributes[n]); f.setAttribute('position', new THREE.BufferAttribute(p, 3)); f.setAttribute('normal', new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(nn, 4), 3, 0, true)); f.setIndex(g.index); f.boundingSphere = g.boundingSphere; out.push(f);
+    }
+    return out; };
+  const both = L ? steps(mergeGeometries([R, L].map((g) => { const c = g.clone(); c.userData = {}; return c; }))) : null; if (L) { for (const k of ['skinIndex', 'skinWeight']) L.deleteAttribute(k); L.userData = {}; withLods(L, [0.0008, 0.0016, 0.003, 0.006, 0.012, 0.025]); slim(L); }
+  const turn = (i) => { const I = handInfo(id + (i ? 'R' : 'L')); return cuffTurn(i, V(I.d), V(I.n)); };
+  H = { Q: [L ? turn(0) : null, turn(1)], right: steps(R), left: L ? [L] : null, both, W: [L ? V(handInfo(id + 'L').W) : null, V(I.W)] };
+  H.shape = (which, k) => { const l = H[which], f = l[Math.min(l.length - 1, Math.round(k * (STEPS - 1)))]; if (f !== l[0] && f.userData.lods !== l[0].userData.lods) follow(f, l[0]); return f; };
+  held.set(key, H); return H;
+}
 
-// His right hand laid round something thicker than his fist closes on, R to its surface, that lies along z: the left one mirrored and
-// bent open round it, every part of it as far from that surface as it was from a rifle. userData.wrist: where the arm joins it.
-export function openHand(R, size, bright = 1) {
-  const S = new Sculpt(); putPart(S, 'viewL', new THREE.Color(OPER.glove).multiplyScalar(bright), LAY.leather + 1); const g = joined(S).translate(0, -0.5, 0); g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight');
-  const d = R - 0.0405 * size, mid = 0.0605 * size, f = mid / (mid + d), p = g.attributes.position, n = g.attributes.normal, I = g.index.array;
-  const bend = (x, y) => { const a = Math.atan2(x, -y), r = Math.hypot(x, y) * size + d; return [-Math.sin(a * f) * r, -Math.cos(a * f) * r, a * (f - 1)]; };
-  for (let i = 0; i < p.count; i++) { const [x, y, a] = bend(p.getX(i), p.getY(i)), t = Math.atan2(n.getX(i), -n.getY(i)) + a, l = Math.hypot(n.getX(i), n.getY(i)); p.setXYZ(i, x, y, p.getZ(i) * size); n.setXYZ(i, -Math.sin(t) * l, -Math.cos(t) * l, n.getZ(i)); }
-  for (let i = 0; i < I.length; i += 3) { const t = I[i]; I[i] = I[i + 1]; I[i + 1] = t; }
-  freeFinger(g, R, size); const [x, y] = bend(WRIST[0], WRIST[1]); g.userData.wrist = new THREE.Vector3(x, y, WRIST[2] * size); g.computeBoundingSphere(); return g;
+// His right hand laid on a launcher's tube, which lies along z. userData.wrist: where the arm joins it. Its forefinger can come up off the
+// tube and press something there.
+export function openHand([glove, shell] = GLOVES, K = 1) {
+  const S = new Sculpt(); putPart(S, 'tube', new THREE.Color(glove).multiplyScalar(K), PLAIN); putPart(S, 'tubet', new THREE.Color(shell).multiplyScalar(K), LAY.rubber + 1, { hard: true }); putPart(S, 'tubeI', new THREE.Color(glove).multiplyScalar(K), PLAIN);
+  const n = S.baked[2].m.n, g = joined(S).translate(0, -0.5, -0.3), I = handInfo('tube'); g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight'); const V = (a) => new THREE.Vector3(...a), c = g.attributes.position.count, P = g.attributes.position.array.slice((c - n) * 3), N = g.attributes.normal.array.slice((c - n) * 3), at = V(I.at), pad = V(I.pad), ax = V(I.ax).normalize();
+  const far = (a) => { const q = pad.clone().sub(at).applyAxisAngle(ax, a).add(at); return Math.hypot(q.x, q.y); }, up = far(0.1) > far(-0.1) ? 1 : -1; g.userData = { wrist: V(I.W), first: c - n, n, P, N, at, ax, up, far, by: 0 }; g.computeBoundingSphere(); return g;
 }
-// Its forefinger can come up off what it lies on and press something there. The fingers are sculpted as one skin, so from the knuckle
-// (KNUCK, an angle round the tube) to the tip it is cut from the next one, and both sides of the cut are closed.
-const KNUCK = Math.PI / 6, TIP = 1.78, round = (P, i) => Math.atan2(-P[i * 3], -P[i * 3 + 1]);
-function freeFinger(g, R, size) {
-  const cut = -0.0265 * size, Rm = R + 0.0105 * size, I = [...g.index.array], P = [...g.attributes.position.array], N = [...g.attributes.normal.array], src = P.map((_, i) => i).slice(0, P.length / 3), ids = new Map(), at = [];
-  const key = (i) => [0, 1, 2].map((k) => Math.round(P[i * 3 + k] * 2e4)).join(), add = (from, x, y, z, n) => { P.push(x, y, z); N.push(...n); at.push(at[from]); src.push(src[from]); return src.length - 1; };
-  for (let i = 0, k; i < src.length; i++) { k = key(i); if (!ids.has(k)) ids.set(k, i); at.push(ids.get(k)); }
-  const mine = [], edges = new Map(), own = new Map(), F = new Set();
-  for (let t = 0; t < I.length; t += 3) {
-    let z = 0, a = 0; for (let k = 0; k < 3; k++) { z += P[I[t + k] * 3 + 2] / 3; a += round(P, I[t + k]) / 3; }
-    mine.push(z < cut && a > KNUCK); for (let k = 0; k < 3; k++) { const p = at[I[t + k]], q = at[I[t + (k + 1) % 3]], e = p < q ? p + '_' + q : q + '_' + p; if (!edges.has(e)) edges.set(e, []); edges.get(e).push([t, k, z < cut]); }
-  }
-  mine.forEach((m, j) => { if (m) for (let k = 0; k < 3; k++) { const i = I[j * 3 + k]; if (!own.has(i)) { const n = add(i, P[i * 3], P[i * 3 + 1], P[i * 3 + 2], N.slice(i * 3, i * 3 + 3)); own.set(i, n); F.add(n); } I[j * 3 + k] = own.get(i); } });
-  const seam = new Set(), sides = []; for (const E of edges.values()) if (E.length === 2 && mine[E[0][0] / 3] !== mine[E[1][0] / 3] && E[0][2] !== E[1][2]) for (const [t, k, low] of E) { const p = I[t + k], q = I[t + (k + 1) % 3]; sides.push([p, q, low]); seam.add(at[p]); seam.add(at[q]); }
-  for (let i = 0; i < src.length; i++) if (seam.has(at[i])) P[i * 3 + 2] += (cut - P[i * 3 + 2]) * smoothstep(KNUCK, KNUCK + 0.15, round(P, i));
-  for (const [p, q, low] of sides) { // (a wall from each edge of the cut to the middle of the finger, a little rounded)
-    const n = [0, 0, low ? 1 : -1], v = [p, q].map((i) => { const a = round(P, i), o = add(i, P[i * 3], P[i * 3 + 1], P[i * 3 + 2], n), m = add(i, -Math.sin(a) * Rm, -Math.cos(a) * Rm, P[i * 3 + 2] + n[2] * 0.0015 * size, n); if (low) { F.add(o); F.add(m); } return [o, m]; });
-    I.push(v[1][0], v[0][0], v[0][1], v[1][0], v[0][1], v[1][1]);
-  }
-  const used = [...new Set(I)], to = new Map(used.map((i, j) => [i, j])); // (what was cut away is not kept)
-  for (const [name, A] of Object.entries(g.attributes)) { const c = A.itemSize, o = new A.array.constructor(used.length * c), from = name === 'position' ? P : name === 'normal' ? N : null; used.forEach((i, j) => { for (let k = 0; k < c; k++) o[j * c + k] = from ? from[i * c + k] : A.array[src[i] * c + k]; }); g.setAttribute(name, new THREE.BufferAttribute(o, c, A.normalized)); }
-  g.setIndex(I.map((i) => to.get(i))); const finger = []; for (const i of F) { const a = round(P, i), sn = Math.sin(a), cs = Math.cos(a), x = P[i * 3], y = P[i * 3 + 1]; if (a > KNUCK) finger.push([to.get(i), (a - KNUCK) * Rm, Math.hypot(x, y) - Rm, -N[i * 3] * cs + N[i * 3 + 1] * sn, -N[i * 3] * sn - N[i * 3 + 1] * cs]); }
-  Object.assign(g.userData, { finger, Rm, R, half: 0.0105 * size, by: 0 });
-}
-// That finger bent so that its pad is `by` off the surface: straighter from the knuckle, the last of it curled down.
+// That finger lifted from its knuckle, so that its tip is `by` further from the tube.
 export function liftFinger(g, by) {
-  const U = g.userData; if (U.by === by) return; U.by = by; const { Rm, half } = U, S = Rm * (TIP - KNUCK), L = S * 0.6, k2 = 1 + 0.8 * clamp(by / 0.0265, 0, 1), o = [0, 0, 0];
-  const arc = (c, l) => { const h = o[2], e = h + c * l; if (Math.abs(c * l) < 1e-4) { o[0] += Math.cos(h) * l; o[1] += Math.sin(h) * l; } else { o[0] += (Math.sin(e) - Math.sin(h)) / c; o[1] -= (Math.cos(e) - Math.cos(h)) / c; } o[2] = e; };
-  const to = (k, s) => { o[0] = o[1] = o[2] = 0; arc(k / Rm, Math.min(s, L)); if (s > L) arc(k2 / Rm, s - L); };
-  let lo = -2, hi = 1; if (by > 0) for (let i = 0; i < 18; i++) { const k = (lo + hi) / 2; to(k, S - half); if (Math.hypot(o[0] - Math.sin(o[2]) * half, Rm - o[1] - Math.cos(o[2]) * half) - U.R > by) lo = k; else hi = k; } else lo = 1;
-  const p = g.attributes.position, n = g.attributes.normal, sn = Math.sin(KNUCK), cs = Math.cos(KNUCK);
-  for (const [i, s, r, nt, nr] of U.finger) { to(lo, s); const c = Math.cos(o[2]), q = Math.sin(o[2]), x = o[0] + q * r, y = o[1] - c * r - Rm, u = nt * c + nr * q, v = nt * q - nr * c; p.setXY(i, -cs * x + sn * y, sn * x + cs * y); n.setXY(i, -cs * u + sn * v, sn * u + cs * v); }
+  const U = g.userData; if (U.by === by) return; U.by = by; let lo = -0.3, hi = 1; const r0 = U.far(0); for (let i = 0; i < 20; i++) { const m = (lo + hi) / 2; if (U.far(m * U.up) - r0 < by) lo = m; else hi = m; } if (!by) lo = 0;
+  const p = g.attributes.position, n = g.attributes.normal, v = new THREE.Vector3();
+  for (let i = 0; i < U.n; i++) { v.fromArray(U.P, i * 3).sub(U.at).applyAxisAngle(U.ax, lo * U.up).add(U.at); p.setXYZ(U.first + i, v.x, v.y, v.z); v.fromArray(U.N, i * 3).applyAxisAngle(U.ax, lo * U.up); n.setXYZ(U.first + i, v.x, v.y, v.z); }
   p.needsUpdate = n.needsUpdate = true;
 }
 

@@ -47,7 +47,7 @@ function likeOne(geo) {
   if (!f) { firsts.push({ geo, n: I.length, P, like: [] }); return false; }
   if (f.geo.userData.lods) follow(geo, f.geo); else f.like.push(geo); return true;
 }
-function follow(geo, first) { relist(geo, first.index); geo.setDrawRange(0, first.userData.lods[0].count); geo.userData.lods = first.userData.lods; }
+export function follow(geo, first) { relist(geo, first.index); geo.setDrawRange(0, first.userData.lods[0].count); geo.userData.lods = first.userData.lods; }
 // Two at it side by side, one shape each at a time; `first`: what is in the picture now goes ahead of what is only going to be.
 const hands = [], idle = [], queue = []; let most = 2, rest = 0, broke = 0;
 // (nothing to do for a while: sent home, as each takes a good deal of memory just by being there)

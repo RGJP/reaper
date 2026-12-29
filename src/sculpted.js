@@ -5,12 +5,12 @@ import * as THREE from 'three';
 import { fetchRaw, file as named } from './files.js';
 
 let file = null; const parts = new Map();
-export const sculpted = () => !!file, hasPart = (n) => parts.has(n);
+export const sculpted = () => !!file, hasPart = (n) => parts.has(n), handInfo = (n) => file.hands[n]; // (how a hand sits on its gun: scripts/hands.mjs)
 export async function loadSoldier(base = './') {
   for (let go = 0; go < 3 && !file; go++) try {
     const buf = await new Response(new Response(await fetchRaw(named(base, 'surf/soldier.bin'))).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), L = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, L))), n = h.nv;
     let o = 4 + L; const take = (T, k) => { const a = new T(buf, o, k); o += a.byteLength; return a; };
-    file = { lo: h.lo, k: h.size / 65535, pos: take(Uint16Array, n * 4), nor: take(Int8Array, n * 4), ex: take(Uint8Array, n * 4), bi: take(Uint8Array, n * 4), bw: take(Uint8Array, n * 4), ix: take(Uint16Array, h.ni) }; for (const p of h.parts) parts.set(p.name, p);
+    file = { hands: h.hands, lo: h.lo, k: h.size / 65535, pos: take(Uint16Array, n * 4), nor: take(Int8Array, n * 4), ex: take(Uint8Array, n * 4), bi: take(Uint8Array, n * 4), bw: take(Uint8Array, n * 4), ix: take(Uint16Array, h.ni) }; for (const p of h.parts) parts.set(p.name, p);
   } catch (e) { /* (once more; without it he is put together from plain shapes) */ }
   return !!file;
 }

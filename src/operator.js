@@ -2,7 +2,7 @@
 // two pictures: his colours with the shade in the creases, and the relief of folds and seams. All.sh there makes the files; here they
 // are put on the game's bones. They stand with their arms a little out as they were modelled, so they have bind matrices of their own.
 import * as THREE from 'three';
-import { BONES, HEAT, NEAR, camoMap, operatorBeret, operatorHands, operatorScuba } from './body.js';
+import { BONES, HEAT, NEAR, bendWrists, camoMap, operatorBeret, operatorHands, operatorScuba } from './body.js';
 import { fetchRaw, file } from './files.js';
 import { fetchNative, native } from './surface.js';
 import { withLods } from './lod.js';
@@ -69,17 +69,17 @@ function build(m, without, more) {
     for (let i = 0; i < c; i++) { for (let j = 0; j < 3; j++) tone[(at + i) * 4 + j] = Math.round(255 * Math.min(1, A.color.array[i * 3 + j])); tone[(at + i) * 4 + 3] = 255; } for (const q of g.index.array) idx.push(q + at); at += c;
   }
   const g = new THREE.BufferGeometry(), set = (k, a, s, norm) => g.setAttribute(k, new THREE.BufferAttribute(a, s, norm)); set('position', pos, 3); set('normal', nor, 3); set('lay', seam, 1); g.setIndex(new THREE.BufferAttribute(new (n > 65535 ? Uint32Array : Uint16Array)(idx), 1));
-  g.userData.loose = 0.0065; withLods(g, [0.0011, 0.0016, 0.0022, 0.0032, 0.0045, 0.0065, 0.0095, 0.014, 0.03, 0.055], false, m === men.op); g.deleteAttribute('lay'); // (lay: only to tell the simpler versions where the picture has a seam)
+  bendWrists(pos, si, sw, BINDS); g.userData.loose = 0.0065; withLods(g, [0.0011, 0.0016, 0.0022, 0.0032, 0.0045, 0.0065, 0.0095, 0.014, 0.03, 0.055], false, m === men.op); g.deleteAttribute('lay'); // (lay: only to tell the simpler versions where the picture has a seam)
   const N = new Int8Array(n * 4); for (let i = 0; i < n; i++) for (let j = 0; j < 3; j++) N[i * 4 + j] = Math.round(nor[i * 3 + j] * 127); g.setAttribute('normal', new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(N, 4), 3, 0, true));
   set('uv', uv, 2, true); set('skinIndex', si, 4); set('skinWeight', sw, 4, true); set('tone', tone, 4, true); return g;
 }
-const TAN = '#6b553a', BLACK = '#232426', BLACK_KIT = new Set(['rifle', 'scout', 'sniper', 'heavy']);
-const KINDS = { operator: ['op', TAN, []], mate: ['op', TAN, [3]], diver: ['op', '#26292b', [2, 3], 'scuba'], enemy: ['opb', BLACK, []], boss: ['opb', BLACK, [3], 'beret'] };
+const TAN = ['#857757', '#2f2b24'], BLACK = ['#232426', '#121314'], BLACK_KIT = new Set(['rifle', 'scout', 'sniper', 'heavy']);
+const KINDS = { operator: ['op', TAN, []], mate: ['op', TAN, [3]], diver: ['op', ['#26292b', '#151719'], [2, 3], 'scuba'], enemy: ['opb', BLACK, []], boss: ['opb', BLACK, [3], 'beret'] };
 // How the man in outfit `o` looks, or nothing for those who are still made the old way
 export function operatorLook(o) {
   const kind = BLACK_KIT.has(o.key) ? 'enemy' : o.key === 'matediver' ? 'diver' : o.key, K = KINDS[kind]; if (!K || !men[K[0]]) return null;
   let b = looks.get(kind); if (b) return b; const m = men[K[0]], more = [moved(operatorHands(K[1]))]; if (K[3] === 'scuba') more.push(moved(operatorScuba(), new THREE.Vector3(0, -0.066, 0.02))); if (K[3] === 'beret') more.push(moved(operatorBeret('#5a1f1c'), new THREE.Vector3(0, -0.05, 0)));
-  const g = build(m, K[2], more); b = { full: g, core: g, mat: m.mat, binds: BINDS, sh: SHOULDERS, lens: kind === 'operator' ? clear(m) : null }; looks.set(kind, b); return b;
+  const g = build(m, K[2], more); b = { full: g, core: g, mat: m.mat, binds: BINDS, sh: SHOULDERS, gloves: K[1], lens: kind === 'operator' ? clear(m) : null }; looks.set(kind, b); return b;
 }
 let glass = null; function clear(m) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(m.lens, 3)); g.setIndex(new THREE.BufferAttribute(m.lensIx, 1)); g.computeVertexNormals(); g.translate(0, -1.588, 0); glass ||= new THREE.MeshLambertMaterial({ color: '#dfe6ea', transparent: true, opacity: 0.06, depthWrite: false }); return { geo: g, mat: glass }; }
 // where the night glasses hang on a head (e: how far down they are)

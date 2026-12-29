@@ -208,6 +208,7 @@ export const rounds = [];
 // opts.zero: the range the shot is sighted for (the player's rifle is zeroed; a soldier holds over
 // for the range he judges); opts.tracer: a visible tracer round (machine guns).
 export function fireWeapon(game, shooter, origin, dir, item, opts = {}) {
+  if (shooter.model && shooter.model.heldGun) shooter.model.heldGun.shotAge = 0; // (his finger goes to the trigger: character.js readyHands)
   const def = WEAPONS[item.id];
   const mv = def.mv || 400;
   if (!shooter.isPlayer && !shooter.mate && game.recon) game.recon.heard(shooter); // his shots give him away (minimap)
