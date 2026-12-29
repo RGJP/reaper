@@ -1,5 +1,6 @@
 """blender --background --factory-startup --python scripts/blender/step1.py -- OUT_FOLDER [head|body|both]"""
 import bpy, sys, os, time, math, numpy as np
+from mathutils import Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import man; from shapes import Field
 OUT, WHAT = (sys.argv[sys.argv.index('--') + 1:] + ['both'])[:2]; T = time.time()
@@ -9,13 +10,13 @@ def tint(o, f):
     n = len(o.data.vertices); v = np.zeros(n * 3, np.float32); o.data.vertices.foreach_get('co', v); a = o.data.attributes.new('tint', 'FLOAT_COLOR', 'POINT'); a.data.foreach_set('color', f(v.reshape(-1, 3)).astype(np.float32).ravel())
 g = lambda p, c, r: np.exp(-(((p - np.array(c)) / np.array(r)) ** 2).sum(1))
 def skin(v):
-    p = v.copy(); p[:, 0] = np.abs(p[:, 0]); at = np.array(man.HEAD_AT); p = np.where(p[:, 2:] > 1.52, (p - at) / man.HEAD_SIZE + at, p); c = np.tile(np.array([0.50, 0.285, 0.190]), (len(p), 1)); red = np.zeros(len(p))
-    for q, r, w in (((0.045, -0.075, 1.695), (0.022, 0.03, 0.018), 0.45), ((0, -0.115, 1.692), (0.016, 0.016, 0.012), 0.5), ((0.08, 0.02, 1.705), (0.012, 0.03, 0.04), 0.5), ((0.42, 0, 0.76), (0.09, 0.09, 0.06), 0.3), ((0.28, 0.045, 1.185), (0.03, 0.02, 0.03), 0.3), ((0.12, -0.05, 0.5), (0.04, 0.03, 0.04), 0.3), ((0.090, -0.106, 1.368), (0.0085, 0.02, 0.0085), 0.55), ((0.032, -0.09, 1.728), (0.02, 0.02, 0.012), 0.35)): red += w * g(p, q, r)
+    p = v.copy(); p[:, 0] = np.abs(p[:, 0]); at = np.array(man.HEAD_AT); p = np.where(p[:, 2:] > 1.52, (p - at) / man.HEAD_SIZE + at, p); up = p[:, 2] > 1.56; p[up, 1] = man.modelled(p[up, 1], p[up, 2]); c = np.tile(np.array([0.50, 0.285, 0.190]), (len(p), 1)); red = np.zeros(len(p))
+    for q, r, w in (((0.045, -0.075, 1.695), (0.022, 0.03, 0.018), 0.45), ((0, -0.115, 1.692), (0.016, 0.016, 0.012), 0.5), ((0.083, 0.04, 1.712), (0.012, 0.03, 0.04), 0.5), ((0.42, 0, 0.76), (0.09, 0.09, 0.06), 0.3), ((0.28, 0.045, 1.185), (0.03, 0.02, 0.03), 0.3), ((0.12, -0.05, 0.5), (0.04, 0.03, 0.04), 0.3), ((0.090, -0.106, 1.368), (0.0085, 0.02, 0.0085), 0.55), ((0.032, -0.09, 1.728), (0.02, 0.02, 0.012), 0.35)): red += w * g(p, q, r)
     c *= (1 - red[:, None] * np.array([0.06, 0.42, 0.42])); lips = g(p, (0, -0.1, 1.6555), (0.021, 0.014, 0.0072)); lips = np.clip(lips * 1.7 - 0.5, 0, 1)[:, None] * (np.abs(p[:, 1:2] + 0.1) < 0.02); c = c * (1 - lips) + np.array([0.36, 0.135, 0.105]) * lips
     x, y, z = p.T; rough = np.random.default_rng(3).normal(0, 0.0035, len(p))
-    line = np.interp(y, [-0.1, -0.075, -0.052, -0.030, -0.012, -0.006, 0.03, 0.06, 0.11], [1.803, 1.798, 1.776, 1.762, 1.722, 1.738, 1.742, 1.665, 1.652]) + rough
-    hair = np.clip((z - line) / 0.008, 0, 1) * (z > 1.64) * np.random.default_rng(4).uniform(0.75, 1, len(p)); ear = g(p, (0.082, 0.018, 1.707), (0.010, 0.022, 0.036)) > 0.3; hair[ear & (z < 1.738)] = 0
-    jaw = np.interp(y, [-0.12, -0.09, -0.05, 0.0, 0.02], [1.672, 1.672, 1.655, 1.690, 1.62]); st = np.clip((jaw - z) / 0.018, 0, 1) * np.clip((z - 1.585) / 0.02, 0, 1) * np.clip((0.016 - y) / 0.03, 0, 1) * (1 - lips[:, 0]) * np.random.default_rng(5).uniform(0.15, 0.75, len(p))
+    line = np.interp(y, [-0.1, -0.075, -0.052, -0.030, -0.010, 0.008, 0.018, 0.024, 0.055, 0.075, 0.11], [1.801, 1.797, 1.780, 1.768, 1.752, 1.708, 1.712, 1.746, 1.742, 1.668, 1.652]) + rough
+    hair = np.clip((z - line) / 0.008, 0, 1) * (z > 1.64) * np.random.default_rng(4).uniform(0.88, 1, len(p)); ear = g(p, (0.083, 0.040, 1.712), (0.012, 0.022, 0.036)) > 0.3; hair[ear & (z < 1.744)] = 0
+    jaw = np.interp(y, [-0.12, -0.09, -0.05, 0.0, 0.022], [1.672, 1.672, 1.655, 1.688, 1.715]); st = np.clip((jaw - z) / 0.018, 0, 1) * np.clip((z - 1.585) / 0.02, 0, 1) * np.clip((0.030 - y) / 0.022, 0, 1) * (1 - lips[:, 0]) * np.random.default_rng(5).uniform(0.32, 0.58, len(p))
     st = np.maximum(st, 0.4 * np.clip(g(p, (0, -0.1, 1.6695), (0.026, 0.02, 0.0055)) * 1.5 - 0.2, 0, 1)); brow = np.zeros(len(p)); u = np.clip((x - 0.010) / 0.042, 0, 1); bz = 1.7440 + 0.0050 * np.sin(u * 2.4); brow = np.clip(1.4 - np.abs(z - bz) / (0.0050 - 0.0026 * u), 0, 1) * np.random.default_rng(6).uniform(0.5, 1, len(p)) * (x > 0.0095) * (x < 0.053) * (y < -0.05) * 0.88
     m = np.maximum.reduce([hair * 0.9, st, brow])[:, None]; c = c * (1 - m) + np.array([0.030, 0.021, 0.016]) * m; return np.c_[c, np.ones(len(p))]
 def mat(name, col=None, rough=0.5, sss=0.0, bump=None):
@@ -28,7 +29,7 @@ def mat(name, col=None, rough=0.5, sss=0.0, bump=None):
     if bump:
         co = n.new('ShaderNodeTexCoord'); v = n.new('ShaderNodeTexNoise'); v.inputs['Scale'].default_value = bump[0]; v.inputs['Detail'].default_value = 4; u = n.new('ShaderNodeBump'); u.inputs['Strength'].default_value = bump[1]; u.inputs['Distance'].default_value = 0.001; l.new(co.outputs['Object'], v.inputs['Vector']); l.new(v.outputs['Fac'], u.inputs['Height']); l.new(u.outputs['Normal'], b.inputs['Normal'])
     return m
-SKIN, CLOTH = mat('skin', None, 0.52, 0.12, (900, 0.35)), mat('shorts', (0.055, 0.058, 0.064), 0.85, 0, (1500, 0.6))
+SKIN, CLOTH = mat('skin', None, 0.60, 0.12, (900, 0.45)), mat('shorts', (0.055, 0.058, 0.064), 0.85, 0, (1500, 0.6))
 B = Field((0, -0.22, -0.01), (0.52, 0.20, 1.70), 0.0024); man.head(B); man.body(B); man.neck(B); B.soften()
 # where the neck runs into the shoulders the head's finer grid needs the shoulders too
 HB = Field((0, -0.14, 1.52), (0.17, 0.13, 1.86), 0.0012); man.head(HB); man.body(HB); man.neck(HB); H = HB; H.soften()
@@ -50,8 +51,9 @@ sh = S.d - 0.0050 - 0.0016 * band - 0.0010 * hem - 0.0005 * band * np.sin(X * 15
 so = S.mesh('shorts', sh); so.data.materials.append(CLOTH)
 for s in (1, -1):
     bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=32, radius=man.BALL * man.HEAD_SIZE, location=(s * man.EYE[0] * man.HEAD_SIZE, man.HEAD_AT[1] + (man.EYE[1] - man.HEAD_AT[1]) * man.HEAD_SIZE, man.HEAD_AT[2] + (man.EYE[2] - man.HEAD_AT[2]) * man.HEAD_SIZE), rotation=(math.pi / 2, 0, 0)); e = bpy.context.object; bpy.ops.object.shade_smooth(); m = mat('eye', None, 0.08); e.data.materials.append(m)
+    bpy.context.view_layer.update(); w = np.array([e.matrix_world @ q.co for q in e.data.vertices]); at = np.array(man.HEAD_AT); q = (w - at) / man.HEAD_SIZE + at; q[:, 1] = man.finished(q[:, 1], q[:, 2]); inv = e.matrix_world.inverted()
     def eye(v): r = np.hypot(v[:, 0], v[:, 1]) + (v[:, 2] < 0) * 9; c = np.where((r < 0.0022)[:, None], 0.004, np.where((r < 0.0060)[:, None], np.array([0.085, 0.060, 0.035]), np.array([0.52, 0.47, 0.44]))); return np.c_[c, np.ones(len(v))]
-    tint(e, eye)
+    tint(e, eye); e.data.vertices.foreach_set('co', np.array([inv @ Vector(x) for x in (q - at) * man.HEAD_SIZE + at], np.float32).ravel()); e.data.update()
 print('triangles', sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in (hd, bd)), 'built in', round(time.time() - T, 1))
 # ---------------- the pictures ----------------
 sc = bpy.context.scene; sc.render.engine = 'BLENDER_EEVEE'; sc.eevee.taa_render_samples = 16; sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Medium High Contrast'
