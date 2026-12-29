@@ -174,8 +174,13 @@ export class ViewModel {
   }
   // Is the holo's ring to go on the finished picture? Only with the sights fully up and nothing across the window.
   holoSharp() {
-    const pl = this.g.player, gun = this.gun, on = !!(gun && gun.flipper && this.active && pl.adsT > 0.96 && pl.gunState.reload < 0 && !pl.flip && !(gun.pipDisc && gun.pipDisc.visible) && !(this.g.post.dim > 0.05));
-    HOLO_ON.value = on ? 0 : 1; if (gun && gun.holoLens) gun.holoLens.visible = !on; return on;
+    const pl = this.g.player, gun = this.gun, on = !!(gun && gun.flipper && this.active && pl.adsT > 0.96 && pl.gunState.reload < 0 && !this.covered(gun) && !(this.g.post.dim > 0.05));
+    HOLO_ON.value = on ? 0 : 1; if (gun && gun.holoLens) gun.holoLens.visible = !on && !pl.flip; return on; // (never the one for the other in the middle of a swing: they are not equally bright)
+  }
+  // Has the magnifier, swinging in or out, got as far as the ring?
+  covered(gun) {
+    const pl = this.g.player, d = gun.pipDisc; if (!d || !d.visible) return false; if (!pl.flip) return true;
+    d.getWorldPosition(_a); _c.set(0, 0, -1).applyQuaternion(gun.pivot.getWorldQuaternion(_q)); return Math.hypot(_a.x / _a.z - _c.x / _c.z, _a.y / _a.z - _c.y / _c.z) < d.scale.x * 1.3 / -_a.z + HOLO_R * 1.3;
   }
   // (warm: only to have it made ready, wherever the gun is)
   drawHolo(warm = false) {
@@ -235,11 +240,12 @@ export class ViewModel {
     const up = clamp((pl.adsT - 0.4) / 0.55, 0, 1), low = 1 - up * up * (3 - 2 * up);
     // aimed and standing still the gun is dead steady: no breathing bob and no lag from turning; walking
     // brings the sway back
-    const still = up * clamp(1 - speed / 1.5, 0, 1), loose = 1 - still;
-    const amp = (0.0012 * (1 - up) + Math.min(speed, 6) * 0.0007) * loose;
     // with the magnifier swung in the eye sits back from it, so its eyepiece fills the view as a scope's does
     const magTo = pl.flip ? pl.flip.to : pl.magOn; // eased from the moment it starts to swing
     this.magK = (this.magK || 0) + ((s.magRelief && magTo ? 1 : 0) - (this.magK || 0)) * (1 - Math.exp(-12 * dt));
+    // (through the magnifier every movement is twice the size: a trace of it is left. With time slowed, none at all)
+    const calm = up * (1 - clamp((this.g.reflex.k - 0.1) / 0.9, 0, 1)), still = up * clamp(1 - speed / 1.5, 0, 1), loose = (1 - still) * (1 - calm) * (1 - 0.88 * this.magK * up);
+    const amp = (0.0012 * (1 - up) + Math.min(speed, 6) * 0.0007) * loose;
     const relief = s.magRelief ? s.relief + (s.magRelief - s.relief) * this.magK : s.relief;
     const bx = Math.sin(this.bob) * amp, by = -Math.abs(Math.cos(this.bob)) * amp;
     // reloading drops the gun into the "workspace" below eye level, at arm's length
