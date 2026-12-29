@@ -10,6 +10,7 @@ const MANUAL = [
     ['be made out from far off if you stand in the open: the closer the guard, the sooner. Crouch, or keep something in front of you'],
     ['hide under a wooden crate and walk about in it. Keep still and guards take it for any other crate', '⋯ Box', '0'],
     ['fool a guard who saw the crate move: he comes right up to look, then leaves. Move again while he is close and he knows'],
+    ['creep up on a man under the crate: within reach, knife him or grab him straight out of it. The crate is gone in the same moment', 'KNIFE · DRAG', 'Middle mouse · G'],
     ['throw the crate off and fight at once, or get rid of it by standing up or lying flat. It stops no bullets', 'FIRE or Aim · ▲ ▼', 'LMB or RMB · C X'],
     ['shoot with a silencer on every gun. The M9 is the quietest of them', 'Fourth slot', '4'],
     ['lure a guard away from the others with a bullet casing. You never run out', 'Last slot, hold FIRE', '-, hold LMB'],

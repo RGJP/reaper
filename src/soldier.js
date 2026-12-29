@@ -231,7 +231,9 @@ export class Soldier extends Actor {
     const g = this.game, B = pl.box, dx = pl.pos.x - this.pos.x, dz = pl.pos.z - this.pos.z, d = Math.hypot(dx, dz), hunt = this.state === 'combat' || this.state === 'search'; this.odd = Math.max(0, (this.odd || 0) - (B.moving ? 0 : 0.12 * since));
     if (!B.moving || this.foe || Math.abs(pl.pos.y - this.pos.y) > 14) return;
     const dark = g.world.dark(pl.pos, g) && !pl.lit && !this.beams(dx, dz, d), far = Math.min(this.marksman ? 110 : 75, this.R.sight * this.prof.sight * (g.wx ? g.wx.sight : 1) * (dark ? 0.42 : 1) * (this.calm ? 0.75 : 1));
-    if (d > Math.max(far, 6) || d > 2.4 && Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw)) > (this.calm ? 1 : 1.35) || this.exposure(pl) < GLIMPSE) return; // (within a couple of steps he hears it scrape)
+    // Within a couple of steps he hears it scrape, no further off than he hears a man creep up on him; set on a case he has found, not before it all but touches him
+    const set = this.lured && this.lureT < this.lureHold;
+    if (d > Math.max(far, 6) || d > (set ? 1.2 : 2) && Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw)) > (this.calm || set ? 1 : 1.35) || this.exposure(pl) < GLIMPSE) return;
     this.odd += (0.55 + 2 * Math.max(0, 1 - d / Math.max(far, 6)) ** 1.5) * this.prof.notice * this.prof.keen * since;
     if (this.odd < (this.crate ? 0.75 : 0.5)) return;
     if (hunt || this.crate && d < CRATE.close) { this.boxN = B.n; this.aware = 1; this.crate = null; this.shoutAt = -9; this.shout(['He\'s in the crate!', 'The crate! He\'s under the crate!', 'That\'s no crate! Contact!'], true); return; }

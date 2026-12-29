@@ -1,6 +1,6 @@
 // The crate he hides under: an army packing crate without a bottom, that unfolds out of his pack, tile after tile, until it is all round him. He squats inside and shuffles along with it; as long as
 // it does not move it is a crate like any other, and nobody gives it a second look (soldier.js, crateMoved). Seen to move, somebody comes to see.
-// The trigger, the sights or getting up rids him of it, and so does the first round that comes his way: it is gone at once, and never left lying about.
+// The trigger, the sights, the knife, a grab or getting up rids him of it, and so does the first round that comes his way: it is gone at once, and never left lying about.
 // His teammate has one of his own, on whenever the player's is (mate.js).
 // It is only ever something to look at: it stops no round, hides nothing by itself and cannot be broken. Men do not walk through it, that is all.
 import * as THREE from 'three';
@@ -157,7 +157,7 @@ export class HideBox {
     if (input.hit('Digit0')) this.toggle(); if (!this.on) return;
     const pl = this.pl, m = input.mouse, q = input.mPressed;
     if (['Space', 'KeyC', 'ControlLeft', 'KeyX'].some((k) => input.hit(k))) this.off(); // (up, or flat on the ground)
-    else if (m.l || m.r || q.l || q.r || ['KeyF', 'MouseMiddle'].some((k) => input.hit(k))) this.off();
+    else if (m.l || m.r || q.l || q.r || input.hit('KeyF')) this.off(); // (the knife and the grab: player.js fromBox)
     else if (this.g.recon.busy || pl.riding || pl.chute || pl.climb || pl.vault || pl.swimming || pl.finisher || pl.mode !== 'ground' || this.wet() || !pl.onGround && (this.airT = (this.airT || 0) + 1) > 20) this.off();
     if (pl.onGround) this.airT = 0;
   }

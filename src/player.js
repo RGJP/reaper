@@ -1156,17 +1156,27 @@ export class Player extends Actor {
   // The closest enemy with no idea we are right behind (or beside) them.
   takedownTarget() {
     if (this.prone || this.vault) return null;
-    const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
+    const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), P = this.game.physics, own = this.box.solid; // (his own crate is not in his way)
     for (const b of this.game.bots) {
       if (!b.alive || b.deck || b.mode !== 'ground') continue;
       // stealthy or not: an unaware man can be reached from a couple of steps; one who is on to you
       // has to be right at arm's length
       const dx = b.pos.x - this.pos.x, dz = b.pos.z - this.pos.z, d = Math.hypot(dx, dz), aware = b.target === this && b.visible;
       if (d > (aware ? 1.7 : 2.4) || Math.abs(b.pos.y - this.pos.y) > 1 || (dx * fx + dz * fz) / (d || 1) < 0.5) continue;
-      if (!this.game.physics.blockedAt(this.pos.x + dx / 2, this.pos.z + dz / 2, this.pos.y, 0.1)) return b;
+      if (own) own.alive = false; const shut = P.blockedAt(this.pos.x + dx / 2, this.pos.z + dz / 2, this.pos.y, 0.1); if (own) own.alive = true;
+      if (!shut) return b;
     }
     return null;
   }
+  // Under his crate: within reach of a man it is off him and gone, and he has him in the same moment, by the knife or by the neck, just as if he had
+  // crept up without it. With nobody in reach it stays on.
+  fromBox(input) {
+    const g = this.game, b = this.takedownTarget(), hold = b && this.canSeize(b), knife = input.hit('MouseMiddle'), grab = input.hit('KeyG');
+    if (b && (knife || grab && hold)) { this.box.off(); if (knife) this.takedown(b); else this.seize(b); return; }
+    if (knife || grab) g.hud.toast(b ? 'He has to be unaware, taken from behind' : 'No enemy within reach');
+    g.hud.prompt(b ? this.reachPrompt(hold) : null);
+  }
+  reachPrompt(hold) { return hold ? '<b>Middle mouse</b> Takedown · <b>G</b> Drag' : '<b>Middle mouse</b> Takedown'; }
   // Seize an enemy, put the knife in, and let them down quietly.
   takedown(b) {
     const dx = b.pos.x - this.pos.x, dz = b.pos.z - this.pos.z, yaw = Math.atan2(-dx, -dz);
@@ -1321,7 +1331,7 @@ export class Player extends Actor {
     this.fireCd -= dt;
     this.bloom = Math.max(0, this.bloom - dt * 2.4);
     const held = this.held();
-    if (this.box.on) { this.adsT = damp(this.adsT, 0, 16, dt); this.useT = this.interactT = 0; this.coinAim = this.fragAim = false; g.hud.prompt(null); g.hud.progress(null); g.loot.autoPickup(this); return; } // (both hands are holding it)
+    if (this.box.on) { this.adsT = damp(this.adsT, 0, 16, dt); this.useT = this.interactT = 0; this.coinAim = this.fragAim = false; g.hud.progress(null); this.fromBox(input); g.loot.autoPickup(this); return; } // (both hands are holding it)
     // grenade: the same way with F, whatever is in hand; the right button puts it away again
     if (this.vault || input.mPressed.r) this.fragAim = false;
     else if (input.hit('KeyF')) { if (this.grenades > 0) { this.fragAim = true; this.useT = 0; } else g.hud.toast('No grenades'); }
@@ -1417,7 +1427,7 @@ export class Player extends Actor {
     }
     const victim = this.takedownTarget();
     if (victim) {
-      g.hud.prompt(this.canSeize(victim) ? '<b>Middle mouse</b> Takedown · <b>G</b> Drag' : '<b>Middle mouse</b> Takedown');
+      g.hud.prompt(this.reachPrompt(this.canSeize(victim)));
       g.loot.autoPickup(this);
       return;
     }
