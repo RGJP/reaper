@@ -12,7 +12,7 @@ def noise(p, f, seed=0):
     for c in range(8):
         k = np.array([c & 1, c >> 1 & 1, c >> 2 & 1]); j = i + k; h = (j[..., 0] * 374761393 + j[..., 1] * 668265263 + j[..., 2] * 1274126177) & 0x7fffffff; h = ((h ^ (h >> 13)) * 1274126177) & 0x7fffffff; o = o + ((h ^ (h >> 16)) & 0xffff) / 65535 * np.prod(np.where(k, t, 1 - t), -1)
     return o * 2 - 1
-CAMO, TAN, PANEL, PAD, CUFF = [np.array(c) for c in ((0.205, 0.180, 0.115), (0.222, 0.186, 0.122), (0.165, 0.130, 0.082), (0.170, 0.128, 0.084), (0.330, 0.295, 0.215))]
+CAMO, TAN, PANEL, PAD, CUFF = [np.array(c) for c in ((0.205, 0.180, 0.115), (0.158, 0.156, 0.098), (0.165, 0.130, 0.082), (0.170, 0.128, 0.084), (0.330, 0.295, 0.215))]
 
 CLOTH = [None]      # the camouflage in use (camo.py), one metre square
 def camo(u, z):
