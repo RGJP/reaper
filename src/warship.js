@@ -492,7 +492,8 @@ export class Warship {
   }
   // the ship as she was is gone: what could be stood on, walked through and lit; the wreck lies there
   fall() {
-    if (this.down) return; const W = this.W, ph = W.physics, box = (q) => q.x > X - 20 && q.x < X + 20 && q.z > Z + BOW - 6 && q.z < Z + STERN + 6; this.down = true; this.lined.visible = false; this.lost = []; this.strip();
+    if (this.down) return; if (this.g && this.g.wreckage) this.g.wreckage.rebuild((s) => s.some((N) => this.aboard(N.p, 6))); // (what was blown off her before: she goes down as she was built)
+    const W = this.W, ph = W.physics, box = (q) => q.x > X - 20 && q.x < X + 20 && q.z > Z + BOW - 6 && q.z < Z + STERN + 6; this.down = true; this.lined.visible = false; this.lost = []; this.strip();
     // (what is seen only from inside her is not needed any more, nor her lamps' tubes, nor her cable; the torn ends are)
     if (this.tackle) { W.culled.splice(W.culled.indexOf(this.tackle), 1); this.tackle.obj.removeFromParent(); }
     this.inner = []; this.halves.forEach((h, i) => { const gone = (e) => e.inner || e.obj.material === GLOW; this.inner.push(h.list.filter(gone)); h.list = h.list.filter((e) => !gone(e)); for (const e of this.inner[i]) { const j = W.culled.indexOf(e); if (j >= 0) W.culled.splice(j, 1); e.obj.removeFromParent(); } const m = this.torn[i]; m.matrixAutoUpdate = true; W.scene.add(m); const e = W.cull(m, X, Z + BREAK, 16); e.ship = e.end = true; h.list.push(e); });

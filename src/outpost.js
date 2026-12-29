@@ -22,7 +22,7 @@ export function sign(lines, w, h, bg = '#24583a') {
     const row = (c.height - 48) / lines.length; let top = 120; lines.forEach((t, i) => { let s = Math.min(row * 0.8, top); /* (no line larger than the one above it) */ x.font = `bold ${s}px Arial, sans-serif`; while (x.measureText(t).width > 440 && s > 10) x.font = `bold ${(s -= 2)}px Arial, sans-serif`; top = s; x.fillText(t, 256, 24 + row * (i + 0.5)); });
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; signs.set(key, (m = new THREE.MeshLambertMaterial({ map: t })));
   }
-  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); mesh.userData.loose = true; return mesh; // (loose: it goes with what it is on, wreckage.js)
 }
 
 export function buildOutpost(W, p) {

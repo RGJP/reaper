@@ -1,8 +1,9 @@
 // What a demolition charge does to the world, and how all of it is put back.
 // Every plank and panel is a piece of its own in the merged scenery (lod.js, heaps): a run of triangles in some mesh, a box
 // round it, and the thing it belongs to, if it was built as part of one (World.tag: a crate, a truck, a tower, a table).
-// A blast takes whole any thing it reaches, knocks a ragged hole in what is bigger (walls, decks, fences, roofs), fells trees,
-// and brings a house down once enough of its walls are gone. Nothing is thrown away: each blast notes what it changed, and
+// A blast takes whole any thing it reaches, knocks a ragged hole in what is bigger (walls, decks, fences, roofs: tear.js), fells trees,
+// breaks boulders, and brings a house down once enough of its walls are gone. What keeps the sea out, or is all there is to stand on
+// over it, is only broken into, never through (shut). Nothing is thrown away: each blast notes what it changed, and
 // undoing the notes in reverse leaves the place exactly as it was built.
 import * as THREE from 'three';
 import { shatter } from './debris.js';
@@ -11,8 +12,11 @@ import { bare } from './lean.js';
 import { AT as HOLLOW, LOBBY, TOP, below } from './hollow.js';
 import { BOWL, FRAG, LIP } from './craters.js';
 import { AT, SUMP } from './pit.js';
+import { LAY } from './surface.js';
 import { smoothstep } from './util.js';
 import { vertexMat } from './merge.js';
+import { below as sunk } from './nereid.js';
+import { frame, height, madeOf, nearest, outline, span, tear } from './tear.js';
 const SEA = 1; // (world.js)
 
 const REACH = 1.75;   // metres: how far a charge cuts into a wall
@@ -22,12 +26,19 @@ const RIM = 28;       // the edge of a hole in paving is laid out in so many pie
 const THIN = [[LOBBY.x0, LOBBY.x1, LOBBY.z0, LOBBY.z1], [12.4, 13.6, -42, -40.6]]; // (where the bunker's roof has little under it: the head of its stairs, the air shaft)
 const THICK = 1.3;    // the most there can be between what he walks on and the earth under it, for a crater
 const FALL = 0.2;     // the share of its walls a house can lose
+const THICKEST = 1.6;  // what is thicker than that is broken into, not through
 const STRIP = 0.35;   // height of the courses a hole is made of
 const AWAY = 260;     // metres off at which it is all put back
+const SOIL = LAY.soil + 1; // (as it is kept with each corner: merge.js)
 const NOWHERE = new THREE.Matrix4().makeScale(0, 0, 0);
 const noise = (n) => { const s = Math.sin(n * 127.1 + 3.7) * 43758.5453; return s - Math.floor(s); };
 const gap = (b, p) => Math.hypot(Math.max(b[0] - p.x, p.x - b[1], 0), Math.max(b[2] - p.y, p.y - b[3], 0), Math.max(b[4] - p.z, p.z - b[5], 0));
 const meets = (a, b) => a[0] < b[1] && a[1] > b[0] && a[2] < b[3] && a[3] > b[2] && a[4] < b[5] && a[5] > b[4];
+// how much of a triangle (nine numbers) lies in a box
+const within = (t, b) => {
+  let q = [[t[0], t[1], t[2]], [t[3], t[4], t[5]], [t[6], t[7], t[8]]]; for (let a = 0; a < 3 && q.length; a++) for (const s of [0, 1]) { const at = b[a * 2 + s], f = (v) => (s ? at - v[a] : v[a] - at), o = []; q.forEach((A, k) => { const C = q[(k + 1) % q.length], x = f(A), y = f(C); if (x >= 0) o.push(A); if (x >= 0 !== y >= 0) o.push(A.map((v, n) => v + (C[n] - v) * x / (x - y))); }); q = o; }
+  let s = 0; for (let k = 1; k < q.length - 1; k++) { const [x, y, z] = [q[0], q[k], q[k + 1]], u = y.map((v, n) => v - x[n]), w = z.map((v, n) => v - x[n]); s += Math.hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]) / 2; } return s;
+};
 const of = (c) => [c.minX, c.maxX, c.minY, c.maxY, c.minZ, c.maxZ];
 
 export class Wreckage {
@@ -57,26 +68,70 @@ export class Wreckage {
     return out;
   }
   kept(b) { return this.safe.some((k) => gap(b, { x: k.x, y: Math.max(b[2], Math.min(b[3], k.y + 0.8)), z: k.z }) < k.r); }
+  // (of a long wall only the stretch that the hole would be in)
+  held(b, p) { const P = [p.x, p.y, p.z], q = Math.max(b[1] - b[0], b[3] - b[2], b[5] - b[4]) < 2.6 ? b : b.map((v, k) => (k & 1 ? Math.min(v, P[k >> 1] + REACH) : Math.max(v, P[k >> 1] - REACH))); return q[0] < q[1] && q[2] < q[3] && q[4] < q[5] && this.kept(q); }
 
-  // What is left of box b once the blast has been at it: null if it is out of reach, otherwise the boxes that remain. The hole is
-  // laid in courses, each of its own width, the same for a wall as for all that is fixed to it.
-  carve(b, p, R) {
+  // The hole this blast makes in what faces that way (n), as far off as that: the same for a wall as for all that is fixed to it
+  hole(n, off, R = REACH, even = false) {
+    const p = this.at, a = Math.abs(n[1]) > 0.7 ? 1 : Math.abs(n[0]) > Math.abs(n[2]) ? 0 : 2, turned = n[a] < 0, m = turned ? n.map((x) => -x) : n, F = frame(m), r = Math.sqrt(Math.max(0.04, R * R - off * off)); let L = outline(this.seed + a * 17, r, a === 1 || R < 1.3 ? null : this.sill(a), even);
+    if (turned) { L = L.map(([x, y]) => [-x, y]).reverse(); return { F: { n, u: F.u.map((x) => -x), v: F.v, lying: F.lying }, L }; } return { F, L };
+  }
+  // how far down the floor is, for a hole to be walked through: the lower side of the wall if that is a step, the upper if it is a storey
+  sill(a) {
+    if (this.sills[a] !== undefined) return this.sills[a]; const p = this.at, ph = this.g.physics, y = [-1, 1].map((s) => { let low = 1e9; for (const k of [0.5, 0.9, 1.4]) for (const e of [-0.8, 0, 0.8]) low = Math.min(low, ph.groundAt(p.x + (a === 0 ? s * k : e), p.z + (a === 2 ? s * k : e), p.y, 0.05)); return p.y - low; }).sort((q, r) => q - r), d = y[1] - y[0] < 0.6 ? y[1] : y[0]; // (the lowest found on each side: not the top of a table)
+    return (this.sills[a] = d < REACH + 0.9 ? Math.max(0.1, d) : null);
+  }
+  // What is left of box b once the blast has been at it: null if it is out of reach, otherwise the boxes that remain, in courses
+  carve(b, p, R, thin) {
     const lo = [b[0], b[2], b[4]], hi = [b[1], b[3], b[5]], P = [p.x, p.y, p.z], s = [0, 1, 2].map((k) => hi[k] - lo[k]);
-    const a = s[0] <= s[1] && s[0] <= s[2] ? 0 : s[2] <= s[1] ? 2 : 1; if (s[a] > 1.6) return null; // (too thick)
+    const a = thin !== undefined ? thin : s[0] <= s[1] && s[0] <= s[2] ? 0 : s[2] <= s[1] ? 2 : 1; if (s[a] > THICKEST) return null; // (too thick; thin: which way the wall runs, for what an earlier blast left of it is in courses)
     const off = Math.max(lo[a] - P[a], P[a] - hi[a], 0); if (off > R * 0.85) return null;
-    const v = a === 1 ? (s[0] > s[2] ? 0 : 2) : 1, u = 3 - a - v, r = Math.sqrt(R * R - off * off);
-    let v0 = P[v] - r; const v1 = P[v] + r; if (v === 1 && v0 - lo[1] < 0.9) v0 = Math.min(v0, lo[1]); // (down to the floor, to be walked through)
-    if (v1 <= lo[v] || v0 >= hi[v] || P[u] + r <= lo[u] || P[u] - r >= hi[u]) return null;
+    const n = [0, 0, 0]; n[a] = 1; const { F, L } = this.hole(n, off, R), v = F.v.findIndex((x) => x), u = 3 - a - v, way = F.u[u], [low, high] = height(L); let v0 = P[v] + low; const v1 = P[v] + high; if (v === 1 && this.sill(a) !== null && v0 - lo[1] < 0.3) v0 = Math.min(v0, lo[1]);
+    if (v1 <= lo[v] || v0 >= hi[v]) return null;
     const out = [], add = (t0, t1, u0, u1) => { if (t1 - t0 < 0.02 || u1 - u0 < 0.02) return; const q = [0, 0, 0, 0, 0, 0]; q[a * 2] = lo[a]; q[a * 2 + 1] = hi[a]; q[v * 2] = t0; q[v * 2 + 1] = t1; q[u * 2] = u0; q[u * 2 + 1] = u1; out.push(q); };
     const from = Math.max(v0, lo[v]), to = Math.min(v1, hi[v]); let cut = 0;
     add(lo[v], from, lo[u], hi[u]); add(to, hi[v], lo[u], hi[u]);
     for (let t = from; t < to - 1e-4;) {
-      const k = Math.floor(t / STRIP + 1e-4), e = Math.min(to, (k + 1) * STRIP), m = ((k + 0.5) * STRIP - P[v]) / r, round = Math.sqrt(Math.max(0.05, 1 - m * m)), w = r * (v === 1 && m < 0 ? Math.max(0.72, round) : round);
-      const l = P[u] - w * (0.8 + 0.34 * noise(k)), q = P[u] + w * (0.8 + 0.34 * noise(k + 57));
-      add(t, e, lo[u], Math.min(hi[u], l)); add(t, e, Math.max(lo[u], q), hi[u]); cut += Math.max(0, Math.min(hi[u], q) - Math.max(lo[u], l)) * (e - t); t = e;
+      const k = Math.floor(t / STRIP + 1e-4), e = Math.min(to, (k + 1) * STRIP), w = span(L, Math.max(low + 0.02, Math.min(high - 0.02, (t + e) / 2 - P[v]))); if (!w) { add(t, e, lo[u], hi[u]); t = e; continue; }
+      const l = P[u] + (way > 0 ? w[0] : -w[1]), q = P[u] + (way > 0 ? w[1] : -w[0]); add(t, e, lo[u], Math.min(hi[u], l)); add(t, e, Math.max(lo[u], q), hi[u]); cut += Math.max(0, Math.min(hi[u], q) - Math.max(lo[u], l)) * (e - t); t = e;
     }
     if (cut < 1e-3) return null;
-    out.cut = cut; out.flat = a === 1; return out;
+    out.cut = cut; out.flat = a === 1; out.thin = a; return out;
+  }
+  // Whether a piece may be broken through, or only into: her sides and the lab's keep the sea out, the rock behind the bunker's walls
+  // leads nowhere, and under the deck of a rig or a landing stage there is nothing but water
+  shut(b, own) {
+    if (own) return true; const W = this.g.world, x = (b[0] + b[1]) / 2, y = (b[2] + b[3]) / 2, z = (b[4] + b[5]) / 2; if (sunk(x, Math.min(b[2] + 0.1, y), z) || sunk(x, y, z) || b[3] < TOP + 0.05 && below(x, TOP - 1, z)) return true;
+    return b[3] - b[2] < 0.8 && (W.decks || []).some((d) => d.under !== false && x > d.minX - 0.5 && x < d.maxX + 0.5 && z > d.minZ - 0.5 && z < d.maxZ + 0.5 && b[3] < d.y + 0.12 && b[3] > d.y - 1.4 && W.depthAt(x, z) > 0.3);
+  }
+  // The ragged hole itself: false if this piece is not reached. thick: a box, its thickness that way
+  open(N, mesh, i, b, p, { shut = false, box = false } = {}) {
+    const C = mesh.geometry.userData.cut, S = this.corners(mesh, i), P = [p.x, p.y, p.z]; let n, c, off, thick = 0, opt = {}, sheet = false; if (!S.rows.length) return false;
+    const thin = !!(mesh.material.transparent || mesh.material.alphaTest || mesh.material.side === THREE.DoubleSide);
+    if (box) {
+      const s = [b[1] - b[0], b[3] - b[2], b[5] - b[4]]; let a = s[0] <= s[1] && s[0] <= s[2] ? 0 : s[2] <= s[1] ? 2 : 1; const solid = s[a] > THICKEST; if (solid || shut && s[a] > 0.3) { const d = [0, 1, 2].map((k) => Math.max(b[k * 2] - P[k], P[k] - b[k * 2 + 1])); a = d.indexOf(Math.max(...d)); }
+      const lo = b[a * 2], hi = b[a * 2 + 1]; off = Math.max(lo - P[a], P[a] - hi, 0); if (off > REACH * 0.85) return false; const side = this.sides[a] || (this.sides[a] = P[a] > (lo + hi) / 2 ? 1 : -1), to = solid || shut ? (P[a] > (lo + hi) / 2 ? 1 : -1) : side; n = [0, 0, 0]; n[a] = to; c = P.slice(); c[a] = to > 0 ? hi : lo; thick = s[a];
+      if (solid || shut) opt = { crater: Math.min(s[a] * 0.5, shut ? 0.13 : 0.4), dish: shut }; else opt = { thick };
+    } else {
+      const q = nearest(S, p); if (!q || q.d > REACH * 0.85) return false; n = q.back && shut ? q.n.map((x) => -x) : q.n; off = Math.max(0, (P[0] - q.c[0]) * n[0] + (P[1] - q.c[1]) * n[1] + (P[2] - q.c[2]) * n[2]); c = P.map((x, k) => x - n[k] * off); if (Math.hypot(...c.map((x, k) => x - q.c[k])) > 0.7) { c = q.c; off = q.d; }
+      let A = 0; const V = [0, 0, 0], o = S.pos.position; for (let t = 0; t < S.rows.length; t += 3) { const [x, y, z] = [S.rows[t], S.rows[t + 1], S.rows[t + 2]], e = [0, 1, 2].map((k) => y[o + k] - x[o + k]), f = [0, 1, 2].map((k) => z[o + k] - x[o + k]), g = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]]; A += Math.hypot(...g); for (let k = 0; k < 3; k++) V[k] += g[k]; }
+      sheet = !shut && Math.hypot(...V) > A * 0.25; opt = shut ? { crater: 0.13, dish: true } : { deep: REACH * 0.8, sheet };
+    }
+    const small = shut || box && thick > THICKEST ? 0.62 : 1, { F, L } = this.hole(n, small < 1 ? Math.min(off, 0.6) : off, REACH * small, !!opt.dish && madeOf(S) !== 'stone'), out = tear(S, c, F, L, { ...opt, plain: thin, seed: this.seed }); if (!out) return false;
+    if (sheet && !thin && out.length < 6000) this.lined(S, out);
+    this.shards(S, c, F, L, out, thick || (sheet ? 0.03 : 0.05)); const T = this.tray(N, mesh, S); if (out.length) { T.rows.push(...out); T.upto.push(T.rows.length); T.size.push(C.size[i]); } if (!shut) this.cleared.push(b);
+    this.blank(N, mesh.geometry, i, i ? C.upto[i - 1] : 0, C.upto[i], mesh.geometry.index.array); return true;
+  }
+  // (a sheet that was only ever seen from one side can be looked at from the other now)
+  lined(S, out) { const o = S.pos.normal, col = S.pos.color, n = out.length; if (o === undefined) return; for (let t = 0; t < n; t += 3) for (const k of [0, 2, 1]) { const w = out[t + k].slice(); for (let i = 0; i < 3; i++) { w[o + i] *= -1; if (col !== undefined) w[col + i] *= 0.6; } out.push(w); } }
+  // what was in the hole, in the air: bent scraps of sheet, lumps of wall, lengths of plank
+  shards(S, c, F, L, out, th) {
+    const col = S.pos.color; if (col === undefined || S.pos.normal === undefined || out.cut < 0.12) return; const made = out.made || madeOf(S, th), r = Math.max(...L.map((q) => Math.hypot(...q))) * 0.62, n = Math.min(9, Math.ceil(out.cut * 1.5)), k0 = [0, 1, 2].map((k) => S.rows[0][col + k]);
+    for (let i = 0; i < n; i++) {
+      const w = made === 'wood' ? [0.25 + Math.random() * 0.6, 0.06 + Math.random() * 0.08, 0.025] : made === 'metal' ? [0.18 + Math.random() * 0.42, 0.14 + Math.random() * 0.3, 0.012] : [0.14 + Math.random() * 0.32, 0.12 + Math.random() * 0.26, Math.min(0.32, Math.max(0.06, th * (0.4 + Math.random() * 0.6)))], g = new THREE.BoxGeometry(...w, made === 'metal' ? 2 : 1).toNonIndexed(), P = g.attributes.position, K = new Float32Array(P.count * 3);
+      for (let q = 0; q < P.count; q++) { const x = P.getX(q), y = P.getY(q), z = P.getZ(q); if (x > 0 && y > 0) { P.setX(q, x * 0.45); P.setY(q, y * 0.7); } if (made === 'metal') P.setZ(q, z + x * x * 1.6); for (let k = 0; k < 3; k++) K[q * 3 + k] = k0[k]; } if (made === 'stone') g.computeVertexNormals();
+      const a = Math.random() * 6.28, d = Math.sqrt(Math.random()) * r, at = [0, 1, 2].map((k) => c[k] + F.u[k] * Math.cos(a) * d + F.v[k] * Math.sin(a) * d); g.rotateX(Math.random() * 3); g.rotateY(Math.random() * 6); g.translate(...at); this.bits.push([P.array, g.attributes.normal.array, K]); this.chunks += P.count;
+    }
   }
   // The same for a house that comes down: the foot of its walls stays, broken off at all heights.
   stub(b, floor) {
@@ -94,35 +149,36 @@ export class Wreckage {
     const N = this.note(p, 3);
     const fl = W.floorAt(p.x, p.z, p.y), rig = W.pois.find((q) => q.sea && Math.max(Math.abs(p.x - q.x), Math.abs(p.z - q.z)) < q.half + 20), ground = p.y > fl - 0.6 ? fl : W.heightAt(p.x, p.z), toc = W.toc, own = (b) => toc && toc.in({ x: (b[0] + b[1]) / 2, z: (b[4] + b[5]) / 2 }, 0.5); // (the command centre goes down its own way: toc.js)
     const reach = [p.x - 3, p.x + 3, p.y - 3, p.y + 3, p.z - 3, p.z + 3], hit = new Set(), left = [];
+    // (what cannot be taken, and so has to go on being seen: whatever is drawn there is only broken into; and stairs, that are the only way up or down, stay altogether)
+    const firm = [...ph.query(reach[0], reach[4], reach[1], reach[5])].filter((c) => c.alive && c.keep && c.type === 'box' && !this.yields(c)), stairs = firm.filter((c) => c.tread).map((c) => [c.minX + 0.06, c.maxX - 0.06, c.minY + 0.02, c.maxY + 0.03, c.minZ + 0.06, c.maxZ - 0.06]), solid = firm.filter((c) => !c.tread).map((c) => of(c).map((v, k) => v + (k & 1 ? 0.07 : -0.07))), tied = new Set();
     W.things.forEach((b, id) => {
       if (!b || this.gone.has(id) || Math.max(b[1] - b[0], b[5] - b[4]) > WHOLE || !meets(b, reach) || own(b)) return;
-      if (gap(b, p) < TOUCH && !this.kept(b)) hit.add(id); else left.push(b);
+      if (gap(b, p) < TOUCH && !this.kept(b) && stairs.filter((s) => meets(s, b)).length < 2) { if (solid.some((s) => { const x = (s[0] + s[1]) / 2, y = (s[2] + s[3]) / 2, z = (s[4] + s[5]) / 2; return x > b[0] && x < b[1] && y > b[2] && y < b[3] && z > b[4] && z < b[5] && (s[0] < b[0] - 0.12 || s[1] > b[1] + 0.12 || s[4] < b[4] - 0.12 || s[5] > b[5] + 0.12 || s[3] > b[3] + 0.25); })) tied.add(id); else hit.add(id); } else left.push(b); // (tied: part of a wall that holds)
     });
     // an objective's own target is not cut into: it goes up with its task, or not at all (campaign.js)
     for (const b of g.campaign.bases) for (const t of b.tasks) for (const { mesh } of t.parts || [t]) if (t.plant && mesh && mesh.parent) { const q = new THREE.Box3().setFromObject(mesh); left.push([q.min.x, q.max.x, q.min.y, q.max.y, q.min.z, q.max.z]); }
-    this.bits = []; this.chunks = 0;
-    this.fell(N, hit);
+    this.bits = []; this.chunks = 0; this.at = p.clone(); this.seed = Math.round((p.x * 3.1 + p.y * 2.3 + p.z * 1.7) * 10) / 10; this.sills = {}; this.sides = {}; this.cleared = [];
+    this.sill(0); this.sill(2); this.fell(N, hit);
     // holes in what is left standing
-    this.each(reach, (mesh, i, b, thing) => {
-      if (thing >= 0) { const t = W.things[thing]; if (t && Math.max(t[1] - t[0], t[5] - t[4]) <= WHOLE) return; } // (whole, or not at all)
-      if (b[3] < ground + 0.32 && b[3] < p.y || own(b) || this.kept(b)) return;
-      if (thing < 0 && b[3] < TOP + 0.05 && below((b[0] + b[1]) / 2, TOP - 1, (b[4] + b[5]) / 2)) return; // (the bunker's own walls and its roof are too thick for any charge: bunker.js)
-      if (rig && b[3] < rig.h + 0.32 && b[3] > rig.h - 2) return; // (a rig's deck holds: there is nothing under it but the sea)
-      const most = Math.max(b[1] - b[0], b[3] - b[2], b[5] - b[4]);
-      if (this.square(mesh, i, b)) { const rest = this.carve(b, p, REACH); if (rest) { this.rubble(mesh, i, b, rest, p); this.swap(N, mesh, i, rest, b); } return; }
+    this.each(reach, (mesh, i, b, thing, c) => {
+      if (thing >= 0) { if ((W.mounds || []).some((m) => m.thing === thing)) return;  const t = W.things[thing]; if (t && Math.max(t[1] - t[0], t[5] - t[4]) <= WHOLE && !tied.has(thing)) return; } // (whole, or not at all)
+      if (b[3] < ground + 0.32 && b[3] < p.y || own(b) || this.held(b, p)) return;
+      if (stairs.some((s) => meets(s, b))) return; const shut = this.shut(b, c.ship) || firm.some((f) => of(f).every((v, k) => Math.abs(v - b[k]) < 0.1)), most = Math.max(b[1] - b[0], b[3] - b[2], b[5] - b[4]), box = this.square(mesh, i, b);
+      if (box) { this.open(N, mesh, i, b, p, { shut, box }); return; }
       if (gap(b, p) > REACH * 0.85) return;
       const d = Math.hypot((b[0] + b[1]) / 2 - p.x, (b[2] + b[3]) / 2 - p.y, (b[4] + b[5]) / 2 - p.z);
-      if (most < 2.6) { if (d < REACH * 1.1) { this.scrap(mesh, i); this.swap(N, mesh, i, []); } } else this.nick(N, mesh, i, p);
+      if (most < 2.6 && !(shut && solid.some((s) => meets(s, b)))) { if (d < REACH * 1.1) { this.scrap(mesh, i); this.swap(N, mesh, i, []); this.cleared.push(b); } } else this.open(N, mesh, i, b, p, { shut });
     });
+    this.strewn(N, p); this.loose(N, p); this.boulders(N, p); this.slump(N, p); this.shells(N, p);
     const walls = new Map();
     for (const c of [...ph.query(reach[0], reach[4], reach[1], reach[5])]) {
-      if (!c.alive || c.keep) continue; const b = of(c);
-      if (c.kind === 'tree') { if (Math.hypot(c.x - p.x, c.z - p.z) < c.r + 1.6 && c.minY < p.y + 1 && c.maxY > p.y - 1.5) this.tree(N, c); continue; }
-      if (c.type === 'ramp' || c.type === 'rock' || !['static', 'fence', 'glass'].includes(c.kind) || c.maxY < ground + 0.32 && c.maxY < p.y || own(b) || this.kept(b)) continue;
-      if (left.some((t) => b[0] > t[0] - 0.5 && b[1] < t[1] + 0.5 && b[4] > t[4] - 0.5 && b[5] < t[5] + 0.5 && b[3] < t[3] + 0.8)) continue; // (that of something still whole)
-      if (c.type === 'cyl') { if (c.r < 0.6 && gap(b, p) < 1.1) this.take(N, c); continue; }
-      const rest = this.carve(b, p, REACH); if (!rest) continue;
-      this.take(N, c); for (const q of rest) this.give(N, c, q);
+      if (!c.alive || c.keep && !this.yields(c)) continue; const b = of(c);
+      if (c.kind === 'tree') { if (c.type === 'cyl' && Math.hypot(c.x - p.x, c.z - p.z) < c.r + 1.6 && c.minY < p.y + 1 && c.maxY > p.y - 1.5) this.tree(N, c); continue; } // (boxes: a log, which has gone already or is out of reach)
+      if (c.type === 'ramp' || c.type === 'rock' || !['static', 'fence', 'glass'].includes(c.kind) || c.maxY < ground + 0.32 && c.maxY < p.y || own(b) || this.held(b, p)) continue;
+      if (c.thin === undefined && !this.cleared.some((t) => t.every((v, k) => Math.abs(v - b[k]) < 0.08)) && left.some((t) => b[0] > t[0] - 0.5 && b[1] < t[1] + 0.5 && b[4] > t[4] - 0.5 && b[5] < t[5] + 0.5 && b[3] < t[3] + 0.8 && b[2] > t[2] - 0.8)) continue; // (that of something still whole, unless its own drawing has just been torn; and what an earlier blast left of a wall is a wall)
+      if (c.type === 'cyl') { if (c.r < 0.6 && gap(b, p) < 1.1) { this.take(N, c); if (c.maxY - c.minY > 4) for (const [y, y1] of [[c.minY, p.y - 1.1], [p.y + 1.1, c.maxY]]) if (y1 - y > 0.3) N.put.push(ph.add({ type: 'cyl', kind: c.kind, surf: c.surf, x: c.x, z: c.z, r: c.r, minY: y, maxY: y1 })); } continue; }
+      const rest = this.carve(b, p, REACH, c.thin); if (!rest) continue;
+      this.take(N, c); for (const q of rest) this.give(N, c, q, rest.thin);
       if (!rest.flat && c.kind !== 'fence') { const x = (b[0] + b[1]) / 2, z = (b[4] + b[5]) / 2, h = W.houses.find((o) => o.top !== undefined && x > o.minX - 0.4 && x < o.maxX + 0.4 && z > o.minZ - 0.4 && z < o.maxZ + 0.4 && b[3] < o.top + 0.4); if (h) walls.set(h, (walls.get(h) || 0) + rest.cut); }
     }
     if (shell) { const h = W.houses.find((o) => o.top !== undefined && p.x > o.minX && p.x < o.maxX && p.z > o.minZ && p.z < o.maxZ && p.y > o.top - 2.5); if (h) walls.set(h, (walls.get(h) || 0) + 0.21 * 2 * (h.maxX - h.minX + h.maxZ - h.minZ) * Math.min(4.5, h.top - h.y0 - 1.2)); }
@@ -132,13 +188,13 @@ export class Wreckage {
       const H = Math.min(4.5, h.top - h.y0 - 1.2); N.houses.push({ h, hurt: h.hurt || 0 }); h.hurt = (h.hurt || 0) + cut / (2 * (h.maxX - h.minX + h.maxZ - h.minZ) * H);
       if (h.hurt > FALL && !this.kept([h.minX, h.maxX, h.y0, h.top, h.minZ, h.maxZ])) { this.settle(N); this.collapse(N, h); } // (what the hole left of its walls goes too)
     }
-    if (dig) { this.settle(N); this.dent(N, +dig); }
-    const some = N.edits.length + N.took.length + N.trees.length + N.houses.length + (N.dent ? 1 : 0);
+    this.settle(N); this.ghosts(N, reach, ground); if (dig) { this.dent(N, +dig); if (!N.dent) this.chip(N, p); }
+    const some = N.edits.length + N.took.length + N.trees.length + N.houses.length + N.backs.length + (N.dent ? 1 : 0);
     if (some) { this.settle(N); this.debris(p, N.down ? 46 : hit.size ? 30 : 14); this.keepNote(N); W.stirred++; this.drop(N, p, N.r + 3); if (g.bandit) g.bandit.shaken(p, N.r + 1); }
     return some;
   }
 
-  note(p, r) { return { p: p.clone(), r, edits: [], added: [], fell: [], took: [], put: [], trees: [], ladders: [], lights: [], houses: [], things: [] }; }
+  note(p, r) { return { p: p.clone(), r, edits: [], added: [], fell: [], took: [], put: [], trees: [], ladders: [], lights: [], houses: [], things: [], backs: [] }; }
 
   // A hand grenade breaks nothing that stands, but it leaves a small crater
   scrape(at, s = FRAG) {
@@ -277,24 +333,26 @@ export class Wreckage {
   }
   // every piece of scenery whose box meets this one
   each(box, fn) {
-    const W = this.g.world, own = W.aparts.flatMap((a) => a.list);
+    const W = this.g.world, own = W.aparts.flatMap((a) => (a.ship && !(W.ship && W.ship.down) ? [] : a.list)); // (the ship is a thing like any other for as long as she floats)
     for (const c of [...W.culled]) {
       const m = c.obj, geo = m.geometry, C = geo && geo.userData.cut; if (!C || !geo.index || geo.userData.off || own.includes(c)) continue;
       const q = geo.boundingBox || (geo.computeBoundingBox(), geo.boundingBox); if (q.min.x > box[1] || q.max.x < box[0] || q.min.z > box[5] || q.max.z < box[4] || q.min.y > box[3] || q.max.y < box[2]) continue;
-      const B = this.boxes(geo), n = C.upto.length; for (let i = 0; i < n; i++) { const o = i * 6; if (C.dead[i] || B[o] > box[1] || B[o + 1] < box[0] || B[o + 2] > box[3] || B[o + 3] < box[2] || B[o + 4] > box[5] || B[o + 5] < box[4]) continue; fn(m, i, [B[o], B[o + 1], B[o + 2], B[o + 3], B[o + 4], B[o + 5]], C.thing ? C.thing[i] : -1); }
+      const B = this.boxes(geo), n = C.upto.length; for (let i = 0; i < n; i++) { const o = i * 6; if (C.dead[i] || B[o] > box[1] || B[o + 1] < box[0] || B[o + 2] > box[3] || B[o + 3] < box[2] || B[o + 4] > box[5] || B[o + 5] < box[4]) continue; fn(m, i, [B[o], B[o + 1], B[o + 2], B[o + 3], B[o + 4], B[o + 5]], C.thing ? C.thing[i] : -1, c); }
     }
   }
   // whole things, gone: their pieces, what stood for them to walk into, the ladders and lamps on them
   fell(N, ids) {
     if (!ids.size) return; const g = this.g, W = g.world, all = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9], list = [];
     for (const id of ids) { const b = W.things[id]; this.gone.add(id); N.things.push(id); list.push(b); for (let k = 0; k < 6; k += 2) { all[k] = Math.min(all[k], b[k]); all[k + 1] = Math.max(all[k + 1], b[k + 1]); } }
+    const its = [...g.physics.query(all[0], all[4], all[1], all[5])].filter((c) => {
+      if (!c.alive || !['static', 'fence', 'glass'].includes(c.kind) || c.type === 'rock' && !c.shell) return false; const x = (c.minX + c.maxX) / 2, z = (c.minZ + c.maxZ) / 2;
+      if (c.keep) return !c.mast && !c.tread && list.some((b) => c.minX > b[0] - 0.12 && c.maxX < b[1] + 0.12 && c.minZ > b[4] - 0.12 && c.maxZ < b[5] + 0.12 && c.minY > b[2] - 0.4 && c.maxY < b[3] + 0.25 && c.maxY > b[2] + 0.1);
+      return list.some((b) => x > b[0] - 0.3 && x < b[1] + 0.3 && z > b[4] - 0.3 && z < b[5] + 0.3 && c.minX > b[0] - 0.8 && c.maxX < b[1] + 0.8 && c.minZ > b[4] - 0.8 && c.maxZ < b[5] + 0.8 && c.minY > b[2] - 1.6 && c.maxY < b[3] + 1.2 && c.maxY > b[2] + 0.1);
+    }), Q = its.map((c) => this.broad(c)), lost = this.shown(Q, ids, Q.map((b) => b.face * 4));
     this.each(all, (m, i, b, thing) => { if (ids.has(thing)) { this.scrap(m, i); this.swap(N, m, i, []); } });
-    for (const c of [...g.physics.query(all[0], all[4], all[1], all[5])]) {
-      if (!c.alive || !['static', 'fence', 'glass'].includes(c.kind) || c.type === 'rock' || c.keep) continue; const x = (c.minX + c.maxX) / 2, z = (c.minZ + c.maxZ) / 2;
-      if (list.some((b) => x > b[0] - 0.3 && x < b[1] + 0.3 && z > b[4] - 0.3 && z < b[5] + 0.3 && c.minX > b[0] - 0.8 && c.maxX < b[1] + 0.8 && c.minZ > b[4] - 0.8 && c.maxZ < b[5] + 0.8 && c.minY > b[2] - 1.6 && c.maxY < b[3] + 1.2 && c.maxY > b[2] + 0.1)) this.take(N, c);
-    }
-    for (const b of list) this.fittings(N, b);
-    for (const h of W.houses) if (h.top !== undefined && list.some((b) => Math.abs(b[0] + b[1] - h.minX - h.maxX) < 1 && Math.abs(b[4] + b[5] - h.minZ - h.maxZ) < 1 && b[1] - b[0] > (h.maxX - h.minX) * 0.8)) this.open(N, h); // (a tent)
+    const least = Q.map((b, k) => Math.max(lost[k] * 1.2, b.face * 0.12)), now = this.shown(Q, null, least); its.forEach((c, k) => { if (c.type !== 'box' || now[k] < least[k]) this.take(N, c); }); // (what stood for it: not the wall behind it, most of which is still there)
+    for (const b of list) { this.fittings(N, b); this.loose(N, null, [b[0] - 0.12, b[1] + 0.12, b[2], b[3] + 0.12, b[4] - 0.12, b[5] + 0.12]); }
+    for (const h of W.houses) if (h.top !== undefined && list.some((b) => Math.abs(b[0] + b[1] - h.minX - h.maxX) < 1 && Math.abs(b[4] + b[5] - h.minZ - h.maxZ) < 1 && b[1] - b[0] > (h.maxX - h.minX) * 0.8)) this.bare(N, h); // (a tent)
     N.r = Math.max(N.r, Math.hypot(all[1] - all[0], all[5] - all[4]) / 2 + 2);
   }
   fittings(N, b) {
@@ -303,7 +361,7 @@ export class Wreckage {
     for (const l of L.fixed) if (!l.gone && l.c.x > b[0] - 0.3 && l.c.x < b[1] + 0.3 && l.c.y > b[2] && l.c.y < b[3] + 0.5 && l.c.z > b[4] - 0.3 && l.c.z < b[5] + 0.3) { N.lights.push([l, l.dead]); L.hit(l, null, true); l.gone = true; for (const q of [l.husk, l.off]) if (q) q.visible = false; } // (nor is a lamp that was out already left hanging there)
   }
   // no longer a room: daylight and rain come in (as toc.js does it)
-  open(N, h) { const W = this.g.world; N.houses.push({ h, hurt: h.hurt || 0, top: h.top }); h.top = undefined; this.room(h, -999); W.stirred++; }
+  bare(N, h) { const W = this.g.world; N.houses.push({ h, hurt: h.hurt || 0, top: h.top }); h.top = undefined; this.room(h, -999); W.stirred++; }
   room(h, v) { const R = this.g.world.rooms; if (!R || !R.data) return; R.data[(this.g.world.houses.indexOf(h) * R.tex.image.width + 1) * 4 + 1] = v; R.tex.needsUpdate = true; }
 
   collapse(N, h) {
@@ -315,10 +373,10 @@ export class Wreckage {
       if (Math.max(b[1] - b[0], b[3] - b[2], b[5] - b[4]) > 0.7) this.scrap(m, i); this.swap(N, m, i, rest, b);
     });
     for (const c of [...g.physics.query(box[0], box[4], box[1], box[5])]) {
-      if (!c.alive || !['static', 'glass'].includes(c.kind) || c.type === 'rock' || c.keep || c.maxY < floor + 0.14 || c.minY > top + 8) continue; const b = of(c); if (!inside(b, 0.5)) continue;
+      if (!c.alive || !['static', 'glass'].includes(c.kind) || c.type === 'rock' && !c.shell || c.keep || c.maxY < floor + 0.14 || c.minY > top + 8) continue; const b = of(c); if (!inside(b, 0.5)) continue;
       this.take(N, c); if (c.type === 'box' && c.kind === 'static' && !c.body) for (const q of this.stub(b, floor)) this.give(N, c, q);
     }
-    this.fittings(N, [h.minX - 0.6, h.maxX + 0.6, h.y0, top + 3, h.minZ - 0.6, h.maxZ + 0.6]); this.open(N, h); N.down = h; N.r = Math.max(N.r, Math.hypot(h.maxX - h.minX, h.maxZ - h.minZ) / 2 + 3);
+    this.fittings(N, [h.minX - 0.6, h.maxX + 0.6, h.y0, top + 3, h.minZ - 0.6, h.maxZ + 0.6]); this.loose(N, null, [h.minX - 0.6, h.maxX + 0.6, floor + 0.5, top + 3, h.minZ - 0.6, h.maxZ + 0.6]); this.bare(N, h); N.down = h; N.r = Math.max(N.r, Math.hypot(h.maxX - h.minX, h.maxZ - h.minZ) / 2 + 3);
     // whoever was in it
     for (const a of g.actors) { const q = a.pos; if (!a.alive || a.mode !== 'ground' || q.x < h.minX || q.x > h.maxX || q.z < h.minZ || q.z > h.maxZ || q.y > top + 1.5 || q.y < h.y0) continue; if (a.isPlayer) a.takeRaw(60, 'blast'); else a.takeDamage(999, g.player, false, N.p, 'blast'); }
     const at = new THREE.Vector3((h.minX + h.maxX) / 2, floor + 1.5, (h.minZ + h.maxZ) / 2), E = g.effects;
@@ -336,9 +394,114 @@ export class Wreckage {
     const h = c.maxY - c.minY, v = new THREE.Vector3(); for (let i = 0; i < 6; i++) this.g.effects.burst(v.set(bx + (Math.random() - 0.5) * 2.4, c.minY + 1 + h * (0.35 + Math.random() * 0.6), bz + (Math.random() - 0.5) * 2.4), null, [0x4c6b34, 0x5f7a3c, 0x3d5a2e][i % 3], 9, 3);
   }
 
+  // A floor that nothing can be dug out of (a deck over the sea, an upper storey, rock hewn out): it is broken into and burnt, and holds
+  chip(N, p) {
+    this.each([p.x - 0.9, p.x + 0.9, p.y - 0.75, p.y - 0.05, p.z - 0.9, p.z + 0.9], (mesh, i, b, thing) => { if (b[3] > p.y - 0.05 || b[3] < p.y - 0.4 || Math.min(b[1] - b[0], b[5] - b[4]) < 0.2 || this.kept(b) || (this.g.world.mounds || []).some((m) => m.thing === thing)) return; this.open(N, mesh, i, b, p, { shut: true, box: this.square(mesh, i, b) }); });
+  }
+  // Logs, stumps, ferns and the like, laid out over the country by the hundred, each kind one mesh drawn many times (litter.js, World.instanced)
+  strewn(N, p) {
+    const g = this.g, W = g.world, B = new THREE.Box3(), M = new THREE.Matrix4(), K = new THREE.Color(), v = new THREE.Vector3(), trees = new Set(W.groves.map((q) => q.mesh)), gone = [];
+    for (const q of W.culled) {
+      const m = q.obj; if (!m.isInstancedMesh || m.position.lengthSq() || trees.has(m) || Math.hypot(q.x - p.x, q.z - p.z) > q.r + 8) continue; const geo = m.geometry, A = m.instanceMatrix.array; if (!geo.boundingBox) geo.computeBoundingBox();
+      for (let i = 0; i < m.count; i++) {
+        const o = i * 16; if (Math.abs(A[o + 12] - p.x) > 5 || Math.abs(A[o + 14] - p.z) > 5 || !A[o + 15]) continue; m.getMatrixAt(i, M); if (!M.determinant()) continue; B.copy(geo.boundingBox).applyMatrix4(M); const b = [B.min.x, B.max.x, B.min.y, B.max.y, B.min.z, B.max.z]; if (gap(b, p) > 0.8 || Math.max(b[1] - b[0], b[5] - b[4]) > 7 || b[3] - b[2] > 3.5) continue;
+        gone.push([m, i, M.clone()]); m.setMatrixAt(i, NOWHERE); m.instanceMatrix.needsUpdate = true; const P = geo.attributes.position, Q = geo.attributes.normal, C = geo.attributes.color, I = geo.index, n = I ? I.count : P.count; if (m.instanceColor) m.getColorAt(i, K); else K.setRGB(1, 1, 1);
+        if (Q && C && n < 9000 && b[3] - b[2] > 0.25 && this.chunks < 24000) { const a = [0, 1, 2].map(() => new Float32Array(n * 3)); for (let k = 0; k < n; k++) { const j = I ? I.getX(k) : k; v.fromBufferAttribute(P, j).applyMatrix4(M).toArray(a[0], k * 3); v.fromBufferAttribute(Q, j).transformDirection(M).toArray(a[1], k * 3); a[2].set([C.getX(j) * K.r, C.getY(j) * K.g, C.getZ(j) * K.b], k * 3); } this.bits.push(a); this.chunks += n; }
+        for (const c of [...g.physics.query(b[0], b[4], b[1], b[5])]) { if (!c.alive || c.keep || !['static', 'tree'].includes(c.kind) || !['box', 'cyl'].includes(c.type)) continue; const x = c.x ?? (c.minX + c.maxX) / 2, z = c.z ?? (c.minZ + c.maxZ) / 2; if (x > b[0] - 0.15 && x < b[1] + 0.15 && z > b[4] - 0.15 && z < b[5] + 0.15 && c.maxX - c.minX < b[1] - b[0] + 0.8 && c.maxZ - c.minZ < b[5] - b[4] + 0.8 && c.minY < b[3] && c.maxY > b[2] && c.maxY < b[3] + 0.5) this.take(N, c); }
+      }
+    }
+    if (gone.length) N.backs.push(() => { for (const [m, i, was] of gone) { m.setMatrixAt(i, was); m.instanceMatrix.needsUpdate = true; } });
+  }
+  // Where a solid box is to be seen, if it is: from a little outside its two broad faces, for that is where a wall is drawn, to a little inside its edges, where
+  // the next one begins; and how large such a face is. low: the ground, which does not count
+  broad(c, low = -1e9) {
+    const b = of(c), s = [b[1] - b[0], b[3] - b[2], b[5] - b[4]], a = c.thin !== undefined ? c.thin : s[0] <= s[1] && s[0] <= s[2] ? 0 : s[2] <= s[1] ? 2 : 1, y = Math.min(low + 0.03, b[3] - 0.08); let face = 1; b[2] = Math.max(b[2], y);
+    for (let k = 0; k < 3; k++) { const w = b[k * 2 + 1] - b[k * 2], m = k === a ? 0.06 : -Math.min(0.02, w * 0.1); b[k * 2] -= m; b[k * 2 + 1] += m; if (k !== a) face *= w; } b[2] = Math.max(b[2], y); b.face = face; return b;
+  }
+  // How many square metres are drawn in each of these boxes (ids: of these things alone; enough: it need not be known any better than that there is so much)
+  shown(Q, ids = null, enough = null) {
+    const seen = new Float32Array(Q.length), t = new Float32Array(9), q = [0, 0, 0, 0, 0, 0]; if (!Q.length) return seen; const all = [0, 1, 2, 3, 4, 5].map((k) => Q.reduce((v, b) => (k & 1 ? Math.max(v, b[k]) : Math.min(v, b[k])), Q[0][k]));
+    this.each(all, (mesh, i, b, thing) => {
+      if (ids && !ids.has(thing)) return; const on = []; for (let k = 0; k < Q.length; k++) if (!(enough && seen[k] >= enough[k]) && meets(Q[k], b)) on.push(k); if (!on.length) return; const geo = mesh.geometry, C = geo.userData.cut, from = i ? C.upto[i - 1] : 0, I = geo.index.array, P = bare(geo.attributes.position);
+      for (let k = from; k < C.upto[i]; k += 3) {
+        if (I[k] === I[k + 1]) continue; for (let m = 0; m < 3; m++) { const v = I[k + m]; t[m * 3] = P.getX(v); t[m * 3 + 1] = P.getY(v); t[m * 3 + 2] = P.getZ(v); }
+        for (let m = 0; m < 3; m++) { q[m * 2] = Math.min(t[m], t[m + 3], t[m + 6]); q[m * 2 + 1] = Math.max(t[m], t[m + 3], t[m + 6]); }
+        for (const n of on) { const e = Q[n]; if (enough && seen[n] >= enough[n]) continue; if (q[0] <= e[1] && q[1] >= e[0] && q[2] <= e[3] && q[3] >= e[2] && q[4] <= e[5] && q[5] >= e[4]) seen[n] += within(t, e); } // (as much of it as lies in the box)
+      }
+    }); return seen;
+  }
+  // Nothing is left to walk into where nothing is left to see: what remains of a solid box, or one whose pieces have all gone
+  ghosts(N, reach, ground) {
+    const W = this.g.world, went = N.things.map((id) => W.things[id]).filter(Boolean), its = (c) => !c.mast && !c.tread && went.some((b) => c.minX > b[0] - 0.35 && c.maxX < b[1] + 0.35 && c.minZ > b[4] - 0.35 && c.maxZ < b[5] + 0.35 && c.minY > b[2] - 1 && c.maxY < b[3] + 0.35); // (made a little larger than what it stood for)
+    const ph = this.g.physics, list = [...ph.query(reach[0], reach[4], reach[1], reach[5])].filter((c) => c.alive && c.type === 'box' && (['static', 'fence'].includes(c.kind) || c.kind === 'glass' && N.put.includes(c)) && c.maxY > ground + 0.12 && !c.bowl && !c.body && (!c.keep || this.yields(c) || its(c)) && c.maxX - c.minX < 5 && c.maxZ - c.minZ < 5 && (N.put.includes(c) || its(c) || this.cleared.some((b) => { const x = (c.minX + c.maxX) / 2, y = (c.minY + c.maxY) / 2, z = (c.minZ + c.maxZ) / 2; return x > b[0] && x < b[1] && y > b[2] - 0.5 && y < b[3] + 0.1 && z > b[4] && z < b[5]; })));
+    if (!list.length) return; const Q = list.map((c) => this.broad(c, ground)), least = Q.map((b) => b.face * 0.12), seen = this.shown(Q, null, least);
+    list.forEach((c, k) => { if (seen[k] >= least[k]) return; ph.remove(c); if (N.put.includes(c)) N.put.splice(N.put.indexOf(c), 1); else N.took.push(c); });
+  }
+  // Signs and plates, that are meshes of their own: near p, or within a box
+  loose(N, p, box = null) {
+    const W = this.g.world, q = new THREE.Box3(), on = (c) => { const m = c.obj; if (!m.userData.loose || Math.abs(c.x - (p ? p.x : (box[0] + box[1]) / 2)) > 30 || Math.abs(c.z - (p ? p.z : (box[4] + box[5]) / 2)) > 30) return false; q.setFromObject(m); return p ? q.distanceToPoint(p) < TOUCH : q.min.x > box[0] && q.max.x < box[1] && q.min.y > box[2] - 0.3 && q.max.y < box[3] && q.min.z > box[4] && q.max.z < box[5]; };
+    const gone = W.culled.filter(on); if (!gone.length) return; W.culled = W.culled.filter((c) => !gone.includes(c));
+    for (const c of gone) { const m = c.obj, { width: w, height: h } = m.geometry.parameters || { width: 0.6, height: 0.4 }; m.removeFromParent(); for (let k = 0; k < 4; k++) { const g = new THREE.BoxGeometry(w * 0.46, h * 0.46, 0.012).toNonIndexed(), K = new Float32Array(g.attributes.position.count * 3).fill(0.3); g.translate((k & 1 ? 0.25 : -0.25) * w, (k & 2 ? 0.25 : -0.25) * h, 0); g.applyMatrix4(m.matrix); this.bits.push([g.attributes.position.array, g.attributes.normal.array, K]); } }
+    N.backs.push(() => { for (const c of gone) { W.scene.add(c.obj); W.culled.push(c); } });
+  }
+  // What keeps a charge out of the way of walking and swimming, but is only fixed on: a railing, a rig's bracing, what stands on a landing stage
+  yields(c) {
+    if (c.mast || c.tread || c.body || c.bowl) return false; if (c.rail || c.breaks) return true; const s = [c.maxX - c.minX, c.maxY - c.minY, c.maxZ - c.minZ].sort((a, b) => a - b);
+    return s[1] < 0.8 && this.g.world.pois.some((q) => q.kind === 'rig' && Math.max(Math.abs(c.minX - q.x), Math.abs(c.minZ - q.z)) < q.half + 20 && c.maxY < q.h - 0.7);
+  }
+  // Boulders: up to a man's height and a bit they go to pieces, larger ones lose a lump out of their side. All those of a stretch of
+  // country are one mesh (world.js): one is found in it by where its corners must be, and folded away there.
+  boulders(N, p) {
+    const g = this.g, W = g.world, ph = g.physics, v = new THREE.Vector3(), nm = new THREE.Matrix3(); for (const c of [...ph.query(p.x - 2, p.z - 2, p.x + 2, p.z + 2)]) {
+      if (!c.alive || c.type !== 'rock' || c.earth || c.shell || !c.shape || gap(of(c), p) > 1.3) continue; const { geo, m } = c.shape, P = geo.attributes.position, Q = geo.attributes.normal, n = P.count; if (!Q || n > 12000) continue;
+      const at = new Float32Array(n * 3), J = geo.index ? geo.index.array : null; for (let i = 0; i < n; i++) v.fromBufferAttribute(P, i).applyMatrix4(m).toArray(at, i * 3); const near = nearest({ pos: { position: 0 }, width: 3, rows: Array.from({ length: J ? J.length : n }, (_, k) => { const i = J ? J[k] : k; return at.subarray(i * 3, i * 3 + 3); }) }, p); if (!near || near.d > 1.5) continue; // (from its surface: the corners of a large one lie far apart)
+      const found = this.stone(at); if (!found) continue; const { mesh, was, list } = found, A = mesh.geometry.attributes.position, C = bare(mesh.geometry.attributes.color), tint = [0, 1, 2].map((k) => C.getComponent(list[0], k)), x0 = at[0], y0 = c.minY - 3, z0 = at[2];
+      const wide = Math.max(c.maxX - c.minX, c.maxZ - c.minZ), S = { sizes: [['position', 3], ['normal', 3], ['color', 3]], pos: { position: 0, normal: 3, color: 6 }, width: 9, rows: [] }, tall = c.maxY - Math.max(c.minY, W.heightAt(p.x, p.z)), small = wide < 2.7 && tall < 2.6 || wide < 4.5 && tall < 1; nm.getNormalMatrix(m);
+      const row = (i) => { v.fromBufferAttribute(Q, i).applyMatrix3(nm).normalize(); return new Float32Array([at[i * 3], at[i * 3 + 1], at[i * 3 + 2], v.x, v.y, v.z, ...tint]); }, I = geo.index ? geo.index.array : null; for (let k = 0; k < (I ? I.length : n); k++) S.rows.push(row(I ? I[k] : k));
+      let out = null, over = 0; if (!small) { const q = near, { F, L } = this.hole(q.n, 0.5, 1.25); over = q.c[1] - W.heightAt(q.c[0], q.c[2]); out = tear(S, q.c, F, L, { crater: Math.max(0.12, Math.min(0.42, q.n[1] > 0.4 ? over * 0.7 : 0.42)), seed: this.seed, deep: 1.2 }); if (!out) continue; out.made = 'stone'; this.shards(S, q.c, F, L, out, 0.4); }
+      const T = this.tray(N, mesh, S); if (out) { T.rows.push(...out); T.upto.push(T.rows.length); T.size.push(wide); } else { // what is left of it, lying about
+        this.take(N, c); this.rock(S.rows, 26); for (let k = 0; k < 9; k++) { const e = (q) => noise(this.seed + k * 7.7 + q), a = k * 0.698 + e(1), r = wide * (0.12 + 0.5 * e(2)), x = (c.minX + c.maxX) / 2 + Math.cos(a) * r, z = (c.minZ + c.maxZ) / 2 + Math.sin(a) * r, s = wide * (0.07 + 0.11 * e(3)), G = new THREE.DodecahedronGeometry(s, 0), B = G.attributes.position, by = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(e(4) * 6, e(5) * 6, e(6) * 6)).scale(v.set(1 + e(7) * 0.5, 0.65 + e(8) * 0.4, 0.9)); by.setPosition(x, W.heightAt(x, z) + s * 0.3, z); G.applyMatrix4(by); G.computeVertexNormals(); const H = G.attributes.normal; for (let i = 0; i < B.count; i++) T.rows.push(new Float32Array([B.getX(i), B.getY(i), B.getZ(i), H.getX(i), H.getY(i), H.getZ(i), ...tint.map((t) => t * (0.7 + 0.3 * e(9)))])); T.upto.push(T.rows.length); T.size.push(s * 2); }
+      }
+      const kept = list.map((i) => [A.getX(i), A.getY(i), A.getZ(i)]), lo = Math.min(...list), hi = Math.max(...list), told = () => { A.addUpdateRange(lo * A.itemSize, (hi - lo + 1) * A.itemSize); A.needsUpdate = true; }; for (const i of list) A.setXYZ(i, x0, y0, z0); told(); N.backs.push(() => { list.forEach((i, k) => A.setXYZ(i, ...kept[k])); told(); }); T.was = was; N.r = Math.max(N.r, wide / 2 + 1);
+    }
+  }
+  // A curved roof (World.shell): what is stood on has the same hole in it as what is seen
+  shells(N, p) {
+    const ph = this.g.physics; for (const c of [...ph.query(p.x - 2, p.z - 2, p.x + 2, p.z + 2)]) {
+      if (!c.alive || !c.shell || c.keep || gap(of(c), p) > REACH) continue; const P = c.shape.geo.attributes.position.array, S = { sizes: [['position', 3]], pos: { position: 0 }, width: 3, rows: [] }; for (let i = 0; i < P.length; i += 3) S.rows.push(P.slice(i, i + 3));
+      const q = nearest(S, p); if (!q || q.d > REACH * 0.85) continue; const off = Math.max(0, [p.x, p.y, p.z].reduce((s, x, k) => s + (x - q.c[k]) * q.n[k], 0)), { F, L } = this.hole(q.n, off), out = tear(S, [p.x, p.y, p.z].map((x, k) => x - q.n[k] * off), F, L, { plain: true, deep: REACH * 0.8 }); if (!out) continue;
+      this.take(N, c); if (!out.length) continue; const V = new Float32Array(out.length * 3), g = new THREE.BufferGeometry(); out.forEach((r, i) => V.set(r, i * 3)); g.setAttribute('position', new THREE.BufferAttribute(V, 3)); const o = this.g.world.skin(g); if (o) N.put.push(o);
+    }
+  }
+  stone(at) {
+    const n = at.length / 3, key = (x, y, z) => `${Math.round(x * 20)},${Math.round(y * 20)},${Math.round(z * 20)}`, set = new Set(); let cx = 0, cz = 0; for (let i = 0; i < n; i++) { const [x, y, z] = [at[i * 3], at[i * 3 + 1], at[i * 3 + 2]]; cx += x / n; cz += z / n; for (const a of [-0.012, 0.012]) for (const b of [-0.012, 0.012]) for (const e of [-0.012, 0.012]) set.add(key(x + a, y + b, z + e)); }
+    for (const was of this.g.world.culled) {
+      const mesh = was.obj, geo = mesh.geometry; if (!mesh.isMesh || !geo || !geo.userData.lods || geo.userData.cut || !geo.attributes.color || mesh.isInstancedMesh || geo.userData.off || Math.hypot(was.x - cx, was.z - cz) > was.r + 3) continue;
+      const P = bare(geo.attributes.position), list = []; for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i); if (Math.abs(x - cx) > 14 || Math.abs(z - cz) > 14) continue; if (set.has(key(x, P.getY(i), z))) list.push(i); } if (list.length > n * 0.8) return { mesh, was, list };
+    }
+    return null;
+  }
+  rock(rows, most) { const n = rows.length, P = new Float32Array(n * 3), Q = new Float32Array(n * 3), K = new Float32Array(n * 3); rows.forEach((r, i) => { for (let k = 0; k < 3; k++) { P[i * 3 + k] = r[k]; Q[i * 3 + k] = r[3 + k]; K[i * 3 + k] = r[6 + k]; } }); this.bits.push([P, Q, K]); this.chunks += n; }
+  // An earth bank (magazine.js) has a bowl blown in it, down to the roof it lies on at most: what is drawn of it and what is walked on alike
+  slump(N, p) {
+    const W = this.g.world; for (const M of W.mounds || []) {
+      if (p.x < M.box[0] || p.x > M.box[1] || p.z < M.box[2] || p.z > M.box[3]) continue; const y = M.height(p.x, p.z); if (p.y > y + 1.1 || p.y < y - 0.9 || y < W.heightAt(p.x, p.z) + 0.25) continue;
+      const x = p.x - M.x, z = p.z - M.z, D = { x, z, r: 1.9 + 0.3 * noise(this.seed), deep: 0.95 }, was = new Map(), old = (a, b) => { const k = a.toFixed(3) + ',' + b.toFixed(3); if (!was.has(k)) was.set(k, M.height(a, b)); return was.get(k); }, near = []; let piece = null;
+      this.each([p.x - 4, p.x + 4, y - 3, y + 3, p.z - 4, p.z + 4], (mesh, i, b, thing) => { if (thing === M.thing || mesh.geometry.userData.cut.bank && mesh.geometry.userData.cut.bank.includes(i)) piece = { mesh, i }; }); if (!piece) continue;
+      const S = this.corners(piece.mesh, piece.i), { position: o, normal: nrm, color: col, lay } = S.pos, out = [], mid = (a, b) => a.map((q, k) => (q + b[k]) / 2), wide = D.r * 1.55, cutUp = (t, n) => { const xs = t.map((r) => r[o] - p.x), zs = t.map((r) => r[o + 2] - p.z); if (!n || Math.min(...xs) > wide || Math.max(...xs) < -wide || Math.min(...zs) > wide || Math.max(...zs) < -wide) { near.push(t); return; } const [a, b, c] = t, ab = mid(a, b), bc = mid(b, c), ca = mid(c, a); for (const q of [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]) cutUp(q, n - 1); };
+      for (let t = 0; t < S.rows.length; t += 3) { const q = [S.rows[t], S.rows[t + 1], S.rows[t + 2]]; if (Math.hypot(...[0, 2].map((k) => (q[0][o + k] + q[1][o + k] + q[2][o + k]) / 3 - (k ? p.z : p.x))) > wide + 1) { out.push(...q); continue; } cutUp(q, 2); }
+      for (const t of near) for (const r of t) old(r[o], r[o + 2]); const at = (r, a, b) => old(r[o] + a, r[o + 2] + b); for (const t of near) for (const r of t) for (const [a, b] of [[0.06, 0], [-0.06, 0], [0, 0.06], [0, -0.06]]) at(r, a, b);
+      M.dents.push(D); const now = new Map(), to = (a, b) => { const k = a.toFixed(3) + ',' + b.toFixed(3); if (!now.has(k)) now.set(k, M.height(a, b)); return now.get(k) - old(a, b); }, soil = [0.115, 0.074, 0.043];
+      for (const t of near) { const k0 = Math.hypot((t[0][o] + t[1][o] + t[2][o]) / 3 - p.x, (t[0][o + 2] + t[1][o + 2] + t[2][o + 2]) / 3 - p.z) / D.r, dug = k0 < 1.02 + 0.2 * noise(Math.round(t[0][o] * 3) + Math.round(t[0][o + 2] * 3) * 1.7); for (const r of t) { const w = Float32Array.from(r), X = r[o], Z = r[o + 2]; if (r[nrm + 1] > 0.05) { w[o + 1] += to(X, Z); const gx = (to(X + 0.06, Z) - to(X - 0.06, Z)) / 0.12, gz = (to(X, Z + 0.06) - to(X, Z - 0.06)) / 0.12, n = [r[nrm] / r[nrm + 1] - gx, 1, r[nrm + 2] / r[nrm + 1] - gz], l = Math.hypot(...n); for (let k = 0; k < 3; k++) w[nrm + k] = n[k] / l; if (dug) { const q = Math.max(0.35, Math.min(1, 0.35 + Math.hypot(X - p.x, Z - p.z) / D.r * 0.6)); if (col !== undefined) for (let k = 0; k < 3; k++) w[col + k] = soil[k] * q * 2.4; if (lay !== undefined) w[lay] = SOIL; } } out.push(w); } }
+      const T = this.tray(N, piece.mesh, S), C = piece.mesh.geometry.userData.cut; T.rows.push(...out); T.upto.push(T.rows.length); T.size.push(C.size[piece.i]); (T.bank = T.bank || []).push(T.upto.length - 1); this.blank(N, piece.mesh.geometry, piece.i, piece.i ? C.upto[piece.i - 1] : 0, C.upto[piece.i], piece.mesh.geometry.index.array);
+      const cols = M.cols; for (const c of cols) this.take(N, c); M.cols = M.stand(); for (const c of M.cols) N.put.push(this.g.physics.add(c)); N.backs.push(() => { M.dents.splice(M.dents.indexOf(D), 1); M.cols = cols; });
+      for (let i = 0; i < 3; i++) this.g.effects.burst(p.clone().setY(y + 0.3), null, [0x4a3626, 0x5d4732, 0x3a2b1f][i], 12, 5 + i * 2); N.r = Math.max(N.r, D.r + 1);
+    }
+  }
+
   // ---------------- colliders ----------------
   take(N, c) { this.g.physics.remove(c); N.took.push(c); }
-  give(N, c, q) { const o = { type: 'box', kind: c.kind, minX: q[0], maxX: q[1], minY: q[2], maxY: q[3], minZ: q[4], maxZ: q[5] }; if (c.kind === 'fence') o.run = c.run || (c.maxX - c.minX > c.maxZ - c.minZ ? [c.minX, c.maxX] : [c.minZ, c.maxZ]); /* (where its posts stand: wirecut.js) */ if (c.pen) o.pen = c.pen; if (c.surf) o.surf = c.surf; N.put.push(this.g.physics.add(o)); if (c.heap) this.g.physics.heap(o, c.heap); }
+  give(N, c, q, thin = c.thin) { const o = { type: 'box', kind: c.kind, minX: q[0], maxX: q[1], minY: q[2], maxY: q[3], minZ: q[4], maxZ: q[5] }; if (c.kind === 'fence') o.run = c.run || (c.maxX - c.minX > c.maxZ - c.minZ ? [c.minX, c.maxX] : [c.minZ, c.maxZ]); /* (where its posts stand: wirecut.js) */ if (c.pen) o.pen = c.pen; if (c.surf) o.surf = c.surf; if (thin !== undefined) o.thin = thin; N.put.push(this.g.physics.add(o)); if (c.heap) this.g.physics.heap(o, c.heap); }
 
   // ---------------- triangles ----------------
   // is this piece a plain box, square to the world?
@@ -374,17 +537,16 @@ export class Wreckage {
   }
   blank(N, geo, i, from, to, I) { N.edits.push([geo, i, from, I.slice(from, to)]); I.fill(I[from], from, to); geo.index.addUpdateRange(from, to - from); geo.index.needsUpdate = true; geo.userData.cut.dead[i] = 1; hush(geo, i, true); this.g.world.horizon.piece(geo, i, true); }
   tray(N, mesh, S) {
-    const key = mesh.material.uuid + '|' + S.sizes.join(); N.trays = N.trays || new Map(); let T = N.trays.get(key);
+    const c = this.g.world.culled.find((q) => q.obj === mesh), key = mesh.material.uuid + '|' + S.sizes.join() + (c && (c.ship || c.deep) ? `|${c.nook || 0}|${!!c.deep}|${mesh.position.lengthSq() ? mesh.uuid : ''}` : ''); N.trays = N.trays || new Map(); let T = N.trays.get(key);
     if (!T) N.trays.set(key, (T = { mesh, S, rows: [], upto: [], size: [] })); return T;
   }
-  // Something large that is no plain box (a sheet, a pipe, a pitched roof, chain-link): its triangles are cut along the hole's edge.
-  // half: a clean opening of that size instead (wirecut.js)
-  nick(N, mesh, i, p, half = null) {
-    const S = this.corners(mesh, i), o = S.pos.position, r = REACH * 0.85, P = [p.x, p.y, p.z], out = []; let cut = false;
+  // A clean opening instead, of that size (wirecut.js)
+  nick(N, mesh, i, p, half) {
+    const S = this.corners(mesh, i), o = S.pos.position, P = [p.x, p.y, p.z], out = []; let cut = false;
     for (let t = 0; t < S.rows.length; t += 3) {
       let poly = [S.rows[t], S.rows[t + 1], S.rows[t + 2]]; const parts = [];
       for (let a = 0; a < 3 && poly.length; a++) for (const s of [-1, 1]) { // what lies beyond this face of the hole is kept, the rest goes on to the next
-        const at = P[a] + s * (half ? half[a] : r), far = (v) => (v[o + a] - at) * s, keep = [], go = [];
+        const at = P[a] + s * half[a], far = (v) => (v[o + a] - at) * s, keep = [], go = [];
         for (let k = 0; k < poly.length; k++) { const A = poly[k], B = poly[(k + 1) % poly.length], x = far(A), y = far(B); (x > 0 ? keep : go).push(A); if (x > 0 !== y > 0) { const m = x / (x - y), M = A.map((q, n) => q + (B[n] - q) * m); keep.push(M); go.push(M); } }
         if (keep.length > 2) parts.push(keep); poly = go.length > 2 ? go : []; if (!poly.length) break;
       }
@@ -401,8 +563,8 @@ export class Wreckage {
       if (!T.rows.length) continue; const n = T.rows.length, geo = new THREE.BufferGeometry(), was = W.culled.find((c) => c.obj === T.mesh);
       for (const [k, size] of T.S.sizes) { const a = new Float32Array(n * size), o = T.S.pos[k]; for (let i = 0; i < n; i++) for (let q = 0; q < size; q++) a[i * size + q] = T.rows[i][o + q]; geo.setAttribute(k, new THREE.BufferAttribute(a, size)); }
       const ix = n > 65535 ? new Uint32Array(n) : new Uint16Array(n); for (let i = 0; i < n; i++) ix[i] = i; geo.setIndex(new THREE.BufferAttribute(ix, 1)); geo.computeBoundingBox(); geo.computeBoundingSphere();
-      geo.userData.cut = { size: Float32Array.from(T.size), upto: Uint32Array.from(T.upto) };
-      const m = new THREE.Mesh(geo, T.mesh.material), c = geo.boundingSphere; m.castShadow = T.mesh.castShadow; m.receiveShadow = T.mesh.receiveShadow; m.renderOrder = T.mesh.renderOrder; W.scene.add(m); { const e = W.cull(m, c.center.x, c.center.z, c.radius, was ? was.maxDist : null); if (was) Object.assign(e, { side: was.side, sx: was.sx ?? was.x, sz: was.sz ?? was.z }); } N.added.push(m);
+      geo.userData.cut = { size: Float32Array.from(T.size), upto: Uint32Array.from(T.upto) }; if (T.bank) geo.userData.cut.bank = T.bank;
+      const m = new THREE.Mesh(geo, T.mesh.material), c = geo.boundingSphere; m.castShadow = T.mesh.castShadow; m.receiveShadow = T.mesh.receiveShadow; m.renderOrder = T.mesh.renderOrder; W.scene.add(m); { const e = W.cull(m, c.center.x, c.center.z, c.radius, was ? was.maxDist : null); if (was) { Object.assign(e, { side: was.side, sx: was.sx ?? was.x, sz: was.sz ?? was.z }); for (const k of ['deep', 'ship', 'nook', 'inner']) if (was[k]) e[k] = was[k]; for (const a of W.aparts) if (a.list.includes(was)) a.list.push(e); } } N.added.push(m); W.cullTick = 0;
     }
     N.trays = null;
   }
@@ -435,14 +597,14 @@ export class Wreckage {
   }
 
   // ---------------- and back ----------------
-  // blasts near one another belong together: what the later ones did rests on the earlier
+  // blasts near one another belong together: what the later ones did rests on the earlier; so do those far apart that both took something out of one long wall
   keepNote(N) {
-    const near = this.sites.filter((s) => s.some((o) => Math.hypot(o.p.x - N.p.x, o.p.z - N.p.z) < o.r + N.r + 4)), all = near.flat(); N.n = this.count = (this.count || 0) + 1; all.push(N);
+    const took = new Set(N.took), cut = new Set(N.edits.map((e) => e[0])), near = this.sites.filter((s) => s.some((o) => Math.hypot(o.p.x - N.p.x, o.p.z - N.p.z) < o.r + N.r + 4 || o.put.some((c) => took.has(c)) || o.added.some((m) => cut.has(m.geometry)))), all = near.flat(); N.n = this.count = (this.count || 0) + 1; all.push(N);
     this.sites = this.sites.filter((s) => !near.includes(s)); all.sort((a, b) => a.n - b.n); this.sites.push(all);
   }
   undo(N) {
-    const g = this.g, W = g.world, ph = g.physics, hole = !!N.dent; if (N.back) N.back(); if (hole) this.fillIn(N);
-    for (const m of N.added) { const i = W.culled.findIndex((c) => c.obj === m); if (i >= 0) W.culled.splice(i, 1); m.removeFromParent(); m.geometry.dispose(); }
+    const g = this.g, W = g.world, ph = g.physics, hole = !!N.dent; if (N.back) N.back(); for (const f of N.backs.reverse()) f(); if (hole) this.fillIn(N);
+    for (const m of N.added) { const i = W.culled.findIndex((c) => c.obj === m); if (i >= 0) W.culled.splice(i, 1); for (const a of W.aparts) { const k = a.list.findIndex((c) => c.obj === m); if (k >= 0) a.list.splice(k, 1); } m.removeFromParent(); m.geometry.dispose(); }
     for (let k = N.edits.length - 1; k >= 0; k--) { const [geo, i, from, was] = N.edits[k]; geo.index.array.set(was, from); geo.index.addUpdateRange(from, was.length); geo.index.needsUpdate = true; geo.userData.cut.dead[i] = 0; hush(geo, i, false); W.horizon.piece(geo, i, false); }
     for (const c of N.put) ph.remove(c); for (const c of N.took) if (!c.alive && !N.put.includes(c)) ph.add(c);
     for (const T of N.trees) { for (const [e, m] of T.es) { e.m = m; if (e.block) { if (!e.up) e.block.put(e, m); } else { e.mesh.setMatrixAt(e.i, m); e.mesh.instanceMatrix.needsUpdate = true; } } for (const [k, l] of T.leaves) ph.leaves.get(k).push(l); for (const G of W.groves) if (T.es.some(([e]) => e.block && G.entries.includes(e)) && !(W.todo || (W.todo = [])).includes(G)) W.todo.push(G); }

@@ -43,7 +43,7 @@ export function buildRigs(k) {
   // a tube with something solid along it: in one piece if it is level and square, else in steps
   const brace = (g, a, b, r, c, seg = 8) => {
     R.rod(g, c, r, a, b, seg); const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], flat = d.filter((v) => Math.abs(v) > 0.01).length === 1, n = flat ? 1 : Math.ceil(Math.hypot(...d) / 1.4);
-    for (let i = 0; i < n; i++) { const lo = (q) => Math.min(a[q] + d[q] * i / n, a[q] + d[q] * (i + 1) / n) - r * (flat ? 1 : 0.75), hi = (q) => Math.max(a[q] + d[q] * i / n, a[q] + d[q] * (i + 1) / n) + r * (flat ? 1 : 0.75); hard(lo(0), hi(0), lo(1), hi(1), lo(2), hi(2)); }
+    for (let i = 0; i < n; i++) { const lo = (q) => Math.min(a[q] + d[q] * i / n, a[q] + d[q] * (i + 1) / n) - r * (flat ? 1 : 0.75), hi = (q) => Math.max(a[q] + d[q] * i / n, a[q] + d[q] * (i + 1) / n) + r * (flat ? 1 : 0.75); hard(lo(0), hi(0), lo(1), hi(1), lo(2), hi(2), 'metal', { breaks: true }); }
   };
   // rungs from foot to top on the edge they lean against; nx, nz: out from it; back: how far off that edge it stands, on brackets at the heights in grips
   const ladder = (x, z, nx, nz, foot, top, cage, back = 0, grips = []) => {

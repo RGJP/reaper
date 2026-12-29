@@ -120,7 +120,7 @@ export class TacMap {
     // a round thing, rx by ry pixels, lit from the north-west
     const blob = (x, y, rx, ry, c, k) => { for (let j = Math.floor(y - ry - 1); j <= y + ry + 1; j++) for (let i = Math.floor(x - rx - 1); i <= x + rx + 1; i++) { const u = (i + 0.5 - x) / rx, v = (j + 0.5 - y) / ry, d = Math.hypot(u, v), e = c ? 1 - (u + v) * 0.34 : 0; mix(i, j, c ? c[0] * e : 0, c ? c[1] * e : 0, c ? c[2] * e : 0, k * clamp((1 - d) * Math.min(rx, ry) + 0.5, 0, 1)); } };
     this.all();
-    const rocks = [...this.solids].filter((c) => c.type === 'rock'), size = (t) => (t.type === 'dead' ? 1 : t.type === 'pine' ? 1.9 : t.type === 'round' ? 2.3 : 1.2) * (t.s || 1) * q;
+    const rocks = [...this.solids].filter((c) => c.type === 'rock' && !c.shell), size = (t) => (t.type === 'dead' ? 1 : t.type === 'pine' ? 1.9 : t.type === 'round' ? 2.3 : 1.2) * (t.s || 1) * q;
     for (const c of rocks) blob(at((c.minX + c.maxX) / 2) + 1, at((c.minZ + c.maxZ) / 2) + 1, (c.maxX - c.minX) / 2 * q, (c.maxZ - c.minZ) / 2 * q, null, 0.35);
     for (const c of rocks) if (c.maxY > SEA) blob(at((c.minX + c.maxX) / 2), at((c.minZ + c.maxZ) / 2), (c.maxX - c.minX) / 2 * q, (c.maxZ - c.minZ) / 2 * q, c.earth ? [112, 124, 80] : [150, 146, 138], 0.9);
     for (const t of W.trees) { const r = size(t); blob(at(t.x) + r * 0.5, at(t.z) + r * 0.5, r, r, null, 0.34); }

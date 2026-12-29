@@ -338,9 +338,9 @@ export function buildBase(W, p) {
       const w = 18, d = 16, cx = qx * (LANE + 5 + d / 2), cz = R.cz, r = laneRot(qx);
       const f = house(cx, cz, r, w, d, { H: 5.6, door: 10, wall: P.paint('#78807f'), parapet: false, chest: qz < 0, use: 'hangar' });
       // barrel roof on ribs
-      const geo = new THREE.CylinderGeometry(w / 2 + 0.3, w / 2 + 0.3, d + 0.6, 24, 1, true, -Math.PI / 2, Math.PI); geo.rotateX(-Math.PI / 2); geo.scale(1, 0.42, 1);
+      const geo = new THREE.CylinderGeometry(w / 2 + 0.3, w / 2 + 0.3, d + 0.6, 24, 1, true, -Math.PI / 2, Math.PI); geo.rotateX(-Math.PI / 2); geo.scale(1, 0.42, 1); const roof0 = geo.clone(); W.fmesh(f, W.lining(roof0), 0, 6.14, 0, P.paint('#4a5253'));
       W.fmesh({ ...f, y: f.y }, geo, 0, 6.2, 0, P.paint(snow ? '#cfd6da' : '#6b7475'));
-      const end = new THREE.CircleGeometry(w / 2 + 0.2, 20, 0, Math.PI); end.scale(1, 0.42, 1);
+      const end = new THREE.CircleGeometry(w / 2 + 0.2, 20, 0, Math.PI); end.scale(1, 0.42, 1); W.shell(f, [[roof0, 0, 6.2, 0, 0, true], [end, 0, 6.2, d / 2 + 0.2, 0], [end, 0, 6.2, -d / 2 - 0.2, Math.PI]]); for (const s of [-1, 1]) W.fmesh(f, end.clone(), 0, 6.16, s * (d / 2 + 0.17), P.paint('#4a5253'), 0, s > 0 ? Math.PI : 0);
       W.fmesh(f, end.clone(), 0, 6.2, d / 2 + 0.2, P.paint('#69716f')); W.fmesh(f, end, 0, 6.2, -d / 2 - 0.2, P.paint('#69716f'), 0, Math.PI);
       for (const e of [-1, 1]) { W.fbox(f, e * 7.1, 0.2, d / 2 + 0.25, 3.8, 5.3, 0.12, P.paint('#5d6664'), false); for (let i = 0; i < 4; i++) W.fbox(f, e * (5.6 + i), 0.2, d / 2 + 0.33, 0.1, 5.3, 0.06, P.paint('#50595a'), false); }
       if (qz > 0) parked(P.truck(...paints), P.TRUCK, cx + qx * 1, cz + 2.5, laneYaw(qx)); else parked(P.apc(...paints), { w: 2.8, l: 7, h: 2.8 }, cx + qx, cz - 2, laneYaw(qx));
@@ -351,7 +351,7 @@ export function buildBase(W, p) {
       // open-sided vehicle shed
       const w = Math.min(16, R.sz - 2), d = 7.5, cx = qx * (LANE + 3 + d / 2), cz = R.cz;
       for (const a of [-1, 0, 1]) for (const b of [-1, 1]) { box(COL.greyDark, cx + b * (d / 2 - 0.3), -0.3, cz + a * (w / 2 - 0.3), 0.25, b === qx ? 3.6 : 4.3, 0.25); }
-      const roof = new THREE.BoxGeometry(d + 1.2, 0.14, w + 1); roof.rotateZ(qx * -0.09); W.fmesh(f0, roof, cx, 3.85, cz, P.paint(snow ? '#d5dcdf' : '#5f6668'));
+      const roof = new THREE.BoxGeometry(d + 1.2, 0.14, w + 1); roof.rotateZ(qx * -0.09); W.shell(f0, [[roof.clone(), cx, 3.85, cz, 0]]); W.fmesh(f0, roof, cx, 3.85, cz, P.paint(snow ? '#d5dcdf' : '#5f6668'));
       for (let i = 0; i <= 8; i++) { const g = new THREE.BoxGeometry(d + 1.2, 0.08, 0.1); g.rotateZ(qx * -0.09); W.fmesh(f0, g, cx, 3.96, cz - w / 2 + (i / 8) * w, P.paint('#535a5c')); }
       box(COL.concreteDark, cx, -0.3, cz, d + 1.4, 0.34, w + 1, false);
       const n = w > 12 ? 2 : 1;
@@ -442,7 +442,7 @@ export function buildBase(W, p) {
   const shelter = (lx, lz, w, d, h, roofC = snow ? '#d7dde0' : '#5f6668') => {
     const g = grp();
     for (const a of [-1, 1]) for (const b of [-1, 1]) { P.box(g, COL.greyDark, 0.16, h + (a > 0 ? 0.3 : 0), 0.16, a * (w / 2 - 0.2), (h + (a > 0 ? 0.3 : 0)) / 2, b * (d / 2 - 0.2)); round(lx + a * (w / 2 - 0.2), lz + b * (d / 2 - 0.2), 0.12, h); }
-    P.box(g, roofC, w + 0.8, 0.08, d + 0.8, 0, h + 0.2, 0, 0, 0, -0.06);
+    P.box(g, roofC, w + 0.8, 0.08, d + 0.8, 0, h + 0.2, 0, 0, 0, -0.06); W.shell(f0, [[new THREE.BoxGeometry(w + 0.8, 0.08, d + 0.8).rotateZ(-0.06), lx, h + 0.2, lz, 0]]);
     for (let i = -2; i <= 2; i++) P.box(g, '#4d5355', w + 0.6, 0.08, 0.08, 0, h + 0.1, i * d / 5, 0, 0, -0.06);
     put(g, lx, lz);
   };

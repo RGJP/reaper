@@ -1392,6 +1392,18 @@ export class World {
   // (made ready beforehand: only what it is made of is wanted, the shapes themselves are there already)
   noted(g) { g.traverse((o) => { if (o.isMesh) this.part(null, o.material); }); }
   model(f, g, turn = 0) { if (this.isle) { this.noted(g); return; } g.position.set(f.x, f.y, f.z); g.rotation.y = f.rot * Math.PI / 2 + turn; g.updateWorldMatrix(true, true); g.traverse((o) => { if (o.isMesh) this.part(o.geometry.clone().applyMatrix4(o.matrixWorld), o.material); }); }
+  // A curved roof of sheet, and what closes its ends, to be stood on and shot at as it is drawn, with nothing under it: each of `parts` is
+  // [shape, x, y, z, turn, is it the roof], placed as fmesh places it. (wreckage.js cuts the holes in it)
+  shell(f, parts) {
+    const V = [], v = new THREE.Vector3(), q = new THREE.Quaternion(), m = new THREE.Matrix4(); for (const [geo, lx, ly, lz, ry, top] of parts) {
+      const [wx, wz] = rotXZ(lx, lz, f.rot), P = geo.attributes.position, I = geo.index, n = I ? I.count : P.count; m.compose(new THREE.Vector3(f.x + wx, f.y + ly, f.z + wz), q.setFromEuler(new THREE.Euler(0, ry + f.rot * Math.PI / 2, 0, 'YXZ')), new THREE.Vector3(1, 1, 1));
+      const at = (k, d) => { v.fromBufferAttribute(P, I ? I.getX(k) : k).applyMatrix4(m); V.push(v.x, v.y - d, v.z); }; for (let k = 0; k < n; k += 3) { at(k, 0); at(k + 1, 0); at(k + 2, 0); if (top) { at(k, 0.12); at(k + 2, 0.12); at(k + 1, 0.12); } }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(V, 3)); return this.skin(g);
+  }
+  // (the same sheet as it is seen from under it: through a hole in it, wreckage.js)
+  lining(geo) { const g = geo.clone(), I = g.index.array, n = g.attributes.normal.array; for (let i = 0; i < I.length; i += 3) { const t = I[i]; I[i] = I[i + 1]; I[i + 1] = t; } for (let i = 0; i < n.length; i++) n[i] *= -1; return g; }
+  skin(g) { g.computeBoundingBox(); const b = g.boundingBox, c = rockField(g, new THREE.Matrix4(), (b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2, () => -1e9); if (!c) return null; Object.assign(c, { kind: 'static', surf: 'metal', shell: true, shape: { geo: g, m: new THREE.Matrix4() }, round: [] }); this.physics.add(c); return c; }
   fsolid(f, lx, ly, lz, w, h, d, mat) { const [wx, wz] = rotXZ(lx, lz, f.rot), odd = f.rot & 1, W = odd ? d : w, D = odd ? w : d, x = f.x + wx, y = f.y + ly, z = f.z + wz, c = this.physics.add({ type: 'box', minX: x - W / 2, maxX: x + W / 2, minY: y, maxY: y + h, minZ: z - D / 2, maxZ: z + D / 2, kind: 'static' }), p = this.pen && this.pen.get(mat), s = this.surf && this.surf.get(mat); if (p) c.pen = p; if (s) c.surf = s; }
   fmesh(f, geo, lx, ly, lz, mat, rx = 0, ry = 0, rz = 0) {
     if (this.isle) { this.part(null, mat); return; }
@@ -1486,6 +1498,7 @@ export class World {
       const sh = new THREE.Shape();
       sh.moveTo(-d / 2, 0); sh.lineTo(d / 2, 0); sh.lineTo(0, (d / 2) * Math.tan(a)); sh.closePath();
       const gable = new THREE.ExtrudeGeometry(sh, { depth: w - 0.1, bevelEnabled: false });
+      const slope = (s) => { const g = new THREE.BoxGeometry(w + 0.8, 0.2, len); g.rotateX(s * a); return [g, 0, fy + H + 0.3 + rise / 2, s * half / 2, 0]; }; this.shell(f, [slope(-1), slope(1), [gable.clone(), -w / 2 + 0.05, fy + H + 0.22, 0, Math.PI / 2]]).surf = null;
       this.fmesh(f, gable, -w / 2 + 0.05, fy + H + 0.22, 0, wallM, 0, Math.PI / 2, 0);
       if (o.chimney) this.fbox(f, w / 4, fy + H + 0.1, -d / 5, 0.7, rise + 1.3, 0.7, M.stone, false); // (from inside the ceiling's thickness: level with its face, the two flickered through each other)
     }
@@ -1643,7 +1656,7 @@ export class World {
   buildSilo(x, z) {
     const y = this.heightAt(x, z), f = { x, z, y, rot: 0 };
     this.model(f, silo(2.6, 10, this.mats.silo, this.style && this.style.roof ? this.mats[this.style.roof] : this.mats.metalDark));
-    this.physics.add({ type: 'cyl', x, z, r: 2.6, minY: y - 1, maxY: y + 10, kind: 'static' });
+    this.physics.add({ type: 'cyl', x, z, r: 2.6, minY: y - 1, maxY: y + 10, kind: 'static' }); this.shell(f, [[new THREE.CylinderGeometry(0.42, 2.77, 1.6, 18), 0, 10.75, 0, 0]]);
     this.footprints.push({ minX: x - 3, maxX: x + 3, minZ: z - 3, maxZ: z + 3 });
   }
   tower(x, z, o = {}) { return this.tag(() => this.buildTower(x, z, o)); }
@@ -1655,6 +1668,7 @@ export class World {
     const top = Hh + 0.3; (this.covers || (this.covers = [])).push({ minX: x - 2.5, maxX: x + 2.5, minZ: z - 2.5, maxZ: z + 2.5, y0: y + top - 0.2, top: y + top + 2.6 }); // (it does not rain under its roof)
     solid(0, top, -2.33, 4.8, 1.0, 0.14, M.wood); for (const s of [-1, 1]) { solid(s * 2.33, top, 0, 0.14, 1.0, 4.5, M.wood); solid(s * 1.55, top, 2.33, 1.7, 1.0, 0.14, M.wood); }
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) solid(sx * 2.2, top, sz * 2.2, 0.18, 2.5, 0.18, M.wood);
+    this.shell(f, [[new THREE.BoxGeometry(5.5, 0.12, 5.5).rotateX(-0.0726), 0, top + 2.6, 0, 0]]);
     this.model(f, watchtower(Hh, W0.towerDeck)); // (yardworks.js)
     this.ladders.push({ x, z: z + 2.75, nx: 0, nz: 1, rung0: y + 0.38, top: y + top, r: 0.8, minY: y - 0.5, maxY: y + top + 0.3 });
     if (!o.metal) this.chestSpots.push({ pos: new THREE.Vector3(x, y + top, z - 1.2), rot: Math.PI });
