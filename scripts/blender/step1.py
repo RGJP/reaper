@@ -1,0 +1,77 @@
+"""blender --background --factory-startup --python scripts/blender/step1.py -- OUT_FOLDER [head|body|both]"""
+import bpy, sys, os, time, math, numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import man; from shapes import Field
+OUT, WHAT = (sys.argv[sys.argv.index('--') + 1:] + ['both'])[:2]; T = time.time()
+for o in list(bpy.data.objects): bpy.data.objects.remove(o)
+CUT = lambda y: 1.595 + 0.45 * y
+def tint(o, f):
+    n = len(o.data.vertices); v = np.zeros(n * 3, np.float32); o.data.vertices.foreach_get('co', v); a = o.data.attributes.new('tint', 'FLOAT_COLOR', 'POINT'); a.data.foreach_set('color', f(v.reshape(-1, 3)).astype(np.float32).ravel())
+g = lambda p, c, r: np.exp(-(((p - np.array(c)) / np.array(r)) ** 2).sum(1))
+def skin(v):
+    p = v.copy(); p[:, 0] = np.abs(p[:, 0]); c = np.tile(np.array([0.50, 0.285, 0.190]), (len(p), 1)); red = np.zeros(len(p))
+    for q, r, w in (((0.045, -0.075, 1.695), (0.022, 0.03, 0.018), 0.45), ((0, -0.115, 1.692), (0.016, 0.016, 0.012), 0.5), ((0.08, 0.02, 1.705), (0.012, 0.03, 0.04), 0.5), ((0.21, 0, 0.80), (0.06, 0.09, 0.05), 0.3), ((0.215, 0.045, 1.215), (0.03, 0.02, 0.03), 0.3), ((0.1, -0.05, 0.5), (0.04, 0.03, 0.04), 0.3), ((0.032, -0.09, 1.728), (0.02, 0.02, 0.012), 0.35)): red += w * g(p, q, r)
+    c *= (1 - red[:, None] * np.array([0.06, 0.42, 0.42])); lips = g(p, (0, -0.1, 1.6555), (0.021, 0.014, 0.0072)); lips = np.clip(lips * 1.7 - 0.5, 0, 1)[:, None] * (np.abs(p[:, 1:2] + 0.1) < 0.02); c = c * (1 - lips) + np.array([0.36, 0.135, 0.105]) * lips
+    x, y, z = p.T; rough = np.random.default_rng(3).normal(0, 0.0035, len(p))
+    line = np.interp(y, [-0.1, -0.075, -0.052, -0.030, -0.012, -0.006, 0.03, 0.06, 0.11], [1.803, 1.798, 1.776, 1.762, 1.722, 1.738, 1.742, 1.665, 1.652]) + rough
+    hair = np.clip((z - line) / 0.008, 0, 1) * (z > 1.64) * np.random.default_rng(4).uniform(0.75, 1, len(p)); ear = g(p, (0.082, 0.018, 1.707), (0.010, 0.022, 0.036)) > 0.3; hair[ear & (z < 1.738)] = 0
+    jaw = np.interp(y, [-0.12, -0.09, -0.05, 0.0, 0.02], [1.672, 1.672, 1.655, 1.690, 1.62]); st = np.clip((jaw - z) / 0.018, 0, 1) * np.clip((z - 1.585) / 0.02, 0, 1) * np.clip((0.016 - y) / 0.03, 0, 1) * (1 - lips[:, 0]) * np.random.default_rng(5).uniform(0.15, 0.75, len(p))
+    st = np.maximum(st, 0.4 * np.clip(g(p, (0, -0.1, 1.6695), (0.026, 0.02, 0.0055)) * 1.5 - 0.2, 0, 1)); brow = np.zeros(len(p)); u = np.clip((x - 0.010) / 0.042, 0, 1); bz = 1.7440 + 0.0050 * np.sin(u * 2.4); brow = np.clip(1.4 - np.abs(z - bz) / (0.0050 - 0.0026 * u), 0, 1) * np.random.default_rng(6).uniform(0.5, 1, len(p)) * (x > 0.0095) * (x < 0.053) * (y < -0.05) * 0.88
+    m = np.maximum.reduce([hair * 0.9, st, brow])[:, None]; c = c * (1 - m) + np.array([0.030, 0.021, 0.016]) * m; return np.c_[c, np.ones(len(p))]
+def mat(name, col=None, rough=0.5, sss=0.0, bump=None):
+    m = bpy.data.materials.new(name); m.use_nodes = True; n, l = m.node_tree.nodes, m.node_tree.links; b = n['Principled BSDF']; b.inputs['Roughness'].default_value = rough; b.inputs['Specular IOR Level'].default_value = 0.4
+    if col: b.inputs['Base Color'].default_value = (*col, 1)
+    else:
+        a = n.new('ShaderNodeAttribute'); a.attribute_name = 'tint'; no = n.new('ShaderNodeTexNoise'); no.inputs['Scale'].default_value = 60; no.inputs['Detail'].default_value = 6; r = n.new('ShaderNodeMapRange'); r.inputs['To Min'].default_value = 0.84; r.inputs['To Max'].default_value = 1.16
+        x = n.new('ShaderNodeVectorMath'); x.operation = 'SCALE'; co = n.new('ShaderNodeTexCoord'); l.new(co.outputs['Object'], no.inputs['Vector']); l.new(no.outputs['Fac'], r.inputs['Value']); l.new(a.outputs['Color'], x.inputs[0]); l.new(r.outputs['Result'], x.inputs['Scale']); l.new(x.outputs[0], b.inputs['Base Color'])
+    if sss: b.inputs['Subsurface Weight'].default_value = sss; b.inputs['Subsurface Radius'].default_value = (1, 0.35, 0.2); b.inputs['Subsurface Scale'].default_value = 0.004
+    if bump:
+        co = n.new('ShaderNodeTexCoord'); v = n.new('ShaderNodeTexNoise'); v.inputs['Scale'].default_value = bump[0]; v.inputs['Detail'].default_value = 4; u = n.new('ShaderNodeBump'); u.inputs['Strength'].default_value = bump[1]; u.inputs['Distance'].default_value = 0.001; l.new(co.outputs['Object'], v.inputs['Vector']); l.new(v.outputs['Fac'], u.inputs['Height']); l.new(u.outputs['Normal'], b.inputs['Normal'])
+    return m
+SKIN, CLOTH = mat('skin', None, 0.52, 0.12, (900, 0.35)), mat('shorts', (0.035, 0.037, 0.04), 0.85, 0, (1500, 0.6))
+B = Field((0, -0.22, -0.01), (0.32, 0.19, 1.70), 0.0022); man.head(B); man.body(B); man.neck(B)
+# where the neck runs into the shoulders the head's finer grid needs the shoulders too
+HB = Field((0, -0.14, 1.52), (0.17, 0.13, 1.86), 0.0012); man.head(HB); man.body(HB); man.neck(HB); H = HB
+def keep(F, up): c = CUT(F.ax[1][None, :, None]) - F.ax[2][None, None, :]; return np.maximum(F.d, c / 1.1 if up else -c / 1.1 - 0.0030)
+hd, bd = H.mesh('head', keep(H, True)), B.mesh('body', keep(B, False))
+import bmesh
+for o in (hd, bd): # the lids where the two were cut are inside him: taken out
+    bm = bmesh.new(); bm.from_mesh(o.data); bm.normal_update(); L = []
+    for f in bm.faces:
+        m = f.calc_center_median()
+        if abs(m.x) < 0.10 and abs(m.z - CUT(m.y)) < (0.0012 if o is hd else 0.0060) and abs(f.normal.y * -0.41 + f.normal.z * 0.912) > 0.97: L.append(f)
+    bmesh.ops.delete(bm, geom=L, context='FACES'); bm.to_mesh(o.data); bm.free(); o.data.shade_smooth(); o.data.materials.append(SKIN); tint(o, skin)
+X, Y, Z = B.ax[0][:, None, None], B.ax[1][None, :, None], B.ax[2][None, None, :]; S = Field((0, -0.22, -0.01), (0.32, 0.19, 1.70), 0.0022); man.trunk(S); man.leg(S)
+from shapes import cap, ell, muscle
+S.put(ell((0, -0.050, 0.930), (0.070, 0.062, 0.075)), 0.05); S.put(ell((0, 0.020, 0.900), (0.075, 0.075, 0.060)), 0.05)
+sh = np.maximum(np.maximum(S.d - 0.0045 - 0.002 * np.exp(-((Z - 1.045) / 0.012) ** 2), Z - 1.062), 0.735 - Z + 0.03 * X); so = S.mesh('shorts', sh); so.data.materials.append(CLOTH)
+for s in (1, -1):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=32, radius=man.BALL, location=(s * man.EYE[0], man.EYE[1], man.EYE[2]), rotation=(math.pi / 2, 0, 0)); e = bpy.context.object; bpy.ops.object.shade_smooth(); m = mat('eye', None, 0.08); e.data.materials.append(m)
+    def eye(v): r = np.hypot(v[:, 0], v[:, 1]) + (v[:, 2] < 0) * 9; c = np.where((r < 0.0021)[:, None], 0.004, np.where((r < 0.0056)[:, None], np.array([0.085, 0.060, 0.035]), np.array([0.52, 0.47, 0.44]))); return np.c_[c, np.ones(len(v))]
+    tint(e, eye)
+print('triangles', sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in (hd, bd)), 'built in', round(time.time() - T, 1))
+# ---------------- the pictures ----------------
+sc = bpy.context.scene; sc.render.engine = 'BLENDER_EEVEE'; sc.eevee.taa_render_samples = 12; sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Medium High Contrast'
+w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (0.20, 0.215, 0.23, 1); w.node_tree.nodes['Background'].inputs[1].default_value = 0.8
+def lamp(at, to, e, size, col=(1, 1, 1)):
+    from mathutils import Vector; L = bpy.data.lights.new('l', 'AREA'); L.energy = e; L.size = size; L.color = col; o = bpy.data.objects.new('l', L); o.location = at; o.rotation_euler = (Vector(to) - Vector(at)).to_track_quat('-Z', 'Y').to_euler(); sc.collection.objects.link(o)
+lamp((-2.2, -2.6, 3.0), (0, 0, 1.2), 130, 1.0, (1, 0.95, 0.88)); lamp((2.8, -1.4, 1.8), (0, 0, 1.1), 35, 1.8, (0.85, 0.92, 1)); lamp((1.4, 2.8, 2.8), (0, 0, 1.3), 120, 0.9); lamp((-2.4, 2.2, 2.0), (0, 0, 1.1), 60, 1.0)
+root = bpy.data.objects.new('man', None); sc.collection.objects.link(root)
+for o in list(sc.objects):
+    if o.type == 'MESH': o.parent = root
+bpy.ops.mesh.primitive_plane_add(size=30); f = bpy.context.object; f.data.materials.append(mat('floor', (0.16, 0.165, 0.17), 0.9))
+c = bpy.data.cameras.new('c'); cam = bpy.data.objects.new('c', c); sc.collection.objects.link(cam); sc.camera = cam
+def shot(name, turn, z, dist, lens, W, Hh):
+    root.rotation_euler.z = math.radians(turn); cam.location = (0, -dist, z); cam.rotation_euler = (math.pi / 2, 0, 0); c.lens = lens; sc.render.resolution_x, sc.render.resolution_y = W, Hh; sc.render.filepath = os.path.join(OUT, name + '.png'); bpy.ops.render.render(write_still=True)
+if WHAT != 'head':
+    for n, t in (('b0', 0), ('b1', 40), ('b2', 90), ('b3', 180)): shot(n, t, 0.93, 6.0, 100, 460, 1000)
+if WHAT != 'body':
+    for n, t in (('h0', 0), ('h1', 38), ('h2', 90)): shot(n, t, 1.70, 1.5, 135, 620, 760)
+def sheet(out, names):
+    ims = []
+    for n in names:
+        i = bpy.data.images.load(os.path.join(OUT, n + '.png')); a = np.empty(len(i.pixels), np.float32); i.pixels.foreach_get(a); ims.append(a.reshape(i.size[1], i.size[0], 4))
+    a = np.concatenate(ims, 1); i = bpy.data.images.new(out, a.shape[1], a.shape[0]); i.pixels.foreach_set(a.ravel()); i.filepath_raw = os.path.join(OUT, out + '.png'); i.file_format = 'PNG'; i.save()
+if WHAT != 'head': sheet('body', ['b0', 'b1', 'b2', 'b3'])
+if WHAT != 'body': sheet('head', ['h0', 'h1', 'h2'])
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, 'step1.blend')); print('done', round(time.time() - T, 1))
