@@ -197,7 +197,7 @@ export function buildBase(W, p) {
   const bags = (lx, lz, len, yaw = 0, rows = 4) => { put(P.sandbags(len, rows), lx, lz, yaw); const t = odd(yaw); solid(lx, lz, t ? 0.5 : len, rows * 0.23 + 0.08, t ? len : 0.5).surf = 'cloth'; };
   const house = (lx, lz, rot, w, d, o = {}) => {
     const f = W.house(p.x + lx, p.z + lz, rot, w, d, { wall: wallMat, roof: roofMat, flat: true, base: true, ...o });
-    W.houses[W.houses.length - 1].poi = p;
+    W.houses[W.houses.length - 1].poi = p; if (o.bare) return f; // (nothing of it is seen but its doorway: magazine.js)
     const h = o.H || 3.3, top = f.y + 0.2 + h + 0.5;
     const fr = { ...f, y: top };
     // (the parapet proud of the roof slab and its fascia, never level with them: level faces flicker)

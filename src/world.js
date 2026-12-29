@@ -1465,10 +1465,10 @@ export class World {
     const deep = this._floor != null ? 0.04 : 1.6; this.fbox(f, 0, -deep, 0, w + 0.32, deep + 0.2, d + 0.32, M.stone); // (down into the ground; on a steel deck, a sill)
     this._wall = { y: f.y + fy, H }; // (while its walls go up: they weather from the ground and from the eaves)
     const seg = (w - door) / 2, mid = w / 2 - seg / 2; // the wall either side of the door
-    const front = o.front ? o.front : w > 8 && seg > 1.9 ? [Math.max(w / 4, door / 2 + 0.85)] : [];
-    this.wall(f, true, 0, fy, -d / 2 + t / 2, w, H, t, wallM, o.blind ? [] : [0]); // (blind: no window at the back)
+    const front = o.bare ? [] : o.front ? o.front : w > 8 && seg > 1.9 ? [Math.max(w / 4, door / 2 + 0.85)] : [];
+    this.wall(f, true, 0, fy, -d / 2 + t / 2, w, H, t, wallM, o.blind || o.bare ? [] : [0]); // (blind: no window at the back)
     for (const s of [-1, 1]) {
-      this.wall(f, false, s * (w / 2 - t / 2), fy, 0, d - 2 * t, H, t, wallM, [0]);
+      this.wall(f, false, s * (w / 2 - t / 2), fy, 0, d - 2 * t, H, t, wallM, o.bare ? [] : [0]);
       this.wall(f, true, s * mid, fy, d / 2 - t / 2, seg, H, t, wallM, front.map((c) => s * (c - mid)));
     }
     const lintel = o.door > 3 ? H - 0.9 : Math.min(2.5, H - 0.4);
@@ -1503,7 +1503,7 @@ export class World {
     // how it is built and all that is fixed to it (facade.js)
     const is = (...n) => n.some((k) => wallM === M[k]);
     this._fine = true; // (small things: only drawn from near enough to be made out)
-    dressHouse(this, f, { w, d, H, door, lintel, front, flat, blind: o.blind, pitch: o.pitch || 0.55, wallM, roofM, hangar: o.use === 'hangar',
+    if (!o.bare) dressHouse(this, f, { w, d, H, door, lintel, front, flat, blind: o.blind, pitch: o.pitch || 0.55, wallM, roofM, hangar: o.use === 'hangar',
       kind: is('barn') ? 'barn' : is('metal') || (o.base && wallM.userData.lay === LAY.corrugated) ? 'shed' : o.base ? 'base' : is('adobe', 'adobeRed', 'adobeLight') ? 'adobe' : is('wallLog') ? 'log' : is('bogWood', 'bogWood2') ? 'board' : 'home' });
     this._wall = null; this._fine = false;
     // interior: furnished for what the building is used for, once everything round it is built
@@ -2040,6 +2040,14 @@ export class World {
       if (!this.isClear(x, z, 1) || this.coastWas(x, z) < 6) continue;
       if (this.physics.blockedAt(x, z, this.heightAt(x, z), 1.2)) continue;
       this.chestSpots.push({ pos: new THREE.Vector3(x, this.heightAt(x, z), z), rot: (rng() * 4 | 0) * Math.PI / 2 }); n++;
+    }
+    // ...and out in the wild, on every land there is: off the roads, well away from the bases and from each other. (Dice of their own: nothing else is moved by them.)
+    const dice = mulberry32(60611), nor = new THREE.Vector3(); tries = 0; n = 0;
+    while (n < 28 && tries++ < 9000) {
+      const x = (dice() - 0.5) * 2 * (HALF - 40), z = (dice() - 0.5) * 2 * (HALF - 40), rot = dice() * Math.PI * 2, y = this.heightAt(x, z);
+      if (this.coastWas(x, z) < 14 || y < SEA + 1 || this.inWater(x, z, y) || !this.isClear(x, z, 1.5) || this.pathDist(x, z) < 12 || this.normalAt(x, z, nor).y < 0.955 || this.friendly(x, z, 60)) continue;
+      if (this.pois.some((p) => Math.hypot(p.x - x, p.z - z) < (p.half || p.r || 20) + 55) || this.chestSpots.some((c) => Math.hypot(c.pos.x - x, c.pos.z - z) < 115) || this.physics.blockedAt(x, z, y, 1.2)) continue;
+      this.chestSpots.push({ pos: new THREE.Vector3(x, y, z), rot, sure: true, wild: true }); n++;
     }
   }
 

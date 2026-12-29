@@ -122,7 +122,7 @@ export class TacMap {
     this.all();
     const rocks = [...this.solids].filter((c) => c.type === 'rock'), size = (t) => (t.type === 'dead' ? 1 : t.type === 'pine' ? 1.9 : t.type === 'round' ? 2.3 : 1.2) * (t.s || 1) * q;
     for (const c of rocks) blob(at((c.minX + c.maxX) / 2) + 1, at((c.minZ + c.maxZ) / 2) + 1, (c.maxX - c.minX) / 2 * q, (c.maxZ - c.minZ) / 2 * q, null, 0.35);
-    for (const c of rocks) if (c.maxY > SEA) blob(at((c.minX + c.maxX) / 2), at((c.minZ + c.maxZ) / 2), (c.maxX - c.minX) / 2 * q, (c.maxZ - c.minZ) / 2 * q, [150, 146, 138], 0.9);
+    for (const c of rocks) if (c.maxY > SEA) blob(at((c.minX + c.maxX) / 2), at((c.minZ + c.maxZ) / 2), (c.maxX - c.minX) / 2 * q, (c.maxZ - c.minZ) / 2 * q, c.earth ? [112, 124, 80] : [150, 146, 138], 0.9);
     for (const t of W.trees) { const r = size(t); blob(at(t.x) + r * 0.5, at(t.z) + r * 0.5, r, r, null, 0.34); }
     for (const t of W.trees) { const r = size(t), c = t.folCol; blob(at(t.x), at(t.z), r, r, c && c.isColor ? [srgb(c.r) * 0.86, srgb(c.g) * 0.86, srgb(c.b) * 0.86] : [104, 112, 70], 0.88); }
   }

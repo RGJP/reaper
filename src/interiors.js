@@ -788,7 +788,7 @@ export class Interiors {
       const B = worldBox(R);
       for (const k of this.keep) if ((k.y === undefined || Math.abs(k.y - floor) < 2.5) && k.x + k.r > B.minX && k.x - k.r < B.maxX && k.z + k.r > B.minZ && k.z - k.r < B.maxZ) return false;
       for (const c of W.physics.query(B.minX, B.minZ, B.maxX, B.maxZ)) {
-        if (!c.alive || c.maxY <= floor + 0.05 || c.minY >= floor + Math.max(h, 1.0)) continue;
+        if (!c.alive || c.earth || c.maxY <= floor + 0.05 || c.minY >= floor + Math.max(h, 1.0)) continue;
         if (c.minX < B.maxX - 0.02 && c.maxX > B.minX + 0.02 && c.minZ < B.maxZ - 0.02 && c.maxZ > B.minZ + 0.02) return false;
       }
       return true;
