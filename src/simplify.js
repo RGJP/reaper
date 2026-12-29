@@ -7,7 +7,8 @@ export const ready = S.ready;
 // vertex, and where it differs between two at the same place the join there must stay
 // keep: which corners stay as they are in every version closer than `keepTo` (a 2: than twice that) (a face: its beard and glasses lie so close upon it that
 // the least straying of either lets the skin through)
-export function simplify({ index, pos, others, joins, errs, keep = null, keepTo = 0 }) {
+// loose: from this error on the joins may go too (seams of a picture, too far off to be seen)
+export function simplify({ index, pos, others, joins, errs, keep = null, keepTo = 0, loose = Infinity }) {
   const n = pos.length / 3, w = others.flatMap(([, k, c]) => new Array(k).fill(c)), W = w.length, att = new Float32Array(n * W), lock = new Uint8Array(n);
   let o = 0; for (const [a, k] of others) { for (let i = 0; i < n; i++) for (let j = 0; j < k; j++) att[i * W + o + j] = a[i * k + j]; o += k; }
   if (joins.length) {
@@ -18,7 +19,7 @@ export function simplify({ index, pos, others, joins, errs, keep = null, keepTo 
   const firm = (e) => (keep && e < keepTo * 2 ? lock.map((v, i) => (keep[i] && e < keepTo * keep[i] ? 1 : v)) : lock), out = []; let last = index.length;
   for (const e of errs) { // from the whole shape, or one that strays so little that next to nothing comes off its own allowance (from the one just before, far more would be kept)
     let from = index, was = 0; for (const [q, l] of out) if (q <= e * 0.3) { from = l; was = q; }
-    const [ix] = S.simplifyWithAttributes(from, pos, 3, att, W, w.map((k) => k * e), firm(e), 0, e - was, ['ErrorAbsolute', 'Prune', 'Permissive']);
+    const [ix] = S.simplifyWithAttributes(from, pos, 3, att, W, w.map((k) => k * e), e >= loose ? new Uint8Array(n) : firm(e), 0, e - was, ['ErrorAbsolute', 'Prune', 'Permissive']);
     if (!ix.length || ix.length > last * 0.85) continue; // (not worth its place)
     out.push([e, ix]); last = ix.length;
   }

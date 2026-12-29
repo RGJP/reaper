@@ -5,6 +5,7 @@
 # installed packages and build output: recreated by npm ci / npm run build (the deploy does both)
 node_modules/
 dist/
+__pycache__/
 
 # local-only files, not part of the game
 PlayTheGame.cmd

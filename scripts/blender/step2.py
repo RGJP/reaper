@@ -25,6 +25,8 @@ HARD = S('hard', 'grain', 0.46, box=True, depth=0.00008, var=0.35, worn=(0.075, 
 BLACKRUBBER = S('blackrubber', 'grain', 0.58, box=True, depth=0.00008, var=0.3, dusty=0.30, dust=(0.120, 0.100, 0.078))      # cables, frames, straps: too thin for worn edges
 for k in ('head', 'body'): D.objects[k].data.materials.clear(); D.objects[k].data.materials.append(SKIN)
 D.objects.remove(D.objects['shorts'])
+if SUIT == 'camoblack':      # (under a balaclava: no beard to push through it)
+    me = D.objects['head'].data; q = np.zeros(len(me.vertices) * 3, np.float32); me.attributes['beard'].data.foreach_get('vector', q); me.vertices.foreach_set('co', (co(me) - q.reshape(-1, 3)).ravel()); me.update()
 def calm(name, rest, v, f):
     # small lumps are ironed out and broad folds stay: nearly flat on chest, back and thighs, a little livelier where a limb bends
     e = np.unique(np.sort(np.array([(p[i], p[(i + 1) % len(p)]) for p in f for i in range(len(p))]), 1), axis=0); deg = np.bincount(e.ravel(), minlength=len(v))[:, None]; d = (v - rest).astype(np.float64); keep = {}
@@ -58,9 +60,9 @@ for n in ('boots_0', 'boots_1', 'boots_2', 'pads_0', 'gloves_0', 'cuffs_0'):
 print('dressed', round(time.time() - T, 1))
 def model(name, v, f, c, stuff):
     me = D.meshes.new(name); me.vertices.add(len(v)); me.vertices.foreach_set('co', v.ravel()); me.loops.add(f.size); me.loops.foreach_set('vertex_index', f.ravel()); me.polygons.add(len(f)); me.polygons.foreach_set('loop_start', np.arange(0, f.size, 3, dtype=np.int32)); me.update(); me.validate(); me.shade_smooth(); ob = D.objects.new(name, me); sc.collection.objects.link(ob); ob.parent = root; me.materials.append(NYLON if stuff == 'cloth' and name not in ('mask', 'bungee') else BLACKRUBBER if stuff in ('rubber', 'leather') and name == 'dark' else MAT[stuff]); tint(ob, c, gear.sew(name, v), stuff); ob.visible_shadow = stuff not in ('clear', 'edge')
-for p in sorted(p for g in gear.WEARS[SUIT] for p in glob.glob(os.path.join(OUT, f'gear_{g}_[0-9][0-9].npz'))): q = np.load(p); model(str(q['key']), q['v'], q['f'], gear.tone(str(q['key']), q['v']), str(q['stuff']))
+for p in sorted(p for g in gear.WEARS[SUIT] for p in glob.glob(os.path.join(OUT, f'gear_{g}_[0-9][0-9].npz'))): q = np.load(p); model(str(q['key']), q['v'], q['f'], gear.tone(str(q['key']), q['v']), str(q['stuff'])); sc.collection.objects[-1]['group'] = os.path.basename(p)[5:-7]
 # of the man himself only what shows is kept
-bd = D.objects['body']; k = man.arm_local(co(bd.data)); X = np.abs(co(bd.data)[:, 0]); keep = (X > 0.24) & (k[:, 2] < 1.10) & (k[:, 2] > 0.955); bm = bmesh.new(); bm.from_mesh(bd.data); bm.verts.ensure_lookup_table(); bmesh.ops.delete(bm, geom=[bm.verts[int(i)] for i in np.nonzero(~keep)[0]], context='VERTS'); bm.to_mesh(bd.data); bm.free()
+bd = D.objects['body']; k = man.arm_local(co(bd.data)); X = np.abs(co(bd.data)[:, 0]); keep = (X > 0.24) & (k[:, 2] < 1.10) & (k[:, 2] > 0.955); bm = bmesh.new(); bm.from_mesh(bd.data); bm.verts.ensure_lookup_table(); bmesh.ops.delete(bm, geom=[bm.verts[int(i)] for i in np.nonzero(~keep)[0]], context='VERTS'); bm.to_mesh(bd.data); bm.free(); bd.data.materials.clear(); bd.data.materials.append(LEATHER); tint(bd, kit.plain((0.150, 0.112, 0.070), len(bd.data.vertices)), None, 'leather')      # (his gloves reach up under the cuffs)
 count = {o.name: sum(len(p.vertices) - 2 for p in o.data.polygons) for o in sc.objects if o.type == 'MESH'}; print('triangles', sum(count.values()), count, 'built in', round(time.time() - T, 1))
 cam = sc.camera; c = cam.data; sc.eevee.taa_render_samples = 40
 # light like an overcast morning: a broad key, soft fill, an edge from behind

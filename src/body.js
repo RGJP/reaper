@@ -66,6 +66,8 @@ const SKIN = 90, LENS = 91;
 const mats = {};
 // 1 while the thermal sight is on: every body renders white-hot
 export const HEAT = { value: 0 };
+// 1 through night glasses: dyed black cloth throws back a good deal of the near infrared they see by, so it is far from black in them
+export const NEAR = { value: 0 };
 // How cold a body has gone, 0 to 1 (main.js: ten seconds from warm to as cold as the ground). All men share one material, so it travels
 // in the one thing each is drawn with of his own: a place in his bind matrix that is otherwise always nought.
 export const chill = (skin, cold) => { skin.bindMatrix.elements[3] = cold; };
@@ -345,6 +347,12 @@ function operator(o) {
   putPart(S, 'straps', C.chin, nylon); putPart(S, 'sliders', C.hard, hard, { hard: true });
   return joined(S);
 }
+
+// What the soldiers from Blender (operator.js) still have from here: their hands, made to the grip of a gun, and the diving kit
+export function operatorHands(glove) { const S = new Sculpt(); for (const n of ['R', 'L']) { putPart(S, 'glove' + n, glove, LAY.leather + 1); putPart(S, 'gauntlet' + n, glove, LAY.leather + 1); } return joined(S); }
+export function operatorBeret(color) { const S = new Sculpt(); S.of = {}; S.baked = []; beret(S, color, AT.head[1], AT.head[2], true); return joined(S); }
+function beret(S, color, H, Hz, fine) { S.loft([[0, H + 0.23, Hz + 0.004, 0.088, 0.112, 'head', '#1d1a18'], [0, H + 0.25, Hz + 0.004, 0.092, 0.115, 'head', color], [0.02, H + 0.283, Hz + 0.01, 0.112, 0.125, 'head', color, 0, { dy: (c, t) => t * -0.022 }], [0.03, H + 0.315, Hz + 0.012, 0.088, 0.1, 'head', color, 0, { dy: (c, t) => t * -0.028 }], [0.03, H + 0.328, Hz + 0.012, 0.02, 0.02, 'head', color]], { seg: fine ? 16 : 8, cap0: false }); }
+export function operatorScuba() { const S = new Sculpt(); S.of = {}; S.baked = []; scuba(S, { H: AT.head[1], Hz: AT.head[2], fine: true }); return joined(S); }
 
 // His hands and forearms as he sees them himself (viewmodel.js), in the same stuff and colours: each hand with what it grips at the
 // origin; the arms with the wrist there and the elbow up the y axis, 0.33 away, the back of the hand towards +x.
@@ -662,7 +670,7 @@ export function buildSoldier(o, fine = true) {
     for (const s of [-1, 1]) { S.add(new THREE.CylinderGeometry(0.04, 0.034, 0.035, fine ? 10 : 6), '#2a2c27', 'head', { m: new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(s * 0.098, H + 0.18, Hz + 0.012) }); }
     S.bar([-0.1, H + 0.2, Hz + 0.012], [-0.07, H + 0.325, Hz + 0.012], 0.009, 0.009, '#1f211f', 'head', { seg: 4 }); S.bar([0.1, H + 0.2, Hz + 0.012], [0.07, H + 0.325, Hz + 0.012], 0.009, 0.009, '#1f211f', 'head', { seg: 4 }); S.bar([-0.07, H + 0.325, Hz + 0.012], [0.07, H + 0.325, Hz + 0.012], 0.009, 0.009, '#1f211f', 'head', { seg: 4 });
   } else if (o.beret) {
-    S.loft([[0, H + 0.23, Hz + 0.004, 0.088, 0.112, 'head', '#1d1a18'], [0, H + 0.25, Hz + 0.004, 0.092, 0.115, 'head', o.beret], [0.02, H + 0.283, Hz + 0.01, 0.112, 0.125, 'head', o.beret, 0, { dy: (c, t) => t * -0.022 }], [0.03, H + 0.315, Hz + 0.012, 0.088, 0.1, 'head', o.beret, 0, { dy: (c, t) => t * -0.028 }], [0.03, H + 0.328, Hz + 0.012, 0.02, 0.02, 'head', o.beret]], { seg: fine ? 16 : 8, cap0: false });
+    beret(S, o.beret, H, Hz, fine);
     if (fine) S.chunk(0.03, 0.034, 0.008, -0.04, H + 0.272, Hz - 0.112, '#b79a4a', 'head', { ry: 0.3 });
   }
   if (!oper) {

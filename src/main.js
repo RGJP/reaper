@@ -13,7 +13,7 @@ import { glow, glintMat, LIGHT_MATS } from './lamps.js';
 import * as THREE from 'three';
 import { DIRECT, SHINE } from './look.js';
 import { Helicopter } from './heli.js';
-import { HEAT, chill } from './body.js';
+import { HEAT, NEAR, chill } from './body.js';
 import { ISLAND, mulberry32, lerp, clamp, damp, smoothstep } from './util.js';
 import { World, HALF, glassU } from './world.js';
 import { Underwater } from './underwater.js';
@@ -36,6 +36,7 @@ import * as WEAPONS_MOD from './weapons.js';
 import { roomU } from './rooms.js';
 import { Post } from './post.js';
 import { loadSoldier } from './sculpted.js';
+import { loadOperators } from './operator.js';
 import { COLD, RIME, loadSky, loadSurfaces } from './surface.js';
 import { Friendlies } from './bandit.js';
 import { Raid } from './raid.js';
@@ -305,7 +306,7 @@ class Game {
   // Build everything a piece at a time, so the loading screen can show how far along it is.
   async boot() {
     const pace = new Pace(), coming = openIsle(import.meta.env.BASE_URL); // (the island first: nothing can be begun without it)
-    const men = loadSoldier(import.meta.env.BASE_URL); // (what his own side look like: the player is made of it)
+    const men = Promise.all([loadSoldier(import.meta.env.BASE_URL), loadOperators(import.meta.env.BASE_URL)]); // (what his own side look like: the player is made of it)
     await pace.step('start', 'Charting the island');
     this.save = loadSave(); // (the island is the same for everybody; who and what is on it goes by the campaign's own dice)
     this.rng = mulberry32(ISLAND);
@@ -573,7 +574,7 @@ class Game {
     // white-hot, see body.js) stand out against it; the snow weight where the player is sets how far
     if (fresh) { this.thSnow = this.snowHere(); this.darkNow = this.darkHere(); this.nvGain = this.nvWant(); } this.opticLight();
     this.post.look(mode); this.postT = 0;
-    HEAT.value = th ? 1 : 0;
+    HEAT.value = th ? 1 : 0; NEAR.value = mode === 'nvg' ? 1 : 0;
     for (const m of LIGHT_MATS) m.visible = !th; this.windowsLit();
     if (this.world.skyUniforms) this.world.skyUniforms.uThermal.value = th ? 1 : 0;
     const el = document.getElementById('nvg'); el.classList.toggle('on', mode !== 'off'); el.classList.toggle('thermal', th);

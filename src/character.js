@@ -9,6 +9,7 @@ import * as Chores from './chores.js';
 import { hasPart, sculpted, slim } from './sculpted.js';
 import { PISTOL_WRIST, TUBE_GRIP } from './guns.js';
 import { outOf } from './nearwalls.js';
+import { operatorLook } from './operator.js';
 import { BONES, UPPER, LOWER, WRIST, HAND_SIZE, bindMatrices, buildSoldier, gripHand, liftFinger, openHand, soldierMaterial } from './body.js';
 
 // leg bones: thigh, shin down to the ankle, the ankle's height over the sole, and the ball of the foot ahead of it
@@ -54,7 +55,7 @@ export const DIVER_OUTFIT = { ...PLAYER_OUTFIT, key: 'diver', dive: true, scarf:
 // Soldiers of one kind share their two meshes (close up and far away).
 const bodies = new Map();
 function bodyOf(o) {
-  let b = bodies.get(o.key);
+  let b = bodies.get(o.key) || operatorLook(o); if (b) return b;
   if (!b && o.military && sculpted()) { const g = slim(withLods(buildSoldier(o), [0.0011, 0.0016, 0.0022, 0.0032, 0.0045, 0.0065, 0.0095, 0.014, 0.03, 0.055], false, o.key === 'operator')); bodies.set(o.key, (b = { full: g, core: g, mat: soldierMaterial('multicam') })); }
   if (!b) bodies.set(o.key, (b = { full: withLods(buildSoldier(o, true), [0.0025, 0.004, 0.0065, 0.01, 0.016, 0.03], false, true), core: withLods(buildSoldier(o, false), [0.02, 0.05], false, true), mat: soldierMaterial(o.military ? 'multicam' : 'grey') }));
   return b;
@@ -76,11 +77,11 @@ export class CharacterModel {
     s.bind(new THREE.Skeleton(bones, bindMatrices()), I);
     s.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.6); s.userData.round = 1; if (this.look.full.userData.keep) s.userData.care = 1.45; // (the ones made in clay are looked at closely)
     s.castShadow = s.receiveShadow = true;
-    root.add(s);
+    root.add(s); this.cut();
     this.detailOn = true;
     // what the right hand holds sits in the fist
     this.handR = new THREE.Group(); this.handR.position.copy(WRISTS[1]).negate(); this.ha[1].add(this.handR);
-    if (o.military && !o.noHeal && hasPart('gripR')) { const m = (this.grip = new THREE.Mesh(gripHand(), this.look.mat)); m.castShadow = m.receiveShadow = true; m.visible = false; root.add(m); }
+    if (o.military && !o.noHeal && hasPart('gripR')) { const m = (this.grip = new THREE.Mesh(gripHand(), soldierMaterial('multicam'))); m.castShadow = m.receiveShadow = true; m.visible = false; root.add(m); }
     this.weaponMount = new THREE.Group(); this.weaponMount.position.set(0.14, 0.4, -0.45); this.torso.add(this.weaponMount);
     this.heal = o.military && !o.noHeal ? new HealAnim(this) : null; // only the player is ever seen healing
     this.phase = 0; this.step = 0; this.lowT = 0; this.clock = Math.random() * 9;
@@ -92,7 +93,13 @@ export class CharacterModel {
   // Change into another outfit: the same bones and cloth, another shape on them.
   wear(o) {
     const L = bodyOf(o); if (L === this.look) return false;
-    this.look = L; this.skin.geometry = this.detailOn ? L.full : L.core; return true;
+    this.look = L; this.skin.geometry = this.detailOn ? L.full : L.core; this.skin.material = L.mat; this.cut(); return true;
+  }
+
+  // The bones as the look he wears was made for them: how it stood when it was hung on them, and how wide its shoulders are.
+  cut() {
+    const L = this.look; this.shAt = L.sh || SHOULDER; this.skin.skeleton.boneInverses = L.binds || bindMatrices(); this.skin.userData.care = L.sh || L.full.userData.keep ? 1.45 : 1; for (const i of [0, 1]) this.sh[i].position.copy(this.shAt[i]);
+    if (L.lens && !this.lens) { this.lens = new THREE.Mesh(L.lens.geo, L.lens.mat); this.lens.renderOrder = 3; this.head.add(this.lens); } if (this.lens) this.lens.visible = !!L.lens;
   }
 
   // Far away, a lighter mesh without the small kit.
@@ -140,7 +147,7 @@ export class CharacterModel {
   // Put a wrist (0 left, 1 right) somewhere, in the torso's space; the shoulder gives a little to get there.
   arm(i, target, px, py, pz, k) {
     if (this.near) target = this.clear(_t5.copy(target), 0.1);
-    const S = this.sh[i], base = SHOULDER[i];
+    const S = this.sh[i], base = this.shAt[i];
     const over = lim(_t4.copy(target).sub(base).length() - 0.53, 0, 0.075);
     S.position.lerp(_t4.setLength(Math.max(1e-4, over)).add(base), k);
     this.limb(S, this.el[i], UPPER, LOWER, 1, _t4.copy(target), _pole.set(px, py, pz), k);
@@ -201,7 +208,7 @@ export class CharacterModel {
         this.body.worldToLocal(_v.copy(haul.hand)); _v.y -= 0.03;
         _v.sub(this.hips.position).applyQuaternion(hi).sub(this.torso.position).applyQuaternion(ti);
         _gv.set(1, -0.5, -0.2 * up).applyQuaternion(hi).applyQuaternion(ti);
-        this.sh[1].position.copy(SHOULDER[1]);
+        this.sh[1].position.copy(this.shAt[1]);
         this.limb(this.sh[1], this.el[1], UPPER, LOWER, 1, _v, _gv, 1); this.hand(1, null, 1);
       } else {
         _v.set(x, g(x, z) + 0.06, z).sub(this.hips.position).applyQuaternion(hi).sub(this.torso.position).applyQuaternion(ti);
@@ -209,7 +216,7 @@ export class CharacterModel {
         const high = _w.copy(this.sh[i].position).applyQuaternion(this.torso.quaternion).add(this.torso.position).applyQuaternion(this.hips.quaternion).add(this.hips.position);
         _gv.set(side, lim((high.y - g(high.x, high.z) - 0.2) * -6, -0.4, 0.12), -0.3 * up).applyQuaternion(hi).applyQuaternion(ti);
         this.limb(this.sh[i], this.el[i], UPPER, LOWER, 1, _v, _gv, k);
-        this.sh[i].position.lerp(SHOULDER[i], k); this.hand(i, null, k);
+        this.sh[i].position.lerp(this.shAt[i], k); this.hand(i, null, k);
       }
       [x, a] = F.pose.feet[src]; x = x * flip + F.stray[2 + i] + swingX(a); z = a * up;
       _v.set(x, g(x, z) + 0.1, z).sub(this.hips.position).applyQuaternion(hi);
@@ -257,7 +264,7 @@ export class CharacterModel {
       // is tipping and trailing the fall (a hand to the wound first, if it is in the gut)
       const clutch = P.clutch ? bk * (1 - s.fallK) : 0, fl = s.fallK;
       _fv.copy(down).multiplyScalar(0.55).addScaledVector(fwd, up * 0.15 * fl).add(_t1.set(side * 0.05, 0, 0));
-      _fv.lerp(_t1.set(side * 0.07, -0.55, -0.22), clutch).add(SHOULDER[i]);
+      _fv.lerp(_t1.set(side * 0.07, -0.55, -0.22), clutch).add(this.shAt[i]);
       this.arm(i, _fv, side * 0.3, -0.2, 1, ka); this.hand(i, null, ka);
     }
     return true;
@@ -396,7 +403,7 @@ export class CharacterModel {
   pistolHand(gun) {
     const on = !!gun && !!gun.spec.pistol && !!this.grip; if (on && this.grip.parent !== gun.pivot) gun.pivot.add(this.grip);
     // (and round a launcher's tube one that is open that wide)
-    const wide = !!gun && !!gun.spec.tube && !!this.grip; if (wide && !this.wide) { this.wide = new THREE.Mesh(openHand(0.0675, HAND_SIZE / GUN_SIZE), this.look.mat); this.wide.castShadow = this.wide.receiveShadow = true; this.wide.quaternion.copy(TUBE_GRIP); this.wideWrist = new THREE.Vector3(); }
+    const wide = !!gun && !!gun.spec.tube && !!this.grip; if (wide && !this.wide) { this.wide = new THREE.Mesh(openHand(0.0675, HAND_SIZE / GUN_SIZE), soldierMaterial('multicam')); this.wide.castShadow = this.wide.receiveShadow = true; this.wide.quaternion.copy(TUBE_GRIP); this.wideWrist = new THREE.Vector3(); }
     if (wide) { this.wide.position.copy(gun.right.position); this.wideWrist.copy(this.wide.geometry.userData.wrist).applyQuaternion(this.wide.quaternion.copy(gun.right.quaternion)).add(this.wide.position); liftFinger(this.wide.geometry, gun.lift || 0); }
     if (wide && this.wide.parent !== gun.pivot) gun.pivot.add(this.wide);
     const holds = on ? 1 : wide ? 2 : 0; if (holds !== (this.holds || 0)) { this.holds = holds; this.gripped = holds ? (on ? PISTOL_WRIST : this.wideWrist) : null; this.grip.visible = on; if (this.wide) this.wide.visible = wide; this.fist.scale.setScalar(holds ? 0.001 : 1); }
@@ -913,7 +920,7 @@ export class CharacterModel {
     if (this.near && this.muzzle) {
       const M = _t3.set(0, 0, 0); for (let o = this.muzzle; o && o !== mt; o = o.parent) { o.updateMatrix(); M.applyMatrix4(o.matrix); } // (a gun never drawn yet has no matrices of its own)
       M.y += 0.005; M.z -= gun.spec.butt * GUN_SIZE; M.applyQuaternion(_q1.copy(inv).multiply(_qg)).add(P);
-      block = Math.min(1, this.near.into(this.torso.localToWorld(_t2.copy(SHOULDER[1])), this.torso.localToWorld(M)) / 0.12);
+      block = Math.min(1, this.near.into(this.torso.localToWorld(_t2.copy(this.shAt[1])), this.torso.localToWorld(M)) / 0.12);
     }
     if (away > 0.05 && block > (this.blk || 0)) this.blk = block; // (a gun only now coming up comes up the right way at once)
     this.blk = (this.blk || 0) + (block - (this.blk || 0)) * (1 - Math.exp(-(block > this.blk ? 14 : 8) * dt));
@@ -953,7 +960,7 @@ export class CharacterModel {
     spot(0, _t3); _qh.copy(_q2);
     if (seat) { // the tiller, or the line beside him, until he needs that hand for the gun; turned too far round for the tiller, on his knee
       const h = gun.spec.pistol ? rel : Math.max(this.rdy, rel), e = h * h * (3 - 2 * h); if (seat === 'helm' && s.tiller) _v.copy(s.tiller).applyAxisAngle(_yy, -(s.psi || 0)); else _v.set(-0.27, 0.47, -0.22);
-      this.toTorso(_v); if (_v.distanceTo(SHOULDER[0]) > UPPER + LOWER + 0.04) this.toTorso(_v.set(-0.2, 0.56, -0.3));
+      this.toTorso(_v); if (_v.distanceTo(this.shAt[0]) > UPPER + LOWER + 0.04) this.toTorso(_v.set(-0.2, 0.56, -0.3));
       this.arm(0, _t3.lerp(_v, 1 - e), lerp(-1, -0.75, e), lerp(-0.4, -1, e), lerp(0.9, 0.1, e), Math.min(ka, 0.45)); this.hand(0, e > 0.35 ? _qh : null, Math.min(ka, 0.3)); return;
     }
     if (gun.spec.pistol && rel < 0.98) { // free: it hangs and swings as he goes, or lies under him, and comes up for the magazine
@@ -963,7 +970,7 @@ export class CharacterModel {
       const e = rel * rel * (3 - 2 * rel); _t3.lerp(_v, 1 - e); this.arm(0, _t3, lerp(s.prone ? -0.9 : -0.6, -0.75, e), lerp(s.prone ? -0.2 : -0.1, -1, e), lerp(s.prone ? -0.8 : 1, 0.1, e), Math.max(Math.min(ka, 0.45), pump * (1 - e))); this.hand(0, rel > 0.35 ? _qh : null, Math.min(ka, 0.3)); return;
     }
     // as far along the gun as the arm will go
-    if (!rel) { _t1.copy(gun.right.position).applyMatrix4(_gun).add(_t2.copy(WRISTS[0]).applyQuaternion(_qh)); for (let n = 0; n < 5 && _t3.distanceTo(SHOULDER[0]) > UPPER + LOWER + 0.06; n++) _t3.lerp(_t1, 0.08); }
+    if (!rel) { _t1.copy(gun.right.position).applyMatrix4(_gun).add(_t2.copy(WRISTS[0]).applyQuaternion(_qh)); for (let n = 0; n < 5 && _t3.distanceTo(this.shAt[0]) > UPPER + LOWER + 0.06; n++) _t3.lerp(_t1, 0.08); }
     if (s.prone) this.arm(0, _t3, -0.8, -0.45, -0.85, ka); else this.arm(0, _t3, -0.75, -1, 0.1, ka);
     this.hand(0, _qh, ka);
   }

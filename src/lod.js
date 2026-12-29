@@ -34,7 +34,7 @@ const CARE = { normal: 0.5, color: 1.5 }, waiting = new Map(); let count = 0; //
 export function withLods(geo, errs, now = false, first = false) {
   if (geo.userData.asked || !geo.index) return geo; geo.userData.asked = true; if (!now && geo.userData.keep && likeOne(geo)) return geo;
   const A = geo.attributes, flat = (k) => A[k] && !A[k].isInterleavedBufferAttribute;
-  const job = { index: Uint32Array.from(geo.index.array), pos: Float32Array.from(A.position.array), others: Object.keys(CARE).filter(flat).map((k) => [Float32Array.from(A[k].array), A[k].itemSize, CARE[k]]), joins: ['lay', 'cam'].filter(flat).map((k) => Float32Array.from(A[k].array)), errs, keep: geo.userData.keep || null, keepTo: 0.004 };
+  const job = { index: Uint32Array.from(geo.index.array), pos: Float32Array.from(A.position.array), others: Object.keys(CARE).filter(flat).map((k) => [Float32Array.from(A[k].array), A[k].itemSize, CARE[k]]), joins: ['lay', 'cam'].filter(flat).map((k) => Float32Array.from(A[k].array)), errs, keep: geo.userData.keep || null, keepTo: 0.004, loose: geo.userData.loose };
   if (now) { add(geo, simplify(job)); return geo; }
   send(job, (lists) => add(geo, lists), first); return geo;
 }

@@ -191,6 +191,7 @@ The campaign (island seed, sites cleared, single objectives done, totals) is kep
 | `src/main.js` | game loop, input, settings, day and night cycle, death and victory screens |
 | `src/weapons.js` | weapons, calibres, medical items, projectile ballistics |
 | `src/campaign.js` | garrisons, alarms, reinforcements, objectives, grenades, vehicles, save |
+| `src/operator.js` | the operators made in Blender (`scripts/blender/`): player, Reaper 2, diver, enemies, commander |
 | `src/soldier.js` | enemy AI and difficulty numbers (`DIFFICULTY`) |
 | `src/nav.js` | pathfinding inside bases |
 | `src/bases.js` / `src/props.js` | base layouts / military models |

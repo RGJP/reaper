@@ -6,6 +6,7 @@ import { makeCanopy, wind } from './canopy.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Actor, GRAV } from './actor.js';
 import { DIVER_OUTFIT, PLAYER_OUTFIT } from './character.js';
+import { seatNods } from './operator.js';
 import { reloadSounds } from './guns.js';
 import { C4S } from './charges.js';
 import { WEAPONS, HEALS, CALIBRES, fireWeapon, itemName, RARITY, itemRarity, GRENADES } from './weapons.js';
@@ -158,7 +159,7 @@ export class Player extends Actor {
     if (this.nodNext && this.nodT >= 1) { g.setOptic(this.nodNext); this.nodNext = null; g.audio.click(); } // locked down: the tubes come on
     const e = this.nodT * this.nodT * (3 - 2 * this.nodT);
     this.nods.rotation.x = NODS_UP * (1 - e) - Math.sin(Math.PI * this.nodT) * 0.08; // a little overshoot as it snaps
-    this.nods.position.z = -0.152 - (this.under ? 0.026 * e : 0); // (clear of the diver's mask)
+    seatNods(this.model, this.nods, e, this.under); // (clear of the diver's mask)
   }
   // Arrive on the island: standard kit, full health.
   deploy(x, z, y, yaw) {

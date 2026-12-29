@@ -1,7 +1,9 @@
 """The camouflage, drawn from scratch: one square metre of cloth that tiles. blender --background --factory-startup --python camo.py -- OUT_FOLDER   (writes camo.npy, camoblack.npy and a picture of each)"""
 import sys, os, time, numpy as np
 N = 2048
+SHARE = 1.0      # how much of the metre one tile shows
 def noise(fx, fy, seed, warp=None):
+    fx, fy = max(1, round(fx * SHARE)), max(1, round(fy * SHARE))
     r = np.random.default_rng(seed).random((fy, fx)).astype(np.float32); y, x = np.meshgrid(np.arange(N, dtype=np.float32) / N, np.arange(N, dtype=np.float32) / N, indexing='ij')
     if warp is not None: x, y = x + warp[0], y + warp[1]
     x, y = x * fx, y * fy; i, j = np.floor(x).astype(int), np.floor(y).astype(int); u, v = x - i, y - j; u, v = u * u * (3 - 2 * u), v * v * (3 - 2 * v); g = lambda a, b: r[(j + b) % fy, (i + a) % fx]
@@ -25,3 +27,6 @@ if __name__ == '__main__':
     import bpy; OUT = sys.argv[sys.argv.index('--') + 1]
     for n, p in (('camo', MULTI), ('camoblack', BLACK)):
         a = make(p).astype(np.float32); np.save(os.path.join(OUT, n + '.npy'), a); i = bpy.data.images.new(n, N, N); i.colorspace_settings.name = 'sRGB'; i.pixels.foreach_set(np.concatenate([a, np.ones_like(a[..., :1])], -1).ravel()); i.filepath_raw = os.path.join(OUT, n + '.png'); i.file_format = 'PNG'; i.save()
+
+    # the same cloth for what the game still colours by itself (sleeves in the first person, the other friendly men): a tile of 1 / 1.9 m, as src/body.js lays it
+    if len(sys.argv) > sys.argv.index('--') + 2: SHARE = 1 / 1.9; N = 1024; a = make(MULTI).astype(np.float32); i = bpy.data.images.new('g', N, N); i.pixels.foreach_set(np.concatenate([a, np.ones((N, N, 1), np.float32)], 2).ravel()); i.file_format = 'WEBP'; i.save(filepath=os.path.join(sys.argv[-1], 'surf', 'camo.webp'), quality=90)

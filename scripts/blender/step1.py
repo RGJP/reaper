@@ -2,26 +2,28 @@
 import bpy, sys, os, time, math, numpy as np
 from mathutils import Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import man; from shapes import Field
+import man; from shapes import Field; from kit import noise
 OUT, WHAT = (sys.argv[sys.argv.index('--') + 1:] + ['both'])[:2]; T = time.time()
 for o in list(bpy.data.objects): bpy.data.objects.remove(o)
 CUT = lambda y: 1.595 + 0.45 * y
 def tint(o, f):
     n = len(o.data.vertices); v = np.zeros(n * 3, np.float32); o.data.vertices.foreach_get('co', v); a = o.data.attributes.new('tint', 'FLOAT_COLOR', 'POINT'); a.data.foreach_set('color', f(v.reshape(-1, 3)).astype(np.float32).ravel())
 g = lambda p, c, r: np.exp(-(((p - np.array(c)) / np.array(r)) ** 2).sum(1))
-HAIR = []      # stubble, hair, lashes: drawn hair by hair in surface.py
+BEARD = []; HAIR = []      # stubble, hair, lashes: drawn hair by hair in surface.py
 def skin(v):
     p = v.copy(); p[:, 0] = np.abs(p[:, 0]); at = np.array(man.HEAD_AT); p = np.where(p[:, 2:] > 1.52, (p - at) / man.HEAD_SIZE + at, p); up = p[:, 2] > 1.56; p[up, 1] = man.modelled(p[up, 1], p[up, 2]); c = np.tile(np.array([0.50, 0.285, 0.190]), (len(p), 1)); red = np.zeros(len(p))
-    for q, r, w in (((0.045, -0.075, 1.695), (0.022, 0.03, 0.018), 0.45), ((0, -0.115, 1.692), (0.016, 0.016, 0.012), 0.5), ((0.083, 0.04, 1.712), (0.012, 0.03, 0.04), 0.5), ((0.42, 0, 0.76), (0.09, 0.09, 0.06), 0.3), ((0.28, 0.045, 1.185), (0.03, 0.02, 0.03), 0.3), ((0.12, -0.05, 0.5), (0.04, 0.03, 0.04), 0.3), ((0.090, -0.106, 1.368), (0.0085, 0.02, 0.0085), 0.55), ((0.032, -0.09, 1.728), (0.02, 0.02, 0.012), 0.35)): red += w * g(p, q, r)
-    c *= (1 - red[:, None] * np.array([0.06, 0.42, 0.42])); lips = g(p, (0, -0.1, 1.6555), (0.021, 0.014, 0.0072)); lips = np.clip(lips * 1.7 - 0.5, 0, 1)[:, None] * (np.abs(p[:, 1:2] + 0.1) < 0.02); c = c * (1 - lips) + np.array([0.36, 0.135, 0.105]) * lips
+    for q, r, w in (((0.045, -0.075, 1.695), (0.022, 0.03, 0.018), 0.12), ((0, -0.115, 1.692), (0.016, 0.016, 0.012), 0.28), ((0.083, 0.04, 1.712), (0.012, 0.03, 0.04), 0.5), ((0.42, 0, 0.76), (0.09, 0.09, 0.06), 0.3), ((0.28, 0.045, 1.185), (0.03, 0.02, 0.03), 0.3), ((0.12, -0.05, 0.5), (0.04, 0.03, 0.04), 0.3), ((0.090, -0.106, 1.368), (0.0085, 0.02, 0.0085), 0.55), ((0.032, -0.09, 1.728), (0.02, 0.02, 0.012), 0.35)): red += w * g(p, q, r)
+    c *= (1 - red[:, None] * np.array([0.06, 0.42, 0.42])); lips = g(p, (0, -0.1, 1.6555), (0.021, 0.014, 0.0072)); lips = np.clip(lips * 1.7 - 0.5, 0, 1)[:, None] * (np.abs(p[:, 1:2] + 0.1) < 0.02); c = c * (1 - lips) + np.array([0.335, 0.165, 0.125]) * lips
     c = c * (1 - man.deep(v)[:, None] * np.array([0.88, 0.94, 0.95]))      # dark inside the nostrils
     x, y, z = p.T; rough = np.random.default_rng(3).normal(0, 0.0035, len(p))
     line = np.interp(y, [-0.1, -0.075, -0.052, -0.030, -0.010, 0.008, 0.018, 0.024, 0.055, 0.075, 0.11], [1.801, 1.797, 1.780, 1.768, 1.752, 1.708, 1.712, 1.746, 1.742, 1.668, 1.652]) + rough
     hair = np.clip((z - line) / 0.012 + 0.3, 0, 1) * (z > 1.64); ear = g(p, (0.083, 0.040, 1.712), (0.012, 0.022, 0.036)) > 0.3; hair[ear & (z < 1.744)] = 0
     jaw = np.interp(y, [-0.12, -0.09, -0.05, 0.0, 0.022], [1.672, 1.672, 1.655, 1.688, 1.715]); st = np.clip((jaw - z) / 0.018, 0, 1) * np.clip((z - 1.585) / 0.02, 0, 1) * np.clip((0.030 - y) / 0.022, 0, 1) * (1 - lips[:, 0]) * 0.75
-    st = np.maximum(st, 0.4 * np.clip(g(p, (0, -0.1, 1.6695), (0.026, 0.02, 0.0055)) * 1.5 - 0.2, 0, 1)); brow = np.zeros(len(p)); u = np.clip((x - 0.010) / 0.042, 0, 1); bz = 1.7440 + 0.0050 * np.sin(u * 2.4); brow = np.clip(1.4 - np.abs(z - bz) / (0.0050 - 0.0026 * u), 0, 1) * (x > 0.0095) * (x < 0.053) * (y < -0.05) * 0.88
-    ex, _, ez = man.EYE; w = (x - ex - 0.0003) / 0.0146; lid = ez + 0.0004 + 0.0012 * w + 0.0029 * np.clip(1 - np.abs(w + 0.12) ** 2.3, -1, 1); lash = np.exp(-((z - lid - 0.0002) / 0.0008) ** 2) * (np.abs(w) < 1.02) * (y < -0.06) * 0.85      # the lashes darken the edge of the upper lid
-    HAIR.append(np.c_[st, np.maximum(hair, brow * 0.85), lash]); return np.c_[c, np.ones(len(p))]
+    st = np.maximum(st, 0.4 * np.clip(g(p, (0, -0.1, 1.6695), (0.026, 0.02, 0.0055)) * 1.5 - 0.2, 0, 1)); brow = np.zeros(len(p)); u = np.clip((x - 0.010) / 0.042, 0, 1); bz = 1.7432 + 0.0034 * np.sin(u * 2.4); brow = np.clip(1.4 - np.abs(z - bz) / (0.0056 - 0.0026 * u), 0, 1) * (x > 0.0095) * (x < 0.053) * (y < -0.05) * 0.88
+    ex, _, ez = man.EYE; w = (x - ex - 0.0003) / 0.0146; lid = ez + 0.0004 + 0.0012 * w + 0.0037 * np.clip(1 - np.abs(w + 0.12) ** 2.3, -1, 1); lash = np.exp(-((z - lid - 0.0002) / 0.0008) ** 2) * (np.abs(w) < 1.02) * (y < -0.06) * 0.85      # the lashes darken the edge of the upper lid
+    bm, bt = man.beard(x, y, z); bm = np.where(z > 1.56, bm, 0) * (z < 1.76); own = np.clip(bm * 1.7 - 0.45 + (1 - bm) * (0.75 * noise(p * np.array([1, 1, 0.4]), 520.0) + 0.30 * noise(p, 150.0)), 0, 1) * (bm > 0.02); BEARD.append(np.where(bm > 0.01, bt, 0)); st = st * (1 - own); st = np.maximum(st, 0.7 * np.clip(bm * 4, 0, 1) * (1 - own))
+    tone = np.array([0.040, 0.026, 0.018]) * (0.80 + 0.55 * np.clip(0.5 + noise(p * np.array([1, 1, 0.25]), 420.0), 0, 1))[:, None]; c = c * (1 - own[:, None]) + tone * own[:, None]
+    HAIR.append(np.c_[st, np.maximum(hair, np.maximum(np.minimum(brow * 1.25, 1.1), own * 0.80)), lash]); return np.c_[c, np.ones(len(p))]
 def mat(name, col=None, rough=0.5, sss=0.0, bump=None):
     m = bpy.data.materials.new(name); m.use_nodes = True; n, l = m.node_tree.nodes, m.node_tree.links; b = n['Principled BSDF']; b.inputs['Roughness'].default_value = rough; b.inputs['Specular IOR Level'].default_value = 0.4
     if col: b.inputs['Base Color'].default_value = (*col, 1)
@@ -45,6 +47,9 @@ for o in (hd, bd): # the lids where the two were cut are inside him: taken out
         m = f.calc_center_median()
         if abs(m.x) < 0.10 and abs(m.z - CUT(m.y)) < (0.0012 if o is hd else 0.0080) and abs(f.normal.y * -0.41 + f.normal.z * 0.912) > 0.97: L.append(f)
     bmesh.ops.delete(bm, geom=L, context='FACES'); bm.to_mesh(o.data); bm.free(); o.data.shade_smooth(); o.data.materials.append(SKIN); tint(o, skin); o.data.attributes.new('hair', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', HAIR[-1].astype(np.float32).ravel())
+# the beard stands off the skin, in locks that run downwards
+n = len(hd.data.vertices); v = np.zeros(n * 3, np.float32); hd.data.vertices.foreach_get('co', v); v = v.reshape(-1, 3); N = np.zeros(n * 3, np.float32); hd.data.vertices.foreach_get('normal', N); N = N.reshape(-1, 3); t = BEARD[0]; q = v * np.array([1, 1, 0.24]) + 0.0012 * np.sin(v[:, 2:] * 420)
+up = np.clip(t + np.clip(t / 0.004, 0, 1) * (0.0006 * noise(q, 620.0) + 0.0005 * noise(q, 330.0, 2)), 0, 0.02)[:, None] * (N + np.array([0, 0, -0.28])); hd.data.vertices.foreach_set('co', (v + up).astype(np.float32).ravel()); hd.data.update(); hd.data.attributes.new('beard', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', up.astype(np.float32).ravel()); print('beard', round(float(up.max()) * 1000, 1), 'mm at its thickest', int((t > 0.001).sum()), 'points')
 X, Y, Z = B.ax[0][:, None, None], B.ax[1][None, :, None], B.ax[2][None, None, :]; S = Field((0, -0.22, -0.01), (0.52, 0.20, 1.70), 0.0024); man.trunk(S); man.leg(S); S.soften()
 from shapes import cap, ell, muscle
 S.put(ell((0, -0.050, 0.930), (0.070, 0.062, 0.070)), 0.05); S.put(ell((0, 0.030, 0.925), (0.075, 0.075, 0.060)), 0.05); S.soften(4)
