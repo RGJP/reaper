@@ -7,6 +7,7 @@ import { TOUCH } from './touch.js';
 import { Missions } from './missions.js';
 import { AT, DOCK, HALL } from './harbour.js';
 import { fetchImage } from './files.js';
+import { AT as SHIP } from './shrike.js';
 
 export const REACH = HALF + 160; // how far out from the middle there is anything to go to: as far as he can swim (physics.js)
 const SPAN = REACH * 2 + 50, ZOOM = 13.5, HOLD = 1000; // metres across the open map before zooming in, how far in it goes
@@ -218,7 +219,9 @@ export class TacMap {
     const g = this.g, C = g.campaign, W = el._w, H = el._h, d = el._d, t = performance.now() / 1000, X = (x) => (x - cx) * s + W / 2, Y = (z) => (z - cz) * s + H / 2, seen = (x, y, m = 20) => x > -m && y > -m && x < W + m && y < H + m;
     ctx.setTransform(d, 0, 0, d, 0, 0); ctx.globalAlpha = 1; ctx.fillStyle = '#071019'; ctx.fillRect(0, 0, W, H); if (!this.sea) return;
     ctx.imageSmoothingEnabled = true; ctx.drawImage(this.sea, X(-REACH), Y(-REACH), 2 * REACH * s, 2 * REACH * s); ctx.drawImage(s * d < 0.75 ? this.far : this.land, X(-HALF), Y(-HALF), 2 * HALF * s, 2 * HALF * s);
-    if (s * d > 1.9) for (const p of this.places) if (seen(X(p.x), Y(p.z), p.r * s)) { ctx.save(); ctx.translate(X(0), Y(0)); ctx.scale(s, s); this.structures(ctx, p.set, 0.7); if (this.g.world.below(this.g.player.pos)) { ctx.fillStyle = 'rgba(38,42,46,0.94)'; ctx.fill(p.set.under); ctx.strokeStyle = '#c9b98a'; ctx.lineWidth = 0.5; ctx.stroke(p.set.under); } ctx.restore(); }
+    // (a ship that has gone down is not on it any more: over her lies a piece of the sea beside her)
+    const ship = g.world.ship, down = ship && ship.down; if (down) { const m = s * d < 0.75 ? this.far : this.land, k = m.width / (2 * HALF), x0 = SHIP.x - 24, z0 = SHIP.z - 78, q = 150; ctx.drawImage(m, (x0 - 60 + HALF) * k, (z0 + HALF) * k, 48 * k, q * k, X(x0), Y(z0), 48 * s, q * s); }
+    if (s * d > 1.9) for (const p of this.places) if (!(down && Math.hypot(p.x - SHIP.x, p.z - SHIP.z) < 60) && seen(X(p.x), Y(p.z), p.r * s)) { ctx.save(); ctx.translate(X(0), Y(0)); ctx.scale(s, s); this.structures(ctx, p.set, 0.7); if (this.g.world.below(this.g.player.pos)) { ctx.fillStyle = 'rgba(38,42,46,0.94)'; ctx.fill(p.set.under); ctx.strokeStyle = '#c9b98a'; ctx.lineWidth = 0.5; ctx.stroke(p.set.under); } ctx.restore(); }
     this.hall(ctx, X, Y, s);
     if (full) { ctx.strokeStyle = 'rgba(225,240,245,0.4)'; ctx.lineWidth = 1; ctx.strokeRect(X(-REACH), Y(-REACH), 2 * REACH * s, 2 * REACH * s); } // the edge of the world
     // off the edge, a mark is held at the rim and points the way
@@ -271,7 +274,7 @@ export class TacMap {
     }
     // alarm posts of the bases he has been close to: a red bell while it works, grey and struck through once shot out
     if (C.alarms && (!full || s > 0.45)) for (const a of C.alarms.list) {
-      if (!a.base.scouted || a.base.cleared) continue; const x = X(a.pos.x), y = Y(a.pos.z); if (!seen(x, y)) continue;
+      if (!a.base.scouted || a.base.cleared || C.alarms.sunk(a.base)) continue; const x = X(a.pos.x), y = Y(a.pos.z); if (!seen(x, y)) continue;
       this.bell(ctx, x, y, full ? 0.85 : 0.52, a.dead);
     }
 

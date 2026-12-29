@@ -226,7 +226,7 @@ const SHADE = 82; // metres round him in which trees throw a shadow into the clo
 const BOLES = {}; // the trunks of the trees as rays see them (as drawn in flora.js)
 // The far trees' pictures, all of one kind in a single draw. They are kept by 80 m blocks, and what is drawn is the blocks
 // that are near enough and in the picture, nearest first.
-const _pf = new THREE.Frustum(), _pm = new THREE.Matrix4();
+const _pf = new THREE.Frustum(), _pm = new THREE.Matrix4(), _pv = new THREE.Matrix4(), _pw = new THREE.Matrix4();
 class Pictures {
   constructor(world, geo, mat, entries, maxDist) {
     this.maxDist = maxDist; this.blocks = []; this.was = ''; this.stale = true; this.age = 0; const by = new Map(), v = new THREE.Vector3();
@@ -644,10 +644,21 @@ export class World {
     }
   }
   // the harbour's channel and the deep berth beyond it, dug out of the bed
-  dug(x, z, h) { return NR.near(x, z) ? NR.dig(x, z, h) : x > HP.AT.x - 30 && Math.abs(z - HP.AT.z) < 70 ? HP.dig(x, z, h) : PT.near(x, z) ? PT.dig(x, z, h) : x > AT.x + 10 && Math.abs(z - AT.z) < 335 ? dredge(x, z, h, (y) => this.bedRoll(x, z, y) - y) : h; }
+  dug(x, z, h) { return SK.deep(x, z) ? SK.dig(x, z, h) : NR.near(x, z) ? NR.dig(x, z, h) : x > HP.AT.x - 30 && Math.abs(z - HP.AT.z) < 70 ? HP.dig(x, z, h) : PT.near(x, z) ? PT.dig(x, z, h) : x > AT.x + 10 && Math.abs(z - AT.z) < 335 ? dredge(x, z, h, (y) => this.bedRoll(x, z, y) - y) : h; }
   // where nothing grows or swims: something is built there
-  // (of the ship: how high a piece of her insides reaches is looked up once)
-  inSight(c, eye) { if (!c.tall) { c.obj.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(c.obj); c.tall = [b.min.y, b.max.y]; } return SK.through(c.tall[0], c.tall[1], eye); }
+  // The ship's insides: only the rooms that are seen from here, through whatever doors there are (shrike.js look). seen: null when all of her is to be drawn
+  // (a wreck, or too far off to matter); inside: nothing out of doors is in the picture at all
+  aboardLook(eye, cam) {
+    const S = this.ship, by = !S.down && cam && SK.near(eye, 400) ? SK.look(eye, _pv.multiplyMatrices(cam.projectionMatrix, _pw.copy(cam.matrixWorld).invert()).elements) : null; this.seen = by; this.inside = !!by && !by[0]; this.sunless = this.inside && !by[SK.HALL] && !by[SK.WHEEL] && !by[SK.WAY] && !(by[SK.STAIR] && eye.y > SK.OPS); // (sunless: nor does the sun get into anything that is)
+    let a = by ? 0 : -1, b = 0; if (by) for (let i = 1; i < 31; i++) if (by[i]) if (i < 16) a |= 1 << i; else b |= 1 << (i - 16); if (a === this.seenA && b === this.seenB) return; this.seenA = a; this.seenB = b;
+    for (const A of this.aparts) if (A.ship) for (const c of A.list) if (c.nook && c.near !== undefined) this.show(c, c.near && this.nookOn(c));
+  }
+  // is a man there out of the picture, in a room of hers that is not looked into (or he out of doors, and nothing of that to be seen)?
+  hid(p) { if (!this.seen) return false; if (!SK.near(p, 3)) return this.inside; const x = p.x - SK.AT.x, z = p.z - SK.AT.z; for (const [a, b] of [[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7]]) { const n = SK.cellAt(x + a, p.y + 1, z + b); if (n >= 0 && this.seen[n]) return false; } return true; }
+  // (what keeps the sun out stays in the scene for its shadow's sake: skyline.js leaves it out of the picture itself)
+  nookOn(c) { return this.ship.down ? SK.kept(c.nook) : !this.seen || !!this.seen[c.nook] || SK.sunlit(c.nook); }
+  nookOut(c) { return !!this.seen && !this.seen[c.nook]; }
+  show(c, on) { c.obj.visible = on; c.on = on; if (on) { if (!c.obj.parent) this.scene.add(c.obj); } else if (c.obj.parent) this.scene.remove(c.obj); }
   covered(x, z) { return PT.built(x, z) || HP.built(x, z) || NR.built(x, z) || SK.built(x, z) || (x > AT.x + 10 && builtOver(x, z)); }
   // what a man on foot stands on there: a bridge or a deck over the water (decks: filled in by who builds them), or the ground
   // (y: about how high he is. Under a deck that has rooms below it, that is the floor of those)
@@ -1341,14 +1352,29 @@ export class World {
     const bb = geo.boundingBox, cx = (bb.min.x + bb.max.x) / 2, cz = (bb.min.z + bb.max.z) / 2;
     // everything with a plain lit colour shares one mesh per chunk
     const lit = mat.isMeshLambertMaterial;
-    const cy = (bb.min.y + bb.max.y) / 2, own = this.apartAt(cx, cy, cz), near = own && this.aparts[own - 1].ship && SK.hidden(bb.min.x, cy, bb.min.z) && SK.hidden(bb.max.x, cy, bb.max.z) && SK.hidden(cx, bb.max.y, cz) ? 78 : 0; // (own: something that can be blown up. near: inside a ship, seen only from inside her)
-    const key = (lit ? '' : mat.uuid) + '|' + this.chunkOf(cx, cz) + (this._fine ? '|fine' : '') + (own ? '|own' + own : '') + (near ? '|near' : '') + (this._deep || this.below({ x: cx, y: bb.max.y, z: cz }) ? '|deep' : '');
+    const cy = (bb.min.y + bb.max.y) / 2, own = this.apartAt(cx, cy, cz); // (own: something that can be blown up)
+    const nooks = own && this.aparts[own - 1].ship && !this._out ? this.split(geo) : null; // (inside a ship: each room's faces by themselves)
+    const file = (geo, nook) => {
+    const key = (lit ? '' : mat.uuid) + '|' + (nook ? 'nook' + nook : this.chunkOf(cx, cz)) + (this._fine ? '|fine' : '') + (own ? '|own' + own : '') + (this._deep || this.below({ x: cx, y: bb.max.y, z: cz }) ? '|deep' : '');
     let e = this.parts.get(key);
-    if (!e) { e = { mat: lit ? (this._fine ? fineMat : vertexMat) : mat, geos: [], k: this.chunkOf(cx, cz), fine: this._fine, own, near, deep: key.endsWith('|deep') }; this.parts.set(key, e); }
+    if (!e) { e = { mat: lit ? (this._fine ? fineMat : vertexMat) : mat, geos: [], k: this.chunkOf(cx, cz), fine: this._fine, own, nook, deep: key.endsWith('|deep') }; this.parts.set(key, e); }
     const p = painted(geo, mat, null, !!mat.map, true); if (this._wall) p.userData.wall = this._wall; if (this._dust != null) dusty(p, this._dust);
-    if (this._thing >= 0) { p.userData.thing = this._thing; this.claim(bb); }
-    if (this._drawn) { const x = bb.max.x - bb.min.x, y = bb.max.y - bb.min.y, z = bb.max.z - bb.min.z; if ((x > 0.06) + (y > 0.06) + (z > 0.06) > 1) { p.boundingBox = bb.clone(); this._drawn.push(p); } } // (wire stops nothing)
-    plainly(p, true); e.geos.push(p); // a textured material keeps its uv
+    if (this._thing >= 0) p.userData.thing = this._thing; plainly(p, true); e.geos.push(p); // a textured material keeps its uv
+    };
+    if (nooks) for (const [n, g] of nooks) file(g, n); else file(geo, 0);
+    if (this._thing >= 0) this.claim(bb);
+    if (this._drawn) { const p = nooks ? geo.clone() : geo; const x = bb.max.x - bb.min.x, y = bb.max.y - bb.min.y, z = bb.max.z - bb.min.z; if ((x > 0.06) + (y > 0.06) + (z > 0.06) > 1) { p.boundingBox = bb.clone(); this._drawn.push(p); } } // (wire stops nothing)
+  }
+  // a shape's triangles by the room each looks into (shrike.js cellAt); what faces nothing but the space inside a wall is left out
+  split(geo) {
+    const A = geo.attributes, P = A.position, I = geo.index ? geo.index.array : null, N = A.normal, n = I ? I.length : P.count, by = new Map(), e = 0.06; if (!N) geo.computeVertexNormals(); const Q = geo.attributes.normal;
+    for (let t = 0; t < n; t += 3) { let x = 0, y = 0, z = 0; const v = [0, 1, 2].map((k) => (I ? I[t + k] : t + k)); for (const i of v) { x += P.getX(i) + Q.getX(i) * e; y += P.getY(i) + Q.getY(i) * e; z += P.getZ(i) + Q.getZ(i) * e; } const c = SK.cellAt(x / 3 - SK.AT.x, y / 3, z / 3 - SK.AT.z); if (c < 0) continue; if (!by.has(c)) by.set(c, []); by.get(c).push(...v); }
+    const out = []; for (const [c, list] of by) {
+      if (list.length === n) { out.push([c, geo]); continue; } const g = new THREE.BufferGeometry(), at = new Map(), ix = list.map((i) => { let k = at.get(i); if (k === undefined) at.set(i, (k = at.size)); return k; });
+      for (const [k, a] of Object.entries(geo.attributes)) { const b = new a.array.constructor(at.size * a.itemSize); for (const [i, j] of at) for (let q = 0; q < a.itemSize; q++) b[j * a.itemSize + q] = a.getComponent(i, q); g.setAttribute(k, new THREE.BufferAttribute(b, a.itemSize, a.normalized)); }
+      g.setIndex(ix); g.computeBoundingBox(); out.push([c, g]);
+    }
+    return out;
   }
   fbox(f, lx, ly, lz, w, h, d, mat, collide = true, kind = 'static') {
     const [wx, wz] = rotXZ(lx, lz, f.rot);
@@ -2145,7 +2171,7 @@ export class World {
       for (const i of isle.d.lit) roomLit(mats[i]); this.horizon.finish(this.scene); isle.raise(mats, this.rockMats); return;
     }
     const all = [...this.parts.values()], sum = all.reduce((n, p) => n + p.geos.length, 0); let done = 0;
-    for (const { mat, geos, fine, own, near, deep } of all) { // (each let go of as soon as it is joined: all of them twice over is more than an iPhone will hold)
+    for (const { mat, geos, fine, own, nook, deep } of all) { // (each let go of as soon as it is joined: all of them twice over is more than an iPhone will hold)
       await pace.at(0.95 * done / sum); done += geos.length;
       if (!geos.length) continue;
       const lam = mat.isMeshLambertMaterial || mat.isMeshStandardMaterial || mat.isMeshPhongMaterial;
@@ -2155,9 +2181,9 @@ export class World {
       for (const g of heaps(geos)) { // (lod.js: what is too small to see from where the camera is, is not drawn)
         const solid = lam && !mat.transparent && !fine && !own && !deep; if (solid) this.horizon.built(g, g.boundingSphere.center.x, g.boundingSphere.center.z, this.houses);
         const mesh = trimmed(new THREE.Mesh(pack(g), mat)), c = g.boundingSphere;
-        mesh.castShadow = mesh.receiveShadow = !mat.transparent; // sunlight comes in through glass
+        mesh.castShadow = mesh.receiveShadow = !mat.transparent; if (nook && !SK.sunlit(nook)) mesh.castShadow = false; // sunlight comes in through glass
         this.scene.add(mesh);
-        const e = this.cull(mesh, c.center.x, c.center.z, c.radius, near || (fine ? 140 : deep ? 230 : null)); if (deep) e.deep = true; if (near) e.inner = true; e.side = solid || !!mat.transparent && !mat.isMeshBasicMaterial; if (own) { const a = this.aparts[own - 1]; a.list.push(e); if (a.ship) { e.ship = true; e.side = false; } } if (this.rec) this.rec.pieces.push({ e, mat: this.matList.get(mat), fine, own, near, deep }); if (!fine && !PHONE) e.walls = wallsFirst(mesh); // (a phone's chip sorts out by itself what hides what)
+        const e = this.cull(mesh, c.center.x, c.center.z, c.radius, nook && !SK.kept(nook) ? 120 : fine ? 140 : deep ? 230 : null); if (deep) e.deep = true; if (nook) { e.nook = nook; e.inner = !SK.kept(nook); } e.side = solid || !!mat.transparent && !mat.isMeshBasicMaterial; if (own) { const a = this.aparts[own - 1]; a.list.push(e); if (a.ship) { e.ship = true; e.side = false; } } if (this.rec) this.rec.pieces.push({ e, mat: this.matList.get(mat), fine, own, near: nook, deep }); if (!fine && !PHONE) e.walls = wallsFirst(mesh); // (a phone's chip sorts out by itself what hides what)
       }
       geos.length = 0;
     }
@@ -2180,11 +2206,13 @@ export class World {
     // (checked every few frames; what is hidden leaves the scene so nothing has to walk over it)
     // the bunker under Hollow Point: not drawn from where none of it can be seen, and nothing else from inside it but near its doors
     const deep = HP.opensTo(camPos), lab = NR.opensTo(camPos), aboard = !!this.ship && !this.ship.down && SK.shutIn(camPos), shut = HP.shutIn(camPos) || NR.shutIn(camPos) || aboard; if (deep !== this.deepSeen || lab !== this.labSeen || shut !== this.shutIn) { this.deepSeen = deep; this.labSeen = lab; this.shutIn = shut; this.cullTick = 0; }
-    if (land.mesh) land.mesh.visible = land.treeMesh.visible = !shut; // (nor the island from afar)
+    if (this.ship) { if (cam) cam.updateMatrixWorld(); this.aboardLook(camPos, cam); }
+    if (land.mesh) land.mesh.visible = land.treeMesh.visible = !shut && !this.inside; // (nor the island from afar)
     if (this.cullTick-- <= 0) { this.cullTick = 5; for (const c of this.culled) {
       const lim = c.maxDist ? Math.min(c.maxDist, fogFar) + c.r : c.side ? 1e4 : Math.min(c.obj.isMesh && c.r > 60 ? 1e4 : OUT, fogFar) + c.r, dx = c.x - camPos.x, dz = c.z - camPos.z;
       const d2 = dx * dx + dz * dz;
-      const on = d2 < lim * lim && !(c.cell && !c.cell.on) && (c.deep ? (c.x < 0 ? lab : deep) : !shut || aboard && c.ship) && (!c.inner || this.ship.down || this.inSight(c, camPos)) && (!c.side || land.isNear(c.sx ?? c.x, c.sz ?? c.z));
+      const on = d2 < lim * lim && !(c.cell && !c.cell.on) && (c.deep ? (c.x < 0 ? lab : deep) : !shut || aboard && c.ship) && true && (!c.side || land.isNear(c.sx ?? c.x, c.sz ?? c.z));
+      if (c.nook) { c.near = on; const was = c.on; this.show(c, on && this.nookOn(c)); if (c.walls) c.walls.visible = d2 < (WALLS + c.r) ** 2; if (was !== c.on && c.obj.castShadow) this.stirred++; continue; }
       c.obj.visible = on; if (c.walls) c.walls.visible = d2 < (WALLS + c.r) ** 2;
       if (on) { if (!c.obj.parent) this.scene.add(c.obj); } else if (c.obj.parent) this.scene.remove(c.obj);
       if (on !== c.on) { c.on = on; if (c.obj.castShadow && d2 < (75 + c.r) ** 2) { this.stirred++; this.passing++; } }

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { watch } from './lod.js';
 import { PHONE, detail } from './perf.js';
 import { DIRECT, SHINE } from './look.js';
+import { poolOff } from './poollight.js';
 import { GLASS_LIGHT, Gun, HOLO_ON, PISTOL_WRIST, RETICLE_NV } from './guns.js';
 import { WRIST, clothMaterial, handGeometry, liftFinger, openHand, sleeveGeometry, soldierMaterial, viewArms } from './body.js';
 import { PLAYER_OUTFIT } from './character.js';
@@ -343,7 +344,7 @@ export class ViewModel {
     this.pipMat.uniforms.gain.value = ex / r.toneMappingExposure; // the magnifier's picture keeps the world's exposure, not the gun's
     r.autoClear = false;
     r.clearDepth();
-    r.render(this.scene, this.cam);
+    poolOff(() => r.render(this.scene, this.cam));
     r.autoClear = true;
     r.toneMappingExposure = ex; AMP.value = amp;
   }

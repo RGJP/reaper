@@ -830,7 +830,7 @@ class Game {
   async arrive() {
     noteAt('going in');
     const p = this.player, yaw = p.yaw, frame = () => new Promise((go) => { const late = setTimeout(go, 250); requestAnimationFrame(() => { clearTimeout(late); go(); }); }), LOOKS = 10; let t0 = performance.now(), last = t0, even = 0;
-    this.beat.steady(); if (this.world.isle) { this.world.isle.clear([p.pos], REACH * this.viewScale + 25); await this.world.isle.gather(this.renderer, [p.pos], REACH * this.viewScale, 10000); last = t0 = performance.now(); }
+    this.beat.steady(); if (this.world.isle) { this.world.isle.clear([p.pos], REACH * this.viewScale + 25); await this.world.isle.gather(this.renderer, [p.pos], REACH * this.viewScale, 10000); this.campaign.lamps.ready(p.pos); last = t0 = performance.now(); }
     for (let i = 0; performance.now() - t0 < 2500 && even < 8; i++) {
       p.yaw = i < LOOKS ? yaw + (i + 1) / LOOKS * Math.PI * 2 : yaw; await frame(); const now = performance.now(), dt = now - last; last = now; this.perf.clear(30);
       even = i > LOOKS + 4 && dt < 24 && lodLeft() < 12 ? even + 1 : 0;
@@ -905,7 +905,7 @@ class Game {
     this.state = 'play'; this.player.spared = false; if (!this.player.alive) this.player.dazeT = this.player.suppr = 0; // (the blast that killed him does not blur the next man's eyes)
     this.lock();
     if (!this.player.alive) { clearRounds(); this.rockets.clear(); this.campaign.redeploy(); if (this.save.finale) this.finishCampaign(); }
-    const isle = this.world.isle; if (isle && !isle.near(this.player.pos, 120)) { this.fadeBlack(true, 0); isle.gather(this.renderer, [this.player.pos], 160, 8000).then(() => this.fadeBlack(false, 1.6)); } else this.fadeBlack(false, 1.6); // (what stands there is fetched behind the black)
+    const isle = this.world.isle; if (isle && !isle.near(this.player.pos, 120)) { this.fadeBlack(true, 0); isle.gather(this.renderer, [this.player.pos], 160, 8000).then(() => { this.campaign.lamps.ready(this.player.pos); this.fadeBlack(false, 1.6); }); } else { this.campaign.lamps.ready(this.player.pos); this.fadeBlack(false, 1.6); } // (what stands there is fetched behind the black)
   }
 
   // the finishing pass: on the High and Balanced presets, through goggles as well
@@ -977,7 +977,7 @@ class Game {
   // is posed, placed or looked through for drawing. hide(true) before a frame is drawn, hide(false) after.
   unseen() {
     const c = this.camera, F = this._uf || (this._uf = new THREE.Frustum()), S = this._us || (this._us = new THREE.Sphere(new THREE.Vector3(), 8)); c.updateMatrixWorld(); F.setFromProjectionMatrix((this._um || (this._um = new THREE.Matrix4())).multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
-    const look = (b) => { const d = b.pos.distanceToSquared(c.position); S.center.copy(b.pos); S.center.y += 1; b.out = !F.intersectsSphere(S); b.unseen = b.alive && b.model.root.visible && d > 52 * 52 && (b.out || b.behind > 0.3) || b.alive && !(b.pos.x < 0 ? this.world.labSeen : this.world.deepSeen) && this.world.below(b.pos); return d; }; // (behind: for how long hidden by a hill or a wall, with room to spare: skyline.js)
+    const look = (b) => { const d = b.pos.distanceToSquared(c.position); S.center.copy(b.pos); S.center.y += 1; b.out = !F.intersectsSphere(S); b.unseen = b.alive && b.model.root.visible && d > 52 * 52 && (b.out || b.behind > 0.3) || b.alive && !(b.pos.x < 0 ? this.world.labSeen : this.world.deepSeen) && this.world.below(b.pos) || this.world.hid(b.pos); return d; }; // (behind: for how long hidden by a hill or a wall, with room to spare: skyline.js)
     for (const m of this.allies) if (m.on) look(m); // (the friendly ones as well)
     for (const b of this.bots) {
       if (b.alive) b.diedAt = 0; else if (!b.diedAt) b.diedAt = this.time || 0.01;
@@ -992,7 +992,7 @@ class Game {
   // Point the sun's shadow at a place (sunshadow.js), and the player's own at the player.
   shadows(focus) {
     const dir = this.sunDir, own = this.ownSun, pl = this.player;
-    this.sunShadow.aim(focus, dir);
+    if (this.world.sunless) this.sun.shadow.needsUpdate = false; else this.sunShadow.aim(focus, dir); // (nor is any shadow worked out that nobody can see)
     own.target.position.copy(pl.pos); own.position.copy(pl.pos).addScaledVector(dir, 30);
     const mine = (o) => o.layers.set(OWN), craft = (o) => o.layers.set(CRAFT), back = (o) => o.layers.set(0), ride = pl.riding && pl.ride ? pl.ride.mesh.root : null;
     pl.model.root.traverse(mine);

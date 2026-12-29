@@ -188,6 +188,11 @@ export class Effects {
       this.holes.setMatrixAt(i, _m.makeScale(0, 0, 0)); this.holes.instanceMatrix.needsUpdate = true;
     }
   }
+  // All of it within a stretch (inside: is it there?), whatever it was on: that is gone
+  wipe(inside) {
+    const n = this.poolList.length; this.poolList = this.poolList.filter((b) => !inside(b)); if (this.poolList.length !== n) this.pools.count = this.poolList.length;
+    for (let i = 0; i < this.holes.count; i++) { this.holes.getMatrixAt(i, _m); const e = _m.elements; if (inside(_s.set(e[12], e[13], e[14]))) { this.holes.setMatrixAt(i, _m.makeScale(0, 0, 0)); this.holes.instanceMatrix.needsUpdate = true; } }
+  }
   updatePools(dt) {
     const L = this.poolList;
     if (!L.length) return;

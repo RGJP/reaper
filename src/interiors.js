@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { boxGeo } from './quick.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { paint, made } from './props.js';
+import { AT, cellAt } from './shrike.js';
 
 const T = 0.25, FY = 0.2; // wall thickness and floor height in a house's own frame (see World.house)
 const C = {
@@ -692,7 +693,7 @@ const KITS = {
   shward: { fixed: [[dining, 0, -1.3, 0]], wall: [sofa, bookshelf, tvStand, armchair, cooler, armchair, dresser, bookshelf], centre: [], decor: [picture, clock, flag, picture, wallShelf, calendar], clutter: L('bin', 'bottles', 'papers') },
   shoffice: { fixed: [[desk(SCR.stock), -0.9, -0.95, 0], [desk(SCR.mail), 0.9, -0.95, 0]], wall: [desk(SCR.desktop), filing, filing, board('white'), desk(SCR.folder), printerTable, bookshelf, filing, gunSafe, cooler], centre: [], decor: [clock, noticeBoard, calendar, acUnit], clutter: L('bin', 'papers', 'boxes', 'extinguisher') },
   shdamage: { fixed: [[plotTable, 0, -1.2, 0]], wall: [consoleRow([SCR.graphs, SCR.cctv, SCR.terminal]), lockers, shelfUnit, lockersOpen, board('white'), toolChest, bottles], centre: [], decor: [clock, noticeBoard, firstAid, firstAid], clutter: L('extinguisher', 'extinguisher', 'helmet', 'bucket', 'boots', 'helmet') },
-  shcabin: { fixed: [[bookshelf, 0, 'back', 0]], wall: [bed, wardrobe, bed, desk(SCR.mail, { laptop: true }), dresser, wardrobe, armchair, bookshelf, basins], centre: [coffeeTable], decor: [picture, coatHooks, wallShelf, clock, picture], clutter: L('shoes', 'bin', 'duffel', 'bottles', 'papers') },
+  shcabin: { fixed: [[bookshelf, 0, 'back', 0]], wall: [bunk, wardrobe, bunk, desk(SCR.mail, { laptop: true }), dresser, wardrobe, armchair, bookshelf, basins], centre: [coffeeTable], decor: [picture, coatHooks, wallShelf, clock, picture], clutter: L('shoes', 'bin', 'duffel', 'bottles', 'papers') },
   shheads: { fixed: [[changeBench, 0, -0.4, 0]], wall: [basins, basins, basins, lockers, washer], centre: [], decor: [clock], clutter: L('bucket', 'bin', 'shoes') },
   shwork: { fixed: [[workbench, 0.6, -1.5, 0], [workbench, 0.6, -1.54, Math.PI]], wall: [workbench, toolChest, rack, workbench, drums, shelfUnit, toolChest, generator, rack, crateStack], centre: [], decor: [wallShelf, clock, noticeBoard, poster, firstAid], clutter: L('bucket', 'jerry', 'extinguisher', 'boxes', 'bin') },
   shcaptain: { fixed: [[desk(SCR.map), 0, -1.6, Math.PI]], wall: [bed, wardrobe, bookshelf, gunSafe, sofa, armchair, dresser, filing, radioDesk], centre: [], decor: [flag, picture, clock, picture, wallShelf], clutter: L('bottles', 'papers', 'shoes', 'bin') },
@@ -929,7 +930,7 @@ export class Interiors {
     }
     if (screens.length) {
       const m = new THREE.Mesh(mergeGeometries(screens), screenMaterial()); m.geometry.userData.cut = { size: Float32Array.from(screens, () => 1), upto: Uint32Array.from(screens, (_, i) => (i + 1) * 6), thing: Int32Array.from(screens, (q) => q.userData.thing) };
-      W.scene.add(m); const e = W.cull(m, f.x, f.z, Math.max(w, d), 90); if (W.below(f)) e.deep = true; { const a = W.apartAt(f.x, f.y + 1, f.z); if (a) { const A = W.aparts[a - 1]; A.list.push(e); if (A.ship) { e.ship = e.inner = true; m.castShadow = false; } } } // (the harbour's command centre and the ship can be blown up)
+      W.scene.add(m); const e = W.cull(m, f.x, f.z, Math.max(w, d), 90); if (W.below(f)) e.deep = true; { const a = W.apartAt(f.x, f.y + 1, f.z); if (a) { const A = W.aparts[a - 1]; A.list.push(e); if (A.ship) { e.ship = e.inner = true; e.nook = cellAt(f.x - AT.x, f.y + 1, f.z - AT.z); m.castShadow = false; } } } // (the harbour's command centre and the ship can be blown up)
     }
   }
 }

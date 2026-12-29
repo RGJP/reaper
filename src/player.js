@@ -746,7 +746,8 @@ export class Player extends Actor {
       g.audio.gear(); g.audio.cloth();
       return;
     }
-    // down at the foot: step off
+    // down at the foot: step off; where that is over the sea, into the water
+    if (c.v < 0 && this.pos.y < l.rung0 - 1.45 && gy < this.pos.y - 0.4) { this.climb = null; this.climbCd = 0.9; this.vel.set(l.nx * 0.8, -0.4, l.nz * 0.8); g.audio.cloth(); return; }
     if (this.pos.y <= gy + 0.02) {
       this.pos.y = gy;
       if (c.v < 0 || f < 0) { this.climb = null; this.climbCd = 0.6; this.onGround = true; this.dip = c.slide > 0.5 ? 0.16 : 0.06; if (c.slide > 0.5) g.campaign.noise(this.pos, 7); g.audio.land(); }

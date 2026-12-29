@@ -55,8 +55,10 @@ export class Alarms {
     return null;
   }
 
+  // (a ship's goes down with her)
+  sunk(b) { const s = this.g.world.ship; return !!s && s.down && s.poi === b.poi; }
   // the post a base would sound from, if it still can
-  canSound(b) { return b.poi.power !== false && !(b.alarm && b.alarm.dead); }
+  canSound(b) { return b.poi.power !== false && !this.sunk(b) && !(b.alarm && b.alarm.dead); }
 
   // A round through the horn or the beacon: sparks, a dead lens, the head knocked askew.
   hit(a, point) {
@@ -75,6 +77,7 @@ export class Alarms {
   update(dt) {
     const g = this.g, t = g.time, pl = g.player;
     for (const a of this.list) {
+      if (this.sunk(a.base)) { a.root.visible = false; if (g.audio.sirenOn(a.base.poi)) g.audio.stopSiren(a.base.poi, 1); continue; } if (a.dead) a.root.visible = true;
       // somebody switches it off once they have given up the hunt; with the base taken, it is off at once
       if (!a.dead && g.audio.sirenOn(a.base.poi)) {
         const gr = a.base.group;
@@ -109,7 +112,7 @@ export class Alarms {
   rayHit(origin, dir, maxT) {
     let best = null, bt = maxT;
     for (const a of this.list) {
-      if (a.dead) continue;
+      if (a.dead || !a.root.visible) continue;
       _v.copy(a.c).sub(origin);
       const t = _v.dot(dir);
       if (t < 0 || t > bt) continue;

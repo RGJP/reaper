@@ -4,6 +4,7 @@
 // of it is plain sums: the graphics chip is never asked.
 // Shadows are another matter: they are drawn as ever, as what throws one may be hidden while the shadow is not.
 import * as THREE from 'three';
+import { OUT } from './shrike.js';
 
 const RAYS = 1024, RINGS = 44, LAND = 256, NEAR = 4, STEP = 1.11, REACH = 95; // (of walls: farther ones cover too little to be worth it)
 const TURN = Math.PI * 2, PER = RAYS / LAND, LOW = -1e9;
@@ -11,7 +12,7 @@ const ring = new Float32Array(RINGS).map((_, k) => NEAR * STEP ** k), LN = 1 / M
 const dirX = new Float32Array(RAYS).map((_, i) => Math.cos(i / RAYS * TURN)), dirZ = new Float32Array(RAYS).map((_, i) => Math.sin(i / RAYS * TURN));
 const upTo = (d) => (d <= NEAR ? 0 : Math.ceil(Math.log(d / NEAR) * LN - 1e-6)), from = (d) => (d < NEAR ? -1 : Math.min(RINGS - 1, Math.floor(Math.log(d / NEAR) * LN)));
 const wrap = (a) => { while (a > Math.PI) a -= TURN; while (a < -Math.PI) a += TURN; return a; };
-const span = { a: 0, b: 0, near: 0, far: 0 }, _b = new THREE.Box3(), _m = new THREE.Box3(), F = new THREE.Frustum(), _v = new THREE.Matrix4(), _o = new THREE.Vector3(), _d = new THREE.Vector3(), _n = new THREE.Vector3();
+const span = { a: 0, b: 0, near: 0, far: 0 }, _b = new THREE.Box3(), _m = new THREE.Box3(), F = new THREE.Frustum(), WHOLE = new THREE.Frustum(), _v = new THREE.Matrix4(), _c = new THREE.Matrix4(), _o = new THREE.Vector3(), _d = new THREE.Vector3(), _n = new THREE.Vector3();
 
 export class Skyline {
   constructor(game) {
@@ -113,10 +114,12 @@ export class Skyline {
   }
   // What need not be drawn in this frame.
   pick() {
-    const g = this.g, put = this.put, all = g.scope.active; F.setFromProjectionMatrix(_v.multiplyMatrices(g.camera.projectionMatrix, g.camera.matrixWorldInverse));
+    const g = this.g, put = this.put, all = g.scope.active, inside = g.world.inside; /* (inside: within the ship, with nothing out of doors in the picture) */ WHOLE.setFromProjectionMatrix(_v.multiplyMatrices(g.camera.projectionMatrix, g.camera.matrixWorldInverse));
+    { const o = OUT, a = o[1] - o[0], b = o[3] - o[2]; if (g.world.seen && !inside && a > 0.02 && b > 0.02 && a * b < 3.8) _v.premultiply(_c.set(2 / a, 0, 0, -(o[0] + o[1]) / a, 0, 2 / b, 0, -(o[2] + o[3]) / b, 0, 0, 1, 0, 0, 0, 0, 1)); } // (from inside the ship: no more of it than the doorways and windows show)
+    F.setFromProjectionMatrix(_v);
     for (const c of g.world.culled) {
-      if (!c.on || !c.obj.visible) continue; const b = c.box || (c.box = this.box(c.obj));
-      if (!all && !F.intersectsBox(b) || this.hides(b.min.x, b.max.x, b.min.z, b.max.z, b.max.y)) put.push(c.obj);
+      if (!c.on || !c.obj.visible) continue; if (c.nook ? g.world.nookOut(c) : inside) { put.push(c.obj); continue; } const b = c.box || (c.box = this.box(c.obj));
+      if (!all && !(c.nook ? WHOLE : F).intersectsBox(b) || !c.nook && this.hides(b.min.x, b.max.x, b.min.z, b.max.z, b.max.y)) put.push(c.obj);
     }
     // the far land, lump by lump (horizon.js)
     const land = g.world.horizon; land.eye = this.eye;
@@ -124,6 +127,7 @@ export class Skyline {
     // the sea, slice by slice (world.js): one run of them, leaving out the widest gap
     const haze = g.world.haze || 420;
     for (const m of g.world.sea) {
+      if (inside) { m.geometry.setDrawRange(0, m.userData.whole); put.push(m); continue; }
       const L = m.userData.cuts, N = L.length, see = L.map((c) => c.box.distanceToPoint(this.eye) < haze && (all || F.intersectsBox(c.box)) && !this.hides(c.box.min.x, c.box.max.x, c.box.min.z, c.box.max.z, c.box.max.y));
       let gap = 0, end = 0, run = 0; for (let i = 0; i < N * 2; i++) { run = see[i % N] ? 0 : run + 1; if (run > gap) { gap = run; end = i; } }
       if (gap >= N) { m.geometry.setDrawRange(0, m.userData.whole); put.push(m); continue; }

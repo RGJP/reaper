@@ -36,7 +36,7 @@ export const noiseMap = (() => {
 // still says what colour a thing is, and its relief (red, green: the normal map; blue: height).
 // (the finer ones, of cloth and kit and furniture, are in a second pair of arrays, numbered on from the first)
 const ALL = [...SURF, ...FINE];
-export const LAY = Object.fromEntries(ALL.map((s, i) => [s.name, i]));
+export const LAY = Object.fromEntries(ALL.map((s, i) => [s.name, i])); LAY.enamel = ALL.length; // (enamel: smooth painted steel. It has no scan of its own)
 const blank = (r, g, b) => { const t = new THREE.DataArrayTexture(new Uint8Array(ALL.length * 4).map((_, i) => [r, g, b, 255][i % 4]), 1, 1, ALL.length); t.needsUpdate = true; return t; };
 const NEUTRAL = Math.round(255 * (1.055 * SURF_MEAN ** (1 / 2.4) - 0.055));
 export const surfA = { value: blank(NEUTRAL, NEUTRAL, NEUTRAL) }, surfN = { value: blank(128, 128, 128) };
@@ -124,7 +124,7 @@ const GLOSS = ALL.map((s) => ({ paint: 0.4, leather: 0.32, rubber: 0.16, tread: 
 // it as a table, it tips a big shader over the size a graphics card runs at full width, and everything drawn with it
 // takes half as long again; worked out for each vertex instead, it costs more still.
 export const madeOf = { value: null };
-export const MADE_GLSL = `uniform vec4 uMade[${ALL.length}];\n`;
+export const MADE_GLSL = `uniform vec4 uMade[${ALL.length + 1}];\n`;
 export const ANY_GLSL = SURF_GLSL + `
   uniform mediump sampler2DArray uFA, uFN;
   vec3 anyC(vec2 uv, float l, vec2 dx, vec2 dy) { ${LEFT('vec3(1.0)')}return (l < ${SURF.length}.0 - 0.5 ? textureGrad(uSA, vec3(uv, l), dx, dy).rgb : textureGrad(uFA, vec3(uv, l - ${SURF.length}.0), dx, dy).rgb) * ${f4(1 / SURF_MEAN)}; }
@@ -144,7 +144,7 @@ export const SHEEN_GLSL = `
 // how much of each scan a made thing shows, and how deep its relief is
 const SPAN = { sand: 3, concrete: 2.6, plaster: 2.4, corrugated: 1.6, paint: 1.4, planks: 1.5, bark: 1.1, cloth: 0.5, nylon: 0.4, knit: 0.4, leather: 0.7, rubber: 1.1, tread: 0.7, burlap: 0.42, canvas: 1.6, ceiling: 2.4, table: 1.2, carpet: 0.8, tiles: 2.4, claytiles: 2.4, slates: 2.8 };
 const TILE = ALL.map((s) => 1 / (SPAN[s.name] || s.size));
-madeOf.value = Float32Array.from(ALL.flatMap((_, i) => [+f4(TILE[i]), +f4(GLOSS[i]), 0, 0]));
+madeOf.value = Float32Array.from([...ALL.flatMap((_, i) => [+f4(TILE[i]), +f4(GLOSS[i]), 1, 1]), 0.9, 0.2, 0.32, 0.015]); // (third and fourth: how much of the noise and of the scan there is to be seen)
 
 // The surface of made things (buildings, props, vehicles): `lay` on each vertex is the scan it is made of plus
 // one, or 0 for plain paint, which gets only the noise. Laid flat over each face, from above or from the side.
@@ -167,13 +167,13 @@ export function weathered(mat, { scale = 0.45, amount = 0.5 } = {}) {
       bool across = ax == 1 && an.x > an.z + 0.08; // (a roof sloping the other way: its tiles and sheets run down it too)
       vec2 fp = ax == 1 ? (across ? vOp.zx : vOp.xz) : ax == 0 ? vOp.zy : vOp.xy, wq = fp * ${scale.toFixed(3)};
       float made = step(0.5, vLay), li = max(0.0, floor(vLay - 0.5));
-      vec3 wn = texture2D(uNoise, wq).rgb, wb = texture2D(uNoise, wq * 0.19).rgb;
+      vec4 md = uMade[int(li)]; vec2 worn = mix(vec2(1.0), md.zw, made); vec3 wn = texture2D(uNoise, wq).rgb, wb = texture2D(uNoise, wq * 0.19).rgb;
       float grit = wb.r * 0.5 + wn.g * 0.28 + (ax == 1 ? wn.r : wn.b) * 0.22;
-      diffuseColor.rgb *= 1.0 + (grit - 0.5) * mix(${(amount * 2).toFixed(2)}, 0.7, made);
-      vec4 md = uMade[int(li)]; vec2 suv = fp * md.x, sdx = dFdx(suv)${PHONE ? ' * 0.7' : ''}, sdy = dFdy(suv)${PHONE ? ' * 0.7' : ''}; // (a phone's picture is drawn smaller than it is shown: the detail for the size it is shown at)
+      diffuseColor.rgb *= 1.0 + (grit - 0.5) * mix(${(amount * 2).toFixed(2)}, 0.7 * worn.x, made);
+      vec2 suv = fp * md.x, sdx = dFdx(suv)${PHONE ? ' * 0.7' : ''}, sdy = dFdy(suv)${PHONE ? ' * 0.7' : ''}; // (a phone's picture is drawn smaller than it is shown: the detail for the size it is shown at)
      
       vec3 sr = anyR(suv, li, sdx, sdy); float gloss = md.y * made;
-      diffuseColor.rgb *= mix(vec3(1.0), anyC(suv, li, sdx, sdy), made * (li == ${LAY.plaster}.0 ? 0.55 : li == ${LAY.canvas}.0 ? 0.35 : li == ${LAY.table}.0 ? 0.4 : 1.0));
+      diffuseColor.rgb *= mix(vec3(1.0), anyC(suv, li, sdx, sdy), made * worn.y * (li == ${LAY.plaster}.0 ? 0.55 : li == ${LAY.canvas}.0 ? 0.35 : li == ${LAY.table}.0 ? 0.4 : 1.0));
       if (vHg > 0.98 && ax != 1) { // an outside wall: splashed and damp at its foot, streaked by the rain running from the eaves
         float hy = vHg - 1.0; vec2 sq = vec2(fp.x, 0.0); float n1 = texture2D(uNoise, sq * 0.31 + 0.2).r, n2 = texture2D(uNoise, vec2(fp.x * 1.7, fp.y * 0.045)).r, n3 = texture2D(uNoise, fp * 0.6).g;
         float foot = 1.0 - smoothstep(0.02, 0.10 + 0.24 * n1, hy + (n3 - 0.5) * 0.07), run = smoothstep(0.52, 0.8, n2) * smoothstep(0.25, 1.0, hy);
@@ -181,7 +181,7 @@ export function weathered(mat, { scale = 0.45, amount = 0.5 } = {}) {
       }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { vec3 su = ax == 0 || across ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0), sv = across ? vec3(1.0, 0.0, 0.0) : ax == 1 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
-        vec3 dn = (su * sr.x + sv * sr.y) * made;
+        vec3 dn = (su * sr.x + sv * sr.y) * made * worn.y;
         #ifdef WORLD_SURF
         normal = normalize(normal + mat3(viewMatrix) * dn);
         #else

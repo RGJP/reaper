@@ -2,6 +2,7 @@
 // built of her (warship.js), who may walk where (campaign.js, soldier.js) and what is drawn from where (world.js).
 // In her own metres: x to starboard, z aft, from the middle of her; y over the sea's zero, as everywhere. Her bow points north.
 import { moved } from './layout.js';
+import { clamp, smoothstep } from './util.js';
 
 export const SHRIKE = 'CGV Shrike';
 export const AT = moved(-725, 440);
@@ -34,8 +35,13 @@ export function wide(z, y) {
 export const stemAt = (y) => -51 - 15 * Math.min(1, Math.max(0, (y - KEEL) / (MAIN - KEEL))) ** 0.85;
 
 export const near = (p, r) => Math.max(Math.abs(p.x - AT.x) - BEAM, 0) < r && p.z - AT.z > BOW - r && p.z - AT.z < STERN + r;
-// on her or in her, down to the water
+// The sea bed under her: she lies over a basin, deep enough to take all of her, masts and all, when she goes down
+export const BED = -46;
+const basin = (x, z) => Math.hypot(Math.max(0, Math.abs(x - AT.x) - 42), Math.max(0, Math.abs(z - AT.z) - 62));
+export const deep = (x, z) => basin(x, z) < 130;
+export const dig = (x, z, h) => { const k = 1 - smoothstep(0, 130, basin(x, z)), low = BED + clamp((h + 13) * 0.35, -1.2, 1.2); return h + (Math.min(h, low) - h) * k; };
 export const built = (x, z) => near({ x, z }, 5); // nothing grows or swims there
+// on her or in her, down to the water
 export const aboard = (p, m = 0) => { const x = p.x - AT.x, z = p.z - AT.z; return p.y > SEA - 0.2 && z > BOW - m && z < STERN + 4 + m && Math.abs(x) < (z > STERN ? 12 : wide(z, Math.min(MAIN, p.y))) + m; };
 export const deckOf = (y) => { let i = 0; while (i < 4 && y > DECKS[i + 1] - 0.9) i++; return i; };
 export const sameDeck = (a, b) => near(a, 6) && near(b, 6) && deckOf(a.y) === deckOf(b.y);
@@ -47,14 +53,57 @@ export function indoors(x, y, z) {
   if (y > MAIN - 0.9) return z > FRONT && z < BACK && Math.abs(x) < IN || y < ROOF - 0.6 && inBox(x, z, HANGAR) || y < OPS - 0.6 && Math.abs(x) < LANE && z > -31 && z < BACK + 1;
   return Math.abs(x) < IN && (z > FRONT && z < BACK + 0.8 || inBox(x, z, ENGINE, 0.4) || inBox(x, z, HOLD, 0.4));
 }
-// what lies wholly inside her, and is not looked for from outside: not the hangar, which stands open, nor what is behind the bridge's glass
-export const hidden = (x, y, z) => { const c = z - AT.z; return y < BRIDGE - 0.4 && c > FRONT - 0.14 && !(y > MAIN - 0.35 && c > BACK + 0.8) && Math.abs(x - AT.x) < IN + 0.14 && c < HOLD[3] + 0.2 && !(Math.abs(x - AT.x - HOLDWAY.x) < 1.4 && c > HATCH[2] - 1.5 && y > SECOND + 0.2); };
-// Can a piece of her insides, from y0 up to y1, be seen from where he looks: the decks above and below him only by the stairs, and what is
-// under the flight deck also down the hatch
-export function through(y0, y1, p) {
-  const x = p.x - AT.x, z = p.z - AT.z, up = p.y - MAIN; if (y0 < MAIN - 0.5 && y1 > MAIN + 0.5) return true; const under = y1 <= MAIN + 0.5;
-  if (under === up < 0.3 || x > -3 && x < 7 && z > -18 && z < 2 && indoors(p.x, p.y, p.z)) return true; if (!under) return false;
-  const d = Math.hypot(x - 7.9, z - 47.3); return d < 9 || up > d * 0.35;
+// ---------------- what can be seen of her insides, and from where ----------------
+// She is cut up into cells: every cabin, the passage of each deck, the one shaft of the stairs with the lobby on top of it, the way out to the
+// foredeck, the engine room, the stores bay, the hangar, the bridge; 0 is all that is outside, -1 the space between walls that nobody sees.
+// x, y, z: in her own metres
+export const STAIR = 25, WAY = 26, POWER = 27, BAY = 28, HALL = 29, WHEEL = 30, CELLS = 31;
+export function cellAt(x, y, z) {
+  if (y > BRIDGE - 0.06) return inBox(x, z, HOUSE) ? (y < BRIDGE + 3.22 ? WHEEL : 0) : inBox(x, z, LOBBY) ? (y < BRIDGE + 2.93 ? STAIR : 0) : 0;
+  const a = Math.abs(x); if (z > 23.9 && y > MAIN - 0.05 || z < -29.78) return 0;
+  if (z < FRONT - 0.06) return a < LANE + 0.02 && y > MAIN - 0.06 && y < MAIN + CLEAR + 0.05 ? WAY : -1;
+  if (z > 29.9) return a < IN + 0.02 && z < HOLD[3] + 0.02 && y > SECOND - 0.06 && (y < SECOND + CLEAR + 0.05 || x > HATCH[0] - 0.12 && x < HATCH[1] + 0.12 && z > HATCH[2] - 0.12 && z < HATCH[3] + 0.12) ? BAY : -1;
+  if (z > 8.1) return y > MAIN - 0.06 ? (a < 11.02 && y < ROOF - 0.55 ? HALL : -1) : a < IN + 0.02 && y > LOWER - 0.06 && y < SECOND + CLEAR + 0.05 ? POWER : -1;
+  if (a > IN + 0.02 || y < SECOND - 0.06) return -1; if (x > STAIRS[0] && x < STAIRS[1] && z > STAIRS[2] && z < STAIRS[3]) return STAIR;
+  for (let i = 0; i < 3; i++) if (y > DECKS[i + 1] - 0.06 && y < DECKS[i + 1] + CLEAR + 0.05) return 1 + i * 8 + (a < LANE ? 0 : x < 0 ? (z < PORT[1] ? 1 : z < PORT[2] ? 2 : z < PORT[3] ? 3 : 4) : z < STAIRS[2] ? 5 : z > STAIRS[3] ? 7 : 6);
+  return -1;
+}
+// (what is still there to be looked into once she lies on the bottom, torn in two: not the cabins, nor the engine room)
+export const kept = (n) => n >= STAIR && n !== POWER;
+// (and where the sun can get in at all, so that her walls and deckheads have to keep it out)
+export const sunlit = (n) => kept(n) || n === 9;
+// The openings between them: a, b: the cells; the plane it lies in (k: 0 x, 1 y, 2 z; at: where), and its two corners
+const GATES = [], gate = (a, b, k, at, u0, u1, v0, v1) => { const p = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(([u, v]) => (k === 0 ? [at, v, u] : k === 1 ? [u, at, v] : [u, v, at])); GATES.push({ a, b, k, at, p, mid: [0, 1, 2].map((i) => (p[0][i] + p[2][i]) / 2), r: Math.hypot(u1 - u0, v1 - v0) / 2 }); };
+{ const W = 0.62, H = 2.2, side = (a, b, x, z, F) => gate(a, b, 0, x, z - W, z + W, F, F + H), across = (a, b, z, x, F, w = W) => gate(a, b, 2, z, x - w, x + w, F, F + H); // (a is the one on the side of the lesser number)
+  [SECOND, MAIN, OPS].forEach((F, i) => { const P = 1 + i * 8; for (let j = 0; j < 4; j++) side(P + 1 + j, P, -LANE, (PORT[j] + PORT[j + 1]) / 2, F); side(P, P + 5, LANE, (FRONT + STAIRS[2]) / 2, F); side(P, P + 7, LANE, (STAIRS[3] + BACK) / 2, F); across(P + 6, P + 7, STAIRS[3], (STAIRS[1] + IN) / 2, F); side(P, STAIR, LANE, STAIRS[3] - 0.8, F); });
+  across(0, WAY, -29.65, 0, MAIN); across(WAY, 9, FRONT - 0.06, 0, MAIN); across(9, HALL, 8.1, 0, MAIN); across(1, POWER, 8.1, 0, SECOND); across(POWER, BAY, 29.9, 0, SECOND); gate(BAY, 0, 1, MAIN - 0.2, HATCH[0], HATCH[1], HATCH[2], HATCH[3]);
+  gate(HALL, 0, 2, 23.85, -5.25, 5.25, MAIN, MAIN + 5.65); across(WHEEL, STAIR, STAIRS[2], 0, BRIDGE, 0.68); across(STAIR, 0, STAIRS[3], 0, BRIDGE); gate(0, WHEEL, 2, HOUSE[2], HOUSE[0], HOUSE[1], BRIDGE + 1.0, BRIDGE + 2.4); gate(0, WHEEL, 0, HOUSE[0], HOUSE[2], HOUSE[3], BRIDGE + 1.0, BRIDGE + 2.4); gate(WHEEL, 0, 0, HOUSE[1], HOUSE[2], HOUSE[3], BRIDGE + 1.0, BRIDGE + 2.4); }
+const BY = Array.from({ length: CELLS }, (_, n) => GATES.filter((g) => g.a === n || g.b === n)), DEPTH = Float32Array.from({ length: CELLS }, (_, n) => (n === HALL || n === WHEEL ? 1e9 : n === WAY || n === STAIR || n === BAY ? 110 : 80)), on = new Uint8Array(CELLS), path = new Uint8Array(CELLS), eye = [0, 0, 0];
+let M = null;
+// the part of the picture an opening takes up: x0, x1, y0, y1, each from -1 to 1
+function frame(g) {
+  const q = g.p.map(([x, y, z]) => { const X = x + AT.x, Z = z + AT.z; return [M[0] * X + M[4] * y + M[8] * Z + M[12], M[1] * X + M[5] * y + M[9] * Z + M[13], M[3] * X + M[7] * y + M[11] * Z + M[15]]; });
+  let x0 = 9, x1 = -9, y0 = 9, y1 = -9; const see = (a, b, w) => { x0 = Math.min(x0, a / w); x1 = Math.max(x1, a / w); y0 = Math.min(y0, b / w); y1 = Math.max(y1, b / w); };
+  for (let i = 0; i < 4; i++) { const a = q[i], b = q[(i + 1) % 4], E = 0.08; if (a[2] > E) see(...a); if (a[2] > E !== b[2] > E) { const t = (E - a[2]) / (b[2] - a[2]); see(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, E); } }
+  return x1 < x0 ? null : [x0, x1, y0, y1];
+}
+export const OUT = [-1, 1, -1, 1]; // the part of the picture what is out of doors shows in: all of it, or the openings it is seen by
+function go(n, x0, x1, y0, y1) {
+  if (!n) { OUT[0] = Math.min(OUT[0], x0); OUT[1] = Math.max(OUT[1], x1); OUT[2] = Math.min(OUT[2], y0); OUT[3] = Math.max(OUT[3], y1); }
+  on[n] = 1; path[n] = 1;
+  for (const g of BY[n]) {
+    const to = g.a === n ? g.b : g.a, fwd = g.a === n ? 1 : -1, off = (eye[g.k] - g.at) * fwd; if (path[to] || off > 0.4) continue; // (it is looked through from this side only)
+    const d = Math.hypot(eye[0] - g.mid[0], eye[1] - g.mid[1], eye[2] - g.mid[2]); if (to && d > DEPTH[to]) continue;
+    if (off > -0.45 && d < g.r + 0.6) { go(to, x0, x1, y0, y1); continue; } // (standing in it)
+    const f = frame(g); if (!f) continue; const e = 0.025, a = Math.max(x0, f[0] - e), b = Math.min(x1, f[1] + e), c = Math.max(y0, f[2] - e), h = Math.min(y1, f[3] + e); if (a < b && c < h) go(to, a, b, c, h);
+  }
+  path[n] = 0;
+}
+// Which cells are in the picture (one number each, 0 or 1; the first: anything outside her at all). view: the camera's projection times its place;
+// null: he is somewhere between two walls, and everything has to be drawn
+export function look(p, view) {
+  const x = p.x - AT.x, z = p.z - AT.z; let n = cellAt(x, p.y, z); if (!aboard(p, 1) && n < 0) n = 0; if (n < 0) return null;
+  M = view; eye[0] = x; eye[1] = p.y; eye[2] = z; on.fill(0); path.fill(0); OUT[0] = OUT[2] = 9; OUT[1] = OUT[3] = -9; go(n, -1, 1, -1, 1); return on;
 }
 // so far in that nothing outside her can be seen: not in the hangar, on the bridge, by the hatch or by the door to the foredeck
 export function shutIn(p) {

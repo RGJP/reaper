@@ -42,11 +42,12 @@ export class NavGrid {
     if (this.free[j * n + i]) return j * n + i;
     let best = -1, bd = 1e9, near = -1, nd = 1e9; // the nearest walkable cell that is on this side of whatever wall or wire is close by; failing that, the nearest
     const y = this.floor(x, z), same = (u, v) => { const k = Math.ceil(Math.hypot(u - x, v - z) / 0.12); for (let q = 1; q <= k; q++) if (this.ph.blockedAt(x + (u - x) * q / k, z + (v - z) * q / k, y, 0.06)) return false; return true; };
-    for (let r = 1; r < 7 && best < 0; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
+    let left = 14; // (each of those is a walk of its own: outside a ship's side there is no way to any of them, and trying them all, every man that is after him, held the picture up)
+    for (let r = 1; r < 7 && best < 0 && left > 0; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
       if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue;
       const a = i + di, b = j + dj;
       if (a < 0 || b < 0 || a >= n || b >= n || !this.free[b * n + a]) continue;
-      const u = this.x0 + a + 0.5, v = this.z0 + b + 0.5, d = (u - x) ** 2 + (v - z) ** 2; if (d < nd) { nd = d; near = b * n + a; } if (d < bd && same(u, v)) { bd = d; best = b * n + a; }
+      const u = this.x0 + a + 0.5, v = this.z0 + b + 0.5, d = (u - x) ** 2 + (v - z) ** 2; if (d < nd) { nd = d; near = b * n + a; } if (d < bd && left-- > 0 && same(u, v)) { bd = d; best = b * n + a; }
     }
     return best < 0 ? near : best;
   }

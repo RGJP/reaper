@@ -378,7 +378,7 @@ export const SITES = {
       done: [['R', 'Anvil, Shrike is down. Broke her back and sank at her anchor.'], ['A', 'We saw the flash from here. Good work, both of you.'], ['B', 'Reaper, Bandit. Half my lads just stood up to look. You could read a map by it.']],
     },
     debrief: [
-      'Shrike lies in two pieces in thirteen metres of water, with her bridge still showing. The garrison has lost its supply line, and patrol boats that are lost will not be replaced.',
+      'Shrike lies in two pieces on the bottom, forty-five metres down. Nothing of her shows. The garrison has lost its supply line, and patrol boats that are lost will not be replaced.',
       'Her cargo list has white containers marked as relief aid: rice on the top layer, mortar bombs under it. Her orders give her one voyage after the repair, into the harbour of Port Asher, on the morning after an attack. She was to anchor across the entrance and let no other ship in to help.',
     ],
   },

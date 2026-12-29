@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { trimmed, layered, wallsFirst } from './lod.js';
 import { PHONE } from './perf.js';
+import { kept, sunlit } from './shrike.js';
 import { fetchAhead, fetchCore, fetchPart } from './files.js';
 
 export const FORMAT = 4, BAKING = typeof location !== 'undefined' && /[?&]bake\b/.test(location.search);
@@ -58,7 +59,7 @@ export class Isle {
       if (h.levels) C.levels = h.levels.map(([err, start]) => { const l = { err, start, upto: lev.slice(q, q + n) }; q += n; return l; });
       if (h.far) { C.far = new Map(); for (let i = 0; i < h.far; i++, f += 4) C.far.set(far[f], [far[f + 1], far[f + 2], null, land.mesh.userData.lumps[far[f + 3]]]); }
       const mat = mats[h.m], c = this.stand(g, mat, sig, h), m = trimmed(c.obj); m.castShadow = m.receiveShadow = !mat.transparent;
-      if (h.own) { const a = W.aparts[h.own - 1]; a.list.push(c); if (a.ship) c.ship = true; } if (h.near) { c.inner = true; m.castShadow = false; } // (under her decks no sun comes)
+      if (h.own) { const a = W.aparts[h.own - 1]; a.list.push(c); if (a.ship) c.ship = true; } if (h.near) { c.nook = h.near; c.inner = !kept(h.near); if (!sunlit(h.near)) m.castShadow = false; } // (her insides, room by room: under her decks no sun comes)
       if (h.deep) c.deep = true; if (!h.fine && !PHONE) { c.walls = wallsFirst(m); if (c.walls) c.walls.visible = false; }
     }
     for (const c of this.cells.values()) this.sort(c);
