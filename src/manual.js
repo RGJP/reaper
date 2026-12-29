@@ -123,6 +123,7 @@ const MANUAL = [
   ]],
   ['Missions', [
     ['do the missions in any order: pick a site on the map', 'Tap the minimap', 'M'],
+    ['show or hide the list of missions beside the open map', 'MISSIONS', 'Click MISSIONS'],
     ['read what there is to do at a site', 'OBJECTIVES', 'J'],
     ['look for the small orange light: it marks the exact thing to use'],
     ['tell from the map if an objective is on another floor: a ring with an arrow up or down'],

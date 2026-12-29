@@ -649,15 +649,24 @@ html.touch #clock24 { left: calc(10px + env(safe-area-inset-left)); bottom: calc
 #airdrop { display: none; position: absolute; left: 50%; top: 14%; transform: translateX(-50%); padding: 14px 18px 16px; text-align: center; background: rgba(9, 14, 15, 0.94); border: 1px solid rgba(230, 232, 225, 0.3); } #airdrop.on { display: block; }
 #airdrop b { display: block; margin-bottom: 12px; font-size: 16px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; } #airdrop div { display: flex; gap: 12px; }
 #airdrop span { width: 104px; padding: 12px 0; font-size: 15px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; box-shadow: inset 0 0 0 1px rgba(230, 232, 225, 0.4); } #airdrop span[data-a="yes"] { color: #14181a; background: #ffc846; box-shadow: none; }
-#missions { position: absolute; left: 14px; top: 14px; width: max(230px, min(calc(330px * var(--ui, 1)), calc((100vw - 100vh) / 2 - 24px))); max-height: calc(100vh - 28px); overflow: hidden; box-sizing: border-box; padding: 1em 1.1em; background: rgba(9, 14, 15, 0.9); border-left: 2px solid #e0a63a; font-size: calc(13px * var(--ui, 1)); line-height: 1.4; }
+#missionbox { position: absolute; left: 14px; top: 14px; display: flex; flex-direction: column; align-items: flex-start; max-height: calc(100vh - 28px); font-size: calc(13px * var(--ui, 1)); line-height: 1.4; }
+#missionbox.open { width: max(230px, min(calc(330px * var(--ui, 1)), calc((100vw - 100vh) / 2 - 24px))); }
+#missionbtn { position: relative; flex: none; display: flex; align-items: center; gap: 0.9em; box-sizing: border-box; min-height: 44px; padding: 0.6em 1.1em; background: rgba(9, 14, 15, 0.9); border: 1px solid rgba(230, 232, 225, 0.3); white-space: nowrap; }
+#missionbtn b { font-size: 1.15em; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; } #missionbtn em { font-size: 0.85em; font-style: normal; opacity: 0.7; }
+#missionbtn i { width: 0.5em; height: 0.5em; margin: -0.3em 0.1em 0 auto; border: solid #e0a63a; border-width: 0 2px 2px 0; transform: rotate(45deg); } #missionbox.open #missionbtn i { margin-top: 0.3em; transform: rotate(-135deg); }
+#missionbox.open #missionbtn { width: 100%; }
+/* shut, its border glows orange and fades again, slowly (only opacity moves: nothing is painted anew) */
+#missionbox:not(.open) #missionbtn::after { content: ""; position: absolute; inset: -2px; border: 2px solid #ff9420; animation: invite 2.6s ease-in-out infinite; will-change: opacity; }
+@keyframes invite { 0%, 100% { opacity: 0.1; } 50% { opacity: 1; } } @media (prefers-reduced-motion: reduce) { #missionbox:not(.open) #missionbtn::after { animation: none; } }
+#missions { display: none; flex: 0 1 auto; min-height: 0; width: 100%; overflow: hidden; box-sizing: border-box; padding: 0.5em 1.1em 1em; background: rgba(9, 14, 15, 0.9); border-left: 2px solid #e0a63a; } #missionbox.open #missions { display: block; }
 #missions h3 { margin: 0 0 0.5em; font-size: 1.25em; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; }
 #missions h3 em { float: right; margin-top: 0.35em; font-size: 0.68em; font-style: normal; font-weight: 400; letter-spacing: 0.4px; text-transform: none; opacity: 0.7; }
-#missions .row { position: relative; padding: 0.55em 0 0.55em 1.8em; border-top: 1px solid rgba(230, 232, 225, 0.13); }
+#missions .row:first-child { border-top: 0; } #missions .row { position: relative; padding: 0.55em 0 0.55em 1.8em; border-top: 1px solid rgba(230, 232, 225, 0.13); }
 #missions .row i { position: absolute; left: 0.3em; top: 1.05em; width: 0.65em; height: 0.65em; background: #c8402c; border: 1px solid #f1efe4; transform: rotate(45deg); }
 #missions .row.on i { background: #ff8400; } #missions .row.won i { background: #5f9a5a; }
 #missions .row b { display: block; font-weight: 600; } #missions .row.on b { color: #ffa646; } #missions .row.won b { opacity: 0.7; }
 #missions .row span { display: block; font-size: 0.86em; opacity: 0.7; }
-#missions .back { margin: -0.4em 0 0.3em; padding: 0.4em 0; color: #e6c88a; }
+#missions .back { margin: 0 0 0.3em; padding: 0.4em 0; color: #e6c88a; }
 #missions .kind { margin: -0.3em 0 0.7em; font-size: 0.9em; opacity: 0.7; }
 #missions .go { margin: 0 0 0.9em; padding: 0.75em 0.5em; text-align: center; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; color: #14181a; background: #ff9420; }
 #missions .go.off { color: #ffa646; background: rgba(255, 132, 0, 0.12); box-shadow: inset 0 0 0 1px #ff8400; } #missions .go.none { color: #c6e8bb; background: rgba(95, 154, 90, 0.25); }
@@ -665,7 +674,7 @@ html.touch #clock24 { left: calc(10px + env(safe-area-inset-left)); bottom: calc
 #missions h5 { margin: 0.8em 0 0.2em; font-size: 0.82em; font-weight: 500; letter-spacing: 1.2px; text-transform: uppercase; color: #e0a63a; }
 #missions p { margin: 0 0 0.5em; } #missions .sign { font-style: italic; color: #e6c88a; }
 #missions ul { list-style: none; margin: 0; padding: 0; } #missions li { margin-bottom: 0.5em; opacity: 0.9; } #missions li b { display: block; font-weight: 600; } #missions li.done { opacity: 0.5; } #missions li.done b { text-decoration: line-through; }
-html.touch #missions { left: calc(8px + env(safe-area-inset-left, 0px)); top: 8px; max-height: calc(100vh - 16px); font-size: 12px; padding: 0.8em 0.9em; }
+html.touch #missionbox { left: calc(8px + env(safe-area-inset-left, 0px)); top: 8px; max-height: calc(100vh - 16px); font-size: 12px; } html.touch #missions { padding: 0.5em 0.9em 0.8em; } html.touch #missionbtn { padding: 0.6em 0.9em; }
 
 .settings .credit { margin: 14px 0 4px; font-size: 11px; line-height: 1.4; opacity: 0.45; }
 
