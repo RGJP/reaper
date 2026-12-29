@@ -89,7 +89,8 @@ export function tower(z0, z1, fine, aft) { // aft: how high the opening in its a
 
 // ---------------- on deck ----------------
 // a rail of three wires on posts, from a to b, both [x, z]; the posts stand every two metres
-export function wires(g, a, b, y, h = 1.05) { const l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(l / 2)); for (let i = 0; i <= n; i++) { const t = i / n, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t; R.rod(g, C.rail, 0.022, [x, y, z], [x, y + h, z], 6, false); } for (const [k, r] of [[h, 0.02], [h * 0.68, 0.009], [h * 0.36, 0.009]]) R.rod(g, C.rail, r, [a[0], y + k, a[1]], [b[0], y + k, b[1]], 5); }
+export function wires(g, a, b, y, h = 1.05) { const l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(l / 2)); for (let i = 0; i <= n; i++) { const t = i / n, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t; R.rod(g, C.rail, 0.022, [x, y, z], [x, y + h, z], 6, false); } strands(g, a, b, y, h); }
+export function strands(g, a, b, y, h = 1.05) { for (const [k, r] of [[h, 0.02], [h * 0.68, 0.009], [h * 0.36, 0.009]]) R.rod(g, C.rail, r, [a[0], y + k, a[1]], [b[0], y + k, b[1]], 5); }
 // the gun on the foredeck: a faceted shield, all of it flat plates, a slim barrel in its sleeve, laid fore and aft
 export function gun() {
   const g = grp(), Q = new Plates(), ring = (w, d, f, y) => [[-w, y, d], [-w, y, -d + f], [-w * 0.45, y, -d - f * 0.35], [w * 0.45, y, -d - f * 0.35], [w, y, -d + f], [w, y, d]], A = ring(1.55, 1.75, 0.9, 0.35), B = ring(1.72, 1.95, 1.0, 1.25), T = ring(1.0, 1.35, 0.7, 2.75);

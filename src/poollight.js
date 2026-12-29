@@ -33,7 +33,7 @@ vec3 poolLight( vec3 P, vec3 F ) {
   C.lights_fragment_begin += `
 if ( uPoolAt.w > 0.0 ) { vec3 lit = poolLight( ${WORLD_AT}, normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz ) );
 	#ifdef LIGHT_AMP
-	lit *= LIGHT_AMP;
+	lit *= LIGHT_AMP / ( 1.0 + 0.7 * max( 0.0, LIGHT_AMP - 1.0 ) * lit.r ); // (the goggles turn themselves down where a lamp shines: the deck and who stands on it can both be made out)
 	#endif
 	reflectedLight.indirectDiffuse += lit * diffuseColor.rgb; }
 `;

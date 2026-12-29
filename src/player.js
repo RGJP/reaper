@@ -8,7 +8,7 @@ import { DIVER_OUTFIT, PLAYER_OUTFIT } from './character.js';
 import { reloadSounds } from './guns.js';
 import { C4S } from './charges.js';
 import { WEAPONS, HEALS, CALIBRES, fireWeapon, itemName, RARITY, itemRarity, GRENADES } from './weapons.js';
-import { seeThrough } from './physics.js';
+import { seeThrough, slim } from './physics.js';
 import { clearLine } from './heli.js';
 import { TOUCH } from './touch.js';
 import { angleWrap, clamp, damp, dampAngle, lerp, smoothstep } from './util.js';
@@ -1628,7 +1628,7 @@ export class Player extends Actor {
       if (F) for (let s = 0.3; s < len + 0.1; s += 0.1) { const e = Math.min(s, len); up = Math.max(up, (P.slope(F, P.up(F, start.x + dir.x * e, start.z + dir.z * e)) + 0.4 - start.y - dir.y * e) / e); }
       this.stairUp = damp(this.stairUp || 0, Math.min(up, 1.2), 5, dt);
       if (this.stairUp > 1e-3) { dir.y += this.stairUp; const l = dir.length(); dir.divideScalar(l); len *= l; }
-      const hit = P.raycast(start, dir, len + 0.3, F ? (c) => c.tread || c.banister : null);
+      const hit = P.raycast(start, dir, len + 0.3, F ? (c) => c.tread || c.rail || c.banister : slim);
       if (hit) len = Math.max(0.25, hit.t - 0.3);
       // squeezed right up against the head by a wall behind: see past the body rather than through the helmet
       if (len < (this.under ? 1.3 : 0.75) && this.alive && !this.riding) this.model.root.visible = false;

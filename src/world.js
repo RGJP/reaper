@@ -1564,7 +1564,7 @@ export class World {
           this.fmesh({ x: mx, z: mz, y: my, rot: 0 }, g, 0, ry, 0, this.mats.fence, 0, ang, 0);
         }
         const hw = Math.abs(xn - x) > Math.abs(zn - z);
-        this.physics.add({ type: 'box', minX: Math.min(x, xn) - (hw ? 0 : 0.1), maxX: Math.max(x, xn) + (hw ? 0 : 0.1), minZ: Math.min(z, zn) - (hw ? 0.1 : 0), maxZ: Math.max(z, zn) + (hw ? 0.1 : 0), minY: my - 0.5, maxY: my + 1.1, kind: 'static' });
+        this.physics.add({ type: 'box', minX: Math.min(x, xn) - (hw ? 0 : 0.1), maxX: Math.max(x, xn) + (hw ? 0 : 0.1), minZ: Math.min(z, zn) - (hw ? 0.1 : 0), maxZ: Math.max(z, zn) + (hw ? 0.1 : 0), minY: my - 0.5, maxY: my + 1.1, kind: 'static', rail: true });
       }
     }
   }

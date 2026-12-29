@@ -34,7 +34,7 @@ import { TOP, below, built, inDen, parted } from './hollow.js';
 import * as NR from './nereid.js';
 import * as SK from './shrike.js';
 import { SIZE } from './character.js';
-import { seeThrough } from './physics.js';
+import { seeThrough, slim } from './physics.js';
 import { clamp } from './util.js';
 import { TOUCH } from './touch.js';
 import { PHONE } from './perf.js';
@@ -984,7 +984,7 @@ export class Campaign {
     }
     for (const it of this.intel) {
       const d = Math.hypot(it.grp.position.x - g.camera.position.x, it.grp.position.z - g.camera.position.z);
-      it.grp.visible = d < 120;
+      it.grp.visible = d < 120 && !(it.b.poi.ship && g.world.ship.down); // (gone down with her)
       if (!it.grp.visible) continue;
       const pct = it.t.done ? 100 : this.holdTask === it.t ? Math.min(99, Math.floor(this.hold / 4 * 100)) : 0;
       if (pct !== it.pct) { it.pct = pct; this.drawCopy(it); }
@@ -1087,7 +1087,7 @@ export class Campaign {
     let n = 0;
     while (n < ARC) {
       v.y -= 16 * dt;
-      const sp = v.length(), hit = (c4 ? this.c4.cast(p, _arcD.copy(v).divideScalar(sp), sp * dt + 0.05) : g.physics.raycast(p, _d.copy(v).divideScalar(sp), sp * dt + 0.05));
+      const sp = v.length(), hit = (c4 ? this.c4.cast(p, _arcD.copy(v).divideScalar(sp), sp * dt + 0.05) : g.physics.raycast(p, _d.copy(v).divideScalar(sp), sp * dt + 0.05, slim));
       if (hit) {
         mark(hit);
         pts[n * 3] = hit.point.x; pts[n * 3 + 1] = hit.point.y; pts[n * 3 + 2] = hit.point.z; n++; // the line runs right into the ring
@@ -1135,7 +1135,7 @@ export class Campaign {
       const sp = f.v.length();
       if (sp > 0.3 && !f.still) {
         _d.copy(f.v).divideScalar(sp);
-        const hit = g.physics.raycast(p, _d, sp * dt + 0.08);
+        const hit = g.physics.raycast(p, _d, sp * dt + 0.08, slim);
         if (hit) {
           p.copy(hit.point).addScaledVector(hit.normal, 0.08);
           f.v.addScaledVector(hit.normal, -2 * f.v.dot(hit.normal)).multiplyScalar(hit.normal.y > 0.6 ? 0.42 : 0.5);

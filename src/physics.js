@@ -13,7 +13,9 @@ export const STEP = 0.5;
 export const BOUND = HALF - 3;
 const SWIM = HALF + 160; // how far out a man can go: he can swim on well past the edge of the land
 // chain-link fences and window panes stop people, not eyes or bullets
-export const seeThrough = (c) => c.kind === 'fence' || c.kind === 'glass';
+// (a railing keeps a man from falling, and is all gaps: what is thrown, fired or looked at goes between its bars)
+export const slim = (c) => !!(c.rail || c.banister);
+export const seeThrough = (c) => c.kind === 'fence' || c.kind === 'glass' || !!(c.rail || c.banister);
 
 // a geometry's triangles as one flat list of corners, shared by every collider that uses it
 const _stack = new Int32Array(64), _tris = new WeakMap(), _nm = new THREE.Matrix3();
