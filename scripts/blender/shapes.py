@@ -27,9 +27,18 @@ class Field:
         w = max(4, int(0.022 / s.h)); m = s.d[:2 * w].copy()
         for _ in range(int((0.006 / s.h) ** 2 * 2)): m[:-1] = 0.25 * np.concatenate([m[:1], m[:-2]]) + 0.5 * m[:-1] + 0.25 * m[1:]
         k = np.exp(-(s.ax[0][:2 * w] / 0.011) ** 2)[:, None, None]; s.d[:2 * w] = s.d[:2 * w] * (1 - k) + m * k
-    def mesh(s, name, d=None):
-        d = s.d if d is None else d; full = np.concatenate([d[::-1], d]); g = vdb.FloatGrid(0.05); g.copyFromArray(np.ascontiguousarray(np.clip(full, -0.05, 0.05)))
-        v, t, q = g.convertToPolygons(0.0, 0.0); v = v * s.h; v[:, 0] -= (d.shape[0] - 0.5) * s.h; v[:, 1:] += s.lo[1:]
+    def far(s, reach=0.10):
+        """true distances outside the solid, also well away from it (put() only works them out close by)"""
+        n = max(1, int(round(0.003 / s.h))); a = np.pad(np.concatenate([s.d[::-1], s.d])[::n, ::n, ::n], 1, constant_values=0.05); H = s.h * n; g = vdb.FloatGrid(0.05); g.copyFromArray(np.ascontiguousarray(np.clip(a, -0.05, 0.05))); v, t, q = g.convertToPolygons(0.0, 0.0)
+        L = vdb.FloatGrid.createLevelSetFromPolygons(v.astype(np.float32), triangles=t, quads=q, transform=vdb.createLinearTransform(1.0), halfWidth=reach / H); b = np.full(a.shape, reach, np.float32); L.copyToArray(b); b = b[1:-1, 1:-1, 1:-1] * (H if b.max() > 1 else 1)
+        N = s.d.shape; at = [(np.arange(N[0]) + N[0]) / n, np.arange(N[1]) / n, np.arange(N[2]) / n]
+        for k in range(3):      # back onto the fine grid
+            i = np.clip(np.floor(at[k]).astype(int), 0, b.shape[k] - 2); w = np.clip(at[k] - i, 0, 1).astype(np.float32).reshape([-1 if j == k else 1 for j in range(3)]); b = np.take(b, i, k) * (1 - w) + np.take(b, i + 1, k) * w
+        m = np.clip(s.d / 0.004, 0, 1); s.d = (s.d * (1 - m) + np.maximum(b, 0) * m).astype(np.float32); return s
+    def mesh(s, name, d=None, side=0):
+        """side: 0 both halves, 1 only his left, -1 the same thing on his right"""
+        d = s.d if d is None else d; full = np.concatenate([d[::-1], d]) if not side else np.maximum(d, (s.h * 1.5 - s.ax[0])[:, None, None])[::side]; g = vdb.FloatGrid(0.05); g.copyFromArray(np.ascontiguousarray(np.clip(full, -0.05, 0.05)))
+        v, t, q = g.convertToPolygons(0.0, 0.0); v = v * s.h; v[:, 0] += -(d.shape[0] - 0.5) * s.h if side < 1 else 0.5 * s.h; v[:, 1:] += s.lo[1:]
         me = bpy.data.meshes.new(name); me.from_pydata(v, [], [tuple(x) for x in t.tolist()] + [tuple(x) for x in q.tolist()]); me.update(); me.validate()
         n = np.zeros(len(me.polygons) * 3, np.float32); me.polygons.foreach_get('normal', n); c = np.zeros(len(me.polygons) * 3, np.float32); me.polygons.foreach_get('center', c)
         n, c = n.reshape(-1, 3), c.reshape(-1, 3)

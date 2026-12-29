@@ -130,7 +130,7 @@ def glove_tint(v):
 def cuffs():
     """the sleeve turned back on itself twice: soft layers with a thin edge, pulled askew"""
     C = Field((0, -0.11, 0.96), (0.46, 0.12, 1.20), 0.0013); man.arm(C); p, x, y, z = local(C, man.arm_local); a = np.arctan2(y - 0.004, x - 0.214); n, n2 = noise(p, 20.0, 3).astype(np.float32), noise(p, 48.0, 8).astype(np.float32); k = z - 1.072 - 0.006 * np.sin(a + 0.8) - 0.005 * n
-    ridge = 1 - np.abs(np.sin(a * 3.5 + k * 95 + 2.6 * n)); wave = 0.0042 * ridge ** 3 * ss(0.030, 0.0, np.abs(k)) + 0.0022 * n2 + 0.0030 * n; s = C.d - 0.0085 - wave
+    ridge = 1 - np.abs(np.sin(a * 3.5 + k * 95 + 2.6 * n)); wave = 0.0020 * ridge ** 2 * ss(0.030, 0.0, np.abs(k)) + 0.0009 * n2 + 0.0026 * n; s = C.d - 0.0085 - wave
     band = lambda lo, hi, at, t: np.hypot(np.maximum(np.abs(s - at) - t * 0.35, 0), np.maximum(np.maximum(lo - k, k - hi), 0)) - t * 0.65
     e = smin(band(-0.0240, 0.0260, 0.0005, 0.0042), band(-0.0225, 0.0150 + 0.004 * n, 0.0050, 0.0034), 0.0012); e = smin(e, band(-0.0215, 0.0030 + 0.005 * n2, 0.0086, 0.0030), 0.0012); e += 0.0007 * line(k + 0.0165, 0.0010); C.d = e.astype(np.float32); C.soften(); return [(C.mesh('cuffs'), lambda v: np.tile(CUFF, (len(v), 1)), 'cloth')]
 
