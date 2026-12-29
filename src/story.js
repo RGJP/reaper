@@ -1,12 +1,12 @@
 // The story: Operation NOX. A private army is selling stolen nerve agent shells to a foreign intelligence officer. A team of four
-// went in to stop the sale, was ambushed, and two of them are left. One operation, fifteen sites, taken in whatever order the
+// went in to stop the sale, was ambushed, and two of them are left. One operation, sixteen sites, taken in whatever order the
 // player likes. So no text here may count on another site being done or not: each stands by itself, and each turns up one piece of
 // the same thing. CHAIN is only the order they are listed in; its first is the mission a new campaign starts with.
 //
 // What is behind it, all of it told somewhere, none of it told twice as news:
 //  - SALTMARSH (Adrian Keller) is no passing customer. His service has paid for Kestrel from the start (Ironwake).
 //  - The shells are for Port Asher, Veyra's capital (Halberd). Corvane was then to land there as peacekeepers, in kit with no
-//    markings, and stay (Hollow Point); its aircraft were to keep everybody else out (Blackfrost).
+//    markings, and stay (Hollow Point); its aircraft were to keep everybody else out (Blackfrost), its ship to close the port (Shrike).
 //  - Captain Reyes was taken before the team landed and was made to report the way in as clear. He put the duress word in it. The
 //    operations centre logged the word, and nobody acted on it (Whiteout, Glacier). That is what killed Hale and Whitlock.
 //  - The crews of the Ironwake rigs were never sent home, as Corvane said they were: they are at the bottom of the mine (Redwater).
@@ -21,6 +21,7 @@
 import { HOLLOW } from './hollow.js';
 import { NEREID } from './nereid.js';
 import { REDWATER } from './pit.js';
+import { SHRIKE } from './shrike.js';
 
 export const OP = 'OPERATION NOX';
 export const HANDLER = 'ANVIL'; // the task force's operations centre
@@ -34,7 +35,7 @@ export const BANDIT = 'BANDIT';
 export const CHAIN = [
   'Amberleaf Checkpoint', 'Ridgeway Relay', 'Station Whiteout', 'Glacier Outpost', 'Fort Copper Ridge',
   'Timberline Depot', 'Camp Halberd', 'Murkwater Fuel Depot', 'Dustline Airfield',
-  AIRBASE, RIGS, REDWATER, HOLLOW, NEREID,
+  AIRBASE, RIGS, REDWATER, HOLLOW, NEREID, SHRIKE,
   'Saltreach Harbour',
 ];
 
@@ -48,7 +49,7 @@ export const INTRO = {
     `<b>Friendly forces.</b> Kestrel lies in Veyran waters, and Veyra wants it back. Two nights ago two of its platoons came ashore on the far east and south coasts. Their call sign is BANDIT. They hold two posts, CP 1 and CP 2, marked in green on your map: a bunk, a hot meal, ammunition, vehicles and mortars. They are too few to hit Corvane's sites, but their tubes are yours. Corvane sends small patrols out to find them. If one does while you are there, lend a hand.`,
     `<b>The sea.</b> Corvane runs armed inflatables round the island, two men in each, a short way off the beaches. They cut the engine now and then to watch the shore. Near the water stay low, or go under it.`,
     `<b>Mission.</b> Reaper finds and destroys all fifty-six shells, takes down the air defence, and kills the men running the sale, in order to stop a chemical attack on a civilian population.`,
-    `<b>Execution.</b> The ambush broke up the handover before any money was paid. The shells are still here, split over four sites. We have fixed fifteen Corvane sites in all, and every one is on your map. Which one, when and how is your call. The nine men and women of the Veyran recon team are being held on this island. Bring them out where you find them.`,
+    `<b>Execution.</b> The ambush broke up the handover before any money was paid. The shells are still here, split over four sites. We have fixed sixteen Corvane sites in all, and every one is on your map. Which one, when and how is your call. The nine men and women of the Veyran recon team are being held on this island. Bring them out where you find them.`,
     `<b>Rules of engagement.</b> Corvane is declared hostile: you do not need to be fired on first. Near the cages, identify your target before every shot.`,
     `<b>Reaper Two</b>, Sergeant First Class Eli Tanner, is on your shoulder with a suppressed MK18. Mark a man and he holds on him until you give the word or fire yourself. If it goes loud, he fights beside you.`,
   ],
@@ -362,6 +363,25 @@ export const SITES = {
       'The records name forty-one people who were brought in, and none who left. We are finding their families. The plan was to let it loose in a city, wait, and sell the serum to whoever was still standing. The first shipment was three months away. The case is on its way to a military hospital, and there will be a vaccine.',
     ],
   },
+  [SHRIKE]: {
+    tag: 'NAVAL SUPPLY SHIP // SOUTH-WEST ANCHORAGE',
+    sit: 'CGV Shrike, 130 metres, grey splinter paint, no flag. She keeps Kestrel alive. Every round, ration and spare part on this island came in over her deck, and the armed boats that patrol these waters are fuelled and crewed from her. With her guns manned and her engines turning, nothing we have could get near her. This week it can. She is lying at anchor off the south-west coast with her starboard main engine stripped down, no radar turning, and most of her company ashore. Fourteen men are aboard. She cannot move and she cannot see. The yard party has her engine back together in two days, so this is the window.',
+    tasks: {
+      hack: ['Copy the sailing orders', 'On the console in the communications room, 01 deck, forward on the starboard side. Two decks up from the hold by the one stairwell amidships. We want her orders and her cargo list before she goes down with them.'],
+      scuttle: ['Scuttle the ship', 'Three charges in the main engine room, aft of the bulkhead on 2 deck: one on each main engine and one on the sea suction. They share one clock. The third one starts it, and you have 45 seconds.'],
+    },
+    after: { scuttle: 'hack' },
+    word: 'Go in by boat or swim it. Come up from astern: two boarding ladders on the transom, port and starboard, with cargo stacked at the head of each. Clear by deck, comms room first. Your way out of the engine room is aft through the mission bay, up the hatch to the flight deck and over the stern. The magazine is forward and it is full. Be a hundred metres off when it goes.',
+    net: {
+      go: [[2, 'That\'s a lot of ship for two guys.'], [2, 'Come in on her stern, engine low. Nobody watches the end they\'re not sailing towards.']],
+      hack: [['R', 'Anvil, Reaper. Comms room is secure. Sending you her orders.'], ['A', 'Orders received. Engine room next, Reaper. Put her on the bottom.']],
+      done: [['R', 'Anvil, Shrike is down. Broke her back and sank at her anchor.'], ['A', 'We saw the flash from here. Good work, both of you.'], ['B', 'Reaper, Bandit. Half my lads just stood up to look. You could read a map by it.']],
+    },
+    debrief: [
+      'Shrike lies in two pieces in thirteen metres of water, with her bridge still showing. The garrison has lost its supply line, and patrol boats that are lost will not be replaced.',
+      'Her cargo list has white containers marked as relief aid: rice on the top layer, mortar bombs under it. Her orders give her one voyage after the repair, into the harbour of Port Asher, on the morning after an attack. She was to anchor across the entrance and let no other ship in to help.',
+    ],
+  },
   'Saltreach Harbour': {
     tag: 'SUBMARINE BERTH // EAST COAST',
     sit: 'The old commercial port, and the largest site on the island: a walled yard, a long warehouse, bunkers, and a quay across a canal. Two submarines of the buyer\'s own service have come in under it. They carry the formula, two of the chemists who made Nightjar, and enough precursor to start again somewhere else. Two footbridges cross to the quay, and the canal is open to the sea at both ends, so you can also swim in. The approaches from the sea are mined: old contact mines moored at the surface, in two rows from shore to shore, with one swept lane to the south-east. The submarines wait fifty metres down, inside that line, in a hall of heavy steel sunk into the sea bed. Its sea doors are worked from the command centre, and stand open once that is destroyed. A divers\' tunnel leads straight in. It starts under water in the dock of the red boat shed. Its doors open once the command centre is gone and the berth plans are in our hands.',
@@ -386,7 +406,7 @@ export const SITES = {
 export const FINALE = {
   title: 'Mission Complete',
   body: [
-    'Fifty-six of fifty-six shells destroyed, confirmed by serial number. Varga, Keller, Rusk, Drago and Harrow are dead. Both submarines are on the bottom, and the sea has Nereid.',
+    'Fifty-six of fifty-six shells destroyed, confirmed by serial number. Varga, Keller, Rusk, Drago and Harrow are dead. Both submarines are on the bottom, Shrike lies broken at her anchor, and the sea has Nereid.',
     'In Port Asher, four hundred thousand people got up this morning and went to work. Nobody is ever going to tell them.',
     'The first aircraft into Kestrel landed at Camp Halberd. The Veyran recon team lined the ramp, all nine of them alive. Captain Reyes asked if he could take a corner of the litter. Marcus Hale went aboard first, then Owen Whitlock. Nobody gave an order, and nobody on that field was sitting down.',
     'There will be no press release. The file will be sealed, and the word that was missed will be on its first page. The last line will say that a team of four went ashore on Kestrel, and that all four came home.',

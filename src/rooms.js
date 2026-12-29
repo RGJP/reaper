@@ -24,8 +24,8 @@ export const ROOM_VERT_MAIN = `
   { vRoom = indoor; vec3 ro = modelMatrix[3].xyz;
     if (indoor < 0.5 && dot(ro, ro) > 0.01) { // a thing of its own (a man, a gun, a box on the floor): the building it stands in, if any
       ivec2 rc = ivec2((ro.xz + uRoomMapAt.x) * uRoomMapAt.y); if (rc.x >= 0 && rc.y >= 0 && rc.x < int(uRoomMapAt.z) && rc.y < int(uRoomMapAt.z)) { int id = int(texelFetch(uRoomMap, rc, 0).r * 255.0 + 0.5);
-        if (id > 0) { vec4 bb = texelFetch(uRooms, ivec2(0, id - 1), 0), fy = texelFetch(uRooms, ivec2(1, id - 1), 0); for (int up = 0; up < 5; up++) { if (ro.y <= fy.y || id <= 1) break; id--; bb = texelFetch(uRooms, ivec2(0, id - 1), 0); fy = texelFetch(uRooms, ivec2(1, id - 1), 0); } // (over that one: the room above it, if there is one, is the one before it)
-        float by = texelFetch(uRooms, ivec2(${W - 1}, id - 1), 0).a; bb += vec4(-by, -by, by, by); // (rooms wall to wall: a step past one's edge is still its light)
+        if (id > 0) { vec4 bb = texelFetch(uRooms, ivec2(0, id - 1), 0), fy = texelFetch(uRooms, ivec2(1, id - 1), 0); for (int up = 0; up < 5; up++) { if (ro.y <= fy.y || id <= 1) break; float lid = floor(texelFetch(uRooms, ivec2(${W - 1}, id - 1), 0).a * 0.1 + 0.001); id = lid > 0.5 ? int(lid + 0.5) : id - 1; bb = texelFetch(uRooms, ivec2(0, id - 1), 0); fy = texelFetch(uRooms, ivec2(1, id - 1), 0); } // (over that one: the room above it, if there is one, is the one before it; or, over several such stacks, the one they all name)
+        float by = mod(texelFetch(uRooms, ivec2(${W - 1}, id - 1), 0).a, 10.0); bb += vec4(-by, -by, by, by); // (rooms wall to wall: a step past one's edge is still its light)
         if (ro.x > bb.x && ro.x < bb.z && ro.z > bb.y && ro.z < bb.w && ro.y > fy.x - 1.0 && ro.y < fy.y) vRoom = float(id) + 0.25; } } // (and a quarter: that it is such a thing, and not part of the building)
     } }`;
 export const ROOM_FRAG = `
@@ -90,9 +90,9 @@ export class Rooms {
     const cv = done ? null : document.createElement('canvas'), x = done ? null : ((cv.width = SX), (cv.height = SY), cv.getContext('2d', { willReadFrequently: true }));
     if (x) { x.fillStyle = '#000'; x.fillRect(0, 0, SX, SY); x.globalCompositeOperation = 'lighter'; } this.lamps = [];
     H.forEach((h, r) => {
-      const t = h.canvas || 0.25, X0 = h.minX + t, X1 = h.maxX - t, Z0 = h.minZ + t, Z1 = h.maxZ - t, fy = h.y0 + 1.2, cy = h.top - 0.3, in3 = (p) => p.x > h.minX && p.x < h.maxX && p.z > h.minZ && p.z < h.maxZ && p.y > h.y0 && p.y < h.top;
+      const t = h.canvas || 0.25, X0 = h.minX + t, X1 = h.maxX - t, Z0 = h.minZ + t, Z1 = h.maxZ - t, fy = h.y0 + 1.2, cy = h.top - 0.3, in3 = (p) => p.x > h.minX && p.x < h.maxX && p.z > h.minZ && p.z < h.maxZ && p.y > (h.lit0 ?? h.y0) && p.y < h.top;
       const L = lights.filter((l) => in3(l.at)), S = this.share(L), c0 = (r % cols) * CELL, r0 = Math.floor(r / cols) * CELL;
-      set(r, 0, X0, Z0, X1, Z1); set(r, 1, fy, cy, S.length, 1); set(r, W - 1, h.canvas ? 1 : 0, h.deep ? 1 : 0, h.tint ? h.tint.map((v) => Math.min(63, Math.round(v * 32))).reduce((s, v, i) => s + v * 64 ** i, 0) : 0, h.tint ? 1.1 : 0); set(r, 2, (c0 + 1) / SX, (r0 + 1) / SY, (CELL - 2) / SX, (CELL - 2) / SY);
+      set(r, 0, X0, Z0, X1, Z1); set(r, 1, fy, cy, S.length, 1); set(r, W - 1, h.canvas ? 1 : 0, h.deep ? 1 : 0, h.tint ? h.tint.map((v) => Math.min(63, Math.round(v * 32))).reduce((s, v, i) => s + v * 64 ** i, 0) : 0, (h.tint ? 1.1 : 0) + (h.up ? 10 * (H.indexOf(h.up) + 1) : 0)); set(r, 2, (c0 + 1) / SX, (r0 + 1) / SY, (CELL - 2) / SX, (CELL - 2) / SY);
       S.forEach((ls, i) => { for (const l of ls) l.room = r; const e = { ls, o: (r * W + 3 + i) * 4, p: ls[0].kind === 'tube' ? -1.15 : 0.85 }; this.lamps.push(e); this.burn(e); });
       const O = (h.open || []).slice(0, OPEN); O.forEach((o, i) => set(r, 3 + LAMPS + i, o.x, o.y, o.z, Math.min(9.9, o.area) + 10 * o.dir));
       if (done) return;

@@ -681,6 +681,26 @@ const KITS = {
   sickbay: { fixed: [-1, 1].flatMap((s) => [0.4, 2.4, 4.4].map((z) => [stretcher, s * 2.9, z, 0])), wall: [medTable, kitCrates, stretcher, medTable, footlocker, shelfUnit, cooler, lockers, desk(SCR.folder), kitCrates], centre: [], decor: [clock, firstAid, firstAid, noticeBoard], clutter: L('bin', 'boxes', 'bucket', 'backpack', 'extinguisher') },
   tunnel: { wall: [], centre: [], decor: [], clutter: L('extinguisher', 'ammoCan', 'boxes', 'jerry') },
   passage: { wall: [], centre: [], clutter: [] },
+  // aboard the ship (warship.js): cabins 7.4 or 9 m along the passage and 8.9 deep
+  shberth: { fixed: [-1.25, 1.25].flatMap((x) => [[bunkSlept, x, -1.7, 0]]), wall: [bunk, lockers, bunkSlept, lockers, bunk, lockersOpen, bunk, lockers, bunkSlept, tvStand], centre: [], decor: [poster, clock, picture, coatHooks, calendar], clutter: L('boots', 'duffel', 'boots', 'backpack', 'duffel', 'bin', 'shoes') },
+  shsick: { fixed: [[stretcher, -1.2, -0.8, Math.PI / 2], [stretcher, 1.4, -0.8, Math.PI / 2]], wall: [medTable, basins, lockers, medTable, shelfUnit, desk(SCR.folder), fridge, kitCrates], centre: [], decor: [firstAid, clock, noticeBoard], clutter: L('bin', 'bucket', 'extinguisher') },
+  shgalley: { fixed: [[mealTable, 0, -0.6, 0]], wall: [kitchen, stove, kitchen, fridge, stove, fridge, kitchen, shelfUnit, sacks, drums], centre: [], decor: [clock, noticeBoard, firstAid], clutter: L('bin', 'bucket', 'sack', 'extinguisher', 'boxes') },
+  shmess: { fixed: [[messTable, -2.6, -2.2, 0], [messTable, 0.6, -2.2, 0], [messTable, 3.8, -2.2, 0], [messTable, -2.6, 1.0, 0], [messTable, 3.8, 1.0, 0]], wall: [cooler, tvStand, fridge, shelfUnit, cooler, kitchen], centre: [], decor: [noticeBoard, clock, flag, poster, calendar, picture, poster], clutter: L('bin', 'bottles', 'extinguisher', 'boxes') },
+  shmag: { fixed: [-1.7, 1.7].flatMap((x) => [[rack, x, -1.5, 0]]), wall: [ammoStack, rack, ammoStack, tallPallet, ammoStack, crateStack, rack, ammoStack, kitCrates], centre: [], decor: [noticeBoard, clock], clutter: L('ammoCan', 'extinguisher', 'ammoCan', 'boxes', 'ammoCan') },
+  shlaundry: { wall: [washer, washer, washer, washer, shelfUnit, basins, lockers, changeBench], centre: [], decor: [clock, coatHooks], clutter: L('bucket', 'bin', 'boxes') },
+  sharms: { fixed: [-1, 1].flatMap((s) => [-2.4, -1.0].map((z) => [rifleRack, s * 1.35, z, s * Math.PI / 2])), wall: [rifleRack, gunSafe, rifleRack, ammoStack, rifleRack, workbench, gunSafe, ammoStack, lockers, rifleRack], centre: [], decor: [noticeBoard, clock, firstAid], clutter: L('ammoCan', 'ammoCan', 'helmet', 'extinguisher', 'boxes') },
+  shward: { fixed: [[dining, 0, -1.3, 0]], wall: [sofa, bookshelf, tvStand, armchair, cooler, armchair, dresser, bookshelf], centre: [], decor: [picture, clock, flag, picture, wallShelf, calendar], clutter: L('bin', 'bottles', 'papers') },
+  shoffice: { fixed: [[desk(SCR.stock), -0.9, -0.95, 0], [desk(SCR.mail), 0.9, -0.95, 0]], wall: [desk(SCR.desktop), filing, filing, board('white'), desk(SCR.folder), printerTable, bookshelf, filing, gunSafe, cooler], centre: [], decor: [clock, noticeBoard, calendar, acUnit], clutter: L('bin', 'papers', 'boxes', 'extinguisher') },
+  shdamage: { fixed: [[plotTable, 0, -1.2, 0]], wall: [consoleRow([SCR.graphs, SCR.cctv, SCR.terminal]), lockers, shelfUnit, lockersOpen, board('white'), toolChest, bottles], centre: [], decor: [clock, noticeBoard, firstAid, firstAid], clutter: L('extinguisher', 'extinguisher', 'helmet', 'bucket', 'boots', 'helmet') },
+  shcabin: { fixed: [[bookshelf, 0, 'back', 0]], wall: [bed, wardrobe, bed, desk(SCR.mail, { laptop: true }), dresser, wardrobe, armchair, bookshelf, basins], centre: [coffeeTable], decor: [picture, coatHooks, wallShelf, clock, picture], clutter: L('shoes', 'bin', 'duffel', 'bottles', 'papers') },
+  shheads: { fixed: [[changeBench, 0, -0.4, 0]], wall: [basins, basins, basins, lockers, washer], centre: [], decor: [clock], clutter: L('bucket', 'bin', 'shoes') },
+  shwork: { fixed: [[workbench, 0.6, -1.5, 0], [workbench, 0.6, -1.54, Math.PI]], wall: [workbench, toolChest, rack, workbench, drums, shelfUnit, toolChest, generator, rack, crateStack], centre: [], decor: [wallShelf, clock, noticeBoard, poster, firstAid], clutter: L('bucket', 'jerry', 'extinguisher', 'boxes', 'bin') },
+  shcaptain: { fixed: [[desk(SCR.map), 0, -1.6, Math.PI]], wall: [bed, wardrobe, bookshelf, gunSafe, sofa, armchair, dresser, filing, radioDesk], centre: [], decor: [flag, picture, clock, picture, wallShelf], clutter: L('bottles', 'papers', 'shoes', 'bin') },
+  shbrief: { fixed: [[plotTable, 0, -0.9, 0]], wall: [board('map'), bookshelf, board('white'), filing, desk(SCR.map), filing, coatStand, cooler], centre: [], decor: [clock, noticeBoard, flag, calendar], clutter: L('papers', 'bin', 'extinguisher') },
+  shstore: { fixed: [[rack, 0, -1.6, 0]], wall: [serverRack, rack, serverRack, serverRack, workbench, tallPallet, rack, filing, toolChest], centre: [], decor: [clock, noticeBoard], clutter: L('boxes', 'extinguisher', 'boxes', 'bin') },
+  shracks: { fixed: [[serverRack, -0.33, -0.1, 0], [serverRack, 0.33, -0.1, 0]], wall: [serverRack, serverRack, serverRack, serverRack, serverRack, serverRack], centre: [], decor: [clock], clutter: L('extinguisher') },
+  shcomms: { fixed: [], wall: [radioDesk, serverRack, serverRack, desk(SCR.sat), serverRack, radioDesk, filing, gunSafe, desk(SCR.terminal), shelfUnit, coatStand], centre: [], decor: [clock, noticeBoard, acUnit, clock], clutter: L('bin', 'papers', 'extinguisher') },
+  shcic: { fixed: [[consoleRow([SCR.radar, SCR.cctv, SCR.map]), -3.0, -3.1, 0], [consoleRow([SCR.sat, SCR.radar, SCR.terminal]), 3.0, -3.1, 0], [plotTable, 0, -0.4, 0]], wall: [serverRack, serverRack, desk(SCR.radar), serverRack, desk(SCR.graphs), filing], centre: [], decor: [clock, acUnit, noticeBoard, clock], clutter: L('bin', 'papers', 'extinguisher') },
   tent: { wall: [cot, cot, fieldTable, cot, cot, footlocker, kitCrates, footlocker, footlocker], centre: [], clutter: L('boots', 'duffel', 'boots', 'helmet', 'backpack', 'ammoCan', 'boots') },
   // the friendly posts' (outpost.js): the operations room round its map table, bunks and lockers under canvas, the mess hall
   cpops: { fixed: [[plotTable, 0, -0.5, 0]], wall: [radioDesk, desk(SCR.map), radioDesk, desk(SCR.sat), board('map'), desk(SCR.radar, { laptop: true }), board('white'), rifleRack, filing, cooler, serverRack], centre: [], decor: [clock, clock, noticeBoard, firstAid, calendar], clutter: L('bin', 'papers', 'backpack', 'ammoCan', 'extinguisher', 'boxes') },
@@ -735,7 +755,7 @@ export class Interiors {
   furnish({ f, w, d, H, door, front, use }) {
     const W = this.W, kit = KITS[use] || KITS.home;
     this.rooms.push({ x: f.x, y: f.y, z: f.z, rot: f.rot, w, d, H, use }); // (where each furnished room is)
-    const [ox, oz] = W.old(f.x, f.z); let seed = (Math.abs(Math.round(ox * 73 + oz * 151)) + (/^lab/.test(use) ? Math.round(Math.abs(f.y) * 977) : 0)) % 2147483646 + 1; // (in the station the same rooms stand over one another: no two alike)
+    const [ox, oz] = W.old(f.x, f.z); let seed = (Math.abs(Math.round(ox * 73 + oz * 151)) + (/^(lab|sh[a-z])/.test(use) ? Math.round(Math.abs(f.y) * 977) : 0)) % 2147483646 + 1; // (in the station the same rooms stand over one another: no two alike)
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const iw = w / 2 - T - 0.03, id = d / 2 - T - 0.03; // inner half sizes, with a hair of gap
     const floor = f.y + FY, placed = [], screens = [];
@@ -909,7 +929,7 @@ export class Interiors {
     }
     if (screens.length) {
       const m = new THREE.Mesh(mergeGeometries(screens), screenMaterial()); m.geometry.userData.cut = { size: Float32Array.from(screens, () => 1), upto: Uint32Array.from(screens, (_, i) => (i + 1) * 6), thing: Int32Array.from(screens, (q) => q.userData.thing) };
-      W.scene.add(m); const e = W.cull(m, f.x, f.z, Math.max(w, d), 90); if (W.below(f)) e.deep = true; if (use === 'toc' && W.toc && W.toc.in(f)) W.apart.list.push(e); // (the harbour's, which can be blown up: toc.js)
+      W.scene.add(m); const e = W.cull(m, f.x, f.z, Math.max(w, d), 90); if (W.below(f)) e.deep = true; { const a = W.apartAt(f.x, f.y + 1, f.z); if (a) { const A = W.aparts[a - 1]; A.list.push(e); if (A.ship) { e.ship = e.inner = true; m.castShadow = false; } } } // (the harbour's command centre and the ship can be blown up)
     }
   }
 }

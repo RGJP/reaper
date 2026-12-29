@@ -179,7 +179,7 @@ export class TacMap {
   letGo() { this.held = null; }
   holding() { // how much of that second has gone by
     const h = this.held; if (!h || h.t < 0 || this.spot || this.barred || this.missions.hit(h.x, h.y) || !this.g.player.alive) return 0;
-    const p = this.at(h.x, h.y); if (this.g.world.pois.some((q) => q.sea && !(q.base.won && !q.base.again && q.held) && Math.hypot(p.x - q.x, p.z - q.z) < 110)) { if (performance.now() - h.t > 450 && !h.told) { h.told = true; this.g.hud.toast('No airdrop on the rigs. Go in by boat, or swim', 3); } return 0; }
+    const p = this.at(h.x, h.y); if (this.g.world.pois.some((q) => q.sea && !(q.base.won && !q.base.again && q.held) && Math.hypot(p.x - q.x, p.z - q.z) < 110)) { if (performance.now() - h.t > 450 && !h.told) { h.told = true; this.g.hud.toast('No airdrop out at sea. Go in by boat, or swim', 3); } return 0; }
     return Math.max(Math.abs(p.x), Math.abs(p.z)) > REACH - 30 ? 0 : clamp((performance.now() - h.t) / HOLD, 0, 1);
   }
   asking() { const h = this.held; this.spot = this.at(h.x, h.y); this.held = null; this.spent = true; this.ask.classList.add('on'); this.moved = true; this.g.audio.click(); buzz(25, { kind: 'tap', pri: 1 }); }

@@ -679,7 +679,7 @@ export class Player extends Actor {
       const dx = this.pos.x - ax, dz = this.pos.z - az, along = dx * l.nx + dz * l.nz, side = Math.abs(dx * l.nz - dz * l.nx);
       const into = -(mx * l.nx + mz * l.nz); // >0 walking towards the rungs
       // the foot: in front of it, facing it
-      if (side < 0.55 && along > -0.25 && along < 0.85 && into > 0.55 && this.pos.y < l.top - 1.3 && this.pos.y > l.rung0 - 1.4) {
+      if (side < 0.55 && along > -0.4 && along < 0.85 && into > 0.55 && this.pos.y < l.top - 1.3 && this.pos.y > l.rung0 - 1.4) {
         const y = Math.max(this.pos.y, P.groundAt(ax, az, this.pos.y + 0.6, 0.15));
         return { l, from: 'bottom', y };
       }
@@ -1440,7 +1440,7 @@ export class Player extends Actor {
           if (this.interactT >= 0.5) { g.loot.openChest(near.obj); this.interactT = 0; g.hud.progress(null); }
         } else this.interactT = 0;
       }
-    } else { g.hud.prompt(null); this.interactT = 0; }
+    } else { g.hud.prompt(g.world.ship ? g.world.ship.prompt(this) || null : null); this.interactT = 0; }
     g.loot.autoPickup(this);
   }
 

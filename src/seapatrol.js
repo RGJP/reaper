@@ -95,7 +95,8 @@ class Crew {
   update(dt) {
     const g = this.g, b = this.b, t = g.time, pl = g.player, cam = g.camera.position;
     if (!b.manned) { // lost: some time later, and out of his sight, another one takes its place
-      if (t - this.lostAt < FRESH || pl.ride === b || (!b.dead && Math.hypot(b.pos.x - pl.pos.x, b.pos.z - pl.pos.z) < 300) || !pl.alive) return;
+      if (g.world.ship && g.world.ship.down) return; // (they came off her, and there are no more where they came from)
+    if (t - this.lostAt < FRESH || pl.ride === b || (!b.dead && Math.hypot(b.pos.x - pl.pos.x, b.pos.z - pl.pos.z) < 300) || !pl.alive) return;
       const s = this.seas.gap(); if (s !== null) this.launch(s); return;
     }
     if (!this.up) { this.lost(); return; }

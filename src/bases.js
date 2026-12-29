@@ -19,6 +19,7 @@ import { buildRigs } from './oilrig.js';
 import { buildBunker } from './bunker.js';
 import { buildLab } from './lab.js';
 import { buildQuarry } from './quarry.js';
+import { buildWarship } from './warship.js';
 
 const { COL } = P;
 export const LANE = 5; // half-width of the clear lanes
@@ -40,6 +41,7 @@ const KINDS = {
   bunker: { wall: 'twall', mods: [null, ['barracks', 'gens'], null, ['motor', 'mess']], towers: 4, tasks: ['array', 'hack', 'track', 'boss'], deep: true, breach: 3 },
   lab: { wall: 'none', mods: [], towers: 0, tasks: ['hack', 'sample', 'flood'], sea: true, lab: true }, // (under the sea: lab.js)
   mine: { wall: 'fence', mods: [], towers: 4, tasks: ['photo', 'hack', 'store', 'boss'], mine: true, breach: 1 }, // (an open pit: quarry.js)
+  warship: { wall: 'none', mods: [], towers: 0, tasks: ['hack', 'scuttle'], sea: true, ship: true }, // (at anchor: warship.js)
   rig: { wall: 'none', mods: [], towers: 0, tasks: ['rig1', 'rig2', 'rig3', 'hack'], sea: true }, // (nor these, which stand in the sea: oilrig.js)
 };
 // What each site of the operation is for: its own objectives, and at the airstrip the last shells
@@ -632,9 +634,9 @@ export function buildBase(W, p) {
   });
   if (def.port) buildPort({ W, p, base, box, solid, round, put, lamp, post, loot, chest, bags, house, parked, paints, fenceLine, y0, f0, rnd });
   if (def.air) buildAirbase({ W, p, base, box, solid, round, put, lamp, post, loot, chest, bags, house, parked, paints, target, y0, f0, rnd, snow });
-  if (def.sea && !def.lab) buildRigs({ W, p, base, box, solid, round, put, lamp, post, loot, chest, bags, house, y0, f0 });
+  if (def.sea && !def.lab && !def.ship) buildRigs({ W, p, base, box, solid, round, put, lamp, post, loot, chest, bags, house, y0, f0 });
   if (def.mine) buildQuarry({ W, p, base, box, solid, round, put, lamp, post, loot, chest, bags, house, parked, paints, target, y0, f0 });
-  const deep = def.deep ? buildBunker({ W, p, base, box, solid, round, put, lamp, post, loot, chest, bags, target, together, y0, f0 }) : def.lab ? buildLab({ W, p, base, put, lamp, loot, chest, y0 }) : [];
+  const deep = def.deep ? buildBunker({ W, p, base, box, solid, round, put, lamp, post, loot, chest, bags, target, together, y0, f0 }) : def.lab ? buildLab({ W, p, base, put, lamp, loot, chest, y0 }) : def.ship ? buildWarship({ W, p, base, lamp, y0 }) : [];
   for (const f of huts) f(); // the gate huts last, and only where nothing else has been put
   if (inner.length) { const m = new THREE.Mesh(mergeGeometries(inner), chainlink()); W.scene.add(m); W.cull(m, p.x, p.z, H * 1.4); }
 

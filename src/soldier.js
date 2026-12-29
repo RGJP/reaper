@@ -7,6 +7,7 @@
 // What one soldier knows reaches the others through their group (see campaign.js).
 import { LINK, inDen, onRoof, under } from './hollow.js';
 import { sameFloor } from './nereid.js';
+import { sameDeck } from './shrike.js';
 import { SWIM, checkSwim, moveSwim, surge } from './swim.js';
 import * as THREE from 'three';
 import { Actor, GRAV } from './actor.js';
@@ -630,7 +631,7 @@ export class Soldier extends Actor {
   // has been given, and stays there from then on. Once the player is inside, half of them come for him; the others keep to their rooms
   // until they see him, or he is a few metres off.
   holdDen() {
-    const D = this.den, q = D.post, p = this.point, g = this.go, away = D.lab ? (x, y, z) => !sameFloor({ x, y, z }, q) : (x, y, z) => !inDen(x, y, z);
+    const D = this.den, q = D.post, p = this.point, g = this.go, away = D.ship ? (x, y, z) => !sameDeck({ x, y, z }, q) : D.lab ? (x, y, z) => !sameFloor({ x, y, z }, q) : (x, y, z) => !inDen(x, y, z);
     if (this.state === 'suspect' && this.mending > this.game.time) return; // (on his way to the generator)
     if (this.state !== 'calm' && !this.visible && (away(p.x, p.y, p.z) || (D.hard && Math.hypot(p.x - this.pos.x, p.z - this.pos.z) > 9))) {
       if (this.orders !== q) this.orders = q; this.cover = null; this.goal = null; this.job = null; const d = Math.hypot(q.x - this.pos.x, q.z - this.pos.z);

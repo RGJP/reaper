@@ -7,7 +7,7 @@ import { trimmed, layered, wallsFirst } from './lod.js';
 import { PHONE } from './perf.js';
 import { fetchAhead, fetchCore, fetchPart } from './files.js';
 
-export const FORMAT = 3, BAKING = typeof location !== 'undefined' && /[?&]bake\b/.test(location.search);
+export const FORMAT = 4, BAKING = typeof location !== 'undefined' && /[?&]bake\b/.test(location.search);
 const STILL = 25, AHEAD = 110, LEAVE = 50, LINGER = 4000, FLIGHT = 4, CLOSE = 350, HOLD = 70; // metres past what is drawn in full that land is fetched from: when he stands still, and at most when he is on the move; how much further off it is let go of; ms; how many at once; metres off from which men, vehicles and the like are sent to the chip; and within which the page keeps its own copy too
 export const SOON = 160; // how much of the place he is about to be shown or put down at (isle.soon) has to be there before it is shown
 const BUDGET = 5e5; // bytes handed to the graphics chip in one frame
@@ -58,7 +58,8 @@ export class Isle {
       if (h.levels) C.levels = h.levels.map(([err, start]) => { const l = { err, start, upto: lev.slice(q, q + n) }; q += n; return l; });
       if (h.far) { C.far = new Map(); for (let i = 0; i < h.far; i++, f += 4) C.far.set(far[f], [far[f + 1], far[f + 2], null, land.mesh.userData.lumps[far[f + 3]]]); }
       const mat = mats[h.m], c = this.stand(g, mat, sig, h), m = trimmed(c.obj); m.castShadow = m.receiveShadow = !mat.transparent;
-      if (h.own) W.apart.list.push(c); if (h.deep) c.deep = true; if (!h.fine && !PHONE) { c.walls = wallsFirst(m); if (c.walls) c.walls.visible = false; }
+      if (h.own) { const a = W.aparts[h.own - 1]; a.list.push(c); if (a.ship) c.ship = true; } if (h.near) { c.inner = true; m.castShadow = false; } // (under her decks no sun comes)
+      if (h.deep) c.deep = true; if (!h.fine && !PHONE) { c.walls = wallsFirst(m); if (c.walls) c.walls.visible = false; }
     }
     for (const c of this.cells.values()) this.sort(c);
   }

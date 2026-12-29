@@ -113,6 +113,7 @@ export class Charges {
       else for (const o of t.parts || [t]) if (!o.gone && (o.mesh ? box.setFromObject(o.mesh).distanceToPoint(p) < 2 : o.pos.distanceTo(p) < (t.reach || 3))) { hit = o; break; }
       if (!hit) continue;
       if (t.after && !t.after.done) { if (!quiet) this.g.hud.toast(`First: ${t.after.label}`, 2.5); continue; }
+      if (t.hit) { t.hit(hit, this.g); continue; } // (one of several that sink her: warship.js)
       if (hit.pos && hit !== t) t.pos = hit.pos; C.goUp(t, t.pos); C.finish(t);
     }
   }

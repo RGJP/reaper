@@ -275,7 +275,7 @@ export class Wreckage {
   }
   // every piece of scenery whose box meets this one
   each(box, fn) {
-    const W = this.g.world, own = W.apart ? W.apart.list : [];
+    const W = this.g.world, own = W.aparts.flatMap((a) => a.list);
     for (const c of [...W.culled]) {
       const m = c.obj, geo = m.geometry, C = geo && geo.userData.cut; if (!C || !geo.index || geo.userData.off || own.includes(c)) continue;
       const q = geo.boundingBox || (geo.computeBoundingBox(), geo.boundingBox); if (q.min.x > box[1] || q.max.x < box[0] || q.min.z > box[5] || q.max.z < box[4] || q.min.y > box[3] || q.max.y < box[2]) continue;

@@ -111,6 +111,7 @@ const MANUAL = [
     ['swim safely past sea mines. A boat sets them off'],
     ['step out of a boat straight onto a landing', 'USE', 'E'],
     ['reach the oil rigs by boat or by swimming, then climb a ladder from one of seven landings. There is no airdrop there until you hold them'],
+    ['board the supply ship by boat or by swimming: two ladders go up her stern. The charges in her engine room run on one clock of 45 seconds, so know your way out before you set the last one'],
   ]],
   ['Flying', [
     ['lift off, climb and come down', '▲ · ▼', 'Space · C'],

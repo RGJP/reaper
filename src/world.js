@@ -34,6 +34,7 @@ import { AIRBASE, RIGS } from './story.js';
 import * as HP from './hollow.js';
 import * as PT from './pit.js';
 import * as NR from './nereid.js';
+import * as SK from './shrike.js';
 import { buildOutpost } from './outpost.js';
 import { Craters } from './craters.js';
 
@@ -148,6 +149,8 @@ export const POIS = [
   { ...base(NR.NEREID, 'lab', NR.AT.ox, NR.AT.oz, 46), keep: [55, 110], level: NR.STAGE.y, late: true, sea: true, lab: true },
   // The open mine on the south coast (pit.js, quarry.js). mine: the ground inside its wire is cut away in steps
   { ...base(PT.REDWATER, 'mine', PT.AT.ox, PT.AT.oz, PT.HALF_YARD), keep: [160, 240], r: 168, level: PT.TOP, low: PT.TOP, high: PT.TOP, late: true, fresh: true, mine: true },
+  // The ship at anchor off the south-west coast (shrike.js, warship.js). level: her main deck
+  { ...base(SK.SHRIKE, 'warship', SK.AT.ox, SK.AT.oz, 66), keep: [75, 110], level: SK.MAIN, late: true, sea: true, ship: true },
 ].map((p) => ({ ...p, ...moved(p.x, p.z) }));
 // Land outside the square, as rounds that run together with it and with each other: the northern cape, the headland in the
 // east, the one in the south. x, z, radius.
@@ -315,7 +318,7 @@ export class World {
     this.houses = [];
     this.interiors = new Interiors(this); // furniture, put in once every building and base is up
     this.trees = []; this.things = []; this.sown = [];
-    this.parts = new Map();
+    this.parts = new Map(); this.aparts = []; // (places that can be blown up whole, whose meshes are their own: toc.js, warship.js. {minX, maxX, minZ, maxZ, y, list})
     this.animated = [];
     this.movers = []; // the same for what stands apart because it can move
     this.stirred = this.passing = 0; // stirred goes up when anything that never moves comes, goes or changes; passing, with it, when that is only because he has moved
@@ -643,7 +646,9 @@ export class World {
   // the harbour's channel and the deep berth beyond it, dug out of the bed
   dug(x, z, h) { return NR.near(x, z) ? NR.dig(x, z, h) : x > HP.AT.x - 30 && Math.abs(z - HP.AT.z) < 70 ? HP.dig(x, z, h) : PT.near(x, z) ? PT.dig(x, z, h) : x > AT.x + 10 && Math.abs(z - AT.z) < 335 ? dredge(x, z, h, (y) => this.bedRoll(x, z, y) - y) : h; }
   // where nothing grows or swims: something is built there
-  covered(x, z) { return PT.built(x, z) || HP.built(x, z) || NR.built(x, z) || (x > AT.x + 10 && builtOver(x, z)); }
+  // (of the ship: how high a piece of her insides reaches is looked up once)
+  inSight(c, eye) { if (!c.tall) { c.obj.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(c.obj); c.tall = [b.min.y, b.max.y]; } return SK.through(c.tall[0], c.tall[1], eye); }
+  covered(x, z) { return PT.built(x, z) || HP.built(x, z) || NR.built(x, z) || SK.built(x, z) || (x > AT.x + 10 && builtOver(x, z)); }
   // what a man on foot stands on there: a bridge or a deck over the water (decks: filled in by who builds them), or the ground
   // (y: about how high he is. Under a deck that has rooms below it, that is the floor of those)
   floorAt(x, z, y) { if (this.decks) for (const d of this.decks) if (x > d.minX && x < d.maxX && z > d.minZ && z < d.maxZ) { if (d.under && y < d.y - 0.9 && !(d.solid && this.inPit(x, z, y))) continue; const a = this.dents && !d.under ? this.craters.over(x, z, d.y) : d.y, b = this.pits ? this.scars.over(x, z, d.y) : d.y; return Math.min(a, b) < d.y ? Math.min(a, b) : Math.max(a, b); } return this.heightAt(x, z); }
@@ -653,7 +658,7 @@ export class World {
   dark(p, g) { return this.dim(p, g) || (this.below(p) && this.rooms.out(p)); } // is there nothing to see by there but what lamps a man brings: by night in the open; far underground with the power cut, or that room's lamps shot out
   below(p) { return HP.below(p.x, p.y, p.z) || NR.below(p.x, p.y, p.z); }
   walled(a, b) { const i = this.below(a); return i !== this.below(b) && (HP.shutIn(i ? a : b) || NR.shutIn(i ? a : b)); } // (one of them down there, well away from the ways in and out, and the other not)
-  earshot(a, b) { return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) * (this.below(a) !== this.below(b) ? 2.3 : NR.below(a.x, a.y, a.z) && NR.floorOf(a.y) !== NR.floorOf(b.y) ? 1.7 : 1); } // (or from one floor of the station to another)
+  earshot(a, b) { return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) * (this.below(a) !== this.below(b) ? 2.3 : NR.below(a.x, a.y, a.z) && NR.floorOf(a.y) !== NR.floorOf(b.y) || SK.near(a, 0) && SK.near(b, 0) && SK.deckOf(a.y) !== SK.deckOf(b.y) ? 1.7 : 1); } // (or from one floor of the station, or one deck of the ship, to another)
   // terrain colour (linear RGB) interpolated from the vertex colour grid
   colorAt(x, z, out) {
     let fx = (x + HALF) / CS, fz = (z + HALF) / CS;
@@ -1329,16 +1334,17 @@ export class World {
   // All that is built while fn runs is one thing: a charge that reaches it takes all of it (wreckage.js)
   tag(fn) { const was = this._thing; this._thing = this.things.push(null) - 1; try { return fn(); } finally { this._thing = was; } }
   claim(bb) { const b = this.things[this._thing] || (this.things[this._thing] = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9]); ['x', 'y', 'z'].forEach((k, i) => { b[i * 2] = Math.min(b[i * 2], bb.min[k]); b[i * 2 + 1] = Math.max(b[i * 2 + 1], bb.max[k]); }); }
+  apartAt(x, y, z) { return 1 + this.aparts.findIndex((a) => x > a.minX && x < a.maxX && z > a.minZ && z < a.maxZ && y > a.y); }
   part(geo, mat) {
     const plainLit = mat.isMeshLambertMaterial; if (!plainLit && !this.matList.has(mat)) this.matList.set(mat, this.matList.size); if (this.isle) return; // (it is all made already)
     geo.computeBoundingBox();
     const bb = geo.boundingBox, cx = (bb.min.x + bb.max.x) / 2, cz = (bb.min.z + bb.max.z) / 2;
     // everything with a plain lit colour shares one mesh per chunk
     const lit = mat.isMeshLambertMaterial;
-    const ap = this.apart, own = !!ap && cx > ap.minX && cx < ap.maxX && cz > ap.minZ && cz < ap.maxZ && (bb.min.y + bb.max.y) / 2 > ap.y; // (a building that can be blown up: toc.js)
-    const key = (lit ? '' : mat.uuid) + '|' + this.chunkOf(cx, cz) + (this._fine ? '|fine' : '') + (own ? '|own' : '') + (this._deep || this.below({ x: cx, y: bb.max.y, z: cz }) ? '|deep' : '');
+    const cy = (bb.min.y + bb.max.y) / 2, own = this.apartAt(cx, cy, cz), near = own && this.aparts[own - 1].ship && SK.hidden(bb.min.x, cy, bb.min.z) && SK.hidden(bb.max.x, cy, bb.max.z) && SK.hidden(cx, bb.max.y, cz) ? 78 : 0; // (own: something that can be blown up. near: inside a ship, seen only from inside her)
+    const key = (lit ? '' : mat.uuid) + '|' + this.chunkOf(cx, cz) + (this._fine ? '|fine' : '') + (own ? '|own' + own : '') + (near ? '|near' : '') + (this._deep || this.below({ x: cx, y: bb.max.y, z: cz }) ? '|deep' : '');
     let e = this.parts.get(key);
-    if (!e) { e = { mat: lit ? (this._fine ? fineMat : vertexMat) : mat, geos: [], k: this.chunkOf(cx, cz), fine: this._fine, own, deep: key.endsWith('|deep') }; this.parts.set(key, e); }
+    if (!e) { e = { mat: lit ? (this._fine ? fineMat : vertexMat) : mat, geos: [], k: this.chunkOf(cx, cz), fine: this._fine, own, near, deep: key.endsWith('|deep') }; this.parts.set(key, e); }
     const p = painted(geo, mat, null, !!mat.map, true); if (this._wall) p.userData.wall = this._wall; if (this._dust != null) dusty(p, this._dust);
     if (this._thing >= 0) { p.userData.thing = this._thing; this.claim(bb); }
     if (this._drawn) { const x = bb.max.x - bb.min.x, y = bb.max.y - bb.min.y, z = bb.max.z - bb.min.z; if ((x > 0.06) + (y > 0.06) + (z > 0.06) > 1) { p.boundingBox = bb.clone(); this._drawn.push(p); } } // (wire stops nothing)
@@ -2139,7 +2145,7 @@ export class World {
       for (const i of isle.d.lit) roomLit(mats[i]); this.horizon.finish(this.scene); isle.raise(mats, this.rockMats); return;
     }
     const all = [...this.parts.values()], sum = all.reduce((n, p) => n + p.geos.length, 0); let done = 0;
-    for (const { mat, geos, fine, own, deep } of all) { // (each let go of as soon as it is joined: all of them twice over is more than an iPhone will hold)
+    for (const { mat, geos, fine, own, near, deep } of all) { // (each let go of as soon as it is joined: all of them twice over is more than an iPhone will hold)
       await pace.at(0.95 * done / sum); done += geos.length;
       if (!geos.length) continue;
       const lam = mat.isMeshLambertMaterial || mat.isMeshStandardMaterial || mat.isMeshPhongMaterial;
@@ -2151,7 +2157,7 @@ export class World {
         const mesh = trimmed(new THREE.Mesh(pack(g), mat)), c = g.boundingSphere;
         mesh.castShadow = mesh.receiveShadow = !mat.transparent; // sunlight comes in through glass
         this.scene.add(mesh);
-        const e = this.cull(mesh, c.center.x, c.center.z, c.radius, fine ? 140 : deep ? 230 : null); if (deep) e.deep = true; e.side = solid || !!mat.transparent && !mat.isMeshBasicMaterial; if (own) this.apart.list.push(e); if (this.rec) this.rec.pieces.push({ e, mat: this.matList.get(mat), fine, own, deep }); if (!fine && !PHONE) e.walls = wallsFirst(mesh); // (a phone's chip sorts out by itself what hides what)
+        const e = this.cull(mesh, c.center.x, c.center.z, c.radius, near || (fine ? 140 : deep ? 230 : null)); if (deep) e.deep = true; if (near) e.inner = true; e.side = solid || !!mat.transparent && !mat.isMeshBasicMaterial; if (own) { const a = this.aparts[own - 1]; a.list.push(e); if (a.ship) { e.ship = true; e.side = false; } } if (this.rec) this.rec.pieces.push({ e, mat: this.matList.get(mat), fine, own, near, deep }); if (!fine && !PHONE) e.walls = wallsFirst(mesh); // (a phone's chip sorts out by itself what hides what)
       }
       geos.length = 0;
     }
@@ -2173,12 +2179,12 @@ export class World {
     // distance culling: anything beyond the fog (or its own draw distance) is skipped entirely
     // (checked every few frames; what is hidden leaves the scene so nothing has to walk over it)
     // the bunker under Hollow Point: not drawn from where none of it can be seen, and nothing else from inside it but near its doors
-    const deep = HP.opensTo(camPos), lab = NR.opensTo(camPos), shut = HP.shutIn(camPos) || NR.shutIn(camPos); if (deep !== this.deepSeen || lab !== this.labSeen || shut !== this.shutIn) { this.deepSeen = deep; this.labSeen = lab; this.shutIn = shut; this.cullTick = 0; }
+    const deep = HP.opensTo(camPos), lab = NR.opensTo(camPos), aboard = !!this.ship && !this.ship.down && SK.shutIn(camPos), shut = HP.shutIn(camPos) || NR.shutIn(camPos) || aboard; if (deep !== this.deepSeen || lab !== this.labSeen || shut !== this.shutIn) { this.deepSeen = deep; this.labSeen = lab; this.shutIn = shut; this.cullTick = 0; }
     if (land.mesh) land.mesh.visible = land.treeMesh.visible = !shut; // (nor the island from afar)
     if (this.cullTick-- <= 0) { this.cullTick = 5; for (const c of this.culled) {
       const lim = c.maxDist ? Math.min(c.maxDist, fogFar) + c.r : c.side ? 1e4 : Math.min(c.obj.isMesh && c.r > 60 ? 1e4 : OUT, fogFar) + c.r, dx = c.x - camPos.x, dz = c.z - camPos.z;
       const d2 = dx * dx + dz * dz;
-      const on = d2 < lim * lim && !(c.cell && !c.cell.on) && (c.deep ? (c.x < 0 ? lab : deep) : !shut) && (!c.side || land.isNear(c.sx ?? c.x, c.sz ?? c.z));
+      const on = d2 < lim * lim && !(c.cell && !c.cell.on) && (c.deep ? (c.x < 0 ? lab : deep) : !shut || aboard && c.ship) && (!c.inner || this.ship.down || this.inSight(c, camPos)) && (!c.side || land.isNear(c.sx ?? c.x, c.sz ?? c.z));
       c.obj.visible = on; if (c.walls) c.walls.visible = d2 < (WALLS + c.r) ** 2;
       if (on) { if (!c.obj.parent) this.scene.add(c.obj); } else if (c.obj.parent) this.scene.remove(c.obj);
       if (on !== c.on) { c.on = on; if (c.obj.castShadow && d2 < (75 + c.r) ** 2) { this.stirred++; this.passing++; } }

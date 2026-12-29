@@ -17,7 +17,7 @@ export class CommandCentre {
   constructor(k, x, z) {
     const { W, p, y0 } = k; this.W = W; this.poi = p; this.at = V(p.x + x, y0, p.z + z); this.t = -1; this.down = false; this.rnd = mulberry32(5150);
     const a = this.at; this.R = { minX: a.x - 10.7, maxX: a.x + 10.7, minZ: a.z - 7.8, maxZ: a.z + 8.6 };
-    W.toc = this; W.apart = { ...this.R, y: y0 + 0.1, list: [] }; // (from here on what is built in it goes into meshes of its own: World.part)
+    W.toc = this; W.aparts.push((this.apart = { ...this.R, y: y0 + 0.1, list: [] })); // (from here on what is built in it goes into meshes of its own: World.part)
   }
   in(p, m = 0) { const R = this.R; return p.x > R.minX - m && p.x < R.maxX + m && p.z > R.minZ - m && p.z < R.maxZ + m; }
 
@@ -71,7 +71,7 @@ export class CommandCentre {
   // the building goes, the ruin is there
   fall() {
     const W = this.W, ph = W.physics, R = this.R, y0 = this.at.y; this.down = true; this.lost = [];
-    for (const e of W.apart.list) { const i = W.culled.indexOf(e); if (i >= 0) W.culled.splice(i, 1); e.obj.removeFromParent(); }
+    for (const e of this.apart.list) { const i = W.culled.indexOf(e); if (i >= 0) W.culled.splice(i, 1); e.obj.removeFromParent(); }
     for (const c of [...ph.query(R.minX, R.minZ, R.maxX, R.maxZ)]) {
       const cy = c.type === 'cyl', x0 = cy ? c.x - c.r : c.minX, x1 = cy ? c.x + c.r : c.maxX, z0 = cy ? c.z - c.r : c.minZ, z1 = cy ? c.z + c.r : c.maxZ;
       if (x0 < R.minX - 0.6 || x1 > R.maxX + 0.6 || z0 < R.minZ - 0.6 || z1 > R.maxZ + 0.6 || c.maxY < y0 + 0.4) continue; ph.remove(c); this.lost.push(c);
@@ -124,7 +124,7 @@ export class CommandCentre {
 
   restore() {
     if (!this.down) { this.t = -1; return; } const W = this.W, h = this.house; this.down = false; this.t = -1;
-    for (const e of W.apart.list) { W.culled.push(e); W.scene.add(e.obj); } for (const c of this.blocks) W.physics.remove(c); for (const c of this.lost) W.physics.add(c); this.lost = this.blocks = [];
+    for (const e of this.apart.list) { W.culled.push(e); W.scene.add(e.obj); } for (const c of this.blocks) W.physics.remove(c); for (const c of this.lost) W.physics.add(c); this.lost = this.blocks = [];
     h.top = h.tall; if (W.rooms) { W.rooms.data[(W.houses.indexOf(h) * W.rooms.tex.image.width + 1) * 4 + 1] = h.top - 0.3; W.rooms.tex.needsUpdate = true; } for (const L of this.dark) L.dead = false;
     this.show(this.ruin, false); this.show(this.fly, false); this.mast.position.y = this.mastTop; this.mast.rotation.set(0, 0.3, 0); this.mast.updateMatrix(); this.room(false); W.stirred++;
   }

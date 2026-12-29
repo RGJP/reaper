@@ -27,7 +27,7 @@ try {
   ws.onmessage = ({ data }) => {
     const m = JSON.parse(data); if (m.id) { wait.get(m.id)?.(m); wait.delete(m.id); return; }
     if (m.method === 'Runtime.exceptionThrown') { log('failed:', m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); end(1); }
-    if (m.method === 'Runtime.consoleAPICalled') { const s = m.params.args.map((a) => a.value || a.description || '').join(' '); if (s.startsWith('BAKE')) log(s.slice(5)); else if (m.params.type === 'error') log('error:', s); if (s === 'BAKE done') end(0); if (s.startsWith('BAKE failed')) end(1); }
+    if (m.method === 'Runtime.consoleAPICalled') { const s = m.params.args.map((a) => a.value || a.description || '').join(' '); if (s.startsWith('BAKE')) log(s.slice(5)); else if (m.params.type === 'error') { log('error:', s); if (/^\w*Error\b/.test(s)) setTimeout(() => end(1), 3000); } if (s === 'BAKE done') end(0); if (s.startsWith('BAKE failed')) end(1); }
     if (m.method === 'Inspector.targetCrashed') { log('the page crashed'); end(1); }
   };
   ask = send; await send('Runtime.enable'); await send('Page.enable'); await send('Inspector.enable'); await send('Page.navigate', { url: `http://127.0.0.1:${port}/?bake` }); stop(await done);
