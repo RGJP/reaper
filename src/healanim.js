@@ -1,14 +1,16 @@
-// Healing animations for the player: winding a bandage round the left forearm, and
+// Healing animations for the player: winding a bandage round the left forearm or thigh, and
 // uncorking and drinking from a canteen. Everything is posed in torso space with a
 // small two-bone arm solver, on top of the normal character animation.
 import * as THREE from 'three';
-import { UPPER, LOWER } from './body.js';
+import { UPPER, LOWER, WRIST, HAND_SIZE } from './body.js';
 import { KIT, makeC4, makeCutters, makePhone, makePouch, SET } from './gear.js';
 import { makeBeacon } from './beacons.js';
 import { dress } from './surface.js';
 
-const WRAPS = 7;                 // rings of bandage
-const TURNS = 6;                 // times the roll goes round the arm
+// A bandage goes round his left forearm, or his left thigh: from where to where along it (from the elbow or the hip), and how thick it is there
+const ON = { arm: { from: 0.055, to: 0.185, r: (y) => (y < 0.15 ? 0.0745 : 0.0745 - (y - 0.15) * 0.4) }, leg: { from: 0.19, to: 0.345, r: (y) => 0.112 - (y - 0.19) * 0.06 } };
+const WRAPS = 5, TURNS = 4;      // rings of bandage; times the roll goes round
+const GRIPS = [-1, 1].map((o) => new THREE.Matrix4().makeBasis(new THREE.Vector3(-0.906 * o, 0.423, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(-0.906 * o, 0.423, 0).cross(new THREE.Vector3(0, 0, 1))).transpose()); // (a fist: along its fingers, along what it is closed on)
 const V = () => new THREE.Vector3();
 const _d = V(), _p = V(), _w = V(), _t = V(), _e = V(), _h = V(), _ax = V(), _e1 = V(), _e2 = V(), _c = V(), _tail = V();
 const _A = new THREE.Matrix4(), _B = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
@@ -28,15 +30,14 @@ export class HealAnim {
 
     // bandage: the roll, the loose strip running to the arm, and the rings already wound
     this.roll = new THREE.Group(); model.torso.add(this.roll);
-    mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.07, 16), cloth, this.roll);
-    mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.073, 10), lambert('#b9a98a'), this.roll);
+    mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.105, 16), cloth, this.roll);
+    mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.108, 10), lambert('#b9a98a'), this.roll);
     const strip = new THREE.BoxGeometry(0.05, 0.004, 1); strip.translate(0, 0, 0.5);
     this.strip = mesh(strip, cloth, model.torso);
-    this.wraps = [];
-    for (let i = 0; i < WRAPS; i++) {
-      const r = mesh(new THREE.CylinderGeometry(0.0555 - i * 0.0012, 0.057 - i * 0.0012, 0.04, 14, 1, true), i % 2 ? lambert('#e4d9c3', { side: THREE.DoubleSide }) : cloth, model.el[0]);
-      r.position.y = -0.04 - i * 0.031; r.rotation.set(i % 2 ? 0.12 : -0.1, 0, 0.16);
-      this.wraps.push(r);
+    this.wraps = { arm: [], leg: [] }; this.on = 'arm'; const other = lambert('#e4d9c3', { side: THREE.DoubleSide });
+    for (const w of ['arm', 'leg']) for (let i = 0, L = ON[w]; i < WRAPS; i++) {
+      const y = L.from + (L.to - L.from) * i / (WRAPS - 1), h = (L.to - L.from) / (WRAPS - 1) * 1.35, r = mesh(new THREE.CylinderGeometry(L.r(y - h / 2) + (i % 2) * 0.0022, L.r(y + h / 2) + (i % 2) * 0.0022, h, 20, 1, true), i % 2 ? other : cloth, w === 'leg' ? model.hp[0] : model.el[0]);
+      r.position.set(w === 'leg' ? -0.004 : 0.001, -y, w === 'leg' ? 0 : -0.005); r.rotation.set(i % 2 ? 0.05 : -0.05, 0, 0.06); this.wraps[w].push(r);
     }
 
     // canteen: steel flask in a cloth cover, and its cap
@@ -64,7 +65,7 @@ export class HealAnim {
 
   hide() {
     this.roll.visible = this.strip.visible = this.bottle.visible = this.cork.visible = this.c4.group.visible = this.tag.group.visible = this.phone.group.visible = this.cutters.group.visible = this.plateM.visible = this.pouch.group.visible = false; for (const v of this.pouch.vial) v.visible = false;
-    for (const w of this.wraps) w.visible = this.keepT > 0;
+    for (const w in this.wraps) for (const r of this.wraps[w]) r.visible = this.keepT > 0 && w === this.on;
   }
 
   // Put one hand (0 left, 1 right) at a point, elbow towards `pole`.
@@ -80,7 +81,7 @@ export class HealAnim {
   // use: null, or { kind: 'wrap' | 'drink', t: 0..1, big, time (seconds elapsed) }
   update(dt, use) {
     if (this.keepT > 0) this.keepT -= dt;
-    const turn = !use ? 0 : use.kind === 'wrap' ? 0.9 : use.kind === 'plant' ? 0.55 : use.kind === 'tag' ? 0.25 : use.kind === 'phone' ? -0.75 : use.kind === 'drone' ? -0.45 : use.kind === 'cut' ? 0.3 : use.kind === 'case' || use.kind === 'fence' ? 0 : use.kind === 'plate' ? 0.6 : use.kind === 'rest' ? 0 : -0.9; // a little side-on, so the camera sees it
+    const turn = !use ? 0 : use.kind === 'wrap' ? (use.leg ? 0.75 : 0.9) : use.kind === 'plant' ? 0.55 : use.kind === 'tag' ? 0.25 : use.kind === 'phone' ? -0.75 : use.kind === 'drone' ? -0.45 : use.kind === 'cut' ? 0.3 : use.kind === 'case' || use.kind === 'fence' ? 0 : use.kind === 'plate' ? 0.6 : use.kind === 'rest' ? 0 : -0.9; // a little side-on, so the camera sees it
     this.turn += (turn - this.turn) * (1 - Math.exp(-9 * dt));
     this.hide();
     if (!use) return;
@@ -101,38 +102,36 @@ export class HealAnim {
     }
   }
 
+  // Bandaging himself. The roll goes round and round, unwinding as it works its way along. Round his thigh, down on a knee, it passes from hand
+  // to hand: the right takes it from underneath, up the inside and over the top, the left down the outside and under. Round his forearm he has
+  // only the right for it: up and over, let go, and caught again from below.
   wrap(use, k) {
-    const m = this.m, t = use.t;
-    // left forearm held up across the chest
-    this.reach(0, _t.set(-0.06, 0.44, -0.4), -1, -0.7, -0.1, k);
-    this.joints(0, _e, _h);
-    _ax.copy(_h).sub(_e).normalize();
-    _e1.crossVectors(_ax, Y).normalize(); _e2.crossVectors(_ax, _e1);
-    // the roll circles the forearm while working its way towards the wrist
-    const go = ease(0.04, 0.1, t), w = Math.min(1, Math.max(0, (t - 0.06) / 0.88));
-    const a = w * TURNS * Math.PI * 2, along = 0.04 + w * (WRAPS - 1) * 0.031;
-    _c.copy(_e).addScaledVector(_ax, along);
-    _t.copy(_c).addScaledVector(_e1, Math.cos(a) * 0.13 * go).addScaledVector(_e2, Math.sin(a) * 0.13 * go);
-    this.roll.visible = this.strip.visible = true;
-    this.roll.position.copy(_t);
-    this.roll.quaternion.setFromUnitVectors(Y, _ax).multiply(_q.setFromAxisAngle(Y, -a * 1.5));
-    this.roll.scale.setScalar(1 - 0.5 * w); // it gets used up
-    // strip from the arm's surface to the roll
-    _tail.copy(_c).addScaledVector(_e1, Math.cos(a - 0.7) * 0.056).addScaledVector(_e2, Math.sin(a - 0.7) * 0.056);
-    _d.copy(_t).sub(_tail);
-    const len = _d.length();
-    _d.divideScalar(Math.max(1e-4, len));
-    _p.crossVectors(_d, _ax).normalize();
-    _w.crossVectors(_p, _d);
-    this.strip.position.copy(_tail);
-    this.strip.quaternion.setFromRotationMatrix(_A.makeBasis(_w, _p, _d));
-    this.strip.scale.set(1, 1, len);
-    // right hand follows the roll from the outside
-    _t.addScaledVector(_e1, Math.cos(a) * 0.03).addScaledVector(_e2, Math.sin(a) * 0.03);
-    this.reach(1, _t, 1, -0.8, 0.1, k);
-    for (let i = 0; i < WRAPS; i++) this.wraps[i].visible = w * WRAPS > i + 0.4;
-    m.head.rotation.x += (-0.45 - m.head.rotation.x) * k; // eyes on the work
+    const m = this.m, t = use.t, leg = !!use.leg, L = leg ? ON.leg : ON.arm; this.on = leg ? 'leg' : 'arm';
+    if (leg) { m.hp[0].getWorldPosition(_e); m.torso.worldToLocal(_e); m.kn[0].getWorldPosition(_h); m.torso.worldToLocal(_h); }
+    else { this.reach(0, _t.set(-0.05, 0.26, -0.5), -1, -0.7, -0.1, k); this.joints(0, _e, _h); }
+    _ax.copy(_h).sub(_e).normalize(); const up = _e2.copy(Y).applyQuaternion(this.inv); up.addScaledVector(_ax, -up.dot(_ax)).normalize(); const side = _e1.crossVectors(_ax, up); // (side: to his right)
+    const w = Math.min(1, Math.max(0, (t - 0.07) / 0.86)), y = L.from + (L.to - L.from) * w, r = L.r(y), size = 1 - 0.42 * w, R = r + 0.038 * size + 0.008, share = leg ? 0.53 : 0.46;
+    const hold = leg ? [180, -15] : [95, -12], f = (w * TURNS) % 1, his = f < share, g = his ? f / share : (f - share) / (1 - share), D = Math.PI / 180, mix = (a, b, x) => (a + (b - a) * x) * D;
+    const a = his ? mix(hold[0], hold[1], g) : mix(hold[1], hold[0] - 360, g), at = (o, a, R) => o.copy(_e).addScaledVector(_ax, y).addScaledVector(up, Math.cos(a) * R).addScaledVector(side, Math.sin(a) * R);
+    this.roll.visible = this.strip.visible = t < 0.95;
+    at(_c, a, R); this.roll.position.copy(_c); this.roll.quaternion.setFromUnitVectors(Y, _ax).multiply(_q.setFromAxisAngle(Y, a * 2.5)); this.roll.scale.set(size, leg ? 1 : 0.8, size);
+    // the strip, off the limb where it leaves it straight, to the roll
+    at(_tail, a + Math.acos(Math.min(1, r / R)), r + 0.002); _d.copy(_c).sub(_tail); const len = _d.length(); _d.divideScalar(Math.max(1e-4, len)); _p.crossVectors(_d, _ax).normalize(); _w.crossVectors(_p, _d);
+    this.strip.position.copy(_tail); this.strip.quaternion.setFromRotationMatrix(_A.makeBasis(_w, _p, _d)); this.strip.scale.set(leg ? 1 : 0.8, 1, len);
+    // the hands: one on the roll; the other on its way back, a little further out, to where it takes it next
+    const k2 = k + (1 - k) * ease(0.03, 0.12, t) * (1 - ease(0.93, 1, t)), out = R + 0.075 * Math.sin(Math.PI * g);
+    this.wind(1, his ? a : mix(hold[1], hold[0], ease(0, 1, g)), his ? R + (leg ? 0 : 0.012) : out, at, k2, leg ? 0 : 1);
+    if (leg) this.wind(0, his ? mix(hold[0] - 360, hold[1], ease(0, 1, g)) : a, his ? out : R, at, k2);
+    for (let i = 0; i < WRAPS; i++) this.wraps[this.on][i].visible = w * WRAPS > i + 0.35;
+    for (const r of this.wraps[leg ? 'arm' : 'leg']) r.visible = false;
+    m.head.rotation.x += ((leg ? -0.5 : -0.45) - m.head.rotation.x) * k; // eyes on the work
     m.head.rotation.y += (0.25 - m.head.rotation.y) * k;
+  }
+  // That hand closed on the roll at angle a round the limb, R from its middle: turned so that the roll lies through his fist
+  wind(i, a, R, at, k, over = 0) {
+    const m = this.m, o = i ? 1 : -1; this.joints(i, V3a, V3b); const f = V3b.sub(V3a).normalize(), z = V3a.copy(_ax).negate(); f.addScaledVector(z, -f.dot(z)).normalize();
+    _q.setFromRotationMatrix(_A.makeBasis(f, z, V3c.crossVectors(f, z)).multiply(GRIPS[i ? 1 : 0]));
+    at(_t, a, R).add(V3c.set(-WRIST[0] * o, WRIST[1], WRIST[2]).multiplyScalar(HAND_SIZE).applyQuaternion(_q)); m.arm(i, _t, o, -0.8 + 0.6 * over, 0.15 + 0.2 * over, k); m.hand(i, _q, k); // (over: his elbow out to the side and up, so that the forearm comes down on it from above)
   }
 
   // Kneel, take the charge from the vest, set it on the ground, press it down and arm the detonator.

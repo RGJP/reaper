@@ -978,7 +978,10 @@ export class Player extends Actor {
     // healing: the animation brings its own props, so the held one is put away meanwhile
     const using = this.mode === 'ground' && this.useT > 0 && !task ? (this.dressing ? HEALS[this.dressing] : null) : null;
     if (using) this.animState.weapon = 'item';
-    this.animState.use = task ? { ...task, task: true } : using ? { kind: using.type === 'hp' ? 'wrap' : 'plate', t: this.useT / using.time, time: this.useT, big: false } : null;
+    if (!using) this.dressLeg = null; else if (using.type === 'hp') { // his left arm or his left leg, now the one, now the other; the leg only while he stays where he is
+      const still = Math.hypot(this.vel.x, this.vel.z) < 0.5 && !this.riding && !this.aboard; if (this.dressLeg === null) { this.dressLeg = still && (this.legLast === undefined ? Math.random() < 0.5 : Math.random() < (this.legLast ? 0.25 : 0.75)); this.legLast = this.dressLeg; } else if (!still) this.dressLeg = false;
+    }
+    this.animState.use = task ? { ...task, task: true } : using ? { kind: using.type === 'hp' ? 'wrap' : 'plate', leg: !!this.dressLeg, t: this.useT / using.time, time: this.useT, big: false } : null;
     if (this.heldObj) this.heldObj.visible = !using;
     this.poseGun(held);
     if (!this.finisher && !this.climb) this.turnBody(dt);
