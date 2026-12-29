@@ -28,10 +28,10 @@ class Pressed:
     def __init__(s, F): s.F = F
     def put(s, shape, k, cut=False): f, lo, hi = shape; s.F.put((lambda x, y, z: f(x, modelled(y, z), z), lo, hi + np.array([0, 0.035, 0])), k, cut)
 def head(F): _head(Pressed(Placed(F, at=HEAD_AT, size=(HEAD_SIZE,) * 3)))
-NOSTRIL = [ell((0.0078, -0.1062, 1.6820), (0.0036, 0.0068, 0.0070), 14, 0, -24), cap((0.0076, -0.1062, 1.6860), (0.0062, -0.1025, 1.6930), 0.0034, 0.0027), cap((0.0062, -0.1025, 1.6930), (0.0044, -0.0960, 1.6985), 0.0027, 0.0018)]
+NOSTRIL = [ell((0.0080, -0.1050, 1.6832), (0.0036, 0.0068, 0.0066), 4, 0, -24), cap((0.0076, -0.1055, 1.6865), (0.0062, -0.1025, 1.6930), 0.0034, 0.0027), cap((0.0062, -0.1025, 1.6930), (0.0044, -0.0960, 1.6985), 0.0027, 0.0018)]
 def deep(p):
     """0 to 1: how far inside a nostril a point of the finished head lies"""
-    at = np.array(HEAD_AT); q = (p - at) / HEAD_SIZE + at; x, y, z = np.abs(q[:, 0]).astype(np.float32), modelled(q[:, 1], q[:, 2]).astype(np.float32), q[:, 2].astype(np.float32); d = np.minimum.reduce([f(x, y, z) for f, _, _ in NOSTRIL]); t = np.clip((0.0012 - d) / 0.0008, 0, 1) * np.clip((z - 1.6775 + 0.25 * (y + 0.100)) / 0.0035, 0, 1) * (z > 1.67) * (z < 1.705) * (y < -0.090) * (y > -0.1165); return t
+    at = np.array(HEAD_AT); q = (p - at) / HEAD_SIZE + at; x, y, z = np.abs(q[:, 0]).astype(np.float32), modelled(q[:, 1], q[:, 2]).astype(np.float32), q[:, 2].astype(np.float32); d = np.minimum.reduce([f(x, y, z) for f, _, _ in NOSTRIL]); t = np.clip((0.0012 - d) / 0.0008, 0, 1) * np.clip((z - 1.6808) / 0.0030, 0, 1) * (z > 1.67) * (z < 1.705) * (y < -0.090) * (y > -0.1165); return t
 def _head(F):
     F.put(ell((0, 0.014, 1.764), (0.0765, 0.0960, 0.0800)), 0.01)
     F.put(ell((0, -0.026, 1.772), (0.0640, 0.0680, 0.0560)), 0.03)
@@ -59,25 +59,26 @@ def _head(F):
     F.put((slit, np.array([ex - 0.018, -0.12, ez - 0.012]), np.array([ex + 0.018, -0.07, ez + 0.012])), 0.0016, True)
     crease = cap((0.0210, -0.0945, 1.7362), (0.0330, -0.0935, 1.7385), 0.0012); F.put(crease, 0.005, True); F.put(cap((0.0330, -0.0935, 1.7385), (0.0455, -0.0840, 1.7345), 0.0012), 0.005, True)
     # the nose
-    F.put(cap((0.0060, -0.0880, 1.7220), (0.0100, -0.0930, 1.6900), 0.0070, 0.0085), 0.012); F.put(ell((0, -0.0960, 1.6840), (0.0130, 0.0120, 0.0080)), 0.010)
+    F.put(cap((0.0060, -0.0880, 1.7220), (0.0100, -0.0930, 1.6900), 0.0070, 0.0085), 0.012); F.put(ell((0, -0.0950, 1.6885), (0.0130, 0.0120, 0.0075)), 0.008)
     F.put(cap((0, -0.0915, 1.7400), (0, -0.1080, 1.7060), 0.0068, 0.0080), 0.012)
     F.put(cap((0, -0.1080, 1.7060), (0, -0.1140, 1.6940), 0.0072, 0.0078), 0.007)
     F.put(ell((0, -0.1165, 1.6915), (0.0074, 0.0070, 0.0072)), 0.006); F.put(ell((0.0046, -0.1155, 1.6900), (0.0058, 0.0066, 0.0062)), 0.005)
     def run(P, r, k, cut=False):
         for a, b in zip(P, P[1:]): F.put(cap(a, b, r), k, cut)
     # the wing: one rounded wall from the tip round to the cheek
-    F.put(ell((0.0112, -0.1035, 1.6868), (0.0066, 0.0125, 0.0074), 0, 0, -24), 0.0050)
+    F.put(ell((0.0112, -0.1035, 1.6880), (0.0066, 0.0125, 0.0074), 0, 0, -24), 0.0050)
     # the crease over and behind the wing
     run([(0.0140, -0.1100, 1.6975), (0.0186, -0.1030, 1.6950), (0.0212, -0.0965, 1.6900)], 0.0008, 0.0050, True); run([(0.0212, -0.0965, 1.6900), (0.0212, -0.0935, 1.6840)], 0.0002, 0.0045, True)
     # the strip between the nostrils, widening at its foot
-    F.put(cap((0, -0.1165, 1.6840), (0, -0.1050, 1.6790), 0.0030, 0.0026), 0.0030); F.put(cap((0, -0.1050, 1.6800), (0, -0.0965, 1.6770), 0.0024, 0.0042), 0.0040)
+    # it grows out of the underside of the tip without a step, runs back level, a little lower than the wings, and spreads into the lip
+    F.put(ell((0, -0.1135, 1.6885), (0.0056, 0.0090, 0.0070)), 0.0070); F.put(cap((0, -0.1185, 1.6880), (0, -0.1090, 1.6830), 0.0040, 0.0037), 0.0080); F.put(cap((0, -0.1090, 1.6830), (0, -0.1020, 1.6815), 0.0037, 0.0036), 0.0060); F.put(cap((0, -0.1020, 1.6815), (0, -0.0945, 1.6805), 0.0036, 0.0050), 0.0060)
     # the nostrils: oval openings, and the passage going up and back inside
     for q in NOSTRIL: F.put(q, 0.0010, True)
     # the mouth
     F.put(cap((0.0040, -0.0985, 1.6620), (0.0230, -0.0880, 1.6572), 0.0052, 0.0024), 0.006)
     F.put(cap((0, -0.0965, 1.6500), (0.0190, -0.0885, 1.6535), 0.0064, 0.0028), 0.007)
     F.put(cap((0, -0.1035, 1.6563), (0.0130, -0.1000, 1.6568), 0.0009), 0.0025, True); F.put(cap((0.0130, -0.1000, 1.6568), (0.0265, -0.0890, 1.6556), 0.0009, 0.0012), 0.0025, True)
-    F.put(cap((0, -0.1060, 1.6780), (0, -0.1055, 1.6680), 0.0022), 0.006, True)
+    F.put(cap((0, -0.1025, 1.6715), (0, -0.1050, 1.6675), 0.0020), 0.0045, True)
     F.put(ell((0, -0.1020, 1.6370), (0.0180, 0.0080, 0.0050)), 0.010, True)
     # the ear: a dish joined to the head all along its front, a rolled rim, an inner fold, and a lobe
     E = lambda x, y, z: (x, y + 0.0215, z + 0.0060)

@@ -9,6 +9,6 @@ sc.render.engine = 'BLENDER_EEVEE'; sc.eevee.taa_render_samples = 16; w = bpy.da
 def aim(o, at, to): o.location = at; o.rotation_euler = (Vector(to) - Vector(at)).to_track_quat('-Z', 'Y').to_euler()
 for at, e in (((-0.5, -0.7, 2.2), 7), ((0.7, -0.6, 1.6), 2), ((0, -0.8, 1.2), 1.5)): L = bpy.data.lights.new('l', 'AREA'); L.energy = e; L.size = 0.25; q = bpy.data.objects.new('l', L); sc.collection.objects.link(q); aim(q, at, (0, -0.09, 1.68))
 c = bpy.data.cameras.new('c'); cam = bpy.data.objects.new('c', c); sc.collection.objects.link(cam); sc.camera = cam; c.lens = 130; c.clip_start = 0.01; sc.render.resolution_x = sc.render.resolution_y = 500; l = []
-for i, (t, up) in enumerate(((0, 0), (40, -5), (0, -50), (35, -35))):
+for i, (t, up) in enumerate(((90, 0), (0, -50), (30, -30), (-25, -40))):
     t, up = math.radians(t), math.radians(up); d = 0.36; to = (0, -0.085, 1.680); aim(cam, (to[0] - d * math.sin(t) * math.cos(up), to[1] - d * math.cos(t) * math.cos(up), to[2] + d * math.sin(up)), to); f = sc.render.filepath = os.path.join(OUT, f'nc{i}.png'); bpy.ops.render.render(write_still=True); p = bpy.data.images.load(f); a = np.empty(len(p.pixels), np.float32); p.pixels.foreach_get(a); l.append(a.reshape(500, 500, 4))
 a = np.concatenate(l, 1); p = bpy.data.images.new('s', a.shape[1], 500); p.pixels.foreach_set(a.ravel()); p.filepath_raw = os.path.join(OUT, 'nose_clay.png'); p.file_format = 'PNG'; p.save(); print('nose', round(time.time() - T, 1))
