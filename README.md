@@ -57,8 +57,9 @@ when nobody has for eight seconds. In such a fight he uses his MK18, and then he
   hear the glass go.
 - **Losing them**: break line of sight and get away, and a guard stops shooting and searches the last place he
   saw you: after 8 s if you are under 20 m off, down to 2.5 s past 100 m. Riflemen can't see or shoot past
-  about 125 m; only marksmen with a scope reach further. Enemies that fire show up on the minimap for a few
-  seconds, fading out.
+  about 125 m; only marksmen with a scope reach further. The minimap shows
+  every enemy with his cone of vision, as long and as wide as he makes you out just then (shorter when you crouch,
+  lie down or are in the dark); one who fires gets a ring round him for a few seconds.
 - **Water makes noise**: a splash going in, sloshing steps and strokes in it, which guards close by can hear.
 - **Cut the power**: every base has one power plant, a big trailer genset with an exhaust stack. Hold E (USE) at it and its floodlights, ceiling lights and lit rooms go
   dark. The guards call it out and turn wary, and the nearest man on his feet goes to the generator; after

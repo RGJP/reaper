@@ -488,12 +488,13 @@ export class Traffic {
     v.boxT = 0; this.dismount(v, false); const p = this.g.player.pos, m = v.crew.filter((q) => q.alive && !q.reserve).sort((a, b) => a.pos.distanceToSquared(p) - b.pos.distanceToSquared(p))[0];
     if (m) m.seeCrate(p, ['There\'s a crate in the road. Hold on.', 'Who left that there? I\'ll have a look.', 'Stop. Something fell off a truck.']);
   }
+  range(pl, front) { return (pl.crouch || pl.prone ? 0.5 : front ? 1.33 : 1) * (front ? 30 : 9); } // how far off the crew make him out (their cone on the minimap goes by it too)
   // does the crew see the player? Out in the open and in front, or very close
   spots(v, d) {
     const g = this.g, pl = g.player, fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw);
     const ox = (pl.pos.x - v.pos.x) / (d || 1), oz = (pl.pos.z - v.pos.z) / (d || 1), front = ox * fx + oz * fz;
     if (pl.cloak || pl.box.cover || pl.under) return false;
-    const range = (pl.crouch || pl.prone ? 0.5 : front > 0.3 ? 1.33 : 1) * (front > 0.3 ? 30 : 9);
+    const range = this.range(pl, front > 0.3);
     if (d > range) return false;
     _e.set(v.pos.x + fx * 1.2, v.pos.y + 1.9, v.pos.z + fz * 1.2); pl.chest(_t); if (this.c.smokeBlocks(_e, _t)) return false;
     const dir = _t.sub(_e), L = dir.length();

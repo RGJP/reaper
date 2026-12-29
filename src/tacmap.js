@@ -17,6 +17,7 @@ const TASK = '255,132,0', YELLOW = '#ffe81f', CAMP = '#e8dcbc'; // what there is
 // the sea by how deep it is: metres, then the colour
 const DEEP = [[0, 146, 204, 198], [1.5, 92, 174, 186], [5, 50, 128, 160], [10, 32, 94, 134], [16, 23, 70, 108], [30, 15, 48, 80], [62, 8, 28, 52]];
 const LINES = [28.4, 53.6, 83.3, 106.4]; // how far out from the shore the bed lies 2, 5, 10 and 15 m down
+const FAN = { calm: '22,196,204', wary: '255,222,40', hot: '255,70,44' }, FAN_MAX = 45; // what an enemy sees, on the minimap: going about his business, looking for something, in the fight; and how long a cone gets in a fight, metres
 const srgb = (v) => 255 * Math.pow(clamp(v, 0, 1), 1 / 2.2);
 const canvas = (n) => { const c = document.createElement('canvas'); c.width = c.height = n; return c; };
 
@@ -233,7 +234,7 @@ export class TacMap {
     // stand so close that they would run into one heap, one stands for them. (Before the sites: their marks lie on top.)
     { const least = full ? 10 : 8, put = [];
       for (const v of C.vehicles) {
-        const x = X(v.pos.x), y = Y(v.pos.z), kind = v.heli ? 'heli' : v.boat ? 'boat' : 'truck'; if (v === g.player.ride || v.dead || v.manned || !seen(x, y)) continue; const r = Math.max(least * SIZE[kind], REAL[kind] * s);
+        const x = X(v.pos.x), y = Y(v.pos.z), kind = v.heli ? 'heli' : v.boat ? 'boat' : 'truck'; if (v === g.player.ride || v.dead || v.manned || !full && this.hunting(v) || !seen(x, y)) continue; const r = Math.max(least * SIZE[kind], REAL[kind] * s);
         if (put.some((q) => q[2] === kind && Math.hypot(q[0] - x, q[1] - y) < r * 1.05)) continue; put.push([x, y, kind]); this.craft(ctx, kind, x, y, v.yaw || 0, r / 10);
       } }
     for (const b of C.bases) {
@@ -262,14 +263,15 @@ export class TacMap {
     };
     if (g.allies) for (const m of g.allies) if (m.on) man(X(m.pos.x), Y(m.pos.z), m.yaw, '#5fe08c');
     if (g.mate && g.mate.on && !g.player.riding) man(X(g.mate.pos.x), Y(g.mate.pos.z), g.mate.yaw, '#8fe0c8');
+    if (!full) this.enemies(ctx, X, Y, s, seen, man, t);
     // marked enemies stay on the map until they are dead. Steady red: going about his business. Yellow: investigating
     // something. Red and slowly flashing: alerted, in the fight.
     const flash = (t * 1000) % 1200 < 700;
-    for (const b of g.recon.marks.keys()) if (b.alive) { const hot = b.state === 'combat'; man(X(b.pos.x), Y(b.pos.z), b.yaw, b.state === 'calm' || hot ? '#e8432c' : YELLOW, hot && !flash ? 0.22 : 1); }
+    if (full) for (const b of g.recon.marks.keys()) if (b.alive) { const hot = b.state === 'combat'; man(X(b.pos.x), Y(b.pos.z), b.yaw, b.state === 'calm' || hot ? '#e8432c' : YELLOW, hot && !flash ? 0.22 : 1); }
     // enemies heard firing and not marked: where the shots came from, ringed, full for 3 s, then fading out over the next 5
     for (const [b, sh] of g.recon.shots) {
-      const age = g.time - sh.t; if (!b.alive || age > 8) { g.recon.shots.delete(b); continue; } if (g.recon.marks.has(b)) continue; // tracked already
-      const x = X(sh.x), y = Y(sh.z), k = age < 3 ? 1 : 1 - (age - 3) / 5; man(x, y, sh.yaw, '#ff3b26', k);
+      const age = g.time - sh.t; if (!b.alive || age > 8) { g.recon.shots.delete(b); continue; } if (full && g.recon.marks.has(b)) continue; // tracked already
+      const at = full ? sh : b.pos, x = X(at.x), y = Y(at.z), k = age < 3 ? 1 : 1 - (age - 3) / 5; if (full) man(x, y, sh.yaw, '#ff3b26', k); // (on the minimap he is there anyway: only the ring)
       ctx.globalAlpha = k; ctx.strokeStyle = '#ff3b26'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(x, y, R + 3.5 + (age < 0.4 ? (0.4 - age) * 10 : 0), 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
     }
     // alarm posts of the bases he has been close to: a red bell while it works, grey and struck through once shot out
@@ -301,6 +303,34 @@ export class TacMap {
     if (full) this.margin(ctx, W, H);
   }
 
+  // ---------------- the minimap: every enemy, and what he sees ----------------
+  hunting(v) { return !!v.heli && !v.dead && !v.rider && !!v.ai && v.ai.phase !== 'crew'; } // their helicopter, up and looking for him
+  // Every one of them alive, marked or not, each with his cone of vision: as far and as wide as he makes the player out just as the player
+  // is now (soldier.js perceive), so it draws in when he crouches, lies down or is in the dark. Walls are not taken into account. Blue-green:
+  // going about his business. Yellow: looking for something. Red: in the fight. A man on another level of the ground sees nothing up here: a faint dot.
+  enemies(ctx, X, Y, s, seen, man, t) {
+    const g = this.g, W = g.world, C = g.campaign, me = g.player.pos, low = W.below(me), flash = (t * 1000) % 1200 < 700, dots = [];
+    for (const b of g.bots) {
+      if (!b.alive || b.mode !== 'ground' || b.grab) continue; const x = X(b.pos.x), y = Y(b.pos.z); if (!seen(x, y, 100 * s + 4)) continue;
+      const deep = W.below(b.pos), apart = deep !== low || deep && Math.abs(b.pos.y - me.y) > 3, hot = b.state === 'combat', kind = hot ? 'hot' : b.state === 'calm' ? 'calm' : 'wary';
+      if (seen(x, y, 4)) dots.push([x, y, b.yaw, kind === 'wary' ? YELLOW : '#e8432c', apart ? 0.3 : hot && !flash ? 0.22 : 1]);
+      const to = apart || b.flashT > 0 ? 0 : Math.min(b.reach, hot ? FAN_MAX : 90); b.fan = Math.abs(to - b.fan) < 0.3 ? to : b.fan + (to - b.fan) * 0.3; // (drawn in and let out smoothly)
+      if (b.fan > 0.5) this.fan(ctx, x, y, b.yaw, b.fan * s, Math.min(b.wide, 1.3), kind);
+    }
+    // their patrols on the road, still aboard; their boats, whose men are among those above; their helicopter, which looks all round
+    const put = (kind, v) => { const x = X(v.pos.x), y = Y(v.pos.z); if (seen(x, y)) this.craft(ctx, kind, x, y, v.yaw || 0, Math.max(8 * SIZE[kind], REAL[kind] * s) / 10, true); };
+    if (!low) {
+      for (const v of C.traffic.list) if (v.state === 'drive' && !v.dead && !v.visit) { const x = X(v.pos.x), y = Y(v.pos.z); if (seen(x, y, 45 * s)) { this.fan(ctx, x, y, v.yaw, C.traffic.range(g.player, true) * s, 1.27, v.alarm ? 'hot' : 'calm'); put('truck', v); } }
+      for (const v of C.vehicles) if (v.boat && v.manned && !v.dead) put('boat', v); else if (this.hunting(v)) put('heli', v);
+    }
+    for (const d of dots) man(...d);
+  }
+  // one cone, r pixels long and `wide` radians to either side: strong by the man, fading out to next to nothing, as in a base a dozen of them lie over each other
+  fan(ctx, x, y, yaw, r, wide, kind) {
+    let q = (this.fans ||= {})[kind]; if (!q) { const c = FAN[kind]; q = this.fans[kind] = ctx.createRadialGradient(0, 0, 0, 0, 0, 1); q.addColorStop(0, `rgba(${c},0.6)`); q.addColorStop(0.4, `rgba(${c},0.27)`); q.addColorStop(1, `rgba(${c},0.05)`); }
+    const a = -Math.PI / 2; ctx.save(); ctx.translate(x, y); ctx.rotate(-yaw); ctx.scale(r, r); ctx.fillStyle = q; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 1, a - wide, a + wide); ctx.closePath(); ctx.fill(); ctx.restore();
+  }
+
   // Is it a floor above him or a floor below? 1, -1, or 0 for about level. (Further off it takes more: a slope is not a staircase. And
   // half a metre more to change than to stay, so that it does not flicker on the stairs.)
   storey(p, me) {
@@ -314,8 +344,8 @@ export class TacMap {
 
   // What stands about, flat and from straight above, twenty units long and pointing up: an armoured 4x4, a helicopter, an
   // assault boat, his motorbike. Pale, with a dark edge, to stand out on any ground.
-  craft(ctx, kind, x, y, yaw, k) {
-    const body = '#e9ebdf', shade = '#b9bfae', dark = '#1a2126', glass = '#3d5563', path = (...p) => { ctx.beginPath(); p.forEach(([a, b], i) => (i ? ctx.lineTo(a, b) : ctx.moveTo(a, b))); ctx.closePath(); };
+  craft(ctx, kind, x, y, yaw, k, foe) { // foe: with enemies in it, red
+    const body = foe ? '#e8432c' : '#e9ebdf', shade = foe ? '#a93322' : '#b9bfae', dark = '#1a2126', glass = '#3d5563', path = (...p) => { ctx.beginPath(); p.forEach(([a, b], i) => (i ? ctx.lineTo(a, b) : ctx.moveTo(a, b))); ctx.closePath(); };
     const box = (c, a, b, w, h, r = 0) => { ctx.fillStyle = c; ctx.beginPath(); ctx.roundRect(a, b, w, h, r); ctx.fill(); }, fill = (c) => { ctx.fillStyle = c; ctx.fill(); }, edge = (w = 1.9) => { ctx.strokeStyle = dark; ctx.lineWidth = w; ctx.stroke(); }, line = (c, w, ...p) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); for (const [a, b, d, e] of p) { ctx.moveTo(a, b); ctx.lineTo(d, e); } ctx.stroke(); };
     ctx.save(); ctx.translate(x, y); ctx.rotate(-yaw); ctx.scale(k, k); ctx.lineJoin = ctx.lineCap = 'round';
     if (kind === 'truck') {

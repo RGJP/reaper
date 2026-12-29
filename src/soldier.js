@@ -94,7 +94,7 @@ export class Soldier extends Actor {
     this.weapon.mag = WEAPONS[this.weapon.id].mag;
     this.yawV = 0; this.duckT = 0; this.shock = null; this.hurtBack = false; this.look = this.leanF = this.leanR = 0; this.stride = 0.93 + this.rng() * 0.14; // (no two men walk alike)
     this.foe = null; this.lostFoe = false; this.script = null; this.nades = this.role === 'sniper' ? 0 : this.role === 'heavy' ? 2 : 1; this.throwT = 0; this.nadeT = 3;
-    this.stand();
+    this.stand(); this.reach = this.R.sight * this.prof.sight * this.prof.keen; this.wide = 1; this.fan = 0;
     this.thinkT = this.rng() * 0.4; this.stuckT = 0; this.detourT = 0; this.side = this.rng() < 0.5 ? 1 : -1;
     this.lastPos = this.pos.clone(); this.stepT = 0; this.senseAt = this.game.time;
     this.setHeld('rifle', this.weapon);
@@ -179,6 +179,9 @@ export class Soldier extends Actor {
       maxD = Math.min(maxD, this.marksman ? 210 : 125);
       if (this.deck && !fight && !recent) maxD = Math.min(125, maxD * 2); // (a watch kept over open water, and nothing in the way)
       if (fight && g.time - pl.lastShot < 1.5) maxD = Math.max(maxD, Math.min(this.marksman ? 210 : 125, maxD * 1.35)); // (he gives himself away)
+      const absorbed = this.lured && this.lureT > 0; // staring at the case: no wider a look than on a quiet patrol
+      const wide = fight || recent ? 1.9 : this.calm || absorbed ? (this.prof.notice < 1 ? 0.8 : 1.0) : 1.3;
+      this.reach = maxD; this.wide = wide; // (his cone on the minimap: tacmap.js)
       // Past that he is not gone from the world: a man in plain view, on his feet in the open, catches the eye in the end, only later the
       // further off he is. Low down, or in the dark, much less so.
       const dim = g.world.dark(pl.pos, g) && !pl.lit && !this.beams(dx, dz, d), far = this.deck || above || fight || recent ? maxD : Math.max(maxD, Math.min(this.marksman ? 150 : 125, maxD * (dim ? 1.3 : pl.flat && !pl.riding ? 1.35 : this.marksman ? 1.5 : this.prof.open)));
@@ -186,10 +189,9 @@ export class Soldier extends Actor {
         const ang = Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw)), sp = Math.hypot(pl.vel.x, pl.vel.z);
         // close by, it comes down to how much noise you make
         const ears = aloft ? 0 : pl.riding ? 35 : pl.prone ? 1 : pl.crouch ? (sp > 0.5 ? 2 : 1.2) : pl.sprinting ? 11 * keen : sp > 1 ? 6 * keen : 2;
-        const absorbed = this.lured && this.lureT > 0; // staring at the case: no wider a look than on a quiet patrol
         const upon = d < close && ang < 1.35 && !(this.lured && this.lureT > 0);
         if (above && Math.atan2(up, flatD) > (this.calm ? 0.3 : 0.6)) showing = 0; // over his head: nobody looks up there
-        else if (upon || ang < (fight || recent ? 1.9 : this.calm || absorbed ? (this.prof.notice < 1 ? 0.8 : 1.0) : 1.3) || d < ears) {
+        else if (upon || ang < wide || d < ears) {
           showing = d > maxD && !this.lineTo((this.eye(_e), pl.chest(_c))) ? 0 : this.exposure(pl); // (far off, one look first: mostly there is something in between)
           seen = showing >= (d > maxD ? 0.6 : GLIMPSE);
         }
