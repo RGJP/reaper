@@ -63,7 +63,7 @@ def closed():
 
 def side():
     """on his left the radio with its cable and switch; on his right a pouch for dressings; behind, a flat pack"""
-    F = torso_field((0, -0.200, 1.130), (0.280, 0.110, 1.420), 0.0014); X, Y, Z = grid(F); u = np.arctan2(X, -Y) * 0.155 - 0.165; t = F.d - 0.0270; out = []
+    F = torso_field((0, -0.200, 1.130), (0.280, 0.110, 1.420), 0.0014); k = int(np.argmin(np.abs(F.ax[2] - 1.285))); F.d[:, :, k:] = F.d[:, :, k:k + 1]; X, Y, Z = grid(F); u = np.arctan2(X, -Y) * 0.155 - 0.165; t = F.d - 0.0270; out = []
     p = box(u, t - 0.0190, Z - 1.225, (0.0350, 0.0190, 0.0600), 0.006); p = smax(p, Z - 1.279 + 0.25 * np.abs(u), 0.003) - rows(u, Z - 1.1715, (t > 0.03) * (np.abs(u) < 0.03) * (Z < 1.262)); out.append(give(F, p, 'pouch', 'cloth', 1))
     r = box(u, t - 0.0190, Z - 1.295, (0.0290, 0.0145, 0.0640), 0.005); r = np.maximum(r, -box(u, t - 0.0350, Z - 1.330, (0.0190, 0.0030, 0.0140), 0.002)); r = np.minimum(r, np.maximum(np.hypot(u + 0.012, t - 0.0190) - 0.0070 + 0.0006 * np.cos(np.arctan2(t - 0.019, u + 0.012) * 12), np.abs(Z - 1.364) - 0.0090)); r = np.minimum(r, np.maximum(np.hypot(u - 0.014, t - 0.0190) - 0.0062, np.abs(Z - 1.364) - 0.0100)); st = np.maximum(np.abs(t - 0.0355) - 0.0022, rect(u, Z - 1.290, 0.0085, 0.055, 0.003)); out += [give(F, r, 'radio', 'hard', 1), give(F, st, 'strap', 'cloth', 1, 0)]
     g = box(u, t - 0.0230, Z - 1.232, (0.0420, 0.0230, 0.0640), 0.010) - rows(u, Z - 1.1785, (t > 0.035) * (np.abs(u) < 0.035) * (Z < 1.245)); fl = box(u, t - 0.0250, Z - 1.272, (0.0445, 0.0245, 0.0260), 0.008); g = np.minimum(g, fl) - 0.0016 * ss(0.001, -0.001, rect(u, Z - 1.262, 0.010, 0.030, 0.003)) * (t > 0.03); out.append(give(F, g, 'pouch', 'cloth', -1))
@@ -166,6 +166,14 @@ def tone(key, v):
     if key == 'admin': c = over(c, (0.175, 0.138, 0.090), (rect(x, z - 1.4120, 0.040, 0.0190, 0.003) < 0) * 1.0)
     if key == 'pack': c = over(c, (0.175, 0.138, 0.090), (rect(x, z - 1.402, 0.0420, 0.0190, 0.003) < 0) * (y > 0.20) * 1.0)
     return c
+def sew(key, v):
+    """how far each point is from a row of stitches"""
+    x, y, z = np.abs(v[:, 0]), v[:, 1], v[:, 2]; e = np.ones(len(v))
+    if key == 'vest': return np.where(z > 1.505, np.abs(x - 0.090) - 0.0260, np.where(np.abs(y) > 0.10, outline(x, z) + 0.0060, 1.0))
+    if key == 'admin': return rect(x, z - 1.420, 0.0740, 0.0360, 0.005) + 0.0045
+    if key == 'pack': return rect(x, z - 1.325, 0.1080, 0.1300, 0.016) + 0.0100
+    if key == 'belt': return np.abs(z - 1.020) - 0.0200
+    return e
 GROUPS = dict(vest=[vest], pouches=[pouches, wires, belly], side=[side, pack], belt=[belt, watch], holster=[holster], helmet=[helmet, glasses], headset=[headset], black_chest=[closed, wires, belly], black_head=[helmet2, balaclava])
 # what each of them wears
 WEARS = dict(camo=['vest', 'pouches', 'side', 'belt', 'holster', 'helmet', 'headset'], camoblack=['vest', 'black_chest', 'side', 'belt', 'holster', 'black_head'])

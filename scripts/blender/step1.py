@@ -9,16 +9,19 @@ CUT = lambda y: 1.595 + 0.45 * y
 def tint(o, f):
     n = len(o.data.vertices); v = np.zeros(n * 3, np.float32); o.data.vertices.foreach_get('co', v); a = o.data.attributes.new('tint', 'FLOAT_COLOR', 'POINT'); a.data.foreach_set('color', f(v.reshape(-1, 3)).astype(np.float32).ravel())
 g = lambda p, c, r: np.exp(-(((p - np.array(c)) / np.array(r)) ** 2).sum(1))
+HAIR = []      # stubble, hair, lashes: drawn hair by hair in surface.py
 def skin(v):
     p = v.copy(); p[:, 0] = np.abs(p[:, 0]); at = np.array(man.HEAD_AT); p = np.where(p[:, 2:] > 1.52, (p - at) / man.HEAD_SIZE + at, p); up = p[:, 2] > 1.56; p[up, 1] = man.modelled(p[up, 1], p[up, 2]); c = np.tile(np.array([0.50, 0.285, 0.190]), (len(p), 1)); red = np.zeros(len(p))
     for q, r, w in (((0.045, -0.075, 1.695), (0.022, 0.03, 0.018), 0.45), ((0, -0.115, 1.692), (0.016, 0.016, 0.012), 0.5), ((0.083, 0.04, 1.712), (0.012, 0.03, 0.04), 0.5), ((0.42, 0, 0.76), (0.09, 0.09, 0.06), 0.3), ((0.28, 0.045, 1.185), (0.03, 0.02, 0.03), 0.3), ((0.12, -0.05, 0.5), (0.04, 0.03, 0.04), 0.3), ((0.090, -0.106, 1.368), (0.0085, 0.02, 0.0085), 0.55), ((0.032, -0.09, 1.728), (0.02, 0.02, 0.012), 0.35)): red += w * g(p, q, r)
     c *= (1 - red[:, None] * np.array([0.06, 0.42, 0.42])); lips = g(p, (0, -0.1, 1.6555), (0.021, 0.014, 0.0072)); lips = np.clip(lips * 1.7 - 0.5, 0, 1)[:, None] * (np.abs(p[:, 1:2] + 0.1) < 0.02); c = c * (1 - lips) + np.array([0.36, 0.135, 0.105]) * lips
+    c = c * (1 - man.deep(v)[:, None] * np.array([0.88, 0.94, 0.95]))      # dark inside the nostrils
     x, y, z = p.T; rough = np.random.default_rng(3).normal(0, 0.0035, len(p))
     line = np.interp(y, [-0.1, -0.075, -0.052, -0.030, -0.010, 0.008, 0.018, 0.024, 0.055, 0.075, 0.11], [1.801, 1.797, 1.780, 1.768, 1.752, 1.708, 1.712, 1.746, 1.742, 1.668, 1.652]) + rough
-    hair = np.clip((z - line) / 0.008, 0, 1) * (z > 1.64) * np.random.default_rng(4).uniform(0.88, 1, len(p)); ear = g(p, (0.083, 0.040, 1.712), (0.012, 0.022, 0.036)) > 0.3; hair[ear & (z < 1.744)] = 0
-    jaw = np.interp(y, [-0.12, -0.09, -0.05, 0.0, 0.022], [1.672, 1.672, 1.655, 1.688, 1.715]); st = np.clip((jaw - z) / 0.018, 0, 1) * np.clip((z - 1.585) / 0.02, 0, 1) * np.clip((0.030 - y) / 0.022, 0, 1) * (1 - lips[:, 0]) * np.random.default_rng(5).uniform(0.32, 0.58, len(p))
-    st = np.maximum(st, 0.4 * np.clip(g(p, (0, -0.1, 1.6695), (0.026, 0.02, 0.0055)) * 1.5 - 0.2, 0, 1)); brow = np.zeros(len(p)); u = np.clip((x - 0.010) / 0.042, 0, 1); bz = 1.7440 + 0.0050 * np.sin(u * 2.4); brow = np.clip(1.4 - np.abs(z - bz) / (0.0050 - 0.0026 * u), 0, 1) * np.random.default_rng(6).uniform(0.5, 1, len(p)) * (x > 0.0095) * (x < 0.053) * (y < -0.05) * 0.88
-    m = np.maximum.reduce([hair * 0.9, st, brow])[:, None]; c = c * (1 - m) + np.array([0.030, 0.021, 0.016]) * m; return np.c_[c, np.ones(len(p))]
+    hair = np.clip((z - line) / 0.012 + 0.3, 0, 1) * (z > 1.64); ear = g(p, (0.083, 0.040, 1.712), (0.012, 0.022, 0.036)) > 0.3; hair[ear & (z < 1.744)] = 0
+    jaw = np.interp(y, [-0.12, -0.09, -0.05, 0.0, 0.022], [1.672, 1.672, 1.655, 1.688, 1.715]); st = np.clip((jaw - z) / 0.018, 0, 1) * np.clip((z - 1.585) / 0.02, 0, 1) * np.clip((0.030 - y) / 0.022, 0, 1) * (1 - lips[:, 0]) * 0.75
+    st = np.maximum(st, 0.4 * np.clip(g(p, (0, -0.1, 1.6695), (0.026, 0.02, 0.0055)) * 1.5 - 0.2, 0, 1)); brow = np.zeros(len(p)); u = np.clip((x - 0.010) / 0.042, 0, 1); bz = 1.7440 + 0.0050 * np.sin(u * 2.4); brow = np.clip(1.4 - np.abs(z - bz) / (0.0050 - 0.0026 * u), 0, 1) * (x > 0.0095) * (x < 0.053) * (y < -0.05) * 0.88
+    ex, _, ez = man.EYE; w = (x - ex - 0.0003) / 0.0146; lid = ez + 0.0004 + 0.0012 * w + 0.0029 * np.clip(1 - np.abs(w + 0.12) ** 2.3, -1, 1); lash = np.exp(-((z - lid - 0.0002) / 0.0008) ** 2) * (np.abs(w) < 1.02) * (y < -0.06) * 0.85      # the lashes darken the edge of the upper lid
+    HAIR.append(np.c_[st, np.maximum(hair, brow * 0.85), lash]); return np.c_[c, np.ones(len(p))]
 def mat(name, col=None, rough=0.5, sss=0.0, bump=None):
     m = bpy.data.materials.new(name); m.use_nodes = True; n, l = m.node_tree.nodes, m.node_tree.links; b = n['Principled BSDF']; b.inputs['Roughness'].default_value = rough; b.inputs['Specular IOR Level'].default_value = 0.4
     if col: b.inputs['Base Color'].default_value = (*col, 1)
@@ -32,7 +35,7 @@ def mat(name, col=None, rough=0.5, sss=0.0, bump=None):
 SKIN, CLOTH = mat('skin', None, 0.60, 0.12, (900, 0.45)), mat('shorts', (0.055, 0.058, 0.064), 0.85, 0, (1500, 0.6))
 B = Field((0, -0.22, -0.01), (0.52, 0.20, 1.70), 0.0024); man.head(B); man.body(B); man.neck(B); B.soften()
 # where the neck runs into the shoulders the head's finer grid needs the shoulders too
-HB = Field((0, -0.14, 1.52), (0.17, 0.13, 1.86), 0.0012); man.head(HB); man.body(HB); man.neck(HB); H = HB; H.soften()
+HB = Field((0, -0.14, 1.52), (0.17, 0.13, 1.86), 0.0010); man.head(HB); man.body(HB); man.neck(HB); H = HB; H.soften()
 def keep(F, up): c = CUT(F.ax[1][None, :, None]) - F.ax[2][None, None, :]; return np.maximum(F.d, c / 1.1 if up else -c / 1.1 - 0.0050)
 hd, bd = H.mesh('head', keep(H, True)), B.mesh('body', keep(B, False))
 import bmesh
@@ -41,7 +44,7 @@ for o in (hd, bd): # the lids where the two were cut are inside him: taken out
     for f in bm.faces:
         m = f.calc_center_median()
         if abs(m.x) < 0.10 and abs(m.z - CUT(m.y)) < (0.0012 if o is hd else 0.0080) and abs(f.normal.y * -0.41 + f.normal.z * 0.912) > 0.97: L.append(f)
-    bmesh.ops.delete(bm, geom=L, context='FACES'); bm.to_mesh(o.data); bm.free(); o.data.shade_smooth(); o.data.materials.append(SKIN); tint(o, skin)
+    bmesh.ops.delete(bm, geom=L, context='FACES'); bm.to_mesh(o.data); bm.free(); o.data.shade_smooth(); o.data.materials.append(SKIN); tint(o, skin); o.data.attributes.new('hair', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', HAIR[-1].astype(np.float32).ravel())
 X, Y, Z = B.ax[0][:, None, None], B.ax[1][None, :, None], B.ax[2][None, None, :]; S = Field((0, -0.22, -0.01), (0.52, 0.20, 1.70), 0.0024); man.trunk(S); man.leg(S); S.soften()
 from shapes import cap, ell, muscle
 S.put(ell((0, -0.050, 0.930), (0.070, 0.062, 0.070)), 0.05); S.put(ell((0, 0.030, 0.925), (0.075, 0.075, 0.060)), 0.05); S.soften(4)
@@ -50,9 +53,9 @@ fold = 0.0011 * np.cos(a * 9 + 0.8 * np.sin(far * 60)) * np.exp(-((far - 0.075) 
 sh = S.d - 0.0050 - 0.0016 * band - 0.0010 * hem - 0.0005 * band * np.sin(X * 1500 + Y * 900) - fold * (1 - band) * (1 - hem); sh = np.maximum(np.maximum(sh, Z - 1.045), LEG - Z)
 so = S.mesh('shorts', sh); so.data.materials.append(CLOTH)
 for s in (1, -1):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=32, radius=man.BALL * man.HEAD_SIZE, location=(s * man.EYE[0] * man.HEAD_SIZE, man.HEAD_AT[1] + (man.EYE[1] - man.HEAD_AT[1]) * man.HEAD_SIZE, man.HEAD_AT[2] + (man.EYE[2] - man.HEAD_AT[2]) * man.HEAD_SIZE), rotation=(math.pi / 2, 0, 0)); e = bpy.context.object; bpy.ops.object.shade_smooth(); m = mat('eye', None, 0.08); e.data.materials.append(m)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=128, ring_count=96, radius=man.BALL * man.HEAD_SIZE, location=(s * man.EYE[0] * man.HEAD_SIZE, man.HEAD_AT[1] + (man.EYE[1] - man.HEAD_AT[1]) * man.HEAD_SIZE, man.HEAD_AT[2] + (man.EYE[2] - man.HEAD_AT[2]) * man.HEAD_SIZE), rotation=(math.pi / 2, 0, 0)); e = bpy.context.object; bpy.ops.object.shade_smooth(); m = mat('eye', None, 0.08); e.data.materials.append(m)
     bpy.context.view_layer.update(); w = np.array([e.matrix_world @ q.co for q in e.data.vertices]); at = np.array(man.HEAD_AT); q = (w - at) / man.HEAD_SIZE + at; q[:, 1] = man.finished(q[:, 1], q[:, 2]); inv = e.matrix_world.inverted()
-    def eye(v): r = np.hypot(v[:, 0], v[:, 1]) + (v[:, 2] < 0) * 9; c = np.where((r < 0.0022)[:, None], 0.004, np.where((r < 0.0060)[:, None], np.array([0.085, 0.060, 0.035]), np.array([0.52, 0.47, 0.44]))); return np.c_[c, np.ones(len(v))]
+    def eye(v): r = np.hypot(v[:, 0], v[:, 1]) + (v[:, 2] < 0) * 9; t = np.arctan2(v[:, 1], v[:, 0]); f = 0.75 + 0.30 * np.sin(t * 23 + 2 * np.sin(t * 5)) * np.sin(t * 9 + 1); iris = np.array([0.105, 0.078, 0.046]) * (f * (1.25 - 0.9 * np.clip((r - 0.0044) / 0.0014, 0, 1)))[:, None]; k = lambda a, b: np.clip((r - a) / (b - a), 0, 1)[:, None]; white = np.array([0.40, 0.355, 0.33]) * (1 - np.array([0.10, 0.32, 0.34]) * k(0.0070, 0.0105)); c = np.array([0.004] * 3) * (1 - k(0.0018, 0.0023)) + iris * k(0.0018, 0.0023); c = c * (1 - k(0.0055, 0.0061)) + white * k(0.0055, 0.0061); return np.c_[c, np.ones(len(v))]
     tint(e, eye); e.data.vertices.foreach_set('co', np.array([inv @ Vector(x) for x in (q - at) * man.HEAD_SIZE + at], np.float32).ravel()); e.data.update()
 print('triangles', sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in (hd, bd)), 'built in', round(time.time() - T, 1))
 # ---------------- the pictures ----------------

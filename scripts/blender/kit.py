@@ -5,13 +5,14 @@ ss = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 
 rect = lambda u, v, a, b, r=0.008: np.hypot(np.maximum(np.abs(u) - a + r, 0), np.maximum(np.abs(v) - b + r, 0)) + np.minimum(np.maximum(np.abs(u) - a + r, np.abs(v) - b + r), 0) - r
 raised = lambda d, h, e=0.003: h * ss(0, e, -d)
 line = lambda d, w=0.0013: np.exp(-(d / w) ** 2)
-def stitched(d, h, e=0.003): return raised(d, h, e) + 0.0008 * line(d + 0.0030, 0.0016) - 0.0009 * line(d + 0.0065, 0.0011)      # a patch with a row of stitching inside its edge
+SEW = []      # rows of stitches: how far each point is from them
+def stitched(d, h, e=0.003): SEW.append(d + 0.0030); return raised(d, h, e) + 0.0008 * line(d + 0.0030, 0.0016) - 0.0009 * line(d + 0.0065, 0.0011)      # a patch with a row of stitching inside its edge
 def noise(p, f, seed=0):
     q = p * f + seed * 17.3; i = np.floor(q).astype(np.int64); t = q - i; t = t * t * (3 - 2 * t); o = 0
     for c in range(8):
         k = np.array([c & 1, c >> 1 & 1, c >> 2 & 1]); j = i + k; h = (j[..., 0] * 374761393 + j[..., 1] * 668265263 + j[..., 2] * 1274126177) & 0x7fffffff; h = ((h ^ (h >> 13)) * 1274126177) & 0x7fffffff; o = o + ((h ^ (h >> 16)) & 0xffff) / 65535 * np.prod(np.where(k, t, 1 - t), -1)
     return o * 2 - 1
-CAMO, TAN, PANEL, PAD, CUFF = [np.array(c) for c in ((0.205, 0.180, 0.115), (0.300, 0.235, 0.155), (0.165, 0.130, 0.082), (0.170, 0.128, 0.084), (0.330, 0.295, 0.215))]
+CAMO, TAN, PANEL, PAD, CUFF = [np.array(c) for c in ((0.205, 0.180, 0.115), (0.222, 0.186, 0.122), (0.165, 0.130, 0.082), (0.170, 0.128, 0.084), (0.330, 0.295, 0.215))]
 
 CLOTH = [None]      # the camouflage in use (camo.py), one metre square
 def camo(u, z):
@@ -36,14 +37,15 @@ def pants(v):
     clear = 1 - ss(0.002, -0.002, d); h += leg * clear * (-0.0012 * line((a + 1.55) * r) ); h -= 0.0012 * line((a - 1.62) * r) * (np.abs(z - 0.695) > 0.102) * leg * (np.abs(z - 0.290) > 0.070)
     h += raised(v[:, 2] - 0.094, 0.0014) - 0.0006 * line(v[:, 2] - 0.090); h += raised(1.000 - v[:, 2], 0.0026) - 0.0008 * line(v[:, 2] - 1.008)
     front = v[:, 1] < 0; s = (X - 0.108) * 0.83 + (v[:, 2] - 1.0) * 0.55; h += front * ss(0.86, 0.875, v[:, 2]) * ss(1.0, 0.995, v[:, 2]) * (0.0022 * ss(-0.001, 0.001, s) - 0.0010 * line(s + 0.007)); h += front * ss(0.88, 0.90, v[:, 2]) * (raised(np.abs(v[:, 0] - 0.018) - 0.018, 0.0016) )
+    SEW.append(np.where(leg, (a - 1.62) * r - 0.0050, 1.0)); SEW.append(v[:, 2] - 0.103); SEW.append(v[:, 2] - 1.0035); SEW.append(np.where(front & (v[:, 2] > 0.87) & (v[:, 2] < 0.998), s + 0.0035, 1.0))
     b = (~front) * raised(rect(X - 0.078, v[:, 2] - 0.955, 0.052, 0.020, 0.005), 0.0035); return h + b, c, np.maximum.reduce([ss(0.004, -0.012, d), 0.75 * ss(0.010, -0.010, rect(side - 0.004, z - 0.295, 0.055, 0.070)), 0.4 * ss(0.010, -0.010, rect(side, z - 0.695, 0.080, 0.095))])
 
 def shirt(v):
     k = man.arm_local(v); x, y, z = k.T; X = np.abs(v[:, 0]); a = np.arctan2(x - 0.215, -(y - 0.010)); h = np.zeros(len(v)); edge = X - np.interp(v[:, 2], [0.90, 1.20, 1.38, 1.47, 1.56], [0.225, 0.198, 0.166, 0.118, 0.058]); sl = edge > 0
     cu = np.mod(a + 1.5, 2 * np.pi) * 0.064 + 0.51 * (v[:, 0] > 0) + 0.12; c = np.where(sl[:, None], camo(cu, z), plain(TAN, len(v))); h -= 0.0013 * line(edge); h -= 0.0006 * line(edge - 0.006); out = sl & (a > 0)
     # the pocket on the upper arm, with its flap and the loop patch; elbow patch; seam under the arm
-    s = (a - 1.50) * 0.066; d = rect(s, z - 1.408, 0.050, 0.066, 0.010); h += out * stitched(d, 0.0045, 0.004); f = rect(s, z - 1.458, 0.053, 0.020, 0.005); h = np.where(out & (f < 0), np.maximum(h, stitched(f, 0.0075)), h); i = out & (np.minimum(d, f) < 0); c[i] = camo(cu[i] + 0.31, z[i] + 0.27 + 0.2 * (f[i] < 0)); p = rect(s, z - 1.396, 0.036, 0.030, 0.004); h += out * raised(p, 0.0015, 0.0015); c = over(c, TAN * 0.72, (out & (p < 0)) * 1.0)
-    b = (np.abs(a) - np.pi) * 0.055; b = np.where(a < 0, -b, b); d = rect(b, z - 1.205, 0.044, 0.075, 0.030); h += sl * (y > 0.0) * stitched(d, 0.0022); h -= sl * 0.0011 * line((a + 1.5) * 0.06)
+    s = (a - 1.50) * 0.066; d = rect(s, z - 1.408, 0.050, 0.066, 0.010); d = np.where(out, d, 1.0); h += out * stitched(d, 0.0045, 0.004); f = np.where(out, rect(s, z - 1.458, 0.053, 0.020, 0.005), 1.0); h = np.where(out & (f < 0), np.maximum(h, stitched(f, 0.0075)), h); i = out & (np.minimum(d, f) < 0); c[i] = camo(cu[i] + 0.31, z[i] + 0.27 + 0.2 * (f[i] < 0)); p = rect(s, z - 1.396, 0.036, 0.030, 0.004); h += out * raised(p, 0.0015, 0.0015); c = over(c, TAN * 0.72, (out & (p < 0)) * 1.0)
+    b = (np.abs(a) - np.pi) * 0.055; b = np.where(a < 0, -b, b); d = rect(b, z - 1.205, 0.044, 0.075, 0.030); d = np.where(sl & (y > 0), d, 1.0); SEW.append(edge - 0.0060); SEW.append(np.where((v[:, 1] < 0) & (v[:, 2] > 1.362), np.abs(v[:, 0]) - 0.0095, 1.0)); h += sl * (y > 0.0) * stitched(d, 0.0022); h -= sl * 0.0011 * line((a + 1.5) * 0.06)
     g = v[:, 1] < 0; h += g * ss(1.36, 1.365, v[:, 2]) * (raised(np.abs(v[:, 0]) - 0.012, 0.0014) + 0.0018 * line(v[:, 0], 0.0022)); return h, c, np.zeros(len(v))
 
 def grid(F): return F.ax[0][:, None, None], F.ax[1][None, :, None], F.ax[2][None, None, :]
@@ -120,9 +122,9 @@ def gloves():
     g.d = d.astype(np.float32); H = man.on_arm(g); X = 0.213
     # a guard over the knuckles, and pads down the backs of the fingers
     for yy, zz, Ln, r, c in ((-0.0310, 0.853, 0.080, 0.0092, 0.9), (-0.0095, 0.850, 0.090, 0.0095, 1.05), (0.0110, 0.853, 0.083, 0.0090, 1.2), (0.0290, 0.862, 0.064, 0.0080, 1.35)):
-        H.put(ell((X + 0.0105, yy, zz + 0.004), (0.0060, 0.0098, 0.0125)), 0.0016); H.put(ell((X + 0.0050, yy, zz + 0.021), (0.0095, 0.0070, 0.0085)), 0.0020); b = np.array([X + 0.0015, yy, zz]); t = 0.10 * c
+        H.put(ell((X + 0.0105, yy, zz + 0.004), (0.0052, 0.0092, 0.0125)), 0.0030); H.put(ell((X + 0.0050, yy, zz + 0.021), (0.0085, 0.0070, 0.0085)), 0.0030); b = np.array([X + 0.0015, yy, zz]); t = 0.10 * c
         for part, turn in ((0.45, 0.24), (0.31, 0.22), (0.24, 0)):
-            e = b + Ln * part * np.array([-np.sin(t), 0.02 * np.sign(yy + 0.005), -np.cos(t)]); m = (b + e) / 2 + (r + 0.0012) * np.array([np.cos(t), 0, -np.sin(t)]); H.put(ell(m, (0.0026, r * 0.66, Ln * part * 0.27), 0, np.degrees(t)), 0.0012); H.put(cap(e + [0.002, -r * 1.1, 0], e + [0.002, r * 1.1, 0], 0.0010), 0.0030, True); b, r, t = e, r * 0.92, t + turn * c
+            e = b + Ln * part * np.array([-np.sin(t), 0.02 * np.sign(yy + 0.005), -np.cos(t)]); m = (b + e) / 2 + (r + 0.0012) * np.array([np.cos(t), 0, -np.sin(t)]); H.put(ell(m, (0.0018, r * 0.70, Ln * part * 0.36), 0, np.degrees(t)), 0.0016); H.put(cap(e + [r * 0.95, -r * 1.1, 0], e + [r * 0.95, r * 1.1, 0], 0.0006), 0.0024, True); b, r, t = e, r * 0.92, t + turn * c
     g.d = np.maximum(g.d, z - 0.985); g.soften(); return [(g.mesh('gloves'), glove_tint, 'leather')]
 def glove_tint(v):
     x, y, z = man.arm_local(v).T; c = np.tile(np.array([0.215, 0.165, 0.108]), (len(v), 1)); c = mixc(c, (0.140, 0.104, 0.068), ss(0.2125, 0.2105, x) * ss(0.940, 0.930, z)); c = mixc(c, (0.125, 0.096, 0.064), ss(0.2215, 0.2235, x) * ss(0.880, 0.876, z) * ss(0.842, 0.846, z)); return mixc(c, (0.125, 0.096, 0.064), ss(0.0118, 0.0108, np.abs(z - 0.954)))
