@@ -124,3 +124,9 @@ def hand(F):
             b = a + L * part * np.array([-np.sin(t), 0.02 * np.sign(y + 0.005), -np.cos(t)]); P(cap(a, b, r, r * 0.92), 0.0035); P(ell(b, (r * 1.03, r * 1.02, r * 0.95)), 0.004); a, r, t = b, r * 0.92, t + turn * c
         P(ell((X + 0.0065, y, z + 0.001), (0.0085, 0.0088, 0.0100)), 0.007)
     P(cap((X - 0.006, -0.022, 0.925), (X - 0.013, -0.046, 0.888), 0.0145, 0.0125), 0.012); P(cap((X - 0.013, -0.046, 0.888), (X - 0.019, -0.055, 0.856), 0.0110, 0.0102), 0.004); P(cap((X - 0.019, -0.055, 0.856), (X - 0.024, -0.056, 0.834), 0.0102, 0.0086), 0.004)
+
+def _back(v, R, at, size, move): R, at = np.array(R, np.float32), np.array(at, np.float32); return ((np.c_[np.abs(v[:, 0]), v[:, 1:]] - at - np.array(move, np.float32)) @ R) / np.array(size, np.float32) + at
+def leg_local(v): return _back(v, out(LEG_OUT), HIP, (1.09, 1.09, 1), (0, 0, 0))      # where a point is on the leg as modelled, hanging straight
+def arm_local(v): return _back(v, out(ARM_OUT), (0.213, 0.010, 1.545), (1.06, 1.06, 1), (SHOULDER[0] - 0.213, 0, SHOULDER[2] - 1.545))
+def on_arm(F): return Placed(F, R=out(ARM_OUT), at=(0.213, 0.010, 1.545), size=(1.06, 1.06, 1), move=(SHOULDER[0] - 0.213, 0, SHOULDER[2] - 1.545))
+def on_leg(F): return Placed(F, R=out(LEG_OUT), at=HIP, size=(1.09, 1.09, 1))
