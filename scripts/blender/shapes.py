@@ -18,6 +18,15 @@ class Field:
         if cut: a, b = -a, b
         q = np.maximum(k - np.abs(a - b), 0) / max(k, 1e-6); r = np.minimum(a, b) - q * q * k * 0.25
         s.d[i] = -r if cut else r
+    def soften(s, n=1):
+        """rounds off what is smaller than a grid step, and lets the two halves run into each other over the middle"""
+        for _ in range(n):
+            for a in range(3):
+                q = np.pad(s.d, [(1, 1) if i == a else (0, 0) for i in range(3)], mode='symmetric' if a == 0 else 'edge'); t = lambda i, j: q[tuple(slice(i, j) if b == a else slice(None) for b in range(3))]
+                s.d = 0.25 * t(0, -2) + 0.5 * t(1, -1) + 0.25 * t(2, None)
+        w = max(4, int(0.022 / s.h)); m = s.d[:2 * w].copy()
+        for _ in range(int((0.006 / s.h) ** 2 * 2)): m[:-1] = 0.25 * np.concatenate([m[:1], m[:-2]]) + 0.5 * m[:-1] + 0.25 * m[1:]
+        k = np.exp(-(s.ax[0][:2 * w] / 0.011) ** 2)[:, None, None]; s.d[:2 * w] = s.d[:2 * w] * (1 - k) + m * k
     def mesh(s, name, d=None):
         d = s.d if d is None else d; full = np.concatenate([d[::-1], d]); g = vdb.FloatGrid(0.05); g.copyFromArray(np.ascontiguousarray(np.clip(full, -0.05, 0.05)))
         v, t, q = g.convertToPolygons(0.0, 0.0); v = v * s.h; v[:, 0] -= (d.shape[0] - 0.5) * s.h; v[:, 1:] += s.lo[1:]
@@ -44,3 +53,14 @@ def ell(c, r, rx=0, ry=0, rz=0):
 def muscle(a, b, r, flat=None):
     """a belly from a to b, r thick; flat: its thickness front to back when that differs"""
     a, b = np.array(a, float), np.array(b, float); e = b - a; L = np.linalg.norm(e); ry = np.degrees(np.arctan2(e[0], e[2])); rx = -np.degrees(np.arcsin(e[1] / L)); return ell((a + b) / 2, (r, flat or r, L / 2), rx, ry)
+def place(shape, R=np.eye(3), at=(0, 0, 0), size=(1, 1, 1), move=(0, 0, 0)):
+    """the shape made larger and turned about `at`, then moved"""
+    f, lo, hi = shape; R = np.array(R, np.float32); at, size, move = A(*at), A(*size), A(*move); m = float(size.min())
+    def g(x, y, z):
+        x, y, z = x - at[0] - move[0], y - at[1] - move[1], z - at[2] - move[2]; q = [(R[0, i] * x + R[1, i] * y + R[2, i] * z) / size[i] + at[i] for i in range(3)]; return f(*q) * m
+    c = np.array([[(lo, hi)[i][0], (lo, hi)[j][1], (lo, hi)[k][2]] for i in (0, 1) for j in (0, 1) for k in (0, 1)]); c = ((c - at) * size) @ R.T + at + move; return g, c.min(0), c.max(0)
+class Placed:
+    """a field whose shapes are all placed the same way"""
+    def __init__(s, F, **k): s.F, s.k = F, k
+    def put(s, shape, k, cut=False): s.F.put(place(shape, **s.k), k, cut)
+def out(deg): c, n = np.cos(np.radians(deg)), np.sin(np.radians(deg)); return [[c, 0, -n], [0, 1, 0], [n, 0, c]]   # a limb swung out to the side
