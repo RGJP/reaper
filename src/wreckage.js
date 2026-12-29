@@ -2,8 +2,8 @@
 // Every plank and panel is a piece of its own in the merged scenery (lod.js, heaps): a run of triangles in some mesh, a box
 // round it, and the thing it belongs to, if it was built as part of one (World.tag: a crate, a truck, a tower, a table).
 // A blast takes whole any thing it reaches, knocks a ragged hole in what is bigger (walls, decks, fences, roofs: tear.js), fells trees,
-// breaks boulders, and brings a house down once enough of its walls are gone. What keeps the sea out, or is all there is to stand on
-// over it, is only broken into, never through (shut). Nothing is thrown away: each blast notes what it changed, and
+// and brings a house down once enough of its walls are gone. What keeps the sea out, or is all there is to stand on
+// over it, is only broken into, never through (shut). Rocks take no harm at all (the user's wish). Nothing is thrown away: each blast notes what it changed, and
 // undoing the notes in reverse leaves the place exactly as it was built.
 import * as THREE from 'three';
 import { shatter } from './debris.js';
@@ -169,7 +169,7 @@ export class Wreckage {
       const d = Math.hypot((b[0] + b[1]) / 2 - p.x, (b[2] + b[3]) / 2 - p.y, (b[4] + b[5]) / 2 - p.z);
       if (most < 2.6 && !(shut && solid.some((s) => meets(s, b)))) { if (d < REACH * 1.1) { this.scrap(mesh, i); this.swap(N, mesh, i, []); this.cleared.push(b); } } else this.open(N, mesh, i, b, p, { shut });
     });
-    this.strewn(N, p); this.loose(N, p); this.boulders(N, p); this.slump(N, p); this.shells(N, p);
+    this.strewn(N, p); this.loose(N, p); this.slump(N, p); this.shells(N, p);
     const walls = new Map();
     for (const c of [...ph.query(reach[0], reach[4], reach[1], reach[5])]) {
       if (!c.alive || c.keep && !this.yields(c)) continue; const b = of(c);
@@ -449,22 +449,6 @@ export class Wreckage {
     if (c.mast || c.tread || c.body || c.bowl) return false; if (c.rail || c.breaks) return true; const s = [c.maxX - c.minX, c.maxY - c.minY, c.maxZ - c.minZ].sort((a, b) => a - b);
     return s[1] < 0.8 && this.g.world.pois.some((q) => q.kind === 'rig' && Math.max(Math.abs(c.minX - q.x), Math.abs(c.minZ - q.z)) < q.half + 20 && c.maxY < q.h - 0.7);
   }
-  // Boulders: up to a man's height and a bit they go to pieces, larger ones lose a lump out of their side. All those of a stretch of
-  // country are one mesh (world.js): one is found in it by where its corners must be, and folded away there.
-  boulders(N, p) {
-    const g = this.g, W = g.world, ph = g.physics, v = new THREE.Vector3(), nm = new THREE.Matrix3(); for (const c of [...ph.query(p.x - 2, p.z - 2, p.x + 2, p.z + 2)]) {
-      if (!c.alive || c.type !== 'rock' || c.earth || c.shell || !c.shape || gap(of(c), p) > 1.3) continue; const { geo, m } = c.shape, P = geo.attributes.position, Q = geo.attributes.normal, n = P.count; if (!Q || n > 12000) continue;
-      const at = new Float32Array(n * 3), J = geo.index ? geo.index.array : null; for (let i = 0; i < n; i++) v.fromBufferAttribute(P, i).applyMatrix4(m).toArray(at, i * 3); const near = nearest({ pos: { position: 0 }, width: 3, rows: Array.from({ length: J ? J.length : n }, (_, k) => { const i = J ? J[k] : k; return at.subarray(i * 3, i * 3 + 3); }) }, p); if (!near || near.d > 1.5) continue; // (from its surface: the corners of a large one lie far apart)
-      const found = this.stone(at); if (!found) continue; const { mesh, was, list } = found, A = mesh.geometry.attributes.position, C = bare(mesh.geometry.attributes.color), tint = [0, 1, 2].map((k) => C.getComponent(list[0], k)), x0 = at[0], y0 = c.minY - 3, z0 = at[2];
-      const wide = Math.max(c.maxX - c.minX, c.maxZ - c.minZ), S = { sizes: [['position', 3], ['normal', 3], ['color', 3]], pos: { position: 0, normal: 3, color: 6 }, width: 9, rows: [] }, tall = c.maxY - Math.max(c.minY, W.heightAt(p.x, p.z)), small = wide < 2.7 && tall < 2.6 || wide < 4.5 && tall < 1; nm.getNormalMatrix(m);
-      const row = (i) => { v.fromBufferAttribute(Q, i).applyMatrix3(nm).normalize(); return new Float32Array([at[i * 3], at[i * 3 + 1], at[i * 3 + 2], v.x, v.y, v.z, ...tint]); }, I = geo.index ? geo.index.array : null; for (let k = 0; k < (I ? I.length : n); k++) S.rows.push(row(I ? I[k] : k));
-      let out = null, over = 0; if (!small) { const q = near, { F, L } = this.hole(q.n, 0.5, 1.25); over = q.c[1] - W.heightAt(q.c[0], q.c[2]); out = tear(S, q.c, F, L, { crater: Math.max(0.12, Math.min(0.42, q.n[1] > 0.4 ? over * 0.7 : 0.42)), seed: this.seed, deep: 1.2 }); if (!out) continue; out.made = 'stone'; this.shards(S, q.c, F, L, out, 0.4); }
-      const T = this.tray(N, mesh, S); if (out) { T.rows.push(...out); T.upto.push(T.rows.length); T.size.push(wide); } else { // what is left of it, lying about
-        this.take(N, c); this.rock(S.rows, 26); for (let k = 0; k < 9; k++) { const e = (q) => noise(this.seed + k * 7.7 + q), a = k * 0.698 + e(1), r = wide * (0.12 + 0.5 * e(2)), x = (c.minX + c.maxX) / 2 + Math.cos(a) * r, z = (c.minZ + c.maxZ) / 2 + Math.sin(a) * r, s = wide * (0.07 + 0.11 * e(3)), G = new THREE.DodecahedronGeometry(s, 0), B = G.attributes.position, by = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(e(4) * 6, e(5) * 6, e(6) * 6)).scale(v.set(1 + e(7) * 0.5, 0.65 + e(8) * 0.4, 0.9)); by.setPosition(x, W.heightAt(x, z) + s * 0.3, z); G.applyMatrix4(by); G.computeVertexNormals(); const H = G.attributes.normal; for (let i = 0; i < B.count; i++) T.rows.push(new Float32Array([B.getX(i), B.getY(i), B.getZ(i), H.getX(i), H.getY(i), H.getZ(i), ...tint.map((t) => t * (0.7 + 0.3 * e(9)))])); T.upto.push(T.rows.length); T.size.push(s * 2); }
-      }
-      const kept = list.map((i) => [A.getX(i), A.getY(i), A.getZ(i)]), lo = Math.min(...list), hi = Math.max(...list), told = () => { A.addUpdateRange(lo * A.itemSize, (hi - lo + 1) * A.itemSize); A.needsUpdate = true; }; for (const i of list) A.setXYZ(i, x0, y0, z0); told(); N.backs.push(() => { list.forEach((i, k) => A.setXYZ(i, ...kept[k])); told(); }); T.was = was; N.r = Math.max(N.r, wide / 2 + 1);
-    }
-  }
   // A curved roof (World.shell): what is stood on has the same hole in it as what is seen
   shells(N, p) {
     const ph = this.g.physics; for (const c of [...ph.query(p.x - 2, p.z - 2, p.x + 2, p.z + 2)]) {
@@ -473,15 +457,6 @@ export class Wreckage {
       this.take(N, c); if (!out.length) continue; const V = new Float32Array(out.length * 3), g = new THREE.BufferGeometry(); out.forEach((r, i) => V.set(r, i * 3)); g.setAttribute('position', new THREE.BufferAttribute(V, 3)); const o = this.g.world.skin(g); if (o) N.put.push(o);
     }
   }
-  stone(at) {
-    const n = at.length / 3, key = (x, y, z) => `${Math.round(x * 20)},${Math.round(y * 20)},${Math.round(z * 20)}`, set = new Set(); let cx = 0, cz = 0; for (let i = 0; i < n; i++) { const [x, y, z] = [at[i * 3], at[i * 3 + 1], at[i * 3 + 2]]; cx += x / n; cz += z / n; for (const a of [-0.012, 0.012]) for (const b of [-0.012, 0.012]) for (const e of [-0.012, 0.012]) set.add(key(x + a, y + b, z + e)); }
-    for (const was of this.g.world.culled) {
-      const mesh = was.obj, geo = mesh.geometry; if (!mesh.isMesh || !geo || !geo.userData.lods || geo.userData.cut || !geo.attributes.color || mesh.isInstancedMesh || geo.userData.off || Math.hypot(was.x - cx, was.z - cz) > was.r + 3) continue;
-      const P = bare(geo.attributes.position), list = []; for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i); if (Math.abs(x - cx) > 14 || Math.abs(z - cz) > 14) continue; if (set.has(key(x, P.getY(i), z))) list.push(i); } if (list.length > n * 0.8) return { mesh, was, list };
-    }
-    return null;
-  }
-  rock(rows, most) { const n = rows.length, P = new Float32Array(n * 3), Q = new Float32Array(n * 3), K = new Float32Array(n * 3); rows.forEach((r, i) => { for (let k = 0; k < 3; k++) { P[i * 3 + k] = r[k]; Q[i * 3 + k] = r[3 + k]; K[i * 3 + k] = r[6 + k]; } }); this.bits.push([P, Q, K]); this.chunks += n; }
   // An earth bank (magazine.js) has a bowl blown in it, down to the roof it lies on at most: what is drawn of it and what is walked on alike
   slump(N, p) {
     const W = this.g.world; for (const M of W.mounds || []) {
