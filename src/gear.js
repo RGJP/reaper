@@ -101,6 +101,17 @@ function mapTexture() {
   screenTex = new THREE.CanvasTexture(c); screenTex.colorSpace = THREE.SRGBColorSpace;
   return screenTex;
 }
+// Wire cutters, jaws up, a hand's length and a half: two forged arms on one bolt, their grips in black rubber. squeeze(k): 0 open, 1 shut
+export function makeCutters() {
+  const m = mats(), g = new THREE.Group(), arms = [];
+  for (const s of [-1, 1]) {
+    const a = new THREE.Group(); g.add(a); arms.push(a);
+    const bar = (w, h, d, x, y, r, mat) => { const o = box(a, w, h, d, s * x, y, 0, mat); o.rotation.z = s * r; return o; };
+    bar(0.013, 0.05, 0.011, -0.0055, 0.03, 0.2, m.steel); bar(0.017, 0.032, 0.013, 0.003, 0.0, -0.1, m.steel); bar(0.013, 0.09, 0.011, 0.012, -0.055, -0.16, m.steel); bar(0.021, 0.12, 0.019, 0.026, -0.15, -0.08, m.tape); bar(0.026, 0.012, 0.023, 0.031, -0.212, -0.08, m.tape);
+  }
+  const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0085, 0.019, 10).rotateX(Math.PI / 2), m.steel); g.add(pin);
+  return { group: g, squeeze(k) { arms[0].rotation.z = -0.2 * (1 - k); arms[1].rotation.z = 0.2 * (1 - k); } };
+}
 export function makePhone() {
   const m = mats(), g = new THREE.Group();
   box(g, 0.078, 0.152, 0.014, 0, 0, 0, m.phone);

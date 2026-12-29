@@ -91,7 +91,7 @@ export class Wreckage {
   // dig: gone off lying on the ground, and so blown a crater in it
   blast(p, shell = false, dig = false) {
     const g = this.g, W = g.world, ph = g.physics; if (W.isle && !W.isle.near(p, 24)) { W.isle.gather(g.renderer, [p], 24, 8000).then(() => this.blast(p, shell, dig)); p = p.clone(); return 0; } this.safe = this.keep(); // (so far off that what stands there has to be fetched first)
-    const N = { p: p.clone(), r: 3, edits: [], added: [], fell: [], took: [], put: [], trees: [], ladders: [], lights: [], houses: [], things: [] };
+    const N = this.note(p, 3);
     const fl = W.floorAt(p.x, p.z, p.y), rig = W.pois.find((q) => q.sea && Math.max(Math.abs(p.x - q.x), Math.abs(p.z - q.z)) < q.half + 20), ground = p.y > fl - 0.6 ? fl : W.heightAt(p.x, p.z), toc = W.toc, own = (b) => toc && toc.in({ x: (b[0] + b[1]) / 2, z: (b[4] + b[5]) / 2 }, 0.5); // (the command centre goes down its own way: toc.js)
     const reach = [p.x - 3, p.x + 3, p.y - 3, p.y + 3, p.z - 3, p.z + 3], hit = new Set(), left = [];
     W.things.forEach((b, id) => {
@@ -138,10 +138,12 @@ export class Wreckage {
     return some;
   }
 
+  note(p, r) { return { p: p.clone(), r, edits: [], added: [], fell: [], took: [], put: [], trees: [], ladders: [], lights: [], houses: [], things: [] }; }
+
   // A hand grenade breaks nothing that stands, but it leaves a small crater
   scrape(at, s = FRAG) {
     const g = this.g, W = g.world; if (W.isle && !W.isle.near(at, 6)) return; this.safe = this.keep();
-    const N = { p: at.clone().setY(at.y + 0.08), r: 1, edits: [], added: [], fell: [], took: [], put: [], trees: [], ladders: [], lights: [], houses: [], things: [] };
+    const N = this.note(at.clone().setY(at.y + 0.08), 1);
     this.dent(N, s); if (!N.dent) return; this.settle(N); this.keepNote(N); W.stirred++; this.drop(N, N.p, N.r + 0.5);
   }
 
@@ -336,7 +338,7 @@ export class Wreckage {
 
   // ---------------- colliders ----------------
   take(N, c) { this.g.physics.remove(c); N.took.push(c); }
-  give(N, c, q) { const o = { type: 'box', kind: c.kind, minX: q[0], maxX: q[1], minY: q[2], maxY: q[3], minZ: q[4], maxZ: q[5] }; if (c.pen) o.pen = c.pen; if (c.surf) o.surf = c.surf; N.put.push(this.g.physics.add(o)); if (c.heap) this.g.physics.heap(o, c.heap); }
+  give(N, c, q) { const o = { type: 'box', kind: c.kind, minX: q[0], maxX: q[1], minY: q[2], maxY: q[3], minZ: q[4], maxZ: q[5] }; if (c.kind === 'fence') o.run = c.run || (c.maxX - c.minX > c.maxZ - c.minZ ? [c.minX, c.maxX] : [c.minZ, c.maxZ]); /* (where its posts stand: wirecut.js) */ if (c.pen) o.pen = c.pen; if (c.surf) o.surf = c.surf; N.put.push(this.g.physics.add(o)); if (c.heap) this.g.physics.heap(o, c.heap); }
 
   // ---------------- triangles ----------------
   // is this piece a plain box, square to the world?
@@ -376,12 +378,13 @@ export class Wreckage {
     if (!T) N.trays.set(key, (T = { mesh, S, rows: [], upto: [], size: [] })); return T;
   }
   // Something large that is no plain box (a sheet, a pipe, a pitched roof, chain-link): its triangles are cut along the hole's edge.
-  nick(N, mesh, i, p) {
+  // half: a clean opening of that size instead (wirecut.js)
+  nick(N, mesh, i, p, half = null) {
     const S = this.corners(mesh, i), o = S.pos.position, r = REACH * 0.85, P = [p.x, p.y, p.z], out = []; let cut = false;
     for (let t = 0; t < S.rows.length; t += 3) {
       let poly = [S.rows[t], S.rows[t + 1], S.rows[t + 2]]; const parts = [];
       for (let a = 0; a < 3 && poly.length; a++) for (const s of [-1, 1]) { // what lies beyond this face of the hole is kept, the rest goes on to the next
-        const at = P[a] + s * r, far = (v) => (v[o + a] - at) * s, keep = [], go = [];
+        const at = P[a] + s * (half ? half[a] : r), far = (v) => (v[o + a] - at) * s, keep = [], go = [];
         for (let k = 0; k < poly.length; k++) { const A = poly[k], B = poly[(k + 1) % poly.length], x = far(A), y = far(B); (x > 0 ? keep : go).push(A); if (x > 0 !== y > 0) { const m = x / (x - y), M = A.map((q, n) => q + (B[n] - q) * m); keep.push(M); go.push(M); } }
         if (keep.length > 2) parts.push(keep); poly = go.length > 2 ? go : []; if (!poly.length) break;
       }
@@ -438,7 +441,7 @@ export class Wreckage {
     this.sites = this.sites.filter((s) => !near.includes(s)); all.sort((a, b) => a.n - b.n); this.sites.push(all);
   }
   undo(N) {
-    const g = this.g, W = g.world, ph = g.physics, hole = !!N.dent; if (hole) this.fillIn(N);
+    const g = this.g, W = g.world, ph = g.physics, hole = !!N.dent; if (N.back) N.back(); if (hole) this.fillIn(N);
     for (const m of N.added) { const i = W.culled.findIndex((c) => c.obj === m); if (i >= 0) W.culled.splice(i, 1); m.removeFromParent(); m.geometry.dispose(); }
     for (let k = N.edits.length - 1; k >= 0; k--) { const [geo, i, from, was] = N.edits[k]; geo.index.array.set(was, from); geo.index.addUpdateRange(from, was.length); geo.index.needsUpdate = true; geo.userData.cut.dead[i] = 0; hush(geo, i, false); W.horizon.piece(geo, i, false); }
     for (const c of N.put) ph.remove(c); for (const c of N.took) if (!c.alive && !N.put.includes(c)) ph.add(c);

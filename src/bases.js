@@ -78,8 +78,9 @@ function chainlink() {
   const x = c.getContext('2d'); x.strokeStyle = '#9aa0a3'; x.lineWidth = 5;
   for (let i = -64; i <= 128; i += 32) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + 64, 64); x.moveTo(i + 64, 0); x.lineTo(i, 64); x.stroke(); }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  return (linkMat = new THREE.MeshLambertMaterial({ map: t, transparent: true, alphaTest: 0.12, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: true }));
+  return (linkMat = new THREE.MeshLambertMaterial({ map: t, transparent: true, alphaTest: 0.12, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: true, userData: { link: true } }));
 }
+const pieces = (list) => ({ size: Float32Array.from(list, () => 9), upto: Uint32Array.from(list, (_, i) => (i + 1) * 6), thing: Int32Array.from(list, () => -1) }); // (each run of it by itself: wreckage.js)
 
 export function buildBase(W, p) {
   const def = { ...KINDS[p.kind], ...SITE[p.name] }, H = p.half, y0 = p.h, f0 = { x: p.x, z: p.z, y: y0, rot: 0 };
@@ -285,7 +286,7 @@ export function buildBase(W, p) {
       if (def.wall !== 'fence') { box(COL.sandDark, x + 0.3, -0.2, z - 0.2, 1.3, 0.5, 1.1, false); box(COL.concreteDark, x - 0.4, -0.2, z + 0.5, 0.8, 0.4, 0.6, false); }
     } else wallRun(s, -ext, ext);
   }
-  if (fences.length) { const g = mergeGeometries(fences), m = new THREE.Mesh(g, chainlink()); g.userData.cut = { size: Float32Array.from(fences, () => 9), upto: Uint32Array.from(fences, (_, i) => (i + 1) * 6) }; W.scene.add(m); W.cull(m, p.x, p.z, H * 1.4); }
+  if (fences.length) { const g = mergeGeometries(fences), m = new THREE.Mesh(g, chainlink()); g.userData.cut = pieces(fences); W.scene.add(m); W.cull(m, p.x, p.z, H * 1.4); }
 
   // concrete slabs down the lanes
   if (!def.port && !def.air && !def.sea && !def.deep && !def.mine) for (let t = -H + 3; t < H - 1; t += 4) for (const ax of [0, 1]) {
@@ -638,7 +639,7 @@ export function buildBase(W, p) {
   if (def.mine) buildQuarry({ W, p, base, box, solid, round, put, lamp, post, loot, chest, bags, house, parked, paints, target, y0, f0 });
   const deep = def.deep ? buildBunker({ W, p, base, box, solid, round, put, lamp, post, loot, chest, bags, target, together, y0, f0 }) : def.lab ? buildLab({ W, p, base, put, lamp, loot, chest, y0 }) : def.ship ? buildWarship({ W, p, base, lamp, y0 }) : [];
   for (const f of huts) f(); // the gate huts last, and only where nothing else has been put
-  if (inner.length) { const m = new THREE.Mesh(mergeGeometries(inner), chainlink()); W.scene.add(m); W.cull(m, p.x, p.z, H * 1.4); }
+  if (inner.length) { const m = new THREE.Mesh(mergeGeometries(inner), chainlink()); m.geometry.userData.cut = pieces(inner); W.scene.add(m); W.cull(m, p.x, p.z, H * 1.4); }
 
   // ---- corner towers and lights ----
   const corners = [[1, -1], [-1, 1], [-1, -1], [1, 1]];

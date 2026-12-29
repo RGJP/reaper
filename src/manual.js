@@ -68,6 +68,7 @@ const MANUAL = [
     ['replace a broken armour plate in your vest', 'Tap the BROKEN PLATE tag', 'I'],
     ['rest at a bivouac or a friendly camp’s fire: healed and fully resupplied', 'Hold USE', 'Hold E'],
     ['open supply crates', 'Hold USE', 'Hold E'],
+    ['cut your way through any chain-link fence: stand close and face it. It takes a few seconds and makes little noise. Step away to stop, and go on later where you left off. The hole stays open for Reaper 2, and for the guards', 'CUT', 'E'],
     ['pick up ammunition, AT4 rounds, frag grenades and boxes of C4', 'Walk over them'],
   ]],
   ['Reaper Two', [

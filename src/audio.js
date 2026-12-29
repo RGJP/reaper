@@ -762,6 +762,9 @@ export class Audio {
   // a fingertip on the phone's screen: a soft, dull tap (scripts/cut_taps.py)
   phoneTap() { if (this.ctx) this._sample('tap', this.master, this.ctx.currentTime, 0.5 + Math.random() * 0.25, { vary: 0.05 }); }
   // bolt cutters on a padlock, step by step (campaign.js CUT): bite, strain, snap, drop (scripts/cut_lock.py)
+  // wire cutters through one link of a fence: the same jaws on thinner steel, and the wire ringing on for a moment. Then the flap pushed through
+  snip(pos) { if (!this.ctx) return; const { node } = this._out(pos), t = this.ctx.currentTime; this._sample('lock_snap', node, t, 0.5, { rate: 1.75, vary: 0.09, dur: 0.16 }); this._sample('lock_bite', node, t, 0.3, { rate: 1.5, vary: 0.1, dur: 0.14 }); for (const [f, v] of [[3150, 0.018], [4870, 0.01]]) this._tone(node, t + 0.012, 0.16, f * (0.94 + Math.random() * 0.12), f * 0.985, v, 'sine'); }
+  wire(pos) { if (!this.ctx) return; const { node } = this._out(pos), t = this.ctx.currentTime; for (let i = 0; i < 5; i++) this._sample('lock_strain', node, t + i * 0.075 + Math.random() * 0.03, 0.34 - i * 0.045, { rate: 1.7, vary: 0.2, dur: 0.12 }); for (let i = 0; i < 9; i++) { const f = 2600 + Math.random() * 3200; this._tone(node, t + Math.random() * 0.42, 0.09, f, f * 0.97, 0.012, 'sine'); } }
   lock(k, pos, vol = 1, at = 0) { if (this.ctx) { const { node } = this._out(pos); this._sample('lock_' + k, node, this.ctx.currentTime + at, vol, { vary: 0.03 }); } }
   spotted() { if (this.ctx) { const t = this.ctx.currentTime; this._tone(this.master, t, 0.35, 300, 210, 0.14, 'sawtooth'); this._noise(this.master, t, 0.1, 700, 1, 0.2); } }
   drone(on) { if (this.ctx) { const t = this.ctx.currentTime; this._tone(this.master, t, 0.5, on ? 140 : 320, on ? 340 : 120, 0.1, 'sawtooth'); this._noise(this.master, t, 0.5, 1600, 2, 0.12); } }

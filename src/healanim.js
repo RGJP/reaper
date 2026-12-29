@@ -3,7 +3,7 @@
 // small two-bone arm solver, on top of the normal character animation.
 import * as THREE from 'three';
 import { UPPER, LOWER } from './body.js';
-import { KIT, makeC4, makePhone, makePouch, SET } from './gear.js';
+import { KIT, makeC4, makeCutters, makePhone, makePouch, SET } from './gear.js';
 import { makeBeacon } from './beacons.js';
 import { dress } from './surface.js';
 
@@ -49,7 +49,7 @@ export class HealAnim {
 
     // the jobs at an objective: a charge to plant, a phone to download onto
     this.c4 = makeC4(); model.torso.add(this.c4.group); this.tag = makeBeacon(); model.torso.add(this.tag.group);
-    this.phone = makePhone(); model.torso.add(this.phone.group);
+    this.phone = makePhone(); model.torso.add(this.phone.group); this.cutters = makeCutters(); model.torso.add(this.cutters.group);
     this.pouch = makePouch(); model.torso.add(this.pouch.group, ...this.pouch.vial);
     this.inv = new THREE.Quaternion();
     // an armour plate: a ceramic insert in its olive cover, slid into the carrier
@@ -63,7 +63,7 @@ export class HealAnim {
   }
 
   hide() {
-    this.roll.visible = this.strip.visible = this.bottle.visible = this.cork.visible = this.c4.group.visible = this.tag.group.visible = this.phone.group.visible = this.plateM.visible = this.pouch.group.visible = false; for (const v of this.pouch.vial) v.visible = false;
+    this.roll.visible = this.strip.visible = this.bottle.visible = this.cork.visible = this.c4.group.visible = this.tag.group.visible = this.phone.group.visible = this.cutters.group.visible = this.plateM.visible = this.pouch.group.visible = false; for (const v of this.pouch.vial) v.visible = false;
     for (const w of this.wraps) w.visible = this.keepT > 0;
   }
 
@@ -80,13 +80,13 @@ export class HealAnim {
   // use: null, or { kind: 'wrap' | 'drink', t: 0..1, big, time (seconds elapsed) }
   update(dt, use) {
     if (this.keepT > 0) this.keepT -= dt;
-    const turn = !use ? 0 : use.kind === 'wrap' ? 0.9 : use.kind === 'plant' ? 0.55 : use.kind === 'tag' ? 0.25 : use.kind === 'phone' ? -0.75 : use.kind === 'drone' ? -0.45 : use.kind === 'cut' ? 0.3 : use.kind === 'case' ? 0 : use.kind === 'plate' ? 0.6 : use.kind === 'rest' ? 0 : -0.9; // a little side-on, so the camera sees it
+    const turn = !use ? 0 : use.kind === 'wrap' ? 0.9 : use.kind === 'plant' ? 0.55 : use.kind === 'tag' ? 0.25 : use.kind === 'phone' ? -0.75 : use.kind === 'drone' ? -0.45 : use.kind === 'cut' ? 0.3 : use.kind === 'case' || use.kind === 'fence' ? 0 : use.kind === 'plate' ? 0.6 : use.kind === 'rest' ? 0 : -0.9; // a little side-on, so the camera sees it
     this.turn += (turn - this.turn) * (1 - Math.exp(-9 * dt));
     this.hide();
     if (!use) return;
     const k = 1 - Math.exp(-20 * dt);
     this.inv.copy(this.m.hips.quaternion).multiply(this.m.torso.quaternion).invert();
-    if (use.kind === 'wrap') this.wrap(use, k); else if (use.kind === 'plant') this.plant(use, k); else if (use.kind === 'tag') this.beacon(use, k); else if (use.kind === 'phone') this.call(use, k); else if (use.kind === 'drone') this.fly(use, k); else if (use.kind === 'cut') this.cut(use, k); else if (use.kind === 'case') this.samples(use, k); else if (use.kind === 'plate') this.plate(use, k); else if (use.kind === 'rest') this.rest(use, k); else this.drink(use, k);
+    if (use.kind === 'wrap') this.wrap(use, k); else if (use.kind === 'plant') this.plant(use, k); else if (use.kind === 'tag') this.beacon(use, k); else if (use.kind === 'phone') this.call(use, k); else if (use.kind === 'drone') this.fly(use, k); else if (use.kind === 'cut') this.cut(use, k); else if (use.kind === 'fence') this.fence(use, k); else if (use.kind === 'case') this.samples(use, k); else if (use.kind === 'plate') this.plate(use, k); else if (use.kind === 'rest') this.rest(use, k); else this.drink(use, k);
   }
 
   // Sat at a bivouac: forearms resting on the knees, hands hanging loose over them.
@@ -242,6 +242,20 @@ export class HealAnim {
     this.reach(1, _t.set(0.07 + j, 0.21 - lever, -0.49), 1, -0.7, 0.3, k);
     m.head.rotation.x += (-0.35 - m.head.rotation.x) * k;
     m.head.rotation.y += (-0.1 - m.head.rotation.y) * k;
+  }
+
+  // Through a fence (wirecut.js): the cutters in his right hand go up it link by link, squeezed at each, the left holds the wire beside them
+  // apart; then they are down, and both hands push the flaps through and to the sides.
+  fence(use, k) {
+    const m = this.m, C = this.cutters, f = use.fold, k2 = Math.min(1, k * 1.4), at = m.toTorso(m.body.worldToLocal(_p.copy(use.at)));
+    const up = _w.set(0, 1, 0).applyQuaternion(this.inv), back = _u.set(0, 0, 1).applyQuaternion(this.inv), side = _d.set(1, 0, 0).applyQuaternion(this.inv), off = (v, x, y, z) => v.addScaledVector(side, x).addScaledVector(up, y).addScaledVector(back, z);
+    const hold = off(_h.copy(at), 0.035, -0.02, 0.215), mid = off(_c.copy(_t.set(0, 1.12, -0.42)).copy(m.toTorso(_t.set(0, 1.12, -0.42))), 0, 0, 0); // (his fist round the grips; chest high in front of him)
+    if (f > 0) hold.lerp(off(_e.copy(mid), 0.12 + 0.24 * f, 0.02, -0.1 * f), Math.min(1, f * 1.6));
+    this.reach(1, hold, 1, -0.75, 0.35, k2);
+    const l = off(_t.copy(at), -0.1, -0.1, 0.075); if (f > 0) l.lerp(off(_e.copy(mid), -0.12 - 0.24 * f, 0.02, -0.1 * f), Math.min(1, f * 1.6)); this.reach(0, l, -1, -0.75, 0.35, k2);
+    const g = C.group; g.visible = f < 0.25; m.toTorso && this.joints(1, _e1, _e2); // where the hand really came to
+    g.position.copy(_e2).addScaledVector(back, -0.055).addScaledVector(up, 0.01); g.quaternion.copy(this.inv).multiply(_q.setFromAxisAngle(X, -1.28)); g.scale.setScalar(1 / 0.92); C.squeeze(use.bite);
+    const nod = Math.max(-0.5, Math.min(0.25, (at.y - 0.55) * 0.9)); m.head.rotation.x += (nod - m.head.rotation.x) * k; m.head.rotation.y += (0.05 - m.head.rotation.y) * k;
   }
 
   // The recon drone: out of the pouch onto the right palm, the left hand swings each arm out,

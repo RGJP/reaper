@@ -1,4 +1,5 @@
 // The player's operator: movement, third-person camera, inventory and combat.
+import { cutWords } from './wirecut.js';
 import { buzz } from './haptics.js';
 import * as THREE from 'three';
 import { makeCanopy, wind } from './canopy.js';
@@ -1058,7 +1059,7 @@ export class Player extends Actor {
     if (this.box.on) speed = this.box.cover ? BOX.speed : 0;
     if (this.drag) speed = Math.min(speed, DRAG.walk); // hauling a dead weight
     if (this.hostage) speed = this.hostage.t < HOLD.seize || this.hostage.ko >= 0 ? 0 : Math.min(speed, HOLD.walk);
-    if (this.task) speed = this.task.kind === 'plant' || this.task.kind === 'tag' || this.task.kind === 'case' ? 0 : Math.min(speed, SPEED.heal);
+    if (this.task) speed = this.task.kind === 'plant' || this.task.kind === 'tag' || this.task.kind === 'case' || this.task.kind === 'fence' ? 0 : Math.min(speed, SPEED.heal);
     if (f < 0 && !this.sprinting) speed *= 0.8;
     if (this.swimK > 0) speed = lerp(SPEED.jog * 0.5, (this.sprinting ? SWIM.hard : SWIM.easy) * surge(this.stroke), this.swimK); if (this.swimming && !this.under && this.wetGun) speed = Math.min(speed, 1.1);
     else if (inWater) speed *= lerp(0.85, 0.48, clamp((this.game.world.waterLevel(this.pos.x, this.pos.z, this.pos.y) - this.pos.y) / 1.1, 0, 1)); // the deeper, the heavier going
@@ -1142,7 +1143,7 @@ export class Player extends Actor {
     if (fighting || ((this.reloadT > 0 || this.useT > 0 || this.lean) && !away)) this.bodyYaw = dampAngle(was, this.yaw, snap ? 60 : 18, dt);
     else if (this.hostage) this.bodyYaw = this.hostage.ko < 0 ? dampAngle(was, this.yaw, 7, dt) : was; // (the man goes ahead of him, wherever he looks; pulled back, both go backwards)
     else if (this.rest && this.rest.sat) this.bodyYaw = dampAngle(was, this.yaw, 14, dt); // (sat square on the log, facing the fire)
-    else if ((this.under || this.animState.rim || (this.task && this.task.kind === 'case')) && this.game.time - (this.workAt ?? -9) < 0.1) this.bodyYaw = dampAngle(was, this.workYaw, 6, dt);
+    else if ((this.under || this.animState.rim || (this.task && (this.task.kind === 'case' || this.task.kind === 'fence'))) && this.game.time - (this.workAt ?? -9) < 0.1) this.bodyYaw = dampAngle(was, this.workYaw, 6, dt);
     else if (this.diving && hs < 0.7) this.bodyYaw = dampAngle(was, this.yaw, 3, dt);
     else if (hs > 0.6) this.bodyYaw = dampAngle(was, Math.atan2(-this.vel.x, -this.vel.z), this.prone ? 4 : this.swimming ? 3 : 9, dt);
     else if (Math.abs(angleWrap(this.yaw - was)) > 1.2 && !this.box.on) this.bodyYaw = dampAngle(was, this.yaw, 4, dt);
@@ -1170,11 +1171,16 @@ export class Player extends Actor {
   }
   // Under his crate: within reach of a man it is off him and gone, and he has him in the same moment, by the knife or by the neck, just as if he had
   // crept up without it. With nobody in reach it stays on.
-  fromBox(input) {
+  fromBox(input, dt) {
     const g = this.game, b = this.takedownTarget(), hold = b && this.canSeize(b), knife = input.hit('MouseMiddle'), grab = input.hit('KeyG');
     if (b && (knife || grab && hold)) { this.box.off(); if (knife) this.takedown(b); else this.seize(b); return; }
     if (knife || grab) g.hud.toast(b ? 'He has to be unaware, taken from behind' : 'No enemy within reach');
-    g.hud.prompt(b ? this.reachPrompt(hold) : null);
+    g.hud.prompt(b ? this.reachPrompt(hold) : null); if (!b && this.atWire(dt, input)) this.box.off();
+  }
+  // Close to a chain-link fence and looking at it: one press, and he cuts his way through (wirecut.js)
+  atWire(dt, input) {
+    const w = this.game.wire, s = this.vault || this.useT > 0 || this.reloadT > 0 ? null : w.near(this, dt); if (!s) return false;
+    this.game.hud.prompt(cutWords); return input.hit('KeyE') && w.begin(this, s);
   }
   reachPrompt(hold) { return hold ? '<b>Middle mouse</b> Takedown · <b>G</b> Drag' : '<b>Middle mouse</b> Takedown'; }
   // Seize an enemy, put the knife in, and let them down quietly.
@@ -1331,7 +1337,8 @@ export class Player extends Actor {
     this.fireCd -= dt;
     this.bloom = Math.max(0, this.bloom - dt * 2.4);
     const held = this.held();
-    if (this.box.on) { this.adsT = damp(this.adsT, 0, 16, dt); this.useT = this.interactT = 0; this.coinAim = this.fragAim = false; g.hud.progress(null); this.fromBox(input); g.loot.autoPickup(this); return; } // (both hands are holding it)
+    if (g.wire.work(this, dt, input)) { this.adsT = damp(this.adsT, 0, 16, dt); this.coinAim = this.fragAim = false; this.fix = null; return; } // (at a fence with the wire cutters: wirecut.js)
+    if (this.box.on) { this.adsT = damp(this.adsT, 0, 16, dt); this.useT = this.interactT = 0; this.coinAim = this.fragAim = false; g.hud.progress(null); this.fromBox(input, dt); g.loot.autoPickup(this); return; } // (both hands are holding it)
     // grenade: the same way with F, whatever is in hand; the right button puts it away again
     if (this.vault || input.mPressed.r) this.fragAim = false;
     else if (input.hit('KeyF')) { if (this.grenades > 0) { this.fragAim = true; this.useT = 0; } else g.hud.toast('No grenades'); }
@@ -1451,7 +1458,7 @@ export class Player extends Actor {
           if (this.interactT >= 0.5) { g.loot.openChest(near.obj); this.interactT = 0; g.hud.progress(null); }
         } else this.interactT = 0;
       }
-    } else { g.hud.prompt(g.world.ship ? g.world.ship.prompt(this) || null : null); this.interactT = 0; }
+    } else { g.hud.prompt(g.world.ship ? g.world.ship.prompt(this) || null : null); this.interactT = 0; this.atWire(dt, input); }
     g.loot.autoPickup(this);
   }
 

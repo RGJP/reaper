@@ -53,6 +53,17 @@ export class NavGrid {
   }
   point(c) { const o = this.off.get(c); return { x: this.x0 + (c % this.n) + 0.5 + (o ? o[0] : 0), z: this.z0 + Math.floor(c / this.n) + 0.5 + (o ? o[1] : 0) }; }
   open(x, z) { return this.inside(x, z) && !!this.free[Math.floor(z - this.z0) * this.n + Math.floor(x - this.x0)]; }
+  // A gap narrower than a square has been made in a fence at (x, z), alongX: the way the fence runs. The squares over it are stood on in the
+  // middle of the gap. Returns what closes it again.
+  gap(x, z, alongX) {
+    const n = this.n, was = []; for (let d = -1.4; d <= 1.41; d += 0.2) {
+      const u = alongX ? x : x + d, v = alongX ? z + d : z, i = Math.floor(u - this.x0), j = Math.floor(v - this.z0), c = j * n + i; if (i < 1 || j < 1 || i > n - 2 || j > n - 2 || this.free[c] || was.some((w) => w[0] === c)) continue;
+      const o = [alongX ? x - (this.x0 + i + 0.5) : 0, alongX ? 0 : z - (this.z0 + j + 0.5)], h = this.floor(this.x0 + i + 0.5 + o[0], this.z0 + j + 0.5 + o[1]); if (this.ph.blockedAt(this.x0 + i + 0.5 + o[0], this.z0 + j + 0.5 + o[1], h, 0.36)) continue;
+      this.free[c] = 1; this.odd[c] = 1; this.off.set(c, o); was.push([c, []]);
+    }
+    for (const w of was) { const c = w[0], a = this.point(c); for (const k of [c + 1, c - 1, c + n, c - n]) { if (!this.free[k]) continue; const b = this.point(k), h = this.floor(a.x, a.z); if ([0.2, 0.4, 0.6, 0.8].some((t) => this.ph.blockedAt(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, h, 0.3))) for (const e of [c * n * n + k, k * n * n + c]) if (!this.cut.has(e)) { this.cut.add(e); w[1].push(e); } } }
+    this.part.fill(0); return () => { for (const [c, cuts] of was) { this.free[c] = 0; this.odd[c] = 0; this.off.delete(c); for (const e of cuts) this.cut.delete(e); } this.part.fill(0); };
+  }
   // from one square to one beside it (corner to corner only where nothing is close)
   step(c, k) { if (!this.odd[c] && !this.odd[k]) return true; const d = Math.abs(c - k); return (d === 1 || d === this.n) && !this.cut.has(c * this.n * this.n + k); }
   // straight walk possible?

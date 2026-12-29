@@ -48,7 +48,8 @@ when nobody has for eight seconds. In such a fight he uses his MK18, and then he
 - **Realistic difficulty**: sharper, quicker enemies, and both sides go down in a few hits.
 - **Ways in**: every base has a breach in its wall (a cut fence, a collapsed section), and a line of
   boulders leading up to it from the trees, placed so they hide you from the posts; another blind side
-  has sparser cover, and the gates face open ground. The base briefing (J) says which side.
+  has sparser cover, and the gates face open ground. The base briefing (J) says which side. Any chain-link
+  fence, round a base or inside one, can be cut open with wire cutters (E close to it, Cut on a phone).
 - **Rounds go through thin cover**: plank walls and barns, wooden tower railings and decks, tents and
   tin, losing punch on the way (a DMR even gets through a log wall). Stone, brick, adobe, concrete,
   Hesco, rock and vehicles stop them: pick your cover accordingly.
@@ -133,6 +134,7 @@ npm run preview  # serve the production build
 | Space / Shift | jump, vault, climb / sprint |
 | C / X | crouch / prone |
 | Middle mouse | silent knife takedown on an unaware enemy |
+| E at a fence | cut a way through the chain-link |
 | G | interrogate an unaware enemy from behind; near a body: drag it (G again to let go) |
 | W / S on a ladder | climb up / down (Shift hurries, Space lets go) |
 | 6 (coin) | hold LMB to aim and release to throw; the sound lures enemies |
@@ -158,6 +160,7 @@ On a touch screen the game shows its own controls (turn the device sideways):
 | ▲ / ▼ | jump, vault, climb / crouch (hold for prone) |
 | Use | pick up, drive, hold to open (lights up when there is something to use) |
 | Knife, Grab | appear when a takedown or a body is in reach |
+| Cut | appears at a chain-link fence: wire cutters open a way through |
 | Hotbar, minimap, objective | tap a slot to switch, the minimap for the map (tap a site to activate its mission, pinch to zoom, drag to move, tap the map to close), the objective for the briefing |
 | ⋯ | drone, night vision, mark, motorbike, 4x4, boat, helicopter, suppressor, fire mode, prone, shoulder, sight zero, next base, briefing |
 

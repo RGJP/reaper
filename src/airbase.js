@@ -183,7 +183,7 @@ export function buildAirbase(k) {
   for (const [x, z] of [[-9, 66], [9, 60], [-86, 58], [86, 44]]) { put(P.barrier(), x, z, N / 2); solid(x, z, 0.6, 0.95, 2.4); }
 
   // ---- concertina along the top of the wire, one coil on the posts and another at its foot, inside ----
-  const one = coil(9.6); one.computeBoundingBox(); W._fine = true;
+  const one = coil(10.04); one.computeBoundingBox(); W._fine = true;
   for (let i = -9; i <= 9; i++) { const t = i * 10; for (const [x, z, ry, gate] of [[t, -H, 0], [t, H, 0, 1], [-H, t, N / 2], [H, t, N / 2]]) { if (gate && Math.abs(t) < 12) continue; const b = p.breach; if (b && ((b.s < 2 && Math.abs(x) === H && Math.sign(x) === [1, -1][b.s] || b.s > 1 && Math.abs(z) === H && Math.sign(z) === [1, -1][b.s - 2]) && Math.abs(t - b.t) < 8)) continue; mesh(one.clone(), x, 2.75, z, COL.steel, 0, ry); } }
   W._fine = false;
 
