@@ -215,7 +215,7 @@ export class Soldier extends Actor {
       if (!this.visible || this.state !== 'combat') this.reactT = (0.5 + this.rng() * 0.5) * this.prof.react;
       this.visible = true; this.point.copy(pl.pos);
       this.group.saw(this);
-      if (this.state !== 'combat') this.engage(pl.pos, true);
+      if (this.state !== 'combat') this.engage(pl.pos, true, this.game.reflex.spot(this));
     } else {
       this.visible = false;
       if (seen && this.aware > (this.prof.cool ? 0.5 : 0.35) && this.calm) this.investigate(pl.pos, 1);
@@ -424,7 +424,7 @@ export class Soldier extends Actor {
     this.eye(_e); if (!this.lineTo(_c.set(p.x, p.y + 1.5, p.z))) return; if (this.state === 'combat') { this.placeHim(p, off); return; }
     this.engage(new THREE.Vector3(p.x + (this.rng() - 0.5) * 2 * off, p.y, p.z + (this.rng() - 0.5) * 2 * off), true); if (this.orders.type !== 'tower') this.dashToCover(4);
   }
-  engage(p, first = false) {
+  engage(p, first = false, slowed = false) { // (slowed: time stands still for it, and he has not got his mouth open yet: reflex.js)
     if (this.game.player.cloak) return;
     this.target = this.game.player; this.point.copy(p);
     if (this.state === 'combat') return;
@@ -433,7 +433,7 @@ export class Soldier extends Actor {
     this.state = 'combat'; this.stateT = 0; this.path = null; this.cover = null; this.tactT = 0;
     this.called = !first; this.callT = 1.5;
     this.reactT = Math.max(this.reactT, (0.5 + this.rng() * 0.5) * this.prof.react);
-    if (first) { this.game.audio.spotted(); this.shout(['Contact, {dir}!', 'Contact! Contact {dir}!', 'Enemy {dir}!', 'There, {dir}!', 'Shooter, {dir}!'], true); }
+    if (first) { const say = () => this.shout(['Contact, {dir}!', 'Contact! Contact {dir}!', 'Enemy {dir}!', 'There, {dir}!', 'Shooter, {dir}!'], true); this.game.audio.spotted(); if (slowed) { this.reactT += 0.25; this.game.later(0.3, () => { if (this.alive && this.state === 'combat') say(); }); } else say(); }
   }
   get marksman() { return this.role === 'sniper' || !!(this.weapon && WEAPONS[this.weapon.id] && WEAPONS[this.weapon.id].scoped); }
   startSearch(p) {

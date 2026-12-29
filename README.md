@@ -46,6 +46,9 @@ when nobody has for eight seconds. In such a fight he uses his MK18, and then he
   enemy icons, where the ammo counter only tells you how full the magazine feels. At night an alarm
   sends parachute flares up over the base, lighting the ground for half a minute.
 - **Realistic difficulty**: sharper, quicker enemies, and both sides go down in a few hits.
+- **Reflex**: the moment a guard spots you, time slows to a crawl for five seconds and the view swings onto him. You aim and
+  fire at your own speed; if he drops before he gets his shout out, no alarm. Three times in a row, then two minutes to
+  recover (the eye beside the clock). It never comes once a fight is on.
 - **Ways in**: every base has a breach in its wall (a cut fence, a collapsed section), and a line of
   boulders leading up to it from the trees, placed so they hide you from the posts; another blind side
   has sparser cover, and the gates face open ground. The base briefing (J) says which side. Any chain-link

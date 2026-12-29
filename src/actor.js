@@ -216,12 +216,12 @@ export class Actor {
     // nobody can see a hidden bot's pose, so skip animating it
     if (!this.isPlayer && !m.root.visible && this.alive) return;
     const s = this.animState;
-    s.speed = Math.hypot(this.vel.x, this.vel.z);
+    const pace = this.isPlayer ? this.game.reflex.k : 1; s.speed = Math.hypot(this.vel.x, this.vel.z) * pace; // (his feet keep to how fast he gets along: reflex.js)
     const fx = -Math.sin(face), fz = -Math.cos(face);
     s.back = this.vel.x * fx + this.vel.z * fz < -0.3;
     // the same velocity as the body sees it, for feet that step where it is really going
     const turned = m.root.rotation.y, c = Math.cos(turned), n = Math.sin(turned);
-    s.fwd = -this.vel.x * n - this.vel.z * c; s.side = this.vel.x * c - this.vel.z * n;
+    s.fwd = (-this.vel.x * n - this.vel.z * c) * pace; s.side = (this.vel.x * c - this.vel.z * n) * pace;
     s.crouch = this.crouch; s.onGround = this.onGround; s.mode = this.mode; s.pitch = this.aboard ? this.seatPitch || 0 : this.pitch - (this.tilt || 0); s.under = !!this.diving;
     this.recoil *= Math.exp(-14 * dt);
     s.recoil = this.recoil;

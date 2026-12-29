@@ -114,7 +114,7 @@ export class Player extends Actor {
     this.sel = 1;
     if (kit && kit.primary) { const i = this.inv.findIndex((x) => x.kind === 'weapon' && x.id === kit.primary); if (i >= 0) this.sel = i + 1; }
     this.ads = false; this.adsT = 0;
-    this.fireCd = 0; this.reloadT = 0; this.bloom = 0; this.lastShot = -9; this.upTill = -9; this.dueAt = -9; this.pull = false;
+    this.fireCd = 0; this.reloadT = 0; this.bloom = 0; this.lastShot = this.shotAt = -9; this.upTill = -9; this.dueAt = -9; this.pull = false;
     this.useT = 0; this.interactT = 0;
     this.stepT = 0;
     this.sprinting = false;
@@ -512,7 +512,7 @@ export class Player extends Actor {
   // where the magnifier is, for the gun models (in the hands, and in first person)
   magState() { const h = this.held(); return { on: this.magOn, flip: this.flip, spent: !!h && h.id === 'at4' && h.mag <= 0, press: this.pressing() }; }
   // the hand that fires the AT4: how far it is over to the button, and how far the button is in
-  pressing() { const p = this.press; if (!p || p.held !== this.held()) return null; const t = this.game.time - p.at; return [clamp(Math.min(t / 0.22, (0.8 - t) / 0.24), 0, 1), clamp(Math.min((t - PRESS + 0.06) / 0.06, (0.5 - t) / 0.07), 0, 1)]; }
+  pressing() { const p = this.press; if (!p || p.held !== this.held()) return null; const t = this.game.real - p.at; return [clamp(Math.min(t / 0.22, (0.8 - t) / 0.24), 0, 1), clamp(Math.min((t - PRESS + 0.06) / 0.06, (0.5 - t) / 0.07), 0, 1)]; }
   // the flip of the magnifier, run on: it clicks into place partway through, and is done when the hand is back
   stepFlip(dt) {
     const f = this.flip; if (!f) return;
@@ -818,11 +818,12 @@ export class Player extends Actor {
     let turnYaw = -input.dx * sens, turnPitch = -input.dy * sens;
     // touch screens: the aim assist (see aimassist.js)
     if (g.aimAssist) [turnYaw, turnPitch] = g.aimAssist.apply(this, dt, turnYaw, turnPitch, g.touch && g.touch.lookHeld());
+    [turnYaw, turnPitch] = g.reflex.look(this, dt, turnYaw, turnPitch);
     this.yaw += turnYaw;
     this.pitch = clamp(this.pitch + turnPitch, -1.45, 1.4);
     // pulling down against recoil uses up the pending recovery, so it never over-corrects
     if (input.dy > 0) this.recoilPitch = Math.max(0, this.recoilPitch - input.dy * sens);
-    if (this.recoilPitch > 0 && g.time - this.lastShot > 0.22) { // only once the trigger is released (automatics fire faster than this)
+    if (this.recoilPitch > 0 && g.real - this.shotAt > 0.22) { // only once the trigger is released (automatics fire faster than this)
       const r = Math.min(this.recoilPitch, dt * (0.35 + this.recoilPitch * 6));
       this.pitch -= r; this.recoilPitch -= r;
     }
@@ -869,7 +870,8 @@ export class Player extends Actor {
     }
     { const h = this.held(); if (h && h.kind === 'weapon') this.lastGun = this.sel; } // the gun to go back to
 
-    // ---- movement ----
+    // ---- movement ---- (at the world's pace: reflex.js. What he does with his eyes and his gun is at his own)
+    const own = dt; dt *= g.reflex.k;
     const f = (input.down('KeyW') ? 1 : 0) - (input.down('KeyS') ? 1 : 0);
     const s = (input.down('KeyD') ? 1 : 0) - (input.down('KeyA') ? 1 : 0);
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
@@ -944,6 +946,7 @@ export class Player extends Actor {
     this.climbCd = Math.max(0, (this.climbCd || 0) - dt);
     if (this.drag) this.updateDrag(dt);
     if (this.hostage) this.updateHostage(dt);
+    dt = own;
     const lc = this.climb;
     this.animState.climb = lc && free ? { base: lc.l.rung0 - this.pos.y, gap: LADDER.gap, d: LADDER.d, move: lc.move ? lc.move.t : 1, v: lc.v, slide: lc.slide || 0 } : null;
     const wet = this.swimK > (this.swimming ? 0.12 : 0.3); // both hands are for swimming: the gun is away, and comes out again as he stands up
@@ -1285,7 +1288,7 @@ export class Player extends Actor {
   handleGun(dt, input, held) {
     const g = this.game;
     const def = WEAPONS[held.id], pr = this.press;
-    if (pr) { const t = g.time - pr.at; if (pr.held !== held || t > 0.82 || !pr.done && (t > PRESS + 0.2 || held.mag <= 0)) this.press = null; else if (!pr.done && t >= PRESS) { pr.done = true; this.launch(held, def); } }
+    if (pr) { const t = g.real - pr.at; if (pr.held !== held || t > 0.82 || !pr.done && (t > PRESS + 0.2 || held.mag <= 0)) this.press = null; else if (!pr.done && t >= PRESS) { pr.done = true; this.launch(held, def); } }
     if (this.reloadT > 0) {
       const total = def.reload, was = 1 - this.reloadT / total;
       this.reloadT -= dt;
@@ -1313,12 +1316,12 @@ export class Player extends Actor {
     // Automatic weapons fire while held; the pistol and the DMR need a fresh click.
     let trigger = def.auto && !held.semi ? input.mouse.l : input.mPressed.l;
     // (a pull that comes a moment before the gun is ready again is not lost: it goes off as soon as it is)
-    if (!(def.auto && !held.semi)) { if (trigger && this.fireCd > 0) this.dueAt = g.time; else if (this.fireCd <= 0) { if (g.time - this.dueAt < 0.2) trigger = true; this.dueAt = -9; } }
+    if (!(def.auto && !held.semi)) { if (trigger && this.fireCd > 0) this.dueAt = g.real; else if (this.fireCd <= 0) { if (g.real - this.dueAt < 0.2) trigger = true; this.dueAt = -9; } }
     // from the shoulder, the rifle comes up first (the view stays where it is); a mere tap still fires, once it is there
     const over = this.overShoulder; if (over && (trigger || input.mPressed.l || this.pull)) this.upTill = g.time + 1.8;
     if (!over || this.reloadT > 0 || held.mag <= 0) this.pull = false; else if (this.ready < 0.5) { if (trigger || input.mPressed.l) this.pull = true; trigger = false; } else if (this.pull && this.fireCd <= 0) { this.pull = false; trigger = true; }
     if (trigger && this.fireCd <= 0 && this.reloadT <= 0 && !this.fragAim && !this.press) {
-      if (held.mag > 0 && def.tube) this.press = { at: g.time, held, done: false }; // (his hand goes over to the button first)
+      if (held.mag > 0 && def.tube) this.press = { at: g.real, held, done: false }; // (his hand goes over to the button first)
       else if (held.mag > 0) this.shoot(held, def);
       else if (left > 0) startReload();
       else if (input.mPressed.l) { g.audio.click(); g.hud.toast(def.tube ? 'No rounds left for the AT4' : 'Out of ammo'); }
@@ -1333,11 +1336,11 @@ export class Player extends Actor {
 
   handleActions(dt, input) {
     this.task = null; // the campaign sets it while E is held at an objective
-    const g = this.game;
+    const g = this.game, crawl = dt * g.reflex.k; // (what his hands do besides the gun goes at the world's pace: reflex.js)
     this.fireCd -= dt;
     this.bloom = Math.max(0, this.bloom - dt * 2.4);
     const held = this.held();
-    if (g.wire.work(this, dt, input)) { this.adsT = damp(this.adsT, 0, 16, dt); this.coinAim = this.fragAim = false; this.fix = null; return; } // (at a fence with the wire cutters: wirecut.js)
+    if (g.wire.work(this, crawl, input)) { this.adsT = damp(this.adsT, 0, 16, dt); this.coinAim = this.fragAim = false; this.fix = null; return; } // (at a fence with the wire cutters: wirecut.js)
     if (this.box.on) { this.adsT = damp(this.adsT, 0, 16, dt); this.useT = this.interactT = 0; this.coinAim = this.fragAim = false; g.hud.progress(null); this.fromBox(input, dt); g.loot.autoPickup(this); return; } // (both hands are holding it)
     // grenade: the same way with F, whatever is in hand; the right button puts it away again
     if (this.vault || input.mPressed.r) this.fragAim = false;
@@ -1395,7 +1398,7 @@ export class Player extends Actor {
       // a rustle of cloth or a gulp at a steady beat
       if (!this.useT && h.type === 'sh') g.audio.velcro(); // the flap torn open, then the plate goes in
       const beat = Math.floor(this.useT / 0.45);
-      this.useT += dt;
+      this.useT += crawl;
       if (Math.floor(this.useT / 0.45) !== beat) {
         if (h.type === 'hp') g.audio.cloth();
         else if (this.useT / h.time > 0.28 && this.useT / h.time < 0.9) g.audio.gulp();
@@ -1419,8 +1422,8 @@ export class Player extends Actor {
       if (bk.heli && bk.task && bk.task.armed) { g.hud.prompt(null); g.loot.autoPickup(this); return; } // (not with a charge on it)
       if (aim) {
         if (input.hit('KeyE')) this.boardT = 0; else if (input.down('KeyE') && this.boardT !== undefined) this.boardT += dt;
-        if (this.boardT > 0.3 && input.down('KeyE')) { g.campaign.interact(this, dt, input); g.loot.autoPickup(this); return; }
-        if (g.campaign.hold) g.campaign.interact(this, dt, input); // (let go before it was done)
+        if (this.boardT > 0.3 && input.down('KeyE')) { g.campaign.interact(this, crawl, input); g.loot.autoPickup(this); return; }
+        if (g.campaign.hold) g.campaign.interact(this, crawl, input); // (let go before it was done)
         g.hud.prompt(`<b>E</b> Fly ${bk.name.toLowerCase()} · <b>Hold E</b> Set the charge`);
         if (!input.down('KeyE') && this.boardT !== undefined) { const t = this.boardT; this.boardT = undefined; if (t <= 0.3) this.mount(bk); }
         this.interactT = 0; g.loot.autoPickup(this); return;
@@ -1439,7 +1442,7 @@ export class Player extends Actor {
       return;
     }
     if (this.adsT > 0.4) { g.hud.prompt(null); g.loot.autoPickup(this); return; } // E leans while aiming
-    if (g.campaign.interact(this, dt, input)) { g.loot.autoPickup(this); return; }
+    if (g.campaign.interact(this, crawl, input)) { g.loot.autoPickup(this); return; }
     const near = g.loot.findInteract(this);
     if (!near && this.corpseNear()) { g.hud.prompt('<b>G</b> Drag body'); this.interactT = 0; g.loot.autoPickup(this); return; }
     if (near) {
@@ -1453,7 +1456,7 @@ export class Player extends Actor {
       } else {
         g.hud.prompt('<b>Hold E</b> Open supply crate');
         if (input.down('KeyE')) {
-          this.interactT += dt;
+          this.interactT += crawl;
           g.hud.progress('', this.interactT / 0.5);
           if (this.interactT >= 0.5) { g.loot.openChest(near.obj); this.interactT = 0; g.hud.progress(null); }
         } else this.interactT = 0;
@@ -1505,7 +1508,7 @@ export class Player extends Actor {
 
   // The AT4, to the dot or the tip of the front sight. It hardly kicks: what would goes out behind him
   launch(held, def) {
-    const g = this.game, cam = g.camera; held.mag--; this.fireCd = 0.7; this.lastShot = g.time; this.shotWith = held; if (this.fp) g.view.fire(def, held.id);
+    const g = this.game, cam = g.camera; held.mag--; this.fireCd = 0.7; this.lastShot = g.time; this.shotAt = g.real; this.shotWith = held; if (this.fp) g.view.fire(def, held.id);
     cam.getWorldDirection(_d); this.eye(_t); _o.copy(cam.position).addScaledVector(_d, Math.max(0, _t.sub(cam.position).dot(_d)));
     g.rockets.fire(this, _o, _p.copy(_d).clone()); buzz([90, 30, 60], { pri: 2 }); if (g.mate) g.mate.execute();
     this.shakeT = Math.max(this.shakeT, 0.22); this.pitch += 0.012; this.recoilPitch = Math.min(0.2, this.recoilPitch + 0.009); this.recoil = 0.07;
@@ -1516,9 +1519,9 @@ export class Player extends Actor {
     this.fireCd = Math.max(this.fireCd, -0.02) + 1 / def.rate; // carries the fraction of a frame over, so the rate is true at any frame rate
     let spread = this.currentSpread();
     if ((this.scoped || (def.pip && this.adsT > 0.6)) && this.onGround) spread = 0; // through the optic the bullet goes exactly where the chevron points
-    if (g.time - this.lastShot > 0.4 && Math.hypot(this.vel.x, this.vel.z) < 0.6 && this.onGround) spread *= 0.2;
+    if (g.real - this.shotAt > 0.4 && Math.hypot(this.vel.x, this.vel.z) < 0.6 && this.onGround) spread *= 0.2;
     const over = this.overShoulder; if (over && this.onGround) spread = 0; // (to the dot)
-    this.lastShot = g.time; this.shotWith = held;
+    this.lastShot = g.time; this.shotAt = g.real; this.shotWith = held;
     if (this.fp) g.view.fire(def, held.id);
     this.bloom = Math.min(2.2, this.bloom + 0.3);
 

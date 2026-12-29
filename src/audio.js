@@ -767,6 +767,11 @@ export class Audio {
   wire(pos) { if (!this.ctx) return; const { node } = this._out(pos), t = this.ctx.currentTime; for (let i = 0; i < 5; i++) this._sample('lock_strain', node, t + i * 0.075 + Math.random() * 0.03, 0.34 - i * 0.045, { rate: 1.7, vary: 0.2, dur: 0.12 }); for (let i = 0; i < 9; i++) { const f = 2600 + Math.random() * 3200; this._tone(node, t + Math.random() * 0.42, 0.09, f, f * 0.97, 0.012, 'sine'); } }
   lock(k, pos, vol = 1, at = 0) { if (this.ctx) { const { node } = this._out(pos); this._sample('lock_' + k, node, this.ctx.currentTime + at, vol, { vary: 0.03 }); } }
   spotted() { if (this.ctx) { const t = this.ctx.currentTime; this._tone(this.master, t, 0.35, 300, 210, 0.14, 'sawtooth'); this._noise(this.master, t, 0.1, 700, 1, 0.2); } }
+  // Time all but stops, or goes on: a blow felt more than heard, and all there is to hear dulled until then (reflex.js)
+  slowed(on) {
+    if (!this.ctx) return; const t = this.ctx.currentTime; this.deaf.frequency.cancelScheduledValues(t); this._to(this.deaf.frequency, on ? 1900 : 20000, t, on ? 0.05 : 0.16);
+    if (on) { this._tone(this.master, t, 0.9, 92, 34, 0.55, 'sine'); this._noise(this.master, t, 0.5, 240, 0.7, 0.3); } else this._noise(this.master, t, 0.35, 520, 0.6, 0.12);
+  }
   drone(on) { if (this.ctx) { const t = this.ctx.currentTime; this._tone(this.master, t, 0.5, on ? 140 : 320, on ? 340 : 120, 0.1, 'sawtooth'); this._noise(this.master, t, 0.5, 1600, 2, 0.12); } }
   pickup() { if (this.ctx) { const t = this.ctx.currentTime; this._tone(this.master, t, 0.08, 700, 1100, 0.2); this._tone(this.master, t + 0.07, 0.1, 1100, 1400, 0.15); } }
   swing() { if (this.ctx) this._noise(this.master, this.ctx.currentTime, 0.18, 900, 0.8, 0.25); }

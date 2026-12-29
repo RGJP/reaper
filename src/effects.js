@@ -379,7 +379,7 @@ export class Effects {
     }
     this.casM.instanceMatrix.needsUpdate = true; if (!any) this.casM.count = 0; else this.casM.count = n;
   }
-  update(dt) {
+  update(dt, own = dt) { // (own: for the flash at his own muzzle, which is gone as quickly as ever when all else crawls: reflex.js)
     this.water.update(dt, this.light ?? 1); this.updateMags(dt); this.updatePools(dt); this.updateCasings(dt); this.updatePrints(dt);
     const SPEED = 520, MAX_LIFE = 2; // a tracer can never live longer than 2 seconds
     for (const tr of this.tracers) {
@@ -396,7 +396,7 @@ export class Effects {
     for (const f of this.flashes) {
       if (!f.muzzle) continue;
       // always drawn for at least one frame, then glued to the barrel until it dies
-      if (!f.fresh) f.life -= dt;
+      if (!f.fresh) f.life -= f.shooter && f.shooter.isPlayer ? own : dt;
       f.fresh = false;
       const model = f.shooter.model;
       if (f.life <= 0 || model.muzzle !== f.muzzle || !model.root.visible) { f.mesh.visible = false; f.muzzle = null; f.shooter = null; continue; }

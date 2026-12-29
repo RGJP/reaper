@@ -58,7 +58,7 @@ export class AimAssist {
     const g = this.g, cp = Math.cos(pitch);
     let best = null, bestK = 1;
     for (const b of g.bots) {
-      if (!b.alive || b.mode !== 'ground' || b.reserve || g.player.under && b.pos.y + 1 > g.player.level || (b === this.left && g.time < this.leftUntil)) continue;
+      if (!b.alive || b.mode !== 'ground' || b.reserve || g.player.under && b.pos.y + 1 > g.player.level || (b === this.left && g.real < this.leftUntil)) continue;
       b.chest(_v);
       const x = _v.x - eye.x, y = _v.y - eye.y, z = _v.z - eye.z, h = Math.hypot(x, z), d = Math.hypot(h, y);
       if (d > (glass ? GLASS.range : AA.range) || d < 0.8) continue;
@@ -78,7 +78,7 @@ export class AimAssist {
 
   // Line of sight, cached for a moment per soldier so each frame casts a ray or two at most.
   clear(eye, b, x, y, z, d) {
-    const t = this.g.time;
+    const t = this.g.real;
     if (b._aaT !== undefined && t - b._aaT < 0.12) return b._aaClear;
     b._aaT = t;
     _dir.set(x / d, y / d, z / d);
@@ -111,12 +111,12 @@ export class AimAssist {
     const able = this.on && gun && pl.alive && pl.mode === 'ground' && (!pl.riding || pl.aboard) && !g.recon.drone.on && !g.hud.mapOpen;
     const ads = able && pl.fp, over = able && !ads && pl.overShoulder, hip = over && g.time < pl.upTill, soft = over && !hip, mode = ads ? 2 : hip ? 1 : 0;
     const rising = mode > this.was; if (mode !== this.was) this.bot = null; this.was = mode; // (seen from another place: nothing to follow yet)
-    if (rising && g.time - this.settleAt > AA.settleCd) { this.settleT = this.settleLen = hip ? AA.snapT : AA.settleT; this.settleAt = g.time; }
+    if (rising && g.real - this.settleAt > AA.settleCd) { this.settleT = this.settleLen = hip ? AA.snapT : AA.settleT; this.settleAt = g.real; }
     const none = () => { this.bot = null; return [turnYaw, turnPitch]; };
     { const u = Math.exp(-2 * dt); this.ax = (this.ax + turnYaw * Math.cos(pl.pitch)) * u; this.ay = (this.ay + turnPitch) * u; }
     if (!ads && !over || pl.reloadT > 0 || held.mag <= 0 || pl.dressing) { this.settleT = 0; return none(); } // (nothing to shoot with: his eyes are on the gun)
-    if (fingerDown || g.input.mouse.l) this.liveAt = g.time; const live = g.time - this.liveAt < AA.linger;
-    if (g.time < this.leftUntil && Math.hypot(this.ax, this.ay) > AA.away * 0.4) this.leftUntil = g.time + AA.free; // (and until it has done with moving on)
+    if (fingerDown || g.input.mouse.l) this.liveAt = g.real; const live = g.real - this.liveAt < AA.linger;
+    if (g.real < this.leftUntil && Math.hypot(this.ax, this.ay) > AA.away * 0.4) this.leftUntil = g.real + AA.free; // (and until it has done with moving on)
     const eye = g.camera.position, glass = ads && !!(pl.scoped || (WEAPONS[held.id] && WEAPONS[held.id].pip && pl.adsT > 0.6));
     const b = this.find(eye, pl.yaw, pl.pitch, glass, this.settleT > 0 ? AA.rise : 1);
     if (!b) { this.settleT = Math.max(0, this.settleT - dt); return none(); }
@@ -125,7 +125,7 @@ export class AimAssist {
     // The player always wins: a swipe away from him breaks the lock. Shaking, or shifting about on his body, does not.
     if (this.bot !== b) this.ax = this.ay = 0;
     const high = ep ? this.ay : 0, away = Math.hypot(this.ax, high); // (up and down between his chest and his head is free)
-    if (away > K.away && (e < AA.body / d || this.ax * ey + high * ep < 0)) { this.left = b; this.leftUntil = g.time + AA.free; this.settleT = 0; return none(); }
+    if (away > K.away && (e < AA.body / d || this.ax * ey + high * ep < 0)) { this.left = b; this.leftUntil = g.real + AA.free; this.settleT = 0; return none(); }
     // full help over most of his zone, none at its edge; and none for a quick turn that only passes over him
     const passing = this.bot === b || dt <= 0 ? 0 : smoothstep(2.5, 5, m / dt);
     const w = smoothstep(1, AA.full, k) * part * (1 - passing);

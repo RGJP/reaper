@@ -25,6 +25,7 @@ import { Scope } from './scope.js';
 import { Effects } from './effects.js';
 import { Debris } from './debris.js';
 import { Wreckage } from './wreckage.js';
+import { Reflex } from './reflex.js';
 import { WireCut } from './wirecut.js';
 import { gridOf, AirSupport } from './airsupport.js';
 import { Audio } from './audio.js';
@@ -365,7 +366,7 @@ class Game {
     pace.early(); await this.world.populate(this.physics, pace); pace.early(); if (this.save.seed !== ISLAND) this.rng = mulberry32(this.save.seed);
     if (BAKING) { const { bake } = await import('./islebake.js'); await bake(this.world).then(() => console.log('BAKE done'), (e) => console.log('BAKE failed ' + e.stack)); return; }
     await pace.step('supplies', 'Stocking supplies');
-    this.effects = new Effects(this.scene); this.effects.blasts.g = this; this.rockets = new Rockets(this); this.effects.ground = (x, z, y) => this.physics.groundAt(x, z, y + 0.5, 0.05); this.effects.sea = (x, z, y) => this.world.waterLevel(x, z, y); this.debris = new Debris(this); this.wreckage = new Wreckage(this); this.wire = new WireCut(this);
+    this.effects = new Effects(this.scene); this.effects.blasts.g = this; this.rockets = new Rockets(this); this.effects.ground = (x, z, y) => this.physics.groundAt(x, z, y + 0.5, 0.05); this.effects.sea = (x, z, y) => this.world.waterLevel(x, z, y); this.debris = new Debris(this); this.wreckage = new Wreckage(this); this.reflex = new Reflex(this); this.real = 0; this.wire = new WireCut(this);
     // a blast close by is felt: harder and longer the nearer it is, nothing past 45 m
     this.effects.onBoom = (at, k) => { if (this.campaign && this.campaign.lights) this.campaign.lights.blast(at, k); const d = at.distanceTo(this.player.pos); if (d < 45) { const f = 1 - d / 45; buzz([Math.round(40 + 160 * f * Math.min(1.5, k)), 40, Math.round(30 + 90 * f)], { gap: 0.15, kind: 'boom', pri: 2 }); } };
     this.audio = new Audio(); this.audio.game = this;
@@ -555,10 +556,11 @@ class Game {
     const el = this.clockEl || (this.clockEl = Object.assign(document.createElement('div'), { id: 'clock24' }));
     if (!el.parentNode) document.getElementById('hud').appendChild(el);
     const h = this.hourNow(), t = String(Math.floor(h)).padStart(2, '0') + String(Math.floor((h % 1) * 60)).padStart(2, '0');
-    if (!el.firstChild) { el.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"></svg><span></span><span class="at"></span>'; }
+    if (!el.firstChild) { el.innerHTML = '<span class="reflex"></span><svg class="sky" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"></svg><span></span><span class="at"></span>'; }
     const wx = this.wx || {}, cold = this.world.biomeAt(this.player.pos.x, this.player.pos.z)[1] * this.world.ashore(this.player.pos.x, this.player.pos.z) > 0.5, is = wx.rain > 0.3 ? (cold ? 'snow' : 'rain') : wx.cover > 0.4 ? 'cloud' : this.tod && this.tod.night ? 'moon' : 'sun';
-    const [, time, at] = el.children, p = this.player.pos, here = gridOf(p.x, p.z); if (time.textContent !== t) time.textContent = t; if (at.textContent !== here) at.textContent = here; // (where he stands, to the metre: the same grid as on the drone's feed)
-    if (el.dataset.wx !== is) { el.dataset.wx = is; el.firstChild.innerHTML = SKY[is]; }
+    const [eye, sky, time, at] = el.children, p = this.player.pos, here = gridOf(p.x, p.z); if (time.textContent !== t) time.textContent = t; if (at.textContent !== here) at.textContent = here; // (where he stands, to the metre: the same grid as on the drone's feed)
+    if (el.dataset.wx !== is) { el.dataset.wx = is; sky.innerHTML = SKY[is]; }
+    this.reflex.show(eye);
   }
 
   // Optics: bare eyes, night vision (modern white-phosphor tubes, a cool blue-white, as clear as the bare eye's view; only
@@ -952,8 +954,9 @@ class Game {
     this.audio.setPaused(paused);
     this.tutorial.update(dt);
     if (!paused) this.step(dt); else this.player.coinAim = this.player.fragAim = false;
-    this.updateAtmosphere(dt, smoothstep(12, 90, this.camera.position.y - Math.max(0, this.world.heightAt(this.camera.position.x, this.camera.position.z)))); // (the haze lies low: from a helicopter or a parachute one sees over it)
-    this.world.update(dt, this.camera.position, this.seeFar, this.camera, REACH * this.viewNow, this.glass()); // (what stands ashore stays ready for when a diver comes up)
+    const crawl = dt * this.reflex.k;
+    this.updateAtmosphere(crawl, smoothstep(12, 90, this.camera.position.y - Math.max(0, this.world.heightAt(this.camera.position.x, this.camera.position.z)))); // (the haze lies low: from a helicopter or a parachute one sees over it)
+    this.world.update(crawl, this.camera.position, this.seeFar, this.camera, REACH * this.viewNow, this.glass()); // (what stands ashore stays ready for when a diver comes up)
     this.clearance();
     this.shadows(this.player.pos);
     const scoped = this.scope.active;
@@ -1065,8 +1068,8 @@ class Game {
   // advance the simulation (also used by automated tests)
   step(dt) {
     const input = this.input;
-    {
-      this.time += dt; this.dialGain(dt);
+    { // (own: by his own clock, whatever the world does: reflex.js)
+      const own = dt; this.real += own; dt = this.reflex.tick(own); this.time += dt; this.dialGain(dt);
       if (this.coming.length) { const now = this.coming.filter((c) => c.t <= this.time); if (now.length) { this.coming = this.coming.filter((c) => c.t > this.time); for (const c of now) c.fn(); } }
       if ((this.clockT = (this.clockT || 0) - dt) <= 0) { this.clockT = 0.25; this.showClock(); }
       if (this.cycle) {
@@ -1078,14 +1081,14 @@ class Game {
         if (this.cycle || this.wx !== wx) this.applyTod(t, wx);
       }
       if (this.player.ship) this.player.ship.update(dt);
-    this.player.update(dt, input);
+    this.player.update(own, input);
       const bike = this.player.bike;
       if (bike && bike !== this.player.ride) bike.update(dt, null);
       this.mate.update(dt); this.bandit.update(dt); this.campaign.update(dt); this.air.update(dt); this.raid.update(dt); this.world.rooms.update(dt, this); this.torches.update(dt);
       this.wildlife.update(dt); this.mines.update(dt);
       this.loot.update(dt, this.player.pos);
-      updateRounds(this, dt); this.rockets.update(dt);
-      this.effects.eye = this.camera.position; this.effects.update(dt); this.effects.blasts.update(dt, this); this.debris.update(dt); this.wreckage.update(dt); this.campaign.c4.follow();
+      updateRounds(this, dt, own); this.rockets.update(dt);
+      this.effects.eye = this.camera.position; this.effects.update(dt, own); this.effects.blasts.update(dt, this); this.debris.update(dt); this.wreckage.update(dt); this.campaign.c4.follow();
       this.audio.ambience(dt, this.player);
       { // the soundscape round the camera
         const c = this.camera.position, inside = this.world.houses.some((h) => h.top !== undefined && c.x > h.minX && c.x < h.maxX && c.z > h.minZ && c.z < h.maxZ && c.y < h.top && (!h.deep || c.y > h.y0));

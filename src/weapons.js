@@ -240,11 +240,11 @@ export function fireWeapon(game, shooter, origin, dir, item, opts = {}) {
 }
 
 // Move every round in flight on by a frame.
-export function updateRounds(game, dt) {
+export function updateRounds(game, dt, own = dt) { // (own: time as the player has it, for what he fires: reflex.js)
   game.effects.beginStreaks();
   for (let i = rounds.length - 1; i >= 0; i--) {
     const r = rounds[i];
-    if (flyRound(game, r, dt) || !r.shooter) rounds.splice(i, 1);
+    if (flyRound(game, r, r.shooter && r.shooter.isPlayer ? own : dt) || !r.shooter) rounds.splice(i, 1);
   }
   game.effects.endStreaks();
 }
