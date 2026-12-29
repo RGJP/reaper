@@ -17,6 +17,7 @@ import { placeRider, sit } from './vehicle.js';
 import { seeThrough } from './physics.js';
 import { angleWrap, clamp, damp, dampAngle } from './util.js';
 import { Ambush } from './ambush.js';
+import { HideBox } from './box.js';
 import { canDive, checkSwim, endSwim, moveDive, startDive, SWIM } from './swim.js';
 
 export const MATE = 'REAPER 2';
@@ -48,11 +49,12 @@ export class Mate extends Actor {
     this.nods = buildNods(); this.model.head.add(this.nods); this.nodT = 0;
     this.group = { members: [] }; this.point = new THREE.Vector3(); this.visible = false; // (findCover's idea of an enemy)
     this.seed = R() * 100; this.stride = 1; this.yawV = 0; this.look = this.leanF = this.leanR = 0;
-    this.marks = []; this.trail = []; this.on = false;
+    this.marks = []; this.trail = []; this.on = false; this.box = new HideBox(game, this); // (a crate of his own, on whenever the player's is)
     this.lastPos = new THREE.Vector3(); this.reset();
     this.setHeld('rifle', this.weapon); // (made now, so that it is on the graphics card before it is wanted)
   }
   reset() {
+    this.box.off(true); this.boxT = 0; this.boxAfter = -9; this.offT = 0;
     this.amb = null; this.suppressed = true;
     this.vel.set(0, 0, 0); this.trail.length = 0; this.climb = this.vault = null; this.cover = null; this.foe = this.alert = null; this.marks.length = 0;
     this.go = null; this.face = null; this.state = 'search'; this.wantCrouch = false; this.prone = this.crouch = false; this.stance = this.stanceWant = 0; this.stanceAt = 0;
@@ -75,7 +77,7 @@ export class Mate extends Actor {
   }
   get held() { const m = this.marks[0]; return m && !m.fired && m.b.alive ? m : null; } // a man marked and waiting
   // The word is given: the round is on its way at once.
-  execute() { const m = this.held; if (m && !m.due) m.due = this.game.time + Math.min(0.12, m.b.pos.distanceTo(this.pos) / WEAPONS[GUN].mv); return !!m; }
+  execute() { const m = this.held; if (m && this.box.on) { this.box.off(); this.boxAfter = this.game.time + 1.4; } if (m && !m.due) m.due = this.game.time + Math.min(0.12, m.b.pos.distanceTo(this.pos) / WEAPONS[GUN].mv); return !!m; }
   clearMark() { if (this.held && !this.held.due) { this.marks.length = 0; this.game.audio.click(); this.say('Copy. Coming off him.', true); } }
   // Sent off by himself to a place seen from the drone, to wait there for the word (ambush.js); and back again.
   ambush(p) {
@@ -125,12 +127,12 @@ export class Mate extends Actor {
   update(dt) {
     const g = this.game, pl = g.player;
     const want = pl.alive && (!pl.chute || !!this.amb);
-    if (!want) { this.amb = null; if (this.on) { this.on = false; this.seen = null; this.model.root.visible = false; this.marks.length = 0; } return; }
+    if (!want) { this.box.off(true); this.amb = null; if (this.on) { this.on = false; this.seen = null; this.model.root.visible = false; this.marks.length = 0; } return; }
     if (!this.on) { this.on = true; pl.firedOn = -99; this.reset(); this.warp(); }
     if (this.seen && this.seen.distanceTo(pl.pos) > 14 && !pl.riding && !this.amb) { pl.firedOn = -99; this.reset(); this.warp(); } // the player was set down somewhere else
     (this.seen || (this.seen = new THREE.Vector3())).copy(pl.pos);
     this.fireCd -= dt; this.repathT -= dt; this.slotT -= dt; if (this.reloadT > 0 && (this.reloadT -= dt) <= 0) this.weapon.mag = WEAPONS[GUN].mag;
-    this.updateMarks();
+    this.updateMarks(); this.crate(dt, pl);
     if (!this.amb && this.ride(dt)) { endSwim(this); return; }
     if (this.amb) this.trail.length = 0; else this.leaveTrail(pl);
     this.go = null; this.face = null; this.aiming = false; this.state = 'search';
@@ -141,13 +143,24 @@ export class Mate extends Actor {
     else if (this.diver(dt, pl)) { /* down there with the player */ }
     else {
       this.takeStance(pl);
-      const fight = this.pickFoe(dt, pl), m = fight && !(this.marks[0] && this.marks[0].due) ? null : this.marks[0]; // (a fight does not wait for a man who is only marked)
+      const boxed = this.box.on; if (boxed) this.foe = this.alert = null; const fight = !boxed && this.pickFoe(dt, pl), m = fight && !(this.marks[0] && this.marks[0].due) ? null : this.marks[0]; // (a fight does not wait for a man who is only marked)
       if (m) this.aimAt(m.b.eye(_b)); else if (fight) this.fight(dt, pl); else { this.foe = null; this.cover = null; }
-      this.follow(dt, pl, !!m || fight);
-      if (this.fought > 0 && g.time - this.fought > 6) { this.fought = 0; this.say(any(['Clear. Check your mags.', 'All clear. On you.', 'No movement. You good?', 'Clear. Your lead.'])); }
+      this.follow(dt, pl, !!m || fight); if (boxed && !this.box.cover) this.go = null; // (still unfolding)
+      if (!boxed && this.fought > 0 && g.time - this.fought > 6) { this.fought = 0; this.say(any(['Clear. Check your mags.', 'All clear. On you.', 'No movement. You good?', 'Clear. Your lead.'])); }
       if (!this.vault && !this.climb) this.step(dt);
     }
     this.pose(dt);
+  }
+
+  // The player goes under his crate, and a moment later so does he; and comes out of it when the player does. Whatever takes his hands or his feet off the
+  // ground (a wall to climb, water, a seat, a round to fire on the player's word) rids him of it, and it is back on as soon as that is done.
+  crate(dt, pl) {
+    const B = this.box, g = this.game; this.offT = this.onGround ? 0 : this.offT + dt;
+    const able = !this.amb && !this.seat && !pl.riding && !this.climb && !this.vault && !this.swimming && !this.under && !this.diving && this.offT < 0.35 && g.time >= this.boxAfter && !B.wet();
+    if (B.on && !able) { B.off(); return; }
+    const want = able && pl.box.on; if (want === B.on) { this.boxT = rnd(0.06, 0.2); return; }
+    if ((this.boxT -= dt) > 0 || (want && (!this.onGround || g.physics.blockedAt(this.pos.x, this.pos.z, this.pos.y, 0.36, true)))) return;
+    if (want) { this.prone = false; this.reloadT = 0; this.weapon.mag = WEAPONS[GUN].mag; B.wear(); } else B.off();
   }
 
   // Where the player dives he dives, a moment later: alongside, a few strides off and close enough to be seen through the
@@ -194,7 +207,7 @@ export class Mate extends Actor {
     const d = Math.hypot(pl.pos.x - this.pos.x, pl.pos.z - this.pos.z);
     let now = this.stance; if (now === 0 && t > this.kneelAt) now = 1; // halted for a while with the player on his feet, he takes a knee
     if (now === 2 && (d > 28 || this.foe)) now = 1; // left behind, or needed: up off his belly to close up
-    if (now === 1 && d > 35) now = 0;
+    if (now === 1 && d > 35) now = 0; if (this.box.on) now = 1;
     if ((now === 2) !== this.prone) { this.prone = now === 2; this.flatT = this.prone ? 0.8 : 0.65; }
     this.wantCrouch = now >= 1;
   }
@@ -275,7 +288,7 @@ export class Mate extends Actor {
     const look = armed || block ? pl.yaw : way, fx = -Math.sin(look), fz = -Math.cos(look), al = dx * fx + dz * fz, across = dx * -fz + dz * fx;
     const caught = Math.abs(this.pos.y - pl.pos.y) < 2.2 && (armed ? al > -0.2 && al < 40 && Math.abs(across) < Math.min(2.6, 1.1 + al * 0.14) : this.welcome ? false : block || (on && al > 0 && al < 4.5 && Math.abs(across) < 0.95));
     const H = this.game.world, { x: hx, z: hz } = this.pos, steep = this.steep = H.cut(hx, hz) && Math.hypot(H.heightAt(hx + 0.5, hz) - H.heightAt(hx - 0.5, hz), H.heightAt(hx, hz + 0.5) - H.heightAt(hx, hz - 0.5)) > 0.9; // (up or down a face of the mine: slowly, as the player)
-    const cap = this.prone ? 1.25 : steep ? 1.5 : this.wantCrouch ? 3.1 : RUN + (d > 23 ? 1.6 : 0); // (a burst to make up ground)
+    const cap = this.box.on ? (d > 20 ? 4.6 : 3.7) : this.prone ? 1.25 : steep ? 1.5 : this.wantCrouch ? 3.1 : RUN + (d > 23 ? 1.6 : 0); // (a burst to make up ground)
     let to = null, speed = 0, left = 0;
     if ((this.planT -= dt) <= 0) {
       this.planT = 0.2; this.plan = null;
@@ -601,18 +614,18 @@ export class Mate extends Actor {
     const hs = Math.hypot(this.vel.x, this.vel.z), sprint = hs > 5.2 && !this.aiming;
     this.pitch = damp(this.pitch, this.pitchWant || 0, 9, dt);
     s.climb = c ? { base: c.l.rung0 - this.pos.y, gap: LADDER.gap, d: LADDER.d, move: c.move ? c.move.t : 1, v: c.v, slide: 0 } : null;
-    s.vault = this.vault; s.prone = this.prone; s.sprint = sprint; const wet = this.swimK > (this.swimming ? 0.12 : 0.3); s.weapon = c || wet ? 'none' : 'rifle'; s.riding = false; s.seat = null;
+    s.vault = this.vault; s.prone = this.prone; s.sprint = sprint; const wet = this.swimK > (this.swimming ? 0.12 : 0.3); s.weapon = c || wet || this.box.on ? 'none' : 'rifle'; s.boxed = this.box.on; s.riding = false; s.seat = null;
     s.ready = this.aiming && !sprint ? 1 : 0;
-    if (c || wet) this.setHeld(null); else this.setHeld('rifle', this.weapon);
+    if (c || wet || this.box.on) this.setHeld(null); else this.setHeld('rifle', this.weapon);
     const rl = this.reloadT > 0 ? clamp(1 - this.reloadT / WEAPONS[GUN].reload, 0, 1) : -1; s.reloading = rl >= 0;
     if (this.gun) { this.gun.pose(rl, g.time - this.shotAt, true); this.gun.setSuppressed(true); this.gun.takeDrop(); }
     // his own goggles go down when the player's do
     this.nodT = clamp(this.nodT + (g.player.nodWant ? dt : -dt) / 0.4, 0, 1); const e = this.nodT * this.nodT * (3 - 2 * this.nodT); this.nods.rotation.x = NODS_UP * (1 - e); this.nods.position.z = -0.152 - (this.under ? 0.026 * e : 0);
     this.model.body.rotation.x = this.tilt || 0; if (this.model.wear(this.under ? MATE_DIVER : OUTFIT) && g.player.under && g.deep) g.deep.breathe(_a.set(this.pos.x, this.pos.y + 0.3, this.pos.z), 16, 0.7); // (changed in a cloud of bubbles)
     // (never filling the picture: the camera swings round behind the player, where he is)
-    const near = (this.pos.x - cam.x) ** 2 + (this.pos.z - cam.z) ** 2 < 0.62 * 0.62 && Math.abs(this.pos.y + 1 - cam.y) < 1.4;
-    this.model.root.visible = !near && this.pos.distanceToSquared(cam) < 170 * 170;
-    this.updateModel(dt);
+    const near = (this.pos.x - cam.x) ** 2 + (this.pos.z - cam.z) ** 2 < (this.box.on ? 1 : 0.62 * 0.62) && Math.abs(this.pos.y + 1 - cam.y) < 1.4;
+    const shown = !near && this.pos.distanceToSquared(cam) < 170 * 170; this.model.root.visible = shown && !this.box.hides;
+    this.updateModel(dt); if (this.box.on) { this.box.update(dt); this.box.m.visible = shown; }
   }
 }
 // His legs, his eye for cover and the way he climbs are the ones the others in the game already have.
