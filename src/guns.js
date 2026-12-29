@@ -108,26 +108,17 @@ function sightMaterial(kind) {
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: `uniform float holo, holoOn, dotR, tube, nv, amb; varying vec3 vP, vF, vR, vU; varying vec2 vQ;
-      // Laser-lit hologram: a ring with a hash mark on each side and a fine dot in the middle,
-      // behind a wide coated window with rounded corners.
+      // Laser-lit hologram: a thin ring, a hash mark across it on each side with a sliver of nothing beside it, a fine dot in the middle.
+      // The window is empty but for that.
       void holographic(vec2 a, float d, float w) {
-        const float R = 0.0115; // the ring (a touch larger than the real 68 MOA, to read at a glance)
-        vec2 half_ = vec2(0.033, 0.025), q = abs(vQ * half_) - half_ + 0.007;
-        float rim = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.007; // distance outside the window's edge
-        if (rim > 0.0) discard;
-        // (the proportions of the magnifier's, see viewmodel.js; w: about a pixel)
-        float hw = max(R * 0.11, w * 0.6), tw = max(R * 0.125, w * 0.6), line = 1.0 - smoothstep(hw - w * 0.5, hw + w * 0.5, abs(d - R));
-        float tick = (1.0 - smoothstep(tw - w * 0.5, tw + w * 0.5, min(abs(a.x), abs(a.y)))) * step(R, d) * (1.0 - smoothstep(R * 1.38 - w * 0.5, R * 1.38 + w * 0.5, d));
-        float ret = max(max(line, tick), 1.0 - smoothstep(R * 0.13 - w * 0.5, R * 0.13 + w * 0.5, d));
-        // glass: slightly smoky, darker at the edge, with a soft slanted reflection
-        float edge = smoothstep(-0.0035, 0.0, rim), s = vQ.x * 0.8 + vQ.y;
-        float sheen = (smoothstep(0.15, 0.6, s) - smoothstep(0.6, 1.25, s)) * 0.02;
-        // the window's coating: a faint blue-green cast, more of it towards the edges
-        vec3 glass = mix(vec3(0.16, 0.24, 0.24), vec3(0.02), edge) + sheen * 7.0 + vec3(0.03, 0.05, 0.03) * smoothstep(0.4, 1.0, length(vQ));
-        float ga = 0.06 + sheen + edge * 0.45 + 0.03 * smoothstep(0.5, 1.0, length(vQ));
-        float on = ret * holoOn;
-        vec3 red = mix(vec3(0.86, 0.18, 0.105), vec3(1.0, 0.94, 0.9), nv); // night-vision setting: bright through the tubes
-        gl_FragColor = vec4(mix(glass * amb, red, on), max(ga, on));
+        const float R = 0.023;
+        vec2 half_ = vec2(0.037, 0.0285), q = abs(vQ * half_) - half_ + 0.0105;
+        if (length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) > 0.0105) discard; // (outside the window's edge)
+        float hw = max(R * 0.056, w * 0.55), across = min(abs(a.x), abs(a.y)), along = max(abs(a.x), abs(a.y));
+        float line = (1.0 - smoothstep(hw - w * 0.5, hw + w * 0.5, abs(d - R))) * smoothstep(hw + R * 0.03, hw + R * 0.03 + w, across);
+        float tick = (1.0 - smoothstep(hw - w * 0.5, hw + w * 0.5, across)) * step(R * 0.79, along) * (1.0 - smoothstep(R * 1.25 - w * 0.5, R * 1.25 + w * 0.5, along));
+        float ret = max(max(line, tick), 1.0 - smoothstep(R * 0.07 - w * 0.5, R * 0.07 + w * 0.5, d)) * holoOn; if (ret < 0.01) discard;
+        gl_FragColor = vec4(mix(vec3(1.0, 0.2, 0.11), vec3(1.0, 0.94, 0.9), nv), ret);
       }
       void main() {
         vec3 v = normalize(vP);
@@ -219,13 +210,13 @@ function guard(g, z0, z1, y) { // trigger guard and trigger
 function holoSight(b, p) {
   const Y = 0.168, H = '#1d2023', E = '#272b2f', R = '#0e0f10', B = '#151617';
   // the body: no taller than the bottom of the window, running back past the hood to a flat rear face
-  box(b, 0.078, 0.0285, 0.12, 0, 0.12625, -0.029, H);
+  box(b, 0.078, 0.0255, 0.12, 0, 0.12475, -0.029, H);
   box(b, 0.05, 0.012, 0.12, 0, 0.108, -0.02, E); // the rail clamp under it
   // the CR123 lies across the front; its knurled cap with a coin slot is on the right
-  tube(b, 0.0165, 0.0165, 0.07, 0, 0.1285, -0.092, H, 16, 0, 0, Math.PI / 2);
-  tube(b, 0.0178, 0.0178, 0.007, 0.0385, 0.1285, -0.092, E, 24, 0, 0, Math.PI / 2);
-  for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; box(b, 0.006, 0.0016, 0.0024, 0.0385, 0.1285 + Math.sin(a) * 0.0178, -0.092 + Math.cos(a) * 0.0178, R, a); } // knurling
-  box(b, 0.0012, 0.0016, 0.016, 0.0422, 0.1285, -0.092, R); // coin slot
+  tube(b, 0.0165, 0.0165, 0.07, 0, 0.1195, -0.092, H, 16, 0, 0, Math.PI / 2);
+  tube(b, 0.0178, 0.0178, 0.007, 0.0385, 0.1195, -0.092, E, 24, 0, 0, Math.PI / 2);
+  for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; box(b, 0.006, 0.0016, 0.0024, 0.0385, 0.1195 + Math.sin(a) * 0.0178, -0.092 + Math.cos(a) * 0.0178, R, a); } // knurling
+  box(b, 0.0012, 0.0016, 0.016, 0.0422, 0.1195, -0.092, R); // coin slot
   // the QD lever and its throw lever on the left; the cross bolt nut on the right
   box(b, 0.006, 0.016, 0.05, -0.0415, 0.109, -0.03, E); // clamp jaw
   plate(b, 0.005, [[-0.054, 0.103], [-0.006, 0.106], [0.004, 0.114], [-0.006, 0.119], [-0.054, 0.117]], R, -0.0445); // the lever, closed along the base
@@ -233,26 +224,17 @@ function holoSight(b, p) {
   tube(b, 0.0062, 0.0062, 0.006, 0.0415, 0.109, -0.03, '#3a3d40', 6, 0, 0, Math.PI / 2); // the nut
   // windage and elevation screws on the right side
   for (const z of [0.012, 0.022]) { tube(b, 0.0045, 0.0045, 0.004, 0.0405, 0.1295, z, E, 14, 0, 0, Math.PI / 2); box(b, 0.0016, 0.0014, 0.0065, 0.0428, 0.1295, z, R); }
-  // the back face: a recessed panel, the two square rubber buttons (up on the left, down on the right)
-  // with their arrows raised, a round boss between them and a screw at each corner
-  box(b, 0.066, 0.02, 0.002, 0, 0.1265, 0.0308, B);
-  const arrow = (x, up) => {
-    const sh = new THREE.Shape(); const k = up ? 1 : -1;
-    sh.moveTo(-0.0036, -0.0022 * k); sh.lineTo(0.0036, -0.0022 * k); sh.lineTo(0, 0.0026 * k); sh.closePath();
-    const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.0008, bevelEnabled: false });
-    put(b, geo, '#3c4146', x, 0.1265, 0.0352);
-  };
-  for (const [x, up] of [[-0.019, true], [0.019, false]]) { box(b, 0.0145, 0.0135, 0.0034, x, 0.1265, 0.0333, '#1a1b1c'); arrow(x, up); }
-  tube(b, 0.0058, 0.0058, 0.0026, 0, 0.1265, 0.0322, E, 20); // the boss
-  tube(b, 0.0034, 0.0034, 0.0008, 0, 0.1265, 0.0338, '#3c4146', 16);
-  for (const sx of [-1, 1]) for (const y of [0.1175, 0.1355]) tube(b, 0.0019, 0.0019, 0.0012, sx * 0.0335, y, 0.0313, '#4a4e52', 10);
+  // the back face: a block between two hinge lugs, a long recess in it with the two round buttons
+  for (const sx of [-1, 1]) { box(b, 0.012, 0.0225, 0.006, sx * 0.0305, 0.1245, 0.0325, E); tube(b, 0.0046, 0.0046, 0.0088, sx * 0.0345, 0.1335, 0.0335, '#3a3e43', 16, 0, 0, Math.PI / 2); }
+  box(b, 0.044, 0.0215, 0.008, 0, 0.1245, 0.0335, H); box(b, 0.0445, 0.002, 0.0085, 0, 0.1345, 0.0335, '#33373c');
+  box(b, 0.0145, 0.0118, 0.0012, 0, 0.1235, 0.0377, R); for (const sx of [-1, 1]) { tube(b, 0.0059, 0.0059, 0.0012, sx * 0.00725, 0.1235, 0.0373, R, 20); tube(b, 0.0047, 0.0047, 0.002, sx * 0.0071, 0.1235, 0.0384, '#1c1e20', 20); }
 
   // a frame round the window: an outline with chamfered shoulders, hollowed out, swept back along the barrel
-  const frame = (w, y0, y1, cut, z0, z1, slant, hw, hh, c) => {
+  const frame = (w, y0, y1, cut, z0, z1, slant, hw, hh, c, r = 0.0105) => {
     const s = new THREE.Shape(); // rounded over the top, square where it meets the body
     s.moveTo(-w, y0); s.lineTo(w, y0); s.lineTo(w, y1 - cut); s.quadraticCurveTo(w, y1, w - cut, y1);
     s.lineTo(-w + cut, y1); s.quadraticCurveTo(-w, y1, -w, y1 - cut); s.closePath();
-    const h = new THREE.Path(), r = 0.007, t = Y + hh, u = Y - hh;
+    const h = new THREE.Path(), t = Y + hh, u = Y - hh;
     h.moveTo(-hw + r, u); h.lineTo(hw - r, u); h.quadraticCurveTo(hw, u, hw, u + r); h.lineTo(hw, t - r); h.quadraticCurveTo(hw, t, hw - r, t);
     h.lineTo(-hw + r, t); h.quadraticCurveTo(-hw, t, -hw, t - r); h.lineTo(-hw, u + r); h.quadraticCurveTo(-hw, u, -hw + r, u);
     s.holes.push(h);
@@ -265,10 +247,11 @@ function holoSight(b, p) {
     geo.computeVertexNormals();
     put(b, geo, c, 0, 0, 0);
   };
-  frame(0.0435, 0.13, 0.2045, 0.011, -0.084, 0.006, 0.3, 0.0355, 0.0275, H); // hood
-  frame(0.0385, 0.139, 0.1975, 0.008, -0.046, -0.034, 0, 0.0328, 0.0248, R); // window frame inside it
-  for (const sx of [-1, 1]) for (const z of [-0.066, -0.016]) { tube(b, 0.0036, 0.0036, 0.003, sx * 0.0455, 0.1425, z, '#4a4e52', 12, 0, 0, Math.PI / 2); box(b, 0.001, 0.0012, 0.0045, sx * 0.0472, 0.1425, z, R); }
-  lens(p, 'holo', 0.066, 0.05, 0, Y, -0.04);
+  // thin, and short along the barrel: as little as can be between him and what he looks at. Two lips step in to the window at the back.
+  frame(0.0438, 0.128, 0.2038, 0.0155, -0.05, -0.006, 0.1, 0.0382, 0.0297, H, 0.0117);
+  frame(0.0412, 0.1365, 0.2005, 0.0135, -0.046, -0.0085, 0.1, 0.037, 0.0285, R);
+  for (const sx of [-1, 1]) for (const z of [-0.04, -0.02]) { tube(b, 0.0036, 0.0036, 0.003, sx * 0.0455, 0.1395, z, '#4a4e52', 12, 0, 0, Math.PI / 2); box(b, 0.001, 0.0012, 0.0045, sx * 0.0472, 0.1395, z, R); }
+  lens(p, 'holo', 0.074, 0.057, 0, Y, -0.03);
   // the name, engraved and filled in pale grey, along both sides of the hood
   if (FINE) {
     if (!holoDecal) {
@@ -280,8 +263,8 @@ function holoSight(b, p) {
       holoDecal = new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.7, metalness: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
     }
     for (const sx of [-1, 1]) {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.052, 0.0098), holoDecal);
-      m.position.set(sx * 0.0442, 0.149, -0.043); m.rotation.y = sx * Math.PI / 2; m.renderOrder = 4; p.add(m);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.032, 0.006), holoDecal);
+      m.position.set(sx * 0.0453, 0.149, -0.029); m.rotation.y = sx * Math.PI / 2; m.renderOrder = 4; p.add(m);
     }
   }
 }
@@ -891,6 +874,8 @@ export class Gun {
     if (b.flip) { this.flipper = part(b.flip); this.flipper.position.copy(spec.flipAt); this.flipper.rotation.z = spec.flipOff; for (const o of spec.flipGlass.children) this.flipper.add(o.clone()); }
     if (plain) this.mag.castShadow = false;
     for (const o of b.glass.children) this.pivot.add(o.clone());
+    const lit = []; this.pivot.traverse((o) => { if (o.material && (o.material === lensMats.holo || o.material === lensMats.tube)) lit.push(o); });
+    for (const o of lit) { if (thirdPerson) o.removeFromParent(); else if (o.material === lensMats.holo) this.holoLens = o; } // (a lit reticle is only there for the eye behind it: nothing of it from outside)
     this.muzzle = new THREE.Object3D(); this.muzzle.position.set(...spec.muzzle); this.pivot.add(this.muzzle);
     const s0 = spec.muzzle; // suppressor
     this.can = plain ? new THREE.Object3D() : part(canGeo); this.can.position.set(s0[0], s0[1], s0[2] - 0.07); this.can.visible = false;

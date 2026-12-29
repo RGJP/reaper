@@ -40,7 +40,7 @@ function pipMaterial(map) {
         c *= mix(vec3(1.0), vec3(0.95, 0.98, 1.03), smoothstep(0.6, 0.95, r)); // its coating: a faint cool cast towards the edge, never light of its own (a dark night stays dark)
         vec2 d = gl_FragCoord.xy - (box.xy + box.zw * 0.5); float dl = length(d), lw = max(0.6 * px, ring * 0.042 - px * 0.5), tw = max(lw, ring * 0.05 - px * 0.5), dr = max(1.2 * px, ring * 0.085 - px * 0.5);
         float line = 1.0 - smoothstep(lw, lw + px, abs(dl - ring));
-        float tick = (1.0 - smoothstep(tw, tw + px, min(abs(d.x), abs(d.y)))) * smoothstep(ring - px, ring, dl) * (1.0 - smoothstep(ring * 1.36, ring * 1.36 + px, dl));
+        float tick = (1.0 - smoothstep(tw, tw + px, min(abs(d.x), abs(d.y)))) * smoothstep(ring * 0.79 - px, ring * 0.79, dl) * (1.0 - smoothstep(ring * 1.25, ring * 1.25 + px, dl)); line *= smoothstep(tw + px, tw + 2.0 * px + ring * 0.03, min(abs(d.x), abs(d.y)));
         float dotc = 1.0 - smoothstep(dr, dr + px, dl);
         float on = max(max(line, tick), dotc), ink = 0.0;
         if (acog > 0.5) {
@@ -80,7 +80,7 @@ function pipMaterial(map) {
 // The MK18's own ring, without the magnifier: the magnifier's to the same proportions and colour, only smaller. It is so
 // small that the picture's own size, less than the screen's, would smear it: so once the sights are up it is drawn on the
 // finished picture, in the screen's own pixels. R: the ring's radius in those.
-const HOLO_R = 0.0115;
+const HOLO_R = 0.023;
 function holoMaterial() {
   return new THREE.ShaderMaterial({
     transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
@@ -90,10 +90,10 @@ function holoMaterial() {
       float in_(float d) { return clamp(0.5 - d, 0.0, 1.0); } // how much of a pixel lies inside an edge d away
       void main() {
         vec2 d = abs(gl_FragCoord.xy - mid); float l = length(d), across = min(d.x, d.y), along = max(d.x, d.y);
-        float ring = in_(abs(l - R) - max(R * 0.11, 0.6));
-        float tick = in_(across - max(1.0, floor(R * 0.125 + 0.5))) * step(R, along) * in_(along - floor(R * 1.38 + 0.5)); // (edges on whole pixels)
-        float on = max(max(ring, tick), in_(l - max(R * 0.13, 1.0)));
-        gl_FragColor = vec4(mix(vec3(0.933, 0.459, 0.357), vec3(1.0, 0.94, 0.9), nv), on);
+        float hw = max(1.0, floor(R * 0.056 + 0.5)), ring = in_(abs(l - R) - max(R * 0.056, 0.75)) * in_(hw + max(1.0, R * 0.05) - across);
+        float tick = in_(across - hw) * step(floor(R * 0.79), along) * in_(along - floor(R * 1.25 + 0.5)); // (edges on whole pixels)
+        float on = max(max(ring, tick), in_(l - max(R * 0.07, 1.1)));
+        gl_FragColor = vec4(mix(vec3(1.0, 0.43, 0.31), vec3(1.0, 0.94, 0.9), nv), on);
       }`,
   });
 }
@@ -175,7 +175,7 @@ export class ViewModel {
   // Is the holo's ring to go on the finished picture? Only with the sights fully up and nothing across the window.
   holoSharp() {
     const pl = this.g.player, gun = this.gun, on = !!(gun && gun.flipper && this.active && pl.adsT > 0.96 && pl.gunState.reload < 0 && !pl.flip && !(gun.pipDisc && gun.pipDisc.visible) && !(this.g.post.dim > 0.05));
-    HOLO_ON.value = on ? 0 : 1; return on;
+    HOLO_ON.value = on ? 0 : 1; if (gun && gun.holoLens) gun.holoLens.visible = !on; return on;
   }
   // (warm: only to have it made ready, wherever the gun is)
   drawHolo(warm = false) {
