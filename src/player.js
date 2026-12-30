@@ -903,7 +903,8 @@ export class Player extends Actor {
         if (input.hit('Space') && !(this.touchT > 0) && !this.box.on) {
           const climb = ml > 0 ? this.tryVault(mx, mz) : this.tryVault(fx, fz);
           if (climb) { /* on our way up */ }
-          else if (this.prone || (this.crouch && !inWater)) { this.prone = this.crouch = false; } // first get up
+          else if (this.prone) { this.prone = false; this.crouch = true; g.audio.cloth(); } // up one step at a time: lying, crouched, standing
+          else if (this.crouch && !inWater) this.crouch = false;
           else if (this.drag) this.dropBody();
           else if (this.hostage) { /* not with a man in his arms */ }
           else if (this.onGround) {

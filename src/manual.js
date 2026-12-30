@@ -103,6 +103,7 @@ const MANUAL = [
   ['Getting around', [
     ['sprint in any direction as long as you like, you never tire', 'Push past the ring', 'Shift'],
     ['jump, vault walls and climb onto ledges', '▲', 'Space'],
+    ['get up one step at a time: from lying flat to a crouch, then to your feet', '▲', 'Space'],
     ['climb ladders and towers', 'Walk into the ladder'],
     ['airdrop almost anywhere, even onto a roof, when you are not in a fight: a helicopter flies you in and you jump', 'Hold a spot on the map 1 s'],
     ['let the parachute bring you down right on the spot you chose, or steer and brake yourself', 'Left thumb', 'A D · S'],
