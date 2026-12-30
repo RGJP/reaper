@@ -736,6 +736,7 @@ export class Audio {
   }
   shieldHit() { if (this.ctx && !this._sample('hit_plate', this.master, this.ctx.currentTime, 0.35)) this._tone(this.master, this.ctx.currentTime, 0.1, 1300, 600, 0.12, 'sawtooth'); } // a round on a plate
   hurt() { if (this.ctx) this._noise(this.master, this.ctx.currentTime, 0.12, 300, 1, 0.5); }
+  bite() { if (this.ctx) { const t = this.ctx.currentTime; this._noise(this.master, t, 0.28, 190, 0.8, 1.1); this._noise(this.master, t + 0.05, 0.09, 420, 2, 0.6); this._tone(this.master, t, 0.22, 75, 38, 0.5, 'sine'); } } // a shark, under water: a dull blow, felt more than heard
   kill() {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;

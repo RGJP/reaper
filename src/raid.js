@@ -8,8 +8,10 @@ import { buzz } from './haptics.js';
 import { Bandit, seek } from './bandit.js';
 import { Zone, gridOf } from './airsupport.js';
 import { seeThrough } from './physics.js';
+import { HALF } from './world.js';
 
 const HOLD = 2, RADIUS = 26, MEN = 3, FIGHT = 30, RELOAD = 30, LATE = 45; // seconds to hold; the ring; how many; how long they fight; until the next; and by when they are at it, there or not
+const EDGE = HALF - 14; // how far out from the middle of the map they may be
 const HEARD = 75; // metres off that their guns bring anybody
 const ME = 'REAPER 1', BANDIT = 'BANDIT', GREEN = [0.16, 0.78, 0.36];
 const R = Math.random, rnd = (a, b) => a + R() * (b - a), any = (L) => L[(R() * L.length) | 0];
@@ -68,12 +70,36 @@ export class Raid {
     for (let i = 1; i <= n; i++) { const x = ax + (bx - ax) * i / n, z = az + (bz - az) * i / n, y = W.heightAt(x, z); if (Math.abs(y - was) > 1.35 * l / n || W.inWater(x, z, y + 0.1)) return false; if (P.blockedAt(x, z, y + 0.3, 0.35)) { if (++shut > 2) return false; } else shut = 0; was = y; }
     return true;
   }
-  // Where they can come from: out in the country, nobody looking, none of Corvane's close by, and with a way in on foot. Null where there is none.
-  ways(p) {
+  // Where they come from. There is always a way: out of the country if it can be, else from as near as it takes (close). Null only out at sea.
+  ways(p) { return (this.start = this.country(p) || this.close(p)); }
+  // From nearer by, inside the wire if need be: any open ground from which one can walk there. Out of sight and clear of Corvane's men as long
+  // as there is such a place; failing that, wherever they can stand.
+  close(p) {
+    const g = this.g, W = g.world, grid = g.campaign.gridAt(p.x, p.z), pl = g.player.pos, foes = g.bots.filter((b) => b.alive && !b.reserve && b.mode === 'ground' && Math.hypot(b.pos.x - p.x, b.pos.z - p.z) < 130);
+    for (const [room, hid, way] of [[22, true, true], [12, true, true], [12, false, true], [5, true, false], [0, false, false]]) {
+      const L = []; for (let i = 0; i < 170; i++) {
+        const a = i * 2.39996 + R() * 0.3, r = (way ? 24 : 8) + (i % 17) * 5, x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r, y = W.heightAt(x, z);
+        if (Math.max(Math.abs(x), Math.abs(z)) > EDGE || y < 0.4 || W.inWater(x, z, y + 0.2) || W.friendly(x, z, 4) || (grid && grid.inside(x, z) ? !grid.open(x, z) : g.physics.blockedAt(x, z, y + 0.3, 0.6)) || W.inFootprint(x, z, 0.6)) continue;
+        if (Math.hypot(x - pl.x, z - pl.z) < (way ? 24 : 12) || foes.some((b) => Math.hypot(b.pos.x - x, b.pos.z - z) < room) || (hid && this.watched(x, y, z))) continue;
+        L.push({ x, y, z, s: Math.abs(r - 45) + R() * 8 });
+      }
+      L.sort((u, v) => u.s - v.s); for (const q of L.slice(0, 16)) if ((!way || this.reach(q, p, grid)) && this.stand(q, p, hid)) return q;
+    }
+    return null;
+  }
+  // From there to the middle of the ring on foot: over open country, and through the gates and between the walls of a site
+  reach(q, p, grid) {
+    let ex = p.x, ez = p.z;
+    if (grid && !grid.inside(q.x, q.z)) { let k = 1; while (k > 0 && grid.inside(p.x + (q.x - p.x) * (1 - k + 0.02), p.z + (q.z - p.z) * (1 - k + 0.02))) k -= 0.02; ex = p.x + (q.x - p.x) * (1 - k); ez = p.z + (q.z - p.z) * (1 - k); }
+    else if (grid) { ex = q.x; ez = q.z; }
+    return ((ex === q.x && ez === q.z) || this.walk(q.x, q.z, ex, ez)) && !(grid && !grid.find(ex, ez, p.x, p.z));
+  }
+  // out in the country, nobody looking, none of Corvane's close by, and with a way in on foot
+  country(p) {
     const g = this.g, W = g.world, C = g.campaign, grid = C.gridAt(p.x, p.z), pl = g.player.pos, yard = W.pois.find((q) => q.base && Math.abs(q.x - p.x) < q.half + 16 && Math.abs(q.z - p.z) < q.half + 16), L = [], foes = g.bots.filter((b) => b.alive && !b.reserve && b.mode === 'ground' && Math.hypot(b.pos.x - p.x, b.pos.z - p.z) < 130);
     const base = yard && C.bases.find((b) => b.poi === yard), gates = base && base.gates.length ? base.gates : null; // (into a fenced place only by a gate: near one, not round the back)
     for (let i = 0; i < 130; i++) {
-      const gt = gates && i % 2 ? gates[(i >> 1) % gates.length] : p, a = i * 2.39996 + R() * 0.3, r = gt === p ? 46 + (i % 11) * 5.5 : 20 + (i % 11) * 3, x = gt.x + Math.cos(a) * r, z = gt.z + Math.sin(a) * r; if (Math.max(Math.abs(x), Math.abs(z)) > 780) continue; const y = W.heightAt(x, z), far = gates ? Math.min(...gates.map((q) => Math.hypot(q.x - x, q.z - z) + Math.hypot(q.x - p.x, q.z - p.z))) : Math.hypot(x - p.x, z - p.z);
+      const gt = gates && i % 2 ? gates[(i >> 1) % gates.length] : p, a = i * 2.39996 + R() * 0.3, r = gt === p ? 46 + (i % 11) * 5.5 : 20 + (i % 11) * 3, x = gt.x + Math.cos(a) * r, z = gt.z + Math.sin(a) * r; if (Math.max(Math.abs(x), Math.abs(z)) > EDGE) continue; const y = W.heightAt(x, z), far = gates ? Math.min(...gates.map((q) => Math.hypot(q.x - x, q.z - z) + Math.hypot(q.x - p.x, q.z - p.z))) : Math.hypot(x - p.x, z - p.z);
       if (y < 0.4 || Math.hypot(x - p.x, z - p.z) < 40 || W.inWater(x, z, y + 0.2) || W.friendly(x, z, 4) || yard && Math.abs(x - yard.x) < yard.half + 4 && Math.abs(z - yard.z) < yard.half + 4 || g.physics.blockedAt(x, z, y + 0.3, 0.7) || W.inFootprint(x, z, 0.6)) continue;
       const d = Math.hypot(x - pl.x, z - pl.z); if (d < 28 || foes.some((b) => Math.hypot(b.pos.x - x, b.pos.z - z) < 24) || this.watched(x, y, z)) continue;
       const own = Math.cos(Math.atan2(z - p.z, x - p.x) - Math.atan2(pl.z - p.z, pl.x - p.x)); // (not from the player's side if there is another: what is shot back at them would come his way)
@@ -81,18 +107,14 @@ export class Raid {
     }
     L.sort((u, v) => u.s - v.s); let tries = 0;
     for (const q of L) {
-      if (++tries > 14) break; let ex = p.x, ez = p.z;
-      if (grid && !grid.inside(q.x, q.z)) { let k = 1; while (k > 0 && grid.inside(p.x + (q.x - p.x) * (1 - k + 0.02), p.z + (q.z - p.z) * (1 - k + 0.02))) k -= 0.02; ex = p.x + (q.x - p.x) * (1 - k); ez = p.z + (q.z - p.z) * (1 - k); }
-      else if (grid) { ex = q.x; ez = q.z; }
-      if ((ex !== q.x || ez !== q.z) && !this.walk(q.x, q.z, ex, ez)) continue; if (grid && !grid.find(ex, ez, p.x, p.z)) continue;
-      if (!this.stand(q, p)) continue; return (this.start = q);
+      if (++tries > 14) break; if (this.reach(q, p, grid) && this.stand(q, p)) return q;
     }
     return null;
   }
   // the three of them abreast there, none of them where he would be seen
-  stand(q, p) {
+  stand(q, p, hid = true) {
     const g = this.g, yaw = (q.yaw = Math.atan2(q.x - p.x, q.z - p.z)); q.three = [-1, 0, 1].map((i) => { const o = g.campaign.openGround({ x: q.x + Math.cos(yaw) * i * 2.2, z: q.z - Math.sin(yaw) * i * 2.2 }); return { x: o.x, z: o.z, y: g.physics.groundAt(o.x, o.z, g.world.heightAt(o.x, o.z) + 0.8, 0.3), yaw }; });
-    return q.three.every((o) => o.y > 0.3 && !this.watched(o.x, o.y, o.z));
+    return q.three.every((o) => o.y > 0.3 && !(hid && this.watched(o.x, o.y, o.z)));
   }
   enter(p) {
     const g = this.g, q = this.start; this.state = 'move'; this.t = 0; this.near.length = 0; this.scanT = 0; this.met = this.waiting = false; this.team.members = [...this.men]; if (!q.three.every((o) => !this.watched(o.x, o.y, o.z))) this.stand(this.ways(p) || q, p); // (the picture may have turned that way since)
@@ -111,7 +133,7 @@ export class Raid {
     return { x: m.pos.x, z: m.pos.z };
   }
   // out the way they came, and on into the country behind it if there is any
-  exit(m) { const q = m.from, T = this.at, l = Math.hypot(q.x - T.x, q.z - T.z) || 1; for (const f of [55, 35, 18]) { const x = q.x + (q.x - T.x) / l * f, z = q.z + (q.z - T.z) / l * f; if (Math.max(Math.abs(x), Math.abs(z)) < 790 && this.walk(q.x, q.z, x, z)) { m.via = { x, z }; break; } } return { x: q.x, z: q.z }; }
+  exit(m) { const q = m.from, T = this.at, l = Math.hypot(q.x - T.x, q.z - T.z) || 1; for (const f of [55, 35, 18]) { const x = q.x + (q.x - T.x) / l * f, z = q.z + (q.z - T.z) / l * f; if (Math.max(Math.abs(x), Math.abs(z)) < EDGE && this.walk(q.x, q.z, x, z)) { m.via = { x, z }; break; } } return { x: q.x, z: q.z }; }
 
   // ---- what bandit.js asks of whoever leads the man ----
   contact() { const first = !this.met; this.met = true; if (first && this.state === 'move') { this.say(BANDIT, any(['Contact! Opening fire!', 'We have eyes on them. Push up!', 'They\'ve seen us. Keep moving!']), 2.2); } }

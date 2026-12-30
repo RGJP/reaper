@@ -316,9 +316,11 @@ function flyRound(game, r, dt) {
   // an animal in the way
   let beast = null;
   if (game.wildlife) { const b = game.wildlife.rayHit(_a, _fd, maxT); if (b) { maxT = b.t; beast = b; hitA = null; heliHit = null; alarmHit = null; lightHit = null; } }
+  // a shark, for a round fired under water
+  let shark = null; if (r.wet && heard && game.deep) { const h = game.deep.reef.lurkers.rayHit(_a, _fd, maxT); if (h) { maxT = h.t; shark = h; env = hitA = beast = null; water = false; } }
   if (water && (hitA || heliHit || alarmHit || lightHit || beast)) water = false; // (something above the water took it first)
   if (crew && maxT < crew.t - 1e-3) crew = null; // (something else came first)
-  const struck = !!(env || water || crew || hitA || heliHit || alarmHit || lightHit || beast);
+  const struck = !!(env || water || crew || hitA || heliHit || alarmHit || lightHit || beast || shark);
   // what the round passes close to on the way: the crack overhead, and heads going down
   passBy(game, r, _a, _fd, maxT, hitA);
   // a faint streak of the round's path, never right at the muzzle
@@ -344,7 +346,8 @@ function flyRound(game, r, dt) {
     if (seen) game.effects.impact(point, null, 'water');
     if (camD < 200 * 200) game.audio.splash(point);
     if (heard && game.campaign) game.campaign.noise(point, 5);
-  } else if (beast) { game.wildlife.hit(beast, point); if (seen) game.effects.burst(point, null, 0xa33a30, 8); }
+  } else if (shark) game.deep.reef.lurkers.hit(shark, point, def.dmg);
+  else if (beast) { game.wildlife.hit(beast, point); if (seen) game.effects.burst(point, null, 0xa33a30, 8); }
   else if (alarmHit) game.campaign.alarms.hit(alarmHit, point);
   else if (lightHit) game.campaign.lights.hit(lightHit, point);
   else if (heliHit) {

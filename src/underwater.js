@@ -98,7 +98,7 @@ export class Underwater {
     W.uDive.value.set(1, level, 0.75 * light * (1 - 0.8 * (g.wx ? g.wx.cover || 0 : 0)), this.time);
     this.top.position.set(cam.x, level, cam.z); this.floor.follow(cam.x, cam.z);
     const mate = g.mate, two = mate && mate.on && mate.under; this.men = this.men || []; this.men.length = 0; this.men.push(pl.pos); if (two) this.men.push(mate.pos);
-    this.reef.lurkers.update(dt, pl.pos, level, !L, this.men);
+    this.reef.lurkers.update(dt, pl.pos, level, !L, this.men, g);
     // from the tank, as a diver does: a breath in, a breath out in a stream of bubbles, a rest; a dozen a minute, slow and even however fast he swims
     this.lung(this.own, dt, pl, null, g);
     if (two) this.lung(this.his, dt, mate, mate.pos, g);

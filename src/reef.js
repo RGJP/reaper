@@ -44,13 +44,13 @@ export class Reef {
     const mk = (kind, geo, move, attr) => {
       const mat = new THREE.ShaderMaterial({
         uniforms: this.u, side: kind === 'stone' ? THREE.FrontSide : THREE.DoubleSide, vertexColors: true, fog: false,
-        vertexShader: `uniform float uTime; uniform vec3 uMan; ${attr ? 'attribute vec4 way;' : ''} varying vec3 vC, vN; varying float vD;
+        vertexShader: `uniform float uTime; uniform vec3 uMan; ${attr ? 'attribute vec4 way;' : ''} ${kind === 'shark' ? 'attribute float jaw; varying float vF;' : ''} varying vec3 vC, vN; varying float vD;
           void main() {
             vec3 p = position, n = normal, o = instanceMatrix[3].xyz; p *= smoothstep(${FAR.toFixed(1)}, ${(FAR - 7).toFixed(1)}, distance(o.xz, cameraPosition.xz)); // (they come up out of nothing in the haze)
             vec3 w; ${move} vC = color * instanceColor; vN = n; vec4 v = viewMatrix * vec4(w, 1.0); vD = length(v.xyz); gl_Position = projectionMatrix * v;
           }`,
-        fragmentShader: `uniform vec3 uWater, uSun, uTint; uniform float uLight, uNear, uFar; varying vec3 vC, vN; varying float vD;
-          void main() {
+        fragmentShader: `uniform vec3 uWater, uSun, uTint; uniform float uLight, uNear, uFar; varying vec3 vC, vN; varying float vD; ${kind === 'shark' ? 'varying float vF;' : ''}
+          void main() { ${kind === 'shark' ? 'if (vF > 0.0 && fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) < vF) discard;' : ''}
             vec3 N = normalize(vN); float l = ${kind === 'weed' ? '0.8' : '0.62 + 0.36 * N.y + 0.5 * max(dot(N, uSun), 0.0)'};
             gl_FragColor = vec4(mix(vC * uTint * l * (0.08 + 0.92 * uLight), uWater, smoothstep(uNear - 4.0, uFar, vD)), 1.0);
             #include <colorspace_fragment>
@@ -71,7 +71,7 @@ export class Reef {
       vec3 away = c - uMan; float near = length(away) + 0.01; c += away / near * vec3(1.0, 0.25, 1.0) * smoothstep(2.6, 0.4, near) * 1.5;
       w = c + r * p.x + vec3(0.0, p.y, 0.0) - f * p.z; n = r * n.x + vec3(0.0, n.y, 0.0) - f * n.z;`, true);
     const G = seabedGeos(build); for (const k of LAIN) this[k] = mk(k, G[k], still); // (one shader for all that lies still)
-    this.all = KINDS.map((k) => this[k]); this.lurkers = new Lurkers(world, mk);
+    this.all = KINDS.map((k) => this[k]); this.lurkers = new Lurkers(world, mk, scene, this.u);
     this.near = []; for (let k = 0; k < 90; k++) { this.near.push([-118, k - 45]); this.cells.set('-118:' + (k - 45), this.look(-118, k - 45)); }
     for (let k = 0; k < 10; k++) this.lay(); for (const m of this.all) m.count = Math.max(1, m.count); // (run in while the game loads, so the first dive does not stumble)
   }
