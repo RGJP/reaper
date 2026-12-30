@@ -335,6 +335,7 @@ export class World {
     this.animated = [];
     this.movers = []; // the same for what stands apart because it can move
     this.stirred = this.passing = 0; // stirred goes up when anything that never moves comes, goes or changes; passing, with it, when that is only because he has moved
+    this.about = []; // those of `culled` that are out now, some hundreds of the thousands there are (skyline.js goes through them every frame)
     this.culled = []; // { obj, x, z, r, maxDist }
     this.grassOn = true;
     this.groves = []; this.pictures = []; this.horizon = new Horizon(HALF); if (isle) { this.horizon.isle = isle; this.horizon.tall = isle.get('tall'); isle.begin(this); } this.matList = new Map([[vertexMat, 0], [fineMat, 1]]);
@@ -2268,6 +2269,7 @@ export class World {
       if (on) { if (!c.obj.parent) this.scene.add(c.obj); } else if (c.obj.parent) this.scene.remove(c.obj);
       if (on !== c.on) { c.on = on; if (c.obj.castShadow && d2 < (75 + c.r) ** 2) { this.stirred++; this.passing++; } }
     } }
+    if (this.cullTick === 5) { const L = this.about; L.length = 0; for (const c of this.culled) if (c.on || c.nook) L.push(c); }
     if (this.cullTick === 5) for (const m of this.movers) { const p = m.position; m.visible = (p.x - camPos.x) ** 2 + (p.z - camPos.z) ** 2 < (fogFar + 3) ** 2; }
   }
 }

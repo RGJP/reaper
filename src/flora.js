@@ -303,7 +303,7 @@ export function leafMaterial(distant = false, corner = false) {
         ${RIME_GLSL}`)
       .replace('#include <alphatest_fragment>', `#include <alphatest_fragment>
         ${distant && corner ? '' : thin('mix(1.0, smoothstep(1.3, 2.2, vViewPosition.z), vLeaf)')} // leaves right in front of the eye melt away`)
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(normal + (vec3(1.0, 0.0, 0.0) * br.x + mat3(viewMatrix) * vec3(0.0, 1.0, 0.0) * br.y) * 1.4 * (1.0 - vLeaf));')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n if (vLeaf < 0.5) normal = normalize(normal + (vec3(1.0, 0.0, 0.0) * br.x + mat3(viewMatrix) * vec3(0.0, 1.0, 0.0) * br.y) * 1.4 * (1.0 - vLeaf));')
       .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
     if (corner) cornerLight(sh, '0.8 * vec3(1.05, 1.15, 0.7)', !distant, distant);
   };

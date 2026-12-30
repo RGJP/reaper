@@ -129,7 +129,7 @@ export class Skyline {
     const g = this.g, put = this.put, all = g.scope.active, inside = g.world.inside; /* (inside: within the ship, with nothing out of doors in the picture) */ WHOLE.setFromProjectionMatrix(_v.multiplyMatrices(g.camera.projectionMatrix, g.camera.matrixWorldInverse));
     { const o = OUT, a = o[1] - o[0], b = o[3] - o[2]; if (g.world.seen && !inside && a > 0.02 && b > 0.02 && a * b < 3.8) _v.premultiply(_c.set(2 / a, 0, 0, -(o[0] + o[1]) / a, 0, 2 / b, 0, -(o[2] + o[3]) / b, 0, 0, 1, 0, 0, 0, 0, 1)); } // (from inside the ship: no more of it than the doorways and windows show)
     F.setFromProjectionMatrix(_v);
-    for (const c of g.world.culled) {
+    for (const c of g.world.about) {
       if (!c.on || !c.obj.visible) continue; if (c.nook ? g.world.nookOut(c) : inside) { put.push(c.obj); continue; } const b = c.box || (c.box = this.box(c.obj));
       if (!all && !(c.nook ? WHOLE : F).intersectsBox(b) || !c.nook && this.covers(c, b)) put.push(c.obj);
     }
