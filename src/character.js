@@ -7,6 +7,7 @@ import { lodded, withLods } from './lod.js';
 import { STROKE, sample } from './stroke.js';
 import * as Chores from './chores.js';
 import * as Arrest from './arrest.js';
+import * as Crawl from './crawl.js';
 import { handInfo, hasPart, sculpted, slim } from './sculpted.js';
 import { PISTOL_WRIST, TUBE_GRIP } from './guns.js';
 import { outOf } from './nearwalls.js';
@@ -25,7 +26,6 @@ const _v = V3(), _gv = V3(), _u = V3(), _pl = V3(), _wl = V3(), _w = V3(), _t1 =
 const _ma = new THREE.Matrix4(), _mb = new THREE.Matrix4(), _gun = new THREE.Matrix4();
 const _lq = Q4(), _lq2 = Q4(), _lq3 = Q4(), _lv = V3(), _lp = { knee: V3(), ankle: V3(), ball: V3(), heel: V3() }, X_AXIS = new THREE.Vector3(1, 0, 0);
 const _es = new THREE.Euler(0, 0, 0, 'XZY'); // a leg in the water: lifted, spread, and turned about its own length
-const _ey2 = new THREE.Euler(0, 0, 0, 'ZYX'); // a leg: swung out, after rolling on its own axis
 const GRASP = 1.1; // how far a hand goes round with a wheel before it lets go of it
 const _qi = Q4(), _qj = Q4(), _q = Q4(), _qt = Q4(), _qg = Q4(), _qh = Q4(), _q1 = Q4(), _q2 = Q4(), _eu = new THREE.Euler(), _ey = new THREE.Euler(0, 0, 0, 'YXZ');
 // Where a dead fighter's weapon comes to rest beside them: its grip and muzzle.
@@ -43,6 +43,7 @@ const REST = [
 // side and the legs drag along together. Let go of, the pulled arm drops above his head.
 const HAULED = { hands: [[-0.34, -0.05], [0.3, 1.1]], feet: [[-0.11, -0.88], [0.12, -0.86]], bend: 0.1 };
 const LET_GO = { hands: [[-0.36, -0.02], [0.34, 1.12]], feet: [[-0.14, -0.86], [0.17, -0.84]], bend: 0.08 };
+const _tk = {}; // the trunk of a man crawling
 const STRETCH = 0.04, REACH = (UPPER + LOWER) * (0.998 + STRETCH) + 0.105; // (how far an arm gets from where its shoulder rests: see arm)
 const SHOULDER = [BONES[3][2], BONES[6][2]].map((p) => new THREE.Vector3(...p));
 const WRISTS = [1, -1].map((s) => new THREE.Vector3(WRIST[0] * s, WRIST[1], WRIST[2]).multiplyScalar(HAND_SIZE)); // from what a hand holds to its wrist
@@ -446,7 +447,7 @@ export class CharacterModel {
 
   act(dt, s) {
     this.unfixLegs(); const afloat = s.riding && (s.seat === 'helm' || s.seat === 'crew');
-    if (s.mode === 'dead') { if (s.down) Arrest.fallen(this, dt, s); else this.lieDown(dt, s); this.dropGun(dt, s); return; }
+    if (s.mode === 'dead') { this.slingK = 0; if (s.gun) s.gun.pivot.visible = true; if (s.down) Arrest.fallen(this, dt, s); else this.lieDown(dt, s); this.dropGun(dt, s); return; }
     if (!s.disarmed) this.gunFall = null; if (this.zip && !s.arrest) Arrest.putAway(this);
     if (s.climb) { this.fall = null; this.clock += dt; this.climbPose(dt, s); return; }
     this.climbAge = 0; if (this.clb) { this.clb = null; this.clbGo = 0; }
@@ -476,18 +477,18 @@ export class CharacterModel {
     else if (s.chute === 'fall') { hipsY = 1.0; hipsRX = -1.35; torsoRX = 0.3; headX = -0.5; } // belly to earth, arched
     else if (s.chute) { hipsY = 0.98; hipsRX = 0.12; torsoRX = -0.05; headX = -0.15; } // hanging in the harness
     else if (s.prone) {
-      const g = s.ground || (() => 0), p = Math.atan(lim(g(0, 0.5) - g(0, -0.5), -0.6, 0.6));
-      // the crawl: one full cycle (left knee and right elbow forward, then the other pair) every 1.6 m: slow, heavy pulls
-      this.crawl = ((this.crawl || 0) + dt * (sp / (1.6 * SIZE)) * Math.PI * 2) % (Math.PI * 2);
-      const cw = Math.min(1, sp / 0.35) * flatK, c = Math.sin(this.crawl), dip = Math.abs(Math.cos(this.crawl));
-      this.crawlW = cw;
-      const flatY = 0.19 + (g(0, 0.5) + g(0, -0.5)) / 2 / SIZE + 0.025 * cw * (1 - dip); // chest lifts a touch as each pull is made
-      hipsY = lerp(lerp(0.955, 0.52, kneelK), flatY, flatK); hipsZ = lerp(0, 0.06, kneelK) * (1 - flatK);
-      hipsRX = lerp(lerp(0, 0.04, kneelK), -1.45 - p, flatK);
-      hipsRY = c * 0.1 * cw; hipsRZ = c * 0.13 * cw; hipsX = c * 0.035 * cw; // rolled up on the side of the drawn-up knee
-      torsoRX = lerp(lerp(0, -0.62, kneelK), 0.2 + breath * 0.012, flatK); torsoRY = -c * 0.09 * cw; torsoRZ = -c * 0.06 * cw;
+      const g = s.ground || (() => 0), p = Math.atan(lim(g(0, 0.5) - g(0, -0.5), -0.6, 0.6)), lie = Math.atan(lim((g(0.25, -0.2) - g(-0.25, -0.2)) * 2, -0.7, 0.7)) * flatK; // (the ground's slope along him, and across)
+      // the crawl (crawl.js), eased into and out of; with the gun in his hands he keeps his chest and shoulders quiet
+      this.crawl = ((this.crawl || 0) + dt * (sp / Crawl.CYCLE) * Math.PI * 2) % (Math.PI * 2);
+      this.crawlW = Math.min(flatK, (this.crawlW || 0) + (lim((sp - 0.05) / 0.3, 0, 1) - (this.crawlW || 0)) * fade(9));
+      const cw = this.crawlW, C = Crawl.trunk(this.crawl, _tk), qt = cw * (gun && !(this.slingK > 0.5) ? 0.35 : 1);
+      const flatY = lerp(0.19, C.y, cw) + (g(0, 0.5) + g(0, -0.5)) / 2 / SIZE;
+      hipsY = lerp(lerp(0.955, 0.52, kneelK), flatY, flatK); hipsZ = lerp(0, 0.06, kneelK) * (1 - flatK) + C.z * cw;
+      hipsRX = lerp(lerp(0, 0.04, kneelK), lerp(-1.45, C.hx, cw) - p, flatK);
+      hipsRY = C.hy * qt - lie; hipsRZ = C.hz * qt; hipsX = C.x * qt;
+      torsoRX = lerp(lerp(0, -0.62, kneelK), lerp(0.2 + breath * 0.012, C.tx, cw), flatK); torsoRY = C.ty * qt; torsoRZ = C.tz * qt;
       if (s.use && s.use.kind === 'drone') torsoRX += 0.24 * flatK; // chest up off the ground, propped on his left forearm
-      headX = -0.08 * cw;
+      headX = -0.1 * qt; // his eyes on the ground a few metres ahead
     } else if (vault) { const P = this.vaultPlan(vault); hipsY = P.hipsY; hipsZ = P.hipsZ; hipsRX = P.hipsRX; torsoRX = P.torsoRX; torsoRZ = P.torsoRZ; headX = P.headX; }
     else if (air) { hipsY = 0.96; hipsRX = -0.08; torsoRX = -0.14; }
     else if (low) { // hunched over bent legs, weight rolling from foot to foot
@@ -602,17 +603,20 @@ export class CharacterModel {
     }
 
     // ---- hands ----
+    // Crawling he needs both his arms: the gun goes over the shoulder onto his back in one swing, and is in his hands again the moment it is wanted (s.sling: the player's, Reaper 2's)
+    { const w = s.sling && gun && s.prone ? 1 : 0, was = this.slingK || 0, F = this.slungFrom || (this.slungFrom = { p: V3(), q: Q4() }); if (w && was < 0.02) { F.p.copy(this.weaponMount.position); F.q.copy(this.weaponMount.quaternion); } this.slingK = !gun ? w : w ? Math.min(1, was + dt / 0.34) : Math.max(0, was - dt / (s.ready > 0.02 ? 0.05 : 0.2)); }
+    const slung = gun && this.slingK > (s.sling ? 0 : 0.5); if (gun) gun.pivot.visible = !(slung && gun.spec.pistol && this.slingK > 0.85);
     const use = this.heal && s.mode === 'ground' && (s.weapon === 'item' || s.use?.task) && s.use ? s.use : null;
     if (this.heal) this.heal.update(dt, use);
     this.throwK += ((s.throwing ? 1 : 0) - this.throwK) * fade(12);
     const toss = !s.grab && s.knife > 0 ? 1 - s.knife : 0, cock = Math.max(this.throwK, s.knife > 0 && !s.grab ? 1 : 0);
     const cuffing = AR && !gun;
-    const mode = cuffing ? 'arrest' : A ? 'act' : daze ? 'daze' : s.grab ? 'grab' : s.choke ? 'choke' : s.held ? 'held' : use ? 'use' : s.riding && !gun ? 'ride' : gun ? 'gun' + gun.id : 'free';
+    const mode = cuffing ? 'arrest' : A ? 'act' : daze ? 'daze' : s.grab ? 'grab' : s.choke ? 'choke' : s.held ? 'held' : use ? 'use' : s.riding && !gun ? 'ride' : slung ? 'slung' : gun ? 'gun' + gun.id : 'free';
     if (mode !== this.armMode) { this.armMode = mode; this.armAge = 0; }
     this.armAge += dt;
     this.near = s.walls && !(swim > 0.2) && (gun || mode === 'free') && !A && !vault && !s.drag ? s.walls : null; if (this.near) { this.torso.updateWorldMatrix(true, false); if (!this.near.n && !gun) this.near = null; }
     // hands travel to what they take hold of, and from then on stay on it
-    const ka = this.armAge > 0.28 ? 1 : fade(22);
+    const ka = this.armAge > 0.28 ? 1 : fade(s.prone && s.ready > 0.02 ? 60 : 22);
     if (cuffing) Arrest.hands(this, s.arrest, s.arrest.man ? fade(26) : ka, this.body);
     else if (A) Chores.hands(this, act, inv, fade(13));
     else if (daze) { // the left forearm flung up across his eyes, going with his head; the gun forgotten in the other hand, sagging
@@ -627,6 +631,7 @@ export class CharacterModel {
     } else if (s.rim && !(swim > 0)) { // both hands on a wheel in front of him; what he carries hangs on its sling, a pistol at his hip
       for (const i of [0, 1]) this.onWheel(i, s.rim, ka);
       if (gun) { const mt = this.weaponMount, small = gun.id === 'pistol'; mt.position.lerp(small ? _v.set(0.25, -0.06, 0.03) : _v.set(0.05, 0.14, -0.2), fade(12)); mt.quaternion.slerp(_q.setFromEuler(small ? _eu.set(-1.5, 0, 0) : _eu.set(-1.25, 0.15, 0.4)), fade(12)); }
+    } else if (slung) { this.lieHands(s, dt); Crawl.sling(this, gun, this.slingK);
     } else if (gun && !(swim > 0.2)) this.holdGun(dt, s, gun, inv, ka, { cock, toss, vault, look, breath, low });
     else if (s.grab) {
       // left hand clamps over the mouth and pulls the head back; the right reaches round to the
@@ -670,13 +675,7 @@ export class CharacterModel {
       const sw = Math.min(1, sp / 4) * (low ? 0.25 : 1), c = Math.cos(W) * sw, item = s.weapon === 'item', bend = 0.25 + 1.0 * run;
       for (const i of [0, 1]) {
         const o = i ? 1 : -1;
-        if (s.prone) {
-          // each forearm reaches out ahead, lands on the elbow and pulls the body up past it
-          const f = (i ? 1 : -1) * Math.sin(this.crawl || 0), back = Math.cos(this.crawl || 0) * (i ? 1 : -1), cw = this.crawlW || 0;
-          _v.set(o * (0.2 - 0.04 * f * cw), 0.6 + 0.16 * f * cw, -0.17 + Math.max(0, back) * 0.07 * cw);
-          if (this.flatK < 1) _v.lerp(_t1.set(o * 0.24, 0.42, -0.42), (1 - this.flatK) * ease(0.2, 0.6, this.proneT)); // hands out to the ground as he goes down
-          this.arm(i, _v, o * 0.9, -0.2, -0.8, k);
-        }
+        if (s.prone) { if (!i) this.lieHands(s, dt); continue; }
         else if (vault && !i) this.vaultHand(k);
         else if (i && cock > 0.05) this.throwArm(cock, toss, k);
         else if (i && item) this.arm(1, _v.set(0.2, 0.12, -0.34 + c * 0.04), 1, -0.8, 0.3, k);
@@ -707,17 +706,7 @@ export class CharacterModel {
     else if (s.riding) for (const i of [0, 1]) { const o = i ? 1 : -1; this.plant(i, o * 0.22, 0.41, -0.04, 0); }
     else if (s.chute) for (const i of [0, 1]) { const o = i ? 1 : -1, leg = this.legs[i], ff = s.chute === 'fall'; leg.q.setFromEuler(_eu.set(ff ? 0.15 : -0.12 - i * 0.1, 0, o * (ff ? 0.32 : 0.06))); leg.knee = ff ? -1.1 : -0.35 - i * 0.12; leg.ankle = ff ? -0.6 : -0.4; }
     else if (s.prone) {
-      // the knee is drawn up along the ground on the outside, the inside of the boot digs in and the leg
-      // straightens to push; the other leg the opposite way. Idle, the legs lie apart, toes turned out.
-      const cw = this.crawlW || 0, c = Math.sin(this.crawl || 0);
-      for (const i of [0, 1]) {
-        const o = i ? 1 : -1, d = o * -c, up = cw * (d > 0 ? d * d * (3 - 2 * d) : 0), leg = this.legs[i];
-        // the thigh stays flat on the ground and swings out to the side (z); rolled outward on its own axis
-        // (y) so the knee bends along the ground, not up into the air: the boot drags on its inside edge
-        const roll = Math.min(1, up * 2.5);
-        leg.q.setFromEuler(_ey2.set(0.04, -o * roll * Math.PI / 2, o * (0.16 + up * 0.82)));
-        leg.knee = -0.1 - up * 1.5; leg.ankle = -0.85 + roll * 0.3;
-      }
+      Crawl.legs(this, s, this.crawl || 0, this.crawlW || 0, THIGH, SHIN);
       if (this.flatK < 1) { // on the way down: a knee to the ground first, then the legs go back flat
         const kq = [this.legs[0].q.clone(), this.legs[1].q.clone()], kn = this.legs.map((l) => [l.knee, l.ankle]);
         this.plant(0, -0.15, 0, -0.36, 0); this.plant(1, 0.15, 0.02, 0.5, -1.25);
@@ -733,7 +722,7 @@ export class CharacterModel {
     else if (s.grab) { this.plant(0, -0.14, 0, -0.3, 0); this.plant(1, 0.16, 0, 0.2, -0.3); }
     else { if (swim < 1) this.stride(dt, s, low); if (swim > 0) this.swimLegs(s, swim); }
     // quick to follow the planted feet, a moment's ease into a new stance
-    const moving = sp > 0.4 || low, kl = fade(air || vault || s.prone || s.riding || s.chute ? 14 : swim > 0.5 ? 24 : lerp(16, 48, low ? this.lowT : moving ? 1 : 0.3));
+    const moving = sp > 0.4 || low, kl = fade(s.prone && this.crawlW > 0.02 ? lerp(14, 240, this.crawlW ** 3) : air || vault || s.prone || s.riding || s.chute ? 14 : swim > 0.5 ? 24 : lerp(16, 48, low ? this.lowT : moving ? 1 : 0.3));
     for (const i of [0, 1]) {
       const leg = this.legs[i];
       this.hp[i].quaternion.slerp(leg.q, kl);
@@ -757,6 +746,16 @@ export class CharacterModel {
       _v.x *= o; this.arm(i, _v, o, lerp(-0.25, -0.7, t), lerp(0.25, 0.35, idle), k);
       // palms down in the glide, turned out to press, in to sweep
       _qh.setFromEuler(_ey.set(0, o * lerp(A[3], 0.2 + 0.35 * Math.cos(c), idle), 0)); this.ha[i].quaternion.slerp(_qh.multiply(REST_HAND[i]), k);
+    }
+  }
+  // Both arms of a man lying down with nothing in his hands: at rest on his forearms, or crawling (crawl.js).
+  lieHands(s, dt) {
+    const f = this.flatK, cw = this.crawlW || 0, fade = (r) => 1 - Math.exp(-r * dt);
+    if (cw > 0.02) Crawl.arms(this, s, this.crawl, fade(lerp(10, 240, cw * cw * cw)), UPPER, LOWER); if (cw >= 0.98) return;
+    for (const i of [0, 1]) {
+      const o = i ? 1 : -1; _v.set(o * 0.14, 0.62, -0.2);
+      if (f < 1) _v.lerp(_t1.set(o * 0.24, 0.42, -0.42), (1 - f) * ease(0.2, 0.6, this.proneT)); // hands out to the ground as he goes down
+      this.arm(i, _v, o * 0.9, -0.2, -0.8, fade(cw > 0.02 ? 12 * (1 - cw) : 16)); this.hand(i, null, fade(16));
     }
   }
   // One hand on the rim of a wheel (lab.js grip): it goes round with it a third of the way, lets go, reaches back and takes hold again,
@@ -944,13 +943,12 @@ export class CharacterModel {
     const beat = Math.cos(W) * Math.min(1, going / 4), pump = gun.spec.pistol && !s.prone && !low && !vault && !seat && !wet ? ease(0.4, 1.8, going) * (1 - up) * (1 - away) * (1 - (this.blk || 0)) * (1 - lim(cock * 8, 0, 1)) : 0;
     const reach = (o, f, to) => to.set(o * (0.27 - run * (0.03 + 0.07 * Math.max(0, f))), -0.12 + run * (0.13 + 0.12 * (f + 1) + 0.03 * spr), -0.07 - 0.08 * run - f * lerp(0.17, 0.25 + 0.05 * spr, run));
     if (pump > 0) _q1.slerp(_q3k.setFromEuler(_ey.set(-1.0 + 0.3 * run - 0.28 * beat * run, 0.1, 0.08)), pump);
-    const crawling = s.prone ? (this.crawlW || 0) : 0;    _qg.setFromEuler(_ey.set(lerp((s.prone ? Math.max(-0.12, s.pitch) : s.pitch) + (s.recoil || 0) * 0.35 - rel * (s.prone ? 0.05 : 0.22), -0.06, crawling), lerp(look * this.rdy, Math.sin(this.crawl || 0) * 0.08, crawling), -rel * 0.1 + crawling * 0.35));
+    _qg.setFromEuler(_ey.set((s.prone ? Math.max(-0.12, s.pitch) : s.pitch) + (s.recoil || 0) * 0.35 - rel * (s.prone ? 0.05 : 0.22), look * this.rdy, -rel * 0.1));
     _qg.copy(_q1.slerp(_qg, up));
     // where the butt sits: in the pocket of the shoulder, or tucked under the arm
     const P = _t1.set(lerp(0.17, 0.128, up), lerp(0.36 + 0.02 * spr, 0.52, up) - 0.06 * rel - 0.1 * away + Math.abs(Math.sin(W)) * 0.015 * sway, lerp(-0.185, -0.16, up) + (s.recoil || 0) * 0.35);
     if (s.prone) {
-      const fk = this.flatK ?? 1, cw = this.crawlW || 0, c = Math.sin(this.crawl || 0);
-      P.lerp(_t2.set(0.11 - 0.02 * cw, 0.53 - 0.1 * cw + 0.05 * c * cw, -0.1 - 0.05 * cw), fk); // cradled across the forearms, rocking with each pull
+      P.lerp(_t2.set(0.11, 0.53, -0.1), this.flatK ?? 1);
     }
     if (seat) P.lerp(gun.spec.pistol ? _t2.set(0.2, 0.42, 0.02) : _t2.set(0.2, 0.05, -0.2), 1 - up);
     if (gun.spec.pistol) { P.x = lerp(0.16, 0.12, up); P.y -= 0.03 * up; } // a pistol: held out in one hand, from the shoulder
