@@ -972,7 +972,7 @@ class Game {
     this.postOn(); const lens = !scoped && this.view.active && this.view.pip(), SM = this.renderer.shadowMap;
     this.post.begin();
     if (scoped) this.scope.render();
-    else { SM.autoUpdate = !lens; this.renderer.render(this.scene, this.camera); SM.autoUpdate = true; if (this.view.active && this.view.gun) this.view.render(); }
+    else { SM.autoUpdate = this.scene.matrixWorldAutoUpdate = !lens; this.view.behind.visible = lens; this.renderer.render(this.scene, this.camera); SM.autoUpdate = this.scene.matrixWorldAutoUpdate = true; this.view.behind.visible = false; /* (through the magnifier everything has just been put in its place, for the picture in the lens) */ if (this.view.active && this.view.gun) this.view.render(); }
     this.post.end(this.time || 0); if (ring) this.view.drawHolo(); this.skyline.back(); this.hide(false);
     if (unseen) { root.visible = false; this.camera.layers.enable(OWN); }
     input.endFrame();

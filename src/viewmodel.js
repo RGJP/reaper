@@ -23,15 +23,18 @@ const MAG = 3; // the MK18's magnifier
 // What the magnifier's eyepiece shows: the world drawn again at three times the zoom, only inside the
 // lens (gl_FragCoord picks the same spot of that picture as of the screen), with the holo's ring and dot
 // magnified with it and the eyepiece's dark edge. Everything round the magnifier stays as it was.
+// What nobody will see is not painted: a shape laid in the depth alone, right before the eye, ahead of everything else. One over what the
+// eyepiece hides of the world (the lens itself, a hair smaller), one over the corners of its square picture that its round glass leaves out.
+const blind = (geo, at) => { const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ colorWrite: false, uniforms: { uAt: { value: new THREE.Matrix4() } }, vertexShader: `uniform mat4 uAt; void main() { ${at} }`, fragmentShader: 'void main() { gl_FragColor = vec4(0.0); }' })); m.frustumCulled = m.visible = m.matrixAutoUpdate = false; m.renderOrder = -1e6; return m; };
 function pipMaterial(map) {
   return new THREE.ShaderMaterial({
     defines: DIRECT ? { FINISHED: 1 } : {}, // (its picture has had its colours finished already)
-    uniforms: { map: { value: map }, box: { value: new THREE.Vector4(0, 0, 1, 1) }, ring: { value: 30 }, px: { value: 1 }, gain: { value: 1 }, acog: { value: 0 }, retK: { value: 1 }, nv: RETICLE_NV, done: { value: 0 } },
+    uniforms: { map: { value: map }, box: { value: new THREE.Vector4(0, 0, 1, 1) }, ring: { value: 30 }, px: { value: 1 }, part: { value: 1 }, gain: { value: 1 }, acog: { value: 0 }, retK: { value: 1 }, nv: RETICLE_NV, done: { value: 0 } },
     vertexShader: `varying vec2 vQ; void main() { vQ = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `#include <common>
-      uniform sampler2D map; uniform vec4 box; uniform float ring, px, gain, acog, retK, nv, done; varying vec2 vQ;
+      uniform sampler2D map; uniform vec4 box; uniform float ring, px, part, gain, acog, retK, nv, done; varying vec2 vQ;
       void main() {
-        vec3 c = texture2D(map, (gl_FragCoord.xy - box.xy) / box.zw).rgb;
+        vec3 c = texture2D(map, (gl_FragCoord.xy - box.xy) / box.zw * part).rgb;
         #ifndef FINISHED
         if (done < 0.5) c *= gain;
         #endif
@@ -143,6 +146,7 @@ export class ViewModel {
     this.pipCam = new THREE.PerspectiveCamera(20, 1, 0.1, 3000);
     this.pipRT = this.g.post.glass(); // (a buffer of the world's own kind: for any other, a phone's driver makes everything ready all over again as it first comes into the lens)
     this.pipMat = pipMaterial(this.pipRT.texture);
+    this.behind = blind(new THREE.CircleGeometry(0.98, 48), 'gl_Position = uAt * vec4(position, 1.0); gl_Position.z = -0.99999 * gl_Position.w;'); this.corners = blind(new THREE.RingGeometry(1.04, 1.6, 48, 1), 'gl_Position = vec4(position.xy, -0.99999, 1.0);'); this.g.scene.add(this.behind, this.corners);
     this.holo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), holoMaterial()); this.holo.frustumCulled = false; this.holoScene = new THREE.Scene(); this.holoScene.add(this.holo);
   }
 
@@ -359,17 +363,18 @@ export class ViewModel {
     _a.project(this.cam); _c.project(this.cam);
     const cx = (_a.x * 0.5 + 0.5) * W, cy = (_a.y * 0.5 + 0.5) * H, rad = Math.max(8, Math.abs(_c.x - _a.x) * 0.5 * W);
     // the picture's resolution: as sharp as the screen
-    const n = Math.min(1024, Math.ceil(rad * 2 / 128) * 128); // (in steps: a new size is a new buffer)
+    const n = Math.min(1024, Math.ceil(rad * 2 / 128) * 128), m = Math.min(n, Math.ceil(rad * 2)); // (in steps: a new size is a new buffer; and of that no more is drawn in than it takes)
     // Through goggles the world is drawn with its colours finished (post.js), so its picture in here is too, or the two would not match:
     // what is stone cold through a thermal sight came out grey in the lens.
     this.g.postOn(); const done = !DIRECT && !this.g.post.on /* (the Performance preset) */, rt = done ? this.pipFlat || (this.pipFlat = this.g.post.glass(true)) : this.pipRT; u.map.value = rt.texture; u.done.value = done ? 1 : 0;
-    if (rt.width !== n) rt.setSize(n, n);
+    if (rt.width !== n) rt.setSize(n, n); rt.viewport.set(0, 0, m, m); u.part.value = m / n;
     const half = Math.tan(cam.fov * Math.PI / 360); this.pipAt = { x: _a.x, y: _a.y, r: rad * 2 / H, t: this.g.time }; // where on the screen, for what the HUD draws over it (recon.js)
     pc.fov = Math.atan(half / this.pipZoom) * 360 / Math.PI; pc.aspect = W / H; pc.near = cam.near; pc.far = cam.far;
     pc.setViewOffset(W, H, cx - rad, H - cy - rad, rad * 2, rad * 2);
     pc.position.copy(cam.position); pc.quaternion.copy(cam.quaternion); pc.updateProjectionMatrix(); pc.updateMatrixWorld();
     pc.layers.mask = cam.layers.mask;
-    const prevRT = r.getRenderTarget(); this.g.post.tune(true, n, n); r.setRenderTarget(rt); r.clear(); r.render(this.g.scene, pc); r.setRenderTarget(prevRT);
+    const prevRT = r.getRenderTarget(); this.g.post.tune(true, m, m); r.setRenderTarget(rt); r.clear(); this.corners.visible = true; r.render(this.g.scene, pc); this.corners.visible = false; r.setRenderTarget(prevRT);
+    this.behind.material.uniforms.uAt.value.multiplyMatrices(this.cam.projectionMatrix, this.cam.matrixWorldInverse).multiply(disc.matrixWorld);
     u.box.value.set(cx - rad, cy - rad, rad * 2, rad * 2);
     u.ring.value = Math.tan(0.0115 * MAG) / half * H / 2; // the holo's ring, three times larger
     u.acog.value = this.pipAcog; u.retK.value = this.pipRet;
