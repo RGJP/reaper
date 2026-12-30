@@ -473,6 +473,7 @@ html.touch #app { touch-action: none; }
 #deto b { padding: 1px 7px; margin-right: 6px; background: rgba(0, 0, 0, 0.35); } #deto i { font-style: normal; margin-left: 6px; opacity: 0.8; }
 /* behind an unaware man: knife or drag, side by side; holding him: knock him out */
 #touch.can-seize .t-grab { right: calc(250px + var(--sr)); }
+#touch.can-seize .t-knife span { width: 48px; text-align: center; font-size: 11px; line-height: 1.15; letter-spacing: 1px; text-indent: 1px; white-space: pre-line; } /* (HOLD over UP, both in the middle of the round) */
 #touch.can-ko .t-grab { width: 96px; border-radius: 28px; }
 #touch.can-ko .t-grab span { font-size: 10px; letter-spacing: 1.2px; }
 #touch.can-ko .t-aim, #touch.can-ko .t-reload, #touch.can-ko .t-fire, #touch.can-ko .t-crouch, #touch.can-ko .t-jump { --o: 0.3; }

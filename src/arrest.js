@@ -85,7 +85,7 @@ export class Arrest {
       if (hit(T.push - 0.12)) A.swing();
       if (t >= T.push) { this.down(); A.cloth(); buzz(45, { pri: 1 }); }
     }
-    if (this.out) { if (hit(T.push + 0.42)) A.land(); if (hit(T.push + 0.95)) { A.land(); A.cloth(); A.cry(b, b.pos, true, 1500); } }
+    if (this.out) { if (hit(T.push + 0.42)) A.land(); if (hit(T.push + 0.95)) { A.land(); A.cloth(); } }
     b.model.root.visible = true; b.onGround = true; b.updateModel(dt);
     // ---- where the operator's hands are wanted: on his wrists, on the end of the tie, between his shoulders ----
     b.model.root.updateMatrixWorld(true); op.t = t; op.near = ease(T.away, T.close + 0.1, t) * (1 - ease(T.off + 0.1, T.end - 0.15, t)); op.kick = t < T.push - 0.2 || t > T.push + 0.6 ? 0 : t < T.push ? ease(T.push - 0.2, T.push, t) : 1 - ease(T.push + 0.08, T.push + 0.4, t); op.bend = ease(T.push, T.push + 0.5, t) * (1 - ease(T.off - 0.05, T.end - 0.05, t)); op.stoop = ease(T.tie - 0.1, T.tie + 0.15, t) * (1 - ease(T.tied, T.push, t));
