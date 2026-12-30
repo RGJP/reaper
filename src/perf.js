@@ -11,14 +11,14 @@ const RES = [1]; // (the guard's own steps: only the one. See pace for the other
 const SMOOTH = 57, SLOW = 40, KEEN = 0.9, SOFT = 0.8, FINE = 58.5; // under SMOOTH: KEEN; under SLOW: SOFT; at FINE or better for a while: back up, a step at a time
 const SPAN = 0.5, BACK = 4; // seconds each count of frames takes; how long it has to run well first (twice as long each time that was too soon)
 const WORK = PHONE ? [
-  { view: 1, shadow: 2, grass: 0.75, slop: 1.8 },
-  { view: 0.86, shadow: 3, grass: 0.6, slop: 1.8 },
-  { view: 0.74, shadow: 4, grass: 0.45, slop: 1.8 },
-  { view: 0.62, shadow: 6, grass: 0.3, slop: 1.8 },
+  { view: 1, shadow: 2, grass: 0.56, slop: 1.8 },
+  { view: 0.86, shadow: 3, grass: 0.46, slop: 1.8 },
+  { view: 0.74, shadow: 4, grass: 0.36, slop: 1.8 },
+  { view: 0.62, shadow: 6, grass: 0.26, slop: 1.8 },
 ] : [
-  { view: 1, shadow: 2, grass: 1, slop: 1 },
-  { view: 0.85, shadow: 3, grass: 0.75, slop: 1.6 },
-  { view: 0.7, shadow: 5, grass: 0.5, slop: 2.4 },
+  { view: 1, shadow: 2, grass: 0.75, slop: 1 },
+  { view: 0.85, shadow: 3, grass: 0.6, slop: 1.6 },
+  { view: 0.7, shadow: 5, grass: 0.42, slop: 2.4 },
   { view: 0.55, shadow: 8, grass: 0.3, slop: 3.5 },
 ];
 const LESS = [0, 0, 0];

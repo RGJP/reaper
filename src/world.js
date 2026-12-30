@@ -1975,7 +1975,7 @@ export class World {
     });
     return {
       pine: { near: firGeometry, far: firFar, cones, r: 0.42, h: 11, sy: 1.1 },
-      round: { near: () => leafyGeometry(balls), far: leafyFar, balls, r: 0.42, h: 11, sy: 1 },
+      round: { near: () => leafyGeometry(balls), far: () => leafyFar(balls), balls, r: 0.42, h: 11, sy: 1 },
       dead: { trunk: dTrunk, fol: mergeGeometries(br), r: 0.35, h: 6, sy: 1 },
     };
   }
@@ -2027,7 +2027,7 @@ export class World {
       const entries = list.map((t) => ({ c: t.folCol, x: t.x, z: t.z, m: this.treeMatrix(t, m4).clone() }));
       const bare = { color: white, userData: { lay: LAY.bark } }; // (a dead tree is all bark)
       const join = (trunk, fol) => mergeGeometries([painted(trunk, bare), painted(fol, bare)]);
-      this.horizon.plants(kind, entries); if (geo.near) this.plants(geo.near(), geo.far(), entries, 36, 260);
+      this.horizon.plants(kind, entries); if (geo.near) this.plants(geo.near(), geo.far(), entries, 31, 260);
       else this.instanced(join(geo.trunk, geo.fol), vertexMat, entries);
       for (const t of list) {
         // walking: a round post a bit wider than the trunk; rays: the tapering trunk itself
@@ -2093,7 +2093,7 @@ export class World {
       this.physics.addLeaves(x, this.heightAt(x, z) + sc * 0.35, z, sc * 1.25 * 0.94, sc * 0.85 * 0.94);
       bushes.push({ m: new THREE.Matrix4().compose(new THREE.Vector3(x, this.heightAt(x, z) + sc * 0.35, z), q, new THREE.Vector3(sc * 1.25, sc * 0.85, sc * 1.25)), c: cols[Math.floor(rng() * cols.length)], x, z });
     }
-    const inland = (e) => !e.beach; this.horizon.plants('bush', bushes.filter(inland)); this.plants(bushGeometry(), bushFar(), bushes.filter(inland), 28, 200);
+    const inland = (e) => !e.beach; this.horizon.plants('bush', bushes.filter(inland)); this.plants(bushGeometry(), bushFar(), bushes.filter(inland), 24, 200);
     this.dealing = false; buildDesert(this, this.desertSpots, tufts.filter(inland), DESERT); this.dealing = true;
 
     // how much grass grows where (the numbers drawn here also keep the rest of the island in place)
