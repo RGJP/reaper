@@ -56,6 +56,9 @@ const HOLD = { seize: 0.26, walk: 3.0, gap: 0.35, ko: 0.85, hit: 0.5 };
 // dragging a body by the wrist, on his feet: walking speed; how far the dead man's chest stays from the hand that holds
 // him (his arm, pulled taut), and from his chest to his hips
 const DRAG = { walk: 2.9, reach: 0.42, back: 0.5 };
+// Always the hand first, then the chest, then the legs trailing, whichever way he walks: how fast (a second) the body is brought
+// round behind him when it is not, at most so many radians a second; how fast he is drawn in when taken hold of (m/s)
+const TRAIL = { k: 11, max: 10, draw: 5 };
 export const LADDER = { d: 0.42, gap: 0.4, speed: 1.75, fast: 2.6, slide: 5.2 }; // stand-off from the rungs, rung spacing, climb speeds, and down the rails
 const JUMP = 5.4;
 
@@ -596,14 +599,16 @@ export class Player extends Actor {
   // trails behind on his arm, swings wide round corners and comes to a stop a little after you do.
   grabBody(b) {
     const g = this.game, F = b.model.fall, up = F && F.down ? -1 : 1;
+    b.yaw = b.model.root.rotation.y; b.bodyYaw = undefined; b.deadTwist = 0; if (b.fallPlan) b.fallPlan.twist = 0; // (he lies turned by his fall: from here on that is simply the way he faces)
     const hx = Math.sin(b.yaw) * up, hz = Math.cos(b.yaw) * up; // from his hips towards his head
     const C = { x: b.pos.x + hx * DRAG.back, z: b.pos.z + hz * DRAG.back }, P = { x: b.pos.x, z: b.pos.z };
     C.px = C.x; C.pz = C.z; P.px = P.x; P.pz = P.z;
-    this.drag = { b, scuff: 0, C, P, hand: new THREE.Vector3(), swing: 0, speed: 0, dist: 0, yawWas: b.yaw };
+    this.drag = { b, scuff: 0, C, P, hand: new THREE.Vector3(), swing: 0, speed: 0, dist: 0, yawWas: b.yaw, side: 0, slack: 0, face: Math.atan2(-hx, -hz) }; // face: his back to the man, head end first
     b.dragged = true; b.deadT = Math.min(b.deadT, 2.5);
     // his rifle stays where it fell: taken off the body into the world, just as it lies
     if (b.heldObj && b.heldObj.parent) { g.scene.attach(b.heldObj); b.heldObj = null; b.gun = null; b.model.muzzle = null; }
-    b.animState.hauled = { hand: this.drag.hand, swing: 0, speed: 0, dist: 0 };
+    const d = this.drag, H = this.model.handR.getWorldPosition(d.hand); d.slack = Math.max(0, Math.hypot(C.x - H.x, C.z - H.z) - DRAG.reach); // (still out of reach: drawn in to him, not there at once)
+    b.animState.hauled = { hand: d.hand, swing: 0, speed: 0, dist: 0 };
     this.crouch = this.prone = false; this.sprinting = false; this.adsT = 0; this.reloadT = 0; this.useT = 0; this.coinAim = this.fragAim = false;
     g.audio.cloth(); g.audio.gear();
   }
@@ -619,6 +624,7 @@ export class Player extends Actor {
     const g = this.game, d = this.drag, b = d.b; this.crouch = false; // (nobody hauls a man along from a squat)
     if (b.mode !== 'dead' || !this.alive || this.riding || this.climb || this.vault || this.finisher || this.prone || this.chute || this.mode !== 'ground') { this.dropBody(); return; }
     this.sprinting = false;
+    d.slack = Math.max(0, d.slack - TRAIL.draw * dt);
     // boots and a body scraping over the ground: quiet, but not silent
     const sp = Math.hypot(this.vel.x, this.vel.z);
     if (sp > 0.4 && (d.scuff -= dt * sp) <= 0) { d.scuff = 1.6; g.campaign.noise(this.pos, 4); g.audio.drag && g.audio.drag(); }
@@ -627,21 +633,29 @@ export class Player extends Actor {
   // the slide out of it, his arm hauls the chest after the hand, and the hips follow the chest at the
   // length of his back, so he swings in behind like a dead weight rather than sliding on a rail.
   haulBody(dt) {
-    const g = this.game, d = this.drag, b = d.b, P = g.physics, H = this.model.handR.getWorldPosition(d.hand);
+    const g = this.game, d = this.drag, b = d.b, P = g.physics, H = this.model.handR.getWorldPosition(d.hand), reach = DRAG.reach + d.slack;
     const y = b.pos.y + 0.3, fr = Math.exp(-dt * 8);
     for (const p of [d.C, d.P]) {
       const vx = (p.x - p.px) * fr, vz = (p.z - p.pz) * fr;
       p.px = p.x; p.pz = p.z; p.x += vx; p.z += vz;
     }
     let dx = d.C.x - H.x, dz = d.C.z - H.z, l = Math.hypot(dx, dz) || 1e-4;
-    if (l > DRAG.reach) { d.C.x = H.x + dx / l * DRAG.reach; d.C.z = H.z + dz / l * DRAG.reach; }
+    if (l > reach) { d.C.x = H.x + dx / l * reach; d.C.z = H.z + dz / l * reach; }
     const wall = (p) => { // a point that would go into a wall slides along it, or stays put
       if (!P.blockedAt(p.x, p.z, y, 0.2)) return;
       if (!P.blockedAt(p.x, p.pz, y, 0.2)) p.z = p.pz; else if (!P.blockedAt(p.px, p.z, y, 0.2)) p.x = p.px; else { p.x = p.px; p.z = p.pz; }
     };
     wall(d.C);
     dx = d.C.x - H.x; dz = d.C.z - H.z; l = Math.hypot(dx, dz) || 1e-4;
-    if (l > DRAG.reach + 0.8) { d.C.x = H.x + dx / l * 0.3; d.C.z = H.z + dz / l * 0.3; d.C.px = d.C.x; d.C.pz = d.C.z; } // snagged: pulled round it
+    if (l > reach + 0.8) { d.C.x = H.x + dx / l * 0.3; d.C.z = H.z + dz / l * 0.3; d.C.px = d.C.x; d.C.pz = d.C.z; } // snagged: pulled round it
+    // Behind him, always: walked back over, he would lie there with his legs pushed along in front. The chest is brought round to
+    // the back of the hand, and the hips round the chest, quickly but never in one jump; the other way about if a wall stops them.
+    const fx = -Math.sin(this.bodyYaw), fz = -Math.cos(this.bodyYaw), k = 1 - Math.exp(-TRAIL.k * dt), move = (p, x, z) => { if (P.blockedAt(x, z, y, 0.2) && !P.blockedAt(p.x, p.z, y, 0.2)) return false; p.px += x - p.x; p.pz += z - p.z; p.x = x; p.z = z; return true; };
+    if (!d.slack) move(d.C, d.C.x + (H.x - fx * DRAG.reach - d.C.x) * k, d.C.z + (H.z - fz * DRAG.reach - d.C.z) * k);
+    const now = Math.atan2(d.P.x - d.C.x, d.P.z - d.C.z), off = angleWrap(Math.atan2(-fx, -fz) - now), a = Math.abs(off);
+    if (a < 1.5) d.side = 0; else if (!d.side) d.side = a > 2.7 ? -1 : Math.sign(off);
+    const t = now + (d.side || Math.sign(off)) * Math.min(a * k, TRAIL.max * dt);
+    if (!move(d.P, d.C.x + Math.sin(t) * DRAG.back, d.C.z + Math.cos(t) * DRAG.back) && d.side) d.side = -d.side;
     dx = d.P.x - d.C.x; dz = d.P.z - d.C.z; l = Math.hypot(dx, dz) || 1e-4;
     d.P.x = d.C.x + dx / l * DRAG.back; d.P.z = d.C.z + dz / l * DRAG.back;
     wall(d.P);
@@ -662,7 +676,7 @@ export class Player extends Actor {
     // his arm, pulled taut, is only so long: if his shoulder has been left further behind than that (the
     // chest point is not quite his shoulder, and his limbs settle after it), he comes along the rest of the way
     b.model.root.updateMatrixWorld(true);
-    const sh = b.model.sh[1].getWorldPosition(_ro), dy = Math.min(Math.abs(H.y - sh.y), 0.45), ex = Math.hypot(H.x - sh.x, H.z - sh.z) - Math.sqrt(0.5 * 0.5 - dy * dy);
+    const sh = b.model.sh[1].getWorldPosition(_ro), dy = Math.min(Math.abs(H.y - sh.y), 0.45), ex = Math.hypot(H.x - sh.x, H.z - sh.z) - Math.sqrt(0.5 * 0.5 - dy * dy) - d.slack;
     if (ex > 0.01) {
       const l = Math.hypot(H.x - sh.x, H.z - sh.z), mx = (H.x - sh.x) / l * ex, mz = (H.z - sh.z) / l * ex;
       for (const q of [d.C, d.P]) { q.x += mx; q.z += mz; q.px += mx; q.pz += mz; }
@@ -1155,7 +1169,9 @@ export class Player extends Actor {
       this.bodyYaw = this.chute === 'open' ? this.chuteYaw : dampAngle(was, this.yaw, 5, dt);
       this.bank = this.chute === 'open' ? this.chuteBank : damp(this.bank, 0, 5, dt); this.model.body.rotation.z = this.bank; if (this.chute === 'open') this.model.body.rotation.x = this.chutePitch; return; // (he hangs from it: as far over as it is)
     }
-    if (fighting || ((this.reloadT > 0 || this.useT > 0 || this.lean) && !away)) this.bodyYaw = dampAngle(was, this.yaw, snap ? 60 : 18, dt);
+    if (this.drag) { // his back to the man he pulls, whichever way the view points
+      const d = this.drag; if (hs > 0.6) d.face = Math.atan2(-this.vel.x, -this.vel.z); this.bodyYaw = dampAngle(was, d.face, 9, dt);
+    } else if (fighting || ((this.reloadT > 0 || this.useT > 0 || this.lean) && !away)) this.bodyYaw = dampAngle(was, this.yaw, snap ? 60 : 18, dt);
     else if (this.hostage) this.bodyYaw = this.hostage.ko < 0 ? dampAngle(was, this.yaw, 7, dt) : was; // (the man goes ahead of him, wherever he looks; pulled back, both go backwards)
     else if (this.rest && this.rest.sat) this.bodyYaw = dampAngle(was, this.yaw, 14, dt); // (sat square on the log, facing the fire)
     else if ((this.under || this.animState.rim || (this.task && (this.task.kind === 'case' || this.task.kind === 'fence'))) && this.game.time - (this.workAt ?? -9) < 0.1) this.bodyYaw = dampAngle(was, this.workYaw, 6, dt);
