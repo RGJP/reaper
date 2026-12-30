@@ -307,7 +307,7 @@ export class Player extends Actor {
     const g = this.game, W = g.world, P = g.physics; this.box.off(true); g.wire.stop(this);
     if (this.riding) { const b = this.ride; if (b.heli && !b.landed) this.bail(); else this.dismount(); }
     if (this.drag) this.dropBody(); this.letGo(); g.recon.recall(); endSwim(this); if (this.canopy) this.canopy.drop = undefined;
-    this.finisher = this.climb = this.vault = this.rest = this.task = null; this.coinAim = this.fragAim = false; this.reloadT = this.useT = this.adsT = this.touchT = 0;
+    this.finisher = this.climb = this.vault = this.rest = this.task = null; this.coinAim = this.fragAim = false; this.reloadT = this.useT = this.adsT = this.touchT = this.tipBack = this.tipLand = 0; this.nosing = false;
     // (a roof will do to land on; not a tree, a rock or the top of a wall: then it is the open ground right beside it)
     const c = P.blockedAt(x, z, W.floorAt(x, z), 0.4); if (c && (c.type !== 'box' || Math.min(c.maxX - c.minX, c.maxZ - c.minZ) < 1.5)) ({ x, z } = g.campaign.openGround({ x, z }));
     // onto the very spot, to the metre: where he asked to be is where the map shows him, and where he lands
@@ -342,21 +342,22 @@ export class Player extends Actor {
       if (!rip && !(this.ripT > 0)) g.hud.prompt(`<b>Space</b> Open parachute &nbsp; <b>${Math.round(alt)}</b> m`, true);
     } else {
       // canopy: always gliding ahead. A/D pull a toggle: it banks round, and the view comes round with it. W noses it over: height
-      // traded for speed, well ahead and steeply down with it, levelled out in time by itself near the ground. S hauls both toggles down: it
+      // traded for speed, well ahead and steeply down with it. S hauls both toggles down: it
       // all but stops in the air, and sinks slowly
       // Pushed all the way (the W key, or the thumb out to the ring) he stands it on its nose: nearly straight down, and the view goes over with it
-      this.chuteT += dt; const nose = f > 0 && k('KeyW') && (!g.touch || g.touch.push > 0.8);
+      // Either dive holds its angle and its speed all the way to the ground (the user's rule): nothing levels it out but letting go
+      this.chuteT += dt; const nose = this.nosing = f > 0 && k('KeyW') && (!g.touch || g.touch.push > (this.nosing ? 0.6 : 0.8)); // (once over, a thumb slipping back a little does not change it)
       const o = Math.min(1, this.chuteT / 1.4), over = this.pos.y - Math.max(P.groundAt(this.pos.x, this.pos.z, this.pos.y + 0.5), W.waterLevel(this.pos.x, this.pos.z));
       { const w = s * 0.95 * dt * o; this.chuteYaw -= w; this.yaw -= w; } const br = f < 0 ? 1 : 0; this.toggles = [Math.max(br, s < 0 ? 0.75 : 0), Math.max(br, s > 0 ? 0.75 : 0)];
       const fx = -Math.sin(this.chuteYaw), fz = -Math.cos(this.chuteYaw);
-      const run = nose ? 28 - 10 * clamp((over - 12) / 40, 0, 1) : f > 0 ? 28 : f < 0 ? 3 : 15, sink = nose ? Math.min(40, 4 + Math.max(0, over - 3) * 0.6) : f > 0 ? Math.min(20, 4 + Math.max(0, over - 3) * 0.7) : f < 0 ? 1.8 : 5 + Math.abs(s) * 1.5 + (this.dropTo && !s ? 4 * clamp((over - 70) / 40, 0, 1) : 0); // (left alone, quicker down through the first of it)
+      const run = nose ? 18 : f > 0 ? 28 : f < 0 ? 3 : 15, sink = nose ? 40 : f > 0 ? 20 : f < 0 ? 1.8 : 5 + Math.abs(s) * 1.5 + (this.dropTo && !s ? 4 * clamp((over - 70) / 40, 0, 1) : 0); // (left alone, quicker down through the first of it)
       // dropped from the map he comes down on his spot by himself, braking too, until he pushes ahead or turns to fly it himself
       if (this.dropTo && (f > 0 || s && !f)) { if ((this.turnT += dt) > (f > 0 ? 0.12 : 0.7)) this.dropTo = null; } else this.turnT = 0;
       const T = this.dropTo; if (T) { const ox = T.x - this.pos.x, oz = T.z - this.pos.z, away = Math.hypot(ox, oz), left = over > 90 ? 18 + (over - 90) / 9 : Math.max(0.35, over / 5), v = Math.min(15, away / left) * (f < 0 ? 0.35 : 1) / (away || 1); toward(ox * v, oz * v, 12); if (away > 6 && !s) this.chuteYaw = dampAngle(this.chuteYaw, Math.atan2(-ox, -oz), 1.5, dt); }
       else toward(fx * run, fz * run, (f < 0 ? 6 : 2) + (f > 0 ? 9 : 12) * o * o);
       this.vel.y += clamp(-sink - this.vel.y, -(nose ? 30 : 18) * dt, 32 * dt * o); // the opening shock, then a steady descent
-      this.chutePitch = damp(this.chutePitch, nose ? -1.2 * clamp((sink - 4) / 26, 0, 1) : f > 0 ? -0.66 * clamp((sink - 4) / 14, 0, 1) : f < 0 ? 0.24 * clamp(Math.hypot(this.vel.x, this.vel.z, this.vel.y + 1.8) / 6, 0.3, 1) : 0, 4, dt);
-      { const was = this.tipped || 0; this.tipped = damp(was, nose ? -0.62 * clamp((sink - 4) / 26, 0, 1) : 0, 2.6, dt); this.pitch += this.tipped - was; } // (the view, by as much as it is given back when he pulls out)
+      this.chutePitch = damp(this.chutePitch, nose ? -1.2 : f > 0 ? -0.66 : f < 0 ? 0.24 * clamp(Math.hypot(this.vel.x, this.vel.z, this.vel.y + 1.8) / 6, 0.3, 1) : 0, 4, dt);
+      { const was = this.tipped || 0; this.tipped = damp(was, nose ? -0.62 : 0, 2.6, dt); this.pitch += this.tipped - was; } // (the view, by as much as it is given back when he pulls out)
       this.chuteBank = damp(this.chuteBank, -s * 0.38, 3, dt);
       g.hud.prompt(null); // (flying it needs no telling)
     }
@@ -369,7 +370,7 @@ export class Player extends Actor {
       if (this.chute === 'fall') { if (vy < -15 && !wet) this.takeRaw(Math.round((-vy - 15) * 7), 'fall'); }
       else this.dropCanopy();
       g.audio.land(); this.landT = Math.min(0.45, -vy * 0.04); this.dip = Math.min(0.28, -vy * 0.03);
-      this.pitch -= this.tipped || 0; this.tipped = 0; this.chute = null; g.audio.setWind(0); g.hud.prompt(null);
+      this.tipBack = this.tipped || 0; this.tipLand = this.chute === 'open' ? this.chutePitch : 0; this.tipped = 0; this.nosing = false; this.chute = null; // (out of a dive he swings upright, and the view with him: stepped back in update) g.audio.setWind(0); g.hud.prompt(null);
       this.touchT = wet ? 0 : 1; this.vel.x = this.vel.z = 0; // down into a crouch to take the landing: a second before anything else
     }
   }
@@ -1032,6 +1033,7 @@ export class Player extends Actor {
     if (sprint && (this.crouch || this.prone)) this.crouch = this.prone = false;
     this.sprinting = sprint; this.away = sprint && !forward; if (this.away) this.upTill = -9; // (his back to the view: the rifle comes down)
     this.landT = Math.max(0, this.landT - dt); this.knifeT = Math.max(0, this.knifeT - dt); this.touchT = Math.max(0, (this.touchT || 0) - dt);
+    if (this.tipBack) { const w = this.tipBack; this.tipBack = Math.abs(w) < 0.002 ? 0 : damp(w, 0, 7, dt); this.pitch -= w - this.tipBack; } if (this.tipLand) this.tipLand = Math.abs(this.tipLand) < 0.002 ? 0 : damp(this.tipLand, 0, 11, dt);
   }
 
   // In the water over his waist.
@@ -1146,7 +1148,7 @@ export class Player extends Actor {
     const was = this.bodyYaw, hs = Math.hypot(this.vel.x, this.vel.z);
     if (this.mode !== 'ground') { this.bodyYaw = this.yaw; return; }
     // on foot: nothing of a seat or a saddle is left on him, however he got off (a wreck, a bail-out, dying)
-    if (!this.riding) { this.animState.seat = null; this.animState.riding = false; this.model.body.rotation.x = this.tilt || 0; this.model.body.rotation.y = 0; }
+    if (!this.riding) { this.animState.seat = null; this.animState.riding = false; this.model.body.rotation.x = (this.tilt || 0) + (this.tipLand || 0); this.model.body.rotation.y = 0; }
     if (this.chute === 'lift') { this.animState.riding = true; this.animState.seat = 'bench'; this.bodyYaw = this.ship.out; this.bank = 0; this.model.body.rotation.x = this.model.body.rotation.z = 0; return; }
     if (this.chute) {
       this.bodyYaw = this.chute === 'open' ? this.chuteYaw : dampAngle(was, this.yaw, 5, dt);

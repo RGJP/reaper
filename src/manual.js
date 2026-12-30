@@ -106,7 +106,7 @@ const MANUAL = [
     ['climb ladders and towers', 'Walk into the ladder'],
     ['airdrop almost anywhere, even onto a roof, when you are not in a fight: a helicopter flies you in and you jump', 'Hold a spot on the map 1 s'],
     ['let the parachute bring you down right on the spot you chose, or steer and brake yourself', 'Left thumb', 'A D · S'],
-    ['nosedive under the parachute. Let go and it levels out, and near the ground it does so by itself', 'Push all the way up', 'Hold W'],
+    ['nosedive under the parachute. It holds the same angle all the way to the ground, and levels out only when you let go', 'Push all the way up', 'Hold W'],
     ['call for a motorbike, a 4x4, a boat or a helicopter', '⋯', 'B · P · O · H'],
     ['drive any parked 4x4 at a base, a village or a friendly camp', 'USE', 'E'],
     ['run enemies over'],
