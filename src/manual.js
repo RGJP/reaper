@@ -113,7 +113,7 @@ const MANUAL = [
     ['watch for enemy patrol boats round the island, two men in each'],
     ['take a patrol boat once its crew is gone: swim up to it', 'USE', 'E'],
     ['swim safely past sea mines. A boat sets them off'],
-    ['meet a shark in deep water. One that only passes by is curious; one that comes back in fast, tight rings means it. Shoot it with the pistol, swim aside as it comes, or go up: none of them touches you near the surface'],
+    ['meet a shark in deep water. The first pass is a look at you; when it comes back in fast, tight rings it means it. Stay close beside one and it turns on you. Shoot it with the pistol, swim aside as it comes, or go up: none of them touches you near the surface'],
     ['step out of a boat straight onto a landing', 'USE', 'E'],
     ['reach the oil rigs by boat or by swimming, then climb a ladder from one of seven landings. There is no airdrop there until you hold them'],
     ['board the supply ship by boat or by swimming: two ladders go up her stern. The charges in her engine room run on one clock of 45 seconds, so know your way out before you set the last one'],
