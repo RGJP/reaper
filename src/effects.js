@@ -206,8 +206,11 @@ export class Effects {
     this.pools.count = L.length; this.pools.instanceMatrix.needsUpdate = true; this.poolTile.needsUpdate = true;
   }
   beginStreaks() { this.sn = 0; }
+  // How much of a chip, a spark or a wisp of dust is shown: none of it right in front of the eyes, where it would only cover the view
+  clearOf(p) { const d = this.eye ? p.distanceToSquared(this.eye) : 9; return d > 3.24 ? 1 : d < 0.81 ? 0 : (Math.sqrt(d) - 0.9) / 0.9; }
   streak(a, b, hot = false) {
     if (this.sn >= this.streaks.length) return;
+    if (this.eye) { _d.copy(b).sub(a); const t = Math.max(0, Math.min(1, _sv.copy(this.eye).sub(a).dot(_d) / (_d.lengthSq() || 1))); if (_sv.copy(a).addScaledVector(_d, t).distanceToSquared(this.eye) < 0.8) return; } // (one that comes at his face)
     const m = this.streaks[this.sn++];
     _d.copy(b).sub(a); const l = _d.length(); if (l < 1e-3) { m.visible = false; return; }
     m.position.copy(a); m.quaternion.setFromUnitVectors(Z, _d.divideScalar(l));
@@ -421,7 +424,7 @@ export class Effects {
       if (p.life <= 0) continue;
       p.vel.y -= (p.grav ?? 14) * dt;
       p.pos.addScaledVector(p.vel, dt);
-      const s = p.size * (p.life / p.max);
+      const s = p.size * (p.life / p.max) * this.clearOf(p.pos); if (s <= 0) continue;
       this.bits.setMatrixAt(n, _m.makeScale(s, s, s).setPosition(p.pos));
       this.bits.setColorAt(n, p.color);
       n++;
@@ -442,7 +445,7 @@ export class Effects {
         const t = 1 - s.life / s.max, j = i * 4, dim = s.fire ? 1 - t * 0.7 : (this.light ?? 1);
         A[j] = s.pos.x; A[j + 1] = s.pos.y; A[j + 2] = s.pos.z; A[j + 3] = s.size * (1 + (s.grow - 1) * Math.sqrt(t)) * 1.3;
         D[j] = s.roll; D[j + 1] = t * (s.roll - 0.5) * 1.5;
-        B[j] = s.color.r * dim; B[j + 1] = s.color.g * dim * (s.fire ? 1 - t * 0.4 : 1); B[j + 2] = s.color.b * dim; B[j + 3] = s.alpha * Math.min(1, t * 12) * (s.hold ? 1 - t * t : (1 - t) ** 1.2); // (hold: thick until near its end)
+        B[j] = s.color.r * dim; B[j + 1] = s.color.g * dim * (s.fire ? 1 - t * 0.4 : 1); B[j + 2] = s.color.b * dim; B[j + 3] = s.alpha * Math.min(1, t * 12) * (s.hold ? 1 - t * t : (1 - t) ** 1.2) * (s.size < 0.6 ? this.clearOf(s.pos) : 1); // (hold: thick until near its end)
       });
       this.softA.needsUpdate = this.softB.needsUpdate = this.softC.needsUpdate = true; this.puffs.geometry.instanceCount = live.length;
     }
@@ -453,7 +456,7 @@ export class Effects {
     for (const p of this.sparks) {
       if (p.life <= 0 || (p.life -= dt) <= 0) continue;
       p.vel.y -= 9 * dt; p.pos.addScaledVector(p.vel, dt);
-      const s = p.size * (0.4 + 0.6 * p.life / p.max);
+      const s = p.size * (0.4 + 0.6 * p.life / p.max) * this.clearOf(p.pos); if (s <= 0) continue;
       _q.setFromUnitVectors(Z, _sv.copy(p.vel).normalize());
       this.sparkMesh.setMatrixAt(k++, _m.compose(p.pos, _q, _ss.set(s, s, s * (0.6 + p.vel.length() * 0.08))));
     }

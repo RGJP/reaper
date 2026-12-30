@@ -369,7 +369,7 @@ function flyRound(game, r, dt) {
     res.killed = res.killed || h.killed;
     res.hits.push({ actor: hitA, damage: dmg, head, shield: h.shield, killed: h.killed, point });
     if (mine && shooter.onRoundHit) shooter.onRoundHit(hitA, dmg, head, h, travelled);
-    if (seen) game.effects.burst(point, null, h.shield ? 0x8a8a84 : 0xa33a30, 8);
+    if (seen && !(hitA.isPlayer && hitA.fp)) game.effects.burst(point, null, h.shield ? 0x8a8a84 : 0xa33a30, 8);
   } else if (env) {
     const c = env.c;
     const col = !c ? 0x8a6a45 : c.kind === 'tree' ? 0x7a5230 : 0x857f76;
