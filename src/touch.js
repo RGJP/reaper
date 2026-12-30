@@ -295,9 +295,9 @@ export class TouchControls {
       const n = g.settings[g.gainKey] || 0; if (n !== this.gainAt) { this.gainAt = n; this.el.querySelector('.t-gain').textContent = `GAIN ${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n)}`; this.btn.gdn.classList.toggle('end', n <= -5); this.btn.gup.classList.toggle('end', n >= 5); }
     }
     if (g.recon.drone.on) { const gn = g.recon.empAt, near = !!gn && gn.poi.power !== false; if (near !== this.empOn) { this.empOn = near; this.btn.emp.classList.toggle('off', !near); } }
-    if (g.recon.drone.on) { const a = g.air.button(), b = this.btn.air, sig = a.text + a.off + a.k.toFixed(2); if (sig !== this.airSig) { this.airSig = sig; b.classList.toggle('off', a.off); b.style.setProperty('--k', `${a.k * 360}deg`); b.querySelector('span').textContent = a.text; } }
-    if (g.recon.drone.on) { const a = g.raid.button(), b = this.btn.raid, sig = a.text + a.off + a.k.toFixed(2); if (sig !== this.raidSig) { this.raidSig = sig; b.classList.toggle('off', a.off); b.style.setProperty('--k', `${a.k * 360}deg`); b.querySelector('span').textContent = a.text; } }
-    if (g.recon.drone.on) { const k = Math.min(1, (g.recon.boomK || 0) / BOOM), sig = k.toFixed(2); if (sig !== this.boomSig) { this.boomSig = sig; this.btn.boom.style.setProperty('--k', `${k * 360}deg`); this.btn.boom.querySelector('span').textContent = k > 0 ? 'HOLD' : 'EXPLODE'; } }
+    if (g.recon.drone.on) { const a = g.air.button(), b = this.btn.air, sig = a.text + a.off + a.k.toFixed(2); if (sig !== this.airSig) { this.airSig = sig; b.classList.toggle('off', a.off); b.style.setProperty('--k', `${a.k * 100}%`); b.querySelector('span').textContent = a.text; } }
+    if (g.recon.drone.on) { const a = g.raid.button(), b = this.btn.raid, sig = a.text + a.off + a.k.toFixed(2); if (sig !== this.raidSig) { this.raidSig = sig; b.classList.toggle('off', a.off); b.style.setProperty('--k', `${a.k * 100}%`); b.querySelector('span').textContent = a.text; } }
+    if (g.recon.drone.on) { const k = Math.min(1, (g.recon.boomK || 0) / BOOM), sig = k.toFixed(2); if (sig !== this.boomSig) { this.boomSig = sig; this.btn.boom.style.setProperty('--k', `${k * 100}%`); this.btn.boom.querySelector('span').textContent = k > 0 ? 'HOLD' : 'EXPLODE'; } }
     if (ctx !== this.ctx) {
       this.ctx = ctx; this.el.className = ctx;
       // the same button drags a man off alive, knocks him out, or drags a body: it says which

@@ -418,8 +418,6 @@ html.touch #app { touch-action: none; }
 #touch .t-crouch { right: calc(98px + var(--sr)); bottom: 18px; }
 #touch .t-use { right: calc(172px + var(--sr)); bottom: 18px; --o: 0.4; }
 #touch .t-knife, #touch .t-grab, #touch .t-cut { right: calc(184px + var(--sr)); bottom: 162px; display: none; --bc: rgba(236, 238, 232, 0.52); }
-/* flying the drone: recall takes the fire button's place, clear of the feed's read-outs */
-#touch .t-recall { right: calc(24px + var(--sr)); bottom: 92px; width: 80px; height: 80px; display: none; }
 #touch.aiming .t-aim, #touch.low .t-crouch, #touch.prone .t-crouch { background: rgba(236, 238, 232, 0.17); --bc: rgba(236, 238, 232, 0.6); color: #fff; }
 #touch.prone .t-crouch svg { transform: translateY(2px); }
 #touch.can-use .t-use, #touch.ride .t-use { --o: 1; --bc: rgba(236, 238, 232, 0.52); }
@@ -444,19 +442,20 @@ html.touch #app { touch-action: none; }
 #touch .t-ambush span { font-size: 11px; letter-spacing: 1.1px; }
 #touch.drone.has-mate:not(.away) .t-ambush { display: flex; } #touch.amb-go .t-ambush, #touch.amb-hot .t-ambush { --o: 0.5; }
 #touch.on-target .t-mark { --o: 1; background: rgba(236, 238, 232, 0.18); --bc: rgba(236, 238, 232, 0.6); color: #fff; }
-/* flying the drone: air support, held for two seconds, a ring closing round it meanwhile */
-#touch .t-air { right: calc(114px + var(--sr)); bottom: 162px; width: 86px; height: 86px; display: none; --bc: rgba(255, 120, 100, 0.75); color: #fff; }
-#touch .t-air span { width: 70px; text-align: center; font-size: 11.5px; line-height: 1.25; letter-spacing: 1.2px; }
-#touch .t-air::before, #touch .t-raid::before, #touch .t-boom::before { content: ''; position: absolute; inset: -6px; border-radius: 50%; background: conic-gradient(var(--ring, #ff3a22) var(--k, 0deg), transparent 0); -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); mask: radial-gradient(closest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); }
-#touch.drone:not(.away) .tb.t-air { display: flex; } #touch .t-air.off { --o: 0.45; --bc: rgba(255, 120, 100, 0.34); color: rgba(255, 255, 255, 0.45); }
-/* three of BANDIT's men, the same way */
-#touch .t-raid { right: calc(190px + var(--sr)); bottom: 82px; width: 76px; height: 76px; display: none; --bc: rgba(120, 214, 150, 0.8); --ring: #5fe08c; color: #fff; } #touch .t-raid span { width: 66px; text-align: center; font-size: 11px; line-height: 1.2; letter-spacing: 1px; }
-#touch.drone:not(.away) .tb.t-raid { display: flex; } #touch .t-raid.off { --o: 0.45; --bc: rgba(120, 214, 150, 0.34); color: rgba(255, 255, 255, 0.45); } #touch .t-raid.dn:not(.off) { background: rgba(38, 120, 66, 0.55); --bc: #8fe8ac; }
-/* and itself: held for half a second, set off as a charge, or a pulse that stops a generator (lit when one is in reach) */
-#touch .t-boom { right: calc(112px + var(--sr)); bottom: 84px; width: 68px; height: 68px; display: none; background: rgba(196, 34, 22, 0.6); --bc: rgba(255, 150, 134, 0.85); color: #fff; } #touch .t-boom span { font-size: 10.5px; letter-spacing: 0.7px; font-weight: 700; } #touch .t-boom { --ring: #fff; } #touch .t-boom.dn { background: rgba(226, 48, 30, 0.85); --bc: rgba(255, 255, 255, 0.5); }
-#touch .t-emp { right: calc(212px + var(--sr)); bottom: 172px; width: 66px; height: 66px; display: none; background: rgba(40, 120, 190, 0.6); --bc: rgba(160, 216, 255, 0.9); color: #fff; } #touch .t-emp span { font-size: 13px; letter-spacing: 1.2px; font-weight: 700; } #touch .t-emp.off { --o: 0.5; background: rgba(12, 15, 14, 0.3); --bc: rgba(160, 216, 255, 0.4); }
-#touch.drone:not(.away) .tb.t-boom, #touch.drone:not(.away) .tb.t-emp { display: flex; }
-#touch .t-air.dn:not(.off) { background: rgba(196, 34, 22, 0.55); --bc: #ff8a78; }
+/* flying the drone: its five orders in a row under the compass, so the whole right side is free for the thumb that turns the view.
+   Each reaches a little further than it looks (::after). The row is centred, or as far right as the buttons by the minimap let it. */
+#touch .t-emp, #touch .t-air, #touch .t-raid, #touch .t-boom, #touch .t-recall { --w: min(89px, (100vw - 268px - var(--sl) - var(--sr)) / 5); --gap: 10px; right: calc(max(50vw - 2.5 * var(--w) - 2 * var(--gap), 216px + var(--sr)) + var(--n) * (var(--w) + var(--gap)));
+  top: 40px; bottom: auto; width: var(--w); height: 26px; border-radius: 3px; display: none; overflow: visible; color: #fff; box-shadow: inset 0 0 0 1.5px var(--bc); }
+#touch .t-emp { --n: 4; background: rgba(24, 66, 96, 0.5); --bc: rgba(104, 176, 222, 0.9); } #touch .t-air { --n: 3; background: rgba(104, 26, 30, 0.55); --bc: rgba(222, 92, 96, 0.9); --fill: rgba(255, 58, 34, 0.75); }
+#touch .t-raid { --n: 2; background: rgba(18, 76, 48, 0.55); --bc: rgba(72, 160, 108, 0.9); --fill: rgba(70, 190, 110, 0.75); } #touch .t-boom { --n: 1; background: rgba(150, 26, 30, 0.72); --bc: rgba(226, 74, 78, 0.95); --fill: rgba(255, 90, 70, 0.9); }
+#touch .t-recall { --n: 0; background: rgba(66, 60, 52, 0.6); --bc: rgba(140, 130, 116, 0.85); }
+#touch :is(.t-emp, .t-air, .t-raid, .t-boom, .t-recall) span { position: relative; font-size: 11.5px; font-weight: 700; letter-spacing: 0.3px; line-height: 1; white-space: nowrap; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7); }
+#touch :is(.t-emp, .t-air, .t-raid, .t-boom, .t-recall)::after { content: ''; position: absolute; inset: -9px -5px -12px; }
+#touch :is(.t-air, .t-raid, .t-boom)::before { content: ''; position: absolute; inset: 1.5px; border-radius: 2px; background: linear-gradient(90deg, var(--fill) var(--k, 0%), transparent 0); } /* (held: it fills up) */
+#touch.drone:not(.away) .tb:is(.t-emp, .t-air, .t-raid, .t-boom, .t-recall) { display: flex; }
+#touch :is(.t-emp, .t-air, .t-raid).off { background: rgba(12, 15, 14, 0.4); color: rgba(255, 255, 255, 0.5); } #touch .t-emp.off { --bc: rgba(104, 176, 222, 0.45); } #touch .t-air.off { --bc: rgba(222, 92, 96, 0.45); } #touch .t-raid.off { --bc: rgba(72, 160, 108, 0.45); }
+#touch :is(.t-emp, .t-air, .t-raid, .t-boom, .t-recall).dn:not(.off) { --bc: #fff; }
+html.touch #hud.dronecam #toasts { top: 74px; } html.touch #hud.dronecam #fires { top: 114px; } /* (messages under the row) */
 .droneui .air { position: absolute; left: 50%; top: 50%; margin: 50px 0 0 -160px; width: 320px; text-align: center; display: none; } .droneui .air b { display: none; width: 150px; height: 4px; margin: 5px auto 0; background: rgba(0, 0, 0, 0.5); }
 .droneui .air.on b { display: block; } .droneui .air b i { display: block; height: 100%; background: #ff3a22; } .droneui .air.on span { color: #ffb0a4; }
 #toasts { width: max-content; max-width: 84vw; } /* (a radio call on one line) */
@@ -483,8 +482,8 @@ html.touch #app { touch-action: none; }
 #touch.boxed .t-reload { visibility: hidden; } /* both hands are holding the crate */
 #touch.swim:not(.armed) .t-fire, #touch.swim:not(.armed) .t-aim, #touch.swim:not(.armed) .t-reload, #touch.swim:not(.can-use) .t-use { visibility: hidden; }
 #touch.drone .tb { display: none; }
-#touch.drone .t-jump, #touch.drone .t-crouch, #touch.drone .t-recall { display: flex; }
-#touch.away .t-jump, #touch.away .t-crouch, #touch.away .t-recall { display: none; } /* it flies itself: going up, coming home, being packed away */
+#touch.drone .t-jump, #touch.drone .t-crouch { display: flex; }
+#touch.away .t-jump, #touch.away .t-crouch { display: none; } /* it flies itself: going up, coming home, being packed away */
 #touch.away .t-stick { visibility: hidden; }
 #touch.map .tb, #touch.map .t-stick { display: none; }
 /* the stick: resting faintly bottom left, then wherever the left thumb lands */
