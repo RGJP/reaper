@@ -606,7 +606,7 @@ class Game {
   // How bright the picture is drawn, and on top of that the gain he has dialled in himself: G- and G+, five steps either
   // way, kept apart for night vision and thermal. (A tap is a step; held, it runs on.)
   get gainKey() { return this.nvg ? 'gainNv' : 'gainTh'; }
-  get gain() { return 1.27 ** (this.optic && this.optic !== 'off' ? this.settings[this.gainKey] || 0 : 0); }
+  get gain() { return 1.27 ** (this.optic && this.optic !== 'off' && !(this.stage && this.stage.on) ? this.settings[this.gainKey] || 0 : 0); }
   opticLight() {
     const th = this.optic === 'thermal', n = this.darkNow ?? 0; RIME.value = th ? 1 : 0; COLD.value = th ? 1 - 0.28 / (1 - 0.72 * (this.thSnow || 0)) : 0;
     const k = (this.nvg ? 7 * this.nvGain : th ? (0.5 * 6.8 ** n) ** (1 - (this.thIn || 0)) * (2.4 * 6.25 ** n) ** (this.thIn || 0) * (1 - 0.72 * (this.thSnow || 0) * (1 - (this.thIn || 0))) : 1) * this.gain; AMP.value = SHARED ? k : 1; this.renderer.toneMappingExposure = (this.exposure || 1) * (SHARED ? 1 : k);

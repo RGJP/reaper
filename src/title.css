@@ -28,6 +28,8 @@
 #loading .row b { font-weight: 600; font-size: 15px; color: var(--bone); font-variant-numeric: tabular-nums; white-space: nowrap; }
 #loading .track { height: 2px; background: rgba(233, 232, 226, 0.16); overflow: hidden; }
 #loading .track i { display: block; height: 100%; background: var(--bone); transform: scaleX(0); transform-origin: left; transition: transform 1.6s cubic-bezier(0.2, 0.7, 0.2, 1); will-change: transform; }
+/* the start screen and its picture are seen through night vision: darker towards the rim of the tubes */
+#loading .shade::after, #menu .shade::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse 74% 92% at 56% 52%, rgba(3, 5, 7, 0) 52%, rgba(3, 5, 7, 0.62) 100%); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* ---- the start screen ---- */

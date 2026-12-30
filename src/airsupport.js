@@ -1,12 +1,12 @@
 // Air support: heavy mortars, called in through the drone's camera. A red ring lies on the ground wherever its crosshair points;
 // the button held for two seconds sends the request for that spot. Reaper 1 makes the call for fire over the radio, BANDIT (the
-// friendly forces' mortars on the island) reads it back and gives the time of flight, and fifteen seconds later it comes down.
+// friendly forces' mortars on the island) reads it back and gives the time of flight, and seven seconds later it comes down.
 import * as THREE from 'three';
 import { TOUCH } from './touch.js';
 import { buzz } from './haptics.js';
 
 export const BOOM = 0.5; // seconds the button is held before the drone goes off (recon.js): a touch by mistake does nothing
-const HOLD = 2, RADIUS = 26, FLIGHT = 15, FIRE = 11, SHELLS = 30, RELOAD = 10, SEE = 300, PIT = 0.75; // (PIT: how much of a charge's crater each round leaves)
+const HOLD = 2, RADIUS = 26, FLIGHT = 7, FIRE = 11, SHELLS = 30, RELOAD = 10, SEE = 300, PIT = 0.75; // (PIT: how much of a charge's crater each round leaves)
 const SAFE = RADIUS + 14;  // nearer to himself than this it is not fired
 const CLOSE = 120;         // nearer than this it is called danger close
 const ME = 'REAPER 1', BANDIT = 'BANDIT', RINGS = 10, SEGS = 48;
@@ -146,7 +146,7 @@ export class AirSupport {
     this.aimZone.show(fly && S === 'ready' && this.held && !!this.spot, k, 0.55 + 0.45 * Math.min(1, k * 5)); if (this.aimZone.m.visible) this.aimZone.lay(this.spot);
     // once it is called in, the ring is gone: it blinks out as the request is sent, and nothing marks the place from then on
     const out = S === 'call' ? 1 - this.t / 0.9 : 0; this.lockZone.show(out > 0, 1, Math.max(0, out), g.recon.camMix > 0.9); if (out > 0) this.lockZone.lay(this.target);
-    const left = Math.ceil(this.due - this.t), txt = S === 'flight' ? `Rounds inbound <b>0:${String(Math.max(0, left)).padStart(2, '0')}</b>` : S === 'fire' ? 'Rounds impacting' : '';
+    const left = Math.ceil(this.due - this.t - 0.02), txt = S === 'flight' ? `Rounds inbound <b>0:${String(Math.max(0, left)).padStart(2, '0')}</b>` : S === 'fire' ? 'Rounds impacting' : '';
     if (txt !== this.txt) { this.txt = txt; this.el.innerHTML = txt; this.el.style.display = txt ? 'block' : 'none'; }
     // under the crosshair: how far the request has got
     const sent = S === 'call' && g.time - this.sentAt < 1.6, boom = g.recon.boomK / BOOM, line = !fly ? '' : boom > 0 ? 'Setting off the drone · keep holding' : sent ? 'Request sent' : S !== 'ready' ? '' : k > 0 ? 'Requesting air support · keep holding' : g.raid.hold > 0 || g.time - g.raid.sentAt < 1.6 ? '' : this.near ? 'Air support: too close to you' : this.own ? 'Air support: friendly forces there' : !TOUCH && this.spot ? 'Hold G for air support' : '';

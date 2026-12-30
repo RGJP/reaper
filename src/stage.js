@@ -1,7 +1,7 @@
 // What is seen while nobody is playing: the start screen, and the opening that tells how the operation came to this.
 // Both are filmed on the island itself, with its own men, buildings and light: a camera, a place to stand it with a clear
 // view, and an hour of the day chosen so that the sun stands where the picture wants it.
-//  - menu(): the two operators on a rise above the site in hand, against a low sun
+//  - menu(): the two operators on a rise above the site in hand, deep in the night, seen as they see it: through night vision
 //  - the opening: a few shots of the island, one for each thing there is to know (story.js OPENING), then the menu's two men
 // Nothing here changes the campaign: the player and his teammate are set down afresh when play starts (campaign.insert).
 import * as THREE from 'three';
@@ -11,8 +11,10 @@ import { seeThrough } from './physics.js';
 
 const _a = new THREE.Vector3(), _d = new THREE.Vector3(), _c = new THREE.Vector3();
 // The look of it all: before sunrise, cold and misty, little colour, the lights still on where the enemy is.
-const COLD = { light: 0.42, night: true, exp: 1.2, si: 1.5, hi: 0.95, top: '#142433', mid: '#3a5062' }, MIST = { color: '#425868', near: 3, far: 215 }, LOOK = { sat: 0.52, gain: [0.96, 1, 1.07], vig: 0.65 };
+const COLD = { light: 0.42, night: true, exp: 1.2, si: 1.5, hi: 0.95, top: '#142433', mid: '#3a5062' }, LOOK = { sat: 0.52, gain: [0.96, 1, 1.07], vig: 0.65 };
 const GREY = { light: 0.8, exp: 1.35, si: 1.7, hi: 1.05, top: '#2c3a45', mid: '#66747e' }, HAZE = { color: '#62788a', near: 3, far: 210 };
+// The start screen's night: a low moon ahead of them to the left, along their edges, mist down on the site, its lamps on. As bright as the goggles make it.
+const NIGHT = { si: 2.2, hi: 0.55, exp: 0.82, bare: true }, DARK = { color: '#26384a', near: 3, far: 230 };
 const TAU = Math.PI * 2;
 
 export class Stage {
@@ -92,19 +94,21 @@ export class Stage {
     const g = this.g, pl = g.player, m = g.mate, s = pl.animState, h = pl.inv.find((x) => x.kind === 'weapon' && x.id === 'ar') || pl.held();
     if (!this.cast) { pl.model.root.visible = m.model.root.visible = false; return; }
     const sway = Math.sin(this.t * 0.31) * 0.5 + Math.sin(this.t * 0.173 + 1) * 0.5;
-    pl.setHeld('rifle', h); pl.vel.set(0, 0, 0); pl.look = sway * 0.3;
+    pl.setHeld('rifle', h); pl.vel.set(0, 0, 0); pl.look = this.shot && this.shot.nvg ? 0.55 + sway * 0.3 : sway * 0.3; // (by night their heads are turned, so that the goggles stand out against the ground)
     Object.assign(s, { weapon: 'rifle', ready: 0, sprint: false, prone: false, equip: 1, turn: 0, grab: 0, use: null, climb: null, vault: null, chute: null, riding: false, seat: null, drag: 0, knife: 0, land: 0, touchdown: 0, throwing: false });
     pl.crouch = false; pl.onGround = true; pl.gun.pose(-1, 9, false); pl.gun.setSuppressed(true); pl.model.root.visible = true; pl.updateModel(dt);
-    m.vel.set(0, 0, 0); m.look = Math.sin(this.t * 0.23 + 2) * 0.35; m.crouch = true; m.prone = false; m.pitchWant = 0; m.pose(dt);
+    m.vel.set(0, 0, 0); m.look = Math.sin(this.t * 0.23 + 2) * (this.shot && this.shot.nvg ? 0.2 : 0.35) + (this.shot && this.shot.nvg ? 0.95 : 0); m.crouch = true; m.prone = false; m.pitchWant = 0; m.pose(dt);
   }
 
   // ---------------- shots ----------------
   // cam(k, t) sets _c (where the camera is) and _a (what it looks at); k runs 0 to 1 over `secs`, then creeps on.
   cut(shot) {
     const g = this.g; this.on = true; this.shot = shot; this.t = 0; this.cast = false;
-    this.high = shot.high || 0; this.fov = shot.fov || 40; if (shot.start) shot.start();
+    this.high = shot.high || 0; this.fov = shot.fov || 40; g.setOptic(shot.nvg ? 'nvg' : 'off'); this.goggles(!!shot.nvg); if (shot.start) shot.start(); if (shot.nvg) { g.optic = ''; g.setOptic('nvg'); } // (again, as if just switched on: its gain goes by the hour that has now been set)
     this.film(0); g.world.cullTick = 0; g.updateAtmosphere(0, this.high);
   }
+  // both men's goggles down over their eyes, or up
+  goggles(on) { const pl = this.g.player, m = this.g.mate; pl.nodWant = pl.nodT = m.nodT = on ? 1 : 0; pl.nodNext = null; pl.updateNods(0); }
   film(dt) {
     const g = this.g, s = this.shot, c = g.camera; this.t += dt;
     s.cam(this.t / (s.secs || 20), this.t);
@@ -120,7 +124,7 @@ export class Stage {
     if (this.shot.alive) { g.campaign.lamps.update(dt); g.campaign.alarms.update(dt); }
     if (this.shot.alive) for (const b of g.bots) if (b.alive && b.mode !== 'off' && b.pos.distanceToSquared(g.camera.position) < 150 * 150) b.update(dt); // the garrison goes about its rounds
   }
-  end() { this.on = false; this.shot = null; this.cast = false; const g = this.g, m = g.mate; m.on = false; m.model.root.visible = false; m.reset(); g.camera.fov = g.settings.fov; g.camera.updateProjectionMatrix(); g.world.cullTick = 0; }
+  end() { this.goggles(false); this.g.setOptic('off'); this.on = false; this.shot = null; this.cast = false; const g = this.g, m = g.mate; m.on = false; m.model.root.visible = false; m.reset(); g.camera.fov = g.settings.fov; g.camera.updateProjectionMatrix(); g.world.cullTick = 0; }
 
   // Where the two of them stand: above Timberline Depot, where it went wrong, or whichever site has a better view of it.
   overlook() {
@@ -131,8 +135,8 @@ export class Stage {
   menuShot(TOD, WX) {
     const s = this.overlook(), fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw), rx = -fz, rz = fx;
     return {
-      fov: 34, alive: true, focus: new THREE.Vector3(s.x + fx * 12, s.y, s.z + fz * 12),
-      start: () => { this.men(s); this.light({ ...TOD.dawn, ...COLD, bare: true }, 6, s.yaw + 0.1, 0.09, WX.clear, MIST, LOOK); },
+      fov: 34, alive: true, nvg: true, focus: new THREE.Vector3(s.x + fx * 12, s.y, s.z + fz * 12),
+      start: () => { this.men(s); this.light({ ...TOD.night, ...NIGHT }, 1, s.yaw + 1.0, 0.32, WX.clear, DARK, LOOK); },
       // behind them and to the left, so they stand in the right of the picture, drifting a little
       cam: (k, t) => {
         const d = 3.6 - 0.22 * Math.sin(t * 0.06), o = -1.15 + 0.16 * Math.sin(t * 0.083);
