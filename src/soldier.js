@@ -222,7 +222,7 @@ export class Soldier extends Actor {
       else if (seen && this.state === 'suspect' && (!this.lured || this.aware > 0.6)) { this.point.copy(pl.pos); this.lured = this.glance = false; this.coin = null; }
     }
     if (this.deck) return;
-    if (spotted) this.foe = null; else this.seekFoe();
+    if (spotted) { this.foe = null; this.lostFoe = false; } else this.seekFoe();
     if (this.state !== 'combat') { this.lookForBodies(); if (this.state === 'calm') this.lookForTracks(); }
   }
   // A crate, as far as he can tell, and so not worth a look, unless he sees it move. Then he goes and stands over it. If it moves again with him

@@ -117,7 +117,7 @@ export class Raid {
     return q.three.every((o) => o.y > 0.3 && !(hid && this.watched(o.x, o.y, o.z)));
   }
   enter(p) {
-    const g = this.g, q = this.start; this.state = 'move'; this.t = 0; this.near.length = 0; this.scanT = 0; this.met = this.waiting = false; this.team.members = [...this.men]; if (!q.three.every((o) => !this.watched(o.x, o.y, o.z))) this.stand(this.ways(p) || q, p); // (the picture may have turned that way since)
+    const g = this.g, q = this.start; this.state = 'move'; this.t = 0; this.near.length = 0; this.scanT = 0; this.met = this.waiting = false; this.team.members = [...this.men]; if (!q.three.every((o) => !this.watched(o.x, o.y, o.z))) this.stand((this.start = this.ways(p) || q), p); // (the picture may have turned that way since)
     const L = this.start.three; this.men.forEach((m, i) => m.put(L[i]));
   }
   // A place to fight from: in the ring, on his side of it, with one of them in sight, and nobody at it yet

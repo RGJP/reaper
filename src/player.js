@@ -163,7 +163,7 @@ export class Player extends Actor {
   }
   // Arrive on the island: standard kit, full health.
   deploy(x, z, y, yaw) {
-    if (this.riding) this.dismount(); this.box.off(true);
+    if (this.riding) this.dismount(); this.box.off(true); this.game.wire.stop(this);
     this.pos.set(x, y, z); this.vel.set(0, 0, 0);
     this.yaw = this.bodyYaw = yaw; this.pitch = -0.05;
     if (this.chute) this.game.audio.setWind(0); this.chute = null; this.animState.limp = false; if (this.canopy) this.canopy.visible = false;
@@ -303,7 +303,7 @@ export class Player extends Actor {
   }
   // Dropped by air from the map: a helicopter flies him in, he jumps, the canopy opens over the spot, and left alone he comes down right on it.
   airdrop(x, z) {
-    const g = this.game, W = g.world, P = g.physics; this.box.off(true);
+    const g = this.game, W = g.world, P = g.physics; this.box.off(true); g.wire.stop(this);
     if (this.riding) { const b = this.ride; if (b.heli && !b.landed) this.bail(); else this.dismount(); }
     if (this.drag) this.dropBody(); this.letGo(); g.recon.recall(); endSwim(this); if (this.canopy) this.canopy.drop = undefined;
     this.finisher = this.climb = this.vault = this.rest = this.task = null; this.coinAim = this.fragAim = false; this.reloadT = this.useT = this.adsT = this.touchT = 0;
@@ -807,7 +807,7 @@ export class Player extends Actor {
     }
     if (!this.alive || this.riding) endSwim(this);
     if (!this.alive && this.box.on) this.box.off(); else if (this.alive && !this.rest && !g.hud.mapOpen) this.box.steer(input);
-    if (!this.alive) { this.letGo(); if (this.drag) this.dropBody(); this.finisher = null; this.climb = null; this.animState.climb = null; this.animState.grab = 0; this.prone = this.animState.prone = false; this.vault = null; this.model.body.rotation.x = this.model.body.rotation.z = 0; if (this.riding) this.dismount(); this.fallDead(dt); this.updateModel(dt); this.updateCanopy(dt); this.box.update(dt); this.updateCamera(dt); return; }
+    if (!this.alive) { this.letGo(); g.wire.stop(this); if (this.drag) this.dropBody(); this.finisher = null; this.climb = null; this.animState.climb = null; this.animState.grab = 0; this.prone = this.animState.prone = false; this.vault = null; this.model.body.rotation.x = this.model.body.rotation.z = 0; if (this.riding) this.dismount(); this.fallDead(dt); this.updateModel(dt); this.updateCanopy(dt); this.box.update(dt); this.updateCamera(dt); return; }
 
     // the tactical map open: the mouse moves the map instead of the view
     if (this.game.hud.mapOpen) { this.game.hud.map.steer(input); input.dx = input.dy = 0; input.mouse.l = input.mouse.r = false; input.mPressed.l = input.mPressed.r = false; }

@@ -31,7 +31,7 @@ export class WireCut {
   // between two posts, as near to where he stands as there is room
   place(c, a, b, A, at, side, p) {
     const run = c.run || [c['min' + A], c['max' + A]], len = run[1] - run[0], n = Math.max(1, Math.round(len / 3)), w = len / n, i = Math.min(n - 1, Math.max(0, Math.floor((p[a] - run[0]) / w)));
-    const was = this.open.find((o) => !o.done && o.a === a && Math.abs(o.at - at) < 0.2 && Math.abs(o.t - p[a]) < 1.5); if (was) return was; // (begun, and left)
+    const was = this.open.find((o) => !o.done && o.a === a && Math.abs(o.at - at) < 0.2 && Math.abs(o.t - p[a]) < 1.5); if (was && was.c !== c && was.t - HALF > c['min' + A] - 0.01 && was.t + HALF < c['max' + A] + 0.01) was.c = c; if (was && was.c === c) return was; // (begun, and left; the run it is in may have been cut or blown open elsewhere since)
     const lo = Math.max(run[0] + i * w + 0.1, c['min' + A] + 0.02) + HALF, hi = Math.min(run[0] + (i + 1) * w - 0.1, c['max' + A] - 0.02) - HALF; if (hi < lo) return null;
     const near = Math.min(hi, Math.max(lo, p[a])), y = p.y;
     for (const d of [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9]) {
@@ -50,15 +50,15 @@ export class WireCut {
 
   begin(pl, s) {
     const g = this.g; if (!s.N) { const fence = this.part(s); if (!fence) return false; this.open.push(s); }
-    this.job = s; s.time = 0; s.from = s.k; s.low = pl.crouch || pl.prone; this.hits = 0; g.hud.prompt(null); g.audio.velcro(); pl.useT = 0; pl.reloadT = 0; return true;
+    this.job = s; s.side = Math.sign(s.at - pl.pos[s.b]) || s.side; s.since = s.time = 0; s.from = s.k; s.low = pl.crouch || pl.prone; this.hits = 0; g.hud.prompt(null); g.audio.velcro(); pl.useT = 0; pl.reloadT = 0; return true;
   }
   stop(pl) { const s = this.job; if (!s) return; this.job = null; this.spot = null; this.t = 0; this.g.hud.progress(null); pl.task = null; if (!s.done && s.stood) pl.crouch = false; s.stood = false; }
 
   // at work: true while he is
   work(pl, dt, input) {
     const s = this.job; if (!s) return false; const g = this.g;
-    if (s.N.undone || !s.c.alive || !pl.alive) { this.stop(pl); return false; }
-    if (s.time > 0.15 && (input.mPressed.l || input.mPressed.r || ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'KeyE', 'KeyG', 'MouseMiddle', 'KeyF'].some((k) => input.hit(k) || k.length === 4 && k !== 'KeyE' && k !== 'KeyG' && k !== 'KeyF' && input.down(k)))) { this.stop(pl); return false; }
+    if (s.N.undone || !s.c.alive || !pl.alive || g.recon.busy) { this.stop(pl); return false; } // (nor with the drone in his hands)
+    if ((s.since += dt) > 0.15 && (input.mPressed.l || input.mPressed.r || ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'KeyE', 'KeyG', 'MouseMiddle', 'KeyF'].some((k) => input.hit(k) || k.length === 4 && k !== 'KeyE' && k !== 'KeyG' && k !== 'KeyF' && input.down(k)))) { this.stop(pl); return false; }
     if (!pl.kneelFor()) return true;
     // up to it, square on
     const w = pl.pos, x = s.a === 'x' ? s.t : s.at - s.side * STAND, z = s.a === 'x' ? s.at - s.side * STAND : s.t, dx = x - w.x, dz = z - w.z, d = Math.hypot(dx, dz), m = Math.min(1, 1.8 * dt / Math.max(d, 1e-3));
@@ -122,8 +122,8 @@ export class WireCut {
   }
   // The way is open: for him, for whoever is with him, and for anyone who finds it
   through(s) {
-    const g = this.g, K = g.wreckage, c = s.c, x = s.a === 'x', b = [c.minX, c.maxX, c.minY, c.maxY, c.minZ, c.maxZ], o = x ? 0 : 4, l = b.slice(), r = b.slice(); s.done = true; this.shape(s, TIME);
-    l[o + 1] = s.t - HALF; r[o] = s.t + HALF; K.take(s.N, c); for (const q of [l, r]) if (q[o + 1] - q[o] > 0.03) K.give(s.N, c, q);
+    const g = this.g, K = g.wreckage, c = s.c, x = s.a === 'x', b = [c.minX, c.maxX, c.minY, c.maxY, c.minZ, c.maxZ], o = x ? 0 : 4, l = b.slice(), r = b.slice(); s.done = true; this.shape(s, TIME); const M = K.note(s.N.p, s.N.r); // (a note of its own: what else was done to this run since he began has to be undone after it)
+    l[o + 1] = s.t - HALF; r[o] = s.t + HALF; K.take(M, c); for (const q of [l, r]) if (q[o + 1] - q[o] > 0.03) K.give(M, c, q); K.keepNote(M);
     s.grids = g.campaign.grids.filter((n) => n.inside(x ? s.t : s.at, x ? s.at : s.t)).map((n) => n.gap(x ? s.t : s.at, x ? s.at : s.t, x)); g.world.stirred++;
   }
 }
