@@ -42,7 +42,7 @@ const KINDS = {
 };
 export const WAG = 'float wag = p.z + 0.5; p.x += sin(way.x - p.z * way.w) * way.z * (0.15 + wag * wag) + way.y * p.z * p.z; w = (instanceMatrix * vec4(p, 1.0)).xyz; n = mat3(instanceMatrix) * n;';
 
-const HP = 110, FIRST = [12, 30], AGAIN = [30, 70], BITE = 30, SAFE = 2.1, BOLD = 5; // what he takes; seconds of diving before the first is curious, and between two; what a bite does; this near the surface nobody is touched, metres; seconds close beside one before it turns on him
+const HP = 110, FIRST = [6, 14], AGAIN = [18, 40], BITE = 30, SAFE = 2.1, BOLD = 5; // what he takes; seconds of diving before the first is curious, and between two; what a bite does; this near the surface nobody is touched, metres; seconds close beside one before it turns on him
 const BLOOD = 56;
 
 // Blood in water: it does not fall, it hangs: small dark clouds that swell, thin out and drift.
@@ -111,7 +111,7 @@ export class Lurkers {
         if (!a.on) { this.enter(a, K, c, level, shark); if (!a.on) continue; }
         else if (a.dead) { this.sink(a, dt, K); if (!a.on) continue; }
         else this.swim(a, dt, K, c, d, dx, dz, level, shark, list, others);
-        _e.set(a.pitch, a.yaw, clamp(a.bend * -0.5, -0.35, 0.35) + a.roll); m.setMatrixAt(n, _m.compose(a.p, _q.setFromEuler(_e), _s.setScalar(a.size))); m.way.setXYZW(n, a.ph, a.bend * 0.32 * a.wagK, K.wag[0] * a.wagK, K.wag[1] + a.gape - (a.dead ? a.dead.fade * 4 : 0)); n++;
+        _e.set(a.pitch, a.yaw, clamp(a.bend * -0.5, -0.35, 0.35) + a.roll); m.setMatrixAt(n, _m.compose(a.p, _q.setFromEuler(_e), _s.setScalar(a.size))); m.way.setXYZW(n, a.ph, a.bend * 0.32 * a.wagK, K.wag[0] * a.wagK * (1 + (a.wob || 0) * 0.9), K.wag[1] + a.gape - (a.dead ? a.dead.fade * 4 : 0)); n++;
       }
       m.count = n; if (n) m.instanceMatrix.needsUpdate = m.way.needsUpdate = true;
     }
@@ -137,7 +137,7 @@ export class Lurkers {
     if (lack) { const e = 3, sx = this.floor(a.p.x + e, a.p.z) - this.floor(a.p.x - e, a.p.z), sz = this.floor(a.p.x, a.p.z + e) - this.floor(a.p.x, a.p.z - e), s = Math.hypot(sx, sz) || 1; hx -= sx / s * lack * 4; hz -= sz / s * lack * 4; }
     if (a.hurt > 0) scare = 1; a.scare = scare > a.scare ? damp(a.scare, scare, 9, dt) : damp(a.scare, scare, 1.2, dt);
     const turn = clamp(angleWrap(Math.atan2(-hx, -hz) - a.yaw) * 1.4, -1, 1), rate = H ? H.turn : K.turn * (1 + a.scare * 2.6); a.bend = damp(a.bend, turn, 2.2 + a.scare * 5, dt); a.yaw += a.bend * rate * dt;
-    a.v = damp(a.v, H ? H.v : lerp(K.speed * (shark ? 1 + clamp((d - 20) / 12, 0, 1) : 1), K.dash, a.scare), scare ? 5 : H ? 1.8 : 1.2, dt); a.gape = damp(a.gape, H ? H.gape : 0, H && H.gape ? 7 : 3, dt); a.ph += dt * K.rate * (0.7 + a.v / K.speed * 0.75);
+    a.v = damp(a.v, H ? H.v : lerp(K.speed * (shark ? 1 + clamp((d - 20) / 12, 0, 1) : 1), K.dash, a.scare), scare ? 5 : H ? H.gain : 1.2, dt); a.gape = damp(a.gape, H ? H.gape : 0, H && H.gape ? 7 : 3, dt); if (!H && a.wob) a.wob = damp(a.wob, 0, 3, dt); a.ph += dt * K.rate * (0.7 + a.v / K.speed * 0.75) * (1 + (a.wob || 0) * 0.35); if (shark) a.roll = (a.wob || 0) * 0.2 * Math.sin(a.t * 7);
     const x = a.p.x - Math.sin(a.yaw) * a.v * dt, z = a.p.z - Math.cos(a.yaw) * a.v * dt, g = Math.max(y0, y1) + K.low, want = Math.max(g, Math.min(level - K.top, H ? H.y : shark ? c.y + [0.6, 2, -0.5][a.i] + Math.sin(a.t * 0.23 + a.i) * 1.2 : g + 0.15 + 0.15 * Math.sin(a.t * 0.4)));
     const up = clamp((want - a.p.y) * 0.8, -a.v * 0.45, a.v * 0.45), was = a.p.y; a.p.set(x, Math.max(a.p.y + up * dt, this.floor(x, z) + K.low * 0.6), z); a.pitch = damp(a.pitch, clamp((a.p.y - was) / Math.max(a.v * dt, 1e-4), -0.5, 0.5), 3, dt);
     // whatever happens nobody swims through him
@@ -151,34 +151,35 @@ export class Lurkers {
     if (this.hunter) { if (this.hunter.dead || !this.hunter.on) this.over(); else if (!open && this.phase !== 'off' && (deep < SAFE || this.world.covered(c.x, c.z))) this.go('off', true); return; }
     // one he keeps company with, or swims up to, will not have it for long
     const by = open && this.time > (this.calm || 0) && this.sharks.find((a) => a.on && !a.dead && a.hurt <= 0 && a.p.distanceTo(c) < 6.5); this.close = by ? (this.close || 0) + dt : Math.max(0, (this.close || 0) - dt * 0.4);
-    if (by && this.close > BOLD) { this.close = 0; this.hunter = by; this.runs = 0; this.ringT = 3.5; this.go('ring'); this.done = false; return; }
+    if (by && this.close > BOLD) { this.close = 0; this.hunter = by; this.runs = 1; this.go('off'); this.done = false; return; }
     if (!open || (this.wait -= dt) > 0) return;
     const L = this.sharks.filter((a) => a.on && !a.dead && a.hurt <= 0); if (!L.length) { this.wait = 4; return; }
-    this.hunter = L.reduce((a, b) => (a.p.distanceToSquared(c) < b.p.distanceToSquared(c) ? a : b)); this.runs = 0; this.go('sniff');
+    this.hunter = L.reduce((a, b) => (a.p.distanceToSquared(c) > b.p.distanceToSquared(c) ? a : b)); // (out of the blue, from as far off as there is one)
+    this.runs = 0; this.go('sniff');
   }
   go(phase, last = false) { this.phase = phase; this.pt = 0; this.near = 99; if (last) this.done = true; else if (phase === 'sniff') this.done = false; }
-  over() { this.hunter = null; this.wait = rnd(...AGAIN); this.close = this.ringT = 0; this.calm = this.time + 15; }
+  over() { this.hunter = null; this.wait = rnd(...AGAIN); this.close = 0; this.calm = this.time + 12; }
   // What he is up to: where to, how fast, how sharply he turns, how close he will come.
   hunt(a, dt, c, d, level) {
     const p = _a.set(c.x, c.y + 0.55, c.z), r = a.p.distanceTo(p), t = (this.pt += dt), pv = this.pv, ux = (a.p.x - p.x) / (d || 1), uz = (a.p.z - p.z) / (d || 1); this.near = Math.min(this.near, r);
     const H = _h; H.gape = 0; H.room = 1.5; H.y = p.y; H.at[0] = p.x; H.at[1] = p.z;
-    if (this.phase === 'sniff') { // slowly in, a look at him, and by at arm's length
-      H.at[0] += -uz * a.side * 1.9; H.at[1] += ux * a.side * 1.9; H.v = lerp(1.35, 2.1, clamp((r - 4) / 10, 0, 1)) + pv * 0.95; H.turn = 0.9 + pv * 0.12;
-      if (this.near < 3.6 && r > this.near + 0.7 || t > 32) this.go('off');
-    } else if (this.phase === 'off') { // and away; whether he comes back is another matter
-      H.at[0] = a.p.x + ux * 20; H.at[1] = a.p.z + uz * 20; H.v = 2.6; H.turn = 0.8; H.room = 3.2; H.y = p.y - 0.5;
-      if (d > 21 || t > 16) { if (this.done || this.runs === 0 && Math.random() < 0.15) this.over(); else this.go('lurk'); }
-    } else if (this.phase === 'lurk') { // out where he is hardly to be seen
-      const w = Math.atan2(uz, ux) + a.side * 0.5; H.at[0] += Math.cos(w) * 20; H.at[1] += Math.sin(w) * 20; H.v = 2 + pv * 0.7; H.turn = 0.7; H.room = 5; if (t > (this.lurk ||= rnd(4, 8))) { this.lurk = 0; this.go('ring'); }
-    } else if (this.phase === 'ring') { // back, and in earnest: fast, tight rings round him. Time to draw the pistol, or to go up
-      const w = Math.atan2(uz, ux) + a.side * 0.75; H.at[0] += Math.cos(w) * 6; H.at[1] += Math.sin(w) * 6; H.v = 3.3 + pv * 0.8; H.turn = 1.25 + pv * 0.15; H.room = 3;
-      if (d < 9) { this.ringT = (this.ringT || 0) + dt; if (!this.told && this.g) { this.told = true; this.g.hud.toast('A shark is circling you. Shoot it, or go up to the surface', 4); } } if (this.ringT > 5.5 || t > 16) { this.ringT = 0; this.go('charge'); }
-    } else { // straight at him. Close to, he cannot turn fast enough to follow a man who swims aside
+    H.gain = 1.8; let wob = 0;
+    if (this.phase === 'sniff') { // fast out of the murk, slower as he gets there, a look, and by at arm's length
+      H.at[0] += -uz * a.side * 1.9; H.at[1] += ux * a.side * 1.9; H.v = lerp(2.4, 5.8, clamp((r - 3) / 8, 0, 1)) + pv * 0.95; H.turn = 1.3 + pv * 0.12;
+      if (this.near < 3.6 && r > this.near + 0.7 || t > 14) this.go('off');
+    } else if (this.phase === 'off') { // straight on and away, for room to turn in
+      H.at[0] = a.p.x + ux * 20; H.at[1] = a.p.z + uz * 20; H.v = 3.8 + pv * 0.8; H.turn = 1.2; H.room = 3; H.y = p.y - 0.3;
+      if (this.done) { if (d > 21 || t > 12) this.over(); } else if (d > 14 || t > 6) { if (this.runs === 0 && Math.random() < 0.08) this.done = true; else this.go('turn'); }
+    } else if (this.phase === 'turn') { // and round, all in one whip of the body: that is the sign
+      const facing = Math.cos(angleWrap(Math.atan2(ux, uz) - a.yaw)); H.v = 2.4; H.turn = 4.2; H.gain = 4; H.gape = 0.3; wob = 0.6; if (t < dt * 1.5) buzz([18, 40, 18], { pri: 1 });
+      if (!this.told && this.g) { this.told = true; this.g.hud.toast('Shark! Shoot it, or swim aside as it comes', 3.5); } if (facing > 0.93 || t > 2.5) this.go('charge');
+    } else { // at him, throwing himself from side to side, the mouth opening. Close to, he cannot turn fast enough to follow a man who swims aside
       const mx = a.p.x - Math.sin(a.yaw) * a.size * 0.42, mz = a.p.z - Math.cos(a.yaw) * a.size * 0.42, m = Math.hypot(mx - p.x, a.p.y - p.y, mz - p.z), facing = Math.cos(angleWrap(Math.atan2(ux, uz) - a.yaw));
-      const lead = r > 5 ? Math.min(1.2, r / 7) : 0; H.at[0] += this.vx * lead; H.at[1] += this.vz * lead; // (where he will be, until it is upon him)
-      H.room = 0.1; H.v = facing > 0.5 ? Math.max(5.3, pv + 2.4) : 2.8 + pv * 0.5; H.turn = r < 3.4 ? 1.3 : 2.1; H.gape = r < 5.5 && facing > 0.5 ? 1 : 0;
-      if (m < 0.95) { this.bite(a, p); this.runs++; this.go('off', this.runs > 2 || Math.random() < 0.4); } else if (this.near < 3 && r > this.near + 0.8 || t > 11) { this.runs++; this.go('off', this.runs > 2 || Math.random() < 0.4); }
+      const lead = r > 5 ? Math.min(1.2, r / 8) : 0, weave = Math.sin(t * 6.2) * 2.6 * clamp((r - 4) / 6, 0, 1); H.at[0] += this.vx * lead - uz * weave; H.at[1] += this.vz * lead + ux * weave; // (where he will be, until it is upon him)
+      wob = 1; H.room = 0.1; H.gain = 2.6; H.v = facing > 0.4 ? Math.max(6.4, pv + 2.8) : 3 + pv * 0.5; H.turn = r < 3.6 ? 1.5 : 2.6; H.gape = facing > 0.3 ? (r < 6.5 ? 1 : 0.4) : 0;
+      if (m < 0.95) { this.bite(a, p); this.runs++; this.go('off', this.runs > 2 || Math.random() < 0.45); } else if (this.near < 3 && r > this.near + 0.8 || t > 9) { this.runs++; this.go('off', this.runs > 2 || Math.random() < 0.35); }
     }
+    a.wob = damp(a.wob || 0, wob, 5, dt);
     return H;
   }
   bite(a, p) {
