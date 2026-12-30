@@ -8,7 +8,7 @@ const MANUAL = [
     ['crouch or lie flat, to be harder to see and hear', '▼', 'C · X'],
     ['all but disappear by lying still in long grass'],
     ['be made out from far off if you stand in the open: the closer the guard, the sooner. Crouch, or keep something in front of you'],
-    ['the moment a guard spots you, time slows to a crawl for five seconds and your view swings onto him: aim and fire at normal speed, with a perfectly steady gun, and if he drops before it ends nobody hears of it. The eye beside the clock shows how many you have left. After three it takes two minutes to come back', 'FIRE', 'LMB'],
+    ['the moment a guard spots you, time slows to a crawl for five seconds and your view swings onto him, a red exclamation mark over his head: aim and fire at normal speed, with a perfectly steady gun, and if he drops before it ends nobody hears of it. The eye beside the clock shows how many you have left. After three it takes two minutes to come back', 'FIRE', 'LMB'],
     ['hide under a wooden crate and walk about in it. Keep still and guards take it for any other crate', '⋯ Box', '0'],
     ['fool a guard who saw the crate move: he comes right up to look, then leaves. Move again while he is close and he knows'],
     ['creep up on a man under the crate: within reach, knife him or grab him straight out of it. The crate is gone in the same moment', 'KNIFE · DRAG', 'Middle mouse · G'],

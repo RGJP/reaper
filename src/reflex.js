@@ -14,6 +14,7 @@ const R = {
   near: 160,     // metres: a fight already going on within this much of him, and there is nothing left to be quick about
 };
 const EYE = '<svg class="eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.9" fill="currentColor"/></svg>';
+const BANG = '<svg viewBox="0 0 40 100" aria-hidden="true"><path d="M5 7Q5 2 10 2H30Q35 2 35 7L28.5 62Q28 67 23 67H17Q12 67 11.500 62Z"/><circle cx="20" cy="86" r="11"/></svg>';
 const GLASS = '<svg class="glass" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12M6 21h12M7.5 3v3.6L12 12l4.5-5.4V3M7.5 21v-3.6L12 12l4.5 5.4V21"/><path d="M9.6 19h4.8" stroke-width="2.6"/></svg>';
 
 export class Reflex {
@@ -54,6 +55,18 @@ export class Reflex {
     if (o.t > R.hold && Math.hypot(yaw, pitch) > 0.0012) { o.free = true; return [yaw, pitch]; }
     const c = this.g.camera.position, v = o.b.chest(this._v || (this._v = pl.pos.clone())), x = v.x - c.x, y = v.y + 0.08 - c.y, z = v.z - c.z, f = o.t < R.turn ? Math.min(1, dt / Math.max(dt, (R.turn - o.t) * 0.5)) : 1 - Math.exp(-14 * dt);
     return [angleWrap(Math.atan2(-x, -z) - pl.yaw) * f, (Math.atan2(y, Math.hypot(x, z)) - pl.pitch) * f];
+  }
+
+  // Over the head of the man who has made him out, for as long as it lasts and he is up: a red mark, so that it is plain who and why
+  over(cam, W, H) {
+    const o = this.on, b = o && o.b.alive && o.b.mode === 'ground' ? o.b : null; let e = this.mark; if (!b && !e) return;
+    if (!e) { e = this.mark = document.createElement('div'); e.className = 'spotted'; e.innerHTML = BANG; document.getElementById('hud').appendChild(e); }
+    let at = ''; if (b) {
+      const r = this.g.recon, v = b.eye(this._h || (this._h = b.pos.clone())), c = cam.position, far = Math.hypot(v.x - c.x, v.y - c.y, v.z - c.z), t = o.t;
+      v.y += 0.3; if (r.onScreen(v, cam)) { const q = r.spot2d, px = H / (2 * far * Math.tan(cam.fov * Math.PI / 360)) * r.mag, big = clamp(px * 0.62, H * 0.115, H * 0.22) * (t < 0.22 ? 1 + 0.5 * (1 - t / 0.22) : 1), top = clamp((0.5 - q.y / 2) * H, big + 4, H); // (as tall as a man's chest close to, never too small to see; it comes in with a jolt)
+        at = `translate3d(${((q.x / 2 + 0.5) * W).toFixed(1)}px,${top.toFixed(1)}px,0) scale(${(big / 100).toFixed(3)})`; }
+    }
+    if (this.markAt === at) return; this.markAt = at; e.style.display = at ? 'block' : 'none'; if (at) e.style.transform = at;
   }
 
   // Beside the clock: an eye, a mark for each time it can still be used, and with none left an hourglass and how long it will be
