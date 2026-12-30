@@ -21,7 +21,7 @@ const VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(posit
 // uPart: how much of the source is drawn in
 const DOWN = `uniform sampler2D tSrc; uniform vec2 uTexel; uniform vec2 uPart; uniform float uThresh; varying vec2 vUv;
   vec3 raw(vec2 o) { return texture2D(tSrc, min(vUv * uPart + o * uTexel, uPart - uTexel * 0.5)).rgb; }
-  vec3 tap(vec2 o) { vec3 c = raw(o); return any(isnan(c)) ? vec3(0.0) : min(c, vec3(60.0)); } // (one broken pixel must never be spread into a blot)
+  vec3 tap(vec2 o) { vec3 c = raw(o); return min(mix(vec3(0.0), c, greaterThanEqual(c, vec3(0.0))), vec3(60.0)); } // (one broken pixel must never be spread into a blot. Compared, as in FINAL: with isnan() it was let through, and came out as bright as can be)
   void main() {
     vec3 c = tap(vec2(0.0)) * 0.5 + (tap(vec2(-1.0, -1.0)) + tap(vec2(1.0, -1.0)) + tap(vec2(-1.0, 1.0)) + tap(vec2(1.0, 1.0))) * 0.125;
     if (uThresh > 0.0) { float l = max(c.r, max(c.g, c.b)); c *= smoothstep(uThresh, uThresh * 1.8, l) * min(1.0, 4.0 / max(l, 1e-3)); } // (capped, so a single hot pixel never flares)
@@ -39,21 +39,24 @@ const FINAL = `uniform sampler2D tScene, tBloom; uniform vec2 uTexel, uPart; uni
   uniform vec3 uLift, uGain, uTint; uniform float uSat, uGrey, uLess; varying vec2 vUv;
   // (toneMapping() and linearToOutputTexel() come with the material: toneMapped)
   float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-  vec3 at(vec2 o) { vec3 c = texture2D(tScene, min(vUv * uPart + o * uTexel, uPart - uTexel * 0.5)).rgb; return any(isnan(c)) ? vec3(0.0) : min(c, vec3(60.0)); }
+  // A broken pixel (it is neither more nor less than anything) counts as black. Found by comparing: isnan(), used even once, made all of this
+  // pass a quarter slower, as the compiler then has to work out every sum in it to the letter.
+  vec3 whole(vec3 c) { return min(mix(vec3(0.0), c, greaterThanEqual(c, vec3(0.0))), vec3(60.0)); }
+  vec3 at(vec2 o) { return whole(texture2D(tScene, min(vUv * uPart + o * uTexel, uPart - uTexel * 0.5)).rgb); }
   // Drawn smaller than the screen, the picture is enlarged along a cubic curve, that keeps edges crisp where a plain stretch
   // smears them: sixteen pixels in five looks (the corners left out). Worked out on the picture as the eye takes it, dark to
   // bright, and held within what is there, so that nothing bright rings. uGrow: how strongly it brings the edges out.
-  vec3 eyed(vec2 p) { vec3 c = texture2D(tScene, clamp(p, uTexel * 0.5, uPart - uTexel * 0.5)).rgb; if (any(isnan(c))) c = vec3(0.0); c = sqrt(min(c, vec3(60.0))); return c / (1.0 + c); }
+  vec3 eyed(vec2 p) { return sqrt(whole(texture2D(tScene, clamp(p, uTexel * 0.5, uPart - uTexel * 0.5)).rgb)); }
   vec3 grown() {
     vec2 p = vUv * uPart / uTexel, m = floor(p - 0.5) + 0.5, f = p - m, f2 = f * f, f3 = f2 * f; float k = uGrow;
     vec2 w0 = k * (2.0 * f2 - f3 - f), w1 = (2.0 - k) * f3 + (k - 3.0) * f2 + 1.0, w3 = k * (f3 - f2), w2 = 1.0 - w0 - w1 - w3, wm = w1 + w2;
     vec2 a = (m - 1.0) * uTexel, b = (m + w2 / wm) * uTexel, d = (m + 2.0) * uTexel;
-    vec3 M = eyed(b), L = eyed(vec2(a.x, b.y)), R = eyed(vec2(d.x, b.y)), T = eyed(vec2(b.x, a.y)), B = eyed(vec2(b.x, d.y));
+    mediump vec3 M = eyed(b), L = eyed(vec2(a.x, b.y)), R = eyed(vec2(d.x, b.y)), T = eyed(vec2(b.x, a.y)), B = eyed(vec2(b.x, d.y)); // (half the digits are plenty for a colour, and a phone does two such sums in the time of one)
     float wM = wm.x * wm.y, wL = w0.x * wm.y, wR = w3.x * wm.y, wT = wm.x * w0.y, wB = wm.x * w3.y;
-    vec3 c = (M * wM + L * wL + R * wR + T * wT + B * wB) / (wM + wL + wR + wT + wB);
+    mediump vec3 c = (M * wM + L * wL + R * wR + T * wT + B * wB) / (wM + wL + wR + wT + wB);
     // then its detail brought out, by what each spot has over those round it, a little past them and no further: no halos
-    vec3 lo = min(M, min(min(L, R), min(T, B))), hi = max(M, max(max(L, R), max(T, B))), more = (hi - lo) * 0.12;
-    c = clamp(c + (c - (L + R + T + B) * 0.25) * 0.5, max(lo - more, 0.0), min(hi + more, 0.98)); c = c / (1.0 - c); return c * c;
+    mediump vec3 lo = min(M, min(min(L, R), min(T, B))), hi = max(M, max(max(L, R), max(T, B))), more = (hi - lo) * 0.12;
+    c = clamp(c + (c - (L + R + T + B) * 0.25) * 0.5, max(lo - more, 0.0), hi + more); return c * c;
   }
   void main() {
     vec3 c;
