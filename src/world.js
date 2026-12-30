@@ -18,7 +18,7 @@ import { dressHouse } from './facade.js';
 import { Rooms, paneLit } from './rooms.js';
 import { dusty, paint, COL } from './props.js';
 import { Horizon, REACH } from './horizon.js';
-import { GUST_GLSL, Grass, bushFar, bushGeometry, fernGeometry, firFar, firGeometry, leafMaterial, leafyFar, leafyGeometry, paintFar, thin } from './flora.js';
+import { GUST_GLSL, Grass, bushFar, bushGeometry, fernGeometry, firFar, firGeometry, leafMaterial, leafyFar, leafyGeometry, paintFar, plainFar, thin } from './flora.js';
 import { buildDesert } from './desert.js';
 import { Noise2D, fbm, smoothstep, clamp, lerp, mulberry32 } from './util.js';
 import { buildLakeLife } from './lakelife.js';
@@ -227,8 +227,10 @@ const BOLES = {}; // the trunks of the trees as rays see them (as drawn in flora
 // The far trees' pictures, all of one kind in a single draw. They are kept by 80 m blocks, and what is drawn is the blocks
 // that are near enough and in the picture, nearest first.
 const _pf = new THREE.Frustum(), _pm = new THREE.Matrix4(), _pv = new THREE.Matrix4(), _pw = new THREE.Matrix4();
+const PLAIN = 110; // metres to the middle of a block
 class Pictures {
-  constructor(world, geo, mat, entries, maxDist) {
+  // plain: a simpler card for those further off than PLAIN, where the outline saves nothing any more
+  constructor(world, geo, mat, entries, maxDist, plain = null) {
     this.maxDist = maxDist; this.blocks = []; this.was = ''; this.stale = true; this.age = 0; const by = new Map(), v = new THREE.Vector3();
     for (const e of entries) { const k = world.chunkOf(e.x, e.z); if (!by.has(k)) by.set(k, []); by.get(k).push(e); }
     geo.computeBoundingSphere(); const G = geo.boundingSphere, own = this;
@@ -238,7 +240,9 @@ class Pictures {
       box.getBoundingSphere(b.ball); this.blocks.push(b);
     }
     const m = (this.mesh = new THREE.InstancedMesh(geo, mat, entries.length)); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(entries.length * 3), 3).setUsage(THREE.DynamicDrawUsage);
-    m.castShadow = m.receiveShadow = false; m.frustumCulled = false; m.renderOrder = 8; m.matrixAutoUpdate = false; world.scene.add(m); this.fill(this.blocks);
+    const add = (m) => { m.castShadow = m.receiveShadow = false; m.frustumCulled = false; m.renderOrder = 8; m.matrixAutoUpdate = false; world.scene.add(m); return m; }; add(m); this.far = null;
+    if (plain) { const f = (this.far = new THREE.InstancedMesh(plain, mat, entries.length)); f.instanceMatrix.setUsage(THREE.DynamicDrawUsage); f.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(entries.length * 3), 3).setUsage(THREE.DynamicDrawUsage); add(f).renderOrder = 8.1; }
+    this.fill(this.blocks);
   }
   pick(p, fog, cam, land) {
     if (this.turn !== land.turn) { this.turn = land.turn; this.age = 60; }
@@ -247,11 +251,14 @@ class Pictures {
     // (those a little out of the picture are taken along, so that a turn does not hand the card a new list every frame)
     for (const b of this.blocks) { b.d = (b.x - p.x) ** 2 + (b.z - p.z) ** 2; if (b.d >= lim || !land.hasTrees(b.x, b.z)) continue; if (cam) { b.ball.radius += 25; const w = _pf.intersectsSphere(b.ball); b.ball.radius -= 25; if (!w) continue; if (!miss && !b.in) miss = _pf.intersectsSphere(b.ball); } on.push(b); }
     if (!miss && !this.stale && ++this.age < 60) return; this.age = 0;
-    let key = ''; for (const b of on) key += b.id + ','; if (key === this.was && !this.stale) return; this.was = key; on.sort((a, b) => a.d - b.d); this.fill(on);
+    let key = ''; for (const b of on) { b.off = this.far !== null && b.d > (PLAIN + (b.off ? -8 : 8)) ** 2; key += b.id + (b.off ? ';' : ','); } if (key === this.was && !this.stale) return; this.was = key; on.sort((a, b) => a.d - b.d); this.fill(on);
   }
   fill(on) {
-    const M = this.mesh.instanceMatrix, C = this.mesh.instanceColor; let n = 0; for (const b of this.blocks) b.in = false; for (const b of on) { b.in = true; M.array.set(b.M, n * 16); C.array.set(b.C, n * 3); n += b.n; }
-    this.mesh.count = n; this.mesh.visible = n > 0; this.stale = false; for (const [a, k] of [[M, 16], [C, 3]]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * k); a.needsUpdate = n > 0; }
+    for (const b of this.blocks) b.in = false; this.stale = false;
+    for (const mesh of this.far ? [this.mesh, this.far] : [this.mesh]) {
+      const M = mesh.instanceMatrix, C = mesh.instanceColor; let n = 0; for (const b of on) { if (this.far && (b.off === true) !== (mesh === this.far)) continue; b.in = true; M.array.set(b.M, n * 16); C.array.set(b.C, n * 3); n += b.n; }
+      mesh.count = n; mesh.visible = n > 0; for (const [a, k] of [[M, 16], [C, 3]]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * k); a.needsUpdate = n > 0; }
+    }
   }
 }
 
@@ -1212,6 +1219,21 @@ export class World {
     buildLakeLife(this, { SNOW, DESERT });
   }
 
+  // The deep part is solid and flat: its squares are joined into as few large ones as will cover each slice. (Each reaches a little over the
+  // next, so that no crack can show where a long side meets two short ones: it is all one colour, and at one height.)
+  sheets(cells, pos, slices) {
+    const xs = [...new Set(cells.flatMap((c) => [pos[c[1] * 3], pos[c[4 + 1] * 3]]))].sort((a, b) => a - b), zs = [...new Set(cells.flatMap((c) => [pos[c[1] * 3 + 2], pos[c[5] * 3 + 2]]))].sort((a, b) => a - b), col = new Map(xs.map((v, i) => [v, i])), row = new Map(zs.map((v, i) => [v, i])), out = [], n = xs.length;
+    for (let s = 0; s < slices; s++) {
+      const left = new Set(); for (const c of cells) if (c[0] === s) left.add(row.get(pos[c[1] * 3 + 2]) * n + col.get(pos[c[1] * 3]));
+      for (const k of [...left].sort((a, b) => a - b)) {
+        if (!left.has(k)) continue; const i = k % n, j = (k - i) / n; let w = 1, h = 1; while (left.has(k + w)) w++; grow: for (;;) { for (let a = 0; a < w; a++) if (!left.has(k + h * n + a)) break grow; h++; }
+        for (let b = 0; b < h; b++) for (let a = 0; a < w; a++) left.delete(k + b * n + a);
+        const v = pos.length / 3, e = 0.04, x0 = xs[i] - e, x1 = xs[i + w] + e, z0 = zs[j] - e, z1 = zs[j + h] + e; pos.push(x0, SEA, z0, x0, SEA, z1, x1, SEA, z1, x1, SEA, z0); out.push([s, v, v + 1, v + 3, v + 1, v + 2, v + 3]);
+      }
+    }
+    return out;
+  }
+
   // The open sea: one flat sheet from the waterline out past the haze, in two parts (see mk above).
   buildSea(mk) {
     const line = []; for (let v = -HALF; v <= HALF; v += 10) line.push(v); line.unshift(-4400, -2700, -1700); line.push(1700, 2700, 4400); // (past the sky's own edge, wherever on the island one stands)
@@ -1224,6 +1246,7 @@ export class World {
       const a = vert(i, j), b = vert(i, j + 1), c = vert(i + 1, j + 1), d = vert(i + 1, j);
       parts[least > 3.1 ? 1 : 0].push([Math.floor((Math.atan2((line[j] + line[j + 1]) / 2, (line[i] + line[i + 1]) / 2) / Math.PI + 1) * SLICES / 2) % SLICES, a, b, d, b, c, d]);
     }
+    parts[1] = this.sheets(parts[1], pos, SLICES);
     const P = new THREE.Float32BufferAttribute(pos, 3), up = new Float32Array(pos.length); for (let i = 1; i < up.length; i += 3) up[i] = 1;
     const Nn = new THREE.BufferAttribute(up, 3);
     this.sea = parts.map((cells, k) => {
@@ -1294,11 +1317,11 @@ export class World {
     m.customProgramCacheKey = () => (nearSide ? 'leafNear' : 'leafFar') + reach;
     return m;
   }
-  plants(near, far, entries, reach, most, maxDist = null) {
+  plants(near, far, entries, reach, most, maxDist = null, plain = null) {
     const band = reach * 0.4, nearMat = this.fadeLeaf(true, reach, band), farMat = this.fadeLeaf(false, reach, band);
-    this.picture(far, farMat, entries, maxDist); this.grove(near, nearMat, far, this.leafMat, entries, reach, band, most);
+    this.picture(far, farMat, entries, maxDist, plain); this.grove(near, nearMat, far, this.leafMat, entries, reach, band, most);
   }
-  picture(far, mat, entries, maxDist) { this.pictures.push(new Pictures(this, far, mat, entries, maxDist)); }
+  picture(far, mat, entries, maxDist, plain) { this.pictures.push(new Pictures(this, far, mat, entries, maxDist, plain)); }
   // the real ones of a kind near the camera; low: too small to stand in anyone's view
   grove(near, nearMat, far, shadeMat, entries, reach, band, most, low = false) {
     const mesh = new THREE.InstancedMesh(near, nearMat, most);
@@ -2027,7 +2050,7 @@ export class World {
       const entries = list.map((t) => ({ c: t.folCol, x: t.x, z: t.z, m: this.treeMatrix(t, m4).clone() }));
       const bare = { color: white, userData: { lay: LAY.bark } }; // (a dead tree is all bark)
       const join = (trunk, fol) => mergeGeometries([painted(trunk, bare), painted(fol, bare)]);
-      this.horizon.plants(kind, entries); if (geo.near) this.plants(geo.near(), geo.far(), entries, 31, 260);
+      this.horizon.plants(kind, entries); if (geo.near) this.plants(geo.near(), geo.far(), entries, 31, 260, null, plainFar(kind === 'pine' ? 'fir' : 'leafy'));
       else this.instanced(join(geo.trunk, geo.fol), vertexMat, entries);
       for (const t of list) {
         // walking: a round post a bit wider than the trunk; rays: the tapering trunk itself
@@ -2093,7 +2116,7 @@ export class World {
       this.physics.addLeaves(x, this.heightAt(x, z) + sc * 0.35, z, sc * 1.25 * 0.94, sc * 0.85 * 0.94);
       bushes.push({ m: new THREE.Matrix4().compose(new THREE.Vector3(x, this.heightAt(x, z) + sc * 0.35, z), q, new THREE.Vector3(sc * 1.25, sc * 0.85, sc * 1.25)), c: cols[Math.floor(rng() * cols.length)], x, z });
     }
-    const inland = (e) => !e.beach; this.horizon.plants('bush', bushes.filter(inland)); this.plants(bushGeometry(), bushFar(), bushes.filter(inland), 24, 200);
+    const inland = (e) => !e.beach; this.horizon.plants('bush', bushes.filter(inland)); this.plants(bushGeometry(), bushFar(), bushes.filter(inland), 24, 200, null, plainFar('bush'));
     this.dealing = false; buildDesert(this, this.desertSpots, tufts.filter(inland), DESERT); this.dealing = true;
 
     // how much grass grows where (the numbers drawn here also keep the rest of the island in place)

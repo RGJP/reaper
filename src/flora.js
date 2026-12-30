@@ -154,6 +154,14 @@ export function bushGeometry() {
   }
   return P.geometry();
 }
+// the plain ones, for further off: whole cards
+export const plainFar = (k) => { const { half, h, y } = PLANT[k], P = new Pile(), n = k === 'fir' ? 3 : 2;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI, x = Math.cos(a) * half, z = Math.sin(a) * half, o = V(x, 0, z).normalize(), l = o.clone().negate().addScaledVector(UP, 0.9).normalize(), q = o.addScaledVector(UP, 0.9).normalize();
+    P.card(['fir', 'leafy', 'bush'].indexOf(k), [V(-x, y, -z), V(x, y, z), V(x, y + h, z), V(-x, y + h, -z)], [l, q, q, l], [0.7, 0.7, 1, 1]);
+  }
+  return P.geometry();
+};
 const far = (cell, k, near, n = 2) => crossed(cell, PLANT[k].half, PLANT[k].y + PLANT[k].h, n, PLANT[k].y, near);
 export const firFar = () => far(0, 'fir', firGeometry(), 3), leafyFar = (balls) => far(1, 'leafy', leafyGeometry(balls)), bushFar = () => far(2, 'bush', bushGeometry());
 
