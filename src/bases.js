@@ -9,6 +9,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeGeometry, vertexMat } from './merge.js';
 import { basket, mesh, razor, trunk } from './yardworks.js';
 import * as P from './props.js';
+import { BOARD, CELL, LOCK, cellBody, cellSign, cellGate, padlock } from './cell.js';
 import { leave, ready, shapeOf } from './hulk.js';
 import { TOWER, waterTower } from './watertower.js';
 import { dress } from './surface.js';
@@ -23,10 +24,9 @@ import { buildWarship } from './warship.js';
 
 const { COL } = P;
 export const LANE = 5; // half-width of the clear lanes
-dress(P.paint('#3c3f40'), 'paint', { tile: 0.8 }); // the cage door's bars, which swing on their own
 const burnt = dress(new THREE.MeshLambertMaterial({ color: '#3a3531' }), 'chipped', { tile: 1.6 }); // what is left of a blown-up target
 
-const genGeo = [];
+const genGeo = []; let cellGeo = null;
 const KINDS = {
   fob: { wall: 'hesco', mods: ['hq', 'barracks', 'motor', 'heli'], towers: 2, tasks: ['boss', 'hack', 'heli', 'rescue'] },
   fort: { wall: 'twall', mods: ['hq', 'sam', 'barracks', 'ammo'], towers: 3, tasks: ['boss', 'sam', 'rescue'] },
@@ -106,7 +106,7 @@ export function buildBase(W, p) {
     place(g, lx, lz, yaw, ly);
     if (!gen) { 
       const parts = g.userData.vehicle ? P.twoParts(g) : [g]; W._dust = g.userData.vehicle ? y0 + ly : null;
-      W.tag(() => parts.forEach((q, i) => { W._fine = i === 1; q.updateWorldMatrix(true, true); q.traverse((o) => { if (o.isMesh) W.part(o.geometry.clone().applyMatrix4(o.matrixWorld), o.material); }); })); W._dust = null; W._fine = false; return;
+      W.tag(() => parts.forEach((q, i) => { W._fine = i === 1 || !!g.userData.fine; q.updateWorldMatrix(true, true); q.traverse((o) => { if (o.isMesh) W.part(o.geometry.clone().applyMatrix4(o.matrixWorld), o.material); }); })); W._dust = null; W._fine = false; return;
     }
     // a generator is its own mesh, so a burst of fire can blow it apart (see lights.js, campaign.js blowGen)
     const kind = g.userData.skid ? 1 : 0; if (!genGeo[kind]) { g.position.set(0, 0, 0); g.rotation.y = 0; genGeo[kind] = withLods(bakeGeometry(g), HULL); } // (one model for all of a kind)
@@ -120,33 +120,19 @@ export function buildBase(W, p) {
   const lamp = (lx, lz, yaw, h, back = 0.18) => (W.lamps || (W.lamps = [])).push({ x: p.x + lx - Math.sin(yaw) * back, y: y0 + h + 0.12, z: p.z + lz - Math.cos(yaw) * back, yaw, poi: p });
   // the base's own power, which its generators feed (one switch per base: see merge.js roomLit, campaign.js cutPower)
   function slot() { if (!p.slot) { const L = W.powerPois || (W.powerPois = []); if (L.length < 15) { L.push(p); p.slot = L.length; p.power = true; } } return p.slot; }
-  // A cage of steel bars on a concrete slab, a block wall at the back and a tin roof. Front is -z; the
+  // The detention cell (what it looks like: cell.js). Front is -z; the
   // door is its own mesh, so it can swing open, and its own collider, so it can be taken away.
   const cell = (cx, cz, yaw) => {
-    const g = new THREE.Group(), bar = '#3c3f40', W2 = 2.1, D2 = 1.5, Hc = 2.35, DOOR = [0.55, 1.55];
-    P.box(g, COL.concrete, W2 * 2 + 0.3, 0.12, D2 * 2 + 0.3, 0, 0.06, 0);
-    P.box(g, desert ? '#a8977a' : '#77766e', W2 * 2 + 0.2, Hc, 0.2, 0, Hc / 2 + 0.1, D2);
-    P.box(g, '#55595c', W2 * 2 + 0.5, 0.05, D2 * 2 + 0.6, 0, Hc + 0.16, 0, 0.06);
-    for (const [x, z] of [[-W2, -D2], [W2, -D2], [-W2, D2 - 0.1], [W2, D2 - 0.1], [DOOR[0], -D2], [DOOR[1], -D2]]) P.box(g, bar, 0.08, Hc, 0.08, x, Hc / 2 + 0.1, z);
-    for (const y of [0.2, Hc]) { P.box(g, bar, W2 * 2, 0.05, 0.05, 0, y, -D2); for (const s of [-1, 1]) P.box(g, bar, 0.05, 0.05, D2 * 2, s * W2, y, 0); }
-    for (let x = -W2 + 0.15; x < W2; x += 0.15) if (x < DOOR[0] - 0.05 || x > DOOR[1] + 0.05) P.box(g, bar, 0.025, Hc - 0.2, 0.025, x, Hc / 2 + 0.15, -D2);
-    for (let z = -D2 + 0.15; z < D2 - 0.1; z += 0.15) for (const s of [-1, 1]) P.box(g, bar, 0.025, Hc - 0.2, 0.025, s * W2, Hc / 2 + 0.15, z);
-    P.box(g, '#4b4a3c', 0.8, 0.1, 1.8, -1.5, 0.17, 0.4); P.box(g, '#5d5a48', 0.6, 0.12, 0.3, -1.5, 0.22, 1.2); // mattress, a rolled blanket
-    P.cyl(g, '#5b6066', 0.13, 0.11, 0.28, 1.6, 0.26, 1.1); // bucket
-    put(g, cx, cz, yaw);
+    const { W: W2, D: D2, H: Hc, GATE: DOOR } = CELL; for (const g of cellBody({ desert, snow })) put(g, cx, cz, yaw);
     // the walls, as colliders: yaw is a quarter turn, so the boxes stay square to the world
     const c = Math.cos(yaw), s = Math.sin(yaw), at = (x, z) => [cx + x * c + z * s, cz - x * s + z * c];
     const wall = (x, z, w, d) => { const [X, Z] = at(x, z); return odd(yaw) ? solid(X, Z, d, Hc + 0.2, w) : solid(X, Z, w, Hc + 0.2, d); };
     wall(0, D2, W2 * 2 + 0.2, 0.25); wall(-W2, 0, 0.12, D2 * 2); wall(W2, 0, 0.12, D2 * 2);
     wall((-W2 + DOOR[0]) / 2, -D2, DOOR[0] + W2, 0.12); wall((DOOR[1] + W2) / 2, -D2, W2 - DOOR[1], 0.12);
     const doorC = wall((DOOR[0] + DOOR[1]) / 2, -D2, DOOR[1] - DOOR[0], 0.12);
-    // the door: bars on a frame, hinged at its left edge, padlocked on the right
-    const door = new THREE.Group(), w = DOOR[1] - DOOR[0] - 0.06;
-    for (const y of [0.25, 1.2, Hc - 0.05]) P.box(door, bar, w, 0.05, 0.05, w / 2, y, 0);
-    for (let x = 0; x <= w + 0.001; x += w / 6) P.box(door, bar, 0.025, Hc - 0.2, 0.025, x, Hc / 2 + 0.15, 0);
-    const lock = P.box(door, '#8a8f80', 0.07, 0.09, 0.04, w - 0.03, 1.12, -0.05);
-    const bars = door.children.filter((o) => o !== lock), steel = bars[0].material; for (const o of bars) { o.updateMatrix(); door.remove(o); }
-    door.add(new THREE.Mesh(mergeGeometries(bars.map((o) => o.geometry.clone().applyMatrix4(o.matrix))), steel)); W.movers.push(door); // one piece, to draw
+    { const m = cellSign(), [x, z] = at(BOARD[0], BOARD[2]); m.position.set(p.x + x, y0 + BOARD[1], p.z + z); m.rotation.y = yaw + Math.PI; W.scene.add(m); W.cull(m, p.x + x, p.z + z, 0.6); }
+    // the door, hinged at its left edge, padlocked on the right: one shape for all of them, and the lock by itself, as it comes off
+    const door = new THREE.Group(), [gateGeo, lockGeo] = (cellGeo ||= [cellGate(), padlock()].map((o) => bakeGeometry(o))), lock = new THREE.Mesh(lockGeo, vertexMat); lock.position.set(...LOCK); door.add(new THREE.Mesh(gateGeo, vertexMat), lock); W.movers.push(door);
     door.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     const [hx, hz] = at(DOOR[0] + 0.03, -D2);
     door.position.set(p.x + hx, y0, p.z + hz); door.rotation.y = yaw; W.scene.add(door);

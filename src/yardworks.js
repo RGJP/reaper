@@ -16,7 +16,7 @@ const angle = (g, c, w, a, b) => { const A = V(a), D = V(b).sub(A), k = grp(), L
 const nut = (g, x, y, z, rx = 0, rz = 0, r = 0.018) => cyl(g, COL.steel, r, r, r, x, y, z, rx, 0, rz, 6);
 const some = (n) => { let q = n * 7919 + 17; return () => (q = (q * 16807) % 2147483647) / 2147483647; };
 // tin with its waves in it, w wide (along x) by d
-function tin(w, d, wave = 0.15, deep = 0.018) { const n = Math.round(w / wave) * 4, g = new THREE.PlaneGeometry(w, d, n, 1).rotateX(-PI / 2), A = g.attributes.position; for (let i = 0; i < A.count; i++) { const k = i % (n + 1); A.setY(i, Math.sin(k * PI / 2) * deep); } const b = g.clone(), I = b.index; for (let i = 0; i < I.count; i += 3) { const t = I.getX(i); I.setX(i, I.getX(i + 1)); I.setX(i + 1, t); } b.translate(0, -0.003, 0); g.computeVertexNormals(); b.computeVertexNormals(); return [g, b]; }
+export function tin(w, d, wave = 0.15, deep = 0.018) { const n = Math.round(w / wave) * 4, g = new THREE.PlaneGeometry(w, d, n, 1).rotateX(-PI / 2), A = g.attributes.position; for (let i = 0; i < A.count; i++) { const k = i % (n + 1); A.setY(i, Math.sin(k * PI / 2) * deep); } const b = g.clone(), I = b.index; for (let i = 0; i < I.count; i += 3) { const t = I.getX(i); I.setX(i, I.getX(i + 1)); I.setX(i + 1, t); } b.translate(0, -0.003, 0); g.computeVertexNormals(); b.computeVertexNormals(); return [g, b]; }
 
 // ---------------- the watchtower ----------------
 // Four H-beams on footings, braced with angles bolted to gussets; a planked deck on joists; plated sides with canvas laced to
