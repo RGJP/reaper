@@ -12,7 +12,7 @@ function line(pts) {
 }
 const TOP = line([[10, 231], [16, 225], [30, 218], [60, 207], [110, 191], [200, 172], [300, 155], [400, 145], [490, 142], [600, 157], [700, 178], [800, 198], [900, 213], [985, 223], [1060, 234], [1084, 239]]);
 const LOW = line([[10, 233], [16, 243], [30, 256], [60, 274], [95, 290], [130, 312], [200, 340], [300, 362], [400, 372], [500, 368], [600, 357], [700, 338], [800, 306], [900, 277], [985, 259], [1060, 247], [1084, 241]]);
-const WIDE = line([[10, 1], [16, 10], [30, 20], [60, 33], [110, 51], [200, 73], [300, 88], [400, 95], [500, 94], [600, 85], [700, 69], [800, 50], [900, 31], [985, 19], [1060, 9], [1084, 2]]);
+const WIDE = line([[10, 1], [16, 10], [30, 20], [60, 37], [110, 59], [200, 80], [300, 91], [400, 95], [500, 94], [600, 85], [700, 69], [800, 50], [900, 31], [985, 19], [1060, 9], [1084, 2]]);
 const MID = line([[10, 232], [60, 238], [110, 244], [250, 252], [430, 252], [700, 252], [900, 243], [1084, 240]]); // how high he is widest
 const EDGE = line([[10, 252], [25, 252], [70, 259], [100, 264], [160, 266], [200, 276], [240, 286], [320, 286], [400, 322], [480, 316], [520, 300], [570, 292], [650, 300], [735, 294], [765, 268], [850, 252], [950, 246], [1040, 244], [1090, 238]]); // where the grey ends
 const LIP = line([[86, 286], [100, 284], [125, 279], [160, 270], [200, 262]]); // the line of the mouth, back to its corner
@@ -24,7 +24,7 @@ function skin(x, a) {
   return [(Math.sign(s) * Math.abs(s) ** 0.94 * w + k) / L, Y(m - Math.sign(c) * Math.abs(c) ** 0.94 * t), Z(x)];
 }
 // where the line of the mouth meets the skin at x: how far out
-function lipAt(x) { const m = MID(x), t = LOW(x) - m, h = (LIP(x) - m) / t; return h >= 1 ? 0 : Math.sin(Math.acos(h ** (1 / 0.94))) ** 0.94 * WIDE(x) / L; }
+function lipAt(x, d = 0) { const m = MID(x), t = LOW(x) - m, h = (LIP(x) + d - m) / t; return h >= 1 ? 0 : Math.sin(Math.acos(h ** (1 / 0.94))) ** 0.94 * WIDE(x) / L; }
 const HX = 170, jawAt = (x, y) => (x < 60 ? 0 : clamp((LIP(Math.min(x, 165)) - 1 - (245 - y * L)) / -9, 0, 1) * clamp((HX + 34 - x) / 40, 0, 1) * clamp((x - 80) / 8, 0, 1)); // what hangs on the lower jaw
 
 export function sharkGeo() {
@@ -59,15 +59,20 @@ export function sharkGeo() {
     // the eye: a bead set into the side of the head
     { const e = skin(110, s * (Math.PI / 2 - 0.36)), r = 0.0078, ball = []; for (let i = 0; i <= 7; i++) ball.push(Array.from({ length: 12 }, (_, k) => { const a = i / 7 * Math.PI, b = k / 12 * Math.PI * 2; return [e[0] * 0.95 + s * r * Math.cos(a) * 0.72, e[1] + r * Math.sin(a) * Math.cos(b), e[2] + r * Math.sin(a) * Math.sin(b)]; })); sheet(ball, 3, { round: true, flip: s > 0, R: (q, i) => i / 7 }); }
   }
-  // ---- the mouth: roof and floor, dark towards the throat, and the teeth ----
-  const across = (dy, J, flip) => { const P = []; for (let x = 87; x <= 200; x += 7) { const w = Math.max(0.0008, lipAt(Math.min(x, 168)) * 0.93); P.push([-1, -0.6, 0, 0.6, 1].map((u) => [u * w, Y(LIP(x)) + dy * (1 - u * u * 0.7) * clamp((x - 80) / 25, 0, 1), Z(x)])); } sheet(P, 4, { J: () => J, R: (q) => clamp(((q[2] + 0.5) * L - 80) / 90, 0, 1), flip }); };
-  across(0.012, 0, false); across(-0.012, 1, true);
-  { const row = [], N = 40; let was = null, len = 0; for (let i = 0; i <= N; i++) { const x = lerp(88, 158, (i / N) ** 1.35), p = [lipAt(x) * 0.95, Y(LIP(x)), Z(x)]; if (was) len += Math.hypot(p[0] - was[0], p[2] - was[2]); row.push([len, p]); was = p; }
-    const at = (l) => { l = clamp(l, 0, len); let i = 0; while (i < N - 1 && row[i + 1][0] < l) i++; const [a, p] = row[i], [b, q] = row[i + 1], u = (l - a) / (b - a || 1); return p.map((v, k) => lerp(v, q[k], u)); };
-    for (const s of [-1, 1]) for (const low of [0, 1]) { const n = low ? 11 : 12; for (let k = 0; k < n; k++) for (const [back, small] of [[0, 1], [0.006, 0.7]]) {
-      const l = (k + 0.5) / n * len * 0.97, big = (low ? 0.0085 : 0.0118) * small * (1 - 0.55 * k / n), half = len / n * (low ? 0.32 : 0.47), A = at(l - half), B = at(l + half), M = at(l), d = low ? 1 : -1, y0 = low ? -0.0085 * clamp(1.15 - k / n, 0, 1) - 0.001 : 0.0035, on = (p, dx, y) => [s * Math.max(0, p[0] - back) * dx * (low ? 0.9 : 1), p[1] + y, p[2] + back * 0.8 + low * 0.007 * (1 - k / n)];
-      const a = on(A, 1, y0), b = on(B, 1, y0), t = on(M, 0.93, y0 + d * big), base = pos.length / 3, nx = s * 0.8; for (const q of [a, b, t]) { pos.push(...q); nor.push(nx, -0.1, -0.6); kind.push(5); rim.push(q === t ? 1 : 0); jaw.push(low); } idx.push(base, base + 1, base + 2);
-    } } }
+  // ---- the mouth: a hollow closed on every side, black a hand's breadth in; gums all round it, and the teeth in them ----
+  const loop = (low) => { // from the middle of the front back to the corner, along the edge of the skin above or below the opening
+    const N = 40, row = []; let was = null, len = 0; for (let i = 0; i <= N; i++) { const x = lerp(low ? 107 : 88, 163, (i / N) ** 1.35), u = clamp((164 - x) / 36, 0, 1), d = low ? 11 * u * u * (3 - 2 * u) : -1, p = [lipAt(x, d), Y(LIP(x) + d), Z(x)]; if (!i) p[0] = 0; if (was) len += Math.hypot(p[0] - was[0], p[1] - was[1], p[2] - was[2]); row.push([len, p]); was = p; }
+    return (t) => { const l = Math.min(1, Math.abs(t)) * len, s = t < 0 ? -1 : 1; let i = 0; while (i < N - 1 && row[i + 1][0] < l) i++; const [a, p] = row[i], [b, q] = row[i + 1], u = (l - a) / (b - a || 1), v = p.map((w, k) => lerp(w, q[k], u)); v[0] *= s; return v; };
+  };
+  const LIPS = [loop(0), loop(1)], TS = Array.from({ length: 33 }, (_, i) => { const u = i / 16 - 1; return Math.sign(u) * Math.abs(u) ** 1.15; });
+  { const rows = [], deep = [], hang = []; for (const low of [0, 1]) for (const k of low ? [1, 0.75, 0.5, 0.25, 0.1, 0] : [0, 0.1, 0.25, 0.5, 0.75, 1]) { deep.push(k); hang.push(low ? 1 - k * 0.5 : k * 0.5); rows.push(TS.map((t) => { const p = LIPS[low](t); return [p[0] * 0.97 * (1 - k * 0.8), lerp(p[1], Y(268), k) + (low ? -0.012 : 0.02) * Math.sin(k * Math.PI) * (1 - Math.abs(t) * 0.7), lerp(p[2], Z(215), k)]; })); }
+    sheet(rows, 4, { J: (q, r) => hang[r], R: (q, r) => deep[r] });
+    for (const e of [0, TS.length - 1]) sheet([0, 1, 2, 3, 4, 5].map((k) => [rows[k][e], rows[11 - k][e]]), 4, { J: (q, k, i) => hang[i ? 11 - k : k], R: (q, k) => Math.max(0.1, deep[k]) }); } // (and its two sides, in the corners)
+  for (const low of [0, 1]) { const N = TS.map((t) => { const p = LIPS[low](t), r = 0.0043 * (1 - 0.45 * Math.abs(t)); return Array.from({ length: 6 }, (_, i) => { const a = i / 6 * Math.PI * 2, o = r * Math.cos(a) * 0.8, l = Math.hypot(p[0], 0.03); return [p[0] * (low ? 0.965 : 0.985) + o * p[0] / l, p[1] + (low ? r * (0.35 + Math.sin(a)) : -r * (0.95 + Math.sin(a) * 1.15)), p[2] + 0.003 - o * 0.03 / l]; }); }); sheet(N, 4, { round: true, J: () => low, R: () => -1 }); }
+  for (const s of [-1, 1]) for (const low of [0, 1]) for (const back of [0, 1]) { const n = low ? 9 : 8; for (let k = 0; k < n; k++) {
+    const mid = (k + 0.5) / n * 0.93, w = 0.93 / n * (low ? 0.33 : 0.49), big = (low ? 0.0165 : 0.0195) * (back ? 0.72 : 1) * (1 - 0.62 * (k / n) ** 1.4), dir = low ? 1 : -1, on = (t, y, inn) => { const p = LIPS[low](t); return [s * p[0] * (inn - back * 0.1), p[1] + dir * (y + (low ? 0.003 : 0.0065 * (1 - 0.4 * t))), p[2] + 0.002 + back * 0.008]; };
+    const a = on(mid - w, 0, 0.95), b = on(mid + w, 0, 0.95), t = on(mid + 0.012, big, 0.9), m = on(mid, big * 0.2, 1), base = pos.length / 3; for (const [q, nx, nz] of [[a, s * 0.2, -1], [b, s, -0.2], [t, s * 0.6, -0.7], [m, s * 0.7, -0.7]]) { pos.push(...q); nor.push(nx, 0, nz); kind.push(5); rim.push(q === t ? big : 0); jaw.push(low); } idx.push(base, base + 3, base + 2, base + 3, base + 1, base + 2);
+  } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('kind', new THREE.Float32BufferAttribute(kind, 1)); g.setAttribute('rim', new THREE.Float32BufferAttribute(rim, 1)); g.setAttribute('jaw', new THREE.Float32BufferAttribute(jaw, 1)); g.setIndex(idx); return g;
 }
 
@@ -77,9 +82,10 @@ export function sharkMaterial(uniforms) {
   return new THREE.ShaderMaterial({ uniforms, side: THREE.DoubleSide, fog: false,
     vertexShader: `attribute vec4 way; attribute float kind, rim, jaw; varying vec3 vP, vN, vE, vL; varying float vD, vK, vR, vF, vS;
       void main() {
-        vec3 p = position, n = normal; float gape = clamp(way.w - 4.2, 0.0, 1.0), a = gape * 0.6 * jaw, s = sin(a), c = cos(a); vF = clamp((4.2 - way.w) * 0.25, 0.0, 1.0); vP = position; vL = normal; vK = kind; vR = rim; vS = instanceColor.r;
+        vec3 p = position, n = normal; float gape = clamp(way.w - 4.2, 0.0, 1.0), a = gape * 0.86 * jaw, s = sin(a), c = cos(a); vF = clamp((4.2 - way.w) * 0.25, 0.0, 1.0); vP = position; vL = normal; vK = kind; vR = rim; vS = instanceColor.r;
+        if (kind > 4.5) p.y += (jaw > 0.5 ? -0.85 : 0.85) * rim * (1.0 - gape); // (the gums cover more of them while it is shut)
         float dy = p.y - ${f(Y(268))}, dz = ${f(Z(HX))} - p.z; if (jaw > 0.0 && dz > -0.02) { p.y = ${f(Y(268))} + dy * c - max(dz, 0.0) * s; p.z = ${f(Z(HX))} - dz * c - dy * s * step(0.0, dz); }
-        if (kind != 4.0 && p.z < -0.35) p.y += gape * 0.006 * smoothstep(0.35, 0.42, -p.z) * (1.0 - jaw); // (the snout lifts a little)
+        if (p.z < -0.35) p.y += gape * 0.016 * smoothstep(0.35, 0.42, -p.z) * (1.0 - jaw); // (the snout lifts a little)
         float w = p.z + 0.5, arg = way.x - p.z * 4.2, amp = way.z * (0.15 + w * w); p.x += sin(arg) * amp + way.y * p.z * p.z;
         float lean = -4.2 * cos(arg) * amp + sin(arg) * way.z * 2.0 * w + way.y * 2.0 * p.z; n.z -= n.x * lean; // (the skin turns with the bend)
         vec3 q = (instanceMatrix * vec4(p, 1.0)).xyz; vN = mat3(instanceMatrix) * n; vE = cameraPosition - q; vec4 v = viewMatrix * vec4(q, 1.0); vD = length(v.xyz); gl_Position = projectionMatrix * v;
@@ -88,7 +94,7 @@ export function sharkMaterial(uniforms) {
       float N2(vec2 p) { return texture2D(uNoise, p).r; }
       void main() {
         if (vF > 0.0 && fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) < vF) discard;
-        vec3 N = normalize(vN), E = normalize(vE), c; float gloss = 0.16, dent = 0.0, lx = (vP.z + 0.5) * ${L}.0 + 10.0, ly = 245.0 - vP.y * ${L}.0; if (vK > 3.5 && dot(N, E) < 0.0) N = -N;
+        vec3 N = normalize(vN), E = normalize(vE), c; float gloss = 0.16, dent = 0.0, inside = 0.0, lx = (vP.z + 0.5) * ${L}.0 + 10.0, ly = 245.0 - vP.y * ${L}.0; if (vK > 3.5 && dot(N, E) < 0.0) N = -N;
         vec2 q = vec2(vP.z, vP.y + vP.x * 0.6); float m = N2(q * 2.3), h = N2(q * 9.0 + 0.3), r = N2(q * 31.0 + 0.7);
         vec3 grey = mix(vec3(0.062, 0.073, 0.084), vec3(0.128, 0.146, 0.162), smoothstep(0.25, 0.75, m * 0.6 + h * 0.4)) * (0.82 + 0.36 * r), white = vec3(0.8, 0.8, 0.77) * (0.86 + 0.16 * h + 0.06 * r);
         if (vK < 0.5) {
@@ -102,16 +108,15 @@ export function sharkMaterial(uniforms) {
           c *= 1.0 - 0.86 * clamp(dark, 0.0, 1.0) * tall; dent = g * tall * 0.34;
           float nose = length(vec2((lx - 63.0) * 0.5 + (ly - 246.0) * 0.55, (ly - 246.0) * 0.8 - (lx - 63.0) * 0.5)); c *= 1.0 - 0.85 * (1.0 - smoothstep(2.0, 4.6, nose)); // nostril
           float eye = length(vec2(lx - 110.0, ly - 226.0)); c *= mix(0.45, 1.0, smoothstep(10.0, 17.0, eye)); // the socket
-          if (lx > 82.0 && lx < 172.0 && vP.y < 0.0) { float e = min(abs(lip + 1.5), abs(lip - open)); c = mix(vec3(0.42, 0.2, 0.19), c, smoothstep(0.3, 2.4, e)); }
           c *= mix(1.0, 0.6 + 0.4 * smoothstep(0.0, 0.5, N2(vec2(lx, ly) * 0.021)), 0.35); float pore = smoothstep(0.7, 0.76, N2(vec2(lx * 0.0071 + ly * 0.0023, ly * 0.0083 - lx * 0.0019) * 2.0)); c *= 1.0 - 0.3 * pore * up;
           float cut = smoothstep(0.012, 0.0, abs(N2(vec2(lx * 0.0016 + ly * 0.004, ly * 0.0023)) - 0.5)); c = mix(c, c * 1.35 + 0.02, cut * 0.45 * up); // old scratches
         } else if (vK < 1.5) { c = grey * (0.92 + 0.25 * N2(vec2(vP.z * 26.0, vP.y * 7.0))); gloss = 0.12; }
         else if (vK < 2.5) { float under = smoothstep(0.1, -0.15, vL.y), tip = smoothstep(395.0, 445.0, ly + (h - 0.5) * 40.0); c = grey * (0.85 + 0.25 * N2(vec2(vP.z * 26.0, vP.x * 9.0))); c = mix(c, white * 0.95, under * (1.0 - tip)); gloss = 0.12; }
         else if (vK < 3.5) { c = mix(vec3(0.004), vec3(0.05, 0.055, 0.07), smoothstep(0.24, 0.3, vR) * (1.0 - smoothstep(0.36, 0.42, vR))); gloss = 1.0; }
-        else if (vK < 4.5) { c = vec3(0.34, 0.075, 0.07) * (1.0 - 0.93 * vR); gloss = 0.3; }
-        else { c = vec3(0.88, 0.86, 0.78) * (0.72 + 0.28 * vR); gloss = 0.4; }
+        else if (vK < 4.5) { if (vR < -0.5) { c = mix(vec3(0.33, 0.12, 0.11), vec3(0.5, 0.29, 0.265), h) * (0.8 + 0.4 * r); gloss = 0.3; } else { float d = smoothstep(0.0, 0.26, vR); c = mix(vec3(0.24, 0.055, 0.05), vec3(0.002), d); gloss = 0.2 * (1.0 - d); inside = d; } }
+        else { c = vec3(0.88, 0.86, 0.78) * (0.74 + 14.0 * vR); gloss = 0.4; }
         float sun = max(dot(N, uSun), 0.0), l = 0.6 + 0.2 * N.y + 0.62 * sun + dent; vec3 H = normalize(E + uSun); float sp = pow(max(dot(N, H), 0.0), vK > 2.5 && vK < 3.5 ? 90.0 : 22.0) * gloss * step(0.0, dot(N, uSun)), edge = pow(1.0 - max(dot(N, E), 0.0), 3.0);
-        vec3 lit = (c * vS * max(l, 0.12) + sp) * uTint * (0.08 + 0.92 * uLight) * 1.25; lit = mix(lit, uWater * 1.25, edge * 0.28);
+        vec3 lit = (c * vS * max(l, 0.12) + sp) * uTint * (0.08 + 0.92 * uLight) * 1.25; lit = mix(lit, uWater * 1.25, edge * 0.28 * (1.0 - inside));
         gl_FragColor = vec4(mix(lit, uWater, smoothstep(uNear - 4.0, uFar, vD)), 1.0);
         #include <colorspace_fragment>
       }` });
