@@ -4,6 +4,19 @@
 // Broken off halfway (shot at, or by firing or aiming), a man who has already let go of his rifle gets down by himself, hands behind his head.
 import * as THREE from 'three';
 import { buzz } from './haptics.js';
+import { gridOf } from './airsupport.js';
+
+// Once he is down and tied, Reaper 1 calls it in: BANDIT 3 are the men who come for prisoners. (grid: where he lies, as on the map)
+// (each short enough to stay on one line on a phone)
+const CALLS = [
+  (grid) => `Bandit 3, Reaper 1. One prisoner ready for transfer, grid ${grid}. Over.`,
+  (grid) => `Bandit 3, Reaper 1. One detainee, hands tied, unhurt, grid ${grid}. Over.`,
+  (grid) => `Bandit 3, Reaper 1. One captured, ready for pickup, grid ${grid}. Over.`,
+  (grid) => `Bandit 3, Reaper 1. Prisoner secured, grid ${grid}. He's all yours. Over.`,
+  (grid) => `Bandit 3, Reaper 1. One for transfer, face down, grid ${grid}. Over.`,
+];
+const BACKS = ['Reaper 1, Bandit 3. Good copy, one prisoner. We\'re on our way. Out.', 'Bandit 3 copies. We\'ll collect him. Out.', 'Reaper 1, Bandit 3. Copy the grid. Leave him there, we have him. Out.'];
+const last = new Map(), pick = (L) => { let i = Math.floor(Math.random() * L.length); if (i === last.get(L)) i = (i + 1) % L.length; last.set(L, i); return L[i]; }; // (never the same one twice running)
 
 // seconds from the button: the rifle let go, hands up, the first step in, right behind him, pistol away; the right wrist taken and down
 // behind him, the left one; the tie round both, tight; the foot behind his knee; hands off him; done
@@ -51,6 +64,9 @@ export class Arrest {
     pl.knifeT = 0.45; b.takeDamage(9999, pl, false, null, 'ko'); pl.knifeT = k; b.grab = null; // (as quiet as the knife: Campaign.onKill)
     if (b.alive) { b.prisoner = false; b.animState.down = null; b.animState.disarmed = false; }
   }
+  // he is lying there, tied: tell the men who collect him where
+  call() { const R = this.g.air, p = this.b.pos; R.free = Math.max(R.free, this.g.campaign.radio.until || 0); // (whoever is talking finishes first)
+    R.talk('REAPER 1', pick(CALLS)(gridOf(p.x, p.z)), 4.2); R.talk('BANDIT 3', pick(BACKS), 2.8); }
   // how far the camera has gone round to watch from the side
   view() { return ease(T.up - 0.3, T.close, this.t) * (1 - ease(T.end - 0.5, T.end, this.t)); }
   update(dt, input) {
@@ -85,7 +101,7 @@ export class Arrest {
       if (hit(T.push - 0.12)) A.swing();
       if (t >= T.push) { this.down(); A.cloth(); buzz(45, { pri: 1 }); }
     }
-    if (this.out) { if (hit(T.push + 0.42)) A.land(); if (hit(T.push + 0.95)) { A.land(); A.cloth(); } }
+    if (this.out) { if (hit(T.push + 0.42)) A.land(); if (hit(T.push + 0.95)) { A.land(); A.cloth(); } if (hit(T.off + 0.35)) this.call(); }
     b.model.root.visible = true; b.onGround = true; b.updateModel(dt);
     // ---- where the operator's hands are wanted: on his wrists, on the end of the tie, between his shoulders ----
     b.model.root.updateMatrixWorld(true); op.t = t; op.near = ease(T.away, T.close + 0.1, t) * (1 - ease(T.off + 0.1, T.end - 0.15, t)); op.kick = t < T.push - 0.2 || t > T.push + 0.6 ? 0 : t < T.push ? ease(T.push - 0.2, T.push, t) : 1 - ease(T.push + 0.08, T.push + 0.4, t); op.bend = ease(T.push, T.push + 0.5, t) * (1 - ease(T.off - 0.05, T.end - 0.05, t)); op.stoop = ease(T.tie - 0.1, T.tie + 0.15, t) * (1 - ease(T.tied, T.push, t));

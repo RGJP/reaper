@@ -30,7 +30,7 @@ const MANUAL = [
     ['be tracked by your boot prints in the snow, so choose your way in'],
   ]],
   ['Up close', [
-    ['hold up an unaware guard from behind: your pistol is out at once, he drops his rifle and puts his hands up, and you tie them behind his back and put him face down. Nobody is killed, and he is collected a minute later', 'HOLD UP', 'Middle mouse'],
+    ['hold up an unaware guard from behind: your pistol is out at once, he drops his rifle and puts his hands up, and you tie them behind his back and put him face down. Nobody is killed. You radio BANDIT 3 the grid where he lies, and he is collected a minute later', 'HOLD UP', 'Middle mouse'],
     ['break a hold-up off if you are needed elsewhere: once his rifle is down he lies down by himself, and you keep the pistol in your hand. Being hit does the same', 'FIRE or Aim', 'LMB or RMB'],
     ['kill a guard with the knife when you are face to face', 'KNIFE', 'Middle mouse'],
     ['grab an unaware guard from behind and walk him away alive', 'DRAG', 'G'],
