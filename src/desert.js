@@ -3,7 +3,7 @@
 // (scripts/bake_desert.py). Each is drawn as a light mesh close by and as its own picture further off, like the trees
 // (World.tend); no two stand the same: each has its own height, spread, lean, turn and shade.
 import * as THREE from 'three';
-import { GUST_GLSL, nativeSheet, readSheet, thin } from './flora.js';
+import { GUST_GLSL, cornerLight, nativeSheet, readSheet, thin } from './flora.js';
 import { PLANTS } from './desertdata.js';
 import { fbm, mulberry32 } from './util.js';
 import { fetchRaw, file } from './files.js';
@@ -64,11 +64,8 @@ function material(near, reach, band, time) {
       .replace('#include <map_fragment>', `vec4 tx = texture2D(map, vMapUv); // (twigs thin out as they shrink with distance: let more of them through)
         vec2 px = vMapUv * vec2(textureSize(map, 0)), ddx = dFdx(px), ddy = dFdy(px); tx.a *= 1.0 + ${near ? '0.03' : '0.07'} * max(0.0, 0.5 * log2(max(dot(ddx, ddx), dot(ddy, ddy))));
         diffuseColor *= tx;`)
-      .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-        #if NUM_DIR_LIGHTS > 0
-        { float tr = pow(1.0 - clamp(dot(normalize(vViewPosition), directionalLights[0].direction) * 0.5 + 0.5, 0.0, 1.0), 4.0); reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * tr * 0.4; }
-        #endif`);
+      .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
+    cornerLight(sh, '0.4');
   };
   m.customProgramCacheKey = () => (near ? 'desertNear' : 'desertFar');
   return m;

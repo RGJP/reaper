@@ -205,9 +205,41 @@ export function gustAt(x, z, t) {
 // next so that it goes in more than four steps.
 export const thin = (k) => `{ float left = ${k}; if (left < 0.995) { left += (fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) - 0.5) * 0.24 * min(1.0, left * 6.0); if (left < 0.1) discard; diffuseColor.a *= min(1.0, left); } }`;
 
+// The light on leaves, worked out at the corners of each card and blended across it, instead of anew at every pixel: most of those lie behind
+// other leaves, and a phone's chip cannot tell which until it has worked them all out. The sun, the sky, the sun coming through (`glow`), and
+// the floodlights by night; a torch or a shot is still worked out pixel by pixel, while there is one. For what no shadow is drawn on.
+// wood: `vLeaf` tells the wood, which is lit in full, from the leaves.
+export function cornerLight(sh, glow, wood = false) {
+  const L = THREE.ShaderChunk.lights_fragment_begin, cut = L.indexOf('#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0\n\tvec3 sunAt'); if (cut < 0) { console.error('leaves: three.js shader changed'); return; }
+  const put = (k, a, b) => { if (!sh[k].includes(a)) console.error('leaves: nowhere to put', a); sh[k] = sh[k].replace(a, b); };
+  sh.vertexShader = 'varying mediump vec3 vLit;\n' + sh.vertexShader; sh.fragmentShader = 'varying mediump vec3 vLit;\n' + sh.fragmentShader;
+  put('vertexShader', 'void main() {', '#include <lights_pars_begin>\nvoid main() {');
+  put('vertexShader', '#include <shadowmap_pars_vertex>', ''); // (it would name the lights a second time; the corners hand nothing on for the shadows: main.js)
+  put('vertexShader', '#include <shadowmap_vertex>', `{ vec3 nrm = normalize( transformedNormal ), eye = - mvPosition.xyz; vLit = ambientLightColor;
+      #if NUM_DIR_LIGHTS > 0
+      vLit += max( dot( nrm, directionalLights[ 0 ].direction ), 0.0 ) * directionalLights[ 0 ].color;
+      #endif
+      #if NUM_HEMI_LIGHTS > 0
+      vLit += getHemisphereLightIrradiance( hemisphereLights[ 0 ], nrm );
+      #endif
+      vLit *= RECIPROCAL_PI;
+      if ( uPoolAt.w > 0.0 ) { vec3 lit = poolLight( ( vec4( mvPosition.xyz - viewMatrix[ 3 ].xyz, 0.0 ) * viewMatrix ).xyz, normalize( ( vec4( nrm, 0.0 ) * viewMatrix ).xyz ) );
+        #ifdef LIGHT_AMP
+        lit *= LIGHT_AMP / ( 1.0 + 0.7 * max( 0.0, LIGHT_AMP - 1.0 ) * lit.r );
+        #endif
+        vLit += lit; }
+      #if NUM_DIR_LIGHTS > 0
+      { float tr = 1.0 - clamp( dot( normalize( eye ), directionalLights[ 0 ].direction ) * 0.5 + 0.5, 0.0, 1.0 ); tr *= tr; vLit += directionalLights[ 0 ].color * ( tr * tr ) * ${glow}; }
+      #endif
+    }`);
+  put('fragmentShader', '#include <lights_fragment_begin>', L.slice(0, cut) + (wood ? 'if ( vLeaf > 0.5 ) reflectedLight.indirectDiffuse += diffuseColor.rgb * vLit; else {\n' + L.slice(cut) : 'reflectedLight.indirectDiffuse += diffuseColor.rgb * vLit;'));
+  put('fragmentShader', '#include <lights_fragment_maps>', wood ? '#include <lights_fragment_maps>' : ''); put('fragmentShader', '#include <lights_fragment_end>', wood ? '#include <lights_fragment_end>\n}' : '');
+}
+
 // Their one material: wood keeps its colour, leaves take the plant's.
 const BARK_L = LAY.bark.toFixed(1);
-export function leafMaterial(distant = false) {
+// corner: lit at the corners (what no shadow is drawn on: the trees and the bushes)
+export function leafMaterial(distant = false, corner = false) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, map: distant ? FAR.texture : sheet, alphaTest: 0.37, alphaToCoverage: true, side: THREE.DoubleSide });
   const time = { value: 0 };
   m.userData.time = time;
@@ -230,7 +262,7 @@ export function leafMaterial(distant = false) {
         #endif`);
     sh.fragmentShader = 'varying float vLeaf; varying vec2 vBk; uniform float uRime;\n' + SURF_GLSL + sh.fragmentShader
       // sun through the leaves: looking toward it, a crown glows a warm green at its edges and thin parts
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      .replace('#include <lights_fragment_end>', corner ? '#include <lights_fragment_end>' : `#include <lights_fragment_end>
         #if NUM_DIR_LIGHTS > 0
         { float tr = pow(1.0 - clamp(dot(normalize(vViewPosition), directionalLights[0].direction) * 0.5 + 0.5, 0.0, 1.0), 4.0);
           reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * tr * vLeaf * 0.8 * vec3(1.05, 1.15, 0.7); }
@@ -245,6 +277,7 @@ export function leafMaterial(distant = false) {
         ${thin('mix(1.0, smoothstep(1.3, 2.2, vViewPosition.z), vLeaf)')} // leaves right in front of the eye melt away`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(normal + (vec3(1.0, 0.0, 0.0) * br.x + mat3(viewMatrix) * vec3(0.0, 1.0, 0.0) * br.y) * 1.4 * (1.0 - vLeaf));')
       .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
+    if (corner) cornerLight(sh, '0.8 * vec3(1.05, 1.15, 0.7)', !distant);
   };
   return m;
 }

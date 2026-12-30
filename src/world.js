@@ -1277,7 +1277,7 @@ export class World {
   // A leaf material that dissolves in or out with distance over the last `band` metres before `reach`,
   // sample by sample (flora.js, thin): across the band the real plant and its flat picture change places with no pop and no gap.
   fadeLeaf(nearSide, reach, band) {
-    const m = leafMaterial(!nearSide), prev = m.onBeforeCompile;
+    const m = leafMaterial(!nearSide, true), prev = m.onBeforeCompile;
     m.onBeforeCompile = (sh, r) => {
       prev(sh, r); sh.uniforms.uTime = this.leafMat.userData.time;
       sh.uniforms.uReach = { value: reach }; sh.uniforms.uBand = { value: band };
