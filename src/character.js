@@ -2,7 +2,7 @@
 // the gun is braced against the shoulder and pointed where its owner aims, and the arms are
 // solved so that both hands are always exactly on it.
 import * as THREE from 'three';
-import { HealAnim } from './healanim.js';
+import { HealAnim, WRAP } from './healanim.js';
 import { lodded, withLods } from './lod.js';
 import { STROKE, sample } from './stroke.js';
 import * as Chores from './chores.js';
@@ -533,7 +533,7 @@ export class CharacterModel {
       torsoRY = 0; torsoRZ = 0; }
     if (onFeet && !air && s.use && s.use.kind === 'case') { const l = ease(0, 0.4, s.use.time) * (1 - ease(3.7, 4.1, s.use.time)); torsoRX = lerp(torsoRX, -0.36, l); hipsRX = lerp(hipsRX, -0.08, l); hipsZ += 0.05 * l; hipsRY *= 1 - l; torsoRY *= 1 - l; torsoRZ *= 1 - l; } // (bent over what lies on the bench)
     const dress = onFeet && !air && s.use && s.use.kind === 'wrap' && s.use.leg; // down on his right knee, over his left thigh
-    if (dress) { const l = ease(0, 0.35, s.use.time) * (1 - ease(2.75, 3, s.use.time)); hipsY = lerp(hipsY, 0.5, l); hipsZ = lerp(hipsZ, 0.06, l); hipsRX = lerp(hipsRX, 0.02, l); hipsRY *= 1 - l; torsoRX = lerp(torsoRX, -0.36, l); torsoRY *= 1 - l; torsoRZ *= 1 - l; }
+    if (dress) { const l = ease(0, 0.4, s.use.time) * (1 - ease(WRAP.end - 0.28, WRAP.end, s.use.time)); hipsY = lerp(hipsY, 0.5, l); hipsZ = lerp(hipsZ, 0.06, l); hipsRX = lerp(hipsRX, 0.02, l); hipsRY *= 1 - l; torsoRX = lerp(torsoRX, -0.36, l); torsoRY *= 1 - l; torsoRZ *= 1 - l; }
     const sit = onFeet && !air && s.use && s.use.kind === 'rest'; // sat on the ground, knees up, forearms on them
     if (sit) { hipsY = 0.2 + breath * 0.004; hipsZ = 0.2; hipsRX = 0.12; hipsRY = 0; hipsRZ = 0; torsoRX = -0.32 + breath * 0.02; torsoRY = 0; torsoRZ = 0; }
     if (sit && s.use.seat) { hipsY = 0.62 + breath * 0.004; hipsZ = 0.02; hipsRX = 0.02; torsoRX = -0.3 + breath * 0.02; } // on a log
@@ -726,7 +726,7 @@ export class CharacterModel {
     } else if (vault) { const F = this.vp.feet; for (const i of [0, 1]) this.plant(i, F[i].x, F[i].y, F[i].z, F[i].w); }
     else if (air) { this.plant(0, -0.13, hp.y - 0.64, -0.28, -0.25); this.plant(1, 0.13, hp.y - 0.78, 0.12, -0.6); }
     else if (captive) for (const i of [0, 1]) { const o = i ? 1 : -1; this.plant(i, o * 0.13, 0.03, 0.46, -1.35); }
-    else if (kneel || (dress && s.use.time < 2.8)) { this.plant(0, -0.15, 0, -0.36, 0); this.plant(1, 0.15, 0.02, 0.5, -1.25); }
+    else if (kneel || (dress && s.use.time < WRAP.end - 0.22)) { this.plant(0, -0.15, 0, -0.36, 0); this.plant(1, 0.15, 0.02, 0.5, -1.25); }
     else if (sit && s.use.seat) { this.plant(0, -0.17, 0, -0.54, 0); this.plant(1, 0.19, 0, -0.46, 0); }
     else if (sit) { this.plant(0, -0.19, 0, -0.42, 0.15); this.plant(1, 0.21, 0, -0.34, 0.15); }
     else if (s.held && !(s.led && sp > 0.3)) { this.plant(0, -0.16, 0, -0.2, 0); this.plant(1, 0.14, 0, 0.12, -0.4); }

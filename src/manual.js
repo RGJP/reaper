@@ -69,7 +69,7 @@ const MANUAL = [
     ['change your mind about a throw', 'Aim button', 'RMB'],
   ]],
   ['Health and supplies', [
-    ['get back to full health with a bandage, whatever you have in hand. Firing or aiming breaks it off', 'Tap the INJURED tag', 'U'],
+    ['get back to full health with a bandage, whatever you have in hand. It takes about four seconds; firing or aiming breaks it off', 'Tap the INJURED tag', 'U'],
     ['replace a broken armour plate in your vest', 'Tap the BROKEN PLATE tag', 'I'],
     ['rest at a bivouac or a friendly camp’s fire: healed and fully resupplied', 'Hold USE', 'Hold E'],
     ['open supply crates. There are some at every base, and small ones out in the wild between them, away from the roads', 'Hold USE', 'Hold E'],

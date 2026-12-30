@@ -1,6 +1,6 @@
 // The player's operator: movement, third-person camera, inventory and combat.
 import { cutWords } from './wirecut.js';
-import { buzz } from './haptics.js';
+import { buzz } from './haptics.js'; import { WRAP } from './healanim.js';
 import * as THREE from 'three';
 import { makeCanopy, wind } from './canopy.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -987,7 +987,7 @@ export class Player extends Actor {
     if (!using) this.dressLeg = null; else if (using.type === 'hp') { // his left arm or his left leg, now the one, now the other; the leg only while he stays where he is
       const still = Math.hypot(this.vel.x, this.vel.z) < 0.5 && !this.riding && !this.aboard; if (this.dressLeg === null) { this.dressLeg = still && (this.legLast === undefined ? Math.random() < 0.5 : Math.random() < (this.legLast ? 0.25 : 0.75)); this.legLast = this.dressLeg; } else if (!still) this.dressLeg = false;
     }
-    this.animState.use = task ? { ...task, task: true } : using ? { kind: using.type === 'hp' ? 'wrap' : 'plate', leg: !!this.dressLeg, t: this.useT / using.time, time: this.useT, big: false } : null;
+    this.animState.use = task ? { ...task, task: true } : using ? { kind: using.type === 'hp' ? 'wrap' : 'plate', leg: !!this.dressLeg, go: Math.hypot(this.vel.x, this.vel.z) > 0.5, t: this.useT / using.time, time: this.useT, big: false } : null;
     if (this.heldObj) this.heldObj.visible = !using;
     this.poseGun(drawn || held);
     if (!this.finisher && !this.climb) this.turnBody(dt);
@@ -1410,13 +1410,16 @@ export class Player extends Actor {
     // a dressing or a plate going on
     if (aid && this.kneelFor()) {
       const h = HEALS[aid];
-      // a rustle of cloth or a gulp at a steady beat
+      // (a plate: the rustle of the carrier, at a steady beat)
       if (!this.useT && h.type === 'sh') g.audio.velcro(); // the flap torn open, then the plate goes in
-      const beat = Math.floor(this.useT / 0.45);
+      const beat = Math.floor(this.useT / 0.45), before = this.useT;
       this.useT += crawl;
-      if (Math.floor(this.useT / 0.45) !== beat) {
-        if (h.type === 'hp') g.audio.cloth();
-        else if (this.useT / h.time > 0.28 && this.useT / h.time < 0.9) g.audio.gulp();
+      if (h.type === 'hp') { // heard as the hands do it (healanim.js)
+        const on = (t) => before < t && this.useT >= t, B = WRAP, A = g.audio;
+        if (on(B.take - 0.1)) A.charge('pouch', this.pos, 0.5); if (on(B.pad - 0.08)) { A.wrap(false, 0.5); buzz(18); }
+        for (let i = 0; i < 3; i++) if (on(B.wind + (B.tight - B.wind) * i / 3)) A.wrap(false, 0.9); if (on(B.tight)) { A.wrap(true, 0.9); buzz(35); } if (on(B.laid)) A.cloth();
+      } else if (Math.floor(this.useT / 0.45) !== beat) {
+        if (this.useT / h.time < 0.9) g.audio.cloth();
       }
       g.hud.progress('', this.useT / h.time); // the hands show what is being done
       if (this.useT >= h.time) {
@@ -1620,6 +1623,8 @@ export class Player extends Actor {
       shoulder = lerp(0.6, 0.3, k) * this.sideCur;
       height = lerp(Math.max(0.7, this.eyeY + 0.03), this.eyeY, k);
       const bx = this.boxCam = damp(this.boxCam || 0, this.box.on ? 1 : 0, this.box.on ? 6 : 14, dt); if (bx > 0.01) { dist += 0.75 * bx; height += 0.3 * bx; shoulder *= 1 + 0.35 * bx; } // (over the top of it)
+      const wr = this.animState.use && this.animState.use.kind === 'wrap' ? this.animState.use : null, dk = this.dressCam = damp(this.dressCam || 0, wr ? 1 : 0, wr ? 4 : 7, dt); if (wr) this.dressLow = damp(this.dressLow || 0, wr.leg ? 1 : 0, 5, dt);
+      if (dk > 0.01) { const q = dk * (1 - k); dist *= 1 - 0.36 * q; shoulder *= 1 - 0.25 * q; height -= (0.12 + 0.36 * (this.dressLow || 0)) * q; } // (a little closer to see it done; where he looks stays his own)
     }
     if (this.rest) { // resting: the view lifts off and drifts slowly round him, pulling out as it goes
       // (no swing back at the end: the screen is black by then, and it comes back on the usual view)
