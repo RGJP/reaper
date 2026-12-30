@@ -200,7 +200,7 @@ export class TouchControls {
 
   // eight ways round, a dead zone in the middle, and a run when the thumb is pushed out past the ring
   applyStick(p) {
-    const d = p.d || 0, nx = d ? p.vx / d : 0, ny = d ? p.vy / d : 0, on = d > 0.25;
+    const d = p.d || 0, nx = d ? p.vx / d : 0, ny = d ? p.vy / d : 0, on = d > 0.25; this.push = d; // (1: at the ring)
     const set = (code, v) => (v ? this.press(code) : this.release(code));
     set('KeyW', on && ny < -0.38); set('KeyS', on && ny > 0.38); set('KeyA', on && nx < -0.38); set('KeyD', on && nx > 0.38);
     // pushed out past the ring it runs, whichever way (at the wheel or the controls: only ahead), but only from standing: crouched or prone it just keeps moving

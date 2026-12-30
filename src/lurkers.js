@@ -37,12 +37,12 @@ function eelGeo() {
 
 // room: how near a diver he lets himself come (from his middle); low: how far off the bottom; deep: the least water he goes into
 const KINDS = {
-  shark: { n: 3, sea: true, room: 4.6, low: 1.2, deep: 4.6, top: 1.1, speed: 1.7, dash: 6.5, turn: 0.65, wag: [0.065, 4.2], rate: 1.5, size: [3.6, 4.4] },
+  shark: { n: 3, sea: true, room: 4.6, low: 1.2, deep: 3.2, top: 1.1, speed: 1.7, dash: 6.5, turn: 0.65, wag: [0.065, 4.2], rate: 1.5, size: [3.6, 4.4] },
   eel: { n: 4, sea: false, room: 1.9, low: 0.55, deep: 2.4, top: 0.8, speed: 0.55, dash: 3.2, turn: 1.3, wag: [0.085, 9], rate: 4.5, size: [1.2, 1.7] },
 };
 export const WAG = 'float wag = p.z + 0.5; p.x += sin(way.x - p.z * way.w) * way.z * (0.15 + wag * wag) + way.y * p.z * p.z; w = (instanceMatrix * vec4(p, 1.0)).xyz; n = mat3(instanceMatrix) * n;';
 
-const HP = 110, FIRST = [6, 14], AGAIN = [18, 40], BITE = 30, SAFE = 2.1, BOLD = 5; // what he takes; seconds of diving before the first is curious, and between two; what a bite does; this near the surface nobody is touched, metres; seconds close beside one before it turns on him
+const HP = 110, FIRST = [0.5, 2], AGAIN = [9, 20], BITE = 30, SAFE = 1.3, BOLD = 5; // what he takes; seconds of diving before the first is curious, and between two; what a bite does; this near the surface nobody is touched, metres; seconds close beside one before it turns on him
 const BLOOD = 56;
 
 // Blood in water: it does not fall, it hangs: small dark clouds that swell, thin out and drift.
@@ -88,7 +88,7 @@ export class Lurkers {
   get sharks() { return this.all[0].list; }
   show(on) {
     for (const { m, list } of this.all) { m.visible = on; if (on) { m.count = 0; for (const a of list) a.on = false; } } this.blood.clear();
-    if (this.hunter) { this.hunter = null; this.wait = rnd(...AGAIN); } else if (on) this.wait = Math.max(this.wait, 10); // (up out of the water, and it has lost him)
+    this.hunter = null; if (on) this.wait = Math.min(this.wait, rnd(...FIRST)); // (however often he goes up and down, they are at him as soon as he is under again)
   }
   floor(x, z) { return this.world.covered(x, z) ? 0 : this.world.heightAt(x, z); } // (what is built down there he keeps away from)
   // out where it cannot be seen, in water deep enough
@@ -96,7 +96,7 @@ export class Lurkers {
     if (shark && this.time < a.away) return; // (dead, or driven off: not back for a while)
     const d = shark ? rnd(25, 30) : rnd(9, 24), w = rnd(0, 6.283), x = c.x + Math.cos(w) * d, z = c.z + Math.sin(w) * d, y = this.floor(x, z);
     if (level - y < K.deep + 0.6 || (!shark && !this.fresh && d < 20)) return;
-    a.on = true; a.p.set(x, shark ? clamp(c.y + rnd(-1, 2), y + K.low, level - K.top) : y + K.low, z); a.yaw = rnd(0, 6.283); a.goal = null; a.v = K.speed; a.hp = HP; a.dead = null; a.hurt = a.gape = a.roll = a.pitch = 0; a.wagK = 1;
+    a.on = true; a.p.set(x, shark ? clamp(c.y + rnd(-1, 2), y + K.low, level - K.top) : y + K.low, z); a.yaw = shark ? Math.atan2(x - c.x, z - c.z) + rnd(-0.5, 0.5) : rnd(0, 6.283); a.goal = null; a.v = K.speed; a.hp = HP; a.dead = null; a.hurt = a.gape = a.roll = a.pitch = 0; a.wagK = 1;
   }
   // c: the diver; others: whoever else is down there
   update(dt, c, level, sea, others, g) {
@@ -147,13 +147,13 @@ export class Lurkers {
   // ---- one shark and the diver ----
   // Whose mind it crosses, and when. Out in the open sea only, with water over him and under him, and nothing built round about.
   curious(dt, c, level) {
-    const deep = level - c.y, open = !this.world.covered(c.x, c.z) && level - this.floor(c.x, c.z) > 5 && deep > SAFE + 0.4;
+    const deep = level - c.y, open = !this.world.covered(c.x, c.z) && level - this.floor(c.x, c.z) > 3.6 && deep > SAFE + 0.2;
     if (this.hunter) { if (this.hunter.dead || !this.hunter.on) this.over(); else if (!open && this.phase !== 'off' && (deep < SAFE || this.world.covered(c.x, c.z))) this.go('off', true); return; }
     // one he keeps company with, or swims up to, will not have it for long
     const by = open && this.time > (this.calm || 0) && this.sharks.find((a) => a.on && !a.dead && a.hurt <= 0 && a.p.distanceTo(c) < 6.5); this.close = by ? (this.close || 0) + dt : Math.max(0, (this.close || 0) - dt * 0.4);
     if (by && this.close > BOLD) { this.close = 0; this.hunter = by; this.runs = 1; this.go('off'); this.done = false; return; }
     if (!open || (this.wait -= dt) > 0) return;
-    const L = this.sharks.filter((a) => a.on && !a.dead && a.hurt <= 0); if (!L.length) { this.wait = 4; return; }
+    const L = this.sharks.filter((a) => a.on && !a.dead && a.hurt <= 0); if (!L.length) { this.wait = 0.5; return; }
     this.hunter = L.reduce((a, b) => (a.p.distanceToSquared(c) > b.p.distanceToSquared(c) ? a : b)); // (out of the blue, from as far off as there is one)
     this.runs = 0; this.go('sniff');
   }
@@ -165,18 +165,18 @@ export class Lurkers {
     const H = _h; H.gape = 0; H.room = 1.5; H.y = p.y; H.at[0] = p.x; H.at[1] = p.z;
     H.gain = 1.8; let wob = 0;
     if (this.phase === 'sniff') { // fast out of the murk, slower as he gets there, a look, and by at arm's length
-      H.at[0] += -uz * a.side * 1.9; H.at[1] += ux * a.side * 1.9; H.v = lerp(2.4, 5.8, clamp((r - 3) / 8, 0, 1)) + pv * 0.95; H.turn = 1.3 + pv * 0.12;
+      H.at[0] += -uz * a.side * 1.9; H.at[1] += ux * a.side * 1.9; H.v = lerp(2.6, 8.5, clamp((r - 3) / 9, 0, 1)) + pv * 0.95; H.gain = 3; H.turn = 1.6 + pv * 0.12;
       if (this.near < 3.6 && r > this.near + 0.7 || t > 14) this.go('off');
     } else if (this.phase === 'off') { // straight on and away, for room to turn in
-      H.at[0] = a.p.x + ux * 20; H.at[1] = a.p.z + uz * 20; H.v = 3.8 + pv * 0.8; H.turn = 1.2; H.room = 3; H.y = p.y - 0.3;
-      if (this.done) { if (d > 21 || t > 12) this.over(); } else if (d > 14 || t > 6) { if (this.runs === 0 && Math.random() < 0.08) this.done = true; else this.go('turn'); }
+      H.at[0] = a.p.x + ux * 20; H.at[1] = a.p.z + uz * 20; H.v = 5 + pv * 0.8; H.gain = 2.6; H.turn = 1.2; H.room = 3; H.y = p.y - 0.3;
+      if (this.done) { if (d > 21 || t > 12) this.over(); } else if (d > 14 || t > 6) { this.go('turn'); }
     } else if (this.phase === 'turn') { // and round, all in one whip of the body: that is the sign
       const facing = Math.cos(angleWrap(Math.atan2(ux, uz) - a.yaw)); H.v = 2.4; H.turn = 4.2; H.gain = 4; H.gape = 0.3; wob = 0.6; if (t < dt * 1.5) buzz([18, 40, 18], { pri: 1 });
       if (!this.told && this.g) { this.told = true; this.g.hud.toast('Shark! Shoot it, or swim aside as it comes', 3.5); } if (facing > 0.93 || t > 2.5) this.go('charge');
     } else { // at him, throwing himself from side to side, the mouth opening. Close to, he cannot turn fast enough to follow a man who swims aside
       const mx = a.p.x - Math.sin(a.yaw) * a.size * 0.42, mz = a.p.z - Math.cos(a.yaw) * a.size * 0.42, m = Math.hypot(mx - p.x, a.p.y - p.y, mz - p.z), facing = Math.cos(angleWrap(Math.atan2(ux, uz) - a.yaw));
       const lead = r > 5 ? Math.min(1.2, r / 8) : 0, weave = Math.sin(t * 6.2) * 2.6 * clamp((r - 4) / 6, 0, 1); H.at[0] += this.vx * lead - uz * weave; H.at[1] += this.vz * lead + ux * weave; // (where he will be, until it is upon him)
-      wob = 1; H.room = 0.1; H.gain = 2.6; H.v = facing > 0.4 ? Math.max(6.4, pv + 2.8) : 3 + pv * 0.5; H.turn = r < 3.6 ? 1.5 : 2.6; H.gape = facing > 0.3 ? (r < 6.5 ? 1 : 0.4) : 0;
+      wob = 1; H.room = 0.1; H.gain = 2.6; H.v = facing > 0.4 ? Math.max(6.4, pv + 2.8) : 3 + pv * 0.5; H.turn = r < 4.8 ? 0.35 : 2.6; H.gape = facing > 0.3 ? (r < 6.5 ? 1 : 0.4) : 0;
       if (m < 0.95) { this.bite(a, p); this.runs++; this.go('off', this.runs > 2 || Math.random() < 0.45); } else if (this.near < 3 && r > this.near + 0.8 || t > 9) { this.runs++; this.go('off', this.runs > 2 || Math.random() < 0.35); }
     }
     a.wob = damp(a.wob || 0, wob, 5, dt);
