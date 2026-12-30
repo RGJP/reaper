@@ -219,7 +219,9 @@ export const thin = (k) => `{ float left = ${k}; if (left < 0.995) { left += (fr
 // other leaves, and a phone's chip cannot tell which until it has worked them all out. The sun, the sky, the sun coming through (`glow`), and
 // the floodlights by night; a torch or a shot is still worked out pixel by pixel, while there is one. For what no shadow is drawn on.
 // wood: `vLeaf` tells the wood, which is lit in full, from the leaves.
-export function cornerLight(sh, glow, wood = false) {
+// far: a flat picture, so far off that torches, tint and haze can be had from its corners as well. A leaf's pixel is then a look at the
+// picture and little else (and a forest is mostly leaves behind leaves: it is what a phone's graphics chip has most to do with).
+export function cornerLight(sh, glow, wood = false, far = false) {
   const L = THREE.ShaderChunk.lights_fragment_begin, cut = L.indexOf('#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0\n\tvec3 sunAt'); if (cut < 0) { console.error('leaves: three.js shader changed'); return; }
   const put = (k, a, b) => { if (!sh[k].includes(a)) console.error('leaves: nowhere to put', a); sh[k] = sh[k].replace(a, b); };
   sh.vertexShader = 'varying mediump vec3 vLit;\n' + sh.vertexShader; sh.fragmentShader = 'varying mediump vec3 vLit;\n' + sh.fragmentShader;
@@ -241,7 +243,23 @@ export function cornerLight(sh, glow, wood = false) {
       #if NUM_DIR_LIGHTS > 0
       { float tr = 1.0 - clamp( dot( normalize( eye ), directionalLights[ 0 ].direction ) * 0.5 + 0.5, 0.0, 1.0 ); tr *= tr; vLit += directionalLights[ 0 ].color * ( tr * tr ) * ${glow}; }
       #endif
+      ${far ? `IncidentLight dl; vec3 at = mvPosition.xyz;
+      #if NUM_POINT_LIGHTS > 0
+      for ( int i = 0; i < NUM_POINT_LIGHTS; i ++ ) if ( pointLights[ i ].distance > 0.01 ) { getPointLightInfo( pointLights[ i ], at, dl ); vLit += max( dot( nrm, dl.direction ), 0.0 ) * dl.color * RECIPROCAL_PI; }
+      #endif
+      #if NUM_SPOT_LIGHTS > 0
+      for ( int i = 0; i < NUM_SPOT_LIGHTS; i ++ ) if ( spotLights[ i ].distance > 0.01 ) { getSpotLightInfo( spotLights[ i ], at, dl ); if ( dl.visible ) vLit += smoothstep( -0.12, 0.1, dot( nrm, dl.direction ) ) * max( dot( nrm, normalize( dl.direction + nrm * 0.42 ) ), 0.0 ) * dl.color * RECIPROCAL_PI; }
+      #endif
+      vLit *= vColor;
+      #ifdef USE_FOG
+      vMist = smoothstep( fogNear, fogFar, length( mvPosition.xyz ) );
+      #endif` : ''}
     }`);
+  if (far) {
+    const own = 'varying mediump float vMist;\n'; sh.vertexShader = own + sh.vertexShader.replace('void main() {', '#if defined( USE_FOG ) && ! defined( SHARED_LIGHT )\nuniform float fogNear, fogFar;\n#endif\nvoid main() {'); sh.fragmentShader = own + sh.fragmentShader;
+    put('fragmentShader', '#include <color_fragment>', ''); put('fragmentShader', 'float vFogDepth = length( vViewPosition );', 'gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, vMist );'); put('fragmentShader', '#include <fog_fragment>', '');
+    put('fragmentShader', '#include <lights_fragment_begin>', 'reflectedLight.indirectDiffuse += diffuseColor.rgb * vLit;'); put('fragmentShader', '#include <lights_fragment_maps>', ''); put('fragmentShader', '#include <lights_fragment_end>', ''); return;
+  }
   put('fragmentShader', '#include <lights_fragment_begin>', L.slice(0, cut) + (wood ? 'if ( vLeaf > 0.5 ) reflectedLight.indirectDiffuse += diffuseColor.rgb * vLit; else {\n' + L.slice(cut) : 'reflectedLight.indirectDiffuse += diffuseColor.rgb * vLit;'));
   put('fragmentShader', '#include <lights_fragment_maps>', wood ? '#include <lights_fragment_maps>' : ''); put('fragmentShader', '#include <lights_fragment_end>', wood ? '#include <lights_fragment_end>\n}' : '');
 }
@@ -284,10 +302,10 @@ export function leafMaterial(distant = false, corner = false) {
         diffuseColor.rgb *= mix(bk, tx.rgb * 2.7, vLeaf); diffuseColor.a *= mix(1.0, tx.a, vLeaf);`}
         ${RIME_GLSL}`)
       .replace('#include <alphatest_fragment>', `#include <alphatest_fragment>
-        ${thin('mix(1.0, smoothstep(1.3, 2.2, vViewPosition.z), vLeaf)')} // leaves right in front of the eye melt away`)
+        ${distant && corner ? '' : thin('mix(1.0, smoothstep(1.3, 2.2, vViewPosition.z), vLeaf)')} // leaves right in front of the eye melt away`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(normal + (vec3(1.0, 0.0, 0.0) * br.x + mat3(viewMatrix) * vec3(0.0, 1.0, 0.0) * br.y) * 1.4 * (1.0 - vLeaf));')
       .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
-    if (corner) cornerLight(sh, '0.8 * vec3(1.05, 1.15, 0.7)', !distant);
+    if (corner) cornerLight(sh, '0.8 * vec3(1.05, 1.15, 0.7)', !distant, distant);
   };
   return m;
 }

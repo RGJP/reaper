@@ -116,8 +116,12 @@ import { hashes } from './files.js'; import { tidy } from './keep.js';
 ${top}`);
 }
 // Two steady, filtered samples per shadow instead of five scattered ones: cleaner edges, and far cheaper.
-THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace(/\/\/ Use IGN to rotate[\s\S]*?\) \* 0\.2;/,
-  'shadow = ( texture( shadowMap, vec3( shadowCoord.xy + vec2( 0.6, 0.25 ) * radius, shadowCoord.z ) ) + texture( shadowMap, vec3( shadowCoord.xy - vec2( 0.6, 0.25 ) * radius, shadowCoord.z ) ) ) * 0.5;');
+{
+  // (found by the code itself: three.js as it is packed has no remarks left in it, and going by one of those this was never done at all)
+  const C = THREE.ShaderChunk, five = /float phi = interleavedGradientNoise\( gl_FragCoord\.xy \) \* PI2;\s*shadow = \([\s\S]*?\) \* 0\.2;/; if (!five.test(C.shadowmap_pars_fragment)) console.error('shadow samples: three.js shader changed');
+  C.shadowmap_pars_fragment = C.shadowmap_pars_fragment.replace(five,
+    'shadow = ( texture( shadowMap, vec3( shadowCoord.xy + vec2( 0.6, 0.25 ) * radius, shadowCoord.z ) ) + texture( shadowMap, vec3( shadowCoord.xy - vec2( 0.6, 0.25 ) * radius, shadowCoord.z ) ) ) * 0.5;');
+}
 // Haze by how far off a thing is, not by how deep into the picture: the same all along the horizon.
 THREE.ShaderChunk.fog_vertex = THREE.ShaderChunk.fog_vertex.replace('- mvPosition.z', 'length( mvPosition.xyz )');
 shareLight(); carryLess();

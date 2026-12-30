@@ -16,7 +16,7 @@ const span = { a: 0, b: 0, near: 0, far: 0 }, _b = new THREE.Box3(), _m = new TH
 
 export class Skyline {
   constructor(game) {
-    this.g = game; this.on = true; this.eye = new THREE.Vector3(1e9, 0, 0); this.ready = false; this.turn = 0; this.seen = -1; this.from = new THREE.Vector3(1e9, 0, 0); this.walls = []; this.off = []; this.put = []; this.ask = [];
+    this.g = game; this.on = true; this.eye = new THREE.Vector3(1e9, 0, 0); this.ready = false; this.turn = 0; this.made = this.tick = this.stagger = 0; this.seen = -1; this.from = new THREE.Vector3(1e9, 0, 0); this.walls = []; this.off = []; this.put = []; this.ask = [];
     this.H = new Float32Array(RAYS * RINGS); this.land = new Float32Array(LAND * RINGS).fill(LOW); this.known = 0; this.first = 0; this.count = RAYS;
     const scene = game.scene, before = scene.onBeforeRender, M = game.renderer.shadowMap, draw = M.render, me = this;
     // Hidden only while three.js picks out what to draw: its places are worked out before, its shadow drawn after.
@@ -37,7 +37,7 @@ export class Skyline {
 
   // Once a frame, before it is drawn: where he looks from.
   look(eye, dt = 0) {
-    this.dt = dt;
+    this.dt = dt; this.tick++;
     const g = this.g, W = g.world, P = g.physics, e = this.eye, moved = e.distanceToSquared(eye); this.put.length = 0; this.ready = false;
     if (!this.on || g.player.under || eye.y < W.heightAt(eye.x, eye.z) + 0.1) { this.known = 0; e.set(1e9, 0, 0); this.open(); return; }
     if (moved > 9) this.known = 0; e.copy(eye); g.camera.updateMatrixWorld();
@@ -88,6 +88,7 @@ export class Skyline {
     if (c.blind) this.from.x = 1e9; // (to be counted in)
   }
   build() {
+    this.made++;
     const e = this.eye, H = this.H, L = this.land; if (this.seen !== this.g.physics.turn || this.from.distanceToSquared(e) > 36) this.find();
     const first = this.first, count = this.count;
     for (let r = 0; r < count; r++) { const i = (first + r) & (RAYS - 1), j = (i / PER) | 0, a = j * RINGS, b = i % PER ? ((j + 1) % LAND) * RINGS : a, o = i * RINGS; for (let k = 0; k < RINGS; k++) { const p = L[a + k], q = L[b + k]; H[o + k] = p < q ? p : q; } }
@@ -103,6 +104,12 @@ export class Skyline {
     for (let r = 0; r < count; r++) { let m = LOW, o = ((first + r) & (RAYS - 1)) * RINGS; for (let k = 0; k < RINGS; k++, o++) { if (H[o] > m) m = H[o]; else H[o] = m; } }
   }
   hides(x0, x1, z0, z1, top) {
+    // the line through its middle first: most of what is in view is found to be so by that alone
+    { const e = this.eye, ax = x0 - e.x, bx = x1 - e.x, az = z0 - e.z, bz = z1 - e.z; if (ax < 0.1 && bx > -0.1 && az < 0.1 && bz > -0.1) return false;
+      const nx = ax > 0 ? ax : bx < 0 ? -bx : 0, nz = az > 0 ? az : bz < 0 ? -bz : 0, near = Math.sqrt(nx * nx + nz * nz), k = from(near); if (k < 0) return false;
+      const i = Math.round(Math.atan2(az + bz, ax + bx) / TURN * RAYS) & (RAYS - 1); if (((i - this.first) & (RAYS - 1)) < this.count) {
+        const fx = Math.max(-ax, bx), fz = Math.max(-az, bz), up = top - e.y, s = up > 0 ? up / near : up / Math.sqrt(fx * fx + fz * fz), o = i * RINGS, H = this.H;
+        if (H[o + k] <= s) { const dx = dirX[i], dz = dirZ[i], a = dx > 0 ? ax / dx : dx < 0 ? bx / dx : -1e9, b = dz > 0 ? az / dz : dz < 0 ? bz / dz : -1e9, t = Math.max(a, b, near) - 0.3, q = from(t); if (q < 0 || H[o + q] <= (up > 0 ? up / t : s)) return false; } } }
     if (!this.arc(x0, x1, z0, z1)) return false; const near = span.near, k = from(near); if (k < 0) return false;
     const e = this.eye, up = top - e.y, s = up > 0 ? up / near : up / span.far, H = this.H; x0 -= e.x; x1 -= e.x; z0 -= e.z; z1 -= e.z;
     for (let n = Math.floor(span.a), to = Math.ceil(span.b); n <= to; n++) {
@@ -112,6 +119,11 @@ export class Skyline {
     }
     return true;
   }
+  // The same for what never moves, `c` being where to keep the answer. Nothing has changed since: it stands. And what was in view is asked
+  // about again only a few frames later: at worst it is drawn a moment longer than it need be. (What is hidden is asked about every time.)
+  covers(c, b, more = 0) {
+    if (c.askedAt === this.made || !c.covered && this.tick < c.till) return c.covered; c.askedAt = this.made; c.covered = this.hides(b.min.x, b.max.x, b.min.z, b.max.z, b.max.y + more); if (!c.covered) c.till = this.tick + 3 + (this.stagger = (this.stagger + 1) % 3); return c.covered;
+  }
   // What need not be drawn in this frame.
   pick() {
     const g = this.g, put = this.put, all = g.scope.active, inside = g.world.inside; /* (inside: within the ship, with nothing out of doors in the picture) */ WHOLE.setFromProjectionMatrix(_v.multiplyMatrices(g.camera.projectionMatrix, g.camera.matrixWorldInverse));
@@ -119,16 +131,16 @@ export class Skyline {
     F.setFromProjectionMatrix(_v);
     for (const c of g.world.culled) {
       if (!c.on || !c.obj.visible) continue; if (c.nook ? g.world.nookOut(c) : inside) { put.push(c.obj); continue; } const b = c.box || (c.box = this.box(c.obj));
-      if (!all && !(c.nook ? WHOLE : F).intersectsBox(b) || !c.nook && this.hides(b.min.x, b.max.x, b.min.z, b.max.z, b.max.y)) put.push(c.obj);
+      if (!all && !(c.nook ? WHOLE : F).intersectsBox(b) || !c.nook && this.covers(c, b)) put.push(c.obj);
     }
     // the far land, lump by lump (horizon.js)
     const land = g.world.horizon; land.eye = this.eye;
-    for (const B of [land.mesh, land.treeMesh]) for (const L of B.userData.lumps) if (B.getVisibleAt(L.at)) { const b = L.box; L.hid = F.intersectsBox(b) && this.hides(b.min.x, b.max.x, b.min.z, b.max.z, b.max.y + 0.3); }
+    for (const B of [land.mesh, land.treeMesh]) for (const L of B.userData.lumps) if (B.getVisibleAt(L.at)) { const b = L.box; L.hid = F.intersectsBox(b) && this.covers(L, b, 0.3); }
     // the sea, slice by slice (world.js): one run of them, leaving out the widest gap
     const haze = g.world.haze || 420;
     for (const m of g.world.sea) {
       if (inside) { m.geometry.setDrawRange(0, m.userData.whole); put.push(m); continue; }
-      const L = m.userData.cuts, N = L.length, see = L.map((c) => c.box.distanceToPoint(this.eye) < haze && (all || F.intersectsBox(c.box)) && !this.hides(c.box.min.x, c.box.max.x, c.box.min.z, c.box.max.z, c.box.max.y));
+      const L = m.userData.cuts, N = L.length, see = L.map((c) => c.box.distanceToPoint(this.eye) < haze && (all || F.intersectsBox(c.box)) && !this.covers(c, c.box));
       let gap = 0, end = 0, run = 0; for (let i = 0; i < N * 2; i++) { run = see[i % N] ? 0 : run + 1; if (run > gap) { gap = run; end = i; } }
       if (gap >= N) { m.geometry.setDrawRange(0, m.userData.whole); put.push(m); continue; }
       const a = gap ? (end + 1) % N : 0, z = a + N - gap - 1, to = L[z % N].to + (z >= N ? m.userData.whole : 0); m.geometry.setDrawRange(L[a].from, to - L[a].from);

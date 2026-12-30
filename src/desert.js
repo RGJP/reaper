@@ -65,7 +65,7 @@ function material(near, reach, band, time) {
         vec2 px = vMapUv * vec2(textureSize(map, 0)), ddx = dFdx(px), ddy = dFdy(px); tx.a *= 1.0 + ${near ? '0.03' : '0.07'} * max(0.0, 0.5 * log2(max(dot(ddx, ddx), dot(ddy, ddy))));
         diffuseColor *= tx;`)
       .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
-    cornerLight(sh, '0.4');
+    cornerLight(sh, '0.4', false, !near);
   };
   m.customProgramCacheKey = () => (near ? 'desertNear' : 'desertFar');
   return m;
