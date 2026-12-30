@@ -1105,7 +1105,8 @@ export class Soldier extends Actor {
       if ((me && !to && onRoof(x, y, z)) || (to && up)) ({ x, z } = LINK); if ((me || to) && !up) grid = grid.low;
     }
     if (grid) {
-      if (!grid.inside(x, z)) { // leaving: head for the edge of the grid first
+      const tx = x, tz = z, out = !grid.inside(x, z);
+      if (out) { // leaving: head for the edge of the grid first
         const m = 1.6; x = clamp(x, grid.x0 + m, grid.x0 + grid.n - m); z = clamp(z, grid.z0 + m, grid.z0 + grid.n - m);
       }
       const stale = !this.path || this.repathT <= 0 || Math.hypot(x - this.pathX, z - this.pathZ) > 3;
@@ -1117,6 +1118,7 @@ export class Soldier extends Actor {
       if (this.path) {
         while (this.path.length > 1 && Math.hypot(this.path[0].x - px, this.path[0].z - pz) < 0.75) this.path.shift();
         x = this.path[0].x; z = this.path[0].z;
+        if (out && this.path.length === 1 && Math.hypot(x - px, z - pz) < 1.2) { x = tx; z = tz; } // (at the edge: on out, or a man who walks comes to a stop there for good)
       }
     } else this.path = null;
     const dx = x - px, dz = z - pz, l = Math.hypot(dx, dz);
