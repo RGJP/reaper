@@ -6,52 +6,24 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buzz } from './haptics.js';
+import { sharkGeo, sharkMaterial } from './shark.js';
 import { angleWrap, clamp, damp, lerp } from './util.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _a = new THREE.Vector3(), _h = { at: [0, 0], v: 0, turn: 0, room: 0, y: 0, gape: 0 };
-const BODY = [[-0.42, 0.045], [-0.3, 0.07], [-0.17, 0.088], [-0.02, 0.09], [0.13, 0.07], [0.27, 0.045]]; // he is this thick, from the nose back: what a round can meet
+const BODY = [[-0.42, 0.045], [-0.32, 0.07], [-0.2, 0.09], [-0.07, 0.09], [0.06, 0.075], [0.18, 0.05], [0.3, 0.03]]; // he is this thick, from the nose back: what a round can meet
 
 // A body out of rings [z, half width, half height, middle], nose towards -z, one unit long; more: fins and marks, [corners, shade]
 function animal(rings, n, shade, more) {
-  const pos = [], col = [], jaw = [], put = (t, c, j = 0) => { pos.push(...t); col.push(...c); jaw.push(j); };
+  const pos = [], col = [], put = (t, c) => { pos.push(...t); col.push(...c); };
   const at = (k, i) => { const [z, w, h, y = 0] = rings[k], a = i / n * Math.PI * 2; return [Math.sin(a) * w, y + Math.cos(a) * h, z]; };
   const face = (...t) => { for (const v of t) put(v, shade(v)); };
   for (let k = 0; k < rings.length - 1; k++) for (let i = 0; i < n; i++) face(at(k, i), at(k, i + 1), at(k + 1, i), at(k, i + 1), at(k + 1, i + 1), at(k + 1, i));
   // a point on the skin: how far back, and round from the top
   const skin = (z, a, out = 1.03) => { let k = 0; while (k < rings.length - 2 && rings[k + 1][0] < z) k++; const A = rings[k], B = rings[k + 1], u = (z - A[0]) / (B[0] - A[0]); return [Math.sin(a) * lerp(A[1], B[1], u) * out, lerp(A[3] || 0, B[3] || 0, u) + Math.cos(a) * lerp(A[2], B[2], u) * out, z]; };
-  for (const [quad, c, j] of more(skin)) for (const i of quad.length === 4 ? [0, 1, 2, 0, 2, 3] : [0, 1, 2]) put(quad[i], typeof c === 'number' ? [c, c, c] : c, j);
-  let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('jaw', new THREE.Float32BufferAttribute(jaw, 1));
+  for (const [quad, c] of more(skin)) for (const i of quad.length === 4 ? [0, 1, 2, 0, 2, 3] : [0, 1, 2]) put(quad[i], typeof c === 'number' ? [c, c, c] : c);
+  let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g = mergeVertices(g, 1e-5); g.computeVertexNormals(); return g;
-}
-function sharkGeo() {
-  const rings = [[-0.5, 0.005, 0.004, 0.004], [-0.475, 0.026, 0.017, 0.003], [-0.43, 0.045, 0.034], [-0.36, 0.063, 0.057], [-0.25, 0.08, 0.08], [-0.1, 0.089, 0.095], [0.04, 0.081, 0.088], [0.17, 0.057, 0.063], [0.29, 0.032, 0.037, 0.004], [0.38, 0.016, 0.019, 0.006], [0.43, 0.009, 0.017, 0.008]];
-  const back = 0.62, fin = 0.5;
-  return animal(rings, 12, ([, y]) => { const c = y > 0.0 ? back - y * 1.6 : lerp(back, 1.7, clamp(-y / 0.035, 0, 1)); return [c, c, c]; }, (skin) => {
-    const L = [
-      [[[0, 0.085, -0.09], [0, 0.185, 0.02], [0, 0.192, 0.05], [0, 0.08, 0.055]], fin], // back fin
-      [[[0, 0.036, 0.25], [0, 0.066, 0.295], [0, 0.034, 0.31]], fin],
-      [[[0, 0.012, 0.4], [0, 0.17, 0.545], [0, 0.166, 0.57], [0, 0.028, 0.47]], fin], [[[0, 0, 0.4], [0, 0.028, 0.47], [0, -0.095, 0.51]], fin], // tail
-      [[[0, -0.03, 0.26], [0, -0.055, 0.31], [0, -0.028, 0.31]], fin],
-    ];
-    for (const s of [-1, 1]) {
-      L.push([[[s * 0.07, -0.035, -0.19], [s * 0.225, -0.095, -0.01], [s * 0.222, -0.098, 0.018], [s * 0.068, -0.04, -0.07]], fin], [[[s * 0.04, -0.045, 0.13], [s * 0.085, -0.075, 0.2], [s * 0.032, -0.042, 0.2]], fin]);
-      for (let i = 0; i < 5; i++) { const z = -0.268 + i * 0.017; for (const [a, b] of [[1.25, 1.6], [1.6, 1.95]]) L.push([[skin(z + (a - 1.25) * 0.005, s * a), skin(z + 0.004 + (a - 1.25) * 0.006, s * a), skin(z + 0.004 + (b - 1.25) * 0.006, s * b), skin(z + (b - 1.25) * 0.005, s * b)], 0.16]); } // gills
-      const z = -0.418; L.push([[skin(z - 0.008, s * 1.36, 1.05), skin(z, s * 1.2, 1.05), skin(z + 0.008, s * 1.36, 1.05), skin(z, s * 1.52, 1.05)], 0.0]); // a black eye
-      for (let i = 0; i < 3; i++) { const a = (k) => s * (Math.PI - k * 0.36), b = (k) => -0.437 + k * k * 0.0075; L.push([[skin(b(i), a(i)), skin(b(i + 1), a(i + 1)), skin(b(i + 1) + 0.007, a(i + 1)), skin(b(i) + 0.01, a(i))], 0.1]); } // the mouth, underneath
-      // the mouth when it opens: the roof of it, the lower jaw that drops away from it (jaw 1: swings on its hinge), and teeth above and below (jaw 2: pushed out of the gum)
-      const rim = (k) => -0.432 + k * k * 0.0075, an = (k) => s * (Math.PI - k * 0.36), back = -0.352, red = [0.2, 0.035, 0.035], C = [0, -0.034, back];
-      for (let i = 0; i < 3; i++) {
-        const A = (o) => skin(rim(i), an(i), o), B = (o) => skin(rim(i + 1), an(i + 1), o), Ab = (o) => skin(back, an(i), o), Bb = (o) => skin(back, an(i + 1), o);
-        L.push([[A(1.012), B(1.012), Bb(1.012), Ab(1.012)], red], [[A(1.045), B(1.045), Bb(1.03), Ab(1.03)], 1.5, 1], [[A(1.035), B(1.035), Bb(1.022), Ab(1.022)], red, 1]);
-        for (let k = 0; k < 4; k++) { // three-cornered, side by side round the edge
-          const u = (i + k / 4), v = (i + (k + 1) / 4), m = (u + v) / 2, up = (q) => skin(rim(q) + 0.003, an(q), 0.99), lo = (q) => skin(rim(q) + 0.004, an(q), 1.03), t = up(m), b = lo(m);
-          L.push([[up(u), up(v), [t[0] * 0.97, t[1] + 0.0005, t[2]]], 2.1, 2], [[lo(u), lo(v), [b[0] * 0.95, b[1] + 0.012, b[2] + 0.002]], 2.1, 1]);
-        }
-      }
-    }
-    return L;
-  });
 }
 function eelGeo() {
   const rings = [[-0.5, 0.006, 0.006], [-0.487, 0.017, 0.018], [-0.455, 0.023, 0.028, 0.002], [-0.41, 0.026, 0.036, 0.004]]; for (let i = 0; i < 13; i++) { const u = i / 12, k = 1 - u ** 2.6 * 0.93; rings.push([-0.36 + u * 0.86, 0.027 * k, 0.037 * k]); }
@@ -65,16 +37,11 @@ function eelGeo() {
 
 // room: how near a diver he lets himself come (from his middle); low: how far off the bottom; deep: the least water he goes into
 const KINDS = {
-  shark: { n: 3, sea: true, room: 4.6, low: 1.2, deep: 4.6, top: 1.1, speed: 1.7, dash: 6.5, turn: 0.65, wag: [0.065, 4.2], rate: 1.5, size: [2.8, 3.6] },
+  shark: { n: 3, sea: true, room: 4.6, low: 1.2, deep: 4.6, top: 1.1, speed: 1.7, dash: 6.5, turn: 0.65, wag: [0.065, 4.2], rate: 1.5, size: [3.6, 4.4] },
   eel: { n: 4, sea: false, room: 1.9, low: 0.55, deep: 2.4, top: 0.8, speed: 0.55, dash: 3.2, turn: 1.3, wag: [0.085, 9], rate: 4.5, size: [1.2, 1.7] },
 };
 export const WAG = 'float wag = p.z + 0.5; p.x += sin(way.x - p.z * way.w) * way.z * (0.15 + wag * wag) + way.y * p.z * p.z; w = (instanceMatrix * vec4(p, 1.0)).xyz; n = mat3(instanceMatrix) * n;';
 
-// way.w is 4.2 for a shark; up to one more is his mouth opening, and below that he is fading away (only a dead one, which no longer wags)
-export const SHARK = `float gape = clamp(way.w - 4.2, 0.0, 1.0); vF = clamp((4.2 - way.w) * 0.25, 0.0, 1.0);
-  if (jaw > 1.5) p.y -= 0.013 * gape; else if (jaw > 0.5) { float a = gape * 0.62, s = sin(a), c = cos(a), dy = p.y + 0.034, dz = -0.352 - p.z; p.y = -0.034 + dy * c - dz * s; p.z = -0.352 - dz * c - dy * s; }
-  `;
-const ROLL = 'float up = normalize(instanceMatrix[1].xyz).y; n *= (up < 0.0 ? -1.0 : 1.0) * max(abs(up), 0.15);'; // (dead, belly up: it is the pale side that catches the light)
 const HP = 110, FIRST = [45, 95], AGAIN = [90, 190], BITE = 24, SAFE = 2.4; // what he takes; seconds of diving before the first is curious, and between two; what a bite does; this near the surface nobody is touched, metres
 const BLOOD = 56;
 
@@ -113,8 +80,8 @@ export class Lurkers {
   constructor(world, mk, scene, u) { // mk: how the reef makes one of its meshes
     this.world = world; this.all = []; this.time = 0; this.hunter = null; this.wait = rnd(...FIRST); this.blood = new Murk(scene, u);
     for (const [kind, geo] of [['shark', sharkGeo()], ['eel', eelGeo()]]) {
-      const K = KINDS[kind], m = mk(kind, geo, kind === 'shark' ? SHARK + WAG + ROLL : WAG, true); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.way.setUsage(THREE.DynamicDrawUsage);
-      const list = Array.from({ length: K.n }, (_, i) => { m.setColorAt(i, new THREE.Color().setHSL(kind === 'shark' ? 0.57 : rnd(0.12, 0.2), kind === 'shark' ? 0.08 : 0.35, kind === 'shark' ? rnd(0.24, 0.3) : rnd(0.16, 0.24))); return { i, on: false, p: new THREE.Vector3(), yaw: 0, pitch: 0, bend: 0, v: K.speed, ph: rnd(0, 6), size: rnd(...K.size), t: rnd(0, 60), side: i % 2 ? 1 : -1, scare: 0, hp: HP, gape: 0, roll: 0, wagK: 1, away: -1, hurt: 0, dead: null }; });
+      const K = KINDS[kind], m = mk(kind, geo, WAG, true, kind === 'shark' && sharkMaterial); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.way.setUsage(THREE.DynamicDrawUsage);
+      const list = Array.from({ length: K.n }, (_, i) => { m.setColorAt(i, kind === 'shark' ? new THREE.Color().setScalar(rnd(0.88, 1.1)) : new THREE.Color().setHSL(rnd(0.12, 0.2), 0.35, rnd(0.16, 0.24))); return { i, on: false, p: new THREE.Vector3(), yaw: 0, pitch: 0, bend: 0, v: K.speed, ph: rnd(0, 6), size: rnd(...K.size), t: rnd(0, 60), side: i % 2 ? 1 : -1, scare: 0, hp: HP, gape: 0, roll: 0, wagK: 1, away: -1, hurt: 0, dead: null }; });
       this.all.push({ K, m, list, shark: kind === 'shark' });
     }
   }
@@ -230,7 +197,7 @@ export class Lurkers {
   }
   // Dead: the tail stops, he drifts on a little, turns belly up and goes down, bleeding; some seconds on the bottom, and he is gone.
   sink(a, dt, K) {
-    const D = a.dead, y0 = this.world.heightAt(a.p.x, a.p.z) + a.size * 0.075, down = a.p.y <= y0 + 0.02; D.t += dt; a.ph += dt * K.rate * a.wagK; a.wagK = damp(a.wagK, 0, 1.6, dt); a.bend = damp(a.bend, 0.25 * a.side, 0.8, dt); a.gape = damp(a.gape, 0.3, 1.5, dt);
+    const D = a.dead, y0 = this.world.heightAt(a.p.x, a.p.z) + a.size * 0.07, down = a.p.y <= y0 + 0.02; D.t += dt; a.ph += dt * K.rate * a.wagK; a.wagK = damp(a.wagK, 0, 1.6, dt); a.bend = damp(a.bend, 0.25 * a.side, 0.8, dt); a.gape = damp(a.gape, 0.3, 1.5, dt);
     a.v = damp(a.v, 0, down ? 4 : 0.9, dt); a.p.x -= Math.sin(a.yaw) * a.v * dt; a.p.z -= Math.cos(a.yaw) * a.v * dt; a.p.y = Math.max(y0, a.p.y - Math.min(0.75, D.t * 0.22) * dt); a.roll = damp(a.roll, D.roll, down ? 0.4 : 0.55, dt);
     const e = a.size * 0.3, fx = -Math.sin(a.yaw) * e, fz = -Math.cos(a.yaw) * e, lie = Math.atan2(this.world.heightAt(a.p.x + fx, a.p.z + fz) - this.world.heightAt(a.p.x - fx, a.p.z - fz), 2 * e); a.pitch = damp(a.pitch, down ? lie : D.nose, down ? 2.5 : 0.6, dt);
     if (D.t < 16 && (a.drip = (a.drip || 0) - dt) <= 0) { a.drip = 0.13 + D.t * 0.03; this.blood.put(this.wound(a), 0.34 + Math.max(0, 0.2 - D.t * 0.02), 0.55 * (1 - D.t / 20), 0.06, 7); }

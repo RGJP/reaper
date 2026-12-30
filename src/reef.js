@@ -41,16 +41,16 @@ export class Reef {
   // u: the water's own uniforms (underwater.js)
   constructor(scene, world, u) {
     this.world = world; this.cells = new Map(); this.at = null; this.todo = []; this.u = Object.assign({ uMan: { value: new THREE.Vector3() } }, u);
-    const mk = (kind, geo, move, attr) => {
-      const mat = new THREE.ShaderMaterial({
+    const mk = (kind, geo, move, attr, own) => {
+      const mat = own ? own(this.u) : new THREE.ShaderMaterial({
         uniforms: this.u, side: kind === 'stone' ? THREE.FrontSide : THREE.DoubleSide, vertexColors: true, fog: false,
-        vertexShader: `uniform float uTime; uniform vec3 uMan; ${attr ? 'attribute vec4 way;' : ''} ${kind === 'shark' ? 'attribute float jaw; varying float vF;' : ''} varying vec3 vC, vN; varying float vD;
+        vertexShader: `uniform float uTime; uniform vec3 uMan; ${attr ? 'attribute vec4 way;' : ''} varying vec3 vC, vN; varying float vD;
           void main() {
             vec3 p = position, n = normal, o = instanceMatrix[3].xyz; p *= smoothstep(${FAR.toFixed(1)}, ${(FAR - 7).toFixed(1)}, distance(o.xz, cameraPosition.xz)); // (they come up out of nothing in the haze)
             vec3 w; ${move} vC = color * instanceColor; vN = n; vec4 v = viewMatrix * vec4(w, 1.0); vD = length(v.xyz); gl_Position = projectionMatrix * v;
           }`,
-        fragmentShader: `uniform vec3 uWater, uSun, uTint; uniform float uLight, uNear, uFar; varying vec3 vC, vN; varying float vD; ${kind === 'shark' ? 'varying float vF;' : ''}
-          void main() { ${kind === 'shark' ? 'if (vF > 0.0 && fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) < vF) discard;' : ''}
+        fragmentShader: `uniform vec3 uWater, uSun, uTint; uniform float uLight, uNear, uFar; varying vec3 vC, vN; varying float vD;
+          void main() {
             vec3 N = normalize(vN); float l = ${kind === 'weed' ? '0.8' : '0.62 + 0.36 * N.y + 0.5 * max(dot(N, uSun), 0.0)'};
             gl_FragColor = vec4(mix(vC * uTint * l * (0.08 + 0.92 * uLight), uWater, smoothstep(uNear - 4.0, uFar, vD)), 1.0);
             #include <colorspace_fragment>
