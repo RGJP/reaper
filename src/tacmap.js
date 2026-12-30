@@ -217,7 +217,8 @@ export class TacMap {
   }
 
   draw(ctx, el, cx, cz, s, full) {
-    const g = this.g, C = g.campaign, W = el._w, H = el._h, d = el._d, t = performance.now() / 1000, X = (x) => (x - cx) * s + W / 2, Y = (z) => (z - cz) * s + H / 2, seen = (x, y, m = 20) => x > -m && y > -m && x < W + m && y < H + m;
+    const g = this.g, C = g.campaign, u = full ? Math.max(1, g._ui || 1) : 1, W = el._w / u, H = el._h / u, d = el._d * u, t = performance.now() / 1000, X = (x) => (x - cx) * s + W / 2, Y = (z) => (z - cz) * s + H / 2, seen = (x, y, m = 20) => x > -m && y > -m && x < W + m && y < H + m;
+    s /= u; // (on a big screen the signs and names of the open map grow with the rest of the interface)
     ctx.setTransform(d, 0, 0, d, 0, 0); ctx.globalAlpha = 1; ctx.fillStyle = '#071019'; ctx.fillRect(0, 0, W, H); if (!this.sea) return;
     ctx.imageSmoothingEnabled = true; ctx.drawImage(this.sea, X(-REACH), Y(-REACH), 2 * REACH * s, 2 * REACH * s); ctx.drawImage(s * d < 0.75 ? this.far : this.land, X(-HALF), Y(-HALF), 2 * HALF * s, 2 * HALF * s);
     // (a ship that has gone down is not on it any more: over her lies a piece of the sea beside her)
@@ -328,7 +329,8 @@ export class TacMap {
   // one cone, r pixels long and `wide` radians to either side: strong by the man, fading out to next to nothing, as in a base a dozen of them lie over each other
   fan(ctx, x, y, yaw, r, wide, kind) {
     let q = (this.fans ||= {})[kind]; if (!q) { const c = FAN[kind]; q = this.fans[kind] = ctx.createRadialGradient(0, 0, 0, 0, 0, 1); q.addColorStop(0, `rgba(${c},0.6)`); q.addColorStop(0.4, `rgba(${c},0.27)`); q.addColorStop(1, `rgba(${c},0.05)`); }
-    const a = -Math.PI / 2; ctx.save(); ctx.translate(x, y); ctx.rotate(-yaw); ctx.scale(r, r); ctx.fillStyle = q; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 1, a - wide, a + wide); ctx.closePath(); ctx.fill(); ctx.restore();
+    const a = -Math.PI / 2; ctx.save(); ctx.translate(x, y); ctx.rotate(-yaw); ctx.scale(r, r); ctx.fillStyle = q; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 1, a - wide, a + wide); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = `rgba(${FAN[kind]},0.85)`; ctx.lineWidth = 0.8 / r; ctx.lineJoin = 'round'; ctx.stroke(); ctx.restore(); // (a fine line round it: just where his sight ends)
   }
 
   // Is it a floor above him or a floor below? 1, -1, or 0 for about level. (Further off it takes more: a slope is not a staircase. And

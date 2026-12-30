@@ -35,7 +35,7 @@ export class Opening {
   beat(i) {
     const g = this.g, b = OPENING[i], last = i === OPENING.length - 1; this.i = i; mark(`intro ${i + 1}`); this.busy = false; this.clear(); g.audio.farFight(false);
     [...this.marks.children].forEach((m, k) => { m.className = k < i ? 'done' : k === i ? 'now' : ''; });
-    this.text.className = b.shot ? '' : 'dark'; this.go.classList.toggle('hidden', !last); el('opSkip').classList.toggle('hidden', last);
+    this.text.className = b.shot ? 'z' : 'z dark'; this.go.classList.toggle('hidden', !last); el('opSkip').classList.toggle('hidden', last);
     this.text.innerHTML = (b.tag ? `<h5>${b.tag}</h5>` : '') + b.lines.map((t, k) => `<p style="animation-delay:${(0.5 + k * (b.pace || 1.5)).toFixed(2)}s">${t}</p>`).join('');
     // (a picture can take a moment to be drawn the first time: that is done while the screen is black)
     // (and all that is in it has to be here: isle.js)

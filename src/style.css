@@ -469,7 +469,7 @@ html.touch #app { touch-action: none; }
 #touch .t-deto::after { content: attr(data-n); position: absolute; top: -5px; right: 6px; min-width: 20px; height: 20px; box-sizing: border-box; padding: 0 5px; border-radius: 10px; background: #fff; color: #a81a10; font-size: 13px; font-weight: 700; line-height: 20px; text-align: center; }
 #touch.has-c4:not(.map):not(.drone) .t-deto { display: flex; } /* (the drone's own buttons are there while it is up) */
 #touch .t-deto.dn { background: #ff3a22; --bc: #fff; }
-#deto { position: absolute; right: 24px; bottom: 130px; display: none; padding: 9px 16px; background: rgba(176, 30, 20, 0.82); border: 1px solid rgba(255, 150, 134, 0.8); color: #fff; font-size: 16px; font-weight: 700; letter-spacing: 1.6px; }
+#deto { display: none; padding: 9px 16px; background: rgba(176, 30, 20, 0.82); border: 1px solid rgba(255, 150, 134, 0.8); color: #fff; font-size: 16px; font-weight: 700; letter-spacing: 1.6px; }
 #deto b { padding: 1px 7px; margin-right: 6px; background: rgba(0, 0, 0, 0.35); } #deto i { font-style: normal; margin-left: 6px; opacity: 0.8; }
 /* behind an unaware man: knife or drag, side by side; holding him: knock him out */
 #touch.can-seize .t-grab { right: calc(250px + var(--sr)); }
@@ -651,11 +651,11 @@ html.touch #clock24 { left: calc(10px + env(safe-area-inset-left)); bottom: calc
 /* the open map: nothing of the HUD shows through, the missions stand down its left side (missions.js) */
 #hud.mapopen { visibility: hidden; }
 #mappoint { position: absolute; left: 0; top: 0; width: 0; height: 0; }
-#mappoint::before { content: ""; position: absolute; left: -1px; top: -1px; width: 15px; height: 20px; background: #fff; clip-path: polygon(0 0, 100% 68%, 52% 70%, 26% 100%); filter: drop-shadow(0 0 1px #000); }
+#mappoint::before { content: ""; position: absolute; left: -1px; top: -1px; width: calc(15px * var(--ui, 1)); height: calc(20px * var(--ui, 1)); background: #fff; clip-path: polygon(0 0, 100% 68%, 52% 70%, 26% 100%); filter: drop-shadow(0 0 1px #000); }
 #bigmap .hint { line-height: 1.5; } #bigmap .hint b { color: #ffd77a; font-weight: 600; }
-#airdrop { display: none; position: absolute; left: 50%; top: 14%; transform: translateX(-50%); padding: 14px 18px 16px; text-align: center; background: rgba(9, 14, 15, 0.94); border: 1px solid rgba(230, 232, 225, 0.3); } #airdrop.on { display: block; }
-#airdrop b { display: block; margin-bottom: 12px; font-size: 16px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; } #airdrop div { display: flex; gap: 12px; }
-#airdrop span { width: 104px; padding: 12px 0; font-size: 15px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; box-shadow: inset 0 0 0 1px rgba(230, 232, 225, 0.4); } #airdrop span[data-a="yes"] { color: #14181a; background: #ffc846; box-shadow: none; }
+#airdrop { display: none; position: absolute; left: 50%; top: 14%; transform: translateX(-50%); padding: 0.88em 1.12em 1em; font-size: calc(16px * var(--ui, 1)); text-align: center; background: rgba(9, 14, 15, 0.94); border: 1px solid rgba(230, 232, 225, 0.3); } #airdrop.on { display: block; }
+#airdrop b { display: block; margin-bottom: 0.75em; font-size: 1em; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; } #airdrop div { display: flex; gap: 0.75em; }
+#airdrop span { width: 6.93em; padding: 0.8em 0; font-size: 0.94em; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; box-shadow: inset 0 0 0 1px rgba(230, 232, 225, 0.4); } #airdrop span[data-a="yes"] { color: #14181a; background: #ffc846; box-shadow: none; }
 #missionbox { position: absolute; left: 14px; top: 14px; display: flex; flex-direction: column; align-items: flex-start; max-height: calc(100vh - 28px); font-size: calc(13px * var(--ui, 1)); line-height: 1.4; }
 #missionbox.open { width: max(230px, min(calc(330px * var(--ui, 1)), calc((100vw - 100vh) / 2 - 24px))); }
 #missionbtn { position: relative; flex: none; display: flex; align-items: center; gap: 0.9em; box-sizing: border-box; min-height: 44px; padding: 0.6em 1.1em; background: rgba(9, 14, 15, 0.9); border: 1px solid rgba(230, 232, 225, 0.3); white-space: nowrap; }
@@ -695,3 +695,31 @@ html.touch #vitals .bar { background: rgba(12, 15, 14, 0.53); } html.touch #vita
 html.touch #vitals .bar span { color: rgba(230, 232, 225, 0.85); } html.touch #vitals .shield span { color: rgba(230, 232, 225, 0.68); }
 html.touch .objective { background: rgba(12, 15, 14, 0.27); border-color: rgba(230, 232, 225, 0.21); color: rgba(230, 232, 225, 0.6); } html.touch .objective b { color: rgba(224, 166, 58, 0.6); }
 html.touch #prompt { background: rgba(12, 15, 14, 0.4); color: rgba(230, 232, 225, 0.65); } html.touch #prompt b { background: rgba(230, 232, 225, 0.6); } html.touch #prompt i { color: rgba(230, 232, 225, 0.45); }
+
+/* ---- on a PC: read from further off than a phone, with nothing under a thumb. Bottom left, from the ground up: the clock and
+   the grid, health and plate, stance and kit. Bottom right: item bar, ammunition, motorbike, detonator (tools/rig/pcui.mjs checks it) ---- */
+html:not(.touch) :is(#topright, #vitals, #rightbottom, #bikeAb, #hud .objective) { opacity: 1; }
+html:not(.touch) #minimap { opacity: 0.92; }
+html:not(.touch) :is(#toasts, #prompt, #progress) { opacity: 0.96; }
+html:not(.touch) #topright, html:not(.touch) #minimap { width: 190px; } html:not(.touch) #minimap { height: 190px; }
+html:not(.touch) #clock24 { left: 18px; bottom: 14px; font-size: 14px; line-height: 18px; color: rgba(236, 240, 230, 0.92); }
+html:not(.touch) #vitals { left: 18px; bottom: 44px; width: 230px; gap: 9px; }
+html:not(.touch) #vitals .bar { height: 8px; } html:not(.touch) #vitals .shield { height: 6px; }
+html:not(.touch) #vitals .bar span { left: calc(100% + 8px); right: auto; font-size: 14px; line-height: 14px; opacity: 1; }
+html:not(.touch) .kit { bottom: 78px; font-size: 13px; line-height: 18px; } html:not(.touch) .kit span { padding: 1px 8px; background: rgba(12, 15, 14, 0.72); }
+html:not(.touch) .helihud { left: 18px; bottom: 112px; background: rgba(10, 12, 11, 0.62); font-size: 13px; } html:not(.touch) .helihud p, html:not(.touch) .helihud p b { font-size: 13px; }
+html:not(.touch) #rightbottom { right: 18px; bottom: 16px; gap: 6px; }
+html:not(.touch) .slot { width: 52px; height: 44px; background: rgba(12, 15, 14, 0.6); } html:not(.touch) .slot.sel { background: rgba(230, 232, 225, 0.3); }
+html:not(.touch) .slot .ic { position: absolute; left: 9px; bottom: 3px; width: 34px; height: 21px; }
+html:not(.touch) .slot .k { left: 5px; top: 3px; font-size: 12px; line-height: 13px; opacity: 0.75; } html:not(.touch) .slot .cnt { right: 5px; top: 3px; bottom: auto; font-size: 13px; line-height: 13px; font-weight: 600; }
+html:not(.touch) #ammo .mag { font-size: 30px; } html:not(.touch) #ammo .res { font-size: 16px; } html:not(.touch) #ammo .wname { font-size: 13.5px; } html:not(.touch) #ammo .wname em.fm { font-size: 12.5px; opacity: 0.8; }
+html:not(.touch) #bikeAb { font-size: 13px; padding: 4px 9px; background: rgba(12, 15, 14, 0.62); }
+html:not(.touch) .compass .strip b { font-size: 11px; color: rgba(230, 232, 225, 0.75); } html:not(.touch) .compass .strip b.cd { font-size: 13.5px; }
+html:not(.touch) .objective { font-size: 13px; line-height: 16px; background: rgba(12, 15, 14, 0.6); }
+html:not(.touch) #prompt { font-size: 15px; background: rgba(12, 15, 14, 0.78); } html:not(.touch) #prompt.low { bottom: 142px; } html:not(.touch) .toast .ts { font-size: 13.5px; }
+html:not(.touch) :is(#bleed, #plate) { font-size: 13.5px; }
+html:not(.touch) #bigmap .hint { font-size: calc(14px * var(--ui, 1)); opacity: 0.95; }
+html:not(.touch) #missionbox { font-size: calc(14px * var(--ui, 1)); } html:not(.touch) #missions { overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(230, 232, 225, 0.35) transparent; }
+html:not(.touch) .droneui > :is(i, .ret, .tl, .tr, .bot, p, .air) { zoom: var(--ui, 1); } /* (the drone's read-outs grow with the screen too) */
+html:not(.touch) .droneui { font-size: 13.5px; } html:not(.touch) .droneui p { font-size: 13px; bottom: 110px; } html:not(.touch) .droneui .off span { font-size: calc(14px * var(--ui, 1)); }
+html:not(.touch) #resumeBtn kbd { font-size: 12px; }

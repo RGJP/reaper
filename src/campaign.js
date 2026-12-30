@@ -290,13 +290,6 @@ export class Campaign {
     this.ringMat = new THREE.MeshBasicMaterial({ color: '#ffd257', transparent: true, opacity: 0.9, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false, depthTest: false, fog: false, toneMapped: false });
     this.arcEnd = new THREE.Mesh(this.ringGeo, this.ringMat);
     this.arcEnd.renderOrder = 5;
-    // a pin that hangs over the spot, the same size on screen however far it is
-    const pin = document.createElement('canvas'); pin.width = pin.height = 64;
-    const px = pin.getContext('2d');
-    px.beginPath(); px.moveTo(12, 10); px.lineTo(52, 10); px.lineTo(32, 56); px.closePath();
-    px.lineJoin = 'round'; px.lineWidth = 9; px.strokeStyle = 'rgba(20,14,4,0.85)'; px.stroke(); px.fillStyle = '#ffd257'; px.fill();
-    this.pinMat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(pin), sizeAttenuation: false, transparent: true, depthWrite: false, depthTest: false, fog: false, toneMapped: false });
-    this.pin = new THREE.Sprite(this.pinMat); this.pin.center.set(0.5, -0.1); this.pin.scale.setScalar(0.045); this.pin.renderOrder = 6; this.pin.visible = false; game.scene.add(this.pin);
     for (const o of [this.arc, this.arcEnd]) { o.frustumCulled = false; o.visible = false; game.scene.add(o); }
 
     const hud = document.getElementById('hud');
@@ -1079,10 +1072,10 @@ export class Campaign {
   showArc() {
     const g = this.g, pl = g.player, held = pl.held();
     const on = this.arc.visible = (pl.fragAim || pl.coinAim && !!held && (held.kind === 'coin' || held.kind === 'throw')) && pl.alive && pl.mode === 'ground' && !pl.riding && !pl.vault && !pl.finisher && !g.recon.drone.on;
-    this.arcEnd.visible = this.pin.visible = false;
+    this.arcEnd.visible = false;
     if (!on) return;
     for (const m of this.arcMats) m.resolution.set(innerWidth, innerHeight); // line widths in CSS pixels
-    const pts = this.arcPts, p = _arcP, v = _arcV, dt = 0.03, c4 = !pl.fragAim && held.id === 'c4', mark = (hit) => { this.arcEnd.visible = this.pin.visible = true; this.pin.position.copy(hit.point); this.arcEnd.position.copy(hit.point).addScaledVector(hit.normal, 0.04); this.arcEnd.quaternion.setFromUnitVectors(_fwd, hit.normal); this.arcEnd.scale.setScalar(Math.max(c4 ? 0.6 : 1, hit.point.distanceTo(g.camera.position) / 20)); };
+    const pts = this.arcPts, p = _arcP, v = _arcV, dt = 0.03, c4 = !pl.fragAim && held.id === 'c4', mark = (hit) => { this.arcEnd.visible = true; this.arcEnd.position.copy(hit.point).addScaledVector(hit.normal, 0.04); this.arcEnd.quaternion.setFromUnitVectors(_fwd, hit.normal); this.arcEnd.scale.setScalar(Math.max(c4 ? 0.6 : 1, hit.point.distanceTo(g.camera.position) / 20)); };
     if (c4) { const h = this.c4.near(pl); if (h) { this.arc.visible = false; mark(h); return; } this.c4.start(pl, p, v); } else this.throwStart(pl, p, v); // (C4 within reach goes right where he looks: the ring alone)
     let n = 0;
     while (n < ARC) {

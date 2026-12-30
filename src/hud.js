@@ -146,7 +146,7 @@ export class HUD {
     this.el.plate.classList.toggle('can', put); this.el.plate.classList.toggle('on', going); if (pt) this.el.plate.style.setProperty('--k', `${going ? Math.min(100, pl.useT / HEALS.shield_s.time * 100).toFixed(1) : 0}%`);
 
     this.renderHotbar(pl);
-    if (!TOUCH) { const n = pl.alive && !g.recon.busy ? g.campaign.c4.count : 0; if (!this.el.deto) { this.el.deto = document.createElement('div'); this.el.deto.id = 'deto'; document.getElementById('hud').appendChild(this.el.deto); } setHTML(this.el.deto, `<b>K</b> DETONATE <i>${n}</i>`); setStyle(this.el.deto, 'display', n ? 'block' : 'none'); }
+    if (!TOUCH) { const n = pl.alive && !g.recon.busy ? g.campaign.c4.count : 0; if (!this.el.deto) { this.el.deto = document.createElement('div'); this.el.deto.id = 'deto'; document.getElementById('rightbottom').prepend(this.el.deto); } setHTML(this.el.deto, `<b>K</b> DETONATE <i>${n}</i>`); setStyle(this.el.deto, 'display', n ? 'block' : 'none'); }
     const held = pl.held();
     // motorbike ability: cooldown badge, and a speedometer while riding
     const bikeTxt = pl.bikeCd > 0 ? `<b>B</b> Motorbike <i>${Math.ceil(pl.bikeCd)}s</i>` : '<b>B</b> Motorbike';

@@ -162,3 +162,5 @@ html.fallen #hud, html.fallen #pause { display: none; }
 #endscreen.win .story { grid-area: 1 / 2 / 7 / 3; align-self: center; max-width: 620px; max-height: none; margin: 0; overflow: visible; font-size: 17px; line-height: 1.5; opacity: 1; } #endscreen.win .story p { margin: 0 0 0.8em; } #endscreen.win .story .sign { margin: 0; font-style: normal; color: var(--amber); }
 @media (max-height: 560px) { #endscreen.win .title { font-size: 46px; } #endscreen.win .sub { margin-top: 12px; font-size: 14.5px; } #endscreen.win .stats { margin: 18px 0 22px; } #endscreen.win .stats div { padding: 0 18px; } #endscreen.win .stats b { font-size: 18px; } #endscreen.win .stats span { font-size: 12px; } #endscreen.win #againBtn { padding: 14px 28px; font-size: 17px; } #endscreen.win .story { font-size: 13.5px; line-height: 1.45; } }
 @media (prefers-reduced-motion: reduce) { #endscreen.lose * { animation: none !important; } }
+#menu:has(.panel.open) .stage-tag { visibility: hidden; } /* (it lay under the panel's Close) */
+html:not(.touch) #endscreen.win .title { font-size: min(76px, calc(4.9vw / var(--ui, 1))); }
