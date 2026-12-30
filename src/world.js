@@ -18,7 +18,7 @@ import { dressHouse } from './facade.js';
 import { Rooms, paneLit } from './rooms.js';
 import { dusty, paint, COL } from './props.js';
 import { Horizon, REACH } from './horizon.js';
-import { GUST_GLSL, Grass, bushFar, bushGeometry, fernGeometry, firFar, firGeometry, leafMaterial, leafyFar, leafyGeometry, paintFar, plainFar, thin } from './flora.js';
+import { GUST_GLSL, Grass, bushFar, bushGeometry, fernGeometry, firFar, firGeometry, leafMaterial, leafyFar, leafyGeometry, paintFar, plainFar, gone, thin } from './flora.js';
 import { buildDesert } from './desert.js';
 import { Noise2D, fbm, smoothstep, clamp, lerp, mulberry32 } from './util.js';
 import { buildLakeLife } from './lakelife.js';
@@ -251,12 +251,18 @@ class Pictures {
     // (those a little out of the picture are taken along, so that a turn does not hand the card a new list every frame)
     for (const b of this.blocks) { b.d = (b.x - p.x) ** 2 + (b.z - p.z) ** 2; if (b.d >= lim || !land.hasTrees(b.x, b.z)) continue; if (cam) { b.ball.radius += 25; const w = _pf.intersectsSphere(b.ball); b.ball.radius -= 25; if (!w) continue; if (!miss && !b.in) miss = _pf.intersectsSphere(b.ball); } on.push(b); }
     if (!miss && !this.stale && ++this.age < 60) return; this.age = 0;
-    let key = ''; for (const b of on) { b.off = this.far !== null && b.d > (PLAIN + (b.off ? -8 : 8)) ** 2; key += b.id + (b.off ? ';' : ','); } if (key === this.was && !this.stale) return; this.was = key; on.sort((a, b) => a.d - b.d); this.fill(on);
+    let key = ''; for (const b of on) { b.off = this.far !== null && b.d > (PLAIN + (b.off ? -8 : 8)) ** 2; key += b.id + (b.off ? ';' : ','); } if (key === this.was && !this.stale) return; this.was = key; on.sort((a, b) => a.d - b.d); this.fill(on, p);
   }
-  fill(on) {
+  // one block's plants, those nearest to p first (they hide the others: which leaves are behind must be known before they are drawn)
+  sorted(b, p, M, C, n) {
+    const far = this.dist || (this.dist = []), ix = this.ix || (this.ix = []), B = b.M; ix.length = b.n; for (let i = 0; i < b.n; i++) { ix[i] = i; far[i] = (B[i * 16 + 12] - p.x) ** 2 + (B[i * 16 + 14] - p.z) ** 2; }
+    ix.sort((i, j) => far[i] - far[j]);
+    for (let k = 0; k < b.n; k++) { const i = ix[k]; for (let q = 0, a = i * 16, o = (n + k) * 16; q < 16; q++) M[o + q] = B[a + q]; for (let q = 0; q < 3; q++) C[(n + k) * 3 + q] = b.C[i * 3 + q]; }
+  }
+  fill(on, p = null) {
     for (const b of this.blocks) b.in = false; this.stale = false;
     for (const mesh of this.far ? [this.mesh, this.far] : [this.mesh]) {
-      const M = mesh.instanceMatrix, C = mesh.instanceColor; let n = 0; for (const b of on) { if (this.far && (b.off === true) !== (mesh === this.far)) continue; b.in = true; M.array.set(b.M, n * 16); C.array.set(b.C, n * 3); n += b.n; }
+      const M = mesh.instanceMatrix, C = mesh.instanceColor; let n = 0; for (const b of on) { if (this.far && (b.off === true) !== (mesh === this.far)) continue; b.in = true; if (p && b.d < PLAIN * PLAIN) this.sorted(b, p, M.array, C.array, n); else { M.array.set(b.M, n * 16); C.array.set(b.C, n * 3); } n += b.n; }
       mesh.count = n; mesh.visible = n > 0; for (const [a, k] of [[M, 16], [C, 3]]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * k); a.needsUpdate = n > 0; }
     }
   }
@@ -1307,12 +1313,12 @@ export class World {
       sh.vertexShader = 'uniform float uReach, uBand; varying float vFade;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
         #ifdef USE_INSTANCING
         vFade = smoothstep(uReach - uBand, uReach, distance((modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz, cameraPosition));
+        ${gone(nearSide ? 'vFade > 0.995' : 'vFade < 0.005')}
         #else
         vFade = ${nearSide ? '0.0' : '1.0'};
         #endif`);
       // (first the picture comes up behind the real one, and only then does that go: never a crown one can see through)
-      sh.fragmentShader = 'varying float vFade;\n' + sh.fragmentShader.replace('void main() {', `void main() { ${nearSide ? 'if (vFade > 0.995) discard;' : 'if (vFade < 0.005) discard;'}`)
-        .replace('#include <alphatest_fragment>', `#include <alphatest_fragment>\n        ${thin(nearSide ? '1.0 - smoothstep(0.5, 1.0, vFade)' : 'smoothstep(0.0, 0.5, vFade)')}`);
+      sh.fragmentShader = 'varying float vFade;\n' + sh.fragmentShader.replace('#include <alphatest_fragment>', `#include <alphatest_fragment>\n        ${thin(nearSide ? '1.0 - smoothstep(0.5, 1.0, vFade)' : 'smoothstep(0.0, 0.5, vFade)')}`);
     };
     m.customProgramCacheKey = () => (nearSide ? 'leafNear' : 'leafFar') + reach;
     return m;

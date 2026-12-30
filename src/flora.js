@@ -211,6 +211,8 @@ export function gustAt(x, z, t) {
 // The edges of leaves are smoothed by the samples the picture is drawn with (alphaToCoverage), as every other edge is. And
 // what melts away does so in the same way: `k`, from 1 to 0, is how much of each pixel is left, a little uneven from one to the
 // next so that it goes in more than four steps.
+// A plant that is wholly dissolved is dropped at its corners, before any of its pixels are worked out and thrown away.
+export const gone = (k) => `if (${k}) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);`;
 export const thin = (k) => `{ float left = ${k}; if (left < 0.995) { left += (fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) - 0.5) * 0.24 * min(1.0, left * 6.0); if (left < 0.1) discard; diffuseColor.a *= min(1.0, left); } }`;
 
 // The light on leaves, worked out at the corners of each card and blended across it, instead of anew at every pixel: most of those lie behind

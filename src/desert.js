@@ -3,7 +3,7 @@
 // (scripts/bake_desert.py). Each is drawn as a light mesh close by and as its own picture further off, like the trees
 // (World.tend); no two stand the same: each has its own height, spread, lean, turn and shade.
 import * as THREE from 'three';
-import { GUST_GLSL, cornerLight, nativeSheet, readSheet, thin } from './flora.js';
+import { GUST_GLSL, cornerLight, nativeSheet, readSheet, gone, thin } from './flora.js';
 import { PLANTS } from './desertdata.js';
 import { fbm, mulberry32 } from './util.js';
 import { fetchRaw, file } from './files.js';
@@ -55,11 +55,11 @@ function material(near, reach, band, time) {
       .replace('#include <project_vertex>', `#include <project_vertex>
         #ifdef USE_INSTANCING
         vFade = smoothstep(uReach - uBand, uReach, distance((modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz, cameraPosition));
+        ${gone(near ? 'vFade > 0.995' : 'vFade < 0.005')}
         #else
         vFade = ${near ? '0.0' : '1.0'};
         #endif`);
     sh.fragmentShader = 'varying float vFade;\n' + sh.fragmentShader
-      .replace('void main() {', `void main() { ${near ? 'if (vFade > 0.995) discard;' : 'if (vFade < 0.005) discard;'}`)
       .replace('#include <alphatest_fragment>', `#include <alphatest_fragment>\n        ${thin(near ? '1.0 - smoothstep(0.5, 1.0, vFade)' : 'smoothstep(0.0, 0.5, vFade)')}`)
       .replace('#include <map_fragment>', `vec4 tx = texture2D(map, vMapUv); // (twigs thin out as they shrink with distance: let more of them through)
         vec2 px = vMapUv * vec2(textureSize(map, 0)), ddx = dFdx(px), ddy = dFdy(px); tx.a *= 1.0 + ${near ? '0.03' : '0.07'} * max(0.0, 0.5 * log2(max(dot(ddx, ddx), dot(ddy, ddy))));
