@@ -8,7 +8,7 @@ export const CYCLE = 1.12; // metres to a full cycle, both arms
 const ARM = 0.56, LEG = 0.5; // the part of a cycle a hand, a boot, is planted
 const FOREARM = 0.055, WRIST = 0.055, KNEE = 0.062; // how far their middles are from the ground they rest on
 const TAU = Math.PI * 2, lim = (v, a, b) => Math.min(b, Math.max(a, v)), lerp = (a, b, k) => a + (b - a) * k, soft = (k) => k * k * (3 - 2 * k);
-const V = () => new THREE.Vector3(), _s = V(), _w = V(), _n = V(), _p = V(), _b = V(), _c = V(), _pole = V(), _to = V(), _j = V(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _m = new THREE.Matrix4();
+const V = () => new THREE.Vector3(), _s = V(), _w = V(), _n = V(), _p = V(), _b = V(), _c = V(), _pole = V(), _to = V(), _j = V(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 const level = () => 0, frac = (x) => x - Math.floor(x);
 
 // Where a planted limb is in its turn. on: planted, k from 0 (just put down, ahead) to 1 (about to be lifted, behind); else on its way forward again.
@@ -57,16 +57,25 @@ export function arms(M, s, phase, k, U, L, only = -1) {
 const _way = { x: 0, z: 1 };
 function heading(s) { const v = Math.hypot(s.fwd ?? 1, s.side ?? 0); if (v > 0.2) { _way.z = (s.fwd ?? v) / v; _way.x = (s.side ?? 0) / v; } return _way; } // (crawling while he aims he may go any way: his limbs then pull that way)
 
+// A leg's turn, rounded off: taken over a stretch of the cycle, so that nothing starts, stops or turns back from one frame to the next.
+// ank: the boot, toes dug in more and more as it pushes, let go again as it is drawn up.
+const _l = { at: 0, up: 0, ank: 0 };
+function stride(u) {
+  _l.at = _l.up = _l.ank = 0; let sum = 0;
+  for (let n = -4; n <= 4; n++) { const w = 1 + Math.cos(n * Math.PI / 5), T = turn(u + n * 0.032, LEG, _t); sum += w; _l.at += w * T.at; _l.up += w * T.up; _l.ank += w * lerp(-0.12, -0.42, T.at); }
+  _l.at /= sum; _l.up /= sum; _l.ank /= sum; return _l;
+}
+
 // Both legs: what M.legs should be, mixed in by w over what they are.
 // (w 0: lying still, legs apart, knees and toes on the ground.)
 const J = { position: null, quaternion: new THREE.Quaternion() }, K = { quaternion: new THREE.Quaternion() };
 export function legs(M, s, phase, w, T1, S1) {
   const g = s.ground || level, SZ = M.body.scale.x, way = heading(s), H = M.hips;
   for (const rest of w < 0.99 ? w > 0.01 ? [1, 0] : [1] : [0]) for (const i of [0, 1]) {
-    const o = i ? 1 : -1, T = turn(phase / TAU + (i ? 0.47 : 0.97), LEG, _t), leg = M.legs[i]; // (with the opposite arm, a moment before it)
+    const o = i ? 1 : -1, T = stride(phase / TAU + (i ? 0.47 : 0.97)), leg = M.legs[i]; // (with the opposite arm, a moment before it)
     _s.copy(M.hp[i].position).applyQuaternion(H.quaternion).add(H.position);
-    // the ankle: drawn up beside him, then pushed out straight behind. Coming up it slides along on the edge of the boot
-    const back = lerp(0.335, 0.78, T.at), out = lerp(0.24, 0.13, soft(T.at));
+    // the ankle: drawn up beside him, then pushed out behind, the knee never quite straight (it would snap into place). Coming up it slides along on the edge of the boot
+    const back = lerp(0.26, 0.715, T.at), out = lerp(0.24, 0.13, soft(T.at));
     _w.set(o * out - way.x * (back - 0.58), 0, _s.z + 0.58 + (back - 0.58) * lerp(1, way.z, 0.8));
     if (rest) _w.set(o * (0.235 + 0.03 * i), 0, _s.z + 0.775 - 0.02 * i);
     const down = rest ? 0.75 : lerp(0.45, 1, soft(T.at)), G = g(_w.x * SZ, _w.z * SZ) / SZ; _w.y = G + lerp(0.07, 0.135, down) + (rest ? 0 : 0.022 * T.up);
@@ -78,19 +87,6 @@ export function legs(M, s, phase, w, T1, S1) {
     M.limb(J, K, T1, S1, -1, _to, _pole, 1);
     if (rest) { leg.q.copy(J.quaternion); leg.knee = -bend; leg.ankle = -0.45; continue; }
     leg.q.slerp(J.quaternion, w); leg.knee = lerp(leg.knee, -bend, w);
-    leg.ankle = lerp(leg.ankle, T.on ? lerp(-0.1, -0.42, soft(T.k)) : lerp(-0.62, -0.2, T.k), w); // toes dug in to push; trailing as it is drawn up
+    leg.ankle = lerp(leg.ankle, T.ank, w);
   }
-}
-
-// The gun across his back, muzzle down to the left. k: 0 in his hands, 1 there: round over the right shoulder in between.
-// (from: where it left his hands, kept in M.slungFrom.) A pistol goes into its holster (and out of sight: the one on his leg is always drawn full).
-const BACK = new THREE.Quaternion(), HIP = new THREE.Quaternion(), CANT = 0.62, _mid = V(), _end = V();
-BACK.setFromRotationMatrix(_m.makeBasis(_s.set(0, 0, 1), _w.set(Math.cos(CANT), -Math.sin(CANT), 0), _n.set(Math.sin(CANT), Math.cos(CANT), 0)));
-HIP.setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
-export function sling(M, gun, k) {
-  const mt = M.weaponMount, F = M.slungFrom, e = soft(lim(k, 0, 1)), small = !!gun.spec.pistol;
-  if (small) _end.set(0.235, -0.2, 0.03); else _end.set(0.02, gun.spec.tube ? 0.2 : 0.17, gun.spec.tube ? 0.285 : 0.285);
-  _mid.set(small ? 0.3 : 0.5, small ? 0.1 : 0.42, small ? -0.1 : 0.12);
-  const a = (1 - e) * (1 - e), b = 2 * e * (1 - e), c = e * e;
-  mt.position.set(0, 0, 0).addScaledVector(F.p, a).addScaledVector(_mid, b).addScaledVector(_end, c); mt.quaternion.copy(F.q).slerp(small ? HIP : BACK, e);
 }

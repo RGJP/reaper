@@ -447,7 +447,7 @@ export class CharacterModel {
 
   act(dt, s) {
     this.unfixLegs(); const afloat = s.riding && (s.seat === 'helm' || s.seat === 'crew');
-    if (s.mode === 'dead') { this.slingK = 0; if (s.gun) s.gun.pivot.visible = true; if (s.down) Arrest.fallen(this, dt, s); else this.lieDown(dt, s); this.dropGun(dt, s); return; }
+    if (s.mode === 'dead') { this.slung = false; if (s.gun) s.gun.pivot.visible = true; if (s.down) Arrest.fallen(this, dt, s); else this.lieDown(dt, s); this.dropGun(dt, s); return; }
     if (!s.disarmed) this.gunFall = null; if (this.zip && !s.arrest) Arrest.putAway(this);
     if (s.climb) { this.fall = null; this.clock += dt; this.climbPose(dt, s); return; }
     this.climbAge = 0; if (this.clb) { this.clb = null; this.clbGo = 0; }
@@ -481,7 +481,7 @@ export class CharacterModel {
       // the crawl (crawl.js), eased into and out of; with the gun in his hands he keeps his chest and shoulders quiet
       this.crawl = ((this.crawl || 0) + dt * (sp / Crawl.CYCLE) * Math.PI * 2) % (Math.PI * 2);
       this.crawlW = Math.min(flatK, (this.crawlW || 0) + (lim((sp - 0.05) / 0.3, 0, 1) - (this.crawlW || 0)) * fade(9));
-      const cw = this.crawlW, C = Crawl.trunk(this.crawl, _tk), qt = cw * (gun && !(this.slingK > 0.5) ? 0.35 : 1);
+      const cw = this.crawlW, C = Crawl.trunk(this.crawl, _tk), qt = cw * (gun && !this.slung ? 0.35 : 1);
       const flatY = lerp(0.19, C.y, cw) + (g(0, 0.5) + g(0, -0.5)) / 2 / SIZE;
       hipsY = lerp(lerp(0.955, 0.52, kneelK), flatY, flatK); hipsZ = lerp(0, 0.06, kneelK) * (1 - flatK) + C.z * cw;
       hipsRX = lerp(lerp(0, 0.04, kneelK), lerp(-1.45, C.hx, cw) - p, flatK);
@@ -603,20 +603,19 @@ export class CharacterModel {
     }
 
     // ---- hands ----
-    // Crawling he needs both his arms: the gun goes over the shoulder onto his back in one swing, and is in his hands again the moment it is wanted (s.sling: the player's, Reaper 2's)
-    { const w = s.sling && gun && s.prone ? 1 : 0, was = this.slingK || 0, F = this.slungFrom || (this.slungFrom = { p: V3(), q: Q4() }); if (w && was < 0.02) { F.p.copy(this.weaponMount.position); F.q.copy(this.weaponMount.quaternion); } this.slingK = !gun ? w : w ? Math.min(1, was + dt / 0.34) : Math.max(0, was - dt / (s.ready > 0.02 ? 0.05 : 0.2)); }
-    const slung = gun && this.slingK > (s.sling ? 0 : 0.5); if (gun) gun.pivot.visible = !(slung && gun.spec.pistol && this.slingK > 0.85);
+    // Crawling he needs both his arms: the gun is simply not there, and is in his hands again the very frame it is wanted (s.sling: the player's, Reaper 2's)
+    const slung = !!(s.sling && gun && s.prone); if (gun) gun.pivot.visible = !slung; const drawn = this.slung && !slung; this.slung = slung;
     const use = this.heal && s.mode === 'ground' && (s.weapon === 'item' || s.use?.task) && s.use ? s.use : null;
     if (this.heal) this.heal.update(dt, use);
     this.throwK += ((s.throwing ? 1 : 0) - this.throwK) * fade(12);
     const toss = !s.grab && s.knife > 0 ? 1 - s.knife : 0, cock = Math.max(this.throwK, s.knife > 0 && !s.grab ? 1 : 0);
     const cuffing = AR && !gun;
     const mode = cuffing ? 'arrest' : A ? 'act' : daze ? 'daze' : s.grab ? 'grab' : s.choke ? 'choke' : s.held ? 'held' : use ? 'use' : s.riding && !gun ? 'ride' : slung ? 'slung' : gun ? 'gun' + gun.id : 'free';
-    if (mode !== this.armMode) { this.armMode = mode; this.armAge = 0; }
+    if (mode !== this.armMode) { this.armMode = mode; this.armAge = drawn ? 9 : 0; }
     this.armAge += dt;
     this.near = s.walls && !(swim > 0.2) && (gun || mode === 'free') && !A && !vault && !s.drag ? s.walls : null; if (this.near) { this.torso.updateWorldMatrix(true, false); if (!this.near.n && !gun) this.near = null; }
     // hands travel to what they take hold of, and from then on stay on it
-    const ka = this.armAge > 0.28 ? 1 : fade(s.prone && s.ready > 0.02 ? 60 : 22);
+    const ka = this.armAge > 0.28 ? 1 : fade(22);
     if (cuffing) Arrest.hands(this, s.arrest, s.arrest.man ? fade(26) : ka, this.body);
     else if (A) Chores.hands(this, act, inv, fade(13));
     else if (daze) { // the left forearm flung up across his eyes, going with his head; the gun forgotten in the other hand, sagging
@@ -631,7 +630,7 @@ export class CharacterModel {
     } else if (s.rim && !(swim > 0)) { // both hands on a wheel in front of him; what he carries hangs on its sling, a pistol at his hip
       for (const i of [0, 1]) this.onWheel(i, s.rim, ka);
       if (gun) { const mt = this.weaponMount, small = gun.id === 'pistol'; mt.position.lerp(small ? _v.set(0.25, -0.06, 0.03) : _v.set(0.05, 0.14, -0.2), fade(12)); mt.quaternion.slerp(_q.setFromEuler(small ? _eu.set(-1.5, 0, 0) : _eu.set(-1.25, 0.15, 0.4)), fade(12)); }
-    } else if (slung) { this.lieHands(s, dt); Crawl.sling(this, gun, this.slingK);
+    } else if (slung) { this.lieHands(s, dt);
     } else if (gun && !(swim > 0.2)) this.holdGun(dt, s, gun, inv, ka, { cock, toss, vault, look, breath, low });
     else if (s.grab) {
       // left hand clamps over the mouth and pulls the head back; the right reaches round to the

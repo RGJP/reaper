@@ -236,9 +236,9 @@ export class Actor {
       s.ground = (x, z) => lim(P.footAt(p.x + x * c + z * n, p.z - x * n + z * c, p.y + 0.7, 0.05) - p.y, -0.7, 0.7);
       s.groundW = (x, z) => P.footAt(x, z, p.y + 1.5, 0.05); } // the same, at a point in the world (where a dropped gun lands)
     }
-    // Crawling, both his arms are for the ground: his gun is on his back, and stays there till he wants it (to aim, fire, reload, or getting up): character.js
+    // Crawling, both his arms are for the ground: his gun is out of sight till he wants it (to aim, fire, reload, or getting up): character.js
     if (this.isPlayer || this.mate) { const T = this.game.time, busy = !this.prone || !this.alive || this.reloadT > 0 || s.reloading || s.use || s.throwing || s.knife > 0 || s.choke || (this.isPlayer ? this.adsT > 0.03 || this.ready > 0.3 || this.pull || this.flip || T < this.upTill || T - this.lastShot < 1.2 : this.aiming);
-      if (busy) s.sling = false; else if (!s.sling && s.speed > 0.35 && (s.equip ?? 1) > 0.95 && m.flatK > 0.6) { s.sling = true; if (this.isPlayer && this.gun) { this.game.audio.gear(); this.game.audio.cloth(); } } if (this.isPlayer && this.heldObj && s.weapon === 'item' && !s.use) this.heldObj.visible = !s.sling; }
+      if (busy) s.sling = false; else if (!s.sling && s.speed > 0.1 && m.flatK > 0.6) s.sling = true; if (this.isPlayer && this.heldObj && s.weapon === 'item' && !s.use) this.heldObj.visible = !s.sling; }
     // the walls within reach of him: neither his gun nor his hands go into them (character.js)
     s.walls = this.alive && s.mode === 'ground' && !s.riding && !this.prone && (this.isPlayer || this.close) && !this.unseen ? nearWalls(this) : null;
     // well off and out of the picture (and too far to throw a shadow into it: main.js unseen), a man need not be posed; he

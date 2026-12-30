@@ -1334,6 +1334,8 @@ export class Player extends Actor {
     // (a pull that comes a moment before the gun is ready again is not lost: it goes off as soon as it is)
     if (!(def.auto && !held.semi)) { if (trigger && this.fireCd > 0) this.dueAt = g.real; else if (this.fireCd <= 0) { if (g.real - this.dueAt < 0.2) trigger = true; this.dueAt = -9; } }
     // from the shoulder, the rifle comes up first (the view stays where it is); a mere tap still fires, once it is there
+    // crawling, his gun is out of sight: the trigger has it in his hands, on its mark, and firing in this very frame
+    if (this.animState.sling && this.prone && (trigger || input.mPressed.l)) { const s = this.animState; this.upTill = g.time + 1.8; this.ready = s.ready = this.equip = s.equip = 1; s.snap = true; this.bodyYaw = this.yaw; this.look = 0; this.updateModel(1e-4); this.model.root.updateMatrixWorld(true); }
     const over = this.overShoulder; if (over && (trigger || input.mPressed.l || this.pull)) this.upTill = g.time + 1.8;
     if (!over || this.reloadT > 0 || held.mag <= 0) this.pull = false; else if (this.ready < 0.5) { if (trigger || input.mPressed.l) this.pull = true; trigger = false; } else if (this.pull && this.fireCd <= 0) { this.pull = false; trigger = true; }
     if (trigger && this.fireCd <= 0 && this.reloadT <= 0 && !this.fragAim && !this.press) {
