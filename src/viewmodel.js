@@ -339,6 +339,7 @@ export class ViewModel {
     const optic = this.g.optic || 'off', ex = r.toneMappingExposure, base = this.g.exposure || 1;
     this.light(optic);
     RETICLE_NV.value = optic === 'off' ? 0 : 1;
+    { const b = optic === 'nvg' ? 0.09 : 1; if (this.brassK !== b) { this.brassK = b; this.brass.color.set('#c9a253').multiplyScalar(b); this.brass.specular.set(0x998855).multiplyScalar(b); } } // (as with the brass out in the world: main.js setOptic)
     const held = optic === 'nvg' ? 1.6 * Math.sqrt(this.g.gain || 1) : optic === 'thermal' ? 0.35 * Math.sqrt(this.g.gain || 1) : 1, amp = AMP.value;
     if (SHARED) { AMP.value = held; this.scene.environmentIntensity *= held; } else if (optic !== 'off') r.toneMappingExposure = base * held;
     this.pipMat.uniforms.gain.value = ex / r.toneMappingExposure; // the magnifier's picture keeps the world's exposure, not the gun's
