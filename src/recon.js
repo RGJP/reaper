@@ -149,7 +149,6 @@ export class Recon {
   }
   // Who a mark would go to: pointing the gun his way is enough. The nearest man to the crosshair within some four degrees, and
   // still him for a moment after the sights have slipped off or he has gone behind a post.
-  get spot2d() { return _v; } // (where onScreen has just put it)
   sighted(dt) {
     const g = this.g, t = g.time;
     if ((this.sightT = (this.sightT || 0) - dt) <= 0) {
@@ -535,7 +534,6 @@ export class Recon {
       style(this.strip, 'transform', `translate3d(${(COMPASS_W / 2 - (deg + 180) * PX_PER_DEG).toFixed(1)}px,0,0)`);
       }
 
-    g.reflex.over(cam, W, H);
     // marked enemies: nothing floats over them to the naked eye; they are on the map, and the
     // drone's own camera boxes them in its feed
     let i = 0;
