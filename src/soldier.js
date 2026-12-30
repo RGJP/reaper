@@ -88,7 +88,7 @@ export class Soldier extends Actor {
     this.pos.set(x, y, z); this.vel.set(0, 0, 0); this.yaw = yaw;
     this.group = group; this.orders = orders;
     this.alive = true; this.mode = 'ground'; this.health = this.R.health; this.shield = this.R.armor; this.deadT = 0;
-    this.crouch = false; this.found = false; this.missed = false; this.diedAt = undefined; this.checking = false; this.dragged = false; this.grab = null; this.animState.held = 0; this.animState.faceDown = null; this.animState.hauled = null; this.lastAttacker = null; this.attackedAt = -99; this.kills = 0; this.supp = 0; this.lampDead = false;
+    this.crouch = false; this.found = false; this.missed = false; this.diedAt = undefined; this.checking = false; this.dragged = false; this.grab = null; this.animState.held = 0; this.animState.faceDown = null; this.animState.hauled = null; this.animState.arrest = this.animState.down = null; this.animState.disarmed = this.prisoner = false; this.corpseTime = 360; this.lastAttacker = null; this.attackedAt = -99; this.kills = 0; this.supp = 0; this.lampDead = false;
     // (nothing left over from the last time he was alive: how he fell, a stun, a leg wound, a drone he was watching)
     Object.assign(this.animState, { fallPlan: null, fallK: 0, fellBy: 0, flashed: 0, riding: false, seat: null, touch: null, knife: 0 }); this.flashT = 0; this.legT = 0; this.sky = null; this.fallPlan = null; this.deadTwist = 0; this.dropV = undefined;
     this.weapon.mag = WEAPONS[this.weapon.id].mag;
@@ -528,7 +528,7 @@ export class Soldier extends Actor {
   }
   // Shot in the head or taken with the knife he makes no sound; otherwise, as often as not, a last one.
   die(killer, cause) {
-    this.sky = null;
+    this.sky = null; this.animState.arrest = null; // (shot with his hands up)
     const was = this.alive; super.die(killer, cause); const h = this.lastHit;
     if (was && !this.alive && !this.deck && !this.animState.riding) { const dug = this.game.world.cratered(this.pos.x, this.pos.z), y = this.pos.y - this.game.physics.groundAt(this.pos.x, this.pos.z, this.pos.y + (dug ? 0.6 : 0.3), 0.1); if (y > 0.3 || dug && y < -0.03) this.dropV = 0; } // (the ground gone from under him in the same moment, or thrown up over him)
     if (was && !this.alive && cause !== 'knife' && cause !== 'ko' && !(h && h.head) && this.rng() < 0.55) this.game.audio.cry(this, this.pos, true);
@@ -570,6 +570,7 @@ export class Soldier extends Actor {
     if (this.deck) { this.deck.man(this, dt); return; } // in a patrol boat
     if (this.grab) { // in the player's hands
       if (g.player.hostage === this.grab) return; // (walked about by him, and drawn by him: player.js holdMan)
+      if (this.grab.arrest) { if (g.player.finisher === this.grab) return; this.grab.stop(false); return; } // (held up, and moved by arrest.js)
       if (g.player.finisher !== this.grab) { this.grab = null; this.animState.held = 0; } else { this.vel.set(0, 0, 0); this.model.root.visible = true; this.animState.held = this.grab.t > 0.12 ? 1 : 0; this.updateModel(dt); return; }
     }
     if (this.script) { // getting into a vehicle or out of it (visit.js), with his eyes open
@@ -649,6 +650,8 @@ export class Soldier extends Actor {
     if (this.dropV !== undefined) { // what he lay on has been blown away: down he comes (wreckage.js drop)
       const p = this.pos, low = Math.max(this.game.physics.groundAt(p.x, p.z, p.y + (this.game.world.cratered(p.x, p.z) ? 0.6 : 0.3), 0.1), this.game.world.waterLevel(p.x, p.z, p.y) - 0.5);
       this.dropV += GRAV * dt; p.y = Math.max(low, p.y - this.dropV * dt); if (p.y <= low) this.dropV = undefined; this.vel.set(0, 0, 0); this.updateModel(dt);
+    } else if (this.prisoner && this.deadT > this.corpseTime && !(this.deadT < this.corpseTime + 25 && !this.unseen && !this.out && dx * dx + dz * dz < 60 * 60)) { this.mode = 'off'; this.model.root.visible = false; return; // collected, once nobody is looking
+    } else if (this.prisoner && this.deadT >= 2) { if (dx * dx + dz * dz < 18 * 18 && !this.unseen) { this.corpseTime += 99; this.updateModel(dt); this.corpseTime -= 99; } else this.deadT += dt; // (still breathing)
     } else if (this.deadT < 2 || this.deadT > this.corpseTime) {
       this.vel.set(0, 0, 0); this.updateModel(dt);
       const p = this.pos, W = this.game.world; if (this.deadT < 2 && !this.deck && !this.animState.riding && W.brim(p.x, p.z, p.y) > -1e8) { const y = this.game.physics.groundAt(p.x, p.z, p.y + 0.6, 0.1); if (p.y - y < 2.5) p.y = damp(p.y, y, y > p.y ? 16 : 9, dt); } // (thrown along the side of a crater: over its lip, or down into it)

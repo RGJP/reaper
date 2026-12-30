@@ -169,8 +169,8 @@ export class Loot {
   // chests within reach of a place, shut and filled again (what is still lying in front of them goes back in)
   restock(x, z, r) { for (const ch of this.chests) if (ch.opened && Math.abs(ch.pos.x - x) < r && Math.abs(ch.pos.z - z) < r) { ch.opened = false; ch.openT = 0; ch.lid.rotation.x = 0; for (const gi of this.items.filter((o) => o.box === ch)) this.remove(gi); } }
 
-  dropFrom(actor, items) {
-    for (const it of items) this.spawnItem(it, actor.pos.clone().setY(actor.pos.y + 0.5), 2.0).left = true;
+  dropFrom(actor, items, dir = null) {
+    for (const it of items) this.spawnItem(it, actor.pos.clone().setY(actor.pos.y + 0.5), 2.0, dir).left = true;
   }
 
   findInteract(actor) {

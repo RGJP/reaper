@@ -58,7 +58,7 @@ export function loadSave() {
   const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
   s.cleared = names(s.cleared); s.done = names(s.done); s.again = names(s.again); s.heard = names(s.heard);
   { const now = (n) => n.replace(/^Redwater Pit\b/, REDWATER); for (const k of ['cleared', 'done', 'again', 'heard']) s[k] = s[k].map(now); if (typeof s.active === 'string') s.active = now(s.active); } // (what the mine was called at first)
-  s.kills = num(s.kills, 0, 1e7, 0); s.deaths = num(s.deaths, 0, 1e7, 0); s.time = num(s.time, 0, 1e9, 0);
+  s.kills = num(s.kills, 0, 1e7, 0); s.prisoners = num(s.prisoners, 0, 1e7, 0); s.deaths = num(s.deaths, 0, 1e7, 0); s.time = num(s.time, 0, 1e9, 0);
   if (!(typeof s.clock === 'number' && s.clock >= 0 && s.clock < 24)) delete s.clock; // (the sky takes its default hour)
   { const w = s.wx, ok = ['clear', 'overcast', 'rain']; if (!(w && ok.includes(w.is) && ok.includes(w.was) && w.t >= 0 && w.left > 0 && w.left < 900)) delete s.wx; } // (the changing weather starts over, clear)
   if (typeof s.active !== 'string') s.active = CHAIN.find((n) => !s.cleared.includes(n)) || ''; // (the first one is given; after that he picks)
@@ -528,7 +528,7 @@ export class Campaign {
       const n = Math.abs(dx) < 0.5 && Math.abs(dz) < 0.5 ? new THREE.Vector3(-dx, 2 * e, -dz).normalize() : null;
       g.effects.bloodPool(victim.pos, y, n); if (killer && killer.mate) g.effects.poolList[g.effects.poolList.length - 1].seen = true;
     }
-    if (killer && killer.isPlayer) this.save.kills++;
+    if (killer && killer.isPlayer) { if (victim.prisoner) this.save.prisoners = (this.save.prisoners || 0) + 1; else this.save.kills++; }
     victim.group.wipedAt = g.time; if (g.bandit) { g.bandit.killed(victim, killer); g.raid.killed(victim, killer); }
     for (const b of this.bases) if (b.commander === victim) { const t = b.tasks.find((x) => x.kind === 'boss'); if (t) this.finish(t); }
     // in a fight, the men nearby shout it out

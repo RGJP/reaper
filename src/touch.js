@@ -14,7 +14,7 @@ const NAMES = {
   E: 'USE', 'Hold E': 'HOLD USE', G: 'GRAB', 'Middle mouse': 'KNIFE', MMB: 'MARK', T: 'MARK', N: 'RECALL', Space: 'JUMP',
   'A/D': '◀ ▶', W: '▲', S: '▼', 'W/S': '▲ ▼', 'Space/C': 'JUMP / CROUCH', Shift: 'STICK OUT', LMB: 'FIRE',
 };
-export const touchKeys = (html) => (TOUCH && html ? html.replace('<b>G</b> Knock out', '<b>KNOCK OUT</b>').replace('<b>E</b> Cut the fence', '<b>CUT</b> the fence').replace(/<b>G<\/b> Drag$/, '<b>DRAG</b> Take him').replace(/<b>([^<]{1,14})<\/b>/g, (m, k) => (NAMES[k] ? `<b>${NAMES[k]}</b>` : m)) : html);
+export const touchKeys = (html) => (TOUCH && html ? html.replace('<b>Middle mouse</b> Hold up', '<b>HOLD UP</b>').replace('<b>G</b> Knock out', '<b>KNOCK OUT</b>').replace('<b>E</b> Cut the fence', '<b>CUT</b> the fence').replace(/<b>G<\/b> Drag$/, '<b>DRAG</b> Take him').replace(/<b>([^<]{1,14})<\/b>/g, (m, k) => (NAMES[k] ? `<b>${NAMES[k]}</b>` : m)) : html);
 
 const I = {
   fire: '<svg viewBox="0 0 48 48"><g><path class="br" d="M17.5 18h13v20h-13zM16 40h16v4H16z"/><path class="f" d="M17.5 16C17.5 10 20.5 5 24 2c3.5 3 6.5 8 6.5 14z"/></g></svg>',
@@ -289,6 +289,7 @@ export class TouchControls {
       + (raw.includes('E</b> Cut the fence') ? 'can-cut ' : /<b>(Hold )?E<\/b>/.test(raw) ? 'can-use ' : '') + (/<b>G<\/b>/.test(raw) ? 'can-grab ' : '') + (/Knock out/.test(raw) ? 'can-ko ' : /Middle mouse/.test(raw) && /Drag/.test(raw) ? 'can-seize ' : '') + (/Middle mouse/.test(raw) ? 'can-knife ' : '')
       + (pl.swimming ? pl.wetArms && pl.pistolAt ? 'swim armed ' : 'swim ' : '') + (pl.chute ? 'aloft ' : '') + (pl.box.on ? 'boxed ' : '') + (g.optic && g.optic !== 'off' ? 'nods-on ' : '') + (this.throwing() ? 'to-throw ' : '') + (this.aimOn ? 'aiming ' : '') + (g.mate && g.mate.on ? 'has-mate ' : '') + (g.mate && g.mate.on && g.mate.amb ? `amb amb-${g.mate.amb.state} ` : '') + (g.recon.inSights ? 'on-target ' : '') + (g.mate && g.mate.on && g.mate.held ? 'has-mark ' : '') + (pl.prone ? 'prone ' : pl.crouch ? 'low ' : '')
       + (held && held.kind === 'weapon' && WEAPONS[held.id].mag3 ? 'has-mag ' : '') + ((pl.flip ? pl.flip.to : pl.magOn) ? 'mag-on ' : '') + (g.campaign.c4.count ? 'has-c4 ' : '') + (held && held.id === 'c4' ? 'c4 ' : '');
+    { const up = ctx.includes('can-seize'); if (up !== this.upOn) { this.upOn = up; this.btn.knife.querySelector('span').textContent = up ? 'HOLD UP' : 'KNIFE'; } }
     { const n = g.campaign.c4.count; if (n && n !== this.c4n) this.btn.deto.dataset.n = n; this.c4n = n; }
     if (g.optic && g.optic !== 'off') { // what the gain stands at, and which way it can still go
       const n = g.settings[g.gainKey] || 0; if (n !== this.gainAt) { this.gainAt = n; this.el.querySelector('.t-gain').textContent = `GAIN ${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n)}`; this.btn.gdn.classList.toggle('end', n <= -5); this.btn.gup.classList.toggle('end', n >= 5); }

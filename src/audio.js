@@ -16,6 +16,7 @@ const SFX = {
   alarm: ['alarm'],
   c4_beep: ['c4_beep'], c4_key: ['c4_key0', 'c4_key1', 'c4_key2', 'c4_key3'], c4_switch: ['c4_switch'], c4_pouch: ['c4_pouch'], // a real timer, its keys and an arming switch (CC0: scripts/cut_charge.py)
   lock_bite: ['lock_bite0', 'lock_bite1'], lock_strain: ['lock_strain0', 'lock_strain1'], lock_snap: ['lock_snap'], lock_drop: ['lock_drop'], // bolt cutters on a real padlock (CC0: scripts/cut_lock.py)
+  zip: ['zip'], // a real zip tie pulled tight (CC0: scripts/cut_zip.py)
   velcro: ['velcro'], // the flap of the plate carrier torn open (CC0: scripts/cut_velcro.py)
   tap: ['tap0', 'tap1', 'tap2', 'tap3', 'tap4', 'tap5'], // fingertips on a phone screen (CC0)
   magout: ['magout'], magin: ['magin'], seat: ['seat'], chback: ['chback'], chfwd: ['chfwd'], boltback: ['boltback'], boltfwd: ['boltfwd'],
@@ -792,6 +793,9 @@ export class Audio {
   }
   heal() { if (this.ctx) { const t = this.ctx.currentTime; this._tone(this.master, t, 0.3, 500, 900, 0.15); } }
   velcro() { if (this.ctx) this._sample('velcro', this.master, this.ctx.currentTime, 0.6, { vary: 0.05 }); }
+  zip() { if (this.ctx) this._sample('zip', this.master, this.ctx.currentTime, 0.75, { vary: 0.03 }); } // (round a prisoner's wrists: arrest.js)
+  // a rifle let fall
+  clatter(pos) { if (!this.ctx) return; const { node } = this._out(pos), t = this.ctx.currentTime; this._noise(node, t, 0.09, 320, 1, 0.5); this._noise(node, t, 0.04, 2600, 4, 0.16); this._noise(node, t + 0.09, 0.05, 1900, 4, 0.1); this._noise(node, t + 0.11, 0.07, 280, 1, 0.22); }
   cloth() { if (this.ctx) this._noise(this.master, this.ctx.currentTime, 0.2, 2400 + Math.random() * 800, 0.8, 0.1); }
   gulp() { if (this.ctx) { const t = this.ctx.currentTime; this._tone(this.master, t, 0.09, 190, 90, 0.3); this._tone(this.master, t + 0.08, 0.08, 120, 210, 0.16); } }
   jump() { if (this.ctx) this._noise(this.master, this.ctx.currentTime, 0.06, 500, 1, 0.15); }

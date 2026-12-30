@@ -79,6 +79,7 @@ when nobody has for eight seconds. In such a fight he uses his MK18, and then he
 - **Lure dart pistol** holds ten darts, with no spares issued: about every other enemy carries a few to pick up. It is dark blue, never to be mistaken for a real pistol. It fires with a quiet puff of air: a real [air rifle](https://freesound.org/s/466310/) and the plunger of a [toy dart gun](https://freesound.org/s/535754/), both CC0 (`scripts/cut_dart.py`). Copying files is a real [fingertip on a phone screen](https://freesound.org/s/469297/), CC0 (`scripts/cut_taps.py`). The demolition charge is a real [electronic timer](https://freesound.org/s/536421/), [keypad](https://freesound.org/s/444392/), [detonator switch](https://freesound.org/s/418329/) and [velcro pouch](https://freesound.org/s/536231/), CC0 (`scripts/cut_charge.py`).
 - **The assault boat** sounds of a real [outboard at speed](https://freesound.org/s/637744/), [outboards in low gear](https://freesound.org/s/454201/) and a [bow breaking through water](https://freesound.org/s/690162/), all CC0 (`scripts/cut_boat.py`).
 - **The plate carrier** opens with a real [pull of velcro](https://freesound.org/s/536231/), CC0 (`scripts/cut_velcro.py`).
+- **Prisoners' hands** are tied with a real [zip tie](https://freesound.org/s/730952/), CC0 (`scripts/cut_zip.py`).
 - **Padlocks** are cut with real [bolt cutters on a lock and chain](https://freesound.org/s/540187/), a [bolt cutter](https://freesound.org/s/513944/) and a [large bolt cutter](https://freesound.org/s/516591/), all CC0 (`scripts/cut_lock.py`).
 - **Men hit** cry out in one of three real voices, all CC0: [MrFossy](https://freesound.org/people/MrFossy/packs/30826/), [SnowFightStudios](https://freesound.org/s/643670/) and [micahlg](https://freesound.org/people/micahlg/packs/23282/) (`scripts/cut_pain.py`).
 - **Screens**: the loading picture is a photograph of the game itself, and the start screen and the opening are filmed live on the island (`src/stage.js`, `src/opening.js`). Lettering: [Archivo](https://github.com/Omnibus-Type/Archivo) and [Barlow](https://github.com/jpt/barlow), SIL Open Font License (`public/ui`).
@@ -136,7 +137,7 @@ npm run preview  # serve the production build
 | LMB / RMB | fire or use item / aim (Q and E lean, Shift steadies) |
 | Space / Shift | jump, vault, climb / sprint |
 | C / X | crouch / prone |
-| Middle mouse | silent knife takedown on an unaware enemy |
+| Middle mouse | from behind an unaware enemy: hold him up, tie his hands, put him face down · face to face: knife |
 | E at a fence | cut a way through the chain-link |
 | G | interrogate an unaware enemy from behind; near a body: drag it (G again to let go) |
 | W / S on a ladder | climb up / down (Shift hurries, Space lets go) |
@@ -162,7 +163,7 @@ On a touch screen the game shows its own controls (turn the device sideways):
 | Aim / Reload / Frag | sights on and off / reload / hold to aim a grenade, release to throw |
 | ▲ / ▼ | jump, vault, climb / crouch (hold for prone) |
 | Use | pick up, drive, hold to open (lights up when there is something to use) |
-| Knife, Grab | appear when a takedown or a body is in reach |
+| Hold up, Knife, Grab | appear when an enemy or a body is in reach |
 | Cut | appears at a chain-link fence: wire cutters open a way through |
 | Hotbar, minimap, objective | tap a slot to switch, the minimap for the map (tap a site to activate its mission, pinch to zoom, drag to move, tap the map to close), the objective for the briefing |
 | ⋯ | drone, night vision, mark, motorbike, 4x4, boat, helicopter, suppressor, fire mode, prone, shoulder, sight zero, next base, briefing |

@@ -18,6 +18,7 @@ import { SWIM, afloat, canDive, checkSwim, clearFlat, endSwim, moveDive, moveSwi
 import { Motorbike, BIKE_COOLDOWN, placeRider } from './vehicle.js';
 import { dress } from './surface.js';
 import { BOX, HideBox } from './box.js';
+import { Arrest } from './arrest.js';
 import { DropShip, SHIP } from './ship.js';
 
 // Metres per second: a loaded soldier, but a fit one.
@@ -584,7 +585,7 @@ export class Player extends Actor {
     if (this.prone || this.vault || this.climb || this.riding) return null;
     let best = null, bd = 1.9;
     for (const b of this.game.campaign.bodies) {
-      if (b.mode !== 'dead' || b.deadT > b.corpseTime || Math.abs(b.pos.y - this.pos.y) > 1.2) continue;
+      if (b.mode !== 'dead' || b.prisoner || b.deadT > b.corpseTime || Math.abs(b.pos.y - this.pos.y) > 1.2) continue;
       const d = Math.hypot(b.pos.x - this.pos.x, b.pos.z - this.pos.z);
       if (d < bd && this.game.loot.reachable(this, b.pos, 0.4)) { bd = d; best = b; } // (not through a wall)
     }
@@ -860,7 +861,7 @@ export class Player extends Actor {
     if (!this.under && !this.swimming && this.dryGun !== undefined) { if (this.sel === this.pistolAt) this.select(this.dryGun); this.dryGun = undefined; } // (out of the water, or into a boat: back to the gun he had)
     if (this.riding) { this.box.update(dt); this.updateRiding(dt, input); return; }
 
-    if (this.finisher) this.updateFinisher(dt);
+    if (this.finisher) { if (this.finisher.arrest) { this.adsT = damp(this.adsT, 0, 16, dt); this.finisher.update(dt, input); } else this.updateFinisher(dt); }
     const free = this.mode === 'ground' && !this.finisher;
     // ---- inventory / mode selection ----
     if (free) {
@@ -960,8 +961,9 @@ export class Player extends Actor {
     this.stepFlip(dt);
     if (this.rest) this.task = this.rest.t > 0.05 && this.rest.t < REST.orbit + REST.fade ? { kind: 'rest', seat: !!this.rest.seat, t: this.rest.t / this.rest.dur, time: this.rest.t } : null;
 
-    this.animState.grab = this.finisher ? this.finisher.t / TAKEDOWN : 0;
-    this.animState.weapon = this.finisher ? 'none' : (this.held() ? (this.held().kind === 'weapon' ? 'rifle' : 'item') : 'none');
+    const cuff = this.finisher && this.finisher.arrest ? this.finisher : null, drawn = cuff && cuff.gunOut && cuff.gun; this.animState.arrest = cuff && !drawn ? cuff.op : null;
+    this.animState.grab = this.finisher && !cuff ? this.finisher.t / TAKEDOWN : 0;
+    this.animState.weapon = drawn ? 'rifle' : this.finisher ? 'none' : (this.held() ? (this.held().kind === 'weapon' ? 'rifle' : 'item') : 'none');
     const held = this.held();
     const away = wet && !this.wetGun;
     const task = this.mode === 'ground' && !this.finisher ? (this.task || g.recon.use) : null;
@@ -971,7 +973,8 @@ export class Player extends Actor {
     const hs = this.hostage; if (hs) this.animState.weapon = 'rifle';
     this.animState.choke = hs ? { ko: hs.ko < 0 ? 0 : clamp(hs.ko / HOLD.ko, 0, 1) } : null;
     this.animState.drag = this.drag ? 1 : 0;
-    if (this.mode !== 'ground' || this.finisher || task || this.chute || this.climb || this.drag || away || this.box.on) this.setHeld(null);
+    if (drawn) this.setHeld('rifle', drawn);
+    else if (this.mode !== 'ground' || this.finisher || task || this.chute || this.climb || this.drag || away || this.box.on) this.setHeld(null);
     else if (hs) { const gun = this.inv.find((it) => it && it.id === 'pistol'); if (gun) this.setHeld('rifle', gun); else this.setHeld(null); this.equip = 0; }
     else if (held && held.kind === 'weapon') this.setHeld('rifle', held);
     else if (held) this.setHeld('item', held);
@@ -985,7 +988,7 @@ export class Player extends Actor {
     }
     this.animState.use = task ? { ...task, task: true } : using ? { kind: using.type === 'hp' ? 'wrap' : 'plate', leg: !!this.dressLeg, t: this.useT / using.time, time: this.useT, big: false } : null;
     if (this.heldObj) this.heldObj.visible = !using;
-    this.poseGun(held);
+    this.poseGun(drawn || held);
     if (!this.finisher && !this.climb) this.turnBody(dt);
     this.animState.gunUp = !this.under && this.wetGun; this.animState.ready = this.ready; this.animState.sprint = this.sprinting; this.animState.prone = this.prone; this.animState.knife = this.knifeT / 0.45;
     this.animState.turn = this.turnRate; this.animState.land = this.dip; this.animState.touchdown = this.touchT || 0; this.animState.vault = this.vault; this.animState.throwing = this.coinAim || this.fragAim;
@@ -994,7 +997,7 @@ export class Player extends Actor {
     if (away) this.equip = 0; if (wet) { if (!this.wasAfloat) { g.audio.gear(); g.audio.cloth(); } } else if (this.wasAfloat) g.audio.gear(); this.wasAfloat = wet;
     if (this.swapOf !== held) { this.swapOf = held; this.equip = 0; }
     this.animState.equip = this.equip = Math.min(1, this.equip + dt / 0.38);
-    this.look = angleWrap(this.yaw - this.bodyYaw); this.animState.rim = this.grip && g.time - this.grip.at < 0.1 ? this.grip : null; this.animState.work = damp(this.animState.work || 0, this.under && g.time - (this.workAt ?? -9) < 0.1 ? 1 : 0, 5, dt); // (his hands on a hull: berth.js)
+    this.look = cuff ? 0 : angleWrap(this.yaw - this.bodyYaw); this.animState.rim = this.grip && g.time - this.grip.at < 0.1 ? this.grip : null; this.animState.work = damp(this.animState.work || 0, this.under && g.time - (this.workAt ?? -9) < 0.1 ? 1 : 0, 5, dt); // (his hands on a hull: berth.js)
     this.animState.toggles = this.toggles; this.updateModel(dt);
     this.box.update(dt);
     if (this.chute === 'open') this.updateCanopy(dt);
@@ -1191,9 +1194,13 @@ export class Player extends Actor {
     const w = this.game.wire, s = this.vault || this.useT > 0 || this.reloadT > 0 ? null : w.near(this, dt); if (!s) return false;
     this.game.hud.prompt(cutWords); return input.hit('KeyE') && w.begin(this, s);
   }
-  reachPrompt(hold) { return hold ? '<b>Middle mouse</b> Takedown · <b>G</b> Drag' : '<b>Middle mouse</b> Takedown'; }
-  // Seize an enemy, put the knife in, and let them down quietly.
+  reachPrompt(hold) { return hold ? '<b>Middle mouse</b> Hold up · <b>G</b> Drag' : '<b>Middle mouse</b> Takedown'; }
+  // Behind a man who has no idea: he is held up and tied (arrest.js). Face to face there is only the knife: seize him, put it in, let him down quietly.
   takedown(b) {
+    if (this.canSeize(b)) {
+      const i = this.inv.find((it) => it && it.id === 'pistol'); this.crouch = this.prone = this.sprinting = false; this.reloadT = this.useT = 0; this.fireCd = 0.4; this.coinAim = this.fragAim = false;
+      this.finisher = new Arrest(this, b); this.finisher.gun = i; this.ready = 1; this.equip = 0.45; this.swapOf = this.held(); this.game.hud.prompt(null); this.game.hud.progress(null); this.game.audio.cloth(); this.game.audio.gear(); buzz(30, { pri: 1 }); return;
+    }
     const dx = b.pos.x - this.pos.x, dz = b.pos.z - this.pos.z, yaw = Math.atan2(-dx, -dz);
     const behind = Math.cos(yaw - b.yaw) > -0.3; // unless they are face to face, they are turned away and taken from behind
     this.crouch = this.prone = this.sprinting = false; this.reloadT = this.useT = 0; this.fireCd = 0.4;
@@ -1618,7 +1625,8 @@ export class Player extends Actor {
       yaw = lerp(yaw, r.yaw + 0.5 + 1.3 * s, w); pitch = lerp(pitch, -0.28 - 0.17 * s, w);
       dist = lerp(dist, 3.4 + 3.6 * s, w); shoulder = lerp(shoulder, 0, w); height = lerp(height, 1.0 + 0.5 * s, w);
     }
-    if (this.finisher) { // swing out to the side for a takedown
+    if (this.finisher && this.finisher.arrest) { const e = this.finisher.view(); yaw += angleWrap(this.finisher.camYaw - yaw) * e; pitch = lerp(pitch, -0.2, e); shoulder = lerp(shoulder, this.side * 0.12, e); dist = lerp(dist, 2.15, e); height = lerp(height, this.finisher.camY, e); }
+    else if (this.finisher) { // swing out to the side for a takedown
       const t = this.finisher.t, s = clamp(Math.min(t / 0.25, (TAKEDOWN - t) / 0.25), 0, 1), e = s * s * (3 - 2 * s);
       yaw += 0.75 * this.side * e; pitch = lerp(pitch, -0.12, e); shoulder *= 1 - 0.6 * e; dist = lerp(dist, 2.5, e);
     }
