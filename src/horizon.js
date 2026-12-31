@@ -35,6 +35,20 @@ const PLANTS = {
 };
 PLANTS.dead.p.forEach((q, k) => { if (k === 7) { q[0] = 1.3; } });
 
+// The skirt of a square of land (Horizon.ground) hung anew on its simplified surface: made simpler along with it, it was thrown out, and the sky
+// came through between the squares in thin white lines. W corners to a side; the surface's corners come first, then those of its hem, side by side.
+const W = SIDE / 2.5 / 2 + 1, TOP = W * W, HEM = TOP + 4 * W, isHem = (k) => k >= TOP && k < HEM;
+function hemmed(ix, pos) {
+  const out = Array.from(ix), side = [(k) => k < W && k, (k) => k >= TOP - W && k - TOP + W, (k) => k % W === 0 && k / W, (k) => k % W === W - 1 && (k - W + 1) / W], away = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+  for (let t = 0; t < ix.length; t += 3) for (let e = 0; e < 3; e++) {
+    const a = ix[t + e], b = ix[t + (e + 1) % 3]; if (a >= TOP || b >= TOP) continue;
+    for (let s = 0; s < 4; s++) { const p = side[s](a), q = side[s](b); if (p === false || q === false || p === q) continue; const c = TOP + s * W + p, d = TOP + s * W + q;
+      const ux = pos[b * 3] - pos[a * 3], uz = pos[b * 3 + 2] - pos[a * 3 + 2]; // (faces outward: that is where it is seen from)
+      if (uz * away[s][0] - ux * away[s][1] > 0) out.push(a, b, c, b, d, c); else out.push(a, c, b, b, c, d); }
+  }
+  return out;
+}
+
 class Lump { constructor() { this.land = 0; this.p = []; this.n = []; this.c = []; this.i = []; } }
 
 export class Horizon {
@@ -153,8 +167,9 @@ export class Horizon {
       const G = B.geometry, I = G.index, N = G.attributes.normal, C = G.attributes.color, n = L.n, v = L.v, nor = new Float32Array(n * 3), col = new Float32Array(n * 3), land = new Float32Array(n);
       for (let i = 0; i < n; i++) { for (let j = 0; j < 3; j++) { nor[i * 3 + j] = N.array[(v + i) * 4 + j] / 127; col[i * 3 + j] = C.array[(v + i) * 4 + j] / 65535; } land[i] = C.array[(v + i) * 4 + 3]; }
       if (L.hurt) { next(); return; } // (it was blown up already: left as it is)
-      send({ index: Uint32Array.from(I.array.subarray(L.start, L.start + L.count), (k) => k - v), pos: G.attributes.position.array.slice(v * 3, (v + n) * 3), others: [[nor, 3, 0.5], [col, 3, 1.5]], joins: [land], errs: STRAY }, (lists) => {
-        const l = []; for (const [err, ix] of lists) { const at = B.userData.free; if (at + ix.length > I.array.length) break; for (let k = 0; k < ix.length; k++) I.array[at + k] = ix[k] + v; B.userData.free = at + ix.length; l.push({ err, start: at, count: ix.length }); }
+      let own = Uint32Array.from(I.array.subarray(L.start, L.start + L.count), (k) => k - v); const ground = n >= HEM && land[0] > 0; if (ground) { const k = []; for (let t = 0; t < own.length; t += 3) if (!isHem(own[t]) && !isHem(own[t + 1]) && !isHem(own[t + 2])) k.push(own[t], own[t + 1], own[t + 2]); own = Uint32Array.from(k); } const shape = G.attributes.position.array.slice(v * 3, (v + n) * 3);
+      send({ index: own, pos: G.attributes.position.array.slice(v * 3, (v + n) * 3), others: [[nor, 3, 0.5], [col, 3, 1.5]], joins: [land], errs: STRAY }, (lists) => {
+        const l = []; for (const [err, ix0] of lists) { const ix = ground ? hemmed(ix0, shape) : ix0, at = B.userData.free; if (at + ix.length > I.array.length) break; for (let k = 0; k < ix.length; k++) I.array[at + k] = ix[k] + v; B.userData.free = at + ix.length; l.push({ err, start: at, count: ix.length }); }
         if (l.length) B.userData.due.push({ L, l }); next();
       });
     }); this.thinned = true;
