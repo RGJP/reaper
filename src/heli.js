@@ -14,7 +14,7 @@ import { clamp, damp } from './util.js';
 import { fireWeapon } from './weapons.js';
 import { DIFFICULTY } from './soldier.js';
 import { beam, clipBeam, dropBeam } from './torch.js';
-import { seeThrough } from './physics.js';
+import { LIMIT, seeThrough } from './physics.js';
 import { touchKeys, TOUCH } from './touch.js';
 import { shatter } from './debris.js';
 import { leave, shapeOf } from './hulk.js';
@@ -399,7 +399,7 @@ export class Helicopter {
       this.onGround = false;
       if (this.passing && !this.falling) this.pos.addScaledVector(this.vel, dt); else P.moveCharacter(this, dt); // (its way was seen to be clear before it set out, and goes on past the edge of the world)
       const got = Math.hypot(this.pos.x - px, this.pos.z - pz) / Math.max(dt, 1e-4);
-      if (want > 3 && got < want * 0.5) { // struck something
+      if (dt > 1e-4 && want > 3 && got < want * 0.5 && Math.max(Math.abs(this.pos.x), Math.abs(this.pos.z)) < LIMIT) { // struck something (the end of the map is nothing to strike, nor are two pictures in the same instant)
         if (want - got > 18 && !this.landed && !ai) { this.wreck(true); return; } // (a crew knows its trees: the AI only brushes them)
         this.vel.x *= 0.2; this.vel.z *= 0.2; g.audio.bump(this.pos, want - got); if (pl.ride === this) pl.shakeT = 0.35;
       }

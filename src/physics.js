@@ -11,6 +11,7 @@ const MADE = ['-', ...[...SURF, ...FINE].map((s) => ({ corrugated: 'metal', pain
 export const CELL = 8;
 export const STEP = 0.5;
 export const BOUND = HALF - 3;
+export const LIMIT = HALF + 140; // the end of the map for him: here he is turned round, whatever he is in (player.js turnBack), before he comes to the last stop at SWIM
 const SWIM = HALF + 160; // how far out a man can go: he can swim on well past the edge of the land
 // chain-link fences and window panes stop people, not eyes or bullets
 // (a railing keeps a man from falling, and is all gaps: what is thrown, fired or looked at goes between its bars)

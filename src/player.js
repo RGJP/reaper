@@ -9,7 +9,7 @@ import { buildNods, flipNods, poseNods } from './nods.js';
 import { reloadSounds } from './guns.js';
 import { C4S } from './charges.js';
 import { WEAPONS, HEALS, CALIBRES, fireWeapon, itemName, RARITY, itemRarity, GRENADES } from './weapons.js';
-import { seeThrough, slim } from './physics.js';
+import { LIMIT, seeThrough, slim } from './physics.js';
 import { clearLine } from './heli.js';
 import { TOUCH } from './touch.js';
 import { angleWrap, clamp, damp, dampAngle, lerp, smoothstep } from './util.js';
@@ -284,6 +284,7 @@ export class Player extends Actor {
     // (a roof will do to land on; not a tree, a rock or the top of a wall: then it is the open ground right beside it)
     const c = P.blockedAt(x, z, W.floorAt(x, z), 0.4); if (c && (c.type !== 'box' || Math.min(c.maxX - c.minX, c.maxZ - c.minZ) < 1.5)) ({ x, z } = g.campaign.openGround({ x, z }));
     // onto the very spot, to the metre: where he asked to be is where the map shows him, and where he lands
+    x = clamp(x, 30 - LIMIT, LIMIT - 30); z = clamp(z, 30 - LIMIT, LIMIT - 30); // (not beyond the end of the map)
     this.dropTo = { x, z }; this.yaw = this.chuteYaw = Math.atan2(x, z); this.vel.set(0, 0, 0); this.pitch = -0.16; // (looking inland)
     const S = this.ship || (this.ship = new DropShip(g)); S.start(x, z, Math.max(P.groundAt(x, z, 1e4), W.waterLevel(x, z)), this.yaw + 0.6); S.seat(this.pos); this.bodyYaw = S.out; this.lag.set(0, 0, 0); this.skyCam = 7.5;
     this.mode = 'ground'; this.onGround = false; this.crouch = this.prone = false; this.chute = 'lift'; this.ripT = 0; this.chuteT = 0; this.chuteBank = this.chutePitch = this.turnT = 0; if (this.canopy) this.canopy.visible = false;
@@ -772,8 +773,20 @@ export class Player extends Actor {
     return base * (1 + this.bloom);
   }
 
+  // The end of the map: in one instant he faces the way he came, with whatever he flies, steers or hangs from, and keeps his speed.
+  // Nothing is struck and nobody is hurt. (Done before anything moves, so the whole picture turns together.)
+  turnBack() {
+    if (!this.alive || this.chute === 'lift') return;
+    const b = this.riding ? this.ride : null, o = b || this, p = o.pos, v = o.vel;
+    if (!(Math.abs(p.x) > LIMIT && p.x * v.x > 0 || Math.abs(p.z) > LIMIT && p.z * v.z > 0)) return;
+    p.x = clamp(p.x, 1 - LIMIT, LIMIT - 1); p.z = clamp(p.z, 1 - LIMIT, LIMIT - 1); v.x *= -1; v.z *= -1;
+    if (b) { b.yaw += Math.PI; this.pos.copy(p); this.vel.copy(v); }
+    this.yaw += Math.PI; this.bodyYaw += Math.PI; if (this.chute) this.chuteYaw += Math.PI; this.lag.x *= -1; this.lag.z *= -1;
+    this.game.hud.toast('Edge of the map', 2);
+  }
+
   update(dt, input) {
-    const g = this.game;
+    const g = this.game; this.turnBack();
     // night vision first: L works on foot, on the bike and through the drone's camera alike
     this.updateNods(dt);
     if (input.hit('KeyL')) this.toggleNods(); // flip down onto night vision, a button for thermal, flip up for bare eyes
