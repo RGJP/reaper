@@ -11,7 +11,8 @@ import { clamp, lerp } from './util.js';
 
 export const LASTS = 30 * 60, KINDS = ['water', 'food', 'rest'];
 export const FIT = { hp: 25, heal: 1.5, kick: 0.7, spread: 0.7 }; // health on top of the hundred; how much faster a dressing goes on; what is left of the recoil and of the spread
-const TIME = { water: 3.6, food: 4.2 }, FILL = 1.15, REACH = 1.9, FULL = LASTS - 60; // seconds it takes; of those, filling the canteen
+const SEEN = 2.0; // radians between the way the view points and the way he faces as he drinks or eats: his face and both hands in sight
+const TIME = { water: 4.1, food: 4.95 }, FILL = 1.15, REACH = 1.9, FULL = LASTS - 60; // seconds it takes; of those, filling the cup
 const SAYS = { water: 'Drink · steadier aim', food: 'Eat · more health, faster bandages' };
 const V = (x, y, z) => new THREE.Vector3(x, y, z), _o = V(0, 0, 0), _d = V(0, 0, 0);
 
@@ -149,10 +150,12 @@ export class Supplies {
     g.hud.prompt(`<b>Hold E</b> ${SAYS[k]}`); if (!input.down('KeyE')) { drop(); return true; }
     if (this.hold > 0) pl.task = { kind: k === 'water' ? 'drink' : 'eat', t: Math.min(1, this.hold / T), time: this.hold, dur: T, fill: k === 'water' ? FILL : 0, pump: !!s.pump, low: !!s.lake };
     if (!pl.kneelFor()) return true;
-    if (!s.lake) { pl.workYaw = Math.atan2(-(s.x - pl.pos.x), -(s.z - pl.pos.z)); pl.workAt = g.time; }
+    // he faces what he takes it from; then, with it in his hands, he turns to where it is seen (healanim.js), whichever way is the shorter
+    const has = this.hold > (k === 'water' ? FILL : 0.35); if (!this.hold) this.turned = null; if (has && this.turned === null) { const q = (v) => Math.atan2(Math.sin(v - pl.bodyYaw), Math.cos(v - pl.bodyYaw)), l = q(pl.yaw + SEEN), r = q(pl.yaw - SEEN); this.turned = Math.abs(l) < Math.abs(r) ? pl.yaw + SEEN : pl.yaw - SEEN; }
+    if (has) { pl.workYaw = this.turned; pl.workAt = g.time; } else if (!s.lake) { pl.workYaw = Math.atan2(-(s.x - pl.pos.x), -(s.z - pl.pos.z)); pl.workAt = g.time; }
     const on = (t) => this.hold < t && this.hold + dt >= t, A = g.audio;
-    if (k === 'water') { if (on(0.08)) A.meal('pour', 0.5); if (s.pump && (on(0.05) || on(0.6))) A.lock('strain', pl.pos, 0.35); for (const t of [2.0, 2.45, 2.9]) if (on(t)) A.meal('gulp', 0.55); if (s.lever) this.stroke(s, this.hold < FILL ? Math.sin(this.hold / 0.575 * Math.PI) ** 2 : 0); }
-    else { if (on(0.55)) A.meal('tin0', 0.4); if (on(0.72)) A.meal('tin1', 0.45); for (const t of [1.5, 2.35, 3.2]) if (on(t)) A.meal('spoon', 0.4); }
+    if (k === 'water') { if (on(0.08)) A.meal('pour', 0.5); if (s.pump && (on(0.05) || on(0.6))) A.lock('strain', pl.pos, 0.35); for (const t of [2.4, 2.82, 3.24]) if (on(t)) A.meal('gulp', 0.55); if (s.lever) this.stroke(s, this.hold < FILL ? Math.sin(this.hold / 0.575 * Math.PI) ** 2 : 0); }
+    else { if (on(0.55)) A.meal('tin0', 0.4); if (on(0.72)) A.meal('tin1', 0.45); for (const t of [1.36, 3.21]) if (on(t)) A.meal('spoon', 0.4); }
     this.hold += dt; g.hud.progress(k === 'water' ? 'Drinking' : 'Eating', this.hold / T);
     if (this.hold >= T) { drop(); if (s.lever) this.stroke(s, 0); this.gain(k); A.cloth(); g.hud.toast(k === 'water' ? 'Watered: steadier aim for 30 minutes' : 'Fed: more health and faster bandages for 30 minutes', 3); }
     return true;

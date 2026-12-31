@@ -1,11 +1,13 @@
 // Healing animations for the player: a field dressing put on round the left forearm or thigh, and
-// uncorking and drinking from a canteen. Everything is posed in torso space with a
+// drinking from a cup and eating out of a tin. Everything is posed in torso space with a
 // small two-bone arm solver, on top of the normal character animation.
 import * as THREE from 'three';
 import { UPPER, LOWER, WRIST, HAND_SIZE } from './body.js';
 import { KIT, makeC4, makeCutters, makePhone, makePouch, SET } from './gear.js';
 import { makeBeacon } from './beacons.js';
 import { dress } from './surface.js';
+import { handInfo as infoOf, hasPart } from './sculpted.js';
+const handInfo = (n) => (hasPart(n) ? infoOf(n) : null), GUN_SIZE = 0.72; // (character.js: the size of a sculpted hand)
 
 // A field dressing goes round his left forearm, or his left thigh: from where to where along it (from the elbow or the hip), how thick the limb is
 // there (skin: every 45 degrees round it, measured on his sleeve and his trouser leg, from the bone's own front; up: which way of it is up while he
@@ -53,6 +55,9 @@ const _v3 = new THREE.Vector3(), _u = new THREE.Vector3(), _pf = new THREE.Vecto
 // When a finger touches the phone's screen while something is copied, seconds from the start: in little runs, as people do it.
 export const TAPS = [0.55, 0.78, 0.96, 1.42, 1.63, 2.12, 2.28, 2.5, 3.02, 3.26, 3.44];
 const V3a = V(), V3b = V(), V3c = V();
+const CUP = { r: 0.0385, h: 0.112 }, TIN = 0.096, _g = V(), _m4 = new THREE.Matrix4(), _qg = new THREE.Quaternion(), _by = V(), _bz = V(), _bx = V(), Z = new THREE.Vector3(0, 0, 1);
+const LIPS = new THREE.Vector3(0.004, 0.053, -0.087); // where his lips meet, in the space of his head (measured on the model)
+const BITE = 1.85, FIRST = 1.25; // seconds from one forkful to the next, and to the first; (supplies.js FORK: when it is heard)
 export class HealAnim {
   constructor(model) {
     this.m = model;
@@ -75,19 +80,23 @@ export class HealAnim {
       this.wraps[w] = { G, band, pad, bar };
     }
 
-    // canteen: steel flask in a cloth cover, and its cap
-    this.bottle = new THREE.Group(); model.torso.add(this.bottle);
-    const glass = lambert('#4d5239', {}, 'canvas'), steel = lambert('#7f8487', {}, 'paint');
-    mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.02, 14), lambert('#33372a'), this.bottle).position.y = -0.05;
-    mesh(new THREE.CapsuleGeometry(0.055, 0.1, 4, 14), glass, this.bottle).scale.z = 0.75;
-    mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.07, 12), steel, this.bottle).position.y = 0.12;
-    this.cork = mesh(new THREE.CylinderGeometry(0.027, 0.027, 0.035, 10), lambert('#232521'), model.torso);
+    // a clear cup, and the water in it: its surface stays level however the cup is tipped (pour)
+    this.cup = new THREE.Group(); model.torso.add(this.cup);
+    { const clear = (opacity, color = '#d5e2e4') => new THREE.MeshPhongMaterial({ color, specular: '#ffffff', shininess: 90, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
+      const wall = mesh(new THREE.CylinderGeometry(CUP.r, CUP.r * 0.9, CUP.h, 24, 1, true), clear(0.27), this.cup), foot = mesh(new THREE.CylinderGeometry(CUP.r * 0.89, CUP.r * 0.86, 0.009, 24), clear(0.55), this.cup), lip = mesh(new THREE.TorusGeometry(CUP.r, 0.0016, 6, 28).rotateX(Math.PI / 2), clear(0.7), this.cup);
+      foot.position.y = -CUP.h / 2 + 0.005; lip.position.y = CUP.h / 2; const n = 24, I = [], g = new THREE.BufferGeometry(); for (let i = 0; i < n; i++) { const j = (i + 1) % n; I.push(i, i + n, j, j, i + n, j + n, i + n, 2 * n, j + n); }
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array((2 * n + 1) * 3), 3)); g.setIndex(I); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array((2 * n + 1) * 3), 3)); this.water = mesh(g, clear(0.5, '#a9c4cb'), this.cup); this.water.frustumCulled = false; this.water.renderOrder = 1; for (const o of [wall, foot, lip]) o.renderOrder = 2; wall.castShadow = true; }
 
-    // a tin of stew, its lid, and a spoon
-    { const tin = new THREE.Group(), lid = new THREE.Group(), spoon = new THREE.Group(), bright = lambert('#8f9598', {}, 'paint'); model.torso.add(tin, spoon); this.meal = { tin, lid, spoon };
-      mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.1, 18, 1, true), lambert('#5a6b4a', {}, 'paint'), tin); mesh(new THREE.CylinderGeometry(0.0375, 0.0375, 0.012, 18), bright, tin).position.y = -0.047; const rim = mesh(new THREE.TorusGeometry(0.038, 0.0022, 6, 20), bright, tin); rim.position.y = 0.05; rim.rotation.x = Math.PI / 2;
-      mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.004, 18), lambert('#6a3b22'), tin).position.y = 0.036; tin.add(lid); lid.position.set(0, 0.05, -0.037); mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.0015, 18), bright, lid).position.z = 0.037;
-      mesh(new THREE.SphereGeometry(1, 12, 8).scale(0.016, 0.022, 0.006), bright, spoon); mesh(new THREE.BoxGeometry(0.007, 0.13, 0.0025), bright, spoon).position.y = 0.08; }
+    // a tin, its lid on its hinge at his left with the ring at the far end; a fork, its points at the origin and its handle along y; what is on it
+    { const tin = new THREE.Group(), lid = new THREE.Group(), fork = new THREE.Group(), brass = lambert('#a68d52', { side: THREE.DoubleSide }, 'paint'), steel = lambert('#a4a9ab', {}, 'paint'), food = lambert('#b98a55'), R = CUP.r, H = TIN / 2; model.torso.add(tin, fork); this.meal = { tin, lid, fork };
+      mesh(new THREE.CylinderGeometry(R, R, TIN, 26, 1, true), brass, tin); mesh(new THREE.CylinderGeometry(R, R, 0.003, 26), brass, tin).position.y = -H + 0.002;
+      for (const [y, r] of [[H, 0.0024], [-H, 0.0022], [0.016, 0.0009], [0.006, 0.0009], [-0.004, 0.0009], [-0.014, 0.0009]]) { const o = mesh(new THREE.TorusGeometry(R, r, 6, 26).rotateX(Math.PI / 2), brass, tin); o.position.y = y; }
+      const stew = mesh(new THREE.CylinderGeometry(R - 0.001, R - 0.001, 0.004, 20), lambert('#7a4a28'), tin); stew.position.y = H - 0.016; for (let i = 0; i < 9; i++) { const q = i * 2.4, r = 0.009 + (i % 3) * 0.0085, o = mesh(new THREE.SphereGeometry(0.0085, 7, 5).scale(1.15, 0.6, 0.9), i % 3 ? food : lambert('#8e4a2c'), tin); o.position.set(Math.cos(q) * r, H - 0.0145, Math.sin(q) * r); o.rotation.y = q; }
+      tin.add(lid); lid.position.set(-R, H + 0.001, 0); { const g = new THREE.CylinderGeometry(R * 0.95, R * 0.95, 0.0012, 26, 1).translate(R, 0, 0), P = g.attributes.position; this.lidAt = P.array.slice(); this.lidGeo = g; mesh(g, brass, lid); const ring = mesh(new THREE.TorusGeometry(0.0085, 0.0013, 6, 16).rotateX(Math.PI / 2), steel, lid); ring.position.set(R * 1.72, 0.003, 0); this.ring = ring; }
+      for (let i = 0; i < 4; i++) mesh(new THREE.CapsuleGeometry(0.0011, 0.036, 2, 5), steel, fork).position.set((i - 1.5) * 0.0052, 0.02, 0);
+      mesh(new THREE.BoxGeometry(0.0185, 0.018, 0.002), steel, fork).position.y = 0.046; mesh(new THREE.BoxGeometry(0.012, 0.012, 0.0022), steel, fork).position.y = 0.06; mesh(new THREE.BoxGeometry(0.006, 0.05, 0.0028), steel, fork).position.y = 0.088; mesh(new THREE.BoxGeometry(0.0078, 0.085, 0.0026), steel, fork).position.y = 0.152; mesh(new THREE.CylinderGeometry(0.0039, 0.0039, 0.0026, 12).rotateX(Math.PI / 2), steel, fork).position.y = 0.194;
+      this.bite = new THREE.Group(); fork.add(this.bite); for (const [x, y, z, r] of [[0, 0.016, 0.007, 0.0105], [0.007, 0.024, 0.006, 0.0075], [-0.006, 0.01, 0.005, 0.007]]) mesh(new THREE.SphereGeometry(r, 9, 7).scale(1, 1.1, 0.8), food, this.bite).position.set(x, y, z);
+      for (const o of [tin, fork]) o.traverse((q) => { q.castShadow = true; }); }
 
     // the jobs at an objective: a charge to plant, a phone to download onto
     this.c4 = makeC4(); model.torso.add(this.c4.group); this.tag = makeBeacon(); model.torso.add(this.tag.group);
@@ -105,8 +114,8 @@ export class HealAnim {
   }
 
   hide() {
-    this.meal.tin.visible = this.meal.spoon.visible = false;
-    this.roll.visible = this.strip.visible = this.bottle.visible = this.cork.visible = this.c4.group.visible = this.tag.group.visible = this.phone.group.visible = this.cutters.group.visible = this.plateM.visible = this.pouch.group.visible = false; for (const v of this.pouch.vial) v.visible = false;
+    this.meal.tin.visible = this.meal.fork.visible = this.cup.visible = false;
+    this.roll.visible = this.strip.visible = this.c4.group.visible = this.tag.group.visible = this.phone.group.visible = this.cutters.group.visible = this.plateM.visible = this.pouch.group.visible = false; for (const v of this.pouch.vial) v.visible = false;
     for (const w in this.wraps) this.wraps[w].G.visible = this.keepT > 0 && w === this.on;
   }
 
@@ -123,7 +132,7 @@ export class HealAnim {
   // use: null, or { kind: 'wrap' | 'drink', t: 0..1, big, time (seconds elapsed) }
   update(dt, use) {
     if (this.keepT > 0) this.keepT -= dt;
-    const turn = !use ? 0 : use.kind === 'wrap' ? (use.go ? -0.6 : use.leg ? -2 : -1.65) : use.kind === 'plant' ? 0.55 : use.kind === 'tag' ? 0.25 : use.kind === 'phone' ? -0.75 : use.kind === 'drone' ? -0.45 : use.kind === 'cut' ? 0.3 : use.kind === 'case' || use.kind === 'fence' ? 0 : use.kind === 'eat' ? -0.6 : use.kind === 'drink' && use.time < (use.fill || 0) ? 0 : use.kind === 'plate' ? 0.6 : use.kind === 'rest' ? 0 : -0.9; // side-on, so the camera sees it (a dressing: his left side to it, where the wound is)
+    const turn = !use ? 0 : use.kind === 'wrap' ? (use.go ? -0.6 : use.leg ? -2 : -1.65) : use.kind === 'plant' ? 0.55 : use.kind === 'tag' ? 0.25 : use.kind === 'phone' ? -0.75 : use.kind === 'drone' ? -0.45 : use.kind === 'cut' ? 0.3 : use.kind === 'case' || use.kind === 'fence' ? 0 : use.kind === 'eat' || use.kind === 'drink' ? 0 : use.kind === 'plate' ? 0.6 : use.kind === 'rest' ? 0 : -0.9; // side-on, so the camera sees it (a dressing: his left side to it, where the wound is)
     this.turn += (turn - this.turn) * (1 - Math.exp(-9 * dt));
     this.hide();
     if (!use) return;
@@ -292,23 +301,71 @@ export class HealAnim {
     m.head.rotation.y += (0.05 - m.head.rotation.y) * k;
   }
 
-  // The canteen held under the spout (or down in the lake) in the right hand, the left at the pump's handle
-  fill(use, k) {
-    const m = this.m, up = _w.set(0, 1, 0).applyQuaternion(this.inv), low = use.low ? 0.42 : 0.86, B = m.toTorso(_c.set(0.12, low, -0.5));
-    this.bottle.visible = true; this.bottle.position.copy(B); this.bottle.quaternion.copy(this.inv); this.bottle.scale.setScalar(1);
-    this.reach(1, _t.copy(B).addScaledVector(up, 0.02).add(_p.set(0.09, 0, 0.03)), 1, -0.5, 0.1, k);
-    const y = use.pump ? 1.02 - 0.2 * Math.sin(use.time / 0.575 * Math.PI) ** 2 : 0.98; this.reach(0, m.toTorso(_e.set(-0.2, y, -0.4)), -1, -0.6, 0.3, k);
-    m.head.rotation.x += (-0.5 - m.head.rotation.x) * k; m.head.rotation.y += (0.05 - m.head.rotation.y) * k;
+  // One hand round a cup or a tin whose middle is at C and which stands along A, the palm towards `n`: (all in his chest's space)
+  holdRound(i, C, A, n, px, py, pz, k) {
+    const m = this.m, I = handInfo('cupR'); _bz.copy(n).addScaledVector(A, -n.dot(A)).normalize(); if (i) _by.crossVectors(_bz, A); else _by.crossVectors(A, _bz); const z = _bz.negate(); _qg.setFromRotationMatrix(_m4.makeBasis(_bx.crossVectors(_by, z), _by, z));
+    if (!I || !I.c) { this.reach(i, _g.copy(C).addScaledVector(_by, -0.06).addScaledVector(z, 0.05), px, py, pz, k); return; }
+    m.arm(i, _g.copy(C).addScaledVector(A, -0.006).addScaledVector(_by, -I.c[1] * GUN_SIZE).addScaledVector(z, -I.c[2] * GUN_SIZE), px, py, pz, k); m.hand(i, null, k); m.graspWith(i, 'cupR', _qg);
+    this.wristAt(i, C).addScaledVector(A, 0.006).addScaledVector(_by, I.c[1] * GUN_SIZE).addScaledVector(z, I.c[2] * GUN_SIZE); // (and the thing is where his hand has got to: it never floats ahead of it)
   }
-  // Out of a tin with a spoon (4.2 s): the ring pulled and the lid torn back, then three spoonfuls; the tin comes up to meet them
+  wristAt(i, out) { const m = this.m; return out.copy(m.ha[i].position).applyQuaternion(m.el[i].quaternion).add(m.el[i].position).applyQuaternion(m.sh[i].quaternion).add(m.sh[i].position); }
+  // The fork held like a pen: its points at `tip`, its handle going off along `way`, his fingers pointing as near as can be along `d`
+  holdFork(tip, way, d, px, py, pz, k, hand = true) {
+    const m = this.m, I = handInfo('forkR'), F = this.meal.fork; if (hand) { F.visible = true; F.position.copy(tip); _bz.copy(Y).applyQuaternion(this.inv).addScaledVector(way, -way.dot(_bz)).normalize(); F.quaternion.setFromRotationMatrix(_m4.makeBasis(_bx.crossVectors(way, _bz), way, _bz)); }
+    if (!I || !I.way) { this.reach(1, _g.copy(tip).addScaledVector(way, 0.15), px, py, pz, k); return; }
+    // his hand's own axes, and where they have to be, both built on the fork
+    _by.set(0, 1, 0); _bx.fromArray(I.way); _by.addScaledVector(_bx, -_by.dot(_bx)).normalize(); _qg.setFromRotationMatrix(_m4.makeBasis(_bx, _by, _bz.crossVectors(_bx, _by))).invert();
+    _by.copy(d).addScaledVector(way, -d.dot(way)).normalize(); _q2.setFromRotationMatrix(_m4.makeBasis(_bx.copy(way), _by, _bz.crossVectors(_bx, _by))); _qg.premultiply(_q2);
+    m.arm(1, _g.fromArray(I.c).multiplyScalar(-GUN_SIZE).applyQuaternion(_qg).add(tip).addScaledVector(way, 0.118), px, py, pz, k); m.hand(1, null, k); m.graspWith(1, 'forkR', _qg); if (hand) this.wristAt(1, F.position).add(_g.fromArray(I.c).multiplyScalar(GUN_SIZE).applyQuaternion(_qg)).addScaledVector(way, -0.118);
+  }
+  // The water in the cup: level in the world, `full` of it (0..1 of the cup's height when it stands), and never over the lip
+  pour(full) {
+    const g = this.water.geometry, P = g.attributes.position.array, N = g.attributes.normal.array, n = 24, r = CUP.r * 0.955, h = CUP.h / 2, u = _g.set(0, 1, 0).applyQuaternion(this.inv).applyQuaternion(_q2.copy(this.cup.quaternion).invert()), uy = Math.max(0.12, u.y), lo = -h + 0.01; let c = (lo + (2 * h - 0.02) * full) * Math.max(0.2, u.y);
+    c = Math.min(c, u.y * h - Math.hypot(u.x, u.z) * r); let any = false; // (the lowest of its lip)
+    for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, x = Math.cos(a), z = Math.sin(a), y = Math.max(lo, Math.min(h, (c - u.x * x * r - u.z * z * r) / uy)); if (y > lo + 0.001) any = true; P.set([x * r * 0.93, lo, z * r * 0.93], i * 3); P.set([x * r, y, z * r], (i + n) * 3); N.set([x, 0, z], i * 3); N.set([x * 0.5 + u.x, u.y, z * 0.5 + u.z], (i + n) * 3); }
+    P.set([0, Math.max(lo, Math.min(h, c / uy)), 0], n * 6); N.set([u.x, u.y, u.z], n * 6); g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true; this.water.visible = any;
+  }
+  // The cup held under the spout (or down in the lake) in the right hand, the left at the pump's handle
+  fill(use, k) {
+    const m = this.m, up = _w.copy(Y).applyQuaternion(this.inv), low = use.low ? 0.42 : 0.86, B = m.toTorso(_c.set(0.12, low, -0.5));
+    this.cup.visible = true; this.cup.quaternion.copy(this.inv); this.pour(0.86 * ease(0.15, use.fill, use.time)); this.holdRound(1, B, up, _p.set(-0.75, 0, 0.66), 1, -0.5, 0.1, Math.min(1, k * ease(0, 0.2, use.time) + ease(0.1, 0.5, use.time))); this.cup.position.copy(B); (this.from ||= V()).copy(B);
+    const y = use.pump ? 1.02 - 0.2 * Math.sin(use.time / 0.575 * Math.PI) ** 2 : 0.98; this.reach(0, m.toTorso(_e.set(-0.2, y, -0.4)), -1, -0.6, 0.3, k);
+    this.nod(-0.5, 0.05, k);
+  }
+  nod(x, y, k) { const r = this.m.head.rotation; r.x += (x - r.x) * k; r.y += (y - r.y) * k; r.z += (0 - r.z) * k; }
+  // Drinking, as it is done: the cup brought up from his chest with the fingers round the front of it, its lip set to his lower lip, then his wrist and
+  // elbow come up and tip it, his head hardly going back; held while he swallows, let down again, and lowered
+  drink(use, k) {
+    if (use.time < use.fill) { this.fill(use, k); return; } // (filled first)
+    const s = use.time - use.fill, m = this.m, up = ease(0, 0.85, s) * (1 - ease(2.4, 3.0, s)), tip = ease(0.8, 1.75, s) * (1 - ease(2.15, 2.6, s)), at = 1 - ease(2.0, 2.25, s), gulp = Math.sin(s * Math.PI * 2 / 0.42) * ease(1.15, 1.3, s) * at;
+    this.nod(-0.34 * (1 - up) - 0.06 + 0.3 * tip + gulp * 0.012, 0, k);
+    const go = ease(0, 0.5, s), mouth = _c.copy(LIPS).applyQuaternion(m.head.quaternion).add(m.head.position), tilt = 0.42 * up + 0.98 * tip, q = _q.setFromAxisAngle(X, tilt), A = _ax.copy(Y).applyQuaternion(q);
+    const C = _h.set(0, CUP.h / 2 - 0.004, CUP.r).applyQuaternion(q).negate().add(mouth); C.lerp(_e.set(0.05, 0.25, -0.36), 1 - up); if (go < 1 && this.from) C.lerp(this.from, 1 - go);
+    this.cup.visible = true; this.cup.position.copy(C); this.cup.quaternion.copy(q); this.pour(mix(0.86, 0.1, ease(1.0, 2.1, s)));
+    this.holdRound(1, C, A, _p.set(mix(-0.75, -0.5, go), 0, mix(0.66, 0.86, go)).applyQuaternion(q), 1, mix(-0.5, -0.85 + 0.3 * tip, go), mix(0.1, 0.25 - 0.2 * tip, go), 1); this.cup.position.copy(C);
+    this.reach(0, _t.set(-0.27, -0.1, -0.07), -1, -0.5, 0.5, k * 0.4 * ease(0, 0.35, s)); // (the other arm just hangs)
+  }
+  // Out of a tin with a fork: the tin brought up in his left hand, the ring pulled and the lid peeled back until it stands at his left; the fork out of a
+  // pouch; then dug in, turned level with a piece on it, up to his mouth from the side while his chin lifts a little to meet it, drawn out, and down again
   eat(use, k) {
-    const m = this.m, s = use.time, T = this.meal, open = ease(0.45, 0.6, s) * (1 - ease(0.95, 1.15, s)), go = ease(1.1, 1.3, s) * (1 - ease(3.85, 4.1, s)), a = Math.max(0, (s - 1.2) / 0.87) % 1, up = go * ease(0.12, 0.42, a) * (1 - ease(0.62, 0.92, a)), k2 = Math.min(1, k * 1.4);
-    const mouth = _c.set(0, 0.1, -0.135).applyQuaternion(m.head.quaternion).add(m.head.position), tin = _e.set(-0.05, 0.3 + 0.08 * go, -0.36); T.tin.visible = s > 0.1; T.tin.position.copy(tin); T.tin.quaternion.copy(this.inv).multiply(_q.setFromAxisAngle(X, -0.18 * go)); T.lid.rotation.x = 1.9 * ease(0.62, 1.0, s);
-    this.reach(0, _t.copy(tin).add(_p.set(-0.085, -0.03, 0.045)), -1, -0.7, 0.2, k2);
-    const head = _h.copy(tin).add(_p.set(0.01, 0.075, 0)).lerp(mouth, up), way = V3a.set(0.62, 0.28, 0.5).normalize().lerp(V3b.set(0.35, 0.88, 0.3).normalize(), 1 - up).normalize(); // the bowl of the spoon, and which way its handle goes from there
-    T.spoon.visible = s > 1.05; T.spoon.position.copy(head); T.spoon.quaternion.setFromUnitVectors(Y, way);
-    if (s < 1.1) this.reach(1, _t.copy(tin).add(_p.set(0.05, 0.1 + 0.05 * open, 0.03 + 0.07 * open)), 1, -0.6, 0.2, k2); else this.reach(1, _t.copy(head).addScaledVector(way, 0.15).add(_p.set(0.03, 0, 0.05)), 1, -0.6, 0.15, k2);
-    m.head.rotation.x += (-0.32 + 0.24 * up - m.head.rotation.x) * k; m.head.rotation.y += (0 - m.head.rotation.y) * k;
+    const m = this.m, s = use.time, T = this.meal, a = (s - FIRST) < 0 ? 0 : ((s - FIRST) / BITE) % 1, on = s >= FIRST - 0.2, up = s < FIRST ? 0 : ease(0.27, 0.5, a) * (1 - ease(0.68, 0.95, a)), flat = s < FIRST ? 0 : ease(0.13, 0.32, a) * (1 - ease(0.74, 0.97, a)), dig = s < FIRST ? 0 : Math.sin(Math.min(1, a / 0.24) * Math.PI);
+    const chew = s < FIRST ? 0 : ease(0.7, 0.78, a) + (s > FIRST + BITE ? 1 - ease(0.2, 0.3, a) : 0), peel = ease(0.6, 1.0, s), kk = Math.min(1, k + ease(0.05, 0.35, s));
+    this.nod(-0.44 + 0.24 * up + 0.02 * chew * Math.sin(s * 13), 0.05 * (1 - up), k);
+    const mouth = _c.copy(LIPS).applyQuaternion(m.head.quaternion).add(m.head.position), tin = _e.set(-0.06, 0.235 + 0.02 * up, -0.345).lerp(_v3.set(-0.1, 0.02, -0.42), 1 - ease(0, 0.45, s)), A = _ax.copy(Y).applyQuaternion(this.inv); A.applyAxisAngle(X, 0.12).normalize();
+    T.tin.visible = true; T.tin.quaternion.setFromUnitVectors(Y, A); this.peel(peel);
+    this.holdRound(0, _t.copy(tin), A, _p.set(0.55, 0, 0.83), -1, -0.8, 0.25, kk); T.tin.position.copy(tin.copy(_t));
+    const top = _h.copy(tin).addScaledVector(A, TIN / 2);
+    if (!on) { // the ring: caught, pulled over to his left; then his hand down to the pouch for the fork
+      const go = ease(0.8, 1.05, s), w = V3a.set(0.5, 0.8, 0.3).normalize(), r = CUP.r * 1.8, e = peel * 1.75, p = _w.copy(top).add(V3b.set(-CUP.r + Math.cos(e) * r, Math.sin(e) * r + 0.006, 0)); p.addScaledVector(w, -0.118).lerp(V3b.set(0.12, 0.1, -0.24), go); this.holdFork(p, w, V3b.set(-0.65, -0.5, -0.4).normalize(), 1, -0.75, 0.3, kk, s > 1.0); return;
+    }
+    const out = 1 - ease(FIRST - 0.2, FIRST, s), way = V3a.set(0.5, 0.82, 0.26).normalize().lerp(V3b.set(0.86, 0.3, -0.12).normalize(), flat).lerp(V3b.set(0.8, -0.06, -0.55).normalize(), up).normalize(), pick = _w.copy(top); pick.y += -0.024 - 0.012 * dig + 0.05 * flat; pick.x += 0.008 * Math.sin(dig * 3) + 0.012 * flat; pick.lerp(V3b.set(0.12, 0.1, -0.24), out);
+    const tip = pick.lerp(mouth, up).addScaledVector(way, 0.05 * ease(0.62, 0.72, a) * up - 0.012 * up * (1 - ease(0.62, 0.72, a))); this.bite.visible = s > FIRST && a > 0.17 && a < 0.62;
+    this.holdFork(tip, way, V3b.set(-0.65, -0.5, -0.4).lerp(V3c.set(-0.55, 0.75, -0.1), Math.max(up, flat * 0.4)).normalize(), 1, -0.75 + 0.2 * up, 0.3 - 0.1 * up, kk);
+  }
+  // The lid, bent as it is peeled: what is already off stands up, the rest still lies on the tin
+  peel(k) {
+    if (this.peeled === k) return; this.peeled = k; const P = this.lidGeo.attributes.position, B = this.lidAt, L = CUP.r * 1.95, e = 1.75 * k, bend = (x, y) => { const u = Math.max(0, Math.min(1, x / L)), a = e * (0.72 + 0.28 * u); return [Math.cos(a) * x - Math.sin(a) * y, Math.sin(a) * x + Math.cos(a) * y]; };
+    for (let i = 0; i < P.count; i++) { const [x, y] = bend(B[i * 3], B[i * 3 + 1]); P.setXYZ(i, x, y, B[i * 3 + 2]); } P.needsUpdate = true; this.lidGeo.computeVertexNormals(); const [x, y] = bend(CUP.r * 1.72, 0.003); this.ring.position.set(x, y, 0); this.ring.rotation.z = e;
   }
 
   // Working a padlock open: both hands on it, the right twisting and levering with a small tool.
@@ -398,31 +455,5 @@ export class HealAnim {
     }
     m.head.rotation.x += (-0.5 - m.head.rotation.x) * k;
     m.head.rotation.y += (0 - m.head.rotation.y) * k;
-  }
-
-  drink(use, k) {
-    if (use.time < use.fill) { this.fill(use, k); return; } // (the canteen filled first)
-    const m = this.m, t = use.fill ? (use.time - use.fill) / (use.dur - use.fill) : use.t, s = use.big ? 1.35 : 1;
-    const up = ease(0.16, 0.3, t) * (1 - ease(0.9, 1, t));      // bottle at the mouth
-    const gulp = Math.sin(use.time * Math.PI * 2 / 0.45) * up;
-    const tip = up * (0.5 + 0.5 * ease(0.3, 0.8, t));
-    m.head.rotation.x += (0.1 + tip * 0.4 + gulp * 0.025 - m.head.rotation.x) * k;
-    m.head.rotation.y += (0 - m.head.rotation.y) * k;
-    // the mouth moves as the head tips back
-    const mouth = _c.set(0, 0.125, -0.115).applyQuaternion(m.head.quaternion).add(m.head.position);
-    const tilt = up * (1.15 + 0.85 * ease(0.3, 0.8, t)) + gulp * 0.05;
-    _q.setFromAxisAngle(X, tilt);
-    const axis = _ax.set(0, 1, 0).applyQuaternion(_q);
-    // chest height while uncorking, then the neck of the bottle against the lips
-    const pos = _e.set(0.08, 0.42, -0.42).lerp(_h.copy(mouth).addScaledVector(axis, -0.16 * s), up);
-    this.bottle.visible = true;
-    this.bottle.position.copy(pos); this.bottle.quaternion.copy(_q); this.bottle.scale.setScalar(s);
-    // right hand round the bottle, left hand pulls the cork off and drops away with it
-    this.reach(1, _t.copy(pos).addScaledVector(axis, 0.02).add(_p.set(0.09 * s, 0, 0)), 1, -0.5, -0.1, k);
-    const pull = ease(0.06, 0.15, t), away = ease(0.15, 0.28, t);
-    _t.copy(_p.set(0.08, 0.42 + 0.17 * s, -0.42)).add(_p.set(-0.1 * pull, 0.08 * pull, 0.02));
-    this.cork.visible = t < 0.26;
-    this.cork.position.copy(_t).lerp(_p.set(-0.36, 0.05, -0.25), away); this.cork.scale.setScalar(s);
-    this.reach(0, _t.copy(this.cork.position).add(_p.set(-0.04, 0.04, 0)), -1, -0.6, 0, k);
   }
 }

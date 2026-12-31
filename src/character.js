@@ -57,6 +57,7 @@ export const PLAYER_OUTFIT = { key: 'operator', military: true, skin: '#bb9073',
 export const DIVER_OUTFIT = { ...PLAYER_OUTFIT, key: 'diver', dive: true, scarf: ['#26292b', '#1f2224'] };
 
 const palms = new Map(), palmOf = (gl) => { const id = String(gl); if (!palms.has(id)) palms.set(id, openHands(gl)); return palms.get(id); };
+const grasps = new Map(), graspOf = (gl, part) => { const id = part + gl; if (!grasps.has(id)) grasps.set(id, openHands(gl, part)); return grasps.get(id); }; // (his hands round a cup, or holding a fork: healanim.js)
 const thumbs = new Map(), thumbOf = (gl) => { const id = String(gl); if (!thumbs.has(id)) thumbs.set(id, openHands(gl, 'thumbR')); return thumbs.get(id); }; // (his open hands, one for each colour of glove)
 // Soldiers of one kind share their two meshes (close up and far away).
 const bodies = new Map();
@@ -190,6 +191,14 @@ export class CharacterModel {
     const c = _q1.copy(this.sh[1].quaternion).multiply(this.el[1].quaternion).multiply(this.ha[1].quaternion).invert(), a = _t2.set(0, -1, 0).applyQuaternion(this.el[1].quaternion).applyQuaternion(this.sh[1].quaternion);
     const y = _t3.copy(a).lerp(d.normalize(), 0.55).normalize(), n = _t4.set(-1, 0, 0); n.addScaledVector(y, -n.dot(y)).normalize();
     this.cuffs[1].quaternion.copy(c).multiply(cuffTurn(1, y, n)); const z = n.negate(), x = d.crossVectors(y, z); this.thumb.quaternion.copy(c).multiply(_q2.setFromRotationMatrix(_ma.makeBasis(x, y, z))); this.palms |= 4;
+  }
+  // One of his hands shaped for what it holds (`cupR`, `forkR`): y along its fingers and -z out of its palm, turned by q (the torso's space). Said every frame, like openPalm
+  graspWith(i, part, q) {
+    const g = graspOf(this.look.gloves, part); if (!g) return; const all = this.grasped || (this.grasped = {}), h = all[part + i] || (all[part + i] = lodded(new THREE.Mesh(g, soldierMaterial('multicam')))); if (!h.parent) { h.scale.set(i ? GUN_SIZE : -GUN_SIZE, GUN_SIZE, GUN_SIZE); h.castShadow = h.receiveShadow = true; h.userData.care = 1.45; this.ha[i].add(h); }
+    // (the cuff of the glove he wears goes with this bone: in line with the hand he is seen to have, not across it as it rests for a gun)
+    this.ha[i].quaternion.setFromUnitVectors(_t2.set(0, -1, 0), _t3.set(0, 1, 0).applyQuaternion(q).applyQuaternion(_q1.copy(this.sh[i].quaternion).multiply(this.el[i].quaternion).invert()));
+    const c = _q1.copy(this.sh[i].quaternion).multiply(this.el[i].quaternion).multiply(this.ha[i].quaternion).invert();
+    this.cuffs[i].quaternion.copy(c).multiply(cuffTurn(i, _t2.set(0, 1, 0).applyQuaternion(q), _t3.set(0, 0, -1).applyQuaternion(q))); h.quaternion.copy(c).multiply(q); this.grasp[i] = h;
   }
   // A point in the torso's space, kept out of the walls round him (nearwalls.js).
   clear(v, m) { if (outOf(this.near, this.torso.localToWorld(_t6.copy(v)), m)) v.copy(this.torso.worldToLocal(_t6)); return v; }
@@ -440,7 +449,7 @@ export class CharacterModel {
   // put away meanwhile (body.js, bones fiL and fiR). Here: which of them could be; whoever then lays his arms on the gun says which are (`on`: 1
   // the right, 2 the left), and putHands shows them.
   readyHands(dt, gun) {
-    const H = (this.held = gun && this.armed && !gun.spec.tube ? gunHands(gun.id, this.look.gloves || GLOVES) : null); this.heldGun = gun; this.on = 0; this.slide = 0; this.palms = 0;
+    const H = (this.held = gun && this.armed && !gun.spec.tube ? gunHands(gun.id, this.look.gloves || GLOVES) : null); this.heldGun = gun; this.on = 0; this.slide = 0; this.palms = 0; if (this.grasp) this.grasp[0] = this.grasp[1] = null; else this.grasp = [null, null];
     this.trig = lim(this.trig + (gun && gun.shotAge < 0.25 ? dt / 0.05 : -dt / 0.2), 0, 1); // (his finger on the trigger only to fire)
     const wide = gun && this.armed && gun.spec.tube; if (wide && !this.wide) { this.wide = new THREE.Mesh(openHand(this.look.gloves), soldierMaterial('multicam')); this.wide.castShadow = this.wide.receiveShadow = true; this.wideWrist = new THREE.Vector3(); }
     if (wide) { this.wide.position.copy(gun.right.position); this.wideWrist.copy(this.wide.geometry.userData.wrist).applyQuaternion(this.wide.quaternion.copy(gun.right.quaternion)).add(this.wide.position); liftFinger(this.wide.geometry, gun.lift || 0); if (this.wide.parent !== gun.pivot) gun.pivot.add(this.wide); }
@@ -457,7 +466,9 @@ export class CharacterModel {
     }
     if (this.gloves) { this.gloves.visible = !!hold; if (this.glove2 && !hold) this.glove2.visible = false; this.gloves.position.z = hold === 2 ? this.slide : 0; } this.gripped = on & 1 ? this.grips[1] : null; 
     if (this.thumb) this.thumb.visible = this.detailOn && !!(this.palms & 4);
+    if (this.grasped) for (const id in this.grasped) this.grasped[id].visible = this.detailOn && this.grasp.includes(this.grasped[id]);
     for (const i of [0, 1]) {
+      if (this.grasp[i] && this.detailOn) { if (this.palm) this.palm[i].visible = false; this.fists[i].scale.setScalar(0.001); continue; }
       if (i && this.thumb && this.thumb.visible) { if (this.palm) this.palm[1].visible = false; this.fists[1].scale.setScalar(0.001); continue; }
       const open = this.palm && this.detailOn && this.palms & (i ? 1 : 2); if (this.palm) this.palm[i].visible = !!open; if (open) { this.fists[i].scale.setScalar(0.001); continue; }
       const mine = on & (i ? 1 : 2), c = this.cuffs[i].quaternion; this.fists[i].scale.setScalar(mine ? 0.001 : 1); if (!mine || !H) { c.copy(FIST_CUFF[i]); continue; }

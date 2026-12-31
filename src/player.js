@@ -1666,7 +1666,7 @@ export class Player extends Actor {
       shoulder = lerp(0.6, 0.3, k) * this.sideCur;
       height = lerp(Math.max(0.7, this.eyeY + 0.03), this.eyeY, k);
       const bx = this.boxCam = damp(this.boxCam || 0, this.box.on ? 1 : 0, this.box.on ? 6 : 14, dt); if (bx > 0.01) { dist += 0.75 * bx; height += 0.3 * bx; shoulder *= 1 + 0.35 * bx; } // (over the top of it)
-      const wr = this.animState.use && this.animState.use.kind === 'wrap' ? this.animState.use : null, dk = this.dressCam = damp(this.dressCam || 0, wr ? 1 : 0, wr ? 4 : 7, dt); if (wr) this.dressLow = damp(this.dressLow || 0, wr.leg ? 1 : 0, 5, dt);
+      const wr = this.animState.use && ['wrap', 'drink', 'eat'].includes(this.animState.use.kind) ? this.animState.use : null, dk = this.dressCam = damp(this.dressCam || 0, wr ? 1 : 0, wr ? 4 : 7, dt); if (wr) this.dressLow = damp(this.dressLow || 0, wr.leg ? 1 : 0, 5, dt);
       if (dk > 0.01) { const q = dk * (1 - k); dist *= 1 - 0.36 * q; shoulder *= 1 - 0.25 * q; height -= (0.12 + 0.36 * (this.dressLow || 0)) * q; } // (a little closer to see it done; where he looks stays his own)
     }
     if (this.rest) { // resting: the view lifts off and drifts slowly round him, pulling out as it goes
