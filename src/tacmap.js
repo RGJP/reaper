@@ -12,6 +12,9 @@ import { AT as SHIP } from './shrike.js';
 export const REACH = HALF + 160; // how far out from the middle there is anything to go to: as far as he can swim (physics.js)
 const SPAN = REACH * 2 + 50, ZOOM = 13.5, HOLD = 1000; // metres across the open map before zooming in, how far in it goes
 const FONT = 'Bahnschrift, "Roboto Condensed", Arial, sans-serif';
+// What the picture of the island takes in, in metres: all the land and what stands in the sea about it. The rest of the square is open water, which the
+// picture of the sea shows (a phone need not hold that twice). Whole pairs of squares from the edge of the ground on.
+export const BOX = { x0: -1240, x1: 1160, z0: -1560, z1: 1240 };
 const PX = 3; // painted pixels to a square of the ground, either way
 const TASK = '255,132,0', YELLOW = '#ffe81f', CAMP = '#e8dcbc'; // what there is to do: orange. A marked enemy who is looking for something: yellow
 // the sea by how deep it is: metres, then the colour
@@ -19,7 +22,7 @@ const DEEP = [[0, 146, 204, 198], [1.5, 92, 174, 186], [5, 50, 128, 160], [10, 3
 const LINES = [28.4, 53.6, 83.3, 106.4]; // how far out from the shore the bed lies 2, 5, 10 and 15 m down
 const FAN = { calm: '22,196,204', wary: '255,222,40', hot: '255,70,44' }, FAN_MAX = 45; // what an enemy sees, on the minimap: going about his business, looking for something, in the fight; and how long a cone gets in a fight, metres
 const srgb = (v) => 255 * Math.pow(clamp(v, 0, 1), 1 / 2.2);
-const canvas = (n) => { const c = document.createElement('canvas'); c.width = c.height = n; return c; };
+const canvas = (w, h = w) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 
 const SIZE = { truck: 1, heli: 1.35, boat: 1 }, REAL = { truck: 2.7, heli: 4.6, boat: 2.8 }; // vehicles: how big the icon is at the least, against each other; and half of how long they are, in metres
 export class TacMap {
@@ -44,16 +47,16 @@ export class TacMap {
       if (L.sunk) continue; const r = L.r * 1.75, at = (v) => clamp(Math.round((v + HALF) / cs), 0, n);
       for (let j = at(L.z - r); j <= at(L.z + r); j++) for (let i = at(L.x - r); i <= at(L.x + r); i++) if (W.lakeDist(L, -HALF + i * cs, -HALF + j * cs) < L.r * 1.1) { lake[j * w + i] = L.level; murky[j * w + i] = L.murky ? 1 : 0; }
     }
-    const land = await this.raster({ n, cs, h: W.heights, co: W.coast, wide: 2, rgb, lake, murky }, pace, 0.05, 0.5);
-    this.scatter(land, n * PX, PX / cs); await pace.at(0.6);
-    this.land = canvas(n * PX); const x = this.land.getContext('2d'); x.putImageData(land, 0, 0);
-    this.plan(); x.save(); x.scale(PX / cs, PX / cs); x.translate(HALF, HALF); this.structures(x, this.works, 1); x.restore();
-    this.far = canvas(n * PX / 2); { const f = this.far.getContext('2d'); f.imageSmoothingQuality = 'high'; f.drawImage(this.land, 0, 0, n * PX / 2, n * PX / 2); } // the same at half the size, for seeing it all at once
+    const land = await this.raster({ n, cs, h: W.heights, co: W.coast, wide: 2, rgb, lake, murky, box: [BOX.x0, BOX.x1, BOX.z0, BOX.z1].map((v) => (v + HALF) / cs) }, pace, 0.05, 0.5), w1 = land.width, h1 = land.height;
+    this.scatter(land, w1, h1, PX / cs); await pace.at(0.6);
+    this.land = canvas(w1, h1); const x = this.land.getContext('2d'); x.putImageData(land, 0, 0);
+    this.plan(); x.save(); x.scale(PX / cs, PX / cs); x.translate(-BOX.x0, -BOX.z0); this.structures(x, this.works, 1); x.restore();
+    this.far = canvas(w1 / 2, h1 / 2); { const f = this.far.getContext('2d'); f.imageSmoothingQuality = 'high'; f.drawImage(this.land, 0, 0, w1 / 2, h1 / 2); } // the same at half the size, for seeing it all at once
     await pace.at(0.75);
     // the sea all round it, on squares twice as wide
     const m = 2 * REACH / (cs * 2), M = m + 1, off = (HALF - REACH) / cs, h = new Float32Array(M * M), co = new Float32Array(M * M);
     for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const a = off + i * 2, b = off + j * 2; h[j * M + i] = W.nodeAt(a, b); co[j * M + i] = W.coastAt(-HALF + a * cs, -HALF + b * cs); }
-    const sea = await this.raster({ n: m, cs: cs * 2, h, co, wide: 1, hole: -off / 2 }, pace, 0.8, 0.95);
+    const sea = await this.raster({ n: m, cs: cs * 2, h, co, wide: 1, hole: [BOX.x0, BOX.x1, BOX.z0, BOX.z1].map((v) => (v + REACH) / (cs * 2)) }, pace, 0.8, 0.95);
     this.sea = canvas(m * PX); this.sea.getContext('2d').putImageData(sea, 0, 0);
   }
 
@@ -67,7 +70,7 @@ export class TacMap {
   // One picture from a grid of heights: lit from the north-west, with contour lines, and water by its depth.
   // wide: how many nodes off the slope of the sea bed is taken, so that both pictures show it alike. hole: leave out what the other picture covers.
   async raster(o, pace, k0, k1) {
-    const { n, cs, h, co, rgb, lake, murky, hole } = o, w = n + 1, N = n * PX, img = new ImageData(N, N), D = img.data, sh = new Float32Array(w * w), gr = new Float32Array(w * w);
+    const { n, cs, h, co, rgb, lake, murky, hole, box: [I0, I1, J0, J1] = [0, n, 0, n] } = o, w = n + 1, N = (I1 - I0) * PX, img = new ImageData(N, (J1 - J0) * PX), D = img.data, sh = new Float32Array(w * w), gr = new Float32Array(w * w);
     const at = (i, j) => h[clamp(j, 0, n) * w + clamp(i, 0, n)];
     for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
       const a = j * w + i, wet = h[a] < SEA && co[a] < 5, q = wet ? o.wide : 1, gx = (at(i + q, j) - at(i - q, j)) / (2 * q * cs), gz = (at(i, j + q) - at(i, j - q)) / (2 * q * cs), g = Math.hypot(gx, gz);
@@ -75,15 +78,15 @@ export class TacMap {
       if (!wet) s += clamp((h[a] - (at(i - 4, j) + at(i + 4, j) + at(i, j - 4) + at(i, j + 4)) / 4) * 0.035, -0.16, 0.16); // ridges stand out, hollows lie in shade
       sh[a] = clamp(s, 0.5, 1.45); gr[a] = g;
     }
-    for (let j = 0; j < n; j++) {
-      for (let i = 0; i < n; i++) {
-        if (hole && i >= hole + 2 && i < n - hole - 2 && j >= hole + 2 && j < n - hole - 2) continue;
+    for (let j = J0; j < J1; j++) {
+      for (let i = I0; i < I1; i++) {
+        if (hole && i >= hole[0] + 2 && i < hole[1] - 2 && j >= hole[2] + 2 && j < hole[3] - 2) continue;
         const a = j * w + i, b = a + 1, c = a + w, d = c + 1;
         const L = lake ? Math.max(lake[a], lake[b], lake[c], lake[d]) : -99, mud = L > -90 && (murky[a] || murky[b] || murky[c] || murky[d]);
         for (let v = 0; v < PX; v++) for (let u = 0; u < PX; u++) {
           const fx = (u + 0.5) / PX, fz = (v + 0.5) / PX, A = (1 - fx) * (1 - fz), B = fx * (1 - fz), C = (1 - fx) * fz, E = fx * fz;
           const y = h[a] * A + h[b] * B + h[c] * C + h[d] * E, s = sh[a] * A + sh[b] * B + sh[c] * C + sh[d] * E, out = co[a] * A + co[b] * B + co[c] * C + co[d] * E;
-          const px = i * PX + u, pz = j * PX + v, p = (pz * N + px) * 4; let r, g, bl;
+          const px = i * PX + u, pz = j * PX + v, p = ((pz - J0 * PX) * N + px - I0 * PX) * 4; let r, g, bl;
           if ((out < 5 && y < SEA) || !rgb) {
             const deep = Math.max(0, SEA - y); let t = 1; while (t < DEEP.length - 1 && deep > DEEP[t][0]) t++;
             const P = DEEP[t - 1], Q = DEEP[t], k = clamp((deep - P[0]) / (Q[0] - P[0]), 0, 1), lit = 1 + (s - 1) * 0.6;
@@ -108,23 +111,23 @@ export class TacMap {
   }
 
   // the roads, then every boulder and tree as it stands, each with its shadow (q: pixels to the metre)
-  scatter(img, N, q) {
-    const D = img.data, W = this.g.world, at = (v) => (v + HALF) * q;
-    const mix = (x, y, r, g, b, k) => { if (x < 0 || y < 0 || x >= N || y >= N || k <= 0) return; const p = (y * N + x) * 4; D[p] += (r - D[p]) * k; D[p + 1] += (g - D[p + 1]) * k; D[p + 2] += (b - D[p + 2]) * k; };
+  scatter(img, N, NY, q) {
+    const D = img.data, W = this.g.world, at = (v) => (v - BOX.x0) * q, az = (v) => (v - BOX.z0) * q;
+    const mix = (x, y, r, g, b, k) => { if (x < 0 || y < 0 || x >= N || y >= NY || k <= 0) return; const p = (y * N + x) * 4; D[p] += (r - D[p]) * k; D[p + 1] += (g - D[p + 1]) * k; D[p + 2] += (b - D[p + 2]) * k; };
     const road = new Map(); // pixel -> how far it is from the middle of the road
-    for (const [ax, az, bx, bz] of W.paths) {
-      const x0 = at(ax), y0 = at(az), dx = at(bx) - x0, dy = at(bz) - y0, l = Math.hypot(dx, dy) || 1, R = 5;
-      for (let t = 0; t <= l; t++) { const x = x0 + dx * t / l, y = y0 + dy * t / l; for (let j = Math.floor(y - R); j <= y + R; j++) for (let i = Math.floor(x - R); i <= x + R; i++) { const d = Math.hypot(i + 0.5 - x, j + 0.5 - y), k = j * N + i; if (d < R && i >= 0 && j >= 0 && i < N && j < N && !(road.get(k) <= d)) road.set(k, d); } }
+    for (const [pax, paz, bx, bz] of W.paths) {
+      const x0 = at(pax), y0 = az(paz), dx = at(bx) - x0, dy = az(bz) - y0, l = Math.hypot(dx, dy) || 1, R = 5;
+      for (let t = 0; t <= l; t++) { const x = x0 + dx * t / l, y = y0 + dy * t / l; for (let j = Math.floor(y - R); j <= y + R; j++) for (let i = Math.floor(x - R); i <= x + R; i++) { const d = Math.hypot(i + 0.5 - x, j + 0.5 - y), k = j * N + i; if (d < R && i >= 0 && j >= 0 && i < N && j < NY && !(road.get(k) <= d)) road.set(k, d); } }
     }
     for (const [k, d] of road) { const x = k % N, y = (k / N) | 0; if (d < 2.7) mix(x, y, 214, 194, 150, 0.82 * Math.min(1, 3.4 - d)); else mix(x, y, 58, 46, 30, 0.42 * clamp(4.4 - d, 0, 1)); }
     // a round thing, rx by ry pixels, lit from the north-west
     const blob = (x, y, rx, ry, c, k) => { for (let j = Math.floor(y - ry - 1); j <= y + ry + 1; j++) for (let i = Math.floor(x - rx - 1); i <= x + rx + 1; i++) { const u = (i + 0.5 - x) / rx, v = (j + 0.5 - y) / ry, d = Math.hypot(u, v), e = c ? 1 - (u + v) * 0.34 : 0; mix(i, j, c ? c[0] * e : 0, c ? c[1] * e : 0, c ? c[2] * e : 0, k * clamp((1 - d) * Math.min(rx, ry) + 0.5, 0, 1)); } };
     this.all();
     const rocks = [...this.solids].filter((c) => c.type === 'rock' && !c.shell), size = (t) => (t.type === 'dead' ? 1 : t.type === 'pine' ? 1.9 : t.type === 'round' ? 2.3 : 1.2) * (t.s || 1) * q;
-    for (const c of rocks) blob(at((c.minX + c.maxX) / 2) + 1, at((c.minZ + c.maxZ) / 2) + 1, (c.maxX - c.minX) / 2 * q, (c.maxZ - c.minZ) / 2 * q, null, 0.35);
-    for (const c of rocks) if (c.maxY > SEA) blob(at((c.minX + c.maxX) / 2), at((c.minZ + c.maxZ) / 2), (c.maxX - c.minX) / 2 * q, (c.maxZ - c.minZ) / 2 * q, c.earth ? [112, 124, 80] : [150, 146, 138], 0.9);
-    for (const t of W.trees) { const r = size(t); blob(at(t.x) + r * 0.5, at(t.z) + r * 0.5, r, r, null, 0.34); }
-    for (const t of W.trees) { const r = size(t), c = t.folCol; blob(at(t.x), at(t.z), r, r, c && c.isColor ? [srgb(c.r) * 0.86, srgb(c.g) * 0.86, srgb(c.b) * 0.86] : [104, 112, 70], 0.88); }
+    for (const c of rocks) blob(at((c.minX + c.maxX) / 2) + 1, az((c.minZ + c.maxZ) / 2) + 1, (c.maxX - c.minX) / 2 * q, (c.maxZ - c.minZ) / 2 * q, null, 0.35);
+    for (const c of rocks) if (c.maxY > SEA) blob(at((c.minX + c.maxX) / 2), az((c.minZ + c.maxZ) / 2), (c.maxX - c.minX) / 2 * q, (c.maxZ - c.minZ) / 2 * q, c.earth ? [112, 124, 80] : [150, 146, 138], 0.9);
+    for (const t of W.trees) { const r = size(t); blob(at(t.x) + r * 0.5, az(t.z) + r * 0.5, r, r, null, 0.34); }
+    for (const t of W.trees) { const r = size(t), c = t.folCol; blob(at(t.x), az(t.z), r, r, c && c.isColor ? [srgb(c.r) * 0.86, srgb(c.g) * 0.86, srgb(c.b) * 0.86] : [104, 112, 70], 0.88); }
   }
 
   // everything built, as outlines in metres: one set for the picture, and one for each place, to be drawn sharp when zoomed in on it
@@ -220,9 +223,9 @@ export class TacMap {
     const g = this.g, C = g.campaign, u = full ? Math.max(1, g._ui || 1) : 1, W = el._w / u, H = el._h / u, d = el._d * u, t = performance.now() / 1000, X = (x) => (x - cx) * s + W / 2, Y = (z) => (z - cz) * s + H / 2, seen = (x, y, m = 20) => x > -m && y > -m && x < W + m && y < H + m;
     s /= u; // (on a big screen the signs and names of the open map grow with the rest of the interface)
     ctx.setTransform(d, 0, 0, d, 0, 0); ctx.globalAlpha = 1; ctx.fillStyle = '#071019'; ctx.fillRect(0, 0, W, H); if (!this.sea) return;
-    ctx.imageSmoothingEnabled = true; ctx.drawImage(this.sea, X(-REACH), Y(-REACH), 2 * REACH * s, 2 * REACH * s); ctx.drawImage(s * d < 0.75 ? this.far : this.land, X(-HALF), Y(-HALF), 2 * HALF * s, 2 * HALF * s);
+    ctx.imageSmoothingEnabled = true; ctx.drawImage(this.sea, X(-REACH), Y(-REACH), 2 * REACH * s, 2 * REACH * s); ctx.drawImage(s * d < 0.75 ? this.far : this.land, X(BOX.x0), Y(BOX.z0), (BOX.x1 - BOX.x0) * s, (BOX.z1 - BOX.z0) * s);
     // (a ship that has gone down is not on it any more: over her lies a piece of the sea beside her)
-    const ship = g.world.ship, down = ship && ship.down; if (down) { const m = s * d < 0.75 ? this.far : this.land, k = m.width / (2 * HALF), x0 = SHIP.x - 24, z0 = SHIP.z - 78, q = 150; ctx.drawImage(m, (x0 - 60 + HALF) * k, (z0 + HALF) * k, 48 * k, q * k, X(x0), Y(z0), 48 * s, q * s); }
+    const ship = g.world.ship, down = ship && ship.down; if (down) { const m = s * d < 0.75 ? this.far : this.land, k = m.width / (BOX.x1 - BOX.x0), x0 = SHIP.x - 24, z0 = SHIP.z - 78, q = 150; ctx.drawImage(m, (x0 - 54 - BOX.x0) * k, (z0 - BOX.z0) * k, 48 * k, q * k, X(x0), Y(z0), 48 * s, q * s); }
     if (s * d > 1.9) for (const p of this.places) if (!(down && Math.hypot(p.x - SHIP.x, p.z - SHIP.z) < 60) && seen(X(p.x), Y(p.z), p.r * s)) { ctx.save(); ctx.translate(X(0), Y(0)); ctx.scale(s, s); this.structures(ctx, p.set, 0.7); if (this.g.world.below(this.g.player.pos)) { ctx.fillStyle = 'rgba(38,42,46,0.94)'; ctx.fill(p.set.under); ctx.strokeStyle = '#c9b98a'; ctx.lineWidth = 0.5; ctx.stroke(p.set.under); } ctx.restore(); }
     this.hall(ctx, X, Y, s);
     if (full) { ctx.strokeStyle = 'rgba(225,240,245,0.4)'; ctx.lineWidth = 1; ctx.strokeRect(X(-REACH), Y(-REACH), 2 * REACH * s, 2 * REACH * s); } // the edge of the world
@@ -250,9 +253,10 @@ export class TacMap {
     for (const p of g.world.pois) if (p.cp) {
       const x = X(p.x), y = Y(p.z), h = (p.half + 3) * s, r = full ? 8 : 5; if (!seen(x, y, h + 60)) continue; ctx.fillStyle = 'rgba(60,200,110,0.18)'; ctx.fillRect(x - h, y - h, h * 2, h * 2); ctx.strokeStyle = 'rgba(80,225,130,0.9)'; ctx.lineWidth = 1.4; ctx.strokeRect(x - h, y - h, h * 2, h * 2);
       if (full || s < 0.7) { ctx.beginPath(); ctx.rect(x - r, y - r * 0.72, r * 2, r * 1.44); ctx.fillStyle = '#2f9e58'; ctx.fill(); ctx.strokeStyle = '#eafff0'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.beginPath(); ctx.moveTo(x - r, y - r * 0.72); ctx.lineTo(x + r, y + r * 0.72); ctx.moveTo(x + r, y - r * 0.72); ctx.lineTo(x - r, y + r * 0.72); ctx.lineWidth = 1; ctx.stroke(); }
-      if (full) { ctx.font = 'bold 11px Arial, sans-serif'; ctx.textAlign = 'center'; const v = y - Math.max(h, r) - 6; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.strokeText(p.name, x, v); ctx.fillStyle = '#7df0a6'; ctx.fillText(p.name, x, v); }
     }
     for (const c of C.camps) { const x = X(c.x), y = Y(c.z), r = full ? 6 : 4.5; if (!seen(x, y)) continue; ctx.fillStyle = CAMP; ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y + r * 0.8); ctx.lineTo(x - r, y + r * 0.8); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#14181a'; ctx.lineWidth = 1; ctx.stroke(); }
+
+    if (full) this.names(ctx, X, Y, s, W, H, seen);
 
     const bk = g.player.bike;
     if (bk && bk !== g.player.ride && g.player.alive) this.craft(ctx, 'bike', X(bk.pos.x), Y(bk.pos.z), bk.yaw || 0, Math.max(full ? 9.5 : 7.5, 1.1 * s) / 10);
@@ -302,6 +306,29 @@ export class TacMap {
       if (q) { const R = 34; ctx.lineCap = 'butt'; ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(q.x, q.y, R, 0, 7); ctx.stroke(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(q.x, q.y, R, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (this.spot ? 1 : k)); ctx.stroke(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(q.x, q.y, 3, 0, 7); ctx.fill(); }
     }
     if (full) this.margin(ctx, W, H);
+  }
+
+  // Every place by its name, in small letters beside its mark: on whichever side covers least of the other names, the marks and the parked vehicles.
+  names(ctx, X, Y, s, W, H, seen) {
+    const g = this.g, C = g.campaign, big = clamp(6.9 + (this.view.k - 1) * 1.3, 6.9, 9.5), T = big + 0.6, marks = [], put = []; this.wide ||= new Map();
+    ctx.font = `bold ${big}px Arial, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
+    const over = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+    const sites = g.world.pois.map((p) => ({ p, x: X(p.x), y: Y(p.z), r: p.type === 'base' || p.cp ? 8 : p.type === 'camp' || C.camps.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < 30) ? 6 : 2.5, rank: p.cp ? 0 : p.type === 'base' ? 1 : 2 })).filter((q) => seen(q.x, q.y, 120)).sort((a, b) => a.rank - b.rank);
+    for (const q of sites) marks.push([q.x - q.r, q.y - q.r, q.x + q.r, q.y + q.r, 3]);
+    for (const v of C.vehicles) if (v !== g.player.ride && !v.dead && !v.manned) { const x = X(v.pos.x), y = Y(v.pos.z); marks.push([x - 8, y - 8, x + 8, y + 8, 1]); }
+    { const p = g.player.pos, x = X(p.x), y = Y(p.z); marks.push([x - 10, y - 10, x + 10, y + 10, 4]); }
+    for (const q of sites) if (q.r < 3) { ctx.beginPath(); ctx.arc(q.x, q.y, 1.7, 0, 7); ctx.stroke(); ctx.fillStyle = '#f4f1e6'; ctx.fill(); } // (villages and farms have no other mark)
+    if (this.view.k < 1.05) marks.push([W / 2 - 180, H - 44, W / 2 + 180, H, 2]); // (the two lines of help along the foot of the map)
+    for (const q of sites) {
+      const n = q.p.name; if (!this.wide.has(n)) this.wide.set(n, ctx.measureText(n).width / big); const w = this.wide.get(n) * big, o = Math.max(q.r, Math.min(60, q.p.half && q.rank < 2 ? (q.p.half + 4) * s : 0)) + 2; let best = null, least = Infinity;
+      for (const [i, j] of [[0, 1], [0, -1], [1, 0], [-1, 0], [0.55, 1], [-0.55, 1], [0.55, -1], [-0.55, -1]]) {
+        const x = q.x + (j ? i * w / 1.1 - w / 2 : i > 0 ? o : -o - w), y = q.y + j * (o + T / 2) - T / 2, b = [x - 1, y, x + w + 1, y + T];
+        let c = (Math.max(0, 2 - b[0]) + Math.max(0, b[2] - W + 2)) * T * 4 + (Math.max(0, 2 - b[1]) + Math.max(0, b[3] - H + 2)) * w * 4; for (const m of marks) c += over(b, m) * m[4]; for (const m of put) c += over(b, m) * 5;
+        if (c < least) { least = c; best = b; } if (!c) break;
+      }
+      put.push(best); const y = best[1] + T / 2; ctx.strokeText(n, best[0] + 1, y); ctx.fillStyle = q.p.cp ? '#7df0a6' : '#f4f1e6'; ctx.fillText(n, best[0] + 1, y);
+    }
+    ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'center';
   }
 
   // ---------------- the minimap: every enemy, and what he sees ----------------

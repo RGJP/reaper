@@ -184,7 +184,7 @@ export class Wake {
 }
 
 // ---------------- on the water ----------------
-const TOP = 10, BOOST = 13, EDGE = 1430, DRAFT = 0.42; // m/s (36 and 47 km/h); how far out; the least water it floats in
+const TOP = 10, BOOST = 13, EDGE = 1750, DRAFT = 0.42; // m/s (36 and 47 km/h); how far out; the least water it floats in
 const _round = new THREE.Quaternion(), _end = { pos: V(0, 0, 0), radius: 0.85, height: 0.9 }, _g = V(0, 0, 0);
 export const swell = (x, z, t) => 0.05 * Math.sin(0.36 * x + 0.17 * z + 1.5 * t) + 0.035 * Math.sin(-0.21 * x + 0.52 * z + 1.9 * t);
 

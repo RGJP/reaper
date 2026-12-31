@@ -42,6 +42,7 @@ const KINDS = {
   lab: { wall: 'none', mods: [], towers: 0, tasks: ['hack', 'sample', 'flood'], sea: true, lab: true }, // (under the sea: lab.js)
   mine: { wall: 'fence', mods: [], towers: 4, tasks: ['photo', 'hack', 'store', 'boss'], mine: true, breach: 1 }, // (an open pit: quarry.js)
   warship: { wall: 'none', mods: [], towers: 0, tasks: ['hack', 'scuttle'], sea: true, ship: true }, // (at anchor: warship.js)
+  battery: { wall: 'hesco', mods: ['gun', 'gun', 'gun', ['comms', 'barracks', 'gens']], towers: 2, tasks: ['gun1', 'gun2', 'gun3', 'hack'] }, // (three howitzers in their pits)
   rig: { wall: 'none', mods: [], towers: 0, tasks: ['rig1', 'rig2', 'rig3', 'hack'], sea: true }, // (nor these, which stand in the sea: oilrig.js)
 };
 // What each site of the operation is for: its own objectives, and at the airstrip the last shells
@@ -119,7 +120,7 @@ export function buildBase(W, p) {
   // where the floodlights are, for lighting them at night: the lamp head and the way it faces
   const lamp = (lx, lz, yaw, h, back = 0.18) => (W.lamps || (W.lamps = [])).push({ x: p.x + lx - Math.sin(yaw) * back, y: y0 + h + 0.12, z: p.z + lz - Math.cos(yaw) * back, yaw, poi: p });
   // the base's own power, which its generators feed (one switch per base: see merge.js roomLit, campaign.js cutPower)
-  function slot() { if (!p.slot) { const L = W.powerPois || (W.powerPois = []); if (L.length < 15) { L.push(p); p.slot = L.length; p.power = true; } } return p.slot; }
+  function slot() { if (!p.slot) { const L = W.powerPois || (W.powerPois = []); L.push(p); p.slot = L.length; p.power = true; } return p.slot; }
   // The detention cell (what it looks like: cell.js). Front is -z; the
   // door is its own mesh, so it can swing open, and its own collider, so it can be taken away.
   const cell = (cx, cz, yaw) => {
@@ -366,6 +367,24 @@ export function buildBase(W, p) {
       put(P.dish(), cx - qx * 5, cz - qz * 6, 0.6); solid(cx - qx * 5, cz - qz * 6, 2.8, 1.5, 2.8); put(P.generator(), cx + qx * 5, cz - qz * 4); solid(cx + qx * 5, cz - qz * 4, 2.2, 1.3, 1.2);
       post(cx - qx * 5, cz + 2, laneYaw(qx), 'guard');
     },
+    // A howitzer in its pit: sandbags to the front and both sides, open behind, where the trails run out. Its shells and powder stand
+    // ready under a net, the crew's table by them. All three look south, over the ridge at the rest of the island.
+    gun(qx, qz, R) {
+      const cx = R.cx, cz = R.cz + 1.5, n = (base.guns = (base.guns || 0) + 1);
+      target(`gun${n}`, 'Destroy the howitzer', P.howitzer(), cx, cz, Math.PI, 12);
+      solid(cx, cz - 0.1, 2.7, 1.9, 1.9); for (const s of [-1, 1]) for (let i = 0; i < 5; i++) solid(cx + s * (0.75 + i * 0.4), cz - 1.2 - i * 0.92, 0.62, 0.72, 0.94);
+      for (const s of [-1, 1]) { bags(cx + s * 5.2, cz + 0.6, 7.5, Math.PI / 2, 5); bags(cx + s * 3.3, cz + 4.6, 3.6, 0, 5); } bags(cx, cz + 5.3, 3.4, 0, 3);
+      // the ready ammunition, over by the outer wall
+      const ax = cx + qx * 9, az = cz - 4.5; put(P.shells(), ax, az); solid(ax, az, 0.95, 0.85, 0.75); put(P.shells(4, 3), ax, az + 1.5, 0.12); solid(ax, az + 1.5, 0.95, 0.85, 0.75); put(P.shells(3, 3), ax, az - 1.4, -0.08); solid(ax, az - 1.4, 0.8, 0.85, 0.75);
+      { const g = new THREE.Group(); for (const [x, y, z] of [[-0.2, 0.1, 0], [0, 0.1, 0], [0.2, 0.1, 0], [-0.1, 0.272, 0], [0.1, 0.272, 0], [0, 0.444, 0]]) { P.cyl(g, '#59613f', 0.095, 0.095, 0.95, x, y, z, Math.PI / 2, 0, 0, 14); for (const e of [-1, 1]) P.cyl(g, '#454b31', 0.1, 0.1, 0.05, x, y, z + e * 0.46, Math.PI / 2, 0, 0, 14); } put(g, ax + qx * 1.5, az + 0.3); solid(ax + qx * 1.5, az + 0.3, 0.7, 0.6, 1.0); }
+      for (const [i, j] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box(COL.woodDark, ax + qx * 0.6 + i * 2.2, -0.2, az + j * 2.9, 0.1, 2.9, 0.1, true);
+      { const g = new THREE.PlaneGeometry(5.4, 6.8, 5, 6), a = g.attributes.position; for (let i = 0; i < a.count; i++) a.setZ(i, Math.cos(a.getX(i) * 1.1) * Math.cos(a.getY(i) * 0.95) * -0.25 + rnd() * 0.1); g.rotateX(-Math.PI / 2); g.computeVertexNormals(); const under = g.clone(), I = under.index.array, N = under.attributes.normal.array; for (let i = 0; i < I.length; i += 3) { const t = I[i]; I[i] = I[i + 1]; I[i + 1] = t; } for (let i = 0; i < N.length; i++) N[i] = -N[i]; W.fmesh(f0, g, ax + qx * 0.6, 2.72, az, P.paint('#a9b0ac')); W.fmesh(f0, under, ax + qx * 0.6, 2.7, az, P.paint('#8b928c')); }
+      // two aiming posts out in front, red and white; the crew's table; a crate
+      for (const [x, z] of [[-1.4, 8.4], [-2.1, 11]]) { if (cz + z > R.cz + R.sz / 2 - 0.5) continue; const g = new THREE.Group(); for (let i = 0; i < 5; i++) P.cyl(g, i % 2 ? '#c9c8c0' : '#9c2c24', 0.018, 0.018, 0.3, 0, 0.15 + i * 0.3, 0, 0, 0, 0, 8); put(g, cx + x, cz + z); }
+      put(P.campTable(), cx - qx * 8.2, cz - 3); solid(cx - qx * 8.2, cz - 3, 1.9, 0.85, 1.8); W.crate(p.x + cx + qx * 8.6, p.z + cz + 3.5, 1.0, 1); if (n === 2) chest(cx - qx * 8.4, cz + 1.2, laneYaw(-qx)); else loot(cx - qx * 8.2, cz + 1);
+      { const x = cx + qx * 7.4, z = R.cz + R.sz / 2 - 1.5, a = Math.atan2(qx * 7.4, z - cz + 1); /* (on the gun) */ put(P.floodlight(6), x, z, a); round(x, z, 0.3, 6); lamp(x, z, a, 6); }
+      post(cx - qx * 6.6, cz - 1, laneYaw(qx), 'guard'); post(cx + qx * 6.9, cz - 2.4, 0, 'guard');
+    },
     sam(qx, qz, R) {
       const cx = R.cx, cz = R.cz;
       target('sam', 'Destroy the SAM launcher', P.sam(), cx, cz, qz > 0 ? 0 : Math.PI, 14); solid(cx, cz, 2.6, 2.8, 7.4);
@@ -590,7 +609,7 @@ export function buildBase(W, p) {
   const rectOf = (qx, qz, j, n) => ({ qx, qz, cx: qx * C, cz: qz * (LANE + S * (j + 0.5) / n), sx: S, sz: S / n - (n > 1 ? 0.5 : 0) });
   // Each section stands on its own ground (gravel, concrete, packed earth...), and the ones that hold
   // something worth guarding are fenced on three sides, open to the lane.
-  const GROUND = { prison: 'gravel', ammo: 'gravel', clinic: 'gravel', containers: 'gravel', booth: 'asphalt', workshop: 'oil', motor: 'oil', pumps: 'oil', fuel: 'concrete', mess: 'paving', comms: 'concrete', water: 'earth', range: 'earth', sawmill: 'sawdust', bunker: 'earth', barracks: 'paving', hq: 'paving', tents: 'earth' };
+  const GROUND = { prison: 'gravel', ammo: 'gravel', clinic: 'gravel', containers: 'gravel', booth: 'asphalt', workshop: 'oil', motor: 'oil', pumps: 'oil', fuel: 'concrete', mess: 'paving', comms: 'concrete', water: 'earth', range: 'earth', sawmill: 'sawdust', gun: 'gravel', bunker: 'earth', barracks: 'paving', hq: 'paving', tents: 'earth' };
   const TONE = {
     gravel: desert ? '#a8977a' : snow ? '#c3c8c9' : '#8a867c', asphalt: '#3f4144', oil: snow ? '#8e9396' : '#5d5c57', concrete: snow ? '#b7bdbf' : desert ? '#b0a283' : '#86847c',
     paving: snow ? '#a7adb0' : desert ? '#a69676' : '#7b7a74', earth: desert ? '#a08458' : snow ? '#d4d9db' : '#6e5e45', sawdust: '#a48a62',

@@ -1,5 +1,5 @@
 // The story: Operation NOX. A private army is selling stolen nerve agent shells to a foreign intelligence officer. A team of four
-// went in to stop the sale, was ambushed, and two of them are left. One operation, sixteen sites, taken in whatever order the
+// went in to stop the sale, was ambushed, and two of them are left. One operation, seventeen sites, taken in whatever order the
 // player likes. So no text here may count on another site being done or not: each stands by itself, and each turns up one piece of
 // the same thing. CHAIN is only the order they are listed in; its first is the mission a new campaign starts with.
 //
@@ -27,6 +27,7 @@ export const OP = 'OPERATION NOX';
 export const HANDLER = 'ANVIL'; // the task force's operations centre
 
 export const AIRBASE = 'Blackfrost Air Base'; // on the northern cape (airbase.js)
+export const HOARFROST = 'Battery Hoarfrost'; // the guns up in the mountains
 export const RIGS = 'Ironwake Oil Field'; // in the sea off the north-west coast (oilrig.js)
 // The friendly forces on the island: Veyra, the nearest country, whose recon team was taken last week. Two platoons, two
 // temporary posts (outpost.js), one call sign on the radio; their mortars fire the player's air support (airsupport.js).
@@ -35,7 +36,7 @@ export const BANDIT = 'BANDIT';
 export const CHAIN = [
   'Amberleaf Checkpoint', 'Ridgeway Relay', 'Station Whiteout', 'Glacier Outpost', 'Fort Copper Ridge',
   'Timberline Depot', 'Camp Halberd', 'Murkwater Fuel Depot', 'Dustline Airfield',
-  AIRBASE, RIGS, REDWATER, HOLLOW, NEREID, SHRIKE,
+  HOARFROST, AIRBASE, RIGS, REDWATER, HOLLOW, NEREID, SHRIKE,
   'Saltreach Harbour',
 ];
 
@@ -49,7 +50,7 @@ export const INTRO = {
     `<b>Friendly forces.</b> Kestrel lies in Veyran waters, and Veyra wants it back. Two nights ago two of its platoons came ashore on the far east and south coasts. Their call sign is BANDIT. They hold two posts, CP 1 and CP 2, marked in green on your map: a bunk, a hot meal, ammunition, vehicles and mortars. They are too few to hit Corvane's sites, but their tubes are yours. Corvane sends small patrols out to find them. If one does while you are there, lend a hand.`,
     `<b>The sea.</b> Corvane runs armed inflatables round the island, two men in each, a short way off the beaches. They cut the engine now and then to watch the shore. Near the water stay low, or go under it.`,
     `<b>Mission.</b> Reaper finds and destroys all fifty-six shells, takes down the air defence, and kills the men running the sale, in order to stop a chemical attack on a civilian population.`,
-    `<b>Execution.</b> The ambush broke up the handover before any money was paid. The shells are still here, split over four sites. We have fixed sixteen Corvane sites in all, and every one is on your map. Which one, when and how is your call. The nine men and women of the Veyran recon team are being held on this island. Bring them out where you find them.`,
+    `<b>Execution.</b> The ambush broke up the handover before any money was paid. The shells are still here, split over four sites. We have fixed seventeen Corvane sites in all, and every one is on your map. Which one, when and how is your call. The nine men and women of the Veyran recon team are being held on this island. Bring them out where you find them.`,
     `<b>Rules of engagement.</b> Corvane is declared hostile: you do not need to be fired on first. Near the cages, identify your target before every shot.`,
     `<b>Reaper Two</b>, Sergeant First Class Eli Tanner, is on your shoulder with a suppressed MK18. Mark a man and he holds on him until you give the word or fire yourself. If it goes loud, he fights beside you.`,
   ],
@@ -258,6 +259,26 @@ export const SITES = {
     debrief: [
       'Keller is dead, and so is the sale. He had a forecast in his jacket: wind, five days ahead, for a city on the Veyran coast.',
       'His phone was still connected. The last calls went to two submarines of his own service, sent to Saltreach Harbour on the east coast to bring him home.',
+    ],
+  },
+  [HOARFROST]: {
+    tag: 'HOWITZER BATTERY // FROSTPEAKS',
+    sit: 'Three towed 155 mm howitzers, dug in on a shelf high in the mountains with nothing near them but snow. From there they reach every beach on the island and a good way out to sea. Two towers, sandbagged gun pits, a fire direction centre with its own masts. The shells stacked by the guns are ordinary high explosive. They are not Nightjar, and they are not in our count.',
+    tasks: {
+      gun1: ['Destroy the north-east gun', 'A charge on the carriage. It does not have to fall apart, it only has to be past mending.'],
+      gun2: ['Destroy the north-west gun', 'BANDIT\'s two posts are tents and sandbags. If Corvane ever finds them, these guns end the landing in ten minutes.'],
+      gun3: ['Destroy the south-east gun', 'All three. One gun left standing is still a battery.'],
+      hack: ['Copy the firing log', 'In the fire direction centre. Every round these guns have fired, when, and at what.'],
+    },
+    word: 'It is a long walk in over open snow, and they can see most of it. Go at night if you can, and use the ridges.',
+    net: {
+      go: [[2, 'Three big guns and a very long view.'], [2, 'Bandit\'s been sleeping under those for two nights. Let\'s not tell them how close that was.']],
+      hack: [['R', 'Anvil, firing log is on its way.'], ['A', 'Receiving. There\'s a shoot in here that isn\'t training. Stand by.']],
+      done: [['R', 'Anvil, Hoarfrost is out of action. Three guns, all scrap.'], ['B', 'Reaper, Bandit. We felt that from the beach. Somebody here just started breathing again.']],
+    },
+    debrief: [
+      'The battery is finished. The landing beaches and both BANDIT posts are out of reach of anything heavier than a mortar.',
+      'The log explains why a private army wanted guns of this calibre. Four weeks ago they fired six shells at an empty patch of sea, for one guest. The shells held only water, and were balanced to fly exactly as Nightjar does. The guest was SALTMARSH. He was not buying shells on trust. He had come to see that they would work.',
     ],
   },
   [AIRBASE]: {

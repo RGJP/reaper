@@ -137,7 +137,7 @@ const MANUAL = [
     ['hide from missiles by flying low, behind the hills. Slow beeps: a launcher is locking on to you. Quick beeps: get down at once'],
   ]],
   ['Missions', [
-    ['do the missions in any order: pick a site on the map', 'Tap the minimap', 'M'],
+    ['do the missions in any order: pick a site on the map, where every place is named', 'Tap the minimap', 'M'],
     ['show or hide the list of missions beside the open map', 'MISSIONS', 'Click MISSIONS'],
     ['read what there is to do at a site', 'OBJECTIVES', 'J'],
     ['look for the small orange light: it marks the exact thing to use'],

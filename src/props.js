@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { boxGeo } from './quick.js';
 import { LAY } from './surface.js';
 import { jeepBody, jeepGlass, truckBody, truckGlass } from './motorpool.js';
-export { ammoPile, barrier, campTable, console3, fuelTank, mast, powerGen, radome, sam, sandbags, supplyCase } from './hardware.js';
+export { ammoPile, barrier, campTable, console3, fuelTank, howitzer, shells, mast, powerGen, radome, sam, sandbags, supplyCase } from './hardware.js';
 export { NEAR, twoParts, apc, dusty, doorsOf, jeepBody, jeepGlass, truckBody, truckGlass } from './motorpool.js'; // (the vehicles' bodies)
 
 const mats = new Map();

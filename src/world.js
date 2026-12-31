@@ -38,14 +38,14 @@ import * as SK from './shrike.js';
 import { buildOutpost } from './outpost.js';
 import { Craters } from './craters.js';
 
-import { GROW, HALF, moved } from './layout.js';
+import { GROW, HALF, NORTH, moved, north, was } from './layout.js';
 export { HALF };
 export const CORE = 560 * GROW; // the island proper, a square of five kinds of country; LANDS were added to it
 // The sea all round: how high it stands, and (measured inland from the waterline) how the beach rises and the bed falls away.
 export const SEA = 1;
 const beachUp = (d) => SEA + 0.05 * d + 0.0006 * d * d, bedDown = (s) => SEA - Math.min(16, 0.045 * s + 0.0009 * s * s);
 const FALL = 0.1; // past the edge of the height grid the bed goes on down this steeply
-const RES = 1024, CS = (HALF * 2) / RES, W1 = RES + 1;
+const RES = 1280, CS = (HALF * 2) / RES, W1 = RES + 1;
 // how many times larger (by area) than the original 500 m island; prop counts scale with it
 const AREA = (CORE / 250) ** 2;
 // props are bucketed into squares this size so whole buckets can be culled at once
@@ -115,10 +115,10 @@ export const POIS = [
   { name: 'Fogwood Cabins', x: 30, z: 235, r: 34, type: 'cabins' },
   { name: 'Stonebrook', x: -285, z: -20, r: 36, type: 'rocks' },
   // Frostpeaks
-  base('Station Whiteout', 'radar', -260, -410, 30),
-  base('Glacier Outpost', 'outpost', 40, -430, 22),
-  { name: 'Icefall Cabins', x: 300, z: -395, r: 34, type: 'cabins' },
-  { name: 'Summit Bivouac', x: -60, z: -300, r: 30, type: 'camp' },
+  { ...base('Station Whiteout', 'radar', -260, -410, 30), shift: [-145, -15] },
+  { ...base('Glacier Outpost', 'outpost', 40, -430, 22), shift: [-170, -30] },
+  { name: 'Icefall Cabins', x: 300, z: -395, r: 34, type: 'cabins', shift: [180, -20] },
+  { name: 'Summit Bivouac', x: -60, z: -300, r: 30, type: 'camp', shift: [-60, -85] },
   // Sunscar Desert
   base('Dustline Airfield', 'airfield', 215, 440, 52),
   { name: 'Dusty Gulch', x: 420, z: 330, r: 34, type: 'cabins' },
@@ -149,9 +149,11 @@ export const POIS = [
   { ...base(NR.NEREID, 'lab', NR.AT.ox, NR.AT.oz, 46), keep: [55, 110], level: NR.STAGE.y, late: true, sea: true, lab: true },
   // The open mine on the south coast (pit.js, quarry.js). mine: the ground inside its wire is cut away in steps
   { ...base(PT.REDWATER, 'mine', PT.AT.ox, PT.AT.oz, PT.HALF_YARD), keep: [160, 240], r: 168, level: PT.TOP, low: PT.TOP, high: PT.TOP, late: true, fresh: true, mine: true },
+  // The howitzer battery up in the mountains, with nothing near it (its guns: hardware.js howitzer)
+  { ...base('Battery Hoarfrost', 'battery', 206, -383, 38), shift: [-45, 10], late: true, low: 20, high: 75 },
   // The ship at anchor off the south-west coast (shrike.js, warship.js). level: her main deck
   { ...base(SK.SHRIKE, 'warship', SK.AT.ox, SK.AT.oz, 66), keep: [75, 110], level: SK.MAIN, late: true, sea: true, ship: true },
-].map((p) => ({ ...p, ...moved(p.x, p.z) }));
+].map((p) => ({ ...p, ...moved(p.x, p.z, p.shift) }));
 // Land outside the square, as rounds that run together with it and with each other: the northern cape, the headland in the
 // east, the one in the south. x, z, radius.
 const LANDS = [
@@ -163,8 +165,8 @@ const CAPE = [[580, 470, 112], [495, 425, 90]], ALL_LANDS = [...LANDS, ...CAPE, 
 // The same as they lie now, each as large as it was, and the country that joins them to the rest.
 const by = (at, l) => { const m = moved(...at); return l.map(([x, z, r]) => [x + m.x - m.ox, z + m.z - m.oz, r]); };
 const NOW = [...by([205, -610], LANDS.slice(0, 4)), ...by([590, -320], LANDS.slice(4, 7)), ...by([-100, 560], LANDS.slice(7)), ...by([590, 470], CAPE), ...by([270, 655], PT.LAND),
-  [330, -850, 175], [130, -850, 130], [530, -850, 135], [800, -520, 135], [-190, 800, 130], [760, 640, 115], [440, 905, 115], [385, 820, 130]];
-const LAND_BOX = [[-40, 640, -1160, -820], [820, 1060, -650, -390], [-330, -40, 800, 1015]]; // (what each of the three lies in: x, x, z, z)
+  [330, -850 - NORTH, 175], [130, -850 - NORTH, 130], [530, -850 - NORTH, 135], [800, -585, 135], [-190, 800, 130], [760, 640, 115], [440, 905, 115], [385, 820, 130]];
+const LAND_BOX = [[-40, 640, -1160 - NORTH, -820 - NORTH], [820, 1060, -715, -455], [-330, -40, 800, 1015]]; // (what each of the three lies in: x, x, z, z)
 
 const LAKES = [
   { name: 'Mirror Lake', x: 90, z: -60, r: 38 },
@@ -285,7 +287,7 @@ export class World {
     const rng = this.rng; await pace.step('ground');
     this.n1 = new Noise2D(rng); this.n2 = new Noise2D(rng); this.n3 = new Noise2D(rng); this.n4 = new Noise2D(rng);
     this._w = new Float32Array(NB); this._w2 = new Float32Array(NB);
-    this.kept = POIS.map((p) => { const [r0, r1] = p.keep || [p.r, p.r + 70]; return { dx: p.x - p.ox, dz: p.z - p.oz, x: p.x, z: p.z, r0, r1, shore: !!p.keep }; }).sort((a, b) => b.shore - a.shore); // (see `keep`)
+    this.kept = POIS.map((p) => { const [r0, r1] = p.keep || [p.r, p.r + 70]; return { dx: p.x - p.ox, dz: p.z - p.oz, x: p.x, z: p.z, r0, r1, shore: !!p.keep, snow: p.oz < -380 && p.oz > -440 }; }).sort((a, b) => b.shore - a.shore); // (see `keep`)
     this.buildBiomeGrid();
 
     this.pois = POIS.map((p) => ({ ...p }));
@@ -314,7 +316,7 @@ export class World {
     if (!isle) for (let iz = 0; iz <= RES; iz++) {
       for (let ix = 0; ix <= RES; ix++) {
         const h = this.computeHeight(-HALF + ix * CS, -HALF + iz * CS);
-        this.heights[iz * W1 + ix] = h; this.coast[iz * W1 + ix] = this.coastFrom(-HALF + ix * CS, -HALF + iz * CS);
+        this.heights[iz * W1 + ix] = h; this.coast[iz * W1 + ix] = Math.max(-1000, this.coastFrom(-HALF + ix * CS, -HALF + iz * CS)); // (no deeper out there, and it packs: islebake.js)
       }
       if (iz % 8 === 7) await pace.at(0.1 + 0.8 * iz / RES);
     }
@@ -403,7 +405,7 @@ export class World {
     let n = 0;
     for (let i = 0; i < 1500 && n < 38; i++) {
       const x = (rng() - 0.5) * 2 * (CORE - 50), z = (rng() - 0.5) * 2 * (CORE - 50);
-      if (z < -400 * GROW || this.biomeAt(x, z)[SWAMP] < 0.85) continue;
+      if (was(z) < -400 * GROW || this.biomeAt(x, z)[SWAMP] < 0.85) continue;
       const r = 7 + rng() * 9;
       if (this.pois.some((p) => Math.hypot(x - p.x, z - p.z) < p.r + r * 1.8 + 8)) continue;
       if (this.lakes.some((L) => Math.hypot(x - L.x, z - L.z) < (L.r + r) * 1.8 + 6)) continue;
@@ -424,11 +426,12 @@ export class World {
   // the old place of what stands here, for whatever was made up from its numbers (which window is lit, how a room is furnished)
   old(x, z) { for (const p of this.pois) if (Math.abs(x - p.x) < p.r && Math.abs(z - p.z) < p.r) return [x - p.x + p.ox, z - p.z + p.oz]; return [x, z]; }
   computeBiome(x, z, out) {
-    this.oldBiome(x / GROW, z / GROW, out); const o = this._ob || (this._ob = new Float32Array(NB));
-    for (const q of this.kept) { const dx = x - q.x, dz = z - q.z; if (Math.abs(dx) >= q.r1 || Math.abs(dz) >= q.r1) continue; const k = smoothstep(q.r1, q.r0, Math.hypot(dx, dz)); if (k <= 0) continue; this.oldBiome(x - q.dx, z - q.dz, o); for (let b = 0; b < NB; b++) out[b] = lerp(out[b], o[b], k); }
+    this.oldBiome(x / GROW, was(z) / GROW, out, true); const o = this._ob || (this._ob = new Float32Array(NB));
+    for (const q of this.kept) { const dx = x - q.x, dz = z - q.z; if (Math.abs(dx) >= q.r1 || Math.abs(dz) >= q.r1) continue; const k = smoothstep(q.r1, q.r0, Math.hypot(dx, dz)); if (k <= 0) continue; if (q.snow) { o.fill(0); o[SNOW] = 1; } else this.oldBiome(x - q.dx, z - q.dz, o); /* (up in the mountains: snow all round it, not the edge of the narrow belt there was) */ for (let b = 0; b < NB; b++) out[b] = lerp(out[b], o[b], k); }
     return out;
   }
-  oldBiome(x, z, out) {
+  // (soft: the wide edges of the snow as it lies now, going over in drifts and patches; round a place they are as they always were)
+  oldBiome(x, z, out, soft = false) {
     const wx = x + fbm(this.n4, x * 0.0028, z * 0.0028, 3) * 120;
     const wz = z + fbm(this.n4, x * 0.0028 + 51.3, z * 0.0028 - 17.9, 3) * 120;
     const ds = this._ds || (this._ds = new Float32Array(ANCHORS.length));
@@ -445,15 +448,15 @@ export class World {
       out[ANCHORS[i][0]] += e; sum += e;
     }
     // (over the wandering of the borders goes a little of the same, so that the edges of the belt are not ruled lines)
-    const zz = z + (wz - z) * 0.35 + fbm(this.n4, x * 0.014 + 9.2, z * 0.014 + 4.4, 2) * 30, north = 1 / (1 + Math.exp((zz - SNOW_N) / 9)), south = 1 / (1 + Math.exp((SNOW_S - zz) / 11)), rest = south * (1 - north);
+    const zz = z + (wz - z) * 0.35 + fbm(this.n4, x * 0.014 + 9.2, z * 0.014 + 4.4, 2) * (soft ? 46 : 30) + (soft ? fbm(this.n2, x * 0.05, z * 0.05, 3) * 34 : 0), polar = 1 / (1 + Math.exp((zz - SNOW_N) / (soft ? 14 : 9))), south = 1 / (1 + Math.exp((SNOW_S - zz) / (soft ? 21 : 11))), rest = south * (1 - polar);
     for (let b = 0; b < NB; b++) out[b] *= rest / sum;
-    out[SNOW] += (1 - north) * (1 - south); out[SWAMP] += north;
+    out[SNOW] += (1 - polar) * (1 - south); out[SWAMP] += polar;
     return out;
   }
   // Biome weights are sampled on a coarse grid once, then interpolated: far cheaper than the
   // warped anchor search for the hundreds of thousands of lookups world generation needs.
   buildBiomeGrid() {
-    const BR = 512, BW = BR + 1;
+    const BR = 640, BW = BR + 1;
     this.bRes = BR; this.bCs = (HALF * 2) / BR; this.bW = BW;
     const grid = (this.bGrid = new Float32Array(BW * BW * NB));
     const tmp = new Float32Array(NB);
@@ -518,14 +521,14 @@ export class World {
   }
 
   // ---------------- terrain ----------------
-  biomeHeight(b, x, z, base, u, v) { // (u, v: the same place in the old measures, for the bounds of the belt)
+  biomeHeight(b, x, z, base, u, v, broad = false) { // (u, v: the same place in the old measures, for the bounds of the belt)
     switch (b) {
       case SNOW: {
         // ridged mountains
-        const r = 1 - Math.abs(fbm(this.n3, x * 0.0042, z * 0.0042, 4));
+        const f = broad ? 0.0029 : 0.0042, r = 1 - Math.abs(fbm(this.n3, x * f, z * f, 4)); // (broad: the great peaks between the places, further apart and higher)
         // (running out into foothills toward either edge of the belt, and on the headland)
         const k = 1 - Math.max(0.9 * smoothstep(SNOW_S - 95, SNOW_S - 15, v), 0.7 * smoothstep(SNOW_N + 50, SNOW_N, v), 0.7 * smoothstep(400, 500, u));
-        return base * lerp(0.6, 1.2, k) + 8 * k + r * r * r * 72 * k;
+        return base * lerp(0.6, 1.2, k) + 8 * k + r * r * r * (broad ? 96 : 72) * k;
       }
       case DESERT: {
         // low dunes broken up by flat-topped mesas with steep sides
@@ -540,8 +543,8 @@ export class World {
   // How far inland a point lies from the waterline, in metres; less than nothing out at sea. A rounded square with bays and
   // points along it, bending out round whatever stands near.
   coastFrom(x, z) {
-    const m = Math.max(Math.abs(x), Math.abs(z)); if (m < 400 * GROW) return 200;
-    const d = this.lands(x, z, Math.min(this.shore(x / GROW, z / GROW) * GROW, 553 * GROW - m) + fbm(this.n4, x * 0.021 + 1.3, z * 0.021 - 6.2, 2) * 7, NOW);
+    const v = was(z), m = Math.max(Math.abs(x), Math.abs(z)), n = Math.max(Math.abs(x), Math.abs(v)); if (n < 400 * GROW) return 200;
+    const d = this.lands(x, z, Math.min(this.shore(x / GROW, v / GROW) * GROW, 553 * GROW - n) + fbm(this.n4, x * 0.021 + 1.3, z * 0.021 - 6.2, 2) * 7, NOW);
     return Math.min(this.keep(x, z, d, (u, v) => this.oldCoast(u, v), true), HALF - 7 - m); // (always under water by the edge of the grid)
   }
   oldCoast(x, z) {
@@ -599,11 +602,11 @@ export class World {
     }
     return N.h[at];
   }
-  naturalHeight(x, z) { const w = this.biomeAt(x, z); return this.keep(x, z, this.hills(x, z, w, x / GROW, z / GROW), (u, v) => this.hills(u, v, w, u, v)); }
-  hills(x, z, w, u, v) {
+  naturalHeight(x, z) { const w = this.biomeAt(x, z); return this.keep(x, z, this.hills(x, z, w, x / GROW, was(z) / GROW, true), (u, v) => this.hills(u, v, w, u, v)); }
+  hills(x, z, w, u, v, broad = false) {
     const base = fbm(this.n1, x * 0.0045, z * 0.0045, 4) * 26 + fbm(this.n2, x * 0.018, z * 0.018, 3) * 4 + 8;
     let h = 0;
-    for (let b = 0; b < NB; b++) if (w[b] > 0.002) h += w[b] * this.biomeHeight(b, x, z, base, u, v);
+    for (let b = 0; b < NB; b++) if (w[b] > 0.002) h += w[b] * this.biomeHeight(b, x, z, base, u, v, broad);
     return h;
   }
   flatHeight(x, z) {
@@ -776,7 +779,7 @@ export class World {
   // the friendly post that stands here, or within m metres of here
   friendly(x, z, m = 0) { for (const p of this.pois) if (p.friendly && Math.abs(x - p.x) < p.half + m && Math.abs(z - p.z) < p.half + m) return p; return null; }
   // Somewhere on the island, for whatever is strewn over it: in the square, or now and then on one of the lands outside it. m: how far in from its edge
-  spot(rng, m) { const a = rng(), b = rng(), c = rng(); if (c > 0.17) return [(a - 0.5) * 2 * (CORE - m), (b - 0.5) * 2 * (CORE - m)]; const L = LAND_BOX[c < 0.115 ? 0 : c < 0.143 ? 1 : 2]; return [L[0] + a * (L[1] - L[0]), L[2] + b * (L[3] - L[2])]; }
+  spot(rng, m) { const a = rng(), b = rng(), c = rng(); if (c > 0.17) return [(a - 0.5) * 2 * (CORE - m), north((b - 0.5) * 2 * (CORE - m))]; const L = LAND_BOX[c < 0.115 ? 0 : c < 0.143 ? 1 : 2]; return [L[0] + a * (L[1] - L[0]), L[2] + b * (L[3] - L[2])]; }
   gatesOf(p) { return p.gates || (p.gates = new Set([0])); }
   // distance to the nearest path; anything over ~5 m away just reports "far"
   // (dealing: how far it was before the last place had a road, see isClear)

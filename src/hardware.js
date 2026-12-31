@@ -127,6 +127,62 @@ export function sam() {
   return g;
 }
 
+// ---------------- artillery ----------------
+// A towed 155 mm howitzer dug in and laid (after the American M198): on its firing base with the wheels just off the ground, the two box
+// trails spread behind, the tube up. It looks along -z; the middle of the carriage is the middle of it. up: how far the tube is raised.
+export function howitzer(up = 0.68) {
+  const g = grp(), O = COL.olive, D = COL.oliveDark, F = COL.greyDark, S = COL.steel, K = '#1d1e1f', G = '#555b3f';
+  // the firing base, a dished steel plate, and the bottom carriage over it with its turning ring and scale
+  put(g, lathe([[0, 0.02], [0.78, 0.02], [0.84, 0.06], [0.84, 0.13], [0.5, 0.2], [0.42, 0.3], [0, 0.3]], 32), F, 0, 0, -0.1);
+  put(g, lathe([[0, 0.3], [0.7, 0.3], [0.78, 0.34], [0.78, 0.62], [0.72, 0.66], [0, 0.66]], 36), O, 0, 0, 0); put(g, lathe([[0.781, 0.5], [0.79, 0.5], [0.79, 0.56], [0.781, 0.56]], 36), S);
+  soft(g, D, 1.5, 0.3, 1.1, 0, 0.55, 0.1, 0.04); for (let i = 0; i < 14; i++) { const a = i / 14 * PI * 2; nut(g, Math.sin(a) * 0.62, 0.67, Math.cos(a) * 0.62, 0, 0, 0.025); }
+  // the axle: an arm down to each wheel, its brake drum and hub
+  for (const s of [-1, 1]) {
+    rod(g, D, 0.09, [s * 0.55, 0.62, -0.35], [s * 0.98, 0.7, -0.62], 12); rod(g, D, 0.05, [s * 0.6, 0.82, -0.1], [s * 0.96, 0.72, -0.58], 10); soft(g, O, 0.16, 0.34, 0.3, s * 0.93, 0.7, -0.62, 0.03); wheel(g, 0.56, 0.3, s * 1.2, 0.62, -0.62);
+    // a trail: a tapering box beam with its flanges, straps, the lifting handle, tools clamped along it, the float and the spade dug in at its end
+    const t = grp(); t.position.set(s * 0.62, 0.46, 0.45); t.rotation.y = s * 0.42; g.add(t);
+    const L = 4.7, sh = new THREE.Shape([[0, 0.24], [L, 0.12], [L, -0.16], [0, -0.26]].map(([a, b]) => new THREE.Vector2(a, b))), beam = new THREE.ExtrudeGeometry(sh, { depth: 0.3, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 1 }); beam.rotateY(-PI / 2); beam.translate(0.15, 0, 0); put(t, beam, O);
+    for (const y of [0, 1]) box(t, D, 0.36, 0.022, L, 0, y ? 0.193 : -0.222, L / 2, y ? 0.0255 : -0.0213); for (const z of [0.7, 1.9, 3.1, 4.2]) box(t, D, 0.335, 0.4 - z * 0.035, 0.06, 0, -0.01, z);
+    pipe(t, F, 0.018, [[s * 0.2, 0.06, 2.3], [s * 0.27, 0.1, 2.36], [s * 0.27, 0.1, 2.84], [s * 0.2, 0.06, 2.9]], 12, 6); pipe(t, F, 0.018, [[s * 0.18, 0.03, 3.9], [s * 0.25, 0.06, 3.94], [s * 0.25, 0.06, 4.34], [s * 0.18, 0.03, 4.4]], 12, 6);
+    rod(t, COL.wood, 0.02, [-s * 0.19, 0.08, 1.0], [-s * 0.19, 0.03, 2.7], 8); box(t, S, 0.02, 0.2, 0.26, -s * 0.2, 0.07, 0.86); for (const z of [1.2, 2.4]) box(t, K, 0.05, 0.08, 0.04, -s * 0.18, 0.06, z);
+    soft(t, D, 0.62, 0.07, 0.5, 0, -0.33, L - 0.1, 0.02); for (const x of [-0.22, 0.22]) box(t, D, 0.03, 0.3, 0.36, x, -0.2, L - 0.05, 0.2); box(t, F, 0.86, 0.62, 0.05, 0, -0.32, L + 0.24, 0.3); for (const x of [-0.3, 0, 0.3]) box(t, F, 0.05, 0.4, 0.07, x, -0.2, L + 0.2, 0.3);
+    if (s > 0) { put(t, new THREE.TorusGeometry(0.11, 0.032, 8, 18), F, 0, -0.02, L + 0.22, 0, PI / 2, 0); box(t, F, 0.1, 0.1, 0.14, 0, -0.02, L + 0.05); }
+  }
+  // the top carriage: two tall cheeks that carry the trunnions, braced across, the range card on the right one
+  const TY = 1.66, TZ = 0.2, cheek = new THREE.Shape([[-0.42, 0.64], [0.46, 0.64], [0.5, 1.0], [0.42, TY + 0.22], [0.02, TY + 0.22], [-0.2, 1.36]].map(([a, b]) => new THREE.Vector2(a, b)));
+  for (const s of [-1, 1]) {
+    const c = new THREE.ExtrudeGeometry(cheek, { depth: 0.12, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015, bevelSegments: 1 }); c.rotateY(-PI / 2); put(g, c, O, s * 0.52 + 0.06, 0, 0); box(g, D, 0.05, 0.62, 0.2, s * 0.61, 1.1, 0.12, 0.12); cyl(g, S, 0.12, 0.12, 0.09, s * 0.63, TY, TZ, 0, 0, PI / 2, 18); cyl(g, F, 0.16, 0.16, 0.04, s * 0.6, TY, TZ, 0, 0, PI / 2, 18); for (let i = 0; i < 6; i++) nut(g, s * 0.625, TY + Math.sin(i * PI / 3) * 0.135, TZ + Math.cos(i * PI / 3) * 0.135, 0, PI / 2, 0.014);
+    soft(g, O, 0.2, 0.42, 0.24, s * 0.56, TY + 0.34, TZ + 0.16, 0.03); box(g, '#c9c8bd', 0.13, 0.3, 0.006, s * 0.56, TY + 0.36, TZ + 0.284); for (let i = 0; i < 6; i++) box(g, '#55574f', 0.1, 0.006, 0.002, s * 0.56, TY + 0.25 + i * 0.04, TZ + 0.288);
+    // the laying gear: a gearbox, a shaft and a handwheel each side, a seatless gunner's platform on the trail
+    soft(g, F, 0.18, 0.22, 0.24, s * 0.74, 1.14, 0.3, 0.02); rod(g, S, 0.02, [s * 0.74, 1.14, 0.3], [s * 0.8, 1.2, 0.62], 8); { const k = grp(); k.position.set(s * 0.8, 1.2, 0.64); k.rotation.x = -0.25; g.add(k); put(k, new THREE.TorusGeometry(0.16, 0.014, 6, 24), K); for (const a of [0, PI / 2]) box(k, K, 0.32, 0.02, 0.012, 0, 0, 0, 0, 0, a); cyl(k, S, 0.014, 0.014, 0.09, 0.15, 0, 0.05, PI / 2, 0, 0, 8); }
+  }
+  box(g, D, 0.94, 0.18, 0.12, 0, 0.86, 0.36); box(g, D, 0.94, 0.1, 0.1, 0, 0.78, -0.3);
+  { const x = -0.8, y = TY + 0.2; rod(g, F, 0.03, [-0.66, TY, 0.24], [x, y, 0.3], 8); soft(g, D, 0.13, 0.22, 0.16, x, y + 0.08, 0.3, 0.02); cyl(g, K, 0.035, 0.035, 0.2, x, y, 0.42, PI / 2, 0, 0, 12); cyl(g, K, 0.045, 0.04, 0.05, x, y, 0.53, PI / 2, 0, 0, 12); cyl(g, D, 0.036, 0.036, 0.26, x, y + 0.3, 0.3, 0, 0, 0, 12); soft(g, D, 0.1, 0.09, 0.12, x, y + 0.46, 0.28, 0.02); box(g, '#22323a', 0.07, 0.06, 0.005, x, y + 0.46, 0.217); } // the panoramic sight
+  soft(g, D, 0.12, 0.14, 0.2, 0.78, TY + 0.22, 0.32, 0.02); rod(g, F, 0.03, [0.66, TY, 0.24], [0.78, TY + 0.18, 0.3], 8); cyl(g, K, 0.035, 0.035, 0.26, 0.78, TY + 0.26, 0.36, PI / 2, 0, 0, 12); // the elbow telescope
+  // what rises with the tube. a: its own space, the bore along -z
+  const a = grp(); a.position.set(0, TY, TZ); a.rotation.x = up; g.add(a);
+  // the cradle: a long open trough of plate and struts under the tube, its yokes, the two equilibrators beside it
+  for (const s of [-1, 1]) { box(a, O, 0.04, 0.24, 2.5, s * 0.27, -0.12, -1.05); box(a, D, 0.08, 0.035, 2.5, s * 0.28, 0.0, -1.05); box(a, D, 0.08, 0.035, 2.5, s * 0.28, -0.25, -1.05); for (let i = 0; i < 6; i++) box(a, D, 0.055, 0.22, 0.04, s * 0.29, -0.12, -0.05 - i * 0.42);
+    cyl(a, O, 0.13, 0.13, 0.3, s * 0.38, 0, 0, 0, 0, PI / 2, 18); rod(g, G, 0.075, [s * 0.4, 0.8, -0.38], [s * 0.4, 1.5, -0.78], 16); rod(g, S, 0.042, [s * 0.4, 1.46, -0.76], [s * 0.4, TY + Math.sin(up) * 1.15 - Math.cos(up) * 0.18, TZ - Math.cos(up) * 1.15 - Math.sin(up) * 0.18], 12); }
+  for (const z of [0.1, -0.9, -2.2]) { put(a, new THREE.TorusGeometry(0.245, 0.04, 8, 28), D, 0, 0.02, z); box(a, O, 0.5, 0.05, 0.14, 0, -0.26, z); }
+  // the recoil gear over the tube: two long cylinders with their heads, the buffer between them
+  for (const s of [-1, 1]) { put(a, lathe([[0, 0], [0.085, 0], [0.1, 0.02], [0.1, 0.12], [0.088, 0.14], [0.088, 2.16], [0.1, 2.18], [0.1, 2.28], [0.085, 2.3], [0, 2.3]], 20), G, s * 0.17, 0.31, 0.28, -PI / 2); for (const z of [-0.2, -1.0, -1.7]) box(a, D, 0.24, 0.05, 0.07, s * 0.17, 0.215, z); }
+  put(a, lathe([[0, 0], [0.06, 0], [0.066, 0.02], [0.066, 1.5], [0.05, 1.54], [0, 1.54]], 16), D, 0, 0.44, 0.1, -PI / 2); for (const z of [0, -1.2]) box(a, D, 0.5, 0.07, 0.06, 0, 0.36, z);
+  // the tube: breech ring, the swell over the chamber, the long taper; then the double-baffle brake with its two windows on each side
+  put(a, lathe([[0.078, 5.7], [0.108, 5.7], [0.112, 5.6], [0.12, 4.6], [0.142, 2.9], [0.165, 1.8], [0.178, 0.6], [0.2, 0.55], [0.2, -0.32], [0.078, -0.32]], 32), O, 0, 0, 0.1, -PI / 2); put(a, lathe([[0.078, 5.7], [0.078, 4.9]], 24), K, 0, 0, 0.1, -PI / 2);
+  soft(a, F, 0.54, 0.5, 0.34, 0, 0.0, 0.56, 0.05); cyl(a, K, 0.15, 0.15, 0.03, 0, 0, 0.735, PI / 2, 0, 0, 28); cyl(a, S, 0.115, 0.115, 0.05, 0, 0, 0.75, PI / 2, 0, 0, 24); { const k = grp(); k.position.set(-0.3, 0, 0.74); a.add(k); soft(k, F, 0.1, 0.3, 0.1, 0, 0, 0, 0.02); rod(k, S, 0.02, [0, 0.12, 0.02], [-0.2, 0.34, 0.06], 8); }
+  { const Z = -5.6, B = '#3b3e33', w = 0.2, h = 0.17; for (const [z, d] of [[Z, 0.1], [Z - 0.3, 0.09], [Z - 0.6, 0.1]]) { const s = new THREE.Shape([[-w, -h * 0.55], [-w * 0.6, -h], [w * 0.6, -h], [w, -h * 0.55], [w, h * 0.55], [w * 0.6, h], [-w * 0.6, h], [-w, h * 0.55]].map(([x, y]) => new THREE.Vector2(x, y))); const o = new THREE.Path(); o.absarc(0, 0, 0.086, 0, PI * 2, true); s.holes.push(o); const q = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.01, bevelSegments: 1, curveSegments: 14 }); q.translate(0, 0, -d / 2); put(a, q, B, 0, 0, z); }
+    for (const s of [-1, 1]) for (const z of [Z - 0.15, Z - 0.45]) box(a, B, 0.26, 0.035, 0.24, 0, s * (h - 0.02), z); put(a, lathe([[0.11, 0], [0.15, 0.03], [0.15, 0.16], [0.13, 0.18]], 24), B, 0, 0, Z + 0.24, -PI / 2); }
+  return g;
+}
+// Shells for it standing on a pallet, nose up: plain high explosive, olive with a yellow line, a lifting eye where the fuze will go
+export function shells(nx = 4, nz = 3) {
+  const g = grp(); for (let i = 0; i < 5; i++) box(g, COL.wood, nx * 0.21 + 0.06, 0.02, 0.09, 0, 0.13, (i - 2) * (nz * 0.21) / 5); for (const x of [-1, 0, 1]) box(g, COL.woodDark, 0.08, 0.11, nz * 0.21 + 0.04, x * nx * 0.094, 0.06, 0);
+  const one = lathe([[0, 0], [0.068, 0], [0.074, 0.03], [0.0775, 0.07], [0.0775, 0.34], [0.07, 0.46], [0.052, 0.58], [0.03, 0.66], [0.028, 0.68], [0, 0.68]], 14), band = lathe([[0.0785, 0.3], [0.0785, 0.32]], 14), cu = lathe([[0.0765, 0.06], [0.08, 0.065], [0.08, 0.1], [0.0765, 0.105]], 14);
+  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const x = (i - (nx - 1) / 2) * 0.205, z = (j - (nz - 1) / 2) * 0.205; put(g, one, '#5a6140', x, 0.14, z); put(g, band, COL.yellow, x, 0.14, z); put(g, cu, '#8a5a36', x, 0.14, z); ring(g, COL.steel, 0.028, 0.007, x, 0.85, z, 0, 12); }
+  return g;
+}
+
 // ---------------- power ----------------
 // A base's power plant: a big genset on a twin-axle trailer in its silenced hood. One to a base, and the one that feeds it.
 // skid: the same set bolted down in a plant room (lab.js): no wheels, on rails and rubber, in grey, its exhaust up through the ceiling
