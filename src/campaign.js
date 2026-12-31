@@ -313,7 +313,7 @@ export class Campaign {
       // (a hut may have been built over a corner of a patrol's round: that corner is moved to the nearest open ground)
       b.loops = b.loops.map((loop) => loop.map((q) => this.openGround(q)));
       // a fifth of them stay away (FEWER), alike from the towers, the rounds and the posts; never the commander, his detail, the heavy or those on call
-      const loops = b.loops.slice(0, big ? 3 : small ? 1 : 2), is = (r) => b.posts.filter((p) => p.role === r).length, towers = is('sniper'), walkers = loops.length * 2 + (small ? 1 : 0), stand = Math.min(most, b.posts.length - towers - is('perch') - is('detail') - is('qrf'));
+      const loops = b.loops.slice(0, b.poi.sea ? 9 : big ? 3 : small ? 1 : 2), is = (r) => b.posts.filter((p) => p.role === r).length, towers = is('sniper'), walkers = loops.length * 2 + (small ? 1 : 0), stand = Math.min(most, b.posts.length - towers - is('perch') - is('detail') - is('qrf'));
       const all = towers + walkers + stand + is('perch') + is('detail') + is('qrf') + (b.boss ? (b.tasks.some((t) => t.kind === 'boss') ? 1 : 0) + (!small && !b.air ? 1 : 0) : 0), few = b.poi.sea ? 0 : FEWER, fromTowers = Math.round(towers * few), fromRounds = b.poi.sea ? loops.length : Math.min(loops.length, Math.round(walkers * few));
       const pick = (n, out) => new Set(Array.from({ length: Math.max(0, out) }, (_, i) => Math.floor(((i + 0.5) * n) / out))), noTower = pick(towers, fromTowers), noPost = pick(stand, all - Math.round(all * (1 - few)) - fromTowers - fromRounds); let nth = 0;
       for (const p of b.posts) {
@@ -568,6 +568,8 @@ export class Campaign {
   // The active mission: whichever site the player has picked on the map (missions.js), or none.
   current() { return this.bases.find((b) => b.name === this.save.active && !b.cleared) || null; }
   activate(b) {
+    // (the oil rigs asked for with part of the work done or men down from another time: all of it starts over, unless he is still there)
+    if (b && b.poi.sea && !b.cleared && (b.tasks.some((t) => t.done) || b.group.members.some((s) => !s.alive)) && this.retake(b)) this.save.done = (this.save.done || []).filter((n) => !n.startsWith(`${b.name}:`));
     this.save.active = b ? b.name : ''; if (b && b.poi.sea && b.cleared && !b.again) { b.again = true; this.save.again.push(b.name); if (!this.retake(b)) this.g.hud.toast(`${b.name}: starts over once you are well away from it`, 4); }
     this.store();
   }

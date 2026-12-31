@@ -235,15 +235,18 @@ export function buildRigs(k) {
   // their heads less than men elsewhere do. Move one, and it wants checking again.)
   // (x, z, and the compass bearing he looks along)
   const facing = (deg) => -deg * N / 180;
-  // (These are all of them, thirteen with the two on their rounds: campaign.js takes none away here. A platform is a small place, and an alarm brings them all together)
+  // (Twelve in all, four to a platform, and campaign.js takes none away here: six who stay where they are, and six who walk from platform to platform,
+  // each by himself. A platform is a small place, and an alarm brings them all together)
   // the one up on the drill floor walks a beat along its east side, stopping at each end of it to look about
   for (const beat of [[[-30.5, -38.5, 10], [-30.5, -43, 345], [-30.5, -34.7, 355]]]) { const [x, z, deg] = beat[0]; post(x, z, facing(deg), 'sniper', 6.2); base.posts.at(-1).beat = beat.map(([a, b, d]) => ({ x: X + a, z: Z + b, yaw: facing(d) })); }
   post(21, -52.2, facing(356), 'sniper', 7); // (and nobody on the helideck, ever: that is the player's own perch, to shoot the rest from)
-  for (const [x, z, deg] of [[-44.6, -17.2, 78], [-21.6, -42.6, 195], [19, -29.4, 200], [50.4, -20.4, 275], [29.6, 19.2, 290], [-39, 35, 10]]) post(x, z, facing(deg));
+  for (const [x, z, deg] of [[-21.6, -42.6, 195], [50.4, -20.4, 275], [29.6, 19.2, 290]]) post(x, z, facing(deg));
   for (const [x, z, dx, dz] of [[19.4, 25.4, -0.6, 1]]) post(x, z, toward(dx, dz), 'detail', z < 28 ? 0.2 : 0);
-  for (const [x, z] of [[13.4, 41.6], [18, 41.7]]) post(x, z, toward(0.2, -1), 'qrf');
-  const way = (l) => base.loops.push(l.map(([x, z]) => ({ x: X + x, z: Z + z }))), ring = [[-24.6, -30], [1, -30], [28, -28], [30, -14], [30, 0], [30, 14], [30, 33], [22, 34], [-12, 34], [-40, 33], [-44, 28], [-44, 6], [-44, -16], [-28.6, -17]];
-  way(ring); way([[30, 33], ...ring.slice(0, 6).reverse(), ...ring.slice(6).reverse()]);
+  const way = (l) => base.loops.push(l.map(([x, z]) => ({ x: X + x, z: Z + z }))), ring = [[-24.6, -30], [1, -30], [28, -28], [29.2, -20], [30, -14], [30, 0], [30, 14], [30, 33], [22, 34], [-12, 34], [-40, 33], [-44, 28], [-44, 6], [-44, -16], [-28.6, -17]];
+  // right round the field, three one way and three the other, two of them setting out from each platform (whose men they count as)
+  const from = (l, i) => [...l.slice(i), ...l.slice(0, i)], back = [...ring].reverse(), nth = (l, x, z) => l.findIndex((q) => q[0] === x && q[1] === z);
+  for (const [x, z] of [[-24.6, -30], [29.2, -20], [22, 34]]) way(from(ring, nth(ring, x, z)));
+  for (const [x, z] of [[-44, -16], [28, -28], [30, 33]]) way(from(back, nth(back, x, z)));
   for (const q of base.posts) q.sweep = 0.45;
   base.sirenAt = [25.4, 31.2];
 
