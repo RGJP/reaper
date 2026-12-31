@@ -5,6 +5,7 @@ import { buzz } from './haptics.js';
 import { clamp } from './util.js';
 import { TOUCH } from './touch.js';
 import { Missions } from './missions.js';
+import { KINDS, SIGNS, TINTS } from './supplies.js';
 import { AT, DOCK, HALL } from './harbour.js';
 import { fetchImage } from './files.js';
 import { AT as SHIP } from './shrike.js';
@@ -257,7 +258,7 @@ export class TacMap {
     }
     for (const c of C.camps) { const x = X(c.x), y = Y(c.z), r = full ? 6 : 4.5; if (!seen(x, y)) continue; ctx.fillStyle = CAMP; ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y + r * 0.8); ctx.lineTo(x - r, y + r * 0.8); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#14181a'; ctx.lineWidth = 1; ctx.stroke(); }
 
-    if (full) this.names(ctx, X, Y, s, W, H, seen, d);
+    if (full) this.names(ctx, X, Y, s, W, H, seen, d); else if (g.settings.supplies !== false && g.supplies && !g.world.below(g.player.pos)) for (const q of g.supplies.spots) if (!g.supplies.has(q.kind)) { const x = X(q.x), y = Y(q.z); if (seen(x, y, 6)) this.sign(ctx, q.kind, x, y, 9); } // (on the minimap only what he has not got)
 
     const bk = g.player.bike;
     if (bk && bk !== g.player.ride && g.player.alive) this.craft(ctx, 'bike', X(bk.pos.x), Y(bk.pos.z), bk.yaw || 0, Math.max(full ? 9.5 : 7.5, 1.1 * s) / 10);
@@ -310,25 +311,31 @@ export class TacMap {
     if (full) this.margin(ctx, W, H);
   }
 
+  // the sign for water, food or rest, in its own muted colour with a dark edge
+  sign(ctx, kind, x, y, size, a = 1) {
+    const p = (this.signs ||= {})[kind] ||= new Path2D(SIGNS[kind]), k = size / 16; ctx.save(); ctx.globalAlpha = a; ctx.translate(x - size / 2, y - size / 2); ctx.scale(k, k); ctx.lineJoin = 'round'; ctx.lineWidth = 2.6 / k; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.stroke(p); ctx.fillStyle = TINTS[kind]; ctx.fill(p); ctx.restore();
+  }
   // Every place by its name, in small letters beside its mark: on whichever side covers least of the other names, the marks and the parked vehicles.
   names(ctx, X, Y, s, W, H, seen, d) { // (d: the screen's own pixels to one of these: under eleven of them no letter is clear, which is what an ordinary monitor would get)
     const g = this.g, C = g.campaign, big = Math.max(clamp(6.9 + (this.view.k - 1) * 1.3, 6.9, 9.5), 11 / d), T = big + 0.6, marks = [], put = []; this.wide ||= new Map();
     ctx.font = `bold ${big}px Arial, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
     const over = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
-    const sites = g.world.pois.map((p) => ({ p, x: X(p.x), y: Y(p.z), r: p.type === 'base' || p.cp ? 8 : p.type === 'camp' || C.camps.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < 30) ? 6 : 2.5, rank: p.cp ? 0 : p.type === 'base' ? 1 : 2 })).filter((q) => seen(q.x, q.y, 120)).sort((a, b) => a.rank - b.rank);
+    const sites = g.world.pois.map((p) => ({ p, x: X(p.x), y: Y(p.z), r: p.type === 'base' || p.cp ? 8 : p.type === 'camp' || C.camps.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < 30) ? 6 : 2.5, rank: p.cp ? 0 : p.type === 'base' ? 1 : 2 })).filter((q) => seen(q.x, q.y, 120));
+    const have = new Map(), sup = g.settings.supplies !== false && g.supplies; if (sup) for (const q of sup.spots) { if (!have.has(q.place)) have.set(q.place, []); if (!have.get(q.place).includes(q.kind)) have.get(q.place).push(q.kind); if (q.lake && seen(X(q.x), Y(q.z), 120)) sites.push({ p: q.lake, x: X(q.x), y: Y(q.z), r: 2.5, rank: 2.5 }); } // (what is to be had at each: its signs stand behind the name)
+    sites.sort((a, b) => a.rank - b.rank); const tall = big * 1.35, step = tall * 1.12;
     for (const q of sites) marks.push([q.x - q.r, q.y - q.r, q.x + q.r, q.y + q.r, 3]);
     for (const v of C.vehicles) if (v !== g.player.ride && !v.dead && !v.manned) { const x = X(v.pos.x), y = Y(v.pos.z); marks.push([x - 8, y - 8, x + 8, y + 8, 1]); }
     { const p = g.player.pos, x = X(p.x), y = Y(p.z); marks.push([x - 10, y - 10, x + 10, y + 10, 4]); }
     for (const q of sites) if (q.r < 3) { ctx.beginPath(); ctx.arc(q.x, q.y, 1.7, 0, 7); ctx.stroke(); ctx.fillStyle = '#f4f1e6'; ctx.fill(); } // (villages and farms have no other mark)
     if (this.view.k < 1.05) marks.push([W / 2 - 180, H - 44, W / 2 + 180, H, 2]); // (the two lines of help along the foot of the map)
     for (const q of sites) {
-      const n = q.p.name; if (!this.wide.has(n)) this.wide.set(n, ctx.measureText(n).width / big); const w = this.wide.get(n) * big, o = Math.max(q.r, Math.min(60, q.p.half && q.rank < 2 ? (q.p.half + 4) * s : 0)) + 2; let best = null, least = Infinity;
+      const n = q.p.name; if (!this.wide.has(n)) this.wide.set(n, ctx.measureText(n).width / big); const text = this.wide.get(n) * big, kinds = KINDS.filter((k) => (have.get(n) || []).includes(k)), w = text + (kinds.length ? 2 + kinds.length * step : 0), o = Math.max(q.r, Math.min(60, q.p.half && q.rank < 2 ? (q.p.half + 4) * s : 0)) + 2; let best = null, least = Infinity;
       for (const [i, j] of [[0, 1], [0, -1], [1, 0], [-1, 0], [0.55, 1], [-0.55, 1], [0.55, -1], [-0.55, -1]]) {
         const x = q.x + (j ? i * w / 1.1 - w / 2 : i > 0 ? o : -o - w), y = q.y + j * (o + T / 2) - T / 2, b = [x - 1, y, x + w + 1, y + T];
         let c = (Math.max(0, 2 - b[0]) + Math.max(0, b[2] - W + 2)) * T * 4 + (Math.max(0, 2 - b[1]) + Math.max(0, b[3] - H + 2)) * w * 4; for (const m of marks) c += over(b, m) * m[4]; for (const m of put) c += over(b, m) * 5;
         if (c < least) { least = c; best = b; } if (!c) break;
       }
-      put.push(best); const y = best[1] + T / 2; ctx.strokeText(n, best[0] + 1, y); ctx.fillStyle = q.p.cp ? '#7df0a6' : '#f4f1e6'; ctx.fillText(n, best[0] + 1, y);
+      put.push(best); const y = best[1] + T / 2; ctx.strokeText(n, best[0] + 1, y); ctx.fillStyle = q.p.cp ? '#7df0a6' : '#f4f1e6'; ctx.fillText(n, best[0] + 1, y); kinds.forEach((k, i) => this.sign(ctx, k, best[0] + 3 + text + (i + 0.5) * step, y - 0.5, tall, sup.has(k) ? 0.4 : 1)); // (pale: he has it already)
     }
     ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'center';
   }
@@ -427,10 +434,10 @@ export class TacMap {
   // what the signs mean, down the right
   margin(ctx, W, H) {
     if (W < H * 1.55) return;
-    const rows = [['You', '#1f86ff', 'arrow'], ['Active mission', `rgb(${TASK})`, 'spot'], ['Mission', '#c8402c', 'dia'], ['Mission done', '#5f9a5a', 'dia'], ['Bivouac', CAMP, 'tri'], ['Friendly post', '#2f9e58', 'cp'], ['Enemy', '#e8432c', 'man'], ['Enemy searching', YELLOW, 'man'], ['Alarm', '', 'bell'], ['4x4', '', 'truck'], ['Helicopter', '', 'heli'], ['Boat', '', 'boat'], ['Motorbike', '', 'bike'], ['Sea mine', '#14181a', 'mine']], w = 132, x0 = W - w - 34, y0 = H - rows.length * 17 - 40;
+    const rows = [['You', '#1f86ff', 'arrow'], ['Active mission', `rgb(${TASK})`, 'spot'], ['Mission', '#c8402c', 'dia'], ['Mission done', '#5f9a5a', 'dia'], ['Bivouac', CAMP, 'tri'], ...(this.g.settings.supplies !== false ? [['Water', '', 'water'], ['Food', '', 'food'], ['Rest', '', 'rest']] : []), ['Friendly post', '#2f9e58', 'cp'], ['Enemy', '#e8432c', 'man'], ['Enemy searching', YELLOW, 'man'], ['Alarm', '', 'bell'], ['4x4', '', 'truck'], ['Helicopter', '', 'heli'], ['Boat', '', 'boat'], ['Motorbike', '', 'bike'], ['Sea mine', '#14181a', 'mine']], w = 132, x0 = W - w - 34, y0 = H - rows.length * 17 - 40;
     ctx.fillStyle = 'rgba(7,14,18,0.72)'; ctx.fillRect(x0, y0, w, rows.length * 17 + 10); ctx.textAlign = 'left';
     rows.forEach(([n, c, k], i) => {
-      const a = x0 + 14, b = y0 + 14 + i * 17; if (!c) { if (k === 'bell') this.bell(ctx, a, b, 0.62, false); else this.craft(ctx, k, a, b, k === 'heli' ? 0.5 : -0.9, k === 'heli' ? 0.8 : 0.72); ctx.fillStyle = '#e6e8e1'; ctx.fillText(n, a + 13, b + 3.5); return; } ctx.beginPath();
+      const a = x0 + 14, b = y0 + 14 + i * 17; if (!c) { if (SIGNS[k]) this.sign(ctx, k, a, b, 11); else if (k === 'bell') this.bell(ctx, a, b, 0.62, false); else this.craft(ctx, k, a, b, k === 'heli' ? 0.5 : -0.9, k === 'heli' ? 0.8 : 0.72); ctx.fillStyle = '#e6e8e1'; ctx.fillText(n, a + 13, b + 3.5); return; } ctx.beginPath();
       if (k === 'arrow') { ctx.moveTo(a, b - 6); ctx.lineTo(a + 5, b + 5); ctx.lineTo(a, b + 2.5); ctx.lineTo(a - 5, b + 5); } else if (k === 'dia') { ctx.moveTo(a, b - 5); ctx.lineTo(a + 5, b); ctx.lineTo(a, b + 5); ctx.lineTo(a - 5, b); } else if (k === 'tri') { ctx.moveTo(a, b - 5); ctx.lineTo(a + 5, b + 4); ctx.lineTo(a - 5, b + 4); } else if (k === 'cp') ctx.rect(a - 6, b - 4, 12, 8); else ctx.arc(a, b, k === 'spot' ? 4 : 3, 0, 7);
       ctx.closePath(); ctx.fillStyle = c; ctx.fill(); ctx.strokeStyle = k === 'mine' ? '#ff785f' : k === 'spot' || k === 'man' ? 'rgba(0,0,0,0.75)' : 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1; ctx.stroke();
       ctx.fillStyle = '#e6e8e1'; ctx.fillText(n, a + 13, b + 3.5);

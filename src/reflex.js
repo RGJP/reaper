@@ -19,6 +19,8 @@ const GLASS = '<svg class="glass" viewBox="0 0 24 24" fill="none" stroke="curren
 export class Reflex {
   constructor(game) { this.g = game; this.k = 1; this.left = R.uses; this.fullAt = 0; this.on = null; this.off = false; this.took = false; }
 
+  get max() { return R.uses + (this.g.player && this.g.player.fit('rest') ? 1 : 0); } // (one more when he has rested: supplies.js)
+
   // A man has just made him out. True if time slows for it.
   spot(b) {
     const g = this.g, pl = g.player;
@@ -40,11 +42,11 @@ export class Reflex {
       o.t += dt; if (!o.b.alive && o.end === R.time) o.end = Math.min(R.time, o.t + R.fell);
       if (o.t >= o.end || !pl.alive || pl.riding || pl.finisher || pl.mode !== 'ground') this.stop();
     }
-    if (!pl.alive) { this.left = R.uses; this.k = 1; return dt; } // (the next man starts with all three)
+    if (!pl.alive) { this.left = this.max; this.k = 1; return dt; } // (the next man starts with all three)
     {
     }
     this.k = clamp(this.on ? this.k - dt / R.into : this.k + dt / R.out, R.slow, 1);
-    if (this.left < R.uses && !this.on && this.g.time >= this.fullAt) this.left = R.uses;
+    if (this.left < this.max && !this.on && this.g.time >= this.fullAt) this.left = this.max;
     return dt * this.k;
   }
 
@@ -58,11 +60,11 @@ export class Reflex {
 
   // Beside the clock: an eye, a mark for each time it can still be used, and with none left an hourglass and how long it will be
   show(el) {
-    const s = this.on ? Math.max(1, Math.ceil(this.on.end - this.on.t)) : this.left ? 0 : Math.max(1, Math.ceil(this.fullAt - this.g.time)), key = (this.on ? 'on' : this.left ? 'ready' : 'rest') + this.left + '|' + s;
+    const s = this.on ? Math.max(1, Math.ceil(this.on.end - this.on.t)) : this.left ? 0 : Math.max(1, Math.ceil(this.fullAt - this.g.time)), key = (this.on ? 'on' : this.left ? 'ready' : 'rest') + this.left + '/' + this.max + '|' + s;
     if (this.key === key && el.firstChild) return; this.key = key;
     el.className = 'reflex ' + (this.on ? 'on' : this.left ? 'ready' : 'rest');
-    if (!el.firstChild) el.innerHTML = EYE + '<i></i><i></i><i></i>' + GLASS + '<b></b>';
-    const q = el.children; for (let i = 0; i < 3; i++) q[i + 1].className = i < this.left ? '' : 'spent';
-    q[5].textContent = this.on ? s : this.left ? '' : Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+    if (!el.firstChild) el.innerHTML = EYE + '<i></i><i></i><i></i><i></i>' + GLASS + '<b></b>';
+    const q = el.children; for (let i = 0; i < 4; i++) q[i + 1].className = i >= this.max ? 'none' : i < this.left ? '' : 'spent';
+    q[6].textContent = this.on ? s : this.left ? '' : Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
   }
 }

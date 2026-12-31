@@ -129,8 +129,8 @@ export class HUD {
   update(dt) {
     const g = this.g, pl = g.player, cam = pl.scoped ? g.scope.aim : g.camera;
     // vitals
-    setStyle(this.el.healthBar, 'width', `${pl.health}%`);
-    setStyle(this.el.healthTrail, 'width', `${pl.health}%`);
+    const top = pl.maxHealth, hp = pl.health / top * 100; setStyle(this.el.healthWrap, 'width', `${top}%`); setStyle(this.el.healthBar, 'width', `${hp}%`); setStyle(this.el.healthTrail, 'width', `${hp}%`); // (a longer bar when he has eaten: supplies.js)
+    if (!this.el.fit) { this.el.fit = document.createElement('div'); this.el.fit.id = 'fit'; this.el.healthWrap.appendChild(this.el.fit); } g.supplies.show(this.el.fit);
     this.el.healthWrap.classList.toggle('low', pl.alive && pl.health < 30);
     setText(this.el.healthTxt, Math.ceil(pl.health));
     setStyle(this.el.shieldBar, 'width', `${pl.shield}%`);

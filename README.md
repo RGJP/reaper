@@ -82,6 +82,7 @@ when nobody has for eight seconds. In such a fight he uses his MK18, and then he
 - **Bandages** are wound on to a real recording of [cloth being wrapped](https://freesound.org/s/718668/), CC0 (`scripts/cut_wrap.py`).
 - **CGV Shrike's engines** are a real [ferry's engine room](https://freesound.org/s/74915/), CC0 (`scripts/cut_ship.py`).
 - **Prisoners' hands** are tied with a real [zip tie](https://freesound.org/s/730952/), CC0 (`scripts/cut_zip.py`).
+- **Drinking and eating**: [water drunk](https://freesound.org/s/56270/), [water poured](https://freesound.org/s/508178/), [a tin opened](https://freesound.org/s/717072/) and [a spoon](https://freesound.org/s/235573/), all CC0 (`scripts/cut_supplies.py`).
 - **The dog** barks and growls with the voice of real Malinois: [barking and yelping](https://freesound.org/s/827541/), [growling in play](https://freesound.org/s/823544/). All CC0 (`scripts/cut_dog.py`).
 - **Padlocks** are cut with real [bolt cutters on a lock and chain](https://freesound.org/s/540187/), a [bolt cutter](https://freesound.org/s/513944/) and a [large bolt cutter](https://freesound.org/s/516591/), all CC0 (`scripts/cut_lock.py`).
 - **Men hit** cry out in one of three real voices, all CC0: [MrFossy](https://freesound.org/people/MrFossy/packs/30826/), [SnowFightStudios](https://freesound.org/s/643670/) and [micahlg](https://freesound.org/people/micahlg/packs/23282/) (`scripts/cut_pain.py`).

@@ -49,6 +49,7 @@ import { Car, buildBikeMesh } from './vehicle.js';
 import { Weather } from './weather.js';
 import { Campaign, loadSave, clearSave } from './campaign.js';
 import { Wildlife } from './wildlife.js';
+import { Supplies } from './supplies.js';
 import { gustAt, loadPlants } from './flora.js';
 import { loadDesert } from './desert.js';
 import { AimAssist } from './aimassist.js';
@@ -191,7 +192,7 @@ function todAt(h) {
   o.night = (o.light ?? 1) < 0.45;
   return o;
 }
-const DEFAULTS = { weather: 'dynamic', tod: 'cycle', sens: 1, ads: TOUCH ? 0.64 : 0.7, raw: true, quality: 'high', fps: false, fov: 78, volume: 0.7, ambience: 0.5, difficulty: 'normal', touchSens: 1.6, aimAssist: true, haptics: true, subtitles: true, hud: 1 };
+const DEFAULTS = { supplies: true, weather: 'dynamic', tod: 'cycle', sens: 1, ads: TOUCH ? 0.64 : 0.7, raw: true, quality: 'high', fps: false, fov: 78, volume: 0.7, ambience: 0.5, difficulty: 'normal', touchSens: 1.6, aimAssist: true, haptics: true, subtitles: true, hud: 1 };
 // Bumped when the defaults change in a way every player should get once: saved settings from before
 // are moved onto the new defaults for those keys (choices made afterwards are kept).
 const SETTINGS_REV = 7, REV_KEYS = { 2: { difficulty: 'easy', quality: 'high' }, 3: { tod: 'cycle' }, 4: TOUCH ? { touchSens: 1.6, ads: 0.64 } : {}, 5: { difficulty: 'normal', tod: 'cycle' }, 7: { subtitles: true } };
@@ -213,6 +214,7 @@ const keepSettings = (st) => { try { localStorage.setItem('reaper-settings', JSO
 // One spec drives both the main-menu and the pause-menu settings panels.
 const SETTINGS = [
   { k: 'difficulty', group: 'Gameplay', label: 'Difficulty', type: 'select', opts: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard'], ['realistic', 'Realistic (few hits kill, both ways)']] },
+  { k: 'supplies', group: 'Gameplay', label: 'Water, food and rest on the maps', type: 'check' },
   { k: 'touchSens', group: 'Mouse & aim', only: 'touch', label: 'Look sensitivity', type: 'range', min: 0.2, max: 3, step: 0.01, fmt: (v) => v.toFixed(2) },
   { k: 'sens', group: 'Mouse & aim', only: 'mouse', label: 'Mouse sensitivity', type: 'range', min: 0.1, max: 3, step: 0.01, fmt: (v) => v.toFixed(2) },
   { k: 'ads', group: 'Mouse & aim', label: 'Aim-down-sights sensitivity', type: 'range', min: 0.2, max: 1.5, step: 0.01, fmt: (v) => v.toFixed(2) },
@@ -400,6 +402,7 @@ class Game {
     this.campaign.seas = new SeaPatrols(this, this.campaign); // the enemy's own boats, out beyond them
     this.wildlife = new Wildlife(this);
     this.k9 = new K9(this); // the dog (nor can he be seen or hit)
+    this.supplies = new Supplies(this); // water, food and rest
     this.mate = new Mate(this); // the other operator (never among the actors: nobody can see or hit him)
     this.bandit = new Friendlies(this); // the men of the two friendly posts (nor are they)
     this.raid = new Raid(this); this.allies = [...this.bandit.men, ...this.raid.men]; // and three more, who come when they are called
@@ -1097,7 +1100,7 @@ class Game {
       const bike = this.player.bike;
       if (bike && bike !== this.player.ride) bike.update(dt, null);
       this.mate.update(dt); this.k9.update(dt); this.bandit.update(dt); this.campaign.update(dt); this.air.update(dt); this.raid.update(dt); this.world.rooms.update(dt, this); this.torches.update(dt);
-      this.wildlife.update(dt); this.mines.update(dt);
+      this.wildlife.update(dt); this.mines.update(dt); this.supplies.update(dt);
       this.loot.update(dt, this.player.pos);
       updateRounds(this, dt, own); this.rockets.update(dt);
       this.effects.eye = this.camera.position; this.effects.update(dt, own); this.effects.blasts.update(dt, this); this.debris.update(dt); this.wreckage.update(dt); this.campaign.c4.follow();

@@ -83,6 +83,12 @@ export class HealAnim {
     mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.07, 12), steel, this.bottle).position.y = 0.12;
     this.cork = mesh(new THREE.CylinderGeometry(0.027, 0.027, 0.035, 10), lambert('#232521'), model.torso);
 
+    // a tin of stew, its lid, and a spoon
+    { const tin = new THREE.Group(), lid = new THREE.Group(), spoon = new THREE.Group(), bright = lambert('#8f9598', {}, 'paint'); model.torso.add(tin, spoon); this.meal = { tin, lid, spoon };
+      mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.1, 18, 1, true), lambert('#5a6b4a', {}, 'paint'), tin); mesh(new THREE.CylinderGeometry(0.0375, 0.0375, 0.012, 18), bright, tin).position.y = -0.047; const rim = mesh(new THREE.TorusGeometry(0.038, 0.0022, 6, 20), bright, tin); rim.position.y = 0.05; rim.rotation.x = Math.PI / 2;
+      mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.004, 18), lambert('#6a3b22'), tin).position.y = 0.036; tin.add(lid); lid.position.set(0, 0.05, -0.037); mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.0015, 18), bright, lid).position.z = 0.037;
+      mesh(new THREE.SphereGeometry(1, 12, 8).scale(0.016, 0.022, 0.006), bright, spoon); mesh(new THREE.BoxGeometry(0.007, 0.13, 0.0025), bright, spoon).position.y = 0.08; }
+
     // the jobs at an objective: a charge to plant, a phone to download onto
     this.c4 = makeC4(); model.torso.add(this.c4.group); this.tag = makeBeacon(); model.torso.add(this.tag.group);
     this.phone = makePhone(); model.torso.add(this.phone.group); this.cutters = makeCutters(); model.torso.add(this.cutters.group);
@@ -99,6 +105,7 @@ export class HealAnim {
   }
 
   hide() {
+    this.meal.tin.visible = this.meal.spoon.visible = false;
     this.roll.visible = this.strip.visible = this.bottle.visible = this.cork.visible = this.c4.group.visible = this.tag.group.visible = this.phone.group.visible = this.cutters.group.visible = this.plateM.visible = this.pouch.group.visible = false; for (const v of this.pouch.vial) v.visible = false;
     for (const w in this.wraps) this.wraps[w].G.visible = this.keepT > 0 && w === this.on;
   }
@@ -116,13 +123,13 @@ export class HealAnim {
   // use: null, or { kind: 'wrap' | 'drink', t: 0..1, big, time (seconds elapsed) }
   update(dt, use) {
     if (this.keepT > 0) this.keepT -= dt;
-    const turn = !use ? 0 : use.kind === 'wrap' ? (use.go ? -0.6 : use.leg ? -2 : -1.65) : use.kind === 'plant' ? 0.55 : use.kind === 'tag' ? 0.25 : use.kind === 'phone' ? -0.75 : use.kind === 'drone' ? -0.45 : use.kind === 'cut' ? 0.3 : use.kind === 'case' || use.kind === 'fence' ? 0 : use.kind === 'plate' ? 0.6 : use.kind === 'rest' ? 0 : -0.9; // side-on, so the camera sees it (a dressing: his left side to it, where the wound is)
+    const turn = !use ? 0 : use.kind === 'wrap' ? (use.go ? -0.6 : use.leg ? -2 : -1.65) : use.kind === 'plant' ? 0.55 : use.kind === 'tag' ? 0.25 : use.kind === 'phone' ? -0.75 : use.kind === 'drone' ? -0.45 : use.kind === 'cut' ? 0.3 : use.kind === 'case' || use.kind === 'fence' ? 0 : use.kind === 'eat' ? -0.6 : use.kind === 'drink' && use.time < (use.fill || 0) ? 0 : use.kind === 'plate' ? 0.6 : use.kind === 'rest' ? 0 : -0.9; // side-on, so the camera sees it (a dressing: his left side to it, where the wound is)
     this.turn += (turn - this.turn) * (1 - Math.exp(-9 * dt));
     this.hide();
     if (!use) return;
     const k = 1 - Math.exp(-20 * dt);
     this.inv.copy(this.m.hips.quaternion).multiply(this.m.torso.quaternion).invert();
-    if (use.kind === 'wrap') this.wrap(use, k); else if (use.kind === 'plant') this.plant(use, k); else if (use.kind === 'tag') this.beacon(use, k); else if (use.kind === 'phone') this.call(use, k); else if (use.kind === 'drone') this.fly(use, k); else if (use.kind === 'cut') this.cut(use, k); else if (use.kind === 'fence') this.fence(use, k); else if (use.kind === 'case') this.samples(use, k); else if (use.kind === 'plate') this.plate(use, k); else if (use.kind === 'rest') this.rest(use, k); else this.drink(use, k);
+    if (use.kind === 'wrap') this.wrap(use, k); else if (use.kind === 'plant') this.plant(use, k); else if (use.kind === 'tag') this.beacon(use, k); else if (use.kind === 'phone') this.call(use, k); else if (use.kind === 'drone') this.fly(use, k); else if (use.kind === 'cut') this.cut(use, k); else if (use.kind === 'fence') this.fence(use, k); else if (use.kind === 'case') this.samples(use, k); else if (use.kind === 'plate') this.plate(use, k); else if (use.kind === 'rest') this.rest(use, k); else if (use.kind === 'eat') this.eat(use, k); else this.drink(use, k);
   }
 
   // Sat at a bivouac: forearms resting on the knees, hands hanging loose over them.
@@ -285,6 +292,25 @@ export class HealAnim {
     m.head.rotation.y += (0.05 - m.head.rotation.y) * k;
   }
 
+  // The canteen held under the spout (or down in the lake) in the right hand, the left at the pump's handle
+  fill(use, k) {
+    const m = this.m, up = _w.set(0, 1, 0).applyQuaternion(this.inv), low = use.low ? 0.42 : 0.86, B = m.toTorso(_c.set(0.12, low, -0.5));
+    this.bottle.visible = true; this.bottle.position.copy(B); this.bottle.quaternion.copy(this.inv); this.bottle.scale.setScalar(1);
+    this.reach(1, _t.copy(B).addScaledVector(up, 0.02).add(_p.set(0.09, 0, 0.03)), 1, -0.5, 0.1, k);
+    const y = use.pump ? 1.02 - 0.2 * Math.sin(use.time / 0.575 * Math.PI) ** 2 : 0.98; this.reach(0, m.toTorso(_e.set(-0.2, y, -0.4)), -1, -0.6, 0.3, k);
+    m.head.rotation.x += (-0.5 - m.head.rotation.x) * k; m.head.rotation.y += (0.05 - m.head.rotation.y) * k;
+  }
+  // Out of a tin with a spoon (4.2 s): the ring pulled and the lid torn back, then three spoonfuls; the tin comes up to meet them
+  eat(use, k) {
+    const m = this.m, s = use.time, T = this.meal, open = ease(0.45, 0.6, s) * (1 - ease(0.95, 1.15, s)), go = ease(1.1, 1.3, s) * (1 - ease(3.85, 4.1, s)), a = Math.max(0, (s - 1.2) / 0.87) % 1, up = go * ease(0.12, 0.42, a) * (1 - ease(0.62, 0.92, a)), k2 = Math.min(1, k * 1.4);
+    const mouth = _c.set(0, 0.1, -0.135).applyQuaternion(m.head.quaternion).add(m.head.position), tin = _e.set(-0.05, 0.3 + 0.08 * go, -0.36); T.tin.visible = s > 0.1; T.tin.position.copy(tin); T.tin.quaternion.copy(this.inv).multiply(_q.setFromAxisAngle(X, -0.18 * go)); T.lid.rotation.x = 1.9 * ease(0.62, 1.0, s);
+    this.reach(0, _t.copy(tin).add(_p.set(-0.085, -0.03, 0.045)), -1, -0.7, 0.2, k2);
+    const head = _h.copy(tin).add(_p.set(0.01, 0.075, 0)).lerp(mouth, up), way = V3a.set(0.62, 0.28, 0.5).normalize().lerp(V3b.set(0.35, 0.88, 0.3).normalize(), 1 - up).normalize(); // the bowl of the spoon, and which way its handle goes from there
+    T.spoon.visible = s > 1.05; T.spoon.position.copy(head); T.spoon.quaternion.setFromUnitVectors(Y, way);
+    if (s < 1.1) this.reach(1, _t.copy(tin).add(_p.set(0.05, 0.1 + 0.05 * open, 0.03 + 0.07 * open)), 1, -0.6, 0.2, k2); else this.reach(1, _t.copy(head).addScaledVector(way, 0.15).add(_p.set(0.03, 0, 0.05)), 1, -0.6, 0.15, k2);
+    m.head.rotation.x += (-0.32 + 0.24 * up - m.head.rotation.x) * k; m.head.rotation.y += (0 - m.head.rotation.y) * k;
+  }
+
   // Working a padlock open: both hands on it, the right twisting and levering with a small tool.
   cut(use, k) {
     // the jaws set on the shackle, shifted for a better bite, then the handles forced together, shaking, until it gives
@@ -375,7 +401,8 @@ export class HealAnim {
   }
 
   drink(use, k) {
-    const m = this.m, t = use.t, s = use.big ? 1.35 : 1;
+    if (use.time < use.fill) { this.fill(use, k); return; } // (the canteen filled first)
+    const m = this.m, t = use.fill ? (use.time - use.fill) / (use.dur - use.fill) : use.t, s = use.big ? 1.35 : 1;
     const up = ease(0.16, 0.3, t) * (1 - ease(0.9, 1, t));      // bottle at the mouth
     const gulp = Math.sin(use.time * Math.PI * 2 / 0.45) * up;
     const tip = up * (0.5 + 0.5 * ease(0.3, 0.8, t));

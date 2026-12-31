@@ -19,6 +19,7 @@ const SFX = {
   wrap: ['wrap0', 'wrap1', 'wrap2'], wrap_pull: ['wrap_pull'], // cloth wound round a limb, and hauled tight (CC0: scripts/cut_wrap.py)
   dog_bark: ['dog_bark0', 'dog_bark1', 'dog_bark2', 'dog_bark3', 'dog_bark4', 'dog_bark5'], dog_growl: ['dog_growl0', 'dog_growl1', 'dog_growl2'], // a real Malinois (CC0: scripts/cut_dog.py)
   zip: ['zip'], // a real zip tie pulled tight (CC0: scripts/cut_zip.py)
+  gulp: ['gulp0', 'gulp1', 'gulp2'], pour: ['pour'], tin0: ['tin0'], tin1: ['tin1'], spoon: ['spoon0', 'spoon1'], // water drunk, a tin opened and eaten from (CC0: scripts/cut_supplies.py)
   velcro: ['velcro'], // the flap of the plate carrier torn open (CC0: scripts/cut_velcro.py)
   tap: ['tap0', 'tap1', 'tap2', 'tap3', 'tap4', 'tap5'], // fingertips on a phone screen (CC0)
   magout: ['magout'], magin: ['magin'], seat: ['seat'], chback: ['chback'], chfwd: ['chfwd'], boltback: ['boltback'], boltfwd: ['boltfwd'],
@@ -802,6 +803,7 @@ export class Audio {
     [880, 1100, 1320, 1760].forEach((f, i) => this._tone(node, t + i * 0.06, 0.25, f, f, 0.12));
   }
   heal() { if (this.ctx) { const t = this.ctx.currentTime; this._tone(this.master, t, 0.3, 500, 900, 0.15); } }
+  meal(k, vol) { if (this.ctx) this._sample(k, this.master, this.ctx.currentTime, vol, { vary: 0.05 }); } // (supplies.js)
   velcro() { if (this.ctx) this._sample('velcro', this.master, this.ctx.currentTime, 0.6, { vary: 0.05 }); }
   // a field dressing going on: each pass of it round him, or the pull that tightens it
   wrap(pull = false, vol = 0.5) { if (this.ctx) this._sample(pull ? 'wrap_pull' : 'wrap', this.master, this.ctx.currentTime, vol, { vary: 0.05 }); }

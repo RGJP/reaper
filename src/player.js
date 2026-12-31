@@ -1,4 +1,5 @@
 // The player's operator: movement, third-person camera, inventory and combat.
+import { FIT } from './supplies.js';
 import { cutWords } from './wirecut.js';
 import { buzz } from './haptics.js'; import { WRAP } from './healanim.js';
 import * as THREE from 'three';
@@ -142,7 +143,7 @@ export class Player extends Actor {
     this.pos.set(x, y, z); this.vel.set(0, 0, 0);
     this.yaw = this.bodyYaw = yaw; this.pitch = -0.05;
     if (this.chute) this.game.audio.setWind(0); this.chute = null; this.animState.limp = false; if (this.canopy) this.canopy.visible = false;
-    this.alive = true; this.mode = 'ground'; this.health = 100; this.shield = 100; this.wounds = 0; this.legT = 0; this.deadT = 0;
+    this.alive = true; this.mode = 'ground'; this.health = this.maxHealth; this.shield = 100; this.wounds = 0; this.legT = 0; this.deadT = 0;
     endSwim(this); this.crouch = this.prone = false; this.vault = null; this.reloadT = this.useT = this.adsT = 0; this.bloom = 0; this.camYawDeath = 0; this.hurtAt = this.attackedAt = -99;
     this.finisher = null; this.climb = null; this.drag = null; this.coinAim = this.fragAim = false; this.rest = null; this.restReload = false;
     // every gun, in the best fit the armoury has for it; the rest topped up to issue; the gun in hand stays in hand
@@ -488,7 +489,9 @@ export class Player extends Actor {
 
   held() { return this.inv[this.sel - 1]; }
   // Hurt, with a dressing left, and both hands free to put it on: the INJURED tag can be held (hud.js, touch.js).
-  get hurt() { return this.alive && Math.ceil(this.health) < 100; }
+  get maxHealth() { return 100 + (this.fit('food') ? FIT.hp : 0); }
+  fit(kind) { const s = this.game.supplies; return !!s && s.has(kind); } // watered, fed, rested (supplies.js)
+  get hurt() { return this.alive && Math.ceil(this.health) < this.maxHealth; }
   canDress() { return this.hurt && this.dressings > 0 && this.freeHands(); }
   // A whole plate's worth of the armour shot away: a new one can go in, the same way.
   get cracked() { return this.alive && Math.ceil(this.shield) <= HEALS.shield_s.cap - HEALS.shield_s.amount; }
@@ -776,6 +779,7 @@ export class Player extends Actor {
     else if (sp > 0.6) base *= 1.6;
     if (this.prone) base *= 0.5; else if (this.crouch) base *= 0.7;
     base *= 1 + (this.suppr || 0) * 1.1; // hard to hold steady with rounds snapping past
+    if (this.fit('water')) base *= FIT.spread;
     return base * (1 + this.bloom);
   }
 
@@ -1079,7 +1083,7 @@ export class Player extends Actor {
     if (this.box.on) speed = BOX.speed;
     if (this.drag) speed = Math.min(speed, DRAG.walk); // hauling a dead weight
     if (this.hostage) speed = this.hostage.t < HOLD.seize || this.hostage.ko >= 0 ? 0 : Math.min(speed, HOLD.walk);
-    if (this.task) speed = this.task.kind === 'plant' || this.task.kind === 'tag' || this.task.kind === 'case' || this.task.kind === 'fence' ? 0 : Math.min(speed, SPEED.heal);
+    if (this.task) speed = this.task.kind === 'plant' || this.task.kind === 'tag' || this.task.kind === 'case' || this.task.kind === 'fence' || this.task.kind === 'drink' || this.task.kind === 'eat' ? 0 : Math.min(speed, SPEED.heal);
     if (f < 0 && !this.sprinting) speed *= 0.8;
     if (this.swimK > 0) speed = lerp(SPEED.jog * 0.5, (this.sprinting ? SWIM.hard : SWIM.easy) * surge(this.stroke), this.swimK); if (this.swimming && !this.under && this.wetGun) speed = Math.min(speed, 1.1);
     else if (inWater) speed *= lerp(0.85, 0.48, clamp((this.game.world.waterLevel(this.pos.x, this.pos.z, this.pos.y) - this.pos.y) / 1.1, 0, 1)); // the deeper, the heavier going
@@ -1165,7 +1169,7 @@ export class Player extends Actor {
     } else if (fighting || ((this.reloadT > 0 || this.useT > 0 || this.lean) && !away)) this.bodyYaw = dampAngle(was, this.yaw, snap ? 60 : 18, dt);
     else if (this.hostage) this.bodyYaw = this.hostage.ko < 0 ? dampAngle(was, this.yaw, 7, dt) : was; // (the man goes ahead of him, wherever he looks; pulled back, both go backwards)
     else if (this.rest && this.rest.sat) this.bodyYaw = dampAngle(was, this.yaw, 14, dt); // (sat square on the log, facing the fire)
-    else if ((this.under || this.animState.rim || (this.task && (this.task.kind === 'case' || this.task.kind === 'fence'))) && this.game.time - (this.workAt ?? -9) < 0.1) this.bodyYaw = dampAngle(was, this.workYaw, 6, dt);
+    else if ((this.under || this.animState.rim || (this.task && ['case', 'fence', 'drink', 'eat'].includes(this.task.kind))) && this.game.time - (this.workAt ?? -9) < 0.1) this.bodyYaw = dampAngle(was, this.workYaw, 6, dt);
     else if (this.diving && hs < 0.7) this.bodyYaw = dampAngle(was, this.yaw, 3, dt);
     else if (hs > 0.6) this.bodyYaw = dampAngle(was, Math.atan2(-this.vel.x, -this.vel.z), this.prone ? 4 : this.swimming ? 3 : 9, dt);
     else if (Math.abs(angleWrap(this.yaw - was)) > 1.2 && !this.box.on) this.bodyYaw = dampAngle(was, this.yaw, 4, dt);
@@ -1423,7 +1427,7 @@ export class Player extends Actor {
       // (a plate: the rustle of the carrier, at a steady beat)
       if (!this.useT && h.type === 'sh') g.audio.velcro(); // the flap torn open, then the plate goes in
       const beat = Math.floor(this.useT / 0.45), before = this.useT;
-      this.useT += crawl;
+      this.useT += crawl * (h.type === 'hp' && this.fit('food') ? FIT.heal : 1);
       if (h.type === 'hp') { // heard as the hands do it (healanim.js)
         const on = (t) => before < t && this.useT >= t, B = WRAP, A = g.audio;
         if (on(B.take - 0.1)) A.charge('pouch', this.pos, 0.5); if (on(B.pad - 0.08)) { A.wrap(false, 0.5); buzz(18); }
@@ -1433,7 +1437,7 @@ export class Player extends Actor {
       }
       g.hud.progress('', this.useT / h.time, false); // (the red or orange tag over the item bar fills: no second bar)
       if (this.useT >= h.time) {
-        if (h.type === 'hp') { this.model.heal.keepT = 15; this.health = h.cap; this.dressings--; } // one dressing, back to full health; it stays on for a while
+        if (h.type === 'hp') { this.model.heal.keepT = 15; this.health = this.maxHealth; this.dressings--; } // one dressing, back to full health; it stays on for a while
         else { this.shield = Math.min(h.cap, this.shield + h.amount); this.plates--; }
         this.useT = 0; this.fix = null; // (each is asked for by itself)
         g.audio.heal();
@@ -1582,10 +1586,10 @@ export class Player extends Actor {
       if (res.shield) g.audio.shieldHit(); // no hit-confirm ding
     }
     // Recoil scales with the weapon: a firm DMR kick, a gentle SMG patter.
-    const kick = ((this.adsT > 0.5 || over ? 0.55 : 1) * (this.rested || this.prone ? 0.6 : 1) * (0.004 + def.recoil * 0.004) + Math.random() * 0.003) * (def.climb ?? 1); // climb: how hard this gun rides up
+    const kick = ((this.adsT > 0.5 || over ? 0.55 : 1) * (this.rested || this.prone ? 0.6 : 1) * (0.004 + def.recoil * 0.004) + Math.random() * 0.003) * (def.climb ?? 1) * (this.fit('water') ? FIT.kick : 1); // climb: how hard this gun rides up
     this.pitch += kick;
     this.recoilPitch = Math.min(0.2, this.recoilPitch + kick * 0.7);
-    this.yaw += (Math.random() - 0.5) * 0.006 * def.recoil;
+    this.yaw += (Math.random() - 0.5) * 0.006 * def.recoil * (this.fit('water') ? FIT.kick : 1);
     this.recoil = 0.1;
   }
 

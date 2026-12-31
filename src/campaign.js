@@ -815,10 +815,10 @@ export class Campaign {
       // (a fight across the island does not count)
       const hunted = g.time - pl.attackedAt < 20 || this.groups.some((gr) => gr.hot && gr.members.some((m) => m.alive && !m.reserve && m.mode === 'ground' && Math.hypot(m.pos.x - c.x, m.pos.z - c.z) < 150));
       if (hunted) { this.hold = 0; this.holdTask = null; g.hud.prompt('Cannot rest: enemies are hunting you nearby'); return true; }
-      job = { camp: c, label: c.cp ? 'Rest at the fire' : 'Rest at the bivouac', time: 2 };
+      job = { camp: c, label: `${c.cp ? 'Rest at the fire' : 'Rest at the bivouac'} · one more reflex`, time: 2 };
     }
     const tag = !!(job && job.t && job.t.kind === 'track'), wheel = !!(job && job.t && job.t.kind === 'flood'), cut = !!(job && job.t && job.t.kind === 'rescue'), open = !!(job && job.t && job.t.kind === 'sample'); // with the bolt cutters; the case with the vials
-    if (!job) { if (this.hold) g.hud.progress(null); this.hold = 0; this.holdTask = null; return false; }
+    if (!job) { if (this.hold) g.hud.progress(null); this.hold = 0; this.holdTask = null; return g.supplies.use(pl, dt, input); }
     { const o = job.t || job.gen || job.camp; if (this.holdOf !== o) { this.holdOf = o; this.hold = 0; } } // (each is held for from the start)
     if (job.t && !wheel && this.hold > 0) pl.task = { kind: job.t.plant ? 'plant' : cut ? 'cut' : tag ? 'tag' : open ? 'case' : 'phone', t: Math.min(1, this.hold / job.time), time: this.hold, box: open ? g.world.lab.kit : null };
     g.hud.prompt(`<b>Hold E</b> ${job.label}`);
@@ -841,14 +841,14 @@ export class Campaign {
     if (wheel) { const q = job.t.todo().sort((a, b) => a.pos.distanceToSquared(pl.pos) - b.pos.distanceToSquared(pl.pos))[0]; if (q) { const k = 1 - Math.exp(-6 * dt); pl.pos.x += (q.pos.x - pl.pos.x) * k; pl.pos.z += (q.pos.z - pl.pos.z) * k; pl.vel.x = pl.vel.z = 0; g.world.lab.grip(pl, 'spin', q, q.top, true, q.yaw, 0.46, dt); } }
     if (wheel && Math.floor(this.hold / 0.6) !== Math.floor((this.hold - dt) / 0.6)) { g.audio.lock('strain', pl.pos, 0.9); buzz(14, { kind: 'tap', pri: 0 }); }
     if (job.t && !job.t.plant && !cut && !tag && !wheel && !open) { for (const a of TAPS) if (this.hold >= a && this.hold - dt < a) g.audio.phoneTap(); } // fingertips on the phone's screen
-    g.hud.progress(doing(job.label), this.hold / job.time);
+    g.hud.progress(doing(job.label.split(' · ')[0]), this.hold / job.time);
     if (this.hold >= job.time) {
       this.hold = 0; g.hud.progress(null);
       if (job.camp) {
         g.audio.cloth();
         pl.startRest(() => { // a few seconds sat at the fire, then patched up and restocked
-          pl.health = 100; pl.wounds = 0; pl.legT = 0; pl.shield = 100; pl.resupply(); pl.grenades = Math.max(pl.grenades, GRENADES); pl.smokes = Math.max(pl.smokes, GRENADES); pl.flashes = Math.max(pl.flashes, GRENADES); pl.c4s = Math.max(pl.c4s, C4S);
-          g.hud.toast(`Rested: wounds treated, plates replaced, ammunition and grenades resupplied`, 3); g.audio.heal(); this.store();
+          g.supplies.gain('rest'); pl.health = pl.maxHealth; pl.wounds = 0; pl.legT = 0; pl.shield = 100; pl.resupply(); pl.grenades = Math.max(pl.grenades, GRENADES); pl.smokes = Math.max(pl.smokes, GRENADES); pl.flashes = Math.max(pl.flashes, GRENADES); pl.c4s = Math.max(pl.c4s, C4S);
+          g.hud.toast(`Rested: one more reflex for 30 minutes, wounds treated, plates and ammunition resupplied`, 3); g.audio.heal(); this.store();
         });
       } else if (job.t.plant) {
         const one = job.t.place ? job.t.parts.find((o) => !o.gone && o.pos === job.t.pos) || job.t.todo()[0] : null; if (!one) job.t.armed = true; // (one: of several on one clock, warship.js)

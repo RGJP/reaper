@@ -731,3 +731,9 @@ html:not(.touch) #missionbox { font-size: calc(14px * var(--ui, 1)); } html:not(
 html:not(.touch) .droneui > :is(i, .ret, .tl, .tr, .bot, p, .air) { zoom: var(--ui, 1); } /* (the drone's read-outs grow with the screen too) */
 html:not(.touch) .droneui { font-size: 13.5px; } html:not(.touch) .droneui p { font-size: 13px; bottom: 110px; } html:not(.touch) #lens .off span { font-size: calc(14px * var(--ui, 1)); }
 html:not(.touch) #resumeBtn kbd { font-size: 12px; }
+/* water, food and rest (supplies.js): what he has, beside the health bar; and the switch on the open map */
+#fit { position: absolute; left: calc(100% + 40px); top: 50%; transform: translateY(-50%); display: flex; gap: 5px; } #fit svg { width: 12px; height: 12px; fill: #d3d5ce; filter: drop-shadow(0 1px 1px #000); }
+html:not(.touch) #fit { left: calc(100% + 46px); } html:not(.touch) #fit svg { width: 14px; height: 14px; }
+#clock24 .reflex i.none { display: none; }
+#supplybtn { flex: none; display: flex; align-items: center; gap: 0.7em; box-sizing: border-box; min-height: 40px; margin-top: 6px; padding: 0.5em 1.1em; background: rgba(9, 14, 15, 0.9); border: 1px solid rgba(230, 232, 225, 0.3); white-space: nowrap; } #missionbox.open #supplybtn { display: none; }
+#supplybtn i { width: 0.7em; height: 0.7em; background: #8fc0dc; border: 1px solid #e6e8e1; } #supplybtn.off { opacity: 0.75; } #supplybtn.off i { background: none; }
