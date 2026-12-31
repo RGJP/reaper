@@ -14,9 +14,9 @@ import { bakeGeometry, vertexMat } from './merge.js';
 import { hullGroup, motorGroup } from './boat.js';
 import { mulberry32, clamp, smoothstep } from './util.js';
 import { buzz } from './haptics.js';
-import { AT, BACK, BEAM, BOW, BREAK, BRIDGE, CLEAR, DECKS, ENGINE, FRONT, HANGAR, HATCH, HOLD, HOLDWAY, HOUSE, IN, KEEL, LADDERS, LANE, LOBBY, LOWER, MAIN, OPENING, ASIDE, OPS, RISE, ROOF, SEA, SECOND, STAIRS, STERN, WALK, aboard, indoors, wide } from './shrike.js';
+import { AT, BACK, BEAM, BOW, BREAK, BAY, BRIDGE, AFT, CLEAR, DECKS, POWER, ENGINE, FRONT, HANGAR, HATCH, HOLD, HOLDWAY, HOUSE, IN, KEEL, LADDERS, LANE, LOBBY, LOWER, MAIN, OPENING, ASIDE, OPS, RISE, ROOF, SEA, SECOND, STAIRS, STERN, WALK, aboard, cellAt, indoors, wide } from './shrike.js';
 
-const { C } = S, { COL } = P, N = Math.PI, X = AT.x, Z = AT.z, T = 0.06, V = (x, y, z) => new THREE.Vector3(x, y, z), at3 = (x, y, z) => V(X + x, y, Z + z);
+const _hum = new THREE.Vector3(), { C } = S, { COL } = P, N = Math.PI, X = AT.x, Z = AT.z, T = 0.06, V = (x, y, z) => new THREE.Vector3(x, y, z), at3 = (x, y, z) => V(X + x, y, Z + z);
 export const FUSE = 45; // seconds, for all three charges together
 const LETHAL = 26, HURT = 70; // metres from her side
 const TINT = { plain: [1.2, 1.24, 1.28], warm: [1.25, 1.15, 1.0], ops: [0.62, 0.72, 0.9], eng: [1.35, 1.27, 1.08] };
@@ -68,6 +68,7 @@ export function buildWarship(k) {
   // the decks' own plating
   { const g = grp(), Q = new S.Plates(), up = [0, 1, 0], sheet = (pts, y, c) => { const uv = pts.map(([x, z]) => [x, z]), q = pts.map(([x, z]) => [x, y, z]); Q.flat(uv, q, c, [], null, up); };
     const zs = [-65.9, -64, -61, -57, -52, -46, -40, -35, -31]; for (let i = 0; i + 1 < zs.length; i++) { const a = wide(zs[i], MAIN) - 0.02, b = wide(zs[i + 1], MAIN) - 0.02; sheet([[-a, zs[i]], [a, zs[i]], [b, zs[i + 1]], [-b, zs[i + 1]]], MAIN, i % 2 ? C.deck2 : C.deck); }
+    sheet([[-1.75, -31], [1.75, -31], [1.75, -29.5], [-1.75, -29.5]], MAIN, C.deck2); // (up to the sill of the door on to the foredeck)
     for (const s of [-1, 1]) sheet([[s * 6.9, -31], [s * wide(-31, MAIN), -31], [s * wide(-24, MAIN), -24], [s * 12.9, -24]], MAIN, C.deck2);
     sheet([[-6.2, -27], [6.2, -27], [10.13, -23], [-10.13, -23]], ROOF, C.deck); for (const s of [-1, 1]) { sheet([[s * 8.86, -23], [s * 10.13, -23], [s * 11.6, -21.5], [s * 8.86, -21.5]], ROOF, C.deck); sheet([[s * 8.86, -21.5], [s * 11.6, -21.5], [s * 11.6, sz0], [s * 8.86, sz0]], ROOF, C.deck2); }
     sheet([[-11.6, sz0], [-LANE - T, sz0], [-LANE - T, sz1], [-11.6, sz1]], ROOF, C.deck); sheet([[sx1 + T, sz0], [11.6, sz0], [11.6, sz1], [sx1 + T, sz1]], ROOF, C.deck); sheet([[-11.6, sz1], [11.6, sz1], [11.6, BREAK], [-11.6, BREAK]], ROOF, C.deck2); Q.into(g); stand(g, 0, 0, 0, 0); }
@@ -168,7 +169,8 @@ export function buildWarship(k) {
     W.interiors.clear(X - 9.4, Z - 8.2, 1.2, F); for (const z of [-10.3, -6.1]) W.interiors.clear(X - 9.4, Z + z, 1.1, F); loot(-4.0, -7.6, F);
   }
   // the way out to the foredeck
-  plates(-LANE, LANE, -29.55, FRONT, MAIN, LINO[1]); room('pass', 1.5, -LANE, LANE, -29.55, FRONT, MAIN, CLEAR, TINT.plain, { deep: false, open: [{ ...at3(0, MAIN + 1.1, -29.6), area: 2.4, dir: 2 }] }); for (const s of [-1, 1]) wall('z', s * LANE, -29.55, FRONT - 2 * T, MAIN); wall('x', -29.65, -LANE, LANE, MAIN, [[0, DW, DH]], { lo: 0.1, hi: 0.1 }); door('x', -29.65, 0, MAIN, 1, 1, { t: 0.2, leaf: false }); door('x', FRONT - T, 0, MAIN, -1, -1, { swing: 0.92 }); tube(0, -26, MAIN + CLEAR, 1);
+  // (lower just inside the door: her front leans back over it, and a full height would stand out through it)
+  const LOW = 2.5, IN0 = -28.85; plates(-LANE, LANE, -29.55, FRONT, MAIN, LINO[1], CLEAR, null); plates(-LANE, LANE, IN0, FRONT, MAIN, null); block(C.ceil, -LANE, LANE, MAIN + LOW, MAIN + LOW + 0.06, -29.55, IN0, false); block(C.wall, -LANE, LANE, MAIN + LOW, MAIN + CLEAR, IN0 - 0.06, IN0, false); room('pass', 1.5, -LANE, LANE, -29.55, FRONT, MAIN, CLEAR, TINT.plain, { deep: false, open: [{ ...at3(0, MAIN + 1.1, -29.6), area: 2.4, dir: 2 }] }); for (const s of [-1, 1]) { wall('z', s * LANE, -29.55, IN0, MAIN, [], { H: LOW }); wall('z', s * LANE, IN0, FRONT - 2 * T, MAIN); } wall('x', -29.65, -LANE, LANE, MAIN, [[0, DW, DH]], { lo: 0.1, hi: 0.1, H: LOW }); door('x', -29.65, 0, MAIN, 1, 1, { t: 0.2, leaf: false }); door('x', FRONT - T, 0, MAIN, -1, -1, { swing: 0.92 }); tube(0, -26, MAIN + CLEAR, 1);
   { const g = grp(); for (const s of [-1, 1]) P.side(g, C.pale, [[-31.02, MAIN], [-29.9, MAIN + 2.24], [-29.7, MAIN + 2.24], [-29.7, MAIN]], 0.26, 0, s * 0.74); P.box(g, C.pale, 1.74, 0.1, 0.3, 0, MAIN + 2.24, -29.86); outside(() => stand(g, 0, 0, 0, 0)); hard(-1.7, -0.62, MAIN, MAIN + 2.3, -31, -29.7); hard(0.62, 1.7, MAIN, MAIN + 2.3, -31, -29.7); hard(-1.7, 1.7, MAIN + 2.2, OPS, -30.6, -29.55);
     const h = grp(); for (const s of [-1, 1]) { K.add(h, new THREE.TorusGeometry(0.34, 0.075, 10, 24), C.red, s * (LANE - T - 0.09), MAIN + 1.75, -26.6, 0, N / 2); P.box(h, C.steel, 0.05, 0.05, 0.8, s * (LANE - T - 0.03), MAIN + 2.12, -26.6); } stand(h, 0, 0, 0, 0); }
 
@@ -182,7 +184,8 @@ export function buildWarship(k) {
     { const g = grp(), rg = grp(); for (const [a, b, c, d] of walks) { const nx = Math.max(1, Math.round((b - a) / 2.6)), nz = Math.max(1, Math.round((d - c) / 2.6)); for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) P.box(g, (i + j) % 2 ? C.grate : C.plate, (b - a) / nx - 0.02, 0.05, (d - c) / nz - 0.02, a + (i + 0.5) * (b - a) / nx, SECOND - 0.025, c + (j + 0.5) * (d - c) / nz); P.box(g, C.dark, b - a, 0.03, d - c, (a + b) / 2, SECOND - 0.09, (c + d) / 2); }
       for (const s of [-1, 1]) { R.beam(g, C.eng2, 'z', gz1 - gz0, s * gx, SECOND - 0.24, (gz0 + gz1) / 2, 0.16, 0.26); for (let z = gz0 + 1; z < gz1; z += 2.9) R.rod(g, C.eng2, 0.05, [s * gx, SECOND - 0.3, z], [s * IN, SECOND - 1.4, z], 6); } for (const z of [gz0, gz1]) R.beam(g, C.eng2, 'x', ex1 - ex0, 0, SECOND - 0.24, z, 0.16, 0.26); for (const x of [-gx, gx]) for (const z of [gz0, gz1]) { P.cyl(g, C.eng2, 0.11, 0.11, SECOND - F - 0.1, x, (SECOND + F) / 2, z, 0, 0, 0, 14); pole(x, z, 0.12, F, SECOND); }
       const a = gx - 1.45; rail(rg, -gx, gz0, a, gz0, SECOND); rail(rg, -a, gz1, gx, gz1, SECOND); rail(rg, gx, gz0 + 0.05, gx, gz1, SECOND); rail(rg, -gx, gz0, -gx, gz1 - 0.05, SECOND); stand(g, 0, 0, 0, 0); stand(rg, 0, 0, 0, 0);
-      stairs(a + 0.05, gx - 0.06, gz0 + 5.2, 5.2, F, RISE, 21, 0, [-1]); stairs(-gx + 0.06, -a - 0.05, gz1 - 5.2, 5.2, F, RISE, 21, 1, [1]); }
+      stairs(a + 0.05, gx - 0.12, gz0 + 5.2, 5.2, F, RISE, 21, 0); stairs(-gx + 0.12, -a - 0.05, gz1 - 5.2, 5.2, F, RISE, 21, 1); // (a railing down either side)
+      }
     // the two mains, the starboard one opened up; their gearing and shafts; two generators; the pumps; the boards
     const E = 3.55, ez = 17.4; for (const s of [-1, 1]) { stand(S.diesel(s > 0), s * E, ez, 0, F); hard(s * E - 1, s * E + 1, F, F + 2.75, ez - 5.05, ez + 5.05); stand(S.gearbox(), s * E, 24.4, 0, F); hard(s * E - 1.2, s * E + 1.2, F, F + 2.5, 23.3, 25.5); }
     { const g = grp(); for (const s of [-1, 1]) { P.cyl(g, C.steel, 0.2, 0.2, 4.4, s * E, F + 1.05, 27.4, N / 2, 0, 0, 20); for (const z of [26.7, 28.4]) { P.box(g, C.eng2, 0.8, 1.05, 0.5, s * E, F + 0.525, z); P.cyl(g, C.eng2, 0.36, 0.36, 0.5, s * E, F + 1.05, z, N / 2, 0, 0, 20); } P.cyl(g, C.yel, 0.21, 0.21, 0.14, s * E, F + 1.05, 27.6, N / 2, 0, 0, 20); hard(s * E - 0.42, s * E + 0.42, F, F + 1.4, 25.4, ez1);
@@ -269,7 +272,7 @@ export function buildWarship(k) {
   // ---------------- on deck ----------------
   function weather() {
     // the foredeck: the gun, a breakwater, the ground tackle, the jackstaff
-    stand(S.gun(), 0, -40.5, 0, MAIN); hard(-1.7, 1.7, MAIN, MAIN + 2.75, -42.3, -38.6); hard(-0.2, 0.2, MAIN + 1.6, MAIN + 2.15, -46.2, -42.3); { const g = grp(); for (const s of [-1, 1]) { P.box(g, C.mid, 5.4, 0.72, 0.07, s * 2.5, MAIN + 0.36, -47.4, 0, -s * 0.42); for (let i = 0; i < 4; i++) P.side(g, C.mid, [[-0.02, 0], [0.5, 0], [0.12, 0.62]], 0.04, 0, 0).position.set(s * (0.8 + i * 1.2), MAIN, -48.5 + (0.8 + i * 1.2) * 0.44); } stand(g, 0, 0, 0, 0); for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const x = 0.6 + i * 1.25; hard(s < 0 ? -x - 0.65 : x - 0.65, s < 0 ? -x + 0.65 : x + 0.65, MAIN, MAIN + 0.72, -48.5 + x * 0.44, -48.0 + x * 0.44); } }
+    stand(S.gun(), 0, -40.5, 0, MAIN); hard(-1.7, 1.7, MAIN, MAIN + 2.75, -42.4, -38.4); hard(-0.2, 0.2, MAIN + 1.55, MAIN + 2.0, -46.0, -42.4); { const g = grp(); for (const s of [-1, 1]) { P.box(g, C.mid, 5.4, 0.72, 0.07, s * 2.5, MAIN + 0.36, -47.4, 0, -s * 0.42); for (let i = 0; i < 4; i++) P.side(g, C.mid, [[-0.02, 0], [0.5, 0], [0.12, 0.62]], 0.04, 0, 0).position.set(s * (0.8 + i * 1.2), MAIN, -48.5 + (0.8 + i * 1.2) * 0.44); } stand(g, 0, 0, 0, 0); for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const x = 0.6 + i * 1.25; hard(s < 0 ? -x - 0.65 : x - 0.65, s < 0 ? -x + 0.65 : x + 0.65, MAIN, MAIN + 0.72, -48.5 + x * 0.44, -48.0 + x * 0.44); } }
     place(S.windlass(), 0, -54, 2.3, 1.15, 1.6); { const g = grp(); for (const s of [-1, 1]) { S.chain(g, [s * 0.55, MAIN + 0.72, -54.4], [s * 1.0, MAIN + 0.12, -56.6], 0.11); S.chain(g, [s * 1.0, MAIN + 0.12, -56.6], [s * 1.25, MAIN + 0.06, -58.4], 0.11); P.cyl(g, C.dark, 0.3, 0.34, 0.14, s * 1.27, MAIN + 0.05, -58.6, 0, 0, 0, 18); } R.rod(g, C.rail, 0.04, [0, MAIN, -64.6], [0, MAIN + 4.2, -64.6], 8, false); R.rod(g, C.rail, 0.02, [0, MAIN + 2.4, -64.6], [0, MAIN, -63.4], 6); stand(g, 0, 0, 0, 0); pole(0, -64.6, 0.06, MAIN, MAIN + 4.2); }
     // at anchor: one down ahead with its chain, the other stowed
     { // (a mesh of its own, slack along the sea bed at its far end: when she goes it goes with her)
@@ -449,7 +452,7 @@ export class Warship {
   prompt(pl) { return this.at && pl.alive && this.off(pl.pos) < HURT + 60 ? `Detonation in <b>${this.clock()}</b>${this.off(pl.pos) < HURT ? ' &nbsp;·&nbsp; too close, get clear' : ' &nbsp;·&nbsp; you are clear'}` : ''; }
 
   update(dt, g) {
-    this.g = g; if (this.dim) this.darken(g); const T = this.task;
+    this.g = g; if (this.dim) this.darken(g); this.hum(g); const T = this.task;
     T.note = T.done ? '' : this.at ? `detonation in ${this.clock()}` : this.t >= 0 ? '' : `${this.spots.filter((s) => s.gone).length} of ${this.spots.length} charges`;
     if (this.at) {
       const left = this.at - g.time, tick = left > 3 ? Math.ceil(left) : Math.ceil(left * 2) / 2; let lit = false; if (tick < this.last && left > 0.05) { this.last = tick; this.lit = g.time + 0.09; lit = true; }
@@ -458,6 +461,15 @@ export class Warship {
     }
     if (this.plume > g.time && this.down && (this.puff -= dt) <= 0) this.column(g);
     if (this.t < 0 || this.t > 90) return; const t0 = this.t, t = (this.t += dt); this.end(t0, t, g);
+  }
+  // Her engines: a roar in the engine room, loud through the deck over it, a deep drone everywhere else aboard, and out of her funnels over the
+  // water round about. They stop for good with the first blast.
+  hum(g) {
+    const c = g.camera.position, x = c.x - X, z = c.z - Z, y = c.y; if (this.down || this.t >= 0 || Math.hypot(x, z) > 190) { g.audio.shipEngine(0, 400, null); return; }
+    const n = Math.abs(x) > BEAM || Math.abs(z) > 64 ? 0 : cellAt(x, y, z), d = Math.hypot(x, y - LOWER - 2, z - 19), by = 1 / (1 + Math.max(0, d - 8) / 45); let vol, cut;
+    if (n === POWER) { vol = 1.15; cut = 9000; } else if (n === AFT(0) || n === BAY) { vol = 0.62 + 0.3 * by; cut = 1300 + 900 * by; } else if (n) { vol = 0.4 + 0.42 * by; cut = 650 + 750 * by; }
+    else { const o = Math.max(0, Math.abs(x) - BEAM, Math.abs(z) - 64); vol = 0.5 * (0.55 + 0.45 * by) * Math.max(0, 1 - o / 110) ** 2; cut = 520 + 500 * by; }
+    g.audio.shipEngine(vol, cut, _hum.set(X, LOWER + 2, Z + 19));
   }
   // the black smoke that stands over her, out of the fore half, for as long as any of it is above the water
   column(g) {

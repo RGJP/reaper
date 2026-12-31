@@ -428,20 +428,21 @@ function m9Hammer(g) {
 // the dot. (y: its axis; z: its middle; the gun is stretched along z after this, see LONG)
 function microDot(b, p, y, z) {
   const DK = '#17191b', ED = '#26282b', MK = '#8d9194', turned = (r, z0, z1, c) => put(b, new THREE.CylinderGeometry(r[0], r[1], z1 - z0, 32, 1, true), c, 0, y, z + (z0 + z1) / 2, Math.PI / 2); // (r: at the back, at the front)
-  liner(b, 0.0262, 0.0246, 0.072, 0, y, z);
-  for (const [r, z0, z1, c] of [[[0.0268, 0.0272], 0.0325, 0.036, ED], [[0.0296, 0.0268], 0.0305, 0.0325, ED], [[0.0296, 0.0296], 0.019, 0.0305, K], [[0.0272, 0.0296], 0.016, 0.019, K], [[0.0272, 0.0272], -0.016, 0.016, K], [[0.0302, 0.0272], -0.019, -0.016, K], [[0.0302, 0.0302], -0.0325, -0.019, K], [[0.0284, 0.0302], -0.036, -0.0325, ED]]) turned([r[1], r[0]], z0, z1, c);
-  for (const [r0, r1, e] of [[0.0246, 0.0272, 0.036], [0.0262, 0.0284, -0.036]]) { const g = new THREE.RingGeometry(r0, r1, 32); if (e < 0) g.rotateY(Math.PI); put(b, g, DK, 0, y, z + e); }
-  for (const e of [0.0225, 0.0265, -0.0225, -0.0265]) ring(b, 0.0299, 0.0009, 0, y, z + e, DK, 32); // the grooves round each end
+  // (it widens to the front just as his view does from where he aims: the rim before his eye hides all of its inside, and the glass is clear to the edge)
+  liner(b, 0.0357, 0.0246, 0.072, 0, y, z);
+  for (const [r, z0, z1, c] of [[[0.0268, 0.0272], 0.0325, 0.036, ED], [[0.0296, 0.0268], 0.0305, 0.0325, ED], [[0.0296, 0.0296], 0.019, 0.0305, K], [[0.0288, 0.0296], 0.016, 0.019, K], [[0.0341, 0.0288], -0.016, 0.016, K], [[0.0372, 0.0341], -0.019, -0.016, K], [[0.0379, 0.0372], -0.0325, -0.019, K], [[0.0371, 0.0379], -0.036, -0.0325, ED]]) turned([r[1], r[0]], z0, z1, c);
+  for (const [r0, r1, e] of [[0.0246, 0.0272, 0.036], [0.0357, 0.0371, -0.036]]) { const g = new THREE.RingGeometry(r0, r1, 32); if (e < 0) g.rotateY(Math.PI); put(b, g, DK, 0, y, z + e); }
+  for (const e of [0.0225, 0.0265, -0.0225, -0.0265]) ring(b, e > 0 ? 0.0299 : 0.0373, 0.0009, 0, y, z + e, DK, 32); // the grooves round each end
   // the housing that joins them: a flat side with the dial, a flat top with the capped screw
-  box(b, 0.006, 0.034, 0.03, 0.0285, y, z, K); box(b, 0.03, 0.006, 0.026, 0, y + 0.0285, z, K); box(b, 0.036, 0.006, 0.03, 0, y - 0.0285, z, K);
-  const side = [0, 0, Math.PI / 2]; tube(b, 0.0165, 0.0175, 0.008, 0.0345, y + 0.001, z, DK, 20, ...side); tube(b, 0.0148, 0.0148, 0.0035, 0.0398, y + 0.001, z, ED, 20, ...side); // brightness dial, its battery cap
-  for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; box(b, 0.0062, 0.0026, 0.0022, 0.0345, y + 0.001 + Math.sin(a) * 0.0172, z + Math.cos(a) * 0.0172 / LONG.smg, ED, -a); } // knurled
-  for (let i = 0; i < 6; i++) { const a = 0.5 + i * 0.36; box(b, 0.0008, 0.0034, 0.0009, 0.0418, y + 0.001 + Math.sin(a) * 0.0118, z + Math.cos(a) * 0.0118 / LONG.smg, MK, Math.PI / 2 - a); } // its settings, in white
-  tube(b, 0.0115, 0.0115, 0.008, 0, y + 0.0345, z, DK, 16, 0); tube(b, 0.0095, 0.0095, 0.003, 0, y + 0.0395, z, ED, 16, 0); box(b, 0.014, 0.0012, 0.0022, 0, y + 0.0412, z, DK);
+  box(b, 0.006, 0.034, 0.03, 0.0357, y, z, K); box(b, 0.03, 0.006, 0.026, 0, y + 0.0357, z, K); box(b, 0.036, 0.006, 0.03, 0, y - 0.0357, z, K);
+  const side = [0, 0, Math.PI / 2]; tube(b, 0.0165, 0.0175, 0.008, 0.0415, y + 0.001, z, DK, 20, ...side); tube(b, 0.0148, 0.0148, 0.0035, 0.0468, y + 0.001, z, ED, 20, ...side); // brightness dial, its battery cap
+  for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; box(b, 0.0062, 0.0026, 0.0022, 0.0415, y + 0.001 + Math.sin(a) * 0.0172, z + Math.cos(a) * 0.0172 / LONG.smg, ED, -a); } // knurled
+  for (let i = 0; i < 6; i++) { const a = 0.5 + i * 0.36; box(b, 0.0008, 0.0034, 0.0009, 0.0488, y + 0.001 + Math.sin(a) * 0.0118, z + Math.cos(a) * 0.0118 / LONG.smg, MK, Math.PI / 2 - a); } // its settings, in white
+  tube(b, 0.0115, 0.0115, 0.008, 0, y + 0.0415, z, DK, 16, 0); tube(b, 0.0095, 0.0095, 0.003, 0, y + 0.0465, z, ED, 16, 0); box(b, 0.014, 0.0012, 0.0022, 0, y + 0.0482, z, DK);
   // the mount: a saddle under the body, a waist, the clamp on the rail; its two bolts across it
-  plate(b, 0.03, [[z - 0.027, 0.112], [z + 0.027, 0.112], [z + 0.02, y - 0.03], [z - 0.02, y - 0.03]], K); box(b, 0.046, 0.017, 0.062, 0, 0.1035, z, D);
+  plate(b, 0.03, [[z - 0.027, 0.112], [z + 0.027, 0.112], [z + 0.02, y - 0.0355], [z - 0.02, y - 0.0355]], K); box(b, 0.046, 0.017, 0.062, 0, 0.1035, z, D);
   for (const e of [-0.017, 0.017]) { tube(b, 0.0075, 0.0075, 0.007, 0.0255, 0.106, z + e, DK, 12, ...side); tube(b, 0.004, 0.004, 0.0085, 0.0258, 0.106, z + e, '#4a4e52', 6, ...side); tube(b, 0.005, 0.005, 0.05, 0, 0.106, z + e, DK, 10, ...side); }
-  lens(p, 'tube', 0.0505, 0.0505, 0, y, z - 0.03);
+  lens(p, 'tube', 0.069, 0.069, 0, y, z - 0.03);
 }
 // Each builder fills `b` (the fixed parts) and `p` (glass) and returns the moving parts
 // plus the points everything else lines up with: sight (eye line), muzzle, hands...

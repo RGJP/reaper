@@ -91,13 +91,24 @@ export function tower(z0, z1, fine, aft) { // aft: how high the opening in its a
 // a rail of three wires on posts, from a to b, both [x, z]; the posts stand every two metres
 export function wires(g, a, b, y, h = 1.05) { const l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(l / 2)); for (let i = 0; i <= n; i++) { const t = i / n, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t; R.rod(g, C.rail, 0.022, [x, y, z], [x, y + h, z], 6, false); } strands(g, a, b, y, h); }
 export function strands(g, a, b, y, h = 1.05) { for (const [k, r] of [[h, 0.02], [h * 0.68, 0.009], [h * 0.36, 0.009]]) R.rod(g, C.rail, r, [a[0], y + k, a[1]], [b[0], y + k, b[1]], 5); }
-// the gun on the foredeck: a faceted shield, all of it flat plates, a slim barrel in its sleeve, laid fore and aft
+// The gun on the foredeck, a 57 mm in its flat-sided shield (as the Mk 110's): widest at the waist, the front laid far back, corners cut off; up
+// the middle of the front a slot with the round cradle in it, which the barrel comes out of and turns up and down with; on a turning ring
 export function gun() {
-  const g = grp(), Q = new Plates(), ring = (w, d, f, y) => [[-w, y, d], [-w, y, -d + f], [-w * 0.45, y, -d - f * 0.35], [w * 0.45, y, -d - f * 0.35], [w, y, -d + f], [w, y, d]], A = ring(1.55, 1.75, 0.9, 0.35), B = ring(1.72, 1.95, 1.0, 1.25), T = ring(1.0, 1.35, 0.7, 2.75);
-  for (const [a, b] of [[A, B], [B, T]]) for (let i = 0; i < 6; i++) { const j = (i + 1) % 6, m = [(a[i][0] + a[j][0]) / 2, 0, (a[i][2] + a[j][2]) / 2]; Q.flat([[0, 0], [1, 0], [1, 1], [0, 1]], [a[i], a[j], b[j], b[i]], i % 2 ? C.gun : C.mid, [], null, m); }
-  Q.flat([[0, 0], [1, 0], [1, 1], [0, 1]], [T[0], T[1], T[4], T[5]], C.mid, [], null, [0, 1, 0]); Q.flat([[0, 0], [1, 0], [1, 1], [0, 1]], [T[1], T[2], T[3], T[4]], C.mid, [], null, [0, 1, 0]); Q.into(g);
-  P.cyl(g, C.dark, 1.75, 1.85, 0.36, 0, 0.18, 0, 0, 0, 0, 32); P.box(g, C.black, 0.62, 1.15, 0.3, 0, 1.75, -1.72, 0.32); const e = -0.06; P.cyl(g, C.gun, 0.16, 0.19, 1.3, 0, 1.78, -2.3, N / 2 + e, 0, 0, 16); P.cyl(g, C.dark, 0.075, 0.105, 2.9, 0, 1.9, -4.2, N / 2 + e, 0, 0, 14); P.cyl(g, C.black, 0.1, 0.1, 0.24, 0, 1.985, -5.6, N / 2 + e, 0, 0, 14);
-  for (const s of [-1, 1]) { P.box(g, C.dark, 0.03, 0.75, 0.55, s * 1.5, 1.6, 0.75, 0, 0, s * 0.42); for (const y of [1.36, 1.84]) P.box(g, C.black, 0.05, 0.06, 0.1, s * (1.62 - (y - 1.3) * 0.44), y, 1.0); R.rod(g, C.rail, 0.018, [s * 1.0, 2.8, -0.6], [s * 1.0, 2.8, 0.9], 6); } P.box(g, C.dark, 0.7, 0.06, 0.6, 0, 2.78, 0.5);
+  const g = grp(), Q = new Plates(), U = [[0, 0], [1, 0], [1, 1], [0, 1]], ring = (y, w, f, b, c) => [[-w, y, -f + c], [-w + c * 0.8, y, -f], [w - c * 0.8, y, -f], [w, y, -f + c], [w, y, b - c], [w - c * 0.8, y, b], [-w + c * 0.8, y, b], [-w, y, b - c]];
+  const A = ring(0.44, 1.3, 1.6, 1.75, 0.5), B = ring(1.12, 1.66, 1.95, 2.1, 0.62), T = ring(2.62, 0.98, 0.98, 1.42, 0.4);
+  for (const [a, b, up] of [[A, B, 0], [B, T, 1]]) for (let i = 0; i < 8; i++) { const j = (i + 1) % 8; Q.flat(U, [a[i], a[j], b[j], b[i]], up ? (i % 2 ? C.gun : C.mid) : C.gun, [], null, [(a[i][0] + a[j][0]) / 2, 0, (a[i][2] + a[j][2]) / 2]); }
+  for (const q of [[1, 2, 3, 0], [0, 3, 4, 7], [7, 4, 5, 6]]) { Q.flat(U, q.map((i) => T[i]), C.mid, [], null, [0, 1, 0]); Q.flat(U, q.map((i) => A[i]), C.dark, [], null, [0, -1, 0]); } Q.into(g);
+  // the ring it turns on, bolted down
+  P.cyl(g, C.dark, 1.5, 1.5, 0.08, 0, 0.04, 0, 0, 0, 0, 40); P.cyl(g, C.gun, 1.16, 1.2, 0.4, 0, 0.26, 0, 0, 0, 0, 40); for (let i = 0; i < 20; i++) { const a = i * N / 10; P.cyl(g, C.steel, 0.03, 0.03, 0.03, Math.cos(a) * 1.38, 0.095, Math.sin(a) * 1.38, 0, 0, 0, 6); }
+  // the slot and the cradle in it, the barrel: all about one axle
+  const m = grp(); m.position.set(0, 1.55, -0.6); m.rotation.x = 0.05; g.add(m); P.cyl(m, C.black, 1.07, 1.07, 0.58, 0, 0, 0, 0, 0, N / 2, 40); P.cyl(m, C.gun, 1.11, 1.11, 0.42, 0, 0, 0, 0, 0, N / 2, 40);
+  const along = (c, r0, r1, z0, z1, n = 20) => P.cyl(m, c, r0, r1, z1 - z0, 0, 0, -(z0 + z1) / 2, N / 2, 0, 0, n); // (r0 nearer the shield)
+  along(C.dark, 0.2, 0.2, 0.95, 1.2); along(C.gun, 0.165, 0.135, 1.2, 1.95); along(C.dark, 0.145, 0.145, 1.95, 2.02); along(C.gun, 0.1, 0.07, 2.02, 4.85); along(C.dark, 0.092, 0.092, 4.85, 5.1); along(C.gun, 0.08, 0.08, 5.1, 5.16); along(C.black, 0.045, 0.045, 5.155, 5.165, 14);
+  // on its flat sides: a door in each, its frame, hinges and handle; the louvres behind; a hatch and lifting eyes on top
+  const lean = Math.atan2(0.68, 1.5), on = (s, y, z) => { const q = grp(); q.position.set(s * (1.66 - (y - 1.12) * 0.68 / 1.5), y, z); q.rotation.z = s * lean; g.add(q); return q; };
+  for (const s of [-1, 1]) { const q = on(s, 1.8, 0.35); P.box(q, C.dark, 0.02, 0.98, 0.74, 0, 0, 0); P.box(q, C.gun, 0.05, 0.92, 0.68, 0, 0, 0); for (const y of [-0.3, 0.3]) P.box(q, C.dark, 0.075, 0.1, 0.07, 0, y, 0.36); P.box(q, C.steel, 0.085, 0.16, 0.035, 0, 0, -0.26); for (const z of [-0.55, 0.75]) P.cyl(g, C.dark, 0.035, 0.035, 0.09, s * 0.8, 2.65, z, 0, 0, 0, 8); }
+  { const q = grp(), k = Math.atan2(0.68, 1.5); q.position.set(0, 1.85, 2.1 - 0.73 * 0.68 / 1.5); q.rotation.x = -k; g.add(q); P.box(q, C.dark, 1.0, 0.72, 0.03, 0, 0, 0); for (let i = 0; i < 6; i++) P.box(q, C.gun, 0.9, 0.05, 0.07, 0, -0.27 + i * 0.108, 0.01, 0.5); }
+  P.box(g, C.dark, 0.66, 0.05, 0.62, 0.35, 2.635, 0.75); P.box(g, C.gun, 0.6, 0.08, 0.56, 0.35, 2.64, 0.75); P.box(g, C.steel, 0.16, 0.05, 0.03, 0.35, 2.7, 0.55);
   return g;
 }
 // a close-in gun on a pedestal: the drum of its radar over six barrels

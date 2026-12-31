@@ -27,6 +27,7 @@ const SFX = {
   heli_loop: ['heli_loop.wav'], minigun_loop: ['minigun_loop.wav'], minigun_stop: ['minigun_stop'], // a Huey gunship; an M134 firing and spinning down
   dive_in: [0, 1, 2, 3, 4].map((i) => 'dive_in' + i), dive_out: [0, 1, 2, 3, 4].map((i) => 'dive_out' + i), // a real diver on a tank of air: in through the regulator, out in bubbles (YleArkisto, CC BY 4.0: scripts/cut_dive.py)
   boat_idle: ['boat_idle.wav'], boat_run: ['boat_run.wav'], boat_wash: ['boat_wash.wav'], // outboards: bubbling in low gear, and flat out; water torn up by a bow
+  ship_engine: ['ship_engine.wav'], // a ferry's engine room (CC0: scripts/cut_ship.py)
   truck_idle: ['truck_idle.wav'], truck_drive: ['truck_drive.wav'], // a Humvee's diesel, ticking over and under way
   moto_loop: ['moto_loop.wav'], moto_rev: ['moto_rev'], // a Yamaha YZ250 two-stroke: steady running, and a rev
   // the land itself, looped quietly under everything (CC0, OpenGameArt: "park ambiences" for the wind,
@@ -546,6 +547,13 @@ export class Audio {
     if (!B) { if (!pos) return; const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = this.buf.truck_drive[0]; s.loop = true; f.type = 'lowpass'; g.gain.value = 0; s.connect(f).connect(g).connect(p).connect(this.master); s.start(t, Math.random() * 5); B = this.crush = { s, f, g, p, off: 0 }; }
     if (!pos) { this._to(B.g.gain, 0, t, 0.5); if (!B.off) B.off = t; else if (t - B.off > 4) { B.s.stop(); this.crush = null; } return; }
     B.off = 0; const sp = this._spatial(pos), d = sp.d ?? 99; this._to(B.g.gain, 0.75 * sp.gain * k, t, 0.25); this._to(B.p.pan, sp.pan * 0.7, t, 0.15); this._to(B.f.frequency, 350 + 2200 / (1 + d / 25), t, 0.25); this._to(B.s.playbackRate, 0.2 + 0.38 * k, t, 0.3);
+  }
+  // The Shrike's engines, all through her: vol how loud, cut how much of it comes through her plating (warship.js says), pos where from
+  shipEngine(vol, cut, pos) {
+    if (!this.ctx || !this.has('ship_engine')) return; const c = this.ctx, t = c.currentTime; let B = this.vessel;
+    if (!B) { if (!vol) return; const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = this.buf.ship_engine[0]; s.loop = true; f.type = 'lowpass'; f.Q.value = 0.4; f.frequency.value = cut; g.gain.value = 0; s.connect(f).connect(g).connect(p).connect(this.master); s.start(t, Math.random() * 8); B = this.vessel = { s, f, g, p, off: 0 }; }
+    if (!vol) { this._to(B.g.gain, 0, t, 0.4); if (!B.off) B.off = t; else if (t - B.off > 4) { B.s.stop(); this.vessel = null; } return; }
+    B.off = 0; this._to(B.g.gain, vol, t, 0.3); this._to(B.f.frequency, cut, t, 0.25); this._to(B.p.pan, this._spatial(pos).pan * 0.45, t, 0.2);
   }
   // A small diesel ticking over somewhere near, a pump's or a light cart's: heard thirty metres off, no further
   chug(pos) {

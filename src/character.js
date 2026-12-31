@@ -297,15 +297,18 @@ export class CharacterModel {
       if (s.disarmed && s.mode !== 'dead') { const r = this.root.rotation.y, c = Math.cos(r), n = Math.sin(r); D.v.set(c * 1.15 - n * 0.35, 0.1, -n * 1.15 - c * 0.35); } // (put from him: down beside his right leg, clear of where he will lie)
       D.axis.set(1, 0, (R() - 0.5) * 0.8).normalize().applyQuaternion(D.q); D.spin = (R() < 0.5 ? -1 : 1) * (2 + R() * 2.5);
     }
-    const gnd = (x, z) => (s.groundW ? s.groundW(x, z) : this.root.position.y);
+    // (what stands beside him is no floor: off a ventilator's cap or a crate it slides, back towards his feet)
+    const base = this.root.position.y, gnd = (x, z) => (s.groundW ? s.groundW(x, z) : base), on = (x, z) => gnd(x, z) > base + 0.42, stood = (x, z) => on(x, z) || on(x + 0.17, z) || on(x - 0.17, z) || on(x, z + 0.17) || on(x, z - 0.17);
     if (!D.down) {
+      const hx = this.root.position.x - D.p.x, hz = this.root.position.z - D.p.z, hl = Math.hypot(hx, hz); let off = hl > 0.12 && stood(D.p.x, D.p.z); if (off) { D.v.x = hx / hl * 1.8; D.v.z = hz / hl * 1.8; }
       D.v.y -= 9.8 * dt; D.p.addScaledVector(D.v, dt);
       D.q.premultiply(_q.setFromAxisAngle(D.axis, D.spin * dt));
-      const gy = gnd(D.p.x, D.p.z);
+      if (off && D.p.y < base + 0.12) for (let i = 0; i < 12 && stood(D.p.x, D.p.z); i++) { D.p.x += hx / 12; D.p.z += hz / 12; }
+      off = stood(D.p.x, D.p.z); const gy = off ? base : gnd(D.p.x, D.p.z);
       if (D.p.y < gy + 0.06) { // down: flat on its side, along the way the barrel was pointing
         D.down = true; D.p.y = gy + 0.04;
-        _v.set(0, 0, -1).applyQuaternion(D.q); const yaw = Math.atan2(-_v.x, -_v.z), tx = D.p.x - Math.sin(yaw) * 0.6, tz = D.p.z - Math.cos(yaw) * 0.6;
-        D.rest = Q4().setFromEuler(_eu.set(Math.atan2(gnd(tx, tz) - gy, 0.6), yaw, Math.PI / 2, 'YXZ')); _eu.order = 'XYZ';
+        _v.set(0, 0, -1).applyQuaternion(D.q); let yaw = Math.atan2(-_v.x, -_v.z); for (let i = 0; i < 8 && on(D.p.x - Math.sin(yaw) * 0.5, D.p.z - Math.cos(yaw) * 0.5); i++) yaw += Math.PI / 4; const tx = D.p.x - Math.sin(yaw) * 0.6, tz = D.p.z - Math.cos(yaw) * 0.6, ty = on(tx, tz) ? gy : gnd(tx, tz);
+        D.rest = Q4().setFromEuler(_eu.set(Math.atan2(ty - gy, 0.6), yaw, Math.PI / 2, 'YXZ')); _eu.order = 'XYZ';
       }
     } else D.q.slerp(D.rest, 1 - Math.exp(-14 * dt));
     _ma.compose(D.p, D.q, D.sc); _mb.copy(this.torso.matrixWorld).invert().multiply(_ma);

@@ -78,7 +78,7 @@ export class Effects {
     for (let i = 0; i < 48; i++) { const m = new THREE.Mesh(tg, this.tracerMat); m.visible = false; m.frustumCulled = false; scene.add(m); this.streaks.push(m); }
     this.sn = 0;
 
-    const pg = new THREE.TetrahedronGeometry(0.05);
+    const pg = new THREE.IcosahedronGeometry(0.032); { const n = pg.attributes.normal, q = pg.attributes.position; for (let i = 0; i < n.count; i++) n.setXYZ(i, q.getX(i) / 0.032, q.getY(i) / 0.032, q.getZ(i) / 0.032); } // (round grains, lit as balls)
     this.particles = [];
     const N = 640;
     for (let i = 0; i < N; i++) this.particles.push({ pos: new THREE.Vector3(), color: new THREE.Color(), size: 1, vel: new THREE.Vector3(), life: 0, max: 1 });
@@ -228,15 +228,15 @@ export class Effects {
 
   // Something struck: chips fly off and a little dust, or blood, hangs in the air.
   burst(pos, normal, color, count = 6, speed = 4) {
-    const blood = color === 0xa33a30;
+    const blood = color === 0xa33a30; if (blood) count = Math.ceil(count * 0.6); // (a few small round drops: it is the mist that shows)
     for (let i = 0; i < count; i++) {
       const p = this.particles[this.pi++ % this.particles.length];
       p.pos.copy(pos); p.grav = 14;
-      p.color.setHex(blood ? 0x5c1410 : color).multiplyScalar(0.6 + Math.random() * 0.5);
+      p.color.setHex(blood ? 0x7a1a14 : color).multiplyScalar(0.6 + Math.random() * 0.5);
       p.vel.set(Math.random() - 0.5, Math.random() * 0.8 + 0.2, Math.random() - 0.5).multiplyScalar(speed * (blood ? 0.6 : 1));
       if (normal) p.vel.addScaledVector(normal, speed * 0.6);
       p.life = p.max = 0.35 + Math.random() * 0.35;
-      p.size = 0.35 + Math.random() * 0.7;
+      p.size = blood ? 0.2 + Math.random() * 0.35 : 0.35 + Math.random() * 0.7;
     }
     for (let i = 0; i < 3; i++) {
       const s = this.soften(pos.x, pos.y, pos.z, color, blood ? 0.12 + Math.random() * 0.12 : 0.15 + Math.random() * 0.15, blood ? 0.35 : 0.5 + Math.random() * 0.4);
