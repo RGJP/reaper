@@ -105,9 +105,9 @@ export class Recon {
       <div class="tl"><span class="clock">00:00</span><br>EO &middot; WFOV &middot; 4K<br><span class="mode">MANUAL</span></div>
       <div class="tr"><span class="sig"><i></i><i></i><i></i><i></i></span></div>
       <div class="bot"><span class="grid"></span> &nbsp; HDG <span class="hdg"></span> &nbsp; RNG OP <span class="rng"></span> &nbsp; MARKED <span class="mk"></span></div>
-      <p></p><div class="off"><span>LINK TERMINATED</span></div>`);
+      <p></p>`);
     const q = (s) => this.ui.querySelector(s);
-    this.uiText = q('p'); this.uiOff = q('.off');
+    this.uiText = q('p'); this.uiOff = el('off', document.getElementById('lens'), '<span>LINK TERMINATED</span>');
     this.ux = { clock: q('.clock'), mode: q('.mode'), sig: [...q('.sig').children], grid: q('.grid'), hdg: q('.hdg'), rng: q('.rng'), mk: q('.mk') };
     this.tick = 0;
   }
@@ -609,7 +609,7 @@ export class Recon {
     // status strip and drone overlay, a few times a second
     const feed = dr.on || ((dr.phase === 'return' || dr.phase === 'stow') && this.camMix > 0.9);
     // caught: the picture dies while it is folded and stowed, and only then is the operator back
-    style(this.uiOff, 'opacity', dr.phase === 'stow' ? clamp(dr.t / 0.15, 0, 1).toFixed(2) : '0');
+    { const k = feed && dr.phase === 'stow' ? clamp(dr.t / 0.15, 0, 1) : 0; style(this.uiOff, 'opacity', k.toFixed(2)); style(this.ui, 'opacity', (1 - k).toFixed(2)); }
     style(this.ui, 'display', feed ? 'block' : 'none');
     if (this.ui.parentNode._feed !== feed) { this.ui.parentNode._feed = feed; this.ui.parentNode.classList.toggle('dronecam', feed); } // the soldier's own read-outs give way to the drone's
     const busy = this.busy; if (this.ui.parentNode._busy !== busy) { this.ui.parentNode._busy = busy; this.ui.parentNode.classList.toggle('droneout', busy); } // (and stay away until it is packed up)

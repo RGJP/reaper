@@ -188,7 +188,7 @@ function todAt(h) {
   o.night = (o.light ?? 1) < 0.45;
   return o;
 }
-const DEFAULTS = { weather: 'dynamic', tod: 'cycle', sens: 1, ads: TOUCH ? 0.64 : 0.7, raw: true, quality: 'high', fps: false, fov: 78, volume: 0.7, ambience: 0.5, difficulty: 'normal', touchSens: 1.6, aimAssist: true, haptics: true, subtitles: true };
+const DEFAULTS = { weather: 'dynamic', tod: 'cycle', sens: 1, ads: TOUCH ? 0.64 : 0.7, raw: true, quality: 'high', fps: false, fov: 78, volume: 0.7, ambience: 0.5, difficulty: 'normal', touchSens: 1.6, aimAssist: true, haptics: true, subtitles: true, hud: 1 };
 // Bumped when the defaults change in a way every player should get once: saved settings from before
 // are moved onto the new defaults for those keys (choices made afterwards are kept).
 const SETTINGS_REV = 7, REV_KEYS = { 2: { difficulty: 'easy', quality: 'high' }, 3: { tod: 'cycle' }, 4: TOUCH ? { touchSens: 1.6, ads: 0.64 } : {}, 5: { difficulty: 'normal', tod: 'cycle' }, 7: { subtitles: true } };
@@ -221,6 +221,7 @@ const SETTINGS = [
   { k: 'raw', group: 'Mouse & aim', only: 'mouse', label: 'Raw mouse input (no OS acceleration)', type: 'check' },
   { k: 'weather', group: 'World', label: 'Weather', type: 'select', opts: [['dynamic', 'Changing weather'], ['clear', 'Clear'], ['overcast', 'Overcast'], ['rain', 'Rain']] },
   { k: 'tod', group: 'World', label: 'Time of day', type: 'select', opts: [['cycle', 'Day and night cycle'], ['dawn', 'Dawn'], ['day', 'Midday'], ['dusk', 'Dusk'], ['night', 'Night']] },
+  { k: 'hud', group: 'Display & sound', label: 'HUD opacity', type: 'range', min: 0.1, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
   { k: 'quality', group: 'Display & sound', label: 'Graphics', type: 'select', opts: [['high', 'High'], ['balanced', 'Balanced'], ['performance', 'Performance']] },
   { k: 'subtitles', group: 'Display & sound', label: 'Subtitles for what the guards shout', type: 'check' },
   { k: 'fps', group: 'Display & sound', label: 'Show FPS', type: 'check' },
@@ -500,6 +501,7 @@ class Game {
     const q = QUALITY[st.quality] || QUALITY.balanced;
     if (this.quality !== q) { const fresh = !!this.quality; if (fresh && this.warmer && !DIRECT && q.post !== this.quality.post) this.warmer.later(q.post).catch(() => {}); this.quality = q; this.perf.reset(fresh, q.begin || 0); this.applyDetail(); }
     this.sunShadow.want = q.shadow; this.post.most = q.draw || 1e9;
+    { const r = document.documentElement, k = st.hud ?? 1; r.classList.toggle('faint', k < 0.995); r.style.setProperty('--hud', k); }
     document.getElementById('fps').style.display = st.fps ? 'block' : 'none';
     // the hour: sun, sky and haze
     this.cycle = st.tod === 'cycle';

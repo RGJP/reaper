@@ -134,7 +134,7 @@ html.touch #tutorial h5 { font-size: 15.5px; } html.touch #tutorial p { font-siz
 /* ---- man down: the same hand as the start screen, over the field with the colour gone out of it ---- */
 #app canvas { transition: filter 0.3s; }
 html.fallen #app canvas { filter: grayscale(0.92) brightness(0.62) contrast(1.08); transition: filter 1.8s ease-out; }
-html.fallen #hud, html.fallen #pause { display: none; }
+html.fallen #hud, html.fallen #lens, html.fallen #pause { display: none; }
 #endscreen.lose { --edge: calc((max(5.2vw, 28px) + env(safe-area-inset-left, 0px)) / var(--ui, 1)); --edge-r: calc((max(5.2vw, 28px) + env(safe-area-inset-right, 0px)) / var(--ui, 1)); display: block; padding: 0; overflow: hidden; background: none; color: var(--bone); font-family: Title, "Segoe UI", Roboto, sans-serif; font-stretch: normal; font-weight: 500; text-align: left; animation: none; }
 #endscreen.lose .shade { background: linear-gradient(90deg, rgba(7, 9, 10, 0.86) 0%, rgba(7, 9, 10, 0.6) 34%, rgba(7, 9, 10, 0.1) 72%), linear-gradient(0deg, rgba(7, 9, 10, 0.6) 0%, rgba(7, 9, 10, 0) 42%); animation: artin 1.4s ease-out both; }
 #endscreen.lose .down { position: absolute; left: var(--edge); right: var(--edge-r); top: calc(13vh / var(--ui, 1)); }

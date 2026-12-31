@@ -162,6 +162,7 @@ const MANUAL = [
   ['Your game', [
     ['change the difficulty, the weather and the time of day', 'Settings'],
     ['read what the guards shout, with subtitles', 'Settings'],
+    ['make the whole HUD fainter, down to 10%', 'Settings'],
     TOUCH ? ['turn aim assist and vibration on or off', 'Settings'] : null,
     ['replay the tutorial', 'Controls'],
   ].filter(Boolean)],

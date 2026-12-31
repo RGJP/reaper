@@ -36,6 +36,7 @@ const setStyle = (el, k, v) => { const key = '_s' + k; if (el[key] !== v) { el[k
 export class HUD {
   constructor(game) {
     this.g = game;
+    { const h = $('hud'), l = $('lens'), same = () => { l.className = h.className; }; same(); new MutationObserver(same).observe(h, { attributes: true, attributeFilter: ['class'] }); } // (index.html)
     this.el = {
       hud: $('hud'), cross: $('crosshair'), hit: $('hitmarker'), scope: $('scope'),
       mini: $('minimap'), loc: $('loc'), banner: $('banner'),
