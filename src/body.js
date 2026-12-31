@@ -416,7 +416,8 @@ export function openHand([glove, shell] = GLOVES, K = 1) {
   const far = (a) => { const q = pad.clone().sub(at).applyAxisAngle(ax, a).add(at); return Math.hypot(q.x, q.y); }, up = far(0.1) > far(-0.1) ? 1 : -1; g.userData = { wrist: V(I.W), first: c - n, n, P, N, at, ax, up, far, by: 0 }; g.computeBoundingSphere(); return g;
 }
 // His hand open, for a man giving himself up (arrest.js): the right one, its wrist at the origin, fingers up along y, palm to -z
-export function openHands([glove, shell] = GLOVES) { if (!hasPart('openR')) return null; const S = new Sculpt(); putPart(S, 'openR', glove, PLAIN); putPart(S, 'openRt', shell, LAY.rubber + 1, { hard: true }); const g = joined(S).translate(0, -0.5, -0.3); g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight'); g.computeBoundingSphere(); return g; }
+// (or in a thumbs-up, `thumbR`: jump.js)
+export function openHands([glove, shell] = GLOVES, part = 'openR') { if (!hasPart(part)) return null; const S = new Sculpt(); putPart(S, part, glove, PLAIN); putPart(S, part + 't', shell, LAY.rubber + 1, { hard: true }); const g = joined(S).translate(0, -0.5, -0.3); g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight'); g.computeBoundingSphere(); return g; }
 // That finger lifted from its knuckle, so that its tip is `by` further from the tube.
 export function liftFinger(g, by) {
   const U = g.userData; if (U.by === by) return; U.by = by; let lo = -0.3, hi = 1; const r0 = U.far(0); for (let i = 0; i < 20; i++) { const m = (lo + hi) / 2; if (U.far(m * U.up) - r0 < by) lo = m; else hi = m; } if (!by) lo = 0;

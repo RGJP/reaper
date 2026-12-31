@@ -455,7 +455,7 @@ export class Recon {
   // up: raised to catch it instead (makeCatch), on the end of the forearm whichever way that points.
   openHand(pl, on, up = false) {
     const M = pl.model;
-    if (M.fist) M.fist.scale.setScalar(on || M.gripped ? 0.001 : 1);
+    if (M.fist && on) M.fist.scale.setScalar(0.001); // (otherwise putHands has seen to it: shown again here, it came through a hand that was laid open)
     if (this.claw) this.claw.visible = on && up; if (this.palm) this.palm.visible = false;
     if (!on) { this.palmOn = false; return; }
     if (up) {

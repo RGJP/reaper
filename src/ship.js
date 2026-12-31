@@ -4,11 +4,12 @@
 import * as THREE from 'three';
 import { CharacterModel } from './character.js';
 import { CREW_STATE, PILOT, benchMesh } from './heli.js';
+import { PUSH, pilotLook, slid } from './jump.js';
 import { clamp, damp } from './util.js';
 
-const V = 28, HIGH = 224, SHORT = 48, DARK = 0.7, JUMP = 2.9, AWAY = 11; // m/s; metres up at the jump; metres short of his spot it is then; seconds: black, sat there, and out of sight
+const V = 28, HIGH = 236, SHORT = 64, DARK = 0.7, JUMP = 3.6, AWAY = 11; // m/s; metres up at the jump; metres short of his spot it is then; seconds: black, sat there, and out of sight
 const _s = new THREE.Vector3();
-export const SHIP = { rip: 1.15 }; // seconds he falls before the canopy opens
+export const SHIP = { rip: 1.15 }; // seconds he falls before he reaches for the handle
 
 export class DropShip {
   constructor(game) {
@@ -22,10 +23,11 @@ export class DropShip {
   }
   end() { this.on = false; this.m.root.visible = this.crew.root.visible = false; }
   // where he sits, his feet, and which way he faces: out over the side
-  seat(out) { this.m.root.updateMatrixWorld(true); return this.m.body.localToWorld(out.set(-1.0, 0.94 - 0.3 - 1.8, 0.12)); }
+  seat(out) { this.m.root.updateMatrixWorld(true); this.m.body.localToWorld(out.set(-1.0, 0.94 - 0.3 - 1.8, 0.12)); const [o, up] = slid(this.t - JUMP), a = this.out; out.x -= Math.sin(a) * o; out.z -= Math.cos(a) * o; out.y += up; return out; }
+  get left() { return this.t - JUMP; } // (seconds to the push, less than nothing)
   get out() { return this.yaw + Math.PI / 2; }
   get ready() { return this.t >= JUMP; }
-  push(vel) { const y = this.yaw; vel.set(-Math.sin(y) * this.v - Math.cos(y) * 2.6, 0.8, -Math.cos(y) * this.v + Math.sin(y) * 2.6); this.gone = 0; } // he is off it
+  push(vel) { const y = this.yaw; vel.set(-Math.sin(y) * this.v - Math.cos(y) * PUSH.out, PUSH.up, -Math.cos(y) * this.v + Math.sin(y) * PUSH.out); this.gone = 0; } // he is off it
   update(dt) {
     if (!this.on) return; const pl = this.g.player; this.t += dt;
     if (this.gone >= 0) { // lighter by a man: nose down, away to the right and up
@@ -39,7 +41,7 @@ export class DropShip {
     m.root.position.set(p.x, p.y + Math.sin(t * 1.3) * 0.12, p.z); m.root.rotation.y = this.yaw; m.body.rotation.set(this.pitch + Math.sin(t * 1.1) * 0.012, 0, this.roll + Math.sin(t * 0.9 + 1) * 0.02, 'YXZ'); // (never quite still in the air)
     m.main.rotation.y = this.spin; m.tail.rotation.x = this.spin * 4.6;
     if (!(this.crew.root.visible = this.g.camera.position.distanceToSquared(p) < 90 * 90)) return;
-    this.crew.update(dt, CREW_STATE); const s = m.seat; m.root.updateMatrixWorld(true); s.matrixWorld.decompose(this.crew.root.position, this.crew.root.quaternion, _s); this.crew.body.rotation.set(0, 0, 0);
+    const [look, nod] = pilotLook(this.left); this.say ||= { ...CREW_STATE }; this.say.look = look; this.say.pitch = nod; this.crew.update(dt, this.say); /* he looks round for the thumbs-up, and nods */ const s = m.seat; m.root.updateMatrixWorld(true); s.matrixWorld.decompose(this.crew.root.position, this.crew.root.quaternion, _s); this.crew.body.rotation.set(0, 0, 0);
   }
   // for the ear: in the dark it swells up from nothing
   get load() { return 0.4 + clamp(this.gone, 0, 2) * 0.25; }

@@ -57,6 +57,7 @@ import { SeaMines } from './seamines.js';
 import { SeaPatrols } from './seapatrol.js';
 import { Boat, buildBoatMesh, floats, Wake } from './boat.js';
 import { crateMesh } from './box.js';
+import { jumpKit } from './jump.js';
 import { DropShip } from './ship.js';
 import { Stage } from './stage.js';
 import { Opening } from './opening.js';
@@ -639,7 +640,7 @@ class Game {
     for (const id of WEAPON_IDS) for (let k = 0; k < RARITY.length; k++) piece.add(new Gun(id, k, true).group, new Gun(id, k, true, true).group);
     for (const o of [DIVER_OUTFIT, MATE_DIVER, PILOT]) piece.add(new CharacterModel(o).root); // (the first dive must not stall, nor the first helicopter)
     if (!this.player.ship) this.player.ship = new DropShip(this); const ship = this.player.ship; ship.m.root.visible = true; // (the one that brings him to an airdrop: ship.js)
-    piece.add(crateMesh(), buildBoatMesh().root, buildBikeMesh().root, new THREE.Mesh(caseGeo(), this.campaign.caseMat));
+    piece.add(crateMesh(), jumpKit(), buildBoatMesh().root, buildBikeMesh().root, new THREE.Mesh(caseGeo(), this.campaign.caseMat));
     // and what only shows up later: canopy, missile and flare, weapon lights, glare and light pools
     const lamp = beam(); piece.add(makeCanopy(), missileMesh(), lamp, new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), ...SHINE, depthWrite: false, transparent: true })), new THREE.Sprite(glintMat()));
     piece.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: glow(), ...SHINE, depthWrite: false, transparent: true, polygonOffset: true, polygonOffsetFactor: -4 })));

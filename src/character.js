@@ -55,7 +55,8 @@ export const PLAYER_OUTFIT = { key: 'operator', military: true, skin: '#bb9073',
 // the same man under water: a cylinder for the pack, a mask for the glasses (body.js, scuba)
 export const DIVER_OUTFIT = { ...PLAYER_OUTFIT, key: 'diver', dive: true, scarf: ['#26292b', '#1f2224'] };
 
-const palms = new Map(), palmOf = (gl) => { const id = String(gl); if (!palms.has(id)) palms.set(id, openHands(gl)); return palms.get(id); }; // (his open hands, one for each colour of glove)
+const palms = new Map(), palmOf = (gl) => { const id = String(gl); if (!palms.has(id)) palms.set(id, openHands(gl)); return palms.get(id); };
+const thumbs = new Map(), thumbOf = (gl) => { const id = String(gl); if (!thumbs.has(id)) thumbs.set(id, openHands(gl, 'thumbR')); return thumbs.get(id); }; // (his open hands, one for each colour of glove)
 // Soldiers of one kind share their two meshes (close up and far away).
 const bodies = new Map();
 function bodyOf(o) {
@@ -168,6 +169,17 @@ export class CharacterModel {
     const c = _q1.copy(this.sh[i].quaternion).multiply(this.el[i].quaternion).multiply(this.ha[i].quaternion).invert(), a = _t2.set(0, -1, 0).applyQuaternion(this.el[i].quaternion).applyQuaternion(this.sh[i].quaternion);
     n.addScaledVector(a, -n.dot(a)).normalize(); const d = _t3.copy(a).addScaledVector(n, -bend).normalize(), m = n.addScaledVector(d, -n.dot(d)).normalize();
     this.cuffs[i].quaternion.copy(c).multiply(cuffTurn(i, d, m)); const y = d, z = m.negate(), x = _t4.crossVectors(y, z); this.palm[i].quaternion.copy(c).multiply(_q2.setFromRotationMatrix(_ma.makeBasis(x, y, z))); this.palms |= i ? 1 : 2;
+  }
+  // Which way his forearm runs, in the torso's space
+  along(i, to) { return to.set(0, -1, 0).applyQuaternion(this.el[i].quaternion).applyQuaternion(this.sh[i].quaternion); }
+  // His closed hand in line with his forearm, the palm facing `n` (the torso's space): a fist round something he pulls
+  fistTo(i, n) { this.hand(i, cuffTurn(i, this.along(i, _t2), n).multiply(_q2.copy(FIST_CUFF[i]).invert()), 1); }
+  // His right hand in a thumbs-up, pointing along `d` (the torso's space), bent a little from the line of his arm, the thumb straight up. Said every frame, like openPalm
+  thumbUp(d) {
+    if (!this.thumb) { const g = thumbOf(this.look.gloves); if (!g) return; const h = (this.thumb = lodded(new THREE.Mesh(g, soldierMaterial('multicam')))); h.scale.setScalar(GUN_SIZE); h.castShadow = h.receiveShadow = true; h.userData.care = 1.45; this.ha[1].add(h); }
+    const c = _q1.copy(this.sh[1].quaternion).multiply(this.el[1].quaternion).multiply(this.ha[1].quaternion).invert(), a = _t2.set(0, -1, 0).applyQuaternion(this.el[1].quaternion).applyQuaternion(this.sh[1].quaternion);
+    const y = _t3.copy(a).lerp(d.normalize(), 0.55).normalize(), n = _t4.set(-1, 0, 0); n.addScaledVector(y, -n.dot(y)).normalize();
+    this.cuffs[1].quaternion.copy(c).multiply(cuffTurn(1, y, n)); const z = n.negate(), x = d.crossVectors(y, z); this.thumb.quaternion.copy(c).multiply(_q2.setFromRotationMatrix(_ma.makeBasis(x, y, z))); this.palms |= 4;
   }
   // A point in the torso's space, kept out of the walls round him (nearwalls.js).
   clear(v, m) { if (outOf(this.near, this.torso.localToWorld(_t6.copy(v)), m)) v.copy(this.torso.worldToLocal(_t6)); return v; }
@@ -434,7 +446,9 @@ export class CharacterModel {
       this.gloves.geometry = H.shape(hold === 3 && !apart ? 'both' : hold & 1 ? 'right' : 'left', this.trig); if (this.gloves.parent !== this.heldGun.pivot) this.heldGun.pivot.add(this.gloves);
     }
     if (this.gloves) { this.gloves.visible = !!hold; if (this.glove2 && !hold) this.glove2.visible = false; this.gloves.position.z = hold === 2 ? this.slide : 0; } this.gripped = on & 1 ? this.grips[1] : null; 
+    if (this.thumb) this.thumb.visible = this.detailOn && !!(this.palms & 4);
     for (const i of [0, 1]) {
+      if (i && this.thumb && this.thumb.visible) { if (this.palm) this.palm[1].visible = false; this.fists[1].scale.setScalar(0.001); continue; }
       const open = this.palm && this.detailOn && this.palms & (i ? 1 : 2); if (this.palm) this.palm[i].visible = !!open; if (open) { this.fists[i].scale.setScalar(0.001); continue; }
       const mine = on & (i ? 1 : 2), c = this.cuffs[i].quaternion; this.fists[i].scale.setScalar(mine ? 0.001 : 1); if (!mine || !H) { c.copy(FIST_CUFF[i]); continue; }
       const gun = this.heldGun; c.copy(this.sh[i].quaternion).multiply(this.el[i].quaternion).multiply(this.ha[i].quaternion).invert().multiply(this.weaponMount.quaternion).multiply(gun.group.quaternion).multiply(gun.pivot.quaternion).multiply(H.Q[i]);
@@ -472,8 +486,9 @@ export class CharacterModel {
     const rdy = this.rdy, W = this.step * Math.PI * 2, breath = Math.sin(this.clock * 1.5), drop = s.land || 0;
 
     // ---- trunk ----
-    let hipsY = 0.955, hipsZ = 0, hipsX = 0, hipsRX = 0, hipsRY = 0, hipsRZ = 0, torsoRX = 0, torsoRY = 0, torsoRZ = 0, headX = 0, headZ = 0;
-    if (s.seat === 'helm' || s.seat === 'crew') { hipsY = 0.41; hipsZ = 0.03; hipsRX = -0.06; torsoRX = -0.2 + 0.03 * breath; const b = s.seat === 'helm' ? -0.12 : 0.1; torsoRY = b; headX = 0.1; if (gun) { const t = lim(s.look || 0, -1.6, 1.6) * rdy; hipsRY = t * 0.3; torsoRY = b * (1 - rdy) + t * 0.45; torsoRX += 0.06 * rdy; } } // sat on the side of a boat, leaning forward a little
+    let hipsY = 0.955, hipsZ = 0, hipsX = 0, hipsRX = 0, hipsRY = 0, hipsRZ = 0, torsoRX = 0, torsoRY = 0, torsoRZ = 0, headX = 0, headY = 0, headZ = 0;
+    if (s.jump) [hipsX, hipsY, hipsZ, hipsRX, hipsRY, hipsRZ, torsoRX, torsoRY, torsoRZ, headX, headY] = s.jump.trunk(); // off the helicopter's bench and under his canopy (jump.js)
+    else if (s.seat === 'helm' || s.seat === 'crew') { hipsY = 0.41; hipsZ = 0.03; hipsRX = -0.06; torsoRX = -0.2 + 0.03 * breath; const b = s.seat === 'helm' ? -0.12 : 0.1; torsoRY = b; headX = 0.1; if (gun) { const t = lim(s.look || 0, -1.6, 1.6) * rdy; hipsRY = t * 0.3; torsoRY = b * (1 - rdy) + t * 0.45; torsoRX += 0.06 * rdy; } } // sat on the side of a boat, leaning forward a little
     else if (s.seat === 'gun') { hipsRX = -0.03; torsoRX = -0.16 + 0.02 * breath; headX = 0.1 + (s.lay || 0) * 0.5; } // stood in the roof hatch, leaning into the gun
     else if (s.seat) { hipsY = 0.43; hipsZ = 0.06; hipsRX = 0; torsoRX = -0.06; headX = 0.05; } // in the pilot's seat
     else if (s.riding) { hipsY = 0.98; hipsZ = 0.17; hipsRX = -0.2; torsoRX = -0.28; headX = 0.02; } // sat on a real-sized bike
@@ -589,7 +604,7 @@ export class CharacterModel {
       hipsRY = to(hipsRY, 0); torsoRY = to(torsoRY, 0); hipsRZ = to(hipsRZ, 0); torsoRZ = to(torsoRZ, 0);
       headX = to(headX, lerp(-0.5 * (1 - rise) + 0.06, 0.08, tread) - (s.pitch || 0) * 0.45);
     } else this.tread = this.heave = 0;
-    const L = (o, p, t) => { o[p] += (t - o[p]) * k; };
+    const kj = s.jump ? s.jump.age < 0.3 ? k : 1 : k, L = (o, p, t) => { o[p] += (t - o[p]) * kj; }; // (what is on a curve already is not smoothed again)
     const hp = this.hips.position, hr = this.hips.rotation, tr = this.torso.rotation;
     L(hp, 'x', hipsX); L(hp, 'y', hipsY); L(hp, 'z', hipsZ); L(hr, 'x', hipsRX); L(hr, 'y', hipsRY); L(hr, 'z', hipsRZ); L(tr, 'x', torsoRX); L(tr, 'y', torsoRY); L(tr, 'z', torsoRZ);
     const inv = _qi.copy(this.hips.quaternion).multiply(this.torso.quaternion).invert(); // turns the body's space into the torso's
@@ -600,9 +615,10 @@ export class CharacterModel {
     else if (!s.use) {
       _qh.setFromEuler(_ey.set((s.drag ? s.pitch * 0.15 - 0.4 : s.pitch * 0.75) - 0.2 * aimed + headX - this.rel * 0.3, look * (0.85 + 0.15 * rdy) + 0.05 * aimed + this.rel * 0.12, headZ - 0.2 * aimed));
       if (daze) _qh.setFromEuler(_ey.set(-0.34 + Math.sin(dc * 1.6) * 0.08, -0.12 + Math.sin(dc * 2.7) * 0.24 + Math.sin(dc * 4.3 + 1) * 0.08, 0.06 + Math.sin(dc * 2.1 + 0.6) * 0.13)); // chin down behind his arm, the head rolling from side to side, as if to shake the ringing out of it
+      if (s.jump) _qh.setFromEuler(_ey.set(headX, headY, 0));
       _q2.copy(inv).multiply(_qh);
       const bent = 2 * Math.acos(Math.min(1, Math.abs(_q2.w))); if (bent > 1.15) _q2.slerp(_q.identity(), 1 - 1.15 / bent); // necks only go so far
-      this.head.quaternion.slerp(_q2, k);
+      this.head.quaternion.slerp(_q2, kj);
     }
 
     // ---- hands ----
@@ -619,7 +635,8 @@ export class CharacterModel {
     this.near = s.walls && !(swim > 0.2) && (gun || mode === 'free') && !A && !vault && !s.drag ? s.walls : null; if (this.near) { this.torso.updateWorldMatrix(true, false); if (!this.near.n && !gun) this.near = null; }
     // hands travel to what they take hold of, and from then on stay on it
     const ka = this.armAge > 0.28 ? 1 : fade(22);
-    if (cuffing) Arrest.hands(this, s.arrest, s.arrest.man ? fade(26) : ka, this.body);
+    if (s.jump) s.jump.arms(this);
+    else if (cuffing) Arrest.hands(this, s.arrest, s.arrest.man ? fade(26) : ka, this.body);
     else if (A) Chores.hands(this, act, inv, fade(13));
     else if (daze) { // the left forearm flung up across his eyes, going with his head; the gun forgotten in the other hand, sagging
       const q = this.head.quaternion;
@@ -701,6 +718,7 @@ export class CharacterModel {
     // ---- legs last, as planted feet depend on where the hips have got to ----
     if (AR && (s.arrest.man ? Math.abs(s.turn || 0) < 0.25 : s.arrest.near > 0.6)) { if (s.ground) for (const i of [0, 1]) this.gy[i] += (lim(s.ground(i ? 0.14 : -0.14, -0.1) / SIZE, -0.45, 0.45) - this.gy[i]) * fade(18); Arrest.legs(this, s.arrest); }
     else if (A) Chores.legs(this, act);
+    else if (s.jump) s.jump.legs(this);
     else if (s.seat === 'helm' || s.seat === 'crew') for (const i of [0, 1]) { const o = i ? 1 : -1, q = s.seat === 'helm' ? -1 : 1, r = s.psi || 0; this.plant(i, q * 0.36 * Math.cos(r) + o * 0.12, 0.03, -0.3 - 0.1 * (o * q < 0 ? 1 : 0) * Math.cos(r) + 0.06 * q * Math.sin(r), 0.15); } // boots inboard, on the deck
     else if (s.seat === 'gun') for (const i of [0, 1]) { const o = i ? 1 : -1; this.plant(i, o * 0.15, 0.03, i ? 0.06 : -0.1, 0); }
     else if (s.seat === 'bench') for (const i of [0, 1]) { const o = i ? 1 : -1; this.plant(i, o * 0.15, -0.1 - i * 0.03, -0.4 - i * 0.05, 0.25); } // over the side, nothing under them
@@ -724,7 +742,7 @@ export class CharacterModel {
     else if (s.grab) { this.plant(0, -0.14, 0, -0.3, 0); this.plant(1, 0.16, 0, 0.2, -0.3); }
     else { if (swim < 1) this.stride(dt, s, low); if (swim > 0) this.swimLegs(s, swim); }
     // quick to follow the planted feet, a moment's ease into a new stance
-    const moving = sp > 0.4 || low, kl = fade(s.prone && this.crawlW > 0.02 ? lerp(14, 240, this.crawlW ** 3) : air || vault || s.prone || s.riding || s.chute ? 14 : swim > 0.5 ? 24 : lerp(16, 48, low ? this.lowT : moving ? 1 : 0.3));
+    const moving = sp > 0.4 || low, kl = s.jump && s.jump.age >= 0.3 ? 1 : fade(s.prone && this.crawlW > 0.02 ? lerp(14, 240, this.crawlW ** 3) : air || vault || s.prone || s.riding || s.chute ? 14 : swim > 0.5 ? 24 : lerp(16, 48, low ? this.lowT : moving ? 1 : 0.3));
     for (const i of [0, 1]) {
       const leg = this.legs[i];
       this.hp[i].quaternion.slerp(leg.q, kl);
