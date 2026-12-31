@@ -163,7 +163,8 @@ export class TacMap {
   size(c) { if (!c._w) { c._w = c.clientWidth; c._h = c.clientHeight; const ui = c === this.mini ? this.g._ui || 1 : 1; c._d = Math.min((devicePixelRatio || 1) * ui, c === this.mini ? 3 : 2); if (c._w) { c.width = Math.round(c._w * c._d); c.height = Math.round(c._h * c._d); } } return c._w > 0; }
   scale() { return Math.min(this.big._w, this.big._h) / SPAN * this.view.k; } // screen pixels to the metre
   hold() { const v = this.view, s = this.scale(), hold = (c, px) => { const m = Math.max(0, SPAN / 2 - px / s / 2); return clamp(c, -m, m); }; v.k = clamp(v.k, 1, ZOOM); v.x = hold(v.x, this.big._w); v.z = hold(v.z, this.big._h); this.moved = true; }
-  open() { this.unask(); this.held = null; this.spent = false; this.big._w = 0; this.size(this.big); const p = this.g.player.pos; this.view.x = p.x; this.view.z = p.z; this.hold(); this.cx = this.big._w / 2; this.cy = this.big._h / 2; this.missions.open(); }
+  open() {
+    this.openedAt = performance.now() / 1000; this.unask(); this.held = null; this.spent = false; this.big._w = 0; this.size(this.big); const p = this.g.player.pos; this.view.x = p.x; this.view.z = p.z; this.hold(); this.cx = this.big._w / 2; this.cy = this.big._h / 2; this.missions.open(); }
   // what is under a point of the screen
   at(px, py) { const s = this.scale(), r = this.big.getBoundingClientRect(); return { x: this.view.x + (px - r.left - r.width / 2) / s, z: this.view.z + (py - r.top - r.height / 2) / s }; }
   pan(dx, dy) { const s = this.scale(); this.view.x -= dx / s; this.view.z -= dy / s; this.hold(); }
@@ -365,9 +366,10 @@ export class TacMap {
   storey(p, me) {
     const d = p.y - me.y; if (!(Math.abs(d) > 1.5)) return 0; const was = (this.storeys ||= new WeakMap()).get(p) || 0, need = 2.4 + 0.05 * Math.hypot(p.x - me.x, p.z - me.z), s = Math.sign(d), on = Math.abs(d) > need - (was === s ? 0.5 : 0) ? s : 0; this.storeys.set(p, on); return on;
   }
-  // the player: a plain arrow, edged so that it shows on snow as well as on the sea
+  // the player: a plain arrow, edged so that it shows on snow as well as on the sea. On the open map it blinks, to be found at once among all the
+  // rest (there from the moment the map opens, 0.6 s on and 0.3 s off); on the minimap it never does
   me(ctx, q, yaw, full, notch) {
-    const k = full ? 0.6 : 0.5; ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(-yaw); ctx.scale(k, k); ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(7.5, 8); ctx.lineTo(0, 3.8); ctx.lineTo(-7.5, 8); ctx.closePath(); ctx.lineJoin = 'round';
+    if (full && (performance.now() / 1000 - (this.openedAt || 0)) % 0.9 > 0.6) return; const k = full ? 0.6 : 0.5; ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(-yaw); ctx.scale(k, k); ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(7.5, 8); ctx.lineTo(0, 3.8); ctx.lineTo(-7.5, 8); ctx.closePath(); ctx.lineJoin = 'round';
     ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = 5; ctx.stroke(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.6; ctx.stroke(); ctx.fillStyle = '#1f86ff'; ctx.fill(); ctx.restore(); notch(q, 7, '#7fc4ff');
   }
 

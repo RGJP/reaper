@@ -90,6 +90,7 @@ const MANUAL = [
     ['see body heat, running engines and lit lamps with thermal'],
     ['see every enemy near you on the minimap, each with a cone that shows where he looks and how far he would make you out. Crouch or lie down and the cones get shorter. Blue-green: calm. Yellow: searching. Red: fighting. Walls are not drawn in'],
     ['mark an enemy on the big map just by aiming at him'],
+    ['find yourself on the big map: your blue arrow blinks'],
     ['fly a drone over a base. Every enemy it sees is marked for you', 'Drone button', 'N'],
     ['bring the drone back. It climbs clear of hills, roofs and trees first, then flies home. You lose its picture as soon as you are shot at or a fight starts near you. Your own mortars and ambushes do not count', 'RECALL', 'N'],
     ['lose the drone by flying it right up to a guard: he hears it and shoots it down. Pull away in time and he does not'],
