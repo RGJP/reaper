@@ -156,7 +156,8 @@ export class Actor {
     let dx = h.ox == null ? -bx : this.pos.x - h.ox, dz = h.oz == null ? -bz : this.pos.z - h.oz; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
     const fromFront = dx * bx + dz * bz > 0; // the round travels towards his back
     let down, hx = dx, hz = dz, P;
-    if (h.cause === 'blast') { down = !fromFront; P = { kick: 2.6, buckle: 0, sag: 0, snap: 1 }; }
+    if (h.cause === 'bite') { down = !fromFront; P = { kick: 1.9, buckle: 0, sag: 0.10, hunch: 0 }; } // (thirty kilos of dog at his throat: k9.js)
+    else if (h.cause === 'blast') { down = !fromFront; P = { kick: 2.6, buckle: 0, sag: 0, snap: 1 }; }
     else if (h.head) { down = !fromFront; P = { kick: 1.3 + R() * 0.4, buckle: 0, sag: 0, snap: R() < 0.5 ? 1 : -1 }; }
     else if (h.limb) { // the leg it hit gives way and he goes down on that side
       const rx = Math.cos(yaw), rz = -Math.sin(yaw), side = h.hx == null ? (R() < 0.5 ? 1 : -1) : Math.sign((h.hx - this.pos.x) * rx + (h.hz - this.pos.z) * rz) || 1;

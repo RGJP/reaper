@@ -298,12 +298,12 @@ export class Soldier extends Actor {
     if (Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw)) > (d < 6 ? 1.7 : 1.05)) return;
     this.eye(_e); if (!this.lineTo(_c.set(victim.pos.x, victim.pos.y + 1.0, victim.pos.z))) return;
     // from the way he fell it can be told roughly where the round came from, no more than that
-    const p = new THREE.Vector3().copy(victim.pos), knife = victim.lastHit && (victim.lastHit.cause === 'knife' || victim.lastHit.cause === 'ko');
+    const p = new THREE.Vector3().copy(victim.pos), knife = victim.lastHit && (victim.lastHit.cause === 'knife' || victim.lastHit.cause === 'ko' || victim.lastHit.cause === 'bite');
     if (killer && killer.isPlayer && !knife) {
       const kx = killer.pos.x - victim.pos.x, kz = killer.pos.z - victim.pos.z, kd = Math.hypot(kx, kz) || 1, r = Math.min(kd, 45), a = Math.atan2(kz, kx) + (this.rng() - 0.5) * (kd < 25 ? 0.3 : 0.9);
       p.x += Math.cos(a) * r; p.z += Math.sin(a) * r; p.y = this.game.world.floorAt(p.x, p.z, killer.pos.y);
     }
-    this.shock = { t: (0.3 + this.rng() * 0.45) * this.prof.react, p, victim, quiet: !!(killer && killer.isPlayer && (knife || killer.suppressed)) };
+    this.shock = { t: (0.3 + this.rng() * 0.45) * this.prof.react, p, victim, quiet: !!(killer && (killer.dog || killer.isPlayer && (knife || killer.suppressed))) };
   }
   lineTo(p) {
     _d.copy(p).sub(_e);
@@ -531,7 +531,7 @@ export class Soldier extends Actor {
     this.sky = null; this.animState.arrest = null; // (shot with his hands up)
     const was = this.alive; super.die(killer, cause); const h = this.lastHit;
     if (was && !this.alive && !this.deck && !this.animState.riding) { const dug = this.game.world.cratered(this.pos.x, this.pos.z), y = this.pos.y - this.game.physics.groundAt(this.pos.x, this.pos.z, this.pos.y + (dug ? 0.6 : 0.3), 0.1); if (y > 0.3 || dug && y < -0.03) this.dropV = 0; } // (the ground gone from under him in the same moment, or thrown up over him)
-    if (was && !this.alive && cause !== 'knife' && cause !== 'ko' && !(h && h.head) && this.rng() < 0.55) this.game.audio.cry(this, this.pos, true);
+    if (was && !this.alive && cause !== 'knife' && cause !== 'ko' && cause !== 'bite' && !(h && h.head) && this.rng() < 0.55) this.game.audio.cry(this, this.pos, true);
   }
   takeDamage(amount, attacker, head = false, origin = null, cause = 'gun') {
     if (head) {

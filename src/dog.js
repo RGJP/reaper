@@ -82,13 +82,14 @@ export class DogModel {
     // ---- his back ---- (bend: 1 gathered, his hind feet reaching forward under him; -1 stretched out)
     const wave = Math.cos(PI2 * (ph - 0.94)); this.bend = run * wave * 0.9 + this.leap * (s.air < 0.5 ? -0.8 : 0.5);
     const breath = Math.sin(t * (angry || v > 2 ? 11 : 6)) * (v > 2 ? 0.4 : 1), bob = trot * -0.011 * Math.cos(PI2 * 2 * (ph - 0.21)) + run * 0.030 * Math.cos(PI2 * (ph - 0.42)) - this.go * (1 - trot - run) * 0.004;
-    const low = this.low * up, crouchY = -0.075 * low - 0.20 * this.lunge * 0.2 - (0.004 + 0.018 * this.run) * this.go * up - 0.012 * run, rock = run * 0.085 * Math.sin(PI2 * (ph - 0.30)) + this.leap * (0.30 - 0.75 * clamp(s.air, 0, 1));
+    const low = this.low * up, crouchY = -0.07 * (this.bite || 0) * (1 - this.leap) -0.075 * low - 0.20 * this.lunge * 0.2 - (0.004 + 0.018 * this.run) * this.go * up - 0.012 * run, rock = run * 0.085 * Math.sin(PI2 * (ph - 0.30)) + this.leap * (0.30 - 0.75 * clamp(s.air, 0, 1));
     // the lie of the land under his fore and hind feet
     const L = this.legs, yaw = this.root.rotation.y, sy = Math.sin(yaw), cy = Math.cos(yaw), at = this.root.position, gnd = (x, z) => (s.ground ? clamp(s.ground(at.x + x * cy + z * sy, at.z - x * sy + z * cy) - at.y, -0.45, 0.45) : 0);
     // sitting: his rump goes down and his chest stays up; lying: all of him goes down
     this.body.position.set(0, crouchY + bob * up, 0); this.body.rotation.set(0, 0, 0); let hy = crouchY + bob;
     const gf = (this.g[2] + this.g[3]) / 2, gh = (this.g[0] + this.g[1]) / 2, slope = Math.atan2(gf - gh, 0.48); this.pitch = damp(this.pitch, slope, 12, dt);
-    const tip = sit * 0.70 + rock + this.pitch * 0.85 - this.lunge * 0.10; // (nose up is positive)
+    this.bite = damp(this.bite || 0, s.bite ? 1 : 0, 9, dt); this.reach = s.nod !== undefined ? damp(this.reach || 0, s.nod, 30, dt) : s.bite ? clamp((this.reach || 0) + clamp(this.mouth(_w).y - s.bite, -0.35, 0.35) * Math.min(0.9, 60 * dt), -0.4, 1.7) : damp(this.reach || 0, 0, 7, dt); // (his neck goes down, or up, until his teeth are where they should be)
+    const tip = (s.rear || 0) - 0.16 * this.bite * (1 - this.leap) + sit * 0.70 + rock + this.pitch * 0.85 - this.lunge * 0.10; // (nose up is positive)
     // turned about a point low down between his shoulders for sitting, about his middle for the rest
     const py = lerp(0.50, 0.44, sit), pz = lerp(0, -0.10, sit); this.body.rotation.x = tip; this.body.position.set(0, py - (py * Math.cos(tip) - pz * Math.sin(tip)) + hy - 0.045 * sit - 0.285 * down + (gf + gh) / 2 * 1, pz - (py * Math.sin(tip) + pz * Math.cos(tip)) - 0.05 * this.lunge + 0.02 * low);
     const lean = clamp(s.turn * v * 0.028, -0.22, 0.22); this.roll = damp(this.roll || 0, lean, 8, dt); this.body.rotation.z = this.roll; const sway = trot * 0.02 * Math.sin(PI2 * ph) + this.go * (1 - trot - run) * 0.05 * Math.sin(PI2 * ph), curl = clamp(s.turn * 0.09, -0.3, 0.3); this.curl = damp(this.curl || 0, curl, 7, dt);
@@ -96,9 +97,9 @@ export class DogModel {
     // ---- neck and head ---- he carries it higher standing than running, and it stays level while his body rocks
     this.lunge = damp(this.lunge, s.lunge || 0, 14, dt); this.barkT += dt; const bk = this.barkT < 0.34 ? Math.sin(Math.PI * Math.min(1, this.barkT / 0.26)) : 0, headDown = 0.12 * trot + 0.62 * run + 0.55 * low + 0.0 * this.go * (1 - trot - run) + 0.22 * this.lunge - 0.10 * sit + 0.12 * down;
     const N = this.neck, look = s.look || [0, 0]; N.yaw = damp(N.yaw, clamp(look[0], -1.35, 1.35), angry ? 10 : 5, dt); N.up = damp(N.up, clamp(look[1], -0.8, 0.7), 6, dt);
-    const lift = -headDown - tip * 0.75 + N.up * 0.35 + 0.05 * trot * Math.cos(PI2 * 2 * ph) - bk * 0.10; B.neck.rotation.set(lift * 0.55, N.yaw * 0.32, 0); B.neck2.rotation.set(lift * 0.45, N.yaw * 0.34, 0); B.head.rotation.set(-0.20 + headDown * 0.80 - tip * 0.10 + N.up * 0.65 + bk * 0.34, N.yaw * 0.40, clamp(N.yaw, -0.6, 0.6) * 0.12);
+    const shk = (s.shake || 0) * Math.sin(t * 27), lift = -this.reach * 0.95 - headDown - tip * 0.75 * (1 - this.bite) + N.up * 0.35 + 0.05 * trot * Math.cos(PI2 * 2 * ph) - bk * 0.10; B.neck.rotation.set(lift * 0.55, N.yaw * 0.32 + shk * 0.16, 0); B.neck2.rotation.set(lift * 0.45, N.yaw * 0.34 + shk * 0.24, shk * 0.12); B.head.rotation.set(-0.20 + headDown * 0.80 - tip * 0.10 + N.up * 0.65 + bk * 0.34, N.yaw * 0.40 + shk * 0.22, clamp(N.yaw, -0.6, 0.6) * 0.12 + shk * 0.30);
     // mouth: panting at rest and running easily, shut when he works, wide for a bark
-    const pant = s.mood === 'easy' ? 0.90 + 0.10 * Math.sin(t * 19) : 0; this.jaw = damp(this.jaw, pant, 5, dt); const shut = 0.34 * (1 - this.jaw) * (1 - bk) - bk * 0.10; B.jaw.rotation.x = shut; const tg = clamp(this.jaw * (1 - bk), 0, 1); B.tongue.scale.set(lerp(0.7, 1, tg), lerp(0.7, 1, tg), lerp(0.12, 1, tg)); B.tongue.rotation.x = -0.05 * Math.sin(t * 19) * tg + 0.22 * (1 - tg);
+    const pant = s.mood === 'easy' ? 0.90 + 0.10 * Math.sin(t * 19) : 0; this.jaw = damp(this.jaw, pant, 5, dt); const shut = s.gape !== undefined && s.gape > 0 ? 0.34 - 0.44 * s.gape : 0.34 * (1 - this.jaw) * (1 - bk) - bk * 0.10; B.jaw.rotation.x = shut; const tg = clamp(this.jaw * (1 - bk), 0, 1); B.tongue.scale.set(lerp(0.7, 1, tg), lerp(0.7, 1, tg), lerp(0.12, 1, tg)); B.tongue.rotation.x = -0.05 * Math.sin(t * 19) * tg + 0.22 * (1 - tg);
     // ears: up and listening; laid back at the gallop and when he barks; a flick now and then
     if ((this.earT -= dt) < -0.16) this.earT = 1.5 + Math.random() * 5; const flick = this.earT < 0 ? Math.sin(-this.earT / 0.16 * Math.PI) : 0; this.ears = damp(this.ears, angry ? 0.55 : 0.75 * run, 8, dt); for (const [n, k] of [['earL', -1], ['earR', 1]]) B[n].rotation.set(this.ears * 0.85, 0, k * (0.10 * this.ears + (k > 0 ? 0.35 * flick : 0)));
     // tail: hangs, streams out behind him as he runs, stands up when he means it, wags when he is pleased; each part a little after the one before
@@ -139,5 +140,7 @@ export class DogModel {
     const r1 = wrap(a1 - l.A.a) - sc, r2 = wrap(a2 - l.B.a) - r1 - sc, r3 = clamp(wrap(mm - r1 - r2 - sc), l.hind ? -1.2 : -1.95, l.hind ? 1.6 : 1.6); const side = Math.atan2(tx - l.toe[0], Math.max(0.2, hy - ty));
     B[l.n[0]].rotation.set(r1, 0, side); B[l.n[1]].rotation.set(wrap(r2), 0, 0); B[l.n[2]].rotation.set(r3, 0, -side * 0.6); const toe = clamp(-(m + mm - m0), -1.5, 1.05); B[l.n[3]].rotation.x = toe * lerp(l.hind ? 0.35 : 0, 1, m > 1 ? 1 : flat); // (flat on the ground; hanging loose in the air)
   }
+  // where his teeth meet, in the world
+  mouth(out) { const r = this.rest.head; this.b.head.updateWorldMatrix(true, false); return out.set(0, 0.688 - r[1], -0.545 - r[2]).applyMatrix4(this.b.head.matrixWorld); }
   drop() { this.root.removeFromParent(); }
 }

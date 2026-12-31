@@ -522,14 +522,14 @@ export class Campaign {
     const g = this.g;
     this.bodies.push(victim); if (this.bodies.length > 24) this.bodies.shift();
     victim.diedAt = g.time; victim.deathPos = victim.pos.clone(); victim.missed = false;
-    if (victim.pos.distanceToSquared(g.camera.position) < 150 * 150 && !victim.deck && !(victim.lastHit && victim.lastHit.cause === 'ko')) { // (knocked out: no blood)
+    if (victim.pos.distanceToSquared(g.camera.position) < 150 * 150 && !victim.deck && !(victim.lastHit && (victim.lastHit.cause === 'ko' || victim.lastHit.cause === 'bite'))) { // (knocked out: no blood)
       const { x, z } = victim.pos, top = victim.pos.y + 0.5, G = (a, b) => g.physics.groundAt(x + a, z + b, top, 0.1), e = 0.45;
       const y = G(0, 0), dx = G(e, 0) - G(-e, 0), dz = G(0, e) - G(0, -e);
       // the slope under him, unless a step or a kerb is in it (then the pool lies flat)
       const n = Math.abs(dx) < 0.5 && Math.abs(dz) < 0.5 ? new THREE.Vector3(-dx, 2 * e, -dz).normalize() : null;
       g.effects.bloodPool(victim.pos, y, n); if (killer && killer.mate) g.effects.poolList[g.effects.poolList.length - 1].seen = true;
     }
-    if (killer && killer.isPlayer) { if (victim.prisoner) this.save.prisoners = (this.save.prisoners || 0) + 1; else this.save.kills++; }
+    if (killer && (killer.isPlayer || killer.dog)) { if (victim.prisoner) this.save.prisoners = (this.save.prisoners || 0) + 1; else this.save.kills++; }
     victim.group.wipedAt = g.time; if (g.bandit) { g.bandit.killed(victim, killer); g.raid.killed(victim, killer); }
     for (const b of this.bases) if (b.commander === victim) { const t = b.tasks.find((x) => x.kind === 'boss'); if (t) this.finish(t); }
     // in a fight, the men nearby shout it out
@@ -539,7 +539,7 @@ export class Campaign {
     if (killer && killer.mate) { victim.found = victim.missed = true; return; } // his kills give nothing away: no body found, no man missed on the radio
     if (victim.group.hot || !killer) return;
     // the thump of someone going down
-    const quiet = g.player.knifeT > 0;
+    const quiet = g.player.knifeT > 0 || !!killer.dog;
     for (const b of g.bots) if (b.alive && b !== victim && !b.shock && g.world.earshot(b.pos, victim.pos) < (quiet ? 3.5 : 8)) b.investigate(victim.pos, 1);
   }
 
