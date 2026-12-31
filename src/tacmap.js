@@ -256,7 +256,7 @@ export class TacMap {
     }
     for (const c of C.camps) { const x = X(c.x), y = Y(c.z), r = full ? 6 : 4.5; if (!seen(x, y)) continue; ctx.fillStyle = CAMP; ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y + r * 0.8); ctx.lineTo(x - r, y + r * 0.8); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#14181a'; ctx.lineWidth = 1; ctx.stroke(); }
 
-    if (full) this.names(ctx, X, Y, s, W, H, seen);
+    if (full) this.names(ctx, X, Y, s, W, H, seen, d);
 
     const bk = g.player.bike;
     if (bk && bk !== g.player.ride && g.player.alive) this.craft(ctx, 'bike', X(bk.pos.x), Y(bk.pos.z), bk.yaw || 0, Math.max(full ? 9.5 : 7.5, 1.1 * s) / 10);
@@ -309,8 +309,8 @@ export class TacMap {
   }
 
   // Every place by its name, in small letters beside its mark: on whichever side covers least of the other names, the marks and the parked vehicles.
-  names(ctx, X, Y, s, W, H, seen) {
-    const g = this.g, C = g.campaign, big = clamp(6.9 + (this.view.k - 1) * 1.3, 6.9, 9.5), T = big + 0.6, marks = [], put = []; this.wide ||= new Map();
+  names(ctx, X, Y, s, W, H, seen, d) { // (d: the screen's own pixels to one of these: under eleven of them no letter is clear, which is what an ordinary monitor would get)
+    const g = this.g, C = g.campaign, big = Math.max(clamp(6.9 + (this.view.k - 1) * 1.3, 6.9, 9.5), 11 / d), T = big + 0.6, marks = [], put = []; this.wide ||= new Map();
     ctx.font = `bold ${big}px Arial, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
     const over = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
     const sites = g.world.pois.map((p) => ({ p, x: X(p.x), y: Y(p.z), r: p.type === 'base' || p.cp ? 8 : p.type === 'camp' || C.camps.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < 30) ? 6 : 2.5, rank: p.cp ? 0 : p.type === 'base' ? 1 : 2 })).filter((q) => seen(q.x, q.y, 120)).sort((a, b) => a.rank - b.rank);

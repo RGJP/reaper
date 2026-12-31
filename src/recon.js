@@ -270,7 +270,7 @@ export class Recon {
     const dr = this.drone;
     if (!dr.on) return;
     if (this.g.world.below(dr.pos) || this.g.physics.raycast(dr.pos, UP, 30, (c) => c.kind === 'tree')) { dr.on = false; dr.phase = 'stow'; dr.t = 0; this.camMix = 0; this.fade = 1; this.use = null; return; } // (with a roof over it, no flight home over the tops of things: a blink of black and he has it in his hand)
-    dr.on = false; dr.phase = 'return'; dr.t = 0; dr.home = false; dr.homeT = 0; dr.abort = false; dr.land = false; dr.way = null; dr.high = false;
+    dr.on = false; dr.phase = 'return'; dr.t = 0; dr.home = false; dr.homeT = 0; dr.abort = false; dr.land = false; dr.way = null; dr.high = false; dr.roof = null;
   }
   // The way home from where it hangs: how high it has to be at every STRIDE metres from the hand to clear the ground, the roofs and the treetops
   // that lie from there on, a few metres to either side as well. way[i]: from i strides out all the way in.
@@ -392,6 +392,7 @@ export class Recon {
         dr.t += dt;
         const hx = hand.x - dr.pos.x, hz = hand.z - dr.pos.z, h = Math.hypot(hx, hz), d = dr.pos.distanceTo(hand);
         if (dr.land && h > 1.4) dr.land = false; // the operator stepped off: line up over him again
+        if (dr.high && h < 4 && dr.pos.y > hand.y + 1 && (dr.roof ??= !!g.physics.raycast(_f.copy(hand), UP, 25, (c) => c.kind === 'tree'))) { dr.phase = 'stow'; dr.t = 0; this.camMix = 0; this.fade = 1; } // (he stands under a roof: not down through it, but a blink of black and he has it)
         if (!dr.land) {
           if (!dr.way && Math.hypot(dr.vel.x, dr.vel.z) < 1.5) dr.way = this.wayHome(hand); // it stops, takes its bearings, goes up to clear all that is on the way, and only then heads home
           const over = dr.way ? dr.way[Math.min(dr.way.length - 1, Math.ceil(h / STRIDE))] : -1e9; if (dr.way && dr.pos.y > over - 0.6) dr.high = true;

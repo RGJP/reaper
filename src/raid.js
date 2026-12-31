@@ -20,7 +20,7 @@ const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3
 class Raider extends Bandit {
   constructor(game, i, crew) { super(game, i); this.crew = crew; this.deadly = 2.5; this.pace = 5.6; } // (they came to do harm: more of their rounds tell than of those at the wall)
   put(q) {
-    this.post = { x: q.x, y: q.y, z: q.z, yaw: q.yaw, role: 'raid' }; this.orders = { type: 'post' }; this.pos.set(q.x, q.y, q.z); this.lastPos.copy(this.pos); this.vel.set(0, 0, 0); this.yaw = this.yaw0 = this.bodyYaw = q.yaw; this.yawV = 0;
+    this.post = { x: q.x, y: q.y, z: q.z, yaw: q.yaw, role: 'raid' }; this.orders = { type: 'post' }; this.pos.set(q.x, q.y, q.z); this.lastPos.copy(this.pos); this.vel.set(0, 0, 0); this.yaw = this.yaw0 = q.yaw; this.bodyYaw = undefined; /* (his body goes where he turns: set, it would stay as it is) */ this.yawV = 0;
     this.state = 'combat'; this.foe = this.spot = this.path = this.slide = this.cover = null; this.on = true; this.sat = this.round = false; this.onGround = true; this.stuckT = this.detourT = this.stepT = this.repathT = this.fireCd = this.aimT = this.reloadT = this.burst = this.jams = this.lookT = 0; this.leanF = this.leanR = 0; this.foeT = R() * 0.4; this.weapon.mag = 30; this.shiftT = this.pushT = this.lostT = 0; this.goal = this.via = null; this.from = q;
   }
   fight(dt) { const was = this.shotAt; super.fight(dt); if (this.shotAt !== was) this.crew.din(this); }
