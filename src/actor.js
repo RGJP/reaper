@@ -9,6 +9,7 @@ import { nearWalls } from './nearwalls.js';
 import { createItemModel } from './weapons.js';
 
 export const GRAV = 20;
+const _nod = new THREE.Quaternion(), _ear = new THREE.Vector3(1, 0, 0);
 
 export class Actor {
   constructor(game, opts) {
@@ -243,11 +244,17 @@ export class Actor {
     s.walls = this.alive && s.mode === 'ground' && !s.riding && !this.prone && (this.isPlayer || this.close) && !this.unseen ? nearWalls(this) : null;
     // well off and out of the picture (and too far to throw a shadow into it: main.js unseen), a man need not be posed; he
     // is caught up with in one go as he comes back into it
+    if (this.nodded) { m.head.quaternion.copy(this.nodRest); this.nodded = false; }
     if (this.unseen) this.stale = true; else {
       if (this.stale) { this.stale = false; this.poseT = 0; m.update(0.2, s); m.update(0.2, s); }
       // on a phone, limbs move at 60 a second close by; at half of it further off, at a third where he is twenty pixels tall or behind one's back, and in full through anything that magnifies: where he is stays smooth
       const c = this.game.camera.position, d2 = this.isPlayer ? 0 : (this.pos.x - c.x) ** 2 + (this.pos.z - c.z) ** 2, k = !PHONE || this.isPlayer || !this.alive || this.script && !this.bandit || this.grab || dt > 0.03 ? 1 : this.out ? 3 : d2 < 35 * 35 || this.game.player.ads || this.game.scope.active || this.game.camera.fov < 40 ? 1 : d2 < 90 * 90 ? 2 : 3;
       this.poseT = (this.poseT || 0) + dt; this.poseN = (this.poseN ?? Math.floor(Math.random() * 6)) + 1; if (this.poseN % k === 0) { m.update(this.poseT, s); this.poseT = 0; }
+    }
+    // his head thrown down or back, to flip his goggles (nods.js): on top of whatever pose he is in, as far as a neck goes; less with his cheek on the stock, and up when crawling
+    if (this.nod && this.alive) {
+      const q = m.head.quaternion, x = 2 * Math.asin(lim(q.x, -1, 1)), n = this.nod, room = n < 0 ? (0.85 + x) / 0.56 : (0.8 - x) / 0.42;
+      (this.nodRest ||= new THREE.Quaternion()).copy(q); this.nodded = true; q.multiply(_nod.setFromAxisAngle(_ear, n * lim(room, 0.25, 1) * (1 - 0.5 * (s.ready || 0))));
     }
     if (!this.alive) {
       this.deadT += dt;

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { makeCanopy, wind } from './canopy.js';
 import { Actor, GRAV } from './actor.js';
 import { DIVER_OUTFIT, PLAYER_OUTFIT } from './character.js';
-import { NODS_FLIP, buildNods, poseNods } from './nods.js';
+import { buildNods, flipNods, poseNods } from './nods.js';
 import { reloadSounds } from './guns.js';
 import { C4S } from './charges.js';
 import { WEAPONS, HEALS, CALIBRES, fireWeapon, itemName, RARITY, itemRarity, GRENADES } from './weapons.js';
@@ -130,10 +130,10 @@ export class Player extends Actor {
     const g = this.game;
     if (!this.alive && this.nodWant) { this.nodWant = 0; this.nodNext = null; if (g.optic && g.optic !== 'off') g.setOptic('off'); }
     if (this.nodWant && g.optic === 'off' && !this.nodNext) this.nodWant = 0; // switched off from elsewhere
-    this.nodT = this.nodWant ? Math.min(1, this.nodT + dt / NODS_FLIP) : Math.max(0, this.nodT - dt / NODS_FLIP);
+    const was = this.nodT, e = flipNods(this, this.nodWant ? 1 : 0, dt);
+    if (was > 0 && this.nodT === 0 && this.nodAge !== null) g.audio.click(); // caught by the mount, up
     if (this.nodNext && this.nodT >= 1) { g.setOptic(this.nodNext); this.nodNext = null; g.audio.click(); } // locked down: the tubes come on
-    const e = this.nodT * this.nodT * (3 - 2 * this.nodT);
-    poseNods(this.model, this.nods, e, this.under, Math.sin(Math.PI * this.nodT) * 0.08); // (a little overshoot as they snap; clear of the diver's mask)
+    poseNods(this.model, this.nods, e, this.under);
   }
   // Arrive on the island: standard kit, full health.
   deploy(x, z, y, yaw) {

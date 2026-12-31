@@ -9,7 +9,11 @@ import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeom
 import { dress } from './surface.js';
 import { NODS_AT } from './operator.js';
 
-export const NODS_FLIP = 0.32; // seconds, up or down
+// He keeps both hands on his rifle and throws them down, or back up, with his head: it draws back a little the other way, snaps over and
+// stops dead, and the goggles, left behind at first, swing on by their own weight till they lock. When each of these is, in seconds:
+const T = { snap: 0.1, swing: 0.16, stop: 0.21, lock: 0.28, back: 0.3, end: 0.6 };
+const NOD = [{ wind: -0.09, far: 0.42 }, { wind: 0.1, far: -0.56 }]; // how far the head goes, up and down (radians)
+const FLIP = 0.32; // seconds, where there is no such nod
 const PIN = [0, -0.007, -0.026]; // the arm's pin in the foot, from the middle of the mount's face
 const ARM = [0, -0.0135, -0.029]; // from there to the goggles' pin, when they are down
 const LONG = 1.145; // (drawn 104 mm long)
@@ -113,8 +117,26 @@ export function buildNods() {
   root.add(kit.foot.clone(), a); a.position.set(...PIN); a.add(kit.arm.clone(), g); g.position.set(...ARM); for (const m of hung) { m.position.y = -DROP; g.add(m); }
   root.userData = { a, g }; return root;
 }
-// e: how far down they are (0 to 1), `over` a little past it as they snap into place; under: clear of a diving mask
-export function poseNods(model, nods, e, under, over = 0) {
+const sm = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+function nodAt(t, way, from) {
+  const { wind, far } = NOD[way];
+  if (t < 0) return from; if (t < T.snap) return from + (wind - from) * sm(t / T.snap);
+  if (t < T.stop) return wind + (far - wind) * ((t - T.snap) / (T.stop - T.snap)) ** 1.6;
+  return far * (1 - sm((t - T.back) / (T.end - T.back))) * (t < T.back ? 1 - 0.09 * Math.sin(Math.PI * (t - T.stop) / (T.back - T.stop)) : 1);
+}
+// One man's goggles, for this moment: o.nodT goes to `want` (1 down, 0 up), o.nod is how far his head is thrown (Actor.updateModel puts it on).
+// wait: how much later than asked he starts. Gives how far down they hang.
+export function flipNods(o, want, dt, wait = 0) {
+  if (o.nodTo !== want) { o.nodAge = o.nodTo !== undefined && o.nodT !== want && o.alive ? -wait : null; o.nodFrom = o.nod || 0; o.nodTo = want; }
+  if (!o.alive) o.nodAge = null;
+  if (o.nodAge === null) { o.nodT = want ? Math.min(1, o.nodT + dt / FLIP) : Math.max(0, o.nodT - dt / FLIP); o.nod = Math.abs(o.nod || 0) < 0.002 ? 0 : o.nod * Math.exp(-12 * dt); } else {
+    const t = o.nodAge += dt, u = Math.min(1, Math.max(0, (t - T.swing) / (T.lock - T.swing)));
+    o.nodT = want ? Math.max(o.nodT, u) : Math.min(o.nodT, 1 - u); o.nod = nodAt(t, want, o.nodFrom); if (t >= T.end) o.nodAge = null;
+  }
+  return want ? o.nodT ** 1.8 : 1 - (1 - o.nodT) ** 1.8; // (faster and faster, into the stop)
+}
+// e: how far down they are (0 to 1); under: clear of a diving mask
+export function poseNods(model, nods, e, under) {
   const { a, g } = nods.userData, at = model.look.sh ? NODS_AT.now : NODS_AT.old; nods.position.set(at[0], at[1], at[2] - (under ? 0.018 * e : 0));
-  a.rotation.x = ARM_UP * (1 - e); g.rotation.x = UP * (1 - e) - over - a.rotation.x;
+  a.rotation.x = ARM_UP * (1 - e); g.rotation.x = UP * (1 - e) - a.rotation.x;
 }
