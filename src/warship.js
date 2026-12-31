@@ -1,6 +1,6 @@
 // CGV Shrike (shrike.js says where everything lies, shipkit.js what it is made of): the ship that feeds the island's garrison and keeps its
 // waters. She lies at anchor with an engine open, half her crew ashore. Two ladders go up her stern. Inside: the hangar, a stores bay, three
-// decks of cabins off one passage joined by one stairwell, the operations deck, the bridge; and right aft of the bulkhead she breaks at, the
+// decks of three rooms each, joined by one stairwell, the bridge; and right aft of the bulkhead she breaks at, the
 // engine room. Three charges there, on one clock, and she goes down in two halves, all of her, into forty-five metres of water.
 import * as THREE from 'three';
 import * as P from './props.js';
@@ -14,19 +14,18 @@ import { bakeGeometry, vertexMat } from './merge.js';
 import { hullGroup, motorGroup } from './boat.js';
 import { mulberry32, clamp, smoothstep } from './util.js';
 import { buzz } from './haptics.js';
-import { AT, BACK, BEAM, BOW, BREAK, BRIDGE, CLEAR, DECKS, ENGINE, FRONT, HANGAR, HATCH, HOLD, HOLDWAY, HOUSE, IN, KEEL, LADDERS, LANE, LOBBY, LOWER, MAIN, OPS, PORT, RISE, ROOF, SEA, SECOND, STAIRS, STERN, WALK, aboard, indoors, wide } from './shrike.js';
+import { AT, BACK, BEAM, BOW, BREAK, BRIDGE, CLEAR, DECKS, ENGINE, FRONT, HANGAR, HATCH, HOLD, HOLDWAY, HOUSE, IN, KEEL, LADDERS, LANE, LOBBY, LOWER, MAIN, OPENING, ASIDE, OPS, RISE, ROOF, SEA, SECOND, STAIRS, STERN, WALK, aboard, indoors, wide } from './shrike.js';
 
 const { C } = S, { COL } = P, N = Math.PI, X = AT.x, Z = AT.z, T = 0.06, V = (x, y, z) => new THREE.Vector3(x, y, z), at3 = (x, y, z) => V(X + x, y, Z + z);
 export const FUSE = 45; // seconds, for all three charges together
 const LETHAL = 26, HURT = 70; // metres from her side
 const TINT = { plain: [1.2, 1.24, 1.28], warm: [1.25, 1.15, 1.0], ops: [0.62, 0.72, 0.9], eng: [1.35, 1.27, 1.08] };
-const mids = PORT.slice(0, 4).map((z, i) => (z + PORT[i + 1]) / 2);
-// the cabins of a deck: name, x0, x1, z0, z1, where their door is: the side it is on (as in interiors.js) and its middle along that wall
-const CABINS = [...[0, 1, 2, 3].map((i) => [`p${i + 1}`, -IN, -LANE, PORT[i], PORT[i + 1], 1, mids[i]]), ['s1', LANE, IN, FRONT, STAIRS[2], 3, (FRONT + STAIRS[2]) / 2], ['s2', STAIRS[1], IN, STAIRS[2], STAIRS[3], 0, (STAIRS[1] + IN) / 2], ['s3', LANE, IN, STAIRS[3], BACK, 3, (STAIRS[3] + BACK) / 2]];
-const USE = [ // what each is, and what the plate on its door says
-  { p1: ['shberth', 'CREW BERTHING 1'], p2: ['shberth', 'CREW BERTHING 2'], p3: ['shsick', 'SICK BAY'], p4: ['shgalley', 'GALLEY'], s1: ['shmag', 'MAGAZINE'], s2: ['shlaundry', 'LAUNDRY'], s3: ['shmess', 'MESS DECK'] },
-  { p1: ['sharms', 'ARMOURY'], p2: ['shward', 'WARDROOM'], p3: ['shoffice', "SHIP'S OFFICE"], p4: ['shdamage', 'DAMAGE CONTROL'], s1: ['shcabin', 'OFFICERS'], s2: ['shheads', 'HEADS'], s3: ['shwork', 'WORKSHOP'] },
-  { p1: ['shcaptain', 'COMMANDING OFFICER'], p2: ['shbrief', 'BRIEFING ROOM'], p3: ['shcabin', 'OFFICERS 2'], p4: ['shstore', 'ELECTRONICS'], s1: ['shcomms', 'COMMUNICATIONS'], s2: ['shracks', 'ELECTRONICS'], s3: ['shcic', 'OPERATIONS ROOM'] },
+// the rooms of a deck, forward, middle, aft: x0, x1, z0, z1; what each is on every deck, and what the plates over the ways into it say
+const ROOMS = { fore: [-IN, IN, FRONT, STAIRS[2]], waist: [-IN, LANE, STAIRS[2], STAIRS[3]], aft: [-IN, IN, STAIRS[3], BACK] };
+const USE = [
+  { fore: ['shmag', 'MAGAZINE'], waist: ['shdamage', 'DAMAGE CONTROL'], aft: ['shmess', 'MESS DECK'] },
+  { fore: ['shberth', 'CREW BERTHING'], waist: ['shsick', 'SICK BAY'], aft: ['sharms', 'ARMOURY'] },
+  { fore: ['shcomms', 'COMMUNICATIONS'], waist: ['shbrief', 'BRIEFING ROOM'], aft: ['shcic', 'OPERATIONS ROOM'] },
 ];
 const LINO = [C.lino, C.lino1, C.lino2b];
 
@@ -91,8 +90,8 @@ export function buildWarship(k) {
     run(a, b);
   };
   // the watertight door in it: side is the way its leaf hangs folded back, hand along which way of the wall
-  const DW = 1.2, DH = 2.15, door = (along, at, m, F, side, hand, { t = 0.12, w = DW, leaf = true, swing = 0 } = {}) => {
-    const yaw = along === 'z' ? side * N / 2 : side > 0 ? 0 : N, x = along === 'z' ? at : m, z = along === 'z' ? m : at; stand(S.hatchDoor(w, DH, t, hand, leaf, swing), x, z, yaw, F); if (!leaf) return;
+  const DW = 1.2, DH = 2.15, door = (along, at, m, F, side, hand, { t = 0.12, w = DW, h = DH, leaf = true, swing = 0 } = {}) => {
+    const yaw = along === 'z' ? side * N / 2 : side > 0 ? 0 : N, x = along === 'z' ? at : m, z = along === 'z' ? m : at; stand(S.hatchDoor(w, h, t, hand, leaf, swing), x, z, yaw, F); if (!leaf) return;
     const out = (a, b) => [x + a * Math.cos(yaw) + b * Math.sin(yaw), z - a * Math.sin(yaw) + b * Math.cos(yaw)], n = swing ? 4 : 1; for (let i = 0; i < n; i++) { const p2 = (k) => { const d = 0.1 + (w + 0.06) * k; return out(hand * (w / 2 + 0.12 + d * Math.cos(swing)), t / 2 + 0.05 + d * Math.sin(swing)); }, a = p2(i / n), b = p2((i + 1) / n), e = 0.06; hard(Math.min(a[0], b[0]) - e, Math.max(a[0], b[0]) + e, F, F + DH, Math.min(a[1], b[1]) - e, Math.max(a[1], b[1]) + e); }
   };
   // the sign for the stairs: a plate on the wall looking the way yaw says, or hung from the deckhead across the passage to be read from both ends
@@ -115,33 +114,40 @@ export function buildWarship(k) {
   };
   const rail = (g, x0, z0, x1, z1, y, c = C.yel) => { K.rail(g, [x0, z0], [x1, z1], y, 1.08, c); bar(Math.min(x0, x1) - 0.04, Math.max(x0, x1) + 0.04, y - 0.1, y + 1.1, Math.min(z0, z1) - 0.04, Math.max(z0, z1) + 0.04); };
 
-  // ---- the three decks of cabins ----
+  // ---- the three decks of rooms ----
   [SECOND, MAIN, OPS].forEach((F, i) => {
-    const Top = F + CLEAR, lino = LINO[i], ops = i === 2, tint = ops ? TINT.ops : TINT.plain, inner = PORT.slice(1, 4);
-    for (const [n, x0, x1, z0, z1, rot, m] of CABINS) {
-      const [use, name] = USE[i][n], w = rot & 1 ? z1 - z0 : x1 - x0, d = rot & 1 ? x1 - x0 : z1 - z0, dark = use === 'shcic' || use === 'shcomms'; plates(x0, x1, z0, z1, F, lino, CLEAR, dark ? C.ceilD : C.ceil);
-      W.interiors.add({ x: X + (x0 + x1) / 2, z: Z + (z0 + z1) / 2, y: F - 0.2, rot }, w + 0.38, d + 0.38, CLEAR - 0.03, DW, [], use); room(n, i, x0, x1, z0, z1, F, CLEAR, dark ? TINT.ops : use === 'shward' || use === 'shcaptain' || use === 'shmess' ? TINT.warm : TINT.plain);
-      { const g = grp(), port = x1 < 0, out = port ? x0 + 0.34 : x1 - 0.34, y = F + CLEAR; for (let z = z0 + 0.9; z < z1 - 0.4; z += 1.85) { R.beam(g, C.beam, 'x', x1 - x0 - 0.1, (x0 + x1) / 2, y - 0.07, z, 0.1, 0.14); for (const [e, s] of [[x0 + T, 1], [x1 - T, -1]]) { const h = s > 0 === port ? 0.62 : 0.34, q = P.side(g, C.beam, [[0, 0], [0.34, 0], [0.3, -0.06], [0.07, -h], [0, -h]], 0.022, 0); q.rotation.y = s * N / 2; q.position.set(e, y - 0.1, z); } }
-        // a trunk of fresh air along the passage side, its joints and its grille; by the door the switch, and its conduit
-        { const dx = port ? x1 - 0.42 : x0 + 0.42; P.box(g, C.ceilH, 0.34, 0.2, z1 - z0 - 0.14, dx, y - 0.25, (z0 + z1) / 2); for (let z = z0 + 0.5; z < z1 - 0.2; z += 1.5) P.box(g, C.beam, 0.38, 0.24, 0.045, dx, y - 0.25, z); P.box(g, C.black, 0.24, 0.03, 0.5, dx, y - 0.355, (z0 + z1) / 2 + 0.3); for (let k = 0; k < 5; k++) P.box(g, C.beam, 0.24, 0.045, 0.02, dx, y - 0.355, (z0 + z1) / 2 + 0.1 + k * 0.1); if (rot & 1) { const e = port ? x1 - T : x0 + T, s = port ? -1 : 1; P.box(g, C.gun, 0.06, 0.17, 0.11, e + s * 0.03, F + 1.35, m + 0.86); P.box(g, C.black, 0.02, 0.05, 0.03, e + s * 0.068, F + 1.36, m + 0.86); R.rod(g, C.steel, 0.012, [e + s * 0.02, F + 1.43, m + 0.86], [e + s * 0.02, y, m + 0.86], 5); } } const run = (c, r, x, h) => R.rod(g, c, r, [x, y - h, z0 + 0.06], [x, y - h, z1 - 0.06], 8); run(C.lag, 0.085, out, 0.25); run([C.pipeB, C.pipeR, C.pipeG][(i + (z0 & 3)) % 3], 0.045, out + (port ? 0.2 : -0.2), 0.21); P.box(g, C.steel, 0.26, 0.04, z1 - z0 - 0.1, out + (port ? 0.46 : -0.46), y - 0.19, (z0 + z1) / 2); P.box(g, '#26282a', 0.2, 0.04, z1 - z0 - 0.12, out + (port ? 0.46 : -0.46), y - 0.155, (z0 + z1) / 2); stand(g, 0, 0, 0, 0); }
-      if (rot === 1) { door('z', -LANE, m, F, 1, 1); sign(name, 0.72, -LANE + T + 0.012, F + 2.42, m, N / 2); } else if (rot === 3) { door('z', LANE, m, F, -1, n === 's1' ? 1 : -1); sign(name, 0.72, LANE - T - 0.012, F + 2.42, m, -N / 2); } else { door('x', sz1, m, F, 1, -1); sign(name, 0.72, m, F + 2.42, sz1 + T + 0.012, 0); W.interiors.clear(X + m - 1.4, Z + sz1 + 0.5, 0.8, F); }
+    const Top = F + CLEAR, lino = LINO[i], ops = i === 2, tint = ops ? TINT.ops : TINT.plain;
+    for (const [n, [x0, x1, z0, z1]] of Object.entries(ROOMS)) {
+      const [use] = USE[i][n], w = x1 - x0, d = z1 - z0, dark = use === 'shcic' || use === 'shcomms', mid = n === 'waist', mag = use === 'shmag', deck = mag ? C.deck3 : lino, cz = (z0 + z1) / 2;
+      // its deck, with the way through down the middle in a darker coat between two edges (cut into it, not laid over it), and its deckhead
+      for (const [a, b, c] of [[x0, -1.34, deck], [-1.34, -1.24, mag ? C.line : C.edge], [-1.24, 1.24, mag ? C.plate : C.edge2], [1.24, 1.34, mag ? C.line : C.edge], [1.34, x1, deck]]) plates(a, b, z0, z1, F, c, CLEAR, null); plates(x0, x1, z0, z1, F, null, CLEAR, dark ? C.ceilD : C.ceil);
+      W.interiors.add({ x: X + (x0 + x1) / 2, z: Z + cz, y: F - 0.2, rot: use === 'shcic' ? 2 : 0 }, w + 0.38, d + 0.38, CLEAR - 0.03, DW, [], use); room(n, i, x0, x1, z0, z1, F, CLEAR, dark ? TINT.ops : use === 'shmess' || use === 'shberth' ? TINT.warm : TINT.plain);
+      // her frames under the deckhead, on their brackets down either side; two deep girders fore and aft, on a pillar each
+      { const g = grp(), y = Top; for (let z = z0 + 0.75; z < z1 - 0.35; z += 2.0) { R.beam(g, C.beam, 'x', w - 0.1, (x0 + x1) / 2, y - 0.07, z, 0.1, 0.14); for (const s of mid ? [-1] : [-1, 1]) { P.box(g, C.frame, 0.1, CLEAR, 0.12, s * (IN - 0.05), F + CLEAR / 2, z); const q = P.side(g, C.beam, [[0, 0], [0.5, 0], [0.42, -0.07], [0.07, -0.6], [0, -0.6]], 0.022, 0); q.rotation.y = -s * N / 2; q.position.set(s * (IN - 0.1), y - 0.1, z); } }
+        for (const s of [-1, 1]) if (!mid || s < 0) R.beam(g, C.beam, 'z', d - 0.12, s * 3.5, y - 0.19, cz, 0.16, 0.3);
+        // the trunk that brings fresh air, its joints and its louvres; a tray of cables; the mains
+        const run = (c, r, x, h) => R.rod(g, c, r, [x, y - h, z0 + 0.06], [x, y - h, z1 - 0.06], 10), tray = (x, wide) => { P.box(g, C.steel, wide, 0.04, d - 0.12, x, y - 0.3, cz); for (let k = 0; k < 4; k++) P.box(g, ['#1d1f20', '#3a3d3a', '#5d4a38'][k % 3], 0.05, 0.045, d - 0.14, x - wide * 0.34 + k * wide * 0.22, y - 0.258, cz); for (let z = z0 + 0.9; z < z1; z += 2.6) for (const e of [-0.46, 0.46]) R.rod(g, C.steel, 0.01, [x + wide * e, y - 0.3, z], [x + wide * e, y, z], 4); };
+        const duct = (x) => { P.box(g, C.ceilH, 0.62, 0.34, d - 0.12, x, y - 0.33, cz); for (let z = z0 + 0.6; z < z1 - 0.2; z += 1.7) P.box(g, C.beam, 0.66, 0.38, 0.05, x, y - 0.33, z); for (let z = z0 + 1.45; z < z1 - 0.6; z += 3.4) { P.box(g, C.black, 0.4, 0.02, 0.6, x, y - 0.505, z); for (let k = 0; k < 4; k++) P.box(g, C.beam, 0.4, 0.03, 0.025, x, y - 0.512, z - 0.21 + k * 0.14); } };
+        duct(-4.7); tray(-2.4, 0.44); run(C.lag, 0.1, -9.9, 0.3); run([C.pipeB, C.pipeR, C.pipeG][i], 0.055, -9.55, 0.26); if (!mid) { duct(4.7); tray(2.6, 0.3); run(C.pipeR, 0.07, 9.9, 0.3); run(C.pipeB, 0.05, 9.6, 0.26); run(C.pipeG, 0.045, 9.42, 0.26); for (const z of [z0 + 2.2]) R.valve(g, 9.9, y - 0.3, z, 'z', 0.1, C.pipeR); }
+        if (!mid) for (const s of [-1, 1]) { P.cyl(g, C.frame, 0.12, 0.12, CLEAR - 0.34, s * 3.5, F + (CLEAR - 0.34) / 2, cz, 0, 0, 0, 16); P.box(g, C.frame, 0.44, 0.03, 0.44, s * 3.5, F + 0.015, cz); P.box(g, C.frame, 0.36, 0.05, 0.36, s * 3.5, y - 0.36, cz); for (const h of mag ? [0.9, 1.1, 1.3] : [1.0]) P.cyl(g, mag ? C.yel : C.low, 0.125, 0.125, mag ? 0.1 : 2.0, s * 3.5, F + h, cz, 0, 0, 0, 16); pole(s * 3.5, cz, 0.14, F, Top); }
+        stand(g, 0, 0, 0, 0); }
+      // its lamps, six to a hall and three in the middle, low between the frames
+      for (const x of mid ? [-8.2, -4.9, -0.2] : [-7.3, 0, 7.3]) for (const z of mid ? [cz] : [z0 + d * 0.25, z0 + d * 0.75]) tube(x, z, Top, 1, 0.5);
     }
-    // bulkheads: across to port and to starboard, along the passage, the lining of her sides, the two at the ends
-    for (const z of inner) wall('x', z, -IN, -LANE - T, F); wall('x', sz0, LANE + T, IN, F, [], { joins: [sx1] }); wall('x', sz1, LANE + T, IN, F, [[(sx1 + IN) / 2, DW, DH]], { joins: [sx1] }); wall('z', sx1, sz0 + T, sz1 - T, F);
-    wall('z', -LANE, FRONT, BACK, F, mids.map((m) => [m, DW, DH]), { joins: inner }); wall('z', LANE, FRONT, BACK, F, [[(FRONT + sz0) / 2, DW, DH], [sz1 - 0.8, DW, DH], [(sz1 + BACK) / 2, DW, DH]], { joins: [sz0, sz1] });
-    for (const s of [-1, 1]) wall('z', s * (IN + T), FRONT, BACK, F, [], { joins: s < 0 ? inner : [sz0, sz1] });
-    wall('x', FRONT - T, -IN, IN, F, i === 1 ? [[0, DW, DH]] : [], { joins: [-LANE, LANE] }); wall('x', (BACK + ez0) / 2, -IN, IN, F, ops ? [] : [[0, DW, DH]], { joins: [-LANE, LANE], lo: 0.3, hi: ops ? 0.26 : 0.3 }); if (!ops) { door('x', (BACK + ez0) / 2, 0, F, 1, -1, { t: 0.6 }); for (const [a, b] of [[BACK - 0.012, 8.1], [8.1, ez0 + 0.012]]) block(C.plate, -0.6, 0.6, F - 0.06, F + 0.012, a, b, false); }
-    door('z', LANE, sz1 - 0.8, F, -1, 1, { leaf: false }); { const k = i ? 'both' : 'up'; way(k, 1.24, LANE - T - 0.014, F + 2.62, sz1 - 0.8, -N / 2); way(k, 0.8, 1.16, F + 2.64, sz1 + 0.45, 0, Top - 0.2); }
-    // the passage: its deck and deckhead, frames round it, pipes and cable trays under the deckhead, a rail to hold, hoses, plates, lamps
-    plates(-LANE, LANE, FRONT, BACK, F, null); block(lino, -LANE + 0.34, LANE - 0.34, F - 0.3, F, FRONT, BACK, false); for (const s of [-1, 1]) block(C.edge, s < 0 ? -LANE : LANE - 0.34, s < 0 ? -LANE + 0.34 : LANE, F - 0.3, F, FRONT, BACK, false); room('pass', i, -LANE, LANE, FRONT, BACK, F, CLEAR, tint); for (const z of [-19.6, -13, -8.4, -1.2, 6.2]) tube(0, z, Top, 1);
-    { const g = grp(); for (const z of [FRONT + 0.2, -14.2, -7.6, -0.9, 6.9]) { for (const s of [-1, 1]) P.box(g, C.frame, 0.13, CLEAR, 0.1, s * (LANE - 0.12), F + CLEAR / 2, z); P.box(g, C.frame, LANE * 2 - 0.12, 0.13, 0.1, 0, Top - 0.065, z); }
-      const l = BACK - FRONT - 0.2, mz = (FRONT + BACK) / 2; P.box(g, C.steel, 0.42, 0.05, l, -1.05, Top - 0.3, mz); for (let j = 0; j < 7; j++) P.box(g, ['#1d1f20', '#3a3d3a', '#5d4a38'][j % 3], 0.045, 0.045, l, -1.22 + j * 0.056, Top - 0.25, mz); for (let z = FRONT + 0.8; z < BACK; z += 2.2) for (const s of [-1.27, -0.83]) R.rod(g, C.steel, 0.01, [s, Top - 0.3, z], [s, Top, z], 4);
-      for (const [x, r, c] of [[0.82, 0.06, C.pipeB], [1.0, 0.045, C.pipeR], [1.16, 0.055, C.lag], [1.34, 0.075, C.pipeG]]) { R.rod(g, c, r, [x, Top - 0.24, FRONT + 0.1], [x, Top - 0.24, BACK - 0.1], 8); for (let z = FRONT + 1.6; z < BACK; z += 3.3) P.box(g, C.steel, r * 2 + 0.04, 0.03, 0.05, x, Top - 0.24 + r, z); } for (const z of [-15.4, 3.2]) R.valve(g, 1.34, Top - 0.24, z, 'z', 0.09, C.pipeG);
-      M.hose(g, LANE - T - 0.02, F, -12.9 + 0.35, -N / 2); M.talkBack(g, -LANE + T + 0.01, F, -13.2, N / 2); M.talkBack(g, LANE - T - 0.01, F, 5.6, -N / 2);
-      // a rail to hold on to when she rolls, along both sides between the doors; an extinguisher in its clip
-      for (const [s, a, b] of [[-1, -17.4, -13.6], [-1, -10.0, -6.5], [-1, -2.6, 1.7], [-1, 4.9, 6.6], [1, -21.5, -17.7], [1, -14.4, -13.2], [1, -11.9, -7.0], [1, -4.9, -0.9], [1, 2.4, 5.2]]) { const x = s * (LANE - T - 0.075); R.rod(g, C.rail, 0.021, [x, F + 1.12, a], [x, F + 1.12, b], 8, false); const n = Math.max(1, Math.round((b - a) / 1.2)); for (let j = 0; j <= n; j++) R.rod(g, C.rail, 0.012, [x, F + 1.12, a + 0.05 + (b - a - 0.1) * j / n], [s * (LANE - T), F + 1.12, a + 0.05 + (b - a - 0.1) * j / n], 5); }
-      { const x = -LANE + T + 0.1, z = -6.1; P.cyl(g, C.red, 0.075, 0.075, 0.46, x, F + 0.95, z, 0, 0, 0, 14); K.add(g, new THREE.SphereGeometry(0.075, 14, 5, 0, N * 2, 0, N / 2), C.red, x, F + 1.18, z); P.box(g, C.black, 0.05, 0.05, 0.12, x, F + 1.27, z); P.box(g, C.steel, 0.17, 0.03, 0.17, x - 0.02, F + 1.02, z); R.rod(g, C.black, 0.012, [x, F + 1.26, z + 0.05], [x + 0.02, F + 0.85, z + 0.1], 5); } stand(g, 0, 0, 0, 0); }
-    sign(['2 DECK', 'MAIN DECK', '01 DECK'][i], 0.9, LANE - T - 0.012, F + 1.72, -3.2, -N / 2); if (i === 0) { sign('MAIN ENGINE ROOM', 1.1, 0, F + 2.5, BACK - 0.012, N); sign('HEARING PROTECTION', 0.8, 1.15, F + 1.6, BACK - 0.012, N); } if (i === 1) { sign('HANGAR', 0.9, 0, F + 2.5, BACK - 0.012, N); sign('TO FORECASTLE', 0.9, 0, F + 2.5, FRONT + 0.012, 0); }
+    // bulkheads: the two across her, each with its wide way through and its door to port; the stairwell's; the lining of her sides; the two at the ends
+    const [om, ow, oh] = OPENING, [am, aw, ah] = ASIDE; for (const [z, name, over, s] of [[sz0, 'waist', 'fore', 1], [sz1, 'waist', 'aft', -1]]) { wall('x', z, -IN, IN, F, [[om, ow, oh], [am, aw, ah]], { joins: [LANE, sx1] }); door('x', z, om, F, 1, 1, { w: ow, h: oh, leaf: false }); door('x', z, am, F, 1, -1, { h: ah });
+      for (const x of [om, am]) { sign(USE[i][over][1], 0.8, x, F + oh + 0.27, z + s * (T + 0.012), s > 0 ? 0 : N); sign(USE[i][name][1], 0.8, x, F + oh + 0.27, z - s * (T + 0.012), s > 0 ? N : 0); } }
+    wall('z', LANE, sz0 + T, sz1 - T, F, [[sz1 - 0.8, DW, DH]]); wall('z', sx1, sz0 + T, sz1 - T, F); hard(sx1, IN, F, Top, sz0, sz1);
+    for (const s of [-1, 1]) wall('z', s * (IN + T), FRONT, BACK, F, [], { joins: [sz0, sz1] });
+    wall('x', FRONT - T, -IN, IN, F, i === 1 ? [[0, DW, DH]] : [], { joins: [-LANE, LANE] }); wall('x', (BACK + ez0) / 2, -IN, IN, F, ops ? [] : [[0, DW, DH]], { lo: 0.3, hi: ops ? 0.26 : 0.3 }); if (!ops) { door('x', (BACK + ez0) / 2, 0, F, 1, -1, { t: 0.6 }); for (const [a, b] of [[BACK - 0.012, 8.1], [8.1, ez0 + 0.012]]) block(C.plate, -0.6, 0.6, F - 0.06, F + 0.012, a, b, false); }
+    // where the stairs are, to be read from anywhere on the deck: over their door, and hung before the wide way on either side of the middle room
+    door('z', LANE, sz1 - 0.8, F, -1, 1, { leaf: false }); { const k = i ? 'both' : 'up'; way(k, 1.24, LANE - T - 0.014, F + 2.62, sz1 - 0.8, -N / 2); way(k, 0.8, 1.7, F + 2.6, sz1 + 0.7, 0, Top - 0.2); way(k, 0.8, 1.7, F + 2.6, sz0 - 0.7, 0, Top - 0.2); }
+    { const g = grp(); M.hose(g, LANE - T - 0.02, F, sz0 + 1.3, -N / 2); M.talkBack(g, LANE - T - 0.01, F, sz1 - 1.9, -N / 2); M.talkBack(g, 1.35, F, sz1 + T + 0.01, 0); M.hose(g, 2.6, F, sz1 + T + 0.02, 0); M.talkBack(g, 1.35, F, sz0 - T - 0.01, N); M.hose(g, 2.6, F, sz0 - T - 0.02, N);
+      // the mouth of the trunk her engines breathe through, behind its louvres
+      for (const [z, s] of [[sz0 - T, -1], [sz1 + T, 1]]) { P.box(g, C.frame, 2.5, 1.5, 0.05, 7.9, F + 2.05, z + s * 0.025); P.box(g, C.black, 2.3, 1.3, 0.02, 7.9, F + 2.05, z + s * 0.055); for (let k = 0; k < 8; k++) P.box(g, C.steel, 2.3, 0.1, 0.02, 7.9, F + 1.49 + k * 0.16, z + s * 0.075, s * -0.6); }
+      stand(g, 0, 0, 0, 0); for (const z of [sz0 - 0.5, sz1 + 0.5]) W.interiors.clear(X + 2.2, Z + z, 0.7, F); W.interiors.clear(X + LANE - 0.6, Z + sz0 + 1.3, 0.6, F); W.interiors.clear(X + LANE - 0.9, Z + sz1 - 0.8, 1.0, F); }
+    sign(['2 DECK', 'MAIN DECK', '01 DECK'][i], 0.9, LANE - T - 0.012, F + 1.72, sz1 - 2.7, -N / 2); if (i === 0) { sign('TO ENGINE ROOM', 1.1, 0, F + 2.5, BACK - 0.012, N); sign('HEARING PROTECTION', 0.8, 1.15, F + 1.6, BACK - 0.012, N); for (const x of [-3.4, 3.4]) sign('NO SMOKING', 1.2, x, F + 2.5, FRONT + 0.012, 0); } if (i === 1) { sign('HANGAR', 0.9, 0, F + 2.5, BACK - 0.012, N); sign('TO FORECASTLE', 0.9, 0, F + 2.5, FRONT + 0.012, 0); }
+    if (i === 0) magazine(F); if (i === 1) sickBay(F);
     // the stairwell: a landing by the door on every deck, one between decks, two flights
     plates(sx0, sx1, SOUTH, sz1, F, C.plate, CLEAR, C.ceil); if (!i) block(C.plate, sx0, sx1, F - 0.3, F, sz0, SOUTH, false);
     room('stair', i, sx0, sx1, sz0, sz1, F, RISE - 0.75, tint, { over: F - 0.75 }); tube((sx0 + sx1) / 2, sz1 - 0.35, Top, 0);
@@ -150,6 +156,17 @@ export function buildWarship(k) {
     { const run = SOUTH - NORTH, mid = F + RISE / 2, c = (sx0 + sx1) / 2; stairs(sx0 + T, c - 0.05, SOUTH, run, F, RISE / 2, 11, 0, [], true); stairs(c + 0.05, sx1 - T, NORTH, run, mid, RISE / 2, 11, 1, [], true); block(C.plate, sx0 + T, sx1 - T, mid - 0.18, mid, sz0 + T, NORTH, true); { const g = grp(); P.box(g, C.yel, sx1 - sx0 - 2 * T, 0.03, 0.06, c, mid, NORTH - 0.03); for (const [z, y0, y1] of [[SOUTH, F, F + RISE - 0.3], [NORTH, mid, F + RISE + (i < 2 ? RISE / 2 - 0.18 : 0)]]) P.box(g, C.frame, 0.16, y1 - y0, 0.07, c, (y0 + y1) / 2, z); stand(g, 0, 0, 0, 0); }
       block(C.wall, c - 0.05, c + 0.05, F, F + RISE, NORTH, SOUTH); if (!i) { block(C.wall, c - 0.05, c + 0.05, F, mid - 0.18, sz0 + T, NORTH); hard(sx0, c - 0.05, F, mid - 0.2, sz0, NORTH); for (let j = 0; j < 5; j++) hard(sx0, c - 0.05, F, F + RISE / 2 * (1 - (j + 1) / 6) - 0.1, NORTH + run * j / 6, NORTH + run * (j + 1) / 6); /* (what is shut in under it: no higher than its treads) */ place(R.firePoint(), 4.6, sz0 + 0.32, 1, 1.35, 0.45, 0, F); } sign(['MAIN DECK', '01 DECK', '02 DECK'][i], 0.8, c, mid + 1.7, sz0 + T + 0.012, 0); }
   });
+  // over the shells a hoist on its rail, that carries them across to the lift up to the gun; in it one on its way
+  function magazine(F) {
+    const g = grp(), y = F + CLEAR - 0.62, z = -20.6; R.beam(g, C.yel, 'x', 19.6, 0, y, z, 0.14, 0.22); for (let x = -9; x <= 9; x += 3) R.rod(g, C.steel, 0.02, [x, y + 0.1, z], [x, F + CLEAR, z], 6); S.hoist(g, 1.9, y - 0.06, z, F + 1.55); const q = grp(); P.cyl(q, '#4b5046', 0.1, 0.1, 0.72, 0, 0, 0, 0, 0, N / 2, 16); P.cyl(q, '#a08240', 0.105, 0.105, 0.3, -0.5, 0, 0, 0, 0, N / 2, 16); P.cyl(q, C.dark, 0.1, 0.02, 0.28, 0.5, 0, 0, 0, 0, -N / 2, 16); q.position.set(1.9, F + 1.42, z); g.add(q); stand(g, 0, 0, 0, 0);
+    const l = grp(); P.box(l, C.gun, 1.5, 2.3, 0.7, 0, 1.15, 0); P.box(l, C.black, 0.9, 1.0, 0.02, 0, 1.35, 0.356); for (let k = 0; k < 8; k++) P.box(l, k % 2 ? C.black : C.yel, 0.1125, 0.08, 0.03, -0.394 + k * 0.1125, 0.8, 0.36); P.box(l, C.steel, 1.0, 0.05, 0.3, 0, 0.74, 0.45); P.box(l, C.gun, 0.2, 0.3, 0.1, 0.62, 1.4, 0.38); P.cyl(l, C.pipeR, 0.03, 0.03, 0.04, 0.62, 1.46, 0.44, N / 2, 0, 0, 10); P.box(l, C.gun, 1.1, CLEAR - 2.3, 0.5, 0, 2.3 + (CLEAR - 2.3) / 2, 0); place(l, 0, FRONT + 0.4, 1.5, 2.3, 0.7, 0, F);
+    W.interiors.clear(X, Z - 20.4, 1.2, F); loot(5.9, -13.0, F); W.chestSpots.push({ pos: at3(-9.6, F, -12.4), rot: N / 2, sure: true });
+  }
+  // beds along her side with a curtain between each two, what stands by them
+  function sickBay(F) {
+    const g = grp(), Zs = [-10.45, -8.2, -5.95]; Zs.forEach((z, k) => { M.bed(g, -9.4, F, z, N / 2, k === 1 ? 'used' : ''); hard(-10.5, -8.35, F, F + 0.72, z - 0.45, z + 0.45); if (k < 2) { const q = grp(); M.curtain(q, 0, 0, -1.0, 1.0); q.rotation.y = N / 2; q.scale.y = CLEAR / 4.15; q.position.set(-9.35, F, z + 1.12); g.add(q); } }); M.monitor(g, -10.2, F, -7.45, N / 2); M.drip(g, -10.2, F, -9.75); stand(g, 0, 0, 0, 0);
+    W.interiors.clear(X - 9.4, Z - 8.2, 1.2, F); for (const z of [-10.3, -6.1]) W.interiors.clear(X - 9.4, Z + z, 1.1, F); loot(-4.0, -7.6, F);
+  }
   // the way out to the foredeck
   plates(-LANE, LANE, -29.55, FRONT, MAIN, LINO[1]); room('pass', 1.5, -LANE, LANE, -29.55, FRONT, MAIN, CLEAR, TINT.plain, { deep: false, open: [{ ...at3(0, MAIN + 1.1, -29.6), area: 2.4, dir: 2 }] }); for (const s of [-1, 1]) wall('z', s * LANE, -29.55, FRONT - 2 * T, MAIN); wall('x', -29.65, -LANE, LANE, MAIN, [[0, DW, DH]], { lo: 0.1, hi: 0.1 }); door('x', -29.65, 0, MAIN, 1, 1, { t: 0.2, leaf: false }); door('x', FRONT - T, 0, MAIN, -1, -1, { swing: 0.92 }); tube(0, -26, MAIN + CLEAR, 1);
   { const g = grp(); for (const s of [-1, 1]) P.side(g, C.pale, [[-31.02, MAIN], [-29.9, MAIN + 2.24], [-29.7, MAIN + 2.24], [-29.7, MAIN]], 0.26, 0, s * 0.74); P.box(g, C.pale, 1.74, 0.1, 0.3, 0, MAIN + 2.24, -29.86); outside(() => stand(g, 0, 0, 0, 0)); hard(-1.7, -0.62, MAIN, MAIN + 2.3, -31, -29.7); hard(0.62, 1.7, MAIN, MAIN + 2.3, -31, -29.7); hard(-1.7, 1.7, MAIN + 2.2, OPS, -30.6, -29.55);
@@ -303,13 +320,16 @@ export function buildWarship(k) {
     }
   }
 
-  // ---------------- who is aboard: fourteen, the rest of her people ashore while she cannot sail ----------------
+  // ---------------- who is aboard: twenty, the rest of her people ashore while she cannot sail ----------------
   function crew() {
     // (nobody has either ladder's head in view until he has been stirred: a container stands before each)
     post(-3.4, 41.8, look(1, -0.4), 'guard', MAIN); post(1.6, 21.6, look(0.2, 1), 'guard', MAIN, 0.7); post(5.2, 20.4, look(-0.2, 1), 'perch', ROOF, 0.6); post(-4.6, -35.6, look(-0.4, -1), 'guard', MAIN, 0.8);
-    post(0.9, 1.2, look(1, 0.3), 'guard', OPS, 0.4); post(5.0, 4.6, look(1, -1), 'guard', OPS, 0.6); post(4.6, -18.0, look(1, -0.2), 'guard', OPS, 0.5);
-    post(3.4, -14.6, look(-0.6, -1), 'guard', BRIDGE, 0.8); post(-0.6, -9.6, look(0.1, 1), 'guard', MAIN, 0.3); post(-5.0, 4.0, look(1, 0), 'guard', SECOND, 0.5); post(4.4, -0.6, look(-1, 0.3), 'guard', SECOND, 0.6);
-    post(-9.2, 24.8, look(1, -0.3), 'guard', SECOND, 0.7); post(6.4, 25.4, look(-0.8, -1), 'guard', LOWER, 0.8);
+    // operations room, briefing room, communications; two on the bridge; armoury, armoury, berths; mess, mess, damage control, magazine
+    post(-0.2, 3.2, look(1, 0.6), 'guard', OPS, 0.5); post(8.2, -1.2, look(-1, 0.6), 'guard', OPS, 0.6); post(-6.9, -7.0, look(1, 0), 'guard', OPS, 0.5); post(2.5, -18.6, look(1, -0.5), 'guard', OPS, 0.5);
+    post(3.4, -14.6, look(-0.6, -1), 'guard', BRIDGE, 0.8); post(-5.4, -18.4, look(0.2, -1), 'guard', BRIDGE, 0.7);
+    post(-2.2, 5.4, look(-1, -0.4), 'guard', MAIN, 0.5); post(6.9, -0.9, look(0.4, 1), 'guard', MAIN, 0.6); post(-3.2, -13.0, look(0.5, -1), 'guard', MAIN, 0.6);
+    post(-3.6, 5.6, look(-0.6, -1), 'guard', SECOND, 0.5); post(5.0, 3.0, look(-1, -0.4), 'guard', SECOND, 0.6); post(-2.2, -13.6, look(0.5, -1), 'guard', SECOND, 0.6);
+    post(-9.2, 24.8, look(1, -0.3), 'guard', SECOND, 0.7); post(6.4, 25.4, look(-0.8, -1), 'guard', LOWER, 0.8); post(-5.2, 50.6, look(1, -0.6), 'guard', SECOND, 0.7);
     base.loops.push([[-1.2, 28.6], [-7.6, 30], [-7.4, 48.6], [-1.6, 51.6], [1.4, 45], [4.2, 38.6], [1.0, 30.8]].map(([x, z]) => ({ x: X + x, z: Z + z, y: MAIN })));
     base.sirenAt = [X + 7.4 - p.x, Z + 25.6 - p.z]; base.boat = null;
   }
@@ -320,7 +340,7 @@ export function buildWarship(k) {
   { const x = 6.6, z = FRONT + 0.75; stand(P.console3(), x, z, 0, OPS); hard(x - 0.9, x + 0.9, OPS, OPS + 1.1, z - 0.4, z + 0.4); W.interiors.clear(X + x, Z + z + 0.6, 1.9, OPS); base.tasks.push({ kind: 'hack', label: 'Copy the sailing orders', pos: at3(x, OPS, z + 0.75), reach: 2.3, done: false, screen: { x: X + x, y: OPS, z: Z + z, yaw: 0 } }); }
   base.tasks.push(W.ship.task);
   // (one over the other, from the top down, and the bridge over all of the forward ones: rooms.js goes by that)
-  rooms.sort((a, b) => (a.n < b.n ? -1 : a.n > b.n ? 1 : (a.i === 1.5 ? 9 : a.n === 'eng' ? -a.i : a.i) < (b.i === 1.5 ? 9 : b.n === 'eng' ? -b.i : b.i) ? 1 : -1)); { const lid = rooms.find((h) => h.bridge); rooms.forEach((h, i) => { if (h !== lid && h.minZ < lid.maxZ - 1 && (i === 0 || rooms[i - 1].n !== h.n)) h.up = lid; }); }
+  rooms.sort((a, b) => (a.n < b.n ? -1 : a.n > b.n ? 1 : (a.i === 1.5 ? 9 : a.n === 'eng' ? -a.i : a.i) < (b.i === 1.5 ? 9 : b.n === 'eng' ? -b.i : b.i) ? 1 : -1)); { const lid = rooms.find((h) => h.bridge); rooms.find((h) => h.n === 'waist').up = rooms.find((h) => h.n === 'stair' && h.i === 3); rooms.forEach((h, i) => { if (h !== lid && h.minZ < lid.maxZ - 1 && (i === 0 || rooms[i - 1].n !== h.n)) h.up = lid; }); }
   return rooms;
 }
 

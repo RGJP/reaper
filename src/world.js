@@ -669,6 +669,8 @@ export class World {
   }
   // is a man there out of the picture, in a room of hers that is not looked into (or he out of doors, and nothing of that to be seen)?
   hid(p) { if (!this.seen) return false; if (!SK.near(p, 3)) return this.inside; const x = p.x - SK.AT.x, z = p.z - SK.AT.z; for (const [a, b] of [[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7]]) { const n = SK.cellAt(x + a, p.y + 1, z + b); if (n >= 0 && this.seen[n]) return false; } return true; }
+  // is he down in her where no sun comes, so that his shadow need not be worked out?
+  dimAt(p) { if (!this.ship || this.ship.down || !SK.near(p, 0)) return false; const n = SK.cellAt(p.x - SK.AT.x, p.y + 1, p.z - SK.AT.z); return n > 0 && !SK.kept(n); }
   // (what keeps the sun out stays in the scene for its shadow's sake: skyline.js leaves it out of the picture itself)
   nookOn(c) { return this.ship.down ? SK.kept(c.nook) : !this.seen || !!this.seen[c.nook] || SK.sunlit(c.nook); }
   nookOut(c) { return !!this.seen && !this.seen[c.nook]; }

@@ -986,7 +986,8 @@ class Game {
   // is posed, placed or looked through for drawing. hide(true) before a frame is drawn, hide(false) after.
   unseen() {
     const c = this.camera, F = this._uf || (this._uf = new THREE.Frustum()), S = this._us || (this._us = new THREE.Sphere(new THREE.Vector3(), 8)); c.updateMatrixWorld(); F.setFromProjectionMatrix((this._um || (this._um = new THREE.Matrix4())).multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
-    const look = (b) => { const d = b.pos.distanceToSquared(c.position); S.center.copy(b.pos); S.center.y += 1; b.out = !F.intersectsSphere(S); b.unseen = b.alive && b.model.root.visible && d > 52 * 52 && (b.out || b.behind > 0.3) || b.alive && !(b.pos.x < 0 ? this.world.labSeen : this.world.deepSeen) && this.world.below(b.pos) || this.world.hid(b.pos); return d; }; // (behind: for how long hidden by a hill or a wall, with room to spare: skyline.js)
+    const cast = (b, dim) => { b.dim = b.model.dim = dim; const skin = b.model.skin; b.model.root.traverse((o) => { if (o !== skin && (dim ? o.castShadow : o.userData.dimmed)) { o.castShadow = !dim; o.userData.dimmed = dim; } }); if (skin) skin.castShadow = !dim && b.model.detailOn !== false; };
+    const look = (b) => { const d = b.pos.distanceToSquared(c.position), dim = this.world.dimAt(b.pos); if (dim !== !!b.dim) cast(b, dim); S.center.copy(b.pos); S.center.y += 1; b.out = !F.intersectsSphere(S); b.unseen = b.alive && b.model.root.visible && d > 52 * 52 && (b.out || b.behind > 0.3) || b.alive && !(b.pos.x < 0 ? this.world.labSeen : this.world.deepSeen) && this.world.below(b.pos) || this.world.hid(b.pos); return d; }; // (behind: for how long hidden by a hill or a wall, with room to spare: skyline.js)
     for (const m of this.allies) if (m.on) look(m); // (the friendly ones as well)
     for (const b of this.bots) {
       if (b.alive) b.diedAt = 0; else if (!b.diedAt) b.diedAt = this.time || 0.01;

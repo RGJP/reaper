@@ -127,7 +127,7 @@ export class Skyline {
   // What need not be drawn in this frame.
   pick() {
     const g = this.g, put = this.put, all = g.scope.active, inside = g.world.inside; /* (inside: within the ship, with nothing out of doors in the picture) */ WHOLE.setFromProjectionMatrix(_v.multiplyMatrices(g.camera.projectionMatrix, g.camera.matrixWorldInverse));
-    { const o = OUT, a = o[1] - o[0], b = o[3] - o[2]; if (g.world.seen && !inside && a > 0.02 && b > 0.02 && a * b < 3.8) _v.premultiply(_c.set(2 / a, 0, 0, -(o[0] + o[1]) / a, 0, 2 / b, 0, -(o[2] + o[3]) / b, 0, 0, 1, 0, 0, 0, 0, 1)); } // (from inside the ship: no more of it than the doorways and windows show)
+    let slit = false; { const o = OUT, a = Math.max(0.02, o[1] - o[0]), b = Math.max(0.02, o[3] - o[2]); if (g.world.seen && !inside && a > 0 && b > 0 && a * b < 3.8 && (slit = true)) _v.premultiply(_c.set(2 / a, 0, 0, -(o[0] + o[1]) / a, 0, 2 / b, 0, -(o[2] + o[3]) / b, 0, 0, 1, 0, 0, 0, 0, 1)); } // (from inside the ship: no more of it than the doorways and windows show)
     F.setFromProjectionMatrix(_v);
     for (const c of g.world.about) {
       if (!c.on || !c.obj.visible) continue; if (c.nook ? g.world.nookOut(c) : inside) { put.push(c.obj); continue; } const b = c.box || (c.box = this.box(c.obj));
@@ -135,7 +135,7 @@ export class Skyline {
     }
     // the far land, lump by lump (horizon.js)
     const land = g.world.horizon; land.eye = this.eye;
-    for (const B of [land.mesh, land.treeMesh]) for (const L of B.userData.lumps) if (B.getVisibleAt(L.at)) { const b = L.box; L.hid = F.intersectsBox(b) && this.covers(L, b, 0.3); }
+    for (const B of [land.mesh, land.treeMesh]) for (const L of B.userData.lumps) if (B.getVisibleAt(L.at)) { const b = L.box; L.hid = F.intersectsBox(b) ? this.covers(L, b, 0.3) : slit && !all; } // (slit: he looks out by a door of the ship, and the land to either side of it does not show)
     // the sea, slice by slice (world.js): one run of them, leaving out the widest gap
     const haze = g.world.haze || 420;
     for (const m of g.world.sea) {

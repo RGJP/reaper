@@ -109,7 +109,7 @@ export class CharacterModel {
   setDetail(on) {
     if (on === this.detailOn) return;
     this.detailOn = on;
-    this.skin.geometry = on ? this.look.full : this.look.core; this.skin.castShadow = on;
+    this.skin.geometry = on ? this.look.full : this.look.core; this.skin.castShadow = on && !this.dim; // (dim: he is where no sun comes, main.js)
   }
 
   // Bend leg i (0 left, 1 right) so the ball of its foot rests at a point in body space.
