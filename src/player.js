@@ -3,10 +3,9 @@ import { cutWords } from './wirecut.js';
 import { buzz } from './haptics.js'; import { WRAP } from './healanim.js';
 import * as THREE from 'three';
 import { makeCanopy, wind } from './canopy.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Actor, GRAV } from './actor.js';
 import { DIVER_OUTFIT, PLAYER_OUTFIT } from './character.js';
-import { seatNods } from './operator.js';
+import { NODS_FLIP, buildNods, poseNods } from './nods.js';
 import { reloadSounds } from './guns.js';
 import { C4S } from './charges.js';
 import { WEAPONS, HEALS, CALIBRES, fireWeapon, itemName, RARITY, itemRarity, GRENADES } from './weapons.js';
@@ -16,7 +15,6 @@ import { TOUCH } from './touch.js';
 import { angleWrap, clamp, damp, dampAngle, lerp, smoothstep } from './util.js';
 import { SWIM, afloat, canDive, checkSwim, clearFlat, endSwim, moveDive, moveSwim, startDive, surge } from './swim.js';
 import { Motorbike, BIKE_COOLDOWN, placeRider } from './vehicle.js';
-import { dress } from './surface.js';
 import { BOX, HideBox } from './box.js';
 import { Arrest } from './arrest.js';
 import { DropShip, SHIP } from './ship.js';
@@ -65,33 +63,6 @@ const JUMP = 5.4;
 const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3(), _t = new THREE.Vector3(); const _wp = new THREE.Vector3(), _qs = new THREE.Quaternion();
 const UP = new THREE.Vector3(0, 1, 0), _ro = new THREE.Vector3(), _rd = new THREE.Vector3();
 
-
-// Dual-tube night vision on the helmet's front shroud: a mount, a hinged arm and the binocular housing with
-// its two tubes. Built in the head bone's frame (the head pivot at the origin, -z forward); the group's
-// origin is the hinge, so turning it about x flips the tubes up off the eyes (NODS_UP) or down onto them (0).
-export const NODS_UP = 1.75, NODS_FLIP = 0.32; // radians, seconds
-export function buildNods() {
-  const hinge = new THREE.Group(); hinge.position.set(0, 0.292, -0.152);
-  const body = new THREE.MeshStandardMaterial({ color: '#232526', roughness: 0.62, metalness: 0.25 });
-  const rub = new THREE.MeshStandardMaterial({ color: '#141515', roughness: 0.95 });
-  const glass = new THREE.MeshStandardMaterial({ color: '#0d2a22', roughness: 0.08, metalness: 0.9, emissive: '#06140f' });
-  dress(body, 'paint', { tile: 0.25 }); dress(rub, 'rubber', { tile: 0.12 });
-  const by = new Map(), add = (geo, mat, x, y, z, rx = 0) => { if (!by.has(mat)) by.set(mat, []); by.get(mat).push(geo.rotateX(rx).translate(x, y, z)); }; // (one mesh to a material)
-  add(new THREE.BoxGeometry(0.04, 0.03, 0.022), body, 0, -0.004, -0.004); // the mount on the shroud
-  add(new THREE.BoxGeometry(0.022, 0.07, 0.014), body, 0, -0.045, -0.014); // the arm down
-  add(new THREE.BoxGeometry(0.078, 0.03, 0.05), body, 0, -0.085, -0.02); // bridge housing, battery and controls
-  add(new THREE.CylinderGeometry(0.006, 0.006, 0.012, 10), body, 0.03, -0.067, -0.03); // the switch
-  for (const s of [-1, 1]) {
-    const x = s * 0.032;
-    add(new THREE.CylinderGeometry(0.0175, 0.0185, 0.078, 16), body, x, -0.093, -0.012, Math.PI / 2);
-    add(new THREE.CylinderGeometry(0.02, 0.0185, 0.014, 16), rub, x, -0.093, 0.032, Math.PI / 2); // eyecup
-    add(new THREE.CylinderGeometry(0.0195, 0.0195, 0.016, 16), rub, x, -0.093, -0.048, Math.PI / 2); // focus ring
-    add(new THREE.CircleGeometry(0.015, 16), glass, x, -0.093, -0.0565, Math.PI); // objective lens
-  }
-  for (const [mat, l] of by) { const m = new THREE.Mesh(mergeGeometries(l), mat); m.castShadow = true; hinge.add(m); }
-  hinge.rotation.x = NODS_UP;
-  return hinge;
-}
 
 const _tip = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1);
 export class Player extends Actor {
@@ -162,8 +133,7 @@ export class Player extends Actor {
     this.nodT = this.nodWant ? Math.min(1, this.nodT + dt / NODS_FLIP) : Math.max(0, this.nodT - dt / NODS_FLIP);
     if (this.nodNext && this.nodT >= 1) { g.setOptic(this.nodNext); this.nodNext = null; g.audio.click(); } // locked down: the tubes come on
     const e = this.nodT * this.nodT * (3 - 2 * this.nodT);
-    this.nods.rotation.x = NODS_UP * (1 - e) - Math.sin(Math.PI * this.nodT) * 0.08; // a little overshoot as it snaps
-    seatNods(this.model, this.nods, e, this.under); // (clear of the diver's mask)
+    poseNods(this.model, this.nods, e, this.under, Math.sin(Math.PI * this.nodT) * 0.08); // (a little overshoot as they snap; clear of the diver's mask)
   }
   // Arrive on the island: standard kit, full health.
   deploy(x, z, y, yaw) {

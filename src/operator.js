@@ -82,5 +82,5 @@ export function operatorLook(o) {
   const g = build(m, K[2], more); b = { full: g, core: g, mat: m.mat, binds: BINDS, sh: SHOULDERS, gloves: K[1], lens: kind === 'operator' ? clear(m) : null }; looks.set(kind, b); return b;
 }
 let glass = null; function clear(m) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(m.lens, 3)); g.setIndex(new THREE.BufferAttribute(m.lensIx, 1)); g.computeVertexNormals(); g.translate(0, -1.588, 0); glass ||= new THREE.MeshLambertMaterial({ color: '#dfe6ea', transparent: true, opacity: 0.06, depthWrite: false }); return { geo: g, mat: glass }; }
-// where the night glasses hang on a head (e: how far down they are)
-export function seatNods(model, nods, e, under) { if (model.look.sh) nods.position.set(0, 0.217, -0.122 - (under ? 0.052 : 0.034) * e); else nods.position.z = -0.152 - (under ? 0.026 * e : 0); }
+// the middle of the face of the mount for night vision on the helmet's brow, from the head's pivot: these men's helmet, and the old ones' (nods.js)
+export const NODS_AT = { now: [0, 0.219, -0.1165], old: [0, 0.29, -0.148] };

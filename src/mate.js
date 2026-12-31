@@ -11,14 +11,14 @@ import { inBerth, inTunnel } from './harbour.js';
 import * as THREE from 'three';
 import { Actor } from './actor.js';
 import { Soldier } from './soldier.js';
-import { Player, buildNods, LADDER, NODS_UP } from './player.js';
+import { Player, LADDER } from './player.js';
 import { WEAPONS, fireWeapon, rounds } from './weapons.js';
 import { placeRider, sit } from './vehicle.js';
 import { seeThrough } from './physics.js';
 import { angleWrap, clamp, damp, dampAngle } from './util.js';
 import { Ambush } from './ambush.js';
 import { HideBox } from './box.js';
-import { seatNods } from './operator.js';
+import { buildNods, poseNods } from './nods.js';
 import { canDive, checkSwim, endSwim, moveDive, startDive, SWIM } from './swim.js';
 
 export const MATE = 'REAPER 2';
@@ -621,7 +621,7 @@ export class Mate extends Actor {
     const rl = this.reloadT > 0 ? clamp(1 - this.reloadT / WEAPONS[GUN].reload, 0, 1) : -1; s.reloading = rl >= 0;
     if (this.gun) { this.gun.pose(rl, g.time - this.shotAt, true); this.gun.setSuppressed(true); this.gun.takeDrop(); }
     // his own goggles go down when the player's do
-    this.nodT = clamp(this.nodT + (g.player.nodWant ? dt : -dt) / 0.4, 0, 1); const e = this.nodT * this.nodT * (3 - 2 * this.nodT); this.nods.rotation.x = NODS_UP * (1 - e); seatNods(this.model, this.nods, e, this.under);
+    this.nodT = clamp(this.nodT + (g.player.nodWant ? dt : -dt) / 0.4, 0, 1); const e = this.nodT * this.nodT * (3 - 2 * this.nodT); poseNods(this.model, this.nods, e, this.under);
     this.model.body.rotation.x = this.tilt || 0; if (this.model.wear(this.under ? MATE_DIVER : OUTFIT) && g.player.under && g.deep) g.deep.breathe(_a.set(this.pos.x, this.pos.y + 0.3, this.pos.z), 16, 0.7); // (changed in a cloud of bubbles)
     // (never filling the picture: the camera swings round behind the player, where he is)
     const near = (this.pos.x - cam.x) ** 2 + (this.pos.z - cam.z) ** 2 < (this.box.on ? 1 : 0.62 * 0.62) && Math.abs(this.pos.y + 1 - cam.y) < 1.4;
