@@ -32,6 +32,7 @@ function makePalm(glove) {
 const MARK_CONE = 0.07; // radians round the crosshair within which a man can be marked for the teammate
 const MARK_MAX = 30, MARK_RANGE = 170; // tags drawn at once in the drone's feed, and how far off the camera still makes a man out (map marks are unlimited)
 const DRONE = { hear: 7, hearT: 0.35, lose: 26, range: 140, speed: 13, boost: 21, brake: 7.5, hover: 1.4, emp: 10 }; // brake: m/s² coming home; hover: metres over the hand before the let-down; emp: metres off at which its pulse still stops a generator
+const STRIDE = 3; // metres between the points its way home is measured at
 const PX_PER_DEG = 2.4, COMPASS_W = 340;
 
 const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _f = new THREE.Vector3(), _v = new THREE.Vector3();
@@ -268,8 +269,22 @@ export class Recon {
   recall() {
     const dr = this.drone;
     if (!dr.on) return;
-    if (this.g.world.below(dr.pos)) { dr.on = false; dr.phase = 'stow'; dr.t = 0; this.camMix = 0; this.fade = 1; this.use = null; return; } // (with a roof over it, no flight home over the tops of things: a blink of black and he has it in his hand)
-    dr.on = false; dr.phase = 'return'; dr.t = 0; dr.home = false; dr.homeT = 0; dr.abort = false; dr.land = false;
+    if (this.g.world.below(dr.pos) || this.g.physics.raycast(dr.pos, UP, 30, (c) => c.kind === 'tree')) { dr.on = false; dr.phase = 'stow'; dr.t = 0; this.camMix = 0; this.fade = 1; this.use = null; return; } // (with a roof over it, no flight home over the tops of things: a blink of black and he has it in his hand)
+    dr.on = false; dr.phase = 'return'; dr.t = 0; dr.home = false; dr.homeT = 0; dr.abort = false; dr.land = false; dr.way = null; dr.high = false;
+  }
+  // The way home from where it hangs: how high it has to be at every STRIDE metres from the hand to clear the ground, the roofs and the treetops
+  // that lie from there on, a few metres to either side as well. way[i]: from i strides out all the way in.
+  wayHome(hand) {
+    const g = this.g, W = g.world, a = this.drone.pos, dx = a.x - hand.x, dz = a.z - hand.z, L = Math.hypot(dx, dz), ux = L > 0.01 ? dx / L : 1, uz = L > 0.01 ? dz / L : 0, n = Math.ceil(L / STRIDE) + 1, way = new Float32Array(n + 1).fill(-1e9), sky = Math.max(a.y, hand.y) + 150;
+    for (let i = 1; i <= n; i++) for (const w of [-2.5, 0, 2.5]) {
+      const x = hand.x + ux * i * STRIDE - uz * w, z = hand.z + uz * i * STRIDE + ux * w; way[i] = Math.max(way[i], W.topAt(x, z) + 4);
+      _f.set(x, sky, z); const hit = g.physics.raycast(_f, _d.set(0, -1, 0), 400, null, false); if (hit) way[i] = Math.max(way[i], sky - hit.t + 2.5);
+    }
+    for (const t of W.trees) {
+      const x = t.x - hand.x, z = t.z - hand.z, along = x * ux + z * uz; if (along < 1.5 || along > L + 3 || Math.abs(x * uz - z * ux) > 3.5) continue;
+      const i = Math.min(n, Math.round(along / STRIDE)), top = t.y + (t.type === 'pine' ? 9.2 : 7.5) * (t.s || 1) + 1.5; for (let k = Math.max(1, i - 1); k <= Math.min(n, i + 1); k++) way[k] = Math.max(way[k], top);
+    }
+    for (let i = 1; i <= n; i++) way[i] = Math.max(way[i], way[i - 1]); return way;
   }
   // is a fight on round the operator: a group near him that has gone to combat
   combat(pl) {
@@ -378,15 +393,17 @@ export class Recon {
         const hx = hand.x - dr.pos.x, hz = hand.z - dr.pos.z, h = Math.hypot(hx, hz), d = dr.pos.distanceTo(hand);
         if (dr.land && h > 1.4) dr.land = false; // the operator stepped off: line up over him again
         if (!dr.land) {
+          if (!dr.way && Math.hypot(dr.vel.x, dr.vel.z) < 1.5) dr.way = this.wayHome(hand); // it stops, takes its bearings, goes up to clear all that is on the way, and only then heads home
+          const over = dr.way ? dr.way[Math.min(dr.way.length - 1, Math.ceil(h / STRIDE))] : -1e9; if (dr.way && dr.pos.y > over - 0.6) dr.high = true;
           const cruise = h > 14, sp = DRONE.boost * 2.3; // home flat out
           // full speed far out, fading off as it closes: a constant deceleration down to a walking pace overhead
-          const spH = Math.min(sp, 1.0 + Math.sqrt(2 * DRONE.brake * 2.4 * h));
+          const spH = Math.min(sp, 1.0 + Math.sqrt(2 * DRONE.brake * 2.4 * h)) * (dr.high ? clamp(1 - (over - 1.5 - dr.pos.y) / 2, 0, 1) : 0);
           const ground = g.world.topAt(dr.pos.x, dr.pos.z);
-          const want = cruise ? Math.max(dr.pos.y, ground + 3, hand.y + 2.5) : hand.y + DRONE.hover + Math.min(1.6, h * 0.2);
+          const want = cruise ? Math.max(dr.pos.y, ground + 3, hand.y + 2.5, over) : Math.max(over, hand.y + DRONE.hover + Math.min(1.6, h * 0.2));
           const fall = cruise ? 7 : 16; // it comes down as it closes in, at a drone's normal rate
-          _d.set(h > 0.01 ? hx / h * spH : 0, clamp((want - dr.pos.y) * 1.8, -fall, 4), h > 0.01 ? hz / h * spH : 0);
-          if (cruise && g.physics.raycast(dr.pos, _f.set(hx / h, 0, hz / h), 4)) _d.set(0, 4, 0); // climb over whatever is in the way
-          const r = cruise ? 3.5 : 6; // it answers the brakes more sharply close in
+          _d.set(h > 0.01 ? hx / h * spH : 0, clamp((want - dr.pos.y) * 1.8 + (dr.high ? 0 : 2), -fall, 15), h > 0.01 ? hz / h * spH : 0);
+          if (dr.high && cruise && g.physics.raycast(dr.pos, _f.set(hx / h, 0, hz / h), 4)) _d.set(0, 8, 0); // climb over whatever is in the way
+          const r = !dr.high ? 7 : cruise ? 3.5 : 6; // it answers the brakes more sharply close in
           dr.vel.x = damp(dr.vel.x, _d.x, r, dt); dr.vel.z = damp(dr.vel.z, _d.z, r, dt); dr.vel.y = damp(dr.vel.y, _d.y, 3, dt);
           if (h < 0.6 && Math.hypot(dr.vel.x, dr.vel.z) < 3.2) dr.land = true; // over the hand and nearly stopped
         } else {
@@ -400,6 +417,7 @@ export class Recon {
           dr.vel.y = damp(dr.vel.y, vy, 9, dt);
         }
         dr.pos.addScaledVector(dr.vel, dt);
+        if (!dr.land && h > 1.5) { const least = g.world.topAt(dr.pos.x, dr.pos.z) + 1.2; if (dr.pos.y < least) { dr.pos.y = least; dr.vel.y = Math.max(0, dr.vel.y); } } // never into the hillside, whatever happens
         if (dr.land && dr.pos.y < hand.y) { dr.pos.y = hand.y; dr.vel.y = Math.max(0, dr.vel.y); } // never through the palm
         // the feed goes dark over the last two metres, so the last thing seen is not a palm filling the screen
         this.fade = dr.land && !dr.abort ? clamp(1 - (dr.pos.y - hand.y - 0.3) / 1.9, 0, 1) : Math.max(0, (this.fade || 0) - dt * 3);
@@ -407,9 +425,9 @@ export class Recon {
         // close in, the camera tips down to keep the operator in view, until it looks straight down on him
         const lookDown = clamp(Math.atan2(hand.y - dr.pos.y, Math.max(h, 0.01)), -1.5, -0.18);
         dr.pitch = damp(dr.pitch, h < 14 || dr.land ? lookDown : -0.18, 3, dt);
-        if (h < REACH && !dr.home) { dr.home = true; dr.homeT = 0; } // on its way in: the operator puts his arm up for it
+        if (dr.high && h < REACH && !dr.home) { dr.home = true; dr.homeT = 0; } // on its way in: the operator puts his arm up for it
         const caught = dr.land && h < 0.25 && dr.pos.y - hand.y < 0.09;
-        if (caught || dr.t > 30) {
+        if (caught || dr.t > 40) {
           if (pl.alive && pl.mode === 'ground' && !pl.riding && d < 0.6) { dr.phase = 'stow'; dr.t = 0; this.camMix = 0; this.fade = 1; } // caught: back behind the operator, under the black
           else { this.putAway(); return; }
         }
@@ -621,7 +639,7 @@ export class Recon {
     html(this.kit, `<span class="on stance">${stance}${pl.health < 30 ? ' <em class="inj">INJURED</em>' : ''}</span>`
       + item('F', 'FRAG', pl.grenades > 0, String(pl.grenades))
       + item('N', 'DRONE', true, ''));
-    if (!dr.on && feed) html(this.uiText, 'AUTOPILOT RETURNING TO OPERATOR');
+    if (!dr.on && feed) html(this.uiText, dr.phase === 'return' && !dr.high ? 'AUTOPILOT CLIMBING CLEAR OF TERRAIN' : 'AUTOPILOT RETURNING TO OPERATOR');
     if (dr.on) { const gn = this.empAt; html(this.uiText, TOUCH ? '' : `<b>Hold X</b> EXPLODE &nbsp;&nbsp; <b>E</b> EMP${gn && gn.poi.power !== false ? ' &middot; GENERATOR IN RANGE' : ''}`); }
   }
 

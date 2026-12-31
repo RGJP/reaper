@@ -193,14 +193,14 @@ export class HUD {
     if (this.el.loc && this.el.loc.style.display !== 'none') this.el.loc.style.display = 'none'; // no place name under the minimap
   }
 
-  progress(label, frac) {
+  progress(label, frac, bar = true) { // (bar: false where something else shows how far along it is)
     const p = this.el.progress;
     const busy = frac != null;
     if (this._busy !== busy) { this._busy = busy; document.getElementById('hud').classList.toggle('busy', busy); }
-    if (!busy) { setStyle(p, 'display', 'none'); return; }
+    if (!busy || !bar) { setStyle(p, 'display', 'none'); return; }
     setStyle(p, 'display', 'block');
     // a task (copying, cutting, setting a charge) gets a solid panel saying what is going on and how far along
-    // it is; reloading and healing just the thin bar, as the hands show what is being done
+    // it is; opening a box just the thin bar, as the hands show what is being done
     const task = !!label && label !== 'Reloading', txt = task ? `<span>${label}…</span><em>${Math.floor(Math.min(1, frac) * 100)}%</em>` : '';
     if (p._task !== task) { p._task = task; p.classList.toggle('task', task); }
     if (p._txt !== txt) { p._txt = txt; p.querySelector('.label').innerHTML = txt; }

@@ -1440,7 +1440,7 @@ export class Player extends Actor {
       } else if (Math.floor(this.useT / 0.45) !== beat) {
         if (this.useT / h.time < 0.9) g.audio.cloth();
       }
-      g.hud.progress('', this.useT / h.time); // the hands show what is being done
+      g.hud.progress('', this.useT / h.time, false); // (the red or orange tag over the item bar fills: no second bar)
       if (this.useT >= h.time) {
         if (h.type === 'hp') { this.model.heal.keepT = 15; this.health = h.cap; this.dressings--; } // one dressing, back to full health; it stays on for a while
         else { this.shield = Math.min(h.cap, this.shield + h.amount); this.plates--; }

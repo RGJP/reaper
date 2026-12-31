@@ -91,7 +91,7 @@ const MANUAL = [
     ['see every enemy near you on the minimap, each with a cone that shows where he looks and how far he would make you out. Crouch or lie down and the cones get shorter. Blue-green: calm. Yellow: searching. Red: fighting. Walls are not drawn in'],
     ['mark an enemy on the big map just by aiming at him'],
     ['fly a drone over a base. Every enemy it sees is marked for you', 'Drone button', 'N'],
-    ['bring the drone back. You lose its picture as soon as you are shot at or a fight starts near you. Your own mortars and ambushes do not count', 'RECALL', 'N'],
+    ['bring the drone back. It climbs clear of hills, roofs and trees first, then flies home. You lose its picture as soon as you are shot at or a fight starts near you. Your own mortars and ambushes do not count', 'RECALL', 'N'],
     ['lose the drone by flying it right up to a guard: he hears it and shoots it down. Pull away in time and he does not'],
     ['call mortars on the drone’s red circle, away from yourself. Let go early to call it off', 'Hold AIR SUPPORT 2 s', 'Hold G 2 s'],
     ['send three of BANDIT’s soldiers to attack the drone’s green circle. They come on foot, fight for half a minute and leave. They find a way in to any place on land, but not out on the water or beside a friendly camp', 'Hold AMBUSH 2 s', 'Hold T 2 s'],
