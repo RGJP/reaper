@@ -17,7 +17,8 @@ import { angleWrap, clamp, damp, dampAngle, lerp, smoothstep } from './util.js';
 import { SWIM, afloat, canDive, checkSwim, clearFlat, endSwim, moveDive, moveSwim, startDive, surge } from './swim.js';
 import { Motorbike, BIKE_COOLDOWN, placeRider } from './vehicle.js';
 import { BOX, HideBox } from './box.js';
-import { Jump, PULL, VIEW, round, swing } from './jump.js';
+import { Jump, PULL, VIEW, ease, round, swing } from './jump.js';
+import { FastRope } from './fastrope.js';
 import { Arrest } from './arrest.js';
 import { DropShip, SHIP } from './ship.js';
 
@@ -142,7 +143,7 @@ export class Player extends Actor {
     if (this.riding) this.dismount(); this.box.off(true); this.game.wire.stop(this);
     this.pos.set(x, y, z); this.vel.set(0, 0, 0);
     this.yaw = this.bodyYaw = yaw; this.pitch = -0.05;
-    if (this.chute) this.game.audio.setWind(0); this.chute = null; this.animState.limp = false; if (this.canopy) this.canopy.visible = false;
+    if (this.chute === 'rope') { this.offRope(true); this.fast.quit(); } if (this.chute) this.game.audio.setWind(0); this.chute = null; this.animState.limp = false; if (this.canopy) this.canopy.visible = false;
     this.alive = true; this.mode = 'ground'; this.health = this.maxHealth; this.shield = 100; this.wounds = 0; this.legT = 0; this.deadT = 0;
     endSwim(this); this.crouch = this.prone = false; this.vault = null; this.reloadT = this.useT = this.adsT = 0; this.bloom = 0; this.camYawDeath = 0; this.hurtAt = this.attackedAt = -99;
     this.finisher = null; this.climb = null; this.drag = null; this.coinAim = this.fragAim = false; this.rest = null; this.restReload = false;
@@ -278,10 +279,30 @@ export class Player extends Actor {
     b.abandon();
     g.audio.gear();
   }
+  // Down the rope from the helicopter he is flying, which looks after itself from here (fastrope.js)
+  get fast() { return this._fast || (this._fast = new FastRope(this.game)); }
+  fastRope() {
+    const b = this.ride, F = this.fast; this.riding = false; b.rider = null; this.ride = null; this.endJump(); this.jump = F.start(b); this.chute = 'rope'; this.sky = this.skyView = null; this.onGround = false; this.vel.set(0, 0, 0);
+    this.model.body.rotation.set(0, 0, 0); this.animState.riding = false; this.animState.seat = null; this.pos.copy(this.jump.pos); this.bodyYaw = this.jump.yaw;
+  }
+  updateRope(dt) {
+    const F = this.fast, J = this.jump, g = this.game; if (!F.man || J !== F.man) { this.offRope(); return; } const was = J.t, off = J.off;
+    J.soft = 1 - Math.exp(-16 * dt); J.move(dt); this.pos.copy(J.pos); this.vel.set(0, J.l >= 0 ? 0 : -J.v, 0); this.bodyYaw = J.yaw; this.onGround = false;
+    if (J.t < 3) { const k = ease(0, 1.4, J.t); this.yaw = dampAngle(this.yaw, F.view, 4 * k, dt); this.pitch = damp(this.pitch, J.t > 2.2 ? -0.3 : -0.12, 3 * k, dt); } // (from there on he looks where he likes)
+    for (const [t, s] of [[0.75, 'cloth'], [1.9, 'gear'], [2.55, 'cloth']]) if (was < t && J.t >= t) g.audio[s]();
+    if (J.v > 1 && J.l < 0) { g.audio.setWind(0.16 + J.v * 0.03); if ((this.ropeS = (this.ropeS || 0) - dt) <= 0) { this.ropeS = 0.55; g.audio.cloth(); } }
+    if (J.hit) { J.hit = false; g.audio.land(); g.audio.setWind(0); this.dip = 0.1; }
+    if (J.done) this.offRope();
+  }
+  offRope(fall) {
+    const F = this.fast; F.man = null; F.check(); if (this.chute !== 'rope') return; this.chute = null; this.endJump(); this.game.audio.setWind(0); this.animState.jump = this.animState.chute = null; if (fall) { this.onGround = false; return; }
+    this.onGround = true; this.vel.set(0, 0, 0); this.touchT = 0.45; this.lag.set(0, 0, 0);
+  }
   // Dropped by air from the map: a helicopter flies him in, he jumps, the canopy opens over the spot, and left alone he comes down right on it.
   airdrop(x, z) {
     const g = this.game, W = g.world, P = g.physics; this.box.off(true); g.wire.stop(this);
     if (this.riding) { const b = this.ride; if (b.heli && !b.landed) this.bail(); else this.dismount(); }
+    if (this.chute === 'rope') { this.offRope(); this.fast.quit(); }
     if (this.drag) this.dropBody(); this.letGo(); g.recon.recall(); endSwim(this); if (this.canopy) this.canopy.drop = undefined;
     this.finisher = this.climb = this.vault = this.rest = this.task = null; this.coinAim = this.fragAim = false; this.reloadT = this.useT = this.adsT = this.touchT = this.tipBack = this.tipLand = 0; this.nosing = false;
     // (a roof will do to land on; not a tree, a rock or the top of a wall: then it is the open ground right beside it)
@@ -301,6 +322,7 @@ export class Player extends Actor {
   }
   // Free fall, belly to earth, tracking where you look; then under a steerable ram-air canopy.
   updateChute(dt, input) {
+    if (this.chute === 'rope') { this.crouch = this.prone = this.sprinting = false; this.height = 1.8; this.task = null; this.adsT = damp(this.adsT, 0, 14, dt); this.updateRope(dt); return; }
     const g = this.game, W = g.world, P = g.physics, k = (c) => input.down(c);
     this.crouch = this.prone = this.sprinting = false; this.height = 1.8; this.task = null;
     this.adsT = damp(this.adsT, 0, 14, dt); if (this.chute === 'lift') { this.updateLift(dt); return; }
@@ -358,7 +380,7 @@ export class Player extends Actor {
   // Killed off the ground (in a jump, on a ladder, out of a helicopter) he drops. Under an open canopy he hangs limp in the harness
   // and drifts down with it, and only falls over once his boots touch.
   fallDead(dt) {
-    this.endJump();
+    if (this.chute === 'rope') { this.offRope(true); this.fast.quit(); } this.endJump();
     const g = this.game, P = g.physics, W = g.world, p = this.pos, v = this.vel, hung = this.chute === 'open'; if (this.chute === 'fall' || this.chute === 'lift') { this.chute = null; g.audio.setWind(0); }
     const low = Math.max(P.groundAt(p.x, p.z, p.y + 0.5, 0.2), W.waterLevel(p.x, p.z, p.y) - 0.5); this.animState.chute = this.chute; this.animState.limp = hung;
     if (p.y > low + 0.06) {
@@ -411,7 +433,8 @@ export class Player extends Actor {
     this.pos.copy(b.pos); this.vel.copy(b.vel); this.onGround = b.onGround;
     if (!b.boat) this.adsT = damp(this.adsT, 0, 14, dt);
     this.sprinting = false; this.crouch = this.prone = false; this.height = 1.8; this.bodyYaw = this.yaw; this.lag.set(0, 0, 0); this.lean = this.leanOff = 0; this.eyeCur = 1.65;
-    g.hud.prompt(b.heli ? null : Math.abs(b.speed) < 4 && !(this.adsT > 0.4) ? `<b>E</b> Get ${b.car || b.boat ? 'out' : 'off'}` : null);
+    const down = b.heli && this.fast.offer(dt, b);
+    g.hud.prompt(b.heli ? (down && !TOUCH ? '<b>F</b> Fast rope' : null) : Math.abs(b.speed) < 4 && !(this.adsT > 0.4) ? `<b>E</b> Get ${b.car || b.boat ? 'out' : 'off'}` : null);
     g.hud.progress(null);
     if (!b.heli) g.audio.setEngine(b.boat ? Math.abs(b.speed) / 13 : Math.abs(b.speed) / 18, b.boat ? Math.abs(b.gas) : input.down('KeyW') ? 1 : 0, b.car ? 'car' : b.boat ? 'boat' : 'bike');
     g.loot.autoPickup(this);
@@ -421,6 +444,7 @@ export class Player extends Actor {
     this.animState.seat = b.heli ? 'heli' : b.boat ? 'helm' : b.car ? 'car' : null;
     if (b.heli || b.car || b.boat) b.seatRider(this.model, this.animState); else placeRider(b, this.model);
     this.updateCamera(dt); if (b.heli) b.shoot(dt);
+    if (down && input.hit('KeyF')) { this.fastRope(); return; }
     if (input.hit('KeyE') && (TOUCH || !(this.adsT > 0.4))) { // (E with the sights up is for leaning, on foot: nobody means to go over the side with it)
       if (b.heli && !b.landed && b.pos.y - g.world.floorAt(b.pos.x, b.pos.z, b.pos.y) > 2) this.bail();
       else this.dismount(); // at speed too: bailing out of a bike or a car is allowed
@@ -1159,6 +1183,7 @@ export class Player extends Actor {
     if (this.mode !== 'ground') { this.bodyYaw = this.yaw; return; }
     // on foot: nothing of a seat or a saddle is left on him, however he got off (a wreck, a bail-out, dying)
     if (!this.riding) { this.animState.seat = null; this.animState.riding = false; this.model.body.rotation.x = (this.tilt || 0) + (this.tipLand || 0); this.model.body.rotation.y = 0; }
+    if (this.chute === 'rope') { this.bodyYaw = this.jump ? this.jump.yaw : was; this.bank = 0; this.model.body.rotation.x = this.model.body.rotation.z = 0; return; }
     if (this.chute === 'lift') { this.animState.riding = true; this.animState.seat = 'bench'; this.bodyYaw = this.ship.out; this.bank = 0; this.model.body.rotation.x = this.model.body.rotation.z = 0; return; }
     if (this.chute) {
       const J = this.jump; this.bodyYaw = this.chute === 'open' ? dampAngle(was, this.chuteYaw, J ? 9 : 60, dt) : J && J.turn !== null ? J.turn + angleWrap(this.yaw - J.turn) * round(J.t) : dampAngle(was, this.yaw, 5, dt);
@@ -1625,7 +1650,8 @@ export class Player extends Actor {
     if (!this.alive) {
       this.camYawDeath += dt * 0.25;
       yaw = this.yaw + this.camYawDeath; pitch = -0.35; dist = 6; shoulder = 0; height = 1.2;
-    } else if (this.chute) { // (off the helicopter: close enough to see what he does; from there on every change of distance and height starts and ends gently)
+    } else if (this.chute === 'rope') { dist = 2.05; shoulder = 0; height = 1.0; }
+    else if (this.chute) { // (off the helicopter: close enough to see what he does; from there on every change of distance and height starts and ends gently)
       const J = this.jump, open = this.chute === 'open', lift = this.chute === 'lift', far = open ? 8.5 : lift ? 1.75 : J ? 2 : 6, up = open ? 2.6 : lift ? 0.95 : J ? 1.1 : 1.4, S = this.sky || (this.sky = [far, far, up, up]), r = open ? 3 : 2.6;
       S[0] = damp(S[0], far, r, dt); S[1] = damp(S[1], S[0], r, dt); S[2] = damp(S[2], up, r, dt); S[3] = damp(S[3], S[2], r, dt); dist = S[1]; height = S[3]; shoulder = 0; const V = this.skyView; if (V) { V[1] = lift ? this.ship.left : V[1] + dt; if (V[1] > 3.7) this.skyView = null; else yaw += swing(V[0], V[1]); }
     }
@@ -1688,10 +1714,12 @@ export class Player extends Actor {
       if (this.stairUp > 1e-3) { dir.y += this.stairUp; const l = dir.length(); dir.divideScalar(l); len *= l; }
       const hit = P.raycast(start, dir, len + 0.3, F ? (c) => c.tread || c.rail || c.banister : slim);
       if (hit) len = Math.max(0.25, hit.t - 0.3);
+      if (this.chute === 'rope') { let l = len; for (const u of [0.9, 1.8, 2.7]) { const y = start.y; start.y -= u; const q = start.y > g.world.heightAt(start.x, start.z) + 0.6 && P.raycast(start, dir, l + 0.3, slim); start.y = y; if (q) l = Math.max(1.2, Math.min(l, q.t - 0.3)); } this.ropeLen = this.fast.t < 0.1 ? l : damp(this.ropeLen ?? l, l, 5, dt); len = Math.min(len, this.ropeLen); } else this.ropeLen = undefined; // (what he is coming down in front of: the view is in before it gets there)
       // squeezed right up against the head by a wall behind: see past the body rather than through the helmet
       if (len < (this.under ? 1.3 : 0.75) && this.alive && !this.riding) this.model.root.visible = false;
     }
     cam.position.copy(start).addScaledVector(dir, len); if (!fp) { this.offWall(cam.position); if (g.world.cut(cam.position.x, cam.position.z)) this.offRock(cam.position); }
+    if (this.chute === 'rope' && this.fast.on && this.fast.t < 2.4) { const F = this.fast, k = ease(0, 2.4, F.t); _t.copy(F.eye).add(F.h.pos); cam.position.lerpVectors(_t, cam.position, k); const out = Math.sin(Math.PI * k) * 3.4, y = F.holdYaw; cam.position.x += Math.cos(y) * out; cam.position.z -= Math.sin(y) * out; } // (from over the machine to beside him, in one glide)
     if (this.under) cam.position.y = Math.min(cam.position.y, this.level - 0.25); // under with him: the surface is crossed in one go, never cut through by the picture
     else if (g.world.lab && g.world.lab.zone(this.pos)) cam.position.y = Math.max(cam.position.y, g.world.waterLevel(this.pos.x, this.pos.z, this.pos.y) + 0.22); // (its own water, or none)
     else if (g.world.inWater(cam.position.x, cam.position.z, g.world.heightAt(cam.position.x, cam.position.z))) cam.position.y = Math.max(cam.position.y, g.world.waterLevel(cam.position.x, cam.position.z) + 0.22); // never under the water

@@ -7,9 +7,9 @@ import * as THREE from 'three';
 import { dress } from './surface.js';
 
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k;
-const ease = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * k * (k * (k * 6 - 15) + 10); }; // (starts and stops with no jerk at all)
+export const ease = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * k * (k * (k * 6 - 15) + 10); }; // (starts and stops with no jerk at all)
 // Smoothly through the places, still at both ends, never past one where it turns
-function along(keys, t, out = []) {
+export function along(keys, t, out = []) {
   const n = keys.length, m = keys[0].length - 1; let i = 0; if (t <= keys[0][0]) t = keys[0][0]; if (t >= keys[n - 1][0]) t = keys[n - 1][0]; while (i < n - 2 && keys[i + 1][0] <= t) i++;
   const A = keys[i], B = keys[i + 1], d = B[0] - A[0], u = (t - A[0]) / d, u2 = u * u, u3 = u2 * u;
   for (let c = 1; c <= m; c++) {

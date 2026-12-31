@@ -7,7 +7,8 @@
 // Fly it into something, drop it in, or take too much fire, and it comes down in pieces.
 import * as THREE from 'three';
 import { HULL, lodded, withLods } from './lod.js';
-import { paint } from './props.js';
+import { paint, rod } from './props.js';
+import { ropeBars } from './fastrope.js';
 import { HUB, TAIL, bladeShape, helicopter, rotorHead, tailRotor } from './littlebird.js';
 import { bakeGeometry, vertexMat } from './merge.js';
 import { clamp, damp } from './util.js';
@@ -62,7 +63,7 @@ export function benchMesh() {
 function heliMesh() {
   if (!hullGeo) { // the canopy is kept out of the bake: it is glass, to see the pilot through
     const h = helicopter(undefined, undefined, false), gl = h.children.find((o) => o.userData.glass);
-    h.remove(gl); hullGeo = withLods(bakeGeometry(h), HULL); glassGeo = gl.geometry; const of = (make) => { const k = new THREE.Group(); make(k); return withLods(bakeGeometry(k), HULL); };
+    h.remove(gl); ropeBars(rod, h); hullGeo = withLods(bakeGeometry(h), HULL); glassGeo = gl.geometry; const of = (make) => { const k = new THREE.Group(); make(k); return withLods(bakeGeometry(k), HULL); };
     headGeo = of(rotorHead); tailGeo = of(tailRotor); bladeGeo = bladeShape();
   }
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
@@ -348,20 +349,21 @@ export class Helicopter {
   update(dt, input) {
     const g = this.game, P = g.physics, W = g.world, pl = g.player;
     if (this.dead) { if ((this.smokeT -= dt) <= 0 && this.mesh.root.visible) { this.smokeT = 0.25; g.effects.smoke(_v.copy(this.pos).setY(this.pos.y + 2)); } return; }
-    const H = this.rider && this.rider.isPlayer ? AGILE : ENEMY;
+    const H = this.rider && this.rider.isPlayer || this.auto ? AGILE : ENEMY;
     if (this.rider) this.ai = null; // whoever is in the seat flies it
     const ai = this.ai && !this.falling ? this.ai : null;
     if (!ai && this.search) this.search.visible = false;
     if (!ai && this.efiring) { this.efiring = false; g.audio.setMinigunAt(this, null); } // its crew no longer at the gun
-    const flying = (!!this.rider && !!input || !!ai) && !this.falling;
+    const auto = this.auto && !this.rider && !this.falling ? this.auto : null; // nobody at the controls, holding itself still over a rope (fastrope.js)
+    const flying = (!!this.rider && !!input || !!ai || !!auto) && !this.falling;
     // the rotor spools up with a pilot aboard and winds down without
     this.rpm = clamp(this.rpm + (flying ? dt / H.spool : -dt / (H.spool * 2.2)), 0, 1);
     const lift = this.rpm > 0.92 && !this.falling;
-    const key = (k) => flying && !ai && input.down(k);
+    const key = (k) => flying && !ai && !auto && input.down(k);
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = -fz, rz = fx;
     let vF = this.vel.x * fx + this.vel.z * fz, vS = this.vel.x * rx + this.vel.z * rz;
     const ground = Math.max(P.groundAt(this.pos.x, this.pos.z, this.pos.y + 1.5, 1.2), W.waterLevel(this.pos.x, this.pos.z)), alt = this.pos.y - ground;
-    const cmd = ai ? this.think(dt, alt, lift) : null;
+    const cmd = ai ? this.think(dt, alt, lift) : auto ? auto.think(this) : null;
 
     // heading follows where the pilot looks, at the rate a tail rotor can manage
     let yawWant = 0;
@@ -418,7 +420,7 @@ export class Helicopter {
     this.heat = Math.max(0, this.heat - dt * (this.over ? 0.22 : 0.3));
     if (this.over && this.heat <= 0.35) this.over = false;
     // an M134: 2,400 rounds a minute of 7.62, every burst chewing up the ground where it lands
-    const firing = flying && !ai && !this.landed && input.mouse.l && !this.over;
+    const firing = flying && !ai && !auto && !this.landed && input.mouse.l && !this.over;
     if (firing !== !!this.firing) { this.firing = firing; g.audio.setMinigun(firing); }
     this.chew(dt);
     if (this.task && !this.task.done && this.rider && !this.landed && alt > 4) this.stolen();
@@ -482,7 +484,7 @@ export class Helicopter {
 
   // How it sits in the air: nose down to gather speed and up to shed it, banked into turns and slips.
   pose(dt, vF = 0, vS = 0) {
-    const m = this.mesh, mine = !!this.rider && this.rider.isPlayer, H = mine ? AGILE : ENEMY;
+    const m = this.mesh, mine = !!this.rider && this.rider.isPlayer || !!this.auto, H = mine ? AGILE : ENEMY;
     if (dt > 0 && !this.dead) {
       const aF = (vF - (this.lastF || 0)) / dt; this.lastF = vF;
       let p = 0, r = 0;

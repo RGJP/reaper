@@ -127,7 +127,8 @@ export class Mate extends Actor {
   // ---------------- brain ----------------
   update(dt) {
     const g = this.game, pl = g.player;
-    const want = pl.alive && (!pl.chute || !!this.amb);
+    if (this.onRope(dt)) return;
+    const want = pl.alive && (!pl.chute || pl.chute === 'rope' || !!this.amb);
     if (!want) { this.box.off(true); this.amb = null; if (this.on) { this.on = false; this.seen = null; this.model.root.visible = false; this.marks.length = 0; } return; }
     if (!this.on) { this.on = true; pl.firedOn = -99; this.reset(); this.warp(); }
     if (this.seen && this.seen.distanceTo(pl.pos) > 14 && !pl.riding && !this.amb) { pl.firedOn = -99; this.reset(); this.warp(); } // the player was set down somewhere else
@@ -525,6 +526,15 @@ export class Mate extends Actor {
     };
     near(this.game.player); for (const b of this.game.bots) near(b);
     const l = Math.hypot(mx, mz) || 1; return [mx / l, mz / l];
+  }
+  // Out of the other doorway and down the other rope (fastrope.js)
+  onRope(dt) {
+    const F = this.game.player._fast, J = F && F.mate, s = this.animState; if (!J || !this.on) { if (this.roping) { this.roping = false; s.jump = s.chute = null; } return false; }
+    if (!this.roping) { this.roping = true; this.seat = null; s.riding = false; s.seat = null; s.weapon = 'none'; this.setHeld(null); this.model.body.rotation.set(0, 0, 0); this.vel.set(0, 0, 0); }
+    J.soft = 1 - Math.exp(-16 * dt); J.move(dt); this.pos.copy(J.pos); this.yaw = this.fy = J.yaw; this.look = 0; this.onGround = J.l >= 0; s.jump = J; s.chute = 'rope'; this.model.root.visible = true; this.updateModel(dt);
+    this.model.root.position.copy(J.pos); this.model.root.rotation.set(0, J.yaw, 0); if (J.hit) J.hit = false;
+    if (J.done) { F.mate = null; F.check(); this.roping = false; s.jump = s.chute = null; this.onGround = true; this.trail.length = 0; this.plan = null; this.lastPos.copy(this.pos); (this.seen || (this.seen = new THREE.Vector3())).copy(this.game.player.pos); this.boardT = 0; }
+    return true;
   }
   // Beside the player in a 4x4, a truck or the helicopter; behind him on the motorbike.
   ride(dt) {

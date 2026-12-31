@@ -32,14 +32,14 @@ const I = {
 const BUTTONS = [
   ['fire', 'THROW', 'fire'], ['aim', '', 'aim'], ['jump', '', 'jump'], ['crouch', '', 'crouch'], ['reload', '', 'reload'],
   ['use', 'USE', 'use'], ['knife', 'KNIFE', 'knife'], ['grab', 'GRAB', 'grab'], ['cut', 'CUT', 'cut'],
-  ['recall', 'RECALL', 'recall'], ['mark', 'MARK', 'mark'], ['unmark', '', 'unmark'], ['k9', 'HARASS', 'k9'], ['k9kill', 'KILL', 'k9kill'], ['mag', '2×', 'mag'], ['deto', 'DETONATE', 'deto'], ['air', 'AIR SUPPORT', 'air'], ['raid', 'AMBUSH', 'raid'], ['boom', 'EXPLODE', 'boom'], ['emp', 'EMP', 'emp'],
+  ['recall', 'RECALL', 'recall'], ['mark', 'MARK', 'mark'], ['unmark', '', 'unmark'], ['k9', 'HARASS', 'k9'], ['k9kill', 'KILL', 'k9kill'], ['mag', '2×', 'mag'], ['deto', 'DETONATE', 'deto'], ['air', 'AIR SUPPORT', 'air'], ['raid', 'AMBUSH', 'raid'], ['boom', 'EXPLODE', 'boom'], ['emp', 'EMP', 'emp'], ['rope', 'FAST\nROPE', 'rope'],
 ];
 const ACT = {
   fire: { mouse: true, look: true }, aim: { aim: true }, jump: { hold: 'Space' }, crouch: { hold: 'KeyC', cycle: true },
   reload: { tap: 'KeyR' }, use: { hold: 'KeyE' }, knife: { tap: 'MouseMiddle' }, grab: { tap: 'KeyG' }, cut: { tap: 'KeyE' },
   recall: { tap: 'KeyN' }, pause: { pause: true }, more: { more: true },
   gdn: { hold: 'BracketLeft' }, gup: { hold: 'BracketRight' }, // the goggles' gain
-  nods: { tap: 'KeyL' }, drone: { tap: 'KeyN' }, mag: { tap: 'KeyV' }, mark: { tap: 'KeyT' }, unmark: { tap: 'KeyY' }, k9: { tap: 'K9' }, k9kill: { tap: 'K9KILL' }, deto: { tap: 'KeyK' }, boom: { hold: 'KeyX' }, raid: { hold: 'KeyT', look: true }, emp: { tap: 'KeyE' }, air: { hold: 'KeyG', look: true },
+  nods: { tap: 'KeyL' }, drone: { tap: 'KeyN' }, mag: { tap: 'KeyV' }, mark: { tap: 'KeyT' }, unmark: { tap: 'KeyY' }, k9: { tap: 'K9' }, k9kill: { tap: 'K9KILL' }, deto: { tap: 'KeyK' }, boom: { hold: 'KeyX' }, raid: { hold: 'KeyT', look: true }, rope: { tap: 'KeyF' }, emp: { tap: 'KeyE' }, air: { hold: 'KeyG', look: true },
 };
 // The drawer: everything used now and then.
 const DRAWER = [
@@ -285,7 +285,7 @@ export class TouchControls {
     if (map || drone || ride && !pl.aboard || pl.swimming && !pl.wetArms || pl.hostage || pl.drag || pl.finisher || !held || held.kind !== 'weapon') this.aimOn = false; // sights are for guns: a spent case in hand drops them
     i.mouse.r = this.aimOn;
     const raw = g.hud.promptRaw || '';
-    const ctx = (map ? 'map ' : drone ? (g.recon.drone.on ? 'drone ' : 'drone away ') : ride ? (pl.ride.heli ? 'ride heli ' : pl.aboard ? 'ride boat ' : 'ride ') : 'foot ')
+    const ctx = (map ? 'map ' : drone ? (g.recon.drone.on ? 'drone ' : 'drone away ') : ride ? (pl.ride.heli ? pl.fast.ready ? 'ride heli can-rope ' : 'ride heli ' : pl.aboard ? 'ride boat ' : 'ride ') : 'foot ')
       + (raw.includes('E</b> Cut the fence') ? 'can-cut ' : /<b>(Hold )?E<\/b>/.test(raw) ? 'can-use ' : '') + (/<b>G<\/b>/.test(raw) ? 'can-grab ' : '') + (/Knock out/.test(raw) ? 'can-ko ' : /Middle mouse/.test(raw) && /Drag/.test(raw) ? 'can-seize ' : '') + (/Middle mouse/.test(raw) ? 'can-knife ' : '')
       + (pl.swimming ? pl.wetArms && pl.pistolAt ? 'swim armed ' : 'swim ' : '') + (pl.chute ? 'aloft ' : '') + (pl.box.on ? 'boxed ' : '') + (g.optic && g.optic !== 'off' ? 'nods-on ' : '') + (this.throwing() ? 'to-throw ' : '') + (this.aimOn ? 'aiming ' : '') + (g.mate && g.mate.on ? 'has-mate ' : '') + (g.mate && g.mate.on && g.mate.amb ? `amb amb-${g.mate.amb.state} ` : '') + (g.recon.inSights ? 'on-target ' : '') + (g.k9 && g.k9.on ? g.k9.busy ? 'dog-out ' : g.k9.state === 'maul' ? '' : (g.k9.can(g.recon.inSights) ? 'has-dog ' : '') + (g.k9.can(g.recon.inSights, true) ? 'dog-kill ' : '') : '') + (g.mate && g.mate.on && g.mate.held ? 'has-mark ' : '') + (pl.prone ? 'prone ' : pl.crouch ? 'low ' : '')
       + (held && held.kind === 'weapon' && WEAPONS[held.id].mag3 ? 'has-mag ' : '') + ((pl.flip ? pl.flip.to : pl.magOn) ? 'mag-on ' : '') + (g.campaign.c4.count ? 'has-c4 ' : '') + (held && held.id === 'c4' ? 'c4 ' : '');

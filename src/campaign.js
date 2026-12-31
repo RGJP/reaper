@@ -1266,7 +1266,7 @@ export class Campaign {
     }
     for (const v of this.vehicles) if (v !== pl.ride) v.idle(dt);
     this.air.update(dt); this.sweep.update(dt); this.lamps.update(dt); this.alarms.update(dt); this.radio.update(dt);
-    this.over.update(dt);
+    this.over.update(dt); if (pl._fast) pl._fast.update(dt);
     // the loudest rotor about
     let hb = null, hk = 0;
     for (const h of this.helis) { if (h.rpm <= 0) continue; const k = h.rpm / (1 + h.pos.distanceTo(pl.pos) / 60); if (k > hk) { hk = k; hb = h; } }
@@ -1276,6 +1276,7 @@ export class Campaign {
     this.traffic.update(dt); this.prisoners.update(dt);
     // an engine carries
     if (pl.riding && (Math.abs(pl.ride.speed) > 2 || pl.ride.heli && pl.ride.rpm > 0.5) && (this.engT = (this.engT || 0) - dt) <= 0) { this.engT = 1.2; const h = pl.ride.heli ? 70 * (1 - (pl.pos.y - this.g.world.heightAt(pl.pos.x, pl.pos.z)) / 40) : 32; if (h > 5) this.noise(pl.pos, h); } // (a helicopter high up is nothing new here, they have their own: only one right down among them brings anybody to look)
+    if (pl.chute === 'rope' && (this.engT = (this.engT || 0) - dt) <= 0) { this.engT = 1.2; const h = pl._fast.h, q = h ? 70 * (1 - (h.pos.y - this.g.world.heightAt(h.pos.x, h.pos.z)) / 40) : 0; if (q > 5) this.noise(pl.pos, q); } // (and just as far while he is on its rope)
     for (const b of this.bases) if (b.poi.deep) for (const k of b.tasks) if (k.tick) k.tick(t); // (the beacons' lamps)
     this.c4.update(dt); this.updateFrags(dt); this.showArc(); g.effects.clouds.update(dt, g); this.updateFlash(dt); this.updateIntel();
     // a site he has been close to: where its alarm posts are goes on the map

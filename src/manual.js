@@ -152,6 +152,7 @@ const MANUAL = [
   ['Flying', [
     ['lift off, climb and come down', '▲ · ▼', 'Space · C'],
     ['steal the enemy’s attack helicopter from its pad', 'USE', 'E'],
+    ['fast rope out of a helicopter. Hover almost still, 5 to 27 metres over clear, level ground or a flat roof: the button appears. The helicopter holds itself there while you and Reaper 2 slide down, then flies away for good. You can call another', 'FAST ROPE', 'F'],
     ['fly home from the oil rigs: a helicopter stands on the roof of the crew quarters, up a ladder on their west side', 'USE', 'E'],
     ['fire the helicopter’s gun. A round within three metres of a man is enough to kill him. Fire in bursts: it overheats', 'FIRE', 'LMB'],
     ['fly, swim or steer right to the edge of the map without harm: it turns you straight round, back towards the island'],

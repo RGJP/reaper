@@ -423,6 +423,9 @@ html.touch #app { touch-action: none; }
 #touch .t-knife, #touch .t-grab, #touch .t-cut { right: calc(184px + var(--sr)); bottom: 162px; display: none; --bc: rgba(236, 238, 232, 0.52); }
 #touch.aiming .t-aim, #touch.low .t-crouch, #touch.prone .t-crouch { background: rgba(236, 238, 232, 0.17); --bc: rgba(236, 238, 232, 0.6); color: #fff; }
 #touch.prone .t-crouch svg { transform: translateY(2px); }
+/* hovering low over a clear spot: down the rope */
+#touch .t-rope { right: calc(184px + var(--sr)); bottom: 96px; width: 62px; height: 62px; display: none; --o: 1; --bc: rgba(236, 238, 232, 0.6); } #touch .t-rope span { white-space: pre; text-align: center; line-height: 1.15; }
+#touch.can-rope .t-rope { display: flex; }
 #touch.can-use .t-use, #touch.ride .t-use { --o: 1; --bc: rgba(236, 238, 232, 0.52); }
 #touch.foot.can-knife .t-knife, #touch.foot.can-grab .t-grab, #touch.foot.can-cut .t-cut { display: flex; }
 /* the MK18's magnifier: swing it in or out, above the aim button */

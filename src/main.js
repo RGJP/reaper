@@ -754,7 +754,7 @@ class Game {
     };
     this.spawnHeli = () => {
       const C = this.campaign, pl = this.player, W = this.world, P = this.physics;
-      if (pl.riding) pl.dismount();
+      if (pl.chute === 'rope') return; if (pl.riding) pl.dismount();
       // try ahead first, then round the player, on level dry ground with nothing in the way
       let spot = null;
       for (let ring = 0; ring < 5 && !spot; ring++) for (let i = 0; i < 12 && !spot; i++) {
