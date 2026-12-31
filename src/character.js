@@ -44,6 +44,7 @@ const REST = [
 const HAULED = { hands: [[-0.34, -0.05], [0.3, 1.1]], feet: [[-0.11, -0.88], [0.12, -0.86]], bend: 0.1 };
 const LET_GO = { hands: [[-0.36, -0.02], [0.34, 1.12]], feet: [[-0.14, -0.86], [0.17, -0.84]], bend: 0.08 };
 const _tk = {}; // the trunk of a man crawling
+const PIT_OUT = 17 * Math.PI / 180, PIT_X = Math.sin(PIT_OUT), PIT_Y = Math.cos(PIT_OUT), smooth = (k) => { k = lim(k, 0, 1); return k * k * (3 - 2 * k); }; // (operator.js: his arms as he was modelled)
 const STRETCH = 0.04, REACH = (UPPER + LOWER) * (0.998 + STRETCH) + 0.105; // (how far an arm gets from where its shoulder rests: see arm)
 const SHOULDER = [BONES[3][2], BONES[6][2]].map((p) => new THREE.Vector3(...p));
 const WRISTS = [1, -1].map((s) => new THREE.Vector3(WRIST[0] * s, WRIST[1], WRIST[2]).multiplyScalar(HAND_SIZE)); // from what a hand holds to its wrist
@@ -74,7 +75,7 @@ export class CharacterModel {
     const B = {};
     const bones = BONES.map(([name, parent, at]) => { const g = new THREE.Bone(); g.position.set(...at); (parent ? B[parent] : body).add(g); B[name] = g; return g; });
     this.hips = B.hips; this.torso = B.torso; this.head = B.head;
-    this.sh = [B.shL, B.shR]; this.el = [B.elL, B.elR]; this.ha = [B.haL, B.haR]; this.fist = B.fiR; this.fists = [B.fiL, B.fiR]; this.cuffs = [B.cuL, B.cuR]; this.cuffs.forEach((c, i) => c.quaternion.copy(FIST_CUFF[i])); this.slide = 0; this.on = 0; this.trig = 0; if (this.armed) PISTOL_WRIST.fromArray(handInfo('pistolR').W);
+    this.sh = [B.shL, B.shR]; this.ap = [B.apL, B.apR]; this.el = [B.elL, B.elR]; this.ha = [B.haL, B.haR]; this.fist = B.fiR; this.fists = [B.fiL, B.fiR]; this.cuffs = [B.cuL, B.cuR]; this.cuffs.forEach((c, i) => c.quaternion.copy(FIST_CUFF[i])); this.slide = 0; this.on = 0; this.trig = 0; if (this.armed) PISTOL_WRIST.fromArray(handInfo('pistolR').W);
     this.hp = [B.hpL, B.hpR]; this.kn = [B.knL, B.knR]; this.an = [B.anL, B.anR];
     const I = new THREE.Matrix4();
     this.look = bodyOf(o); this.armed = !!(o.military || this.look.gloves) && hasPart('pistolR');
@@ -169,6 +170,15 @@ export class CharacterModel {
     const c = _q1.copy(this.sh[i].quaternion).multiply(this.el[i].quaternion).multiply(this.ha[i].quaternion).invert(), a = _t2.set(0, -1, 0).applyQuaternion(this.el[i].quaternion).applyQuaternion(this.sh[i].quaternion);
     n.addScaledVector(a, -n.dot(a)).normalize(); const d = _t3.copy(a).addScaledVector(n, -bend).normalize(), m = n.addScaledVector(d, -n.dot(d)).normalize();
     this.cuffs[i].quaternion.copy(c).multiply(cuffTurn(i, d, m)); const y = d, z = m.negate(), x = _t4.crossVectors(y, z); this.palm[i].quaternion.copy(c).multiply(_q2.setFromRotationMatrix(_ma.makeBasis(x, y, z))); this.palms |= i ? 1 : 2;
+  }
+  // The hollow under each arm: it turns half as far as the arm does, and is drawn up towards the shoulder as the arm leaves his side, so that the cloth
+  // there folds in under it instead of hanging from arm to ribs. Whatever has moved his arms, this comes after it.
+  pits() {
+    if (!this.look.sh) return;
+    for (const i of [0, 1]) {
+      const o = i ? 1 : -1, b = _t2.set(o * PIT_X, -PIT_Y, 0), a = _t3.set(0, -1, 0).applyQuaternion(this.sh[i].quaternion), up = 1 - a.dot(b), A = this.ap[i]; // (up: 0 as he was modelled, 1 with the arm straight out, 2 overhead)
+      A.position.copy(this.sh[i].position); A.quaternion.setFromUnitVectors(b, a.add(b).addScaledVector(_t4.set(o, 0, 0), 0.22 * up).normalize()).multiply(_q1.setFromAxisAngle(_t4.set(0, 0, 1), o * PIT_OUT)); A.scale.y = 1 - 0.5 * smooth(up / 1.1) - 0.16 * smooth((up - 0.7) / 0.9);
+    }
   }
   // Which way his forearm runs, in the torso's space
   along(i, to) { return to.set(0, -1, 0).applyQuaternion(this.el[i].quaternion).applyQuaternion(this.sh[i].quaternion); }
@@ -459,7 +469,7 @@ export class CharacterModel {
 
   update(dt, s) {
     const afloat = s.riding && (s.seat === 'helm' || s.seat === 'crew');
-    this.readyHands(dt, s.mode === 'ground' && s.weapon === 'rifle' && (!s.riding || afloat) && !s.climb && !s.vault && !(s.knife > 0 && !s.choke) && !(this.throwK > 0.02) && !s.disarmed ? s.gun : null); this.act(dt, s); if (s.disarmed && s.mode !== 'dead' && s.gun) this.dropGun(dt, s); this.putHands();
+    this.readyHands(dt, s.mode === 'ground' && s.weapon === 'rifle' && (!s.riding || afloat) && !s.climb && !s.vault && !(s.knife > 0 && !s.choke) && !(this.throwK > 0.02) && !s.disarmed ? s.gun : null); this.act(dt, s); if (s.disarmed && s.mode !== 'dead' && s.gun) this.dropGun(dt, s); this.putHands(); this.pits();
   }
 
   act(dt, s) {

@@ -13,7 +13,7 @@ const SHOULDERS = [-1, 1].map((s) => new THREE.Vector3(SH[0] * s, SH[1], SH[2]))
 const UP = {}, NOW = {}; // each bone in the old bind pose, and in this one
 for (const [n, p, o] of BONES) {
   UP[n] = new THREE.Matrix4().makeTranslation(...o); if (p) UP[n].premultiply(UP[p]);
-  const at = n === 'shL' ? SHOULDERS[0].toArray() : n === 'shR' ? SHOULDERS[1].toArray() : o, turn = { shL: -OUT, shR: OUT, hpL: -LEG, hpR: LEG }[n] || 0;
+  const at = n === 'shL' || n === 'apL' ? SHOULDERS[0].toArray() : n === 'shR' || n === 'apR' ? SHOULDERS[1].toArray() : o, turn = { shL: -OUT, shR: OUT, apL: -OUT, apR: OUT, hpL: -LEG, hpR: LEG }[n] || 0;
   NOW[n] = new THREE.Matrix4().makeRotationZ(turn).setPosition(...at); if (p) NOW[n].premultiply(NOW[p]);
 }
 const BINDS = BONES.map(([n]) => NOW[n].clone().invert()), SHIFT = BONES.map(([n]) => NOW[n].clone().multiply(UP[n].clone().invert()));

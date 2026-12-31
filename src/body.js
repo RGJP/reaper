@@ -20,6 +20,7 @@ export const BONES = [
   ['fiR', 'haR', [0, 0, 0]], // the right fist on its own, so it can open flat (the drone launch and catch), or make way for one that is closed on a gun
   ['fiL', 'haL', [0, 0, 0]],
   ['cuL', 'haL', [0, 0, 0]], ['cuR', 'haR', [0, 0, 0]], // the end of the forearm, with the glove's cuff: it bends with the hand (bendWrists; cuffTurn)
+  ['apL', 'torso', [-0.215, 0.445, 0.01]], ['apR', 'torso', [0.215, 0.445, 0.01]], // the hollow under each arm, from the shoulder (scripts/blender/armpit.mjs; character.js pits)
 ];
 export const UPPER = 0.33, LOWER = 0.28;
 const INDEX = {}, AT = {};
