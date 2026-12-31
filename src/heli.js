@@ -20,6 +20,7 @@ import { shatter } from './debris.js';
 import { leave, shapeOf } from './hulk.js';
 import { CharacterModel } from './character.js';
 import { dress } from './surface.js';
+import { SHINE } from './look.js';
 // the enemy's pilot, seen through the glass: flight suit, plate carrier, helmet
 export const PILOT = { key: 'helipilot', shirt: '#5b6150', pants: '#545a4a', vest: '#3e4236', pouch: '#4b5041', shoes: '#2b2723', skin: '#b68663', hair: '#2a2119', helmet: '#3f443a' };
 export const CREW_STATE = { speed: 0, back: false, crouch: false, onGround: true, mode: 'ground', pitch: 0, weapon: 'none', recoil: 0, using: false, riding: true, seat: 'heli' };
@@ -38,6 +39,17 @@ const discMat = new THREE.MeshBasicMaterial({ color: '#161718', transparent: tru
 let hullGeo = null, glassGeo = null, benchGeo = null, headGeo = null, bladeGeo = null, tailGeo = null;
 // the canopy: tinted, a little shine, the pilot plain to see through it
 const glassMat = new THREE.MeshPhongMaterial({ color: '#7d939a', specular: '#ffffff', shininess: 90, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
+// The fire at the miniguns' muzzles: a ragged star round the barrels and a tongue ahead of them, bright in the middle and fading to nothing at
+// its edges (it is added to the picture, so black is clear). A few dozen triangles, no picture and no light: only drawn while they fire.
+const fireMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false, ...SHINE });
+const MUZZLES = [-1, 1].map((s) => [s * 1.42, 0.95 - 1.8, -1.4]);
+let fireGeo = null; function fireShape() {
+  const P = [], C = [], H = [1, 0.86, 0.56], M = [0.85, 0.42, 0.13], O = [0, 0, 0], tri = (...v) => { for (const [p, c] of v) { P.push(...p); C.push(...c); } };
+  const R = [0.36, 0.13, 0.27, 0.11, 0.4, 0.14, 0.3, 0.1, 0.34, 0.12, 0.25, 0.13], at = (i, k, z) => { const a = i / 12 * Math.PI * 2, q = R[i % 12] * k; return [Math.cos(a) * q, Math.sin(a) * q, z]; };
+  for (let i = 0; i < 12; i++) { tri([[0, 0, -0.03], H], [at(i, 0.4, -0.03), M], [at(i + 1, 0.4, -0.03), M]); tri([at(i, 0.4, -0.03), M], [at(i, 1, -0.07), O], [at(i + 1, 1, -0.07), O]); tri([at(i, 0.4, -0.03), M], [at(i + 1, 1, -0.07), O], [at(i + 1, 0.4, -0.03), M]); }
+  for (let i = 0; i < 4; i++) for (const s of [-1, 1]) { const a = i * Math.PI / 4, e = (q, z) => [Math.cos(a) * q * s, Math.sin(a) * q * s, z]; tri([[0, 0, 0], H], [e(0.09, 0), O], [e(0.15, -0.24), O]); tri([[0, 0, 0], H], [e(0.15, -0.24), O], [[0, 0, -0.3], M]); tri([[0, 0, -0.3], M], [e(0.15, -0.24), O], [[0, 0, -0.85], O]); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); return g;
+}
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const _v = new THREE.Vector3(), _d = new THREE.Vector3(), _w = new THREE.Vector3();
 const _b = new THREE.Vector3(), _sc = new THREE.Vector3(); // for blast() alone, so the point it is handed is never its own scratch
@@ -69,7 +81,8 @@ function heliMesh() {
   const tail = new THREE.Group(); tail.position.set(TAIL[0], TAIL[1] - 1.8, TAIL[2]); body.add(tail); // on the left of the tail
   const fan = lodded(new THREE.Mesh(tailGeo, vertexMat), 0.03); fan.castShadow = true; tail.add(fan);
   const tdisc = new THREE.Mesh(new THREE.CircleGeometry(0.7, 20), discMat); tdisc.rotation.y = Math.PI / 2; tail.add(tdisc);
-  return { root, body, hull, main, blades, disc, tail, tdisc, seat, glass };
+  fireGeo ||= fireShape(); const fires = MUZZLES.map((q) => { const f = new THREE.Mesh(fireGeo, fireMat); f.position.set(...q); f.visible = false; f.renderOrder = 3; body.add(f); return f; });
+  return { root, body, hull, main, blades, disc, tail, tdisc, seat, glass, fires };
 }
 
 // How far over the middle of the airframe the line of sight has to pass, looking `pitch` up or down with the nose `rel` off
@@ -489,6 +502,7 @@ export class Helicopter {
     const blur = clamp((this.rpm - 0.35) * 1.6, 0, 1);
     for (const b of m.blades) { b.visible = blur < 0.75; b.rotation.z = (1 - this.rpm) * -0.05 + (this.landed ? 0 : 0.03); }
     discMat.opacity = 0.28 * blur; m.disc.visible = m.tdisc.visible = blur > 0.02 && !this.dead;
+    const hot = (this.firing || this.efiring) && !this.dead; for (const f of m.fires) if ((f.visible = hot && Math.random() < 0.8)) { f.rotation.z = Math.random() * 6.28; const k = 0.75 + Math.random() * 0.5; f.scale.set(k, k, 0.7 + Math.random() * 0.7); } // (never twice the same)
     if (this.shattered) m.root.visible = false;
     this.tilt = this.pitch; this.lean = this.roll;
   }
