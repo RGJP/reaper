@@ -607,7 +607,7 @@ export class Soldier extends Actor {
     else if (this.flee) { // clear of a grenade: flat out, then down
       const f = this.flee; f.t -= dt; if (f.t <= 0) this.flee = null;
       if ((f.wait -= dt) <= 0) { if (!f.there && Math.hypot(f.x - this.pos.x, f.z - this.pos.z) > 0.9) this.go = { x: f.x, z: f.z, speed: this.R.run * 1.12, direct: true, away: true }; else { f.there = true; this.wantCrouch = true; } }
-    } else if (this.k9 && this.state !== 'combat') this.k9.hold(this, dt);
+    } else if (this.k9 && (this.state !== 'combat' || this.k9.kill)) this.k9.hold(this, dt);
     else if (this.sky) this.doSky(dt);
     else if (this.state === 'calm') this.doCalm(dt);
     else if (this.state === 'suspect') this.doSuspect(dt, post);

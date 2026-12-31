@@ -82,8 +82,9 @@ const MANUAL = [
     ['walk up behind that guard and take him quietly. Only he minds the dog: the others stay at their posts. They can still see you'],
     ['or have the dog kill the guard you are aiming at. He goes straight for the throat, brings the man down and comes back to you. It is a kill like any other: guards who see it or find the body raise the alarm and search. Pick a man nobody is looking at', 'KILL', 'Middle mouse while aiming, from a distance'],
     ['call the dog back', 'BACK', 'G again'],
-    ['expect him back by himself when the man is dealt with, when shooting starts, or after about a minute'],
-    ['keep him back from men in towers, on the ship or in a fight: he does not go there'],
+    ['count on him in a firefight: every so often he picks one of the men fighting you and takes him down. KILL works then too, HARASS does not'],
+    ['expect him back by himself when the man is dealt with, or after about a minute. Harassing also ends when shooting starts'],
+    ['keep him back from men in towers and on the ship: he does not go there'],
     ['go by vehicle, parachute or water without him: he is with you again once you are on foot on land'],
   ]],
   ['Reaper Two', [

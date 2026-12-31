@@ -6,6 +6,7 @@
 //    player. That one man has eyes for nothing else; every other man goes on as if there were no dog, however loud he is
 //  - or sent to kill (KILL): straight at the man without a sound, a leap at his throat, down with him, and he does not let go until it is over.
 //    A kill like the player's own with the knife: whoever sees it, or finds the man, calls out and searches; with nobody looking it stays quiet
+//  - in a firefight he does his part unasked, as Reaper 2 does: every so often he picks a man who is fighting and takes him down
 //  - back again when the man is dealt with, when he is called, when a fight starts, or after a while
 import * as THREE from 'three';
 import { DogModel, hasDog } from './dog.js';
@@ -25,24 +26,24 @@ export class K9 {
     this.game = game; this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.radius = 0.27; this.height = 0.75; this.onGround = true; this.yaw = 0; this.on = false; this.model = null;
     this.rng = R; this.repathT = 0; this.path = null; this.state = 'heel'; this.man = null; this.trail = []; this.s = { v: 0, turn: 0, sit: 0, down: 0, low: 0, look: [0, 0], mood: 'easy', air: -1, wag: 0, lunge: 0, bite: 0, shake: 0, rear: 0, gape: 0, ground: (x, z) => this.floor(x, z) }; this.reset();
   }
-  reset() { this.letGo(); this.state = 'heel'; this.vel.set(0, 0, 0); this.trail.length = 0; this.path = null; this.jump = null; this.still = 0; this.speed = 0; this.roamT = 0; this.roam = [0, 0]; this.jam = 0; this.jamT = 0; this.side = 1; this.fy = this.game.player ? this.game.player.yaw : 0; this.barkCd = 0; this.spot = null; this.t = 0; this.kill = false; this.M = null; this.loose(); }
+  reset() { this.letGo(); this.state = 'heel'; this.vel.set(0, 0, 0); this.trail.length = 0; this.path = null; this.jump = null; this.still = 0; this.speed = 0; this.roamT = 0; this.roam = [0, 0]; this.jam = 0; this.jamT = 0; this.side = 1; this.fy = this.game.player ? this.game.player.yaw : 0; this.barkCd = 0; this.spot = null; this.t = 0; this.kill = this.auto = false; this.M = null; this.fightT = 0; this.hot = false; this.loose(); }
   loose() { const s = this.s; s.bite = s.shake = s.rear = s.gape = 0; s.nod = undefined; }
   get busy() { return this.state === 'go' || this.state === 'bay'; } // out at a man
   floor(x, z) { const y = this.game.physics.groundAt(x, z, this.pos.y + 0.55, 0.05); return Math.abs(y - this.pos.y) < 0.6 ? y : this.pos.y; }
 
   // ---------------- the order ----------------
-  // whom he can be sent at: a man on his feet on the ground, who is not in a fight and has nobody's hands on him
-  can(b) { return !!(this.on && b && b.alive && !b.deck && !b.reserve && b.mode === 'ground' && b.state !== 'combat' && !b.grab && !b.prisoner && !b.k9 && b.orders && b.orders.type !== 'tower' && b.pos.distanceTo(this.game.player.pos) < REACH); }
+  // whom he can be sent at: a man on his feet on the ground, with nobody's hands on him; to be harassed, only one who is not in a fight
+  can(b, kill = false) { return !!(this.on && b && b.alive && !b.deck && !b.reserve && b.mode === 'ground' && (kill || b.state !== 'combat') && !b.grab && !b.prisoner && !b.k9 && b.orders && b.orders.type !== 'tower' && b.pos.distanceTo(this.game.player.pos) < REACH); }
   send(b, kill = false) {
     const g = this.game; if (this.state === 'maul') return true;
     if (this.busy) { this.call(); return true; }
     if (!b) { g.hud.toast('No target in your sights', 1.4); return false; }
     if (!this.on) { g.hud.toast('The dog is not with you', 1.6); return false; }
-    if (!this.can(b)) { g.hud.toast(b.orders && b.orders.type === 'tower' ? 'The dog cannot get up there' : 'The dog cannot take that one', 1.8); return false; }
-    this.man = b; this.kill = kill; this.state = 'go'; this.t = 0; this.best = 1e9; this.bestT = 0; this.path = null; this.repathT = 0; this.spot = null; g.recon.mark(b); g.audio.click(); g.hud.friend('REAPER 1', any(kill ? ['Take him.', 'Get him!', 'Kill.'] : ['Go. Get his attention.', 'Dog\'s out. Go!', 'Go on, boy. Go.']), 1.8, 3); return true;
+    if (!this.can(b, kill)) { g.hud.toast(b.orders && b.orders.type === 'tower' ? 'The dog cannot get up there' : b.state === 'combat' ? 'He is fighting: too late to distract him' : b.pos.distanceTo(g.player.pos) >= REACH ? 'Too far for the dog' : 'The dog cannot take that one', 1.8); return false; }
+    this.man = b; this.kill = kill; this.auto = false; this.state = 'go'; this.t = 0; this.best = 1e9; this.bestT = 0; this.path = null; this.repathT = 0; this.spot = null; g.recon.mark(b); g.audio.click(); g.hud.friend('REAPER 1', any(kill ? ['Take him.', 'Get him!', 'Kill.'] : ['Go. Get his attention.', 'Dog\'s out. Go!', 'Go on, boy. Go.']), 1.8, 3); return true;
   }
   call(why) { if (!this.busy) return; const b = this.man; if (b && b.k9 === this && b.alive && b.state !== 'combat' && !b.grab) b.shout(GONE, true); this.letGo(); this.state = 'heel'; this.roamT = 3; this.roam = [0, 0]; if (!why) this.game.audio.click(); }
-  letGo() { const b = this.man; if (b && b.k9 === this) { b.k9 = null; b.aware = 0; b.senseAt = this.game.time; } this.man = null; }
+  letGo() { const b = this.man; if (b && b.k9 === this) { b.k9 = null; if (b.state !== 'combat') { b.aware = 0; b.senseAt = this.game.time; } } this.man = null; }
 
   // ---------------- the man he is at ---------------- (from soldier.js, in place of whatever he was doing)
   hold(b, dt) {
@@ -85,8 +86,24 @@ export class K9 {
   crumbs(pl) { const T = this.trail, l = T[T.length - 1]; if (pl.onGround && (!l || Math.hypot(l.x - pl.pos.x, l.z - pl.pos.z) > 1)) { T.push({ x: pl.pos.x, y: pl.pos.y, z: pl.pos.z }); if (T.length > 90) T.shift(); } }
   watch(x, z, y) { const s = this.s, dx = x - this.pos.x, dz = z - this.pos.z; s.look[0] = angleWrap(Math.atan2(-dx, -dz) - this.yaw); if (y !== undefined) s.look[1] = Math.atan2(y - this.pos.y - 0.7, Math.max(1, Math.hypot(dx, dz))); }
 
+  // ---- in a firefight ---- every so often, a man of those who are fighting near the player: the handiest, and not the one the player or Reaper 2 is on
+  fight(dt, pl) {
+    this.fightT -= dt; if (this.fightT > 0 && !(this.fightT > 9 && !this.hot) || (this.scanT = (this.scanT || 0) - dt) > 0) return false; this.scanT = 0.4;
+    const g = this.game, m = g.mate; let best = null, bs = 1e9, any1 = false;
+    for (const b of g.bots) {
+      if (b.state !== 'combat' || !b.alive || b.mode !== 'ground') continue; const d = b.pos.distanceTo(pl.pos); if (d > 60) continue; any1 = true;
+      if (b.role === 'boss' || !this.can(b, true) || Math.abs(b.pos.y - this.pos.y) > 4 || this.deep(b.pos.x, b.pos.z)) continue;
+      const s = b.pos.distanceTo(this.pos) + (m.walk(this.pos.x, this.pos.y, this.pos.z, b.pos.x, b.pos.z) ? 0 : 14) + (g.recon.inSights === b ? 25 : 0) + (m.on && (m.foe === b || m.held === b) ? 25 : 0); if (s < bs) { bs = s; best = b; }
+    }
+    if (any1 && !this.hot) { this.hot = true; this.fightT = Math.min(this.fightT > 0 ? this.fightT : 99, rnd(5, 9)); return false; } // (a fight has begun: a few seconds at the player's side first)
+    if (!any1) { this.hot = false; return false; }
+    if (this.fightT > 0 || !best || pl.box.on) return false;
+    this.man = best; this.kill = this.auto = true; this.state = 'go'; this.t = 0; this.best = 1e9; this.bestT = 0; this.path = null; this.repathT = 0; this.spot = null; this.fightT = rnd(20, 32);
+    if (m.on && R() < 0.6) g.hud.friend('REAPER 2', any(['Dog\'s going in!', 'Dog\'s on one!', 'There he goes. Get him!']), 1.8, 2); return true;
+  }
   // ---- with the player ----
   heel(dt, pl) {
+    if (this.state === 'heel' && this.fight(dt, pl)) { this.work(dt, pl); return; }
     const g = this.game, s = this.s, m = g.mate, ps = Math.hypot(pl.vel.x, pl.vel.z), dx = pl.pos.x - this.pos.x, dz = pl.pos.z - this.pos.z, d = Math.hypot(dx, dz), on = ps > 0.6, armed = pl.adsT > 0.3 || g.time - pl.lastShot < 1.5, low = pl.crouch || pl.prone || pl.box.on;
     this.still = on ? 0 : this.still + dt; if (on) this.fy = dampAngle(this.fy, ps > 1 && !armed ? Math.atan2(-pl.vel.x, -pl.vel.z) : pl.yaw, 2.2, dt); else if (armed) this.fy = dampAngle(this.fy, pl.yaw, 3, dt);
     if (pl.finisher || pl.hostage) { if (d < 7 && d > 1.6) { s.mood = 'work'; this.watch(pl.pos.x, pl.pos.z); this.rest(dt); return; } } // (hands full with a man: he stands by and watches)
@@ -138,7 +155,7 @@ export class K9 {
   work(dt, pl) {
     const g = this.game, b = this.man, s = this.s; s.mood = 'work';
     if (!b || !b.alive || b.grab || b.prisoner) { this.letGo(); this.state = 'heel'; this.roamT = 4; this.roam = [0, 0]; this.heel(dt, pl); return; } // (dealt with)
-    if (this.kill ? this.t > LONG : b.state === 'combat' || this.t > LONG) { this.call(true); this.heel(dt, pl); return; }
+    if (this.kill ? this.t > (this.auto ? 16 : LONG) : b.state === 'combat' || this.t > LONG) { this.call(true); this.heel(dt, pl); return; }
     const dx = b.pos.x - this.pos.x, dz = b.pos.z - this.pos.z, d = Math.hypot(dx, dz);
     if (this.kill) { this.charge(dt, b, dx, dz, d); return; }
     // The place he wants: past the man, seen from the player, so that turning to the dog he turns his back on him
@@ -175,9 +192,9 @@ export class K9 {
     if (d < this.best - 0.5) { this.best = d; this.bestT = this.t; }
     if (this.t - this.bestT > 5) { // no way there that he can find: see work()
       const u = dx / (d || 1), w = dz / (d || 1); _a.set(b.pos.x - u * 3, 0, b.pos.z - w * 3); _a.y = g.physics.groundAt(_a.x, _a.z, b.pos.y + 0.8, 0.2);
-      if (m.walk(b.pos.x, b.pos.y, b.pos.z, _a.x, _a.z) && !m.inView(_a) && !m.inView(this.pos)) { this.pos.copy(_a); this.speed = 6; this.yaw = Math.atan2(-dx, -dz); this.fresh = true; this.bestT = this.t; } else { this.call(true); g.hud.toast('The dog cannot get to him', 2); return; }
+      if (m.walk(b.pos.x, b.pos.y, b.pos.z, _a.x, _a.z) && !m.inView(_a) && !m.inView(this.pos)) { this.pos.copy(_a); this.speed = 6; this.yaw = Math.atan2(-dx, -dz); this.fresh = true; this.bestT = this.t; } else { this.call(true); if (!this.auto) g.hud.toast('The dog cannot get to him', 2); return; }
     }
-    if (d < 11 && !b.k9 && Math.abs(b.pos.y - this.pos.y) < 3) { if (b.script) b.script.abort(); b.sky = null; b.k9 = this; b.dogT = 0; b.dogSay = 0; b.lured = false; b.coin = null; this.from = { x: b.pos.x, z: b.pos.z }; }
+    if (d < (b.state === 'combat' ? 5 : 11) && !b.k9 && Math.abs(b.pos.y - this.pos.y) < 3) { if (b.script) b.script.abort(); b.sky = null; b.k9 = this; b.dogT = 0; b.dogSay = 0; b.lured = false; b.coin = null; this.from = { x: b.pos.x, z: b.pos.z }; }
     const open = d < 9 && Math.abs(b.pos.y - this.pos.y) < 1.2 && !!m.walk(this.pos.x, this.pos.y, this.pos.z, b.pos.x, b.pos.z), off = Math.abs(angleWrap(Math.atan2(-dx, -dz) - this.yaw));
     if (open && d < (this.speed > 5 ? 3.0 : 2.1) && off < 0.5) { this.state = 'maul'; this.M = { t: 0, bit: 0, from: this.pos.clone(), y0: this.pos.y, yaw: Math.atan2(-dx, -dz), dur: clamp(d / 7.5, 0.26, 0.42) }; this.game.audio.dogGrowl(this.pos); return; }
     this.toward(dt, b.pos.x, b.pos.z, d < 4 ? 7.5 : TOP, open); this.speed = Math.max(this.speed, d < 5 ? 3 : 0);
