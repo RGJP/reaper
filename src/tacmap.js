@@ -332,7 +332,7 @@ export class TacMap {
   }
 
   // ---------------- the minimap: every enemy, and what he sees ----------------
-  hunting(v) { return !!v.heli && !v.dead && !v.rider && !!v.ai && v.ai.phase !== 'crew'; } // their helicopter, up and looking for him
+  hunting(v) { return !!v.heli && !v.dead && !v.rider && !!v.ai && v.ai.phase !== 'crew' && v.ai.phase !== 'pass'; } // their helicopter, up and looking for him
   // Every one of them alive, marked or not, each with his cone of vision: as far and as wide as he makes the player out just as the player
   // is now (soldier.js perceive), so it draws in when he crouches, lies down or is in the dark. Walls are not taken into account. Blue-green:
   // going about his business. Yellow: looking for something. Red: in the fight. A man on another level of the ground sees nothing up here: a faint dot.

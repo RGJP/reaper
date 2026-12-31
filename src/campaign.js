@@ -8,6 +8,7 @@ import { Alarms } from './alarms.js';
 import { Radio } from './radio.js';
 import { AirDefence } from './airdefence.js';
 import { Helicopter } from './heli.js';
+import { Overflight } from './overflight.js';
 import { tend } from './hulk.js';
 import * as THREE from 'three';
 import { GRENADES, caseGeo } from './weapons.js';
@@ -1217,7 +1218,7 @@ export class Campaign {
     for (const b of this.bases) b.cars = b.vehicles.map((v) => ({ v: add(v.x, v.z, v.yaw, g.world.biomeId(v.x, v.z) === 'desert' ? 'tan' : 'olive'), x: v.x, z: v.z, yaw: v.yaw }));
     for (const p of g.world.pois) if (p.cp) for (const v of p.cp.vehicles) add(v.x, v.z, v.yaw, 'green').friendly = true;
     // the helicopters on the pads, for as long as they are still theirs
-    this.helis = []; this.c4 = new Charges(g, this);
+    this.helis = []; this.c4 = new Charges(g, this); this.over = new Overflight(g, this);
     this.air = new AirDefence(g, this);
     this.lamps = new Lamps(g); this.sweep = new Searchlights(g); this.lights = new Lights(g, this); this.heat = new Heat(g);
     this.alarms = new Alarms(g, this); this.radio = new Radio(g, this);
@@ -1265,6 +1266,7 @@ export class Campaign {
     }
     for (const v of this.vehicles) if (v !== pl.ride) v.idle(dt);
     this.air.update(dt); this.sweep.update(dt); this.lamps.update(dt); this.alarms.update(dt); this.radio.update(dt);
+    this.over.update(dt);
     // the loudest rotor about
     let hb = null, hk = 0;
     for (const h of this.helis) { if (h.rpm <= 0) continue; const k = h.rpm / (1 + h.pos.distanceTo(pl.pos) / 60); if (k > hk) { hk = k; hb = h; } }

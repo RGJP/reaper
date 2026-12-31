@@ -92,109 +92,7 @@ export function truck(c, dark, cover) {
   return g;
 }
 
-// Utility helicopter, 15 m nose to tail.
-// An MH-6M Little Bird: the small, quick special-operations helicopter. An egg of a cabin with a wrap-round
-// canopy and the doors off, a slim boom to a T of a tail with its rotor on the left, skids, and an M134
-// minigun outboard on each side with its ammunition can. About 7.3 m from nose to tail, 2.7 m tall;
-// the six-blade main rotor, 8.2 m across, turns on a hub at 2.7 m, over the front seats. Faces -Z.
-// `bench`: the unarmed one that carries men, a plank along each side for them to sit on (ship.js).
-export function helicopter(c = '#4a4c40', dark = '#33352d', rotors = true, bench = false) {
-  const g = new THREE.Group(), V3 = (x, y, z) => new THREE.Vector3(x, y, z), glass = '#4a5a60';
-  // The cabin, turned on a lathe about its own length: a blunt round nose, the fullest a little ahead of the
-  // middle, the back rounded off and swept up into the boom (each ring lifted more towards the rear), as
-  // in side-on photographs of the MH-6M.
-  const Z0 = -2.0, L = 3.75, R = 0.92, Y = 1.5, SX = 0.8;
-  const rad = (u) => R * Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(u, 0.8))), 0.5);
-  const lift = (u) => 0.6 * Math.pow(Math.max(0, (u - 0.5) / 0.5), 1.6);
-  const shell = (u0, u1, k, col, phi0 = 0, phiL = Math.PI * 2, n = 24, inside = false) => {
-    const pts = [];
-    for (let i = 0; i <= n; i++) { const u = u0 + (u1 - u0) * i / n; pts.push(new THREE.Vector2(Math.max(0.002, rad(u) * k), Z0 + L * u)); }
-    const geo = new THREE.LatheGeometry(pts, 28, phi0, phiL); geo.rotateX(Math.PI / 2); geo.scale(SX, 1, 1);
-    const P = geo.attributes.position;
-    for (let i = 0; i < P.count; i++) P.setY(i, P.getY(i) + Y + lift((P.getZ(i) - Z0) / L));
-    if (inside) { const I = geo.index; for (let i = 0; i < I.count; i += 3) { const t = I.getX(i); I.setX(i, I.getX(i + 1)); I.setX(i + 1, t); } }
-    geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, paint(col)); g.add(m); return m;
-  };
-  // (on the lathe, phi = PI is the top of the cabin, PI -/+ a quarter turn its sides)
-  // The skin, open where the canopy is and at both doorways (flown doors-off), and lined inside.
-  const G0 = Math.PI - 1.95, GL = 3.9, DW = 2.0;
-  shell(0, 0.03, 1, c);
-  shell(0.03, 0.4, 1, c, G0 + GL, Math.PI * 2 - GL, 16); // the belly under the canopy
-  shell(0.4, 0.43, 1.006, dark, 0, Math.PI * 2, 2); // the frame between the canopy and the doorways
-  shell(0.43, 0.64, 1, c, Math.PI - 0.32, 0.64, 8); // the roof between the doorways
-  shell(0.43, 0.64, 1, c, Math.PI + 0.32 + DW, Math.PI * 2 - 0.64 - 2 * DW, 12); // and the floor
-  shell(0.64, 1, 1, c);
-  shell(0.001, 0.64, 0.965, '#2b2d2b', 0, Math.PI * 2, 20, true); // the lining, seen from inside
-  shell(0.03, 0.4, 1.012, glass, G0, GL, 16).userData.glass = true; // the canopy
-  box(g, dark, 0.05, 0.05, 1.45, 0, 2.2, -1.05, -0.42); // its centre frame
-  // inside: floor, the bulkhead behind the seats, two seats, the instrument panel, dual controls
-  box(g, '#262826', 0.8, 0.04, 1.65, 0, 0.8, -0.38); box(g, '#262826', 0.42, 0.04, 0.3, 0, 0.84, -1.34); // floor, narrowing into the chin
-  const bh = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.82, 0.03, 22), paint('#30322f')); bh.scale.x = SX; bh.rotation.x = Math.PI / 2; bh.position.set(0, Y + lift(0.64), Z0 + L * 0.64); g.add(bh);
-  for (const s of [-1, 1]) {
-    // the front seats are right up in the glass bubble, as in the real thing
-    box(g, '#3b3c37', 0.42, 0.09, 0.46, s * 0.3, 1.02, -0.74); // seat pan
-    box(g, '#3b3c37', 0.42, 0.62, 0.09, s * 0.3, 1.36, -0.47, -0.12); // and back
-    box(g, '#55574c', 0.36, 0.05, 0.4, s * 0.3, 1.075, -0.74); // cushion
-    rod(g, COL.black, 0.018, V3(s * 0.33, 0.8, -1.08), V3(s * 0.33, 1.33, -1.13), 6); // cyclic
-    box(g, COL.black, 0.045, 0.09, 0.045, s * 0.33, 1.37, -1.135);
-    rod(g, COL.black, 0.016, V3(s * 0.3 - 0.22, 0.92, -0.65), V3(s * 0.3 - 0.22, 1.2, -0.91), 6); // collective
-    for (const e of [-1, 1]) box(g, '#1d1e1d', 0.08, 0.03, 0.16, s * 0.3 + e * 0.12, 0.86, -1.36); // pedals
-  }
-  box(g, '#1f2120', 0.86, 0.28, 0.08, 0, 1.32, -1.56, 0.45); // instrument panel, low in the nose
-  box(g, '#151615', 0.88, 0.04, 0.24, 0, 1.48, -1.47, 0.1); // glare shield
-  box(g, '#465a4c', 0.22, 0.15, 0.012, -0.19, 1.33, -1.61, 0.45); box(g, '#465a4c', 0.22, 0.15, 0.012, 0.19, 1.33, -1.61, 0.45); // the displays
-  // engine fairing along the roof into the boom, mast and hub over the front seats, the exhaust out the back
-  const cow = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 10), paint(c)); cow.scale.set(0.46, 0.4, 1.6); cow.position.set(0, 2.14, 0.75); g.add(cow);
-  box(g, c, 0.62, 0.2, 1.1, 0, 2.38, 0.15); // the flat top of the fairing under the mast
-  cyl(g, dark, 0.12, 0.16, 0.3, 0, 2.55, -0.4, 0, 0, 0, 10); cyl(g, COL.black, 0.09, 0.09, 0.3, 0, 2.1, 2.2, Math.PI / 2 + 0.35, 0, 0, 8);
-  cyl(g, dark, 0.3, 0.3, 0.12, 0, 2.7, -0.4, 0, 0, 0, 14); cyl(g, COL.black, 0.12, 0.12, 0.14, 0, 2.82, -0.4, 0, 0, 0, 10);
-  for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; box(g, dark, 0.44, 0.08, 0.1, Math.cos(a) * 0.36, 2.7, -0.4 - Math.sin(a) * 0.36, 0, a); } // the blade grips
-  // the boom, thick where it leaves the cabin; the tail: a tall swept fin with the stabiliser on top and
-  // its end plates, a short lower fin with the tail skid hooked under it, the rotor on the left
-  cyl(g, c, 0.08, 0.3, 3.4, 0, 2.17, 3.45, Math.PI / 2 - 0.03, 0, 0, 14);
-  box(g, c, 0.05, 1.2, 0.5, 0, 2.82, 4.86, 0.45); // upper fin
-  box(g, c, 1.4, 0.05, 0.36, 0, 3.38, 5.14); // stabiliser
-  for (const s of [-1, 1]) box(g, c, 0.04, 0.36, 0.3, s * 0.7, 3.27, 5.14, 0, 0, s * 0.3); // end plates, drooping
-  box(g, c, 0.05, 0.7, 0.36, 0, 1.85, 4.92, -0.55); // lower fin
-  rod(g, dark, 0.02, V3(0, 1.53, 5.06), V3(0, 1.32, 5.28), 5); rod(g, dark, 0.02, V3(0, 1.32, 5.28), V3(0, 1.4, 5.4), 5); // tail skid
-  box(g, dark, 0.14, 0.18, 0.22, -0.1, 2.2, 4.8); // tail rotor gearbox
-  // skids on their bent cross tubes
-  for (const s of [-1, 1]) {
-    rod(g, dark, 0.05, V3(s * 0.95, 0.07, -1.6), V3(s * 0.95, 0.07, 1.55), 8);
-    rod(g, dark, 0.05, V3(s * 0.95, 0.07, -1.6), V3(s * 0.95, 0.3, -1.98), 8);
-    for (const z of [-0.75, 0.85]) { rod(g, dark, 0.055, V3(s * 0.95, 0.07, z), V3(s * 0.62, 0.62, z), 8); rod(g, dark, 0.055, V3(s * 0.62, 0.62, z), V3(s * 0.3, 0.82, z), 8); }
-  }
-  // the miniguns: a pylon through the cabin floor, the six barrels forward, the ammunition can and its feed
-  if (bench) for (const s of [-1, 1]) {
-    box(g, '#3a3c36', 0.36, 0.05, 1.7, s * 1.0, 0.915, 0.1); rod(g, dark, 0.022, V3(s * 1.17, 0.9, -0.72), V3(s * 1.17, 0.9, 0.92), 6); // the plank and its edge
-    for (const z of [-0.55, 0.75]) { rod(g, dark, 0.025, V3(s * 0.55, 0.86, z), V3(s * 1.16, 0.88, z), 6); rod(g, dark, 0.02, V3(s * 0.66, 0.6, z), V3(s * 1.1, 0.87, z), 6); }
-  }
-  else rod(g, dark, 0.05, V3(-1.4, 0.98, -0.2), V3(1.4, 0.98, -0.2), 8);
-  if (!bench) for (const s of [-1, 1]) {
-    const x = s * 1.42;
-    box(g, COL.black, 0.2, 0.22, 0.55, x, 0.95, -0.3); // gun body
-    cyl(g, COL.black, 0.085, 0.085, 0.8, x, 0.95, -0.95, Math.PI / 2, 0, 0, 10); // barrel cluster
-    for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; cyl(g, '#2a2b2c', 0.018, 0.018, 0.82, x + Math.cos(a) * 0.055, 0.95 + Math.sin(a) * 0.055, -0.98, Math.PI / 2, 0, 0, 4); }
-    cyl(g, '#2a2b2c', 0.1, 0.1, 0.05, x, 0.95, -1.36, Math.PI / 2, 0, 0, 10); // muzzle clamp
-    box(g, dark, 0.3, 0.34, 0.5, s * 1.18, 1.3, 0.25); // ammunition can
-    rod(g, COL.black, 0.04, V3(s * 1.2, 1.12, 0.1), V3(x, 1.0, -0.2), 6); // feed chute
-  }
-  // under the nose, the FLIR ball on its mount; a landing light; antennas
-  cyl(g, dark, 0.08, 0.08, 0.16, 0, 0.82, -1.45, 0, 0, 0, 8);
-  const flir = new THREE.Mesh(new THREE.SphereGeometry(0.21, 14, 10), paint('#6c6f6a')); flir.position.set(0, 0.62, -1.45); g.add(flir);
-  box(g, COL.black, 0.16, 0.14, 0.04, 0, 0.62, -1.66);
-  cyl(g, COL.lamp, 0.07, 0.07, 0.03, 0.27, 1.21, -1.85, Math.PI / 2 - 0.5, 0, 0, 10);
-  rod(g, COL.black, 0.012, V3(0, 2.25, 1.0), V3(0, 2.65, 1.25), 4); rod(g, COL.black, 0.01, V3(0.35, 0.72, -0.4), V3(0.35, 0.45, -0.5), 4);
-  if (!rotors) return g;
-  // parked: six blades drooping on the hub, the tail rotor's two
-  for (let i = 0; i < 6; i++) {
-    const b = new THREE.Group(); b.position.set(0, 2.7, -0.4); b.rotation.y = i * Math.PI / 3 + 0.3; g.add(b);
-    box(b, '#26282a', 1.95, 0.04, 0.2, 1.17, -0.03, 0, 0, 0, -0.02); box(b, '#26282a', 1.95, 0.04, 0.2, 3.1, -0.12, 0, 0, 0, -0.07);
-  }
-  box(g, '#26282a', 0.04, 1.4, 0.13, -0.22, 2.2, 4.8, 0.4);
-  return g;
-}
+export { helicopter } from './littlebird.js';
 
 // ---------------- base furniture ----------------
 // A 20-foot shipping container: pressed ribs down its sides, castings at its corners, the doors at +z with their locking bars.
@@ -226,7 +124,7 @@ export function barrels(n = 4, c = COL.olive) {
   return g;
 }
 // A rod from point a to point b (THREE.Vector3s), for struts and braces.
-function rod(g, c, r, a, b, seg = 6) {
+export function rod(g, c, r, a, b, seg = 6) {
   const d = b.clone().sub(a), m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), seg), paint(c));
   m.position.copy(a).add(b).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); g.add(m); return m;
 }

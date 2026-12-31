@@ -23,15 +23,15 @@ const ARM_UP = 2.05, UP = 1.7; // how far the arm, and the goggles with it, are 
 const BLACK = '#3b3d40', RUBBER = '#26272a', STEEL = '#55585b', BRASS = '#7d6a3c';
 const V2 = (x, y) => new THREE.Vector2(x, y);
 // a block with its edges taken off
-function block(w, h, d, r = 0.003, b = 0.0008) {
+export function block(w, h, d, r = 0.003, b = 0.0008) {
   const x = w / 2 - b, y = h / 2 - b, s = new THREE.Shape(); r = Math.min(r, x * 0.98, y * 0.98);
   s.moveTo(-x + r, -y).lineTo(x - r, -y).quadraticCurveTo(x, -y, x, -y + r).lineTo(x, y - r).quadraticCurveTo(x, y, x - r, y).lineTo(-x + r, y).quadraticCurveTo(-x, y, -x, y - r).lineTo(-x, -y + r).quadraticCurveTo(-x, -y, -x + r, -y);
   return new THREE.ExtrudeGeometry(s, { depth: d - 2 * b, bevelEnabled: true, bevelSize: b, bevelThickness: b, bevelSegments: 1, curveSegments: 3 }).translate(0, 0, -d / 2 + b);
 }
 // turned on a lathe about z: [radius, z] from the back to the front
-const turned = (P, n = 20) => new THREE.LatheGeometry(P.map(([r, z]) => V2(r, z)).reverse(), n).rotateX(Math.PI / 2);
+export const turned = (P, n = 20) => new THREE.LatheGeometry(P.map(([r, z]) => V2(r, z)).reverse(), n).rotateX(Math.PI / 2);
 // a grip ring about z: `n` broad lands with narrow grooves between them
-function grip(r, len, n, deep = 0.001) {
+export function grip(r, len, n, deep = 0.001) {
   const s = new THREE.Shape(), a = (Math.PI * 2) / n; for (let i = 0; i < n; i++) for (const [t, q] of [[0, r], [0.7, r], [0.76, r - deep], [0.94, r - deep]]) { const x = Math.cos((i + t) * a) * q, y = Math.sin((i + t) * a) * q; if (i || t) s.lineTo(x, y); else s.moveTo(x, y); }
   return new THREE.ExtrudeGeometry(s, { depth: len, bevelEnabled: false }).translate(0, 0, -len / 2);
 }
