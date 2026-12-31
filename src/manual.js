@@ -147,6 +147,7 @@ const MANUAL = [
     ['dodge a shark by swimming aside at the last moment. Afloat at the surface none touches you, but go up early: a shark already on its way can catch you'],
     ['step out of a boat straight onto a landing', 'USE', 'E'],
     ['reach the oil rigs by boat or by swimming, then climb a ladder from one of seven landings. There is no airdrop there until you hold them'],
+    ['expect twelve guards on the oil rigs. Half of them walk the bridges from platform to platform, so wait for a gap before you climb, most of all at the small platform with the flare'],
     ['board the supply ship by boat or by swimming: two ladders go up her stern. The charges in her engine room run on one clock of 45 seconds, so know your way out before you set the last one. Below, each deck is three large rooms in a line with the stairwell in the middle one, and there is a supply box in the magazine, forward on the lowest of them'],
   ]],
   ['Flying', [
@@ -180,7 +181,7 @@ const MANUAL = [
     ['ground the enemy’s helicopters, patrols too: burn the fuel at Murkwater'],
     ['help the men at a friendly camp when Corvane’s soldiers come for it. They shoot back, and are glad of you'],
     ['make the sky safe to fly: destroy the missile launcher at Fort Copper Ridge'],
-    ['take a finished site again: once you are far away its guards are back. The sites at sea start over when you pick them on the map'],
+    ['take a finished site again: once you are far away its guards are back. The sites at sea start over when you activate them again on the map and are well away from them: the oil rigs even when they were only half done'],
     ['die without losing progress. What you have done stays done'],
   ]],
   ['Your game', [
