@@ -242,7 +242,9 @@ export class Recon {
     }
     // MARK: the man under the sights is the teammate's (mate.js). Marked, the same button is the word to shoot, sights up or down
     const mt = g.mate, can = !!(mt && mt.on && pl.fp && !dr.on && !mt.amb);
-    if (!can || mt.held) this.inSights = null; else this.sighted(dt);
+    if (!can) this.inSights = null; else this.sighted(dt);
+    // DOG: he is sent at the man under the sights, and called back with the same button (k9.js). By hand (G) only where there is nobody in reach to grab
+    const k9 = g.k9; if (k9 && !dr.on) { const near = !pl.box.on && !pl.drag && !pl.hostage && input.hit('KeyG') && !pl.takedownTarget() && (k9.busy || pl.fp); if (near) input.pressed.delete('KeyG'); if (input.hit('K9') || near) k9.send(this.inSights || (pl.fp ? this.lookedAt(MARK_CONE * 1.5, 450) : null)); }
     // (AMBUSH is parked: nothing sends him off any more, see ambush.js. Were he out there, this is the word, and the way back)
     if (mt && mt.amb) { if (input.hit('KeyT')) mt.amb.execute(); else if (input.hit('KeyY')) { g.audio.click(); mt.regroup('Copy. Coming back to you.'); } }
     else if (mt && mt.on && !dr.on && mt.held) { if (input.hit('KeyT')) mt.execute(); else if (input.hit('KeyY')) mt.clearMark(); }

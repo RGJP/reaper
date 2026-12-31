@@ -76,6 +76,15 @@ const MANUAL = [
     ['cut your way through any chain-link fence: stand close and face it. It takes a few seconds and makes little noise. Step away to stop, and go on later where you left off. The hole stays open for Reaper 2, and for the guards', 'CUT', 'E'],
     ['pick up ammunition, AT4 rounds, frag grenades and boxes of C4', 'Walk over them'],
   ]],
+  ['The dog', [
+    ['take the dog with you: a Malinois walks with the two of you, sits when you wait and lies down when you do. The enemy never notices him'],
+    ['send him at a guard you are aiming at. He runs round behind the man and barks at him, so that the man turns his back on you', 'DOG', 'G while aiming'],
+    ['walk up behind that guard and take him quietly. Only he minds the dog: the others stay at their posts. They can still see you'],
+    ['call the dog back', 'BACK', 'G again'],
+    ['expect him back by himself when the man is dealt with, when shooting starts, or after about a minute'],
+    ['keep him back from men in towers, on the ship or in a fight: he does not go there'],
+    ['go by vehicle, parachute or water without him: he is with you again once you are on foot on land'],
+  ]],
   ['Reaper Two', [
     ['mark an enemy for him while aiming', 'MARK', 'T'],
     ['order the shot. His marked shot never misses', 'EXEC', 'T again'],

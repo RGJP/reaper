@@ -37,6 +37,8 @@ import { roomU } from './rooms.js';
 import { Post } from './post.js';
 import { loadSoldier } from './sculpted.js';
 import { loadOperators } from './operator.js';
+import { loadDog } from './dog.js';
+import { K9 } from './k9.js';
 import { COLD, RIME, loadSky, loadSurfaces } from './surface.js';
 import { Friendlies } from './bandit.js';
 import { Raid } from './raid.js';
@@ -243,7 +245,7 @@ function settingsHTML() {
 // Controls by what they are for, drawn as key caps.
 const CONTROL_GROUPS = [
   ['Movement', [['W A S D', 'move'], ['Space', 'jump · vault · climb · lying or crouched: up one step'], ['Shift', 'sprint'], ['C / Ctrl', 'crouch'], ['X', 'prone'], ['0', 'hide under a crate · keep still when they look'], ['In water', 'C dives · swim where you look · Space up'], ['Q', 'swap shoulder']]],
-  ['Combat', [['LMB', 'fire: without the sights, at the white dot · use item'], ['RMB', 'aim down sights'], ['Q / E', 'lean while aiming'], ['T', 'aiming: mark for your teammate · again: execute'], ['Y', 'clear the mark'], ['R', 'reload'], ['9 / K', 'C4 · detonate it'], ['Z', 'semi / full auto'], ['F', 'frag: hold to aim, release'], ['Mouse 3', 'from behind: hold him up and tie his hands · face to face: knife'], ['G', 'from behind: drag him off, again: knock out · drag a body'], ['E', 'at a chain-link fence: cut a way through']]],
+  ['Combat', [['LMB', 'fire: without the sights, at the white dot · use item'], ['RMB', 'aim down sights'], ['Q / E', 'lean while aiming'], ['T', 'aiming: mark for your teammate · again: execute'], ['Y', 'clear the mark'], ['G', 'aiming: send the dog at him · again: call him back'], ['R', 'reload'], ['9 / K', 'C4 · detonate it'], ['Z', 'semi / full auto'], ['F', 'frag: hold to aim, release'], ['Mouse 3', 'from behind: hold him up and tie his hands · face to face: knife'], ['G', 'from behind: drag him off, again: knock out · drag a body'], ['E', 'at a chain-link fence: cut a way through']]],
   ['Recon & kit', [['Aim / drone', 'enemies get marked on the map'], ['N', 'recon drone'], ['G', 'drone: hold 2 s for air support, let go to cancel'], ['T', 'drone: hold 2 s to send three of BANDIT\'s men in'], ['X · E', 'drone: hold to explode · EMP on a generator close by'], ['L', 'nods · thermal'], ['[ ]', 'their gain: darker · brighter'], ['1 – 5', 'rifle · SMG · DMR · pistol · AT4'], ['V', 'MK18 magnifier in / out'], ['H', 'helicopter beside you'], ['U', 'injured: apply a bandage'], ['I', 'broken plate: replace it'], ['6 7 8', 'frag · smoke · flashbang'], ['9', 'C4: sticks to anything'], ['-', 'bullet casing: throw it to draw a guard']]],
   ['Vehicles', [['E', 'interact · drive · fly'], ['B', 'call the motorbike'], ['P', '4x4 beside you'], ['O', 'boat on the nearest water'], ['Heli', 'mouse heading · Space / C up, down'], ['Chute', 'Space opens · A / D steer · W nosedive · S brake']]],
   ['Interface', [['M', 'map · click a site to activate its mission, wheel to zoom'], ['J', 'mission briefing'], ['Esc', 'pause']]],
@@ -312,7 +314,7 @@ class Game {
   // Build everything a piece at a time, so the loading screen can show how far along it is.
   async boot() {
     const pace = new Pace(), coming = openIsle(import.meta.env.BASE_URL); // (the island first: nothing can be begun without it)
-    const men = Promise.all([loadSoldier(import.meta.env.BASE_URL), loadOperators(import.meta.env.BASE_URL)]); // (what his own side look like: the player is made of it)
+    const men = Promise.all([loadSoldier(import.meta.env.BASE_URL), loadOperators(import.meta.env.BASE_URL), loadDog(import.meta.env.BASE_URL)]); // (what his own side look like: the player is made of it)
     await pace.step('start', 'Charting the island');
     this.save = loadSave(); // (the island is the same for everybody; who and what is on it goes by the campaign's own dice)
     this.rng = mulberry32(ISLAND);
@@ -397,6 +399,7 @@ class Game {
     this.mines = new SeaMines(this); // afloat off the harbour and round the coasts
     this.campaign.seas = new SeaPatrols(this, this.campaign); // the enemy's own boats, out beyond them
     this.wildlife = new Wildlife(this);
+    this.k9 = new K9(this); // the dog (nor can he be seen or hit)
     this.mate = new Mate(this); // the other operator (never among the actors: nobody can see or hit him)
     this.bandit = new Friendlies(this); // the men of the two friendly posts (nor are they)
     this.raid = new Raid(this); this.allies = [...this.bandit.men, ...this.raid.men]; // and three more, who come when they are called
@@ -1093,7 +1096,7 @@ class Game {
     this.player.update(own, input);
       const bike = this.player.bike;
       if (bike && bike !== this.player.ride) bike.update(dt, null);
-      this.mate.update(dt); this.bandit.update(dt); this.campaign.update(dt); this.air.update(dt); this.raid.update(dt); this.world.rooms.update(dt, this); this.torches.update(dt);
+      this.mate.update(dt); this.k9.update(dt); this.bandit.update(dt); this.campaign.update(dt); this.air.update(dt); this.raid.update(dt); this.world.rooms.update(dt, this); this.torches.update(dt);
       this.wildlife.update(dt); this.mines.update(dt);
       this.loot.update(dt, this.player.pos);
       updateRounds(this, dt, own); this.rockets.update(dt);

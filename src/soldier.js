@@ -92,7 +92,7 @@ export class Soldier extends Actor {
     // (nothing left over from the last time he was alive: how he fell, a stun, a leg wound, a drone he was watching)
     Object.assign(this.animState, { fallPlan: null, fallK: 0, fellBy: 0, flashed: 0, riding: false, seat: null, touch: null, knife: 0 }); this.flashT = 0; this.legT = 0; this.sky = null; this.fallPlan = null; this.deadTwist = 0; this.dropV = undefined;
     this.weapon.mag = WEAPONS[this.weapon.id].mag;
-    this.yawV = 0; this.duckT = 0; this.shock = null; this.hurtBack = false; this.look = this.leanF = this.leanR = 0; this.stride = 0.93 + this.rng() * 0.14; // (no two men walk alike)
+    this.yawV = 0; this.duckT = 0; this.shock = null; this.k9 = null; this.dogT = 0; this.dogSay = undefined; this.hurtBack = false; this.look = this.leanF = this.leanR = 0; this.stride = 0.93 + this.rng() * 0.14; // (no two men walk alike)
     this.foe = null; this.lostFoe = false; this.script = null; this.nades = this.role === 'sniper' ? 0 : this.role === 'heavy' ? 2 : 1; this.throwT = 0; this.nadeT = 3;
     this.stand(); this.reach = this.R.sight * this.prof.sight * this.prof.keen; this.wide = 1; this.fan = 0;
     this.thinkT = this.rng() * 0.4; this.stuckT = 0; this.detourT = 0; this.side = this.rng() < 0.5 ? 1 : -1;
@@ -584,7 +584,7 @@ export class Soldier extends Actor {
       const dx = this.pos.x - g.player.pos.x, dz = this.pos.z - g.player.pos.z;
       this.thinkT = dx * dx + dz * dz > 110 * 110 ? 0.6 : 0.18 + this.rng() * 0.1;
       this.mindGrenades();
-      if (!(this.flashT > 0)) this.perceive(); // blinded by a flashbang: sees nothing
+      if (!(this.flashT > 0) && !this.k9) this.perceive(); // (with the dog at him he has eyes for nothing else: k9.js) blinded by a flashbang: sees nothing
     }
     if (this.supp) this.supp = Math.max(0, this.supp - dt * (g.time - this.suppAt < 1.5 ? 0.1 : 0.4));
     this.reactT -= dt; this.fireCd -= dt; this.pauseT -= dt; this.repathT -= dt; this.stateT += dt;
@@ -607,7 +607,8 @@ export class Soldier extends Actor {
     else if (this.flee) { // clear of a grenade: flat out, then down
       const f = this.flee; f.t -= dt; if (f.t <= 0) this.flee = null;
       if ((f.wait -= dt) <= 0) { if (!f.there && Math.hypot(f.x - this.pos.x, f.z - this.pos.z) > 0.9) this.go = { x: f.x, z: f.z, speed: this.R.run * 1.12, direct: true, away: true }; else { f.there = true; this.wantCrouch = true; } }
-    } else if (this.sky) this.doSky(dt);
+    } else if (this.k9 && this.state !== 'combat') this.k9.hold(this, dt);
+    else if (this.sky) this.doSky(dt);
     else if (this.state === 'calm') this.doCalm(dt);
     else if (this.state === 'suspect') this.doSuspect(dt, post);
     else if (this.state === 'search') this.doSearch(dt, post);
@@ -622,7 +623,7 @@ export class Soldier extends Actor {
       const pl = this.foe || g.player; this.eye(_e);
       pitch = this.visible ? Math.atan2(pl.pos.y + 1.1 - _e.y, Math.hypot(pl.pos.x - _e.x, pl.pos.z - _e.z)) : Math.atan2(this.point.y + 1.1 - _e.y, Math.max(3, Math.hypot(this.point.x - _e.x, this.point.z - _e.z)));
     }
-    if (this.sky && this.sky.up !== undefined) pitch = this.sky.up;
+    if (this.sky && this.sky.up !== undefined) pitch = this.sky.up; else if (this.k9 && this.state !== 'combat') pitch = this.k9.pitchTo(this);
     this.pitch = damp(this.pitch, pitch, this.sky ? 11 : 8, dt);
     const cam = g.camera.position, dx = this.pos.x - cam.x, dz = this.pos.z - cam.z;
     this.model.root.visible = dx * dx + dz * dz < Math.min(320, g.scene.fog.far) ** 2;

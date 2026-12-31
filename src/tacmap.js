@@ -268,6 +268,7 @@ export class TacMap {
       ctx.beginPath(); ctx.moveTo(x + ax * (R + Q), y + ay * (R + Q)); ctx.lineTo(x - ay * R, y + ax * R); ctx.lineTo(x + ay * R, y - ax * R); ctx.closePath(); ctx.fill(); ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
     };
     if (g.allies) for (const m of g.allies) if (m.on) man(X(m.pos.x), Y(m.pos.z), m.yaw, '#5fe08c');
+    if (g.k9 && g.k9.on && !g.player.riding) { const x = X(g.k9.pos.x), y = Y(g.k9.pos.z); if (seen(x, y)) { ctx.fillStyle = '#8fe0c8'; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x, y, full ? 2.6 : 2.1, 0, 7); ctx.fill(); ctx.stroke(); } }
     if (g.mate && g.mate.on && !g.player.riding) man(X(g.mate.pos.x), Y(g.mate.pos.z), g.mate.yaw, '#8fe0c8');
     if (!full) this.enemies(ctx, X, Y, s, seen, man, t);
     // marked enemies stay on the map until they are dead. Steady red: going about his business. Yellow: investigating
