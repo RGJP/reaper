@@ -502,7 +502,7 @@ export class Helicopter {
     const blur = clamp((this.rpm - 0.35) * 1.6, 0, 1);
     for (const b of m.blades) { b.visible = blur < 0.75; b.rotation.z = (1 - this.rpm) * -0.05 + (this.landed ? 0 : 0.03); }
     discMat.opacity = 0.28 * blur; m.disc.visible = m.tdisc.visible = blur > 0.02 && !this.dead;
-    const hot = (this.firing || this.efiring) && !this.dead; for (const f of m.fires) if ((f.visible = hot && Math.random() < 0.8)) { f.rotation.z = Math.random() * 6.28; const k = 0.75 + Math.random() * 0.5; f.scale.set(k, k, 0.7 + Math.random() * 0.7); } // (never twice the same)
+    const hot = !!(this.firing || this.efiring) && !this.dead; /* (a plain false: left undefined it is still drawn, where it last was) */ for (const f of m.fires) if ((f.visible = hot && Math.random() < 0.8)) { f.rotation.z = Math.random() * 6.28; const k = 0.75 + Math.random() * 0.5; f.scale.set(k, k, 0.7 + Math.random() * 0.7); } // (never twice the same)
     if (this.shattered) m.root.visible = false;
     this.tilt = this.pitch; this.lean = this.roll;
   }
