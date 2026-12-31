@@ -1068,7 +1068,7 @@ export class Player extends Actor {
     const held = this.held(), ads = held && ADS_SPEED[held.id] || SPEED.ads;
     let speed = this.prone ? SPEED.prone : this.adsT > 0.5 ? (this.crouch ? Math.min(SPEED.crouch, ads * 0.7) : ads) : this.crouch ? SPEED.crouch : this.sprinting ? SPEED.sprint : SPEED.jog;
     if (this.useT > 0) speed = Math.min(speed, SPEED.heal);
-    if (this.box.on) speed = this.box.cover ? BOX.speed : 0;
+    if (this.box.on) speed = BOX.speed;
     if (this.drag) speed = Math.min(speed, DRAG.walk); // hauling a dead weight
     if (this.hostage) speed = this.hostage.t < HOLD.seize || this.hostage.ko >= 0 ? 0 : Math.min(speed, HOLD.walk);
     if (this.task) speed = this.task.kind === 'plant' || this.task.kind === 'tag' || this.task.kind === 'case' || this.task.kind === 'fence' ? 0 : Math.min(speed, SPEED.heal);

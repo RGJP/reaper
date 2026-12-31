@@ -55,7 +55,7 @@ export class Mate extends Actor {
     this.setHeld('rifle', this.weapon); // (made now, so that it is on the graphics card before it is wanted)
   }
   reset() {
-    this.box.off(true); this.boxT = 0; this.boxAfter = -9; this.offT = 0;
+    this.box.off(true); this.boxAfter = -9; this.offT = 0;
     this.amb = null; this.suppressed = true;
     this.vel.set(0, 0, 0); this.trail.length = 0; this.climb = this.vault = null; this.cover = null; this.foe = this.alert = null; this.marks.length = 0;
     this.go = null; this.face = null; this.state = 'search'; this.wantCrouch = false; this.prone = this.crouch = false; this.stance = this.stanceWant = 0; this.stanceAt = 0;
@@ -146,21 +146,20 @@ export class Mate extends Actor {
       this.takeStance(pl);
       const boxed = this.box.on; if (boxed) this.foe = this.alert = null; const fight = !boxed && this.pickFoe(dt, pl), m = fight && !(this.marks[0] && this.marks[0].due) ? null : this.marks[0]; // (a fight does not wait for a man who is only marked)
       if (m) this.aimAt(m.b.eye(_b)); else if (fight) this.fight(dt, pl); else { this.foe = null; this.cover = null; }
-      this.follow(dt, pl, !!m || fight); if (boxed && !this.box.cover) this.go = null; // (still unfolding)
+      this.follow(dt, pl, !!m || fight);
       if (!boxed && this.fought > 0 && g.time - this.fought > 6) { this.fought = 0; this.say(any(['Clear. Check your mags.', 'All clear. On you.', 'No movement. You good?', 'Clear. Your lead.'])); }
       if (!this.vault && !this.climb) this.step(dt);
     }
     this.pose(dt);
   }
 
-  // The player goes under his crate, and a moment later so does he; and comes out of it when the player does. Whatever takes his hands or his feet off the
+  // The player goes under his crate, and so does he, at the same moment; and comes out of it when the player does. Whatever takes his hands or his feet off the
   // ground (a wall to climb, water, a seat, a round to fire on the player's word) rids him of it, and it is back on as soon as that is done.
   crate(dt, pl) {
     const B = this.box, g = this.game; this.offT = this.onGround ? 0 : this.offT + dt;
     const able = !this.amb && !this.seat && !pl.riding && !this.climb && !this.vault && !this.swimming && !this.under && !this.diving && this.offT < 0.35 && g.time >= this.boxAfter && !B.wet();
     if (B.on && !able) { B.off(); return; }
-    const want = able && pl.box.on; if (want === B.on) { this.boxT = rnd(0.06, 0.2); return; }
-    if ((this.boxT -= dt) > 0 || (want && (!this.onGround || g.physics.blockedAt(this.pos.x, this.pos.z, this.pos.y, 0.36, true)))) return;
+    const want = able && pl.box.on; if (want === B.on || want && (!this.onGround || g.physics.blockedAt(this.pos.x, this.pos.z, this.pos.y, 0.36, true))) return;
     if (want) { this.prone = false; this.reloadT = 0; this.weapon.mag = WEAPONS[GUN].mag; B.wear(); } else B.off();
   }
 
