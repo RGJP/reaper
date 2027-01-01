@@ -23,7 +23,7 @@ def grow(a, m):
     return r
 def image(a, name, space='Non-Color'): n = a.shape[0]; i = D.images.new(name, n, n, alpha=False); i.colorspace_settings.name = space; i.pixels.foreach_set(np.dstack([a, np.ones((n, n))]).astype(np.float32).ravel()); return i
 shade = np.load(os.path.join(LI, 'shade.npy')); camo.N = 256
-CLOTHS = dict(grey=(141, 143, 144), khaki=(166, 148, 114)); lin = lambda c: np.array([(x / 255 / 12.92) if x / 255 < 0.04045 else ((x / 255 + 0.055) / 1.055) ** 2.4 for x in c], np.float32)
+CLOTHS = dict(grey=(141, 143, 144), khaki=(166, 148, 114), sand=(186, 171, 141), pale=(204, 192, 166)); CLOTHS = {k: v for k, v in CLOTHS.items() if k in A[2].replace('=', ',').replace('/', ',').split(',')}; lin = lambda c: np.array([(x / 255 / 12.92) if x / 255 < 0.04045 else ((x / 255 + 0.055) / 1.055) ** 2.4 for x in c], np.float32)
 old = next(i for i in D.images if i.name.startswith('camoblack')); nodes = [n for m in D.materials if m.use_nodes for n in m.node_tree.nodes if n.type == 'TEX_IMAGE' and n.image == old]; painted = {}
 tints = {}
 for i in lows: o = high[L[i]['name']]; n = len(o.data.vertices); c = np.zeros(n * 4, np.float32); o.data.attributes['tint'].data.foreach_get('color', c); tints[o.name] = c.reshape(-1, 4)

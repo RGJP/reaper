@@ -1,4 +1,4 @@
-// The soldiers modelled in Blender (scripts/blender): the player and Reaper 2 in Multicam, the enemies in grey under black kit (bakeenemy.py). Each is one mesh with
+// The soldiers modelled in Blender (scripts/blender): the player and Reaper 2 in Multicam, the enemies in khaki under black kit (bakeenemy.py). Each is one mesh with
 // two pictures: his colours with the shade in the creases, and the relief of folds and seams. All.sh there makes the files; here they
 // are put on the game's bones. They stand with their arms a little out as they were modelled, so they have bind matrices of their own.
 import * as THREE from 'three';
