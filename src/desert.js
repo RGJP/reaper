@@ -2,6 +2,7 @@
 // rooibos, upright grey-green bushes, and low succulents and ice plants on the sand between them. All from scans
 // (scripts/bake_desert.py). Each is drawn as a light mesh close by and as its own picture further off, like the trees
 // (World.tend); no two stand the same: each has its own height, spread, lean, turn and shade.
+import * as RU from './ruins.js';
 import * as THREE from 'three';
 import { GUST_GLSL, cornerLight, nativeSheet, readSheet, gone, thin } from './flora.js';
 import { PLANTS } from './desertdata.js';
@@ -123,6 +124,13 @@ export function buildDesert(world, spots, tufts, DESERT) {
     const x = gx + r() * STEP, z = gz + r() * STEP; if (Math.max(Math.abs(x), Math.abs(z)) > 560 && world.coastAt(x, z) < 14 || world.biomeAt(x, z)[DESERT] < 0.5) continue;
     const d = fbm(world.n3, x * 0.021 + 11.3, z * 0.021 + 6.1, 3); if (r() > Math.max(0.03, 0.12 + d * 1.1) || !free(x, z)) continue;
     const k = r(); plant(k < 0.07 ? 6 : k < 0.1 ? 5 : low(x, z), x, z, k < 0.1 ? 0.8 : 0.6 + r() * 0.4);
+  }
+
+  // and on the land of the old city, which came after all of this: scrub, a few trees about the walls, weeds wherever a seed found earth between the stones
+  for (let x = RU.AT.x - 215; x < RU.AT.x + 190; x += 4.6) for (let z = RU.AT.z - 200; z < RU.AT.z + 190; z += 4.6) {
+    const u = x + r() * 4.6, v = z + r() * 4.6, in_ = RU.built(u, v, 1), c = world.coastAt(u, v); if (c < 12 || !in_ && world.coastThen(u, v) > 8 || world.pathDist(u, v) < 3.4) continue;
+    const d = fbm(world.n3, u * 0.024 + 1.7, v * 0.024 + 9.1, 3), k = r(); if (r() > (in_ ? 0.34 : 0.3 + d * 0.9) || in_ && RU.straw(u, v) < 0.2 || P.blockedAt(u, v, world.heightAt(u, v), in_ ? 0.55 : 0.8)) continue;
+    if (in_) plant(k < 0.16 ? 10 + (r() * 3 | 0) : 7 + (r() * 3 | 0), u, v, 0.5 + r() * 0.4); else { const s = plant(k < 0.045 ? r() * 4 | 0 : k < 0.14 ? 4 + (r() * 3 | 0) : low(u, v), u, v, k < 0.14 ? 0.9 : 0.6 + r() * 0.5); if (s > 1 && r() < 0.5) for (let i = 0; i < 3; i++) { const a = r() * 6.3, e = 1 + r() * 2, m = u + Math.cos(a) * e, n2 = v + Math.sin(a) * e; if (world.coastAt(m, n2) > 12 && !P.blockedAt(m, n2, world.heightAt(m, n2), 0.4) && !RU.built(m, n2, 1)) plant(low(m, n2), m, n2, 0.6); } }
   }
 
   // drawn near and far, in two lots: the tall, and the low

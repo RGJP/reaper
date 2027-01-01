@@ -1,12 +1,13 @@
 // Air support: heavy mortars, called in through the drone's camera. A red ring lies on the ground wherever its crosshair points;
 // the button held for two seconds sends the request for that spot. Reaper 1 makes the call for fire over the radio, BANDIT (the
 // friendly forces' mortars on the island) reads it back and gives the time of flight, and seven seconds later it comes down.
+import { VESARA } from './ruins.js';
 import * as THREE from 'three';
 import { TOUCH } from './touch.js';
 import { buzz } from './haptics.js';
 
 export const BOOM = 0.5; // seconds the button is held before the drone goes off (recon.js): a touch by mistake does nothing
-const HOLD = 2, RADIUS = 26, FLIGHT = 7, FIRE = 11, SHELLS = 30, RELOAD = 10, SEE = 300, PIT = 0.75; // (PIT: how much of a charge's crater each round leaves)
+const HOLD = 2, RADIUS = 26, FLIGHT = 7, FIRE = 11, ROUNDS = 30, MORE = 40, RELOAD = 10, SEE = 300, PIT = 0.75; // (PIT: how much of a charge's crater each round leaves)
 const SAFE = RADIUS + 14;  // nearer to himself than this it is not fired
 const CLOSE = 120;         // nearer than this it is called danger close
 const ME = 'REAPER 1', BANDIT = 'BANDIT', RINGS = 10, SEGS = 48;
@@ -68,7 +69,8 @@ export class AirSupport {
     const g = this.g, W = g.world; if (this.state !== 'ready') { this.hold = 0; this.held = false; return; } this.spot = at;
     this.near = !!this.spot && Math.hypot(this.spot.x - g.player.pos.x, this.spot.z - g.player.pos.z) < SAFE;
     this.own = !!this.spot && !!W.friendly(this.spot.x, this.spot.z, RADIUS + 14); // (nor on BANDIT's own posts. The men he has sent in keep out from under it by themselves: raid.js)
-    const on = input.down('KeyG') && !!this.spot && !this.near && !this.own; if (on && !this.held) buzz(12);
+    this.old = !!this.spot && W.spared(this.spot.x, this.spot.z, RADIUS); // (nor on the old city, with its name on every army's list of what is not to be fired on)
+    const on = input.down('KeyG') && !!this.spot && !this.near && !this.own && !this.old; if (on && !this.held) buzz(12);
     this.held = on; this.hold = on ? this.hold + dt : 0; // (let go before it is sent, and it is off)
     if (this.hold >= HOLD) this.request(this.spot);
   }
@@ -90,6 +92,8 @@ export class AirSupport {
   // where rounds are about to come down, or are coming down
   get falling() { return this.state === 'call' || this.state === 'flight' || this.state === 'fire' ? this.target : null; }
 
+  // how many rounds they have for each call: short of them, until what Corvane had hidden in the ruins is theirs
+  get rounds() { return this.g.campaign.done(VESARA, 'hold') ? MORE : ROUNDS; }
   request(p) {
     const g = this.g, pl = g.player, grid = gridOf(p.x, p.z), dx = p.x - pl.pos.x, dz = p.z - pl.pos.z; this.hold = 0; this.state = 'call'; this.t = 0; this.target = p.clone(); this.sentAt = g.time; buzz([40, 50, 70], { pri: 2 });
     const mils = Math.round(((Math.atan2(dx, -dz) * 3200 / Math.PI) + 6400) % 6400 / 10) * 10 % 6400, near = Math.hypot(dx, dz) < CLOSE;
@@ -104,7 +108,7 @@ export class AirSupport {
   }
   // where and when each one falls: spread over the whole of the zone, no two in the same place
   plan() {
-    const T = this.target, turn = Math.random() * 6.283, order = Array.from({ length: SHELLS }, (_, i) => [Math.random(), i]).sort((a, b) => a[0] - b[0]).map((e) => e[1]);
+    const SHELLS = this.rounds, T = this.target, turn = Math.random() * 6.283, order = Array.from({ length: SHELLS }, (_, i) => [Math.random(), i]).sort((a, b) => a[0] - b[0]).map((e) => e[1]);
     this.shells = order.map((k, i) => { const l = (RADIUS - 1.5) * Math.sqrt((k + 0.4) / SHELLS), a = turn + k * 2.39996 + (Math.random() - 0.5) * 0.4; return { x: T.x + Math.cos(a) * l, z: T.z + Math.sin(a) * l, t: this.due + (i ? i * (FIRE - 0.2) / (SHELLS - 1) + (Math.random() - 0.5) * 0.24 : 0) }; });
   }
   land(s) {
@@ -149,12 +153,12 @@ export class AirSupport {
     const left = Math.ceil(this.due - this.t - 0.02), txt = S === 'flight' ? `Rounds inbound <b>0:${String(Math.max(0, left)).padStart(2, '0')}</b>` : S === 'fire' ? 'Rounds impacting' : '';
     if (txt !== this.txt) { this.txt = txt; this.el.innerHTML = txt; this.el.style.display = txt ? 'block' : 'none'; }
     // under the crosshair: how far the request has got
-    const sent = S === 'call' && g.time - this.sentAt < 1.6, boom = g.recon.boomK / BOOM, line = !fly ? '' : boom > 0 ? 'Setting off the drone · keep holding' : sent ? 'Request sent' : S !== 'ready' ? '' : k > 0 ? 'Requesting air support · keep holding' : g.raid.hold > 0 || g.time - g.raid.sentAt < 1.6 ? '' : this.near ? 'Air support: too close to you' : this.own ? 'Air support: friendly forces there' : !TOUCH && this.spot ? 'Hold G for air support' : '';
+    const sent = S === 'call' && g.time - this.sentAt < 1.6, boom = g.recon.boomK / BOOM, line = !fly ? '' : boom > 0 ? 'Setting off the drone · keep holding' : sent ? 'Request sent' : S !== 'ready' ? '' : k > 0 ? 'Requesting air support · keep holding' : g.raid.hold > 0 || g.time - g.raid.sentAt < 1.6 ? '' : this.near ? 'Air support: too close to you' : this.own ? 'Air support: friendly forces there' : this.old ? 'Air support: protected ruins' : !TOUCH && this.spot ? 'Hold G for air support' : '';
     const sig = line + (boom > 0 ? boom.toFixed(2) : k > 0 ? k.toFixed(2) : sent ? 'x' : ''); if (sig === this.sig) return; this.sig = sig;
     this.ui.style.display = line ? 'block' : 'none'; this.ui.classList.toggle('on', boom > 0 || k > 0 || sent); this.ui.firstChild.textContent = line; this.ui.querySelector('i').style.width = `${boom > 0 ? boom * 100 : sent ? 100 : k * 100}%`;
   }
   // for the button (touch.js): what it says, how full its ring is, whether it can be used
   button() {
-    const S = this.state; return { k: this.hold / HOLD, off: S !== 'ready' || !this.spot || this.near || this.own, text: S === 'reload' || S === 'done' ? `READY IN ${Math.ceil(RELOAD - this.t)}` : S !== 'ready' ? 'INBOUND' : this.near ? 'TOO CLOSE' : this.own ? 'FRIENDLIES' : this.hold > 0 ? 'HOLD' : 'AIR SUPPORT' };
+    const S = this.state; return { k: this.hold / HOLD, off: S !== 'ready' || !this.spot || this.near || this.own || this.old, text: S === 'reload' || S === 'done' ? `READY IN ${Math.ceil(RELOAD - this.t)}` : S !== 'ready' ? 'INBOUND' : this.near ? 'TOO CLOSE' : this.own ? 'FRIENDLIES' : this.old ? 'PROTECTED' : this.hold > 0 ? 'HOLD' : 'AIR SUPPORT' };
   }
 }

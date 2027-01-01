@@ -75,6 +75,8 @@ const style = (e, k, v) => { const c = e._c || (e._c = {}); if (c[k] !== v) { c[
 const html = (e, v) => { if (e._h !== v) { e._h = v; e.innerHTML = v; } };
 
 const BEGIN = { x: -737, z: -76 }; // where a campaign starts: south of the first site, near the west coast (chosen on the map)
+// what stays BANDIT's once it has been taken, until the player asks for the mission again: the sites at sea, and the old city
+const kept = (b) => !!(b.poi.sea || b.poi.stays);
 const FEWER = 0.2; // (not on the oil rigs, where every man is counted out by hand: oilrig.js) so much of each garrison was taken away again: there were too many
 
 // Soldiers who share a radio net: a base's garrison, or one patrol.
@@ -249,7 +251,7 @@ export class Campaign {
     for (const b of this.bases) {
       b.name = b.poi.name; b.won = save.cleared.includes(b.name); b.cleared = false; // won: taken once, for the operation. cleared: nobody there now (see reset)
       // an oil rig that has been taken stays taken, also when the game is opened again: the friendly forces are on it (bandit.js). again: he has asked to play it once more, and it is Corvane's until he has
-      b.again = b.won && !!b.poi.sea && save.again.includes(b.name); if (b.won && b.poi.sea && !b.again) { b.cleared = true; for (const t of b.tasks) t.done = true; }
+      b.again = b.won && kept(b) && save.again.includes(b.name); if (b.won && kept(b) && !b.again) { b.cleared = true; for (const t of b.tasks) t.done = true; }
       const s = site(b.name);
       for (const t of b.tasks) { t.label = label(b.name, t.kind) || t.label; const first = s && s.after && s.after[t.kind]; if (first) t.after = b.tasks.find((x) => x.kind === first); }
       // single objectives already done at a site not finished yet stay done; one that was taken has been taken back by now
@@ -310,11 +312,11 @@ export class Campaign {
     for (const b of this.bases) {
       const group = (b.group = new Group(this, b)); this.groups.push(group);
       const small = b.poi.half < 28, add = (role, at, orders) => { const s = this.recruit(role); s.slot = { at, orders }; s.group = group; group.members.push(s); return s; };
-      let guards = 0; const big = b.air || b.poi.sea || b.poi.deep || b.mine, most = big ? 99 : small ? 4 : 7; b.qrf = [];
+      let guards = 0; const big = b.air || b.poi.sea || b.poi.deep || b.mine || b.poi.ruins, most = big ? 99 : small ? 4 : 7; b.qrf = [];
       // (a hut may have been built over a corner of a patrol's round: that corner is moved to the nearest open ground)
       b.loops = b.loops.map((loop) => loop.map((q) => this.openGround(q)));
       // a fifth of them stay away (FEWER), alike from the towers, the rounds and the posts; never the commander, his detail, the heavy or those on call
-      const loops = b.loops.slice(0, b.poi.kind === 'rig' ? 9 : big ? 3 : small ? 1 : 2), is = (r) => b.posts.filter((p) => p.role === r).length, towers = is('sniper'), walkers = loops.length * 2 + (small ? 1 : 0), stand = Math.min(most, b.posts.length - towers - is('perch') - is('detail') - is('qrf'));
+      const loops = b.loops.slice(0, b.poi.kind === 'rig' ? 9 : b.poi.ruins ? 4 : big ? 3 : small ? 1 : 2), is = (r) => b.posts.filter((p) => p.role === r).length, towers = is('sniper'), walkers = loops.length * 2 + (small ? 1 : 0), stand = Math.min(most, b.posts.length - towers - is('perch') - is('detail') - is('qrf'));
       const all = towers + walkers + stand + is('perch') + is('detail') + is('qrf') + (b.boss ? (b.tasks.some((t) => t.kind === 'boss') ? 1 : 0) + (!small && !b.air ? 1 : 0) : 0), few = b.poi.sea ? 0 : FEWER, fromTowers = Math.round(towers * few), fromRounds = b.poi.sea ? loops.length : Math.min(loops.length, Math.round(walkers * few));
       const pick = (n, out) => new Set(Array.from({ length: Math.max(0, out) }, (_, i) => Math.floor(((i + 0.5) * n) / out))), noTower = pick(towers, fromTowers), noPost = pick(stand, all - Math.round(all * (1 - few)) - fromTowers - fromRounds); let nth = 0;
       for (const p of b.posts) {
@@ -571,7 +573,7 @@ export class Campaign {
   activate(b) {
     // (the oil rigs asked for with part of the work done or men down from another time: all of it starts over, unless he is still there)
     if (b && this.begun(b)) this.startOver(b);
-    this.save.active = b ? b.name : ''; if (b && b.poi.sea && b.cleared && !b.again) { b.again = true; this.save.again.push(b.name); if (!this.retake(b)) this.g.hud.toast(`${b.name}: starts over once you are well away from it`, 4); }
+    this.save.active = b ? b.name : ''; if (b && kept(b) && b.cleared && !b.again) { b.again = true; this.save.again.push(b.name); if (!this.retake(b)) this.g.hud.toast(`${b.name}: starts over once you are well away from it`, 4); }
     this.store();
   }
   // An oil rig partly taken: work done there, or men down.
@@ -594,7 +596,7 @@ export class Campaign {
   // be searched for: they are given away by their own radio. (Nothing is said about it: they are on the minimap.)
   updateSecure() {
     const g = this.g; for (const b of this.bases) {
-      if (!b.poi.sea || b.cleared || Math.hypot(b.poi.x - g.player.pos.x, b.poi.z - g.player.pos.z) > 400) continue;
+      if (!kept(b) || b.cleared || Math.hypot(b.poi.x - g.player.pos.x, b.poi.z - g.player.pos.z) > 400) continue;
       for (const t of b.tasks) {
         if (!t.secure || t.done) continue; const left = b.group.members.filter((s) => s.alive && this.belongs(t, s)); if (!left.length) { this.finish(t); continue; }
         if (left.length < 4 && t.left !== left.length && b.group.members.some((s) => !s.alive && this.belongs(t, s))) { t.left = left.length; for (const s of left) g.recon.mark(s); }
@@ -613,7 +615,7 @@ export class Campaign {
       if (b.ride) { const h = this.helis.find((q) => q.task === b.ride), at = b.ride.home; if ((!h || h.dead || h.pos.distanceTo(at) > 15) && at.distanceTo(pl) > SLEEP && at.distanceTo(cam.position) > SLEEP) this.newHeli(b.ride); }
       if (this.save.redo.includes(b.name)) { if (!b.cleared && this.retake(b)) { this.forget(b); this.store(); return; } continue; }
       if (b.again && b.cleared) { if (this.retake(b)) return; continue; }
-      if (!b.won || b.poi.sea || !(b.cleared || b.tasks.some((t) => t.done) || b.group.members.some((s) => !s.alive))) continue;
+      if (!b.won || kept(b) || !(b.cleared || b.tasks.some((t) => t.done) || b.group.members.some((s) => !s.alive))) continue;
       const p = b.poi, R = SLEEP + p.half; if (Math.hypot(p.x - pl.x, p.z - pl.z) < R || Math.hypot(p.x - cam.position.x, p.z - cam.position.z) < R) continue;
       if (b.group.members.some((s) => s.alive && s.group.hot && s.pos.distanceTo(pl) < 150) || this.charges.some((c) => b.tasks.includes(c.t)) || this.chain.some((c) => b.tasks.includes(c.t))) continue;
       cam.getWorldDirection(_d); _v.set(p.x - cam.position.x, 0, p.z - cam.position.z).normalize(); if (_v.dot(_d) > 0.2) continue;

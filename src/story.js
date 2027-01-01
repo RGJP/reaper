@@ -1,5 +1,5 @@
 // The story: Operation NOX. A private army is selling stolen nerve agent shells to a foreign intelligence officer. A team of four
-// went in to stop the sale, was ambushed, and two of them are left. One operation, seventeen sites, taken in whatever order the
+// went in to stop the sale, was ambushed, and two of them are left. One operation, eighteen sites, taken in whatever order the
 // player likes. So no text here may count on another site being done or not: each stands by itself, and each turns up one piece of
 // the same thing. CHAIN is only the order they are listed in; its first is the mission a new campaign starts with.
 //
@@ -10,6 +10,8 @@
 //  - Captain Reyes was taken before the team landed and was made to report the way in as clear. He put the duress word in it. The
 //    operations centre logged the word, and nobody acted on it (Whiteout, Glacier). That is what killed Hale and Whitlock.
 //  - The crews of the Ironwake rigs were never sent home, as Corvane said they were: they are at the bottom of the mine (Redwater).
+//  - Corvane lives by more than one trade. The rifles it runs through the ruins are Veyra's own, sold out of its depots by its own officers: that is why
+//    BANDIT came ashore with so little ammunition (Vesara).
 //  - Hale stayed on the gun, Whitlock went back for him. They are at Camp Halberd, and they are going home (the ending).
 // What the text promises the game does: hacking the relay marks its garrison on the map, the relay going down slows their
 // reinforcements, burning the fuel keeps their helicopters on the ground, and the prisoners cut loose run for it. The numbers
@@ -22,6 +24,7 @@ import { HOLLOW } from './hollow.js';
 import { NEREID } from './nereid.js';
 import { REDWATER } from './pit.js';
 import { SHRIKE } from './shrike.js';
+import { VESARA } from './ruins.js';
 
 export const OP = 'OPERATION NOX';
 export const HANDLER = 'ANVIL'; // the task force's operations centre
@@ -36,7 +39,7 @@ export const BANDIT = 'BANDIT';
 export const CHAIN = [
   'Amberleaf Checkpoint', 'Ridgeway Relay', 'Station Whiteout', 'Glacier Outpost', 'Fort Copper Ridge',
   'Timberline Depot', 'Camp Halberd', 'Murkwater Fuel Depot', 'Dustline Airfield',
-  HOARFROST, AIRBASE, RIGS, REDWATER, HOLLOW, NEREID, SHRIKE,
+  HOARFROST, AIRBASE, RIGS, VESARA, REDWATER, HOLLOW, NEREID, SHRIKE,
   'Saltreach Harbour',
 ];
 
@@ -50,7 +53,7 @@ export const INTRO = {
     `<b>Friendly forces.</b> Kestrel lies in Veyran waters, and Veyra wants it back. Two nights ago two of its platoons came ashore on the far east and south coasts. Their call sign is BANDIT. They hold two posts, CP 1 and CP 2, marked in green on your map: a bunk, a hot meal, ammunition, vehicles and mortars. They are too few to hit Corvane's sites, but their tubes are yours. Corvane sends small patrols out to find them. If one does while you are there, lend a hand.`,
     `<b>The sea.</b> Corvane runs armed inflatables round the island, two men in each, a short way off the beaches. They cut the engine now and then to watch the shore. Near the water stay low, or go under it.`,
     `<b>Mission.</b> Reaper finds and destroys all fifty-six shells, takes down the air defence, and kills the men running the sale, in order to stop a chemical attack on a civilian population.`,
-    `<b>Execution.</b> The ambush broke up the handover before any money was paid. The shells are still here, split over four sites. We have fixed seventeen Corvane sites in all, and every one is on your map. Which one, when and how is your call. The nine men and women of the Veyran recon team are being held on this island. Bring them out where you find them.`,
+    `<b>Execution.</b> The ambush broke up the handover before any money was paid. The shells are still here, split over four sites. We have fixed eighteen Corvane sites in all, and every one is on your map. Which one, when and how is your call. The nine men and women of the Veyran recon team are being held on this island. Bring them out where you find them.`,
     `<b>Rules of engagement.</b> Corvane is declared hostile: you do not need to be fired on first. Near the cages, identify your target before every shot.`,
     `<b>Reaper Two</b>, Sergeant First Class Eli Tanner, is on your shoulder with a suppressed MK18. Mark a man and he holds on him until you give the word or fire yourself. If it goes loud, he fights beside you.`,
   ],
@@ -317,6 +320,30 @@ export const SITES = {
     debrief: [
       'All three platforms are quiet. BANDIT is sending men out by boat to hold them, and a Veyran crew will have the pumps running within the week.',
       'The books go back two years: tankers, buyers, bank accounts. The first eleven payments into them are not for oil. They came from a front company belonging to SALTMARSH\'s own service, before the first hut on Kestrel was built. He did not find Corvane. He put them here.',
+    ],
+  },
+  [VESARA]: {
+    tag: 'SMUGGLING DEPOT // SUNSCAR DESERT', chief: 'Silas Renn',
+    sit: 'A Roman city on the edge of the desert, dug out a hundred years ago and left to the goats: a triumphal arch, a temple, street after street of broken walls. It is a protected site. Every army in the world has it on the list of places it may not bomb, and Corvane is hiding behind that list. Small boats land here at night. Rifles, ammunition, rocket launchers, field radios, drones and dressings are stacked on pallets under camouflage nets, in six places, and go out again to whoever pays. None of it has to do with Nightjar. It pays the wages of the men who guard it. About twenty of them are in there, with a marksman on top of the arch and another in the steel tower to the south-west. Silas Renn keeps the trade going, from the platform of the temple.',
+    tasks: {
+      hack: ['Copy the shipping manifest', 'In the old cistern, the long stone vault with earth on its roof, west of the main street. It is the darkest place in the city. What came in, where it came from, and who it is meant for.'],
+      track: ['Tag the arms shipments', 'Six loads, each under a net of its own. One tracker beacon on each, so that BANDIT can find them all in the dark and carry them off before Corvane does.'],
+      boss: ['Eliminate Silas Renn', 'HVT 6. Sold weapons to both sides of three wars. He is on the temple platform, above the forum.'],
+      hold: ['Secure the ruins for BANDIT', 'Clear out every Corvane guard. BANDIT is short of everything, and these crates would change that. Once it is quiet they move in and stay.'],
+    },
+    gain: 'BANDIT is resupplied: their mortars fire forty rounds for each call instead of thirty, and the men they send for an ambush stay in the fight half as long again.',
+    word: 'No mortars on this one. BANDIT will not fire on the ruins, and neither will we. But there is a wall to crouch behind every five metres, grass to lie in, and a hill to the west to look down from. Use them.',
+    net: {
+      go: [[2, 'Two thousand years old, and somebody parked a truck in it.'], [2, 'Cover everywhere. For them as well. Go slow round the corners.']],
+      hack: [['R', 'Anvil, shipping manifest is on its way to you.'], ['A', 'Receiving. Reaper, there are serial numbers in here. Someone in Veyra needs to see these.']],
+      track: [['R', 'Bandit, Reaper. All six loads are tagged.'], ['B', 'We have six signals, Reaper. Clear. We\'re bringing trucks.']],
+      boss: [['R', 'Anvil, Renn is down.'], ['A', 'Copy. There will be a few angry customers.']],
+      hold: [['R', 'Bandit, Reaper. The ruins are quiet. Come and get it.'], ['B', 'On our way, Reaper. We\'ll be careful with the old stones.']],
+      done: [['B', 'Reaper, Bandit. The first truck is loaded. My mortar crews want to shake your hand.'], [2, 'Tell them to aim straight. That\'ll do.']],
+    },
+    debrief: [
+      'BANDIT holds the ruins and is emptying them load by load. Their mortar crews have stopped counting rounds.',
+      'They knew the crates. The serial numbers in the manifest belong to Veyra\'s own army depots: written off as scrap over two years, signed for by officers in Port Asher, and sold on from here. BANDIT came ashore with half the ammunition it had asked for, and was told that there was no more. Now they know where it went.',
     ],
   },
   [REDWATER]: {

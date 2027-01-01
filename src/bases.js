@@ -20,6 +20,7 @@ import { buildRigs } from './oilrig.js';
 import { buildBunker } from './bunker.js';
 import { buildLab } from './lab.js';
 import { buildQuarry } from './quarry.js';
+import { buildCity } from './oldcity.js';
 import { buildWarship } from './warship.js';
 
 const { COL } = P;
@@ -41,6 +42,7 @@ const KINDS = {
   bunker: { wall: 'twall', mods: [null, ['barracks', 'gens'], null, ['motor', 'mess']], towers: 4, tasks: ['array', 'hack', 'track', 'boss'], deep: true, breach: 3 },
   lab: { wall: 'none', mods: [], towers: 0, tasks: ['hack', 'sample', 'flood'], sea: true, lab: true }, // (under the sea: lab.js)
   mine: { wall: 'fence', mods: [], towers: 4, tasks: ['photo', 'hack', 'store', 'boss'], mine: true, breach: 1 }, // (an open pit: quarry.js)
+  ruins: { wall: 'none', mods: [], towers: 0, tasks: ['hack', 'track', 'boss', 'hold'], ruins: true }, // (an old city, open on every side: oldcity.js)
   warship: { wall: 'none', mods: [], towers: 0, tasks: ['hack', 'scuttle'], sea: true, ship: true }, // (at anchor: warship.js)
   battery: { wall: 'hesco', mods: ['gun', 'gun', 'gun', ['comms', 'barracks', 'gens']], towers: 2, tasks: ['gun1', 'gun2', 'gun3', 'hack'] }, // (three howitzers in their pits)
   rig: { wall: 'none', mods: [], towers: 0, tasks: ['rig1', 'rig2', 'rig3', 'hack'], sea: true }, // (nor these, which stand in the sea: oilrig.js)
@@ -250,7 +252,7 @@ export function buildBase(W, p) {
   };
   const fences = [];
   const breach = def.breach ?? [0, 1, 2, 3].find((s) => !T.has(s)); // a way in round the back
-  for (let s = 0; s < 4 && !def.sea; s++) {
+  for (let s = 0; s < 4 && !def.sea && !def.ruins; s++) {
     if (def.port && s === 0) continue; // (the sea)
     const [sx, sz] = SIDE[s], ext = H + (sx ? 0.6 : -0.6), end = def.port && s > 1 ? 20.5 : ext;
     if (T.has(s)) {
@@ -277,7 +279,7 @@ export function buildBase(W, p) {
   if (fences.length) { const g = mergeGeometries(fences), m = new THREE.Mesh(g, chainlink()); g.userData.cut = pieces(fences); W.scene.add(m); W.cull(m, p.x, p.z, H * 1.4); }
 
   // concrete slabs down the lanes
-  if (!def.port && !def.air && !def.sea && !def.deep && !def.mine) for (let t = -H + 3; t < H - 1; t += 4) for (const ax of [0, 1]) {
+  if (!def.port && !def.air && !def.sea && !def.deep && !def.mine && !def.ruins) for (let t = -H + 3; t < H - 1; t += 4) for (const ax of [0, 1]) {
     const gate = T.has(ax ? (t > 0 ? 2 : 3) : t > 0 ? 0 : 1);
     if (ax && Math.abs(t) < LANE || (!gate && Math.abs(t) > H * 0.7)) continue;
     for (const o of [-1.95, 1.95]) { const k = rnd(), c = snow ? ['#b4babd', '#a9b0b3', '#bcc2c4'] : desert ? ['#a29171', '#998969', '#a89778'] : ['#78756d', '#716e66', '#7f7c73']; box(c[k * 3 | 0], ax ? o : t, -0.3, ax ? t : o, ax ? 3.8 : 3.9, 0.335 + ax * 0.008, ax ? 3.9 : 3.8, false); }
@@ -643,13 +645,14 @@ export function buildBase(W, p) {
   if (def.air) buildAirbase({ W, p, base, box, solid, round, put, lamp, post, loot, chest, bags, house, parked, paints, target, y0, f0, rnd, snow });
   if (def.sea && !def.lab && !def.ship) buildRigs({ W, p, base, box, solid, round, put, lamp, post, loot, chest, bags, house, y0, f0 });
   if (def.mine) buildQuarry({ W, p, base, box, solid, round, put, lamp, post, loot, chest, bags, house, parked, paints, target, y0, f0 });
+  if (def.ruins) buildCity({ W, p, base, box, solid, round, put, lamp, post, loot, chest, bags, house, parked, paints, y0, f0 });
   const deep = def.deep ? buildBunker({ W, p, base, box, solid, round, put, lamp, post, loot, chest, bags, target, together, y0, f0 }) : def.lab ? buildLab({ W, p, base, put, lamp, loot, chest, y0 }) : def.ship ? buildWarship({ W, p, base, lamp, y0 }) : [];
   for (const f of huts) f(); // the gate huts last, and only where nothing else has been put
   if (inner.length) { const m = new THREE.Mesh(mergeGeometries(inner), chainlink()); m.geometry.userData.cut = pieces(inner); W.scene.add(m); W.cull(m, p.x, p.z, H * 1.4); }
 
   // ---- corner towers and lights ----
   const corners = [[1, -1], [-1, 1], [-1, -1], [1, 1]];
-  if (!def.port && !def.sea) corners.forEach(([cx, cz], i) => {
+  if (!def.port && !def.sea && !def.ruins) corners.forEach(([cx, cz], i) => {
     let lx = cx * (H - 4), lz = cz * (H - 4.6);
     if (i < def.towers) {
       // In the corner if it is free: otherwise the nearest place along either wall, and not with a leg in somebody's room.
@@ -662,8 +665,8 @@ export function buildBase(W, p) {
     } else { put(P.floodlight(7), cx * (H - 2.5), cz * (H - 2.5), Math.atan2(cx, cz)); round(cx * (H - 2.5), cz * (H - 2.5), 0.3, 7); lamp(cx * (H - 2.5), cz * (H - 2.5), Math.atan2(cx, cz), 7); }
   });
   // two parked trucks by the lanes and some clutter
-  for (const [x, z, y] of [[-LANE + 1.5, H * 0.72, 0], [LANE - 1.5, -H * 0.7, Math.PI]]) if (rnd() < 0.7 && H > 28 && !def.port && !def.air && !def.sea && !def.mine) parked(P.truck(...paints), P.TRUCK, x, z, y);
-  if (!def.port && !def.air && !def.sea && !def.deep && !def.mine) { bags(0, LANE + 0.5, 3.5, 0, 4); bags(0, -LANE - 0.5, 3.5, 0, 4); }
+  for (const [x, z, y] of [[-LANE + 1.5, H * 0.72, 0], [LANE - 1.5, -H * 0.7, Math.PI]]) if (rnd() < 0.7 && H > 28 && !def.port && !def.air && !def.sea && !def.mine && !def.ruins) parked(P.truck(...paints), P.TRUCK, x, z, y);
+  if (!def.port && !def.air && !def.sea && !def.deep && !def.mine && !def.ruins) { bags(0, LANE + 0.5, 3.5, 0, 4); bags(0, -LANE - 0.5, 3.5, 0, 4); }
   if (p.kind === 'airfield') for (let i = -4; i <= 4; i++) if (i) { box(COL.white, 0, 0.02, i * 9, 0.4, 0.03, 4, false); box(COL.white, i * 9, 0.02, 0, 4, 0.03, 0.4, false); }
 
   // ---- detention cell: a barred cage on a slab, with prisoners inside ----
@@ -696,7 +699,7 @@ export function buildBase(W, p) {
   // ---- the power plant: one per base, near the wall and out of the lanes; it feeds every light the base has ----
   {
     let best = null;
-    for (let i = 0; i < 1600 && !best && !def.air && !def.sea && !def.mine; i++) {
+    for (let i = 0; i < 1600 && !best && !def.air && !def.sea && !def.mine && !def.ruins; i++) {
       const late = i > 600; // no room along the wall: anywhere in the yard, closer to the lanes
       const s = rnd() < 0.5 ? 1 : -1, along = (rnd() * 2 - 1) * (H - 6), inset = late ? 4 + rnd() * (H - 8) : H - 4.2 - rnd() * 4, alongX = rnd() < 0.5;
       const x = alongX ? along : s * inset, z = alongX ? s * inset : along, yaw = alongX ? 0 : Math.PI / 2;
@@ -709,7 +712,7 @@ export function buildBase(W, p) {
     }
     if (best) { put(P.powerGen(), best.x, best.z, best.yaw); const ax = best.yaw === 0; solid(best.x, best.z, ax ? 3.6 : 1.7, 2.05, ax ? 1.7 : 3.6); }
   }
-  const wantN = def.air || def.sea || def.mine ? 0 : Math.round((H / 36) ** 2 * 20);
+  const wantN = def.air || def.sea || def.mine || def.ruins ? 0 : Math.round((H / 36) ** 2 * 20);
   for (let n = 0, i = 0; n < wantN && i < 400; i++) {
     const x = (rnd() * 2 - 1) * (H - 5), z = (rnd() * 2 - 1) * (H - 5), j = rnd() * junk.length | 0, big = j === 4 || j === 7; if (def.port && x > 6) continue;
     if (Math.min(Math.abs(x), Math.abs(z)) < LANE + (big ? 3.8 : 1.6)) continue;
@@ -724,8 +727,8 @@ export function buildBase(W, p) {
   // ---- patrols ----
   W.houses.push(...deep); if (def.deep) W._floor = null; // (its rooms: only now, or nothing would have been put over them)
   const k = H - 2.6, o = H + 7, wpt = (a) => a.map(([x, z]) => ({ x: p.x + x, z: p.z + z }));
-  if (!def.port && !def.air && !def.sea && !def.deep && !def.mine) base.loops.push(wpt([[k, -LANE - 1], [LANE - 1, -LANE + 1], [LANE - 1, -k], [-LANE + 1, -k], [-LANE + 1, -LANE + 1], [-k, -LANE + 1], [-k, LANE - 1], [-LANE + 1, LANE - 1], [-LANE + 1, k], [LANE - 1, k], [LANE - 1, LANE - 1], [k, LANE - 1]]));
-  if (!def.port && !def.air && !def.sea && !def.deep && !def.mine) base.loops.push(wpt([[o, 0], [o, o], [0, o], [-o, o], [-o, 0], [-o, -o], [0, -o], [o, -o]]));
+  if (!def.port && !def.air && !def.sea && !def.deep && !def.mine && !def.ruins) base.loops.push(wpt([[k, -LANE - 1], [LANE - 1, -LANE + 1], [LANE - 1, -k], [-LANE + 1, -k], [-LANE + 1, -LANE + 1], [-k, -LANE + 1], [-k, LANE - 1], [-LANE + 1, LANE - 1], [-LANE + 1, k], [LANE - 1, k], [LANE - 1, LANE - 1], [k, LANE - 1]]));
+  if (!def.port && !def.air && !def.sea && !def.deep && !def.mine && !def.ruins) base.loops.push(wpt([[o, 0], [o, o], [0, o], [-o, o], [-o, 0], [-o, -o], [0, -o], [o, -o]]));
   base.tasks = base.tasks.filter((t) => def.tasks.includes(t.kind)).sort((a, b) => def.tasks.indexOf(a.kind) - def.tasks.indexOf(b.kind)); // in the order the site lists them
   if (def.tasks.includes('boss')) base.tasks.unshift({ kind: 'boss', label: 'Eliminate the commander', done: false, pos: new THREE.Vector3(base.boss.x, base.boss.y, base.boss.z) });
 }

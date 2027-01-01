@@ -19,7 +19,7 @@ export class NavGrid {
     // A doorway narrower than two squares may miss the middle of both: such a square is stood on a little to one side,
     // and there is no going to or from a square beside it if that is through something (cut).
     // where the ground is cut into steps: neither the edge of a drop nor the foot of it is a way on
-    if (p.mine) { const H = Float32Array.from({ length: n * n }, (_, c) => floor(this.x0 + (c % n) + 0.5, this.z0 + Math.floor(c / n) + 0.5)); for (let c = n; c < n * n - n; c++) if (this.free[c] && [1, -1, n, -n].some((k) => Math.abs(H[c + k] - H[c]) > 0.7)) this.free[c] = 0; }
+    if (p.mine || p.ruins) { const H = Float32Array.from({ length: n * n }, (_, c) => floor(this.x0 + (c % n) + 0.5, this.z0 + Math.floor(c / n) + 0.5)); for (let c = n; c < n * n - n; c++) if (this.free[c] && [1, -1, n, -n].some((k) => Math.abs(H[c + k] - H[c]) > 0.7)) this.free[c] = 0; }
     this.off = new Map(); this.cut = new Set(); const D = [[0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3], [0.3, 0.3], [-0.3, 0.3], [0.3, -0.3], [-0.3, -0.3]], ROOM = [0.42, 0.48, 0.54, 0.6], S4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
     for (const H of world.houses) if (p.y === undefined || (H.y0 < p.y && H.top > p.y)) for (let j = Math.max(1, Math.floor(H.minZ - this.z0) - 1); j < Math.min(n - 1, H.maxZ - this.z0 + 1); j++) for (let i = Math.max(1, Math.floor(H.minX - this.x0) - 1); i < Math.min(n - 1, H.maxX - this.x0 + 1); i++) {
       const c = j * n + i; if (this.free[c]) continue;

@@ -2,6 +2,7 @@
 // points; the button held for two seconds asks for them there. They come up out of the country round it, from where nobody is looking, fight
 // for half a minute, break off, and are gone once they are out of sight. As at their posts (bandit.js), nothing harms them, but Corvane's men
 // see them, hear them and go for them: them, and not the player.
+import { VESARA } from './ruins.js';
 import * as THREE from 'three';
 import { TOUCH } from './touch.js';
 import { buzz } from './haptics.js';
@@ -10,7 +11,7 @@ import { Zone, gridOf } from './airsupport.js';
 import { seeThrough } from './physics.js';
 import { HALF } from './world.js';
 
-const HOLD = 2, RADIUS = 26, MEN = 3, FIGHT = 30, RELOAD = 30, LATE = 45; // seconds to hold; the ring; how many; how long they fight; until the next; and by when they are at it, there or not
+const HOLD = 2, RADIUS = 26, MEN = 3, FIGHT = 30, LONGER = 45, RELOAD = 30, LATE = 45; // seconds to hold; the ring; how many; how long they fight; until the next; and by when they are at it, there or not
 const EDGE = HALF - 14; // how far out from the middle of the map they may be
 const HEARD = 75; // metres off that their guns bring anybody
 const ME = 'REAPER 1', BANDIT = 'BANDIT', GREEN = [0.16, 0.78, 0.36];
@@ -171,7 +172,7 @@ export class Raid {
         m.update(dt);
       }
       if (this.state === 'move' && this.t > LATE) this.begin();
-      if (this.state === 'fight' && this.t >= FIGHT) { this.state = 'leave'; this.t = 0; this.goneT = 0; for (const m of this.men) { m.spot = m.path = m.foe = m.via = m.goal = null; } this.say(BANDIT, any(['That\'s our time. Breaking contact, pulling back.', 'Breaking off. Everybody out, now!']), 2.6); }
+      if (this.state === 'fight' && this.t >= (this.g.campaign.done(VESARA, 'hold') ? LONGER : FIGHT)) { this.state = 'leave'; this.t = 0; this.goneT = 0; for (const m of this.men) { m.spot = m.path = m.foe = m.via = m.goal = null; } this.say(BANDIT, any(['That\'s our time. Breaking contact, pulling back.', 'Breaking off. Everybody out, now!']), 2.6); }
       if (out && (this.goneT -= dt) <= 0) {
         this.goneT = 0.25; for (const m of this.men) if (m.on) { m.lostT = this.t > 4 && Math.hypot(m.pos.x - T.x, m.pos.z - T.z) > (this.t > 30 ? 0 : 34) && !this.watched(m.pos.x, m.pos.y, m.pos.z) ? m.lostT + 1 : 0; if (m.lostT < 4 && this.t < 80) continue; // (a whole second out of sight)
           m.away(); this.team.members = this.team.members.filter((o) => o !== m); }
