@@ -37,7 +37,7 @@ export const ROLES = {
   heavy: { title: 'Heavy', gun: 'ar', health: 100, armor: 110, sight: 52, walk: 1.25, run: 3.4, range: 16, outfit: gear({ key: 'heavy', heavy: true, shirt: '#595c60', pants: '#4e5154', vest: '#36383b', helmet: '#3c3f43', mask: '#2e3032' }) },
   // in the station under the sea: chemical protection suits, a gas mask, a short gun (lab.js)
   hazmat: { title: 'Site Guard', gun: 'smg', health: 58, armor: 0, sight: 50, walk: 1.35, run: 4.4, range: 11, outfit: gear({ key: 'hazmat', shirt: '#545a48', pants: '#4e5443', vest: '#2f3430', cap: '#4a503f', mask: '#1d2021', gloves: '#1f2222', shoes: '#1f2222' }) },
-  boss: { title: 'Commander', gun: 'ar', health: 90, armor: 40, sight: 55, walk: 1.3, run: 4.4, range: 20, outfit: gear({ key: 'boss', shirt: '#646b5c', pants: '#565c50', vest: '#42463c', cap: '#8a5222', beard: 0.5 }) },
+  boss: { title: 'Commander', gun: 'ar', health: 90, armor: 40, sight: 55, walk: 1.3, run: 4.4, range: 20, outfit: gear({ key: 'boss', shirt: '#646b5c', pants: '#565c50', vest: '#42463c', cap: '#26272a', beard: 0.5 }) },
 };
 const SURNAMES = ['Vance', 'Kolt', 'Dressler', 'Marsh', 'Okafor', 'Renner', 'Lindqvist', 'Brandt', 'Sato', 'Kessler', 'Moreau', 'Haddad',
   'Novak', 'Petrov', 'Harte', 'Duarte', 'Mbeki', 'Fischer', 'Rourke', 'Castillo', 'Weiss', 'Tanaka', 'Bishop', 'Kowalski', 'Ferro', 'Ivanov',

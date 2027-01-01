@@ -368,7 +368,7 @@ function operator(o) {
 // What the soldiers from Blender (operator.js) still have from here: their hands, made to the grip of a gun, and the diving kit
 const PLAIN = 0; // (no scan over it: the weave of the clothes is far too coarse for a glove)
 export function operatorHands([glove, shell]) { const S = new Sculpt(); for (const n of ['R', 'L']) { putPart(S, 'glove' + n, glove, PLAIN); putPart(S, `glove${n}t`, shell, LAY.rubber + 1, { hard: true }); putPart(S, 'gauntlet' + n, glove, PLAIN); } return joined(S); }
-// The field cap of the men in command: upright sides, a flat top, the band folded up round it, and a short stiff peak
+// The black patrol cap of the men in command: upright sides, a flat top, the band folded up round it, and a short stiff peak
 export function operatorFieldCap(color) { const S = new Sculpt(); S.of = {}; S.baked = []; fieldCap(S, color, AT.head[1], AT.head[2]); return joined(S); }
 function fieldCap(S, color, H, Hz) {
   const z = Hz + 0.003, R = (y, a, b, k = 1, rise = 0.003) => [0, H + y, z, a, b, 'head', color, 0, { dy: (c, s) => -c * rise + (y > 0.27 ? 0.0018 * Math.sin(3 * Math.atan2(s, c) + 0.7) : 0), k }]; // (a little higher in front, and not quite straight: it is cloth)
@@ -378,7 +378,7 @@ function fieldCap(S, color, H, Hz) {
   for (let i = 0; i <= A; i++) { const t = (i / A - 0.5) * 2.3, out = 0.071 * Math.cos(t * 1.28) ** 0.62, s = Math.sin(t), c = Math.cos(t); for (const [k, h] of L) P.push(s * 0.0945 + s * out * k * 0.28, H + 0.232 + h - 0.2 * out * k - 0.02 * s * s * (0.35 + 0.65 * k), z - c * 0.1185 - out * k); }
   const n = L.length; for (let i = 0; i < A; i++) for (let k = 0; k < n - 1; k++) { const a = i * n + k, b = a + n; I.push(a, a + 1, b, b, a + 1, b + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); S.add(g, color, 'head', { shade: 0.5 });
-  S.chunk(0.02, 0.022, 0.003, 0, H + 0.283, z - 0.1185, '#4a2f1a', 'head', { cut: 0.15 }); // (the tab for his rank)
+  S.chunk(0.02, 0.022, 0.003, 0, H + 0.283, z - 0.1185, '#3a3b3e', 'head', { cut: 0.15 }); // (the tab for his rank)
 }
 function beret(S, color, H, Hz, fine) { S.loft([[0, H + 0.23, Hz + 0.004, 0.088, 0.112, 'head', '#1d1a18'], [0, H + 0.25, Hz + 0.004, 0.092, 0.115, 'head', color], [0.02, H + 0.283, Hz + 0.01, 0.112, 0.125, 'head', color, 0, { dy: (c, t) => t * -0.022 }], [0.03, H + 0.315, Hz + 0.012, 0.088, 0.1, 'head', color, 0, { dy: (c, t) => t * -0.028 }], [0.03, H + 0.328, Hz + 0.012, 0.02, 0.02, 'head', color]], { seg: fine ? 16 : 8, cap0: false }); }
 export function operatorScuba() { const S = new Sculpt(); S.of = {}; S.baked = []; scuba(S, { H: AT.head[1], Hz: AT.head[2], fine: true }); return joined(S); }
