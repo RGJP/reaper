@@ -2,7 +2,7 @@
 // two pictures: his colours with the shade in the creases, and the relief of folds and seams. All.sh there makes the files; here they
 // are put on the game's bones. They stand with their arms a little out as they were modelled, so they have bind matrices of their own.
 import * as THREE from 'three';
-import { BONES, HEAT, bendWrists, camoMap, operatorBeret, operatorHands, operatorScuba } from './body.js';
+import { BONES, HEAT, bendWrists, camoMap, operatorFieldCap, operatorHands, operatorScuba } from './body.js';
 import { fetchRaw, file } from './files.js';
 import { fetchNative, native } from './surface.js';
 import { withLods } from './lod.js';
@@ -86,11 +86,11 @@ function build(m, without, more) {
   set('uv', uv, 2, true); set('skinIndex', si, 4); set('skinWeight', sw, 4, true); set('tone', tone, 4, true); return g;
 }
 const TAN = ['#857757', '#2f2b24'], BLACK = ['#232426', '#121314'], BLACK_KIT = new Set(['rifle', 'scout', 'sniper', 'heavy']);
-const KINDS = { operator: ['op', TAN, []], mate: ['op', TAN, [3]], diver: ['op', ['#26292b', '#151719'], [2, 3], 'scuba'], enemy: ['opb', BLACK, []], boss: ['opb', BLACK, [3], 'beret'] };
+const KINDS = { operator: ['op', TAN, []], mate: ['op', TAN, [3]], diver: ['op', ['#26292b', '#151719'], [2, 3], 'scuba'], enemy: ['opb', BLACK, []], boss: ['opb', BLACK, [3], 'cap'] };
 // How the man in outfit `o` looks, or nothing for those who are still made the old way
 export function operatorLook(o) {
   const kind = BLACK_KIT.has(o.key) ? 'enemy' : o.key === 'matediver' ? 'diver' : o.key, K = KINDS[kind]; if (!K || !men[K[0]]) return null;
-  let b = looks.get(kind); if (b) return b; const m = men[K[0]], more = [moved(operatorHands(K[1]))]; if (K[3] === 'scuba') more.push(moved(operatorScuba(), new THREE.Vector3(0, -0.066, 0.02))); if (K[3] === 'beret') more.push(moved(operatorBeret('#5a1f1c'), new THREE.Vector3(0, -0.05, 0)));
+  let b = looks.get(kind); if (b) return b; const m = men[K[0]], more = [moved(operatorHands(K[1]))]; if (K[3] === 'scuba') more.push(moved(operatorScuba(), new THREE.Vector3(0, -0.066, 0.02))); if (K[3] === 'cap') more.push(moved(operatorFieldCap('#8a5222'), new THREE.Vector3(0, -0.05, 0)));
   const g = build(m, K[2], more); b = { full: g, core: g, mat: m.mat, binds: BINDS, sh: SHOULDERS, gloves: K[1], lens: kind === 'operator' ? clear(m) : null }; looks.set(kind, b); return b;
 }
 let glass = null; function clear(m) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(m.lens, 3)); g.setIndex(new THREE.BufferAttribute(m.lensIx, 1)); g.computeVertexNormals(); g.translate(0, -1.588, 0); glass ||= new THREE.MeshLambertMaterial({ color: '#dfe6ea', transparent: true, opacity: 0.06, depthWrite: false }); return { geo: g, mat: glass }; }
