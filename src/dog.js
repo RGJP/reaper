@@ -9,23 +9,23 @@ import { lodded, withLods } from './lod.js';
 import { roomLit } from './merge.js';
 import { clamp, damp, lerp } from './util.js';
 
-let made = null; // { geo, mat, bones }
-export async function loadDog(base = './') {
+const made = {}; // dog, wolf -> { geo, mat, bones }
+export async function loadDog(base = './', name = 'dog') { // (the wolf has the dog's bones and its own skin: dogbake.py with WOLF=1; what it does is in wolf.js)
   try {
-    const buf = await new Response(new Response(await fetchRaw(file(base, 'surf/dog.bin'))).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), L = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, L)));
+    const buf = await new Response(new Response(await fetchRaw(file(base, `surf/${name}.bin`))).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), L = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, L)));
     let o = 4 + L; const take = (T, n) => { const a = new T(buf, o, n); o += a.byteLength; return a; }, q = take(Uint16Array, h.nv * 4), uv = take(Uint16Array, h.nv * 2), nor = take(Int8Array, h.nv * 4), si = take(Uint8Array, h.nv * 4), sw = take(Uint8Array, h.nv * 4), ix = take(Uint16Array, h.ni);
     const pos = new Float32Array(h.nv * 3), seam = new Float32Array(h.nv), bare = new Uint8Array(h.nv), nf = new Float32Array(h.nv * 3);
     for (let i = 0; i < h.nv; i++) { for (let j = 0; j < 3; j++) { pos[i * 3 + j] = h.lo[j] + q[i * 4 + j] * h.size / 65535; nf[i * 3 + j] = nor[i * 4 + j] / 127; } bare[i] = q[i * 4 + 3] ? 255 : 0; seam[i] = uv[i * 2] + uv[i * 2 + 1] / 65536; }
     const g = new THREE.BufferGeometry(), set = (k, a, s, norm) => g.setAttribute(k, new THREE.BufferAttribute(a, s, norm));
     set('position', pos, 3); set('normal', nf, 3); set('lay', seam, 1); g.setIndex(new THREE.BufferAttribute(new Uint16Array(ix), 1)); g.userData.loose = 0.005;
     withLods(g, [0.0012, 0.002, 0.0032, 0.005, 0.008, 0.013, 0.022, 0.045], true); g.deleteAttribute('lay'); set('uv', uv.slice(), 2, true); set('skinIndex', si.slice(), 4); set('skinWeight', sw.slice(), 4, true); set('bare', bare, 1, true);
-    let t; if (native()) try { t = new THREE.CompressedTexture(await fetchNative(file(base, 'surf/dog.astc'), 2048, 2048, 1, 6), 2048, 2048, THREE.RGBA_ASTC_6x6_Format); t.onUpdate = () => { for (const p of t.mipmaps) p.data = null; t.onUpdate = null; }; } catch { t = null; }
-    if (!t) { const im = await createImageBitmap(new Blob([await fetchRaw(file(base, 'surf/dog.webp'))], { type: 'image/webp' }), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); t = new THREE.Texture(im); t.flipY = false; t.generateMipmaps = true; }
+    let t; if (native()) try { t = new THREE.CompressedTexture(await fetchNative(file(base, `surf/${name}.astc`), 2048, 2048, 1, 6), 2048, 2048, THREE.RGBA_ASTC_6x6_Format); t.onUpdate = () => { for (const p of t.mipmaps) p.data = null; t.onUpdate = null; }; } catch { t = null; }
+    if (!t) { const im = await createImageBitmap(new Blob([await fetchRaw(file(base, `surf/${name}.webp`))], { type: 'image/webp' }), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); t = new THREE.Texture(im); t.flipY = false; t.generateMipmaps = true; }
     t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true;
-    made = { geo: g, mat: coat(t), bones: h.bones }; return true;
-  } catch (e) { console.warn('dog', e); return false; } // (without it there is no dog, and the game goes on)
+    made[name] = { geo: g, mat: coat(t), bones: h.bones }; return true;
+  } catch (e) { console.warn(name, e); return false; } // (without it there is no dog, and the game goes on)
 }
-export const hasDog = () => !!made;
+export const hasDog = (name = 'dog') => !!made[name];
 function coat(map) {
   const m = new THREE.MeshLambertMaterial({ map });
   m.onBeforeCompile = (sh) => { // (through the thermal sight: he is warm, his harness is not)
@@ -52,8 +52,8 @@ const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _m = new THREE.Matrix4
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class DogModel {
-  constructor(scene) {
-    const { geo, mat, bones } = made; this.root = new THREE.Group(); this.root.rotation.order = 'YXZ'; this.body = new THREE.Group(); this.root.add(this.body);
+  constructor(scene, name = 'dog') {
+    const { geo, mat, bones } = made[name]; this.root = new THREE.Group(); this.root.rotation.order = 'YXZ'; this.body = new THREE.Group(); this.root.add(this.body);
     this.b = {}; this.rest = {}; const list = bones.map(([n, up, x, y, z]) => { const b = new THREE.Bone(); b.name = n; this.b[n] = b; this.rest[n] = [x, y, z]; const p = up ? this.rest[up] : [0, 0, 0]; b.position.set(x - p[0], y - p[1], z - p[2]); (up ? this.b[up] : this.body).add(b); return b; });
     this.root.updateMatrixWorld(true); this.skin = lodded(new THREE.SkinnedMesh(geo, mat)); this.skin.castShadow = this.skin.receiveShadow = true; this.root.add(this.skin); this.skin.bind(new THREE.Skeleton(list), new THREE.Matrix4());
     this.skin.frustumCulled = true; geo.computeBoundingSphere(); this.skin.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.42, 0), 1.0); this.skin.boundingBox = new THREE.Box3(new THREE.Vector3(-1, -0.6, -1), new THREE.Vector3(1, 1.4, 1));

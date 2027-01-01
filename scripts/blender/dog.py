@@ -3,6 +3,7 @@ Writes OUT/dog.npz: fur (body, corners and triangles) and what is apart from it 
 import bpy, sys, os, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from shapes import Field, cap, ell, muscle
+WOLF = bool(os.environ.get('WOLF'))      # the same bones in a grey wolf's skin: no harness, a heavy winter coat, big feet (wolfall.sh)
 A = sys.argv[sys.argv.index('--') + 1:]; OUT = A[0]; H = float(A[1]) / 1000 if len(A) > 1 else 0.003; os.makedirs(OUT, exist_ok=True)
 for o in list(bpy.data.objects): bpy.data.objects.remove(o)
 # measured along him: f forward, x out, z up -> Blender (x, -f, z)
@@ -34,7 +35,42 @@ def body(F):
         for dx, df in TOES:
             c((x0 + dx * s * 0.8, f0 + (df - 0.006) * s, 0.031), (x0 + dx * s, f0 + (df + 0.013) * s, 0.0170), 0.0105 * s, 0.0102 * s, 0.005); e((x0 + dx * s, f0 + (df + 0.008) * s, 0.009), (0.0078 * s, 0.0105 * s, 0.008), k=0.004)
         e((x0, f0 - 0.010, 0.011), (0.0150 * s, 0.0125 * s, 0.010), k=0.005)
-PAWS = ((0.073, 0.217, 1.06), (0.064, -0.268, 0.98)); TOES = ((-0.0170, 0.004), (-0.0062, 0.018), (0.0062, 0.018), (0.0170, 0.004))
+PAWS = ((0.073, 0.219, 1.24), (0.064, -0.266, 1.14)) if WOLF else ((0.073, 0.217, 1.06), (0.064, -0.268, 0.98)); TOES = ((-0.0170, 0.004), (-0.0062, 0.018), (0.0062, 0.018), (0.0170, 0.004))
+def wolf(F):
+    """what a wolf has that a Malinois has not, from photographs: a mane over neck and shoulders, whiskers of fur from ear to throat that make the
+    face wide, a shaggy brisket and belly, trousers behind, a heavier muzzle"""
+    c = lambda a, b, r, s=None, k=0.03: F.put(cap(P(*a), P(*b), r, s), k)
+    e = lambda p, r, rx=0, ry=0, rz=0, k=0.03: F.put(ell(P(*p), r, rx, ry, rz), k)
+    c((0, 0.190, 0.545), (0, 0.345, 0.690), 0.108, 0.086, 0.05); c((0, 0.265, 0.455), (0, 0.355, 0.640), 0.084, 0.078, 0.05); c((0, 0.06, 0.575), (0, 0.300, 0.728), 0.050, 0.060, 0.05)
+    e((0, 0.275, 0.430), (0.066, 0.070, 0.100), -16, k=0.05); e((0, 0.10, 0.385), (0.066, 0.190, 0.082), -4, k=0.05); e((0, -0.09, 0.448), (0.064, 0.16, 0.075), 10, k=0.05)
+    c((0, 0.12, 0.588), (0, -0.20, 0.570), 0.042, 0.044, 0.06); e((0, -0.235, 0.515), (0.082, 0.100, 0.088), -14, k=0.05); e((0.052, -0.275, 0.420), (0.040, 0.070, 0.120), -12, k=0.05)
+    # the head, by a photograph taken from straight in front, its eyes 64 mm apart: 165 mm across the ears, 210 across the whiskers below them, the crown 7 cm over the eyes
+    e((0, 0.392, 0.772), (0.064, 0.064, 0.046), 16, k=0.03); e((0.036, 0.396, 0.748), (0.042, 0.050, 0.050), 14, k=0.03); e((0, 0.450, 0.772), (0.034, 0.050, 0.024), 20, k=0.02)
+    e((0.060, 0.378, 0.692), (0.043, 0.036, 0.066), 20, 8, -16, k=0.022); e((0.048, 0.366, 0.628), (0.046, 0.046, 0.062), 24, 14, 0, k=0.035); e((0, 0.380, 0.632), (0.058, 0.052, 0.056), 30, k=0.04)
+    e((0.038, 0.446, 0.712), (0.026, 0.050, 0.030), 16, 0, -14, k=0.02)      # cheekbone and the muscle under it
+    # the muzzle: broad at its root, its top flat, the whisker beds full, the lips hanging a little over the jaw
+    c((0.010, 0.470, 0.744), (0.0070, 0.584, 0.7165), 0.0270, 0.0170, 0.014); c((0.0165, 0.470, 0.713), (0.0135, 0.578, 0.6915), 0.0290, 0.0180, 0.012); e((0.0150, 0.566, 0.7010), (0.0170, 0.030, 0.0155), 14, 0, -8, k=0.008)
+    # brows that come down towards the nose, and sockets set aslant under them
+    c((0.019, 0.506, 0.7690), (0.049, 0.470, 0.7800), 0.0060, 0.0078, 0.020); F.put(ell(P(*EYE), (0.0142, 0.0142, 0.0142)), 0.004, True)
+    c((0.080, 0.150, 0.335), (0.077, 0.160, 0.235), 0.034, 0.024, 0.03)
+EYE = (0.0318, 0.4875, 0.7556)
+def lids():
+    """the skin round the eye: an almond 20 mm long and 12 high, its outer corner the higher, the inner one drawn out towards the nose"""
+    c0 = np.array(P(*EYE)); a = np.array([0.50, -0.86, 0.06]); a /= np.linalg.norm(a); u = np.array([0.84, 0.50, 0.34]); u -= a * (a @ u); u /= np.linalg.norm(u); w = np.cross(a, u); w *= np.sign(w[2]); S = []
+    at = lambda th, ph, r: c0 + r * (a * np.cos(th) * np.cos(ph) + u * np.sin(th) * np.cos(ph) + w * np.sin(ph))
+    T = np.radians(np.linspace(-74, 62, 18))
+    for up, high, rows in ((1, 33, 4), (-1, 27, 4)):
+        for o in range(rows):
+            q = [at(t, np.radians(up * (high * max(0, 1 - (abs(np.degrees(t) + 4) / 66) ** 2.4) + 3 + o * 8) - (5 if t < -1.0 else 0)), 0.0130 + 0.0004 * o) for t in T]
+            S += [cap(x, y, 0.0017 + 0.0006 * o) for x, y in zip(q, q[1:])]
+    return S
+def shag(F):
+    """locks of the coat, standing off where it is long: along the way the hair lies, a few millimetres high"""
+    X, Y, Z_ = F.ax[0][:, None, None], F.ax[1][None, :, None], F.ax[2][None, None, :]; f = -Y; S = np.sin
+    u = f * 0.94 + Z_ * 0.34; w = Z_ * 0.94 - f * 0.34      # along the hair, and across it
+    n = S(w * 210 + 2.2 * S(u * 31) + X * 95) * 0.5 + S(w * 133 - 1.7 * S(u * 47 + 1) - X * 150 + 2) * 0.5; n = n * (0.65 + 0.35 * S(u * 90 + w * 40))
+    q = lambda a, b, v: (lambda k: k * k * (3 - 2 * k))(np.clip((v - a) / (b - a), 0, 1)); long_ = q(0.30, 0.38, Z_) * (1 - 0.9 * q(0.40, 0.44, f) * q(0.60, 0.66, Z_)) * (0.45 + 0.55 * np.maximum(q(0.10, 0.22, f), np.maximum(q(0.44, 0.37, Z_), q(-0.20, -0.27, f))))
+    F.d -= (0.0017 * n * long_).astype(np.float32)
 def head(F):
     c = lambda a, b, r, s=None, k=0.01: F.put(cap(P(*a), P(*b), r, s), k)
     e = lambda p, r, rx=0, ry=0, rz=0, k=0.012, cut=False: F.put(ell(P(*p), r, rx, ry, rz), k, cut)
@@ -56,13 +92,15 @@ def nose(cut):
     return [e((0.0070, 0.6135, 0.7180), (0.0034, 0.0050, 0.0040), 0, 0, 25), e((0.0135, 0.6075, 0.7135), (0.0050, 0.0065, 0.0016), 0, 20, 40), e((0, 0.616, 0.707), (0.0008, 0.007, 0.007))] if cut else [e((0, 0.6010, 0.7180), (0.0175, 0.0125, 0.0130), 8), e((0.0075, 0.6060, 0.7170), (0.0085, 0.0070, 0.0085)), e((0, 0.603, 0.7060), (0.0085, 0.0080, 0.0085))]
 def leaf():
     """an ear: 11 cm tall, 6 wide at its foot, a shell with its hollow to the front and a little outwards"""
-    a = np.array([0.040, -0.390, 0.772], np.float32); t = np.array([0.064, -0.398, 0.888], np.float32); L = float(np.linalg.norm(t - a)); u = (t - a) / L; n = np.array([0.55, -0.83, 0.0], np.float32); n -= u * (n @ u); n /= np.linalg.norm(n); w = np.cross(u, n)
+    a = np.array([0.040, -0.390, 0.772], np.float32); t = np.array([0.064, -0.398, 0.888], np.float32)
+    if WOLF: a, t = np.array([0.054, -0.372, 0.790], np.float32), np.array([0.070, -0.370, 0.886], np.float32)      # (shorter, wider apart and rounder than a shepherd's)
+    L = float(np.linalg.norm(t - a)); u = (t - a) / L; n = np.array([0.55, -0.83, 0.0], np.float32); n -= u * (n @ u); n /= np.linalg.norm(n); w = np.cross(u, n)
     def g(x, y, z):
         p = [x - a[0], y - a[1], z - a[2]]; s = sum(p[i] * u[i] for i in range(3)) / L; d = sum(p[i] * n[i] for i in range(3)); q = sum(p[i] * w[i] for i in range(3)); k = np.clip(s, 0, 1)
-        wide = 0.0335 * np.clip(1 - k ** 1.75, 0, 1) ** 0.72 + 0.0012; bend = 0.022 * (1 - 0.75 * k); r = np.clip(np.abs(q) / wide, 0, 1.4); mid = -bend * (1 - r * r) + 0.004
+        wide = (0.0355 if WOLF else 0.0335) * np.clip(1 - k ** (1.65 if WOLF else 1.75), 0, 1) ** 0.72 + 0.0012; bend = 0.022 * (1 - 0.75 * k); r = np.clip(np.abs(q) / wide, 0, 1.4); mid = -bend * (1 - r * r) + 0.004
         return np.maximum(np.maximum(np.abs(d - mid) * 0.72 - 0.0025, (np.abs(q) - wide) * 0.8), np.maximum(-0.26 - s, s - 1.0) * L)
     return g, np.array([0.0, -0.45, 0.735]), np.array([0.12, -0.33, 0.895])
-F = Field((0, -0.68, -0.005), (0.17, 0.49, 0.90), H); F.d[:] = 0.05; body(F); head(F); F.soften(1); mouth(F)
+F = Field((0, -0.68, -0.005), (0.17, 0.49, 0.90), H); F.d[:] = 0.05; body(F); head(F); WOLF and (wolf(F), shag(F)); F.soften(1); mouth(F)
 F.d[..., F.ax[2] < 0.0012] = 0.05
 o = F.mesh('fur'); print('fur', len(o.data.vertices))
 parts = {}
@@ -73,11 +111,12 @@ def keep(name, *shapes, h=0.0008, k=0.001, side=0, cut=(), soft=0):
     if soft: G.soften(soft)
     parts[name] = G.mesh(name)
 # tail: hangs to the hock with a slight curve, bushiest in the middle. A piece of its own, its root inside the croup: grown together with it, the skin between them would stretch when he lifts it
-at_ = lambda t: (0, -0.268 - 0.150 * t ** 0.7 - 0.045 * t ** 5, 0.560 - 0.390 * t + 0.02 * t ** 4); th_ = lambda t: 0.024 + 0.010 * np.sin(np.pi * min(1, t * 1.25) ** 1.2) - 0.015 * t ** 4
+at_ = lambda t: (0, -0.268 - 0.150 * t ** 0.7 - 0.045 * t ** 5, 0.560 - 0.390 * t + 0.02 * t ** 4); th_ = lambda t: (0.030 + 0.020 * np.sin(np.pi * min(1, t * 1.12) ** 1.2) - 0.020 * t ** 5 + 0.0022 * np.sin(t * 61)) if WOLF else 0.024 + 0.010 * np.sin(np.pi * min(1, t * 1.25) ** 1.2) - 0.015 * t ** 4
 keep('tail', *[cap(P(*at_(i / 23)), P(*at_(min(1, (i + 1) / 23))), th_(i / 23), th_(min(1, (i + 1) / 23))) for i in range(24)], h=0.0018, k=0.012)
 keep('ears', leaf(), h=0.0007, soft=4)
 keep('nose', *nose(False), cut=nose(True), h=0.0006, k=0.006)
 keep('eye', ell(P(0.0318, 0.4875, 0.7556), (0.0118, 0.0118, 0.0118)))
+if WOLF: keep('lids', *lids(), h=0.0006, k=0.0022, soft=1)
 def gap(x, f):
     """where the roof and the floor of the mouth are, at x out and f forward"""
     i, j = np.searchsorted(F.ax[0], x), np.searchsorted(F.ax[1], -f); d = F.d[i, j]; z = F.ax[2]; m = np.where((z > 0.58) & (z < 0.75) & (d < 0))[0]; q = np.where(np.diff(m) > 2)[0]
@@ -133,6 +172,8 @@ def slab(c, h, r):
     def f(x, y, z): q = [np.abs(v - c[i]) - (h[i] - r) for i, v in enumerate((x, y, z))]; return np.sqrt(sum(np.maximum(v, 0) ** 2 for v in q)) + np.minimum(np.maximum(np.maximum(q[0], q[1]), q[2]), 0) - r
     return f, c - h, c + h
 t = top(-0.022); keep('strobe', slab((0, -0.022, t + 0.016), (0.014, 0.022, 0.0095), 0.004), slab((0, -0.022, t + 0.010), (0.021, 0.0265, 0.003), 0.002), h=0.0008); keep('lens', ell(P(0, -0.018, t + 0.0255), (0.0085, 0.0085, 0.0055)), h=0.0008)
+if WOLF:      # (nobody has harnessed him)
+    for n_ in [*kit, 'handle', 'ring', 'strobe', 'lens']: bpy.data.objects.remove(parts.pop(n_))
 claws = []
 for x0, f0, s in PAWS:
     for dx, df in TOES: claws.append(cap(P(x0 + dx * s, f0 + (df + 0.018) * s, 0.0165), P(x0 + dx * s * 1.05, f0 + (df + 0.030) * s, 0.0065), 0.0036, 0.0012))
@@ -146,6 +187,6 @@ for n, q in [('fur', o), *parts.items()]:
     Z[n + '_v'], Z[n + '_f'], Z[n + '_n'] = v.reshape(-1, 3), t.reshape(-1, 3), m.reshape(-1, 3)
 import json
 T = os.path.join(OUT, 'dogparts'); os.makedirs(T, exist_ok=True); names = [k[:-2] for k in Z if k.endswith('_v')]
-for i, n in enumerate(names): Z[n + '_v'].astype(np.float32).tofile(f'{T}/{i}.v'); Z[n + '_f'].astype(np.uint32).tofile(f'{T}/{i}.f')
+for i, n in enumerate(names): Z[n + '_v'].astype(np.float32).tofile(f'{T}/{i}.v'); Z[n + '_n'].astype(np.float32).tofile(f'{T}/{i}.n'); Z[n + '_f'].astype(np.uint32).tofile(f'{T}/{i}.f')
 json.dump([dict(name=n) for n in names], open(f'{T}/parts.json', 'w'))
 np.savez(os.path.join(OUT, 'dog.npz'), **Z); bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, 'dog.blend')); print('done', {k: len(v) for k, v in Z.items() if k.endswith('_f')})

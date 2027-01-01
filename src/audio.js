@@ -17,6 +17,7 @@ const SFX = {
   c4_beep: ['c4_beep'], c4_key: ['c4_key0', 'c4_key1', 'c4_key2', 'c4_key3'], c4_switch: ['c4_switch'], c4_pouch: ['c4_pouch'], // a real timer, its keys and an arming switch (CC0: scripts/cut_charge.py)
   lock_bite: ['lock_bite0', 'lock_bite1'], lock_strain: ['lock_strain0', 'lock_strain1'], lock_snap: ['lock_snap'], lock_drop: ['lock_drop'], // bolt cutters on a real padlock (CC0: scripts/cut_lock.py)
   wrap: ['wrap0', 'wrap1', 'wrap2'], wrap_pull: ['wrap_pull'], // cloth wound round a limb, and hauled tight (CC0: scripts/cut_wrap.py)
+  wolf_howl: ['wolf_howl0', 'wolf_howl1'], wolf_yelp: ['wolf_yelp0'], // a wild one (CC0: scripts/cut_wolf.py)
   dog_bark: ['dog_bark0', 'dog_bark1', 'dog_bark2', 'dog_bark3', 'dog_bark4', 'dog_bark5'], dog_growl: ['dog_growl0', 'dog_growl1', 'dog_growl2'], // a real Malinois (CC0: scripts/cut_dog.py)
   zip: ['zip'], // a real zip tie pulled tight (CC0: scripts/cut_zip.py)
   gulp: ['gulp0', 'gulp1', 'gulp2'], pour: ['pour'], tin0: ['tin0'], tin1: ['tin1'], spoon: ['spoon0', 'spoon1'], // water drunk, a tin opened and eaten from (CC0: scripts/cut_supplies.py)
@@ -809,6 +810,9 @@ export class Audio {
   wrap(pull = false, vol = 0.5) { if (this.ctx) this._sample(pull ? 'wrap_pull' : 'wrap', this.master, this.ctx.currentTime, vol, { vary: 0.05 }); }
   dogBark(pos) { if (this.ctx) { const { node } = this._out(pos); this._sample('dog_bark', node, this.ctx.currentTime, 0.95, { vary: 0.05 }); } }
   dogGrowl(pos) { if (this.ctx) { const { node } = this._out(pos); this._sample('dog_growl', node, this.ctx.currentTime, 0.7, { vary: 0.05 }); } }
+  wolfHowl(pos) { if (this.ctx) { const { node } = this._out(pos); this._sample('wolf_howl', node, this.ctx.currentTime, 0.8, { vary: 0.03 }); } } // (wolf.js)
+  wolfYelp(pos) { if (this.ctx) { const { node } = this._out(pos); this._sample('wolf_yelp', node, this.ctx.currentTime, 1, { vary: 0.06 }); } }
+  wolfGrowl(pos) { if (this.ctx) { const { node } = this._out(pos); this._sample('dog_growl', node, this.ctx.currentTime, 1, { rate: 0.72, vary: 0.05 }); } }
   zip() { if (this.ctx) this._sample('zip', this.master, this.ctx.currentTime, 0.75, { vary: 0.03 }); } // (round a prisoner's wrists: arrest.js)
   // a rifle let fall
   clatter(pos) { if (!this.ctx) return; const { node } = this._out(pos), t = this.ctx.currentTime; this._noise(node, t, 0.09, 320, 1, 0.5); this._noise(node, t, 0.04, 2600, 4, 0.16); this._noise(node, t + 0.09, 0.05, 1900, 4, 0.1); this._noise(node, t + 0.11, 0.07, 280, 1, 0.22); }

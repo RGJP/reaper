@@ -40,6 +40,7 @@ import { CAMOS, loadOperators, wearCamo } from './operator.js';
 import { camoFor } from './camofit.js';
 import { loadDog } from './dog.js';
 import { K9 } from './k9.js';
+import { Wolf } from './wolf.js';
 import { COLD, RIME, loadSky, loadSurfaces } from './surface.js';
 import { Friendlies } from './bandit.js';
 import { Raid } from './raid.js';
@@ -404,6 +405,7 @@ class Game {
     this.campaign.seas = new SeaPatrols(this, this.campaign); // the enemy's own boats, out beyond them
     this.wildlife = new Wildlife(this);
     this.k9 = new K9(this); // the dog (nor can he be seen or hit)
+    this.wolf = new Wolf(this); // (this one can)
     this.supplies = new Supplies(this); // water, food and rest
     this.mate = new Mate(this); // the other operator (never among the actors: nobody can see or hit him)
     this.bandit = new Friendlies(this); // the men of the two friendly posts (nor are they)
@@ -886,7 +888,7 @@ class Game {
     this.audio.defeat();
     const p = this.player, how = p.deathCause, h = this.hourNow(), at = this.campaign.bases.map((b) => [Math.hypot(b.poi.x - p.pos.x, b.poi.z - p.pos.z) - b.poi.half, b.name]).sort((a, b) => a[0] - b[0])[0];
     const d = this.shotFrom, named = killer && killer.role === 'boss', who = killer && killer !== p ? (named ? killer.name : killer.name.toLowerCase()) : '', by = !who ? '' : named ? who : `${/^[aeiou]/.test(who) ? 'an' : 'a'} ${who}`;
-    const line = how === 'bleed' ? 'Bled out before a dressing went on.' : how === 'shark' ? 'Taken by a shark.' : how === 'crash' ? 'Went down with the helicopter.' : this.mined ? (this.mined === 'boat' ? 'Your boat hit a sea mine.' : 'Caught by a sea mine.') : how === 'blast' ? `Caught in a blast${by ? ` set off by ${by}` : ''}.` : by ? `Shot by ${by}${d && d.m > 4 ? `, ${d.m} metres to the ${d.way}` : ' at arm\u2019s length'}.` : how === 'fall' ? 'Broken by the fall.' : 'Hit by your own fire.';
+    const line = how === 'bleed' ? 'Bled out before a dressing went on.' : how === 'shark' ? 'Taken by a shark.' : how === 'wolf' ? 'Brought down by a wolf.' : how === 'crash' ? 'Went down with the helicopter.' : this.mined ? (this.mined === 'boat' ? 'Your boat hit a sea mine.' : 'Caught by a sea mine.') : how === 'blast' ? `Caught in a blast${by ? ` set off by ${by}` : ''}.` : by ? `Shot by ${by}${d && d.m > 4 ? `, ${d.m} metres to the ${d.way}` : ' at arm\u2019s length'}.` : how === 'fall' ? 'Broken by the fall.' : 'Hit by your own fire.';
     const fact = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
     this.overlay('lose', `
       <div class="shade"></div>
@@ -1102,7 +1104,7 @@ class Game {
     this.player.update(own, input);
       const bike = this.player.bike;
       if (bike && bike !== this.player.ride) bike.update(dt, null);
-      this.mate.update(dt); this.k9.update(dt); this.bandit.update(dt); this.campaign.update(dt); this.air.update(dt); this.raid.update(dt); this.world.rooms.update(dt, this); this.torches.update(dt);
+      this.mate.update(dt); this.k9.update(dt); this.wolf.update(dt); this.bandit.update(dt); this.campaign.update(dt); this.air.update(dt); this.raid.update(dt); this.world.rooms.update(dt, this); this.torches.update(dt);
       this.wildlife.update(dt); this.mines.update(dt); this.supplies.update(dt);
       this.loot.update(dt, this.player.pos);
       updateRounds(this, dt, own); this.rockets.update(dt);

@@ -1207,7 +1207,7 @@ export class Campaign {
   explode(p, radius, power, by = this.g.player) { // by: whose doing it is (nobody's: a grenade of their own)
     const g = this.g;
     g.effects.explosion(p, radius / 8); g.audio.explosion(p);
-    this.traffic.blast(p, radius, by);
+    this.traffic.blast(p, radius, by); if (g.wolf) g.wolf.blast(p, radius);
     for (const h of this.helis || []) h.blast(p, radius, power);
     this.noise(p, 140, true); const from = p.clone(); from.y += 0.15; // (clear of the floor it lies on, or that would not count as something in between)
     for (const a of g.actors) {

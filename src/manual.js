@@ -74,6 +74,8 @@ const MANUAL = [
     ['get back to full health with a bandage, whatever you have in hand. It takes about four seconds; firing or aiming breaks it off', 'Tap the INJURED tag', 'U'],
     ['replace a broken armour plate in your vest', 'Tap the BROKEN PLATE tag', 'I'],
     ['rest at a bivouac or a friendly camp’s fire: healed and fully resupplied', 'Hold USE', 'Hold E'],
+    ['be hunted by a wolf when you are on foot out in the wild. Every 5 to 10 minutes one howls far off, comes in and circles you, then growls, rushes you and bites'],
+    ['drive the wolf off: one hit from any gun and he runs for good, no need to kill him. A sprint or a change of direction at the last moment dodges his leap. He keeps out of bases and water, and no guard hears him'],
     ['open supply crates. There are some at every base, and small ones out in the wild between them, away from the roads', 'Hold USE', 'Hold E'],
     ['cut your way through any chain-link fence: stand close and face it. It takes a few seconds and makes little noise. Step away to stop, and go on later where you left off. The hole stays open for Reaper 2, and for the guards', 'CUT', 'E'],
     ['pick up ammunition, AT4 rounds, frag grenades and boxes of C4', 'Walk over them'],
