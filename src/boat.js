@@ -8,7 +8,7 @@ import { box, cyl, side } from './props.js';
 import { noiseMap } from './surface.js';
 import { sit } from './vehicle.js';
 import { HALF } from './world.js';
-import { clamp, damp, lerp } from './util.js';
+import { axis, clamp, damp, lerp } from './util.js';
 
 const smooth = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
 
@@ -237,7 +237,7 @@ export class Boat {
     }
   }
   update(dt, input) {
-    const k = (c) => !!input && input.down(c), f = (k('KeyW') ? 1 : 0) - (k('KeyS') ? 1 : 0), s = (k('KeyA') ? 1 : 0) - (k('KeyD') ? 1 : 0);
+    const k = (c) => !!input && input.down(c), f = input ? axis(input, 'KeyW', 'KeyS') : 0, s = input ? axis(input, 'KeyA', 'KeyD') : 0;
     this.move(dt, f, s, k('ShiftLeft') && f > 0, k('Space')); if (this.dead) return; this.mesh.root.visible = true; this.pose(dt);
     const p = clamp(Math.abs(this.speed) / 10, 0, 1); this.game.wake.update(dt, this.game, this, Math.max(smooth(1.2, 7, Math.abs(this.speed)), 0.3 * Math.abs(this.gas)) * (0.75 + 0.25 * p)); this.throwSpray(dt);
   }

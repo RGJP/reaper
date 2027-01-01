@@ -2,10 +2,10 @@
 // that go with them (compass, markers, detection arcs, status strip).
 import * as THREE from 'three';
 import { seeThrough } from './physics.js';
-import { clamp, damp } from './util.js';
+import { axis, clamp, damp } from './util.js';
 import { makeDrone } from './gear.js';
 import { dress } from './surface.js';
-import { TOUCH } from './touch.js';
+import { TOUCH } from './touch.js'; import { padKeys } from './padkeys.js';
 import { buzz } from './haptics.js';
 import { fireWeapon } from './weapons.js';
 import { BOOM, gridOf } from './airsupport.js';
@@ -497,9 +497,9 @@ export class Recon {
     const sens = 0.0022 * pl.sens;
     dr.yaw -= input.dx * sens;
     dr.pitch = clamp(dr.pitch - input.dy * sens, -1.4, 0.6);
-    const f = (input.down('KeyW') ? 1 : 0) - (input.down('KeyS') ? 1 : 0), s = (input.down('KeyD') ? 1 : 0) - (input.down('KeyA') ? 1 : 0);
+    const f = axis(input, 'KeyW', 'KeyS'), s = axis(input, 'KeyD', 'KeyA'), push = Math.min(1, Math.hypot(f, s));
     const u = (input.down('Space') ? 1 : 0) - (input.down('KeyC') || input.down('ControlLeft') ? 1 : 0);
-    const sp = (this.fast = input.down('ShiftLeft')) ? DRONE.boost : DRONE.speed, n = f || s ? sp / Math.hypot(f, s) : 0;
+    const sp = (this.fast = input.down('ShiftLeft')) ? DRONE.boost : DRONE.speed, n = f || s ? sp * push / Math.hypot(f, s) : 0;
     const sn = Math.sin(dr.yaw), cs = Math.cos(dr.yaw);
     dr.vel.x = damp(dr.vel.x, (-sn * f + cs * s) * n, 3.5, dt);
     dr.vel.z = damp(dr.vel.z, (-cs * f - sn * s) * n, 3.5, dt);
@@ -638,12 +638,12 @@ export class Recon {
     if (this.tick++ % 8) return;
     style(this.kit, 'display', show && pl.mode === 'ground' ? 'flex' : 'none');
     const stance = (pl.box.on ? 'IN THE CRATE' : pl.under ? 'DIVING' : pl.swimming ? 'SWIMMING' : pl.prone ? 'PRONE' : pl.crouch ? 'CROUCHED' : 'STANDING') + (pl.rested ? ' · RESTED' : '');
-    const item = (k, name, on, note = '') => `<span class="${on ? 'on' : ''}"><b>${k}</b>${name}${note ? ` <em>${note}</em>` : ''}</span>`;
+    const item = (k, name, on, note = '') => `<span class="${on ? 'on' : ''}">${padKeys(`<b>${k}</b>`)}${name}${note ? ` <em>${note}</em>` : ''}</span>`;
     html(this.kit, `<span class="on stance">${stance}${pl.health < 30 ? ' <em class="inj">INJURED</em>' : ''}</span>`
       + item('F', 'FRAG', pl.grenades > 0, String(pl.grenades))
       + item('N', 'DRONE', true, ''));
     if (!dr.on && feed) html(this.uiText, dr.phase === 'return' && !dr.high ? 'AUTOPILOT CLIMBING CLEAR OF TERRAIN' : 'AUTOPILOT RETURNING TO OPERATOR');
-    if (dr.on) { const gn = this.empAt; html(this.uiText, TOUCH ? '' : `<b>Hold X</b> EXPLODE &nbsp;&nbsp; <b>E</b> EMP${gn && gn.poi.power !== false ? ' &middot; GENERATOR IN RANGE' : ''}`); }
+    if (dr.on) { const gn = this.empAt; html(this.uiText, TOUCH ? '' : padKeys(`<b>Hold X</b> EXPLODE &nbsp;&nbsp; <b>E</b> EMP${gn && gn.poi.power !== false ? ' &middot; GENERATOR IN RANGE' : ''}`)); }
   }
 
   // the live read-outs on the drone feed

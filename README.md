@@ -130,6 +130,10 @@ npm run preview  # serve the production build
 
 ## Controls
 
+PlayStation (DualShock 4, DualSense) and Xbox controllers work in Chrome and Edge: plug one in and press any button, and the prompts, the Controls page, the
+field manual and the tutorial name its buttons. The keyboard or mouse takes over again as soon as it is touched. `src/pad.js` plays the pad, `src/padkeys.js` holds
+what the buttons are called; a new key needs a button in `bind` (pad.js), its name in `KEYS` and its manual line in `HOW` (padkeys.js).
+
 | Key | Action |
 | --- | --- |
 | WASD / Mouse | move / look |

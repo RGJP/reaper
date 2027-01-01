@@ -3,7 +3,7 @@
 // friendly forces' mortars on the island) reads it back and gives the time of flight, and seven seconds later it comes down.
 import { VESARA } from './ruins.js';
 import * as THREE from 'three';
-import { TOUCH } from './touch.js';
+import { TOUCH } from './touch.js'; import { padText } from './padkeys.js';
 import { buzz } from './haptics.js';
 
 export const BOOM = 0.5; // seconds the button is held before the drone goes off (recon.js): a touch by mistake does nothing
@@ -153,7 +153,7 @@ export class AirSupport {
     const left = Math.ceil(this.due - this.t - 0.02), txt = S === 'flight' ? `Rounds inbound <b>0:${String(Math.max(0, left)).padStart(2, '0')}</b>` : S === 'fire' ? 'Rounds impacting' : '';
     if (txt !== this.txt) { this.txt = txt; this.el.innerHTML = txt; this.el.style.display = txt ? 'block' : 'none'; }
     // under the crosshair: how far the request has got
-    const sent = S === 'call' && g.time - this.sentAt < 1.6, boom = g.recon.boomK / BOOM, line = !fly ? '' : boom > 0 ? 'Setting off the drone · keep holding' : sent ? 'Request sent' : S !== 'ready' ? '' : k > 0 ? 'Requesting air support · keep holding' : g.raid.hold > 0 || g.time - g.raid.sentAt < 1.6 ? '' : this.near ? 'Air support: too close to you' : this.own ? 'Air support: friendly forces there' : this.old ? 'Air support: protected ruins' : !TOUCH && this.spot ? 'Hold G for air support' : '';
+    const sent = S === 'call' && g.time - this.sentAt < 1.6, boom = g.recon.boomK / BOOM, line = !fly ? '' : boom > 0 ? 'Setting off the drone · keep holding' : sent ? 'Request sent' : S !== 'ready' ? '' : k > 0 ? 'Requesting air support · keep holding' : g.raid.hold > 0 || g.time - g.raid.sentAt < 1.6 ? '' : this.near ? 'Air support: too close to you' : this.own ? 'Air support: friendly forces there' : this.old ? 'Air support: protected ruins' : !TOUCH && this.spot ? padText('Hold G for air support') : '';
     const sig = line + (boom > 0 ? boom.toFixed(2) : k > 0 ? k.toFixed(2) : sent ? 'x' : ''); if (sig === this.sig) return; this.sig = sig;
     this.ui.style.display = line ? 'block' : 'none'; this.ui.classList.toggle('on', boom > 0 || k > 0 || sent); this.ui.firstChild.textContent = line; this.ui.querySelector('i').style.width = `${boom > 0 ? boom * 100 : sent ? 100 : k * 100}%`;
   }

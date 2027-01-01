@@ -13,7 +13,7 @@ import { WEAPONS, HEALS, CALIBRES, fireWeapon, itemName, RARITY, itemRarity, GRE
 import { LIMIT, seeThrough, slim } from './physics.js';
 import { clearLine } from './heli.js';
 import { TOUCH } from './touch.js';
-import { angleWrap, clamp, damp, dampAngle, lerp, smoothstep } from './util.js';
+import { angleWrap, axis, clamp, damp, dampAngle, lerp, smoothstep } from './util.js';
 import { SWIM, afloat, canDive, checkSwim, clearFlat, endSwim, moveDive, moveSwim, startDive, surge } from './swim.js';
 import { Motorbike, BIKE_COOLDOWN, placeRider } from './vehicle.js';
 import { BOX, HideBox } from './box.js';
@@ -327,7 +327,7 @@ export class Player extends Actor {
     const g = this.game, W = g.world, P = g.physics, k = (c) => input.down(c);
     this.crouch = this.prone = this.sprinting = false; this.height = 1.8; this.task = null;
     this.adsT = damp(this.adsT, 0, 14, dt); if (this.chute === 'lift') { this.updateLift(dt); return; }
-    const alt = Math.max(0, this.pos.y - W.heightAt(this.pos.x, this.pos.z)), up = k('Space'), s = (k('KeyD') ? 1 : 0) - (k('KeyA') ? 1 : 0);
+    const alt = Math.max(0, this.pos.y - W.heightAt(this.pos.x, this.pos.z)), up = k('Space'), s = axis(input, 'KeyD', 'KeyA');
     if (!up) this.ripcord = false; // (the press that opens it is not yet one to dive)
     const f = (k('KeyW') || (up && !this.ripcord && this.chute === 'open') ? 1 : 0) - (k('KeyS') || (k('KeyC') && this.chute === 'open') ? 1 : 0);
     const toward = (vx, vz, a) => { const dx = vx - this.vel.x, dz = vz - this.vel.z, d = Math.hypot(dx, dz), m = Math.min(1, a * dt / (d || 1)); this.vel.x += dx * m; this.vel.z += dz * m; };
@@ -348,7 +348,7 @@ export class Player extends Actor {
       // all but stops in the air, and sinks slowly
       // Pushed all the way (the W key, or the thumb out to the ring) he stands it on its nose: nearly straight down, and the view goes over with it
       // Either dive holds its angle and its speed all the way to the ground (the user's rule): nothing levels it out but letting go
-      this.chuteT += dt; const nose = this.nosing = f > 0 && k('KeyW') && (!g.touch || g.touch.push > (this.nosing ? 0.6 : 0.8)); // (once over, a thumb slipping back a little does not change it)
+      this.chuteT += dt; const nose = this.nosing = f > 0 && k('KeyW') && (g.touch ? g.touch.push : input.push) > (this.nosing ? 0.6 : 0.8); // (once over, a thumb slipping back a little does not change it)
       const o = Math.min(1, this.chuteT / 1.4), over = this.pos.y - Math.max(P.groundAt(this.pos.x, this.pos.z, this.pos.y + 0.5), W.waterLevel(this.pos.x, this.pos.z));
       { const w = s * 0.95 * dt * o; this.chuteYaw -= w; this.yaw -= w; } const br = f < 0 ? 1 : 0; this.toggles = [Math.max(br, s < 0 ? 0.75 : 0), Math.max(br, s > 0 ? 0.75 : 0)];
       const fx = -Math.sin(this.chuteYaw), fz = -Math.cos(this.chuteYaw);
@@ -853,8 +853,8 @@ export class Player extends Actor {
     const zoom = lookDef && lookDef.scoped && !lookDef.pip ? (lookDef.adsFov || 55) / 78 * 0.65 : lookDef && lookDef.pip ? 1.1 / lookDef.pip : pipMag ? 1.1 / Math.sqrt(pipMag) : 1; // (a magnified scope: slowed by its full power, so a pixel of finger is a few cm at 100 m, not a man's width) // ADS FOV scales with the base FOV, so the zoom ratio is fixed
     const sens = 0.0022 * lerp(1, this.adsSens * zoom, this.adsT) * this.sens;
     let turnYaw = -input.dx * sens, turnPitch = -input.dy * sens;
-    // touch screens: the aim assist (see aimassist.js)
-    if (g.aimAssist) [turnYaw, turnPitch] = g.aimAssist.apply(this, dt, turnYaw, turnPitch, g.touch && g.touch.lookHeld());
+    // touch screens and controllers: the aim assist (see aimassist.js)
+    if (g.aimAssist) [turnYaw, turnPitch] = g.aimAssist.apply(this, dt, turnYaw, turnPitch, g.touch ? g.touch.lookHeld() : g.pad.looking);
     [turnYaw, turnPitch] = g.reflex.look(this, dt, turnYaw, turnPitch);
     this.yaw += turnYaw;
     this.pitch = clamp(this.pitch + turnPitch, -1.45, 1.4);
@@ -910,8 +910,7 @@ export class Player extends Actor {
 
     // ---- movement ---- (at the world's pace: reflex.js. What he does with his eyes and his gun is at his own)
     const own = dt; dt *= g.reflex.k;
-    const f = (input.down('KeyW') ? 1 : 0) - (input.down('KeyS') ? 1 : 0);
-    const s = (input.down('KeyD') ? 1 : 0) - (input.down('KeyA') ? 1 : 0);
+    const f = axis(input, 'KeyW', 'KeyS'), s = axis(input, 'KeyD', 'KeyA'); this.gait = Math.min(1, Math.hypot(f, s)); // (gait: how far a stick is pushed; a key is all the way)
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
     let mx = fx * f + rx * s, mz = fz * f + rz * s;
     const ml = Math.hypot(mx, mz);
@@ -1082,7 +1081,7 @@ export class Player extends Actor {
     }
     const hard = this.sprinting && moving;
     if (this.diving) { // wherever the view points, forward; sideways and back from that
-      const cp = Math.cos(this.pitch), s = (input.down('KeyD') ? 1 : 0) - (input.down('KeyA') ? 1 : 0); _wp.set(fx * cp * f - fz * s, Math.sin(this.pitch) * f, fz * cp * f + fx * s); if (moving) _wp.normalize();
+      const cp = Math.cos(this.pitch), s = axis(input, 'KeyD', 'KeyA'); _wp.set(fx * cp * f - fz * s, Math.sin(this.pitch) * f, fz * cp * f + fx * s); if (moving) _wp.normalize();
       const k = moveDive(this, dt, g.world, g.physics, _wp, hard, input.down('KeyC') || input.down('ControlLeft'), input.down('Space'));
       if (k === 'up' || k === 'down') { _wp.set(this.pos.x, this.level, this.pos.z); g.audio.splash(_wp, 0.4); g.effects.wallow(_wp, 0.3); g.campaign.noise(this.pos, 5); }
       else if (k) g.audio.wade(null);
@@ -1104,6 +1103,7 @@ export class Player extends Actor {
   steer(dt, mx, mz, moving, f, inWater) {
     const held = this.held(), ads = held && ADS_SPEED[held.id] || SPEED.ads;
     let speed = this.prone ? SPEED.prone : this.adsT > 0.5 ? (this.crouch ? Math.min(SPEED.crouch, ads * 0.7) : ads) : this.crouch ? SPEED.crouch : this.sprinting ? SPEED.sprint : SPEED.jog;
+    if (this.gait < 0.97 && !this.sprinting) speed *= lerp(0.3, 1, this.gait / 0.97); // a stick pushed only part of the way: he walks slowly, and under 2.5 m/s nobody hears it
     if (this.useT > 0) speed = Math.min(speed, SPEED.heal);
     if (this.box.on) speed = BOX.speed;
     if (this.drag) speed = Math.min(speed, DRAG.walk); // hauling a dead weight

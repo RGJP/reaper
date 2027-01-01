@@ -11,12 +11,12 @@ import { paint, rod } from './props.js';
 import { ropeBars } from './fastrope.js';
 import { HUB, TAIL, bladeShape, helicopter, rotorHead, tailRotor } from './littlebird.js';
 import { bakeGeometry, vertexMat } from './merge.js';
-import { clamp, damp } from './util.js';
+import { axis, clamp, damp } from './util.js';
 import { fireWeapon } from './weapons.js';
 import { DIFFICULTY } from './soldier.js';
 import { beam, clipBeam, dropBeam } from './torch.js';
 import { LIMIT, seeThrough } from './physics.js';
-import { touchKeys, TOUCH } from './touch.js';
+import { touchKeys, TOUCH } from './touch.js'; import { padKeys } from './padkeys.js';
 import { shatter } from './debris.js';
 import { leave, shapeOf } from './hulk.js';
 import { CharacterModel } from './character.js';
@@ -375,8 +375,8 @@ export class Helicopter {
     if (lift && !this.landed || (lift && (key('Space') || (cmd && cmd.v > 0)))) {
       // asked-for speeds, reached at the rate the rotor disc can be tilted
       const fast = key('ShiftLeft');
-      let wF = cmd ? cmd.f : (key('KeyW') ? (fast ? H.boost : H.fwd) : 0) - (key('KeyS') ? H.back : 0);
-      const wS = cmd ? cmd.s : (key('KeyD') ? H.side : 0) - (key('KeyA') ? H.side : 0); if (!cmd && wS && wF > 0) wF *= 0.85; // (some of the disc's tilt goes to the side)
+      const own = flying && !ai && !auto, gF = own ? axis(input, 'KeyW', 'KeyS') : 0, gS = own ? axis(input, 'KeyD', 'KeyA') : 0; let wF = cmd ? cmd.f : gF * (gF > 0 ? (fast ? H.boost : H.fwd) : H.back);
+      const wS = cmd ? cmd.s : gS * H.side; if (!cmd && wS && wF > 0) wF *= 0.85; // (some of the disc's tilt goes to the side)
       let wV = cmd ? cmd.v : (key('Space') ? H.climb : 0) - (key('KeyC') || key('ControlLeft') ? H.sink : 0);
       if (wV < 0 && alt < 6) wV = Math.max(wV, -1.2 - alt * 0.6); // it flares by itself near the ground: easy landings
       // and at speed it will not let the ground come up to meet it unless you are bringing it down
@@ -517,7 +517,7 @@ export class Helicopter {
     const el = hud(), deg = (((-this.yaw * 180 / Math.PI) % 360) + 360) % 360;
     el.style.display = 'block';
     const warn = (this.hp < 40 ? ' <em>DAMAGE</em>' : '') + (this.warn === 3 ? ' <em class="blink">MISSILE LAUNCH — GET LOW</em>' : this.warn === 2 ? ' <em class="blink">LOCKED</em>' : this.warn === 1 ? ' <em>RADAR — LOCKING ON</em>' : '');
-    const status = touchKeys(this.rpm < 0.92 ? `ROTOR ${Math.round(this.rpm * 100)}% &nbsp; <b>spooling up</b>` : this.landed ? '<b>Space</b> lift off &nbsp; <b>E</b> get out' : '<b>W/S</b> speed &nbsp; <b>A/D</b> slide &nbsp; <b>Space/C</b> up/down &nbsp; <b>Shift</b> fast &nbsp; <b>LMB</b> gun &nbsp; <b>E</b> bail out');
+    const status = padKeys(touchKeys(this.rpm < 0.92 ? `ROTOR ${Math.round(this.rpm * 100)}% &nbsp; <b>spooling up</b>` : this.landed ? '<b>Space</b> lift off &nbsp; <b>E</b> get out' : '<b>W/S</b> speed &nbsp; <b>A/D</b> slide &nbsp; <b>Space/C</b> up/down &nbsp; <b>Shift</b> fast &nbsp; <b>LMB</b> gun &nbsp; <b>E</b> bail out'));
     el.innerHTML = `<span>ALT <b>${Math.max(0, Math.round(alt))}</b> m</span><span>VS <b>${this.vel.y >= 0 ? '+' : ''}${this.vel.y.toFixed(1)}</b></span><span>HDG <b>${String(Math.round(deg) % 360).padStart(3, '0')}</b></span><span>AIRFRAME <b>${Math.max(0, Math.round(this.hp))}%</b></span><span>GUN <b>${this.over ? 'HOT' : Math.round((1 - this.heat) * 100) + '%'}</b></span>${warn}<p>${status}</p>`;
   }
   static hideHud() { if (!Helicopter.hudOn) return; Helicopter.hudOn = false; if (hudEl) hudEl.style.display = 'none'; for (const r of document.querySelectorAll('.heliret')) r.style.display = 'none'; }

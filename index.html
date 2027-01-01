@@ -39,7 +39,7 @@
     })();
     // touch controls on phones and tablets (?touch=1 forces them on, ?touch=0 off); see src/touch.js
     (function () {
-      var q = location.search, on = /[?&]touch=1/.test(q) || (!/[?&]touch=0/.test(q) && matchMedia('(pointer: coarse)').matches);
+      var q = location.search, on = /[?&]touch=1/.test(q) || (!/[?&]touch=0/.test(q) && matchMedia('(pointer: coarse)').matches && !/Xbox/.test(navigator.userAgent));
       if (on) document.documentElement.classList.add('touch');
       // the size of the interface on this screen, as main.js (fit) works it out later
       var w = innerWidth, h = innerHeight, big = Math.min(w / 1920, h / 1080), low = Math.min(w / 1180, h / 640);

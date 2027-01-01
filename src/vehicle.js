@@ -7,10 +7,11 @@ import { GRAV } from './actor.js';
 import { bakeGeometry, vertexMat } from './merge.js';
 import { shatter } from './debris.js';
 import { NEAR, twoParts, dusty, jeepBody, jeepGlass, truckGlass, TRUCK_SEAT, TRUCK_WHEEL, wheel, JEEP, JEEP_SEAT, JEEP_WHEEL, COL, paint, box, cyl, side } from './props.js';
-import { clamp, damp } from './util.js';
+import { axis, clamp, damp } from './util.js';
 import { BOUND as EDGE, STEP } from './physics.js';
 
 export const BIKE_COOLDOWN = 20;
+const part = (thr) => (thr > 0 && thr < 1 ? 0.25 + 0.75 * thr : 1); // how much of its top speed he asks for: a controller's trigger, pressed part of the way
 // PULL: gravity for the bike (a little over the real thing, so that a jump hangs but does not float); SPRING: how far the wheels drop before they leave the ground
 const PULL = 13, BRAKES = 14, SPRING = 0.09, AXLE = 0.62, _foot = { y: 0, a: 0, v: new THREE.Vector3() };
 const MAX_SPEED = 13.5, BOOST_SPEED = 17.5, REVERSE = 4; // m/s (49 and 63 km/h: this is rough ground)
@@ -132,8 +133,8 @@ export class Motorbike {
   // crest the bike keeps going the way it was going: once the ground drops away faster than it falls, it is in the air.
   update(dt, input) {
     const g = this.game, P = g.physics, riding = !!this.rider && input, k = (c) => riding && input.down(c);
-    const thr = (k('KeyW') ? 1 : 0) - (k('KeyS') ? 1 : 0), steerIn = (k('KeyA') ? 1 : 0) - (k('KeyD') ? 1 : 0), brake = k('Space');
-    const wet = g.world.inWater(this.pos.x, this.pos.z, this.pos.y + 0.3), cap = wet ? 6 : k('ShiftLeft') && thr > 0 ? this.boost : this.max;
+    const thr = riding ? axis(input, 'KeyW', 'KeyS') : 0, steerIn = riding ? axis(input, 'KeyA', 'KeyD') : 0, brake = k('Space');
+    const wet = g.world.inWater(this.pos.x, this.pos.z, this.pos.y + 0.3), cap = wet ? 6 : k('ShiftLeft') && thr > 0 ? this.boost : this.max * part(thr);
     this.steer = damp(this.steer, steerIn, 8, dt);
     const n = clamp(Math.ceil(Math.max(Math.abs(this.speed), this.vel.length()) * dt / 0.25), 1, 12), h = dt / n, was = this.onGround;
     let wall = 0;
@@ -241,11 +242,11 @@ class Wheels extends Motorbike {
     const g = this.game, ph = g.physics;
     const riding = !!this.rider && input;
     const fwdX = -Math.sin(this.yaw), fwdZ = -Math.cos(this.yaw);
-    const thr = riding ? (input.down('KeyW') ? 1 : 0) - (input.down('KeyS') ? 1 : 0) : 0;
-    const steerIn = riding ? (input.down('KeyA') ? 1 : 0) - (input.down('KeyD') ? 1 : 0) : 0;
+    const thr = riding ? axis(input, 'KeyW', 'KeyS') : 0; // (a trigger half pressed: half the speed)
+    const steerIn = riding ? axis(input, 'KeyA', 'KeyD') : 0;
     const boost = riding && input.down('ShiftLeft') && thr > 0;
     const inWater = g.world.inWater(this.pos.x, this.pos.z, this.pos.y + 0.3);
-    const cap = inWater ? 6 : boost ? this.boost : this.max;
+    const cap = inWater ? 6 : boost ? this.boost : this.max * part(thr);
 
     if (this.onGround) {
       if (thr > 0) this.speed += (this.speed < cap ? this.power * (boost ? 1.35 : 1) * (1 - 0.5 * Math.max(0, this.speed / cap) ** 2) : -6) * dt;

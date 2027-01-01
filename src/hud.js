@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { RARITY, WEAPONS, HEALS, CALIBRES, itemRarity, itemName } from './weapons.js';
 import { TacMap } from './tacmap.js';
-import { touchKeys, TOUCH } from './touch.js';
+import { touchKeys, TOUCH } from './touch.js'; import { PAD, padKeys, padText } from './padkeys.js';
 
 export const ICONS = {
   // two blocks under a band, the firing box with its lamp, a wire
@@ -83,7 +83,7 @@ export class HUD {
   enemy(line, secs = 2.3, rank = 0) { this._say('toast', [`Enemy: \u201c${line}\u201d`, 'enemy'], secs, rank); }
   drop(start) { const m = this.msgNow; if (m && m.args[0].startsWith(start)) { clearTimeout(this.msgEnd); this.el.toasts.replaceChildren(); this.msgNow = null; } } // a hint already followed goes at once
   _say(kind, args, dur, rank) {
-    const key = kind + '|' + args.join('|'), now = this.msgNow, m = { kind, args, dur, key, rank };
+    args = args.map(padText); const key = kind + '|' + args.join('|'), now = this.msgNow, m = { kind, args, dur, key, rank };
     if (now && now.key === key) return;
     const left = now ? now.at + 1200 - performance.now() : 0;
     if (now && rank < now.rank && left > 0) {
@@ -140,21 +140,21 @@ export class HUD {
     if (!this.el.bleed) { this.el.bleed = document.createElement('div'); this.el.bleed.id = 'bleed'; this.el.plate = document.createElement('div'); this.el.plate.id = 'plate'; const t = document.createElement('div'); t.id = 'tags'; t.append(this.el.bleed, this.el.plate); document.getElementById('vitals').appendChild(t); }
     // (they are the buttons too: tapped or held, or with U and I, it goes on. The orange one fills as the plate goes in; for a bandage both are put away until it is on, so that nothing is in front of his hands)
     const can = pl.canDress(), on = pl.dressing === 'bandage', bl = !pl.hurt || !pl.dressings || on ? '' : `INJURED${can ? ` <i>press ${TOUCH ? '' : '<b>U</b> '}to apply bandage</i> <em>${pl.dressings}</em>` : ''}`;
-    setHTML(this.el.bleed, bl); setStyle(this.el.bleed, 'display', bl ? 'block' : 'none');
+    setHTML(this.el.bleed, padKeys(bl)); setStyle(this.el.bleed, 'display', bl ? 'block' : 'none');
     this.el.bleed.classList.toggle('can', can);
     const put = pl.canPlate(), going = pl.dressing === 'shield_s' && pl.useT > 0, pt = on || !pl.cracked || !(pl.plates || going) ? '' : going ? 'REPLACING PLATE' : `BROKEN PLATE${put ? ` <i>press ${TOUCH ? '' : '<b>I</b> '}to replace</i> <em>${pl.plates}</em>` : ''}`; // (nothing to put it right with: nothing said)
-    setHTML(this.el.plate, pt); setStyle(this.el.plate, 'display', pt ? 'block' : 'none');
+    setHTML(this.el.plate, padKeys(pt)); setStyle(this.el.plate, 'display', pt ? 'block' : 'none');
     this.el.plate.classList.toggle('can', put); this.el.plate.classList.toggle('on', going); if (pt) this.el.plate.style.setProperty('--k', `${going ? Math.min(100, pl.useT / HEALS.shield_s.time * 100).toFixed(1) : 0}%`);
 
     this.renderHotbar(pl);
-    if (!TOUCH) { const n = pl.alive && !g.recon.busy ? g.campaign.c4.count : 0; if (!this.el.deto) { this.el.deto = document.createElement('div'); this.el.deto.id = 'deto'; document.getElementById('rightbottom').prepend(this.el.deto); } setHTML(this.el.deto, `<b>K</b> DETONATE <i>${n}</i>`); setStyle(this.el.deto, 'display', n ? 'block' : 'none'); }
+    if (!TOUCH) { const n = pl.alive && !g.recon.busy ? g.campaign.c4.count : 0; if (!this.el.deto) { this.el.deto = document.createElement('div'); this.el.deto.id = 'deto'; document.getElementById('rightbottom').prepend(this.el.deto); } setHTML(this.el.deto, padKeys(`<b>K</b> DETONATE <i>${n}</i>`)); setStyle(this.el.deto, 'display', n ? 'block' : 'none'); }
     const held = pl.held();
     // motorbike ability: cooldown badge, and a speedometer while riding
     const bikeTxt = pl.bikeCd > 0 ? `<b>B</b> Motorbike <i>${Math.ceil(pl.bikeCd)}s</i>` : '<b>B</b> Motorbike';
-    setHTML(this.el.bikeAb, bikeTxt);
+    setHTML(this.el.bikeAb, padKeys(bikeTxt));
     this.el.bikeAb.classList.toggle('ready', pl.bikeCd <= 0);
     if (pl.riding && !(pl.aboard && held && held.kind === 'weapon' && g.time - (pl.mountedAt || 0) > 5)) {
-      setHTML(this.el.ammo, `${pl.ride.heli ? '' : `<span class="mag">${Math.round(Math.abs(pl.ride.speed) * 3.6)}</span><span class="res">km/h</span>`}<div class="wname">${pl.ride.heli ? (TOUCH ? '' : 'MH-6 Little Bird · Space climb · C descend') : TOUCH ? `${pl.ride.name} · stick out to boost · ▲ brake` : `${pl.ride.name} · Shift boost · Space brake`}</div>`);
+      setHTML(this.el.ammo, `${pl.ride.heli ? '' : `<span class="mag">${Math.round(Math.abs(pl.ride.speed) * 3.6)}</span><span class="res">km/h</span>`}<div class="wname">${pl.ride.heli ? (TOUCH ? '' : padText('MH-6 Little Bird · Space climb · C descend')) : TOUCH ? `${pl.ride.name} · stick out to boost · ▲ brake` : `${pl.ride.name} · ${padText('Shift boost · Space brake')}`}</div>`);
     } else if (held && held.kind === 'weapon') {
       const low = held.mag <= Math.floor(WEAPONS[held.id].mag * 0.27) ? ' low' : '';
       const fm = `<em class="fm">${CALIBRES[WEAPONS[held.id].cal].name}${WEAPONS[held.id].auto ? ' · ' + (held.semi ? 'SEMI' : 'AUTO') : ''}</em>`;
@@ -209,7 +209,7 @@ export class HUD {
   }
   prompt(html, low = false) {
     if (this.el.prompt._low !== low) { this.el.prompt._low = low; this.el.prompt.classList.toggle('low', low); }
-    if (this.promptRaw !== html) { this.promptRaw = html; this.promptShown = touchKeys(html); }
+    const sig = PAD.on ? PAD.sig : ''; if (this.promptRaw !== html || this.promptSig !== sig) { this.promptRaw = html; this.promptSig = sig; this.promptShown = padKeys(touchKeys(html)); }
     setHTML(this.el.prompt, this.promptShown || '');
     setStyle(this.el.prompt, 'display', html ? 'block' : 'none');
   }

@@ -1,7 +1,7 @@
 // The first minutes on the ground: one small card at a time, each about one control, with the button it is about lit up. Doing
 // the thing moves it on; Next does too, and Skip ends it for good. It keeps out of the way while there is shooting. Shown at the
 // start of a campaign (save.taught), and again from the pause menu's Controls page.
-import { TOUCH } from './touch.js';
+import { TOUCH } from './touch.js'; import { PAD, glyphs } from './padkeys.js';
 
 const key = (k) => `<kbd>${k}</kbd>`;
 const moved = (g, s) => Math.hypot(g.player.pos.x - s.x, g.player.pos.z - s.z);
@@ -26,6 +26,17 @@ const STEPS = [
   { name: 'Map and briefing', at: ['#minimap', '.objective'], t: 'Tap the minimap for the full map. Every Corvane site is on it: tap one and activate its mission, in any order you like. Tap the map to close it. Tap OBJECTIVES, top left, for what there is to do.', k: `${key('M')} opens the map. Every Corvane site is on it: click one and activate its mission, in any order you like. ${key('J')} opens the briefing.`, from: () => ({ up: false }), done: (g, s) => { if (g.hud.mapOpen || g.campaign.cardT > 0) s.up = true; return s.up && !g.hud.mapOpen && !(g.campaign.cardT > 0); } },
 ];
 
+// the same with a controller
+const PADS = {
+  Move: '{LS} to move: a little to walk slowly, all the way to run. Click it, {L3}, to sprint.', Look: '{RS} to look around.', 'Stay low': '{B} to crouch, hold it to lie flat. Low and slow, you are harder to see and hear.', Climb: '{A} jumps, vaults walls and climbs onto ledges. Walk into a ladder to climb it.',
+  Aim: 'Hold {LT} to aim. {LEFT} and {RIGHT} lean.', Fire: '{RT} to fire: without the sights the round goes to the white dot. {X} to reload. Hold {UP} and point at Fire mode for semi or full auto.', 'Reaper Two': 'Aim at an enemy and press {LB}. He holds on that man until you press {LB} again or fire. His marked shot never misses. Hold {UP} to call him off.',
+  'Your kit': 'Hold {Y} for the wheel of guns, launcher, grenades and C4: point at one with {LS} and let go. A short press goes back to the last gun. Hold {RT} to aim a grenade, or {RB} for a frag at any time. Hurt, or a plate broken: {DOWN}.',
+  C4: 'Hold {Y} and pick it. It sticks to anything: walls, trees, vehicles, men. Press {RT} close to something, or hold it to aim a throw. Hold {LEFT} to set off all of it. Stand well back.', 'Bullet casing': 'Hold {Y} and pick it. Hold {RT} to aim, let go to throw. The nearest guard who hears it land goes over, picks it up and stays there a while: time to creep up on him.',
+  'Up close': 'Behind a guard who has not seen you: {R3} holds him up: he drops his rifle, and you tie his hands and put him on the ground. {LEFT} takes him by the neck: walk him out of sight, then {LEFT} again knocks him out.', 'Hide the bodies': 'Stand over a body and press {LEFT} to drag it out of sight, again to let go. A body that is found starts a search.',
+  Goggles: '{UP} switches: night vision, thermal, off. Hold {UP} to turn them darker or brighter.', Drone: '{RIGHT} sends it up. Fly it like you walk, {A} and {B} for up and down; every enemy it sees is marked for you. {RT}, held for two seconds, calls mortars on the red circle that appears; let go early to call it off. {LT}, held the same way, sends three friendly soldiers to the green circle for half a minute. {Y}, held for a moment, sets the drone itself off; {X}, close to a generator, cuts the power. {RIGHT} brings it back.',
+  'Motorbike, 4x4, boat, helicopter': 'Hold {UP}, point at one with {RS} and let go: it is brought to you (the boat needs water close by). {X} to get on, held if your magazine is not full.', 'Map and briefing': '{VIEW} opens the map. Every Corvane site is on it: move the pointer with {LS}, pick one with {A} and activate its mission, in any order you like. Hold {VIEW} for the briefing.',
+};
+
 export class Tutorial {
   constructor(g) {
     this.g = g; this.on = false; this.lit = [];
@@ -43,10 +54,16 @@ export class Tutorial {
   show(i) {
     this.i = i; this.ok = 0; this.t = 0; const g = this.g, s = STEPS[i], q = (x) => this.el.querySelector(x);
     this.was = { x: g.player.pos.x, z: g.player.pos.z, ...(s.from ? s.from(g) : {}) };
-    q('h5').textContent = s.name; q('p').innerHTML = TOUCH ? s.t : s.k; q('[data-a="next"]').lastChild.textContent = (TOUCH ? '' : ' ') + (i === STEPS.length - 1 ? 'Done' : 'Next');
+    q('h5').textContent = s.name; this.words();
     [...q('.marks').children].forEach((m, k) => { m.className = k < i ? 'done' : k === i ? 'now' : ''; });
     this.el.classList.remove('ok', 'in'); void this.el.offsetWidth; this.el.classList.add('in');
     this.light(s.at);
+  }
+  // the words of it, for what he plays with: also when he changes over half way
+  words() {
+    const i = this.i || 0, s = STEPS[i], q = (x) => this.el.querySelector(x), cap = (k, p) => (TOUCH ? '' : PAD.on ? `<kbd>${glyphs(p)}</kbd> ` : `${key(k)} `), P = PADS[s.name];
+    q('p').innerHTML = TOUCH ? s.t : PAD.on && P ? glyphs(P.replace(/\{[A-Z0-9]+\}/g, '<kbd>$&</kbd>')) : s.k;
+    q('[data-a="skip"]').innerHTML = `${cap('Backspace', 'Hold {DOWN}')}Skip all`; q('[data-a="next"]').innerHTML = `${cap('Enter', '{DOWN}')}${i === STEPS.length - 1 ? 'Done' : 'Next'}`;
   }
   light(at) {
     for (const e of this.lit) e.classList.remove('taught'); this.lit = [];

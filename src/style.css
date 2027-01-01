@@ -747,3 +747,19 @@ html:not(.touch) #fit { left: calc(100% + 46px); } html:not(.touch) #fit svg { w
 #clock24 .reflex i.none { display: none; }
 #supplybtn { flex: none; display: flex; align-items: center; gap: 0.7em; box-sizing: border-box; min-height: 40px; margin-top: 6px; padding: 0.5em 1.1em; background: rgba(9, 14, 15, 0.9); border: 1px solid rgba(230, 232, 225, 0.3); white-space: nowrap; } #missionbox.open #supplybtn { display: none; }
 #supplybtn i { width: 0.7em; height: 0.7em; background: #8fc0dc; border: 1px solid #e6e8e1; } #supplybtn.off { opacity: 0.75; } #supplybtn.off i { background: none; }
+
+/* ---- a controller in use (pad.js, padkeys.js) ---- */
+html.pad, html.pad * { cursor: none !important; }
+.pg { display: inline-block; white-space: nowrap; } .pg svg { display: inline-block; width: 1em; height: 1em; vertical-align: -0.14em; }
+html.pad .slot .k { display: none; }
+.padon { outline: 2px solid #e0a63a !important; outline-offset: 2px; }
+#pause .sgroup label.padon, #menu .sgroup label.padon { outline-offset: -1px; background: rgba(224, 166, 58, 0.12); padding-left: 8px; padding-right: 8px; }
+#menu nav button.padon { outline: none !important; } /* (it has its own mark) */
+html.pad #pause .pz-btn kbd { opacity: 0.85; }
+#padbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; display: flex; justify-content: center; gap: 26px; padding: 7px 16px; zoom: var(--ui, 1); font: 600 15px Bahnschrift, "DIN Alternate", "Roboto Condensed", "Segoe UI", sans-serif; color: #eceee8; background: rgba(9, 12, 12, 0.82); pointer-events: none; }
+#padbar.hidden, #padwheel.hidden { display: none; }
+#padbar .pg { min-width: 1.3em; margin-right: 3px; text-align: center; color: #e0a63a; }
+#padwheel { position: fixed; left: 50%; top: 50%; z-index: 20; width: 440px; height: 440px; margin: -220px 0 0 -220px; zoom: var(--ui, 1); border-radius: 50%; background: radial-gradient(circle, rgba(9, 12, 12, 0.78) 0 34%, rgba(9, 12, 12, 0.56) 35% 100%); color: #eceee8; font: 600 13px/1.15 Bahnschrift, "DIN Alternate", "Roboto Condensed", "Segoe UI", sans-serif; text-align: center; pointer-events: none; }
+#padwheel .pw-in { position: absolute; left: 33%; top: 33%; width: 34%; height: 34%; display: flex; flex-direction: column; align-items: center; justify-content: center; } #padwheel .pw-in p { margin: 0 0 6px; min-height: 1.2em; font-size: 16px; } #padwheel .pw-in small { font-size: 12px; opacity: 0.7; }
+#padwheel .pw { position: absolute; width: 84px; height: 54px; margin: -27px 0 0 -42px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(20, 25, 24, 0.85); border: 1px solid rgba(230, 232, 225, 0.16); } #padwheel .pw.cur { border-color: rgba(230, 232, 225, 0.6); } #padwheel .pw.off { opacity: 0.35; } #padwheel .pw.sel { background: #e0a63a; color: #141612; }
+#padwheel .ic { width: 62px; height: 34px; display: flex; align-items: center; justify-content: center; } #padwheel .ic svg { width: 100%; height: 100%; } #padwheel .pw em { position: absolute; right: 4px; top: 3px; font-style: normal; font-size: 12px; }

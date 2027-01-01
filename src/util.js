@@ -11,6 +11,8 @@ export function mulberry32(seed) {
 }
 export const ISLAND = 31337; // the dice the island was thrown with: the same one for everybody, made ready beforehand (isle.js)
 
+// how far he asks for one way against the other, -1 to 1: two keys, or the left stick of a controller, by as much as it is pushed
+export const axis = (input, pos, neg) => (input.axis ? input.axis(pos, neg) : (input.down(pos) ? 1 : 0) - (input.down(neg) ? 1 : 0));
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const lerp = (a, b, t) => a + (b - a) * t;
 export function smoothstep(e0, e1, x) {

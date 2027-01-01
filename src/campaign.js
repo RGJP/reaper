@@ -37,7 +37,7 @@ import * as SK from './shrike.js';
 import { SIZE } from './character.js';
 import { seeThrough, slim } from './physics.js';
 import { clamp } from './util.js';
-import { TOUCH } from './touch.js';
+import { TOUCH } from './touch.js'; import { PAD, padKeys, padText } from './padkeys.js';
 import { PHONE } from './perf.js';
 import { dress } from './surface.js';
 import { REDWATER } from './pit.js';
@@ -1047,7 +1047,7 @@ export class Campaign {
     x.fillStyle = '#d6dadf'; x.fillRect(dx + 14, dy + 64, dw - 28, 20);
     x.fillStyle = done ? '#2e9c4a' : '#2f7fd1'; x.fillRect(dx + 14, dy + 64, (dw - 28) * p / 100, 20);
     x.fillStyle = '#555'; x.font = '11px Arial';
-    x.fillText(done ? 'You can now disconnect the device.' : p > 0 ? `Name: ${files[Math.min(7, Math.floor(p / 12.5))]}` : 'Hold E to copy the files', dx + 14, dy + 104);
+    x.fillText(done ? 'You can now disconnect the device.' : p > 0 ? `Name: ${files[Math.min(7, Math.floor(p / 12.5))]}` : padText('Hold E to copy the files'), dx + 14, dy + 104);
     if (p > 0 && !done) x.fillText(`Time remaining: about ${Math.max(1, Math.ceil((100 - p) / 25))} seconds`, dx + 14, dy + 122);
     it.copy.tex.needsUpdate = true;
   }
@@ -1323,12 +1323,12 @@ export class Campaign {
     this.cardT = Infinity; // open until J is pressed again
   }
   cardHTML(key) {
-    const [kind, name] = key.split(':'), done = this.bases.filter((x) => x.won).length, foot = TOUCH ? '<small>Drag to scroll &nbsp;·&nbsp; tap to close</small>' : '<small><b>J</b> close</small>';
+    const [kind, name] = key.split(':'), done = this.bases.filter((x) => x.won).length, foot = TOUCH ? '<small>Drag to scroll &nbsp;·&nbsp; tap to close</small>' : padKeys(PAD.on ? '<small><b>M</b> close</small>' : '<small><b>J</b> close</small>');
     const par = (a) => a.map((t) => `<p>${t}</p>`).join('');
     if (kind === 'intro') return `<em class="tag">${INTRO.tag}</em><h3>${INTRO.title}</h3>${par(INTRO.body)}<p class="sign">${INTRO.sign}</p>${foot}`;
     const b = this.bases.find((x) => x.name === name), s = site(name);
     if (!b || !s) return '';
-    if (kind === 'debrief') return `<em class="tag">${OP} // DEBRIEF</em><h3>${b.name} cleared</h3><h5>Exploitation</h5>${this.debriefHTML(b)}<h5>Next</h5><p>${TOUCH ? 'Open the map' : 'Open the map (<b>M</b>)'} and activate whichever mission you want next.</p>${foot}`;
+    if (kind === 'debrief') return `<em class="tag">${OP} // DEBRIEF</em><h3>${b.name} cleared</h3><h5>Exploitation</h5>${this.debriefHTML(b)}<h5>Next</h5><p>${TOUCH ? 'Open the map' : padKeys('Open the map (<b>M</b>)')} and activate whichever mission you want next.</p>${foot}`;
     return `<em class="tag">${OP} // ${s.tag}</em><h3>${b.name}</h3>${this.briefHTML(b)}${foot}`;
   }
   briefHTML(b) {
@@ -1386,7 +1386,7 @@ export class Campaign {
     if (this.cardT > 0 && this.cardKey.startsWith('brief')) html(this.cardEl, this.cardHTML(this.cardKey)); // ticks objectives off as they go
     this.cardEl.classList.toggle('show', g.state === 'play' && this.cardT > 0);
     // only a button: what there is to do is on the card it opens. A dot on it: something new to read
-    if (show) { html(this.panel, `${TOUCH ? '' : '<b>J</b>'}Objectives`); this.panel.classList.toggle('new', !!this.pending); }
+    if (show) { html(this.panel, `${TOUCH ? '' : padKeys('<b>J</b>')}Objectives`); this.panel.classList.toggle('new', !!this.pending); }
     // no words for how alert they are: the map's markers say it (and the shooting does), as in life
     style(this.alertEl, 'display', 'none');
   }

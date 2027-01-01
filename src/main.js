@@ -67,7 +67,7 @@ import { Stage } from './stage.js';
 import { Opening } from './opening.js';
 import { setupManual } from './manual.js';
 import { Tutorial } from './tutorial.js';
-import { TOUCH, TouchControls } from './touch.js';
+import { TOUCH, TouchControls } from './touch.js'; import { Pad, XBOX } from './pad.js'; import { PAD, PAD_GROUPS, glyphs } from './padkeys.js';
 import { lodLeft, lodReady, sortKinds, watch } from './lod.js';
 import { Pace } from './pace.js';
 import { HeadStart, Warmer } from './warm.js';
@@ -193,7 +193,7 @@ function todAt(h) {
   o.night = (o.light ?? 1) < 0.45;
   return o;
 }
-const DEFAULTS = { supplies: true, camo: 'multicam', weather: 'dynamic', tod: 'cycle', sens: 1, ads: TOUCH ? 0.64 : 0.7, raw: true, quality: 'high', fps: false, fov: 78, volume: 0.7, ambience: 0.5, difficulty: 'normal', touchSens: 1.6, aimAssist: true, haptics: true, subtitles: true, hud: 1 };
+const DEFAULTS = { supplies: true, camo: 'multicam', weather: 'dynamic', tod: 'cycle', sens: 1, ads: TOUCH ? 0.64 : 0.7, raw: true, quality: 'high', fps: false, fov: 78, volume: 0.7, ambience: 0.5, difficulty: 'normal', touchSens: 1.6, aimAssist: true, haptics: true, subtitles: true, hud: 1, uiSize: XBOX ? 1.25 : 1, padSens: 1, padDead: 0.12, padInvert: false, padIcons: 'auto' };
 // Bumped when the defaults change in a way every player should get once: saved settings from before
 // are moved onto the new defaults for those keys (choices made afterwards are kept).
 const SETTINGS_REV = 7, REV_KEYS = { 2: { difficulty: 'easy', quality: 'high' }, 3: { tod: 'cycle' }, 4: TOUCH ? { touchSens: 1.6, ads: 0.64 } : {}, 5: { difficulty: 'normal', tod: 'cycle' }, 7: { subtitles: true } };
@@ -222,6 +222,12 @@ const SETTINGS = [
   { k: 'ads', group: 'Mouse & aim', label: 'Aim-down-sights sensitivity', type: 'range', min: 0.2, max: 1.5, step: 0.01, fmt: (v) => v.toFixed(2) },
   { k: 'aimAssist', group: 'Mouse & aim', only: 'touch', label: 'Aim assist', type: 'check' },
   { k: 'haptics', group: 'Mouse & aim', only: 'touch', label: 'Vibration (shots, hits, blasts)', type: 'check' },
+  { k: 'padSens', group: 'Controller', only: 'mouse', label: 'Look sensitivity', type: 'range', min: 0.2, max: 3, step: 0.01, fmt: (v) => v.toFixed(2) },
+  { k: 'padDead', group: 'Controller', only: 'mouse', label: 'Stick dead zone (more, if the view drifts)', type: 'range', min: 0.03, max: 0.4, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
+  { k: 'padInvert', group: 'Controller', only: 'mouse', label: 'Invert up and down', type: 'check' },
+  { k: 'aimAssist', group: 'Controller', only: 'mouse', label: 'Aim assist (controller only)', type: 'check' },
+  { k: 'haptics', group: 'Controller', only: 'mouse', label: 'Vibration', type: 'check' },
+  { k: 'padIcons', group: 'Controller', only: 'mouse', label: 'Button symbols', type: 'select', opts: [['auto', 'Automatic'], ['ps', 'PlayStation'], ['xbox', 'Xbox']] },
   { k: 'fov', group: 'Mouse & aim', label: 'Field of view', type: 'range', min: 60, max: 100, step: 1, fmt: (v) => `${Math.round(v)}°` },
   { k: 'volume', group: 'Display & sound', label: 'Volume', type: 'range', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
   { k: 'ambience', group: 'Display & sound', label: 'Ambience volume (wind, birds, insects)', type: 'range', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
@@ -229,11 +235,12 @@ const SETTINGS = [
   { k: 'weather', group: 'World', label: 'Weather', type: 'select', opts: [['dynamic', 'Changing weather'], ['clear', 'Clear'], ['overcast', 'Overcast'], ['rain', 'Rain']] },
   { k: 'tod', group: 'World', label: 'Time of day', type: 'select', opts: [['cycle', 'Day and night cycle'], ['dawn', 'Dawn'], ['day', 'Midday'], ['dusk', 'Dusk'], ['night', 'Night']] },
   { k: 'hud', group: 'Display & sound', label: 'HUD opacity', type: 'range', min: 0.1, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
+  { k: 'uiSize', group: 'Display & sound', only: 'mouse', label: 'Size of the HUD and menus', type: 'range', min: 0.8, max: 1.5, step: 0.05, fmt: (v) => `${Math.round(v * 100)}%` },
   { k: 'quality', group: 'Display & sound', label: 'Graphics', type: 'select', opts: [['high', 'High'], ['balanced', 'Balanced'], ['performance', 'Performance']] },
   { k: 'subtitles', group: 'Display & sound', label: 'Subtitles for what the guards shout', type: 'check' },
   { k: 'fps', group: 'Display & sound', label: 'Show FPS', type: 'check' },
 ];
-const GROUPS = ['Gameplay', 'World', 'Mouse & aim', 'Display & sound'];
+const GROUPS = ['Gameplay', 'World', 'Mouse & aim', 'Controller', 'Display & sound'];
 function settingsHTML() {
   const row = (d) => {
     let ctl;
@@ -243,7 +250,7 @@ function settingsHTML() {
     return `<label><span>${d.label}</span>${ctl}</label>`;
   };
   const mine = (d) => !d.only || d.only === (TOUCH ? 'touch' : 'mouse');
-  return GROUPS.map((gr) => `<div class="sgroup"><h4>${TOUCH && gr === 'Mouse & aim' ? 'Aim' : gr}</h4>${SETTINGS.filter((d) => d.group === gr && mine(d)).map(row).join('')}</div>`).join('')
+  return GROUPS.filter((gr) => SETTINGS.some((d) => d.group === gr && mine(d))).map((gr) => `<div class="sgroup"><h4>${TOUCH && gr === 'Mouse & aim' ? 'Aim' : gr}</h4>${SETTINGS.filter((d) => d.group === gr && mine(d)).map(row).join('')}</div>`).join('')
     + '<p class="credit">Diver breathing: “Laitesukellus, kuplat” by YleArkisto (Finnish Broadcasting Company), freesound.org/s/349215, CC BY 4.0, cut and cleaned up.</p>';
 }
 // Controls by what they are for, drawn as key caps.
@@ -253,6 +260,7 @@ const CONTROL_GROUPS = [
   ['Recon & kit', [['Aim / drone', 'enemies get marked on the map'], ['N', 'recon drone'], ['G', 'drone: hold 2 s for air support, let go to cancel'], ['T', 'drone: hold 2 s to send three of BANDIT\'s men in'], ['X · E', 'drone: hold to explode · EMP on a generator close by'], ['L', 'nods · thermal'], ['[ ]', 'their gain: darker · brighter'], ['1 – 5', 'rifle · SMG · DMR · pistol · AT4'], ['V', 'MK18 magnifier in / out'], ['H', 'helicopter beside you'], ['U', 'injured: apply a bandage'], ['I', 'broken plate: replace it'], ['6 7 8', 'frag · smoke · flashbang'], ['9', 'C4: sticks to anything'], ['-', 'bullet casing: throw it to draw a guard']]],
   ['Vehicles', [['E', 'interact · drive · fly'], ['B', 'call the motorbike'], ['P', '4x4 beside you'], ['O', 'boat on the nearest water'], ['Heli', 'mouse heading · Space / C up, down'], ['Chute', 'Space opens · A / D steer · W nosedive · S brake']]],
   ['Interface', [['M', 'map · click a site to activate its mission, wheel to zoom'], ['J', 'mission briefing'], ['Esc', 'pause']]],
+  ['Controller', [['PlayStation / Xbox', 'plug it in and press any button: this page then shows what each one does']]],
 ];
 // The same, for a touch screen.
 const TOUCH_GROUPS = [
@@ -263,9 +271,9 @@ const TOUCH_GROUPS = [
   ['Interface', [['Minimap', 'every enemy and what he can see · tap for the map'], ['Map', 'tap a site to activate its mission, pinch to zoom, tap the map to close'], ['Objective', 'tap for the briefing'], ['II', 'pause']]],
 ];
 function controlsHTML() {
-  const CONTROL_GROUPS_ = TOUCH ? TOUCH_GROUPS : CONTROL_GROUPS;
-  const keys = (k) => k.split(' / ').map((x) => `<kbd>${x}</kbd>`).join('<i>/</i>');
-  return CONTROL_GROUPS_.map(([gr, rows]) => `<div class="cgroup"><h4>${gr}</h4>${rows.map(([k, v]) => `<div class="crow"><span class="keys">${keys(k)}</span><span>${v}</span></div>`).join('')}</div>`).join('');
+  const CONTROL_GROUPS_ = TOUCH ? TOUCH_GROUPS : PAD.on ? PAD_GROUPS : CONTROL_GROUPS;
+  const keys = (k) => k.split(' / ').map((x) => `<kbd>${glyphs(x)}</kbd>`).join('<i>/</i>');
+  return CONTROL_GROUPS_.map(([gr, rows]) => `<div class="cgroup"><h4>${gr}</h4>${rows.map(([k, v]) => `<div class="crow"><span class="keys">${keys(k)}</span><span>${glyphs(v)}</span></div>`).join('')}</div>`).join('');
 }
 
 
@@ -274,6 +282,7 @@ class Input {
     this.keys = new Set(); this.pressed = new Set();
     this.mouse = { l: false, r: false, m: false }; this.mPressed = { l: false, r: false };
     this.dx = 0; this.dy = 0; this.wheel = 0; this.locked = false;
+    this.padKeys = new Set(); this.mx = this.my = 0; this.push = 1; this.free = false; // the controller (pad.js): the keys it holds down, its left stick and how far that is pushed; free: playing without the mouse caught by the page
     addEventListener('keydown', (e) => {
       if (e.code === 'Tab' || e.code === 'Space') e.preventDefault();
       if (!this.keys.has(e.code)) this.pressed.add(e.code);
@@ -284,7 +293,7 @@ class Input {
     // frame rate) where supported; fall back to mousemove otherwise.
     this.lastMag = 0;
     const onMove = (e) => {
-      if (!this.locked || TOUCH) return;
+      if (!this.locked || this.free || TOUCH) return;
       const mx = e.movementX, my = e.movementY;
       const mag = Math.abs(mx) + Math.abs(my);
       // drop the occasional bogus spike some browsers emit right after locking
@@ -295,7 +304,7 @@ class Input {
     if ('onpointerrawupdate' in window) addEventListener('pointerrawupdate', onMove);
     else addEventListener('mousemove', onMove);
     addEventListener('mousedown', (e) => {
-      if (!this.locked || TOUCH) return;
+      if (!this.locked || this.free || TOUCH) return;
       if (e.button === 0) { this.mouse.l = true; this.mPressed.l = true; }
       if (e.button === 2) { this.mouse.r = true; this.mPressed.r = true; }
       if (e.button === 1) { this.pressed.add('MouseMiddle'); this.mouse.m = true; e.preventDefault(); }
@@ -305,11 +314,13 @@ class Input {
     addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('blur', () => { this.keys.clear(); this.mouse.l = this.mouse.r = this.mouse.m = false; });
     document.addEventListener('pointerlockchange', () => {
-      this.locked = document.pointerLockElement === dom;
+      this.locked = document.pointerLockElement === dom; this.free = false;
       if (!this.locked) { this.mouse.l = this.mouse.r = this.mouse.m = false; this.keys.clear(); }
     });
   }
-  down(c) { return this.keys.has(c); }
+  down(c) { return this.keys.has(c) || this.padKeys.has(c); }
+  // W against S, D against A: the keys, or as far as the stick is pushed
+  axis(pos, neg) { const k = (this.keys.has(pos) ? 1 : 0) - (this.keys.has(neg) ? 1 : 0); return k || { KeyW: this.my, KeyS: -this.my, KeyD: this.mx, KeyA: -this.mx }[pos] || 0; }
   hit(c) { return this.pressed.has(c); }
   endFrame() { this.pressed.clear(); this.mPressed.l = this.mPressed.r = false; this.dx = this.dy = 0; this.wheel = 0; }
 }
@@ -412,7 +423,7 @@ class Game {
 
     this.input = new Input(r.domElement);
     this.touch = TOUCH ? new TouchControls(this) : null;
-    this.aimAssist = TOUCH ? new AimAssist(this) : null;
+    this.aimAssist = TOUCH ? new AimAssist(this) : null; if (!TOUCH) { this.padAssist = new AimAssist(this); this.pad = new Pad(this); } // (with a controller the same help as on a phone; none for the mouse)
     this.beat = new Beat(); ahead = this.renderer;
     this.deep = new Underwater(this.scene, this.world); // what a diver sees
     this.wake = new Wake(this.scene, this.world); // the foam behind the boat
@@ -433,7 +444,7 @@ class Game {
       const q = this.quality || {}, ratio = Math.min(devicePixelRatio || 1, q.ratio || 2, Math.sqrt((q.pixels || 4.2e6) / (w * h))) * (DIRECT ? detail.res : 1);
       if (Math.abs(r.getPixelRatio() - ratio) > 0.004) r.setPixelRatio(ratio);
       // on a PC the read-outs and menus grow with a big screen (a 4K TV) and shrink into a small window (--ui, style.css)
-      const big = Math.min(w / 1920, h / 1080), low = Math.min(w / 1180, h / 640), ui = TOUCH ? 1 : big > 1 ? Math.min(2.5, big) : low < 1 ? Math.max(0.6, low) : 1;
+      const big = Math.min(w / 1920, h / 1080), low = Math.min(w / 1180, h / 640), own = TOUCH ? 1 : big > 1 ? Math.min(2.5, big) : low < 1 ? Math.max(0.6, low) : 1, size = TOUCH ? 1 : this.settings.uiSize || 1, ui = size > 1 ? Math.max(own, Math.min(own * size, low)) : Math.max(0.6, own * size); // (made bigger only as far as it all still fits)
       if (this._ui !== ui) { this._ui = ui; document.documentElement.style.setProperty('--ui', ui.toFixed(3)); }
       const s = r.getSize(this._fit || (this._fit = new THREE.Vector2()));
       if (s.x !== w || s.y !== h) r.setSize(w, h, false);
@@ -490,6 +501,7 @@ class Game {
     if (this.touch) { this.touch.releaseAll(); this.input.locked = true; this.syncPause(); this.touch.fullscreen(); return; }
     const c = this.renderer.domElement;
     if (document.pointerLockElement === c) return;
+    if (PAD.on) { this.input.locked = this.input.free = true; this.syncPause(); if (XBOX && !document.fullscreenElement) try { document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); } catch (e) { /* not allowed */ } return; } // (a controller needs no mouse: see pad.js)
     const plain = () => { try { const p = c.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ignore */ } };
     if (this.settings.raw) {
       try {
@@ -503,7 +515,7 @@ class Game {
     const st = this.settings;
     this.player.sens = st.sens;
     this.player.adsSens = st.ads;
-    if (this.aimAssist) this.aimAssist.on = !!st.aimAssist;
+    for (const a of [this.aimAssist, this.padAssist]) if (a) a.on = !!st.aimAssist;
     setHaptics(st.haptics !== false);
     this.player.baseFov = st.fov;
     this.audio.setVolume(st.volume); this.audio.setAmbience(st.ambience ?? 0.5);
@@ -706,6 +718,13 @@ class Game {
     this.opening = new Opening(this, (name) => { this.stage.cut(this.stage.openingShot(name, TOD, WX)); this.postT = 0; }, (name) => { const I = this.world.isle; if (I) I.prime(name ? this.stage.place(name, TOD, WX) : [this.landing()]); });
   }
 
+  // A controller picked up, or put down again for the keyboard: everything that names a key names the other now.
+  onPad() {
+    const root = document.documentElement.classList; root.toggle('pad', PAD.on); this.aimAssist = PAD.on ? this.padAssist : null;
+    for (const el of document.querySelectorAll('[data-controls]')) el.innerHTML = controlsHTML(); setupManual(document.getElementById('manual'), document.querySelector('#pause .pz-main'));
+    document.querySelector('#resumeBtn kbd').innerHTML = PAD.on ? glyphs('{MENU}') : 'Esc'; if (this.tutorial) this.tutorial.words(); if (this.hud) { this.hud.promptRaw = undefined; this.hud.map.hint(); }
+  }
+
   setupUI() {
     for (const el of document.querySelectorAll('[data-settings]')) el.innerHTML = settingsHTML();
     for (const el of document.querySelectorAll('[data-controls]')) el.innerHTML = controlsHTML();
@@ -791,7 +810,7 @@ class Game {
     });
     document.querySelector('#pause .pz-tab[data-tab="dev"]').addEventListener('click', () => this.renderDev());
     document.getElementById('quitBtn').addEventListener('click', () => { this.campaign.store(); location.reload(); });
-    this.renderer.domElement.addEventListener('click', () => { if (this.state === 'play' && !this.input.locked) this.lock(); });
+    this.renderer.domElement.addEventListener('click', () => { if (this.state === 'play' && (!this.input.locked || this.input.free)) this.lock(); });
     const syncPause = () => {
       const paused = this.state === 'play' && !this.input.locked ;
       document.getElementById('pause').classList.toggle('hidden', !paused); if (paused) { const fit = camoFor(this); for (const o of document.querySelectorAll('#pause [data-set=camo] option')) o.textContent = CAMOS.find(([k]) => k === o.value)[1] + (o.value === fit ? ' · fits here' : ''); }
@@ -879,7 +898,7 @@ class Game {
   overlay(cls, html) {
     this.state = 'over';
     document.exitPointerLock();
-    if (this.touch) this.input.locked = false;
+    if (this.touch || this.input.free) this.input.locked = this.input.free = false;
     const el = document.getElementById('endscreen');
     el.className = cls; el.innerHTML = html;
   }
@@ -956,7 +975,7 @@ class Game {
     this.frameN = (this.frameN || 0) + 1; if (this.warmer && !(this.state === 'menu' && !this.stage.on)) this.warmer.take();
     if ((this.shadeT = (this.shadeT || 0) + rawDt) > this.perf.cur.shadow / 60 - 0.004) { this.shadeT = 0; this.sun.shadow.needsUpdate = true; } // (by the clock: a fast screen gains nothing from more)
     const input = this.input;
-    if (this.touch) this.touch.update();
+    if (this.touch) this.touch.update(); if (this.pad) this.pad.update(rawDt > 0.25 ? 0.25 : rawDt);
     if (this.state === 'menu') {
       if (!this.stage.on) return;
       if (this.skyline) this.skyline.open(); // (seen from the air: nothing is left out)

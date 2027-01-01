@@ -1,6 +1,6 @@
 // The field manual, in the pause menu: everything the player can do, each as "You can ...", with how it is done beside it.
 // Only what the game really does: whatever is added to it or taken out of it belongs in here too.
-import { TOUCH } from './touch.js';
+import { TOUCH } from './touch.js'; import { PAD, padHow } from './padkeys.js';
 
 // [what, how on a touch screen, how with a keyboard]; one `how` serves for both, none is needed where the words say it
 const MANUAL = [
@@ -197,13 +197,15 @@ const MANUAL = [
     ['change the difficulty, the weather and the time of day', 'Settings'],
     ['read what the guards shout, with subtitles', 'Settings'],
     ['make the whole HUD fainter, down to 10%', 'Settings'],
-    TOUCH ? ['turn aim assist and vibration on or off', 'Settings'] : null,
+    TOUCH ? ['turn aim assist and vibration on or off', 'Settings'] : ['play with a PlayStation or Xbox controller: plug it in and press any button. Touch the keyboard or the mouse and they take over again', 'Controls'],
+    TOUCH ? null : ['set how fast the controller looks round, its dead zone, aim assist and vibration', 'Settings'],
+    TOUCH ? null : ['make the HUD and the menus bigger, for a television across the room', 'Settings'],
     ['replay the tutorial', 'Controls'],
   ].filter(Boolean)],
 ];
 
 export function manualHTML() {
-  const row = ([what, t, k]) => { const how = TOUCH ? t : k || t; return `<li><p><span>You can</span> ${what}.</p>${how ? `<b>${how}</b>` : ''}</li>`; };
+  const row = ([what, t, k]) => { const how = TOUCH ? t : PAD.on && k ? padHow(k, t) : k || t; return `<li><p><span>You can</span> ${what}.</p>${how ? `<b>${how}</b>` : ''}</li>`; };
   return `<div class="man-nav">${MANUAL.map(([name], i) => `<button data-man="${i}">${name}</button>`).join('')}</div>`
     + MANUAL.map(([name, rows], i) => `<section data-chapter="${i}"><h4>${name}</h4><ul>${rows.map(row).join('')}</ul></section>`).join('');
 }

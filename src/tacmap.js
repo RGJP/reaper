@@ -3,7 +3,7 @@
 import { HALF, SEA } from './world.js';
 import { buzz } from './haptics.js';
 import { clamp } from './util.js';
-import { TOUCH } from './touch.js';
+import { TOUCH } from './touch.js'; import { PAD, glyphs } from './padkeys.js';
 import { Missions } from './missions.js';
 import { KINDS, SIGNS, TINTS } from './supplies.js';
 import { AT, DOCK, HALL } from './harbour.js';
@@ -32,7 +32,7 @@ export class TacMap {
     this.missions = new Missions(g, big.parentNode); this.point = document.createElement('div'); this.point.id = 'mappoint'; if (!TOUCH) big.parentNode.appendChild(this.point);
     // the airdrop: held for a second, a spot is asked about, and yes drops him there
     this.ask = document.createElement('div'); this.ask.id = 'airdrop'; this.ask.innerHTML = '<b>Airdrop here?</b><div><span data-a="yes">Yes</span><span data-a="no">No</span></div>'; big.parentNode.appendChild(this.ask); this.held = this.spot = null; this.spent = false;
-    if (!TOUCH) { addEventListener('mousedown', (e) => { if (e.button === 0 && g.input.locked && g.hud.mapOpen) this.down(this.cx, this.cy); }); addEventListener('mouseup', (e) => { if (e.button === 0) this.lift(); }); }
+    if (!TOUCH) { addEventListener('mousedown', (e) => { if (e.button === 0 && g.input.locked && !g.input.free && g.hud.mapOpen) this.down(this.cx, this.cy); }); addEventListener('mouseup', (e) => { if (e.button === 0) this.lift(); }); }
     this.view = { x: 0, z: 0, k: 1 }; this.span = 130; this.tick = 0; this.moved = false;
     addEventListener('resize', () => { this.mini._w = 0; this.big._w = 0; });
   }
@@ -199,6 +199,11 @@ export class TacMap {
   bar() {
     const no = this.g.campaign.fighting, b = this.line || (this.line = this.big.parentNode.querySelector('.hint b')); if (no === !!this.barred || !b) return; this.barred = no; this.moved = true;
     if (no) { this.tip = b.textContent; b.textContent = 'No airdrop while you are in combat'; b.style.color = '#ff6a58'; this.held = null; if (this.spot) this.unask(); } else { b.textContent = this.tip; b.style.color = ''; }
+  }
+  // the line under it, for what he plays with
+  hint() {
+    if (TOUCH) return; const e = this.big.parentNode.querySelector('.hint'); this.keys = this.keys || e.innerHTML; if (this.barred) this.line.textContent = this.tip;
+    e.innerHTML = PAD.on ? glyphs('<b>Airdrop: hold {A} on a spot for 1 second</b><br>{A} a site for its mission · {LT} {RT} zoom · {RS} drag · {Y} missions · {B} close') : this.keys; this.line = null; this.barred = false;
   }
   // A tap or a click: on the missions, or on a site to read about it; anywhere else on the map closes it.
   press(px, py) {
