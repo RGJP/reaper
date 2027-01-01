@@ -27,7 +27,7 @@ export function trunk(phase, o) {
 
 // Which way the middle joint of a limb goes: hinged at S and ending at W, both in the body's space; as near to `like` as it can be with the
 // joint no lower than `floor`, else swung outward until it lies on the ground. Leaves it in _pole.
-function hinge(S, W, A, B, like, floor, o) { // (the joint itself: in _j)
+export function hinge(S, W, A, B, like, floor, o) { // (the joint itself: in _j)
   _n.copy(W).sub(S); const d = lim(_n.length(), 0.15, A + B - 0.006); _n.normalize();
   const a = (d * d + A * A - B * B) / (2 * d), r = Math.sqrt(Math.max(1e-6, A * A - a * a)), y = S.y + _n.y * a;
   _p.copy(like).addScaledVector(_n, -like.dot(_n)).normalize(); _b.crossVectors(_n, _p); if (_b.x * o < 0) _b.negate();

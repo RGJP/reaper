@@ -24,7 +24,7 @@ const ease = (a, b, x) => { const k = lim((x - a) / (b - a), 0, 1); return k * k
 const V3 = () => new THREE.Vector3(), Q4 = () => new THREE.Quaternion();
 const _v = V3(), _gv = V3(), _u = V3(), _pl = V3(), _wl = V3(), _w = V3(), _t1 = V3(), _t2 = V3(), _t3 = V3(), _t4 = V3();
 const _ma = new THREE.Matrix4(), _mb = new THREE.Matrix4(), _gun = new THREE.Matrix4();
-const _lq = Q4(), _lq2 = Q4(), _lq3 = Q4(), _lv = V3(), _lp = { knee: V3(), ankle: V3(), ball: V3(), heel: V3() }, X_AXIS = new THREE.Vector3(1, 0, 0);
+const _lq = Q4(), _lq2 = Q4(), _lq3 = Q4(), _lv = V3(), _lp = { knee: V3(), ankle: V3(), ball: V3(), heel: V3() }, X_AXIS = new THREE.Vector3(1, 0, 0), _jl = { position: null, quaternion: Q4() }, _jk = { quaternion: Q4() };
 const _es = new THREE.Euler(0, 0, 0, 'XZY'); // a leg in the water: lifted, spread, and turned about its own length
 const GRASP = 1.1; // how far a hand goes round with a wheel before it lets go of it
 const _qi = Q4(), _qj = Q4(), _q = Q4(), _qt = Q4(), _qg = Q4(), _qh = Q4(), _q1 = Q4(), _q2 = Q4(), _eu = new THREE.Euler(), _ey = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -493,6 +493,7 @@ export class CharacterModel {
     // Going prone takes a moment: down on a knee, a hand to the ground, then flat (0.85 s); getting up
     // is the same backwards, a little quicker. While it lasts the body counts as prone.
     const pw = s.prone && s.mode === 'ground' && !s.riding ? 1 : 0;
+    if (pw && !(this.proneT > 0)) this.fromLow = this.lowT || 0; else if (!pw && this.proneT > 0) this.fromLow = lerp(this.fromLow || 0, s.crouch ? 1 : 0, 1 - Math.exp(-10 * dt)); // (what he goes down from, or comes up into: a crouch or his full height)
     this.proneT = lim((this.proneT || 0) + (pw ? dt / 0.85 : -dt / 0.7), 0, 1);
     if (!pw && this.proneT > 0 && (s.mode !== 'ground' || s.riding || s.climb || s.vault)) this.proneT = 0;
     if (!s.prone && this.proneT > 0) s = { ...s, prone: true };
@@ -522,10 +523,10 @@ export class CharacterModel {
       this.crawlW = Math.min(flatK, (this.crawlW || 0) + (lim((sp - 0.05) / 0.3, 0, 1) - (this.crawlW || 0)) * fade(9));
       const cw = this.crawlW, C = Crawl.trunk(this.crawl, _tk), qt = cw * (gun && !this.slung ? 0.35 : 1);
       const flatY = lerp(0.19, C.y, cw) + (g(0, 0.5) + g(0, -0.5)) / 2 / SIZE;
-      hipsY = lerp(lerp(0.955, 0.52, kneelK), flatY, flatK); hipsZ = lerp(0, 0.06, kneelK) * (1 - flatK) + C.z * cw;
-      hipsRX = lerp(lerp(0, 0.04, kneelK), lerp(-1.45, C.hx, cw) - p, flatK);
+      const fl = this.fromLow || 0; hipsY = lerp(lerp(lerp(0.955, 0.6, fl), 0.52, kneelK), flatY, flatK); hipsZ = lerp(0, 0.06, kneelK) * (1 - flatK) + C.z * cw;
+      hipsRX = lerp(lerp(-0.2 * fl, 0.04, kneelK), lerp(-1.45, C.hx, cw) - p, flatK);
       hipsRY = C.hy * qt - lie; hipsRZ = C.hz * qt; hipsX = C.x * qt;
-      torsoRX = lerp(lerp(0, -0.62, kneelK), lerp(0.2 + breath * 0.012, C.tx, cw), flatK); torsoRY = C.ty * qt; torsoRZ = C.tz * qt;
+      torsoRX = lerp(lerp(-0.16 * fl, -0.62, kneelK), lerp(0.2 + breath * 0.012, C.tx, cw), flatK); torsoRY = C.ty * qt; torsoRZ = C.tz * qt;
       if (s.use && s.use.kind === 'drone') torsoRX += 0.24 * flatK; // chest up off the ground, propped on his left forearm
       headX = -0.1 * qt; // his eyes on the ground a few metres ahead
     } else if (vault) { const P = this.vaultPlan(vault); hipsY = P.hipsY; hipsZ = P.hipsZ; hipsRX = P.hipsRX; torsoRX = P.torsoRX; torsoRZ = P.torsoRZ; headX = P.headX; }
@@ -749,9 +750,22 @@ export class CharacterModel {
     else if (s.prone) {
       Crawl.legs(this, s, this.crawl || 0, this.crawlW || 0, THIGH, SHIN);
       if (this.flatK < 1) { // on the way down: a knee to the ground first, then the legs go back flat
-        const kq = [this.legs[0].q.clone(), this.legs[1].q.clone()], kn = this.legs.map((l) => [l.knee, l.ankle]);
-        this.plant(0, -0.15, 0, -0.36, 0); this.plant(1, 0.15, 0.02, 0.5, -1.25);
-        for (const i of [0, 1]) { const leg = this.legs[i]; leg.q.slerp(kq[i], this.flatK); leg.knee = lerp(leg.knee, kn[i][0], this.flatK); leg.ankle = lerp(leg.ankle, kn[i][1], this.flatK); }
+        // (Between the two it is the foot that is moved and the knee that is pointed, and the leg found from those: turned straight from the one
+        // set of angles to the other, the thigh spun round its own length and the boot went up behind his back.)
+        const f = this.flatK, up = (1 - kneelK) * (this.fromLow || 0), P = _lp, lie = this._lie || (this._lie = [0, 1].map(() => ({ foot: V3(), pole: V3(), ankle: 0 })));
+        const aim = (i, foot, pole) => { const l = this.legs[i]; this.legPoints(i, l.q, l.knee, l.ankle, P); _lv.copy(this.hp[i].position).applyQuaternion(this.hips.quaternion).add(this.hips.position); foot.copy(P.ankle); pole.copy(P.knee).sub(_lv); _v.copy(P.ankle).sub(_lv).normalize(); pole.addScaledVector(_v, -pole.dot(_v)).normalize(); };
+        for (const i of [0, 1]) { aim(i, lie[i].foot, lie[i].pole); lie[i].ankle = this.legs[i].ankle; }
+        this.plant(0, -0.15, 0, -0.36, 0); this.plant(1, 0.15, 0.02, lerp(0.5, 0.27, up), lerp(-1.25, -0.95, up));
+        _q.copy(this.hips.quaternion).invert(); const back = _lq3.copy(_q);
+        for (const i of [0, 1]) {
+          const leg = this.legs[i], o = i ? 1 : -1, foot = _t1, pole = _t2; aim(i, foot, pole); const arc = Math.sin(Math.PI * f);
+          foot.lerp(lie[i].foot, f); pole.lerp(lie[i].pole, f); if (!i) { foot.x += o * 0.13 * arc; foot.y += 0.15 * arc; pole.x += o * 0.55 * arc; } // (the left is drawn up beside him, knee out, and the foot set down in front)
+          _lv.copy(this.hp[i].position).applyQuaternion(this.hips.quaternion).add(this.hips.position); const gy = s.ground ? s.ground(foot.x * SIZE, foot.z * SIZE) / SIZE : 0; foot.y = Math.max(foot.y, gy + 0.07);
+          pole.copy(Crawl.hinge(_lv, foot, THIGH, SHIN, pole, gy + 0.062, o)); // (the knee on the ground, never in it: swung outward if it has to be)
+          foot.sub(this.hips.position).applyQuaternion(back); pole.applyQuaternion(back);
+          const L = lim(_v.copy(foot).sub(this.hp[i].position).length(), 0.15, THIGH + SHIN - 0.006); _jl.position = this.hp[i].position; this.limb(_jl, _jk, THIGH, SHIN, -1, foot, pole, 1);
+          leg.q.copy(_jl.quaternion); leg.knee = Math.acos(lim((THIGH * THIGH + SHIN * SHIN - L * L) / (2 * THIGH * SHIN), -1, 1)) - Math.PI; leg.ankle = lerp(leg.ankle, lie[i].ankle, f);
+        }
       }
     } else if (vault) { const F = this.vp.feet; for (const i of [0, 1]) this.plant(i, F[i].x, F[i].y, F[i].z, F[i].w); }
     else if (air) { this.plant(0, -0.13, hp.y - 0.64, -0.28, -0.25); this.plant(1, 0.13, hp.y - 0.78, 0.12, -0.6); }
