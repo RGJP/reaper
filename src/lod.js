@@ -80,8 +80,8 @@ export const fullCount = (geo) => (geo.userData.lods ? geo.userData.lods[0].coun
 
 export const HULL = [0.004, 0.012, 0.035, 0.1]; // for things the size of a vehicle
 function use(geo, per, least) { // per: pixels to one of the shape's units
-  const L = geo.userData.lods; if (!L) return; let i = L.length - 1;
-  while (i > 0 && L[i].err * per > OFF * detail.slop && L[i].err > least) i--;
+  const L = geo.userData.lods, loose = geo.userData.loose ?? Infinity; if (!L) return; let i = L.length - 1; // (where the seams of its picture have gone, streaks show as soon as it is not truly small: no leave is given for a slow phone there)
+  while (i > 0 && L[i].err * per > OFF * (L[i].err >= loose ? 1 : detail.slop) && L[i].err > least) i--;
   geo.setDrawRange(L[i].start, L[i].count);
 }
 // Draw a mesh with them. `soft`: how far its shadow may stray, in metres (under a texel of the shadow map).

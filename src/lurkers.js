@@ -1,10 +1,7 @@
-// What moves in the murk: sharks that circle at the edge of what can be seen, and eels along the bottom, which keep out of a
-// diver's way. Now and then one shark, never two at a time, grows curious: it comes in slowly and passes close by him, goes off
+// What moves in the murk: sharks that circle at the edge of what can be seen. Now and then one shark, never two at a time, grows curious: it comes in slowly and passes close by him, goes off
 // again, and that may be all. Or it is back, faster and in tight rings, and then it comes straight at him (hunt). Near the
 // surface he is left alone. The pistol kills one: it goes limp, bleeds, sinks, and lies on the bottom for a while (die).
-// Three draws, a handful of animals.
 import * as THREE from 'three';
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buzz } from './haptics.js';
 import { sharkGeo, sharkMaterial } from './shark.js';
 import { angleWrap, clamp, damp, lerp } from './util.js';
@@ -13,32 +10,9 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _a = new THREE.Vector3(), _h = { at: [0, 0], v: 0, turn: 0, room: 0, y: 0, gape: 0 };
 const BODY = [[-0.42, 0.045], [-0.32, 0.07], [-0.2, 0.09], [-0.07, 0.09], [0.06, 0.075], [0.18, 0.05], [0.3, 0.03]]; // he is this thick, from the nose back: what a round can meet
 
-// A body out of rings [z, half width, half height, middle], nose towards -z, one unit long; more: fins and marks, [corners, shade]
-function animal(rings, n, shade, more) {
-  const pos = [], col = [], put = (t, c) => { pos.push(...t); col.push(...c); };
-  const at = (k, i) => { const [z, w, h, y = 0] = rings[k], a = i / n * Math.PI * 2; return [Math.sin(a) * w, y + Math.cos(a) * h, z]; };
-  const face = (...t) => { for (const v of t) put(v, shade(v)); };
-  for (let k = 0; k < rings.length - 1; k++) for (let i = 0; i < n; i++) face(at(k, i), at(k, i + 1), at(k + 1, i), at(k, i + 1), at(k + 1, i + 1), at(k + 1, i));
-  // a point on the skin: how far back, and round from the top
-  const skin = (z, a, out = 1.03) => { let k = 0; while (k < rings.length - 2 && rings[k + 1][0] < z) k++; const A = rings[k], B = rings[k + 1], u = (z - A[0]) / (B[0] - A[0]); return [Math.sin(a) * lerp(A[1], B[1], u) * out, lerp(A[3] || 0, B[3] || 0, u) + Math.cos(a) * lerp(A[2], B[2], u) * out, z]; };
-  for (const [quad, c] of more(skin)) for (const i of quad.length === 4 ? [0, 1, 2, 0, 2, 3] : [0, 1, 2]) put(quad[i], typeof c === 'number' ? [c, c, c] : c);
-  let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g = mergeVertices(g, 1e-5); g.computeVertexNormals(); return g;
-}
-function eelGeo() {
-  const rings = [[-0.5, 0.006, 0.006], [-0.487, 0.017, 0.018], [-0.455, 0.023, 0.028, 0.002], [-0.41, 0.026, 0.036, 0.004]]; for (let i = 0; i < 13; i++) { const u = i / 12, k = 1 - u ** 2.6 * 0.93; rings.push([-0.36 + u * 0.86, 0.027 * k, 0.037 * k]); }
-  return animal(rings, 7, ([x, y, z]) => { const c = (0.8 + 0.35 * Math.sin(z * 71 + y * 60) * Math.sin(z * 43 + x * 90)) * (y < -0.015 ? 1.35 : 1); return [c, c, c * 0.9]; }, (skin) => {
-    const L = [], F = (z) => 0.02 * Math.sin(clamp((z + 0.38) / 0.9, 0, 1) * Math.PI) ** 0.5; // the fin all down his back
-    for (let i = 0; i < 12; i++) { const a = -0.38 + i * 0.0725, b = a + 0.0725, A = skin(a, 0, 0.95), B = skin(b, 0, 0.95); L.push([[A, B, [0, B[1] + F(b), b], [0, A[1] + F(a), a]], 0.55]); }
-    for (const s of [-1, 1]) { const z = -0.462; L.push([[skin(z - 0.007, s * 1.05, 1.06), skin(z, s * 0.75, 1.06), skin(z + 0.007, s * 1.05, 1.06), skin(z, s * 1.35, 1.06)], 0.02]); for (let i = 0; i < 2; i++) L.push([[skin(-0.492 + i * 0.028, s * 1.72, 1.04), skin(-0.464 + i * 0.028, s * 1.72, 1.04), skin(-0.464 + i * 0.028, s * 1.9, 1.04), skin(-0.492 + i * 0.028, s * 1.9, 1.04)], 0.12]); }
-    return L;
-  });
-}
-
 // room: how near a diver he lets himself come (from his middle); low: how far off the bottom; deep: the least water he goes into
 const KINDS = {
   shark: { n: 3, sea: true, room: 4.6, low: 1.2, deep: 3.2, top: 1.1, speed: 1.7, dash: 6.5, turn: 0.65, wag: [0.065, 4.2], rate: 1.5, size: [3.6, 4.4] },
-  eel: { n: 4, sea: false, room: 1.9, low: 0.55, deep: 2.4, top: 0.8, speed: 0.55, dash: 3.2, turn: 1.3, wag: [0.085, 9], rate: 4.5, size: [1.2, 1.7] },
 };
 export const WAG = 'float wag = p.z + 0.5; p.x += sin(way.x - p.z * way.w) * way.z * (0.15 + wag * wag) + way.y * p.z * p.z; w = (instanceMatrix * vec4(p, 1.0)).xyz; n = mat3(instanceMatrix) * n;';
 
@@ -79,7 +53,7 @@ class Murk {
 export class Lurkers {
   constructor(world, mk, scene, u) { // mk: how the reef makes one of its meshes
     this.world = world; this.all = []; this.time = 0; this.hunter = null; this.wait = rnd(...FIRST); this.blood = new Murk(scene, u);
-    for (const [kind, geo] of [['shark', sharkGeo()], ['eel', eelGeo()]]) {
+    for (const [kind, geo] of [['shark', sharkGeo()]]) {
       const K = KINDS[kind], m = mk(kind, geo, WAG, true, kind === 'shark' && sharkMaterial); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.way.setUsage(THREE.DynamicDrawUsage);
       const list = Array.from({ length: K.n }, (_, i) => { m.setColorAt(i, kind === 'shark' ? new THREE.Color().setScalar(rnd(0.88, 1.1)) : new THREE.Color().setHSL(rnd(0.12, 0.2), 0.35, rnd(0.16, 0.24))); return { i, on: false, p: new THREE.Vector3(), yaw: 0, pitch: 0, bend: 0, v: K.speed, ph: rnd(0, 6), size: rnd(...K.size), t: rnd(0, 60), side: i % 2 ? 1 : -1, scare: 0, hp: HP, gape: 0, roll: 0, wagK: 1, away: -1, hurt: 0, dead: null }; });
       this.all.push({ K, m, list, shark: kind === 'shark' });

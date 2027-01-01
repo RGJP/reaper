@@ -448,7 +448,7 @@ export class Campaign {
   muffled(p, near, far) {
     const mine = this.g.world.mine; // (its crusher drowns a good deal: quarry.js)
     const t = this.g.time, k = (mine ? mine.hush(p) : 1) * (this.g.wx ? this.g.wx.hear : 1) * (0.6 + 0.4 * (DIFFICULTY[this.g.settings.difficulty] || DIFFICULTY.normal).keen);
-    if (this.g.wildlife) this.g.wildlife.noise(p, far * k, false); if (this.g.player.cloak) return;
+    if (this.g.player.cloak) return;
     for (const b of this.g.bots) {
       if (!b.alive || b.reserve || b.mode !== 'ground' || b.grab || !b.group) continue;
       const d = this.g.world.earshot(b.pos, p), out = far * k * (far > 20 ? 1.6 : 1); if (d > out) continue;
@@ -467,7 +467,6 @@ export class Campaign {
   noise(p, range, loud = false) {
     const mine = this.g.world.mine; if (mine && !loud) range *= mine.hush(p);
     range *= this.g.wx ? this.g.wx.hear : 1; // rain drowns out a good deal
-    if (this.g.wildlife) this.g.wildlife.noise(p, range, loud); // and the animals bolt
     if (!loud) range *= (DIFFICULTY[this.g.settings.difficulty] || DIFFICULTY.normal).keen; // footsteps, a suppressed gun
     for (const b of this.g.bots) {
       if (!b.alive || b.state === 'combat') continue;

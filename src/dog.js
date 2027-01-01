@@ -17,7 +17,7 @@ export async function loadDog(base = './', name = 'dog') { // (the wolf has the 
     const pos = new Float32Array(h.nv * 3), seam = new Float32Array(h.nv), bare = new Uint8Array(h.nv), nf = new Float32Array(h.nv * 3);
     for (let i = 0; i < h.nv; i++) { for (let j = 0; j < 3; j++) { pos[i * 3 + j] = h.lo[j] + q[i * 4 + j] * h.size / 65535; nf[i * 3 + j] = nor[i * 4 + j] / 127; } bare[i] = q[i * 4 + 3] ? 255 : 0; seam[i] = uv[i * 2] + uv[i * 2 + 1] / 65536; }
     const g = new THREE.BufferGeometry(), set = (k, a, s, norm) => g.setAttribute(k, new THREE.BufferAttribute(a, s, norm));
-    set('position', pos, 3); set('normal', nf, 3); set('lay', seam, 1); g.setIndex(new THREE.BufferAttribute(new Uint16Array(ix), 1)); g.userData.loose = 0.005;
+    set('position', pos, 3); set('normal', nf, 3); set('lay', seam, 1); g.setIndex(new THREE.BufferAttribute(new Uint16Array(ix), 1));
     withLods(g, [0.0012, 0.002, 0.0032, 0.005, 0.008, 0.013, 0.022, 0.045], true); g.deleteAttribute('lay'); set('uv', uv.slice(), 2, true); set('skinIndex', si.slice(), 4); set('skinWeight', sw.slice(), 4, true); set('bare', bare, 1, true);
     let t; if (native()) try { t = new THREE.CompressedTexture(await fetchNative(file(base, `surf/${name}.astc`), 2048, 2048, 1, 6), 2048, 2048, THREE.RGBA_ASTC_6x6_Format); t.onUpdate = () => { for (const p of t.mipmaps) p.data = null; t.onUpdate = null; }; } catch { t = null; }
     if (!t) { const im = await createImageBitmap(new Blob([await fetchRaw(file(base, `surf/${name}.webp`))], { type: 'image/webp' }), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); t = new THREE.Texture(im); t.flipY = false; t.generateMipmaps = true; }

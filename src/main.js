@@ -50,7 +50,6 @@ import { Gun } from './guns.js';
 import { Car, buildBikeMesh } from './vehicle.js';
 import { Weather } from './weather.js';
 import { Campaign, loadSave, clearSave } from './campaign.js';
-import { Wildlife } from './wildlife.js';
 import { Supplies } from './supplies.js';
 import { gustAt, loadPlants } from './flora.js';
 import { loadDesert } from './desert.js';
@@ -403,7 +402,6 @@ class Game {
     await pace.at(0.8);
     this.mines = new SeaMines(this); // afloat off the harbour and round the coasts
     this.campaign.seas = new SeaPatrols(this, this.campaign); // the enemy's own boats, out beyond them
-    this.wildlife = new Wildlife(this);
     this.k9 = new K9(this); // the dog (nor can he be seen or hit)
     this.wolf = new Wolf(this); // (this one can)
     this.supplies = new Supplies(this); // water, food and rest
@@ -1106,7 +1104,7 @@ class Game {
       const bike = this.player.bike;
       if (bike && bike !== this.player.ride) bike.update(dt, null);
       this.mate.update(dt); this.k9.update(dt); this.wolf.update(dt); this.bandit.update(dt); this.campaign.update(dt); this.air.update(dt); this.raid.update(dt); this.world.rooms.update(dt, this); this.torches.update(dt);
-      this.wildlife.update(dt); this.mines.update(dt); this.supplies.update(dt);
+      this.mines.update(dt); this.supplies.update(dt);
       this.loot.update(dt, this.player.pos);
       updateRounds(this, dt, own); this.rockets.update(dt);
       this.effects.eye = this.camera.position; this.effects.update(dt, own); this.effects.blasts.update(dt, this); this.debris.update(dt); this.wreckage.update(dt); this.campaign.c4.follow();

@@ -1,6 +1,6 @@
 // The sun's shadows. Nearly all that casts one never moves: buildings, rocks, trees. Those are drawn once, into a map of
 // their own, and again only when the sun has moved or something in it has changed; when the player has walked off the middle of it, it is moved
-// over by as much, and only the strip that is new along its edge is drawn. The live map is a copy of that one with what moves (men, vehicles, animals) drawn on top; from one update to
+// over by as much, and only the strip that is new along its edge is drawn. The live map is a copy of that one with what moves (men, vehicles) drawn on top; from one update to
 // the next only the patches where they were are put back. Both are a little wider than the 100 m the shadows reach, and
 // stay put while the player walks about in them: it is the window that is looked through that follows him, texel by texel
 // (main.js, the shadow in lights_fragment_begin). The picture is the one it always was.
