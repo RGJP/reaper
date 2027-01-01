@@ -146,7 +146,7 @@ const MANUAL = [
     ['kill a shark with three pistol rounds, fewer in the head. Others come in time: the sea is never empty of them', 'FIRE', 'LMB'],
     ['dodge a shark by swimming aside at the last moment. Afloat at the surface none touches you, but go up early: a shark already on its way can catch you'],
     ['step out of a boat straight onto a landing', 'USE', 'E'],
-    ['reach the oil rigs by boat or by swimming, then climb a ladder from one of seven landings. There is no airdrop there until you hold them'],
+    ['reach the oil rigs by boat or by swimming, then climb a ladder from one of eight landings. The one under the crew quarters, on the south side, has a long ladder that goes straight up to the helicopter deck. There is no airdrop there until you hold them'],
     ['expect twelve guards on the oil rigs. Half of them walk the bridges from platform to platform, so wait for a gap before you climb, most of all at the small platform with the flare'],
     ['board the supply ship by boat or by swimming: two ladders go up her stern. The charges in her engine room run on one clock of 45 seconds, so know your way out before you set the last one. Below, each deck is three large rooms in a line with the stairwell in the middle one, and there is a supply box in the magazine, forward on the lowest of them'],
   ]],

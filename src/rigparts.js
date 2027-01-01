@@ -3,6 +3,7 @@
 // puts them down); long thin things are open tubes of few sides, for there are a great many of them.
 import * as THREE from 'three';
 import * as P from './props.js';
+export { cabin, monitor } from './remade.js'; // (drawn there)
 import * as K from './portparts.js';
 import { cage } from './cage.js';
 
@@ -72,10 +73,6 @@ export function drillFloor() {
   P.box(g, C.grey[1], 4.4, 0.25, 1.9, 0, 0.13, -4.6); for (const s of [-1, 1]) { P.cyl(g, C.pipeG, 0.95, 0.95, 0.35, s * 1.35, 1.15, -4.6, 0, 0, N / 2, 20); P.box(g, C.pipeG, 0.4, 0.9, 1.5, s * 1.35, 0.5, -4.6); } P.cyl(g, '#2a2b2b', 0.6, 0.6, 2.4, 0, 1.15, -4.6, 0, 0, N / 2, 18); for (let i = 0; i < 9; i++) P.cyl(g, '#38393a', 0.63, 0.63, 0.1, -1.0 + i * 0.25, 1.15, -4.6, 0, 0, N / 2, 14); P.box(g, C.pipeB, 1.0, 1.1, 1.3, 2.3, 0.75, -4.6);
   for (const s of [-1, 1]) { rod(g, '#1b1c1c', 0.015, [s * 1.7, 1.25, 0.7], [s * 2.7, 9, 1.5], 4); P.box(g, C.pipeR, 1.4, 0.14, 0.16, s * 1.5, 1.2, 0.6, 0, s * 0.4); P.cyl(g, C.pipeR, 0.24, 0.24, 0.2, s * 0.85, 1.2, 0.35, 0, 0, 0, 10); }
   return g;
-}
-export function cabin(w = 3.4, d = 2.4, c = C.white) { // glass all round over a low wall
-  const g = grp(); P.box(g, c, w, 1.0, d, 0, 0.5, 0); P.box(g, K.S.glass, w - 0.1, 1.0, d - 0.1, 0, 1.5, 0); P.box(g, c, w + 0.2, 0.35, d + 0.2, 0, 2.17, 0); for (const x of [-1, -0.33, 0.33, 1]) for (const s of [-1, 1]) P.box(g, c, 0.1, 1.0, 0.08, x * (w / 2 - 0.05), 1.5, s * (d / 2 - 0.02)); for (const z of [-0.33, 0.33]) for (const s of [-1, 1]) P.box(g, c, 0.08, 1.0, 0.1, s * (w / 2 - 0.02), 1.5, z * d);
-  P.box(g, C.steel, 0.8, 0.4, 0.7, -w * 0.2, 2.55, 0); rod(g, C.steel, 0.02, [w * 0.35, 2.3, 0], [w * 0.35, 4.4, 0], 5); P.box(g, C.walk, w + 0.02, 0.14, d + 0.02, 0, 0.2, 0); return g;
 }
 // under the floor: the blow-out preventers, one on another over the well
 export function bop(h) {
@@ -161,4 +158,3 @@ export function crane(h, jl, lift, turn, drop = 7) {
 }
 export function tote(k = 0) { const g = grp(); P.box(g, C.dark, 1.2, 0.13, 1.0, 0, 0.07, 0); P.box(g, ['#c3c6bd', '#9fb0b8', '#b9ae8c'][k % 3], 1.12, 0.95, 0.94, 0, 0.62, 0); for (let i = 0; i <= 6; i++) for (const s of [-1, 1]) { rod(g, C.zinc, 0.012, [-0.59 + i * 0.197, 0.13, s * 0.5], [-0.59 + i * 0.197, 1.13, s * 0.5], 4); if (i < 6) rod(g, C.zinc, 0.012, [s * 0.6, 0.13, -0.49 + i * 0.196], [s * 0.6, 1.13, -0.49 + i * 0.196], 4); } for (const y of [0.35, 0.75, 1.13]) { for (const s of [-1, 1]) { P.box(g, C.zinc, 1.2, 0.025, 0.02, 0, y, s * 0.5); P.box(g, C.zinc, 0.02, 0.025, 1.0, s * 0.6, y, 0); } } P.cyl(g, C.dark, 0.12, 0.12, 0.08, 0, 1.13, 0, 0, 0, 0, 12); return g; }
 // the lifebuoy, the fire point: small red and orange things at the rail
-export function monitor() { const g = grp(); P.cyl(g, C.pipeR, 0.1, 0.12, 1.15, 0, 0.57, 0, 0, 0, 0, 10); K.add(g, new THREE.SphereGeometry(0.17, 12, 8), C.pipeR, 0, 1.2, 0); P.cyl(g, C.pipeR, 0.06, 0.1, 0.95, 0, 1.42, -0.42, -1.15, 0, 0, 10); K.add(g, new THREE.TorusGeometry(0.15, 0.018, 5, 12), C.dark, 0.2, 1.2, 0, 0, N / 2); return g; }

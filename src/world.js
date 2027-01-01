@@ -30,6 +30,8 @@ import { STILL } from './sunshadow.js';
 import { PHONE } from './perf.js';
 import { BAKING, openIsle } from './isle.js';
 import { Interiors } from './interiors.js';
+import { bale, ridgeTent, fencePost, fenceRail } from './remade.js';
+import { soft, pillow } from './softgoods.js';
 import { AIRBASE, RIGS } from './story.js';
 import * as HP from './hollow.js';
 import * as PT from './pit.js';
@@ -1595,20 +1597,20 @@ export class World {
   hayBale(x, z) { return this.tag(() => this.buildHayBale(x, z)); }
   buildHayBale(x, z) {
     const y = this.heightAt(x, z), f = { x, z, y, rot: 0 };
-    this.fmesh(f, new THREE.CylinderGeometry(0.75, 0.75, 1.3, 14), 0, 0.72, 0, this.mats.hay, 0, 0, Math.PI / 2);
+    if (this.isle) this.part(null, this.mats.hay); else { const t = Math.sin(this.old(x, z)[0] * 3 + this.old(x, z)[1]) * 0.12, B = bale(); this.fmesh(f, B.body, 0, 0.66, 0, this.mats.hay, 0, t, 0); for (const g of B.ends) this.fmesh(f, g, 0, 0.66, 0, paint('#7d6a38'), 0, t, 0); for (const g of B.twine) this.fmesh(f, g, 0, 0.66, 0, paint('#cfc39a'), 0, t, 0); }
     this.physics.add({ type: 'box', minX: x - 0.65, maxX: x + 0.65, minY: y, maxY: y + 1.45, minZ: z - 0.75, maxZ: z + 0.75, kind: 'static' });
   }
   fence(x0, z0, x1, z1, gapAt = -1) {
     const len = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(len / 2.5));
     for (let i = 0; i <= n; i++) {
       const t = i / n, x = lerp(x0, x1, t), z = lerp(z0, z1, t), y = this.heightAt(x, z);
-      this.fbox({ x, z, y: y - 0.3, rot: 0 }, 0, 0, 0, 0.16, 1.5, 0.16, this.mats.fence, false);
+      if (!this.isle) for (const g of fencePost(i + x0)) this.fmesh({ x, z, y: y - 0.3, rot: 0 }, g, 0, 0, 0, this.mats.fence);
       if (i < n && i !== gapAt) {
         const xn = lerp(x0, x1, (i + 1) / n), zn = lerp(z0, z1, (i + 1) / n), yn = this.heightAt(xn, zn);
         const mx = (x + xn) / 2, mz = (z + zn) / 2, my = (y + yn) / 2;
         const seg = Math.hypot(xn - x, zn - z), ang = Math.atan2(xn - x, zn - z);
         for (const ry of [0.45, 0.95]) {
-          const g = new THREE.BoxGeometry(0.08, 0.12, seg);
+          const g = fenceRail(seg, i * 2 + ry + z0);
           this.fmesh({ x: mx, z: mz, y: my, rot: 0 }, g, 0, ry, 0, this.mats.fence, 0, ang, 0);
         }
         const hw = Math.abs(xn - x) > Math.abs(zn - z);
@@ -1655,20 +1657,12 @@ export class World {
   tent(x, z, mat, faceAngle) { return this.tag(() => this.buildTent(x, z, mat, faceAngle)); }
   buildTent(x, z, mat, faceAngle) {
     const y = this.heightAt(x, z), f = { x, z, y, rot: 0 };
-    // a ridge tent: canvas sloping down both sides, its door end facing the fire, and taut guy lines
-    const sh = new THREE.Shape(); sh.moveTo(-1.55, 0); sh.lineTo(-1.45, 0.35); sh.lineTo(0, 2.05); sh.lineTo(1.45, 0.35); sh.lineTo(1.55, 0); sh.lineTo(1.4, 0); sh.lineTo(0, 1.9); sh.lineTo(-1.4, 0);
-    const skin = new THREE.ExtrudeGeometry(sh, { depth: 3.4, bevelEnabled: false }).translate(0, 0, -1.7);
-    this.fmesh(f, skin, 0, 0, 0, mat, 0, faceAngle, 0);
-    const end = new THREE.Shape(); end.moveTo(-1.4, 0); end.lineTo(0, 1.9); end.lineTo(1.4, 0);
-    this.fmesh(f, new THREE.ShapeGeometry(end).translate(0, 0, -1.55), 0, 0, 0, mat, 0, faceAngle, 0);
+    // a ridge tent, its door end facing the fire (remade.js)
+    if (this.isle) this.part(null, mat); else { const T = ridgeTent(), put = (l, m) => l.forEach((g) => this.fmesh(f, g, 0, 0, 0, m, 0, faceAngle, 0)); put(T.cloth, mat); put(T.ropes, paint('#c9c2a6')); put(T.pegs, paint('#50565b')); put(T.poles, this.mats.woodDark); }
     // inside: a groundsheet, a sleeping bag on its mat, a pillow, a pack and a lantern
     const lay = (g, lx, ly, lz, color) => this.fmesh(f, g.translate(lx, ly, lz), 0, 0, 0, paint(color), 0, faceAngle, 0), B = (w, h, d) => new THREE.BoxGeometry(w, h, d);
-    lay(B(2.5, 0.03, 3.1), 0, 0.03, 0, '#33382a'); lay(B(0.7, 0.05, 1.95), -0.5, 0.07, -0.35, '#3e5a78'); lay(new THREE.CapsuleGeometry(0.28, 1.2, 4, 12).rotateX(Math.PI / 2).scale(1, 0.42, 1), -0.5, 0.18, -0.25, '#4a5238'); lay(B(0.45, 0.1, 0.28), -0.5, 0.15, -1.15, '#c9c5b6');
-    lay(B(0.34, 0.5, 0.26), 0.62, 0.3, -1.1, '#5d6446'); lay(B(0.26, 0.22, 0.07), 0.62, 0.24, -0.94, '#454b34'); lay(B(0.5, 0.28, 0.4), 0.6, 0.19, -0.4, '#8d7350'); lay(new THREE.CylinderGeometry(0.06, 0.07, 0.2, 10), 0.6, 0.43, -0.4, '#50565b');
-    const rest = new THREE.Shape(); rest.moveTo(-1.4, 0); rest.lineTo(0, 1.9); rest.lineTo(1.4, 0); rest.lineTo(0.6, 0); rest.lineTo(0, 1.5); rest.lineTo(-0.6, 0);
-    this.fmesh(f, new THREE.ShapeGeometry(rest).translate(0, 0, 1.65), 0, 0, 0, mat, 0, faceAngle, 0);
-    for (const s of [-1, 1]) for (const k of [-1.2, 1.2]) this.fmesh(f, new THREE.CylinderGeometry(0.008, 0.008, 1.5, 3).rotateZ(s * 0.95).translate(s * 1.55, 0.55, k), 0, 0, 0, this.mats.trim, 0, faceAngle, 0);
-    for (const k of [-1.72, 1.72]) this.fmesh(f, new THREE.CylinderGeometry(0.025, 0.025, 2.0, 5).translate(0, 1.0, k), 0, 0, 0, this.mats.woodDark, 0, faceAngle, 0);
+    lay(B(2.5, 0.03, 3.1), 0, 0.03, 0, '#33382a'); lay(B(0.7, 0.05, 1.95), -0.5, 0.07, -0.35, '#3e5a78'); lay(new THREE.CapsuleGeometry(0.28, 1.2, 4, 12).rotateX(Math.PI / 2).scale(1, 0.42, 1), -0.5, 0.18, -0.25, '#4a5238'); lay(pillow(0.48, 0.32, 0.12), -0.5, 0.11, -1.15, '#c9c5b6');
+    lay(soft(0.34, 0.5, 0.26, 0.06), 0.62, 0.05, -1.1, '#5d6446'); lay(soft(0.36, 0.13, 0.28, 0.05), 0.62, 0.46, -1.1, '#5d6446'); lay(soft(0.26, 0.22, 0.09, 0.035), 0.62, 0.12, -0.94, '#454b34'); lay(B(0.5, 0.28, 0.4), 0.6, 0.19, -0.4, '#8d7350'); lay(new THREE.CylinderGeometry(0.06, 0.07, 0.2, 10), 0.6, 0.43, -0.4, '#50565b');
     // the canvas either side and at the back stops a man; the way in is open (the tent stands at any angle, so: rows of posts)
     { const ca = Math.cos(faceAngle), sa = Math.sin(faceAngle), post = (lx, lz) => this.physics.add({ type: 'cyl', x: x + lx * ca + lz * sa, z: z - lx * sa + lz * ca, r: 0.2, minY: y - 0.5, maxY: y + 1.25, kind: 'static', pen: 0.003, surf: 'cloth' });
       for (let k = 0; k <= 10; k++) for (const s of [-1, 1]) post(s * 1.25, -1.6 + k * 0.32); for (let k = -3; k <= 3; k++) post(k * 0.33, -1.6); for (const s of [-1, 1]) post(s * 0.95, 1.6); }

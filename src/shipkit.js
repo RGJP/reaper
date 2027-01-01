@@ -3,6 +3,7 @@
 // own metres (shrike.js).
 import * as THREE from 'three';
 import * as P from './props.js';
+import * as D from './remade.js';
 import * as K from './portparts.js';
 import * as R from './rigparts.js';
 import { KEEL, MAIN, OPS, ROOF, SEA, STERN, stemAt, wide } from './shrike.js';
@@ -112,11 +113,7 @@ export function gun() {
   return g;
 }
 // a close-in gun on a pedestal: the drum of its radar over six barrels
-export function closeIn() {
-  const g = grp(); P.cyl(g, C.dark, 0.95, 1.05, 0.5, 0, 0.25, 0, 0, 0, 0, 24); P.box(g, C.gun, 1.3, 0.35, 1.5, 0, 0.67, 0.05); for (const s of [-1, 1]) { P.box(g, C.gun, 0.2, 1.4, 0.95, s * 0.62, 1.45, 0.05); P.box(g, C.mid, 0.05, 0.9, 0.6, s * 0.74, 1.4, 0.05); }
-  P.cyl(g, C.white, 0.46, 0.5, 1.35, 0, 2.55, 0.12, 0, 0, 0, 24); K.add(g, new THREE.SphereGeometry(0.46, 24, 8, 0, N * 2, 0, N / 2), C.white, 0, 3.22, 0.12); P.cyl(g, C.gun, 0.34, 0.34, 0.7, 0, 1.55, 0.15, N / 2, 0, 0, 20); P.cyl(g, C.dark, 0.5, 0.5, 0.62, 0, 1.2, 0.45, 0, 0, N / 2, 20);
-  for (let i = 0; i < 6; i++) { const a = i * N / 3; P.cyl(g, C.black, 0.026, 0.026, 1.5, Math.cos(a) * 0.085, 1.55 + Math.sin(a) * 0.085, -0.9, N / 2, 0, 0, 8); } for (const z of [-0.35, -0.95, -1.5]) P.cyl(g, C.dark, 0.13, 0.13, 0.05, 0, 1.55, z, N / 2, 0, 0, 16); return g;
-}
+export const closeIn = () => D.closeIn(C); // (remade.js)
 export function radome(r, c = C.dome) { const g = grp(); P.cyl(g, C.gun, r * 0.55, r * 0.7, r * 0.75, 0, r * 0.375, 0, 0, 0, 0, 20); P.cyl(g, C.dark, r * 0.86, r * 0.6, 0.12, 0, r * 0.78, 0, 0, 0, 0, 24); K.add(g, new THREE.SphereGeometry(r, 26, 16), c, 0, r * 1.45, 0); P.cyl(g, C.mid, r * 1.004, r * 1.004, 0.03, 0, r * 1.45, 0, 0, 0, 0, 30); return g; }
 // The mast: a tapering four-sided tower, a yard with its aerials, two radars and whips over it
 export function mast(h = 14) {
@@ -135,12 +132,12 @@ export function funnel() {
   R.rod(g, C.rail, 0.02, [-2.6, 4.5, -2.0], [2.6, 4.5, -2.0], 6); for (const x of [-2.6, 0, 2.6]) R.rod(g, C.rail, 0.02, [x, 3.6, -2.0], [x, 4.5, -2.0], 6); return g;
 }
 // ground tackle: a windlass with its chain, a bollard pair, a capstan
-export function windlass() { const g = grp(); P.box(g, C.dark, 2.2, 0.12, 1.5, 0, 0.06, 0); for (const s of [-1, 1]) { P.box(g, C.gun, 0.22, 0.95, 0.9, s * 0.95, 0.55, 0); P.cyl(g, C.steel, 0.4, 0.4, 0.34, s * 0.55, 0.7, 0, 0, 0, N / 2, 18); for (const o of [-0.17, 0.17]) P.cyl(g, C.dark, 0.5, 0.5, 0.05, s * 0.55 + o, 0.7, 0, 0, 0, N / 2, 20); } P.cyl(g, C.steel, 0.14, 0.14, 2.2, 0, 0.7, 0, 0, 0, N / 2, 12); P.box(g, C.gun, 0.7, 0.62, 0.8, 0, 0.45, 0.75); P.cyl(g, C.pipeB, 0.24, 0.24, 0.6, 0, 0.95, 0.8, 0, 0, N / 2, 16); return g; }
+export const windlass = () => D.windlass(C); // (remade.js)
 export const capstan = () => { const g = grp(); P.cyl(g, C.dark, 0.55, 0.6, 0.14, 0, 0.07, 0, 0, 0, 0, 22); K.add(g, new THREE.LatheGeometry([[0.42, 0.14], [0.3, 0.3], [0.27, 0.55], [0.36, 0.8], [0.4, 0.84], [0, 0.88]].map(([a, b]) => new THREE.Vector2(a, b)), 22), C.steel); for (let i = 0; i < 6; i++) P.box(g, C.steel, 0.04, 0.46, 0.1, Math.cos(i * N / 3) * 0.31, 0.5, Math.sin(i * N / 3) * 0.31, 0, -i * N / 3); return g; };
 // a chain of links from a to b, every other link turned across
 export function chain(g, a, b, r = 0.13, c = C.dark) { const A = V(...a), B = V(...b), l = A.distanceTo(B), n = Math.max(2, Math.round(l / (r * 2.6))), d = B.clone().sub(A).normalize(), q = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d), t = new THREE.Quaternion(); for (let i = 0; i < n; i++) { const m = new THREE.Mesh(new THREE.TorusGeometry(r, r * 0.3, 5, 10).scale(0.72, 1.18, 1), P.paint(c)); m.position.lerpVectors(A, B, (i + 0.5) / n); m.quaternion.copy(q).multiply(t.setFromAxisAngle(V(0, 1, 0), i % 2 ? N / 2 : 0)); g.add(m); } }
 // a stockless anchor, stowed: its flukes up against the hull (which is at -z)
-export function anchor() { const g = grp(); P.box(g, C.dark, 0.2, 2.0, 0.2, 0, -0.9, 0.12); P.box(g, C.dark, 1.5, 0.4, 0.42, 0, -1.95, 0.14); for (const s of [-1, 1]) { const m = P.box(g, C.dark, 0.24, 1.25, 0.16, s * 0.62, -1.4, 0.26, 0.1, 0, s * -0.12); m.scale.x = 1; } K.add(g, new THREE.TorusGeometry(0.16, 0.045, 6, 14), C.dark, 0, 0.12, 0.14); return g; }
+export const anchor = () => D.anchor(C); // (remade.js)
 // a life raft in its drum on a cradle, ready to roll over the side
 export function raft() { const g = grp(); for (const s of [-0.5, 0.5]) { P.box(g, C.rail, 0.06, 0.4, 0.9, s, 0.2, 0); } P.cyl(g, C.white, 0.36, 0.36, 1.5, 0, 0.72, 0, 0, 0, N / 2, 22); for (const s of [-1, 1]) { K.add(g, new THREE.SphereGeometry(0.36, 22, 8, 0, N * 2, 0, N / 2).scale(1, 0.35, 1).rotateZ(-s * N / 2), C.white, s * 0.75, 0.72, 0); P.cyl(g, C.dark, 0.366, 0.366, 0.05, s * 0.4, 0.72, 0, 0, 0, N / 2, 22); } P.cyl(g, C.mid, 0.368, 0.368, 0.06, 0, 0.72, 0, 0, 0, N / 2, 22); return g; }
 export const ventilator = (h = 1.1) => { const g = grp(); P.cyl(g, C.pale, 0.24, 0.26, h, 0, h / 2, 0, 0, 0, 0, 16); K.add(g, new THREE.SphereGeometry(0.42, 18, 7, 0, N * 2, 0, N / 2).scale(1, 0.62, 1), C.pale, 0, h, 0); P.cyl(g, C.black, 0.4, 0.4, 0.04, 0, h - 0.01, 0, 0, 0, 0, 18); return g; };
@@ -175,8 +172,8 @@ export function diesel(open = false) {
   P.cyl(g, C.dark, 0.85, 0.85, 0.2, 0, 1.05, L / 2 + 0.16, N / 2, 0, 0, 30); P.cyl(g, C.yel, 0.862, 0.862, 0.05, 0, 1.05, L / 2 + 0.16, N / 2, 0, 0, 30); P.box(g, C.gun, 0.1, 0.8, 1.1, -1.02, 1.95, L / 2 - 1.0); for (let i = 0; i < 6; i++) { P.cyl(g, C.black, 0.075, 0.075, 0.03, -1.08, 2.14 - (i > 2 ? 0.3 : 0), L / 2 - 1.3 + (i % 3) * 0.3, 0, 0, N / 2, 14); P.cyl(g, C.white, 0.062, 0.062, 0.032, -1.081, 2.14 - (i > 2 ? 0.3 : 0), L / 2 - 1.3 + (i % 3) * 0.3, 0, 0, N / 2, 14); }
   return g;
 }
-export function gearbox() { const g = grp(); P.box(g, C.dark, 2.4, 0.4, 2.2, 0, 0.2, 0); P.box(g, C.eng2, 2.2, 1.2, 1.9, 0, 1.0, 0); K.add(g, new THREE.CylinderGeometry(0.95, 0.95, 1.7, 28, 1, false, 0, N).rotateX(N / 2).rotateZ(N / 2), C.eng2, 0, 1.6, 0, 0, 0, N / 2); P.box(g, C.eng, 2.36, 0.1, 2.0, 0, 1.6, 0); for (const s of [-1, 1]) for (let i = 0; i < 6; i++) P.cyl(g, C.steel, 0.04, 0.04, 0.16, s * 1.12, 1.62, -0.85 + i * 0.34, 0, 0, 0, 8); P.cyl(g, C.steel, 0.34, 0.34, 0.5, 0, 1.05, 1.15, N / 2, 0, 0, 20); P.box(g, C.gun, 0.6, 0.3, 0.5, 0.4, 2.55, 0.2); return g; }
-export function genset() { const g = grp(); P.box(g, C.dark, 1.5, 0.22, 3.6, 0, 0.11, 0); P.box(g, C.eng2, 0.95, 1.05, 1.9, 0, 0.78, -0.7); P.box(g, C.eng, 0.62, 0.32, 1.8, 0, 1.46, -0.7); for (let i = 0; i < 6; i++) P.box(g, C.lag, 0.5, 0.12, 0.24, 0, 1.66, -1.45 + i * 0.3); P.cyl(g, C.pipeB, 0.55, 0.55, 1.35, 0, 0.9, 1.0, N / 2, 0, 0, 26); for (let i = 0; i < 18; i++) { const a = i / 18 * N * 2; P.box(g, C.pipeB, 0.03, 0.06, 1.2, Math.sin(a) * 0.57, 0.9 + Math.cos(a) * 0.57, 1.0, 0, 0, -a); } P.box(g, C.gun, 0.7, 0.5, 0.6, 0, 1.62, 1.05); R.rod(g, C.lag, 0.13, [0.42, 1.4, -1.5], [0.42, 1.4, 0.1], 12); return g; }
+export const gearbox = () => D.gearbox(C); // (remade.js)
+export const genset = () => D.genset(C); // (remade.js)
 // a piston and its rod, drawn, on a stand; the chain hoist over the open engine
 export function piston() { const g = grp(); for (const s of [-1, 1]) { P.box(g, C.line, 0.06, 0.6, 0.06, s * 0.35, 0.3, 0); P.box(g, C.line, 0.06, 0.06, 0.7, s * 0.35, 0.03, 0); } P.box(g, C.line, 0.76, 0.06, 0.3, 0, 0.6, 0); P.cyl(g, C.steel, 0.26, 0.26, 0.42, 0, 0.88, 0, 0, 0, 0, 26); for (const y of [0.98, 1.02, 1.06]) P.cyl(g, C.black, 0.263, 0.263, 0.012, 0, y, 0, 0, 0, 0, 26); P.box(g, C.gun, 0.12, 0.7, 0.07, 0.62, 0.36, 0.1, 0, 0, 0.12); K.add(g, new THREE.TorusGeometry(0.13, 0.04, 8, 18), C.gun, 0.57, 0.06, 0.1, N / 2); return g; }
 export function hoist(g, x, y, z, low) { P.box(g, C.yel, 0.3, 0.34, 0.26, x, y - 0.35, z); P.cyl(g, C.steel, 0.12, 0.12, 0.34, x, y - 0.35, z, 0, 0, N / 2, 12); chain(g, [x, y - 0.5, z], [x, low + 0.18, z], 0.03, C.steel); K.add(g, new THREE.TorusGeometry(0.07, 0.022, 6, 14, N * 1.5), C.dark, x, low + 0.08, z); }

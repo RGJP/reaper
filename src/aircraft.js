@@ -5,6 +5,8 @@
 import * as THREE from 'three';
 import { mergeVertices, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as P from './props.js';
+import { roll } from './remade.js';
+export { powerCart, tug } from './remade.js'; // (drawn there)
 import { add, line, loft } from './portparts.js';
 
 const { COL } = P, N = Math.PI, V = (x, y, z) => new THREE.Vector3(x, y, z), grp = () => new THREE.Group();
@@ -218,9 +220,7 @@ export function radarTruck() {
 }
 
 // ---- the flight line's own carts ----
-export function bombCart() { const g = grp(); P.box(g, C.tip, 1.1, 0.1, 2.6, 0, 0.42, 0); for (const s of [-1, 1]) for (const z of [-0.9, 0.9]) P.wheel(g, 0.24, 0.14, s * 0.52, 0.24, z); bar(g, C.tip, 0.035, [0, 0.4, -1.3], [0, 0.3, -2.4]); for (const x of [-0.3, 0.3]) { for (const z of [-0.5, 0.5]) P.box(g, C.dark, 0.36, 0.08, 0.1, x, 0.51, z); bomb(g, x, 0.7, 0, 0.16); } g.userData.boxes = [[0, 0, 1.1, 0.9, 2.6, 0]]; return g; }
-export function powerCart() { const g = grp(); P.box(g, C.tip, 1.35, 0.85, 2.0, 0, 0.8, 0); P.box(g, C.dark, 1.2, 0.05, 1.8, 0, 1.25, 0); for (let i = 0; i < 6; i++) P.box(g, C.dark, 0.02, 0.05, 1.0, 0.68, 0.6 + i * 0.1, 0.3); P.box(g, C.dark, 0.6, 0.4, 0.03, 0, 0.95, -1.01); for (const s of [-1, 1]) for (const z of [-0.65, 0.65]) P.wheel(g, 0.27, 0.16, s * 0.6, 0.27, z); bar(g, C.tip, 0.035, [0, 0.4, -1.0], [0, 0.35, -1.9]); add(g, line([0.4, 0.9, -1.05], [1.6, 0.05, -2.4], 0.1, 0.035), C.dark); add(g, line([1.6, 0.05, -2.4], [1.1, 0.05, -4.4], -0.02, 0.035), C.dark); g.userData.boxes = [[0, 0, 1.4, 1.25, 2.1, 0]]; return g; }
-export function tug() { const g = grp(); P.side(g, C.tip, [[-1.7, 0.35], [-1.7, 0.85], [-0.4, 0.95], [-0.3, 0.75], [1.0, 0.75], [1.1, 0.95], [1.7, 0.95], [1.7, 0.35]], 1.7, 0.05); for (const s of [-1, 1]) for (const z of [-1.0, 1.0]) P.wheel(g, 0.38, 0.28, s * 0.78, 0.38, z); P.box(g, C.dark, 0.5, 0.12, 0.5, -0.35, 0.86, 0.45); P.box(g, C.dark, 0.5, 0.5, 0.1, -0.35, 1.15, 0.75, -0.12); P.box(g, C.dark, 0.9, 0.22, 0.12, -0.2, 1.0, -0.35, 0.3); add(g, new THREE.TorusGeometry(0.17, 0.02, 6, 16), C.dark, -0.35, 1.16, -0.12, -0.6); bar(g, C.gear, 0.02, [0.7, 0.9, 1.4], [0.7, 1.9, 1.4], 6); P.cyl(g, '#d9821f', 0.09, 0.09, 0.14, 0.7, 1.97, 1.4, 0, 0, 0, 10); g.userData.boxes = [[0, 0, 1.8, 1.1, 3.4, 0]]; return g; }
+export function bombCart() { const g = grp(); P.box(g, C.tip, 1.1, 0.1, 2.6, 0, 0.42, 0); for (const s of [-1, 1]) for (const z of [-0.9, 0.9]) roll(g, 0.24, 0.14, s * 0.52, 0.24, z, '#b9bcb4'); bar(g, C.tip, 0.035, [0, 0.4, -1.3], [0, 0.3, -2.4]); for (const x of [-0.3, 0.3]) { for (const z of [-0.5, 0.5]) P.box(g, C.dark, 0.36, 0.08, 0.1, x, 0.51, z); bomb(g, x, 0.7, 0, 0.16); } g.userData.boxes = [[0, 0, 1.1, 0.9, 2.6, 0]]; return g; }
 // aircrew steps on wheels, for working on an engine
 export function stand() { const g = grp(); for (const s of [-1, 1]) for (const z of [-0.8, 0.8]) bar(g, C.tip, 0.03, [s * 0.5, 0, z], [s * 0.5, 1.45 + (z < 0 ? 0 : 0.9), z * (z < 0 ? 0.6 : 1)], 6); P.box(g, COL.greyDark, 1.05, 0.05, 1.3, 0, 1.45, 0.15); for (const y of [1.9, 2.35]) { bar(g, C.tip, 0.02, [-0.5, y, -0.5], [-0.5, y, 0.8], 5); bar(g, C.tip, 0.02, [0.5, y, -0.5], [0.5, y, 0.8], 5); bar(g, C.tip, 0.02, [-0.5, y, 0.8], [0.5, y, 0.8], 5); } for (let i = 1; i < 5; i++) P.box(g, C.tip, 0.95, 0.04, 0.2, 0, i * 0.3, -0.95 + i * 0.09); g.userData.boxes = [[0, 0, 1.1, 1.5, 1.8, 0]]; return g; }
 // a red fire tender: the lorry with a tank, lockers and a monitor on its roof

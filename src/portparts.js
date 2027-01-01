@@ -2,6 +2,7 @@
 // barge's wheelhouse, benches and racks. Each is a group standing on y = 0 (put down and merged by port.js), or a bare shape.
 import * as THREE from 'three';
 import * as P from './props.js';
+export { forklift, suits, compressor, cableReel, hook } from './remade.js'; // (drawn there)
 
 const { COL } = P, N = Math.PI, grp = () => new THREE.Group();
 export const S = { frame: '#4b5053', zinc: '#8f979a', slat: '#77858a', door: '#4f5f5a', pipe: '#8d8f86', sdv: '#2f3536', sdvDark: '#1c2021', strap: '#8f7d4a', torp: '#4a5a50', gas: '#3d4a44', tank: '#c5c7bf', seam: '#adb0a8', crane: '#a07c2f', house: '#6b7477', deck: '#55585a', weed: '#3d4634', pile: '#5a5048', glass: '#22303a', orange: '#c2571f', hull: '#4b3330', cabin: '#b9b3a4', steel: '#6d7579' };
@@ -72,15 +73,6 @@ export function tank(L) {
 }
 
 // a counterbalance fork-lift truck; its forks towards -z
-export function forklift() {
-  const g = grp(), Y = COL.yellow, D = '#2b2d2f'; P.box(g, Y, 1.1, 0.55, 1.5, 0, 0.62, 0.35); P.box(g, D, 1.12, 0.62, 0.5, 0, 0.7, 1.2); P.cyl(g, D, 0.56, 0.56, 0.62, 0, 0.7, 1.42, 0, 0, 0, 16); P.box(g, D, 1.0, 0.1, 0.9, 0, 0.42, -0.5);
-  P.box(g, D, 0.5, 0.12, 0.5, 0, 0.98, 0.45); P.box(g, D, 0.5, 0.55, 0.1, 0, 1.3, 0.72, -0.12); P.box(g, Y, 0.9, 0.5, 0.18, 0, 0.98, -0.42, 0.3); P.cyl(g, D, 0.02, 0.02, 0.5, 0, 1.25, -0.22, 0.6, 0, 0, 6); add(g, new THREE.TorusGeometry(0.17, 0.018, 6, 16), D, 0, 1.45, -0.08, N / 2 - 0.55);
-  for (const x of [-0.5, 0.5]) { P.box(g, D, 0.06, 1.35, 0.06, x, 1.5, -0.42, -0.12); P.box(g, D, 0.06, 1.3, 0.06, x, 1.5, 0.95); P.box(g, D, 0.06, 0.06, 1.5, x, 2.15, 0.22); P.box(g, D, 0.1, 2.3, 0.12, x * 0.72, 1.25, -0.92); P.box(g, S.steel, 0.11, 0.05, 1.05, x * 0.6, 0.12, -1.5); P.box(g, S.steel, 0.11, 0.6, 0.05, x * 0.6, 0.4, -1.0); }
-  for (let i = 0; i < 6; i++) P.box(g, D, 1.0, 0.03, 0.05, 0, 2.17, -0.4 + i * 0.25); for (const y of [0.35, 0.75, 1.9, 2.36]) P.box(g, D, 0.84, 0.08, 0.06, 0, y, -0.94); P.cyl(g, S.steel, 0.05, 0.05, 1.7, 0, 1.2, -0.9, 0, 0, 0, 8);
-  for (const [x, z, r] of [[-0.5, -0.5, 0.32], [0.5, -0.5, 0.32], [-0.48, 1.05, 0.25], [0.48, 1.05, 0.25]]) { P.cyl(g, COL.tire, r, r, 0.24, x, r, z, 0, 0, N / 2, 16); P.cyl(g, Y, r * 0.5, r * 0.5, 0.26, x, r, z, 0, 0, N / 2, 10); }
-  P.cyl(g, S.orange, 0.06, 0.07, 0.1, 0.3, 2.24, 0.7, 0, 0, 0, 10); return g;
-}
-
 // a rail round the edge of something, from a to b, h high: posts, two rails and a kick plate
 export function rail(g, a, b, y, h = 1.05, c = S.steel) {
   const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz), ry = Math.atan2(-dz, dx), n = Math.max(1, Math.round(l / 1.7)), mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
@@ -99,10 +91,6 @@ export function craneTop(t) {
   for (const s of [-1, 1]) { P.box(t, Y, 0.26, 6.6, 0.26, s * 0.95, 6.0, 1.4, -0.1); P.box(t, Y, 0.18, 6.9, 0.18, s * 0.95, 6.05, 2.6, -0.415); P.box(t, Y, 0.3, 0.4, 0.5, s * 0.95, 2.95, 4.0); } for (const y of [5.2, 7.2]) P.box(t, Y, 1.8, 0.14, 0.14, 0, y, 1.4 - (y - 6) * 0.1); P.box(t, Y, 2.2, 0.3, 0.3, 0, 9.2, 1.1); for (const s of [-0.7, 0.7]) P.cyl(t, D, 0.28, 0.28, 0.1, s, 9.35, 1.1, 0, 0, N / 2, 14);
 }
 // the block and hook at the end of the crane's rope, hanging down from y
-export function hook(t, y, z) {
-  P.box(t, COL.yellow, 0.16, 0.75, 0.5, 0, y - 0.2, z); for (const s of [-0.11, 0.11]) P.box(t, S.frame, 0.05, 0.9, 0.36, s, y - 0.22, z); P.cyl(t, S.frame, 0.2, 0.2, 0.3, 0, y - 0.05, z, 0, 0, N / 2, 14); P.cyl(t, S.steel, 0.045, 0.045, 0.3, 0, y - 0.78, z, 0, 0, 0, 8); add(t, new THREE.TorusGeometry(0.19, 0.05, 8, 14, 4.3), S.steel, 0, y - 1.1, z, 0, N / 2, -2.6);
-}
-
 // the barge's wheelhouse, 4.4 by 4.2, its windows all the way round
 export function wheelhouse() {
   const g = grp(), c = S.cabin; P.box(g, c, 4.4, 1.35, 4.2, 0, 0.675, 0); P.box(g, S.glass, 4.28, 0.9, 4.08, 0, 1.75, 0); P.box(g, c, 4.4, 0.55, 4.2, 0, 2.45, 0); for (const x of [-2.12, -1.05, 0, 1.05, 2.12]) for (const s of [-1, 1]) P.box(g, c, 0.16, 0.95, 0.12, x, 1.75, s * 2.045); for (const z of [-2.02, -1.0, 0.1, 1.0, 2.02]) for (const s of [-1, 1]) P.box(g, c, 0.12, 0.95, 0.16, s * 2.145, 1.75, z);
@@ -120,13 +108,7 @@ export function bench() {
   const g = grp(); P.box(g, COL.wood, 2.6, 0.08, 0.8, 0, 0.88, 0.42); for (const x of [-1.2, 1.2]) for (const z of [0.1, 0.74]) P.box(g, S.frame, 0.08, 0.84, 0.08, x, 0.42, z); P.box(g, COL.wood, 2.4, 0.04, 0.6, 0, 0.25, 0.42); P.box(g, '#8f8468', 2.5, 1.0, 0.04, 0, 1.6, 0.03); for (const x of [-1.2, 1.2]) P.box(g, S.frame, 0.07, 2.1, 0.05, x, 1.05, 0.0);
   for (let i = 0; i < 11; i++) P.box(g, ['#8e2f28', '#26282a', S.zinc][i % 3], 0.045, 0.2 + (i % 4) * 0.07, 0.03, -1.1 + i * 0.22, 1.5 + (i % 3) * 0.16, 0.07); P.box(g, '#3f5668', 0.2, 0.14, 0.28, 0.95, 0.99, 0.5); P.box(g, '#3f5668', 0.24, 0.1, 0.08, 0.95, 1.1, 0.68); P.cyl(g, S.zinc, 0.09, 0.09, 0.62, -0.7, 1.02, 0.45, 0, 0, N / 2, 12); P.box(g, '#8e2f28', 0.5, 0.24, 0.26, 0.1, 1.04, 0.36); P.box(g, '#5f6a62', 0.7, 0.3, 0.45, -0.5, 0.42, 0.42); return g;
 }
-export function suits() {
-  const g = grp(); for (const s of [-1.25, 1.25]) { P.box(g, S.frame, 0.06, 1.95, 0.06, s, 0.98, 0.3); P.box(g, S.frame, 0.06, 0.06, 0.6, s, 0.03, 0.3); } P.cyl(g, S.zinc, 0.022, 0.022, 2.5, 0, 1.9, 0.3, 0, 0, N / 2, 8);
-  for (let i = 0; i < 5; i++) { const x = -0.96 + i * 0.48, c = i % 2 ? '#1f2224' : '#26292b'; P.box(g, c, 0.4, 0.62, 0.16, x, 1.5, 0.3); for (const s of [-1, 1]) { P.box(g, c, 0.11, 0.6, 0.12, x + s * 0.25, 1.45, 0.3 + s * 0.012, 0, 0, s * 0.1); P.box(g, c, 0.16, 0.8, 0.14, x + s * 0.1, 0.82, 0.3); } P.box(g, i % 2 ? COL.yellow : '#3f5668', 0.05, 0.6, 0.165, x + 0.12, 1.5, 0.3); P.box(g, '#1f2224', 0.24, 0.05, 0.62, x, 0.09, 0.5, 0.05); } return g;
-}
 export function lockers(n = 4) { const g = grp(); P.box(g, '#5f6a62', n * 0.42, 1.9, 0.5, 0, 0.98, 0.26); for (let i = 0; i < n; i++) { const x = (i - (n - 1) / 2) * 0.42; P.box(g, '#6a766d', 0.38, 1.78, 0.02, x, 0.98, 0.515); for (let j = 0; j < 4; j++) P.box(g, '#3a403b', 0.2, 0.02, 0.01, x, 1.55 + j * 0.06, 0.527); P.box(g, S.zinc, 0.025, 0.12, 0.03, x + 0.14, 1.0, 0.535); } return g; }
-export function compressor() { const g = grp(); P.cyl(g, '#3f5668', 0.3, 0.3, 1.5, 0, 0.55, 0, 0, 0, N / 2, 16); for (const x of [-0.55, 0.55]) { P.box(g, S.frame, 0.08, 0.3, 0.45, x, 0.15, 0); P.cyl(g, COL.tire, 0.16, 0.16, 0.08, x, 0.16, 0.3, N / 2, 0, 0, 12); } P.box(g, S.frame, 0.9, 0.06, 0.4, 0, 0.87, 0); P.cyl(g, S.zinc, 0.17, 0.17, 0.42, -0.2, 1.08, 0, 0, 0, N / 2, 12); P.box(g, '#26282a', 0.3, 0.42, 0.3, 0.28, 1.1, 0); P.cyl(g, '#8e2f28', 0.24, 0.24, 0.05, 0.05, 1.12, 0.22, N / 2, 0, 0, 16); P.cyl(g, '#cfd0c8', 0.07, 0.07, 0.03, 0.6, 0.95, 0.12, N / 2, 0, 0, 12); return g; }
-export function cableReel() { const g = grp(); for (const s of [-1, 1]) { P.cyl(g, COL.wood, 0.85, 0.85, 0.09, s * 0.5, 0.85, 0, 0, 0, N / 2, 18); P.cyl(g, S.frame, 0.1, 0.1, 0.12, s * 0.5, 0.85, 0, 0, 0, N / 2, 10); } P.cyl(g, '#1d1e1f', 0.62, 0.62, 0.92, 0, 0.85, 0, 0, 0, N / 2, 18); return g; }
 export function palletStack(n = 7) { const g = grp(); for (let k = 0; k < n; k++) { const y = k * 0.15, r = ((k * 7) % 5 - 2) * 0.02; for (const x of [-0.5, 0, 0.5]) P.box(g, COL.woodDark, 0.1, 0.09, 1.0, x + r, y + 0.06, r); for (let i = 0; i < 5; i++) P.box(g, COL.wood, 1.2, 0.022, 0.14, r, y + 0.125, -0.42 + i * 0.21 + r); } return g; }
 // a blast door's worth of concrete leaning against a wall: out from it at the foot, less at the top
 export function buttress(out, top, h, w) { const g = extrude([[0, 0], [out, 0], [out, 0.25], [top, h], [0, h]], w); g.translate(0, 0, -w / 2); g.rotateY(-N / 2); return g; } // (leans out towards +z)

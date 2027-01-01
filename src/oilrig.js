@@ -10,7 +10,7 @@ import * as K from './portparts.js';
 import * as R from './rigparts.js';
 import { C } from './rigparts.js';
 import * as M from './rigmodels.js';
-import { HELI, buildQuarters } from './quarters.js';
+import { HELI, UP, buildQuarters } from './quarters.js';
 import { cage as hoops } from './cage.js';
 import { sign } from './outpost.js';
 import { softGlow, LIGHT_MATS } from './lamps.js';
@@ -28,7 +28,7 @@ const BRIDGES = [['x', -14, 16, -30], ['z', -16, 16, 30], ['x', -36, 8, 34], ['z
 const WIDE = 3; // metres, a bridge
 const LAND = -11.4; // the landings' floor: a step up from the sea at -13
 // the ways up. side: which way is out; at: along that edge
-const LANDINGS = [['alpha', 'w', -36], ['alpha', 'n', -36], ['bravo', 'n', 41], ['bravo', 'e', -30], ['charlie', 'e', 29], ['charlie', 's', 28], ['flare', 'w', 31]];
+const LANDINGS = [['alpha', 'w', -36], ['alpha', 'n', -36], ['bravo', 'n', 41], ['bravo', 'e', -30], ['charlie', 'e', 29], ['charlie', 's', 28], ['flare', 'w', 31], ['charlie', 's', UP, 'helideck']]; // (from the last of them one ladder goes past the deck to the helicopter's: nothing opens onto it at the main deck)
 const OUT = { w: [-1, 0], e: [1, 0], n: [0, -1], s: [0, 1] };
 
 export function buildRigs(k) {
@@ -51,7 +51,7 @@ export function buildRigs(k) {
   const ladder = (x, z, nx, nz, foot, top, cage, back = 0, grips = []) => {
     const g = grp(), sx = nx ? 0 : 0.3, sz = nz ? 0 : 0.3, rise = top - foot; for (const s of [-1, 1]) P.box(g, C.rail, nx ? 0.09 : 0.05, rise + 1.0, nz ? 0.09 : 0.05, x + s * sx, foot + (rise + 1.0) / 2, z + s * sz);
     for (let y = foot + 0.3; y < top; y += 0.4) P.box(g, C.zinc, nx ? 0.04 : 0.6, 0.04, nz ? 0.04 : 0.6, x, y, z);
-    if (cage) K.add(g, hoops(0.3, foot + 2.5, top + 0.95, { r: 0.46, deep: 0.88 }), C.rail, x, 0, z, 0, Math.atan2(nx, nz)); // behind whoever climbs
+    if (cage) K.add(g, hoops(0.3, cage === true ? foot + 2.5 : cage, top + 0.95, { r: 0.46, deep: 0.88 }), C.rail, x, 0, z, 0, Math.atan2(nx, nz)); // behind whoever climbs
     for (const y of grips) for (const s of [-1, 1]) P.box(g, C.rail, nx ? back : 0.05, 0.06, nz ? back : 0.05, x + s * sx - nx * back / 2, y, z + s * sz - nz * back / 2);
     if (back > 0.2) P.box(g, C.walk, nx ? back - 0.05 : 0.55, 0.03, nz ? back - 0.05 : 0.55, x - nx * (back / 2 + 0.03), top - 0.02, z - nz * (back / 2 + 0.03)); // a plate over the gap, to step off onto
     put(g, 0, 0); W.ladders.push({ x: X + x, z: Z + z, nx, nz, rung0: y0 + foot + 0.3, top: y0 + top, r: 0.85, minY: y0 + foot - 1.5, maxY: y0 + top + 0.3 });
@@ -100,13 +100,13 @@ export function buildRigs(k) {
     // the rail, open where a bridge or a ladder comes in
     const gaps = { n: [], s: [], w: [], e: [] };
     for (const [along, a, b, q] of BRIDGES) for (const [end, side] of along === 'x' ? [[a, 'e'], [b, 'w']] : [[a, 's'], [b, 'n']]) { const edge = { n: z0, s: z1, w: x0, e: x1 }[side], span = along === 'x' ? [z0, z1] : [x0, x1]; if (Math.abs(edge - end) < 0.1 && q > span[0] && q < span[1]) gaps[side].push([q - WIDE / 2, q + WIDE / 2]); }
-    for (const [who, side, q] of LANDINGS) if (who === name) gaps[side].push([q - 0.5, q + 0.5]);
+    for (const [who, side, q, past] of LANDINGS) if (who === name && !past) gaps[side].push([q - 0.5, q + 0.5]);
     const rg = grp(); railed(rg, 'x', z0 + 0.12, x0 + 0.1, x1 - 0.1, gaps.n); railed(rg, 'x', z1 - 0.12, x0 + 0.1, x1 - 0.1, gaps.s); railed(rg, 'z', x0 + 0.12, z0 + 0.1, z1 - 0.1, gaps.w); railed(rg, 'z', x1 - 0.12, z0 + 0.1, z1 - 0.1, gaps.e); put(rg, 0, 0);
     for (let x = x0 + 2; x < x1; x += 8) for (const z of [z0, z1]) bulbs.push([x, -0.3, z + Math.sign(z - cz) * 0.35]); for (let z = z0 + 4; z < z1; z += 8) for (const x of [x0, x1]) bulbs.push([x + Math.sign(x - cx) * 0.35, -0.3, z]);
   }
 
   // ---------------- the landings, and the ladders up from them ----------------
-  for (const [who, side, q] of LANDINGS) {
+  for (const [who, side, q, past] of LANDINGS) {
     const [x0, x1, z0, z1] = RIGS[who].at, [ox, oz] = OUT[side], ex = ox ? (ox > 0 ? x1 : x0) : q, ez = oz ? (oz > 0 ? z1 : z0) : q, at = (o, a) => [ex + ox * o + (oz ? a : 0), ez + oz * o + (ox ? a : 0)], rect = (o0, o1, a0, a1) => { const A = at(o0, a0), B = at(o1, a1); return [Math.min(A[0], B[0]), Math.max(A[0], B[0]), Math.min(A[1], B[1]), Math.max(A[1], B[1])]; };
     const g = grp(), [a0, a1, b0, b1] = rect(-1.2, 3.0, -2.6, 2.6); hard(a0, a1, LAND - 0.35, LAND, b0, b1); P.box(g, C.grey[1], a1 - a0, 0.08, b1 - b0, (a0 + a1) / 2, LAND - 0.04, (b0 + b1) / 2);
     for (let i = 0; i < 9; i++) { const [m, , n] = rect(-1.2 + i * 0.52, -1.2 + i * 0.52, 0, 0); P.box(g, C.dark, ox ? 0.03 : 5.2, 0.012, ox ? 5.2 : 0.03, m, LAND + 0.004, n); }
@@ -119,7 +119,7 @@ export function buildRigs(k) {
     { const [m0, m1, n0, n1] = rect(2.72, 2.92, -2.5, 2.5); hard(m0, m1, LAND - 2.3, LAND - 0.35, n0, n1); for (let i = 0; i < 3; i++) P.box(g, i ? C.under : C.dark, ox ? 0.2 : 5.0, 0.42, ox ? 5.0 : 0.2, (m0 + m1) / 2, LAND - 0.62 - i * 0.6, (n0 + n1) / 2); }
     for (const a of [-1, 1]) { const A = at(0.3, a * 2.45), B = at(2.4, a * 2.45); K.rail(g, A, B, LAND, 1.05, C.rail); ox ? solid((A[0] + B[0]) / 2, A[1], 2.1, 1.1, 0.08, LAND) : solid(A[0], (A[1] + B[1]) / 2, 0.08, 1.1, 2.1, LAND); }
     { const A = at(2.5, 1.5); put(K.bitts(), A[0], A[1], ox ? N / 2 : 0, LAND); const B = at(-0.9, -1.5); put(K.lifering(), B[0], B[1], Math.atan2(ox, oz), LAND); }
-    put(g, 0, 0); const A = at(3.36, 0), B = at(0.28, 0); ladder(A[0], A[1], ox, oz, SEAL - 1.3, LAND, false); ladder(B[0], B[1], ox, oz, LAND, 0, true, 0.28, [-0.3, -1.15]); { const [x, z] = at(1.7, 0); (W.landings || (W.landings = [])).push({ x: X + x, z: Z + z, y: y0 + LAND }); } // where one steps to out of a boat (player.js dismount)
+    put(g, 0, 0); const A = at(3.36, 0), B = at(0.28, 0); ladder(A[0], A[1], ox, oz, SEAL - 1.3, LAND, false); if (!past) ladder(B[0], B[1], ox, oz, LAND, 0, true, 0.28, [-0.3, -1.15]); { const [x, z] = at(1.7, 0); (W.landings || (W.landings = [])).push({ x: X + x, z: Z + z, y: y0 + LAND }); } // where one steps to out of a boat (player.js dismount)
     const L = at(0.4, -1.2); bulbs.push([L[0], LAND + 2.6, L[1]]);
   }
 
@@ -192,6 +192,10 @@ export function buildRigs(k) {
     // a helicopter stands on it, fuelled: no part of the mission, but the way home for whoever takes the rigs (campaign.js)
     base.ride = { kind: 'heli', ride: true, done: true, pos: V(X + hx, y0 + HY, Z + hz), home: V(X + hx, y0 + HY, Z + hz), yaw: toward(1, 0), mesh: new THREE.Group(), solids: [] };
     sacks(39.2, 42.6, 3, 4, HY); sacks(49.6, 52.6, 3, 4, HY); chest(50.7, 48.6, -N / 2, HY); loot(39.4, 50.6, HY); }
+  // one long ladder from its own landing straight up the south side to the deck's edge (the net is open there: quarters.js), held off the jacket, the platform and the walls
+  { const x = UP, z = HELI.z + HELI.r * Math.cos(N / 8) + 0.34, g = grp(); ladder(x, z, 0, 1, LAND, HELI.y, true, 0.3, [HELI.y - 0.24]);
+    for (const [y, to, rake] of [[-8.1, 52.25, 1.2], [-3.9, 52.25, 1.4], [-0.5, 56.1, 0], [-1.3, 56.1, 0], [3.8, 52.75, 1.2], [7.1, 52.75, 1.2], [10.3, 52.75, 1.2]]) { for (const s of [-0.3, 0.3]) { R.rod(g, C.rail, 0.035, [x + s, y, z], [x + s, y, to], 6); if (rake) R.rod(g, C.rail, 0.028, [x + s, y - rake * 0.55, z], [x + s, y, z - rake * 1.5], 5); } if (rake) { R.rod(g, C.rail, 0.025, [x - 0.3, y, z - 0.3], [x + 0.3, y, to + 0.3], 5); P.box(g, C.girder, 0.9, 0.26, 0.05, x, y, to + 0.02); } } put(g, 0, 0);
+    bulbs.push([x + 0.75, HELI.y - 0.6, z - 0.2]); }
   { const cx = 16, cz = 23.6, w = 12, d = 9, f = house(cx, cz, 0, w, d, { use: 'office', H: 3.8, door: 2.2, blind: true, ...pale }), T = f.y - y0 + 4.32, back = cz - d / 2;
     const tx = cx - 1.4, tz = back + 1.35; put(P.console3(), tx, tz, 0, 0.2); solid(tx, tz, 1.8, 1.1, 0.8, 0.2); W.interiors.clear(X + tx, Z + tz + 0.9, 2.2);
     base.tasks.push({ kind: 'hack', label: 'Download the production data', pos: V(X + tx, y0, Z + tz + 0.75), reach: 2.4, done: false, screen: { x: X + tx, y: y0 + 0.2, z: Z + tz, yaw: 0 } });

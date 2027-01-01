@@ -13,6 +13,7 @@ const N = Math.PI, grp = () => new THREE.Group();
 // the walls of the upper floors; the floors' levels; the middle of the deck, its height, how far its corners and its sides are from the middle
 const X0 = 32.15, X1 = 49.85, Z0 = 42.05, Z1 = 52.75, LOW = 3.95, MID = 7.2, TOP = 10.5;
 export const HELI = { x: 43.5, z: 47.6, y: 14, r: 9.6 };
+export const UP = 44.3; // where along the south side the long ladder from the sea comes up (oilrig.js)
 const { x: HX, z: HZ, y: HY, r: HR } = HELI, S = HR * Math.cos(N / 8), T = HR * Math.sin(N / 8);
 
 // ---------------- letters painted on the deck ----------------
@@ -52,9 +53,10 @@ export function helideck() { // (its surface at y = 0, its middle at the middle)
     for (const t of [0.17, 0.5, 0.83]) { const x = A[0] + (B[0] - A[0]) * t - nx * 0.16, z = A[1] + (B[1] - A[1]) * t - nz * 0.16; P.cyl(g, C.steel, 0.085, 0.1, 0.05, x, 0.03, z, 0, 0, 0, 12); P.cyl(g, '#3f8f58', 0.055, 0.065, 0.06, x, 0.085, z, 0, 0, 0, 12); }
     if (i === 3) continue;
     const O = corner(i, HR + 1.6), Q = corner(i + 1, HR + 1.6), at = (t, k) => { const a = [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t], b = [O[0] + (Q[0] - O[0]) * t, O[1] + (Q[1] - O[1]) * t]; return [a[0] + (b[0] - a[0]) * k, -0.24 + 0.2 * k * k, a[1] + (b[1] - a[1]) * k]; };
-    const arms = i === 2 ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 3, 4, ...(i === 4 || i === 2 ? [5] : [])]; for (const k of arms) { const p = at(k / 5, 0), q = at(k / 5, 1); R.rod(g, C.zinc, 0.035, [p[0], -0.27, p[2]], [q[0], q[1] - 0.02, q[2]], 6); R.rod(g, C.zinc, 0.022, [p[0], -0.42, p[2]], [(p[0] + q[0]) / 2, -0.16, (p[2] + q[2]) / 2], 5); }
-    R.rod(g, C.zinc, 0.03, at(0, 1), at(1, 1), 6); R.rod(g, C.zinc, 0.02, at(0, 0.02), at(1, 0.02), 5);
-    const m = Math.round((l + 0.6) / 0.24); for (let k = 1; k < m; k++) { const t = k / m; R.rod(g, '#7d8076', 0.008, at(t, 0), at(t, 0.55), 3); R.rod(g, '#7d8076', 0.008, at(t, 0.55), at(t, 1), 3); } for (let k = 1; k < 7; k++) R.rod(g, '#7d8076', 0.008, at(0, k / 7), at(1, k / 7), 3);
+    const way = i === 1 ? [UP - HX - 0.72, UP - HX + 0.72].map((x) => (A[0] - x) / (A[0] - B[0])).sort((a, b) => a - b) : null; // (open where the long ladder comes up)
+    const arms = [0, 0.2, 0.4, 0.6, 0.8, ...(i === 4 || i === 2 ? [1] : [])].filter((t) => !way || t < way[0] - 0.05 || t > way[1] + 0.05); if (way) arms.push(...way); for (const t of arms) { const p = at(t, 0), q = at(t, 1); R.rod(g, C.zinc, 0.035, [p[0], -0.27, p[2]], [q[0], q[1] - 0.02, q[2]], 6); R.rod(g, C.zinc, 0.022, [p[0], -0.42, p[2]], [(p[0] + q[0]) / 2, -0.16, (p[2] + q[2]) / 2], 5); }
+    const m = Math.round((l + 0.6) / 0.24); for (let k = 1; k < m; k++) { const t = k / m; if (way && t > way[0] && t < way[1]) continue; R.rod(g, '#7d8076', 0.008, at(t, 0), at(t, 0.55), 3); R.rod(g, '#7d8076', 0.008, at(t, 0.55), at(t, 1), 3); }
+    for (const [a, b] of way ? [[0, way[0]], [way[1], 1]] : [[0, 1]]) { R.rod(g, C.zinc, 0.03, at(a, 1), at(b, 1), 6); R.rod(g, C.zinc, 0.02, at(a, 0.02), at(b, 0.02), 5); for (let k = 1; k < 7; k++) R.rod(g, '#7d8076', 0.008, at(a, k / 7), at(b, k / 7), 3); }
   }
   // joists across, on the three trusses
   for (let z = -7.8; z < 7.9; z += 1.3) R.beam(g, G, 'x', reach(z) * 2 - 0.12, 0, -0.27, z, 0.14, 0.3);
@@ -157,7 +159,7 @@ export function buildQuarters(t) {
   // what one stands on up there, and what stops a man at the trusses; the net catches whoever steps off
   { const D = 0.45; hard(HX - S, HX + S, HY - D, HY, HZ - T, HZ + T); hard(HX - T, HX + T, HY - D, HY, HZ - S, HZ + S); for (let i = 0; i < 8; i++) { const w = S - (S - T) * (i + 0.5) / 8, e = T + (S - T) * (i + 1) / 8; hard(HX - w, HX + w, HY - D, HY, HZ - e, HZ + e); }
     for (const dx of [-5.7, 0, 5.7]) hard(HX + dx - 0.1, HX + dx + 0.1, HY - 1.55, HY - D, HZ - 6.4, HZ + 6.4);
-    const net = (x0, x1, z0, z1) => ph.addBody(X + x0, Z + z0, x1 - x0, z1 - z0, y0 + HY - 0.34, 0.2); net(HX - T, HX + T, HZ - S - 1.45, HZ - S); net(HX - T, HX + T, HZ + S, HZ + S + 1.45); net(HX + S, HX + S + 1.45, HZ - T, HZ + T); for (const [a, b] of [[1, -1], [1, 1], [-1, -1], [-1, 1]]) for (let i = 0; i < 6; i++) { const u = T + (S - T) * i / 6, v = T + (S - T) * (i + 1) / 6, r = S + T - (u + v) / 2; /* (a strip across the slanting side) */ const x0 = HX + a * u, x1 = HX + a * v, z0 = HZ + b * (r - 0.3), z1 = HZ + b * (r + 2.0); net(Math.min(x0, x1), Math.max(x0, x1), Math.min(z0, z1), Math.max(z0, z1)); } }
+    const net = (x0, x1, z0, z1) => ph.addBody(X + x0, Z + z0, x1 - x0, z1 - z0, y0 + HY - 0.34, 0.2); net(HX - T, HX + T, HZ - S - 1.45, HZ - S); net(HX - T, UP - 0.75, HZ + S, HZ + S + 1.45); net(UP + 0.75, HX + T, HZ + S, HZ + S + 1.45); net(HX + S, HX + S + 1.45, HZ - T, HZ + T); for (const [a, b] of [[1, -1], [1, 1], [-1, -1], [-1, 1]]) for (let i = 0; i < 6; i++) { const u = T + (S - T) * i / 6, v = T + (S - T) * (i + 1) / 6, r = S + T - (u + v) / 2; /* (a strip across the slanting side) */ const x0 = HX + a * u, x1 = HX + a * v, z0 = HZ + b * (r - 0.3), z1 = HZ + b * (r + 2.0); net(Math.min(x0, x1), Math.max(x0, x1), Math.min(z0, z1), Math.max(z0, z1)); } }
   for (let i = 0; i < 8; i++) { const [x, z] = corner(i, HR - 0.3); bulbs.push([HX + x, HY + 0.14, HZ + z]); }
   plate(['IRONWAKE C', 'CREW QUARTERS'], 4.2, 0.95, 38.3, MID + 0.02, Z1 + 0.13, 0, '#23424f'); plate(['HELIDECK', 'HEAD DOWN. WAIT FOR THE CREW'], 1.9, 0.55, WEST - 0.13, 2.3, 42.2 + 0.4, -N / 2, '#23424f');
 }

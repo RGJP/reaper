@@ -9,6 +9,7 @@ import { boxGeo } from './quick.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { paint, made } from './props.js';
 import { AT, cellAt } from './shrike.js';
+import * as Q from './softgoods.js';
 
 const T = 0.25, FY = 0.2; // wall thickness and floor height in a house's own frame (see World.house)
 const C = {
@@ -22,6 +23,9 @@ made({
   paint: [C.desk, C.steel, C.steelDark, C.beige, C.olive, C.oliveDark, C.red, C.orange, C.blue, C.white, C.cream], table: [C.deskTop, C.wood, C.woodDark, C.woodLight], rubber: [C.black, C.plastic],
   cloth: [C.mattress, C.pillow], knit: [C.blanket, C.sofa], canvas: [C.fabric], carpet: [C.rug], tiles: [C.tile], planks: [C.crate], grass: [C.hay],
 });
+// bedding, upholstery, clothes, bags
+const BED = ['#5f4c58', '#475a70', '#71593f'], PILLOWS = ['#8a5a3c', '#4c685b', '#c6c1b1'], SEATS = ['#5b4c43', '#58665a', '#66493a', '#4b5362'], COATS = ['#4b5239', '#303b4b', '#695b4b', '#5c6347'], BAGS = ['#5c6446', '#464c35', '#3b3b39', '#6a5b4a', '#3f5a77'], HIDE = '#2b231d', SOLE = '#171615', SHEET = '#cfcabb', BURLAP = '#c5b58b';
+made({ knit: SEATS, canvas: [...COATS, ...BAGS], cloth: [...BED, ...PILLOWS, SHEET, '#a99c7c', '#b8ab88', '#c8b88e'], burlap: [BURLAP], leather: [HIDE], rubber: [SOLE] });
 const mat = (c) => paint(c);
 export const GLOW = new THREE.MeshBasicMaterial({ color: '#fff3d2' }); // a lit tube or bulb: the same in every building, so it merges
 
@@ -205,12 +209,11 @@ const desk = (screen, opts = {}) => ({
 });
 function chair(p, a, b, wooden = false, turn = 0) { // an office chair pulled up, or a plain wooden one
   if (wooden) {
-    p.box(a, 0.44, b, 0.44, 0.04, 0.42, C.wood); for (const i of [-1, 1]) for (const j of [-1, 1]) p.box(a + i * 0.19, 0, b + j * 0.18, 0.035, 0.44, 0.035, C.woodDark);
-    p.box(a, 0.48, b + 0.19 * (turn || 1), 0.42, 0.45, 0.035, C.wood);
-    return;
+    const k = turn || 1; p.soft(a, 0.43, b, 0.43, 0.04, 0.42, C.wood, 0.015); for (const i of [-1, 1]) { p.form(() => new THREE.CylinderGeometry(0.02, 0.014, 0.43, 6).translate(0, 0.215, 0), a + i * 0.185, 0, b - k * 0.175, C.woodDark); p.box(a + i * 0.185, 0, b + k * 0.19, 0.035, 0.95, 0.032, C.woodDark); p.box(a + i * 0.185, 0.2, b, 0.02, 0.025, 0.35, C.woodDark); }
+    for (const [y, h] of [[0.6, 0.05], [0.72, 0.05], [0.85, 0.09]]) p.box(a, y, b + k * 0.19, 0.34, h, 0.018, C.wood); return;
   }
-  p.box(a, 0.42, b, 0.48, 0.07, 0.46, C.plastic); p.box(a, 0.5, b + 0.24, 0.44, 0.5, 0.06, C.plastic); p.box(a, 0.08, b, 0.05, 0.34, 0.05, C.steelDark);
-  p.box(a, 0.04, b, 0.56, 0.04, 0.05, C.black); p.box(a, 0.04, b, 0.05, 0.04, 0.56, C.black);
+  p.soft(a, 0.43, b, 0.48, 0.08, 0.47, C.plastic, 0.035); p.soft(a, 0.58, b + 0.24, 0.44, 0.46, 0.07, C.plastic, 0.03, 0.1); p.box(a, 0.4, b + 0.25, 0.06, 0.3, 0.03, C.black, false, 0, 0.06); p.cyl(a, 0.08, b, 0.028, 0.35, C.steelDark);
+  for (let i = 0; i < 5; i++) { const t = i / 5 * Math.PI * 2 + 0.3, x = Math.sin(t), z = Math.cos(t); p.form(() => new THREE.BoxGeometry(0.035, 0.03, 0.27).translate(0, 0.075, 0.135), a, 0, b, C.black, t); p.cyl(a + x * 0.26, 0, b + z * 0.26, 0.025, 0.055, C.black); } for (const i of [-1, 1]) { p.box(a + i * 0.25, 0.45, b + 0.06, 0.025, 0.2, 0.04, C.black); p.soft(a + i * 0.25, 0.65, b + 0.02, 0.05, 0.03, 0.25, C.plastic, 0.012); }
 }
 const filing = { w: 0.48, d: 0.66, h: 1.32, tall: true, build(p) {
   p.box(0, 0, 0.32, 0.47, 1.32, 0.62, C.steel, true);
@@ -246,17 +249,17 @@ const meeting = { w: 2.4, d: 2.2, h: 0.78, centre: true, build(p) {
   p.box(0.65, 0.77, -0.15, 0.34, 0.02, 0.24, C.plastic); p.box(0.65, 0.79, -0.03, 0.34, 0.22, 0.015, C.plastic, false, 0, 0.25); p.screen(0.65, 0.897, -0.015, 0.3, 0.19, SCR.sat, -0.25, true);
   for (const a of [-0.6, 0.6]) for (const s of [-1, 1]) chairOut(p, a, s * 0.85, s);
 } };
-function chairOut(p, a, b, s) { // a chair at a table, its back away from it
-  p.box(a, 0.44, b, 0.44, 0.04, 0.42, C.plastic); for (const i of [-1, 1]) for (const j of [-1, 1]) p.box(a + i * 0.19, 0, b + j * 0.18, 0.03, 0.44, 0.03, C.steelDark);
-  p.box(a, 0.48, b + s * 0.2, 0.42, 0.42, 0.03, C.plastic);
+function chairOut(p, a, b, s) { // a chair at a table, its back away from it: a moulded seat and back on steel legs
+  p.soft(a, 0.43, b, 0.44, 0.045, 0.42, C.plastic, 0.02); for (const i of [-1, 1]) { p.form(() => new THREE.CylinderGeometry(0.012, 0.012, 0.44, 6).translate(0, 0.22, 0), a + i * 0.19, 0, b - s * 0.18, C.steelDark); p.form(() => new THREE.CylinderGeometry(0.012, 0.012, 0.8, 6).translate(0, 0.4, 0), a + i * 0.19, 0, b + s * 0.19, C.steelDark); }
+  p.soft(a, 0.58, b + s * 0.2, 0.43, 0.3, 0.035, C.plastic, 0.016, s * 0.1);
 }
 const bunkOf = (slept) => ({ w: 0.98, d: 2.6, h: 1.65, tall: true, build(p) { // slept: somebody is in the lower one, under a blanket of his own
   for (const i of [-1, 1]) for (const j of [0.05, 2.0]) p.box(i * 0.45, 0, j, 0.05, 1.65, 0.05, C.oliveDark);
   p.box(0, 0, 1.02, 0.95, 1.6, 2.0, C.oliveDark, true, 0, 0, true); // collider only
   for (const y of [0.3, 1.2]) {
-    p.box(0, y, 1.02, 0.92, 0.06, 1.98, C.steelDark); p.box(0, y + 0.06, 1.02, 0.86, 0.13, 1.92, C.mattress);
-    p.box(0, y + 0.19, 0.25, 0.5, 0.1, 0.32, C.pillow);
-    const made = p.rnd() < 0.7; if (slept && y < 1) continue; if (made) p.box(0, y + 0.19, 1.35, 0.88, 0.05, 1.2, C.blanket); else p.box(0, y + 0.19, 1.85, 0.6, 0.14, 0.3, C.blanket); // made up, or folded at the foot
+    p.box(0, y, 1.02, 0.92, 0.06, 1.98, C.steelDark); p.soft(0, y + 0.06, 1.02, 0.86, 0.13, 1.92, C.mattress, 0.035);
+    p.form(() => Q.pillow(0.56, 0.36, 0.11), 0, y + 0.185, 0.27, C.pillow);
+    const made = p.rnd() < 0.7; if (slept && y < 1) continue; if (made) { p.form(() => Q.drape(0.89, 1.3, 0.12, { foot: 0.1, seed: y * 7 }), 0, y + 0.19, 1.31, C.blanket); p.soft(0, y + 0.2, 0.7, 0.9, 0.025, 0.2, SHEET, 0.012); } else { p.soft(0, y + 0.19, 1.83, 0.6, 0.06, 0.32, C.blanket, 0.028); p.soft(0.01, y + 0.25, 1.83, 0.58, 0.06, 0.31, C.blanket, 0.028); } // made up, or folded at the foot
   }
   p.box(0.47, 0.5, 1.9, 0.03, 0.03, 0.03, C.oliveDark); for (let i = 0; i < 3; i++) p.box(0.47, 0.5 + i * 0.3, 1.97, 0.03, 0.03, 0.12, C.steel); // ladder rungs
   p.box(0, 0, 2.3, 0.8, 0.42, 0.45, C.olive, true); p.box(0, 0.42, 2.3, 0.82, 0.03, 0.47, C.oliveDark); p.box(0, 0.3, 2.53, 0.12, 0.06, 0.02, C.steel); // footlocker
@@ -265,11 +268,11 @@ const bunkOf = (slept) => ({ w: 0.98, d: 2.6, h: 1.65, tall: true, build(p) { //
 const cot = { w: 2.0, d: 0.78, h: 0.55, build(p) { // a folding cot, side on to the wall
   for (const i of [-0.8, 0, 0.8]) { p.box(i, 0, 0.12, 0.035, 0.4, 0.035, C.steelDark); p.box(i, 0, 0.68, 0.035, 0.4, 0.035, C.steelDark); }
   p.box(0, 0.4, 0.4, 1.95, 0.04, 0.68, C.fabric, true, 0.46); p.box(0, 0.38, 0.08, 1.98, 0.05, 0.05, C.woodLight); p.box(0, 0.38, 0.72, 1.98, 0.05, 0.05, C.woodLight);
-  const s = p.rnd() < 0.5 ? 1 : -1; p.box(s * 0.76, 0.44, 0.4, 0.32, 0.1, 0.5, C.pillow);
-  const r = p.rnd(); if (r < 0.45) p.box(-s * 0.2, 0.44, 0.4, 1.35, 0.05, 0.66, C.blanket); // made up
-  else if (r < 0.75) { p.box(-s * 0.3, 0.44, 0.38, 1.1, 0.13, 0.52, C.oliveDark); p.box(s * 0.2, 0.44, 0.46, 0.4, 0.17, 0.5, C.olive); } // a sleeping bag thrown back
-  else p.box(-s * 0.72, 0.44, 0.4, 0.34, 0.16, 0.5, C.blanket); // folded at the foot
-  p.box(-s * 0.55, 0, 0.42, 0.5, 0.24, 0.32, C.olive); // his bag under it
+  const s = p.rnd() < 0.5 ? 1 : -1; p.form(() => Q.pillow(0.34, 0.52, 0.11, 4, 6), s * 0.76, 0.435, 0.4, C.pillow);
+  const r = p.rnd(); if (r < 0.45) p.form(() => Q.drape(0.68, 1.35, 0.07, { foot: 0.06, seed: 3 }), -s * 0.24, 0.44, 0.4, C.blanket, -s * Math.PI / 2); // made up
+  else if (r < 0.75) { p.form(() => Q.laid(1.25, 0.56, 0.15), -s * 0.26, 0.44, 0.38, BAGS[1]); p.form(() => Q.laid(0.5, 0.56, 0.17), s * 0.25, 0.44, 0.43, BAGS[0], 0.25); } // a sleeping bag thrown back
+  else for (const k of [0, 1]) p.soft(-s * (0.72 + k * 0.01), 0.44 + k * 0.075, 0.4, 0.34, 0.075, 0.5, C.blanket, 0.033); // folded at the foot
+  p.form(() => Q.laid(0.56, 0.32, 0.25), -s * 0.55, 0, 0.42, BAGS[0]); // his bag under it
 } };
 const footlocker = { w: 0.9, d: 0.5, h: 0.6, build(p) {
   p.box(0, 0, 0.25, 0.84, 0.4, 0.44, C.olive, true); p.box(0, 0.4, 0.25, 0.86, 0.04, 0.46, C.oliveDark); p.box(0, 0.26, 0.48, 0.1, 0.08, 0.02, C.steel);
@@ -317,7 +320,7 @@ const lockersOpen = { w: 1.25, d: 0.55, h: 1.85, tall: true, build(p) {
 } };
 const rifleRack = { w: 1.2, d: 0.35, h: 1.4, tall: true, build(p) {
   p.box(0, 0, 0.15, 1.2, 0.1, 0.3, C.woodDark, true, 1.4); p.box(0, 1.1, 0.05, 1.2, 0.08, 0.08, C.woodDark);
-  for (let i = 0; i < 4; i++) { const a = -0.45 + i * 0.3; p.box(a, 0.1, 0.13, 0.06, 1.0, 0.04, C.black); p.box(a, 0.3, 0.17, 0.05, 0.2, 0.05, C.black); }
+  p.box(0, 0.7, 0.04, 1.2, 0.06, 0.06, C.woodDark); for (let i = 0; i < 5; i++) p.box(-0.6 + i * 0.3, 1.1, 0.13, 0.03, 0.08, 0.1, C.woodDark); for (let i = 0; i < 4; i++) p.form(Q.rifle, -0.45 + i * 0.3, 0.1, 0.15, C.black);
 } };
 const messTable = { w: 2.2, d: 2.0, h: 0.78, centre: true, build(p) {
   p.box(0, 0.72, 0, 1.9, 0.05, 0.85, C.woodLight, true, 0.78); for (const i of [-1, 1]) for (const j of [-1, 1]) p.box(i * 0.85, 0, j * 0.36, 0.05, 0.72, 0.05, C.steelDark);
@@ -337,7 +340,7 @@ const mealTable = { w: 2.2, d: 2.0, h: 0.78, centre: true, build(p) {
   for (const a of [-0.5, 0.5]) for (const s of [-1, 1]) chairOut(p, a, s * 0.75, s);
 } };
 const tvStand = { w: 1.2, d: 0.55, h: 1.25, tall: true, build(p) {
-  p.box(0, 0, 0.25, 1.1, 0.5, 0.45, C.woodDark, true); p.box(0, 0.5, 0.2, 0.25, 0.03, 0.18, C.black); p.box(0, 0.5, 0.2, 0.05, 0.12, 0.04, C.black);
+  p.solid(0, 0, 0.25, 1.1, 0.5, 0.45, C.woodDark); for (const s of [-0.5, 0.5]) for (const j of [0.07, 0.42]) p.box(s, 0, j, 0.04, 0.1, 0.04, C.woodDark); p.box(0, 0.09, 0.245, 1.08, 0.38, 0.42, C.woodDark); p.soft(0, 0.465, 0.25, 1.12, 0.035, 0.46, C.woodDark, 0.01); for (const s of [-1, 1]) { p.soft(s * 0.36, 0.11, 0.455, 0.34, 0.33, 0.02, C.wood, 0.008); p.cyl(s * 0.22, 0.28, 0.472, 0.013, 0.02, C.steel, Math.PI / 2); } p.box(0, 0.11, 0.457, 0.34, 0.33, 0.006, C.black); p.box(0, 0.27, 0.46, 0.34, 0.015, 0.012, C.wood); p.box(0, 0.285, 0.462, 0.27, 0.05, 0.012, C.steelDark); p.box(0, 0.5, 0.2, 0.25, 0.03, 0.18, C.black); p.box(0, 0.5, 0.2, 0.05, 0.12, 0.04, C.black);
   p.box(0, 0.6, 0.18, 0.95, 0.58, 0.05, C.black); p.screen(0, 0.89, 0.207, 0.89, 0.52, SCR.news);
 } };
 const rack = { w: 2.5, d: 1.05, h: 2.7, tall: true, build(p) {
@@ -378,29 +381,33 @@ const toolChest = { w: 0.8, d: 0.6, h: 1.1, build(p) {
   for (const i of [-1, 1]) p.cyl(i * 0.3, 0, 0.28, 0.04, 0.08, C.black);
 } };
 const tyres = { w: 1.1, d: 1.1, h: 1.3, build(p) {
-  for (let i = 0; i < 4; i++) p.cyl(0, i * 0.3, 0.55, 0.48, 0.28, C.black);
+  for (let i = 0; i < 4; i++) p.form(() => Q.tyre(0.48, 0.28), (i % 2) * 0.03, i * 0.28, 0.55 - (i % 3) * 0.015, C.black);
   p.box(0, 0, 0.55, 1.0, 1.2, 1.0, C.black, true, 0, 0, true);
 } };
 // homes
 const bed = { w: 1.5, d: 2.15, h: 0.95, build(p) {
-  p.box(0, 0, 1.05, 1.45, 0.35, 2.0, C.wood, true, 0.6); p.box(0, 0, 0.04, 1.5, 0.95, 0.08, C.woodDark); // frame, headboard
-  p.box(0, 0.35, 1.07, 1.38, 0.2, 1.94, C.cream); for (const s of [-0.35, 0.35]) p.box(s, 0.55, 0.32, 0.55, 0.12, 0.32, C.pillow);
-  p.box(0, 0.55, 1.35, 1.42, 0.06, 1.4, ['#6a4a6a', '#4a5f7a', '#7a5a3a'][Math.floor(p.rnd() * 3)]);
-  p.box(1.05, 0, 0.25, 0.45, 0.55, 0.4, C.wood, true); p.box(1.05, 0.55, 0.25, 0.12, 0.2, 0.12, C.beige); // night stand and lamp
+  p.solid(0, 0, 1.05, 1.45, 0.35, 2.0, C.wood, 0.6); for (const s of [-1, 1]) { p.box(s * 0.7, 0.14, 1.06, 0.045, 0.2, 1.94, C.wood); p.box(s * 0.71, 0, 0.045, 0.07, 1.0, 0.07, C.woodDark); p.box(s * 0.69, 0, 2.02, 0.07, 0.46, 0.06, C.woodDark); } // posts and rails
+  p.soft(0, 0.42, 0.04, 1.36, 0.46, 0.035, C.wood, 0.012); p.soft(0, 0.86, 0.045, 1.42, 0.08, 0.06, C.woodDark, 0.02); p.soft(0, 0.14, 2.03, 1.34, 0.26, 0.04, C.wood, 0.012); p.box(0, 0.26, 1.05, 1.36, 0.05, 1.9, C.woodDark);
+  p.soft(0, 0.31, 1.02, 1.37, 0.235, 1.86, C.cream, 0.05); for (const s of [-0.34, 0.34]) p.form(() => Q.pillow(0.62, 0.42, 0.15), s, 0.54, 0.34, SHEET, s * 0.12);
+  p.form(() => Q.drape(1.4, 1.37, 0.22, { foot: 0.16, seed: 2 }), 0, 0.555, 1.29, BED[Math.floor(p.rnd() * 3)]); p.form(() => Q.drape(1.405, 0.24, 0.17, { foot: 0, rows: 3, thick: 0.034 }), 0, 0.55, 0.67, SHEET); // the sheet, turned back over the blanket
+  p.solid(1.05, 0, 0.25, 0.45, 0.55, 0.4, C.wood); for (const i of [-1, 1]) for (const j of [0.08, 0.42]) p.box(1.05 + i * 0.19, 0, j, 0.035, 0.12, 0.035, C.woodDark); p.box(1.05, 0.12, 0.25, 0.43, 0.4, 0.38, C.wood); p.soft(1.05, 0.52, 0.25, 0.47, 0.03, 0.42, C.woodDark, 0.01); // night stand and lamp
+  for (const y of [0.15, 0.33]) { p.soft(1.05, y, 0.443, 0.38, 0.16, 0.016, C.woodLight, 0.006); p.cyl(1.05, y + 0.08, 0.46, 0.014, 0.025, C.steel, Math.PI / 2); } p.cyl(1.05, 0.55, 0.22, 0.06, 0.02, C.beige); p.cyl(1.05, 0.57, 0.22, 0.016, 0.14, C.beige); p.shade(1.05, 0.68, 0.22, 0.07, 0.11, 0.14, C.cream); p.shade(1.05, 0.68, 0.22, 0.068, 0.108, 0.14, C.cream, true);
 } };
 const wardrobe = { w: 1.2, d: 0.62, h: 2.0, tall: true, build(p) {
-  p.box(0, 0, 0.3, 1.2, 2.0, 0.6, C.woodDark, true); for (const s of [-1, 1]) { p.box(s * 0.3, 0.05, 0.605, 0.57, 1.9, 0.01, C.wood); p.box(s * 0.05, 1.0, 0.62, 0.02, 0.15, 0.02, C.steel); }
+  p.solid(0, 0, 0.3, 1.2, 2.0, 0.6, C.woodDark); p.box(0, 0.08, 0.3, 1.14, 1.86, 0.55, C.woodDark); p.box(0, 0, 0.28, 1.1, 0.08, 0.5, C.woodDark); p.soft(0, 1.93, 0.305, 1.2, 0.07, 0.6, C.woodDark, 0.025);
+  for (const s of [-1, 1]) { p.box(s * 0.285, 0.11, 0.583, 0.56, 1.8, 0.022, C.wood); for (const [y, h] of [[0.2, 0.62], [0.92, 0.9]]) p.soft(s * 0.285, y, 0.592, 0.42, h, 0.022, C.wood, 0.011); p.cyl(s * 0.045, 0.98, 0.615, 0.018, 0.03, C.steel, Math.PI / 2); }
 } };
 const kitchen = { w: 2.4, d: 0.65, h: 2.1, tall: true, build(p) {
-  p.box(0, 0, 0.3, 2.4, 0.88, 0.6, C.cream, true, 0.92); p.box(0, 0.88, 0.31, 2.42, 0.04, 0.62, '#4a4a48');
-  for (let i = 0; i < 4; i++) { p.box(-0.9 + i * 0.6, 0.08, 0.605, 0.56, 0.76, 0.01, '#e4dcc4'); p.box(-0.9 + i * 0.6 + 0.2, 0.7, 0.615, 0.12, 0.02, 0.02, C.steel); }
-  p.box(-0.6, 0.9, 0.32, 0.55, 0.035, 0.4, '#9aa0a2'); p.cyl(-0.6, 0.935, 0.1, 0.02, 0.25, C.steel); // sink and tap
+  const door = '#e4dcc4'; p.solid(0, 0, 0.3, 2.4, 0.88, 0.6, C.cream, 0.92); p.box(0, 0, 0.26, 2.36, 0.1, 0.5, C.black); p.box(0, 0.1, 0.29, 2.4, 0.78, 0.57, C.cream); p.soft(0, 0.88, 0.315, 2.42, 0.04, 0.64, '#4a4a48', 0.012); p.box(0, 0.92, 0.012, 2.4, 0.1, 0.02, '#4a4a48');
+  for (let i = 0; i < 4; i++) { const a = -0.9 + i * 0.6; p.soft(a, 0.13, 0.583, 0.57, 0.56, 0.02, door, 0.008); p.soft(a, 0.71, 0.583, 0.57, 0.15, 0.02, door, 0.008); for (const y of [0.64, 0.8]) p.box(a, y, 0.605, 0.14, 0.014, 0.018, C.steel); }
+  p.box(-0.6, 0.915, 0.32, 0.56, 0.012, 0.44, '#9aa0a2'); p.box(-0.6, 0.922, 0.34, 0.46, 0.008, 0.32, '#4f5557'); p.cyl(-0.6, 0.925, 0.1, 0.024, 0.04, C.steel); p.form(() => new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0, 0, 0], [0, 0.2, 0], [0, 0.27, 0.05], [0, 0.26, 0.13], [0, 0.21, 0.15]].map((q) => new THREE.Vector3(...q))), 8, 0.011, 5), -0.6, 0.93, 0.1, C.steel); // sink and tap
   p.box(0.6, 0.92, 0.32, 0.56, 0.02, 0.5, C.black); for (const i of [-1, 1]) for (const j of [-1, 1]) p.cyl(0.6 + i * 0.14, 0.935, 0.32 + j * 0.12, 0.08, 0.02, '#333');
-  p.box(0, 1.45, 0.17, 2.4, 0.65, 0.34, C.cream); for (let i = 0; i < 4; i++) p.box(-0.9 + i * 0.6, 1.48, 0.345, 0.56, 0.6, 0.01, '#e4dcc4'); // wall cupboards
-  p.cyl(1.0, 0.92, 0.3, 0.09, 0.22, C.red); p.box(-0.1, 0.92, 0.45, 0.3, 0.02, 0.22, C.woodLight);
+  p.box(0, 1.45, 0.16, 2.4, 0.65, 0.31, C.cream); p.soft(0, 2.08, 0.17, 2.42, 0.04, 0.35, door, 0.012); for (let i = 0; i < 4; i++) { const a = -0.9 + i * 0.6; p.soft(a, 1.47, 0.322, 0.57, 0.6, 0.02, door, 0.008); p.box(a + (i % 2 ? -0.22 : 0.22), 1.51, 0.343, 0.014, 0.14, 0.018, C.steel); } // wall cupboards
+  p.cyl(1.0, 0.92, 0.3, 0.085, 0.17, C.red); p.form(() => new THREE.SphereGeometry(0.085, 12, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.5, 1), 1.0, 1.09, 0.3, C.red); p.cyl(1.0, 1.13, 0.3, 0.012, 0.03, C.black); p.soft(-0.1, 0.92, 0.45, 0.32, 0.022, 0.22, C.woodLight, 0.01);
 } };
 const fridge = { w: 0.7, d: 0.72, h: 1.8, tall: true, build(p) {
-  p.box(0, 0, 0.35, 0.68, 1.8, 0.68, C.white, true); p.box(0, 1.15, 0.695, 0.64, 0.01, 0.01, '#b8b8b0'); p.box(0.25, 0.7, 0.71, 0.03, 0.35, 0.03, C.steel); p.box(0.25, 1.3, 0.71, 0.03, 0.3, 0.03, C.steel);
+  p.solid(0, 0, 0.35, 0.68, 1.8, 0.68, C.white); p.box(0, 0, 0.32, 0.6, 0.06, 0.56, C.black); p.soft(0, 0.05, 0.32, 0.68, 1.75, 0.6, C.white, 0.03); p.soft(0, 0.09, 0.655, 0.67, 1.07, 0.07, C.white, 0.028); p.soft(0, 1.175, 0.655, 0.67, 0.615, 0.07, C.white, 0.028);
+  for (const [y, h] of [[0.74, 0.36], [1.22, 0.28]]) { p.soft(0.27, y, 0.728, 0.028, h, 0.02, C.steel, 0.009); for (const e of [0.02, h - 0.05]) p.box(0.27, y + e, 0.705, 0.02, 0.03, 0.04, C.steel); }
 } };
 const dining = { w: 1.9, d: 2.0, h: 0.78, centre: true, build(p) {
   p.box(0, 0.72, 0, 1.4, 0.05, 0.85, C.wood, true, 0.78); for (const i of [-1, 1]) for (const j of [-1, 1]) p.box(i * 0.62, 0, j * 0.36, 0.06, 0.72, 0.06, C.woodDark);
@@ -408,31 +415,32 @@ const dining = { w: 1.9, d: 2.0, h: 0.78, centre: true, build(p) {
   for (const a of [-0.4, 0.4]) for (const s of [-1, 1]) chair(p, a, s * 0.72, true, s);
   p.box(0, 0, 0, 1.85, 0.01, 1.7, C.rug);
 } };
+const settee = (p, w, c, n) => { // on wooden feet: a base, two arms, a back leaning a little, n cushions to sit on and n to lean against
+  const i = w - 0.38; for (const s of [-1, 1]) { for (const b of [0.1, 0.8]) p.form(() => new THREE.CylinderGeometry(0.026, 0.018, 0.1, 6).translate(0, 0.05, 0), s * (w / 2 - 0.1), 0, b, C.woodDark); p.soft(s * (w / 2 - 0.1), 0.1, 0.47, 0.2, 0.52, 0.86, c, 0.065); }
+  p.soft(0, 0.1, 0.46, i + 0.04, 0.24, 0.8, c, 0.03); p.soft(0, 0.3, 0.13, i + 0.02, 0.54, 0.19, c, 0.07, -0.07);
+  for (let k = 0; k < n; k++) { const a = (k - (n - 1) / 2) * i / n; p.soft(a, 0.33, 0.54, i / n - 0.012, 0.15, 0.68, c, 0.05); p.soft(a, 0.47, 0.265, i / n - 0.02, 0.38, 0.15, c, 0.06, -0.14); }
+};
 const sofa = { w: 2.0, d: 0.95, h: 0.85, build(p) {
-  p.box(0, 0, 0.45, 2.0, 0.42, 0.85, C.sofa, true, 0.85); p.box(0, 0.42, 0.12, 2.0, 0.43, 0.22, C.sofa);
-  for (const s of [-1, 1]) p.box(s * 0.92, 0.42, 0.45, 0.18, 0.2, 0.85, C.sofa);
-  for (const s of [-0.45, 0.45]) p.box(s, 0.42, 0.5, 0.82, 0.1, 0.62, '#6b5a4e');
-  if (p.rnd() < 0.7) p.box(0.6, 0.52, 0.3, 0.35, 0.3, 0.12, ['#8e5a3a', '#4a6a5a'][Math.floor(p.rnd() * 2)]);
+  p.solid(0, 0, 0.45, 2.0, 0.42, 0.85, C.sofa, 0.85); settee(p, 2.0, SEATS[0], 2);
+  if (p.rnd() < 0.7) p.soft(0.58, 0.5, 0.41, 0.38, 0.34, 0.12, PILLOWS[Math.floor(p.rnd() * 2)], 0.055, -0.3, 0.12);
 } };
-const bookshelf = { w: 1.0, d: 0.36, h: 1.9, tall: true, build(p) {
-  p.box(0, 0, 0.17, 1.0, 1.9, 0.34, C.woodDark, true);
-  for (let i = 0; i < 4; i++) { p.box(0, 0.1 + i * 0.45, 0.2, 0.92, 0.03, 0.3, C.wood); let a = -0.42; while (a < 0.38) { const bw = 0.03 + p.rnd() * 0.05, bh = 0.22 + p.rnd() * 0.15; p.box(a + bw / 2, 0.13 + i * 0.45, 0.22, bw, bh, 0.22, ['#7a2f28', '#2f4a6a', '#4a5a2f', '#8a7a4a', '#5a3a5a'][Math.floor(p.rnd() * 5)]); a += bw + 0.005; } }
+const bookshelf = { w: 1.0, d: 0.36, h: 1.9, tall: true, build(p) { // open in front: sides, a back, shelves, and what stands on them
+  p.solid(0, 0, 0.17, 1.0, 1.9, 0.34, C.woodDark); for (const s of [-1, 1]) p.box(s * 0.485, 0, 0.17, 0.03, 1.88, 0.33, C.woodDark); p.box(0, 0, 0.015, 0.95, 1.88, 0.02, C.woodDark); p.soft(0, 1.87, 0.175, 1.02, 0.035, 0.35, C.woodDark, 0.01); p.box(0, 0, 0.3, 0.94, 0.09, 0.02, C.woodDark);
+  for (let i = 0; i < 4; i++) { p.box(0, 0.1 + i * 0.45, 0.175, 0.94, 0.025, 0.3, C.wood); let a = -0.42; while (a < 0.38) { const bw = 0.03 + p.rnd() * 0.05, bh = 0.22 + p.rnd() * 0.15; p.box(a + bw / 2, 0.125 + i * 0.45, 0.17 + bh * 0.1, bw, bh, 0.2, ['#7a2f28', '#2f4a6a', '#4a5a2f', '#8a7a4a', '#5a3a5a'][Math.floor(p.rnd() * 5)]); a += bw + 0.005; } }
 } };
 const homeDesk = desk(SCR.folder, { wood: true });
 // barns and sheds
-const hayBales = { w: 1.4, d: 2.6, h: 1.6, build(p) {
-  for (let i = 0; i < 3; i++) p.box(0, i < 2 ? 0 : 0.5, 0.5 + (i % 2) * 1.2 + (i === 2 ? 0.6 : 0), 1.1, 0.5, 1.1, C.hay, i < 2);
+const hayBales = { w: 1.4, d: 2.6, h: 1.6, build(p) { // small square ones, tied twice round, side by side
+  for (let i = 0; i < 3; i++) { const y = i < 2 ? 0 : 0.5, b = 0.5 + (i % 2) * 1.2 + (i === 2 ? 0.6 : 0); if (i < 2) p.solid(0, y, b, 1.1, 0.5, 1.1, C.hay); for (const s of [-1, 1]) { p.soft(s * 0.275, y, b + s * 0.012, 0.54, 0.49, 1.08 - (s + i) % 2 * 0.03, C.hay, 0.045); for (const e of [-0.27, 0.27]) p.soft(s * 0.275, y - 0.002, b + e, 0.546, 0.496, 0.014, '#6d5c34', 0.006); } }
 } };
 const sacks = { w: 1.3, d: 1.1, h: 0.75, build(p) {
-  for (let i = 0; i < 5; i++) p.box(-0.35 + (i % 3) * 0.35, i < 3 ? 0 : 0.3, 0.5 + (i % 2) * 0.1, 0.32, 0.3, 0.55, '#c8b88e', i === 0, 0.7);
+  p.solid(-0.35, 0, 0.5, 0.32, 0.3, 0.55, BURLAP, 0.7); for (let i = 0; i < 5; i++) p.form(() => Q.laid(0.66, 0.4, 0.27), -0.35 + (i % 3) * 0.37 + (i < 3 ? 0 : 0.17), i < 3 ? 0 : 0.235, 0.5 + (i % 2) * 0.1, BURLAP, Math.PI / 2 + (i % 2 ? 0.1 : -0.06));
 } };
 
 // ---- more furniture ----
 const armchair = { w: 0.95, d: 0.95, h: 0.9, build(p) {
-  const c = [C.sofa, '#5a6a5a', '#6a4a3a', '#4a5262'][Math.floor(p.rnd() * 4)];
-  p.box(0, 0, 0.5, 0.88, 0.42, 0.82, c, true, 0.9); p.box(0, 0.42, 0.15, 0.88, 0.48, 0.2, c);
-  for (const s of [-1, 1]) p.box(s * 0.37, 0.42, 0.52, 0.14, 0.2, 0.8, c);
-  p.box(0, 0.42, 0.56, 0.6, 0.1, 0.6, '#6b5a4e'); if (p.rnd() < 0.5) p.box(0.15, 0.52, 0.3, 0.32, 0.28, 0.1, ['#8e5a3a', '#c9c5b6'][Math.floor(p.rnd() * 2)]);
+  const c = SEATS[Math.floor(p.rnd() * 4)]; p.solid(0, 0, 0.5, 0.88, 0.42, 0.82, c, 0.9); settee(p, 0.93, c, 1);
+  if (p.rnd() < 0.5) p.soft(0.1, 0.5, 0.4, 0.34, 0.3, 0.11, PILLOWS[Math.floor(p.rnd() * 2) * 2], 0.05, -0.28, -0.14);
 } };
 const coffeeTable = { w: 1.2, d: 0.7, h: 0.45, centre: true, build(p) {
   p.box(0, 0.4, 0, 1.1, 0.04, 0.6, C.woodLight, true, 0.45); for (const i of [-1, 1]) for (const j of [-1, 1]) p.box(i * 0.5, 0, j * 0.25, 0.05, 0.4, 0.05, C.woodDark);
@@ -441,13 +449,13 @@ const coffeeTable = { w: 1.2, d: 0.7, h: 0.45, centre: true, build(p) {
   p.box(0, 0, 0, 2.0, 0.008, 1.5, ['#7a3f34', '#4a5f6a', '#8a7a5a'][Math.floor(p.rnd() * 3)]); // the rug it stands on
 } };
 const dresser = { w: 1.1, d: 0.52, h: 0.9, top: 1.95, tall: true, build(p) {
-  p.box(0, 0, 0.25, 1.05, 0.85, 0.48, C.wood, true);
-  for (let r = 0; r < 3; r++) for (const s of [-1, 1]) { p.box(s * 0.255, 0.06 + r * 0.26, 0.495, 0.49, 0.22, 0.01, C.woodLight); p.box(s * 0.255, 0.17 + r * 0.26, 0.505, 0.1, 0.02, 0.02, C.steel); }
-  p.box(0, 0.85, 0.25, 1.08, 0.03, 0.5, C.woodDark);
+  p.solid(0, 0, 0.25, 1.05, 0.85, 0.48, C.wood); for (const i of [-1, 1]) for (const j of [0.05, 0.45]) p.box(i * 0.49, 0, j, 0.045, 0.1, 0.045, C.woodDark); p.box(0, 0.08, 0.25, 1.05, 0.77, 0.46, C.wood);
+  for (let r = 0; r < 3; r++) for (const s of [-1, 1]) { p.soft(s * 0.257, 0.105 + r * 0.25, 0.485, 0.49, 0.225, 0.022, C.woodLight, 0.01); p.cyl(s * 0.257, 0.217 + r * 0.25, 0.505, 0.017, 0.03, C.steel, Math.PI / 2); }
+  p.soft(0, 0.85, 0.25, 1.09, 0.03, 0.51, C.woodDark, 0.01);
   p.cyl(-0.38, 0.88, 0.22, 0.06, 0.3, C.beige); p.cyl(-0.38, 1.18, 0.22, 0.13, 0.16, C.cream); // a lamp
   p.box(0.1, 0.88, 0.12, 0.16, 0.2, 0.02, C.woodDark, false, 0, -0.2); p.box(0.1, 0.9, 0.13, 0.12, 0.15, 0.005, ['#7fa3c0', '#9fb07a'][Math.floor(p.rnd() * 2)], false, 0, -0.2); // a photo
   p.box(0.38, 0.88, 0.25, 0.18, 0.08, 0.14, C.woodLight); // a jewellery box
-  p.box(0, 1.15, 0.025, 0.62, 0.75, 0.04, C.woodDark); p.box(0, 1.19, 0.056, 0.54, 0.67, 0.005, '#a9bcc4'); // the mirror over it
+  p.soft(0, 1.15, 0.025, 0.62, 0.75, 0.05, C.woodDark, 0.02); p.box(0, 1.2, 0.056, 0.53, 0.65, 0.005, '#a9bcc4'); // the mirror over it
 } };
 const shelfUnit = { w: 1.0, d: 0.46, h: 1.9, tall: true, build(p) {
   for (const i of [-1, 1]) for (const j of [0.03, 0.42]) p.box(i * 0.48, 0, j, 0.035, 1.9, 0.035, C.steelDark);
@@ -470,30 +478,32 @@ const gunSafe = { w: 0.75, d: 0.62, h: 1.6, tall: true, build(p) {
   p.cyl(0.18, 0.85, 0.6, 0.08, 0.04, C.steel, Math.PI / 2); p.box(-0.15, 1.1, 0.605, 0.12, 0.16, 0.02, C.black); p.box(-0.15, 1.15, 0.626, 0.08, 0.04, 0.005, C.led);
 } };
 const washer = { w: 0.65, d: 0.65, h: 0.9, build(p) {
-  p.box(0, 0, 0.32, 0.6, 0.88, 0.6, C.white, true); p.box(0, 0.75, 0.625, 0.56, 0.1, 0.01, '#c8c8c2');
-  p.cyl(0, 0.4, 0.63, 0.19, 0.03, '#6a7a82', Math.PI / 2); p.cyl(0, 0.4, 0.64, 0.14, 0.03, '#2a3238', Math.PI / 2); p.cyl(0.18, 0.79, 0.635, 0.03, 0.02, C.steel, Math.PI / 2);
-  if (p.rnd() < 0.6) p.box(0, 0.88, 0.3, 0.4, 0.22, 0.35, ['#c9b48a', '#8aa0b0'][Math.floor(p.rnd() * 2)]); // a laundry basket on top
+  p.solid(0, 0, 0.32, 0.6, 0.88, 0.6, C.white); p.soft(0, 0.03, 0.32, 0.6, 0.83, 0.59, C.white, 0.02); p.soft(0, 0.85, 0.32, 0.61, 0.03, 0.61, C.white, 0.012); p.box(0, 0, 0.3, 0.54, 0.04, 0.5, C.black); p.box(0, 0.745, 0.618, 0.57, 0.095, 0.01, '#c8c8c2'); p.box(-0.19, 0.76, 0.625, 0.16, 0.065, 0.01, C.white); p.box(0.05, 0.775, 0.625, 0.11, 0.035, 0.01, C.black);
+  p.form(() => new THREE.TorusGeometry(0.165, 0.028, 6, 18), 0, 0.4, 0.62, '#9aa4a8'); p.form(() => new THREE.SphereGeometry(0.16, 14, 4, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(1, 1, 0.3), 0, 0.4, 0.612, '#2a3238'); p.cyl(0.2, 0.792, 0.63, 0.032, 0.03, C.steel, Math.PI / 2);
+  if (p.rnd() < 0.6) { const c = ['#c9b48a', '#8aa0b0'][Math.floor(p.rnd() * 2)]; p.shade(0, 0.88, 0.3, 0.2, 0.16, 0.22, c); p.shade(0, 0.89, 0.3, 0.19, 0.15, 0.21, c, true); p.form(() => Q.pillow(0.25, 0.25, 0.09, 4, 4), 0, 1.02, 0.3, SHEET, 0.6); } // a laundry basket on top
 } };
 const stove = { w: 0.65, d: 0.65, h: 0.95, build(p) {
-  p.box(0, 0, 0.32, 0.6, 0.9, 0.6, C.cream, true); p.box(0, 0.9, 0.32, 0.6, 0.02, 0.6, C.black);
+  p.solid(0, 0, 0.32, 0.6, 0.9, 0.6, C.cream); p.box(0, 0, 0.3, 0.56, 0.07, 0.52, C.black); p.soft(0, 0.06, 0.315, 0.6, 0.84, 0.59, C.cream, 0.015); p.soft(0, 0.9, 0.32, 0.61, 0.022, 0.61, C.black, 0.009); p.box(0, 0.92, 0.025, 0.6, 0.08, 0.03, C.cream);
   for (const i of [-1, 1]) for (const j of [-1, 1]) p.cyl(i * 0.14, 0.915, 0.32 + j * 0.13, 0.08, 0.02, '#333');
-  p.box(0, 0.15, 0.625, 0.5, 0.5, 0.01, '#3a3a38'); p.box(0, 0.25, 0.632, 0.36, 0.26, 0.005, '#1a1a18'); p.box(0, 0.68, 0.64, 0.42, 0.02, 0.03, C.steel);
-  p.cyl(0.14, 0.93, 0.45, 0.1, 0.14, C.steel); p.cyl(-0.14, 0.93, 0.2, 0.13, 0.05, C.black); // a pot and a pan
+  p.soft(0, 0.2, 0.615, 0.55, 0.5, 0.03, '#3a3a38', 0.01); p.box(0, 0.27, 0.632, 0.4, 0.27, 0.005, '#161614'); p.soft(0, 0.63, 0.66, 0.44, 0.022, 0.022, C.steel, 0.008); for (const s of [-0.2, 0.2]) p.box(s, 0.632, 0.642, 0.02, 0.018, 0.03, C.steel); p.soft(0, 0.085, 0.615, 0.55, 0.1, 0.022, C.cream, 0.008);
+  for (let i = 0; i < 5; i++) p.cyl(-0.2 + i * 0.1, 0.79, 0.622, 0.02, 0.03, C.black, Math.PI / 2);
+  p.cyl(0.14, 0.935, 0.45, 0.1, 0.12, C.steel); p.cyl(0.14, 1.055, 0.45, 0.104, 0.01, C.steel); p.cyl(0.14, 1.06, 0.45, 0.014, 0.03, C.black); for (const s of [-1, 1]) p.box(0.14 + s * 0.115, 1.0, 0.45, 0.04, 0.015, 0.06, C.black); p.shade(-0.14, 0.935, 0.2, 0.135, 0.1, 0.045, C.black); p.cyl(-0.14, 0.935, 0.2, 0.1, 0.008, C.black); p.box(-0.14, 0.965, 0.4, 0.03, 0.016, 0.2, C.black); // a pot and a pan
 } };
 const ammoStack = { w: 0.95, d: 0.62, h: 0.75, build(p) {
   for (let i = 0; i < 6; i++) { const a = -0.3 + (i % 3) * 0.3, y = i < 3 ? 0 : 0.2, b = 0.3; if (i >= 3 && p.rnd() < 0.3) continue; p.box(a, y, b, 0.28, 0.19, 0.48, C.olive, i < 3, 0.4); p.box(a, y + 0.19, b, 0.12, 0.015, 0.04, C.oliveDark); p.box(a, y + 0.08, b + 0.245, 0.15, 0.05, 0.005, '#c9b96a'); }
 } };
-function jerry(p, a, b, c) { p.box(a, 0, b, 0.17, 0.45, 0.34, c); p.box(a, 0.45, b - 0.05, 0.12, 0.04, 0.16, c); p.box(a, 0.45, b + 0.11, 0.05, 0.06, 0.05, C.black); }
+function jerry(p, a, b, c) { p.soft(a, 0, b, 0.165, 0.43, 0.34, c, 0.03); for (const s of [-1, 1]) for (const e of [-1, 1]) p.form(() => new THREE.BoxGeometry(0.008, 0.34, 0.02).rotateX(e * 0.68), a + s * 0.083, 0.2, b, c); for (const s of [-0.05, 0, 0.05]) { p.soft(a + s, 0.47, b - 0.04, 0.018, 0.018, 0.17, c, 0.006); p.box(a + s, 0.42, b - 0.115, 0.016, 0.06, 0.016, c); p.box(a + s, 0.42, b + 0.035, 0.016, 0.06, 0.016, c); } p.cyl(a, 0.42, b + 0.12, 0.03, 0.06, C.black); }
 const jerrycans = { w: 0.75, d: 0.45, h: 0.5, build(p) { for (let i = 0; i < 3; i++) jerry(p, -0.22 + i * 0.22, 0.22, [C.olive, C.oliveDark, C.red][Math.floor(p.rnd() * 3)]); p.box(0, 0, 0.22, 0.7, 0.45, 0.36, C.olive, true, 0, 0, true); } };
-const generator = { w: 1.05, d: 0.75, h: 0.85, build(p) {
-  p.box(0, 0.08, 0.37, 0.95, 0.06, 0.65, C.steelDark, true, 0.85); for (const i of [-1, 1]) for (const j of [0.06, 0.68]) p.box(i * 0.46, 0.08, j, 0.04, 0.75, 0.04, C.steelDark);
-  p.box(-0.15, 0.14, 0.37, 0.5, 0.42, 0.5, '#c9a227'); p.box(0.3, 0.14, 0.37, 0.3, 0.35, 0.45, '#3a3a38'); p.box(0, 0.6, 0.37, 0.8, 0.2, 0.5, '#c9a227');
-  p.cyl(-0.1, 0.8, 0.37, 0.05, 0.05, C.black); for (const i of [-1, 1]) p.cyl(i * 0.4, 0, 0.37, 0.09, 0.06, C.black, Math.PI / 2);
+const generator = { w: 1.05, d: 0.75, h: 0.85, build(p) { // a portable set in its tube frame: tank on top, engine with its starter cord, alternator, panel
+  const Y = '#c9a227', K = '#3a3a38', tube = (pts) => p.form(() => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((q) => new THREE.Vector3(...q)), false, 'catmullrom', 0.12), 14, 0.018, 6), 0, 0, 0.37, C.steelDark); p.solid(0, 0.08, 0.37, 0.95, 0.06, 0.65, C.steelDark, 0.85);
+  for (const s of [-1, 1]) { tube([[-0.46, 0.14, s * 0.3], [-0.46, 0.76, s * 0.3], [-0.4, 0.82, s * 0.3], [0.4, 0.82, s * 0.3], [0.46, 0.76, s * 0.3], [0.46, 0.14, s * 0.3], [0.4, 0.1, s * 0.3], [-0.4, 0.1, s * 0.3], [-0.46, 0.14, s * 0.3]]); for (const y of [0.1, 0.72]) p.box(s * 0.46, y, 0.37, 0.03, 0.03, 0.6, C.steelDark); p.form(() => Q.tyre(0.11, 0.07, 14).rotateZ(Math.PI / 2), 0.34 + 0.035, 0.11, 0.37 + s * 0.38, C.black, Math.PI / 2); } p.box(0, 0.1, 0.37, 0.9, 0.025, 0.56, C.steelDark);
+  p.soft(0, 0.6, 0.37, 0.82, 0.19, 0.54, Y, 0.07); p.cyl(-0.12, 0.78, 0.37, 0.05, 0.035, C.black); p.cyl(0.2, 0.785, 0.37, 0.026, 0.012, C.white); p.soft(-0.2, 0.13, 0.37, 0.4, 0.3, 0.4, K, 0.04); for (let i = 0; i < 5; i++) p.soft(-0.2, 0.42 + i * 0.03, 0.34, 0.26, 0.012, 0.26, C.steel, 0.005); p.cyl(-0.2, 0.3, 0.585, 0.13, 0.05, Y, Math.PI / 2); p.cyl(-0.2, 0.3, 0.615, 0.06, 0.02, C.black, Math.PI / 2); p.box(-0.2, 0.425, 0.61, 0.07, 0.022, 0.025, C.black);
+  p.form(() => new THREE.CylinderGeometry(0.15, 0.15, 0.34, 16).rotateZ(Math.PI / 2), 0.18, 0.31, 0.35, C.steel); p.form(() => new THREE.CylinderGeometry(0.158, 0.158, 0.05, 16).rotateZ(Math.PI / 2), 0.35, 0.31, 0.35, K); p.soft(0.23, 0.32, 0.62, 0.36, 0.24, 0.07, K, 0.015); for (const a of [0.14, 0.27]) p.cyl(a, 0.4, 0.66, 0.035, 0.02, C.black, Math.PI / 2); p.cyl(0.36, 0.48, 0.66, 0.018, 0.015, C.red, Math.PI / 2); p.form(() => new THREE.CylinderGeometry(0.055, 0.055, 0.34, 12).rotateZ(Math.PI / 2), -0.18, 0.5, 0.14, C.steelDark);
 } };
 const coatStand = { w: 0.55, d: 0.55, h: 1.85, tall: true, build(p) {
-  p.cyl(0, 0, 0.27, 0.2, 0.03, C.woodDark); p.cyl(0, 0, 0.27, 0.025, 1.8, C.woodDark);
-  p.box(0, 1.1, 0.33, 0.38, 0.62, 0.14, ['#4a5238', '#2f3a4a', '#6a5a4a'][Math.floor(p.rnd() * 3)]); // a coat hung on it
-  if (p.rnd() < 0.5) p.ball(0.1, 1.78, 0.27, 0.1, C.olive, 0.5);
+  p.cyl(0, 0, 0.27, 0.19, 0.03, C.woodDark); p.cyl(0, 0.03, 0.27, 0.022, 1.74, C.woodDark); p.ball(0, 1.76, 0.27, 0.035, C.woodDark); for (let i = 0; i < 4; i++) p.form(() => new THREE.CylinderGeometry(0.009, 0.011, 0.17, 5).translate(0, 0.085, 0).rotateX(0.95), 0, 1.58, 0.27, C.woodDark, i * Math.PI / 2);
+  p.form(() => Q.coat(0.95, 0.38), 0, 0.68, 0.3, COATS[Math.floor(p.rnd() * 3)]); // a coat hung on it
+  if (p.rnd() < 0.5) { p.ball(-0.02, 1.76, 0.27, 0.1, C.olive, 0.6); p.cyl(-0.02, 1.765, 0.28, 0.135, 0.012, C.olive); }
 } };
 const printerTable = { w: 0.9, d: 0.65, h: 1.1, build(p) {
   p.box(0, 0.68, 0.32, 0.85, 0.04, 0.6, C.deskTop, true, 0.72); for (const i of [-1, 1]) p.box(i * 0.4, 0, 0.32, 0.04, 0.68, 0.56, C.desk);
@@ -501,11 +511,12 @@ const printerTable = { w: 0.9, d: 0.65, h: 1.1, build(p) {
   p.box(0, 0.2, 0.32, 0.5, 0.25, 0.35, C.paper); // reams of paper
 } };
 const trough = { w: 1.7, d: 0.65, h: 0.55, build(p) {
-  p.box(0, 0, 0.32, 1.6, 0.5, 0.55, C.woodDark, true); p.box(0, 0.38, 0.32, 1.45, 0.15, 0.4, C.hay);
+  p.box(0, 0, 0.32, 1.6, 0.5, 0.55, C.woodDark, true); p.form(() => Q.pillow(1.5, 0.46, 0.14), 0, 0.46, 0.32, C.hay);
 } };
 const wheelbarrow = { w: 0.75, d: 1.4, h: 0.75, build(p) {
-  p.box(0, 0.35, 0.75, 0.62, 0.3, 0.7, '#5d6446', false, 0, 0.08); p.cyl(0, 0.2, 1.2, 0.2, 0.06, C.black, Math.PI / 2);
-  for (const s of [-1, 1]) { p.box(s * 0.25, 0.42, 0.25, 0.04, 0.04, 0.8, C.wood); p.box(s * 0.25, 0, 0.55, 0.03, 0.4, 0.03, C.steelDark); }
+  for (const inside of [false, true]) p.form(() => { const g = new THREE.CylinderGeometry(0.47, 0.32, 0.27, 4, 1, true).rotateY(Math.PI / 4).scale(0.9, 1, 1.12).translate(0, 0.135, 0).toNonIndexed(); if (inside) { const A = g.attributes.position.array; for (let i = 0; i < A.length; i += 9) for (let k = 0; k < 3; k++) { const t = A[i + k]; A[i + k] = A[i + 3 + k]; A[i + 3 + k] = t; } } g.computeVertexNormals(); return g; }, 0, 0.36, 0.72, '#5d6446', 0, 0.06); p.box(0, 0.36, 0.72, 0.4, 0.012, 0.5, '#5d6446', false, 0, 0.06);
+  p.form(() => new THREE.TorusGeometry(0.155, 0.045, 6, 16).rotateY(Math.PI / 2), 0, 0.2, 1.2, C.black); p.form(() => new THREE.CylinderGeometry(0.11, 0.11, 0.03, 12).rotateZ(Math.PI / 2), 0, 0.2, 1.2, C.steel);
+  for (const s of [-1, 1]) { p.box(s * 0.2, 0.32, 0.68, 0.035, 0.035, 1.3, C.wood, false, 0, 0.1); p.box(s * 0.25, 0, 0.5, 0.025, 0.36, 0.025, C.steelDark); p.soft(s * 0.2, 0.37, 0.1, 0.045, 0.045, 0.14, C.black, 0.015, 0.1); } p.box(0, 0.02, 0.5, 0.5, 0.025, 0.025, C.steelDark);
 } };
 
 // ---- on the walls (decor: drawn on the wall face, from y0 up; nothing taller than y0 may stand in front) ----
@@ -560,26 +571,26 @@ const coatHooks = { w: 1.0, h: 0.9, y0: 0.95, decor: true, build(p) {
   p.box(0, 0.75, 0.02, 0.95, 0.08, 0.03, C.woodDark);
   for (let i = 0; i < 4; i++) {
     const a = -0.36 + i * 0.24; p.box(a, 0.78, 0.06, 0.02, 0.02, 0.06, C.steel);
-    const r = p.rnd(); if (r < 0.45) p.box(a, 0.05, 0.08 + i * 0.006, 0.3, 0.72, 0.1, ['#4a5238', '#2f3a4a', '#6a5a4a', '#5d6446'][i]); else if (r < 0.7) p.box(a, 0.45, 0.07, 0.24, 0.35, 0.1, C.olive); // a coat, a bag
+    const r = p.rnd(); if (r < 0.45) p.form(() => Q.coat(0.84 - (i % 2) * 0.08, 0.27), a, -0.04 + (i % 2) * 0.08, 0.012 + i * 0.004, COATS[i]); else if (r < 0.7) { p.soft(a, 0.32, 0.085, 0.24, 0.3, 0.12, BAGS[0], 0.035); p.box(a, 0.6, 0.06, 0.03, 0.2, 0.01, BAGS[1]); p.soft(a, 0.47, 0.14, 0.23, 0.14, 0.03, BAGS[1], 0.012); } // a coat, a bag
   }
 } };
 
 // ---- on the floor: small things, along the walls in whatever gaps are left (no collision) ----
 const clutter = {
-  duffel: { w: 0.85, d: 0.42, build(p) { p.box(0, 0, 0.21, 0.8, 0.3, 0.36, [C.olive, C.oliveDark, '#3a3a38'][Math.floor(p.rnd() * 3)]); p.box(0, 0.3, 0.21, 0.35, 0.03, 0.06, C.black); } },
-  boots: { w: 0.4, d: 0.36, build(p) { for (const s of [-1, 1]) { p.box(s * 0.08, 0, 0.18, 0.11, 0.08, 0.3, '#2a221c'); p.box(s * 0.08, 0.08, 0.12, 0.11, 0.16, 0.12, '#2a221c'); } } },
-  bin: { w: 0.4, d: 0.4, build(p) { p.cyl(0, 0, 0.2, 0.15, 0.4, ['#4a4a48', '#3e5a78', '#5d6446'][Math.floor(p.rnd() * 3)]); if (p.rnd() < 0.6) p.box(0.02, 0.38, 0.2, 0.12, 0.06, 0.1, C.paper); } },
-  boxes: { w: 0.7, d: 0.6, build(p) { const n = 1 + Math.floor(p.rnd() * 3); for (let i = 0; i < n; i++) { const s = 0.5 - i * 0.07; p.box((p.rnd() - 0.5) * 0.08, [0, 0.4, 0.74][i], 0.3, s, 0.4 - i * 0.06, s * 0.9, ['#a99c7c', '#b8ab88', '#8d7350'][i]); } } },
-  bottles: { w: 0.35, d: 0.3, build(p) { for (let i = 0; i < 3; i++) { const c = ['#3a6a3a', '#6a4a2a', '#c9c5b6'][Math.floor(p.rnd() * 3)]; p.cyl(-0.1 + i * 0.1, 0, 0.15, 0.035, 0.22, c); p.cyl(-0.1 + i * 0.1, 0.22, 0.15, 0.013, 0.07, c); } } },
-  extinguisher: { w: 0.3, d: 0.25, build(p) { p.cyl(0, 0, 0.12, 0.08, 0.48, '#b8261e'); p.box(0, 0.48, 0.12, 0.06, 0.08, 0.06, C.black); p.box(0, 0.5, 0.17, 0.02, 0.02, 0.1, C.black); } },
+  duffel: { w: 0.85, d: 0.42, build(p) { const c = BAGS[Math.floor(p.rnd() * 3)]; p.form(() => Q.along([[-0.4, 0.1, 0.11, -0.16], [-0.38, 0.15, 0.16, -0.155], [-0.15, 0.155, 0.175, -0.15], [0.15, 0.152, 0.17, -0.15], [0.38, 0.15, 0.16, -0.155], [0.4, 0.1, 0.11, -0.16]], 12), 0, 0, 0.21, c); for (const s of [-0.2, 0.2]) p.form(() => new THREE.TorusGeometry(0.166, 0.01, 4, 14, Math.PI).scale(1.06, 0.98, 2).rotateY(Math.PI / 2), s, 0.15, 0.21, C.black); p.box(0, 0.302, 0.21, 0.5, 0.008, 0.016, C.black); } },
+  boots: { w: 0.4, d: 0.36, build(p) { for (const s of [-1, 1]) { p.form(() => Q.boot()[0], s * 0.08, 0, 0.18, HIDE, s * 0.12); p.form(() => Q.boot()[1], s * 0.08, 0, 0.18, SOLE, s * 0.12); } } },
+  bin: { w: 0.4, d: 0.4, build(p) { const c = ['#4a4a48', '#3e5a78', '#5d6446'][Math.floor(p.rnd() * 3)]; p.shade(0, 0, 0.2, 0.15, 0.115, 0.38, c); p.shade(0, 0.01, 0.2, 0.145, 0.11, 0.37, c, true); p.cyl(0, 0, 0.2, 0.112, 0.014, c); p.form(() => new THREE.TorusGeometry(0.15, 0.008, 4, 14).rotateX(Math.PI / 2), 0, 0.38, 0.2, c); if (p.rnd() < 0.6) { p.ball(0.03, 0.26, 0.2, 0.075, C.paper); p.ball(-0.05, 0.23, 0.17, 0.065, C.white); } } },
+  boxes: { w: 0.7, d: 0.6, build(p) { const n = 1 + Math.floor(p.rnd() * 3); for (let i = 0; i < n; i++) { const s = 0.5 - i * 0.07, a = (p.rnd() - 0.5) * 0.08, y = [0, 0.4, 0.74][i], h = 0.4 - i * 0.06, c = ['#a99c7c', '#b8ab88', '#8d7350'][i]; p.soft(a, y, 0.3, s, h, s * 0.9, c, 0.008); p.box(a, y + h - 0.07, 0.3, 0.05, 0.072, s * 0.9 + 0.006, '#cdbb8c'); p.box(a + s * 0.24, y + 0.06, 0.3 + s * 0.45 + 0.001, s * 0.3, 0.07, 0.004, C.paper); } } }, // (taped shut, a label on each)
+  bottles: { w: 0.35, d: 0.3, build(p) { for (let i = 0; i < 3; i++) { const c = ['#3a6a3a', '#6a4a2a', '#c9c5b6'][Math.floor(p.rnd() * 3)]; p.form(() => new THREE.LatheGeometry([[0, 0], [0.034, 0], [0.036, 0.15], [0.033, 0.18], [0.014, 0.225], [0.013, 0.285], [0, 0.285]].map((q) => new THREE.Vector2(...q)), 10), -0.1 + i * 0.1, 0, 0.15 + (i % 2) * 0.03, c); } } },
+  extinguisher: { w: 0.3, d: 0.25, build(p) { const c = '#b8261e'; p.cyl(0, 0, 0.12, 0.08, 0.4, c); p.form(() => new THREE.SphereGeometry(0.08, 16, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.8, 1), 0, 0.4, 0.12, c); p.cyl(0, 0.45, 0.12, 0.022, 0.05, C.steel); p.box(0, 0.5, 0.15, 0.02, 0.014, 0.12, C.black); p.box(0, 0.525, 0.15, 0.02, 0.012, 0.13, C.black, false, 0, -0.12); p.box(0, 0.2, 0.2, 0.09, 0.12, 0.004, C.paper); p.form(() => new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0, 0.48, 0], [0.07, 0.48, 0.01], [0.1, 0.38, 0.02], [0.092, 0.12, 0.02]].map((q) => new THREE.Vector3(...q))), 8, 0.01, 5), 0, 0, 0.12, C.black); } },
   jerry: { w: 0.3, d: 0.42, build(p) { jerry(p, 0, 0.2, [C.olive, C.red][Math.floor(p.rnd() * 2)]); } },
-  ammoCan: { w: 0.45, d: 0.3, build(p) { p.box(0, 0, 0.15, 0.3, 0.19, 0.18, C.olive); p.box(0, 0.19, 0.15, 0.12, 0.015, 0.04, C.oliveDark); } },
-  backpack: { w: 0.45, d: 0.35, build(p) { p.box(0, 0, 0.16, 0.36, 0.5, 0.25, [C.olive, '#6b5a4a', '#3e5a78'][Math.floor(p.rnd() * 3)]); p.box(0, 0.1, 0.3, 0.28, 0.22, 0.06, C.oliveDark); } },
-  helmet: { w: 0.35, d: 0.35, build(p) { p.ball(0, 0, 0.17, 0.14, '#5d6446', 0.75); } },
-  bucket: { w: 0.4, d: 0.35, build(p) { p.cyl(0, 0, 0.17, 0.14, 0.3, ['#8a8a84', '#3e5a78', '#c4692a'][Math.floor(p.rnd() * 3)]); p.cyl(0.15, 0, 0.12, 0.015, 1.2, C.wood); } },
-  shoes: { w: 0.35, d: 0.32, build(p) { for (const s of [-1, 1]) p.box(s * 0.07, 0, 0.16, 0.1, 0.09, 0.27, ['#3a2a1c', '#6a6a6a', '#8e2f28'][Math.floor(p.rnd() * 3)]); } },
+  ammoCan: { w: 0.45, d: 0.3, build(p) { p.soft(0, 0, 0.15, 0.29, 0.16, 0.16, C.olive, 0.01); p.soft(0, 0.155, 0.15, 0.3, 0.035, 0.175, C.olive, 0.01); p.box(0, 0.19, 0.15, 0.12, 0.015, 0.03, C.oliveDark); p.box(0.155, 0.08, 0.15, 0.012, 0.1, 0.06, C.oliveDark); p.box(0, 0.06, 0.232, 0.16, 0.045, 0.004, '#c9b96a'); } },
+  backpack: { w: 0.45, d: 0.35, build(p) { const c = [BAGS[0], BAGS[3], BAGS[4]][Math.floor(p.rnd() * 3)]; p.soft(0, 0, 0.16, 0.34, 0.46, 0.22, c, 0.06); p.soft(0, 0.38, 0.17, 0.35, 0.12, 0.25, c, 0.05); p.soft(0, 0.05, 0.29, 0.26, 0.22, 0.09, c, 0.035); for (const s of [-1, 1]) { p.soft(s * 0.19, 0.06, 0.16, 0.07, 0.2, 0.15, c, 0.03); p.box(s * 0.09, 0.26, 0.286, 0.022, 0.2, 0.01, C.black); } p.form(() => new THREE.TorusGeometry(0.04, 0.008, 4, 8, Math.PI), 0, 0.49, 0.1, C.black); } },
+  helmet: { w: 0.35, d: 0.35, build(p) { p.form(() => Q.rings([[0, 0.118, 0.145, 0, 0], [0.012, 0.126, 0.153, 0, 0], [0.07, 0.124, 0.15, 0, -0.002], [0.125, 0.1, 0.122, 0, -0.005], [0.158, 0.052, 0.066, 0, -0.008], [0.166, 0.01, 0.012, 0, -0.008]], 14), 0, 0, 0.17, '#5d6446', 0.4); p.form(() => Q.soft(0.055, 0.045, 0.02, 0.008), 0.062, 0.07, 0.31, C.black, 0.4); for (const e of [-1, 1]) p.form(() => Q.soft(0.016, 0.022, 0.11, 0.006).translate(e * 0.126, 0.03, 0), 0, 0, 0.17, C.black, 0.4); } },
+  bucket: { w: 0.4, d: 0.35, build(p) { const c = ['#8a8a84', '#3e5a78', '#c4692a'][Math.floor(p.rnd() * 3)]; p.shade(0, 0, 0.17, 0.14, 0.105, 0.28, c); p.shade(0, 0.01, 0.17, 0.136, 0.1, 0.27, c, true); p.cyl(0, 0, 0.17, 0.103, 0.012, c); p.form(() => new THREE.TorusGeometry(0.14, 0.007, 4, 14).rotateX(Math.PI / 2), 0, 0.28, 0.17, c); p.form(() => new THREE.TorusGeometry(0.14, 0.004, 3, 10, Math.PI).rotateX(1.25), 0, 0.27, 0.17, C.steelDark); p.form(() => new THREE.CylinderGeometry(0.013, 0.013, 1.25, 6).translate(0, 0.625, 0), 0.03, 0.02, 0.2, C.wood, 0, -0.13); } }, // (a mop's handle standing in it, leaning on the wall)
+  shoes: { w: 0.35, d: 0.32, build(p) { for (const s of [-1, 1]) { const c = ['#3a2a1c', '#6a6a6a', '#8e2f28'][Math.floor(p.rnd() * 3)]; p.form(() => Q.boot(0.12)[0], s * 0.07, 0, 0.16, c, s * 0.1); p.form(() => Q.boot(0.12)[1], s * 0.07, 0, 0.16, SOLE, s * 0.1); } } },
   papers: { w: 0.5, d: 0.45, build(p) { for (let i = 0; i < 3; i++) p.box((p.rnd() - 0.5) * 0.2, i * 0.006, 0.2 + (p.rnd() - 0.5) * 0.15, 0.22, 0.006, 0.3, i % 2 ? C.paper : C.white); } },
-  sack: { w: 0.5, d: 0.4, build(p) { p.box(0, 0, 0.2, 0.42, 0.55, 0.32, '#c8b88e'); p.box(0, 0.55, 0.2, 0.2, 0.08, 0.14, '#b8a87e'); } },
+  sack: { w: 0.5, d: 0.4, build(p) { p.form(() => Q.sack(0.62, 0.21), 0, 0, 0.2, BURLAP); p.cyl(0, 0.525, 0.2, 0.066, 0.022, '#6d5c34'); } },
 };
 const L = (...names) => names.map((n) => clutter[n]);
 
@@ -700,7 +711,9 @@ const gearRail = { w: 1.7, d: 0.5, h: 2.05, tall: true, build(p) { // a bench un
 } };
 const changeBench = { w: 1.9, d: 0.5, h: 0.46, centre: true, build(p) { p.box(0, 0.42, 0, 1.8, 0.04, 0.36, C.woodLight, true, 0.46); for (const s of [-0.7, 0.7]) p.box(s, 0, 0, 0.05, 0.42, 0.32, C.steelDark); hat(p, -0.5, 0.465, 0.02, HATS[0]); p.box(0.45, 0.46, 0, 0.34, 0.07, 0.28, VEST[2]); } };
 const basins = { w: 1.5, d: 0.5, h: 1.0, build(p) { p.box(0, 0.62, 0.24, 1.45, 0.2, 0.42, C.steel, true, 0.84); p.box(0, 0.822, 0.26, 1.35, 0.004, 0.32, C.steelDark); for (const s of [-0.68, 0.68]) p.box(s, 0, 0.24, 0.05, 0.62, 0.36, C.steelDark); p.box(0, 0.98, 0.03, 1.4, 0.03, 0.03, C.steel); for (const a of [-0.45, 0, 0.45]) { p.box(a, 0.94, 0.08, 0.03, 0.03, 0.12, C.steel); p.box(a, 0.9, 0.13, 0.025, 0.05, 0.025, C.steel); } p.box(0.62, 0.84, 0.2, 0.08, 0.04, 0.05, '#c9b98a'); } };
-const KITS = {
+// (every kind of piece and room by name, so that a model can be looked at by itself: tools/rig/view)
+export const PIECES = { bed, sofa, armchair, wardrobe, dresser, kitchen, fridge, stove, washer, bookshelf, dining, coffeeTable, homeDesk, tvStand, shelfUnit, coatStand, coatHooks, bunk, cot, rifleRack, tyres, jerrycans, hayBales, sacks, trough, wheelbarrow, messTable, meeting, toolChest, generator, lockers, crateStack, workbench, footlocker, kitCrates, drums, ...clutter };
+export const KITS = {
   pitoffice: { fixed: [[planTable, -3.35, 0.75, 0]], wall: [pitBoard, desk(SCR.map), filing, desk(SCR.graphs), radioDesk, filing, desk(SCR.mail, { laptop: true }), printerTable, cooler, board('map'), shelfUnit, coatStand, gunSafe, armchair], centre: [], decor: [clock, calendar, noticeBoard, acUnit, firstAid, wallShelf, poster], clutter: L('bin', 'boxes', 'boots', 'extinguisher', 'papers', 'helmet', 'boxes', 'bottles', 'backpack') },
   changing: { wall: [gearRail, gearRail, lockers, basins, gearRail, lockers, gearRail, lockers, desk(SCR.stock), rack, washer, cooler, crateStack, shelfUnit], centre: [changeBench, changeBench, changeBench], decor: [clock, noticeBoard, firstAid, poster, acUnit, calendar], clutter: L('boots', 'bucket', 'boots', 'duffel', 'bin', 'boots', 'extinguisher', 'sack', 'backpack') },
   labgear: { fixed: [[diveRack, 0, 0.02, 0], [diveRack, 0, -0.02, Math.PI]], wall: [diveRack, suitRack, lockers, diveRack, bottles, workbench, diveRack, lockers, suitRack, drums, footlocker, bottles], centre: [], decor: [clock, noticeBoard, firstAid, acUnit], clutter: L('duffel', 'boots', 'bucket', 'boxes', 'jerry', 'extinguisher') },
@@ -838,7 +851,11 @@ export class Interiors {
       const p = {
         rnd,
         // a round thing (sy squashes it): a helmet
-        ball: (a, y, b, r, color, sy = 1) => { const [x, z] = toRoom(F, a, b); W.fmesh(f, new THREE.SphereGeometry(r, r > 0.06 && sy < 0.3 ? 22 : 7, 5).scale(1, sy, 1), x, FY + y + yoff + r * sy * 0.5, z, mat(color), 0, F.phi, 0); },
+        ball: (a, y, b, r, color, sy = 1) => { const [x, z] = toRoom(F, a, b); W.fmesh(f, new THREE.SphereGeometry(r, r > 0.06 && sy < 0.3 ? 22 : r > 0.1 ? 12 : 8, r > 0.1 ? 7 : 5).scale(1, sy, 1), x, FY + y + yoff + r * sy * 0.5, z, mat(color), 0, F.phi, 0); },
+        // rounded things (softgoods.js). soft: a box with its edges off; form: any shape standing on y; solid: what is bumped into, by itself (colH: from the floor up to that)
+        soft: (a, y, b, wa, h, wb, color, r = 0.03, rx = 0, rz = 0) => { y += yoff; const [x, z] = toRoom(F, a, b), ax = F.ux !== 0; if (Math.max(wa, wb) > 0.12 && y < H - 0.7) occlude(x, z, (ax ? wa : wb) / 2, (ax ? wb : wa) / 2, y, y + h); W.fmesh(f, W.isle ? null : Q.soft(wa, h, wb, r), x, FY + y, z, mat(color), rx, F.phi, rz); },
+        form: (make, a, y, b, color, ry = 0, rx = 0, rz = 0) => { const [x, z] = toRoom(F, a, b); if (W.isle) { W.fmesh(f, null, x, 0, z, mat(color)); return; } for (const g of [make()].flat()) W.fmesh(f, g, x, FY + y + yoff, z, mat(color), rx, F.phi + ry, rz); },
+        solid: (a, y, b, wa, h, wb, color, colH = 0) => { const [x, z] = toRoom(F, a, b), ax = F.ux !== 0; W.fsolid(f, x, FY + (colH ? 0 : y + yoff), z, ax ? wa : wb, colH || h, ax ? wb : wa, mat(color)); },
         glow: (a, y, b, wa, h, wb) => { const [x, z] = toRoom(F, a, b), alongX = F.ux !== 0; W.fbox(f, x, FY + y + yoff, z, alongX ? wa : wb, h, alongX ? wb : wa, GLOW, false); },
         shade: (a, y, b, r0, r1, h, color, inside = false) => { const [x, z] = toRoom(F, a, b), g = new THREE.CylinderGeometry(r0, r1, h, r0 < 0.095 ? 22 : 10, 1, true).translate(0, h / 2, 0); if (inside) { const n = g.attributes.normal, i = g.index; for (let k = 0; k < n.array.length; k++) n.array[k] *= -1; for (let k = 0; k < i.count; k += 3) { const t = i.getX(k); i.setX(k, i.getX(k + 1)); i.setX(k + 1, t); } } W.fmesh(f, g, x, FY + y + yoff, z, mat(color), 0, 0, 0); },
         box: (a, y, b, wa, h, wb, color, collide = false, colH = 0, tiltX = 0, hidden = false) => {
@@ -859,7 +876,7 @@ export class Interiors {
         cyl: (a, y, b, r, h, color, rx = 0) => {
           y += yoff;
           const [x, z] = toRoom(F, a, b); if (r > 0.1 && y < H - 0.9) occlude(x, z, r * 0.88, r * 0.88, y, y + (rx ? r : h));
-          W.fmesh(f, new THREE.CylinderGeometry(r, r, h, r > 0.03 && r < 0.09 ? 18 : 10).translate(0, rx ? 0 : h / 2, 0), x, FY + y, z, mat(color), rx, F.phi, 0);
+          W.fmesh(f, new THREE.CylinderGeometry(r, r, h, r < 0.03 ? 7 : r < 0.09 ? 12 : 16).translate(0, rx ? 0 : h / 2, 0), x, FY + y, z, mat(color), rx, F.phi, 0);
         },
         screen: (a, y, b, sw, sh, tile, tilt = 0, back = false) => {
           y += yoff;

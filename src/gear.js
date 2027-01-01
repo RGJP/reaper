@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { dress } from './surface.js';
 import { chamfer } from './body.js';
 import * as P from './props.js';
+import { soft, rings } from './softgoods.js';
 
 const lambert = (color, scan = 'rubber') => dress(new THREE.MeshLambertMaterial({ color }), scan, { tile: 0.25 });
 const box = (g, w, h, d, x, y, z, mat) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
@@ -102,14 +103,17 @@ function mapTexture() {
   return screenTex;
 }
 // Wire cutters, jaws up, a hand's length and a half: two forged arms on one bolt, their grips in black rubber. squeeze(k): 0 open, 1 shut
-export function makeCutters() {
+// several shapes of one material as one mesh: [shape, x, y, z, rx, ry, rz]
+const fuse = (mat, list) => new THREE.Mesh(mergeGeometries(list.map(([q, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0]) => { const k = q.index ? q.toNonIndexed() : q.clone(); for (const n of Object.keys(k.attributes)) if (n !== 'position' && n !== 'normal') k.deleteAttribute(n); return k.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1))); })), mat);
+const plateOf = (pts, d, bev = 0) => { const k = new THREE.Shape(); pts.forEach(([x, y], i) => (i ? k.lineTo(x, y) : k.moveTo(x, y))); return new THREE.ExtrudeGeometry(k, { depth: d - bev * 2, bevelEnabled: bev > 0, bevelSize: bev, bevelThickness: bev, bevelOffset: -bev, bevelSegments: 1 }).translate(0, 0, -d / 2 + bev); };
+export function makeCutters() { // forged jaws that meet along the middle, bowed handles in rubber grips with a flared end
   const m = mats(), g = new THREE.Group(), arms = [];
   for (const s of [-1, 1]) {
-    const a = new THREE.Group(); g.add(a); arms.push(a);
-    const bar = (w, h, d, x, y, r, mat) => { const o = box(a, w, h, d, s * x, y, 0, mat); o.rotation.z = s * r; return o; };
-    bar(0.013, 0.05, 0.011, -0.0055, 0.03, 0.2, m.steel); bar(0.017, 0.032, 0.013, 0.003, 0.0, -0.1, m.steel); bar(0.013, 0.09, 0.011, 0.012, -0.055, -0.16, m.steel); bar(0.021, 0.12, 0.019, 0.026, -0.15, -0.08, m.tape); bar(0.026, 0.012, 0.023, 0.031, -0.212, -0.08, m.tape);
+    const a = new THREE.Group(); g.add(a); arms.push(a); const f = (l) => (s > 0 ? l : l.map(([x, y]) => [-x, y]).reverse()), along = (l) => new THREE.CatmullRomCurve3(l.map(([x, y]) => new THREE.Vector3(s * x, y, 0)));
+    a.add(fuse(m.steel, [[plateOf(f([[-0.0004, 0.055], [-0.006, 0.05], [-0.0115, 0.038], [-0.0135, 0.022], [-0.0125, 0.006], [-0.004, -0.014], [0.009, -0.03], [0.015, -0.022], [0.0125, 0.0], [0.006, 0.011], [-0.0004, 0.015]]), 0.011, 0.0018), 0, 0, s * 0.0012], [new THREE.TubeGeometry(along([[0.0085, -0.018], [0.0125, -0.05], [0.0195, -0.088], [0.0235, -0.115]]), 8, 0.0062, 7)]]));
+    a.add(fuse(m.tape, [[new THREE.TubeGeometry(along([[0.0185, -0.088], [0.0235, -0.115], [0.0275, -0.15], [0.03, -0.185], [0.0305, -0.212]]), 8, 0.0102, 9)], [new THREE.CylinderGeometry(0.0125, 0.0108, 0.007, 10), s * 0.0188, -0.09, 0, 0, 0, s * 0.16], [new THREE.SphereGeometry(0.0128, 10, 6).scale(1, 0.62, 1), s * 0.0305, -0.213, 0]]));
   }
-  const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0085, 0.019, 10).rotateX(Math.PI / 2), m.steel); g.add(pin);
+  g.add(fuse(m.steel, [[new THREE.CylinderGeometry(0.0085, 0.0085, 0.0165, 12).rotateX(Math.PI / 2)], [new THREE.CylinderGeometry(0.0058, 0.0058, 0.0205, 6).rotateX(Math.PI / 2)]]));
   return { group: g, squeeze(k) { arms[0].rotation.z = -0.2 * (1 - k); arms[1].rotation.z = 0.2 * (1 - k); } };
 }
 export function makePhone() {
@@ -128,20 +132,21 @@ export function makePhone() {
 // 1 arms out; spin is how far the rotors have turned (they blur into discs once up to speed).
 export function makeDrone() {
   const g = new THREE.Group(), shell = lambert('#2c2f2a'), olive = lambert('#4c5239'), black = lambert('#141514'), glass = lambert('#2a3a48');
-  box(g, 0.09, 0.055, 0.22, 0, 0, 0, shell);
-  box(g, 0.07, 0.02, 0.15, 0, 0.035, 0.01, olive);                 // battery on top
-  box(g, 0.05, 0.012, 0.03, 0, 0.032, -0.085, black);              // antenna bump
-  const gimbal = cyl(g, 0.022, 0.03, 0, -0.035, -0.095, black, 10); gimbal.rotation.x = Math.PI / 2;
-  const lens = cyl(g, 0.012, 0.006, 0, -0.035, -0.112, glass, 8); lens.rotation.x = Math.PI / 2;
+  // a body that narrows towards its nose, the battery let into its back, vents, the camera in its yoke, sensors, feet
+  const hull = [[-0.118, 0.026, 0.014, 0, -0.002, 3], [-0.108, 0.036, 0.021, 0, 0, 3.4], [-0.06, 0.045, 0.027, 0, 0, 4], [0.055, 0.045, 0.0275, 0, 0, 4], [0.1, 0.038, 0.024, 0, 0, 3.6], [0.112, 0.028, 0.016, 0, 0, 3]];
+  g.add(fuse(shell, [[rings(hull, 16).rotateX(Math.PI / 2)], [soft(0.034, 0.008, 0.05, 0.003), 0, 0.027, -0.066], ...[-0.03, 0.03].map((x) => [soft(0.006, 0.022, 0.03, 0.002), x * 0.72, -0.046, -0.094]), ...[-1, 1].map((e) => [soft(0.008, 0.02, 0.014, 0.003), e * 0.03, -0.045, 0.075])]));
+  g.add(fuse(olive, [[soft(0.066, 0.022, 0.135, 0.007), 0, 0.0235, 0.03]]));
+  g.add(fuse(black, [[new THREE.BoxGeometry(0.05, 0.002, 0.004), 0, 0.0465, 0.09], [new THREE.BoxGeometry(0.018, 0.003, 0.008), 0, 0.0465, 0.07], [new THREE.SphereGeometry(0.0185, 12, 9), 0, -0.036, -0.096], [new THREE.CylinderGeometry(0.0115, 0.0135, 0.014, 12), 0, -0.036, -0.113, Math.PI / 2], ...[-1, 1].flatMap((e) => [[new THREE.CylinderGeometry(0.0055, 0.0055, 0.004, 8), e * 0.017, 0.006, -0.117, Math.PI / 2], ...[0, 1, 2, 3].map((i) => [new THREE.BoxGeometry(0.002, 0.016, 0.004), e * 0.0445, 0.002, -0.014 + i * 0.011])]), [new THREE.CylinderGeometry(0.012, 0.012, 0.004, 10), 0, -0.028, 0.02]]));
+  g.add(fuse(glass, [[new THREE.CylinderGeometry(0.0085, 0.0085, 0.003, 12), 0, -0.036, -0.1195, Math.PI / 2], ...[-1, 1].map((e) => [new THREE.CylinderGeometry(0.0035, 0.0035, 0.003, 8), e * 0.017, 0.006, -0.1185, Math.PI / 2])]));
   const navR = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.008, 0.01), new THREE.MeshBasicMaterial({ color: '#ff3020' }));
   const navG = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.008, 0.01), new THREE.MeshBasicMaterial({ color: '#30ff60' }));
   const arms = [], rotors = [], discs = [];
-  const blade = new THREE.BoxGeometry(0.15, 0.003, 0.016), disc = new THREE.CircleGeometry(0.078, 16).rotateX(-Math.PI / 2);
+  const half = plateOf([[0.004, -0.004], [0.022, -0.0085], [0.05, -0.0075], [0.075, -0.003], [0.0765, 0.001], [0.05, 0.0045], [0.02, 0.0055], [0.004, 0.004]], 0.0014).rotateX(-Math.PI / 2 + 0.22), blade = fuse(black, [[half], [half, 0, 0, 0, 0, Math.PI], [new THREE.CylinderGeometry(0.006, 0.0075, 0.007, 10)]]).geometry, disc = new THREE.CircleGeometry(0.078, 16).rotateX(-Math.PI / 2);
   const discMat = new THREE.MeshBasicMaterial({ color: '#202220', transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
   for (const [sx, fz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
     const pivot = new THREE.Group(); pivot.position.set(sx * 0.047, fz < 0 ? 0.008 : -0.008, fz * 0.07); g.add(pivot);
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.014, 0.16), shell); arm.position.z = 0.08; arm.castShadow = true; pivot.add(arm);
-    cyl(pivot, 0.016, 0.022, 0, 0.012, 0.155, black, 8);
+    pivot.add(fuse(shell, [[rings([[0, 0.0105, 0.0085, 0, 0, 3], [0.03, 0.0088, 0.0068, 0, 0, 3], [0.125, 0.0068, 0.0055, 0, 0, 3], [0.148, 0.0115, 0.0065, 0, 0, 2.4], [0.166, 0.0105, 0.006, 0, 0, 2.2]], 10).rotateX(Math.PI / 2)], [new THREE.CylinderGeometry(0.0125, 0.0125, 0.019, 12), 0, 0, 0]]));
+    pivot.add(fuse(black, [[new THREE.CylinderGeometry(0.0142, 0.0152, 0.014, 14), 0, 0.0125, 0.155], [new THREE.CylinderGeometry(0.0032, 0.0032, 0.01, 6), 0, 0.022, 0.155], [new THREE.CylinderGeometry(0.0055, 0.004, 0.022, 8), 0, -0.014, 0.155]]));
     const rotor = new THREE.Group(); rotor.position.set(0, 0.026, 0.155); pivot.add(rotor);
     const b = new THREE.Mesh(blade, black); rotor.add(b);
     const d = new THREE.Mesh(disc, discMat); d.position.copy(rotor.position); d.visible = false; pivot.add(d);
