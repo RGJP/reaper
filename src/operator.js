@@ -1,8 +1,8 @@
-// The soldiers modelled in Blender (scripts/blender): the player and Reaper 2 in Multicam, the enemies in black. Each is one mesh with
+// The soldiers modelled in Blender (scripts/blender): the player and Reaper 2 in Multicam, the enemies in grey under black kit (bakeenemy.py). Each is one mesh with
 // two pictures: his colours with the shade in the creases, and the relief of folds and seams. All.sh there makes the files; here they
 // are put on the game's bones. They stand with their arms a little out as they were modelled, so they have bind matrices of their own.
 import * as THREE from 'three';
-import { BONES, HEAT, NEAR, bendWrists, camoMap, operatorBeret, operatorHands, operatorScuba } from './body.js';
+import { BONES, HEAT, bendWrists, camoMap, operatorBeret, operatorHands, operatorScuba } from './body.js';
 import { fetchRaw, file } from './files.js';
 import { fetchNative, native } from './surface.js';
 import { withLods } from './lod.js';
@@ -28,7 +28,7 @@ async function load(base, name, look) {
   const buf = await new Response(new Response(await fetchRaw(file(base, `surf/${name}.bin`))).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), L = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, L)));
   let o = 4 + L; const take = (T, n) => { const a = new T(buf, o, n); o += a.byteLength; return a; }, lens = take(Float32Array, h.lv * 3), q = take(Uint16Array, h.nv * 4), m = { h, lens, uv: take(Uint16Array, h.nv * 2), nor: take(Int8Array, h.nv * 4), si: take(Uint8Array, h.nv * 4), sw: take(Uint8Array, h.nv * 4), ix: take(Uint16Array, h.ni), lensIx: take(Uint16Array, h.li) };
   m.pos = new Float32Array(h.nv * 3); for (let i = 0; i < h.nv; i++) for (let j = 0; j < 3; j++) m.pos[i * 3 + j] = h.lo[j] + q[i * 4 + j] * h.size / 65535;
-  const [map, normalMap] = await Promise.all([pic(base, look || name, 2048, 6, true), pic(base, name + 'n', 1024, 5, false)]); m.mat = material(map, normalMap, name === 'opb'); men[name] = m;
+  const [map, normalMap] = await Promise.all([pic(base, look || name, 2048, 6, true), pic(base, name + 'n', 1024, 5, false)]); m.mat = material(map, normalMap); men[name] = m;
 }
 // What the player and Reaper 2 wear: one kit, and for each pattern a picture of all of it (scripts/blender/bakecamo.py)
 export const CAMOS = [['multicam', 'MultiCam'], ['tropic', 'MultiCam Tropic'], ['aor2', 'AOR2'], ['aor1', 'AOR1'], ['alpine', 'MultiCam Alpine'], ['ranger', 'Ranger Green']];
@@ -48,13 +48,13 @@ const cloth = async (base, k) => createImageBitmap(new Blob([await fetchRaw(file
 function print(im) { const t = camoMap('multicam'), c = t.image; if (c.width !== 1024) { t.dispose(); c.width = c.height = 1024; } const x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(im, 0, 0, 1024, 1024); t.needsUpdate = true; }
 async function realCamo(base) { print(await cloth(base, worn)); }
 
-function material(map, normalMap, black) {
+function material(map, normalMap) {
   const m = new THREE.MeshLambertMaterial({ map, normalMap });
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uHeat = HEAT; sh.uniforms.uNear = black ? NEAR : { value: 0 }; // (one shader for all of them)
+    sh.uniforms.uHeat = HEAT; // (one shader for all of them)
     // tone: the colour of what has none in the picture (his hands, diving kit; a is 1), or how bare the skin is (a is 0, in r)
     sh.vertexShader = 'attribute vec4 tone; varying vec4 vTone;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vTone = tone;');
-    sh.fragmentShader = 'varying vec4 vTone; uniform float uHeat, uNear; uniform highp mat4 bindMatrix;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, vTone.rgb, vTone.a);\n diffuseColor.rgb *= 1.0 + uNear * 2.6 * (1.0 - vTone.r * (1.0 - vTone.a));')
+    sh.fragmentShader = 'varying vec4 vTone; uniform float uHeat; uniform highp mat4 bindMatrix;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, vTone.rgb, vTone.a);')
       .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n gl_FragColor.rgb = mix(gl_FragColor.rgb, LENS(vec3(mix(mix(0.82, 1.0, vTone.r * (1.0 - vTone.a)), 0.015, bindMatrix[0][3])) * (0.93 + 0.07 * vNormal.z)), uHeat);\n #ifdef USE_FOG\n gl_FragColor.rgb = mix(gl_FragColor.rgb, FOG_COLOR, fogFactor * uHeat);\n #endif');
   };
   return roomLit(m);

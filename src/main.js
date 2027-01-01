@@ -13,7 +13,7 @@ import { glow, glintMat, LIGHT_MATS } from './lamps.js';
 import * as THREE from 'three';
 import { DIRECT, SHINE } from './look.js';
 import { Helicopter } from './heli.js';
-import { HEAT, NEAR, chill } from './body.js';
+import { HEAT, chill } from './body.js';
 import { ISLAND, mulberry32, lerp, clamp, damp, smoothstep } from './util.js';
 import { World, HALF, glassU } from './world.js';
 import { Underwater } from './underwater.js';
@@ -590,7 +590,7 @@ class Game {
     // white-hot, see body.js) stand out against it; the snow weight where the player is sets how far
     if (fresh) { this.thSnow = this.snowHere(); this.darkNow = this.darkHere(); this.nvGain = this.nvWant(); } this.opticLight();
     this.post.look(mode); this.postT = 0;
-    HEAT.value = th ? 1 : 0; NEAR.value = mode === 'nvg' ? 1 : 0; if (this.effects) this.effects.casM.material.color.set(mode === 'nvg' ? '#2e2512' : '#c9a253'); // (brass this close, brightened as the far ground is, came out as white sticks)
+    HEAT.value = th ? 1 : 0; if (this.effects) this.effects.casM.material.color.set(mode === 'nvg' ? '#2e2512' : '#c9a253'); // (brass this close, brightened as the far ground is, came out as white sticks)
     for (const m of LIGHT_MATS) m.visible = !th; this.windowsLit();
     if (this.world.skyUniforms) this.world.skyUniforms.uThermal.value = th ? 1 : 0;
     const el = document.getElementById('nvg'); el.classList.toggle('on', mode !== 'off'); el.classList.toggle('thermal', th);

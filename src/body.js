@@ -85,8 +85,6 @@ const SKIN = 90, LENS = 91;
 const mats = {};
 // 1 while the thermal sight is on: every body renders white-hot
 export const HEAT = { value: 0 };
-// 1 through night glasses: dyed black cloth throws back a good deal of the near infrared they see by, so it is far from black in them
-export const NEAR = { value: 0 };
 // How cold a body has gone, 0 to 1 (main.js: ten seconds from warm to as cold as the ground). All men share one material, so it travels
 // in the one thing each is drawn with of his own: a place in his bind matrix that is otherwise always nought.
 export const chill = (skin, cold) => { skin.bindMatrix.elements[3] = cold; };
