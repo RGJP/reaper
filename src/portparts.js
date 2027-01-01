@@ -96,7 +96,7 @@ export function craneTop(t) {
   // the cab: glass all round between its posts
   const x = -1.5, z = -2.1; P.box(t, Y, 1.35, 0.75, 1.6, x, 1.2, z); P.box(t, S.glass, 1.27, 1.05, 1.52, x, 2.1, z); P.box(t, Y, 1.45, 0.12, 1.75, x, 2.68, z); for (const a of [-1, 1]) for (const b of [-1, 0.1, 1]) P.box(t, Y, 0.08, 1.05, 0.08, x + a * 0.635, 2.1, z + b * 0.76); P.box(t, Y, 0.07, 1.05, 0.07, x, 2.1, z - 0.76); P.box(t, Y, 1.35, 0.05, 1.6, x, 1.95, z); P.box(t, D, 1.5, 0.12, 2.0, x, 0.78, z + 0.1);
   rail(t, [1.7, -2.5], [1.7, 4.5], 0.87); rail(t, [-1.7, 0.4], [-1.7, 4.5], 0.87); rail(t, [-0.7, -2.55], [1.7, -2.55], 0.87);
-  for (const s of [-1, 1]) { P.box(t, Y, 0.26, 6.6, 0.26, s * 0.95, 6.0, 1.4, -0.1); P.box(t, Y, 0.16, 7.0, 0.16, s * 0.95, 5.9, 3.0, 0.38); } for (const y of [5.2, 7.2]) P.box(t, Y, 1.8, 0.14, 0.14, 0, y, 1.4 - (y - 6) * 0.1); P.box(t, Y, 2.2, 0.3, 0.3, 0, 9.2, 1.1); for (const s of [-0.7, 0.7]) P.cyl(t, D, 0.28, 0.28, 0.1, s, 9.35, 1.1, 0, 0, N / 2, 14);
+  for (const s of [-1, 1]) { P.box(t, Y, 0.26, 6.6, 0.26, s * 0.95, 6.0, 1.4, -0.1); P.box(t, Y, 0.18, 6.9, 0.18, s * 0.95, 6.05, 2.6, -0.415); P.box(t, Y, 0.3, 0.4, 0.5, s * 0.95, 2.95, 4.0); } for (const y of [5.2, 7.2]) P.box(t, Y, 1.8, 0.14, 0.14, 0, y, 1.4 - (y - 6) * 0.1); P.box(t, Y, 2.2, 0.3, 0.3, 0, 9.2, 1.1); for (const s of [-0.7, 0.7]) P.cyl(t, D, 0.28, 0.28, 0.1, s, 9.35, 1.1, 0, 0, N / 2, 14);
 }
 // the block and hook at the end of the crane's rope, hanging down from y
 export function hook(t, y, z) {

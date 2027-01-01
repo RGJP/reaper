@@ -9,6 +9,8 @@ import * as P from './props.js';
 import * as K from './portparts.js';
 import * as R from './rigparts.js';
 import { C } from './rigparts.js';
+import * as M from './rigmodels.js';
+import { HELI, buildQuarters } from './quarters.js';
 import { cage as hoops } from './cage.js';
 import { sign } from './outpost.js';
 import { softGlow, LIGHT_MATS } from './lamps.js';
@@ -132,7 +134,7 @@ export function buildRigs(k) {
     for (const e of [-1, 1]) { const o = e * WIDE / 2, T = 2.75; bar(C.brace, a, b, -0.3, o, 0.2, 0.5); bar(C.brace, a + s, b - s, T, o, 0.16, 0.16);
       for (let i = 0; i <= n; i++) { const t = a + i * s, [x, z] = xy(t, o), top = i && i < n ? T : 1.15; P.box(g, C.brace, 0.13, top + 0.3, 0.13, x, top / 2 - 0.15, z); if (i < n) { const f = i % 2 ? [T, 0] : [0, T]; if (i === 0) f[1] = T; const A = xy(t, o), B = xy(t + s, o), y = i === 0 ? [0, T] : i === n - 1 ? [T, 0] : f; R.rod(g, C.brace, 0.055, [A[0], y[0], A[1]], [B[0], y[1], B[1]], 6); } }
       const A = xy(a, o * 0.93), B = xy(b, o * 0.93); K.rail(g, A, B, 0, 1.12, C.rail); const [mx, mz] = xy(m, o); along === 'x' ? solid(mx, mz, l, 1.14, 0.16) : solid(mx, mz, 0.16, 1.14, l); }
-    for (let i = 2; i < n - 1; i += 2) { bar(C.brace, a + i * s - 0.06, a + i * s + 0.06, 2.75, 0, WIDE, 0.12); const [x, z] = xy(a + i * s, 0); P.box(g, C.white, 0.3, 0.12, 0.3, x, 2.62, z); bulbs.push([x, 2.5, z]); }
+    for (let i = 2; i < n - 1; i += 2) { bar(C.brace, a + i * s - 0.06, a + i * s + 0.06, 2.75, 0, WIDE, 0.12); const [x, z] = xy(a + i * s, 0); M.strip(g, x, 2.69, z, along === 'x' ? 'z' : 'x'); bulbs.push([x, 2.5, z]); }
     for (let i = 0; i < 5; i++) { const o = -1.1 + i * 0.55, A = xy(a - 1, o), B = xy(b + 1, o); R.rod(g, [C.pipe, C.pipeY, C.pipe, C.pipeR, C.pipeB][i], [0.16, 0.1, 0.2, 0.08, 0.12][i], [A[0], -0.85, A[1]], [B[0], -0.85, B[1]], 8); } put(g, 0, 0);
   }
 
@@ -160,9 +162,9 @@ export function buildRigs(k) {
     for (const x of [-27.2, -24.1, -21]) { put(R.silo(), x, -51.4); round(x, -51.4, 1.3, 5.6); } for (const [x, z, c] of [[-46.8, -51.6, 0], [-45.4, -51.6, 2], [-46.8, -50.3, 1]]) place(R.tote(c), x, z, 1.2, 1.2, 1.0);
     // the pipe on its racks; the crane; the workshop; stores
     place(R.pipeRack(7.6), -36.9, -19.8, 7.7, 1.75, 5.4); { const g = R.crane(8, 24, 0.55, -2.2); put(g, -18.6, -45); round(-18.6, -45, 1.15, 8.6); const t = g.userData.tip; reds.push([-18.6 + t[0], t[1] + 0.3, -45 + t[2]]); }
-    house(-19.4, -21, 0, 8, 6, { use: 'workshop', H: 3.1, ...blue }); place(P.container('#7b4436'), -55.9, -19.4, 2.44, 2.6, 6.06); place(P.container('#5f6f7c'), -53.2, -19.4, 2.44, 2.6, 6.06); place(R.basket(), -24.8, -34.6, 3.4, 1.2, 1.5, N / 2); place(R.basket(), -17.2, -36, 3.4, 1.2, 1.5); put(P.barrels(4, COL.rust), -28, -47.8, 0.4); solid(-28, -47.8, 1.3, 0.9, 1.3); place(K.cableReel(), -25.6, -39.6, 1.2, 1.7, 1.7); place(K.palletStack(6), -28.6, -36.4, 1.25, 0.95, 1.05);
+    house(-19.4, -21, 0, 8, 6, { use: 'workshop', H: 3.1, ...blue }); place(P.container('#7b4436'), -55.9, -19.4, 2.44, 2.6, 6.06); place(P.container('#5f6f7c'), -53.2, -19.4, 2.44, 2.6, 6.06); place(M.basket(), -24.8, -34.6, 3.4, 1.2, 1.5, N / 2); place(M.basket(), -17.2, -36, 3.4, 1.2, 1.5); put(P.barrels(4, COL.rust), -28, -47.8, 0.4); solid(-28, -47.8, 1.3, 0.9, 1.3); place(K.cableReel(), -25.6, -39.6, 1.2, 1.7, 1.7); place(K.palletStack(6), -28.6, -36.4, 1.25, 0.95, 1.05);
     W.crate(X - 48.6, Z - 21, 1.1, 2); W.crate(X - 48.5, Z - 19.6, 0.9, 1); W.crate(X - 26.9, Z - 16.4, 1.1, 1); chest(cx + 5.2, cz - 5.3, 0, F); loot(cx - 1.8, cz - 5.8 + 11, F); loot(-20.5, -49); loot(-50, -16.6);
-    place(R.liferaft(), -57, -34.6, 1.35, 1, 0.75, N / 2); place(R.liferaft(), -41, -53.1, 1.35, 1, 0.75); put(R.firePoint(), -30, -15.2, N); solid(-30, -15.2, 1.2, 1.3, 0.5); round(-15.4, -33.6, 0.18, 1.45); put(R.monitor(), -15.4, -33.6, -N / 2);
+    place(M.liferaft(), -57, -34.6, 1.35, 1, 0.75, N / 2); place(M.liferaft(), -41, -53.1, 1.35, 1, 0.75); put(M.firePoint(), -30, -15.2, N); solid(-30, -15.2, 1.2, 1.3, 0.5); round(-15.4, -33.6, 0.18, 1.45); put(R.monitor(), -15.4, -33.6, -N / 2);
     flood(-57, -53, toward(1, 1)); flood(-15, -53, toward(-1, 1)); flood(-57, -15, toward(1, -1)); flood(-15.2, -27, toward(-1, -0.4)); }
 
   // ---------------- BRAVO: production ----------------
@@ -175,28 +177,21 @@ export function buildRigs(k) {
   for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) { const x = 30 + i * 3, z = -48 + j * 3.4; put(R.wellhead(i + j), x, z); round(x, z, 0.42, 2.6); }
   { const g = grp(); P.box(g, C.dark, 8.6, 0.03, 6.2, 33, 0.012, -46.3); for (const s of [-1, 1]) P.box(g, C.walk, 8.6, 0.034, 0.12, 33, 0.014, -46.3 + s * 3.1); put(g, 0, 0); }
   { const f = house(47, -47, 0, 11, 7, { use: 'workshop', H: 3.5, ...blue }), T = f.y - y0 + 4.05; for (const x of [-2.9, 2.9]) { put(R.cooler(4.8, 2.4), 47 + x, -48, 0, T); solid(47 + x, -48, 4.8, 1.5, 2.4, T); } } // compressors, the coolers on their roof
-  { const g = grp(); for (const z of [-40.4, -36]) { P.cyl(g, C.white, 1.7, 1.7, 4.6, 53, 2.4, z, 0, 0, 0, 24); K.add(g, new THREE.SphereGeometry(1.7, 22, 6, 0, N * 2, 0, N / 2).scale(1, 0.3, 1), C.white2, 53, 4.7, z); for (const y of [0.12, 1.7, 3.2, 4.6]) P.cyl(g, C.steel, 1.72, 1.72, 0.06, 53, y, z, 0, 0, 0, 24); round(53, z, 1.75, 5); R.pipe(g, C.pipe, 0.1, [[51.35, 0.6, z], [50.4, 0.6, z], [50.4, 0.6, -38.2]], 8); } P.box(g, C.under, 4.4, 0.1, 9, 53, 0.05, -38.2); put(g, 0, 0); }
+  { const g = grp(); for (const z of [-40.4, -36]) { put(M.tank(1.6, 4.4, M.E.tank, z < -38 ? C.pipeY : C.pipeB), 53, z, -N / 2); round(53, z, 1.75, 5); R.pipe(g, C.pipe, 0.1, [[51.6, 0.6, z + 0.5], [50.6, 0.6, z + 0.5], [50.6, 0.6, -38.2]], 8); } put(g, 0, 0); }
   put(R.manifold(6), 21.6, -21.4); solid(21.6, -21.4, 6.3, 1.5, 2.6); put(P.powerGen(), 19.8, -35.2); solid(19.8, -35.2, 3.6, 2.05, 1.7); // the manifold; the field's own power
-  { put(R.lifeboat(), 57.7, -21.5, N / 2, -0.2); solid(57.6, -21.5, 2.9, 3.6, 7.6, -0.2); for (const s of [-2.7, 2.7]) solid(55.5, -21.5 + s, 0.34, 4, 0.3); solid(55, -21.5, 0.8, 0.6, 0.9); const g = R.crane(6.5, 18, 0.5, 2.6, 6); put(g, 37.6, -20.2); round(37.6, -20.2, 1.15, 7); const t = g.userData.tip; reds.push([37.6 + t[0], t[1] + 0.3, -20.2 + t[2]]); }
+  { put(M.lifeboat(), 57.7, -21.5, N / 2, -0.2); solid(57.6, -21.5, 2.9, 3.6, 7.6, -0.2); for (const s of [-2.7, 2.7]) solid(55.5, -21.5 + s, 0.34, 4, 0.3); solid(55, -21.5, 0.8, 0.6, 0.9); const g = R.crane(6.5, 18, 0.5, 2.6, 6); put(g, 37.6, -20.2); round(37.6, -20.2, 1.15, 7); const t = g.userData.tip; reds.push([37.6 + t[0], t[1] + 0.3, -20.2 + t[2]]); }
   { const g = grp(); R.lattice(g, 0, 0, 0, 15, 0.8, 0.35, 6, 0.06, () => C.white); R.rod(g, C.steel, 0.16, [0, 0, 0], [0, 17, 0], 9, false); put(g, 27.6, -53.6); round(27.6, -53.6, 0.7, 15); reds.push([27.6, 17.4, -53.6]); } // the vent
-  place(R.tote(1), 18, -26, 1.2, 1.2, 1); place(R.tote(0), 25.6, -31.2 + 14.2, 1.2, 1.2, 1); place(R.basket(), 33, -53.8, 3.4, 1.2, 1.5); W.crate(X + 17.8, Z - 45.8, 1.1, 2); W.crate(X + 54.4, Z - 45, 1.0, 1); put(P.barrels(4, C.pipeB), 54.4, -53.8, 0.2); solid(54.4, -53.8, 1.3, 0.9, 1.3);
-  chest(20.2, -51.6, 0, 7); loot(23, -50.4, 7); loot(36.6, -40.6); loot(54, -27); place(R.liferaft(), 43.6, -55.1, 1.35, 1, 0.75); place(R.liferaft(), 55.1, -49, 1.35, 1, 0.75, N / 2); put(R.firePoint(), 33.4, -17.2, N); solid(33.4, -17.2, 1.2, 1.3, 0.5); round(26.6, -17.4, 0.18, 1.45); put(R.monitor(), 26.6, -17.4, N); round(28.6, -41, 0.18, 1.45); put(R.monitor(), 28.6, -41, 0.6);
+  place(R.tote(1), 18, -26, 1.2, 1.2, 1); place(R.tote(0), 25.6, -31.2 + 14.2, 1.2, 1.2, 1); place(M.basket(), 33, -53.8, 3.4, 1.2, 1.5); W.crate(X + 17.8, Z - 45.8, 1.1, 2); W.crate(X + 54.4, Z - 45, 1.0, 1); put(P.barrels(4, C.pipeB), 54.4, -53.8, 0.2); solid(54.4, -53.8, 1.3, 0.9, 1.3);
+  chest(20.2, -51.6, 0, 7); loot(23, -50.4, 7); loot(36.6, -40.6); loot(54, -27); place(M.liferaft(), 43.6, -55.1, 1.35, 1, 0.75); place(M.liferaft(), 55.1, -49, 1.35, 1, 0.75, N / 2); put(M.firePoint(), 33.4, -17.2, N); solid(33.4, -17.2, 1.2, 1.3, 0.5); round(26.6, -17.4, 0.18, 1.45); put(R.monitor(), 26.6, -17.4, N); round(28.6, -41, 0.18, 1.45); put(R.monitor(), 28.6, -41, 0.6);
   flood(17, -55, toward(1, 1)); flood(55, -55, toward(-1, 1)); flood(55, -17, toward(-1, -1)); flood(17, -17.2, toward(1, -1));
 
   // ---------------- CHARLIE: the quarters, the helideck, the control room ----------------
-  { const cx = 41, cz = 47.4, w = 17, d = 10, TOP = 10.5; house(cx, cz, 2, w, d, { use: 'barracks', H: 3.3, door: 2.2, parapet: false, ...pale });
-    const g = grp(), y1 = 3.95; P.box(g, C.white, w + 0.7, TOP - y1, d + 0.7, cx, (TOP + y1) / 2, cz); hard(cx - w / 2 - 0.35, cx + w / 2 + 0.35, y1, TOP, cz - d / 2 - 0.35, cz + d / 2 + 0.35); // the two floors over it
-    for (const y of [y1 + 0.05, 7.2, TOP - 0.05]) P.box(g, C.pipeB, w + 0.84, 0.16, d + 0.84, cx, y, cz); for (let i = 0; i < 9; i++) for (const s of [-1, 1]) P.box(g, C.white2, 0.06, TOP - y1, 0.06, cx - w / 2 + i * w / 8, (TOP + y1) / 2, cz + s * (d / 2 + 0.36));
-    for (const y of [5.6, 8.9]) { for (let i = 0; i < 6; i++) for (const s of [-1, 1]) { const x = cx - w / 2 + 1.7 + i * 2.72; P.box(g, C.steel, 1.2, 0.95, 0.06, x, y, cz + s * (d / 2 + 0.37)); P.box(g, (i * 3 + (s > 0 ? 1 : 0)) % 4 ? K.S.glass : '#d9c48a', 1.02, 0.77, 0.06, x, y, cz + s * (d / 2 + 0.39)); P.box(g, C.rust, 0.05, 0.9, 0.012, x + 0.5, y - 0.95, cz + s * (d / 2 + 0.358)); } for (const z of [-3, 0, 3]) for (const s of [-1, 1]) { P.box(g, C.steel, 0.06, 0.95, 1.2, cx + s * (w / 2 + 0.37), y, cz + z); P.box(g, K.S.glass, 0.06, 0.77, 1.02, cx + s * (w / 2 + 0.39), y, cz + z); } }
-    for (const x of [-6, 5.4]) R.pipe(g, C.white2, 0.09, [[cx + x, TOP, cz - d / 2 - 0.5], [cx + x, 0.2, cz - d / 2 - 0.5]], 8, false); put(g, 0, 0);
-    // up its west side to the roof, two steps up onto the helideck
-    const hx = 43.5, hz = 47.6, HR = 9, HY = 11.4; ladder(cx - w / 2 - 0.63, cz + 1.5, -1, 0, 0, TOP, true, 0.63, [1.2, 3.6, 6, TOP - 0.3].filter((y) => y < TOP - 0.2)); hard(33.6, 35.17, TOP, TOP + 0.45, cz - 1.4, cz + 1.4); box(C.grey[0], 34.385, TOP, cz, 1.57, 0.45, 2.8, false);
-    const legs = []; for (const [x, z] of [[35.5, 40.9], [51, 40.9], [35.5, 54], [51, 54]]) legs.push([[x - hx, TOP - HY, z - hz], [x - hx + Math.sign(x - hx) * -1, -0.9, z - hz]]); for (const z of [-7.4, 7.4]) legs.push([[-6, -4.4, z * 0.82], [-3.5, -0.9, z]], [[6, -4.4, z * 0.82], [3.5, -0.9, z]]);
-    put(R.helideck(HR, legs), hx, hz, 0, HY); { const s = HR * 0.924, t = HR * 0.383; hard(hx - s, hx + s, HY - 0.9, HY, hz - t, hz + t); hard(hx - t, hx + t, HY - 0.9, HY, hz - s, hz + s); for (let i = 0; i < 8; i++) { const w = s - (s - t) * (i + 0.5) / 8, e = t + (s - t) * (i + 1) / 8; hard(hx - w, hx + w, HY - 0.9, HY, hz - e, hz + e); } } // (and its four slanting corners, in strips)
-    for (let i = 0; i < 8; i++) { const a = i * N / 4; bulbs.push([hx + Math.cos(a) * (HR * 0.93), HY + 0.12, hz + Math.sin(a) * (HR * 0.93)]); }
+  const plate = (lines, w, h, x, y, z, yaw, bg) => { const m = sign(lines, w, h, bg); m.position.set(X + x, y0 + y, Z + z); m.rotation.y = yaw; W.scene.add(m); W.cull(m, X + x, Z + z, w); };
+  buildQuarters({ W, X, Z, y0, put, hard, solid, pole, railed, plate, bulbs, reds, house, pale }); // (quarters.js)
+  { const hx = HELI.x, hz = HELI.z, HY = HELI.y;
     // a helicopter stands on it, fuelled: no part of the mission, but the way home for whoever takes the rigs (campaign.js)
     base.ride = { kind: 'heli', ride: true, done: true, pos: V(X + hx, y0 + HY, Z + hz), home: V(X + hx, y0 + HY, Z + hz), yaw: toward(1, 0), mesh: new THREE.Group(), solids: [] };
-    sacks(39.2, 42.6, 3, 4, HY); sacks(49.6, 52.6, 3, 4, HY); chest(50.7, 48.6, -N / 2, HY); loot(39.4, 50.6, HY); reds.push([35.6, TOP + 1.6, 42.7]); }
+    sacks(39.2, 42.6, 3, 4, HY); sacks(49.6, 52.6, 3, 4, HY); chest(50.7, 48.6, -N / 2, HY); loot(39.4, 50.6, HY); }
   { const cx = 16, cz = 23.6, w = 12, d = 9, f = house(cx, cz, 0, w, d, { use: 'office', H: 3.8, door: 2.2, blind: true, ...pale }), T = f.y - y0 + 4.32, back = cz - d / 2;
     const tx = cx - 1.4, tz = back + 1.35; put(P.console3(), tx, tz, 0, 0.2); solid(tx, tz, 1.8, 1.1, 0.8, 0.2); W.interiors.clear(X + tx, Z + tz + 0.9, 2.2);
     base.tasks.push({ kind: 'hack', label: 'Download the production data', pos: V(X + tx, y0, Z + tz + 0.75), reach: 2.4, done: false, screen: { x: X + tx, y: y0 + 0.2, z: Z + tz, yaw: 0 } });
@@ -208,10 +203,10 @@ export function buildRigs(k) {
     // its roof: the dome, two dishes, the mast
     { const g = grp(); K.add(g, new THREE.SphereGeometry(1.25, 22, 14), C.white, cx - 3.4, T + 1.5, cz + 1); P.cyl(g, C.steel, 0.7, 0.8, 0.6, cx - 3.4, T + 0.3, cz + 1, 0, 0, 0, 16); for (const [x, z, a] of [[2.6, 2.2, 0.6], [4.4, -1.2, 1.4]]) { P.cyl(g, C.steel, 0.07, 0.09, 1.2, cx + x, T + 0.6, cz + z, 0, 0, 0, 10); K.add(g, new THREE.SphereGeometry(1.0, 18, 6, 0, N * 2, 0, 0.75).rotateX(-1.1), C.white, cx + x, T + 1.0, cz + z, 0, a); } R.lattice(g, cx + 0.4, T, cz + 2.4, 13, 0.55, 0.22, 7, 0.05, (i) => (i % 2 ? C.towerW : C.tower)); put(g, 0, 0); reds.push([cx + 0.4, T + 13.3, cz + 2.4]); } }
   house(17.4, 47.6, 2, 11, 7, { use: 'mess', H: 3.1, ...pale });
-  { const g = grp(); P.cyl(g, C.pipeB, 1.5, 1.5, 3.4, 0, 2.1, 0, 0, 0, 0, 24); P.cyl(g, C.white2, 1.52, 1.52, 0.1, 0, 3.8, 0, 0, 0, 0, 24); P.box(g, C.steel, 3.2, 0.35, 3.2, 0, 0.2, 0); put(g, 10.4, 53.6); round(10.4, 53.6, 1.6, 4); } // fresh water
-  for (const x of [14.6, 22.8]) { put(R.lifeboat(), x, 57.7, 0, -0.2); solid(x, 57.6, 7.6, 3.6, 2.9, -0.2); for (const s of [-2.7, 2.7]) solid(x + s, 55.5, 0.3, 4, 0.34); solid(x, 55, 0.9, 0.6, 0.8); } // (the posts they hang from, and the locker)
-  place(P.container('#5d6446'), 48.6, 19.4, 2.44, 2.6, 6.06, N / 2); place(P.container('#8a7650'), 41.6, 19.4, 2.44, 2.6, 6.06, N / 2); place(R.basket(), 37.4, 27.4, 3.4, 1.2, 1.5); place(R.basket(), 26.6, 40.6, 3.4, 1.2, 1.5, N / 2); place(R.tote(2), 50.6, 24.6, 1.2, 1.2, 1); W.crate(X + 44.8, Z + 26.6, 1.1, 2); W.crate(X + 46.1, Z + 26.4, 0.9, 1); W.crate(X + 9.6, Z + 40.6, 1.1, 2);
-  put(P.campTable(), 25.4, 47.4); solid(25.4, 47.4, 1.9, 0.85, 1.8); bags(32.8, 24, 3, N / 2); bags(12.6, 37.6, 3, 0); bags(24.8, 37.4, 3, 0); chest(9.4, 44.4, 0); loot(38.6, 23.4); loot(50.2, 35.6); place(R.liferaft(), 51.1, 26.8, 1.35, 1, 0.75, N / 2); place(R.liferaft(), 34.6, 55.1, 1.35, 1, 0.75); put(R.firePoint(), 27, 17.2); solid(27, 17.2, 1.2, 1.3, 0.5); round(33.8, 17.4, 0.18, 1.45); put(R.monitor(), 33.8, 17.4, 0);
+  { put(M.tank(1.5, 3.3, M.E.tankB, M.E.tape), 10.4, 53.6, N); round(10.4, 53.6, 1.6, 4); } // fresh water
+  for (const x of [14.6, 22.8]) { put(M.lifeboat(), x, 57.7, 0, -0.2); solid(x, 57.6, 7.6, 3.6, 2.9, -0.2); for (const s of [-2.7, 2.7]) solid(x + s, 55.5, 0.3, 4, 0.34); solid(x, 55, 0.9, 0.6, 0.8); } // (the posts they hang from, and the locker)
+  place(P.container('#5d6446'), 48.6, 19.4, 2.44, 2.6, 6.06, N / 2); place(P.container('#8a7650'), 41.6, 19.4, 2.44, 2.6, 6.06, N / 2); place(M.basket(), 37.4, 27.4, 3.4, 1.2, 1.5); place(M.basket(), 26.6, 40.6, 3.4, 1.2, 1.5, N / 2); place(R.tote(2), 50.6, 24.6, 1.2, 1.2, 1); W.crate(X + 44.8, Z + 26.6, 1.1, 2); W.crate(X + 46.1, Z + 26.4, 0.9, 1); W.crate(X + 9.6, Z + 40.6, 1.1, 2);
+  put(P.campTable(), 25.4, 47.4); solid(25.4, 47.4, 1.9, 0.85, 1.8); bags(32.8, 24, 3, N / 2); bags(12.6, 37.6, 3, 0); bags(24.8, 37.4, 3, 0); chest(9.4, 44.4, 0); loot(38.6, 23.4); loot(50.2, 35.6); place(M.liferaft(), 51.1, 26.8, 1.35, 1, 0.75, N / 2); place(M.liferaft(), 34.6, 55.1, 1.35, 1, 0.75); put(M.firePoint(), 27, 17.2); solid(27, 17.2, 1.2, 1.3, 0.5); round(33.8, 17.4, 0.18, 1.45); put(R.monitor(), 33.8, 17.4, 0);
   flood(9, 17, toward(1, 1)); flood(51, 17, toward(-1, 1)); flood(9.2, 31.4, toward(1, 0.3)); flood(51, 37, toward(-1, -0.4)); flood(26.6, 54.8, toward(0.2, -1));
 
   // ---------------- the flare ----------------
@@ -219,14 +214,13 @@ export function buildRigs(k) {
     const q = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d), b = grp(); R.lattice(b, 0, 0, 0, L, 1.3, 0.45, 11, 0.09, (i) => (i > 8 ? C.rust : i % 2 ? C.towerW : C.tower)); R.rod(b, C.pipe, 0.2, [0, 0, 0], [0, L + 1.2, 0], 10, false); P.cyl(b, C.dark, 0.42, 0.3, 1.3, 0, L + 1.4, 0, 0, 0, 0, 14); b.quaternion.copy(q); b.position.set(...foot); g.add(b);
     R.pipe(g, C.pipe, 0.2, [[-47.8, 6.7, 38.4], [-49.4, 6.7, 40], [-49.4, 0.9, 40], [-50.4, 0.9, 40.5]], 10); for (const s of [-1, 1]) R.rod(g, C.brace, 0.12, [-50.6 + s * 1.3, 0.2, 40.6 + s * 1.3], [-57 + s * 0.6, 8.9, 47 + s * 0.6], 7); g.updateMatrixWorld(true); const flat = grp(); g.traverse((o) => { if (o.isMesh) { const m = new THREE.Mesh(o.geometry.clone().applyMatrix4(o.matrixWorld), o.material); flat.add(m); } }); put(flat, 0, 0); solid(-50.6, 40.6, 2.6, 2.4, 2.6);
     base.flame = V(X + tip[0] + d.x * 1.9, y0 + tip[1] + d.y * 1.9, Z + tip[2] + d.z * 1.9); reds.push([foot[0] + (tip[0] - foot[0]) * 0.8, foot[1] + (tip[1] - foot[1]) * 0.8 + 1, foot[2] + (tip[2] - foot[2]) * 0.8]);
-    W.crate(X - 38, Z + 40.4, 1.1, 1); chest(-38, 27.6, N); loot(-50, 28.4); put(R.firePoint(), -43, 41.4, N); solid(-43, 41.4, 1.2, 1.3, 0.5); flood(-37, 41, toward(-1, -1)); flood(-51, 27, toward(1, 0.6)); bags(-40.4, 31, 3, N / 2); }
+    W.crate(X - 38, Z + 40.4, 1.1, 1); chest(-38, 27.6, N); loot(-50, 28.4); put(M.firePoint(), -43, 41.4, N); solid(-43, 41.4, 1.2, 1.3, 0.5); flood(-37, 41, toward(-1, -1)); flood(-51, 27, toward(1, 0.6)); bags(-40.4, 31, 3, N / 2); }
 
   // A few steps in from every ladder a container stands across the way: whoever comes up comes up behind it, unseen from the deck,
   // and can look round either end before going on. (Nobody's post is on this side of one: see below.)
   for (const [x, z, along, c] of [[-52.4, -35.7, 'z', '#5f6f7c'], [-36, -50.2, 'x', '#8a7650'], [41, -52.1, 'x', '#7b4436'], [52.9, -30.4, 'z', '#5d6446'], [48.2, 29.4, 'z', '#5f6f7c'], [28, 52.1, 'x', '#7b4436'], [-48.2, 31.2, 'z', '#5d6446']]) place(P.container(c), x, z, 2.44, 2.6, 6.06, along === 'x' ? N / 2 : 0);
 
   // ---------------- their names, along the edges, to be read from a boat ----------------
-  const plate = (lines, w, h, x, y, z, yaw, bg) => { const m = sign(lines, w, h, bg); m.position.set(X + x, y0 + y, Z + z); m.rotation.y = yaw; W.scene.add(m); W.cull(m, X + x, Z + z, w); };
   for (const [t, l, x, z, yaw] of [['IRONWAKE A', 'DRILLING', -36, -13.72, 0], ['IRONWAKE A', 'DRILLING', -58.28, -28, -N / 2], ['IRONWAKE B', 'PRODUCTION', 56.28, -40, N / 2], ['IRONWAKE B', 'PRODUCTION', 41, -15.72, 0], ['IRONWAKE C', 'QUARTERS / CONTROL', 52.28, 24, N / 2], ['IRONWAKE C', 'QUARTERS / CONTROL', 40, 56.28, 0]]) plate([t, l], 6, 1.3, x, -0.74, z, yaw, '#23424f');
   plate(['CONTROL ROOM', 'AUTHORISED CREW ONLY'], 2.4, 0.75, 18.9, 3.3, 28.28, 0, '#23424f'); plate(['DANGER', 'HIGH PRESSURE GAS'], 1.8, 0.8, 33.4, 1.5, -16.98 - 0.25, N, '#8a2f26');
 
