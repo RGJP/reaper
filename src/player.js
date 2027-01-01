@@ -540,7 +540,7 @@ export class Player extends Actor {
   get armed() { return this.inv.some((it) => it && it.kind === 'weapon'); }
 
   // taken from behind while he has no idea: he can be held, and walked off out of sight
-  canSeize(b) { return b.state !== 'combat' && Math.cos(Math.atan2(-(b.pos.x - this.pos.x), -(b.pos.z - this.pos.z)) - b.yaw) > -0.3; }
+  canSeize(b) { return b.wanted || b.state !== 'combat' && Math.cos(Math.atan2(-(b.pos.x - this.pos.x), -(b.pos.z - this.pos.z)) - b.yaw) > -0.3; }
 
   select(i) {
     if (i === this.sel || i < 1 || i > SLOTS) return;
@@ -1225,16 +1225,16 @@ export class Player extends Actor {
   // crept up without it. With nobody in reach it stays on.
   fromBox(input, dt) {
     const g = this.game, b = this.takedownTarget(), hold = b && this.canSeize(b), knife = input.hit('MouseMiddle'), grab = input.hit('KeyG');
-    if (b && (knife || grab && hold)) { this.box.off(); if (knife) this.takedown(b); else this.seize(b); return; }
+    if (b && (knife || grab && hold)) { this.box.off(); if (knife || b.wanted) this.takedown(b); else this.seize(b); return; }
     if (knife || grab) g.hud.toast(b ? 'He has to be unaware, taken from behind' : 'No enemy within reach');
-    g.hud.prompt(b ? this.reachPrompt(hold) : null); if (!b && this.atWire(dt, input)) this.box.off();
+    g.hud.prompt(b ? this.reachPrompt(hold, b) : null); if (!b && this.atWire(dt, input)) this.box.off();
   }
   // Close to a chain-link fence and looking at it: one press, and he cuts his way through (wirecut.js)
   atWire(dt, input) {
     const w = this.game.wire, s = this.vault || this.useT > 0 || this.reloadT > 0 ? null : w.near(this, dt); if (!s) return false;
     this.game.hud.prompt(cutWords); return input.hit('KeyE') && w.begin(this, s);
   }
-  reachPrompt(hold) { return hold ? '<b>Middle mouse</b> Hold up · <b>G</b> Drag' : '<b>Middle mouse</b> Takedown'; }
+  reachPrompt(hold, b) { return b && b.wanted ? '<b>Middle mouse</b> Hold up' : hold ? '<b>Middle mouse</b> Hold up · <b>G</b> Drag' : '<b>Middle mouse</b> Takedown'; }
   // Behind a man who has no idea: he is held up and tied (arrest.js). Face to face there is only the knife: seize him, put it in, let him down quietly.
   takedown(b) {
     if (this.canSeize(b)) {
@@ -1429,7 +1429,7 @@ export class Player extends Actor {
     if (input.hit('KeyG')) {
       if (this.drag) { this.dropBody(); return; }
       const b = this.takedownTarget();
-      if (b && this.canSeize(b)) { this.seize(b); return; }
+      if (b && this.canSeize(b)) { if (b.wanted) this.takedown(b); else this.seize(b); return; }
       const c = !b && this.corpseNear();
       if (c) { this.grabBody(c); return; }
       g.hud.toast(b ? 'He has to be unaware, taken from behind' : 'No enemy within reach');
@@ -1456,8 +1456,8 @@ export class Player extends Actor {
       this.useT += crawl * (h.type === 'hp' && this.fit('food') ? FIT.heal : 1);
       if (h.type === 'hp') { // heard as the hands do it (healanim.js)
         const on = (t) => before < t && this.useT >= t, B = WRAP, A = g.audio;
-        if (on(B.take - 0.1)) A.charge('pouch', this.pos, 0.5); if (on(B.pad - 0.08)) { A.wrap(false, 0.5); buzz(18); }
-        for (let i = 0; i < 3; i++) if (on(B.wind + (B.tight - B.wind) * i / 3)) A.wrap(false, 0.9); if (on(B.tight)) { A.wrap(true, 0.9); buzz(35); } if (on(B.laid)) A.cloth();
+        if (on(B.take - 0.1)) A.charge('pouch', this.pos, 0.5); if (on(B.pad - 0.08)) { A.wrap(false, 0.25); buzz(18); }
+        for (let i = 0; i < 3; i++) if (on(B.wind + (B.tight - B.wind) * i / 3)) A.wrap(false, 0.42); if (on(B.tight)) { A.wrap(true, 0.42); buzz(35); } if (on(B.laid)) A.cloth();
       } else if (Math.floor(this.useT / 0.45) !== beat) {
         if (this.useT / h.time < 0.9) g.audio.cloth();
       }
@@ -1495,7 +1495,7 @@ export class Player extends Actor {
     }
     const victim = this.takedownTarget();
     if (victim) {
-      g.hud.prompt(this.reachPrompt(this.canSeize(victim)));
+      g.hud.prompt(this.reachPrompt(this.canSeize(victim), victim));
       g.loot.autoPickup(this);
       return;
     }

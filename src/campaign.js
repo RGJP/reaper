@@ -97,7 +97,7 @@ class Group {
   // Who does what. The men who can see him, or are nearest, keep him busy from where they are; one or two of the rest go
   // round. With half of them down the others lose heart: they stay behind cover and wait for help.
   tactics(t) {
-    if (t < (this.tacT || 0)) return; this.tacT = t + 1.2;
+    if (this === this.c.response || t < (this.tacT || 0)) return; this.tacT = t + 1.2; // (the men sent to help come straight for him, all together)
     const men = this.members.filter((m) => m.alive && !m.reserve && m.state === 'combat' && m.pos.distanceTo(this.at) < 90), fit = men.filter((m) => m.orders.type !== 'tower' && !m.den && !m.marksman && m.role !== 'heavy' && !m.hurtBack);
     const lost = this.members.filter((m) => !m.alive && m.diedAt !== undefined && m.diedAt > this.hotSince - 5).length, was = this.shaken;
     this.shaken = lost >= 2 && lost >= men.length && this !== this.c.response;
@@ -115,6 +115,7 @@ class Group {
   }
   // A search: the ground round where he was lost shared out, starting with the way he was going.
   sectorFor(b) {
+    if (this === this.c.response) return null;
     const men = this.members.filter((m) => m.alive && !m.reserve && m.orders && m.orders.type !== 'tower'), i = men.indexOf(b); if (i < 0 || men.length < 2) return null;
     const w = Math.PI * 2 / Math.min(6, men.length), k = i % 6; return { a: (this.went ?? 0) + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * w, w };
   }
@@ -337,7 +338,7 @@ export class Campaign {
       }
       if (small) { const at = b.loops[1][0]; add('rifle', { ...at, yaw: 0 }, { type: 'patrol', points: b.loops[1], i: 1 }); }
       if (b.boss) {
-        if (b.tasks.some((t) => t.kind === 'boss')) { b.commander = add('boss', b.boss, { type: 'post', x: b.boss.x, y: b.boss.y, z: b.boss.z, yaw: b.boss.yaw }); const who = site(b.name) && site(b.name).chief; if (who) { b.commander.name = who; b.commander.callsign = who.split(' ').pop(); } b.commander.gone = b.tasks.some((t) => t.kind === 'boss' && t.done); }
+        if (b.tasks.some((t) => t.kind === 'boss')) { const B = b.boss, c = b.commander = add('boss', B, B.round ? { type: 'patrol', points: B.round, i: 1 } : { type: 'post', x: B.x, y: B.y, z: B.z, yaw: B.yaw }); if (B.alive) { c.wanted = true; c.den = { area: B.area, hard: true, post: { type: 'post', x: B.x, y: B.y, z: B.z, yaw: B.yaw, sweep: 0.8 } }; } /* (to be taken alive, and he keeps to his room) */ const who = site(b.name) && site(b.name).chief; if (who) { b.commander.name = who; b.commander.callsign = who.split(' ').pop(); } b.commander.gone = b.tasks.some((t) => t.kind === 'boss' && t.done); }
         if (!small && !b.air) { const lane = b.loops[0][4]; add('heavy', { x: lane.x, z: lane.z, yaw: 0 }, { type: 'post', x: lane.x, z: lane.z, yaw: rng() * 6 }); }
       }
     }
@@ -500,7 +501,7 @@ export class Campaign {
   }
   sendResponse(group) {
     const g = this.g, b = group.base, R = this.response;
-    R.due = null; if (!b.gates.length) return; // (nobody comes up a road to a rig at sea)
+    R.due = null; if (!b.gates.length || b.cleared) return; // (nobody comes up a road to a rig at sea)
     // they come up the road, from well away from the player
     let best = null, bd = -1;
     for (const gate of b.gates) {
@@ -511,7 +512,7 @@ export class Campaign {
     R.members.forEach((s, i) => {
       const { x, z } = this.openGround({ x: best.x + (i % 3) * 2 - 2, z: best.z + (i / 3 | 0) * 2 }); // (not in a tree)
       s.deploy(x, z, g.physics.groundAt(x, z, g.world.heightAt(x, z) + 1, 0.3), 0, R, { type: 'patrol', points: b.loops[1], i: i, lead: null });
-      s.called = true; s.engage(group.at);
+      s.reserve = false; s.called = true; s.engage(group.at); // (here now, for the sights, the dog and everybody else)
     });
     R.hot = true; R.seenAt = g.time + Math.max(20, (bd - 60) / 2.6); /* (the way there is long at the pit and the air base) */ R.hotSince = g.time; R.at.copy(group.at);
   }
@@ -597,7 +598,7 @@ export class Campaign {
     const g = this.g; for (const b of this.bases) {
       if (!kept(b) || b.cleared || Math.hypot(b.poi.x - g.player.pos.x, b.poi.z - g.player.pos.z) > 400) continue;
       for (const t of b.tasks) {
-        if (!t.secure || t.done) continue; const left = b.group.members.filter((s) => s.alive && this.belongs(t, s)); if (!left.length) { this.finish(t); continue; }
+        if (!t.secure || t.done) continue; const left = b.group.members.filter((s) => s.alive && this.belongs(t, s)); for (const s of this.response.members) if (s.alive && !s.reserve && Math.max(Math.abs(s.pos.x - b.poi.x), Math.abs(s.pos.z - b.poi.z)) < b.poi.half + 25) left.push(s); /* (those who came to help are not "quiet" either) */ if (!left.length) { this.finish(t); continue; }
         if (left.length < 4 && t.left !== left.length && b.group.members.some((s) => !s.alive && this.belongs(t, s))) { t.left = left.length; for (const s of left) g.recon.mark(s); }
       }
     }
@@ -679,7 +680,7 @@ export class Campaign {
       gr.waryUntil = gr.base ? g.time + 150 : -1;
       for (const s of gr.members) {
         if (gr.crew) continue;
-        if (s.reserve) { s.alive = false; s.mode = 'off'; s.model.root.visible = false; continue; }
+        if (s.reserve || !s.slot) { s.reserve = true; s.alive = false; s.mode = 'off'; s.model.root.visible = false; continue; }
         if (!s.alive) continue;
         if (!gr.base || !gr.base.cleared) this.muster(s);
       }

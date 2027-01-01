@@ -179,6 +179,7 @@ const MANUAL = [
     ['get down into Redwater Copper Mine by the haul road, the ladders from step to step, or the conveyor'],
     ['sneak through the Vesara Ruins: crouch behind the broken walls, lie down in the dry grass, and look the place over from the hill to the north-west first'],
     ['take the boat at the smugglers’ landing, on the beach south of the Vesara Ruins, or come ashore there yourself'],
+    ['capture Silas Renn at the Vesara Ruins. He is wanted alive, and stays in the cistern with the computer. Hold him up from behind, or aim at him from a few metres away until he gives himself up, then tie his hands. Reaper 2 and the dog will not kill him', 'HOLD UP', 'Middle mouse'],
     ['climb the arch at the Vesara Ruins by the ladder in the scaffold at its east end'],
     ['get BANDIT more ammunition: take the Vesara Ruins. From then on every mortar call is forty rounds instead of thirty, and an ambush lasts 45 seconds instead of 30. BANDIT keeps the ruins for good, unless you play that mission again'],
     ['get into the bunker at Hollow Point four ways: the ramp, the stairs in the hut, the air shaft, or the door on the beach'],

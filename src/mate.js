@@ -73,6 +73,7 @@ export class Mate extends Actor {
   mark(b) {
     const g = this.game;
     if (!b || !b.alive || this.amb) return false;
+    if (b.wanted) { g.hud.toast('He is wanted alive', 1.8); return true; }
     this.marks = [{ b, due: 0, fired: false }];
     g.recon.mark(b); g.audio.click(); this.say(any(['On him. Your call.', 'I have him. Holding.', 'Got him. Send it when you\'re ready.', 'He\'s mine. Say when.']), true);
     return true;

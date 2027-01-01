@@ -1,4 +1,4 @@
-// What Corvane moves through the old city: crates on pallets, lashed down and under nets, each lot of one sort (oldcity.js sets them out). Modelled
+// What Corvane moves through the old city: crates on pallets, lashed down, each lot of one sort (oldcity.js sets them out). Modelled
 // on what such shipments look like when they are seized: long rifle chests, boxed rounds, launchers in their cases, field radios, dressings.
 import * as THREE from 'three';
 import * as P from './props.js';
@@ -29,23 +29,3 @@ export const KIND = {
   drones(g) { const h = 1.02; for (let i = 0; i < 6; i++) P.box(g, i % 2 ? '#b39769' : '#ab8f62', 1.08, h / 6 - 0.005, 0.9, 0, Y + (i + 0.5) * h / 6, 0); for (const e of [-1, 1]) { for (const x of [-0.5, 0, 0.5]) P.box(g, '#927850', 0.08, h, 0.03, x, Y + h / 2, e * 0.462); for (const y of [0.05, h - 0.05]) P.box(g, '#927850', 1.08, 0.08, 0.03, 0, Y + y, e * 0.478); for (const z of [-0.4, 0.4]) P.box(g, '#927850', 0.03, h, 0.08, e * 0.553, Y + h / 2, z); P.box(g, '#2f3128', 0.3, 0.03, 0.002, -0.24, Y + 0.66, e * 0.452); P.box(g, '#2f3128', 0.2, 0.025, 0.002, -0.28, Y + 0.58, e * 0.452); P.box(g, '#2f3128', 0.02, 0.16, 0.002, 0.28, Y + 0.6, e * 0.452); P.box(g, '#2f3128', 0.07, 0.07, 0.002, 0.28, Y + 0.69, e * 0.452, 0, 0, N / 4); } strap(g, -0.25, 0, h, 0.99); strap(g, 0.25, 0, h, 0.99); return Y + h; },
 };
 export function lot(kind, seed = 1) { const g = grp(); pallet(g); g.userData.high = KIND[kind](g, mulberry32(seed)); return g; }
-
-// A camouflage net: cut into leaves and garnished onto cord, so that the sky shows through it and its shade is broken
-let netMat = null; export function netting() {
-  if (netMat) return netMat; const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d'), r = mulberry32(97); x.strokeStyle = '#4e462f'; x.lineWidth = 2.5; for (let i = 0; i <= 512; i += 32) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, 512); x.moveTo(0, i); x.lineTo(512, i); x.stroke(); }
-  for (let i = 0; i < 1150; i++) { const u = r() * 512, v = r() * 512, s = 9 + r() * 15, a = r() * 6.3, k = r(); x.fillStyle = k < 0.42 ? '#8d7a52' : k < 0.72 ? '#a5916a' : k < 0.9 ? '#6d6142' : '#57503a'; for (const ox of [-512, 0, 512]) for (const oy of [-512, 0, 512]) { if (u + ox < -50 || u + ox > 562 || v + oy < -50 || v + oy > 562) continue; x.save(); x.translate(u + ox, v + oy); x.rotate(a); x.beginPath(); x.moveTo(-s, 0); x.quadraticCurveTo(-s * 0.4, -s * 0.75, 0, -s * 0.2); x.quadraticCurveTo(s * 0.5, -s * 0.7, s, 0); x.quadraticCurveTo(s * 0.3, s * 0.15, 0, s * 0.55); x.quadraticCurveTo(-s * 0.3, s * 0.1, -s, 0); x.fill(); x.restore(); } }
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  netMat = new THREE.MeshLambertMaterial({ map: t, alphaTest: 0.45, side: THREE.DoubleSide });
-  // seen from below the sun comes through the cloth: it is lit, and not a black lid
-  netMat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-    if (!gl_FrontFacing) { reflectedLight.indirectDiffuse *= 1.7;
-    #if NUM_DIR_LIGHTS > 0
-      reflectedLight.indirectDiffuse += BRDF_Lambert(diffuseColor.rgb) * directionalLights[0].color * 0.22;
-    #endif
-    }`); }; netMat.customProgramCacheKey = () => 'netting'; return netMat;
-}
-// w by d between its poles, at each corner (low) and one in the middle (high); past the poles it runs down toward its pegs. Returns the shape, and how high it is anywhere
-export function netShape(w, d, low = 2.5, high = 3.3, out = 1.5, seed = 3) {
-  const nx = Math.round((w + out * 2) / 0.62), nz = Math.round((d + out * 2) / 0.62), r = mulberry32(seed), up = (x, z) => { const u = Math.abs(x) / (w / 2), v = Math.abs(z) / (d / 2), m = Math.max(u, v); if (m > 1) { const e = Math.max((Math.abs(x) - w / 2) / out, (Math.abs(z) - d / 2) / out, 0), c = Math.min(u, v); return low - 0.2 * (1 - Math.min(1, c) ** 4) - e * 0.38; } const q = Math.hypot(x / (w / 2), z / (d / 2)); return low + (high - low) * Math.exp(-q * 2.6) - 0.2 * (1 - Math.min(u, v) ** 4) * m ** 2 - 0.18 * Math.sin(Math.min(1, q) * N); };
-  const g = new THREE.PlaneGeometry(w + out * 2, d + out * 2, nx, nz).rotateX(-N / 2), A = g.attributes.position, U = g.attributes.uv; for (let i = 0; i < A.count; i++) { const x = A.getX(i), z = A.getZ(i); A.setY(i, up(x, z) + (r() - 0.5) * 0.07); U.setXY(i, x / 1.5, z / 1.5); } g.computeVertexNormals(); return { geo: g, up };
-}

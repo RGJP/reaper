@@ -33,13 +33,13 @@ export class K9 {
 
   // ---------------- the order ----------------
   // whom he can be sent at: a man on his feet on the ground, with nobody's hands on him; to be harassed, only one who is not in a fight
-  can(b, kill = false) { return !!(this.on && b && b.alive && !b.deck && !b.reserve && b.mode === 'ground' && (kill || b.state !== 'combat') && !b.grab && !b.prisoner && !b.k9 && b.orders && b.orders.type !== 'tower' && b.pos.distanceTo(this.game.player.pos) < REACH); }
+  can(b, kill = false) { return !!(this.on && b && b.alive && !b.deck && !b.reserve && b.mode === 'ground' && (kill ? !b.wanted : b.state !== 'combat') && !b.yields && !b.grab && !b.prisoner && !b.k9 && b.orders && b.orders.type !== 'tower' && b.pos.distanceTo(this.game.player.pos) < REACH); }
   send(b, kill = false) {
     const g = this.game; if (this.state === 'maul') return true;
     if (this.busy) { this.call(); return true; }
     if (!b) { g.hud.toast('No target in your sights', 1.4); return false; }
     if (!this.on) { g.hud.toast('The dog is not with you', 1.6); return false; }
-    if (!this.can(b, kill)) { g.hud.toast(b.orders && b.orders.type === 'tower' ? 'The dog cannot get up there' : b.state === 'combat' ? 'He is fighting: too late to distract him' : b.pos.distanceTo(g.player.pos) >= REACH ? 'Too far for the dog' : 'The dog cannot take that one', 1.8); return false; }
+    if (!this.can(b, kill)) { g.hud.toast(kill && b.wanted ? 'He is wanted alive' : b.orders && b.orders.type === 'tower' ? 'The dog cannot get up there' : b.state === 'combat' ? 'He is fighting: too late to distract him' : b.pos.distanceTo(g.player.pos) >= REACH ? 'Too far for the dog' : 'The dog cannot take that one', 1.8); return false; }
     this.man = b; this.kill = kill; this.auto = false; this.state = 'go'; this.t = 0; this.best = 1e9; this.bestT = 0; this.path = null; this.repathT = 0; this.spot = null; g.recon.mark(b); g.audio.click(); g.hud.friend('REAPER 1', any(kill ? ['Take him.', 'Get him!', 'Kill.'] : ['Go. Get his attention.', 'Dog\'s out. Go!', 'Go on, boy. Go.']), 1.8, 3); return true;
   }
   call(why) { if (!this.busy) return; const b = this.man; if (b && b.k9 === this && b.alive && b.state !== 'combat' && !b.grab) b.shout(GONE, true); this.letGo(); this.state = 'heel'; this.roamT = 3; this.roam = [0, 0]; if (!why) this.game.audio.click(); }

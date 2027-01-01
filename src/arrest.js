@@ -37,7 +37,7 @@ export class Arrest {
     this.d1 = this.d0; for (let d = BACK; d > this.d0; d -= 0.15) if (this.room(this.yaw, -d)) { this.d1 = d; break; } // (a step back, too close to hold a pistol on him)
     this.way = this.wayDown(); this.step = 0; this.camYaw = this.way + (pl.side || 1) * 1.0; this.camY = 1.2;
     if (b.script) b.script.abort(); b.sky = null; b.crouch = false; b.vel.set(0, 0, 0); b.grab = this;
-    this.man = b.animState.arrest = { man: true, up: 0, back: [0, 0], tie: 0, tug: 0 };
+    this.given = b.yields; this.man = b.animState.arrest = { man: true, up: this.given ? 1 : 0, back: [0, 0], tie: 0, tug: 0 };
     this.op = { hands: [V(), V()], k: [0, 0], kick: 0, bend: 0, near: 0 };
   }
   // is there floor to stand or lie on, and nothing in the way, `d` ahead of him that way?
@@ -55,7 +55,7 @@ export class Arrest {
     const b = this.b; if (this.pl.finisher === this) this.pl.finisher = null; this.pl.animState.arrest = null;
     if (this.out || !b.alive || b.grab !== this) { if (b.grab === this) b.grab = null; return; }
     if (giveUp || this.t >= T.tied) { this.down(); return; }
-    b.grab = null; b.animState.arrest = null; b.animState.disarmed = false; if (b.mode === 'ground') b.engage(this.pl.pos);
+    b.grab = null; if (b.yields) return; b.animState.arrest = null; b.animState.disarmed = false; if (b.mode === 'ground') b.engage(this.pl.pos);
   }
   // From here on he is out of it: lying there, tied or not, for as long as it takes to collect him
   down() {
@@ -91,9 +91,9 @@ export class Arrest {
     if (!this.out) {
       if (t > 0.6) b.yaw += wrap(this.way - b.yaw) * (1 - Math.exp(-5 * dt)); b.bodyYaw = undefined;
       b.look = 0.5 * this.look * ease(0.12, 0.32, t) * (1 - ease(0.55, 1, t)) + 0.35 * this.look * ease(1.5, 2, t) * (1 - ease(2.4, 2.9, t)); b.pitch += (-0.05 - b.pitch) * (1 - Math.exp(-8 * dt)); // (half a look round, and he thinks better of it)
-      if (hit(0.16)) { if (A.hush && b.callsign) A.hush(b.callsign); g.hud.enemy(['Okay, okay! Don\'t shoot!', 'Don\'t shoot! I\'m putting it down!', 'All right! All right! Easy!'][Math.floor(Math.random() * 3)], 2.2, 2); }
+      if (hit(0.16) && !this.given) { if (A.hush && b.callsign) A.hush(b.callsign); g.hud.enemy(['Okay, okay! Don\'t shoot!', 'Don\'t shoot! I\'m putting it down!', 'All right! All right! Easy!'][Math.floor(Math.random() * 3)], 2.2, 2); }
       if (t >= T.drop) b.animState.disarmed = true;
-      man.flinch = ease(0.08, 0.2, t) * (1 - ease(0.35, 0.8, t)); man.up = ease(T.drop - 0.04, T.up, t);
+      man.flinch = this.given ? 0 : ease(0.08, 0.2, t) * (1 - ease(0.35, 0.8, t)); man.up = this.given ? 1 : ease(T.drop - 0.04, T.up, t);
       man.back[1] = ease(T.r0 + 0.2, T.r1, t); man.back[0] = ease(T.l0 + 0.2, T.l1, t); man.tie = ease(T.tie, T.tie + 0.62, t); man.tug = Math.sin(lim((t - T.tied + 0.16) / 0.3, 0, 1) * Math.PI);
       const F = b.model.gunFall; if (F && F.down && !this.fell) { this.fell = true; A.clatter(F.p); }
       if (hit(T.r0 + 0.2) || hit(T.l0 + 0.2)) { A.cloth(); buzz(18); }

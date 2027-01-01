@@ -372,7 +372,7 @@ export class TacMap {
       if (!b.alive || b.mode !== 'ground' || b.grab) continue; const x = X(b.pos.x), y = Y(b.pos.z); if (!seen(x, y, 100 * s + 4)) continue;
       const deep = W.below(b.pos), apart = deep !== low || deep && Math.abs(b.pos.y - me.y) > 3, hot = b.state === 'combat', kind = hot ? 'hot' : b.state === 'calm' ? 'calm' : 'wary';
       if (seen(x, y, 4)) dots.push([x, y, b.yaw, kind === 'wary' ? YELLOW : '#e8432c', apart ? 0.3 : hot && !flash ? 0.22 : 1]);
-      const to = apart || b.flashT > 0 ? 0 : Math.min(b.reach, hot ? FAN_MAX : 90); b.fan = Math.abs(to - b.fan) < 0.3 ? to : b.fan + (to - b.fan) * 0.3; // (drawn in and let out smoothly)
+      const to = apart || b.flashT > 0 || b.yields ? 0 : Math.min(b.reach, hot ? FAN_MAX : 90); b.fan = Math.abs(to - b.fan) < 0.3 ? to : b.fan + (to - b.fan) * 0.3; // (drawn in and let out smoothly)
       if (b.fan > 0.5) this.fan(ctx, x, y, b.yaw, b.fan * s, Math.min(b.wide, 1.3), kind);
     }
     // their patrols on the road, still aboard; their boats, whose men are among those above; their helicopter, which looks all round

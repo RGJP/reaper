@@ -89,7 +89,7 @@ export class Soldier extends Actor {
     this.pos.set(x, y, z); this.vel.set(0, 0, 0); this.yaw = yaw;
     this.group = group; this.orders = orders;
     this.alive = true; this.mode = 'ground'; this.health = this.R.health; this.shield = this.R.armor; this.deadT = 0;
-    this.crouch = false; this.found = false; this.missed = false; this.diedAt = undefined; this.checking = false; this.dragged = false; this.grab = null; this.animState.held = 0; this.animState.faceDown = null; this.animState.hauled = null; this.animState.arrest = this.animState.down = null; this.animState.disarmed = this.prisoner = false; this.corpseTime = 360; this.lastAttacker = null; this.attackedAt = -99; this.kills = 0; this.supp = 0; this.lampDead = false;
+    this.crouch = false; this.found = false; this.missed = false; this.diedAt = undefined; this.checking = false; this.dragged = false; this.grab = null; this.animState.held = 0; this.animState.faceDown = null; this.animState.hauled = null; this.animState.arrest = this.animState.down = null; this.animState.disarmed = this.prisoner = false; this.yields = null; this.coverT = 0; this.corpseTime = 360; this.lastAttacker = null; this.attackedAt = -99; this.kills = 0; this.supp = 0; this.lampDead = false;
     // (nothing left over from the last time he was alive: how he fell, a stun, a leg wound, a drone he was watching)
     Object.assign(this.animState, { fallPlan: null, fallK: 0, fellBy: 0, flashed: 0, riding: false, seat: null, touch: null, knife: 0 }); this.flashT = 0; this.legT = 0; this.sky = null; this.fallPlan = null; this.deadTwist = 0; this.dropV = undefined;
     this.weapon.mag = WEAPONS[this.weapon.id].mag;
@@ -294,7 +294,7 @@ export class Soldier extends Actor {
     }
   }
   // The man beside him goes down. He need not have heard a shot: he saw him fall.
-  witness(victim, killer) {
+  witness(victim, killer) { if (this.yields) return;
     if (this.grab || this.shock || !this.group) return;
     const dx = victim.pos.x - this.pos.x, dz = victim.pos.z - this.pos.z, d = Math.hypot(dx, dz);
     if (d > (this.state === 'combat' ? 38 : 38 * this.prof.keen) || Math.abs(victim.pos.y - this.pos.y) > 9) return;
@@ -391,7 +391,7 @@ export class Soldier extends Actor {
 
   // ---------------- changes of mind ----------------
   // Go and look at something odd.
-  investigate(p, jitter = 5) {
+  investigate(p, jitter = 5) { if (this.yields) return;
     if (this.state === 'combat') return;
     if (this.lured && this.state === 'suspect' && this.lureT < this.lureHold) return; // set on that case: small sounds go unheeded
     this.lured = this.glance = false; this.crate = null;
@@ -428,7 +428,7 @@ export class Soldier extends Actor {
     this.eye(_e); if (!this.lineTo(_c.set(p.x, p.y + 1.5, p.z))) return; if (this.state === 'combat') { this.placeHim(p, off); return; }
     this.engage(new THREE.Vector3(p.x + (this.rng() - 0.5) * 2 * off, p.y, p.z + (this.rng() - 0.5) * 2 * off), true); if (this.orders.type !== 'tower') this.dashToCover(4);
   }
-  engage(p, first = false, slowed = false) { // (slowed: time stands still for it, and he has not got his mouth open yet: reflex.js)
+  engage(p, first = false, slowed = false) { if (this.yields) return; // (slowed: time stands still for it, and he has not got his mouth open yet: reflex.js)
     if (this.game.player.cloak) return;
     this.target = this.game.player; this.point.copy(p);
     if (this.state === 'combat') return;
@@ -440,7 +440,7 @@ export class Soldier extends Actor {
     if (first) { const say = () => this.shout(['Contact, {dir}!', 'Contact! Contact {dir}!', 'Enemy {dir}!', 'There, {dir}!', 'Shooter, {dir}!'], true); this.game.audio.spotted(); if (slowed) { this.reactT += 0.25; this.game.later(0.3, () => { if (this.alive && this.state === 'combat') say(); }); } else say(); }
   }
   get marksman() { return this.role === 'sniper' || !!(this.weapon && WEAPONS[this.weapon.id] && WEAPONS[this.weapon.id].scoped); }
-  startSearch(p) {
+  startSearch(p) { if (this.yields) return;
     if (this.game.player.cloak) { this.stand(); return; }
     if (this.state === 'combat' && this.visible) return;
     this.job = null; this.crate = null; this.sector = this.group.sectorFor(this);
@@ -450,7 +450,7 @@ export class Soldier extends Actor {
   // The player has gone down into deep water: there is nobody to see or shoot at any more.
   loseHim(p) { this.visible = false; this.aware = 0; this.burst = 0; this.startSearch(p); }
   // One man combing a small area on his own for a while, then back to his post.
-  searchAlone(p, seconds, r = 10) {
+  searchAlone(p, seconds, r = 10) { if (this.yields) return;
     this.startSearch(p);
     this.searchEnd = this.game.time + seconds; this.searchR = r;
   }
@@ -531,7 +531,30 @@ export class Soldier extends Actor {
     }
   }
   // Shot in the head or taken with the knife he makes no sound; otherwise, as often as not, a last one.
+  // A man who is wanted alive (campaign.js garrison) does not die for it: badly enough hurt, or with a gun on him from close by, he throws
+  // his rifle down, puts his hands up and turns his back, and waits there to be tied (arrest.js).
+  giveUp() {
+    if (this.yields || !this.alive || this.grab) return; const s = this.animState;
+    if (this.script) this.script.abort(); this.sky = this.shock = this.flee = this.cover = this.goal = this.job = null; this.flashT = this.duckT = this.throwT = 0; s.flashed = s.knife = 0; this.scanning = false; this.crouch = false;
+    this.yields = { t: 0 }; s.disarmed = true; s.arrest = { man: true, up: 0, back: [0, 0], tie: 0, tug: 0 }; if (this.game.audio.hush) this.game.audio.hush(this.callsign);
+    this.shoutAt = -9; this.shout(['Stop! Stop! I give up!', 'Don\'t shoot! I\'m worth more alive!', 'All right! It\'s down! It\'s down!'], true); this.game.hud.toast(`${this.name} gives himself up. Tie his hands`, 4);
+  }
+  // is the player standing there with his gun on him, near enough to be believed?
+  covered(dt) {
+    const g = this.game, pl = g.player, dx = this.pos.x - pl.pos.x, dz = this.pos.z - pl.pos.z, d = Math.hypot(dx, dz); let on = false;
+    if (pl.alive && pl.fp && !pl.cloak && d < 7.5 && Math.abs(this.pos.y - pl.pos.y) < 1.5 && (this.visible || this.state === 'combat')) { g.camera.getWorldDirection(_d); this.chest(_c).sub(g.camera.position); const l = _c.length() || 1; on = _d.dot(_c) / l > 0.985 && !g.physics.raycast(g.camera.position, _c.divideScalar(l), l - 0.4, seeThrough); }
+    this.coverT = on ? (this.coverT || 0) + dt : 0; return this.coverT > 0.35;
+  }
+  doYield(dt) {
+    const y = this.yields, pl = this.game.player, s = this.animState; y.t += dt; this.state = 'calm'; this.visible = false; this.vel.set(0, 0, 0); this.go = null;
+    const a = s.arrest, k = Math.min(1, Math.max(0, (y.t - 0.25) / 0.55)); if (a) a.up = k * k * (3 - 2 * k);
+    if (y.t > 0.7) { const to = Math.atan2(pl.pos.x - this.pos.x, pl.pos.z - this.pos.z); this.yaw += angleWrap(to - this.yaw) * (1 - Math.exp(-3.2 * dt)); } // (his back to him)
+    this.bodyYaw = undefined; this.look = damp(this.look, 0, 6, dt); this.pitch = damp(this.pitch, -0.05, 6, dt);
+    const F = this.model.gunFall; if (F && F.down && !y.fell) { y.fell = true; this.game.audio.clatter(F.p); }
+    const cam = this.game.camera.position; this.model.root.visible = (this.pos.x - cam.x) ** 2 + (this.pos.z - cam.z) ** 2 < 170 * 170; this.onGround = true; this.updateModel(dt);
+  }
   die(killer, cause) {
+    if (this.wanted && !this.prisoner) { this.health = 1; this.giveUp(); return; }
     this.sky = null; this.animState.arrest = null; // (shot with his hands up)
     const was = this.alive; super.die(killer, cause); const h = this.lastHit;
     if (was && !this.alive && !this.deck && !this.animState.riding) { const dug = this.game.world.cratered(this.pos.x, this.pos.z), y = this.pos.y - this.game.physics.groundAt(this.pos.x, this.pos.z, this.pos.y + (dug ? 0.6 : 0.3), 0.1); if (y > 0.3 || dug && y < -0.03) this.dropV = 0; } // (the ground gone from under him in the same moment, or thrown up over him)
@@ -542,6 +565,7 @@ export class Soldier extends Actor {
       if (this.role === 'heavy' && this.shield > 0) { this.shield = 0; amount = 30; } // knocks the armoured helmet off
       else amount = 999;
     } else if (this.prof.taken) amount *= this.prof.taken; // realistic: a couple of rounds puts a man down
+    if (this.wanted && !this.prisoner) { if (this.yields || this.grab) return { shield: false, killed: false }; const r = super.takeDamage(amount, attacker, head, origin, cause); if (this.health < this.R.health * 0.6) this.giveUp(); return { shield: r.shield, killed: false }; }
     return super.takeDamage(amount, attacker, head, origin, cause);
   }
 
@@ -577,6 +601,8 @@ export class Soldier extends Actor {
       if (this.grab.arrest) { if (g.player.finisher === this.grab) return; this.grab.stop(false); return; } // (held up, and moved by arrest.js)
       if (g.player.finisher !== this.grab) { this.grab = null; this.animState.held = 0; } else { this.vel.set(0, 0, 0); this.model.root.visible = true; this.animState.held = this.grab.t > 0.12 ? 1 : 0; this.updateModel(dt); return; }
     }
+    if (this.yields) { this.doYield(dt); return; }
+    if (this.wanted && this.covered(dt)) { this.giveUp(); return; }
     if (this.script) { // getting into a vehicle or out of it (visit.js), with his eyes open
       if ((this.thinkT -= dt) <= 0) { this.thinkT = 0.25; this.perceive(); }
       if (this.state === 'calm' && !this.shock && !(this.flashT > 0) && !(this.duckT > 0) && !this.flee) { this.script.run(dt); return; }
@@ -641,7 +667,7 @@ export class Soldier extends Actor {
   // has been given, and stays there from then on. Once the player is inside, half of them come for him; the others keep to their rooms
   // until they see him, or he is a few metres off.
   holdDen() {
-    const D = this.den, q = D.post, p = this.point, g = this.go, away = D.ship ? (x, y, z) => !sameDeck({ x, y, z }, q) : D.lab ? (x, y, z) => !sameFloor({ x, y, z }, q) : (x, y, z) => !inDen(x, y, z);
+    const D = this.den, q = D.post, p = this.point, g = this.go, away = D.area ? (x, y, z) => x < D.area[0] || x > D.area[1] || z < D.area[2] || z > D.area[3] : D.ship ? (x, y, z) => !sameDeck({ x, y, z }, q) : D.lab ? (x, y, z) => !sameFloor({ x, y, z }, q) : (x, y, z) => !inDen(x, y, z);
     if (this.state === 'suspect' && this.mending > this.game.time) return; // (on his way to the generator)
     if (this.state !== 'calm' && !this.visible && (away(p.x, p.y, p.z) || (D.hard && Math.hypot(p.x - this.pos.x, p.z - this.pos.z) > 9))) {
       if (this.orders !== q) this.orders = q; this.cover = null; this.goal = null; this.job = null; const d = Math.hypot(q.x - this.pos.x, q.z - this.pos.z);
