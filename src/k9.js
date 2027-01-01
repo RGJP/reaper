@@ -131,9 +131,9 @@ export class K9 {
   inLine(pl, armed) { if (!armed) return false; const vx = -Math.sin(pl.yaw), vz = -Math.cos(pl.yaw), dx = this.pos.x - pl.pos.x, dz = this.pos.z - pl.pos.z, a = dx * vx + dz * vz; return a > -0.2 && a < 14 && Math.abs(dx * -vz + dz * vx) < 1.1; }
   rest(dt) { this.speed = damp(this.speed, 0, 9, dt); if (this.speed < 0.05) this.speed = 0; this.step(dt); }
   // is there floor to stand on there, on the player's level, and nothing between?
-  clear(pl, x, z) { return !!this.game.mate.walk(pl.pos.x, pl.pos.y, pl.pos.z, x, z) && !this.deep(x, z); }
+  clear(pl, x, z) { return !!this.game.mate.walk(pl.pos.x, pl.pos.y, pl.pos.z, x, z) && !this.deep(x, z, pl.pos.y); }
   clearTo(x, z) { if ((this.clT = (this.clT || 0) - 1) <= 0) { this.clT = 8; this.cl = !!this.game.mate.walk(this.pos.x, this.pos.y, this.pos.z, x, z); } return this.cl; }
-  deep(x, z) { const W = this.game.world, y = this.game.physics.groundAt(x, z, this.pos.y + 1, 0.1); return W.inWater(x, z, y) && W.waterLevel(x, z, y) - y > 0.45; }
+  deep(x, z, from = this.pos.y) { const W = this.game.world, y = this.game.physics.groundAt(x, z, from + 1, 0.1); /* (from: whose floor it is: the player's, when it is about turning up beside him) */ return W.inWater(x, z, y) && W.waterLevel(x, z, y) - y > 0.45; }
   // the furthest point along the player's own way that he can get straight to
   crumb(pl) { const T = this.trail; if (this.game.time < (this.crT || 0) && this.cr) return this.cr; this.crT = this.game.time + 0.25; let k = -1, bd = 1e9; for (let i = 0; i < T.length; i++) { const q = Math.hypot(T[i].x - this.pos.x, T[i].z - this.pos.z) + Math.abs(T[i].y - this.pos.y) * 2; if (q <= bd) { bd = q; k = i; } } if (k < 0) return null; let c = T[k]; for (let i = Math.min(T.length - 1, k + 7); i > k; i--) if (this.game.mate.walk(this.pos.x, this.pos.y, this.pos.z, T[i].x, T[i].z)) { c = T[i]; break; } if (c === T[k] && bd < 1 && k < T.length - 1) c = T[k + 1]; return (this.cr = c); }
   // he cannot get there: he turns up beside the player while nobody is looking

@@ -20,6 +20,7 @@ import { Ambush } from './ambush.js';
 import { HideBox } from './box.js';
 import { buildNods, flipNods, poseNods } from './nods.js';
 import { canDive, checkSwim, endSwim, moveDive, startDive, SWIM } from './swim.js';
+const _splash = new THREE.Vector3();
 
 export const MATE = 'REAPER 2';
 const OUTFIT = {
@@ -532,8 +533,8 @@ export class Mate extends Actor {
     const F = this.game.player._fast, J = F && F.mate, s = this.animState; if (!J || !this.on) { if (this.roping) { this.roping = false; s.jump = s.chute = null; } return false; }
     if (!this.roping) { this.roping = true; this.seat = null; s.riding = false; s.seat = null; s.weapon = 'none'; this.setHeld(null); this.model.body.rotation.set(0, 0, 0); this.vel.set(0, 0, 0); }
     J.soft = 1 - Math.exp(-16 * dt); J.move(dt); this.pos.copy(J.pos); this.yaw = this.fy = J.yaw; this.look = 0; this.onGround = J.l >= 0; s.jump = J; s.chute = 'rope'; this.model.root.visible = true; this.updateModel(dt);
-    this.model.root.position.copy(J.pos); this.model.root.rotation.set(0, J.yaw, 0); if (J.hit) J.hit = false;
-    if (J.done) { F.mate = null; F.check(); this.roping = false; s.jump = s.chute = null; this.onGround = true; this.trail.length = 0; this.plan = null; this.lastPos.copy(this.pos); (this.seen || (this.seen = new THREE.Vector3())).copy(this.game.player.pos); this.boardT = 0; }
+    this.model.root.position.copy(J.pos); this.model.root.rotation.set(0, J.yaw, 0); if (J.hit) { J.hit = false; if (J.wet) { _splash.set(J.pos.x, J.rope.gy, J.pos.z); this.game.audio.splash(_splash, 0.6); this.game.effects.wallow(_splash, 0.4); } }
+    if (J.done) { F.mate = null; F.check(); this.roping = false; s.jump = s.chute = null; this.onGround = !J.wet; if (J.wet) { this.wetT = this.game.time + 1; this.vel.set(0, -J.v, 0); this.pos.y -= 0.05; } this.trail.length = 0; this.plan = null; this.lastPos.copy(this.pos); (this.seen || (this.seen = new THREE.Vector3())).copy(this.game.player.pos); this.boardT = 0; }
     return true;
   }
   // Beside the player in a 4x4, a truck or the helicopter; behind him on the motorbike.
@@ -624,7 +625,7 @@ export class Mate extends Actor {
     const hs = Math.hypot(this.vel.x, this.vel.z), sprint = hs > 5.2 && !this.aiming;
     this.pitch = damp(this.pitch, this.pitchWant || 0, 9, dt);
     s.climb = c ? { base: c.l.rung0 - this.pos.y, gap: LADDER.gap, d: LADDER.d, move: c.move ? c.move.t : 1, v: c.v, slide: 0 } : null;
-    s.vault = this.vault; s.prone = this.prone; s.sprint = sprint; const wet = this.swimK > (this.swimming ? 0.12 : 0.3); s.weapon = c || wet || this.box.on ? 'none' : 'rifle'; s.boxed = this.box.on; s.riding = false; s.seat = null;
+    s.vault = this.vault; s.prone = this.prone; s.sprint = sprint; const wet = this.swimK > (this.swimming ? 0.12 : 0.3) || this.game.time < (this.wetT || 0); s.weapon = c || wet || this.box.on ? 'none' : 'rifle'; s.boxed = this.box.on; s.riding = false; s.seat = null;
     s.ready = this.aiming && !sprint ? 1 : 0;
     if (c || wet || this.box.on) this.setHeld(null); else this.setHeld('rifle', this.weapon);
     const rl = this.reloadT > 0 ? clamp(1 - this.reloadT / WEAPONS[GUN].reload, 0, 1) : -1; s.reloading = rl >= 0;

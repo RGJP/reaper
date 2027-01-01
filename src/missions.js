@@ -24,7 +24,8 @@ export class Missions {
       }).join('');
     } else {
       const s = site(b.name), go = b === cur ? `<div class="go off" data-m="drop">Active mission<small>${TOUCH ? 'Tap' : 'Click'} to drop it</small></div>` : b.cleared && b.again ? '<div class="go none">Starts over once you are well away from it</div>' : b.cleared && !b.poi.sea ? '<div class="go none">Site cleared</div>' : `<div class="go" data-m="go">${b.won ? 'Play it again' : 'Activate mission'}</div>`;
-      h = `<div class="back" data-m="back">‹ All missions</div><h3>${b.name}</h3><p class="kind">${cap(s.tag.split(' // ')[0])} · ${far(b)}</p>${go}${C.briefHTML(b)}${b.won ? `<h5>Debrief</h5>${C.debriefHTML(b)}` : ''}`;
+      const again = b !== cur || !C.begun(b) ? '' : C.save.redo.includes(b.name) ? '<div class="go none">Starts over once you have left it</div>' : `<div class="go" data-m="redo">Start it over<small>All ${b.group.members.length} guards back at their posts</small></div>`;
+      h = `<div class="back" data-m="back">‹ All missions</div><h3>${b.name}</h3><p class="kind">${cap(s.tag.split(' // ')[0])} · ${far(b)}</p>${go}${again}${C.briefHTML(b)}${b.won ? `<h5>Debrief</h5>${C.debriefHTML(b)}` : ''}`;
     }
     if (h !== this.was) { this.was = h; this.el.innerHTML = h; }
   }
@@ -34,6 +35,6 @@ export class Missions {
     if (this.on(this.sup, x, y)) { const g = this.g; g.audio.click(); g.settings.supplies = !g.settings.supplies; g.applySettings(); this.draw(); return; } // (where water, food and rest are to be had: shown or not)
     if (this.on(this.btn, x, y)) { this.g.audio.click(); this.show(!this.shown); this.select(null); return; }
     const C = this.g.campaign, e = [...this.el.querySelectorAll('[data-m]')].find((q) => { const r = q.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; }), m = e && e.dataset.m; if (!m) return;
-    if (m === 'back') this.select(null); else if (m === 'go') { C.activate(this.sel); this.draw(); } else if (m === 'drop') { C.activate(null); this.draw(); } else this.select(C.bases[+m]);
+    if (m === 'back') this.select(null); else if (m === 'go') { C.activate(this.sel); this.draw(); } else if (m === 'redo') { C.startOver(this.sel); this.draw(); } else if (m === 'drop') { C.activate(null); this.draw(); } else this.select(C.bases[+m]);
   }
 }

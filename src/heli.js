@@ -433,8 +433,8 @@ export class Helicopter {
       const wet = ground <= W.waterLevel(this.pos.x, this.pos.z), col = snow || wet ? 0xe8ecef : desert ? 0xc8b48c : 0x9a947c, k = (1 - alt / 16) * this.rpm;
       for (let i = 0; i < 2; i++) {
         const a = Math.random() * Math.PI * 2, r = 2 + Math.random() * 4, x = this.pos.x + Math.cos(a) * r, z = this.pos.z + Math.sin(a) * r;
-        const top = W.topAt(x, z), s = g.effects.soften(x, (Math.abs(top - ground) < 3 ? top : ground) + 0.3, z, col, 1.2 + Math.random() * 1.4, 1.2 + Math.random());
-        s.vel.set(Math.cos(a) * 9 * k, 0.6, Math.sin(a) * 9 * k); s.grow = 3; s.alpha = 0.35 * k; s.drag = 1.2; s.rise = 0.4;
+        const top = W.topAt(x, z), s = g.effects.soften(x, (Math.abs(top - ground) < 3 ? top : ground) + (wet ? 1.1 : 0.3), z, col, wet ? 0.5 + Math.random() * 0.5 : 1.2 + Math.random() * 1.4, wet ? 0.6 + Math.random() * 0.5 : 1.2 + Math.random()); // (spray: small and off the surface, which would cut a large puff with a straight line)
+        s.vel.set(Math.cos(a) * 9 * k, 0.6, Math.sin(a) * 9 * k); s.grow = wet ? 1.1 : 3; s.alpha = (wet ? 0.22 : 0.35) * k; s.drag = 1.2; s.rise = 0.4;
       }
     }
     if (this.falling && (this.smokeT -= dt) <= 0) { this.smokeT = 0.06; g.effects.smoke(_v.copy(this.pos).setY(this.pos.y + 3)); }

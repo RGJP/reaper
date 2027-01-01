@@ -57,7 +57,7 @@ export function loadSave() {
   const num = (v, lo, hi, d) => (typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : d);
   const names = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
   const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
-  s.cleared = names(s.cleared); s.done = names(s.done); s.again = names(s.again); s.heard = names(s.heard);
+  s.cleared = names(s.cleared); s.done = names(s.done); s.again = names(s.again); s.redo = names(s.redo); s.heard = names(s.heard);
   { const now = (n) => n.replace(/^Redwater Pit\b/, REDWATER); for (const k of ['cleared', 'done', 'again', 'heard']) s[k] = s[k].map(now); if (typeof s.active === 'string') s.active = now(s.active); } // (what the mine was called at first)
   s.kills = num(s.kills, 0, 1e7, 0); s.prisoners = num(s.prisoners, 0, 1e7, 0); s.deaths = num(s.deaths, 0, 1e7, 0); s.time = num(s.time, 0, 1e9, 0);
   if (!(typeof s.clock === 'number' && s.clock >= 0 && s.clock < 24)) delete s.clock; // (the sky takes its default hour)
@@ -253,6 +253,7 @@ export class Campaign {
       const s = site(b.name);
       for (const t of b.tasks) { t.label = label(b.name, t.kind) || t.label; const first = s && s.after && s.after[t.kind]; if (first) t.after = b.tasks.find((x) => x.kind === first); }
       // single objectives already done at a site not finished yet stay done; one that was taken has been taken back by now
+      if (save.redo.includes(b.name)) this.forget(b); // (asked to start over, and the game shut before it could: now it does)
       this.fromSave(b);
     }
     // (a bunker has a second storey to find one's way in: its own rooms, the ramp and the yard; soldier.js heading goes from the one to the other)
@@ -569,12 +570,21 @@ export class Campaign {
   current() { return this.bases.find((b) => b.name === this.save.active && !b.cleared) || null; }
   activate(b) {
     // (the oil rigs asked for with part of the work done or men down from another time: all of it starts over, unless he is still there)
-    if (b && b.poi.kind === 'rig' && !b.cleared && (b.tasks.some((t) => t.done) || b.group.members.some((s) => !s.alive)) && this.retake(b)) this.save.done = (this.save.done || []).filter((n) => !n.startsWith(`${b.name}:`));
+    if (b && this.begun(b)) this.startOver(b);
     this.save.active = b ? b.name : ''; if (b && b.poi.sea && b.cleared && !b.again) { b.again = true; this.save.again.push(b.name); if (!this.retake(b)) this.g.hud.toast(`${b.name}: starts over once you are well away from it`, 4); }
     this.store();
   }
+  // An oil rig partly taken: work done there, or men down.
+  begun(b) { return b.poi.kind === 'rig' && !b.cleared && (b.tasks.some((t) => t.done) || b.group.members.some((s) => !s.alive)); }
+  forget(b) { this.save.done = this.save.done.filter((n) => !n.startsWith(`${b.name}:`)); this.save.redo = this.save.redo.filter((n) => n !== b.name); }
+  // All of it from the beginning, every man back. Asked for on the map, which covers the view, so he only has to be off the platforms; on them it is kept in mind until he has left (refill).
+  startOver(b) {
+    if (this.retake(b, b.poi.half + 40)) { this.forget(b); this.g.hud.toast(`${b.name} starts over: all ${b.group.members.length} guards are back`, 4); }
+    else { if (!this.save.redo.includes(b.name)) this.save.redo.push(b.name); this.g.hud.toast(`${b.name}: starts over once you have left it`, 4); }
+    this.store();
+  }
   // An oil rig to be played again: the friendly forces go, and it is manned, mended and stocked as at first. Never with the player there to see it.
-  retake(b) { const g = this.g, p = b.poi, R = SLEEP + p.half, c = g.camera.position; if (Math.hypot(p.x - g.player.pos.x, p.z - g.player.pos.z) < R || Math.hypot(p.x - c.x, p.z - c.z) < R) return false; if (g.bandit && g.bandit.here === p) g.bandit.reset(); this.reset(b); return true; }
+  retake(b, R = SLEEP + b.poi.half) { const g = this.g, p = b.poi, c = g.camera.position; if (Math.hypot(p.x - g.player.pos.x, p.z - g.player.pos.z) < R || Math.hypot(p.x - c.x, p.z - c.z) < R) return false; if (g.bandit && g.bandit.here === p) g.bandit.reset(); this.reset(b); return true; }
   fromSave(b) { const D = this.save.done || []; if (!b.won) for (const t of b.tasks) if (D.includes(`${b.name}:${t.kind}`)) { t.burnt = D.includes(`${b.name}:${t.kind}:burnt`); this.finish(t, true); } }
   // The men of a rig that has been taken (t.secure: the decks that go with it): whose post is there.
   secured(b, s) { return !!s.slot && b.tasks.some((t) => t.secure && t.done && this.belongs(t, s)); }
@@ -601,6 +611,7 @@ export class Campaign {
     for (const b of this.bases) {
       // the helicopter on the rigs' helideck: flown off or wrecked, there is another by the time he comes back
       if (b.ride) { const h = this.helis.find((q) => q.task === b.ride), at = b.ride.home; if ((!h || h.dead || h.pos.distanceTo(at) > 15) && at.distanceTo(pl) > SLEEP && at.distanceTo(cam.position) > SLEEP) this.newHeli(b.ride); }
+      if (this.save.redo.includes(b.name)) { if (!b.cleared && this.retake(b)) { this.forget(b); this.store(); return; } continue; }
       if (b.again && b.cleared) { if (this.retake(b)) return; continue; }
       if (!b.won || b.poi.sea || !(b.cleared || b.tasks.some((t) => t.done) || b.group.members.some((s) => !s.alive))) continue;
       const p = b.poi, R = SLEEP + p.half; if (Math.hypot(p.x - pl.x, p.z - pl.z) < R || Math.hypot(p.x - cam.position.x, p.z - cam.position.z) < R) continue;
@@ -629,7 +640,7 @@ export class Campaign {
   // A fresh machine on the pad. One the player flies, or has left near him, stays his.
   newHeli(t) {
     t.pos.copy(t.home || t.pos); const g = this.g, old = this.helis.find((h) => h.task === t); if (old && !old.dead && !old.ai && !old.rider && old.landed && old.pos.distanceTo(t.pos) < 4) return;
-    if (old && old !== g.player.ride && old.pos.distanceTo(g.player.pos) > SLEEP) { old.dispose(); if (old.search) old.search.removeFromParent(); g.audio.setMinigunAt(old, null); this.vehicles.splice(this.vehicles.indexOf(old), 1); }
+    if (old && old !== g.player.ride && (old.pos.distanceTo(g.player.pos) > SLEEP || old.dead && old.pos.distanceTo(t.pos) < 15)) { old.dispose(); if (old.search) old.search.removeFromParent(); g.audio.setMinigunAt(old, null); this.vehicles.splice(this.vehicles.indexOf(old), 1); }
     if (old) { this.helis.splice(this.helis.indexOf(old), 1); if (this.vehicles.includes(old)) { old.task = { done: true }; this.helis.push(old); } }
     if (old && old.left && old.pos.distanceTo(t.pos) < 15) { old.left.remove(); old.left = null; } // (the wreck of the last one is cleared away)
     const h = new Helicopter(g, t); this.helis.push(h); this.vehicles.push(h); if (t.ride) h.park();
@@ -712,7 +723,7 @@ export class Campaign {
     const g = this.g;
     for (const b of this.bases) {
       if (b.cleared || !b.tasks.every((x) => x.done)) continue;
-      const again = b.won; b.cleared = b.won = true; if (this.save.active === b.name) this.save.active = ''; if (b.again) { b.again = false; this.save.again = this.save.again.filter((n) => n !== b.name); }
+      const again = b.won; b.cleared = b.won = true; this.save.redo = this.save.redo.filter((n) => n !== b.name); if (this.save.active === b.name) this.save.active = ''; if (b.again) { b.again = false; this.save.again = this.save.again.filter((n) => n !== b.name); }
       g.player.resupply();
       if (again) g.hud.banner(`${b.name.toUpperCase()} CLEARED AGAIN`, '#e6e8e1');
       else { this.save.cleared.push(b.name); if (this.open()) { this.radio.play(b, 'done', 4.4); this.notify('debrief:' + b.name); } else g.finishCampaign(); }
@@ -1278,7 +1289,7 @@ export class Campaign {
     this.traffic.update(dt); this.prisoners.update(dt);
     // an engine carries
     if (pl.riding && (Math.abs(pl.ride.speed) > 2 || pl.ride.heli && pl.ride.rpm > 0.5) && (this.engT = (this.engT || 0) - dt) <= 0) { this.engT = 1.2; const h = pl.ride.heli ? 70 * (1 - (pl.pos.y - this.g.world.heightAt(pl.pos.x, pl.pos.z)) / 40) : 32; if (h > 5) this.noise(pl.pos, h); } // (a helicopter high up is nothing new here, they have their own: only one right down among them brings anybody to look)
-    if (pl.chute === 'rope' && (this.engT = (this.engT || 0) - dt) <= 0) { this.engT = 1.2; const h = pl._fast.h, q = h ? 70 * (1 - (h.pos.y - this.g.world.heightAt(h.pos.x, h.pos.z)) / 40) : 0; if (q > 5) this.noise(pl.pos, q); } // (and just as far while he is on its rope)
+    if (pl.chute === 'rope' && (this.engT = (this.engT || 0) - dt) <= 0) { this.engT = 1.2; const h = pl._fast.h, q = h ? 70 * (1 - (h.pos.y - this.g.world.topAt(h.pos.x, h.pos.z)) / 40) : 0; if (q > 5) this.noise(pl.pos, q); } // (and just as far while he is on its rope)
     for (const b of this.bases) if (b.poi.deep) for (const k of b.tasks) if (k.tick) k.tick(t); // (the beacons' lamps)
     this.c4.update(dt); this.updateFrags(dt); this.showArc(); g.effects.clouds.update(dt, g); this.updateFlash(dt); this.updateIntel();
     // a site he has been close to: where its alarm posts are goes on the map

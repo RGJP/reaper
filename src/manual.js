@@ -153,7 +153,7 @@ const MANUAL = [
   ['Flying', [
     ['lift off, climb and come down', '▲ · ▼', 'Space · C'],
     ['steal the enemy’s attack helicopter from its pad', 'USE', 'E'],
-    ['fast rope out of a helicopter. Hover almost still, 5 to 27 metres over clear, level ground or a flat roof: the button appears. The helicopter holds itself there while you and Reaper 2 slide down, then flies away for good. You can call another', 'FAST ROPE', 'F'],
+    ['fast rope out of a helicopter. Hover almost still, 5 to 27 metres over clear, level ground, a flat roof or open water: the button appears. Over water the two of you drop in and swim. The helicopter holds itself there while you and Reaper 2 slide down, then flies away for good. You can call another', 'FAST ROPE', 'F'],
     ['fly home from the oil rigs: a helicopter stands on the roof of the crew quarters, up a ladder on their west side', 'USE', 'E'],
     ['fire the helicopter’s gun. A round within three metres of a man is enough to kill him. Fire in bursts: it overheats', 'FIRE', 'LMB'],
     ['fly, swim or steer right to the edge of the map without harm: it turns you straight round, back towards the island'],
@@ -181,7 +181,7 @@ const MANUAL = [
     ['ground the enemy’s helicopters, patrols too: burn the fuel at Murkwater'],
     ['help the men at a friendly camp when Corvane’s soldiers come for it. They shoot back, and are glad of you'],
     ['make the sky safe to fly: destroy the missile launcher at Fort Copper Ridge'],
-    ['take a finished site again: once you are far away its guards are back. The sites at sea start over when you activate them again on the map and are well away from them: the oil rigs even when they were only half done'],
+    ['take a finished site again: once you are far away its guards are back. The sites at sea start over when you activate them again on the map and are well away from them. Oil rigs you have only half taken have a button there, “Start it over”: it brings all twelve guards back as soon as you are off the platforms'],
     ['die without losing progress. What you have done stays done'],
   ]],
   ['Your game', [

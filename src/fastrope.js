@@ -2,6 +2,7 @@
 // itself where it is, a thick rope drops from the bar over each doorway, he turns in his seat, climbs out through the doorway onto the plank, takes
 // hold of the rope, swings off round it and slides down between his gloves and his boots, braking before the ground. Reaper 2 goes down the other
 // side. Then the ropes are let go and the helicopter climbs and flies off until it is out of sight. (There are no doors to open: it flies without.)
+// Over water the ropes hang on down into it, and they let themselves drop in at the surface and swim (swim.js).
 // Every joint goes along curves (jump.js); the poses are made for the right side, and turned over for the left.
 import * as THREE from 'three';
 import { SIZE } from './character.js';
@@ -11,7 +12,7 @@ import { clamp, damp } from './util.js';
 
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), lerp = (a, b, k) => a + (b - a) * k, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 export const ROPE = { x: 1.32, y: 2.1, z: 0.42, low: 4.5, high: 27, slow: 4 }; // where it hangs (the airframe's space); metres it can be used from; m/s that is a hover
-const HAND = [1.5, 1.72], GAP = 0.26, SLIP = 2.92, FAST = 6.8, SOFT = 2.3, LAND = 0.42, TAIL = 3.5; // heights he takes hold at; chest to rope; when he lets himself slide; m/s, and at the ground; seconds to stand up out of it; metres of rope lying on the ground
+const HAND = [1.5, 1.72], GAP = 0.26, SLIP = 2.92, FAST = 6.8, SOFT = 2.3, SPLASH = 3.6, DEEP = 1.5, UNDER = 2.6, LAND = 0.42, TAIL = 3.5; // heights he takes hold at; chest to rope; when he lets himself slide; m/s, and at the ground; seconds to stand up out of it; metres of rope lying on the ground. Into water: m/s; how deep it has to be to drop in instead of standing on the bottom; how far down the rope hangs in it
 
 // t: seconds since he left the controls. Where his feet are in the airframe's space, and how far round to the right he has turned
 const PATH = [[0, 0.3, 0.8, -0.83, 0], [0.35, 0.3, 0.8, -0.83, 0.08], [0.9, 0.52, 0.82, -0.74, 1.1], [1.4, 0.86, 0.86, -0.48, 1.95], [1.95, 1.04, 0.87, -0.17, 2.6], [2.5, 1.07, 0.87, -0.14, 2.65], [2.86, 1.42, 0.72, 0.12, 3.7], [3.3, 1.58, 0.42, 0.42, 4.71]];
@@ -40,7 +41,7 @@ class Slider {
     h.mesh.root.updateMatrixWorld(true); h.mesh.body.localToWorld(_a.set(o * x, y - 1.8, z)); const k = this.l >= 0 ? 1 : ease(SLIP - 0.4, SLIP + 0.4, this.t), rope = R.ropes.find((r) => r.o === o), g = rope.gy;
     // (on the rope he goes by the rope, not by the machine tilting over it)
     if (k) { const s = Math.sin(this.yaw0 ?? (this.yaw0 = h.yaw)), c = Math.cos(this.yaw0), ox = o * (x - ROPE.x), oz = z - ROPE.z; _b.set(rope.bx + ox * c + oz * s, _a.y, rope.bz - ox * s + oz * c); _a.lerp(_b, k); } else this.yaw0 = h.yaw;
-    if (this.t > SLIP && this.l < 0) { const left = _a.y - this.down - g; this.v = Math.min(this.v + 8.5 * dt, FAST, Math.sqrt(SOFT * SOFT + 2 * 8 * Math.max(0, left))); this.down += this.v * dt; if (left - this.v * dt <= 0) { this.l = 0; this.hit = true; } }
+    if (this.t > SLIP && this.l < 0) { const left = _a.y - this.down - g; this.v = Math.min(this.v + 8.5 * dt, FAST, Math.sqrt((rope.wet ? SPLASH * SPLASH : SOFT * SOFT) + 2 * 8 * Math.max(0, left))); this.down += this.v * dt; if (left - this.v * dt <= 0) { this.hit = true; if (rope.wet) this.wet = this.done = true; else this.l = 0; } }
     if (this.l >= 0) { _a.y = g; const s = 0.34 * ease(0.08, LAND, this.l), a = this.yaw; _a.x += Math.sin(a) * s; _a.z += Math.cos(a) * s; if (this.l >= LAND) this.done = true; } else _a.y = Math.max(g, _a.y - this.down);
     this.pos.copy(_a); this.yaw = (this.yaw0 ?? h.yaw) - o * turn; this.rope = rope;
   }
@@ -73,15 +74,15 @@ class Slider {
 const RINGS = 150, ROUND = 6, THICK = 0.021; let mat = null;
 class Rope {
   constructor(R, o) {
-    this.R = R; this.o = o; this.t = 0; this.cut = -1; this.x = this.bx = 0; const P = R.place(o); this.x = this.bx = P.x; this.z = this.bz = P.z; this.gy = P.gy; this.top = P.y; this.len = P.y - P.gy + TAIL; this.dx = P.dx; this.dz = P.dz;
+    this.R = R; this.o = o; this.t = 0; this.cut = -1; this.x = this.bx = 0; const P = R.place(o); this.x = this.bx = P.x; this.z = this.bz = P.z; this.gy = P.gy; this.wet = P.wet; this.low = P.wet ? Math.max(P.bed + 0.02, P.gy - UNDER) : P.gy; this.top = P.y; this.len = P.y - this.low + (P.wet ? 0.3 : TAIL); this.dx = P.dx; this.dz = P.dz;
     mat ||= dress(new THREE.MeshLambertMaterial({ color: '#4d4a35' }), 'cloth', { tile: 0.06 }); const geo = new THREE.BufferGeometry(), I = []; this.P = new Float32Array(RINGS * ROUND * 3); this.N = new Float32Array(RINGS * ROUND * 3); const uv = new Float32Array(RINGS * ROUND * 2);
     for (let i = 0; i < RINGS; i++) for (let j = 0; j < ROUND; j++) { uv[(i * ROUND + j) * 2] = j / ROUND; uv[(i * ROUND + j) * 2 + 1] = i; if (i < RINGS - 1) { const a = i * ROUND + j, b = i * ROUND + (j + 1) % ROUND; I.push(a, a + ROUND, b, b, a + ROUND, b + ROUND); } }
     geo.setAttribute('position', new THREE.BufferAttribute(this.P, 3).setUsage(THREE.DynamicDrawUsage)); geo.setAttribute('normal', new THREE.BufferAttribute(this.N, 3).setUsage(THREE.DynamicDrawUsage)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(I);
     this.m = new THREE.Mesh(geo, mat); this.m.frustumCulled = false; this.m.castShadow = true; R.g.scene.add(this.m); this.pts = Array.from({ length: RINGS }, () => V3());
   }
   update(dt) {
-    this.t += dt; const h = this.R.h; if (this.cut < 0) { h.mesh.body.localToWorld(_a.set(this.o * ROPE.x, ROPE.y - 1.8, ROPE.z)); this.x = _a.x; this.z = _a.z; this.top = _a.y; } else { this.cut += dt; this.top = Math.max(this.gy + 0.12, this.topAt - 4.6 * this.cut * this.cut); if (this.still) return; if (this.cut > 3) this.still = true; }
-    const drop = Math.max(this.gy, this.topAt0(h) - 4.4 * Math.max(0, this.t - 0.15) ** 2), low = Math.min(this.top, drop), D = Math.max(0.05, this.top - low), landed = low <= this.gy + 1e-3, open = landed ? clamp((this.since = (this.since || 0) + dt) / 0.5, 0, 1) : 0, p = this.pts;
+    this.t += dt; const h = this.R.h; if (this.cut < 0) { h.mesh.body.localToWorld(_a.set(this.o * ROPE.x, ROPE.y - 1.8, ROPE.z)); this.x = _a.x; this.z = _a.z; this.top = _a.y; } else { this.cut += dt; this.top = Math.max(this.low + 0.12, this.topAt - 4.6 * this.cut * this.cut); if (this.wet && this.top < this.gy - 0.4) this.m.visible = false; /* (sunk) */ if (this.still) return; if (this.cut > 3) this.still = true; }
+    const drop = Math.max(this.low, this.topAt0(h) - 4.4 * Math.max(0, this.t - 0.15) ** 2), low = Math.min(this.top, drop), D = Math.max(0.05, this.top - low), landed = low <= this.low + 1e-3, open = landed ? clamp((this.since = (this.since || 0) + dt) / 0.5, 0, 1) : 0, p = this.pts;
     // more of the rings go where it bends: in the coils
     const hang = Math.min(0.96, D / this.len), n0 = Math.max(6, Math.round(RINGS * Math.min(0.35, hang))), rest = Math.max(0, this.len - D), sway = landed ? 0.02 : 0.16;
     for (let i = 0; i < RINGS; i++) {
@@ -95,7 +96,7 @@ class Rope {
     }
     this.m.geometry.attributes.position.needsUpdate = this.m.geometry.attributes.normal.needsUpdate = true;
   }
-  topAt0() { return this.cut < 0 ? this.top : this.gy; }
+  topAt0() { return this.cut < 0 ? this.top : this.low; }
   letGo() { if (this.cut < 0) { this.cut = 0; this.topAt = this.top; } }
   dispose() { this.m.removeFromParent(); this.m.geometry.dispose(); }
 }
@@ -105,9 +106,9 @@ export class FastRope {
   // Where a rope comes down on that side, and whether a man can: null if not
   place(o, h = this.h) {
     const g = this.g, P = g.physics, W = g.world, s = Math.sin(h.yaw), c = Math.cos(h.yaw), at = (x, z) => [h.pos.x + x * c + z * s, h.pos.z - x * s + z * c], [x, z] = at(o * ROPE.x, ROPE.z), [mx, mz] = at(o * (ROPE.x + GAP + 0.2), ROPE.z), top = h.pos.y - 0.3;
-    const gy = P.groundAt(mx, mz, top, 0.25), q = (a, b) => P.groundAt(mx + a, mz + b, gy + 1, 0.1), e = [q(0.4, 0), q(-0.4, 0), q(0, 0.4), q(0, -0.4)], up = h.pos.y - gy, dx = clamp((e[0] - e[1]) / 0.8, -0.8, 0.8), dz = clamp((e[2] - e[3]) / 0.8, -0.8, 0.8);
-    let ok = up >= ROPE.low && up <= ROPE.high && e.every((v) => Math.abs(v - gy) < 0.45) && W.waterLevel(mx, mz) < gy + 0.5; if (ok) for (let y = gy + 0.05; y < top && ok; y += 1.1) if (P.blockedAt(mx, mz, y, 0.5)) ok = false;
-    return { x, z, y: h.pos.y + ROPE.y, gy, dx, dz, ok };
+    const bed = P.groundAt(mx, mz, top, 0.25), lv = W.waterLevel(mx, mz, h.pos.y), wet = lv - bed > DEEP, gy = wet ? lv : bed, q = (a, b) => P.groundAt(mx + a, mz + b, gy + 1, 0.1), e = [q(0.4, 0), q(-0.4, 0), q(0, 0.4), q(0, -0.4)], up = h.pos.y - gy, dx = wet ? 0 : clamp((e[0] - e[1]) / 0.8, -0.8, 0.8), dz = wet ? 0 : clamp((e[2] - e[3]) / 0.8, -0.8, 0.8);
+    let ok = up >= ROPE.low && up <= ROPE.high && (wet || e.every((v) => Math.abs(v - gy) < 0.45)); if (ok) for (let y = gy + 0.05; y < top && ok; y += 1.1) if (P.blockedAt(mx, mz, y, 0.5)) ok = false;
+    return { x, z, y: h.pos.y + ROPE.y, gy, bed, wet, dx, dz, ok };
   }
   // Is he hovering where it can be done? Asked a few times a second while he flies
   offer(dt, h) { if ((this.lookT -= dt) > 0) return this.ready; this.lookT = 0.2; return (this.ready = !this.on && !h.landed && !h.falling && !h.dead && h.rpm > 0.92 && h.speed < ROPE.slow && Math.abs(h.vel.y) < 3 && this.place(1, h).ok); }

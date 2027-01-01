@@ -291,11 +291,12 @@ export class Player extends Actor {
     if (J.t < 3) { const k = ease(0, 1.4, J.t); this.yaw = dampAngle(this.yaw, F.view, 4 * k, dt); this.pitch = damp(this.pitch, J.t > 2.2 ? -0.3 : -0.12, 3 * k, dt); } // (from there on he looks where he likes)
     for (const [t, s] of [[0.75, 'cloth'], [1.9, 'gear'], [2.55, 'cloth']]) if (was < t && J.t >= t) g.audio[s]();
     if (J.v > 1 && J.l < 0) { g.audio.setWind(0.16 + J.v * 0.03); if ((this.ropeS = (this.ropeS || 0) - dt) <= 0) { this.ropeS = 0.55; g.audio.cloth(); } }
-    if (J.hit) { J.hit = false; g.audio.land(); g.audio.setWind(0); this.dip = 0.1; }
+    if (J.hit) { J.hit = false; if (!J.wet) { g.audio.land(); this.dip = 0.1; } g.audio.setWind(0); }
     if (J.done) this.offRope();
   }
   offRope(fall) {
-    const F = this.fast; F.man = null; F.check(); if (this.chute !== 'rope') return; this.chute = null; this.endJump(); this.game.audio.setWind(0); this.animState.jump = this.animState.chute = null; if (fall) { this.onGround = false; return; }
+    const F = this.fast, wet = !fall && F.man && F.man.wet ? F.man.v : 0; F.man = null; F.check(); if (this.chute !== 'rope') return; this.chute = null; this.endJump(); this.game.audio.setWind(0); this.animState.jump = this.animState.chute = null; if (fall) { this.onGround = false; return; }
+    if (wet) { this.wetT = this.game.time + 0.8; this.onGround = this.wasWet = false; this.vel.set(0, -wet, 0); this.pos.y -= 0.05; this.lag.set(0, 0, 0); return; } // (in he goes: swim.js takes him from here)
     this.onGround = true; this.vel.set(0, 0, 0); this.touchT = 0.45; this.lag.set(0, 0, 0);
   }
   // Dropped by air from the map: a helicopter flies him in, he jumps, the canopy opens over the spot, and left alone he comes down right on it.
@@ -1004,12 +1005,12 @@ export class Player extends Actor {
     if (task) this.animState.weapon = 'none';
     if (this.jump) { if (this.chute !== 'lift') this.jump.step(dt); if (!this.chute || this.jump.done) this.endJump(); } this.animState.jump = this.jump || null;
     this.animState.chute = this.chute === 'lift' ? null : this.chute;
-    if (this.climb || this.drag || away || this.box.on) this.animState.weapon = 'none'; this.animState.boxed = this.box.on;
+    if (this.climb || this.drag || away || this.box.on || this.game.time < (this.wetT || 0)) this.animState.weapon = 'none'; this.animState.boxed = this.box.on;
     const hs = this.hostage; if (hs) this.animState.weapon = 'rifle';
     this.animState.choke = hs ? { ko: hs.ko < 0 ? 0 : clamp(hs.ko / HOLD.ko, 0, 1) } : null;
     this.animState.drag = this.drag ? 1 : 0;
     if (drawn) this.setHeld('rifle', drawn);
-    else if (this.mode !== 'ground' || this.finisher || task || this.chute || this.climb || this.drag || away || this.box.on) this.setHeld(null);
+    else if (this.mode !== 'ground' || this.finisher || task || this.chute || this.climb || this.drag || away || this.box.on || this.game.time < (this.wetT || 0)) this.setHeld(null);
     else if (hs) { const gun = this.inv.find((it) => it && it.id === 'pistol'); if (gun) this.setHeld('rifle', gun); else this.setHeld(null); this.equip = 0; }
     else if (held && held.kind === 'weapon') this.setHeld('rifle', held);
     else if (held) this.setHeld('item', held);
@@ -1650,7 +1651,7 @@ export class Player extends Actor {
     if (!this.alive) {
       this.camYawDeath += dt * 0.25;
       yaw = this.yaw + this.camYawDeath; pitch = -0.35; dist = 6; shoulder = 0; height = 1.2;
-    } else if (this.chute === 'rope') { dist = 2.05; shoulder = 0; height = 1.0; }
+    } else if (this.chute === 'rope') { dist = 2.05; shoulder = 0; height = 1.0; this.ropeCam = 1; }
     else if (this.chute) { // (off the helicopter: close enough to see what he does; from there on every change of distance and height starts and ends gently)
       const J = this.jump, open = this.chute === 'open', lift = this.chute === 'lift', far = open ? 8.5 : lift ? 1.75 : J ? 2 : 6, up = open ? 2.6 : lift ? 0.95 : J ? 1.1 : 1.4, S = this.sky || (this.sky = [far, far, up, up]), r = open ? 3 : 2.6;
       S[0] = damp(S[0], far, r, dt); S[1] = damp(S[1], S[0], r, dt); S[2] = damp(S[2], up, r, dt); S[3] = damp(S[3], S[2], r, dt); dist = S[1]; height = S[3]; shoulder = 0; const V = this.skyView; if (V) { V[1] = lift ? this.ship.left : V[1] + dt; if (V[1] > 3.7) this.skyView = null; else yaw += swing(V[0], V[1]); }
@@ -1680,6 +1681,7 @@ export class Player extends Actor {
       const t = this.finisher.t, s = clamp(Math.min(t / 0.25, (TAKEDOWN - t) / 0.25), 0, 1), e = s * s * (3 - 2 * s);
       yaw += 0.75 * this.side * e; pitch = lerp(pitch, -0.12, e); shoulder *= 1 - 0.6 * e; dist = lerp(dist, 2.5, e);
     }
+    if (this.ropeCam > 0 && this.chute !== 'rope') { this.ropeCam = this.chute || this.riding || !this.alive || fp ? 0 : Math.max(0, this.ropeCam - dt / 1.3); const e = ease(0, 1, this.ropeCam); dist = lerp(dist, 2.05, e); shoulder *= 1 - e; height = lerp(height, 1.0, e); } // (off the rope the view goes back to its usual place in its own time)
     // Hide our own body in first person, but keep the ragdoll on death.
     this.model.root.visible = !fp && !this.box.hides; // (at the wheel or the controls he sits behind glass, in plain sight)
     // Down the sights the view holds exactly where it is pointed: no drift, no breathing sway (easier to
