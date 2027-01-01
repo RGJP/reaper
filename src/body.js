@@ -368,17 +368,23 @@ function operator(o) {
 // What the soldiers from Blender (operator.js) still have from here: their hands, made to the grip of a gun, and the diving kit
 const PLAIN = 0; // (no scan over it: the weave of the clothes is far too coarse for a glove)
 export function operatorHands([glove, shell]) { const S = new Sculpt(); for (const n of ['R', 'L']) { putPart(S, 'glove' + n, glove, PLAIN); putPart(S, `glove${n}t`, shell, LAY.rubber + 1, { hard: true }); putPart(S, 'gauntlet' + n, glove, PLAIN); } return joined(S); }
-// The black patrol cap of the men in command: upright sides, a flat top, the band folded up round it, and a short stiff peak
-export function operatorFieldCap(color) { const S = new Sculpt(); S.of = {}; S.baked = []; fieldCap(S, color, AT.head[1], AT.head[2]); return joined(S); }
-function fieldCap(S, color, H, Hz) {
-  const z = Hz + 0.003, R = (y, a, b, k = 1, rise = 0.003) => [0, H + y, z, a, b, 'head', color, 0, { dy: (c, s) => -c * rise + (y > 0.27 ? 0.0018 * Math.sin(3 * Math.atan2(s, c) + 0.7) : 0), k }]; // (a little higher in front, and not quite straight: it is cloth)
-  S.loft([R(0.226, 0.0885, 0.1125, 0.45), R(0.222, 0.0935, 0.1175, 0.8), R(0.226, 0.0955, 0.1195), R(0.257, 0.0955, 0.1195), R(0.2605, 0.094, 0.118, 0.6), R(0.262, 0.0915, 0.1155, 0.6), R(0.28, 0.0935, 0.1175, 1, 0.004), R(0.299, 0.092, 0.1155, 1, 0.007), R(0.3045, 0.0905, 0.1135, 0.7, 0.007), R(0.3085, 0.086, 0.1085, 1, 0.007), R(0.3125, 0.058, 0.074, 1, 0.004), R(0.313, 0.004, 0.005, 1, 0)], { seg: 24, cap0: false });
-  // the peak: out of the band in front, bent down to either side, with an edge to it
-  const P = [], I = [], A = 14, L = [[0, 0.0022], [0.45, 0.0024], [0.92, 0.002], [1, 0], [0.92, -0.002], [0.45, -0.0024], [0, -0.0022]];
-  for (let i = 0; i <= A; i++) { const t = (i / A - 0.5) * 2.3, out = 0.071 * Math.cos(t * 1.28) ** 0.62, s = Math.sin(t), c = Math.cos(t); for (const [k, h] of L) P.push(s * 0.0945 + s * out * k * 0.28, H + 0.232 + h - 0.2 * out * k - 0.02 * s * s * (0.35 + 0.65 * k), z - c * 0.1185 - out * k); }
-  const n = L.length; for (let i = 0; i < A; i++) for (let k = 0; k < n - 1; k++) { const a = i * n + k, b = a + n; I.push(a, a + 1, b, b, a + 1, b + 1); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); S.add(g, color, 'head', { shade: 0.5 });
-  S.chunk(0.02, 0.022, 0.003, 0, H + 0.283, z - 0.1185, '#3a3b3e', 'head', { cut: 0.15 }); // (the tab for his rank)
+// The black patrol cap of the men in command, after photographs of the real one: low, a little wider at the top than at the band, flat on top
+// with soft creases, and a broad peak that arches down to the temples. Fitted to the head it sits on (rig job headsize: metres from his soles,
+// the middle of his skull at z 0.014), and closed underneath, so that nothing shows between the two.
+export function operatorFieldCap(color) { const S = new Sculpt(); S.of = {}; S.baked = []; fieldCap(S, color, AT.head[1] - 1.527, AT.head[2] - 0.0005); return joined(S); }
+function fieldCap(S, color, Y, Z) {
+  const TAU = Math.PI * 2, A = 40, pw = (v) => Math.sign(v) * Math.abs(v) ** (2 / 2.3), on = (t, a, b) => [Math.sin(t), -Math.cos(t)].map((v, i) => (i ? 0.014 + pw(v) * b : pw(v) * a)); // (t: 0 in front; a head is squarer than an oval)
+  const rim = (t) => 1.735 - 0.006 * (1 - Math.cos(t)), crease = (t) => Math.sin(t * 5 + 0.6) * 0.5 + Math.sin(t * 9 + 2.1) * 0.35 + Math.sin(t * 14 + 4) * 0.25;
+  const put = (P, K, I) => { const g = new THREE.BufferGeometry(), at = S.col.length; g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); S.add(g, color, 'head', { shade: 0.3 }); K.forEach((k, n) => { for (let q = 0; q < 3; q++) S.col[at + n * 3 + q] *= k; }); };
+  // rows from the lining up over the band and the side to the middle of the top: [height over the rim, half-width, half-depth, shade, how creased]
+  const rows = [[0.012, 0.03, 0.04, 0.3, 0], [0.008, 0.088, 0.107, 0.35, 0], [0.0005, 0.0925, 0.1115, 0.6, 0], [0, 0.0945, 0.1135, 0.9, 0], [0.003, 0.0955, 0.1145, 1, 0], [0.022, 0.0962, 0.1152, 1, 0], [0.0243, 0.0955, 0.1145, 0.55, 0], [0.0255, 0.0942, 0.1132, 0.55, 0.1], [0.033, 0.0955, 0.1142, 1, 0.5], [0.049, 0.0975, 0.1158, 1, 1], [0.0655, 0.0985, 0.1168, 0.95, 0.9], [0.0695, 0.0982, 0.1164, 0.6, 0.8], [0.0715, 0.0955, 0.1135, 1, 0.8], [0.0745, 0.07, 0.084, 1, 1], [0.0775, 0.034, 0.041, 1, 0.5], [0.0785, 0, 0, 1, 0]];
+  const P = [], K = [], I = [];
+  for (const [h, a, b, k, f] of rows) for (let i = 0; i < A; i++) { const t = i / A * TAU, c = crease(t + h * 9) * f, [x, z] = on(t, a + c * 0.0024, b + c * 0.0024), top = h > 0.06 ? 1 : h / 0.06; P.push(x, Y + rim(t) * (1 - top * 0.35) + 1.732 * top * 0.35 + h + (h > 0.06 ? c * 0.0026 : 0), Z + z); K.push(k * (1 + (h < 0.07 ? 0.3 : 0.03) * c)); }
+  for (let r = 0; r + 1 < rows.length; r++) for (let i = 0; i < A; i++) { const a = r * A + i, b = r * A + (i + 1) % A; I.push(a, a + A, b, b, a + A, b + A); } put(P, K, I);
+  // the peak, over and under: [how far out, half its thickness, shade: rows of stitching]
+  const B = 22, W = 1.12, p = [], q = [], n = [], L = [[0, 0.0016, 0.6], [0.16, 0.0019, 1], [0.34, 0.0019, 0.86], [0.5, 0.0019, 1], [0.67, 0.0019, 0.86], [0.84, 0.0018, 1], [0.96, 0.0014, 0.8], [1, 0, 0.8]], E = [...L, ...L.slice(0, -1).reverse().map(([k, h, s]) => [k, -h, s * 0.6])];
+  for (let i = 0; i <= B; i++) { const u = (i / B - 0.5) * 2, t = u * W, [x0, z0] = on(t, 0.0945, 0.1135), out = 0.066 * (1 - Math.abs(u) ** 2.8) ** 0.62; for (const [k, h, s] of E) { const x = x0 * (1 + 0.14 * k * (out / 0.066)), e = Math.min(1.1, Math.abs(x) / 0.09); p.push(x, Y + rim(t) + 0.0075 - 0.0085 * u * u + h - 0.27 * out * k - 0.015 * e * e * k * (0.5 + 0.5 * out / 0.066), Z + z0 - out * k); q.push(s); } }
+  const m = E.length; for (let i = 0; i < B; i++) for (let k = 0; k + 1 < m; k++) { const a = i * m + k, b = a + m; n.push(a, a + 1, b, b, a + 1, b + 1); } put(p, q, n);
 }
 function beret(S, color, H, Hz, fine) { S.loft([[0, H + 0.23, Hz + 0.004, 0.088, 0.112, 'head', '#1d1a18'], [0, H + 0.25, Hz + 0.004, 0.092, 0.115, 'head', color], [0.02, H + 0.283, Hz + 0.01, 0.112, 0.125, 'head', color, 0, { dy: (c, t) => t * -0.022 }], [0.03, H + 0.315, Hz + 0.012, 0.088, 0.1, 'head', color, 0, { dy: (c, t) => t * -0.028 }], [0.03, H + 0.328, Hz + 0.012, 0.02, 0.02, 'head', color]], { seg: fine ? 16 : 8, cap0: false }); }
 export function operatorScuba() { const S = new Sculpt(); S.of = {}; S.baked = []; scuba(S, { H: AT.head[1], Hz: AT.head[2], fine: true }); return joined(S); }
