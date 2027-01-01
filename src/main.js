@@ -784,9 +784,10 @@ class Game {
     };
     // ---- dev: invincible; and invisible, to look round in peace ----
     const devPane = document.getElementById('devPane');
-    this.renderDev = () => { const god = this.player.god, cloak = this.player.cloak; devPane.innerHTML = `<div class="sgroup dev-g"><button class="pz-btn dev-god${god ? ' on' : ''}" id="devGod"><span>Invincible: nothing can kill you</span><small>${god ? 'ON' : 'OFF'}</small></button><button class="pz-btn dev-god${cloak ? ' on' : ''}" id="devCloak"><span>Invisible: enemies never see or hear you</span><small>${cloak ? 'ON' : 'OFF'}</small></button></div>`; };
+    this.renderDev = () => { const god = this.player.god, cloak = this.player.cloak; devPane.innerHTML = `<div class="sgroup dev-g"><button class="pz-btn dev-god${god ? ' on' : ''}" id="devGod"><span>Invincible: nothing can kill you</span><small>${god ? 'ON' : 'OFF'}</small></button><button class="pz-btn dev-god${cloak ? ' on' : ''}" id="devCloak"><span>Invisible: enemies never see or hear you</span><small>${cloak ? 'ON' : 'OFF'}</small></button><button class="pz-btn" id="devWolf"><span>Test wolf: bring him in now</span><small>CALL</small></button></div>`; };
     devPane.addEventListener('click', (e) => {
       const pl = this.player; if (e.target.closest('#devCloak')) { pl.cloak = !pl.cloak; if (pl.cloak) this.campaign.standDown(); this.renderDev(); return; }
+      if (e.target.closest('#devWolf')) { const said = this.wolf.summon(); this.lock(); this.hud.toast(said, 3.5); return; }
       if (!e.target.closest('#devGod')) return;
       pl.god = !pl.god; if (pl.god) { pl.health = 100; pl.shield = 100; pl.wounds = 0; pl.legT = 0; } this.renderDev();
     });

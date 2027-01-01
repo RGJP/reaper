@@ -37,22 +37,32 @@ export class Wolf extends K9 {
   quiet(pl) { for (const b of this.game.bots) if (b.alive && b.state === 'combat' && b.pos.distanceTo(pl.pos) < 130) return false; return true; }
 
   // Far off and out of sight, on ground it can come from
-  appear(pl) {
+  appear(pl, far = FAR) {
     const g = this.game, W = g.world, P = g.physics, back = Math.atan2(Math.sin(pl.yaw), Math.cos(pl.yaw));
     for (let i = 0; i < 24; i++) {
-      const a = back + (R() - 0.5) * (i < 12 ? 2.4 : 6.2), d = rnd(...FAR), x = pl.pos.x + Math.sin(a) * d, z = pl.pos.z + Math.cos(a) * d; if (!this.wild(x, z, undefined, 20)) continue;
+      const a = back + (R() - 0.5) * (i < 12 ? 2.4 : 6.2), d = rnd(...far), x = pl.pos.x + Math.sin(a) * d, z = pl.pos.z + Math.cos(a) * d; if (!this.wild(x, z, undefined, 20)) continue;
       const y = W.heightAt(x, z); if (Math.abs(W.heightAt(x + 1, z) - y) > 0.7 || Math.abs(W.heightAt(x, z + 1) - y) > 0.7 || P.blockedAt(x, z, y, 0.5) || g.mate.inView(_a.set(x, y, z))) continue;
       this.pos.set(x, y + 0.02, z); this.vel.set(0, 0, 0); this.speed = 0; this.yaw = Math.atan2(-(pl.pos.x - x), -(pl.pos.z - z)); this.onGround = true; this.fresh = true; this.jump = null; this.faceTo = null; this.turnT = 0; this.loose();
       this.hp = HP; this.on = true; this.hurt = this.dead = false; this.fallK = 0; this.bites = 0; this.charges = 0; this.life = 0; this.spoke = false; this.go('come'); this.ring = rnd(19, 24); this.howlT = rnd(0.3, 1.5); return true;
     }
     return false;
   }
+  // the dev menu's button: one now, from nearer than usual; or the reason why not
+  summon() {
+    const g = this.game, pl = g.player; if (!pl.alive) return 'No wolf: you are down';
+    if (pl.riding || pl.chute || pl.climb) return 'No wolf: get on foot first'; if (pl.swimming || pl.under) return 'No wolf: get on dry land first'; if (pl.box.on) return 'No wolf: come out of the crate first';
+    if (!this.fair(pl)) return 'No wolf here: he keeps out of bases and off ships and rigs. Walk out into the wild and try again';
+    if (this.on) this.vanish(); this.asked = 20; this.ready(); return 'Wolf on his way: he is coming in from out of sight';
+  }
   go(phase) { this.phase = phase; this.t = 0; this.best = 1e9; this.bestT = 0; this.turnT = 0; this.nearest = 1e9; if (phase === 'circle') { const pl = this.game.player; this.ang = Math.atan2(this.pos.x - pl.pos.x, this.pos.z - pl.pos.z); this.round = this.charges ? rnd(4, 8) : rnd(9, 14); this.way = R() < 0.5 ? 1 : -1; this.snarl = 0; } }
   vanish() { this.on = false; this.phase = 'none'; this.next = rnd(...EVERY); this.jump = null; if (this.model) this.model.root.visible = false; }
-  reset() { super.reset(); this.phase = 'none'; }
+  reset() { super.reset(); this.phase = 'none'; this.asked = 0; }
 
   update(dt) {
     if (!(dt > 0)) return; const g = this.game, pl = g.player;
+    if (!this.on && this.asked > 0) {
+      this.asked -= dt; if (this.model && this.fair(pl) && (this.appear(pl, [40, 60]) || this.appear(pl))) this.asked = 0; else if (this.asked <= 0) g.hud.toast('No wolf: no open ground for him near here. Try somewhere else', 3); return;
+    }
     if (!this.on) {
       if (!this.fair(pl)) return; // (the time runs only while he is out there on foot)
       this.next -= dt; if (this.next < 40) this.ready(); if (this.next > 0) return;
