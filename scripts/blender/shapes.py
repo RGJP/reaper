@@ -73,3 +73,11 @@ class Placed:
     def __init__(s, F, **k): s.F, s.k = F, k
     def put(s, shape, k, cut=False): s.F.put(place(shape, **s.k), k, cut)
 def out(deg): c, n = np.cos(np.radians(deg)), np.sin(np.radians(deg)); return [[c, 0, -n], [0, 1, 0], [n, 0, c]]   # a limb swung out to the side
+# ---- a wolf's eye, from a photograph ---- (his left one: x out, y back, z up)
+EYE_R = 0.0115
+def eye_frame():
+    """which way it looks, towards its outer corner (the higher one), and up"""
+    a = np.array([0.46, -0.88, 0.05]); a /= np.linalg.norm(a); u = np.array([0.86, 0.46, 0.27]); u -= a * (a @ u); u /= np.linalg.norm(u); w = np.cross(a, u); return a, u, w * np.sign(w[2])
+def almond(t):
+    """the edges of the upper and the lower lid, in degrees over and under the middle, t degrees out from it (-58 at the inner corner, 54 at the outer)"""
+    k = np.clip(1 - np.abs(np.where(t < 0, t / 58.0, t / 54.0)) ** 2.1, 0, 1); d = -7 * np.clip((-t - 30) / 28, 0, 1.4); return 27 * k ** 0.9 + d, -34 * k ** 0.9 + d

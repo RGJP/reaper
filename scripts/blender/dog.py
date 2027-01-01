@@ -2,7 +2,7 @@
 Writes OUT/dog.npz: fur (body, corners and triangles) and what is apart from it (eyes, teeth, tongue, claws). Blender's axes: z up, nose towards -y, his left +x."""
 import bpy, sys, os, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from shapes import Field, cap, ell, muscle
+from shapes import Field, cap, ell, muscle, almond, eye_frame, EYE_R
 WOLF = bool(os.environ.get('WOLF'))      # the same bones in a grey wolf's skin: no harness, a heavy winter coat, big feet (wolfall.sh)
 A = sys.argv[sys.argv.index('--') + 1:]; OUT = A[0]; H = float(A[1]) / 1000 if len(A) > 1 else 0.003; os.makedirs(OUT, exist_ok=True)
 for o in list(bpy.data.objects): bpy.data.objects.remove(o)
@@ -50,19 +50,28 @@ def wolf(F):
     e((0.038, 0.446, 0.712), (0.026, 0.050, 0.030), 16, 0, -14, k=0.02)      # cheekbone and the muscle under it
     # the muzzle: broad at its root, its top flat, the whisker beds full, the lips hanging a little over the jaw
     c((0.010, 0.470, 0.744), (0.0070, 0.584, 0.7165), 0.0270, 0.0170, 0.014); c((0.0165, 0.470, 0.713), (0.0135, 0.578, 0.6915), 0.0290, 0.0180, 0.012); e((0.0150, 0.566, 0.7010), (0.0170, 0.030, 0.0155), 14, 0, -8, k=0.008)
-    # brows that come down towards the nose, and sockets set aslant under them
-    c((0.019, 0.506, 0.7690), (0.049, 0.470, 0.7800), 0.0060, 0.0078, 0.020); F.put(ell(P(*EYE), (0.0142, 0.0142, 0.0142)), 0.004, True)
-    c((0.080, 0.150, 0.335), (0.077, 0.160, 0.235), 0.034, 0.024, 0.03)
-EYE = (0.0318, 0.4875, 0.7556)
+    # a low brow, and the eye: set where its front stands just proud of the skin, with nothing of the muzzle before it
+    c((0.021, 0.505, 0.7690), (0.044, 0.476, 0.7755), 0.0050, 0.0055, 0.028); a_, u_, w_ = eye_frame(); c0 = np.array(P(0.0318, 0.4875, 0.7556)); out_ = 0
+    for t in np.arange(0, 0.03, 0.0005):
+        i = [int(np.argmin(np.abs(F.ax[j] - (c0 + a_ * t)[j]))) for j in range(3)]; out_ = t if F.d[i[0], i[1], i[2]] < 0 else out_
+    EYE[:] = list(c0 + a_ * (out_ + 0.0004 - EYE_R)); print('eye: skin', round(out_ * 1000, 1), 'mm out'); at = np.array(EYE)
+    for t_, ph_ in ((72, -22), (76, 0), (66, -40)):      # the cheek comes up to the outer corner, level with the lid
+        t_, ph_ = np.radians(t_), np.radians(ph_); q_ = np.array(EYE) + 0.0067 * (a_ * np.cos(t_) * np.cos(ph_) + u_ * np.sin(t_) * np.cos(ph_) + w_ * np.sin(ph_)); F.put((lambda x, y, z, q=q_: np.sqrt((x - q[0]) ** 2 + (y - q[1]) ** 2 + (z - q[2]) ** 2) - 0.0052, q_ - 0.0055, q_ + 0.0055), 0.008)
+    for k_, i_, r_ in ((0.0190, 0.005, 0.0100), (0.0225, 0.012, 0.0105), (0.0290, 0.018, 0.0110)):      # the hollow from the inner corner down the side of the muzzle, so that he sees past it
+        q_ = np.array(EYE) + a_ * k_ - u_ * i_; F.put((lambda x, y, z, q=q_, r=r_: np.sqrt((x - q[0]) ** 2 + (y - q[1]) ** 2 + (z - q[2]) ** 2) - r, q_ - r_, q_ + r_), 0.009, True)
+    def slit(x, y, z):      # the opening: an almond seen from the middle of the eye, and nothing cut away round it
+        q = [v - c_ for v, c_ in zip((x, y, z), EYE)]; d = np.sqrt(q[0] ** 2 + q[1] ** 2 + q[2] ** 2) + 1e-6; dot = lambda n: q[0] * n[0] + q[1] * n[1] + q[2] * n[2]
+        t, ph = np.degrees(np.arctan2(dot(u_), dot(a_))), np.degrees(np.arcsin(np.clip(dot(w_) / d, -1, 1))); hi, lo = almond(t); return np.maximum(np.maximum(np.maximum(ph - hi, lo - ph) - 5, np.abs(t) - 62) * np.radians(1) * d, d - 0.0150)
+    F.put((slit, np.array(EYE) - 0.022, np.array(EYE) + 0.022), 0.0015, True)
+EYE = [0.0318, -0.4875, 0.7556]
 def lids():
-    """the skin round the eye: an almond 20 mm long and 12 high, its outer corner the higher, the inner one drawn out towards the nose"""
-    c0 = np.array(P(*EYE)); a = np.array([0.50, -0.86, 0.06]); a /= np.linalg.norm(a); u = np.array([0.84, 0.50, 0.34]); u -= a * (a @ u); u /= np.linalg.norm(u); w = np.cross(a, u); w *= np.sign(w[2]); S = []
-    at = lambda th, ph, r: c0 + r * (a * np.cos(th) * np.cos(ph) + u * np.sin(th) * np.cos(ph) + w * np.sin(ph))
-    T = np.radians(np.linspace(-74, 62, 18))
-    for up, high, rows in ((1, 33, 4), (-1, 27, 4)):
-        for o in range(rows):
-            q = [at(t, np.radians(up * (high * max(0, 1 - (abs(np.degrees(t) + 4) / 66) ** 2.4) + 3 + o * 8) - (5 if t < -1.0 else 0)), 0.0130 + 0.0004 * o) for t in T]
-            S += [cap(x, y, 0.0017 + 0.0006 * o) for x, y in zip(q, q[1:])]
+    """the skin round the eye: thin at its edge, thicker where it runs out into the fur"""
+    c0 = np.array(EYE); a, u, w = eye_frame(); S = []
+    def at(t, ph, r): t, ph = np.radians(t), np.radians(ph); return c0 + r * (a * np.cos(t) * np.cos(ph) + u * np.sin(t) * np.cos(ph) + w * np.sin(ph))
+    T = np.linspace(-62, 52, 26); E = almond(T)
+    for up, e in ((1, E[0]), (-1, E[1])):
+        for o in range(7):
+            q = [at(t * (1 + 0.05 * o), p + up * (4 + o * 7), EYE_R + 0.0007 + 0.0009 * np.sin(min(o, 3) / 3 * np.pi / 2) - 0.0008 * max(0, o - 3) - 0.0022 * np.clip((t - 30) / 22, 0, 1)) for t, p in zip(T, e)]; S += [cap(x, y, 0.0010 + 0.00028 * o) for x, y in zip(q, q[1:])]
     return S
 def shag(F):
     """locks of the coat, standing off where it is long: along the way the hair lies, a few millimetres high"""
@@ -115,8 +124,8 @@ at_ = lambda t: (0, -0.268 - 0.150 * t ** 0.7 - 0.045 * t ** 5, 0.560 - 0.390 * 
 keep('tail', *[cap(P(*at_(i / 23)), P(*at_(min(1, (i + 1) / 23))), th_(i / 23), th_(min(1, (i + 1) / 23))) for i in range(24)], h=0.0018, k=0.012)
 keep('ears', leaf(), h=0.0007, soft=4)
 keep('nose', *nose(False), cut=nose(True), h=0.0006, k=0.006)
-keep('eye', ell(P(0.0318, 0.4875, 0.7556), (0.0118, 0.0118, 0.0118)))
-if WOLF: keep('lids', *lids(), h=0.0006, k=0.0022, soft=1)
+keep('eye', ell(EYE, (EYE_R,) * 3) if WOLF else ell(P(0.0318, 0.4875, 0.7556), (0.0118, 0.0118, 0.0118)))
+if WOLF: keep('lids', *lids(), h=0.0005, k=0.0016, soft=1)
 def gap(x, f):
     """where the roof and the floor of the mouth are, at x out and f forward"""
     i, j = np.searchsorted(F.ax[0], x), np.searchsorted(F.ax[1], -f); d = F.d[i, j]; z = F.ax[2]; m = np.where((z > 0.58) & (z < 0.75) & (d < 0))[0]; q = np.where(np.diff(m) > 2)[0]
@@ -186,7 +195,7 @@ for n, q in [('fur', o), *parts.items()]:
     me = q.data; me.calc_loop_triangles(); v = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', v); t = np.empty(len(me.loop_triangles) * 3, np.int32); me.loop_triangles.foreach_get('vertices', t); m = np.empty(len(v), np.float32); me.vertices.foreach_get('normal', m)
     Z[n + '_v'], Z[n + '_f'], Z[n + '_n'] = v.reshape(-1, 3), t.reshape(-1, 3), m.reshape(-1, 3)
 import json
-T = os.path.join(OUT, 'dogparts'); os.makedirs(T, exist_ok=True); names = [k[:-2] for k in Z if k.endswith('_v')]
+T = os.path.join(OUT, 'dogparts'); os.makedirs(T, exist_ok=True); json.dump([float(v) for v in EYE] if WOLF else [], open(f'{T}/eye.json', 'w')); names = [k[:-2] for k in Z if k.endswith('_v')]
 for i, n in enumerate(names): Z[n + '_v'].astype(np.float32).tofile(f'{T}/{i}.v'); Z[n + '_n'].astype(np.float32).tofile(f'{T}/{i}.n'); Z[n + '_f'].astype(np.uint32).tofile(f'{T}/{i}.f')
 json.dump([dict(name=n) for n in names], open(f'{T}/parts.json', 'w'))
 np.savez(os.path.join(OUT, 'dog.npz'), **Z); bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, 'dog.blend')); print('done', {k: len(v) for k, v in Z.items() if k.endswith('_f')})
