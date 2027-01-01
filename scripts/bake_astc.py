@@ -42,5 +42,5 @@ S, F = count('SURF'), count('FINE')
 JOBS = {'s': ([f'{i}.webp' for i in range(S)], 's.astc', 6, True), 'sn': ([f'{i}n.webp' for i in range(S)], 'sn.astc', 5, False),
         'f': ([f'f{i}.webp' for i in range(F)], 'f.astc', 6, True), 'fn': ([f'f{i}n.webp' for i in range(F)], 'fn.astc', 5, False),
         'plants': (['plants.webp'], 'plants.astc', 5, True), 'desert': (['desert.webp'], 'desert.astc', 5, True),
-        'op': (['op.webp'], 'op.astc', 6, True), 'opn': (['opn.webp'], 'opn.astc', 5, False), 'opb': (['opb.webp'], 'opb.astc', 6, True), 'opbn': (['opbn.webp'], 'opbn.astc', 5, False), 'dog': (['dog.webp'], 'dog.astc', 6, True)} # (the soldiers: scripts/blender/all.sh)
+        'op': (['op.webp'], 'op.astc', 6, True), 'opn': (['opn.webp'], 'opn.astc', 5, False), 'opb': (['opb.webp'], 'opb.astc', 6, True), 'opbn': (['opbn.webp'], 'opbn.astc', 5, False), **{'op_' + k: (['op_' + k + '.webp'], 'op_' + k + '.astc', 6, True) for k in ('tropic', 'aor2', 'aor1', 'alpine', 'ranger')}, 'dog': (['dog.webp'], 'dog.astc', 6, True)} # (the soldiers: scripts/blender/all.sh)
 for k in sys.argv[1:] or JOBS: bake(*JOBS[k])

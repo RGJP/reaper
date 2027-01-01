@@ -132,7 +132,7 @@ export function buildOutpost(W, p) {
   { const o = world(-14.5, 20.6), f = W.armyTent(o.x, o.z, (1 + q) % 4, 4.6, 6.4, '#6b7050', 'cpaid'); own();
     chore('lie', { ...spot(f, 1.7, 0.6, 0, -1) }, { still: true }); const m = spot(f, 1.06, 0.36, 1, 0); chore('tend', m, { still: true }); W.interiors.clear(m.x, m.z, 0.5); // a man on the stretcher, and the one who sees to him
     box(C.white, -11.24, 2.25, 20.6, 0.04, 0.5, 0.5, false); box('#b8322a', -11.2, 2.44, 20.6, 0.04, 0.12, 0.36, false); box('#b8322a', -11.2, 2.32, 20.6, 0.04, 0.36, 0.12, false); }
-  put(P.container('#5d6446'), 12.6, 21.8); solid(12.6, 21.8, 2.44, 2.6, 6.06); put(P.ammoPile(), 13.6, 17.4, 0.2); solid(13.6, 17.4, 2.6, 1.3, 2.4); { const o = world(10.2, 17.2); W.crate(o.x, o.z, 1.1, 2); const c = world(7.0, 20.4); W.crate(c.x, c.z, 1.0, 1); }
+  put(P.container('#5d6446'), 12.6, 21.8); solid(12.6, 21.8, 2.44, 2.6, 6.06); put(P.ammoPile(), 13.6, 17.4, 0.2); (W.trims ||= []).push([solid(13.6, 17.4, 2.6, 1.3, 2.4), 2.2, 2.2]); { const o = world(10.2, 17.2); W.crate(o.x, o.z, 1.1, 2); const c = world(7.0, 20.4); W.crate(c.x, c.z, 1.0, 1); }
   { const g = new THREE.Group(); P.box(g, COL.wood, 2.3, 0.14, 1.7, 0, 0.07, 0); P.cyl(g, '#6d7a55', 0.72, 0.72, 2.1, 0, 0.88, 0, 0, 0, N / 2, 22); for (const x of [-0.7, 0.7]) P.cyl(g, COL.greyDark, 0.735, 0.735, 0.06, x, 0.88, 0, 0, 0, N / 2, 22); P.cyl(g, COL.steel, 0.03, 0.03, 0.3, 1.12, 0.36, 0, 0, 0, N / 2, 8); put(g, 21.6, 1.2, N / 2); solid(21.6, 1.2, 1.7, 1.6, 2.4); }
 
   // ---- in the middle: the fire they sit round, their flag, the way to everything ----

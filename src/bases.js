@@ -143,7 +143,8 @@ export function buildBase(W, p) {
     base.cell = { door, lock, doorC, yaw, spots, open: 0, exit: { x: p.x + ox, z: p.z + oz } };
     base.tasks.push({ kind: 'rescue', label: 'Free the prisoners', pos: new THREE.Vector3(p.x + kx, y0, p.z + kz), reach: 0.95, done: false, cell: base.cell });
   };
-  const parked = (g, spec, lx, lz, yaw) => { put(g, lx, lz, yaw); const t = odd(yaw); solid(lx, lz, t ? spec.l : spec.w, spec.h, t ? spec.w : spec.l); };
+  const trim = (c, w, d, h) => (W.trims ||= []).push([c, w, d, h]); // (a box as large as what stands there, but only once everything has its place by the old, roomier one: world.js)
+  const parked = (g, spec, lx, lz, yaw) => { put(g, lx, lz, yaw); const t = odd(yaw); return solid(lx, lz, t ? spec.l : spec.w, spec.h, t ? spec.w : spec.l); };
   // an objective that can be destroyed is its own mesh, so it can burn
   const target = (kind, label, g, lx, lz, yaw, blast = 12, ly = 0) => {
     const panes = []; g.traverse((o) => { if (o.isMesh && o.material.transparent) panes.push(o); }); for (const o of panes) o.removeFromParent(); // (glass is not baked in with the rest)
@@ -315,7 +316,7 @@ export function buildBase(W, p) {
       const w = Math.min(17, R.sz - 2), d = Math.min(11, R.sx - 5), cx = qx * (LANE + 3 + d / 2);
       house(cx, R.cz, laneRot(qx), w, d, { H: 5, door: 4.4, wall: P.paint('#6f7a80'), parapet: false, use: 'storage' });
       for (let i = -3; i <= 3; i++) if (Math.abs((i + Math.sign(i || 1) * 0.6) * (w / 9)) > 2.3) box('#667077', cx - qx * (d / 2 + 0.08), 0.2, R.cz + (i + Math.sign(i || 1) * 0.6) * (w / 9), 0.06, 4.9, 0.12, false);
-      put(P.ammoPile(), cx + qx * (d / 2 - 2), R.cz + 3, 0.2, 0.2); solid(cx + qx * (d / 2 - 2), R.cz + 3, 2.6, 1.5, 2.4); W.interiors.clear(p.x + cx + qx * (d / 2 - 2), p.z + R.cz + 3, 1.8); put(P.barrels(4), cx - qx * (d / 2 + 1.3), R.cz + w / 2 - 1.2); solid(cx - qx * (d / 2 + 1.3), R.cz + w / 2 - 1.2, 1.3, 0.9, 1.3);
+      put(P.ammoPile(), cx + qx * (d / 2 - 2), R.cz + 3, 0.2, 0.2); trim(solid(cx + qx * (d / 2 - 2), R.cz + 3, 2.6, 1.5, 2.4), 2.3, 2.1); W.interiors.clear(p.x + cx + qx * (d / 2 - 2), p.z + R.cz + 3, 1.8); put(P.barrels(4), cx - qx * (d / 2 + 1.3), R.cz + w / 2 - 1.2); solid(cx - qx * (d / 2 + 1.3), R.cz + w / 2 - 1.2, 1.3, 0.9, 1.3);
       put(P.console3(), cx + qx * 2, R.cz - w / 2 + 1.2, 0, 0.2); solid(cx + qx * 2, R.cz - w / 2 + 1.2, 1.8, 1.1, 0.8);
       base.tasks.push({ kind: 'hack', label: 'Copy the shipping records', pos: new THREE.Vector3(p.x + cx + qx * 2, y0, p.z + R.cz - w / 2 + 2), reach: 2.4, done: false, screen: { x: p.x + cx + qx * 2, y: y0 + 0.2, z: p.z + R.cz - w / 2 + 1.2, yaw: 0 } });
       base.boss = base.boss || { x: p.x + cx, z: p.z + R.cz, y: y0 + 0.2, yaw: laneYaw(qx) };
@@ -394,7 +395,7 @@ export function buildBase(W, p) {
     },
     ammo(qx, qz, R) {
       const cx = R.cx, cz = R.cz, r = 4.2;
-      target('ammo', 'Destroy the munitions', P.ammoPile(), cx, cz, 0.3, 13); solid(cx, cz, 2.6, 1.3, 2.4);
+      target('ammo', 'Destroy the munitions', P.ammoPile(), cx, cz, 0.3, 13); trim(solid(cx, cz, 2.6, 1.3, 2.4), 2.3, 2.1);
       // camouflage net on poles
       const g = new THREE.PlaneGeometry(r * 2 + 2, r * 2 + 2, 6, 6), a = g.attributes.position; for (let i = 0; i < a.count; i++) a.setZ(i, Math.cos(a.getX(i) * 0.9) * Math.cos(a.getY(i) * 0.9) * -0.35 + rnd() * 0.12);
       g.rotateX(-Math.PI / 2); g.computeVertexNormals(); const under = g.clone(); { const I = under.index.array, n = under.attributes.normal.array; for (let i = 0; i < I.length; i += 3) { const t = I[i]; I[i] = I[i + 1]; I[i + 1] = t; } for (let i = 0; i < n.length; i++) n[i] = -n[i]; } // (the same folds, seen from below)
@@ -688,8 +689,8 @@ export function buildBase(W, p) {
     (x, z) => bags(x, z, 3, rnd() < 0.5 ? Math.PI / 2 : 0),
     (x, z) => { const t = rnd() < 0.5; put(P.container(['#5f6f7c', '#7b4436', '#5d6446', '#8a7650'][rnd() * 4 | 0]), x, z, t ? Math.PI / 2 : 0); solid(x, z, t ? 6.06 : 2.44, 2.6, t ? 2.44 : 6.06); },
     (x, z) => { put(P.generator(), x, z); solid(x, z, 2.2, 1.3, 1.2); },
-    (x, z) => { const g = new THREE.Group(); for (let i = 0; i < 3; i++) for (let k = 0; k < 3 - (i === 2); k++) tyreAt(g, (i % 2) * 1.02, 0.14 + k * 0.28, (i >> 1) * 1.0); put(g, x, z); solid(x + 0.4, z + 0.3, 2, 0.85, 2); },
-    (x, z) => { const t = rnd() < 0.5; parked(rnd() < 0.5 ? P.truck(...paints) : P.jeep(...paints), P.TRUCK, x, z, t ? Math.PI / 2 : 0); },
+    (x, z) => { const g = new THREE.Group(); for (let i = 0; i < 3; i++) for (let k = 0; k < 3 - (i === 2); k++) tyreAt(g, (i % 2) * 1.02, 0.14 + k * 0.28, (i >> 1) * 1.0); put(g, x, z); (W.stacks ||= []).push([solid(x + 0.4, z + 0.3, 2, 0.85, 2), p.x + x, p.z + z]); }, // (three stacks in an L: world.js gives each a box of its own once everything has its place)
+    (x, z) => { const t = rnd() < 0.5, big = rnd() < 0.5, c = parked(big ? P.truck(...paints) : P.jeep(...paints), P.TRUCK, x, z, t ? Math.PI / 2 : 0); if (!big) trim(c, t ? P.JEEP.l : P.JEEP.w, t ? P.JEEP.w : P.JEEP.l, P.JEEP.h); },
     (x, z) => { put(P.campTable(), x, z); solid(x, z, 1.9, 0.85, 1.8); },
   ];
   // ---- the power plant: one per base, near the wall and out of the lanes; it feeds every light the base has ----

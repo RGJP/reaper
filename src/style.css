@@ -532,7 +532,13 @@ html.touch #hud.dronecam #toasts { top: 74px; } html.touch #hud.dronecam #fires 
 }
 #touch .t-drawer { position: absolute; left: 50%; top: 58px; transform: translateX(-50%); display: grid; grid-template-columns: repeat(4, 112px); gap: 6px;
   padding: 10px; background: rgba(12, 15, 14, 0.82); border: 1px solid rgba(255, 255, 255, 0.08); }
-#touch .t-drawer.hidden { display: none; }
+#touch .t-drawer.hidden, #touch .t-camos.hidden { display: none; }
+/* the six camouflages: a piece of each cloth and its name, in one low row, so that the man himself stays in sight */
+#touch .t-camos { position: absolute; left: 50%; top: 58px; transform: translateX(-50%); display: grid; grid-template-columns: repeat(6, 84px); gap: 6px; padding: 8px; background: rgba(12, 15, 14, 0.82); border: 1px solid rgba(255, 255, 255, 0.08); }
+#touch .t-camos button { position: static; width: auto; height: auto; padding: 0 0 5px; border-radius: 0; display: block; font-size: 10px; line-height: 12px; letter-spacing: 0.4px; color: rgba(236, 238, 232, 0.92); }
+#touch .t-camos i { display: block; height: 44px; margin-bottom: 5px; background-size: 100% 600%; }
+#touch .t-camos span { display: flex; text-align: center; align-items: center; justify-content: center; height: 24px; }
+#touch .t-camos button.on { outline: 2px solid rgba(236, 238, 232, 0.95); }
 #touch .t-drawer button { position: static; height: 38px; border-radius: 0; font-size: 12px; letter-spacing: 1.4px; text-transform: uppercase; color: rgba(236, 238, 232, 0.92); }
 
 /* a smaller HUD that keeps clear of the thumbs */

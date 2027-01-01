@@ -19,22 +19,34 @@ for (const [n, p, o] of BONES) {
 const BINDS = BONES.map(([n]) => NOW[n].clone().invert()), SHIFT = BONES.map(([n]) => NOW[n].clone().multiply(UP[n].clone().invert()));
 
 const men = {}, looks = new Map(); // men: what came out of the files
-async function load(base, name, camo) {
+async function pic(base, n, size, block, srgb) {
+  let t; if (native()) try { t = new THREE.CompressedTexture(await fetchNative(file(base, `surf/${n}.astc`), size, size, 1, block), size, size, block === 5 ? THREE.RGBA_ASTC_5x5_Format : THREE.RGBA_ASTC_6x6_Format); t.onUpdate = () => { for (const p of t.mipmaps) p.data = null; t.onUpdate = null; }; } catch (e) { t = null; }
+  if (!t) { const im = await createImageBitmap(new Blob([await fetchRaw(file(base, `surf/${n}.webp`))], { type: 'image/webp' }), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); t = new THREE.Texture(im); t.flipY = false; t.generateMipmaps = true; }
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = srgb ? 4 : 1; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t;
+}
+async function load(base, name, look) {
   const buf = await new Response(new Response(await fetchRaw(file(base, `surf/${name}.bin`))).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), L = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, L)));
   let o = 4 + L; const take = (T, n) => { const a = new T(buf, o, n); o += a.byteLength; return a; }, lens = take(Float32Array, h.lv * 3), q = take(Uint16Array, h.nv * 4), m = { h, lens, uv: take(Uint16Array, h.nv * 2), nor: take(Int8Array, h.nv * 4), si: take(Uint8Array, h.nv * 4), sw: take(Uint8Array, h.nv * 4), ix: take(Uint16Array, h.ni), lensIx: take(Uint16Array, h.li) };
   m.pos = new Float32Array(h.nv * 3); for (let i = 0; i < h.nv; i++) for (let j = 0; j < 3; j++) m.pos[i * 3 + j] = h.lo[j] + q[i * 4 + j] * h.size / 65535;
-  const pic = async (n, size, block, srgb) => {
-    let t; if (native()) try { t = new THREE.CompressedTexture(await fetchNative(file(base, `surf/${n}.astc`), size, size, 1, block), size, size, block === 5 ? THREE.RGBA_ASTC_5x5_Format : THREE.RGBA_ASTC_6x6_Format); t.onUpdate = () => { for (const p of t.mipmaps) p.data = null; t.onUpdate = null; }; } catch (e) { t = null; }
-    if (!t) { const im = await createImageBitmap(new Blob([await fetchRaw(file(base, `surf/${n}.webp`))], { type: 'image/webp' }), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); t = new THREE.Texture(im); t.flipY = false; t.generateMipmaps = true; }
-    t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = srgb ? 4 : 1; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t;
-  };
-  const [map, normalMap] = await Promise.all([pic(name, 2048, 6, true), pic(name + 'n', 1024, 5, false)]); m.mat = material(map, normalMap, name === 'opb'); m.camo = camo; men[name] = m;
+  const [map, normalMap] = await Promise.all([pic(base, look || name, 2048, 6, true), pic(base, name + 'n', 1024, 5, false)]); m.mat = material(map, normalMap, name === 'opb'); men[name] = m;
 }
-export async function loadOperators(base = './') {
-  try { await Promise.all([load(base, 'op'), load(base, 'opb'), realCamo(base)]); return true; } catch (e) { console.warn('soldiers', e); return false; } // (without them everybody looks as he used to)
+// What the player and Reaper 2 wear: one kit, and for each pattern a picture of all of it (scripts/blender/bakecamo.py)
+export const CAMOS = [['multicam', 'MultiCam'], ['tropic', 'MultiCam Tropic'], ['aor2', 'AOR2'], ['aor1', 'AOR1'], ['alpine', 'MultiCam Alpine'], ['ranger', 'Ranger Green']];
+const suit = (k) => (k === 'multicam' ? '' : '_' + k); let worn = 'multicam', wanted = 'multicam', from = './';
+export async function loadOperators(base = './', camo = 'multicam') {
+  from = base; worn = wanted = CAMOS.some(([k]) => k === camo) ? camo : 'multicam';
+  try { await Promise.all([load(base, 'op', 'op' + suit(worn)), load(base, 'opb'), realCamo(base)]); return true; } catch (e) { console.warn('soldiers', e); return false; } // (without them everybody looks as he used to)
+}
+// Another pattern, put on when its picture is there (the old one stays on until then). Gives back what he wears at the end of it.
+export async function wearCamo(k) {
+  if (k === wanted || !men.op || !CAMOS.some(([c]) => c === k)) return wanted; wanted = k;
+  try { const [map, im] = await Promise.all([pic(from, 'op' + suit(k), 2048, 6, true), cloth(from, k)]); if (wanted !== k) { map.dispose(); return wanted; } const m = men.op.mat, old = m.map; m.map = map; old.dispose(); print(im); worn = k; } catch (e) { console.warn('camouflage', e); if (wanted === k) wanted = worn; }
+  return wanted;
 }
 // what is still coloured here (the sleeves he sees himself, other friendly men) wears the same print
-async function realCamo(base) { const t = camoMap('multicam'), im = await createImageBitmap(new Blob([await fetchRaw(file(base, 'surf/camo.webp'))], { type: 'image/webp' })), c = t.image; c.width = c.height = 1024; const x = c.getContext('2d'); x.drawImage(im, 0, 0); t.needsUpdate = true; }
+const cloth = async (base, k) => createImageBitmap(new Blob([await fetchRaw(file(base, `surf/camo${suit(k)}.webp`))], { type: 'image/webp' }));
+function print(im) { const t = camoMap('multicam'), c = t.image; if (c.width !== 1024) { t.dispose(); c.width = c.height = 1024; } const x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(im, 0, 0, 1024, 1024); t.needsUpdate = true; }
+async function realCamo(base) { print(await cloth(base, worn)); }
 
 function material(map, normalMap, black) {
   const m = new THREE.MeshLambertMaterial({ map, normalMap });

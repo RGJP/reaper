@@ -1792,6 +1792,7 @@ export class World {
     this.rooms = new Rooms(this, HALF); if (this.isle) this.isle.done();
     // freight containers and the big fuel tanks are steel, wherever they were put down: sparks and a ping, not chips of stone (weapons.js)
     for (const l of physics.grid.values()) for (const c of l) if (!c.surf && c.kind === 'static') { const w = c.maxX - c.minX, d = c.maxZ - c.minZ; if (c.type === 'cyl' ? c.r === 2.35 : c.type === 'box' && Math.abs(Math.min(w, d) - 2.44) < 0.01 && Math.abs(Math.max(w, d) - 6.06) < 0.01) c.surf = 'metal'; }
+    for (const [c, x, z] of this.stacks || []) { for (const [a, b, h] of [[1.02, 0, 0.85], [0, 1, 0.57]]) physics.add({ ...c, minX: x + a - 0.5, maxX: x + a + 0.5, minZ: z + b - 0.5, maxZ: z + b + 0.5, maxY: c.minY + 0.3 + h }); c.minX = x - 0.5; c.maxX = x + 0.5; c.minZ = z - 0.5; c.maxZ = z + 0.5; } this.stacks = null; for (const [c, w, d, h] of this.trims || []) { const x = (c.minX + c.maxX) / 2, z = (c.minZ + c.maxZ) / 2; c.minX = x - w / 2; c.maxX = x + w / 2; c.minZ = z - d / 2; c.maxZ = z + d / 2; if (h) c.maxY = c.minY + 0.3 + h; } this.trims = null; // (tyres: nothing stops a man in the empty corner)
     physics.built = true; for (const [c, q] of this.heaps || []) physics.heap(c, q); this.heaps = null; for (let i = 0; i < BODIES.length; i += 6) physics.addBody(...BODIES.slice(i, i + 6).map((v) => v / 100)); // (last of all, so that nothing is laid out differently for them)
   }
 

@@ -46,6 +46,7 @@ const MANUAL = [
     ['fire single shots or full auto', '⋯ Fire mode', 'Z'],
     TOUCH ? ['fire one exact round while aiming', 'Tap the right side'] : ['lean round a corner while aiming', 'Q · E'],
     ['look over your other shoulder', '⋯ Shoulder', 'Q'],
+    ['change camouflage: six patterns, worn by you and Reaper 2. The kit stays the same', '⋯ Camo', 'Esc · Settings'],
     ['lie flat, or rest the gun on a wall, for less recoil'],
     ['shoot through leaves, wood, tin and tents. Stone and concrete stop a round'],
     ['be found by your own shots: in a fight, every rifle round past a guard tells him better where you are. Shoot, then move'],

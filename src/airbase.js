@@ -150,7 +150,7 @@ export function buildAirbase(k) {
   {
     const x = -78, z = 78, f = house(x, z, 1, 12, 14, { H: 3.4, door: 3.0, use: 'storage', chest: true, bare: true, wall: P.paint(C.wall) });
     buildMagazine({ W, p, x, z, y0, f0, roof: f.y - y0 + 4.12, box, solid, put, round, snow }); box(C.slab2, x + 10.2, -0.3, z, 5.4, 0.335, 11, false); // (and the hardstanding before it)
-    tw(x + 13, z, 9, true); put(P.ammoPile(), x + 9.4, z - 4.6, 0.2); solid(x + 9.4, z - 4.6, 2.6, 1.3, 2.4); W.crate(p.x + x + 9.5, p.z + z + 4.4, 1.1, 2); cart(A.bombCart(), x + 16, z - 1, 0); post(x + 10.4, z + 1.8, face(1, 0), 'guard'); flood(x + 15.4, z - 6, N * 0.7);
+    tw(x + 13, z, 9, true); put(P.ammoPile(), x + 9.4, z - 4.6, 0.2); (W.trims ||= []).push([solid(x + 9.4, z - 4.6, 2.6, 1.3, 2.4), 2.3, 2.1]); W.crate(p.x + x + 9.5, p.z + z + 4.4, 1.1, 2); cart(A.bombCart(), x + 16, z - 1, 0); post(x + 10.4, z + 1.8, face(1, 0), 'guard'); flood(x + 15.4, z - 6, N * 0.7);
   }
 
   // ---- the motor pool and the men who stand by there ----

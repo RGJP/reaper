@@ -36,7 +36,7 @@ import * as WEAPONS_MOD from './weapons.js';
 import { roomU } from './rooms.js';
 import { Post } from './post.js';
 import { loadSoldier } from './sculpted.js';
-import { loadOperators } from './operator.js';
+import { CAMOS, loadOperators, wearCamo } from './operator.js';
 import { loadDog } from './dog.js';
 import { K9 } from './k9.js';
 import { COLD, RIME, loadSky, loadSurfaces } from './surface.js';
@@ -192,7 +192,7 @@ function todAt(h) {
   o.night = (o.light ?? 1) < 0.45;
   return o;
 }
-const DEFAULTS = { supplies: true, weather: 'dynamic', tod: 'cycle', sens: 1, ads: TOUCH ? 0.64 : 0.7, raw: true, quality: 'high', fps: false, fov: 78, volume: 0.7, ambience: 0.5, difficulty: 'normal', touchSens: 1.6, aimAssist: true, haptics: true, subtitles: true, hud: 1 };
+const DEFAULTS = { supplies: true, camo: 'multicam', weather: 'dynamic', tod: 'cycle', sens: 1, ads: TOUCH ? 0.64 : 0.7, raw: true, quality: 'high', fps: false, fov: 78, volume: 0.7, ambience: 0.5, difficulty: 'normal', touchSens: 1.6, aimAssist: true, haptics: true, subtitles: true, hud: 1 };
 // Bumped when the defaults change in a way every player should get once: saved settings from before
 // are moved onto the new defaults for those keys (choices made afterwards are kept).
 const SETTINGS_REV = 7, REV_KEYS = { 2: { difficulty: 'easy', quality: 'high' }, 3: { tod: 'cycle' }, 4: TOUCH ? { touchSens: 1.6, ads: 0.64 } : {}, 5: { difficulty: 'normal', tod: 'cycle' }, 7: { subtitles: true } };
@@ -214,6 +214,7 @@ const keepSettings = (st) => { try { localStorage.setItem('reaper-settings', JSO
 // One spec drives both the main-menu and the pause-menu settings panels.
 const SETTINGS = [
   { k: 'difficulty', group: 'Gameplay', label: 'Difficulty', type: 'select', opts: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard'], ['realistic', 'Realistic (few hits kill, both ways)']] },
+  { k: 'camo', group: 'Gameplay', label: 'Camouflage (you and Reaper 2)', type: 'select', opts: CAMOS },
   { k: 'supplies', group: 'Gameplay', label: 'Water, food and rest on the maps', type: 'check' },
   { k: 'touchSens', group: 'Mouse & aim', only: 'touch', label: 'Look sensitivity', type: 'range', min: 0.2, max: 3, step: 0.01, fmt: (v) => v.toFixed(2) },
   { k: 'sens', group: 'Mouse & aim', only: 'mouse', label: 'Mouse sensitivity', type: 'range', min: 0.1, max: 3, step: 0.01, fmt: (v) => v.toFixed(2) },
@@ -316,7 +317,7 @@ class Game {
   // Build everything a piece at a time, so the loading screen can show how far along it is.
   async boot() {
     const pace = new Pace(), coming = openIsle(import.meta.env.BASE_URL); // (the island first: nothing can be begun without it)
-    const men = Promise.all([loadSoldier(import.meta.env.BASE_URL), loadOperators(import.meta.env.BASE_URL), loadDog(import.meta.env.BASE_URL)]); // (what his own side look like: the player is made of it)
+    const men = Promise.all([loadSoldier(import.meta.env.BASE_URL), loadOperators(import.meta.env.BASE_URL, loadSettings().camo), loadDog(import.meta.env.BASE_URL)]); // (what his own side look like: the player is made of it)
     await pace.step('start', 'Charting the island');
     this.save = loadSave(); // (the island is the same for everybody; who and what is on it goes by the campaign's own dice)
     this.rng = mulberry32(ISLAND);
@@ -523,6 +524,7 @@ class Game {
       el.textContent = d.fmt(Number(st[d.k]));
     }
     keepSettings(st);
+    const k = st.camo; wearCamo(k).then((now) => { if (now !== k && st.camo === k) { st.camo = now; this.hud.toast('That camouflage could not be fetched'); this.applySettings(); } });
   }
 
   // The weather now: the one chosen in the settings, or wherever the changing weather has got to (kept in the save).

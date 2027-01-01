@@ -5,6 +5,8 @@
 // CSS is right from the first frame); ?touch=1 forces it on a desktop, ?touch=0 turns it off.
 import { WEAPONS } from './weapons.js';
 import { BOOM } from './airsupport.js';
+import { CAMOS } from './operator.js';
+import { file } from './files.js';
 export const TOUCH = document.documentElement.classList.contains('touch');
 
 const SLOT_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Minus', 'Equal'];
@@ -44,7 +46,7 @@ const ACT = {
 // The drawer: everything used now and then.
 const DRAWER = [
   ['KeyB', 'Motorbike'], ['KeyP', '4x4'], ['KeyO', 'Boat'], ['KeyH', 'Helicopter'], ['Digit0', 'Box'], ['KeyZ', 'Fire mode'],
-  ['KeyQ', 'Shoulder'], ['KeyJ', 'Briefing'],
+  ['KeyQ', 'Shoulder'], ['camo', 'Camo'],
 ];
 
 const R = 54; // stick radius, CSS pixels
@@ -62,10 +64,11 @@ export class TouchControls {
       <div class="t-top">${['more', 'pause'].map((b) => `<button data-b="${b}" aria-label="${b}">${I[b]}</button>`).join('')}</div>
       <div class="t-side">${['nods', 'drone'].map((b) => `<button data-b="${b}" aria-label="${b}">${I[b]}</button>`).join('')}${[['gdn', 'G−', 'gain down'], ['gup', 'G+', 'gain up']].map(([b, t, l]) => `<button data-b="${b}" aria-label="${l}"><span>${t}</span></button>`).join('')}<i class="t-gain"></i></div>
       <div class="t-drawer hidden">${DRAWER.map(([k, l]) => `<button data-k="${k}">${l}</button>`).join('')}</div>
+      <div class="t-camos hidden">${CAMOS.map(([k, l], i) => `<button data-camo="${k}"><i style="background-position: 0 ${i * 20}%"></i><span>${l}</span></button>`).join('')}</div>
       ${BUTTONS.map(([b, label, cls]) => `<button class="tb t-${cls}" data-b="${b}" aria-label="${b}">${I[b] || ''}${label ? `<span>${label}</span>` : ''}</button>`).join('')}`;
     document.getElementById('bigmap').after(el);
     this.stick = el.querySelector('.t-stick'); this.knob = this.stick.querySelector('i');
-    this.drawer = el.querySelector('.t-drawer');
+    this.drawer = el.querySelector('.t-drawer'); this.camos = el.querySelector('.t-camos');
     this.btn = {}; for (const b of el.querySelectorAll('[data-b]')) this.btn[b.dataset.b] = b;
     const hint = document.querySelector('#bigmap .hint'); if (hint) hint.innerHTML = '<b>Airdrop: press and hold a spot for 1 second</b><br>Tap a site for its mission · pinch to zoom · tap the map to close';
 
@@ -89,10 +92,13 @@ export class TouchControls {
 
   down(e) {
     e.preventDefault();
-    const x = e.clientX, y = e.clientY, b = e.target.closest('[data-b],[data-k]');
+    const x = e.clientX, y = e.clientY, b = e.target.closest('[data-b],[data-k],[data-camo]');
     try { this.el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    if (b && b.dataset.camo) { this.g.settings.camo = b.dataset.camo; this.g.applySettings(); this.g.audio.click(); this.toggleCamos(true); return; } // (it stays open: he is seen in each of them)
+    if (b && b.dataset.k === 'camo') { this.toggleDrawer(false); this.toggleCamos(true); return; }
     if (b && b.dataset.k) { this.tap(b.dataset.k); this.toggleDrawer(false); return; }
     if (!this.drawer.classList.contains('hidden')) this.toggleDrawer(false); // a tap anywhere else closes the drawer
+    if (!this.camos.classList.contains('hidden')) { this.toggleCamos(false); if (b && b.dataset.b === 'more') return; }
     if (b) return this.button(e, b.dataset.b);
     const hud = this.g.hud;
     // the briefing card: drag to scroll it, tap to close it
@@ -255,6 +261,10 @@ export class TouchControls {
     setTimeout(() => { if (![...this.ptr.values()].some((q) => q.name === 'fire')) i.mouse.l = false; }, 60); // held one frame or so: a single round, even on full auto
   }
 
+  toggleCamos(on) {
+    if (on) for (const q of this.camos.querySelectorAll('button')) { q.classList.toggle('on', q.dataset.camo === this.g.settings.camo); q.firstChild.style.backgroundImage = `url("${file(import.meta.env.BASE_URL, 'surf/camos.webp')}")`; }
+    this.camos.classList.toggle('hidden', !on); this.btn.more.classList.toggle('on', on);
+  }
   toggleDrawer(on = this.drawer.classList.contains('hidden')) { this.drawer.classList.toggle('hidden', !on); this.btn.more.classList.toggle('on', on); }
 
   releaseAll() {

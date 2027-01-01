@@ -23,6 +23,20 @@ def make(P):
     q = fbm(52, 96, 71, w, 0.3) + 0.35 * noise(6, 12, 65); m = edge(q, top(q, 0.018)); return img * (1 - m) + c['cream'] * m
 MULTI = dict(tan=(160, 146, 118), brown=(120, 101, 82), green=(110, 113, 84), olive=(134, 129, 92), forest=(88, 94, 68), earth=(104, 86, 68), bark=(66, 54, 46), cream=(192, 185, 158))
 BLACK = dict(tan=(58, 58, 60), brown=(44, 44, 47), green=(40, 43, 44), olive=(64, 65, 66), forest=(33, 35, 37), earth=(50, 49, 50), bark=(18, 18, 20), cream=(92, 93, 94))
+# the player's other choices (bakecamo.py), after the makers' colour charts and photographs of the cloth: Tropic and Alpine are cut like MultiCam, the Navy's two are squares, Ranger Green is plain
+TROPIC = dict(tan=(92, 96, 69), brown=(75, 69, 54), green=(106, 110, 62), olive=(98, 102, 66), forest=(50, 56, 43), earth=(64, 59, 46), bark=(42, 45, 36), cream=(146, 131, 85))
+ALPINE = dict(tan=(237, 238, 238), brown=(227, 228, 229), green=(232, 233, 234), olive=(226, 228, 229), forest=(211, 213, 215), earth=(221, 222, 223), bark=(164, 166, 169), cream=(242, 242, 241))
+AOR1 = ((188, 166, 131), (157, 132, 101), (118, 87, 57), (73, 50, 33), (206, 188, 156)); AOR2 = ((143, 134, 82), (84, 98, 64), None, (40, 31, 24), (190, 172, 130))      # ground, second, third, darkest, lightest
+def squares(P, seed, shares, cell=256):
+    """cell: squares to a metre. Ragged upright patches, each drawn over the last"""
+    global N; full = N; N = n = max(1, round(cell * SHARE)); g = np.random.default_rng(seed + 90); img = np.tile(np.array(P[0], np.float32) / 255, (n, n, 1))
+    def rag(): r = lambda w, h: g.random((n // h + 1, n // w + 1)).astype(np.float32).repeat(h, 0).repeat(w, 1)[:n, :n]; return 0.15 * r(3, 1) + 0.13 * r(2, 2) + 0.12 * r(4, 2) + 0.07 * r(1, 3)      # the edges step in short dashes, as on the cloth
+    for i, (c, k, (fx, fy)) in enumerate(zip(P[1:], shares, ((20, 12), (24, 15), (28, 16), (30, 16)))):
+        if c is None: continue
+        q = fbm(fx, fy, seed + 10 * i, None, 0.5) + rag(); img[q > np.quantile(q, 1 - k)] = np.array(c, np.float32) / 255
+    N = full; k = (np.arange(N) * n // N); return img[np.ix_(k, k)]
+def plaincloth(c): return np.tile(np.array(c, np.float32) / 255, (N, N, 1)) * (0.97 + 0.06 * fbm(5, 7, 3))[..., None]
+SUITS = dict(multicam=lambda: make(MULTI), tropic=lambda: make(TROPIC), aor2=lambda: squares(AOR2, 7, (0.44, 0, 0.17, 0.065)), aor1=lambda: squares(AOR1, 40, (0.42, 0.22, 0.085, 0.07)), alpine=lambda: make(ALPINE), ranger=lambda: plaincloth((88, 90, 70)))
 if __name__ == '__main__':
     import bpy; OUT = sys.argv[sys.argv.index('--') + 1]
     for n, p in (('camo', MULTI), ('camoblack', BLACK)):
