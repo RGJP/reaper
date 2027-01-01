@@ -29,7 +29,7 @@ export class Pad {
       play: (p, kind, pri) => this.rumble(p, kind, pri) });
     // the keyboard or the mouse touched: it is theirs again. (Not for the pointer that some systems move with the stick.)
     const away = () => { this.lost = false; const A = g.audio; if (A && A.ctx && A.ctx.state === 'suspended') A.init(); if (PAD.on && this.t - this.liveAt > 0.3) this.take(false); };
-    addEventListener('keydown', (e) => { if (/^Gamepad/.test(e.key || '')) { e.preventDefault(); return; } away(); }, true);
+    addEventListener('keydown', (e) => { if (/^Gamepad/.test(e.key || '')) { e.preventDefault(); return; } away(); if (!PAD.on && e.code !== 'Escape' && !e.repeat && g.state === 'play' && g.input.locked && g.input.free) g.lock(); }, true); // (and the mouse turns the view again without a click first)
     addEventListener('mousedown', () => { if (!XBOX) away(); }, true);
     addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') away(); }, true); // (a palm on the glass while he is at the sticks does nothing: see liveAt)
     addEventListener('pointermove', (e) => { if (!XBOX && e.pointerType === 'mouse' && Math.abs(e.movementX) + Math.abs(e.movementY) > 4) away(); }, true);
@@ -50,7 +50,7 @@ export class Pad {
   pick() {
     let list = []; try { list = [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter((p) => p && p.connected !== false && p.buttons.length > 9); } catch (e) { /* not allowed on this page */ }
     let cur = list.find((p) => p.index === this.index) || null; const busy = (p) => p.buttons.some((b) => (typeof b === 'number' ? b : b.value) > 0.4) || p.axes.slice(0, 2).some((a) => Math.abs(a) > 0.35);
-    if (!cur || this.t - this.liveAt > OTHER) for (const p of list) if (p !== cur && busy(p)) { if (cur && PAD.on) this.release(); cur = p; this.index = p.index; this.now = {}; break; }
+    if (!cur || this.t - this.liveAt > OTHER && !busy(cur)) for (const p of list) if (p !== cur && busy(p)) { if (cur && PAD.on) this.release(); cur = p; this.index = p.index; this.now = {}; break; }
     return cur;
   }
   take(on) {
@@ -92,24 +92,25 @@ export class Pad {
     const held = pl.held(), def = held && held.kind === 'weapon' ? WEAPONS[held.id] : null, drone = g.recon.busy, ride = pl.riding ? pl.ride : null, flying = !!ride && !!ride.heli, aboard = !!pl.aboard, map = g.hud.mapOpen;
     this.aiming = !map && !drone && pl.adsT > 0.4; this.canLoad = !!def && !drone && (!ride || aboard) && held.mag < def.mag && pl.res[def.cal] > 0 && !(pl.reloadT > 0);
     this.ctx = map ? 'map' : g.recon.drone.on ? 'drone' : drone ? 'away' : flying ? 'heli' : ride && !aboard ? 'car' : pl.chute ? 'chute' : aboard ? 'boat' : pl.swimming ? 'swim' : 'foot';
-    const aloft = flying && !ride.landed; PAD.hold = aloft || this.canLoad && !/<b>Hold E<\/b>/.test(g.hud.promptRaw || ''); PAD.heli = flying; PAD.drone = !!g.recon.drone.on; PAD.sig = `${PAD.ps}${PAD.sense}${PAD.hold}${PAD.heli}${PAD.drone}`;
+    const aloft = flying && !ride.landed; PAD.hold = aloft || aboard || this.canLoad && !/<b>Hold E<\/b>/.test(g.hud.promptRaw || ''); PAD.heli = flying; PAD.drone = !!g.recon.drone.on; PAD.sig = `${PAD.ps}${PAD.sense}${PAD.hold}${PAD.heli}${PAD.drone}`;
     for (const n of NAMES) {
       if (b[n] && !this.was[n]) { const a = this.bind(n, { map, aloft, aboard, ride, held, pl }); if (a) { a.t = 0; a.ctx = this.ctx; this.acts.set(n, a); if (a.go) a.go(); } }
       const a = this.acts.get(n); if (!a) continue;
       if (b[n]) { a.t += dt; if (a.long && !a.done && a.t >= (a.at || HOLD)) { a.done = true; a.long(a); } if (a.k && (a.ctx === this.ctx || !/map|drone/.test(a.ctx + this.ctx))) want.add(a.k); } // (a button kept down as the drone goes up or the map opens is not yet a press there)
       else { this.acts.delete(n); if (a.up) a.up(a); if (a.short && !a.done) a.short(); }
     }
+    if (this.card()) { const d = (b.DOWN ? 1 : 0) - (b.UP ? 1 : 0); if (d) g.campaign.cardEl.scrollTop += d * 420 * dt; }
     if (this.wheel) this.turnWheel(want);
     // the left stick: where he goes
-    const ls = this.wheel && this.wheel.by === 'ls' ? { x: 0, y: 0, m: 0 } : L; let mx = ls.x, my = -ls.y, m = ls.m;
+    const ls = this.wheel ? { x: 0, y: 0, m: 0 } : L; let mx = ls.x, my = -ls.y, m = ls.m;
     if (this.ctx === 'map') { const s = 900 * (g._ui || 1) * L.m * dt; I.dx += L.x * s; I.dy += L.y * s; this.onMap(dt); mx = my = m = 0; }
-    if (this.ctx === 'car') { const gas = (this.rt > 0.04 ? this.rt : 0) - (this.lt > 0.04 ? this.lt : 0); if (gas || this.rt > 0.04 && this.lt > 0.04) my = gas; if (my > 0.93) want.add('ShiftLeft'); }
+    if (this.ctx === 'car') { const gas = (this.rt > 0.04 ? this.rt : 0) - (this.lt > 0.04 ? this.lt : 0); my = gas; if (my > 0.93) want.add('ShiftLeft'); }
     else if ((this.ctx === 'boat' || this.ctx === 'heli') && m > 0.95 && my > 0.38 * m) want.add('ShiftLeft');
     if (this.ctx === 'car') { if (Math.abs(my) > 0.03) want.add(my > 0 ? 'KeyW' : 'KeyS'); if (Math.abs(mx) > 0.25) want.add(mx > 0 ? 'KeyD' : 'KeyA'); }
     else if (m > 0) { const q = 0.38 * m; if (my > q) want.add('KeyW'); if (my < -q) want.add('KeyS'); if (mx > q) want.add('KeyD'); if (mx < -q) want.add('KeyA'); }
-    I.mx = mx; I.my = my; I.push = m; if (m < 0.25) this.run = false; if (this.run && /foot|swim|drone/.test(this.ctx)) want.add('ShiftLeft');
+    I.mx = mx; I.my = my; I.push = m; this.slack = m < 0.25 ? (this.slack || 0) + dt : 0; if (this.slack > 0.15) this.run = false; if (this.run && /foot|swim|drone/.test(this.ctx)) want.add('ShiftLeft');
     // the right one: where he looks
-    const rs = this.wheel && this.wheel.by === 'rs' ? { x: 0, y: 0, m: 0 } : R; this.looking = rs.m > 0;
+    const rs = this.wheel ? { x: 0, y: 0, m: 0 } : R; this.looking = rs.m > 0;
     if (rs.m > 0 && this.ctx !== 'map') {
       this.edge = rs.m > 0.95 && !this.aiming ? Math.min(1, this.edge + dt / LOOK.after) : 0; const st = g.settings, c = Math.pow(rs.m, LOOK.curve) / rs.m, turn = LOOK.yaw * (st.padSens ?? 1) * (this.aiming ? LOOK.aim : 1) * dt * c / (0.0022 * (pl.sens || 1)); // (in the mouse's own measure, which is what everything that turns goes by)
       I.dx += rs.x * turn * (1 + LOOK.more * this.edge); I.dy += rs.y * turn * LOOK.tilt * (st.padInvert ? -1 : 1);
@@ -124,11 +125,13 @@ export class Pad {
     if (at === 'map') return this.bindMap(n);
     if (n === 'VIEW') return { short: () => this.tap(g.campaign.cardT > 0 ? 'KeyJ' : 'KeyM'), long: () => this.tap('KeyJ') };
     const fire = { go: () => { I.mouse.l = I.mPressed.l = true; }, up: () => { I.mouse.l = false; } };
+    const boom = { long: () => this.tap('KeyK'), at: 0.5 };
     if (at === 'drone') return { A: key('Space'), RB: key('Space'), B: key('KeyC'), LB: key('KeyC'), X: tap('KeyE'), Y: key('KeyX'), RT: key('KeyG'), LT: key('KeyT'), RIGHT: tap('KeyN'), UP: tap('KeyL'), L3: { go: () => { this.run = !this.run; } } }[n];
     if (at === 'away') return { RIGHT: tap('KeyN'), UP: tap('KeyL') }[n];
-    if (at === 'heli') return { A: key('Space'), RB: key('Space'), B: key('KeyC'), LB: key('KeyC'), X: aloft ? { long: () => this.tap('KeyE'), at: 0.45 } : tap('KeyE'), Y: tap('KeyF'), RT: fire, UP: tap('KeyL') }[n];
-    if (at === 'car') return { A: key('Space'), X: tap('KeyE'), UP: tap('KeyL') }[n];
-    if (at === 'chute') return { A: key('Space'), B: key('KeyC'), UP: tap('KeyL') }[n];
+    if (at === 'heli') return { A: key('Space'), RB: key('Space'), B: key('KeyC'), LB: key('KeyC'), X: aloft ? { long: () => this.tap('KeyE'), at: 0.45 } : tap('KeyE'), Y: tap('KeyF'), RT: fire, UP: tap('KeyL'), LEFT: boom }[n];
+    if (at === 'car') return { A: key('Space'), X: tap('KeyE'), UP: tap('KeyL'), LEFT: boom, LB: g.mate && (g.mate.held || g.mate.amb) ? tap('KeyT') : null }[n];
+    if (at === 'chute') return { A: key('Space'), B: key('KeyC'), UP: tap('KeyL'), LEFT: boom }[n];
+    if ((n === 'UP' || n === 'DOWN') && this.card()) return null; // (it scrolls: see play)
     const c4 = g.campaign.c4.count > 0, T = g.tutorial, lesson = T.on && T.shown, aim = this.aiming, m = g.mate, gun = held && held.kind === 'weapon';
     switch (n) {
       case 'RT': return fire;
@@ -137,7 +140,7 @@ export class Pad {
       case 'B': if (at === 'swim') return key('KeyC'); if (at === 'boat') return null; this.run = false;
         if (pl.prone) return tap('KeyC'); if (pl.crouch) return { short: () => this.tap('KeyC'), long: () => this.tap('KeyX') }; return { go: () => this.tap('KeyC'), long: () => { if (!pl.prone) this.tap('KeyX'); }, at: 0.35 };
       case 'X': { const raw = g.hud.promptRaw || '', once = raw.includes('<b>E</b>'), hold = raw.includes('<b>Hold E</b>'), load = this.canLoad;
-        if (aim) return tap('KeyR'); if (hold) return { k: 'KeyE', up: (a) => { if (a.t < 0.25 && !once && load) this.tap('KeyR'); } };
+        if (aim) return tap('KeyR'); if (at === 'boat') return { short: () => this.tap('KeyR'), long: () => this.tap('KeyE') }; if (hold) return { k: 'KeyE', up: (a) => { if (a.t < 0.25 && !once && load) this.tap('KeyR'); } };
         if (!load) return once || ride ? key('KeyE') : tap('KeyR'); return once || ride ? { short: () => this.tap('KeyR'), long: (a) => { a.k = 'KeyE'; } } : tap('KeyR'); }
       case 'Y': return { short: () => this.swap(), long: () => this.openWheel('guns', 'Y') };
       case 'LB': return aim || m && (m.held || m.amb) ? tap('KeyT') : tap('KeyQ');
@@ -152,6 +155,8 @@ export class Pad {
       default: return null;
     }
   }
+  // the briefing is open, and longer than there is room for
+  card() { const c = this.g.campaign; return c.cardT > 0 && c.cardEl.scrollHeight > c.cardEl.clientHeight + 4; }
   // the last gun he had, and out of anything that is no gun straight back to one
   swap() {
     const pl = this.g.player, gun = (i) => !!pl.inv[i - 1] && pl.inv[i - 1].kind === 'weapon', n = pl.inv.length; let i = 0;
@@ -160,17 +165,18 @@ export class Pad {
   }
 
   // ---- the wheels: held open, pointed at with the stick of the thumb that is free, and let go ----
-  openWheel(kind, btn) {
+  openWheel(kind, btn) { // (old: a stick already pushed as it opened, to walk or to look, is not yet a choice)
     const g = this.g, pl = g.player, c4 = g.campaign.c4.count, m = g.mate, nods = (g.optic || 'off') !== 'off', icon = (i) => { const q = document.querySelector(`#hotbar .slot[data-i="${i}"] .ic`); return q ? q.innerHTML : ''; };
     const list = kind === 'guns' ? pl.inv.map((it, i) => it && { code: SLOTS[i], name: itemName(it), n: it.kind === 'weapon' ? '' : document.querySelector(`#hotbar .slot[data-i="${i}"] .cnt`)?.textContent || '', ic: icon(i), on: pl.sel === i + 1 }).filter(Boolean)
       : GEAR.map(([code, name]) => ({ code, name, n: code === 'KeyK' && c4 ? String(c4) : '', ic: '', off: code === 'KeyK' ? !c4 : code === 'KeyY' ? !(m && (m.held || m.amb)) : /^Br/.test(code) ? !nods : false, live: /^Br/.test(code) }));
-    this.wheel = { list, btn, by: kind === 'guns' ? 'ls' : 'rs', at: -1 }; this.run = false; document.documentElement.classList.add('wheeling'); const n = list.length;
+    const was = this.ls.m > this.rs.m ? this.ls : this.rs; this.wheel = { list, btn, at: -1, old: was.m > 0.3 ? Math.atan2(was.x, -was.y) : null }; this.run = false; document.documentElement.classList.add('wheeling'); const n = list.length;
     this.ring.className = kind; this.ring.innerHTML = `<div class="pw-in"><p></p><small>${glyphs(kind === 'guns' ? '{LS}' : '{RS}')}</small></div>` + list.map((q, i) => { const a = i / n * Math.PI * 2; return `<div class="pw${q.off ? ' off' : ''}${q.on ? ' cur' : ''}" style="left:${(50 + Math.sin(a) * 39).toFixed(2)}%;top:${(50 - Math.cos(a) * 39).toFixed(2)}%">${q.ic ? `<div class="ic">${q.ic}</div>` : `<span>${q.name}</span>`}${q.n ? `<em>${q.n}</em>` : ''}</div>`; }).join('');
   }
   turnWheel(want) {
     const w = this.wheel, s = this.ls.m > this.rs.m ? this.ls : this.rs, n = w.list.length; // (either stick: some reach across)
-    if (s.m > 0.45) { let a = Math.atan2(s.x, -s.y); if (a < 0) a += Math.PI * 2; const i = Math.round(a / (Math.PI * 2) * n) % n; if (i !== w.at) { w.at = i; this.g.audio.click(); [...this.ring.querySelectorAll('.pw')].forEach((e, k) => e.classList.toggle('sel', k === i)); this.ring.querySelector('p').textContent = w.list[i].name; } }
-    const q = w.list[w.at]; if (q && q.live && !q.off && s.m > 0.45) want.add(q.code); // (brighter, darker: as long as it is pointed at)
+    if (w.old !== null) { const d = Math.atan2(s.x, -s.y) - w.old; if (s.m < 0.3 || Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) > 0.6) w.old = null; }
+    if (s.m > 0.45 && w.old === null) { let a = Math.atan2(s.x, -s.y); if (a < 0) a += Math.PI * 2; const i = Math.round(a / (Math.PI * 2) * n) % n; if (i !== w.at) { w.at = i; this.g.audio.click(); [...this.ring.querySelectorAll('.pw')].forEach((e, k) => e.classList.toggle('sel', k === i)); this.ring.querySelector('p').textContent = w.list[i].name; } }
+    const q = w.list[w.at]; if (q && q.live && !q.off && s.m > 0.45 && w.old === null) want.add(q.code); // (brighter, darker: as long as it is pointed at)
     if (this.now[w.btn]) return; this.shutWheel(); if (q && !q.off && !q.live) this.tap(q.code);
   }
   shutWheel() { this.wheel = null; this.ring.className = 'hidden'; document.documentElement.classList.remove('wheeling'); }
@@ -188,7 +194,7 @@ export class Pad {
 
   // ---- stopping ----
   release() { // every key and button he had down comes up
-    const I = this.g.input; for (const a of this.acts.values()) if (a.up && a.ctx !== 'map') { a.k = null; a.t = 9; a.up(a); } this.acts.clear(); I.padKeys = new Set(); I.mx = I.my = 0; this.run = false; if (this.wheel) this.shutWheel(); this.g.hud && this.g.hud.map && this.g.hud.map.letGo();
+    const I = this.g.input; for (const a of this.acts.values()) if (a.up && a.ctx !== 'map') { a.k = null; a.t = 9; a.up(a); } this.acts.clear(); const pl = this.g.player; if (pl) pl.fragAim = pl.coinAim = false; I.padKeys = new Set(); I.mx = I.my = 0; this.run = false; if (this.wheel) this.shutWheel(); this.g.hud && this.g.hud.map && this.g.hud.map.letGo();
     this.pulse++; try { const v = this.pad && this.pad.vibrationActuator; if (v && v.reset) { const r = v.reset(); if (r && r.catch) r.catch(() => {}); } } catch (e) { /* never mind */ }
   }
   pause() { const g = this.g, I = g.input; this.release(); I.free = false; if (document.pointerLockElement) document.exitPointerLock(); I.locked = false; g.syncPause(); }
@@ -208,7 +214,7 @@ export class Pad {
     if (this.layer === 'opening') { const o = g.opening; if (this.hit('A')) { if (!o.go.classList.contains('hidden')) o.finish(); else o.next(); } else if (this.hit('B') || this.hit('MENU')) o.finish(); return; }
     if (this.t - this.layerAt < (this.layer === 'end' ? 0.8 : 0.15)) return; // (a page that has only just come up is not for the button he was pressing)
     const root = this.root(), pause = this.layer === 'pause', all = this.list(root); if (!all.length) return; const A = g.audio, main = pause ? root.querySelector('.pz-main') : root.querySelector('.scroll') || root, tabs = pause ? [...root.querySelectorAll('.pz-tab')] : [];
-    if (this.root0 !== root || !this.el || !this.el.isConnected || !all.includes(this.el)) { this.root0 = root; const was = this.back && all.includes(this.back) ? this.back : null; this.mark(was || (pause ? root.querySelector('#resumeBtn') : root.matches('.panel') ? all.find((e) => !e.matches('[data-close]')) || all[0] : root.querySelector('.on') || all[0])); this.back = null; }
+    if (this.root0 !== root || !this.el || !this.el.isConnected || !all.includes(this.el)) { this.root0 = root; const was = this.back && all.includes(this.back) ? this.back : null; this.mark(was || (pause ? root.querySelector('#resumeBtn') : root.id === 'panel-sure' ? root.querySelector('[data-close]') : root.matches('.panel') ? all.find((e) => !e.matches('[data-close]')) || all[0] : root.querySelector('.on') || all[0])); this.back = null; }
     if (pause && this.hit('MENU')) { g.lock(); return; }
     const inside = pause && main.contains(this.el), d = this.dir(dt), e = this.el, group = inside ? all.filter((q) => main.contains(q)) : pause ? all.filter((q) => !main.contains(q)) : all, i = group.indexOf(e);
     if (pause && (this.hit('LB') || this.hit('RB'))) { const k = tabs.findIndex((q) => q.classList.contains('on')), t = tabs[(k + (this.hit('RB') ? 1 : tabs.length - 1)) % tabs.length]; A.click(); t.click(); this.mark(t); return; }

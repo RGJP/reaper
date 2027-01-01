@@ -37,7 +37,7 @@ import * as SK from './shrike.js';
 import { SIZE } from './character.js';
 import { seeThrough, slim } from './physics.js';
 import { clamp } from './util.js';
-import { PAD, padKeys, padText, fingers } from './padkeys.js';
+import { PAD, glyphs, padKeys, padText, fingers } from './padkeys.js';
 import { PHONE } from './perf.js';
 import { dress } from './surface.js';
 import { REDWATER } from './pit.js';
@@ -1323,7 +1323,7 @@ export class Campaign {
     this.cardT = Infinity; // open until J is pressed again
   }
   cardHTML(key) {
-    const [kind, name] = key.split(':'), done = this.bases.filter((x) => x.won).length, foot = fingers() ? '<small>Drag to scroll &nbsp;·&nbsp; tap to close</small>' : padKeys(PAD.on ? '<small><b>M</b> close</small>' : '<small><b>J</b> close</small>');
+    const [kind, name] = key.split(':'), done = this.bases.filter((x) => x.won).length, foot = fingers() ? '<small>Drag to scroll &nbsp;·&nbsp; tap to close</small>' : padKeys(PAD.on ? `<small>${this.g.pad.card() ? glyphs('{UP} {DOWN} scroll &nbsp;·&nbsp; ') : ''}<b>M</b> close</small>` : '<small><b>J</b> close</small>');
     const par = (a) => a.map((t) => `<p>${t}</p>`).join('');
     if (kind === 'intro') return `<em class="tag">${INTRO.tag}</em><h3>${INTRO.title}</h3>${par(INTRO.body)}<p class="sign">${INTRO.sign}</p>${foot}`;
     const b = this.bases.find((x) => x.name === name), s = site(name);

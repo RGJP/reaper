@@ -208,7 +208,7 @@ const MANUAL = [
 ];
 
 export function manualHTML() {
-  const row = ([what, t, k]) => { const how = fingers() ? t : PAD.on && k ? padHow(k, t) : k || t; return `<li><p><span>You can</span> ${what}.</p>${how ? `<b>${how}</b>` : ''}</li>`; };
+  const row = ([what, t, k]) => { const how = fingers() ? t : PAD.on ? padHow(k || t, t) : k || t; return `<li><p><span>You can</span> ${what}.</p>${how ? `<b>${how}</b>` : ''}</li>`; };
   return `<div class="man-nav">${MANUAL.map(([name], i) => `<button data-man="${i}">${name}</button>`).join('')}</div>`
     + MANUAL.map(([name, rows], i) => `<section data-chapter="${i}"><h4>${name}</h4><ul>${rows.filter((r) => !r[3] || (r[3] === 'glass') === fingers()).map(row).join('')}</ul></section>`).join('');
 }

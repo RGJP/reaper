@@ -813,6 +813,7 @@ class Game {
     document.getElementById('quitBtn').addEventListener('click', () => { this.campaign.store(); location.reload(); });
     this.renderer.domElement.addEventListener('click', () => { if (this.state === 'play' && (!this.input.locked || this.input.free)) this.lock(); });
     const syncPause = () => {
+      if (!this.input.locked && this.player) this.player.fragAim = this.player.coinAim = false; // (a grenade held ready goes back: letting go of it to press pause is not throwing it)
       const paused = this.state === 'play' && !this.input.locked ;
       document.getElementById('pause').classList.toggle('hidden', !paused); if (paused) { const fit = camoFor(this); for (const o of document.querySelectorAll('#pause [data-set=camo] option')) o.textContent = CAMOS.find(([k]) => k === o.value)[1] + (o.value === fit ? ' · fits here' : ''); }
       if (paused) {
