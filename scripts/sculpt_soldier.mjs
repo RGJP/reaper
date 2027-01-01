@@ -5,7 +5,7 @@
 // is turned into a mesh, thinned out to what can be seen, and given its shade in the creases, its worn edges and its bones.
 // src/sculpted.js reads the file (count its CUT up by one afterwards); src/body.js puts the parts together and colours them.
 // Bind pose, in body units: feet at y = 0, front towards -z, his right at +x, arms hanging. Bones as in src/body.js.
-import fs from 'node:fs';
+import fs from 'node:fs'; import { execFileSync } from 'node:child_process';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { MeshoptSimplifier as S } from 'meshoptimizer/simplifier';
@@ -356,4 +356,5 @@ const pos = new Uint16Array(nv * 4), cat = (k, C, w) => { const a = new C(nv * w
 const idx = new Uint16Array(ni); { let o = 0; for (const p of out) { idx.set(p.jx, o); o += p.jx.length; } }
 const file = gzipSync(Buffer.concat([len, hdr, pad, Buffer.from(pos.buffer), cat('nn', Int8Array, 4), cat('ex', Uint8Array, 4), cat('bi', Uint8Array, 4), cat('bw', Uint8Array, 4), Buffer.from(idx.buffer)]), { level: 9 });
 fs.writeFileSync('public/surf/soldier.bin', file); console.log('total', ni / 3, 'tris', nv, 'verts', (file.length / 1024).toFixed(0), 'KB', ((Date.now() - T0) / 1000).toFixed(1), 's');
+execFileSync('node', ['scripts/blender/sleeves.mjs', 'public/surf/soldier.bin'], { stdio: 'inherit' }); // (the sleeves down to the wrist)
 }

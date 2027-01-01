@@ -13,8 +13,10 @@ const handInfo = (n) => (hasPart(n) ? infoOf(n) : null), GUN_SIZE = 0.72; // (ch
 // there (skin: every 45 degrees round it, measured on his sleeve and his trouser leg, from the bone's own front; up: which way of it is up while he
 // works), how wide the bandage; hold: from which angle to which his right hand carries the roll (0 on top, + to his right), and for how much of each turn
 const limb = (skin, up, slim) => (y, a) => { const q = (((up - a * 57.29578) / 45) % 8 + 8) % 8, i = Math.floor(q), f = q - i, k = f * f * (3 - 2 * f); return skin[i] + (skin[(i + 1) % 8] - skin[i]) * k - slim(y); };
+// (his sleeve grows thinner towards the wrist: measured every 3 cm from 6 cm below the elbow, and 4 mm of room)
+const SLEEVE = [[66, 67, 73, 72, 67, 73, 59, 64], [58, 53, 62, 67, 64, 69, 58, 62], [48, 44, 57, 59, 60, 63, 55, 58], [44, 42, 54, 51, 58, 60, 55, 51], [42, 41, 53, 47, 56, 58, 55, 49]].map((l) => limb(l.map((v) => (v + 4) / 1000), -135, () => 0));
 const ON = {
-  arm: { from: 0.09, to: 0.15, r: limb([0.06, 0.061, 0.066, 0.067, 0.072, 0.072, 0.068, 0.064], -135, (y) => 0.9 * Math.max(0, y - 0.166)), wide: 0.064, hold: [128, -12], share: 0.5, x: 0, z: 0 },
+  arm: { from: 0.09, to: 0.15, r: (y, a) => { const q = Math.min(3.999, Math.max(0, (y - 0.06) / 0.03)), i = Math.floor(q), l = SLEEVE[i](y, a); return l + (SLEEVE[i + 1](y, a) - l) * (q - i); }, wide: 0.064, hold: [128, -12], share: 0.5, x: 0, z: 0 },
   leg: { from: 0.215, to: 0.3, r: limb([0.104, 0.105, 0.106, 0.098, 0.1, 0.105, 0.105, 0.107], 180, (y) => 0.08 * (y - 0.2)), wide: 0.084, hold: [180, -15], share: 0.53, x: 0, z: 0 },
 };
 const TURNS = 3, WOUND = 20, LAID = 50; // times round; where the pad lies (degrees); how much further the end is brought before it is hooked down

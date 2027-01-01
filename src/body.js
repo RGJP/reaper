@@ -347,7 +347,7 @@ function operator(o) {
     S.loft([at(1.6, 0.012, 0.1, 0.094, C.shirt, C.sc, 0.7, open), at(1.645, 0.014, 0.089, 0.088, C.shirt, C.sc, 0.8, open), at(1.652, 0.014, 0.0935, 0.093, C.shirt, C.sc, 1, open), at(1.645, 0.014, 0.0985, 0.0985, C.shirt, C.sc, 1, open), at(1.598, 0.014, 0.132, 0.112, C.shirt, C.sc, 1, (c) => 0.03 * c - 0.02)], { seg: 22, from: -0.41, to: 0.41, cap0: false, cap1: false });
     return joined(S);
   }
-  putPart(S, 'watch', C.black, rub, { hard: true }); putPart(S, 'kneeCloth', C.pants, cloth, { cam: C.pc * 0.6 }); putPart(S, 'kneePad', C.knee, rub, { hard: true });
+  putPart(S, 'kneeCloth', C.pants, cloth, { cam: C.pc * 0.6 }); putPart(S, 'kneePad', C.knee, rub, { hard: true });
   // the vest and what is on it
   const kit = { cam: C.poc, scale: 1.3 }; putPart(S, 'vest', C.vest, nylon, { cam: C.vc, hard: true }); putPart(S, 'vestWeb', C.web, nylon, { hard: true }); putPart(S, 'magPouch', C.pouch, nylon, kit); putPart(S, 'pouchWeb', C.web, nylon, { hard: true }); putPart(S, 'mags', '#26282a', hard, { hard: true }); putPart(S, 'bungee', '#2b2a25', nylon);
   putPart(S, 'admin', C.pouch, nylon, kit); putPart(S, 'gadgets', C.black, rub, { hard: true }); putPart(S, 'radioPouch', C.pouch, nylon, kit); putPart(S, 'radio', C.black, rub, { hard: true });
@@ -396,8 +396,8 @@ export function viewArms(skin) {
   // (K: the lamps the gun is shown by up close are brighter than the day outside: this brings him back to how he looks from behind)
   const K = 0.62, C = Object.fromEntries(Object.entries({ ...OPER, skin }).filter(([, v]) => typeof v === 'string').map(([k, v]) => [k, new THREE.Color(v).multiplyScalar(K)])), w = (n) => LAY[n] + 1, make = (f) => { const S = new Sculpt(); f(S); const g = joined(S); g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight'); return g; };
   const hand = (n) => make((S) => { putPart(S, n, C.glove, PLAIN); putPart(S, n + 't', new THREE.Color(GLOVES[1]).multiplyScalar(K), w('rubber'), { hard: true }); }).translate(0, -0.5, 0).scale(VIEW_HAND, VIEW_HAND, VIEW_HAND);
-  const arm = (watch) => make((S) => { putPart(S, 'viewSleeve', C.shirt, w('cloth'), { cam: OPER.sc }); putPart(S, 'viewCuff', C.cuff, w('cloth'), { cam: 0.12 }); putPart(S, 'viewFore', C.skin, SKIN); putPart(S, 'viewGauntlet', C.glove, PLAIN); if (watch) putPart(S, 'viewWatch', C.black, w('rubber'), { hard: true }); }).translate(-0.215, -0.935, 0).scale(1 / HAND_SIZE, 1 / HAND_SIZE, 1 / HAND_SIZE);
-  return { hands: [hand('viewL'), hand('viewR')], on: (id) => gunHands(id, GLOVES, K), arms: [arm(true), arm(false)] };
+  const arm = () => make((S) => { putPart(S, 'viewSleeve', C.shirt, w('cloth'), { cam: OPER.sc }); putPart(S, 'viewCuff', C.cuff, w('cloth'), { cam: 0.12 }); putPart(S, 'viewFore', C.skin, SKIN); putPart(S, 'viewGauntlet', C.glove, PLAIN); }).translate(-0.215, -0.935, 0).scale(1 / HAND_SIZE, 1 / HAND_SIZE, 1 / HAND_SIZE);
+  return { hands: [hand('viewL'), hand('viewR')], on: (id) => gunHands(id, GLOVES, K), arms: [arm(), arm()] };
 }
 
 // His hands closed on gun `id`, in the gun's own space (scripts/hands.mjs): `right`, `left`, and `both` in one piece, each with the wrists W

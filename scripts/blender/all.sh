@@ -5,3 +5,4 @@ run() { timeout 420 "$B" --background "$@" < /dev/null 2>&1 | grep -i "$F" | gre
 run "$O/step2.blend" --python light1.py -- "$O" light & run "$O/step2black.blend" --python light1.py -- "$O" black & wait
 for n in ${3:-light black}; do s=step2; [ $n = black ] && s=step2black; node thin.mjs "$O/$n" 1 | cut -c1-900; run "$O/$s.blend" --python bake.py -- "$O" 2048 $n; run --factory-startup --python pack.py -- "$O" "$R/public" $n; done
 node armpit.mjs "$R/public/surf/op.bin" "$R/public/surf/opb.bin"      # (the hollow under the arms)
+node sleeves.mjs "$R/public/surf/op.bin" "$R/public/surf/opb.bin"      # (the sleeves down to the wrist)
