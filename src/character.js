@@ -24,7 +24,7 @@ const ease = (a, b, x) => { const k = lim((x - a) / (b - a), 0, 1); return k * k
 const V3 = () => new THREE.Vector3(), Q4 = () => new THREE.Quaternion();
 const _v = V3(), _gv = V3(), _u = V3(), _pl = V3(), _wl = V3(), _w = V3(), _t1 = V3(), _t2 = V3(), _t3 = V3(), _t4 = V3();
 const _ma = new THREE.Matrix4(), _mb = new THREE.Matrix4(), _gun = new THREE.Matrix4();
-const _lq = Q4(), _lq2 = Q4(), _lq3 = Q4(), _lv = V3(), _lp = { knee: V3(), ankle: V3(), ball: V3(), heel: V3() }, X_AXIS = new THREE.Vector3(1, 0, 0), _jl = { position: null, quaternion: Q4() }, _jk = { quaternion: Q4() };
+const _lu = V3(), _lq = Q4(), _lq2 = Q4(), _lq3 = Q4(), _lv = V3(), _lp = { knee: V3(), ankle: V3(), ball: V3(), heel: V3() }, X_AXIS = new THREE.Vector3(1, 0, 0), _jl = { position: null, quaternion: Q4() }, _jk = { quaternion: Q4() };
 const _es = new THREE.Euler(0, 0, 0, 'XZY'); // a leg in the water: lifted, spread, and turned about its own length
 const GRASP = 1.1; // how far a hand goes round with a wheel before it lets go of it
 const _qi = Q4(), _qj = Q4(), _q = Q4(), _qt = Q4(), _qg = Q4(), _qh = Q4(), _q1 = Q4(), _q2 = Q4(), _eu = new THREE.Euler(), _ey = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -92,7 +92,7 @@ export class CharacterModel {
     this.heal = o.military && !o.noHeal ? new HealAnim(this) : null; // only the player is ever seen healing
     this.phase = 0; this.step = 0; this.lowT = 0; this.clock = Math.random() * 9;
     this.legs = [0, 1].map(() => ({ q: Q4(), knee: 0, ankle: 0 }));
-    this.gy = [0, 0]; this.rdy = 0; this.spr = 0; this.rel = 0; this.armAge = 9; this.armMode = ''; this.throwK = 0;
+    this.gy = [0, 0]; this.gs = [0, 0]; this.rdy = 0; this.spr = 0; this.rel = 0; this.armAge = 9; this.armMode = ''; this.throwK = 0;
     this.muzzle = null;
   }
 
@@ -346,6 +346,19 @@ export class CharacterModel {
     _mb.decompose(mt.position, mt.quaternion, _v);
   }
 
+  // The lie of the ground he walks on, as one even slope in his own space (how much it rises to his right, and behind him), and how
+  // steeply it falls away along his path (fall: 0 on the flat and uphill). A step, a kerb or the edge of a drop is no slope.
+  lie(dt, s, on) {
+    const L = this.land || (this.land = { x: 0, z: 0, fall: 0, rise: 0 }), k = 1 - Math.exp(-14 * dt); let x = 0, z = 0;
+    if (on && s.ground) {
+      const R = 0.38, g = s.ground, c = g(0, 0), a = g(R, 0), b = g(-R, 0), e = g(0, R), f = g(0, -R), even = (p, q) => 1 - ease(0.22, 0.42, Math.abs(p + q - 2 * c));
+      x = lim((a - b) / (2 * R), -1, 1) * even(a, b); z = lim((e - f) / (2 * R), -1, 1) * even(e, f);
+    }
+    L.x += (x - L.x) * k; L.z += (z - L.z) * k;
+    const fw = s.fwd ?? s.speed, sd = s.side ?? 0, v = Math.hypot(fw, sd), d = v > 0.05 ? (L.z * fw - L.x * sd) / v : 0; // (how much lower the ground is a metre on)
+    L.fall += (ease(0.12, 0.9, d) * lim(v / 1.2, 0, 1) - L.fall) * k; L.rise += (ease(0.12, 0.9, -d) * lim(v / 1.2, 0, 1) - L.rise) * k; // (rise: how steeply it climbs)
+  }
+
   // Both feet, whatever the legs are up to: standing braced, walking, running, creeping or kneeling.
   // A foot on the ground travels back exactly as fast as the body goes forward, so it does not skate.
   stride(dt, s, low) {
@@ -357,10 +370,12 @@ export class CharacterModel {
     const run = low ? 0 : ease(2.0, 5, sp), fast = low ? 0 : ease(5, 7.2, sp);
     // Half a stride on the ground (A), and for how much of it a foot is down (ON). Going faster he takes longer strides, not more of them: some 170
     // steps a minute from a brisk walk to a jog, 220 only at a sprint. His arms swing with his steps, and the sound of them goes by the same.
-    const A = low ? 0.48 - 0.24 * ax : lerp(lerp(0.36, 0.5, ease(1.2, 3.6, sp)), 0.52, fast) * (1 - 0.38 * ax), ON = low ? 0.56 : (this.duty = lerp(lim(1.42 * 2 * A * SIZE / Math.max(sp, 0.1), 0.24, 0.6), 0.25, fast));
+    // Downhill a foot is down for less of its way, under him rather than far out in front where the ground has dropped out of reach.
+    const L = this.land, short = L ? 1 - (low ? 0.5 * (L.fall + L.rise) : 0.42 * L.fall) : 1;
+    const A0 = low ? 0.48 - 0.24 * ax : lerp(lerp(0.36, 0.5, ease(1.2, 3.6, sp)), 0.52, fast) * (1 - 0.38 * ax), ON = low ? 0.56 * lerp(1, short, 0.5) : (this.duty = lerp(lim(1.42 * 2 * A0 * SIZE / Math.max(sp, 0.1), 0.24, 0.6), 0.25, fast) * short), A = A0 * short;
     const turning = sp < 0.4 && Math.abs(s.turn || 0) > 0.7 ? 1 : 0;
     this.shuffle = (this.shuffle || 0) + (turning - (this.shuffle || 0)) * (1 - Math.exp(-9 * dt));
-    const go = lim(sp / (low ? 0.9 : 0.8), 0, 1), lift = low ? 0.13 : lerp(0.085, 0.15, run), kick = 0.26 * run + 0.08 * fast;
+    const go = lim(sp / (low ? 0.9 : 0.8), 0, 1), steep = L ? L.fall : 0, lift = (low ? 0.13 : lerp(0.085, 0.15, run)) * (1 - 0.45 * steep), kick = (0.26 * run + 0.08 * fast) * (1 - 0.75 * steep); // (the hill behind him is already high: no heels up to his seat)
     this.step = (this.step + dt * (sp * ON / (2 * A * SIZE) + this.shuffle * 1.3)) % 1;
     this.phase = this.step * Math.PI * 2;
     const brace = this.rdy;
@@ -379,13 +394,16 @@ export class CharacterModel {
       }
       pitch *= -uz > 0 ? -uz : 0.3 * uz; // heel and toe only roll like that going forwards
       let x, z0, gx, gz, rest;
-      if (low) { x = o * 0.14; z0 = left ? -0.36 : 0.27; gx = x * 0.9 + o * 0.04 * ax + ux * along; gz = -0.12 + uz * along - o * 0.13 * -ax; rest = left ? 0 : -0.95; } // kneeling, the back foot is up on its toes
+      if (low) { x = o * 0.14; z0 = left ? -0.36 : 0.27; gx = x * 0.9 + o * 0.04 * ax + ux * along; gx += ux * 0.14 * steep; gz = -0.12 + uz * (along + 0.14 * steep) - o * 0.13 * -ax; rest = left ? 0 : -0.95; } // kneeling, the back foot is up on its toes
       else { x = o * lerp(0.115, 0.135, brace); z0 = lerp(left ? -0.1 : -0.02, left ? -0.28 : 0.1, brace); gx = o * (lerp(0.1, 0.07, run) + 0.04 * ax) + ux * along; gz = -0.1 + 0.09 * run + uz * along + o * 0.08 * ax; rest = 0; }
       const step = turning || this.shuffle > 0.05 ? this.shuffle * Math.max(0, Math.sin(u * Math.PI * 2)) * 0.07 * (low ? 0 : 1) : 0;
       const Xl = lerp(x, gx, go), Zl = lerp(z0, gz, go), X = Xl * ct - Zl * st, Z = Xl * st + Zl * ct;
-      const G = s.ground ? lim(s.ground(X * SIZE, Z * SIZE) / SIZE, -0.45, 0.45) : 0;
-      this.gy[i] += (G - this.gy[i]) * (1 - Math.exp(-18 * dt));
-      this.plant(i, X, y * go + step + this.gy[i] + lerp(rest < 0 ? 0.012 : 0, 0, go), Z, lerp(rest, pitch, go));
+      // On a slope the foot goes up and down it as it swings, at once; only what the ground does besides (a step, a stone) is eased into.
+      // (Eased into as a whole, the foot was always late: behind him and deep in the hill he was running down, and wrenched out of it.)
+      const even = L ? L.x * X + L.z * Z : 0, G = s.ground ? lim(s.ground(X * SIZE, Z * SIZE) / SIZE - even, -0.45, 0.45) : 0;
+      this.gs[i] += (G - this.gs[i]) * (1 - Math.exp(-18 * dt)); this.gy[i] = even + this.gs[i];
+      const ty = this.hips.rotation.y, toe = L ? Math.atan(-L.x * Math.sin(ty) - L.z * Math.cos(ty)) : 0; // the sole lies along the slope
+      this.plant(i, X, y * go + step + this.gy[i] + lerp(rest < 0 ? 0.012 : 0, 0, go), Z, lerp(rest, pitch, go) + toe);
     }
   }
 
@@ -507,6 +525,7 @@ export class CharacterModel {
     this.lowT = low ? Math.min(1, this.lowT + dt * 4) : 0;
     const rdy = this.rdy, W = this.step * Math.PI * 2, breath = Math.sin(this.clock * 1.5), drop = s.land || 0;
 
+    this.lie(dt, s, onFeet && !vault && !air && !(s.swim > 0.5));
     // ---- trunk ----
     let hipsY = 0.955, hipsZ = 0, hipsX = 0, hipsRX = 0, hipsRY = 0, hipsRZ = 0, torsoRX = 0, torsoRY = 0, torsoRZ = 0, headX = 0, headY = 0, headZ = 0;
     if (s.jump) [hipsX, hipsY, hipsZ, hipsRX, hipsRY, hipsRZ, torsoRX, torsoRY, torsoRZ, headX, headY] = s.jump.trunk(); // off the helicopter's bench and under his canopy (jump.js)
@@ -533,14 +552,14 @@ export class CharacterModel {
     else if (air) { hipsY = 0.96; hipsRX = -0.08; torsoRX = -0.14; }
     else if (low) { // hunched over bent legs, weight rolling from foot to foot
       const w = W - 0.56 * Math.PI, roll = Math.cos(w);
-      hipsY = 0.6 + (0.05 - Math.cos(w * 2) * 0.016) * pace; hipsX = -roll * 0.03 * pace;
+      hipsY = 0.6 + (0.05 - Math.cos(w * 2) * 0.016) * pace + 0.13 * (this.land.fall + this.land.rise); hipsX = -roll * 0.03 * pace;
       hipsRX = -0.2 - 0.16 * pace; torsoRX = -0.16 - 0.14 * pace;
       const bx = (this.boxK = (this.boxK || 0) + ((s.boxed ? 1 : 0) - (this.boxK || 0)) * fade(s.boxed ? 12 : 20)); if (bx > 0.01) { hipsY -= 0.16 * bx; hipsZ += 0.12 * bx; hipsRX -= 0.12 * bx; torsoRX -= 0.38 * bx; headX += 0.36 * bx; } // (squatting under his crate: box.js)
       hipsRY = Math.sin(w) * 0.13 * pace * Math.sign(s.fwd ?? 1) - 0.2 * rdy; torsoRY = -hipsRY - 0.3 * rdy;
     } else {
       // upright: the hips sink over the planted foot and rise as it pushes off
       const go = Math.min(1, sp / 1.2), fwd = lim((s.fwd ?? sp) / (sp || 1), -1, 1), bob = Math.cos((W - (this.duty ?? 0.6) * Math.PI) * 2);
-      hipsY = 0.974 - 0.026 * rdy - go * lerp(0.022, 0.045, run) - bob * go * lerp(0.016, 0.034, run); hipsX = -Math.sin(W + 0.5) * 0.018 * go * (1 - run);
+      hipsY = 0.974 - 0.026 * rdy - go * lerp(0.022, 0.045, run) - bob * go * lerp(0.016, 0.034, run); hipsY -= 0.1 * this.land.fall; hipsX = -Math.sin(W + 0.5) * 0.018 * go * (1 - run);
       hipsRX = -0.05 * run * fwd; hipsRY = -0.3 * rdy * (1 - run * 0.5) - Math.cos(W) * lerp(0.07, 0.16, run) * go * fwd;
       torsoRX = -0.02 - 0.09 * rdy - (0.1 * run + 0.16 * this.spr) * fwd + breath * 0.01;
       torsoRY = -hipsRY * (1 - 0.55 * rdy) - 0.2 * rdy + Math.cos(W) * 0.06 * run * go; torsoRZ = Math.sin(W) * 0.02 * go;
@@ -860,6 +879,16 @@ export class CharacterModel {
     for (const i of [0, 1]) { this.hp[i].quaternion.copy(r[i].q); this.kn[i].rotation.x = r[i].k; this.an[i].rotation.x = r[i].a; }
     this.legRaw = null;
   }
+  // Leg i's foot straight up by d, the boot tipped as it was: as a man picks his foot up, by his knee and hip.
+  liftFoot(i, d, P) {
+    const h = this.hp[i], kn = this.kn[i].rotation, an = this.an[i].rotation;
+    _lv.copy(P.ankle); _lv.y += d; _lv.sub(this.hips.position).applyQuaternion(_lq3.copy(this.hips.quaternion).invert()).sub(h.position);
+    const D = lim(_lv.length(), 0.25, THIGH + SHIN - 0.004), k = Math.acos(lim((THIGH * THIGH + SHIN * SHIN - D * D) / (2 * THIGH * SHIN), -1, 1)) - Math.PI;
+    const u = _lu.set(0, -THIGH - SHIN * Math.cos(k), -SHIN * Math.sin(k)).applyQuaternion(h.quaternion);
+    const turn = Math.atan2(_lv.z, -_lv.y) - Math.atan2(u.z, -u.y), t = Math.atan2(Math.sin(turn), Math.cos(turn)); // (forward and back)
+    h.quaternion.premultiply(_lq2.setFromUnitVectors(u.normalize(), _lv.normalize()));
+    an.x = lim(an.x - (k - kn.x) + t, -1.6, 0.9); kn.x = k;
+  }
   groundLegs(s) {
     if (!s.ground || s.riding || s.chute || s.climb || (s.swim > 0.3 && s.deep > 1.6)) return; // (deep water: nothing under him to touch)
     const r = this.legStore || (this.legStore = [0, 1].map(() => ({ q: Q4(), k: 0, a: 0 })));
@@ -873,6 +902,8 @@ export class CharacterModel {
     for (const i of [0, 1]) {
       const hq = this.hp[i].quaternion, kn = this.kn[i].rotation, an = this.an[i].rotation;
       this.legPoints(i, hq, kn.x, an.x, P);
+      // on his feet, a sole in the ground is a foot to be picked up, not an ankle to be wrung till it clears
+      if (!s.prone) for (let n = 0, d; n < 2 && (d = Math.max(soleIn(P), ANK - (P.ankle.y - gb(P.ankle)))) > 0; n++) { this.liftFoot(i, d, P); this.legPoints(i, hq, kn.x, an.x, P); }
       if (jointIn(P) > OK) {
         // the least turn of the thigh, and for it the least change of the knee, that lifts both joints clear
         let found = false;
@@ -885,7 +916,7 @@ export class CharacterModel {
         }
         this.legPoints(i, hq, kn.x, an.x, P);
       }
-      if (soleIn(P) > OK) {
+      if (soleIn(P) > (s.prone ? OK : 0.05)) {
         for (let n = 1; n <= 30; n++) {
           let done = false;
           for (const sg of [1, -1]) {
