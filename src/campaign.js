@@ -194,7 +194,7 @@ class Group {
         ch.stage = 2; ch.t = t + 3;
         // the closest man still on his feet goes to look
         let best = null, bd = 1e9;
-        for (const m of live) { if (m.state !== 'calm' || m.orders.type === 'tower') continue; const d = m.pos.distanceTo(ch.at); if (d < bd) { bd = d; best = m; } }
+        for (const m of live) { if (m.state !== 'calm' || m.yields || m.orders.type === 'tower') continue; const d = m.pos.distanceTo(ch.at); if (d < bd) { bd = d; best = m; } }
         if (!best) { this.check = null; this.waryUntil = t + 90; return; }
         ch.by = best;
       } else if (ch.stage === 2 && t > ch.t) {
@@ -494,7 +494,8 @@ export class Campaign {
     // (nothing on the screen says so: the siren is heard, and who comes is seen when he comes)
     // and the helicopter on the pad is crewed and sent up to hunt, if there is fuel to fly it
     for (const h of this.helis) if (b.tasks.includes(h.task) && h.landed && !h.rider && !dry) h.scramble(group.at);
-    if (R.members.some((s) => s.alive) || this.response.due) return;
+    // (one team for the whole island: those he has got away from, far behind him and no longer after him, are free to be sent again)
+    if (R.members.some((s) => s.alive && (R.hot || s.grab || s.pos.distanceTo(g.player.pos) < SLEEP)) || this.response.due) return;
     // with the relay down, the call goes out by whatever radio is left and the team is a minute coming
     if (slow) { this.response.due = { t: g.time + 55, group }; return; }
     this.sendResponse(group);
@@ -510,6 +511,7 @@ export class Campaign {
       if (d > bd) { bd = d; best = { x, z }; }
     }
     R.members.forEach((s, i) => {
+      if (g.player.drag && g.player.drag.b === s) return; // (the body he has by the collar stays one)
       const { x, z } = this.openGround({ x: best.x + (i % 3) * 2 - 2, z: best.z + (i / 3 | 0) * 2 }); // (not in a tree)
       s.deploy(x, z, g.physics.groundAt(x, z, g.world.heightAt(x, z) + 1, 0.3), 0, R, { type: 'patrol', points: b.loops[1], i: i, lead: null });
       s.reserve = false; s.called = true; s.engage(group.at); // (here now, for the sights, the dog and everybody else)
@@ -1078,7 +1080,7 @@ export class Campaign {
   lure(p, coin = null) {
     let best = null, bd = LURE.range;
     for (const b of this.g.bots) {
-      if (!b.alive || b.reserve || b.state === 'combat' || b.grab || b.orders.type === 'tower' || Math.abs(b.pos.y - p.y) > 9) continue;
+      if (!b.alive || b.reserve || b.state === 'combat' || b.grab || b.yields || b.orders.type === 'tower' || Math.abs(b.pos.y - p.y) > 9) continue;
       const d = Math.hypot(b.pos.x - p.x, b.pos.z - p.z);
       if (d < bd) { bd = d; best = b; }
     }

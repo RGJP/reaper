@@ -116,7 +116,7 @@ export class Wolf extends K9 {
     const s = this.s, g = this.game; s.mood = 'angry'; s.gape = t < 0.8 ? 1 : 0; if (t < 0.86 || this.bitten) { if (!this.jump) this.go('off'); return; }
     this.bitten = true; const d = Math.hypot(pl.pos.x - this.pos.x, pl.pos.z - this.pos.z);
     if (d < 1.35 && Math.abs(pl.pos.y - this.pos.y) < 1.5 && pl.alive) {
-      this.bites++; pl.takeRaw(BITE, 'wolf'); pl.shakeT = Math.max(pl.shakeT, 0.4); buzz([60, 30, 80], { kind: 'hit', pri: 2 }); g.audio.cloth(); if (!pl.god && !pl.spared) { _a.set((pl.pos.x + this.pos.x) / 2, pl.pos.y + 0.8, (pl.pos.z + this.pos.z) / 2); g.effects.burst(_a, null, 0x8a2a22, 6); }
+      this.bites++; pl.attackedAt = g.time; /* (an attack like any other: it wakes him by the fire, and brings his drone back) */ pl.takeRaw(BITE, 'wolf'); pl.shakeT = Math.max(pl.shakeT, 0.4); buzz([60, 30, 80], { kind: 'hit', pri: 2 }); g.audio.cloth(); if (!pl.god && !pl.spared) { _a.set((pl.pos.x + this.pos.x) / 2, pl.pos.y + 0.8, (pl.pos.z + this.pos.z) / 2); g.effects.burst(_a, null, 0x8a2a22, 6); }
     }
     if (!this.jump) this.go('off');
   }

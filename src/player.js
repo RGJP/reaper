@@ -372,7 +372,7 @@ export class Player extends Actor {
       if (this.chute === 'fall') { if (vy < -15 && !wet) this.takeRaw(Math.round((-vy - 15) * 7), 'fall'); }
       else this.dropCanopy();
       g.audio.land(); this.landT = Math.min(0.45, -vy * 0.04); this.dip = Math.min(0.28, -vy * 0.03);
-      this.tipBack = this.tipped || 0; this.tipLand = this.chute === 'open' ? this.chutePitch : 0; this.tipped = 0; this.nosing = false; this.chute = null; // (out of a dive he swings upright, and the view with him: stepped back in update) g.audio.setWind(0); g.hud.prompt(null);
+      this.tipBack = this.tipped || 0; this.tipLand = this.chute === 'open' ? this.chutePitch : 0; this.tipped = 0; this.nosing = false; this.chute = null; g.audio.setWind(0); g.hud.prompt(null); // (out of a dive he swings upright, and the view with him: stepped back in update)
       this.touchT = wet ? 0 : 1; this.vel.x = this.vel.z = 0; // down into a crouch to take the landing: a second before anything else
     }
   }
@@ -829,7 +829,7 @@ export class Player extends Actor {
     // resting at a bivouac: sat down, hands off everything, until it is done or someone opens fire
     if (this.rest) {
       const r = this.rest; r.t += dt; input = REST_INPUT; g.hud.prompt(null);
-      if (!this.alive || g.time - this.attackedAt < 0.3) { this.rest = null; g.hud.unblack(0.3); if (this.alive) g.hud.toast('Rest interrupted', 2); }
+      if (!this.alive || g.time - Math.max(this.attackedAt, this.hurtAt) < 0.3) { this.rest = null; g.hud.unblack(0.3); if (this.alive) g.hud.toast('Rest interrupted', 2); }
       else if (r.t >= r.dur) { this.rest = null; this.endRest(r); g.hud.unblack(REST.back); }
       else if (!r.sat) { // over to the log first
         const S = r.seat, dx = S.x - this.pos.x, dz = S.z - this.pos.z, near = (a) => this.yaw + Math.atan2(Math.sin(a - this.yaw), Math.cos(a - this.yaw)); r.t = 0; r.walk += dt;

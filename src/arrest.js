@@ -55,7 +55,7 @@ export class Arrest {
     const b = this.b; if (this.pl.finisher === this) this.pl.finisher = null; this.pl.animState.arrest = null;
     if (this.out || !b.alive || b.grab !== this) { if (b.grab === this) b.grab = null; return; }
     if (giveUp || this.t >= T.tied) { this.down(); return; }
-    b.grab = null; if (b.yields) return; b.animState.arrest = null; b.animState.disarmed = false; if (b.mode === 'ground') b.engage(this.pl.pos);
+    b.grab = null; if (b.yields) { b.animState.arrest = { man: true, up: 1, back: [0, 0], tie: 0, tug: 0 }; return; } /* (his hands up again, not tied behind him by nobody) */ b.animState.arrest = null; b.animState.disarmed = false; if (b.mode === 'ground') b.engage(this.pl.pos);
   }
   // From here on he is out of it: lying there, tied or not, for as long as it takes to collect him
   down() {

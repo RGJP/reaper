@@ -154,7 +154,7 @@ export class K9 {
   // ---- out at a man ----
   work(dt, pl) {
     const g = this.game, b = this.man, s = this.s; s.mood = 'work';
-    if (!b || !b.alive || b.grab || b.prisoner) { this.letGo(); this.state = 'heel'; this.roamT = 4; this.roam = [0, 0]; this.heel(dt, pl); return; } // (dealt with)
+    if (!b || !b.alive || b.grab || b.prisoner || b.yields) { this.letGo(); this.state = 'heel'; this.roamT = 4; this.roam = [0, 0]; this.heel(dt, pl); return; } // (dealt with)
     if (this.kill ? this.t > (this.auto ? 16 : LONG) : b.state === 'combat' || this.t > LONG) { this.call(true); this.heel(dt, pl); return; }
     const dx = b.pos.x - this.pos.x, dz = b.pos.z - this.pos.z, d = Math.hypot(dx, dz);
     if (this.kill) { this.charge(dt, b, dx, dz, d); return; }
