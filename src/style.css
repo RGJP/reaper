@@ -315,7 +315,7 @@ html.touch .helihud { display: none !important; } /* on a phone the panel covers
 #tags i b { background: #e6e8e1; color: #14181a; padding: 0 5px; text-shadow: none; }
 #tags em { font-style: normal; color: #d8cdc8; margin-left: 6px; }
 #bleed.can, #plate.can { border-color: #a9aaa5; background-image: linear-gradient(90deg, #8b8480 var(--k, 0%), transparent var(--k, 0%)); }
-#bleed.on, #plate.on { color: #fff; }
+#plate.on { color: #fff; }
 #ammo .wname em.fm { font-style: normal; opacity: 0.65; font-size: 0.85em; margin-left: 6px; letter-spacing: 0.04em; }
 
 

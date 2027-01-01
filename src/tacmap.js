@@ -258,7 +258,7 @@ export class TacMap {
     }
     for (const c of C.camps) { const x = X(c.x), y = Y(c.z), r = full ? 6 : 4.5; if (!seen(x, y)) continue; ctx.fillStyle = CAMP; ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y + r * 0.8); ctx.lineTo(x - r, y + r * 0.8); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#14181a'; ctx.lineWidth = 1; ctx.stroke(); }
 
-    if (full) this.names(ctx, X, Y, s, W, H, seen, d); else if (g.settings.supplies !== false && g.supplies && !g.world.below(g.player.pos)) for (const q of g.supplies.spots) if (!g.supplies.has(q.kind)) { const x = X(q.x), y = Y(q.z); if (seen(x, y, 6)) this.sign(ctx, q.kind, x, y, 9); } // (on the minimap only what he has not got)
+    if (full) this.names(ctx, X, Y, s, W, H, seen, d);
 
     const bk = g.player.bike;
     if (bk && bk !== g.player.ride && g.player.alive) this.craft(ctx, 'bike', X(bk.pos.x), Y(bk.pos.z), bk.yaw || 0, Math.max(full ? 9.5 : 7.5, 1.1 * s) / 10);
@@ -303,6 +303,7 @@ export class TacMap {
       }
     }
 
+    if (!full && g.settings.supplies !== false && g.supplies && !g.world.below(me.pos)) this.stocks(ctx, X, Y, W, H, rim, notch, me.pos);
     this.me(ctx, rim(mx, my, full ? 20 : 0), me.yaw, full, notch);
     if (full) { // the ring that closes while a spot is held, and the spot itself while it is asked about
       const k = this.holding(), r = this.big.getBoundingClientRect(), q = this.spot ? { x: X(this.spot.x), y: Y(this.spot.z) } : k > 0.12 ? { x: this.held.x - r.left, y: this.held.y - r.top } : null;
@@ -314,6 +315,26 @@ export class TacMap {
   // the sign for water, food or rest, in its own muted colour with a dark edge
   sign(ctx, kind, x, y, size, a = 1) {
     const p = (this.signs ||= {})[kind] ||= new Path2D(SIGNS[kind]), k = size / 16; ctx.save(); ctx.globalAlpha = a; ctx.translate(x - size / 2, y - size / 2); ctx.scale(k, k); ctx.lineJoin = 'round'; ctx.lineWidth = 2.6 / k; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.stroke(p); ctx.fillStyle = TINTS[kind]; ctx.fill(p); ctx.restore();
+  }
+  // Water, food and rest on the minimap: a pin whose point is on the very spot, its sign to one side (each kind to its own, so that they never cover one
+  // another or the man himself), pale where he has had it already. Of what he has not got, the nearest within 300 m is held at the rim when it is further
+  // off than the map shows, pointing the way.
+  stocks(ctx, X, Y, W, H, rim, notch, at) {
+    const S = this.g.supplies, R = 6.5, put = [], LEAN = { water: [-0.75, -0.66], food: [0.75, -0.66], rest: [0, 1] };
+    const badge = (kind, x, y) => { ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.fillStyle = 'rgba(10,15,18,0.9)'; ctx.fill(); ctx.strokeStyle = TINTS[kind]; ctx.lineWidth = 1.2; ctx.stroke(); this.sign(ctx, kind, x, y, 8.6, ctx.globalAlpha); };
+    for (const kind of KINDS) {
+      const has = S.has(kind), [lx, ly] = LEAN[kind]; let near = null, d = 300, shown = false; ctx.globalAlpha = has ? 0.5 : 1;
+      for (const q of S.spots) if (q.kind === kind) {
+        const x = X(q.x), y = Y(q.z); if (x < 2 || y < 2 || x > W - 2 || y > H - 2) { const l = Math.hypot(q.x - at.x, q.z - at.z); if (!has && l < d) { d = l; near = q; } continue; }
+        const bx = clamp(x + lx * 14, R + 1, W - R - 1), by = clamp(y + ly * 14, R + 1, H - R - 1); shown = true;
+        for (const [c, w] of [['rgba(0,0,0,0.8)', 3.2], [TINTS[kind], 1.5]]) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(bx, by); ctx.stroke(); ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, w * 0.5 + 1.1, 0, 7); ctx.fill(); } badge(kind, bx, by);
+      }
+      if (near && !shown) {
+        const q = rim(X(near.x), Y(near.z), R + 2.5); for (const o of put) if (Math.hypot(o.x - q.x, o.y - q.y) < R * 2 + 2) { const up = Math.abs(q.x - W / 2) > Math.abs(q.y - H / 2), k = up ? 'y' : 'x', mid = (up ? H : W) / 2; q[k] = o[k] + (o[k] > mid ? -1 : 1) * (R * 2 + 2); } // (two the same way: side by side along the rim)
+        put.push(q); notch(q, R, TINTS[kind]); badge(kind, q.x, q.y);
+      }
+    }
+    ctx.globalAlpha = 1;
   }
   // Every place by its name, in small letters beside its mark: on whichever side covers least of the other names, the marks and the parked vehicles.
   names(ctx, X, Y, s, W, H, seen, d) { // (d: the screen's own pixels to one of these: under eleven of them no letter is clear, which is what an ordinary monitor would get)

@@ -82,7 +82,7 @@ const MANUAL = [
     ['drink straight from a clean lake too: Mirror Lake, Glacier Tarn and the Oasis. The swamp ponds are no good'],
     ['eat for a quarter more health, and bandages that go on faster. Look for a wooden box with tins and a lamp indoors at the lodge, the farms and the cabins, or in the open at the camps', 'Hold USE', 'Hold E'],
     ['rest at a camp fire for one more use of slowed time: four instead of three. By day its smoke shows from far away', 'Hold USE', 'Hold E'],
-    ['find them on the map: a drop, a tin and a tent beside the name of the place. Bright ones you lack, pale ones you have. On the minimap only what you lack', '“Supplies” on the map hides them', '“Supplies” on the map hides them'],
+    ['find them on the map: a drop, a tin and a tent beside the name of the place. Bright ones you lack, pale ones you have. The minimap shows the exact spot of each near you, and points at its edge to the nearest one you lack within 300 metres', '“Supplies” on the map hides them', '“Supplies” on the map hides them'],
     ['see what you have beside your health bar: each sign grows paler as it runs out'],
   ]],
   ['The dog', [

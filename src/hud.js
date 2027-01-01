@@ -138,11 +138,11 @@ export class HUD {
     setText(this.el.shieldTxt, Math.ceil(pl.shield));
     // over the item bar, side by side: a red tag while he is hurt at all, until a dressing goes on; an orange one while a plate is broken
     if (!this.el.bleed) { this.el.bleed = document.createElement('div'); this.el.bleed.id = 'bleed'; this.el.plate = document.createElement('div'); this.el.plate.id = 'plate'; const t = document.createElement('div'); t.id = 'tags'; t.append(this.el.bleed, this.el.plate); document.getElementById('vitals').appendChild(t); }
-    // (they are the buttons too: tapped or held, or with U and I, it goes on, and the tag fills as it does)
-    const can = pl.canDress(), on = pl.dressing === 'bandage' && pl.useT > 0, bl = !pl.hurt || !(pl.dressings || on) ? '' : on ? 'APPLYING BANDAGE' : `INJURED${can ? ` <i>press ${TOUCH ? '' : '<b>U</b> '}to apply bandage</i> <em>${pl.dressings}</em>` : ''}`;
+    // (they are the buttons too: tapped or held, or with U and I, it goes on. The orange one fills as the plate goes in; for a bandage both are put away until it is on, so that nothing is in front of his hands)
+    const can = pl.canDress(), on = pl.dressing === 'bandage', bl = !pl.hurt || !pl.dressings || on ? '' : `INJURED${can ? ` <i>press ${TOUCH ? '' : '<b>U</b> '}to apply bandage</i> <em>${pl.dressings}</em>` : ''}`;
     setHTML(this.el.bleed, bl); setStyle(this.el.bleed, 'display', bl ? 'block' : 'none');
-    this.el.bleed.classList.toggle('can', can); this.el.bleed.classList.toggle('on', on); if (bl) this.el.bleed.style.setProperty('--k', `${on ? Math.min(100, pl.useT / HEALS.bandage.time * 100).toFixed(1) : 0}%`);
-    const put = pl.canPlate(), going = pl.dressing === 'shield_s' && pl.useT > 0, pt = !pl.cracked || !(pl.plates || going) ? '' : going ? 'REPLACING PLATE' : `BROKEN PLATE${put ? ` <i>press ${TOUCH ? '' : '<b>I</b> '}to replace</i> <em>${pl.plates}</em>` : ''}`; // (nothing to put it right with: nothing said)
+    this.el.bleed.classList.toggle('can', can);
+    const put = pl.canPlate(), going = pl.dressing === 'shield_s' && pl.useT > 0, pt = on || !pl.cracked || !(pl.plates || going) ? '' : going ? 'REPLACING PLATE' : `BROKEN PLATE${put ? ` <i>press ${TOUCH ? '' : '<b>I</b> '}to replace</i> <em>${pl.plates}</em>` : ''}`; // (nothing to put it right with: nothing said)
     setHTML(this.el.plate, pt); setStyle(this.el.plate, 'display', pt ? 'block' : 'none');
     this.el.plate.classList.toggle('can', put); this.el.plate.classList.toggle('on', going); if (pt) this.el.plate.style.setProperty('--k', `${going ? Math.min(100, pl.useT / HEALS.shield_s.time * 100).toFixed(1) : 0}%`);
 
