@@ -551,7 +551,7 @@ export class World {
   coastFrom(x, z, list = NOW) {
     const v = was(z), m = Math.max(Math.abs(x), Math.abs(z)), n = Math.max(Math.abs(x), Math.abs(v)); if (n < 400 * GROW) return 200;
     const d = this.lands(x, z, Math.min(this.shore(x / GROW, v / GROW) * GROW, 553 * GROW - n) + fbm(this.n4, x * 0.021 + 1.3, z * 0.021 - 6.2, 2) * 7, list);
-    return Math.min(this.keep(x, z, d, (u, v) => this.oldCoast(u, v), true), HALF - 7 - m); // (always under water by the edge of the grid)
+    const k = this.keep(x, z, d, (u, v) => this.oldCoast(u, v), true); return Math.min(list === NOW && RU.built(x, z, 40) ? Math.max(k, RU.bank(x, z)) : k, HALF - 7 - m); // (always under water by the edge of the grid)
   }
   oldCoast(x, z) {
     const m = Math.max(Math.abs(x), Math.abs(z)); if (m < 400) return 200; let d = this.shore(x, z); if (x > 370 && Math.abs(z) < 140) d = shoreline(x - AT.ox + AT.x, z - AT.oz + AT.z, d);
@@ -625,7 +625,7 @@ export class World {
     for (const p of this.flats) {
       if (Math.abs(x - p.x) >= p.r || Math.abs(z - p.z) >= p.r) continue;
       const d = Math.hypot(x - p.x, z - p.z);
-      if (d < p.r) h = lerp(h, p.h, smoothstep(p.r, p.flat || p.r * 0.55, d) * (p.port ? yard(x, z) : p.mine ? PT.crag(x, z, this.coastFrom(x, z), this.crags || (this.crags = (u, v) => this.n1.noise(u, v))) : p.late && d > p.flat ? smoothstep(2, 26, this.coastFrom(x, z)) : 1)); // (down to the sea where that is near)
+      if (d < p.r) h = lerp(h, p.h, smoothstep(p.r, p.flat || p.r * 0.55, d) * (p.port ? yard(x, z) : p.mine ? PT.crag(x, z, this.coastFrom(x, z), this.crags || (this.crags = (u, v) => this.n1.noise(u, v))) : p.ruins || p.late && d > p.flat ? smoothstep(2, 26, this.coastFrom(x, z)) : 1)); // (down to the sea where that is near)
     }
     return h;
   }

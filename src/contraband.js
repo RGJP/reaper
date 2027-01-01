@@ -35,7 +35,14 @@ let netMat = null; export function netting() {
   if (netMat) return netMat; const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d'), r = mulberry32(97); x.strokeStyle = '#4e462f'; x.lineWidth = 2.5; for (let i = 0; i <= 512; i += 32) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, 512); x.moveTo(0, i); x.lineTo(512, i); x.stroke(); }
   for (let i = 0; i < 1150; i++) { const u = r() * 512, v = r() * 512, s = 9 + r() * 15, a = r() * 6.3, k = r(); x.fillStyle = k < 0.42 ? '#8d7a52' : k < 0.72 ? '#a5916a' : k < 0.9 ? '#6d6142' : '#57503a'; for (const ox of [-512, 0, 512]) for (const oy of [-512, 0, 512]) { if (u + ox < -50 || u + ox > 562 || v + oy < -50 || v + oy > 562) continue; x.save(); x.translate(u + ox, v + oy); x.rotate(a); x.beginPath(); x.moveTo(-s, 0); x.quadraticCurveTo(-s * 0.4, -s * 0.75, 0, -s * 0.2); x.quadraticCurveTo(s * 0.5, -s * 0.7, s, 0); x.quadraticCurveTo(s * 0.3, s * 0.15, 0, s * 0.55); x.quadraticCurveTo(-s * 0.3, s * 0.1, -s, 0); x.fill(); x.restore(); } }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  return (netMat = new THREE.MeshLambertMaterial({ map: t, alphaTest: 0.45, side: THREE.DoubleSide }));
+  netMat = new THREE.MeshLambertMaterial({ map: t, alphaTest: 0.45, side: THREE.DoubleSide });
+  // seen from below the sun comes through the cloth: it is lit, and not a black lid
+  netMat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+    if (!gl_FrontFacing) { reflectedLight.indirectDiffuse *= 1.7;
+    #if NUM_DIR_LIGHTS > 0
+      reflectedLight.indirectDiffuse += BRDF_Lambert(diffuseColor.rgb) * directionalLights[0].color * 0.22;
+    #endif
+    }`); }; netMat.customProgramCacheKey = () => 'netting'; return netMat;
 }
 // w by d between its poles, at each corner (low) and one in the middle (high); past the poles it runs down toward its pegs. Returns the shape, and how high it is anywhere
 export function netShape(w, d, low = 2.5, high = 3.3, out = 1.5, seed = 3) {

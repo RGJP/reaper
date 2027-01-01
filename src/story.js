@@ -324,7 +324,7 @@ export const SITES = {
   },
   [VESARA]: {
     tag: 'SMUGGLING DEPOT // SUNSCAR DESERT', chief: 'Silas Renn',
-    sit: 'A Roman city on the edge of the desert, dug out a hundred years ago and left to the goats: a triumphal arch, a temple, street after street of broken walls. It is a protected site. Every army in the world has it on the list of places it may not bomb, and Corvane is hiding behind that list. Small boats land here at night. Rifles, ammunition, rocket launchers, field radios, drones and dressings are stacked on pallets under camouflage nets, in six places, and go out again to whoever pays. None of it has to do with Nightjar. It pays the wages of the men who guard it. About twenty of them are in there, with a marksman on top of the arch and another in the steel tower to the south-west. Silas Renn keeps the trade going, from the platform of the temple.',
+    sit: 'A Roman city on the edge of the desert, dug out a hundred years ago and left to the goats: a triumphal arch, a temple, street after street of broken walls. It is a protected site. Every army in the world has it on the list of places it may not bomb, and Corvane is hiding behind that list. Small boats land at night on the beach south of it. Rifles, ammunition, rocket launchers, field radios, drones and dressings are stacked on pallets under camouflage nets, in six places, and go out again to whoever pays. None of it has to do with Nightjar. It pays the wages of the men who guard it. About twenty of them are in there, with a marksman on top of the arch and another in the steel tower to the south-west. Silas Renn keeps the trade going, from the platform of the temple.',
     tasks: {
       hack: ['Copy the shipping manifest', 'In the old cistern, the long stone vault with earth on its roof, west of the main street. It is the darkest place in the city. What came in, where it came from, and who it is meant for.'],
       track: ['Tag the arms shipments', 'Six loads, each under a net of its own. One tracker beacon on each, so that BANDIT can find them all in the dark and carry them off before Corvane does.'],
@@ -332,7 +332,7 @@ export const SITES = {
       hold: ['Secure the ruins for BANDIT', 'Clear out every Corvane guard. BANDIT is short of everything, and these crates would change that. Once it is quiet they move in and stay.'],
     },
     gain: 'BANDIT is resupplied: their mortars fire forty rounds for each call instead of thirty, and the men they send for an ambush stay in the fight half as long again.',
-    word: 'No mortars on this one. BANDIT will not fire on the ruins, and neither will we. But there is a wall to crouch behind every five metres, grass to lie in, and a hill to the west to look down from. Use them.',
+    word: 'No mortars on this one. BANDIT will not fire on the ruins, and neither will we. But there is a wall to crouch behind every five metres, grass to lie in, and a hill to the north-west to look down from. Use them.',
     net: {
       go: [[2, 'Two thousand years old, and somebody parked a truck in it.'], [2, 'Cover everywhere. For them as well. Go slow round the corners.']],
       hack: [['R', 'Anvil, shipping manifest is on its way to you.'], ['A', 'Receiving. Reaper, there are serial numbers in here. Someone in Veyra needs to see these.']],
