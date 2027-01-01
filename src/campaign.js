@@ -591,13 +591,13 @@ export class Campaign {
   belongs(t, s) { const { x, z } = s.slot.at; return t.secure.some(([x0, x1, z0, z1]) => x > x0 - 1 && x < x1 + 1 && z > z0 - 1 && z < z1 + 1); }
   dismiss(b) { for (const s of b.group.members) if (this.secured(b, s)) { s.alive = false; s.mode = 'off'; s.model.root.visible = false; } }
   // Taking the oil rigs: a platform is secure once nobody of its garrison is on his feet. The last two or three do not have to
-  // be searched for: they are given away by their own radio.
+  // be searched for: they are given away by their own radio. (Nothing is said about it: they are on the minimap.)
   updateSecure() {
     const g = this.g; for (const b of this.bases) {
       if (!b.poi.sea || b.cleared || Math.hypot(b.poi.x - g.player.pos.x, b.poi.z - g.player.pos.z) > 400) continue;
       for (const t of b.tasks) {
         if (!t.secure || t.done) continue; const left = b.group.members.filter((s) => s.alive && this.belongs(t, s)); if (!left.length) { this.finish(t); continue; }
-        if (left.length < 4 && t.left !== left.length && b.group.members.some((s) => !s.alive && this.belongs(t, s))) { t.left = left.length; for (const s of left) g.recon.mark(s); g.hud.toast(`${t.short}: ${['', 'one man', 'two men', 'three men'][left.length]} left, marked`, 3); }
+        if (left.length < 4 && t.left !== left.length && b.group.members.some((s) => !s.alive && this.belongs(t, s))) { t.left = left.length; for (const s of left) g.recon.mark(s); }
       }
     }
   }
