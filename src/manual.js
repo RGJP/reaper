@@ -6,6 +6,7 @@ import { TOUCH } from './touch.js';
 const MANUAL = [
   ['Stay unseen', [
     ['crouch or lie flat, to be harder to see and hear', '▼', 'C · X'],
+    ['wear the camouflage that fits the place, and every guard needs one second longer to notice you: MultiCam in the autumn woods, Tropic in the green forest, AOR2 in the swamp, AOR1 in the desert, Alpine in the snow, Ranger Green on the rigs, in the harbour, on the ship and underground. It does nothing once you shoot, or in a vehicle', '⋯ Camo', 'Esc · Settings'],
     ['all but disappear by lying still in long grass'],
     ['be made out from far off if you stand in the open: the closer the guard, the sooner. Crouch, or keep something in front of you'],
     ['the moment a guard spots you, time slows to a crawl for five seconds and your view swings onto him: aim and fire at normal speed, with a perfectly steady gun, and if he drops before it ends nobody hears of it. The eye beside the clock shows how many you have left. After three, or four when rested, it takes two minutes to come back', 'FIRE', 'LMB'],

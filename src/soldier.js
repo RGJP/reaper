@@ -5,6 +5,7 @@
 //   combat   has been told, or can see, where the player is
 //   search   lost the player, combing the area
 // What one soldier knows reaches the others through their group (see campaign.js).
+import { blends } from './camofit.js';
 import { LINK, inDen, onRoof, under } from './hollow.js';
 import { sameFloor } from './nereid.js';
 import { sameDeck } from './shrike.js';
@@ -204,11 +205,14 @@ export class Soldier extends Actor {
           if ((!this.calm && !(this.lured && this.lureT > 0)) || g.time < this.group.waryUntil) rate *= 1 + 0.5 * keen * keen;
           if (d < 4) rate *= 3;
           rate *= Math.min(1, showing * 1.15); // half hidden takes far longer to make out
-          this.aware = fight || recent ? 1 : Math.max(this.aware + rate * keen * this.prof.notice * this.prof.sight / this.prof.react * since,
+          // Dressed for the ground he is on (camofit.js), a man takes one second longer to make out. Not in a fight, nor by who shoots, rides or flies.
+          if (!fight && !recent && !pl.riding && !aloft && g.time - pl.lastShot > 1.5 && (this.blend || 0) < 1 && blends(g)) this.blend = (this.blend || 0) + since;
+          else this.aware = fight || recent ? 1 : Math.max(this.aware + rate * keen * this.prof.notice * this.prof.sight / this.prof.react * since,
             upon ? this.aware + (0.6 + 2.4 * (1 - d / close)) * this.prof.close * Math.min(1, showing * 1.3) * (this.calm ? 1 : 1.4) * since : 0);
         }
       }
     }
+    if (!seen && this.blend) this.blend = Math.max(0, this.blend - since * 0.3);
     if (!seen) this.aware = Math.max(this.state === 'suspect' ? 0.2 : 0, this.aware - since * (this.state === 'combat' ? 0.1 : 0.3));
     const spotted = seen && this.aware >= 1;
     if (spotted) {

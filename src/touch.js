@@ -6,6 +6,7 @@
 import { WEAPONS } from './weapons.js';
 import { BOOM } from './airsupport.js';
 import { CAMOS } from './operator.js';
+import { camoFor } from './camofit.js';
 import { file } from './files.js';
 export const TOUCH = document.documentElement.classList.contains('touch');
 
@@ -262,7 +263,7 @@ export class TouchControls {
   }
 
   toggleCamos(on) {
-    if (on) for (const q of this.camos.querySelectorAll('button')) { q.classList.toggle('on', q.dataset.camo === this.g.settings.camo); q.firstChild.style.backgroundImage = `url("${file(import.meta.env.BASE_URL, 'surf/camos.webp')}")`; }
+    const fit = on && camoFor(this.g); if (on) for (const q of this.camos.querySelectorAll('button')) { q.classList.toggle('fits', q.dataset.camo === fit); q.classList.toggle('on', q.dataset.camo === this.g.settings.camo); q.firstChild.style.backgroundImage = `url("${file(import.meta.env.BASE_URL, 'surf/camos.webp')}")`; }
     this.camos.classList.toggle('hidden', !on); this.btn.more.classList.toggle('on', on);
   }
   toggleDrawer(on = this.drawer.classList.contains('hidden')) { this.drawer.classList.toggle('hidden', !on); this.btn.more.classList.toggle('on', on); }

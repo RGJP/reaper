@@ -37,6 +37,7 @@ import { roomU } from './rooms.js';
 import { Post } from './post.js';
 import { loadSoldier } from './sculpted.js';
 import { CAMOS, loadOperators, wearCamo } from './operator.js';
+import { camoFor } from './camofit.js';
 import { loadDog } from './dog.js';
 import { K9 } from './k9.js';
 import { COLD, RIME, loadSky, loadSurfaces } from './surface.js';
@@ -792,7 +793,7 @@ class Game {
     this.renderer.domElement.addEventListener('click', () => { if (this.state === 'play' && !this.input.locked) this.lock(); });
     const syncPause = () => {
       const paused = this.state === 'play' && !this.input.locked ;
-      document.getElementById('pause').classList.toggle('hidden', !paused);
+      document.getElementById('pause').classList.toggle('hidden', !paused); if (paused) { const fit = camoFor(this); for (const o of document.querySelectorAll('#pause [data-set=camo] option')) o.textContent = CAMOS.find(([k]) => k === o.value)[1] + (o.value === fit ? ' · fits here' : ''); }
       if (paused) {
         const c = this.campaign, sv = this.save, h = sv.clock ?? 0;
         const clock = this.settings.tod === 'cycle' ? `<div><b>${String(Math.floor(h) % 24).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}</b><span>Local time</span></div>` : '';
