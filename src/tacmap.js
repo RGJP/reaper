@@ -3,7 +3,7 @@
 import { HALF, SEA } from './world.js';
 import { buzz } from './haptics.js';
 import { clamp } from './util.js';
-import { TOUCH } from './touch.js'; import { PAD, glyphs } from './padkeys.js';
+import { TOUCH } from './touch.js'; import { PAD, glyphs, fingers } from './padkeys.js';
 import { Missions } from './missions.js';
 import { KINDS, SIGNS, TINTS } from './supplies.js';
 import { AT, DOCK, HALL } from './harbour.js';
@@ -29,7 +29,7 @@ const SIZE = { truck: 1, heli: 1.35, boat: 1 }, REAL = { truck: 2.7, heli: 4.6, 
 export class TacMap {
   constructor(g, mini, big) {
     this.g = g; this.mini = mini; this.big = big; this.mctx = mini.getContext('2d'); this.bctx = big.getContext('2d');
-    this.missions = new Missions(g, big.parentNode); this.point = document.createElement('div'); this.point.id = 'mappoint'; if (!TOUCH) big.parentNode.appendChild(this.point);
+    this.missions = new Missions(g, big.parentNode); this.point = document.createElement('div'); this.point.id = 'mappoint'; big.parentNode.appendChild(this.point);
     // the airdrop: held for a second, a spot is asked about, and yes drops him there
     this.ask = document.createElement('div'); this.ask.id = 'airdrop'; this.ask.innerHTML = '<b>Airdrop here?</b><div><span data-a="yes">Yes</span><span data-a="no">No</span></div>'; big.parentNode.appendChild(this.ask); this.held = this.spot = null; this.spent = false;
     if (!TOUCH) { addEventListener('mousedown', (e) => { if (e.button === 0 && g.input.locked && !g.input.free && g.hud.mapOpen) this.down(this.cx, this.cy); }); addEventListener('mouseup', (e) => { if (e.button === 0) this.lift(); }); }
@@ -174,7 +174,7 @@ export class TacMap {
 
   // the mouse moves a pointer over the open map, pushing the map along at its edge; the wheel brings it closer
   steer(input) {
-    if (TOUCH || !this.size(this.big)) return; const W = this.big._w, H = this.big._h, x = this.cx + input.dx, y = this.cy + input.dy;
+    if (fingers() || !this.size(this.big)) return; const W = this.big._w, H = this.big._h, x = this.cx + input.dx, y = this.cy + input.dy;
     this.cx = clamp(x, 0, W); this.cy = clamp(y, 0, H); if (x !== this.cx || y !== this.cy) this.pan(this.cx - x, this.cy - y);
     this.point.style.transform = `translate(${this.cx}px, ${this.cy}px)`;
     if (input.wheel) { if (this.missions.hit(this.cx, this.cy)) this.missions.el.scrollTop += input.wheel * 60; else this.zoom(Math.pow(1.3, -input.wheel), this.cx, this.cy); input.wheel = 0; }
@@ -202,7 +202,7 @@ export class TacMap {
   }
   // the line under it, for what he plays with
   hint() {
-    if (TOUCH) return; const e = this.big.parentNode.querySelector('.hint'); this.keys = this.keys || e.innerHTML; if (this.barred) this.line.textContent = this.tip;
+    const e = this.big.parentNode.querySelector('.hint'); this.keys = this.keys || e.innerHTML; if (this.barred) this.line.textContent = this.tip;
     e.innerHTML = PAD.on ? glyphs('<b>Airdrop: hold {A} on a spot for 1 second</b><br>{A} a site for its mission · {LT} {RT} zoom · {RS} drag · {Y} missions · {B} close') : this.keys; this.line = null; this.barred = false;
   }
   // A tap or a click: on the missions, or on a site to read about it; anywhere else on the map closes it.

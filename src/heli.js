@@ -16,7 +16,7 @@ import { fireWeapon } from './weapons.js';
 import { DIFFICULTY } from './soldier.js';
 import { beam, clipBeam, dropBeam } from './torch.js';
 import { LIMIT, seeThrough } from './physics.js';
-import { touchKeys, TOUCH } from './touch.js'; import { padKeys } from './padkeys.js';
+import { touchKeys, TOUCH } from './touch.js'; import { padKeys, fingers } from './padkeys.js';
 import { shatter } from './debris.js';
 import { leave, shapeOf } from './hulk.js';
 import { CharacterModel } from './character.js';
@@ -193,7 +193,7 @@ export class Helicopter {
   fail() {
     if (this.dead || this.falling) return;
     if (this.landed) this.wreck(true);
-    else { this.falling = true; if (this.rider) this.game.hud.warn(`MAYDAY MAYDAY — going down! ${TOUCH ? 'USE' : 'E'} to bail out`, 3.5); }
+    else { this.falling = true; if (this.rider) this.game.hud.warn(`MAYDAY MAYDAY — going down! ${fingers() ? 'USE' : 'E'} to bail out`, 3.5); }
   }
   wreck(explode = true, quiet = false) {
     if (this.firing) { this.firing = false; this.game.audio.setMinigun(false); } // the gun dies with it

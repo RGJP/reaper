@@ -67,7 +67,7 @@ import { Stage } from './stage.js';
 import { Opening } from './opening.js';
 import { setupManual } from './manual.js';
 import { Tutorial } from './tutorial.js';
-import { TOUCH, TouchControls } from './touch.js'; import { Pad, XBOX } from './pad.js'; import { PAD, PAD_GROUPS, glyphs } from './padkeys.js';
+import { TOUCH, TouchControls } from './touch.js'; import { Pad, XBOX } from './pad.js'; import { PAD, PAD_GROUPS, glyphs, fingers } from './padkeys.js';
 import { lodLeft, lodReady, sortKinds, watch } from './lod.js';
 import { Pace } from './pace.js';
 import { HeadStart, Warmer } from './warm.js';
@@ -222,12 +222,12 @@ const SETTINGS = [
   { k: 'ads', group: 'Mouse & aim', label: 'Aim-down-sights sensitivity', type: 'range', min: 0.2, max: 1.5, step: 0.01, fmt: (v) => v.toFixed(2) },
   { k: 'aimAssist', group: 'Mouse & aim', only: 'touch', label: 'Aim assist', type: 'check' },
   { k: 'haptics', group: 'Mouse & aim', only: 'touch', label: 'Vibration (shots, hits, blasts)', type: 'check' },
-  { k: 'padSens', group: 'Controller', only: 'mouse', label: 'Look sensitivity', type: 'range', min: 0.2, max: 3, step: 0.01, fmt: (v) => v.toFixed(2) },
-  { k: 'padDead', group: 'Controller', only: 'mouse', label: 'Stick dead zone (more, if the view drifts)', type: 'range', min: 0.03, max: 0.4, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
-  { k: 'padInvert', group: 'Controller', only: 'mouse', label: 'Invert up and down', type: 'check' },
+  { k: 'padSens', group: 'Controller', only: 'pad', label: 'Look sensitivity', type: 'range', min: 0.2, max: 3, step: 0.01, fmt: (v) => v.toFixed(2) },
+  { k: 'padDead', group: 'Controller', only: 'pad', label: 'Stick dead zone (more, if the view drifts)', type: 'range', min: 0.03, max: 0.4, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
+  { k: 'padInvert', group: 'Controller', only: 'pad', label: 'Invert up and down', type: 'check' },
   { k: 'aimAssist', group: 'Controller', only: 'mouse', label: 'Aim assist (controller only)', type: 'check' },
   { k: 'haptics', group: 'Controller', only: 'mouse', label: 'Vibration', type: 'check' },
-  { k: 'padIcons', group: 'Controller', only: 'mouse', label: 'Button symbols', type: 'select', opts: [['auto', 'Automatic'], ['ps', 'PlayStation'], ['xbox', 'Xbox']] },
+  { k: 'padIcons', group: 'Controller', only: 'pad', label: 'Button symbols', type: 'select', opts: [['auto', 'Automatic'], ['ps', 'PlayStation'], ['xbox', 'Xbox']] },
   { k: 'fov', group: 'Mouse & aim', label: 'Field of view', type: 'range', min: 60, max: 100, step: 1, fmt: (v) => `${Math.round(v)}°` },
   { k: 'volume', group: 'Display & sound', label: 'Volume', type: 'range', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
   { k: 'ambience', group: 'Display & sound', label: 'Ambience volume (wind, birds, insects)', type: 'range', min: 0, max: 1, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
@@ -249,7 +249,7 @@ function settingsHTML() {
     else ctl = `<select data-set="${d.k}">${d.opts.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>`;
     return `<label><span>${d.label}</span>${ctl}</label>`;
   };
-  const mine = (d) => !d.only || d.only === (TOUCH ? 'touch' : 'mouse');
+  const mine = (d) => !d.only || d.only === 'pad' || d.only === (TOUCH ? 'touch' : 'mouse');
   return GROUPS.filter((gr) => SETTINGS.some((d) => d.group === gr && mine(d))).map((gr) => `<div class="sgroup"><h4>${TOUCH && gr === 'Mouse & aim' ? 'Aim' : gr}</h4>${SETTINGS.filter((d) => d.group === gr && mine(d)).map(row).join('')}</div>`).join('')
     + '<p class="credit">Diver breathing: “Laitesukellus, kuplat” by YleArkisto (Finnish Broadcasting Company), freesound.org/s/349215, CC BY 4.0, cut and cleaned up.</p>';
 }
@@ -269,9 +269,10 @@ const TOUCH_GROUPS = [
   ['Kit', [['Hotbar', 'tap a slot to switch'], ['Use', 'pick up · drive · hold to open'], ['Injured', 'tap or hold the red tag to apply a bandage'], ['Broken plate', 'tap or hold the orange tag to replace it'], ['Drag', 'behind a man: take him by the neck, then knock him out'], ['Grab', 'drag a body'], ['2×', 'MK18 magnifier in / out'], ['Nods / Drone', 'under the minimap'], ['G− G+', 'nods on: darker · brighter, hold to run on'], ['⋯', 'bike, 4x4, boat, helicopter, box, fire mode and the rest'], ['Box', 'hide under a crate: keep still when they look · fire or aim throws it off']]],
   ['Vehicles', [['Use', 'get in · get out'], ['Driving', 'left thumb: gas, reverse and steering · past the ring for full speed · ▲ brakes'], ['Helicopter', '▲ ▼ up, down · left thumb moves · right thumb turns'], ['Parachute', '▲ opens it · left thumb steers · push up to dive, all the way to nosedive, pull down to brake']]],
   ['Interface', [['Minimap', 'every enemy and what he can see · tap for the map'], ['Map', 'tap a site to activate its mission, pinch to zoom, tap the map to close'], ['Objective', 'tap for the briefing'], ['II', 'pause']]],
+  ['Controller', [['PlayStation / Xbox / Razer', 'connect it and press any button: this page then shows what each one does, and the buttons on the screen go away']]],
 ];
 function controlsHTML() {
-  const CONTROL_GROUPS_ = TOUCH ? TOUCH_GROUPS : PAD.on ? PAD_GROUPS : CONTROL_GROUPS;
+  const CONTROL_GROUPS_ = fingers() ? TOUCH_GROUPS : PAD.on ? PAD_GROUPS : CONTROL_GROUPS;
   const keys = (k) => k.split(' / ').map((x) => `<kbd>${glyphs(x)}</kbd>`).join('<i>/</i>');
   return CONTROL_GROUPS_.map(([gr, rows]) => `<div class="cgroup"><h4>${gr}</h4>${rows.map(([k, v]) => `<div class="crow"><span class="keys">${keys(k)}</span><span>${glyphs(v)}</span></div>`).join('')}</div>`).join('');
 }
@@ -423,7 +424,7 @@ class Game {
 
     this.input = new Input(r.domElement);
     this.touch = TOUCH ? new TouchControls(this) : null;
-    this.aimAssist = TOUCH ? new AimAssist(this) : null; if (!TOUCH) { this.padAssist = new AimAssist(this); this.pad = new Pad(this); } // (with a controller the same help as on a phone; none for the mouse)
+    this.aimAssist = TOUCH ? new AimAssist(this) : null; this.padAssist = this.aimAssist || new AimAssist(this); this.pad = new Pad(this); // (with a controller the same help as on a phone; none for the mouse)
     this.beat = new Beat(); ahead = this.renderer;
     this.deep = new Underwater(this.scene, this.world); // what a diver sees
     this.wake = new Wake(this.scene, this.world); // the foam behind the boat
@@ -564,7 +565,7 @@ class Game {
     this.exposure = t.exp * (wx.exp || 1); this.setOptic(this.optic); this.sun.shadow.needsUpdate = true;
     this.windowsLit(); // lit windows after dark
     const light = (t.light ?? 1) * (wx.cover ? 1 - wx.cover * 0.3 : 1); u.uLight.value = light; this.weather.setLight(light); this.effects.light = light;
-    if (!night && t.night && this.state === 'play' && this.hud) this.hud.toast(TOUCH ? 'Night falls. Goggles button: tap for night vision, again for thermal' : 'Night falls. Press L for night vision, again for thermal', 6);
+    if (!night && t.night && this.state === 'play' && this.hud) this.hud.toast(fingers() ? 'Night falls. Goggles button: tap for night vision, again for thermal' : 'Night falls. Press L for night vision, again for thermal', 6);
   }
   // rooms lit behind the windows: only after dark, and not to a thermal sight
   // After dark the rooms have their lights on (the enemy has no night vision): the inside of every building is lit
@@ -642,7 +643,7 @@ class Game {
     if (!up && !dn) this.gainT = 0; if (!by) return;
     const k = this.gainKey, was = this.settings[k] || 0, now = clamp(was + by, -5, 5); if (now === was) return;
     this.settings[k] = now; keepSettings(this.settings); this.audio.click(); this.opticLight();
-    if (!TOUCH) this.hud.toast(`${this.nvg ? 'Night vision' : 'Thermal'} gain ${now > 0 ? '+' : ''}${now}`);
+    if (!fingers()) this.hud.toast(`${this.nvg ? 'Night vision' : 'Thermal'} gain ${now > 0 ? '+' : ''}${now}`);
   }
   // What the frame-rate guard has settled on (perf.js); how much of the picture's size is drawn, it sets itself.
   applyDetail() {
@@ -720,7 +721,7 @@ class Game {
 
   // A controller picked up, or put down again for the keyboard: everything that names a key names the other now.
   onPad() {
-    const root = document.documentElement.classList; root.toggle('pad', PAD.on); this.aimAssist = PAD.on ? this.padAssist : null;
+    const root = document.documentElement.classList; root.toggle('pad', PAD.on); this.aimAssist = PAD.on || TOUCH ? this.padAssist : null; if (this.touch) this.touch.update(); // (its buttons go, or come back, before anything else is pressed)
     for (const el of document.querySelectorAll('[data-controls]')) el.innerHTML = controlsHTML(); setupManual(document.getElementById('manual'), document.querySelector('#pause .pz-main'));
     document.querySelector('#resumeBtn kbd').innerHTML = PAD.on ? glyphs('{MENU}') : 'Esc'; if (this.tutorial) this.tutorial.words(); if (this.hud) { this.hud.promptRaw = undefined; this.hud.map.hint(); }
   }
@@ -756,7 +757,7 @@ class Game {
           const fx = -Math.sin(yaw), fz = -Math.cos(yaw); if (!floats(W, x, z, yaw) || !this.mines.clear(x, z, 7) || [-1.4, 0, 1.4].some((k) => P.blockedAt(x + fx * k, z + fz * k, W.waterLevel(x, z) - 0.15, 1.2)) || C.vehicles.some((v) => v !== this.ownBoat && Math.hypot(v.pos.x - x, v.pos.z - z) < 5)) continue;
           const old = this.ownBoat; if (old) { old.dispose(); const k = C.vehicles.indexOf(old); if (k >= 0) C.vehicles.splice(k, 1); }
           C.vehicles.push((this.ownBoat = new Boat(this, x, z, yaw))); this.audio.splash(this.ownBoat.pos, 0.6);
-          this.hud.toast(r < 5 ? (TOUCH ? 'Boat ready: tap USE to get in' : 'Boat ready: press E to get in') : `Boat ready, ${Math.round(r)} m away on the water`, 3); return;
+          this.hud.toast(r < 5 ? (fingers() ? 'Boat ready: tap USE to get in' : 'Boat ready: press E to get in') : `Boat ready, ${Math.round(r)} m away on the water`, 3); return;
         }
       }
       this.hud.toast('No water near enough for a boat');
@@ -770,7 +771,7 @@ class Game {
         if ([-2.4, -1.2, 0, 1.2, 2.4].some((k) => Math.abs(W.heightAt(x + fx * k, z + fz * k) - y) > 1.1 || P.blockedAt(x + fx * k, z + fz * k, W.heightAt(x + fx * k, z + fz * k), 1.35))) continue;
         const old = this.ownCar; if (old && old.rider === null) { old.unpark(); old.mesh.root.removeFromParent(); const k = C.vehicles.indexOf(old); if (k >= 0) C.vehicles.splice(k, 1); }
         const car = (this.ownCar = new Car(this, new THREE.Vector3(x, y, z), yaw, W.biomeId(x, z) === 'desert' ? 'tan' : 'olive')); car.park(); C.vehicles.push(car);
-        this.hud.toast(TOUCH ? '4x4 ready: walk up to it and tap USE to drive' : '4x4 ready: walk up to it and press E to drive', 3); return;
+        this.hud.toast(fingers() ? '4x4 ready: walk up to it and tap USE to drive' : '4x4 ready: walk up to it and press E to drive', 3); return;
       }
       this.hud.toast('No clear ground for a 4x4 here');
     };
@@ -797,7 +798,7 @@ class Game {
       const task = { kind: 'heli', done: true, dev: true, pos, yaw: spot.a + Math.PI / 2, mesh: new THREE.Group(), solids: [] }; // done already: not an objective
       const h = new Helicopter(this, task); h.park();
       C.helis.push(h); C.vehicles.push(h); this.ownHeli = h;
-      this.hud.toast(TOUCH ? 'Helicopter ready: walk up and tap USE to fly' : 'Helicopter ready: walk up and press E to fly', 3);
+      this.hud.toast(fingers() ? 'Helicopter ready: walk up and tap USE to fly' : 'Helicopter ready: walk up and press E to fly', 3);
     };
     // ---- dev: invincible; and invisible, to look round in peace ----
     const devPane = document.getElementById('devPane');

@@ -1,4 +1,5 @@
 // The player's operator: movement, third-person camera, inventory and combat.
+import { fingers } from './padkeys.js';
 import { FIT } from './supplies.js';
 import { cutWords } from './wirecut.js';
 import { buzz } from './haptics.js'; import { WRAP } from './healanim.js';
@@ -12,7 +13,7 @@ import { C4S } from './charges.js';
 import { WEAPONS, HEALS, CALIBRES, fireWeapon, itemName, RARITY, itemRarity, GRENADES } from './weapons.js';
 import { LIMIT, seeThrough, slim } from './physics.js';
 import { clearLine } from './heli.js';
-import { TOUCH } from './touch.js';
+
 import { angleWrap, axis, clamp, damp, dampAngle, lerp, smoothstep } from './util.js';
 import { SWIM, afloat, canDive, checkSwim, clearFlat, endSwim, moveDive, moveSwim, startDive, surge } from './swim.js';
 import { Motorbike, BIKE_COOLDOWN, placeRider } from './vehicle.js';
@@ -233,7 +234,7 @@ export class Player extends Actor {
       this.bikeCd = BIKE_COOLDOWN;
       g.effects.burst(new THREE.Vector3(x, y + 0.6, z), new THREE.Vector3(0, 1, 0), 0xdddddd, 14);
       g.audio.bikeSpawn();
-      g.hud.toast(TOUCH ? 'Motorbike ready: tap USE to ride' : 'Motorbike ready: press E to ride');
+      g.hud.toast(fingers() ? 'Motorbike ready: tap USE to ride' : 'Motorbike ready: press E to ride');
       return;
     }
     g.hud.toast('No room for the motorbike here');
@@ -348,7 +349,7 @@ export class Player extends Actor {
       // all but stops in the air, and sinks slowly
       // Pushed all the way (the W key, or the thumb out to the ring) he stands it on its nose: nearly straight down, and the view goes over with it
       // Either dive holds its angle and its speed all the way to the ground (the user's rule): nothing levels it out but letting go
-      this.chuteT += dt; const nose = this.nosing = f > 0 && k('KeyW') && (g.touch ? g.touch.push : input.push) > (this.nosing ? 0.6 : 0.8); // (once over, a thumb slipping back a little does not change it)
+      this.chuteT += dt; const nose = this.nosing = f > 0 && k('KeyW') && (fingers() ? g.touch.push : input.push) > (this.nosing ? 0.6 : 0.8); // (once over, a thumb slipping back a little does not change it)
       const o = Math.min(1, this.chuteT / 1.4), over = this.pos.y - Math.max(P.groundAt(this.pos.x, this.pos.z, this.pos.y + 0.5), W.waterLevel(this.pos.x, this.pos.z));
       { const w = s * 0.95 * dt * o; this.chuteYaw -= w; this.yaw -= w; } const br = f < 0 ? 1 : 0; this.toggles = [Math.max(br, s < 0 ? 0.75 : 0), Math.max(br, s > 0 ? 0.75 : 0)];
       const fx = -Math.sin(this.chuteYaw), fz = -Math.cos(this.chuteYaw);
@@ -435,7 +436,7 @@ export class Player extends Actor {
     if (!b.boat) this.adsT = damp(this.adsT, 0, 14, dt);
     this.sprinting = false; this.crouch = this.prone = false; this.height = 1.8; this.bodyYaw = this.yaw; this.lag.set(0, 0, 0); this.lean = this.leanOff = 0; this.eyeCur = 1.65;
     const down = b.heli && this.fast.offer(dt, b);
-    g.hud.prompt(b.heli ? (down && !TOUCH ? '<b>F</b> Fast rope' : null) : Math.abs(b.speed) < 4 && !(this.adsT > 0.4) ? `<b>E</b> Get ${b.car || b.boat ? 'out' : 'off'}` : null);
+    g.hud.prompt(b.heli ? (down && !fingers() ? '<b>F</b> Fast rope' : null) : Math.abs(b.speed) < 4 && !(this.adsT > 0.4) ? `<b>E</b> Get ${b.car || b.boat ? 'out' : 'off'}` : null);
     g.hud.progress(null);
     if (!b.heli) g.audio.setEngine(b.boat ? Math.abs(b.speed) / 13 : Math.abs(b.speed) / 18, b.boat ? Math.abs(b.gas) : input.down('KeyW') ? 1 : 0, b.car ? 'car' : b.boat ? 'boat' : 'bike');
     g.loot.autoPickup(this);
@@ -446,7 +447,7 @@ export class Player extends Actor {
     if (b.heli || b.car || b.boat) b.seatRider(this.model, this.animState); else placeRider(b, this.model);
     this.updateCamera(dt); if (b.heli) b.shoot(dt);
     if (down && input.hit('KeyF')) { this.fastRope(); return; }
-    if (input.hit('KeyE') && (TOUCH || !(this.adsT > 0.4))) { // (E with the sights up is for leaning, on foot: nobody means to go over the side with it)
+    if (input.hit('KeyE') && (fingers() || !(this.adsT > 0.4))) { // (E with the sights up is for leaning, on foot: nobody means to go over the side with it)
       if (b.heli && !b.landed && b.pos.y - g.world.floorAt(b.pos.x, b.pos.z, b.pos.y) > 2) this.bail();
       else this.dismount(); // at speed too: bailing out of a bike or a car is allowed
     }
@@ -854,7 +855,7 @@ export class Player extends Actor {
     const sens = 0.0022 * lerp(1, this.adsSens * zoom, this.adsT) * this.sens;
     let turnYaw = -input.dx * sens, turnPitch = -input.dy * sens;
     // touch screens and controllers: the aim assist (see aimassist.js)
-    if (g.aimAssist) [turnYaw, turnPitch] = g.aimAssist.apply(this, dt, turnYaw, turnPitch, g.touch ? g.touch.lookHeld() : g.pad.looking);
+    if (g.aimAssist) [turnYaw, turnPitch] = g.aimAssist.apply(this, dt, turnYaw, turnPitch, fingers() ? g.touch.lookHeld() : g.pad.looking);
     [turnYaw, turnPitch] = g.reflex.look(this, dt, turnYaw, turnPitch);
     this.yaw += turnYaw;
     this.pitch = clamp(this.pitch + turnPitch, -1.45, 1.4);
@@ -1075,7 +1076,7 @@ export class Player extends Actor {
     const g = this.game; this.crouch = this.prone = this.wasFlat = false; if (this.drag) this.dropBody(); this.landT = 0;
     if (input.hit('KeyC') || input.hit('ControlLeft')) this.diveAt = g.time;
     if (g.time - (this.diveAt ?? -9) < 0.8) { // (asked for while he is still lying down into the water: as soon as he can)
-      if (canDive(this)) { this.diveAt = -9; startDive(this); if (!this.dived) { this.dived = true; g.hud.toast(TOUCH ? 'Swim where you look · ▼ down · ▲ up' : 'Swim where you look · C down · Space up', 4); } }
+      if (canDive(this)) { this.diveAt = -9; startDive(this); if (!this.dived) { this.dived = true; g.hud.toast(fingers() ? 'Swim where you look · ▼ down · ▲ up' : 'Swim where you look · C down · Space up', 4); } }
       else if (this.diving) this.diveAt = -9;
       else if (this.swimK > 0.5) { this.diveAt = -9; g.hud.toast('Too shallow to dive', 1.5); }
     }

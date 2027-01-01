@@ -566,7 +566,7 @@ html.touch .slot.empty, html.touch .slot .k { display: none; }
 html.touch #vitals { left: calc(152px + env(safe-area-inset-left, 0px)); right: calc(236px + env(safe-area-inset-right, 0px)); margin: 0 auto; bottom: 8px; width: 170px; transform: none; opacity: 0.85; }
 html.touch #tags { position: absolute; bottom: 78px; }
 html.touch #bleed, html.touch #plate { padding: 11px 12px; min-width: 222px; }
-@media (max-width: 860px) { html.touch #tags i { display: none; } html.touch #bleed, html.touch #plate { min-width: 150px; } }
+@media (max-width: 860px) { html.touch:not(.pad) #tags i { display: none; } html.touch #bleed, html.touch #plate { min-width: 150px; } }
 html.touch .kit { display: none !important; }
 html.touch .objective { left: calc(12px + env(safe-area-inset-left, 0px)); top: 10px; }
 /* the briefing: centred under the compass, smaller type, and it scrolls (touch.js drags it; a tap closes it) */
@@ -581,7 +581,7 @@ html.touch .helihud { left: calc(12px + env(safe-area-inset-left, 0px)); bottom:
 html.touch #toasts { bottom: 120px; }
 html.touch #prompt.low { bottom: 122px; }
 html.touch #bigmap .hint { font-size: 11px; bottom: calc(6px + env(safe-area-inset-bottom, 0px)); }
-html.touch #pause .pz-btn kbd { display: none; }
+html.touch:not(.pad) #pause .pz-btn kbd { display: none; }
 html.touch #pause .pz-main, html.touch #endscreen { touch-action: pan-y; }
 
 /* held upright: ask for landscape */
@@ -763,3 +763,8 @@ html.pad #pause .pz-btn kbd { opacity: 0.85; }
 #padwheel .pw-in { position: absolute; left: 33%; top: 33%; width: 34%; height: 34%; display: flex; flex-direction: column; align-items: center; justify-content: center; } #padwheel .pw-in p { margin: 0 0 6px; min-height: 1.2em; font-size: 16px; } #padwheel .pw-in small { font-size: 12px; opacity: 0.7; }
 #padwheel .pw { position: absolute; width: 84px; height: 54px; margin: -27px 0 0 -42px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(20, 25, 24, 0.85); border: 1px solid rgba(230, 232, 225, 0.16); } #padwheel .pw.cur { border-color: rgba(230, 232, 225, 0.6); } #padwheel .pw.off { opacity: 0.35; } #padwheel .pw.sel { background: #e0a63a; color: #141612; }
 #padwheel .ic { width: 62px; height: 34px; display: flex; align-items: center; justify-content: center; } #padwheel .ic svg { width: 100%; height: 100%; } #padwheel .pw em { position: absolute; right: 4px; top: 3px; font-style: normal; font-size: 12px; }
+html.touch:not(.pad) #mappoint { display: none; }
+@media (max-height: 520px) { #padwheel { zoom: 0.7; } html.wheeling #toasts { visibility: hidden; } #padbar { font-size: 12px; gap: 16px; padding: 3px 12px calc(3px + env(safe-area-inset-bottom, 0px)); } }
+html.touch.pad #pause .pz-main { scroll-padding-bottom: 26px; }
+html.wheeling #tags, html.wheeling #prompt { visibility: hidden; } /* (they would show through the wheel) */
+@media (max-height: 520px) { html.touch.pad .droneui .air { margin-top: 28px; } html.touch.pad .droneui .air.raid { margin-top: 52px; } html.touch.pad .droneui .air.raid.on { margin-top: 28px; } html.touch.pad .droneui .air.on ~ .air.raid.on { margin-top: 52px; } } /* (the line on its buttons stands below them) */

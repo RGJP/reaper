@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { RARITY, WEAPONS, HEALS, CALIBRES, itemRarity, itemName } from './weapons.js';
 import { TacMap } from './tacmap.js';
-import { touchKeys, TOUCH } from './touch.js'; import { PAD, padKeys, padText } from './padkeys.js';
+import { touchKeys } from './touch.js'; import { PAD, padKeys, padText, fingers } from './padkeys.js';
 
 export const ICONS = {
   // two blocks under a band, the firing box with its lamp, a wire
@@ -139,22 +139,22 @@ export class HUD {
     // over the item bar, side by side: a red tag while he is hurt at all, until a dressing goes on; an orange one while a plate is broken
     if (!this.el.bleed) { this.el.bleed = document.createElement('div'); this.el.bleed.id = 'bleed'; this.el.plate = document.createElement('div'); this.el.plate.id = 'plate'; const t = document.createElement('div'); t.id = 'tags'; t.append(this.el.bleed, this.el.plate); document.getElementById('vitals').appendChild(t); }
     // (they are the buttons too: tapped or held, or with U and I, it goes on. The orange one fills as the plate goes in; for a bandage both are put away until it is on, so that nothing is in front of his hands)
-    const can = pl.canDress(), on = pl.dressing === 'bandage', bl = !pl.hurt || !pl.dressings || on ? '' : `INJURED${can ? ` <i>press ${TOUCH ? '' : '<b>U</b> '}to apply bandage</i> <em>${pl.dressings}</em>` : ''}`;
+    const can = pl.canDress(), on = pl.dressing === 'bandage', bl = !pl.hurt || !pl.dressings || on ? '' : `INJURED${can ? ` <i>press ${fingers() ? '' : '<b>U</b> '}to apply bandage</i> <em>${pl.dressings}</em>` : ''}`;
     setHTML(this.el.bleed, padKeys(bl)); setStyle(this.el.bleed, 'display', bl ? 'block' : 'none');
     this.el.bleed.classList.toggle('can', can);
-    const put = pl.canPlate(), going = pl.dressing === 'shield_s' && pl.useT > 0, pt = on || !pl.cracked || !(pl.plates || going) ? '' : going ? 'REPLACING PLATE' : `BROKEN PLATE${put ? ` <i>press ${TOUCH ? '' : '<b>I</b> '}to replace</i> <em>${pl.plates}</em>` : ''}`; // (nothing to put it right with: nothing said)
+    const put = pl.canPlate(), going = pl.dressing === 'shield_s' && pl.useT > 0, pt = on || !pl.cracked || !(pl.plates || going) ? '' : going ? 'REPLACING PLATE' : `BROKEN PLATE${put ? ` <i>press ${fingers() ? '' : '<b>I</b> '}to replace</i> <em>${pl.plates}</em>` : ''}`; // (nothing to put it right with: nothing said)
     setHTML(this.el.plate, padKeys(pt)); setStyle(this.el.plate, 'display', pt ? 'block' : 'none');
     this.el.plate.classList.toggle('can', put); this.el.plate.classList.toggle('on', going); if (pt) this.el.plate.style.setProperty('--k', `${going ? Math.min(100, pl.useT / HEALS.shield_s.time * 100).toFixed(1) : 0}%`);
 
     this.renderHotbar(pl);
-    if (!TOUCH) { const n = pl.alive && !g.recon.busy ? g.campaign.c4.count : 0; if (!this.el.deto) { this.el.deto = document.createElement('div'); this.el.deto.id = 'deto'; document.getElementById('rightbottom').prepend(this.el.deto); } setHTML(this.el.deto, padKeys(`<b>K</b> DETONATE <i>${n}</i>`)); setStyle(this.el.deto, 'display', n ? 'block' : 'none'); }
+    if (!fingers()) { const n = pl.alive && !g.recon.busy ? g.campaign.c4.count : 0; if (!this.el.deto) { this.el.deto = document.createElement('div'); this.el.deto.id = 'deto'; document.getElementById('rightbottom').prepend(this.el.deto); } setHTML(this.el.deto, padKeys(`<b>K</b> DETONATE <i>${n}</i>`)); setStyle(this.el.deto, 'display', n ? 'block' : 'none'); } else if (this.el.deto) setStyle(this.el.deto, 'display', 'none');
     const held = pl.held();
     // motorbike ability: cooldown badge, and a speedometer while riding
     const bikeTxt = pl.bikeCd > 0 ? `<b>B</b> Motorbike <i>${Math.ceil(pl.bikeCd)}s</i>` : '<b>B</b> Motorbike';
     setHTML(this.el.bikeAb, padKeys(bikeTxt));
     this.el.bikeAb.classList.toggle('ready', pl.bikeCd <= 0);
     if (pl.riding && !(pl.aboard && held && held.kind === 'weapon' && g.time - (pl.mountedAt || 0) > 5)) {
-      setHTML(this.el.ammo, `${pl.ride.heli ? '' : `<span class="mag">${Math.round(Math.abs(pl.ride.speed) * 3.6)}</span><span class="res">km/h</span>`}<div class="wname">${pl.ride.heli ? (TOUCH ? '' : padText('MH-6 Little Bird · Space climb · C descend')) : TOUCH ? `${pl.ride.name} · stick out to boost · ▲ brake` : `${pl.ride.name} · ${padText('Shift boost · Space brake')}`}</div>`);
+      setHTML(this.el.ammo, `${pl.ride.heli ? '' : `<span class="mag">${Math.round(Math.abs(pl.ride.speed) * 3.6)}</span><span class="res">km/h</span>`}<div class="wname">${pl.ride.heli ? (fingers() ? '' : padText('MH-6 Little Bird · Space climb · C descend')) : fingers() ? `${pl.ride.name} · stick out to boost · ▲ brake` : `${pl.ride.name} · ${padText('Shift boost · Space brake')}`}</div>`);
     } else if (held && held.kind === 'weapon') {
       const low = held.mag <= Math.floor(WEAPONS[held.id].mag * 0.27) ? ' low' : '';
       const fm = `<em class="fm">${CALIBRES[WEAPONS[held.id].cal].name}${WEAPONS[held.id].auto ? ' · ' + (held.semi ? 'SEMI' : 'AUTO') : ''}</em>`;

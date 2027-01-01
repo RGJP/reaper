@@ -166,3 +166,4 @@ html.fallen #hud, html.fallen #lens, html.fallen #pause { display: none; }
 @media (prefers-reduced-motion: reduce) { #endscreen.lose * { animation: none !important; } }
 #menu:has(.panel.open) .stage-tag { visibility: hidden; } /* (it lay under the panel's Close) */
 html:not(.touch) #endscreen.win .title { font-size: min(76px, calc(4.9vw / var(--ui, 1))); }
+html.touch.pad #tutorial button { padding: 10px 6px; } html.touch.pad #tutorial .marks { gap: 2px; min-width: 0; overflow: hidden; } html.touch.pad #tutorial .marks i { width: 5px; }

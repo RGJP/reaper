@@ -1,7 +1,7 @@
 // The first minutes on the ground: one small card at a time, each about one control, with the button it is about lit up. Doing
 // the thing moves it on; Next does too, and Skip ends it for good. It keeps out of the way while there is shooting. Shown at the
 // start of a campaign (save.taught), and again from the pause menu's Controls page.
-import { TOUCH } from './touch.js'; import { PAD, glyphs } from './padkeys.js';
+import { TOUCH } from './touch.js'; import { PAD, glyphs, fingers } from './padkeys.js';
 
 const key = (k) => `<kbd>${k}</kbd>`;
 const moved = (g, s) => Math.hypot(g.player.pos.x - s.x, g.player.pos.z - s.z);
@@ -61,8 +61,8 @@ export class Tutorial {
   }
   // the words of it, for what he plays with: also when he changes over half way
   words() {
-    const i = this.i || 0, s = STEPS[i], q = (x) => this.el.querySelector(x), cap = (k, p) => (TOUCH ? '' : PAD.on ? `<kbd>${glyphs(p)}</kbd> ` : `${key(k)} `), P = PADS[s.name];
-    q('p').innerHTML = TOUCH ? s.t : PAD.on && P ? glyphs(P.replace(/\{[A-Z0-9]+\}/g, '<kbd>$&</kbd>')) : s.k;
+    const i = this.i || 0, s = STEPS[i], q = (x) => this.el.querySelector(x), cap = (k, p) => (fingers() ? '' : PAD.on ? `<kbd>${glyphs(p)}</kbd> ` : `${key(k)} `), P = PADS[s.name];
+    q('p').innerHTML = fingers() ? s.t : PAD.on && P ? glyphs(P.replace(/\{[A-Z0-9]+\}/g, '<kbd>$&</kbd>')) : s.k;
     q('[data-a="skip"]').innerHTML = `${cap('Backspace', 'Hold {DOWN}')}Skip all`; q('[data-a="next"]').innerHTML = `${cap('Enter', '{DOWN}')}${i === STEPS.length - 1 ? 'Done' : 'Next'}`;
   }
   light(at) {

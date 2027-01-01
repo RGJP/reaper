@@ -5,7 +5,7 @@ import { seeThrough } from './physics.js';
 import { axis, clamp, damp } from './util.js';
 import { makeDrone } from './gear.js';
 import { dress } from './surface.js';
-import { TOUCH } from './touch.js'; import { padKeys } from './padkeys.js';
+import { padKeys, fingers } from './padkeys.js';
 import { buzz } from './haptics.js';
 import { fireWeapon } from './weapons.js';
 import { BOOM, gridOf } from './airsupport.js';
@@ -643,7 +643,7 @@ export class Recon {
       + item('F', 'FRAG', pl.grenades > 0, String(pl.grenades))
       + item('N', 'DRONE', true, ''));
     if (!dr.on && feed) html(this.uiText, dr.phase === 'return' && !dr.high ? 'AUTOPILOT CLIMBING CLEAR OF TERRAIN' : 'AUTOPILOT RETURNING TO OPERATOR');
-    if (dr.on) { const gn = this.empAt; html(this.uiText, TOUCH ? '' : padKeys(`<b>Hold X</b> EXPLODE &nbsp;&nbsp; <b>E</b> EMP${gn && gn.poi.power !== false ? ' &middot; GENERATOR IN RANGE' : ''}`)); }
+    if (dr.on) { const gn = this.empAt; html(this.uiText, fingers() ? '' : padKeys(`<b>Hold X</b> EXPLODE &nbsp;&nbsp; <b>E</b> EMP${gn && gn.poi.power !== false ? ' &middot; GENERATOR IN RANGE' : ''}`)); }
   }
 
   // the live read-outs on the drone feed

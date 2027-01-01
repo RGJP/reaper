@@ -3,6 +3,10 @@
 // PAD.on: a controller is what he is playing with (the last thing touched). ps: PlayStation's symbols rather than Xbox's letters.
 export const PAD = { on: false, ps: false, sense: false, sig: '', hold: false, heli: false, drone: false };
 
+// He is playing with his fingers on the glass: on a phone or a tablet, as long as no controller is in use there. (TOUCH, in touch.js, only says what kind of device it is.)
+const glass = typeof document !== 'undefined' && document.documentElement.classList.contains('touch');
+export const fingers = () => glass && !PAD.on;
+
 const svg = (d, fill) => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}" ${fill ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="2"'}/></svg>`;
 const SHAPES = { A: svg('M3 3l10 10M13 3L3 13'), B: svg('M8 2.4a5.6 5.6 0 1 0 .01 0z'), X: svg('M3 3h10v10H3z'), Y: svg('M8 2.4l6 10.8H2z') };
 const ARM = { UP: 'M6 1h4v5H6z', DOWN: 'M6 10h4v5H6z', LEFT: 'M1 6h5v4H1z', RIGHT: 'M10 6h5v4h-5z' }; // the cross, with the arm that is meant filled in

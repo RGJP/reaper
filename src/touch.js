@@ -8,6 +8,7 @@ import { BOOM } from './airsupport.js';
 import { CAMOS } from './operator.js';
 import { camoFor } from './camofit.js';
 import { file } from './files.js';
+import { fingers } from './padkeys.js';
 export const TOUCH = document.documentElement.classList.contains('touch');
 
 const SLOT_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Minus', 'Equal'];
@@ -17,7 +18,7 @@ const NAMES = {
   E: 'USE', 'Hold E': 'HOLD USE', G: 'GRAB', 'Middle mouse': 'KNIFE', MMB: 'MARK', T: 'MARK', N: 'RECALL', Space: 'JUMP',
   'A/D': '◀ ▶', W: '▲', S: '▼', 'W/S': '▲ ▼', 'Space/C': 'JUMP / CROUCH', Shift: 'STICK OUT', LMB: 'FIRE',
 };
-export const touchKeys = (html) => (TOUCH && html ? html.replace('<b>Middle mouse</b> Hold up', '<b>HOLD UP</b>').replace('<b>G</b> Knock out', '<b>KNOCK OUT</b>').replace('<b>E</b> Cut the fence', '<b>CUT</b> the fence').replace(/<b>G<\/b> Drag$/, '<b>DRAG</b> Take him').replace(/<b>([^<]{1,14})<\/b>/g, (m, k) => (NAMES[k] ? `<b>${NAMES[k]}</b>` : m)) : html);
+export const touchKeys = (html) => (fingers() && html ? html.replace('<b>Middle mouse</b> Hold up', '<b>HOLD UP</b>').replace('<b>G</b> Knock out', '<b>KNOCK OUT</b>').replace('<b>E</b> Cut the fence', '<b>CUT</b> the fence').replace(/<b>G<\/b> Drag$/, '<b>DRAG</b> Take him').replace(/<b>([^<]{1,14})<\/b>/g, (m, k) => (NAMES[k] ? `<b>${NAMES[k]}</b>` : m)) : html);
 
 const I = {
   fire: '<svg viewBox="0 0 48 48"><g><path class="br" d="M17.5 18h13v20h-13zM16 40h16v4H16z"/><path class="f" d="M17.5 16C17.5 10 20.5 5 24 2c3.5 3 6.5 8 6.5 14z"/></g></svg>',
@@ -288,7 +289,7 @@ export class TouchControls {
 
   // Every frame: show the controls while playing, and only the ones that fit what the player is doing.
   update() {
-    const g = this.g, i = this.input, show = g.state === 'play' && i.locked && g.player.alive;
+    const g = this.g, i = this.input, show = fingers() && g.state === 'play' && i.locked && g.player.alive; // (with a controller the glass is clear of them)
     if (show !== this.shown) { this.shown = show; this.el.classList.toggle('hidden', !show); if (!show) this.releaseAll(); }
     if (!show) return;
     const pl = g.player, map = g.hud.mapOpen, drone = g.recon.busy, ride = !!pl.riding;

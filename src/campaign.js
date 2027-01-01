@@ -37,7 +37,7 @@ import * as SK from './shrike.js';
 import { SIZE } from './character.js';
 import { seeThrough, slim } from './physics.js';
 import { clamp } from './util.js';
-import { TOUCH } from './touch.js'; import { PAD, padKeys, padText } from './padkeys.js';
+import { PAD, padKeys, padText, fingers } from './padkeys.js';
 import { PHONE } from './perf.js';
 import { dress } from './surface.js';
 import { REDWATER } from './pit.js';
@@ -1313,7 +1313,7 @@ export class Campaign {
   notify(key) {
     this.pending = key;
     const what = key === 'intro' ? 'Mission orders' : key.startsWith('debrief') ? 'New intelligence' : 'Site briefing';
-    setTimeout(() => this.g.hud.toast(TOUCH ? `${what}: tap OBJECTIVES to read` : `${what}: press J to read`, 5), key === 'intro' ? 2500 : 900);
+    setTimeout(() => this.g.hud.toast(fingers() ? `${what}: tap OBJECTIVES to read` : `${what}: press J to read`, 5), key === 'intro' ? 2500 : 900);
   }
   showCard(key) {
     const h = this.cardHTML(key);
@@ -1323,12 +1323,12 @@ export class Campaign {
     this.cardT = Infinity; // open until J is pressed again
   }
   cardHTML(key) {
-    const [kind, name] = key.split(':'), done = this.bases.filter((x) => x.won).length, foot = TOUCH ? '<small>Drag to scroll &nbsp;·&nbsp; tap to close</small>' : padKeys(PAD.on ? '<small><b>M</b> close</small>' : '<small><b>J</b> close</small>');
+    const [kind, name] = key.split(':'), done = this.bases.filter((x) => x.won).length, foot = fingers() ? '<small>Drag to scroll &nbsp;·&nbsp; tap to close</small>' : padKeys(PAD.on ? '<small><b>M</b> close</small>' : '<small><b>J</b> close</small>');
     const par = (a) => a.map((t) => `<p>${t}</p>`).join('');
     if (kind === 'intro') return `<em class="tag">${INTRO.tag}</em><h3>${INTRO.title}</h3>${par(INTRO.body)}<p class="sign">${INTRO.sign}</p>${foot}`;
     const b = this.bases.find((x) => x.name === name), s = site(name);
     if (!b || !s) return '';
-    if (kind === 'debrief') return `<em class="tag">${OP} // DEBRIEF</em><h3>${b.name} cleared</h3><h5>Exploitation</h5>${this.debriefHTML(b)}<h5>Next</h5><p>${TOUCH ? 'Open the map' : padKeys('Open the map (<b>M</b>)')} and activate whichever mission you want next.</p>${foot}`;
+    if (kind === 'debrief') return `<em class="tag">${OP} // DEBRIEF</em><h3>${b.name} cleared</h3><h5>Exploitation</h5>${this.debriefHTML(b)}<h5>Next</h5><p>${fingers() ? 'Open the map' : padKeys('Open the map (<b>M</b>)')} and activate whichever mission you want next.</p>${foot}`;
     return `<em class="tag">${OP} // ${s.tag}</em><h3>${b.name}</h3>${this.briefHTML(b)}${foot}`;
   }
   briefHTML(b) {
@@ -1386,7 +1386,7 @@ export class Campaign {
     if (this.cardT > 0 && this.cardKey.startsWith('brief')) html(this.cardEl, this.cardHTML(this.cardKey)); // ticks objectives off as they go
     this.cardEl.classList.toggle('show', g.state === 'play' && this.cardT > 0);
     // only a button: what there is to do is on the card it opens. A dot on it: something new to read
-    if (show) { html(this.panel, `${TOUCH ? '' : padKeys('<b>J</b>')}Objectives`); this.panel.classList.toggle('new', !!this.pending); }
+    if (show) { html(this.panel, `${fingers() ? '' : padKeys('<b>J</b>')}Objectives`); this.panel.classList.toggle('new', !!this.pending); }
     // no words for how alert they are: the map's markers say it (and the shooting does), as in life
     style(this.alertEl, 'display', 'none');
   }

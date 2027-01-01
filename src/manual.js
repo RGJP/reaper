@@ -1,8 +1,8 @@
 // The field manual, in the pause menu: everything the player can do, each as "You can ...", with how it is done beside it.
 // Only what the game really does: whatever is added to it or taken out of it belongs in here too.
-import { TOUCH } from './touch.js'; import { PAD, padHow } from './padkeys.js';
+import { TOUCH } from './touch.js'; import { PAD, padHow, fingers } from './padkeys.js';
 
-// [what, how on a touch screen, how with a keyboard]; one `how` serves for both, none is needed where the words say it
+// [what, how on a touch screen, how with a keyboard]; one `how` serves for both, none is needed where the words say it; last, 'glass' or 'keys': only for fingers on a screen, or only without
 const MANUAL = [
   ['Stay unseen', [
     ['crouch or lie flat, to be harder to see and hear', '▼', 'C · X'],
@@ -45,7 +45,8 @@ const MANUAL = [
     ['reach far targets with the MK14’s scope', 'Third slot', '3'],
     ['reload', 'Round arrow', 'R'],
     ['fire single shots or full auto', '⋯ Fire mode', 'Z'],
-    TOUCH ? ['fire one exact round while aiming', 'Tap the right side'] : ['lean round a corner while aiming', 'Q · E'],
+    ['fire one exact round while aiming', 'Tap the right side', null, 'glass'],
+    ['lean round a corner while aiming', null, 'Q · E', 'keys'],
     ['look over your other shoulder', '⋯ Shoulder', 'Q'],
     ['change camouflage: six patterns, worn by you and Reaper 2. The kit stays the same', '⋯ Camo', 'Esc · Settings'],
     ['lie flat, or rest the gun on a wall, for less recoil'],
@@ -197,17 +198,19 @@ const MANUAL = [
     ['change the difficulty, the weather and the time of day', 'Settings'],
     ['read what the guards shout, with subtitles', 'Settings'],
     ['make the whole HUD fainter, down to 10%', 'Settings'],
-    TOUCH ? ['turn aim assist and vibration on or off', 'Settings'] : ['play with a PlayStation or Xbox controller: plug it in and press any button. Touch the keyboard or the mouse and they take over again', 'Controls'],
-    TOUCH ? null : ['set how fast the controller looks round, its dead zone, aim assist and vibration', 'Settings'],
+    ['turn aim assist and vibration on or off', 'Settings', null, 'glass'],
+    ['play with a controller clipped to the phone or connected to it, PlayStation, Xbox or Razer: press any button on it, and the buttons on the screen go away. Touch the screen and they come back', 'Controls', null, 'glass'],
+    ['play with a PlayStation or Xbox controller: connect it and press any button. Touch the keyboard, the mouse or the screen and that takes over again', null, 'Controls', 'keys'],
+    ['set how fast the controller looks round, its dead zone, aim assist and vibration', 'Settings', null, 'keys'],
     TOUCH ? null : ['make the HUD and the menus bigger, for a television across the room', 'Settings'],
     ['replay the tutorial', 'Controls'],
   ].filter(Boolean)],
 ];
 
 export function manualHTML() {
-  const row = ([what, t, k]) => { const how = TOUCH ? t : PAD.on && k ? padHow(k, t) : k || t; return `<li><p><span>You can</span> ${what}.</p>${how ? `<b>${how}</b>` : ''}</li>`; };
+  const row = ([what, t, k]) => { const how = fingers() ? t : PAD.on && k ? padHow(k, t) : k || t; return `<li><p><span>You can</span> ${what}.</p>${how ? `<b>${how}</b>` : ''}</li>`; };
   return `<div class="man-nav">${MANUAL.map(([name], i) => `<button data-man="${i}">${name}</button>`).join('')}</div>`
-    + MANUAL.map(([name, rows], i) => `<section data-chapter="${i}"><h4>${name}</h4><ul>${rows.map(row).join('')}</ul></section>`).join('');
+    + MANUAL.map(([name, rows], i) => `<section data-chapter="${i}"><h4>${name}</h4><ul>${rows.filter((r) => !r[3] || (r[3] === 'glass') === fingers()).map(row).join('')}</ul></section>`).join('');
 }
 // the row of chapters on top: a tap goes to that one
 export function setupManual(el, scroller) {

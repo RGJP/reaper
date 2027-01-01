@@ -3,11 +3,12 @@
 // The trigger, the sights, the knife, a grab or getting up rids him of it, and so does the first round that comes his way: it is gone at once, and never left lying about.
 // His teammate has one of his own, on whenever the player's is (mate.js).
 // It is only ever something to look at: it stops no round, hides nothing by itself and cannot be broken. Men do not walk through it, that is all.
+import { fingers } from './padkeys.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { chamfer } from './body.js';
 import { dress } from './surface.js';
-import { TOUCH } from './touch.js';
+
 import { clamp, damp } from './util.js';
 
 const W = 1.06, D = 1.27, H = 1.2, FWD = 0.07, DUCK = 0.4; // metres: wide, deep, high, how far ahead of him its middle is; seconds until he has squatted (he is not drawn till then: his head would show through the lid)
@@ -75,7 +76,7 @@ export class HideBox {
     if (g.physics.blockedAt(pl.pos.x, pl.pos.z, pl.pos.y, 0.44)) { g.hud.toast('No room for the crate here', 1.8); return; }
     this.wear(); pl.radius = BOX.radius;
     if (g.touch) g.touch.aimOn = false; g.input.mouse.r = false; pl.crouch = true; pl.prone = pl.wasFlat = pl.sprinting = false; pl.reloadT = pl.useT = pl.interactT = 0; pl.fix = null; pl.dressing = false; pl.coinAim = pl.fragAim = pl.pull = false; pl.upTill = -9; g.hud.progress(null);
-    if (!this.told) { this.told = true; g.hud.toast(TOUCH ? 'Keep still and it is only a crate · FIRE or AIM throws it off' : 'Keep still and it is only a crate · fire or aim to throw it off', 4.5); }
+    if (!this.told) { this.told = true; g.hud.toast(fingers() ? 'Keep still and it is only a crate · FIRE or AIM throws it off' : 'Keep still and it is only a crate · fire or aim to throw it off', 4.5); }
     this.known();
   }
   // It is on him, whole and at once, whoever he is

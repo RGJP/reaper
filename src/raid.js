@@ -4,7 +4,7 @@
 // see them, hear them and go for them: them, and not the player.
 import { VESARA } from './ruins.js';
 import * as THREE from 'three';
-import { TOUCH } from './touch.js'; import { padText } from './padkeys.js';
+import { padText, fingers } from './padkeys.js';
 import { buzz } from './haptics.js';
 import { Bandit, seek } from './bandit.js';
 import { Zone, gridOf } from './airsupport.js';
@@ -187,7 +187,7 @@ export class Raid {
   draw() {
     const g = this.g, fly = g.recon.drone.on, S = this.state, k = this.hold / HOLD; this.zone.show(fly && S === 'ready' && this.held && !!this.spot, k, 0.55 + 0.45 * Math.min(1, k * 5)); if (this.zone.m.visible) this.zone.lay(this.spot);
     // (nothing on the screen says how they are getting on: BANDIT does, on the radio)
-    const sent = g.time - this.sentAt < 1.6, line = !fly ? '' : sent ? 'Request sent' : S !== 'ready' ? '' : k > 0 ? 'Requesting ambush · keep holding' : TOUCH ? '' : this.no === 'own' ? 'Ambush: friendly forces there' : this.no === 'way' ? 'Ambush: no way in on foot' : this.spot && !this.no ? padText('Hold T for an ambush') : '';
+    const sent = g.time - this.sentAt < 1.6, line = !fly ? '' : sent ? 'Request sent' : S !== 'ready' ? '' : k > 0 ? 'Requesting ambush · keep holding' : fingers() ? '' : this.no === 'own' ? 'Ambush: friendly forces there' : this.no === 'way' ? 'Ambush: no way in on foot' : this.spot && !this.no ? padText('Hold T for an ambush') : '';
     const sig = line + (k > 0 ? k.toFixed(2) : sent ? 'x' : ''); if (sig === this.sig) return; this.sig = sig;
     this.ui.style.display = line ? 'block' : 'none'; this.ui.classList.toggle('on', k > 0 || sent); this.ui.firstChild.textContent = line; this.ui.querySelector('i').style.width = `${sent ? 100 : k * 100}%`;
   }

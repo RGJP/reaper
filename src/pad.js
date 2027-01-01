@@ -25,15 +25,17 @@ export class Pad {
     this.g = g; this.index = -1; this.t = 0; this.liveAt = -9; this.was = {}; this.now = {}; this.acts = new Map(); this.run = false; this.edge = 0; this.looking = false; this.wheel = null; this.layer = ''; this.layerAt = 0; this.rep = null; this.lost = false; this.selWas = 0; this.selNow = 0; this.pulse = 0;
     this.ls = this.rs = { x: 0, y: 0, m: 0 }; const add = (id) => { const e = document.createElement('div'); e.id = id; e.className = 'hidden'; document.body.appendChild(e); return e; };
     this.bar = add('padbar'); this.ring = add('padwheel');
-    setRumble({ on: () => PAD.on, play: (p, kind, pri) => this.rumble(p, kind, pri) });
+    setRumble({ on: () => PAD.on, can: () => !!(this.pad && this.pad.vibrationActuator) && !/razer|kishi|backbone|1532/i.test(this.pad.id), // (one that holds the phone has no motor of its own as a rule, and the phone's is felt through it)
+      play: (p, kind, pri) => this.rumble(p, kind, pri) });
     // the keyboard or the mouse touched: it is theirs again. (Not for the pointer that some systems move with the stick.)
     const away = () => { this.lost = false; const A = g.audio; if (A && A.ctx && A.ctx.state === 'suspended') A.init(); if (PAD.on && this.t - this.liveAt > 0.3) this.take(false); };
     addEventListener('keydown', (e) => { if (/^Gamepad/.test(e.key || '')) { e.preventDefault(); return; } away(); }, true);
     addEventListener('mousedown', () => { if (!XBOX) away(); }, true);
+    addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') away(); }, true); // (a palm on the glass while he is at the sticks does nothing: see liveAt)
     addEventListener('pointermove', (e) => { if (!XBOX && e.pointerType === 'mouse' && Math.abs(e.movementX) + Math.abs(e.movementY) > 4) away(); }, true);
     addEventListener('keydown', (e) => { if (e.code === 'Escape' && g.state === 'play' && g.input.free && g.input.locked) this.pause(); });
     // no mouse to be let go of, so it has to be seen to here: another window in front pauses the game
-    addEventListener('blur', () => { this.away = true; if (g.state === 'play' && g.input.free && g.input.locked) this.pause(); }); addEventListener('focus', () => { this.away = false; });
+    addEventListener('blur', () => { this.away = true; if (g.state === 'play' && (g.input.free || g.touch && PAD.on) && g.input.locked) this.pause(); }); addEventListener('focus', () => { this.away = false; }); document.addEventListener('visibilitychange', () => { if (!document.hidden) { this.away = false; this.awake(PAD.on); } });
     if (XBOX) { try { navigator.gamepadInputEmulation = 'gamepad'; } catch (e) { /* not there */ } try { history.pushState(null, ''); addEventListener('popstate', () => history.pushState(null, '')); } catch (e) { /* never mind */ } } // (B is also the console's Back: it must not leave the page)
   }
 
@@ -47,13 +49,18 @@ export class Pad {
   // Which of the pads that are plugged in: the one in his hands.
   pick() {
     let list = []; try { list = [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter((p) => p && p.connected !== false && p.buttons.length > 9); } catch (e) { /* not allowed on this page */ }
-    let cur = list.find((p) => p.index === this.index) || null; const busy = (p) => p.buttons.some((b) => (typeof b === 'number' ? b : b.value) > 0.4) || p.axes.slice(0, 2).some((a) => Math.abs(a) > 0.5);
+    let cur = list.find((p) => p.index === this.index) || null; const busy = (p) => p.buttons.some((b) => (typeof b === 'number' ? b : b.value) > 0.4) || p.axes.slice(0, 2).some((a) => Math.abs(a) > 0.35);
     if (!cur || this.t - this.liveAt > OTHER) for (const p of list) if (p !== cur && busy(p)) { if (cur && PAD.on) this.release(); cur = p; this.index = p.index; this.now = {}; break; }
     return cur;
   }
   take(on) {
     if (on === PAD.on) return; PAD.on = on; if (on) this.lost = false; else this.release();
-    this.g.onPad();
+    this.g.onPad(); this.awake(on);
+  }
+  // a phone dims its screen when nobody touches it: not while he plays with a controller
+  awake(on) {
+    if (!this.g.touch || !navigator.wakeLock) return; if (!on) { if (this.lit) { this.lit.release().catch(() => {}); this.lit = null; } return; }
+    if (this.lit && !this.lit.released || document.hidden) return; navigator.wakeLock.request('screen').then((l) => { if (PAD.on) this.lit = l; else l.release(); }).catch(() => {});
   }
   // symbols: as he chose, or as the pad says it is
   style(p) { const want = this.g.settings.padIcons || 'auto', ps = want === 'auto' ? isSony(p.id) : want === 'ps', sense = /0ce6|0df2|dualsense/i.test(p.id); if (ps !== PAD.ps || sense !== PAD.sense) { PAD.ps = ps; PAD.sense = sense; if (PAD.on) this.g.onPad(); } }
@@ -157,7 +164,7 @@ export class Pad {
     const g = this.g, pl = g.player, c4 = g.campaign.c4.count, m = g.mate, nods = (g.optic || 'off') !== 'off', icon = (i) => { const q = document.querySelector(`#hotbar .slot[data-i="${i}"] .ic`); return q ? q.innerHTML : ''; };
     const list = kind === 'guns' ? pl.inv.map((it, i) => it && { code: SLOTS[i], name: itemName(it), n: it.kind === 'weapon' ? '' : document.querySelector(`#hotbar .slot[data-i="${i}"] .cnt`)?.textContent || '', ic: icon(i), on: pl.sel === i + 1 }).filter(Boolean)
       : GEAR.map(([code, name]) => ({ code, name, n: code === 'KeyK' && c4 ? String(c4) : '', ic: '', off: code === 'KeyK' ? !c4 : code === 'KeyY' ? !(m && (m.held || m.amb)) : /^Br/.test(code) ? !nods : false, live: /^Br/.test(code) }));
-    this.wheel = { list, btn, by: kind === 'guns' ? 'ls' : 'rs', at: -1 }; this.run = false; const n = list.length;
+    this.wheel = { list, btn, by: kind === 'guns' ? 'ls' : 'rs', at: -1 }; this.run = false; document.documentElement.classList.add('wheeling'); const n = list.length;
     this.ring.className = kind; this.ring.innerHTML = `<div class="pw-in"><p></p><small>${glyphs(kind === 'guns' ? '{LS}' : '{RS}')}</small></div>` + list.map((q, i) => { const a = i / n * Math.PI * 2; return `<div class="pw${q.off ? ' off' : ''}${q.on ? ' cur' : ''}" style="left:${(50 + Math.sin(a) * 39).toFixed(2)}%;top:${(50 - Math.cos(a) * 39).toFixed(2)}%">${q.ic ? `<div class="ic">${q.ic}</div>` : `<span>${q.name}</span>`}${q.n ? `<em>${q.n}</em>` : ''}</div>`; }).join('');
   }
   turnWheel(want) {
@@ -166,7 +173,7 @@ export class Pad {
     const q = w.list[w.at]; if (q && q.live && !q.off && s.m > 0.45) want.add(q.code); // (brighter, darker: as long as it is pointed at)
     if (this.now[w.btn]) return; this.shutWheel(); if (q && !q.off && !q.live) this.tap(q.code);
   }
-  shutWheel() { this.wheel = null; this.ring.className = 'hidden'; }
+  shutWheel() { this.wheel = null; this.ring.className = 'hidden'; document.documentElement.classList.remove('wheeling'); }
 
   // ---- the open map ----
   bindMap(n) {
@@ -225,8 +232,9 @@ export class Pad {
   }
   // the line at the foot of a page: what the buttons do there
   legend() {
+    if (this.lost && this.g.state === 'play' && this.g.input.locked) this.lost = false; // (he went on without it)
     const g = this.g, l = this.lost ? '' : PAD.on ? this.layer : ''; let t = '';
-    if (this.lost) t = g.state === 'play' || g.state === 'menu' ? 'Controller disconnected. Plug it back in and press a button, or go on with the keyboard and mouse' : '';
+    if (this.lost) t = g.state === 'play' || g.state === 'menu' ? g.touch ? 'Controller disconnected. Put it back and press a button, or go on with the screen' : 'Controller disconnected. Plug it back in and press a button, or go on with the keyboard and mouse' : '';
     else if (PAD.on) t = l === 'menu' ? (this.root().matches('.panel') ? '{A} Select   {LEFT} {RIGHT} Change   {B} Back' : '{A} Select') : l === 'pause' ? '{A} Select   {LEFT} {RIGHT} Change   {LB} {RB} Page   {RS} Scroll   {B} Back' : l === 'end' ? '{A} Select' : l === 'opening' ? '{A} Next   {B} Skip' : '';
     else if (XBOX && g.state === 'menu') t = 'Press any button to use the controller. If it moves a pointer instead, hold the Menu button';
     const sig = t + PAD.ps + PAD.sense; if (sig === this.said) return; this.said = sig; this.bar.innerHTML = t.split('   ').map((q) => `<span>${glyphs(q)}</span>`).join(''); this.bar.classList.toggle('hidden', !t);
