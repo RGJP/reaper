@@ -5,14 +5,15 @@
 import * as THREE from 'three';
 import { BENCH, DIRECT } from './look.js';
 import { SLOTS } from './torch.js';
+import { GOING } from './sunshadow.js';
 
 export const SHARED = !DIRECT && !BENCH && !/[?&]loose\b/.test(location.search); // (those two have a block of their own in the same place: look.js)
 // Goggles turn up the light, not the picture: what falls on things is this many times stronger (main.js opticLight; the gun has its own,
 // viewmodel.js), and all else is the same: the same shaders, the same buffer, the same finishing. A second way of drawing had every shader made twice.
 export const AMP = { value: 1 };
-const DIRS = 4, HEMIS = 2, POINTS = 2, SHADES = 3, C = THREE.ShaderChunk;
+const DIRS = 4, HEMIS = 2, POINTS = 2, SHADES = 4, C = THREE.ShaderChunk;
 // where each begins, and how far apart they are, in numbers (std140: whatever has three parts begins on a multiple of four)
-const DIR = 12, HEMI = DIR + DIRS * 8, POINT = HEMI + HEMIS * 12, SPOT = POINT + POINTS * 12, SHADE = SPOT + SLOTS * 16, PLACE = SHADE + SHADES * 8, SIZE = PLACE + SHADES * 16;
+const DIR = 12, HEMI = DIR + DIRS * 8, POINT = HEMI + HEMIS * 12, SPOT = POINT + POINTS * 12, SHADE = SPOT + SLOTS * 16, PLACE = SHADE + SHADES * 8, GONE = PLACE + SHADES * 16, SIZE = GONE + 20;
 const cut = (k, a, b) => { if (!C[k].includes(a)) console.error('shared: three.js shader changed', k, a); C[k] = C[k].replace(a, b); };
 
 const BLOCK = `
@@ -26,7 +27,7 @@ struct DirectionalLightShadow { float shadowIntensity; float shadowBias; float s
 layout( std140 ) uniform Shared {
   highp vec4 haze, reach, ambient;
   DirectionalLight dirs[ ${DIRS} ]; HemisphereLight hemis[ ${HEMIS} ]; PointLight points[ ${POINTS} ]; SpotLight spots[ ${SLOTS} ];
-  DirectionalLightShadow shades[ ${SHADES} ]; highp mat4 places[ ${SHADES} ];
+  DirectionalLightShadow shades[ ${SHADES} ]; highp mat4 places[ ${SHADES} ]; highp mat4 goingAt; highp vec4 going;
 } shr;
 #define LIGHT_AMP shr.ambient.w
 #define fogColor shr.haze.rgb
@@ -39,6 +40,7 @@ layout( std140 ) uniform Shared {
 #define spotLights shr.spots
 #define directionalLightShadows shr.shades
 #define directionalShadowMatrix shr.places
+#define SUN_GOING
 #endif
 `;
 
@@ -90,6 +92,7 @@ export class Shared {
       for (let i = 0, o = SHADE; i < shades.length && i < SHADES; i++, o += 8) { const s = shades[i]; v[o] = s.shadowIntensity; v[o + 1] = s.shadowBias; v[o + 2] = s.shadowNormalBias; v[o + 3] = s.shadowRadius; v[o + 4] = s.shadowMapSize.x; v[o + 5] = s.shadowMapSize.y; }
       for (let i = 0, o = PLACE; i < places.length && i < SHADES; i++, o += 16) places[i].toArray(v, o);
     }
+    v.set(GOING, GONE); // (the sun's shadow map that is on its way out: sunshadow.js)
     this.at = (this.at + 1) % TURNS; gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.bufs[this.at]); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, v);
   }
 }

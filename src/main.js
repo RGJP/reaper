@@ -89,15 +89,28 @@ import { hashes } from './files.js'; import { tidy } from './keep.js';
   swap('directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;', `#if NUM_DIR_LIGHT_SHADOWS > 1
 		if ( receiveShadow ) {
 			directLight.color *= getShadow( directionalShadowMap[ 1 ], directionalLightShadows[ 1 ].shadowMapSize, 1.0, directionalLightShadows[ 1 ].shadowBias, directionalLightShadows[ 1 ].shadowRadius, vDirectionalShadowCoord[ 1 ] );
-			vec2 win = abs( vDirectionalShadowCoord[ i ].xy - vec2( directionalLightShadow.shadowIntensity, directionalLightShadows[ 1 ].shadowIntensity ) );
-			float sunNear = 1.0, sunWide = 1.0, wayOut = max( win.x, win.y ) * ${(1 / WINDOW).toFixed(6)};
+			vec4 here = vDirectionalShadowCoord[ i ]; float tile = floor( directionalLightShadow.shadowIntensity ), leaves = 0.0;
+			vec2 win = abs( here.xy - vec2( directionalLightShadow.shadowIntensity - tile, directionalLightShadows[ 1 ].shadowIntensity ) ), rimA = abs( here.xy - 0.5 );
+			float sunNear = 1.0, sunWide = 1.0, wayOut = max( max( win.x, win.y ) * ${(1 / WINDOW).toFixed(6)}, max( rimA.x, rimA.y ) * 2.01 );
+			#ifdef SUN_GOING
+			vec4 before = vec4( 0.0 ); leaves = shr.going.x; // (the map from a moment ago, as far as it is not gone yet: sunshadow.js)
+			if ( leaves > 0.0 ) { before = sunPlaceBy( shr.goingAt ); vec2 rimB = abs( before.xy - 0.5 ); wayOut = max( wayOut, max( rimB.x, rimB.y ) * 2.01 ); }
+			#endif
 			#if NUM_DIR_LIGHT_SHADOWS > 2
 			if ( wayOut > ${BLEND.toFixed(2)} ) { // (the wide map, for what lies further off: sunshadow.js)
 				vec2 off = abs( vDirectionalShadowCoord[ 2 ].xy - vec2( directionalLightShadows[ 2 ].shadowIntensity, directionalLightShadows[ 2 ].shadowRadius ) ) * ${(2 * WIDE / FAR).toFixed(4)};
 				float rim = max( off.x, off.y ); if ( rim < 1.0 ) sunWide = mix( getShadow( directionalShadowMap[ 2 ], directionalLightShadows[ 2 ].shadowMapSize, 1.0, directionalLightShadows[ 2 ].shadowBias, 1.0, vDirectionalShadowCoord[ 2 ] ), 1.0, smoothstep( 0.8, 1.0, rim ) );
 			}
 			#endif
-			if ( wayOut <= 1.0 ) sunNear = getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, 1.0, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] );
+			if ( wayOut <= 1.0 ) {
+				here.x = ( here.x + tile ) / 3.0; sunNear = getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, 1.0, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, here );
+				#ifdef SUN_GOING
+				if ( leaves > 0.0 ) { before.x = ( before.x + shr.going.y ) / 3.0; sunNear = mix( sunNear, getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, 1.0, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, before ), leaves ); }
+				#endif
+				#if NUM_DIR_LIGHT_SHADOWS > 3
+				if ( sunNear > 0.0 ) sunNear *= getShadow( directionalShadowMap[ 3 ], directionalLightShadows[ 3 ].shadowMapSize, 1.0, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ 3 ] );
+				#endif
+			}
 			directLight.color *= mix( sunNear, sunWide, smoothstep( ${BLEND.toFixed(2)}, 1.0, wayOut ) );
 		}
 		#endif`);
@@ -116,6 +129,7 @@ import { hashes } from './files.js'; import { tidy } from './keep.js';
 	#ifndef FLAT_SHADED
 	sunOff = ( vec4( normalize( vNormal ), 0.0 ) * viewMatrix ).xyz;
 	#endif
+	#define sunPlaceBy( m ) ( m * vec4( sunAt + sunOff * directionalLightShadows[ 0 ].shadowNormalBias, 1.0 ) )
 	#define sunPlace( k ) ( directionalShadowMatrix[ k ] * vec4( sunAt + sunOff * directionalLightShadows[ k ].shadowNormalBias, 1.0 ) )
 #endif
 ${top}`);
@@ -177,6 +191,14 @@ const SKY = {
 // The day in key frames (hour, preset); in between, the light is blended from the two either side.
 const DAY = [[0, 'night'], [4.8, 'night'], [6.6, 'dawn'], [9, 'day'], [15.5, 'day'], [18.4, 'dusk'], [20, 'night'], [24, 'night']];
 const _ca = new THREE.Color(), _cb = new THREE.Color();
+// Where the sun (or the moon) stands at any hour: through the same places as in those, but always at the same pace, a quarter of a degree a
+// second. Going by the key frames it stood still for half the day and then swept over the sky in a minute or two.
+const ARC = [[6.6, 'dawn'], [9.5, 'day'], [18.4, 'dusk'], [24.2, 'night'], [30.6, 'dawn']].map(([h, k]) => [h, new THREE.Vector3(...TOD[k].dir).normalize()]);
+function sunAt(h, to) {
+  h = ((h % 24) + 24) % 24; if (h < ARC[0][0]) h += 24; let i = 0; while (i < ARC.length - 2 && ARC[i + 1][0] <= h) i++;
+  const [h0, a] = ARC[i], [h1, b] = ARC[i + 1], k = (h - h0) / (h1 - h0), w = a.angleTo(b), s = Math.sin(w);
+  return to.copy(a).multiplyScalar(Math.sin((1 - k) * w) / s).addScaledVector(b, Math.sin(k * w) / s).normalize();
+}
 function todAt(h) {
   h = ((h % 24) + 24) % 24;
   let i = 0; while (DAY[i + 1][0] <= h) i++;
@@ -382,10 +404,12 @@ class Game {
     this.scene.add(own); this.scene.add(own.target);
     // and a third the shadows of all that stands further off (sunshadow.js)
     const wide = new THREE.DirectionalLight('#fff', 0); wide.castShadow = true; this.scene.add(wide);
+    // and a fourth those of all that moves
+    const move = new THREE.DirectionalLight('#fff', 0); move.castShadow = true; this.scene.add(move);
 
     const Q = QUALITY[this.settings.quality] || QUALITY.balanced, head = new HeadStart(r, this.post, !!Q.post, this.scene, this.camera); pace.early = BAKING ? () => {} : () => head.ask(this.scene);
     const surf = Promise.all([loadSurfaces(import.meta.env.BASE_URL, this.settings.quality === 'performance'), loadPlants(import.meta.env.BASE_URL), loadDesert(import.meta.env.BASE_URL), loadSky(import.meta.env.BASE_URL)]); // the scanned surfaces, fetched while the island is built
-    await pace.fetching(Promise.all([coming, lodReady, men])); await Promise.all([lodReady, men]); this.world = new World(this.scene, this.rng); await this.world.build(pace); this.sunShadow = new SunShadow(r, sun, this.world, own, () => [this.player.model.root, this.ownRide, this.ownMate], wide);
+    await pace.fetching(Promise.all([coming, lodReady, men])); await Promise.all([lodReady, men]); this.world = new World(this.scene, this.rng); await this.world.build(pace); this.sunShadow = new SunShadow(r, sun, this.world, own, () => [this.player.model.root, this.ownRide, this.ownMate], wide, move);
     this.weather = new Weather(this.scene);
     this.physics = new Physics(this.world);
     pace.early(); await this.world.populate(this.physics, pace); pace.early(); if (this.save.seed !== ISLAND) this.rng = mulberry32(this.save.seed);
@@ -555,7 +579,7 @@ class Game {
   applyTod(t, wx) {
     const night = !!(this.tod && this.tod.night);
     this.tod = t; this.todFog = new THREE.Color(t.fog); this.wx = wx; this.wxFog = new THREE.Color(wx.fog || '#fff');
-    this.sunDir.set(...t.dir).normalize(); this.sun.color.set(t.sun); this.sun.intensity = t.si * wx.sun;
+    if (this.cycle) sunAt(this.clock(), this.sunDir); else this.sunDir.set(...t.dir).normalize(); this.sun.color.set(t.sun); this.sun.intensity = t.si * wx.sun;
     this.hemi.color.set(t.sky); (this.hemiCol || (this.hemiCol = new THREE.Color())).copy(this.hemi.color); this.hemi.groundColor.set(t.ground); this.hemi.intensity = this.hemiBase = t.hi * wx.hemi; this.world.skyUniforms.uCover.value = wx.cover;
     this.airSun = this.sun.color.clone(); this.airSky = this.hemi.color.clone(); this.airGround = this.hemi.groundColor.clone(); // (as they are above water: underwater.js tints them)
     const u = this.world.skyUniforms; u.sunDir.value.copy(this.sunDir); u.uMoon.value = 1 - smoothstep(0.3, 0.6, t.light ?? 1); // (it comes out as the light goes)
@@ -1036,7 +1060,7 @@ class Game {
   // Point the sun's shadow at a place (sunshadow.js), and the player's own at the player.
   shadows(focus) {
     const dir = this.sunDir, own = this.ownSun, pl = this.player;
-    if (this.world.sunless) this.sun.shadow.needsUpdate = false; else this.sunShadow.aim(focus, dir); // (nor is any shadow worked out that nobody can see)
+    if (this.world.sunless) this.sun.shadow.needsUpdate = false; else this.sunShadow.aim(focus, dir, this.real || 0); // (nor is any shadow worked out that nobody can see)
     own.target.position.copy(pl.pos); own.position.copy(pl.pos).addScaledVector(dir, 30);
     const mine = (o) => o.layers.set(OWN), craft = (o) => o.layers.set(CRAFT), back = (o) => o.layers.set(0), ride = pl.riding && pl.ride ? pl.ride.mesh.root : null;
     pl.model.root.traverse(mine);
@@ -1114,7 +1138,7 @@ class Game {
       if (this.coming.length) { const now = this.coming.filter((c) => c.t <= this.time); if (now.length) { this.coming = this.coming.filter((c) => c.t > this.time); for (const c of now) c.fn(); } }
       if ((this.clockT = (this.clockT || 0) - dt) <= 0) { this.clockT = 0.25; this.showClock(); }
       if (this.cycle) {
-        this.save.clock = (this.clock() + dt * 24 / (20 * 60)) % 24;
+        this.save.clock = (this.clock() + dt * 24 / (20 * 60)) % 24; this.world.skyUniforms.sunDir.value.copy(sunAt(this.save.clock, this.sunDir)); // (every frame: it never stands still, and never jumps)
       }
       const turning = !WX[this.settings.weather]; if (turning) this.turnWeather(dt);
       if ((this.cycle || turning) && (this.todT = (this.todT || 0) - dt) <= 0) {
