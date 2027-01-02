@@ -1056,9 +1056,10 @@ class Game {
     G.wide = Math.atan(pip ? t * 0.6 : t * Math.hypot(1, c.aspect)); c.getWorldDirection(G.dir); return G;
   }
   // How near the lens anything is drawn. Depth is kept far finer the further off that begins, and from high up what lies flat on the
-  // ground (slabs, painted lines) would flicker against it: so as far off as there is nothing in the way.
+  // ground (slabs, painted lines) would flicker against it: so as far off as there is nothing in the way. (Water is in the way too: just over
+  // the sea, going by the bed far below, the surface in front of the lens was cut off and the bottom showed along the foot of the picture.)
   clearance() {
-    const c = this.camera, p = c.position, W = this.world; let free = Math.min(4, p.y - W.heightAt(p.x, p.z)), k = 0.1; if (this.player.under || this.player.fp || this.state !== 'play') free = 0;
+    const c = this.camera, p = c.position, W = this.world; let free = Math.min(4, p.y - Math.max(W.heightAt(p.x, p.z), W.waterLevel(p.x, p.z, p.y))), k = 0.1; if (this.player.under || this.player.fp || this.state !== 'play') free = 0;
     if (free > 0.7) { for (const q of this.physics.query(p.x - 3, p.z - 3, p.x + 3, p.z + 3)) { if (!q.alive) continue; const x = q.type === 'cyl' ? Math.max(0, Math.hypot(p.x - q.x, p.z - q.z) - q.r) : Math.hypot(Math.max(q.minX - p.x, 0, p.x - q.maxX), Math.max(q.minZ - p.z, 0, p.z - q.maxZ)), y = Math.max(q.minY - p.y, 0, p.y - q.maxY), d = Math.hypot(x, y); if (d < free) { free = d; if (free < 0.7) break; } }
       const h = this.player.pos; free = Math.min(free, Math.max(0, Math.hypot(h.x - p.x, h.y + 1 - p.y, h.z - p.z) - (this.player.riding ? 5 : this.player.chute ? 2.4 : 1))); }
     if (free > 2.6) k = 0.8; else if (free > 1.4) k = 0.4; else if (free > 0.7) k = 0.2;

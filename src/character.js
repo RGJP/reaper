@@ -730,7 +730,7 @@ export class CharacterModel {
       const go = Math.min(1, sp / 1.5), tug = Math.sin(W * 2) * 0.035 * go;
       this.arm(1, _v.set(0.29, -0.13 + tug * 0.5, 0.12 + tug), 1, -0.3, 0.6, k); this.hand(1, null, k);
       this.arm(0, _v.set(-0.27, -0.1 + Math.abs(Math.cos(W)) * 0.03 * go, -0.14 + Math.cos(W) * 0.12 * go), -0.6, -0.1, 1, k); this.hand(0, null, k);
-    } else if (swim > 0.2) { this.swimArms(s, fade(swim < 1 ? 11 : 26), gun); if (gun) this.holdGun(dt, s, gun, inv, ka, { cock, toss, vault, look, breath, low }); } // (a pistol, under water or held up out of it)
+    } else if (swim > 0.2) { this.swimArms(s, fade(swim < 1 ? 11 : 26), gun); if (gun) this.holdGun(dt, s, gun, inv, ka, { cock, toss, vault, look, breath, low }); this.palms &= ~(this.on & 3); } // (a pistol, under water or held up out of it)
     else if (!use) {
       const sw = Math.min(1, sp / 4) * (low ? 0.25 : 1), c = Math.cos(W) * sw, item = s.weapon === 'item', bend = 0.25 + 1.0 * run;
       for (const i of [0, 1]) {
@@ -814,12 +814,15 @@ export class CharacterModel {
     for (const i of [0, 1]) {
       if (s.rim) { this.onWheel(i, s.rim, k); continue; } if (i && gun) continue;
       const o = i ? 1 : -1, w = Math.sin(c), idle = 1 - go;
-      _v.set(A[0], A[1], A[2]);
+      _v.set(A[0] + 0.075 * Math.max(0, 1 - A[0] / 0.35), A[1], A[2]); // (a little apart where they meet: the fingers are straight, and would cross)
       if (idle > 0.01) _v.lerp(_t1.set(0.4 + 0.12 * w, lerp(0.62, 0.3, t), lerp(-0.2, -0.36, t) + 0.05 * Math.cos(c)), idle);
       if (s.work > 0.01) _v.lerp(_t1.set(0.15 + 0.03 * Math.sin(c * 2.3 + i * 2), 0.42 + 0.04 * Math.sin(c * 1.7 + i), -0.5), s.work);
       _v.x *= o; this.arm(i, _v, o, lerp(-0.25, -0.7, t), lerp(0.25, 0.35, idle), k);
       // palms down in the glide, turned out to press, in to sweep
       _qh.setFromEuler(_ey.set(0, o * lerp(A[3], 0.2 + 0.35 * Math.cos(c), idle), 0)); this.ha[i].quaternion.slerp(_qh.multiply(REST_HAND[i]), k);
+      // and flat, the fingers straight and together: down in the glide, out and back against the water, in again under the chest; upright, sculling flat on it
+      if (s.work > 0.5) continue; const turn = A[3], pull = lim((1.1 - A[1]) / 0.5, 0, 1); _v.set(o * Math.sin(turn), -0.9 * pull, -Math.cos(turn));
+      if (idle > 0.01) _v.lerp(_t1.set(o * 0.35 * Math.cos(c), -t, t - 1), idle); this.openPalm(i, _v, 0.04, k);
     }
   }
   // Both arms of a man lying down with nothing in his hands: at rest on his forearms, or crawling (crawl.js).
