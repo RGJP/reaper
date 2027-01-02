@@ -675,6 +675,9 @@ export class Soldier extends Actor {
     } else if (g && away(g.x, g.y ?? this.pos.y, g.z)) { this.go = null; this.goal = null; this.cover = null; }
   }
 
+  // Dead for a while and never gone down, for whatever reason: laid out at once
+  lay() { const s = this.animState; s.fallPlan = null; s.deadT = 2; s.hauled = null; for (let i = 0; i < 14; i++) this.model.update(0.1, s); }
+
   updateBody(dt) {
     if (this.mode === 'off') return;
     const cam = this.game.camera.position, dx = this.pos.x - cam.x, dz = this.pos.z - cam.z;
@@ -686,7 +689,7 @@ export class Soldier extends Actor {
     } else if (this.deadT < 2 || this.deadT > this.corpseTime) {
       this.vel.set(0, 0, 0); this.updateModel(dt);
       const p = this.pos, W = this.game.world; if (this.deadT < 2 && !this.deck && !this.animState.riding && W.brim(p.x, p.z, p.y) > -1e8) { const y = this.game.physics.groundAt(p.x, p.z, p.y + 0.6, 0.1); if (p.y - y < 2.5) p.y = damp(p.y, y, y > p.y ? 16 : 9, dt); } // (thrown along the side of a crater: over its lip, or down into it)
-    } else this.deadT += dt;
+    } else { this.deadT += dt; if (!this.model.fall && !this.prisoner && !this.deck && !this.animState.riding) this.lay(); }
     if (this.deadT > this.corpseTime + 2) { this.mode = 'off'; this.model.root.visible = false; } else this.model.root.visible = dx * dx + dz * dz < 170 * 170;
   }
 

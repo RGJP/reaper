@@ -1270,7 +1270,8 @@ export class Campaign {
       if (b.mode === 'off') return;
       const dx = b.pos.x - cam.x, dz = b.pos.z - cam.z, d2 = dx * dx + dz * dz;
       const nap = b.deck ? 440 : SLEEP; // (out on the water a man is seen from further off)
-      if (d2 > nap * nap && !(b.alive && b.group.hot)) { if (b.model.root.visible) b.model.root.visible = false; if (b.icon) b.icon.visible = false; b.lag = 0; if (!b.alive) b.deadT += dt; return; }
+      if (d2 > nap * nap && !(b.alive ? b.group.hot : b.deadT < 2)) { // (killed from that far off, he falls first)
+        if (b.model.root.visible) b.model.root.visible = false; if (b.icon) b.icon.visible = false; b.lag = 0; if (!b.alive) b.deadT += dt; return; }
       b.lag = Math.min(0.2, (b.lag || 0) + dt);
       if (d2 > 110 * 110 && (this.n + i) % (dt < 0.02 ? 4 : 2)) return;
       // (on a phone those past 60 m move at half the rate, save down the sights and while getting in or out of something)

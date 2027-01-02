@@ -247,7 +247,7 @@ export class Actor {
     // well off and out of the picture (and too far to throw a shadow into it: main.js unseen), a man need not be posed; he
     // is caught up with in one go as he comes back into it
     if (this.nodded) { m.head.quaternion.copy(this.nodRest); this.nodded = false; }
-    if (this.unseen) this.stale = true; else {
+    if (this.unseen && this.alive) this.stale = true; else { // (a dying man falls whether or not anybody sees it: it is only done once, and he would be found dead on his feet)
       if (this.stale) { this.stale = false; this.poseT = 0; m.update(0.2, s); m.update(0.2, s); }
       // on a phone, limbs move at 60 a second close by; at half of it further off, at a third where he is twenty pixels tall or behind one's back, and in full through anything that magnifies: where he is stays smooth
       const c = this.game.camera.position, d2 = this.isPlayer ? 0 : (this.pos.x - c.x) ** 2 + (this.pos.z - c.z) ** 2, k = !PHONE || this.isPlayer || !this.alive || this.script && !this.bandit || this.grab || dt > 0.03 ? 1 : this.out ? 3 : d2 < 35 * 35 || this.game.player.ads || this.game.scope.active || this.game.camera.fov < 40 ? 1 : d2 < 90 * 90 ? 2 : 3;
