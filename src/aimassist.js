@@ -15,19 +15,19 @@ import { angleWrap, clamp, smoothstep } from './util.js';
 import { WEAPONS } from './weapons.js';
 
 const AA = {
-  radius: 2.0,             // metres round the chest where help starts...
-  minA: 0.035, maxA: 0.14, // ...as an angle: about 2° far off up to 8° close in
+  radius: 2.3,             // metres round the chest where help starts...
+  minA: 0.04, maxA: 0.165, // ...as an angle: about 2° far off up to 8° close in
   range: 130,              // metres
-  full: 0.6,               // full strength inside this share of the zone, fading to none at its edge
+  full: 0.65,              // full strength inside this share of the zone, fading to none at its edge
   keep: 1.15,              // the zone of whoever it is locked on to is this much wider
   rise: 1.25,              // and everyone's is, at the moment the sights come up
-  slow: 0.5,               // the look slows by up to this much over the target
-  pull: 0.5,               // up to this share of the player's own turning goes towards the target
-  track: 0.5,              // this share of his movement is followed
-  magnet: 0.7,             // the slight draw onto him while firing, a rate per second...
-  drag: 2,                 // ...and while the thumb is moving; none under a thumb that only rests there
+  slow: 0.58,              // the look slows by up to this much over the target
+  pull: 0.62,              // up to this share of the player's own turning goes towards the target
+  track: 0.62,             // this share of his movement is followed
+  magnet: 1.2,             // the slight draw onto him while firing, a rate per second...
+  drag: 3.2,               // ...and while the thumb is moving; none under a thumb that only rests there
   linger: 0.2,             // seconds both go on after the thumb is lifted
-  settle: 0.6,             // the settle closes this share of the gap...
+  settle: 0.72,            // the settle closes this share of the gap...
   settleT: 0.16,           // ...over this many seconds
   snapT: 0.08,             // the same over the shoulder, where the rifle is up at once
   settleCd: 0.45,          // seconds before raising the sights settles again
@@ -36,12 +36,12 @@ const AA = {
   free: 0.45,              // seconds he is left alone after that
   body: 0.22,              // metres either side of the middle of him that count as on him
   neck: 0.42,              // metres from the chest up to the head: anywhere between is left as the player has it
-  hip: 0.75,               // how much of it there is over the shoulder, with the rifle up...
-  near: 0.45,              // ...and before it is
+  hip: 0.82,               // how much of it there is over the shoulder, with the rifle up...
+  near: 0.5,               // ...and before it is
 };
 // Through a magnified scope everything moves several times faster on the screen, and the thumb turns the view
 // that much less: a tighter zone, further out, a softer draw, and a smaller turn counts as the thumb moving.
-const GLASS = { minA: 0.02, range: 250, magnet: 0.5, drag: 1.4, still: 0.0001, slow: 0.5, away: 0.015 };
+const GLASS = { minA: 0.0235, range: 250, magnet: 0.9, drag: 2.1, still: 0.0001, slow: 0.56, away: 0.015 };
 const _v = new THREE.Vector3(), _dir = new THREE.Vector3();
 
 export class AimAssist {
