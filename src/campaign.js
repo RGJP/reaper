@@ -14,9 +14,6 @@ import * as THREE from 'three';
 import { GRENADES, caseGeo } from './weapons.js';
 import { shatter } from './debris.js';
 import { Heat } from './heat.js';
-import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
-import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
-import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 const mulberry = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 import { HALF } from './world.js';
 import { Soldier, DIFFICULTY } from './soldier.js';
@@ -24,6 +21,7 @@ import { NavGrid } from './nav.js';
 import { Car } from './vehicle.js';
 import { makeC4, SET } from './gear.js';
 import { Charges, C4S } from './charges.js';
+import { ThrowArc } from './throwarc.js';
 import { buzz } from './haptics.js';
 import { Traffic } from './traffic.js';
 import { Prisoners } from './prisoners.js';
@@ -226,8 +224,7 @@ class Group {
   get state() { return this.hot ? 3 : this.searchUntil > 0 ? 2 : this.members.some((b) => b.alive && (b.state === 'suspect' || b.state === 'combat')) ? 1 : 0; }
 }
 
-const UPWARD = new THREE.Vector3(0, 1, 0), _splash = new THREE.Vector3(), _arcP = new THREE.Vector3(), _arcV = new THREE.Vector3(), _arcD = new THREE.Vector3(), _fwd = new THREE.Vector3(0, 0, 1);
-const ARC = 140; // dots in the coin's arc
+const _splash = new THREE.Vector3(), _arcP = new THREE.Vector3(), _arcV = new THREE.Vector3();
 const LURE = { range: 22 }; // how far a spent case landing is heard
 const FUSE = 9; // seconds from a charge being set to its going off
 
@@ -271,7 +268,7 @@ export class Campaign {
     this.traffic = new Traffic(game, this, () => this.squad(), save.seed || 1);
     this.fragGeo = new THREE.SphereGeometry(0.07, 8, 6); this.fragMat = dress(new THREE.MeshLambertMaterial({ color: '#3d4630' }), 'paint', { tile: 0.3 });
 
-    // a spent case to throw, and the dotted arc that shows where it would land
+    // a spent case to throw, and the arc that shows where it would land (throwarc.js)
     this.caseMat = new THREE.MeshStandardMaterial({ color: '#c79a45', metalness: 0.8, roughness: 0.32 });
     const glow = document.createElement('canvas'); glow.width = glow.height = 64;
     const gx = glow.getContext('2d'), gr = gx.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -279,23 +276,7 @@ export class Campaign {
     gx.fillStyle = gr; gx.fillRect(0, 0, 64, 64);
     const tex = new THREE.CanvasTexture(glow), shine = { map: tex, transparent: true, depthWrite: false, fog: false, toneMapped: false };
     this.glowMat = new THREE.SpriteMaterial(shine)
-    // a bright dot with a dark rim stands out against sky and ground alike
-    const dot = document.createElement('canvas'); dot.width = dot.height = 32;
-    const dx = dot.getContext('2d');
-    for (const [r, col] of [[15, 'rgba(20,14,4,0.85)'], [11, '#ffd257']]) { dx.fillStyle = col; dx.beginPath(); dx.arc(16, 16, r, 0, 7); dx.fill(); }
-    // the throw arc: one thin, crisp line of constant width on screen (a plain GL line is a single device
-    // pixel, too faint on a phone), over a soft dark edge so it reads against sky and sand alike
-    this.arcPts = new Float32Array((ARC + 1) * 3);
-    this.arcSeg = new LineSegmentsGeometry(); this.arcSeg.setPositions(new Float32Array(ARC * 6));
-    const lineMat = (color, linewidth, opacity) => { const m = new LineMaterial({ color, linewidth, transparent: true, opacity, depthWrite: false, depthTest: false }); m.fog = false; m.toneMapped = false; return m; };
-    this.arcMats = [lineMat('#14100a', 4, 0.35), lineMat('#ffd257', 2, 0.95)];
-    this.arc = new THREE.Group();
-    this.arcMats.forEach((m, k) => { const l = new LineSegments2(this.arcSeg, m); l.renderOrder = 5 + k * 0.1; l.frustumCulled = false; this.arc.add(l); });
-    this.ringGeo = new THREE.RingGeometry(0.26, 0.3, 64);
-    this.ringMat = new THREE.MeshBasicMaterial({ color: '#ffd257', transparent: true, opacity: 0.9, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false, depthTest: false, fog: false, toneMapped: false });
-    this.arcEnd = new THREE.Mesh(this.ringGeo, this.ringMat);
-    this.arcEnd.renderOrder = 5;
-    for (const o of [this.arc, this.arcEnd]) { o.frustumCulled = false; o.visible = false; game.scene.add(o); }
+    this.throwArc = new ThrowArc(game);
 
     const hud = document.getElementById('hud');
     this.panel = div('objective', hud); this.alertEl = div('alert', hud);
@@ -1091,28 +1072,11 @@ export class Campaign {
   }
   showArc() {
     const g = this.g, pl = g.player, held = pl.held();
-    const on = this.arc.visible = (pl.fragAim || pl.coinAim && !!held && (held.kind === 'coin' || held.kind === 'throw')) && pl.alive && pl.mode === 'ground' && !pl.riding && !pl.vault && !pl.finisher && !g.recon.drone.on;
-    this.arcEnd.visible = false;
-    if (!on) return;
-    for (const m of this.arcMats) m.resolution.set(innerWidth, innerHeight); // line widths in CSS pixels
-    const pts = this.arcPts, p = _arcP, v = _arcV, dt = 0.03, c4 = !pl.fragAim && held.id === 'c4', mark = (hit) => { this.arcEnd.visible = true; this.arcEnd.position.copy(hit.point).addScaledVector(hit.normal, 0.04); this.arcEnd.quaternion.setFromUnitVectors(_fwd, hit.normal); this.arcEnd.scale.setScalar(Math.max(c4 ? 0.6 : 1, hit.point.distanceTo(g.camera.position) / 20)); };
-    if (c4) { const h = this.c4.near(pl); if (h) { this.arc.visible = false; mark(h); return; } this.c4.start(pl, p, v); } else this.throwStart(pl, p, v); // (C4 within reach goes right where he looks: the ring alone)
-    let n = 0;
-    while (n < ARC) {
-      v.y -= 16 * dt;
-      const sp = v.length(), hit = (c4 ? this.c4.cast(p, _arcD.copy(v).divideScalar(sp), sp * dt + 0.05) : g.physics.raycast(p, _d.copy(v).divideScalar(sp), sp * dt + 0.05, slim));
-      if (hit) {
-        mark(hit);
-        pts[n * 3] = hit.point.x; pts[n * 3 + 1] = hit.point.y; pts[n * 3 + 2] = hit.point.z; n++; // the line runs right into the ring
-        break;
-      }
-      p.addScaledVector(v, dt); pts[n * 3] = p.x; pts[n * 3 + 1] = p.y; pts[n * 3 + 2] = p.z; n++;
-      if (!c4) { const lv = g.world.waterLevel(p.x, p.z, p.y); if (p.y < lv) { mark({ point: _splash.set(p.x, lv, p.z), normal: UPWARD }); break; } } // (into the water: it goes no further)
-    }
-    // one segment between each pair of points, leaving out the first two right at the hand
-    const buf = this.arcSeg.attributes.instanceStart.data, a = buf.array; let k = 0;
-    for (let j = 2; j < n - 1; j++) for (let e = 0; e < 6; e++) a[k++] = pts[(j + (e >= 3 ? 1 : 0)) * 3 + (e % 3)];
-    buf.needsUpdate = true; this.arcSeg.instanceCount = Math.max(0, n - 3);
+    const on = (pl.fragAim || pl.coinAim && !!held && (held.kind === 'coin' || held.kind === 'throw')) && pl.alive && pl.mode === 'ground' && !pl.riding && !pl.vault && !pl.finisher && !g.recon.drone.on;
+    const A = this.throwArc; if (!on) { A.hide(); return; }
+    const c4 = !pl.fragAim && held.id === 'c4', p = _arcP, v = _arcV;
+    if (c4) { const h = this.c4.near(pl); if (h) { A.hide(); A.mark(h.point, h.normal); return; } this.c4.start(pl, p, v); } else this.throwStart(pl, p, v); // (C4 within reach goes right where he looks: the target alone)
+    A.show(p, v, c4 ? (o, d, far) => this.c4.cast(o, d, far) : (o, d, far) => g.physics.raycast(o, d, far, slim), !c4);
   }
   // is there a clear line from this point (a grenade) to the player's body or eyes? The same test a blast
   // makes before it hurts him (see explode)

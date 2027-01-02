@@ -62,7 +62,7 @@ const MANUAL = [
     ['aim it at the white dot or over its sights. The range is allowed for', 'Aim button', 'RMB'],
     ['push a fresh round into it. You bring ten, and supply crates hold more', 'Round arrow', 'R'],
     ['knock down whoever stands close behind you with its backblast. The whole base hears it'],
-    ['throw a frag grenade', 'Its slot, hold FIRE', 'F'],
+    ['throw a frag grenade. The white line is its way, and it lands on the orange dot. A broken ring: the spot is out of your sight, behind a wall or a rise', 'Its slot, hold FIRE', 'F'],
     ['hide behind a smoke grenade: a thick cloud for most of a minute, that nobody sees through', 'Its slot, hold FIRE', '7'],
     ['blind a room with a flashbang. It never blinds you, and does nothing through a wall', 'Its slot, hold FIRE', '8'],
     ['stick C4 to anything: a wall, a tree, a passing truck, a man', 'PLANT', '9 then LMB'],
