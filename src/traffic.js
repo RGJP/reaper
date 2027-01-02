@@ -193,6 +193,7 @@ export class Traffic {
     const out = [], near = (p) => Math.abs(p.x - v.pos.x) < far && Math.abs(p.z - v.pos.z) < far;
     for (const o of this.list) if (o !== v && o.state !== 'wreck' && o.state !== 'gone' && near(o.pos)) out.push({ o, b: this.box(o) });
     for (const c of this.c.vehicles || []) if (c.car && !c.dead && near(c.pos)) out.push({ o: null, car: c, b: { x: c.pos.x, z: c.pos.z, yaw: c.yaw, l: 2.7, w: 1.2 } });
+    const X = this.g.extract; if (X && X.on && X.pos.y - X.P.y < 8 && near(X.pos)) out.push({ o: null, b: { x: X.pos.x + Math.sin(X.yaw) * 1.8, z: X.pos.z + Math.cos(X.yaw) * 1.8, yaw: X.yaw, l: 3.6, w: 1.3 } }); // (the helicopter down on the road for a prisoner, tail and all: extract.js)
     return out;
   }
   // the ground it is about to cover

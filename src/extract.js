@@ -23,6 +23,7 @@ const CALLS = [(q) => `Bandit 3, Reaper 1. One prisoner ready for extraction, gr
 const BACKS = ['Reaper 1, Bandit 3. Good copy. Thirty seconds out. Keep the spot clear. Out.', 'Bandit 3 copies. We\'re thirty seconds from you. Out.', 'Reaper 1, Bandit 3. Copy the grid. Thirty seconds. Leave him where he is. Out.'];
 const ABOARD = ['Prisoner\'s aboard. We\'re lifting.', 'We have him. Lifting off.', 'He\'s strapped in. Bandit 3 is out of here.'];
 const HOT = ['Bandit 3 copies. Sounds lively down there. Thirty seconds, keep their heads down. Out.', 'Reaper 1, Bandit 3. We can hear it from here. We\'re coming anyway, thirty seconds. Cover us. Out.'];
+const OFFS = ['Reaper 1, Bandit 3. The ground\'s gone from under that spot. We\'re breaking off. Out.', 'Bandit 3 is breaking off. Nothing left there to set down on. Out.'], GOES = ['It\'s giving way under us! Lifting, now!', 'It\'s all coming down! We\'re off!']; // (the ship sunk, or the roof blown away)
 const FOOT = ['Reaper 1, Bandit 3. We can\'t carry him out of there. Leave him, I\'m sending men on foot. Out.', 'Bandit 3 copies. No way to lift him from there. A team on foot will collect him. Out.']; // (up a ladder, or under the sea)
 
 // t: seconds. hips x y z, turned x y z; chest x y z; head up and down, to the left. The crewman off the bench (and, run backwards, on to it)
@@ -162,24 +163,32 @@ export class Extraction {
   // stairs, until there is somewhere flat enough with nothing under its blades and open sky over it. So there is always a way from there to him.
   *search(b) {
     const g = this.g, P = g.physics, W = g.world, r = b.model.root, yaw = r.rotation.y, slid = b.animState.down && b.animState.down.slid, hx = -Math.sin(yaw), hz = -Math.cos(yaw), rx = r.position.x - (slid ? hx * 0.4 : 0), rz = r.position.z - (slid ? hz * 0.4 : 0), by = b.pos.y; let Q = null;
-    const spot = (d) => { const x = rx + hx * d, z = rz + hz * d, y = P.groundAt(x, z, by + 0.6, 0.2); return Math.abs(y - by) < 0.6 && !P.blockedAt(x, z, y, 0.3) ? V3(x, y, z) : null; }; Q = spot(1.45) || spot(1.2) || V3(rx + hx * 1.2, by, rz + hz * 1.2);
+    const past = (x, z, px, pz, y, short = 0) => { const l = Math.hypot(x - px, z - pz), m = Math.ceil(l / 0.15); for (let i = 1; i <= m; i++) if (l * (1 - i / m) >= short && P.blockedAt(px + (x - px) * i / m, pz + (z - pz) * i / m, y, 0.08, true)) return false; return true; };
+    const beside = (x, z, y) => { const u = clamp((x - rx) * hx + (z - rz) * hz, 0, 0.8); return past(x, z, rx + hx * u, rz + hz * u, y); }; // (no wall and no crate between him and there)
+    const spot = (d) => { const x = rx + hx * d, z = rz + hz * d, y = P.groundAt(x, z, by + 0.6, 0.2); return Math.abs(y - by) < 0.6 && !P.blockedAt(x, z, y, 0.3) && beside(x, z, y) ? V3(x, y, z) : null; }; Q = spot(1.45) || spot(1.2) || spot(1.05); const tight = !Q; Q = Q || V3(rx + hx * 1.05, by, rz + hz * 1.05);
     const over = (x, z) => { const u = clamp((x - rx) * hx + (z - rz) * hz, 0, 0.8); return Math.hypot(x - rx - hx * u, z - rz - hz * u) < 0.6; }; // (not over the man himself)
     const free = (x, z, y0) => { const y = P.groundAt(x, z, y0 + 0.55, 0.2); return y < y0 - 0.75 || P.blockedAt(x, z, y, 0.34, true) || W.waterLevel(x, z, y) - y > 0.7 ? null : y; };
     const key = (i, k, y) => i * 4096 + k + Math.round(y / 1.6) * 67108864, seen = new Map(), open = [], tried = new Map(), found = []; // (a heap, the nearest on top)
     const push = (n) => { let i = open.push(n) - 1; while (i) { const q = (i - 1) >> 1; if (open[q].d <= n.d) break; open[i] = open[q]; i = q; } open[i] = n; };
     const pop = () => { const top = open[0], n = open.pop(); if (open.length) { let i = 0; for (;;) { let c = i * 2 + 1; if (c >= open.length) break; if (c + 1 < open.length && open[c + 1].d < open[c].d) c++; if (open[c].d >= n.d) break; open[i] = open[c]; i = c; } open[i] = n; } return top; };
     const at = (i, k) => [Q.x + i * CELL, Q.z + k * CELL]; push({ i: 0, k: 0, x: Q.x, z: Q.z, y: Q.y, d: 0, from: null });
-    if (P.blockedAt(Q.x, Q.z, Q.y, 0.34, true)) for (let i = -4; i <= 4; i++) for (let k = -4; k <= 4; k++) { const [x, z] = at(i, k), y = free(x, z, by + 0.1); if (y !== null && Math.abs(y - by) < 0.5 && !over(x, z) && g.mate.walk(x, y, z, x, z)) push({ i, k, x, z, y, d: 1 + Math.hypot(i, k) * CELL, from: null }); } // (his head against a wall: from beside him)
+    if (tight || P.blockedAt(Q.x, Q.z, Q.y, 0.34, true)) { // (his head against a wall: from beside him, on his own side of it)
+      const q = open.pop(); for (const sure of [2, 1, 0]) for (let i = -4; i <= 4 && (sure === 2 || !(open.sure > sure)); i++) for (let k = -4; k <= 4; k++) { const [x, z] = at(i, k), y = free(x, z, by + 0.1); if (y === null || Math.abs(y - by) > 0.5 || over(x, z) || !g.mate.walk(x, y, z, x, z) || sure && !beside(x, z, y) || sure > 1 && !past(Q.x, Q.z, x, z, y, 0.35)) continue; open.sure = sure; push({ i, k, x, z, y, d: 1 + Math.hypot(i, k) * CELL, from: null }); }
+      if (!open.length) push(q);
+    }
     let n = 0, out = !W.below(b.pos);
     while (open.length) {
       const c = pop(), id = key(c.i, c.k, c.y); if (seen.has(id)) continue; seen.set(id, 1); if (c.d > WALK || found.length && c.d > found[0].walk + MORE) break; if (++n % 24 === 0) yield; if (!out && !(out = !W.below(c)) && n > 5000) break; // (no way up out of there)
       const away = Math.hypot(c.x - rx, c.z - rz); if (away > NEAR) { const T = Math.round(c.x / 1.8) + ',' + Math.round(c.z / 1.8) + ',' + Math.round(c.y / 3); if (!tried.has(T)) { tried.set(T, 1); const q = this.land(c, rx, rz); if (q) { q.walk = c.d; q.d = away; found.push(q); } yield; } }
       for (let a = -1; a <= 1; a++) for (let e = -1; e <= 1; e++) { if (!a && !e) continue; const i = c.i + a, k = c.k + e, [x, z] = at(i, k); if (over(x, z)) continue; if (seen.has(key(i, k, c.y))) continue; const y = free(x, z, c.y); if (y === null || a && e && (free(c.x + a * CELL, c.z, c.y) === null || free(c.x, c.z + e * CELL, c.y) === null)) continue; push({ i, k, x, z, y, d: c.d + Math.hypot(a, e) * CELL + Math.abs(y - c.y) * 0.5, from: c }); }
     }
-    let best = null; for (const q of found) { const near = Math.max(0, 9 - Math.hypot(q.x - g.player.pos.x, q.z - g.player.pos.z)); for (const side of [1, -1]) { const k = this.cost(q, side) + q.walk * 0.5 + near * 2 + q.slope * 12; if (!best || k < best.k) best = { ...q, side, k }; } yield; } if (!best) return null;
-    // the way there, from his bench: only the corners of it
-    const all = []; for (let c = best.cell; c; c = c.from) if (Math.hypot(c.x - best.x, c.z - best.z) > 2.7) all.push(c); all.push({ x: Q.x, y: Q.y, z: Q.z }); best.stand = this.point(best, STAND); best.door = this.point(best, DOOR);
+    const picks = []; for (const q of found) { const near = Math.max(0, 9 - Math.hypot(q.x - g.player.pos.x, q.z - g.player.pos.z)); for (const side of [1, -1]) picks.push({ ...q, side, k: this.cost(q, side) + q.walk * 0.5 + near * 2 + q.slope * 12 }); yield; } if (!picks.length) return null; picks.sort((p, q) => p.k - q.k);
     const line = (p, q) => { const l = Math.hypot(q.x - p.x, q.z - p.z), m = Math.ceil(l / 0.4); let y = p.y; for (let i = 1; i <= m; i++) { const x = p.x + (q.x - p.x) * i / m, z = p.z + (q.z - p.z) * i / m; y = free(x, z, y); if (y === null || over(x, z)) return false; } return Math.abs(y - q.y) < 0.6; };
+    // the way there, from his bench: only the corners of it. The best of them from whose bench and to whose seat he can walk, with no rail in between
+    let best = null, all = null, most = -1; for (const q of picks.slice(0, 24)) {
+      const A = []; for (let c = q.cell; c; c = c.from) if (Math.hypot(c.x - q.x, c.z - q.z) > 2.7) A.push(c); A.push({ x: Q.x, y: Q.y, z: Q.z }); q.stand = this.point(q, STAND); q.door = this.point(q, DOOR);
+      let t = Math.min(A.length - 1, 40); while (t >= 0 && !line(q.stand, A[t])) t--; const n = (t >= 0 ? 2 : 0) + (line(A[Math.max(0, t)], q.door) ? 1 : 0); if (n > most) { most = n; best = q; all = A; } if (n === 3) break; yield;
+    }
     const way = []; let p = best.stand, i = 0; while (i < all.length) { let j = i; for (let t = Math.min(all.length - 1, i + 40); t > i; t -= t - i > 8 ? 4 : 1) if (line(p, all[t])) { j = t; break; } p = V3(all[j].x, all[j].y, all[j].z); way.push(p); i = j + 1; if (way.length % 4 === 0) yield; } best.way = way;
     yield; this.profile(best); return best;
   }
@@ -235,12 +244,18 @@ export class Extraction {
   update(dt) {
     if (this.ask) this.think(dt); if (!this.on) return; const b = this.b, c = this.crew; this.t += dt;
     if (b && b.alive) { b.claimed = false; if (this.load) { c.man = null; c.carry = false; this.load = null; } this.b = null; } // (his post was manned again while he was being fetched)
+    if (this.phase !== 'up' && this.g.physics.groundAt(this.P.x, this.P.z, this.P.y + 0.6, 1) < this.P.y - 1.5) this.flee();
     if (!this.b) { // nobody to fetch any more: it turns away, or he goes back to his bench with empty hands
       if (this.phase === 'in' || this.phase === 'down') { this.phase = 'up'; this.leave = 0; }
-      else if (['out', 'go', 'lift', 'back', 'load'].includes(this.phase)) { this.phase = 'mount'; c.v = 0; c.how = 'run'; const d = this.P.stand.clone(); d.yaw = this.yaw + Math.PI / 2; this.path = [d]; }
+      else if (['out', 'go', 'lift', 'back', 'load'].includes(this.phase)) { const d = this.P.stand.clone(); d.yaw = this.yaw + Math.PI / 2; this.path = this.phase === 'back' ? [...this.path.slice(0, -1), d] : this.phase === 'go' ? this.home(d, this.path.length) : this.phase === 'lift' ? this.home(d, 1) : [d]; this.phase = 'mount'; c.v = 0; c.how = 'run'; }
     }
     if (this.phase === 'in' || this.phase === 'down') this.arrive(dt); else if (this.phase === 'up') this.depart(dt); else this.pos.y = this.P.y;
     this.place(dt); if (!this.on) return; this.men(dt); this.noise(dt);
+  }
+  // What it was to set down on, or stands on, is gone: away at once, with the man if they have hold of him
+  flee() {
+    const b = this.b, L = this.load, c = this.crew, air = this.phase === 'in' || this.phase === 'down'; this.say(CREW, pick(air ? OFFS : GOES), air ? 3.2 : 2.2); this.unpark(); c.man = null; c.carry = false; c.set('sit'); c.sit.t = -3.6; c.sit.age = 0;
+    if (L) L.how = 'seat'; else if (b) { b.claimed = false; this.b = null; } this.phase = 'up'; this.leave = 0; if (!air) this.v = 0;
   }
   arrive(dt) {
     const q = this.P, g = this.g, pl = g.player, was = this.v, yaw = this.yaw;
@@ -282,15 +297,17 @@ export class Extraction {
       case 'in': case 'down': case 'up': if (c.how !== 'sit') { c.set('sit'); c.sit.age = 0; } c.sit.w += dt; c.sit.age += dt; if (this.phase === 'up' && c.sit.t > -3.5) { c.sit.t += dt; if (c.sit.t > -0.64) { c.sit.t = -3.6; c.sit.age = 0; } } seat(); c.pose(dt, _c, _q2); break;
       case 'out': bench(ease(0.1, 0.68, t)); c.pose(dt, _c); if (c.t >= OFF_T) { this.phase = 'go'; this.path = q.way.map((w) => w.clone()); const r = b.model.root; this.path[this.path.length - 1].yaw = r.rotation.y + Math.PI; _a.set(-Math.cos(r.rotation.y + Math.PI), 0, Math.sin(r.rotation.y + Math.PI)).multiplyScalar(0.18); this.path[this.path.length - 1].add(_a); this.shout(); } break;
       case 'go': if (c.run(dt, this.path, 5.4)) { this.phase = 'lift'; c.face = b.model.root.rotation.y + Math.PI; this.from = c.pos.clone(); this.take(b); c.man = this.load; c.set('lift'); } break;
-      case 'lift': { const r = this.load.pos, k = ease(0.95, 1.8, t), fx = -Math.sin(c.face), fz = -Math.cos(c.face), gap = (r.x - this.from.x) * fx + (r.z - this.from.z) * fz, s = Math.max(0, gap - 0.62) * k; _c.set(this.from.x + fx * s, 0, this.from.z + fz * s); _c.y = g.physics.groundAt(_c.x, _c.z, this.from.y + 0.5, 0.2); c.pose(dt, _c); if (t < 0.5 && c.t >= 0.5 || t < 1.9 && c.t >= 1.9) g.audio.cloth(); if (c.t >= LIFT_T) { this.phase = 'back'; c.carry = true; c.v = 0; this.load.how = 'carry'; const d = q.door.clone(); d.yaw = this.yaw - Math.PI / 2; this.path = [d]; } break; }
+      case 'lift': { const r = this.load.pos, k = ease(0.95, 1.8, t), fx = -Math.sin(c.face), fz = -Math.cos(c.face), gap = (r.x - this.from.x) * fx + (r.z - this.from.z) * fz, s = Math.max(0, gap - 0.62) * k; _c.set(this.from.x + fx * s, 0, this.from.z + fz * s); _c.y = g.physics.groundAt(_c.x, _c.z, this.from.y + 0.5, 0.2); c.pose(dt, _c); if (t < 0.5 && c.t >= 0.5 || t < 1.9 && c.t >= 1.9) g.audio.cloth(); if (c.t >= LIFT_T) { this.phase = 'back'; c.carry = true; c.v = 0; this.load.how = 'carry'; const d = q.door.clone(); d.yaw = this.yaw - Math.PI / 2; this.path = this.home(d, 1); } break; }
       case 'back': if (c.run(dt, this.path, 4.1)) { this.phase = 'load'; c.face = this.yaw - Math.PI / 2; c.carry = false; c.set('load'); c.age = 0.1; this.load.how = 'load'; this.load.t = 0; } break;
       case 'load': c.pose(dt, c.pos); if (t < 1 && c.t >= 1) { g.audio.cloth(); g.audio.gear(); } if (c.t >= LOAD_T) { this.phase = 'mount'; c.man = null; c.v = 0; const d = q.stand.clone(); d.yaw = this.yaw + Math.PI / 2; this.path = [d]; } break;
-      case 'mount': if (c.how !== 'mount') { if (c.run(dt, this.path, 2.6) && Math.abs(wrap(c.face - this.yaw - Math.PI / 2)) < 0.25) c.set('mount'); else if (!c.vel.lengthSq()) { c.face += wrap(this.yaw + Math.PI / 2 - c.face) * (1 - Math.exp(-9 * dt)); c.yaw = c.bodyYaw = c.face; c.seen(); c.updateModel(dt); } break; }
+      case 'mount': if (c.how !== 'mount') { if (c.run(dt, this.path, this.path.length > 1 ? 5.4 : 2.6) && Math.abs(wrap(c.face - this.yaw - Math.PI / 2)) < 0.25) c.set('mount'); else if (!c.vel.lengthSq()) { c.face += wrap(this.yaw + Math.PI / 2 - c.face) * (1 - Math.exp(-9 * dt)); c.yaw = c.bodyYaw = c.face; c.seen(); c.updateModel(dt); } break; }
         bench(1 - ease(0.27, 0.85, t)); c.pose(dt, _c); if (c.t >= OFF_T) { this.phase = 'ready'; c.set('sit'); c.sit.age = 0; c.sit.t = -2.75; } break;
       case 'ready': c.sit.t += dt; c.sit.age += dt; c.sit.w += dt; seat(); c.pose(dt, _c, _q2); if (c.sit.t > -1.3) { this.phase = 'up'; this.leave = 0; this.v = 0; this.unpark(); if (this.load) this.say(CREW, pick(ABOARD), 2.8); } break;
     }
     if (this.load) this.load.update(dt, this.ship);
   }
+  // the way he came, back again to the machine: round the same corners. left: how many of them he had not come to yet
+  home(end, left) { const w = this.P.way; return [...w.slice(0, Math.max(0, w.length - left)).reverse().map((v) => v.clone()), end]; }
   shout() { const d = this.g.camera.position.distanceTo(this.crew.pos); if (d < 60) this.g.hud.friend(CREW, pick(['I\'ve got him! Cover me!', 'Coming for him!', 'Cover me, I\'ll get him!']), 1.8, 1); }
   // he is the crewman's from here on: nobody else moves him (soldier.js, campaign.js: a man who is `off`)
   take(b) {

@@ -78,7 +78,7 @@ export class Loot {
     gi.gone = true;
     const i = this.items.indexOf(gi);
     if (i >= 0) this.items.splice(i, 1);
-    gi.holder.removeFromParent();
+    gi.holder.removeFromParent(); if (gi.spot) { gi.spot.gi = null; gi.spot.at = this.g.time; } // (taken, or gone down with the ship: another is put there in time)
   }
 
   rollFloorItem(rng) {
@@ -219,7 +219,6 @@ export class Loot {
         if (player.grenades >= GRENADES) continue; player.grenades = Math.min(GRENADES, player.grenades + gi.item.amount);
       }
       this.g.audio.pickup();
-      if (gi.spot) { gi.spot.gi = null; gi.spot.at = this.g.time; }
       this.remove(gi);
     }
   }
@@ -229,7 +228,7 @@ export class Loot {
     // enough to draw, and keep the others out of the scene altogether.
     this.lag = (this.lag || 0) + dt;
     if (this.tick++ % 12 === 0) {
-      const me = this.g.player; if (this.c4Spots && me) for (const s of this.c4Spots) if (!s.gi && this.g.time - s.at > 60 && Math.hypot(s.x - me.pos.x, s.z - me.pos.z) > 45) this.putC4(s);
+      const me = this.g.player, S = this.g.world.ship, sunk = S && S.down ? S.poi : null; if (this.c4Spots && me) for (const s of this.c4Spots) if (!s.gi && s.poi !== sunk && this.g.time - s.at > 60 && Math.hypot(s.x - me.pos.x, s.z - me.pos.z) > 45) this.putC4(s);
       const scene = this.g.scene;
       const near = (p, r) => { const dx = p.x - viewPos.x, dz = p.z - viewPos.z; return dx * dx + dz * dz < r * r; };
       const show = (obj, on) => { if (on) { if (!obj.parent) scene.add(obj); } else if (obj.parent) scene.remove(obj); };
