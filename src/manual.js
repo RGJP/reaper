@@ -24,7 +24,7 @@ const MANUAL = [
     ['leave a body in the dark: a guard has to come much closer to notice it there'],
     ['cut the power of a whole base at its generator: no lights, and no alarm, until they switch it back on', 'Hold USE', 'Hold E'],
     ['shoot the generator to pieces, so nobody can switch it back on'],
-    ['shoot the alarm post, the mast with the red light: no siren, no reinforcements'],
+    ['silence a base’s alarm post, the mast with the red light: no siren, no reinforcements. Shoot its head, or walk up to the mast and cut its cable without a sound', 'Hold USE', 'Hold E'],
     ['slip in through the gap in a base’s wall. The briefing says which side it is on', 'OBJECTIVES', 'J'],
     ['use the rain: guards hear and see less in it'],
     ['shake off the men hunting you: get out of sight and keep moving, or dive a few metres down'],
