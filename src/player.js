@@ -596,7 +596,7 @@ export class Player extends Actor {
     if (this.prone || this.vault || this.climb || this.riding) return null;
     let best = null, bd = 1.9;
     for (const b of this.game.campaign.bodies) {
-      if (b.mode !== 'dead' || (b.prisoner ? b.called || b.deadT < 2 : b.deadT > b.corpseTime) || Math.abs(b.pos.y - this.pos.y) > 1.2) continue;
+      if (b.mode !== 'dead' || (b.prisoner ? b.claimed || b.deadT < 2 : b.deadT > b.corpseTime) || Math.abs(b.pos.y - this.pos.y) > 1.2) continue;
       const d = Math.hypot(b.pos.x - this.pos.x, b.pos.z - this.pos.z);
       if (d < bd && this.game.loot.reachable(this, b.pos, 0.4)) { bd = d; best = b; } // (not through a wall)
     }
@@ -1443,7 +1443,7 @@ export class Player extends Actor {
       g.hud.toast(b ? 'He has to be unaware, taken from behind' : 'No enemy within reach');
     }
     if (this.drag) { // both hands on him: no shooting
-      g.hud.prompt(!this.drag.b.prisoner ? '<b>G</b> Let go of the body' : g.extract.on ? '<b>G</b> Let go of him' : '<b>Middle mouse</b> Extract \u00b7 <b>G</b> Let go of him');
+      g.hud.prompt(!this.drag.b.prisoner ? '<b>G</b> Let go of the body' : g.extract.busy ? '<b>G</b> Let go of him' : '<b>Middle mouse</b> Extract \u00b7 <b>G</b> Let go of him');
       if (input.mPressed.l) this.dropBody();
       return;
     }
@@ -1510,7 +1510,7 @@ export class Player extends Actor {
     if (this.adsT > 0.4) { g.hud.prompt(null); g.loot.autoPickup(this); return; } // E leans while aiming
     if (g.campaign.interact(this, crawl, input)) { g.loot.autoPickup(this); return; }
     const near = g.loot.findInteract(this);
-    const lies = this.corpseNear(), tied = !lies || !lies.prisoner ? '' : g.extract.on ? '<b>G</b> Drag' : '<b>Middle mouse</b> Extract \u00b7 <b>G</b> Drag';
+    const lies = this.corpseNear(), tied = !lies || !lies.prisoner ? '' : g.extract.busy ? '<b>G</b> Drag' : '<b>Middle mouse</b> Extract \u00b7 <b>G</b> Drag';
     if (!near && lies) { g.hud.prompt(tied || '<b>G</b> Drag body'); this.interactT = 0; g.loot.autoPickup(this); return; }
     if (near) {
       if (near.type === 'item') {

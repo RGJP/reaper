@@ -9,6 +9,7 @@ import { CharacterModel } from './character.js';
 import { CREW_STATE, PILOT, benchMesh, wash } from './heli.js';
 import { Jump, along, ease, pilotLook } from './jump.js';
 import { LOOKS } from './bandit.js';
+import { bearing } from './mate.js';
 import { bound, pick } from './arrest.js';
 import { gridOf } from './airsupport.js';
 import { buzz } from './haptics.js';
@@ -16,12 +17,13 @@ import { clamp, damp } from './util.js';
 
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), lerp = (a, b, k) => a + (b - a) * k, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const INBOUND = 30, FAST = 62, BRAKE = 4.5, STEP = 10, FAR = 2400; // seconds from the call until it is down; m/s; m/s2; metres from one height of its way to the next; and how long that way is at the most
-const NEAR = 7.5, WIDE = 32, ROTOR = 4.9, CLEAR = 4.4, HEARD = 50; // metres from the man it lands at least and at most; what its blades need; how near to the spot the operator may stand; how far off it brings guards to look
+const NEAR = 7.5, WALK = 170, CELL = 0.6, MORE = 9, THINK = 2.5, ROTOR = 4.9, CLEAR = 4.4, HEARD = 50; // metres from the man it lands at least; how far he may have to be carried; the squares the way to him is looked for in; how much further than the nearest spot is still looked at; ms of a picture spent looking; what its blades need; how near to the spot the operator may stand; how far off it brings guards to look
 const ME = 'REAPER 1', CREW = 'BANDIT 3';
 const CALLS = [(q) => `Bandit 3, Reaper 1. One prisoner ready for extraction, grid ${q}. Over.`, (q) => `Bandit 3, Reaper 1. Request extraction, one prisoner, grid ${q}. Over.`, (q) => `Bandit 3, Reaper 1. One to lift out, hands tied, grid ${q}. Over.`];
 const BACKS = ['Reaper 1, Bandit 3. Good copy. Thirty seconds out. Keep the spot clear. Out.', 'Bandit 3 copies. We\'re thirty seconds from you. Out.', 'Reaper 1, Bandit 3. Copy the grid. Thirty seconds. Leave him where he is. Out.'];
 const ABOARD = ['Prisoner\'s aboard. We\'re lifting.', 'We have him. Lifting off.', 'He\'s strapped in. Bandit 3 is out of here.'];
-const NO = { room: 'Negative, no room to land there. Move him into the open and call again. Out.', below: 'Negative, we can\'t get to him down there. Bring him up into the open. Out.', hot: 'Negative, it\'s too hot down there. Call again when it\'s quiet. Out.' };
+const HOT = ['Bandit 3 copies. Sounds lively down there. Thirty seconds, keep their heads down. Out.', 'Reaper 1, Bandit 3. We can hear it from here. We\'re coming anyway, thirty seconds. Cover us. Out.'];
+const FOOT = ['Reaper 1, Bandit 3. We can\'t carry him out of there. Leave him, I\'m sending men on foot. Out.', 'Bandit 3 copies. No way to lift him from there. A team on foot will collect him. Out.']; // (up a ladder, or under the sea)
 
 // t: seconds. hips x y z, turned x y z; chest x y z; head up and down, to the left. The crewman off the bench (and, run backwards, on to it)
 const OFF = [[0, 0, 0.43, 0.06, 0, 0, 0, -0.1, 0, 0, -0.3, 0.1], [0.28, 0, 0.46, -0.02, -0.12, 0, 0, -0.42, 0, 0, -0.45, 0], [0.62, 0, 0.72, 0, -0.16, 0, 0, -0.42, 0, 0, -0.25, 0], [0.95, 0, 0.9, 0, -0.08, 0, 0, -0.2, 0, 0, -0.05, 0]], OFF_T = 0.95;
@@ -143,36 +145,64 @@ export class Extraction {
   at(x, y, z, out) { this.m.root.updateMatrixWorld(true); return this.m.body.localToWorld(out.set(x, y - 1.8, z)); }
 
   // ---- asked for ----
+  get busy() { return this.on || !!this.ask; }
   call(b) {
-    const g = this.g, C = g.campaign, pl = g.player; if (this.on) { g.hud.toast('The helicopter is already out', 2); return false; } if (pl.drag && pl.drag.b === b) pl.dropBody(); buzz([40, 50, 70], { pri: 2 }); g.audio.click();
-    this.say(ME, pick(CALLS)(gridOf(b.pos.x, b.pos.z)), 3.6);
-    const hot = C.fighting && g.bots.some((q) => q.alive && q.state === 'combat' && q.pos.distanceToSquared(b.pos) < 90 * 90), why = hot ? 'hot' : g.world.below(b.pos) ? 'below' : (this.P = this.plan(b)) ? '' : 'room';
-    if (why) { this.say(CREW, NO[why], 3.8); return false; }
-    this.say(CREW, pick(BACKS), 3.4); this.begin(b); return true;
+    const g = this.g, pl = g.player; if (this.busy) { g.hud.toast('The helicopter is already out', 2); return false; } if (pl.drag && pl.drag.b === b) pl.dropBody(); buzz([40, 50, 70], { pri: 2 }); g.audio.click();
+    this.say(ME, pick(CALLS)(gridOf(b.pos.x, b.pos.z)), 3.6); b.claimed = true; this.ask = { b, t: 0, look: this.search(b) }; return true;
   }
-  // Somewhere near him it can set down and he can be carried to in a straight line: flat, nothing standing under its blades, open sky over it
-  plan(b) {
-    const g = this.g, P = g.physics, W = g.world, r = b.model.root, yaw = r.rotation.y, hx = -Math.sin(yaw), hz = -Math.cos(yaw), sx = Math.cos(yaw), sz = -Math.sin(yaw), found = []; let Q = null;
-    const spot = (d) => { const x = r.position.x + hx * d, z = r.position.z + hz * d, y = P.groundAt(x, z, b.pos.y + 0.6, 0.2); return Math.abs(y - b.pos.y) < 0.6 && !P.blockedAt(x, z, y, 0.3) ? V3(x, y, z) : null; }; Q = spot(1.45) || spot(1.2) || V3(r.position.x + hx * 1.2, b.pos.y, r.position.z + hz * 1.2);
-    for (let d = NEAR; d <= WIDE && found.length < 5; d += 2.5) for (let i = 0; i < 18; i++) {
-      const a = i / 18 * Math.PI * 2 + d, x = b.pos.x + Math.cos(a) * d, z = b.pos.z + Math.sin(a) * d, y = P.groundAt(x, z, b.pos.y + 3, 0.3); if (Math.abs(y - b.pos.y) > 4 || W.below({ x, y, z }) || W.inWater(x, z, y + 0.1)) continue;
-      const dx = b.pos.x - x, dz = b.pos.z - z; for (const turn of [0, 0.45, -0.45, 0.9, -0.9]) { const q = { x, y, z, yaw: Math.atan2(dz, -dx) + turn, d }; if (!this.room(q)) continue;
-        const e = this.point(q, STAND), D = this.point(q, DOOR), way = [], back = (e.x - r.position.x) * hx + (e.z - r.position.z) * hz; if (back < 1.1) { const o = Math.sign((e.x - r.position.x) * sx + (e.z - r.position.z) * sz) || 1; way.push(V3(r.position.x + hx * 0.7 + sx * o * 1.2, b.pos.y, r.position.z + hz * 0.7 + sz * o * 1.2)); } way.push(Q); // (round him, not over him)
-        let ok = true, p = e; for (const w of way) { if (!g.mate.walk(p.x, p.y, p.z, w.x, w.z)) { ok = false; break; } p = V3(w.x, P.groundAt(w.x, w.z, w.y + 0.6, 0.2), w.z); } if (!ok || !g.mate.walk(D.x, D.y, D.z, Q.x, Q.z)) continue; q.way = way; q.door = D; q.stand = e; found.push(q); break; }
-      if (found.length > 4) break;
+  // While he is still talking they look at the map: a little of it in every picture, so that nothing stalls
+  think(dt) {
+    const A = this.ask, g = this.g, b = A.b; A.t += dt; if (b.alive || b.mode !== 'dead') { b.claimed = false; this.ask = null; return; }
+    if (!A.done) { const t = performance.now(); do { const r = A.look.next(); if (r.done) { A.done = true; A.P = r.value; } } while (!A.done && performance.now() - t < THINK); }
+    if (!A.done || A.t < 1) return; this.ask = null; const q = A.P; if (!q) { b.onFoot = true; this.say(CREW, pick(FOOT), 3.8); return; } // (he is theirs all the same: soldier.js updateBody)
+    q.from = this.reach(q, INBOUND - A.t); this.P = q; const hot = g.bots.some((e) => e.alive && e.state === 'combat' && e.pos.distanceToSquared(b.pos) < 90 * 90);
+    this.say(CREW, pick(hot ? HOT : BACKS), 3.4); if (q.d > 25) this.say(CREW, `Closest we can put down is ${Math.round(q.d / 5) * 5} metres ${bearing(q, b.pos)} of him. We'll carry him.`, 3.4); this.begin(b);
+  }
+  // The nearest place it can set down. From the man outwards over all the ground that can be walked, round whatever stands in the way, out through doors and up
+  // stairs, until there is somewhere flat enough with nothing under its blades and open sky over it. So there is always a way from there to him.
+  *search(b) {
+    const g = this.g, P = g.physics, W = g.world, r = b.model.root, yaw = r.rotation.y, slid = b.animState.down && b.animState.down.slid, hx = -Math.sin(yaw), hz = -Math.cos(yaw), rx = r.position.x - (slid ? hx * 0.4 : 0), rz = r.position.z - (slid ? hz * 0.4 : 0), by = b.pos.y; let Q = null;
+    const spot = (d) => { const x = rx + hx * d, z = rz + hz * d, y = P.groundAt(x, z, by + 0.6, 0.2); return Math.abs(y - by) < 0.6 && !P.blockedAt(x, z, y, 0.3) ? V3(x, y, z) : null; }; Q = spot(1.45) || spot(1.2) || V3(rx + hx * 1.2, by, rz + hz * 1.2);
+    const over = (x, z) => { const u = clamp((x - rx) * hx + (z - rz) * hz, 0, 0.8); return Math.hypot(x - rx - hx * u, z - rz - hz * u) < 0.6; }; // (not over the man himself)
+    const free = (x, z, y0) => { const y = P.groundAt(x, z, y0 + 0.55, 0.2); return y < y0 - 0.75 || P.blockedAt(x, z, y, 0.34, true) || W.waterLevel(x, z, y) - y > 0.7 ? null : y; };
+    const key = (i, k, y) => i * 4096 + k + Math.round(y / 1.6) * 67108864, seen = new Map(), open = [], tried = new Map(), found = []; // (a heap, the nearest on top)
+    const push = (n) => { let i = open.push(n) - 1; while (i) { const q = (i - 1) >> 1; if (open[q].d <= n.d) break; open[i] = open[q]; i = q; } open[i] = n; };
+    const pop = () => { const top = open[0], n = open.pop(); if (open.length) { let i = 0; for (;;) { let c = i * 2 + 1; if (c >= open.length) break; if (c + 1 < open.length && open[c + 1].d < open[c].d) c++; if (open[c].d >= n.d) break; open[i] = open[c]; i = c; } open[i] = n; } return top; };
+    const at = (i, k) => [Q.x + i * CELL, Q.z + k * CELL]; push({ i: 0, k: 0, x: Q.x, z: Q.z, y: Q.y, d: 0, from: null });
+    if (P.blockedAt(Q.x, Q.z, Q.y, 0.34, true)) for (let i = -4; i <= 4; i++) for (let k = -4; k <= 4; k++) { const [x, z] = at(i, k), y = free(x, z, by + 0.1); if (y !== null && Math.abs(y - by) < 0.5 && !over(x, z) && g.mate.walk(x, y, z, x, z)) push({ i, k, x, z, y, d: 1 + Math.hypot(i, k) * CELL, from: null }); } // (his head against a wall: from beside him)
+    let n = 0, out = !W.below(b.pos);
+    while (open.length) {
+      const c = pop(), id = key(c.i, c.k, c.y); if (seen.has(id)) continue; seen.set(id, 1); if (c.d > WALK || found.length && c.d > found[0].walk + MORE) break; if (++n % 24 === 0) yield; if (!out && !(out = !W.below(c)) && n > 5000) break; // (no way up out of there)
+      const away = Math.hypot(c.x - rx, c.z - rz); if (away > NEAR) { const T = Math.round(c.x / 1.8) + ',' + Math.round(c.z / 1.8) + ',' + Math.round(c.y / 3); if (!tried.has(T)) { tried.set(T, 1); const q = this.land(c, rx, rz); if (q) { q.walk = c.d; q.d = away; found.push(q); } yield; } }
+      for (let a = -1; a <= 1; a++) for (let e = -1; e <= 1; e++) { if (!a && !e) continue; const i = c.i + a, k = c.k + e, [x, z] = at(i, k); if (over(x, z)) continue; if (seen.has(key(i, k, c.y))) continue; const y = free(x, z, c.y); if (y === null || a && e && (free(c.x + a * CELL, c.z, c.y) === null || free(c.x, c.z + e * CELL, c.y) === null)) continue; push({ i, k, x, z, y, d: c.d + Math.hypot(a, e) * CELL + Math.abs(y - c.y) * 0.5, from: c }); }
     }
-    let best = null; for (const q of found) { const near = Math.max(0, 9 - Math.hypot(q.x - g.player.pos.x, q.z - g.player.pos.z)); for (const side of [1, -1]) { const k = this.cost(q, side) + q.d * 0.5 + near * 2; if (!best || k < best.k) best = { ...q, side, k }; } } if (!best) return null;
-    this.profile(best); best.from = this.reach(best); return best;
+    let best = null; for (const q of found) { const near = Math.max(0, 9 - Math.hypot(q.x - g.player.pos.x, q.z - g.player.pos.z)); for (const side of [1, -1]) { const k = this.cost(q, side) + q.walk * 0.5 + near * 2 + q.slope * 12; if (!best || k < best.k) best = { ...q, side, k }; } yield; } if (!best) return null;
+    // the way there, from his bench: only the corners of it
+    const all = []; for (let c = best.cell; c; c = c.from) if (Math.hypot(c.x - best.x, c.z - best.z) > 2.7) all.push(c); all.push({ x: Q.x, y: Q.y, z: Q.z }); best.stand = this.point(best, STAND); best.door = this.point(best, DOOR);
+    const line = (p, q) => { const l = Math.hypot(q.x - p.x, q.z - p.z), m = Math.ceil(l / 0.4); let y = p.y; for (let i = 1; i <= m; i++) { const x = p.x + (q.x - p.x) * i / m, z = p.z + (q.z - p.z) * i / m; y = free(x, z, y); if (y === null || over(x, z)) return false; } return Math.abs(y - q.y) < 0.6; };
+    const way = []; let p = best.stand, i = 0; while (i < all.length) { let j = i; for (let t = Math.min(all.length - 1, i + 40); t > i; t -= t - i > 8 ? 4 : 1) if (line(p, all[t])) { j = t; break; } p = V3(all[j].x, all[j].y, all[j].z); way.push(p); i = j + 1; if (way.length % 4 === 0) yield; } best.way = way;
+    yield; this.profile(best); return best;
+  }
+  // all of it at once (for the tests)
+  plan(b) { const s = this.search(b); let r; do r = s.next(); while (!r.done); return r.value; }
+  // Can it set down here, its left side towards where he is brought from?
+  land(c, rx, rz) {
+    const g = this.g, W = g.world, { x, y, z } = c; if (W.below(c) || W.inWater(x, z, y + 0.1)) return null; let b = c; while (b.from && Math.hypot(b.x - x, b.z - z) < 3.2) b = b.from; const dx = b.x - x || rx - x, dz = b.z - z || rz - z;
+    const S = this.slope(x, y, z); if (S === null || !this.sky(x, y, z)) return null; for (const turn of [0, 0.45, -0.45, 0.9, -0.9]) { const q = { x, y, z, yaw: Math.atan2(dz, -dx) + turn, slope: S, cell: c }; if (this.tail(q)) return q; } return null;
   }
   // (x and z of a place in the airframe, set down there)
   point(q, [x, , z]) { const c = Math.cos(q.yaw), s = Math.sin(q.yaw), v = V3(q.x + x * c + z * s, 0, q.z - x * s + z * c); v.y = this.g.physics.groundAt(v.x, v.z, q.y + 0.6, 0.2); return v; }
-  room(q) {
-    const P = this.g.physics, W = this.g.world, { x, y, z } = q, s = Math.sin(q.yaw), c = Math.cos(q.yaw);
-    for (const r of [1.3, 2.3]) for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, h = P.groundAt(x + Math.cos(a) * r, z + Math.sin(a) * r, y + 1, 0.15); if (Math.abs(h - y) > (r < 2 ? 0.3 : 0.5)) return false; }
-    if (P.blockedAt(x, z, y, 2.3) || P.blockedAt(x + s * 3.3, z + c * 3.3, y + 0.5, 1) || P.blockedAt(x + s * 5, z + c * 5, y + 0.5, 1.1)) return false; // (its boom and the rotor on the end of it)
-    for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; if (W.heightAt(x + Math.cos(a) * ROTOR, z + Math.sin(a) * ROTOR) > y + 1.5) return false; }
+  // how uneven it is under the skids (metres from one side to the other); null: too much
+  slope(x, y, z) {
+    const P = this.g.physics; let most = 0; for (const r of [1.3, 2.3]) { const H = []; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; H.push(P.groundAt(x + Math.cos(a) * r, z + Math.sin(a) * r, y + 1.2, 0.15) - y); } for (let i = 0; i < 4; i++) { const d = Math.abs(H[i] - H[i + 4]), mid = Math.abs(H[i] + H[i + 4]) / 2; if (d > r * 0.62 || mid > 0.3) return null; if (r > 2) most = Math.max(most, d); } } // (a slope is stood on as it is, up to some 17 degrees; not a hump or a hole)
+    return most;
+  }
+  // nothing standing where it comes down, nor within reach of its blades, and the sky open over it
+  sky(x, y, z) {
+    const P = this.g.physics, W = this.g.world; if (P.blockedAt(x, z, y + 0.2, 2.2)) return false; for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; if (W.heightAt(x + Math.cos(a) * ROTOR, z + Math.sin(a) * ROTOR) > y + 1.9) return false; }
     for (let h = 1.7; h < 34; h += 1.6) if (P.blockedAt(x, z, y + h, h < 14 ? ROTOR : 3.6)) return false; return true;
   }
+  tail({ x, y, z, yaw }) { const P = this.g.physics, W = this.g.world, s = Math.sin(yaw), c = Math.cos(yaw); for (const [d, r] of [[3.3, 0.8], [5, 1]]) if (P.blockedAt(x + s * d, z + c * d, y + 0.7, r) || W.heightAt(x + s * d, z + c * d) > y + 1.1) return false; return true; }
   // Its way in, s metres before the spot: round in a wide curve, and straight for the last of it
   way(q, s, out) { const o = q.side * 170 * ease(160, 900, s), a = Math.sin(q.yaw), b = Math.cos(q.yaw); out.x = q.x + a * s + b * o; out.z = q.z + b * s - a * o; return out; }
   cost(q, side) { let k = 0; for (let s = 15; s < 260; s += 20) { this.way({ ...q, side }, s, _a); k += Math.max(0, this.top(_a.x, _a.z) - q.y - s * 0.1) * (s < 80 ? 0.5 : 0.15); } return k; }
@@ -186,23 +216,25 @@ export class Extraction {
   pace(s) { return Math.min(FAST, Math.sqrt(2 * BRAKE * s), 0.4 + s * 0.75); }
   sink(alt) { return Math.min(3.4, 0.3 + alt * 0.85); }
   // how far out it has to start to be down in half a minute
-  reach(q) { let t = 0, h = this.height(q, 0) - q.y, s = 1; while (h > 0.03) { h -= this.sink(h) * 0.05; t += 0.05; } while (t < INBOUND && s < FAR - 50) { s += this.pace(s) * 0.05; t += 0.05; } return s; }
+  reach(q, secs = INBOUND) { let t = 0, h = this.height(q, 0) - q.y, s = 1; while (h > 0.03) { h -= this.sink(h) * 0.05; t += 0.05; } while (t < secs && s < FAR - 50) { s += this.pace(s) * 0.05; t += 0.05; } return s; }
 
   begin(b) {
-    const q = this.P; this.on = true; this.b = b; b.called = true; this.phase = 'in'; this.t = 0; this.s = q.from; this.v = this.pace(this.s); this.way(q, this.s, this.pos); this.pos.y = this.height(q, this.s); this.y0 = this.pos.y; this.yaw = this.tangent(q, this.s); this.pitch = -0.1; this.roll = 0; this.spin = 0; this.noiseT = 0; this.washT = 0; this.toldT = 0; this.acc = 0; this.load = null; this.leave = 0;
+    const q = this.P; this.on = true; this.b = b; b.claimed = true; this.phase = 'in'; this.t = 0; this.s = q.from; this.v = this.pace(this.s); this.way(q, this.s, this.pos); this.pos.y = this.height(q, this.s); this.y0 = this.pos.y; this.yaw = this.tangent(q, this.s); this.pitch = -0.1; this.roll = 0; this.spin = 0; this.noiseT = 0; this.washT = 0; this.toldT = 0; this.acc = 0; this.load = null; this.leave = 0; this.tilt(q);
     this.m.root.visible = true; const c = this.crew; c.on = true; c.man = null; c.carry = false; c.v = 0; c.set('sit'); c.age = 9; c.sit.t = -3.6; c.sit.age = 9; c.model.root.visible = true;
   }
+  // how it stands on the ground there, nose up and over to the left
+  tilt(q) { const P = this.g.physics, s = Math.sin(q.yaw), c = Math.cos(q.yaw), h = (x, z) => P.groundAt(q.x + x * c + z * s, q.z - x * s + z * c, q.y + 1.2, 0.15); this.stands = [Math.atan((h(0, -1.4) - h(0, 1.4)) / 2.8), Math.atan((h(1.1, 0) - h(-1.1, 0)) / 2.2)]; }
   tangent(q, s) { this.way(q, s, _a); this.way(q, Math.max(-1, s - 2), _b); return Math.atan2(-(_b.x - _a.x), -(_b.z - _a.z)); }
   end() {
-    this.on = false; this.unpark(); this.m.root.visible = this.pilot.root.visible = false; const c = this.crew; c.on = false; c.model.root.visible = false; c.man = null; const b = this.b, L = this.load; this.load = this.b = null; if (!b) return; b.called = false;
+    this.on = false; this.unpark(); this.m.root.visible = this.pilot.root.visible = false; const c = this.crew; c.on = false; c.model.root.visible = false; c.man = null; const b = this.b, L = this.load; this.load = this.b = null; if (!b) return; b.claimed = false;
     if (L && L.gun) L.gun.removeFromParent(); if (L && !b.alive) { b.mode = 'off'; b.model.root.visible = false; }
   }
   // (the game begun again, or another one loaded: nothing of it is left)
-  reset() { if (this.on) this.end(); }
+  reset() { if (this.ask) { this.ask.b.claimed = false; this.ask = null; } if (this.on) this.end(); }
 
   update(dt) {
-    if (!this.on) return; const b = this.b, c = this.crew; this.t += dt;
-    if (b && b.alive) { b.called = false; if (this.load) { c.man = null; c.carry = false; this.load = null; } this.b = null; } // (his post was manned again while he was being fetched)
+    if (this.ask) this.think(dt); if (!this.on) return; const b = this.b, c = this.crew; this.t += dt;
+    if (b && b.alive) { b.claimed = false; if (this.load) { c.man = null; c.carry = false; this.load = null; } this.b = null; } // (his post was manned again while he was being fetched)
     if (!this.b) { // nobody to fetch any more: it turns away, or he goes back to his bench with empty hands
       if (this.phase === 'in' || this.phase === 'down') { this.phase = 'up'; this.leave = 0; }
       else if (['out', 'go', 'lift', 'back', 'load'].includes(this.phase)) { this.phase = 'mount'; c.v = 0; c.how = 'run'; const d = this.P.stand.clone(); d.yaw = this.yaw + Math.PI / 2; this.path = [d]; }
@@ -235,7 +267,7 @@ export class Extraction {
   exit() { let best = this.yaw, k = 1e9; for (const o of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3]) { const y = this.yaw + o; let c = Math.abs(o) * 6; for (let s = 20; s < 420; s += 40) c += Math.max(0, this.top(this.pos.x - Math.sin(y) * s, this.pos.z - Math.cos(y) * s) - this.pos.y - 6) * (s < 120 ? 1 : 0.3); if (c < k) { k = c; best = y; } } return best; }
 
   place(dt) {
-    const m = this.m, p = this.pos, t = this.t, air = this.phase === 'in' || this.phase === 'up' ? 1 : this.phase === 'down' ? Math.min(1, (p.y - this.P.y) / 3) : 0; this.spin += Math.PI * 2 * 5.2 * dt; if (!air && this.phase !== 'down') { this.pitch = damp(this.pitch, 0, 4, dt); this.roll = damp(this.roll, 0, 4, dt); }
+    const m = this.m, p = this.pos, t = this.t, air = this.phase === 'in' || this.phase === 'up' ? 1 : this.phase === 'down' ? Math.min(1, (p.y - this.P.y) / 3) : 0; this.spin += Math.PI * 2 * 5.2 * dt; if (!air && this.phase !== 'down') { this.pitch = damp(this.pitch, this.stands[0], 4, dt); this.roll = damp(this.roll, this.stands[1], 4, dt); }
     m.root.position.set(p.x, p.y + Math.sin(t * 1.3) * 0.1 * air, p.z); m.root.rotation.y = this.yaw; m.body.rotation.set(this.pitch + Math.sin(t * 1.1) * 0.012 * air + Math.sin(t * 31) * 0.0012, 0, this.roll + Math.sin(t * 0.9 + 1) * 0.02 * air, 'YXZ'); m.main.rotation.y = this.spin; m.tail.rotation.x = this.spin * 4.6;
     m.root.updateMatrixWorld(true); const g = this.g, d2 = g.camera.position.distanceToSquared(p); this.pilot.root.visible = d2 < 160 * 160;
     if (this.pilot.root.visible) { const [look, nod] = pilotLook(this.crew.how === 'sit' ? this.crew.sit.t : -3); this.fly.look = look; this.fly.pitch = nod; this.pilot.update(dt, this.fly); m.seat.matrixWorld.decompose(this.pilot.root.position, this.pilot.root.quaternion, _s); this.pilot.body.rotation.set(0, 0, 0); }

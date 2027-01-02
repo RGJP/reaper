@@ -89,7 +89,7 @@ export class Soldier extends Actor {
     this.pos.set(x, y, z); this.vel.set(0, 0, 0); this.yaw = yaw;
     this.group = group; this.orders = orders;
     this.alive = true; this.mode = 'ground'; this.health = this.R.health; this.shield = this.R.armor; this.deadT = 0;
-    this.crouch = false; this.found = false; this.missed = false; this.diedAt = undefined; this.checking = false; this.dragged = false; this.grab = null; this.animState.held = 0; this.animState.faceDown = null; this.animState.hauled = null; this.animState.arrest = this.animState.down = null; if (this.animState.jump) { this.animState.jump = null; this.model.body.rotation.set(0, 0, 0); } this.called = false; this.animState.disarmed = this.prisoner = false; this.yields = null; this.coverT = 0; this.corpseTime = 360; this.lastAttacker = null; this.attackedAt = -99; this.kills = 0; this.supp = 0; this.lampDead = false;
+    this.crouch = false; this.found = false; this.missed = false; this.diedAt = undefined; this.checking = false; this.dragged = false; this.grab = null; this.animState.held = 0; this.animState.faceDown = null; this.animState.hauled = null; this.animState.arrest = this.animState.down = null; if (this.animState.jump) { this.animState.jump = null; this.model.body.rotation.set(0, 0, 0); } this.claimed = this.onFoot = false; this.animState.disarmed = this.prisoner = false; this.yields = null; this.coverT = 0; this.corpseTime = 360; this.lastAttacker = null; this.attackedAt = -99; this.kills = 0; this.supp = 0; this.lampDead = false;
     // (nothing left over from the last time he was alive: how he fell, a stun, a leg wound, a drone he was watching)
     Object.assign(this.animState, { fallPlan: null, fallK: 0, fellBy: 0, flashed: 0, riding: false, seat: null, touch: null, knife: 0 }); this.flashT = 0; this.legT = 0; this.sky = null; this.fallPlan = null; this.deadTwist = 0; this.dropV = undefined;
     this.weapon.mag = WEAPONS[this.weapon.id].mag;
@@ -684,7 +684,7 @@ export class Soldier extends Actor {
     if (this.dropV !== undefined) { // what he lay on has been blown away: down he comes (wreckage.js drop)
       const p = this.pos, low = Math.max(this.game.physics.groundAt(p.x, p.z, p.y + (this.game.world.cratered(p.x, p.z) ? 0.6 : 0.3), 0.1), this.game.world.waterLevel(p.x, p.z, p.y) - 0.5);
       this.dropV += GRAV * dt; p.y = Math.max(low, p.y - this.dropV * dt); if (p.y <= low) this.dropV = undefined; this.vel.set(0, 0, 0); this.updateModel(dt);
-    } else if (this.prisoner && this.deadT > this.corpseTime && !this.called && dx * dx + dz * dz > 140 * 140) { this.mode = 'off'; this.model.root.visible = false; return; // left behind: collected, once nobody is anywhere near
+    } else if (this.prisoner && this.deadT > this.corpseTime && (!this.claimed || this.onFoot) && dx * dx + dz * dz > 140 * 140) { this.mode = 'off'; this.model.root.visible = false; return; // left behind: collected, once nobody is anywhere near
     } else if (this.prisoner && this.deadT >= 2) { if (dx * dx + dz * dz < 18 * 18 && !this.unseen) { const t = this.corpseTime; this.corpseTime = 1e9; this.updateModel(dt); this.corpseTime = t; } else this.deadT += dt; // (still breathing)
     } else if (this.deadT < 2 || this.deadT > this.corpseTime) {
       this.vel.set(0, 0, 0); this.updateModel(dt);
