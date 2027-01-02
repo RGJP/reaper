@@ -211,6 +211,6 @@ export class HUD {
     if (this.el.prompt._low !== low) { this.el.prompt._low = low; this.el.prompt.classList.toggle('low', low); }
     const sig = PAD.on ? PAD.sig : ''; if (this.promptRaw !== html || this.promptSig !== sig) { this.promptRaw = html; this.promptSig = sig; this.promptShown = padKeys(touchKeys(html)); }
     setHTML(this.el.prompt, this.promptShown || '');
-    setStyle(this.el.prompt, 'display', html ? 'block' : 'none');
+    setStyle(this.el.prompt, 'display', html && this.promptShown ? 'block' : 'none');
   }
 }

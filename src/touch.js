@@ -18,7 +18,9 @@ const NAMES = {
   E: 'USE', 'Hold E': 'HOLD USE', G: 'GRAB', 'Middle mouse': 'KNIFE', MMB: 'MARK', T: 'MARK', N: 'RECALL', Space: 'JUMP',
   'A/D': '◀ ▶', W: '▲', S: '▼', 'W/S': '▲ ▼', 'Space/C': 'JUMP / CROUCH', Shift: 'STICK OUT', LMB: 'FIRE',
 };
-export const touchKeys = (html) => (fingers() && html ? html.replace('<b>Middle mouse</b> Hold up', '<b>HOLD UP</b>').replace('<b>Middle mouse</b> Extract', '<b>EXTRACT</b>').replace('<b>G</b> Knock out', '<b>KNOCK OUT</b>').replace('<b>G</b> Let go of', '<b>LET GO</b> of').replace('<b>E</b> Cut the fence', '<b>CUT</b> the fence').replace(/<b>G<\/b> Drag$/, '<b>DRAG</b> Take him').replace(/<b>([^<]{1,14})<\/b>/g, (m, k) => (NAMES[k] ? `<b>${NAMES[k]}</b>` : m)) : html);
+// A man on the ground or in tow: LET GO, DRAG and EXTRACT are written on the buttons themselves, so nothing is said about them in the middle of the screen.
+const plain = (html) => (html.includes('> Hold up') ? html : html.replace(/(^|\s*\u00b7\s*)(<b>Middle mouse<\/b> Extract \u00b7 )?<b>G<\/b> (Drag|Let go of him|Let go of the body)$/, ''));
+export const touchKeys = (html) => (fingers() && html ? plain(html).replace('<b>Middle mouse</b> Hold up', '<b>HOLD UP</b>').replace('<b>G</b> Knock out', '<b>KNOCK OUT</b>').replace('<b>E</b> Cut the fence', '<b>CUT</b> the fence').replace(/<b>G<\/b> Drag$/, '<b>DRAG</b> Take him').replace(/<b>([^<]{1,14})<\/b>/g, (m, k) => (NAMES[k] ? `<b>${NAMES[k]}</b>` : m)) : html);
 
 const I = {
   fire: '<svg viewBox="0 0 48 48"><g><path class="br" d="M17.5 18h13v20h-13zM16 40h16v4H16z"/><path class="f" d="M17.5 16C17.5 10 20.5 5 24 2c3.5 3 6.5 8 6.5 14z"/></g></svg>',
@@ -302,6 +304,8 @@ export class TouchControls {
       + (pl.swimming ? pl.wetArms && pl.pistolAt ? 'swim armed ' : 'swim ' : '') + (pl.chute ? 'aloft ' : '') + (pl.box.on ? 'boxed ' : '') + (g.optic && g.optic !== 'off' ? 'nods-on ' : '') + (this.throwing() ? 'to-throw ' : '') + (this.aimOn ? 'aiming ' : '') + (g.mate && g.mate.on ? 'has-mate ' : '') + (g.mate && g.mate.on && g.mate.amb ? `amb amb-${g.mate.amb.state} ` : '') + (g.recon.inSights ? 'on-target ' : '') + (g.k9 && g.k9.on ? g.k9.busy ? 'dog-out ' : g.k9.state === 'maul' ? '' : (g.k9.can(g.recon.inSights) ? 'has-dog ' : '') + (g.k9.can(g.recon.inSights, true) ? 'dog-kill ' : '') : '') + (g.mate && g.mate.on && g.mate.held ? 'has-mark ' : '') + (pl.prone ? 'prone ' : pl.crouch ? 'low ' : '')
       + (held && held.kind === 'weapon' && WEAPONS[held.id].mag3 ? 'has-mag ' : '') + ((pl.flip ? pl.flip.to : pl.magOn) ? 'mag-on ' : '') + (g.campaign.c4.count ? 'has-c4 ' : '') + (held && held.id === 'c4' ? 'c4 ' : '');
     { const up = ctx.includes('can-lift') ? 'EXTRACT' : ctx.includes('can-seize') ? 'HOLD\nUP' : 'KNIFE'; if (up !== this.upOn) { this.upOn = up; this.btn.knife.querySelector('span').textContent = up; } }
+    // the same button drags a man off alive, knocks him out, drags a body or lets go of it: it says which, in every picture (the other buttons can stay the same meanwhile)
+    { const t = ctx.includes('can-ko') ? 'KNOCK OUT' : /Let go of/.test(raw) ? 'LET GO' : ctx.includes('can-seize') || /<b>G<\/b> Drag$/.test(raw) ? 'DRAG' : 'GRAB'; if (t !== this.grabOn) { this.grabOn = t; this.btn.grab.querySelector('span').textContent = t; } }
     { const n = g.campaign.c4.count; if (n && n !== this.c4n) this.btn.deto.dataset.n = n; this.c4n = n; }
     if (g.optic && g.optic !== 'off') { // what the gain stands at, and which way it can still go
       const n = g.settings[g.gainKey] || 0; if (n !== this.gainAt) { this.gainAt = n; this.el.querySelector('.t-gain').textContent = `GAIN ${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n)}`; this.btn.gdn.classList.toggle('end', n <= -5); this.btn.gup.classList.toggle('end', n >= 5); }
@@ -312,11 +316,9 @@ export class TouchControls {
     if (g.recon.drone.on) { const k = Math.min(1, (g.recon.boomK || 0) / BOOM), sig = k.toFixed(2); if (sig !== this.boomSig) { this.boomSig = sig; this.btn.boom.style.setProperty('--k', `${k * 100}%`); this.btn.boom.querySelector('span').textContent = k > 0 ? 'HOLD' : 'EXPLODE'; } }
     if (ctx !== this.ctx) {
       this.ctx = ctx; this.el.className = ctx;
-      // the same button drags a man off alive, knocks him out, or drags a body: it says which
       const fs = this.el.querySelector('.t-fire span'); if (fs) fs.textContent = held && held.id === 'c4' ? 'PLANT' : 'THROW';
       const ms = this.el.querySelector('.t-mark span'); if (ms) ms.textContent = ctx.includes('has-mark') || ctx.includes('amb-set') ? 'EXEC' : ctx.includes('amb-go') ? 'MOVING' : 'MARK';
       const ds = this.el.querySelector('.t-k9 span'); if (ds) ds.textContent = ctx.includes('dog-out') ? 'BACK' : 'HARASS';
-      const gs = this.el.querySelector('.t-grab span'); if (gs) gs.textContent = ctx.includes('can-ko') ? 'KNOCK OUT' : /Let go of/.test(raw) ? 'LET GO' : ctx.includes('can-seize') || /<b>G<\/b> Drag$/.test(raw) ? 'DRAG' : 'GRAB';
     }
   }
 }
