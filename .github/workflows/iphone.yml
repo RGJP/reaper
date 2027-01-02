@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        include: [{ name: old, at: ed644f5 }, { name: new, at: 584f3f60c11bfe5e38aa371c4fec0147cad3ea9c }]
+        include: [{ name: old, at: 584f3f60c11bfe5e38aa371c4fec0147cad3ea9c }, { name: new, at: bfbe5062e6a5576cb326cac28c625d0699dce697 }]
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
