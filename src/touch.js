@@ -18,7 +18,7 @@ const NAMES = {
   E: 'USE', 'Hold E': 'HOLD USE', G: 'GRAB', 'Middle mouse': 'KNIFE', MMB: 'MARK', T: 'MARK', N: 'RECALL', Space: 'JUMP',
   'A/D': '◀ ▶', W: '▲', S: '▼', 'W/S': '▲ ▼', 'Space/C': 'JUMP / CROUCH', Shift: 'STICK OUT', LMB: 'FIRE',
 };
-export const touchKeys = (html) => (fingers() && html ? html.replace('<b>Middle mouse</b> Hold up', '<b>HOLD UP</b>').replace('<b>Middle mouse</b> Extract', '<b>EXTRACT</b>').replace('<b>G</b> Knock out', '<b>KNOCK OUT</b>').replace('<b>E</b> Cut the fence', '<b>CUT</b> the fence').replace(/<b>G<\/b> Drag$/, '<b>DRAG</b> Take him').replace(/<b>([^<]{1,14})<\/b>/g, (m, k) => (NAMES[k] ? `<b>${NAMES[k]}</b>` : m)) : html);
+export const touchKeys = (html) => (fingers() && html ? html.replace('<b>Middle mouse</b> Hold up', '<b>HOLD UP</b>').replace('<b>Middle mouse</b> Extract', '<b>EXTRACT</b>').replace('<b>G</b> Knock out', '<b>KNOCK OUT</b>').replace('<b>G</b> Let go of', '<b>LET GO</b> of').replace('<b>E</b> Cut the fence', '<b>CUT</b> the fence').replace(/<b>G<\/b> Drag$/, '<b>DRAG</b> Take him').replace(/<b>([^<]{1,14})<\/b>/g, (m, k) => (NAMES[k] ? `<b>${NAMES[k]}</b>` : m)) : html);
 
 const I = {
   fire: '<svg viewBox="0 0 48 48"><g><path class="br" d="M17.5 18h13v20h-13zM16 40h16v4H16z"/><path class="f" d="M17.5 16C17.5 10 20.5 5 24 2c3.5 3 6.5 8 6.5 14z"/></g></svg>',
@@ -316,7 +316,7 @@ export class TouchControls {
       const fs = this.el.querySelector('.t-fire span'); if (fs) fs.textContent = held && held.id === 'c4' ? 'PLANT' : 'THROW';
       const ms = this.el.querySelector('.t-mark span'); if (ms) ms.textContent = ctx.includes('has-mark') || ctx.includes('amb-set') ? 'EXEC' : ctx.includes('amb-go') ? 'MOVING' : 'MARK';
       const ds = this.el.querySelector('.t-k9 span'); if (ds) ds.textContent = ctx.includes('dog-out') ? 'BACK' : 'HARASS';
-      const gs = this.el.querySelector('.t-grab span'); if (gs) gs.textContent = ctx.includes('can-ko') ? 'KNOCK OUT' : /Let go of him/.test(raw) ? 'LET GO' : ctx.includes('can-seize') || /<b>G<\/b> Drag$/.test(raw) ? 'DRAG' : 'GRAB';
+      const gs = this.el.querySelector('.t-grab span'); if (gs) gs.textContent = ctx.includes('can-ko') ? 'KNOCK OUT' : /Let go of/.test(raw) ? 'LET GO' : ctx.includes('can-seize') || /<b>G<\/b> Drag$/.test(raw) ? 'DRAG' : 'GRAB';
     }
   }
 }
