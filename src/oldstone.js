@@ -86,6 +86,10 @@ export function fieldWall(P, [ax, az], [bx, bz], d, y, high, { big = 0.5, warm =
     }
   }
   for (let i = 0, m = Math.max(1, Math.round(L / 0.8)); i < m; i++) { const a = i * L / m, b = (i + 1) * L / m, H = Math.min(high(a + 0.05), high((a + b) / 2), high(b - 0.05)) - 0.08, e = d / 2 - 0.09; if (H > 0.05) { P.dark(at(a, e, -0.1), at(b, e, -0.1), at(b, e, H), at(a, e, H)); P.dark(at(b, -e, -0.1), at(a, -e, -0.1), at(a, -e, H), at(b, -e, H)); } }
+  // its ends, where a doorway or the weather has cut it off: stones across the middle, between the two faces, and the dark of the core behind them
+  for (const q of [0, 1]) { const e = d / 2 - 0.16, H = high(q ? L - 0.05 : 0.05), s = (v) => (q ? L - v : v); if (!(ends & (1 << q)) || H < 0.1 || L < 0.3) continue;
+    { const o = q ? -1 : 1, w = d / 2 - 0.07; P.dark(at(s(0.07), -w * o, -0.1), at(s(0.07), w * o, -0.1), at(s(0.07), w * o, H - 0.06), at(s(0.07), -w * o, H - 0.06)); }
+    for (let h = -0.12; h < H - 0.08 && e > 0.03;) { const t = Math.min(P.rnd(0.2, 0.34) * big * 2, H - 0.04 - h); P.hexa(corners(q ? L - 0.28 : 0.022, q ? L - 0.022 : 0.28, -e, e, h, h + t, 0.014), P.shade(warm), 8 | (1 << q), P.rnd(0.02, 0.04)); h += t; } }
   for (let i = 0; i < n * 1.25; i++) { const a = i * L / (n * 1.25), b = Math.min(L, a + L / (n * 1.25)), H = high((a + b) / 2); if (H < 0.08) continue; // (what lies on top, and holds the two faces together)
     for (const e of d > 0.7 ? [-0.25, 0.25] : [0]) { const k = P.rnd(0.06, 0.2), w = (d > 0.7 ? d / 2 : d) * P.rnd(0.8, 0.98); P.hexa(corners(a + 0.01, b - 0.01, e * d - w / 2, e * d + w / 2, H - 0.16, H + k, 0.05), P.shade(warm), ALL & ~4, P.rnd(0.04, 0.07)); } }
 }

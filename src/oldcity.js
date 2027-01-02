@@ -177,7 +177,7 @@ export function buildCity(k) {
   for (const [x, z, dx, dz] of [[-3.2, -38.8, 0, -1], [3.6, -38.4, 0.2, -1], [20, 8.2, -1, -0.3], [28.8, 15.4, 0.5, 1], [30.9, 30.9, -1, 0.4], [20.4, -46.8, -0.5, 1], [-52.6, -18.3, 1, 0.5], [-49.7, 32.1, 1, -0.3], [46.9, 57, -1, -0.4], [-14.4, 6, 1, 0], [56.8, -7.6, 1, 0], [-30, -48, -0.4, 1]]) post(x, z, face(dx, dz), 'guard');
   const way = (l) => base.loops.push(l.map(([x, z]) => ({ x: X + x, z: Z + z })));
   way([[2, -28], [2, -8], [8, -7.5], [36, -7.5], [48.5, -7.5], [47.8, 0.5], [30, 2.4], [12, 4.6], [5.8, 2], [1, 12], [1, 30], [1, 45.6], [-4, 45.6], [-4, 20], [-4, -8]]); way([[68.6, -68.6], [68.6, 0], [68.6, 45], [68.6, 69.4], [0, 69.4], [-68.4, 69.4], [-68.4, 0], [-68.4, -66.6], [0, -68.4]]); way([[-7, -8], [-41.5, -8], [-41.5, 22.2], [-10.4, 23.6], [-7, 23.6]]); way([[38, -36], [38, -8], [8.4, -8], [9.6, -37]]);
-  base.sirenAt = [44.6, -37.6]; base.gates.push({ x: X, z: Z - 74, side: 3 });
+  base.sirenAt = [40.6, -34.4]; base.gates.push({ x: X, z: Z - 74, side: 3 });
 
   // ---- and once nobody whose post is here is left standing, the place is taken (campaign.js secure) ----
   base.tasks.push({ kind: 'hold', secure: [[X - 78, X + 78, Z - 78, Z + 78]], label: 'Secure the ruins for BANDIT', short: 'The ruins', pos: V(2, 0, 4), reach: 0, done: false });
