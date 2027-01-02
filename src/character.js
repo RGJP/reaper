@@ -504,7 +504,7 @@ export class CharacterModel {
   act(dt, s) {
     this.unfixLegs(); const afloat = s.riding && (s.seat === 'helm' || s.seat === 'crew');
     if (s.mode === 'dead') { this.slung = false; if (s.gun) s.gun.pivot.visible = true; if (s.down) Arrest.fallen(this, dt, s); else this.lieDown(dt, s); this.dropGun(dt, s); return; }
-    if (!s.disarmed) this.gunFall = null; if (this.zip && !s.arrest) Arrest.putAway(this);
+    if (!s.disarmed) this.gunFall = null; if (this.zip && !s.arrest && !s.bound) Arrest.putAway(this);
     if (s.climb) { this.fall = null; this.clock += dt; this.climbPose(dt, s); return; }
     this.climbAge = 0; if (this.clb) { this.clb = null; this.clbGo = 0; }
     this.fall = null; this.clock += dt;
@@ -609,6 +609,7 @@ export class CharacterModel {
     if (s.grab) { hipsY = 0.93; hipsRX = 0; hipsRY = 0.2; torsoRX = -0.14; torsoRY = -0.1; }
     if (onFeet && !vault && !air) hipsY += Math.min(0, this.gy[0], this.gy[1]) - drop * 0.35 * (low ? 0.4 : 1);
     torsoRX -= drop * 0.5;
+    if (s.tote) { torsoRX -= 0.12; torsoRZ -= 0.06; } // (under the weight of him)
     if (s.pick > 0) { torsoRX -= 0.5 * s.pick; headX += 0.4 * s.pick; } // bent over something on the ground
     // A parachute landing: feet together, knees give at once and deep, the body folds forward over them
     // with a hand going down to the ground; a moment there, then up out of it.
@@ -676,7 +677,7 @@ export class CharacterModel {
     this.near = s.walls && !(swim > 0.2) && (gun || mode === 'free') && !A && !vault && !s.drag ? s.walls : null; if (this.near) { this.torso.updateWorldMatrix(true, false); if (!this.near.n && !gun) this.near = null; }
     // hands travel to what they take hold of, and from then on stay on it
     const ka = this.armAge > 0.28 ? 1 : fade(22);
-    if (s.jump) s.jump.arms(this);
+    if (s.jump) s.jump.arms(this); else if (s.tote) s.tote.tote(this, k); // (or a man over his shoulder: extract.js)
     else if (cuffing) Arrest.hands(this, s.arrest, s.arrest.man ? fade(26) : ka, this.body);
     else if (A) Chores.hands(this, act, inv, fade(13));
     else if (daze) { // the left forearm flung up across his eyes, going with his head; the gun forgotten in the other hand, sagging

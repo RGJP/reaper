@@ -102,6 +102,18 @@ function hud() {
   return hudEl;
 }
 
+// Rotor wash: dust, grass or snow pushed out from under it (left: seconds until the next of it; what is left then comes back)
+export function wash(g, pos, ground, rpm, left, dt) {
+  const W = g.world, alt = pos.y - ground; if (alt >= 16 || (left -= dt) > 0) return left;
+  const snow = W.biomeId(pos.x, pos.z) === 'snow', desert = W.biomeId(pos.x, pos.z) === 'desert';
+    const wet = ground <= W.waterLevel(pos.x, pos.z), col = snow || wet ? 0xe8ecef : desert ? 0xc8b48c : 0x9a947c, k = (1 - alt / 16) * rpm;
+    for (let i = 0; i < 2; i++) {
+      const a = Math.random() * Math.PI * 2, r = 2 + Math.random() * 4, x = pos.x + Math.cos(a) * r, z = pos.z + Math.sin(a) * r;
+      const top = W.topAt(x, z), s = g.effects.soften(x, (Math.abs(top - ground) < 3 ? top : ground) + (wet ? 1.1 : 0.3), z, col, wet ? 0.5 + Math.random() * 0.5 : 1.2 + Math.random() * 1.4, wet ? 0.6 + Math.random() * 0.5 : 1.2 + Math.random()); // (spray: small and off the surface, which would cut a large puff with a straight line)
+      s.vel.set(Math.cos(a) * 9 * k, 0.6, Math.sin(a) * 9 * k); s.grow = wet ? 1.1 : 3; s.alpha = (wet ? 0.22 : 0.35) * k; s.drag = 1.2; s.rise = 0.4;
+    }
+  return 0.05;
+}
 export class Helicopter {
   constructor(game, task) {
     this.game = game; this.task = task;
@@ -427,16 +439,7 @@ export class Helicopter {
     if (!this.task.done) this.task.pos.copy(this.pos);
 
     // rotor wash: dust, grass or snow pushed out from under it
-    if (this.rpm > 0.6 && alt < 16 && (this.washT -= dt) <= 0) {
-      this.washT = 0.05;
-      const snow = W.biomeId(this.pos.x, this.pos.z) === 'snow', desert = W.biomeId(this.pos.x, this.pos.z) === 'desert';
-      const wet = ground <= W.waterLevel(this.pos.x, this.pos.z), col = snow || wet ? 0xe8ecef : desert ? 0xc8b48c : 0x9a947c, k = (1 - alt / 16) * this.rpm;
-      for (let i = 0; i < 2; i++) {
-        const a = Math.random() * Math.PI * 2, r = 2 + Math.random() * 4, x = this.pos.x + Math.cos(a) * r, z = this.pos.z + Math.sin(a) * r;
-        const top = W.topAt(x, z), s = g.effects.soften(x, (Math.abs(top - ground) < 3 ? top : ground) + (wet ? 1.1 : 0.3), z, col, wet ? 0.5 + Math.random() * 0.5 : 1.2 + Math.random() * 1.4, wet ? 0.6 + Math.random() * 0.5 : 1.2 + Math.random()); // (spray: small and off the surface, which would cut a large puff with a straight line)
-        s.vel.set(Math.cos(a) * 9 * k, 0.6, Math.sin(a) * 9 * k); s.grow = wet ? 1.1 : 3; s.alpha = (wet ? 0.22 : 0.35) * k; s.drag = 1.2; s.rise = 0.4;
-      }
-    }
+    if (this.rpm > 0.6) this.washT = wash(g, this.pos, ground, this.rpm, this.washT, dt);
     if (this.falling && (this.smokeT -= dt) <= 0) { this.smokeT = 0.06; g.effects.smoke(_v.copy(this.pos).setY(this.pos.y + 3)); }
     this.pose(dt, vF, vS);
     if (this.rider && this.rider.isPlayer) this.readout(alt);

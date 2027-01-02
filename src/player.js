@@ -57,6 +57,7 @@ const TAKEDOWN = 1.15, STAB = 0.42; // seconds a takedown lasts, and when the kn
 const HOLD = { seize: 0.26, walk: 3.0, gap: 0.35, ko: 0.85, hit: 0.5 };
 // dragging a body by the wrist, on his feet: walking speed; how far the dead man's chest stays from the hand that holds
 // him (his arm, pulled taut), and from his chest to his hips
+const COLLAR = new THREE.Vector3(0, 0.43, 0.15), STRAP = {}; // the back of a prisoner's vest, in his chest's space, and what he is dragged by
 const DRAG = { walk: 2.9, reach: 0.42, back: 0.5 };
 // Always the hand first, then the chest, then the legs trailing, whichever way he walks: how fast (a second) the body is brought
 // round behind him when it is not, at most so many radians a second; how fast he is drawn in when taken hold of (m/s)
@@ -595,7 +596,7 @@ export class Player extends Actor {
     if (this.prone || this.vault || this.climb || this.riding) return null;
     let best = null, bd = 1.9;
     for (const b of this.game.campaign.bodies) {
-      if (b.mode !== 'dead' || b.prisoner || b.deadT > b.corpseTime || Math.abs(b.pos.y - this.pos.y) > 1.2) continue;
+      if (b.mode !== 'dead' || (b.prisoner ? b.called || b.deadT < 2 : b.deadT > b.corpseTime) || Math.abs(b.pos.y - this.pos.y) > 1.2) continue;
       const d = Math.hypot(b.pos.x - this.pos.x, b.pos.z - this.pos.z);
       if (d < bd && this.game.loot.reachable(this, b.pos, 0.4)) { bd = d; best = b; } // (not through a wall)
     }
@@ -610,6 +611,7 @@ export class Player extends Actor {
     const C = { x: b.pos.x + hx * DRAG.back, z: b.pos.z + hz * DRAG.back }, P = { x: b.pos.x, z: b.pos.z };
     C.px = C.x; C.pz = C.z; P.px = P.x; P.pz = P.z;
     this.drag = { b, scuff: 0, C, P, hand: new THREE.Vector3(), swing: 0, speed: 0, dist: 0, yawWas: b.yaw, side: 0, slack: 0, face: Math.atan2(-hx, -hz) }; // face: his back to the man, head end first
+    if (b.prisoner) { const D = b.animState.down; if (!D.slid) { D.slid = true; const H = b.model.hips, k = H.position.z * b.model.body.scale.z; b.pos.x += Math.sin(b.yaw) * k; b.pos.z += Math.cos(b.yaw) * k; for (const q of [C, P]) { q.x = q.px += Math.sin(b.yaw) * k; q.z = q.pz += Math.cos(b.yaw) * k; } H.position.z = 0; } } // (lying, he is taken to be at his feet; dragged, at his hips)
     b.dragged = true; b.deadT = Math.min(b.deadT, 2.5);
     // his rifle stays where it fell: taken off the body into the world, just as it lies
     if (b.heldObj && b.heldObj.parent) { g.scene.attach(b.heldObj); b.heldObj = null; b.gun = null; b.model.muzzle = null; }
@@ -622,7 +624,7 @@ export class Player extends Actor {
     const d = this.drag; this.drag = null;
     if (!d) return;
     d.b.dragged = false; d.b.animState.hauled = null;
-    d.b.deadT = 1.35; // a moment more of settling: the arm let go of falls to the ground
+    if (d.strap) d.strap.removeFromParent(); if (!d.b.prisoner) d.b.deadT = 1.35; // a moment more of settling: the arm let go of falls to the ground
     this.game.audio.land();
   }
   // Whether the hold is lost, and the scrape of a body over the ground.
@@ -682,11 +684,15 @@ export class Player extends Actor {
     // his arm, pulled taut, is only so long: if his shoulder has been left further behind than that (the
     // chest point is not quite his shoulder, and his limbs settle after it), he comes along the rest of the way
     b.model.root.updateMatrixWorld(true);
-    const sh = b.model.sh[1].getWorldPosition(_ro), dy = Math.min(Math.abs(H.y - sh.y), 0.45), ex = Math.hypot(H.x - sh.x, H.z - sh.z) - Math.sqrt(0.5 * 0.5 - dy * dy) - d.slack;
+    const sh = b.prisoner ? b.model.torso.localToWorld(_ro.copy(COLLAR)) : b.model.sh[1].getWorldPosition(_ro), dy = Math.min(Math.abs(H.y - sh.y), 0.45), ex = Math.hypot(H.x - sh.x, H.z - sh.z) - Math.sqrt(0.5 * 0.5 - dy * dy) - d.slack;
     if (ex > 0.01) {
       const l = Math.hypot(H.x - sh.x, H.z - sh.z), mx = (H.x - sh.x) / l * ex, mz = (H.z - sh.z) / l * ex;
       for (const q of [d.C, d.P]) { q.x += mx; q.z += mz; q.px += mx; q.pz += mz; }
       b.pos.x += mx; b.pos.z += mz; b.updateModel(1e-4);
+    }
+    if (b.prisoner) { // his hands are tied behind him: he goes by a strap through the back of his vest
+      if (!d.strap) { d.strap = new THREE.Mesh(STRAP.geo || (STRAP.geo = new THREE.BoxGeometry(0.034, 1, 0.007)), STRAP.mat || (STRAP.mat = new THREE.MeshLambertMaterial({ color: '#6f6448' }))); d.strap.castShadow = true; g.scene.add(d.strap); }
+      b.model.root.updateMatrixWorld(true); const e = b.model.torso.localToWorld(_ro.copy(COLLAR)), S = d.strap; S.position.copy(e).add(H).multiplyScalar(0.5); e.sub(H); const l = e.length() || 1e-3; S.scale.y = l + 0.04; S.quaternion.setFromUnitVectors(S.up, e.divideScalar(l));
     }
     // his arm only reaches so far: the operator's own hand closes the rest of the gap, round his wrist
     const M = this.model, wr = b.model.ha[1].getWorldPosition(_t), grip = M.handR.getWorldPosition(_p).sub(M.ha[1].getWorldPosition(_d));
@@ -1416,8 +1422,9 @@ export class Player extends Actor {
     this.adsT = damp(this.adsT, adsWanted && !this.vault ? 1 : 0, held && ADS_RATE[held.id] || 12, dt);
 
     if (input.hit('MouseMiddle') && !this.hostage) {
-      const b = this.takedownTarget();
+      const b = !this.drag && this.takedownTarget();
       if (b) { this.takedown(b); return; }
+      const c = this.drag ? this.drag.b : this.corpseNear(); if (c && c.prisoner) { g.extract.call(c); return; } // (flown out: extract.js)
       g.hud.toast('No enemy within reach');
     }
     // G: seize an unaware man from behind and walk him off; again: knock him out
@@ -1436,7 +1443,7 @@ export class Player extends Actor {
       g.hud.toast(b ? 'He has to be unaware, taken from behind' : 'No enemy within reach');
     }
     if (this.drag) { // both hands on him: no shooting
-      g.hud.prompt('<b>G</b> Let go of the body');
+      g.hud.prompt(!this.drag.b.prisoner ? '<b>G</b> Let go of the body' : g.extract.on ? '<b>G</b> Let go of him' : '<b>Middle mouse</b> Extract \u00b7 <b>G</b> Let go of him');
       if (input.mPressed.l) this.dropBody();
       return;
     }
@@ -1503,13 +1510,14 @@ export class Player extends Actor {
     if (this.adsT > 0.4) { g.hud.prompt(null); g.loot.autoPickup(this); return; } // E leans while aiming
     if (g.campaign.interact(this, crawl, input)) { g.loot.autoPickup(this); return; }
     const near = g.loot.findInteract(this);
-    if (!near && this.corpseNear()) { g.hud.prompt('<b>G</b> Drag body'); this.interactT = 0; g.loot.autoPickup(this); return; }
+    const lies = this.corpseNear(), tied = !lies || !lies.prisoner ? '' : g.extract.on ? '<b>G</b> Drag' : '<b>Middle mouse</b> Extract \u00b7 <b>G</b> Drag';
+    if (!near && lies) { g.hud.prompt(tied || '<b>G</b> Drag body'); this.interactT = 0; g.loot.autoPickup(this); return; }
     if (near) {
       if (near.type === 'item') {
         const it = near.obj.item;
         const mine = it.kind === 'weapon' && this.inv.find((x) => x && x.kind === 'weapon' && x.id === it.id);
         const swapTxt = it.kind !== 'weapon' ? '' : mine ? ' <i>(for ammo)</i>' : ` <i>(swap for your ${WEAPONS[this.inv[it.id === 'pistol' ? 1 : 0]?.id || 'ar'].name})</i>`;
-        g.hud.prompt(`<b>E</b> Pick up <span style="color:${RARITY[itemRarity(it)].color}">${itemName(it)}</span>${swapTxt}`);
+        g.hud.prompt(`<b>E</b> Pick up <span style="color:${RARITY[itemRarity(it)].color}">${itemName(it)}</span>${swapTxt}${tied && ' \u00b7 ' + tied}`);
         if (input.hit('KeyE')) this.pickup(near.obj);
         this.interactT = 0;
       } else {

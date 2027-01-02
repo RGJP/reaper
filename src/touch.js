@@ -18,7 +18,7 @@ const NAMES = {
   E: 'USE', 'Hold E': 'HOLD USE', G: 'GRAB', 'Middle mouse': 'KNIFE', MMB: 'MARK', T: 'MARK', N: 'RECALL', Space: 'JUMP',
   'A/D': '◀ ▶', W: '▲', S: '▼', 'W/S': '▲ ▼', 'Space/C': 'JUMP / CROUCH', Shift: 'STICK OUT', LMB: 'FIRE',
 };
-export const touchKeys = (html) => (fingers() && html ? html.replace('<b>Middle mouse</b> Hold up', '<b>HOLD UP</b>').replace('<b>G</b> Knock out', '<b>KNOCK OUT</b>').replace('<b>E</b> Cut the fence', '<b>CUT</b> the fence').replace(/<b>G<\/b> Drag$/, '<b>DRAG</b> Take him').replace(/<b>([^<]{1,14})<\/b>/g, (m, k) => (NAMES[k] ? `<b>${NAMES[k]}</b>` : m)) : html);
+export const touchKeys = (html) => (fingers() && html ? html.replace('<b>Middle mouse</b> Hold up', '<b>HOLD UP</b>').replace('<b>Middle mouse</b> Extract', '<b>EXTRACT</b>').replace('<b>G</b> Knock out', '<b>KNOCK OUT</b>').replace('<b>E</b> Cut the fence', '<b>CUT</b> the fence').replace(/<b>G<\/b> Drag$/, '<b>DRAG</b> Take him').replace(/<b>([^<]{1,14})<\/b>/g, (m, k) => (NAMES[k] ? `<b>${NAMES[k]}</b>` : m)) : html);
 
 const I = {
   fire: '<svg viewBox="0 0 48 48"><g><path class="br" d="M17.5 18h13v20h-13zM16 40h16v4H16z"/><path class="f" d="M17.5 16C17.5 10 20.5 5 24 2c3.5 3 6.5 8 6.5 14z"/></g></svg>',
@@ -298,10 +298,10 @@ export class TouchControls {
     i.mouse.r = this.aimOn;
     const raw = g.hud.promptRaw || '';
     const ctx = (map ? 'map ' : drone ? (g.recon.drone.on ? 'drone ' : 'drone away ') : ride ? (pl.ride.heli ? pl.fast.ready ? 'ride heli can-rope ' : 'ride heli ' : pl.aboard ? 'ride boat ' : 'ride ') : 'foot ')
-      + (raw.includes('E</b> Cut the fence') ? 'can-cut ' : /<b>(Hold )?E<\/b>/.test(raw) ? 'can-use ' : '') + (/<b>G<\/b>/.test(raw) ? 'can-grab ' : '') + (/Knock out/.test(raw) ? 'can-ko ' : /Middle mouse/.test(raw) && /Hold up/.test(raw) ? 'can-seize ' : '') + (/Middle mouse/.test(raw) ? 'can-knife ' : '')
+      + (raw.includes('E</b> Cut the fence') ? 'can-cut ' : /<b>(Hold )?E<\/b>/.test(raw) ? 'can-use ' : '') + (/<b>G<\/b>/.test(raw) ? 'can-grab ' : '') + (/Knock out/.test(raw) ? 'can-ko ' : /Middle mouse/.test(raw) && /Hold up/.test(raw) ? 'can-seize ' : /Middle mouse<\/b> Extract/.test(raw) ? 'can-seize can-lift ' : '') + (/Middle mouse/.test(raw) ? 'can-knife ' : '')
       + (pl.swimming ? pl.wetArms && pl.pistolAt ? 'swim armed ' : 'swim ' : '') + (pl.chute ? 'aloft ' : '') + (pl.box.on ? 'boxed ' : '') + (g.optic && g.optic !== 'off' ? 'nods-on ' : '') + (this.throwing() ? 'to-throw ' : '') + (this.aimOn ? 'aiming ' : '') + (g.mate && g.mate.on ? 'has-mate ' : '') + (g.mate && g.mate.on && g.mate.amb ? `amb amb-${g.mate.amb.state} ` : '') + (g.recon.inSights ? 'on-target ' : '') + (g.k9 && g.k9.on ? g.k9.busy ? 'dog-out ' : g.k9.state === 'maul' ? '' : (g.k9.can(g.recon.inSights) ? 'has-dog ' : '') + (g.k9.can(g.recon.inSights, true) ? 'dog-kill ' : '') : '') + (g.mate && g.mate.on && g.mate.held ? 'has-mark ' : '') + (pl.prone ? 'prone ' : pl.crouch ? 'low ' : '')
       + (held && held.kind === 'weapon' && WEAPONS[held.id].mag3 ? 'has-mag ' : '') + ((pl.flip ? pl.flip.to : pl.magOn) ? 'mag-on ' : '') + (g.campaign.c4.count ? 'has-c4 ' : '') + (held && held.id === 'c4' ? 'c4 ' : '');
-    { const up = ctx.includes('can-seize'); if (up !== this.upOn) { this.upOn = up; this.btn.knife.querySelector('span').textContent = up ? 'HOLD\nUP' : 'KNIFE'; } }
+    { const up = ctx.includes('can-lift') ? 'EXTRACT' : ctx.includes('can-seize') ? 'HOLD\nUP' : 'KNIFE'; if (up !== this.upOn) { this.upOn = up; this.btn.knife.querySelector('span').textContent = up; } }
     { const n = g.campaign.c4.count; if (n && n !== this.c4n) this.btn.deto.dataset.n = n; this.c4n = n; }
     if (g.optic && g.optic !== 'off') { // what the gain stands at, and which way it can still go
       const n = g.settings[g.gainKey] || 0; if (n !== this.gainAt) { this.gainAt = n; this.el.querySelector('.t-gain').textContent = `GAIN ${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n)}`; this.btn.gdn.classList.toggle('end', n <= -5); this.btn.gup.classList.toggle('end', n >= 5); }
@@ -316,7 +316,7 @@ export class TouchControls {
       const fs = this.el.querySelector('.t-fire span'); if (fs) fs.textContent = held && held.id === 'c4' ? 'PLANT' : 'THROW';
       const ms = this.el.querySelector('.t-mark span'); if (ms) ms.textContent = ctx.includes('has-mark') || ctx.includes('amb-set') ? 'EXEC' : ctx.includes('amb-go') ? 'MOVING' : 'MARK';
       const ds = this.el.querySelector('.t-k9 span'); if (ds) ds.textContent = ctx.includes('dog-out') ? 'BACK' : 'HARASS';
-      const gs = this.el.querySelector('.t-grab span'); if (gs) gs.textContent = ctx.includes('can-ko') ? 'KNOCK OUT' : ctx.includes('can-seize') ? 'DRAG' : 'GRAB';
+      const gs = this.el.querySelector('.t-grab span'); if (gs) gs.textContent = ctx.includes('can-ko') ? 'KNOCK OUT' : /Let go of him/.test(raw) ? 'LET GO' : ctx.includes('can-seize') || /<b>G<\/b> Drag$/.test(raw) ? 'DRAG' : 'GRAB';
     }
   }
 }

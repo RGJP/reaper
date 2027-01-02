@@ -1,29 +1,19 @@
 // Hold up! From behind a man who has no idea: the pistol is out and on him at once, his rifle goes down and his hands go up. Then the
 // operator steps in, takes one wrist after the other down behind his back, pulls a zip tie tight round the two of them, and with a foot
-// behind the knee puts him on his face. He is left there, tied, and collected a minute later (soldier.js updateBody).
+// behind the knee puts him on his face. He is left there, tied, to be dragged
+// where he is wanted (player.js) and flown out (extract.js); left behind, he is collected once nobody is near (soldier.js updateBody).
 // Broken off halfway (shot at, or by firing or aiming), a man who has already let go of his rifle gets down by himself, hands behind his head.
 import * as THREE from 'three';
 import { buzz } from './haptics.js';
-import { gridOf } from './airsupport.js';
 
-// Once he is down and tied, Reaper 1 calls it in: BANDIT 3 are the men who come for prisoners. (grid: where he lies, as on the map)
-// (each short enough to stay on one line on a phone)
-const CALLS = [
-  (grid) => `Bandit 3, Reaper 1. One prisoner ready for transfer, grid ${grid}. Over.`,
-  (grid) => `Bandit 3, Reaper 1. One detainee, hands tied, unhurt, grid ${grid}. Over.`,
-  (grid) => `Bandit 3, Reaper 1. One captured, ready for pickup, grid ${grid}. Over.`,
-  (grid) => `Bandit 3, Reaper 1. Prisoner secured, grid ${grid}. He's all yours. Over.`,
-  (grid) => `Bandit 3, Reaper 1. One for transfer, face down, grid ${grid}. Over.`,
-];
-const BACKS = ['Reaper 1, Bandit 3. Good copy, one prisoner. We\'re on our way. Out.', 'Bandit 3 copies. We\'ll collect him. Out.', 'Reaper 1, Bandit 3. Copy the grid. Leave him there, we have him. Out.'];
-const last = new Map(), pick = (L) => { let i = Math.floor(Math.random() * L.length); if (i === last.get(L)) i = (i + 1) % L.length; last.set(L, i); return L[i]; }; // (never the same one twice running)
+const last = new Map(); export const pick = (L) => { let i = Math.floor(Math.random() * L.length); if (i === last.get(L)) i = (i + 1) % L.length; last.set(L, i); return L[i]; }; // (never the same one twice running)
 
 // seconds from the button: the rifle let go, hands up, the first step in, right behind him, pistol away; the right wrist taken and down
 // behind him, the left one; the tie round both, tight; the foot behind his knee; hands off him; done
 const T = { drop: 0.4, up: 0.95, step: 1.35, away: 1.75, close: 2.05, r0: 2.0, r1: 2.75, l0: 2.75, l1: 3.45, tie: 3.5, tied: 4.4, push: 4.55, off: 5.45, end: 6.15 };
 const GAP = 0.6;          // from him, tying his hands
 const BACK = 1.6;         // no nearer than this with the pistol on him, if there is room
-export const HELD = 60;   // seconds he lies there before he is collected
+export const HELD = 60;   // seconds he lies there at the least before he is collected
 const lim = (v, a, b) => Math.min(b, Math.max(a, v)), lerp = (a, b, k) => a + (b - a) * k, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const ease = (a, b, x) => { const k = lim((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
 const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
@@ -64,9 +54,6 @@ export class Arrest {
     pl.knifeT = 0.45; b.takeDamage(9999, pl, false, null, 'ko'); pl.knifeT = k; b.grab = null; // (as quiet as the knife: Campaign.onKill)
     if (b.alive) { b.prisoner = false; b.animState.down = null; b.animState.disarmed = false; }
   }
-  // he is lying there, tied: tell the men who collect him where
-  call() { const R = this.g.air, p = this.b.pos; R.free = Math.max(R.free, this.g.campaign.radio.until || 0); // (whoever is talking finishes first)
-    R.talk('REAPER 1', pick(CALLS)(gridOf(p.x, p.z)), 4.2); R.talk('BANDIT 3', pick(BACKS), 2.8); }
   // how far the camera has gone round to watch from the side
   view() { return ease(T.up - 0.3, T.close, this.t) * (1 - ease(T.end - 0.5, T.end, this.t)); }
   update(dt, input) {
@@ -101,7 +88,7 @@ export class Arrest {
       if (hit(T.push - 0.12)) A.swing();
       if (t >= T.push) { this.down(); A.cloth(); buzz(45, { pri: 1 }); }
     }
-    if (this.out) { if (hit(T.push + 0.42)) A.land(); if (hit(T.push + 0.95)) { A.land(); A.cloth(); } if (hit(T.off + 0.35)) this.call(); }
+    if (this.out) { if (hit(T.push + 0.42)) A.land(); if (hit(T.push + 0.95)) { A.land(); A.cloth(); } }
     b.model.root.visible = true; b.onGround = true; b.updateModel(dt);
     // ---- where the operator's hands are wanted: on his wrists, on the end of the tie, between his shoulders ----
     b.model.root.updateMatrixWorld(true); op.t = t; op.near = ease(T.away, T.close + 0.1, t) * (1 - ease(T.off + 0.1, T.end - 0.15, t)); op.kick = t < T.push - 0.2 || t > T.push + 0.6 ? 0 : t < T.push ? ease(T.push - 0.2, T.push, t) : 1 - ease(T.push + 0.08, T.push + 0.4, t); op.bend = ease(T.push, T.push + 0.5, t) * (1 - ease(T.off - 0.05, T.end - 0.05, t)); op.stoop = ease(T.tie - 0.1, T.tie + 0.15, t) * (1 - ease(T.tied, T.push, t));
@@ -153,6 +140,8 @@ function tie(m, k) {
   }
   m.zip.visible = true; m.zip.position.set(0, -0.045, 0.213); m.zip.rotation.set(0.12, 0, 0); m.zip.children[0].scale.set(lerp(1.3, 1, k), 1, lerp(1.45, 1, k)); m.zip.children[1].scale.z = lerp(0.35, 1, k);
 }
+// A man whose hands are tied, whatever else is done with him (extract.js)
+export function bound(m) { for (const i of [0, 1]) manArm(m, i, 1, 1, 1); tie(m, 1); }
 export function putAway(m) { if (m.zip) { m.zip.removeFromParent(); m.zip = null; } }
 
 // His feet. (the operator's go wide of the legs of the man he puts down; the right one goes in behind his knee)
@@ -167,13 +156,14 @@ export function fallen(m, dt, s) {
   const D = s.down, t = s.deadT || 0, SC = 0.92, g = (x, z) => (s.ground ? s.ground(x * SC, z * SC) / SC : 0), k = 1 - Math.exp(-(t < 0.12 ? 18 : 40) * dt);
   m.clock += dt; m.fall = m.fall || { down: true, landed: true };
   const kn = ease(0, 0.42, t), u = lim((t - 0.32) / 0.66, 0, 1), f = u * u * (1.6 - 0.6 * u), a = f * Math.PI / 2, set = ease(0.6, 1.3, t), live = ease(1.4, 2.2, t);
-  const gK = (g(0, 0.1) + g(0, 0.4)) / 2, gF = (g(0, -0.2) + g(0, -0.95)) / 2, pitch = Math.atan2(g(0, 0.05) - g(0, -0.95), 1), bump = u >= 1 ? Math.sin(lim((t - 0.98) / 0.16, 0, 1) * Math.PI) * 0.018 : 0, br = Math.sin(m.clock * 1.9);
+  const zo = D.slid ? 0.42 : 0, up = (D.up = (D.up || 0) + ((s.hauled ? 1 : 0) - (D.up || 0)) * (1 - Math.exp(-7 * dt))), tow = s.hauled ? Math.sin(s.hauled.dist * 4.5) * Math.min(1, s.hauled.speed) : 0; // (slid: dragged, his hips are where he is taken to be)
+  const gK = (g(0, 0.1 + zo) + g(0, 0.4 + zo)) / 2, gF = (g(0, -0.2 + zo) + g(0, -0.95 + zo)) / 2, pitch = Math.atan2(g(0, 0.05 + zo) - g(0, -0.95 + zo), 1), bump = u >= 1 ? Math.sin(lim((t - 0.98) / 0.16, 0, 1) * Math.PI) * 0.018 : 0, br = Math.sin(m.clock * 1.9);
   const L = (o, p, v) => { o[p] += (v - o[p]) * k; }, H = m.hips, R = H.rotation, W = m.torso.rotation, wr = Math.sin(m.clock * 0.9) * Math.max(0, Math.sin(m.clock * 0.31)) * live; // (he works at it now and then)
-  L(H.position, 'x', 0.02 * wr); L(H.position, 'y', lerp(lerp(0.955, 0.1 + 0.42 * Math.cos(a) + 0.07 * f, kn), 0.18, f) + lerp(gK, gF, f) + bump); L(H.position, 'z', lerp(0, 0.02, kn) - 0.44 * Math.sin(a));
-  L(R, 'x', -0.1 * kn * (1 - f) - (Math.PI / 2 + pitch) * f); L(R, 'y', 0.06 * wr); L(R, 'z', 0);
-  L(W, 'x', -0.3 * kn * (1 - f) + 0.07 * f + 0.012 * br * live); L(W, 'y', 0.07 * wr); L(W, 'z', 0.03 * D.look * f);
+  L(H.position, 'x', 0.02 * wr); L(H.position, 'y', lerp(lerp(0.955, 0.1 + 0.42 * Math.cos(a) + 0.07 * f, kn), 0.18 - 0.045 * up, f) + lerp(gK, gF, f) + bump); L(H.position, 'z', D.slid ? 0 : lerp(0, 0.02, kn) - 0.44 * Math.sin(a));
+  L(R, 'x', -0.1 * kn * (1 - f) - (Math.PI / 2 + pitch - 0.2 * up) * f); L(R, 'y', 0.06 * wr + 0.06 * tow); L(R, 'z', 0);
+  L(W, 'x', -0.3 * kn * (1 - f) + (0.07 + 0.28 * up) * f + 0.012 * br * live); L(W, 'y', 0.07 * wr); L(W, 'z', 0.03 * D.look * f);
   // face turned to one side, the cheek on the ground
-  L(m.head.rotation, 'x', lerp(-0.1 + 0.4 * Math.sin(a), -0.06, set)); L(m.head.rotation, 'y', D.look * 1.12 * ease(0.55, 1, t) + 0.05 * wr); L(m.head.rotation, 'z', -0.12 * D.look * f);
+  L(m.head.rotation, 'x', lerp(lerp(-0.1 + 0.4 * Math.sin(a), -0.06, set), -0.35, up)); L(m.head.rotation, 'y', D.look * (1.12 - 0.8 * up) * ease(0.55, 1, t) + 0.05 * wr + 0.08 * tow); L(m.head.rotation, 'z', -0.12 * D.look * f);
   if (D.tied) { for (const i of [0, 1]) manArm(m, i, 1, 1, 1); tie(m, 1); }
   else for (const i of [0, 1]) { const o = i ? 1 : -1, q = ease(0.05, 0.6, t); m.arm(i, UP(o, _a).lerp(_b.set(o * 0.085, 0.6, 0.15), q), o, lerp(-0.62, 0.25, q), lerp(0.12, -0.25, q), k); m.hand(i, null, k); m.openPalm(i, _n.set(-o * 0.5 * q, 0, -1), 0.8, k); } // hands behind his head
   for (const i of [0, 1]) {

@@ -687,7 +687,7 @@ export class Campaign {
         if (!gr.base || !gr.base.cleared) this.muster(s);
       }
     }
-    this.response.due = null; if (g.bandit) { g.bandit.reset(); g.raid.reset(); }
+    this.response.due = null; if (g.bandit) { g.bandit.reset(); g.raid.reset(); if (g.extract) g.extract.reset(); }
     if (this.traffic) for (const v of this.traffic.list) this.traffic.reset(v);
     if (this.seas) this.seas.reset();
     this.tokens.clear();
@@ -1291,6 +1291,7 @@ export class Campaign {
     let hb = null, hk = 0;
     for (const h of this.helis) { if (h.rpm <= 0) continue; const k = h.rpm / (1 + h.pos.distanceTo(pl.pos) / 60); if (k > hk) { hk = k; hb = h; } }
     const sh = pl.ship; if (sh && sh.on) g.audio.setHeli(sh.pos, 1, sh.load, sh.loud); // (the one that is dropping him off)
+    else if (g.extract && g.extract.on && 1 / (1 + g.extract.pos.distanceTo(pl.pos) / 60) > hk) g.audio.setHeli(g.extract.pos, 1, g.extract.work, g.extract.loud); // (the one that fetches a prisoner)
     else g.audio.setHeli(hb && hb !== pl.ride ? hb.pos : null, hb ? hb.rpm : 0, hb ? Math.min(1, hb.speed / 40 + Math.abs(hb.vel.y) / 8) : 0);
     if (!(pl.riding && pl.ride.heli)) Helicopter.hideHud();
     this.traffic.update(dt); this.prisoners.update(dt);

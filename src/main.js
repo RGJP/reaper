@@ -45,6 +45,7 @@ import { Wolf } from './wolf.js';
 import { COLD, RIME, loadSky, loadSurfaces } from './surface.js';
 import { Friendlies } from './bandit.js';
 import { Raid } from './raid.js';
+import { Extraction } from './extract.js';
 import { Rockets } from './at4.js';
 import { WEAPON_IDS, RARITY, updateRounds, clearRounds, caseGeo } from './weapons.js';
 import { Gun } from './guns.js';
@@ -444,7 +445,7 @@ class Game {
     this.supplies = new Supplies(this); // water, food and rest
     this.mate = new Mate(this); // the other operator (never among the actors: nobody can see or hit him)
     this.bandit = new Friendlies(this); // the men of the two friendly posts (nor are they)
-    this.raid = new Raid(this); this.allies = [...this.bandit.men, ...this.raid.men]; // and three more, who come when they are called
+    this.extract = new Extraction(this); this.raid = new Raid(this); this.allies = [...this.bandit.men, ...this.raid.men, this.extract.crew]; // and three more, who come when they are called
     this.actors = [this.player, ...this.bots];
 
     this.input = new Input(r.domElement);
@@ -1051,7 +1052,7 @@ class Game {
     for (const b of this.bots) {
       if (b.alive) b.diedAt = 0; else if (!b.diedAt) b.diedAt = this.time || 0.01;
       if (!b.model.root.visible) { b.unseen = false; continue; } // (asleep, or gone)
-      chill(b.model.skin, b.alive ? 0 : Math.min(1, (this.time - b.diedAt) / 10)); // (through a thermal sight: ten seconds from white to black)
+      chill(b.model.skin, b.alive || b.prisoner ? 0 : Math.min(1, (this.time - b.diedAt) / 10)); // (through a thermal sight: ten seconds from white to black)
       const d = look(b);
       if (b.unseen && b.lamp && b.lamp.visible && d < 100 * 100) b.lamp.updateWorldMatrix(true, false); // (his torch still lights the ground)
     }
@@ -1150,7 +1151,7 @@ class Game {
     this.player.update(own, this.film.hands(input)); this.film.frame(own);
       const bike = this.player.bike;
       if (bike && bike !== this.player.ride) bike.update(dt, null);
-      this.mate.update(dt); this.k9.update(dt); this.wolf.update(dt); this.bandit.update(dt); this.campaign.update(dt); this.air.update(dt); this.raid.update(dt); this.world.rooms.update(dt, this); this.torches.update(dt);
+      this.mate.update(dt); this.k9.update(dt); this.wolf.update(dt); this.bandit.update(dt); this.campaign.update(dt); this.air.update(dt); this.raid.update(dt); this.extract.update(dt); this.world.rooms.update(dt, this); this.torches.update(dt);
       this.mines.update(dt); this.supplies.update(dt);
       this.loot.update(dt, this.player.pos);
       updateRounds(this, dt, own); this.rockets.update(dt);

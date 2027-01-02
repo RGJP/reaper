@@ -31,7 +31,9 @@ const MANUAL = [
     ['be tracked by your boot prints in the snow, so choose your way in'],
   ]],
   ['Up close', [
-    ['hold up an unaware guard from behind: your pistol is out at once, he drops his rifle and puts his hands up, and you tie them behind his back and put him face down. Nobody is killed. You radio BANDIT 3 the grid where he lies, and he is collected a minute later', 'HOLD UP', 'Middle mouse'],
+    ['hold up an unaware guard from behind: your pistol is out at once, he drops his rifle and puts his hands up, and you tie them behind his back and put him face down. Nobody is killed', 'HOLD UP', 'Middle mouse'],
+    ['drag a tied prisoner by his vest to wherever you want him, the same as a body', 'DRAG', 'G'],
+    ['have a tied prisoner flown out. Stand by him and call BANDIT 3: thirty seconds later a helicopter lands close by, a soldier carries him to the seat beside the pilot, and they fly off. It needs flat, open ground near him, so drag him out of a building first. They will not come into a fight, and guards within about 50 metres hear it land. Leave him there instead and BANDIT 3 collects him once you are far away', 'EXTRACT', 'Middle mouse'],
     ['break a hold-up off if you are needed elsewhere: once his rifle is down he lies down by himself, and you keep the pistol in your hand. Being hit does the same', 'FIRE or Aim', 'LMB or RMB'],
     ['kill a guard with the knife when you are face to face', 'KNIFE', 'Middle mouse'],
     ['grab an unaware guard from behind and walk him away alive', 'DRAG', 'G'],

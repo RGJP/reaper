@@ -485,6 +485,8 @@ html.touch #hud.dronecam #toasts { top: 74px; } html.touch #hud.dronecam #fires 
 /* behind an unaware man: knife or drag, side by side; holding him: knock him out */
 #touch.can-seize .t-grab { right: calc(250px + var(--sr)); }
 #touch.can-seize .t-knife span { width: 48px; text-align: center; font-size: 11px; line-height: 1.15; letter-spacing: 1px; text-indent: 1px; white-space: pre-line; } /* (HOLD over UP, both in the middle of the round) */
+#touch.can-lift .t-knife span { width: 54px; font-size: 9.5px; letter-spacing: 0.4px; text-indent: 0; }
+#touch.can-lift .t-grab span { font-size: 11px; letter-spacing: 0.8px; }
 #touch.can-ko .t-grab { width: 96px; border-radius: 28px; }
 #touch.can-ko .t-grab span { font-size: 10px; letter-spacing: 1.2px; }
 #touch.can-ko .t-aim, #touch.can-ko .t-reload, #touch.can-ko .t-fire, #touch.can-ko .t-crouch, #touch.can-ko .t-jump { --o: 0.3; }
