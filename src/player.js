@@ -21,6 +21,7 @@ import { BOX, HideBox } from './box.js';
 import { Jump, PULL, VIEW, ease, round, swing } from './jump.js';
 import { FastRope } from './fastrope.js';
 import { Arrest } from './arrest.js';
+import { Stab } from './stab.js';
 import { DropShip, SHIP } from './ship.js';
 
 // Metres per second: a loaded soldier, but a fit one.
@@ -51,7 +52,6 @@ export const THROWN = { frag: 'Frag grenade', smoke: 'Smoke grenade', flash: 'Fl
 export const SLOTS = 10;
 const SLOT_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Minus', 'Equal']; // (0: the crate)
 const ISSUE = { ar: 2, smg: 1, sniper: 1, pistol: 1, at4: 1 }; // the fit each gun is issued in
-const TAKEDOWN = 1.15, STAB = 0.42; // seconds a takedown lasts, and when the knife goes in
 // a man held from behind: how long the seizing takes, how fast he is walked about, how far in front he is; the blow that
 // puts him out: how long it lasts, and when it lands
 const HOLD = { seize: 0.26, walk: 3.0, gap: 0.35, ko: 0.85, hit: 0.5 };
@@ -902,7 +902,7 @@ export class Player extends Actor {
     if (!this.under && !this.swimming && this.dryGun !== undefined) { if (this.sel === this.pistolAt) this.select(this.dryGun); this.dryGun = undefined; } // (out of the water, or into a boat: back to the gun he had)
     if (this.riding) { this.box.update(dt); this.updateRiding(dt, input); return; }
 
-    if (this.finisher) { if (this.finisher.arrest) { this.adsT = damp(this.adsT, 0, 16, dt); this.finisher.update(dt, input); } else this.updateFinisher(dt); }
+    if (this.finisher) { this.adsT = damp(this.adsT, 0, 16, dt); this.finisher.update(dt, input); }
     const free = this.mode === 'ground' && !this.finisher;
     // ---- inventory / mode selection ----
     if (free) {
@@ -1003,7 +1003,7 @@ export class Player extends Actor {
     if (this.rest) this.task = this.rest.t > 0.05 && this.rest.t < REST.orbit + REST.fade ? { kind: 'rest', seat: !!this.rest.seat, t: this.rest.t / this.rest.dur, time: this.rest.t } : null;
 
     const cuff = this.finisher && this.finisher.arrest ? this.finisher : null, drawn = cuff && cuff.gunOut && cuff.gun; this.animState.arrest = cuff && !drawn ? cuff.op : null;
-    this.animState.grab = this.finisher && !cuff ? this.finisher.t / TAKEDOWN : 0;
+    this.animState.grab = this.finisher && !cuff ? this.finisher.op : 0;
     this.animState.weapon = drawn ? 'rifle' : this.finisher ? 'none' : (this.held() ? (this.held().kind === 'weapon' ? 'rifle' : 'item') : 'none');
     const held = this.held();
     const away = wet && !this.wetGun;
@@ -1248,12 +1248,8 @@ export class Player extends Actor {
       const i = this.inv.find((it) => it && it.id === 'pistol'); this.crouch = this.prone = this.sprinting = false; this.reloadT = this.useT = 0; this.fireCd = 0.4; this.coinAim = this.fragAim = false;
       this.finisher = new Arrest(this, b); this.finisher.gun = i; this.ready = 1; this.equip = 0.45; this.swapOf = this.held(); this.game.hud.prompt(null); this.game.hud.progress(null); this.game.audio.cloth(); this.game.audio.gear(); buzz(30, { pri: 1 }); return;
     }
-    const dx = b.pos.x - this.pos.x, dz = b.pos.z - this.pos.z, yaw = Math.atan2(-dx, -dz);
-    const behind = Math.cos(yaw - b.yaw) > -0.3; // unless they are face to face, they are turned away and taken from behind
-    this.crouch = this.prone = this.sprinting = false; this.reloadT = this.useT = 0; this.fireCd = 0.4;
-    this.coinAim = this.fragAim = false;
-    this.finisher = { b, t: 0, yaw, behind, from: this.pos.clone(), done: false };
-    b.grab = this.finisher;
+    this.crouch = this.prone = this.sprinting = false; this.reloadT = this.useT = 0; this.fireCd = 0.4; this.coinAim = this.fragAim = false;
+    this.finisher = new Stab(this, b);
     this.game.hud.prompt(null); this.game.hud.progress(null);
     this.game.audio.cloth(); this.game.audio.gear();
   }
@@ -1319,31 +1315,6 @@ export class Player extends Actor {
     { const A = this.model, B = b.model; if (!seizing) { B.step = A.step; B.legTurn = A.legTurn; B.legBack = A.legBack; } } // in step, left foot with left foot, so that no leg goes through another
     b.vel.set(seizing ? 0 : this.vel.x, 0, seizing ? 0 : this.vel.z); b.onGround = true; b.model.root.visible = true; b.updateModel(dt);
   }
-  updateFinisher(dt) {
-    const g = this.game, f = this.finisher, b = f.b, was = f.t;
-    f.t += dt;
-    this.vel.set(0, 0, 0); this.adsT = damp(this.adsT, 0, 16, dt); this.height = 1.8;
-    // step in close
-    const k = clamp(f.t / 0.2, 0, 1), e = k * k * (3 - 2 * k), sx = -Math.sin(f.yaw), sz = -Math.cos(f.yaw);
-    if (k < 1 || was < 0.2) {
-      const x = f.from.x + (b.pos.x - sx * 0.5 - f.from.x) * e, z = f.from.z + (b.pos.z - sz * 0.5 - f.from.z) * e;
-      this.pos.set(x, g.physics.groundAt(x, z, Math.max(this.pos.y, b.pos.y) + 0.6, 0.25), z);
-    }
-    this.bodyYaw = dampAngle(this.bodyYaw, f.yaw, 20, dt); this.model.body.rotation.z = this.bank = 0;
-    if (!f.done) b.yaw = dampAngle(b.yaw, f.behind ? f.yaw : f.yaw + Math.PI, 18, dt);
-    if (!f.done && !b.alive) { this.finisher = null; return; }
-    if (was < 0.3 && f.t >= 0.3) g.audio.swing();
-    if (!f.done && f.t >= STAB) {
-      f.done = true; this.knifeT = 0.45; buzz(50, { pri: 1 }); // silent: see Campaign.onKill
-      g.audio.stab(); if (g.audio.hush && b.callsign) g.audio.hush(b.callsign); g.audio.cry(b, b.pos, true, f.behind ? 1700 : 3200); // (into the hand over his mouth: the player's to hear, nobody comes for it)
-      b.animState.faceDown = f.behind; b.grab = null; b.animState.held = 0;
-      g.effects.burst(new THREE.Vector3(b.pos.x - Math.sin(f.yaw) * 0.12, b.pos.y + 1.5, b.pos.z - Math.cos(f.yaw) * 0.12), new THREE.Vector3(Math.cos(f.yaw), 0.2, -Math.sin(f.yaw)), 0xa33a30, 8); // from the throat, out along the cut
-      b.takeDamage(999, this, false, null, 'knife');
-      g.hud.hitmarker(false, true);
-    }
-    if (f.t >= TAKEDOWN) this.finisher = null;
-  }
-
   // The gun in his hands: a fresh magazine, the selector, the magnifier, the trigger. On foot, at the helm of a boat, and with a pistol under water.
   handleGun(dt, input, held) {
     const g = this.game;
@@ -1686,10 +1657,7 @@ export class Player extends Actor {
       dist = lerp(dist, 3.4 + 3.6 * s, w); shoulder = lerp(shoulder, 0, w); height = lerp(height, 1.0 + 0.5 * s, w);
     }
     if (this.finisher && this.finisher.arrest) { const e = this.finisher.view(); yaw += angleWrap(this.finisher.camYaw - yaw) * e; pitch = lerp(pitch, -0.2, e); shoulder = lerp(shoulder, this.side * 0.12, e); dist = lerp(dist, 2.15, e); height = lerp(height, this.finisher.camY, e); }
-    else if (this.finisher) { // swing out to the side for a takedown
-      const t = this.finisher.t, s = clamp(Math.min(t / 0.25, (TAKEDOWN - t) / 0.25), 0, 1), e = s * s * (3 - 2 * s);
-      yaw += 0.75 * this.side * e; pitch = lerp(pitch, -0.12, e); shoulder *= 1 - 0.6 * e; dist = lerp(dist, 2.5, e);
-    }
+    else if (this.finisher) { const e = this.finisher.view(); yaw += 0.95 * e; pitch = lerp(pitch, -0.3, e); shoulder = lerp(shoulder, 0.42, e); dist = lerp(dist, 0.85, e); height = lerp(height, 1.3, e); } // in close on the side the knife is
     if (this.ropeCam > 0 && this.chute !== 'rope') { this.ropeCam = this.chute || this.riding || !this.alive || fp ? 0 : Math.max(0, this.ropeCam - dt / 1.3); const e = ease(0, 1, this.ropeCam); dist = lerp(dist, 2.05, e); shoulder *= 1 - e; height = lerp(height, 1.0, e); } // (off the rope the view goes back to its usual place in its own time)
     // Hide our own body in first person, but keep the ragdoll on death.
     this.model.root.visible = !fp && !this.box.hides; // (at the wheel or the controls he sits behind glass, in plain sight)
@@ -1751,7 +1719,7 @@ export class Player extends Actor {
     const adsT = this.alive ? this.adsT : 0;
     const base = this.baseFov;
     if (scoped) this.scopeFov = heldDef.adsFov * base / 78;
-    const fov = lerp(base + speedKick, adsFov * base / 78, adsT);
+    const fov = lerp(base + speedKick, adsFov * base / 78, adsT) * (this.finisher && this.finisher.knife ? 1 - 0.26 * this.finisher.view() : 1);
     if (Math.abs(cam.fov - fov) > 0.05) { cam.fov = damp(cam.fov, fov, 10, dt); cam.updateProjectionMatrix(); }
     if (g.recon.camMix > 0) g.recon.blendCamera(cam);
     g.audio.setListener(this.pos, yaw);

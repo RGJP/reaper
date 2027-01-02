@@ -89,7 +89,7 @@ export class Soldier extends Actor {
     this.pos.set(x, y, z); this.vel.set(0, 0, 0); this.yaw = yaw;
     this.group = group; this.orders = orders;
     this.alive = true; this.mode = 'ground'; this.health = this.R.health; this.shield = this.R.armor; this.deadT = 0;
-    this.crouch = false; this.found = false; this.missed = false; this.diedAt = undefined; this.checking = false; this.dragged = false; this.grab = null; this.animState.held = 0; this.animState.faceDown = null; this.animState.hauled = null; this.animState.arrest = this.animState.down = null; if (this.animState.jump) { this.animState.jump = null; this.model.body.rotation.set(0, 0, 0); } this.claimed = this.onFoot = false; this.animState.disarmed = this.prisoner = false; this.yields = null; this.coverT = 0; this.corpseTime = 360; this.lastAttacker = null; this.attackedAt = -99; this.kills = 0; this.supp = 0; this.lampDead = false;
+    this.crouch = false; this.found = false; this.missed = false; this.diedAt = undefined; this.checking = false; this.dragged = false; this.grab = null; this.animState.held = 0; this.animState.faceDown = null; this.animState.hauled = null; this.animState.arrest = this.animState.down = this.animState.stuck = null; if (this.animState.jump) { this.animState.jump = null; this.model.body.rotation.set(0, 0, 0); } this.claimed = this.onFoot = false; this.animState.disarmed = this.prisoner = false; this.yields = null; this.coverT = 0; this.corpseTime = 360; this.lastAttacker = null; this.attackedAt = -99; this.kills = 0; this.supp = 0; this.lampDead = false;
     // (nothing left over from the last time he was alive: how he fell, a stun, a leg wound, a drone he was watching)
     Object.assign(this.animState, { fallPlan: null, fallK: 0, fellBy: 0, flashed: 0, riding: false, seat: null, touch: null, knife: 0 }); this.flashT = 0; this.legT = 0; this.sky = null; this.fallPlan = null; this.deadTwist = 0; this.dropV = undefined;
     this.weapon.mag = WEAPONS[this.weapon.id].mag;
@@ -555,7 +555,7 @@ export class Soldier extends Actor {
   }
   die(killer, cause) {
     if (this.wanted && !this.prisoner) { this.health = 1; this.giveUp(); return; }
-    this.sky = null; this.animState.arrest = null; // (shot with his hands up)
+    this.sky = null; this.animState.arrest = this.animState.stuck = null; // (shot with his hands up)
     const was = this.alive; super.die(killer, cause); const h = this.lastHit;
     if (was && !this.alive && !this.deck && !this.animState.riding) { const dug = this.game.world.cratered(this.pos.x, this.pos.z), y = this.pos.y - this.game.physics.groundAt(this.pos.x, this.pos.z, this.pos.y + (dug ? 0.6 : 0.3), 0.1); if (y > 0.3 || dug && y < -0.03) this.dropV = 0; } // (the ground gone from under him in the same moment, or thrown up over him)
     if (was && !this.alive && cause !== 'knife' && cause !== 'ko' && cause !== 'bite' && !(h && h.head) && this.rng() < 0.55) this.game.audio.cry(this, this.pos, true);
@@ -598,7 +598,7 @@ export class Soldier extends Actor {
     if (this.deck) { this.deck.man(this, dt); return; } // in a patrol boat
     if (this.grab) { // in the player's hands
       if (g.player.hostage === this.grab) return; // (walked about by him, and drawn by him: player.js holdMan)
-      if (this.grab.arrest) { if (g.player.finisher === this.grab) return; this.grab.stop(false); return; } // (held up, and moved by arrest.js)
+      if (this.grab.arrest || this.grab.knife) { if (g.player.finisher === this.grab) return; this.grab.stop(false); return; } // (held up or under the knife, and moved by arrest.js or stab.js)
       if (g.player.finisher !== this.grab) { this.grab = null; this.animState.held = 0; } else { this.vel.set(0, 0, 0); this.model.root.visible = true; this.animState.held = this.grab.t > 0.12 ? 1 : 0; this.updateModel(dt); return; }
     }
     if (this.yields) { this.doYield(dt); return; }

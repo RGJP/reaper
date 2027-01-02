@@ -152,12 +152,13 @@ export class Actor {
   // How he goes down, from where the killing round struck and where it came from (see CharacterModel.topple).
   planFall(cause) {
     const h = this.lastHit, R = Math.random, yaw = this.bodyYaw ?? this.yaw;
-    if (this.isPlayer || !h || h.cause === 'knife' || h.cause === 'ko' || this.animState.faceDown != null || this.crouch && R() < 0.3 && !h.head) return null;
+    if (this.isPlayer || !h || h.cause === 'ko' || h.cause !== 'knife' && this.animState.faceDown != null || this.crouch && R() < 0.3 && !h.head) return null;
     const bx = Math.sin(yaw), bz = Math.cos(yaw); // the way his back faces
     let dx = h.ox == null ? -bx : this.pos.x - h.ox, dz = h.oz == null ? -bz : this.pos.z - h.oz; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
     const fromFront = dx * bx + dz * bz > 0; // the round travels towards his back
     let down, hx = dx, hz = dz, P;
     if (h.cause === 'bite') { down = !fromFront; P = { kick: 1.9, buckle: 0, sag: 0.10, hunch: 0 }; } // (thirty kilos of dog at his throat: k9.js)
+    else if (h.cause === 'knife') { down = !!this.animState.faceDown; hx = down ? -bx : bx; hz = down ? -bz : bz; P = { kick: 0.5, buckle: 0.34, sag: 0.42, hunch: down ? 0.3 : 0, lean: 0.12 }; } // (his knees go, and he with them: stab.js)
     else if (h.cause === 'blast') { down = !fromFront; P = { kick: 2.6, buckle: 0, sag: 0, snap: 1 }; }
     else if (h.head) { down = !fromFront; P = { kick: 1.3 + R() * 0.4, buckle: 0, sag: 0, snap: R() < 0.5 ? 1 : -1 }; }
     else if (h.limb) { // the leg it hit gives way and he goes down on that side

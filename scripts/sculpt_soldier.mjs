@@ -12,7 +12,7 @@ import { MeshoptSimplifier as S } from 'meshoptimizer/simplifier';
 await S.ready;
 
 const { abs, min, max, hypot, sin, cos, sqrt, PI, atan2, exp, floor, sign } = Math;
-import { closed, glove, inHand, onGun, openPalm, roundCup, roundTube, thumbUp, withFork } from './hands.mjs';
+import { closed, glove, inHand, onGun, openPalm, roundCup, roundKnife, roundTube, thumbUp, withFork } from './hands.mjs';
 import { G, any, both, box, cap, chain, crease, ell, grad, hash, lerp, limb, lumps, melt, mesh, noise, on, rect, smax, smin, ss } from './solids.mjs';
 const H = 1.588; // the head bone
 
@@ -233,8 +233,8 @@ for (const [id, q] of [['ar', 'R'], ['ar', 'L'], ['smg', 'R'], ['smg', 'L'], ['s
 }
 INFO.tube = () => { const h = TUBE(), m = (v) => [-v[0], v[1], v[2]]; return { W: m(h.W), at: m(h.F[0].p[0]), pad: m(h.F[0].p[3]), ax: m(h.F[0].ax) }; };
 // held up open, for a man giving himself up (src/arrest.js); the left one is the same in a mirror
-// (and thumbR: a thumbs-up to the pilot, src/jump.js; cupR, forkR: drinking and eating, src/healanim.js)
-for (const [N, make] of [['openR', openPalm], ['thumbR', thumbUp], ['cupR', roundCup], ['forkR', withFork]]) { const h = once(make), g = once(() => glove(h())); INFO[N] = () => ({ W: h().W, d: h().d, n: h().n, ...h().grip }); for (const w of ['glove', 'trim']) lazy(N + (w === 'trim' ? 't' : ''), () => held(g()[w], g().box), 0.0022, w === 'trim' ? 0.0006 : 0.0005, only('torso')); }
+// (and thumbR: a thumbs-up to the pilot, src/jump.js; cupR, forkR: drinking and eating, src/healanim.js; knifeR: src/stab.js)
+for (const [N, make] of [['openR', openPalm], ['thumbR', thumbUp], ['cupR', roundCup], ['forkR', withFork], ['knifeR', roundKnife]]) { const h = once(make), g = once(() => glove(h())); INFO[N] = () => ({ W: h().W, d: h().d, n: h().n, ...h().grip }); for (const w of ['glove', 'trim']) lazy(N + (w === 'trim' ? 't' : ''), () => held(g()[w], g().box), 0.0022, w === 'trim' ? 0.0006 : 0.0005, only('torso')); }
 const mirror = (f) => (x, y, z) => f(-x, y, z);
 put('shirt', shirt, B(-0.31, 1.0, -0.17, 0.31, 1.69, 0.17), 0.0062, 0.0011, trunkW, 'body', { inside: vest });
 put('placket', placket, B(-0.16, 1.08, -0.17, 0.16, 1.57, -0.06), 0.0032, 0.0009, trunkW, 'body', { inside: (x, y, z) => shirt(x, y, z) + 0.001, deep: 0.004 });
