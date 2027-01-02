@@ -229,7 +229,8 @@ export function fireWeapon(game, shooter, origin, dir, item, opts = {}) {
   };
   // Under water a round is spent in a few metres: it goes straight, leaves a thread of bubbles, and never gets out into the air
   if (r.wet && game.deep) { game.deep.breathe(_muz, 7, 0.1); for (let i = 1; i < 9; i++) game.deep.breathe(_q.copy(_muz).addScaledVector(_fd, i * 0.55), 1, 0.05); }
-  if (!flyRound(game, r, FIRST)) { if (rounds.length < 300) rounds.push(r); }
+  if (opts.film) { r.film = true; rounds.push(r); game.film.begin(r, opts.film); } // (one that is watched all the way: bullettime.js)
+  else if (!flyRound(game, r, FIRST)) { if (rounds.length < 300) rounds.push(r); }
   if (gunVisible && !shooter.suppressed) game.effects.flash(shooter, def.scoped ? 1.35 : 1); // a suppressor shows no flame
   if (seen && !shooter.suppressed && game.tod && game.tod.night && game.campaign) game.campaign.muzzleLight(_muz); // lights the dark
   if (gunVisible && !def.scoped && origin.distanceToSquared(game.camera.position) < 40 * 40) game.effects.casing(_muz, _fd, shooter); // the brass
@@ -240,12 +241,29 @@ export function fireWeapon(game, shooter, origin, dir, item, opts = {}) {
   return res;
 }
 
+// Where a round fired now would go, if nothing changes: the head of a man, or null. t: how long it takes
+const _ha = new THREE.Vector3(), _hd = new THREE.Vector3(), _hv = new THREE.Vector3(), _ho = new THREE.Vector3(), _hr = new THREE.Vector3();
+// The middle of a man's head, as he is seen to hold it
+export function headOf(b, to) { const h = b.model.head; h.updateWorldMatrix(true, false); to.set(0, 0.1, -0.02).applyMatrix4(h.matrixWorld); if (!b.model.root.visible || Math.hypot(to.x - b.pos.x, to.z - b.pos.z) > 1 || Math.abs(to.y - b.headAt) > 0.8) to.set(b.pos.x, b.headAt, b.pos.z); return to; }
+export function headAhead(game, shooter, origin, dir, item) {
+  const def = WEAPONS[item.id], mv = def.mv || 400, past = [], v = _hv.copy(dir); if (def.zero) { v.y += G * def.zero / (2 * mv * mv); v.normalize(); } v.multiplyScalar(mv); _ha.copy(origin); let t = 0, dist = 0;
+  while (dist < def.range) {
+    const dt = t ? 1 / 30 : FIRST; _hd.set(v.x * dt, v.y * dt - 0.5 * G * dt * dt, v.z * dt); const len = _hd.length(); _hd.divideScalar(len);
+    const env = game.physics.roundcast(_ha, _hd, len, origin, past); let max = env ? env.t : len, b = null, head = false;
+    for (const a of game.bots) { if (!a.alive || a.reserve || a.yields || a.mode !== 'ground') continue; _ho.copy(_ha).addScaledVector(a.vel, -t - max / mv * 0.5); const h = a.rayHit(_ho, _hd, max); if (h) { max = h.t; b = a; head = h.head; }
+      if (h ? !h.head : _hr.copy(a.pos).sub(_ho).cross(_hd).lengthSq() < 9) { const c = headOf(a, _hr).sub(_ho), q = c.dot(_hd); if (q > 0 && q < max + 0.5 && c.lengthSq() - q * q < 0.15 * 0.15) { max = Math.min(max, q); b = a; head = true; } } } // (his head as it is seen, bent to his rifle: lower than where a round is reckoned to strike it)
+    if (b) return head ? { b, t: t + max / mv, dist: dist + max } : null;
+    if (env) return null; _ha.addScaledVector(_hd, len); v.y -= G * dt; t += dt; dist += len;
+  }
+  return null;
+}
+
 // Move every round in flight on by a frame.
 export function updateRounds(game, dt, own = dt) { // (own: time as the player has it, for what he fires: reflex.js)
   game.effects.beginStreaks();
   for (let i = rounds.length - 1; i >= 0; i--) {
     const r = rounds[i];
-    if (flyRound(game, r, r.shooter && r.shooter.isPlayer ? own : dt) || !r.shooter) rounds.splice(i, 1);
+    if (flyRound(game, r, r.shooter && r.shooter.isPlayer && !r.film ? own : dt) || !r.shooter) { r.done = true; rounds.splice(i, 1); }
   }
   game.effects.endStreaks();
 }
@@ -323,7 +341,7 @@ function flyRound(game, r, dt) {
   passBy(game, r, _a, _fd, maxT, hitA);
   // a faint streak of the round's path, never right at the muzzle
   const camD = _q.copy(_a).sub(game.camera.position).lengthSq();
-  if ((r.seen || r.tracer) && !r.wet && camD < 300 * 300 && r.dist + maxT > 9) {
+  if ((r.seen || r.tracer) && !r.film && !r.wet && camD < 300 * 300 && r.dist + maxT > 9) {
     const from = Math.max(0, maxT - (r.tracer ? 12 : 6), 9 - r.dist);
     if (maxT - from > 0.3) game.effects.streak(_q.copy(_a).addScaledVector(_fd, from), _fu.copy(_a).addScaledVector(_fd, maxT), r.tracer);
   }
@@ -358,6 +376,7 @@ function flyRound(game, r, dt) {
     let dmg = def.dmg * (head ? def.headMul * (mine ? 1.5 : 1) : limb ? 0.7 : 1) * (r.dmgK ?? 1); // (less, through a wall)
     if (r.wet) dmg *= lerp(1, 0.35, clamp((travelled - 4) / (WET - 4), 0, 1)); else if (travelled > def.falloffStart) dmg *= lerp(1, def.falloffMin, clamp((travelled - def.falloffStart) / (def.range - def.falloffStart), 0, 1));
     dmg = Math.round(dmg);
+    if (r.film) game.film.mark(point); // (on his head as it is seen)
     hitA.limbHit = limb; hitA.hitAt = point;
     const h = hitA.takeDamage(dmg, shooter, head, r.start);
     hitA.limbHit = false; hitA.hitAt = null;
@@ -367,7 +386,7 @@ function flyRound(game, r, dt) {
     res.killed = res.killed || h.killed;
     res.hits.push({ actor: hitA, damage: dmg, head, shield: h.shield, killed: h.killed, point });
     if (mine && shooter.onRoundHit) shooter.onRoundHit(hitA, dmg, head, h, travelled);
-    if (seen && !(hitA.isPlayer && hitA.fp)) game.effects.burst(point, null, h.shield ? 0x8a8a84 : 0xa33a30, 8);
+    if (seen && !(hitA.isPlayer && hitA.fp)) game.effects.burst(r.film ? point.clone().addScaledVector(_fd, 0.2) : point, r.film ? _fd.clone() : null, h.shield ? 0x8a8a84 : 0xa33a30, 8); // (watched from close behind, it goes out on the far side)
   } else if (env) {
     const c = env.c;
     const col = !c ? 0x8a6a45 : c.kind === 'tree' ? 0x7a5230 : 0x857f76;

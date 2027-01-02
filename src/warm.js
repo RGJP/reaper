@@ -17,8 +17,8 @@ export class HeadStart {
   constructor(renderer, post, on, scene, camera) {
     Object.assign(this, { r: renderer, post, on, camera, seen: new Set(), mats: new Set(), held: new Set() });
     const S = (this.lit = new THREE.Scene()); S.fog = scene.fog;
-    const sun = new THREE.DirectionalLight(), own = new THREE.DirectionalLight(), wide = new THREE.DirectionalLight(); sun.castShadow = own.castShadow = wide.castShadow = true;
-    S.add(new THREE.HemisphereLight(), sun, own, wide, new THREE.PointLight('#fff', 0, 0.001)); for (let i = 0; i < SLOTS; i++) S.add(new THREE.SpotLight('#fff', 0, 0.001));
+    const sun = new THREE.DirectionalLight(), own = new THREE.DirectionalLight(), wide = new THREE.DirectionalLight(), move = new THREE.DirectionalLight(); sun.castShadow = own.castShadow = wide.castShadow = move.castShadow = true; // (as many as there are in main.js: any other number, and every shader is made twice)
+    S.add(new THREE.HemisphereLight(), sun, own, wide, move, new THREE.PointLight('#fff', 0, 0.001)); for (let i = 0; i < SLOTS; i++) S.add(new THREE.SpotLight('#fff', 0, 0.001));
   }
   // lit: another scene, with its own lights, that these belong to
   ask(from, lit = null) {
@@ -41,10 +41,11 @@ export class Warmer {
     this.r = renderer; this.post = post; this.gl = renderer.getContext(); this.px = new Uint8Array(4);
     this.looks = looks.map((l) => {
       const kinds = new Map(), all = [];
-      l.scene.traverse((o) => {
+      const take = (o) => {
         if (o.isLight) o.layers.enable(LAYER); // (how many lights there are is part of every shader: they are in every picture)
         if (!drawable(o)) return; const k = [].concat(o.material)[0].uuid + !!o.receiveShadow + !!o.isInstancedMesh; if (!kinds.has(k)) kinds.set(k, []); kinds.get(k).push(o);
-      });
+      };
+      l.scene.traverse(take); if (isle && l.scene === looks[0].scene) for (const c of isle.cells.values()) for (const q of c.list) { const o = q.c.obj; let r = o; while (r && r.parent) r = r.parent; if (o && r !== l.scene) o.traverse(take); } // (and what is not in the world just now, as it is far off: the first snowy rock seen cost a third of a second)
       for (const q of kinds.values()) all.push(...q);
       return { ...l, all, few: [...kinds.values()].flatMap((q) => q.slice(0, isle ? 1 : 2)) };
     });

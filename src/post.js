@@ -35,7 +35,7 @@ const UP = `uniform sampler2D tSrc; uniform vec2 uTexel; varying vec2 vUv;
     c += (texture2D(tSrc, vUv + vec2(-0.7, -0.7) * uTexel).rgb + texture2D(tSrc, vUv + vec2(0.7, 0.7) * uTexel).rgb + texture2D(tSrc, vUv + vec2(-0.7, 0.7) * uTexel).rgb + texture2D(tSrc, vUv + vec2(0.7, -0.7) * uTexel).rgb) * 0.5;
     gl_FragColor = vec4(c / 6.0, 1.0);
   }`;
-const FINAL = `uniform sampler2D tScene, tBloom; uniform vec2 uTexel, uPart; uniform float uBloom, uTime, uSharp, uGrow, uVig, uBright;
+const FINAL = `uniform sampler2D tScene, tBloom; uniform vec2 uTexel, uPart; uniform float uBloom, uTime, uSharp, uGrow, uVig, uBright, uRush; uniform vec4 uKeep;
   uniform vec3 uLift, uGain, uTint; uniform float uSat, uGrey, uLess; varying vec2 vUv;
   // (toneMapping() and linearToOutputTexel() come with the material: toneMapped)
   float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -65,6 +65,10 @@ const FINAL = `uniform sampler2D tScene, tBloom; uniform vec2 uTexel, uPart; uni
       // a light sharpen (the picture's own detail back, after the antialiasing)
       vec3 n = at(vec2(1.0, 0.0)) + at(vec2(-1.0, 0.0)) + at(vec2(0.0, 1.0)) + at(vec2(0.0, -1.0));
       c = max(c + (c - n * 0.25) * uSharp, 0.0);
+    }
+    if (uRush > 0.0) { // going very fast: all but the middle drawn out away from it (bullettime.js)
+      vec2 o = vUv - 0.5; float far = smoothstep(0.24, 0.66, length(o * vec2(1.1, 1.0))) * uRush; far *= 1.0 - uKeep.w * (1.0 - smoothstep(uKeep.z, uKeep.z * 1.5, length((vUv - uKeep.xy) * vec2(uTexel.y / uTexel.x * uPart.x / uPart.y, 1.0)))); vec3 s = c; float j = hash(vUv * 911.0 + uTime) * 0.5;
+      for (int i = 1; i < 8; i++) s += whole(texture2D(tScene, clamp((vUv - o * far * 0.12 * (float(i) - j) / 7.0) * uPart, uTexel * 0.5, uPart - uTexel * 0.5)).rgb); c = mix(c, s / 8.0, smoothstep(0.0, 0.15, far));
     }
     c += texture2D(tBloom, vUv).rgb * uBloom;
     // the grade: shadows toward the hour's tint, highlights toward its light, and the colour a touch richer
@@ -96,7 +100,7 @@ export class Post {
     this.up = mk(UP, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() } }); this.up.blending = THREE.AdditiveBlending; // (each level up is added onto the one below)
     this.fin = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FINAL, depthTest: false, depthWrite: false, toneMapped: true,
-      uniforms: { tScene: { value: null }, tBloom: { value: null }, uTexel: { value: new THREE.Vector2() }, uPart: { value: this.part }, uBright: { value: 1 }, uBloom: { value: 0.8 }, uTime: { value: 0 },
+      uniforms: { tScene: { value: null }, tBloom: { value: null }, uTexel: { value: new THREE.Vector2() }, uPart: { value: this.part }, uBright: { value: 1 }, uRush: { value: 0 }, uKeep: { value: new THREE.Vector4() }, uBloom: { value: 0.8 }, uTime: { value: 0 },
         uSharp: { value: 0.22 }, uGrow: { value: 0 }, uVig: { value: 0.32 }, uLift: { value: new THREE.Vector3() }, uGain: { value: new THREE.Vector3(1, 1, 1) }, uSat: { value: 1.08 } },
     });
     // (sharpened, or enlarged along the same cubic curve, just as the finishing pass does it: see FINAL)
@@ -130,6 +134,8 @@ export class Post {
     u.uLess.value = nv ? 0.063 : th ? 0.04 : 0;
   }
   // Dazed by a blast (0 to 4): the picture loses its edge a little, and is brighter. (Never fewer pixels.)
+  // keep: a place in the picture that stays sharp, and how far round it (none: 0)
+  rush(k, x = 0, y = 0, r = 0) { this.fin.uniforms.uRush.value = k; this.fin.uniforms.uKeep.value.set(x, y, r || 1, r ? 1 : 0); }
   daze(b) { this.dim = b; this.fin.uniforms.uBright.value = this.copy.uniforms.uBright.value = 1 + b * 0.05; }
   // how many pixels high the picture is drawn
   get tall() { return this.r.domElement.height * (DIRECT ? 1 : this.full * detail.res); }

@@ -150,7 +150,7 @@ export class ViewModel {
     this.holo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), holoMaterial()); this.holo.frustumCulled = false; this.holoScene = new THREE.Scene(); this.holoScene.add(this.holo);
   }
 
-  get active() { return this.g.player.fp && !this.g.player.scoped; }
+  get active() { return this.g.player.fp && !this.g.player.scoped && !(this.g.film.down >= 1); }
 
   // Build every gun up front, so drawing one for the first time costs nothing.
   preload(ids, rarities) { for (const id of ids) for (let r = 0; r < rarities; r++) this.get(id, r); }
@@ -241,7 +241,7 @@ export class ViewModel {
     gun.setSuppressed(pl.suppressed);
 
     // The sight sits exactly on the view axis; sway only shifts it, so the dot stays true.
-    const up = clamp((pl.adsT - 0.4) / 0.55, 0, 1), low = 1 - up * up * (3 - 2 * up);
+    const up = clamp((pl.adsT - 0.4) / 0.55, 0, 1), low = Math.max(1 - up * up * (3 - 2 * up), this.g.film.down);
     // aimed and standing still the gun is dead steady: no breathing bob and no lag from turning; walking
     // brings the sway back
     // with the magnifier swung in the eye sits back from it, so its eyepiece fills the view as a scope's does

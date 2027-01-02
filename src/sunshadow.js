@@ -113,14 +113,15 @@ export class SunShadow {
   }
   show(J) { this.was = this.now; this.now = J; this.job = null; this.k = 0; }
   // Point it at a place. sec: a clock that runs while the game does
-  aim(focus, dir, sec) {
+  // home: where the player is, when the view has left him for a moment (bullettime.js): the fine map is made over there bit by bit, and the wide one stays
+  aim(focus, dir, sec, home = null) {
     const S = this.sun.shadow, n = this.want, px = 2 * HALF / n, rim = n / 16, N = n + rim * 2, W = this.world;
     if (this.size !== N) {
       this.size = N; const h = HALF + rim * px, slim = (q, wide) => { if (q.map) { q.map.depthTexture.dispose(); q.map.dispose(); } q.mapSize.set(N * wide, N); q.map = slimMap(N, wide); };
       slim(S, TILES); slim(this.move.shadow, 1); this.back.shadow.mapSize.set(N, N);
       for (const q of [this.back.shadow.camera, this.move.shadow.camera]) { q.left = q.bottom = -h; q.right = q.top = h; q.updateProjectionMatrix(); } this.now = this.was = this.job = null; S.needsUpdate = true;
     }
-    this.wide.aim(focus, dir, 2048);
+    this.wide.aim(home || focus, dir, 2048);
     const gone = this.last === null ? 0 : sec - this.last, dt = gone > 0 ? Math.min(gone, 0.1) : 1 / 60; this.last = sec; this.since += dt; // (a picture of the start screen: the clock stands still)
     _v.subVectors(focus, this.at).divideScalar(dt); this.at.copy(focus); if (_v.lengthSq() > 6400) this.vel.set(0, 0, 0); else this.vel.lerp(_v, 1 - Math.exp(-4 * dt));
     _x.set(0, 1, 0).cross(dir).normalize(); _y.crossVectors(dir, _x);
@@ -131,7 +132,8 @@ export class SunShadow {
     // the next map
     const T = this.now, stir = W.stirred - W.passing, off = T ? Math.max(Math.abs(_c.subVectors(focus, T.at).dot(_x)), Math.abs(_c.dot(_y)), Math.abs(_c.dot(dir)) - 20) : 0, turn = T ? T.dir.distanceToSquared(dir) : 0;
     if (this.job) this.job.t += dt; if (this.k < 1) this.k = Math.min(1, this.k + dt / this.pace);
-    if (!T || off > 45 || turn > 0.01) { if (!this.job || !this.job.now) this.begin(focus, dir, px, true); }
+    if (T && home && off > 45 && turn <= 0.01) { if (!this.job || this.job.at.distanceTo(focus) > 45) { this.pace = HASTE; this.begin(focus, dir, px); } }
+    else if (!T || off > 45 || turn > 0.01) { if (!this.job || !this.job.now) this.begin(focus, dir, px, true); }
     else if (stir !== this.seen && this.since > 0.5) { this.pace = HASTE; this.begin(focus, dir, px); }
     else if (!this.job && (turn > 1e-7 || off > rim * px * 0.7 || W.stirred !== T.all)) { this.pace = PACE; this.begin(focus, dir, px); }
     if (this.job && this.job.done && this.k >= 1) this.show(this.job);

@@ -26,6 +26,7 @@ import { Effects } from './effects.js';
 import { Debris } from './debris.js';
 import { Wreckage } from './wreckage.js';
 import { Reflex } from './reflex.js';
+import { BulletTime } from './bullettime.js';
 import { WireCut } from './wirecut.js';
 import { gridOf, AirSupport } from './airsupport.js';
 import { Audio } from './audio.js';
@@ -415,7 +416,7 @@ class Game {
     pace.early(); await this.world.populate(this.physics, pace); pace.early(); if (this.save.seed !== ISLAND) this.rng = mulberry32(this.save.seed);
     if (BAKING) { const { bake } = await import('./islebake.js'); await bake(this.world).then(() => console.log('BAKE done'), (e) => console.log('BAKE failed ' + e.stack)); return; }
     await pace.step('supplies', 'Stocking supplies');
-    this.effects = new Effects(this.scene); this.effects.blasts.g = this; this.rockets = new Rockets(this); this.effects.ground = (x, z, y) => this.physics.groundAt(x, z, y + 0.5, 0.05); this.effects.sea = (x, z, y) => this.world.waterLevel(x, z, y); this.debris = new Debris(this); this.wreckage = new Wreckage(this); this.reflex = new Reflex(this); this.real = 0; this.wire = new WireCut(this);
+    this.film = new BulletTime(this); this.effects = new Effects(this.scene); this.effects.blasts.g = this; this.rockets = new Rockets(this); this.effects.ground = (x, z, y) => this.physics.groundAt(x, z, y + 0.5, 0.05); this.effects.sea = (x, z, y) => this.world.waterLevel(x, z, y); this.debris = new Debris(this); this.wreckage = new Wreckage(this); this.reflex = new Reflex(this); this.real = 0; this.wire = new WireCut(this);
     // a blast close by is felt: harder and longer the nearer it is, nothing past 45 m
     this.effects.onBoom = (at, k) => { if (this.campaign && this.campaign.lights) this.campaign.lights.blast(at, k); const d = at.distanceTo(this.player.pos); if (d < 45) { const f = 1 - d / 45; buzz([Math.round(40 + 160 * f * Math.min(1.5, k)), 40, Math.round(30 + 90 * f)], { gap: 0.15, kind: 'boom', pri: 2 }); } };
     this.audio = new Audio(); this.audio.game = this;
@@ -996,7 +997,7 @@ class Game {
       const pl = this.player, held = pl.adsT > 0.05 && pl.held(), def = held && held.kind === 'weapon' ? WEAPONS_MOD.WEAPONS[held.id] : null;
       this.perf.aim(!def ? 0 : def.pip || (def.mag3 && (pl.magOn || pl.flip)) ? 2 : 1);
     }
-    if (this.state === 'play' && !idle) this.perf.frame(rawDt, Math.max(this.beat.due, 1000 / 60), this.busy || 0), this.beat.judge(rawDt, this.busyN || 0); else this.perf.clear(20);
+    if (this.state === 'play' && !idle && !this.film.away) this.perf.frame(rawDt, Math.max(this.beat.due, 1000 / 60), this.busy || 0), this.beat.judge(rawDt, this.busyN || 0); else this.perf.clear(20);
     if (this.world.isle) { this.world.isle.still = this.stage.on; this.world.isle.pump(this.renderer); }
     this.frameN = (this.frameN || 0) + 1; if (this.warmer && !(this.state === 'menu' && !this.stage.on)) this.warmer.take();
     if ((this.shadeT = (this.shadeT || 0) + rawDt) > this.perf.cur.shadow / 60 - 0.004) { this.shadeT = 0; this.sun.shadow.needsUpdate = true; } // (by the clock: a fast screen gains nothing from more)
@@ -1021,7 +1022,7 @@ class Game {
     this.updateAtmosphere(crawl, smoothstep(12, 90, this.camera.position.y - Math.max(0, this.world.heightAt(this.camera.position.x, this.camera.position.z)))); // (the haze lies low: from a helicopter or a parachute one sees over it)
     this.world.update(crawl, this.camera.position, this.seeFar, this.camera, REACH * this.viewNow, this.glass()); // (what stands ashore stays ready for when a diver comes up)
     this.clearance();
-    this.shadows(this.player.pos);
+    this.shadows(this.film.focus);
     const scoped = this.scope.active;
     if (scoped) this.scope.sync();
     if (!paused) this.view.update(dt, input);
@@ -1032,7 +1033,7 @@ class Game {
     this.unseen(); this.torches.glows.gather(this.scene); this.hide(true); this.skyline.look(this.camera.position, dt);
     const ring = !scoped && this.view.holoSharp();
     this.postOn(); const lens = !scoped && this.view.active && this.view.pip(), SM = this.renderer.shadowMap;
-    this.post.begin();
+    this.post.rush(this.film.rush, this.film.keepX, this.film.keepY, this.film.keepR); this.post.begin();
     if (scoped) this.scope.render();
     else { SM.autoUpdate = this.scene.matrixWorldAutoUpdate = !lens; this.view.behind.visible = lens; this.renderer.render(this.scene, this.camera); SM.autoUpdate = this.scene.matrixWorldAutoUpdate = true; this.view.behind.visible = false; /* (through the magnifier everything has just been put in its place, for the picture in the lens) */ if (this.view.active && this.view.gun) this.view.render(); }
     this.post.end(this.time || 0); if (ring) this.view.drawHolo(); this.skyline.back(); this.hide(false);
@@ -1060,7 +1061,7 @@ class Game {
   // Point the sun's shadow at a place (sunshadow.js), and the player's own at the player.
   shadows(focus) {
     const dir = this.sunDir, own = this.ownSun, pl = this.player;
-    if (this.world.sunless) this.sun.shadow.needsUpdate = false; else this.sunShadow.aim(focus, dir, this.real || 0); // (nor is any shadow worked out that nobody can see)
+    if (this.world.sunless) this.sun.shadow.needsUpdate = false; else this.sunShadow.aim(focus, dir, this.real || 0, this.film.away ? pl.pos : null); // (nor is any shadow worked out that nobody can see)
     own.target.position.copy(pl.pos); own.position.copy(pl.pos).addScaledVector(dir, 30);
     const mine = (o) => o.layers.set(OWN), craft = (o) => o.layers.set(CRAFT), back = (o) => o.layers.set(0), ride = pl.riding && pl.ride ? pl.ride.mesh.root : null;
     pl.model.root.traverse(mine);
@@ -1134,7 +1135,7 @@ class Game {
   step(dt) {
     const input = this.input;
     { // (own: by his own clock, whatever the world does: reflex.js)
-      const own = dt; this.real += own; dt = this.reflex.tick(own); this.time += dt; this.dialGain(dt);
+      const own = dt; this.real += own; dt = this.film.on ? this.film.tick(own) : this.reflex.tick(own); this.time += dt; this.dialGain(dt);
       if (this.coming.length) { const now = this.coming.filter((c) => c.t <= this.time); if (now.length) { this.coming = this.coming.filter((c) => c.t > this.time); for (const c of now) c.fn(); } }
       if ((this.clockT = (this.clockT || 0) - dt) <= 0) { this.clockT = 0.25; this.showClock(); }
       if (this.cycle) {
@@ -1146,7 +1147,7 @@ class Game {
         if (this.cycle || this.wx !== wx) this.applyTod(t, wx);
       }
       if (this.player.ship) this.player.ship.update(dt);
-    this.player.update(own, input);
+    this.player.update(own, this.film.hands(input)); this.film.frame(own);
       const bike = this.player.bike;
       if (bike && bike !== this.player.ride) bike.update(dt, null);
       this.mate.update(dt); this.k9.update(dt); this.wolf.update(dt); this.bandit.update(dt); this.campaign.update(dt); this.air.update(dt); this.raid.update(dt); this.world.rooms.update(dt, this); this.torches.update(dt);

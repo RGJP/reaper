@@ -43,6 +43,7 @@ const MANUAL = [
     ['switch between the MK18, MP7, MK14, M9 and AT4', 'Tap a slot', '1 – 5'],
     ['swing the MK18’s magnifier in and out', '2×', 'V'],
     ['reach far targets with the MK14’s scope', 'Third slot', '3'],
+    ['follow an MK14 head shot all the way in: aim at a man’s head, 12 m off or more. Fire again to cut it short', 'FIRE', 'LMB'],
     ['reload', 'Round arrow', 'R'],
     ['fire single shots or full auto', '⋯ Fire mode', 'Z'],
     ['fire one exact round while aiming', 'Tap the right side', null, 'glass'],

@@ -1603,7 +1603,7 @@ export class Player extends Actor {
     const dir = _p.copy(_d);
 
     // the last rounds in each magazine are tracers: when they start to show, it is time to change it
-    const res = fireWeapon(g, this, _o, dir, held, { zero: def.zero, tracer: held.id !== 'pistol' && held.mag < 3 });
+    const res = fireWeapon(g, this, _o, dir, held, { zero: def.zero, tracer: held.id !== 'pistol' && held.mag < 3, film: g.film.judge(this, _o, dir, held) });
     buzz(def.scoped ? 60 : held.id === 'pistol' ? 36 : 28, { kind: 'shot', pri: 0 });
     if (g.mate) g.mate.execute(); // the player's shot is the word for the one his teammate is holding on
     this.alertNearby(held.id);

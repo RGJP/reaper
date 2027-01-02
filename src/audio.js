@@ -786,6 +786,9 @@ export class Audio {
     if (!this.ctx) return; const t = this.ctx.currentTime; this.deaf.frequency.cancelScheduledValues(t); this._to(this.deaf.frequency, on ? 1900 : 20000, t, on ? 0.05 : 0.16);
     if (on) { this._tone(this.master, t, 0.9, 92, 34, 0.55, 'sine'); this._noise(this.master, t, 0.5, 240, 0.7, 0.3); } else this._noise(this.master, t, 0.35, 520, 0.6, 0.12);
   }
+  // Riding along with a round (bullettime.js): the air tearing past it, rising as it nears; and the dull blow at the end
+  whiz(sec) { if (!this.ctx) return; const t = this.ctx.currentTime, n = Math.max(3, Math.round(sec / 0.3)); for (let i = 0; i < n; i++) this._noise(this.master, t + 0.1 + i * sec / n, sec / n * 1.9, 420 + 520 * i / n, 1.1, 0.07 + 0.1 * i / n); }
+  thud() { if (!this.ctx) return; const t = this.ctx.currentTime; this._tone(this.master, t, 0.22, 120, 42, 0.6, 'sine'); this._noise(this.master, t, 0.09, 900, 0.8, 0.5); }
   drone(on) { if (this.ctx) { const t = this.ctx.currentTime; this._tone(this.master, t, 0.5, on ? 140 : 320, on ? 340 : 120, 0.1, 'sawtooth'); this._noise(this.master, t, 0.5, 1600, 2, 0.12); } }
   pickup() { if (this.ctx) { const t = this.ctx.currentTime; this._tone(this.master, t, 0.08, 700, 1100, 0.2); this._tone(this.master, t + 0.07, 0.1, 1100, 1400, 0.15); } }
   swing() { if (this.ctx) this._noise(this.master, this.ctx.currentTime, 0.18, 900, 0.8, 0.25); }

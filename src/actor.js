@@ -75,10 +75,11 @@ export class Actor {
   }
 
   // Analytic hit test: head sphere + body cylinder.
+  get headAt() { return this.pos.y + (this.deck ? 1.16 : this.flat ? (this.prone ? 0.42 : 0.55) : this.crouch ? 1.36 : 1.72); }
   rayHit(o, d, maxT) {
     const p = this.pos;
     const lying = this.flat, sat = !!this.deck; // (deck: sat in a boat, seapatrol.js)
-    const headY = p.y + (sat ? 1.16 : lying ? (this.prone ? 0.42 : 0.55) : this.crouch ? 1.36 : 1.72), bodyTop = p.y + (sat ? 0.98 : lying ? 0.55 : this.crouch ? 1.2 : 1.52);
+    const headY = this.headAt, bodyTop = p.y + (sat ? 0.98 : lying ? 0.55 : this.crouch ? 1.2 : 1.52);
     let best = maxT, head = false, hit = false, limb = false;
     // head sphere
     {
