@@ -102,7 +102,7 @@ export class Pad {
     if (this.card()) { const d = (b.DOWN ? 1 : 0) - (b.UP ? 1 : 0); if (d) g.campaign.cardEl.scrollTop += d * 420 * dt; }
     if (this.wheel) this.turnWheel(want);
     // the left stick: where he goes
-    const ls = this.wheel ? { x: 0, y: 0, m: 0 } : L; let mx = ls.x, my = -ls.y, m = ls.m;
+    const ls = L; let mx = ls.x, my = -ls.y, m = ls.m;
     if (this.ctx === 'map') { const s = 900 * (g._ui || 1) * L.m * dt; I.dx += L.x * s; I.dy += L.y * s; this.onMap(dt); mx = my = m = 0; }
     if (this.ctx === 'car') { const gas = (this.rt > 0.04 ? this.rt : 0) - (this.lt > 0.04 ? this.lt : 0); my = gas; if (my > 0.93) want.add('ShiftLeft'); }
     else if ((this.ctx === 'boat' || this.ctx === 'heli') && m > 0.95 && my > 0.38 * m) want.add('ShiftLeft');
@@ -126,11 +126,11 @@ export class Pad {
     if (n === 'VIEW') return { short: () => this.tap(g.campaign.cardT > 0 ? 'KeyJ' : 'KeyM'), long: () => this.tap('KeyJ') };
     const fire = { go: () => { I.mouse.l = I.mPressed.l = true; }, up: () => { I.mouse.l = false; } };
     const boom = { long: () => this.tap('KeyK'), at: 0.5 };
-    if (at === 'drone') return { A: key('Space'), RB: key('Space'), B: key('KeyC'), LB: key('KeyC'), X: tap('KeyE'), Y: key('KeyX'), RT: key('KeyG'), LT: key('KeyT'), RIGHT: tap('KeyN'), UP: tap('KeyL'), L3: { go: () => { this.run = !this.run; } } }[n];
-    if (at === 'away') return { RIGHT: tap('KeyN'), UP: tap('KeyL') }[n];
-    if (at === 'heli') return { A: key('Space'), RB: key('Space'), B: key('KeyC'), LB: key('KeyC'), X: aloft ? { long: () => this.tap('KeyE'), at: 0.45 } : tap('KeyE'), Y: tap('KeyF'), RT: fire, UP: tap('KeyL'), LEFT: boom }[n];
-    if (at === 'car') return { A: key('Space'), X: tap('KeyE'), UP: tap('KeyL'), LEFT: boom, LB: g.mate && (g.mate.held || g.mate.amb) ? tap('KeyT') : null }[n];
-    if (at === 'chute') return { A: key('Space'), B: key('KeyC'), UP: tap('KeyL'), LEFT: boom }[n];
+    if (at === 'drone') return { RT: key('Space'), A: key('Space'), LT: key('KeyC'), B: key('KeyC'), X: tap('KeyE'), Y: key('KeyX'), RB: key('KeyG'), LB: key('KeyT'), UP: tap('KeyN'), RIGHT: tap('KeyL'), L3: { go: () => { this.run = !this.run; } } }[n];
+    if (at === 'away') return { UP: tap('KeyN'), RIGHT: tap('KeyL') }[n];
+    if (at === 'heli') return { RT: key('Space'), A: key('Space'), LT: key('KeyC'), B: key('KeyC'), X: aloft ? { long: () => this.tap('KeyE'), at: 0.45 } : tap('KeyE'), Y: tap('KeyF'), RB: fire, RIGHT: tap('KeyL'), LEFT: boom }[n];
+    if (at === 'car') return { A: key('Space'), X: tap('KeyE'), RIGHT: tap('KeyL'), LEFT: boom, LB: g.mate && (g.mate.held || g.mate.amb) ? tap('KeyT') : null }[n];
+    if (at === 'chute') return { A: key('Space'), B: key('KeyC'), RIGHT: tap('KeyL'), LEFT: boom }[n];
     if ((n === 'UP' || n === 'DOWN') && this.card()) return null; // (it scrolls: see play)
     const c4 = g.campaign.c4.count > 0, T = g.tutorial, lesson = T.on && T.shown, aim = this.aiming, m = g.mate, gun = held && held.kind === 'weapon';
     switch (n) {
@@ -142,16 +142,16 @@ export class Pad {
       case 'X': { const raw = g.hud.promptRaw || '', once = raw.includes('<b>E</b>'), hold = raw.includes('<b>Hold E</b>'), load = this.canLoad;
         if (aim) return tap('KeyR'); if (at === 'boat') return { short: () => this.tap('KeyR'), long: () => this.tap('KeyE') }; if (hold) return { k: 'KeyE', up: (a) => { if (a.t < 0.25 && !once && load) this.tap('KeyR'); } };
         if (!load) return once || ride ? key('KeyE') : tap('KeyR'); return once || ride ? { short: () => this.tap('KeyR'), long: (a) => { a.k = 'KeyE'; } } : tap('KeyR'); }
-      case 'Y': return { short: () => this.swap(), long: () => this.openWheel('guns', 'Y') };
-      case 'LB': return aim || m && (m.held || m.amb) ? tap('KeyT') : tap('KeyQ');
-      case 'RB': return at === 'foot' ? key('KeyF') : null;
+      case 'Y': return at === 'foot' ? { short: () => this.swap(), long: (a) => { a.k = 'KeyF'; } } : { go: () => this.swap() }; // (held: a frag ready in the hand, thrown as he lets go)
+      case 'LB': { const k = aim || m && (m.held || m.amb) ? 'KeyT' : 'KeyQ'; return at === 'boat' ? tap(k) : { short: () => this.tap(k), long: () => this.openWheel('gear', 'LB') }; }
+      case 'RB': return { long: () => this.openWheel('guns', 'RB') };
       case 'L3': return aim ? tap('KeyV') : at === 'boat' ? null : { go: () => { this.run = !this.run; } };
       case 'R3': return tap('MouseMiddle');
-      case 'UP': return at === 'foot' ? { short: () => this.tap('KeyL'), long: () => this.openWheel('gear', 'UP') } : tap('KeyL');
+      case 'UP': return tap('KeyN');
       case 'DOWN': if (aim) return tap('KeyG'); if (lesson && !pl.canDress() && !pl.canPlate()) return { short: () => T.next(), long: () => T.finish(), at: 1 };
         return key(pl.hurt && (pl.dressings > 0 || !(pl.cracked && pl.plates > 0)) ? 'KeyU' : 'KeyI');
       case 'LEFT': return aim ? key('KeyQ') : c4 ? { short: () => this.tap('KeyG'), long: () => this.tap('KeyK'), at: 0.5 } : tap('KeyG');
-      case 'RIGHT': return aim ? key('KeyE') : tap('KeyN');
+      case 'RIGHT': return aim ? { short: () => this.tap('KeyL'), long: (a) => { a.k = 'KeyE'; }, at: 0.18 } : tap('KeyL'); // (the goggles, always; held down the sights he leans)
       default: return null;
     }
   }
@@ -164,16 +164,16 @@ export class Pad {
     if (i > 0) this.tap(SLOTS[i - 1]);
   }
 
-  // ---- the wheels: held open, pointed at with the stick of the thumb that is free, and let go ----
+  // ---- the wheels: held open, pointed at with the right stick, and let go (he can walk on meanwhile) ----
   openWheel(kind, btn) { // (old: a stick already pushed as it opened, to walk or to look, is not yet a choice)
     const g = this.g, pl = g.player, c4 = g.campaign.c4.count, m = g.mate, nods = (g.optic || 'off') !== 'off', icon = (i) => { const q = document.querySelector(`#hotbar .slot[data-i="${i}"] .ic`); return q ? q.innerHTML : ''; };
     const list = kind === 'guns' ? pl.inv.map((it, i) => it && { code: SLOTS[i], name: itemName(it), n: it.kind === 'weapon' ? '' : document.querySelector(`#hotbar .slot[data-i="${i}"] .cnt`)?.textContent || '', ic: icon(i), on: pl.sel === i + 1 }).filter(Boolean)
       : GEAR.map(([code, name]) => ({ code, name, n: code === 'KeyK' && c4 ? String(c4) : '', ic: '', off: code === 'KeyK' ? !c4 : code === 'KeyY' ? !(m && (m.held || m.amb)) : /^Br/.test(code) ? !nods : false, live: /^Br/.test(code) }));
-    const was = this.ls.m > this.rs.m ? this.ls : this.rs; this.wheel = { list, btn, at: -1, old: was.m > 0.3 ? Math.atan2(was.x, -was.y) : null }; this.run = false; document.documentElement.classList.add('wheeling'); const n = list.length;
-    this.ring.className = kind; this.ring.innerHTML = `<div class="pw-in"><p></p><small>${glyphs(kind === 'guns' ? '{LS}' : '{RS}')}</small></div>` + list.map((q, i) => { const a = i / n * Math.PI * 2; return `<div class="pw${q.off ? ' off' : ''}${q.on ? ' cur' : ''}" style="left:${(50 + Math.sin(a) * 39).toFixed(2)}%;top:${(50 - Math.cos(a) * 39).toFixed(2)}%">${q.ic ? `<div class="ic">${q.ic}</div>` : `<span>${q.name}</span>`}${q.n ? `<em>${q.n}</em>` : ''}</div>`; }).join('');
+    const was = this.rs; this.wheel = { list, btn, at: -1, old: was.m > 0.3 ? Math.atan2(was.x, -was.y) : null }; document.documentElement.classList.add('wheeling'); const n = list.length;
+    this.ring.className = kind; this.ring.innerHTML = `<div class="pw-in"><p></p><small>${glyphs('{RS}')}</small></div>` + list.map((q, i) => { const a = i / n * Math.PI * 2; return `<div class="pw${q.off ? ' off' : ''}${q.on ? ' cur' : ''}" style="left:${(50 + Math.sin(a) * 39).toFixed(2)}%;top:${(50 - Math.cos(a) * 39).toFixed(2)}%">${q.ic ? `<div class="ic">${q.ic}</div>` : `<span>${q.name}</span>`}${q.n ? `<em>${q.n}</em>` : ''}</div>`; }).join('');
   }
   turnWheel(want) {
-    const w = this.wheel, s = this.ls.m > this.rs.m ? this.ls : this.rs, n = w.list.length; // (either stick: some reach across)
+    const w = this.wheel, s = this.rs, n = w.list.length;
     if (w.old !== null) { const d = Math.atan2(s.x, -s.y) - w.old; if (s.m < 0.3 || Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) > 0.6) w.old = null; }
     if (s.m > 0.45 && w.old === null) { let a = Math.atan2(s.x, -s.y); if (a < 0) a += Math.PI * 2; const i = Math.round(a / (Math.PI * 2) * n) % n; if (i !== w.at) { w.at = i; this.g.audio.click(); [...this.ring.querySelectorAll('.pw')].forEach((e, k) => e.classList.toggle('sel', k === i)); this.ring.querySelector('p').textContent = w.list[i].name; } }
     const q = w.list[w.at]; if (q && q.live && !q.off && s.m > 0.45 && w.old === null) want.add(q.code); // (brighter, darker: as long as it is pointed at)
