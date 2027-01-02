@@ -1231,8 +1231,8 @@ export class Player extends Actor {
   // Under his crate: within reach of a man it is off him and gone, and he has him in the same moment, by the knife or by the neck, just as if he had
   // crept up without it. With nobody in reach it stays on.
   fromBox(input, dt) {
-    const g = this.game, b = this.takedownTarget(), hold = b && this.canSeize(b), knife = input.hit('MouseMiddle'), grab = input.hit('KeyG');
-    if (b && (knife || grab && hold)) { this.box.off(); if (knife || b.wanted) this.takedown(b); else this.seize(b); return; }
+    const g = this.game, b = this.takedownTarget(), hold = b && this.canSeize(b), knife = input.hit('MouseMiddle'), stab = input.hit('KeyV'), grab = input.hit('KeyG');
+    if (b && (knife || stab && hold && !b.wanted || grab && hold)) { this.box.off(); if (stab && hold && !b.wanted) this.stab(b); else if (knife || b.wanted) this.takedown(b); else this.seize(b); return; }
     if (knife || grab) g.hud.toast(b ? 'He has to be unaware, taken from behind' : 'No enemy within reach');
     g.hud.prompt(b ? this.reachPrompt(hold, b) : null); if (!b && this.atWire(dt, input)) this.box.off();
   }
@@ -1241,13 +1241,17 @@ export class Player extends Actor {
     const w = this.game.wire, s = this.vault || this.useT > 0 || this.reloadT > 0 ? null : w.near(this, dt); if (!s) return false;
     this.game.hud.prompt(cutWords); return input.hit('KeyE') && w.begin(this, s);
   }
-  reachPrompt(hold, b) { return b && b.wanted ? '<b>Middle mouse</b> Hold up' : hold ? '<b>Middle mouse</b> Hold up · <b>G</b> Drag' : '<b>Middle mouse</b> Takedown'; }
-  // Behind a man who has no idea: he is held up and tied (arrest.js). Face to face there is only the knife: seize him, put it in, let him down quietly.
+  reachPrompt(hold, b) { return b && b.wanted ? '<b>Middle mouse</b> Hold up' : hold ? '<b>Middle mouse</b> Hold up · <b>V</b> Knife · <b>G</b> Drag' : '<b>Middle mouse</b> Takedown'; }
+  // Behind a man who has no idea: hold up and tie him (arrest.js), knife him (stab.js), or drag him off. Face to face there is only the knife.
   takedown(b) {
     if (this.canSeize(b)) {
       const i = this.inv.find((it) => it && it.id === 'pistol'); this.crouch = this.prone = this.sprinting = false; this.reloadT = this.useT = 0; this.fireCd = 0.4; this.coinAim = this.fragAim = false;
       this.finisher = new Arrest(this, b); this.finisher.gun = i; this.ready = 1; this.equip = 0.45; this.swapOf = this.held(); this.game.hud.prompt(null); this.game.hud.progress(null); this.game.audio.cloth(); this.game.audio.gear(); buzz(30, { pri: 1 }); return;
     }
+    this.stab(b);
+  }
+  stab(b) {
+    if (b.wanted) { this.takedown(b); return; }
     this.crouch = this.prone = this.sprinting = false; this.reloadT = this.useT = 0; this.fireCd = 0.4; this.coinAim = this.fragAim = false;
     this.finisher = new Stab(this, b);
     this.game.hud.prompt(null); this.game.hud.progress(null);
@@ -1397,6 +1401,10 @@ export class Player extends Actor {
       if (b) { this.takedown(b); return; }
       const c = this.drag ? this.drag.b : this.corpseNear(); if (c && c.prisoner) { g.extract.call(c); return; } // (flown out: extract.js)
       g.hud.toast('No enemy within reach');
+    }
+    if (input.hit('KeyV') && !this.hostage && !this.drag && this.adsT < 0.4) {
+      const b = this.takedownTarget();
+      if (b && this.canSeize(b) && !b.wanted) { this.stab(b); return; }
     }
     // G: seize an unaware man from behind and walk him off; again: knock him out
     // ...or, with nobody alive in reach, take a body by the collar and drag it somewhere out of sight

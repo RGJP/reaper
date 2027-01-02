@@ -20,7 +20,7 @@ const NAMES = {
 };
 // A man on the ground or in tow: LET GO, DRAG and EXTRACT are written on the buttons themselves, so nothing is said about them in the middle of the screen.
 const plain = (html) => (html.includes('> Hold up') ? html : html.replace(/(^|\s*\u00b7\s*)(<b>Middle mouse<\/b> Extract \u00b7 )?<b>G<\/b> (Drag|Let go of him|Let go of the body)$/, ''));
-export const touchKeys = (html) => (fingers() && html ? plain(html).replace('<b>Middle mouse</b> Hold up', '<b>HOLD UP</b>').replace('<b>G</b> Knock out', '<b>KNOCK OUT</b>').replace('<b>E</b> Cut the fence', '<b>CUT</b> the fence').replace(/<b>G<\/b> Drag$/, '<b>DRAG</b> Take him').replace(/<b>([^<]{1,14})<\/b>/g, (m, k) => (NAMES[k] ? `<b>${NAMES[k]}</b>` : m)) : html);
+export const touchKeys = (html) => (fingers() && html ? plain(html).replace('<b>Middle mouse</b> Hold up', '<b>HOLD UP</b>').replace('<b>V</b> Knife', '<b>KNIFE</b>').replace('<b>G</b> Knock out', '<b>KNOCK OUT</b>').replace('<b>E</b> Cut the fence', '<b>CUT</b> the fence').replace(/<b>G<\/b> Drag$/, '<b>DRAG</b> Take him').replace(/<b>([^<]{1,14})<\/b>/g, (m, k) => (NAMES[k] ? `<b>${NAMES[k]}</b>` : m)) : html);
 
 const I = {
   fire: '<svg viewBox="0 0 48 48"><g><path class="br" d="M17.5 18h13v20h-13zM16 40h16v4H16z"/><path class="f" d="M17.5 16C17.5 10 20.5 5 24 2c3.5 3 6.5 8 6.5 14z"/></g></svg>',
@@ -37,12 +37,12 @@ const I = {
 // Buttons: what each one presses, and how. hold = down while the finger is; tap = one press; toggle = on and off.
 const BUTTONS = [
   ['fire', 'THROW', 'fire'], ['aim', '', 'aim'], ['jump', '', 'jump'], ['crouch', '', 'crouch'], ['reload', '', 'reload'],
-  ['use', 'USE', 'use'], ['knife', 'KNIFE', 'knife'], ['grab', 'GRAB', 'grab'], ['cut', 'CUT', 'cut'],
+  ['use', 'USE', 'use'], ['knife', 'KNIFE', 'knife'], ['stab', 'KNIFE', 'stab'], ['grab', 'GRAB', 'grab'], ['cut', 'CUT', 'cut'],
   ['recall', 'RECALL', 'recall'], ['mark', 'MARK', 'mark'], ['unmark', '', 'unmark'], ['k9', 'HARASS', 'k9'], ['k9kill', 'KILL', 'k9kill'], ['mag', '2×', 'mag'], ['deto', 'DETONATE', 'deto'], ['air', 'AIR SUPPORT', 'air'], ['raid', 'AMBUSH', 'raid'], ['boom', 'EXPLODE', 'boom'], ['emp', 'EMP', 'emp'], ['rope', 'FAST\nROPE', 'rope'],
 ];
 const ACT = {
   fire: { mouse: true, look: true }, aim: { aim: true }, jump: { hold: 'Space' }, crouch: { hold: 'KeyC', cycle: true },
-  reload: { tap: 'KeyR' }, use: { hold: 'KeyE' }, knife: { tap: 'MouseMiddle' }, grab: { tap: 'KeyG' }, cut: { tap: 'KeyE' },
+  reload: { tap: 'KeyR' }, use: { hold: 'KeyE' }, knife: { tap: 'MouseMiddle' }, stab: { tap: 'KeyV' }, grab: { tap: 'KeyG' }, cut: { tap: 'KeyE' },
   recall: { tap: 'KeyN' }, pause: { pause: true }, more: { more: true },
   gdn: { hold: 'BracketLeft' }, gup: { hold: 'BracketRight' }, // the goggles' gain
   nods: { tap: 'KeyL' }, drone: { tap: 'KeyN' }, mag: { tap: 'KeyV' }, mark: { tap: 'KeyT' }, unmark: { tap: 'KeyY' }, k9: { tap: 'K9' }, k9kill: { tap: 'K9KILL' }, deto: { tap: 'KeyK' }, boom: { hold: 'KeyX' }, raid: { hold: 'KeyT', look: true }, rope: { tap: 'KeyF' }, emp: { tap: 'KeyE' }, air: { hold: 'KeyG', look: true },
@@ -300,7 +300,7 @@ export class TouchControls {
     i.mouse.r = this.aimOn;
     const raw = g.hud.promptRaw || '';
     const ctx = (map ? 'map ' : drone ? (g.recon.drone.on ? 'drone ' : 'drone away ') : ride ? (pl.ride.heli ? pl.fast.ready ? 'ride heli can-rope ' : 'ride heli ' : pl.aboard ? 'ride boat ' : 'ride ') : 'foot ')
-      + (raw.includes('E</b> Cut the fence') ? 'can-cut ' : /<b>(Hold )?E<\/b>/.test(raw) ? 'can-use ' : '') + (/<b>G<\/b>/.test(raw) ? 'can-grab ' : '') + (/Knock out/.test(raw) ? 'can-ko ' : /Middle mouse/.test(raw) && /Hold up/.test(raw) ? 'can-seize ' : /Middle mouse<\/b> Extract/.test(raw) ? 'can-seize can-lift ' : '') + (/Middle mouse/.test(raw) ? 'can-knife ' : '')
+      + (raw.includes('E</b> Cut the fence') ? 'can-cut ' : /<b>(Hold )?E<\/b>/.test(raw) ? 'can-use ' : '') + (/<b>G<\/b>/.test(raw) ? 'can-grab ' : '') + (/<b>V<\/b> Knife/.test(raw) ? 'can-stab ' : '') + (/Knock out/.test(raw) ? 'can-ko ' : /Middle mouse/.test(raw) && /Hold up/.test(raw) ? 'can-seize ' : /Middle mouse<\/b> Extract/.test(raw) ? 'can-seize can-lift ' : '') + (/Middle mouse/.test(raw) ? 'can-knife ' : '')
       + (pl.swimming ? pl.wetArms && pl.pistolAt ? 'swim armed ' : 'swim ' : '') + (pl.chute ? 'aloft ' : '') + (pl.box.on ? 'boxed ' : '') + (g.optic && g.optic !== 'off' ? 'nods-on ' : '') + (this.throwing() ? 'to-throw ' : '') + (this.aimOn ? 'aiming ' : '') + (g.mate && g.mate.on ? 'has-mate ' : '') + (g.mate && g.mate.on && g.mate.amb ? `amb amb-${g.mate.amb.state} ` : '') + (g.recon.inSights ? 'on-target ' : '') + (g.k9 && g.k9.on ? g.k9.busy ? 'dog-out ' : g.k9.state === 'maul' ? '' : (g.k9.can(g.recon.inSights) ? 'has-dog ' : '') + (g.k9.can(g.recon.inSights, true) ? 'dog-kill ' : '') : '') + (g.mate && g.mate.on && g.mate.held ? 'has-mark ' : '') + (pl.prone ? 'prone ' : pl.crouch ? 'low ' : '')
       + (held && held.kind === 'weapon' && WEAPONS[held.id].mag3 ? 'has-mag ' : '') + ((pl.flip ? pl.flip.to : pl.magOn) ? 'mag-on ' : '') + (g.campaign.c4.count ? 'has-c4 ' : '') + (held && held.id === 'c4' ? 'c4 ' : '');
     { const up = ctx.includes('can-lift') ? 'EXTRACT' : ctx.includes('can-seize') ? 'HOLD\nUP' : 'KNIFE'; if (up !== this.upOn) { this.upOn = up; this.btn.knife.querySelector('span').textContent = up; } }

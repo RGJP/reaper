@@ -421,14 +421,14 @@ html.touch #app { touch-action: none; }
 #touch .t-jump { right: calc(24px + var(--sr)); bottom: 18px; }
 #touch .t-crouch { right: calc(98px + var(--sr)); bottom: 18px; }
 #touch .t-use { right: calc(172px + var(--sr)); bottom: 18px; --o: 0.4; }
-#touch .t-knife, #touch .t-grab, #touch .t-cut { right: calc(184px + var(--sr)); bottom: 162px; display: none; --bc: rgba(236, 238, 232, 0.52); }
+#touch .t-knife, #touch .t-stab, #touch .t-grab, #touch .t-cut { right: calc(184px + var(--sr)); bottom: 162px; display: none; --bc: rgba(236, 238, 232, 0.52); }
 #touch.aiming .t-aim, #touch.low .t-crouch, #touch.prone .t-crouch { background: rgba(236, 238, 232, 0.17); --bc: rgba(236, 238, 232, 0.6); color: #fff; }
 #touch.prone .t-crouch svg { transform: translateY(2px); }
 /* hovering low over a clear spot: down the rope */
 #touch .t-rope { right: calc(184px + var(--sr)); bottom: 96px; width: 62px; height: 62px; display: none; --o: 1; --bc: rgba(236, 238, 232, 0.6); } #touch .t-rope span { white-space: pre; text-align: center; line-height: 1.15; }
 #touch.can-rope .t-rope { display: flex; }
 #touch.can-use .t-use, #touch.ride .t-use { --o: 1; --bc: rgba(236, 238, 232, 0.52); }
-#touch.foot.can-knife .t-knife, #touch.foot.can-grab .t-grab, #touch.foot.can-cut .t-cut { display: flex; }
+#touch.foot.can-knife .t-knife, #touch.foot.can-stab .t-stab, #touch.foot.can-grab .t-grab, #touch.foot.can-cut .t-cut { display: flex; }
 /* the MK18's magnifier: swing it in or out, above the aim button */
 #touch .t-mag { right: calc(122px + var(--sr)); bottom: 232px; width: 46px; height: 46px; display: none; }
 #touch .t-mag span { font-size: 13px; letter-spacing: 0.5px; }
@@ -484,6 +484,7 @@ html.touch #hud.dronecam #toasts { top: 74px; } html.touch #hud.dronecam #fires 
 #deto b { padding: 1px 7px; margin-right: 6px; background: rgba(0, 0, 0, 0.35); } #deto i { font-style: normal; margin-left: 6px; opacity: 0.8; }
 /* behind an unaware man: knife or drag, side by side; holding him: knock him out */
 #touch.can-seize .t-grab { right: calc(250px + var(--sr)); }
+#touch.can-seize .t-stab { right: calc(316px + var(--sr)); }
 #touch.can-seize .t-knife span { width: 48px; text-align: center; font-size: 11px; line-height: 1.15; letter-spacing: 1px; text-indent: 1px; white-space: pre-line; } /* (HOLD over UP, both in the middle of the round) */
 #touch.can-lift .t-knife span { width: 54px; font-size: 9.5px; letter-spacing: 0.4px; text-indent: 0; }
 #touch.can-lift .t-grab span { font-size: 11px; letter-spacing: 0.8px; }

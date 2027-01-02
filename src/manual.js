@@ -35,6 +35,7 @@ const MANUAL = [
     ['drag a tied prisoner by his vest to wherever you want him, the same as a body', 'DRAG', 'G'],
     ['have a tied prisoner flown out. Stand by him and call BANDIT 3: thirty seconds later a helicopter lands at the nearest open spot, a soldier carries him to the seat beside the pilot, and they fly off. Drag him into the open first and it lands right beside you. From a watchtower or the station under the sea they collect him on foot instead. Guards within about 50 metres hear it land. If what it is to land on is destroyed, a sinking ship above all, it leaves at once, without him unless they already have hold of him. Leave him there instead and BANDIT 3 collects him once you are far away', 'EXTRACT', 'Middle mouse'],
     ['break a hold-up off if you are needed elsewhere: once his rifle is down he lies down by himself, and you keep the pistol in your hand. Being hit does the same', 'FIRE or Aim', 'LMB or RMB'],
+    ['kill a guard quietly with the knife from behind', 'KNIFE', 'V'],
     ['kill a guard with the knife when you are face to face', 'KNIFE', 'Middle mouse'],
     ['grab an unaware guard from behind and walk him away alive', 'DRAG', 'G'],
     ['knock him out once he is out of sight', 'KNOCK OUT', 'G again'],

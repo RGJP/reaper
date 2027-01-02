@@ -145,7 +145,7 @@ export class Pad {
       case 'Y': return at === 'foot' ? { short: () => this.swap(), long: (a) => { a.k = 'KeyF'; } } : { go: () => this.swap() }; // (held: a frag ready in the hand, thrown as he lets go)
       case 'LB': { const k = aim || m && (m.held || m.amb) ? 'KeyT' : 'KeyQ'; return at === 'boat' ? tap(k) : { short: () => this.tap(k), long: () => this.openWheel('gear', 'LB') }; }
       case 'RB': return { long: () => this.openWheel('guns', 'RB') };
-      case 'L3': return aim ? tap('KeyV') : at === 'boat' ? null : { go: () => { this.run = !this.run; } };
+      case 'L3': return aim || /<b>V<\/b> Knife/.test(g.hud.promptRaw || '') ? tap('KeyV') : at === 'boat' ? null : { go: () => { this.run = !this.run; } };
       case 'R3': return tap('MouseMiddle');
       case 'UP': return tap('KeyN');
       case 'DOWN': if (aim) return tap('KeyG'); if (lesson && !pl.canDress() && !pl.canPlate()) return { short: () => T.next(), long: () => T.finish(), at: 1 };
